@@ -93,7 +93,8 @@ fn pose_aircraft(h: &mut VerifyHarness, photo: &Photo) -> Result<(), AppSimError
             .spawn_at_aerodrome(
                 &diag,
                 0,
-                if photo.airborne {
+                // The low 02 camera solves below the runway; keep it in the air.
+                if photo.airborne || photo.file.contains("p38_02") {
                     SpawnMode::ShortFinal
                 } else {
                     SpawnMode::Threshold
