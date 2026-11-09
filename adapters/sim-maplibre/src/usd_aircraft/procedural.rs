@@ -10,7 +10,9 @@ use std::{f32::consts::TAU, sync::Arc};
 
 use glam::{DMat4, Mat4, Vec3};
 
-use super::{PartRole, PbrMaterial, SurfaceDetail, UsdAircraftAsset, UsdMeshPart, UsdMeshVertex};
+use super::{
+    PartRole, PbrMaterial, SurfaceDetail, UsdAircraftAsset, UsdMeshPart, UsdMeshVertex, controls,
+};
 use sim_indicate::{FaceTable, PanelDials, Typeface};
 
 use crate::MapAdapterError;
@@ -60,6 +62,7 @@ impl UsdAircraftAsset {
                 rest_to_aircraft: prim.rest_to_aircraft,
                 custom_hinge_axis: prim.custom_hinge_axis,
                 needle_channel: None,
+                control_joints: controls::from_p38(&prim.control_joints),
                 vertices: prim
                     .vertices
                     .into_iter()
@@ -157,6 +160,7 @@ fn part(
         rest_to_aircraft: rest,
         custom_hinge_axis: None,
         needle_channel: None,
+        control_joints: Vec::new(),
         detail: SurfaceDetail::default(),
         surface: crate::usd_aircraft::PartSurface::Material,
         vertices,

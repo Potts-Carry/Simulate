@@ -50,6 +50,9 @@ pub enum P38PartRole {
     /// A flat face a display texture maps onto (an instrument dial), with `uv`
     /// spanning `0..1` across it (`u` right, `v` down).
     DisplaySurface,
+    /// A cockpit control (wheel, lever, pedal, trim wheel) moving on its
+    /// [`crate::P38ControlJoint`]s.
+    CockpitControl,
 }
 
 impl P38PartRole {
@@ -80,6 +83,7 @@ impl P38PartRole {
             Self::WheelLeft => "wheel_left",
             Self::WheelRight => "wheel_right",
             Self::DisplaySurface => "display_surface",
+            Self::CockpitControl => "cockpit_control",
         }
     }
 }

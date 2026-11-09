@@ -92,6 +92,11 @@ pub enum PartRole {
     ///
     /// [`UsdMeshPart::needle_channel`]: super::UsdMeshPart::needle_channel
     InstrumentFlag,
+    /// A cockpit control (wheel, lever, pedal, trim wheel) moving on its
+    /// [`UsdMeshPart::control_joints`].
+    ///
+    /// [`UsdMeshPart::control_joints`]: super::UsdMeshPart::control_joints
+    CockpitControl,
 }
 
 impl PartRole {
@@ -124,6 +129,7 @@ impl PartRole {
             "display_surface" => Self::DisplaySurface,
             "instrument_drum" => Self::InstrumentDrum,
             "instrument_flag" => Self::InstrumentFlag,
+            "cockpit_control" => Self::CockpitControl,
             _ => Self::CabinExterior,
         }
     }
@@ -131,8 +137,8 @@ impl PartRole {
 
 pub(super) fn role_visible_to_camera(role: PartRole, camera: SlotCameraRole) -> bool {
     use PartRole::{
-        CabinExterior, CabinGlass, CabinInterior, PilotFigure, PropellerBlades, PropellerDisc,
-        PropellerSpinner,
+        CabinExterior, CabinGlass, CabinInterior, CockpitControl, PilotFigure, PropellerBlades,
+        PropellerDisc, PropellerSpinner,
     };
     match camera {
         SlotCameraRole::External => true,
@@ -143,7 +149,7 @@ pub(super) fn role_visible_to_camera(role: PartRole, camera: SlotCameraRole) -> 
         SlotCameraRole::PilotEye => role != PilotFigure,
         SlotCameraRole::LeftCabinWindow => !matches!(
             role,
-            CabinExterior | CabinInterior | CabinGlass | PilotFigure
+            CabinExterior | CabinInterior | CockpitControl | CabinGlass | PilotFigure
         ),
     }
 }

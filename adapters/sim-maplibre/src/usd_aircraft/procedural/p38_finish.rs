@@ -64,6 +64,20 @@ pub(super) fn detail(prim_path: &str) -> SurfaceDetail {
             weathering: 0.6,
             soot: None,
         },
+        // Riveted skin seams between the cockpit's wall frames, scuffed and grimy.
+        "CockpitInterior/TubAndBulkheads" => SurfaceDetail {
+            panel_pitch_m: [0.0, 0.24, 0.0],
+            weathering: 0.35,
+            soot: None,
+        },
+        "CockpitInterior/Consoles"
+        | "CockpitInterior/WallFrames"
+        | "CockpitInterior/BucketSeat"
+        | "CockpitInterior/ParachutePack" => SurfaceDetail {
+            panel_pitch_m: [0.0; 3],
+            weathering: 0.3,
+            soot: None,
+        },
         _ => SurfaceDetail::default(),
     }
 }

@@ -15,6 +15,7 @@ use sim_core::AirframeArticulation;
 
 use crate::MapAdapterError;
 
+mod controls;
 mod dials;
 mod export;
 mod finish;
@@ -25,6 +26,7 @@ mod roles;
 #[cfg(test)]
 mod tests;
 
+pub use controls::{ControlChannel, ControlJoint};
 pub use dials::DisplayAtlas;
 pub use export::{UsdCameraSample, UsdRunwaySample, UsdSceneExportInput, export_scene_usda};
 pub use finish::{SootStreak, SurfaceDetail};
@@ -113,6 +115,8 @@ pub struct UsdMeshPart {
     /// The [`sim_core::InstrumentNeedles`] channel a [`PartRole::InstrumentNeedle`]
     /// follows (`sim:needleChannel`).
     pub needle_channel: Option<usize>,
+    /// The joints a [`PartRole::CockpitControl`] moves on, outermost first.
+    pub control_joints: Vec<ControlJoint>,
     /// Procedural paint finish: panel seams, weathering and soot.
     pub detail: SurfaceDetail,
     /// Printed or luminous surface beyond the material.
@@ -440,6 +444,7 @@ fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation) -> DMat4 {
                 * std::f64::consts::TAU
                 / 10.0,
         ),
+        PartRole::CockpitControl => controls::control_matrix(&part.control_joints, &art.cockpit),
         _ => articulate_auxiliary_part(part, art),
     }
 }

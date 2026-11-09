@@ -115,6 +115,7 @@ fn part(path: String, role: PartRole, material: PbrMaterial, rest: DMat4) -> Usd
         rest_to_aircraft: rest,
         custom_hinge_axis: None,
         needle_channel: None,
+        control_joints: Vec::new(),
         detail: SurfaceDetail::default(),
         surface: PartSurface::Material,
         vertices: Vec::new(),

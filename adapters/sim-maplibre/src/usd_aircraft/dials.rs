@@ -227,6 +227,7 @@ fn pointer_part(
         rest_to_aircraft: rest,
         custom_hinge_axis: None,
         needle_channel: InstrumentNeedles::channel(slot.slot, hand),
+        control_joints: Vec::new(),
         detail: SurfaceDetail::default(),
         surface: paint
             .luminous
@@ -284,6 +285,7 @@ fn needle_parts(face: &UsdMeshPart, slot: &SlotDial) -> Vec<UsdMeshPart> {
             rest_to_aircraft: place(hub_pivot, 0.0),
             custom_hinge_axis: None,
             needle_channel: None,
+            control_joints: Vec::new(),
             detail: SurfaceDetail::default(),
             surface: PartSurface::Material,
             vertices: solid.vertices,
