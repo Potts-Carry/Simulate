@@ -294,6 +294,22 @@ fn render_p38_cabin_looks(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSi
         pitch_deg: -10.0,
     };
     draw_p38_cockpit_view(h, back, sun, &dir.join("p38_19_cockpit_look_back.png"))?;
+    // From high over the left sill looking down and right across the cockpit,
+    // as Lockheed's negative Z-4972 does
+    // (<https://commons.wikimedia.org/wiki/File:Lockheed_P-38G_cockpit_looking_in_from_left_wing_061019-F-1234P-004.jpg>),
+    // with about its 70 degree vertical field.
+    let z4972 = CockpitLook {
+        eye_m: [-0.36, 0.20, -0.30],
+        yaw_deg: 30.0,
+        pitch_deg: -36.0,
+    };
+    draw_p38_view_with_fov(
+        h,
+        z4972,
+        Some(70.0),
+        sun,
+        &dir.join("p38_23_z4972_match.png"),
+    )?;
     let controls = CockpitLook {
         eye_m: [0.16, 0.10, -0.02],
         yaw_deg: -18.0,
@@ -361,6 +377,18 @@ fn draw_p38_cockpit_view(
     sun_ecef: DVec3,
     out: &Path,
 ) -> Result<(), AppSimError> {
+    draw_p38_view_with_fov(h, view, None, sun_ecef, out)
+}
+
+/// [`draw_p38_cockpit_view`] with the vertical field of view `fov_y_deg`
+/// in place of the cockpit camera's own, to match a photograph's.
+fn draw_p38_view_with_fov(
+    h: &mut VerifyHarness,
+    view: CockpitLook,
+    fov_y_deg: Option<f64>,
+    sun_ecef: DVec3,
+    out: &Path,
+) -> Result<(), AppSimError> {
     let sky = SkyFrame::fixed_sun(sun_ecef);
     let look = LookOffset {
         yaw_rad: view.yaw_deg.to_radians(),
@@ -371,7 +399,10 @@ fn draw_p38_cockpit_view(
         let state = h.flight.display_vehicle_state();
         let mut base_cam = h.flight.display_camera(OperatorViewportMode::Cockpit)?;
         base_cam.pose.position_ecef += base_cam.pose.orientation * DVec3::new(right, up, -forward);
-        let cam = look.apply(OperatorViewportMode::Cockpit, base_cam, &state);
+        let mut cam = look.apply(OperatorViewportMode::Cockpit, base_cam, &state);
+        if let Some(fov) = fov_y_deg {
+            cam.fov_y_rad = fov.to_radians();
+        }
         let _globe = h
             .rig
             .prepare_frame(&h.gpu.queue, SHOT_SIZE, &h.flight, &cam, &sky, &[])?;
