@@ -11,7 +11,8 @@ struct Draw {
     base_color: vec4<f32>,
     // rgb emissive radiance (already scaled), w metallic
     emissive: vec4<f32>,
-    // x roughness, y propeller phase (rad), z shutter blur (rad), w kind (0 opaque, 1 glass, 2 disc)
+    // x roughness, y propeller phase (rad), z shutter blur (rad), w kind (0 opaque, 1 glass,
+    // 2 disc, 4 printed from the display atlas)
     params: vec4<f32>,
     // xyz unit direction to the sun in ENU, w daylight factor
     sun: vec4<f32>,
@@ -19,9 +20,14 @@ struct Draw {
     detail: vec4<f32>,
     // x soot source |x|, y start station, z fade length, w strength
     soot: vec4<f32>,
+    // where a display part's uv 0..1 lands in the atlas: xy origin, zw extent
+    display: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> draw: Draw;
+// Dial faces printed once: sRGB colour, and in alpha the glow of luminous paint.
+@group(2) @binding(0) var display_atlas: texture_2d<f32>;
+@group(2) @binding(1) var display_sampler: sampler;
 
 struct VertexIn {
     @location(0) position: vec3<f32>,
@@ -57,7 +63,23 @@ const SKY: vec3<f32> = vec3<f32>(0.42, 0.55, 0.72);
 const GROUND: vec3<f32> = vec3<f32>(0.20, 0.19, 0.16);
 const EXPOSURE: f32 = 1.5;
 
-fn shade(in: VertexOut, front: bool) -> vec3<f32> {
+// A display part's printed colour and glow; other parts keep their material.
+struct Surface {
+    albedo: vec3<f32>,
+    emissive: vec3<f32>,
+};
+
+fn surface(in: VertexOut) -> Surface {
+    // Sampled in uniform control flow for every part, then chosen by kind.
+    let printed = textureSample(display_atlas, display_sampler, draw.display.xy + clamp(in.uv, vec2<f32>(0.0), vec2<f32>(1.0)) * draw.display.zw);
+    let display = draw.params.w > 3.5;
+    var out: Surface;
+    out.albedo = select(draw.base_color.rgb, printed.rgb, display);
+    out.emissive = draw.emissive.rgb * select(1.0, printed.a, display);
+    return out;
+}
+
+fn shade(in: VertexOut, front: bool, printed: Surface) -> vec3<f32> {
     let world = in.world;
     var n = normalize(in.normal);
     if (!front) {
@@ -68,7 +90,7 @@ fn shade(in: VertexOut, front: bool) -> vec3<f32> {
     let h = normalize(l + v);
     let daylight = draw.sun.w;
     let metallic = draw.emissive.w;
-    let finish = paint(draw.base_color.rgb, draw.params.x, in.local, in.local_normal, in.occlusion, draw.detail, draw.soot);
+    let finish = paint(printed.albedo, draw.params.x, in.local, in.local_normal, in.occlusion, draw.detail, draw.soot);
     let roughness = finish.roughness;
     let albedo = finish.albedo;
     let n_dot_l = max(dot(n, l), 0.0);
@@ -89,12 +111,12 @@ fn shade(in: VertexOut, front: bool) -> vec3<f32> {
     let ao = clamp(in.occlusion, 0.0, 1.0) * finish.cavity;
     let specular_ao = mix(ao * ao, 1.0, 0.35);
     let ambient = (hemi * albedo * (1.0 - 0.6 * metallic) + hemi * f0 * 0.25) * ao + env_spec * specular_ao;
-    return (diffuse + spec * min(n_dot_l * 4.0, 1.0)) * sun * n_dot_l + ambient + draw.emissive.rgb;
+    return (diffuse + spec * min(n_dot_l * 4.0, 1.0)) * sun * n_dot_l + ambient + printed.emissive;
 }
 
 @fragment
 fn fs_opaque(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    let color = shade(in, front);
+    let color = shade(in, front, surface(in));
     return vec4<f32>(filmic(color, EXPOSURE), 1.0);
 }
 
@@ -110,7 +132,15 @@ fn glass(in: VertexOut, front: bool) -> vec4<f32> {
     let tint = draw.base_color.rgb * 0.25;
     let alpha = clamp(draw.base_color.a + f * 0.6, 0.0, 0.92);
     let rgb = filmic(mix(tint, sky, clamp(f * 1.6 + 0.25, 0.0, 1.0)), EXPOSURE);
-    return vec4<f32>(rgb * alpha, alpha);
+    // The Sun's own mirror image on the pane, where the airframe does not shade it.
+    let l = normalize(draw.sun.xyz);
+    let h = normalize(l + v);
+    let n_dot_l = max(dot(n, l), 0.0);
+    let f_sun = 0.04 + 0.96 * pow(1.0 - clamp(dot(h, v), 0.0, 1.0), 5.0);
+    let glint = ggx(max(dot(n, h), 0.0), 0.08) * f_sun * n_dot_l * 0.25 / max(abs(dot(n, v)), 0.2)
+        * draw.sun.w * sun_visibility(in.world, n, in.clip.xy);
+    let glint_rgb = filmic(vec3<f32>(3.1, 2.95, 2.75) * glint, EXPOSURE);
+    return vec4<f32>(rgb * alpha + glint_rgb, alpha);
 }
 
 fn propeller_disc(in: VertexOut) -> vec4<f32> {

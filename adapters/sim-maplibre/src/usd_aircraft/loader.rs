@@ -119,6 +119,7 @@ fn decode_mesh_prim(
         custom_hinge_axis,
         needle_channel,
         detail: crate::usd_aircraft::SurfaceDetail::default(),
+        surface: crate::usd_aircraft::PartSurface::Material,
         vertices,
         indices,
     }))

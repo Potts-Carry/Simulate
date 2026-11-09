@@ -250,11 +250,44 @@ fn render_p38_other_views(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSi
     ] {
         draw_p38_cockpit_look(h, yaw_deg, pitch_deg, &dir.join(name))?;
     }
+    render_p38_panel_closeups(h, dir)?;
     h.rig.set_show_conformal_hud(true);
     h.rig
         .supervisor_mut()
         .set_viewport_mode(OperatorViewportMode::Chase);
     Ok(())
+}
+
+/// The flight instruments from close in and off to one side, so the needles
+/// stand visibly off the recessed faces under the cover glass; then the
+/// panel at dusk and at night, when the luminous paint glows.
+fn render_p38_panel_closeups(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
+    // A low Sun from behind, under the glare shield onto the faces.
+    let sun = sun_relative_to_nose(h, 2.9, 14.0_f64.to_radians());
+    let close = CockpitLook {
+        eye_m: [0.02, -0.14, 0.52],
+        yaw_deg: -20.0,
+        pitch_deg: -22.0,
+    };
+    draw_p38_cockpit_view(h, close, sun, &dir.join("p38_16_panel_closeup_oblique.png"))?;
+    let dusk = sun_relative_to_nose(h, 2.6, 2.0_f64.to_radians());
+    let panel = CockpitLook {
+        eye_m: [0.0, 0.0, 0.0],
+        yaw_deg: 0.0,
+        pitch_deg: -30.0,
+    };
+    draw_p38_cockpit_view(h, panel, dusk, &dir.join("p38_17_panel_dusk.png"))?;
+    let night = sun_relative_to_nose(h, 2.6, -12.0_f64.to_radians());
+    draw_p38_cockpit_view(h, close, night, &dir.join("p38_18_panel_night_closeup.png"))
+}
+
+/// A seated view moved `eye_m` `[right, up, forward]` from the design eye and
+/// turned `yaw_deg` right and `pitch_deg` up.
+#[derive(Clone, Copy)]
+struct CockpitLook {
+    eye_m: [f64; 3],
+    yaw_deg: f64,
+    pitch_deg: f64,
 }
 
 /// The seated pilot's view turned `yaw_deg` right and `pitch_deg` up.
@@ -264,14 +297,31 @@ fn draw_p38_cockpit_look(
     pitch_deg: f64,
     out: &Path,
 ) -> Result<(), AppSimError> {
-    let sky = SkyFrame::fixed_sun(h.flight.world().sun_direction_ecef());
-    let look = LookOffset {
-        yaw_rad: yaw_deg.to_radians(),
-        pitch_rad: pitch_deg.to_radians(),
+    let sun = h.flight.world().sun_direction_ecef();
+    let look = CockpitLook {
+        eye_m: [0.0; 3],
+        yaw_deg,
+        pitch_deg,
     };
+    draw_p38_cockpit_view(h, look, sun, out)
+}
+
+fn draw_p38_cockpit_view(
+    h: &mut VerifyHarness,
+    view: CockpitLook,
+    sun_ecef: DVec3,
+    out: &Path,
+) -> Result<(), AppSimError> {
+    let sky = SkyFrame::fixed_sun(sun_ecef);
+    let look = LookOffset {
+        yaw_rad: view.yaw_deg.to_radians(),
+        pitch_rad: view.pitch_deg.to_radians(),
+    };
+    let [right, up, forward] = view.eye_m;
     for _ in 0..35 {
         let state = h.flight.display_vehicle_state();
-        let base_cam = h.flight.display_camera(OperatorViewportMode::Cockpit)?;
+        let mut base_cam = h.flight.display_camera(OperatorViewportMode::Cockpit)?;
+        base_cam.pose.position_ecef += base_cam.pose.orientation * DVec3::new(right, up, -forward);
         let cam = look.apply(OperatorViewportMode::Cockpit, base_cam, &state);
         let _globe = h
             .rig

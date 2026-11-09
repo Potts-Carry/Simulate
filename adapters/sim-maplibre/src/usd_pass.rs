@@ -24,10 +24,11 @@ use sim_core::AirframeArticulation;
 use sim_geo::{Geodetic, LocalFrame};
 
 use crate::{
-    ConformalFrameStamp, PartRole, SlotCameraRole,
+    ConformalFrameStamp, PartRole, PartSurface, SlotCameraRole,
     pose::{anchor_enu_from_local_enu, clip_from_anchor_enu, local_enu_from_geodetic},
 };
 
+mod display;
 mod gpu;
 mod library;
 mod node;
@@ -48,7 +49,12 @@ pub const USD_AIRCRAFT_PASS: &str = "usd_aircraft_pass";
 /// Bytes per draw in a slot's uniform buffer (the dynamic-offset alignment).
 pub(crate) const DRAW_STRIDE: u64 = 256;
 /// Bytes of the `Draw` uniform block the shader reads.
-pub(crate) const DRAW_BYTES: usize = 224;
+pub(crate) const DRAW_BYTES: usize = 240;
+/// Draw kind of a part printed from the asset's display atlas.
+const KIND_DISPLAY: f32 = 4.0;
+/// Radiance of luminous paint under the cockpit's ultraviolet lamps at full
+/// night: enough to read a dial by, far below a sunlit face.
+const LUMINOUS_RADIANCE: f32 = 0.6;
 
 /// One aircraft to draw: placement, articulation, and whether it is ownship.
 #[derive(Clone, Copy, Debug)]
@@ -222,10 +228,19 @@ fn pack_part(
         }
     } else if translucent {
         1.0
+    } else if matches!(part.surface, PartSurface::Display { .. }) {
+        KIND_DISPLAY
     } else {
         0.0
     };
     let material = part.material;
+    // Luminous paint glows only under the lamps a pilot switches on at dusk.
+    let lamps = LUMINOUS_RADIANCE * (1.0 - view.daylight);
+    let (glow, display) = match part.surface {
+        PartSurface::Material => ([0.0; 3], [0.0; 4]),
+        PartSurface::Display { uv_rect, glow_rgb } => (glow_rgb.map(|c| c * lamps), uv_rect),
+        PartSurface::Luminous { glow_rgb } => (glow_rgb.map(|c| c * lamps), [0.0; 4]),
+    };
     let opacity = if part.role == PartRole::CabinGlass {
         part_draw.opacity.min(0.28)
     } else {
@@ -239,6 +254,7 @@ fn pack_part(
         emissive: emissive(
             material.emissive_rgb,
             part_draw.emissive_scale,
+            glow,
             material.metallic,
         ),
         params: [
@@ -254,6 +270,7 @@ fn pack_part(
             view.daylight,
         ],
         detail: part.detail.uniform_rows(),
+        display,
     };
     (
         enu_from_part.w_axis.truncate().length(),
@@ -268,9 +285,10 @@ fn pack_part(
     )
 }
 
-fn emissive(rgb: [f32; 3], scale: f32, metallic: f32) -> [f32; 4] {
+fn emissive(rgb: [f32; 3], scale: f32, glow: [f32; 3], metallic: f32) -> [f32; 4] {
     let [r, g, b] = rgb;
-    [r * scale, g * scale, b * scale, metallic]
+    let [gr, gg, gb] = glow;
+    [r * scale + gr, g * scale + gg, b * scale + gb, metallic]
 }
 
 /// Model transform from the aircraft's USD axes into the slot's anchor ENU frame.
@@ -326,6 +344,8 @@ pub(crate) struct DrawBlock {
     pub(crate) sun: [f32; 4],
     /// [`crate::SurfaceDetail`] rows: panel pitch and weathering, then soot.
     pub(crate) detail: [[f32; 4]; 2],
+    /// Where a display part's `uv` lands in the atlas, `[u0, v0, du, dv]`.
+    pub(crate) display: [f32; 4],
 }
 
 impl DrawBlock {
@@ -339,7 +359,8 @@ impl DrawBlock {
             .chain(self.emissive)
             .chain(self.params)
             .chain(self.sun)
-            .chain(self.detail.into_iter().flatten());
+            .chain(self.detail.into_iter().flatten())
+            .chain(self.display);
         let mut out = [0_u8; DRAW_BYTES];
         for (chunk, value) in out.as_chunks_mut::<4>().0.iter_mut().zip(floats) {
             *chunk = value.to_le_bytes();

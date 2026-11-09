@@ -5,6 +5,7 @@ use std::{
     borrow::Cow,
     collections::BTreeMap,
     io::{self, Cursor},
+    sync::Arc,
     time::SystemTime,
 };
 
@@ -14,6 +15,7 @@ use sim_core::AirframeArticulation;
 
 use crate::MapAdapterError;
 
+mod dials;
 mod export;
 mod finish;
 mod loader;
@@ -23,6 +25,7 @@ mod roles;
 #[cfg(test)]
 mod tests;
 
+pub use dials::DisplayAtlas;
 pub use export::{UsdCameraSample, UsdRunwaySample, UsdSceneExportInput, export_scene_usda};
 pub use finish::{SootStreak, SurfaceDetail};
 use roles::role_visible_to_camera;
@@ -53,6 +56,29 @@ impl Default for PbrMaterial {
             opacity: 1.0,
         }
     }
+}
+
+/// How a part's surface is coloured beyond its material.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum PartSurface {
+    /// Its material alone.
+    #[default]
+    Material,
+    /// Printed from the asset's [`DisplayAtlas`]: the part's `uv` `0..1` maps
+    /// onto `uv_rect` `[u0, v0, du, dv]` of the atlas, whose alpha marks
+    /// luminous paint glowing `glow_rgb` (linear) under the cockpit's lamps.
+    Display {
+        /// Where the part's texture sits in the atlas.
+        uv_rect: [f32; 4],
+        /// Linear colour of the luminous paint's glow.
+        glow_rgb: [f32; 3],
+    },
+    /// Painted all over in luminous paint glowing `glow_rgb` (linear) under
+    /// the cockpit's lamps, as a dial's needle is.
+    Luminous {
+        /// Linear colour of the glow.
+        glow_rgb: [f32; 3],
+    },
 }
 
 /// Interleaved GPU-ready vertex extracted from a composed OpenUSD `UsdGeomMesh`.
@@ -89,6 +115,8 @@ pub struct UsdMeshPart {
     pub needle_channel: Option<usize>,
     /// Procedural paint finish: panel seams, weathering and soot.
     pub detail: SurfaceDetail,
+    /// Printed or luminous surface beyond the material.
+    pub surface: PartSurface,
     /// Triangulated vertex buffer.
     pub vertices: Vec<UsdMeshVertex>,
     /// Triangle index buffer (`0..vertices.len()`).
@@ -127,6 +155,7 @@ pub struct UsdAircraftAsset {
     parts: Vec<UsdMeshPart>,
     radius_m: f32,
     lowest_z_m: f32,
+    display_atlas: Option<Arc<DisplayAtlas>>,
 }
 
 impl UsdAircraftAsset {
@@ -155,7 +184,14 @@ impl UsdAircraftAsset {
             parts,
             radius_m,
             lowest_z_m,
+            display_atlas: None,
         }
+    }
+
+    /// The printed faces its [`PartSurface::Display`] parts sample.
+    #[must_use]
+    pub fn display_atlas(&self) -> Option<&Arc<DisplayAtlas>> {
+        self.display_atlas.as_ref()
     }
 
     /// An airframe whose vertices carry ambient occlusion baked from its own rest pose.
@@ -209,6 +245,13 @@ impl UsdAircraftAsset {
 
         for (part_index, part) in self.parts.iter().enumerate() {
             if !role_visible_to_camera(part.role, camera_role) {
+                continue;
+            }
+            if part.role == PartRole::InstrumentNeedle
+                && part
+                    .needle_channel
+                    .is_some_and(|ch| !articulation.instrument_needles.visible(ch))
+            {
                 continue;
             }
             if articulation.gear_pos_norm < 0.03

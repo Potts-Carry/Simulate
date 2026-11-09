@@ -1,0 +1,229 @@
+//! Indicate's analog dials on an airframe's instrument faces.
+//!
+//! Every [`PartRole::DisplaySurface`] named `.../<slot>/<instrument>` after
+//! an instrument-pack layout slot gets that slot's dial: its face rasterised
+//! once by Indicate into a shared [`DisplayAtlas`] the face samples, and one
+//! thin solid needle per pointer extruded from Indicate's outline at its
+//! stack height above the face. A needle is a [`PartRole::InstrumentNeedle`]
+//! on its `(slot, pointer)` channel of [`sim_core::InstrumentNeedles`], so a
+//! frame costs one rotation per needle and nothing is drawn or decoded.
+//!
+//! The face is printed once, under daylight, and lit like any painted part.
+//! At night printed paint, the red limit lines included, keeps its hue and
+//! shows only by the light that reaches it; luminous paint alone glows, by
+//! the strength the face's alpha records, under the cockpit's ultraviolet
+//! lamps. Nothing is re-printed when the light changes.
+
+mod atlas;
+mod needle;
+#[cfg(test)]
+mod tests;
+
+pub use atlas::DisplayAtlas;
+
+use glam::{DMat4, Vec2, Vec3};
+use indicate_instrument_scene::Rgba8;
+use sim_core::InstrumentNeedles;
+use sim_indicate::{PanelDials, PointerBuild, SlotDial, bake_face};
+use tracing::warn;
+
+use self::atlas::AtlasBuilder;
+use self::needle::Solid;
+use super::{PartRole, PartSurface, PbrMaterial, SurfaceDetail, UsdMeshPart};
+
+/// Side of one baked face, pixels: about 13 px per millimetre of a
+/// 3-1/8 in dial, finer than a close look from the seat resolves.
+pub(crate) const FACE_PX: u32 = 1024;
+/// Thickness of a needle's painted sheet.
+const NEEDLE_THICKNESS_MM: f32 = 0.4;
+/// Clearance of the hub cap over the topmost needle.
+const HUB_CLEARANCE_MM: f32 = 0.3;
+const HUB_SEGMENTS: u32 = 24;
+/// Blackened brass of a hub cap.
+const HUB: PbrMaterial = PbrMaterial {
+    diffuse_rgb: [0.025, 0.025, 0.027],
+    emissive_rgb: [0.0, 0.0, 0.0],
+    metallic: 0.3,
+    roughness: 0.4,
+    opacity: 1.0,
+};
+
+fn linear(channel: u8) -> f32 {
+    let c = f32::from(channel) / 255.0;
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn linear_rgb(colour: Rgba8) -> [f32; 3] {
+    [linear(colour.r), linear(colour.g), linear(colour.b)]
+}
+
+/// Centre and radius of a square face quad, in its part's frame.
+fn face_geometry(face: &UsdMeshPart) -> Option<(Vec3, f32)> {
+    let first = face.vertices.first()?;
+    let (mut lo, mut hi) = (Vec3::from(first.position), Vec3::from(first.position));
+    for v in &face.vertices {
+        lo = lo.min(Vec3::from(v.position));
+        hi = hi.max(Vec3::from(v.position));
+    }
+    Some(((lo + hi) * 0.5, (hi.x - lo.x) * 0.5))
+}
+
+/// The slot dial a face part is named after.
+fn dial_for<'a>(part: &UsdMeshPart, dials: &'a PanelDials) -> Option<&'a SlotDial> {
+    let mut segments = part.prim_path.rsplit('/');
+    let instrument = segments.next()?;
+    let slot = segments.next()?;
+    dials
+        .slots()
+        .iter()
+        .find(|d| d.name == slot && d.instrument == instrument)
+}
+
+/// Faces `parts` with `dials` and appends their needles; the atlas the
+/// faces sample, or `None` when no face matched a dial.
+pub(super) fn attach(parts: &mut Vec<UsdMeshPart>, dials: &PanelDials) -> Option<DisplayAtlas> {
+    let faces: Vec<(usize, &SlotDial)> = parts
+        .iter()
+        .enumerate()
+        .filter(|(_, part)| part.role == PartRole::DisplaySurface)
+        .filter_map(|(index, part)| Some((index, dial_for(part, dials)?)))
+        .collect();
+    if faces.is_empty() {
+        return None;
+    }
+    let started = web_time::Instant::now();
+    let mut atlas = AtlasBuilder::new(u32::try_from(faces.len()).ok()?, FACE_PX);
+    let mut needles = Vec::new();
+    for (cell, (index, slot)) in (0_u32..).zip(&faces) {
+        let face = match bake_face(&slot.dial, FACE_PX) {
+            Ok(face) => face,
+            Err(err) => {
+                warn!(slot = %slot.name, error = %err, "dial face did not bake");
+                continue;
+            }
+        };
+        let [u0, v0, du, dv] = atlas.place(cell, &face.rgba);
+        // The bake spans the case; the quad spans the visible face.
+        let share = slot.dial.face_radius_mm() / (0.5 * slot.dial.case_diameter_mm());
+        let inset = 0.5 * (1.0 - share);
+        let Some(part) = parts.get_mut(*index) else {
+            continue;
+        };
+        part.surface = PartSurface::Display {
+            uv_rect: [u0 + du * inset, v0 + dv * inset, du * share, dv * share],
+            glow_rgb: slot.dial.glow().map_or([0.0; 3], linear_rgb),
+        };
+        needles.extend(needle_parts(part, slot));
+    }
+    parts.extend(needles);
+    let atlas = atlas.finish();
+    tracing::info!(
+        dials = faces.len(),
+        elapsed_ms = started.elapsed().as_secs_f64() * 1e3,
+        "baked instrument dial faces"
+    );
+    Some(atlas)
+}
+
+/// The needle of `pointer`, hand `hand` of `slot`'s dial, at `rest`; `m`
+/// metres per millimetre of the face.
+fn pointer_part(
+    face: &UsdMeshPart,
+    slot: &SlotDial,
+    hand: usize,
+    pointer: &PointerBuild<'_>,
+    rest: DMat4,
+    m: f32,
+) -> UsdMeshPart {
+    let outline: Vec<Vec2> = pointer
+        .outline_mm
+        .points()
+        .iter()
+        .map(|&[x, y]| Vec2::new(x * m, -y * m))
+        .collect();
+    let mut solid = Solid::default();
+    solid.prism(&outline, 0.0, -NEEDLE_THICKNESS_MM * m);
+    let paint = pointer.paint;
+    UsdMeshPart {
+        prim_path: format!("{}/Pointer{hand}", face.prim_path),
+        role: PartRole::InstrumentNeedle,
+        material: PbrMaterial {
+            diffuse_rgb: linear_rgb(paint.day),
+            emissive_rgb: [0.0; 3],
+            metallic: 0.0,
+            roughness: 0.45,
+            opacity: 1.0,
+        },
+        double_sided: false,
+        rest_to_aircraft: rest,
+        custom_hinge_axis: None,
+        needle_channel: InstrumentNeedles::channel(slot.slot, hand),
+        detail: SurfaceDetail::default(),
+        surface: paint
+            .luminous
+            .map_or(PartSurface::Material, |glow| PartSurface::Luminous {
+                glow_rgb: linear_rgb(glow),
+            }),
+        vertices: solid.vertices,
+        indices: solid.indices,
+    }
+}
+
+/// One needle part per pointer of `slot`'s dial, and a hub cap over them.
+fn needle_parts(face: &UsdMeshPart, slot: &SlotDial) -> Vec<UsdMeshPart> {
+    let Some((centre, radius_m)) = face_geometry(face) else {
+        return Vec::new();
+    };
+    let build = match slot.dial.physical_build() {
+        Ok(build) => build,
+        Err(err) => {
+            warn!(slot = %slot.name, error = %err, "dial has no physical build");
+            return Vec::new();
+        }
+    };
+    let m = radius_m / build.face_radius_mm;
+    let place = |pivot: [f32; 2], height_mm: f32| {
+        let at = centre + Vec3::new(pivot[0] * m, -height_mm * m, -pivot[1] * m);
+        face.rest_to_aircraft * DMat4::from_translation(at.as_dvec3())
+    };
+    let mut out = Vec::new();
+    let (mut top_mm, mut hub_mm, mut hub_pivot) = (0.0_f32, 0.0_f32, [0.0; 2]);
+    for (hand, pointer) in build.pointers.iter().enumerate() {
+        let Some(pointer) = pointer else {
+            continue;
+        };
+        let rest = place(pointer.pivot_mm, pointer.stack_height_mm);
+        out.push(pointer_part(face, slot, hand, pointer, rest, m));
+        top_mm = top_mm.max(pointer.stack_height_mm + NEEDLE_THICKNESS_MM);
+        if pointer.hub_radius_mm > hub_mm {
+            (hub_mm, hub_pivot) = (pointer.hub_radius_mm, pointer.pivot_mm);
+        }
+    }
+    if hub_mm > 0.0 {
+        let mut solid = Solid::default();
+        solid.cap(
+            hub_mm * m,
+            0.0,
+            -(top_mm + HUB_CLEARANCE_MM) * m,
+            HUB_SEGMENTS,
+        );
+        out.push(UsdMeshPart {
+            prim_path: format!("{}/Hub", face.prim_path),
+            role: PartRole::CabinInterior,
+            material: HUB,
+            double_sided: false,
+            rest_to_aircraft: place(hub_pivot, 0.0),
+            custom_hinge_axis: None,
+            needle_channel: None,
+            detail: SurfaceDetail::default(),
+            surface: PartSurface::Material,
+            vertices: solid.vertices,
+            indices: solid.indices,
+        });
+    }
+    out
+}

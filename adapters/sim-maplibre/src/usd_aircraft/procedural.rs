@@ -6,11 +6,13 @@
 //! local `+X` (control surfaces) or its spin axis along local `+Y` (propellers and rotors)
 //! through the local origin, and `rest_to_aircraft` places that origin on the airframe.
 
-use std::f32::consts::TAU;
+use std::{f32::consts::TAU, sync::Arc};
 
 use glam::{DMat4, Mat4, Vec3};
 
 use super::{PartRole, PbrMaterial, SurfaceDetail, UsdAircraftAsset, UsdMeshPart, UsdMeshVertex};
+use sim_indicate::PanelDials;
+
 use crate::MapAdapterError;
 
 mod fixed_wing;
@@ -37,12 +39,14 @@ impl UsdAircraftAsset {
     }
 
     /// Builds a Lockheed P-38G-13-LO Lightning (`"Miss Virginia"`, `s/n 43-2264`) from the
-    /// standalone `sim-p38g` vehicle crate (`vehicles/p38g`).
+    /// standalone `sim-p38g` vehicle crate (`vehicles/p38g`), its instrument panel faced with
+    /// Indicate's dials of the pack the panel is built for.
     pub fn p38g() -> Result<Self, MapAdapterError> {
-        let parts = sim_p38g::p38g_mesh_prims()
+        let mut parts: Vec<UsdMeshPart> = sim_p38g::p38g_mesh_prims()
             .into_iter()
             .map(|prim| UsdMeshPart {
                 detail: p38_finish::detail(&prim.prim_path),
+                surface: crate::usd_aircraft::PartSurface::Material,
                 prim_path: prim.prim_path,
                 role: PartRole::from_token(prim.role.as_token()),
                 material: PbrMaterial {
@@ -69,7 +73,17 @@ impl UsdAircraftAsset {
                 indices: prim.indices,
             })
             .collect();
-        assemble("p38g", parts)
+        let dials = sim_p38g::p38g_instrument_pack().map_or_else(PanelDials::default, |pack| {
+            let (dials, refused) = PanelDials::from_pack(&pack);
+            for err in refused {
+                tracing::warn!(error = %err, "P-38G instrument has no dial");
+            }
+            dials
+        });
+        let atlas = super::dials::attach(&mut parts, &dials);
+        let mut asset = assemble("p38g", parts)?;
+        asset.display_atlas = atlas.map(Arc::new);
+        Ok(asset)
     }
 
     /// Builds a crewed lunar lander: faceted gold-kapton descent stage, ascent cabin, and
@@ -122,6 +136,7 @@ fn part(
         custom_hinge_axis: None,
         needle_channel: None,
         detail: SurfaceDetail::default(),
+        surface: crate::usd_aircraft::PartSurface::Material,
         vertices,
         indices,
     }

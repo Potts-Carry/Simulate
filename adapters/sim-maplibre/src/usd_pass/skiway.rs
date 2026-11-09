@@ -268,6 +268,7 @@ impl QuadAcc {
             custom_hinge_axis: None,
             needle_channel: None,
             detail: crate::usd_aircraft::SurfaceDetail::default(),
+            surface: crate::usd_aircraft::PartSurface::Material,
             vertices: self.vertices,
             indices: self.indices,
         }
