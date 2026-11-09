@@ -3,7 +3,7 @@
 
 struct Sky {
     irradiance_sh: array<vec4<f32>, 9>,
-    // rgb beam irradiance at normal incidence
+    // rgb beam irradiance at normal incidence, w exposure gain over a clear noon
     sun: vec4<f32>,
     // rgb zenith radiance, w the CIE clear-sky luminance at the zenith
     zenith: vec4<f32>,

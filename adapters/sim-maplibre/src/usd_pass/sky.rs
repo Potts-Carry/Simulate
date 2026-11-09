@@ -33,6 +33,17 @@ const HORIZON_RGB: [f32; 3] = [0.78, 0.86, 1.0];
 const NIGHT_SKY_SHARE: f32 = 0.006;
 const DAY_SKY_SHARE: f32 = 0.115;
 
+/// Most an exposure opens up for dusk and night, so a night airframe stays dim.
+const MAX_EXPOSURE_GAIN: f32 = 12.0;
+
+/// Global horizontal irradiance (beam plus sky, green) with the Sun 70° high.
+fn noon_global() -> f32 {
+    let elevation = 70.0_f32.to_radians();
+    let beam_h = beam(elevation).y * elevation.sin();
+    let sky_h = DAY_SKY_SHARE * elevation.sin().sqrt() * SUN_EXTRATERRESTRIAL[1];
+    beam_h + sky_h + NIGHT_SKY_SHARE * SUN_EXTRATERRESTRIAL[1] * (1.0 - elevation.sin().sqrt())
+}
+
 /// Grid of the numerical sky projection (zenith rings by azimuth sectors).
 const RINGS: usize = 24;
 const SECTORS: usize = 48;
@@ -51,6 +62,9 @@ pub(crate) struct SkyLight {
     pub(crate) horizon: Vec3,
     /// Radiance of the sunlit ground below the horizon.
     pub(crate) ground: Vec3,
+    /// Exposure relative to a clear noon: a camera, or an eye, opens up as the light on the
+    /// ground falls, so a dusk airframe is not drawn black over a terrain that is not.
+    pub(crate) exposure: f32,
 }
 
 impl SkyLight {
@@ -83,6 +97,8 @@ impl SkyLight {
         let beam_on_ground = sun * s.z.max(0.0);
         let ground = Vec3::from(GROUND_ALBEDO) * (beam_on_ground + Vec3::splat(sky_on_ground))
             / std::f32::consts::PI;
+        let global = beam_on_ground.y + sky_on_ground;
+        let exposure = (noon_global() / global.max(1e-4)).clamp(1.0, MAX_EXPOSURE_GAIN);
         Self {
             irradiance_sh,
             sun,
@@ -90,6 +106,7 @@ impl SkyLight {
             cie_zenith,
             horizon: unit.horizon * scale,
             ground,
+            exposure,
         }
     }
 
@@ -108,7 +125,7 @@ impl SkyLight {
     /// The shader's `Sky` block, packed little-endian.
     pub(crate) fn block(&self) -> [u8; SKY_BYTES] {
         let rows = self.irradiance_sh.iter().map(|c| c.extend(0.0)).chain([
-            self.sun.extend(0.0),
+            self.sun.extend(self.exposure),
             self.zenith.extend(self.cie_zenith),
             self.horizon.extend(0.0),
             self.ground.extend(0.0),

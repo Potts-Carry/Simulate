@@ -91,7 +91,7 @@ fn shade(in: VertexOut, front: bool) -> vec3<f32> {
 @fragment
 fn fs_opaque(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let color = shade(in, front);
-    return vec4<f32>(filmic(color, EXPOSURE), 1.0);
+    return vec4<f32>(filmic(color, EXPOSURE * sky.sun.w), 1.0);
 }
 
 fn glass(in: VertexOut, front: bool) -> vec4<f32> {
@@ -105,7 +105,7 @@ fn glass(in: VertexOut, front: bool) -> vec4<f32> {
     let f = 0.04 + 0.96 * pow(1.0 - clamp(abs(dot(n, v)), 0.0, 1.0), 5.0);
     let tint = draw.base_color.rgb * 0.25;
     let alpha = clamp(draw.base_color.a + f * 0.6, 0.0, 0.92);
-    let rgb = filmic(mix(tint, sky, clamp(f * 1.6 + 0.25, 0.0, 1.0)), EXPOSURE);
+    let rgb = filmic(mix(tint, sky, clamp(f * 1.6 + 0.25, 0.0, 1.0)), EXPOSURE * sky.sun.w);
     return vec4<f32>(rgb * alpha, alpha);
 }
 
