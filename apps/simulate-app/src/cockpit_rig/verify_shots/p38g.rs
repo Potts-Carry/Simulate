@@ -251,6 +251,7 @@ fn render_p38_other_views(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSi
         draw_p38_cockpit_look(h, yaw_deg, pitch_deg, &dir.join(name))?;
     }
     render_p38_panel_closeups(h, dir)?;
+    render_p38_cabin_looks(h, dir)?;
     h.rig.set_show_conformal_hud(true);
     h.rig
         .supervisor_mut()
@@ -279,6 +280,45 @@ fn render_p38_panel_closeups(h: &mut VerifyHarness, dir: &Path) -> Result<(), Ap
     draw_p38_cockpit_view(h, panel, dusk, &dir.join("p38_17_panel_dusk.png"))?;
     let night = sun_relative_to_nose(h, 2.6, -12.0_f64.to_radians());
     draw_p38_cockpit_view(h, close, night, &dir.join("p38_18_panel_night_closeup.png"))
+}
+
+/// The pilot turned to look back over the right shoulder at the armour, headrest
+/// and canopy; then the controls from above the pilot's right shoulder, centred
+/// and then held deflected, so the wheel, column, quadrant and pedals are seen to
+/// move with the flight model's commands.
+fn render_p38_cabin_looks(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
+    let sun = h.flight.world().sun_direction_ecef();
+    let back = CockpitLook {
+        eye_m: [0.06, 0.02, 0.03],
+        yaw_deg: 150.0,
+        pitch_deg: -10.0,
+    };
+    draw_p38_cockpit_view(h, back, sun, &dir.join("p38_19_cockpit_look_back.png"))?;
+    let controls = CockpitLook {
+        eye_m: [0.16, 0.10, -0.02],
+        yaw_deg: -18.0,
+        pitch_deg: -48.0,
+    };
+    draw_p38_cockpit_view(h, controls, sun, &dir.join("p38_20_controls_centred.png"))?;
+    h.flight.update_system_controls(|sys| {
+        sys.flaps_norm = 1.0;
+        sys.gear_down = false;
+        sys.throttle_split = Some([0.25, 1.0]);
+        sys.trim_norm = [0.0, -0.6, 0.0];
+    });
+    for _ in 0..4 {
+        h.flight.advance_by(
+            0.05,
+            ControlInputs {
+                roll: 0.9,
+                pitch: 0.8,
+                yaw: -0.8,
+                throttle: 1.0,
+            },
+            SimTimeScale::RealTime,
+        )?;
+    }
+    draw_p38_cockpit_view(h, controls, sun, &dir.join("p38_21_controls_deflected.png"))
 }
 
 /// A seated view moved `eye_m` `[right, up, forward]` from the design eye and
