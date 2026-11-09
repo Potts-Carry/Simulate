@@ -110,6 +110,9 @@ impl DialSource {
     /// `system.fuel.<tank>` source finds its lane.
     pub fn from_instrument(spec: &InstrumentSpec, tanks: &[&str]) -> Result<Self, DialError> {
         let (template, print_template) = house::template(&spec.kind, &spec.source);
+        if let InstrumentKindSpec::Direct { .. } = spec.kind {
+            return Ok(Self::builtin(spec, template));
+        }
         let top = spec.dial.as_ref();
         let luminous = top.and_then(|face| face.luminous);
         let on_failure = top.and_then(|face| face.on_failure);
@@ -134,6 +137,7 @@ impl DialSource {
             },
             off_flag: template.off_flag,
             lettering: indicate_instrument_analog::Lettering::DEFAULT,
+            builtin: None,
         };
         let case_m = spec.bezel.diameter_m();
         let face_m = top
@@ -158,6 +162,31 @@ impl DialSource {
             source,
         })?;
         Ok(source)
+    }
+}
+
+impl DialSource {
+    /// `template` drawn as it is, in `spec`'s case.
+    fn builtin(spec: &InstrumentSpec, template: &'static AnalogDialSpec<'static>) -> Self {
+        let case_m = spec.bezel.diameter_m();
+        let face_m = spec
+            .dial
+            .as_ref()
+            .and_then(|face| face.face_diameter_m)
+            .unwrap_or(case_m * FACE_SHARE_OF_CASE);
+        Self {
+            case_diameter_mm: (case_m * 1_000.0) as f32,
+            face_radius_mm: (face_m * 500.0) as f32,
+            face: template.face,
+            bezel: template.bezel,
+            rings: Vec::new(),
+            legends: Vec::new(),
+            pointers: Vec::new(),
+            window: None,
+            off_flag: template.off_flag,
+            lettering: template.lettering,
+            builtin: Some(template),
+        }
     }
 }
 

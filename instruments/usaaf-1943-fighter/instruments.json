@@ -2171,6 +2171,150 @@
           "face": "us-ms33558"
         }
       }
+    },
+    {
+      "id": "gyro_horizon",
+      "name": "Gyro horizon (flight indicator), air-driven",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.095
+        }
+      },
+      "source": "system.attitude",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "GyroHorizon"
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "directional_gyro",
+      "name": "Directional gyro, air-driven; square case drawn round",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.105
+        }
+      },
+      "source": "system.heading",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "DirectionalGyro"
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "turn_and_bank",
+      "name": "Turn and bank indicator",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.085
+        }
+      },
+      "source": "system.turn",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "TurnAndBank"
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "magnetic_compass",
+      "name": "Magnetic compass, panel-mounted",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.085
+        }
+      },
+      "source": "system.magnetic_heading",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "MagneticCompass"
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "synchroscope",
+      "name": "Engine synchroscope (SLOW/FAST dial; identification unverified)",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.056
+        }
+      },
+      "source": "system.shaft_phase",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "Synchroscope"
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "clock",
+      "name": "Aircraft clock (identification inferred)",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.056
+        }
+      },
+      "source": "system.clock",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "Clock"
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
     }
   ],
   "layout": [
@@ -2300,6 +2444,54 @@
       "offset_m": [
         -0.054,
         0.161
+      ]
+    },
+    {
+      "slot": "gyro_horizon",
+      "instrument": "gyro_horizon",
+      "offset_m": [
+        0.051,
+        0.079
+      ]
+    },
+    {
+      "slot": "directional_gyro",
+      "instrument": "directional_gyro",
+      "offset_m": [
+        0.159,
+        0.108
+      ]
+    },
+    {
+      "slot": "turn_and_bank",
+      "instrument": "turn_and_bank",
+      "offset_m": [
+        0.178,
+        -0.096
+      ]
+    },
+    {
+      "slot": "magnetic_compass",
+      "instrument": "magnetic_compass",
+      "offset_m": [
+        0.054,
+        -0.045
+      ]
+    },
+    {
+      "slot": "synchroscope",
+      "instrument": "synchroscope",
+      "offset_m": [
+        0.012,
+        0.174
+      ]
+    },
+    {
+      "slot": "clock",
+      "instrument": "clock",
+      "offset_m": [
+        0.242,
+        0.053
       ]
     }
   ],

@@ -26,23 +26,11 @@ const fn case(slot: &'static str, centre: [f32; 2], diameter_m: f32) -> EmptyCas
 }
 
 /// The empty cases, by what each holds on the real board.
-pub(crate) const EMPTY_CASES: [EmptyCase; 11] = [
-    // Gyro horizon (flight indicator), air-driven.
-    case("gyro_horizon", [0.051, 0.079], 0.095),
-    // Directional gyro: a 117 mm square case on the board, drawn round.
-    case("directional_gyro", [0.159, 0.108], 0.105),
-    // Turn and bank indicator.
-    case("turn_and_bank", [0.178, -0.096], 0.085),
-    // Boxed magnetic compass, panel-mounted.
-    case("magnetic_compass", [0.054, -0.045], 0.085),
+pub(crate) const EMPTY_CASES: [EmptyCase; 5] = [
     // Flap and landing-gear position indicator.
     case("flap_and_gear_position", [0.131, -0.183], 0.085),
-    // A SLOW/FAST dial, possibly an engine synchroscope; unverified.
-    case("synchroscope", [0.012, 0.174], 0.056),
     // Carburetor air temperature, refitted on the surviving board.
     case("carburetor_air_temperature", [0.078, 0.174], 0.056),
-    // Clock, identification inferred.
-    case("clock", [0.242, 0.053], 0.056),
     // Dual X-pointer indicator in the right group; function unresolved.
     case("dual_indicator_right", [0.266, -0.032], 0.085),
     // Small dual L/R dial below the altimeter; legend unreadable. Raised

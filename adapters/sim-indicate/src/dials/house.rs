@@ -2,10 +2,11 @@
 //! a converted dial whatever its pack does not print.
 
 use indicate_instrument_analog::{
-    AIRSPEED_KT, AIRSPEED_MPH, ALTIMETER, AnalogDialSpec, MANIFOLD_PRESSURE, MarkArc, MarkColour,
-    Radial, ScaleLaw, ScaleRing, TACHOMETER, TickSet, VERTICAL_SPEED,
+    AIRSPEED_KT, AIRSPEED_MPH, ALTIMETER, AnalogDialSpec, CLOCK, DIRECTIONAL_GYRO, GYRO_HORIZON,
+    MAGNETIC_COMPASS, MANIFOLD_PRESSURE, MarkArc, MarkColour, Radial, SYNCHROSCOPE, ScaleLaw,
+    ScaleRing, TACHOMETER, TURN_AND_BANK, TickSet, VERTICAL_SPEED,
 };
-use syspack::{DialUnitSpec, InstrumentKindSpec};
+use syspack::{DialUnitSpec, DirectInstrument, InstrumentKindSpec};
 
 /// The share of the case diameter the dial face shows inside its bezel,
 /// where the pack does not give the face's diameter. The P-38G's mounting
@@ -36,6 +37,19 @@ pub(super) fn template(
         InstrumentKindSpec::Thermometer { .. } | InstrumentKindSpec::FuelQuantity { .. } => {
             (&MANIFOLD_PRESSURE, false)
         }
+        InstrumentKindSpec::Direct { instrument } => (direct(*instrument), true),
+    }
+}
+
+/// Indicate's built-in gauge of a directly fed instrument, drawn as it is.
+pub(super) const fn direct(instrument: DirectInstrument) -> &'static AnalogDialSpec<'static> {
+    match instrument {
+        DirectInstrument::GyroHorizon => &GYRO_HORIZON,
+        DirectInstrument::DirectionalGyro => &DIRECTIONAL_GYRO,
+        DirectInstrument::TurnAndBank => &TURN_AND_BANK,
+        DirectInstrument::MagneticCompass => &MAGNETIC_COMPASS,
+        DirectInstrument::Clock => &CLOCK,
+        DirectInstrument::Synchroscope => &SYNCHROSCOPE,
     }
 }
 

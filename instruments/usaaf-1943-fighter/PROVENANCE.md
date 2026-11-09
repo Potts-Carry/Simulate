@@ -59,6 +59,13 @@ choice made where the sources are silent.
   one on the airspeed indicator, altimeter and rate of climb; the regular
   MS33558 forms elsewhere. Which G instruments Kollsman made is not
   established. The airspeed indicator prints full numerals, 60 to 500.
+- The gyro horizon, directional gyro, turn and bank indicator, magnetic
+  compass, synchroscope and clock are Indicate's built-in period gauges
+  (pack kind `Direct`), drawn as Indicate draws them and fed from the
+  flight state with no modelled gyro or compass error. Their cases are
+  measured on the G-13 board; their faces are not the G's own. The SLOW/FAST
+  dial is read as a synchroscope and the small top-right dial as a clock;
+  neither identification is verified.
 - Instruments the pack cannot describe yet, and two whose identity is
   unresolved (the dual X-pointer dial in the right group and the small L/R
   dial below the altimeter), are empty cases on the vehicle's board.

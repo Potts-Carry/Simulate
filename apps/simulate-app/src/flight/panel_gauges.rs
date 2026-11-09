@@ -6,6 +6,7 @@
 //! and Indicate's analog dials pose the pointers the airframe model draws, so
 //! the mechanism owns lag and instrument error and Indicate owns the scale.
 
+mod flight_state;
 mod sources;
 
 use mbd_airdata::DialUnit;
@@ -39,7 +40,9 @@ pub struct PanelGauges {
     needles: InstrumentNeedles,
 }
 
-fn dial_unit(kind: &InstrumentKindSpec) -> DialUnit {
+/// The unit a pointer's mechanism reads in; `None` for an instrument the
+/// state feeds directly, which has no mechanism here.
+fn dial_unit(kind: &InstrumentKindSpec) -> Option<DialUnit> {
     let units = match kind {
         InstrumentKindSpec::Airspeed { units, .. }
         | InstrumentKindSpec::Altimeter { units, .. }
@@ -48,8 +51,9 @@ fn dial_unit(kind: &InstrumentKindSpec) -> DialUnit {
         | InstrumentKindSpec::Tachometer { units, .. }
         | InstrumentKindSpec::Thermometer { units, .. }
         | InstrumentKindSpec::FuelQuantity { units, .. } => *units,
+        InstrumentKindSpec::Direct { .. } => return None,
     };
-    DialUnit::from(units)
+    Some(DialUnit::from(units))
 }
 
 impl PanelGauges {
@@ -80,11 +84,14 @@ impl PanelGauges {
             for (pointer, ((source, kind), mechanism)) in
                 pointers.zip(std::iter::once(first).chain(rest)).enumerate()
             {
+                let Some(unit) = dial_unit(kind) else {
+                    continue;
+                };
                 gauges.push(Gauge {
                     slot,
                     pointer,
                     source: SourceBinding::parse(source).map_or(Source::Unpublished, Source::of),
-                    unit: dial_unit(kind),
+                    unit,
                     mechanism,
                     shown: None,
                 });
@@ -115,8 +122,14 @@ impl PanelGauges {
         let mut shown = GaugeIndications {
             engines: vec![Default::default(); inputs.engines.len()],
             tanks_m3: vec![None; inputs.fuel_tanks_m3.iter().flatten().count()],
+            flight: inputs.flight,
+            clock_time_of_day_s: inputs.clock_time_of_day_s,
             ..GaugeIndications::default()
         };
+        // The synchroscope reads the shafts themselves, through no mechanism.
+        for (shown, engine) in shown.engines.iter_mut().zip(&inputs.engines) {
+            shown.shaft_angle_deg = engine.shaft_angle_deg;
+        }
         for gauge in &mut self.gauges {
             gauge.shown = sources::step(&mut gauge.mechanism, gauge.source, dt_s, inputs);
             if let Some(value) = gauge.shown {

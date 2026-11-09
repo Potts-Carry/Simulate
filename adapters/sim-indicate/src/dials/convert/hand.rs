@@ -78,8 +78,8 @@ impl<'a> Hand<'a> {
         }
     }
 
-    fn units(&self) -> DialUnitSpec {
-        match self.kind {
+    fn units(&self) -> Option<DialUnitSpec> {
+        Some(match self.kind {
             InstrumentKindSpec::Airspeed { units, .. }
             | InstrumentKindSpec::Altimeter { units, .. }
             | InstrumentKindSpec::VerticalSpeed { units, .. }
@@ -87,7 +87,8 @@ impl<'a> Hand<'a> {
             | InstrumentKindSpec::Tachometer { units, .. }
             | InstrumentKindSpec::Thermometer { units, .. }
             | InstrumentKindSpec::FuelQuantity { units, .. } => *units,
-        }
+            InstrumentKindSpec::Direct { .. } => return None,
+        })
     }
 
     /// The state lane Indicate reads this hand from, or a direct lane for
@@ -111,7 +112,7 @@ impl<'a> Hand<'a> {
             None => None,
         };
         input
-            .zip(indicate_unit(self.units()))
+            .zip(self.units().and_then(indicate_unit))
             .map(|(input, unit)| DialChannel { input, unit })
             .filter(DialChannel::units_agree)
             .map_or(Lane::Direct, Lane::State)
@@ -142,6 +143,12 @@ impl<'a> Hand<'a> {
             | InstrumentKindSpec::Tachometer { scale, .. }
             | InstrumentKindSpec::Thermometer { scale, .. }
             | InstrumentKindSpec::FuelQuantity { scale, .. } => scale,
+            InstrumentKindSpec::Direct { .. } => {
+                return Law {
+                    reference_deg,
+                    kind: LawKind::Points(Vec::new()),
+                };
+            }
         };
         Law {
             reference_deg,

@@ -88,10 +88,10 @@ impl PanelDials {
     {
         let beside = state.beside();
         self.slots.iter().map(move |slot| {
-            let values = slot
+            let (values, pose) = slot
                 .dial
-                .values(&state.data, &beside, |pointer| direct(slot.slot, pointer));
-            (slot.slot, values, slot.dial.pose(&values))
+                .read_and_pose(&state.data, &beside, |pointer| direct(slot.slot, pointer));
+            (slot.slot, values, pose)
         })
     }
 }

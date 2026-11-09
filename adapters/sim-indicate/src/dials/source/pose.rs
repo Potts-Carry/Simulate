@@ -2,7 +2,9 @@
 //! from Indicate's state or straight from its mechanism, and Indicate's own
 //! law places it.
 
-use indicate_instrument_analog::{AnalogDialSpec, DialPose, DialReading, MAX_POINTERS, pose};
+use indicate_instrument_analog::{
+    AnalogDialSpec, Channel, DialPose, DialReading, MAX_POINTERS, pose, reading,
+};
 use indicate_instrument_state::{BesideSamples, PanelData};
 
 use super::{DialSource, FacePaint, Lane, pointer_spec};
@@ -38,6 +40,32 @@ impl DialSource {
             .window
             .and_then(|(_, channel)| channel.read(data, beside));
         values
+    }
+
+    /// The dial's values and its pose: a built-in gauge read and posed whole
+    /// by Indicate from `data` and `beside`, a pack dial pointer by pointer
+    /// as [`Self::values`] and [`Self::pose`] do.
+    #[must_use]
+    pub fn read_and_pose(
+        &self,
+        data: &PanelData,
+        beside: &BesideSamples<'_>,
+        direct: impl Fn(usize) -> Option<f32>,
+    ) -> (PointerValues, DialPose) {
+        let Some(spec) = self.builtin_spec() else {
+            let values = self.values(data, beside, direct);
+            return (values, self.pose(&values));
+        };
+        let reading = reading(&spec, data, beside);
+        let mut values = PointerValues::default();
+        for (slot, pointer) in values.pointers.iter_mut().zip(spec.pointers) {
+            *slot = match pointer.channel {
+                Channel::Primary => reading.primary,
+                Channel::Secondary => reading.secondary,
+                Channel::Extra(n) => reading.extra.get(usize::from(n)).copied().flatten(),
+            };
+        }
+        (values, pose(&spec, &reading))
     }
 
     /// Every pointer angle, drum wheel and the failure flag for `values`.

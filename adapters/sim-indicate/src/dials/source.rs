@@ -145,6 +145,10 @@ pub struct DialSource {
     pub(super) off_flag: Option<OffFlag<'static>>,
     /// The face slots its numerals and legends are lettered in.
     pub(super) lettering: Lettering,
+    /// Indicate's built-in gauge, lent as it is, for an instrument the
+    /// vehicle's state feeds directly; everything above but the case, face
+    /// size and lettering then goes unused.
+    pub(super) builtin: Option<&'static AnalogDialSpec<'static>>,
 }
 
 impl DialSource {
@@ -185,6 +189,11 @@ impl DialSource {
         mode: FacePaint,
         f: impl FnOnce(&AnalogDialSpec<'_>) -> R,
     ) -> R {
+        // A built-in gauge's own paints already glow under night lighting,
+        // which is what the glow mask is drawn under.
+        if let Some(builtin) = self.builtin_spec() {
+            return f(&builtin);
+        }
         let numerals: Vec<Vec<Numeral<'_>>> = self
             .rings
             .iter()
@@ -268,14 +277,41 @@ impl DialSource {
         self.with_spec(FacePaint::Printed, |spec| spec.check())
     }
 
-    /// Where each pointer's value comes from, in pointer order.
+    /// Where each pointer's value comes from, in pointer order; a built-in
+    /// gauge reads every value from the state.
     pub fn lanes(&self) -> impl Iterator<Item = Lane> + '_ {
-        self.pointers.iter().map(|p| p.lane)
+        let builtin = self.builtin_spec();
+        let from_state = builtin.into_iter().flat_map(move |spec| {
+            spec.pointers
+                .iter()
+                .filter_map(move |p| spec.channel(p.channel))
+                .map(Lane::State)
+        });
+        self.pointers.iter().map(|p| p.lane).chain(from_state)
+    }
+
+    /// Whether the dial is Indicate's built-in gauge, fed from the state.
+    #[must_use]
+    pub const fn is_builtin(&self) -> bool {
+        self.builtin.is_some()
+    }
+
+    /// The built-in gauge in this case's size and lettering, if the dial is one.
+    pub(super) fn builtin_spec(&self) -> Option<AnalogDialSpec<'static>> {
+        self.builtin.map(|builtin| AnalogDialSpec {
+            case_diameter_mm: self.case_diameter_mm,
+            face_radius_mm: self.face_radius_mm,
+            lettering: self.lettering,
+            ..*builtin
+        })
     }
 
     /// What a 3D backend builds the gauge from, in millimetres. Its laws
     /// borrow nothing beyond this source.
     pub fn physical_build(&self) -> Result<PhysicalBuild<'_>, SpecError> {
+        if let Some(builtin) = self.builtin_spec() {
+            return physical_build(&builtin);
+        }
         let built = self.with_spec(FacePaint::Printed, |spec| {
             physical_build(spec).map(|build| {
                 // Everything but the laws is plain data; the laws are re-lent
@@ -361,6 +397,15 @@ impl DialSource {
     /// The glow of the dial's luminous paint, if any of it is.
     #[must_use]
     pub fn glow(&self) -> Option<Rgba8> {
+        if let Some(builtin) = self.builtin {
+            return builtin
+                .rings
+                .iter()
+                .map(|r| r.paint)
+                .chain(builtin.pointers.iter().map(|p| p.style.paint))
+                .chain(builtin.marks.iter().map(|m| m.paint))
+                .find_map(|paint| paint.luminous);
+        }
         self.rings
             .iter()
             .find_map(|r| r.paint.luminous)

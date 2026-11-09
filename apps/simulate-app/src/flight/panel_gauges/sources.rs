@@ -3,7 +3,7 @@
 
 use mbd_airdata::impact_pressure_from_cas_pa;
 use sim_core::{AirframeArticulation, EngineReadout};
-use sim_indicate::{AirDataSample, GaugeIndications};
+use sim_indicate::{AirDataSample, AircraftState, GaugeIndications};
 use syspack::{InstrumentMechanism, SourceBinding};
 
 /// One pound-force per square inch, Pa.
@@ -71,6 +71,9 @@ pub struct EngineInputs {
     pub oil_temperature_k: f64,
     /// Oil pressure above ambient, Pa.
     pub oil_pressure_pa: f64,
+    /// The propeller shaft's angle in its own direction of rotation,
+    /// degrees in `[0, 360)`, for a synchroscope.
+    pub shaft_angle_deg: Option<f64>,
 }
 
 impl EngineInputs {
@@ -80,6 +83,7 @@ impl EngineInputs {
             rpm: readout.rpm,
             oil_temperature_k: (readout.oil_temp_deg_f - 32.0) * 5.0 / 9.0 + 273.15,
             oil_pressure_pa: readout.oil_pressure_psi * PSI_PA,
+            shaft_angle_deg: None,
         }
     }
 }
@@ -97,6 +101,11 @@ pub struct GaugeInputs {
     pub engines: Vec<EngineInputs>,
     /// Fuel in each tank, m³; `None` past the last.
     pub fuel_tanks_m3: [Option<f64>; sim_core::FUEL_TANKS],
+    /// The flight state the gyro, turn and compass instruments read, from
+    /// the avionics feed.
+    pub flight: Option<AircraftState>,
+    /// The time of day the cockpit clock shows, s after midnight.
+    pub clock_time_of_day_s: Option<f64>,
 }
 
 impl GaugeInputs {
@@ -110,14 +119,36 @@ impl GaugeInputs {
             let sensed = total_pa - impact_pressure_from_cas_pa(air.indicated_airspeed_m_s());
             Some([total_pa, sensed])
         });
+        // Each shaft's integrated phase runs with its rotation sense, so phase
+        // times sense is the angle it has turned in its own direction.
+        let shafts = [
+            (art.propeller_phase_rad, art.propeller_sense),
+            (art.propeller_right.phase_rad, art.propeller_right.sense),
+        ];
+        let engines = art
+            .gauges
+            .engines
+            .iter()
+            .zip(shafts)
+            .map(|(readout, (phase, sense))| EngineInputs {
+                shaft_angle_deg: Some(
+                    (phase * sense)
+                        .rem_euclid(std::f64::consts::TAU)
+                        .to_degrees(),
+                ),
+                ..EngineInputs::of(readout)
+            })
+            .collect();
         Self {
             pitot_static_pa,
             altimeter_setting_hpa: air.and_then(|air| air.altimeter_setting_hpa),
-            engines: art.gauges.engines.iter().map(EngineInputs::of).collect(),
+            engines,
             fuel_tanks_m3: art
                 .gauges
                 .fuel_tanks_lbs
                 .map(|lbs| lbs.map(|lbs| lbs / FUEL_LB_PER_GAL * US_GALLON_M3)),
+            flight: None,
+            clock_time_of_day_s: None,
         }
     }
 

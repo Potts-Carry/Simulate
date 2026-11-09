@@ -56,7 +56,8 @@ pub use indicate_instrument_hud::{
 pub use indicate_instrument_panels::{BackgroundMode, PfdConfig, SvsViewport, VSpeeds};
 pub use indicate_instrument_raster::{FrameId, FramebufferDims};
 pub use indicate_instrument_state::{
-    HeadingReference, IdentStr, Quat as IndicateQuat, Sig, SignalStatus, VSpeedBug, VSpeedBugs,
+    AircraftState, HeadingReference, IdentStr, Quat as IndicateQuat, Sig, SignalStatus, VSpeedBug,
+    VSpeedBugs,
 };
 pub use indicate_instrument_symbology::v_speeds::{
     DialVSpeedScale, LinearVSpeedScale, draw_dial_arcs, draw_dial_bugs, draw_linear_bands,

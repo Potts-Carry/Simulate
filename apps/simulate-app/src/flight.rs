@@ -207,7 +207,17 @@ impl Flight {
 
     fn gauge_inputs(&self) -> GaugeInputs {
         let air = self.onboard_sensors().air_data.map(|reading| reading.value);
-        GaugeInputs::sense(air.as_ref(), &self.articulation())
+        let inputs = GaugeInputs::sense(air.as_ref(), &self.articulation());
+        let world = self.world();
+        if world.body() != sim_geo::BodyEllipsoid::WGS84 {
+            return inputs;
+        }
+        inputs.with_flight(
+            self.now(),
+            self.vehicle_state(),
+            self.specific_force_frd_m_s2(),
+            world.sun_direction_ecef(),
+        )
     }
 
     /// Active scripted scenario profile, or `None` in free flight.

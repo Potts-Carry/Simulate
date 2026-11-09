@@ -22,6 +22,8 @@ const SUCTION: usize = 7;
 const GAGE_LEFT: usize = 10;
 const COOLANT_LEFT: usize = 12;
 const FUEL_FRONT: usize = 14;
+const SYNCHROSCOPE: usize = 20;
+const CLOCK: usize = 21;
 
 fn p38_gauges() -> PanelGauges {
     let pkg = builtin_p38g_package().unwrap();
@@ -34,6 +36,7 @@ fn engine(inhg: f64, rpm: f64, oil_c: f64, oil_psi: f64) -> EngineInputs {
         rpm,
         oil_temperature_k: oil_c + 273.15,
         oil_pressure_pa: oil_psi * PSI_PA,
+        shaft_angle_deg: None,
     }
 }
 
@@ -49,6 +52,8 @@ fn cruise() -> GaugeInputs {
             engine(30.0, 1_750.0, 70.0, 60.0),
         ],
         fuel_tanks_m3,
+        flight: None,
+        clock_time_of_day_s: None,
     }
 }
 
@@ -69,9 +74,9 @@ fn angle_deg(needles: InstrumentNeedles, slot: usize) -> f64 {
 #[test]
 fn every_p38_gauge_reads_its_own_source_on_its_dial_scale() {
     let mut gauges = p38_gauges();
-    // Sixteen slots: two engine gage units of three pointers and two dual
-    // fuel gauges add six pointers.
-    assert_eq!(gauges.dials().slots().len(), 16);
+    // Sixteen gauges and six direct instruments: two engine gage units of
+    // three pointers and two dual fuel gauges add six pointers.
+    assert_eq!(gauges.dials().slots().len(), 22);
     assert_eq!(gauges.gauges.len(), 22);
     gauges.settle(&cruise());
     let n = gauges.needles();
@@ -130,4 +135,36 @@ fn a_tachometer_needle_follows_a_step_with_its_pack_dynamics() {
         (settled - (3_000.0 / 3_500.0 * 290.0 - 150.0)).abs() < 0.5,
         "settled {settled}"
     );
+}
+
+/// The clock shows the time of day it is handed and the synchroscope how far
+/// the left shaft leads the right, with no mechanism between; with nothing
+/// handed over the clock shows no hands.
+#[test]
+fn the_clock_and_synchroscope_read_the_state_directly() {
+    let mut gauges = p38_gauges();
+    let mut inputs = cruise();
+    gauges.settle(&inputs);
+    let n = gauges.needles();
+    let hour = InstrumentNeedles::channel(CLOCK, 0).unwrap();
+    assert!(!n.visible(hour), "a clock without a time hides its hands");
+    inputs.clock_time_of_day_s = Some(10.0 * 3_600.0 + 10.0 * 60.0 + 30.0);
+    inputs.engines[0].shaft_angle_deg = Some(100.0);
+    inputs.engines[1].shaft_angle_deg = Some(10.0);
+    gauges.settle(&inputs);
+    let n = gauges.needles();
+    assert!((hand_deg(n, CLOCK, 0) - (305.25 - 360.0)).abs() < 0.05);
+    assert!((hand_deg(n, CLOCK, 1) - 63.0).abs() < 0.05);
+    assert!((hand_deg(n, CLOCK, 2).abs() - 180.0).abs() < 0.05);
+    assert!((hand_deg(n, SYNCHROSCOPE, 0) - 90.0).abs() < 0.05);
+}
+
+#[test]
+fn the_clock_is_noon_under_the_sun_and_six_in_the_morning_a_quarter_turn_west() {
+    use super::flight_state::solar_time_of_day_s;
+    let sun = glam::DVec3::X;
+    assert!((solar_time_of_day_s(glam::DVec3::X * 6.4e6, sun, 0.0) - 43_200.0).abs() < 1e-6);
+    let west = glam::DVec3::new(0.0, -6.4e6, 0.0);
+    assert!((solar_time_of_day_s(west, sun, 0.0) - 21_600.0).abs() < 1e-6);
+    assert!((solar_time_of_day_s(west, sun, 90.0) - 21_690.0).abs() < 1e-6);
 }

@@ -2,9 +2,9 @@
 //! as Indicate's input state and the engine and tank records beside it.
 
 use indicate_instrument_state::{
-    AirData, AircraftState, AltitudeClass, AltitudeDeclaration, BesideSamples, EngineGroup,
-    EngineSample, EngineSamples, EstimateQuality, FreshnessPolicy, PanelData, Stamped, TankGroup,
-    TankSample, TankSamples, ValidFlags, resolve,
+    AirData, AircraftState, AltitudeClass, AltitudeDeclaration, BesideSamples, ClockSample,
+    EngineGroup, EngineSample, EngineSamples, EstimateQuality, FreshnessPolicy, PanelData, Stamped,
+    TankGroup, TankSample, TankSamples, ValidFlags, resolve,
 };
 
 /// One engine's gauge readings, SI; `None` where the engine has no such
@@ -23,6 +23,9 @@ pub struct EngineGauges {
     pub fuel_pressure_pa: Option<f64>,
     /// Coolant temperature, K.
     pub coolant_temperature_k: Option<f64>,
+    /// The engine's shaft angle in its own direction of rotation, degrees
+    /// in `[0, 360)`, which a synchroscope compares between engines.
+    pub shaft_angle_deg: Option<f64>,
 }
 
 /// What a panel's mechanisms show this instant, in SI: the values under
@@ -42,6 +45,13 @@ pub struct GaugeIndications {
     pub engines: Vec<EngineGauges>,
     /// Fuel-quantity gauges, one per tank in the aircraft's tank order, m³.
     pub tanks_m3: Vec<Option<f64>>,
+    /// The flight state the gyro, turn and compass instruments read (attitude,
+    /// rates, heading, magnetic variation, lateral force), as the avionics
+    /// feed builds it; the gauges' own groups replace its air, altitude,
+    /// engine, tank and clock groups.
+    pub flight: Option<AircraftState>,
+    /// The time of day the cockpit clock shows, s after midnight.
+    pub clock_time_of_day_s: Option<f64>,
 }
 
 /// Indicate's state for a panel's gauges and the records beside it.
@@ -91,7 +101,15 @@ impl GaugeIndications {
             age_ms: fresh(count > 0),
         };
         let tanks: Stamped<TankGroup> = group(self.tanks_m3.len());
+        let base = self.flight.unwrap_or_default();
+        let clock = self.clock_time_of_day_s.map(|s| ClockSample {
+            time_of_day_s: s as f32,
+        });
         AircraftState {
+            clock: Stamped {
+                age_ms: fresh(clock.is_some()),
+                data: clock,
+            },
             air: Stamped {
                 data: has_air.then_some(air),
                 age_ms: fresh(has_air),
@@ -103,9 +121,17 @@ impl GaugeIndications {
             },
             engine: group(self.engines.len()),
             fuel_tanks: tanks,
-            quality: EstimateQuality::Good,
-            valid: ValidFlags::default(),
-            ..AircraftState::default()
+            quality: if self.flight.is_some() {
+                base.quality
+            } else {
+                EstimateQuality::Good
+            },
+            valid: if self.flight.is_some() {
+                base.valid
+            } else {
+                ValidFlags::default()
+            },
+            ..base
         }
     }
 
@@ -123,6 +149,7 @@ impl GaugeIndications {
                 oil_pressure_kpa: g.oil_pressure_pa.map(|pa| (pa / 1_000.0) as f32),
                 fuel_pressure_kpa: g.fuel_pressure_pa.map(|pa| (pa / 1_000.0) as f32),
                 coolant_temperature_c: g.coolant_temperature_k.map(kelvin_to_c),
+                shaft_angle_deg: g.shaft_angle_deg.map(|deg| deg as f32),
                 ..EngineSample::EMPTY
             })
             .collect()
