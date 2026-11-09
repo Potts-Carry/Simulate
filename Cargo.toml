@@ -88,6 +88,7 @@ indicate-instrument-state = { version = "0.1.0", path = "../Indicate/crates/indi
 indicate-instrument-symbology = { version = "0.1.0", path = "../Indicate/crates/indicate-instrument-symbology" }
 indicate-instrument-volumes = { version = "0.1.0", path = "../Indicate/sets/indicate-instrument-volumes" }
 indicate-interaction = { version = "0.1.0", path = "../Indicate/crates/indicate-interaction" }
+indicate-instrument-analog = { version = "0.1.0", path = "../Indicate/sets/indicate-instrument-analog" }
 mbd-core = { version = "0.1.0", path = "../mbd/crates/mbd-core" }
 mbd-airdata = { version = "0.1.0", path = "../mbd/crates/mbd-airdata" }
 navigate-camera = { version = "0.1.0", path = "../Navigate/crates/navigate-camera" }
