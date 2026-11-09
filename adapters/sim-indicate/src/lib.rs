@@ -29,8 +29,8 @@ mod volume;
 pub use air_data::{AirDataReading, AirDataSample, indicated_altitude_m, pressure_altitude_m};
 pub use clock::{age_ms, instant_ms};
 pub use dials::{
-    DialError, DialSource, EngineGauges, FaceBake, GaugeIndications, GaugeState, Lane, PanelDials,
-    PointerValues, SlotDial, bake_face,
+    DialError, DialSource, EngineGauges, FaceBake, GaugeIndications, GaugeState, Lane,
+    OFF_FLAG_TEXT, PanelDials, PointerValues, SlotDial, bake_drum_strip, bake_face, bake_off_flag,
 };
 pub use error::{FeedError, PanelError};
 pub use feed::{
@@ -40,7 +40,7 @@ pub use feed::{
 };
 pub use frames::{DisplayAxes, LocalLevel};
 pub use indicate_instrument_analog::{
-    DialPose, DialReading, Lighting, PhysicalBuild, PointerBuild,
+    DialPose, DialReading, Lighting, PhysicalBuild, PointerBuild, WindowBuild,
 };
 pub use indicate_instrument_descriptor::{decode_v_speeds_payload, encode_v_speeds_payload};
 pub use indicate_instrument_feeder::{

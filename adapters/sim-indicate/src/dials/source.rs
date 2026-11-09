@@ -113,7 +113,7 @@ pub(super) enum FacePaint {
 }
 
 impl FacePaint {
-    fn paint(self, paint: Paint) -> Paint {
+    pub(super) fn paint(self, paint: Paint) -> Paint {
         match (self, paint.luminous) {
             (Self::Printed, _) => paint,
             (Self::GlowMask, Some(_)) => Paint::luminous(paint.day, Rgba8::rgb(255, 255, 255)),
@@ -322,6 +322,21 @@ impl DialSource {
     #[must_use]
     pub const fn face_radius_mm(&self) -> f32 {
         self.face_radius_mm
+    }
+
+    /// After how many wheels from the right the drum window prints its
+    /// separator, such as a decimal point, if it has a drum and one.
+    #[must_use]
+    pub fn drum_separator(&self) -> Option<u8> {
+        self.window
+            .and_then(|(window, _)| window.separator)
+            .map(|(after, _)| after)
+    }
+
+    /// Where the failure flag sits and how large its text is, face units.
+    #[must_use]
+    pub fn off_flag(&self) -> Option<([f32; 2], f32)> {
+        self.off_flag.map(|flag| (flag.at, flag.size))
     }
 
     /// The glow of the dial's luminous paint, if any of it is.

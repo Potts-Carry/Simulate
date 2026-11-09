@@ -51,3 +51,30 @@ pub(crate) const EMPTY_CASES: [EmptyCase; 11] = [
     // Ammeter.
     case("ammeter", [0.266, -0.115], 0.061),
 ];
+
+/// A warning lamp: a red jewel in a bezel, lit by a sensing switch.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct WarningLamp {
+    /// Name of the lamp.
+    pub(crate) name: &'static str,
+    /// Centre `[right, up]` about the board's centre, m.
+    pub(crate) centre: [f32; 2],
+    /// Bezel diameter, m.
+    pub(crate) diameter_m: f32,
+}
+
+/// The left and right coolant-temperature warning lamps, press to test,
+/// beside the coolant gauges. The flight model has no coolant temperature,
+/// so nothing lights them.
+pub(crate) const WARNING_LAMPS: [WarningLamp; 2] = [
+    WarningLamp {
+        name: "CoolantWarningLeft",
+        centre: [-0.366, -0.089],
+        diameter_m: 0.022,
+    },
+    WarningLamp {
+        name: "CoolantWarningRight",
+        centre: [-0.366, -0.125],
+        diameter_m: 0.022,
+    },
+];

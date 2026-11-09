@@ -45,7 +45,8 @@ pub use hitl_bridge::{
 };
 pub use instrument::{SourceValidity, StampedReading};
 pub use instrument_panel::{
-    EngineGauges, EngineReadout, FUEL_TANKS, InstrumentNeedles, NEEDLE_HANDS_PER_SLOT, NEEDLE_SLOTS,
+    DRUM_WHEELS_PER_SLOT, EngineGauges, EngineReadout, FUEL_TANKS, InstrumentNeedles,
+    NEEDLE_HANDS_PER_SLOT, NEEDLE_SLOTS,
 };
 pub use jsbsim_fdm::{
     AirframeArticulation, EngineStartMode, EngineStatus, JSBSIM_DEFAULT_PERIOD, JsbsimFdmBlock,

@@ -143,6 +143,12 @@ impl PanelGauges {
                 needles.set(slot, hand, f64::from(pointer.angle_rad));
                 needles.set_visible(slot, hand, pointer.visible);
             }
+            // One drum window per slot: the Kollsman window.
+            let drum = pose.windows.first().copied().unwrap_or_default();
+            for (wheel, position) in drum.wheels.iter().enumerate() {
+                needles.set_wheel(slot, wheel, f64::from(*position));
+            }
+            needles.set_slot_state(slot, drum.live, pose.flag);
         }
         self.needles = needles;
     }

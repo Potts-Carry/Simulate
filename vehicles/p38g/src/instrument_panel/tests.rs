@@ -71,6 +71,21 @@ fn dial_faces_face_the_pilot_recessed_behind_bezel_and_glass() {
 fn every_case_sits_inside_the_measured_board_and_clear_of_its_neighbours() {
     let outline = p38g_cockpit_contract().main_instrument_panel_outline_m;
     let openings = openings();
+    for lamp in super::cases::WARNING_LAMPS {
+        let r = 0.5 * lamp.diameter_m;
+        assert!(
+            circle_inside(outline, lamp.centre, r + TILE_MARGIN_M),
+            "{}",
+            lamp.name
+        );
+        for o in &openings {
+            let [x, z] = o.centre;
+            let gap = (x - lamp.centre[0]).abs().max((z - lamp.centre[1]).abs())
+                - r
+                - 0.5 * o.case_diameter_m;
+            assert!(gap > 0.0002, "{} and {} overlap", lamp.name, o.slot);
+        }
+    }
     for (i, o) in openings.iter().enumerate() {
         let t = 0.5 * o.case_diameter_m + TILE_MARGIN_M;
         let [x, z] = o.centre;

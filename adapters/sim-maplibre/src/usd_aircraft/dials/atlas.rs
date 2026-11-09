@@ -103,13 +103,19 @@ impl AtlasBuilder {
         }
     }
 
-    /// Copies `rgba` (`cell` pixels square) into cell `index` and returns the
-    /// cell's `[u0, v0, du, dv]` in the atlas.
-    pub(super) fn place(&mut self, index: u32, rgba: &[u8]) -> [f32; 4] {
+    /// Copies `rgba`, `width` pixels wide and at most a cell in either
+    /// direction, into the top left of cell `index`, and returns where it
+    /// landed, `[u0, v0, du, dv]` in the atlas.
+    pub(super) fn place(&mut self, index: u32, [width, height]: [u32; 2], rgba: &[u8]) -> [f32; 4] {
         let columns = self.width / self.cell;
         let (cx, cy) = ((index % columns) * self.cell, (index / columns) * self.cell);
-        let row_bytes = (self.cell * 4) as usize;
-        for (row, src) in rgba.chunks_exact(row_bytes).enumerate() {
+        let (width, height) = (width.min(self.cell), height.min(self.cell));
+        let row_bytes = (width * 4) as usize;
+        for (row, src) in rgba
+            .chunks_exact(row_bytes)
+            .take(height as usize)
+            .enumerate()
+        {
             let start = (((cy + row as u32) * self.width + cx) * 4) as usize;
             if let Some(dst) = self.pixels.get_mut(start..start + row_bytes) {
                 dst.copy_from_slice(src);
@@ -118,8 +124,8 @@ impl AtlasBuilder {
         [
             cx as f32 / self.width as f32,
             cy as f32 / self.height as f32,
-            self.cell as f32 / self.width as f32,
-            self.cell as f32 / self.height as f32,
+            width as f32 / self.width as f32,
+            height as f32 / self.height as f32,
         ]
     }
 

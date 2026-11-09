@@ -35,6 +35,8 @@ struct Draw {
     soot: vec4<f32>,
     // where a display part's uv lands in the aircraft pass's atlas; unused here
     display: vec4<f32>,
+    // the aircraft pass's UV flood lamp; unused here
+    lamp: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> frame: Frame;

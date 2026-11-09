@@ -215,6 +215,7 @@ fn every_fighter_face_bakes_with_luminous_paint_marked_in_alpha() {
     for slot in dials.slots() {
         let face = bake_face(&slot.dial, side).unwrap();
         assert_eq!(face.rgba.len(), (side * side * 4) as usize);
+        assert_eq!((face.width, face.height), (side, side));
         let glowing = face.rgba.chunks(4).filter(|px| px[3] > 128).count();
         assert!(glowing > 100, "{}: {glowing} luminous pixels", slot.name);
     }
@@ -240,4 +241,30 @@ fn the_same_dial_draws_whole_for_a_flat_panel() {
     unit.draw_dial(&pose, Lighting::Day, frame, &mut writer)
         .unwrap();
     assert!(writer.finish() > 0);
+}
+
+#[test]
+fn the_kollsman_drum_strip_and_the_off_flag_bake() {
+    let dials = dials(FIGHTER);
+    let alt = &slot(&dials, "flight_altimeter").dial;
+    let strip = super::bake_drum_strip(alt, 400).unwrap().unwrap();
+    assert_eq!(strip.height, 400);
+    assert!(strip.width > 10 && strip.width < 400, "{}", strip.width);
+    // Luminous digits glow; the drum between them does not.
+    assert!(strip.rgba.chunks(4).any(|px| px[3] > 128));
+    assert!(strip.rgba.chunks(4).filter(|px| px[3] == 0).count() > strip.rgba.len() / 8);
+    let asi = &slot(&dials, "flight_airspeed").dial;
+    assert!(super::bake_drum_strip(asi, 400).unwrap().is_none());
+    let flag = super::bake_off_flag(120, 48).unwrap();
+    let red = flag
+        .rgba
+        .chunks(4)
+        .filter(|px| px[0] > 150 && px[1] < 80)
+        .count();
+    let white = flag
+        .rgba
+        .chunks(4)
+        .filter(|px| px[0] > 200 && px[1] > 200)
+        .count();
+    assert!(red > 2000 && white > 100, "{red} {white}");
 }

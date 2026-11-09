@@ -83,6 +83,8 @@ impl UsdAircraftAsset {
         let atlas = super::dials::attach(&mut parts, &dials);
         let mut asset = assemble("p38g", parts)?;
         asset.display_atlas = atlas.map(Arc::new);
+        asset.uv_flood_lamp_m =
+            Some(glam::Vec3::from_array(sim_p38g::p38g_uv_flood_lamp_m()).as_dvec3());
         Ok(asset)
     }
 

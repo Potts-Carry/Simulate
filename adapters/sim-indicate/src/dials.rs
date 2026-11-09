@@ -16,7 +16,7 @@ mod indications;
 mod panel;
 mod source;
 
-pub use bake::{FaceBake, bake_face};
+pub use bake::{FaceBake, OFF_FLAG_TEXT, bake_drum_strip, bake_face, bake_off_flag};
 pub use indications::{EngineGauges, GaugeIndications, GaugeState};
 pub use panel::{PanelDials, SlotDial};
 pub use source::{DialSource, Lane, PointerValues};

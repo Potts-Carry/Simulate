@@ -22,7 +22,13 @@ struct Draw {
     soot: vec4<f32>,
     // where a display part's uv 0..1 lands in the atlas: xy origin, zw extent
     display: vec4<f32>,
+    // xyz the ultraviolet flood lamp in ENU, w its level; w < 0 for a part
+    // whose emission it does not drive
+    lamp: vec4<f32>,
 };
+
+// Distance from the UV flood lamp at which luminous paint shows its rated glow.
+const LAMP_REFERENCE_M: f32 = 0.35;
 
 @group(0) @binding(0) var<uniform> draw: Draw;
 // Dial faces printed once: sRGB colour, and in alpha the glow of luminous paint.
@@ -75,7 +81,13 @@ fn surface(in: VertexOut) -> Surface {
     let display = draw.params.w > 3.5;
     var out: Surface;
     out.albedo = select(draw.base_color.rgb, printed.rgb, display);
-    out.emissive = draw.emissive.rgb * select(1.0, printed.a, display);
+    // Luminous paint glows as the UV lamp's irradiance falls on it.
+    let to_lamp = draw.lamp.xyz - in.world;
+    let lamp_d = max(length(to_lamp), 0.05);
+    let irradiance = max(dot(normalize(in.normal), to_lamp / lamp_d), 0.0)
+        * (LAMP_REFERENCE_M * LAMP_REFERENCE_M) / (lamp_d * lamp_d);
+    let flood = select(1.0, draw.lamp.w * irradiance, draw.lamp.w >= 0.0);
+    out.emissive = draw.emissive.rgb * select(1.0, printed.a, display) * flood;
     return out;
 }
 

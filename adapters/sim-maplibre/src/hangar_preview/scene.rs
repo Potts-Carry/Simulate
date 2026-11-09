@@ -157,6 +157,7 @@ fn pack_part(part: &UsdMeshPart, draw: &UsdPartDraw, rig: &StudioRig) -> (bool, 
         sun: [rig.key.x as f32, rig.key.y as f32, rig.key.z as f32, 1.0],
         detail: part.detail.uniform_rows(),
         display: [0.0; 4],
+        lamp: [0.0, 0.0, 0.0, -1.0],
     };
     let pipeline = match (translucent, part.double_sided) {
         (true, _) => PipelineKind::Translucent,

@@ -11,6 +11,20 @@ use crate::stations::{GUNMETAL, INSIGNIA_RED};
 
 /// Centre of the control wheel's hub, ahead of the pilot's chest.
 const WHEEL_HUB: Vec3 = Vec3::new(0.0, 0.80, 0.30);
+/// The ultraviolet instrument flood lamp on the forward side of the control
+/// column, behind the wheel hub, aimed up at the panel: P-38H/J/L pilot's
+/// instructions (01-75FF-1) place the fluorescent instrument lights there,
+/// and a period P-38G photograph shows a cylindrical unit in that spot
+/// (<https://commons.wikimedia.org/wiki/File:Lockheed_P-38G_cockpit_looking_in_from_left_wing_061019-F-1234P-004.jpg>).
+const UV_LAMP_BASE: Vec3 = Vec3::new(0.0, 0.83, 0.30);
+const UV_LAMP_LENS: Vec3 = Vec3::new(0.0, 0.89, 0.32);
+
+/// Where the ultraviolet flood lamp's lens is, aircraft frame, m.
+#[must_use]
+pub fn p38g_uv_flood_lamp_m() -> [f32; 3] {
+    UV_LAMP_LENS.to_array()
+}
+
 /// Black phenolic grips and knobs.
 const GRIP_BLACK: P38Material = mat([0.05, 0.05, 0.055], 0.05, 0.55);
 
@@ -26,6 +40,8 @@ pub(crate) fn cockpit_control_prims() -> Vec<P38MeshPrim> {
     let mut steel = MeshBuilder::new();
     let mut grips = MeshBuilder::new();
     control_wheel(&mut steel, &mut grips);
+    // The lamp's black housing on the column.
+    grips.tube(UV_LAMP_BASE, UV_LAMP_LENS, 0.018, 0.016, 12);
     let mut knobs_red = MeshBuilder::new();
     engine_quadrant(&mut steel, &mut grips, &mut knobs_red);
     flap_lever_and_pedals(&mut steel, &mut grips);

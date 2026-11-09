@@ -15,6 +15,7 @@
 //! lamps. Nothing is re-printed when the light changes.
 
 mod atlas;
+mod drum;
 mod needle;
 #[cfg(test)]
 mod tests;
@@ -24,7 +25,7 @@ pub use atlas::DisplayAtlas;
 use glam::{DMat4, Vec2, Vec3};
 use indicate_instrument_scene::Rgba8;
 use sim_core::InstrumentNeedles;
-use sim_indicate::{PanelDials, PointerBuild, SlotDial, bake_face};
+use sim_indicate::{PanelDials, PointerBuild, SlotDial, bake_drum_strip, bake_face, bake_off_flag};
 use tracing::warn;
 
 use self::atlas::AtlasBuilder;
@@ -84,8 +85,18 @@ fn dial_for<'a>(part: &UsdMeshPart, dials: &'a PanelDials) -> Option<&'a SlotDia
         .find(|d| d.name == slot && d.instrument == instrument)
 }
 
-/// Faces `parts` with `dials` and appends their needles; the atlas the
-/// faces sample, or `None` when no face matched a dial.
+/// A face part's frame: its centre, half-side and metres per millimetre
+/// of the dial printed on it.
+pub(super) struct FaceFrame {
+    pub(super) centre: Vec3,
+    pub(super) m_per_mm: f32,
+}
+
+/// The red flag's bake, pixels: Indicate's proportions, 3.25 by 1.6.
+const FLAG_PX: [u32; 2] = [260, 128];
+
+/// Faces `parts` with `dials` and appends their needles, drums and flags;
+/// the atlas the faces sample, or `None` when no face matched a dial.
 pub(super) fn attach(parts: &mut Vec<UsdMeshPart>, dials: &PanelDials) -> Option<DisplayAtlas> {
     let faces: Vec<(usize, &SlotDial)> = parts
         .iter()
@@ -97,9 +108,18 @@ pub(super) fn attach(parts: &mut Vec<UsdMeshPart>, dials: &PanelDials) -> Option
         return None;
     }
     let started = web_time::Instant::now();
-    let mut atlas = AtlasBuilder::new(u32::try_from(faces.len()).ok()?, FACE_PX);
-    let mut needles = Vec::new();
-    for (cell, (index, slot)) in (0_u32..).zip(&faces) {
+    let strips: Vec<_> = faces
+        .iter()
+        .map(|(_, slot)| bake_drum_strip(&slot.dial, FACE_PX).ok().flatten())
+        .collect();
+    let cells = faces.len() + strips.iter().flatten().count() + 1;
+    let mut atlas = AtlasBuilder::new(u32::try_from(cells).ok()?, FACE_PX);
+    let mut cell = 0_u32..;
+    let flag = bake_off_flag(FLAG_PX[0], FLAG_PX[1])
+        .ok()
+        .and_then(|bake| Some(atlas.place(cell.next()?, [bake.width, bake.height], &bake.rgba)));
+    let mut moving = Vec::new();
+    for ((index, slot), strip) in faces.iter().zip(&strips) {
         let face = match bake_face(&slot.dial, FACE_PX) {
             Ok(face) => face,
             Err(err) => {
@@ -107,7 +127,10 @@ pub(super) fn attach(parts: &mut Vec<UsdMeshPart>, dials: &PanelDials) -> Option
                 continue;
             }
         };
-        let [u0, v0, du, dv] = atlas.place(cell, &face.rgba);
+        let [u0, v0, du, dv] = atlas.place(cell.next()?, [face.width, face.height], &face.rgba);
+        let strip = strip.as_ref().and_then(|bake| {
+            Some(atlas.place(cell.next()?, [bake.width, bake.height], &bake.rgba))
+        });
         // The bake spans the case; the quad spans the visible face.
         let share = slot.dial.face_radius_mm() / (0.5 * slot.dial.case_diameter_mm());
         let inset = 0.5 * (1.0 - share);
@@ -118,9 +141,10 @@ pub(super) fn attach(parts: &mut Vec<UsdMeshPart>, dials: &PanelDials) -> Option
             uv_rect: [u0 + du * inset, v0 + dv * inset, du * share, dv * share],
             glow_rgb: slot.dial.glow().map_or([0.0; 3], linear_rgb),
         };
-        needles.extend(needle_parts(part, slot));
+        moving.extend(needle_parts(part, slot));
+        moving.extend(window_and_flag(part, slot, strip, flag));
     }
-    parts.extend(needles);
+    parts.extend(moving);
     let atlas = atlas.finish();
     tracing::info!(
         dials = faces.len(),
@@ -128,6 +152,35 @@ pub(super) fn attach(parts: &mut Vec<UsdMeshPart>, dials: &PanelDials) -> Option
         "baked instrument dial faces"
     );
     Some(atlas)
+}
+
+/// Cuts `face`'s drum window and returns its wheels, and its failure flag.
+fn window_and_flag(
+    face: &mut UsdMeshPart,
+    slot: &SlotDial,
+    strip: Option<[f32; 4]>,
+    flag: Option<[f32; 4]>,
+) -> Vec<UsdMeshPart> {
+    let (Some((centre, radius_m)), Ok(build)) = (face_geometry(face), slot.dial.physical_build())
+    else {
+        return Vec::new();
+    };
+    let frame = FaceFrame {
+        centre,
+        m_per_mm: radius_m / build.face_radius_mm,
+    };
+    let mut out = Vec::new();
+    if let (Some(window), Some(strip)) = (build.windows.first().copied().flatten(), strip) {
+        drum::cut_window(
+            face,
+            centre,
+            radius_m,
+            drum::aperture_m(&frame, window.aperture_mm),
+        );
+        out.extend(drum::drum_parts(face, &frame, slot, &window, strip));
+    }
+    out.extend(flag.and_then(|flag| drum::flag_part(face, &frame, slot, flag)));
+    out
 }
 
 /// The needle of `pointer`, hand `hand` of `slot`'s dial, at `rest`; `m`
@@ -227,4 +280,21 @@ fn needle_parts(face: &UsdMeshPart, slot: &SlotDial) -> Vec<UsdMeshPart> {
         });
     }
     out
+}
+
+/// Whether an instrument's moving part shows: a hidden pointer, a drum with
+/// no value and a flag down are not drawn.
+pub(super) fn instrument_part_shown(
+    part: &UsdMeshPart,
+    needles: &sim_core::InstrumentNeedles,
+) -> bool {
+    let Some(channel) = part.needle_channel else {
+        return true;
+    };
+    match part.role {
+        PartRole::InstrumentNeedle => needles.visible(channel),
+        PartRole::InstrumentDrum => needles.drum_live(channel / sim_core::DRUM_WHEELS_PER_SLOT),
+        PartRole::InstrumentFlag => needles.flagged(channel),
+        _ => true,
+    }
 }

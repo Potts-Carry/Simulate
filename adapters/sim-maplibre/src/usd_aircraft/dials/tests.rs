@@ -1,4 +1,4 @@
-use glam::{DVec3, Vec2};
+use glam::{DVec3, Vec2, Vec3};
 use sim_core::{AirframeArticulation, InstrumentNeedles};
 
 use super::atlas::AtlasBuilder;
@@ -33,7 +33,7 @@ fn ear_clipping_covers_a_concave_pointer_exactly() {
 #[test]
 fn the_atlas_carries_a_full_mip_chain() {
     let mut builder = AtlasBuilder::new(5, 8);
-    let rect = builder.place(4, &[255; 8 * 8 * 4]);
+    let rect = builder.place(4, [8, 8], &[255; 8 * 8 * 4]);
     assert_eq!(rect, [0.0, 0.5, 0.25, 0.5]);
     let atlas = builder.finish();
     assert_eq!(atlas.size(), (32, 16));
@@ -150,4 +150,82 @@ fn p38_needles_stand_between_face_and_glass_and_turn_clockwise_from_the_seat() {
     hidden.instrument_needles.set_visible(0, 0, false);
     let draws = asset.evaluate_draws(&hidden, SlotCameraRole::PilotEye);
     assert!(draws.iter().all(|d| d.part_index != index));
+}
+
+#[test]
+fn the_kollsman_drum_turns_its_next_digit_into_the_window() {
+    let asset = p38();
+    let face = asset
+        .parts()
+        .iter()
+        .find(|p| p.prim_path == "/P38g/CockpitInterior/Instruments/flight_altimeter/altimeter")
+        .unwrap();
+    // The face is a square frame round the window: four quads.
+    assert_eq!(face.indices.len(), 4 * 6);
+    let toward_pilot = face.rest_to_aircraft.transform_vector3(DVec3::NEG_Y);
+    let drums: Vec<(usize, &UsdMeshPart)> = asset
+        .parts()
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.role == PartRole::InstrumentDrum)
+        .collect();
+    assert_eq!(drums.len(), 4, "29.92 on four wheels");
+    assert!(
+        asset
+            .parts()
+            .iter()
+            .any(|p| p.prim_path.ends_with("/DrumSeparator"))
+    );
+    let (index, wheel) = drums[0];
+    // The rim's outward normal at digit 1's centre, v = 0.15.
+    let digit_one = wheel
+        .vertices
+        .iter()
+        .min_by(|a, b| (a.uv[1] - 0.15).abs().total_cmp(&(b.uv[1] - 0.15).abs()))
+        .unwrap();
+    let normal_at = |position: f64| {
+        let mut art = AirframeArticulation::default();
+        art.instrument_needles.set_wheel(1, 0, position);
+        let draws = asset.evaluate_draws(&art, SlotCameraRole::PilotEye);
+        let draw = draws.iter().find(|d| d.part_index == index).unwrap();
+        draw.part_to_aircraft
+            .transform_vector3(Vec3::from_array(digit_one.normal).as_dvec3())
+            .normalize()
+    };
+    assert!(
+        normal_at(0.0).dot(toward_pilot) < 0.85,
+        "digit 1 is off centre at rest"
+    );
+    assert!(
+        normal_at(1.0).dot(toward_pilot) > 0.99,
+        "digit 1 faces the pilot at 1"
+    );
+    // A drum with no value is not drawn.
+    let mut blank = AirframeArticulation::default();
+    blank.instrument_needles.set_slot_state(1, false, false);
+    let draws = asset.evaluate_draws(&blank, SlotCameraRole::PilotEye);
+    assert!(draws.iter().all(|d| d.part_index != index));
+}
+
+#[test]
+fn every_dial_has_a_failure_flag_that_shows_only_when_flagged() {
+    let asset = p38();
+    let flags: Vec<(usize, &UsdMeshPart)> = asset
+        .parts()
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.role == PartRole::InstrumentFlag)
+        .collect();
+    assert_eq!(flags.len(), 16);
+    let shown = |art: &AirframeArticulation| {
+        let draws = asset.evaluate_draws(art, SlotCameraRole::PilotEye);
+        flags
+            .iter()
+            .filter(|(i, _)| draws.iter().any(|d| d.part_index == *i))
+            .count()
+    };
+    assert_eq!(shown(&AirframeArticulation::default()), 0);
+    let mut art = AirframeArticulation::default();
+    art.instrument_needles.set_slot_state(0, true, true);
+    assert_eq!(shown(&art), 1);
 }

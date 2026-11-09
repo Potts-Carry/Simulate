@@ -81,6 +81,17 @@ pub enum PartRole {
     /// A flat face a display texture maps onto (an instrument dial), with `uv`
     /// spanning `0..1` across it (`u` right, `v` down).
     DisplaySurface,
+    /// A drum window's digit wheel turning about its part-local `+X` by the
+    /// position of its [`UsdMeshPart::needle_channel`] wheel channel, and
+    /// hidden while its slot's drum shows no value.
+    ///
+    /// [`UsdMeshPart::needle_channel`]: super::UsdMeshPart::needle_channel
+    InstrumentDrum,
+    /// A dial's failure flag, shown while the layout slot its
+    /// [`UsdMeshPart::needle_channel`] names is flagged.
+    ///
+    /// [`UsdMeshPart::needle_channel`]: super::UsdMeshPart::needle_channel
+    InstrumentFlag,
 }
 
 impl PartRole {
@@ -111,6 +122,8 @@ impl PartRole {
             "wheel_right" => Self::WheelRight,
             "instrument_needle" => Self::InstrumentNeedle,
             "display_surface" => Self::DisplaySurface,
+            "instrument_drum" => Self::InstrumentDrum,
+            "instrument_flag" => Self::InstrumentFlag,
             _ => Self::CabinExterior,
         }
     }

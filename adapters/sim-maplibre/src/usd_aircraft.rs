@@ -156,6 +156,7 @@ pub struct UsdAircraftAsset {
     radius_m: f32,
     lowest_z_m: f32,
     display_atlas: Option<Arc<DisplayAtlas>>,
+    uv_flood_lamp_m: Option<DVec3>,
 }
 
 impl UsdAircraftAsset {
@@ -185,7 +186,15 @@ impl UsdAircraftAsset {
             radius_m,
             lowest_z_m,
             display_atlas: None,
+            uv_flood_lamp_m: None,
         }
+    }
+
+    /// Where the cockpit's ultraviolet flood lamp sits, aircraft frame, if
+    /// the airframe has one to light its instruments' luminous paint.
+    #[must_use]
+    pub fn uv_flood_lamp_m(&self) -> Option<DVec3> {
+        self.uv_flood_lamp_m
     }
 
     /// The printed faces its [`PartSurface::Display`] parts sample.
@@ -247,11 +256,7 @@ impl UsdAircraftAsset {
             if !role_visible_to_camera(part.role, camera_role) {
                 continue;
             }
-            if part.role == PartRole::InstrumentNeedle
-                && part
-                    .needle_channel
-                    .is_some_and(|ch| !articulation.instrument_needles.visible(ch))
-            {
+            if !dials::instrument_part_shown(part, &articulation.instrument_needles) {
                 continue;
             }
             if articulation.gear_pos_norm < 0.03
@@ -425,6 +430,15 @@ fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation) -> DMat4 {
         PartRole::InstrumentNeedle => DMat4::from_rotation_y(
             part.needle_channel
                 .map_or(0.0, |ch| art.instrument_needles.angle_rad(ch)),
+        ),
+        // Turning a wheel back by a tenth of a turn brings the next digit,
+        // printed below the last, up into the window.
+        PartRole::InstrumentDrum => DMat4::from_rotation_x(
+            -part
+                .needle_channel
+                .map_or(0.0, |ch| art.instrument_needles.wheel(ch))
+                * std::f64::consts::TAU
+                / 10.0,
         ),
         _ => articulate_auxiliary_part(part, art),
     }

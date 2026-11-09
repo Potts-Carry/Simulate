@@ -8,26 +8,40 @@ pub const NEEDLE_HANDS_PER_SLOT: usize = 4;
 pub const NEEDLE_SLOTS: usize = 24;
 
 const CHANNELS: usize = NEEDLE_SLOTS * NEEDLE_HANDS_PER_SLOT;
+/// Digit wheels of the drum window one layout slot may carry, such as a
+/// Kollsman window.
+pub const DRUM_WHEELS_PER_SLOT: usize = 6;
+const WHEELS: usize = NEEDLE_SLOTS * DRUM_WHEELS_PER_SLOT;
 
 /// Pointer poses of an instrument panel, keyed by `(layout slot, hand)` in
 /// the order of the instrument pack's `layout`, a hand being the index of the
 /// pointer in its dial. Each angle is rad clockwise from twelve o'clock as the
 /// pilot sees the face, the whole rotation a drawn needle needs. A channel
-/// nobody drives reads zero and is shown.
+/// nobody drives reads zero and is shown. Each slot's drum wheels carry
+/// their position in digits, and each slot its failure flag.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct InstrumentNeedles {
     angle_rad: [f32; CHANNELS],
     /// One bit per channel whose pointer is not drawn.
     hidden: u128,
+    wheels: [f32; WHEELS],
+    /// One bit per slot whose drum shows no digits.
+    drum_blank: u32,
+    /// One bit per slot whose failure flag shows.
+    flagged: u32,
 }
 
 const _: () = assert!(CHANNELS <= u128::BITS as usize);
+const _: () = assert!(NEEDLE_SLOTS <= u32::BITS as usize);
 
 impl Default for InstrumentNeedles {
     fn default() -> Self {
         Self {
             angle_rad: [0.0; CHANNELS],
             hidden: 0,
+            wheels: [0.0; WHEELS],
+            drum_blank: 0,
+            flagged: 0,
         }
     }
 }
@@ -76,6 +90,65 @@ impl InstrumentNeedles {
     #[must_use]
     pub const fn visible(&self, channel: usize) -> bool {
         channel >= CHANNELS || self.hidden & (1_u128 << channel) == 0
+    }
+
+    /// The channel of drum `wheel` (rightmost first) on layout `slot`, or
+    /// `None` beyond the panel's capacity.
+    #[must_use]
+    pub const fn wheel_channel(slot: usize, wheel: usize) -> Option<usize> {
+        if slot < NEEDLE_SLOTS && wheel < DRUM_WHEELS_PER_SLOT {
+            Some(slot * DRUM_WHEELS_PER_SLOT + wheel)
+        } else {
+            None
+        }
+    }
+
+    /// The position of wheel `channel` in digits: digit `floor(p)` turning
+    /// toward the next by the fraction; zero beyond capacity.
+    #[must_use]
+    pub fn wheel(&self, channel: usize) -> f64 {
+        self.wheels.get(channel).copied().map_or(0.0, f64::from)
+    }
+
+    /// Sets drum `wheel` on layout `slot` to `position` digits; ignored
+    /// beyond capacity or when not finite.
+    pub fn set_wheel(&mut self, slot: usize, wheel: usize, position: f64) {
+        if let Some(channel) = Self::wheel_channel(slot, wheel)
+            && let Some(cell) = self.wheels.get_mut(channel)
+            && position.is_finite()
+        {
+            *cell = position as f32;
+        }
+    }
+
+    /// Whether `slot`'s drum shows digits; one beyond capacity does.
+    #[must_use]
+    pub const fn drum_live(&self, slot: usize) -> bool {
+        slot >= NEEDLE_SLOTS || self.drum_blank & (1_u32 << slot) == 0
+    }
+
+    /// Whether `slot`'s failure flag shows; one beyond capacity does not.
+    #[must_use]
+    pub const fn flagged(&self, slot: usize) -> bool {
+        slot < NEEDLE_SLOTS && self.flagged & (1_u32 << slot) != 0
+    }
+
+    /// Sets whether `slot`'s drum shows digits and its flag shows; ignored
+    /// beyond capacity.
+    pub fn set_slot_state(&mut self, slot: usize, drum_live: bool, flagged: bool) {
+        if slot < NEEDLE_SLOTS {
+            let bit = 1_u32 << slot;
+            self.drum_blank = if drum_live {
+                self.drum_blank & !bit
+            } else {
+                self.drum_blank | bit
+            };
+            self.flagged = if flagged {
+                self.flagged | bit
+            } else {
+                self.flagged & !bit
+            };
+        }
     }
 }
 

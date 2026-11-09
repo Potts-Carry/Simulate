@@ -52,6 +52,8 @@ pub(crate) const DIAL_FRACTION: f32 = 0.86;
 /// Bezel flange beyond the case, overlapping the board around the hole.
 const FLANGE_M: f32 = 0.004;
 
+/// A dark red glass jewel, unlit.
+const LAMP_JEWEL: P38Material = mat([0.35, 0.03, 0.02], 0.0, 0.15);
 const DIAL_BLANK: P38Material = mat([0.03, 0.03, 0.032], 0.0, 0.92);
 const BEZEL_BLACK: P38Material = mat([0.07, 0.07, 0.075], 0.35, 0.48);
 const COVER_GLASS: P38Material = P38Material {
@@ -144,9 +146,11 @@ pub(crate) fn panel_frame() -> DMat4 {
 pub(crate) fn instrument_panel_prims() -> Vec<P38MeshPrim> {
     let frame = panel_frame();
     let openings = openings();
+    let lamps = cases::WARNING_LAMPS;
     let holes: Vec<([f32; 2], f32)> = openings
         .iter()
         .map(|o| (o.centre, o.hole_radius()))
+        .chain(lamps.iter().map(|l| (l.centre, 0.5 * l.diameter_m)))
         .collect();
     let board = board::board_with_holes(
         p38g_cockpit_contract().main_instrument_panel_outline_m,
@@ -188,7 +192,31 @@ pub(crate) fn instrument_panel_prims() -> Vec<P38MeshPrim> {
         glass_prim,
     ];
     prims.extend(openings.iter().map(|o| dial_face(frame, o)));
+    prims.push(warning_lamps(frame, &lamps));
     prims
+}
+
+/// The lamps' red jewels, domed proud of the board: unlit, since nothing
+/// in the flight model drives them.
+fn warning_lamps(frame: DMat4, lamps: &[cases::WarningLamp]) -> P38MeshPrim {
+    let mut jewels = MeshBuilder::new();
+    for lamp in lamps {
+        let r = 0.5 * lamp.diameter_m;
+        let [x, z] = lamp.centre;
+        jewels.ellipsoid(
+            Vec3::new(x, -BOARD_HALF_M, z),
+            Vec3::new(r, 0.6 * r, r),
+            16,
+            8,
+        );
+    }
+    part(
+        "/P38g/CockpitInterior/InstrumentPanel/CoolantWarningLamps",
+        P38PartRole::CabinInterior,
+        LAMP_JEWEL,
+        frame,
+        jewels,
+    )
 }
 
 fn ring(centre: Vec3, radius: f32) -> Vec<Vec3> {

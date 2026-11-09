@@ -31,6 +31,7 @@ mod stations;
 #[cfg(test)]
 mod tests;
 
+pub use cockpit_controls::p38g_uv_flood_lamp_m;
 pub use cockpit_reservation::{
     CockpitInteriorContract, PanelMountFrame, StationBulkheadSpec, p38g_cockpit_contract,
 };
