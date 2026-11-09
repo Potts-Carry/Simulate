@@ -2,12 +2,13 @@ use std::f64::consts::{PI, TAU};
 
 use crate::{ControlInputs, VehicleState};
 
+mod cockpit;
 mod nodes;
 
 pub(super) use nodes::ArticulationNodes;
 
 pub(super) use crate::airframe::DEFAULT_BLADE_ANGLE_DEG;
-use crate::airframe::{AirframeLights, PropellerShaft};
+use crate::airframe::{AirframeLights, CockpitControls, PropellerShaft};
 use crate::instrument_panel::{EngineGauges, InstrumentNeedles};
 
 const METRES_PER_FOOT: f64 = 0.3048;
@@ -93,6 +94,8 @@ pub struct AirframeArticulation {
     pub lights: AirframeLights,
     /// Current gross mass including remaining fuel and payload in kilograms (`0.0` if unknown).
     pub gross_mass_kg: f64,
+    /// Where the pilot has set the cockpit's controls.
+    pub cockpit: CockpitControls,
 }
 
 impl Default for AirframeArticulation {
@@ -126,6 +129,7 @@ impl Default for AirframeArticulation {
             wheel_phase_rad: [0.0; 3],
             lights: AirframeLights::default(),
             gross_mass_kg: 0.0,
+            cockpit: CockpitControls::default(),
         }
     }
 }
@@ -225,6 +229,13 @@ impl AirframeArticulation {
                 beacon_phase_rad: beacon_phase,
                 beacon_flash_norm: beacon_pulse(beacon_phase, rpm > 100.0),
                 landing_light_norm: f64::from(u8::from(rpm > 100.0)),
+            },
+            cockpit: CockpitControls {
+                pitch_norm: controls.clamped().pitch,
+                roll_norm: controls.clamped().roll,
+                yaw_norm: controls.clamped().yaw,
+                throttle_norm: [throttle; 2],
+                ..CockpitControls::default()
             },
             ..Self::default()
         }

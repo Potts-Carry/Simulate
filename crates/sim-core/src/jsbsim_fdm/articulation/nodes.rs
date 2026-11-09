@@ -4,6 +4,7 @@ use std::f64::consts::TAU;
 
 use jsbsim::{Fdm, NodeId};
 
+use super::cockpit::CockpitCommandNodes;
 use super::{
     AirframeArticulation, DEFAULT_BLADE_ANGLE_DEG, DEFAULT_MAX_FLAP_DEG, KILOGRAMS_PER_POUND,
     MAIN_WHEEL_RADIUS_FT, METRES_PER_FOOT, NEWTONS_PER_POUND_FORCE, NOSE_WHEEL_RADIUS_FT,
@@ -42,6 +43,7 @@ pub(in crate::jsbsim_fdm) struct ArticulationNodes {
     gear_wow: [Option<NodeId>; 3],
     gear_comp_ft: [Option<NodeId>; 3],
     wheel_speed_fps: [Option<NodeId>; 3],
+    cockpit: CockpitCommandNodes,
 }
 
 impl ArticulationNodes {
@@ -92,6 +94,7 @@ impl ArticulationNodes {
                 "gear/unit[1]/wheel-speed-fps",
                 "gear/unit[2]/wheel-speed-fps",
             )?,
+            cockpit: CockpitCommandNodes::resolve(fdm)?,
         })
     }
 
@@ -108,6 +111,7 @@ impl ArticulationNodes {
             0.0
         };
         let mut out = self.sample_surfaces_and_gear(fdm, prev, step_dt)?;
+        out.cockpit = self.cockpit.read(fdm, controls)?;
         let mut rd = |n: Option<NodeId>, fallback: f64| -> Result<f64, BlockError> {
             n.map_or(Ok(fallback), |id| fdm.read_node(id).map_err(fdm_error))
         };
