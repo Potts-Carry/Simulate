@@ -53,8 +53,6 @@ fn vs(in: VertexIn) -> VertexOut {
     return out;
 }
 
-const SKY: vec3<f32> = vec3<f32>(0.42, 0.55, 0.72);
-const GROUND: vec3<f32> = vec3<f32>(0.20, 0.19, 0.16);
 const EXPOSURE: f32 = 1.5;
 
 fn shade(in: VertexOut, front: bool) -> vec3<f32> {
@@ -66,7 +64,6 @@ fn shade(in: VertexOut, front: bool) -> vec3<f32> {
     let v = normalize(-world);
     let l = normalize(draw.sun.xyz);
     let h = normalize(l + v);
-    let daylight = draw.sun.w;
     let metallic = draw.emissive.w;
     let finish = paint(draw.base_color.rgb, draw.params.x, in.local, in.local_normal, in.occlusion, draw.detail, draw.soot);
     let roughness = finish.roughness;
@@ -77,18 +74,17 @@ fn shade(in: VertexOut, front: bool) -> vec3<f32> {
     let f = fresnel(f0, dot(h, v));
     let spec = f * ggx(max(dot(n, h), 0.0), roughness) * 0.25 / max(n_dot_v * max(n_dot_l, 0.001), 0.05);
     let diffuse = (vec3<f32>(1.0) - f) * (1.0 - metallic) * albedo / PI;
-    let sun = vec3<f32>(3.1, 2.95, 2.75) * daylight * sun_visibility(world, n, in.clip.xy);
-    // Sky above and sunlit ground below both light the airframe, so undersides never go black.
-    let hemi = mix(GROUND * 1.6, SKY * 1.15, n.z * 0.5 + 0.5) * (0.18 + 0.82 * daylight);
-    let r = reflect(-v, n);
-    let env = mix(GROUND * 1.35, SKY * 1.45, clamp(r.z * 0.5 + 0.5, 0.0, 1.0)) * (0.18 + 0.82 * daylight);
-    let gloss = 1.0 - roughness * 0.72;
-    let env_spec = env * fresnel(f0, n_dot_v) * gloss * (0.45 + 0.95 * metallic);
+    let sun = sky.sun.rgb * sun_visibility(world, n, in.clip.xy);
+    // Sky dome and sunlit ground fill the shade; their balance against the beam sets how
+    // dark a shaded side reads.
+    let fill = sky_irradiance(n) + ground_irradiance(n, 1.0);
+    let reflected = sky_reflection(reflect(-v, n), l, roughness, 1.0);
+    let env_f = f0 + (max(vec3<f32>(1.0 - roughness), f0) - f0) * pow(1.0 - n_dot_v, 5.0);
     // Baked occlusion shuts out sky and bounce light; reflections fade less, since a glancing
     // view still sees open sky past a junction.
     let ao = clamp(in.occlusion, 0.0, 1.0) * finish.cavity;
     let specular_ao = mix(ao * ao, 1.0, 0.35);
-    let ambient = (hemi * albedo * (1.0 - 0.6 * metallic) + hemi * f0 * 0.25) * ao + env_spec * specular_ao;
+    let ambient = fill * (vec3<f32>(1.0) - env_f) * (1.0 - metallic) * albedo / PI * ao + reflected * env_f * specular_ao;
     return (diffuse + spec * min(n_dot_l * 4.0, 1.0)) * sun * n_dot_l + ambient + draw.emissive.rgb;
 }
 
@@ -105,7 +101,7 @@ fn glass(in: VertexOut, front: bool) -> vec4<f32> {
     }
     let v = normalize(-in.world);
     let r = reflect(-v, n);
-    let sky = mix(GROUND, SKY * 1.4, clamp(r.z * 0.5 + 0.5, 0.0, 1.0)) * (0.2 + 0.8 * draw.sun.w);
+    let sky = sky_reflection(r, normalize(draw.sun.xyz), 0.05, 1.0);
     let f = 0.04 + 0.96 * pow(1.0 - clamp(abs(dot(n, v)), 0.0, 1.0), 5.0);
     let tint = draw.base_color.rgb * 0.25;
     let alpha = clamp(draw.base_color.a + f * 0.6, 0.0, 0.92);
