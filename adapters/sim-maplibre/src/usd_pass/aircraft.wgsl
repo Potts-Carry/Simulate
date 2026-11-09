@@ -68,6 +68,8 @@ fn vs(in: VertexIn) -> VertexOut {
 const SKY: vec3<f32> = vec3<f32>(0.42, 0.55, 0.72);
 const GROUND: vec3<f32> = vec3<f32>(0.20, 0.19, 0.16);
 const EXPOSURE: f32 = 1.5;
+// Share of the occluded sky light that comes back off the surrounding surfaces.
+const BOUNCE_FILL: f32 = 0.35;
 
 // A display part's printed colour and glow; other parts keep their material.
 struct Surface {
@@ -122,7 +124,10 @@ fn shade(in: VertexOut, front: bool, printed: Surface) -> vec3<f32> {
     // view still sees open sky past a junction.
     let ao = clamp(in.occlusion, 0.0, 1.0) * finish.cavity;
     let specular_ao = mix(ao * ao, 1.0, 0.35);
-    let ambient = (hemi * albedo * (1.0 - 0.6 * metallic) + hemi * f0 * 0.25) * ao + env_spec * specular_ao;
+    // What baked occlusion takes from the sky the surfaces around still pass on:
+    // a cockpit or wheel well is lit by its own walls, so its shade is never black.
+    let bounce = hemi * albedo * (1.0 - metallic) * (1.0 - ao) * BOUNCE_FILL;
+    let ambient = (hemi * albedo * (1.0 - 0.6 * metallic) + hemi * f0 * 0.25) * ao + bounce + env_spec * specular_ao;
     return (diffuse + spec * min(n_dot_l * 4.0, 1.0)) * sun * n_dot_l + ambient + printed.emissive;
 }
 
