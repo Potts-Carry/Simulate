@@ -245,37 +245,51 @@ fn build_canopy_and_windscreen(prims: &mut Vec<P38MeshPrim>) {
     ));
 }
 
-fn build_cambered_wings_and_fillets(prims: &mut Vec<P38MeshPrim>) {
-    let span_xs = [
-        -SEMI_SPAN, -7.75, -7.315, -6.20, -4.80, -3.55, -BOOM_X, -1.35, -0.56, 0.0, 0.56, 1.35,
-        BOOM_X, 3.55, 4.80, 6.20, 7.315, 7.75, SEMI_SPAN,
-    ];
-    const CHORD_STEPS: usize = 16;
-    let mut upper_rows = Vec::with_capacity(span_xs.len());
-    let mut lower_rows = Vec::with_capacity(span_xs.len());
-    for x in span_xs {
-        let mut up = Vec::with_capacity(CHORD_STEPS + 1);
-        let mut lo = Vec::with_capacity(CHORD_STEPS + 1);
-        for i in 0..=CHORD_STEPS {
-            let u = 0.5 * (1.0 - (PI * i as f32 / CHORD_STEPS as f32).cos());
-            up.push(wing_surface_point(x, u, true));
-            lo.push(wing_surface_point(x, u, false));
-        }
-        upper_rows.push(up);
-        lower_rows.push(lo);
-    }
+/// Span stations of the wing skins' rows, tip to tip.
+const SPAN_XS: [f32; 19] = [
+    -SEMI_SPAN, -7.75, -7.315, -6.20, -4.80, -3.55, -BOOM_X, -1.35, -0.56, 0.0, 0.56, 1.35, BOOM_X,
+    3.55, 4.80, 6.20, 7.315, 7.75, SEMI_SPAN,
+];
+/// The centre section runs through the gondola, whose cockpit sits in it between
+/// the gondola's sides (`|x| < 0.56`) and forward of the FS 182 bulkhead; there
+/// the skins keep only the chord aft of this fraction, so they do not show
+/// through the cockpit floor.
+const CENTRE_SECTION_HALF_SPAN: f32 = 0.56;
+const CENTRE_SECTION_AFT_CHORD: f32 = 0.73;
 
+fn build_cambered_wings_and_fillets(prims: &mut Vec<P38MeshPrim>) {
+    const CHORD_STEPS: usize = 16;
+    let row = |x: f32, from: f32, upper: bool| -> Vec<Vec3> {
+        (0..=CHORD_STEPS)
+            .map(|i| {
+                let u = 0.5 * (1.0 - (PI * i as f32 / CHORD_STEPS as f32).cos());
+                wing_surface_point(x, from + (1.0 - from) * u, upper)
+            })
+            .collect()
+    };
     let mut upper = MeshBuilder::new();
-    upper.loft_open(&upper_rows, Inside::Point(Vec3::new(0.0, -0.4, -4.0)));
+    let mut lower = MeshBuilder::new();
+    let outer_left = SPAN_XS.iter().filter(|x| **x <= -CENTRE_SECTION_HALF_SPAN);
+    let outer_right = SPAN_XS.iter().filter(|x| **x >= CENTRE_SECTION_HALF_SPAN);
+    let centre = SPAN_XS
+        .iter()
+        .filter(|x| x.abs() <= CENTRE_SECTION_HALF_SPAN);
+    for (xs, from) in [
+        (outer_left.copied().collect::<Vec<f32>>(), 0.0),
+        (outer_right.copied().collect(), 0.0),
+        (centre.copied().collect(), CENTRE_SECTION_AFT_CHORD),
+    ] {
+        let up: Vec<Vec<Vec3>> = xs.iter().map(|&x| row(x, from, true)).collect();
+        let lo: Vec<Vec<Vec3>> = xs.iter().map(|&x| row(x, from, false)).collect();
+        upper.loft_open(&up, Inside::Point(Vec3::new(0.0, -0.4, -4.0)));
+        lower.loft_open(&lo, Inside::Point(Vec3::new(0.0, -0.4, 4.0)));
+    }
     prims.push(fixed(
         "/P38g/Wing/UpperOlive",
         P38PartRole::WingStructure,
         OLIVE_DRAB,
         upper,
     ));
-
-    let mut lower = MeshBuilder::new();
-    lower.loft_open(&lower_rows, Inside::Point(Vec3::new(0.0, -0.4, 4.0)));
     prims.push(fixed(
         "/P38g/Wing/LowerGray",
         P38PartRole::WingStructure,

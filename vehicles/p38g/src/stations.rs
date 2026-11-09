@@ -71,7 +71,16 @@ pub(crate) const PROP_BLACK: P38Material = mat([0.03, 0.03, 0.032], 0.0, 0.55);
 pub(crate) const PROP_YELLOW: P38Material = mat([0.92, 0.74, 0.08], 0.08, 0.36);
 pub(crate) const TIRE_RUBBER: P38Material = mat([0.035, 0.035, 0.037], 0.0, 0.92);
 pub(crate) const WHEEL_WELL_ZINC: P38Material = mat([0.46, 0.52, 0.26], 0.14, 0.58);
-pub(crate) const COCKPIT_GREEN: P38Material = mat([0.24, 0.32, 0.21], 0.10, 0.64);
+/// Dull Dark Green, the cockpit interior finish (about FS 34092), flat. No Lockheed
+/// finish specification for the P-38G was found. Army Specification 98-24113-A
+/// (September 1938) allowed Yellow Green or Flat Bronze Green in cockpits and
+/// accepted Dull Dark Green in 1940, as Dana Bell's archival notes are relayed at
+/// <https://www.tapatalk.com/groups/hyperscale/p-38-cockpit-interior-colour-suggestion-t508385.html>;
+/// colour photographs of P-38 cockpits show Interior Green and Bronze Green
+/// (<https://www.ipmsstockholm.se/home/interior-colours-of-us-aircraft-1941-45-part-ii>).
+/// Dull Dark Green is inferred from these secondary sources; Bronze Green and
+/// zinc-chromate Interior Green are the alternatives they leave open.
+pub(crate) const COCKPIT_GREEN: P38Material = mat([0.072, 0.092, 0.062], 0.0, 0.78);
 pub(crate) const PANEL_BLACK: P38Material = mat([0.08, 0.09, 0.10], 0.18, 0.52);
 pub(crate) const LEATHER_BROWN: P38Material = mat([0.34, 0.21, 0.12], 0.05, 0.72);
 pub(crate) const PILOT_SUIT: P38Material = mat([0.42, 0.36, 0.24], 0.04, 0.78);
