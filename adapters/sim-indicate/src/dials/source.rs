@@ -7,9 +7,9 @@ pub use pose::PointerValues;
 
 use indicate_instrument_analog::{
     AnalogDialSpec, Channel, DialChannel, DialInput, DialPose, DialUnit, FailurePose, Legend,
-    Lettering, Lighting, MAX_POINTERS, MarkArc, Numeral, OffFlag, Paint, PhysicalBuild,
-    PointerBuild, PointerSpec, PointerStyle, Radial, ScaleLaw, ScalePoint, ScaleRing, SpecError,
-    TickSet, WindowSpec, physical_build,
+    Lettering, Lighting, MAX_CARDS, MAX_POINTERS, MAX_TAPES, MarkArc, Numeral, OffFlag, Paint,
+    PhysicalBuild, PointerBuild, PointerSpec, PointerStyle, Radial, ScaleLaw, ScalePoint,
+    ScaleRing, SpecError, TickSet, WindowSpec, physical_build,
 };
 use indicate_instrument_descriptor::{DesignFrame, PanelDrawError};
 use indicate_instrument_scene::{Rgba8, SceneWriter};
@@ -149,7 +149,8 @@ pub struct DialSource {
 
 impl DialSource {
     /// Everything but the borrowed slices, with the first state lane as the
-    /// primary channel.
+    /// primary channel. A pack dial prints its marks on its rings and has no
+    /// cards, tapes or overlays.
     fn frame(&self, mode: FacePaint) -> AnalogDialSpec<'static> {
         let primary = self.pointers.iter().find_map(|p| match p.lane {
             Lane::State(channel) => Some((channel, p.input_range)),
@@ -169,6 +170,10 @@ impl DialSource {
             pointers: &[],
             windows: &[],
             off_flag: self.off_flag,
+            marks: &[],
+            cards: &[],
+            tapes: &[],
+            overlays: &[],
             lettering: self.lettering,
             arc_legends: &[],
         }
@@ -314,6 +319,9 @@ impl DialSource {
             face_layers,
             pointers: out,
             windows,
+            cards: [None; MAX_CARDS],
+            tapes: [None; MAX_TAPES],
+            overlays: &[],
         })
     }
 
