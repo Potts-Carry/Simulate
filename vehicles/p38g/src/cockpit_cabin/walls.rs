@@ -72,7 +72,8 @@ fn tub() -> MeshBuilder {
                 vec![Vec3::new(x, y, FLOOR_Z - 0.03), Vec3::new(x, y, sill_z(y))]
             })
             .collect();
-        tub.loft_open(&rows, Inside::Point(Vec3::new(0.0, 0.2, 0.1)));
+        // The wall faces the cockpit: its "inside" is the hull beyond it.
+        tub.loft_open(&rows, Inside::Point(Vec3::new(side * 2.0, 0.2, 0.1)));
     }
     // FS 88 firewall, FS 132 spar carry-through under the seat, FS 182 bulkhead.
     for (y, depth) in [(FORWARD_Y, -0.04), (AFT_Y, 0.05)] {

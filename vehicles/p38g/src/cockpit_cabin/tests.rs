@@ -90,3 +90,31 @@ fn nothing_from_outside_shows_inside_the_cockpit() {
         );
     }
 }
+
+/// The side walls face the cockpit, so the pilot sees them rather than
+/// through them.
+#[test]
+fn the_side_walls_face_the_cockpit() {
+    let prims = cabin_prims();
+    let tub = prims
+        .iter()
+        .find(|p| p.prim_path.ends_with("TubAndBulkheads"))
+        .expect("tub");
+    let walls: Vec<_> = tub
+        .vertices
+        .iter()
+        .filter(|v| {
+            let [x, y, z] = v.position;
+            (x.abs() - super::wall_x(y)).abs() < 1e-3 && (-0.85..1.3).contains(&y) && z > 0.3
+        })
+        .collect();
+    assert!(!walls.is_empty());
+    for v in walls {
+        assert!(
+            v.position[0] * v.normal[0] < 0.0,
+            "wall at {:?} faces {:?}",
+            v.position,
+            v.normal
+        );
+    }
+}
