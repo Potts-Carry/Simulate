@@ -58,6 +58,7 @@ pub(crate) fn resolve_pinned_pack(
     let pack = VerifiedSyspack::load_pinned(&source, pin)?;
     if let Some(document) = pack.instrument_pack() {
         check_bindings(vehicle, &pin.id, document)?;
+        crate::resolve_typefaces(document)?;
     }
     Ok(Some(pack))
 }

@@ -3,7 +3,7 @@
 use indicate_instrument_analog::DialPose;
 use syspack::InstrumentPackDocument;
 
-use super::{DialError, DialSource, GaugeState, PointerValues};
+use super::{DialError, DialSource, GaugeState, PanelLettering, PointerValues};
 
 /// One layout slot's dial.
 #[derive(Debug, Clone, PartialEq)]
@@ -22,6 +22,7 @@ pub struct SlotDial {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PanelDials {
     slots: Vec<SlotDial>,
+    lettering: PanelLettering,
 }
 
 impl PanelDials {
@@ -31,21 +32,36 @@ impl PanelDials {
     pub fn from_pack(pack: &InstrumentPackDocument, tanks: &[&str]) -> (Self, Vec<DialError>) {
         let mut slots = Vec::new();
         let mut refused = Vec::new();
+        let mut lettering = PanelLettering::default();
         for (slot, place) in pack.layout.iter().enumerate() {
             let Some(spec) = pack.instrument(&place.instrument) else {
                 continue;
             };
             match DialSource::from_instrument(spec, tanks) {
-                Ok(dial) => slots.push(SlotDial {
-                    slot,
-                    name: place.slot.clone(),
-                    instrument: place.instrument.clone(),
-                    dial,
-                }),
+                Ok(mut dial) => {
+                    if let Some(spec) = &spec.lettering {
+                        dial.lettering = indicate_instrument_analog::Lettering {
+                            numerals: lettering.slot_for(&spec.numerals),
+                            legends: lettering.slot_for(spec.legends()),
+                        };
+                    }
+                    slots.push(SlotDial {
+                        slot,
+                        name: place.slot.clone(),
+                        instrument: place.instrument.clone(),
+                        dial,
+                    });
+                }
                 Err(err) => refused.push(err),
             }
         }
-        (Self { slots }, refused)
+        (Self { slots, lettering }, refused)
+    }
+
+    /// The faces the panel's dials are lettered in, slot by slot.
+    #[must_use]
+    pub const fn lettering(&self) -> &PanelLettering {
+        &self.lettering
     }
 
     /// The dials, in layout order.

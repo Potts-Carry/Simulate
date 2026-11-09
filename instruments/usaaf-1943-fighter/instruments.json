@@ -160,6 +160,16 @@
             "angle_deg": 25.0
           }
         }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558",
+          "condense": 0.75,
+          "pen": 0.1667,
+          "alternates": [
+            "one.flag"
+          ]
+        }
       }
     },
     {
@@ -267,6 +277,16 @@
           "Park": {
             "angle_deg": 0.0
           }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558",
+          "condense": 0.75,
+          "pen": 0.1667,
+          "alternates": [
+            "one.flag"
+          ]
         }
       }
     },
@@ -435,6 +455,16 @@
             "angle_deg": -90.0
           }
         }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558",
+          "condense": 0.75,
+          "pen": 0.1667,
+          "alternates": [
+            "one.flag"
+          ]
+        }
       }
     },
     {
@@ -551,6 +581,11 @@
           "Park": {
             "angle_deg": -160.0
           }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
         }
       }
     },
@@ -669,6 +704,11 @@
             "angle_deg": -160.0
           }
         }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
       }
     },
     {
@@ -785,6 +825,11 @@
           "Park": {
             "angle_deg": -150.0
           }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
         }
       }
     },
@@ -903,6 +948,11 @@
             "angle_deg": -150.0
           }
         }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
       }
     },
     {
@@ -999,6 +1049,11 @@
             "tail": 0.22
           }
         ]
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
       }
     },
     {
@@ -1095,6 +1150,11 @@
             "tail": 0.22
           }
         ]
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
       }
     },
     {
@@ -1191,6 +1251,11 @@
             "tail": 0.22
           }
         ]
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
       }
     },
     {
@@ -1420,7 +1485,12 @@
             ]
           }
         }
-      ]
+      ],
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
     },
     {
       "id": "engine_gage_unit_1",
@@ -1649,7 +1719,12 @@
             ]
           }
         }
-      ]
+      ],
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
     },
     {
       "id": "coolant_temperature_0",
@@ -1737,6 +1812,11 @@
             "tail": 0.22
           }
         ]
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
       }
     },
     {
@@ -1825,6 +1905,11 @@
             "tail": 0.22
           }
         ]
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
       }
     },
     {
@@ -1950,7 +2035,12 @@
             ]
           }
         }
-      ]
+      ],
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
     },
     {
       "id": "fuel_quantity_rear",
@@ -2075,7 +2165,12 @@
             ]
           }
         }
-      ]
+      ],
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
     }
   ],
   "layout": [
@@ -2206,6 +2301,13 @@
         -0.054,
         0.161
       ]
+    }
+  ],
+  "typefaces": [
+    {
+      "id": "us-ms33558",
+      "version": "1.0.0",
+      "manifest_sha256": "991ae57b5c53b58cfe3521afa8259929567f3c7619551bdad52016f8653dfc84"
     }
   ]
 }

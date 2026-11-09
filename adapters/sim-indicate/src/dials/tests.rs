@@ -2,6 +2,7 @@ use std::f32::consts::TAU;
 
 use indicate_instrument_analog::Lighting;
 use indicate_instrument_descriptor::DesignFrame;
+use indicate_instrument_glyphs::{FaceTable, Typeface};
 use indicate_instrument_scene::{MAX_SCENE_BYTES, SceneWriter};
 use syspack::InstrumentPackDocument;
 
@@ -213,13 +214,18 @@ fn every_fighter_face_bakes_with_luminous_paint_marked_in_alpha() {
     let dials = dials(FIGHTER);
     let side = 256;
     for slot in dials.slots() {
-        let face = bake_face(&slot.dial, side).unwrap();
+        let face = bake_face(&slot.dial, side, &FaceTable::DEFAULT).unwrap();
         assert_eq!(face.rgba.len(), (side * side * 4) as usize);
         assert_eq!((face.width, face.height), (side, side));
         let glowing = face.rgba.chunks(4).filter(|px| px[3] > 128).count();
         assert!(glowing > 100, "{}: {glowing} luminous pixels", slot.name);
     }
-    let asi = bake_face(&slot(&dials, "flight_airspeed").dial, side).unwrap();
+    let asi = bake_face(
+        &slot(&dials, "flight_airspeed").dial,
+        side,
+        &FaceTable::DEFAULT,
+    )
+    .unwrap();
     // The centre of the airspeed face carries no paint at all.
     let centre = ((side / 2) * side + side / 2) as usize * 4;
     assert_eq!(asi.rgba[centre + 3], 0);
@@ -247,14 +253,20 @@ fn the_same_dial_draws_whole_for_a_flat_panel() {
 fn the_kollsman_drum_strip_and_the_off_flag_bake() {
     let dials = dials(FIGHTER);
     let alt = &slot(&dials, "flight_altimeter").dial;
-    let strip = super::bake_drum_strip(alt, 400).unwrap().unwrap();
+    let strip = super::bake_drum_strip(alt, 400, &FaceTable::DEFAULT)
+        .unwrap()
+        .unwrap();
     assert_eq!(strip.height, 400);
     assert!(strip.width > 10 && strip.width < 400, "{}", strip.width);
     // Luminous digits glow; the drum between them does not.
     assert!(strip.rgba.chunks(4).any(|px| px[3] > 128));
     assert!(strip.rgba.chunks(4).filter(|px| px[3] == 0).count() > strip.rgba.len() / 8);
     let asi = &slot(&dials, "flight_airspeed").dial;
-    assert!(super::bake_drum_strip(asi, 400).unwrap().is_none());
+    assert!(
+        super::bake_drum_strip(asi, 400, &FaceTable::DEFAULT)
+            .unwrap()
+            .is_none()
+    );
     let flag = super::bake_off_flag(120, 48).unwrap();
     let red = flag
         .rgba
@@ -267,4 +279,32 @@ fn the_kollsman_drum_strip_and_the_off_flag_bake() {
         .filter(|px| px[0] > 200 && px[1] > 200)
         .count();
     assert!(red > 2000 && white > 100, "{red} {white}");
+}
+
+const US_MS33558: &[u8] = include_bytes!("../../../../typefaces/us-ms33558/us-ms33558.idtf");
+
+#[test]
+fn the_fighter_dials_are_lettered_in_the_faces_the_pack_pins() {
+    let dials = dials(FIGHTER);
+    let face = Typeface::parse(US_MS33558).unwrap();
+    let faces = dials.lettering().faces(&[("us-ms33558", face)]).unwrap();
+    // The reference face, then the Kollsman-1940 and regular styles.
+    assert_eq!(faces.len(), 3);
+    let table = FaceTable::new(&faces);
+    let asi = &slot(&dials, "flight_airspeed").dial;
+    let lettered = bake_face(asi, 256, &table).unwrap();
+    let plain = bake_face(asi, 256, &FaceTable::DEFAULT).unwrap();
+    let differing = lettered
+        .rgba
+        .chunks(4)
+        .zip(plain.rgba.chunks(4))
+        .filter(|(a, b)| a != b)
+        .count();
+    assert!(differing > 500, "{differing} pixels lettered differently");
+    let strip = super::bake_drum_strip(&slot(&dials, "flight_altimeter").dial, 400, &table)
+        .unwrap()
+        .unwrap();
+    assert!(strip.rgba.chunks(4).any(|px| px[3] > 128));
+    // A face the pack names but the host does not supply is refused.
+    assert!(dials.lettering().faces(&[]).is_err());
 }

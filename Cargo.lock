@@ -2122,6 +2122,7 @@ name = "indicate-instrument-glyphs"
 version = "0.1.0"
 dependencies = [
  "indicate-sha256",
+ "libm",
  "thiserror 2.0.21",
 ]
 
@@ -4927,6 +4928,7 @@ dependencies = [
  "sim-geo",
  "sim-indicate",
  "sim-p38g",
+ "sim-pack",
  "sim-scenery",
  "thiserror 2.0.21",
  "tokio",

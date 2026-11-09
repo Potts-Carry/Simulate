@@ -11,7 +11,7 @@ use std::{f32::consts::TAU, sync::Arc};
 use glam::{DMat4, Mat4, Vec3};
 
 use super::{PartRole, PbrMaterial, SurfaceDetail, UsdAircraftAsset, UsdMeshPart, UsdMeshVertex};
-use sim_indicate::PanelDials;
+use sim_indicate::{FaceTable, PanelDials, Typeface};
 
 use crate::MapAdapterError;
 
@@ -73,14 +73,34 @@ impl UsdAircraftAsset {
                 indices: prim.indices,
             })
             .collect();
-        let dials = sim_p38g::p38g_instrument_pack().map_or_else(PanelDials::default, |pack| {
-            let (dials, refused) = PanelDials::from_pack(&pack, &[]);
+        let pack = sim_p38g::p38g_instrument_pack();
+        let dials = pack.as_ref().map_or_else(PanelDials::default, |pack| {
+            let (dials, refused) = PanelDials::from_pack(pack, &[]);
             for err in refused {
                 tracing::warn!(error = %err, "P-38G instrument has no dial");
             }
             dials
         });
-        let atlas = super::dials::attach(&mut parts, &dials);
+        // The faces the pack pins, verified, then parsed in place.
+        let typefaces = pack
+            .as_ref()
+            .map_or_else(|| Ok(Vec::new()), sim_pack::resolve_typefaces);
+        let typefaces = typefaces.unwrap_or_else(|err| {
+            tracing::warn!(error = %err, "P-38G dials fall back to the reference face");
+            Vec::new()
+        });
+        let parsed: Vec<(&str, Typeface<'_>)> = typefaces
+            .iter()
+            .filter_map(|pack| {
+                let face = Typeface::parse(pack.typeface_face()?).ok()?;
+                Some((pack.manifest().id.as_str(), face))
+            })
+            .collect();
+        let faces = dials.lettering().faces(&parsed).unwrap_or_else(|err| {
+            tracing::warn!(error = %err, "P-38G dials fall back to the reference face");
+            Vec::new()
+        });
+        let atlas = super::dials::attach(&mut parts, &dials, &FaceTable::new(&faces));
         let mut asset = assemble("p38g", parts)?;
         asset.display_atlas = atlas.map(Arc::new);
         asset.uv_flood_lamp_m =

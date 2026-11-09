@@ -13,11 +13,13 @@ mod bake;
 mod convert;
 mod house;
 mod indications;
+mod lettering;
 mod panel;
 mod source;
 
 pub use bake::{FaceBake, OFF_FLAG_TEXT, bake_drum_strip, bake_face, bake_off_flag};
 pub use indications::{EngineGauges, GaugeIndications, GaugeState};
+pub use lettering::PanelLettering;
 pub use panel::{PanelDials, SlotDial};
 pub use source::{DialSource, Lane, PointerValues};
 
@@ -30,6 +32,14 @@ use thiserror::Error;
 /// Why an instrument of a pack does not become a dial.
 #[derive(Debug, Error, PartialEq)]
 pub enum DialError {
+    /// A face the pack letters its dials in cannot be bound.
+    #[error("typeface {face} cannot letter the panel: {detail}")]
+    Lettering {
+        /// The typeface pack's id.
+        face: String,
+        /// Why.
+        detail: String,
+    },
     /// The converted dial cannot place its values.
     #[error("instrument {instrument} does not make a usable dial")]
     Spec {

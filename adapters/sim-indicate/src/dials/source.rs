@@ -7,9 +7,9 @@ pub use pose::PointerValues;
 
 use indicate_instrument_analog::{
     AnalogDialSpec, Channel, DialChannel, DialInput, DialPose, DialUnit, FailurePose, Legend,
-    Lighting, MAX_POINTERS, MarkArc, Numeral, OffFlag, Paint, PhysicalBuild, PointerBuild,
-    PointerSpec, PointerStyle, Radial, ScaleLaw, ScalePoint, ScaleRing, SpecError, TickSet,
-    WindowSpec, physical_build,
+    Lettering, Lighting, MAX_POINTERS, MarkArc, Numeral, OffFlag, Paint, PhysicalBuild,
+    PointerBuild, PointerSpec, PointerStyle, Radial, ScaleLaw, ScalePoint, ScaleRing, SpecError,
+    TickSet, WindowSpec, physical_build,
 };
 use indicate_instrument_descriptor::{DesignFrame, PanelDrawError};
 use indicate_instrument_scene::{Rgba8, SceneWriter};
@@ -143,6 +143,8 @@ pub struct DialSource {
     /// A drum window and the state lane it reads, such as a Kollsman window.
     pub(super) window: Option<(WindowSpec<'static>, DialChannel)>,
     pub(super) off_flag: Option<OffFlag<'static>>,
+    /// The face slots its numerals and legends are lettered in.
+    pub(super) lettering: Lettering,
 }
 
 impl DialSource {
@@ -167,6 +169,8 @@ impl DialSource {
             pointers: &[],
             windows: &[],
             off_flag: self.off_flag,
+            lettering: self.lettering,
+            arc_legends: &[],
         }
     }
 
@@ -304,6 +308,7 @@ impl DialSource {
             );
         }
         Ok(PhysicalBuild {
+            lettering: self.lettering,
             case_diameter_mm: self.case_diameter_mm,
             face_radius_mm: self.face_radius_mm,
             face_layers,
@@ -337,6 +342,12 @@ impl DialSource {
     #[must_use]
     pub fn off_flag(&self) -> Option<([f32; 2], f32)> {
         self.off_flag.map(|flag| (flag.at, flag.size))
+    }
+
+    /// The face slot its numerals, drum digits included, are lettered in.
+    #[must_use]
+    pub const fn numerals_slot(&self) -> indicate_instrument_scene::FaceSlot {
+        self.lettering.numerals
     }
 
     /// The glow of the dial's luminous paint, if any of it is.

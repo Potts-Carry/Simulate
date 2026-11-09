@@ -25,7 +25,9 @@ pub use atlas::DisplayAtlas;
 use glam::{DMat4, Vec2, Vec3};
 use indicate_instrument_scene::Rgba8;
 use sim_core::InstrumentNeedles;
-use sim_indicate::{PanelDials, PointerBuild, SlotDial, bake_drum_strip, bake_face, bake_off_flag};
+use sim_indicate::{
+    FaceTable, PanelDials, PointerBuild, SlotDial, bake_drum_strip, bake_face, bake_off_flag,
+};
 use tracing::warn;
 
 use self::atlas::AtlasBuilder;
@@ -95,9 +97,14 @@ pub(super) struct FaceFrame {
 /// The red flag's bake, pixels: Indicate's proportions, 3.25 by 1.6.
 const FLAG_PX: [u32; 2] = [260, 128];
 
-/// Faces `parts` with `dials` and appends their needles, drums and flags;
-/// the atlas the faces sample, or `None` when no face matched a dial.
-pub(super) fn attach(parts: &mut Vec<UsdMeshPart>, dials: &PanelDials) -> Option<DisplayAtlas> {
+/// Faces `parts` with `dials`, lettered in the faces `lettering` binds, and appends their
+/// needles, drums and flags; the atlas the faces sample, or `None` when no
+/// face matched a dial.
+pub(super) fn attach(
+    parts: &mut Vec<UsdMeshPart>,
+    dials: &PanelDials,
+    lettering: &FaceTable<'_>,
+) -> Option<DisplayAtlas> {
     let faces: Vec<(usize, &SlotDial)> = parts
         .iter()
         .enumerate()
@@ -110,7 +117,11 @@ pub(super) fn attach(parts: &mut Vec<UsdMeshPart>, dials: &PanelDials) -> Option
     let started = web_time::Instant::now();
     let strips: Vec<_> = faces
         .iter()
-        .map(|(_, slot)| bake_drum_strip(&slot.dial, FACE_PX).ok().flatten())
+        .map(|(_, slot)| {
+            bake_drum_strip(&slot.dial, FACE_PX, lettering)
+                .ok()
+                .flatten()
+        })
         .collect();
     let cells = faces.len() + strips.iter().flatten().count() + 1;
     let mut atlas = AtlasBuilder::new(u32::try_from(cells).ok()?, FACE_PX);
@@ -120,7 +131,7 @@ pub(super) fn attach(parts: &mut Vec<UsdMeshPart>, dials: &PanelDials) -> Option
         .and_then(|bake| Some(atlas.place(cell.next()?, [bake.width, bake.height], &bake.rgba)));
     let mut moving = Vec::new();
     for ((index, slot), strip) in faces.iter().zip(&strips) {
-        let face = match bake_face(&slot.dial, FACE_PX) {
+        let face = match bake_face(&slot.dial, FACE_PX, lettering) {
             Ok(face) => face,
             Err(err) => {
                 warn!(slot = %slot.name, error = %err, "dial face did not bake");

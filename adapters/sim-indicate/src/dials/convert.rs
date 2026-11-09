@@ -133,6 +133,7 @@ impl DialSource {
                 _ => None,
             },
             off_flag: template.off_flag,
+            lettering: indicate_instrument_analog::Lettering::DEFAULT,
         };
         let case_m = spec.bezel.diameter_m();
         let face_m = top
