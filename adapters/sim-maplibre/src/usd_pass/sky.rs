@@ -34,7 +34,11 @@ const NIGHT_SKY_SHARE: f32 = 0.006;
 const DAY_SKY_SHARE: f32 = 0.115;
 
 /// Most an exposure opens up for dusk and night, so a night airframe stays dim.
-const MAX_EXPOSURE_GAIN: f32 = 12.0;
+const MAX_EXPOSURE_GAIN: f32 = 6.0;
+/// Share (as an exponent) of a fall in light the exposure makes up: a camera metering a
+/// scene with the bright sky in it, like the eye, compensates only partly, so low Sun
+/// still reads darker and warmer than noon.
+const ADAPTATION: f32 = 0.7;
 
 /// Global horizontal irradiance (beam plus sky, green) with the Sun 70° high.
 fn noon_global() -> f32 {
@@ -98,7 +102,9 @@ impl SkyLight {
         let ground = Vec3::from(GROUND_ALBEDO) * (beam_on_ground + Vec3::splat(sky_on_ground))
             / std::f32::consts::PI;
         let global = beam_on_ground.y + sky_on_ground;
-        let exposure = (noon_global() / global.max(1e-4)).clamp(1.0, MAX_EXPOSURE_GAIN);
+        let exposure = (noon_global() / global.max(1e-4))
+            .powf(ADAPTATION)
+            .clamp(1.0, MAX_EXPOSURE_GAIN);
         Self {
             irradiance_sh,
             sun,
