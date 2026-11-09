@@ -74,21 +74,21 @@ world-core = { version = "0.1.0", path = "../world/crates/world-core" }
 world-geomag = { version = "0.1.0", path = "../world/crates/world-geomag" }
 world-notices = { version = "0.1.0", path = "../world/crates/world-notices" }
 world-surveillance = { version = "0.1.0", path = "../world/crates/world-surveillance" }
-indicate-alerts = { version = "0.1.0", path = "../Indicate/crates/indicate-alerts" }
-indicate-frames = { version = "0.1.0", path = "../Indicate/crates/indicate-frames" }
-indicate-instrument-descriptor = { version = "0.1.0", path = "../Indicate/crates/indicate-instrument-descriptor" }
-indicate-instrument-feeder = { version = "0.1.0", path = "../Indicate/crates/indicate-instrument-feeder" }
-indicate-instrument-glyphs = { version = "0.1.0", path = "../Indicate/crates/indicate-instrument-glyphs" }
-indicate-instrument-hud = { version = "0.1.0", path = "../Indicate/sets/indicate-instrument-hud" }
-indicate-instrument-panels = { version = "0.1.0", path = "../Indicate/sets/indicate-instrument-panels" }
-indicate-instrument-raster = { version = "0.1.0", path = "../Indicate/crates/indicate-instrument-raster" }
-indicate-instrument-registry = { version = "0.1.0", path = "../Indicate/crates/indicate-instrument-registry" }
-indicate-instrument-scene = { version = "0.1.0", path = "../Indicate/crates/indicate-instrument-scene" }
-indicate-instrument-state = { version = "0.1.0", path = "../Indicate/crates/indicate-instrument-state" }
-indicate-instrument-symbology = { version = "0.1.0", path = "../Indicate/crates/indicate-instrument-symbology" }
-indicate-instrument-volumes = { version = "0.1.0", path = "../Indicate/sets/indicate-instrument-volumes" }
-indicate-interaction = { version = "0.1.0", path = "../Indicate/crates/indicate-interaction" }
-indicate-instrument-analog = { version = "0.1.0", path = "../Indicate/sets/indicate-instrument-analog" }
+indicate-alerts = { version = "0.1.0", path = "../Indicate-8583161/crates/indicate-alerts" }
+indicate-frames = { version = "0.1.0", path = "../Indicate-8583161/crates/indicate-frames" }
+indicate-instrument-descriptor = { version = "0.1.0", path = "../Indicate-8583161/crates/indicate-instrument-descriptor" }
+indicate-instrument-feeder = { version = "0.1.0", path = "../Indicate-8583161/crates/indicate-instrument-feeder" }
+indicate-instrument-glyphs = { version = "0.1.0", path = "../Indicate-8583161/crates/indicate-instrument-glyphs" }
+indicate-instrument-hud = { version = "0.1.0", path = "../Indicate-8583161/sets/indicate-instrument-hud" }
+indicate-instrument-panels = { version = "0.1.0", path = "../Indicate-8583161/sets/indicate-instrument-panels" }
+indicate-instrument-raster = { version = "0.1.0", path = "../Indicate-8583161/crates/indicate-instrument-raster" }
+indicate-instrument-registry = { version = "0.1.0", path = "../Indicate-8583161/crates/indicate-instrument-registry" }
+indicate-instrument-scene = { version = "0.1.0", path = "../Indicate-8583161/crates/indicate-instrument-scene" }
+indicate-instrument-state = { version = "0.1.0", path = "../Indicate-8583161/crates/indicate-instrument-state" }
+indicate-instrument-symbology = { version = "0.1.0", path = "../Indicate-8583161/crates/indicate-instrument-symbology" }
+indicate-instrument-volumes = { version = "0.1.0", path = "../Indicate-8583161/sets/indicate-instrument-volumes" }
+indicate-interaction = { version = "0.1.0", path = "../Indicate-8583161/crates/indicate-interaction" }
+indicate-instrument-analog = { version = "0.1.0", path = "../Indicate-8583161/sets/indicate-instrument-analog" }
 mbd-core = { version = "0.1.0", path = "../mbd-dial/crates/mbd-core" }
 mbd-airdata = { version = "0.1.0", path = "../mbd-dial/crates/mbd-airdata" }
 navigate-camera = { version = "0.1.0", path = "../Navigate/crates/navigate-camera" }
@@ -176,13 +176,13 @@ disallowed_macros = "deny"
 # Pilotage pins Indicate by git revision; one local tree keeps every `indicate-*`
 # crate a single linked copy.
 [patch."https://github.com/luofang34/Indicate.git"]
-indicate-alerts = { path = "../Indicate/crates/indicate-alerts" }
-indicate-frames = { path = "../Indicate/crates/indicate-frames" }
-indicate-instrument-glyphs = { path = "../Indicate/crates/indicate-instrument-glyphs" }
-indicate-instrument-panels = { path = "../Indicate/sets/indicate-instrument-panels" }
-indicate-instrument-registry = { path = "../Indicate/crates/indicate-instrument-registry" }
-indicate-instrument-scene = { path = "../Indicate/crates/indicate-instrument-scene" }
-indicate-instrument-state = { path = "../Indicate/crates/indicate-instrument-state" }
+indicate-alerts = { path = "../Indicate-8583161/crates/indicate-alerts" }
+indicate-frames = { path = "../Indicate-8583161/crates/indicate-frames" }
+indicate-instrument-glyphs = { path = "../Indicate-8583161/crates/indicate-instrument-glyphs" }
+indicate-instrument-panels = { path = "../Indicate-8583161/sets/indicate-instrument-panels" }
+indicate-instrument-registry = { path = "../Indicate-8583161/crates/indicate-instrument-registry" }
+indicate-instrument-scene = { path = "../Indicate-8583161/crates/indicate-instrument-scene" }
+indicate-instrument-state = { path = "../Indicate-8583161/crates/indicate-instrument-state" }
 
 # Aviate pins `world` by git revision; patching keeps every `world-*` crate a
 # single linked copy across firmware kernels and the simulator.
