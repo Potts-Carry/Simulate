@@ -101,11 +101,11 @@ fn glass(in: VertexOut, front: bool) -> vec4<f32> {
     }
     let v = normalize(-in.world);
     let r = reflect(-v, n);
-    let sky = sky_reflection(r, normalize(draw.sun.xyz), 0.05, 1.0);
+    let mirrored = sky_reflection(r, normalize(draw.sun.xyz), 0.05, 1.0);
     let f = 0.04 + 0.96 * pow(1.0 - clamp(abs(dot(n, v)), 0.0, 1.0), 5.0);
     let tint = draw.base_color.rgb * 0.25;
     let alpha = clamp(draw.base_color.a + f * 0.6, 0.0, 0.92);
-    let rgb = filmic(mix(tint, sky, clamp(f * 1.6 + 0.25, 0.0, 1.0)), EXPOSURE * sky.sun.w);
+    let rgb = filmic(mix(tint, mirrored, clamp(f * 1.6 + 0.25, 0.0, 1.0)), EXPOSURE * sky.sun.w);
     return vec4<f32>(rgb * alpha, alpha);
 }
 

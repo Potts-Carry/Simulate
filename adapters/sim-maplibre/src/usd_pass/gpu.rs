@@ -17,7 +17,7 @@ use super::sky::SkyLight;
 use super::{AircraftLibrary, AssetKey, DRAW_BYTES, DRAW_STRIDE, SharedAircraftLibrary, SlotDraws};
 use crate::UsdAircraftAsset;
 
-const SHADER: &str = concat!(
+pub(super) const SHADER: &str = concat!(
     include_str!("shading.wgsl"),
     include_str!("aircraft.wgsl"),
     include_str!("shadow.wgsl"),
