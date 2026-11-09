@@ -79,7 +79,7 @@ impl Node for UsdAircraftPassNode {
                 bound = Some(command.pipeline);
             }
             if bound_atlas != Some(command.asset) {
-                pass.set_bind_group(2, gpu.atlas(command.asset), &[]);
+                pass.set_bind_group(2, gpu.textures(command.asset), &[]);
                 bound_atlas = Some(command.asset);
             }
             pass.set_bind_group(0, &slot_gpu.bind_group, &[command.offset]);

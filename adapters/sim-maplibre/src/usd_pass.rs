@@ -28,7 +28,6 @@ use crate::{
     pose::{anchor_enu_from_local_enu, clip_from_anchor_enu, local_enu_from_geodetic},
 };
 
-mod display;
 mod gpu;
 mod library;
 mod node;
@@ -36,12 +35,16 @@ mod shadow;
 mod skiway;
 #[cfg(test)]
 mod tests;
+mod textures;
 pub(crate) mod vertex;
 
 pub use library::OwnshipVisualKind;
 pub(crate) use library::{AircraftLibrary, AssetKey, SharedAircraftLibrary};
 pub(crate) use shadow::{ShadowFrame, ownship_shadow};
 pub(crate) use skiway::PolarSkiwayKey;
+pub(crate) use textures::AssetTexturesGpu;
+#[cfg(test)]
+pub(crate) use textures::first_fitting_level;
 
 /// Draw-graph node label of the aircraft pass.
 pub const USD_AIRCRAFT_PASS: &str = "usd_aircraft_pass";
@@ -52,6 +55,8 @@ pub(crate) const DRAW_STRIDE: u64 = 256;
 pub(crate) const DRAW_BYTES: usize = 256;
 /// Draw kind of a part printed from the asset's display atlas.
 const KIND_DISPLAY: f32 = 4.0;
+/// Draw kind of a part painted by the asset's baked skin.
+pub(crate) const KIND_SKIN: f32 = 5.0;
 /// Radiance of luminous paint under the cockpit's ultraviolet flood lamp at
 /// full night, at the lamp's reference distance: enough to read a dial by,
 /// far below a sunlit face.
@@ -237,12 +242,14 @@ fn pack_part(
         1.0
     } else if matches!(part.surface, PartSurface::Display { .. }) {
         KIND_DISPLAY
+    } else if part.surface == PartSurface::Skin {
+        KIND_SKIN
     } else {
         0.0
     };
     let material = part.material;
     let (glow, display) = match part.surface {
-        PartSurface::Material => ([0.0; 3], [0.0; 4]),
+        PartSurface::Material | PartSurface::Skin => ([0.0; 3], [0.0; 4]),
         PartSurface::Display { uv_rect, glow_rgb } => (glow_rgb, uv_rect),
         PartSurface::Luminous { glow_rgb } => (glow_rgb, [0.0; 4]),
     };

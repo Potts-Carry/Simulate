@@ -270,6 +270,7 @@ fn triangulate_usd_mesh(
             normal: [nrm.x, nrm.y, nrm.z],
             uv: [uv.x, uv.y],
             occlusion: 1.0,
+            tangent: crate::UsdMeshVertex::NO_TANGENT,
         });
     }
 

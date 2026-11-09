@@ -34,6 +34,7 @@ impl Solid {
                 normal: outward.normalize_or_zero().to_array(),
                 uv: [0.0, 0.0],
                 occlusion: 1.0,
+                tangent: crate::UsdMeshVertex::NO_TANGENT,
             });
         }
         self.indices.extend([base, base + 1, base + 2]);

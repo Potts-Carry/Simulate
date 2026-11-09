@@ -9,11 +9,11 @@ use maplibre::{
     render::{Renderer, eye_covering::CurrentViewSlot, settings::Msaa, upload_queue::UploadQueue},
 };
 
-use super::display::DisplayGpu;
 use super::shadow::{
     ShadowFrame,
     gpu::{Attachments, ShadowGpu, SlotShadow},
 };
+use super::textures::AssetTexturesGpu;
 use super::{AircraftLibrary, AssetKey, DRAW_BYTES, DRAW_STRIDE, SharedAircraftLibrary, SlotDraws};
 use crate::UsdAircraftAsset;
 
@@ -67,10 +67,10 @@ pub(super) struct UsdPassGpu {
     pub(super) translucent: wgpu::RenderPipeline,
     pub(super) shadow: ShadowGpu,
     layout: wgpu::BindGroupLayout,
-    display: DisplayGpu,
+    textures: AssetTexturesGpu,
     pub(super) meshes: BTreeMap<AssetKey, Vec<Option<PartMesh>>>,
-    /// Each asset's display atlas, for assets that print faces.
-    pub(super) atlases: BTreeMap<AssetKey, wgpu::BindGroup>,
+    /// Each asset's textures, for assets that print faces or wear a skin.
+    pub(super) texture_groups: BTreeMap<AssetKey, wgpu::BindGroup>,
     pub(super) slots: BTreeMap<ViewSlotId, SlotGpu>,
 }
 
@@ -109,7 +109,6 @@ pub(super) fn prepare(ctx: &mut MapContext, library: &SharedAircraftLibrary, dra
         };
         UsdPassGpu::new(
             device,
-            queue,
             resources.surface.surface_format(),
             settings.depth_texture_format,
             samples.samples,
@@ -130,7 +129,6 @@ pub(super) fn prepare(ctx: &mut MapContext, library: &SharedAircraftLibrary, dra
 impl UsdPassGpu {
     fn new(
         device: &wgpu::Device,
-        queue: &UploadQueue,
         format: wgpu::TextureFormat,
         depth_format: wgpu::TextureFormat,
         samples: u32,
@@ -162,13 +160,13 @@ impl UsdPassGpu {
                 samples,
             },
         );
-        let display = DisplayGpu::new(device, queue);
+        let textures = AssetTexturesGpu::new(device);
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("usd aircraft"),
             bind_group_layouts: &[
                 Some(&layout),
                 Some(&shadow.receiver_layout),
-                Some(&display.layout),
+                Some(&textures.layout),
             ],
             immediate_size: 0,
         });
@@ -189,16 +187,18 @@ impl UsdPassGpu {
             translucent: build(PipelineKind::Translucent),
             shadow,
             meshes: BTreeMap::new(),
-            atlases: BTreeMap::new(),
+            texture_groups: BTreeMap::new(),
             layout,
-            display,
+            textures,
             slots: BTreeMap::new(),
         }
     }
 
-    /// The display atlas `asset` prints from, or a blank one.
-    pub(super) fn atlas(&self, asset: AssetKey) -> &wgpu::BindGroup {
-        self.atlases.get(&asset).unwrap_or(&self.display.blank)
+    /// The textures `asset` samples, or blanks.
+    pub(super) fn textures(&self, asset: AssetKey) -> &wgpu::BindGroup {
+        self.texture_groups
+            .get(&asset)
+            .unwrap_or(&self.textures.blank)
     }
 
     /// Uploads the meshes of every airframe in `library` not yet on the GPU.
@@ -213,9 +213,11 @@ impl UsdPassGpu {
                 continue;
             }
             self.meshes.insert(key, upload_asset(device, queue, asset));
-            if let Some(atlas) = asset.display_atlas() {
-                let group = self.display.upload(device, queue, atlas);
-                self.atlases.insert(key, group);
+            let atlas = asset.display_atlas().map(AsRef::as_ref);
+            let skin = asset.skin().map(AsRef::as_ref);
+            if atlas.is_some() || skin.is_some() {
+                let group = self.textures.upload(device, queue, atlas, skin);
+                self.texture_groups.insert(key, group);
             }
         }
     }

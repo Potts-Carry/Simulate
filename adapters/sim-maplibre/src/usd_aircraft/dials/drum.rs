@@ -40,6 +40,7 @@ fn face_vertex(p: Vec2, r: f32, centre: Vec3) -> UsdMeshVertex {
         normal: [0.0, -1.0, 0.0],
         uv: [(p.x + r) / (2.0 * r), (r - p.y) / (2.0 * r)],
         occlusion: 1.0,
+        tangent: crate::UsdMeshVertex::NO_TANGENT,
     }
 }
 
@@ -94,6 +95,7 @@ fn wheel_mesh(width: f32, radius: f32) -> (Vec<UsdMeshVertex>, Vec<u32>) {
                 normal: normal.to_array(),
                 uv: [u, v],
                 occlusion: 1.0,
+                tangent: crate::UsdMeshVertex::NO_TANGENT,
             });
         }
     }
@@ -226,6 +228,7 @@ pub(super) fn flag_part(
         normal: [0.0, -1.0, 0.0],
         uv: [u, v],
         occlusion: 1.0,
+        tangent: crate::UsdMeshVertex::NO_TANGENT,
     };
     part.vertices = vec![
         corner(-hw, hh, 0.0, 0.0),

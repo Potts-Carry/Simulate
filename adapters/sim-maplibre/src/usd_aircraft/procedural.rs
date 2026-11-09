@@ -71,6 +71,7 @@ impl UsdAircraftAsset {
                         normal: v.normal,
                         uv: v.uv,
                         occlusion: 1.0,
+                        tangent: crate::UsdMeshVertex::NO_TANGENT,
                     })
                     .collect(),
                 indices: prim.indices,
