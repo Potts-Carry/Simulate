@@ -1,71 +1,65 @@
-use glam::{DMat4, DVec3};
+use glam::{DVec3, Vec3};
 
-use super::dial::{DialFace, face_angle_for_test};
-use super::{instrument_pack, instrument_panel_prims, panel_frame};
-use crate::{NEEDLE_HANDS_PER_SLOT, P38PartRole};
-
-fn face(id: &str) -> DialFace {
-    let pack = instrument_pack().expect("the pinned pack parses");
-    DialFace::from_spec(pack.instrument(id).expect(id)).expect("a dial")
-}
+use super::{
+    BEZEL_PROUD_M, DIAL_FRACTION, FACE_RECESS_M, GLASS_RECESS_M, instrument_panel_prims, openings,
+};
+use crate::{P38PartRole, p38g_cockpit_contract};
 
 #[test]
-fn every_layout_slot_gets_needles_on_its_own_channels() {
-    let pack = instrument_pack().unwrap();
+fn every_layout_slot_gets_one_display_surface_sized_from_its_bezel() {
+    let openings = openings();
+    assert_eq!(openings.len(), 7, "usaaf-1943-fighter has seven slots");
     let prims = instrument_panel_prims();
-    let needles: Vec<_> = prims
+    let faces: Vec<_> = prims
         .iter()
-        .filter(|p| p.role == P38PartRole::InstrumentNeedle)
+        .filter(|p| p.role == P38PartRole::DisplaySurface)
         .collect();
-    // Six single-needle dials and the altimeter's three hands.
-    assert_eq!(pack.layout.len(), 7);
-    assert_eq!(needles.len(), 9);
-    for (slot, place) in pack.layout.iter().enumerate() {
-        let channel = slot * NEEDLE_HANDS_PER_SLOT;
-        let needle = needles
-            .iter()
-            .find(|p| p.needle_channel == Some(channel))
-            .unwrap_or_else(|| panic!("no needle on channel {channel}"));
-        assert!(needle.prim_path.contains(&place.instrument));
+    assert_eq!(faces.len(), openings.len());
+    for o in &openings {
+        let path = format!(
+            "/P38g/CockpitInterior/Instruments/{}/{}",
+            o.slot, o.instrument
+        );
+        let face = faces.iter().find(|p| p.prim_path == path).expect(&path);
+        let xs: Vec<f32> = face.vertices.iter().map(|v| v.position[0]).collect();
+        let width = xs.iter().copied().fold(f32::MIN, f32::max)
+            - xs.iter().copied().fold(f32::MAX, f32::min);
+        assert!((width - o.dial_diameter_m).abs() < 1e-5);
+        // The pack prints the face at the bezel bore's share of the case.
+        assert!((o.dial_diameter_m - o.case_diameter_m * DIAL_FRACTION).abs() < 5e-4);
+        // u runs right, v runs down the dial.
+        let top_left = face.vertices.iter().find(|v| v.uv == [0.0, 0.0]).unwrap();
+        let bottom_right = face.vertices.iter().find(|v| v.uv == [1.0, 1.0]).unwrap();
+        assert!(top_left.position[0] < bottom_right.position[0]);
+        assert!(top_left.position[2] > bottom_right.position[2]);
     }
 }
 
 #[test]
-fn dials_put_their_zero_where_the_period_instruments_did() {
-    let deg = |f: &DialFace, v: f64| f64::from(face_angle_for_test(f, v)).to_degrees();
-    let vsi = face("rate_of_climb");
-    assert!(
-        (deg(&vsi, 0.0) + 90.0).abs() < 1e-3,
-        "VSI zero at nine o'clock"
-    );
-    assert!(
-        deg(&vsi, 1000.0) < deg(&vsi, 2000.0),
-        "climb turns clockwise"
-    );
-    let alt = face("altimeter");
-    assert!(deg(&alt, 0.0).abs() < 1e-3, "altimeter zero at twelve");
-    let asi = face("airspeed");
-    let gap_centre = 0.5 * (deg(&asi, 0.0) + deg(&asi, 700.0) - 360.0);
-    assert!(
-        (gap_centre - 180.0).abs() < 1e-3,
-        "ASI gap at six: {gap_centre}"
-    );
-}
-
-/// The needle turned by the mechanism's angle for a value lies on that value's
-/// graduation, so a needle reads what its face says.
-#[test]
-fn a_needle_turned_by_the_scale_angle_points_at_that_graduation() {
-    let asi = face("airspeed");
-    let prims = instrument_panel_prims();
-    let needle = prims
+fn dial_faces_face_the_pilot_recessed_behind_bezel_and_glass() {
+    const {
+        assert!(GLASS_RECESS_M < FACE_RECESS_M);
+        assert!(FACE_RECESS_M >= 0.008 && FACE_RECESS_M <= 0.010);
+        assert!(
+            BEZEL_PROUD_M > GLASS_RECESS_M,
+            "glass sits inside the bezel"
+        );
+    }
+    let eye = DVec3::from_array(p38g_cockpit_contract().design_eyepoint_m.map(f64::from));
+    for prim in instrument_panel_prims()
         .iter()
-        .find(|p| p.prim_path.ends_with("/airspeed_0"))
-        .unwrap();
-    let scale_200_rad = 120.0_f64.to_radians();
-    let tip =
-        needle.rest_to_aircraft * DMat4::from_rotation_y(scale_200_rad) * DVec3::Z.extend(0.0);
-    let a = f64::from(face_angle_for_test(&asi, 200.0));
-    let expected = panel_frame() * DVec3::new(a.sin(), 0.0, a.cos()).extend(0.0);
-    assert!((tip - expected).length() < 1e-6, "{tip} vs {expected}");
+        .filter(|p| p.role == P38PartRole::DisplaySurface)
+    {
+        let at = |i: usize| {
+            let p = Vec3::from_array(prim.vertices[i].position).as_dvec3();
+            prim.rest_to_aircraft.transform_point3(p)
+        };
+        let [a, b, c] = [0, 1, 2].map(|k| at(prim.indices[k] as usize));
+        let normal = (b - a).cross(c - a).normalize();
+        assert!(
+            normal.dot((eye - a).normalize()) > 0.5,
+            "{}",
+            prim.prim_path
+        );
+    }
 }

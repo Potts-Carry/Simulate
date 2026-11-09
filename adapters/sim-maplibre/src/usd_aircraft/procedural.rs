@@ -55,7 +55,7 @@ impl UsdAircraftAsset {
                 double_sided: prim.double_sided,
                 rest_to_aircraft: prim.rest_to_aircraft,
                 custom_hinge_axis: prim.custom_hinge_axis,
-                needle_channel: prim.needle_channel,
+                needle_channel: None,
                 vertices: prim
                     .vertices
                     .into_iter()

@@ -73,10 +73,14 @@ pub enum PartRole {
     /// Right main-gear tire and hubcap.
     WheelRight,
     /// An instrument needle turning about its part-local `+Y` (the dial normal,
-    /// into the panel) by the angle of its [`UsdMeshPart::needle_channel`].
+    /// into the panel) by the angle of its [`UsdMeshPart::needle_channel`],
+    /// clockwise from twelve o'clock as the pilot sees the dial.
     ///
     /// [`UsdMeshPart::needle_channel`]: super::UsdMeshPart::needle_channel
     InstrumentNeedle,
+    /// A flat face a display texture maps onto (an instrument dial), with `uv`
+    /// spanning `0..1` across it (`u` right, `v` down).
+    DisplaySurface,
 }
 
 impl PartRole {
@@ -106,6 +110,7 @@ impl PartRole {
             "wheel_left" => Self::WheelLeft,
             "wheel_right" => Self::WheelRight,
             "instrument_needle" => Self::InstrumentNeedle,
+            "display_surface" => Self::DisplaySurface,
             _ => Self::CabinExterior,
         }
     }
