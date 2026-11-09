@@ -61,6 +61,90 @@
             ]
           ]
         }
+      },
+      "dial": {
+        "reference_deg": 0.0,
+        "face_diameter_m": 0.068,
+        "graduations": [
+          {
+            "from": 0,
+            "to": 500,
+            "every": 10
+          },
+          {
+            "from": 500,
+            "to": 700,
+            "every": 20
+          },
+          {
+            "from": 0,
+            "to": 700,
+            "every": 50,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 100,
+            "text": "1"
+          },
+          {
+            "value": 200,
+            "text": "2"
+          },
+          {
+            "value": 300,
+            "text": "3"
+          },
+          {
+            "value": 400,
+            "text": "4"
+          },
+          {
+            "value": 500,
+            "text": "5"
+          },
+          {
+            "value": 600,
+            "text": "6"
+          },
+          {
+            "value": 700,
+            "text": "7"
+          }
+        ],
+        "legends": [
+          {
+            "text": "AIRSPEED",
+            "at": [
+              0.0,
+              -0.3
+            ],
+            "size": 0.08
+          },
+          {
+            "text": "MPH X100",
+            "at": [
+              0.0,
+              0.3
+            ],
+            "size": 0.08
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.88,
+            "width": 0.055,
+            "tail": 0.22
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": 0.0
+          }
+        }
       }
     },
     {
@@ -85,6 +169,89 @@
             -1000.0,
             50000.0
           ]
+        }
+      },
+      "dial": {
+        "reference_deg": 0.0,
+        "face_diameter_m": 0.068,
+        "graduations": [
+          {
+            "from": 0,
+            "to": 980,
+            "every": 20
+          },
+          {
+            "from": 0,
+            "to": 900,
+            "every": 100,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0,
+            "text": "0"
+          },
+          {
+            "value": 100,
+            "text": "1"
+          },
+          {
+            "value": 200,
+            "text": "2"
+          },
+          {
+            "value": 300,
+            "text": "3"
+          },
+          {
+            "value": 400,
+            "text": "4"
+          },
+          {
+            "value": 500,
+            "text": "5"
+          },
+          {
+            "value": 600,
+            "text": "6"
+          },
+          {
+            "value": 700,
+            "text": "7"
+          },
+          {
+            "value": 800,
+            "text": "8"
+          },
+          {
+            "value": 900,
+            "text": "9"
+          }
+        ],
+        "legends": [
+          {
+            "text": "ALTITUDE",
+            "at": [
+              0.0,
+              -0.32
+            ],
+            "size": 0.08
+          },
+          {
+            "text": "100 FEET",
+            "at": [
+              0.0,
+              0.3
+            ],
+            "size": 0.07
+          }
+        ],
+        "luminous": true,
+        "on_failure": {
+          "Park": {
+            "angle_deg": 0.0
+          }
         }
       }
     },
@@ -132,6 +299,125 @@
           ],
           "leak_tau_s": 7.0
         }
+      },
+      "dial": {
+        "reference_deg": -90.0,
+        "face_diameter_m": 0.068,
+        "graduations": [
+          {
+            "from": -2000,
+            "to": 2000,
+            "every": 100
+          },
+          {
+            "from": -6000,
+            "to": -2000,
+            "every": 500
+          },
+          {
+            "from": 2000,
+            "to": 6000,
+            "every": 500
+          },
+          {
+            "from": -2000,
+            "to": 2000,
+            "every": 500,
+            "major": true
+          },
+          {
+            "from": -6000,
+            "to": 6000,
+            "every": 1000,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": -6000,
+            "text": "6"
+          },
+          {
+            "value": -4000,
+            "text": "4"
+          },
+          {
+            "value": -2000,
+            "text": "2"
+          },
+          {
+            "value": -1000,
+            "text": "1"
+          },
+          {
+            "value": 0,
+            "text": "0"
+          },
+          {
+            "value": 1000,
+            "text": "1"
+          },
+          {
+            "value": 2000,
+            "text": "2"
+          },
+          {
+            "value": 4000,
+            "text": "4"
+          },
+          {
+            "value": 6000,
+            "text": "6"
+          }
+        ],
+        "legends": [
+          {
+            "text": "UP",
+            "at": [
+              -0.34,
+              -0.34
+            ],
+            "size": 0.08
+          },
+          {
+            "text": "DN",
+            "at": [
+              -0.34,
+              0.34
+            ],
+            "size": 0.08
+          },
+          {
+            "text": "RATE OF CLIMB",
+            "at": [
+              0.12,
+              -0.16
+            ],
+            "size": 0.06
+          },
+          {
+            "text": "1000 FT PER MIN",
+            "at": [
+              0.12,
+              0.16
+            ],
+            "size": 0.05
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.88,
+            "width": 0.055,
+            "tail": 0.22
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -90.0
+          }
+        }
       }
     },
     {
@@ -171,6 +457,85 @@
             }
           ],
           "line_tau_s": 0.5
+        }
+      },
+      "dial": {
+        "reference_deg": -150.0,
+        "face_diameter_m": 0.049,
+        "graduations": [
+          {
+            "from": 10,
+            "to": 75,
+            "every": 1
+          },
+          {
+            "from": 10,
+            "to": 75,
+            "every": 5,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 10,
+            "text": "10"
+          },
+          {
+            "value": 20,
+            "text": "20"
+          },
+          {
+            "value": 30,
+            "text": "30"
+          },
+          {
+            "value": 40,
+            "text": "40"
+          },
+          {
+            "value": 50,
+            "text": "50"
+          },
+          {
+            "value": 60,
+            "text": "60"
+          },
+          {
+            "value": 70,
+            "text": "70"
+          }
+        ],
+        "legends": [
+          {
+            "text": "MANIFOLD",
+            "at": [
+              0.0,
+              -0.3
+            ],
+            "size": 0.09
+          },
+          {
+            "text": "IN.HG",
+            "at": [
+              0.0,
+              0.3
+            ],
+            "size": 0.1
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.88,
+            "width": 0.055,
+            "tail": 0.22
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -150.0
+          }
         }
       }
     },
@@ -212,6 +577,85 @@
           ],
           "line_tau_s": 0.5
         }
+      },
+      "dial": {
+        "reference_deg": -150.0,
+        "face_diameter_m": 0.049,
+        "graduations": [
+          {
+            "from": 10,
+            "to": 75,
+            "every": 1
+          },
+          {
+            "from": 10,
+            "to": 75,
+            "every": 5,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 10,
+            "text": "10"
+          },
+          {
+            "value": 20,
+            "text": "20"
+          },
+          {
+            "value": 30,
+            "text": "30"
+          },
+          {
+            "value": 40,
+            "text": "40"
+          },
+          {
+            "value": 50,
+            "text": "50"
+          },
+          {
+            "value": 60,
+            "text": "60"
+          },
+          {
+            "value": 70,
+            "text": "70"
+          }
+        ],
+        "legends": [
+          {
+            "text": "MANIFOLD",
+            "at": [
+              0.0,
+              -0.3
+            ],
+            "size": 0.09
+          },
+          {
+            "text": "IN.HG",
+            "at": [
+              0.0,
+              0.3
+            ],
+            "size": 0.1
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.88,
+            "width": 0.055,
+            "tail": 0.22
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -150.0
+          }
+        }
       }
     },
     {
@@ -246,6 +690,97 @@
           ],
           "drag_cup_tau_s": 0.4
         }
+      },
+      "dial": {
+        "reference_deg": -150.0,
+        "face_diameter_m": 0.049,
+        "graduations": [
+          {
+            "from": 0,
+            "to": 4500,
+            "every": 100
+          },
+          {
+            "from": 0,
+            "to": 4500,
+            "every": 500,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0,
+            "text": "0"
+          },
+          {
+            "value": 500,
+            "text": "5"
+          },
+          {
+            "value": 1000,
+            "text": "10"
+          },
+          {
+            "value": 1500,
+            "text": "15"
+          },
+          {
+            "value": 2000,
+            "text": "20"
+          },
+          {
+            "value": 2500,
+            "text": "25"
+          },
+          {
+            "value": 3000,
+            "text": "30"
+          },
+          {
+            "value": 3500,
+            "text": "35"
+          },
+          {
+            "value": 4000,
+            "text": "40"
+          },
+          {
+            "value": 4500,
+            "text": "45"
+          }
+        ],
+        "legends": [
+          {
+            "text": "RPM",
+            "at": [
+              0.0,
+              -0.3
+            ],
+            "size": 0.1
+          },
+          {
+            "text": "X100",
+            "at": [
+              0.0,
+              0.3
+            ],
+            "size": 0.1
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.88,
+            "width": 0.055,
+            "tail": 0.22
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -150.0
+          }
+        }
       }
     },
     {
@@ -279,6 +814,97 @@
             }
           ],
           "drag_cup_tau_s": 0.4
+        }
+      },
+      "dial": {
+        "reference_deg": -150.0,
+        "face_diameter_m": 0.049,
+        "graduations": [
+          {
+            "from": 0,
+            "to": 4500,
+            "every": 100
+          },
+          {
+            "from": 0,
+            "to": 4500,
+            "every": 500,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0,
+            "text": "0"
+          },
+          {
+            "value": 500,
+            "text": "5"
+          },
+          {
+            "value": 1000,
+            "text": "10"
+          },
+          {
+            "value": 1500,
+            "text": "15"
+          },
+          {
+            "value": 2000,
+            "text": "20"
+          },
+          {
+            "value": 2500,
+            "text": "25"
+          },
+          {
+            "value": 3000,
+            "text": "30"
+          },
+          {
+            "value": 3500,
+            "text": "35"
+          },
+          {
+            "value": 4000,
+            "text": "40"
+          },
+          {
+            "value": 4500,
+            "text": "45"
+          }
+        ],
+        "legends": [
+          {
+            "text": "RPM",
+            "at": [
+              0.0,
+              -0.3
+            ],
+            "size": 0.1
+          },
+          {
+            "text": "X100",
+            "at": [
+              0.0,
+              0.3
+            ],
+            "size": 0.1
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.88,
+            "width": 0.055,
+            "tail": 0.22
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -150.0
+          }
         }
       }
     }
