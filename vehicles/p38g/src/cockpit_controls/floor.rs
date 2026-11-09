@@ -3,7 +3,7 @@
 
 use glam::Vec3;
 
-use super::{CADMIUM, ENAMEL_BLACK, GRIP_BLACK, control};
+use super::{CADMIUM, ENAMEL_BLACK, GRIP_WORN, control};
 use crate::mesh::{MeshBuilder, P38ControlJoint, P38MeshPrim, P38PartRole, fixed};
 
 /// Lateral position of each pedal's centre, m.
@@ -14,6 +14,8 @@ const PEDAL_Z: f32 = -0.10;
 /// Pedal travel per unit of the rudder command, m, the right pedal forward for
 /// right rudder. Assumed: no source gives the travel.
 const PEDAL_PER_UNIT: f32 = 0.075;
+/// Height of the pedal rails' centrelines, just above the floor.
+const RAIL_Z: f32 = -0.205;
 /// Backward lean of the pedal plates from vertical, rad.
 const PEDAL_LEAN: f32 = 0.45;
 
@@ -43,38 +45,71 @@ fn pedal(side: f32) -> Vec<P38MeshPrim> {
         rest: 0.0,
         slides: true,
     }];
-    let centre = Vec3::new(side * PEDAL_X, PEDAL_Y, PEDAL_Z);
+    let x = side * PEDAL_X;
+    let centre = Vec3::new(x, PEDAL_Y, PEDAL_Z);
     let up = Vec3::new(0.0, -PEDAL_LEAN.sin(), PEDAL_LEAN.cos());
     let face = Vec3::new(0.0, -PEDAL_LEAN.cos(), -PEDAL_LEAN.sin());
+    // The carriage on its two floor rails, the uprights, the pedal's heel
+    // plate and, hinged above it, the toe-brake plate.
     let mut frame = MeshBuilder::new();
-    frame.slab(centre, Vec3::X * 0.052, up * 0.09, face * 0.008);
-    // The pedal's arm runs forward and down to its rail at the floor.
-    let foot = centre - up * 0.08 + face * 0.01;
-    frame.tube(
-        foot,
-        Vec3::new(foot.x, PEDAL_Y + 0.16, -0.20),
-        0.012,
-        0.012,
-        8,
+    let foot = Vec3::new(x, centre.y + 0.07, RAIL_Z + 0.02);
+    frame.cuboid(
+        foot - Vec3::new(0.05, 0.035, 0.012),
+        foot + Vec3::new(0.05, 0.035, 0.012),
     );
-    // Rubber treads across the plate, and the toe-brake bar along its top.
-    let mut treads = MeshBuilder::new();
-    for k in -2..=2 {
-        let at = centre + up * (k as f32 * 0.03) - face * 0.009;
-        treads.slab(at, Vec3::X * 0.048, up * 0.006, face * 0.003);
+    for dx in [-0.045_f32, 0.045] {
+        frame.tube(
+            foot + Vec3::new(dx, 0.0, 0.0),
+            centre - up * 0.05 + Vec3::new(dx, 0.0, 0.0),
+            0.007,
+            0.007,
+            8,
+        );
     }
-    treads.tube(
-        centre + up * 0.1 - Vec3::X * 0.05,
-        centre + up * 0.1 + Vec3::X * 0.05,
-        0.009,
-        0.009,
-        8,
+    frame.slab(centre - up * 0.035, Vec3::X * 0.05, up * 0.05, face * 0.006);
+    let toe = centre + up * 0.065 + face * 0.004;
+    let toe_up = (up - face * 0.25).normalize();
+    frame.slab(toe, Vec3::X * 0.05, toe_up * 0.04, face * 0.006);
+    // The fore-and-aft adjusting lever on the pedal's outboard corner.
+    let corner = centre - up * 0.07 + Vec3::X * side * 0.05;
+    frame.tube(
+        corner,
+        corner + Vec3::new(side * 0.025, -0.02, 0.03),
+        0.004,
+        0.004,
+        6,
     );
+    // Rubber treads across both plates, scuffed lighter where the boot rests.
+    let mut treads = MeshBuilder::new();
+    for k in -1..=1 {
+        let at = centre - up * (0.035 + k as f32 * 0.025) - face * 0.007;
+        treads.slab(at, Vec3::X * 0.046, up * 0.005, face * 0.002);
+    }
+    for k in 0..2 {
+        let at = toe + toe_up * (k as f32 * 0.03 - 0.015) - face * 0.007;
+        treads.slab(at, Vec3::X * 0.046, toe_up * 0.005, face * 0.002);
+    }
     let name = if side < 0.0 { "Left" } else { "Right" };
     let path = format!("/P38g/CockpitInterior/RudderPedal{name}");
+    let mut rails = MeshBuilder::new();
+    for dx in [-0.03_f32, 0.03] {
+        rails.tube(
+            Vec3::new(x + dx, PEDAL_Y - 0.06, RAIL_Z),
+            Vec3::new(x + dx, PEDAL_Y + 0.26, RAIL_Z),
+            0.008,
+            0.008,
+            8,
+        );
+    }
     vec![
-        control(&path, CADMIUM, frame, &joint),
-        control(&format!("{path}/Treads"), GRIP_BLACK, treads, &joint),
+        control(&path, ENAMEL_BLACK, frame, &joint),
+        control(&format!("{path}/Treads"), GRIP_WORN, treads, &joint),
+        fixed(
+            &format!("{path}/Rails"),
+            P38PartRole::CabinInterior,
+            ENAMEL_BLACK,
+            rails,
+        ),
     ]
 }
 

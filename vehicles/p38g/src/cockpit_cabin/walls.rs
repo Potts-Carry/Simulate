@@ -157,18 +157,10 @@ fn consoles() -> MeshBuilder {
     mesh
 }
 
-/// Where the paint is worn through: the floor under the heels ahead of the seat,
-/// and the left console's nosing under the throttle forearm.
+/// Where the paint is worn through: the left console's nosing under the
+/// throttle forearm. Scuffing on the floor is the paint finish's weathering.
 fn wear() -> MeshBuilder {
     let mut mesh = MeshBuilder::new();
-    for side in [-1.0_f32, 1.0] {
-        mesh.ellipsoid(
-            Vec3::new(side * 0.15, 0.95, FLOOR_Z),
-            Vec3::new(0.045, 0.06, 0.0012),
-            16,
-            4,
-        );
-    }
     mesh.tube(
         Vec3::new(-CONSOLE_INBOARD_X, 0.52, CONSOLE_TOP_Z - 0.008),
         Vec3::new(-CONSOLE_INBOARD_X, 0.74, CONSOLE_TOP_Z - 0.008),

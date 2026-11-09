@@ -5,7 +5,10 @@ use std::f32::consts::PI;
 
 use glam::Vec3;
 
-use super::{CADMIUM, CANVAS, ENAMEL_BLACK, GRIP_BLACK, GRIP_WORN, control, polyline, sweep, turn};
+use super::{
+    BOSS_BLACK, CADMIUM, CANVAS, ENAMEL_BLACK, GRIP_BLACK, GRIP_WORN, control, polyline, sweep,
+    turn,
+};
 use crate::cockpit_reservation::p38g_cockpit_contract;
 use crate::mesh::{MeshBuilder, P38ControlJoint, P38MeshPrim, P38PartRole, fixed};
 
@@ -16,8 +19,10 @@ pub(super) const HUB: Vec3 = Vec3::new(0.0, 0.92, 0.42);
 /// Radius of the rim's centreline: the research scales the rim's outside diameter
 /// to 0.38 m (±20 %) against the 3-1/8 in gauges.
 const RIM_RADIUS: f32 = 0.176;
-/// Half the opening at the top of the rim, from twelve o'clock, rad.
-const RIM_GAP: f32 = 0.62;
+/// Half the opening at the top of the rim, from twelve o'clock, rad: the
+/// G photographs show the rim open over its upper third, its ends rising to
+/// the horn grips.
+const RIM_GAP: f32 = 1.0;
 /// Where the arm leaves the top of the column.
 const COLUMN_TOP: Vec3 = Vec3::new(0.36, 0.89, 0.40);
 /// Column pitch per unit of the pitch command, rad, back positive. Assumed: no
@@ -88,17 +93,19 @@ fn column_prims(pitch: P38ControlJoint) -> Vec<P38MeshPrim> {
     column.tube(UV_LAMP_BASE, UV_LAMP_LENS, 0.019, 0.017, 12);
 
     let mut boss = MeshBuilder::new();
+    // The centre boss: a dark cap over the spokes' hub, 50 mm across as the
+    // photographs scale it against the 3-1/8 in cases.
     boss.tube(
-        HUB + Vec3::new(0.0, -0.018, 0.0),
-        HUB + Vec3::new(0.0, 0.045, 0.0),
-        0.027,
-        0.024,
-        16,
+        HUB + Vec3::new(0.0, -0.012, 0.0),
+        HUB + Vec3::new(0.0, 0.04, 0.0),
+        0.025,
+        0.022,
+        18,
     );
     boss.ellipsoid(
-        HUB + Vec3::new(0.0, -0.018, 0.0),
-        Vec3::new(0.027, 0.012, 0.027),
-        16,
+        HUB + Vec3::new(0.0, -0.012, 0.0),
+        Vec3::new(0.025, 0.009, 0.025),
+        18,
         6,
     );
     column.tube(
@@ -130,7 +137,7 @@ fn column_prims(pitch: P38ControlJoint) -> Vec<P38MeshPrim> {
     );
     vec![
         control(column_path, ENAMEL_BLACK, column, &[pitch]),
-        control(&format!("{column_path}/Fittings"), CADMIUM, boss, &[pitch]),
+        control(&format!("{column_path}/Boss"), BOSS_BLACK, boss, &[pitch]),
         control(&format!("{column_path}/Boot"), CANVAS, boot, &[pitch]),
         fixed(
             "/P38g/CockpitInterior/ControlColumnMount",
@@ -169,17 +176,43 @@ fn wheel_prims(both: [P38ControlJoint; 2]) -> Vec<P38MeshPrim> {
         Vec3::Y,
         14,
     );
-    for angle in [RIM_GAP, 2.0 * PI - RIM_GAP] {
-        horns.ellipsoid(rim_point(angle, 0.0), Vec3::splat(0.017), 10, 6);
+    // Each rim end turns up into a short grip; the right grip carries the
+    // rectangular switch housing the G photographs show, the left the cannon
+    // trigger button on top (01-75FF-1 figure 4 item 12), and the machine-gun
+    // button sits on the forward side of the right grip.
+    for side in [1.0_f32, -1.0] {
+        let end = rim_point(
+            side * RIM_GAP + if side < 0.0 { 2.0 * PI } else { 0.0 },
+            0.0,
+        );
+        let top = end + Vec3::new(-side * 0.006, 0.0, 0.045);
+        polyline(&mut horns, &[end, top], 0.017, 12);
+        horns.ellipsoid(top, Vec3::splat(0.017), 12, 6);
+        if side > 0.0 {
+            spokes.cuboid(
+                top + Vec3::new(-0.017, -0.014, 0.008),
+                top + Vec3::new(0.017, 0.018, 0.042),
+            );
+            spokes.tube(
+                top + Vec3::new(0.0, 0.016, 0.0),
+                top + Vec3::new(0.0, 0.026, 0.0),
+                0.006,
+                0.006,
+                10,
+            );
+        } else {
+            spokes.tube(
+                top + Vec3::new(0.0, 0.0, 0.012),
+                top + Vec3::new(0.0, 0.0, 0.022),
+                0.007,
+                0.006,
+                10,
+            );
+        }
     }
-    let switch = rim_point(1.05, 0.03);
-    spokes.cuboid(
-        switch - Vec3::new(0.018, 0.012, 0.025),
-        switch + Vec3::new(0.018, 0.022, 0.025),
-    );
     // Hands wear the horns' black down to the hard rubber's brown-grey at the grip.
     let mut grip_wear = MeshBuilder::new();
-    for (a, b) in [(1.0_f32, 1.35_f32), (2.0 * PI - 1.35, 2.0 * PI - 1.0)] {
+    for (a, b) in [(1.05_f32, 1.4_f32), (2.0 * PI - 1.4, 2.0 * PI - 1.05)] {
         sweep(&mut grip_wear, &rim_arc(a, b), 0.0163, Vec3::Y, 14);
     }
 

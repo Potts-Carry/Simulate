@@ -26,17 +26,19 @@ mod right_side;
 pub use column::p38g_uv_flood_lamp_m;
 
 /// Black phenolic or hard-rubber grips and small knobs.
-const GRIP_BLACK: P38Material = mat([0.035, 0.033, 0.032], 0.0, 0.42);
+const GRIP_BLACK: P38Material = mat([0.042, 0.04, 0.038], 0.0, 0.45);
+/// The wheel's centre boss: black-painted metal, a little glossy.
+const BOSS_BLACK: P38Material = mat([0.045, 0.045, 0.045], 0.35, 0.35);
 /// Hard rubber worn brown-grey and polished where the hands grip.
 const GRIP_WORN: P38Material = mat([0.085, 0.075, 0.065], 0.0, 0.30);
 /// The throttles' light ball knobs; the photographs show them pale, read as ivory phenolic.
 const KNOB_IVORY: P38Material = mat([0.62, 0.58, 0.48], 0.0, 0.35);
 /// Black enamel on the column, arm and levers, worn semi-gloss.
-const ENAMEL_BLACK: P38Material = mat([0.045, 0.045, 0.047], 0.25, 0.48);
+const ENAMEL_BLACK: P38Material = mat([0.05, 0.05, 0.052], 0.2, 0.5);
 /// Steel where hands and boots have worn the paint through.
 const WORN_STEEL: P38Material = mat([0.50, 0.50, 0.49], 0.9, 0.36);
 /// Cadmium-plated fittings: the hub boss, pivots and pedal frames.
-const CADMIUM: P38Material = mat([0.40, 0.40, 0.38], 0.85, 0.45);
+const CADMIUM: P38Material = mat([0.30, 0.30, 0.29], 0.8, 0.5);
 /// The canvas boot where the column passes through the floor.
 const CANVAS: P38Material = mat([0.55, 0.53, 0.46], 0.0, 0.9);
 
