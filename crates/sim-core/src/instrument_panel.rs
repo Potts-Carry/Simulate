@@ -1,25 +1,33 @@
-//! Cockpit-panel state the airframe model draws: instrument needle angles and
+//! Cockpit-panel state the airframe model draws: instrument pointer poses and
 //! the gauges of a second engine.
 
-/// Hands one instrument-pack layout slot may drive; an altimeter has three.
-pub const NEEDLE_HANDS_PER_SLOT: usize = 3;
+/// Pointers one instrument-pack layout slot may carry: as many as one of
+/// Indicate's analog dials holds, an altimeter's three hands and a spare.
+pub const NEEDLE_HANDS_PER_SLOT: usize = 4;
 /// Instrument-pack layout slots whose needles an airframe can draw.
 pub const NEEDLE_SLOTS: usize = 16;
 
 const CHANNELS: usize = NEEDLE_SLOTS * NEEDLE_HANDS_PER_SLOT;
 
-/// Needle angles of an instrument panel, rad clockwise from each dial's zero
-/// graduation as the pilot sees it, keyed by `(layout slot, hand)` in the
-/// order of the instrument pack's `layout`. A channel nobody drives reads zero.
+/// Pointer poses of an instrument panel, keyed by `(layout slot, hand)` in
+/// the order of the instrument pack's `layout`, a hand being the index of the
+/// pointer in its dial. Each angle is rad clockwise from twelve o'clock as the
+/// pilot sees the face, the whole rotation a drawn needle needs. A channel
+/// nobody drives reads zero and is shown.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct InstrumentNeedles {
     angle_rad: [f32; CHANNELS],
+    /// One bit per channel whose pointer is not drawn.
+    hidden: u64,
 }
+
+const _: () = assert!(CHANNELS <= u64::BITS as usize);
 
 impl Default for InstrumentNeedles {
     fn default() -> Self {
         Self {
             angle_rad: [0.0; CHANNELS],
+            hidden: 0,
         }
     }
 }
@@ -51,6 +59,24 @@ impl InstrumentNeedles {
             *cell = angle_rad as f32;
         }
     }
+
+    /// Shows or hides `hand` on layout `slot`; ignored beyond capacity.
+    pub fn set_visible(&mut self, slot: usize, hand: usize, visible: bool) {
+        if let Some(channel) = Self::channel(slot, hand) {
+            let bit = 1_u64 << channel;
+            if visible {
+                self.hidden &= !bit;
+            } else {
+                self.hidden |= bit;
+            }
+        }
+    }
+
+    /// Whether `channel`'s pointer is drawn; a channel beyond capacity is.
+    #[must_use]
+    pub const fn visible(&self, channel: usize) -> bool {
+        channel >= CHANNELS || self.hidden & (1_u64 << channel) == 0
+    }
 }
 
 /// Gauge readings of the second (starboard) engine of a twin.
@@ -70,3 +96,6 @@ impl Default for SecondEngineGauges {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

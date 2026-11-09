@@ -21,6 +21,8 @@ use crate::world_surface::WorldSurfaceHandle;
 mod airport_spawn;
 mod display;
 mod estimate;
+#[cfg(test)]
+mod gauge_hud_tests;
 mod manual;
 mod mode;
 mod pacing;

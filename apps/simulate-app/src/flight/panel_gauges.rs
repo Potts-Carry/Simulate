@@ -1,12 +1,14 @@
-//! The flown aircraft's instrument-pack gauges as mechanisms: each pack
-//! instrument's pressure capsules, aneroids, drag cups and second-order needle
-//! (the pack's `NeedleSpec`) stepped on the readings it is plumbed to, with the
-//! needle angles handed to the airframe model's panel.
+//! The flown aircraft's instrument-pack gauges as mechanisms and dials: each
+//! pack instrument's pressure capsules, aneroids, drag cups and second-order
+//! needle (the pack's `NeedleSpec`) stepped on the readings it is plumbed to.
+//! What each mechanism then shows is fed to Indicate as the panel's state, and
+//! Indicate's analog dials pose the pointers the airframe model draws, so the
+//! mechanism owns lag and instrument error and Indicate owns the scale.
 
-use mbd_airdata::impact_pressure_from_cas_pa;
+use mbd_airdata::{DialUnit, impact_pressure_from_cas_pa};
 use sim_core::{AirframeArticulation, InstrumentNeedles};
-use sim_indicate::AirDataSample;
-use syspack::{InstrumentMechanism, InstrumentPackDocument, SourceBinding};
+use sim_indicate::{AirDataSample, GaugeIndications, PanelDials};
+use syspack::{InstrumentKindSpec, InstrumentMechanism, InstrumentPackDocument, SourceBinding};
 use tracing::warn;
 
 #[cfg(test)]
@@ -18,6 +20,9 @@ pub struct GaugeInputs {
     /// Pitot total and sensed static pressure `[total, static]`, Pa; `None`
     /// where there is no air to sense.
     pub pitot_static_pa: Option<[f64; 2]>,
+    /// The altimeter setting dialled into the Kollsman window, hPa: the one
+    /// the head-up display's altitude also uses.
+    pub altimeter_setting_hpa: Option<f64>,
     /// Manifold pressure per engine, Pa.
     pub manifold_pressure_pa: [f64; 2],
     /// Crankshaft speed per engine, rpm.
@@ -38,6 +43,7 @@ impl GaugeInputs {
         let right = art.engine_right_gauges;
         Self {
             pitot_static_pa,
+            altimeter_setting_hpa: air.and_then(|air| air.altimeter_setting_hpa),
             manifold_pressure_pa: [art.manifold_pressure_pa, right.manifold_pressure_pa],
             engine_rpm: [art.engine_rpm, right.engine_rpm],
         }
@@ -54,15 +60,16 @@ enum Source {
 
 #[derive(Debug, Clone)]
 struct Gauge {
-    slot: usize,
     source: Source,
+    unit: DialUnit,
     mechanism: InstrumentMechanism,
 }
 
-/// The panel's gauges and their needles.
+/// The panel's gauges, the dials Indicate draws them on, and their pointers.
 #[derive(Debug, Clone, Default)]
 pub struct PanelGauges {
     gauges: Vec<Gauge>,
+    dials: PanelDials,
     needles: InstrumentNeedles,
 }
 
@@ -81,15 +88,26 @@ fn source_of(binding: SourceBinding) -> Option<Source> {
     }
 }
 
+fn dial_unit(kind: &InstrumentKindSpec) -> DialUnit {
+    let units = match kind {
+        InstrumentKindSpec::Airspeed { units, .. }
+        | InstrumentKindSpec::Altimeter { units, .. }
+        | InstrumentKindSpec::VerticalSpeed { units, .. }
+        | InstrumentKindSpec::PressureGauge { units, .. }
+        | InstrumentKindSpec::Tachometer { units, .. } => *units,
+    };
+    DialUnit::from(units)
+}
+
 impl PanelGauges {
     /// The gauges of `pack`'s layout; an instrument whose source the aircraft
-    /// does not publish is left out and its needle stays at rest.
+    /// does not publish is left out and its dial shows no value.
     pub fn for_pack(pack: Option<&InstrumentPackDocument>) -> Self {
         let Some(pack) = pack else {
             return Self::default();
         };
         let mut gauges = Vec::new();
-        for (slot, place) in pack.layout.iter().enumerate() {
+        for place in &pack.layout {
             let Some(spec) = pack.instrument(&place.instrument) else {
                 continue;
             };
@@ -98,15 +116,20 @@ impl PanelGauges {
             };
             match spec.mechanism() {
                 Ok(mechanism) => gauges.push(Gauge {
-                    slot,
                     source,
+                    unit: dial_unit(&spec.kind),
                     mechanism,
                 }),
                 Err(err) => warn!(instrument = %spec.id, error = %err, "gauge has no mechanism"),
             }
         }
+        let (dials, refused) = PanelDials::from_pack(pack);
+        for err in refused {
+            warn!(error = %err, "instrument has no dial");
+        }
         Self {
             gauges,
+            dials,
             needles: InstrumentNeedles::default(),
         }
     }
@@ -119,14 +142,35 @@ impl PanelGauges {
         self.step(0.0, inputs);
     }
 
-    /// Advances every gauge `dt_s` on `inputs`.
+    /// Advances every gauge `dt_s` on `inputs` and poses the dials on what
+    /// the gauges then show.
     pub fn step(&mut self, dt_s: f64, inputs: &GaugeInputs) {
+        let mut shown = GaugeIndications {
+            engine_count: 2,
+            ..GaugeIndications::default()
+        };
         for gauge in &mut self.gauges {
-            gauge.step(dt_s, inputs, &mut self.needles);
+            gauge.step(dt_s, inputs, &mut shown);
         }
+        let state = shown.resolve();
+        let mut needles = InstrumentNeedles::default();
+        for (slot, _, pose) in self.dials.poses(&state) {
+            for (hand, pointer) in pose.pointers.iter().enumerate() {
+                needles.set(slot, hand, f64::from(pointer.angle_rad));
+                needles.set_visible(slot, hand, pointer.visible);
+            }
+        }
+        self.needles = needles;
     }
 
-    /// The needle angles, by `(layout slot, hand)`.
+    /// The dials of the panel.
+    #[cfg(test)]
+    #[must_use]
+    pub const fn dials(&self) -> &PanelDials {
+        &self.dials
+    }
+
+    /// The pointer poses, by `(layout slot, hand)`.
     #[must_use]
     pub const fn needles(&self) -> InstrumentNeedles {
         self.needles
@@ -143,6 +187,9 @@ impl Gauge {
                 }
             }
             (InstrumentMechanism::Altimeter(alt), Source::PitotStatic) => {
+                if let Some(hpa) = inputs.altimeter_setting_hpa {
+                    alt.set_kollsman(hpa * 100.0);
+                }
                 if let Some([_, sensed]) = inputs.pitot_static_pa {
                     alt.reset(sensed);
                 }
@@ -162,37 +209,45 @@ impl Gauge {
         }
     }
 
-    fn step(&mut self, dt_s: f64, inputs: &GaugeInputs, needles: &mut InstrumentNeedles) {
+    /// Steps the mechanism and records what it shows, in SI.
+    fn step(&mut self, dt_s: f64, inputs: &GaugeInputs, shown: &mut GaugeIndications) {
         let at = |pair: [f64; 2], i: usize| pair.get(i).copied().unwrap_or(0.0);
-        let slot = self.slot;
-        let angle = match (&mut self.mechanism, self.source) {
-            (InstrumentMechanism::Airspeed(asi), Source::PitotStatic) => inputs
-                .pitot_static_pa
-                .map(|[total, sensed]| asi.step(dt_s, total, sensed).needle_angle_rad),
+        let unit = self.unit;
+        let si = |value: f64| unit.to_si(value);
+        match (&mut self.mechanism, self.source) {
+            (InstrumentMechanism::Airspeed(asi), Source::PitotStatic) => {
+                shown.airspeed_m_s = inputs
+                    .pitot_static_pa
+                    .map(|[total, sensed]| si(asi.step(dt_s, total, sensed).indicated));
+            }
             (InstrumentMechanism::Altimeter(alt), Source::PitotStatic) => {
+                if let Some(hpa) = inputs.altimeter_setting_hpa {
+                    alt.set_kollsman(hpa * 100.0);
+                }
                 if let Some([_, sensed]) = inputs.pitot_static_pa {
-                    let r = alt.step(dt_s, sensed);
-                    needles.set(slot, 1, r.thousands_hand_rad);
-                    needles.set(slot, 2, r.ten_thousands_pointer_rad);
-                    Some(r.hundreds_hand_rad)
-                } else {
-                    None
+                    let reading = alt.step(dt_s, sensed);
+                    shown.altitude_m = Some(si(reading.indicated));
+                    shown.altimeter_setting_hpa = Some(reading.kollsman_pa / 100.0);
                 }
             }
-            (InstrumentMechanism::VerticalSpeed(vsi), Source::PitotStatic) => inputs
-                .pitot_static_pa
-                .map(|[_, sensed]| vsi.step(dt_s, sensed).needle_angle_rad),
-            (InstrumentMechanism::PressureGauge(g), Source::ManifoldPressure(e)) => Some(
-                g.step(dt_s, at(inputs.manifold_pressure_pa, e))
-                    .needle_angle_rad,
-            ),
-            (InstrumentMechanism::Tachometer(t), Source::Rpm(e)) => {
-                Some(t.step(dt_s, at(inputs.engine_rpm, e)).needle_angle_rad)
+            (InstrumentMechanism::VerticalSpeed(vsi), Source::PitotStatic) => {
+                shown.vertical_speed_m_s = inputs
+                    .pitot_static_pa
+                    .map(|[_, sensed]| si(vsi.step(dt_s, sensed).indicated));
             }
-            _ => None,
-        };
-        if let Some(angle) = angle {
-            needles.set(slot, 0, angle);
+            (InstrumentMechanism::PressureGauge(g), Source::ManifoldPressure(e)) => {
+                let pa = si(g.step(dt_s, at(inputs.manifold_pressure_pa, e)).indicated);
+                if let Some(engine) = shown.engines.get_mut(e) {
+                    engine.manifold_pressure_pa = Some(pa);
+                }
+            }
+            (InstrumentMechanism::Tachometer(t), Source::Rpm(e)) => {
+                let rpm = si(t.step(dt_s, at(inputs.engine_rpm, e)).indicated);
+                if let Some(engine) = shown.engines.get_mut(e) {
+                    engine.rpm = Some(rpm);
+                }
+            }
+            _ => {}
         }
     }
 }

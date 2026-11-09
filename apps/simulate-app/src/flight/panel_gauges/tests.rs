@@ -16,15 +16,20 @@ fn cruise() -> GaugeInputs {
     let qc = impact_pressure_from_cas_pa(200.0 * MPH_TO_M_S);
     GaugeInputs {
         pitot_static_pa: Some([ISA_P0_PA + qc, ISA_P0_PA]),
+        altimeter_setting_hpa: Some(1_013.25),
         manifold_pressure_pa: [40.0 * IN_HG_PA, 30.0 * IN_HG_PA],
         engine_rpm: [3_000.0, 2_250.0],
     }
 }
 
+/// Face angle of the long hand on `slot`, degrees clockwise from twelve in
+/// `(-180, 180]`.
 fn angle_deg(needles: InstrumentNeedles, slot: usize) -> f64 {
-    needles
+    let deg = needles
         .angle_rad(InstrumentNeedles::channel(slot, 0).unwrap())
         .to_degrees()
+        .rem_euclid(360.0);
+    if deg > 180.0 { deg - 360.0 } else { deg }
 }
 
 /// Layout order of `usaaf-1943-fighter`: airspeed, altimeter, rate of climb,
@@ -33,6 +38,7 @@ fn angle_deg(needles: InstrumentNeedles, slot: usize) -> f64 {
 fn every_p38_gauge_reads_its_own_source_on_its_dial_scale() {
     let mut gauges = p38_gauges();
     assert_eq!(gauges.gauges.len(), 7);
+    assert_eq!(gauges.dials().slots().len(), 7);
     let inputs = cruise();
     gauges.settle(&inputs);
     let n = gauges.needles();
@@ -44,12 +50,14 @@ fn every_p38_gauge_reads_its_own_source_on_its_dial_scale() {
         angle_deg(n, 0)
     );
     assert!(angle_deg(n, 1).abs() < 1.0, "sea-level altimeter");
-    assert!(angle_deg(n, 2).abs() < 1.0, "level flight VSI");
-    let mp = |inhg: f64| (inhg - 10.0) / 65.0 * 300.0;
+    // The rate-of-climb dial's zero is at nine o'clock and the engine dials
+    // sweep 300 degrees centred on twelve.
+    assert!((angle_deg(n, 2) + 90.0).abs() < 1.0, "level flight VSI");
+    let mp = |inhg: f64| (inhg - 10.0) / 65.0 * 300.0 - 150.0;
     assert!((angle_deg(n, 3) - mp(40.0)).abs() < 0.5);
     assert!((angle_deg(n, 4) - mp(30.0)).abs() < 0.5);
-    assert!((angle_deg(n, 5) - 200.0).abs() < 0.5);
-    assert!((angle_deg(n, 6) - 150.0).abs() < 0.5);
+    assert!((angle_deg(n, 5) - 50.0).abs() < 0.5);
+    assert!(angle_deg(n, 6).abs() < 0.5);
 }
 
 /// A needle is a damped second-order system: it lags a step input and settles.
@@ -62,10 +70,10 @@ fn a_tachometer_needle_follows_a_step_with_its_pack_dynamics() {
     inputs.engine_rpm = [3_000.0, 0.0];
     gauges.step(1.0 / 60.0, &inputs);
     let early = angle_deg(gauges.needles(), 5);
-    assert!(early > 0.0 && early < 100.0, "first step {early}");
+    assert!(early > -150.0 && early < -50.0, "first step {early}");
     for _ in 0..600 {
         gauges.step(1.0 / 60.0, &inputs);
     }
     let settled = angle_deg(gauges.needles(), 5);
-    assert!((settled - 200.0).abs() < 0.5, "settled {settled}");
+    assert!((settled - 50.0).abs() < 0.5, "settled {settled}");
 }
