@@ -113,11 +113,7 @@ impl UsdAircraftAsset {
         let placards = p38_placards(face, &dials);
         let atlas = super::dials::attach(&mut parts, &dials, &FaceTable::new(&faces), &placards);
         let mut asset = assemble("p38g", parts)?;
-        let source = p38_finish::P38SkinSource {
-            skin,
-            paths: asset.parts.iter().map(|p| p.prim_path.clone()).collect(),
-        };
-        asset.bake_skin(p38_finish::SKIN_LAYOUT, &source, p38_finish::skinned);
+        p38_finish::finish(&mut asset, skin);
         asset.display_atlas = atlas.map(Arc::new);
         asset.uv_flood_lamp_m =
             Some(glam::Vec3::from_array(sim_p38g::p38g_uv_flood_lamp_m()).as_dvec3());
