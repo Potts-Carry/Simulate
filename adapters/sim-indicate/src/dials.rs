@@ -16,12 +16,14 @@ mod indications;
 mod lettering;
 mod panel;
 mod source;
+mod tape;
 
 pub use bake::{FaceBake, OFF_FLAG_TEXT, bake_drum_strip, bake_face, bake_off_flag};
 pub use indications::{EngineGauges, GaugeIndications, GaugeState};
 pub use lettering::PanelLettering;
 pub use panel::{PanelDials, SlotDial};
 pub use source::{DialSource, Lane, PointerValues};
+pub use tape::{TapeBake, bake_tape_strip};
 
 #[cfg(test)]
 mod tests;

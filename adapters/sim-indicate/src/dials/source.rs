@@ -290,6 +290,19 @@ impl DialSource {
         self.pointers.iter().map(|p| p.lane).chain(from_state)
     }
 
+    /// How far the dial's tape drum stands turned, in turns, for a tape
+    /// showing `value`: a drum whose values rise to the right turns one way,
+    /// one whose values rise to the left the other. `None` without a tape.
+    #[must_use]
+    pub fn tape_turns(&self, value: f32) -> Option<f32> {
+        let tape = self.builtin.and_then(|b| b.tapes.first())?;
+        let turns = value / tape.period;
+        Some(match tape.sense {
+            indicate_instrument_analog::TapeSense::RightIncreasing => turns,
+            indicate_instrument_analog::TapeSense::LeftIncreasing => -turns,
+        })
+    }
+
     /// Whether the dial is Indicate's built-in gauge, fed from the state.
     #[must_use]
     pub const fn is_builtin(&self) -> bool {
@@ -398,12 +411,19 @@ impl DialSource {
     #[must_use]
     pub fn glow(&self) -> Option<Rgba8> {
         if let Some(builtin) = self.builtin {
+            let shapes = builtin
+                .cards
+                .iter()
+                .flat_map(|c| c.shapes)
+                .chain(builtin.overlays.iter().flat_map(|o| o.shapes))
+                .chain(builtin.marks);
             return builtin
                 .rings
                 .iter()
                 .map(|r| r.paint)
                 .chain(builtin.pointers.iter().map(|p| p.style.paint))
-                .chain(builtin.marks.iter().map(|m| m.paint))
+                .chain(builtin.tapes.iter().map(|t| t.paint))
+                .chain(shapes.map(|m| m.paint))
                 .find_map(|paint| paint.luminous);
         }
         self.rings

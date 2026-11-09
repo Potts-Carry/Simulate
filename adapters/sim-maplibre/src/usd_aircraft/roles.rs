@@ -92,6 +92,12 @@ pub enum PartRole {
     ///
     /// [`UsdMeshPart::needle_channel`]: super::UsdMeshPart::needle_channel
     InstrumentFlag,
+    /// A dial's moving card, such as a gyro horizon's bar, turning about its
+    /// part-local `+Y` and travelling down its turned vertical as its
+    /// [`UsdMeshPart::needle_channel`] card channel says.
+    ///
+    /// [`UsdMeshPart::needle_channel`]: super::UsdMeshPart::needle_channel
+    InstrumentCard,
     /// A cockpit control (wheel, lever, pedal, trim wheel) moving on its
     /// [`UsdMeshPart::control_joints`].
     ///
@@ -130,6 +136,7 @@ impl PartRole {
             "instrument_drum" => Self::InstrumentDrum,
             "instrument_flag" => Self::InstrumentFlag,
             "cockpit_control" => Self::CockpitControl,
+            "instrument_card" => Self::InstrumentCard,
             _ => Self::CabinExterior,
         }
     }

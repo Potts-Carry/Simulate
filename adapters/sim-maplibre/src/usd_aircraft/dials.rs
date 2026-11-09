@@ -15,8 +15,10 @@
 //! lamps. Nothing is re-printed when the light changes.
 
 mod atlas;
+mod card;
 mod drum;
 mod needle;
+mod tape;
 #[cfg(test)]
 mod tests;
 
@@ -26,7 +28,8 @@ use glam::{DMat4, Vec2, Vec3};
 use indicate_instrument_scene::Rgba8;
 use sim_core::InstrumentNeedles;
 use sim_indicate::{
-    FaceTable, PanelDials, PointerBuild, SlotDial, bake_drum_strip, bake_face, bake_off_flag,
+    FaceBake, FaceTable, PanelDials, PointerBuild, SlotDial, bake_drum_strip, bake_face,
+    bake_off_flag, bake_tape_strip,
 };
 use tracing::warn;
 
@@ -115,12 +118,19 @@ pub(super) fn attach(
         return None;
     }
     let started = web_time::Instant::now();
-    let strips: Vec<_> = faces
+    // A drum window's digit strip, or a tape drum's card and its rows.
+    let strips: Vec<Option<(FaceBake, Option<u32>)>> = faces
         .iter()
         .map(|(_, slot)| {
-            bake_drum_strip(&slot.dial, FACE_PX, lettering)
+            let drum = bake_drum_strip(&slot.dial, FACE_PX, lettering)
                 .ok()
-                .flatten()
+                .flatten();
+            drum.map(|bake| (bake, None)).or_else(|| {
+                let tape = bake_tape_strip(&slot.dial, FACE_PX, lettering)
+                    .ok()
+                    .flatten()?;
+                Some((tape.image, Some(tape.rows)))
+            })
         })
         .collect();
     let cells = faces.len() + strips.iter().flatten().count() + 1;
@@ -139,8 +149,9 @@ pub(super) fn attach(
             }
         };
         let [u0, v0, du, dv] = atlas.place(cell.next()?, [face.width, face.height], &face.rgba);
-        let strip = strip.as_ref().and_then(|bake| {
-            Some(atlas.place(cell.next()?, [bake.width, bake.height], &bake.rgba))
+        let strip = strip.as_ref().and_then(|(bake, rows)| {
+            let rect = atlas.place(cell.next()?, [bake.width, bake.height], &bake.rgba);
+            Some((rect, *rows))
         });
         // The bake spans the case; the quad spans the visible face.
         let share = slot.dial.face_radius_mm() / (0.5 * slot.dial.case_diameter_mm());
@@ -165,11 +176,13 @@ pub(super) fn attach(
     Some(atlas)
 }
 
-/// Cuts `face`'s drum window and returns its wheels, and its failure flag.
+/// Cuts `face`'s drum or tape window and returns its wheels or tape drum,
+/// its cards and overlays, and its failure flag. `strip` is the window's
+/// baked digit strip, or a tape's card with its rows.
 fn window_and_flag(
     face: &mut UsdMeshPart,
     slot: &SlotDial,
-    strip: Option<[f32; 4]>,
+    strip: Option<([f32; 4], Option<u32>)>,
     flag: Option<[f32; 4]>,
 ) -> Vec<UsdMeshPart> {
     let (Some((centre, radius_m)), Ok(build)) = (face_geometry(face), slot.dial.physical_build())
@@ -181,15 +194,22 @@ fn window_and_flag(
         m_per_mm: radius_m / build.face_radius_mm,
     };
     let mut out = Vec::new();
-    if let (Some(window), Some(strip)) = (build.windows.first().copied().flatten(), strip) {
-        drum::cut_window(
-            face,
-            centre,
-            radius_m,
-            drum::aperture_m(&frame, window.aperture_mm),
-        );
-        out.extend(drum::drum_parts(face, &frame, slot, &window, strip));
+    let window = build.windows.first().copied().flatten();
+    let tape = build.tapes.first().copied().flatten();
+    match (window, tape, strip) {
+        (Some(window), _, Some((strip, None))) => {
+            let aperture = drum::aperture_m(&frame, window.aperture_mm);
+            drum::cut_window(face, centre, radius_m, aperture);
+            out.extend(drum::drum_parts(face, &frame, slot, &window, strip));
+        }
+        (None, Some(tape), Some((strip, Some(rows)))) => {
+            let aperture = drum::aperture_m(&frame, tape.aperture_mm);
+            drum::cut_window(face, centre, radius_m, aperture);
+            out.push(tape::tape_part(face, &frame, slot, &tape, strip, rows));
+        }
+        _ => {}
     }
+    out.extend(card::card_and_overlay_parts(face, &frame, slot));
     out.extend(flag.and_then(|flag| drum::flag_part(face, &frame, slot, flag)));
     out
 }
@@ -295,6 +315,29 @@ fn needle_parts(face: &UsdMeshPart, slot: &SlotDial) -> Vec<UsdMeshPart> {
     out
 }
 
+/// The rotation (and a card's travel) of an instrument's moving part: a
+/// needle about its local `+Y`, the dial normal, clockwise as the pilot sees
+/// it; a card the same way, then down its turned vertical; a drum wheel back
+/// about its local `+X` by a tenth of a turn per digit, which brings the
+/// next digit, printed below the last, up into the window.
+pub(super) fn moving_part_matrix(part: &UsdMeshPart, needles: &InstrumentNeedles) -> DMat4 {
+    let Some(channel) = part.needle_channel else {
+        return DMat4::IDENTITY;
+    };
+    match part.role {
+        PartRole::InstrumentNeedle => DMat4::from_rotation_y(needles.angle_rad(channel)),
+        PartRole::InstrumentDrum => {
+            DMat4::from_rotation_x(-needles.wheel(channel) * std::f64::consts::TAU / 10.0)
+        }
+        PartRole::InstrumentCard => {
+            let (turn, travel) = needles.card(channel);
+            DMat4::from_rotation_y(turn)
+                * DMat4::from_translation(glam::DVec3::new(0.0, 0.0, -travel))
+        }
+        _ => DMat4::IDENTITY,
+    }
+}
+
 /// Whether an instrument's moving part shows: a hidden pointer, a drum with
 /// no value and a flag down are not drawn.
 pub(super) fn instrument_part_shown(
@@ -308,6 +351,7 @@ pub(super) fn instrument_part_shown(
         PartRole::InstrumentNeedle => needles.visible(channel),
         PartRole::InstrumentDrum => needles.drum_live(channel / sim_core::DRUM_WHEELS_PER_SLOT),
         PartRole::InstrumentFlag => needles.flagged(channel),
+        PartRole::InstrumentCard => needles.card_visible(channel),
         _ => true,
     }
 }

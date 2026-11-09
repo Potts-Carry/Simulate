@@ -22,6 +22,10 @@ const SUCTION: usize = 7;
 const GAGE_LEFT: usize = 10;
 const COOLANT_LEFT: usize = 12;
 const FUEL_FRONT: usize = 14;
+const GYRO_HORIZON: usize = 16;
+const DIRECTIONAL_GYRO: usize = 17;
+const TURN_AND_BANK: usize = 18;
+const MAGNETIC_COMPASS: usize = 19;
 const SYNCHROSCOPE: usize = 20;
 const CLOCK: usize = 21;
 
@@ -167,4 +171,63 @@ fn the_clock_is_noon_under_the_sun_and_six_in_the_morning_a_quarter_turn_west() 
     let west = glam::DVec3::new(0.0, -6.4e6, 0.0);
     assert!((solar_time_of_day_s(west, sun, 0.0) - 21_600.0).abs() < 1e-6);
     assert!((solar_time_of_day_s(west, sun, 90.0) - 21_690.0).abs() < 1e-6);
+}
+
+/// The aircraft over Newark heading 090 true, 20 degrees right wing down and
+/// 5 nose up, turning right at 0.1 rad/s with 1 m/s² of lateral force.
+fn banked_over_newark() -> GaugeInputs {
+    use glam::{DQuat, DVec3, EulerRot};
+    use sim_geo::{BodyEllipsoid, Geodetic, LocalFrame};
+    let at = Geodetic::from_degrees(40.69, -74.17, 300.0);
+    let local = LocalFrame::at(&at);
+    let attitude = DQuat::from_mat3(&local.ned_to_ecef())
+        * DQuat::from_rotation_z(90_f64.to_radians())
+        * DQuat::from_euler(EulerRot::ZYX, 0.0, 5_f64.to_radians(), 20_f64.to_radians());
+    let vehicle = sim_core::VehicleState {
+        position_ecef: BodyEllipsoid::WGS84.geodetic_to_fixed(&at),
+        velocity_ecef: local.east() * 90.0,
+        attitude: attitude.normalize(),
+        angular_rate_body: DVec3::new(0.0, 0.0, 0.1),
+    };
+    cruise().with_flight(
+        sim_core::SimInstant::START,
+        vehicle,
+        Some(DVec3::new(0.0, 1.0, 0.0)),
+        DVec3::X,
+    )
+}
+
+/// The gyro horizon, directional gyro, compass and turn and bank read the
+/// flight state the avionics feed builds, the compass through the World
+/// Magnetic Model's variation (about 12.7 degrees west at Newark).
+#[test]
+fn the_gyro_and_compass_instruments_read_the_flight_state() {
+    let mut gauges = p38_gauges();
+    gauges.settle(&banked_over_newark());
+    let n = gauges.needles();
+    let bar = InstrumentNeedles::card_channel(GYRO_HORIZON, 0).unwrap();
+    let (turn, travel) = n.card(bar);
+    assert!(n.card_visible(bar));
+    assert!(
+        (turn.to_degrees() + 20.0).abs() < 0.1,
+        "bar turned {}",
+        turn.to_degrees()
+    );
+    assert!(travel > 0.0, "nose up lowers the bar: {travel}");
+    let drum = |slot: usize| n.wheel(InstrumentNeedles::wheel_channel(slot, 0).unwrap()) * 36.0;
+    let magnetic = 90.0 + 12.7;
+    assert!(
+        (drum(DIRECTIONAL_GYRO) - magnetic).abs() < 1.5,
+        "DG {}",
+        drum(DIRECTIONAL_GYRO)
+    );
+    assert!(
+        (drum(MAGNETIC_COMPASS) + magnetic).abs() < 1.5,
+        "compass {}",
+        drum(MAGNETIC_COMPASS)
+    );
+    assert!(n.drum_live(DIRECTIONAL_GYRO) && n.drum_live(MAGNETIC_COMPASS));
+    // The needle (hand 1) deflects right for a right turn; the ball shows.
+    assert!(hand_deg(n, TURN_AND_BANK, 1) > 5.0);
+    assert!(n.visible(InstrumentNeedles::channel(TURN_AND_BANK, 0).unwrap()));
 }

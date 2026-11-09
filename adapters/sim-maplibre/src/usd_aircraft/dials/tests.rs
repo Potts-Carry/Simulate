@@ -64,13 +64,14 @@ fn every_p38_face_prints_its_dial_and_carries_its_needles() {
         .iter()
         .filter(|p| p.role == PartRole::DisplaySurface)
         .collect();
-    // Sixteen pack dials and eleven empty cases.
+    // Sixteen pack dials, six of Indicate's own and five empty cases.
     assert_eq!(faces.len(), 27);
     let printed: Vec<_> = faces
         .iter()
         .filter(|f| !f.prim_path.ends_with("/empty"))
         .collect();
-    assert_eq!(printed.len(), 16);
+    assert_eq!(printed.len(), 22);
+    let (atlas_px, _) = asset.display_atlas().unwrap().size();
     for face in printed {
         let PartSurface::Display { uv_rect, glow_rgb } = face.surface else {
             panic!("{} is not printed", face.prim_path);
@@ -80,21 +81,22 @@ fn every_p38_face_prints_its_dial_and_carries_its_needles() {
         // The quad spans the printed face: its share of the bake's cell is
         // the face's share of the case.
         let (_, radius_m) = face_geometry(face).unwrap();
-        let cell = 1.0 / 4.0;
+        let cell = FACE_PX as f32 / atlas_px as f32;
         let share = uv_rect[2] / cell;
         let case_m = radius_m / share * 2.0;
         assert!(
-            [0.079_375, 0.057_15, 0.076, 0.056]
+            [0.079_375, 0.057_15, 0.076, 0.056, 0.095, 0.105, 0.085]
                 .iter()
                 .any(|case| (case_m - case).abs() < 2e-4),
             "{} case {case_m}",
             face.prim_path
         );
     }
-    // One needle per single-pointer dial, three on the altimeter and on each
-    // engine gage unit, two on each fuel gauge.
+    // One needle per single-pointer dial, three on the altimeter, each
+    // engine gage unit and the clock, two on each fuel gauge and on the
+    // turn and bank (its needle and ball), one bank index on the horizon.
     let needles = needles(&asset);
-    assert_eq!(needles.len(), 11 + 3 + 2 * 3 + 2 * 2);
+    assert_eq!(needles.len(), 11 + 3 + 2 * 3 + 2 * 2 + 3 + 2 + 1 + 1);
     let altimeter: Vec<_> = needles
         .iter()
         .filter(|(_, p)| p.prim_path.contains("/flight_altimeter/altimeter/"))
@@ -167,7 +169,7 @@ fn the_kollsman_drum_turns_its_next_digit_into_the_window() {
         .parts()
         .iter()
         .enumerate()
-        .filter(|(_, p)| p.role == PartRole::InstrumentDrum)
+        .filter(|(_, p)| p.role == PartRole::InstrumentDrum && p.prim_path.contains("/Drum"))
         .collect();
     assert_eq!(drums.len(), 4, "29.92 on four wheels");
     assert!(
@@ -216,7 +218,7 @@ fn every_dial_has_a_failure_flag_that_shows_only_when_flagged() {
         .enumerate()
         .filter(|(_, p)| p.role == PartRole::InstrumentFlag)
         .collect();
-    assert_eq!(flags.len(), 16);
+    assert_eq!(flags.len(), 22);
     let shown = |art: &AirframeArticulation| {
         let draws = asset.evaluate_draws(art, SlotCameraRole::PilotEye);
         flags
@@ -228,4 +230,67 @@ fn every_dial_has_a_failure_flag_that_shows_only_when_flagged() {
     let mut art = AirframeArticulation::default();
     art.instrument_needles.set_slot_state(0, true, true);
     assert_eq!(shown(&art), 1);
+}
+
+/// The gyro horizon's bar is a card that turns and slides on its card
+/// channel; the directional gyro's and compass's heading cards are drums
+/// turning on their slots' first wheel channel; the miniature aircraft, the
+/// lubber lines and the turn indicator's tube are fixed in front.
+#[test]
+fn cards_tapes_and_overlays_stand_in_front_of_their_faces() {
+    let asset = p38();
+    let card = |path: &str| {
+        asset
+            .parts()
+            .iter()
+            .enumerate()
+            .find(|(_, p)| p.prim_path.contains(path))
+            .unwrap()
+    };
+    let (bar_index, bar) = card("/gyro_horizon/gyro_horizon/Card0/");
+    assert_eq!(bar.role, PartRole::InstrumentCard);
+    let channel = bar.needle_channel.unwrap();
+    let (slot, _) = (
+        channel / sim_core::CARDS_PER_SLOT,
+        channel % sim_core::CARDS_PER_SLOT,
+    );
+    let tip = Vec3::from_array(
+        bar.vertices
+            .iter()
+            .max_by(|a, b| a.position[0].total_cmp(&b.position[0]))
+            .unwrap()
+            .position,
+    )
+    .as_dvec3();
+    let at = |turn: f64, travel: f64| {
+        let mut art = AirframeArticulation::default();
+        art.instrument_needles.set_card(slot, 0, turn, travel, true);
+        let draws = asset.evaluate_draws(&art, SlotCameraRole::PilotEye);
+        let draw = draws.iter().find(|d| d.part_index == bar_index).unwrap();
+        draw.part_to_aircraft.transform_point3(tip)
+    };
+    let level = at(0.0, 0.0);
+    // Turned clockwise as the pilot sees it, the bar's right end drops.
+    assert!(at(0.3, 0.0).z < level.z - 0.003);
+    // Travelling down the card lowers it.
+    assert!(at(0.0, 0.005).z < level.z - 0.004);
+    for path in [
+        "/directional_gyro/directional_gyro/Tape",
+        "/magnetic_compass/magnetic_compass/Tape",
+    ] {
+        let (_, tape) = card(path);
+        assert_eq!(tape.role, PartRole::InstrumentDrum);
+        assert!(matches!(tape.surface, PartSurface::Display { .. }));
+        assert_eq!(
+            tape.needle_channel
+                .map(|c| c % sim_core::DRUM_WHEELS_PER_SLOT),
+            Some(0)
+        );
+    }
+    for path in [
+        "/gyro_horizon/gyro_horizon/Overlay0/",
+        "/turn_and_bank/turn_and_bank/Overlay0/",
+    ] {
+        assert_eq!(card(path).1.role, PartRole::CabinInterior);
+    }
 }

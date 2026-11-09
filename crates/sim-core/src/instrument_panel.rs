@@ -12,6 +12,9 @@ const CHANNELS: usize = NEEDLE_SLOTS * NEEDLE_HANDS_PER_SLOT;
 /// Kollsman window.
 pub const DRUM_WHEELS_PER_SLOT: usize = 6;
 const WHEELS: usize = NEEDLE_SLOTS * DRUM_WHEELS_PER_SLOT;
+/// Moving cards one layout slot may carry, such as a gyro horizon's bar.
+pub const CARDS_PER_SLOT: usize = 2;
+const CARDS: usize = NEEDLE_SLOTS * CARDS_PER_SLOT;
 
 /// Pointer poses of an instrument panel, keyed by `(layout slot, hand)` in
 /// the order of the instrument pack's `layout`, a hand being the index of the
@@ -29,10 +32,16 @@ pub struct InstrumentNeedles {
     drum_blank: u32,
     /// One bit per slot whose failure flag shows.
     flagged: u32,
+    /// Each card's turn, rad clockwise as the pilot sees the face, and its
+    /// travel down the turned card, m.
+    cards: [[f32; 2]; CARDS],
+    /// One bit per card that is not drawn.
+    cards_hidden: u64,
 }
 
 const _: () = assert!(CHANNELS <= u128::BITS as usize);
 const _: () = assert!(NEEDLE_SLOTS <= u32::BITS as usize);
+const _: () = assert!(CARDS <= u64::BITS as usize);
 
 impl Default for InstrumentNeedles {
     fn default() -> Self {
@@ -42,6 +51,8 @@ impl Default for InstrumentNeedles {
             wheels: [0.0; WHEELS],
             drum_blank: 0,
             flagged: 0,
+            cards: [[0.0; 2]; CARDS],
+            cards_hidden: 0,
         }
     }
 }
@@ -149,6 +160,62 @@ impl InstrumentNeedles {
                 self.flagged & !bit
             };
         }
+    }
+}
+
+impl InstrumentNeedles {
+    /// The channel of `card` on layout `slot`, or `None` beyond capacity.
+    #[must_use]
+    pub const fn card_channel(slot: usize, card: usize) -> Option<usize> {
+        if slot < NEEDLE_SLOTS && card < CARDS_PER_SLOT {
+            Some(slot * CARDS_PER_SLOT + card)
+        } else {
+            None
+        }
+    }
+
+    /// Card `channel`'s turn, rad, and travel down the turned card, m; zero
+    /// beyond capacity.
+    #[must_use]
+    pub fn card(&self, channel: usize) -> (f64, f64) {
+        self.cards
+            .get(channel)
+            .map_or((0.0, 0.0), |[turn, travel]| {
+                (f64::from(*turn), f64::from(*travel))
+            })
+    }
+
+    /// Whether card `channel` is drawn; one beyond capacity is.
+    #[must_use]
+    pub const fn card_visible(&self, channel: usize) -> bool {
+        channel >= CARDS || self.cards_hidden & (1_u64 << channel) == 0
+    }
+
+    /// Sets `card` on layout `slot` to `turn_rad` and `travel_m`, shown or
+    /// not; ignored beyond capacity or when either is not finite.
+    pub fn set_card(
+        &mut self,
+        slot: usize,
+        card: usize,
+        turn_rad: f64,
+        travel_m: f64,
+        visible: bool,
+    ) {
+        let Some(channel) = Self::card_channel(slot, card) else {
+            return;
+        };
+        if let Some(cell) = self.cards.get_mut(channel)
+            && turn_rad.is_finite()
+            && travel_m.is_finite()
+        {
+            *cell = [turn_rad as f32, travel_m as f32];
+        }
+        let bit = 1_u64 << channel;
+        self.cards_hidden = if visible {
+            self.cards_hidden & !bit
+        } else {
+            self.cards_hidden | bit
+        };
     }
 }
 

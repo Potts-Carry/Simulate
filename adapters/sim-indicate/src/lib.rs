@@ -30,8 +30,8 @@ pub use air_data::{AirDataReading, AirDataSample, indicated_altitude_m, pressure
 pub use clock::{age_ms, instant_ms};
 pub use dials::{
     DialError, DialSource, EngineGauges, FaceBake, GaugeIndications, GaugeState, Lane,
-    OFF_FLAG_TEXT, PanelDials, PanelLettering, PointerValues, SlotDial, bake_drum_strip, bake_face,
-    bake_off_flag,
+    OFF_FLAG_TEXT, PanelDials, PanelLettering, PointerValues, SlotDial, TapeBake, bake_drum_strip,
+    bake_face, bake_off_flag, bake_tape_strip,
 };
 pub use error::{FeedError, PanelError};
 pub use feed::{
@@ -41,7 +41,8 @@ pub use feed::{
 };
 pub use frames::{DisplayAxes, LocalLevel};
 pub use indicate_instrument_analog::{
-    DialPose, DialReading, Lighting, PhysicalBuild, PointerBuild, WindowBuild,
+    CardBuild, DialPose, DialReading, Lighting, Mark, OverlaySpec, Paint, PhysicalBuild,
+    PointerBuild, Shape, TapeBuild, TapeSense, WindowBuild,
 };
 pub use indicate_instrument_descriptor::{decode_v_speeds_payload, encode_v_speeds_payload};
 pub use indicate_instrument_feeder::{

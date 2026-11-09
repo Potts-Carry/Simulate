@@ -50,7 +50,7 @@ fn values(dial: &DialSource, shown: &GaugeIndications) -> PointerValues {
 
 #[test]
 fn every_slot_of_both_packs_makes_a_dial() {
-    assert_eq!(dials(FIGHTER).slots().len(), 16);
+    assert_eq!(dials(FIGHTER).slots().len(), 22);
     assert_eq!(dials(SIX_PACK).slots().len(), 4);
 }
 
@@ -218,7 +218,14 @@ fn every_fighter_face_bakes_with_luminous_paint_marked_in_alpha() {
         assert_eq!(face.rgba.len(), (side * side * 4) as usize);
         assert_eq!((face.width, face.height), (side, side));
         let glowing = face.rgba.chunks(4).filter(|px| px[3] > 128).count();
-        assert!(glowing > 100, "{}: {glowing} luminous pixels", slot.name);
+        // Indicate's heading-card dials carry their radium on the card and
+        // lubber line, not the face.
+        let on_the_face = !matches!(slot.name.as_str(), "directional_gyro" | "magnetic_compass");
+        assert!(
+            glowing > 100 || !on_the_face,
+            "{}: {glowing} luminous pixels",
+            slot.name
+        );
     }
     let asi = bake_face(
         &slot(&dials, "flight_airspeed").dial,

@@ -71,7 +71,7 @@ fn raster(
     Ok(pixels)
 }
 
-fn lighting(mode: FacePaint) -> Lighting {
+pub(super) fn lighting(mode: FacePaint) -> Lighting {
     match mode {
         FacePaint::Printed => Lighting::Day,
         FacePaint::GlowMask => Lighting::Night,
@@ -79,7 +79,7 @@ fn lighting(mode: FacePaint) -> Lighting {
 }
 
 /// `draw` baked twice, printed and as a glow mask, into one image.
-fn bake(
+pub(super) fn bake(
     width: u32,
     height: u32,
     faces: &FaceTable<'_>,

@@ -318,7 +318,16 @@ fn render_p38_cabin_looks(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSi
             SimTimeScale::RealTime,
         )?;
     }
-    draw_p38_cockpit_view(h, controls, sun, &dir.join("p38_21_controls_deflected.png"))
+    draw_p38_cockpit_view(h, controls, sun, &dir.join("p38_21_controls_deflected.png"))?;
+    // The gyro horizon, directional gyro, turn and bank, compass and clock,
+    // seen past the wheel's right horn while the deflected controls roll and
+    // yaw the aircraft.
+    let gyros = CockpitLook {
+        eye_m: [0.17, -0.06, 0.40],
+        yaw_deg: -8.0,
+        pitch_deg: -20.0,
+    };
+    draw_p38_cockpit_view(h, gyros, sun, &dir.join("p38_22_gyro_group.png"))
 }
 
 /// A seated view moved `eye_m` `[right, up, forward]` from the design eye and

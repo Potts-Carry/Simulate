@@ -11,7 +11,7 @@ mod sources;
 
 use mbd_airdata::DialUnit;
 use sim_core::InstrumentNeedles;
-use sim_indicate::{GaugeIndications, PanelDials};
+use sim_indicate::{DialPose, DialSource, GaugeIndications, PanelDials};
 use syspack::{InstrumentKindSpec, InstrumentMechanism, InstrumentPackDocument, SourceBinding};
 use tracing::warn;
 
@@ -152,16 +152,8 @@ impl PanelGauges {
         };
         let mut needles = InstrumentNeedles::default();
         for (slot, _, pose) in self.dials.poses(&state, direct) {
-            for (hand, pointer) in pose.pointers.iter().enumerate() {
-                needles.set(slot, hand, f64::from(pointer.angle_rad));
-                needles.set_visible(slot, hand, pointer.visible);
-            }
-            // One drum window per slot: the Kollsman window.
-            let drum = pose.windows.first().copied().unwrap_or_default();
-            for (wheel, position) in drum.wheels.iter().enumerate() {
-                needles.set_wheel(slot, wheel, f64::from(*position));
-            }
-            needles.set_slot_state(slot, drum.live, pose.flag);
+            let dial = self.dials.slot(slot).map(|d| &d.dial);
+            pose_slot(&mut needles, slot, &pose, dial);
         }
         self.needles = needles;
     }
@@ -178,4 +170,49 @@ impl PanelGauges {
     pub const fn needles(&self) -> InstrumentNeedles {
         self.needles
     }
+}
+
+/// Sets `slot`'s needles, wheels, cards and flag from `pose` of `dial`.
+fn pose_slot(
+    needles: &mut InstrumentNeedles,
+    slot: usize,
+    pose: &DialPose,
+    dial: Option<&DialSource>,
+) {
+    for (hand, pointer) in pose.pointers.iter().enumerate() {
+        needles.set(slot, hand, f64::from(pointer.angle_rad));
+        needles.set_visible(slot, hand, pointer.visible);
+    }
+    // A card travels in face units; its face's radius makes that metres.
+    let face_m = dial.map_or(0.0, |d| f64::from(d.face_radius_mm()) * 1e-3);
+    for (card, posed) in pose.cards.iter().enumerate() {
+        let travel_m = f64::from(posed.offset) * face_m;
+        needles.set_card(
+            slot,
+            card,
+            f64::from(posed.angle_rad),
+            travel_m,
+            posed.visible,
+        );
+    }
+    // One drum per slot: a Kollsman window's wheels, or a heading card's
+    // drum, which turns a tenth of a wheel's turn per digit as a wheel does.
+    let tape = pose.tapes.first().and_then(|tape| {
+        let turns = dial?.tape_turns(tape.value)?;
+        Some((turns, tape.live))
+    });
+    let live = match (pose.windows.first(), tape) {
+        (_, Some((turns, live))) => {
+            needles.set_wheel(slot, 0, f64::from(turns) * 10.0);
+            live
+        }
+        (Some(drum), None) => {
+            for (wheel, position) in drum.wheels.iter().enumerate() {
+                needles.set_wheel(slot, wheel, f64::from(*position));
+            }
+            drum.live
+        }
+        (None, None) => false,
+    };
+    needles.set_slot_state(slot, live, pose.flag);
 }
