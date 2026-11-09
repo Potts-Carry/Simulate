@@ -198,7 +198,7 @@ Aviate = { git = "https://github.com/luofang34/Aviate.git", rev = "c422988f5643f
 Flightbag = { git = "https://github.com/luofang34/Flightbag.git", rev = "4a6664c3955fc886fe2729bdbc8b95adf6adfa1a", path = "../Flightbag", version = "0.1.0" }
 world = { git = "https://github.com/luofang34/world.git", rev = "4c581314ec935e3aa0a7d26fc4014dc258502e07", path = "../world", version = "0.1.0" }
 Indicate = { git = "https://github.com/luofang34/Indicate.git", rev = "2ef55d2db71622988e55d8032dd33277c2d14e26", path = "../Indicate", version = "0.1.0" }
-mbd = { git = "https://github.com/luofang34/mbd.git", rev = "96fdd0dc2600e7a03d163e7753f0c8222fac485e", path = "../mbd", version = "0.1.0" }
+mbd = { git = "https://github.com/luofang34/mbd.git", rev = "c0857a51f296723c03d724c530d3f2d1a54d1fb7", path = "../mbd", version = "0.1.0" }
 Navigate = { git = "https://github.com/luofang34/Navigate.git", rev = "0452a4c9259080846839da93612442eb2f67b458", path = "../Navigate", version = "0.1.0" }
 Pilotage = { git = "https://github.com/luofang34/Pilotage.git", rev = "e2714e54c480670561d2f6c91bb64e5e26b81a00", version = "0.1.0" }
 maplibre-rs-experimental = { git = "https://github.com/luofang34/maplibre-rs-experimental.git", rev = "c3170074ba030f331fd02d29ea47ba972e032e85", path = "../maplibre-rs-experimental", version = "0.1.0" }

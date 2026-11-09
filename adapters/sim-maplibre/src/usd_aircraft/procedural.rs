@@ -74,7 +74,7 @@ impl UsdAircraftAsset {
             })
             .collect();
         let dials = sim_p38g::p38g_instrument_pack().map_or_else(PanelDials::default, |pack| {
-            let (dials, refused) = PanelDials::from_pack(&pack);
+            let (dials, refused) = PanelDials::from_pack(&pack, &[]);
             for err in refused {
                 tracing::warn!(error = %err, "P-38G instrument has no dial");
             }

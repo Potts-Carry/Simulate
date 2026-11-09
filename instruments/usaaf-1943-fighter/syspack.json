@@ -2,12 +2,12 @@
   "schema_version": 1,
   "id": "usaaf-1943-fighter",
   "name": "USAAF 1943 single-seat fighter panel (P-38G)",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "kind": "InstrumentPack",
   "assets": {
     "instruments.json": {
-      "sha256": "3525a8f4766d186cb04e07a88b79d364d307a29725b67cbe80f74d185cbd8b19",
-      "size_bytes": 19338
+      "sha256": "d2a939d35c2273b531ddaf495c0085fd9f43eedcc01711efd0ed8039fbd8b9af",
+      "size_bytes": 46195
     }
   },
   "components": [

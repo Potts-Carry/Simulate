@@ -12,18 +12,30 @@ use syspack::{DialUnitSpec, InstrumentKindSpec};
 /// stack bores its bezels to the same share.
 pub(super) const FACE_SHARE_OF_CASE: f64 = 0.86;
 
-/// Built-in gauge of the same kind as `kind`.
-pub(super) fn template(kind: &InstrumentKindSpec) -> &'static AnalogDialSpec<'static> {
+/// The built-in gauge whose house style `kind` takes, and whether that gauge
+/// measures the same thing, so its printed graduations, numerals and
+/// legends may stand in for ones the pack leaves out. A gauge Indicate has
+/// no built-in for, such as a thermometer, takes the engine gauges' style
+/// and prints only what its pack says.
+pub(super) fn template(
+    kind: &InstrumentKindSpec,
+    source: &str,
+) -> (&'static AnalogDialSpec<'static>, bool) {
     match kind {
         InstrumentKindSpec::Airspeed {
             units: DialUnitSpec::Knots,
             ..
-        } => &AIRSPEED_KT,
-        InstrumentKindSpec::Airspeed { .. } => &AIRSPEED_MPH,
-        InstrumentKindSpec::Altimeter { .. } => &ALTIMETER,
-        InstrumentKindSpec::VerticalSpeed { .. } => &VERTICAL_SPEED,
-        InstrumentKindSpec::PressureGauge { .. } => &MANIFOLD_PRESSURE,
-        InstrumentKindSpec::Tachometer { .. } => &TACHOMETER,
+        } => (&AIRSPEED_KT, true),
+        InstrumentKindSpec::Airspeed { .. } => (&AIRSPEED_MPH, true),
+        InstrumentKindSpec::Altimeter { .. } => (&ALTIMETER, true),
+        InstrumentKindSpec::VerticalSpeed { .. } => (&VERTICAL_SPEED, true),
+        InstrumentKindSpec::PressureGauge { .. } => {
+            (&MANIFOLD_PRESSURE, source.ends_with(".manifold_pressure"))
+        }
+        InstrumentKindSpec::Tachometer { .. } => (&TACHOMETER, true),
+        InstrumentKindSpec::Thermometer { .. } | InstrumentKindSpec::FuelQuantity { .. } => {
+            (&MANIFOLD_PRESSURE, false)
+        }
     }
 }
 

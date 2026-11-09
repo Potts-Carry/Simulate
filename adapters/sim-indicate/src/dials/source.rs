@@ -1,32 +1,93 @@
 //! [`DialSource`]: a converted dial in owned storage, lent to Indicate as an
-//! [`AnalogDialSpec`] whenever something draws or poses it.
+//! [`AnalogDialSpec`] whenever something draws, builds or poses it.
+
+mod pose;
+
+pub use pose::PointerValues;
 
 use indicate_instrument_analog::{
-    AnalogDialSpec, Channel, DialChannel, DialPose, DialReading, FailurePose, Legend, Lighting,
-    MAX_POINTERS, MarkArc, Numeral, OffFlag, Paint, PhysicalBuild, PointerBuild, PointerSpec,
-    PointerStyle, Radial, ScaleLaw, ScalePoint, ScaleRing, SpecError, TickSet, WindowSpec,
-    physical_build,
+    AnalogDialSpec, Channel, DialChannel, DialInput, DialPose, DialUnit, FailurePose, Legend,
+    Lighting, MAX_POINTERS, MarkArc, Numeral, OffFlag, Paint, PhysicalBuild, PointerBuild,
+    PointerSpec, PointerStyle, Radial, ScaleLaw, ScalePoint, ScaleRing, SpecError, TickSet,
+    WindowSpec, physical_build,
 };
 use indicate_instrument_descriptor::{DesignFrame, PanelDrawError};
 use indicate_instrument_scene::{Rgba8, SceneWriter};
-use indicate_instrument_state::{EngineSamples, PanelData};
+
+/// A channel that reads nothing: the primary of a dial none of whose
+/// pointers Indicate's state carries yet. No engine has this index, so a
+/// read shows no value rather than another quantity's.
+const NO_LANE: DialChannel = DialChannel {
+    input: DialInput::EngineRpm { engine: u16::MAX },
+    unit: DialUnit::RevolutionsPerMinute,
+};
 
 /// How a pointer's angle follows its value.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) enum LawSource {
-    /// The pack's scale points about the face's reference mark.
-    Scale,
-    /// One turn per `per_turn` dial units from the reference mark.
-    Turns {
-        /// Dial units per revolution.
-        per_turn: f32,
-    },
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Law {
+    /// Where the scale's angles are measured from: degrees clockwise from
+    /// twelve.
+    pub(super) reference_deg: f32,
+    pub(super) kind: LawKind,
+}
+
+/// The shape of a [`Law`].
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum LawKind {
+    /// The pack's scale points.
+    Points(Vec<ScalePoint>),
+    /// One turn per this many dial units.
+    Turns(f32),
+}
+
+impl Law {
+    pub(super) fn scale(&self) -> ScaleLaw<'_> {
+        match &self.kind {
+            LawKind::Points(points) => ScaleLaw::Piecewise {
+                reference_deg: self.reference_deg,
+                points,
+            },
+            LawKind::Turns(per_turn) => ScaleLaw::Turns {
+                reference_deg: self.reference_deg,
+                value_per_turn: *per_turn,
+            },
+        }
+    }
+}
+
+/// Where a pointer's value comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lane {
+    /// A lane of Indicate's state, read from the resolved panel data.
+    State(DialChannel),
+    /// A quantity Indicate's state does not carry yet: the caller hands
+    /// the mechanism's reading over in dial units.
+    Direct,
+}
+
+/// One graduated scale.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct RingSource {
+    pub(super) center: [f32; 2],
+    pub(super) radius: f32,
+    pub(super) law: Law,
+    pub(super) ticks: Vec<TickSet>,
+    pub(super) numerals: Vec<(f32, String)>,
+    pub(super) numeral_radius: f32,
+    pub(super) numeral_size: f32,
+    pub(super) arcs: Vec<MarkArc>,
+    pub(super) radials: Vec<Radial>,
+    pub(super) paint: Paint,
 }
 
 /// One moving pointer.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct PointerSource {
-    pub(super) law: LawSource,
+    pub(super) lane: Lane,
+    pub(super) law: Law,
+    /// Mechanism stops on the pointer's value, dial units.
+    pub(super) input_range: Option<[f32; 2]>,
+    pub(super) pivot: [f32; 2],
     pub(super) style: PointerStyle,
     pub(super) stack_height_mm: f32,
     pub(super) on_failure: FailurePose,
@@ -68,108 +129,39 @@ impl FacePaint {
     }
 }
 
-/// One instrument of a pack as an Indicate dial, holding everything the
-/// borrowed [`AnalogDialSpec`] lends.
+/// One instrument of a pack as an Indicate dial: one or more pointers, each
+/// on its own scale and fed by its own lane, on one printed face.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DialSource {
     pub(super) case_diameter_mm: f32,
     pub(super) face_radius_mm: f32,
     pub(super) face: Paint,
     pub(super) bezel: Rgba8,
-    pub(super) primary: DialChannel,
-    pub(super) secondary: Option<DialChannel>,
-    pub(super) input_range: Option<[f32; 2]>,
-    pub(super) reference_deg: f32,
-    pub(super) points: Vec<ScalePoint>,
-    pub(super) ring_law: LawSource,
-    pub(super) ticks: Vec<TickSet>,
-    pub(super) numerals: Vec<(f32, String)>,
-    pub(super) numeral_radius: f32,
-    pub(super) numeral_size: f32,
-    pub(super) arcs: Vec<MarkArc>,
-    pub(super) radials: Vec<Radial>,
-    pub(super) marking: Paint,
+    pub(super) rings: Vec<RingSource>,
     pub(super) legends: Vec<LegendSource>,
     pub(super) pointers: Vec<PointerSource>,
-    pub(super) window: Option<WindowSpec<'static>>,
+    /// A drum window and the state lane it reads, such as a Kollsman window.
+    pub(super) window: Option<(WindowSpec<'static>, DialChannel)>,
     pub(super) off_flag: Option<OffFlag<'static>>,
 }
 
-/// A pointer that fills unused array slots; nothing reads it.
-const FILLER: PointerSpec<'static> = PointerSpec {
-    channel: Channel::Primary,
-    law: ScaleLaw::Turns {
-        reference_deg: 0.0,
-        value_per_turn: 1.0,
-    },
-    pivot: [0.0, 0.0],
-    style: PointerStyle {
-        shape: indicate_instrument_analog::PointerShape::Lance,
-        length: 1.0,
-        width: 0.1,
-        tail: 0.0,
-        hub_radius: 0.0,
-        paint: Paint::plain(Rgba8::rgb(0, 0, 0)),
-    },
-    stack_height_mm: 0.0,
-    on_failure: FailurePose::Hide,
-};
-
 impl DialSource {
-    fn law(&self, law: LawSource) -> ScaleLaw<'_> {
-        match law {
-            LawSource::Scale => ScaleLaw::Piecewise {
-                reference_deg: self.reference_deg,
-                points: &self.points,
-            },
-            LawSource::Turns { per_turn } => ScaleLaw::Turns {
-                reference_deg: self.reference_deg,
-                value_per_turn: per_turn,
-            },
-        }
-    }
-
-    fn pointer(&self, pointer: &PointerSource, mode: FacePaint) -> PointerSpec<'_> {
-        PointerSpec {
-            channel: Channel::Primary,
-            law: self.law(pointer.law),
-            pivot: [0.0, 0.0],
-            style: PointerStyle {
-                paint: mode.paint(pointer.style.paint),
-                ..pointer.style
-            },
-            stack_height_mm: pointer.stack_height_mm,
-            on_failure: pointer.on_failure,
-        }
-    }
-
-    /// The dial with only its channels and moving parts: all that reading
-    /// and posing look at, built without allocating.
-    fn with_moving_parts<R>(&self, f: impl FnOnce(&AnalogDialSpec<'_>) -> R) -> R {
-        let mut pointers = [FILLER; MAX_POINTERS];
-        for (slot, pointer) in pointers.iter_mut().zip(&self.pointers) {
-            *slot = self.pointer(pointer, FacePaint::Printed);
-        }
-        let count = self.pointers.len().min(MAX_POINTERS);
-        f(&AnalogDialSpec {
-            rings: &[],
-            legends: &[],
-            pointers: pointers.get(..count).unwrap_or(&[]),
-            windows: self.window.as_slice(),
-            ..self.frame(FacePaint::Printed)
-        })
-    }
-
-    /// Everything but the borrowed slices.
+    /// Everything but the borrowed slices, with the first state lane as the
+    /// primary channel.
     fn frame(&self, mode: FacePaint) -> AnalogDialSpec<'static> {
+        let primary = self.pointers.iter().find_map(|p| match p.lane {
+            Lane::State(channel) => Some((channel, p.input_range)),
+            Lane::Direct => None,
+        });
         AnalogDialSpec {
             case_diameter_mm: self.case_diameter_mm,
             face_radius_mm: self.face_radius_mm,
             face: mode.paint(self.face),
             bezel: mode.colour(self.bezel),
-            primary: self.primary,
-            secondary: self.secondary,
-            input_range: self.input_range,
+            primary: primary.map_or(NO_LANE, |(channel, _)| channel),
+            secondary: self.window.map(|(_, channel)| channel),
+            extra: &[],
+            input_range: primary.and_then(|(_, range)| range),
             rings: &[],
             legends: &[],
             pointers: &[],
@@ -184,26 +176,36 @@ impl DialSource {
         mode: FacePaint,
         f: impl FnOnce(&AnalogDialSpec<'_>) -> R,
     ) -> R {
-        let numerals: Vec<Numeral<'_>> = self
-            .numerals
+        let numerals: Vec<Vec<Numeral<'_>>> = self
+            .rings
             .iter()
-            .map(|(value, text)| Numeral {
-                value: *value,
-                text,
+            .map(|ring| {
+                ring.numerals
+                    .iter()
+                    .map(|(value, text)| Numeral {
+                        value: *value,
+                        text,
+                    })
+                    .collect()
             })
             .collect();
-        let rings = [ScaleRing {
-            center: [0.0, 0.0],
-            radius: 1.0,
-            law: self.law(self.ring_law),
-            ticks: &self.ticks,
-            numerals: &numerals,
-            numeral_radius: self.numeral_radius,
-            numeral_size: self.numeral_size,
-            arcs: &self.arcs,
-            radials: &self.radials,
-            paint: mode.paint(self.marking),
-        }];
+        let rings: Vec<ScaleRing<'_>> = self
+            .rings
+            .iter()
+            .zip(&numerals)
+            .map(|(ring, numerals)| ScaleRing {
+                center: ring.center,
+                radius: ring.radius,
+                law: ring.law.scale(),
+                ticks: &ring.ticks,
+                numerals,
+                numeral_radius: ring.numeral_radius,
+                numeral_size: ring.numeral_size,
+                arcs: &ring.arcs,
+                radials: &ring.radials,
+                paint: mode.paint(ring.paint),
+            })
+            .collect();
         let legends: Vec<Legend<'_>> = self
             .legends
             .iter()
@@ -217,12 +219,12 @@ impl DialSource {
         let pointers: Vec<PointerSpec<'_>> = self
             .pointers
             .iter()
-            .map(|p| self.pointer(p, mode))
+            .map(|p| pointer_spec(p, mode))
             .collect();
         let windows: Vec<WindowSpec<'static>> = self
             .window
             .iter()
-            .map(|window| WindowSpec {
+            .map(|(window, _)| WindowSpec {
                 paint: mode.paint(window.paint),
                 drum: mode.colour(window.drum),
                 ..*window
@@ -257,23 +259,15 @@ impl DialSource {
         self.with_spec(FacePaint::Printed, |spec| spec.check())
     }
 
-    /// The dial's two values in dial units, read from resolved state and
-    /// the engine samples beside it.
-    #[must_use]
-    pub fn reading(&self, data: &PanelData, engines: &EngineSamples<'_>) -> DialReading {
-        self.with_moving_parts(|spec| indicate_instrument_analog::reading(spec, data, engines))
-    }
-
-    /// Every pointer angle, drum wheel and the failure flag for `reading`.
-    #[must_use]
-    pub fn pose(&self, reading: &DialReading) -> DialPose {
-        self.with_moving_parts(|spec| indicate_instrument_analog::pose(spec, reading))
+    /// Where each pointer's value comes from, in pointer order.
+    pub fn lanes(&self) -> impl Iterator<Item = Lane> + '_ {
+        self.pointers.iter().map(|p| p.lane)
     }
 
     /// What a 3D backend builds the gauge from, in millimetres. Its laws
     /// borrow nothing beyond this source.
     pub fn physical_build(&self) -> Result<PhysicalBuild<'_>, SpecError> {
-        let build = self.with_spec(FacePaint::Printed, |spec| {
+        let built = self.with_spec(FacePaint::Printed, |spec| {
             physical_build(spec).map(|build| {
                 // Everything but the laws is plain data; the laws are re-lent
                 // from `self` below, since the spec's borrows end here.
@@ -289,16 +283,10 @@ impl DialSource {
                         )
                     })
                 });
-                (
-                    build.case_diameter_mm,
-                    build.face_radius_mm,
-                    build.face_layers,
-                    pointers,
-                    build.windows,
-                )
+                (build.face_layers, pointers, build.windows)
             })
         })?;
-        let (case_diameter_mm, face_radius_mm, face_layers, pointers, windows) = build;
+        let (face_layers, pointers, windows) = built;
         let mut out = [None; MAX_POINTERS];
         for ((slot, built), source) in out.iter_mut().zip(pointers).zip(&self.pointers) {
             *slot = built.map(
@@ -310,14 +298,14 @@ impl DialSource {
                         stack_height_mm,
                         paint,
                         channel,
-                        law: self.law(source.law),
+                        law: source.law.scale(),
                     }
                 },
             );
         }
         Ok(PhysicalBuild {
-            case_diameter_mm,
-            face_radius_mm,
+            case_diameter_mm: self.case_diameter_mm,
+            face_radius_mm: self.face_radius_mm,
             face_layers,
             pointers: out,
             windows,
@@ -339,8 +327,25 @@ impl DialSource {
     /// The glow of the dial's luminous paint, if any of it is.
     #[must_use]
     pub fn glow(&self) -> Option<Rgba8> {
-        self.marking
-            .luminous
+        self.rings
+            .iter()
+            .find_map(|r| r.paint.luminous)
             .or_else(|| self.pointers.iter().find_map(|p| p.style.paint.luminous))
+    }
+}
+
+/// `pointer` as Indicate takes it, on the primary channel: drawing and
+/// building read no channel, and posing gives each pointer its own reading.
+fn pointer_spec(pointer: &PointerSource, mode: FacePaint) -> PointerSpec<'_> {
+    PointerSpec {
+        channel: Channel::Primary,
+        law: pointer.law.scale(),
+        pivot: pointer.pivot,
+        style: PointerStyle {
+            paint: mode.paint(pointer.style.paint),
+            ..pointer.style
+        },
+        stack_height_mm: pointer.stack_height_mm,
+        on_failure: pointer.on_failure,
     }
 }

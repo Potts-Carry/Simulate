@@ -1,5 +1,7 @@
-//! The black main instrument panel and, at every layout slot of the pinned
-//! instrument pack (`usaaf-1943-fighter`), an instrument's physical depth stack
+//! The black main instrument panel, cut to the measured P-38G-13 outline, and,
+//! at every layout slot of the pinned instrument pack (`usaaf-1943-fighter`)
+//! and every empty case the pack cannot fill yet, an instrument's physical
+//! depth stack
 //! sized from the pack's bezel: the hole in the board, the bezel ring standing
 //! proud of it and bored back to the dial, the dial face recessed in the bore,
 //! and the cover glass just behind the bezel front. The gap between dial and
@@ -9,12 +11,16 @@
 //! `/P38g/CockpitInterior/Instruments/<slot>/<instrument>`, whose `uv` span
 //! `0..1` across the dial (`u` right, `v` down) so a rendered dial maps straight
 //! on. Its own material is a matte black blank, which shows wherever no dial
-//! is drawn.
+//! is drawn; an empty case's face is named `.../<slot>/empty`. The board is
+//! satin black: TM 1-413 (1942) gives instrument panels "a dull or black
+//! satin finish", and no source shows crackle on a P-38G.
 
 use std::f32::consts::TAU;
 
 use glam::{DMat4, DVec3, Vec3};
 use syspack::InstrumentPackDocument;
+
+pub(crate) use coaming::coaming_hood;
 
 use crate::cockpit_reservation::p38g_cockpit_contract;
 use crate::mesh::{
@@ -23,6 +29,8 @@ use crate::mesh::{
 use crate::stations::PANEL_BLACK;
 
 mod board;
+mod cases;
+mod coaming;
 #[cfg(test)]
 mod tests;
 
@@ -87,10 +95,20 @@ impl Opening {
     }
 }
 
-/// Every layout slot of the pinned pack as an opening.
+/// Instrument name of an empty case's opening.
+pub(crate) const EMPTY_INSTRUMENT: &str = "empty";
+
+/// Every layout slot of the pinned pack as an opening, then every empty case.
 pub(crate) fn openings() -> Vec<Opening> {
+    let empty = cases::EMPTY_CASES.iter().map(|c| Opening {
+        slot: c.slot.to_owned(),
+        instrument: EMPTY_INSTRUMENT.to_owned(),
+        centre: c.centre,
+        case_diameter_m: c.diameter_m,
+        dial_diameter_m: c.diameter_m * DIAL_FRACTION,
+    });
     let Some(pack) = p38g_instrument_pack() else {
-        return Vec::new();
+        return empty.collect();
     };
     pack.layout
         .iter()
@@ -110,6 +128,7 @@ pub(crate) fn openings() -> Vec<Opening> {
                 dial_diameter_m,
             })
         })
+        .chain(empty)
         .collect()
 }
 
@@ -124,14 +143,13 @@ pub(crate) fn panel_frame() -> DMat4 {
 
 pub(crate) fn instrument_panel_prims() -> Vec<P38MeshPrim> {
     let frame = panel_frame();
-    let panel = p38g_cockpit_contract().main_instrument_panel;
     let openings = openings();
     let holes: Vec<([f32; 2], f32)> = openings
         .iter()
         .map(|o| (o.centre, o.hole_radius()))
         .collect();
     let board = board::board_with_holes(
-        [0.5 * panel.width_m, 0.5 * panel.height_m],
+        p38g_cockpit_contract().main_instrument_panel_outline_m,
         BOARD_HALF_M,
         &holes,
     );

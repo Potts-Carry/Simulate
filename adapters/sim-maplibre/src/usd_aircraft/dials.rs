@@ -31,9 +31,10 @@ use self::atlas::AtlasBuilder;
 use self::needle::Solid;
 use super::{PartRole, PartSurface, PbrMaterial, SurfaceDetail, UsdMeshPart};
 
-/// Side of one baked face, pixels: about 13 px per millimetre of a
-/// 3-1/8 in dial, finer than a close look from the seat resolves.
-pub(crate) const FACE_PX: u32 = 1024;
+/// Side of one baked face, pixels: about 10 px per millimetre of a
+/// 3-1/8 in case, finer than a close look from the seat resolves, with a
+/// panel's sixteen dials in a 3072 px square atlas.
+pub(crate) const FACE_PX: u32 = 768;
 /// Thickness of a needle's painted sheet.
 const NEEDLE_THICKNESS_MM: f32 = 0.4;
 /// Clearance of the hub cap over the topmost needle.

@@ -10,7 +10,7 @@ use glam::Vec3;
 
 use crate::canopy_frames::canopy_frame_prims;
 use crate::cockpit_controls::cockpit_control_prims;
-use crate::instrument_panel::instrument_panel_prims;
+use crate::instrument_panel::{coaming_hood, instrument_panel_prims};
 use crate::mesh::{MeshBuilder, P38Material, P38MeshPrim, P38PartRole, fixed};
 use crate::stations::{
     ARMOR_GLASS, CHROME_OLEO, COCKPIT_GREEN, GUNMETAL, INSIGNIA_RED, LEATHER_BROWN, PANEL_BLACK,
@@ -50,8 +50,13 @@ pub struct StationBulkheadSpec {
 pub struct CockpitInteriorContract {
     /// Design pilot eye reference point `(x, y, z)` in aircraft metres.
     pub design_eyepoint_m: [f32; 3],
-    /// `FS 86` main flight & engine instrument panel frame.
+    /// `FS 86` main flight & engine instrument panel frame: its centre is the
+    /// centre of the board's bounding box, and its size that box.
     pub main_instrument_panel: PanelMountFrame,
+    /// The board's outline `[right, up]` about the panel frame's centre, m,
+    /// clockwise as the pilot sees it from the lower left: an arched crown
+    /// and a cut-out at the bottom for the control column.
+    pub main_instrument_panel_outline_m: &'static [[f32; 2]],
     /// Lynn N-3A optical reflector gunsight mount above the glare coaming.
     pub reflector_gunsight_mount: PanelMountFrame,
     /// Left side-console shelf (`x = -0.42 m`: twin throttles, RPM, mixture, feathering switches).
@@ -64,6 +69,41 @@ pub struct CockpitInteriorContract {
     /// Structural fuselage bulkheads bounding the armament, wheel well, cockpit, and radio bays.
     pub bulkheads: &'static [StationBulkheadSpec],
 }
+
+/// The P-38G-13 board's outline, measured on the surviving panel of
+/// 43-2285 (<https://aeroantique.com/products/p-38g-13-lo-lightening-instrument-panel-43-2285>)
+/// at 0.90 mm per pixel, scaled from its 3-1/8 in and 2-1/4 in cases; about
+/// 5 % uncertain for perspective. Two period Lockheed photographs of a P-38G
+/// cockpit agree with its layout
+/// (<https://commons.wikimedia.org/wiki/File:Lockheed_P-38G_cockpit_looking_in_from_left_wing_061019-F-1234P-004.jpg>).
+const P38G_PANEL_OUTLINE_M: &[[f32; 2]] = &[
+    [-0.399, -0.237],
+    [-0.399, -0.042],
+    [-0.383, -0.019],
+    [-0.320, -0.010],
+    [-0.297, 0.030],
+    [-0.270, 0.089],
+    [-0.230, 0.138],
+    [-0.167, 0.192],
+    [-0.095, 0.224],
+    [-0.022, 0.235],
+    [0.050, 0.234],
+    [0.121, 0.217],
+    [0.175, 0.188],
+    [0.230, 0.156],
+    [0.266, 0.102],
+    [0.301, 0.030],
+    [0.320, 0.003],
+    [0.383, -0.037],
+    [0.399, -0.064],
+    [0.399, -0.237],
+    [0.086, -0.237],
+    [0.076, -0.132],
+    [0.059, -0.121],
+    [-0.068, -0.121],
+    [-0.086, -0.132],
+    [-0.095, -0.237],
+];
 
 const P38G_BULKHEADS: &[StationBulkheadSpec] = &[
     StationBulkheadSpec {
@@ -112,10 +152,11 @@ pub fn p38g_cockpit_contract() -> CockpitInteriorContract {
         main_instrument_panel: PanelMountFrame {
             prim_path: "/P38g/CockpitInterior/InstrumentPanel/Board",
             center_m: [0.0, 1.22, 0.38],
-            width_m: 0.72,
-            height_m: 0.28,
+            width_m: 0.797,
+            height_m: 0.474,
             tilt_deg: 8.0,
         },
+        main_instrument_panel_outline_m: P38G_PANEL_OUTLINE_M,
         reflector_gunsight_mount: PanelMountFrame {
             prim_path: "/P38g/CockpitInterior/GunsightReflector",
             center_m: [0.0, 1.18, 0.63],
@@ -206,14 +247,13 @@ fn build_cockpit_tub_and_bulkheads(prims: &mut Vec<P38MeshPrim>) {
 
 fn build_instrument_panel_and_gunsight(prims: &mut Vec<P38MeshPrim>) {
     let mut panel = MeshBuilder::new();
-    // Anti-glare coaming hood from the panel top to the windscreen base
-    panel.cuboid(Vec3::new(-0.38, 1.14, 0.51), Vec3::new(0.38, 1.62, 0.545));
-    // Lynn N-3A optical reflector gunsight body above the coaming
+    coaming_hood(&mut panel);
+    // Lynn N-3A optical reflector gunsight body, standing on the coaming
     panel.tube(
-        Vec3::new(0.0, 1.24, 0.55),
-        Vec3::new(0.0, 1.15, 0.62),
-        0.034,
-        0.028,
+        Vec3::new(0.0, 1.25, 0.64),
+        Vec3::new(0.0, 1.17, 0.68),
+        0.030,
+        0.026,
         10,
     );
     // Aft SCR-274-N Command Set radio transmitter/receiver boxes behind FS 154

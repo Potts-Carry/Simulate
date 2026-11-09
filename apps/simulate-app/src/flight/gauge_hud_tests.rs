@@ -7,9 +7,8 @@ use std::f64::consts::TAU;
 
 use mbd_airdata::impact_pressure_from_cas_pa;
 use sim_core::{ControlInputs, InstrumentNeedles};
-use sim_indicate::{
-    AltitudeSource, DialReading, DisplayAxes, FeedConfig, FlightSample, HeadingMode, StateFeed,
-};
+use sim_indicate::PointerValues;
+use sim_indicate::{AltitudeSource, DisplayAxes, FeedConfig, FlightSample, HeadingMode, StateFeed};
 use sim_scenario::SimTimeScale;
 use sim_scenery::{AerodromeId, OsmAerodromeDiagram};
 
@@ -25,6 +24,14 @@ const ASI_INSTRUMENT_ERROR_MPH: f64 = 2.0;
 fn angle_diff_deg(a: f64, b: f64) -> f64 {
     let d = (a - b).rem_euclid(TAU).to_degrees();
     if d > 180.0 { d - 360.0 } else { d }
+}
+
+/// Every pointer at `value`, the drum at `window`.
+fn primary(value: f32, window: Option<f32>) -> PointerValues {
+    PointerValues {
+        pointers: [Some(value); 4],
+        window,
+    }
 }
 
 fn airborne_p38() -> Flight {
@@ -78,17 +85,11 @@ fn p38_needles_stand_where_their_scales_put_the_hud_airspeed_and_altitude() {
 
     // Airspeed: the long hand against the dial's own law at the HUD value.
     let asi = &dials.slot(0).expect("airspeed slot").dial;
-    let at_hud = asi.pose(&DialReading {
-        primary: Some(hud_mph as f32),
-        secondary: None,
-    });
+    let at_hud = asi.pose(&primary(hud_mph as f32, None));
     let expected = f64::from(at_hud.pointers[0].angle_rad);
     let off = angle_diff_deg(angle(0, 0), expected);
     let slope_deg_per_mph = {
-        let up = asi.pose(&DialReading {
-            primary: Some(hud_mph as f32 + 1.0),
-            secondary: None,
-        });
+        let up = asi.pose(&primary(hud_mph as f32 + 1.0, None));
         angle_diff_deg(f64::from(up.pointers[0].angle_rad), expected)
     };
     let off_mph = off / slope_deg_per_mph;
@@ -104,10 +105,7 @@ fn p38_needles_stand_where_their_scales_put_the_hud_airspeed_and_altitude() {
     let port_error_pa = impact_pressure_from_cas_pa(cas) - impact_pressure_from_cas_pa(ias);
     let port_error_ft = port_error_pa.abs() / (air.value.density_kg_m3 * 9.806_65) * M_TO_FT;
     let alt = &dials.slot(1).expect("altimeter slot").dial;
-    let at_hud = alt.pose(&DialReading {
-        primary: Some(hud_ft as f32),
-        secondary: Some(29.92),
-    });
+    let at_hud = alt.pose(&primary(hud_ft as f32, Some(29.92)));
     // Spec order, lowest first: ten-thousands, thousands, hundreds.
     for (hand, deg_per_ft) in [(2, 0.36), (1, 0.036), (0, 0.0036)] {
         let expected = f64::from(at_hud.pointers[hand].angle_rad);

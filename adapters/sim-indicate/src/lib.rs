@@ -29,8 +29,8 @@ mod volume;
 pub use air_data::{AirDataReading, AirDataSample, indicated_altitude_m, pressure_altitude_m};
 pub use clock::{age_ms, instant_ms};
 pub use dials::{
-    DialError, DialSource, EngineGauges, FaceBake, GaugeIndications, GaugeState, PANEL_ENGINES,
-    PanelDials, SlotDial, bake_face,
+    DialError, DialSource, EngineGauges, FaceBake, GaugeIndications, GaugeState, Lane, PanelDials,
+    PointerValues, SlotDial, bake_face,
 };
 pub use error::{FeedError, PanelError};
 pub use feed::{

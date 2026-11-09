@@ -64,8 +64,14 @@ fn every_p38_face_prints_its_dial_and_carries_its_needles() {
         .iter()
         .filter(|p| p.role == PartRole::DisplaySurface)
         .collect();
-    assert_eq!(faces.len(), 7);
-    for face in &faces {
+    // Sixteen pack dials and eleven empty cases.
+    assert_eq!(faces.len(), 27);
+    let printed: Vec<_> = faces
+        .iter()
+        .filter(|f| !f.prim_path.ends_with("/empty"))
+        .collect();
+    assert_eq!(printed.len(), 16);
+    for face in printed {
         let PartSurface::Display { uv_rect, glow_rgb } = face.surface else {
             panic!("{} is not printed", face.prim_path);
         };
@@ -78,17 +84,20 @@ fn every_p38_face_prints_its_dial_and_carries_its_needles() {
         let share = uv_rect[2] / cell;
         let case_m = radius_m / share * 2.0;
         assert!(
-            (case_m - 0.079_375).abs() < 2e-4 || (case_m - 0.057_15).abs() < 2e-4,
+            [0.079_375, 0.057_15, 0.076, 0.056]
+                .iter()
+                .any(|case| (case_m - case).abs() < 2e-4),
             "{} case {case_m}",
             face.prim_path
         );
     }
-    // One needle per single-pointer dial, three on the altimeter.
+    // One needle per single-pointer dial, three on the altimeter and on each
+    // engine gage unit, two on each fuel gauge.
     let needles = needles(&asset);
-    assert_eq!(needles.len(), 6 + 3);
+    assert_eq!(needles.len(), 11 + 3 + 2 * 3 + 2 * 2);
     let altimeter: Vec<_> = needles
         .iter()
-        .filter(|(_, p)| p.prim_path.contains("/flight_right/altimeter/"))
+        .filter(|(_, p)| p.prim_path.contains("/flight_altimeter/altimeter/"))
         .map(|(_, p)| p.needle_channel)
         .collect();
     let expected: Vec<_> = (0..3)
@@ -103,12 +112,12 @@ fn p38_needles_stand_between_face_and_glass_and_turn_clockwise_from_the_seat() {
     let asset = p38();
     let (index, needle) = needles(&asset)
         .into_iter()
-        .find(|(_, p)| p.prim_path.ends_with("/flight_left/airspeed/Pointer0"))
+        .find(|(_, p)| p.prim_path.ends_with("/flight_airspeed/airspeed/Pointer0"))
         .unwrap();
     let face = asset
         .parts()
         .iter()
-        .find(|p| p.prim_path == "/P38g/CockpitInterior/Instruments/flight_left/airspeed")
+        .find(|p| p.prim_path == "/P38g/CockpitInterior/Instruments/flight_airspeed/airspeed")
         .unwrap();
     let (centre, _) = face_geometry(face).unwrap();
     let face_at = face.rest_to_aircraft.transform_point3(centre.as_dvec3());

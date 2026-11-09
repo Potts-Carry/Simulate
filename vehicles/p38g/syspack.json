@@ -304,7 +304,7 @@
   ],
   "instrument_pack": {
     "id": "usaaf-1943-fighter",
-    "version": "1.0.0",
-    "manifest_sha256": "f13493fb754fb559167e9978355ffa29a784ed3e4049984fbcac59638143a49d"
+    "version": "2.0.0",
+    "manifest_sha256": "970eb17ef6bc248af1db41e28ad0192c5d1a9b74c4b1ec6ff7fd8f93a0a65713"
   }
 }

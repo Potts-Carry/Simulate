@@ -1,9 +1,14 @@
 use std::f32::consts::TAU;
 
-use indicate_instrument_analog::{DialReading, ScaleLaw};
+use indicate_instrument_analog::Lighting;
+use indicate_instrument_descriptor::DesignFrame;
+use indicate_instrument_scene::{MAX_SCENE_BYTES, SceneWriter};
 use syspack::InstrumentPackDocument;
 
-use super::{EngineGauges, GaugeIndications, PanelDials, bake_face};
+use super::{
+    DialSource, EngineGauges, GaugeIndications, Lane, PanelDials, PointerValues, SlotDial,
+    bake_face,
+};
 
 const FIGHTER: &[u8] =
     include_bytes!("../../../../instruments/usaaf-1943-fighter/instruments.json");
@@ -14,15 +19,20 @@ const KT_TO_M_S: f64 = 1_852.0 / 3_600.0;
 const MPH_TO_M_S: f64 = 0.447_04;
 const FT_TO_M: f64 = 0.3048;
 const INHG_TO_PA: f64 = 3_386.389;
+const PSI_TO_PA: f64 = 6_894.757;
+const US_GALLON_M3: f64 = 0.003_785_411_784;
 
 fn dials(pack: &[u8]) -> PanelDials {
     let pack = InstrumentPackDocument::parse(pack).unwrap();
-    let (dials, refused) = PanelDials::from_pack(&pack);
+    let (dials, refused) = PanelDials::from_pack(
+        &pack,
+        &["front_left", "front_right", "rear_left", "rear_right"],
+    );
     assert!(refused.is_empty(), "{refused:?}");
     dials
 }
 
-fn slot<'a>(dials: &'a PanelDials, name: &str) -> &'a super::SlotDial {
+fn slot<'a>(dials: &'a PanelDials, name: &str) -> &'a SlotDial {
     dials.slots().iter().find(|s| s.name == name).unwrap()
 }
 
@@ -31,56 +41,53 @@ fn wrapped_deg(rad: f32) -> f32 {
     rad.rem_euclid(TAU).to_degrees()
 }
 
+/// `dial`'s pointer values for `shown`, with no direct lane fed.
+fn values(dial: &DialSource, shown: &GaugeIndications) -> PointerValues {
+    let state = shown.resolve();
+    dial.values(&state.data, &state.beside(), |_| None)
+}
+
 #[test]
 fn every_slot_of_both_packs_makes_a_dial() {
-    assert_eq!(dials(FIGHTER).slots().len(), 7);
+    assert_eq!(dials(FIGHTER).slots().len(), 16);
     assert_eq!(dials(SIX_PACK).slots().len(), 4);
 }
 
 #[test]
 fn the_fighter_airspeed_needle_sits_on_the_packs_scale_point() {
     let dials = dials(FIGHTER);
-    let asi = &slot(&dials, "flight_left").dial;
-    let data = GaugeIndications {
-        airspeed_m_s: Some(300.0 * MPH_TO_M_S),
+    let asi = &slot(&dials, "flight_airspeed").dial;
+    let shown = GaugeIndications {
+        airspeed_m_s: Some(200.0 * MPH_TO_M_S),
         ..GaugeIndications::default()
-    }
-    .resolve();
-    let reading = asi.reading(&data.data, &data.engines());
-    assert!(
-        (reading.primary.unwrap() - 300.0).abs() < 0.05,
-        "{reading:?}"
-    );
-    let pose = asi.pose(&reading);
-    // The pack engraves 300 mph at 180 degrees from the reference mark.
-    let law = asi.physical_build().unwrap().pointers[0].unwrap().law;
-    let ScaleLaw::Piecewise { reference_deg, .. } = law else {
-        panic!("airspeed is piecewise");
     };
-    assert!((wrapped_deg(pose.pointers[0].angle_rad) - (reference_deg + 180.0)).abs() < 0.1);
+    let values = values(asi, &shown);
+    assert!(
+        (values.pointers[0].unwrap() - 200.0).abs() < 0.05,
+        "{values:?}"
+    );
+    let pose = asi.pose(&values);
+    // The pack engraves 200 mph at 206 degrees from twelve o'clock.
+    assert!((wrapped_deg(pose.pointers[0].angle_rad) - 206.0).abs() < 0.1);
     assert!(pose.pointers[0].live && !pose.flag);
 }
 
 #[test]
 fn the_altimeter_hands_turn_once_per_thousand_ten_thousand_and_hundred_thousand_feet() {
     let dials = dials(FIGHTER);
-    let alt = &slot(&dials, "flight_right").dial;
-    let data = GaugeIndications {
+    let alt = &slot(&dials, "flight_altimeter").dial;
+    let shown = GaugeIndications {
         altitude_m: Some(12_345.0 * FT_TO_M),
         altimeter_setting_hpa: Some(1_013.25),
         ..GaugeIndications::default()
-    }
-    .resolve();
-    let reading = alt.reading(&data.data, &data.engines());
+    };
+    let values = values(alt, &shown);
     assert!(
-        (reading.primary.unwrap() - 12_345.0).abs() < 0.5,
-        "{reading:?}"
+        (values.pointers[2].unwrap() - 12_345.0).abs() < 0.5,
+        "{values:?}"
     );
-    assert!(
-        (reading.secondary.unwrap() - 29.92).abs() < 0.01,
-        "{reading:?}"
-    );
-    let pose = alt.pose(&reading);
+    assert!((values.window.unwrap() - 29.92).abs() < 0.01, "{values:?}");
+    let pose = alt.pose(&values);
     // Lowest first: ten-thousands pointer, thousands hand, hundreds hand.
     let [ten_thousands, thousands, hundreds, _] = pose.pointers.map(|p| wrapped_deg(p.angle_rad));
     assert!((hundreds - 0.345 * 360.0).abs() < 0.2, "{hundreds}");
@@ -95,25 +102,16 @@ fn the_altimeter_hands_turn_once_per_thousand_ten_thousand_and_hundred_thousand_
 #[test]
 fn each_engine_gauge_reads_its_own_engine() {
     let dials = dials(FIGHTER);
-    let mut engines = [EngineGauges::default(); 4];
-    engines[0] = EngineGauges {
-        manifold_pressure_pa: Some(30.0 * INHG_TO_PA),
-        rpm: Some(2_000.0),
+    let gauges = |inhg: f64, rpm: f64| EngineGauges {
+        manifold_pressure_pa: Some(inhg * INHG_TO_PA),
+        rpm: Some(rpm),
+        ..EngineGauges::default()
     };
-    engines[1] = EngineGauges {
-        manifold_pressure_pa: Some(45.0 * INHG_TO_PA),
-        rpm: Some(3_000.0),
-    };
-    let data = GaugeIndications {
-        engines,
-        engine_count: 2,
+    let shown = GaugeIndications {
+        engines: vec![gauges(30.0, 2_000.0), gauges(45.0, 3_000.0)],
         ..GaugeIndications::default()
-    }
-    .resolve();
-    let read = |name: &str| {
-        let dial = &slot(&dials, name).dial;
-        dial.reading(&data.data, &data.engines()).primary.unwrap()
     };
+    let read = |name: &str| values(&slot(&dials, name).dial, &shown).pointers[0].unwrap();
     assert!((read("engine_mp_left") - 30.0).abs() < 0.01);
     assert!((read("engine_mp_right") - 45.0).abs() < 0.01);
     assert!((read("engine_rpm_left") - 2_000.0).abs() < 0.5);
@@ -121,53 +119,125 @@ fn each_engine_gauge_reads_its_own_engine() {
 }
 
 #[test]
-fn a_dial_without_input_parks_and_flags() {
-    let dials = dials(SIX_PACK);
-    let asi = &slot(&dials, "top_left").dial;
-    let pose = asi.pose(&DialReading::default());
-    assert!(pose.flag && !pose.pointers[0].live);
-    let state = GaugeIndications {
-        airspeed_m_s: Some(100.0 * KT_TO_M_S),
+fn an_engine_gage_unit_reads_three_engine_lanes_each_on_its_own_sub_dial() {
+    let dials = dials(FIGHTER);
+    let unit = &slot(&dials, "engine_gage_left").dial;
+    assert!(unit.lanes().all(|lane| matches!(lane, Lane::State(_))));
+    let shown = GaugeIndications {
+        engines: vec![EngineGauges {
+            oil_temperature_k: Some(273.15 + 50.0),
+            oil_pressure_pa: Some(100.0 * PSI_TO_PA),
+            fuel_pressure_pa: Some(12.5 * PSI_TO_PA),
+            ..EngineGauges::default()
+        }],
         ..GaugeIndications::default()
-    }
-    .resolve();
-    let kt = asi.reading(&state.data, &state.engines());
-    assert!((kt.primary.unwrap() - 100.0).abs() < 0.05);
+    };
+    let values = values(unit, &shown);
+    let pose = unit.pose(&values);
+    // Each scale's midpoint: oil temperature at twelve on its upper arc, oil
+    // pressure at nine o'clock on the left, fuel pressure at three on the right.
+    let deg = pose.pointers.map(|p| wrapped_deg(p.angle_rad));
+    assert!(
+        deg[0].abs() < 0.1 || (deg[0] - 360.0).abs() < 0.1,
+        "{deg:?}"
+    );
+    assert!((deg[1] - 270.0).abs() < 0.1, "{deg:?}");
+    assert!((deg[2] - 90.0).abs() < 0.1, "{deg:?}");
+    assert!(!pose.flag);
+    let build = unit.physical_build().unwrap();
+    let pivots: Vec<[f32; 2]> = build
+        .pointers
+        .iter()
+        .flatten()
+        .map(|p| p.pivot_mm)
+        .collect();
+    assert_eq!(pivots.len(), 3);
+    assert!(pivots[1][0] < 0.0 && pivots[2][0] > 0.0 && pivots[0][1] < 0.0);
+    // The engine on the other side of the panel is not this one's.
+    let right = &slot(&dials, "engine_gage_right").dial;
+    assert!(
+        right
+            .pose(&super::DialSource::values(
+                right,
+                &shown.resolve().data,
+                &shown.resolve().beside(),
+                |_| None
+            ))
+            .flag
+    );
 }
 
 #[test]
-fn the_face_bakes_with_luminous_paint_marked_in_alpha() {
+fn a_dual_fuel_gauge_reads_its_two_tanks() {
     let dials = dials(FIGHTER);
-    let asi = &slot(&dials, "flight_left").dial;
+    let fuel = &slot(&dials, "fuel_front").dial;
+    let shown = GaugeIndications {
+        tanks_m3: vec![
+            Some(90.0 * US_GALLON_M3),
+            Some(45.0 * US_GALLON_M3),
+            None,
+            None,
+        ],
+        ..GaugeIndications::default()
+    };
+    let pose = fuel.pose(&values(fuel, &shown));
+    let [left, right, ..] = pose.pointers.map(|p| p.angle_rad.to_degrees());
+    // Full is 240 degrees past the -120 degree reference, half 120 degrees.
+    assert!(
+        (left - 120.0).abs() < 0.2 && right.abs() < 0.2,
+        "{left} {right}"
+    );
+    // The rear gauge's tanks report nothing, so its pointers park.
+    let rear = &slot(&dials, "fuel_rear").dial;
+    assert!(rear.pose(&values(rear, &shown)).flag);
+}
+
+#[test]
+fn a_dial_without_input_parks_and_flags() {
+    let dials = dials(SIX_PACK);
+    let asi = &slot(&dials, "top_left").dial;
+    let pose = asi.pose(&PointerValues::default());
+    assert!(pose.flag && !pose.pointers[0].live);
+    let kt = values(
+        asi,
+        &GaugeIndications {
+            airspeed_m_s: Some(100.0 * KT_TO_M_S),
+            ..GaugeIndications::default()
+        },
+    );
+    assert!((kt.pointers[0].unwrap() - 100.0).abs() < 0.05);
+}
+
+#[test]
+fn every_fighter_face_bakes_with_luminous_paint_marked_in_alpha() {
+    let dials = dials(FIGHTER);
     let side = 256;
-    let face = bake_face(asi, side).unwrap();
-    assert_eq!(face.rgba.len(), (side * side * 4) as usize);
-    let glowing = face.rgba.chunks(4).filter(|px| px[3] > 128).count();
-    assert!(glowing > 200, "{glowing} luminous pixels");
-    // The centre of the face carries no paint at all.
+    for slot in dials.slots() {
+        let face = bake_face(&slot.dial, side).unwrap();
+        assert_eq!(face.rgba.len(), (side * side * 4) as usize);
+        let glowing = face.rgba.chunks(4).filter(|px| px[3] > 128).count();
+        assert!(glowing > 100, "{}: {glowing} luminous pixels", slot.name);
+    }
+    let asi = bake_face(&slot(&dials, "flight_airspeed").dial, side).unwrap();
+    // The centre of the airspeed face carries no paint at all.
     let centre = ((side / 2) * side + side / 2) as usize * 4;
-    assert_eq!(face.rgba[centre + 3], 0);
+    assert_eq!(asi.rgba[centre + 3], 0);
 }
 
 #[test]
 fn the_same_dial_draws_whole_for_a_flat_panel() {
-    use indicate_instrument_analog::Lighting;
-    use indicate_instrument_descriptor::DesignFrame;
-    use indicate_instrument_scene::{MAX_SCENE_BYTES, SceneWriter};
-
     let dials = dials(FIGHTER);
-    let alt = &slot(&dials, "flight_right").dial;
-    let pose = alt.pose(&DialReading {
-        primary: Some(5_000.0),
-        secondary: Some(29.92),
-    });
+    let unit = &slot(&dials, "engine_gage_right").dial;
+    let mut values = PointerValues::default();
+    values.pointers[..3].copy_from_slice(&[Some(70.0), Some(65.0), Some(16.0)]);
+    let pose = unit.pose(&values);
     let mut scene = vec![0_u8; MAX_SCENE_BYTES];
     let mut writer = SceneWriter::new(&mut scene).unwrap();
     let frame = DesignFrame {
         width: 240.0,
         height: 240.0,
     };
-    alt.draw_dial(&pose, Lighting::Day, frame, &mut writer)
+    unit.draw_dial(&pose, Lighting::Day, frame, &mut writer)
         .unwrap();
     assert!(writer.finish() > 0);
 }

@@ -12,12 +12,14 @@
 mod bake;
 mod convert;
 mod house;
+mod indications;
 mod panel;
 mod source;
 
 pub use bake::{FaceBake, bake_face};
-pub use panel::{EngineGauges, GaugeIndications, GaugeState, PANEL_ENGINES, PanelDials, SlotDial};
-pub use source::DialSource;
+pub use indications::{EngineGauges, GaugeIndications, GaugeState};
+pub use panel::{PanelDials, SlotDial};
+pub use source::{DialSource, Lane, PointerValues};
 
 #[cfg(test)]
 mod tests;
@@ -28,14 +30,6 @@ use thiserror::Error;
 /// Why an instrument of a pack does not become a dial.
 #[derive(Debug, Error, PartialEq)]
 pub enum DialError {
-    /// Indicate has no state lane for what the instrument reads.
-    #[error("instrument {instrument} reads {source_name}, which no Indicate dial input carries")]
-    UnsupportedSource {
-        /// The pack instrument.
-        instrument: String,
-        /// Its `source` binding.
-        source_name: String,
-    },
     /// The converted dial cannot place its values.
     #[error("instrument {instrument} does not make a usable dial")]
     Spec {

@@ -346,11 +346,11 @@ fn p38g_instrument_faces_are_display_surfaces_the_pilot_sees() {
         .filter(|(_, p)| p.role == PartRole::DisplaySurface)
         .map(|(i, _)| i)
         .collect();
-    assert_eq!(faces.len(), 7);
+    assert_eq!(faces.len(), 27);
     assert!(
         p38.parts()
             .iter()
-            .any(|p| p.prim_path == "/P38g/CockpitInterior/Instruments/flight_left/airspeed")
+            .any(|p| p.prim_path == "/P38g/CockpitInterior/Instruments/flight_airspeed/airspeed")
     );
     for camera in [SlotCameraRole::PilotEye, SlotCameraRole::External] {
         let draws = p38.evaluate_draws(&AirframeArticulation::default(), camera);
