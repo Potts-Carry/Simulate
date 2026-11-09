@@ -3,7 +3,8 @@
 //! [`StateFeed`] turns a [`FlightSample`] into Indicate's `AircraftState` and
 //! its tagged binary frames; [`SourceMonitor`] offers the Apollo PGNS and AGS
 //! attitudes to Indicate's own comparator, which alone picks what is displayed;
-//! [`render_pfd`], [`render_hsi`], and [`render_hud`] rasterize the resolved
+//! [`PanelDials`] draws an instrument pack's round dials with Indicate's
+//! analog set. [`render_pfd`], [`render_hsi`], and [`render_hud`] rasterize the resolved
 //! panels into caller buffers. [`VectorHudPanel`] and [`tessellate_scene_cmds`]
 //! instead tessellate scenes into anti-aliased triangles for `sim-render`'s
 //! `VectorScenePass` at the display's physical resolution.
@@ -16,6 +17,7 @@
 
 mod air_data;
 mod clock;
+mod dials;
 mod error;
 mod feed;
 pub mod frames;
@@ -26,6 +28,10 @@ mod volume;
 
 pub use air_data::{AirDataReading, AirDataSample, indicated_altitude_m, pressure_altitude_m};
 pub use clock::{age_ms, instant_ms};
+pub use dials::{
+    DialError, DialSource, EngineGauges, FaceBake, GaugeIndications, GaugeState, PANEL_ENGINES,
+    PanelDials, SlotDial, bake_face,
+};
 pub use error::{FeedError, PanelError};
 pub use feed::{
     AltitudeSource, AutopilotModeSummary, FeedConfig, FlightSample, HeadingMode,
@@ -33,6 +39,9 @@ pub use feed::{
     decode_frame, encode_frame,
 };
 pub use frames::{DisplayAxes, LocalLevel};
+pub use indicate_instrument_analog::{
+    DialPose, DialReading, Lighting, PhysicalBuild, PointerBuild,
+};
 pub use indicate_instrument_descriptor::{decode_v_speeds_payload, encode_v_speeds_payload};
 pub use indicate_instrument_feeder::{
     CLOCK_HOST_MONOTONIC, ROLE_NAVIGATION_SOLUTION, RawStamp,

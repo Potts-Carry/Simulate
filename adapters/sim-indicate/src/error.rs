@@ -118,6 +118,13 @@ pub enum PanelError {
         #[source]
         source: InteractionError,
     },
+    /// An analog dial refused to draw its face or overflowed its buffer.
+    #[error("analog dial face draw failed: {source}")]
+    DialDraw {
+        /// Indicate's reason.
+        #[source]
+        source: InstrumentDrawError,
+    },
     /// A scene could not be tessellated into anti-aliased vector geometry.
     #[error("vector tessellation failed: {source}")]
     VectorScene {

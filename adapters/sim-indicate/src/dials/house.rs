@@ -1,0 +1,94 @@
+//! The house style: Indicate's built-in gauge of the same kind, which gives
+//! a converted dial whatever its pack does not print.
+
+use indicate_instrument_analog::{
+    AIRSPEED_KT, AIRSPEED_MPH, ALTIMETER, AnalogDialSpec, MANIFOLD_PRESSURE, MarkArc, MarkColour,
+    Radial, ScaleLaw, ScaleRing, TACHOMETER, TickSet, VERTICAL_SPEED,
+};
+use syspack::{DialUnitSpec, InstrumentKindSpec};
+
+/// The share of the case diameter the dial face shows inside its bezel,
+/// where the pack does not give the face's diameter. The P-38G's mounting
+/// stack bores its bezels to the same share.
+pub(super) const FACE_SHARE_OF_CASE: f64 = 0.86;
+
+/// Built-in gauge of the same kind as `kind`.
+pub(super) fn template(kind: &InstrumentKindSpec) -> &'static AnalogDialSpec<'static> {
+    match kind {
+        InstrumentKindSpec::Airspeed {
+            units: DialUnitSpec::Knots,
+            ..
+        } => &AIRSPEED_KT,
+        InstrumentKindSpec::Airspeed { .. } => &AIRSPEED_MPH,
+        InstrumentKindSpec::Altimeter { .. } => &ALTIMETER,
+        InstrumentKindSpec::VerticalSpeed { .. } => &VERTICAL_SPEED,
+        InstrumentKindSpec::PressureGauge { .. } => &MANIFOLD_PRESSURE,
+        InstrumentKindSpec::Tachometer { .. } => &TACHOMETER,
+    }
+}
+
+/// The main ring of `template`.
+pub(super) fn ring(template: &AnalogDialSpec<'static>) -> Option<&'static ScaleRing<'static>> {
+    template.rings.first()
+}
+
+/// Where `template`'s scale zero sits, degrees clockwise from twelve.
+pub(super) fn reference_deg(template: &AnalogDialSpec<'static>) -> f32 {
+    match ring(template).map(|ring| ring.law) {
+        Some(ScaleLaw::Piecewise { reference_deg, .. } | ScaleLaw::Turns { reference_deg, .. }) => {
+            reference_deg
+        }
+        None => 0.0,
+    }
+}
+
+const MINOR: TickSet = TickSet {
+    from: 0.0,
+    to: 0.0,
+    every: 1.0,
+    inner: 0.89,
+    outer: 0.97,
+    width: 0.012,
+};
+const MAJOR: TickSet = TickSet {
+    inner: 0.80,
+    width: 0.024,
+    ..MINOR
+};
+
+/// The minor and major graduation geometry of `template`: its first and
+/// last tick runs.
+pub(super) fn tick_geometry(template: &AnalogDialSpec<'static>) -> (TickSet, TickSet) {
+    let ticks = ring(template).map_or(&[][..], |ring| ring.ticks);
+    (
+        ticks.first().copied().unwrap_or(MINOR),
+        ticks.last().copied().unwrap_or(MAJOR),
+    )
+}
+
+/// The band an arc occupies, `[inner, outer]` of the ring radius.
+pub(super) fn arc_band(template: &AnalogDialSpec<'static>) -> [f32; 2] {
+    ring(template)
+        .and_then(|ring| ring.arcs.first())
+        .map_or([0.86, 0.95], |arc: &MarkArc| [arc.inner, arc.outer])
+}
+
+/// A radial line's `[inner, outer, width]`.
+pub(super) fn radial_geometry(template: &AnalogDialSpec<'static>) -> [f32; 3] {
+    ring(template)
+        .and_then(|ring| ring.radials.first())
+        .map_or([0.78, 0.98, 0.03], |radial: &Radial| {
+            [radial.inner, radial.outer, radial.width]
+        })
+}
+
+/// Indicate's colour for a pack marking colour.
+pub(super) fn mark_colour(colour: syspack::MarkingColour) -> MarkColour {
+    match colour {
+        syspack::MarkingColour::White => MarkColour::White,
+        syspack::MarkingColour::Green => MarkColour::Green,
+        syspack::MarkingColour::Yellow => MarkColour::Yellow,
+        syspack::MarkingColour::Red => MarkColour::Red,
+        syspack::MarkingColour::Blue => MarkColour::Blue,
+    }
+}
