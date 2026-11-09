@@ -43,7 +43,7 @@ pub use package::{
     P38BlueprintCalibrationReport, P38UsdError, p38g_mesh_prims, p38g_package_source, p38g_usda,
     verify_p38g_three_view_and_stations,
 };
-pub use skin::{P38Skin, SkinPaint, SkinQuery};
+pub use skin::{P38Skin, P38SkinError, SkinPaint, SkinQuery};
 pub use stations::{
     AILERON_END_X, BOOM_STATIONS, BOOM_X, ELEVATOR_HINGE_Y, FIN_PROFILE, GONDOLA_STATIONS, HTAIL_Z,
     OVERALL_HEIGHT_M, OVERALL_LENGTH_M, OVERALL_SPAN_M, PROP_HUB_Y, PROP_HUB_Z, PROP_RADIUS_M,

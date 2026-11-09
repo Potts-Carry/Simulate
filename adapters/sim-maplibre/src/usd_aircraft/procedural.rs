@@ -45,7 +45,9 @@ impl UsdAircraftAsset {
     /// Indicate's dials of the pack the panel is built for.
     pub fn p38g() -> Result<Self, MapAdapterError> {
         let prims = sim_p38g::p38g_mesh_prims();
-        let skin = sim_p38g::P38Skin::new(&prims);
+        let skin = sim_p38g::P38Skin::new(&prims).map_err(|err| MapAdapterError::OpenUsd {
+            detail: format!("P-38G skin: {err}"),
+        })?;
         let mut parts: Vec<UsdMeshPart> = prims
             .into_iter()
             .map(|prim| UsdMeshPart {
