@@ -391,6 +391,21 @@ impl MeshBuilder {
         }
     }
 
+    /// A flat quad at `centre` spanning `right` and `up` half-extents, facing
+    /// `right × up`, its `uv` running `0..1` left to right and top to bottom.
+    pub(crate) fn label_quad(&mut self, centre: Vec3, right: Vec3, up: Vec3) {
+        let normal = right.cross(up);
+        let corners = [
+            (centre - right + up, Vec2::new(0.0, 0.0)),
+            (centre + right + up, Vec2::new(1.0, 0.0)),
+            (centre + right - up, Vec2::new(1.0, 1.0)),
+            (centre - right - up, Vec2::new(0.0, 1.0)),
+        ];
+        let [a, b, c, d] = corners.map(|(p, uv)| self.push_vertex(p, normal, uv));
+        self.push_oriented([a, b, c], normal);
+        self.push_oriented([a, c, d], normal);
+    }
+
     /// A box at `centre` with half-extent vectors `u`, `v`, `w` along its own
     /// (orthogonal) edges, for plates set at an angle.
     pub(crate) fn slab(&mut self, centre: Vec3, u: Vec3, v: Vec3, w: Vec3) {

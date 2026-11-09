@@ -18,11 +18,13 @@ mod atlas;
 mod card;
 mod drum;
 mod needle;
+mod placard;
 mod tape;
 #[cfg(test)]
 mod tests;
 
 pub use atlas::DisplayAtlas;
+pub(crate) use placard::Placards;
 
 use glam::{DMat4, Vec2, Vec3};
 use indicate_instrument_scene::Rgba8;
@@ -107,6 +109,7 @@ pub(super) fn attach(
     parts: &mut Vec<UsdMeshPart>,
     dials: &PanelDials,
     lettering: &FaceTable<'_>,
+    placards: &Placards,
 ) -> Option<DisplayAtlas> {
     let faces: Vec<(usize, &SlotDial)> = parts
         .iter()
@@ -133,7 +136,8 @@ pub(super) fn attach(
             })
         })
         .collect();
-    let cells = faces.len() + strips.iter().flatten().count() + 1;
+    let lettered = placard::bake(parts, placards, lettering);
+    let cells = faces.len() + strips.iter().flatten().count() + lettered.len() + 1;
     let mut atlas = AtlasBuilder::new(u32::try_from(cells).ok()?, FACE_PX);
     let mut cell = 0_u32..;
     let flag = bake_off_flag(FLAG_PX[0], FLAG_PX[1])
@@ -166,6 +170,7 @@ pub(super) fn attach(
         moving.extend(needle_parts(part, slot));
         moving.extend(window_and_flag(part, slot, strip, flag));
     }
+    placard::apply(parts, &mut atlas, &mut cell, lettered);
     parts.extend(moving);
     let atlas = atlas.finish();
     tracing::info!(

@@ -103,7 +103,12 @@ impl UsdAircraftAsset {
             tracing::warn!(error = %err, "P-38G dials fall back to the reference face");
             Vec::new()
         });
-        let atlas = super::dials::attach(&mut parts, &dials, &FaceTable::new(&faces));
+        let face = pack
+            .as_ref()
+            .and_then(|pack| pack.typefaces.first())
+            .map(|pin| pin.id.as_str());
+        let placards = p38_placards(face, &dials);
+        let atlas = super::dials::attach(&mut parts, &dials, &FaceTable::new(&faces), &placards);
         let mut asset = assemble("p38g", parts)?;
         asset.display_atlas = atlas.map(Arc::new);
         asset.uv_flood_lamp_m =
@@ -115,6 +120,26 @@ impl UsdAircraftAsset {
     /// four landing legs with footpads (origin on the footpad contact plane).
     pub fn lunar_lander() -> Result<Self, MapAdapterError> {
         assemble("lunar_lander", lunar_lander::parts())
+    }
+}
+
+/// The P-38G's placards, lettered in `face` (the pack's first pinned
+/// typeface) in its unstyled slot.
+fn p38_placards(face: Option<&str>, dials: &PanelDials) -> super::dials::Placards {
+    let slot = face
+        .and_then(|face| dials.lettering().plain_slot(face))
+        .unwrap_or_default();
+    super::dials::Placards {
+        plates: sim_p38g::p38g_placards()
+            .into_iter()
+            .map(|p| {
+                (
+                    format!("/P38g/CockpitInterior/Placards/{}", p.name),
+                    p.text.to_owned(),
+                )
+            })
+            .collect(),
+        slot,
     }
 }
 

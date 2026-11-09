@@ -14,8 +14,11 @@ use crate::stations::interpolate_gondola;
 
 mod fittings;
 mod pilot;
+mod placards;
 mod seat;
 mod walls;
+
+pub use placards::{P38Placard, p38g_placards};
 
 /// Inner face of the side walls beside the seat, m.
 const WALL_X: f32 = 0.45;
@@ -39,16 +42,17 @@ fn sill_z(y: f32) -> f32 {
 const CRACKLE_BLACK: P38Material = mat([0.04, 0.04, 0.042], 0.1, 0.7);
 /// Bare aluminium where boots, sleeves and hands have worn the paint away.
 const WORN_ALUMINIUM: P38Material = mat([0.17, 0.17, 0.16], 0.3, 0.7);
-/// Data and instruction placards: black-painted plates; their lettering is not drawn.
+/// Data and instruction placards: black-painted plates, lettered by the renderer.
 const PLACARD_BLACK: P38Material = mat([0.03, 0.03, 0.03], 0.3, 0.5);
 /// Cadmium-plated hardware.
-const CADMIUM: P38Material = mat([0.40, 0.40, 0.38], 0.85, 0.45);
+const CADMIUM: P38Material = mat([0.30, 0.30, 0.29], 0.8, 0.5);
 
 pub(crate) fn cabin_prims() -> Vec<P38MeshPrim> {
     let mut prims = walls::prims();
     prims.extend(seat::prims());
     prims.extend(fittings::prims());
     prims.extend(pilot::prims());
+    prims.extend(placards::prims());
     prims
 }
 

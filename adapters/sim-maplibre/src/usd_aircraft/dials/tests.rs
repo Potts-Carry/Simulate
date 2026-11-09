@@ -62,7 +62,7 @@ fn every_p38_face_prints_its_dial_and_carries_its_needles() {
     let faces: Vec<&UsdMeshPart> = asset
         .parts()
         .iter()
-        .filter(|p| p.role == PartRole::DisplaySurface)
+        .filter(|p| p.role == PartRole::DisplaySurface && p.prim_path.contains("/Instruments/"))
         .collect();
     // Sixteen pack dials, six of Indicate's own and five empty cases.
     assert_eq!(faces.len(), 27);
@@ -292,5 +292,24 @@ fn cards_tapes_and_overlays_stand_in_front_of_their_faces() {
         "/turn_and_bank/turn_and_bank/Overlay0/",
     ] {
         assert_eq!(card(path).1.role, PartRole::CabinInterior);
+    }
+}
+
+/// Every placard whose wording the photographs show is printed on its plate.
+#[test]
+fn sourced_placards_are_lettered_on_their_plates() {
+    let asset = p38();
+    let placards: Vec<&UsdMeshPart> = asset
+        .parts()
+        .iter()
+        .filter(|p| p.prim_path.starts_with("/P38g/CockpitInterior/Placards/"))
+        .collect();
+    assert_eq!(placards.len(), sim_p38g::p38g_placards().len());
+    for plate in placards {
+        let PartSurface::Display { uv_rect, .. } = plate.surface else {
+            panic!("{} is not lettered", plate.prim_path);
+        };
+        // A long plate keeps its proportions in the atlas.
+        assert!(uv_rect[2] > uv_rect[3], "{} {uv_rect:?}", plate.prim_path);
     }
 }

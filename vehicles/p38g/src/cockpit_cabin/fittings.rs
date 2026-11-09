@@ -8,7 +8,7 @@
 
 use glam::Vec3;
 
-use super::{CADMIUM, CRACKLE_BLACK, PLACARD_BLACK, sill_z, wall_x};
+use super::{CADMIUM, CRACKLE_BLACK, sill_z, wall_x};
 use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, fixed};
 use crate::stations::INSIGNIA_RED;
 
@@ -34,12 +34,6 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
             interior,
             CRACKLE_BLACK,
             spotlight(),
-        ),
-        fixed(
-            "/P38g/CockpitInterior/Placards",
-            interior,
-            PLACARD_BLACK,
-            placards(),
         ),
         fixed(
             "/P38g/CockpitInterior/FeatherSwitches",
@@ -164,27 +158,6 @@ fn spotlight() -> MeshBuilder {
         0.013,
         0.013,
         10,
-    );
-    mesh
-}
-
-/// Placards beside the heat knobs (`GUN HEAT` left, `COCKPIT HEAT` right) and on
-/// the surface control lock.
-fn placards() -> MeshBuilder {
-    let mut mesh = MeshBuilder::new();
-    for side in [-1.0_f32, 1.0] {
-        let wall = side * wall_x(1.27);
-        let x = wall - side * 0.002;
-        mesh.cuboid(
-            Vec3::new(x.min(wall), 1.24, 0.33),
-            Vec3::new(x.max(wall), 1.31, 0.35),
-        );
-    }
-    // Along the lock bar's inboard face.
-    let (lock_x, lock_z) = (wall_x(-0.05) - 0.025, sill_z(-0.05) - 0.035);
-    mesh.cuboid(
-        Vec3::new(lock_x - 0.016, 0.30, lock_z - 0.008),
-        Vec3::new(lock_x - 0.0125, 0.55, lock_z + 0.008),
     );
     mesh
 }

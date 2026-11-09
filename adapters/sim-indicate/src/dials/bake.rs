@@ -173,6 +173,47 @@ pub fn bake_drum_strip(
     .map(Some)
 }
 
+/// A placard reading `text`, `width` x `height` pixels: white letters a
+/// half the plate's height tall, centred on black, lettered in `slot` of
+/// `faces`. Placards do not glow.
+pub fn bake_placard(
+    text: &str,
+    width: u32,
+    height: u32,
+    faces: &FaceTable<'_>,
+    slot: indicate_instrument_scene::FaceSlot,
+) -> Result<FaceBake, PanelError> {
+    bake(width, height, faces, |mode, w| {
+        let draw = |w: &mut SceneWriter<'_>| -> Result<(), SceneError> {
+            let (ground, ink) = match mode {
+                FacePaint::Printed => (
+                    indicate_instrument_scene::Rgba8::rgb(14, 14, 14),
+                    indicate_instrument_scene::Rgba8::rgb(222, 220, 210),
+                ),
+                FacePaint::GlowMask => (
+                    indicate_instrument_scene::Rgba8::rgb(0, 0, 0),
+                    indicate_instrument_scene::Rgba8::rgb(0, 0, 0),
+                ),
+            };
+            w.begin_layer(LayerId::Background)?;
+            w.fill_color(ground)?;
+            w.rect(PaintMode::Fill, 0.0, 0.0, width as f32, height as f32)?;
+            w.font(slot)?;
+            w.fill_color(ink)?;
+            let size = height as f32 * 0.5;
+            w.text(
+                width as f32 * 0.5,
+                height as f32 * 0.5,
+                size,
+                Anchor::CENTER,
+                text,
+            )?;
+            w.end_layer(LayerId::Background)
+        };
+        draw(w).map_err(PanelDrawError::from)
+    })
+}
+
 /// The red failure flag reading [`OFF_FLAG_TEXT`], `width` x `height` pixels,
 /// in Indicate's proportions: the text's height a 1.6th of the flag's.
 pub fn bake_off_flag(width: u32, height: u32) -> Result<FaceBake, PanelError> {

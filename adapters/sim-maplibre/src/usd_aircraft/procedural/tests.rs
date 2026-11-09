@@ -346,7 +346,8 @@ fn p38g_instrument_faces_are_display_surfaces_the_pilot_sees() {
         .filter(|(_, p)| p.role == PartRole::DisplaySurface)
         .map(|(i, _)| i)
         .collect();
-    assert_eq!(faces.len(), 27);
+    // Twenty-seven instrument faces and five lettered placards.
+    assert_eq!(faces.len(), 27 + 5);
     assert!(
         p38.parts()
             .iter()

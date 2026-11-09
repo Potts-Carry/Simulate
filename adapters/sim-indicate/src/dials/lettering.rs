@@ -29,6 +29,20 @@ impl PanelLettering {
         u8::try_from(index + 1).map_or(FaceSlot::DEFAULT, FaceSlot)
     }
 
+    /// The slot lettering `face` in its plain style, if any dial of the panel
+    /// uses it so: what a placard in the panel's face is lettered in.
+    #[must_use]
+    pub fn plain_slot(&self, face: &str) -> Option<FaceSlot> {
+        let index = self.styles.iter().position(|s| {
+            s.face == face
+                && s.condense.is_none()
+                && s.pen.is_none()
+                && s.slant.is_none()
+                && s.alternates.is_empty()
+        })?;
+        u8::try_from(index + 1).ok().map(FaceSlot)
+    }
+
     /// The faces to bind, slot by slot from slot 0: each style lettered in
     /// the parsed typeface its spec names from `typefaces`, by pack id.
     pub fn faces<'a>(
