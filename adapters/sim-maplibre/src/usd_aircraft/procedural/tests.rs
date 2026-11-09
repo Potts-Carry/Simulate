@@ -141,7 +141,6 @@ fn p38g_retracted_gear_stows_struts_wheels_and_landing_lights() {
     let up = p38.evaluate_draws(
         &AirframeArticulation {
             gear_pos_norm: 0.0,
-            landing_light_norm: 0.0,
             ..AirframeArticulation::default()
         },
         SlotCameraRole::External,

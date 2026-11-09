@@ -268,9 +268,9 @@ impl UsdAircraftAsset {
             }
             let engine_idx = usize::from(part.prim_path.contains("PropRight"));
             let prop_vis = articulation.propeller_visual_for_engine(engine_idx, 1.0 / 60.0);
-            let beacon_emissive = (0.15 + 2.55 * articulation.beacon_flash_norm) as f32;
+            let beacon_emissive = (0.15 + 2.55 * articulation.lights.beacon_flash_norm) as f32;
             let land_emissive =
-                (0.08 + 3.20 * articulation.landing_light_norm.clamp(0.0, 1.0)) as f32;
+                (0.08 + 3.20 * articulation.lights.landing_light_norm.clamp(0.0, 1.0)) as f32;
             let (opacity, emissive_scale, is_prop_disc) = match part.role {
                 PartRole::PropellerBlades => (prop_vis.blade_opacity, 1.0, false),
                 PartRole::PropellerDisc => (prop_vis.disc_opacity, 1.0, true),
@@ -433,17 +433,17 @@ fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation) -> DMat4 {
 fn propeller_joint_matrix(part: &UsdMeshPart, art: &AirframeArticulation) -> DMat4 {
     let r = part.prim_path.contains("PropRight");
     let s = if r {
-        art.propeller_sense_right
+        art.propeller_right.sense
     } else {
         art.propeller_sense
     };
     let ph = if r {
-        art.propeller_phase_right_rad
+        art.propeller_right.phase_rad
     } else {
         art.propeller_phase_rad
     };
     let deg = if r {
-        art.propeller_blade_angle_right_deg
+        art.propeller_right.blade_angle_deg
     } else {
         art.propeller_blade_angle_deg
     };

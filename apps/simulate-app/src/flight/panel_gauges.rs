@@ -40,12 +40,12 @@ impl GaugeInputs {
             let sensed = total_pa - impact_pressure_from_cas_pa(air.indicated_airspeed_m_s());
             Some([total_pa, sensed])
         });
-        let right = art.engine_right_gauges;
+        let [left, right] = art.gauges.engines;
         Self {
             pitot_static_pa,
             altimeter_setting_hpa: air.and_then(|air| air.altimeter_setting_hpa),
-            manifold_pressure_pa: [art.manifold_pressure_pa, right.manifold_pressure_pa],
-            engine_rpm: [art.engine_rpm, right.engine_rpm],
+            manifold_pressure_pa: [left.manifold_pressure_pa, right.manifold_pressure_pa],
+            engine_rpm: [art.engine_rpm, right.rpm],
         }
     }
 }
