@@ -44,7 +44,9 @@ impl UsdAircraftAsset {
     /// standalone `sim-p38g` vehicle crate (`vehicles/p38g`), its instrument panel faced with
     /// Indicate's dials of the pack the panel is built for.
     pub fn p38g() -> Result<Self, MapAdapterError> {
-        let mut parts: Vec<UsdMeshPart> = sim_p38g::p38g_mesh_prims()
+        let prims = sim_p38g::p38g_mesh_prims();
+        let skin = sim_p38g::P38Skin::new(&prims);
+        let mut parts: Vec<UsdMeshPart> = prims
             .into_iter()
             .map(|prim| UsdMeshPart {
                 detail: p38_finish::detail(&prim.prim_path),
@@ -111,6 +113,11 @@ impl UsdAircraftAsset {
         let placards = p38_placards(face, &dials);
         let atlas = super::dials::attach(&mut parts, &dials, &FaceTable::new(&faces), &placards);
         let mut asset = assemble("p38g", parts)?;
+        let source = p38_finish::P38SkinSource {
+            skin,
+            paths: asset.parts.iter().map(|p| p.prim_path.clone()).collect(),
+        };
+        asset.bake_skin(p38_finish::SKIN_LAYOUT, &source, p38_finish::skinned);
         asset.display_atlas = atlas.map(Arc::new);
         asset.uv_flood_lamp_m =
             Some(glam::Vec3::from_array(sim_p38g::p38g_uv_flood_lamp_m()).as_dvec3());
