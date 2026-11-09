@@ -90,7 +90,15 @@ pub(super) fn shot_error(e: &dyn std::fmt::Display) -> AppSimError {
 fn pose_aircraft(h: &mut VerifyHarness, photo: &Photo) -> Result<(), AppSimError> {
     if let Some(diag) = h.rig.supervisor().diagram(AerodromeId::NewarkKewr).cloned() {
         h.flight
-            .spawn_at_aerodrome(&diag, 0, SpawnMode::ShortFinal)?;
+            .spawn_at_aerodrome(
+                &diag,
+                0,
+                if photo.airborne {
+                    SpawnMode::ShortFinal
+                } else {
+                    SpawnMode::Threshold
+                },
+            )?;
     }
     let (gear_down, stopped) = (photo.gear_down, !photo.airborne);
     h.flight.update_system_controls(|sys| {
