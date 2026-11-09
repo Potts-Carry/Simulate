@@ -1,0 +1,215 @@
+//! Daylight that lights the airframe: the Sun's beam, reddened and dimmed through the air
+//! mass it crosses, and a clear sky whose radiance follows the CIE standard clear sky
+//! (type 12), bright around the Sun and toward the horizon, blue at the zenith.
+//!
+//! The sky dome is projected each frame onto nine spherical harmonics and convolved with
+//! the cosine lobe, so a shader reads the irradiance on any normal from nine coefficients.
+//! The ground below the horizon is a uniform diffuse reflector lit by Sun and sky; its
+//! irradiance on a normal is closed-form and stays separate, so the pass can dim it where
+//! the ground lies in the airframe's own shadow.
+//!
+//! Magnitudes are in the shader's units, where `SUN_ZENITH` is the beam irradiance with the
+//! Sun overhead. A clear sky gives a horizontal surface about an eighth of that, and less
+//! as the Sun sinks: the ratio that sets how dark the shaded side of an airframe reads.
+
+use glam::{DVec3, Vec3};
+
+/// Bytes of the shader's `Sky` uniform block.
+pub(crate) const SKY_BYTES: usize = 208;
+
+/// Beam irradiance with the Sun at the zenith above the atmosphere's attenuation, in the
+/// shader's units (the scene exposure maps it to the top of the filmic curve's shoulder).
+const SUN_EXTRATERRESTRIAL: [f32; 3] = [3.55, 3.55, 3.55];
+/// Vertical optical depth per channel: Rayleigh (red, green, blue) plus a light aerosol.
+const OPTICAL_DEPTH: [f32; 3] = [0.09, 0.15, 0.30];
+/// Diffuse reflectance of the ground around an airfield: grass, soil and concrete.
+const GROUND_ALBEDO: [f32; 3] = [0.20, 0.19, 0.16];
+/// Zenith and horizon colour of a clear sky, before the CIE luminance distribution.
+const ZENITH_RGB: [f32; 3] = [0.30, 0.48, 1.0];
+const HORIZON_RGB: [f32; 3] = [0.78, 0.86, 1.0];
+/// Sky irradiance on a horizontal surface as a share of `SUN_EXTRATERRESTRIAL`: a floor at
+/// night (moon and airglow are far dimmer, but a black airframe is useless to a pilot) and
+/// the clear-day value at high Sun.
+const NIGHT_SKY_SHARE: f32 = 0.006;
+const DAY_SKY_SHARE: f32 = 0.115;
+
+/// Grid of the numerical sky projection (zenith rings by azimuth sectors).
+const RINGS: usize = 24;
+const SECTORS: usize = 48;
+
+/// The daylight one slot is lit by, in its anchor East-North-Up frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct SkyLight {
+    /// Cosine-convolved sky-dome irradiance as nine spherical-harmonic coefficients (rgb).
+    pub(crate) irradiance_sh: [Vec3; 9],
+    /// Beam irradiance at normal incidence.
+    pub(crate) sun: Vec3,
+    /// Clear-sky radiance at the zenith, and the CIE normaliser for the shader's lookups.
+    pub(crate) zenith: Vec3,
+    pub(crate) cie_zenith: f32,
+    /// Radiance of the horizon band's colour at the zenith's luminance.
+    pub(crate) horizon: Vec3,
+    /// Radiance of the sunlit ground below the horizon.
+    pub(crate) ground: Vec3,
+}
+
+impl SkyLight {
+    /// Daylight with the Sun along `to_sun` (unit, ENU) and the pass's `daylight` factor.
+    pub(crate) fn new(to_sun: DVec3, daylight: f32) -> Self {
+        let s = to_sun.normalize_or(DVec3::Z).as_vec3();
+        let elevation = s.z.clamp(-1.0, 1.0).asin();
+        let sun = beam(elevation) * daylight;
+        let cie_zenith = cie_clear(Vec3::Z, s);
+        // The dome's shape at unit zenith radiance, then scaled to the target irradiance.
+        let unit = Shape {
+            to_sun: s,
+            zenith: Vec3::from(ZENITH_RGB),
+            horizon: Vec3::from(HORIZON_RGB),
+            cie_zenith,
+        };
+        let raw = project(&unit);
+        let horizontal = basis(Vec3::Z)
+            .iter()
+            .zip(&raw)
+            .map(|(y, c)| c.y * y)
+            .sum::<f32>();
+        let share = NIGHT_SKY_SHARE
+            + (DAY_SKY_SHARE - NIGHT_SKY_SHARE)
+                * daylight
+                * elevation.max(0.0).sin().sqrt().max(0.25);
+        let scale = share * SUN_EXTRATERRESTRIAL[1] / horizontal.max(1e-6);
+        let irradiance_sh = raw.map(|c| c * scale);
+        let sky_on_ground = horizontal * scale;
+        let beam_on_ground = sun * s.z.max(0.0);
+        let ground = Vec3::from(GROUND_ALBEDO) * (beam_on_ground + Vec3::splat(sky_on_ground))
+            / std::f32::consts::PI;
+        Self {
+            irradiance_sh,
+            sun,
+            zenith: unit.zenith * scale,
+            cie_zenith,
+            horizon: unit.horizon * scale,
+            ground,
+        }
+    }
+
+    /// Sky-dome irradiance on a surface facing `n`, from the coefficients; the shader's
+    /// `sky_irradiance` evaluates the same sum.
+    #[cfg(test)]
+    pub(crate) fn sky_irradiance(&self, n: Vec3) -> Vec3 {
+        basis(n)
+            .iter()
+            .zip(&self.irradiance_sh)
+            .map(|(y, c)| *c * *y)
+            .sum::<Vec3>()
+            .max(Vec3::ZERO)
+    }
+
+    /// The shader's `Sky` block, packed little-endian.
+    pub(crate) fn block(&self) -> [u8; SKY_BYTES] {
+        let rows = self.irradiance_sh.iter().map(|c| c.extend(0.0)).chain([
+            self.sun.extend(0.0),
+            self.zenith.extend(self.cie_zenith),
+            self.horizon.extend(0.0),
+            self.ground.extend(0.0),
+        ]);
+        let mut out = [0_u8; SKY_BYTES];
+        let floats = rows.flat_map(|row| row.to_array());
+        for (chunk, value) in out.as_chunks_mut::<4>().0.iter_mut().zip(floats) {
+            *chunk = value.to_le_bytes();
+        }
+        out
+    }
+}
+
+/// Beam irradiance after the air mass of a Sun at `elevation` (rad), Kasten–Young.
+fn beam(elevation: f32) -> Vec3 {
+    let degrees = elevation.to_degrees();
+    if degrees <= -0.5 {
+        return Vec3::ZERO;
+    }
+    let air_mass = 1.0 / (elevation.max(0.0).sin() + 0.505_72 * (degrees + 6.079_95).powf(-1.6364));
+    Vec3::from(SUN_EXTRATERRESTRIAL) * Vec3::from(OPTICAL_DEPTH).map(|tau| (-tau * air_mass).exp())
+}
+
+/// What the sky's radiance depends on, before scaling.
+pub(crate) struct Shape {
+    pub(crate) to_sun: Vec3,
+    pub(crate) zenith: Vec3,
+    pub(crate) horizon: Vec3,
+    pub(crate) cie_zenith: f32,
+}
+
+impl Shape {
+    /// Radiance along `dir` (unit, upper hemisphere). The shader's `sky_radiance` mirrors it.
+    pub(crate) fn radiance(&self, dir: Vec3) -> Vec3 {
+        let up = dir.z.max(0.0);
+        let colour = self.horizon.lerp(self.zenith, up.sqrt());
+        colour * (cie_clear(dir, self.to_sun) / self.cie_zenith.max(1e-6))
+    }
+}
+
+/// CIE standard clear sky (type 12) relative luminance: gradation times indicatrix.
+pub(crate) fn cie_clear(dir: Vec3, to_sun: Vec3) -> f32 {
+    let cos_zenith = dir.z.max(0.01);
+    let gradation = 1.0 - (-0.32 / cos_zenith).exp();
+    let chi = dir.dot(to_sun).clamp(-1.0, 1.0).acos();
+    let indicatrix = 1.0
+        + 10.0 * ((-3.0 * chi).exp() - (-3.0 * std::f32::consts::FRAC_PI_2).exp())
+        + 0.45 * chi.cos().powi(2);
+    gradation * indicatrix
+}
+
+/// Real spherical-harmonic basis to band 2 at unit `n`.
+pub(crate) fn basis(n: Vec3) -> [f32; 9] {
+    [
+        0.282_095,
+        0.488_603 * n.y,
+        0.488_603 * n.z,
+        0.488_603 * n.x,
+        1.092_548 * n.x * n.y,
+        1.092_548 * n.y * n.z,
+        0.315_392 * (3.0 * n.z * n.z - 1.0),
+        1.092_548 * n.x * n.z,
+        0.546_274 * (n.x * n.x - n.y * n.y),
+    ]
+}
+
+/// Projects the upper-hemisphere radiance of `shape` and convolves it with the clamped
+/// cosine (Ramamoorthi and Hanrahan), giving irradiance coefficients.
+fn project(shape: &Shape) -> [Vec3; 9] {
+    let mut coefficients = [Vec3::ZERO; 9];
+    let d_theta = std::f32::consts::FRAC_PI_2 / RINGS as f32;
+    let d_phi = std::f32::consts::TAU / SECTORS as f32;
+    for ring in 0..RINGS {
+        let theta = (ring as f32 + 0.5) * d_theta;
+        let (sin_t, cos_t) = theta.sin_cos();
+        let solid = sin_t * d_theta * d_phi;
+        for sector in 0..SECTORS {
+            let (sin_p, cos_p) = ((sector as f32 + 0.5) * d_phi).sin_cos();
+            let dir = Vec3::new(sin_t * cos_p, sin_t * sin_p, cos_t);
+            let radiance = shape.radiance(dir) * solid;
+            for (c, y) in coefficients.iter_mut().zip(basis(dir)) {
+                *c += radiance * y;
+            }
+        }
+    }
+    let bands = [
+        std::f32::consts::PI,
+        2.094_395,
+        2.094_395,
+        2.094_395,
+        0.785_398,
+        0.785_398,
+        0.785_398,
+        0.785_398,
+        0.785_398,
+    ];
+    for (c, a) in coefficients.iter_mut().zip(bands) {
+        *c *= a;
+    }
+    coefficients
+}
+
+#[cfg(test)]
+mod tests;

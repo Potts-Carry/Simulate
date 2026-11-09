@@ -7,7 +7,7 @@
 use std::num::NonZeroU64;
 
 use super::{SHADOW_BYTES, SHADOW_MAP_SIZE};
-use crate::usd_pass::vertex;
+use crate::usd_pass::{sky::SKY_BYTES, vertex};
 
 const MAP_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
@@ -33,6 +33,8 @@ pub(crate) struct ShadowGpu {
 /// One slot's `Shadow` block and its two bind groups.
 pub(crate) struct SlotShadow {
     pub(crate) block: wgpu::Buffer,
+    /// The slot's `Sky` block (`usd_pass::sky`), read through the receiver group.
+    pub(crate) sky: wgpu::Buffer,
     pub(crate) caster_group: wgpu::BindGroup,
     pub(crate) receiver_group: wgpu::BindGroup,
 }
@@ -102,6 +104,16 @@ impl ShadowGpu {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: NonZeroU64::new(SKY_BYTES as u64),
+                    },
+                    count: None,
+                },
             ],
         });
         let caster = caster_pipeline(device, draw_layout, &caster_layout, module);
@@ -117,6 +129,12 @@ impl ShadowGpu {
     }
 
     pub(crate) fn slot(&self, device: &wgpu::Device) -> SlotShadow {
+        let sky = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("usd aircraft slot sky"),
+            size: SKY_BYTES as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         let block = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("usd aircraft slot shadow"),
             size: SHADOW_BYTES as u64,
@@ -147,10 +165,15 @@ impl ShadowGpu {
                     binding: 2,
                     resource: wgpu::BindingResource::Sampler(&self.sampler),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: sky.as_entire_binding(),
+                },
             ],
         });
         SlotShadow {
             block,
+            sky,
             caster_group,
             receiver_group,
         }

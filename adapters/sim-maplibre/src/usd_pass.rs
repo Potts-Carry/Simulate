@@ -33,6 +33,7 @@ mod library;
 mod node;
 mod shadow;
 mod skiway;
+mod sky;
 #[cfg(test)]
 mod tests;
 pub(crate) mod vertex;
@@ -41,6 +42,7 @@ pub(crate) use library::{AircraftLibrary, AssetKey, SharedAircraftLibrary};
 pub use library::{OwnshipVisualKind, StructuralDatum};
 pub(crate) use shadow::{ShadowFrame, ownship_shadow};
 pub(crate) use skiway::PolarSkiwayKey;
+pub(crate) use sky::SkyLight;
 
 /// Draw-graph node label of the aircraft pass.
 pub const USD_AIRCRAFT_PASS: &str = "usd_aircraft_pass";
@@ -81,10 +83,11 @@ pub(crate) struct PackedDraw {
 
 /// One slot's aircraft this frame: its draws, opaque before translucent and far before
 /// near, and ownship's sun shadow.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(crate) struct SlotScene {
     pub(crate) draws: Vec<PackedDraw>,
     pub(crate) shadow: Option<ShadowFrame>,
+    pub(crate) sky: SkyLight,
 }
 
 /// Every slot's aircraft scene this frame.
