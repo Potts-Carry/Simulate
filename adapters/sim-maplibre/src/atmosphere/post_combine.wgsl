@@ -109,6 +109,11 @@ fn crepuscular_god_rays(uv: vec2<f32>, rd: vec3<f32>, sun_dir: vec3<f32>, sun_tr
     if (sun_vis <= 0.01 || cos_sun <= 0.15) {
         return vec3<f32>(0.0);
     }
+    let overcast_block = (1.0 - smoothstep(0.72, 0.92, u_atmo.cloud_params.x))
+        * (1.0 - in_cloud_factor(u_atmo.observer_and_time.x));
+    if (overcast_block <= 0.0) {
+        return vec3<f32>(0.0);
+    }
     let clip = u_atmo.curr_clip_from_enu * vec4<f32>(sun_dir * 120000.0, 1.0);
     if (clip.w <= 0.1) {
         return vec3<f32>(0.0);
@@ -131,20 +136,20 @@ fn crepuscular_god_rays(uv: vec2<f32>, rd: vec3<f32>, sun_dir: vec3<f32>, sun_tr
         let suv = uv + delta * t;
         if (all(suv >= vec2<f32>(0.0)) && all(suv <= vec2<f32>(1.0))) {
             let dt = textureSampleLevel(terrain_depth_tex, depth_sampler, suv, 0.0).r;
-            let ds = textureSampleLevel(scene_depth_tex, depth_sampler, suv, 0.0).r;
-            let sky_open = select(0.0, 1.0, max(dt, ds) <= 0.0);
+            // The scene binding aliases terrain depth when no cloud pass ran.
+            var depth = dt;
             var cloud_tr = 1.0;
             if (has_clouds) {
+                depth = max(dt, textureSampleLevel(scene_depth_tex, depth_sampler, suv, 0.0).r);
                 cloud_tr = textureSampleLevel(clouds_tex, clamp_sampler, suv, 0.0).a;
             }
+            let sky_open = select(0.0, 1.0, depth <= 0.0);
             shafts += sky_open * cloud_tr * decay;
         }
         decay *= 0.90;
     }
     let radial = pow(clamp(cos_sun, 0.0, 1.0), 6.0);
     let mist_boost = 0.14 + 0.24 * u_atmo.weather_params.y + 0.28 * u_atmo.cloud_params.x;
-    let overcast_block = (1.0 - smoothstep(0.72, 0.92, u_atmo.cloud_params.x))
-        * (1.0 - in_cloud_factor(u_atmo.observer_and_time.x));
     return sun_tr * (shafts / f32(steps)) * radial * sun_vis * mist_boost * overcast_block;
 }
 
@@ -248,10 +253,13 @@ fn combine(in: FullscreenOut) -> vec4<f32> {
     let pre_water = max(textureLoad(scene_pre_water, pw_px, 0).rgb, vec3<f32>(0.0));
     let pre_blit = pre_water / (vec3<f32>(1.0) + max(pre_water - vec3<f32>(0.85), vec3<f32>(0.0)) * 0.45);
     let dt_px = exact_coord(in.clip.xy, textureDimensions(terrain_depth_tex));
-    let ds_px = exact_coord(in.clip.xy, textureDimensions(scene_depth_tex));
     let dt = textureLoad(terrain_depth_tex, dt_px, 0).r;
-    let ds = textureLoad(scene_depth_tex, ds_px, 0).r;
     let has_clouds = u_atmo.field.up.w > 0.5;
+    var ds = dt;
+    if (has_clouds) {
+        let ds_px = exact_coord(in.clip.xy, textureDimensions(scene_depth_tex));
+        ds = textureLoad(scene_depth_tex, ds_px, 0).r;
+    }
     // Only restore unclipped highlights where the blit is still visible.
     // A binary colour comparison erased low-contrast waves and lake shadows.
     let error = length(linear - clamp(pre_blit, vec3<f32>(0.0), vec3<f32>(1.0)));

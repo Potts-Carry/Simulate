@@ -15,6 +15,17 @@ use crate::{
 };
 
 impl TruthSceneMap {
+    /// Force fresh world and panel images after an interruption, with no cloud
+    /// reprojection, checkerboard reconstruction or reflected history on that draw.
+    pub fn invalidate_window_history(&mut self) {
+        self.last_otw_stamp = None;
+        self.panel_eye = None;
+        self.prev_slot_stamps.remove(&self.otw_slot);
+        if let Some(right) = self.otw_right_slot {
+            self.prev_slot_stamps.remove(&right);
+        }
+    }
+
     pub(super) fn record_atmosphere_slot(
         &self,
         records: &mut OtwSlotRecords,
@@ -24,10 +35,12 @@ impl TruthSceneMap {
     ) {
         let (sun_enu, daylight) = sun_in_anchor_enu(&stamp, self.sun_ecef);
         let moon_enu = moon_in_anchor_enu(&stamp, self.moon_ecef);
-        let prev_clip_from_curr_enu = prev_clip_from_curr(&stamp, self.prev_slot_stamps.get(&slot));
+        let previous = self.prev_slot_stamps.get(&slot);
+        let prev_clip_from_curr_enu = prev_clip_from_curr(&stamp, previous);
         records.atmosphere_slots.insert(
             slot,
             SlotAtmosphereFrame {
+                reset_history: previous.is_none(),
                 stamp,
                 size_px: size,
                 sun_enu,

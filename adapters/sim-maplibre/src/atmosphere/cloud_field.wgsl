@@ -27,9 +27,17 @@ fn deck_coordinate(p: vec3<f32>, layer: vec4<f32>, h: f32) -> vec3<f32> {
     return cloud_world(p - vec3<f32>(drift, 0.0)) + u_atmo.field.up.xyz * ((h - 0.35) * v);
 }
 
+// Vary the profile inside the physical shell. Moist columns fill in at
+// the foot and grow higher, without shifting either shell intersection.
+fn column_height(h: f32, moisture: f32) -> f32 {
+    let envelope = smoothstep(0.0, 0.07, h) * (1.0 - smoothstep(0.88, 1.0, h));
+    return h + clamp(moisture, -1.0, 1.0) * mix(0.020, -0.052, h) * envelope;
+}
+
 // Convex cells grow from a common condensation level. A slowly varying mask
 // links groups of cells, and controls both the cap height and edge breakup.
-fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32) -> f32 {
+// Return shape and local height together so the density edge follows the same foot.
+fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32) -> vec2<f32> {
     let column = q - u_atmo.field.up.xyz * (h - 0.28) * (layer.z - layer.y) * 0.68;
     // Organize fair-weather cells into streets and larger groups. Both
     // scales follow the same advected column as the individual billows.
@@ -46,13 +54,17 @@ fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32) -> f32 {
     let group = dot(cluster.rg - vec2<f32>(0.35, 0.48), vec2<f32>(0.72, 0.31)) + organized;
     let growth = dot(billow - vec4<f32>(0.35, 0.48, 0.48, 0.48), vec4<f32>(0.26, 0.44, 0.23, 0.13));
     let flat = layer.w < 0.5;
+    var local_h = h;
+    if (!flat) {
+        local_h = column_height(h, 2.2 * (cluster.g - 0.48) + 1.2 * (billow.b - 0.48));
+    }
     // Calibrate against projected column coverage, since even a slim
     // positive portion of a deep layer occludes the ground below it.
     let bias = (cover - 0.5) * 0.76 - 0.145 + 0.20 * smoothstep(0.61, 1.0, cover);
-    let cap = select(0.54 * pow(max(h - 0.29, 0.0), 2.1), 0.31 * smoothstep(0.62, 1.0, h), flat);
-    let foot = 0.36 * (1.0 - smoothstep(-0.06, 0.18, h));
-    let profile = cap + foot + 0.24 * smoothstep(0.88, 1.02, h);
-    return (group + growth) * select(1.0, 0.70, flat) + bias - profile;
+    let cap = select(0.54 * pow(max(local_h - 0.29, 0.0), 2.1), 0.31 * smoothstep(0.62, 1.0, h), flat);
+    let foot = 0.36 * (1.0 - smoothstep(-0.06, 0.18, local_h));
+    let profile = cap + foot + 0.24 * smoothstep(0.88, 1.02, local_h);
+    return vec2<f32>((group + growth) * select(1.0, 0.70, flat) + bias - profile, local_h);
 }
 
 // Inner, cloud-free fraction of the radius of maximum winds. Mirrors
@@ -119,13 +131,14 @@ fn cyclone_shape(p: vec3<f32>, height: f32) -> vec2<f32> {
     // Leave dry slots under the spreading upper outflow.
     let lift = max(wall, bands * (1.0 - 0.56 * radius));
     let top = 0.49 + 0.44 * lift + 0.22 * (n.b - 0.46) + 0.29 * humid;
-    let cap = 1.0 - smoothstep(top - 0.26, top + 0.05, h);
-    let profile = smoothstep(0.0, 0.045, h) * cap;
+    let local_h = column_height(h, 1.8 * (humidity.g - 0.48) + 1.1 * (billows.b - 0.47));
+    let cap = 1.0 - smoothstep(top - 0.26, top + 0.05, local_h);
+    let profile = smoothstep(0.0, 0.045, local_h) * cap;
     let cores = (0.65 + 0.21 * humid) * wall + outer * (0.62 * bands + 0.61 * moisture + 0.08 * shear);
     let texture_term = dot(n.rgb - vec3<f32>(0.32, 0.46, 0.46), vec3<f32>(0.24, 0.23, 0.13))
         + 0.24 * (billows.g - 0.47) + 0.14 * (billows.b - 0.47);
     let boundary = 0.65 * (1.0 - smoothstep(rim - 0.17, rim, x))
-        + 0.38 * smoothstep(0.81, 1.0, radius) + 0.36 * smoothstep(0.94, 1.0, h)
+        + 0.38 * smoothstep(0.81, 1.0, radius) + 0.36 * smoothstep(0.94, 1.0, local_h)
         + 0.26 * (1.0 - bands) * (1.0 - wall);
     var shape = cores * profile + texture_term - 0.27 - boundary
         - 0.62 * (1.0 - smoothstep(CLEAR_EYE, 0.62, x));
@@ -182,7 +195,7 @@ fn field_shadow(p: vec3<f32>, direction: vec3<f32>) -> f32 {
             if (range <= 0.0 || range > 90000.0) { continue; }
             let pos = p + direction * range;
             let q = deck_coordinate(pos, layer, h);
-            let density = deck_shape(q, pos, layer, h);
+            let density = deck_shape(q, pos, layer, h).x;
             optical += 1.65 * smoothstep(-0.057, 0.115, density);
         }
     }

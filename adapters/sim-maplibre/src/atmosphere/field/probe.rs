@@ -9,7 +9,7 @@ use super::{CellGpu, CloudFieldGpu};
 use crate::atmosphere::{clouds::CLOUDS_RAYMARCH_SHADER, gpu::AtmosphereUniformGpu};
 
 const PROBE: &str = r"
-@group(0) @binding(12) var<storage, read_write> measured: array<vec4<f32>, 6>;
+@group(0) @binding(12) var<storage, read_write> measured: array<vec4<f32>, 8>;
 
 @compute @workgroup_size(1)
 fn probe() {
@@ -40,6 +40,13 @@ fn probe() {
     rain.haze = u_atmo.weather_params.z;
     let distant = cloud_radiance(rain, 1.0, vec4<f32>(0.009, 0.34, 0.0, 1.0), wall, 50000.0);
     measured[5] = vec4<f32>(abs(ground - fog), length(distant.rgb - fog));
+    // Compare the last Compact segment at close entry and at the horizon,
+    // and check both ends of the physical deck.
+    let u = 52.0 / 53.0;
+    measured[6] = vec4<f32>(1.0 - step_fraction(u, 0.91, 0.0),
+        1.0 - step_fraction(u, 0.91, 1.0), column_height(0.0, 1.0), column_height(1.0, -1.0));
+    measured[7] = vec4<f32>(light_detail(true, 11750.0), sample_phase(0.75, 1u, 0.75487767),
+        cyclone_shape(vec3<f32>(0.0), 1000.0).x, column_height(0.93, 1.0));
 }
 ";
 
@@ -59,6 +66,7 @@ fn column() -> AtmosphereUniformGpu {
         weather_params: [0.0, 0.0, 3.912 / 5_135.0, 0.31],
         cloud_params: [0.8, 9_000.0, 9_500.0, 0.0],
         field: CloudFieldGpu {
+            sampling: [853, 480, 0, 0],
             east: [1.0, 0.0, 0.0, 1.0],
             north: [0.0, 1.0, 0.0, 1.0],
             up: [0.0, 0.0, 1.0, 1.0],
@@ -124,13 +132,15 @@ fn inputs(
 
 #[test]
 fn exiting_anvil_clear_eye_and_elevated_receivers() -> Result<(), Box<dyn Error>> {
+    let source = format!("{CLOUDS_RAYMARCH_SHADER}\n{PROBE}");
+    crate::tests::validate_shader(&source)?;
     let Some(gpu) = crate::tests::gpu::try_host_gpu() else {
         return Ok(());
     };
     let (device, queue) = (&gpu.device, &gpu.queue);
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("storm probe"),
-        source: wgpu::ShaderSource::Wgsl(format!("{CLOUDS_RAYMARCH_SHADER}\n{PROBE}").into()),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
     });
     let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: None,
@@ -142,7 +152,7 @@ fn exiting_anvil_clear_eye_and_elevated_receivers() -> Result<(), Box<dyn Error>
     });
     let out = device.create_buffer(&wgpu::BufferDescriptor {
         label: None,
-        size: 96,
+        size: 128,
         mapped_at_creation: false,
         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
     });
@@ -161,8 +171,29 @@ fn exiting_anvil_clear_eye_and_elevated_receivers() -> Result<(), Box<dyn Error>
     });
     device.poll(wgpu::PollType::wait_indefinitely())?;
     let bytes = rx.recv()??;
-    let [range, layers, shadows, lightning, cylinders, fog_error] =
-        bytemuck::pod_read_unaligned::<[[f32; 4]; 6]>(&bytes);
+    check_measurements(bytemuck::pod_read_unaligned(&bytes));
+    Ok(())
+}
+
+fn check_measurements(measured: [[f32; 4]; 8]) {
+    let [
+        range,
+        layers,
+        shadows,
+        lightning,
+        cylinders,
+        fog_error,
+        steps,
+        sampling,
+    ] = measured;
+    let [quadratic, cubic, foot, cap] = steps;
+    assert!(cubic > 0.0 && cubic < 0.55 * quadratic);
+    assert_eq!((foot, cap), (0.0, 1.0));
+    let [detail, phase, eye_shape, crest] = sampling;
+    assert_eq!(eye_shape, -1.0);
+    assert!((0.87..0.93).contains(&crest));
+    assert!((detail - 0.5).abs() < 1e-5);
+    assert!((phase - 0.504_877_7).abs() < 1e-5);
     // Shadowed land and distant cloud must fade into the same horizon.
     assert!(fog_error.into_iter().all(|v| v < 0.0001), "{fog_error:?}");
     assert_eq!(cylinders, [-6.0, 0.0, 0.0, 0.0]);
@@ -189,5 +220,4 @@ fn exiting_anvil_clear_eye_and_elevated_receivers() -> Result<(), Box<dyn Error>
     assert!((base - 2_600.0).abs() < 2.0 && (top - 3_100.0).abs() < 2.0);
     assert!(cell < 0.2 && eye < 0.2);
     assert_eq!((high_cell, high_eye), (1.0, 1.0));
-    Ok(())
 }

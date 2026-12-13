@@ -297,6 +297,7 @@ impl VerifyHarness {
             history_s: self.flight.history_span_s(),
             rewind_offset_s: self.flight.rewind_offset_s(),
             epoch: self.rig.guidance_epoch(),
+            sensor_preview_idle: self.rig.preview_is_idle(&self.flight),
             sensor_frames: self.rig.maps().map_or(0, |m| m.sensor_frame_count()),
             sensor_last_s: None,
             scenario: "FREE FLIGHT".to_owned(),

@@ -46,7 +46,9 @@ impl Eye {
 
 #[derive(Default)]
 pub(super) struct Presentation {
+    pub(super) sensor_policy: super::SensorRenderPolicy,
     offered: Option<f64>,
+    force_refresh: bool,
     pub(super) limit: bool,
     split_pixels: u64,
     eye: Option<Eye>,
@@ -63,6 +65,16 @@ impl super::CockpitRig {
 }
 
 impl Presentation {
+    pub(super) fn has_pending_exposure(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    pub(super) fn invalidate_window(&mut self) {
+        self.clock = SceneryClock::default();
+        self.offered = None;
+        self.force_refresh = true;
+    }
+
     pub(super) fn for_display(handheld: bool) -> Self {
         let cap = cfg!(not(target_arch = "wasm32"))
             && std::env::var("SIMULATE_SCENERY_HZ").as_deref() == Ok("30");
@@ -88,10 +100,15 @@ impl Presentation {
         &mut self,
         input: &mut MapFrameInput<'_>,
         epoch: u32,
+        preview_idle: bool,
     ) -> Option<SensorExposureEvent> {
         let mode = input.supervisor.viewport_mode();
         let wall = self.offered.take();
-        let latest = input.sensor_exposures.last().copied();
+        let latest = input
+            .sensor_exposures
+            .last()
+            .copied()
+            .filter(|_| !preview_idle);
         let pending = self
             .pending
             .take()
@@ -112,7 +129,8 @@ impl Presentation {
             interior: input.show_cockpit_interior,
             epoch,
         };
-        let valid = self.eye.is_some_and(|eye| eye.compatible(next));
+        let valid = !std::mem::take(&mut self.force_refresh)
+            && self.eye.is_some_and(|eye| eye.compatible(next));
         let dt = wall.unwrap_or_default();
         let reuse = self.clock.retain(dt, self.limit, valid);
         let limited = self.limit || self.clock.limited_s > 0.0;
@@ -120,10 +138,10 @@ impl Presentation {
             input.scenery_pixels = self.split_pixels;
         }
         let split = limited && valid && dt < SCENERY_PERIOD_S;
-        // Pick the phase once. At 250 Hz the model can deliver two successive
-        // 30 Hz exposures on adjacent 60 Hz refreshes. Never move the scenery
-        // deadline on each of those small variations.
-        let align = split && latest.is_some() && !self.clock.aligned;
+        // Pick the phase once from the 30 Hz exposure clock, even if the GPU
+        // preview is idle. Attaching a reader must not move a scenery deadline.
+        // At 250 Hz two exposures can arrive on adjacent 60 Hz refreshes.
+        let align = split && !input.sensor_exposures.is_empty() && !self.clock.aligned;
         if align {
             self.clock.aligned = true;
             self.clock.elapsed = dt;

@@ -396,6 +396,10 @@ fn readouts(view: &mut HubView, status: &MenuStatus, [x, y, w]: [f32; 3]) {
             p.real_time_ratio, status.epoch
         ),
         match status.sensor_last_s {
+            _ if status.sensor_preview_idle => format!(
+                "OPTICAL PREVIEW IDLE   {} FRAMES RENDERED",
+                status.sensor_frames
+            ),
             Some(at) => format!(
                 "OPTICAL SENSOR 30 HZ   {} FRAMES   LAST {at:.2} S",
                 status.sensor_frames

@@ -29,6 +29,13 @@ const CLOUDS_TEMPORAL_SHADER: &str = concat!(
     include_str!("clouds_temporal.wgsl")
 );
 
+#[test]
+fn march_and_history_shaders_validate_without_a_display() -> Result<(), String> {
+    crate::tests::validate_shader(CLOUDS_RAYMARCH_SHADER)?;
+    crate::tests::validate_shader(CLOUDS_TEMPORAL_SHADER)?;
+    Ok(())
+}
+
 pub(crate) struct CloudsPipelines {
     march_layout: wgpu::BindGroupLayout,
     march_pipe: wgpu::RenderPipeline,

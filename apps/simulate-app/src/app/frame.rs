@@ -255,13 +255,12 @@ impl FlightApp {
                 self.sync_efb_route_to_rig();
             }
         }
-        if self.occluded && self.page_map.is_none() && self.panel_bridge_has_clients() {
-            return self.present_occluded();
-        }
         let Some(camera) = self.frame_camera(event_loop, viewport_mode) else {
             return;
         };
-        self.follow_panel_layout();
+        if !self.occluded || self.page_map.is_some() {
+            self.follow_panel_layout();
+        }
         if time_scale == SimTimeScale::RealTime
             && !self.warmup.is_holding()
             && !self.esc_menu.is_open()
@@ -290,6 +289,19 @@ impl FlightApp {
             self.sky
                 .evaluate_for_camera(&self.flight, camera, wall_clock_utc_s(), is_cockpit_view);
         let environment = sky.environment;
+        if self.occluded
+            && self.page_map.is_none()
+            && let Some(rig) = self.cockpit_rig.as_mut()
+        {
+            match rig.advance_hidden(&self.flight, camera, &sky) {
+                Ok(true) => {
+                    self.step_scenery_warmup(wall_s);
+                    return self.present_occluded();
+                }
+                Ok(false) => {}
+                Err(err) => return self.fail(event_loop, "cockpit monitoring failed", &err),
+            }
+        }
         if let Some(rig) = self.cockpit_rig.as_mut()
             && page_map_frame(
                 (rig, self.page_map.as_mut()),
@@ -302,6 +314,7 @@ impl FlightApp {
             return self.present_occluded();
         }
         if self.handheld
+            && !self.occluded
             && self.esc_menu.is_open()
             && self.has_drawn_world
             && self.page_map.is_none()
@@ -310,9 +323,6 @@ impl FlightApp {
             self.render_menu(event_loop, wall_s);
             if self.failed {
                 return;
-            }
-            if self.occluded {
-                return self.present_occluded();
             }
             self.present(event_loop, world, None);
             return;
@@ -335,25 +345,36 @@ impl FlightApp {
             (Some(_), None) => true,
             (None, _) => return,
         };
-        if need_globe {
+        self.finish_window(
+            event_loop,
+            world,
+            wall_s,
+            need_globe.then_some((camera, &environment)),
+        );
+    }
+
+    fn finish_window(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        world: ScenarioWorld,
+        wall_s: f64,
+        globe: Option<(&Camera, &EnvironmentFrame)>,
+    ) {
+        self.step_scenery_warmup(wall_s);
+        if self.occluded {
+            return self.present_occluded();
+        }
+        if globe.is_some() {
             self.ensure_globe_world(event_loop, world);
             if self.failed {
                 return;
             }
         }
-        self.step_scenery_warmup(wall_s);
         self.render_menu(event_loop, wall_s);
         if self.failed {
             return;
         }
-        if self.occluded {
-            return self.present_occluded();
-        }
-        self.present(
-            event_loop,
-            world,
-            need_globe.then_some((camera, &environment)),
-        );
+        self.present(event_loop, world, globe);
     }
 
     fn present(
@@ -393,8 +414,7 @@ impl FlightApp {
         self.present_page_map();
     }
 
-    /// While the window is occluded: no window frame, but the GPU's work goes on, and the
-    /// page's map, a surface of its own, may be on screen while the world view is not.
+    /// Poll outstanding submissions. A separate page map may still be on screen.
     fn present_occluded(&mut self) {
         if let Some(renderer) = &self.renderer
             && let Err(err) = renderer.device().poll(wgpu::PollType::Poll)

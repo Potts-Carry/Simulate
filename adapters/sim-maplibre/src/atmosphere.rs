@@ -208,6 +208,7 @@ pub(crate) type SharedRegionalWeather = Rc<RefCell<Option<RegionalWeatherMap>>>;
 /// Per-slot frame inputs handed from `TruthSceneMap` to the atmosphere passes.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SlotAtmosphereFrame {
+    pub(crate) reset_history: bool,
     pub(crate) stamp: ConformalFrameStamp,
     pub(crate) size_px: [u32; 2],
     pub(crate) sun_enu: DVec3,

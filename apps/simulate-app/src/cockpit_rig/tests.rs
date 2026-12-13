@@ -14,6 +14,16 @@ use crate::map_rig::{AvionicsPreset, EfbCommand, GlobeSelection, ScenerySource};
 use crate::sky_rig::SkyFrame;
 use crate::world_surface::WorldSurfaceHandle;
 
+impl CockpitRig {
+    pub(crate) fn guidance_sequence(&self) -> u32 {
+        self.host.sequence()
+    }
+
+    pub(crate) fn limit_scenery_to_30_hz(&mut self) {
+        self.presentation.limit = true;
+    }
+}
+
 #[test]
 fn the_efb_draws_top_right_then_expands_over_the_dock() -> Result<(), AppSimError> {
     let Ok(gpu) = pollster::block_on(HeadlessGpu::new()) else {

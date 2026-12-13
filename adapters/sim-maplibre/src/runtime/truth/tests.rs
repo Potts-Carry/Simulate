@@ -143,6 +143,85 @@ fn shore_scene() -> Result<super::TruthSceneMap, Box<dyn std::error::Error>> {
 }
 
 #[test]
+fn sensor_submissions_leave_both_eyes_and_their_cloud_history_independent()
+-> Result<(), Box<dyn std::error::Error>> {
+    use super::*;
+    use crate::atmosphere::gpu::AtmosphereState;
+    use crate::{conformal_stamp_from_vehicle, symmetric_frustum, tests::sample_vehicle_at};
+    use sim_core::{CameraMount, SimInstant};
+
+    let mut truth = shore_scene()?;
+    let eyes = [truth.otw_slot, truth.otw_right_slot.ok_or("right eye")?];
+    let vehicle = sample_vehicle_at(39.0, -75.5, 600.0, glam::DQuat::IDENTITY);
+    let stamp = |offset: f64, [w, h]: [u32; 2]| {
+        conformal_stamp_from_vehicle(
+            SimInstant::START,
+            &vehicle,
+            &CameraMount::forward_nose(DVec3::Y * offset),
+            DVec3::ZERO,
+            symmetric_frustum(1.0, w, h, 0.5, 250_000.0)?,
+            0.0,
+        )
+    };
+    let frame = TruthSceneFrame {
+        timestamp: Duration::ZERO,
+        otw_stamp: Some(stamp(-0.032, truth.otw_size)?),
+        stereo_right_stamp: Some(stamp(0.032, truth.otw_size)?),
+        sensor_stamp: Some(stamp(0.0, truth.sensor_size)?),
+        extra_camera_slots: &[],
+        entities: &[],
+        aircraft: &[],
+        ownship_camera_roles: &[],
+        polar_runway: None,
+    };
+    // Alternating cloud history buffers advance once per compatible OTW draw.
+    for (ms, mask, valid, buffer) in [
+        (16, TruthSlotMask::OTW_ONLY, false, 0),
+        (32, TruthSlotMask::BOTH, true, 1),
+        (48, TruthSlotMask::SENSOR_ONLY, true, 1),
+        (64, TruthSlotMask::OTW_ONLY, true, 0),
+    ] {
+        truth.render_frame_slots(
+            TruthSceneFrame {
+                timestamp: Duration::from_millis(ms),
+                ..frame
+            },
+            mask,
+        )?;
+        let atmosphere = truth.atmosphere_slots.try_borrow()?;
+        let scenery = truth.water_slots.try_borrow()?;
+        let gpu = truth
+            .map
+            .context()
+            .world
+            .resources
+            .get::<AtmosphereState>()
+            .and_then(|state| state.gpu.as_ref())
+            .ok_or("atmosphere GPU")?;
+        assert!(!atmosphere.contains_key(&truth.sensor_slot));
+        assert!(!scenery.contains_key(&truth.sensor_slot));
+        assert!(!gpu.slots.contains_key(&truth.sensor_slot));
+        for eye in eyes {
+            assert_eq!(atmosphere.contains_key(&eye), mask.otw);
+            assert_eq!(scenery.contains_key(&eye), mask.otw);
+            let target = gpu.slots.get(&eye).ok_or("eye cloud target")?;
+            assert_eq!(
+                (target.history_valid, target.history_write_idx),
+                (valid, buffer)
+            );
+        }
+    }
+    let sensor = truth.sensor_color_view().ok_or("sensor view")?.clone();
+    truth.invalidate_window_history();
+    assert_eq!(truth.sensor_color_view(), Some(&sensor));
+    assert_eq!(
+        truth.last_sensor_stamp().map(|s| s.projection_fingerprint),
+        frame.sensor_stamp.map(|s| s.projection_fingerprint)
+    );
+    Ok(())
+}
+
+#[test]
 fn validate_stereo_shore_spray_mirror_history_and_resize() -> Result<(), Box<dyn std::error::Error>>
 {
     use super::*;

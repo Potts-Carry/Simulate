@@ -1,4 +1,4 @@
-//! Handheld display resolution and pixel-ratio capping, plus window-to-surface
+//! Browser display resolution and pixel-ratio capping, plus window-to-surface
 //! coordinate conversion when the rendering surface is smaller than raw Retina pixels.
 
 use std::sync::Arc;
@@ -7,7 +7,7 @@ use sim_render::{RenderError, Renderer, VectorScenePass};
 use winit::window::Window;
 
 use super::FlightApp;
-use crate::platform;
+use crate::map_rig::device_tier;
 
 /// The window's renderer and the vector passes compiled on its device.
 ///
@@ -20,24 +20,52 @@ pub struct GpuReady {
     pub hud_pass: VectorScenePass,
     /// Vector pass for the `Esc` menu.
     pub menu_pass: VectorScenePass,
+    /// Final classification including the adapter's buffer limit and software fallback.
+    pub(super) handheld: bool,
 }
 
 impl GpuReady {
     /// Creates the renderer for `window` and compiles both vector passes on its device.
     pub async fn new(window: Arc<Window>, width: u32, height: u32) -> Result<Self, RenderError> {
         let renderer = Renderer::new(window, width, height).await?;
-        let samples = if platform::is_handheld_browser() {
-            1
-        } else {
-            sim_render::VECTOR_SAMPLE_COUNT
-        };
+        let tier = device_tier::choose_for(renderer.adapter());
+        let samples = tier.vector_samples();
         let hud_pass = VectorScenePass::with_sample_count(renderer.device(), samples).await?;
         let menu_pass = VectorScenePass::with_sample_count(renderer.device(), samples).await?;
         Ok(Self {
             renderer,
             hud_pass,
             menu_pass,
+            handheld: tier.direct_avionics(),
         })
+    }
+}
+
+// A 4x RGBA8 + Depth32Float pair with its resolve costs 36 bytes per pixel.
+// Two window layers and two panels together stay under 308 MiB on desktop Web.
+// This bounds vector attachments alone. The maps separately budget their caches.
+const BROWSER_MAX_PIXELS: u64 = 2_560 * 1_440;
+const BROWSER_PANEL_PIXELS: u64 = 1_024 * 768;
+const BROWSER_MAX_EDGE: u32 = 8_192;
+
+fn fit_browser(size: [u32; 2], pixels: u64) -> [u32; 2] {
+    let [w, h] = fit_scenery(size, pixels);
+    // The area limit alone misses an extremely wide or tall, thin canvas.
+    let edge = w.max(h);
+    if edge > BROWSER_MAX_EDGE {
+        [w, h]
+            .map(|v| (f64::from(v) * f64::from(BROWSER_MAX_EDGE) / f64::from(edge)).max(1.0) as u32)
+    } else {
+        [w, h]
+    }
+}
+
+/// Bound separately laid-out web panels too, including a page's independent canvases.
+pub(crate) fn panel_target_size(size: [u32; 2]) -> [u32; 2] {
+    if cfg!(target_arch = "wasm32") {
+        fit_browser(size, BROWSER_PANEL_PIXELS)
+    } else {
+        size
     }
 }
 
@@ -54,36 +82,53 @@ pub const HANDHELD_MAX_PIXELS: u64 = 1_920 * 1_080;
 pub const HANDHELD_OTW_MAX_PIXELS: u64 = 1_280 * 720;
 
 /// Returns `(surface_px, effective_pixel_ratio)` for a window reporting `window_px`
-/// physical pixels and `scale_factor`. Non-handheld devices keep native resolution.
+/// physical pixels and `scale_factor`. Native windows keep their physical resolution.
 #[must_use]
 pub fn capped_surface_size(
     window_px: [u32; 2],
     scale_factor: f64,
     handheld: bool,
 ) -> ([u32; 2], f64) {
+    surface_for_host(
+        window_px,
+        scale_factor,
+        handheld,
+        cfg!(target_arch = "wasm32"),
+    )
+}
+
+fn surface_for_host(
+    window_px: [u32; 2],
+    scale_factor: f64,
+    handheld: bool,
+    browser: bool,
+) -> ([u32; 2], f64) {
     let scale = if scale_factor.is_finite() && scale_factor > 0.0 {
         scale_factor
     } else {
         1.0
     };
-    let clamped = [window_px[0].max(1), window_px[1].max(1)];
+    let clamped = window_px.map(|n| n.max(1));
     if !handheld {
-        return (clamped, scale.max(1.0));
+        let size = if browser {
+            fit_browser(clamped, BROWSER_MAX_PIXELS)
+        } else {
+            clamped
+        };
+        let [width, _] = size;
+        let [raw, _] = clamped;
+        return (size, (scale * f64::from(width) / f64::from(raw)).max(1.0));
     }
     let css_w = f64::from(clamped[0]) / scale;
     let css_h = f64::from(clamped[1]) / scale;
     let capped_ratio = scale.clamp(1.0, HANDHELD_MAX_PIXEL_RATIO);
-    let mut w = (css_w * capped_ratio).round().max(1.0);
-    let mut h = (css_h * capped_ratio).round().max(1.0);
-    let max_px = HANDHELD_MAX_PIXELS as f64;
-    let area = w * h;
-    if area > max_px {
-        let shrink = (max_px / area).sqrt();
-        w = (w * shrink).floor().max(1.0);
-        h = (h * shrink).floor().max(1.0);
-    }
-    let effective_ratio = (w / css_w.max(1.0)).clamp(1.0, capped_ratio);
-    ([w as u32, h as u32], effective_ratio)
+    let size = fit_browser(
+        [css_w, css_h].map(|v| (v * capped_ratio).round().max(1.0) as u32),
+        HANDHELD_MAX_PIXELS,
+    );
+    let [width, _] = size;
+    let effective_ratio = (f64::from(width) / css_w.max(1.0)).clamp(1.0, capped_ratio);
+    (size, effective_ratio)
 }
 
 /// Returns the 3D OTW target size for `surface_px`, preserving aspect ratio and capping
@@ -182,6 +227,37 @@ mod tests {
         HANDHELD_MAX_PIXEL_RATIO, HANDHELD_MAX_PIXELS, HANDHELD_OTW_MAX_PIXELS, capped_otw_size,
         capped_surface_size, map_window_pos_to_surface,
     };
+
+    #[test]
+    fn browser_hidpi_limits_the_window_layers_without_changing_native_windows() {
+        let raw = [5120, 2880];
+        assert_eq!(
+            super::surface_for_host(raw, 4.0, false, true),
+            ([2560, 1440], 2.0)
+        );
+        assert_eq!(super::surface_for_host(raw, 4.0, false, false), (raw, 4.0));
+        let ([w, h], _) = super::surface_for_host(raw, 4.0, true, true);
+        assert!(u64::from(w) * u64::from(h) <= HANDHELD_MAX_PIXELS);
+        let [pw, ph] = super::fit_browser(raw, super::BROWSER_PANEL_PIXELS);
+        assert!(u64::from(pw) * u64::from(ph) <= super::BROWSER_PANEL_PIXELS);
+        for handheld in [false, true] {
+            let ([w, h], _) = super::surface_for_host([40_000, 100], 1.0, handheld, true);
+            assert!(w <= super::BROWSER_MAX_EDGE && h > 0);
+        }
+    }
+
+    #[test]
+    fn browser_vector_attachments_fit_the_tier_reserve() -> Result<(), &'static str> {
+        use sim_maplibre::CockpitDeviceTier::{Browser, Handheld};
+        // Include two detached instruments, even when a normal handheld
+        // uses direct vectors and needs only the menu attachment.
+        let cost = |pixels: u64, bytes: u64| 2 * (pixels + super::BROWSER_PANEL_PIXELS) * bytes;
+        let desktop = cost(super::BROWSER_MAX_PIXELS, 36);
+        let mobile = cost(HANDHELD_MAX_PIXELS, 8);
+        assert!(desktop * 100 < Browser.available_memory_bytes().ok_or("browser cap")? * 35);
+        assert!(mobile * 100 < Handheld.available_memory_bytes().ok_or("mobile cap")? * 7);
+        Ok(())
+    }
 
     #[test]
     fn the_world_budget_does_not_upscale_or_change_aspect() {

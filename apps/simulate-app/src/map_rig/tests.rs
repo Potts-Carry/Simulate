@@ -11,6 +11,18 @@ use super::aircraft::{ownship_aircraft, ownship_visual};
 use super::stamps::geoid_undulation_m;
 use crate::vehicles::FreeFlightVehicle;
 
+#[cfg(not(target_arch = "wasm32"))]
+impl super::MapLibreRig {
+    /// Exercise the actual DEM pinning dependency without a remote tile transport.
+    pub(crate) fn attach_test_dem_bridge(&mut self) {
+        self.live_ground = Some(super::live_ground::LiveGround::new(
+            sim_scenery::LiveDemBridge::new(),
+            None,
+            String::new(),
+        ));
+    }
+}
+
 /// Newark Liberty field reference point and its NASR field elevation, metres MSL.
 const KEWR: (f64, f64, f64) = (40.692_5, -74.168_7, 5.33);
 

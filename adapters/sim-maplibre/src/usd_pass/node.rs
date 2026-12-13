@@ -104,14 +104,15 @@ fn draw_casters(encoder: &mut wgpu::CommandEncoder, gpu: &UsdPassGpu, slot_gpu: 
     draw_opaque_ownship(&mut pass, gpu, slot_gpu, false, |c| c.casts_shadow);
 }
 
-/// The reflection includes the same articulated opaque parts as the shadow.
+/// The 192 px mirror can omit small instruments. The shadow caster
+/// list and the cabin mask both keep their original membership.
 pub(crate) fn draw_reflected_ownship(
     pass: &mut wgpu::RenderPass<'_>,
     gpu: &UsdPassGpu,
     slot: &SlotGpu,
 ) {
     pass.set_bind_group(1, &slot.shadow.receiver_group, &[]);
-    draw_opaque_ownship(pass, gpu, slot, true, |c| c.casts_shadow);
+    draw_opaque_ownship(pass, gpu, slot, true, |c| c.casts_shadow && !c.dial_detail);
 }
 
 /// Fill an otherwise idle depth-resolve target before water shading. The

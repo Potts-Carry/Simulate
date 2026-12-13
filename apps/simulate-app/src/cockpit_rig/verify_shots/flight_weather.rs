@@ -49,6 +49,14 @@ fn render_flight_weather_scenes() -> Result<(), AppSimError> {
         VerifyHarness::with_size(profile::size_px()?)?.ok_or_else(|| AppSimError::Screenshot {
             detail: "flight weather audit requires a headless GPU".to_owned(),
         })?;
+    // Opt in to profiling with no optical reader. OTW shading stays identical.
+    // The default and the separate cadence audit keep the sensor required.
+    if std::env::var("SIMULATE_VERIFY_LIVE_WINDOW").as_deref() == Ok("1") {
+        h.rig
+            .set_sensor_render_policy(crate::cockpit_rig::SensorRenderPolicy::OnDemand {
+                optical_consumer: false,
+            });
+    }
     if std::env::var_os("SIMULATE_VERIFY_NO_WATER").is_some()
         && let Some(maps) = h.rig.maps_mut()
     {

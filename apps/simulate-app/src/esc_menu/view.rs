@@ -463,13 +463,13 @@ impl HubView {
 pub fn readout_line(status: &MenuStatus) -> String {
     let p = &status.pacing;
     let line = format!(
-        "RT {:.2}X  {:.0} FPS  {:.1} MS  HIST {:.0}S  EPOCH {}  SENSOR {}",
+        "RT {:.2}X  {:.0} FPS  {:.1} MS  HIST {:.0}S  EPOCH {}  {}",
         p.real_time_ratio,
         p.fps,
         p.mean_frame_ms,
         status.history_s,
         status.epoch,
-        status.sensor_frames
+        status.sensor_readout()
     );
     glyph_safe(&line, 120)
 }

@@ -9,6 +9,18 @@ use crate::esc_menu::catalog::{AerodromeKind, mode_label};
 use crate::esc_menu::tests::{Hub, catalog, status};
 use crate::esc_menu::{HubTab, MenuCommand, MenuInput, MenuOutcome, MenuStatus, scene, view};
 
+#[test]
+fn idle_preview_keeps_the_real_render_count_out_of_the_live_readout() {
+    let mut report = MenuStatus {
+        sensor_frames: 19,
+        ..MenuStatus::default()
+    };
+    assert!(view::readout_line(&report).contains("SENSOR 19"));
+    report.sensor_preview_idle = true;
+    assert!(view::readout_line(&report).contains("PREVIEW IDLE"));
+    assert_eq!(report.sensor_frames, 19);
+}
+
 /// `status()` with the Controls tab's rows and keys filled in from a fixed-wing scheme.
 fn populated_status() -> MenuStatus {
     let scheme = ControlScheme::new(VehicleClass::FixedWing);

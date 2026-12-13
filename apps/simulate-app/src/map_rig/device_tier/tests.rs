@@ -14,6 +14,31 @@ const LAPTOP: DeviceFacts = DeviceFacts {
 };
 
 #[test]
+fn browser_vectors_use_four_samples_offscreen_unless_the_final_adapter_is_small() {
+    let desktop_web = choose_tier(&LAPTOP);
+    assert!(!desktop_web.direct_avionics());
+    assert_eq!(desktop_web.vector_samples(), 4);
+    for facts in [
+        DeviceFacts {
+            mobile: Some(true),
+            ..LAPTOP
+        },
+        DeviceFacts {
+            max_buffer_bytes: 256 << 20,
+            ..LAPTOP
+        },
+        DeviceFacts {
+            fallback_adapter: true,
+            ..LAPTOP
+        },
+    ] {
+        let small = choose_tier(&facts);
+        assert!(small.direct_avionics());
+        assert_eq!(small.vector_samples(), 1);
+    }
+}
+
+#[test]
 fn a_desktop_or_laptop_browser_runs_the_browser_tier() {
     let choice = choose_tier(&LAPTOP);
     assert_eq!(choice.tier, CockpitDeviceTier::Browser);

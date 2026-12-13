@@ -323,6 +323,15 @@ fn tonemap_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 }
 
 #[test]
+fn combine_validates_for_both_surface_encodings() -> Result<(), String> {
+    for encoded in [false, true] {
+        let source = format!("const TARGET_ENCODES: bool = {encoded};\n{POST_COMBINE_SHADER}");
+        crate::tests::validate_shader(&source)?;
+    }
+    Ok(())
+}
+
+#[test]
 fn bloom_uses_only_the_source_and_sampler() -> Result<(), String> {
     let (shader, _) = crate::tests::validate_shader(BLOOM_SHADER)?;
     assert_eq!(

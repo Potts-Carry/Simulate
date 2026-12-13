@@ -20,23 +20,21 @@ impl FlightApp {
         info!(occluded, "window occlusion changed");
         if !occluded {
             self.flight.note_wall_break();
+            self.has_drawn_world = false;
+            if let Some(rig) = self.cockpit_rig.as_mut() {
+                rig.resume_window();
+            }
             if let Some(window) = &self.window {
                 window.request_redraw();
             }
         }
     }
 
-    pub(super) fn panel_bridge_has_clients(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.panel_bridge
-                .as_ref()
-                .is_some_and(super::panel_bridge::AppPanelBridge::has_clients)
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            false
-        }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn panel_bridge_has_clients(&self) -> bool {
+        self.panel_bridge
+            .as_ref()
+            .is_some_and(super::panel_bridge::AppPanelBridge::has_clients)
     }
 
     /// Drives the window's frame loop: full display-link VSync while visible, or a gentle

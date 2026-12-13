@@ -67,6 +67,26 @@ fn vs_tree(@location(0) tip: vec4<f32>, @location(1) axis: vec4<f32>,
         vec3<f32>(axis.w, axis.z, aspect));
 }
 
+fn crown_green(variation: f32, fir: f32) -> vec3<f32> {
+    let deciduous = mix(vec3<f32>(0.008,0.038,0.012), vec3<f32>(0.088,0.178,0.029), variation);
+    let pine = mix(vec3<f32>(0.011,0.043,0.022),vec3<f32>(0.059,0.135,0.041),variation);
+    return mix(deciduous, pine, fir);
+}
+
+// Solid, depth-writing geometry. At this scale the mesh carries the
+// silhouette and the coarse field carries the variation between lobes.
+@fragment
+fn fs_distant(in: Branch) -> @location(0) vec4<f32> {
+    let coarse = textureSampleLevel(leaf_noise, wrap_sampler, in.foliage.xyz / 10.0, 0.0);
+    let variation = clamp(in.grade.y * 0.65 + coarse.r * 0.80, 0.0, 1.0);
+    let green = crown_green(variation, in.grade.z);
+    let clump = dot(coarse.gba - vec3<f32>(0.48), vec3<f32>(0.51,0.45,0.28));
+    let light = (0.26 + 1.02 * in.grade.x) * (0.83 + 0.39 * in.shape.y + 0.25 * in.shape.z);
+    let color = green * clamp(0.76 + 1.55 * clump, 0.28, 1.88) * light;
+    let srgb = 1.055 * pow(color, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055);
+    return vec4<f32>(select(srgb, color, TARGET_ENCODES), 1.0);
+}
+
 @fragment
 fn fs_tree(in: Branch) -> @location(0) vec4<f32> {
     let leaves = in.foliage.w > 0.5;
@@ -96,10 +116,8 @@ fn fs_tree(in: Branch) -> @location(0) vec4<f32> {
     }
     if (leaves && coverage < 0.68 * (1.0 - in.grade.w)) { discard; }
     let variation = clamp(in.grade.y * 0.65 + coarse.r * 0.80, 0.0, 1.0);
-    let deciduous = mix(vec3<f32>(0.008,0.038,0.012), vec3<f32>(0.088,0.178,0.029), variation);
-    let pine = mix(vec3<f32>(0.011,0.043,0.022),vec3<f32>(0.059,0.135,0.041),variation);
     let frond = mix(vec3<f32>(0.016,0.065,0.010), vec3<f32>(0.16,0.28,0.046), variation);
-    let green = select(mix(deciduous, pine, in.grade.z), frond, palm);
+    let green = select(crown_green(variation, in.grade.z), frond, palm);
     let flecks = clamp(0.76 + 1.39 * leaf + 1.55 * clump,0.28,1.88);
     let light = (0.26 + 1.02 * in.grade.x) * (0.83 + 0.39 * in.shape.y + 0.25 * in.shape.z);
     let wood = vec3<f32>(0.084,0.056,0.034) * (0.7 + 0.25 * in.shape.z);

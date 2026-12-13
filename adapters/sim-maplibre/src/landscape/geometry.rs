@@ -18,36 +18,51 @@ pub(super) struct Mesh {
 }
 
 impl Mesh {
-    pub(super) fn broadleaf() -> Self {
+    pub(super) fn broadleaf(medium: bool) -> Self {
         let mut m = Self::trunk();
-        let profile = &[
+        let full = &[
             (0.0, -0.78),
             (0.86, -0.39),
             (1., 0.12),
             (0.66, 0.73),
             (0., 1.),
         ];
-        m.branch(Vec3::new(-0.08, 0.02, 0.79), [0.75, 0.23], profile, 9, 0.1);
+        // Keep all five lobes in place as the crown loses a ring.
+        let simple = &[(0., -0.78), (0.97, -0.24), (0.89, 0.48), (0., 1.)];
+        let (profile, centre, sides): (&[_], _, _) =
+            if medium { (simple, 6, 5) } else { (full, 9, 7) };
+        m.branch(
+            Vec3::new(-0.08, 0.02, 0.79),
+            [0.75, 0.23],
+            profile,
+            centre,
+            0.1,
+        );
         for i in 0..5 {
             let theta = i as f32 * 2.51;
             let xy = Vec2::from_angle(theta) * 0.57;
             let center = xy.extend(0.60 + i as f32 * 0.033);
-            m.branch(center, [0.57, 0.20], profile, 7, theta);
+            m.branch(center, [0.57, 0.20], profile, sides, theta);
         }
         m
     }
 
-    pub(super) fn fir() -> Self {
+    pub(super) fn fir(medium: bool) -> Self {
         let mut m = Self::trunk();
         let skirt = &[(0., 0.0), (1., -0.21), (0.68, 0.29), (0., 1.)];
-        for i in 0..6 {
-            let h = i as f32 / 6.0;
+        let (tiers, sides) = if medium { (4, 6) } else { (6, 11) };
+        for i in 0..tiers {
+            let h = if medium {
+                i as f32 * (5.0 / 18.0)
+            } else {
+                i as f32 / 6.0
+            };
             let center = Vec3::new(0.0, 0.0, 0.23 + h * 0.72);
             m.branch(
                 center,
                 [1.0 - 0.79 * h, 0.26 - 0.09 * h],
                 skirt,
-                11,
+                sides,
                 h * 4.62,
             );
         }
@@ -56,7 +71,7 @@ impl Mesh {
 
     // A crown of arched, folded fronds. The shader cuts
     // narrow leaflets into the edges, leaving a solid middle rib.
-    pub(super) fn palm() -> Self {
+    pub(super) fn palm(medium: bool) -> Self {
         let mut m = Self::default();
         m.branch(
             Vec3::ZERO,
@@ -65,16 +80,21 @@ impl Mesh {
             7,
             -1.0,
         );
-        for i in 0..19 {
-            let pitch = i as f32 / 18.0;
+        let (fronds, segments, width) = if medium {
+            (13, 4, 0.19)
+        } else {
+            (19, 7, 0.164)
+        };
+        for i in 0..fronds {
+            let pitch = i as f32 / (fronds - 1) as f32;
             let dir = Vec2::from_angle(2.40 * i as f32);
             let side = dir.perp();
             let base = m.vertices.len() as u16;
-            for step in 0..=7 {
-                let run = f32::from(step) / 7.0;
+            for step in 0..=segments {
+                let run = f32::from(step) / f32::from(segments);
                 let mid = dir * run * (0.67 + pitch * 0.48) + side * (0.11 * run * run);
                 let z = 0.89 + run * (0.40 - 0.29 * pitch) - 0.33 * run * run;
-                let spread = 0.164 * (run * (1.0 - run)).sqrt() * 2.0;
+                let spread = width * (run * (1.0 - run)).sqrt() * 2.0;
                 for across in [-1_f32, 0., 1.] {
                     let p = mid + side * (across * spread);
                     m.vertices.push(Vertex {
@@ -90,7 +110,7 @@ impl Mesh {
                         if step != 1 {
                             m.indices.extend([a, b, a + 1, a, a + 1, b]);
                         }
-                        if step != 7 {
+                        if step != segments {
                             m.indices.extend([a + 1, b, b + 1, a + 1, b + 1, b]);
                         }
                     }
@@ -197,8 +217,24 @@ mod tests {
     #[test]
     fn crown_indices_are_bounded_and_distant_mesh_costs_less() {
         let far = Mesh::distant();
-        let nearby = [Mesh::broadleaf(), Mesh::fir(), Mesh::palm()];
-        for mesh in &nearby {
+        let trees = |medium| {
+            [
+                Mesh::broadleaf(medium),
+                Mesh::fir(medium),
+                Mesh::palm(medium),
+            ]
+        };
+        let nearby = trees(false);
+        let middle = trees(true);
+        assert_eq!(
+            nearby.each_ref().map(|m| m.indices.len() / 3),
+            [282, 282, 954]
+        );
+        assert_eq!(
+            middle.each_ref().map(|m| m.indices.len() / 3),
+            [142, 114, 354]
+        );
+        for mesh in nearby.iter().chain(&middle) {
             assert!(mesh.indices.len() > 4 * far.indices.len());
             assert!(
                 mesh.vertices
@@ -206,7 +242,7 @@ mod tests {
                     .any(|v| v.position.last() == Some(&0.0))
             );
         }
-        for mesh in nearby.iter().chain(std::iter::once(&far)) {
+        for mesh in nearby.iter().chain(&middle).chain(std::iter::once(&far)) {
             assert_eq!(mesh.indices.len() % 3, 0);
             for tri in mesh.indices.as_chunks::<3>().0 {
                 let position = |i: u16| mesh.vertices.get(usize::from(i)).map(|v| v.position);

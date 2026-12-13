@@ -64,6 +64,7 @@ pub(crate) struct DrawCommand {
     pub(super) pipeline: PipelineKind,
     pub(crate) offset: u32,
     pub(super) casts_shadow: bool,
+    pub(super) dial_detail: bool,
     pub(super) cabin_occluder: bool,
     pub(crate) exterior_windshield: bool,
 }
@@ -355,6 +356,7 @@ impl UsdPassGpu {
                 pipeline,
                 offset,
                 casts_shadow: draw.casts_shadow,
+                dial_detail: draw.dial_detail,
                 cabin_occluder: draw.cabin_occluder,
                 exterior_windshield: draw.exterior_windshield,
             });

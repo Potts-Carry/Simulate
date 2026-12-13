@@ -33,6 +33,8 @@ mod pacing;
 mod page;
 mod panel_gauges;
 mod plant_block;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod presentation_tests;
 mod readouts;
 mod rewind;
 #[cfg(test)]

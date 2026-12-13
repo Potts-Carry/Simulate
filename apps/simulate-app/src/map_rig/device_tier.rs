@@ -73,6 +73,22 @@ pub struct TierChoice {
 }
 
 impl TierChoice {
+    /// Docked handheld instruments go straight to the single-sampled surface.
+    #[must_use]
+    pub(crate) const fn direct_avionics(&self) -> bool {
+        matches!(self.tier, CockpitDeviceTier::Handheld)
+    }
+
+    /// The HUD, PFD, HSI and menu share the adapter's vector rasterization budget.
+    #[must_use]
+    pub(crate) const fn vector_samples(&self) -> u32 {
+        if self.direct_avionics() {
+            1
+        } else {
+            sim_render::VECTOR_SAMPLE_COUNT
+        }
+    }
+
     /// The choice with its reasons, for the log and a page's tooltip.
     #[must_use]
     pub fn words(&self) -> String {

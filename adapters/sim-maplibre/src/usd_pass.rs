@@ -29,7 +29,7 @@ use crate::{
 };
 
 mod draw_block;
-pub(crate) use draw_block::DrawBlock;
+pub(crate) use draw_block::{DrawBlock, PackedDraw};
 mod gpu;
 mod library;
 mod node;
@@ -85,21 +85,6 @@ pub struct AircraftInstance {
     pub ground_height_m: Option<f64>,
     /// Optional registered non-ownship airframe handle for mixed-type traffic or ground NPCs.
     pub model_id: Option<TrafficModelId>,
-}
-
-/// One packed draw of one part in one slot.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct PackedDraw {
-    pub(crate) asset: AssetKey,
-    pub(crate) part_index: usize,
-    pub(crate) translucent: bool,
-    pub(crate) double_sided: bool,
-    /// Ownship's opaque parts fill the slot's shadow map.
-    pub(crate) casts_shadow: bool,
-    pub(crate) cabin_occluder: bool,
-    /// Exterior cockpit/canopy glazing on ownship that receives windshield rain & ice.
-    pub(crate) exterior_windshield: bool,
-    pub(crate) uniform: DrawBlock,
 }
 
 /// One slot's aircraft this frame: its draws, opaque before translucent and far before
@@ -416,6 +401,7 @@ fn pack_part(
             translucent,
             double_sided: part.double_sided || translucent || xforms.interior_shell,
             casts_shadow: false,
+            dial_detail: part.role.is_dial_detail(),
             cabin_occluder: xforms.interior_shell && !translucent,
             exterior_windshield: false,
             uniform: block,

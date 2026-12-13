@@ -187,6 +187,7 @@ impl FlightApp {
             history_s: self.flight.history_span_s(),
             rewind_offset_s: self.flight.rewind_offset_s(),
             epoch: rig.map_or(0, |r| r.guidance_epoch()),
+            sensor_preview_idle: rig.is_some_and(|r| r.preview_is_idle(&self.flight)),
             sensor_frames: rig
                 .and_then(|r| r.maps())
                 .map_or(0, |m| m.sensor_frame_count()),

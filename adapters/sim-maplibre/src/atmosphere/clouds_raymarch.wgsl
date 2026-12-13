@@ -148,20 +148,23 @@ fn erode(q: vec3<f32>, h: f32, distance: f32) -> f32 {
     let time = u_atmo.observer_and_time.z;
     let eddy = vec3<f32>(0.35, -0.27, 0.7) * time;
     let a = textureSampleLevel(detail_3d, repeat_sampler, (q + eddy) / 1024.0, 0.0);
-    let curl = (a.gba - vec3<f32>(0.47)) * 82.0;
-    let b = textureSampleLevel(detail_3d, repeat_sampler, (q.zxy + curl - eddy.yzx) / 256.0, 0.0);
     let near = 1.0 - smoothstep(4500.0, 23000.0, distance);
     var shape = 0.27 * (a.r - 0.48) + 0.19 * (a.g - 0.48) + 0.10 * (a.b - 0.48);
-    shape += near * (0.19 * (b.r - 0.48) + 0.13 * (b.g - 0.48) + 0.073 * (b.a - 0.5));
-    if (near > 0.5 && u_atmo.cam_vel_and_quality.w > 0.5) {
-        let c = textureSampleLevel(detail_3d, repeat_sampler, (q.yzx + b.gba * 18.0 + eddy) / 64.0, 0.0);
-        shape += near * (0.115 * (c.r - 0.48) + 0.064 * (c.a - 0.5));
+    if (near > 0.0) {
+        let curl = (a.gba - vec3<f32>(0.47)) * 82.0;
+        let b = textureSampleLevel(detail_3d, repeat_sampler, (q.zxy + curl - eddy.yzx) / 256.0, 0.0);
+        shape += near * (0.19 * (b.r - 0.48) + 0.13 * (b.g - 0.48) + 0.073 * (b.a - 0.5));
+        if (near > 0.5 && u_atmo.cam_vel_and_quality.w > 0.5) {
+            let c = textureSampleLevel(detail_3d, repeat_sampler, (q.yzx + b.gba * 18.0 + eddy) / 64.0, 0.0);
+            let fade = smoothstep(0.5, 0.68, near);
+            shape += near * fade * (0.115 * (c.r - 0.48) + 0.064 * (c.a - 0.5));
+        }
     }
     return shape * mix(0.69, 1.0, smoothstep(0.02, 0.24, h));
 }
 
 // Extinction per metre, relative height, internal light and storm fraction.
-fn volume_sample(p: vec3<f32>, distance: f32, fine: bool) -> vec4<f32> {
+fn volume_sample(p: vec3<f32>, distance: f32, detail: f32) -> vec4<f32> {
     let z = cloud_height(p);
     var volume = vec4<f32>(0.0);
     for (var i = 0u; i < u32(u_atmo.field.east.w); i++) {
@@ -169,10 +172,11 @@ fn volume_sample(p: vec3<f32>, distance: f32, fine: bool) -> vec4<f32> {
         if (z < layer.y || z > layer.z) { continue; }
         let h = (z - layer.y) / (layer.z - layer.y);
         let q = deck_coordinate(p, layer, h);
-        var shape = deck_shape(q, p, layer, h);
+        let deck = deck_shape(q, p, layer, h);
+        var shape = deck.x;
         if (shape < -0.22) { continue; }
-        if (fine && shape < 0.41) { shape += erode(q, h, distance); }
-        let edge = smoothstep(0.0, 0.055, h) * (1.0 - smoothstep(0.92, 1.0, h));
+        if (detail > 0.0 && shape < 0.41) { shape += detail * erode(q, h, distance); }
+        let edge = smoothstep(0.0, 0.055, deck.y) * (1.0 - smoothstep(0.92, 1.0, deck.y));
         let density = smoothstep(-0.005, 0.196, shape) * edge;
         let sigma = mix(0.025, 0.030, smoothstep(0.62, 0.95, layer.x));
         if (density * sigma > volume.x) {
@@ -182,7 +186,7 @@ fn volume_sample(p: vec3<f32>, distance: f32, fine: bool) -> vec4<f32> {
     if (u_atmo.field.vortex.x > 0.0) {
         let wall = cyclone_shape(p, z);
         var shape = wall.x;
-        if (fine && shape > -0.23) { shape += erode(cloud_world(p), wall.y, distance); }
+        if (detail > 0.0 && shape > -0.23) { shape += detail * erode(cloud_world(p), wall.y, distance); }
         let sigma = 0.008 * smoothstep(-0.05, 0.25, shape) * u_atmo.field.vortex.y;
         if (sigma > volume.x) {
             volume = vec4<f32>(sigma, wall.y, 0.0, 1.0);
@@ -192,7 +196,7 @@ fn volume_sample(p: vec3<f32>, distance: f32, fine: bool) -> vec4<f32> {
         let cell = u_atmo.field.cells[i];
         let tower = tower_shape(p, z, cell);
         var shape = tower.x;
-        if (fine && shape > -0.23) { shape += erode(cloud_world(p), tower.y, distance); }
+        if (detail > 0.0 && shape > -0.23) { shape += detail * erode(cloud_world(p), tower.y, distance); }
         let shaft = max(tower.y, 0.0);
         var thickness = 0.009;
         if (tower.y < 0.026 && shape > -0.05) {
@@ -214,6 +218,17 @@ fn volume_sample(p: vec3<f32>, distance: f32, fine: bool) -> vec4<f32> {
     return volume;
 }
 
+// Rotate the existing spatial/temporal seed independently in each dimension.
+// A phase is always a fraction of the current stratum, never a distance offset.
+fn sample_phase(seed: f32, index: u32, stride: f32) -> f32 {
+    return fract(seed + f32(index) * stride);
+}
+
+fn light_detail(near: bool, distance: f32) -> f32 {
+    if (!near) { return 0.0; }
+    return 1.0 - smoothstep(10500.0, 13000.0, distance);
+}
+
 fn light_depth(p: vec3<f32>, sun: vec3<f32>, distance: f32, jitter: f32) -> f32 {
     var tau = 0.0;
     var t = 0.0;
@@ -221,11 +236,16 @@ fn light_depth(p: vec3<f32>, sun: vec3<f32>, distance: f32, jitter: f32) -> f32 
     let near = high && distance < 13000.0;
     // Resolve the first few tens of metres of self-shadow on sunlit lobes
     // while still reaching the far side of a thick cloud.
-    var dt = select(36.0, 20.0, near);
+    // Converge to the six far samples in a single march. The last interval
+    // and the extra near-field erosion both vanish before the count drops.
+    let detail = light_detail(near, distance);
+    var dt = mix(36.0, 20.0, detail);
     let count = select(4u, select(6u, 7u, near), high);
     for (var i = 0u; i < count; i++) {
-        let s = t + dt * (0.33 + 0.31 * jitter);
-        let sample = volume_sample(p + sun * s, distance, near && i < 3u);
+        if (i == 6u) { dt *= detail; }
+        let phase = sample_phase(jitter, i, 0.5698403);
+        let s = t + dt * (0.33 + 0.31 * phase);
+        let sample = volume_sample(p + sun * s, distance, select(0.0, detail, i < 3u));
         tau += sample.x * dt;
         if (tau >= 18.0) { break; }
         t += dt;
@@ -294,7 +314,7 @@ fn cloud_radiance(light: Illumination, tau: f32, m: vec4<f32>, p: vec3<f32>, dis
     let falloff = mix(1.0, 3.8, m.w);
     let occlusion = smoothstep(1.0, 3.0, tau) * (1.0 - smoothstep(4600.0, 11000.0, distance / falloff));
     if (u_atmo.cam_vel_and_quality.w > 0.5 && occlusion > 0.0) {
-        let overhead = volume_sample(p + vec3<f32>(0.0, 0.0, 78.0 * falloff), distance, true).x;
+        let overhead = volume_sample(p + vec3<f32>(0.0, 0.0, 78.0 * falloff), distance, 1.0).x;
         let diffuse = exp(-105.0 * falloff * overhead);
         sky_access *= mix(1.0, 0.58 + (0.91 + 1.25 * m.w) * diffuse, occlusion);
     }
@@ -362,15 +382,25 @@ fn cirrus(rd: vec3<f32>, end: f32, light: Illumination) -> CloudRay {
     return CloudRay(vec4<f32>(source * alpha, 1.0 - alpha), t, 0.0);
 }
 
+fn step_fraction(u: f32, bias: f32, cubic: f32) -> f32 {
+    // At full strength the curved term is u²(2-u). Both endpoints
+    // and the initial slope stay fixed as this blends in.
+    return mix(u, u * u * (1.0 + cubic * (1.0 - u)), bias);
+}
+
 fn march(rd: vec3<f32>, span: vec2<f32>, jitter: f32, light: Illumination, ice: CloudRay) -> CloudRay {
     let length_m = span.y - span.x;
     let high = u_atmo.cam_vel_and_quality.w > 0.5;
     let count = u32(clamp(35.0 + sqrt(length_m * 0.060), 32.0, 96.0) * select(0.56, 1.0, high));
     // Ray intervals starting in a cloud can run nearly to the horizon.
     // Keep the first sample within one extinction length of the observer.
-    let stretch = mix(0.33, 0.91, smoothstep(2000.0, 22000.0, length_m));
+    let long_span = smoothstep(2000.0, 22000.0, length_m);
+    let stretch = mix(0.33, 0.91, long_span);
     let near = 1.0 - smoothstep(75.0, 750.0, span.x);
     let bias = max(stretch, near * (1.0 - 14.0 * f32(count) / length_m));
+    // Far, long intervals trade some entry concentration for a unit exit
+    // slope. The quadratic distribution stays intact at a close entry.
+    let cubic = smoothstep(750.0, 3000.0, span.x) * long_span;
     var t = span.x;
     var trans = 1.0;
     var radiance = vec3<f32>(0.0);
@@ -379,8 +409,9 @@ fn march(rd: vec3<f32>, span: vec2<f32>, jitter: f32, light: Illumination, ice: 
     var ice_pending = ice.color.a < 1.0;
     for (var i = 0u; i < count; i++) {
         let u = f32(i + 1u) / f32(count);
-        let next_t = span.x + length_m * mix(u, u*u, bias);
-        let dist = mix(t, next_t, jitter);
+        let next_t = span.x + length_m * step_fraction(u, bias, cubic);
+        let phase = sample_phase(jitter, i, 0.75487767);
+        let dist = mix(t, next_t, phase);
         // Composite ice in distance order, including when the eye starts
         // inside the anvil and a cirrus layer intersects the same interval.
         if (ice_pending && ice.distance_m < dist) {
@@ -390,7 +421,7 @@ fn march(rd: vec3<f32>, span: vec2<f32>, jitter: f32, light: Illumination, ice: 
             ice_pending = false;
         }
         let p = rd * dist;
-        let m = volume_sample(p, dist, true);
+        let m = volume_sample(p, dist, 1.0);
         if (m.x > 0.000002) {
             let tau = light_depth(p, light.sun, dist, fract(jitter + f32(i) * 0.381966));
             let source = cloud_radiance(light, tau, m, p, dist);
@@ -445,6 +476,7 @@ fn trace_clouds(in: FullscreenOut) -> CloudRay {
     var cirrus_layer = ice;
     var i = 0u;
     while (i < path.count) {
+        let seed = sample_phase(jitter, i, 0.438579);
         var span = path.ranges[i];
         i += 1u;
         // Merge overlapping volumes. Optical density already combines all
@@ -456,7 +488,7 @@ fn trace_clouds(in: FullscreenOut) -> CloudRay {
         let with_ice = i == path.count || cirrus_layer.distance_m <= span.y;
         var layer = clear;
         if (with_ice) { layer = cirrus_layer; cirrus_layer = clear; }
-        let part = march(rd, span, jitter, light, layer);
+        let part = march(rd, span, seed, light, layer);
         moment += integral.a * (1.0 - part.color.a) * part.distance_m;
         flash += integral.a * part.flash;
         integral = vec4<f32>(integral.rgb + integral.a * part.color.rgb, integral.a * part.color.a);

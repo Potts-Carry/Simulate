@@ -166,8 +166,49 @@ fn exterior_windshield_filter_includes_canopy_glazing_and_excludes_panel_cover_g
     );
 }
 
-// The water capture draws the opaque ownship shadow commands with a
-// double-sided pipeline. Interior camera culling must leave every exterior.
+#[test]
+fn c172_mirror_drops_dial_details_but_keeps_their_self_shadows()
+-> Result<(), Box<dyn std::error::Error>> {
+    let target = Geodetic::from_degrees(40.69, -74.17, 3.0);
+    let stamp = stamp_looking_north_at(&target);
+    let lib = library(UsdAircraftAsset::embedded_c172s_n172sp()?);
+    let (_, asset) = lib.asset_for(true).ok_or("missing cockpit asset")?;
+    let view = AircraftSlotView {
+        stamp: &stamp,
+        sun_enu: DVec3::Z,
+        daylight: 1.0,
+        ownship_role: SlotCameraRole::CockpitInterior,
+        slot: slot(0),
+        shutter_s: UsdAircraftAsset::DISPLAY_SHUTTER_S,
+        hide_cockpit_controls: false,
+    };
+    let draws = pack_slot_draws(&lib, &[aircraft_at(&target, true)], None, &view);
+    let mut omitted = Vec::new();
+    for draw in &draws {
+        let role = asset
+            .parts()
+            .get(draw.part_index)
+            .ok_or("missing part")?
+            .role;
+        assert_eq!(draw.casts_shadow, !draw.translucent);
+        if draw.dial_detail && draw.casts_shadow {
+            assert!(role.is_cabin());
+            assert!(!matches!(
+                role,
+                PartRole::CabinInterior | PartRole::CockpitControl | PartRole::DisplaySurface
+            ));
+            omitted.push(role);
+        }
+    }
+    assert!(omitted.iter().any(|role| matches!(
+        role,
+        PartRole::InstrumentNeedle | PartRole::InstrumentPlate(_)
+    )));
+    assert!(omitted.contains(&PartRole::InstrumentDrum));
+    Ok(())
+}
+
+// Interior camera culling must leave every exterior available for the mirror.
 #[test]
 fn c172_mirror_keeps_the_complete_opaque_exterior_from_cockpit_and_close_chase()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -199,6 +240,13 @@ fn c172_mirror_keeps_the_complete_opaque_exterior_from_cockpit_and_close_chase()
                 .filter(|d| d.casts_shadow)
                 .filter_map(|d| {
                     let part = asset.parts().get(d.part_index)?;
+                    if !part.role.is_cabin() {
+                        assert!(
+                            !d.dial_detail,
+                            "exterior omitted from mirror: {:?}",
+                            part.role
+                        );
+                    }
                     (!part.role.is_cabin()
                         && part.role != PartRole::PilotFigure
                         && !part.indices.is_empty())

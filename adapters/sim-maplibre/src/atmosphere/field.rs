@@ -5,8 +5,19 @@ use glam::{DVec3, Vec2};
 
 mod sampling;
 
-use super::SlotAtmosphereFrame;
+use super::{AtmosphereQuality, SlotAtmosphereFrame};
 use crate::pose::sphere_enu_basis;
+
+// Use the extra budget on small High views to resolve billows. At full HD
+// this reaches the previous half-resolution budget. Compact stays at half.
+pub(super) fn cloud_resolution(size: [u32; 2], quality: AtmosphereQuality) -> [u32; 2] {
+    let [w, h] = size;
+    let scale = match quality {
+        AtmosphereQuality::Compact => 0.5,
+        AtmosphereQuality::High => (960.0 / w.max(h) as f32).clamp(0.5, 2.0 / 3.0),
+    };
+    size.map(|n| ((n as f32 * scale).round() as u32).max(1))
+}
 
 /// All noise periods divide this distance. Wrap the absolute origin in f64 so a
 /// moving camera keeps sub-metre detail, including across the antimeridian.
@@ -122,7 +133,7 @@ impl CloudFieldGpu {
             cirrus_range: [base, top],
             wind: Vec2::from_angle(w.wind_from_deg.to_radians()) * w.wind_speed_m_s,
         };
-        let prev = history.filter(|p| has_clouds && current.compatible(p));
+        let prev = history.filter(|p| has_clouds && !frame.reset_history && current.compatible(p));
         let motion = if prev.is_some() {
             let curr = crate::clip_from_anchor_enu(&frame.stamp);
             sampling::screen_motion(frame.prev_clip_from_curr_enu * curr.inverse(), cloud_px)
@@ -233,6 +244,49 @@ mod probe;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn brief_window_interruption_requires_a_full_cloud_and_reflection_refresh()
+    -> Result<(), crate::MapAdapterError> {
+        let stamp = crate::conformal_stamp_from_pose(
+            sim_core::SimInstant::START,
+            &sim_core::CameraPoseEcef {
+                position_ecef: DVec3::X * 6_380_000.0,
+                orientation: glam::DQuat::IDENTITY,
+            },
+            crate::symmetric_frustum(1.0, 1280, 720, 0.1, 100_000.0)?,
+            0.0,
+        )?;
+        let mut frame = SlotAtmosphereFrame {
+            stamp,
+            size_px: [1280, 720],
+            sun_enu: DVec3::Z,
+            moon_enu: None,
+            daylight: 1.0,
+            sun_visible_fraction: 1.0,
+            elapsed_s: 0.0,
+            weather: crate::AtmosphereWeatherParams {
+                cloud_cover: 0.5,
+                ..Default::default()
+            },
+            flight: Default::default(),
+            atmosphere_enabled: true,
+            prev_clip_from_curr_enu: crate::clip_from_anchor_enu(&stamp),
+            reset_history: true,
+        };
+        let mut history = None;
+        for (reset, valid) in [(true, false), (false, true), (true, false), (false, true)] {
+            frame.elapsed_s += 0.016;
+            frame.reset_history = reset;
+            let (clouds, can_reflect) = CloudFieldGpu::prepare(&frame, &mut history, [853, 480]);
+            assert_eq!(can_reflect, valid);
+            assert_eq!(
+                clouds.sampling,
+                [853, 480, u32::from(valid), u32::from(valid)]
+            );
+        }
+        Ok(())
+    }
 
     #[test]
     fn reject_teleports_wind_reversals_and_changed_cloud_layers() {

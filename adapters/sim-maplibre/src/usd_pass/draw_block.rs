@@ -1,7 +1,24 @@
 //! Per-part uniforms shared by direct and reflected aircraft draws.
 
-use super::DRAW_BYTES;
+use super::{AssetKey, DRAW_BYTES};
 use glam::Mat4;
+
+/// One packed draw of one part in one slot.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct PackedDraw {
+    pub(crate) asset: AssetKey,
+    pub(crate) part_index: usize,
+    pub(crate) translucent: bool,
+    pub(crate) double_sided: bool,
+    /// Ownship's opaque parts fill the slot's shadow map.
+    pub(crate) casts_shadow: bool,
+    /// The small dial stack can be omitted from the water mirror.
+    pub(crate) dial_detail: bool,
+    pub(crate) cabin_occluder: bool,
+    /// Exterior cockpit/canopy glazing on ownship that receives windshield rain & ice.
+    pub(crate) exterior_windshield: bool,
+    pub(crate) uniform: DrawBlock,
+}
 
 /// The shader's `Draw` block, packed little-endian without `unsafe`.
 #[derive(Clone, Debug, PartialEq)]

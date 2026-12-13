@@ -15,6 +15,7 @@ use grid::{Block, Patch, Source, unit};
 const WORLD_CELLS: i64 = (1 << WATER_TILE_ZOOM) * COVER_SIDE as i64;
 const RANGE_M: f64 = 1_580.0;
 const DETAILED_M: f32 = 460.0;
+pub(super) const VISIBLE_GROUPS: usize = 8;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -40,6 +41,14 @@ struct Placement {
 }
 
 impl Placement {
+    // Protect the near stand even at low resolution. Use the root's fixed
+    // azimuth so neighbouring trees don't switch on a common distance ring.
+    fn medium(&self, distance: f32, depth: f32, focal_px: f32) -> bool {
+        let seed = self.angle / std::f32::consts::TAU;
+        let span = (2.0 * self.width.abs()).max(0.70 * self.height);
+        distance > 145.0 + 55.0 * seed && span * focal_px < (36.0 + 12.0 * seed) * depth
+    }
+
     // A low cluster, embedded below the survey to keep contact on a slope.
     fn rock(position: DVec3, seed: u32) -> Self {
         let size = unit(seed.rotate_left(7));
@@ -99,7 +108,7 @@ pub(super) struct Instances {
     frame: u64,
     // Group by mesh as in gpu::Pipelines. Camera and shadow views
     // have different extents, so each pass uploads only its own instances.
-    pub(super) visible: [Vec<Instance>; 5],
+    pub(super) visible: [Vec<Instance>; VISIBLE_GROUPS],
     pub(super) casters: [Vec<Instance>; 4],
 }
 
@@ -143,10 +152,10 @@ impl View {
         }
     }
 
-    fn visible(&self, centre: Vec3, radius: f32) -> bool {
+    fn visible_depth(&self, centre: Vec3, radius: f32) -> Option<f32> {
         let clip = self.clip * centre.extend(1.);
         let extent = self.margin * radius;
-        clip.x.abs() <= clip.w + extent.x && clip.y.abs() <= clip.w + extent.y
+        (clip.x.abs() <= clip.w + extent.x && clip.y.abs() <= clip.w + extent.y).then_some(clip.w)
     }
 
     fn root(&self, globe: DVec3) -> Option<Vec3> {
@@ -170,6 +179,7 @@ impl Instances {
     pub(super) fn populate(
         &mut self,
         stamp: &ConformalFrameStamp,
+        [_, height_px]: [u32; 2],
         sun: Vec3,
         tileset: &crate::landcover::TileSet,
         cover: &TerrainCoverageIndex,
@@ -235,10 +245,11 @@ impl Instances {
         }
         self.patches
             .retain(|_, patch| self.frame.wrapping_sub(patch.touched) < 3);
-        self.gather(&view, sun);
+        let focal_px = 0.5 * height_px as f32 * view.clip.row(1).truncate().length();
+        self.gather(&view, sun, focal_px);
     }
 
-    fn gather(&mut self, view: &View, sun: Vec3) {
+    fn gather(&mut self, view: &View, sun: Vec3, focal_px: f32) {
         for patch in self.patches.values().filter(|p| p.touched == self.frame) {
             for root in &patch.objects {
                 let Some(p) = view.root(root.position) else {
@@ -252,18 +263,14 @@ impl Instances {
                 if fade == 0.0 {
                     continue;
                 }
+                let distant =
+                    !matches!(root.model, Model::Rock) && d > DETAILED_M + 180.0 * root.variety;
+                // Opaque crowns taper geometrically over the original 580 m
+                // fade range. No alpha test or frame-varying thinning.
+                let taper = if distant { fade * (2.0 - fade) } else { 1.0 };
                 let tree = Instance {
-                    base_height: p.extend(root.height).to_array(),
-                    width_angle_seed_fade: [root.width, root.angle, root.variety, fade],
-                };
-                let [broadleaf, fir, palm, rocks, distant] = &mut self.visible;
-                let [leaves, needles, fronds, stones] = &mut self.casters;
-                let (visible, shadow) = match root.model {
-                    Model::Rock => (rocks, Some(stones)),
-                    _ if d > DETAILED_M + 180.0 * root.variety => (distant, None),
-                    Model::Palm => (palm, Some(fronds)),
-                    Model::Fir => (fir, Some(needles)),
-                    Model::Broadleaf => (broadleaf, Some(leaves)),
+                    base_height: p.extend(root.height * taper).to_array(),
+                    width_angle_seed_fade: [root.width * taper, root.angle, root.variety, fade],
                 };
                 // Includes buried roots, crown skew, taper and the maximum
                 // gust displacement of branch_position in objects.wgsl.
@@ -273,12 +280,30 @@ impl Instances {
                 } else {
                     (0.70 * root.height).hypot(1.75 * root.width.abs() + 3.5)
                 };
-                if view.visible(centre, radius) {
+                if let Some(depth) = view.visible_depth(centre, radius) {
+                    let [broad, fir, palm, rocks, mid_broad, mid_fir, mid_palm, far] =
+                        &mut self.visible;
+                    let medium = root.medium(d, depth, focal_px);
+                    let visible = match root.model {
+                        Model::Rock => rocks,
+                        _ if distant => far,
+                        Model::Palm if medium => mid_palm,
+                        Model::Fir if medium => mid_fir,
+                        Model::Broadleaf if medium => mid_broad,
+                        Model::Palm => palm,
+                        Model::Fir => fir,
+                        Model::Broadleaf => broad,
+                    };
                     visible.push(tree);
                 }
-                if let Some(casters) = shadow
-                    && inside_sun_map(centre, radius, sun)
-                {
+                if !distant && inside_sun_map(centre, radius, sun) {
+                    let [leaves, needles, fronds, stones] = &mut self.casters;
+                    let casters = match root.model {
+                        Model::Rock => stones,
+                        Model::Palm => fronds,
+                        Model::Fir => needles,
+                        Model::Broadleaf => leaves,
+                    };
                     casters.push(tree);
                 }
             }
@@ -301,6 +326,26 @@ fn inside_sun_map(centre: Vec3, radius: f32, sun: Vec3) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn crown_detail_tracks_projected_size_and_staggers_by_tree() {
+        let mut tree = Placement {
+            position: DVec3::ZERO,
+            height: 12.0,
+            width: 5.0,
+            angle: 0.0,
+            variety: 0.5,
+            model: Model::Broadleaf,
+        };
+        assert!(!tree.medium(100.0, 100.0, 100.0));
+        assert!(tree.medium(300.0, 300.0, 800.0));
+        assert!(!tree.medium(300.0, 300.0, 1600.0));
+        assert!(!tree.medium(300.0, 300.0, 1200.0));
+        tree.angle = std::f32::consts::PI;
+        assert!(tree.medium(300.0, 300.0, 1200.0));
+        assert!(!tree.medium(300.0, 190.0, 1200.0));
+    }
+
     #[test]
     fn sun_map_contains_overlapping_crowns_and_low_angle_casters() {
         let p = Vec3::new(400., 2., 0.);

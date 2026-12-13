@@ -127,10 +127,16 @@ impl PartRole {
     pub(crate) fn is_cabin(self) -> bool {
         matches!(
             self,
-            Self::CabinInterior
-                | Self::CockpitControl
-                | Self::DisplaySurface
-                | Self::InstrumentNeedle
+            Self::CabinInterior | Self::CockpitControl | Self::DisplaySurface
+        ) || self.is_dial_detail()
+    }
+
+    /// Moving details and readouts inside an instrument. Keep the fixed faces
+    /// and placards, which can also fill a cutout in the physical panel.
+    pub(crate) fn is_dial_detail(self) -> bool {
+        matches!(
+            self,
+            Self::InstrumentNeedle
                 | Self::InstrumentCard
                 | Self::InstrumentPlate(_)
                 | Self::NavReadout(_)

@@ -58,6 +58,8 @@ pub struct MenuStatus {
     pub rewind_offset_s: f64,
     /// Guidance host rewind/reset generation.
     pub epoch: u32,
+    /// The live optical preview has no reader. The exposure clock still runs.
+    pub sensor_preview_idle: bool,
     /// `30 Hz` sensor-slot frames rendered so far.
     pub sensor_frames: u64,
     /// Simulated seconds of the latest sensor exposure, once one rendered.
@@ -238,6 +240,16 @@ impl Default for WeatherStatus {
     }
 }
 
+impl MenuStatus {
+    pub(super) fn sensor_readout(&self) -> String {
+        if self.sensor_preview_idle {
+            "PREVIEW IDLE".to_owned()
+        } else {
+            format!("SENSOR {}", self.sensor_frames)
+        }
+    }
+}
+
 impl Default for MenuStatus {
     fn default() -> Self {
         Self {
@@ -246,6 +258,7 @@ impl Default for MenuStatus {
             rewind_offset_s: 0.0,
             epoch: 0,
             sensor_frames: 0,
+            sensor_preview_idle: false,
             sensor_last_s: None,
             scenario: "FREE FLIGHT".to_owned(),
             scenario_active: false,

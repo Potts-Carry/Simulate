@@ -13,7 +13,7 @@ use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::window::{Window, WindowId};
 
 use crate::camera_view::LookOffset;
-use crate::cockpit_rig::CockpitRig;
+use crate::cockpit_rig::{CockpitRig, SensorRenderPolicy};
 use crate::controls::ControlScheme;
 use crate::error::AppSimError;
 use crate::esc_menu::{EscMenu, HubCatalog, HubTab, MenuOverlay, menu_input_for_code};
@@ -244,7 +244,9 @@ impl FlightApp {
             mut renderer,
             hud_pass,
             menu_pass,
+            handheld,
         } = gpu;
+        self.handheld = handheld;
         let scale_factor = self.window.as_ref().map_or(1.0, |w| w.scale_factor());
         if let Some(window) = &self.window {
             let size = window.inner_size();
@@ -265,7 +267,12 @@ impl FlightApp {
             self.flight.world_surface().clone(),
             page_view,
         ) {
-            Ok(rig) => {
+            Ok(mut rig) => {
+                if !page_view {
+                    rig.set_sensor_render_policy(SensorRenderPolicy::OnDemand {
+                        optical_consumer: false,
+                    });
+                }
                 let code = rig
                     .supervisor()
                     .effective_aerodrome(self.flight.profile())
@@ -278,7 +285,6 @@ impl FlightApp {
                     info!(tier = maps.tier().words(), "the maps' device tier");
                     self.host
                         .diagnostics(&maps.tier().line(), &maps.tier().words());
-                    self.handheld |= maps.tier().tier == sim_maplibre::CockpitDeviceTier::Handheld;
                 }
                 self.hangar = (!page_view && !self.handheld)
                     .then(|| {

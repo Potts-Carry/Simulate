@@ -161,17 +161,6 @@ impl SlotAtmosphereTargets {
     }
 }
 
-// Use the extra budget on small High views to resolve billows. At full HD
-// this reaches the previous half-resolution budget. Compact stays at half.
-fn cloud_resolution(size: [u32; 2], quality: AtmosphereQuality) -> [u32; 2] {
-    let [w, h] = size;
-    let scale = match quality {
-        AtmosphereQuality::Compact => 0.5,
-        AtmosphereQuality::High => (960.0 / w.max(h) as f32).clamp(0.5, 2.0 / 3.0),
-    };
-    size.map(|n| ((n as f32 * scale).round() as u32).max(1))
-}
-
 fn make_tex_view(
     device: &wgpu::Device,
     label: &str,
@@ -364,7 +353,7 @@ pub(crate) fn prepare(
     };
     let [fw, fh] = frame.size_px;
     let size = [fw.max(1), fh.max(1)];
-    let cloud_px = cloud_resolution(size, frame.weather.quality);
+    let cloud_px = super::field::cloud_resolution(size, frame.weather.quality);
     let needs_rebuild = gpu.slots.get(&slot).is_none_or(|t| {
         t.size_px != size || [t.clouds_raw.width(), t.clouds_raw.height()] != cloud_px
     });

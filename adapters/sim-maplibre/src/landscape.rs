@@ -126,6 +126,7 @@ fn prepare(ctx: &mut MapContext, source: &SharedWaterManager, slots: &SharedWate
         .sync(&ctx.renderer, &frame.stamp, &manager.land_cover);
     stand.objects.populate(
         &frame.stamp,
+        target.size_px,
         frame.sun_enu.as_vec3(),
         &manager.land_cover,
         cover,
@@ -244,7 +245,7 @@ impl Node for LandscapeNode {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
-        pipelines.draw(&mut pass, bindings, batch, false);
+        pipelines.draw_eye(&mut pass, bindings, batch);
     }
 }
 

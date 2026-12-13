@@ -32,9 +32,8 @@ pub struct MapFrameInput<'a> {
     pub estimated_vehicle: VehicleState,
     /// The steered navigator's fix on the real chain: the moving maps' ownship position.
     pub steered: Option<SteeredFix>,
-    /// `30 Hz` optical sensor exposures since the previous frame, oldest first; the sensor
-    /// slot renders the newest at its exact instant and truth state, whatever the window
-    /// shows.
+    /// Requested optical exposures, oldest first. The slot renders the newest at
+    /// its exact instant and truth state. An idle preview supplies an empty slice.
     pub sensor_exposures: &'a [SensorExposureEvent],
     /// Ownship control surfaces, propeller, gear, and lights.
     pub articulation: AirframeArticulation,
@@ -69,6 +68,14 @@ impl MapFrameInput<'_> {
 }
 
 impl super::MapLibreRig {
+    pub(crate) fn uses_live_ground(&self) -> bool {
+        self.live_ground.is_some()
+    }
+
+    pub(crate) fn invalidate_window_history(&mut self) {
+        self.truth.invalidate_window_history();
+    }
+
     pub(super) fn retain_window(&mut self, input: &MapFrameInput<'_>) -> bool {
         if !input.retain_scenery || self.truth.last_otw_stamp().is_none() {
             return false;

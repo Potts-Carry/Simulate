@@ -367,6 +367,8 @@ impl TruthSceneMap {
                 );
             }
             draws.insert(slot, scene);
+            // The optical slot has no atmosphere. Only the OTW eyes above
+            // provide the scenery records used by foliage and water.
             if slot != self.sensor_slot {
                 self.record_atmosphere_slot(&mut otw_records, slot, size, stamp);
             }
