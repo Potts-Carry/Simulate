@@ -141,6 +141,7 @@ impl AppPanelBridge {
             Ok(server) => {
                 info!(
                     tcp = ?server.local_tcp_addr(),
+                    http = ?server.local_http_addr(),
                     gdl90_targets = ?opts.config.gdl90_targets,
                     discovery_targets = ?opts.config.discovery_targets,
                     auto_ap = opts.auto_engage_ap,

@@ -13,10 +13,12 @@ use world::surveillance::{AddressNamespace, EmitterCategory};
 pub fn encode_heartbeat_frame(gps_pos_valid: bool, timestamp_s: u32) -> Vec<u8> {
     let s1 = if gps_pos_valid { 0x81_u8 } else { 0x01_u8 };
     let ts_hi = u8::from(((timestamp_s >> 16) & 0x01) != 0) << 7;
+    // FAA GDL-90 ICD §3.1 Table 2: Status Byte 2 bit 0 (`UTC OK`) must be set with GPS lock.
+    let s2 = ts_hi | u8::from(gps_pos_valid);
     let payload = [
         0x00,
         s1,
-        ts_hi,
+        s2,
         (timestamp_s & 0xFF) as u8,
         ((timestamp_s >> 8) & 0xFF) as u8,
         0x00,
@@ -25,14 +27,14 @@ pub fn encode_heartbeat_frame(gps_pos_valid: bool, timestamp_s: u32) -> Vec<u8> 
     encode_gdl90_frame(&payload)
 }
 
-/// Encodes a GDL-90 `0x0B` Ownship Geometric Altitude framed packet.
+/// Encodes a GDL-90 `0x0B` Ownship Geometric Altitude framed packet (`VFOM = 10 m`).
 #[must_use]
 pub fn encode_geo_altitude_frame(altitude_m: f64) -> Vec<u8> {
     let raw_five_ft = (altitude_m / FEET_TO_METRES / 5.0)
         .round()
         .clamp(f64::from(i16::MIN), f64::from(i16::MAX)) as i16;
     let [hi, lo] = raw_five_ft.to_be_bytes();
-    let payload = [0x0B, hi, lo, 0x00, 0x00];
+    let payload = [0x0B, hi, lo, 0x00, 0x0A];
     encode_gdl90_frame(&payload)
 }
 
@@ -78,7 +80,14 @@ pub fn encode_participant_frame(msg_id: u8, report: &Gdl90ParticipantReport) -> 
 
     let raw_alt: u16 = report
         .pressure_altitude_ft
-        .and_then(|ft| u16::try_from(((ft + 1_000) / 25).clamp(0, 0x0FFE)).ok())
+        .and_then(|ft| {
+            u16::try_from(
+                ((f64::from(ft) + 1_000.0) / 25.0)
+                    .round()
+                    .clamp(0.0, 4094.0) as i32,
+            )
+            .ok()
+        })
         .unwrap_or(0x0FFF);
     let misc: u8 = (if report.airborne { 0x08 } else { 0x00 })
         | (if report.track_or_heading_deg.is_some() {
@@ -94,10 +103,12 @@ pub fn encode_participant_frame(msg_id: u8, report: &Gdl90ParticipantReport) -> 
         .horizontal_speed_kt
         .map(|kt| (kt.round().clamp(0.0, 4094.0)) as u16)
         .unwrap_or(0x0FFF);
+    // FAA GDL-90 ICD §3.5.1 Table 11 valid vertical rate is ±509 × 64 fpm (±32,576 fpm).
     let vs_raw: u16 = report
         .vertical_speed_fpm
+        .filter(|v| v.is_finite())
         .map(|fpm| {
-            let units = (fpm / 64.0).round().clamp(-2047.0, 2047.0) as i16;
+            let units = (fpm / 64.0).round().clamp(-509.0, 509.0) as i16;
             (units as u16) & 0x0FFF
         })
         .unwrap_or(0x0800);

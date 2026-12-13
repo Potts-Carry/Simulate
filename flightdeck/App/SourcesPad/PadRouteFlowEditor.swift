@@ -12,6 +12,7 @@ import FlightDeckKit
 /// - Long-press drag-and-drop reordering (`UICollectionViewDragDelegate` / `DropDelegate`)
 /// - Strict ASCII-only input (`A-Z`, `0-9`, space, `./+-` for `LAT/LON`)
 struct PadRouteFlowEditor: View {
+    @Environment(\.openURL) private var openURL
     @Bindable var controller: FlightDeckController
     @Binding var primaryMode: PadPrimaryViewMode
     @Binding var orbit: OrbitCameraState
@@ -351,6 +352,42 @@ struct PadRouteFlowEditor: View {
                     Label("Paste ForeFlight / Garmin Route or Link", systemImage: "doc.on.clipboard")
                 }
 
+                if panelConnected {
+                    Button {
+                        selectedBubbleIndex = nil
+                        let clip = UIPasteboard.general.string ?? ""
+                        guard !clip.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                            statusIsWarning = true
+                            statusMessage = "Clipboard is empty — copy a ForeFlight link, .fpl XML, or ICAO route first."
+                            return
+                        }
+                        let res = controller.importExternalFlightPlan(textOrUrlString: clip)
+                        if res.succeeded {
+                            insertionIndex = Int.max
+                            let pkts = controller.sendPlanToPanel(mode: .enrouteFixesOnly)
+                            statusIsWarning = pkts.isEmpty
+                            statusMessage = pkts.isEmpty ? controller.panelSyncNote : "\(res.message) · Sent to Panel"
+                        } else {
+                            statusIsWarning = true
+                            statusMessage = res.message
+                        }
+                    } label: {
+                        Label("Paste ForeFlight Route & Send to Panel", systemImage: "paperplane.circle.fill")
+                    }
+                }
+
+                if !isEmpty, let ffUrl = FlightPlanExchange.foreFlightLaunchURL(
+                    waypoints: controller.flightPlanWaypoints,
+                    cruiseKtas: controller.plannedCruiseKtas,
+                    cruiseAltitudeFt: controller.plannedCruiseAltitudeFt
+                ) {
+                    Button {
+                        openURL(ffUrl)
+                    } label: {
+                        Label("Open Route in ForeFlight", systemImage: "arrow.up.forward.app")
+                    }
+                }
+
                 if !isEmpty, let exportUrl = controller.exportGarminFplTemporaryFile() {
                     ShareLink(item: exportUrl) {
                         Label("Export / Share .fpl to ForeFlight / Garmin…", systemImage: "square.and.arrow.up.on.square")
@@ -369,6 +406,27 @@ struct PadRouteFlowEditor: View {
                     statusMessage = controller.panelSyncNote
                 } label: {
                     Label("Get Plan from Panel", systemImage: "square.and.arrow.down")
+                }
+
+                if panelConnected {
+                    Button {
+                        selectedBubbleIndex = nil
+                        let ok = controller.getPlanFromPanel()
+                        if ok {
+                            insertionIndex = Int.max
+                            if let ffUrl = FlightPlanExchange.foreFlightLaunchURL(
+                                waypoints: controller.flightPlanWaypoints,
+                                cruiseKtas: controller.plannedCruiseKtas,
+                                cruiseAltitudeFt: controller.plannedCruiseAltitudeFt
+                            ) {
+                                openURL(ffUrl)
+                            }
+                        }
+                        statusIsWarning = !ok
+                        statusMessage = controller.panelSyncNote
+                    } label: {
+                        Label("Pull Panel Plan → ForeFlight", systemImage: "arrow.triangle.swap")
+                    }
                 }
 
                 Button {

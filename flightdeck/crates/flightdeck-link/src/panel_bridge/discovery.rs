@@ -10,6 +10,9 @@ use world::surveillance::{AddressNamespace, EmitterCategory, SurveillanceEngine}
 use world_core::{DecimalYear, GeodeticPosition};
 use world_geomag::wmm2025;
 
+/// Default HTTP / browser Flight Plan bridge port on the LAN virtual panel host.
+pub const DEFAULT_PANEL_HTTP_PORT: u16 = 4_501;
+
 /// Network configuration for [`super::PanelBridgeServer`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PanelBridgeConfig {
@@ -17,6 +20,10 @@ pub struct PanelBridgeConfig {
     pub tcp_bind: Option<SocketAddr>,
     /// Fallback to an ephemeral TCP port (`0.0.0.0:0`) when `tcp_bind` is already in use.
     pub fallback_ephemeral_tcp: bool,
+    /// Optional HTTP bind address serving the ForeFlight/browser Flight Plan bridge (`0.0.0.0:4501`).
+    pub http_bind: Option<SocketAddr>,
+    /// Fallback to an ephemeral HTTP port (`0.0.0.0:0`) when `http_bind` is already in use.
+    pub fallback_ephemeral_http: bool,
     /// Target UDP endpoints for GDL-90 broadcast/unicast packets (e.g. `<ipad-ip>:4000`).
     pub gdl90_targets: Vec<SocketAddr>,
     /// Target UDP endpoints for discovery beacons (e.g. `255.255.255.255:63093`).
@@ -43,6 +50,8 @@ impl Default for PanelBridgeConfig {
         Self {
             tcp_bind: None,
             fallback_ephemeral_tcp: false,
+            http_bind: None,
+            fallback_ephemeral_http: false,
             gdl90_targets: Vec::new(),
             discovery_targets: Vec::new(),
             foreflight_discovery_bind: None,
@@ -57,8 +66,9 @@ impl Default for PanelBridgeConfig {
 }
 
 impl PanelBridgeConfig {
-    /// Zero-setup LAN preset: Connext TCP on `:4500` (with `:0` conflict fallback),
-    /// UDP `:4000` broadcast + per-client unicast GDL-90, and UDP `:63093` discovery beacon.
+    /// Zero-setup LAN preset: Connext TCP on `:4500`, open HTTP Flight Plan bridge on `:4501`
+    /// (both with `:0` conflict fallback), UDP `:4000` broadcast + per-client unicast GDL-90,
+    /// and UDP `:63093` discovery beacon.
     #[must_use]
     pub fn lan_default() -> Self {
         let broadcast_ip = IpAddr::V4(Ipv4Addr::BROADCAST);
@@ -68,6 +78,11 @@ impl PanelBridgeConfig {
                 DEFAULT_CONNEXT_TCP_PORT,
             )),
             fallback_ephemeral_tcp: true,
+            http_bind: Some(SocketAddr::new(
+                IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+                DEFAULT_PANEL_HTTP_PORT,
+            )),
+            fallback_ephemeral_http: true,
             gdl90_targets: vec![SocketAddr::new(broadcast_ip, DEFAULT_GDL90_PORT)],
             discovery_targets: vec![SocketAddr::new(broadcast_ip, DISCOVERY_BEACON_PORT)],
             foreflight_discovery_bind: Some(SocketAddr::new(
@@ -135,8 +150,8 @@ impl PanelTelemetryFrame {
             horizontal_speed_kt: Some(self.ground_speed_kt),
             vertical_speed_fpm: Some(self.vertical_speed_fpm),
             airborne: self.airborne,
-            nic: 10,
-            nac_p: 10,
+            nic: 11,
+            nac_p: 11,
             emitter_category: Some(EmitterCategory::LightAircraft),
             callsign: Some(callsign.to_owned()),
             traffic_alert: false,

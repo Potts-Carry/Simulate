@@ -257,6 +257,49 @@ public enum FlightPlanExchange {
         return xml.data(using: .utf8)
     }
 
+    /// Builds a `foreflightmobile://maps/search?q=...` deep link from ordered waypoints.
+    public static func foreFlightLaunchURL(
+        waypoints: [FlightPlanWaypoint],
+        cruiseKtas: Double? = nil,
+        cruiseAltitudeFt: Int? = nil
+    ) -> URL? {
+        guard !waypoints.isEmpty else { return nil }
+        var tokens: [String] = waypoints.compactMap { wp in
+            if wp.kind == .coordinate || wp.kind == .planetarySite {
+                return String(format: "%.4f/%.4f", wp.latitudeDeg, wp.longitudeDeg)
+            }
+            let cleaned = wp.ident
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .uppercased()
+                .filter { $0.isLetter || $0.isNumber }
+            if cleaned.isEmpty || wp.ident.contains("/") {
+                return String(format: "%.4f/%.4f", wp.latitudeDeg, wp.longitudeDeg)
+            }
+            return cleaned
+        }
+        guard !tokens.isEmpty else { return nil }
+        if let ktas = cruiseKtas, ktas.isFinite, ktas >= 25.0 {
+            tokens.append("\(Int(ktas.rounded()))kts")
+        }
+        if let altFt = cruiseAltitudeFt, altFt >= 500 {
+            tokens.append("\(altFt)ft")
+        }
+        var comps = URLComponents()
+        comps.scheme = "foreflightmobile"
+        comps.host = "maps"
+        comps.path = "/search"
+        let encodedQuery = tokens
+            .map { $0.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? $0 }
+            .joined(separator: "+")
+        guard !encodedQuery.isEmpty else { return nil }
+        let urlString = "foreflightmobile://maps/search?q=\(encodedQuery)"
+        if let url = URL(string: urlString) {
+            return url
+        }
+        comps.queryItems = [URLQueryItem(name: "q", value: tokens.joined(separator: " "))]
+        return comps.url
+    }
+
     // MARK: - Helpers
 
     static func parseFplCommentMetadata(_ rawComment: String) -> (
@@ -311,7 +354,19 @@ public enum FlightPlanExchange {
         return cleaned
             .components(separatedBy: .whitespacesAndNewlines)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && $0 != "DCT" && $0 != "DIRECT" && $0 != "TO" }
+            .filter { token in
+                guard !token.isEmpty && token != "DCT" && token != "DIRECT" && token != "TO" else {
+                    return false
+                }
+                let lower = token.lowercased()
+                return !lower.hasSuffix("kts")
+                    && !lower.hasSuffix("kt")
+                    && !lower.hasSuffix("mph")
+                    && !lower.hasSuffix("gph")
+                    && !lower.hasSuffix("pph")
+                    && !lower.hasSuffix("lph")
+                    && !lower.hasSuffix("ft")
+            }
     }
 
     private static func parseGarminConnextFpnString(_ upper: String) -> [ExternalRawWaypoint] {

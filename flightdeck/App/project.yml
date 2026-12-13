@@ -180,8 +180,9 @@ targets:
           - CFBundleURLName: "com.sokolysystems.visionsvs.fpl"
             CFBundleURLSchemes:
               - sokolyefb
-              - foreflightmobile
-              - garminpilot
+        LSApplicationQueriesSchemes:
+          - foreflightmobile
+          - garminpilot
         CFBundleDocumentTypes:
           - CFBundleTypeName: "ForeFlight / Garmin Flight Plan (.fpl)"
             CFBundleTypeRole: Editor

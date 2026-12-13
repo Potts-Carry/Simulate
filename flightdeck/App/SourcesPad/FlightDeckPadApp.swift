@@ -92,20 +92,34 @@ struct FlightDeckPadApp: App {
     ///   `garminpilot://` / `sokolyefb://` URLs import directly into the active editable Flight Plan (`FPL`).
     /// - `.kml` and `<trkpt>` `.gpx` recorded flight logs open in 6-DoF Track Preview mode.
     @MainActor
+    private func forwardImportedPlanToPanelIfConnected(
+        _ res: ExternalFlightPlanImportResult
+    ) -> String {
+        guard res.succeeded,
+              controller.isGarminAccessoryConnected || controller.isConnextConnected else {
+            return res.message
+        }
+        let pkts = controller.sendPlanToPanel(mode: .enrouteFixesOnly)
+        return pkts.isEmpty ? res.message : "\(res.message) · Sent to Panel"
+    }
+
+    @MainActor
     private func handleIncomingUrl(_ url: URL) {
         let scheme = url.scheme?.lowercased() ?? ""
         if !scheme.isEmpty, scheme != "file" {
             let res = controller.importExternalFlightPlan(from: url)
+            let msg = forwardImportedPlanToPanelIfConnected(res)
             focusMapOnImportedRouteIfValid()
-            scheduleBanner(res.message)
+            scheduleBanner(msg)
             return
         }
 
         let ext = url.pathExtension.lowercased()
         if ext == "fpl" {
             let res = controller.importExternalFlightPlan(from: url)
+            let msg = forwardImportedPlanToPanelIfConnected(res)
             focusMapOnImportedRouteIfValid()
-            scheduleBanner(res.message)
+            scheduleBanner(msg)
             return
         }
 
@@ -115,8 +129,9 @@ struct FlightDeckPadApp: App {
             if scoped { url.stopAccessingSecurityScopedResource() }
             if let rawData, FlightPlanExchange.isGpxFlightPlanRoute(rawData) {
                 let res = controller.importExternalFlightPlan(data: rawData, sourceName: url.lastPathComponent)
+                let msg = forwardImportedPlanToPanelIfConnected(res)
                 focusMapOnImportedRouteIfValid()
-                scheduleBanner(res.message)
+                scheduleBanner(msg)
                 return
             }
         }

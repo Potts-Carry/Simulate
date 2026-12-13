@@ -29,9 +29,6 @@ impl EfbWorkspace {
         }
         let mut new_tokens = Vec::with_capacity(waypoints.len());
         for wp in waypoints {
-            if !wp.latitude_deg.is_finite() || !wp.longitude_deg.is_finite() {
-                continue;
-            }
             let id = self.alloc_fix_id();
             let resolved = parse_single_token(&wp.ident, id, catalog)
                 .filter(|tok| {
@@ -39,10 +36,16 @@ impl EfbWorkspace {
                         || ((tok.lat_deg - wp.latitude_deg).abs() < 0.02
                             && (tok.lon_deg - wp.longitude_deg).abs() < 0.02)
                 })
-                .unwrap_or_else(|| {
+                .or_else(|| {
+                    if !wp.has_coords
+                        || !wp.latitude_deg.is_finite()
+                        || !wp.longitude_deg.is_finite()
+                    {
+                        return None;
+                    }
                     let fallback = format_coordinate_ident(wp.latitude_deg, wp.longitude_deg);
                     let ident = sanitize_route_ident(&wp.ident, &fallback);
-                    RouteToken {
+                    Some(RouteToken {
                         id,
                         kind: RouteTokenKind::Waypoint { ident },
                         lat_deg: wp.latitude_deg,
@@ -50,9 +53,11 @@ impl EfbWorkspace {
                         altitude_ft: None,
                         fly_over: false,
                         hold: None,
-                    }
+                    })
                 });
-            new_tokens.push(resolved);
+            if let Some(tok) = resolved {
+                new_tokens.push(tok);
+            }
         }
         if new_tokens.is_empty() {
             return false;
@@ -159,5 +164,39 @@ mod tests {
             Some("KDOV")
         );
         assert!(exported.active_leg.is_some());
+    }
+
+    #[test]
+    fn bare_ident_panel_route_resolves_catalog_and_ignores_unknown_coordless_tokens() {
+        let catalog = HubCatalog::with_global_airports();
+        let mut ws = EfbWorkspace::default();
+        let points = vec![
+            RouteWaypoint {
+                ident: "KDOV".to_owned(),
+                latitude_deg: 0.0,
+                longitude_deg: 0.0,
+                has_coords: false,
+                altitude_constraint: None,
+            },
+            RouteWaypoint {
+                ident: "UNKN9".to_owned(),
+                latitude_deg: 0.0,
+                longitude_deg: 0.0,
+                has_coords: false,
+                altitude_constraint: None,
+            },
+            RouteWaypoint {
+                ident: "KEWR".to_owned(),
+                latitude_deg: 0.0,
+                longitude_deg: 0.0,
+                has_coords: false,
+                altitude_constraint: None,
+            },
+        ];
+        assert!(ws.apply_panel_route(&points, &catalog, false));
+        assert_eq!(ws.tokens.len(), 2);
+        assert_eq!(ws.tokens[0].ident(), "KDOV");
+        assert_eq!(ws.tokens[1].ident(), "KEWR");
+        assert!(ws.tokens[0].lat_deg.abs() > 10.0 && ws.tokens[1].lat_deg.abs() > 10.0);
     }
 }

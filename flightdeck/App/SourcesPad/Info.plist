@@ -73,13 +73,16 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>sokolyefb</string>
-				<string>foreflightmobile</string>
-				<string>garminpilot</string>
 			</array>
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>foreflightmobile</string>
+		<string>garminpilot</string>
+	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>

@@ -1056,12 +1056,20 @@ struct FlightDeckKitTests {
         #expect(roundTrip.succeeded)
         #expect(roundTrip.waypointCount == 4)
 
-        // 2. ForeFlight deep-link URL (`foreflightmobile://maps/search?q=KISP+BDR+KHFD`).
+        // 2. ForeFlight deep-link URL (`foreflightmobile://maps/search?q=KISP+BDR+KHFD`) + launch URL builder.
         let ffRes = controller.importExternalFlightPlan(
-            from: try #require(URL(string: "foreflightmobile://maps/search?q=KISP+DCT+BDR+KHFD"))
+            from: try #require(URL(string: "foreflightmobile://maps/search?q=KISP+DCT+BDR+KHFD+110kts+7000ft"))
         )
         #expect(ffRes.succeeded)
         #expect(controller.flightPlanWaypoints.map(\.ident) == ["KISP", "BDR", "KHFD"])
+        let launchUrl = try #require(
+            FlightPlanExchange.foreFlightLaunchURL(
+                waypoints: controller.flightPlanWaypoints,
+                cruiseKtas: 110.0,
+                cruiseAltitudeFt: 7000
+            )
+        )
+        #expect(launchUrl.absoluteString == "foreflightmobile://maps/search?q=KISP+BDR+KHFD+110kts+7000ft")
 
         // 3. GPX `<rte><rtept>` route detection & import (distinct from `<trkpt>` track logs).
         let gpxRoute = """

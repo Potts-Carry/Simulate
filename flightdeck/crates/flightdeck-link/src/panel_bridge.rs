@@ -3,17 +3,21 @@
 
 pub mod discovery;
 mod foreflight;
+pub mod fpl_format;
 mod gdl90;
+mod http;
 
 pub use discovery::{
-    DEFAULT_CONNEXT_TCP_PORT, DEFAULT_GDL90_PORT, DISCOVERY_BEACON_PORT, DiscoveredPanelBeacon,
-    PanelBridgeConfig, PanelTelemetryFrame, decode_hex_seed_48, earth_mag_var_east_deg,
-    encode_discovery_beacon, parse_discovery_beacon, participant_reports_from_surveillance,
+    DEFAULT_CONNEXT_TCP_PORT, DEFAULT_GDL90_PORT, DEFAULT_PANEL_HTTP_PORT, DISCOVERY_BEACON_PORT,
+    DiscoveredPanelBeacon, PanelBridgeConfig, PanelTelemetryFrame, decode_hex_seed_48,
+    earth_mag_var_east_deg, encode_discovery_beacon, parse_discovery_beacon,
+    participant_reports_from_surveillance,
 };
 pub use foreflight::{FOREFLIGHT_PEER_TTL_MS, parse_foreflight_presence_beacon};
 
 use discovery::bind_panel_udp_socket;
 use foreflight::ForeFlightPeerDiscovery;
+use http::PanelHttpBridge;
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
 
@@ -28,6 +32,9 @@ use crate::telemetry::RouteWaypoint;
 const TELEMETRY_INTERVAL_MS: u64 = 14;
 const CONNEXT_CLIENT_GDL90_SUPPLEMENT_INTERVAL_MS: u64 = 100;
 const TRAFFIC_INTERVAL_MS: u64 = 100;
+const GDL90_AHRS_INTERVAL_MS: u64 = 100;
+const GDL90_OWNSHIP_INTERVAL_MS: u64 = 200;
+const GDL90_TRAFFIC_INTERVAL_MS: u64 = 500;
 const HEARTBEAT_INTERVAL_MS: u64 = 1_000;
 const DISCOVERY_INTERVAL_MS: u64 = 1_000;
 const TELEMETRY_BACKLOG_LIMIT: usize = 4_096;
@@ -71,12 +78,16 @@ impl ConnectedClient {
 pub struct PanelBridgeServer {
     config: PanelBridgeConfig,
     listener: Option<TcpListener>,
+    http_bridge: PanelHttpBridge,
     udp_socket: Option<UdpSocket>,
     foreflight: ForeFlightPeerDiscovery,
     clients: Vec<ConnectedClient>,
     last_telemetry_ms: Option<u64>,
     last_connext_gdl90_ms: Option<u64>,
     last_traffic_ms: Option<u64>,
+    last_gdl90_ahrs_ms: Option<u64>,
+    last_gdl90_ownship_ms: Option<u64>,
+    last_gdl90_traffic_ms: Option<u64>,
     last_heartbeat_ms: Option<u64>,
     last_broadcast_gdl90_ms: Option<u64>,
     last_discovery_ms: Option<u64>,
@@ -107,17 +118,22 @@ impl PanelBridgeServer {
             }
             None => None,
         };
+        let http_bridge = PanelHttpBridge::bind(config.http_bind, config.fallback_ephemeral_http)?;
         let udp_socket = bind_panel_udp_socket(&config)?;
         let foreflight = ForeFlightPeerDiscovery::bind(config.foreflight_discovery_bind);
         Ok(Self {
             config,
             listener,
+            http_bridge,
             udp_socket,
             foreflight,
             clients: Vec::new(),
             last_telemetry_ms: None,
             last_connext_gdl90_ms: None,
             last_traffic_ms: None,
+            last_gdl90_ahrs_ms: None,
+            last_gdl90_ownship_ms: None,
+            last_gdl90_traffic_ms: None,
             last_heartbeat_ms: None,
             last_broadcast_gdl90_ms: None,
             last_discovery_ms: None,
@@ -138,6 +154,12 @@ impl PanelBridgeServer {
     #[must_use]
     pub fn local_tcp_addr(&self) -> Option<SocketAddr> {
         self.listener.as_ref().and_then(|l| l.local_addr().ok())
+    }
+
+    /// Actual bound HTTP Flight Plan bridge address (`:4501`), when active.
+    #[must_use]
+    pub fn local_http_addr(&self) -> Option<SocketAddr> {
+        self.http_bridge.local_addr()
     }
 
     /// Actual bound ForeFlight UDP discovery address, when active.
@@ -170,7 +192,11 @@ impl PanelBridgeServer {
     pub fn step(&mut self, now_ms: u64, frame: &PanelTelemetryFrame) -> Option<Vec<RouteWaypoint>> {
         self.foreflight.poll(now_ms);
         self.accept_pending_clients(frame);
-        let mut adopted = self.poll_clients_inbound();
+        let connext_adopted = self.poll_clients_inbound();
+        let http_adopted =
+            self.http_bridge
+                .poll(&frame.route, frame.active_leg_index, &self.config.vehicle_label);
+        let mut adopted = connext_adopted.or(http_adopted);
         if let Some(ref wps) = adopted {
             self.last_route.clone_from(wps);
             self.last_leg_index = 0;
@@ -265,14 +291,21 @@ impl PanelBridgeServer {
     }
 
     fn emit_periodic_telemetry(&mut self, now_ms: u64, frame: &PanelTelemetryFrame) {
-        let send_telemetry = self
+        let send_connext = self
             .last_telemetry_ms
             .is_none_or(|t| now_ms.saturating_sub(t) >= TELEMETRY_INTERVAL_MS);
-        let send_ahrs = send_telemetry;
-        let send_gnss = send_telemetry;
-        let send_traffic = self
+        let send_connext_traffic = self
             .last_traffic_ms
             .is_none_or(|t| now_ms.saturating_sub(t) >= TRAFFIC_INTERVAL_MS);
+        let send_gdl_ahrs = self
+            .last_gdl90_ahrs_ms
+            .is_none_or(|t| now_ms.saturating_sub(t) >= GDL90_AHRS_INTERVAL_MS);
+        let send_gdl_ownship = self
+            .last_gdl90_ownship_ms
+            .is_none_or(|t| now_ms.saturating_sub(t) >= GDL90_OWNSHIP_INTERVAL_MS);
+        let send_gdl_traffic = self
+            .last_gdl90_traffic_ms
+            .is_none_or(|t| now_ms.saturating_sub(t) >= GDL90_TRAFFIC_INTERVAL_MS);
         let send_heartbeat = self
             .last_heartbeat_ms
             .is_none_or(|t| now_ms.saturating_sub(t) >= HEARTBEAT_INTERVAL_MS);
@@ -280,11 +313,20 @@ impl PanelBridgeServer {
             .last_connext_gdl90_ms
             .is_none_or(|t| now_ms.saturating_sub(t) >= CONNEXT_CLIENT_GDL90_SUPPLEMENT_INTERVAL_MS);
 
-        if send_telemetry {
+        if send_connext {
             self.last_telemetry_ms = Some(now_ms);
         }
-        if send_traffic {
+        if send_connext_traffic {
             self.last_traffic_ms = Some(now_ms);
+        }
+        if send_gdl_ahrs {
+            self.last_gdl90_ahrs_ms = Some(now_ms);
+        }
+        if send_gdl_ownship {
+            self.last_gdl90_ownship_ms = Some(now_ms);
+        }
+        if send_gdl_traffic {
+            self.last_gdl90_traffic_ms = Some(now_ms);
         }
         if send_heartbeat {
             self.last_heartbeat_ms = Some(now_ms);
@@ -292,20 +334,21 @@ impl PanelBridgeServer {
         if send_connext_gdl90 && !self.clients.is_empty() {
             self.last_connext_gdl90_ms = Some(now_ms);
         }
-        if !send_telemetry && !send_traffic && !send_heartbeat {
-            return;
-        }
 
-        self.emit_connext_coalesced(frame, send_ahrs, send_gnss, send_traffic);
-        self.emit_gdl90_coalesced(
-            now_ms,
-            frame,
-            send_ahrs,
-            send_gnss,
-            send_traffic,
-            send_heartbeat,
-            send_connext_gdl90 || send_traffic || send_heartbeat,
-        );
+        if send_connext || send_connext_traffic {
+            self.emit_connext_coalesced(frame, send_connext, send_connext, send_connext_traffic);
+        }
+        if send_gdl_ahrs || send_gdl_ownship || send_gdl_traffic || send_heartbeat {
+            self.emit_gdl90_coalesced(
+                now_ms,
+                frame,
+                send_gdl_ahrs,
+                send_gdl_ownship,
+                send_gdl_traffic,
+                send_heartbeat,
+                send_connext_gdl90 || send_gdl_traffic || send_heartbeat,
+            );
+        }
     }
 
     fn emit_discovery_beacon(&mut self, now_ms: u64) {
