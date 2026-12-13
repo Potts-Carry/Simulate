@@ -7,7 +7,10 @@ use maplibre::io::{source_client::HttpClient, tile_json::TileJson};
 use sim_scenery::{TerrariumTile, TileId};
 
 use super::{HybridTileLoader, fetch_negative_cached};
-use crate::{runtime::tile_json::cached_tile_json_bytes, water::ocean_mask};
+use crate::{
+    runtime::tile_json::cached_tile_json_bytes,
+    water::{OceanDrape, ocean_mask},
+};
 
 #[derive(Clone)]
 pub(super) struct Surface {
@@ -49,7 +52,7 @@ impl HybridTileLoader {
         &self,
         tile: TileId,
         dem: &TerrariumTile,
-    ) -> Option<Vec<bool>> {
+    ) -> Option<OceanDrape> {
         let template = self.ocean.as_ref()?.template.get()?;
         if !coastal(tile.zoom, dem) {
             return None;
@@ -82,7 +85,9 @@ fn coastal(zoom: u8, tile: &TerrariumTile) -> bool {
     for y in 0..tile.height() {
         for x in 0..tile.width() {
             if let Some(h) = tile.texel(x, y) {
-                low |= h < 2.0;
+                // Land-only children can share a beach with their wet
+                // sibling even when the land survey ends several metres high.
+                low |= h < if zoom >= 13 { 45.0 } else { 2.0 };
                 shelf |= h > -500.0;
                 if low && shelf {
                     return true;

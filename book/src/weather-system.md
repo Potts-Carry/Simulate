@@ -6,13 +6,15 @@ current station observations in the Flight Hub.
 
 ## Choosing a weather source
 
-Press **Esc**, then **F6**, or click **6 Weather**. **HURRICANE EYEWALL** starts the aircraft in the
-high-wind ring. To see the eye and the surrounding wall from inside, use the
-`hurricane-eye` showcase. **SYNTH AWC/NWP** exercises the observation and
-forecast blending code with a built-in, repeatable feed.
+Press **Esc**, then **F6**, or click **6 Weather**. **HURRICANE EYEWALL** places
+the high-wind ring at the aircraft's current position. Selecting it in flight
+changes the wind immediately. A sudden change in airspeed can upset the
+aircraft when you resume. Adjust the peak wind while paused, or use the
+`hurricane-eye` showcase to start inside the calmer eye and see the wall.
+Local wind depends on your position in the storm.
 
-In a hurricane, the wind speed control changes the peak wind in the eyewall.
-The local wind still depends on your position in the storm. Editing the weather
+**SYNTH AWC/NWP** exercises the observation and forecast blending code with
+a built-in, repeatable feed. Editing the weather
 during a live or synthetic feed starts a **CUSTOM** scenario from the current
 surface conditions and dominant cloud layer. Select **LIVE WX** or **SYNTH AWC/NWP**
 again to resume updates.
@@ -88,34 +90,68 @@ Weather affects every layer of flight dynamics (`crates/sim-core/src/weather.rs`
 precipitation. The 10 m wind drives the sea state, so changing airspeed does
 not change the waves.
 
-1. The terrain loader separates the physical elevation field from the imagery
-   drape. Ocean polygons lift submerged imagery to sea level while preserving
-   islands. Inland water uses resident elevation samples. Missing elevations
-   defer the lake surface until terrain is available. Where resampling creates
-   adjacent elevation spikes and pits in otherwise flat coastal tiles, the
-   loader inpaints the pair from the local terrain before publishing the DEM.
-2. The HDR sky pass applies atmospheric scattering, terrain shading and cloud
-   shadows. The water pass combines the draped colour below the surface with
-   animated wave slopes, sky and terrain reflections, sun glitter and foam.
-   Near the mapped shoreline, bright warm sand can show through the swash.
-   These shallow colours come from imagery and do not measure water depth.
-   Tile clipping edges do not count as beaches.
-3. The volume pass marches only intervals that can contain clouds. It samples
-   ordinary decks, sheared cells and the rotating eyewall separately.
-   Terrain, water and the visible clouds share the same density field for
-   shadows. The previous frame is reprojected using the sampled cloud depth.
-   A large camera jump, time reversal or abrupt weather change rejects history.
-   Lightning uses the same extinction as the cloud but its light is added after
-   reprojection so a brief pulse leaves no trail in neighbouring clouds.
-4. The post pass combines clouds with the scene using depth, then applies
-   shafts, bloom and exposure. Views without the HDR atmosphere keep the
-   standalone weather shader. Depth-tested precipitation and windshield
-   optics remain separate so they can respond to cockpit equipment.
+### From terrain tiles to a frame
 
-The briefing and local dimming include the cloud contribution of nearby cells
-and the eyewall. Only horizontally extensive decks go into the deck list.
-This keeps a clear eye open and prevents distant storms from covering the
-whole sky.
+1. The scenery loader keeps separate elevations for flight and for draping
+   imagery. On the render copy it brings the sea surface to zero, preserves
+   islands and grades the bank in metres near mapped shorelines. The slope
+   changes more gradually on sand than at a cliff. Lakes wait for resident
+   elevation samples. Missing data must never put an alpine lake at sea level.
+2. The water tile manager extracts land cover and real shoreline segments
+   from the same vector tiles. Polygon holes survive rasterization. A tile's
+   clipping boundary cannot generate surf. Each detailed view keeps a
+   two-by-two ring of material tiles. Only changed cells need uploading.
+3. The landscape pass places trees and outcrops in stable geographic cells
+   where both land cover and terrain are available. It draws into terrain
+   depth before atmospheric scattering. A local light-space depth map lets
+   relief and nearby trees cast shadows on both the bank and the water.
+   Compact views skip the landscape geometry and its shadow map.
+4. For low passes, the GPU draws segments from neighbouring tiles into a
+   768 × 768 distance field centred on the camera. Each texel covers two
+   metres. Minimum blending finds the nearest sea, lake, beach and harbour
+   edges independently out to 80 m. The field fades into distances from
+   the water mesh at altitude and at the edges of the local window.
+5. The HDR sky pass shades terrain and projects cloud shadows. The water
+   pass uses that image for refraction and screen-space reflections. It
+   reprojects the last complete cloud frame for reflected light and falls
+   back to the current sky and cloud field when the view has changed.
+   On a low pass the local mask identifies the reflecting water polygon.
+   A virtual camera below its level draws the lit, opaque parts of the
+   aircraft into a 192 × 192 texture. It shares the pose, materials and
+   shadow map with the direct view. The water shader projects the wave
+   reflection ray into that texture. Compact views, dry ground and
+   out-of-frame reflections skip this draw.
+6. The volume pass marches intervals containing decks, sheared cells or
+   the eyewall. It rejects empty intervals, including rays through the clear
+   eye. It tracks cloud depth and motion for the next frame. Camera jumps,
+   time reversal and abrupt weather changes invalidate history. Lightning
+   follows cloud extinction and is added after reprojection to avoid trails.
+7. The post pass composites clouds against scene depth and applies light
+   shafts, bloom and exposure. Precipitation and windshield optics remain
+   separate so they can respond to cockpit equipment. Views without the
+   HDR atmosphere keep the standalone weather shader.
+
+### How local conditions change the picture
+
+The three wave spectra span long swell through capillary waves. As a wave
+becomes smaller than a pixel, its energy broadens the sun glitter. Compression
+at the crest generates foam that drifts with the local wind. Nearby land
+shelters a bay from swell. The shoreline normal steers the breakers, and
+the same distance field darkens wet sand. Within 350 m of exposed coasts,
+short sprays rise with the breaking wave and drift downwind under gravity.
+The GPU evaluates each trajectory from simulation time and a fixed shoreline
+sample, so both eyes see the same spray and a paused scene stays still.
+Harbours, sheltered banks and dry sand suppress the effect.
+
+Rain raises rings on smooth water.
+Shallow colour and light patterns use the draped imagery. They are visual
+estimates and cannot be used to measure depth or determine ground contact.
+
+The briefing and METAR sample the whole column, including cells and the
+eyewall. The water uses column cover even when the aircraft is above the
+cloud tops. In-cloud haze and aircraft lighting depend on observer height.
+A cloud sample below a ridge cannot cast a shadow on it. Only horizontally
+extensive decks enter the deck list, keeping the hurricane eye open.
 
 ### Rendering checks
 
@@ -128,10 +164,14 @@ The `observed` scene uses a fixed rainy METAR through the same acceptance path.
 ```sh
 ./scripts/verify-flight-weather.sh coast-check lagoon,beach,surf,lake,sunset-reef
 ./scripts/verify-flight-weather.sh banks lake-low,fjord,inlet 480
+./scripts/verify-flight-weather.sh shore tide,breakers,headland,makena,harbor,channel
+./scripts/verify-flight-weather.sh wind swell,spray,rollers,spindrift,gale,monsoon
+./scripts/verify-flight-weather.sh mirrors glass,mirror-bay,lake-calm,lake-rain
+./scripts/verify-flight-weather.sh mountains cloud-mirror,timber,alpine,arete,aletsch,last-light
 ./scripts/verify-flight-weather.sh storm-check cumulus,compact,motion,storm,anvil,eye,eyewall,hurricane-orbit
 ./scripts/verify-flight-weather.sh sources observed,synthetic,live
 ./scripts/verify-flight-weather.sh drape lagoon,beach 180 terrain
-SIMULATE_VERIFY_SEQUENCE=150 ./scripts/verify-flight-weather.sh flyby beach,cumulus 180
+SIMULATE_VERIFY_SEQUENCE=150 ./scripts/verify-flight-weather.sh flyby tide,lagoon-pass,cloud-flight,eye 180
 ```
 
 The audit flags a view that still has pending imagery or only a global
@@ -143,7 +183,7 @@ can continue with the local weather.
 
 For a motion check, set `SIMULATE_VERIFY_SEQUENCE` to 1–600 frames. After
 each still, the flight advances at 30 simulation steps per second and saves
-numbered PNGs such as `beach-0000.png`. Play them at 30 fps to check the
+numbered PNGs such as `tide-0000.png`. Play them at 30 fps to check the
 wave reflections and cloud reprojection. The five-second example writes
 about 150 MB per view, so select just the scenes you want to record.
 

@@ -99,6 +99,8 @@ fn localized_eyewall_dims_the_scene_and_is_reported_without_a_duplicate_deck() {
     );
     assert!(clear.hurricane.active);
     assert!(clear.in_cloud_fraction < wx.in_cloud_fraction);
+    assert!(clear.column_cloud_cover < wx.column_cloud_cover);
+    assert!(clear.overcast_ambient_dim < wx.overcast_ambient_dim);
 }
 
 fn water_cover(wx: WeatherRenderFrame) -> f32 {
@@ -135,6 +137,13 @@ fn storm_core_controls_water_cloud_cover_and_telemetry_locally() {
     let inside = render(&pos);
     assert!(inside.in_cloud_fraction > 0.95 && inside.overcast_ambient_dim > 0.95);
     assert!(water_cover(inside) > 0.95);
+    let above = render(&Geodetic {
+        height_m: 17_000.0,
+        ..pos
+    });
+    assert_eq!(above.in_cloud_fraction, 0.0);
+    assert_eq!(above.overcast_ambient_dim, 0.0);
+    assert_eq!(water_cover(above), water_cover(inside));
     assert!(
         inside
             .storms

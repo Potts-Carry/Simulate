@@ -78,3 +78,126 @@ fn invalid_stars_are_dropped() {
     assert_eq!(converted.len(), 1);
     assert_eq!(converted.first().map(|s| s.magnitude()), Some(1.0));
 }
+
+fn low_ownship(position: sim_geo::Geodetic) -> super::AircraftInstance {
+    use maplibre::{
+        coords::LatLon,
+        headless::{AltitudeReference, Placement3d, ViewSlotMask},
+    };
+    super::AircraftInstance {
+        placement: Placement3d {
+            position: LatLon::new(position.lat_deg(), position.lon_deg()),
+            altitude_meters: 2.75,
+            altitude_reference: AltitudeReference::AboveMsl,
+            orientation: crate::orientation_from_ned_body_quat(glam::DQuat::IDENTITY),
+            view_mask: ViewSlotMask::ALL,
+        },
+        articulation: Default::default(),
+        ownship: true,
+        ground_height_m: None,
+        model_id: None,
+    }
+}
+
+fn shore_scene() -> Result<super::TruthSceneMap, Box<dyn std::error::Error>> {
+    use super::*;
+    use crate::{
+        SceneryEndpoints,
+        tests::gpu::{sample_scenery_and_runtime_at, validation_gpu},
+        truth_real_world_style,
+    };
+
+    let (mut scenery, _, runtime) = sample_scenery_and_runtime_at(validation_gpu()?, 0.0);
+    // A slope north of the shore exercises terrain casters with zero tree instances.
+    let tile = OsmWaterManager::TEST_TILE;
+    let heights = (0..64 * 64)
+        .map(|i| f64::from((31 - i / 64).max(0)) * 8.0)
+        .collect();
+    scenery.insert_elevation(
+        tile,
+        sim_scenery::TerrariumTile::from_heights(64, 64, heights)?,
+    )?;
+    let mut truth = TruthSceneMap::new(
+        &runtime,
+        truth_real_world_style(&SceneryEndpoints::catalog(tile.zoom, 0))?,
+        TruthSceneConfig {
+            otw_size: [96, 72],
+            stereo_otw: true,
+            sensor_size: [64, 48],
+            ..Default::default()
+        },
+        Arc::new(UsdAircraftAsset::embedded_c172s_n172sp()?),
+    )?;
+    truth.supply_dem_synchronously(&scenery)?;
+    truth.set_atmosphere(true);
+    truth.set_atmosphere_weather(AtmosphereWeatherParams {
+        cloud_cover: 0.6,
+        ..Default::default()
+    });
+    truth.set_water_weather(WaterWeatherParams {
+        wind_speed_m_s: 14.0,
+        ..Default::default()
+    });
+    truth.set_sun_direction_ecef(DVec3::new(0.3, -0.6, 0.8))?;
+    Ok(truth)
+}
+
+#[test]
+fn validate_stereo_shore_spray_mirror_history_and_resize() -> Result<(), Box<dyn std::error::Error>>
+{
+    use super::*;
+    use crate::{conformal_stamp_from_vehicle, symmetric_frustum, tests::sample_vehicle_at};
+    use sim_core::{CameraMount, SimInstant};
+
+    let mut truth = shore_scene()?;
+    let roles = [(truth.otw_slot, SlotCameraRole::CockpitInterior)];
+    let mut resident = None;
+    for (bridge, width, height, start) in [(true, 96, 72, 0), (false, 121, 87, 80)] {
+        truth.resize_otw(width, height)?;
+        let anchor = truth
+            .water_manager
+            .try_borrow_mut()?
+            .install_test_shore(bridge)?;
+        let vehicle = sample_vehicle_at(
+            anchor.lat_deg(),
+            anchor.lon_deg(),
+            3.15,
+            glam::DQuat::IDENTITY,
+        );
+        let frustum = symmetric_frustum(1.0, width, height, 0.5, 250_000.0)?;
+        let eye = |offset| {
+            conformal_stamp_from_vehicle(
+                SimInstant::START,
+                &vehicle,
+                &CameraMount::forward_nose(DVec3::Y * offset),
+                DVec3::ZERO,
+                frustum,
+                0.0,
+            )
+        };
+        let aircraft = [low_ownship(anchor)];
+        // Upload, consume both cloud histories, then repeat a paused frame.
+        for ms in [16, 32, 48, 64, 64] {
+            truth.render_frame(TruthSceneFrame {
+                timestamp: Duration::from_millis(start + ms),
+                otw_stamp: Some(eye(-0.032)?),
+                stereo_right_stamp: Some(eye(0.032)?),
+                sensor_stamp: None,
+                extra_camera_slots: &[],
+                entities: &[],
+                aircraft: &aircraft,
+                ownship_camera_roles: &roles,
+                polar_runway: None,
+            })?;
+        }
+        let tex = truth.otw_color_texture().ok_or("missing stereo target")?;
+        assert_eq!([tex.width(), tex.height()], [width, height]);
+        let world = &truth.map.context().world;
+        crate::water::check_stereo_water(world, bridge)?;
+        let meshes = crate::landscape::check_stereo_relief(world)?;
+        if let Some(previous) = resident.replace(meshes.clone()) {
+            assert_eq!(previous, meshes);
+        }
+    }
+    Ok(())
+}

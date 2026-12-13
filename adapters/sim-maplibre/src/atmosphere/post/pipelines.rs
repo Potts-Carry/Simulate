@@ -24,15 +24,6 @@ pub(crate) struct PostPassPipelines {
     pub(crate) bloom_up_pipe: wgpu::RenderPipeline,
     pub(crate) tonemap_layout: wgpu::BindGroupLayout,
     pub(crate) tonemap_pipe: wgpu::RenderPipeline,
-    pub(crate) bloom_param_bufs: [wgpu::Buffer; 9],
-}
-
-impl Drop for PostPassPipelines {
-    fn drop(&mut self) {
-        for b in &self.bloom_param_bufs {
-            b.destroy();
-        }
-    }
 }
 
 impl PostPassPipelines {
@@ -41,14 +32,6 @@ impl PostPassPipelines {
         let (bloom_layout, bloom_prefilter_pipe, bloom_down_pipe, bloom_up_pipe) =
             build_bloom(device);
         let (tonemap_layout, tonemap_pipe) = build_tonemap(device, format, samples);
-        let bloom_param_bufs = std::array::from_fn(|_| {
-            device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("atmo bloom params"),
-                size: 16,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            })
-        });
         Self {
             combine_layout,
             combine_pipe,
@@ -58,34 +41,6 @@ impl PostPassPipelines {
             bloom_up_pipe,
             tonemap_layout,
             tonemap_pipe,
-            bloom_param_bufs,
-        }
-    }
-
-    pub(crate) fn update_bloom_params(
-        &self,
-        queue: &wgpu::Queue,
-        size_px: [u32; 2],
-        bloom_sizes: &[[u32; 2]; 5],
-    ) {
-        let [w_px, h_px] = size_px;
-        let [w, h] = [w_px.max(1) as f32, h_px.max(1) as f32];
-        let mut vals: [[f32; 4]; 9] = [[0.0; 4]; 9];
-        if let Some(first) = vals.first_mut() {
-            *first = [1.0 / w, 1.0 / h, 1.45, 0.35];
-        }
-        for (i, &[bw, bh]) in bloom_sizes.iter().take(4).enumerate() {
-            if let Some(dst) = vals.get_mut(i.wrapping_add(1)) {
-                *dst = [1.0 / bw.max(1) as f32, 1.0 / bh.max(1) as f32, 0.0, 0.0];
-            }
-        }
-        for (i, &[bw, bh]) in bloom_sizes.iter().skip(1).take(4).rev().enumerate() {
-            if let Some(dst) = vals.get_mut(i.wrapping_add(5)) {
-                *dst = [1.0 / bw.max(1) as f32, 1.0 / bh.max(1) as f32, 0.0, 0.0];
-            }
-        }
-        for (buf, val) in self.bloom_param_bufs.iter().zip(vals.iter()) {
-            queue.write_buffer(buf, 0, bytemuck::cast_slice(val));
         }
     }
 }
@@ -294,16 +249,6 @@ fn bloom_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                 count: None,
             },
-            wgpu::BindGroupLayoutEntry {
-                binding: 2,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: NonZeroU64::new(16),
-                },
-                count: None,
-            },
         ],
     })
 }
@@ -342,4 +287,18 @@ fn tonemap_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
             },
         ],
     })
+}
+
+#[test]
+fn bloom_uses_only_the_source_and_sampler() -> Result<(), String> {
+    let (shader, _) = crate::tests::validate_shader(BLOOM_SHADER)?;
+    assert_eq!(
+        shader
+            .global_variables
+            .iter()
+            .filter(|(_, var)| var.binding.is_some())
+            .count(),
+        2
+    );
+    Ok(())
 }

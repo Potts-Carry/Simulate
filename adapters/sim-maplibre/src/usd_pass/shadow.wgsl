@@ -37,6 +37,8 @@ fn interleaved_noise(pixel: vec2<f32>) -> f32 {
     return fract(52.9829189 * fract(dot(pixel, vec2<f32>(0.06711056, 0.00583715))));
 }
 
+const BLOCKER_SEARCH_M: f32 = 0.48;
+
 // Fraction of the Sun reaching `world`: 1 outside the light volume or without a shadow.
 fn sun_visibility(world: vec3<f32>, normal: vec3<f32>, pixel: vec2<f32>) -> f32 {
     if (shadow.ground_v.w < 0.5) {
@@ -57,7 +59,7 @@ fn sun_visibility(world: vec3<f32>, normal: vec3<f32>, pixel: vec2<f32>) -> f32 
     var blocker_sum = 0.0;
     var blockers = 0.0;
     for (var i = 0u; i < 16u; i++) {
-        let tap = clamp(uv + vogel_tap(i, 16u, angle) * (0.48 * uv_per_m), vec2<f32>(0.0), vec2<f32>(1.0));
+        let tap = clamp(uv + vogel_tap(i, 16u, angle) * (BLOCKER_SEARCH_M * uv_per_m), vec2<f32>(0.0), vec2<f32>(1.0));
         let d = textureLoad(shadow_map, vec2<i32>(tap * (size - vec2<f32>(1.0))), 0);
         if (d < depth - bias) {
             blocker_sum += d;

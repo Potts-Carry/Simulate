@@ -296,6 +296,8 @@ pub struct HurricaneVisual {
     pub eyewall_radius_m: f32,
     /// Outer spiral rainband radius, metres.
     pub outer_radius_m: f32,
+    /// Eyewall cloud base height MSL, metres.
+    pub base_m: f32,
     /// Eyewall cloud top height MSL, metres.
     pub top_m: f32,
     /// Normalized vortex cloud wall intensity (`0..=1`).
@@ -314,6 +316,7 @@ impl HurricaneVisual {
         holland_b: 1.0,
         eyewall_radius_m: 0.0,
         outer_radius_m: 0.0,
+        base_m: 0.0,
         top_m: 0.0,
         intensity: 0.0,
         spin_sign: 1.0,
@@ -381,7 +384,10 @@ pub struct WeatherRenderFrame {
     pub hurricane: HurricaneVisual,
     /// Active runway approach, threshold, edge, and PAPI lighting array.
     pub runway_lights: RunwayLightingVisual,
-    /// Fraction by which the camera sits immersed inside a cloud deck (`0..=1`).
+    /// Optical cover of the local column, including clouds below the observer
+    /// and localized storm volumes. Used for surface lighting (`0..=1`).
+    pub column_cloud_cover: f32,
+    /// Fraction by which the camera sits immersed in a cloud or storm (`0..=1`).
     pub in_cloud_fraction: f32,
     /// Instantaneous lightning sky/cloud illumination flash (`0..=1`).
     pub lightning_flash: f32,
@@ -425,6 +431,7 @@ impl WeatherRenderFrame {
         storm_count: 0,
         hurricane: HurricaneVisual::NONE,
         runway_lights: RunwayLightingVisual::NONE,
+        column_cloud_cover: 0.0,
         in_cloud_fraction: 0.0,
         lightning_flash: 0.0,
         overcast_ambient_dim: 0.0,

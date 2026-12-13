@@ -15,26 +15,35 @@ use super::USD_AIRCRAFT_PASS;
 use super::gpu::{SlotGpu, UsdPassGpu, UsdPassState};
 use super::shadow::gpu::begin_caster_pass;
 
+pub(crate) const USD_SHADOW_PASS: &str = "usd_aircraft_shadow";
+
+fn active_slot(world: &World) -> Option<(&UsdPassGpu, &SlotGpu)> {
+    let slot = world.resources.get::<CurrentViewSlot>()?.0?;
+    let gpu = world.resources.get::<UsdPassState>()?.gpu.as_ref()?;
+    let aircraft = gpu.slots.get(&slot).filter(|s| !s.commands.is_empty())?;
+    Some((gpu, aircraft))
+}
+
+/// The light map belongs to the executing slot. Both the virtual camera
+/// below the water and the direct view above it consume this one draw.
+pub(super) struct AircraftShadowNode;
+
+impl Node for AircraftShadowNode {
+    fn run(&self, ctx: &mut RenderContext, _state: &RenderResources, world: &World) {
+        if let Some((gpu, slot)) = active_slot(world)
+            && slot.shadowed
+        {
+            draw_casters(&mut ctx.command_encoder, gpu, slot);
+        }
+    }
+}
+
 /// Loads the slot's colour and depth and draws its aircraft parts into them.
 pub(super) struct UsdAircraftPassNode;
 
 impl Node for UsdAircraftPassNode {
     fn run(&self, render_context: &mut RenderContext, state: &RenderResources, world: &World) {
-        let Some(slot) = world
-            .resources
-            .get::<CurrentViewSlot>()
-            .and_then(|current| current.0)
-        else {
-            return;
-        };
-        let Some(gpu) = world
-            .resources
-            .get::<UsdPassState>()
-            .and_then(|pass| pass.gpu.as_ref())
-        else {
-            return;
-        };
-        let Some(slot_gpu) = gpu.slots.get(&slot).filter(|s| !s.commands.is_empty()) else {
+        let Some((gpu, slot_gpu)) = active_slot(world) else {
             return;
         };
         let (
@@ -49,9 +58,6 @@ impl Node for UsdAircraftPassNode {
         else {
             return;
         };
-        if slot_gpu.shadowed {
-            draw_casters(&mut render_context.command_encoder, gpu, slot_gpu);
-        }
         let mut pass = begin_pass(
             &mut render_context.command_encoder,
             render_target,
@@ -95,6 +101,26 @@ fn draw_casters(encoder: &mut wgpu::CommandEncoder, gpu: &UsdPassGpu, slot_gpu: 
     let mut pass = begin_caster_pass(encoder, &gpu.shadow.map);
     pass.set_pipeline(&gpu.shadow.caster);
     pass.set_bind_group(1, &slot_gpu.shadow.caster_group, &[]);
+    draw_opaque_ownship(&mut pass, gpu, slot_gpu, false);
+}
+
+/// The reflection includes the same articulated opaque parts as the shadow.
+pub(crate) fn draw_reflected_ownship(
+    pass: &mut wgpu::RenderPass<'_>,
+    gpu: &UsdPassGpu,
+    slot: &SlotGpu,
+) {
+    pass.set_bind_group(1, &slot.shadow.receiver_group, &[]);
+    draw_opaque_ownship(pass, gpu, slot, true);
+}
+
+fn draw_opaque_ownship(
+    pass: &mut wgpu::RenderPass<'_>,
+    gpu: &UsdPassGpu,
+    slot_gpu: &SlotGpu,
+    textured: bool,
+) {
+    let mut bound = None;
     for command in slot_gpu.commands.iter().filter(|c| c.casts_shadow) {
         let Some(Some(mesh)) = gpu
             .meshes
@@ -103,6 +129,10 @@ fn draw_casters(encoder: &mut wgpu::CommandEncoder, gpu: &UsdPassGpu, slot_gpu: 
         else {
             continue;
         };
+        if textured && bound != Some(command.asset) {
+            pass.set_bind_group(2, gpu.textures(command.asset), &[]);
+            bound = Some(command.asset);
+        }
         pass.set_bind_group(0, &slot_gpu.bind_group, &[command.offset]);
         pass.set_vertex_buffer(0, mesh.vertices.slice(..));
         pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);

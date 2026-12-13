@@ -147,7 +147,7 @@ fn mvt_decoder_extracts_permanent_water_and_island_holes_skipping_other_layers()
 }
 
 #[test]
-fn triangulation_clips_to_tile_preserves_island_hole_and_builds_mask() {
+fn triangulation_clips_to_tile_preserves_island_hole_and_builds_mask() -> Result<(), &'static str> {
     let poly = super::mvt::WaterPolygon {
         ocean: true,
         // Extends beyond [0, 4096] tile buffer
@@ -167,17 +167,31 @@ fn triangulation_clips_to_tile_preserves_island_hole_and_builds_mask() {
         extent: 4096.0,
     };
 
-    let tile = build_water_tile_mesh(13, 2411, 3080, &[poly], &[], earth_radius_m())
-        .expect("triangulated tile mesh");
+    let tile = build_water_tile_mesh(
+        13,
+        2411,
+        3080,
+        &super::mvt::DecodedMvtWater {
+            polygons: vec![poly],
+            ..Default::default()
+        },
+        earth_radius_m(),
+    )
+    .ok_or("triangulated tile mesh")?;
     assert!(!tile.vertices.is_empty());
     assert_eq!(tile.indices.len() % 3, 0);
     for v in &tile.vertices {
         assert!(v.position.iter().all(|c| c.is_finite()));
-        assert!(v.position[0].abs() < 3_500.0 && v.position[1].abs() < 3_500.0);
+        let [x, y, _] = v.position;
+        assert!(x.abs() < 3_500.0 && y.abs() < 3_500.0);
     }
     // Outer water corner cell (4, 4) covered; island center cell (32, 32) clear.
-    assert_ne!(tile.mask_64[4] & (1_u64 << 4), 0);
-    assert_eq!(tile.mask_64[32] & (1_u64 << 32), 0);
+    assert_ne!(tile.mask_64.get(4).ok_or("corner mask")? & (1_u64 << 4), 0);
+    assert_eq!(
+        tile.mask_64.get(32).ok_or("centre mask")? & (1_u64 << 32),
+        0
+    );
+    Ok(())
 }
 
 #[test]
@@ -372,16 +386,77 @@ fn atmosphere_and_weather_link_dawn_noon_dusk_night_and_overcast() {
 }
 
 #[test]
-fn water_pipelines_compile_headlessly_with_stencil() {
-    let Some(gpu) = crate::tests::gpu::try_host_gpu() else {
-        return;
-    };
-    let pass_gpu = WaterPassGpu::new(
-        &gpu.device,
-        wgpu::TextureFormat::Rgba8UnormSrgb,
+fn water_pipelines_validate_with_and_without_stencil() -> Result<(), &'static str> {
+    let gpu = crate::tests::gpu::validation_gpu()?;
+    for depth in [
         wgpu::TextureFormat::Depth24PlusStencil8,
-        4,
-    );
-    assert!(pass_gpu.pipelines.cutout.is_some());
-    assert!(pass_gpu.pipelines.surface_cutout.is_some());
+        wgpu::TextureFormat::Depth32Float,
+    ] {
+        for samples in [1, 4] {
+            let pass_gpu = WaterPassGpu::new(
+                &gpu.device,
+                wgpu::TextureFormat::Rgba8UnormSrgb,
+                depth,
+                samples,
+            );
+            assert_eq!(
+                pass_gpu.pipelines.cutout.is_some(),
+                depth.has_stencil_aspect()
+            );
+            assert_eq!(
+                pass_gpu.pipelines.surface_cutout.is_some(),
+                depth.has_stencil_aspect()
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn downward_ssr_rejection_excludes_only_zero_relief() {
+    let inv_radius = 1.0_f32 / 6_371_000.0;
+    let mut rejected = 0_u32;
+    for reach in [19_000.0, 36_000.0] {
+        for x in [0.0, 300.0, 55000.0] {
+            let p = glam::Vec2::new(x, 0.0);
+            for dz in -200..=20 {
+                let r = glam::Vec3::new(1.0, 0.0, dz as f32 * 0.0001).normalize();
+                if r.z + (p.length() + 0.5 * reach) * inv_radius >= -1e-5 {
+                    continue;
+                }
+                rejected = rejected.wrapping_add(1);
+                for i in 0..=96 {
+                    let t = reach * (i as f32 / 96.0);
+                    let curvature = (p + r.truncate() * (0.5 * t)).dot(r.truncate()) * inv_radius;
+                    assert!(t * (r.z + curvature) <= 0.1);
+                }
+            }
+        }
+    }
+    assert!(rejected > 0);
+}
+
+pub(crate) fn check_stereo_water(
+    world: &maplibre::tcs::world::World,
+    bridge: bool,
+) -> Result<(), &'static str> {
+    let gpu = world
+        .resources
+        .get::<super::gpu::WaterPassState>()
+        .and_then(|s| s.gpu.as_ref())
+        .ok_or("no water GPU")?;
+    assert!(gpu.mirror.as_ref().is_some_and(|m| m.captured()));
+    assert_eq!(gpu.slots.len(), 2);
+    for slot in gpu.slots.values() {
+        assert!(slot.reflection.is_some());
+        let cmd = slot
+            .commands
+            .iter()
+            .find(|cmd| cmd.shore.is_some() && cmd.spray)
+            .ok_or("no spray draw")?;
+        let tile = gpu.tiles.get(&cmd.gpu_id).ok_or("no shore tile")?;
+        assert!(tile.shoreline.is_some() && tile.spray.is_some());
+        assert_eq!(tile.bridges().is_some(), bridge);
+    }
+    Ok(())
 }

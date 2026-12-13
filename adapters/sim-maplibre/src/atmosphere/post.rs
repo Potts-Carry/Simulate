@@ -43,21 +43,6 @@ pub(crate) fn ensure_pipelines(
     true
 }
 
-pub(crate) fn update_bloom_params(
-    world: &World,
-    queue: &wgpu::Queue,
-    size_px: [u32; 2],
-    bloom_sizes: &[[u32; 2]; 5],
-) {
-    if let Some(pipes) = world
-        .resources
-        .get::<PostPassState>()
-        .and_then(|s| s.pipelines.as_ref())
-    {
-        pipes.update_bloom_params(queue, size_px, bloom_sizes);
-    }
-}
-
 pub(crate) struct WeatherPostNode;
 
 impl Node for WeatherPostNode {
@@ -121,12 +106,14 @@ impl Node for WeatherPostNode {
         let Some(bloom_top) = target.bloom_views.first() else {
             return;
         };
-        let tonemap_bg = create_tonemap_bg(&pipes.tonemap_layout, device, gpu, target, bloom_top);
+        let tonemap_bg = target.bindings.tonemap.get_or_init(|| {
+            create_tonemap_bg(&pipes.tonemap_layout, device, gpu, target, bloom_top)
+        });
         run_final_tonemap(
             encoder,
             WEATHER_POST_PASS,
             &pipes.tonemap_pipe,
-            &tonemap_bg,
+            tonemap_bg,
             render_target,
             multisampling_texture.as_ref(),
         );
@@ -141,30 +128,23 @@ fn run_bloom_chain(
     target: &SlotAtmosphereTargets,
 ) {
     let [v0, v1, v2, v3, v4] = &target.bloom_views;
-    let [b0, b1, b2, b3, b4, b5, b6, b7, b8] = &pipes.bloom_param_bufs;
-
-    let bg0 = bloom_bg(
-        &pipes.bloom_layout,
-        device,
-        &target.hdr_scene_view,
-        &gpu.clamp_sampler,
-        b0,
-    );
+    // Both directions sample the same mip views. Only the attachments change.
+    let [pre, b0, b1, b2, b3, b4] = target.bindings.bloom.get_or_init(|| {
+        [&target.hdr_scene_view, v0, v1, v2, v3, v4]
+            .map(|view| bloom_bg(&pipes.bloom_layout, device, view, &gpu.clamp_sampler))
+    });
     run_clear_pass(
         encoder,
         "atmo_bloom_pre",
         &pipes.bloom_prefilter_pipe,
-        &bg0,
+        pre,
         v0,
     );
-
-    for (src, dst, buf) in [(v0, v1, b1), (v1, v2, b2), (v2, v3, b3), (v3, v4, b4)] {
-        let bg = bloom_bg(&pipes.bloom_layout, device, src, &gpu.clamp_sampler, buf);
-        run_clear_pass(encoder, "atmo_bloom_down", &pipes.bloom_down_pipe, &bg, dst);
+    for (bg, dst) in [(b0, v1), (b1, v2), (b2, v3), (b3, v4)] {
+        run_clear_pass(encoder, "atmo_bloom_down", &pipes.bloom_down_pipe, bg, dst);
     }
-    for (src, dst, buf) in [(v4, v3, b5), (v3, v2, b6), (v2, v1, b7), (v1, v0, b8)] {
-        let bg = bloom_bg(&pipes.bloom_layout, device, src, &gpu.clamp_sampler, buf);
-        run_additive_pass(encoder, "atmo_bloom_up", &pipes.bloom_up_pipe, &bg, dst);
+    for (bg, dst) in [(b4, v3), (b3, v2), (b2, v1), (b1, v0)] {
+        run_additive_pass(encoder, "atmo_bloom_up", &pipes.bloom_up_pipe, bg, dst);
     }
 }
 
@@ -269,7 +249,6 @@ fn bloom_bg(
     device: &wgpu::Device,
     src_view: &wgpu::TextureView,
     sampler: &wgpu::Sampler,
-    params_buf: &wgpu::Buffer,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("atmo bloom bg"),
@@ -279,14 +258,6 @@ fn bloom_bg(
             wgpu::BindGroupEntry {
                 binding: 1,
                 resource: wgpu::BindingResource::Sampler(sampler),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                    buffer: params_buf,
-                    offset: 0,
-                    size: NonZeroU64::new(16),
-                }),
             },
         ],
     })
@@ -306,11 +277,7 @@ fn create_combine_bg(
     } else {
         &target.terrain_depth_view
     };
-    let cloud_idx = target.history_write_idx % 2;
-    let cloud_view = target
-        .clouds_history_views
-        .get(cloud_idx)
-        .unwrap_or(&target.clouds_raw_view);
+    let [_, cloud_view] = target.cloud_history();
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("atmo combine bg"),
         layout,

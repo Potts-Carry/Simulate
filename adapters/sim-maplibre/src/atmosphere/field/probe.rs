@@ -9,7 +9,7 @@ use super::{CellGpu, CloudFieldGpu};
 use crate::atmosphere::{clouds::CLOUDS_RAYMARCH_SHADER, gpu::AtmosphereUniformGpu};
 
 const PROBE: &str = r"
-@group(0) @binding(12) var<storage, read_write> measured: array<vec4<f32>, 4>;
+@group(0) @binding(12) var<storage, read_write> measured: array<vec4<f32>, 6>;
 
 @compute @workgroup_size(1)
 fn probe() {
@@ -26,6 +26,20 @@ fn probe() {
     let dark = cloud_radiance(light, 1.0, vec4<f32>(0.009, 0.34, 0.0, 1.0), tower, 5000.0);
     let lit = cloud_radiance(light, 1.0, vec4<f32>(0.009, 0.34, 0.8, 1.0), tower, 5000.0);
     measured[3] = vec4<f32>(abs(lit.rgb - dark.rgb), lit.a - dark.a);
+    let dir = vec2<f32>(1.0, 0.0);
+    let offset = vec2<f32>(-3.0, 4.0);
+    let vertical = cylinder_range(vec2<f32>(0.0), offset, 4.0);
+    let miss = cylinder_range(dir, offset, 3.0);
+    measured[4] = vec4<f32>(cylinder_range(dir, offset, 5.0),
+        select(0.0, 1.0, vertical.x < vertical.y), select(0.0, 1.0, miss.x < miss.y));
+    let rd = vec3<f32>(1.0, 0.0, 0.0);
+    let fog = airlight(rd, sun, 1.0);
+    let ground = ground_scattering(rd, sun, 0.0, vec3<f32>(0.0));
+    var rain = light;
+    rain.air = fog;
+    rain.haze = u_atmo.weather_params.z;
+    let distant = cloud_radiance(rain, 1.0, vec4<f32>(0.009, 0.34, 0.0, 1.0), wall, 50000.0);
+    measured[5] = vec4<f32>(abs(ground - fog), length(distant.rgb - fog));
 }
 ";
 
@@ -42,13 +56,15 @@ fn column() -> AtmosphereUniformGpu {
     AtmosphereUniformGpu {
         observer_and_time: [6_400.0, 6_371_000.0, 0.0, 1.0],
         cam_vel_and_quality: [0.0, 0.0, 32_768.0, 1.0],
+        weather_params: [0.0, 0.0, 3.912 / 5_135.0, 0.31],
+        cloud_params: [0.8, 9_000.0, 9_500.0, 0.0],
         field: CloudFieldGpu {
             east: [1.0, 0.0, 0.0, 1.0],
             north: [0.0, 1.0, 0.0, 1.0],
             up: [0.0, 0.0, 1.0, 1.0],
             decks,
             cyclone: [0.0, 0.0, 28_000.0, 200_000.0],
-            vortex: [14_500.0, 1.0, 1.0, 1.0],
+            vortex: [14_500.0, 1.0, 1.0, 450.0],
             cells: [cloud, CellGpu::default()],
             ..CloudFieldGpu::default()
         },
@@ -90,10 +106,12 @@ fn inputs(
     let sampler = device.create_sampler(&wgpu::SamplerDescriptor::default());
     let entries = [
         (0, uniform.as_entire_binding()),
+        (4, wgpu::BindingResource::TextureView(&weather)),
         (5, wgpu::BindingResource::TextureView(&weather)),
         (6, wgpu::BindingResource::TextureView(&volume)),
         (7, wgpu::BindingResource::TextureView(&volume)),
         (9, wgpu::BindingResource::Sampler(&sampler)),
+        (10, wgpu::BindingResource::Sampler(&sampler)),
         (12, out.as_entire_binding()),
     ]
     .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource });
@@ -124,7 +142,7 @@ fn exiting_anvil_clear_eye_and_elevated_receivers() -> Result<(), Box<dyn Error>
     });
     let out = device.create_buffer(&wgpu::BufferDescriptor {
         label: None,
-        size: 64,
+        size: 96,
         mapped_at_creation: false,
         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
     });
@@ -143,7 +161,11 @@ fn exiting_anvil_clear_eye_and_elevated_receivers() -> Result<(), Box<dyn Error>
     });
     device.poll(wgpu::PollType::wait_indefinitely())?;
     let bytes = rx.recv()??;
-    let [range, layers, shadows, lightning] = bytemuck::pod_read_unaligned::<[[f32; 4]; 4]>(&bytes);
+    let [range, layers, shadows, lightning, cylinders, fog_error] =
+        bytemuck::pod_read_unaligned::<[[f32; 4]; 6]>(&bytes);
+    // Shadowed land and distant cloud must fade into the same horizon.
+    assert!(fog_error.into_iter().all(|v| v < 0.0001), "{fog_error:?}");
+    assert_eq!(cylinders, [-6.0, 0.0, 0.0, 0.0]);
     let [n, enter, leave, vertical] = range;
     let [start, end, base, top] = layers;
     let [cell, eye, high_cell, high_eye] = shadows;

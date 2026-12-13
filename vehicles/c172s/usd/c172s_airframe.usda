@@ -2,16 +2,21 @@
 (
     defaultPrim = "C172"
     doc = """Cessna 172S Skyhawk SP variant airframe layer over the generic BSD-3-Clause
-c172.usdc mesh: 65.0-in POH wheelbase with bare 6.00-6 main and 5.00-5 nose gear,
+c172.usdc mesh. The generated c172s_detail.usdc supplies the engine bowl,
+propeller, wing fittings, analog instruments, dual controls and seating.
+The S model has the 65.0-in POH wheelbase with bare 6.00-6 main and 5.00-5 nose gear,
 brake discs and calipers, cabin headliner, VHF/GPS/ELT/VOR/transponder/ADF/ADS-B
 antennas, nav/strobe/landing/taxi/tail lenses, stall-warning inlet, pitot mast and
 tube, right-elevator trim tab, static wicks, and white base coat."""
     metersPerUnit = 1
+    subLayers = [@c172s_detail.usdc@]
     upAxis = "Z"
 )
 
 over "C172"
 {
+    custom bool sim:enclosedCabin = true
+
     over "Materials"
     {
         def Material "MatPropBladeSatinBlack"
@@ -158,20 +163,6 @@ over "C172"
             }
         }
 
-        def Material "MatHeadliner"
-        {
-            token outputs:surface.connect = </C172/Materials/MatHeadliner/PreviewSurface.outputs:surface>
-
-            def Shader "PreviewSurface"
-            {
-                uniform token info:id = "UsdPreviewSurface"
-                color3f inputs:diffuseColor = (0.6, 0.58, 0.55)
-                float inputs:metallic = 0
-                float inputs:roughness = 0.9
-                token outputs:surface
-            }
-        }
-
         def Material "MatWheelAlloy"
         {
             token outputs:surface.connect = </C172/Materials/MatWheelAlloy/PreviewSurface.outputs:surface>
@@ -258,59 +249,10 @@ over "C172"
         {
         }
 
-        over "MainGearLegLeft"
-        {
-            double3 xformOp:translate = (0, 0.019, 0.0423)
-            uniform token[] xformOpOrder = ["xformOp:translate"]
-        }
-
-        over "MainGearLegRight"
-        {
-            double3 xformOp:translate = (0, 0.024, 0.0423)
-            uniform token[] xformOpOrder = ["xformOp:translate"]
-        }
-
-        over "NoseGearStrut"
-        {
-            double3 xformOp:translate = (0, -0.115, 0.015)
-            uniform token[] xformOpOrder = ["xformOp:translate"]
-        }
-
-        def Cube "BrakeCaliperLeft" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
+        over "NoseGearStrut" (
+            active = false
         )
         {
-            double size = 1
-            double3 xformOp:translate = (-1.2, -0.49, -1.035)
-            float3 xformOp:scale = (0.035, 0.05, 0.06)
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
-            rel material:binding = </C172/Materials/MatBrakeSteel>
-            custom token sim:partRole = "gear_struts"
-        }
-
-        def Cube "BrakeCaliperRight" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
-        {
-            double size = 1
-            double3 xformOp:translate = (1.2, -0.49, -1.035)
-            float3 xformOp:scale = (0.035, 0.05, 0.06)
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
-            rel material:binding = </C172/Materials/MatBrakeSteel>
-            custom token sim:partRole = "gear_struts"
-        }
-
-        def Cube "Headliner" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
-        {
-            double size = 1
-            double3 xformOp:translate = (0, -0.3, 0.6955)
-            float xformOp:rotateX = 6.56
-            float3 xformOp:scale = (0.94, 1.3, 0.01)
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX", "xformOp:scale"]
-            rel material:binding = </C172/Materials/MatHeadliner>
-            custom token sim:partRole = "cabin_interior"
         }
 
         def Cone "Com1WhipBase" (
@@ -643,81 +585,6 @@ over "C172"
             rel material:binding = </C172/Materials/MatWheelAlloy>
             custom token sim:partRole = "cabin_exterior"
         }
-
-        def Cylinder "NoseOleoCylinder" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
-        {
-            uniform token axis = "Z"
-            double height = 0.2
-            double radius = 0.034
-            double3 xformOp:translate = (0, 1.262, -0.76)
-            uniform token[] xformOpOrder = ["xformOp:translate"]
-            rel material:binding = </C172/Materials/MatWhitePaint>
-            custom token sim:partRole = "gear_struts"
-        }
-
-        def Cylinder "NoseOleoPiston" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
-        {
-            uniform token axis = "Z"
-            double height = 0.09
-            double radius = 0.024
-            double3 xformOp:translate = (0, 1.256, -0.9)
-            uniform token[] xformOpOrder = ["xformOp:translate"]
-            rel material:binding = </C172/Materials/MatPolishedChrome>
-            custom token sim:partRole = "gear_struts"
-        }
-
-        def Cube "NoseForkCrown" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
-        {
-            double size = 1
-            double3 xformOp:translate = (0, 1.252, -0.955)
-            float3 xformOp:scale = (0.2, 0.06, 0.03)
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
-            rel material:binding = </C172/Materials/MatWheelAlloy>
-            custom token sim:partRole = "gear_struts"
-        }
-
-        def Cube "NoseForkLeft" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
-        {
-            double size = 1
-            double3 xformOp:translate = (-0.088, 1.248, -1.005)
-            float3 xformOp:scale = (0.014, 0.05, 0.11)
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
-            rel material:binding = </C172/Materials/MatWheelAlloy>
-            custom token sim:partRole = "gear_struts"
-        }
-
-        def Cube "NoseForkRight" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
-        {
-            double size = 1
-            double3 xformOp:translate = (0.088, 1.248, -1.005)
-            float3 xformOp:scale = (0.014, 0.05, 0.11)
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
-            rel material:binding = </C172/Materials/MatWheelAlloy>
-            custom token sim:partRole = "gear_struts"
-        }
-
-        def Cylinder "NoseShimmyDamper" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
-        {
-            uniform token axis = "Y"
-            double height = 0.17
-            double radius = 0.018
-            double3 xformOp:translate = (0.05, 1.21, -0.82)
-            uniform token[] xformOpOrder = ["xformOp:translate"]
-            rel material:binding = </C172/Materials/MatWhitePaint>
-            custom token sim:partRole = "gear_struts"
-        }
     }
 
     over "ControlSurfaces"
@@ -867,89 +734,6 @@ over "C172"
             over "PropellerSafetyTips"
             {
                 rel material:binding = </C172/Materials/MatPropTipWhite>
-            }
-        }
-    }
-
-    over "LandingGear"
-    {
-        over "NoseWheel"
-        {
-            double3 xformOp:translate = (0, 1.245, -1.0547)
-
-            over "Tire"
-            {
-                float3 xformOp:scale = (1.336, 1.093, 1.093)
-                uniform token[] xformOpOrder = ["xformOp:scale"]
-            }
-
-            over "Hubcap"
-            {
-                rel material:binding = </C172/Materials/MatWheelAlloy>
-                float3 xformOp:scale = (1.336, 1, 1)
-                uniform token[] xformOpOrder = ["xformOp:scale"]
-            }
-        }
-
-        over "WheelLeft"
-        {
-            double3 xformOp:translate = (-1.29, -0.406, -1.0077)
-
-            over "Tire"
-            {
-                float3 xformOp:scale = (1.481, 1.235, 1.235)
-                uniform token[] xformOpOrder = ["xformOp:scale"]
-            }
-
-            over "Hubcap"
-            {
-                rel material:binding = </C172/Materials/MatWheelAlloy>
-                float3 xformOp:scale = (1.481, 1, 1)
-                uniform token[] xformOpOrder = ["xformOp:scale"]
-            }
-
-            def Cylinder "BrakeDisc" (
-                prepend apiSchemas = ["MaterialBindingAPI"]
-            )
-            {
-                uniform token axis = "X"
-                double height = 0.008
-                double radius = 0.1
-                double3 xformOp:translate = (0.088, 0, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
-                rel material:binding = </C172/Materials/MatBrakeSteel>
-                custom token sim:partRole = "wheel_left"
-            }
-        }
-
-        over "WheelRight"
-        {
-            double3 xformOp:translate = (1.29, -0.406, -1.0077)
-
-            over "Tire"
-            {
-                float3 xformOp:scale = (1.481, 1.235, 1.235)
-                uniform token[] xformOpOrder = ["xformOp:scale"]
-            }
-
-            over "Hubcap"
-            {
-                rel material:binding = </C172/Materials/MatWheelAlloy>
-                float3 xformOp:scale = (1.481, 1, 1)
-                uniform token[] xformOpOrder = ["xformOp:scale"]
-            }
-
-            def Cylinder "BrakeDisc" (
-                prepend apiSchemas = ["MaterialBindingAPI"]
-            )
-            {
-                uniform token axis = "X"
-                double height = 0.008
-                double radius = 0.1
-                double3 xformOp:translate = (-0.088, 0, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
-                rel material:binding = </C172/Materials/MatBrakeSteel>
-                custom token sim:partRole = "wheel_right"
             }
         }
     }

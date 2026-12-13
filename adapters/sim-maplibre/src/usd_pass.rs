@@ -42,6 +42,7 @@ pub(crate) mod vertex;
 pub(crate) use gpu::{UsdPassState, create_draw_bind_group_layout};
 pub(crate) use library::{AircraftLibrary, AssetKey, SharedAircraftLibrary};
 pub use library::{OwnshipVisualKind, StructuralDatum, TrafficModelId};
+pub(crate) use node::{USD_SHADOW_PASS, draw_reflected_ownship};
 pub(crate) use shadow::{ShadowFrame, ownship_shadow};
 pub(crate) use skiway::PolarSkiwayKey;
 pub(crate) use sky::SkyLight;
@@ -149,7 +150,9 @@ impl Plugin<HeadlessEnvironment> for UsdScene3dPlugin {
         })?;
         let draw_graph = &mut renderer.render_graph;
         draw_graph.add_node(USD_AIRCRAFT_PASS, node::UsdAircraftPassNode)?;
-        draw_graph.add_node_edge(SCENE_3D_PASS, USD_AIRCRAFT_PASS)?;
+        draw_graph.add_node(USD_SHADOW_PASS, node::AircraftShadowNode)?;
+        draw_graph.add_node_edge(SCENE_3D_PASS, USD_SHADOW_PASS)?;
+        draw_graph.add_node_edge(USD_SHADOW_PASS, USD_AIRCRAFT_PASS)?;
         draw_graph.add_node_edge(USD_AIRCRAFT_PASS, OVERLAY_PASS)?;
         Ok(())
     }
@@ -175,6 +178,7 @@ struct PartTransforms {
     clip_from_enu: DMat4,
     uv_lamp_enu: Option<DVec3>,
     interior_shell: bool,
+    cabin_daylight: f32,
 }
 
 /// Packs every visible aircraft part of `aircraft` (plus any polar skiway) for one slot;
@@ -232,6 +236,7 @@ fn pack_polar_skiway(
                     clip_from_enu,
                     uv_lamp_enu: None,
                     interior_shell: false,
+                    cabin_daylight: 0.0,
                 },
                 view,
             ));
@@ -298,6 +303,7 @@ fn pack_instance(
                 clip_from_enu,
                 uv_lamp_enu,
                 interior_shell,
+                cabin_daylight: asset.cabin_daylight(part.role, role, view.daylight),
             },
             view,
         );
@@ -367,7 +373,7 @@ fn pack_part(
             view.sun_enu.x as f32,
             view.sun_enu.y as f32,
             view.sun_enu.z as f32,
-            view.daylight,
+            xforms.cabin_daylight,
         ],
         detail: part.detail.uniform_rows(),
         display,

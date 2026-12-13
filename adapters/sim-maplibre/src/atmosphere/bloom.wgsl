@@ -2,7 +2,9 @@
 
 @group(0) @binding(0) var src_tex: texture_2d<f32>;
 @group(0) @binding(1) var clamp_sampler: sampler;
-@group(0) @binding(2) var<uniform> texel_and_params: vec4<f32>;
+fn source_texel() -> vec2<f32> {
+    return 1.0 / vec2<f32>(textureDimensions(src_tex, 0));
+}
 
 struct FullscreenOut {
     @builtin(position) clip: vec4<f32>,
@@ -32,7 +34,7 @@ fn soft_threshold(c: vec3<f32>, threshold: f32, knee: f32) -> vec3<f32> {
 
 @fragment
 fn fs_prefilter(in: FullscreenOut) -> @location(0) vec4<f32> {
-    let d = texel_and_params.xy;
+    let d = source_texel();
     let c0 = textureSampleLevel(src_tex, clamp_sampler, in.uv + vec2<f32>(-d.x, -d.y), 0.0).rgb;
     let c1 = textureSampleLevel(src_tex, clamp_sampler, in.uv + vec2<f32>( d.x, -d.y), 0.0).rgb;
     let c2 = textureSampleLevel(src_tex, clamp_sampler, in.uv + vec2<f32>(-d.x,  d.y), 0.0).rgb;
@@ -42,14 +44,12 @@ fn fs_prefilter(in: FullscreenOut) -> @location(0) vec4<f32> {
     let w2 = 1.0 / (1.0 + luma(c2));
     let w3 = 1.0 / (1.0 + luma(c3));
     let avg = (c0 * w0 + c1 * w1 + c2 * w2 + c3 * w3) / max(w0 + w1 + w2 + w3, 1e-4);
-    let th = texel_and_params.z;
-    let knee = texel_and_params.w;
-    return vec4<f32>(soft_threshold(avg, th, knee), 1.0);
+    return vec4<f32>(soft_threshold(avg, 1.45, 0.35), 1.0);
 }
 
 @fragment
 fn fs_downsample(in: FullscreenOut) -> @location(0) vec4<f32> {
-    let d = texel_and_params.xy;
+    let d = source_texel();
     var sum = textureSampleLevel(src_tex, clamp_sampler, in.uv, 0.0).rgb * 4.0;
     sum += textureSampleLevel(src_tex, clamp_sampler, in.uv + vec2<f32>(-d.x, -d.y), 0.0).rgb;
     sum += textureSampleLevel(src_tex, clamp_sampler, in.uv + vec2<f32>( d.x, -d.y), 0.0).rgb;
@@ -60,7 +60,7 @@ fn fs_downsample(in: FullscreenOut) -> @location(0) vec4<f32> {
 
 @fragment
 fn fs_upsample(in: FullscreenOut) -> @location(0) vec4<f32> {
-    let d = texel_and_params.xy * 1.35;
+    let d = source_texel() * 1.35;
     var sum = textureSampleLevel(src_tex, clamp_sampler, in.uv, 0.0).rgb * 4.0;
     sum += textureSampleLevel(src_tex, clamp_sampler, in.uv + vec2<f32>(-d.x, 0.0), 0.0).rgb * 2.0;
     sum += textureSampleLevel(src_tex, clamp_sampler, in.uv + vec2<f32>( d.x, 0.0), 0.0).rgb * 2.0;

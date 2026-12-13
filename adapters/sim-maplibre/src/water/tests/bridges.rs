@@ -79,7 +79,7 @@ fn decodes_transportation_motorway_bridge_and_skips_tunnels() {
 }
 
 #[test]
-fn bridge_extrusion_builds_ccw_mesh_and_clears_mask_64() {
+fn bridge_extrusion_builds_ccw_mesh_and_clears_mask_64() -> Result<(), &'static str> {
     let water = WaterPolygon {
         ocean: true,
         exterior: vec![[0.0, 0.0], [4096.0, 0.0], [4096.0, 4096.0], [0.0, 4096.0]],
@@ -92,30 +92,36 @@ fn bridge_extrusion_builds_ccw_mesh_and_clears_mask_64() {
         half_width_m: 22.0,
         is_polygon: false,
     };
-    let tile = build_water_tile_mesh(13, 2411, 3080, &[water], &[bridge], earth_radius_m())
-        .expect("tile with bridge");
+    let tile = build_water_tile_mesh(
+        13,
+        2411,
+        3080,
+        &crate::water::mvt::DecodedMvtWater {
+            polygons: vec![water],
+            bridges: vec![bridge],
+            ..Default::default()
+        },
+        earth_radius_m(),
+    )
+    .ok_or("tile with bridge")?;
 
     assert!(!tile.bridge_vertices.is_empty());
     assert_eq!(tile.bridge_indices.len() % 3, 0);
-    for &tri in tile.bridge_indices.as_chunks::<3>().0 {
-        let p0 = DVec3::from_array(
-            tile.bridge_vertices[tri[0] as usize]
-                .position
-                .map(f64::from),
-        );
-        let p1 = DVec3::from_array(
-            tile.bridge_vertices[tri[1] as usize]
-                .position
-                .map(f64::from),
-        );
-        let p2 = DVec3::from_array(
-            tile.bridge_vertices[tri[2] as usize]
-                .position
-                .map(f64::from),
-        );
+    let position = |i: u32| {
+        tile.bridge_vertices
+            .get(i as usize)
+            .map(|v| DVec3::from_array(v.position.map(f64::from)))
+            .ok_or("bridge vertex")
+    };
+    for &[a, b, c] in tile.bridge_indices.as_chunks::<3>().0 {
+        let [p0, p1, p2] = [position(a)?, position(b)?, position(c)?];
         assert!((p1 - p0).cross(p2 - p0).z > 0.0);
     }
     // Cell (4, 4) far from bridge keeps water bit; cell (32, 32) on bridge midline is cleared.
-    assert_ne!(tile.mask_64[4] & (1_u64 << 4), 0);
-    assert_eq!(tile.mask_64[32] & (1_u64 << 32), 0);
+    assert_ne!(tile.mask_64.get(4).ok_or("corner mask")? & (1_u64 << 4), 0);
+    assert_eq!(
+        tile.mask_64.get(32).ok_or("centre mask")? & (1_u64 << 32),
+        0
+    );
+    Ok(())
 }

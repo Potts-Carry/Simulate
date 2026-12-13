@@ -1,6 +1,6 @@
 //! Projection and per-slot uniform buffer packing for OSM water tiles.
 
-use glam::{DMat3, DMat4, DVec3};
+use glam::{DMat3, DMat4, DVec3, Vec4Swizzles};
 use maplibre::render::upload_queue::UploadQueue;
 use sim_geo::Geodetic;
 
@@ -11,41 +11,42 @@ use crate::{
 
 use super::super::{
     SlotWaterFrame, WaterAtmosphereColors, WaterWeatherParams,
+    level::CUTOUT_MSL_M,
     manager::DrawnWaterTile,
+    mask::WATER_TILE_ZOOM,
     triangulate::{DecodedWaterTile, WaterVertex},
 };
-use super::{
-    DRAW_BYTES, DRAW_STRIDE, GpuWaterTile, SlotWaterGpu, WATER_CUTOUT_HEIGHT_M, WaterDrawCmd,
-    WaterDrawUniform,
-};
+use super::{DRAW_BYTES, DRAW_STRIDE, GpuWaterTile, SlotWaterGpu, WaterDrawCmd, WaterDrawUniform};
 
 pub(super) fn upload_water_tile(
     device: &wgpu::Device,
     queue: &UploadQueue,
     decoded: &DecodedWaterTile,
+    generation: u64,
 ) -> Option<GpuWaterTile> {
     let count = u32::try_from(decoded.indices.len()).ok()?;
     if count == 0 || decoded.vertices.is_empty() {
         return None;
     }
+    let buffer = |label: &str, contents: &[u8], usage| {
+        queue.create_buffer_init(
+            device,
+            &wgpu::util::BufferInitDescriptor {
+                label: Some(label),
+                contents,
+                usage,
+            },
+        )
+    };
     let make_vi = |v_lbl, i_lbl, verts: &[WaterVertex], idx: &[u32]| {
-        let vb = queue.create_buffer_init(
-            device,
-            &wgpu::util::BufferInitDescriptor {
-                label: Some(v_lbl),
-                contents: bytemuck::cast_slice(verts),
-                usage: wgpu::BufferUsages::VERTEX,
-            },
-        );
-        let ib = queue.create_buffer_init(
-            device,
-            &wgpu::util::BufferInitDescriptor {
-                label: Some(i_lbl),
-                contents: bytemuck::cast_slice(idx),
-                usage: wgpu::BufferUsages::INDEX,
-            },
-        );
-        (vb, ib)
+        (
+            buffer(
+                v_lbl,
+                bytemuck::cast_slice(verts),
+                wgpu::BufferUsages::VERTEX,
+            ),
+            buffer(i_lbl, bytemuck::cast_slice(idx), wgpu::BufferUsages::INDEX),
+        )
     };
     let (vertices, indices) = make_vi(
         "osm water vertices",
@@ -68,7 +69,22 @@ pub(super) fn upload_water_tile(
     } else {
         (None, None)
     };
+    let instances = |label, count, contents| {
+        let count = u32::try_from(count).ok().filter(|&n| n > 0)?;
+        Some((buffer(label, contents, wgpu::BufferUsages::VERTEX), count))
+    };
     Some(GpuWaterTile {
+        generation,
+        shoreline: instances(
+            "shore segment endpoints",
+            decoded.shoreline.len(),
+            bytemuck::cast_slice(&decoded.shoreline),
+        ),
+        spray: instances(
+            "surf origins",
+            decoded.spray.len(),
+            bytemuck::cast_slice(&decoded.spray),
+        ),
         vertices,
         indices,
         bridge_vertices,
@@ -77,7 +93,6 @@ pub(super) fn upload_water_tile(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn pack_slot_draws(
     slot_gpu: &mut SlotWaterGpu,
     drawn: &[DrawnWaterTile],
@@ -86,35 +101,32 @@ pub(super) fn pack_slot_draws(
     atmo: WaterAtmosphereColors,
     weather: WaterWeatherParams,
     cutout_active: bool,
-    surface_height_m: f64,
 ) -> usize {
     let shared = SharedUniformEnv::from_frame(frame, atmo, weather);
     let mut draw_idx = 0_usize;
     for tile in drawn {
-        // Avoid a false sea-level lake while its DEM is still loading.
         let is_inland = tile.patch.inland_sample.is_some();
-        let tile_height_m = if is_inland {
-            let Some(height) = tile.elevation_m else {
-                continue;
-            };
-            height + 0.45
-        } else {
-            surface_height_m
+        let Some(tile_height_m) = tile.render_level_m(cutout_active) else {
+            continue;
         };
         let Some((clip_surf, enu_surf)) = proj.tile_transforms(tile.anchor_geo, tile_height_m)
         else {
             continue;
         };
-        let Some((clip_cut, enu_cut)) =
-            proj.tile_transforms(tile.anchor_geo, WATER_CUTOUT_HEIGHT_M)
-        else {
-            continue;
-        };
         let cutout_offset = if cutout_active && !is_inland {
+            let Some((clip_cut, enu_cut)) = proj.tile_transforms(tile.anchor_geo, CUTOUT_MSL_M)
+            else {
+                continue;
+            };
             let Some(off) = write_uniform(
                 &mut slot_gpu.scratch_uniforms,
                 draw_idx,
-                shared.to_uniform(clip_cut, enu_cut, 0.0),
+                shared.to_uniform(
+                    clip_cut,
+                    enu_cut,
+                    0.0,
+                    (CUTOUT_MSL_M - frame.stamp.anchor.altitude_msl_m) as f32,
+                ),
             ) else {
                 break;
             };
@@ -127,16 +139,33 @@ pub(super) fn pack_slot_draws(
         let Some(surface_offset) = write_uniform(
             &mut slot_gpu.scratch_uniforms,
             draw_idx,
-            shared.to_uniform(clip_surf, enu_surf, inland_flag),
+            shared.to_uniform(
+                clip_surf,
+                enu_surf,
+                inland_flag,
+                (tile_height_m - frame.stamp.anchor.altitude_msl_m) as f32,
+            ),
         ) else {
             break;
         };
         draw_idx = draw_idx.wrapping_add(1);
+        let distance_sq = enu_surf.w_axis.xy().length_squared();
+        let tile_m = std::f64::consts::TAU * proj.body_radius_m * tile.anchor_geo.lat_rad.cos()
+            / f64::from(1_u32 << WATER_TILE_ZOOM);
+        // Include the farthest corner and a margin for Mercator scale variation.
+        let reach = (0.72 * tile_m) as f32;
         slot_gpu.commands.push(WaterDrawCmd {
             gpu_id: tile.gpu_id,
             indices: tile.patch.start..tile.patch.end,
             cutout_offset,
             surface_offset,
+            spray: !is_inland
+                && !frame.google_active
+                && frame.stamp.anchor.altitude_msl_m.abs() < 350.0
+                && distance_sq < (reach + 350.0).powi(2),
+            // Include the diagonal of the local survey and its halo.
+            shore: (enu_surf.w_axis.z.abs() < 1600.0 && distance_sq < (reach + 1200.0).powi(2))
+                .then(|| super::super::shoreline::Transform::new(enu_surf, tile_height_m)),
         });
     }
     draw_idx
@@ -148,10 +177,10 @@ struct SharedUniformEnv {
     moon: [f32; 4],
     sky_zenith: [f32; 4],
     sky_horizon: [f32; 4],
-    sun_color: [f32; 4],
+    sun_color: [f32; 3],
     weather: [f32; 4],
     water_opt: [f32; 4],
-    surface: [f32; 4],
+    surface: [f32; 2],
 }
 
 impl SharedUniformEnv {
@@ -172,6 +201,8 @@ impl SharedUniformEnv {
         let anchor_merc_x = (r_earth * lon_rad).rem_euclid(WAVE_WRAP_M) as f32;
         let anchor_merc_y = (r_earth * merc_y).rem_euclid(WAVE_WRAP_M) as f32;
         let inv_cos_lat = (1.0 / lat_rad.cos().abs().max(0.15)) as f32;
+        let [zr, zg, zb] = atmo.zenith_rgb;
+        let [hr, hg, hb] = atmo.horizon_rgb;
         Self {
             sun: [
                 frame.sun_enu.x as f32,
@@ -185,24 +216,9 @@ impl SharedUniformEnv {
                 moon_vec.z as f32,
                 atmo.moon_visibility,
             ],
-            sky_zenith: [
-                atmo.zenith_rgb[0],
-                atmo.zenith_rgb[1],
-                atmo.zenith_rgb[2],
-                frame.elapsed_s,
-            ],
-            sky_horizon: [
-                atmo.horizon_rgb[0],
-                atmo.horizon_rgb[1],
-                atmo.horizon_rgb[2],
-                atmo.extinction_per_m,
-            ],
-            sun_color: [
-                atmo.sun_rgb[0],
-                atmo.sun_rgb[1],
-                atmo.sun_rgb[2],
-                frame.sun_visible_fraction.clamp(0.0, 1.0),
-            ],
+            sky_zenith: [zr, zg, zb, frame.elapsed_s],
+            sky_horizon: [hr, hg, hb, atmo.extinction_per_m],
+            sun_color: atmo.sun_rgb,
             weather: [
                 weather.wind_speed_m_s,
                 weather.wind_from_deg,
@@ -213,8 +229,6 @@ impl SharedUniformEnv {
             surface: [
                 super::super::manager::water_radius_m(r_earth, frame.stamp.anchor.lat_deg) as f32,
                 r_earth.recip() as f32,
-                0.0,
-                0.0,
             ],
         }
     }
@@ -223,7 +237,10 @@ impl SharedUniformEnv {
         clip_from_tile: glam::Mat4,
         enu_from_tile: glam::Mat4,
         is_inland: f32,
+        level: f32,
     ) -> WaterDrawUniform {
+        let [r, g, b] = self.sun_color;
+        let [extent, inv_radius] = self.surface;
         WaterDrawUniform {
             clip_from_tile: clip_from_tile.to_cols_array_2d(),
             enu_from_tile: enu_from_tile.to_cols_array_2d(),
@@ -231,15 +248,10 @@ impl SharedUniformEnv {
             moon: self.moon,
             sky_zenith: self.sky_zenith,
             sky_horizon: self.sky_horizon,
-            sun_color: [
-                self.sun_color[0],
-                self.sun_color[1],
-                self.sun_color[2],
-                is_inland,
-            ],
+            sun_color: [r, g, b, is_inland],
             weather: self.weather,
             water_opt: self.water_opt,
-            surface: self.surface,
+            surface: [extent, inv_radius, level, 0.0],
         }
     }
 }

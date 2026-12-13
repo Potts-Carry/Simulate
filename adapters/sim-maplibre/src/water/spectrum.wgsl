@@ -2,7 +2,7 @@
 // Outputs:
 //   r = dh/dx (wave slope X)
 //   g = dh/dy (wave slope Y)
-//   b = normalized wave elevation [-1 .. 1]
+//   b = elevation (long waves) or analytic Laplacian (8 m ripples)
 //   a = analytical Gerstner Jacobian crest-folding whitecap factor [0 .. 2]
 
 struct SpectrumUniform {
@@ -88,6 +88,7 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
 
     var slope = vec2<f32>(0.0, 0.0);
     var height = 0.0;
+    var curvature = 0.0;
     var j_xx = 1.0;
     var j_yy = 1.0;
     var j_xy = 0.0;
@@ -124,6 +125,7 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
 
         slope += k_signed * (amp * c);
         height += amp * s;
+        curvature -= k_len * k_len * amp * s;
 
         // Gerstner horizontal displacement Jacobian (Q_i controls crest pinching without self-intersection).
         let q = clamp(0.45 * chop, 0.0, 0.85) * amp * k_len;
@@ -134,5 +136,5 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
 
     let det = j_xx * j_yy - j_xy * j_xy;
     let fold = clamp(1.0 - det, 0.0, 2.0);
-    return vec4<f32>(slope.x, slope.y, height, fold);
+    return vec4<f32>(slope, select(height, curvature, cascade > 1.5), fold);
 }

@@ -1,0 +1,130 @@
+"""Skin-fitted closure lines and hardware. Coordinates are in the generic model frame."""
+
+import numpy as np
+from cowling import round_shoulders
+from pxr import UsdGeom
+from surfaces import X, Y, Z, rounded, unit
+
+
+class Skin:
+    """Project onto actual triangles along a coordinate axis, with the outer hit foremost."""
+
+    def __init__(self, base, names, axis):
+        self.axis = axis
+        self.pair = [(axis + 1) % 3, (axis + 2) % 3]
+        parts = []
+        for name in names:
+            path = name if name.startswith("/") else "/C172/Airframe/" + name
+            g = UsdGeom.Mesh(base.GetPrimAtPath(path))
+            points = np.array(g.GetPointsAttr().Get(), dtype=float)
+            faces = np.array(g.GetFaceVertexIndicesAttr().Get()).reshape(-1, 3)
+            parts.append(points[faces])
+        raw = np.vstack(parts)
+        basis = (raw[:, 1:] - raw[:, 0:1])[:, :, self.pair]
+        keep = np.abs(np.linalg.det(basis)) > 1e-9
+        self.inverse = np.linalg.inv(basis[keep])
+        self.tri = raw[keep]
+        self.origin = self.tri[:, 0, self.pair]
+
+    def point(self, coords, side, offset=0):
+        bary = np.einsum("ni,nij->nj", coords - self.origin, self.inverse)
+        hits = ((bary >= -1e-6).all(axis=1)) & (bary.sum(axis=1) <= 1.000001)
+        if not hits.any():
+            raise ValueError(f"no skin under {coords} on side {side}")
+        verts = self.tri[hits, :, self.axis]
+        heights = verts[:, 0] + ((verts[:, 1:] - verts[:, 0:1]) * bary[hits]).sum(axis=1)
+        p = np.empty(3)
+        p[self.pair] = coords
+        p[self.axis] = side * ((side * heights).max() + offset)
+        return p
+
+    def trace(self, mesh, path, side, width, offset, closed=False):
+        """A sheet-width seam with both margins fitted to the skin."""
+        points = np.asarray(path)
+        a, b = (points, np.roll(points, -1, axis=0)) if closed else (points[:-1], points[1:])
+        line = []
+        for first, last in zip(a, b):
+            n = int(np.ceil(np.linalg.norm(last - first) / 0.025))
+            line.extend(np.linspace(first, last, n, endpoint=False))
+        if not closed:
+            line.append(points[-1])
+        line = np.array(line)
+        tangent = np.roll(line, -1, axis=0) - np.roll(line, 1, axis=0)
+        if not closed:
+            tangent[0], tangent[-1] = line[1] - line[0], line[-1] - line[-2]
+        across = unit(tangent)[:, ::-1] * [1, -1] * (side * width / 2)
+        vertices = [
+            self.point(pt, side, offset)
+            for pair in zip(line - across, line + across)
+            for pt in pair
+        ]
+        count = len(vertices)
+        faces = []
+        for i in range(0, count if closed else count - 2, 2):
+            j = (i + 2) % count
+            faces.extend([(i, i + 1, j), (i + 1, j + 1, j)])
+        mesh.add(round_shoulders(np.array(vertices)), faces)
+
+
+def build(assembly, base):
+    shell = Skin(base, ["CabinWhite", "CabinStripe", "NoseCowlingWhite", "NoseCowlingStripe"], 0)
+    outer = assembly.group("Airframe/Doors", "cabin_exterior")
+    for side in (-1, 1):
+        normal = side * X
+        # Thin joint around the door up to the exposed border of the high wing.
+        door = [
+            (0.192, 0.499),
+            (0.327, 0.166),
+            (0.370, 0.065),
+            (0.403, -0.427),
+            (0.398, -0.463),
+            (0.374, -0.487),
+            (0.321, -0.501),
+            (-0.510, -0.501),
+            (-0.570, -0.477),
+            (-0.599, -0.438),
+            (-0.612, -0.392),
+            (-0.612, 0.434),
+        ]
+        shell.trace(outer("DoorSeal"), door, side, 0.0046, 0.005)
+        p = shell.point((-0.386, 0.034), side, 0.007)
+        outer("DoorSeal").box(p, (0.011, 0.125, 0.028), 0.004, 2, bevel=0.002)
+        outer("Brushed").box(p + 0.007 * normal, (0.009, 0.107, 0.016), 0.004, 3, bevel=0.002)
+        outer("Brushed").bar(p + 0.039 * Y, p + 0.039 * Y + 0.015 * normal, 0.014, 12)
+        lock = shell.point((-0.293, 0.034), side, 0.001)
+        outer("Fasteners").bar(lock, lock + 0.006 * normal, 0.009, 12)
+        outer("Oxide").bar(lock + 0.006 * normal, lock + 0.007 * normal, 0.004, 8)
+        for z in (0.045, -0.416):
+            hinge = shell.point((0.378 if z > 0 else 0.400, z), side, 0.003)
+            outer("WhitePaint").bar(hinge - 0.031 * Z, hinge + 0.031 * Z, 0.011, 10)
+            outer("Fasteners").bar(hinge - 0.003 * Z, hinge + 0.003 * Z, 0.0114, 10)
+        # Upper/lower cowl split and the stepped firewall joint.
+        cowl = assembly.group("Airframe/CowlHardware", "nose_cowling")
+        split = [(0.971, 0.069), (1.42, 0.074), (1.72, 0.081), (1.75, 0.082)]
+        shell.trace(cowl("Seam"), split, side, 0.004, 0.0025)
+        shell.trace(
+            cowl("Seam"),
+            [(0.962, 0.212), (0.972, 0.057), (1.065, -0.106), (1.082, -0.487)],
+            side,
+            0.005,
+            0.005,
+        )
+        for y, z in (
+            (1.01, 0.069),
+            (1.221, 0.071),
+            (1.437, 0.075),
+            (1.64, 0.078),
+            (0.977, 0.140),
+            (1.087, -0.198),
+            (1.091, -0.414),
+        ):
+            p = round_shoulders(shell.point((y, z), side, 0.003)[None, :])[0]
+            cowl("Fasteners").bar(p - 0.004 * normal, p + 0.004 * normal, 0.007, 8)
+            cowl("DoorSeal").bar(p + 0.004 * normal, p + 0.005 * normal, 0.003, 6)
+    # Only the port wall has the rear baggage door.
+    door = rounded(0.443, 0.477, 0.049, 4) + [-1.503, -0.270]
+    shell.trace(outer("DoorSeal"), door, -1, 0.004, 0.005, True)
+    for y in (-1.636, -1.681):
+        p = shell.point((y, -0.335), -1, 0.004)
+        outer("Brushed").bar(p + X * 0.009, p - 0.003 * X, 0.011, 10)
+        outer("Oxide").bar(p - 0.003 * X, p - 0.005 * X, 0.005, 8)

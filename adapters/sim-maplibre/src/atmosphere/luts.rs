@@ -1,15 +1,69 @@
 //! Hillaire (2020) Transmittance, Multi-Scattering, and Sky-View LUT textures and pipelines.
 
-use std::{
-    num::NonZeroU64,
-    sync::atomic::{AtomicU64, Ordering},
-};
+use std::{cell::Cell, num::NonZeroU64};
+
+use super::gpu::AtmosphereUniformGpu;
 
 const LUT_SHADER: &str = concat!(include_str!("uniform.wgsl"), include_str!("luts.wgsl"));
 
 const TRANSMITTANCE_SIZE: [u32; 2] = [256, 64];
 const MULTISCATTER_SIZE: [u32; 2] = [32, 32];
 const SKYVIEW_SIZE: [u32; 2] = [192, 108];
+
+/// Every varying input read by fs_skyview and its optical helpers, taken
+/// from the actual packed uniform. Camera heading and time do not enter it.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct SkyInputs {
+    height: u32,
+    radius: u32,
+    haze: u32,
+    sun: [u32; 4],
+}
+
+impl From<&AtmosphereUniformGpu> for SkyInputs {
+    fn from(uniform: &AtmosphereUniformGpu) -> Self {
+        let [height, radius, ..] = uniform.observer_and_time;
+        let [_, haze, ..] = uniform.weather_params;
+        Self {
+            height: height.to_bits(),
+            radius: radius.to_bits(),
+            haze: haze.to_bits(),
+            sun: uniform.sun_dir_and_vis.map(f32::to_bits),
+        }
+    }
+}
+
+impl SkyInputs {
+    // Preserve the existing update cadence of the expensive source tables.
+    // SkyView additionally depends on the unrounded haze and radius.
+    fn source_key(self) -> (u32, u32) {
+        let haze = f32::from_bits(self.haze).clamp(0.0, 1.0);
+        let radius = f32::from_bits(self.radius).max(1000.0);
+        ((haze * 100.0).round() as u32, radius.round() as u32)
+    }
+}
+
+#[derive(Default)]
+struct Residency {
+    sources: Cell<Option<(u32, u32)>>,
+    generation: Cell<u64>,
+    sky: Cell<Option<(SkyInputs, u64)>>,
+}
+
+impl Residency {
+    fn sources_recorded(&self, inputs: SkyInputs) {
+        self.sources.set(Some(inputs.source_key()));
+        self.generation.set(self.generation.get().wrapping_add(1));
+    }
+
+    fn record_sky(&self, inputs: SkyInputs, draw: impl FnOnce()) {
+        let key = (inputs, self.generation.get());
+        if self.sky.get() != Some(key) {
+            draw();
+            self.sky.set(Some(key));
+        }
+    }
+}
 
 /// Cached GPU resources for the three Hillaire (2020) atmosphere lookup tables.
 pub(crate) struct AtmosphereLuts {
@@ -25,7 +79,7 @@ pub(crate) struct AtmosphereLuts {
     transmittance_pipe: wgpu::RenderPipeline,
     multiscatter_pipe: wgpu::RenderPipeline,
     skyview_pipe: wgpu::RenderPipeline,
-    cached_static_key: AtomicU64,
+    residency: Residency,
 }
 
 impl Drop for AtmosphereLuts {
@@ -77,27 +131,23 @@ impl AtmosphereLuts {
             transmittance_pipe,
             multiscatter_pipe,
             skyview_pipe,
-            cached_static_key: AtomicU64::new(u64::MAX),
+            residency: Residency::default(),
         }
     }
 
     /// Recomputes Transmittance/Multi-Scattering when turbidity or body radius changes, and
     /// updates SkyViewLUT for the current observer altitude and solar elevation.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn record_passes(
+    pub(super) fn record_passes(
         &self,
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
-        uniform_buffer: &wgpu::Buffer,
-        uniform_bytes: u64,
+        target: &super::gpu::SlotAtmosphereTargets,
         clamp_sampler: &wgpu::Sampler,
-        haze_density: f32,
-        planet_radius_m: f32,
     ) {
-        let haze_q = u64::from((haze_density.clamp(0.0, 1.0) * 100.0).round() as u32);
-        let rad_q = u64::from(planet_radius_m.max(1000.0).round() as u32);
-        let static_key = (haze_q << 32) | rad_q;
-        if self.cached_static_key.load(Ordering::Relaxed) != static_key {
+        let uniform_buffer = &target.uniform_buffer;
+        let uniform_bytes = super::gpu::UNIFORM_BYTES as u64;
+        let inputs = target.sky_inputs;
+        if self.residency.sources.get() != Some(inputs.source_key()) {
             let bg_tr = self.bind_group(
                 device,
                 uniform_buffer,
@@ -128,24 +178,28 @@ impl AtmosphereLuts {
                 &self.multiscatter_pipe,
                 &bg_ms,
             );
-            self.cached_static_key.store(static_key, Ordering::Relaxed);
+            self.residency.sources_recorded(inputs);
         }
 
-        let bg_sv = self.bind_group(
-            device,
-            uniform_buffer,
-            uniform_bytes,
-            &self.transmittance_view,
-            &self.multiscatter_view,
-            clamp_sampler,
-        );
-        run_lut_pass(
-            encoder,
-            "atmo_skyview_lut",
-            &self.skyview_view,
-            &self.skyview_pipe,
-            &bg_sv,
-        );
+        self.residency.record_sky(inputs, || {
+            let bg_sv = target.bindings.skyview.get_or_init(|| {
+                self.bind_group(
+                    device,
+                    uniform_buffer,
+                    uniform_bytes,
+                    &self.transmittance_view,
+                    &self.multiscatter_view,
+                    clamp_sampler,
+                )
+            });
+            run_lut_pass(
+                encoder,
+                "atmo_skyview_lut",
+                &self.skyview_view,
+                &self.skyview_pipe,
+                bg_sv,
+            );
+        });
     }
 
     fn bind_group(
@@ -309,4 +363,61 @@ fn run_lut_pass(
     pass.set_pipeline(pipeline);
     pass.set_bind_group(0, bind_group, &[]);
     pass.draw(0..3, 0..1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bytemuck::Zeroable;
+
+    #[test]
+    fn skyview_tracks_packed_eye_sun_and_source_generation() {
+        let cache = Residency::default();
+        let mut u = AtmosphereUniformGpu {
+            observer_and_time: [18.0, 6_371_000.0, 13.0, 0.5],
+            sun_dir_and_vis: [0.2, 0.5, 0.3, 1.0],
+            weather_params: [0.0, 0.25, 0.01, 0.0],
+            ..AtmosphereUniformGpu::zeroed()
+        };
+        let a = SkyInputs::from(&u);
+        cache.sources_recorded(a);
+        let draws = Cell::new(0_u32);
+        let draw = || draws.set(draws.get().wrapping_add(1));
+        cache.record_sky(a, draw);
+        u.observer_and_time = [18.0, 6_371_000.0, 55.0, 0.6];
+        cache.record_sky(SkyInputs::from(&u), draw);
+        assert_eq!(draws.get(), 1);
+        for change in [
+            SkyInputs {
+                height: 18_f32.next_up().to_bits(),
+                ..a
+            },
+            SkyInputs {
+                radius: 6_371_001_f32.to_bits(),
+                ..a
+            },
+            SkyInputs {
+                haze: 0.25_f32.next_up().to_bits(),
+                ..a
+            },
+            SkyInputs {
+                sun: [0.5, 0.2, 0.3, 1.0].map(f32::to_bits),
+                ..a
+            },
+            SkyInputs {
+                sun: [0.2, 0.5, 0.3, 0.5].map(f32::to_bits),
+                ..a
+            },
+        ] {
+            let before = draws.get();
+            cache.record_sky(change, draw);
+            cache.record_sky(change, draw);
+            cache.record_sky(a, draw);
+            assert_eq!(draws.get(), before + 2);
+        }
+        let before = draws.get();
+        cache.sources_recorded(a);
+        cache.record_sky(a, draw);
+        assert_eq!(draws.get(), before + 1);
+    }
 }

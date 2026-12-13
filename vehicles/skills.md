@@ -262,6 +262,11 @@ cargo test -p sim-pack --test p38g_flight_test engine_operating_points -- --igno
 - 新增局部材質或貼圖時，逐一從完成合成的各塗裝讀取宿主底色、金屬度與粗糙度，保留未標記區域的外觀；不能從某一單機 GLB 複製數值後套用到所有 USD 變體。重新匯入後核對渲染器實際綁定的材質及其參數，不能只檢查材質名稱。
 - 參考照片原檔放在庫外；最終模型所需的貼圖僅在具備重發權時列入包資產，保留授權與出處。程序化表面在建置時產生。
 
+#### 172S 的共用機體與可重建細節
+- 保留 172P 與交通機共用的 `c172.usdc`，在 172S 的 `c172s_airframe.usda` 下掛 `c172s_detail.usdc`。兩個尾號各自疊上塗裝。依 [172S 重建與驗收步驟](c172s/design/visual.md) 在候選套件執行 `build_detail.py`、重算雜湊，再以 `check_detail.py` 核對兩個尾號的 USD、POH 站位、BOGEY 接地與眼點視線。以 `SIMULATE_C172_PACKAGE` 指定候選路徑，分別用 `SIMULATE_C172_TAIL=n642sp` 和 `n172sp` 執行 `render_c172_detail` 的灰模與材質檢查。
+- 機翼前緣基準只取固定翼面。翼面附件用 `wing_hardware`，活動蒙皮與其壓筋共用鉸鏈。修改站位後核對 `EYEPOINT`、三輪接地、支柱壓縮、塗裝貼合與飛行視角。安裝後重建內嵌 AO 表，再清除候選路徑設定重跑模擬器，確認交付版本與候選一致。
+- 儀表面沿用 `…/<slot>/<instrument>`。活動底卡可置於 `…/<slot>/<instrument>/Card0/<paint>`，由同一個 Indicate 卡片通道決定旋轉、位移與可見性。重新佈局共用儀表包時一併核對所有引用它的套件雜湊，並檢查沒有 3D 儀表槽的同型機。
+
 ### 7.2 預設視角 `views/cameras.json`
 - 列入 `syspack.json` 資產，由 `sim_pack::CameraViewSet` 解析；無檔案時依 JSBSim 翼展自動生成。每個視角有 `id`、`title`、`fov_y_deg`、`airframe`（`external` / `pilot_eye` / `cabin_window` / `hidden`）與 `placement`：`chase {back_m, up_m}`、`look_at {eye_frd_m, target_frd_m, up_frd}`、`cockpit_look {yaw_deg, pitch_deg, eye_shift_frd_m}`、`spotter {grid_step_m, lateral_m, height_m, lead_time_s, frame_span_m}`。
 - 位置為前-右-下、公尺、相對於畫出的模型原點。座艙視角以座艙契約的設計眼點為原點加位移，**不要把眼點複製進 JSON**。

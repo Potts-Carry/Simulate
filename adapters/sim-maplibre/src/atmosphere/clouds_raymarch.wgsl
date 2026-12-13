@@ -96,6 +96,27 @@ fn add_range(path: ptr<function, CloudPath>, span: vec2<f32>, limit: f32) {
     (*path).count += 1u;
 }
 
+// Intersect the infinite line with a vertical cylinder before clipping
+// against the forward height interval. If the observer is inside and
+// looking away, the closest point lies behind it but the exit is ahead.
+fn cylinder_range(dir: vec2<f32>, center: vec2<f32>, radius: f32) -> vec2<f32> {
+    let horizontal_sq = dot(dir, dir);
+    let miss = vec2<f32>(1e9, -1.0);
+    if (horizontal_sq < 1e-6) {
+        return select(miss, vec2<f32>(-1e9, 1e9), dot(center, center) <= radius * radius);
+    }
+    let t = dot(center, dir) / horizontal_sq;
+    let delta = center - dir * t;
+    let chord_sq = radius * radius - dot(delta, delta);
+    if (chord_sq <= 0.0) { return miss; }
+    let range = sqrt(chord_sq / horizontal_sq);
+    return vec2<f32>(t - range, t + range);
+}
+
+fn intersect_range(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {
+    return vec2<f32>(max(a.x, b.x), min(a.y, b.y));
+}
+
 fn volume_range(rd: vec3<f32>, t_end: f32) -> CloudPath {
     var path: CloudPath;
     for (var i = 0u; i < u32(u_atmo.field.east.w); i++) {
@@ -103,38 +124,22 @@ fn volume_range(rd: vec3<f32>, t_end: f32) -> CloudPath {
         let s = shell_range(rd.z, layer.y, layer.z);
         add_range(&path, s, t_end);
     }
-    if (u_atmo.field.vortex.w > 0.5) {
+    let storm = u_atmo.field.vortex;
+    if (storm.x > 0.0) {
         let eye = u_atmo.field.cyclone;
-        var s = shell_range(rd.z, 0.0, u_atmo.field.vortex.x);
-        let r = length(eye.xy);
-        // Skip the clear air in the eye. The same bound also works outside the storm.
-        let empty = max(0.43 * eye.z - r, r - eye.w);
-        s.x = max(s.x, empty / max(length(rd.xy), 1e-5));
-        if (s.x < s.y) {
-            add_range(&path, s, t_end);
-        }
+        let outer = cylinder_range(rd.xy, eye.xy, eye.w);
+        var s = intersect_range(shell_range(rd.z, storm.w, storm.x), outer);
+        // Skip clear air only if the actual shell entry falls inside the
+        // eye. An earlier wall along a line through the centre stays visible.
+        let clear = cylinder_range(rd.xy, eye.xy, CLEAR_EYE * eye.z);
+        if (clear.x <= s.x) { s.x = max(s.x, clear.y); }
+        if (s.x < s.y) { add_range(&path, s, t_end); }
     }
     for (var i = 0u; i < u32(u_atmo.field.north.w); i++) {
         let cell = u_atmo.field.cells[i];
-        var s = shell_range(rd.z, 0.0, cell.position.w);
-        let r = cell.radii.y * 2.0;
-        let horizontal_sq = dot(rd.xy, rd.xy);
-        if (horizontal_sq < 1e-6) {
-            // Parallel to the cylinder axis. Only the height interval limits the ray.
-            if (length(cell.position.xy) > r) { continue; }
-        } else {
-            // The nearest point on the line can lie behind the eye while the
-            // positive exit root still intersects a wall or anvil ahead.
-            let t = dot(cell.position.xy, rd.xy) / horizontal_sq;
-            let delta = cell.position.xy - rd.xy * t;
-            let chord_sq = r * r - dot(delta, delta);
-            if (chord_sq <= 0.0) { continue; }
-            let range = sqrt(chord_sq / horizontal_sq);
-            s = vec2<f32>(max(s.x, t - range), min(s.y, t + range));
-        }
-        if (s.x < s.y) {
-            add_range(&path, s, t_end);
-        }
+        let cylinder = cylinder_range(rd.xy, cell.position.xy, cell.radii.y * 2.0);
+        let s = intersect_range(shell_range(rd.z, 0.0, cell.position.w), cylinder);
+        if (s.x < s.y) { add_range(&path, s, t_end); }
     }
     return path;
 }
@@ -174,7 +179,7 @@ fn volume_sample(p: vec3<f32>, distance: f32, fine: bool) -> vec4<f32> {
             volume = vec4<f32>(density * sigma, h, 0.0, select(0.0, 0.60, layer.w > 1.5));
         }
     }
-    if (u_atmo.field.vortex.w > 0.5) {
+    if (u_atmo.field.vortex.x > 0.0) {
         let wall = cyclone_shape(p, z);
         var shape = wall.x;
         if (fine && shape > -0.23) { shape += erode(cloud_world(p), wall.y, distance); }
@@ -258,7 +263,7 @@ fn lighting(rd: vec3<f32>) -> Illumination {
     let direct = solar * tint * power;
     let bounce = mix(vec3<f32>(0.080, 0.151, 0.34), vec3<f32>(0.038, 0.080, 0.190), low);
     let horizon = mix(vec3<f32>(0.41, 0.60, 0.92), vec3<f32>(0.77, 0.53, 0.43), low * smoothstep(-0.5, 0.96, mu));
-    let mist = smoothstep(0.00012, 0.00074, u_atmo.weather_params.z);
+    let mist = mist_weight();
     let air = mix(horizon * (0.54 * day + 0.012), airlight(rd, sun, 1.0), 0.28 + 0.72 * mist);
     let phase = 0.5 + 0.30 * phase_lobe(mu, 0.61) + 0.19 * phase_lobe(mu, -0.32)
         + 0.065 * min(40.0, phase_lobe(mu, 0.90));
@@ -313,7 +318,11 @@ fn cloud_radiance(light: Illumination, tau: f32, m: vec4<f32>, p: vec3<f32>, dis
     let alt = u_atmo.observer_and_time.x;
     let column = min(1.0, 7600.0 / max(alt, 1.0));
     let fade = exp(-light.haze * distance * column * (1.0 - 0.38 * smoothstep(2400.0, 7800.0, alt)));
-    return vec4<f32>(mix(light.air * (1.0 - 0.51 * storm), source, fade), flash * fade);
+    // Beyond the visibility range, cloud, water and terrain converge on
+    // the same airlight. A dark shelf must not silhouette through dense rain.
+    let clear = 1.0 - smoothstep(0.00032, MIST_EXTINCTION, light.haze);
+    let air = light.air * (1.0 - 0.51 * storm * clear);
+    return vec4<f32>(mix(air, source, fade), flash * fade);
 }
 
 // Opacity-weighted distance in metres is the depth of the radiance

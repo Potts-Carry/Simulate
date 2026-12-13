@@ -9,10 +9,26 @@ use crate::google_3dtiles::tileset::BoundingObb;
 
 use super::triangulate::point_in_tri;
 
-/// Rasterizes clipped normalized `[0, 1]^2` triangles into a `64×64` row-major water bitmask.
-pub(crate) fn rasterize_mask_64x64(tris_uv: &[[[f64; 2]; 3]]) -> [u64; 64] {
+/// Rasterize coverage once. Mixed tiles also retain the surface index at
+/// each wet texel so a nearby lake cannot set the level of the ocean.
+pub(super) fn rasterize_mask_64x64(
+    tris_uv: &[[[f64; 2]; 3]],
+    patches: &[super::triangulate::WaterPatch],
+) -> ([u64; 64], Box<[u16]>) {
     let mut rows = [0_u64; 64];
-    for &[a, b, c] in tris_uv {
+    let mut surfaces = vec![0_u16; if patches.len() > 1 { 64 * 64 } else { 0 }];
+    let mut patches = patches.iter().enumerate().peekable();
+    for (i, &[a, b, c]) in tris_uv.iter().enumerate() {
+        while patches
+            .peek()
+            .is_some_and(|(_, patch)| patch.end as usize <= i * 3)
+        {
+            patches.next();
+        }
+        let surface = patches
+            .peek()
+            .and_then(|(idx, _)| u16::try_from(*idx).ok())
+            .unwrap_or_default();
         let min_x = a[0].min(b[0]).min(c[0]).clamp(0.0, 1.0);
         let max_x = a[0].max(b[0]).max(c[0]).clamp(0.0, 1.0);
         let min_y = a[1].min(b[1]).min(c[1]).clamp(0.0, 1.0);
@@ -27,11 +43,14 @@ pub(crate) fn rasterize_mask_64x64(tris_uv: &[[[f64; 2]; 3]]) -> [u64; 64] {
                 let px = (gx as f64 + 0.5) / 64.0;
                 if point_in_tri([px, py], a, b, c) {
                     *row |= 1_u64 << gx;
+                    if let Some(dst) = surfaces.get_mut(gy * 64 + gx) {
+                        *dst = surface;
+                    }
                 }
             }
         }
     }
-    rows
+    (rows, surfaces.into_boxed_slice())
 }
 
 /// Clears any `64×64` water bitmask cells overlapped by a bridge deck triangle (plus a small
@@ -200,6 +219,28 @@ impl OsmWaterMask {
         true
     }
 
+    /// Tile and row-major cell of the closest wet sample within about 150 m.
+    /// Query the bridge-cleared mask and wrap east-west at the dateline.
+    pub(super) fn nearest_surface(&self, lat: f64, lon: f64) -> Option<((u32, u32), usize)> {
+        let (x, y) = global_cell(lat, lon);
+        if self.raw_bit(x, y) {
+            return Some(cell_address(x, y));
+        }
+        let cells = (1.8 / lat.to_radians().cos().max(0.09)).ceil() as i64;
+        let mut best = cells * cells + 1;
+        let mut result = None;
+        for dy in -cells..=cells {
+            for dx in -cells..=cells {
+                let d = dy * dy + dx * dx;
+                if d < best && self.raw_bit(x + dx, y + dy) {
+                    best = d;
+                    result = Some(cell_address(x + dx, y + dy));
+                }
+            }
+        }
+        result
+    }
+
     fn raw_bit(&self, gx: i64, gy: i64) -> bool {
         let max_cells = 64_i64 << WATER_TILE_ZOOM;
         if gy < 0 || gy >= max_cells {
@@ -266,6 +307,13 @@ fn obb_extents_enu(obb: &BoundingObb, local: &LocalFrame) -> (f64, f64, f64) {
     };
     let proj = |axis: DVec3| hx.dot(axis).abs() + hy.dot(axis).abs() + hz.dot(axis).abs();
     (proj(local.east()), proj(local.north()), proj(local.up()))
+}
+
+fn cell_address(x: i64, y: i64) -> ((u32, u32), usize) {
+    let x = x.rem_euclid(64_i64 << WATER_TILE_ZOOM);
+    let tile = ((x >> 6) as u32, (y >> 6) as u32);
+    let index = ((y & 63) * 64 + (x & 63)) as usize;
+    (tile, index)
 }
 
 fn global_cell(lat_deg: f64, lon_deg: f64) -> (i64, i64) {

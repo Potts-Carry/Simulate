@@ -1,8 +1,10 @@
 //! Pure-Rust Mapbox Vector Tile (MVT v2.1) decoder extracting OpenMapTiles `water`
-//! polygons and `transportation` / `aeroway` bridge exclusion spans.
+//! polygons, land cover, port areas and transportation bridge exclusions.
 
 mod bridges;
+mod cover;
 
+use crate::landcover::CoverArea;
 pub(crate) use bridges::MvtBridgeSegment;
 
 /// Combined decoded OSM water polygons and bridge spans from a single MVT tile.
@@ -10,6 +12,12 @@ pub(crate) use bridges::MvtBridgeSegment;
 pub(crate) struct DecodedMvtWater {
     pub(crate) polygons: Vec<WaterPolygon>,
     pub(crate) bridges: Vec<MvtBridgeSegment>,
+    pub(super) sand: Vec<CoverArea>,
+    pub(super) wood: Vec<CoverArea>,
+    pub(super) rock: Vec<CoverArea>,
+    pub(super) ice: Vec<CoverArea>,
+    pub(super) grass: Vec<CoverArea>,
+    pub(super) ports: Vec<CoverArea>,
 }
 
 /// One decoded OSM water polygon in tile local coordinates (`[0, extent]^2`, `+Y` down).
@@ -100,6 +108,11 @@ pub(super) struct MvtFeatureParts<'a> {
 
 /// Decodes OSM `"water"` polygons and `"transportation"`/`"aeroway"` bridge spans from MVT bytes.
 pub(crate) fn decode_mvt_water_tile(mvt_bytes: &[u8]) -> DecodedMvtWater {
+    decode_surface(mvt_bytes, true)
+}
+
+/// Coastline elevation needs only water and sediment information.
+pub(super) fn decode_surface(mvt_bytes: &[u8], full: bool) -> DecodedMvtWater {
     let mut cursor = WireCursor::new(mvt_bytes);
     let mut out = DecodedMvtWater::default();
     while !cursor.is_eof() {
@@ -117,10 +130,12 @@ pub(crate) fn decode_mvt_water_tile(mvt_bytes: &[u8]) -> DecodedMvtWater {
             };
             match read_layer_name(layer_bytes) {
                 Some(b"water") => decode_water_layer(layer_bytes, &mut out.polygons),
-                Some(b"transportation") => {
+                Some(b"landcover") => cover::decode(layer_bytes, &mut out, full),
+                Some(b"landuse") if full => cover::ports(layer_bytes, &mut out.ports),
+                Some(b"transportation") if full => {
                     bridges::decode_bridge_layer(layer_bytes, false, &mut out.bridges);
                 }
-                Some(b"aeroway") => {
+                Some(b"aeroway") if full => {
                     bridges::decode_bridge_layer(layer_bytes, true, &mut out.bridges);
                 }
                 _ => {}
@@ -132,7 +147,7 @@ pub(crate) fn decode_mvt_water_tile(mvt_bytes: &[u8]) -> DecodedMvtWater {
     out
 }
 
-/// Decodes all permanent OSM `"water"` polygon features from raw MVT protobuf bytes.
+#[cfg(test)]
 pub(crate) fn decode_mvt_water_polygons(mvt_bytes: &[u8]) -> Vec<WaterPolygon> {
     decode_mvt_water_tile(mvt_bytes).polygons
 }

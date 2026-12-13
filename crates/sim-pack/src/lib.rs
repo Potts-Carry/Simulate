@@ -60,8 +60,9 @@ pub use pec::{
 pub use syspack::DirectoryPackageSource;
 pub use syspack::{
     AssetDigest, ComponentRecord, ControlsSpec, DeviceKindSpec, DynamicsSpec,
-    INITIAL_COMPONENT_TEMPERATURE_K, MANIFEST_FILE, MemoryPackageSource, MountedDeviceSpec,
-    PackageSource, SCHEMA_VERSION, SyspackError, SyspackManifest, SystemKind, VerifiedSyspack,
+    INITIAL_COMPONENT_TEMPERATURE_K, InstrumentPackDocument, MANIFEST_FILE, MemoryPackageSource,
+    MountedDeviceSpec, PackageSource, SCHEMA_VERSION, SyspackError, SyspackManifest, SystemKind,
+    VerifiedSyspack,
 };
 pub use typefaces::{BUILTIN_TYPEFACES, builtin_typeface_source, resolve_typefaces};
 pub use variants::{

@@ -2,7 +2,8 @@
 //!
 //! Fetches OpenFreeMap / OpenMapTiles `water` vector tiles via `SharedLoader` (sharing the disk
 //! cache on native and browser `fetch` on WASM), triangulates water polygons with island holes
-//! preserved in tile-local ENU coordinates, and renders two OTW-only draw-graph passes:
+//! preserved in tile-local ENU coordinates. An OTW-only prepass shares local distances
+//! to water, beach and port edges with the terrain shader. Two water passes follow:
 //! 1. [`OSM_WATER_CUTOUT_PASS`]: clears reversed-Z depth/stencil and stamps sea-level OSM water
 //!    polygons at `+3.50 m` MSL with `stencil = 1` so flat photogrammetry water is
 //!    hardware-depth-rejected while elevated bridges, towers, piers, and ships draw intact (`stencil = 0`).
@@ -25,19 +26,25 @@ use sim_geo::{Geodetic, LocalFrame};
 use crate::{ConformalFrameStamp, GOOGLE_3DTILES_PASS, USD_AIRCRAFT_PASS};
 
 mod gpu;
+mod level;
 mod manager;
 mod mask;
+mod mirror;
 mod mvt;
 mod node;
 mod ocean;
+mod shoreline;
 mod spectrum;
 #[cfg(test)]
 mod tests;
 mod triangulate;
 
 pub(crate) use manager::OsmWaterManager;
-pub(crate) use mask::OsmWaterMask;
-pub(crate) use ocean::ocean_mask;
+pub(crate) use mask::{OsmWaterMask, WATER_TILE_ZOOM};
+pub(crate) use ocean::{OceanDrape, ocean_mask};
+pub(crate) use shoreline::{SHORE_PASS, coast_view, empty_coast};
+#[cfg(test)]
+pub(crate) use tests::check_stereo_water;
 
 /// Draw-graph node label of the pre-3D-tiles OSM water depth/stencil cutout pass.
 pub const OSM_WATER_CUTOUT_PASS: &str = "osm_water_cutout_pass";
@@ -49,8 +56,18 @@ const SHADER: &str = concat!(
     include_str!("atmosphere/uniform.wgsl"),
     include_str!("atmosphere/cloud_field.wgsl"),
     include_str!("atmosphere/surface.wgsl"),
+    include_str!("atmosphere/sunlight.wgsl"),
     include_str!("atmosphere/terrain_shadow.wgsl"),
-    include_str!("water/water.wgsl")
+    include_str!("water/draw.wgsl"),
+    include_str!("water/shore_domain.wgsl"),
+    include_str!("water/coast.wgsl"),
+    include_str!("water/optics.wgsl"),
+    include_str!("water/wave_domain.wgsl"),
+    include_str!("water/waves.wgsl"),
+    include_str!("usd_pass/mirror_view.wgsl"),
+    include_str!("water/reflection.wgsl"),
+    include_str!("water/water.wgsl"),
+    include_str!("water/spray.wgsl")
 );
 
 /// Clear-air aerial extinction reciprocal (`36 km` visibility scale height).
@@ -240,6 +257,8 @@ pub(crate) fn moon_in_anchor_enu(
 /// Per-frame view parameters passed from `TruthSceneMap` to the water GPU prepare stage.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SlotWaterFrame {
+    /// Centre in camera ENU and radius in metres of a lit, visible ownship.
+    pub(crate) airframe: Option<glam::Vec4>,
     pub(crate) stamp: ConformalFrameStamp,
     pub(crate) sun_enu: DVec3,
     pub(crate) moon_enu: Option<DVec3>,
@@ -295,11 +314,14 @@ impl Plugin<HeadlessEnvironment> for OsmWaterPlugin {
             Ok(())
         })?;
         let draw_graph = &mut renderer.render_graph;
+        draw_graph.add_node(SHORE_PASS, shoreline::ShorelineNode)?;
         draw_graph.add_node(OSM_WATER_CUTOUT_PASS, node::OsmWaterCutoutNode)?;
         draw_graph.add_node(OSM_WATER_SURFACE_PASS, node::OsmWaterSurfaceNode)?;
-        draw_graph.add_node_edge(SCENE_3D_PASS, OSM_WATER_CUTOUT_PASS)?;
+        draw_graph.add_node_edge(SCENE_3D_PASS, SHORE_PASS)?;
+        draw_graph.add_node_edge(SHORE_PASS, OSM_WATER_CUTOUT_PASS)?;
         draw_graph.add_node_edge(OSM_WATER_CUTOUT_PASS, GOOGLE_3DTILES_PASS)?;
         draw_graph.add_node_edge(GOOGLE_3DTILES_PASS, OSM_WATER_SURFACE_PASS)?;
+        draw_graph.add_node_edge(crate::usd_pass::USD_SHADOW_PASS, OSM_WATER_SURFACE_PASS)?;
         draw_graph.add_node_edge(OSM_WATER_SURFACE_PASS, USD_AIRCRAFT_PASS)?;
         Ok(())
     }

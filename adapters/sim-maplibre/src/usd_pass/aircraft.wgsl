@@ -14,7 +14,7 @@ struct Draw {
     // x roughness, y propeller phase (rad), z shutter blur (rad), w kind (0 opaque, 1 glass,
     // 2 disc, 4 printed from the display atlas, 5 painted by the baked skin)
     params: vec4<f32>,
-    // xyz unit direction to the sun in ENU, w daylight factor
+    // xyz unit direction to the sun in ENU, w seated daylight adaptation for an enclosed cabin
     sun: vec4<f32>,
     // xyz panel seam pitch along part-local x, y, z (0 = none), w weathering
     detail: vec4<f32>,
@@ -59,8 +59,7 @@ struct VertexOut {
     @location(6) tangent: vec4<f32>,
 };
 
-@vertex
-fn vs(in: VertexIn) -> VertexOut {
+fn aircraft_vertex(in: VertexIn) -> VertexOut {
     var out: VertexOut;
     out.clip = draw.clip_from_part * vec4<f32>(in.position, 1.0);
     out.world = (draw.enu_from_part * vec4<f32>(in.position, 1.0)).xyz;
@@ -73,11 +72,29 @@ fn vs(in: VertexIn) -> VertexOut {
     return out;
 }
 
+@vertex
+fn vs(in: VertexIn) -> VertexOut {
+    return aircraft_vertex(in);
+}
+
+@group(3) @binding(0) var<uniform> mirror: MirrorView;
+
+@vertex
+fn vs_reflected(in: VertexIn) -> VertexOut {
+    var out = aircraft_vertex(in);
+    out.clip = mirror.clip_from_enu * vec4<f32>(out.world, 1.0);
+    return out;
+}
+
 // Exposure at a clear noon, metered as a photographer meters full Sun: an 18 % grey card
 // lit by beam and sky (radiance about 0.2 here) lands on the tone curve where it comes
 // out display mid-grey.
 const EXPOSURE: f32 = 1.5;
-// Share of the occluded sky light that comes back off the surrounding surfaces.
+// An eye looking into a shaded cabin opens up about two stops to indirect
+// light (assumed). Pale seats, headliner and door cards return some of the
+// sky light that the local AO bake treats as lost. Direct beams and the
+// emissive layer retain their exposure, including instruments after dusk.
+const CABIN_FILL_GAIN: f32 = 4.0;
 const BOUNCE_FILL: f32 = 0.35;
 
 // A display part's printed colour and glow; other parts keep their material.
@@ -102,7 +119,7 @@ fn surface(in: VertexOut) -> Surface {
     return out;
 }
 
-fn shade(in: VertexOut, front: bool, printed: Surface) -> vec3<f32> {
+fn shade(in: VertexOut, front: bool, printed: Surface, eye: vec3<f32>) -> vec3<f32> {
     let world = in.world;
     var geometric = normalize(in.normal);
     if (!front) {
@@ -110,7 +127,7 @@ fn shade(in: VertexOut, front: bool, printed: Surface) -> vec3<f32> {
     }
     let finish = surface_finish(printed.albedo, geometric, in.local, in.local_normal, in.occlusion, in.uv, in.tangent);
     let n = finish.normal;
-    let v = normalize(-world);
+    let v = normalize(eye - world);
     let l = normalize(draw.sun.xyz);
     let h = normalize(l + v);
     let metallic = finish.metallic;
@@ -134,30 +151,43 @@ fn shade(in: VertexOut, front: bool, printed: Surface) -> vec3<f32> {
     let env_f = f0 + (max(vec3<f32>(1.0 - roughness), f0) - f0) * pow(1.0 - n_dot_v, 5.0);
     // Baked occlusion shuts out sky and ground light, less in a pale recess than a dark
     // one; reflections go with it except at a glancing view of a smooth finish.
-    let ao = finish.occlusion;
+    let ao = mix(finish.occlusion, 1.0, draw.sun.w * BOUNCE_FILL);
     let diffuse_ao = multi_bounce(ao, albedo * (1.0 - metallic));
     let specular_ao = specular_occlusion(n_dot_v, ao, roughness);
     let ambient = fill * (vec3<f32>(1.0) - env_f) * (1.0 - metallic) * albedo / PI * diffuse_ao + reflected * env_f * specular_ao;
-    return (diffuse + spec * min(n_dot_l * 4.0, 1.0)) * sun * n_dot_l + ambient + printed.emissive;
+    return (diffuse + spec * min(n_dot_l * 4.0, 1.0)) * sun * n_dot_l
+        + ambient * mix(1.0, CABIN_FILL_GAIN, draw.sun.w) + printed.emissive;
 }
 
-// Share of the ground light reaching `world` from the ground straight below
-// it: 1 in flight, or where that ground is sunlit; down to the sky-lit
-// share where ownship's shadow covers it.
-
+// A diffuse receiver sees a wider patch of ground as it rises. Weight the
+// local sample by the Lambertian view factor of a disc below the receiver.
+// Its radius matches the blocker search, with sunlit fill outside that disc.
 fn ground_bounce(world: vec3<f32>, pixel: vec2<f32>) -> f32 {
     if (shadow.ground_centre.w <= 0.0) {
         return 1.0;
     }
     let below = vec3<f32>(world.xy, shadow.ground_centre.z);
     let lit = sun_visibility(below, vec3<f32>(0.0), pixel);
-    return mix(sky.ground.w, 1.0, lit);
+    let height = max(0.0, world.z - below.z);
+    let radius_squared = BLOCKER_SEARCH_M * BLOCKER_SEARCH_M;
+    let local = radius_squared / (radius_squared + height * height);
+    return mix(1.0, mix(sky.ground.w, 1.0, lit), local * shadow.ground_centre.w);
 }
 
 @fragment
 fn fs_opaque(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    let color = shade(in, front, surface(in));
+    let color = shade(in, front, surface(in), vec3<f32>(0.0));
     return vec4<f32>(display(color, EXPOSURE * sky.sun.w), 1.0);
+}
+
+// Filter the same exposure as the direct view, in linear colour. The
+// receiver supplies the water Fresnel response and final display encoding.
+@fragment
+fn fs_reflected(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    let eye = vec3<f32>(0.0, 0.0, 2.0 * mirror.axis_level.w);
+    let color = shade(in, front, surface(in), eye);
+    if (in.world.z < mirror.axis_level.w) { discard; }
+    return vec4<f32>(filmic(color, EXPOSURE * sky.sun.w), 1.0);
 }
 
 // Share of the light crossing a pane that its material's opacity absorbs: clean acrylic

@@ -245,6 +245,7 @@ impl TruthSceneMap {
         slot: ViewSlotId,
         size: [u32; 2],
         stamp: ConformalFrameStamp,
+        airframe: Option<glam::Vec4>,
     ) {
         let google_active = self.tiles3d_manager.try_borrow().is_ok_and(|mgr| {
             matches!(
@@ -263,6 +264,8 @@ impl TruthSceneMap {
         );
         let water_frame = SlotWaterFrame {
             stamp,
+            airframe: airframe
+                .filter(|_| self.atmosphere_weather.quality == crate::AtmosphereQuality::High),
             sun_enu: tile_frame.sun_enu,
             moon_enu: tile_frame.moon_enu,
             daylight: tile_frame.daylight,
@@ -448,5 +451,9 @@ pub(super) fn truth_plugins(
         Box::new(Google3dTilesPlugin::new(tiles3d_manager, tiles3d_slots)),
         Box::new(OsmWaterPlugin::new(water_manager, water_slots)),
         Box::new(AtmospherePlugin::new(atmosphere_slots, regional_weather)),
+        Box::new(crate::landscape::LandscapePlugin::new(
+            water_manager,
+            water_slots,
+        )),
     ]
 }

@@ -70,7 +70,7 @@ pub use sources::{
     ElevationSource, EllipsoidSurface, ImageryRaster, ImagerySource, MeshNode,
     PhotogrammetrySource, RadiometricSource, SceneryError, SurfaceRadiometry, TileId,
 };
-pub use terrarium::{TerrariumTile, decode_terrarium, encode_terrarium};
+pub use terrarium::{ShoreSample, TerrariumTile, decode_terrarium, encode_terrarium};
 pub use world_query::{
     AuthoritativeWorldSurface, RayHit, RunwayStrip, SurfaceSample, SurfaceSampleSource,
     WorldSurfaceQuery,

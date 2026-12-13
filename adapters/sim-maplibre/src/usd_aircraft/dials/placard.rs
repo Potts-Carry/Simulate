@@ -32,13 +32,22 @@ fn aspect(part: &UsdMeshPart) -> f32 {
     if height > 0.0 { width / height } else { 1.0 }
 }
 
-/// Each placard plate among `parts` with its baked wording.
+/// A row in a cell of plates. The lettering occupies only the middle
+/// half of a strip so its two dark margins also serve as mip gutters.
+pub(super) struct Sheet {
+    height: u32,
+    rgba: Vec<u8>,
+    rows: Vec<(usize, u32, u32)>,
+}
+
+/// Stack narrow placards in a cell instead of allocating an entire
+/// instrument-sized cell and mip chain for each short line of lettering.
 pub(super) fn bake(
     parts: &[UsdMeshPart],
     placards: &Placards,
     faces: &FaceTable<'_>,
-) -> Vec<(usize, FaceBake)> {
-    parts
+) -> Vec<Sheet> {
+    let baked = parts
         .iter()
         .enumerate()
         .filter(|(_, part)| part.role == PartRole::DisplaySurface)
@@ -55,8 +64,23 @@ pub(super) fn bake(
                     None
                 }
             }
-        })
-        .collect()
+        });
+    let mut sheets: Vec<Sheet> = Vec::new();
+    for (index, FaceBake { height, rgba, .. }) in baked {
+        if sheets.last().is_none_or(|s| s.height + height > FACE_PX) {
+            sheets.push(Sheet {
+                height: 0,
+                rgba: Vec::new(),
+                rows: Vec::new(),
+            });
+        }
+        if let Some(sheet) = sheets.last_mut() {
+            sheet.rows.push((index, sheet.height, height));
+            sheet.rgba.extend(rgba);
+            sheet.height += height;
+        }
+    }
+    sheets
 }
 
 /// Places each baked placard in `atlas` and prints its plate with it.
@@ -64,16 +88,18 @@ pub(super) fn apply(
     parts: &mut [UsdMeshPart],
     atlas: &mut AtlasBuilder,
     cell: &mut impl Iterator<Item = u32>,
-    baked: Vec<(usize, FaceBake)>,
+    baked: Vec<Sheet>,
 ) {
-    for (index, bake) in baked {
-        let (Some(cell), Some(part)) = (cell.next(), parts.get_mut(index)) else {
-            continue;
-        };
-        let uv_rect = atlas.place(cell, [bake.width, bake.height], &bake.rgba);
-        part.surface = PartSurface::Display {
-            uv_rect,
-            glow_rgb: [0.0; 3],
-        };
+    for (cell, sheet) in cell.zip(baked) {
+        let [u, v, du, dv] = atlas.place(cell, [FACE_PX, sheet.height], &sheet.rgba);
+        let scale = dv / sheet.height as f32;
+        for (index, y, height) in sheet.rows {
+            if let Some(part) = parts.get_mut(index) {
+                part.surface = PartSurface::Display {
+                    uv_rect: [u, v + scale * y as f32, du, scale * height as f32],
+                    glow_rgb: [0.0; 3],
+                };
+            }
+        }
     }
 }

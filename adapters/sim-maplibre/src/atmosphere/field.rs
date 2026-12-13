@@ -181,7 +181,7 @@ impl CloudFieldGpu {
         if tc.active {
             let [e, n] = tc.eye_en_m;
             self.cyclone = [e, n, tc.eyewall_radius_m.max(1000.0), tc.outer_radius_m];
-            self.vortex = [tc.top_m, tc.intensity, tc.spin_sign, 1.0];
+            self.vortex = [tc.top_m, tc.intensity, tc.spin_sign, tc.base_m];
             let [east, north] = tc.motion_en_m_s;
             self.cyclone_flow = [east, north, tc.holland_b, tc.peak_wind_m_s];
         }

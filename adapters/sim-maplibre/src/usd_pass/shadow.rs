@@ -41,6 +41,8 @@ pub(crate) struct GroundReceiver {
 /// One slot's ownship shadow: the light volume and the optional ground receiver.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ShadowFrame {
+    /// Centre of the bounds fitted to the aircraft, in camera-relative ENU.
+    pub(crate) centre: Vec3,
     pub(crate) clip_from_enu: Mat4,
     pub(crate) light_from_enu: Mat4,
     pub(crate) ground: Option<GroundReceiver>,
@@ -132,6 +134,7 @@ pub(crate) fn ownship_shadow(
     );
     let light_from_enu = projection * view_from_enu;
     light_from_enu.is_finite().then(|| ShadowFrame {
+        centre: centre.as_vec3(),
         clip_from_enu: clip_from_anchor_enu(view.stamp).as_mat4(),
         light_from_enu: light_from_enu.as_mat4(),
         ground: ground.map(|(g, _)| g),
@@ -187,3 +190,14 @@ fn ground_receiver(
 
 #[cfg(test)]
 mod tests;
+
+impl super::SlotScene {
+    /// The lit airframe's enclosing sphere, shared by shadow and reflection.
+    pub(crate) fn sunlit_bounds(&self) -> Option<glam::Vec4> {
+        let frame = self.shadow?;
+        self.draws
+            .iter()
+            .any(|draw| draw.casts_shadow)
+            .then(|| frame.centre.extend(frame.width_m * 0.5))
+    }
+}

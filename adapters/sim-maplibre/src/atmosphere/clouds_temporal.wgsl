@@ -33,7 +33,7 @@ fn cloud_motion(p: vec3<f32>) -> vec2<f32> {
     let eye = u_atmo.field.cyclone;
     let offset = p.xy - eye.xy;
     let storm = u_atmo.field.vortex;
-    if (storm.w > 0.5 && length(offset) < eye.w) {
+    if (storm.x > 0.0 && length(offset) < eye.w) {
         let x = length(offset) / eye.z;
         let spin = storm.z * u_atmo.field.cyclone_flow.w / (eye.z * max(1.0, x * x));
         return u_atmo.field.cyclone_flow.xy + vec2<f32>(-offset.y, offset.x) * spin;

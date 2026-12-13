@@ -1,4 +1,4 @@
-//! The P-38G's panel needles and its head-up display read the same air in
+//! The fighter and trainer instrument panels and displays read the same air in
 //! the same frame: each needle stands where its dial's own scale puts the
 //! value the head-up display shows, give or take what the mechanism really
 //! adds (bench instrument error, the static port's position error, lag).
@@ -117,4 +117,83 @@ fn p38_needles_stand_where_their_scales_put_the_hud_airspeed_and_altitude() {
              (port error {port_error_ft:.1} ft)"
         );
     }
+}
+
+#[test]
+fn c172_flight_drives_the_panel_and_dual_controls() -> Result<(), Box<dyn std::error::Error>> {
+    let mut flight = Flight::new()?;
+    flight.select_vehicle(FreeFlightVehicle::JsbsimC172)?;
+    let diagram = OsmAerodromeDiagram::builtin(AerodromeId::NewarkKewr)?;
+    flight.spawn_at_aerodrome(&diagram, 0, SpawnMode::ShortFinal)?;
+    let inputs = ControlInputs {
+        throttle: 0.64,
+        pitch: 0.13,
+        roll: 0.53,
+        yaw: 0.21,
+    };
+    flight.advance_by(0.05, inputs, SimTimeScale::RealTime)?;
+    let before = flight.display_articulation().instrument_needles;
+    for _ in 0..25 {
+        flight.advance_by(0.05, inputs, SimTimeScale::RealTime)?;
+    }
+    let art = flight.display_articulation();
+    let after = art.instrument_needles;
+    let dials = flight.gauges.dials();
+    assert_eq!(dials.slots().len(), 12);
+    let slot = |name| {
+        dials
+            .slots()
+            .iter()
+            .find(|d| d.instrument == name)
+            .map(|d| d.slot)
+            .ok_or("missing GA gauge")
+    };
+    let needle = |name, hand| InstrumentNeedles::channel(slot(name)?, hand).ok_or("pointer");
+    for name in [
+        "airspeed",
+        "tachometer",
+        "vertical_speed",
+        "clock",
+        "oil_pressure",
+        "oil_temperature",
+        "turn",
+        "fuel",
+    ] {
+        let n = needle(name, 0)?;
+        assert!(after.visible(n) && !after.flagged(slot(name)?), "{name}");
+        assert_ne!(before.angle_rad(n), after.angle_rad(n), "stuck {name}");
+    }
+    let ball = needle("turn", 1)?;
+    assert!(after.visible(ball) && (after.angle_rad(ball) - before.angle_rad(ball)).abs() > 1e-4);
+    let card = InstrumentNeedles::card_channel(slot("attitude")?, 0).ok_or("card")?;
+    let (bank, pitch) = after.card(card);
+    assert!(after.card_visible(card) && bank < -0.1 && pitch > 0.0);
+    assert_eq!(bank, after.angle_rad(needle("attitude", 0)?));
+    let dg = InstrumentNeedles::wheel_channel(slot("heading")?, 0).ok_or("gyro tape")?;
+    let mag = InstrumentNeedles::wheel_channel(slot("compass")?, 0).ok_or("compass tape")?;
+    assert!(after.drum_live(slot("heading")?) && after.drum_live(slot("compass")?));
+    assert!(after.drum_live(slot("altimeter")?));
+    assert!((after.wheel(dg) - before.wheel(dg)).abs() > 0.01);
+    assert!((after.wheel(dg) + after.wheel(mag)).abs() < 1e-5);
+    for hand in 0..2 {
+        let n = needle("fuel", hand)?;
+        assert!(after.visible(n));
+        let lbs = art
+            .gauges
+            .fuel_tanks_lbs
+            .get(hand)
+            .copied()
+            .flatten()
+            .ok_or("tank")?;
+        let indicated = (after.angle_rad(n).to_degrees() + 120.) * 28. / 240.;
+        assert!((indicated - lbs / 6.).abs() < 0.05);
+    }
+    assert_eq!(art.cockpit.pitch_norm, inputs.pitch);
+    assert_eq!(art.cockpit.roll_norm, inputs.roll);
+    assert_eq!(art.cockpit.yaw_norm, inputs.yaw);
+    assert_eq!(
+        art.cockpit.throttle_norm.first().copied(),
+        Some(inputs.throttle)
+    );
+    Ok(())
 }

@@ -33,10 +33,16 @@ pub enum PartRole {
     NoseCowling,
     /// High-wing structure visible from external and cabin-window cameras.
     WingStructure,
+    /// Wing skin fittings and service panels outside the aerodynamic reference surface.
+    WingHardware,
     /// Diagonal wing lift struts and pitot hardware.
     WingStrut,
     /// Fixed or retractable landing-gear struts and open wheel-bay doors.
     GearStruts,
+    /// Left fixed-gear spring from a travelling axle to an inboard sill socket.
+    SpringLeft,
+    /// Right fixed-gear spring from a travelling axle to an inboard sill socket.
+    SpringRight,
     /// Flashing red anti-collision fin beacon lens.
     BeaconLight,
     /// Retractable under-wing or leading-edge landing light assembly.
@@ -69,6 +75,12 @@ pub enum PartRole {
     RuddervatorRight,
     /// Steerable nosewheel tire and hubcap.
     NoseWheel,
+    /// Steerable nose fork and axle translating with the nosewheel, without its spin.
+    NoseFork,
+    /// Left brake carrier and axle translating with the suspension.
+    BrakeLeft,
+    /// Right brake carrier and axle translating with the suspension.
+    BrakeRight,
     /// Left main-gear tire and hubcap.
     WheelLeft,
     /// Right main-gear tire and hubcap.
@@ -107,14 +119,31 @@ pub enum PartRole {
 }
 
 impl PartRole {
+    /// Cabin furnishings, controls and complete dial stacks live and cull together.
+    pub(crate) fn is_cabin(self) -> bool {
+        matches!(
+            self,
+            Self::CabinInterior
+                | Self::CockpitControl
+                | Self::DisplaySurface
+                | Self::InstrumentNeedle
+                | Self::InstrumentCard
+                | Self::InstrumentDrum
+                | Self::InstrumentFlag
+        )
+    }
+
     pub(crate) fn from_token(token: &str) -> Self {
         match token {
             "cabin_interior" => Self::CabinInterior,
             "pilot_figure" => Self::PilotFigure,
             "nose_cowling" => Self::NoseCowling,
             "wing_structure" => Self::WingStructure,
+            "wing_hardware" => Self::WingHardware,
             "wing_strut" => Self::WingStrut,
             "gear_struts" => Self::GearStruts,
+            "spring_left" => Self::SpringLeft,
+            "spring_right" => Self::SpringRight,
             "beacon_light" => Self::BeaconLight,
             "landing_light" => Self::LandingLight,
             "cabin_glass" => Self::CabinGlass,
@@ -130,6 +159,9 @@ impl PartRole {
             "ruddervator_left" => Self::RuddervatorLeft,
             "ruddervator_right" => Self::RuddervatorRight,
             "nose_wheel" => Self::NoseWheel,
+            "nose_fork" => Self::NoseFork,
+            "brake_left" => Self::BrakeLeft,
+            "brake_right" => Self::BrakeRight,
             "wheel_left" => Self::WheelLeft,
             "wheel_right" => Self::WheelRight,
             "instrument_needle" => Self::InstrumentNeedle,
@@ -144,14 +176,13 @@ impl PartRole {
 }
 
 pub(super) fn role_visible_to_camera(role: PartRole, camera: SlotCameraRole) -> bool {
-    use PartRole::{CabinExterior, CabinGlass, CabinInterior, CockpitControl, PilotFigure};
+    use PartRole::{CabinExterior, CabinGlass, PilotFigure};
     match camera {
         SlotCameraRole::External => true,
         SlotCameraRole::HudForward | SlotCameraRole::BellyNadir => false,
         SlotCameraRole::CockpitInterior | SlotCameraRole::PilotEye => role != PilotFigure,
-        SlotCameraRole::LeftCabinWindow => !matches!(
-            role,
-            CabinExterior | CabinInterior | CockpitControl | CabinGlass | PilotFigure
-        ),
+        SlotCameraRole::LeftCabinWindow => {
+            !role.is_cabin() && !matches!(role, CabinExterior | CabinGlass | PilotFigure)
+        }
     }
 }

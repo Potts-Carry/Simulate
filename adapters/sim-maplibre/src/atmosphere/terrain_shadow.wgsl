@@ -5,10 +5,16 @@ fn world_from_uv_depth(uv: vec2<f32>, depth: f32) -> vec3<f32> {
     return h.xyz / max(abs(h.w), 1e-6) * sign(h.w);
 }
 
+const RELIEF_FLOOR: f32 = 0.36;
+
+fn terrain_visibility(nearby: f32, p: vec3<f32>, normal: vec3<f32>, sun: vec3<f32>, uv: vec2<f32>) -> f32 {
+    // Below the daylight threshold the horizon curve can fall below the floor.
+    if (sun.z <= 0.015) { return min(nearby, smoothstep(-0.02, 0.015, sun.z)); }
+    if (nearby <= RELIEF_FLOOR) { return nearby; }
+    return min(nearby, terrain_self_shadow(p, normal, sun, uv));
+}
+
 fn terrain_self_shadow(p_enu: vec3<f32>, n_enu: vec3<f32>, sun_dir: vec3<f32>, uv: vec2<f32>) -> f32 {
-    if (sun_dir.z <= 0.015) {
-        return smoothstep(-0.02, 0.015, sun_dir.z);
-    }
     let dist_m = length(p_enu);
     if (dist_m > 90000.0) {
         return 1.0;
@@ -48,8 +54,31 @@ fn terrain_self_shadow(p_enu: vec3<f32>, n_enu: vec3<f32>, sun_dir: vec3<f32>, u
                 let overlap = 1.0 - smoothstep(0.58 * max_thickness, max_thickness, gap);
                 let occ = smoothstep(0.0, penumbra, gap) * edge_fade * overlap;
                 shadow = min(shadow, 1.0 - 0.64 * occ);
+                if (shadow <= RELIEF_FLOOR) { break; }
             }
         }
     }
     return mix(shadow, 1.0, smoothstep(48000.0, 90000.0, dist_m));
+}
+
+
+// Average four bilinear depth comparisons. Fade before reaching the edge
+// of the light's frustum or the end of the detailed tree geometry.
+fn local_visibility(p: vec3<f32>, sun: vec3<f32>) -> f32 {
+    let size = f32(textureDimensions(sun_depth).x);
+    if (size < 2.0 || sun.z < 0.01 || dot(p,p) > 490000.0) { return 1.0; }
+    let clip = sun_clip(p, sun);
+    let fade = smoothstep(0.01, 0.14, sun.z)
+        * (1.0 - smoothstep(0.74, 0.99, max(abs(clip.x), abs(clip.y))))
+        * (1.0 - smoothstep(315.0, 475.0, length(p)));
+    if (fade <= 0.0) { return 1.0; }
+    let uv = 0.5 + clip.xy * vec2<f32>(0.5, -0.5);
+    let ref_depth = clip.z + 1.1 / 4000.0;
+    let a = vec2<f32>(0.62, 0.28) / size;
+    let b = vec2<f32>(-a.y, a.x);
+    let visibility = textureSampleCompareLevel(sun_depth, sun_test, uv - a, ref_depth)
+        + textureSampleCompareLevel(sun_depth, sun_test, uv + a, ref_depth)
+        + textureSampleCompareLevel(sun_depth, sun_test, uv - b, ref_depth)
+        + textureSampleCompareLevel(sun_depth, sun_test, uv + b, ref_depth);
+    return mix(1.0, visibility * 0.25, 0.94 * fade);
 }

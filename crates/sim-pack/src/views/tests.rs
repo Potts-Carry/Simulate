@@ -173,10 +173,12 @@ fn jsbsim_meta_extracts_gear_height_and_eyepoint_across_units() {
     let c172 = crate::builtin_c172_package().unwrap();
     let gear_m = c172.jsbsim_parked_gear_height_m().unwrap();
     assert!((gear_m - 1.30).abs() < 0.02, "c172 gear height {gear_m}");
-    let eye_in = c172.jsbsim_eyepoint_structural_in().unwrap();
-    assert!((eye_in[0] - 118.31).abs() < 0.05);
-    assert!((eye_in[1] + 10.24).abs() < 0.05);
-    assert!((eye_in[2] - 18.70).abs() < 0.05);
+    let eye = c172.jsbsim_eyepoint_structural_in().map(DVec3::from);
+    let expected = DVec3::new(118.54, -10.24, 18.70);
+    assert!(
+        eye.is_some_and(|point| point.abs_diff_eq(expected, 0.05)),
+        "{eye:?}"
+    );
 
     let p38 = crate::builtin_p38g_package().unwrap();
     let p38_gear_m = p38.jsbsim_parked_gear_height_m().unwrap();

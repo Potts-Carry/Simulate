@@ -9,12 +9,12 @@ use crate::{
     AwcCloudLayer, AwcTaf, AwcTafForecast, ConvectiveCell, CustomWeatherParams,
     DeadReckoningWaypoint, DustStorm, Microburst, NotamFeature, NotamFeatureCollection,
     NotamGeometry, NotamProperties, StormCellReport, StormLifecycle, ThermalConfig,
-    TropicalCyclone, WeatherFeedBundle, WeatherPhenomenon, WeatherPreset, WeatherWorld,
-    classify_icing, dewpoint_from_t_rh, parse_fd_wind_group, parse_raw_metar,
-    parse_runway_condition_from_notam, plan_dead_reckoning_route, radar_dbz_from_precip,
-    relative_humidity_from_t_td, sample_orographic_wave, sample_thermal_draft,
-    saturation_vapor_pressure_water_pa, solve_wind_triangle, synthesize_atis, synthesize_metar,
-    synthetic_mid_atlantic_gateway_bundle, visibility_from_hydrometeors_m,
+    WeatherFeedBundle, WeatherPhenomenon, WeatherPreset, WeatherWorld, classify_icing,
+    dewpoint_from_t_rh, parse_fd_wind_group, parse_raw_metar, parse_runway_condition_from_notam,
+    plan_dead_reckoning_route, radar_dbz_from_precip, relative_humidity_from_t_td,
+    sample_orographic_wave, sample_thermal_draft, saturation_vapor_pressure_water_pa,
+    solve_wind_triangle, synthesize_atis, synthesize_metar, synthetic_mid_atlantic_gateway_bundle,
+    visibility_from_hydrometeors_m,
 };
 
 fn dov() -> Geodetic {
@@ -217,60 +217,7 @@ fn hurricane_eye_and_eyewall_pressure_and_winds_match_profile() {
     assert!(eyewall.wind_ned_m_s.length() > eye.wind_ned_m_s.length() + 25.0);
 }
 
-fn test_cyclone(northern: bool) -> TropicalCyclone {
-    TropicalCyclone {
-        eye_lat_lon: [if northern { 20.0 } else { -20.0 }, 179.95],
-        reference_utc_s: 0.0,
-        motion_ned_m_s: [0.0; 3],
-        radius_max_wind_m: 22_000.0,
-        outer_radius_m: 120_000.0,
-        pressure_drop_pa: 5_800.0,
-        peak_wind_m_s: 52.0,
-        holland_b: 1.65,
-        northern_hemisphere: northern,
-    }
-}
-
-#[test]
-fn cyclone_wind_circulates_counterclockwise_in_the_north_and_clockwise_in_the_south() {
-    for north in [true, false] {
-        let cyclone = test_cyclone(north);
-        let [lat, lon] = cyclone.eye_lat_lon;
-        let dlat = cyclone.radius_max_wind_m / 111_320.0;
-        let dlon = dlat / lat.to_radians().cos();
-        let storms = [WeatherPhenomenon::TropicalCyclone(cyclone)];
-        let wind = |lat, lon| {
-            crate::storms::evaluate_phenomena(
-                &storms,
-                &Geodetic::from_degrees(lat, lon, 100.0),
-                UtcTime::from_unix_seconds(0.0),
-                290.0,
-            )
-            .wind_ned_m_s
-        };
-        let sign = if north { 1.0 } else { -1.0 };
-        assert!(wind(lat, lon + dlon - 360.0).x * sign > 48.0);
-        assert!(wind(lat, lon - dlon).x * sign < -48.0);
-        assert!(wind(lat + dlat, lon).y * sign < -48.0);
-        assert!(wind(lat - dlat, lon).y * sign > 48.0);
-    }
-}
-
-#[test]
-fn cyclone_offset_stays_local_as_the_moving_eye_crosses_the_antimeridian() {
-    let mut tc = test_cyclone(true);
-    tc.motion_ned_m_s = [2.0, 10.0, 0.0];
-    let pos = Geodetic::from_degrees(20.0, -179.95, 0.0);
-    let start = UtcTime::from_unix_seconds(0.0);
-    let dx = 0.1 * 111_320.0 * 20_f64.to_radians().cos();
-    let (n, e) = tc.offset_ne_m(&pos, start);
-    assert!(n.abs() < 1e-6 && (e - dx).abs() < 1e-6);
-    let (n, e) = tc.offset_ne_m(&pos, UtcTime::from_unix_seconds(1200.0));
-    assert!((n + 2_400.0).abs() < 1e-6 && (e - dx + 12_000.0).abs() < 1e-6);
-    tc.eye_lat_lon = [20.0, -179.95];
-    let west = Geodetic::from_degrees(20.0, 179.95, 0.0);
-    assert!((tc.offset_ne_m(&west, start).1 + dx).abs() < 1e-6);
-}
+mod cyclone;
 
 #[test]
 fn thermals_orographic_waves_and_planetary_worlds_work() {

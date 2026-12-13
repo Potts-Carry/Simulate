@@ -8,12 +8,14 @@ use sim_geo::Geodetic;
 use crate::pose::{sphere_enu_basis, unit_sphere_from_geodetic};
 
 use super::mask::{clear_bridge_mask_64x64, rasterize_mask_64x64};
-use super::mvt::{MvtBridgeSegment, WaterPolygon};
+use super::mvt::{DecodedMvtWater, WaterPolygon};
 
 mod bridges;
 mod shore;
+mod spray;
 
-use shore::{Shore, clip_triangle_to_unit_box};
+pub(super) use shore::Shore;
+use shore::clip_triangle_to_unit_box;
 
 /// Maximum midpoint subdivision depth to follow globe curvature at z13.
 pub(super) const MAX_SUBDIV_DEPTH: u8 = 3;
@@ -34,6 +36,10 @@ pub(crate) struct WaterPatch {
     pub(crate) inland_sample: Option<Geodetic>,
 }
 
+/// Tile-local endpoints of a real shoreline. The fourth component
+/// selects the channel (ocean, inland, sand or built-up waterfront).
+pub(super) type ShoreSegment = [[f32; 4]; 2];
+
 /// Decoded, triangulated, clipped tile mesh + bridge deck exclusion mesh + CPU `64×64` bitmask.
 #[derive(Clone, Debug)]
 pub(crate) struct DecodedWaterTile {
@@ -44,6 +50,10 @@ pub(crate) struct DecodedWaterTile {
     pub(crate) bridge_vertices: Vec<WaterVertex>,
     pub(crate) bridge_indices: Vec<u32>,
     pub(crate) mask_64: [u64; 64],
+    pub(super) surfaces: Box<[u16]>,
+    pub(super) shoreline: Vec<ShoreSegment>,
+    /// Tile-local position and seaward bearing in radians, at intervals along the marine edge.
+    pub(super) spray: Vec<[f32; 4]>,
 }
 
 /// Converts Web Mercator tile `(zoom, x, y)` + normalized `(u, v) ∈ [0, 1]^2` into `Geodetic` at `0 m` MSL.
@@ -65,17 +75,17 @@ pub(crate) fn build_water_tile_mesh(
     zoom: u8,
     x: u32,
     y: u32,
-    polygons: &[WaterPolygon],
-    bridges: &[MvtBridgeSegment],
+    tile: &DecodedMvtWater,
     radius_meters: f64,
 ) -> Option<DecodedWaterTile> {
     let anchor_geo = tile_uv_to_geodetic(zoom, x, y, 0.5, 0.5);
     let tile_m = std::f64::consts::TAU * radius_meters * anchor_geo.lat_rad.cos()
         / f64::from(1_u32 << zoom.min(30));
+    let polygons = tile.polygons.as_slice();
     let shore = Shore::new(tile_m, polygons);
     let mut subdivided_uv = Vec::new();
     let patches = triangulate_patches(zoom, x, y, polygons, &shore, &mut subdivided_uv)?;
-    let mut mask_64 = rasterize_mask_64x64(&subdivided_uv);
+    let (mut mask_64, surfaces) = rasterize_mask_64x64(&subdivided_uv, &patches);
     if subdivided_uv.is_empty() {
         return None;
     }
@@ -94,10 +104,17 @@ pub(crate) fn build_water_tile_mesh(
     }
 
     let (bridge_uv, bridge_vertices, bridge_indices) =
-        bridges::build_bridge_mesh(zoom, x, y, anchor_geo, bridges, radius_meters);
+        bridges::build_bridge_mesh(zoom, x, y, anchor_geo, &tile.bridges, radius_meters);
     clear_bridge_mask_64x64(&mut mask_64, &bridge_uv);
 
+    let basis = sphere_enu_basis(anchor_geo.lat_deg(), anchor_geo.lon_deg());
+    let center = unit_sphere_from_geodetic(&anchor_geo) * radius_meters;
+    let (shoreline, spray) = project_shoreline(tile, tile_m, |p| {
+        project_uv(zoom, x, y, p, radius_meters, center, basis)
+    });
     Some(DecodedWaterTile {
+        shoreline,
+        spray,
         anchor_geo,
         patches,
         vertices,
@@ -105,7 +122,45 @@ pub(crate) fn build_water_tile_mesh(
         bridge_vertices,
         bridge_indices,
         mask_64,
+        surfaces,
     })
+}
+
+fn project_shoreline(
+    tile: &DecodedMvtWater,
+    tile_m: f64,
+    project: impl Fn([f64; 2]) -> [f32; 3],
+) -> (Vec<ShoreSegment>, Vec<[f32; 4]>) {
+    let mut coast = Vec::new();
+    let mut segments = Vec::new();
+    let mut raw = Vec::new();
+    let mut contour = |ring: &[[f64; 2]], extent: f64, channel: f32| {
+        shore::collect_ring_segments(ring, extent.max(1.0).recip(), &mut raw);
+        if channel == 0.0 {
+            coast.extend_from_slice(&raw);
+        }
+        segments.extend(raw.drain(..).map(|line| {
+            line.map(|p| {
+                let [e, n, u] = project(p);
+                [e, n, u, channel]
+            })
+        }));
+    };
+    for polygon in &tile.polygons {
+        for ring in std::iter::once(&polygon.exterior).chain(&polygon.holes) {
+            contour(ring, polygon.extent, if polygon.ocean { 0.0 } else { 1.0 });
+        }
+    }
+    if tile.polygons.iter().any(|p| p.ocean) {
+        for (areas, channel) in [(&tile.sand, 2.0), (&tile.ports, 3.0)] {
+            for area in areas {
+                for ring in &area.rings {
+                    contour(ring, area.extent, channel);
+                }
+            }
+        }
+    }
+    (segments, spray::sources(&coast, tile_m, project))
 }
 
 fn triangulate_patches(

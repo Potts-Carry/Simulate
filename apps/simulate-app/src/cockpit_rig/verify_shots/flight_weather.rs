@@ -100,6 +100,60 @@ fn await_station(h: &mut VerifyHarness) -> Result<(), AppSimError> {
 }
 
 impl View {
+    // Aircraft heading relative to camera azimuth, and follow distance in metres.
+    fn chase(&self) -> (f64, f64) {
+        match self.name {
+            "tide" | "spindrift" => (-37.0, 25.0),
+            "rollers" => (-28.0, 25.0),
+            "glass" | "mirror-bay" => (34.0, 39.0),
+            "timber" | "cloud-mirror" | "gale" | "swell" | "spray" => (32.0, 25.0),
+            "lagoon-pass" | "cloud-flight" | "lake-west" => (34.0, 21.0),
+            "island-sunset" | "coast-flight" => (-34.0, 21.0),
+            _ => (0.0, 32.0),
+        }
+    }
+
+    fn custom_weather(&self) -> sim_weather::CustomWeatherParams {
+        let mut weather = sim_weather::CustomWeatherParams {
+            wind_speed_kt: 12.0,
+            wind_dir_deg: 135.0,
+            cloud_coverage: 0.15,
+            visibility_m: 68_000.0,
+            ..sim_weather::CustomWeatherParams::default()
+        };
+        match self.name {
+            "surf" | "swell" => weather.wind_speed_kt = 26.0,
+            "spray" => weather.wind_speed_kt = 46.0,
+            "spindrift" | "rollers" => {
+                weather.wind_speed_kt = 31.0;
+                weather.wind_dir_deg = 326.0;
+            }
+            "lake-rain" | "lake-calm" | "glass" | "mirror-bay" => {
+                weather.wind_speed_kt = 2.5;
+                weather.cloud_coverage = 0.48;
+                if self.name == "lake-rain" {
+                    weather.precip_rate_mm_h = 9.0;
+                    weather.precip_kind = sim_atmosphere::PrecipitationKind::Rain;
+                }
+            }
+            "cloud-mirror" => {
+                weather.wind_speed_kt = 3.0;
+                weather.cloud_coverage = 0.33;
+            }
+            "lagoon-pass" | "island-sunset" => {
+                weather.cloud_coverage = 0.22;
+                weather.wind_speed_kt = 7.0;
+            }
+            "arete" => {
+                weather.cloud_coverage = 0.43;
+                weather.cloud_base_ft = 6_900.0;
+                weather.cloud_thickness_ft = 4_200.0;
+            }
+            _ => {}
+        }
+        weather
+    }
+
     fn configure(&self, h: &mut VerifyHarness) -> Result<(), AppSimError> {
         let [lat, lon, alt] = self.location;
         let mut cfg = match self.name {
@@ -114,19 +168,15 @@ impl View {
         };
         // The overhead views move only the camera above the atmosphere.
         let spawn_alt = alt.min(12_000.0);
+        let (offset, _) = self.chase();
+        let heading = self.heading_deg + offset;
         cfg.spawn = Some(StartupSpawnOverride::Airborne {
             spawn: Geodetic::from_degrees(lat, lon, spawn_alt),
-            heading_rad: self.heading_deg.to_radians(),
+            heading_rad: heading.to_radians(),
             field_elev_m: 0.0,
         });
         if self.weather == WeatherPreset::Custom {
-            cfg.custom = Some(sim_weather::CustomWeatherParams {
-                wind_speed_kt: if self.name == "surf" { 26.0 } else { 12.0 },
-                wind_dir_deg: 135.0,
-                cloud_coverage: 0.15,
-                visibility_m: 68_000.0,
-                ..sim_weather::CustomWeatherParams::default()
-            });
+            cfg.custom = Some(self.custom_weather());
         }
         cfg.live_wx = self.name == "live";
         h.flight.apply_startup_weather(&cfg)?;
@@ -153,9 +203,11 @@ impl View {
             sky.atmosphere_quality = sim_maplibre::AtmosphereQuality::Compact;
         }
         if first {
+            let msl = Self::msl(h);
             tracing::info!(
-                "{} {:?} layers={} eye={:?}",
+                "{} {:?} {msl:.1} m MSL {:?} layers={} eye={:?}",
                 self.name,
+                h.flight.free_vehicle(),
                 sky.atmosphere,
                 sky.environment.weather.cloud_count,
                 sky.environment.weather.hurricane
@@ -218,6 +270,14 @@ impl View {
         self.record_sequence(h, &mut rig, dir)
     }
 
+    fn msl(h: &VerifyHarness) -> f64 {
+        let geo = ecef_to_geodetic(h.flight.display_vehicle_state().position_ecef);
+        geo.height_m
+            - h.flight
+                .world_surface()
+                .geoid_undulation_m(geo.lat_rad, geo.lon_rad)
+    }
+
     fn advance(h: &mut VerifyHarness) -> Result<(), AppSimError> {
         h.flight
             .advance_by(1.0 / 30.0, ControlInputs::default(), SimTimeScale::RealTime)?;
@@ -243,14 +303,19 @@ impl View {
             .ok_or_else(|| AppSimError::Screenshot {
                 detail: "SIMULATE_VERIFY_SEQUENCE must be 1 to 600 frames".to_owned(),
             })?;
+        let mut minimum = Self::msl(h);
         for frame in 0..count {
             Self::advance(h)?;
+            minimum = minimum.min(Self::msl(h));
             self.render(h, rig, false)?;
             h.gpu.check_device()?;
             let name = format!("{}-{frame:04}.png", self.name);
             h.draw_flight_overlay_to_png(&dir.join(name))?;
         }
-        tracing::info!("{} recorded {count} frames at 30 Hz", self.name);
+        tracing::info!(
+            "{} recorded {count} frames at 30 Hz, minimum {minimum:.1} m MSL",
+            self.name
+        );
         Ok(())
     }
 
@@ -306,7 +371,8 @@ impl View {
         } else if altitude > 12_000.0 {
             position + local.up() * (altitude - 12_000.0)
         } else {
-            position - view * 32.0
+            let (_, distance) = self.chase();
+            position - view * distance
         };
         camera.pose = CameraPose::looking(eye, view, local.up());
         camera.fov_y_rad = 52_f64.to_radians();

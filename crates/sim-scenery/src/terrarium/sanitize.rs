@@ -36,7 +36,7 @@ impl TerrariumTile {
         changed
     }
 
-    fn raise_submerged(&mut self, seed: usize) {
+    pub(super) fn raise_submerged(&mut self, seed: usize) {
         let width = self.width as usize;
         let height = self.height as usize;
         let mut pending = VecDeque::from([seed]);

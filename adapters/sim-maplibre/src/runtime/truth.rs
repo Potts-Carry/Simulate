@@ -343,12 +343,20 @@ impl TruthSceneMap {
         let mut otw_records = views::OtwSlotRecords::new(frame.timestamp.as_secs_f32());
         for (slot, size, stamp, policy) in views {
             self.submit_probes(slot, size, &stamp, &frame)?;
-            draws.insert(slot, self.slot_aircraft_draws(slot, &stamp, &frame));
+            let scene = self.slot_aircraft_draws(slot, &stamp, &frame);
             w_draws.insert(slot, self.slot_weather_frame(slot, size, &stamp, &frame));
             let is_otw = slot == self.otw_slot || Some(slot) == self.otw_right_slot;
             if is_otw {
-                self.record_otw_slot(&mut otw_records, slot == self.otw_slot, slot, size, stamp);
+                self.record_otw_slot(
+                    &mut otw_records,
+                    slot == self.otw_slot,
+                    slot,
+                    size,
+                    stamp,
+                    scene.sunlit_bounds(),
+                );
             }
+            draws.insert(slot, scene);
             if slot != self.sensor_slot {
                 self.record_atmosphere_slot(&mut otw_records, slot, size, stamp);
             }
@@ -396,16 +404,18 @@ impl TruthSceneMap {
             .map_or(SlotCameraRole::External, |(_, role)| *role);
         let (sun_enu, raw_daylight) = sun_in_anchor_enu(stamp, self.sun_ecef);
         let daylight = weather::attenuate_daylight(raw_daylight, self.weather);
+        let sky = SkyLight::new_with_weather(
+            sun_enu,
+            daylight,
+            self.atmosphere_weather,
+            stamp.anchor.altitude_msl_m as f32,
+            self.weather.overcast_ambient_dim,
+        );
         let Ok(mut library) = self.aircraft_library.try_borrow_mut() else {
             return SlotScene {
                 draws: Vec::new(),
                 shadow: None,
-                sky: SkyLight::new_with_weather(
-                    sun_enu,
-                    daylight,
-                    self.atmosphere_weather,
-                    stamp.anchor.altitude_msl_m as f32,
-                ),
+                sky,
             };
         };
         let polar_skiway = frame
@@ -429,12 +439,7 @@ impl TruthSceneMap {
         SlotScene {
             draws: pack_slot_draws(&library, frame.aircraft, polar_skiway, &view),
             shadow: ownship_shadow(&library, frame.aircraft, &view),
-            sky: SkyLight::new_with_weather(
-                sun_enu,
-                daylight,
-                self.atmosphere_weather,
-                stamp.anchor.altitude_msl_m as f32,
-            ),
+            sky,
         }
     }
 }

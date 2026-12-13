@@ -1,7 +1,10 @@
 //! GPU buffers, per-slot uniform packing, and prepare system for OSM water passes.
 
+pub(super) mod environment;
 mod pack;
 pub(super) mod pipeline;
+#[cfg(test)]
+mod tests;
 
 use std::{collections::BTreeMap, num::NonZeroU64};
 
@@ -22,15 +25,9 @@ use super::{
     triangulate::DecodedWaterTile,
 };
 use crate::atmosphere::gpu::UNIFORM_BYTES as ATMO_UNIFORM_BYTES;
+use environment::{Environment, Samplers, env_bind_group_layout};
 use pack::{WaterProjection, pack_slot_draws, upload_water_tile};
-use pipeline::{
-    WaterPipelines, build_pipelines, build_water_samplers, create_env_bind_group,
-    env_bind_group_layout,
-};
-
-pub(super) const WATER_CUTOUT_HEIGHT_M: f64 = 3.50;
-const WATER_ESRI_HEIGHT_M: f64 = 1.15;
-const WATER_SURFACE_HEIGHT_M: f64 = 0.0;
+use pipeline::{WaterPipelines, build_pipelines};
 
 pub(super) const DRAW_BYTES: usize = 256;
 pub(super) const DRAW_STRIDE: u64 = 256;
@@ -50,7 +47,12 @@ pub(super) struct WaterDrawUniform {
     surface: [f32; 4],
 }
 
+const _: () = assert!(size_of::<WaterDrawUniform>() == DRAW_BYTES);
+
 pub(super) struct GpuWaterTile {
+    pub(super) generation: u64,
+    pub(super) shoreline: Option<(wgpu::Buffer, u32)>,
+    pub(super) spray: Option<(wgpu::Buffer, u32)>,
     pub(super) vertices: wgpu::Buffer,
     pub(super) indices: wgpu::Buffer,
     pub(super) bridge_vertices: Option<wgpu::Buffer>,
@@ -58,10 +60,29 @@ pub(super) struct GpuWaterTile {
     pub(super) bridge_count: u32,
 }
 
+impl GpuWaterTile {
+    pub(super) fn bridges(&self) -> Option<(&wgpu::Buffer, &wgpu::Buffer, u32)> {
+        if self.bridge_count == 0 {
+            return None;
+        }
+        Some((
+            self.bridge_vertices.as_ref()?,
+            self.bridge_indices.as_ref()?,
+            self.bridge_count,
+        ))
+    }
+}
+
 impl Drop for GpuWaterTile {
     fn drop(&mut self) {
         self.vertices.destroy();
         self.indices.destroy();
+        if let Some((segments, _)) = &self.shoreline {
+            segments.destroy();
+        }
+        if let Some((origins, _)) = &self.spray {
+            origins.destroy();
+        }
         if let Some(buf) = &self.bridge_vertices {
             buf.destroy();
         }
@@ -76,6 +97,8 @@ pub(super) struct WaterDrawCmd {
     pub(super) indices: std::ops::Range<u32>,
     pub(super) cutout_offset: Option<u32>,
     pub(super) surface_offset: u32,
+    pub(super) shore: Option<super::shoreline::Transform>,
+    pub(super) spray: bool,
 }
 
 pub(super) struct SlotWaterGpu {
@@ -85,6 +108,8 @@ pub(super) struct SlotWaterGpu {
     scratch_uniforms: Vec<u8>,
     pub(super) google_cutout_active: bool,
     pub(super) commands: Vec<WaterDrawCmd>,
+    pub(super) reflection: Option<super::mirror::Slot>,
+    pub(super) environment: environment::Bindings,
 }
 
 impl Drop for SlotWaterGpu {
@@ -98,12 +123,13 @@ pub(super) struct WaterPassGpu {
     draw_layout: wgpu::BindGroupLayout,
     pub(super) env_layout: wgpu::BindGroupLayout,
     pub(super) spectrum: WaterSpectrumGpu,
-    pub(super) repeat_sampler: wgpu::Sampler,
-    pub(super) clamp_sampler: wgpu::Sampler,
-    pub(super) depth_sampler: wgpu::Sampler,
+    pub(super) shoreline: super::shoreline::ShorelinePass,
+    pub(super) mirror: Option<super::mirror::Mirror>,
+    pub(super) samplers: Samplers,
     pub(super) dummy_uniform_buf: wgpu::Buffer,
     pub(super) fallback_env_bg: wgpu::BindGroup,
     pub(super) tiles: BTreeMap<u64, GpuWaterTile>,
+    upload_generation: u64,
     pub(super) slots: BTreeMap<ViewSlotId, SlotWaterGpu>,
 }
 
@@ -134,19 +160,25 @@ pub(super) fn prepare(
     let Ok(mut mgr) = manager.try_borrow_mut() else {
         return;
     };
+    let Ok(slot_frames) = slots.try_borrow() else {
+        return;
+    };
+    let frame = slot_frames.get(&slot).copied();
     let WaterGpuSyncBatch {
         clear,
+        generation,
         evictions,
         uploads,
         mut drawn,
-    } = mgr.take_gpu_sync();
-    drop(mgr);
+    } = mgr.take_gpu_sync(frame.is_some());
 
-    sample_inland_heights(
-        &mut drawn,
-        ctx.world.resources.get::<TerrainCoverageIndex>(),
-        &ctx.world.tiles,
-    );
+    if !drawn.is_empty() {
+        sample_inland_heights(
+            &mut drawn,
+            ctx.world.resources.get::<TerrainCoverageIndex>(),
+            &ctx.world.tiles,
+        );
+    }
 
     let has_stencil = ctx
         .renderer
@@ -164,21 +196,23 @@ pub(super) fn prepare(
         gpu.tiles.clear();
     }
     sync_tiles(gpu, device, queue, evictions, uploads);
-    let Ok(slot_frames) = slots.try_borrow() else {
-        return;
-    };
-    let frame = slot_frames.get(&slot).copied();
-    if let Some(f) = frame {
-        let w = f.weather.sanitized();
-        gpu.spectrum.update_uniforms(
-            queue.inner(),
-            w.wind_speed_m_s,
-            w.wind_from_deg,
-            f.elapsed_s,
-            w.chop_scale,
+    let cutout_active = gpu.upload_slot(device, queue, slot, frame, &drawn, has_stencil);
+    if let Some(slot_gpu) = gpu.slots.get_mut(&slot) {
+        let view = frame
+            .filter(|_| !slot_gpu.commands.is_empty())
+            .and_then(|f| {
+                gpu.spectrum
+                    .prepare(queue.inner(), f.weather, f.elapsed_s, generation);
+                super::mirror::view(&f, &mgr, &drawn, cutout_active)
+            });
+        super::mirror::prepare(
+            device,
+            queue,
+            &mut gpu.mirror,
+            &mut slot_gpu.reflection,
+            view,
         );
     }
-    let cutout_active = gpu.upload_slot(device, queue, slot, frame, &drawn, has_stencil);
     if let Some(cutouts) = ctx.world.resources.get_mut::<WaterCutoutSlots>() {
         cutouts.active.insert(slot, cutout_active);
     }
@@ -259,28 +293,27 @@ impl WaterPassGpu {
         let draw_layout = build_draw_layout(device);
         let env_layout = env_bind_group_layout(device, ATMO_UNIFORM_BYTES as u64);
         let spectrum = WaterSpectrumGpu::new(device);
-        let (repeat_sampler, clamp_sampler, depth_sampler) = build_water_samplers(device);
+        let shoreline = super::shoreline::ShorelinePass::new(device, &draw_layout);
+        let samplers = Samplers::new(device);
         let dummy_uniform_buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("water dummy atmo uniform"),
             size: ATMO_UNIFORM_BYTES as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let fallback_env_bg = create_env_bind_group(
-            device,
-            &env_layout,
-            &dummy_uniform_buf,
-            ATMO_UNIFORM_BYTES as u64,
-            &spectrum.cascade_views,
-            &spectrum.dummy_view,
-            &spectrum.dummy_depth_view,
-            &spectrum.dummy_view,
-            &spectrum.dummy_view,
-            &pipeline::empty_cloud_volume(device),
-            &repeat_sampler,
-            &clamp_sampler,
-            &depth_sampler,
-        );
+        let fallback_env_bg = Environment {
+            uniform: &dummy_uniform_buf,
+            scene: &spectrum.dummy_view,
+            terrain: &spectrum.dummy_depth_view,
+            sky: &spectrum.dummy_view,
+            weather: &spectrum.dummy_view,
+            noise: &environment::empty_cloud_volume(device),
+            shore: &shoreline.view,
+            sun: &crate::atmosphere::sunlight::SunMap::empty(device),
+            clouds: &spectrum.dummy_view,
+            mirror: (&spectrum.dummy_view, &dummy_uniform_buf),
+        }
+        .bind(device, &env_layout, &spectrum.cascade_views, &samplers);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("osm water"),
             source: wgpu::ShaderSource::Wgsl(
@@ -315,12 +348,13 @@ impl WaterPassGpu {
             draw_layout,
             env_layout,
             spectrum,
-            repeat_sampler,
-            clamp_sampler,
-            depth_sampler,
+            shoreline,
+            mirror: None,
+            samplers,
             dummy_uniform_buf,
             fallback_env_bg,
             tiles: BTreeMap::new(),
+            upload_generation: 0,
             slots: BTreeMap::new(),
         }
     }
@@ -332,7 +366,8 @@ impl WaterPassGpu {
         gpu_id: u64,
         decoded: &DecodedWaterTile,
     ) {
-        if let Some(gpu_tile) = upload_water_tile(device, queue, decoded) {
+        self.upload_generation = self.upload_generation.wrapping_add(1);
+        if let Some(gpu_tile) = upload_water_tile(device, queue, decoded, self.upload_generation) {
             self.tiles.insert(gpu_id, gpu_tile);
         }
     }
@@ -347,7 +382,17 @@ impl WaterPassGpu {
         drawn: &[DrawnWaterTile],
         has_stencil: bool,
     ) -> bool {
-        let total_slots = drawn.len().saturating_mul(2).max(1);
+        if let Some(previous) = self.slots.get_mut(&slot) {
+            previous.commands.clear();
+            previous.google_cutout_active = false;
+        }
+        let Some(frame) = frame.filter(|_| !drawn.is_empty()) else {
+            return false;
+        };
+        let cutout_active = frame.google_active && has_stencil;
+        let total_slots = drawn
+            .len()
+            .saturating_mul(if cutout_active { 2 } else { 1 });
         let needed = (total_slots as u64).saturating_mul(DRAW_STRIDE);
         let stale = self.slots.get(&slot).is_none_or(|s| s.capacity < needed);
         if stale {
@@ -357,25 +402,10 @@ impl WaterPassGpu {
         let Some(slot_gpu) = self.slots.get_mut(&slot) else {
             return false;
         };
-        slot_gpu.commands.clear();
-        slot_gpu.google_cutout_active = false;
-        let Some(frame) = frame else {
-            return false;
-        };
-        if drawn.is_empty() {
-            return false;
-        }
         let Some(proj) = WaterProjection::from_stamp(&frame.stamp) else {
             return false;
         };
-        let cutout_active = frame.google_active && has_stencil;
         slot_gpu.google_cutout_active = cutout_active;
-        let surface_height_m = if cutout_active {
-            WATER_SURFACE_HEIGHT_M
-        } else {
-            WATER_ESRI_HEIGHT_M
-        };
-
         let atmo = atmosphere_colors(
             frame.sun_enu,
             frame.moon_enu,
@@ -384,23 +414,12 @@ impl WaterPassGpu {
             frame.weather,
         );
         let weather = frame.weather.sanitized();
-        let draw_slots = drawn
-            .len()
-            .saturating_mul(if cutout_active { 2 } else { 1 });
-        let byte_cap = draw_slots.saturating_mul(DRAW_STRIDE as usize);
+        let byte_cap = total_slots.saturating_mul(DRAW_STRIDE as usize);
         if slot_gpu.scratch_uniforms.len() < byte_cap {
             slot_gpu.scratch_uniforms.resize(byte_cap, 0);
         }
-        let draw_idx = pack_slot_draws(
-            slot_gpu,
-            drawn,
-            &proj,
-            &frame,
-            atmo,
-            weather,
-            cutout_active,
-            surface_height_m,
-        );
+        let draw_idx =
+            pack_slot_draws(slot_gpu, drawn, &proj, &frame, atmo, weather, cutout_active);
         if draw_idx > 0 {
             let len = draw_idx.saturating_mul(DRAW_STRIDE as usize);
             if let Some(used) = slot_gpu.scratch_uniforms.get(..len) {
@@ -437,6 +456,8 @@ impl WaterPassGpu {
             scratch_uniforms: Vec::new(),
             google_cutout_active: false,
             commands: Vec::new(),
+            reflection: None,
+            environment: Default::default(),
         }
     }
 }

@@ -193,6 +193,371 @@
           "drag_cup_tau_s": 0.4
         }
       }
+    },
+    {
+      "id": "attitude",
+      "name": "Attitude indicator",
+      "bezel": "ThreeAndOneEighthInch",
+      "source": "system.attitude",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "GyroHorizon"
+        }
+      }
+    },
+    {
+      "id": "heading",
+      "name": "Heading indicator",
+      "bezel": "ThreeAndOneEighthInch",
+      "source": "system.heading",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "DirectionalGyro"
+        }
+      }
+    },
+    {
+      "id": "turn",
+      "name": "Rate of turn and slip indicator",
+      "bezel": "ThreeAndOneEighthInch",
+      "source": "system.turn",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "TurnAndBank"
+        }
+      }
+    },
+    {
+      "id": "compass",
+      "name": "Magnetic compass",
+      "bezel": "TwoAndOneQuarterInch",
+      "source": "system.magnetic_heading",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "MagneticCompass"
+        }
+      }
+    },
+    {
+      "id": "clock",
+      "name": "Local solar clock",
+      "bezel": "TwoAndOneQuarterInch",
+      "source": "system.clock",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "Clock"
+        }
+      }
+    },
+    {
+      "id": "oil_temperature",
+      "name": "Oil temperature in degrees Celsius",
+      "bezel": "TwoAndOneQuarterInch",
+      "source": "engine[0].oil_temperature",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "Thermometer": {
+          "units": "DegreesCelsius",
+          "scale": [
+            {
+              "value": 0,
+              "angle_deg": 0
+            },
+            {
+              "value": 120,
+              "angle_deg": 240
+            }
+          ],
+          "bulb_tau_s": 8.0
+        }
+      },
+      "dial": {
+        "reference_deg": -120.0,
+        "face_diameter_m": 0.049,
+        "graduations": [
+          {
+            "from": 0,
+            "to": 120,
+            "every": 5
+          },
+          {
+            "from": 0,
+            "to": 120,
+            "every": 20,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0,
+            "text": "0"
+          },
+          {
+            "value": 30,
+            "text": "30"
+          },
+          {
+            "value": 60,
+            "text": "60"
+          },
+          {
+            "value": 90,
+            "text": "90"
+          },
+          {
+            "value": 120,
+            "text": "120"
+          }
+        ],
+        "legends": [
+          {
+            "text": "OIL C",
+            "at": [
+              0.0,
+              0.38
+            ],
+            "size": 0.128
+          }
+        ],
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.85,
+            "width": 0.068,
+            "tail": 0.1
+          }
+        ]
+      }
+    },
+    {
+      "id": "oil_pressure",
+      "name": "Oil pressure in psi",
+      "bezel": "TwoAndOneQuarterInch",
+      "source": "engine[0].oil_pressure",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "PressureGauge": {
+          "units": "PoundsPerSquareInch",
+          "scale": [
+            {
+              "value": 0,
+              "angle_deg": 0
+            },
+            {
+              "value": 120,
+              "angle_deg": 240
+            }
+          ],
+          "line_tau_s": 0.3
+        }
+      },
+      "dial": {
+        "reference_deg": -120.0,
+        "face_diameter_m": 0.049,
+        "graduations": [
+          {
+            "from": 0,
+            "to": 120,
+            "every": 5
+          },
+          {
+            "from": 0,
+            "to": 120,
+            "every": 20,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0,
+            "text": "0"
+          },
+          {
+            "value": 30,
+            "text": "30"
+          },
+          {
+            "value": 60,
+            "text": "60"
+          },
+          {
+            "value": 90,
+            "text": "90"
+          },
+          {
+            "value": 120,
+            "text": "120"
+          }
+        ],
+        "legends": [
+          {
+            "text": "OIL PSI",
+            "at": [
+              0.0,
+              0.38
+            ],
+            "size": 0.128
+          }
+        ],
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.85,
+            "width": 0.068,
+            "tail": 0.1
+          }
+        ]
+      }
+    },
+    {
+      "id": "fuel",
+      "name": "Wing tank contents in US gallons, left long hand and right short hand",
+      "bezel": "TwoAndOneQuarterInch",
+      "source": "system.fuel.front_left",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "FuelQuantity": {
+          "units": "UsGallons",
+          "scale": [
+            {
+              "value": 0,
+              "angle_deg": 0
+            },
+            {
+              "value": 28,
+              "angle_deg": 240
+            }
+          ],
+          "transmitter_tau_s": 4.0
+        }
+      },
+      "dial": {
+        "reference_deg": -120.0,
+        "face_diameter_m": 0.049,
+        "graduations": [
+          {
+            "from": 0,
+            "to": 28,
+            "every": 2
+          },
+          {
+            "from": 0,
+            "to": 28,
+            "every": 7,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0,
+            "text": "0"
+          },
+          {
+            "value": 7,
+            "text": "7"
+          },
+          {
+            "value": 14,
+            "text": "14"
+          },
+          {
+            "value": 21,
+            "text": "21"
+          },
+          {
+            "value": 28,
+            "text": "28"
+          }
+        ],
+        "legends": [
+          {
+            "text": "GAL",
+            "at": [
+              0.0,
+              0.34
+            ],
+            "size": 0.13
+          },
+          {
+            "text": "L LONG",
+            "at": [
+              0.0,
+              0.56
+            ],
+            "size": 0.11
+          }
+        ],
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.82,
+            "width": 0.068,
+            "tail": 0.1
+          }
+        ]
+      },
+      "pointers": [
+        {
+          "id": "right",
+          "source": "system.fuel.front_right",
+          "kind": {
+            "FuelQuantity": {
+              "units": "UsGallons",
+              "scale": [
+                {
+                  "value": 0,
+                  "angle_deg": 0
+                },
+                {
+                  "value": 28,
+                  "angle_deg": 240
+                }
+              ],
+              "transmitter_tau_s": 4.0
+            }
+          },
+          "dial": {
+            "reference_deg": -120.0,
+            "pointers": [
+              {
+                "shape": "Baton",
+                "length": 0.6,
+                "width": 0.081,
+                "tail": 0.25
+              }
+            ]
+          }
+        }
+      ]
     }
   ],
   "layout": [
@@ -224,8 +589,72 @@
       "slot": "engine_1",
       "instrument": "tachometer",
       "offset_m": [
-        0.2,
+        0.095,
+        -0.135
+      ]
+    },
+    {
+      "slot": "top_center",
+      "instrument": "attitude",
+      "offset_m": [
+        0,
+        0.045
+      ]
+    },
+    {
+      "slot": "bottom_center",
+      "instrument": "heading",
+      "offset_m": [
+        0,
         -0.045
+      ]
+    },
+    {
+      "slot": "bottom_left",
+      "instrument": "turn",
+      "offset_m": [
+        -0.095,
+        -0.045
+      ]
+    },
+    {
+      "slot": "glareshield",
+      "instrument": "compass",
+      "offset_m": [
+        0.232,
+        0.211
+      ]
+    },
+    {
+      "slot": "aux_clock",
+      "instrument": "clock",
+      "offset_m": [
+        -0.181,
+        0.017
+      ]
+    },
+    {
+      "slot": "aux_oil_temp",
+      "instrument": "oil_temperature",
+      "offset_m": [
+        -0.181,
+        -0.052
+      ]
+    },
+    {
+      "slot": "aux_oil_pressure",
+      "instrument": "oil_pressure",
+      "offset_m": [
+        -0.181,
+        -0.121
+      ]
+    },
+    {
+      "slot": "aux_fuel",
+      "instrument": "fuel",
+      "offset_m": [
+        -0.095,
+        -0.128
       ]
     }
   ]

@@ -161,7 +161,15 @@ impl Node for OsmWaterSurfaceNode {
             slot_gpu.google_cutout_active && has_stencil && gpu.pipelines.surface_cutout.is_some();
         gpu.spectrum
             .record_passes(&mut render_context.command_encoder);
-        if !use_cutout && has_stencil {
+        let stencil = StencilPlan::select(has_stencil, use_cutout, || {
+            slot_gpu.commands.iter().any(|cmd| {
+                gpu.tiles
+                    .get(&cmd.gpu_id)
+                    .and_then(|tile| tile.bridges())
+                    .is_some()
+            })
+        });
+        if stencil == StencilPlan::Bridges {
             run_esri_bridge_stencil_pass(
                 &mut render_context.command_encoder,
                 depth_texture,
@@ -169,15 +177,19 @@ impl Node for OsmWaterSurfaceNode {
                 slot_gpu,
             );
         }
-        let env_bg = build_live_env_bg(render_context.device, gpu, world, slot);
+        let env_bg = capture_and_bind(render_context, gpu, world, slot);
         let mut pass = begin_surface_pass(
             &mut render_context.command_encoder,
             render_target,
             multisampling_texture.as_ref(),
             depth_texture,
+            stencil,
         );
         pass.set_bind_group(1, env_bg.as_ref().unwrap_or(&gpu.fallback_env_bg), &[]);
         draw_surfaces(&mut pass, gpu, slot_gpu, use_cutout, has_stencil);
+        if env_bg.is_some() && !use_cutout {
+            draw_spray(&mut pass, gpu, slot_gpu);
+        }
     }
 }
 
@@ -220,6 +232,33 @@ fn draw_surfaces(
         pass.set_vertex_buffer(0, tile.vertices.slice(..));
         pass.set_index_buffer(tile.indices.slice(..), wgpu::IndexFormat::Uint32);
         pass.draw_indexed(cmd.indices.clone(), 0, 0..1);
+    }
+}
+
+// The water depth is complete before the transparent spray draws. Ocean
+// polygons in a tile share one patch, so each source stream is drawn once.
+fn draw_spray(
+    pass: &mut wgpu::RenderPass<'_>,
+    gpu: &super::gpu::WaterPassGpu,
+    slot: &super::gpu::SlotWaterGpu,
+) {
+    let mut bound = false;
+    for cmd in &slot.commands {
+        if cmd.shore.is_none() || !cmd.spray {
+            continue;
+        }
+        let Some((sources, count)) = gpu.tiles.get(&cmd.gpu_id).and_then(|t| t.spray.as_ref())
+        else {
+            continue;
+        };
+        if !bound {
+            pass.set_pipeline(&gpu.pipelines.spray);
+            bound = true;
+        }
+        pass.set_bind_group(0, &slot.bind_group, &[cmd.surface_offset]);
+        pass.set_vertex_buffer(0, sources.slice(..));
+        // Six differently timed puffs per launch point, two triangles each.
+        pass.draw(0..36, 0..*count);
     }
 }
 
@@ -277,20 +316,17 @@ fn draw_bridge_stencils<'a>(
         let Some(tile) = gpu.tiles.get(&cmd.gpu_id) else {
             continue;
         };
-        if tile.bridge_count == 0 {
-            continue;
-        }
-        if let (Some(bv), Some(bi)) = (&tile.bridge_vertices, &tile.bridge_indices) {
+        if let Some((bv, bi, count)) = tile.bridges() {
             pass.set_bind_group(0, &slot_gpu.bind_group, &[offset]);
             pass.set_vertex_buffer(0, bv.slice(..));
             pass.set_index_buffer(bi.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..tile.bridge_count, 0, 0..1);
+            pass.draw_indexed(0..count, 0, 0..1);
         }
     }
 }
 
-fn build_live_env_bg(
-    device: &wgpu::Device,
+fn capture_and_bind(
+    ctx: &mut RenderContext,
     gpu: &super::gpu::WaterPassGpu,
     world: &World,
     slot: maplibre::headless::ViewSlotId,
@@ -301,21 +337,72 @@ fn build_live_env_bg(
         .gpu
         .as_ref()?;
     let target = atmo_gpu.slots.get(&slot).filter(|t| t.active)?;
-    Some(super::gpu::pipeline::create_env_bind_group(
-        device,
-        &gpu.env_layout,
-        &target.uniform_buffer,
-        crate::atmosphere::gpu::UNIFORM_BYTES as u64,
-        &gpu.spectrum.cascade_views,
-        &target.scene_pre_water_view,
-        &target.terrain_depth_view,
-        &atmo_gpu.luts.skyview_view,
-        &atmo_gpu.noise.weather_2d_view,
-        &atmo_gpu.noise.base_3d_view,
-        &gpu.repeat_sampler,
-        &gpu.clamp_sampler,
-        &gpu.depth_sampler,
+    let water = gpu.slots.get(&slot)?;
+    let [prev, _] = target.cloud_history();
+    let clouds = if target.history_valid {
+        prev
+    } else {
+        &gpu.spectrum.dummy_view
+    };
+    // The shared mirror image is overwritten for every eye, even on a cache hit.
+    let mirror = gpu
+        .mirror
+        .as_ref()
+        .zip(water.reflection.as_ref())
+        .and_then(|(mirror, view)| mirror.capture(ctx, world, slot, view))
+        .unwrap_or((&gpu.spectrum.dummy_view, &gpu.dummy_uniform_buf));
+    let environment = super::gpu::environment::Environment {
+        mirror,
+        uniform: &target.uniform_buffer,
+        scene: &target.scene_pre_water_view,
+        terrain: &target.terrain_depth_view,
+        sky: &atmo_gpu.luts.skyview_view,
+        weather: &atmo_gpu.noise.weather_2d_view,
+        noise: &atmo_gpu.noise.base_3d_view,
+        shore: &gpu.shoreline.view,
+        sun: atmo_gpu.sunlight(target),
+        clouds,
+    };
+    Some(water.environment.get(
+        ctx.device,
+        gpu,
+        &environment,
+        target.history_valid.then_some(target.history_write_idx),
     ))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StencilPlan {
+    Absent,
+    Cutout,
+    Bridges,
+    Clear,
+}
+
+impl StencilPlan {
+    fn select(stencil: bool, cutout: bool, bridges: impl FnOnce() -> bool) -> Self {
+        if !stencil {
+            Self::Absent
+        } else if cutout {
+            Self::Cutout
+        } else if bridges() {
+            Self::Bridges
+        } else {
+            Self::Clear
+        }
+    }
+
+    fn ops(self) -> Option<wgpu::Operations<u32>> {
+        let load = match self {
+            Self::Absent => return None,
+            Self::Clear => wgpu::LoadOp::Clear(0),
+            Self::Bridges | Self::Cutout => wgpu::LoadOp::Load,
+        };
+        Some(wgpu::Operations {
+            load,
+            store: wgpu::StoreOp::Store,
+        })
+    }
 }
 
 fn begin_surface_pass<'e>(
@@ -323,8 +410,8 @@ fn begin_surface_pass<'e>(
     render_target: &'e wgpu::TextureView,
     multisampling_texture: Option<&'e Texture>,
     depth_texture: &'e Texture,
+    stencil: StencilPlan,
 ) -> wgpu::RenderPass<'e> {
-    let has_stencil = depth_texture.texture().format().has_stencil_aspect();
     let (view, resolve_target) = match multisampling_texture {
         Some(texture) => (&**texture, Some(render_target)),
         None => (render_target, None),
@@ -347,12 +434,33 @@ fn begin_surface_pass<'e>(
                 load: wgpu::LoadOp::Load,
                 store: wgpu::StoreOp::Store,
             }),
-            stencil_ops: has_stencil.then_some(wgpu::Operations {
-                load: wgpu::LoadOp::Load,
-                store: wgpu::StoreOp::Store,
-            }),
+            stencil_ops: stencil.ops(),
         }),
         timestamp_writes: None,
         occlusion_query_set: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bridge_stencil_is_cleared_even_when_the_prepass_disappears() {
+        let ops = |plan: StencilPlan| plan.ops().map(|o| o.load);
+        let draw = StencilPlan::select(true, false, || true);
+        assert_eq!(draw, StencilPlan::Bridges);
+        assert_eq!(ops(draw), Some(wgpu::LoadOp::Load));
+        assert_eq!(
+            ops(StencilPlan::select(true, false, || false)),
+            Some(wgpu::LoadOp::Clear(0))
+        );
+        for bridges in [true, false] {
+            assert_eq!(
+                ops(StencilPlan::select(true, true, || bridges)),
+                Some(wgpu::LoadOp::Load)
+            );
+            assert_eq!(ops(StencilPlan::select(false, false, || bridges)), None);
+        }
+    }
 }

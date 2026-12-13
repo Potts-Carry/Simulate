@@ -5,6 +5,9 @@ use std::collections::BTreeMap;
 use super::super::mvt::WaterPolygon;
 const CLIP_EPS: f64 = 1.0e-5;
 const SEARCH_M: f32 = 128.0;
+// Retain the vector source's buffered geometry. A beach on the far
+// side of a tile edge still shapes the waves on this side.
+const HALO: f64 = 1.0 / 64.0;
 
 type Edge = [f32; 4];
 type Sample = ([f64; 2], f32);
@@ -15,24 +18,34 @@ fn midpoint([ax, ay]: [f64; 2], [bx, by]: [f64; 2]) -> [f64; 2] {
 
 /// Spatial bins keep small inlets and secondary island edges. Skipping
 /// every nth segment produces gaps on exactly the most detailed coasts.
-pub(super) struct Shore {
+pub(in crate::water) struct Shore {
     bins: BTreeMap<(i32, i32), Vec<Edge>>,
     tile_m: f32,
 }
 
 impl Shore {
-    pub(super) fn new(tile_m: f64, polygons: &[WaterPolygon]) -> Self {
+    pub(in crate::water) fn new(tile_m: f64, polygons: &[WaterPolygon]) -> Self {
+        Self::from_rings(
+            tile_m,
+            polygons.iter().flat_map(|poly| {
+                std::iter::once(&poly.exterior)
+                    .chain(&poly.holes)
+                    .map(|ring| (ring.as_slice(), poly.extent))
+            }),
+        )
+    }
+
+    pub(in crate::water) fn from_rings<'a>(
+        tile_m: f64,
+        rings: impl Iterator<Item = (&'a [[f64; 2]], f64)>,
+    ) -> Self {
         let mut grid = Self {
             bins: BTreeMap::new(),
             tile_m: tile_m as f32,
         };
         let mut raw = Vec::new();
-        for poly in polygons {
-            let inv = 1.0 / poly.extent.max(1.0);
-            collect_ring_segments(&poly.exterior, inv, &mut raw);
-            for hole in &poly.holes {
-                collect_ring_segments(hole, inv, &mut raw);
-            }
+        for (ring, extent) in rings {
+            collect_ring_segments(ring, extent.max(1.0).recip(), &mut raw);
         }
         for [[ax, ay], [bx, by]] in raw {
             let edge = [ax, ay, bx, by].map(|v| v as f32 * grid.tile_m);
@@ -46,7 +59,7 @@ impl Shore {
         grid
     }
 
-    pub(super) fn distance(&self, uv: [f64; 2]) -> f32 {
+    pub(in crate::water) fn distance(&self, uv: [f64; 2]) -> f32 {
         let [x, y] = uv.map(|v| v as f32 * self.tile_m);
         self.bins
             .get(&(cell(x), cell(y)))
@@ -112,7 +125,7 @@ fn cell(p: f32) -> i32 {
     (p / SEARCH_M).floor() as i32
 }
 
-fn collect_ring_segments(ring: &[[f64; 2]], inv: f64, out: &mut Vec<[[f64; 2]; 2]>) {
+pub(super) fn collect_ring_segments(ring: &[[f64; 2]], inv: f64, out: &mut Vec<[[f64; 2]; 2]>) {
     let n = ring.len();
     if n < 2 {
         return;
@@ -122,11 +135,11 @@ fn collect_ring_segments(ring: &[[f64; 2]], inv: f64, out: &mut Vec<[[f64; 2]; 2
         let (Some(&a_raw), Some(&b_raw)) = (ring.get(i), ring.get(j)) else {
             continue;
         };
-        let a = [a_raw[0] * inv, a_raw[1] * inv];
-        let b = [b_raw[0] * inv, b_raw[1] * inv];
-        if let Some([ca, cb]) = clip_segment_to_unit_box(a, b)
+        let a = a_raw.map(|v| v * inv);
+        let b = b_raw.map(|v| v * inv);
+        if let Some([ca @ [ax, ay], cb @ [bx, by]]) = clip_to_buffer(a, b)
             && !is_tile_clip_edge(ca, cb)
-            && (ca[0] - cb[0]).hypot(ca[1] - cb[1]) > 1e-6
+            && (ax - bx).hypot(ay - by) > 1e-6
         {
             out.push([ca, cb]);
         }
@@ -134,18 +147,22 @@ fn collect_ring_segments(ring: &[[f64; 2]], inv: f64, out: &mut Vec<[[f64; 2]; 2
 }
 
 fn is_tile_clip_edge(a: [f64; 2], b: [f64; 2]) -> bool {
-    (a[0] <= CLIP_EPS && b[0] <= CLIP_EPS)
-        || (a[0] >= 1.0 - CLIP_EPS && b[0] >= 1.0 - CLIP_EPS)
-        || (a[1] <= CLIP_EPS && b[1] <= CLIP_EPS)
-        || (a[1] >= 1.0 - CLIP_EPS && b[1] >= 1.0 - CLIP_EPS)
+    a.into_iter()
+        .zip(b)
+        .any(|(x, y)| (x - y).abs() <= CLIP_EPS && (x <= CLIP_EPS || x >= 1.0 - CLIP_EPS))
 }
 
-fn clip_segment_to_unit_box(a: [f64; 2], b: [f64; 2]) -> Option<[[f64; 2]; 2]> {
-    let dx = b[0] - a[0];
-    let dy = b[1] - a[1];
+fn clip_to_buffer([ax, ay]: [f64; 2], [bx, by]: [f64; 2]) -> Option<[[f64; 2]; 2]> {
+    let dx = bx - ax;
+    let dy = by - ay;
     let mut t0 = 0.0_f64;
     let mut t1 = 1.0_f64;
-    for (p, q) in [(-dx, a[0]), (dx, 1.0 - a[0]), (-dy, a[1]), (dy, 1.0 - a[1])] {
+    for (p, q) in [
+        (-dx, ax + HALO),
+        (dx, 1.0 + HALO - ax),
+        (-dy, ay + HALO),
+        (dy, 1.0 + HALO - ay),
+    ] {
         if p.abs() < 1e-12 {
             if q < 0.0 {
                 return None;
@@ -169,10 +186,7 @@ fn clip_segment_to_unit_box(a: [f64; 2], b: [f64; 2]) -> Option<[[f64; 2]; 2]> {
             }
         }
     }
-    Some([
-        [a[0] + t0 * dx, a[1] + t0 * dy],
-        [a[0] + t1 * dx, a[1] + t1 * dy],
-    ])
+    Some([[ax + t0 * dx, ay + t0 * dy], [ax + t1 * dx, ay + t1 * dy]])
 }
 
 /// Distance in metres to the nearest segment in a single spatial bin.
@@ -273,6 +287,32 @@ fn clip_against_box_edge(poly: &[[f64; 2]], edge: u8) -> Vec<[f64; 2]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn buffered_shore_continues_across_a_tile_edge() {
+        // Both sides of the seam see the same headland extending south-west.
+        let segment = [[0.91, 0.46], [1.012, 0.505]];
+        let adjacent = segment.map(|[x, y]| [x - 1.0, y]);
+        let west = Shore::from_rings(4000.0, std::iter::once((segment.as_slice(), 1.0)));
+        let east = Shore::from_rings(4000.0, std::iter::once((adjacent.as_slice(), 1.0)));
+        let left = west.distance([1.0, 0.514]);
+        let right = east.distance([0.0, 0.514]);
+        assert!((40.0..56.0).contains(&left));
+        assert!((left - right).abs() < 0.001);
+    }
+
+    #[test]
+    fn buffered_open_sea_has_no_invented_shore() {
+        let sea = [
+            [-64.0, -64.0],
+            [4160.0, -64.0],
+            [4160.0, 4160.0],
+            [-64.0, 4160.0],
+        ];
+        let shore = Shore::from_rings(4000.0, std::iter::once((sea.as_slice(), 4096.0)));
+        assert_eq!(shore.distance([1.0, 0.5]), SEARCH_M);
+        assert_eq!(shore.distance([0.0, 0.0]), SEARCH_M);
+    }
 
     #[test]
     fn long_triangles_keep_the_surf_at_the_shoreline() {

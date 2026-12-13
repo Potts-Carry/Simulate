@@ -9,7 +9,10 @@ const DEPTH_RESOLVE_1X_SHADER: &str = include_str!("../depth_resolve_1x.wgsl");
 const SKY_TERRAIN_SHADER: &str = concat!(
     include_str!("../uniform.wgsl"),
     include_str!("../surface.wgsl"),
+    include_str!("../sunlight.wgsl"),
     include_str!("../terrain_shadow.wgsl"),
+    include_str!("../../water/shore_domain.wgsl"),
+    include_str!("../terrain_material.wgsl"),
     include_str!("../sky_terrain.wgsl"),
     include_str!("../cloud_field.wgsl")
 );
@@ -21,6 +24,7 @@ pub(crate) struct SkyPassPipelines {
     pub(crate) depth_resolve_ms_pipe: wgpu::RenderPipeline,
     pub(crate) depth_resolve_1x_layout: wgpu::BindGroupLayout,
     pub(crate) depth_resolve_1x_pipe: wgpu::RenderPipeline,
+    pub(crate) empty_coast: wgpu::TextureView,
     pub(crate) sky_layout: wgpu::BindGroupLayout,
     pub(crate) sky_pipe: wgpu::RenderPipeline,
     pub(crate) blit_layout: wgpu::BindGroupLayout,
@@ -81,6 +85,7 @@ impl SkyPassPipelines {
         );
 
         Self {
+            empty_coast: crate::water::empty_coast(device),
             depth_resolve_ms_layout,
             depth_resolve_ms_pipe,
             depth_resolve_1x_layout,
@@ -204,6 +209,7 @@ fn sky_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
         ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
         count: None,
     };
+    let [depth, compare] = super::super::sunlight::layout(11, wgpu::ShaderStages::FRAGMENT);
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("atmo sky terrain"),
         entries: &[
@@ -217,8 +223,12 @@ fn sky_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 },
                 count: None,
             },
+            depth,
+            compare,
             tex_f(1),
             tex_nf(2),
+            tex_f(13),
+            tex_f(14),
             tex_f(3),
             tex_f(4),
             tex_f(5),
@@ -318,4 +328,13 @@ pub(in super::super) fn build_fullscreen_targets<const N: usize>(
         multiview_mask: None,
         cache: None,
     })
+}
+
+#[test]
+fn sky_terrain_shader_validates() -> Result<(), String> {
+    for encoded in [false, true] {
+        let source = format!("const TARGET_ENCODES: bool = {encoded};\n{SKY_TERRAIN_SHADER}");
+        crate::tests::validate_shader(&source)?;
+    }
+    Ok(())
 }

@@ -1,6 +1,8 @@
 //! GPU 3-cascade directional JONSWAP ocean wave spectrum baker (`256m`, `64m`, `8m` cascades).
 
-use std::num::NonZeroU64;
+use std::{cell::Cell, num::NonZeroU64};
+
+use super::WaterWeatherParams;
 
 use bytemuck::{Pod, Zeroable};
 
@@ -8,6 +10,53 @@ const SPECTRUM_SHADER: &str = include_str!("spectrum.wgsl");
 const SPECTRUM_TEX_SIZE: u32 = 128;
 pub(super) const CASCADE_SIZES_M: [f32; 3] = [256.0, 64.0, 8.0];
 const CASCADE_AMP_SCALES: [f32; 3] = [0.42, 0.24, 0.11];
+
+/// The uploaded uniforms can be newer than the images when a view is skipped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct SpectrumKey {
+    inputs: [u32; 4],
+    config_gen: u64,
+}
+
+impl SpectrumKey {
+    fn new(weather: WaterWeatherParams, elapsed_s: f32, config_gen: u64) -> Self {
+        let weather = weather.sanitized();
+        let time = if elapsed_s.is_finite() {
+            elapsed_s
+        } else {
+            0.0
+        };
+        Self {
+            inputs: [
+                time,
+                weather.wind_speed_m_s,
+                weather.wind_from_deg.to_radians(),
+                weather.chop_scale,
+            ]
+            .map(f32::to_bits),
+            config_gen,
+        }
+    }
+}
+
+#[derive(Default)]
+struct Residency {
+    desired: Option<SpectrumKey>,
+    resident: Cell<Option<SpectrumKey>>,
+}
+
+impl Residency {
+    fn stage(&mut self, key: SpectrumKey) -> bool {
+        self.desired.replace(key) != Some(key)
+    }
+
+    fn record(&self, bake: impl FnOnce()) {
+        if self.desired != self.resident.get() {
+            bake();
+            self.resident.set(self.desired);
+        }
+    }
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -27,6 +76,7 @@ pub(crate) struct WaterSpectrumGpu {
     uniform_bufs: [wgpu::Buffer; 3],
     bind_groups: [wgpu::BindGroup; 3],
     pipe: wgpu::RenderPipeline,
+    residency: Residency,
 }
 
 impl Drop for WaterSpectrumGpu {
@@ -62,12 +112,11 @@ impl WaterSpectrumGpu {
                 view_formats: &[],
             })
         };
-        let t0 = make_cascade("water jonswap c0");
-        let t1 = make_cascade("water jonswap c1");
-        let t2 = make_cascade("water jonswap c2");
-        let v0 = t0.create_view(&wgpu::TextureViewDescriptor::default());
-        let v1 = t1.create_view(&wgpu::TextureViewDescriptor::default());
-        let v2 = t2.create_view(&wgpu::TextureViewDescriptor::default());
+        let cascade_textures =
+            ["water jonswap c0", "water jonswap c1", "water jonswap c2"].map(make_cascade);
+        let cascade_views = cascade_textures
+            .each_ref()
+            .map(|tex| tex.create_view(&Default::default()));
 
         let dummy_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("water dummy env"),
@@ -101,40 +150,39 @@ impl WaterSpectrumGpu {
         let dummy_depth_view = dummy_depth_tex.create_view(&wgpu::TextureViewDescriptor::default());
 
         let (layout, pipe) = build_spectrum_pipeline(device);
-        let [u0, u1, u2] = [
-            make_spectrum_uniform_buf(device, "water spec u0"),
-            make_spectrum_uniform_buf(device, "water spec u1"),
-            make_spectrum_uniform_buf(device, "water spec u2"),
-        ];
-        let bind_groups = [
-            make_spectrum_bg(device, &layout, &u0),
-            make_spectrum_bg(device, &layout, &u1),
-            make_spectrum_bg(device, &layout, &u2),
-        ];
+        let uniform_bufs = ["water spec u0", "water spec u1", "water spec u2"]
+            .map(|label| make_spectrum_uniform_buf(device, label));
+        let bind_groups = uniform_bufs
+            .each_ref()
+            .map(|buf| make_spectrum_bg(device, &layout, buf));
 
         Self {
-            cascade_textures: [t0, t1, t2],
-            cascade_views: [v0, v1, v2],
+            cascade_textures,
+            cascade_views,
             dummy_tex,
             dummy_view,
             dummy_depth_tex,
             dummy_depth_view,
-            uniform_bufs: [u0, u1, u2],
+            uniform_bufs,
             bind_groups,
             pipe,
+            residency: Residency::default(),
         }
     }
 
-    /// Uploads current wind/time/chop uniforms for all three wave cascades.
-    pub(super) fn update_uniforms(
-        &self,
+    /// Stage the desired uniforms without claiming that a pass has run.
+    pub(super) fn prepare(
+        &mut self,
         queue: &wgpu::Queue,
-        wind_speed_m_s: f32,
-        wind_from_deg: f32,
+        weather: WaterWeatherParams,
         elapsed_s: f32,
-        chop_scale: f32,
+        config_gen: u64,
     ) {
-        let w_rad = wind_from_deg.to_radians();
+        let key = SpectrumKey::new(weather, elapsed_s, config_gen);
+        if !self.residency.stage(key) {
+            return;
+        }
+        let [elapsed_s, wind_speed_m_s, w_rad, chop_scale] = key.inputs.map(f32::from_bits);
         for (idx, ((buf, &size_m), &amp_scale)) in self
             .uniform_bufs
             .iter()
@@ -152,6 +200,10 @@ impl WaterSpectrumGpu {
 
     /// Renders all 3 seamless JONSWAP wave cascades (`128×128 Rgba16Float`).
     pub(super) fn record_passes(&self, encoder: &mut wgpu::CommandEncoder) {
+        self.residency.record(|| self.bake(encoder));
+    }
+
+    fn bake(&self, encoder: &mut wgpu::CommandEncoder) {
         for (view, bg) in self.cascade_views.iter().zip(self.bind_groups.iter()) {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("water_jonswap_cascade"),
@@ -253,4 +305,66 @@ fn make_spectrum_bg(
             }),
         }],
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_skipped_eye_does_not_publish_a_bake() {
+        let weather = WaterWeatherParams::default();
+        let a = SpectrumKey::new(weather, 2.0, 3);
+        let b = SpectrumKey::new(weather, 2.0_f32.next_up(), 3);
+        let mut cache = Residency::default();
+        let count = Cell::new(0_u32);
+        let bake = || count.set(count.get().wrapping_add(1));
+        cache.record(bake);
+        assert!(cache.stage(a));
+        assert!(!cache.stage(a));
+        assert_eq!(cache.resident.get(), None);
+        cache.record(bake);
+        cache.record(bake);
+        assert_eq!(count.get(), 1);
+        assert!(cache.stage(b));
+        assert!(cache.stage(a));
+        cache.record(bake);
+        assert_eq!(count.get(), 1);
+        for key in [b, a, SpectrumKey::new(weather, 2.0, 4)] {
+            assert!(cache.stage(key));
+            cache.record(bake);
+        }
+        assert_eq!(count.get(), 4);
+    }
+
+    #[test]
+    fn only_sanitized_spectral_inputs_affect_the_key() {
+        let base = WaterWeatherParams::from_metar_surface(9.0, 40.0, 0.1);
+        let key = |w| SpectrumKey::new(w, 5.0, 1);
+        assert_eq!(
+            key(base),
+            key(WaterWeatherParams {
+                cloud_cover: 0.9,
+                turbidity: 0.6,
+                wind_from_deg: 400.0,
+                ..base
+            })
+        );
+        for w in [
+            WaterWeatherParams {
+                wind_speed_m_s: 9.0_f32.next_up(),
+                ..base
+            },
+            WaterWeatherParams {
+                wind_from_deg: 41.0,
+                ..base
+            },
+            WaterWeatherParams {
+                chop_scale: base.chop_scale.next_up(),
+                ..base
+            },
+        ] {
+            assert_ne!(key(base), key(w));
+        }
+    }
 }

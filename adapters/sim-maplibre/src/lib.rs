@@ -13,6 +13,8 @@ mod globe_picker;
 mod google_3dtiles;
 mod hangar_preview;
 mod hybrid_loader;
+mod landcover;
+mod landscape;
 mod pose;
 mod real_styles;
 mod runtime;

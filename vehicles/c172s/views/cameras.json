@@ -72,10 +72,53 @@
     },
     {
       "id": "cockpit_forward",
-      "title": "Cockpit: Forward",
+      "title": "Forward without airframe",
       "fov_y_deg": 45.0,
       "airframe": "hidden",
       "placement": { "kind": "cockpit_look", "yaw_deg": 0.0, "pitch_deg": -3.0 }
+    },
+    {
+      "id": "pilot_eye",
+      "title": "Pilot eye",
+      "fov_y_deg": 65.0,
+      "airframe": "pilot_eye",
+      "placement": { "kind": "cockpit_look", "yaw_deg": 0.0, "pitch_deg": -14.0 }
+    },
+    {
+      "id": "cockpit_panel",
+      "title": "Flight instruments",
+      "fov_y_deg": 34.0,
+      "airframe": "pilot_eye",
+      "placement": {
+        "kind": "cockpit_look",
+        "yaw_deg": 0.0,
+        "pitch_deg": -23.0,
+        "eye_shift_frd_m": [0.08, 0.03, 0.138]
+      }
+    },
+    {
+      "id": "cockpit_wide",
+      "title": "Panel and dual controls",
+      "fov_y_deg": 43.0,
+      "airframe": "pilot_eye",
+      "placement": {
+        "kind": "cockpit_look",
+        "yaw_deg": 0.0,
+        "pitch_deg": -22.0,
+        "eye_shift_frd_m": [-0.24, 0.26, 0.127]
+      }
+    },
+    {
+      "id": "cockpit_rear",
+      "title": "Rear bench",
+      "fov_y_deg": 66.0,
+      "airframe": "pilot_eye",
+      "placement": {
+        "kind": "cockpit_look",
+        "yaw_deg": 180.0,
+        "pitch_deg": -31.0,
+        "eye_shift_frd_m": [-0.484, 0.26, 0.189]
+      }
     },
     {
       "id": "cockpit_left_strut",

@@ -4,6 +4,7 @@ use sim_geo::{BodyEllipsoid, Geodetic};
 
 use super::*;
 
+mod c172s;
 mod livery;
 
 #[test]
@@ -266,7 +267,7 @@ pub(super) fn rest_extremes(asset: &UsdAircraftAsset, suffix: &str) -> (f64, DVe
 }
 
 #[test]
-fn n642sp_flies_bare_gear_on_the_poh_wheel_base_without_moving_the_contact_plane() {
+fn n642sp_uses_the_poh_wheel_base_and_fdm_contact_plane() {
     let base = UsdAircraftAsset::embedded_c172().unwrap();
     let tail = UsdAircraftAsset::embedded_n642sp().unwrap();
     assert!(
@@ -279,12 +280,21 @@ fn n642sp_flies_bare_gear_on_the_poh_wheel_base_without_moving_the_contact_plane
             .iter()
             .any(|p| p.prim_path.ends_with("/WheelFairingLeft"))
     );
-    for wheel in ["/NoseWheel/Tire", "/WheelLeft/Tire", "/WheelRight/Tire"] {
+    // The generic wheel bottoms sit above the S-model BOGEY plane and
+    // differ in height. Keep them intact on the generic traffic stage.
+    let (_, propeller) = rest_extremes(&tail, "/PropellerDisc");
+    for (wheel, original) in [
+        ("/NoseWheel/Tire", -1.235),
+        ("/WheelLeft/Tire", -1.230),
+        ("/WheelRight/Tire", -1.230),
+    ] {
         let (generic, _) = rest_extremes(&base, wheel);
         let (n642sp, _) = rest_extremes(&tail, wheel);
+        assert!((generic - original).abs() < 2e-3, "{wheel}: {generic}");
+        let contact = propeller.z - 51.1811 * 0.0254;
         assert!(
-            (generic - n642sp).abs() < 2e-3,
-            "{wheel}: {generic} vs {n642sp}"
+            (n642sp - contact).abs() < 1e-5,
+            "{wheel}: {contact} vs {n642sp}"
         );
     }
     let (_, nose) = rest_extremes(&tail, "/NoseWheel/Tire");

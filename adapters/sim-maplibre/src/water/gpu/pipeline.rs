@@ -7,6 +7,7 @@ pub(in super::super) struct WaterPipelines {
     pub(in super::super) cutout: Option<wgpu::RenderPipeline>,
     pub(in super::super) surface_cutout: Option<wgpu::RenderPipeline>,
     pub(in super::super) surface_esri: wgpu::RenderPipeline,
+    pub(in super::super) spray: wgpu::RenderPipeline,
 }
 
 fn vertex_layout() -> wgpu::VertexBufferLayout<'static> {
@@ -43,7 +44,7 @@ pub(super) fn build_pipelines(
     });
     let cutout = has_stencil
         .then(|| build_cutout_pipeline(device, cutout_layout, module, depth_format, samples));
-    let surface_cutout = has_stencil.then(|| {
+    let surface = |kind| {
         build_surface_pipeline(
             device,
             surface_layout,
@@ -51,37 +52,15 @@ pub(super) fn build_pipelines(
             format,
             depth_format,
             samples,
-            None,
-            true,
-            wgpu::CompareFunction::Always,
-            wgpu::DepthBiasState::default(),
-            keep_equal_stencil(0x03),
-            "osm water surface cutout",
+            kind,
         )
-    });
-    let surface_esri = build_surface_pipeline(
-        device,
-        surface_layout,
-        module,
-        format,
-        depth_format,
-        samples,
-        Some(wgpu::BlendState::ALPHA_BLENDING),
-        true,
-        wgpu::CompareFunction::GreaterEqual,
-        wgpu::DepthBiasState::default(),
-        if has_stencil {
-            keep_equal_stencil(0x02)
-        } else {
-            wgpu::StencilState::default()
-        },
-        "osm water surface esri",
-    );
+    };
     WaterPipelines {
         bridge_stencil,
         cutout,
-        surface_cutout,
-        surface_esri,
+        surface_cutout: has_stencil.then(|| surface(Surface::Cutout)),
+        surface_esri: surface(Surface::Drape),
+        spray: surface(Surface::Spray),
     }
 }
 
@@ -198,7 +177,13 @@ fn build_cutout_pipeline(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
+#[derive(Clone, Copy, PartialEq)]
+enum Surface {
+    Cutout,
+    Drape,
+    Spray,
+}
+
 fn build_surface_pipeline(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
@@ -206,43 +191,68 @@ fn build_surface_pipeline(
     format: wgpu::TextureFormat,
     depth_format: wgpu::TextureFormat,
     samples: u32,
-    blend: Option<wgpu::BlendState>,
-    depth_write_enabled: bool,
-    depth_compare: wgpu::CompareFunction,
-    bias: wgpu::DepthBiasState,
-    stencil: wgpu::StencilState,
-    label: &str,
+    kind: Surface,
 ) -> wgpu::RenderPipeline {
+    let spray = kind == Surface::Spray;
+    let cutout = kind == Surface::Cutout;
+    let label = match kind {
+        Surface::Cutout => "osm water surface cutout",
+        Surface::Drape => "osm water surface esri",
+        Surface::Spray => "coastal spray",
+    };
+    let vertices = if spray {
+        wgpu::VertexBufferLayout {
+            array_stride: std::mem::size_of::<[f32; 4]>() as u64,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &wgpu::vertex_attr_array![0 => Float32x4],
+        }
+    } else {
+        vertex_layout()
+    };
+    let stencil = if depth_format.has_stencil_aspect() {
+        keep_equal_stencil(if cutout { 0x03 } else { 0x02 })
+    } else {
+        wgpu::StencilState::default()
+    };
+    let compare = if cutout {
+        wgpu::CompareFunction::Always
+    } else {
+        wgpu::CompareFunction::GreaterEqual
+    };
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(label),
         layout: Some(layout),
         vertex: wgpu::VertexState {
             module,
-            entry_point: Some("vs_water"),
+            entry_point: Some(if spray { "vs_spray" } else { "vs_water" }),
             compilation_options: Default::default(),
-            buffers: &[Some(vertex_layout())],
+            buffers: &[Some(vertices)],
         },
         fragment: Some(wgpu::FragmentState {
             module,
-            entry_point: Some("fs_water"),
+            entry_point: Some(match kind {
+                Surface::Spray => "fs_spray",
+                Surface::Cutout => "fs_water_cutout",
+                Surface::Drape => "fs_water",
+            }),
             compilation_options: Default::default(),
             targets: &[Some(wgpu::ColorTargetState {
                 format,
-                blend,
+                blend: (!cutout).then_some(wgpu::BlendState::ALPHA_BLENDING),
                 write_mask: wgpu::ColorWrites::ALL,
             })],
         }),
         primitive: wgpu::PrimitiveState {
             front_face: wgpu::FrontFace::Ccw,
-            cull_mode: Some(wgpu::Face::Back),
+            cull_mode: (!spray).then_some(wgpu::Face::Back),
             ..wgpu::PrimitiveState::default()
         },
         depth_stencil: Some(wgpu::DepthStencilState {
             format: depth_format,
-            depth_write_enabled: Some(depth_write_enabled),
-            depth_compare: Some(depth_compare),
+            depth_write_enabled: Some(!spray),
+            depth_compare: Some(compare),
             stencil,
-            bias,
+            bias: wgpu::DepthBiasState::default(),
         }),
         multisample: wgpu::MultisampleState {
             count: samples,
@@ -251,189 +261,4 @@ fn build_surface_pipeline(
         multiview_mask: None,
         cache: None,
     })
-}
-
-pub(super) fn build_water_samplers(
-    device: &wgpu::Device,
-) -> (wgpu::Sampler, wgpu::Sampler, wgpu::Sampler) {
-    let repeat = device.create_sampler(&wgpu::SamplerDescriptor {
-        label: Some("water repeat linear"),
-        address_mode_u: wgpu::AddressMode::Repeat,
-        address_mode_v: wgpu::AddressMode::Repeat,
-        address_mode_w: wgpu::AddressMode::Repeat,
-        mag_filter: wgpu::FilterMode::Linear,
-        min_filter: wgpu::FilterMode::Linear,
-        mipmap_filter: wgpu::MipmapFilterMode::Linear,
-        ..Default::default()
-    });
-    let clamp = device.create_sampler(&wgpu::SamplerDescriptor {
-        label: Some("water clamp linear"),
-        address_mode_u: wgpu::AddressMode::ClampToEdge,
-        address_mode_v: wgpu::AddressMode::ClampToEdge,
-        mag_filter: wgpu::FilterMode::Linear,
-        min_filter: wgpu::FilterMode::Linear,
-        mipmap_filter: wgpu::MipmapFilterMode::Nearest,
-        ..Default::default()
-    });
-    let depth = device.create_sampler(&wgpu::SamplerDescriptor {
-        label: Some("water depth nearest"),
-        address_mode_u: wgpu::AddressMode::ClampToEdge,
-        address_mode_v: wgpu::AddressMode::ClampToEdge,
-        mag_filter: wgpu::FilterMode::Nearest,
-        min_filter: wgpu::FilterMode::Nearest,
-        mipmap_filter: wgpu::MipmapFilterMode::Nearest,
-        ..Default::default()
-    });
-    (repeat, clamp, depth)
-}
-
-pub(super) fn env_bind_group_layout(
-    device: &wgpu::Device,
-    atmo_uniform_bytes: u64,
-) -> wgpu::BindGroupLayout {
-    use std::num::NonZeroU64;
-    let tex = |binding, filterable| wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Texture {
-            sample_type: wgpu::TextureSampleType::Float { filterable },
-            view_dimension: if binding == 11 {
-                wgpu::TextureViewDimension::D3
-            } else {
-                wgpu::TextureViewDimension::D2
-            },
-            multisampled: false,
-        },
-        count: None,
-    };
-    let samp = |binding, ty| wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Sampler(ty),
-        count: None,
-    };
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("osm water env"),
-        entries: &[
-            wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: NonZeroU64::new(atmo_uniform_bytes),
-                },
-                count: None,
-            },
-            tex(1, true),
-            tex(2, true),
-            tex(3, true),
-            tex(4, true),
-            tex(5, false),
-            tex(6, true),
-            tex(7, true),
-            samp(8, wgpu::SamplerBindingType::Filtering),
-            samp(9, wgpu::SamplerBindingType::Filtering),
-            samp(10, wgpu::SamplerBindingType::NonFiltering),
-            tex(11, true),
-        ],
-    })
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(in super::super) fn create_env_bind_group(
-    device: &wgpu::Device,
-    layout: &wgpu::BindGroupLayout,
-    atmo_uniform_buf: &wgpu::Buffer,
-    atmo_uniform_bytes: u64,
-    cascades: &[wgpu::TextureView; 3],
-    scene_pre_water: &wgpu::TextureView,
-    terrain_depth: &wgpu::TextureView,
-    skyview_lut: &wgpu::TextureView,
-    weather_2d: &wgpu::TextureView,
-    base_3d: &wgpu::TextureView,
-    repeat_sampler: &wgpu::Sampler,
-    clamp_sampler: &wgpu::Sampler,
-    depth_sampler: &wgpu::Sampler,
-) -> wgpu::BindGroup {
-    use std::num::NonZeroU64;
-    let [c0, c1, c2] = cascades;
-    device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("osm water env bg"),
-        layout,
-        entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                    buffer: atmo_uniform_buf,
-                    offset: 0,
-                    size: NonZeroU64::new(atmo_uniform_bytes),
-                }),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::TextureView(c0),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: wgpu::BindingResource::TextureView(c1),
-            },
-            wgpu::BindGroupEntry {
-                binding: 3,
-                resource: wgpu::BindingResource::TextureView(c2),
-            },
-            wgpu::BindGroupEntry {
-                binding: 4,
-                resource: wgpu::BindingResource::TextureView(scene_pre_water),
-            },
-            wgpu::BindGroupEntry {
-                binding: 5,
-                resource: wgpu::BindingResource::TextureView(terrain_depth),
-            },
-            wgpu::BindGroupEntry {
-                binding: 6,
-                resource: wgpu::BindingResource::TextureView(skyview_lut),
-            },
-            wgpu::BindGroupEntry {
-                binding: 7,
-                resource: wgpu::BindingResource::TextureView(weather_2d),
-            },
-            wgpu::BindGroupEntry {
-                binding: 8,
-                resource: wgpu::BindingResource::Sampler(repeat_sampler),
-            },
-            wgpu::BindGroupEntry {
-                binding: 9,
-                resource: wgpu::BindingResource::Sampler(clamp_sampler),
-            },
-            wgpu::BindGroupEntry {
-                binding: 10,
-                resource: wgpu::BindingResource::Sampler(depth_sampler),
-            },
-            wgpu::BindGroupEntry {
-                binding: 11,
-                resource: wgpu::BindingResource::TextureView(base_3d),
-            },
-        ],
-    })
-}
-
-/// Complete the fallback bind group on views without an active sky pass.
-pub(super) fn empty_cloud_volume(device: &wgpu::Device) -> wgpu::TextureView {
-    device
-        .create_texture(&wgpu::TextureDescriptor {
-            label: Some("water fallback cloud volume"),
-            size: wgpu::Extent3d {
-                width: 1,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D3,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        })
-        .create_view(&wgpu::TextureViewDescriptor::default())
 }

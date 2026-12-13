@@ -115,18 +115,18 @@ fn assert_wheels_on_the_ground(
     );
 }
 
-/// Red while the drawn N642SP's gear, fitted with its propeller disc on the sourced
-/// landmarks, stands 1.2 in aft of its POH stations (the disc 2.1 in forward): its nose
-/// wheel 2.9 cm aft of the flight model's `NOSE` and its mains 4.5 cm aft of
-/// `LEFT_MAIN`/`RIGHT_MAIN` (the flight model's mains at FS 57.6 against the POH's 58.2),
-/// 0.8 cm outboard, and the wheels 1.0 to 1.5 cm above the ground.
+/// The S model's shared landing gear meets its BOGEY contacts after settling.
 #[test]
-#[ignore = "red: C172 fitted gear 1.2 in aft of its POH stations (mesh propeller 2.1 in forward)"]
-fn c172_wheels_meet_the_fdm_gear_red_while_the_fit_leaves_the_gear_1_in_aft() {
-    let asset = UsdAircraftAsset::embedded_n642sp().unwrap();
+fn c172s_wheels_meet_the_fdm_gear() -> Result<(), Box<dyn std::error::Error>> {
     let fdm = include_str!("../../../../../vehicles/c172s/fdm/c172s.xml");
-    let offsets = wheel_offsets(FreeFlightVehicle::JsbsimC172, fdm, &asset);
-    assert_wheels_on_the_ground("C172", (&offsets.0, offsets.1));
+    for (tail, asset) in [
+        ("N642SP", UsdAircraftAsset::embedded_n642sp()?),
+        ("N172SP", UsdAircraftAsset::embedded_c172s_n172sp()?),
+    ] {
+        let offsets = wheel_offsets(FreeFlightVehicle::JsbsimC172, fdm, &asset);
+        assert_wheels_on_the_ground(tail, (&offsets.0, offsets.1));
+    }
+    Ok(())
 }
 
 /// The P-38G's wheels, placed by its AN 01-75F-2 landmarks, stand on its flight model's

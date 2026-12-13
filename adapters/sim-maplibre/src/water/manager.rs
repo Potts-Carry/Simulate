@@ -1,14 +1,19 @@
 //! Async OpenFreeMap / OpenMapTiles `water` MVT streaming, LRU caching, and frame tile selection.
 
+#[cfg(test)]
+mod tests;
 mod transport;
 pub(super) use transport::water_radius_m;
 
-use std::collections::{BTreeMap, VecDeque};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    sync::Arc,
+};
 
 use sim_geo::Geodetic;
 use tracing::debug;
 
-use crate::SharedMapRuntime;
+use crate::{SharedMapRuntime, landcover::TileSet};
 
 use super::{
     OsmWaterMask, SlotWaterFrame,
@@ -27,6 +32,7 @@ const MAX_UPLOADS_PER_FRAME: usize = 8;
 
 pub(crate) struct WaterGpuSyncBatch {
     pub(crate) clear: bool,
+    pub(crate) generation: u64,
     pub(crate) evictions: Vec<u64>,
     pub(crate) uploads: Vec<(u64, DecodedWaterTile)>,
     pub(crate) drawn: Vec<DrawnWaterTile>,
@@ -47,6 +53,7 @@ enum TileState {
         gpu_ready: bool,
         anchor_geo: Geodetic,
         patches: Vec<WaterPatch>,
+        surfaces: Box<[u16]>,
         last_used_frame: u64,
     },
     Empty {
@@ -67,6 +74,7 @@ pub(crate) struct OsmWaterManager {
     frame_counter: u64,
     tiles: BTreeMap<(u32, u32), TileState>,
     mask: OsmWaterMask,
+    pub(crate) land_cover: TileSet,
     in_flight: usize,
     channel: EventChannel,
     drawn: Vec<DrawnWaterTile>,
@@ -86,6 +94,7 @@ impl OsmWaterManager {
             frame_counter: 0,
             tiles: BTreeMap::new(),
             mask: OsmWaterMask::default(),
+            land_cover: BTreeMap::new(),
             in_flight: 0,
             channel: EventChannel::new(),
             drawn: Vec::new(),
@@ -104,6 +113,7 @@ impl OsmWaterManager {
         self.tile_url_template = None;
         self.tilejson_requested = false;
         self.tiles.clear();
+        self.land_cover.clear();
         self.mask = OsmWaterMask::default();
         self.in_flight = 0;
         self.drawn.clear();
@@ -114,6 +124,30 @@ impl OsmWaterManager {
 
     pub(crate) fn mask(&self) -> &OsmWaterMask {
         &self.mask
+    }
+
+    /// Select the mesh patch that owns the local reflection point.
+    pub(super) fn surface_at<'a>(
+        &self,
+        drawn: &'a [DrawnWaterTile],
+        lat: f64,
+        lon: f64,
+    ) -> Option<&'a DrawnWaterTile> {
+        let (key, cell) = self.mask.nearest_surface(lat, lon)?;
+        let TileState::Resident {
+            gpu_id,
+            patches,
+            surfaces,
+            ..
+        } = self.tiles.get(&key)?
+        else {
+            return None;
+        };
+        let index = surfaces.get(cell).copied().unwrap_or_default();
+        let patch = patches.get(usize::from(index))?;
+        drawn
+            .iter()
+            .find(|d| d.gpu_id == *gpu_id && d.patch.start == patch.start)
     }
 
     pub(crate) fn has_pending_work(&self) -> bool {
@@ -147,6 +181,7 @@ impl OsmWaterManager {
                     anchor_geo,
                     patches,
                     last_used_frame,
+                    ..
                 }) => {
                     *last_used_frame = self.frame_counter;
                     if *gpu_ready {
@@ -231,7 +266,7 @@ impl OsmWaterManager {
         }
     }
 
-    pub(crate) fn take_gpu_sync(&mut self) -> WaterGpuSyncBatch {
+    pub(crate) fn take_gpu_sync(&mut self, draw_water: bool) -> WaterGpuSyncBatch {
         let budget = MAX_UPLOADS_PER_FRAME.min(self.pending_uploads.len());
         let mut uploads = Vec::with_capacity(budget);
         for _ in 0..budget {
@@ -245,9 +280,14 @@ impl OsmWaterManager {
         }
         WaterGpuSyncBatch {
             clear: std::mem::take(&mut self.pending_clear),
+            generation: self.generation,
             evictions: std::mem::take(&mut self.pending_evictions),
             uploads,
-            drawn: self.drawn.clone(),
+            drawn: if draw_water {
+                self.drawn.clone()
+            } else {
+                Vec::new()
+            },
         }
     }
 
@@ -275,6 +315,7 @@ impl OsmWaterManager {
                         y,
                         decoded,
                         raw_mask,
+                        land_cover,
                         failed,
                     } = *payload;
                     self.in_flight = self.in_flight.saturating_sub(1);
@@ -287,21 +328,12 @@ impl OsmWaterManager {
                         );
                         continue;
                     }
+                    if let Some(cover) = land_cover {
+                        self.land_cover.insert((x, y), Arc::new(cover));
+                    }
                     self.mask.insert_tile(WATER_TILE_ZOOM, x, y, raw_mask);
-                    if let Some(mut tile) = decoded {
-                        let gpu_id = self.next_gpu_id;
-                        self.next_gpu_id = self.next_gpu_id.wrapping_add(1);
-                        self.tiles.insert(
-                            (x, y),
-                            TileState::Resident {
-                                gpu_id,
-                                gpu_ready: false,
-                                anchor_geo: tile.anchor_geo,
-                                patches: std::mem::take(&mut tile.patches),
-                                last_used_frame: self.frame_counter,
-                            },
-                        );
-                        self.pending_uploads.push_back(((x, y), gpu_id, tile));
+                    if let Some(tile) = decoded {
+                        self.queue_upload((x, y), tile);
                     } else {
                         self.tiles.insert(
                             (x, y),
@@ -314,6 +346,23 @@ impl OsmWaterManager {
                 _ => {}
             }
         }
+    }
+
+    fn queue_upload(&mut self, key: (u32, u32), mut tile: DecodedWaterTile) {
+        let gpu_id = self.next_gpu_id;
+        self.next_gpu_id = self.next_gpu_id.wrapping_add(1);
+        self.tiles.insert(
+            key,
+            TileState::Resident {
+                gpu_id,
+                gpu_ready: false,
+                anchor_geo: tile.anchor_geo,
+                patches: std::mem::take(&mut tile.patches),
+                surfaces: std::mem::take(&mut tile.surfaces),
+                last_used_frame: self.frame_counter,
+            },
+        );
+        self.pending_uploads.push_back((key, gpu_id, tile));
     }
 
     fn evict_lru(&mut self) {
@@ -342,6 +391,7 @@ impl OsmWaterManager {
         for &(_, key) in candidates.iter().take(to_evict) {
             if let Some(removed) = self.tiles.remove(&key) {
                 self.mask.remove_tile(WATER_TILE_ZOOM, key.0, key.1);
+                self.land_cover.remove(&key);
                 if let TileState::Resident { gpu_id, .. } = removed {
                     self.pending_evictions.push(gpu_id);
                 }

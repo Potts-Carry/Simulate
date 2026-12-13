@@ -55,6 +55,15 @@ fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32) -> f32 {
     return (group + growth) * select(1.0, 0.70, flat) + bias - profile;
 }
 
+// Inner, cloud-free fraction of the radius of maximum winds. Mirrors
+// TropicalCyclone::eye_coverage in the weather model.
+const CLEAR_EYE: f32 = 0.48;
+
+// Sample in coordinates that follow the rotating feature.
+fn undo_rotation(offset: vec2<f32>, angle: f32) -> vec2<f32> {
+    return offset * cos(angle) + vec2<f32>(offset.y, -offset.x) * sin(angle);
+}
+
 // Rotating eyewall tilted outwards with height. A double spiral winds in
 // toward the moving centre, breaking into individual cells in the outer bands.
 fn cyclone_shape(p: vec3<f32>, height: f32) -> vec2<f32> {
@@ -62,42 +71,77 @@ fn cyclone_shape(p: vec3<f32>, height: f32) -> vec2<f32> {
     let storm = u_atmo.field.vortex;
     let offset = p.xy - eye.xy;
     let r = length(offset);
-    let h = height / max(storm.x, 1.0);
+    let h = (height - storm.w) / max(storm.x - storm.w, 1.0);
     let x = r / eye.z;
-    if (h < 0.0 || h > 1.0 || x < 0.43 || r > eye.w) {
+    if (h < 0.0 || h > 1.0 || x < CLEAR_EYE || r > eye.w) {
         return vec2<f32>(-1.0, 0.0);
     }
-    let rotation = storm.z * u_atmo.field.cyclone_flow.w / eye.z * u_atmo.observer_and_time.z;
-    let angle = rotation / max(1.0, x * x) + storm.z * h * 0.28;
-    let cs = cos(angle);
-    let sn = sin(angle);
-    let q = vec3<f32>(dot(offset, vec2<f32>(cs, sn)), dot(offset, vec2<f32>(-sn, cs)), height * 0.63);
+    let peak_spin = storm.z * u_atmo.field.cyclone_flow.w / eye.z;
+    let pattern_spin = 0.18 * peak_spin;
+    // The spiral is a long-lived pattern. Individual towers travel
+    // through it with the faster core winds. Rotating the pattern by
+    // the local angular velocity would wind it ever tighter with time.
+    let angle = pattern_spin * u_atmo.observer_and_time.z + storm.z * h * 0.28;
+    let q = vec3<f32>(undo_rotation(offset, angle), height * 0.63);
     // Shear and moisture vary across the circulation. Perturb entire
     // columns so the gaps in the outer cloud shield persist at altitude.
     let humidity = cloud_noise(vec3<f32>(q.xy, q.z * 0.18) / 65536.0);
     let moisture = dot(humidity.rg - vec2<f32>(0.34, 0.48), vec2<f32>(0.82, 0.50));
-    let n = cloud_noise((q + 1250.0 * humidity.gba) / 16384.0);
-    let billows = cloud_noise((q + 540.0 * n.gba) / 4096.0);
-    let swirl = (atan2(offset.y, offset.x) - angle) * storm.z + 3.25 * log(max(0.5, x));
-    let bend = (n.r - 0.32) * 1.62 + 0.49 * sin(swirl - 0.8) + 1.78 * moisture;
-    let phase = 2.0 * swirl + bend;
-    let bands = 0.5 + 0.5 * sin(phase);
-    let streamers = 0.5 + 0.5 * sin(phase * 3.0 + n.b * 1.6);
-    let rim = 0.67 + 0.53 * h * h + 0.21 * (n.g - 0.5) + 0.064 * sin(5.0 * swirl) - 0.19 * moisture;
-    let wall = smoothstep(rim - 0.12, rim + 0.10, x) * (1.0 - smoothstep(1.25, 2.36, x));
-    let outer = (1.0 - smoothstep(0.54 * eye.w, eye.w, r)) * smoothstep(1.0, 1.65, x);
-    // Lower the tops between rainbands and taper the cloud shield before
-    // the edge of the weather model. No hard, circular wall at the cutoff.
-    let top = 0.56 + 0.41 * max(wall, bands * (1.0 - 0.30 * r / eye.w)) + 0.14 * (n.b - 0.46);
-    let cap = 1.0 - smoothstep(top - 0.23, top + 0.06, h);
+    // Trade one generation of cells for the next over three minutes.
+    // A smooth cross-fade bounds differential rotation at every radius.
+    let lifetime = 180.0;
+    let age = fract(u_atmo.observer_and_time.z / lifetime + vec2<f32>(0.5, 0.0)) - 0.5;
+    let drift = age * lifetime * (peak_spin / max(1.0, x * x) - pattern_spin);
+    let a = vec3<f32>(undo_rotation(q.xy, drift.x), q.z);
+    let b = vec3<f32>(undo_rotation(q.xy, drift.y), q.z);
+    let weight = smoothstep(0.0, 0.5, abs(age.x));
+    let offset_n = 1950.0 * humidity.gba;
+    let n = mix(cloud_noise((a + offset_n) / 20480.0), cloud_noise((b + offset_n) / 20480.0), weight);
+    let offset_b = 540.0 * n.gba;
+    let billows = mix(cloud_noise((a + offset_b) / 4096.0), cloud_noise((b + offset_b) / 4096.0), weight);
+    // Keep angular harmonics integral across the atan2 branch cut.
+    let theta = (atan2(offset.y, offset.x) - angle) * storm.z;
+    let spiral = theta + 3.4 * log(max(0.5, x));
+    let shear = sin(theta + 0.55) + 0.41 * cos(2.0 * theta + 1.45);
+    let humid = moisture + 0.13 * shear;
+    let warp = (n.r - 0.32) * 1.39 + 1.26 * moisture;
+    let phase = spiral + 0.23 * sin(theta - 0.5) + warp;
+    let primary = smoothstep(-0.23, 0.96, sin(phase));
+    let secondary = smoothstep(0.08, 0.93, -sin(phase + 0.72 * sin(spiral)));
+    let inflow = 0.5 + 0.5 * sin(spiral * 5.0 + 2.74 * moisture + 0.66 * n.g);
+    let bands = max(primary, 0.77 * secondary) * (0.81 + 0.25 * inflow);
+    let rim = 0.65 + 0.39 * h * h + 0.26 * (n.g - 0.5) + 0.066 * sin(5.0 * spiral) - 0.23 * humid;
+    let wall_width = 0.5 * humid + 0.23 * primary + 0.094 * sin(3.0 * spiral + warp);
+    let wall = smoothstep(rim - 0.12, rim + 0.10, x) * (1.0 - smoothstep(1.15, 1.87, x - wall_width));
+    let radius = r / eye.w;
+    let outer = smoothstep(1.0, 1.59, x) * (1.0 - smoothstep(0.43, 1.02, radius));
+    // Strong ascent in the eyewall and at the heads of feeder bands.
+    // Leave dry slots under the spreading upper outflow.
+    let lift = max(wall, bands * (1.0 - 0.56 * radius));
+    let top = 0.49 + 0.44 * lift + 0.22 * (n.b - 0.46) + 0.29 * humid;
+    let cap = 1.0 - smoothstep(top - 0.26, top + 0.05, h);
     let profile = smoothstep(0.0, 0.045, h) * cap;
-    let cores = 0.57 * wall + outer * (0.06 + 0.43 * bands * bands + 0.15 * streamers + 0.40 * moisture);
-    let texture_term = dot(n.rgb - vec3<f32>(0.32, 0.46, 0.46), vec3<f32>(0.23, 0.23, 0.13))
+    let cores = (0.65 + 0.21 * humid) * wall + outer * (0.62 * bands + 0.61 * moisture + 0.08 * shear);
+    let texture_term = dot(n.rgb - vec3<f32>(0.32, 0.46, 0.46), vec3<f32>(0.24, 0.23, 0.13))
         + 0.24 * (billows.g - 0.47) + 0.14 * (billows.b - 0.47);
     let boundary = 0.65 * (1.0 - smoothstep(rim - 0.17, rim, x))
-        + 0.38 * smoothstep(0.76 * eye.w, eye.w, r) + 0.36 * smoothstep(0.94, 1.0, h)
-        + 0.062 * (1.0 - bands) * (1.0 - wall);
-    return vec2<f32>(cores * profile + texture_term - 0.25 - boundary, h);
+        + 0.38 * smoothstep(0.81, 1.0, radius) + 0.36 * smoothstep(0.94, 1.0, h)
+        + 0.26 * (1.0 - bands) * (1.0 - wall);
+    var shape = cores * profile + texture_term - 0.27 - boundary
+        - 0.62 * (1.0 - smoothstep(CLEAR_EYE, 0.62, x));
+    if (x > 1.05 && h > 0.61) {
+        // Thin ice fans out from tower tops. Stretch noise along the
+        // circulation, retaining some separate filaments beyond the main shield.
+        let arm = theta + 2.67 * log(x) + 0.23 + 0.74 * moisture + 0.38 * sin(spiral + 1.3);
+        let streak = cloud_noise(vec3<f32>(sin(arm), cos(arm), x * 0.25 + h) * vec3<f32>(0.92, 0.92, 0.32));
+        let level = 0.95 - 0.19 * radius + 0.20 * humid + 0.075 * (streak.r - 0.39);
+        let veil = smoothstep(0.61, 0.71, h) * (1.0 - smoothstep(level - 0.08, level + 0.07, h));
+        let apron = (1.0 - smoothstep(0.43, 1.01, radius)) * smoothstep(1.05, 1.74, x);
+        let wisps = 0.087 + 0.25 * sin(arm) + 0.43 * streak.r + 0.30 * streak.g
+            + 0.32 * humid + 0.135 * sin(4.0 * arm + warp) + 0.12 * shear;
+        shape = max(shape, veil * apron * wisps + texture_term * 0.34 - 0.42);
+    }
+    return vec2<f32>(shape, h);
 }
 
 fn tower_shape(p: vec3<f32>, height: f32, cell: Cell) -> vec2<f32> {
@@ -142,9 +186,10 @@ fn field_shadow(p: vec3<f32>, direction: vec3<f32>) -> f32 {
             optical += 1.65 * smoothstep(-0.057, 0.115, density);
         }
     }
-    if (u_atmo.field.vortex.w > 0.5) {
+    if (u_atmo.field.vortex.x > 0.0) {
         for (var j = 0u; j < 3u; j++) {
-            let z = (0.17 + 0.28 * f32(j)) * u_atmo.field.vortex.x;
+            let storm = u_atmo.field.vortex;
+            let z = mix(storm.w, storm.x, 0.17 + 0.28 * f32(j));
             if (z <= h0) { continue; }
             let pos = p + direction * ((z - h0) / slope);
             optical += 2.0 * smoothstep(-0.12, 0.08, cyclone_shape(pos, z).x);

@@ -16,7 +16,6 @@ use glam::{DMat4, Mat4, Vec3};
 use super::{
     PartRole, PbrMaterial, SurfaceDetail, UsdAircraftAsset, UsdMeshPart, UsdMeshVertex, controls,
 };
-use sim_indicate::{FaceTable, PanelDials, Typeface};
 
 use crate::MapAdapterError;
 
@@ -121,39 +120,18 @@ impl UsdAircraftAsset {
                 indices: prim.indices,
             })
             .collect();
-        let pack = sim_p38g::p38g_instrument_pack();
-        let dials = pack.as_ref().map_or_else(PanelDials::default, |pack| {
-            let (dials, refused) = PanelDials::from_pack(pack, &[]);
-            for err in refused {
-                tracing::warn!(error = %err, "P-38G instrument has no dial");
-            }
-            dials
+        let atlas = sim_p38g::p38g_instrument_pack().and_then(|pack| {
+            let plates = sim_p38g::p38g_placards()
+                .into_iter()
+                .map(|p| {
+                    (
+                        format!("/P38g/CockpitInterior/Placards/{}", p.name),
+                        p.text.to_owned(),
+                    )
+                })
+                .collect();
+            super::dials::attach_pack(&mut parts, &pack, plates)
         });
-        // The faces the pack pins, verified, then parsed in place.
-        let typefaces = pack
-            .as_ref()
-            .map_or_else(|| Ok(Vec::new()), sim_pack::resolve_typefaces);
-        let typefaces = typefaces.unwrap_or_else(|err| {
-            tracing::warn!(error = %err, "P-38G dials fall back to the reference face");
-            Vec::new()
-        });
-        let parsed: Vec<(&str, Typeface<'_>)> = typefaces
-            .iter()
-            .filter_map(|pack| {
-                let face = Typeface::parse(pack.typeface_face()?).ok()?;
-                Some((pack.manifest().id.as_str(), face))
-            })
-            .collect();
-        let faces = dials.lettering().faces(&parsed).unwrap_or_else(|err| {
-            tracing::warn!(error = %err, "P-38G dials fall back to the reference face");
-            Vec::new()
-        });
-        let face = pack
-            .as_ref()
-            .and_then(|pack| pack.typefaces.first())
-            .map(|pin| pin.id.as_str());
-        let placards = p38_placards(face, &dials);
-        let atlas = super::dials::attach(&mut parts, &dials, &FaceTable::new(&faces), &placards);
         let mut asset = assemble("p38g", parts)?;
         asset.display_atlas = atlas.map(Arc::new);
         asset.uv_flood_lamp_m =
@@ -166,26 +144,6 @@ impl UsdAircraftAsset {
     /// four landing legs with footpads (origin on the footpad contact plane).
     pub fn lunar_lander() -> Result<Self, MapAdapterError> {
         assemble("lunar_lander", lunar_lander::parts())
-    }
-}
-
-/// The P-38G's placards, lettered in `face` (the pack's first pinned
-/// typeface) in its unstyled slot.
-fn p38_placards(face: Option<&str>, dials: &PanelDials) -> super::dials::Placards {
-    let slot = face
-        .and_then(|face| dials.lettering().plain_slot(face))
-        .unwrap_or_default();
-    super::dials::Placards {
-        plates: sim_p38g::p38g_placards()
-            .into_iter()
-            .map(|p| {
-                (
-                    format!("/P38g/CockpitInterior/Placards/{}", p.name),
-                    p.text.to_owned(),
-                )
-            })
-            .collect(),
-        slot,
     }
 }
 

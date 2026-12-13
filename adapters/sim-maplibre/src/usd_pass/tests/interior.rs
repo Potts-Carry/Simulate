@@ -165,3 +165,57 @@ fn exterior_windshield_filter_includes_canopy_glazing_and_excludes_panel_cover_g
         "traffic aircraft glass must not receive ownship cockpit rain"
     );
 }
+
+// The water capture draws the opaque ownship shadow commands with a
+// double-sided pipeline. Interior camera culling must leave every exterior.
+#[test]
+fn c172_mirror_keeps_the_complete_opaque_exterior_from_cockpit_and_close_chase()
+-> Result<(), Box<dyn std::error::Error>> {
+    let stamp = stamp_looking_north_at(&Geodetic::from_degrees(40.69, -74.17, 2.0));
+    for aircraft in [
+        UsdAircraftAsset::embedded_c172s_n172sp()?,
+        UsdAircraftAsset::embedded_n642sp()?,
+    ] {
+        let lib = library(aircraft);
+        let (_, asset) = lib.asset_for(true).ok_or("missing ownship")?;
+        let exterior = |role, forward_m: f64| {
+            let view = AircraftSlotView {
+                stamp: &stamp,
+                sun_enu: DVec3::Z,
+                daylight: 1.0,
+                ownship_role: role,
+                slot: slot(0),
+                shutter_s: UsdAircraftAsset::DISPLAY_SHUTTER_S,
+                hide_cockpit_controls: true,
+            };
+            let target = Geodetic::from_degrees(
+                stamp.anchor.lat_deg + (forward_m / stamp.render_body.radius_meters).to_degrees(),
+                stamp.anchor.lon_deg,
+                1.6,
+            );
+            let own = [aircraft_at(&target, true)];
+            pack_slot_draws(&lib, &own, None, &view)
+                .into_iter()
+                .filter(|d| d.casts_shadow)
+                .filter_map(|d| {
+                    let part = asset.parts().get(d.part_index)?;
+                    (!part.role.is_cabin()
+                        && part.role != PartRole::PilotFigure
+                        && !part.indices.is_empty())
+                    .then_some((d.part_index, part.role))
+                })
+                .collect::<std::collections::BTreeMap<_, _>>()
+        };
+        let chase = exterior(SlotCameraRole::External, 4.0);
+        for role in [
+            PartRole::CabinExterior,
+            PartRole::WingStructure,
+            PartRole::NoseCowling,
+        ] {
+            assert!(chase.values().any(|&v| v == role), "missing {role:?}");
+        }
+        assert_eq!(exterior(SlotCameraRole::CockpitInterior, 0.0), chase);
+        assert_eq!(exterior(SlotCameraRole::PilotEye, 0.0), chase);
+    }
+    Ok(())
+}

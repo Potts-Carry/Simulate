@@ -1,6 +1,8 @@
 //! Shared GPU resources, per-slot HDR/depth/cloud/bloom attachments, and prepare stage
 //! for the Hillaire atmosphere, volumetric clouds, and unified post-processing passes.
 
+mod bindings;
+
 use std::collections::BTreeMap;
 
 use bytemuck::{Pod, Zeroable};
@@ -18,7 +20,7 @@ use super::{
 };
 use crate::clip_from_anchor_enu;
 
-pub(crate) const UNIFORM_BYTES: usize = 608;
+pub(crate) const UNIFORM_BYTES: usize = 624;
 const BLOOM_LEVELS: usize = 5;
 /// Cloud depth in kilometres and short-lived emission, one half float each.
 pub(super) const CLOUD_DEPTH_FLASH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
@@ -38,6 +40,7 @@ pub(crate) struct AtmosphereUniformGpu {
     pub(crate) viewport_and_flags: [f32; 4],
     pub(crate) cam_vel_and_quality: [f32; 4],
     pub(super) field: CloudFieldGpu,
+    pub(super) surface_grid: [f32; 4],
 }
 
 const _: () = assert!(std::mem::size_of::<AtmosphereUniformGpu>() == UNIFORM_BYTES);
@@ -66,10 +69,12 @@ pub(crate) struct SlotAtmosphereTargets {
     pub(crate) hdr_scene_view: wgpu::TextureView,
     pub(crate) bloom_mips: [wgpu::Texture; BLOOM_LEVELS],
     pub(crate) bloom_views: [wgpu::TextureView; BLOOM_LEVELS],
-    pub(crate) bloom_sizes: [[u32; 2]; BLOOM_LEVELS],
+    pub(crate) bindings: bindings::SlotBindings,
     pub(crate) active: bool,
+    pub(crate) local_shadows: Option<super::sunlight::SunMap>,
+    pub(crate) has_casters: bool,
     pub(crate) weather: AtmosphereWeatherParams,
-    pub(crate) planet_radius_m: f32,
+    pub(super) sky_inputs: super::luts::SkyInputs,
 }
 
 impl Drop for SlotAtmosphereTargets {
@@ -121,7 +126,7 @@ impl SlotAtmosphereTargets {
         let (hist_0, hist_0_view) = hdr("atmo clouds hist 0", cloud_px);
         let (hist_1, hist_1_view) = hdr("atmo clouds hist 1", cloud_px);
         let (hdr_scene, hdr_scene_view) = hdr("atmo hdr scene", size_px);
-        let (bloom_sizes, bloom_mips, bloom_views) = make_bloom_chain(device, half_px);
+        let (bloom_mips, bloom_views) = make_bloom_chain(device, half_px);
 
         Self {
             size_px: [w, h],
@@ -146,10 +151,12 @@ impl SlotAtmosphereTargets {
             hdr_scene_view,
             bloom_mips,
             bloom_views,
-            bloom_sizes,
+            bindings: Default::default(),
             active: false,
+            local_shadows: None,
+            has_casters: false,
             weather: AtmosphereWeatherParams::default(),
-            planet_radius_m: 6_371_000.0,
+            sky_inputs: Default::default(),
         }
     }
 }
@@ -180,7 +187,6 @@ fn make_bloom_chain(
     device: &wgpu::Device,
     half_px: [u32; 2],
 ) -> (
-    [[u32; 2]; BLOOM_LEVELS],
     [wgpu::Texture; BLOOM_LEVELS],
     [wgpu::TextureView; BLOOM_LEVELS],
 ) {
@@ -199,19 +205,15 @@ fn make_bloom_chain(
             wgpu::TextureFormat::Rgba16Float,
         )
     });
-    let [m0, m1, m2, m3, m4] = &mips;
-    let views = [
-        m0.create_view(&wgpu::TextureViewDescriptor::default()),
-        m1.create_view(&wgpu::TextureViewDescriptor::default()),
-        m2.create_view(&wgpu::TextureViewDescriptor::default()),
-        m3.create_view(&wgpu::TextureViewDescriptor::default()),
-        m4.create_view(&wgpu::TextureViewDescriptor::default()),
-    ];
-    (sizes, mips, views)
+    let views = mips
+        .each_ref()
+        .map(|tex| tex.create_view(&Default::default()));
+    (mips, views)
 }
 
 /// Shared GPU state stored in `World` resources for atmosphere, water, and post nodes.
 pub(crate) struct AtmosphereGpu {
+    clear_sun: super::sunlight::SunMap,
     pub(crate) luts: AtmosphereLuts,
     pub(crate) noise: CloudNoiseTextures,
     pub(crate) clamp_sampler: wgpu::Sampler,
@@ -229,6 +231,17 @@ pub(crate) struct AtmosphereState {
 }
 
 impl AtmosphereGpu {
+    pub(crate) fn sunlight<'a>(
+        &'a self,
+        target: &'a SlotAtmosphereTargets,
+    ) -> &'a super::sunlight::SunMap {
+        target
+            .local_shadows
+            .as_ref()
+            .filter(|_| target.has_casters)
+            .unwrap_or(&self.clear_sun)
+    }
+
     fn sync_weather(&mut self, queue: &wgpu::Queue, regional: Option<&RegionalWeatherMap>) {
         if self
             .noise
@@ -284,6 +297,7 @@ impl AtmosphereGpu {
             ..Default::default()
         });
         Self {
+            clear_sun: super::sunlight::SunMap::empty(device),
             luts,
             noise,
             clamp_sampler,
@@ -358,23 +372,20 @@ pub(crate) fn prepare(
         gpu.slots
             .insert(slot, SlotAtmosphereTargets::new(device, size, cloud_px));
     }
-    let Some(bloom_sizes) = gpu.slots.get_mut(&slot).map(|target| {
+    if let Some(target) = gpu.slots.get_mut(&slot) {
         let (field, valid) = CloudFieldGpu::prepare(&frame, &mut target.history);
         if valid {
             target.history_write_idx = target.history_write_idx.wrapping_add(1) % 2;
         }
         target.history_valid = valid;
         target.active = true;
+        target.has_casters = false;
         target.atmosphere_enabled = frame.atmosphere_enabled;
         target.weather = frame.weather.sanitized();
-        target.planet_radius_m = frame.stamp.render_body.radius_meters as f32;
         let uniform = pack_uniform(&frame, size, regional_opt, field);
+        target.sky_inputs = (&uniform).into();
         queue.write_buffer(&target.uniform_buffer, 0, bytemuck::bytes_of(&uniform));
-        target.bloom_sizes
-    }) else {
-        return;
-    };
-    super::post::update_bloom_params(&ctx.world, queue.inner(), size, &bloom_sizes);
+    }
 }
 
 fn pack_uniform(
@@ -453,6 +464,7 @@ fn pack_uniform(
         ],
         cam_vel_and_quality: [origin_x, origin_y, domain_m, qual],
         field,
+        surface_grid: crate::landcover::atlas::projection(&frame.stamp),
     }
 }
 

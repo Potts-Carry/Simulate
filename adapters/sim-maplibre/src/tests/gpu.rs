@@ -28,9 +28,28 @@ pub(super) fn c172() -> Arc<UsdAircraftAsset> {
     Arc::new(UsdAircraftAsset::embedded_c172().expect("embedded c172"))
 }
 
+/// Pipeline and binding validation only. Pixel tests require a real adapter.
+pub(crate) fn validation_gpu() -> Result<HostGpu, &'static str> {
+    try_host_gpu()
+        .or_else(|| {
+            request_gpu(wgpu::Instance::new(wgpu::InstanceDescriptor {
+                backends: wgpu::Backends::NOOP,
+                backend_options: wgpu::BackendOptions {
+                    noop: wgpu::NoopBackendOptions::enabled(),
+                    ..Default::default()
+                },
+                ..wgpu::InstanceDescriptor::new_without_display_handle()
+            }))
+        })
+        .ok_or("no validation device")
+}
+
 pub(crate) fn try_host_gpu() -> Option<HostGpu> {
+    request_gpu(wgpu::Instance::default())
+}
+
+fn request_gpu(instance: wgpu::Instance) -> Option<HostGpu> {
     pollster::block_on(async {
-        let instance = wgpu::Instance::default();
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions::default())
             .await
@@ -55,7 +74,7 @@ pub(crate) fn sample_scenery_and_runtime(
 }
 
 /// A flat z0 world at `ground_m`; KEWR fixtures need ground below the tower eye (~55 m).
-pub(super) fn sample_scenery_and_runtime_at(
+pub(crate) fn sample_scenery_and_runtime_at(
     gpu: HostGpu,
     ground_m: f64,
 ) -> (CatalogScenery, TileId, SharedMapRuntime) {

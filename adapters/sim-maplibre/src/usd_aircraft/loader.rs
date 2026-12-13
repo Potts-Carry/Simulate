@@ -16,6 +16,7 @@ use super::{
 };
 use crate::MapAdapterError;
 
+mod cockpit;
 mod implicit;
 
 /// Composes the stage rooted at `identifier`; `baked_occlusion` stands in for the bake
@@ -24,6 +25,7 @@ pub(super) fn load_aircraft(
     identifier: &str,
     resolver: EmbeddedUsdResolver,
     baked_occlusion: Option<&[u8]>,
+    instruments: Option<&sim_pack::InstrumentPackDocument>,
 ) -> Result<UsdAircraftAsset, MapAdapterError> {
     let stage = Stage::builder()
         .schema_registry(openusd_schemas::schema_registry())
@@ -44,8 +46,15 @@ pub(super) fn load_aircraft(
 
     let mut xform_cache = XformCache::default();
     let mut parts = Vec::new();
+    let mut plates = Vec::new();
     for path in mesh_paths {
         if let Some(part) = decode_mesh_prim(&stage, &mut xform_cache, &path)? {
+            if part.role == PartRole::DisplaySurface
+                && let Ok(prim) = stage.prim(path)
+                && let Ok(Some(label)) = prim.attribute("sim:placard").get::<String>()
+            {
+                plates.push((part.prim_path.clone(), label));
+            }
             parts.push(part);
         }
     }
@@ -54,11 +63,21 @@ pub(super) fn load_aircraft(
             detail: format!("OpenUSD stage '{identifier}' contained zero UsdGeomMesh prims"),
         });
     }
-    Ok(UsdAircraftAsset::airframe_with_occlusion(
-        identifier,
-        parts,
-        baked_occlusion,
-    ))
+    let atlas = instruments.and_then(|pack| super::dials::attach_pack(&mut parts, pack, plates));
+    let mut aircraft =
+        UsdAircraftAsset::airframe_with_occlusion(identifier, parts, baked_occlusion);
+    aircraft.display_atlas = atlas.map(std::sync::Arc::new);
+    aircraft.enclosed_cabin = stage
+        .default_prim()
+        .and_then(|name| stage.prim(format!("/{name}")).ok())
+        .and_then(|prim| {
+            prim.attribute("sim:enclosedCabin")
+                .get::<bool>()
+                .ok()
+                .flatten()
+        })
+        .unwrap_or(false);
+    Ok(aircraft)
 }
 
 fn decode_mesh_prim(
@@ -102,7 +121,7 @@ fn decode_mesh_prim(
         rest_to_aircraft,
         custom_hinge_axis,
         needle_channel,
-        control_joints: Vec::new(),
+        control_joints: cockpit::joints(prim, role)?,
         detail: crate::usd_aircraft::SurfaceDetail::default(),
         surface: crate::usd_aircraft::PartSurface::Material,
         vertices,

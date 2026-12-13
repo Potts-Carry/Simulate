@@ -1,6 +1,8 @@
 //! GPU state of the aircraft pass: three pipelines, static part meshes of every airframe
 //! built so far (shared by every slot), and one dynamically offset uniform buffer per slot.
 
+mod pipeline;
+
 use std::{collections::BTreeMap, num::NonZeroU64};
 
 use maplibre::{
@@ -20,6 +22,7 @@ use crate::UsdAircraftAsset;
 
 const SHADER: &str = concat!(
     include_str!("shading.wgsl"),
+    include_str!("mirror_view.wgsl"),
     include_str!("aircraft.wgsl"),
     include_str!("shadow.wgsl"),
     include_str!("sky.wgsl")
@@ -88,6 +91,7 @@ impl Drop for SlotGpu {
 
 /// Pipelines, layouts, and meshes, built once the render target exists.
 pub(crate) struct UsdPassGpu {
+    module: wgpu::ShaderModule,
     pub(super) opaque: wgpu::RenderPipeline,
     pub(super) opaque_double_sided: wgpu::RenderPipeline,
     pub(super) translucent: wgpu::RenderPipeline,
@@ -221,20 +225,24 @@ impl UsdPassGpu {
             immediate_size: 0,
         });
         let build = |kind| {
-            build_pipeline(
+            pipeline::build(
                 device,
                 &pipeline_layout,
                 &module,
                 kind,
-                format,
-                depth_format,
-                samples,
+                Attachments {
+                    color: format,
+                    depth: depth_format,
+                    samples,
+                },
+                false,
             )
         };
         Self {
             opaque: build(PipelineKind::Opaque),
             opaque_double_sided: build(PipelineKind::OpaqueDoubleSided),
             translucent: build(PipelineKind::Translucent),
+            module,
             shadow,
             shadow_map_size,
             meshes: BTreeMap::new(),
@@ -417,59 +425,5 @@ fn upload_mesh(
         ),
         indices: buffer("usd part indices", &index_bytes, wgpu::BufferUsages::INDEX),
         count,
-    })
-}
-
-fn build_pipeline(
-    device: &wgpu::Device,
-    layout: &wgpu::PipelineLayout,
-    module: &wgpu::ShaderModule,
-    kind: PipelineKind,
-    format: wgpu::TextureFormat,
-    depth_format: wgpu::TextureFormat,
-    samples: u32,
-) -> wgpu::RenderPipeline {
-    let translucent = kind == PipelineKind::Translucent;
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("usd aircraft"),
-        layout: Some(layout),
-        vertex: wgpu::VertexState {
-            module,
-            entry_point: Some("vs"),
-            compilation_options: Default::default(),
-            buffers: &[Some(super::vertex::vertex_layout())],
-        },
-        fragment: Some(wgpu::FragmentState {
-            module,
-            entry_point: Some(if translucent {
-                "fs_translucent"
-            } else {
-                "fs_opaque"
-            }),
-            compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format,
-                blend: translucent.then_some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        primitive: wgpu::PrimitiveState {
-            front_face: wgpu::FrontFace::Ccw,
-            cull_mode: (kind == PipelineKind::Opaque).then_some(wgpu::Face::Back),
-            ..wgpu::PrimitiveState::default()
-        },
-        depth_stencil: Some(wgpu::DepthStencilState {
-            format: depth_format,
-            depth_write_enabled: Some(!translucent),
-            depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
-            stencil: wgpu::StencilState::default(),
-            bias: wgpu::DepthBiasState::default(),
-        }),
-        multisample: wgpu::MultisampleState {
-            count: samples,
-            ..Default::default()
-        },
-        multiview_mask: None,
-        cache: None,
     })
 }

@@ -1,0 +1,210 @@
+//! Shared full-volume tree meshes in units of crown radius and tree height.
+//! Overlapping branches hide the junctions of lobes in oblique views.
+
+use bytemuck::{Pod, Zeroable};
+use glam::{Vec2, Vec3};
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub(super) struct Vertex {
+    position: [f32; 4],
+    axis: [f32; 4],
+}
+
+#[derive(Default)]
+pub(super) struct Mesh {
+    pub(super) vertices: Vec<Vertex>,
+    pub(super) indices: Vec<u16>,
+}
+
+impl Mesh {
+    pub(super) fn broadleaf() -> Self {
+        let mut m = Self::trunk();
+        let profile = &[
+            (0.0, -0.78),
+            (0.86, -0.39),
+            (1., 0.12),
+            (0.66, 0.73),
+            (0., 1.),
+        ];
+        m.branch(Vec3::new(-0.08, 0.02, 0.79), [0.75, 0.23], profile, 9, 0.1);
+        for i in 0..5 {
+            let theta = i as f32 * 2.51;
+            let xy = Vec2::from_angle(theta) * 0.57;
+            let center = xy.extend(0.60 + i as f32 * 0.033);
+            m.branch(center, [0.57, 0.20], profile, 7, theta);
+        }
+        m
+    }
+
+    pub(super) fn fir() -> Self {
+        let mut m = Self::trunk();
+        let skirt = &[(0., 0.0), (1., -0.21), (0.68, 0.29), (0., 1.)];
+        for i in 0..6 {
+            let h = i as f32 / 6.0;
+            let center = Vec3::new(0.0, 0.0, 0.23 + h * 0.72);
+            m.branch(
+                center,
+                [1.0 - 0.79 * h, 0.26 - 0.09 * h],
+                skirt,
+                11,
+                h * 4.62,
+            );
+        }
+        m
+    }
+
+    // A crown of arched, folded fronds. The shader cuts
+    // narrow leaflets into the edges, leaving a solid middle rib.
+    pub(super) fn palm() -> Self {
+        let mut m = Self::default();
+        m.branch(
+            Vec3::ZERO,
+            [0.036, 0.90],
+            &[(1.35, -0.14), (0.91, 0.29), (0.75, 0.65), (0.95, 1.0)],
+            7,
+            -1.0,
+        );
+        for i in 0..19 {
+            let pitch = i as f32 / 18.0;
+            let dir = Vec2::from_angle(2.40 * i as f32);
+            let side = dir.perp();
+            let base = m.vertices.len() as u16;
+            for step in 0..=7 {
+                let run = f32::from(step) / 7.0;
+                let mid = dir * run * (0.67 + pitch * 0.48) + side * (0.11 * run * run);
+                let z = 0.89 + run * (0.40 - 0.29 * pitch) - 0.33 * run * run;
+                let spread = 0.164 * (run * (1.0 - run)).sqrt() * 2.0;
+                for across in [-1_f32, 0., 1.] {
+                    let p = mid + side * (across * spread);
+                    m.vertices.push(Vertex {
+                        position: [p.x, p.y, z - 0.31 * spread * across.abs(), 2.],
+                        axis: [dir.x, dir.y, run, across],
+                    });
+                }
+                if step > 0 {
+                    let start = base + 3 * (step - 1);
+                    for a in [start, start + 1] {
+                        let b = a + 3;
+                        m.indices.extend([a, b, a + 1, a + 1, b, b + 1]);
+                        m.indices.extend([a, a + 1, b, a + 1, b + 1, b]);
+                    }
+                }
+            }
+        }
+        m
+    }
+
+    pub(super) fn outcrop() -> Self {
+        let mut m = Self::default();
+        let section = &[
+            (0.72, -1.33),
+            (1.0, -0.18),
+            (0.87, 0.53),
+            (0.58, 0.84),
+            (0.0, 1.0),
+        ];
+        m.branch(Vec3::ZERO, [0.85, 1.0], section, 8, 0.93);
+        for (x, y, r, h) in [
+            (-0.59, 0.62, 0.44, 0.46),
+            (0.71, 0.29, 0.60, 0.69),
+            (0.12, -0.83, 0.30, 0.35),
+        ] {
+            m.branch(Vec3::new(x, y, -0.04), [r, h], section, 6, x + 2.0);
+        }
+        for vertex in &mut m.vertices {
+            let [x, y, z, _] = vertex.position;
+            vertex.position = [x, y, z, 3.0];
+        }
+        m
+    }
+
+    pub(super) fn distant() -> Self {
+        let mut m = Self::default();
+        m.branch(
+            Vec3::new(0., 0., 0.61),
+            [1.12, 0.39],
+            &[(0., -1.), (0.94, -0.28), (0.87, 0.42), (0., 1.)],
+            6,
+            0.0,
+        );
+        m
+    }
+
+    fn trunk() -> Self {
+        let mut m = Self::default();
+        m.branch(
+            Vec3::ZERO,
+            [0.042, 0.82],
+            &[(1.2, -0.14), (0.8, 0.69), (0., 1.)],
+            6,
+            -1.,
+        );
+        m
+    }
+
+    fn branch(
+        &mut self,
+        center: Vec3,
+        [r, h]: [f32; 2],
+        rings: &[(f32, f32)],
+        sides: u16,
+        angle: f32,
+    ) {
+        let base = self.vertices.len() as u16;
+        for (tier, &(width, lift)) in rings.iter().enumerate() {
+            let start = base + tier as u16 * sides;
+            for i in 0..sides {
+                let phase = angle + std::f32::consts::TAU * f32::from(i) / f32::from(sides);
+                let leaf = (phase * 4.0 + tier as f32 * 2.1).sin();
+                let dir = Vec2::from_angle(phase + 0.20 * tier as f32);
+                let offset = (dir * width * r * (1.0 + 0.14 * leaf))
+                    .extend((lift + width * leaf * 0.17) * h);
+                self.vertices.push(Vertex {
+                    position: (center + offset)
+                        .extend(if angle < 0.0 { 0.0 } else { 1.0 })
+                        .to_array(),
+                    axis: dir.extend(lift).extend(width).to_array(),
+                });
+                if tier > 0 {
+                    let a = start + i;
+                    let b = start + (i + 1) % sides;
+                    self.indices
+                        .extend([a - sides, b - sides, a, a, b - sides, b]);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crown_indices_are_bounded_and_distant_mesh_costs_less() {
+        let far = Mesh::distant();
+        let nearby = [Mesh::broadleaf(), Mesh::fir(), Mesh::palm()];
+        for mesh in &nearby {
+            assert!(mesh.indices.len() > 4 * far.indices.len());
+            assert!(
+                mesh.vertices
+                    .iter()
+                    .any(|v| v.position.last() == Some(&0.0))
+            );
+        }
+        for mesh in nearby.iter().chain(std::iter::once(&far)) {
+            assert_eq!(mesh.indices.len() % 3, 0);
+            assert!(
+                mesh.indices
+                    .iter()
+                    .all(|&i| usize::from(i) < mesh.vertices.len())
+            );
+            assert!(
+                mesh.vertices
+                    .iter()
+                    .all(|v| v.position.iter().all(|n| n.is_finite()))
+            );
+        }
+    }
+}

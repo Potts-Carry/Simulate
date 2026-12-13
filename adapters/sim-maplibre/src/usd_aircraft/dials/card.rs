@@ -8,7 +8,7 @@ use std::f32::consts::TAU;
 use glam::{DMat4, Vec2, Vec3};
 use indicate_instrument_scene::Rgba8;
 use sim_core::InstrumentNeedles;
-use sim_indicate::{Mark, Shape, SlotDial};
+use sim_indicate::{Mark, PanelDials, Shape, SlotDial};
 
 use super::needle::Solid;
 use super::{FaceFrame, linear_rgb};
@@ -175,4 +175,27 @@ pub(super) fn card_and_overlay_parts(
         }
     }
     out
+}
+
+/// Extra moving substrate such as a painted horizon behind an open dial.
+/// An instrument_card named .../slot/instrument/CardN/paint shares card N's
+/// rotation, travel and failure visibility. The airframe owns the paint,
+/// and the Indicate card remains the sole source of the pose.
+pub(super) fn bind_backings(parts: &mut [UsdMeshPart], dials: &PanelDials) {
+    for part in parts {
+        if part.role != PartRole::InstrumentCard || part.needle_channel.is_some() {
+            continue;
+        }
+        part.needle_channel = backing_channel(&part.prim_path, dials);
+    }
+}
+
+fn backing_channel(prim_path: &str, dials: &PanelDials) -> Option<usize> {
+    let (parent, _) = prim_path.rsplit_once('/')?;
+    let (path, name) = parent.rsplit_once('/')?;
+    let i = name.strip_prefix("Card")?.parse::<usize>().ok()?;
+    let slot = super::dial_for(path, dials)?;
+    let build = slot.dial.physical_build().ok()?;
+    build.cards.get(i)?.as_ref()?;
+    InstrumentNeedles::card_channel(slot.slot, i)
 }

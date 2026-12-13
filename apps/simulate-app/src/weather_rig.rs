@@ -369,7 +369,8 @@ impl WeatherRig {
             *dst = to_render_cloud(src);
             count = count.wrapping_add(1);
         }
-        let (in_cloud, overcast) = phenomena::cloud_obscuration(&layers, &world, pos, eff_utc);
+        let obscuration = phenomena::cloud_obscuration(&layers, &world, pos, eff_utc);
+        let overcast = obscuration.dimming;
         let w = air.as_ref().map_or(WeatherState::CLEAR, |a| a.weather);
         // Holding the forecast fixes the storm geometry. Individual flashes,
         // like falling rain, follow the simulation clock and stop on pause.
@@ -404,7 +405,8 @@ impl WeatherRig {
             storm_count,
             hurricane,
             runway_lights: WeatherRenderFrame::CLEAR.runway_lights,
-            in_cloud_fraction: in_cloud,
+            column_cloud_cover: obscuration.column,
+            in_cloud_fraction: obscuration.immersion,
             lightning_flash: flash,
             overcast_ambient_dim: overcast,
             sim_time_s: self.sim_time_s,

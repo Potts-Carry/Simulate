@@ -14,7 +14,7 @@ struct CloudField {
     state: vec4<f32>,   // dt, physical precip, cirrus base and top
     decks: array<vec4<f32>, 4>, // fraction, base, top, genus
     cyclone: vec4<f32>, // EN eye centre, radius of max winds, outer radius
-    vortex: vec4<f32>,  // top, intensity, spin, active
+    vortex: vec4<f32>,  // top (0 when inactive), intensity, spin, base
     cyclone_flow: vec4<f32>, // EN translation (m/s), Holland B, peak wind (m/s)
     cells: array<Cell, 2>,
 };
@@ -32,6 +32,7 @@ struct AtmosphereUniform {
     viewport_and_flags: vec4<f32>,
     cam_vel_and_quality: vec4<f32>,
     field: CloudField,
+    surface_grid: vec4<f32>, // land-cover UV at eye and EN metres to UV
 };
 
 fn in_cloud_factor(h_obs_m: f32) -> f32 {

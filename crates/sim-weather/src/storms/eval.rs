@@ -103,20 +103,13 @@ fn cyclone_cloud_layer(
     if r > tc.outer_radius_m {
         return None;
     }
-    let eye_clear = if r < tc.radius_max_wind_m * 0.48 {
-        0.0
-    } else if r < tc.radius_max_wind_m * 0.78 {
-        let u = (r - tc.radius_max_wind_m * 0.48) / (tc.radius_max_wind_m * 0.30);
-        u * u * (3.0 - 2.0 * u)
-    } else {
-        1.0
-    };
+    let eye_clear = tc.eye_coverage(r);
     let outer_fade = (1.0 - r / tc.outer_radius_m).clamp(0.0, 1.0);
     let cov = (eye_clear * outer_fade * 0.96) as f32;
     (cov > 0.05).then_some(CloudLayerSample {
         layer: CloudSample {
             coverage: cov,
-            base_m: 450.0,
+            base_m: TropicalCyclone::BASE_M,
             top_m: TropicalCyclone::TOP_M,
             kind: CloudKind::Convective,
         },
@@ -128,8 +121,17 @@ fn cyclone_cloud_layer(
 }
 
 impl TropicalCyclone {
+    /// Lower edge of the eyewall cloud in metres MSL. Rain extends below it.
+    pub const BASE_M: f32 = 450.0;
+
     /// Cloud top shared by the column model and the 3D eyewall, metres MSL.
     pub const TOP_M: f32 = 14_500.0;
+
+    fn eye_coverage(&self, radius_m: f64) -> f64 {
+        let x = radius_m / self.radius_max_wind_m.max(1_000.0);
+        let u = ((x - 0.48) / 0.30).clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    }
 
     /// Observer offset from the moving eye, in metres north and east.
     #[must_use]
@@ -393,15 +395,15 @@ fn apply_cyclone(tc: &TropicalCyclone, pos: &Geodetic, utc: UtcTime, out: &mut S
     );
     out.pressure_delta_pa += dp * alt_decay;
     out.temp_delta_k += 6.0 * (1.0 - exp_term) * alt_decay;
-    let eye_quiet = if r < rmw * 0.48 {
-        0.0
-    } else if r < rmw * 0.78 {
-        let u = (r - rmw * 0.48) / (rmw * 0.30);
-        u * u * (3.0 - 2.0 * u)
-    } else {
-        1.0
-    };
-    let eyewall_band = libm::exp(-((r - rmw) / (0.6 * rmw)).powi(2)) * eye_quiet;
+    // The pressure field and circulation extend above the cloud deck.
+    // Taper the eyewall precipitation, radar return and convective turbulence
+    // over the last 10% of the tower, leaving the wind intact aloft.
+    let top = f64::from(TropicalCyclone::TOP_M);
+    if pos.height_m >= top {
+        return;
+    }
+    let cap = ((top - pos.height_m) / (0.1 * top)).clamp(0.0, 1.0);
+    let eyewall_band = libm::exp(-((r - rmw) / (0.6 * rmw)).powi(2)) * tc.eye_coverage(r) * cap;
     out.turbulence_edr = out.turbulence_edr.max(0.65 * eyewall_band);
     let rain = 42.0 * eyewall_band;
     if rain > out.precip_rate_mm_h {

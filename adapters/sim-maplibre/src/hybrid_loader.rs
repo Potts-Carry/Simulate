@@ -234,12 +234,16 @@ impl HybridTileLoader {
             Self::encode_dem(url, &dem, bytes)
         };
         self.forward_terrarium(url, &ground);
-        let mask = self.ocean_pixels(tile, &dem).await;
+        let ocean = self.ocean_pixels(tile, &dem).await;
         let pixel_m = sim_scenery::tile_point_to_geodetic(tile, 0.5, 0.5).map_or(0.0, |p| {
             40_075_016.7 * p.lat_rad.cos()
                 / (2.0_f64.powi(i32::from(tile.zoom)) * f64::from(dem.width()))
         }) as f32;
-        if dem.drape_ocean_surface(mask.as_deref(), pixel_m) {
+        let changed = match ocean {
+            Some(coast) => coast.apply(&mut dem, pixel_m),
+            None => dem.drape_ocean_surface(None, pixel_m),
+        };
+        if changed {
             if stamped && let Some(datum) = &self.runway_datum {
                 let _stamped = datum.stamp_terrarium(tile, &mut dem);
             }

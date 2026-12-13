@@ -79,7 +79,13 @@ pub(crate) struct SkyLight {
 impl SkyLight {
     /// Daylight with the Sun along `to_sun` (unit, ENU) and the pass's `daylight` factor.
     pub(crate) fn new(to_sun: DVec3, daylight: f32) -> Self {
-        Self::new_with_weather(to_sun, daylight, AtmosphereWeatherParams::default(), 0.0)
+        Self::new_with_weather(
+            to_sun,
+            daylight,
+            AtmosphereWeatherParams::default(),
+            0.0,
+            0.0,
+        )
     }
 
     /// Weather-aware sky dome & solar beam lighting for the current altitude MSL (metres).
@@ -88,16 +94,20 @@ impl SkyLight {
         daylight: f32,
         weather: AtmosphereWeatherParams,
         observer_alt_m: f32,
+        local_obscuration: f32,
     ) -> Self {
         let weather = weather.sanitized();
         let s = to_sun.normalize_or(DVec3::Z).as_vec3();
         let elevation = s.z.clamp(-1.0, 1.0).asin();
         let above_clouds = observer_alt_m >= weather.cloud_top_m;
-        let cover = if above_clouds {
+        let deck_cover = if above_clouds {
             0.0
         } else {
             weather.cloud_cover
         };
+        // An anvil or eyewall can shade the airframe above the top of the
+        // ordinary decks. Use the observer sample only for local illumination.
+        let cover = deck_cover.max(local_obscuration).min(1.0);
         let sun = beam(elevation) * daylight * (1.0 - 0.78 * cover * cover);
         let cie_zenith = cie_clear(Vec3::Z, s);
         let haze_warmth = ((weather.haze_density - 0.14).max(0.0) / 0.86).clamp(0.0, 1.0);

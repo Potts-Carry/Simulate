@@ -44,6 +44,39 @@ fn run_frames(h: &mut VerifyHarness, frames: usize) -> Result<(), AppSimError> {
     Ok(())
 }
 
+fn drawn_zoom_at(h: &VerifyHarness, at: &Geodetic) -> Option<u8> {
+    h.rig
+        .maps()?
+        .truth()
+        .drawn_dem_tiles()
+        .into_iter()
+        .filter(|tile| project_to_tile(at, tile.zoom).is_some_and(|c| c.tile == *tile))
+        .map(|tile| tile.zoom)
+        .max()
+}
+
+/// A streaming ancestor can miss the whole runway even after the suspension
+/// settles. Wait for the resolution covered by the datum tests (about 7 m per
+/// texel here), independently of the measured ground and wheel heights.
+fn settle_on_runway(h: &mut VerifyHarness, code: &str) -> Result<(), AppSimError> {
+    const RUNWAY_ZOOM: u8 = 14;
+    run_frames(h, 120)?;
+    let mut zoom = None;
+    for attempt in 0..=20 {
+        if attempt > 0 {
+            run_frames(h, 12)?;
+        }
+        let own = ecef_to_geodetic(h.flight.vehicle_state().position_ecef);
+        zoom = drawn_zoom_at(h, &own);
+        if zoom.is_some_and(|z| z >= RUNWAY_ZOOM) {
+            return Ok(());
+        }
+    }
+    Err(fail(format!(
+        "{code} still loading after 360 frames, drawn DEM under ownship at {zoom:?}, need z{RUNWAY_ZOOM}"
+    )))
+}
+
 /// The ownship, the drawn terrain under it and the simulation's ground there, MSL.
 fn contact(h: &VerifyHarness) -> Result<(Geodetic, f64, f64), AppSimError> {
     let own = ecef_to_geodetic(h.flight.vehicle_state().position_ecef);
@@ -85,7 +118,7 @@ fn assert_parked_wheels_touch(
         h.rig.supervisor_mut().set_free_airport(idx, 0);
         h.flight
             .spawn_at_airport_record(record, 0, SpawnMode::Threshold)?;
-        run_frames(&mut h, 120)?;
+        settle_on_runway(&mut h, code)?;
         let (own, drawn, ground) = contact(&h)?;
         let state = h.flight.vehicle_state();
         let origin_up_m =
@@ -111,9 +144,8 @@ fn assert_parked_wheels_touch(
     Ok(())
 }
 
-/// Within tolerance once drawn from its structural datum; the static per-leg check
-/// (`c172_wheels_meet_the_fdm_gear_red_while_the_fit_leaves_the_gear_1_in_aft`) still sees
-/// the mesh's wheels off the flight model's gear fore and aft.
+/// Compare the settled S model to the drawn terrain. The separate
+/// `c172s_wheels_meet_the_fdm_gear` test checks each BOGEY in structural space.
 #[test]
 #[ignore = "checks parked wheels against drawn terrain on the GPU; needs $SIMULATE_VERIFY_OUT"]
 fn c172_parked_wheels_touch_the_drawn_terrain() -> Result<(), AppSimError> {
@@ -171,15 +203,7 @@ fn live_ground_matches_the_drawn_terrain_through_eviction() -> Result<(), AppSim
                 continue;
             };
             compared = compared.wrapping_add(1);
-            let drawn_zoom = h
-                .rig
-                .maps()
-                .map(|maps| maps.truth().drawn_dem_tiles())
-                .unwrap_or_default()
-                .into_iter()
-                .filter(|tile| project_to_tile(&at, tile.zoom).is_some_and(|c| c.tile == *tile))
-                .map(|tile| tile.zoom)
-                .max();
+            let drawn_zoom = drawn_zoom_at(h, &at);
             let ground_zoom = surface.finest_live_zoom_at(&at);
             let label = format!(
                 "{code} after eviction, {:.0}° 250 m out",

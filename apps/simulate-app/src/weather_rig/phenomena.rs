@@ -297,6 +297,7 @@ fn cyclone_visual(
             peak_wind_m_s: tc.peak_wind_m_s as f32,
             eyewall_radius_m: tc.radius_max_wind_m as f32,
             outer_radius_m: tc.outer_radius_m as f32,
+            base_m: TropicalCyclone::BASE_M,
             top_m: TropicalCyclone::TOP_M,
             intensity: ((tc.peak_wind_m_s / 70.0) as f32).clamp(0.0, 1.0),
             spin_sign: if tc.northern_hemisphere { 1.0 } else { -1.0 },
@@ -304,22 +305,29 @@ fn cyclone_visual(
     ))
 }
 
-/// Keep localized convection in the ambient light and IMC calculation, without
-/// adding a second, horizon-wide cloud layer for the same storm.
+/// A high camera can be in full sun over a dark sea. Keep the entire
+/// column for surface lighting and only attenuate the viewer beneath cloud.
+#[derive(Default)]
+pub(super) struct Obscuration {
+    pub(super) column: f32,
+    pub(super) immersion: f32,
+    pub(super) dimming: f32,
+}
+
+/// Sample decks and local storms without making storms horizon-wide decks.
 pub(super) fn cloud_obscuration(
     decks: &[sim_atmosphere::CloudLayerSample],
     world: &WeatherWorld,
     pos: &Geodetic,
     utc: UtcTime,
-) -> (f32, f32) {
+) -> Obscuration {
     let cells = world.phenomena.iter().filter_map(|feature| match feature {
         WeatherPhenomenon::ConvectiveCell(_) | WeatherPhenomenon::TropicalCyclone(_) => {
             feature.cloud_layer(pos, utc)
         }
         _ => None,
     });
-    let mut in_cloud = 0.0_f32;
-    let mut cover = 0.0_f32;
+    let mut result = Obscuration::default();
     let alt = pos.height_m as f32;
     for sample in decks.iter().copied().chain(cells) {
         let layer = sample.layer;
@@ -329,10 +337,19 @@ pub(super) fn cloud_obscuration(
             1.0
         };
         let local = layer.coverage * opacity;
-        cover = cover.max(local);
-        if (layer.base_m..=layer.top_m).contains(&alt) && local >= 0.45 {
-            in_cloud = in_cloud.max(local);
+        result.column = result.column.max(local);
+        if alt >= layer.top_m {
+            continue;
+        }
+        // Ease through the top instead of switching the sun on in a single frame.
+        let feather = (0.1 * (layer.top_m - layer.base_m)).clamp(1.0, 150.0);
+        let overhead = local * ((layer.top_m - alt) / feather).min(1.0);
+        result.dimming = result.dimming.max(0.75 * overhead);
+        if alt >= layer.base_m && local >= 0.45 {
+            let inside = overhead * ((alt - layer.base_m) / feather).min(1.0);
+            result.immersion = result.immersion.max(inside);
+            result.dimming = result.dimming.max(0.75 * overhead + 0.25 * inside);
         }
     }
-    (in_cloud, (cover * 0.75 + in_cloud * 0.25).clamp(0.0, 1.0))
+    result
 }

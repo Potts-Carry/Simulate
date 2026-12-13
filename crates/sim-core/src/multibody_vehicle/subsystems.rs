@@ -45,6 +45,13 @@ pub trait SurfaceContactProvider {
 
     /// Samples liquid ocean/hydrocarbon state underneath `point_fixed_m`, if wet.
     fn sample_water(&self, point_fixed_m: DVec3) -> Option<WaterState>;
+
+    /// Samples water in body-fixed axes at the absolute simulation time of
+    /// an integrator stage. Static providers can use the default implementation.
+    /// Fluid velocity is relative to the rotating body, as in [`Self::sample_water`].
+    fn sample_water_at(&self, point_fixed_m: DVec3, _utc: UtcTime) -> Option<WaterState> {
+        self.sample_water(point_fixed_m)
+    }
 }
 
 /// Ellipsoidal planetary ground or global liquid ocean surface at datum height `0 m`.

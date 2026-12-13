@@ -97,15 +97,8 @@ impl Node for AtmosphereSkyNode {
 
         let device = render_context.device;
         let encoder = &mut render_context.command_encoder;
-        gpu.luts.record_passes(
-            device,
-            encoder,
-            &target.uniform_buffer,
-            UNIFORM_BYTES as u64,
-            &gpu.clamp_sampler,
-            target.weather.haze_density,
-            target.planet_radius_m,
-        );
+        gpu.luts
+            .record_passes(device, encoder, target, &gpu.clamp_sampler);
         pipes.resolve_depth(
             device,
             encoder,
@@ -113,7 +106,17 @@ impl Node for AtmosphereSkyNode {
             &target.terrain_depth_view,
         );
 
-        let sky_bg = create_sky_bind_group(&pipes.sky_layout, device, gpu, target, render_target);
+        let coast = crate::water::coast_view(world).unwrap_or(&pipes.empty_coast);
+        let land = crate::landscape::materials(world).unwrap_or(&pipes.empty_coast);
+        let sky_bg = create_sky_bind_group(
+            &pipes.sky_layout,
+            device,
+            gpu,
+            target,
+            render_target,
+            coast,
+            land,
+        );
         run_hdr_sky_pass(
             encoder,
             &pipes.sky_pipe,
@@ -121,12 +124,15 @@ impl Node for AtmosphereSkyNode {
             &target.scene_pre_water_view,
         );
 
-        let blit_bg = create_blit_bind_group(&pipes.blit_layout, device, gpu, target);
+        let blit_bg = target
+            .bindings
+            .blit
+            .get_or_init(|| create_blit_bind_group(&pipes.blit_layout, device, gpu, target));
         run_blit_to_target(
             encoder,
             ATMOSPHERE_SKY_PASS,
             &pipes.blit_pipe,
-            &blit_bg,
+            blit_bg,
             render_target,
             multisampling_texture.as_ref(),
         );
@@ -161,7 +167,10 @@ fn create_sky_bind_group(
     gpu: &AtmosphereGpu,
     target: &super::gpu::SlotAtmosphereTargets,
     render_target: &wgpu::TextureView,
+    coast: &wgpu::TextureView,
+    land: &wgpu::TextureView,
 ) -> wgpu::BindGroup {
+    let [depth, compare] = gpu.sunlight(target).entries(11);
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("atmo sky terrain bg"),
         layout,
@@ -209,6 +218,16 @@ fn create_sky_bind_group(
             wgpu::BindGroupEntry {
                 binding: 9,
                 resource: wgpu::BindingResource::Sampler(&gpu.depth_sampler),
+            },
+            depth,
+            compare,
+            wgpu::BindGroupEntry {
+                binding: 14,
+                resource: wgpu::BindingResource::TextureView(land),
+            },
+            wgpu::BindGroupEntry {
+                binding: 13,
+                resource: wgpu::BindingResource::TextureView(coast),
             },
             wgpu::BindGroupEntry {
                 binding: 10,

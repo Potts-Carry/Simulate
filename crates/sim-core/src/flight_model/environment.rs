@@ -14,6 +14,9 @@ use sim_geo::{BodyEllipsoid, GravityField, LocalFrame, UtcTime};
 use crate::flight_model::planet_frame::{fixed_from_inertial, spin};
 use crate::multibody_vehicle::SurfaceContactProvider;
 
+#[cfg(test)]
+mod tests;
+
 /// The world around a vehicle for one step.
 ///
 /// World axes are inertial, centred on the central body, and coincide with
@@ -154,7 +157,10 @@ impl WaterQuery for FlightEnvironment<'_> {
     ) -> Result<Option<WaterState>, EnvironmentError> {
         let turn = self.turn(time_s);
         let fixed = turn * position_world_m;
-        let Some(water) = self.surface.and_then(|s| s.sample_water(fixed)) else {
+        let Some(water) = self
+            .surface
+            .and_then(|s| s.sample_water_at(fixed, self.utc.advanced_by(time_s)))
+        else {
             return Ok(None);
         };
         let back = turn.transpose();

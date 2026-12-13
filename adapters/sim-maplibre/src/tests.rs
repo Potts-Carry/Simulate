@@ -1,6 +1,18 @@
 pub(crate) mod gpu;
 mod planetary;
 
+/// Validate the exact concatenated shader even on hosts with no graphics adapter.
+pub(crate) fn validate_shader(
+    source: &str,
+) -> Result<(wgpu::naga::Module, wgpu::naga::valid::ModuleInfo), String> {
+    use wgpu::naga::{front::wgsl, valid};
+    let module = wgsl::parse_str(source).map_err(|error| error.emit_to_string(source))?;
+    let info = valid::Validator::new(valid::ValidationFlags::all(), valid::Capabilities::empty())
+        .validate(&module)
+        .map_err(|error| error.emit_to_string(source))?;
+    Ok((module, info))
+}
+
 use flightbag::{RunwayDesignator, RunwayEndSpec};
 use glam::{DMat3, DQuat, DVec3};
 use indicate_frames::Quat;

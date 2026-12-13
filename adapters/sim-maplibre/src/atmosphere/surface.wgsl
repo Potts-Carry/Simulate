@@ -60,6 +60,14 @@ fn cloud_ceiling() -> f32 {
         * (1.0 - smoothstep(u_atmo.cloud_params.y, u_atmo.cloud_params.z, h));
 }
 
+// For visibility below about 5.3 km the last part of a long sightline
+// has the same light whether the ray ends in sky, terrain or cloud.
+const MIST_EXTINCTION: f32 = 0.00074;
+
+fn mist_weight() -> f32 {
+    return smoothstep(0.00012, MIST_EXTINCTION, u_atmo.weather_params.z);
+}
+
 fn weather_sky(rd: vec3<f32>, clear: vec3<f32>) -> vec3<f32> {
     let storm = smoothstep(0.18, 0.95, u_atmo.weather_params.w);
     let day = max(u_atmo.observer_and_time.w * u_atmo.sun_dir_and_vis.w, 0.042);
@@ -67,7 +75,7 @@ fn weather_sky(rd: vec3<f32>, clear: vec3<f32>) -> vec3<f32> {
     let overcast = grade * day * mix(1.0, 0.66, smoothstep(-0.02, 0.78, rd.z));
     // At short reported visibilities the same airlight must close both
     // sides of the horizon, even in the gaps between distinct clouds.
-    let fog = smoothstep(0.00015, 0.00085, u_atmo.weather_params.z)
+    let fog = mist_weight()
         * (1.0 - smoothstep(0.04, 0.36, abs(rd.z)))
         * (1.0 - smoothstep(1200.0, 3500.0, u_atmo.observer_and_time.x));
     let sky = mix(clear, overcast, max(fog, cloud_ceiling()));
@@ -82,9 +90,9 @@ fn airlight(rd: vec3<f32>, sun: vec3<f32>, shadow: f32) -> vec3<f32> {
     // Sample the low sky instead, attenuating its contribution at nadir.
     let dir = normalize(vec3<f32>(rd.xy, max(rd.z, 0.017)));
     let sky = weather_sky(dir, sample_skyview(dir, sun, height, radius));
-    let mist = smoothstep(0.00016, 0.0015, u_atmo.weather_params.z);
+    let mist = mist_weight();
     let grade = mix(0.40, 1.0, smoothstep(-0.68, -0.01, rd.z));
-    let light = mix(0.78, 1.0, max(shadow, cloud_ceiling()));
+    let light = mix(0.78, 1.0, max(mist, max(shadow, cloud_ceiling())));
     return sky * (mix(grade, 1.0, mist) * light);
 }
 
@@ -179,7 +187,7 @@ fn solar_glitter(n: vec3<f32>, v: vec3<f32>, sun: vec3<f32>, sigma: f32, light: 
 
 fn surface_wind(p: vec2<f32>, base: f32) -> f32 {
     let storm = u_atmo.field.vortex;
-    if (storm.w < 0.5) { return base; }
+    if (storm.x <= 0.0) { return base; }
     let eye = u_atmo.field.cyclone;
     let r = length(p - eye.xy);
     let flow = u_atmo.field.cyclone_flow;

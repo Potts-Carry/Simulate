@@ -9,7 +9,7 @@ use maplibre::{
     kernel::Kernel,
     overlay::OVERLAY_PASS,
     plugin::{Plugin, PluginError},
-    render::{Renderer, draw_graph::node::SCENE_3D_PASS},
+    render::Renderer,
     schedule::{RenderStageLabel, Schedule},
     tcs::world::World,
 };
@@ -26,6 +26,7 @@ mod luts;
 mod noise_gen;
 pub(crate) mod post;
 pub(crate) mod sky_pass;
+pub(crate) mod sunlight;
 
 /// Draw-graph node label for Hillaire sky, terrain self-shadow, and pre-water aerial perspective.
 pub const ATMOSPHERE_SKY_PASS: &str = "atmosphere_sky_pass";
@@ -264,7 +265,7 @@ impl Plugin<HeadlessEnvironment> for AtmospherePlugin {
         draw_graph.add_node(ATMOSPHERE_SKY_PASS, sky_pass::AtmosphereSkyNode)?;
         draw_graph.add_node(VOLUMETRIC_CLOUDS_PASS, clouds::VolumetricCloudsNode)?;
         draw_graph.add_node(WEATHER_POST_PASS, post::WeatherPostNode)?;
-        draw_graph.add_node_edge(SCENE_3D_PASS, ATMOSPHERE_SKY_PASS)?;
+        draw_graph.add_node_edge(crate::water::SHORE_PASS, ATMOSPHERE_SKY_PASS)?;
         draw_graph.add_node_edge(ATMOSPHERE_SKY_PASS, OSM_WATER_CUTOUT_PASS)?;
         draw_graph.add_node_edge(ATMOSPHERE_SKY_PASS, GOOGLE_3DTILES_PASS)?;
         draw_graph.add_node_edge(ATMOSPHERE_SKY_PASS, OSM_WATER_SURFACE_PASS)?;

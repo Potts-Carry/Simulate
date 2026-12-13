@@ -11,6 +11,7 @@ use sim_geo::Geodetic;
 
 use crate::{
     SharedMapRuntime,
+    landcover::{LandCover, RasterGrid},
     pose::{sphere_enu_basis, unit_sphere_from_geodetic},
 };
 
@@ -34,6 +35,7 @@ pub(super) struct WaterTilePayload {
     pub(super) decoded: Option<DecodedWaterTile>,
     pub(super) raw_mask: [u64; 64],
     pub(super) failed: bool,
+    pub(super) land_cover: Option<LandCover>,
 }
 
 pub(super) enum WaterEvent {
@@ -260,6 +262,7 @@ fn failed_water_event(generation: u64, x: u32, y: u32) -> WaterEvent {
             decoded: None,
             raw_mask: [0; 64],
             failed: true,
+            land_cover: None,
         }),
     }
 }
@@ -280,8 +283,23 @@ fn decode_water_event(
     } else {
         earth_radius_m()
     };
+    // Reuse the same response for the land cover, including dry tiles.
+    let land_cover = LandCover::from_areas(
+        &tile.wood,
+        [&tile.rock, &tile.ice, &tile.sand, &tile.grass],
+        |mask, grid: RasterGrid| {
+            for poly in &tile.polygons {
+                grid.fill(
+                    mask,
+                    false,
+                    poly.extent,
+                    std::iter::once(&poly.exterior).chain(&poly.holes),
+                );
+            }
+        },
+    );
     let decoded = (!tile.polygons.is_empty())
-        .then(|| build_water_tile_mesh(WATER_TILE_ZOOM, x, y, &tile.polygons, &tile.bridges, r))
+        .then(|| build_water_tile_mesh(WATER_TILE_ZOOM, x, y, &tile, r))
         .flatten();
     let raw_mask = decoded.as_ref().map_or([0; 64], |d| d.mask_64);
     WaterEvent::VectorTile {
@@ -292,6 +310,7 @@ fn decode_water_event(
             decoded,
             raw_mask,
             failed: false,
+            land_cover,
         }),
     }
 }

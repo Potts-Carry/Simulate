@@ -209,41 +209,39 @@ fn encode_clouds_passes(
 ) {
     sky_pipes.resolve_depth(device, encoder, depth_tex, &target.scene_depth_view);
 
-    let march_bg = create_march_bg(&pipes.march_layout, device, gpu, target);
+    let march_bg = target
+        .bindings
+        .march
+        .get_or_init(|| create_march_bg(&pipes.march_layout, device, gpu, target));
     run_cloud_pass(
         encoder,
         "atmo_clouds_march",
         &pipes.march_pipe,
-        &march_bg,
+        march_bg,
         [&target.clouds_raw_view, &target.cloud_depth_flash_view],
     );
 
-    let write_idx = target.history_write_idx % 2;
-    let read_idx = 1_usize.saturating_sub(write_idx);
-    let (Some(prev_view), Some(dst_view)) = (
-        target.clouds_history_views.get(read_idx),
-        target.clouds_history_views.get(write_idx),
-    ) else {
-        return;
-    };
+    let [prev_view, dst_view] = target.cloud_history();
     let hist_buf = if target.history_valid {
         &pipes.hist_valid_buf
     } else {
         &pipes.hist_invalid_buf
     };
-    let temporal_bg = create_temporal_bg(
-        &pipes.temporal_layout,
-        device,
-        gpu,
-        target,
-        prev_view,
-        hist_buf,
-    );
+    let temporal_bg = target.temporal_binding().get_or_init(|| {
+        create_temporal_bg(
+            &pipes.temporal_layout,
+            device,
+            gpu,
+            target,
+            prev_view,
+            hist_buf,
+        )
+    });
     run_cloud_pass(
         encoder,
         VOLUMETRIC_CLOUDS_PASS,
         &pipes.temporal_pipe,
-        &temporal_bg,
+        temporal_bg,
         [dst_view],
     );
 }

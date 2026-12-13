@@ -164,6 +164,7 @@ pub struct UsdAircraftAsset {
     skin: Option<Arc<SkinTextures>>,
     display_atlas: Option<Arc<DisplayAtlas>>,
     uv_flood_lamp_m: Option<DVec3>,
+    enclosed_cabin: bool,
 }
 
 impl UsdAircraftAsset {
@@ -175,6 +176,7 @@ impl UsdAircraftAsset {
         loader::load_aircraft(
             identifier,
             EmbeddedUsdResolver::single(identifier, bytes.into()),
+            None,
             None,
         )
     }
@@ -192,11 +194,26 @@ impl UsdAircraftAsset {
         root: &str,
         layers: impl IntoIterator<Item = (String, AssetBuffer)>,
     ) -> Result<Self, MapAdapterError> {
+        Self::compose_layers(root, layers, None)
+    }
+
+    /// The package supplies validated instrument bindings for the stage's
+    /// display surfaces. A bare stage has no authority to choose a pack.
+    fn compose_layers(
+        root: &str,
+        layers: impl IntoIterator<Item = (String, AssetBuffer)>,
+        instruments: Option<&sim_pack::InstrumentPackDocument>,
+    ) -> Result<Self, MapAdapterError> {
         let mut resolver = EmbeddedUsdResolver::default();
         for (name, bytes) in layers {
             resolver.insert(&name, bytes);
         }
-        loader::load_aircraft(&resolver::normalize_asset_key(root), resolver, None)
+        loader::load_aircraft(
+            &resolver::normalize_asset_key(root),
+            resolver,
+            None,
+            instruments,
+        )
     }
 
     pub(crate) fn from_parts(parts: Vec<UsdMeshPart>) -> Self {
@@ -209,6 +226,28 @@ impl UsdAircraftAsset {
             skin: None,
             display_atlas: None,
             uv_flood_lamp_m: None,
+            enclosed_cabin: false,
+        }
+    }
+
+    /// Daylight adaptation for eyes looking around a shaded cabin. An open
+    /// cockpit, exterior view or external surface keeps the scene exposure.
+    pub(crate) fn cabin_daylight(
+        &self,
+        part: PartRole,
+        camera: SlotCameraRole,
+        daylight: f32,
+    ) -> f32 {
+        if self.enclosed_cabin
+            && matches!(
+                camera,
+                SlotCameraRole::CockpitInterior | SlotCameraRole::PilotEye
+            )
+            && part.is_cabin()
+        {
+            daylight
+        } else {
+            0.0
         }
     }
 
@@ -323,7 +362,12 @@ impl UsdAircraftAsset {
                 && matches!(
                     part.role,
                     PartRole::GearStruts
+                        | PartRole::SpringLeft
+                        | PartRole::SpringRight
                         | PartRole::NoseWheel
+                        | PartRole::NoseFork
+                        | PartRole::BrakeLeft
+                        | PartRole::BrakeRight
                         | PartRole::WheelLeft
                         | PartRole::WheelRight
                         | PartRole::LandingLight
