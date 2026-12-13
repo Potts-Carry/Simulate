@@ -25,8 +25,8 @@ use crate::connext::telemetry_encode::{
 };
 use crate::telemetry::RouteWaypoint;
 
-const AHRS_INTERVAL_MS: u64 = 16;
-const GNSS_INTERVAL_MS: u64 = 33;
+const TELEMETRY_INTERVAL_MS: u64 = 14;
+const CONNEXT_CLIENT_GDL90_SUPPLEMENT_INTERVAL_MS: u64 = 100;
 const TRAFFIC_INTERVAL_MS: u64 = 100;
 const HEARTBEAT_INTERVAL_MS: u64 = 1_000;
 const DISCOVERY_INTERVAL_MS: u64 = 1_000;
@@ -74,8 +74,8 @@ pub struct PanelBridgeServer {
     udp_socket: Option<UdpSocket>,
     foreflight: ForeFlightPeerDiscovery,
     clients: Vec<ConnectedClient>,
-    last_ahrs_ms: Option<u64>,
-    last_gnss_ms: Option<u64>,
+    last_telemetry_ms: Option<u64>,
+    last_connext_gdl90_ms: Option<u64>,
     last_traffic_ms: Option<u64>,
     last_heartbeat_ms: Option<u64>,
     last_broadcast_gdl90_ms: Option<u64>,
@@ -115,8 +115,8 @@ impl PanelBridgeServer {
             udp_socket,
             foreflight,
             clients: Vec::new(),
-            last_ahrs_ms: None,
-            last_gnss_ms: None,
+            last_telemetry_ms: None,
+            last_connext_gdl90_ms: None,
             last_traffic_ms: None,
             last_heartbeat_ms: None,
             last_broadcast_gdl90_ms: None,
@@ -265,24 +265,23 @@ impl PanelBridgeServer {
     }
 
     fn emit_periodic_telemetry(&mut self, now_ms: u64, frame: &PanelTelemetryFrame) {
-        let send_ahrs = self
-            .last_ahrs_ms
-            .is_none_or(|t| now_ms.saturating_sub(t) >= AHRS_INTERVAL_MS);
-        let send_gnss = self
-            .last_gnss_ms
-            .is_none_or(|t| now_ms.saturating_sub(t) >= GNSS_INTERVAL_MS);
+        let send_telemetry = self
+            .last_telemetry_ms
+            .is_none_or(|t| now_ms.saturating_sub(t) >= TELEMETRY_INTERVAL_MS);
+        let send_ahrs = send_telemetry;
+        let send_gnss = send_telemetry;
         let send_traffic = self
             .last_traffic_ms
             .is_none_or(|t| now_ms.saturating_sub(t) >= TRAFFIC_INTERVAL_MS);
         let send_heartbeat = self
             .last_heartbeat_ms
             .is_none_or(|t| now_ms.saturating_sub(t) >= HEARTBEAT_INTERVAL_MS);
+        let send_connext_gdl90 = self
+            .last_connext_gdl90_ms
+            .is_none_or(|t| now_ms.saturating_sub(t) >= CONNEXT_CLIENT_GDL90_SUPPLEMENT_INTERVAL_MS);
 
-        if send_ahrs {
-            self.last_ahrs_ms = Some(now_ms);
-        }
-        if send_gnss {
-            self.last_gnss_ms = Some(now_ms);
+        if send_telemetry {
+            self.last_telemetry_ms = Some(now_ms);
         }
         if send_traffic {
             self.last_traffic_ms = Some(now_ms);
@@ -290,7 +289,10 @@ impl PanelBridgeServer {
         if send_heartbeat {
             self.last_heartbeat_ms = Some(now_ms);
         }
-        if !send_ahrs && !send_gnss && !send_traffic && !send_heartbeat {
+        if send_connext_gdl90 && !self.clients.is_empty() {
+            self.last_connext_gdl90_ms = Some(now_ms);
+        }
+        if !send_telemetry && !send_traffic && !send_heartbeat {
             return;
         }
 
@@ -302,6 +304,7 @@ impl PanelBridgeServer {
             send_gnss,
             send_traffic,
             send_heartbeat,
+            send_connext_gdl90 || send_traffic || send_heartbeat,
         );
     }
 

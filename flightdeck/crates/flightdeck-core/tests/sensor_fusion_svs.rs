@@ -312,3 +312,54 @@ fn smoother_interpolates_attitude_and_pressure_altitude_for_render_pad_frame() {
         pad_b.ownship.latitude_deg.expect("lat_b") > pad_a.ownship.latitude_deg.expect("lat_a")
     );
 }
+
+#[test]
+fn wifi_burst_delivery_never_overshoots_attitude_or_bounces_position() {
+    use flightdeck_core::connext::encode_ahrs_record;
+    use flightdeck_core::connext::telemetry_encode::{
+        encode_nmea_gga_record, encode_nmea_rmc_record,
+    };
+
+    let mut session =
+        FlightDeckSession::new_on(PlanetaryReference::earth_wgs84_egm96()).expect("session");
+    session.set_source_mode(TelemetrySourceMode::ConnextLive);
+
+    // 30 deg/s steady roll rate & 110 kt northward ground track with Wi-Fi burst clumping:
+    // packets arrive smoothly at 16ms, then a 28ms gap followed by a 4ms back-to-back burst.
+    let arrival_and_true_ms: &[(u64, f64)] = &[
+        (1_000, 1_000.0),
+        (1_016, 1_016.0),
+        (1_032, 1_032.0),
+        (1_060, 1_048.0),
+        (1_064, 1_064.0),
+        (1_080, 1_080.0),
+    ];
+    let mut prev_lat = 0.0_f64;
+    for (idx, &(rx_ms, sim_ms)) in arrival_and_true_ms.iter().enumerate() {
+        let dt_sim_s = (sim_ms - 1_000.0) * 0.001;
+        let roll = 30.0 * dt_sim_s;
+        let lat = 40.6800 + (110.0 * 0.514444 * dt_sim_s) / 111_320.0;
+        let mut pkt = encode_ahrs_record(350.0, 2.0, roll);
+        pkt.extend_from_slice(&encode_nmea_gga_record(lat, -74.1700, 914.4, 12, 57_600));
+        pkt.extend_from_slice(&encode_nmea_rmc_record(
+            lat, -74.1700, 110.0, 0.0, -13.0, 57_600,
+        ));
+        let _ = session.ingest_connext_bytes(&pkt, rx_ms);
+
+        let snap = session.render_pad_frame(rx_ms + 8).expect("pad frame");
+        let obs_roll = snap.ownship.roll_deg.expect("roll");
+        let true_roll_at_render = 30.0 * (sim_ms + 8.0 - 1_000.0) * 0.001;
+        assert!(
+            (obs_roll - true_roll_at_render).abs() <= 1.5,
+            "Wi-Fi burst caused attitude overshoot at step {idx}: obs={obs_roll:.2}, expected~{true_roll_at_render:.2}"
+        );
+        let obs_lat = snap.ownship.latitude_deg.expect("lat");
+        if idx > 0 {
+            assert!(
+                obs_lat >= prev_lat - 1e-8,
+                "Wi-Fi burst caused retrograde position bounce at step {idx}: prev={prev_lat:.8}, obs={obs_lat:.8}"
+            );
+        }
+        prev_lat = obs_lat;
+    }
+}

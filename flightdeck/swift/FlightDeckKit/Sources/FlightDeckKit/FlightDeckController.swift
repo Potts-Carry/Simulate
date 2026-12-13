@@ -615,7 +615,7 @@ public final class FlightDeckController {
             frameMin: hudMinSize,
             frameMax: hudMaxSize,
             canonicalFrame: hudCanonicalSize,
-            preferredFramesPerSecond: 120
+            preferredFramesPerSecond: 60
         )
         let hwdReq = PanelRequirements(
             id: "flightdeck.hwd",
@@ -782,6 +782,18 @@ public final class FlightDeckController {
                 hasDem,
                 demVal
             )
+        }
+    }
+
+    /// Sets the atomic FPV look offset (`yawDeg`, `pitchDeg`) when active in EFB SVS FPV mode so
+    /// the HUD stays locked to the 3D scene camera without single-frame attitude/camera tearing.
+    public func setFpvLookOffset(
+        active: Bool,
+        yawDeg: Double = 0.0,
+        pitchDeg: Double = 0.0
+    ) {
+        _ = sessionHandle.withSession { session in
+            flightdeck_session_set_fpv_look_offset(session, active, yawDeg, pitchDeg)
         }
     }
 

@@ -13,6 +13,7 @@ const BROADCAST_GDL90_INTERVAL_MS: u64 = 1_000;
 const GDL90_DATAGRAM_MTU: usize = 1_200;
 
 impl PanelBridgeServer {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn emit_gdl90_coalesced(
         &mut self,
         now_ms: u64,
@@ -21,12 +22,13 @@ impl PanelBridgeServer {
         send_gnss: bool,
         send_traffic: bool,
         send_heartbeat: bool,
+        include_connext_peers: bool,
     ) {
         if self.udp_socket.is_none() {
             return;
         }
         let send_broadcast = self.should_send_gdl90_broadcast(now_ms);
-        let has_unicast = self.has_gdl90_unicast_target();
+        let has_unicast = self.has_gdl90_unicast_target(include_connext_peers);
         if !send_broadcast && !has_unicast {
             return;
         }
@@ -36,11 +38,13 @@ impl PanelBridgeServer {
                 &mut batch,
                 &encode_heartbeat_frame(true, frame.utc_seconds),
                 send_broadcast,
+                include_connext_peers,
             );
             self.append_gdl90_frame(
                 &mut batch,
                 &encode_foreflight_id_frame("Simulate", "Simulate Panel"),
                 send_broadcast,
+                include_connext_peers,
             );
         }
         self.append_gdl90_payloads(
@@ -50,9 +54,10 @@ impl PanelBridgeServer {
             send_gnss,
             send_traffic,
             send_broadcast,
+            include_connext_peers,
         );
         if !batch.is_empty() {
-            self.send_gdl90_datagram(&batch, send_broadcast);
+            self.send_gdl90_datagram(&batch, send_broadcast, include_connext_peers);
         }
     }
 
@@ -68,8 +73,8 @@ impl PanelBridgeServer {
         send_broadcast
     }
 
-    fn has_gdl90_unicast_target(&self) -> bool {
-        self.clients.iter().any(|c| c.peer_gdl90_addr.is_some())
+    fn has_gdl90_unicast_target(&self, include_connext_peers: bool) -> bool {
+        (include_connext_peers && self.clients.iter().any(|c| c.peer_gdl90_addr.is_some()))
             || self.foreflight.has_peers()
             || self
                 .config
@@ -78,6 +83,7 @@ impl PanelBridgeServer {
                 .any(|a| !is_broadcast_addr(a))
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn append_gdl90_payloads(
         &self,
         batch: &mut Vec<u8>,
@@ -86,6 +92,7 @@ impl PanelBridgeServer {
         send_gnss: bool,
         send_traffic: bool,
         send_broadcast: bool,
+        include_connext_peers: bool,
     ) {
         if send_ahrs {
             let ahrs = encode_ahrs_frame(&Gdl90AhrsReport {
@@ -96,7 +103,7 @@ impl PanelBridgeServer {
                 indicated_airspeed_kt: frame.indicated_airspeed_kt,
                 true_airspeed_kt: frame.true_airspeed_kt,
             });
-            self.append_gdl90_frame(batch, &ahrs, send_broadcast);
+            self.append_gdl90_frame(batch, &ahrs, send_broadcast, include_connext_peers);
         }
         if send_gnss {
             let ownship =
@@ -105,11 +112,13 @@ impl PanelBridgeServer {
                 batch,
                 &encode_participant_frame(0x0A, &ownship),
                 send_broadcast,
+                include_connext_peers,
             );
             self.append_gdl90_frame(
                 batch,
                 &encode_geo_altitude_frame(frame.altitude_msl_m),
                 send_broadcast,
+                include_connext_peers,
             );
         }
         if send_traffic {
@@ -118,20 +127,32 @@ impl PanelBridgeServer {
                     batch,
                     &encode_participant_frame(0x14, target),
                     send_broadcast,
+                    include_connext_peers,
                 );
             }
         }
     }
 
-    fn append_gdl90_frame(&self, batch: &mut Vec<u8>, frame_bytes: &[u8], include_broadcast: bool) {
+    fn append_gdl90_frame(
+        &self,
+        batch: &mut Vec<u8>,
+        frame_bytes: &[u8],
+        include_broadcast: bool,
+        include_connext_peers: bool,
+    ) {
         if !batch.is_empty() && batch.len().saturating_add(frame_bytes.len()) > GDL90_DATAGRAM_MTU {
-            self.send_gdl90_datagram(batch, include_broadcast);
+            self.send_gdl90_datagram(batch, include_broadcast, include_connext_peers);
             batch.clear();
         }
         batch.extend_from_slice(frame_bytes);
     }
 
-    fn send_gdl90_datagram(&self, datagram: &[u8], include_broadcast: bool) {
+    fn send_gdl90_datagram(
+        &self,
+        datagram: &[u8],
+        include_broadcast: bool,
+        include_connext_peers: bool,
+    ) {
         let Some(ref sock) = self.udp_socket else {
             return;
         };
@@ -140,20 +161,23 @@ impl PanelBridgeServer {
                 drop(sock.send_to(datagram, target));
             }
         }
-        for client in &self.clients {
-            if let Some(peer_addr) = client.peer_gdl90_addr
-                && (!include_broadcast || !self.config.gdl90_targets.contains(&peer_addr))
-            {
-                drop(sock.send_to(datagram, peer_addr));
+        if include_connext_peers {
+            for client in &self.clients {
+                if let Some(peer_addr) = client.peer_gdl90_addr
+                    && (!include_broadcast || !self.config.gdl90_targets.contains(&peer_addr))
+                {
+                    drop(sock.send_to(datagram, peer_addr));
+                }
             }
         }
         for peer_addr in self.foreflight.peers() {
             let sent_via_config = self.config.gdl90_targets.contains(&peer_addr)
                 && (include_broadcast || !is_broadcast_addr(&peer_addr));
-            let sent_via_client = self
-                .clients
-                .iter()
-                .any(|c| c.peer_gdl90_addr == Some(peer_addr));
+            let sent_via_client = include_connext_peers
+                && self
+                    .clients
+                    .iter()
+                    .any(|c| c.peer_gdl90_addr == Some(peer_addr));
             if !sent_via_config && !sent_via_client {
                 drop(sock.send_to(datagram, peer_addr));
             }

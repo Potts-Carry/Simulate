@@ -336,6 +336,7 @@ struct MaplibreMetalView: UIViewRepresentable {
     @Binding var orbit: OrbitCameraState
     @Binding var showHudOverlay: Bool
     @Binding var effectiveZoom: Double
+    @Binding var isSvsGlanceHudActive: Bool
     let onCanvasInteraction: () -> Void
     var onMapLongPress: ((CGPoint, Double, Double, Double) -> Void)? = nil
     var pinnedLegDropPreview: PadRubberBandPreview? = nil
@@ -418,6 +419,13 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var liveOrbit: OrbitCameraState?
         private var lastOrbitBindingSyncMediaTime: CFTimeInterval = -100.0
         private var lastEffectiveZoomSyncMediaTime: CFTimeInterval = -100.0
+        private var liveSvsLookOffset = SvsLookOffset()
+        private var svsLookSpring = SvsLookSpringState()
+        private var isSvsLookGestureActive = false
+        private var lastSvsSpringMediaTime: CFTimeInterval = 0.0
+        private var lastSvsPrimaryMode: PadPrimaryViewMode = .map
+        private var lastSvsSubMode: SvsSubMode = .fpv
+        private var lastSyncedParentSvsLook = SvsLookOffset()
         #if FLIGHTDECK_PERF_TRACE
         private enum PerfBenchProfile: String {
             case standard
@@ -1009,7 +1017,8 @@ struct MaplibreMetalView: UIViewRepresentable {
             case .serious: 40
             case .fair: 60
             default:
-                if (configuredLayers?.terrain3D == true || parent.layers.terrain3D) && parent.primaryMode == .map {
+                if parent.primaryMode == .svs
+                    || ((configuredLayers?.terrain3D == true || parent.layers.terrain3D) && parent.primaryMode == .map) {
                     60
                 } else {
                     120
@@ -1022,7 +1031,7 @@ struct MaplibreMetalView: UIViewRepresentable {
         private func noteInteractiveActivity() {
             lastActiveInteractionMediaTime = CACurrentMediaTime()
             let targetFps = maxInteractiveFps(for: metalView)
-            if let metalView, metalView.preferredFramesPerSecond < targetFps {
+            if let metalView, metalView.preferredFramesPerSecond != targetFps {
                 metalView.preferredFramesPerSecond = targetFps
             }
         }
@@ -1336,18 +1345,27 @@ struct MaplibreMetalView: UIViewRepresentable {
                 switch gr.state {
                 case .began:
                     parent.onCanvasInteraction()
-                    parent.svsLookOffset.beginLook()
+                    isSvsLookGestureActive = true
+                    liveSvsLookOffset.captureDisplayed(
+                        yawDeg: svsLookSpring.yawDeg,
+                        pitchDeg: svsLookSpring.pitchDeg,
+                        chaseDistanceMeters: svsLookSpring.chaseDistanceMeters
+                    )
+                    liveSvsLookOffset.beginLook()
                     lastTrackpadTiltTranslation = gr.translation(in: view)
                 case .changed:
                     let cur = gr.translation(in: view)
                     let dy = Double(cur.y - lastTrackpadTiltTranslation.y)
                     lastTrackpadTiltTranslation = cur
-                    parent.svsLookOffset.dragLook(dx: 0, dy: dy)
+                    liveSvsLookOffset.dragLook(dx: 0, dy: dy)
                 case .ended, .cancelled, .failed:
-                    parent.svsLookOffset.endLook(
+                    isSvsLookGestureActive = false
+                    liveSvsLookOffset.endLook(
                         temporary: parent.svsSubMode == .fpv && parent.showHudOverlay,
                         cancelled: gr.state != .ended
                     )
+                    lastSyncedParentSvsLook = liveSvsLookOffset
+                    parent.svsLookOffset = liveSvsLookOffset
                 default:
                     break
                 }
@@ -1395,18 +1413,27 @@ struct MaplibreMetalView: UIViewRepresentable {
                 switch gr.state {
                 case .began:
                     parent.onCanvasInteraction()
-                    parent.svsLookOffset.beginLook()
+                    isSvsLookGestureActive = true
+                    liveSvsLookOffset.captureDisplayed(
+                        yawDeg: svsLookSpring.yawDeg,
+                        pitchDeg: svsLookSpring.pitchDeg,
+                        chaseDistanceMeters: svsLookSpring.chaseDistanceMeters
+                    )
+                    liveSvsLookOffset.beginLook()
                     lastPanLocation = loc
                 case .changed:
                     let dx = Double(loc.x - lastPanLocation.x)
                     let dy = Double(loc.y - lastPanLocation.y)
                     lastPanLocation = loc
-                    parent.svsLookOffset.dragLook(dx: dx, dy: dy)
+                    liveSvsLookOffset.dragLook(dx: dx, dy: dy)
                 case .ended, .cancelled, .failed:
-                    parent.svsLookOffset.endLook(
+                    isSvsLookGestureActive = false
+                    liveSvsLookOffset.endLook(
                         temporary: parent.svsSubMode == .fpv && parent.showHudOverlay,
                         cancelled: gr.state != .ended
                     )
+                    lastSyncedParentSvsLook = liveSvsLookOffset
+                    parent.svsLookOffset = liveSvsLookOffset
                 default:
                     break
                 }
@@ -1703,14 +1730,24 @@ struct MaplibreMetalView: UIViewRepresentable {
                 switch gr.state {
                 case .began:
                     parent.onCanvasInteraction()
-                    pinchStartChaseDistance = parent.svsLookOffset.chaseDistanceMeters
+                    isSvsLookGestureActive = true
+                    liveSvsLookOffset.captureDisplayed(
+                        yawDeg: svsLookSpring.yawDeg,
+                        pitchDeg: svsLookSpring.pitchDeg,
+                        chaseDistanceMeters: svsLookSpring.chaseDistanceMeters
+                    )
+                    pinchStartChaseDistance = liveSvsLookOffset.chaseDistanceMeters
                 case .changed:
                     guard parent.svsSubMode == .chase else { return }
                     let scale = max(Double(gr.scale), 0.1)
-                    parent.svsLookOffset.chaseDistanceMeters = min(
+                    liveSvsLookOffset.chaseDistanceMeters = min(
                         max(pinchStartChaseDistance / scale, 80.0),
                         900.0
                     )
+                case .ended, .cancelled, .failed:
+                    isSvsLookGestureActive = false
+                    lastSyncedParentSvsLook = liveSvsLookOffset
+                    parent.svsLookOffset = liveSvsLookOffset
                 default:
                     break
                 }
@@ -1911,6 +1948,38 @@ struct MaplibreMetalView: UIViewRepresentable {
                 )
             }
 
+            if parent.primaryMode != lastSvsPrimaryMode || parent.svsSubMode != lastSvsSubMode {
+                lastSvsPrimaryMode = parent.primaryMode
+                lastSvsSubMode = parent.svsSubMode
+                liveSvsLookOffset = parent.svsLookOffset
+                lastSyncedParentSvsLook = parent.svsLookOffset
+                svsLookSpring.snap(to: liveSvsLookOffset)
+            } else if !isSvsLookGestureActive && parent.svsLookOffset != lastSyncedParentSvsLook {
+                liveSvsLookOffset = parent.svsLookOffset
+                lastSyncedParentSvsLook = parent.svsLookOffset
+            }
+            let springDt = lastSvsSpringMediaTime > 0.0
+                ? min(max(nowMedia - lastSvsSpringMediaTime, 0.0), 0.05)
+                : (1.0 / 60.0)
+            lastSvsSpringMediaTime = nowMedia
+            let renderedSvsLookOffset = svsLookSpring.step(
+                dt: springDt,
+                target: liveSvsLookOffset,
+                isDragging: isSvsLookGestureActive
+            )
+            let fpvOffsetActive = (parent.primaryMode == .svs && parent.svsSubMode == .fpv)
+            parent.controller.setFpvLookOffset(
+                active: fpvOffsetActive,
+                yawDeg: renderedSvsLookOffset.yawDeg,
+                pitchDeg: renderedSvsLookOffset.pitchDeg
+            )
+            if parent.isSvsGlanceHudActive != svsLookSpring.isGlanceHudActive {
+                let nextGlanceActive = svsLookSpring.isGlanceHudActive
+                Task { @MainActor [weak self] in
+                    self?.parent.isSvsGlanceHudActive = nextGlanceActive
+                }
+            }
+
             let liveMoving = parent.controller.isLiveTelemetryActive
             let stepInterval: CFTimeInterval
             if parent.primaryMode == .svs || parent.followMode != .free || liveMoving || parent.controller.isPreviewingTrack {
@@ -1966,12 +2035,26 @@ struct MaplibreMetalView: UIViewRepresentable {
             var activeFrame = frame
 
             var mapNeedsRender = false
+            let activeLayers = configuredLayers ?? parent.layers
+            let svsOwnDemM: Double? = {
+                guard parent.primaryMode == .svs,
+                      parent.controller.celestialBody.isEarthWgs84,
+                      activeLayers.terrain3D || activeLayers.svsTerrainMode != .mapChart || activeLayers.svsBuildings3D,
+                      let own = frame?.ownship,
+                      let lat = own.latitudeDeg,
+                      let lon = own.longitudeDeg else {
+                    return nil
+                }
+                let raw = maplibre_visionos_terrain_elevation(mapPtr, lat, lon)
+                return (raw.isFinite && raw > -500.0 && raw < 9_000.0) ? Double(raw) : nil
+            }()
             syncSvsPresentationIfNeeded(
                 mapPtr: mapPtr,
                 desiredBody: parent.controller.celestialBody,
-                layers: configuredLayers ?? parent.layers,
+                layers: activeLayers,
                 packs: configuredPackSet,
                 ownship: frame?.ownship,
+                cachedOwnDemM: svsOwnDemM,
                 nowMedia: nowMedia,
                 force: false
             )
@@ -2140,7 +2223,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                         mapPtr: mapPtr,
                         ownship: frame?.ownship,
                         chaseMode: parent.svsSubMode == .chase,
-                        lookOffset: parent.svsLookOffset,
+                        lookOffset: renderedSvsLookOffset,
+                        cachedOwnDemM: svsOwnDemM,
                         aspect: Double(max(view.drawableSize.width, 1)) / Double(max(view.drawableSize.height, 1)),
                         nowMs: nowMs,
                         elapsedSec: elapsedSec
@@ -2154,7 +2238,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 #endif
 
                 let z = maplibre_visionos_effective_zoom(mapPtr)
-                if !isUserGestureActive, z.isFinite, abs(z - lastReportedZoom) > 0.02 {
+                if parent.primaryMode == .map, !isUserGestureActive, z.isFinite, abs(z - lastReportedZoom) > 0.02 {
                     lastReportedZoom = z
                     lastEffectiveZoomSyncMediaTime = nowMedia
                     Task { @MainActor [weak self] in
@@ -2194,17 +2278,36 @@ struct MaplibreMetalView: UIViewRepresentable {
                     )
                 }
                 blit.endEncoding()
-                cmdBuf.commit()
-                #if FLIGHTDECK_PERF_TRACE
-                let tPresentStart = CACurrentMediaTime()
-                perfBlitNs = UInt64(max((tPresentStart - tBlitStart) * 1_000_000_000.0, 0.0))
-                #endif
-                cmdBuf.waitUntilScheduled()
-                drawable.present()
+                let useSyncTransaction = (parent.primaryMode == .map)
+                if let metalLayer = view.layer as? CAMetalLayer,
+                   metalLayer.presentsWithTransaction != useSyncTransaction {
+                    metalLayer.presentsWithTransaction = useSyncTransaction
+                }
+                if useSyncTransaction {
+                    cmdBuf.commit()
+                    #if FLIGHTDECK_PERF_TRACE
+                    let tPresentStart = CACurrentMediaTime()
+                    perfBlitNs = UInt64(max((tPresentStart - tBlitStart) * 1_000_000_000.0, 0.0))
+                    #endif
+                    cmdBuf.waitUntilScheduled()
+                    drawable.present()
+                    #if FLIGHTDECK_PERF_TRACE
+                    perfPresentWaitNs = UInt64(max((CACurrentMediaTime() - tPresentStart) * 1_000_000_000.0, 0.0))
+                    #endif
+                } else {
+                    #if FLIGHTDECK_PERF_TRACE
+                    let tPresentStart = CACurrentMediaTime()
+                    perfBlitNs = UInt64(max((tPresentStart - tBlitStart) * 1_000_000_000.0, 0.0))
+                    #endif
+                    cmdBuf.present(drawable)
+                    cmdBuf.commit()
+                    #if FLIGHTDECK_PERF_TRACE
+                    perfPresentWaitNs = UInt64(max((CACurrentMediaTime() - tPresentStart) * 1_000_000_000.0, 0.0))
+                    #endif
+                }
                 didCommitMetalFrame = true
                 #if FLIGHTDECK_PERF_TRACE
                 thermalMetalFrames += 1
-                perfPresentWaitNs = UInt64(max((CACurrentMediaTime() - tPresentStart) * 1_000_000_000.0, 0.0))
                 #endif
                 lastRenderedOrbit = orbitToRender
                 lastRenderedPrimaryMode = parent.primaryMode
@@ -2321,35 +2424,52 @@ struct MaplibreMetalView: UIViewRepresentable {
                             cachedKmlPreviewing = isPreviewing
                             cachedKmlPointCount = kmlCount
                         }
-                        let snapshot = PadTrafficRenderSnapshot(
-                            frame: activeFrame,
-                            mode: overlayMode,
-                            ownshipCallsign: parent.controller.panelStatus.ownshipCallsign,
-                            isEarthWgs84: isEarth,
-                            bodyRadiusM: max(parent.controller.bodyParameters.renderRadiusMeters, 1_000.0),
-                            designatedTrackId: parent.controller.designatedTrackId,
-                            showTraffic: parent.layers.adsbTraffic,
-                            hideDistantOrGround: parent.layers.hideDistantTrafficStub,
-                            showRouteWaypoints: showWaypoints,
-                            showAirportLabels: showAirports,
-                            suppressCoalescedAirportLabels: isEarth && parent.layers.aeroNavOverlay && parent.controller.isEarthNavdataUsable,
-                            activeWaypointIndex: activeIdx,
-                            waypoints: showWaypoints ? cachedOverlayWaypoints : [],
-                            kmlTrackCoords: cachedKmlCoords,
-                            airportLabels: showAirports ? cachedAirportLabels : [],
-                            planetaryLabels: isEarth ? [] : Self.planetaryLabels(for: parent.controller.celestialBody),
-                            vtfApproachRay: showWaypoints ? vtfRay : nil,
-                            rubberBandPreview: showWaypoints ? currentLegPreview : nil,
-                            scaleProfile: currentSymbologyProfile
-                        )
-                        #if FLIGHTDECK_PERF_TRACE
-                        let tOverlayStart = CACurrentMediaTime()
-                        overlayView.renderSynchronously(snapshot: snapshot)
-                        perfOverlayNs = UInt64(max((CACurrentMediaTime() - tOverlayStart) * 1_000_000_000.0, 0.0))
-                        thermalOverlayFrames += 1
-                        #else
-                        overlayView.renderSynchronously(snapshot: snapshot)
-                        #endif
+                        let svsHasVisibleOverlay = (parent.svsSubMode == .chase)
+                            || (parent.layers.adsbTraffic && !activeFrame.traffic.isEmpty)
+                            || (showWaypoints && !cachedOverlayWaypoints.isEmpty)
+                            || (showAirports && !cachedAirportLabels.isEmpty)
+                            || !isEarth
+                        if parent.primaryMode == .svs && !svsHasVisibleOverlay {
+                            if overlayView.hasDrawnContent {
+                                #if FLIGHTDECK_PERF_TRACE
+                                let tOverlayStart = CACurrentMediaTime()
+                                overlayView.renderSynchronously(snapshot: nil)
+                                perfOverlayNs = UInt64(max((CACurrentMediaTime() - tOverlayStart) * 1_000_000_000.0, 0.0))
+                                #else
+                                overlayView.renderSynchronously(snapshot: nil)
+                                #endif
+                            }
+                        } else {
+                            let snapshot = PadTrafficRenderSnapshot(
+                                frame: activeFrame,
+                                mode: overlayMode,
+                                ownshipCallsign: parent.controller.panelStatus.ownshipCallsign,
+                                isEarthWgs84: isEarth,
+                                bodyRadiusM: max(parent.controller.bodyParameters.renderRadiusMeters, 1_000.0),
+                                designatedTrackId: parent.controller.designatedTrackId,
+                                showTraffic: parent.layers.adsbTraffic,
+                                hideDistantOrGround: parent.layers.hideDistantTrafficStub,
+                                showRouteWaypoints: showWaypoints,
+                                showAirportLabels: showAirports,
+                                suppressCoalescedAirportLabels: isEarth && parent.layers.aeroNavOverlay && parent.controller.isEarthNavdataUsable,
+                                activeWaypointIndex: activeIdx,
+                                waypoints: showWaypoints ? cachedOverlayWaypoints : [],
+                                kmlTrackCoords: cachedKmlCoords,
+                                airportLabels: showAirports ? cachedAirportLabels : [],
+                                planetaryLabels: isEarth ? [] : Self.planetaryLabels(for: parent.controller.celestialBody),
+                                vtfApproachRay: showWaypoints ? vtfRay : nil,
+                                rubberBandPreview: showWaypoints ? currentLegPreview : nil,
+                                scaleProfile: currentSymbologyProfile
+                            )
+                            #if FLIGHTDECK_PERF_TRACE
+                            let tOverlayStart = CACurrentMediaTime()
+                            overlayView.renderSynchronously(snapshot: snapshot)
+                            perfOverlayNs = UInt64(max((CACurrentMediaTime() - tOverlayStart) * 1_000_000_000.0, 0.0))
+                            thermalOverlayFrames += 1
+                            #else
+                            overlayView.renderSynchronously(snapshot: snapshot)
+                            #endif
+                        }
                     } else {
                         #if FLIGHTDECK_PERF_TRACE
                         let tOverlayStart = CACurrentMediaTime()
@@ -2560,6 +2680,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             ownship: OwnshipSnapshot?,
             chaseMode: Bool,
             lookOffset: SvsLookOffset,
+            cachedOwnDemM: Double? = nil,
             aspect: Double,
             nowMs: UInt64,
             elapsedSec: Double
@@ -2571,6 +2692,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             let baseHeadingDeg = ownship?.trueHeadingDeg ?? ownship?.groundTrackTrueDeg ?? curOrbSvs.bearingDeg
 
             let ownDemM: Double? = {
+                if let cachedOwnDemM { return cachedOwnDemM }
                 guard parent.layers.terrain3D else { return nil }
                 let rawOwnDem = maplibre_visionos_terrain_elevation(mapPtr, ownLat, ownLon)
                 return (rawOwnDem.isFinite && rawOwnDem > -500.0 && rawOwnDem < 9_000.0)
@@ -2904,6 +3026,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             layers: PadLayerConfiguration,
             packs: ResolvedAeroPackSet?,
             ownship: OwnshipSnapshot?,
+            cachedOwnDemM: Double? = nil,
             nowMedia: CFTimeInterval,
             force: Bool
         ) {
@@ -2916,6 +3039,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             let svsDynamicAltitudeActive = svsTerrainActive || svsBuildingsActive
             let rawAltM = ownship?.altitudeMslM ?? 914.4
             let ownDemM: Double? = {
+                if let cachedOwnDemM { return cachedOwnDemM }
                 guard svsDynamicAltitudeActive,
                       let own = ownship,
                       let lat = own.latitudeDeg,

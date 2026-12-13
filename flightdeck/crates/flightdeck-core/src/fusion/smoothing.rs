@@ -5,7 +5,8 @@ use flightdeck_link::telemetry::{FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState, Telemet
 
 const ATT_TAU_S: f64 = 0.025;
 const POS_TAU_S: f64 = 0.040;
-const MAX_ATT_EXTRAP_S: f64 = 0.060;
+const MAX_ATT_EXTRAP_S: f64 = 0.045;
+const MIN_ATT_RATE_DT_S: f64 = 0.014;
 const MAX_ATT_RATE_DPS: f64 = 120.0;
 const MAX_SNAP_ANGLE_DEG: f64 = 45.0;
 const MAX_SNAP_POS_M: f64 = 250.0;
@@ -84,7 +85,7 @@ impl LiveKinematicSmoother {
                 return;
             }
             let dt_s = (att_ms.saturating_sub(prev.timestamp_ms) as f64) * 0.001;
-            if dt_s > 0.004 && dt_s <= 0.50 {
+            if (0.001..=0.50).contains(&dt_s) {
                 let (pred_h, pred_p, pred_r) = self.predict_attitude_at(&prev, att_ms);
                 let dh = shortest_deg_delta(mag_hdg, prev.mag_hdg_deg);
                 let dp = pitch - prev.pitch_deg;
@@ -93,16 +94,20 @@ impl LiveKinematicSmoother {
                     && dp.abs() < MAX_SNAP_ANGLE_DEG
                     && dr.abs() < MAX_SNAP_ANGLE_DEG
                 {
-                    let inst = (
-                        (dh / dt_s).clamp(-MAX_ATT_RATE_DPS, MAX_ATT_RATE_DPS),
-                        (dp / dt_s).clamp(-MAX_ATT_RATE_DPS, MAX_ATT_RATE_DPS),
-                        (dr / dt_s).clamp(-MAX_ATT_RATE_DPS, MAX_ATT_RATE_DPS),
-                    );
-                    self.att_rate_dps = (
-                        self.att_rate_dps.0 * 0.55 + inst.0 * 0.45,
-                        self.att_rate_dps.1 * 0.55 + inst.1 * 0.45,
-                        self.att_rate_dps.2 * 0.55 + inst.2 * 0.45,
-                    );
+                    // Guard against Wi-Fi burst clumping (`dt < 10 ms`) inflating derivative rates.
+                    if dt_s >= 0.010 {
+                        let eff_dt = dt_s.max(MIN_ATT_RATE_DT_S);
+                        let inst = (
+                            (dh / eff_dt).clamp(-MAX_ATT_RATE_DPS, MAX_ATT_RATE_DPS),
+                            (dp / eff_dt).clamp(-MAX_ATT_RATE_DPS, MAX_ATT_RATE_DPS),
+                            (dr / eff_dt).clamp(-MAX_ATT_RATE_DPS, MAX_ATT_RATE_DPS),
+                        );
+                        self.att_rate_dps = (
+                            self.att_rate_dps.0 * 0.55 + inst.0 * 0.45,
+                            self.att_rate_dps.1 * 0.55 + inst.1 * 0.45,
+                            self.att_rate_dps.2 * 0.55 + inst.2 * 0.45,
+                        );
+                    }
                     self.att_residual_deg = (
                         shortest_deg_delta(pred_h, mag_hdg),
                         pred_p - pitch,
@@ -163,7 +168,7 @@ impl LiveKinematicSmoother {
                 return;
             }
             let dt_s = (pos_ms.saturating_sub(prev.timestamp_ms) as f64) * 0.001;
-            if dt_s > 0.004 && dt_s <= 1.2 {
+            if (0.001..=1.2).contains(&dt_s) {
                 let pred = extrapolate_position(&prev, planet, dt_s);
                 let decay = (-dt_s / POS_TAU_S).exp();
                 let pred_lat = pred.0 + self.pos_residual.0 * decay;

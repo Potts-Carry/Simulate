@@ -151,6 +151,8 @@ final class PadTrafficOverlayUIView: UIView {
         nil
     }
 
+    var hasDrawnContent: Bool { hadDrawnContent }
+
     func renderSynchronously(snapshot: PadTrafficRenderSnapshot?) {
         if snapshot == nil, !hadDrawnContent {
             self.snapshot = nil

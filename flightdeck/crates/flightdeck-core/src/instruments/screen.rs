@@ -1,5 +1,5 @@
 //! One flat-screen path for the frame bundle and on-demand EFB rendering.
-use super::{DesignFrame, FlightDeckError, HudContext, InstrumentSuite, PanelData, ScreenView};
+use super::{CameraViewPose, DesignFrame, FlightDeckError, HudContext, InstrumentSuite, OwnshipState, PanelData, Quat, ScreenView};
 use indicate_instrument_hmd::draw_screen_glance;
 use indicate_instrument_hud::draw_hud;
 
@@ -19,6 +19,57 @@ impl InstrumentSuite {
             .map_err(|error| format!("{error:?}"))
         })
     }
+}
+
+pub(super) fn compute_body_from_view_or_fpv(
+    ownship: &OwnshipState,
+    camera_view: Option<CameraViewPose>,
+    fpv_look_offset_deg: Option<(f64, f64)>,
+) -> Quat {
+    let own_roll_deg = ownship.roll_deg.unwrap_or_default();
+    let own_pitch_deg = ownship.pitch_deg.unwrap_or_default();
+    let ned_from_body = |hdg_deg: f64| {
+        Quat::from_euler(
+            (own_roll_deg as f32).to_radians(),
+            (own_pitch_deg as f32).to_radians(),
+            (hdg_deg as f32).to_radians(),
+        )
+    };
+    if let Some((yaw_deg, pitch_deg)) = fpv_look_offset_deg {
+        if yaw_deg.abs() < 1e-6 && pitch_deg.abs() < 1e-6 {
+            return Quat::IDENTITY;
+        }
+        let own_hdg_deg = ownship
+            .true_heading_deg
+            .or(ownship.ground_track_true_deg)
+            .unwrap_or_default();
+        let body = ned_from_body(own_hdg_deg);
+        let view_pitch_deg = if pitch_deg == 0.0 {
+            own_pitch_deg
+        } else {
+            (own_pitch_deg + pitch_deg).clamp(-89.9, 89.9)
+        };
+        let view = Quat::from_euler(
+            (own_roll_deg as f32).to_radians(),
+            (view_pitch_deg as f32).to_radians(),
+            ((own_hdg_deg + yaw_deg) as f32).to_radians(),
+        );
+        return body.inverse().compose(view);
+    }
+    let Some(cam) = camera_view else {
+        return Quat::IDENTITY;
+    };
+    let own_hdg_deg = ownship
+        .true_heading_deg
+        .or(ownship.ground_track_true_deg)
+        .unwrap_or(cam.true_heading_deg);
+    let body = ned_from_body(own_hdg_deg);
+    let view = Quat::from_euler(
+        (cam.roll_deg as f32).to_radians(),
+        (cam.pitch_deg as f32).to_radians(),
+        (cam.true_heading_deg as f32).to_radians(),
+    );
+    body.inverse().compose(view)
 }
 
 #[cfg(test)]

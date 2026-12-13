@@ -188,6 +188,20 @@ fn append_runway_casing_and_fill(
         towered_flag,
         &fill,
     );
+    let start_geo = ecef_to_geodetic(a_ecef);
+    let end_geo = ecef_to_geodetic(a_ecef + fwd * len_m);
+    append_line_feature(
+        out,
+        first,
+        &format!("iac_centerline:{code}:{rwy_id}"),
+        "iac_centerline",
+        dest_flag,
+        towered_flag,
+        &[
+            [start_geo.lon_rad.to_degrees(), start_geo.lat_rad.to_degrees()],
+            [end_geo.lon_rad.to_degrees(), end_geo.lat_rad.to_degrees()],
+        ],
+    );
 }
 
 fn append_displaced_end(
@@ -366,4 +380,37 @@ fn escape_json_str(raw: &str) -> String {
     raw.chars()
         .filter(|c| !matches!(c, '"' | '\\' | '\n' | '\r'))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::terrain::runways::build_airport_runways_geojson;
+    use flightdeck_link::planet::PlanetaryReference;
+
+    #[test]
+    fn emits_iac_centerline_linestrings_for_paved_midzoom_symbols() {
+        let json = build_airport_runways_geojson(
+            &PlanetaryReference::earth_wgs84_egm96(),
+            40.6925,
+            -74.1687,
+            30.0,
+            &["KEWR".to_owned()],
+        );
+        let parsed: serde_json::Value = serde_json::from_str(&json).expect("valid geojson");
+        let features = parsed["features"].as_array().expect("features array");
+        let centerlines: Vec<_> = features
+            .iter()
+            .filter(|f| f["properties"]["kind"] == "iac_centerline")
+            .collect();
+        assert!(!centerlines.is_empty(), "expected iac_centerline features");
+        for feat in centerlines {
+            assert_eq!(feat["geometry"]["type"], "LineString");
+            let coords = feat["geometry"]["coordinates"]
+                .as_array()
+                .expect("coords");
+            assert_eq!(coords.len(), 2);
+            assert!(feat["properties"]["dest"].is_u64());
+            assert!(feat["properties"]["towered"].is_u64());
+        }
+    }
 }

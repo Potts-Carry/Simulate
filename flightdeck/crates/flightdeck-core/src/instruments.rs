@@ -139,6 +139,7 @@ pub struct InstrumentSuite {
     hud_design_frame: DesignFrame,
     last_true_data: Option<PanelData>,
     last_hud_ctx: Option<HudContext>,
+    fpv_look_offset_deg: Option<(f64, f64)>,
     volume_pose: ViewPose3D,
     scratch_scene: Vec<u8>,
     scratch_volume: Vec<u8>,
@@ -161,6 +162,7 @@ impl InstrumentSuite {
             hud_design_frame: HUD_DESIGN,
             last_true_data: None,
             last_hud_ctx: None,
+            fpv_look_offset_deg: None,
             volume_pose: ViewPose3D::default(),
             scratch_scene: vec![0u8; MAX_SCENE_BYTES],
             scratch_volume: vec![0u8; MAX_VOLUME_SCENE_BYTES],
@@ -221,7 +223,8 @@ impl InstrumentSuite {
             &build_aircraft_state_with_approach(ownship, now_ms, planet, true, approach_sel),
             &policy,
         );
-        let body_from_view = compute_body_from_view(ownship, camera_view);
+        let body_from_view =
+            screen::compute_body_from_view_or_fpv(ownship, camera_view, self.fpv_look_offset_deg);
         let approach_runway = approach_sel.map(|a| a.hud_runway);
         let hud_ctx = build_hud_context(
             self.hud_vertical_fov_rad,
@@ -244,11 +247,30 @@ impl InstrumentSuite {
         let Some(ctx) = &mut self.last_hud_ctx else {
             return;
         };
-        ctx.projection.value.body_from_view = compute_body_from_view(ownship, camera_view);
+        ctx.projection.value.body_from_view =
+            screen::compute_body_from_view_or_fpv(ownship, camera_view, self.fpv_look_offset_deg);
         ctx.projection.value.vertical_fov_rad = self.hud_vertical_fov_rad;
         if let Some(dem) = dem_datum_m.filter(|v| v.is_finite()) {
             ctx.terrain_elevation_m = Sig::with_status(dem as f32, SignalStatus::Valid);
         }
+    }
+
+    /// Atomically locks the FPV look offset (`Some((yaw_deg, pitch_deg))`) so `body_from_view`
+    /// is computed solely from the UI look offset when in FPV, preventing ownship-vs-camera tear flashes.
+    pub fn set_fpv_look_offset(
+        &mut self,
+        ownship: &OwnshipState,
+        camera_view: Option<CameraViewPose>,
+        offset_deg: Option<(f64, f64)>,
+    ) {
+        self.fpv_look_offset_deg =
+            offset_deg.filter(|(yaw, pitch)| yaw.is_finite() && pitch.is_finite());
+        let Some(ctx) = &mut self.last_hud_ctx else {
+            return;
+        };
+        ctx.projection.value.body_from_view =
+            screen::compute_body_from_view_or_fpv(ownship, camera_view, self.fpv_look_offset_deg);
+        ctx.projection.value.vertical_fov_rad = self.hud_vertical_fov_rad;
     }
 
     /// Emits HWD (3D unit-sphere + 2D overlay), HUD, PFD, HSI, and Terrain Volume scenes on `planet`.
@@ -327,7 +349,8 @@ impl InstrumentSuite {
                 .map_err(|e| format!("{e:?}"))
         })?;
         let _ = targets;
-        let body_from_view = compute_body_from_view(ownship, camera_view);
+        let body_from_view =
+            screen::compute_body_from_view_or_fpv(ownship, camera_view, self.fpv_look_offset_deg);
         // Conformal TCAS II / RTCA DO-315B traffic reticles + unboxed data tags are rendered
         // directly by `SvsRealityScene` (visionOS) and `PadSvsTrafficOverlay` (iPadOS) so HUD
         // strokes never duplicate unlabeled target circles over the SVS traffic symbols.
@@ -426,30 +449,6 @@ fn clamp_hud_design_frame(width: f32, height: f32) -> DesignFrame {
         width: w,
         height: h,
     }
-}
-
-fn compute_body_from_view(ownship: &OwnshipState, camera_view: Option<CameraViewPose>) -> Quat {
-    let Some(cam) = camera_view else {
-        return Quat::IDENTITY;
-    };
-    // Match the SVS camera's level fallback when attitude samples are absent.
-    let own_roll_deg = ownship.roll_deg.unwrap_or_default();
-    let own_pitch_deg = ownship.pitch_deg.unwrap_or_default();
-    let own_hdg_deg = ownship
-        .true_heading_deg
-        .or(ownship.ground_track_true_deg)
-        .unwrap_or(cam.true_heading_deg);
-    let ned_from_body = Quat::from_euler(
-        (own_roll_deg as f32).to_radians(),
-        (own_pitch_deg as f32).to_radians(),
-        (own_hdg_deg as f32).to_radians(),
-    );
-    let ned_from_view = Quat::from_euler(
-        (cam.roll_deg as f32).to_radians(),
-        (cam.pitch_deg as f32).to_radians(),
-        (cam.true_heading_deg as f32).to_radians(),
-    );
-    ned_from_body.inverse().compose(ned_from_view)
 }
 
 fn build_hud_context(

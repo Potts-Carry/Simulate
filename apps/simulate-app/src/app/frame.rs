@@ -214,19 +214,6 @@ impl FlightApp {
     pub(super) fn redraw(&mut self, event_loop: &ActiveEventLoop) {
         #[cfg(target_arch = "wasm32")]
         self.sync_touch_cockpit(event_loop);
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(mut bridge) = self.panel_bridge.take() {
-            let route_updated = bridge.sync_frame(
-                &self.flight,
-                self.cockpit_rig.as_ref(),
-                &mut self.efb_workspace,
-                &self.catalog,
-            );
-            self.panel_bridge = Some(bridge);
-            if route_updated {
-                self.sync_efb_route_to_rig();
-            }
-        }
         let (viewport_mode, time_scale) = self.view_and_time_scale();
         let controls = self.step_efb_guidance(self.mapper.controls(), time_scale);
         let wall_s;
@@ -241,6 +228,19 @@ impl FlightApp {
                 self.observe_cockpit(elapsed_s);
             }
             Err(err) => return self.fail(event_loop, "the flight model stopped", &err),
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(mut bridge) = self.panel_bridge.take() {
+            let route_updated = bridge.sync_frame(
+                &self.flight,
+                self.cockpit_rig.as_ref(),
+                &mut self.efb_workspace,
+                &self.catalog,
+            );
+            self.panel_bridge = Some(bridge);
+            if route_updated {
+                self.sync_efb_route_to_rig();
+            }
         }
         if self.occluded && self.page_map.is_none() && self.panel_bridge_has_clients() {
             return self.present_occluded();

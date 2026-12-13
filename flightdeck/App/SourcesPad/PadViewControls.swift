@@ -301,7 +301,9 @@ struct PadViewControlsCluster: View {
                 pillDivider
                 Button {
                     svsLookOffset.automaticReturn.toggle()
-                    svsLookOffset.reset()
+                    if svsLookOffset.automaticReturn {
+                        svsLookOffset.reset()
+                    }
                 } label: {
                     VStack(spacing: 1) {
                         Image(systemName: "arrow.uturn.backward.circle")

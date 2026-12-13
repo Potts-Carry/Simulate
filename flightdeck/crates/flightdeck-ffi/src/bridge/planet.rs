@@ -294,6 +294,24 @@ pub unsafe extern "C" fn flightdeck_session_set_camera_view(
     sess.set_camera_view_pose(cam, has_dem.then_some(dem_datum_m));
 }
 
+/// Atomically locks the FPV SVS look offset (`yaw_deg`, `pitch_deg`) for the conformal HUD.
+///
+/// # Safety
+///
+/// `session` must be `NULL` or a valid mutable [`FlightDeckSession`] pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_session_set_fpv_look_offset(
+    session: *mut FlightDeckSession,
+    active: bool,
+    yaw_deg: f64,
+    pitch_deg: f64,
+) {
+    let Some(sess) = (unsafe { session.as_mut() }) else {
+        return;
+    };
+    sess.set_fpv_look_offset(active.then_some((yaw_deg, pitch_deg)));
+}
+
 /// Re-emits the conformal HUD scene into the exact `(width, height)` `DesignFrame` requested by
 /// `IndicateAppleDisplay`'s `PanelDisplay`, guaranteeing `[width * 0.5, height * 0.5]` centering.
 ///

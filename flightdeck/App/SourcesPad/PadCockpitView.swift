@@ -28,6 +28,8 @@ struct PadCockpitView: View {
     @Binding var isProfileExpanded: Bool
 
     @State private var effectiveZoom: Double = 1.55
+    @State private var isSvsGlanceHudActive: Bool = false
+    @State private var hudGlanceFadeOpacity: Double = 1.0
     @State private var isPlateOptionsPopoverPresented: Bool = false
     @State private var preferredFollowOrientation: MapFollowMode = .northUp
     @State private var legInsertSelection: LegInsertSelection?
@@ -123,6 +125,7 @@ struct PadCockpitView: View {
                         orbit: $orbit,
                         showHudOverlay: $showHudOverlay,
                         effectiveZoom: $effectiveZoom,
+                        isSvsGlanceHudActive: $isSvsGlanceHudActive,
                         onCanvasInteraction: {
                             if inspectedHotspot != nil {
                                 inspectedHotspot = nil
@@ -574,6 +577,13 @@ struct PadCockpitView: View {
         )
 
         return TransparentHudOverlay(display: controller.hudDisplay)
+            .opacity(hudGlanceFadeOpacity)
+            .onChange(of: isSvsGlanceHudActive) { _, _ in
+                hudGlanceFadeOpacity = 0.22
+                withAnimation(.easeOut(duration: 0.18)) {
+                    hudGlanceFadeOpacity = 1.0
+                }
+            }
             .frame(
                 width: max(fullScreenSize.width - insetX * 2.0, 1.0),
                 height: hudHeight
