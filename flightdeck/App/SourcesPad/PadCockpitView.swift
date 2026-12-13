@@ -400,7 +400,10 @@ struct PadCockpitView: View {
                     primaryMode: $primaryMode,
                     orbit: $orbit,
                     isFplSheetPresented: $isFplSheetPresented,
-                    isReceiverSheetPresented: $isReceiverSheetPresented
+                    isReceiverSheetPresented: $isReceiverSheetPresented,
+                    onBriefingLoaded: { bundle in
+                        showBriefingOnMap(bundle)
+                    }
                 )
             }
             .opacity(isModalSheetPresented ? 0.0 : 1.0)
@@ -454,6 +457,11 @@ struct PadCockpitView: View {
         .onAppear {
             // A briefing intent can launch the app before this view exists.
             installPendingSiriBriefing()
+        }
+        .onChange(of: controller.briefingErrorMessage) { _, message in
+            if let message, !message.isEmpty {
+                showQuickBanner("Briefing failed · \(message)")
+            }
         }
         .onChange(of: controller.lastAutoSyncedBannerGeneration) { _, _ in
             if let msg = controller.lastAutoSyncedBanner, !msg.isEmpty {
@@ -839,6 +847,12 @@ struct PadCockpitView: View {
     private func installPendingSiriBriefing() {
         guard let bundle = BriefingIntentCoordinator.shared.consumePendingBundle() else { return }
         controller.applyExternalBriefing(bundle)
+        showBriefingOnMap(bundle)
+    }
+
+    /// Announces a briefing that is already installed on the controller and flies to its first
+    /// located item (shared by the Brief button and Siri / Shortcuts).
+    private func showBriefingOnMap(_ bundle: LeidosBriefingBundle) {
         let located = bundle.attentionItems.filter { $0.hasLocation }
         showQuickBanner("Briefing on map · \(bundle.attentionItems.count) items")
         guard controller.primaryBody == .earth,

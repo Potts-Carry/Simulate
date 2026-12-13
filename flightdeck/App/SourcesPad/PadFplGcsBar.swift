@@ -10,6 +10,8 @@ struct PadBottomFplGcsBar: View {
     @Binding var orbit: OrbitCameraState
     @Binding var isFplSheetPresented: Bool
     @Binding var isReceiverSheetPresented: Bool
+    /// Called with the bundle after a successful Brief tap so the cockpit can frame it on the map.
+    var onBriefingLoaded: (LeidosBriefingBundle) -> Void = { _ in }
 
     var body: some View {
         PadGlassContainer(spacing: 10) {
@@ -69,6 +71,10 @@ struct PadBottomFplGcsBar: View {
             .padGlassPillButtonStyle()
             .accessibilityLabel("Open Flight Plan and GCS Drawer")
 
+            if summary.hasRoute, controller.primaryBody == .earth, !controller.isPreviewingTrack {
+                briefButton
+            }
+
             HStack(spacing: 12) {
                 telemetryItem(
                     label: "GS",
@@ -88,6 +94,37 @@ struct PadBottomFplGcsBar: View {
             .padding(.vertical, 7)
             .padLiquidGlassCapsule(interactive: false)
         }
+    }
+
+    /// Fetches a Leidos route briefing for the current flight plan; hazards land on the map through
+    /// `briefingOverlayRevision` (design-briefing-map §4.9).
+    private var briefButton: some View {
+        Button {
+            Task { @MainActor in
+                if let bundle = await controller.requestCurrentRouteBriefing() {
+                    onBriefingLoaded(bundle)
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                if controller.isFetchingBriefing {
+                    ProgressView()
+                        .controlSize(.mini)
+                } else {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(PadTheme.caution)
+                }
+                Text("Brief")
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.primary)
+            }
+            .padding(.horizontal, 4)
+            .padding(.vertical, 2)
+        }
+        .padGlassPillButtonStyle()
+        .disabled(controller.isFetchingBriefing)
+        .accessibilityLabel("Get Leidos briefing for this route")
     }
 
     @ViewBuilder
