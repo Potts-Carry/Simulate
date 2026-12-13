@@ -1,20 +1,6 @@
 // HDR scene combine: linearizes scene, bilateral-upsamples volumetric clouds,
 // adds screen-space crepuscular god rays and wind-slanted rain/snow precipitation streaks.
 
-struct AtmosphereUniform {
-    curr_clip_from_enu: mat4x4<f32>,
-    inv_clip_from_anchor_enu: mat4x4<f32>,
-    prev_clip_from_curr_enu: mat4x4<f32>,
-    sun_dir_and_vis: vec4<f32>,
-    moon_dir_and_vis: vec4<f32>,
-    observer_and_time: vec4<f32>,
-    cloud_params: vec4<f32>,
-    weather_params: vec4<f32>,
-    wind_and_post: vec4<f32>,
-    viewport_and_flags: vec4<f32>,
-    cam_vel_and_quality: vec4<f32>,
-};
-
 @group(0) @binding(0) var<uniform> u_atmo: AtmosphereUniform;
 @group(0) @binding(1) var scene_color_tex: texture_2d<f32>;
 @group(0) @binding(2) var clouds_tex: texture_2d<f32>;
@@ -24,6 +10,10 @@ struct AtmosphereUniform {
 @group(0) @binding(6) var clamp_sampler: sampler;
 @group(0) @binding(7) var depth_sampler: sampler;
 @group(0) @binding(8) var scene_pre_water: texture_2d<f32>;
+@group(0) @binding(9) var weather_2d: texture_2d<f32>;
+@group(0) @binding(10) var base_3d: texture_3d<f32>;
+@group(0) @binding(11) var repeat_sampler: sampler;
+@group(0) @binding(12) var cloud_depth_flash: texture_2d<f32>;
 
 struct FullscreenOut {
     @builtin(position) clip: vec4<f32>,
@@ -40,15 +30,6 @@ fn vs_main(@builtin(vertex_index) idx: u32) -> FullscreenOut {
 }
 
 const ATMO_HEIGHT_KM: f32 = 100.0;
-
-fn in_cloud_factor(h_obs_m: f32) -> f32 {
-    let base_m = u_atmo.cloud_params.y;
-    let top_m = u_atmo.cloud_params.z;
-    let cover = u_atmo.cloud_params.x;
-    return smoothstep(base_m - 45.0, base_m + 85.0, h_obs_m)
-        * smoothstep(top_m + 35.0, top_m - 85.0, h_obs_m)
-        * smoothstep(0.60, 0.92, cover);
-}
 
 fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
     if (TARGET_ENCODES) {
@@ -80,32 +61,46 @@ fn sample_transmittance(r_km: f32, mu: f32, rg_km: f32) -> vec3<f32> {
     return textureSampleLevel(transmittance_lut, clamp_sampler, uv, 0.0).rgb;
 }
 
+// Add this frame's emission before the depth-aware upsample. A distant
+// flash neither resets unrelated cloud history nor leaves an afterimage.
+fn lit_clouds(uv: vec2<f32>) -> vec4<f32> {
+    let clouds = textureSampleLevel(clouds_tex, clamp_sampler, uv, 0.0);
+    let local = max(u_atmo.field.cells[0].radii.w, u_atmo.field.cells[1].radii.w);
+    if (max(local, u_atmo.wind_and_post.z) <= 0.0) { return clouds; }
+    let flash = textureSampleLevel(cloud_depth_flash, clamp_sampler, uv, 0.0).g;
+    return clouds + flash * vec4<f32>(0.74, 0.78, 1.0, 0.0);
+}
+
 fn bilateral_clouds(uv: vec2<f32>, d_full: f32) -> vec4<f32> {
-    let half_res = max(u_atmo.viewport_and_flags.xy * 0.5, vec2<f32>(1.0));
-    let texel = vec2<f32>(1.0) / half_res;
-    if (d_full <= 1e-7) {
-        return textureSampleLevel(clouds_tex, clamp_sampler, uv, 0.0);
-    }
+    let dims = vec2<f32>(textureDimensions(clouds_tex));
+    let grid = uv * dims - vec2<f32>(0.5);
+    let base = floor(grid);
+    let f = fract(grid);
     var sum = vec4<f32>(0.0);
     var w_sum = 0.0;
-    for (var dy = -1; dy <= 1; dy++) {
-        for (var dx = -1; dx <= 1; dx++) {
-            let suv = clamp(uv + vec2<f32>(f32(dx), f32(dy)) * texel, vec2<f32>(0.0), vec2<f32>(1.0));
-            let dt = textureSampleLevel(terrain_depth_tex, depth_sampler, suv, 0.0).r;
+    // Bilinear reconstruction with a relative reversed-Z edge test. Adjacent
+    // sky and terrain samples must never bleed over the cockpit silhouette.
+    for (var y = 0u; y <= 1u; y++) {
+        for (var x = 0u; x <= 1u; x++) {
+            let offset = vec2<f32>(f32(x), f32(y));
+            let suv = (base + offset + vec2<f32>(0.5)) / dims;
             let ds = textureSampleLevel(scene_depth_tex, depth_sampler, suv, 0.0).r;
-            let d_n = max(dt, ds);
-            let w_depth = exp(-abs(d_full - d_n) * 320.0);
-            let w_spatial = select(0.55, 1.0, dx == 0 && dy == 0);
-            let w = w_depth * w_spatial;
-            sum += textureSampleLevel(clouds_tex, clamp_sampler, suv, 0.0) * w;
-            w_sum += w;
+            let dt = textureSampleLevel(terrain_depth_tex, depth_sampler, suv, 0.0).r;
+            let dn = max(ds, dt);
+            let error = abs(d_full - dn) / max(max(d_full, dn), 1e-8);
+            let spatial = vec2<f32>(1.0) - abs(offset - f);
+            let weight = spatial.x * spatial.y * (1.0 - smoothstep(0.06, 0.45, error));
+            sum += lit_clouds(suv) * weight;
+            w_sum += weight;
         }
     }
-    return select(
-        textureSampleLevel(clouds_tex, clamp_sampler, uv, 0.0),
-        sum / max(w_sum, 1e-5),
-        w_sum > 1e-4,
-    );
+    if (w_sum < 0.001) {
+        if (d_full > 0.0 && length(world_from_uv_depth(uv, d_full)) < 150.0) {
+            return vec4<f32>(0.0, 0.0, 0.0, 1.0);
+        }
+        return lit_clouds(uv);
+    }
+    return sum / w_sum;
 }
 
 fn crepuscular_god_rays(uv: vec2<f32>, rd: vec3<f32>, sun_dir: vec3<f32>, sun_tr: vec3<f32>) -> vec3<f32> {
@@ -129,7 +124,7 @@ fn crepuscular_god_rays(uv: vec2<f32>, rd: vec3<f32>, sun_dir: vec3<f32>, sun_tr
     let steps = 16u;
     var shafts = 0.0;
     var decay = 1.0;
-    let has_clouds = u_atmo.cloud_params.x > 0.01 || u_atmo.weather_params.x > 0.01;
+    let has_clouds = u_atmo.field.up.w > 0.5;
 
     for (var i = 0u; i < steps; i++) {
         let t = (f32(i) + jitter) / f32(steps);
@@ -137,7 +132,7 @@ fn crepuscular_god_rays(uv: vec2<f32>, rd: vec3<f32>, sun_dir: vec3<f32>, sun_tr
         if (all(suv >= vec2<f32>(0.0)) && all(suv <= vec2<f32>(1.0))) {
             let dt = textureSampleLevel(terrain_depth_tex, depth_sampler, suv, 0.0).r;
             let ds = textureSampleLevel(scene_depth_tex, depth_sampler, suv, 0.0).r;
-            let sky_open = select(0.0, 1.0, max(dt, ds) <= 1e-6);
+            let sky_open = select(0.0, 1.0, max(dt, ds) <= 0.0);
             var cloud_tr = 1.0;
             if (has_clouds) {
                 cloud_tr = textureSampleLevel(clouds_tex, clamp_sampler, suv, 0.0).a;
@@ -161,7 +156,7 @@ fn hash21(p: vec2<f32>) -> f32 {
 
 fn precipitation_overlay(uv: vec2<f32>, d_scene: f32, sun_tr: vec3<f32>) -> vec3<f32> {
     let precip = u_atmo.weather_params.w;
-    if (precip <= 0.01) {
+    if (precip <= 0.01 || u_atmo.field.state.y > 0.5) {
         return vec3<f32>(0.0);
     }
     // Keep rain/snow outside near cockpit interior surfaces (< ~1.4 m).
@@ -211,6 +206,21 @@ fn exact_coord(clip_xy: vec2<f32>, dims: vec2<u32>) -> vec2<i32> {
     );
 }
 
+// The foreground draw already has diffuse light from the CPU sky dome.
+// Resolve the local loss of direct light from a passing cloud, including
+// objects in front of clear sky. Leave the near cockpit, luminous pixels
+// and the terrain and water shaded by the previous passes alone.
+fn foreground_shadow(color: vec3<f32>, p: vec3<f32>) -> vec3<f32> {
+    let d = length(p);
+    if (d < 3.0 || d > 520.0 || abs(cloud_height(p)) < 2.0) { return color; }
+    let sun = u_atmo.sun_dir_and_vis.xyz;
+    let beam = smoothstep(0.0, 0.13, sun.z) * u_atmo.sun_dir_and_vis.w;
+    let fade = smoothstep(3.0, 8.0, d) * (1.0 - smoothstep(220.0, 520.0, d));
+    let lit = 1.0 - smoothstep(0.56, 1.0, max(color.r, max(color.g, color.b)));
+    let loss = (1.0 - field_shadow(p, sun)) * beam * fade * lit;
+    return color * (vec3<f32>(1.0) - loss * vec3<f32>(0.56, 0.48, 0.36));
+}
+
 @fragment
 fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let c_px = exact_coord(in.clip.xy, textureDimensions(scene_color_tex));
@@ -226,13 +236,19 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let ds_px = exact_coord(in.clip.xy, textureDimensions(scene_depth_tex));
     let dt = textureLoad(terrain_depth_tex, dt_px, 0).r;
     let ds = textureLoad(scene_depth_tex, ds_px, 0).r;
-    let has_clouds = u_atmo.cloud_params.x > 0.01 || u_atmo.weather_params.x > 0.01;
-    let untouched = (!has_clouds || abs(ds - dt) <= 1e-6) && length(linear - pre_blit) < 0.03;
+    let has_clouds = u_atmo.field.up.w > 0.5;
+    // Only restore unclipped highlights where the blit is still visible.
+    // A binary colour comparison erased low-contrast waves and lake shadows.
+    let error = length(linear - clamp(pre_blit, vec3<f32>(0.0), vec3<f32>(1.0)));
+    let untouched = 1.0 - smoothstep(0.006, 0.02, error);
     let lum = dot(linear, vec3<f32>(0.2126, 0.7152, 0.0722));
     let downstream_hdr = linear * (1.0 + 0.55 * smoothstep(0.75, 1.0, lum));
-    var color = select(downstream_hdr, pre_water, untouched);
+    var color = mix(downstream_hdr, pre_water, untouched);
     let d_full = select(dt, max(dt, ds), has_clouds);
 
+    if (has_clouds && ds > 1.2 * dt) {
+        color = foreground_shadow(color, world_from_uv_depth(in.uv, ds));
+    }
     if (has_clouds && d_full <= 0.05) {
         let clouds = bilateral_clouds(in.uv, d_full);
         color = color * clouds.a + clouds.rgb;

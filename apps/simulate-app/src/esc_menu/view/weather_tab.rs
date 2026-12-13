@@ -21,7 +21,7 @@ const PRESETS: [(WeatherPreset, &str); 10] = [
     (WeatherPreset::LowIfrFog, "LOW IFR FOG"),
     (WeatherPreset::WinterIcing, "WINTER ICING"),
     (WeatherPreset::ThunderstormSquall, "THUNDER SQUALL"),
-    (WeatherPreset::HurricaneEyewall, "HURRICANE EYE"),
+    (WeatherPreset::HurricaneEyewall, "HURRICANE EYEWALL"),
     (WeatherPreset::LiveSyntheticFeed, "SYNTH AWC/NWP"),
 ];
 
@@ -58,25 +58,33 @@ fn build_presets_and_toggles(view: &mut HubView, wx: &WeatherStatus, [x, y]: [f3
             rect,
             label,
             WidgetStyle::Chip,
-            wx.preset == preset,
+            wx.live_status.is_none() && wx.preset == preset,
         );
     }
+    let chip_w = (LEFT_W - 2.0 * GAP) / 3.0;
+    view.widget(
+        WidgetId::WeatherLive,
+        [x, y + 188.0, chip_w, 30.0],
+        "LIVE WX",
+        WidgetStyle::Chip,
+        wx.live_status.is_some(),
+    );
     let dyn_label = if wx.dynamic_evolution {
-        "LIVE EVOLVE ON"
+        "EVOLVE ON"
     } else {
-        "LIVE EVOLVE OFF"
+        "EVOLVE OFF"
     };
     view.widget(
         WidgetId::WeatherDynamic,
-        [x, y + 188.0, chip_w, 30.0],
+        [x + chip_w + GAP, y + 188.0, chip_w, 30.0],
         dyn_label,
         WidgetStyle::Chip,
         wx.dynamic_evolution,
     );
-    let qnh_label = format!("SYNC QNH {:.0} HPA", wx.qnh_hpa);
+    let qnh_label = format!("SYNC QNH {:.0}", wx.qnh_hpa);
     view.widget(
         WidgetId::WeatherSyncQnh,
-        [x + chip_w + GAP, y + 188.0, chip_w, 30.0],
+        [x + 2.0 * (chip_w + GAP), y + 188.0, chip_w, 30.0],
         &qnh_label,
         WidgetStyle::Primary,
         false,
@@ -124,20 +132,26 @@ fn build_custom_steppers(view: &mut HubView, wx: &WeatherStatus, [x, y]: [f32; 2
     }
 }
 
-fn build_briefing(view: &mut HubView, wx: &WeatherStatus, [x, y, rw]: [f32; 3]) {
-    view.panel([x, y, rw, 340.0], Palette::PANEL, Some(Palette::EDGE));
-    view.text(
+fn draw_metar(view: &mut HubView, wx: &WeatherStatus, [x, y, rw]: [f32; 3]) {
+    view.text_fit(
         [x + 14.0, y + 18.0],
         11.0,
-        HAlign::Left,
         Palette::LABEL,
-        "LIVE METAR / DEAD RECKONING / GRF",
+        rw - 28.0,
+        wx.live_status
+            .as_deref()
+            .unwrap_or("SIMULATED METAR / DEAD RECKONING / GRF"),
     );
     let (m1, m2) = split_metar(&wx.metar, 50);
     view.text_fit([x + 14.0, y + 40.0], 10.0, Palette::READOUT, rw - 28.0, m1);
     if !m2.is_empty() {
         view.text_fit([x + 14.0, y + 56.0], 10.0, Palette::READOUT, rw - 28.0, m2);
     }
+}
+
+fn build_briefing(view: &mut HubView, wx: &WeatherStatus, [x, y, rw]: [f32; 3]) {
+    view.panel([x, y, rw, 340.0], Palette::PANEL, Some(Palette::EDGE));
+    draw_metar(view, wx, [x, y, rw]);
     let inhg = wx.altimeter_hpa / 33.863_886_666_7;
     let rows = [
         (
@@ -306,7 +320,7 @@ fn split_metar(metar: &str, max_len: usize) -> (&str, &str) {
         .filter(|&(_, ch)| ch == ' ')
         .map(|(i, _)| i)
         .last()
-        .unwrap_or(max_len.min(metar.len()));
+        .unwrap_or_else(|| metar.floor_char_boundary(max_len));
     let (head, tail) = metar.split_at(cut);
     (head.trim(), tail.trim())
 }
@@ -336,7 +350,11 @@ mod tests {
         for size in [[1280, 720], [2560, 1440], [800, 1000]] {
             let view = HubView::build(&menu, &catalog(), &status, size);
             let widgets = view.widgets();
-            assert!(!widgets.is_empty());
+            assert!(
+                widgets
+                    .iter()
+                    .any(|widget| widget.id == WidgetId::WeatherLive)
+            );
             for (i, a) in widgets.iter().enumerate() {
                 assert!(
                     !a.clipped,
@@ -357,6 +375,10 @@ mod tests {
                 }
             }
         }
+        assert_eq!(
+            WidgetId::WeatherLive.command(),
+            Some(MenuCommand::ToggleLiveWeather)
+        );
         assert_eq!(
             WidgetId::WeatherPreset(WeatherPreset::WinterIcing).command(),
             Some(MenuCommand::WeatherPreset(WeatherPreset::WinterIcing))

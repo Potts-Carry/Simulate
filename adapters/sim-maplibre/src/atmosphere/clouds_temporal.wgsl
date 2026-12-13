@@ -1,26 +1,10 @@
 // Temporal reprojection with 3x3 neighborhood clamping and disocclusion rejection for volumetric clouds.
 
-struct AtmosphereUniform {
-    curr_clip_from_enu: mat4x4<f32>,
-    inv_clip_from_anchor_enu: mat4x4<f32>,
-    prev_clip_from_curr_enu: mat4x4<f32>,
-    sun_dir_and_vis: vec4<f32>,
-    moon_dir_and_vis: vec4<f32>,
-    observer_and_time: vec4<f32>,
-    cloud_params: vec4<f32>,
-    weather_params: vec4<f32>,
-    wind_and_post: vec4<f32>,
-    viewport_and_flags: vec4<f32>,
-    cam_vel_and_quality: vec4<f32>,
-};
-
 @group(0) @binding(0) var<uniform> u_atmo: AtmosphereUniform;
 @group(0) @binding(1) var clouds_raw: texture_2d<f32>;
 @group(0) @binding(2) var clouds_prev: texture_2d<f32>;
-@group(0) @binding(3) var terrain_depth_tex: texture_2d<f32>;
-@group(0) @binding(4) var scene_depth_tex: texture_2d<f32>;
+@group(0) @binding(3) var cloud_depth_flash: texture_2d<f32>;
 @group(0) @binding(5) var clamp_sampler: sampler;
-@group(0) @binding(6) var depth_sampler: sampler;
 @group(0) @binding(7) var<uniform> hist_valid: vec4<f32>;
 
 struct FullscreenOut {
@@ -43,6 +27,29 @@ fn world_from_uv_depth(uv: vec2<f32>, depth: f32) -> vec3<f32> {
     return h.xyz / max(abs(h.w), 1e-6) * sign(h.w);
 }
 
+// Advection is in true east/north, matching the deck sampling transform.
+// For an eyewall, follow the rotating field instead of the surface wind.
+fn cloud_motion(p: vec3<f32>) -> vec2<f32> {
+    let eye = u_atmo.field.cyclone;
+    let offset = p.xy - eye.xy;
+    let storm = u_atmo.field.vortex;
+    if (storm.w > 0.5 && length(offset) < eye.w) {
+        let x = length(offset) / eye.z;
+        let spin = storm.z * u_atmo.field.cyclone_flow.w / (eye.z * max(1.0, x * x));
+        return u_atmo.field.cyclone_flow.xy + vec2<f32>(-offset.y, offset.x) * spin;
+    }
+    for (var i = 0u; i < u32(u_atmo.field.north.w); i++) {
+        let cell = u_atmo.field.cells[i];
+        if (distance(p.xy, cell.position.xy) < 1.5 * cell.radii.y) {
+            return cell.flow.zw;
+        }
+    }
+    let theta = u_atmo.wind_and_post.y;
+    let ice = u_atmo.observer_and_time.x + p.z >= u_atmo.field.state.z;
+    let speed = u_atmo.wind_and_post.x * select(1.0, 2.1, ice);
+    return -vec2<f32>(sin(theta), cos(theta)) * speed;
+}
+
 @fragment
 fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let curr = textureSampleLevel(clouds_raw, clamp_sampler, in.uv, 0.0);
@@ -50,16 +57,14 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
         return curr;
     }
 
-    let d_t = textureSampleLevel(terrain_depth_tex, depth_sampler, in.uv, 0.0).r;
-    let d_s = textureSampleLevel(scene_depth_tex, depth_sampler, in.uv, 0.0).r;
-    let depth = max(d_t, d_s);
-    // Project an effective distance for clouds (~30 km in sky, or scene depth when occluded).
-    let world_far = world_from_uv_depth(in.uv, 0.0);
-    let rd = normalize(world_far);
-    var p_reproj = rd * 30000.0;
-    if (depth > 1e-7) {
-        p_reproj = world_from_uv_depth(in.uv, depth);
-    }
+    let dist = 1000.0 * textureLoad(cloud_depth_flash, vec2<i32>(in.clip.xy), 0).r;
+    // A jittered step may miss a fine cloud on alternate frames. Keep
+    // accumulating its neighbours during slow motion instead of flickering.
+    let empty = dist <= 1.0 || curr.a > 0.9999;
+    let rd = normalize(world_from_uv_depth(in.uv, 1.0));
+    let pos = rd * select(dist, 18000.0, empty);
+    let velocity = cloud_motion(pos);
+    let p_reproj = pos - vec3<f32>(velocity * u_atmo.field.state.x, 0.0);
     let prev_clip = u_atmo.prev_clip_from_curr_enu * vec4<f32>(p_reproj, 1.0);
     if (prev_clip.w <= 0.1) {
         return curr;
@@ -70,8 +75,8 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
         return curr;
     }
 
-    let half_res = max(u_atmo.viewport_and_flags.xy * 0.5, vec2<f32>(1.0));
-    let texel = vec2<f32>(1.0) / half_res;
+    let cloud_res = vec2<f32>(textureDimensions(clouds_raw));
+    let texel = vec2<f32>(1.0) / cloud_res;
     var n_min = curr;
     var n_max = curr;
     for (var dy = -1; dy <= 1; dy++) {
@@ -87,7 +92,10 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
         max(n_min - pad, vec4<f32>(0.0)),
         n_max + pad,
     );
-    let motion_px = length((prev_uv - in.uv) * half_res);
-    let blend = mix(0.84, 0.55, clamp(motion_px * 0.06, 0.0, 1.0));
+    let motion_px = length((prev_uv - in.uv) * cloud_res);
+    let motion = smoothstep(0.0, 13.0, motion_px);
+    let changed = smoothstep(0.22, 0.78, abs(curr.a - prev_sample.a));
+    let disoccluded = changed * smoothstep(0.22, 4.0, motion_px);
+    let blend = mix(0.88, 0.45, motion) * (1.0 - 0.91 * disoccluded);
     return mix(curr, prev_sample, blend);
 }

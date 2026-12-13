@@ -81,6 +81,7 @@ fn decodes_transportation_motorway_bridge_and_skips_tunnels() {
 #[test]
 fn bridge_extrusion_builds_ccw_mesh_and_clears_mask_64() {
     let water = WaterPolygon {
+        ocean: true,
         exterior: vec![[0.0, 0.0], [4096.0, 0.0], [4096.0, 4096.0], [0.0, 4096.0]],
         holes: Vec::new(),
         extent: 4096.0,

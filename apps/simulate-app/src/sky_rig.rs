@@ -200,15 +200,8 @@ impl SkyRig {
         live_wall_utc_s: f64,
         is_cockpit_view: bool,
     ) -> SkyFrame<'_> {
-        let mut sky = self.evaluate_for_view(
-            flight,
-            camera.pose.position_ecef,
-            live_wall_utc_s,
-            is_cockpit_view,
-        );
         let wx = flight.weather_render_frame_for_camera(camera, is_cockpit_view);
-        sky.environment = attach_weather_frame(sky.environment, wx);
-        sky
+        self.evaluate_frame(flight, camera.pose.position_ecef, live_wall_utc_s, wx)
     }
 
     /// Evaluates the sky and volumetric weather over `observer_fixed_m`, enabling cockpit
@@ -219,6 +212,17 @@ impl SkyRig {
         observer_fixed_m: DVec3,
         live_wall_utc_s: f64,
         is_cockpit_view: bool,
+    ) -> SkyFrame<'_> {
+        let wx = flight.weather_render_frame(observer_fixed_m, is_cockpit_view);
+        self.evaluate_frame(flight, observer_fixed_m, live_wall_utc_s, wx)
+    }
+
+    fn evaluate_frame(
+        &mut self,
+        flight: &Flight,
+        observer_fixed_m: DVec3,
+        live_wall_utc_s: f64,
+        wx: sim_render::WeatherRenderFrame,
     ) -> SkyFrame<'_> {
         let world_body = flight.world().body();
         // The sky's own ephemeris stands on Earth or the Moon. Anywhere else a flight
@@ -242,7 +246,7 @@ impl SkyRig {
             .ok()
             .map(|utc| utc.unix_seconds());
         let elapsed_s = flight.now().duration_since(SimInstant::START).as_seconds();
-        let atmo = self.atmosphere.conditions();
+        let atmo = flight.visual_conditions(observer_fixed_m, &wx, self.atmosphere.conditions());
         refresh_regional_cache(&mut self.regional_cache, observer_fixed_m, atmo);
         let refreshed = self.ensure_cached_eval(
             flight,
@@ -257,12 +261,7 @@ impl SkyRig {
         let Some(cached) = self.cached.as_ref() else {
             return SkyFrame::fixed_sun(world_body, DVec3::Z);
         };
-        let environment = attach_weather(
-            environment_frame(&cached.frame, world_body),
-            flight,
-            observer_fixed_m,
-            is_cockpit_view,
-        );
+        let environment = attach_weather_frame(environment_frame(&cached.frame, world_body), wx);
         SkyFrame {
             environment,
             bodies: Some(sky_bodies(&cached.frame, stars)),
@@ -354,16 +353,6 @@ pub fn wall_clock_utc_s() -> f64 {
     web_time::SystemTime::now()
         .duration_since(web_time::UNIX_EPOCH)
         .map_or(0.0, |d| d.as_secs_f64())
-}
-
-fn attach_weather(
-    env: EnvironmentFrame,
-    flight: &Flight,
-    observer_fixed_m: DVec3,
-    is_cockpit_view: bool,
-) -> EnvironmentFrame {
-    let wx = flight.weather_render_frame(observer_fixed_m, is_cockpit_view);
-    attach_weather_frame(env, wx)
 }
 
 fn attach_weather_frame(

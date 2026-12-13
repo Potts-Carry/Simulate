@@ -32,7 +32,7 @@ pub(super) const WATER_CUTOUT_HEIGHT_M: f64 = 3.50;
 const WATER_ESRI_HEIGHT_M: f64 = 1.15;
 const WATER_SURFACE_HEIGHT_M: f64 = 0.0;
 
-pub(super) const DRAW_BYTES: usize = 240;
+pub(super) const DRAW_BYTES: usize = 256;
 pub(super) const DRAW_STRIDE: u64 = 256;
 
 #[repr(C)]
@@ -47,12 +47,12 @@ pub(super) struct WaterDrawUniform {
     sun_color: [f32; 4],
     weather: [f32; 4],
     water_opt: [f32; 4],
+    surface: [f32; 4],
 }
 
 pub(super) struct GpuWaterTile {
     pub(super) vertices: wgpu::Buffer,
     pub(super) indices: wgpu::Buffer,
-    pub(super) count: u32,
     pub(super) bridge_vertices: Option<wgpu::Buffer>,
     pub(super) bridge_indices: Option<wgpu::Buffer>,
     pub(super) bridge_count: u32,
@@ -73,6 +73,7 @@ impl Drop for GpuWaterTile {
 
 pub(super) struct WaterDrawCmd {
     pub(super) gpu_id: u64,
+    pub(super) indices: std::ops::Range<u32>,
     pub(super) cutout_offset: Option<u32>,
     pub(super) surface_offset: u32,
 }
@@ -137,12 +138,12 @@ pub(super) fn prepare(
         clear,
         evictions,
         uploads,
-        drawn,
+        mut drawn,
     } = mgr.take_gpu_sync();
     drop(mgr);
 
-    let tile_dem_msl = collect_tile_dem_msl(
-        &drawn,
+    sample_inland_heights(
+        &mut drawn,
         ctx.world.resources.get::<TerrainCoverageIndex>(),
         &ctx.world.tiles,
     );
@@ -177,15 +178,7 @@ pub(super) fn prepare(
             w.chop_scale,
         );
     }
-    let cutout_active = gpu.upload_slot(
-        device,
-        queue,
-        slot,
-        frame,
-        &drawn,
-        has_stencil,
-        &tile_dem_msl,
-    );
+    let cutout_active = gpu.upload_slot(device, queue, slot, frame, &drawn, has_stencil);
     if let Some(cutouts) = ctx.world.resources.get_mut::<WaterCutoutSlots>() {
         cutouts.active.insert(slot, cutout_active);
     }
@@ -231,17 +224,18 @@ fn sync_tiles(
     }
 }
 
-fn collect_tile_dem_msl(
-    drawn: &[DrawnWaterTile],
+fn sample_inland_heights(
+    drawn: &mut [DrawnWaterTile],
     coverage: Option<&TerrainCoverageIndex>,
     world_tiles: &Tiles,
-) -> BTreeMap<u64, f64> {
-    let mut out = BTreeMap::new();
+) {
     let Some(coverage) = coverage else {
-        return out;
+        return;
     };
     for tile in drawn {
-        let sample = tile.sample_geo;
+        let Some(sample) = tile.patch.inland_sample else {
+            continue;
+        };
         let lat_rad = sample.lat_rad;
         let mx = ((sample.lon_deg() + 180.0) / 360.0).rem_euclid(1.0);
         let sin_lat = lat_rad.sin().clamp(-0.999999, 0.999999);
@@ -250,10 +244,9 @@ fn collect_tile_dem_msl(
         if let Some(h) = coverage.loaded_ground_cached(world_tiles, mx, my, DemDetail::Finest)
             && h.is_finite()
         {
-            out.insert(tile.gpu_id, h);
+            tile.elevation_m = Some(h);
         }
     }
-    out
 }
 
 impl WaterPassGpu {
@@ -283,6 +276,7 @@ impl WaterPassGpu {
             &spectrum.dummy_depth_view,
             &spectrum.dummy_view,
             &spectrum.dummy_view,
+            &pipeline::empty_cloud_volume(device),
             &repeat_sampler,
             &clamp_sampler,
             &depth_sampler,
@@ -352,7 +346,6 @@ impl WaterPassGpu {
         frame: Option<SlotWaterFrame>,
         drawn: &[DrawnWaterTile],
         has_stencil: bool,
-        tile_dem_msl: &BTreeMap<u64, f64>,
     ) -> bool {
         let total_slots = drawn.len().saturating_mul(2).max(1);
         let needed = (total_slots as u64).saturating_mul(DRAW_STRIDE);
@@ -407,7 +400,6 @@ impl WaterPassGpu {
             weather,
             cutout_active,
             surface_height_m,
-            tile_dem_msl,
         );
         if draw_idx > 0 {
             let len = draw_idx.saturating_mul(DRAW_STRIDE as usize);

@@ -15,6 +15,8 @@ pub(crate) struct DecodedMvtWater {
 /// One decoded OSM water polygon in tile local coordinates (`[0, extent]^2`, `+Y` down).
 #[derive(Clone, Debug)]
 pub(crate) struct WaterPolygon {
+    /// Ocean polygons use sea level even when the terrain tile contains reef or land.
+    pub(crate) ocean: bool,
     pub(crate) exterior: Vec<[f64; 2]>,
     pub(crate) holes: Vec<Vec<[f64; 2]>>,
     pub(crate) extent: f64,
@@ -131,7 +133,6 @@ pub(crate) fn decode_mvt_water_tile(mvt_bytes: &[u8]) -> DecodedMvtWater {
 }
 
 /// Decodes all permanent OSM `"water"` polygon features from raw MVT protobuf bytes.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn decode_mvt_water_polygons(mvt_bytes: &[u8]) -> Vec<WaterPolygon> {
     decode_mvt_water_tile(mvt_bytes).polygons
 }
@@ -294,17 +295,19 @@ fn decode_water_feature(
     };
 
     // MVT GeomType::POLYGON == 3
-    if feat.geom_type != 3
-        || feat.geom_bytes.is_empty()
-        || !keep_water_feature(feat.tags_bytes, keys, values)
-    {
+    if feat.geom_type != 3 || feat.geom_bytes.is_empty() {
         return;
     }
+    let Some(ocean) = water_is_ocean(feat.tags_bytes, keys, values) else {
+        return;
+    };
     let rings = decode_polygon_rings(feat.geom_bytes);
-    group_rings_into_polygons(rings, extent, out);
+    group_rings_into_polygons(rings, extent, ocean, out);
 }
 
-fn keep_water_feature(tags_bytes: &[u8], keys: &[String], values: &[TagVal]) -> bool {
+/// Exclude intermittent water and swimming pools from the permanent surface.
+fn water_is_ocean(tags_bytes: &[u8], keys: &[String], values: &[TagVal]) -> Option<bool> {
+    let mut ocean = false;
     let mut cursor = WireCursor::new(tags_bytes);
     while !cursor.is_eof() {
         let Some(k_idx) = cursor.read_varint().and_then(|v| usize::try_from(v).ok()) else {
@@ -317,12 +320,13 @@ fn keep_water_feature(tags_bytes: &[u8], keys: &[String], values: &[TagVal]) -> 
             continue;
         };
         match (key.as_str(), val) {
-            ("intermittent", TagVal::Int(1) | TagVal::Bool(true)) => return false,
-            ("class", TagVal::Str(c)) if c == "swimming_pool" => return false,
+            ("intermittent", TagVal::Int(1) | TagVal::Bool(true)) => return None,
+            ("class", TagVal::Str(c)) if c == "swimming_pool" => return None,
+            ("class", TagVal::Str(c)) => ocean = c == "ocean",
             _ => {}
         }
     }
-    true
+    Some(ocean)
 }
 
 pub(super) fn decode_polygon_rings(geom_bytes: &[u8]) -> Vec<Vec<[f64; 2]>> {
@@ -378,7 +382,12 @@ pub(super) fn decode_polygon_rings(geom_bytes: &[u8]) -> Vec<Vec<[f64; 2]>> {
     rings
 }
 
-fn group_rings_into_polygons(rings: Vec<Vec<[f64; 2]>>, extent: f64, out: &mut Vec<WaterPolygon>) {
+fn group_rings_into_polygons(
+    rings: Vec<Vec<[f64; 2]>>,
+    extent: f64,
+    ocean: bool,
+    out: &mut Vec<WaterPolygon>,
+) {
     let mut current: Option<WaterPolygon> = None;
     for mut ring in rings {
         if ring.len() >= 2 && ring.first() == ring.last() {
@@ -397,6 +406,7 @@ fn group_rings_into_polygons(rings: Vec<Vec<[f64; 2]>>, extent: f64, out: &mut V
                 out.push(poly);
             }
             current = Some(WaterPolygon {
+                ocean,
                 exterior: ring,
                 holes: Vec::new(),
                 extent,

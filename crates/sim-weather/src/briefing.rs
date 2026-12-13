@@ -42,12 +42,14 @@ pub fn synthesize_metar(
     let td_str = format_icao_temp(air.weather.dewpoint_k - 273.15);
     let qnh_hpa = air.weather.sea_level_pressure_pa / 100.0;
     let inhg_x100 = (qnh_hpa / 33.863_886_666_7 * 100.0).round() as i32;
-    let secs = utc.unix_seconds().rem_euclid(86_400.0) as u32;
-    let hh = secs / 3_600;
-    let mm = (secs % 3_600) / 60;
+    let when = time::OffsetDateTime::from_unix_timestamp(utc.unix_seconds().floor() as i64)
+        .map_err(|err| WeatherError::InvalidParameter {
+            field: "utc",
+            detail: err.to_string(),
+        })?;
     let mut parts = vec![
         station_icao.to_ascii_uppercase(),
-        format!("05{hh:02}{mm:02}Z"),
+        format!("{:02}{:02}{:02}Z", when.day(), when.hour(), when.minute()),
         wind_str,
         vis_str,
     ];

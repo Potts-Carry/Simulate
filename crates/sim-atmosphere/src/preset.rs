@@ -242,7 +242,7 @@ pub struct WeatherConditions {
     pub precip_is_snow: bool,
     /// Storm lightning flash activity `[0.0 ..= 1.0]`.
     pub lightning_intensity: f32,
-    /// Mean wind speed in metres per second (`0.0 ..= 40.0`).
+    /// Mean wind speed in metres per second (`0.0 ..= 100.0`).
     pub wind_speed_m_s: f32,
     /// Meteorological wind-from direction in degrees (`0°` = from North, `90°` = from East).
     pub wind_from_deg: f32,
@@ -263,8 +263,8 @@ impl WeatherConditions {
     #[must_use]
     pub fn sanitized(self) -> Self {
         let safe = |v: f32, fallback: f32| if v.is_finite() { v } else { fallback };
-        let base = safe(self.cloud_base_m, 1_500.0).clamp(200.0, 12_000.0);
-        let top = safe(self.cloud_top_m, 3_000.0).clamp(base + 250.0, 16_000.0);
+        let base = safe(self.cloud_base_m, 1_500.0).clamp(-500.0, 15_500.0);
+        let top = safe(self.cloud_top_m, 3_000.0).clamp(base + 50.0, 18_000.0);
         Self {
             preset: self.preset,
             cloud_cover: safe(self.cloud_cover, 0.0).clamp(0.0, 1.0),
@@ -272,12 +272,12 @@ impl WeatherConditions {
             cloud_top_m: top,
             cloud_kind: self.cloud_kind,
             cirrus_cover: safe(self.cirrus_cover, 0.0).clamp(0.0, 1.0),
-            visibility_m: safe(self.visibility_m, 36_000.0).clamp(500.0, 120_000.0),
+            visibility_m: safe(self.visibility_m, 36_000.0).clamp(50.0, 120_000.0),
             haze_density: safe(self.haze_density, 0.15).clamp(0.0, 1.0),
             precipitation: safe(self.precipitation, 0.0).clamp(0.0, 1.0),
             precip_is_snow: self.precip_is_snow,
             lightning_intensity: safe(self.lightning_intensity, 0.0).clamp(0.0, 1.0),
-            wind_speed_m_s: safe(self.wind_speed_m_s, 4.5).clamp(0.0, 40.0),
+            wind_speed_m_s: safe(self.wind_speed_m_s, 4.5).clamp(0.0, 100.0),
             wind_from_deg: safe(self.wind_from_deg, 225.0).rem_euclid(360.0),
             gust_m_s: safe(self.gust_m_s, 0.0).clamp(0.0, 18.0),
             exposure_ev: safe(self.exposure_ev, 0.0).clamp(-2.0, 2.0),

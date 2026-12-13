@@ -10,6 +10,7 @@ use maplibre::{
     render::{Renderer, eye_covering::CurrentViewSlot},
 };
 
+use super::field::{CloudFieldGpu, History};
 use super::{
     AtmosphereQuality, AtmosphereWeatherParams, RegionalWeatherMap, SharedAtmosphereSlots,
     SharedRegionalWeather, SlotAtmosphereFrame, luts::AtmosphereLuts,
@@ -17,8 +18,10 @@ use super::{
 };
 use crate::clip_from_anchor_enu;
 
-pub(crate) const UNIFORM_BYTES: usize = 320;
+pub(crate) const UNIFORM_BYTES: usize = 608;
 const BLOOM_LEVELS: usize = 5;
+/// Cloud depth in kilometres and short-lived emission, one half float each.
+pub(super) const CLOUD_DEPTH_FLASH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -34,6 +37,7 @@ pub(crate) struct AtmosphereUniformGpu {
     pub(crate) wind_and_post: [f32; 4],
     pub(crate) viewport_and_flags: [f32; 4],
     pub(crate) cam_vel_and_quality: [f32; 4],
+    pub(super) field: CloudFieldGpu,
 }
 
 const _: () = assert!(std::mem::size_of::<AtmosphereUniformGpu>() == UNIFORM_BYTES);
@@ -50,11 +54,14 @@ pub(crate) struct SlotAtmosphereTargets {
     pub(crate) scene_pre_water_view: wgpu::TextureView,
     pub(crate) clouds_raw: wgpu::Texture,
     pub(crate) clouds_raw_view: wgpu::TextureView,
+    cloud_depth_flash: wgpu::Texture,
+    pub(super) cloud_depth_flash_view: wgpu::TextureView,
     pub(crate) clouds_history: [wgpu::Texture; 2],
     pub(crate) clouds_history_views: [wgpu::TextureView; 2],
     pub(crate) history_write_idx: usize,
     pub(crate) history_valid: bool,
-    pub(crate) had_clouds_prev: bool,
+    history: Option<History>,
+    pub(crate) atmosphere_enabled: bool,
     pub(crate) hdr_scene: wgpu::Texture,
     pub(crate) hdr_scene_view: wgpu::TextureView,
     pub(crate) bloom_mips: [wgpu::Texture; BLOOM_LEVELS],
@@ -72,6 +79,7 @@ impl Drop for SlotAtmosphereTargets {
         self.scene_depth.destroy();
         self.scene_pre_water.destroy();
         self.clouds_raw.destroy();
+        self.cloud_depth_flash.destroy();
         for tex in &self.clouds_history {
             tex.destroy();
         }
@@ -83,8 +91,12 @@ impl Drop for SlotAtmosphereTargets {
 }
 
 impl SlotAtmosphereTargets {
-    fn new(device: &wgpu::Device, size_px: [u32; 2]) -> Self {
-        let [w, h] = [size_px[0].max(1), size_px[1].max(1)];
+    pub(super) fn has_clouds(&self) -> bool {
+        self.history.is_some()
+    }
+
+    fn new(device: &wgpu::Device, size_px: [u32; 2], cloud_px: [u32; 2]) -> Self {
+        let [w, h] = size_px;
         let half_px = [(w / 2).max(1), (h / 2).max(1)];
         let uniform_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("atmosphere slot uniform"),
@@ -92,48 +104,23 @@ impl SlotAtmosphereTargets {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let (terrain_depth, terrain_depth_view) = make_tex_view(
+        let depth = |label, size| make_tex_view(device, label, size, wgpu::TextureFormat::R32Float);
+        let hdr =
+            |label, size| make_tex_view(device, label, size, wgpu::TextureFormat::Rgba16Float);
+        let (terrain_depth, terrain_depth_view) = depth("atmo terrain depth", size_px);
+        let (scene_depth, scene_depth_view) = depth("atmo scene depth", size_px);
+        let (scene_pre_water, scene_pre_water_view) = hdr("atmo pre water", size_px);
+        let (clouds_raw, clouds_raw_view) = hdr("atmo clouds raw", cloud_px);
+        // Two half floats keep the four-byte budget of a single R32 depth.
+        let (cloud_depth_flash, cloud_depth_flash_view) = make_tex_view(
             device,
-            "atmo terrain depth",
-            [w, h],
-            wgpu::TextureFormat::R32Float,
+            "atmo cloud depth (km) and lightning",
+            cloud_px,
+            CLOUD_DEPTH_FLASH_FORMAT,
         );
-        let (scene_depth, scene_depth_view) = make_tex_view(
-            device,
-            "atmo scene depth",
-            [w, h],
-            wgpu::TextureFormat::R32Float,
-        );
-        let (scene_pre_water, scene_pre_water_view) = make_tex_view(
-            device,
-            "atmo pre water",
-            [w, h],
-            wgpu::TextureFormat::Rgba16Float,
-        );
-        let (clouds_raw, clouds_raw_view) = make_tex_view(
-            device,
-            "atmo clouds raw",
-            half_px,
-            wgpu::TextureFormat::Rgba16Float,
-        );
-        let (hist_0, hist_0_view) = make_tex_view(
-            device,
-            "atmo clouds hist 0",
-            half_px,
-            wgpu::TextureFormat::Rgba16Float,
-        );
-        let (hist_1, hist_1_view) = make_tex_view(
-            device,
-            "atmo clouds hist 1",
-            half_px,
-            wgpu::TextureFormat::Rgba16Float,
-        );
-        let (hdr_scene, hdr_scene_view) = make_tex_view(
-            device,
-            "atmo hdr scene",
-            [w, h],
-            wgpu::TextureFormat::Rgba16Float,
-        );
+        let (hist_0, hist_0_view) = hdr("atmo clouds hist 0", cloud_px);
+        let (hist_1, hist_1_view) = hdr("atmo clouds hist 1", cloud_px);
+        let (hdr_scene, hdr_scene_view) = hdr("atmo hdr scene", size_px);
         let (bloom_sizes, bloom_mips, bloom_views) = make_bloom_chain(device, half_px);
 
         Self {
@@ -147,11 +134,14 @@ impl SlotAtmosphereTargets {
             scene_pre_water_view,
             clouds_raw,
             clouds_raw_view,
+            cloud_depth_flash,
+            cloud_depth_flash_view,
             clouds_history: [hist_0, hist_1],
             clouds_history_views: [hist_0_view, hist_1_view],
             history_write_idx: 0,
             history_valid: false,
-            had_clouds_prev: false,
+            history: None,
+            atmosphere_enabled: false,
             hdr_scene,
             hdr_scene_view,
             bloom_mips,
@@ -162,6 +152,17 @@ impl SlotAtmosphereTargets {
             planet_radius_m: 6_371_000.0,
         }
     }
+}
+
+// Use the extra budget on small High views to resolve billows. At full HD
+// this reaches the previous half-resolution budget. Compact stays at half.
+fn cloud_resolution(size: [u32; 2], quality: AtmosphereQuality) -> [u32; 2] {
+    let [w, h] = size;
+    let scale = match quality {
+        AtmosphereQuality::Compact => 0.5,
+        AtmosphereQuality::High => (960.0 / w.max(h) as f32).clamp(0.5, 2.0 / 3.0),
+    };
+    size.map(|n| ((n as f32 * scale).round() as u32).max(1))
 }
 
 fn make_tex_view(
@@ -217,7 +218,7 @@ pub(crate) struct AtmosphereGpu {
     pub(crate) repeat_sampler: wgpu::Sampler,
     pub(crate) skyview_sampler: wgpu::Sampler,
     pub(crate) depth_sampler: wgpu::Sampler,
-    pub(crate) uploaded_weather_gen: Option<u64>,
+    uploaded_weather: Option<RegionalWeatherMap>,
     pub(crate) slots: BTreeMap<ViewSlotId, SlotAtmosphereTargets>,
 }
 
@@ -228,6 +229,17 @@ pub(crate) struct AtmosphereState {
 }
 
 impl AtmosphereGpu {
+    fn sync_weather(&mut self, queue: &wgpu::Queue, regional: Option<&RegionalWeatherMap>) {
+        if self
+            .noise
+            .sync_weather(queue, regional, &mut self.uploaded_weather)
+        {
+            for target in self.slots.values_mut() {
+                target.history = None;
+            }
+        }
+    }
+
     fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
         let luts = AtmosphereLuts::new(device, UNIFORM_BYTES as u64);
         let noise = CloudNoiseTextures::new(device, queue);
@@ -278,7 +290,7 @@ impl AtmosphereGpu {
             repeat_sampler,
             skyview_sampler,
             depth_sampler,
-            uploaded_weather_gen: None,
+            uploaded_weather: None,
             slots: BTreeMap::new(),
         }
     }
@@ -323,7 +335,7 @@ pub(crate) fn prepare(
 
     let regional_ref = regional_weather.try_borrow().ok();
     let regional_opt = regional_ref.as_deref().and_then(Option::as_ref);
-    sync_regional_weather(gpu, queue.inner(), regional_opt);
+    gpu.sync_weather(queue.inner(), regional_opt);
 
     let Ok(slot_frames) = slots.try_borrow() else {
         return;
@@ -331,32 +343,32 @@ pub(crate) fn prepare(
     let Some(frame) = slot_frames.get(&slot).copied() else {
         if let Some(target) = gpu.slots.get_mut(&slot) {
             target.active = false;
-            target.had_clouds_prev = false;
+            target.history = None;
             target.history_valid = false;
         }
         return;
     };
     let [fw, fh] = frame.size_px;
     let size = [fw.max(1), fh.max(1)];
-    let needs_rebuild = gpu.slots.get(&slot).is_none_or(|t| t.size_px != size);
+    let cloud_px = cloud_resolution(size, frame.weather.quality);
+    let needs_rebuild = gpu.slots.get(&slot).is_none_or(|t| {
+        t.size_px != size || [t.clouds_raw.width(), t.clouds_raw.height()] != cloud_px
+    });
     if needs_rebuild {
         gpu.slots
-            .insert(slot, SlotAtmosphereTargets::new(device, size));
+            .insert(slot, SlotAtmosphereTargets::new(device, size, cloud_px));
     }
     let Some(bloom_sizes) = gpu.slots.get_mut(&slot).map(|target| {
-        let sanitized = frame.weather.sanitized();
-        let has_clouds = sanitized.cloud_cover > 0.01 || sanitized.cirrus_cover > 0.01;
-        if !needs_rebuild && target.had_clouds_prev && has_clouds {
+        let (field, valid) = CloudFieldGpu::prepare(&frame, &mut target.history);
+        if valid {
             target.history_write_idx = target.history_write_idx.wrapping_add(1) % 2;
-            target.history_valid = true;
-        } else {
-            target.history_valid = false;
         }
-        target.had_clouds_prev = has_clouds;
+        target.history_valid = valid;
         target.active = true;
-        target.weather = sanitized;
+        target.atmosphere_enabled = frame.atmosphere_enabled;
+        target.weather = frame.weather.sanitized();
         target.planet_radius_m = frame.stamp.render_body.radius_meters as f32;
-        let uniform = pack_uniform(&frame, size, regional_opt);
+        let uniform = pack_uniform(&frame, size, regional_opt, field);
         queue.write_buffer(&target.uniform_buffer, 0, bytemuck::bytes_of(&uniform));
         target.bloom_sizes
     }) else {
@@ -365,28 +377,11 @@ pub(crate) fn prepare(
     super::post::update_bloom_params(&ctx.world, queue.inner(), size, &bloom_sizes);
 }
 
-fn sync_regional_weather(
-    gpu: &mut AtmosphereGpu,
-    queue: &wgpu::Queue,
-    regional_opt: Option<&RegionalWeatherMap>,
-) {
-    match regional_opt {
-        Some(map) if gpu.uploaded_weather_gen != Some(map.generation) => {
-            gpu.noise.upload_weather_2d(queue, &map.rgba8_256);
-            gpu.uploaded_weather_gen = Some(map.generation);
-        }
-        None if gpu.uploaded_weather_gen.is_some() => {
-            gpu.noise.reset_default_weather_2d(queue);
-            gpu.uploaded_weather_gen = None;
-        }
-        _ => {}
-    }
-}
-
 fn pack_uniform(
     frame: &SlotAtmosphereFrame,
     [w, h]: [u32; 2],
     regional: Option<&RegionalWeatherMap>,
+    field: CloudFieldGpu,
 ) -> AtmosphereUniformGpu {
     let clip_from_enu = clip_from_anchor_enu(&frame.stamp);
     let inv_clip = clip_from_enu.inverse();
@@ -409,11 +404,7 @@ fn pack_uniform(
         frame.stamp.anchor.lon_deg,
         r_earth,
     );
-    let qual = if weather.quality == AtmosphereQuality::High {
-        1.0
-    } else {
-        0.0
-    };
+    let qual = f32::from(weather.quality == AtmosphereQuality::High);
 
     AtmosphereUniformGpu {
         curr_clip_from_enu: clip_from_enu.as_mat4().to_cols_array_2d(),
@@ -436,7 +427,11 @@ fn pack_uniform(
             weather.cloud_cover,
             weather.cloud_base_m,
             weather.cloud_top_m,
-            f32::from(weather.cloud_type),
+            if frame.flight.storm_count > 0 || frame.flight.hurricane.active {
+                frame.flight.in_cloud_fraction
+            } else {
+                0.0
+            },
         ],
         weather_params: [
             weather.cirrus_cover,
@@ -457,6 +452,7 @@ fn pack_uniform(
             if frame.atmosphere_enabled { 1.0 } else { 0.0 },
         ],
         cam_vel_and_quality: [origin_x, origin_y, domain_m, qual],
+        field,
     }
 }
 

@@ -4,20 +4,6 @@
 //   2. MultiScatteringLUT (32x32 Rgba16Float)
 //   3. SkyViewLUT (192x108 Rgba16Float)
 
-struct AtmosphereUniform {
-    curr_clip_from_enu: mat4x4<f32>,
-    inv_clip_from_anchor_enu: mat4x4<f32>,
-    prev_clip_from_curr_enu: mat4x4<f32>,
-    sun_dir_and_vis: vec4<f32>,
-    moon_dir_and_vis: vec4<f32>,
-    observer_and_time: vec4<f32>,
-    cloud_params: vec4<f32>,
-    weather_params: vec4<f32>,
-    wind_and_post: vec4<f32>,
-    viewport_and_flags: vec4<f32>,
-    cam_vel_and_quality: vec4<f32>,
-};
-
 @group(0) @binding(0) var<uniform> u_atmo: AtmosphereUniform;
 @group(0) @binding(1) var transmittance_lut: texture_2d<f32>;
 @group(0) @binding(2) var multiscatter_lut: texture_2d<f32>;

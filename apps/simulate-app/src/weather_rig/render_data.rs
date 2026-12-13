@@ -348,3 +348,77 @@ fn severe_baseline(preset: WeatherPreset, prev: CustomWeatherParams) -> CustomWe
         _ => prev,
     }
 }
+
+impl super::WeatherRig {
+    // Editing the wind in the Flight or Weather tab should not replace
+    // the rotating field with a spatially uniform crosswind.
+    pub(super) fn adjust_cyclone_wind(&mut self, delta_kt: f64) -> bool {
+        use sim_weather::WeatherPhenomenon;
+        let mut world = (*self.shared.world()).clone();
+        let Some(tc) = world
+            .phenomena
+            .iter_mut()
+            .find_map(|feature| match feature {
+                WeatherPhenomenon::TropicalCyclone(tc) => Some(tc),
+                _ => None,
+            })
+        else {
+            return false;
+        };
+        tc.peak_wind_m_s = (tc.peak_wind_m_s + delta_kt / super::KNOTS_PER_M_S).clamp(1.0, 100.0);
+        self.live = None;
+        self.shared.replace(world);
+        true
+    }
+
+    // The custom editor has one deck and one surface wind. Start with
+    // the strongest reported deck and the assimilated surface sample,
+    // including when LIVE WX replaced a very different preset.
+    pub(super) fn seed_custom_from_feed(
+        &mut self,
+        anchor: &sim_geo::Geodetic,
+        utc: sim_geo::UtcTime,
+    ) {
+        use sim_atmosphere::CloudField;
+        let world = self.shared.world();
+        if world.feed.is_none() {
+            return;
+        }
+        let surface = sim_geo::Geodetic {
+            height_m: 0.0,
+            ..*anchor
+        };
+        let Ok(air) = world.sample_air(&surface, utc) else {
+            return;
+        };
+        let wind = air.wind_ned_m_s;
+        let wx = air.weather;
+        let mut params = CustomWeatherParams {
+            surface_temp_c: air.temperature_k - 273.15,
+            dewpoint_spread_c: (air.temperature_k - wx.dewpoint_k).max(0.0),
+            wind_dir_deg: (-wind.y).atan2(-wind.x).to_degrees().rem_euclid(360.0),
+            wind_speed_kt: wind.x.hypot(wind.y) * super::KNOTS_PER_M_S,
+            gust_kt: wx.gust_ned_m_s.truncate().length() * super::KNOTS_PER_M_S,
+            qnh_hpa: wx.sea_level_pressure_pa * 0.01,
+            cloud_coverage: 0.0,
+            visibility_m: wx.visibility_m,
+            turbulence_edr: wx.turbulence_edr,
+            precip_kind: wx.precip_kind,
+            precip_rate_mm_h: wx.precip_rate_mm_h,
+            snow_depth_m: wx.snow_depth_m,
+            ..CustomWeatherParams::default()
+        };
+        if let Some(layer) = world
+            .sample_layers(anchor, utc)
+            .into_iter()
+            .max_by(|a, b| a.layer.coverage.total_cmp(&b.layer.coverage))
+        {
+            params.cloud_coverage = layer.layer.coverage;
+            params.cloud_base_ft = layer.layer.base_m / super::METRES_PER_FOOT as f32;
+            params.cloud_thickness_ft =
+                (layer.layer.top_m - layer.layer.base_m) / super::METRES_PER_FOOT as f32;
+            params.cloud_lwc_kg_m3 = f64::from(layer.density_kg_m3);
+        }
+        self.custom = params;
+    }
+}

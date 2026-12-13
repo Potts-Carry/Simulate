@@ -5845,6 +5845,7 @@ dependencies = [
  "bytemuck",
  "cgmath",
  "draco-core",
+ "earcut",
  "flightbag",
  "flightdeck-map",
  "glam 0.33.12",
@@ -5868,6 +5869,7 @@ dependencies = [
  "sim-core",
  "sim-geo",
  "sim-indicate",
+ "sim-navdata",
  "sim-p38g",
  "sim-pack",
  "sim-render",
@@ -6176,6 +6178,7 @@ dependencies = [
  "sim-atmosphere",
  "sim-geo",
  "thiserror 2.0.21",
+ "time",
 ]
 
 [[package]]
@@ -6245,6 +6248,7 @@ dependencies = [
  "navigate-data",
  "objc2-foundation 0.3.2",
  "pollster 0.4.0",
+ "reqwest",
  "serde_json",
  "sim-analysis",
  "sim-apollo",
@@ -6274,6 +6278,7 @@ dependencies = [
  "sim-weather",
  "syspack",
  "thiserror 2.0.21",
+ "tokio",
  "tracing",
  "tracing-subscriber",
  "tracing-wasm",

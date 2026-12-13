@@ -4,9 +4,16 @@ use std::num::NonZeroU64;
 
 use super::super::{gpu::UNIFORM_BYTES, sky_pass::build_fullscreen_pipe};
 
-const POST_COMBINE_SHADER: &str = include_str!("../post_combine.wgsl");
+const POST_COMBINE_SHADER: &str = concat!(
+    include_str!("../uniform.wgsl"),
+    include_str!("../post_combine.wgsl"),
+    include_str!("../cloud_field.wgsl")
+);
 const BLOOM_SHADER: &str = include_str!("../bloom.wgsl");
-const TONEMAP_SHADER: &str = include_str!("../tonemap.wgsl");
+const TONEMAP_SHADER: &str = concat!(
+    include_str!("../uniform.wgsl"),
+    include_str!("../tonemap.wgsl")
+);
 
 pub(crate) struct PostPassPipelines {
     pub(crate) combine_layout: wgpu::BindGroupLayout,
@@ -245,6 +252,24 @@ fn combine_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 count: None,
             },
             tex_2d(8, true),
+            tex_2d(9, true),
+            wgpu::BindGroupLayoutEntry {
+                binding: 10,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D3,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 11,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+            tex_2d(12, true),
         ],
     })
 }

@@ -8,7 +8,7 @@ use sim_atmosphere::{CLEAR_RADAR_DBZ, PrecipitationKind};
 
 mod eval;
 
-pub use eval::{evaluate_phenomena, phenomenon_cloud_layers};
+pub use eval::evaluate_phenomena;
 
 /// Lifecycle stage of a convective storm cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

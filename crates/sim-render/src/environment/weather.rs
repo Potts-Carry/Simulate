@@ -246,6 +246,8 @@ impl WindshieldOpticsFrame {
 pub struct StormCellVisual {
     /// Observer-relative storm core centre `(east_m, north_m)`.
     pub center_en_m: [f32; 2],
+    /// Velocity of the core over the ground, east then north, in m/s.
+    pub motion_en_m_s: [f32; 2],
     /// Cloud base height MSL, metres.
     pub base_m: f32,
     /// Overshooting/anvil top height MSL, metres.
@@ -266,6 +268,7 @@ impl StormCellVisual {
     /// Inactive storm slot.
     pub const NONE: Self = Self {
         center_en_m: [0.0, 0.0],
+        motion_en_m_s: [0.0, 0.0],
         base_m: 0.0,
         top_m: 0.0,
         core_radius_m: 0.0,
@@ -283,7 +286,13 @@ pub struct HurricaneVisual {
     pub active: bool,
     /// Observer-relative eye center `(east_m, north_m)`.
     pub eye_en_m: [f32; 2],
-    /// Inner seawall base radius of maximum winds, metres.
+    /// Velocity of the eye over the ground, east then north, in m/s.
+    pub motion_en_m_s: [f32; 2],
+    /// Peak tangential surface wind in m/s.
+    pub peak_wind_m_s: f32,
+    /// Exponent of the Holland radial wind profile.
+    pub holland_b: f32,
+    /// Eyewall base radius of maximum winds, metres.
     pub eyewall_radius_m: f32,
     /// Outer spiral rainband radius, metres.
     pub outer_radius_m: f32,
@@ -300,6 +309,9 @@ impl HurricaneVisual {
     pub const NONE: Self = Self {
         active: false,
         eye_en_m: [0.0, 0.0],
+        motion_en_m_s: [0.0, 0.0],
+        peak_wind_m_s: 0.0,
+        holland_b: 1.0,
         eyewall_radius_m: 0.0,
         outer_radius_m: 0.0,
         top_m: 0.0,

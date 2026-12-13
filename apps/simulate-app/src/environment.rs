@@ -80,6 +80,10 @@ impl<'a> TruthSky<'a> {
         });
         let atmosphere_weather = atmosphere_weather_params(sky.atmosphere, sky.atmosphere_quality);
         let mut water_weather = water_weather_params(sky.atmosphere);
+        water_weather.cloud_cover = water_weather
+            .cloud_cover
+            .max(environment.weather.overcast_ambient_dim)
+            .max(environment.weather.in_cloud_fraction);
         if environment.cloud_layer.is_some() && water_weather.cloud_cover < 0.55 {
             water_weather.cloud_cover = 0.55;
         }

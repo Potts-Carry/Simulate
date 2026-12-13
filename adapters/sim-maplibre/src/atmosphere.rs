@@ -20,6 +20,7 @@ use crate::{
 };
 
 mod clouds;
+mod field;
 pub(crate) mod gpu;
 mod luts;
 mod noise_gen;
@@ -28,7 +29,7 @@ pub(crate) mod sky_pass;
 
 /// Draw-graph node label for Hillaire sky, terrain self-shadow, and pre-water aerial perspective.
 pub const ATMOSPHERE_SKY_PASS: &str = "atmosphere_sky_pass";
-/// Draw-graph node label for half-res raymarched volumetric clouds + temporal reprojection.
+/// Draw-graph node label for reduced-resolution raymarched volumetric clouds + temporal reprojection.
 pub const VOLUMETRIC_CLOUDS_PASS: &str = "volumetric_clouds_pass";
 /// Draw-graph node label for HDR cloud composite, crepuscular shafts, precip, bloom & tonemap.
 pub const WEATHER_POST_PASS: &str = "weather_post_pass";
@@ -38,7 +39,7 @@ pub const WEATHER_POST_PASS: &str = "weather_post_pass";
 pub enum AtmosphereQuality {
     /// Reduced raymarch steps and post budget for handhelds.
     Compact,
-    /// Full 64-step volumetric clouds, temporal reprojection, Dual-Kawase bloom, and SSR.
+    /// Adaptive volumetric clouds, temporal reprojection, Dual-Kawase bloom, and SSR.
     #[default]
     High,
 }
@@ -106,8 +107,8 @@ impl AtmosphereWeatherParams {
     #[must_use]
     pub fn sanitized(self) -> Self {
         let safe = |v: f32, fallback: f32| if v.is_finite() { v } else { fallback };
-        let base = safe(self.cloud_base_m, 1_650.0).clamp(200.0, 12_000.0);
-        let top = safe(self.cloud_top_m, 3_150.0).clamp(base + 250.0, 16_000.0);
+        let base = safe(self.cloud_base_m, 1_650.0).clamp(-500.0, 15_500.0);
+        let top = safe(self.cloud_top_m, 3_150.0).clamp(base + 50.0, 18_000.0);
         Self {
             cloud_cover: safe(self.cloud_cover, 0.0).clamp(0.0, 1.0),
             cloud_base_m: base,
@@ -115,11 +116,11 @@ impl AtmosphereWeatherParams {
             cloud_type: self.cloud_type.min(2),
             cirrus_cover: safe(self.cirrus_cover, 0.0).clamp(0.0, 1.0),
             haze_density: safe(self.haze_density, 0.14).clamp(0.0, 1.0),
-            fog_extinction_per_m: safe(self.fog_extinction_per_m, 0.0).clamp(0.0, 0.01),
+            fog_extinction_per_m: safe(self.fog_extinction_per_m, 0.0).clamp(0.0, 0.08),
             precipitation: safe(self.precipitation, 0.0).clamp(0.0, 1.0),
             precip_is_snow: self.precip_is_snow,
             lightning_intensity: safe(self.lightning_intensity, 0.0).clamp(0.0, 1.0),
-            wind_speed_m_s: safe(self.wind_speed_m_s, 4.5).clamp(0.0, 40.0),
+            wind_speed_m_s: safe(self.wind_speed_m_s, 4.5).clamp(0.0, 100.0),
             wind_from_deg: safe(self.wind_from_deg, 225.0).rem_euclid(360.0),
             exposure_ev: safe(self.exposure_ev, 0.0).clamp(-2.0, 2.0),
             quality: self.quality,
@@ -145,7 +146,7 @@ pub struct RegionalWeatherMap {
     pub min_lon_deg: f64,
     /// Eastern longitude bound (degrees WGS84).
     pub max_lon_deg: f64,
-    /// Monotonic revision counter; GPU upload occurs only when this changes.
+    /// Revision within a region. The upload also tracks replacement of the shared raster.
     pub generation: u64,
     /// Row-major south-to-north `256x256` RGBA8 payload (`R` cov, `G` type, `B` precip, `A` curl).
     pub rgba8_256: Arc<[u8]>,
@@ -214,6 +215,7 @@ pub(crate) struct SlotAtmosphereFrame {
     pub(crate) sun_visible_fraction: f32,
     pub(crate) elapsed_s: f32,
     pub(crate) weather: AtmosphereWeatherParams,
+    pub(crate) flight: sim_render::WeatherRenderFrame,
     pub(crate) atmosphere_enabled: bool,
     pub(crate) prev_clip_from_curr_enu: DMat4,
 }

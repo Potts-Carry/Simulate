@@ -43,7 +43,7 @@ const COCKPIT_PRECIP_WGSL: &str = include_str!("cockpit_precip.wgsl");
 const COCKPIT_WINDSHIELD_WGSL: &str = include_str!("cockpit_windshield.wgsl");
 const COCKPIT_WINDSHIELD_MESH_WGSL: &str = include_str!("cockpit_windshield_mesh.wgsl");
 
-const PRECIP_STREAK_COUNT: u32 = 560;
+const PRECIP_STREAK_COUNT: u32 = 4_800;
 const RUNWAY_LIGHT_INSTANCES: u32 = 136;
 
 /// Depth-binding mode supported by a world shader module & pipeline.
@@ -331,7 +331,8 @@ impl WeatherPassGpu {
         slot_gpu.draw_runway_lights = frame.weather.runway_lights.active;
         slot_gpu.precip_instances =
             if frame.weather.precip_kind > 0 && frame.weather.precip_rate_mm_h > 0.05 {
-                PRECIP_STREAK_COUNT
+                let rate = (frame.weather.precip_rate_mm_h / 32.0).clamp(0.0, 1.0);
+                (PRECIP_STREAK_COUNT as f32 * (0.25 + 0.75 * rate.sqrt())) as u32
             } else {
                 0
             };

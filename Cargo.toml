@@ -161,6 +161,7 @@ maplibre = { git = "https://github.com/luofang34/maplibre-rs-experimental", rev 
 async-trait = "0.1"
 bytemuck = "1.25"
 cgmath = "0.18"
+earcut = "0.4.5"
 console_error_panic_hook = "0.1.7"
 draco-core = { version = "2.5.1", default-features = false, features = ["decoder", "edgebreaker_valence_decode", "legacy_bitstream_decode"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
@@ -185,6 +186,7 @@ sha2 = "0.11"
 spicekit = "0.2.3"
 tempfile = "3"
 thiserror = "2"
+time = { version = "0.3", default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }

@@ -27,7 +27,7 @@ pub enum WeatherShowcaseCase {
     FairCumulus,
     /// Sunlit clear air looking straight at a cumulonimbus anvil + rain shaft + lightning.
     DistantThunderstorm,
-    /// Midday flight inside a Cat-4 hurricane eye surrounded by the 360° stadium eyewall.
+    /// Midday flight inside the clear eye of a simulated hurricane.
     HurricaneEye,
     /// Daytime KDOV Rwy 01 3° final approach inside snow IMC (C172, defroster, no wiper).
     IfrDaySnowApproach,
@@ -73,10 +73,10 @@ impl WeatherShowcaseCase {
                 "Scattered sunlit volumetric cumulus billows with flat bases and blue sky gaps"
             }
             Self::DistantThunderstorm => {
-                "Clear sunlit air 42 km from towering cumulonimbus anvil, rain shaft & lightning"
+                "Clear air 38 km from a thunderstorm with an anvil, rain shaft and lightning"
             }
             Self::HurricaneEye => {
-                "Inside calm Cat-4 hurricane eye (2,600 m) with 360 deg stadium eyewall & blue zenith"
+                "Inside the eye at 2,600 m with clear sky above and a sloping eyewall all around"
             }
             Self::IfrDaySnowApproach => {
                 "Daytime KDOV Rwy 01 3-deg glideslope in snow IMC, defroster + slipstream clear"
@@ -294,7 +294,7 @@ pub(super) fn apply_showcase_world(
                 top_m: 2_800.0,
                 kind: CloudKind::Cumuliform,
             })];
-            // Place towering cross-lit supercell 38 km along heading 66° ENE so full base -> anvil gleams under blue sky.
+            // The storm centre is 38 km away on a bearing of 66 degrees.
             world.phenomena = vec![WeatherPhenomenon::ConvectiveCell(ConvectiveCell {
                 center_lat_deg: lat_deg + 15_450.0 / METRES_PER_DEG_LAT,
                 center_lon_deg: lon_deg + 34_700.0 / (METRES_PER_DEG_LAT * cos_lat),
@@ -333,7 +333,7 @@ pub(super) fn apply_showcase_world(
                 pressure_drop_pa: 6_200.0,
                 peak_wind_m_s: 56.0,
                 holland_b: 1.75,
-                northern_hemisphere: true,
+                northern_hemisphere: lat_deg >= 0.0,
             })];
             world
         }

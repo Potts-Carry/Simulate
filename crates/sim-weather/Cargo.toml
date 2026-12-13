@@ -17,3 +17,4 @@ serde_json = { workspace = true }
 sim-atmosphere = { workspace = true }
 sim-geo = { workspace = true }
 thiserror = { workspace = true }
+time = { workspace = true }

@@ -8,14 +8,14 @@ use sim_geo::Geodetic;
 use crate::pose::{sphere_enu_basis, unit_sphere_from_geodetic};
 
 use super::mask::{clear_bridge_mask_64x64, rasterize_mask_64x64};
-use super::mvt::{MvtBridgeSegment, WaterPolygon, signed_area};
+use super::mvt::{MvtBridgeSegment, WaterPolygon};
 
 mod bridges;
 mod shore;
 
-use shore::{build_shore_segments, clip_triangle_to_unit_box, min_shore_dist_m};
+use shore::{Shore, clip_triangle_to_unit_box};
 
-/// Maximum midpoint subdivision depth on clipped water triangles (`<= 4` sub-triangles/edge -> `< 1 mm` Earth curvature error at z13).
+/// Maximum midpoint subdivision depth to follow globe curvature at z13.
 pub(super) const MAX_SUBDIV_DEPTH: u8 = 3;
 
 /// Single GPU vertex for water cutout and surface passes (tile-local ENU metres + shoreline distance).
@@ -26,11 +26,19 @@ pub(crate) struct WaterVertex {
     pub(crate) shore_dist_m: f32,
 }
 
+/// One surface elevation per lake or river polygon. All sea polygons share a plane.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct WaterPatch {
+    pub(crate) start: u32,
+    pub(crate) end: u32,
+    pub(crate) inland_sample: Option<Geodetic>,
+}
+
 /// Decoded, triangulated, clipped tile mesh + bridge deck exclusion mesh + CPU `64×64` bitmask.
 #[derive(Clone, Debug)]
 pub(crate) struct DecodedWaterTile {
     pub(crate) anchor_geo: Geodetic,
-    pub(crate) sample_geo: Geodetic,
+    pub(crate) patches: Vec<WaterPatch>,
     pub(crate) vertices: Vec<WaterVertex>,
     pub(crate) indices: Vec<u32>,
     pub(crate) bridge_vertices: Vec<WaterVertex>,
@@ -61,29 +69,24 @@ pub(crate) fn build_water_tile_mesh(
     bridges: &[MvtBridgeSegment],
     radius_meters: f64,
 ) -> Option<DecodedWaterTile> {
-    let mut clipped_tris_uv: Vec<[[f64; 2]; 3]> = Vec::new();
-    for poly in polygons {
-        triangulate_and_clip_polygon(poly, &mut clipped_tris_uv);
-    }
-    let mut subdivided_uv: Vec<[[f64; 2]; 3]> = Vec::with_capacity(clipped_tris_uv.len());
-    for tri in clipped_tris_uv {
-        subdivide_tri_uv(tri, 0.25, MAX_SUBDIV_DEPTH, &mut subdivided_uv);
-    }
+    let anchor_geo = tile_uv_to_geodetic(zoom, x, y, 0.5, 0.5);
+    let tile_m = std::f64::consts::TAU * radius_meters * anchor_geo.lat_rad.cos()
+        / f64::from(1_u32 << zoom.min(30));
+    let shore = Shore::new(tile_m, polygons);
+    let mut subdivided_uv = Vec::new();
+    let patches = triangulate_patches(zoom, x, y, polygons, &shore, &mut subdivided_uv)?;
     let mut mask_64 = rasterize_mask_64x64(&subdivided_uv);
     if subdivided_uv.is_empty() {
         return None;
     }
 
-    let anchor_geo = tile_uv_to_geodetic(zoom, x, y, 0.5, 0.5);
-    let sample_geo = sample_interior_geo(zoom, x, y, &subdivided_uv).unwrap_or(anchor_geo);
-    let shore_segs = build_shore_segments(zoom, x, y, anchor_geo, polygons, radius_meters);
     let (vertices, indices) = project_subdivided_triangles(
         zoom,
         x,
         y,
         anchor_geo,
         &subdivided_uv,
-        &shore_segs,
+        &shore,
         radius_meters,
     );
     if indices.is_empty() {
@@ -96,13 +99,63 @@ pub(crate) fn build_water_tile_mesh(
 
     Some(DecodedWaterTile {
         anchor_geo,
-        sample_geo,
+        patches,
         vertices,
         indices,
         bridge_vertices,
         bridge_indices,
         mask_64,
     })
+}
+
+fn triangulate_patches(
+    zoom: u8,
+    x: u32,
+    y: u32,
+    polygons: &[WaterPolygon],
+    shore: &Shore,
+    subdivided_uv: &mut Vec<[[f64; 2]; 3]>,
+) -> Option<Vec<WaterPatch>> {
+    let mut patches: Vec<WaterPatch> = Vec::new();
+    let mut curved = Vec::new();
+    let mut triangles = Vec::new();
+    let ordered = polygons
+        .iter()
+        .filter(|p| p.ocean)
+        .chain(polygons.iter().filter(|p| !p.ocean));
+    for poly in ordered {
+        triangles.clear();
+        triangulate_and_clip_polygon(poly, &mut triangles);
+        if triangles.is_empty() {
+            continue;
+        }
+        let start = u32::try_from(subdivided_uv.len().checked_mul(3)?).ok()?;
+        for &tri in &triangles {
+            curved.clear();
+            subdivide_tri_uv(tri, 0.25, MAX_SUBDIV_DEPTH, &mut curved);
+            for &face in &curved {
+                shore.refine(face, subdivided_uv);
+            }
+        }
+        let end = u32::try_from(subdivided_uv.len().checked_mul(3)?).ok()?;
+        if poly.ocean
+            && let Some(sea) = patches.first_mut()
+        {
+            sea.end = end;
+            continue;
+        }
+        let inland_sample = if poly.ocean {
+            None
+        } else {
+            sample_interior_geo(zoom, x, y, &triangles)
+        };
+        patches.push(WaterPatch {
+            start,
+            end,
+            inland_sample,
+        });
+    }
+    Some(patches)
 }
 
 fn sample_interior_geo(
@@ -130,65 +183,47 @@ fn project_subdivided_triangles(
     y: u32,
     anchor_geo: Geodetic,
     subdivided_uv: &[[[f64; 2]; 3]],
-    shore_segs: &[[f32; 4]],
+    shore: &Shore,
     radius_meters: f64,
 ) -> (Vec<WaterVertex>, Vec<u32>) {
     let anchor_u = unit_sphere_from_geodetic(&anchor_geo);
     let [east, north, up] = sphere_enu_basis(anchor_geo.lat_deg(), anchor_geo.lon_deg());
     let anchor_globe = anchor_u * radius_meters;
-    let mut vertices = Vec::with_capacity(subdivided_uv.len().saturating_mul(3));
+    let mut vertices = Vec::with_capacity(subdivided_uv.len());
     let mut indices = Vec::with_capacity(subdivided_uv.len().saturating_mul(3));
-    for &[a, b, c] in subdivided_uv {
-        let p0 = project_uv(
-            zoom,
-            x,
-            y,
-            a,
-            radius_meters,
-            anchor_globe,
-            [east, north, up],
-        );
-        let mut p1 = project_uv(
-            zoom,
-            x,
-            y,
-            b,
-            radius_meters,
-            anchor_globe,
-            [east, north, up],
-        );
-        let mut p2 = project_uv(
-            zoom,
-            x,
-            y,
-            c,
-            radius_meters,
-            anchor_globe,
-            [east, north, up],
-        );
-        let normal = (DVec3::from_array(p1.map(f64::from)) - DVec3::from_array(p0.map(f64::from)))
-            .cross(DVec3::from_array(p2.map(f64::from)) - DVec3::from_array(p0.map(f64::from)));
-        if normal.z < 0.0 {
-            std::mem::swap(&mut p1, &mut p2);
+    let mut unique = std::collections::HashMap::new();
+    // Cache each exact UV once. Shoreline refinement shares many edge
+    // samples and the same two positions often occur in dozens of faces.
+    for &tri in subdivided_uv {
+        let mut projected = tri.map(|p| {
+            *unique.entry(p.map(f64::to_bits)).or_insert_with(|| {
+                let index = vertices.len();
+                let position = project_uv(
+                    zoom,
+                    x,
+                    y,
+                    p,
+                    radius_meters,
+                    anchor_globe,
+                    [east, north, up],
+                );
+                vertices.push(WaterVertex {
+                    position,
+                    shore_dist_m: shore.distance(p),
+                });
+                (index, DVec3::from_array(position.map(f64::from)))
+            })
+        });
+        let [a, b, c] = projected.map(|(_, v)| v);
+        if (b - a).cross(c - a).z < 0.0 {
+            projected.swap(1, 2);
         }
-        let Ok(base) = u32::try_from(vertices.len()) else {
-            break;
-        };
-        vertices.push(WaterVertex {
-            position: p0,
-            shore_dist_m: min_shore_dist_m(p0[0], p0[1], shore_segs),
-        });
-        vertices.push(WaterVertex {
-            position: p1,
-            shore_dist_m: min_shore_dist_m(p1[0], p1[1], shore_segs),
-        });
-        vertices.push(WaterVertex {
-            position: p2,
-            shore_dist_m: min_shore_dist_m(p2[0], p2[1], shore_segs),
-        });
-        indices.push(base);
-        indices.push(base.wrapping_add(1));
-        indices.push(base.wrapping_add(2));
+        for (index, _) in projected {
+            let Ok(index) = u32::try_from(index) else {
+                return (Vec::new(), Vec::new());
+            };
+            indices.push(index);
+        }
     }
     (vertices, indices)
 }
@@ -223,31 +258,15 @@ fn triangulate_and_clip_polygon(poly: &WaterPolygon, out_tris_uv: &mut Vec<[[f64
     if ring.len() < 3 {
         return;
     }
-    if signed_area(&ring) < 0.0 {
-        ring.reverse();
+    let mut holes = Vec::new();
+    for raw in &poly.holes {
+        let hole = clean_ring(raw);
+        if hole.len() >= 3 {
+            holes.push(ring.len());
+            ring.extend(hole);
+        }
     }
-
-    let mut holes: Vec<(f64, Vec<[f64; 2]>)> = poly
-        .holes
-        .iter()
-        .filter_map(|raw| {
-            let mut h = clean_ring(raw);
-            if h.len() < 3 {
-                return None;
-            }
-            if signed_area(&h) > 0.0 {
-                h.reverse();
-            }
-            let max_x = h.iter().map(|p| p[0]).fold(f64::NEG_INFINITY, f64::max);
-            Some((max_x, h))
-        })
-        .collect();
-    holes.sort_by(|a, b| b.0.total_cmp(&a.0));
-    for (_, hole) in holes {
-        bridge_hole_into_outer(&mut ring, &hole);
-    }
-
-    let raw_tris = ear_clip_polygon(&ring);
+    let raw_tris = triangulate_rings(&ring, &holes);
     let inv = 1.0 / extent;
     for [a, b, c] in raw_tris {
         let clipped = clip_triangle_to_unit_box([
@@ -291,137 +310,17 @@ pub(super) fn clean_ring(raw: &[[f64; 2]]) -> Vec<[f64; 2]> {
     out
 }
 
-fn bridge_hole_into_outer(outer: &mut Vec<[f64; 2]>, hole: &[[f64; 2]]) {
-    let Some((hole_idx, &m_pt)) = hole
+/// Retain native ring topology. Hand-bridging an island to the nearest
+/// exterior vertex can cross a second island and leave a fan of missing faces.
+fn triangulate_rings(vertices: &[[f64; 2]], holes: &[usize]) -> Vec<[[f64; 2]; 3]> {
+    let mut indices = Vec::new();
+    earcut::Earcut::new().earcut(vertices.iter().copied(), holes, &mut indices);
+    indices
+        .as_chunks::<3>()
+        .0
         .iter()
-        .enumerate()
-        .max_by(|(_, a), (_, b)| a[0].total_cmp(&b[0]))
-    else {
-        return;
-    };
-    let n = outer.len();
-    let mut best_x = f64::INFINITY;
-    let mut best_edge_end: Option<[f64; 2]> = None;
-    let mut best_p_idx: Option<usize> = None;
-
-    for i in 0..n {
-        let j = i.wrapping_add(1) % n;
-        let (Some(&a), Some(&b)) = (outer.get(i), outer.get(j)) else {
-            continue;
-        };
-        let crosses = (a[1] <= m_pt[1] && b[1] > m_pt[1]) || (b[1] <= m_pt[1] && a[1] > m_pt[1]);
-        if !crosses {
-            continue;
-        }
-        let t = (m_pt[1] - a[1]) / (b[1] - a[1]);
-        let ix = a[0] + t * (b[0] - a[0]);
-        if ix >= m_pt[0] && ix < best_x {
-            best_x = ix;
-            let cand_idx = if a[0] >= b[0] { i } else { j };
-            best_p_idx = Some(cand_idx);
-            best_edge_end = outer.get(cand_idx).copied();
-        }
-    }
-    let Some(mut p_idx) = best_p_idx else {
-        return;
-    };
-    let Some(p_pt) = best_edge_end else {
-        return;
-    };
-    let i_pt = [best_x, m_pt[1]];
-
-    let mut min_cos = f64::NEG_INFINITY;
-    let mut reflex_pick = p_idx;
-    for (idx, &v) in outer.iter().enumerate() {
-        if idx == p_idx {
-            continue;
-        }
-        if point_in_tri(v, m_pt, i_pt, p_pt) {
-            let d = [v[0] - m_pt[0], v[1] - m_pt[1]];
-            let len = d[0].hypot(d[1]);
-            if len > 1e-9 && d[0] / len > min_cos {
-                min_cos = d[0] / len;
-                reflex_pick = idx;
-            }
-        }
-    }
-    if min_cos.is_finite() {
-        p_idx = reflex_pick;
-    }
-
-    let mut merged = Vec::with_capacity(outer.len() + hole.len() + 2);
-    for (idx, &pt) in outer.iter().enumerate() {
-        merged.push(pt);
-        if idx == p_idx {
-            for k in 0..hole.len() {
-                if let Some(&hpt) = hole.get(hole_idx.wrapping_add(k) % hole.len()) {
-                    merged.push(hpt);
-                }
-            }
-            merged.push(m_pt);
-            merged.push(pt);
-        }
-    }
-    *outer = merged;
-}
-
-pub(super) fn ear_clip_polygon(ring: &[[f64; 2]]) -> Vec<[[f64; 2]; 3]> {
-    if ring.len() < 3 {
-        return Vec::new();
-    }
-    let mut active: Vec<usize> = (0..ring.len()).collect();
-    let mut tris = Vec::with_capacity(ring.len().saturating_sub(2));
-    let mut cursor = 0_usize;
-    let mut no_progress = 0_usize;
-
-    while active.len() > 3 {
-        let len = active.len();
-        cursor %= len;
-        let prev_pos = if cursor == 0 {
-            len.wrapping_sub(1)
-        } else {
-            cursor.wrapping_sub(1)
-        };
-        let next_pos = cursor.wrapping_add(1) % len;
-        let (Some(&i0), Some(&i1), Some(&i2)) = (
-            active.get(prev_pos),
-            active.get(cursor),
-            active.get(next_pos),
-        ) else {
-            break;
-        };
-        let (Some(&a), Some(&b), Some(&c)) = (ring.get(i0), ring.get(i1), ring.get(i2)) else {
-            break;
-        };
-
-        let is_convex = cross2(a, b, c) > 1e-9;
-        let empty = is_convex
-            && !active.iter().any(|&k| {
-                k != i0
-                    && k != i1
-                    && k != i2
-                    && ring.get(k).is_some_and(|&p| point_in_tri(p, a, b, c))
-            });
-
-        if empty || no_progress >= len {
-            if cross2(a, b, c).abs() > 1e-6 {
-                tris.push([a, b, c]);
-            }
-            active.remove(cursor);
-            no_progress = 0;
-        } else {
-            cursor = cursor.wrapping_add(1);
-            no_progress = no_progress.wrapping_add(1);
-        }
-    }
-    if active.len() == 3
-        && let (Some(&i0), Some(&i1), Some(&i2)) = (active.first(), active.get(1), active.get(2))
-        && let (Some(&a), Some(&b), Some(&c)) = (ring.get(i0), ring.get(i1), ring.get(i2))
-        && cross2(a, b, c).abs() > 1e-6
-    {
-        tris.push([a, b, c]);
-    }
-    tris
+        .filter_map(|&[a, b, c]| Some([*vertices.get(a)?, *vertices.get(b)?, *vertices.get(c)?]))
+        .collect()
 }
 
 pub(super) fn subdivide_tri_uv(

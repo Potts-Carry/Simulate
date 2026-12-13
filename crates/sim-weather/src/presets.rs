@@ -197,14 +197,15 @@ impl WeatherWorld {
             .exp()
             .clamp(0.05, 1.0);
         world.synoptic = SynopticConfig {
-            slp_amplitude_pa: 0.0,
-            jet_core_m_s: 22.0,
+            // The operator supplies the whole wind and cloud column.
+            // A background jet would add latitude-dependent cooling and
+            // a cirrus deck even when the cloud control is set to zero.
             base_humidity: rh,
             base_aerosol_od: 0.04,
             qnh_bias_pa: (params.qnh_hpa - 1_013.25) * 100.0,
             temp_bias_k: params.surface_temp_c - 15.0,
-            wave_drift_deg_per_h: 0.25,
             reference_utc_s: t0,
+            ..SynopticConfig::CALM_STANDARD
         };
         let layers = builders::custom_cloud_layers(params);
         if params.storm_intensity > 0.1 {

@@ -135,10 +135,11 @@ fn catalog_transport(scenery: Arc<CatalogScenery>) -> HybridTileLoader {
 
 fn real_world_loader(transport: HybridTileLoader, datum: &RunwayDatum) -> SceneryLoader {
     let bridge = LiveDemBridge::new();
+    let endpoints = SceneryEndpoints::real_world();
     let transport = transport
+        .with_ocean_drape(endpoints.vector_tilejson.clone())
         .with_runway_datum(datum.clone())
         .with_live_dem_bridge(bridge.clone());
-    let endpoints = SceneryEndpoints::real_world();
     let live_ground = LiveGround::new(bridge, Some(transport.clone()), endpoints.dem_tiles.clone());
     SceneryLoader {
         loader: transport.into_shared_loader(),

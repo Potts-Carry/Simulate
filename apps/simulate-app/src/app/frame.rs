@@ -230,6 +230,7 @@ impl FlightApp {
         let (viewport_mode, time_scale) = self.view_and_time_scale();
         let controls = self.step_efb_guidance(self.mapper.controls(), time_scale);
         let wall_s;
+        self.flight.poll_live_weather();
         match self.flight.advance_to_now(controls, time_scale) {
             Ok(elapsed_s) => {
                 if !self.esc_menu.is_open() && !self.warmup.is_holding() {

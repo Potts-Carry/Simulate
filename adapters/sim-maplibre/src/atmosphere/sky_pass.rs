@@ -20,6 +20,7 @@ use super::{
 };
 
 mod pipelines;
+pub(super) use pipelines::build_fullscreen_targets;
 pub(crate) use pipelines::{SkyPassPipelines, build_fullscreen_pipe};
 
 #[derive(Default)]
@@ -208,6 +209,10 @@ fn create_sky_bind_group(
             wgpu::BindGroupEntry {
                 binding: 9,
                 resource: wgpu::BindingResource::Sampler(&gpu.depth_sampler),
+            },
+            wgpu::BindGroupEntry {
+                binding: 10,
+                resource: wgpu::BindingResource::TextureView(&gpu.noise.base_3d_view),
             },
         ],
     })

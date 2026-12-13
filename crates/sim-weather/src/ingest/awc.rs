@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+mod observations;
 mod parse;
 
 pub use parse::{decode_wx_string, parse_fd_wind_group, parse_raw_metar, parse_visib_m};
@@ -16,7 +17,7 @@ pub struct AwcCloudLayer {
     #[serde(default)]
     pub base: Option<i32>,
     /// Optional convective cloud type (`CB`, `TCU`).
-    #[serde(default)]
+    #[serde(default, alias = "type", alias = "cloudType")]
     pub cloud_type: Option<String>,
 }
 
@@ -45,7 +46,7 @@ pub struct AwcMetar {
     #[serde(default)]
     pub dewp: Option<f64>,
     /// Wind direction in true degrees (`None` when calm or variable).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "observations::wind_direction")]
     pub wdir: Option<u16>,
     /// Sustained wind speed, knots.
     #[serde(default)]
@@ -54,7 +55,7 @@ pub struct AwcMetar {
     #[serde(default)]
     pub wgst: Option<u16>,
     /// Visibility string (e.g. `"10+"`, `"1.5"`, `"0.25"`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "observations::visibility")]
     pub visib: Option<String>,
     /// Altimeter setting (QNH), hPa / mb.
     #[serde(default)]
@@ -89,7 +90,7 @@ pub struct AwcTafForecast {
     #[serde(rename = "fcstChange", default)]
     pub fcst_change: Option<String>,
     /// Wind direction, true degrees.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "observations::wind_direction")]
     pub wdir: Option<u16>,
     /// Wind speed, knots.
     #[serde(default)]
@@ -98,7 +99,7 @@ pub struct AwcTafForecast {
     #[serde(default)]
     pub wgst: Option<u16>,
     /// Visibility string (statute miles).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "observations::visibility")]
     pub visib: Option<String>,
     /// Forecast weather string.
     #[serde(rename = "wxString", default)]

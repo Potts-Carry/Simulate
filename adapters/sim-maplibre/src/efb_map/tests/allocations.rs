@@ -42,10 +42,13 @@ fn tracks(n: u32) -> EfbTracks {
     }
 }
 
-/// Live buffers and textures on `device`.
-fn live(device: &wgpu::Device) -> [isize; 2] {
+/// Count buffers and textures retained after the device finishes submitted frames.
+fn live(device: &wgpu::Device) -> Result<[isize; 2], wgpu::PollError> {
+    // A busy queue can hold hundreds of temporary upload buffers. Compare
+    // the settled resource counts at both ends of the measurement window.
+    device.poll(wgpu::PollType::wait_indefinitely())?;
     let hal = device.get_internal_counters().hal;
-    [hal.buffers.read(), hal.textures.read()]
+    Ok([hal.buffers.read(), hal.textures.read()])
 }
 
 /// Frames every warm-up draws, enough for the pipelines and the largest track.
@@ -57,9 +60,10 @@ const WARM_UP_LIMIT: u32 = 3000;
 
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
-fn drawing_both_views_and_updating_the_plan_allocates_nothing_lasting() {
+fn drawing_both_views_and_updating_the_plan_allocates_nothing_lasting()
+-> Result<(), wgpu::PollError> {
     let Some(mut efb) = sample_efb() else {
-        return;
+        return Ok(());
     };
     let device = efb.runtime.host_gpu().device.clone();
     let plan = FlightPlan {
@@ -97,25 +101,28 @@ fn drawing_both_views_and_updating_the_plan_allocates_nothing_lasting() {
     // Tiles arrive on the loader's clock, not the frame count, so the warm-up ends when
     // the counters have held still, however long a busy machine takes to get there.
     let mut step = 0;
-    let mut settled = (live(&device), 0_u32);
+    let mut settled = (live(&device)?, 0_u32);
     while step < WARM_UP_FRAMES || (settled.1 < SETTLED_FRAMES && step < WARM_UP_LIMIT) {
         frame(&mut efb, step);
         step += 1;
-        let now = live(&device);
+        let now = live(&device)?;
         settled = if now == settled.0 {
             (now, settled.1 + 1)
         } else {
             (now, 0)
         };
     }
-    let before = live(&device);
+    let before = settled.0;
     for step in step..step + 200 {
         frame(&mut efb, step);
     }
-    let after = live(&device);
-    assert!(before[0] > 0, "the counters count: {before:?}");
+    let after = live(&device)?;
+    let [buffers, textures] = before;
+    let [end_buffers, end_textures] = after;
+    assert!(buffers > 0, "the counters count: {before:?}");
     assert!(
-        after[0] <= before[0] && after[1] <= before[1],
+        end_buffers <= buffers && end_textures <= textures,
         "live [buffers, textures] grew from {before:?} to {after:?} over 200 frames"
     );
+    Ok(())
 }

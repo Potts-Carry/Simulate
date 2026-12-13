@@ -25,34 +25,43 @@ fn vs_precip(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32)
     let is_hail = p_kind == 4u;
     let is_dust = p_kind == 6u;
 
-    let box_size = select(22.0, 26.0, is_snow);
-    let seed = vec3<f32>(hash11(f_id * 1.13), hash11(f_id * 2.71), hash11(f_id * 4.19));
-    // Project local ENU vertical down (0,0,-1) into camera eye axes via transpose(enu_from_cam).
-    let cam_down = vec3<f32>(-wu.enu_from_cam[0].z, -wu.enu_from_cam[1].z, -wu.enu_from_cam[2].z);
-    let fall_speed = select(select(10.5, 1.85, is_snow), 17.5, is_hail);
-    var flutter = vec3<f32>(0.0);
+    let box_size = select(24.0, 29.0, is_snow);
     let t = wu.camera_alt_time.y;
+    // Seed a sparse 3D field in local horizontal coordinates. Turning the
+    // camera then changes the projection, not the direction of gravity.
+    // Short staggered lifetimes bound displacement when airspeed changes.
+    let life = select(0.68, 1.45, is_snow);
+    let clock = t / life + hash11(f_id + 0.33);
+    let age = fract(clock);
+    let id = vec2<f32>(f_id, floor(clock) % 257.0);
+    let seed = vec3<f32>(hash21(id + 2.13), hash21(id + 8.29), hash21(id + 13.11));
+    let size = 0.61 + 0.62 * hash21(id + 18.55);
+    let fall = select(select(9.1, 1.65, is_snow), 17.5, is_hail) * size;
+    let wind = (wu.enu_from_cam * vec4<f32>(wu.wind_cam.xyz, 0.0)).xyz;
+    let vel = wind - vec3<f32>(0.0, 0.0, fall);
+    var drift = vel * ((age - 0.5) * life);
     if (is_snow) {
-        flutter = vec3<f32>(sin(t * 2.1 + f_id * 1.7), cos(t * 1.8 + f_id * 2.3), sin(t * 1.5 + f_id)) * 0.45;
+        drift += vec3<f32>(sin(t * 2.1 + f_id), cos(t * 1.8 + f_id), 0.0) * 0.23;
     }
-    let vel_cam = wu.wind_cam.xyz + cam_down * fall_speed + flutter;
-    let wrapped = fract(seed + (vel_cam * t) / box_size);
-    let cam_pos = (wrapped - vec3<f32>(0.5, 0.5, 0.5)) * box_size;
+    let center = (fract(seed + drift / box_size) - 0.5) * box_size;
+    let d_cam = max(length(center), 0.001);
+    let ray = center / d_cam;
+    let transverse = vel - dot(ray, vel) * ray;
+    // Give falling streaks a visible width even edge-on and fast flakes
+    // some motion blur. Looking into the flow foreshortens the streaks.
+    let across = cross(ray, select(vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(1.0, 0.0, 0.0), abs(ray.z) > 0.9));
+    let axis = normalize(select(across, transverse, dot(transverse, transverse) > 0.0001));
+    let side = cross(ray, axis);
+    let width = select(select(0.005, 0.017, is_snow || is_dust), 0.012, is_hail) * size;
+    let blur = min(length(transverse) * select(0.0035, 0.0009, is_snow || is_dust), 0.30);
+    let p_enu = center + side * (quad.x * width) + axis * (quad.y * (width + blur));
 
-    let streak_len = select(clamp(length(vel_cam) * 0.015, 0.09, 0.72), 0.056, is_snow || is_dust);
-    let streak_wid = select(0.010, 0.054, is_snow || is_dust);
-    let axis = normalize(vel_cam + cam_down * 0.05 + vec3<f32>(0.0001, 0.0, 0.0));
-    let up_ref = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(axis.y) > 0.90);
-    let side = normalize(cross(axis, up_ref));
-    let offset_cam = side * (quad.x * streak_wid) + axis * (quad.y * streak_len);
-    let p_cam = cam_pos + offset_cam;
-    let p_enu = (wu.enu_from_cam * vec4<f32>(p_cam, 1.0)).xyz;
-
-    let rate_norm = clamp(wu.precip_params.y / 20.0, 0.06, 1.0);
-    let d_cam = length(cam_pos);
-    // Strict cabin exclusion: nothing drawn within 2.2 m of pilot eye so cabin stays dry.
-    let fade = smoothstep(2.2, 3.8, d_cam) * (1.0 - smoothstep(10.0, 15.0, d_cam));
-    let base_alpha = select(select(0.22, 0.68, is_snow), 0.48, is_hail);
+    let rate_norm = clamp(sqrt(wu.precip_params.y / 25.0), 0.14, 1.0);
+    let end_fade = 1.0 - smoothstep(0.39, 0.50, abs(age - 0.5));
+    // Keep the cabin dry and fade before a wrap at the edge of the box.
+    let fade = end_fade * smoothstep(2.2, 4.5, d_cam)
+        * (1.0 - smoothstep(box_size * 0.36, box_size * 0.5, d_cam));
+    let base_alpha = select(select(0.28, 0.77, is_snow), 0.48, is_hail) * size;
 
     var v_out: PrecipVertexOut;
     v_out.clip = wu.clip_from_enu * vec4<f32>(p_enu, 1.0);
@@ -81,7 +90,9 @@ fn fs_precip(v_in: PrecipVertexOut) -> @location(0) vec4<f32> {
         discard;
     }
     let crystal = mix(0.84, 1.0, abs(v_in.uv.x * v_in.uv.y) * 2.2);
-    let soft = (1.0 - smoothstep(0.15, 1.0, select(abs(v_in.uv.x), r2, is_snow))) * select(1.0, crystal, is_snow);
+    let taper = 1.0 - smoothstep(0.34, 1.0, abs(v_in.uv.y));
+    let soft = (1.0 - smoothstep(0.12, 1.0, select(abs(v_in.uv.x), r2, is_snow)))
+        * select(taper, crystal, is_snow);
     let daylight = max(wu.sun_dim_flash.w, 0.14);
     let night = wu.windshield_flags.w;
     // Taxi/landing lights illuminate forward snowflakes subtly in night flight.

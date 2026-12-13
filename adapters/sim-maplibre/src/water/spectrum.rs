@@ -1,4 +1,4 @@
-//! GPU 3-cascade directional JONSWAP ocean wave spectrum baker (`240m`, `48m`, `9m` cascades).
+//! GPU 3-cascade directional JONSWAP ocean wave spectrum baker (`256m`, `64m`, `8m` cascades).
 
 use std::num::NonZeroU64;
 
@@ -6,7 +6,7 @@ use bytemuck::{Pod, Zeroable};
 
 const SPECTRUM_SHADER: &str = include_str!("spectrum.wgsl");
 const SPECTRUM_TEX_SIZE: u32 = 128;
-pub(super) const CASCADE_SIZES_M: [f32; 3] = [240.0, 48.0, 9.0];
+pub(super) const CASCADE_SIZES_M: [f32; 3] = [256.0, 64.0, 8.0];
 const CASCADE_AMP_SCALES: [f32; 3] = [0.42, 0.24, 0.11];
 
 #[repr(C)]

@@ -16,7 +16,7 @@ use crate::assimilation::{
 use crate::ingest::WeatherFeedBundle;
 use crate::ingest::notam::NotamRecord;
 use crate::planet::PlanetaryAtmosphereSpec;
-use crate::storms::{WeatherPhenomenon, phenomenon_cloud_layers};
+use crate::storms::WeatherPhenomenon;
 use crate::synoptic::{SynopticConfig, synoptic_cloud_layers};
 use crate::thermals::ThermalConfig;
 
@@ -259,17 +259,32 @@ impl WeatherWorld {
         let Ok(sample) = self.sample_air(pos, utc) else {
             return 0.0;
         };
-        let rate = sample.weather.lightning_flash_rate_per_min;
-        if rate <= 0.1 {
+        Self::lightning_pulse(
+            sample.weather.lightning_flash_rate_per_min,
+            self.effective_utc(utc),
+        )
+    }
+
+    /// Instantaneous light from a flash and its return stroke, using the same
+    /// event times for distant towers and local cockpit illumination. Vary the
+    /// chance of a strike per second with rate, never the duration of a flash.
+    #[must_use]
+    pub fn lightning_pulse(rate_per_min: f64, utc: UtcTime) -> f32 {
+        let t = utc.unix_seconds();
+        let slot = t.floor();
+        // A low-discrepancy sequence keeps the event count close to the
+        // specified rate even over short flights. The time within a slot
+        // varies independently so the flashes don't tick like a clock.
+        let threshold = (slot * 0.618_033_988_75).rem_euclid(1.0);
+        if rate_per_min <= threshold * 60.0 {
             return 0.0;
         }
-        let period_s = (60.0_f64 / rate).max(1.5);
-        let phase = (utc.unix_seconds() / period_s).fract();
-        if phase < 0.08 {
-            libm::sin(std::f64::consts::PI * (phase / 0.08)) as f32
-        } else {
-            0.0
-        }
+        let age = t - slot - 0.37 - 0.27 * libm::sin(slot * 4.173);
+        let pulse = |x: f64| {
+            let u = x.clamp(0.0, 1.0);
+            4.0 * u * (1.0 - u)
+        };
+        (pulse(age / 0.095) + 0.52 * pulse((age - 0.132) / 0.078)) as f32
     }
 
     /// Active NOTAMs within `radius_m` of `pos` at `utc`.
@@ -336,6 +351,24 @@ impl CloudField for WeatherWorld {
     }
 
     fn sample_layers(&self, position: &Geodetic, utc: UtcTime) -> Vec<CloudLayerSample> {
+        self.layers(position, utc, true)
+    }
+}
+
+impl WeatherWorld {
+    /// Horizontally extensive decks for renderers drawing individual moving storm
+    /// cells and tropical cyclones as separate volumes. Squall lines remain decks.
+    #[must_use]
+    pub fn sample_decks(&self, position: &Geodetic, utc: UtcTime) -> Vec<CloudLayerSample> {
+        self.layers(position, utc, false)
+    }
+
+    fn layers(
+        &self,
+        position: &Geodetic,
+        utc: UtcTime,
+        include_cells: bool,
+    ) -> Vec<CloudLayerSample> {
         if self.is_clear_isa {
             return Vec::new();
         }
@@ -365,7 +398,11 @@ impl CloudField for WeatherWorld {
                 eff_utc,
             ));
         }
-        out.extend(phenomenon_cloud_layers(&self.phenomena, position, eff_utc));
+        for p in &self.phenomena {
+            if include_cells || matches!(p, WeatherPhenomenon::SquallLine(_)) {
+                out.extend(p.cloud_layer(position, eff_utc));
+            }
+        }
         out.sort_by(|a, b| a.layer.base_m.total_cmp(&b.layer.base_m));
         out
     }
@@ -377,6 +414,15 @@ impl AtmosphereContent for WeatherWorld {
         feed_kind(f, self.planet.name);
         feed_u64(f, u64::from(self.is_clear_isa));
         feed_u64(f, self.revision);
+        if let Some(feed) = &self.feed {
+            feed_kind(f, &feed.source_id);
+            f(&feed.issued_utc_s.to_le_bytes());
+            for metar in &feed.metars {
+                feed_kind(f, &metar.icao_id);
+                feed_kind(f, &metar.raw_ob);
+                f(&metar.obs_time.to_le_bytes());
+            }
+        }
         feed_f64s(
             f,
             &[

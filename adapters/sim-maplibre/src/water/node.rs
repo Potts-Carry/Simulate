@@ -102,7 +102,7 @@ impl Node for OsmWaterCutoutNode {
             pass.set_bind_group(0, &slot_gpu.bind_group, &[offset]);
             pass.set_vertex_buffer(0, tile.vertices.slice(..));
             pass.set_index_buffer(tile.indices.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..tile.count, 0, 0..1);
+            pass.draw_indexed(cmd.indices.clone(), 0, 0..1);
         }
     }
 }
@@ -159,15 +159,6 @@ impl Node for OsmWaterSurfaceNode {
         let has_stencil = depth_texture.texture().format().has_stencil_aspect();
         let use_cutout =
             slot_gpu.google_cutout_active && has_stencil && gpu.pipelines.surface_cutout.is_some();
-        let pipeline = if use_cutout {
-            gpu.pipelines
-                .surface_cutout
-                .as_ref()
-                .unwrap_or(&gpu.pipelines.surface_esri)
-        } else {
-            &gpu.pipelines.surface_esri
-        };
-
         gpu.spectrum
             .record_passes(&mut render_context.command_encoder);
         if !use_cutout && has_stencil {
@@ -185,22 +176,50 @@ impl Node for OsmWaterSurfaceNode {
             multisampling_texture.as_ref(),
             depth_texture,
         );
-        pass.set_pipeline(pipeline);
-        if use_cutout {
-            pass.set_stencil_reference(1);
-        } else if has_stencil {
-            pass.set_stencil_reference(0);
-        }
         pass.set_bind_group(1, env_bg.as_ref().unwrap_or(&gpu.fallback_env_bg), &[]);
-        for cmd in &slot_gpu.commands {
-            let Some(tile) = gpu.tiles.get(&cmd.gpu_id) else {
-                continue;
-            };
-            pass.set_bind_group(0, &slot_gpu.bind_group, &[cmd.surface_offset]);
-            pass.set_vertex_buffer(0, tile.vertices.slice(..));
-            pass.set_index_buffer(tile.indices.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..tile.count, 0, 0..1);
+        draw_surfaces(&mut pass, gpu, slot_gpu, use_cutout, has_stencil);
+    }
+}
+
+fn draw_surfaces(
+    pass: &mut wgpu::RenderPass<'_>,
+    gpu: &super::gpu::WaterPassGpu,
+    slot_gpu: &super::gpu::SlotWaterGpu,
+    use_cutout: bool,
+    has_stencil: bool,
+) {
+    let pipeline = if use_cutout {
+        gpu.pipelines
+            .surface_cutout
+            .as_ref()
+            .unwrap_or(&gpu.pipelines.surface_esri)
+    } else {
+        &gpu.pipelines.surface_esri
+    };
+
+    let mut previous_cutout = None;
+    for cmd in &slot_gpu.commands {
+        let Some(tile) = gpu.tiles.get(&cmd.gpu_id) else {
+            continue;
+        };
+        // Only ocean draws have a sea-level stencil. Inland lakes
+        // still use the elevation-tested pass on photogrammetry views.
+        let sea_cutout = use_cutout && cmd.cutout_offset.is_some();
+        if previous_cutout != Some(sea_cutout) {
+            pass.set_pipeline(if sea_cutout {
+                pipeline
+            } else {
+                &gpu.pipelines.surface_esri
+            });
+            if has_stencil {
+                pass.set_stencil_reference(u32::from(sea_cutout));
+            }
+            previous_cutout = Some(sea_cutout);
         }
+        pass.set_bind_group(0, &slot_gpu.bind_group, &[cmd.surface_offset]);
+        pass.set_vertex_buffer(0, tile.vertices.slice(..));
+        pass.set_index_buffer(tile.indices.slice(..), wgpu::IndexFormat::Uint32);
+        pass.draw_indexed(cmd.indices.clone(), 0, 0..1);
     }
 }
 
@@ -242,7 +261,12 @@ fn draw_bridge_stencils<'a>(
 ) {
     pass.set_pipeline(bridge_pipe);
     pass.set_stencil_reference(2);
+    let mut last_tile = None;
     for cmd in &slot_gpu.commands {
+        if last_tile == Some(cmd.gpu_id) {
+            continue;
+        }
+        last_tile = Some(cmd.gpu_id);
         let Some(offset) = (if cutout_mode {
             cmd.cutout_offset
         } else {
@@ -287,6 +311,7 @@ fn build_live_env_bg(
         &target.terrain_depth_view,
         &atmo_gpu.luts.skyview_view,
         &atmo_gpu.noise.weather_2d_view,
+        &atmo_gpu.noise.base_3d_view,
         &gpu.repeat_sampler,
         &gpu.clamp_sampler,
         &gpu.depth_sampler,

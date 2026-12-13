@@ -1,7 +1,5 @@
 //! Projection and per-slot uniform buffer packing for OSM water tiles.
 
-use std::collections::BTreeMap;
-
 use glam::{DMat3, DMat4, DVec3};
 use maplibre::render::upload_queue::UploadQueue;
 use sim_geo::Geodetic;
@@ -73,7 +71,6 @@ pub(super) fn upload_water_tile(
     Some(GpuWaterTile {
         vertices,
         indices,
-        count,
         bridge_vertices,
         bridge_indices,
         bridge_count,
@@ -90,15 +87,17 @@ pub(super) fn pack_slot_draws(
     weather: WaterWeatherParams,
     cutout_active: bool,
     surface_height_m: f64,
-    tile_dem_msl: &BTreeMap<u64, f64>,
 ) -> usize {
     let shared = SharedUniformEnv::from_frame(frame, atmo, weather);
     let mut draw_idx = 0_usize;
     for tile in drawn {
-        let dem_msl = tile_dem_msl.get(&tile.gpu_id).copied().unwrap_or(0.0);
-        let is_inland = dem_msl > 3.0;
+        // Avoid a false sea-level lake while its DEM is still loading.
+        let is_inland = tile.patch.inland_sample.is_some();
         let tile_height_m = if is_inland {
-            dem_msl + 0.45
+            let Some(height) = tile.elevation_m else {
+                continue;
+            };
+            height + 0.45
         } else {
             surface_height_m
         };
@@ -135,6 +134,7 @@ pub(super) fn pack_slot_draws(
         draw_idx = draw_idx.wrapping_add(1);
         slot_gpu.commands.push(WaterDrawCmd {
             gpu_id: tile.gpu_id,
+            indices: tile.patch.start..tile.patch.end,
             cutout_offset,
             surface_offset,
         });
@@ -151,6 +151,7 @@ struct SharedUniformEnv {
     sun_color: [f32; 4],
     weather: [f32; 4],
     water_opt: [f32; 4],
+    surface: [f32; 4],
 }
 
 impl SharedUniformEnv {
@@ -209,6 +210,12 @@ impl SharedUniformEnv {
                 weather.chop_scale,
             ],
             water_opt: [weather.turbidity, anchor_merc_x, anchor_merc_y, inv_cos_lat],
+            surface: [
+                super::super::manager::water_radius_m(r_earth, frame.stamp.anchor.lat_deg) as f32,
+                r_earth.recip() as f32,
+                0.0,
+                0.0,
+            ],
         }
     }
     fn to_uniform(
@@ -232,6 +239,7 @@ impl SharedUniformEnv {
             ],
             weather: self.weather,
             water_opt: self.water_opt,
+            surface: self.surface,
         }
     }
 }
@@ -288,9 +296,46 @@ impl WaterProjection {
         let pos_anchor_enu = self.anchor_from_globe * delta_globe;
         let [pe, pn, pu] = sphere_enu_basis(anchor_geo.lat_deg(), anchor_geo.lon_deg());
         let tile_to_anchor_rot = self.anchor_from_globe * DMat3::from_cols(pe, pn, pu);
+        // Vertices were projected on the zero-height sphere. Elevating
+        // only the tile centres would pull opposite edges of neighbouring
+        // lake tiles apart by tile_width * height / radius.
+        let scale = r_point / self.body_radius_m;
         let enu_from_tile =
-            DMat4::from_translation(pos_anchor_enu) * DMat4::from_mat3(tile_to_anchor_rot);
+            DMat4::from_translation(pos_anchor_enu) * DMat4::from_mat3(tile_to_anchor_rot * scale);
         let clip_from_tile = self.clip_from_anchor * enu_from_tile;
         Some((clip_from_tile.as_mat4(), enu_from_tile.as_mat4()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adjacent_water_tiles_agree_at_an_elevated_shore() -> Result<(), &'static str> {
+        let center = Geodetic::from_degrees(46.713, 7.995, 0.0);
+        let unit = unit_sphere_from_geodetic(&center);
+        let radius = 6_378_137.0;
+        let [e, n, u] = sphere_enu_basis(center.lat_deg(), center.lon_deg());
+        let projection = WaterProjection {
+            clip_from_anchor: DMat4::IDENTITY,
+            anchor_from_globe: DMat3::from_cols(e, n, u).transpose(),
+            anchor_u: unit,
+            r_anchor: radius + 3_500.0,
+            body_radius_m: radius,
+        };
+        for lon in [7.973, 8.017] {
+            let anchor = Geodetic::from_degrees(46.713, lon, 0.0);
+            let delta = (unit - unit_sphere_from_geodetic(&anchor)) * radius;
+            let [e, n, u] = sphere_enu_basis(anchor.lat_deg(), anchor.lon_deg());
+            let local = DMat3::from_cols(e, n, u).transpose() * delta;
+            let (_, enu) = projection
+                .tile_transforms(anchor, 560.0)
+                .ok_or("not visible")?;
+            let point = enu.transform_point3(local.as_vec3());
+            assert!(point.truncate().length() < 0.001);
+            assert!((point.z + 2940.0).abs() < 0.001);
+        }
+        Ok(())
     }
 }

@@ -167,14 +167,15 @@ pub fn regional_map_from_grid(grid: &RegionalWeatherGrid) -> RegionalWeatherMap 
 /// Cached regional NEXRAD/mesoscale weather payload keyed by preset and observer cell.
 #[derive(Debug, Clone)]
 pub struct CachedRegionalWeather {
-    preset: WeatherPreset,
+    conditions: WeatherConditions,
     generation: u64,
     bounds: RegionalWeatherBounds,
     /// GPU-ready `256x256` RGBA8 regional weather texture payload.
     pub map: RegionalWeatherMap,
 }
 
-/// Refreshes `cache` in place whenever `weather.preset` or observer location leaves its inner bounds.
+/// Regenerate on a change in local coverage, cloud heights or rain, even
+/// if both reports describe the same preset. Ignore frame-to-frame gusts.
 pub fn refresh_regional_cache(
     cache: &mut Option<CachedRegionalWeather>,
     observer_fixed_m: DVec3,
@@ -187,7 +188,12 @@ pub fn refresh_regional_cache(
     let obs = ecef_to_geodetic(observer_fixed_m);
     let (lat_deg, lon_deg) = (obs.lat_rad.to_degrees(), obs.lon_rad.to_degrees());
     let inside = cache.as_ref().is_some_and(|c| {
-        c.preset == weather.preset
+        let prev = c.conditions;
+        prev.preset == weather.preset
+            && (prev.cloud_cover - weather.cloud_cover).abs() < 0.05
+            && (prev.cloud_base_m - weather.cloud_base_m).abs() < 60.0
+            && (prev.cloud_top_m - weather.cloud_top_m).abs() < 100.0
+            && (prev.precipitation - weather.precipitation).abs() < 0.08
             && c.bounds
                 .uv_of(lat_deg, lon_deg)
                 .is_some_and(|(u, v)| (0.15..=0.85).contains(&u) && (0.15..=0.85).contains(&v))
@@ -207,7 +213,7 @@ pub fn refresh_regional_cache(
         next_gen,
     );
     *cache = Some(CachedRegionalWeather {
-        preset: weather.preset,
+        conditions: weather,
         generation: next_gen,
         bounds: grid.bounds(),
         map: regional_map_from_grid(&grid),
@@ -297,6 +303,24 @@ mod tests {
             rig.step_exposure(Step::Prev);
         }
         assert_eq!(rig.exposure_ev(), EXPOSURE_MIN_EV);
+    }
+
+    #[test]
+    fn changed_report_within_a_preset_replaces_the_regional_map() {
+        let mut cache = None;
+        let mut weather = AtmosphereRig::new().conditions();
+        let pos = DVec3::X * 6_378_137.0;
+        let mut generation = |conditions| {
+            refresh_regional_cache(&mut cache, pos, conditions);
+            cache.as_ref().map(|c| c.generation)
+        };
+        assert_eq!(generation(weather), Some(1));
+        weather.gust_m_s = 2.0;
+        assert_eq!(generation(weather), Some(1));
+        weather.cloud_cover = 0.24;
+        assert_eq!(generation(weather), Some(2));
+        weather.precipitation = 0.49;
+        assert_eq!(generation(weather), Some(3));
     }
 
     #[test]

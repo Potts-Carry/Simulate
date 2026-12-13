@@ -45,17 +45,15 @@ pub struct MetarAssimilation {
     pub precip: Option<(PrecipitationKind, f64)>,
 }
 
-/// Computes horizontal great-circle-approx distance in metres between `pos` and `(lat_deg, lon_deg)`.
+/// Great-circle distance in metres, approximating Earth by its equatorial radius.
+/// The haversine remains well conditioned near a station, including across a pole.
 #[must_use]
 pub fn horizontal_distance_m(pos: &Geodetic, lat_deg: f64, lon_deg: f64) -> f64 {
-    let lat0 = pos.lat_rad.to_degrees();
-    let lon0 = pos.lon_rad.to_degrees();
-    let cos_lat = libm::cos(0.5 * (pos.lat_rad + lat_deg.to_radians()))
-        .abs()
-        .max(0.1);
-    let dn = (lat0 - lat_deg) * 111_320.0;
-    let de = (lon0 - lon_deg) * 111_320.0 * cos_lat;
-    libm::hypot(dn, de)
+    let lat = lat_deg.to_radians();
+    let dlat = libm::sin((lat - pos.lat_rad) * 0.5);
+    let dlon = libm::sin((lon_deg.to_radians() - pos.lon_rad) * 0.5);
+    let hav = dlat * dlat + libm::cos(pos.lat_rad) * libm::cos(lat) * dlon * dlon;
+    2.0 * sim_geo::WGS84_A * libm::asin(libm::sqrt(hav.clamp(0.0, 1.0)))
 }
 
 /// Point-in-polygon test on `(lat_deg, lon_deg)` vertices.
@@ -131,9 +129,12 @@ pub fn assimilate_metars(metars: &[AwcMetar], pos: &Geodetic) -> Option<MetarAss
             qnh_sum += altim * 100.0 * w_h;
             qnh_w += w_h;
         }
-        if let Some(spd) = m.wspd {
-            let dir = f64::from(m.wdir.unwrap_or(0));
-            wind_sum += wind_ned_from_dir_kt(dir, f64::from(spd)) * w;
+        // A variable or missing bearing supplies no steady wind vector.
+        // A calm report can still constrain the background wind to zero.
+        if let Some(spd) = m.wspd
+            && let Some(dir) = m.wdir.or((spd == 0).then_some(0))
+        {
+            wind_sum += wind_ned_from_dir_kt(f64::from(dir), f64::from(spd)) * w;
             wind_w += w;
             if let Some(gst) = m.wgst {
                 gust_max = gust_max.max(f64::from(gst.saturating_sub(spd)) * KNOTS_TO_M_S * w);

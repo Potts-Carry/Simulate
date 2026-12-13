@@ -183,19 +183,18 @@ fn fetched_terrarium_tiles_carry_the_runway_datum_to_maps_and_ground() {
         .with_runway_datum(RunwayDatum::builtin())
         .with_live_dem_bridge(bridge.clone());
     let published = terrarium_png_sized(charted + 2.7, 256);
-    let served = loader.process_terrarium(&url, published.clone());
+    let served = pollster::block_on(loader.process_terrarium(&url, published.clone()));
     let drawn = TerrariumTile::from_png_bytes(&served).unwrap();
     let height = drawn.sample_bilinear(coord.u, coord.v).unwrap();
     assert!((height - charted).abs() < 0.05, "{height} vs {charted}");
 
-    loader.forward_terrarium(&url, &served);
     let mut ground = AuthoritativeWorldSurface::earth_live_dem();
     assert_eq!(bridge.drain_into(&mut ground), 1);
     let sample = ground.sample_surface(&runway).unwrap().unwrap();
     assert!((sample.orthometric_msl_m.0 - charted).abs() < 0.05);
 
     assert_eq!(
-        loader.process_terrarium(TERRARIUM_URL, published.clone()),
+        pollster::block_on(loader.process_terrarium(TERRARIUM_URL, published.clone())),
         published
     );
 }
@@ -219,7 +218,7 @@ fn process_terrarium_sanitizes_kjfk_nodata_tile_and_keeps_clean_tiles_verbatim()
     let kjfk_url = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/15/9668/12331.png";
 
     let loader = HybridTileLoader::new(None, None);
-    let sanitized_png = loader.process_terrarium(kjfk_url, cursor.into_inner());
+    let sanitized_png = pollster::block_on(loader.process_terrarium(kjfk_url, cursor.into_inner()));
     let decoded = TerrariumTile::from_png_bytes(&sanitized_png).unwrap();
     for y in 0..decoded.height() {
         for x in 0..decoded.width() {
@@ -229,7 +228,10 @@ fn process_terrarium_sanitizes_kjfk_nodata_tile_and_keeps_clean_tiles_verbatim()
     }
 
     let clean = terrarium_png(12.0);
-    assert_eq!(loader.process_terrarium(kjfk_url, clean.clone()), clean);
+    assert_eq!(
+        pollster::block_on(loader.process_terrarium(kjfk_url, clean.clone())),
+        clean
+    );
 }
 
 #[test]
@@ -247,4 +249,28 @@ fn profile_terrain_comes_from_the_same_server() {
         super::terrarium_url_for("https://t.example/terrarium/15/1/2.png?key=k", tile).as_deref(),
         Some("https://t.example/terrarium/12/7/9.png?key=k")
     );
+}
+
+#[test]
+fn sea_drape_does_not_replace_live_dem_bathymetry() -> Result<(), Box<dyn std::error::Error>> {
+    use sim_scenery::{AuthoritativeWorldSurface, TerrariumTile, WorldSurfaceQuery};
+    let bridge = LiveDemBridge::new();
+    let loader = HybridTileLoader::new(None, None).with_live_dem_bridge(bridge.clone());
+    let rendered =
+        pollster::block_on(loader.process_terrarium(TERRARIUM_URL, terrarium_png(-2100.0)));
+    assert_eq!(
+        TerrariumTile::from_png_bytes(&rendered)?.texel(0, 0),
+        Some(0.0)
+    );
+    let mut ground = AuthoritativeWorldSurface::earth_live_dem();
+    assert_eq!(bridge.drain_into(&mut ground), 1);
+    let tile = TileId {
+        zoom: 12,
+        x: 1206,
+        y: 1539,
+    };
+    let site = sim_scenery::tile_point_to_geodetic(tile, 0.5, 0.5).ok_or("invalid test tile")?;
+    let depth = ground.sample_surface(&site)?.map(|s| s.orthometric_msl_m.0);
+    assert_eq!(depth, Some(-2100.0));
+    Ok(())
 }

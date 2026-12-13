@@ -67,13 +67,9 @@ pub(super) fn build_pipelines(
         depth_format,
         samples,
         Some(wgpu::BlendState::ALPHA_BLENDING),
-        false,
+        true,
         wgpu::CompareFunction::GreaterEqual,
-        wgpu::DepthBiasState {
-            constant: 4,
-            slope_scale: 0.5,
-            clamp: 0.0,
-        },
+        wgpu::DepthBiasState::default(),
         if has_stencil {
             keep_equal_stencil(0x02)
         } else {
@@ -264,6 +260,7 @@ pub(super) fn build_water_samplers(
         label: Some("water repeat linear"),
         address_mode_u: wgpu::AddressMode::Repeat,
         address_mode_v: wgpu::AddressMode::Repeat,
+        address_mode_w: wgpu::AddressMode::Repeat,
         mag_filter: wgpu::FilterMode::Linear,
         min_filter: wgpu::FilterMode::Linear,
         mipmap_filter: wgpu::MipmapFilterMode::Linear,
@@ -295,12 +292,16 @@ pub(super) fn env_bind_group_layout(
     atmo_uniform_bytes: u64,
 ) -> wgpu::BindGroupLayout {
     use std::num::NonZeroU64;
-    let tex_2d = |binding, filterable| wgpu::BindGroupLayoutEntry {
+    let tex = |binding, filterable| wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::FRAGMENT,
         ty: wgpu::BindingType::Texture {
             sample_type: wgpu::TextureSampleType::Float { filterable },
-            view_dimension: wgpu::TextureViewDimension::D2,
+            view_dimension: if binding == 11 {
+                wgpu::TextureViewDimension::D3
+            } else {
+                wgpu::TextureViewDimension::D2
+            },
             multisampled: false,
         },
         count: None,
@@ -324,16 +325,17 @@ pub(super) fn env_bind_group_layout(
                 },
                 count: None,
             },
-            tex_2d(1, true),
-            tex_2d(2, true),
-            tex_2d(3, true),
-            tex_2d(4, true),
-            tex_2d(5, false),
-            tex_2d(6, true),
-            tex_2d(7, true),
+            tex(1, true),
+            tex(2, true),
+            tex(3, true),
+            tex(4, true),
+            tex(5, false),
+            tex(6, true),
+            tex(7, true),
             samp(8, wgpu::SamplerBindingType::Filtering),
             samp(9, wgpu::SamplerBindingType::Filtering),
             samp(10, wgpu::SamplerBindingType::NonFiltering),
+            tex(11, true),
         ],
     })
 }
@@ -349,6 +351,7 @@ pub(in super::super) fn create_env_bind_group(
     terrain_depth: &wgpu::TextureView,
     skyview_lut: &wgpu::TextureView,
     weather_2d: &wgpu::TextureView,
+    base_3d: &wgpu::TextureView,
     repeat_sampler: &wgpu::Sampler,
     clamp_sampler: &wgpu::Sampler,
     depth_sampler: &wgpu::Sampler,
@@ -407,6 +410,30 @@ pub(in super::super) fn create_env_bind_group(
                 binding: 10,
                 resource: wgpu::BindingResource::Sampler(depth_sampler),
             },
+            wgpu::BindGroupEntry {
+                binding: 11,
+                resource: wgpu::BindingResource::TextureView(base_3d),
+            },
         ],
     })
+}
+
+/// Complete the fallback bind group on views without an active sky pass.
+pub(super) fn empty_cloud_volume(device: &wgpu::Device) -> wgpu::TextureView {
+    device
+        .create_texture(&wgpu::TextureDescriptor {
+            label: Some("water fallback cloud volume"),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D3,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+        .create_view(&wgpu::TextureViewDescriptor::default())
 }

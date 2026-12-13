@@ -36,6 +36,7 @@ impl TruthSceneMap {
                 sun_visible_fraction: self.sun_visible_fraction,
                 elapsed_s: records.elapsed_s,
                 weather: self.atmosphere_weather,
+                flight: self.weather,
                 atmosphere_enabled: self.atmosphere_enabled,
                 prev_clip_from_curr_enu,
             },

@@ -8,7 +8,7 @@ use crate::pose::{sphere_enu_basis, unit_sphere_from_geodetic};
 use super::super::mvt::{MvtBridgeSegment, signed_area};
 use super::shore::clip_triangle_to_unit_box;
 use super::{
-    MAX_SUBDIV_DEPTH, WaterVertex, clean_ring, ear_clip_polygon, project_uv, subdivide_tri_uv,
+    MAX_SUBDIV_DEPTH, WaterVertex, clean_ring, project_uv, subdivide_tri_uv, triangulate_rings,
 };
 
 const ABUTMENT_EXTEND_M: f64 = 5.0;
@@ -55,7 +55,7 @@ fn append_polygon_bridge(seg: &MvtBridgeSegment, out_tris_uv: &mut Vec<[[f64; 2]
         ring.reverse();
     }
     let inv = 1.0 / seg.extent.max(1.0);
-    for [a, b, c] in ear_clip_polygon(&ring) {
+    for [a, b, c] in triangulate_rings(&ring, &[]) {
         let clipped = clip_triangle_to_unit_box([
             [a[0] * inv, a[1] * inv],
             [b[0] * inv, b[1] * inv],

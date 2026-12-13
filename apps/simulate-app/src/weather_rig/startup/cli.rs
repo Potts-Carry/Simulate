@@ -34,7 +34,7 @@ pub fn icing_cases_help() -> String {
          --sky-mode <auto|noon|dawn|dusk|night> --wiper <off|int|slow|fast>\n  \
          --clear-view --rain-repellent --render-weather-showcase <dir>\n\n\
          Numeric overrides:\n  \
-         --weather-preset <slug> --oat-c <C> --visibility-m <m>\n  \
+         --live-wx (fetch nearby AWC METARs) --weather-preset <slug> --oat-c <C> --visibility-m <m>\n  \
          --wing-ice-mm <mm> --prop-ice <0..1> --carb-ice <0..1>\n  \
          --pitot-block <0..1> --static-block <0..1>\n  \
          --windshield-frost <0..1> --windshield-glaze <0..1> --windshield-wetness <0..1>\n  \
@@ -50,6 +50,7 @@ pub fn parse_startup_args<I: IntoIterator<Item = String>>(
 ) -> Result<StartupCliAction, String> {
     let mut it = args.into_iter();
     let mut cfg: Option<StartupWeatherConfig> = None;
+    let mut live = false;
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--list-icing-cases" | "--list-weather-showcases" => {
@@ -72,14 +73,11 @@ pub fn parse_startup_args<I: IntoIterator<Item = String>>(
                 })?;
                 cfg = Some(sc.config());
             }
+            "--live-wx" => live = true,
             "--weather-preset" => {
                 let name = it.next().ok_or("--weather-preset requires a preset name")?;
-                let preset = parse_weather_preset(&name)?;
                 let target = cfg.get_or_insert_with(StartupWeatherConfig::default);
-                target.preset = preset;
-                if preset != WeatherPreset::Custom {
-                    target.custom = None;
-                }
+                set_preset(target, parse_weather_preset(&name)?);
             }
             "--sky-mode" => {
                 let raw = it.next().ok_or("--sky-mode requires a value")?;
@@ -120,7 +118,18 @@ pub fn parse_startup_args<I: IntoIterator<Item = String>>(
             _ => {}
         }
     }
+    if live {
+        cfg.get_or_insert_with(StartupWeatherConfig::default)
+            .live_wx = true;
+    }
     Ok(StartupCliAction::Run(cfg.map(Box::new)))
+}
+
+fn set_preset(target: &mut StartupWeatherConfig, preset: WeatherPreset) {
+    target.preset = preset;
+    if preset != WeatherPreset::Custom {
+        target.custom = None;
+    }
 }
 
 fn ensure_custom(cfg: &mut Option<StartupWeatherConfig>) -> &mut CustomWeatherParams {

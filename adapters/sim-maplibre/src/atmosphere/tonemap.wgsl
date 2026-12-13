@@ -1,19 +1,5 @@
 // Unified HDR bloom composite, smooth EV exposure, and AgX-inspired / ACES filmic tonemapping.
 
-struct AtmosphereUniform {
-    curr_clip_from_enu: mat4x4<f32>,
-    inv_clip_from_anchor_enu: mat4x4<f32>,
-    prev_clip_from_curr_enu: mat4x4<f32>,
-    sun_dir_and_vis: vec4<f32>,
-    moon_dir_and_vis: vec4<f32>,
-    observer_and_time: vec4<f32>,
-    cloud_params: vec4<f32>,
-    weather_params: vec4<f32>,
-    wind_and_post: vec4<f32>,
-    viewport_and_flags: vec4<f32>,
-    cam_vel_and_quality: vec4<f32>,
-};
-
 @group(0) @binding(0) var<uniform> u_atmo: AtmosphereUniform;
 @group(0) @binding(1) var hdr_scene: texture_2d<f32>;
 @group(0) @binding(2) var bloom_tex: texture_2d<f32>;
@@ -73,6 +59,39 @@ fn encode_srgb(linear_rgb: vec3<f32>) -> vec3<f32> {
     return select(hi, lo, c <= vec3<f32>(0.0031308));
 }
 
+// Estimate the local silhouette tangent in perceptual luminance. Sample
+// along it to preserve the edge. Reject taps outside the immediate
+// range so a thin light or a bright glint cannot bleed into the next pixel.
+fn edge_light(c: vec3<f32>) -> f32 {
+    let l = max(dot(c, vec3<f32>(0.2126, 0.7152, 0.0722)), 0.0);
+    return sqrt(l / (1.0 + l));
+}
+
+fn resolve_silhouette(uv: vec2<f32>, center: vec3<f32>) -> vec3<f32> {
+    let texel = 1.0 / vec2<f32>(textureDimensions(hdr_scene));
+    let a = texel * 0.55;
+    let b = vec2<f32>(a.x, -a.y);
+    let nw = edge_light(textureSampleLevel(hdr_scene, clamp_sampler, uv - a, 0.0).rgb);
+    let ne = edge_light(textureSampleLevel(hdr_scene, clamp_sampler, uv + b, 0.0).rgb);
+    let sw = edge_light(textureSampleLevel(hdr_scene, clamp_sampler, uv - b, 0.0).rgb);
+    let se = edge_light(textureSampleLevel(hdr_scene, clamp_sampler, uv + a, 0.0).rgb);
+    let lo = min(min(nw, ne), min(sw, se));
+    let hi = max(max(nw, ne), max(sw, se));
+    let range = hi - lo;
+    let contrast = max(0.022, hi * 0.13);
+    if (range < contrast) { return center; }
+    let gradient = vec2<f32>(ne + se - nw - sw, sw + se - nw - ne);
+    let tangent = vec2<f32>(gradient.y, -gradient.x) / max(length(gradient), 0.001);
+    let offset = tangent * texel * 1.12;
+    let left = textureSampleLevel(hdr_scene, clamp_sampler, uv - offset, 0.0).rgb;
+    let right = textureSampleLevel(hdr_scene, clamp_sampler, uv + offset, 0.0).rgb;
+    let candidate = 0.5 * (left + right);
+    let outlier = abs(edge_light(candidate) - (hi + lo) * 0.5);
+    let weight = smoothstep(contrast, contrast * 2.0, range)
+        * (1.0 - smoothstep(0.45 * range, 0.72 * range, outlier));
+    return mix(center, candidate, 0.57 * weight);
+}
+
 @fragment
 fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let coord = clamp(
@@ -85,21 +104,21 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
         return vec4<f32>(encode_srgb(hdr), 1.0);
     }
     let bloom = textureSampleLevel(bloom_tex, clamp_sampler, in.uv, 0.0).rgb;
-    let combined = max(hdr + bloom * 0.11, vec3<f32>(0.0));
+    var scene = hdr;
+    if (u_atmo.cam_vel_and_quality.w > 0.5) {
+        scene = resolve_silhouette(in.uv, scene);
+    }
+    let combined = max(scene + bloom * 0.11, vec3<f32>(0.0));
 
     let daylight = clamp(u_atmo.observer_and_time.w, 0.0, 1.0);
     let auto_lift = mix(1.38, 1.0, daylight);
     let exposure = exp2(u_atmo.wind_and_post.w) * auto_lift;
-    let has_fx = u_atmo.cloud_params.x > 0.01
-        || u_atmo.weather_params.x > 0.01
-        || u_atmo.weather_params.w > 0.01;
-    // Calibrated neutral-highlight curve preserves exact albedo fidelity while rolling off HDR bloom smoothly.
+    // Use one exposure curve across clear gaps and weather transitions.
+    // Retain the local colour contrast of the orthophotography in the toe.
     let exposed = combined * exposure;
-    var mapped = agx_tonemap(exposed * 0.96);
-    if (!has_fx) {
-        let shoulder = exposed / (vec3<f32>(1.0) + max(exposed - vec3<f32>(0.85), vec3<f32>(0.0)) * 0.42);
-        mapped = mix(shoulder, mapped, 0.35);
-    }
+    let shoulder = exposed / (vec3<f32>(1.0) + max(exposed - vec3<f32>(0.72), vec3<f32>(0.0)) * 0.78);
+    let highlights = smoothstep(0.31, 0.96, max(exposed.r, max(exposed.g, exposed.b)));
+    var mapped = mix(shoulder, agx_tonemap(exposed), 0.32 + 0.52 * highlights);
 
     let luma = dot(mapped, vec3<f32>(0.2126, 0.7152, 0.0722));
     mapped = clamp(mix(vec3<f32>(luma), mapped, 1.04), vec3<f32>(0.0), vec3<f32>(1.0));

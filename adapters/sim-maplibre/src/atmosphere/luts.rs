@@ -5,7 +5,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-const LUT_SHADER: &str = include_str!("luts.wgsl");
+const LUT_SHADER: &str = concat!(include_str!("uniform.wgsl"), include_str!("luts.wgsl"));
 
 const TRANSMITTANCE_SIZE: [u32; 2] = [256, 64];
 const MULTISCATTER_SIZE: [u32; 2] = [32, 32];

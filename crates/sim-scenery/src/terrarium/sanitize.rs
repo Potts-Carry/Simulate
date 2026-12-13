@@ -11,11 +11,115 @@ const COASTAL_CLIFF_M: f32 = 140.0;
 const HIGH_ZOOM_FRINGE_M: f32 = -50.0;
 
 impl TerrariumTile {
+    /// Lift imagery onto sea level for a render copy of a sanitized DEM.
+    /// An optional row-major mask (one flag per texel) identifies ocean
+    /// including spurious raised shoals. Supply the pixel spacing in
+    /// metres to blend out resampling spikes at the waterline. A mismatched
+    /// mask is ignored.
+    /// Follow submerged pixels connected to deep water within this tile.
+    /// The seed is below the lowest exposed land, so isolated inland basins
+    /// and below-sea-level fields retain their relief. Returns whether changed.
+    pub fn drape_ocean_surface(&mut self, ocean: Option<&[bool]>, pixel_m: f32) -> bool {
+        const OCEAN_SEED_M: f32 = -500.0;
+        if self.heights_m.iter().all(|&h| h < OCEAN_SEED_M) {
+            self.heights_m.fill(0.0);
+            return true;
+        }
+        let coast = ocean.filter(|mask| mask.len() == self.heights_m.len());
+        let mut changed = coast.is_some_and(|mask| self.drape_coastline(mask, pixel_m));
+        for i in 0..self.heights_m.len() {
+            if self.heights_m.get(i).is_some_and(|&h| h < OCEAN_SEED_M) {
+                self.raise_submerged(i);
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    fn raise_submerged(&mut self, seed: usize) {
+        let width = self.width as usize;
+        let height = self.height as usize;
+        let mut pending = VecDeque::from([seed]);
+        while let Some(p) = pending.pop_front() {
+            if let Some(h) = self.heights_m.get_mut(p)
+                && *h < 0.0
+            {
+                *h = 0.0;
+                pending.extend(
+                    neighbors_4(p % width, p / width, width, height)
+                        .into_iter()
+                        .flatten(),
+                );
+            }
+        }
+    }
+
+    // Coarse source DEMs can straddle a sandy spit or interpolate from
+    // offshore depths into a narrow island. Limit only the very steep
+    // edge texels. Fade the correction over the next few land samples.
+    fn drape_coastline(&mut self, mask: &[bool], spacing_m: f32) -> bool {
+        let width = self.width as usize;
+        let height = self.height as usize;
+        let mut changed = false;
+        let mut seen = mask.to_vec();
+        let mut queue = VecDeque::new();
+        for (i, (h, &sea)) in self.heights_m.iter_mut().zip(mask).enumerate() {
+            if sea {
+                changed |= *h != 0.0;
+                *h = 0.0;
+            } else if spacing_m.is_finite()
+                && spacing_m > 0.0
+                && neighbors_4(i % width, i / width, width, height)
+                    .into_iter()
+                    .flatten()
+                    .any(|p| mask.get(p).copied() == Some(true))
+            {
+                queue.push_back((i, 1_u8));
+            }
+        }
+        while let Some((i, distance)) = queue.pop_front() {
+            let Some(done) = seen.get_mut(i) else {
+                continue;
+            };
+            if *done {
+                continue;
+            }
+            *done = true;
+            // Low-resolution bathymetry can extend beneath a narrow
+            // island. Raise only the negative component touching the sea.
+            if self.heights_m.get(i).is_some_and(|&h| h < 0.0) && distance == 1 {
+                self.raise_submerged(i);
+                changed = true;
+            }
+            let d = f32::from(distance);
+            let limit = (0.26 + (d - 1.0) * 0.71) * spacing_m;
+            if let Some(h) = self.heights_m.get_mut(i)
+                && h.abs() > limit
+            {
+                let weight = (2.0 - 0.25 * d).clamp(0.0, 1.0);
+                *h += (h.clamp(-limit, limit) - *h) * weight;
+                changed = true;
+            }
+            if distance < 7 {
+                queue.extend(
+                    neighbors_4(i % width, i / width, width, height)
+                        .into_iter()
+                        .flatten()
+                        .map(|n| (n, distance + 1)),
+                );
+            }
+        }
+        changed
+    }
+
     /// Detects and inpaints Mapzen Terrarium nodata voids (`-32_768 m` / resampled coastal
     /// cliffs) for a Web Mercator tile at `zoom`, preserving smooth deep-ocean bathymetry and
     /// real relief. Returns the number of replaced texels (`0` when the tile is already clean).
     pub fn sanitize_nodata(&mut self, zoom: u8) -> usize {
-        if !self.has_potential_voids(zoom) {
+        // Resampling across a nodata boundary can overshoot on *both*
+        // sides of zero. At coarse zoom neither peak need be a deep void.
+        let paired = (8..=12).contains(&zoom) && self.heights_m.iter().any(|&h| h < -55.0);
+        if !paired && !self.has_potential_voids(zoom) {
             return 0;
         }
         let width = self.width as usize;
@@ -24,9 +128,6 @@ impl TerrariumTile {
             return 0;
         }
         let (mut void_mask, mut queue, mut replaced) = self.seed_void_mask(zoom, width, height);
-        if queue.is_empty() {
-            return 0;
-        }
         self.flood_void_fringe(
             zoom,
             width,
@@ -35,8 +136,57 @@ impl TerrariumTile {
             &mut queue,
             &mut replaced,
         );
-        self.inpaint_wavefront(width, height, &mut void_mask);
+        // Keep these local repairs out of the flood. An isolated spike
+        // must never seed a flood of otherwise valid deep water.
+        if paired {
+            replaced += self.mask_coastal_ringing(&mut void_mask);
+        }
+        if replaced > 0 {
+            self.inpaint_wavefront(width, height, &mut void_mask);
+        }
         replaced
+    }
+
+    /// Locate the positive/negative pairs seen in resampled coastal DEMs.
+    /// Require a steep sign change in adjacent texels *and* a predominantly
+    /// flat, near-sea-level neighbourhood. Continuous cliffs and peaks without
+    /// the adjacent trough retain their measured heights.
+    fn mask_coastal_ringing(&self, mask: &mut [bool]) -> usize {
+        let mut changed = 0_usize;
+        for (i, &h) in self.heights_m.iter().enumerate() {
+            if h <= 65.0 || !self.window(i, 1).any(|(_, z)| z < -55.0_f32.max(0.25 * h)) {
+                continue;
+            }
+            let mut total = 0_u32;
+            let mut flat = 0_u32;
+            for (_, z) in self.window(i, 4) {
+                total = total.wrapping_add(1);
+                flat += u32::from(z.abs() < 32.0);
+            }
+            if total < 25 || flat * 4 < total * 3 {
+                continue;
+            }
+            for (j, z) in self.window(i, 2) {
+                if z.abs() > 35.0
+                    && let Some(flag) = mask.get_mut(j)
+                    && !*flag
+                {
+                    *flag = true;
+                    changed = changed.wrapping_add(1);
+                }
+            }
+        }
+        changed
+    }
+
+    fn window(&self, i: usize, radius: usize) -> impl Iterator<Item = (usize, f32)> + '_ {
+        let width = self.width as usize;
+        let (x, y) = (i % width, i / width);
+        let cols = x.saturating_sub(radius)..=x.saturating_add(radius).min(width - 1);
+        let rows =
+            y.saturating_sub(radius)..=y.saturating_add(radius).min(self.height as usize - 1);
+        rows.flat_map(move |row| cols.clone().map(move |col| row * width + col))
+            .filter_map(|j| self.heights_m.get(j).map(|&h| (j, h)))
     }
 
     fn has_potential_voids(&self, zoom: u8) -> bool {

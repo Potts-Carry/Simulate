@@ -41,6 +41,10 @@ impl FlightApp {
                 self.flight.select_weather_preset(preset);
                 info!(?preset, "selected weather preset");
             }
+            MenuCommand::ToggleLiveWeather => {
+                let enabled = self.flight.toggle_live_weather();
+                info!(enabled, "toggled live station weather");
+            }
             MenuCommand::ToggleWeatherDynamic => {
                 let dynamic = self.flight.toggle_weather_dynamic();
                 info!(dynamic, "toggled dynamic weather evolution");

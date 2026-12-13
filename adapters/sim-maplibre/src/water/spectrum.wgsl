@@ -76,12 +76,15 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let cascade = u_spec.flags.z;
 
     let downwind = normalize(vec2<f32>(-sin(w_rad), -cos(w_rad)));
-    let crosswind = vec2<f32>(-downwind.y, downwind.x);
+
     let p = in.uv * L;
 
     // JONSWAP peak wavenumber scaled by inverse wind speed squared (Pierson-Moskowitz peak).
     let g = 9.81;
-    let kp = 0.855 * g / max(wind_speed * wind_speed, 2.0);
+    // A low residual swell persists when the local wind drops out.
+    // Keep the three periods commensurate with the CPU Mercator wrap.
+    let sea_speed = max(wind_speed, select(2.5, 7.2, cascade < 0.5));
+    let kp = 0.855 * g / (sea_speed * sea_speed);
 
     var slope = vec2<f32>(0.0, 0.0);
     var height = 0.0;
@@ -115,7 +118,7 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
         let phase_rand = hash2(f32(i), 11.4 + cascade * 5.0) * TAU;
         let phase = dot(k_signed, p) - omega * time_s + phase_rand;
 
-        let amp = amp_scale * chop * min(sqrt(jonswap) * (0.075 + 0.013 * wind_speed), 0.22 / k_len);
+        let amp = amp_scale * chop * min(sqrt(jonswap) * (0.063 + 0.008 * wind_speed), 0.155 / k_len);
         let c = cos(phase);
         let s = sin(phase);
 

@@ -19,8 +19,16 @@ use super::{
     sky_pass::{SkyPassState, build_fullscreen_pipe},
 };
 
-const CLOUDS_RAYMARCH_SHADER: &str = include_str!("clouds_raymarch.wgsl");
-const CLOUDS_TEMPORAL_SHADER: &str = include_str!("clouds_temporal.wgsl");
+pub(super) const CLOUDS_RAYMARCH_SHADER: &str = concat!(
+    include_str!("uniform.wgsl"),
+    include_str!("clouds_raymarch.wgsl"),
+    include_str!("cloud_field.wgsl"),
+    include_str!("surface.wgsl")
+);
+const CLOUDS_TEMPORAL_SHADER: &str = concat!(
+    include_str!("uniform.wgsl"),
+    include_str!("clouds_temporal.wgsl")
+);
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -71,12 +79,15 @@ impl CloudsPipelines {
             label: Some("atmo clouds march"),
             source: wgpu::ShaderSource::Wgsl(CLOUDS_RAYMARCH_SHADER.into()),
         });
-        let march_pipe = build_fullscreen_pipe(
+        let march_pipe = super::sky_pass::build_fullscreen_targets(
             device,
             "atmo clouds march",
             &march_pipe_layout,
             &march_mod,
-            wgpu::TextureFormat::Rgba16Float,
+            [
+                wgpu::TextureFormat::Rgba16Float,
+                super::gpu::CLOUD_DEPTH_FLASH_FORMAT,
+            ],
             1,
         );
 
@@ -135,9 +146,7 @@ impl Node for VolumetricCloudsNode {
             .get::<AtmosphereState>()
             .and_then(|s| s.gpu.as_ref())
             .and_then(|g| g.slots.get(&slot))
-            .is_some_and(|t| {
-                t.active && (t.weather.cloud_cover > 0.01 || t.weather.cirrus_cover > 0.01)
-            })
+            .is_some_and(|t| t.active && t.has_clouds())
     }
 
     fn run(&self, render_context: &mut RenderContext, state: &RenderResources, world: &World) {
@@ -168,7 +177,7 @@ impl Node for VolumetricCloudsNode {
         let Some(target) = gpu.slots.get(&slot).filter(|t| t.active) else {
             return;
         };
-        if target.weather.cloud_cover <= 0.01 && target.weather.cirrus_cover <= 0.01 {
+        if !target.has_clouds() {
             return;
         }
         let Initialized(depth_texture) = &state.depth_texture else {
@@ -201,12 +210,12 @@ fn encode_clouds_passes(
     sky_pipes.resolve_depth(device, encoder, depth_tex, &target.scene_depth_view);
 
     let march_bg = create_march_bg(&pipes.march_layout, device, gpu, target);
-    run_half_pass(
+    run_cloud_pass(
         encoder,
         "atmo_clouds_march",
         &pipes.march_pipe,
         &march_bg,
-        &target.clouds_raw_view,
+        [&target.clouds_raw_view, &target.cloud_depth_flash_view],
     );
 
     let write_idx = target.history_write_idx % 2;
@@ -230,33 +239,36 @@ fn encode_clouds_passes(
         prev_view,
         hist_buf,
     );
-    run_half_pass(
+    run_cloud_pass(
         encoder,
         VOLUMETRIC_CLOUDS_PASS,
         &pipes.temporal_pipe,
         &temporal_bg,
-        dst_view,
+        [dst_view],
     );
 }
 
-fn run_half_pass(
+fn run_cloud_pass<const N: usize>(
     encoder: &mut wgpu::CommandEncoder,
     label: &str,
     pipe: &wgpu::RenderPipeline,
     bg: &wgpu::BindGroup,
-    dst_view: &wgpu::TextureView,
+    views: [&wgpu::TextureView; N],
 ) {
-    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some(label),
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view: dst_view,
+    let attachments = views.map(|view| {
+        Some(wgpu::RenderPassColorAttachment {
+            view,
             depth_slice: None,
             resolve_target: None,
             ops: wgpu::Operations {
                 load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
                 store: wgpu::StoreOp::Store,
             },
-        })],
+        })
+    });
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some(label),
+        color_attachments: &attachments,
         depth_stencil_attachment: None,
         timestamp_writes: None,
         occlusion_query_set: None,
@@ -363,19 +375,11 @@ fn create_temporal_bg(
             },
             wgpu::BindGroupEntry {
                 binding: 3,
-                resource: wgpu::BindingResource::TextureView(&target.terrain_depth_view),
-            },
-            wgpu::BindGroupEntry {
-                binding: 4,
-                resource: wgpu::BindingResource::TextureView(&target.scene_depth_view),
+                resource: wgpu::BindingResource::TextureView(&target.cloud_depth_flash_view),
             },
             wgpu::BindGroupEntry {
                 binding: 5,
                 resource: wgpu::BindingResource::Sampler(&gpu.clamp_sampler),
-            },
-            wgpu::BindGroupEntry {
-                binding: 6,
-                resource: wgpu::BindingResource::Sampler(&gpu.depth_sampler),
             },
             wgpu::BindGroupEntry {
                 binding: 7,
@@ -389,8 +393,8 @@ fn create_temporal_bg(
     })
 }
 
-fn march_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-    let tex_2d = |binding, filterable| wgpu::BindGroupLayoutEntry {
+fn tex_2d(binding: u32, filterable: bool) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::FRAGMENT,
         ty: wgpu::BindingType::Texture {
@@ -399,7 +403,10 @@ fn march_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
             multisampled: false,
         },
         count: None,
-    };
+    }
+}
+
+fn march_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     let tex_3d = |binding| wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::FRAGMENT,
@@ -445,16 +452,6 @@ fn march_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 }
 
 fn temporal_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-    let tex_2d = |binding, filterable| wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Texture {
-            sample_type: wgpu::TextureSampleType::Float { filterable },
-            view_dimension: wgpu::TextureViewDimension::D2,
-            multisampled: false,
-        },
-        count: None,
-    };
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("atmo clouds temporal"),
         entries: &[
@@ -471,17 +468,10 @@ fn temporal_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
             tex_2d(1, true),
             tex_2d(2, true),
             tex_2d(3, false),
-            tex_2d(4, false),
             wgpu::BindGroupLayoutEntry {
                 binding: 5,
                 visibility: wgpu::ShaderStages::FRAGMENT,
                 ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                count: None,
-            },
-            wgpu::BindGroupLayoutEntry {
-                binding: 6,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
                 count: None,
             },
             wgpu::BindGroupLayoutEntry {

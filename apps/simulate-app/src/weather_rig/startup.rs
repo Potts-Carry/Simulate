@@ -289,6 +289,8 @@ pub enum StartupSpawnOverride {
 /// Complete atmospheric and icing start configuration applied before the first cockpit frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct StartupWeatherConfig {
+    /// Request current nearby AWC station observations over the network.
+    pub live_wx: bool,
     /// Base preset to instantiate (`Custom` uses [`Self::custom`]).
     pub preset: WeatherPreset,
     /// Explicit custom atmospheric parameters when overriding a preset or running `Custom`.
@@ -326,6 +328,7 @@ pub struct StartupWeatherConfig {
 impl Default for StartupWeatherConfig {
     fn default() -> Self {
         Self {
+            live_wx: false,
             preset: WeatherPreset::ClearIsa,
             custom: None,
             runway_condition: None,
@@ -349,7 +352,9 @@ impl Default for StartupWeatherConfig {
 impl WeatherRig {
     /// Applies a [`StartupWeatherConfig`] anchored at `(anchor, utc)` for direct local launch.
     pub fn apply_startup(&mut self, cfg: &StartupWeatherConfig, anchor: &Geodetic, utc: UtcTime) {
+        self.live = None;
         self.bump_reset_epoch();
+        self.selected = true;
         self.preset = cfg.preset;
         self.dynamic_evolution = cfg.dynamic_evolution;
         self.frozen_utc = (!cfg.dynamic_evolution).then_some(utc);
@@ -376,6 +381,9 @@ impl WeatherRig {
             world.overrides.droplet_mvd_um = mvd.clamp(5.0, 200.0);
         }
         self.shared.replace(world);
+        if cfg.live_wx {
+            self.toggle_live();
+        }
         self.windshield_wetness = cfg.windshield_wetness.clamp(0.0, 1.0);
         self.latest_icing = IcingBlock::with_seed(IcingConfig::default(), cfg.icing_seed).output();
         self.wiper = super::WiperKinematics::default();

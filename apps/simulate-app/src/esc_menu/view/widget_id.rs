@@ -147,6 +147,8 @@ pub enum MenuCommand {
     RebindKey(KeyAction),
     /// Select a curated weather preset.
     WeatherPreset(WeatherPreset),
+    /// Start or stop current nearby METAR updates.
+    ToggleLiveWeather,
     /// Toggle dynamic time-evolving fronts/convection.
     ToggleWeatherDynamic,
     /// Sync aircraft Kollsman altimeter to local sea-level QNH.
@@ -285,6 +287,8 @@ pub enum WidgetId {
     KeyRebind(KeyAction),
     /// Select a weather preset chip.
     WeatherPreset(WeatherPreset),
+    /// Toggle live METAR observations.
+    WeatherLive,
     /// Toggle dynamic weather evolution.
     WeatherDynamic,
     /// Sync barometric QNH chip.
@@ -341,6 +345,7 @@ impl WidgetId {
             Self::Expo(control, step) => MenuCommand::Expo(control, step),
             Self::KeyRebind(action) => MenuCommand::RebindKey(action),
             Self::WeatherPreset(preset) => MenuCommand::WeatherPreset(preset),
+            Self::WeatherLive => MenuCommand::ToggleLiveWeather,
             Self::WeatherDynamic => MenuCommand::ToggleWeatherDynamic,
             Self::WeatherSyncQnh => MenuCommand::SyncWeatherQnh,
             Self::WeatherPitotHeat => MenuCommand::TogglePitotHeat,

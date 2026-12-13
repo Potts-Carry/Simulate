@@ -7,8 +7,7 @@ use sim_atmosphere::{
 use sim_core::{AntiIceControls, IcingEffects};
 use sim_geo::{Geodetic, UtcTime};
 use sim_render::{
-    MAX_RENDER_CLOUD_LAYERS, WeatherRenderFrame, WindshieldEquipment, WindshieldOpticsFrame,
-    WindshieldWiperMode,
+    WeatherRenderFrame, WindshieldEquipment, WindshieldOpticsFrame, WindshieldWiperMode,
 };
 use sim_weather::{
     CustomWeatherParams, WeatherPreset, WeatherWorld, solve_wind_triangle, synthesize_metar,
@@ -23,6 +22,7 @@ use render_data::{
 };
 pub use render_data::{WindshieldFlightInputs, compute_windshield_inputs, equipment_for_aircraft};
 
+mod live;
 mod phenomena;
 mod render_data;
 mod shared;
@@ -54,7 +54,11 @@ const METRES_PER_FOOT: f64 = 0.3048;
 #[derive(Debug)]
 pub struct WeatherRig {
     shared: SharedWeatherField,
+    live: Option<live::LiveWeather>,
+    next_live_request_s: i64,
     preset: WeatherPreset,
+    /// Explicit weather selections also drive the sky and sea state.
+    pub(crate) selected: bool,
     custom: CustomWeatherParams,
     dynamic_evolution: bool,
     frozen_utc: Option<UtcTime>,
@@ -82,7 +86,10 @@ impl WeatherRig {
     pub fn new() -> Self {
         Self {
             shared: SharedWeatherField::default(),
+            live: None,
+            next_live_request_s: 0,
             preset: WeatherPreset::ClearIsa,
+            selected: false,
             custom: CustomWeatherParams::default(),
             dynamic_evolution: true,
             frozen_utc: None,
@@ -114,15 +121,19 @@ impl WeatherRig {
 
     /// Applies `preset` anchored at `(anchor, utc)`.
     pub fn select_preset(&mut self, preset: WeatherPreset, anchor: &Geodetic, utc: UtcTime) {
+        self.live = None;
+        self.selected = true;
         self.preset = preset;
+        // Anchor a newly selected storm at its own reference time, even
+        // when evolution was held minutes before changing presets.
+        self.frozen_utc = (!self.dynamic_evolution).then_some(utc);
+        self.custom.dynamic_evolution = self.dynamic_evolution;
         let world = if preset == WeatherPreset::Custom {
             WeatherWorld::from_custom(&self.custom, anchor, utc)
         } else {
             self.custom = baseline_custom_for_preset(preset, self.custom);
             let mut built = WeatherWorld::from_preset(preset, anchor, utc);
-            if !self.dynamic_evolution && preset != WeatherPreset::ClearIsa {
-                built.frozen_utc = Some(self.frozen_utc.unwrap_or(utc));
-            }
+            built.frozen_utc = self.frozen_utc;
             built
         };
         self.shared.replace(world);
@@ -138,7 +149,7 @@ impl WeatherRig {
         next
     }
 
-    /// Adjusts a live custom parameter and switches to [`WeatherPreset::Custom`].
+    /// Tunes cyclone strength in place or moves to editable local conditions.
     pub fn step_custom_param(
         &mut self,
         param: WeatherParamId,
@@ -147,6 +158,10 @@ impl WeatherRig {
         utc: UtcTime,
     ) {
         let dir = if step == Step::Next { 1.0 } else { -1.0 };
+        if param == WeatherParamId::WindSpd && self.adjust_cyclone_wind(5.0 * dir) {
+            return;
+        }
+        self.seed_custom_from_feed(anchor, utc);
         match param {
             WeatherParamId::Qnh => {
                 self.custom.qnh_hpa = (self.custom.qnh_hpa + 2.0 * dir).clamp(960.0, 1_045.0);
@@ -174,10 +189,7 @@ impl WeatherRig {
                     (self.custom.turbulence_edr + 0.08 * dir).clamp(0.0, 0.72);
             }
         }
-        self.custom.dynamic_evolution = self.dynamic_evolution;
-        self.preset = WeatherPreset::Custom;
-        let world = WeatherWorld::from_custom(&self.custom, anchor, utc);
-        self.shared.replace(world);
+        self.select_preset(WeatherPreset::Custom, anchor, utc);
     }
 
     /// Toggles dynamic UTC-driven synoptic/convective evolution vs frozen weather.
@@ -341,7 +353,7 @@ impl WeatherRig {
     ) -> WeatherRenderFrame {
         let world = self.shared.world();
         let optics = self.windshield_optics_frame(glass);
-        if self.preset == WeatherPreset::ClearIsa
+        if world.is_clear_isa
             && world.phenomena.is_empty()
             && self.latest_icing.is_none()
             && optics.is_clear()
@@ -350,30 +362,19 @@ impl WeatherRig {
         }
         let eff_utc = self.effective_utc(utc);
         let air = world.sample_air(pos, eff_utc).ok();
-        let layers = world.sample_layers(pos, eff_utc);
-        let mut clouds = [WeatherRenderFrame::CLEAR.clouds[0]; MAX_RENDER_CLOUD_LAYERS];
+        let layers = world.sample_decks(pos, eff_utc);
+        let mut clouds = WeatherRenderFrame::CLEAR.clouds;
         let mut count = 0_u32;
-        let mut max_cov = 0.0_f32;
-        let mut in_cloud = 0.0_f32;
-        let alt_m = pos.height_m as f32;
-        for (dst, src) in clouds.iter_mut().zip(layers.iter()) {
+        for (dst, src) in clouds.iter_mut().zip(&layers) {
             *dst = to_render_cloud(src);
-            max_cov = max_cov.max(src.layer.coverage);
-            if alt_m >= src.layer.base_m && alt_m <= src.layer.top_m && src.layer.coverage >= 0.45 {
-                in_cloud = in_cloud.max(src.layer.coverage);
-            }
             count = count.wrapping_add(1);
         }
+        let (in_cloud, overcast) = phenomena::cloud_obscuration(&layers, &world, pos, eff_utc);
         let w = air.as_ref().map_or(WeatherState::CLEAR, |a| a.weather);
-        let flash = if w.lightning_flash_rate_per_min > 0.5 {
-            let phase = ((self.sim_time_s * 1.7).sin() * (self.sim_time_s * 4.3).cos()).max(0.0);
-            phase.powi(6) * ((w.lightning_flash_rate_per_min / 20.0) as f32).clamp(0.15, 1.0)
-        } else {
-            0.0
-        };
-        let (storms, storm_count, hurricane) =
-            extract_visual_phenomena(&world, pos, eff_utc, self.sim_time_s);
-        let overcast = (max_cov * 0.75 + in_cloud * 0.25).clamp(0.0, 1.0);
+        // Holding the forecast fixes the storm geometry. Individual flashes,
+        // like falling rain, follow the simulation clock and stop on pause.
+        let flash = WeatherWorld::lightning_pulse(w.lightning_flash_rate_per_min, utc);
+        let (storms, storm_count, hurricane) = extract_visual_phenomena(&world, pos, utc);
         WeatherRenderFrame {
             clouds,
             cloud_count: count,
@@ -429,8 +430,15 @@ impl WeatherRig {
                 .sample(pos, eff_utc)
                 .unwrap_or(CLEAR_SAMPLE)
         });
-        let metar = synthesize_metar(&world, station, pos, eff_utc)
-            .unwrap_or_else(|_| "METAR UNAVAILABLE".to_owned());
+        let metar = self
+            .live
+            .as_ref()
+            .and_then(live::LiveWeather::raw_metar)
+            .map(str::to_owned)
+            .unwrap_or_else(|| {
+                synthesize_metar(&world, station, pos, eff_utc)
+                    .unwrap_or_else(|_| "METAR UNAVAILABLE".to_owned())
+            });
         let wind_kt = air.wind_ned_m_s.x.hypot(air.wind_ned_m_s.y) * KNOTS_PER_M_S;
         let wind_dir_deg = if wind_kt > 0.5 {
             (-air.wind_ned_m_s.y)
@@ -449,6 +457,7 @@ impl WeatherRig {
             .fold(0.0_f32, f32::max);
         WeatherStatus {
             preset: self.preset,
+            live_status: self.live.as_ref().map(|l| l.label(self.dynamic_evolution)),
             dynamic_evolution: self.dynamic_evolution,
             metar,
             oat_c: air.temperature_k - 273.15,

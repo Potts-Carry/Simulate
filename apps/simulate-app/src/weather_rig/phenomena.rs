@@ -5,7 +5,6 @@ use sim_geo::{Geodetic, UtcTime};
 use sim_render::{HurricaneVisual, MAX_RENDER_STORM_CELLS, StormCellVisual, WindshieldWiperMode};
 use sim_weather::{ConvectiveCell, TropicalCyclone, WeatherPhenomenon, WeatherWorld};
 
-const METRES_PER_DEG_LAT: f64 = 111_320.0;
 const WIPER_PARK_RAD: f32 = 0.10;
 const WIPER_ARC_RAD: f32 = 1.42;
 
@@ -187,39 +186,31 @@ impl super::WeatherRig {
     }
 }
 
-/// Extracts observer-relative 3D thunderstorm towers (`<= 90 km`) and the nearest hurricane
-/// eyewall volume (`<= 250 km`) from [`WeatherWorld::phenomena`].
+/// Extracts observer-relative 3D thunderstorm towers (`<= 95 km`) and the nearest hurricane
+/// eyewall volume (within 60 km of its outer edge) from [`WeatherWorld::phenomena`].
 #[must_use]
 pub(super) fn extract_visual_phenomena(
     world: &WeatherWorld,
     pos: &Geodetic,
     utc: UtcTime,
-    sim_time_s: f32,
 ) -> (
     [StormCellVisual; MAX_RENDER_STORM_CELLS],
     u32,
     HurricaneVisual,
 ) {
+    let field_utc = world.effective_utc(utc);
     let mut candidates: Vec<(f64, StormCellVisual)> = Vec::new();
     let mut hurricane = HurricaneVisual::NONE;
     let mut best_cane_dist = f64::INFINITY;
-    let obs_lat_deg = pos.lat_rad.to_degrees();
-    let obs_lon_deg = pos.lon_rad.to_degrees();
-    let cos_lat = pos.lat_rad.cos().abs().max(0.1);
-    let t_utc = utc.unix_seconds();
-
     for p in &world.phenomena {
         match p {
             WeatherPhenomenon::ConvectiveCell(c) => {
-                if let Some((dist, vis)) =
-                    cell_visual(c, obs_lat_deg, obs_lon_deg, cos_lat, t_utc, sim_time_s)
-                {
+                if let Some((dist, vis)) = cell_visual(c, pos, field_utc, utc) {
                     candidates.push((dist, vis));
                 }
             }
             WeatherPhenomenon::TropicalCyclone(tc) => {
-                if let Some((dist, vis)) =
-                    cyclone_visual(tc, obs_lat_deg, obs_lon_deg, cos_lat, t_utc)
+                if let Some((dist, vis)) = cyclone_visual(tc, pos, field_utc)
                     && dist < best_cane_dist
                 {
                     best_cane_dist = dist;
@@ -237,59 +228,49 @@ pub(super) fn extract_visual_phenomena(
     let mut storm_count = 0_u32;
     for (dst, (_, src)) in storms.iter_mut().zip(candidates) {
         *dst = src;
+        if world.frozen_utc.is_some() {
+            dst.motion_en_m_s = [0.0; 2];
+        }
         storm_count = storm_count.wrapping_add(1);
+    }
+    if world.frozen_utc.is_some() {
+        hurricane.motion_en_m_s = [0.0; 2];
     }
     (storms, storm_count, hurricane)
 }
 
 fn cell_visual(
     c: &ConvectiveCell,
-    obs_lat_deg: f64,
-    obs_lon_deg: f64,
-    cos_lat: f64,
-    t_utc: f64,
-    sim_time_s: f32,
+    pos: &Geodetic,
+    utc: UtcTime,
+    flash_utc: UtcTime,
 ) -> Option<(f64, StormCellVisual)> {
-    let dt = t_utc - c.reference_utc_s;
-    let c_lat = c.center_lat_deg + c.velocity_ned_m_s[0] * dt / METRES_PER_DEG_LAT;
-    let c_lon = c.center_lon_deg + c.velocity_ned_m_s[1] * dt / (METRES_PER_DEG_LAT * cos_lat);
-    let dn = (c_lat - obs_lat_deg) * METRES_PER_DEG_LAT;
-    let de = (c_lon - obs_lon_deg) * METRES_PER_DEG_LAT * cos_lat;
+    let (dn, de) = c.offset_ne_m(pos, utc);
     let dist = de.hypot(dn);
     if dist > 95_000.0 {
         return None;
     }
-    let vel_mag = c.velocity_ned_m_s[1].hypot(c.velocity_ned_m_s[0]);
+    let [north, east, _] = c.velocity_ned_m_s;
+    let vel_mag = east.hypot(north);
     let anvil_dir = if vel_mag > 0.5 {
-        [
-            (c.velocity_ned_m_s[1] / vel_mag) as f32,
-            (c.velocity_ned_m_s[0] / vel_mag) as f32,
-        ]
+        [(east / vel_mag) as f32, (north / vel_mag) as f32]
     } else {
         [0.85, 0.52]
-    };
-    let pulse = if c.lightning_flash_rate_per_min > 15.0 {
-        let wave = 0.78 + 0.22 * (sim_time_s * 3.1).sin().abs();
-        (wave * ((c.lightning_flash_rate_per_min / 22.0) as f32).clamp(0.70, 1.35))
-            .clamp(0.75, 1.35)
-    } else if c.lightning_flash_rate_per_min > 0.5 {
-        let wave = ((sim_time_s * 2.1).sin() * (sim_time_s * 5.7 + 0.8).cos()).max(0.0);
-        let active = (0.35 + 0.65 * wave.powi(3))
-            * ((c.lightning_flash_rate_per_min / 18.0) as f32).clamp(0.25, 1.2);
-        active.clamp(0.0, 1.35)
-    } else {
-        0.0
     };
     Some((
         dist,
         StormCellVisual {
-            center_en_m: [de as f32, dn as f32],
+            center_en_m: [-de as f32, -dn as f32],
+            motion_en_m_s: [east as f32, north as f32],
             base_m: c.base_m as f32,
             top_m: c.top_m as f32,
             core_radius_m: c.core_radius_m as f32,
             anvil_radius_m: (c.core_radius_m * 2.35) as f32,
             precip_shaft_intensity: ((c.peak_precip_mm_h / 45.0) as f32).clamp(0.25, 1.0),
-            lightning_glow: pulse,
+            lightning_glow: WeatherWorld::lightning_pulse(
+                c.lightning_flash_rate_per_min,
+                flash_utc,
+            ),
             anvil_dir_en: anvil_dir,
         },
     ))
@@ -297,16 +278,11 @@ fn cell_visual(
 
 fn cyclone_visual(
     tc: &TropicalCyclone,
-    obs_lat_deg: f64,
-    obs_lon_deg: f64,
-    cos_lat: f64,
-    t_utc: f64,
+    pos: &Geodetic,
+    utc: UtcTime,
 ) -> Option<(f64, HurricaneVisual)> {
-    let dt = t_utc - tc.reference_utc_s;
-    let e_lat = tc.eye_lat_lon[0] + tc.motion_ned_m_s[0] * dt / METRES_PER_DEG_LAT;
-    let e_lon = tc.eye_lat_lon[1] + tc.motion_ned_m_s[1] * dt / (METRES_PER_DEG_LAT * cos_lat);
-    let dn = (e_lat - obs_lat_deg) * METRES_PER_DEG_LAT;
-    let de = (e_lon - obs_lon_deg) * METRES_PER_DEG_LAT * cos_lat;
+    let [north, east, _] = tc.motion_ned_m_s;
+    let (dn, de) = tc.offset_ne_m(pos, utc);
     let dist = de.hypot(dn);
     if dist > tc.outer_radius_m + 60_000.0 {
         return None;
@@ -315,12 +291,48 @@ fn cyclone_visual(
         dist,
         HurricaneVisual {
             active: true,
-            eye_en_m: [de as f32, dn as f32],
+            eye_en_m: [-de as f32, -dn as f32],
+            motion_en_m_s: [east as f32, north as f32],
+            holland_b: tc.holland_b as f32,
+            peak_wind_m_s: tc.peak_wind_m_s as f32,
             eyewall_radius_m: tc.radius_max_wind_m as f32,
             outer_radius_m: tc.outer_radius_m as f32,
-            top_m: 8_400.0,
-            intensity: ((tc.peak_wind_m_s / 48.0) as f32).clamp(0.45, 1.0),
+            top_m: TropicalCyclone::TOP_M,
+            intensity: ((tc.peak_wind_m_s / 70.0) as f32).clamp(0.0, 1.0),
             spin_sign: if tc.northern_hemisphere { 1.0 } else { -1.0 },
         },
     ))
+}
+
+/// Keep localized convection in the ambient light and IMC calculation, without
+/// adding a second, horizon-wide cloud layer for the same storm.
+pub(super) fn cloud_obscuration(
+    decks: &[sim_atmosphere::CloudLayerSample],
+    world: &WeatherWorld,
+    pos: &Geodetic,
+    utc: UtcTime,
+) -> (f32, f32) {
+    let cells = world.phenomena.iter().filter_map(|feature| match feature {
+        WeatherPhenomenon::ConvectiveCell(_) | WeatherPhenomenon::TropicalCyclone(_) => {
+            feature.cloud_layer(pos, utc)
+        }
+        _ => None,
+    });
+    let mut in_cloud = 0.0_f32;
+    let mut cover = 0.0_f32;
+    let alt = pos.height_m as f32;
+    for sample in decks.iter().copied().chain(cells) {
+        let layer = sample.layer;
+        let opacity = if layer.kind == sim_atmosphere::CloudKind::Cirriform {
+            0.17
+        } else {
+            1.0
+        };
+        let local = layer.coverage * opacity;
+        cover = cover.max(local);
+        if (layer.base_m..=layer.top_m).contains(&alt) && local >= 0.45 {
+            in_cloud = in_cloud.max(local);
+        }
+    }
+    (in_cloud, (cover * 0.75 + in_cloud * 0.25).clamp(0.0, 1.0))
 }

@@ -86,12 +86,23 @@ fn prepare_backdrop_bg<'a>(
 
 impl Node for WeatherWorldPassNode {
     fn run(&self, render_context: &mut RenderContext, state: &RenderResources, world: &World) {
-        let Some((_, gpu, slot_gpu)) = active_slot_gpu(world) else {
+        let Some((slot, gpu, slot_gpu)) = active_slot_gpu(world) else {
             return;
         };
         let Initialized(render_target) = &state.render_target else {
             return;
         };
+        // The OTW graph already integrated the full field in HDR. Sensor views
+        // have no atmospheric target and still need the standalone world shader.
+        let has_atmosphere = world
+            .resources
+            .get::<crate::atmosphere::gpu::AtmosphereState>()
+            .and_then(|state| state.gpu.as_ref())
+            .and_then(|atmo| atmo.slots.get(&slot))
+            .is_some_and(|target| target.active && target.atmosphere_enabled);
+        if has_atmosphere && !slot_gpu.draw_runway_lights {
+            return;
+        }
         let (world_pipe, lights_pipe, depth_bg) = match matching_depth_bind(state, slot_gpu) {
             Some(db) if db.mode == WorldDepthMode::MultiSample => (
                 &gpu.world_msaa_depth,
@@ -117,8 +128,10 @@ impl Node for WeatherWorldPassNode {
         pass.set_bind_group(0, &slot_gpu.common_bind_group, &[]);
         pass.set_bind_group(1, depth_bg, &[]);
         pass.set_bind_group(2, &gpu.cloud_noise.bind_group, &[]);
-        pass.set_pipeline(world_pipe);
-        pass.draw(0..3, 0..1);
+        if !has_atmosphere {
+            pass.set_pipeline(world_pipe);
+            pass.draw(0..3, 0..1);
+        }
         if slot_gpu.draw_runway_lights && gpu.runway_light_instances > 0 {
             pass.set_pipeline(lights_pipe);
             pass.draw(0..6, 0..gpu.runway_light_instances);

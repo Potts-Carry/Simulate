@@ -180,6 +180,8 @@ impl FlightApp {
         let sup = rig.map(|r| r.supervisor());
         let (hangar_liveries, active_livery_index, active_livery_name) =
             self.hangar_livery_status();
+        let weather = self.flight.weather_status();
+        let linked = self.flight.weather_selected();
         MenuStatus {
             pacing: self.flight.pacing_stats(),
             history_s: self.flight.history_span_s(),
@@ -207,8 +209,19 @@ impl FlightApp {
             aircraft: self.flight.preferred_vehicle().title().to_owned(),
             active_vehicle: self.flight.free_vehicle(),
             sky: self.sky.mode().label().to_owned(),
-            atmosphere: self.sky.atmosphere().weather_label().to_owned(),
-            wind: self.sky.atmosphere().wind_label().to_owned(),
+            atmosphere: if linked {
+                weather
+                    .live_status
+                    .clone()
+                    .unwrap_or_else(|| weather.preset.label().to_owned())
+            } else {
+                self.sky.atmosphere().weather_label().to_owned()
+            },
+            wind: if linked {
+                format!("{:.0} KT", weather.wind_speed_kt)
+            } else {
+                self.sky.atmosphere().wind_label().to_owned()
+            },
             exposure: self.sky.atmosphere().exposure_label(),
             paused: true,
             rate: sup.map_or(RateChoice::Real, |s| RateChoice::of(s.time_scale())),
@@ -230,7 +243,7 @@ impl FlightApp {
             google_key_active: self.google_key_active(),
             google_3dtiles_status: self.google_3dtiles_status(),
             controls: controls::controls_status(&self.controls),
-            weather: self.flight.weather_status(),
+            weather,
         }
     }
 
@@ -334,6 +347,13 @@ impl FlightApp {
             MenuCommand::ToggleCockpit(option) => self.toggle_cockpit(option),
             MenuCommand::Scenery(mode) => self.set_scenery(mode),
             other if let Some(close) = self.apply_google_command(other) => return close,
+            MenuCommand::Atmosphere(step) if self.flight.weather_selected() => {
+                self.flight.cycle_weather_preset(step);
+            }
+            MenuCommand::AtmosphereWind(step) if self.flight.weather_selected() => {
+                self.flight
+                    .step_weather_param(crate::esc_menu::view::WeatherParamId::WindSpd, step);
+            }
             other if self.sky.apply_atmosphere_command(other) => {}
             MenuCommand::PreviewVehicle(_) => {}
             MenuCommand::Scrub(scrub) => self.scrub_timeline(event_loop, scrub),

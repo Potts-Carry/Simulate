@@ -30,6 +30,7 @@ use crate::world_surface::WorldSurfaceHandle;
 mod atmosphere_audit;
 mod c172_mission;
 mod fidelity_audit;
+mod flight_weather;
 mod ground_contact;
 mod hud_audit;
 mod n51_audit;

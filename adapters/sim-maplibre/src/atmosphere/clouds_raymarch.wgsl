@@ -1,19 +1,5 @@
 // Multi-layer volumetric clouds (3D Perlin-Worley + Worley erosion, 4-octave multi-scattering,
-// dual-lobe Henyey-Greenstein silver linings, storm lightning, high-altitude cirrus) at half res.
-
-struct AtmosphereUniform {
-    curr_clip_from_enu: mat4x4<f32>,
-    inv_clip_from_anchor_enu: mat4x4<f32>,
-    prev_clip_from_curr_enu: mat4x4<f32>,
-    sun_dir_and_vis: vec4<f32>,
-    moon_dir_and_vis: vec4<f32>,
-    observer_and_time: vec4<f32>,
-    cloud_params: vec4<f32>,
-    weather_params: vec4<f32>,
-    wind_and_post: vec4<f32>,
-    viewport_and_flags: vec4<f32>,
-    cam_vel_and_quality: vec4<f32>,
-};
+// dual-lobe Henyey-Greenstein silver linings, storm lightning, high-altitude cirrus) at reduced resolution.
 
 @group(0) @binding(0) var<uniform> u_atmo: AtmosphereUniform;
 @group(0) @binding(1) var terrain_depth_tex: texture_2d<f32>;
@@ -42,37 +28,10 @@ fn vs_main(@builtin(vertex_index) idx: u32) -> FullscreenOut {
     return out;
 }
 
-const PI: f32 = 3.14159265359;
-const ATMO_HEIGHT_KM: f32 = 100.0;
-
-fn cloud_domain_m() -> f32 {
-    return max(u_atmo.cam_vel_and_quality.z, 16384.0);
-}
-
-fn in_cloud_factor(h_obs_m: f32) -> f32 {
-    let base_m = u_atmo.cloud_params.y;
-    let top_m = u_atmo.cloud_params.z;
-    let cover = u_atmo.cloud_params.x;
-    return smoothstep(base_m - 45.0, base_m + 85.0, h_obs_m)
-        * smoothstep(top_m + 35.0, top_m - 85.0, h_obs_m)
-        * smoothstep(0.60, 0.92, cover);
-}
-
 fn world_from_uv_depth(uv: vec2<f32>, depth: f32) -> vec3<f32> {
     let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     let h = u_atmo.inv_clip_from_anchor_enu * vec4<f32>(ndc, depth, 1.0);
     return h.xyz / max(abs(h.w), 1e-6) * sign(h.w);
-}
-
-fn ray_sphere(ro: vec3<f32>, rd: vec3<f32>, r: f32) -> vec2<f32> {
-    let b = dot(ro, rd);
-    let c = dot(ro, ro) - r * r;
-    let d = b * b - c;
-    if (d < 0.0) {
-        return vec2<f32>(-1.0, -1.0);
-    }
-    let s = sqrt(d);
-    return vec2<f32>(-b - s, -b + s);
 }
 
 fn ray_shell(r_cur: f32, rd_z: f32, r_planet: f32, alt_m: f32) -> vec2<f32> {
@@ -102,362 +61,407 @@ fn sample_transmittance(r_km: f32, mu: f32, rg_km: f32) -> vec3<f32> {
     return textureSampleLevel(transmittance_lut, clamp_sampler, uv, 0.0).rgb;
 }
 
-fn sample_skyview(rd: vec3<f32>, sun_dir: vec3<f32>, h_km: f32, rg_km: f32) -> vec3<f32> {
-    let r = rg_km + clamp(h_km, 0.001, ATMO_HEIGHT_KM - 0.1);
-    let horizon_sin = -sqrt(max(r * r - rg_km * rg_km, 0.0)) / r;
-    let horizon_el = asin(clamp(horizon_sin, -1.0, 0.0));
-    let el = asin(clamp(rd.z, -1.0, 1.0));
-    var v = 0.5;
-    if (el >= horizon_el) {
-        let span = max(0.5 * PI - horizon_el, 1e-4);
-        v = 0.5 - 0.5 * sqrt(clamp((el - horizon_el) / span, 0.0, 1.0));
-    } else {
-        let span = max(0.5 * PI + horizon_el, 1e-4);
-        v = 0.5 + 0.5 * sqrt(clamp((horizon_el - el) / span, 0.0, 1.0));
+// Range of the first visible intersection with a spherical cloud layer.
+// Factoring the difference of squares in ray_shell keeps low ceilings stable.
+fn shell_range(rd_z: f32, base: f32, top: f32) -> vec2<f32> {
+    let alt = u_atmo.observer_and_time.x;
+    let radius = u_atmo.observer_and_time.y;
+    let upper = ray_shell(radius + alt, rd_z, radius, top);
+    if (upper.y < 0.0) { return vec2<f32>(1e9, -1.0); }
+    let lower = ray_shell(radius + alt, rd_z, radius, base);
+    if (alt < base) {
+        return vec2<f32>(max(0.0, lower.y), upper.y);
     }
-    let sh = vec2<f32>(sun_dir.x, sun_dir.y);
-    let sl = length(sh);
-    var az = atan2(rd.y, rd.x);
-    if (sl > 1e-5) {
-        let sx = sh / sl;
-        let sy = vec2<f32>(-sx.y, sx.x);
-        az = atan2(dot(rd.xy, sy), dot(rd.xy, sx));
-    }
-    return textureSampleLevel(skyview_lut, skyview_sampler, vec2<f32>(az / (2.0 * PI) + 0.5, v), 0.0).rgb;
+    return vec2<f32>(max(upper.x, 0.0), select(upper.y, lower.x, lower.x > 0.0));
 }
 
-fn hg_phase(cos_theta: f32, g: f32) -> f32 {
-    let g2 = g * g;
-    return (1.0 - g2) / (4.0 * PI * pow(max(1.0 + g2 - 2.0 * g * cos_theta, 1e-3), 1.5));
+// Four decks, one cyclone and two cells. Keeping disjoint intervals
+// separate stops a distant anvil from starving the near deck of samples.
+struct CloudPath {
+    ranges: array<vec2<f32>, 7>,
+    count: u32,
+};
+
+fn add_range(path: ptr<function, CloudPath>, span: vec2<f32>, limit: f32) {
+    let s = vec2<f32>(span.x, min(span.y, limit));
+    if (s.x >= s.y) { return; }
+    var i = (*path).count;
+    while (i > 0u) {
+        let prev = (*path).ranges[i - 1u];
+        if (prev.x <= s.x) { break; }
+        (*path).ranges[i] = prev;
+        i -= 1u;
+    }
+    (*path).ranges[i] = s;
+    (*path).count += 1u;
 }
 
-fn dual_hg(cos_theta: f32, g_fwd: f32, g_back: f32) -> f32 {
-    return mix(hg_phase(cos_theta, g_back), hg_phase(cos_theta, g_fwd), 0.72);
+fn volume_range(rd: vec3<f32>, t_end: f32) -> CloudPath {
+    var path: CloudPath;
+    for (var i = 0u; i < u32(u_atmo.field.east.w); i++) {
+        let layer = u_atmo.field.decks[i];
+        let s = shell_range(rd.z, layer.y, layer.z);
+        add_range(&path, s, t_end);
+    }
+    if (u_atmo.field.vortex.w > 0.5) {
+        let eye = u_atmo.field.cyclone;
+        var s = shell_range(rd.z, 0.0, u_atmo.field.vortex.x);
+        let r = length(eye.xy);
+        // Skip the clear air in the eye. The same bound also works outside the storm.
+        let empty = max(0.43 * eye.z - r, r - eye.w);
+        s.x = max(s.x, empty / max(length(rd.xy), 1e-5));
+        if (s.x < s.y) {
+            add_range(&path, s, t_end);
+        }
+    }
+    for (var i = 0u; i < u32(u_atmo.field.north.w); i++) {
+        let cell = u_atmo.field.cells[i];
+        var s = shell_range(rd.z, 0.0, cell.position.w);
+        let r = cell.radii.y * 2.0;
+        let horizontal_sq = dot(rd.xy, rd.xy);
+        if (horizontal_sq < 1e-6) {
+            // Parallel to the cylinder axis. Only the height interval limits the ray.
+            if (length(cell.position.xy) > r) { continue; }
+        } else {
+            // The nearest point on the line can lie behind the eye while the
+            // positive exit root still intersects a wall or anvil ahead.
+            let t = dot(cell.position.xy, rd.xy) / horizontal_sq;
+            let delta = cell.position.xy - rd.xy * t;
+            let chord_sq = r * r - dot(delta, delta);
+            if (chord_sq <= 0.0) { continue; }
+            let range = sqrt(chord_sq / horizontal_sq);
+            s = vec2<f32>(max(s.x, t - range), min(s.y, t + range));
+        }
+        if (s.x < s.y) {
+            add_range(&path, s, t_end);
+        }
+    }
+    return path;
 }
 
-fn height_profile(h_frac: f32, top_var: f32, cloud_type: f32) -> f32 {
-    if (cloud_type < 0.5) {
-        return smoothstep(0.0, 0.16, h_frac) * smoothstep(1.0, 0.68, h_frac);
-    } else if (cloud_type < 1.5) {
-        let top_cap = 0.52 + 0.48 * top_var;
-        return smoothstep(0.0, 0.12, h_frac) * smoothstep(top_cap, top_cap * 0.55, h_frac);
+fn erode(q: vec3<f32>, h: f32, distance: f32) -> f32 {
+    let time = u_atmo.observer_and_time.z;
+    let eddy = vec3<f32>(0.35, -0.27, 0.7) * time;
+    let a = textureSampleLevel(detail_3d, repeat_sampler, (q + eddy) / 1024.0, 0.0);
+    let curl = (a.gba - vec3<f32>(0.47)) * 82.0;
+    let b = textureSampleLevel(detail_3d, repeat_sampler, (q.zxy + curl - eddy.yzx) / 256.0, 0.0);
+    let near = 1.0 - smoothstep(4500.0, 23000.0, distance);
+    var shape = 0.27 * (a.r - 0.48) + 0.19 * (a.g - 0.48) + 0.10 * (a.b - 0.48);
+    shape += near * (0.19 * (b.r - 0.48) + 0.13 * (b.g - 0.48) + 0.073 * (b.a - 0.5));
+    if (near > 0.5 && u_atmo.cam_vel_and_quality.w > 0.5) {
+        let c = textureSampleLevel(detail_3d, repeat_sampler, (q.yzx + b.gba * 18.0 + eddy) / 64.0, 0.0);
+        shape += near * (0.115 * (c.r - 0.48) + 0.064 * (c.a - 0.5));
     }
-    let body = smoothstep(0.0, 0.09, h_frac) * smoothstep(0.98, 0.60, h_frac);
-    let anvil = smoothstep(0.68, 0.85, h_frac) * smoothstep(1.0, 0.88, h_frac) * 0.55;
-    return clamp(body + anvil, 0.0, 1.0);
+    return shape * mix(0.69, 1.0, smoothstep(0.02, 0.24, h));
 }
 
-fn sample_density(
-    p_enu: vec3<f32>,
-    r_planet: f32,
-    h_obs: f32,
-    base_m: f32,
-    top_m: f32,
-    wind_shift: vec2<f32>,
-    erode_detail: bool,
-) -> vec2<f32> {
-    let pc = vec3<f32>(p_enu.x, p_enu.y, p_enu.z + r_planet + h_obs);
-    let alt_m = length(pc) - r_planet;
-    let h_frac = (alt_m - base_m) / max(top_m - base_m, 100.0);
-    if (h_frac <= 0.0 || h_frac >= 1.0) {
-        return vec2<f32>(0.0, 0.0);
+// Extinction per metre, relative height, internal light and storm fraction.
+fn volume_sample(p: vec3<f32>, distance: f32, fine: bool) -> vec4<f32> {
+    let z = cloud_height(p);
+    var volume = vec4<f32>(0.0);
+    for (var i = 0u; i < u32(u_atmo.field.east.w); i++) {
+        let layer = u_atmo.field.decks[i];
+        if (z < layer.y || z > layer.z) { continue; }
+        let h = (z - layer.y) / (layer.z - layer.y);
+        let q = deck_coordinate(p, layer, h);
+        var shape = deck_shape(q, p, layer, h);
+        if (shape < -0.22) { continue; }
+        if (fine && shape < 0.41) { shape += erode(q, h, distance); }
+        let edge = smoothstep(0.0, 0.055, h) * (1.0 - smoothstep(0.92, 1.0, h));
+        let density = smoothstep(-0.005, 0.196, shape) * edge;
+        let sigma = mix(0.025, 0.030, smoothstep(0.62, 0.95, layer.x));
+        if (density * sigma > volume.x) {
+            volume = vec4<f32>(density * sigma, h, 0.0, select(0.0, 0.60, layer.w > 1.5));
+        }
     }
-    let world_xy = u_atmo.cam_vel_and_quality.xy + p_enu.xy + wind_shift;
-    let w = textureSampleLevel(weather_2d, repeat_sampler, world_xy / cloud_domain_m(), 0.0);
-    let cover = u_atmo.cloud_params.x;
-    let hp = height_profile(h_frac, w.g, u_atmo.cloud_params.w);
-    if (hp <= 0.001) {
-        return vec2<f32>(0.0, h_frac);
+    if (u_atmo.field.vortex.w > 0.5) {
+        let wall = cyclone_shape(p, z);
+        var shape = wall.x;
+        if (fine && shape > -0.23) { shape += erode(cloud_world(p), wall.y, distance); }
+        let sigma = 0.008 * smoothstep(-0.05, 0.25, shape) * u_atmo.field.vortex.y;
+        if (sigma > volume.x) {
+            volume = vec4<f32>(sigma, wall.y, 0.0, 1.0);
+        }
     }
-
-    let uvw = vec3<f32>(world_xy / 5200.0, h_frac * 0.92);
-    let base_s = textureSampleLevel(base_3d, repeat_sampler, uvw, 0.0);
-    let fbm = dot(base_s.gba, vec3<f32>(0.625, 0.25, 0.125));
-    let base_shape = clamp((base_s.r - (1.0 - fbm) * 0.30) / 0.70, 0.0, 1.0);
-
-    let lo = clamp(1.0 - cover * 1.15 - 0.12, 0.0, 0.85);
-    let hi = clamp(lo + 0.34, lo + 0.12, 1.0);
-    let weather_cov_raw = smoothstep(lo, hi, w.r);
-    let overcast_deck = smoothstep(0.76, 0.95, cover);
-    // Keep scud wisps near cloud base (h_frac < 0.18) while sealing interior deck solid for IMC.
-    let interior_seal = overcast_deck * smoothstep(0.10, 0.28, h_frac) * smoothstep(0.96, 0.78, h_frac);
-    let weather_cov = max(
-        mix(weather_cov_raw, 0.48 + 0.52 * weather_cov_raw, overcast_deck),
-        interior_seal * 0.88,
-    );
-    let shape_with_cov = clamp((base_shape * hp - (1.0 - weather_cov) * 0.78) / max(0.22 + weather_cov * 0.78, 0.22), 0.0, 1.0);
-    if (shape_with_cov <= 0.002) {
-        return vec2<f32>(0.0, h_frac);
+    for (var i = 0u; i < u32(u_atmo.field.north.w); i++) {
+        let cell = u_atmo.field.cells[i];
+        let tower = tower_shape(p, z, cell);
+        var shape = tower.x;
+        if (fine && shape > -0.23) { shape += erode(cloud_world(p), tower.y, distance); }
+        let shaft = max(tower.y, 0.0);
+        var thickness = 0.009;
+        if (tower.y < 0.026 && shape > -0.05) {
+            // Wind-sheared fallstreaks. Stagger their descent and thin
+            // their lower ends over the ground to avoid a solid cylinder.
+            let streak = p.xy - cell.position.xy + cell.flow.zw * min(0.0, z - cell.position.z) * 0.072;
+            let filaments = cloud_noise(vec3<f32>(streak, z * 0.11) / 4096.0);
+            let veil = smoothstep(0.55, 0.91, filaments.g + 0.38 * filaments.r);
+            let falloff = 0.49 + 0.51 * smoothstep(0.0, cell.position.z * 0.8, z);
+            let rain = (0.00015 + 0.00074 * veil) * cell.radii.z * falloff;
+            thickness = mix(rain, thickness, smoothstep(-0.005, 0.026, tower.y));
+        }
+        let sigma = thickness * smoothstep(-0.05, 0.20, shape);
+        if (sigma > volume.x) {
+            let flash = cell.radii.w * exp(-16.0 * (shaft - 0.34) * (shaft - 0.34));
+            volume = vec4<f32>(sigma, shaft, flash, 1.0);
+        }
     }
-
-    var d = shape_with_cov;
-    if (erode_detail) {
-        let curl = vec2<f32>(w.a - 0.5, w.g - 0.5) * (220.0 * h_frac);
-        let duvw = vec3<f32>((world_xy + curl) / 1150.0, h_frac * 2.4);
-        let det = textureSampleLevel(detail_3d, repeat_sampler, duvw, 0.0);
-        let det_fbm = dot(det.rgb, vec3<f32>(0.625, 0.25, 0.125));
-        let erode_amt = mix(0.28, 0.08, h_frac) * (1.0 - d * 0.45);
-        d = clamp((d - (1.0 - det_fbm) * erode_amt) / (1.0 - erode_amt * 0.55), 0.0, 1.0);
-    }
-    let nexrad_core = 1.0 + 0.55 * w.b * smoothstep(0.20, 0.90, u_atmo.weather_params.w);
-    let density_scale = mix(0.038, 0.078, smoothstep(0.55, 0.95, cover)) * nexrad_core;
-    return vec2<f32>(d * density_scale, h_frac);
+    return volume;
 }
 
-fn light_cone_march(
-    p_enu: vec3<f32>,
-    sun_dir: vec3<f32>,
-    r_planet: f32,
-    h_obs: f32,
-    base_m: f32,
-    top_m: f32,
-    wind_shift: vec2<f32>,
-) -> f32 {
-    let offsets = array<f32, 6>(45.0, 115.0, 230.0, 410.0, 720.0, 1200.0);
-    let weights = array<f32, 6>(55.0, 85.0, 140.0, 220.0, 340.0, 520.0);
-    var od = 0.0;
-    for (var i = 0u; i < 6u; i++) {
-        let sp = p_enu + sun_dir * offsets[i];
-        let s = sample_density(sp, r_planet, h_obs, base_m, top_m, wind_shift, i < 2u);
-        od += s.x * weights[i];
+fn light_depth(p: vec3<f32>, sun: vec3<f32>, distance: f32, jitter: f32) -> f32 {
+    var tau = 0.0;
+    var t = 0.0;
+    let high = u_atmo.cam_vel_and_quality.w > 0.5;
+    let near = high && distance < 13000.0;
+    // Resolve the first few tens of metres of self-shadow on sunlit lobes
+    // while still reaching the far side of a thick cloud.
+    var dt = select(36.0, 20.0, near);
+    let count = select(4u, select(6u, 7u, near), high);
+    for (var i = 0u; i < count; i++) {
+        let s = t + dt * (0.33 + 0.31 * jitter);
+        let sample = volume_sample(p + sun * s, distance, near && i < 3u);
+        tau += sample.x * dt;
+        if (tau >= 18.0) { break; }
+        t += dt;
+        dt *= select(2.85, 2.13, high);
     }
-    return od;
+    return tau;
 }
 
-fn storm_lightning(p_enu: vec3<f32>, density: f32, h_frac: f32) -> vec3<f32> {
-    let intensity = u_atmo.wind_and_post.z;
-    if (intensity <= 0.01 || density <= 0.005) {
-        return vec3<f32>(0.0);
-    }
-    let t = u_atmo.observer_and_time.z;
-    let bucket = floor(t * 2.4);
-    let phase = fract(t * 2.4);
-    let pulse_rand = fract(sin(bucket * 127.1 + 31.7) * 43758.5453);
-    if (pulse_rand < 0.62) {
-        return vec3<f32>(0.0);
-    }
-    let flash = exp(-phase * 7.5) * (0.4 + 0.6 * sin(phase * 28.0) * sin(phase * 28.0));
-    let world_xy = u_atmo.cam_vel_and_quality.xy + p_enu.xy;
-    let w_cell = textureSampleLevel(weather_2d, repeat_sampler, world_xy / cloud_domain_m(), 0.0).b;
-    let core_boost = smoothstep(0.25, 0.75, w_cell);
-    let cell = floor(world_xy / 9000.0);
-    let cell_pick = fract(sin(dot(cell, vec2<f32>(12.9898, 78.233)) + bucket * 19.3) * 43758.5453);
-    let local_glow = smoothstep(0.55, 0.98, cell_pick + core_boost * 0.28) * smoothstep(0.0, 0.04, density) * (1.0 - h_frac * 0.5);
-    return vec3<f32>(0.62, 0.76, 1.0) * (flash * intensity * local_glow * 7.5);
+fn phase_lobe(mu: f32, g: f32) -> f32 {
+    let denom = max(1.0 + g*g - 2.0 * g * mu, 0.001);
+    return (1.0 - g*g) * inverseSqrt(denom * denom * denom);
 }
 
-fn cirrus_contribution(
-    rd: vec3<f32>,
-    sun_dir: vec3<f32>,
-    r_planet: f32,
-    h_obs: f32,
-    scene_dist_m: f32,
-    wind_shift: vec2<f32>,
-    sun_tr: vec3<f32>,
-    sky_amb: vec3<f32>,
-) -> vec4<f32> {
-    let cirrus = u_atmo.weather_params.x;
-    if (cirrus <= 0.01) {
-        return vec4<f32>(0.0, 0.0, 0.0, 1.0);
-    }
-    let ro = vec3<f32>(0.0, 0.0, r_planet + h_obs);
-    let r_cirrus = r_planet + 10200.0;
-    let hit = ray_sphere(ro, rd, r_cirrus);
-    var t = -1.0;
-    if (length(ro) < r_cirrus) {
-        t = hit.y;
-    } else if (hit.x > 0.0) {
-        t = hit.x;
-    }
-    if (t <= 0.0 || t >= scene_dist_m || t > 180000.0) {
-        return vec4<f32>(0.0, 0.0, 0.0, 1.0);
-    }
-    let p_enu = rd * t;
-    let world_xy = u_atmo.cam_vel_and_quality.xy + p_enu.xy + wind_shift * 1.45;
-    let w_field = textureSampleLevel(base_3d, repeat_sampler, vec3<f32>(world_xy / 28000.0, 0.35), 0.0);
-    let cirrus_pat = dot(w_field.rgb, vec3<f32>(0.5, 0.35, 0.15));
-    let wisp = smoothstep(1.0 - cirrus * 0.72, 1.0 - cirrus * 0.25 + 0.18, cirrus_pat);
-    let dist_fade = 1.0 - smoothstep(95000.0, 175000.0, t);
-    let cirrus_occlude = (1.0 - smoothstep(0.65, 0.90, u_atmo.cloud_params.x)) * (1.0 - in_cloud_factor(h_obs));
-    let alpha = clamp(wisp * 0.42 * dist_fade * cirrus_occlude, 0.0, 0.55);
-    if (alpha <= 0.002) {
-        return vec4<f32>(0.0, 0.0, 0.0, 1.0);
-    }
-    let cos_theta = dot(rd, sun_dir);
-    let phase = dual_hg(cos_theta, 0.82, -0.18);
-    let sun_vis = u_atmo.sun_dir_and_vis.w * smoothstep(-0.08, 0.04, sun_dir.z);
-    let col = sun_tr * sun_vis * (1.8 * phase + 0.35) + sky_amb * 0.45;
-    return vec4<f32>(col * alpha, 1.0 - alpha);
+struct Illumination {
+    sun: vec3<f32>,
+    direct: vec3<f32>,
+    bounce: vec3<f32>,
+    interior: vec3<f32>,
+    air: vec3<f32>,
+    phase: f32,
+    daylight: f32,
+    haze: f32,
+};
+
+fn lighting(rd: vec3<f32>) -> Illumination {
+    let sun = normalize(u_atmo.sun_dir_and_vis.xyz);
+    let mu = dot(rd, sun);
+    let height = max(1.4, u_atmo.observer_and_time.x * 0.001);
+    let rg = u_atmo.observer_and_time.y * 0.001;
+    let solar = sample_transmittance(rg + min(height, 12.0), max(sun.z, 0.018), rg);
+    let day = smoothstep(-0.125, 0.14, sun.z) * u_atmo.sun_dir_and_vis.w;
+    let low = 1.0 - smoothstep(0.01, 0.38, sun.z);
+    let power = smoothstep(-0.06, 0.055, sun.z) * u_atmo.sun_dir_and_vis.w;
+    let tint = mix(vec3<f32>(1.0), vec3<f32>(1.40, 0.87, 0.66), low);
+    let direct = solar * tint * power;
+    let bounce = mix(vec3<f32>(0.080, 0.151, 0.34), vec3<f32>(0.038, 0.080, 0.190), low);
+    let horizon = mix(vec3<f32>(0.41, 0.60, 0.92), vec3<f32>(0.77, 0.53, 0.43), low * smoothstep(-0.5, 0.96, mu));
+    let mist = smoothstep(0.00012, 0.00074, u_atmo.weather_params.z);
+    let air = mix(horizon * (0.54 * day + 0.012), airlight(rd, sun, 1.0), 0.28 + 0.72 * mist);
+    let phase = 0.5 + 0.30 * phase_lobe(mu, 0.61) + 0.19 * phase_lobe(mu, -0.32)
+        + 0.065 * min(40.0, phase_lobe(mu, 0.90));
+    let haze = clamp(u_atmo.weather_params.z * mix(0.52, 1.0, mist), 0.000027, 0.0016);
+    // Deep in a cloud, multiply scattered daylight is nearly neutral.
+    // The sky-facing hemisphere still receives more light than the ground.
+    let skylight = 0.58 + 0.73 * smoothstep(-0.85, 0.87, rd.z) + 0.23 * mu;
+    let interior = (vec3<f32>(0.110, 0.133, 0.178) + direct * 0.073) * skylight * day;
+    return Illumination(sun, direct, bounce, interior, air, phase, day, haze);
 }
+
+fn cloud_radiance(light: Illumination, tau: f32, m: vec4<f32>, p: vec3<f32>, distance: f32) -> vec4<f32> {
+    let h = m.y;
+    let storm = m.w * (1.0 - smoothstep(0.38, 0.94, h));
+    let energy = 1.0 - 0.54 * storm;
+    // Suppress the leading edge of very thin samples, while retaining
+    // the forward-scattered rim when looking towards the sun.
+    let powder = 1.0 - exp(-m.x * 123.0);
+    let rim = smoothstep(1.1, 5.0, light.phase);
+    let single = 1.78 * exp(-1.86 * tau) * light.phase * mix(0.18 + 0.92 * powder, 1.0, rim);
+    let direct = light.direct * (single + 0.27 * exp(-tau * 0.71) + 0.086 * exp(-tau * 0.24));
+    // Ambient light penetrates more deeply than the direct beam. Thick
+    // pockets are lit mostly by the sky above them.
+    var sky_access = 0.50 + 0.50 * exp(-tau * 0.21);
+    // On the dark side of a nearby billow a short upward probe resolves
+    // skylight in recesses hidden from the direct sun. Fade it out with
+    // distance as the relief becomes smaller than the ray spacing.
+    let falloff = mix(1.0, 3.8, m.w);
+    let occlusion = smoothstep(1.0, 3.0, tau) * (1.0 - smoothstep(4600.0, 11000.0, distance / falloff));
+    if (u_atmo.cam_vel_and_quality.w > 0.5 && occlusion > 0.0) {
+        let overhead = volume_sample(p + vec3<f32>(0.0, 0.0, 78.0 * falloff), distance, true).x;
+        let diffuse = exp(-105.0 * falloff * overhead);
+        sky_access *= mix(1.0, 0.58 + (0.91 + 1.25 * m.w) * diffuse, occlusion);
+    }
+    let up = (0.33 + 1.17 * h + 0.44 * storm) * sky_access;
+    var ambient = light.bounce * up * light.daylight;
+    let inside = smoothstep(5.0, 14.0, tau) * (1.0 - smoothstep(95.0, 650.0, distance));
+    if (inside > 0.0) {
+        // The bulk extinction saturates inside dense cores. Resolve the last
+        // few tens of metres of diffuse light through wind-advected wisps.
+        let q = cloud_world(p - vec3<f32>(transport_en() * u_atmo.observer_and_time.z, 0.0));
+        let wisp = textureSampleLevel(detail_3d, repeat_sampler, q / 512.0, 0.0);
+        let fill = dot(wisp.rgb - vec3<f32>(0.48), vec3<f32>(1.04, 0.52, 0.28));
+        let access = (0.52 + 0.94 * h) * clamp(1.0 - fill, 0.48, 1.58);
+        ambient = mix(ambient, light.interior * access, inside);
+    }
+    let diffuse = ambient + vec3<f32>(0.004, 0.007, 0.015) * (1.0 + 2.0 * u_atmo.moon_dir_and_vis.w);
+    let flash = m.z + 0.5 * u_atmo.wind_and_post.z;
+    let source = (direct + diffuse) * energy;
+    // Only the segment inside the lower atmosphere contributes appreciable
+    // haze. From the stratosphere cloud tops should stay sharply illuminated.
+    let alt = u_atmo.observer_and_time.x;
+    let column = min(1.0, 7600.0 / max(alt, 1.0));
+    let fade = exp(-light.haze * distance * column * (1.0 - 0.38 * smoothstep(2400.0, 7800.0, alt)));
+    return vec4<f32>(mix(light.air * (1.0 - 0.51 * storm), source, fade), flash * fade);
+}
+
+// Opacity-weighted distance in metres is the depth of the radiance
+// we actually accumulated, even for a broken deck over foreground terrain.
+struct CloudRay {
+    color: vec4<f32>,
+    distance_m: f32,
+    flash: f32,
+};
+
+// Very thin, wind-stretched ice filaments integrated separately. A high layer
+// must not increase the step length through small cumulus at low altitude.
+fn cirrus(rd: vec3<f32>, end: f32, light: Illumination) -> CloudRay {
+    let clear = CloudRay(vec4<f32>(0.0, 0.0, 0.0, 1.0), 0.0, 0.0);
+    if (u_atmo.weather_params.x <= 0.0) { return clear; }
+    let range = shell_range(rd.z, u_atmo.field.state.z, u_atmo.field.state.w);
+    if (range.x > end || range.y <= range.x) { return clear; }
+    let t = mix(range.x, min(range.y, end), 0.45);
+    let q = cloud_world(rd * t - vec3<f32>(transport_en() * u_atmo.observer_and_time.z * 2.1, 0.0));
+    // Integral lattice transforms preserve continuity across origin wraps.
+    // Low frequency wind shear bows the fine ice threads without creating a
+    // second ridged ceiling at the horizon.
+    let broad = cloud_noise(q / 32768.0);
+    let warp = cloud_noise(q.zxy / 16384.0);
+    let uvw = vec3<f32>(q.x + q.z, q.y - q.x + q.z, q.z - q.y) / 65536.0;
+    let bend = (broad.r - 0.32) * 0.125 + (warp.r - 0.32) * 0.041;
+    let streak = vec3<f32>(uvw.x * 2.0, uvw.y * 6.0 + bend, uvw.z);
+    let wisps = cloud_noise(streak);
+    let shear = streak + vec3<f32>(0.0, 0.022 * (wisps.b - 0.48), 0.0);
+    let thread = textureSampleLevel(detail_3d, repeat_sampler, shear * vec3<f32>(2.0, 8.0, 1.0), 0.0);
+    let density = 0.41 * broad.r + 0.29 * wisps.r + 0.09 * wisps.g + 0.12 * thread.r + 0.09 * thread.a;
+    let cov = u_atmo.weather_params.x;
+    let weight = smoothstep(0.41 - cov * 0.14, 0.71 - cov * 0.14, density);
+    let path = smoothstep(0.0, 450.0, min(range.y, end) - range.x);
+    let alpha = 0.19 * path * weight * cov * (1.0 - smoothstep(19000.0, 62000.0, t));
+    let source = light.air + light.direct * (0.53 + 0.10 * min(light.phase, 4.0));
+    return CloudRay(vec4<f32>(source * alpha, 1.0 - alpha), t, 0.0);
+}
+
+fn march(rd: vec3<f32>, span: vec2<f32>, jitter: f32, light: Illumination, ice: CloudRay) -> CloudRay {
+    let length_m = span.y - span.x;
+    let high = u_atmo.cam_vel_and_quality.w > 0.5;
+    let count = u32(clamp(35.0 + sqrt(length_m * 0.060), 32.0, 96.0) * select(0.56, 1.0, high));
+    // Ray intervals starting in a cloud can run nearly to the horizon.
+    // Keep the first sample within one extinction length of the observer.
+    let stretch = mix(0.33, 0.91, smoothstep(2000.0, 22000.0, length_m));
+    let near = 1.0 - smoothstep(75.0, 750.0, span.x);
+    let bias = max(stretch, near * (1.0 - 14.0 * f32(count) / length_m));
+    var t = span.x;
+    var trans = 1.0;
+    var radiance = vec3<f32>(0.0);
+    var moment = 0.0;
+    var flash = 0.0;
+    var ice_pending = ice.color.a < 1.0;
+    for (var i = 0u; i < count; i++) {
+        let u = f32(i + 1u) / f32(count);
+        let next_t = span.x + length_m * mix(u, u*u, bias);
+        let dist = mix(t, next_t, jitter);
+        // Composite ice in distance order, including when the eye starts
+        // inside the anvil and a cirrus layer intersects the same interval.
+        if (ice_pending && ice.distance_m < dist) {
+            moment += trans * (1.0 - ice.color.a) * ice.distance_m;
+            radiance += trans * ice.color.rgb;
+            trans *= ice.color.a;
+            ice_pending = false;
+        }
+        let p = rd * dist;
+        let m = volume_sample(p, dist, true);
+        if (m.x > 0.000002) {
+            let tau = light_depth(p, light.sun, dist, fract(jitter + f32(i) * 0.381966));
+            let source = cloud_radiance(light, tau, m, p, dist);
+            let segment = exp(-m.x * (next_t - t));
+            let weight = trans * (1.0 - segment);
+            moment += weight * dist;
+            radiance += weight * source.rgb;
+            flash += weight * source.a;
+            trans *= segment;
+            if (trans < 0.008) {
+                // The remaining light is negligible except for the solar
+                // disc, which would shine through an otherwise opaque core.
+                trans = 0.0;
+                break;
+            }
+        }
+        t = next_t;
+    }
+    if (ice_pending) {
+        moment += trans * (1.0 - ice.color.a) * ice.distance_m;
+        radiance += trans * ice.color.rgb;
+        trans *= ice.color.a;
+    }
+    return CloudRay(vec4<f32>(radiance, trans), moment / max(1.0 - trans, 1e-5), flash);
+}
+
+fn trace_clouds(in: FullscreenOut) -> CloudRay {
+    let clear = CloudRay(vec4<f32>(0.0, 0.0, 0.0, 1.0), 0.0, 0.0);
+    let rd = normalize(world_from_uv_depth(in.uv, 1.0));
+    let dt = textureSampleLevel(terrain_depth_tex, depth_sampler, in.uv, 0.0).r;
+    let ds = textureSampleLevel(scene_depth_tex, depth_sampler, in.uv, 0.0).r;
+    let depth = max(dt, ds);
+    var end = max(155000.0, u_atmo.observer_and_time.x * 1.5);
+    if (depth > 0.0) {
+        end = min(end, length(world_from_uv_depth(in.uv, depth)));
+        if (end < 6.0) { return clear; }
+    }
+    let light = lighting(rd);
+    let ice = cirrus(rd, end, light);
+    let horizon = max(92000.0, u_atmo.observer_and_time.x * 1.45);
+    var path = volume_range(rd, min(end, horizon));
+    if (path.count == 0u) { return ice; }
+    let ign = fract(52.9829189 * fract(dot(in.clip.xy, vec2<f32>(0.06711056, 0.00583715))));
+    let jitter = fract(ign + u_atmo.field.origin.w * 0.61803399);
+    var integral = vec4<f32>(0.0, 0.0, 0.0, 1.0);
+    var moment = 0.0;
+    var flash = 0.0;
+    var cirrus_layer = ice;
+    var i = 0u;
+    while (i < path.count) {
+        var span = path.ranges[i];
+        i += 1u;
+        // Merge overlapping volumes. Optical density already combines all
+        // contributors at a sample, so each metre must be integrated once.
+        while (i < path.count && path.ranges[i].x <= span.y) {
+            span.y = max(span.y, path.ranges[i].y);
+            i += 1u;
+        }
+        let with_ice = i == path.count || cirrus_layer.distance_m <= span.y;
+        var layer = clear;
+        if (with_ice) { layer = cirrus_layer; cirrus_layer = clear; }
+        let part = march(rd, span, jitter, light, layer);
+        moment += integral.a * (1.0 - part.color.a) * part.distance_m;
+        flash += integral.a * part.flash;
+        integral = vec4<f32>(integral.rgb + integral.a * part.color.rgb, integral.a * part.color.a);
+        if (integral.a < 0.008) { break; }
+    }
+    return CloudRay(integral, moment / max(1.0 - integral.a, 1e-5), flash);
+}
+
+// A flash lasts only a few frames. Store its integrated light alongside
+// the cloud depth so the history contains only persistent illumination.
+struct CloudOutput {
+    @location(0) color: vec4<f32>,
+    @location(1) depth_flash: vec2<f32>,
+};
 
 @fragment
-fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
-    if (u_atmo.viewport_and_flags.w < 0.5) {
-        return vec4<f32>(0.0, 0.0, 0.0, 1.0);
-    }
-    let cover = u_atmo.cloud_params.x;
-    let cirrus = u_atmo.weather_params.x;
-    if (cover <= 0.01 && cirrus <= 0.01) {
-        return vec4<f32>(0.0, 0.0, 0.0, 1.0);
-    }
-
-    let d_terrain = textureSampleLevel(terrain_depth_tex, depth_sampler, in.uv, 0.0).r;
-    let d_scene = textureSampleLevel(scene_depth_tex, depth_sampler, in.uv, 0.0).r;
-    let depth = max(d_terrain, d_scene);
-    var scene_dist_m = 250000.0;
-    var rd = vec3<f32>(0.0, 0.0, 1.0);
-    if (depth > 1e-7) {
-        let p = world_from_uv_depth(in.uv, depth);
-        scene_dist_m = length(p);
-        rd = p / max(scene_dist_m, 1e-4);
-    } else {
-        rd = normalize(world_from_uv_depth(in.uv, 0.0));
-    }
-
-    let r_planet = max(u_atmo.observer_and_time.y, 100000.0);
-    let h_obs = u_atmo.observer_and_time.x;
-    let sun_dir = normalize(u_atmo.sun_dir_and_vis.xyz);
-    let rg_km = r_planet * 0.001;
-    let h_km = max(h_obs * 0.001, 0.001);
-    let w_rad = u_atmo.wind_and_post.y;
-    let wind_shift = -vec2<f32>(-sin(w_rad), -cos(w_rad)) * (u_atmo.wind_and_post.x * u_atmo.observer_and_time.z);
-
-    let r_cloud_mid_km = rg_km + 0.5 * (u_atmo.cloud_params.y + u_atmo.cloud_params.z) * 0.001;
-    let sun_tr = sample_transmittance(r_cloud_mid_km, max(sun_dir.z, -0.04), rg_km);
-    let sky_top = sample_skyview(vec3<f32>(0.0, 0.0, 1.0), sun_dir, h_km, rg_km);
-    let sky_hor = sample_skyview(rd, sun_dir, h_km, rg_km);
-    let cirrus_res = cirrus_contribution(rd, sun_dir, r_planet, h_obs, scene_dist_m, wind_shift, sun_tr, sky_top);
-
-    var scatter_rgb = cirrus_res.rgb;
-    var tr = cirrus_res.a;
-
-    if (cover > 0.01) {
-        let base_m = u_atmo.cloud_params.y;
-        let top_m = u_atmo.cloud_params.z;
-        let r_cur = r_planet + h_obs;
-        let r_in = r_planet + base_m;
-        let r_out = r_planet + top_m;
-        let hit_in = ray_shell(r_cur, rd.z, r_planet, base_m);
-        let hit_out = ray_shell(r_cur, rd.z, r_planet, top_m);
-        let hit_g = ray_shell(r_cur, rd.z, r_planet, 0.0);
-
-        var t_start = 0.0;
-        var t_end = 0.0;
-        if (r_cur < r_in) {
-            if (hit_g.x <= 0.0 || hit_in.y < hit_g.x) {
-                t_start = max(hit_in.y, 0.0);
-                t_end = hit_out.y;
-            }
-        } else if (r_cur <= r_out) {
-            t_start = 0.0;
-            t_end = select(hit_out.y, min(hit_out.y, hit_in.x), hit_in.x > 0.0);
-        } else if (hit_out.x > 0.0) {
-            t_start = hit_out.x;
-            t_end = select(hit_out.y, hit_in.x, hit_in.x > 0.0);
-        }
-
-        let overcast = smoothstep(0.50, 0.92, cover);
-        let in_cloud = in_cloud_factor(h_obs);
-        if (r_cur >= r_in - 30.0 && r_cur <= r_out + 20.0 && cover > 0.60) {
-            t_start = max(t_start, 1.5);
-            t_end = min(t_end, t_start + mix(14000.0, 2800.0, in_cloud));
-        } else {
-            t_end = min(t_end, min(scene_dist_m, t_start + mix(28000.0, 62000.0, overcast)));
-        }
-        t_end = min(t_end, min(scene_dist_m, 110000.0));
-        if (t_end > t_start + 10.0) {
-            let max_steps = select(48u, 72u, u_atmo.cam_vel_and_quality.w > 0.5);
-            let span = t_end - t_start;
-            let px = floor(in.uv * u_atmo.viewport_and_flags.xy * 0.5);
-            let seed_p = px + vec2<f32>(fract(u_atmo.observer_and_time.z * 7.13) * 37.0, 11.7);
-            let jitter = fract(sin(dot(seed_p, vec2<f32>(12.9898, 78.233))) * 43758.5453);
-            let cos_theta = dot(rd, sun_dir);
-            let sun_vis = u_atmo.sun_dir_and_vis.w * smoothstep(-0.05, 0.04, sun_dir.z);
-            let ground_bounce = vec3<f32>(0.18, 0.17, 0.15) * max(sun_dir.z, 0.0) * sun_tr * (1.0 - overcast * 0.72);
-            let daylight = clamp(u_atmo.observer_and_time.w, 0.08, 1.0);
-            let storm_precip = smoothstep(0.25, 0.95, u_atmo.weather_params.w);
-            let storm_base = mix(vec3<f32>(0.075, 0.086, 0.105), vec3<f32>(0.024, 0.030, 0.042), storm_precip) * daylight;
-            let storm_top = mix(vec3<f32>(0.24, 0.26, 0.30), vec3<f32>(0.11, 0.13, 0.16), storm_precip) * daylight;
-            let storm_horizon = mix(vec3<f32>(0.115, 0.130, 0.152), vec3<f32>(0.042, 0.052, 0.068), storm_precip) * daylight;
-            let h_in_frac = clamp((h_obs - base_m) / max(top_m - base_m, 100.0), 0.0, 1.0);
-            let imc_col = mix(vec3<f32>(0.23, 0.25, 0.28), vec3<f32>(0.095, 0.110, 0.135), storm_precip)
-                * daylight * mix(0.84, 1.15, h_in_frac);
-
-            var cloud_rgb = vec3<f32>(0.0);
-            var cloud_tr = 1.0;
-            var first_hit_m = t_start;
-            var hit_recorded = false;
-
-            for (var i = 0u; i < max_steps; i++) {
-                if (cloud_tr < 0.015) {
-                    break;
-                }
-                let u0 = (f32(i) + jitter) / f32(max_steps);
-                let u1 = (f32(i) + 1.0 + jitter) / f32(max_steps);
-                let w0 = mix(u0, u0 * u0, 0.35);
-                let w1 = mix(u1, u1 * u1, 0.35);
-                let t = t_start + span * 0.5 * (w0 + w1);
-                let step_m = max(span * (w1 - w0), 10.0);
-                let p = rd * t;
-                let ds = sample_density(p, r_planet, h_obs, base_m, top_m, wind_shift, true);
-                let density = ds.x;
-                if (density > 0.0004) {
-                    if (!hit_recorded) {
-                        first_hit_m = t;
-                        hit_recorded = true;
-                    }
-                    let h_frac = ds.y;
-                    let light_od = light_cone_march(p, sun_dir, r_planet, h_obs, base_m, top_m, wind_shift);
-                    var ms = 0.0;
-                    var atten = 1.0;
-                    var contrib = 1.0;
-                    var ecc = 1.0;
-                    for (var oct = 0u; oct < 4u; oct++) {
-                        ms += contrib * exp(-light_od * atten) * dual_hg(cos_theta, 0.76 * ecc, -0.26 * ecc);
-                        atten *= 0.48;
-                        contrib *= 0.50;
-                        ecc *= 0.55;
-                    }
-                    let powder = 1.0 - 0.52 * exp(-density * step_m * 0.065);
-                    let direct_sun = sun_tr * (sun_vis * mix(3.4, 0.18, overcast) * ms * powder);
-                    let amb_day = mix(sky_hor * 0.42 + ground_bounce, sky_top * 0.85, h_frac) * (0.34 + 0.66 * h_frac);
-                    let w_col = textureSampleLevel(
-                        weather_2d,
-                        repeat_sampler,
-                        (u_atmo.cam_vel_and_quality.xy + p.xy) / cloud_domain_m(),
-                        0.0,
-                    ).b;
-                    let core_dark = mix(1.0, 0.58, w_col * storm_precip);
-                    let amb_storm = mix(storm_base * core_dark, storm_top, smoothstep(0.08, 0.85, h_frac));
-                    let amb = mix(amb_day, mix(amb_storm, imc_col, in_cloud * 0.65), overcast);
-                    let lightning = storm_lightning(p, density, h_frac);
-                    let step_tr = exp(-density * step_m);
-                    let lum = direct_sun + amb + lightning;
-                    let dist_haze = smoothstep(32000.0, 102000.0, t);
-                    let haze_col = mix(sky_hor, storm_horizon, overcast);
-                    let lum_hazed = mix(lum, haze_col, dist_haze * 0.55);
-                    cloud_rgb += cloud_tr * lum_hazed * (1.0 - step_tr);
-                    cloud_tr *= step_tr;
-                }
-            }
-            let far_fade = smoothstep(85000.0, 108000.0, t_start) * (1.0 - in_cloud);
-            cloud_rgb *= (1.0 - far_fade);
-            cloud_tr = mix(cloud_tr, 1.0, far_fade);
-            let horizon_ext_km = max(u_atmo.weather_params.z * 1000.0, 0.0)
-                + clamp(u_atmo.weather_params.w, 0.0, 1.0) * 0.38;
-            let storm_veil = (1.0 - exp(-horizon_ext_km * (first_hit_m * 0.001) * 0.90))
-                * overcast * (1.0 - in_cloud);
-            cloud_rgb = mix(cloud_rgb, storm_horizon * (1.0 - cloud_tr), storm_veil);
-            if (in_cloud > 0.05) {
-                let target_opa = in_cloud * 0.96;
-                let blend_w = clamp(in_cloud * 0.36, 0.0, 0.36);
-                cloud_rgb = mix(cloud_rgb, imc_col * (1.0 - cloud_tr), blend_w);
-                cloud_tr = min(cloud_tr, 1.0 - target_opa);
-            }
-            // Composite cumulus deck over background cirrus: cloud + tr_cloud * cirrus.
-            scatter_rgb = cloud_rgb + cloud_tr * cirrus_res.rgb;
-            tr = cloud_tr * cirrus_res.a;
-        }
-    }
-    return vec4<f32>(max(scatter_rgb, vec3<f32>(0.0)), clamp(tr, 0.0, 1.0));
+fn fs_main(in: FullscreenOut) -> CloudOutput {
+    let ray = trace_clouds(in);
+    let distance_km = min(65504.0, ray.distance_m * 0.001);
+    return CloudOutput(ray.color, vec2<f32>(distance_km, ray.flash));
 }

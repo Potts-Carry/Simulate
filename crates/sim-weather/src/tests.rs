@@ -215,17 +215,61 @@ fn hurricane_eye_and_eyewall_pressure_and_winds_match_profile() {
         .unwrap();
     assert!(eye.weather.sea_level_pressure_pa < 96_000.0);
     assert!(eyewall.wind_ned_m_s.length() > eye.wind_ned_m_s.length() + 25.0);
-    let _ = TropicalCyclone {
-        eye_lat_lon: [0.0, 0.0],
+}
+
+fn test_cyclone(northern: bool) -> TropicalCyclone {
+    TropicalCyclone {
+        eye_lat_lon: [if northern { 20.0 } else { -20.0 }, 179.95],
         reference_utc_s: 0.0,
         motion_ned_m_s: [0.0; 3],
-        radius_max_wind_m: 1.0,
-        outer_radius_m: 2.0,
-        pressure_drop_pa: 0.0,
-        peak_wind_m_s: 0.0,
-        holland_b: 1.5,
-        northern_hemisphere: true,
-    };
+        radius_max_wind_m: 22_000.0,
+        outer_radius_m: 120_000.0,
+        pressure_drop_pa: 5_800.0,
+        peak_wind_m_s: 52.0,
+        holland_b: 1.65,
+        northern_hemisphere: northern,
+    }
+}
+
+#[test]
+fn cyclone_wind_circulates_counterclockwise_in_the_north_and_clockwise_in_the_south() {
+    for north in [true, false] {
+        let cyclone = test_cyclone(north);
+        let [lat, lon] = cyclone.eye_lat_lon;
+        let dlat = cyclone.radius_max_wind_m / 111_320.0;
+        let dlon = dlat / lat.to_radians().cos();
+        let storms = [WeatherPhenomenon::TropicalCyclone(cyclone)];
+        let wind = |lat, lon| {
+            crate::storms::evaluate_phenomena(
+                &storms,
+                &Geodetic::from_degrees(lat, lon, 100.0),
+                UtcTime::from_unix_seconds(0.0),
+                290.0,
+            )
+            .wind_ned_m_s
+        };
+        let sign = if north { 1.0 } else { -1.0 };
+        assert!(wind(lat, lon + dlon - 360.0).x * sign > 48.0);
+        assert!(wind(lat, lon - dlon).x * sign < -48.0);
+        assert!(wind(lat + dlat, lon).y * sign < -48.0);
+        assert!(wind(lat - dlat, lon).y * sign > 48.0);
+    }
+}
+
+#[test]
+fn cyclone_offset_stays_local_as_the_moving_eye_crosses_the_antimeridian() {
+    let mut tc = test_cyclone(true);
+    tc.motion_ned_m_s = [2.0, 10.0, 0.0];
+    let pos = Geodetic::from_degrees(20.0, -179.95, 0.0);
+    let start = UtcTime::from_unix_seconds(0.0);
+    let dx = 0.1 * 111_320.0 * 20_f64.to_radians().cos();
+    let (n, e) = tc.offset_ne_m(&pos, start);
+    assert!(n.abs() < 1e-6 && (e - dx).abs() < 1e-6);
+    let (n, e) = tc.offset_ne_m(&pos, UtcTime::from_unix_seconds(1200.0));
+    assert!((n + 2_400.0).abs() < 1e-6 && (e - dx + 12_000.0).abs() < 1e-6);
+    tc.eye_lat_lon = [20.0, -179.95];
+    let west = Geodetic::from_degrees(20.0, 179.95, 0.0);
+    assert!((tc.offset_ne_m(&west, start).1 + dx).abs() < 1e-6);
 }
 
 #[test]
@@ -267,6 +311,26 @@ fn thermals_orographic_waves_and_planetary_worlds_work() {
     let titan = WeatherWorld::titan_baseline();
     let titan_sample = titan.sample_air(&pos, utc).unwrap();
     assert!(titan_sample.pressure_pa > 120_000.0 && titan_sample.temperature_k < 105.0);
+}
+
+#[test]
+fn manual_clear_column_preserves_temperature_and_metar_calendar() -> Result<(), crate::WeatherError>
+{
+    let utc = UtcTime::from_unix_seconds(1_709_251_199.75); // 2024-02-29 23:59:59.75Z
+    let p = Geodetic::from_degrees(45.0, -75.0, 0.0);
+    let params = CustomWeatherParams {
+        surface_temp_c: 9.0,
+        cloud_coverage: 0.0,
+        ..CustomWeatherParams::default()
+    };
+    let world = WeatherWorld::from_custom(&params, &p, utc);
+    assert!((world.sample_air(&p, utc)?.temperature_k - 282.15).abs() < 0.01);
+    assert!(world.sample_layers(&p, utc).is_empty());
+    let feb = synthesize_metar(&world, "TEST", &p, utc)?;
+    assert!(feb.starts_with("TEST 292359Z ") && feb.contains(" CLR "));
+    let mar = synthesize_metar(&world, "TEST", &p, utc.advanced_by(0.5))?;
+    assert!(mar.starts_with("TEST 010000Z "));
+    Ok(())
 }
 
 #[test]
@@ -398,4 +462,29 @@ fn taf_fallback_and_advected_storm_cell_assimilate_without_slp_double_count() {
         s_live.pressure_pa,
         s_live.weather.sea_level_pressure_pa
     );
+}
+
+#[test]
+fn lightning_has_bounded_pulses_at_the_cell_rate() {
+    let mut events = 0;
+    let mut illuminated = 0;
+    let mut prev = false;
+    for i in 0..6_000 {
+        let t = UtcTime::from_unix_seconds(1_780_000_000.0 + f64::from(i) * 0.01);
+        let flash = WeatherWorld::lightning_pulse(28.0, t);
+        assert!((0.0..=1.0).contains(&flash));
+        assert_eq!(0.0, WeatherWorld::lightning_pulse(0.0, t));
+        if flash > 0.70 && !prev {
+            events += 1;
+        }
+        prev = flash > 0.70;
+        if flash > 0.0 {
+            illuminated += 1;
+        }
+    }
+    assert!(
+        (26..=30).contains(&events),
+        "strikes in one minute {events}"
+    );
+    assert!(illuminated < 600);
 }

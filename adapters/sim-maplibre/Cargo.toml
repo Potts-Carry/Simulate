@@ -13,6 +13,7 @@ async-trait = { workspace = true }
 bytemuck = { workspace = true }
 cgmath = { workspace = true }
 draco-core = { workspace = true }
+earcut = { workspace = true }
 flightbag = { workspace = true }
 glam = { workspace = true }
 image = { workspace = true }
@@ -32,6 +33,7 @@ flightdeck-map = { workspace = true }
 sim-core = { workspace = true }
 sim-geo = { workspace = true }
 sim-indicate = { workspace = true }
+sim-navdata = { workspace = true }
 sim-p38g = { workspace = true }
 sim-pack = { workspace = true }
 sim-render = { workspace = true }

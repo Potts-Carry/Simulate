@@ -3,6 +3,8 @@
 
 use wgpu::util::DeviceExt;
 
+use super::RegionalWeatherMap;
+
 pub(super) const BASE_NOISE_SIZE: u32 = 64;
 pub(super) const DETAIL_NOISE_SIZE: u32 = 32;
 pub(super) const WEATHER_TEX_SIZE: u32 = 256;
@@ -71,6 +73,29 @@ impl CloudNoiseTextures {
             weather_2d,
             weather_2d_view,
         }
+    }
+
+    /// Generations are local to a region. Two rigs, or switching through
+    /// clear weather, can yield the same revision for different cloud maps.
+    pub(super) fn sync_weather(
+        &self,
+        queue: &wgpu::Queue,
+        current: Option<&RegionalWeatherMap>,
+        uploaded: &mut Option<RegionalWeatherMap>,
+    ) -> bool {
+        match (current, uploaded.as_ref()) {
+            (Some(map), Some(old))
+                if map.generation == old.generation
+                    && std::sync::Arc::ptr_eq(&map.rgba8_256, &old.rgba8_256) =>
+            {
+                return false;
+            }
+            (Some(map), _) => self.upload_weather_2d(queue, &map.rgba8_256),
+            (None, Some(_)) => self.reset_default_weather_2d(queue),
+            (None, None) => return false,
+        }
+        *uploaded = current.cloned();
+        true
     }
 
     /// Uploads a custom `256x256` RGBA8 regional weather/NEXRAD texture to `weather_2d`.
@@ -143,8 +168,9 @@ fn hash3(x: i32, y: i32, z: i32, period: i32, seed: u32) -> (f32, f32, f32) {
     let mut h = px
         .wrapping_mul(374_761_393)
         .wrapping_add(py.wrapping_mul(668_265_263))
-        .wrapping_add(pz.wrapping_mul(2_147_483_647))
+        .wrapping_add(pz.wrapping_mul(2_246_822_519))
         ^ seed;
+    h = (h ^ (h >> 16)).wrapping_mul(0x7feb_352d);
     h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
     let a = ((h ^ (h >> 16)) & 0xffff) as f32 / 65535.0;
     h = h.wrapping_mul(2_246_822_519);

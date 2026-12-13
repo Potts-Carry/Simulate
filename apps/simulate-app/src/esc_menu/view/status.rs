@@ -117,7 +117,9 @@ pub struct WeatherStatus {
     pub preset: WeatherPreset,
     /// Whether time-varying fronts, squalls, and storm advection advance with UTC.
     pub dynamic_evolution: bool,
-    /// Synthesized ICAO METAR for the nearest field/position.
+    /// Station and observation time, or the reason simulated weather is in use.
+    pub live_status: Option<String>,
+    /// Station METAR for live weather or synthesized ICAO report for local weather.
     pub metar: String,
     /// Local outside air temperature, °C.
     pub oat_c: f64,
@@ -177,6 +179,7 @@ impl Default for WeatherStatus {
     fn default() -> Self {
         Self {
             preset: WeatherPreset::ClearIsa,
+            live_status: None,
             dynamic_evolution: true,
             metar: "KDOV 000000Z 00000KT 10SM CLR 15/M05 A2992 Q1013".to_owned(),
             oat_c: 15.0,

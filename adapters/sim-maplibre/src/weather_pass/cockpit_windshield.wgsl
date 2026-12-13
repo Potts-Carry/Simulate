@@ -112,6 +112,8 @@ fn analytical_drop_layer(
     time_s: f32,
     skew_dir: vec2<f32>,
 ) -> vec4<f32> {
+    // WebGPU requires derivatives before the per-droplet early returns.
+    let px_cell = clamp(length(fwidth(p)) * grid * 1.10, 0.012, 0.14);
     let sp = p * grid;
     let id = floor(sp);
     let lv = fract(sp) - vec2<f32>(0.5);
@@ -138,7 +140,6 @@ fn analytical_drop_layer(
     let sag = 1.0 - 0.07 * clamp(d_vec.y / max(rad_range.y, 0.05), -1.0, 1.0);
     let dist = length(d_vec) / (organic * sag);
     let rad = min(mix(rad_range.x, rad_range.y, fract(rnd.x * 11.3)), 0.175);
-    let px_cell = clamp(length(fwidth(p)) * grid * 1.10, 0.012, 0.14);
     let fill = 1.0 - smoothstep(rad - px_cell, rad + px_cell, dist);
     if (fill <= 0.002) {
         return vec4<f32>(0.0);
@@ -171,6 +172,7 @@ fn radial_streak_layer(
     let side_along = dot(p, flow_dir);
 
     let across_c = mix(theta_fan, side_across, on_side);
+    let aa = clamp(max(length(fwidth(across_c)) * lanes * 6.5, 0.10), 0.10, 0.28);
     let along_c = mix(r_fan, side_along, on_side);
     let scroll = speed_regime * 1.9;
     let sp = vec2<f32>(across_c * lanes, along_c * seg_scale - time_s * scroll);
@@ -190,7 +192,6 @@ fn radial_streak_layer(
     let taper = clamp(0.45 + 0.55 * clamp((dy + half_l) / max(2.0 * half_l, 0.1), 0.0, 1.0), 0.28, 1.0);
     let rx = mix(0.095, 0.175, fract(rnd.x * 7.3)) * taper;
     let dist = length(vec2<f32>(dx / rx, dy / half_l));
-    let aa = clamp(max(length(fwidth(across_c)) * lanes * 6.5, 0.10), 0.10, 0.28);
     let fill = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, dist);
     if (fill <= 0.004) {
         return vec4<f32>(0.0);
@@ -312,9 +313,9 @@ fn evaluate_glass_hardware(g_uv: vec2<f32>, time_s: f32) -> GlassState {
         let blade_perp = vec2<f32>(-blade_dir.y, blade_dir.x);
         let proj_along = dot(rel_p, blade_dir);
         let proj_dist = abs(dot(rel_p, blade_perp));
+        let aa_arm = max(fwidth(proj_dist), 0.0014);
         if (proj_along >= 0.06 && proj_along <= WIPER_ARM_LEN_G) {
             let half_w = select(0.0042, 0.0068, proj_along < 0.24);
-            let aa_arm = max(fwidth(proj_dist), 0.0014);
             st.wiper_arm_alpha = 1.0 - smoothstep(half_w - aa_arm, half_w + aa_arm, proj_dist);
         }
     }

@@ -6,7 +6,13 @@ use super::super::gpu::UNIFORM_BYTES;
 
 const DEPTH_RESOLVE_MS_SHADER: &str = include_str!("../depth_resolve_ms.wgsl");
 const DEPTH_RESOLVE_1X_SHADER: &str = include_str!("../depth_resolve_1x.wgsl");
-const SKY_TERRAIN_SHADER: &str = include_str!("../sky_terrain.wgsl");
+const SKY_TERRAIN_SHADER: &str = concat!(
+    include_str!("../uniform.wgsl"),
+    include_str!("../surface.wgsl"),
+    include_str!("../terrain_shadow.wgsl"),
+    include_str!("../sky_terrain.wgsl"),
+    include_str!("../cloud_field.wgsl")
+);
 const BLIT_SRGB_SHADER: &str = include_str!("../blit_srgb.wgsl");
 
 /// Compiled GPU pipelines for `ATMOSPHERE_SKY_PASS` and shared depth resolve.
@@ -216,6 +222,14 @@ fn sky_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
             tex_f(3),
             tex_f(4),
             tex_f(5),
+            wgpu::BindGroupLayoutEntry {
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D3,
+                    multisampled: false,
+                },
+                ..tex_f(10)
+            },
             samp_f(6),
             samp_f(7),
             samp_f(8),
@@ -261,6 +275,24 @@ pub(crate) fn build_fullscreen_pipe(
     format: wgpu::TextureFormat,
     samples: u32,
 ) -> wgpu::RenderPipeline {
+    build_fullscreen_targets(device, label, layout, module, [format], samples)
+}
+
+pub(in super::super) fn build_fullscreen_targets<const N: usize>(
+    device: &wgpu::Device,
+    label: &str,
+    layout: &wgpu::PipelineLayout,
+    module: &wgpu::ShaderModule,
+    formats: [wgpu::TextureFormat; N],
+    samples: u32,
+) -> wgpu::RenderPipeline {
+    let targets = formats.map(|format| {
+        Some(wgpu::ColorTargetState {
+            format,
+            blend: None,
+            write_mask: wgpu::ColorWrites::ALL,
+        })
+    });
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(label),
         layout: Some(layout),
@@ -274,11 +306,7 @@ pub(crate) fn build_fullscreen_pipe(
             module,
             entry_point: Some("fs_main"),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format,
-                blend: None,
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
+            targets: &targets,
         }),
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: None,

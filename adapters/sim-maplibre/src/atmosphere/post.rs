@@ -257,6 +257,13 @@ fn run_final_tonemap(
     pass.draw(0..3, 0..1);
 }
 
+fn texture_entry(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
+    wgpu::BindGroupEntry {
+        binding,
+        resource: wgpu::BindingResource::TextureView(view),
+    }
+}
+
 fn bloom_bg(
     layout: &wgpu::BindGroupLayout,
     device: &wgpu::Device,
@@ -268,10 +275,7 @@ fn bloom_bg(
         label: Some("atmo bloom bg"),
         layout,
         entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(src_view),
-            },
+            texture_entry(0, src_view),
             wgpu::BindGroupEntry {
                 binding: 1,
                 resource: wgpu::BindingResource::Sampler(sampler),
@@ -295,6 +299,13 @@ fn create_combine_bg(
     target: &SlotAtmosphereTargets,
     render_target: &wgpu::TextureView,
 ) -> wgpu::BindGroup {
+    // No cloud pass means no scene-depth resolve this frame. Never use
+    // the last cloudy frame's cockpit silhouette for shafts or rain.
+    let scene_depth = if target.has_clouds() {
+        &target.scene_depth_view
+    } else {
+        &target.terrain_depth_view
+    };
     let cloud_idx = target.history_write_idx % 2;
     let cloud_view = target
         .clouds_history_views
@@ -312,26 +323,11 @@ fn create_combine_bg(
                     size: NonZeroU64::new(UNIFORM_BYTES as u64),
                 }),
             },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::TextureView(render_target),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: wgpu::BindingResource::TextureView(cloud_view),
-            },
-            wgpu::BindGroupEntry {
-                binding: 3,
-                resource: wgpu::BindingResource::TextureView(&target.terrain_depth_view),
-            },
-            wgpu::BindGroupEntry {
-                binding: 4,
-                resource: wgpu::BindingResource::TextureView(&target.scene_depth_view),
-            },
-            wgpu::BindGroupEntry {
-                binding: 5,
-                resource: wgpu::BindingResource::TextureView(&gpu.luts.transmittance_view),
-            },
+            texture_entry(1, render_target),
+            texture_entry(2, cloud_view),
+            texture_entry(3, &target.terrain_depth_view),
+            texture_entry(4, scene_depth),
+            texture_entry(5, &gpu.luts.transmittance_view),
             wgpu::BindGroupEntry {
                 binding: 6,
                 resource: wgpu::BindingResource::Sampler(&gpu.clamp_sampler),
@@ -340,10 +336,14 @@ fn create_combine_bg(
                 binding: 7,
                 resource: wgpu::BindingResource::Sampler(&gpu.depth_sampler),
             },
+            texture_entry(8, &target.scene_pre_water_view),
+            texture_entry(9, &gpu.noise.weather_2d_view),
+            texture_entry(10, &gpu.noise.base_3d_view),
             wgpu::BindGroupEntry {
-                binding: 8,
-                resource: wgpu::BindingResource::TextureView(&target.scene_pre_water_view),
+                binding: 11,
+                resource: wgpu::BindingResource::Sampler(&gpu.repeat_sampler),
             },
+            texture_entry(12, &target.cloud_depth_flash_view),
         ],
     })
 }
@@ -367,14 +367,8 @@ fn create_tonemap_bg(
                     size: NonZeroU64::new(UNIFORM_BYTES as u64),
                 }),
             },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::TextureView(&target.hdr_scene_view),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: wgpu::BindingResource::TextureView(bloom_view),
-            },
+            texture_entry(1, &target.hdr_scene_view),
+            texture_entry(2, bloom_view),
             wgpu::BindGroupEntry {
                 binding: 3,
                 resource: wgpu::BindingResource::Sampler(&gpu.clamp_sampler),

@@ -36,6 +36,17 @@ cargo run --release -p link-replay -- --preset zaragoza --duration-s 60   # nati
 Press `Esc` in the cockpit to open the Flight Hub. There you can pick an
 aircraft, an aerodrome, a scenario, and your controls, and rewind the flight.
 
+Open **Weather** in the Flight Hub to select a preset or turn on **LIVE WX**.
+Live weather uses the nearest recent [Aviation Weather Center METAR](https://aviationweather.gov/data/api/)
+at the simulated aircraft. For a repeatable flight, select **SYNTH AWC/NWP**
+or one of the [weather showcases](book/src/weather-system.md).
+
+```sh
+cargo run -p simulate-app --release -- --live-wx
+cargo run -p simulate-app --release -- --weather-showcase hurricane-eye
+cargo run -p simulate-app --release -- --weather-preset hurricane
+```
+
 ## Workspace
 
 | Package | Path | Role |

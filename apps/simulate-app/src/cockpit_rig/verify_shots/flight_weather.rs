@@ -1,0 +1,315 @@
+//! Matched chase views for checking cloud silhouettes, shadows, coastlines and sun glitter.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use glam::DVec3;
+use sim_geo::{Geodetic, LocalFrame, ecef_to_geodetic};
+use sim_render::{Camera, CameraPose};
+use sim_scenario::OperatorViewportMode;
+use sim_weather::WeatherPreset;
+
+mod scenes;
+
+use super::{ControlInputs, SHOT_SIZE, SimTimeScale, VerifyHarness, poll_gpu};
+use crate::error::AppSimError;
+use crate::sky_rig::SkyRig;
+use crate::weather_rig::{StartupSpawnOverride, StartupWeatherConfig, WeatherShowcaseCase};
+use scenes::VIEWS;
+
+struct View {
+    name: &'static str,
+    location: [f64; 3],
+    heading_deg: f64,
+    depression_deg: f64,
+    sun_deg: [f64; 2],
+    weather: WeatherPreset,
+}
+
+#[test]
+#[ignore = "requires a GPU and real scenery, writes PNGs to SIMULATE_VERIFY_OUT"]
+fn render_flight_weather_scenes() -> Result<(), AppSimError> {
+    let _guard = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_test_writer()
+            .with_ansi(false)
+            .with_env_filter("simulate_app::cockpit_rig::verify_shots=info")
+            .finish(),
+    );
+    let Some(dir) = std::env::var_os("SIMULATE_VERIFY_OUT").map(PathBuf::from) else {
+        return Ok(());
+    };
+    std::fs::create_dir_all(&dir).map_err(|err| AppSimError::Screenshot {
+        detail: err.to_string(),
+    })?;
+    let mut h = VerifyHarness::new()?.ok_or_else(|| AppSimError::Screenshot {
+        detail: "flight weather audit requires a headless GPU".to_owned(),
+    })?;
+    if std::env::var_os("SIMULATE_VERIFY_NO_WATER").is_some()
+        && let Some(maps) = h.rig.maps_mut()
+    {
+        maps.truth_mut().set_water_tilejson_url(None);
+    }
+    h.rig.set_show_instruments(false);
+    h.rig.set_show_conformal_hud(false);
+    h.rig
+        .supervisor_mut()
+        .set_viewport_mode(OperatorViewportMode::Chase);
+    let filter = std::env::var("SIMULATE_VERIFY_SCENES").unwrap_or_default();
+    let names: Vec<_> = filter
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    for name in &names {
+        assert!(
+            VIEWS.iter().any(|v| v.name == *name),
+            "unknown weather scene {name}"
+        );
+    }
+    for view in VIEWS {
+        // The normal audit uses a fixed station response. Request current data explicitly.
+        if (names.is_empty() && view.name == "live")
+            || (!names.is_empty() && !names.contains(&view.name))
+        {
+            continue;
+        }
+        view.draw(&mut h, &dir)?;
+    }
+    h.gpu.check_device()?;
+    Ok(())
+}
+
+fn await_station(h: &mut VerifyHarness) -> Result<(), AppSimError> {
+    let start = Instant::now();
+    loop {
+        h.flight.poll_live_weather();
+        let status = h.flight.weather_status();
+        let label = status.live_status.as_deref().unwrap_or("OFF");
+        if label.starts_with("LIVE WX / ") {
+            tracing::info!("{label} / {}", status.metar);
+            return Ok(());
+        }
+        if !label.starts_with("FETCHING") || start.elapsed() > Duration::from_secs(12) {
+            return Err(AppSimError::Screenshot {
+                detail: format!("live observation required, status {label}"),
+            });
+        }
+        std::thread::sleep(Duration::from_millis(40));
+    }
+}
+
+impl View {
+    fn configure(&self, h: &mut VerifyHarness) -> Result<(), AppSimError> {
+        let [lat, lon, alt] = self.location;
+        let mut cfg = match self.name {
+            "eye" | "eye-sky" | "hurricane-high" | "hurricane-orbit" => {
+                WeatherShowcaseCase::HurricaneEye.config()
+            }
+            "storm" | "anvil" => WeatherShowcaseCase::DistantThunderstorm.config(),
+            _ => StartupWeatherConfig {
+                preset: self.weather,
+                ..StartupWeatherConfig::default()
+            },
+        };
+        // The overhead views move only the camera above the atmosphere.
+        let spawn_alt = alt.min(12_000.0);
+        cfg.spawn = Some(StartupSpawnOverride::Airborne {
+            spawn: Geodetic::from_degrees(lat, lon, spawn_alt),
+            heading_rad: self.heading_deg.to_radians(),
+            field_elev_m: 0.0,
+        });
+        if self.weather == WeatherPreset::Custom {
+            cfg.custom = Some(sim_weather::CustomWeatherParams {
+                wind_speed_kt: if self.name == "surf" { 26.0 } else { 12.0 },
+                wind_dir_deg: 135.0,
+                cloud_coverage: 0.15,
+                visibility_m: 68_000.0,
+                ..sim_weather::CustomWeatherParams::default()
+            });
+        }
+        cfg.live_wx = self.name == "live";
+        h.flight.apply_startup_weather(&cfg)?;
+        if cfg.live_wx {
+            await_station(h)?;
+        } else if self.name == "observed" {
+            h.flight.use_test_observation();
+        }
+        Ok(())
+    }
+
+    fn render(
+        &self,
+        h: &mut VerifyHarness,
+        rig: &mut SkyRig,
+        first: bool,
+    ) -> Result<(), AppSimError> {
+        let (camera, sun) = self.camera_and_sun(h)?;
+        let mut sky = rig.evaluate_for_camera(&h.flight, &camera, 0.0, false);
+        sky.environment.sun.direction_fixed = sun;
+        sky.environment.sun.visible_fraction = 1.0;
+        sky.bodies = None;
+        if self.name == "compact" {
+            sky.atmosphere_quality = sim_maplibre::AtmosphereQuality::Compact;
+        }
+        if first {
+            tracing::info!(
+                "{} {:?} layers={} eye={:?}",
+                self.name,
+                sky.atmosphere,
+                sky.environment.weather.cloud_count,
+                sky.environment.weather.hurricane
+            );
+        }
+        h.rig.invalidate_chart();
+        let _globe = h
+            .rig
+            .prepare_frame(&h.gpu.queue, SHOT_SIZE, &h.flight, &camera, &sky, &[])?;
+        poll_gpu(&h.gpu)
+    }
+
+    fn draw(&self, h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
+        self.configure(h)?;
+        let mut rig = SkyRig::new();
+        let origin = h.flight.display_vehicle_state().position_ecef;
+        let moving = self.name == "motion";
+        let limit = std::env::var("SIMULATE_VERIFY_FRAMES")
+            .ok()
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(240)
+            .clamp(1, 480);
+        let start = Instant::now();
+        let mut quiet = 0_u32;
+        for frame in 0..limit {
+            if moving && frame >= 24 {
+                Self::advance(h)?;
+            }
+            self.render(h, &mut rig, frame == 0)?;
+            h.gpu.check_device()?;
+            if moving && matches!(frame, 23 | 53 | 83) {
+                h.draw_flight_overlay_to_png(&dir.join(format!("motion-{frame}.png")))?;
+            }
+            quiet = if h.rig.maps_need_redraw() {
+                0
+            } else {
+                quiet.saturating_add(1)
+            };
+            let exhausted =
+                frame.wrapping_add(1) == limit || start.elapsed() > Duration::from_secs(30);
+            if (exhausted || (!moving && frame >= 20 && quiet >= 10))
+                && self.scenery_ready(h, exhausted)?
+            {
+                tracing::info!(
+                    "{} captured after {} frames in {:?}",
+                    self.name,
+                    frame.wrapping_add(1),
+                    start.elapsed()
+                );
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(12));
+        }
+        if moving && limit >= 84 {
+            let distance = origin.distance(h.flight.display_vehicle_state().position_ecef);
+            assert!(distance > 50.0, "motion check travelled only {distance} m");
+            tracing::info!("motion travelled {distance:.1} m");
+        }
+        h.draw_flight_overlay_to_png(&dir.join(format!("{}.png", self.name)))?;
+        self.record_sequence(h, &mut rig, dir)
+    }
+
+    fn advance(h: &mut VerifyHarness) -> Result<(), AppSimError> {
+        h.flight
+            .advance_by(1.0 / 30.0, ControlInputs::default(), SimTimeScale::RealTime)?;
+        Ok(())
+    }
+
+    // Start after the same scenery and cloud history warmup as the stills.
+    // One readback per simulation frame keeps the sequence independent of GPU speed.
+    fn record_sequence(
+        &self,
+        h: &mut VerifyHarness,
+        rig: &mut SkyRig,
+        dir: &Path,
+    ) -> Result<(), AppSimError> {
+        let Some(count) = std::env::var_os("SIMULATE_VERIFY_SEQUENCE") else {
+            return Ok(());
+        };
+        let count = count
+            .to_string_lossy()
+            .parse::<u32>()
+            .ok()
+            .filter(|n| (1..=600).contains(n))
+            .ok_or_else(|| AppSimError::Screenshot {
+                detail: "SIMULATE_VERIFY_SEQUENCE must be 1 to 600 frames".to_owned(),
+            })?;
+        for frame in 0..count {
+            Self::advance(h)?;
+            self.render(h, rig, false)?;
+            h.gpu.check_device()?;
+            let name = format!("{}-{frame:04}.png", self.name);
+            h.draw_flight_overlay_to_png(&dir.join(name))?;
+        }
+        tracing::info!("{} recorded {count} frames at 30 Hz", self.name);
+        Ok(())
+    }
+
+    // A cold cache can have zero pending drapes while the global fallback
+    // is the only DEM available. That is not a usable shoreline capture.
+    fn scenery_ready(&self, h: &VerifyHarness, exhausted: bool) -> Result<bool, AppSimError> {
+        let Some(maps) = h.rig.maps() else {
+            return Err(AppSimError::Screenshot {
+                detail: "flight weather audit requires a terrain map".to_owned(),
+            });
+        };
+        let truth = maps.truth();
+        let tiles = truth.drawn_dem_tiles();
+        let levels = tiles.iter().map(|t| t.zoom);
+        let max = levels.clone().max();
+        let pending = truth.otw_pending_drapes();
+        if max.is_none_or(|z| z == 0) || pending > 0 {
+            if !exhausted {
+                return Ok(false);
+            }
+            return Err(AppSimError::Screenshot {
+                detail: format!(
+                    "{} scenery still loading, highest DEM zoom {max:?}, {pending} pending drapes",
+                    self.name
+                ),
+            });
+        }
+        tracing::info!(
+            "{} terrain tiles, levels {:?} to {max:?}, {pending} pending drapes",
+            tiles.len(),
+            levels.min(),
+        );
+        Ok(true)
+    }
+
+    fn camera_and_sun(&self, h: &VerifyHarness) -> Result<(Camera, DVec3), AppSimError> {
+        let position = h.flight.display_vehicle_state().position_ecef;
+        let local = LocalFrame::at(&ecef_to_geodetic(position));
+        let direction = |az: f64, el: f64| {
+            let (sa, ca) = az.to_radians().sin_cos();
+            let (se, ce) = el.to_radians().sin_cos();
+            (local.north() * ca + local.east() * sa) * ce + local.up() * se
+        };
+        let view = direction(self.heading_deg, -self.depression_deg);
+        let [az, el] = self.sun_deg;
+        let sun = direction(self.heading_deg + az, el);
+        let mut camera = h.flight.display_camera(OperatorViewportMode::Chase)?;
+        let [_, _, altitude] = self.location;
+        let eye = if self.name == "anvil" {
+            // The mature core is 38 km ENE. Move the observer downwind into
+            // the anvil, still looking outward with the core behind the eye.
+            position + direction(66.0, 0.0) * 54_000.0 - local.up() * 229.0
+        } else if altitude > 12_000.0 {
+            position + local.up() * (altitude - 12_000.0)
+        } else {
+            position - view * 32.0
+        };
+        camera.pose = CameraPose::looking(eye, view, local.up());
+        camera.fov_y_rad = 52_f64.to_radians();
+        Ok((camera, sun))
+    }
+}

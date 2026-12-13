@@ -1,6 +1,5 @@
 //! Async TileJSON/MVT water transport and visible `z=13` tile selection.
 
-use std::collections::BTreeSet;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::mpsc::{self, Receiver, Sender};
 #[cfg(target_arch = "wasm32")]
@@ -21,7 +20,13 @@ use super::super::{
     triangulate::{DecodedWaterTile, build_water_tile_mesh, earth_radius_m, tile_uv_to_geodetic},
 };
 
-const WATER_RADIUS_M: f64 = 34_000.0;
+/// Bound the z13 working set in tile space. A fixed kilometre cutoff
+/// otherwise exceeds the tile budget and drops *all* water near the poles.
+pub(in crate::water) fn water_radius_m(radius: f64, latitude_deg: f64) -> f64 {
+    let tile_m = std::f64::consts::TAU * radius * latitude_deg.to_radians().cos().abs()
+        / f64::from(1_u32 << WATER_TILE_ZOOM);
+    (8.0 * tile_m).min(34_000.0)
+}
 
 pub(super) struct WaterTilePayload {
     pub(super) x: u32,
@@ -95,9 +100,15 @@ pub(super) fn visible_water_tiles(stamp: &crate::ConformalFrameStamp) -> Vec<(f6
     if !radius.is_finite() || radius <= 0.0 {
         return Vec::new();
     }
-    let cos_lat = stamp.anchor.lat_deg.to_radians().cos().abs().max(0.1);
-    let d_lat_deg = (WATER_RADIUS_M / radius).to_degrees();
-    let d_lon_deg = (WATER_RADIUS_M / (radius * cos_lat)).to_degrees();
+    let extent = water_radius_m(radius, stamp.anchor.lat_deg);
+    let cos_lat = stamp.anchor.lat_deg.to_radians().cos().abs().max(0.01);
+    // Beyond the surface shader's 38 km slant fade even a high
+    // mountain lake is covered by the distant imagery pass.
+    if stamp.anchor.altitude_msl_m > 45_000.0 || stamp.anchor.lat_deg.abs() > 85.051_128 {
+        return Vec::new();
+    }
+    let d_lat_deg = (extent / radius).to_degrees();
+    let d_lon_deg = (extent / (radius * cos_lat)).to_degrees();
     let (tx0, ty1) = slippy_xy(
         stamp.anchor.lat_deg - d_lat_deg,
         stamp.anchor.lon_deg - d_lon_deg,
@@ -126,29 +137,22 @@ pub(super) fn visible_water_tiles(stamp: &crate::ConformalFrameStamp) -> Vec<(f6
     } else {
         n_tiles.saturating_sub(tx0).saturating_add(tx1)
     };
-    if x_span > 26 || y_max.saturating_sub(y_min) > 26 {
-        return Vec::new();
-    }
-
-    let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     for ty in y_min..=y_max {
         for step in 0..=x_span {
             let tx = tx0.wrapping_add(step) % n_tiles;
-            if !seen.insert((tx, ty)) {
-                continue;
-            }
             let center_geo = tile_uv_to_geodetic(WATER_TILE_ZOOM, tx, ty, 0.5, 0.5);
             let center_u = unit_sphere_from_geodetic(&center_geo);
             let delta = (center_u - anchor_u) * radius;
             let e = delta.dot(ae);
             let n = delta.dot(an);
             let dist_sq = e * e + n * n;
-            if dist_sq > WATER_RADIUS_M * WATER_RADIUS_M {
+            if dist_sq > extent * extent {
                 continue;
             }
             let along = e * fwd_horz.x + n * fwd_horz.y;
-            if along < -5_500.0 && dist_sq > 5_500.0 * 5_500.0 {
+            let behind = (stamp.anchor.altitude_msl_m * 1.5).max(5_500.0);
+            if fwd_enu.z > -0.74 && along < -behind {
                 continue;
             }
             out.push((dist_sq, tx, ty));

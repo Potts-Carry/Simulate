@@ -37,7 +37,7 @@ pub fn fetched(
     answer: HttpAnswer,
 ) -> Result<Fetched, NavdataError> {
     match answer.status {
-        200 if no_data(source, &answer.body) => Ok(Fetched::Absent),
+        200 if source.is_no_data(&answer.body) => Ok(Fetched::Absent),
         200 => Ok(Fetched::Tile(answer.body)),
         204 | 404 => Ok(Fetched::Absent),
         status => Err(NavdataError::Transport {
@@ -47,6 +47,11 @@ pub fn fetched(
     }
 }
 
-fn no_data(source: &TileSource, body: &[u8]) -> bool {
-    !source.no_data_bodies.is_empty() && source.no_data_bodies.contains(&Sha256Digest::of(body))
+impl TileSource {
+    /// True when a successful response contains this source's placeholder
+    /// image. Both the flight renderer and package downloads treat it as a gap.
+    #[must_use]
+    pub fn is_no_data(&self, body: &[u8]) -> bool {
+        !self.no_data_bodies.is_empty() && self.no_data_bodies.contains(&Sha256Digest::of(body))
+    }
 }

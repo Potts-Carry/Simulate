@@ -6,7 +6,7 @@
 //! 1. [`OSM_WATER_CUTOUT_PASS`]: clears reversed-Z depth/stencil and stamps sea-level OSM water
 //!    polygons at `+3.50 m` MSL with `stencil = 1` so flat photogrammetry water is
 //!    hardware-depth-rejected while elevated bridges, towers, piers, and ships draw intact (`stencil = 0`).
-//! 2. [`OSM_WATER_SURFACE_PASS`]: draws animated Gerstner/Fresnel/GGX ocean & harbor water
+//! 2. [`OSM_WATER_SURFACE_PASS`]: draws animated wind-driven spectral ocean & harbor water
 //!    driven by live astronomical lighting (`sun`/`moon`/twilight) and [`WaterWeatherParams`].
 
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
@@ -29,6 +29,7 @@ mod manager;
 mod mask;
 mod mvt;
 mod node;
+mod ocean;
 mod spectrum;
 #[cfg(test)]
 mod tests;
@@ -36,6 +37,7 @@ mod triangulate;
 
 pub(crate) use manager::OsmWaterManager;
 pub(crate) use mask::OsmWaterMask;
+pub(crate) use ocean::ocean_mask;
 
 /// Draw-graph node label of the pre-3D-tiles OSM water depth/stencil cutout pass.
 pub const OSM_WATER_CUTOUT_PASS: &str = "osm_water_cutout_pass";
@@ -43,7 +45,13 @@ pub const OSM_WATER_CUTOUT_PASS: &str = "osm_water_cutout_pass";
 /// Draw-graph node label of the PBR animated OSM water surface pass.
 pub const OSM_WATER_SURFACE_PASS: &str = "osm_water_surface_pass";
 
-const SHADER: &str = include_str!("water/water.wgsl");
+const SHADER: &str = concat!(
+    include_str!("atmosphere/uniform.wgsl"),
+    include_str!("atmosphere/cloud_field.wgsl"),
+    include_str!("atmosphere/surface.wgsl"),
+    include_str!("atmosphere/terrain_shadow.wgsl"),
+    include_str!("water/water.wgsl")
+);
 
 /// Clear-air aerial extinction reciprocal (`36 km` visibility scale height).
 const DEFAULT_FOG_EXTINCTION_PER_M: f32 = 1.0 / 36_000.0;
@@ -54,7 +62,7 @@ const DEFAULT_FOG_EXTINCTION_PER_M: f32 = 1.0 / 36_000.0;
 /// flight-condition presets.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WaterWeatherParams {
-    /// Surface wind speed in metres per second (`0.0..=35.0`), scaling Beaufort wave height & foam.
+    /// Surface wind speed in metres per second (`0.0..=100.0`), scaling Beaufort wave height & foam.
     pub wind_speed_m_s: f32,
     /// True meteorological wind-from direction in degrees (`0°` = from North, `90°` = from East).
     pub wind_from_deg: f32,
@@ -100,13 +108,13 @@ impl WaterWeatherParams {
         let safe = |v: f32, fallback: f32| if v.is_finite() { v } else { fallback };
         let def = Self::default();
         Self {
-            wind_speed_m_s: safe(self.wind_speed_m_s, def.wind_speed_m_s).clamp(0.0, 35.0),
+            wind_speed_m_s: safe(self.wind_speed_m_s, def.wind_speed_m_s).clamp(0.0, 100.0),
             wind_from_deg: safe(self.wind_from_deg, def.wind_from_deg).rem_euclid(360.0),
             cloud_cover: safe(self.cloud_cover, def.cloud_cover).clamp(0.0, 1.0),
             chop_scale: safe(self.chop_scale, def.chop_scale).clamp(0.25, 2.5),
             turbidity: safe(self.turbidity, def.turbidity).clamp(0.0, 1.0),
             fog_extinction_per_m: safe(self.fog_extinction_per_m, def.fog_extinction_per_m)
-                .clamp(0.0, 0.01),
+                .clamp(0.0, 0.08),
         }
     }
 }

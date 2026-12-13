@@ -1,6 +1,7 @@
 //! Async OpenFreeMap / OpenMapTiles `water` MVT streaming, LRU caching, and frame tile selection.
 
 mod transport;
+pub(super) use transport::water_radius_m;
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -9,7 +10,11 @@ use tracing::debug;
 
 use crate::SharedMapRuntime;
 
-use super::{OsmWaterMask, SlotWaterFrame, mask::WATER_TILE_ZOOM, triangulate::DecodedWaterTile};
+use super::{
+    OsmWaterMask, SlotWaterFrame,
+    mask::WATER_TILE_ZOOM,
+    triangulate::{DecodedWaterTile, WaterPatch},
+};
 use transport::{
     EventChannel, WaterEvent, parse_tilejson_template, spawn_tile_fetch, spawn_tilejson_fetch,
     visible_water_tiles,
@@ -31,7 +36,8 @@ pub(crate) struct WaterGpuSyncBatch {
 pub(crate) struct DrawnWaterTile {
     pub(crate) gpu_id: u64,
     pub(crate) anchor_geo: Geodetic,
-    pub(crate) sample_geo: Geodetic,
+    pub(crate) patch: WaterPatch,
+    pub(crate) elevation_m: Option<f64>,
 }
 
 enum TileState {
@@ -40,7 +46,7 @@ enum TileState {
         gpu_id: u64,
         gpu_ready: bool,
         anchor_geo: Geodetic,
-        sample_geo: Geodetic,
+        patches: Vec<WaterPatch>,
         last_used_frame: u64,
     },
     Empty {
@@ -139,16 +145,18 @@ impl OsmWaterManager {
                     gpu_id,
                     gpu_ready,
                     anchor_geo,
-                    sample_geo,
+                    patches,
                     last_used_frame,
                 }) => {
                     *last_used_frame = self.frame_counter;
                     if *gpu_ready {
-                        self.drawn.push(DrawnWaterTile {
-                            gpu_id: *gpu_id,
-                            anchor_geo: *anchor_geo,
-                            sample_geo: *sample_geo,
-                        });
+                        self.drawn
+                            .extend(patches.iter().map(|&patch| DrawnWaterTile {
+                                gpu_id: *gpu_id,
+                                anchor_geo: *anchor_geo,
+                                patch,
+                                elevation_m: None,
+                            }));
                     }
                 }
                 Some(TileState::Empty { last_used_frame }) => {
@@ -280,7 +288,7 @@ impl OsmWaterManager {
                         continue;
                     }
                     self.mask.insert_tile(WATER_TILE_ZOOM, x, y, raw_mask);
-                    if let Some(tile) = decoded {
+                    if let Some(mut tile) = decoded {
                         let gpu_id = self.next_gpu_id;
                         self.next_gpu_id = self.next_gpu_id.wrapping_add(1);
                         self.tiles.insert(
@@ -289,7 +297,7 @@ impl OsmWaterManager {
                                 gpu_id,
                                 gpu_ready: false,
                                 anchor_geo: tile.anchor_geo,
-                                sample_geo: tile.sample_geo,
+                                patches: std::mem::take(&mut tile.patches),
                                 last_used_frame: self.frame_counter,
                             },
                         );

@@ -22,6 +22,9 @@ use crate::weather_rig::{
     equipment_for_aircraft,
 };
 
+mod live;
+mod visual;
+
 impl Flight {
     /// Installed cockpit windshield hardware & propulsion layout for the active vehicle.
     #[must_use]

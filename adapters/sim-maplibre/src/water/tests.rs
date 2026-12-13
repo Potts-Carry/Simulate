@@ -3,6 +3,7 @@ use sim_core::{CameraMount, SimInstant, VehicleState};
 use sim_geo::{Geodetic, LocalFrame, geodetic_to_ecef};
 
 mod bridges;
+mod shoreline;
 
 use super::{
     OsmWaterMask, WaterWeatherParams, atmosphere_colors, gpu::WaterPassGpu, mask::WATER_TILE_ZOOM,
@@ -148,6 +149,7 @@ fn mvt_decoder_extracts_permanent_water_and_island_holes_skipping_other_layers()
 #[test]
 fn triangulation_clips_to_tile_preserves_island_hole_and_builds_mask() {
     let poly = super::mvt::WaterPolygon {
+        ocean: true,
         // Extends beyond [0, 4096] tile buffer
         exterior: vec![
             [-128.0, -128.0],
