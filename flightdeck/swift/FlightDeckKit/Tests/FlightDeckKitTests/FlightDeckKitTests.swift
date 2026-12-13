@@ -2927,6 +2927,25 @@ struct FlightDeckKitTests {
         #expect(geoJson.contains("\"closed_notam_point\""))
         #expect(geoJson.contains("\"metar_point\""))
 
+        // Every feature carries the attention item id it was built from (map selection / tap).
+        let collection = try #require(
+            try JSONSerialization.jsonObject(with: Data(geoJson.utf8)) as? [String: Any]
+        )
+        let features = try #require(collection["features"] as? [[String: Any]])
+        #expect(!features.isEmpty)
+        let itemIds = Set(items.map(\.id))
+        for feature in features {
+            let props = try #require(feature["properties"] as? [String: Any])
+            let itemId = try #require(props["item_id"] as? String)
+            #expect(itemIds.contains(itemId))
+        }
+
+        let hiddenTfr = BriefingGeoJsonBuilder.buildGeoJson(
+            items: items,
+            visibleGroups: Set(BriefingFilterGroup.allCases).subtracting([.tfr])
+        )
+        #expect(!hiddenTfr.contains("\"tfr_area\""))
+
         let digest = RuleBasedBriefingSummarizer().summarize(
             kind: .area(fixName: "N51", radiusNm: 25),
             tailNumber: "N172SP",

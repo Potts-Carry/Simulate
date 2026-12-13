@@ -547,6 +547,7 @@ public enum BriefingGeoJsonBuilder {
                         "coordinates": [ring],
                     ],
                     "properties": [
+                        "item_id": item.id,
                         "kind": "\(kindStr)_area",
                         "hazard_group": kindStr,
                         "severity": item.severity.rawValue,
@@ -557,6 +558,7 @@ public enum BriefingGeoJsonBuilder {
 
             if let lat = item.latitudeDeg, let lon = item.longitudeDeg {
                 var props: [String: Any] = [
+                    "item_id": item.id,
                     "kind": "\(kindStr)_point",
                     "hazard_group": kindStr,
                     "severity": item.severity.rawValue,

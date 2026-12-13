@@ -38,6 +38,8 @@ enum EarthStyleBuilder {
     static let svsWaterwayLayerId = "svs-waterway"
     /// Bundled regional SVS tiered extruded building source & layers (skyline + midrise).
     static let svsBuildingsSourceId = "svs_buildings"
+    /// GeoJSON source carrying `BriefingGeoJsonBuilder` output (Leidos briefing hazards).
+    static let briefingHazardsSourceId = "briefing_hazards"
     static let svsBuildingsSkylineLayerId = "svs-buildings-skyline"
     static let svsBuildingsMidriseLayerId = "svs-buildings-midrise"
 
@@ -64,6 +66,7 @@ enum EarthStyleBuilder {
         aeroNavGeoJson: String = emptyFeatureCollection,
         airportBeaconsGeoJson: String = emptyFeatureCollection,
         enrouteAirwaysGeoJson: String = emptyFeatureCollection,
+        briefingHazardsGeoJson: String = emptyFeatureCollection,
         drapedSectionalManifestUrl: String? = nil,
         pinnedPlate: PinnedMapPlate? = nil,
         pinnedPlateVisible: Bool = true,
@@ -89,6 +92,7 @@ enum EarthStyleBuilder {
             aeroNavGeoJson: aeroNavGeoJson,
             airportBeaconsGeoJson: airportBeaconsGeoJson,
             enrouteAirwaysGeoJson: enrouteAirwaysGeoJson,
+            briefingHazardsGeoJson: briefingHazardsGeoJson,
             drapedSectionalManifestUrl: drapedSectionalManifestUrl,
             pinnedPlate: pinnedPlate
         )
@@ -139,6 +143,7 @@ enum EarthStyleBuilder {
         aeroNavGeoJson: String,
         airportBeaconsGeoJson: String,
         enrouteAirwaysGeoJson: String,
+        briefingHazardsGeoJson: String,
         drapedSectionalManifestUrl: String?,
         pinnedPlate: PinnedMapPlate?
     ) {
@@ -341,6 +346,17 @@ enum EarthStyleBuilder {
             "maxzoom": 16,
             "buffer": 128,
             "data": airwaysObj,
+        ]
+
+        // Leidos briefing hazards (TFRs, closed NOTAMs, weather advisories, METAR stations).
+        // Always mounted so `syncBriefingHazardsIfNeeded` can update it in place.
+        let briefingObj = (briefingHazardsGeoJson.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) })
+            ?? ["type": "FeatureCollection", "features": []]
+        sources[briefingHazardsSourceId] = [
+            "type": "geojson",
+            "maxzoom": 14,
+            "buffer": 64,
+            "data": briefingObj,
         ]
 
         let plateUrl = (pinnedPlate?.pngFileUrl ?? GeoPdfPlateRenderer.placeholderTransparentPngUrl()).absoluteString
@@ -582,6 +598,13 @@ enum EarthStyleBuilder {
                 out.append(layer)
             }
         }
+
+        // 4d. Leidos briefing hazards (design-briefing-map §4.3): above charts, airspace and airways,
+        //     below airport surfaces, runways, the flight plan and nav symbols.
+        out.append(contentsOf: buildBriefingHazardLayers(
+            sourceName: briefingHazardsSourceId,
+            onPaperChart: chartRendered
+        ))
 
         // 5. Detailed airport aprons/taxiways/centerlines (above paper/digital charts, below runways)
         //    -> Crisp vector IAC runways -> runway centerline/threshold details
@@ -1591,6 +1614,90 @@ enum EarthStyleBuilder {
                     "text-color": "#7b8fa8",
                     "text-halo-color": "#0a1019",
                     "text-halo-width": 1.3,
+                ],
+            ],
+        ]
+    }
+
+    private static func buildBriefingHazardLayers(
+        sourceName: String,
+        onPaperChart: Bool
+    ) -> [[String: Any]] {
+        let casing = AvionicsColorSystem.background.hex
+        // warning red / caution amber / advisory blue (design §3.2; colours to confirm before the demo).
+        let severityColor: [Any] = [
+            "match", ["get", "severity"],
+            "warning", AvionicsColorSystem.warning.hex,
+            "caution", AvionicsColorSystem.caution.hex,
+            "#4c9aff",
+        ]
+        // Conventional flight-category colours for METAR stations; other points use severity.
+        let pointColor: [Any] = [
+            "match", ["coalesce", ["get", "flight_cat"], ""],
+            "VFR", "#2fbf5b",
+            "MVFR", "#3b82f6",
+            "IFR", "#ef4444",
+            "LIFR", "#d946ef",
+            severityColor,
+        ]
+        let isArea: [Any] = ["==", ["geometry-type"], "Polygon"]
+        let isPoint: [Any] = ["==", ["geometry-type"], "Point"]
+        return [
+            [
+                "id": "briefing-hazard-fill",
+                "type": "fill",
+                "source": sourceName,
+                "filter": isArea,
+                "paint": [
+                    "fill-color": severityColor,
+                    "fill-opacity": onPaperChart ? 0.16 : 0.22,
+                ],
+            ],
+            [
+                "id": "briefing-hazard-line",
+                "type": "line",
+                "source": sourceName,
+                "filter": isArea,
+                "metadata": ["maplibre-rs:terrain-structure": "overlay"],
+                "layout": ["line-join": "round", "line-cap": "round"],
+                "paint": [
+                    "line-color": severityColor,
+                    "line-width": ["interpolate", ["linear"], ["zoom"], 5.0, 1.2, 11.0, 2.4],
+                    "line-opacity": 0.9,
+                ],
+            ],
+            [
+                "id": "briefing-hazard-point",
+                "type": "circle",
+                "source": sourceName,
+                "filter": isPoint,
+                "paint": [
+                    "circle-radius": ["interpolate", ["linear"], ["zoom"], 5.0, 4.0, 11.0, 6.5],
+                    "circle-color": pointColor,
+                    "circle-stroke-width": 1.5,
+                    "circle-stroke-color": casing,
+                    "circle-pitch-alignment": "viewport",
+                ],
+            ],
+            [
+                "id": "briefing-hazard-label",
+                "type": "symbol",
+                "source": sourceName,
+                "filter": isPoint,
+                "minzoom": 6.0,
+                "layout": [
+                    "text-field": ["get", "label"],
+                    "text-font": ["Noto Sans Bold"],
+                    "text-size": 11.0,
+                    "text-anchor": "left",
+                    "text-offset": [0.9, 0.0],
+                    "text-max-width": 12.0,
+                    "text-optional": true,
+                ],
+                "paint": [
+                    "text-color": pointColor,
+                    "text-halo-color": casing,
+                    "text-halo-width": 1.8,
                 ],
             ],
         ]
