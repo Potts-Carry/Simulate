@@ -807,6 +807,8 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var lastAirwaysFetchLat: Double = .nan
         private var lastAirwaysFetchLon: Double = .nan
         private var lastAirwaysFetchZoom: Double = .nan
+        /// `FlightDeckController.briefingOverlayRevision` last pushed to the `briefing_hazards` source.
+        private var configuredBriefingRevision: UInt64 = 0
         private var lastAirwaysIncludeLow: Bool = false
         private var lastUploadedGeoJsonBySource: [String: String] = [:]
         private var isPanningGesture: Bool = false {
@@ -3797,6 +3799,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     desiredPacks: desiredPacks,
                     viewport: view.bounds.size
                 )
+                syncBriefingHazardsIfNeeded(mapPtr: existing, desiredBody: desiredBody)
                 return
             }
 
@@ -3862,6 +3865,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     desiredPacks: desiredPacks,
                     viewport: view.bounds.size
                 )
+                syncBriefingHazardsIfNeeded(mapPtr: existing, desiredBody: desiredBody)
                 return
             }
 
@@ -3924,6 +3928,11 @@ struct MaplibreMetalView: UIViewRepresentable {
                 viewport: view.bounds.size
             )
 
+            let briefingRev = parent.controller.briefingOverlayRevision
+            let briefingGeoJson = desiredBody.isEarthWgs84
+                ? parent.controller.briefingHazardsGeoJson()
+                : EarthStyleBuilder.emptyFeatureCollection
+
             let styleJson = desiredBody.isEarthWgs84
                 ? EarthStyleBuilder.buildEarthStyleJson(
                     config: desiredLayers,
@@ -3934,6 +3943,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     aeroNavGeoJson: aeroNavGeoJson,
                     airportBeaconsGeoJson: airportBeaconsGeoJson,
                     enrouteAirwaysGeoJson: airwaysGeoJson,
+                    briefingHazardsGeoJson: briefingGeoJson,
                     drapedSectionalManifestUrl: desiredDrapeSectionalManifestUrl,
                     pinnedPlate: parent.controller.pinnedMapPlate,
                     pinnedPlateVisible: parent.controller.pinnedPlateVisible,
@@ -4031,6 +4041,10 @@ struct MaplibreMetalView: UIViewRepresentable {
                 "airport_beacons": airportBeaconsGeoJson,
                 "enroute_airways": airwaysGeoJson,
             ]
+            if desiredBody.isEarthWgs84 {
+                self.lastUploadedGeoJsonBySource[EarthStyleBuilder.briefingHazardsSourceId] = briefingGeoJson
+            }
+            self.configuredBriefingRevision = briefingRev
             self.currentMapGeneration &+= 1
             self.geoJsonPipeline.reset(
                 generation: self.currentMapGeneration,
@@ -4583,6 +4597,20 @@ struct MaplibreMetalView: UIViewRepresentable {
                 maxLon: bbox.maxLon,
                 includeLow: bands.includeLow,
                 includeHigh: bands.includeHigh
+            )
+        }
+
+        /// Pushes Leidos briefing hazards into the `briefing_hazards` source when the controller's
+        /// `briefingOverlayRevision` moves (new briefing, cleared, visibility or category filter changed).
+        private func syncBriefingHazardsIfNeeded(mapPtr: OpaquePointer, desiredBody: CelestialBody) {
+            guard desiredBody.isEarthWgs84 else { return }
+            let rev = parent.controller.briefingOverlayRevision
+            guard rev != configuredBriefingRevision else { return }
+            configuredBriefingRevision = rev
+            updateGeoJsonSourceInPlace(
+                mapPtr: mapPtr,
+                sourceName: EarthStyleBuilder.briefingHazardsSourceId,
+                geoJson: parent.controller.briefingHazardsGeoJson()
             )
         }
 

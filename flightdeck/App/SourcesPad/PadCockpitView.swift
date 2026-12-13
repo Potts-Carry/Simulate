@@ -448,6 +448,13 @@ struct PadCockpitView: View {
             .accessibilityHidden(true)
         }
         .preferredColorScheme(.dark)
+        .onChange(of: BriefingIntentCoordinator.shared.deliveryRevision) { _, _ in
+            installPendingSiriBriefing()
+        }
+        .onAppear {
+            // A briefing intent can launch the app before this view exists.
+            installPendingSiriBriefing()
+        }
         .onChange(of: controller.lastAutoSyncedBannerGeneration) { _, _ in
             if let msg = controller.lastAutoSyncedBanner, !msg.isEmpty {
                 showQuickBanner(msg)
@@ -825,6 +832,30 @@ struct PadCockpitView: View {
             bearingDeg: 0.0
         )
         showQuickBanner("Pinned \(pinned.descriptor.airportIdent) · \(pinned.descriptor.title)")
+    }
+
+    /// Puts a briefing delivered by Siri / Shortcuts on the map and flies to its first located item
+    /// (design-briefing-map §4.5).
+    private func installPendingSiriBriefing() {
+        guard let bundle = BriefingIntentCoordinator.shared.consumePendingBundle() else { return }
+        controller.applyExternalBriefing(bundle)
+        let located = bundle.attentionItems.filter { $0.hasLocation }
+        showQuickBanner("Briefing on map · \(bundle.attentionItems.count) items")
+        guard controller.primaryBody == .earth,
+              let first = located.first,
+              let lat = first.latitudeDeg,
+              let lon = first.longitudeDeg else { return }
+        followMode = .free
+        primaryMode = .map
+        withAnimation(.easeInOut(duration: 0.35)) {
+            orbit = OrbitCameraState(
+                latitude: lat,
+                longitude: lon,
+                zoom: 8.5,
+                pitchDeg: 0.0,
+                bearingDeg: 0.0
+            )
+        }
     }
 
     private func showQuickBanner(_ message: String) {
