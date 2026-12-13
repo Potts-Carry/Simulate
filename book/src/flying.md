@@ -61,6 +61,8 @@ Cockpit keys act once per press:
 | `Tab` | Cycle the operator view: cockpit, chase, sensor aperture, chart map, volumetric scene |
 | `C` | Cycle the virtual camera |
 | `H` | Show or hide the glass PFD/MFD/HSI dock |
+| `F6` / `F7` | Toggle the PFD or HSI overlay |
+| `F8` | Toggle the cockpit interior |
 | `P` | Cycle the avionics preset: gauges, single moving map, glass cockpit |
 | `U` | Show or hide the full-window conformal HUD |
 | `J` | Expand or minimize the EFB moving map |
@@ -80,6 +82,48 @@ Aircraft system keys only act on aircraft that have the system. The package's
 `controls` section declares which ones it has (see [The `syspack` Vehicle
 Contract](syspack-contract.md)). A piston engine needs leaning at altitude just
 as a real one does.
+
+### Flying the mechanical 172S panel
+
+Close the Flight Hub and look down at the instrument panel. The bottom
+centre instrument is a horizontal situation indicator (HSI). It shares
+NAV1 with the upper VOR/ILS indicator. The lower VOR/LOC indicator reads
+NAV2. Each receiver holds its own frequency and course. A `>` on the
+radio stack identifies the receiver you control. The three digits at the
+right of each line show the selected magnetic course.
+
+| Keys | Function |
+|---|---|
+| `F9` | Select NAV1 or NAV2 |
+| `F1` / `F2` | Decrease or increase frequency by 1 MHz |
+| `Page Down` / `Page Up` | Decrease or increase frequency by 50 kHz |
+| `F3` / `F4` | Turn the course selector (OBS) left or right by 10° |
+| `Home` / `End` | Turn the OBS left or right by 1° |
+| `F10` | Seek a received VOR and set the inbound course once |
+| `F11` | Seek a received front-course localizer and set its course once |
+| `F12` | Set the inbound course for the current signal |
+| `F5` | Use geometric runway guidance, identified as `SIM RW` |
+| `,` / `.` / `/` | Move the heading bug left or right by 5°, or sync it to heading |
+
+The frequency and course steps repeat when held. Seek leaves the current
+setting intact if no station is available. A manual frequency change or
+successful seek leaves `SIM RW` mode. The HSI overlay and the physical
+HSI have separate navigation sources. Radio tuning does not change the
+flight plan or steer the autopilot.
+
+For a simulator check, put an airborne 172S northeast of Newark on
+the front course of runway 22L. Select NAV1, tune 108.70 MHz and press
+`F12`. The snapshot identifies ILSQ and selects 219°. Watch the vertical
+bar for lateral error and the horizontal needle for glide. Both can lose
+reception independently. The OBS changes the displayed course, while the
+localizer beam stays fixed. On a valid localizer these mechanical
+indicators show TO regardless of the OBS setting. On NAV2 press `F10` and turn the OBS to move
+the VOR needle. A reciprocal course changes TO to FROM. Loss of a
+station clears its identifier to `----` and hides the invalid guidance.
+
+The simulator uses a fixed navigation snapshot. US localizers can include
+glide slopes. The international supplement supplies VORs only. For the
+display architecture see [Avionics](avionics-integration.md).
 
 ## Gamepads, joysticks, and yokes
 
@@ -119,7 +163,7 @@ scenarios tab lists the same set.
 ## Flight Hub
 
 `Esc`, or `Start` on a gamepad, opens the hub and holds the simulation. It has
-five tabs, and `F1` to `F5` jump to them:
+six tabs. Select them with `F1` through `F6`.
 
 | Tab | Contents |
 |---|---|
@@ -128,6 +172,7 @@ five tabs, and `F1` to `F5` jump to them:
 | World & Aerodromes | Ranked aerodrome list, search, 3D globe, spawn mode |
 | Scenarios | The scripted scenarios |
 | Controls & Presets | Gamepad preset, live axis readout, axis rebind/invert/deadzone/expo, key rebinding |
+| Weather | Preset, live observations, pressure and environmental controls |
 
 To navigate the hub, use the arrow keys or the D-pad. `Enter` or `South`
 confirms, `East` backs out, and `Tab`/`Shift+Tab` or the bumpers change tabs.

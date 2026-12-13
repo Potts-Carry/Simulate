@@ -13,6 +13,8 @@ sim-apollo = { workspace = true }
 sim-geo = { workspace = true }
 sim-render = { workspace = true }
 sim-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 syspack = { workspace = true }
 glam = { workspace = true }
 indicate-alerts = { workspace = true }

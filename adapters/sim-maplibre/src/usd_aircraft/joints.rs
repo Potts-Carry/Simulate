@@ -72,6 +72,9 @@ pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation)
         PartRole::InstrumentNeedle | PartRole::InstrumentDrum | PartRole::InstrumentCard => {
             dials::moving_part_matrix(part, &art.instrument_needles)
         }
+        PartRole::InstrumentPlate(link) => link
+            .pose(&art.instrument_needles.analog)
+            .map_or(DMat4::IDENTITY, plate_motion),
         PartRole::CockpitControl => controls::control_matrix(&part.control_joints, &art.cockpit),
         // A canopy pane that opens, and the frame it carries: the hatch on its
         // hinge, a window winding down.
@@ -80,6 +83,11 @@ pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation)
         }
         _ => articulate_auxiliary_part(part, art),
     }
+}
+
+fn plate_motion(p: sim_indicate::analog::Pose) -> DMat4 {
+    let travel = DVec3::new(f64::from(p.right_m), 0., -f64::from(p.down_m));
+    DMat4::from_rotation_y(f64::from(p.rotation_rad)) * DMat4::from_translation(travel)
 }
 
 /// A rigid approximation to the deflected spring chord. Its origin follows

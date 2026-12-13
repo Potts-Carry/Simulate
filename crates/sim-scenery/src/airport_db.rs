@@ -16,9 +16,11 @@ use world_core::GeodeticPosition;
 
 pub(crate) use flightbag::airport::geometry::{bearing_and_distance, offset_deg};
 pub use flightbag::{
-    AerodromeTier, AirportDatabase, AirportFrequency, AirportIds, AirportIdx, AirportRecord,
-    CELL_DEG, CompactCode, FrequencyRole, LAT_CELLS, LON_CELLS, LandingRunwayGeometry,
-    RunwayEndRecord, RunwayRecord, RunwaySurfaceKind, facility_code_of, globe_visible_radius_deg,
+    AerodromeTier, AirportDatabase, AirportFrequency, AirportIds, AirportIdx,
+    AirportLightingPolicy, AirportRecord, ApproachLightSystem, CELL_DEG, CompactCode,
+    DEFAULT_VGSI_AZIMUTH_DEG, FrequencyRole, LAT_CELLS, LON_CELLS, LandingRunwayGeometry,
+    LightGroupMask, LightingSchedule, RunwayEdgeLightIntensity, RunwayEndRecord, RunwayRecord,
+    RunwaySurfaceKind, VgsiSide, VgsiSystem, facility_code_of, globe_visible_radius_deg,
     magnetic_heading_deg,
 };
 

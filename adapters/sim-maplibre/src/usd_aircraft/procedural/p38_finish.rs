@@ -68,21 +68,21 @@ pub(super) fn detail(prim_path: &str) -> SurfaceDetail {
         p if p.ends_with("/BayInterior") || p.starts_with("Cooling/") => SurfaceDetail {
             panel_pitch_m: [0.0; 3],
             weathering: 0.6,
-            soot: None,
+            ..SurfaceDetail::default()
         },
         // Riveted sheet seams between the cockpit's wall frames and along its
         // stringers, scuffed and grimy.
         "CockpitInterior/TubAndBulkheads" => SurfaceDetail {
             panel_pitch_m: [0.0, 0.24, 0.24],
             weathering: 0.35,
-            soot: None,
+            ..SurfaceDetail::default()
         },
         "CockpitInterior/Consoles"
         | "CockpitInterior/WallFrames"
         | "CockpitInterior/BucketSeat" => SurfaceDetail {
             panel_pitch_m: [0.0; 3],
             weathering: 0.3,
-            soot: None,
+            ..SurfaceDetail::default()
         },
         // Every other painted cockpit part keeps its paint's handled, uneven
         // look; the instruments' printed faces and moving parts do not.
@@ -90,7 +90,7 @@ pub(super) fn detail(prim_path: &str) -> SurfaceDetail {
             SurfaceDetail {
                 panel_pitch_m: [0.0; 3],
                 weathering: 0.2,
-                soot: None,
+                ..SurfaceDetail::default()
             }
         }
         _ => SurfaceDetail::default(),

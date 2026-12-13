@@ -1,6 +1,10 @@
 //! GPU state of the aircraft pass: three pipelines, static part meshes of every airframe
 //! built so far (shared by every slot), and one dynamically offset uniform buffer per slot.
 
+mod bounds;
+mod cabin;
+mod dials;
+pub(crate) use dials::DialLayer;
 mod pipeline;
 
 use std::{collections::BTreeMap, num::NonZeroU64};
@@ -40,6 +44,7 @@ pub(super) fn shader_source(format: wgpu::TextureFormat) -> String {
 
 /// One part's static vertex and index buffers.
 pub(crate) struct PartMesh {
+    bounds: bounds::Bounds,
     pub(crate) vertices: wgpu::Buffer,
     pub(crate) indices: wgpu::Buffer,
     pub(crate) count: u32,
@@ -59,6 +64,7 @@ pub(crate) struct DrawCommand {
     pub(super) pipeline: PipelineKind,
     pub(crate) offset: u32,
     pub(super) casts_shadow: bool,
+    pub(super) cabin_occluder: bool,
     pub(crate) exterior_windshield: bool,
 }
 
@@ -91,8 +97,10 @@ impl Drop for SlotGpu {
 
 /// Pipelines, layouts, and meshes, built once the render target exists.
 pub(crate) struct UsdPassGpu {
+    attachments: Attachments,
     module: wgpu::ShaderModule,
     pub(super) opaque: wgpu::RenderPipeline,
+    pub(super) cabin: wgpu::RenderPipeline,
     pub(super) opaque_double_sided: wgpu::RenderPipeline,
     pub(super) translucent: wgpu::RenderPipeline,
     pub(super) shadow: ShadowGpu,
@@ -239,7 +247,13 @@ impl UsdPassGpu {
             )
         };
         Self {
+            attachments: Attachments {
+                color: format,
+                depth: depth_format,
+                samples,
+            },
             opaque: build(PipelineKind::Opaque),
+            cabin: cabin::pipeline(device, &layout, &module),
             opaque_double_sided: build(PipelineKind::OpaqueDoubleSided),
             translucent: build(PipelineKind::Translucent),
             module,
@@ -325,7 +339,7 @@ impl UsdPassGpu {
             .enumerate()
         {
             if let Some(dst) = block.get_mut(..DRAW_BYTES) {
-                dst.copy_from_slice(&draw.uniform);
+                dst.copy_from_slice(&draw.uniform.to_le_bytes());
             }
             let pipeline = match (draw.translucent, draw.double_sided) {
                 (true, _) => PipelineKind::Translucent,
@@ -341,6 +355,7 @@ impl UsdPassGpu {
                 pipeline,
                 offset,
                 casts_shadow: draw.casts_shadow,
+                cabin_occluder: draw.cabin_occluder,
                 exterior_windshield: draw.exterior_windshield,
             });
         }
@@ -350,6 +365,23 @@ impl UsdPassGpu {
     /// A slot's uniform buffer, sized for at least `needed` bytes of draws, and its groups.
     fn new_slot(&self, device: &wgpu::Device, needed: u64) -> SlotGpu {
         let capacity = needed.next_power_of_two().max(DRAW_STRIDE * 8);
+        let (uniforms, bind_group) = self.uniform_binding(device, capacity);
+        SlotGpu {
+            uniforms,
+            capacity,
+            bind_group,
+            commands: Vec::new(),
+            shadow: self.shadow.slot(device),
+            shadowed: false,
+            ground_shadow: false,
+        }
+    }
+
+    fn uniform_binding(
+        &self,
+        device: &wgpu::Device,
+        capacity: u64,
+    ) -> (wgpu::Buffer, wgpu::BindGroup) {
         let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("usd aircraft slot uniforms"),
             size: capacity,
@@ -368,15 +400,7 @@ impl UsdPassGpu {
                 }),
             }],
         });
-        SlotGpu {
-            uniforms,
-            capacity,
-            bind_group,
-            commands: Vec::new(),
-            shadow: self.shadow.slot(device),
-            shadowed: false,
-            ground_shadow: false,
-        }
+        (uniforms, bind_group)
     }
 
     pub(super) fn pipeline(&self, kind: PipelineKind) -> &wgpu::RenderPipeline {
@@ -418,6 +442,7 @@ fn upload_mesh(
         )
     };
     Some(PartMesh {
+        bounds: bounds::Bounds::of(vertices),
         vertices: buffer(
             "usd part vertices",
             &super::vertex::vertex_bytes(vertices),

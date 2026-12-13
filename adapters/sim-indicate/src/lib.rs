@@ -16,6 +16,7 @@
 //! as the Earth does.
 
 mod air_data;
+pub mod analog;
 mod clock;
 mod dials;
 mod error;
@@ -31,7 +32,7 @@ pub use clock::{age_ms, instant_ms};
 pub use dials::{
     DialError, DialSource, EngineGauges, FaceBake, GaugeIndications, GaugeState, Lane,
     OFF_FLAG_TEXT, PanelDials, PanelLettering, PointerValues, SlotDial, TapeBake, bake_drum_strip,
-    bake_face, bake_off_flag, bake_placard, bake_tape_strip,
+    bake_face, bake_off_flag, bake_placard, bake_radio_alphabet, bake_tape_strip,
 };
 pub use error::{FeedError, PanelError};
 pub use feed::{

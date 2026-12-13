@@ -90,18 +90,25 @@ pub fn capped_surface_size(
 /// handheld OTW area to [`HANDHELD_OTW_MAX_PIXELS`] while swapchain vectors stay full-res.
 #[must_use]
 pub fn capped_otw_size(surface_px: [u32; 2], handheld: bool) -> [u32; 2] {
-    let clamped = [surface_px[0].max(1), surface_px[1].max(1)];
-    if !handheld {
-        return clamped;
+    let budget = if handheld {
+        HANDHELD_OTW_MAX_PIXELS
+    } else {
+        u64::MAX
+    };
+    fit_scenery(surface_px, budget)
+}
+
+/// Aspect-preserving 3D budget. Vector panels and optical targets keep
+/// their own dimensions, even on a high-density display.
+pub(crate) fn fit_scenery(surface_px: [u32; 2], budget: u64) -> [u32; 2] {
+    let [width, height] = surface_px.map(|n| n.max(1));
+    let area = u64::from(width) * u64::from(height);
+    if area <= budget {
+        return [width, height];
     }
-    let w = f64::from(clamped[0]);
-    let h = f64::from(clamped[1]);
-    let area = w * h;
-    let max_px = HANDHELD_OTW_MAX_PIXELS as f64;
-    if area <= max_px {
-        return clamped;
-    }
-    let shrink = (max_px / area).sqrt();
+    let w = f64::from(width);
+    let h = f64::from(height);
+    let shrink = (budget as f64 / area as f64).sqrt();
     [
         (w * shrink).floor().max(1.0) as u32,
         (h * shrink).floor().max(1.0) as u32,
@@ -175,6 +182,15 @@ mod tests {
         HANDHELD_MAX_PIXEL_RATIO, HANDHELD_MAX_PIXELS, HANDHELD_OTW_MAX_PIXELS, capped_otw_size,
         capped_surface_size, map_window_pos_to_surface,
     };
+
+    #[test]
+    fn the_world_budget_does_not_upscale_or_change_aspect() {
+        let budget = 1440 * 810;
+        assert_eq!(super::fit_scenery([1920, 1080], budget), [1440, 810]);
+        assert_eq!(super::fit_scenery([1080, 1920], budget), [810, 1440]);
+        assert_eq!(super::fit_scenery([1280, 720], budget), [1280, 720]);
+        assert_eq!(super::fit_scenery([0, 0], budget), [1, 1]);
+    }
 
     #[test]
     fn desktop_keeps_native_resolution_and_scale() {

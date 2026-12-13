@@ -18,7 +18,10 @@ mod panel;
 mod source;
 mod tape;
 
-pub use bake::{FaceBake, OFF_FLAG_TEXT, bake_drum_strip, bake_face, bake_off_flag, bake_placard};
+pub use bake::{
+    FaceBake, OFF_FLAG_TEXT, bake_drum_strip, bake_face, bake_off_flag, bake_placard,
+    bake_radio_alphabet,
+};
 pub use indications::{EngineGauges, GaugeIndications, GaugeState};
 pub use lettering::PanelLettering;
 pub use panel::{PanelDials, SlotDial};

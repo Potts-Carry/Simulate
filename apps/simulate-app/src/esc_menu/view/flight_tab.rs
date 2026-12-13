@@ -28,6 +28,7 @@ pub(super) fn build(
 ) {
     session(view, status, [x, y]);
     timeline(view, status, [x, y + 4.0 * (BUTTON_H + GAP) + 16.0]);
+    airport_lighting(view, status, [x, y + 382.0]);
     let rx = x + LEFT_W + 30.0;
     settings(view, menu, status, [rx, y, w - LEFT_W - 30.0]);
 }
@@ -132,6 +133,37 @@ fn timeline(view: &mut HubView, status: &MenuStatus, [x, y]: [f32; 2]) {
     }
     let id = WidgetId::Scrub(TimelineScrub::Live);
     view.widget(id, chip(1.0, 2.0), "Live", WidgetStyle::Chip, live);
+}
+
+fn airport_lighting(view: &mut HubView, status: &MenuStatus, [x, y]: [f32; 2]) {
+    let al = &status.airport_lighting;
+    stepper(
+        view,
+        "RUNWAY LIGHTS",
+        &al.tower_label,
+        WidgetId::TowerLighting(Step::Prev),
+        WidgetId::TowerLighting(Step::Next),
+        [x, y, LEFT_W],
+    );
+    let btn_y = y + 50.0;
+    let btn_w = (LEFT_W - GAP) * 0.5;
+    view.widget(
+        WidgetId::TuneCom1Pcl,
+        [x, btn_y, btn_w, 28.0],
+        "TUNE PCL",
+        WidgetStyle::Chip,
+        false,
+    );
+    view.widget(
+        WidgetId::KeyPclPtt,
+        [x + btn_w + GAP, btn_y, btn_w, 28.0],
+        "PTT CLICK",
+        WidgetStyle::Chip,
+        false,
+    );
+    let line1 = format!("COM1 {}   {}", al.com1_mhz, al.pcl_state);
+    view.text_fit([x, y + 90.0], 10.0, Palette::READOUT, LEFT_W, &line1);
+    view.text_fit([x, y + 106.0], 10.0, Palette::HINT, LEFT_W, &al.summary);
 }
 
 impl HubView {

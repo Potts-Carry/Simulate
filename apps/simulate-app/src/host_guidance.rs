@@ -19,6 +19,7 @@ use crate::flight::Flight;
 use crate::vehicles::FreeFlightVehicle;
 
 pub mod dials;
+pub mod radio;
 #[cfg(any(target_arch = "wasm32", test))]
 pub use dials::DialedAvionicsReadout;
 pub use dials::PilotDialedSelections;
@@ -35,6 +36,7 @@ pub struct StandInPilotageHost {
     efb_phase: crate::efb_plan::EfbAutopilotPhase,
     efb_nav: Option<GpsRouteNavGuidance>,
     dials: PilotDialedSelections,
+    radios: radio::Stack,
 }
 
 impl StandInPilotageHost {
@@ -86,6 +88,19 @@ impl StandInPilotageHost {
     pub fn bump_epoch(&mut self) {
         self.source_epoch = self.source_epoch.wrapping_add(1);
         self.sequence = 0;
+        self.radios = radio::Stack::default();
+    }
+
+    /// Observe any rewind before sampling either the physical or the glass display.
+    pub(crate) fn observe_flight(&mut self, flight: &Flight) {
+        let discontinuity = flight.discontinuity();
+        if self
+            .seen_discontinuity
+            .is_some_and(|seen| seen != discontinuity)
+        {
+            self.bump_epoch();
+        }
+        self.seen_discontinuity = Some(discontinuity);
     }
 
     /// The host's report for the flight's current instant. A change of the flight's timeline
@@ -98,14 +113,7 @@ impl StandInPilotageHost {
         runway: Option<&LandingRunwayGeometry>,
         heading_rad: f64,
     ) -> HostFlightGuidance {
-        let discontinuity = flight.discontinuity();
-        if self
-            .seen_discontinuity
-            .is_some_and(|seen| seen != discontinuity)
-        {
-            self.bump_epoch();
-        }
-        self.seen_discontinuity = Some(discontinuity);
+        self.observe_flight(flight);
         self.sequence = self.sequence.wrapping_add(1);
         // On the real chain Pilotage is the host: the panel shows what the flight
         // controller executes of its demands.

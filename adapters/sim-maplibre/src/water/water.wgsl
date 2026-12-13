@@ -31,6 +31,21 @@ fn gentle_shoulder(x: vec3<f32>) -> vec3<f32> {
 @group(1) @binding(13) var sun_depth: texture_depth_2d;
 @group(1) @binding(14) var sun_test: sampler_comparison;
 
+@group(1) @binding(18) var cabin_depth: texture_2d<f32>;
+
+// Leave an unmasked pixel around contours and narrow gaps to protect
+// silhouettes at MSAA sample positions. Glass never enters the mask.
+fn behind_cabin(clip: vec4<f32>) -> bool {
+    if (textureDimensions(cabin_depth).x <= 1u) { return false; }
+    let p = vec2<i32>(clip.xy);
+    let limit = clip.w * 1.05;
+    if (textureLoad(cabin_depth, p, 0).r <= limit) { return false; }
+    return textureLoad(cabin_depth, p + vec2<i32>(-1, -1), 0).r > limit
+        && textureLoad(cabin_depth, p + vec2<i32>( 1, -1), 0).r > limit
+        && textureLoad(cabin_depth, p + vec2<i32>(-1,  1), 0).r > limit
+        && textureLoad(cabin_depth, p + vec2<i32>( 1,  1), 0).r > limit;
+}
+
 struct WaterVertexIn {
     @location(0) position: vec3<f32>,
     @location(1) shore_dist_m: f32,
@@ -159,6 +174,7 @@ fn shade_water(in: WaterVertexOut, blended: bool) -> WaterOut {
     let shore_width = fwidth(shore);
     // Finish all quad derivatives before a lane can exit. Even transparent
     // draped water writes corrected depth. Cutout water overwrites RGB.
+    if (behind_cabin(in.clip)) { discard; }
     let depth = surface_depth(in, lake, sky, depth_width);
     let radius = length(p.xy) / max(draw.surface.x, 1.0);
     let detail = (1.0 - smoothstep(0.52, 0.88, radius)) * (1.0 - smoothstep(17000.0, 38000.0, length(p)));
@@ -172,15 +188,21 @@ fn shade_water(in: WaterVertexOut, blended: bool) -> WaterOut {
     var bottom = 0.0;
     var surf = Surf();
     var sandbar = 0.0;
-    if (sky) {
-        bottom = seabed_return(in, sea.normal, footprint) * (1.0 - 0.985 * profile.port);
+    // Quay cranes and ships can be as bright as exposed sand.
+    // Suppress the optical return before classifying a shelf inside a
+    // mapped port. The swell still fades with fetch and distance to shore.
+    let natural = 1.0 - smoothstep(0.0, 0.65, profile.port);
+    if (sky && natural > 0.0) {
+        bottom = seabed_return(in, sea.normal, footprint) * natural;
         if (!lake) {
-            let coast = waterline_shelf(in.clip, shore, footprint) * (1.0 - profile.port);
+            let coast = waterline_shelf(in.clip, shore, footprint) * natural;
             profile.beach = max(profile.beach, coast.x);
             sandbar = coast.y;
-            surf = shoaling(p, profile, bottom, wind, footprint);
-            sea.normal = normalize(sea.normal - vec3<f32>(surf.slope, 0.0));
         }
+    }
+    if (sky && !lake) {
+        surf = shoaling(p, profile, bottom, wind, footprint);
+        sea.normal = normalize(sea.normal - vec3<f32>(surf.slope, 0.0));
     }
     let nv = clamp(dot(sea.normal, v), 0.0, 1.0);
     let grazing = max(nv, 0.65 * sea.roughness);

@@ -20,7 +20,7 @@ const PLATE_THICKNESS_MM: f32 = 0.4;
 const CIRCLE_SEGMENTS: f32 = 48.0;
 
 /// The outline of `shape` in face units, `+x` right and `+y` up the dial.
-fn outline(shape: &Shape<'_>) -> Vec<Vec2> {
+pub(super) fn outline(shape: &Shape<'_>) -> Vec<Vec2> {
     // Indicate's face units run `y` down the dial.
     let up = |[x, y]: [f32; 2]| Vec2::new(x, -y);
     match *shape {
@@ -89,7 +89,7 @@ fn plates(marks: &[Mark<'_>], m: f32, thickness_m: f32) -> Vec<(Rgba8, Solid)> {
     out
 }
 
-fn plate_part(
+pub(super) fn plate_part(
     path: String,
     role: PartRole,
     colour: Rgba8,

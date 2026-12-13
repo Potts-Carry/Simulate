@@ -20,8 +20,8 @@ use super::{
 };
 
 mod pipelines;
-pub(super) use pipelines::build_fullscreen_targets;
 pub(crate) use pipelines::{SkyPassPipelines, build_fullscreen_pipe};
+pub(super) use pipelines::{build_fullscreen_targets, fullscreen_entry};
 
 #[derive(Default)]
 pub(crate) struct SkyPassState {

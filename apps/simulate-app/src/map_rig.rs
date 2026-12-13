@@ -300,20 +300,26 @@ impl MapLibreRig {
             .find_map(|s| s.resident_terrain_patch(coords))
     }
 
-    /// Steps the physical scene (window + 30 Hz sensor) and every instrument map, returning
-    /// the frame's DEM-refined active landing runway so onboard HUD/guidance share one query.
-    pub fn render_earth_frame(
-        &mut self,
-        input: &MapFrameInput<'_>,
-    ) -> Result<Option<LandingRunwayGeometry>, AppSimError> {
-        let _ = self.aux_virtual_camera_slot;
+    /// Resolve the same terrain-adjusted runway for the cabin, maps and HUD.
+    pub fn prepare_ground(&mut self, input: &MapFrameInput<'_>) -> Option<LandingRunwayGeometry> {
         if let Some(ground) = self.live_ground.as_mut() {
             let ownship = ecef_to_geodetic(input.vehicle.position_ecef);
             ground.sync(&self.surface, &self.truth, &self.runtime, ownship);
         }
+        self.active_landing_runway(input)
+    }
+
+    /// Steps the physical scene (window + 30 Hz sensor) and every instrument map.
+    pub fn render_earth_frame(
+        &mut self,
+        input: &MapFrameInput<'_>,
+        runway: Option<&LandingRunwayGeometry>,
+    ) -> Result<(), AppSimError> {
+        let _ = self.aux_virtual_camera_slot;
         self.window_px = clamp_window(input.surface_size);
         let [w, h] = self.window_px;
-        let [otw_w, otw_h] = self.otw_px();
+        let [otw_w, otw_h] =
+            crate::app::surface_scale::fit_scenery(self.otw_px(), input.scenery_pixels);
         self.truth.resize_otw(otw_w, otw_h)?;
         if let Some(surface) = self.avionics.get_mut(AIRPORT_SURFACE_MAP) {
             surface.resize(w, h)?;
@@ -329,10 +335,8 @@ impl MapLibreRig {
                 .max(0.0),
         );
         self.step_truth_world(input, sim_dur)?;
-        let landing_runway = self.active_landing_runway(input);
-        self.step_instrument_maps(input, sim_dur, landing_runway.as_ref())?;
-        self.step_efb(input, sim_dur, landing_runway.as_ref())?;
-        Ok(landing_runway)
+        self.step_instrument_maps(input, sim_dur, runway)?;
+        self.step_efb(input, sim_dur, runway)
     }
 
     /// Geoid undulation at `position_ecef` in the datum of this rig's scenery.
@@ -350,21 +354,18 @@ impl MapLibreRig {
         input: &MapFrameInput<'_>,
         sim_dur: Duration,
     ) -> Result<(), AppSimError> {
-        // Every window view (cockpit, chase, volumetric, and the sensor aperture's virtual
-        // camera) draws on the OTW slot at window resolution. The sensor slot steps only on
-        // frames that carry an exposure; maplibre's slot residency floor keeps whichever
-        // slot sits a frame out from losing its tiles and drapes.
+        // A retained OTW never suppresses an independent sensor exposure.
         let mode = input.supervisor.viewport_mode();
         let exposure = input.sensor_exposures.last();
+        self.sync_ownship_visual(input)?;
+        self.truth_shown = mode != OperatorViewportMode::ChartMap;
         let mask = TruthSlotMask {
-            otw: mode != OperatorViewportMode::ChartMap,
+            otw: self.truth_shown && !self.retain_window(input),
             sensor: exposure.is_some() && self.tier.tier != CockpitDeviceTier::Handheld,
         };
-        self.truth_shown = mask.otw;
         if !mask.otw && !mask.sensor {
             return Ok(());
         }
-        self.sync_ownship_visual(input)?;
         let undulation_m = self.undulation_at(input.vehicle.position_ecef);
         let (cam_body, cam_spec) = input
             .supervisor
@@ -375,7 +376,7 @@ impl MapLibreRig {
                 stamps::build_camera_stamp(
                     input.timestamp,
                     &input.otw_camera,
-                    self.otw_px(),
+                    self.truth.otw_size(),
                     undulation_m,
                 )
             })
@@ -400,7 +401,7 @@ impl MapLibreRig {
             aircraft::window_camera_role(mode, self.ownship_visual, input.show_cockpit_interior)
         };
         let polar_runway = input.supervisor.active_landing_runway(input.profile);
-        self.truth.set_weather_runway(polar_runway.as_ref());
+        input.apply_runway_lighting(&mut self.truth, polar_runway.as_ref());
         self.truth.render_frame_slots(
             TruthSceneFrame {
                 timestamp: sim_dur,

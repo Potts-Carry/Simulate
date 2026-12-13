@@ -264,7 +264,9 @@ cargo test -p sim-pack --test p38g_flight_test engine_operating_points -- --igno
 
 #### 172S 的共用機體與可重建細節
 - 保留 172P 與交通機共用的 `c172.usdc`，在 172S 的 `c172s_airframe.usda` 下掛 `c172s_detail.usdc`。兩個尾號各自疊上塗裝。依 [172S 重建與驗收步驟](c172s/design/visual.md) 在候選套件執行 `build_detail.py`、重算雜湊，再以 `check_detail.py` 核對兩個尾號的 USD、POH 站位、BOGEY 接地與眼點視線。以 `SIMULATE_C172_PACKAGE` 指定候選路徑，分別用 `SIMULATE_C172_TAIL=n642sp` 和 `n172sp` 執行 `render_c172_detail` 的灰模與材質檢查。
+- 調整風擋、遮光罩或天線時，另跑 `uv run --script vehicles/c172s/tools/check_canopy.py "$d/candidate"`。對照 [風擋與天線依據](c172s/design/canopy.md) 以及 `windscreen`、`comm`、`vor` 近照。確認密封條、安裝座與翼面都貼合。
 - 機翼前緣基準只取固定翼面。翼面附件用 `wing_hardware`，活動蒙皮與其壓筋共用鉸鏈。修改站位後核對 `EYEPOINT`、三輪接地、支柱壓縮、塗裝貼合與飛行視角。安裝後重建內嵌 AO 表，再清除候選路徑設定重跑模擬器，確認交付版本與候選一致。
+- [172S 儀表配置](c172s/design/analog_panel.json) 宣告分層錶面、接收機與安裝位置。改動後重建細節層，核對兩個尾號的註冊號牌、儀表視線和 `approach_radios`、`approach_obs`、`approach_loss` 三種讀數。改動 Indicate 圖層時先[重匯資料並測試](../adapters/sim-indicate/assets/light-aircraft/README.md)。
 - 儀表面沿用 `…/<slot>/<instrument>`。活動底卡可置於 `…/<slot>/<instrument>/Card0/<paint>`，由同一個 Indicate 卡片通道決定旋轉、位移與可見性。重新佈局共用儀表包時一併核對所有引用它的套件雜湊，並檢查沒有 3D 儀表槽的同型機。
 
 ### 7.2 預設視角 `views/cameras.json`

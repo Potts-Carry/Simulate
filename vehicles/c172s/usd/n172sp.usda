@@ -11,4 +11,18 @@ composed over c172s_airframe.usda and the generic BSD-3-Clause c172.usdc airfram
 over "C172"
 {
     string sim:tail = "N172SP"
+
+    over "Cabin"
+    {
+        over "InstrumentPanel"
+        {
+            over "Placards"
+            {
+                over "Registration"
+                {
+                    string sim:placard = "N172SP"
+                }
+            }
+        }
+    }
 }

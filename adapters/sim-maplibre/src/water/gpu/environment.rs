@@ -110,6 +110,7 @@ pub(super) fn env_bind_group_layout(
             compare,
             tex(15, true),
             tex(16, true),
+            tex(18, false),
             super::super::mirror::uniform_entry(17, wgpu::ShaderStages::FRAGMENT),
         ],
     })
@@ -119,6 +120,7 @@ pub(in crate::water) struct Environment<'a> {
     pub(in crate::water) uniform: &'a wgpu::Buffer,
     pub(in crate::water) scene: &'a wgpu::TextureView,
     pub(in crate::water) terrain: &'a wgpu::TextureView,
+    pub(in crate::water) cabin: &'a wgpu::TextureView,
     pub(in crate::water) sky: &'a wgpu::TextureView,
     pub(in crate::water) weather: &'a wgpu::TextureView,
     pub(in crate::water) noise: &'a wgpu::TextureView,
@@ -136,6 +138,7 @@ struct Cached {
     sun: wgpu::TextureView,
     mirror: (wgpu::TextureView, wgpu::Buffer),
     clouds: wgpu::TextureView,
+    cabin: wgpu::TextureView,
     group: wgpu::BindGroup,
 }
 
@@ -146,6 +149,7 @@ impl Cached {
             && &self.mirror.0 == env.mirror.0
             && &self.mirror.1 == env.mirror.1
             && &self.clouds == env.clouds
+            && &self.cabin == env.cabin
     }
 }
 
@@ -177,6 +181,7 @@ impl Bindings {
                 sun: env.sun.view.clone(),
                 mirror: (env.mirror.0.clone(), env.mirror.1.clone()),
                 clouds: env.clouds.clone(),
+                cabin: env.cabin.clone(),
                 group: env.bind(
                     device,
                     &gpu.env_layout,
@@ -228,6 +233,7 @@ impl Environment<'_> {
                 compare,
                 texture(15, self.clouds),
                 texture(16, self.mirror.0),
+                texture(18, self.cabin),
                 wgpu::BindGroupEntry {
                     binding: 17,
                     resource: self.mirror.1.as_entire_binding(),
@@ -293,6 +299,7 @@ mod tests {
             uniform,
             scene: view,
             terrain: &textures.dummy_depth_view,
+            cabin: &textures.dummy_depth_view,
             sky: view,
             weather: view,
             noise: &empty_cloud_volume(device),

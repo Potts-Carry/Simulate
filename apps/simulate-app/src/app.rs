@@ -220,6 +220,19 @@ impl FlightApp {
         event_loop.exit();
     }
 
+    // Read queued HID events as close to the flight step as possible.
+    // Background and menu loops may have no display refresh to poll from.
+    fn poll_gamepads(&mut self, event_loop: &ActiveEventLoop) {
+        let menu_inputs = self.gamepads.poll(
+            &mut self.controls,
+            &mut self.mapper,
+            self.esc_menu.is_open(),
+        );
+        for input in menu_inputs {
+            self.handle_menu_input(event_loop, input);
+        }
+    }
+
     fn surface_size(&self) -> [u32; 2] {
         self.renderer
             .as_ref()
@@ -433,13 +446,8 @@ impl ApplicationHandler<AppEvent> for FlightApp {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        let menu_inputs = self.gamepads.poll(
-            &mut self.controls,
-            &mut self.mapper,
-            self.esc_menu.is_open(),
-        );
-        for input in menu_inputs {
-            self.handle_menu_input(event_loop, input);
+        if self.occluded || self.window.is_none() || self.esc_menu.is_open() {
+            self.poll_gamepads(event_loop);
         }
         self.pace_after_events(event_loop);
     }

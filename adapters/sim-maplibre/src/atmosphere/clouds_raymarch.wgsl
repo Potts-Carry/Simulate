@@ -417,12 +417,16 @@ fn march(rd: vec3<f32>, span: vec2<f32>, jitter: f32, light: Illumination, ice: 
     return CloudRay(vec4<f32>(radiance, trans), moment / max(1.0 - trans, 1e-5), flash);
 }
 
+fn cloud_occluder(uv: vec2<f32>) -> f32 {
+    let dt = textureSampleLevel(terrain_depth_tex, depth_sampler, uv, 0.0).r;
+    let ds = textureSampleLevel(scene_depth_tex, depth_sampler, uv, 0.0).r;
+    return max(dt, ds);
+}
+
 fn trace_clouds(in: FullscreenOut) -> CloudRay {
     let clear = CloudRay(vec4<f32>(0.0, 0.0, 0.0, 1.0), 0.0, 0.0);
     let rd = normalize(world_from_uv_depth(in.uv, 1.0));
-    let dt = textureSampleLevel(terrain_depth_tex, depth_sampler, in.uv, 0.0).r;
-    let ds = textureSampleLevel(scene_depth_tex, depth_sampler, in.uv, 0.0).r;
-    let depth = max(dt, ds);
+    let depth = cloud_occluder(in.uv);
     var end = max(155000.0, u_atmo.observer_and_time.x * 1.5);
     if (depth > 0.0) {
         end = min(end, length(world_from_uv_depth(in.uv, depth)));
@@ -468,9 +472,39 @@ struct CloudOutput {
     @location(1) depth_flash: vec2<f32>,
 };
 
+// Only interpolate where the four neighbours see the same surface. March
+// both parities along mountains, buildings and airframe silhouettes.
+fn crosses_edge(uv: vec2<f32>, dims: vec2<f32>) -> bool {
+    let dx = vec2<f32>(1.0 / dims.x, 0.0);
+    let dy = vec2<f32>(0.0, 1.0 / dims.y);
+    let depth = cloud_occluder(uv);
+    let a = cloud_occluder(uv - dx);
+    let b = cloud_occluder(uv + dx);
+    let c = cloud_occluder(uv - dy);
+    let d = cloud_occluder(uv + dy);
+    let nearest = max(depth, max(max(a, b), max(c, d)));
+    let farthest = min(depth, min(min(a, b), min(c, d)));
+    return nearest * 0.75 > farthest;
+}
+
 @fragment
 fn fs_main(in: FullscreenOut) -> CloudOutput {
-    let ray = trace_clouds(in);
+    var pixel = in;
+    if (u_atmo.field.sampling.w != 0u) {
+        let dims = vec2<f32>(u_atmo.field.sampling.xy);
+        let px = vec2<i32>(in.clip.xy);
+        let split = cloud_split(px.y);
+        let extra = px.x >= split;
+        let parity = cloud_parity(px.y) ^ i32(extra);
+        let x = 2 * (px.x - select(0, split, extra)) + parity;
+        pixel.clip.x = f32(x) + 0.5;
+        pixel.uv = pixel.clip.xy / dims;
+        if (extra && !crosses_edge(pixel.uv, dims)) {
+            // Transmittance is non-negative for every integrated sample.
+            return CloudOutput(vec4<f32>(-1.0), vec2<f32>(0.0));
+        }
+    }
+    let ray = trace_clouds(pixel);
     let distance_km = min(65504.0, ray.distance_m * 0.001);
     return CloudOutput(ray.color, vec2<f32>(distance_km, ray.flash));
 }

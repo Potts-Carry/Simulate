@@ -20,7 +20,9 @@ use super::{
     gpu::{AtmosphereGpu, AtmosphereState, SlotAtmosphereTargets, UNIFORM_BYTES},
 };
 
+mod dials;
 mod pipelines;
+pub(crate) use dials::redraw_dials;
 pub(crate) use pipelines::PostPassPipelines;
 
 #[derive(Default)]

@@ -305,6 +305,7 @@ impl WaterPassGpu {
             uniform: &dummy_uniform_buf,
             scene: &spectrum.dummy_view,
             terrain: &spectrum.dummy_depth_view,
+            cabin: &spectrum.dummy_depth_view,
             sky: &spectrum.dummy_view,
             weather: &spectrum.dummy_view,
             noise: &environment::empty_cloud_volume(device),

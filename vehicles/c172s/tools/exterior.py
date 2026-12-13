@@ -128,3 +128,32 @@ def build(assembly, base):
         p = shell.point((y, -0.335), -1, 0.004)
         outer("Brushed").bar(p + X * 0.009, p - 0.003 * X, 0.011, 10)
         outer("Oxide").bar(p - 0.003 * X, p - 0.005 * X, 0.005, 8)
+
+
+def grab_handles(assembly):
+    """Set the two grab handles into the reshaped metal ahead of the glass."""
+    shell = Skin(assembly.stage, ["NoseCowlingWhite"], 2)
+    part = assembly.group("Airframe/CowlHardware", "nose_cowling")
+    for side in (-1, 1):
+        normal = unit(side * 0.55 * X + Z)
+        a = shell.point((side * 0.429, 0.950), 1)
+        b = shell.point((side * 0.429, 1.062), 1)
+        delta = b - a
+        for foot in [a, b]:
+            part("WhitePaint").bar(foot - 0.004 * normal, foot + 0.002 * normal, 0.008, 12)
+        curve = [
+            a + t * delta + h * normal
+            for t, h in [
+                (0, -0.003),
+                (0, 0.011),
+                (0.025, 0.017),
+                (0.078, 0.021),
+                (0.15, 0.022),
+                (0.85, 0.022),
+                (0.922, 0.021),
+                (0.975, 0.017),
+                (1, 0.011),
+                (1, -0.003),
+            ]
+        ]
+        part("WhitePaint").sweep(curve, 0.0046, X, 10)

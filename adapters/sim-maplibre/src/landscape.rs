@@ -124,9 +124,13 @@ fn prepare(ctx: &mut MapContext, source: &SharedWaterManager, slots: &SharedWate
     batch
         .surface
         .sync(&ctx.renderer, &frame.stamp, &manager.land_cover);
-    stand
-        .objects
-        .populate(&frame.stamp, &manager.land_cover, cover, &ctx.world.tiles);
+    stand.objects.populate(
+        &frame.stamp,
+        frame.sun_enu.as_vec3(),
+        &manager.land_cover,
+        cover,
+        &ctx.world.tiles,
+    );
     stand.terrain.prepare(
         frame,
         cover,
@@ -136,7 +140,7 @@ fn prepare(ctx: &mut MapContext, source: &SharedWaterManager, slots: &SharedWate
     );
     let objects = &stand.objects;
     let casters = !batch.ground.is_empty() || objects.casts_shadows();
-    if !casters && objects.distant.is_empty() {
+    if !casters && objects.visible.iter().all(Vec::is_empty) {
         return;
     }
     let renderer = &ctx.renderer;

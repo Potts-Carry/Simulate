@@ -75,9 +75,19 @@ fn fpv_look_offset_stays_forward_under_rapid_roll_and_transitions_monotonically(
     for step in 0u32..10 {
         own.true_heading_deg = Some(10.0 + f64::from(step) * 8.0);
         own.roll_deg = Some(f64::from(step) * 4.5);
-        suite.prepare_hud_state(&own, &planet, stale_camera, None, 0.0, 100 + u64::from(step) * 16);
+        suite.prepare_hud_state(
+            &own,
+            &planet,
+            stale_camera,
+            None,
+            0.0,
+            100 + u64::from(step) * 16,
+        );
         let bytes = suite.emit_hud_for_frame(1024.0, 768.0).expect("scene");
-        assert!(!hud_is_glance(&bytes), "zero FPV offset flashed glance on step {step}");
+        assert!(
+            !hud_is_glance(&bytes),
+            "zero FPV offset flashed glance on step {step}"
+        );
     }
 
     let mut out_transitions = 0u32;
@@ -103,7 +113,10 @@ fn fpv_look_offset_stays_forward_under_rapid_roll_and_transitions_monotonically(
         let cur_glance = hud_is_glance(&bytes);
         if cur_glance != prev_glance {
             back_transitions = back_transitions.wrapping_add(1);
-            assert!(!cur_glance, "unexpected re-entry into glance while returning");
+            assert!(
+                !cur_glance,
+                "unexpected re-entry into glance while returning"
+            );
         }
         prev_glance = cur_glance;
     }

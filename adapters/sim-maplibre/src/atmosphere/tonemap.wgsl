@@ -94,6 +94,19 @@ fn resolve_silhouette(uv: vec2<f32>, center: vec3<f32>) -> vec3<f32> {
 
 @fragment
 fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
+    return tonemap(in);
+}
+
+// Scenery retains the previous frame's weather, glass, glare and bloom.
+@fragment
+fn fs_dials(in: FullscreenOut) -> @location(0) vec4<f32> {
+    if (textureLoad(hdr_scene, vec2<i32>(in.clip.xy), 0).a >= 0.0) {
+        discard;
+    }
+    return tonemap(in);
+}
+
+fn tonemap(in: FullscreenOut) -> vec4<f32> {
     let coord = clamp(
         vec2<i32>(in.clip.xy),
         vec2<i32>(0),

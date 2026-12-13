@@ -22,9 +22,8 @@ struct WeatherUniform {
     storms: array<vec4<f32>, 6>,  // 2 storm towers * 3 vec4
     hurricane_a: vec4<f32>,       // x=active, y=eye_e_m, z=eye_n_m, w=eyewall_r_m
     hurricane_b: vec4<f32>,       // x=outer_r_m, y=top_m, z=intensity, w=spin_sign
-    runway_a: vec4<f32>,          // x=active, yzw=threshold_enu_m
-    runway_b: vec4<f32>,          // xyz=far_end_enu_m, w=width_m
-    runway_c: vec4<f32>,          // x=intensity, y=storm_count, zw=viewport_px
+    runway_glow: vec4<f32>,       // xyz=midpoint_enu_m, w=ambient_glow (0 when off)
+    viewport_meta: vec4<f32>,     // x=lights_active, y=storm_count, zw=viewport_px
 };
 
 @group(0) @binding(0) var<uniform> wu: WeatherUniform;

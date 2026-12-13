@@ -1,10 +1,10 @@
-//! Uniform packing for [`super::WeatherSlotFrame`] (`188` `f32` values = `752` bytes).
+//! Uniform packing for [`super::WeatherSlotFrame`] (`184` `f32` values = `736` bytes).
 
 use glam::Mat4;
 use sim_render::WeatherRenderFrame;
 
-/// Bytes of the WGSL `WeatherUniform` block (`188` `f32` values, 16-byte aligned).
-pub(crate) const WEATHER_UNIFORM_BYTES: usize = 752;
+/// Bytes of the WGSL `WeatherUniform` block (`184` `f32` values, 16-byte aligned).
+pub(crate) const WEATHER_UNIFORM_BYTES: usize = 736;
 
 /// Inputs that vary per rendered view slot when packing `WeatherUniform`.
 #[derive(Clone, Copy, Debug)]
@@ -147,7 +147,7 @@ fn pack_scalars(w: &WeatherRenderFrame, slot: &SlotUniformInputs) -> [[f32; 4]; 
     ]
 }
 
-fn pack_tail(w: &WeatherRenderFrame, slot: &SlotUniformInputs) -> [[f32; 4]; 5] {
+fn pack_tail(w: &WeatherRenderFrame, slot: &SlotUniformInputs) -> [[f32; 4]; 4] {
     let hc = &w.hurricane;
     let rw = &w.runway_lights;
     [
@@ -159,19 +159,13 @@ fn pack_tail(w: &WeatherRenderFrame, slot: &SlotUniformInputs) -> [[f32; 4]; 5] 
         ],
         [hc.outer_radius_m, hc.top_m, hc.intensity, hc.spin_sign],
         [
-            if rw.active { 1.0 } else { 0.0 },
-            rw.threshold_enu_m[0],
-            rw.threshold_enu_m[1],
-            rw.threshold_enu_m[2],
+            rw.midpoint_enu_m[0],
+            rw.midpoint_enu_m[1],
+            rw.midpoint_enu_m[2],
+            rw.ambient_glow,
         ],
         [
-            rw.far_end_enu_m[0],
-            rw.far_end_enu_m[1],
-            rw.far_end_enu_m[2],
-            rw.width_m,
-        ],
-        [
-            rw.intensity,
+            if rw.is_active() { 1.0 } else { 0.0 },
             w.storm_count.min(2) as f32,
             slot.viewport_px[0],
             slot.viewport_px[1],

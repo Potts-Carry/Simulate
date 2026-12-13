@@ -20,7 +20,7 @@ use super::{
 };
 use crate::clip_from_anchor_enu;
 
-pub(crate) const UNIFORM_BYTES: usize = 624;
+pub(crate) const UNIFORM_BYTES: usize = 640;
 const BLOOM_LEVELS: usize = 5;
 /// Cloud depth in kilometres and short-lived emission, one half float each.
 pub(super) const CLOUD_DEPTH_FLASH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
@@ -373,7 +373,7 @@ pub(crate) fn prepare(
             .insert(slot, SlotAtmosphereTargets::new(device, size, cloud_px));
     }
     if let Some(target) = gpu.slots.get_mut(&slot) {
-        let (field, valid) = CloudFieldGpu::prepare(&frame, &mut target.history);
+        let (field, valid) = CloudFieldGpu::prepare(&frame, &mut target.history, cloud_px);
         if valid {
             target.history_write_idx = target.history_write_idx.wrapping_add(1) % 2;
         }

@@ -169,7 +169,8 @@ impl FlightApp {
             | CockpitAction::ToggleHud
             | CockpitAction::TogglePause
             | CockpitAction::CycleWarp => self.handle_view_action(action),
-            CockpitAction::HeadingBugLeft
+            CockpitAction::Radio(_)
+            | CockpitAction::HeadingBugLeft
             | CockpitAction::HeadingBugRight
             | CockpitAction::SyncHeadingBug
             | CockpitAction::BaroDown
@@ -186,7 +187,9 @@ impl FlightApp {
                 }
                 info!(qnh_hpa, "synced baro altimeter to ambient QNH");
             }
-            CockpitAction::ToggleAntiIce | CockpitAction::ToggleAutopilot => {
+            CockpitAction::ToggleAntiIce
+            | CockpitAction::ToggleAutopilot
+            | CockpitAction::KeyCom1Ptt => {
                 self.handle_utility_toggle(event_loop, action);
             }
         }
@@ -203,6 +206,17 @@ impl FlightApp {
     }
 
     fn handle_utility_toggle(&mut self, event_loop: &ActiveEventLoop, action: CockpitAction) {
+        if action == CockpitAction::KeyCom1Ptt {
+            if let Some(rig) = self.cockpit_rig.as_mut() {
+                let outcome = rig.key_com1_ptt(self.flight.now(), self.flight.profile());
+                info!(
+                    ?outcome,
+                    com1_khz = rig.airport_lighting().com1_khz(),
+                    "COM1 PTT clicked"
+                );
+            }
+            return;
+        }
         if action == CockpitAction::ToggleAutopilot {
             if self.flight.profile().is_some() {
                 self.take_manual_control(event_loop);
@@ -297,6 +311,7 @@ impl FlightApp {
             return;
         };
         match action {
+            CockpitAction::Radio(command) => rig.radio_command(command),
             CockpitAction::HeadingBugLeft => {
                 rig.adjust_heading_bug(&self.flight, -5.0);
             }

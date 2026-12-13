@@ -3,6 +3,8 @@
 use bytemuck::{Pod, Zeroable};
 use glam::{DVec3, Vec2};
 
+mod sampling;
+
 use super::SlotAtmosphereFrame;
 use crate::pose::sphere_enu_basis;
 
@@ -31,6 +33,7 @@ pub(super) struct CloudFieldGpu {
     vortex: [f32; 4],
     cyclone_flow: [f32; 4],
     cells: [CellGpu; 2],
+    sampling: [u32; 4],
 }
 
 #[derive(Clone, Copy, Default)]
@@ -81,6 +84,7 @@ impl CloudFieldGpu {
     pub(super) fn prepare(
         frame: &SlotAtmosphereFrame,
         history: &mut Option<History>,
+        cloud_px: [u32; 2],
     ) -> (Self, bool) {
         let anchor = &frame.stamp.anchor;
         let [east, north, up] = sphere_enu_basis(anchor.lat_deg, anchor.lon_deg);
@@ -119,6 +123,13 @@ impl CloudFieldGpu {
             wind: Vec2::from_angle(w.wind_from_deg.to_radians()) * w.wind_speed_m_s,
         };
         let prev = history.filter(|p| has_clouds && current.compatible(p));
+        let motion = if prev.is_some() {
+            let curr = crate::clip_from_anchor_enu(&frame.stamp);
+            sampling::screen_motion(frame.prev_clip_from_curr_enu * curr.inverse(), cloud_px)
+        } else {
+            f64::INFINITY
+        };
+        let prev = prev.filter(|_| motion < 64.0);
         let dt = if let Some(last) = prev {
             current.sample = last.sample.wrapping_add(1) % 256;
             current.elapsed_s - last.elapsed_s
@@ -132,6 +143,12 @@ impl CloudFieldGpu {
         data.north = north.as_vec3().extend(cells as f32).to_array();
         data.up = up.as_vec3().extend(f32::from(has_clouds)).to_array();
         data.state = [dt, f32::from(frame.flight.precip_kind > 0), base, top];
+        let flash = w.lightning_intensity > 0.0
+            || data
+                .cells
+                .iter()
+                .any(|cell| matches!(cell.radii, [_, _, _, glow] if glow > 0.0));
+        data.sampling = sampling::pattern(cloud_px, prev.is_some(), motion, dt, flash);
         (data, prev.is_some())
     }
 

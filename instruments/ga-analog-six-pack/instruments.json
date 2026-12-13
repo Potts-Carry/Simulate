@@ -3,6 +3,10 @@
     {
       "id": "airspeed",
       "name": "Airspeed indicator, 40-200 KIAS",
+      "lettering": {
+        "numerals": {"face": "us-ms33558", "condense": 0.88, "pen": 0.143},
+        "legends": {"face": "us-ms33558"}
+      },
       "bezel": "ThreeAndOneEighthInch",
       "source": "pitot_static.pitot_static",
       "needle": {
@@ -85,6 +89,10 @@
     {
       "id": "altimeter",
       "name": "Sensitive altimeter, 0-20,000 ft, Kollsman 28.10-31.00 inHg",
+      "lettering": {
+        "numerals": {"face": "us-ms33558", "condense": 0.88, "pen": 0.143},
+        "legends": {"face": "us-ms33558"}
+      },
       "bezel": "ThreeAndOneEighthInch",
       "source": "pitot_static.pitot_static",
       "needle": {
@@ -110,6 +118,10 @@
     {
       "id": "vertical_speed",
       "name": "Vertical speed indicator, +/-2,000 ft/min",
+      "lettering": {
+        "numerals": {"face": "us-ms33558", "condense": 0.88, "pen": 0.143},
+        "legends": {"face": "us-ms33558"}
+      },
       "bezel": "ThreeAndOneEighthInch",
       "source": "pitot_static.pitot_static",
       "needle": {
@@ -156,6 +168,10 @@
     {
       "id": "tachometer",
       "name": "Engine tachometer, 0-3,500 rpm",
+      "lettering": {
+        "numerals": {"face": "us-ms33558", "condense": 0.88, "pen": 0.143},
+        "legends": {"face": "us-ms33558"}
+      },
       "bezel": "ThreeAndOneEighthInch",
       "source": "engine[0].rpm",
       "needle": {
@@ -197,6 +213,10 @@
     {
       "id": "attitude",
       "name": "Attitude indicator",
+      "lettering": {
+        "numerals": {"face": "us-ms33558", "condense": 0.88, "pen": 0.143},
+        "legends": {"face": "us-ms33558"}
+      },
       "bezel": "ThreeAndOneEighthInch",
       "source": "system.attitude",
       "needle": {
@@ -212,6 +232,10 @@
     {
       "id": "heading",
       "name": "Heading indicator",
+      "lettering": {
+        "numerals": {"face": "us-ms33558", "condense": 0.88, "pen": 0.143},
+        "legends": {"face": "us-ms33558"}
+      },
       "bezel": "ThreeAndOneEighthInch",
       "source": "system.heading",
       "needle": {
@@ -227,6 +251,10 @@
     {
       "id": "turn",
       "name": "Rate of turn and slip indicator",
+      "lettering": {
+        "numerals": {"face": "us-ms33558", "condense": 0.88, "pen": 0.143},
+        "legends": {"face": "us-ms33558"}
+      },
       "bezel": "ThreeAndOneEighthInch",
       "source": "system.turn",
       "needle": {
@@ -242,6 +270,10 @@
     {
       "id": "compass",
       "name": "Magnetic compass",
+      "lettering": {
+        "numerals": {"face": "us-ms33558", "condense": 0.88, "pen": 0.143},
+        "legends": {"face": "us-ms33558"}
+      },
       "bezel": "TwoAndOneQuarterInch",
       "source": "system.magnetic_heading",
       "needle": {
@@ -257,6 +289,10 @@
     {
       "id": "clock",
       "name": "Local solar clock",
+      "lettering": {
+        "numerals": {"face": "us-ms33558", "condense": 0.88, "pen": 0.143},
+        "legends": {"face": "us-ms33558"}
+      },
       "bezel": "TwoAndOneQuarterInch",
       "source": "system.clock",
       "needle": {
@@ -272,6 +308,10 @@
     {
       "id": "oil_temperature",
       "name": "Oil temperature in degrees Celsius",
+      "lettering": {
+        "numerals": {"face": "us-ms33558", "condense": 0.88, "pen": 0.143},
+        "legends": {"face": "us-ms33558"}
+      },
       "bezel": "TwoAndOneQuarterInch",
       "source": "engine[0].oil_temperature",
       "needle": {
@@ -355,6 +395,10 @@
     {
       "id": "oil_pressure",
       "name": "Oil pressure in psi",
+      "lettering": {
+        "numerals": {"face": "us-ms33558", "condense": 0.88, "pen": 0.143},
+        "legends": {"face": "us-ms33558"}
+      },
       "bezel": "TwoAndOneQuarterInch",
       "source": "engine[0].oil_pressure",
       "needle": {
@@ -438,6 +482,10 @@
     {
       "id": "fuel",
       "name": "Wing tank contents in US gallons, left long hand and right short hand",
+      "lettering": {
+        "numerals": {"face": "us-ms33558", "condense": 0.88, "pen": 0.143},
+        "legends": {"face": "us-ms33558"}
+      },
       "bezel": "TwoAndOneQuarterInch",
       "source": "system.fuel.front_left",
       "needle": {
@@ -656,6 +704,13 @@
         -0.095,
         -0.128
       ]
+    }
+  ],
+  "typefaces": [
+    {
+      "id": "us-ms33558",
+      "version": "1.0.0",
+      "manifest_sha256": "a9e09a16e6e8b46834b8bc68a2b592a42235a80cee2e39d99d4247df2015e15f"
     }
   ]
 }

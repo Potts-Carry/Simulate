@@ -9,6 +9,8 @@ use sim_render::{Camera, CameraPose};
 use sim_scenario::OperatorViewportMode;
 use sim_weather::WeatherPreset;
 
+mod cadence;
+mod profile;
 mod scenes;
 
 use super::{ControlInputs, SHOT_SIZE, SimTimeScale, VerifyHarness, poll_gpu};
@@ -29,6 +31,7 @@ struct View {
 #[test]
 #[ignore = "requires a GPU and real scenery, writes PNGs to SIMULATE_VERIFY_OUT"]
 fn render_flight_weather_scenes() -> Result<(), AppSimError> {
+    #[cfg(debug_assertions)]
     let _guard = tracing::subscriber::set_default(
         tracing_subscriber::fmt()
             .with_test_writer()
@@ -42,19 +45,23 @@ fn render_flight_weather_scenes() -> Result<(), AppSimError> {
     std::fs::create_dir_all(&dir).map_err(|err| AppSimError::Screenshot {
         detail: err.to_string(),
     })?;
-    let mut h = VerifyHarness::new()?.ok_or_else(|| AppSimError::Screenshot {
-        detail: "flight weather audit requires a headless GPU".to_owned(),
-    })?;
+    let mut h =
+        VerifyHarness::with_size(profile::size_px()?)?.ok_or_else(|| AppSimError::Screenshot {
+            detail: "flight weather audit requires a headless GPU".to_owned(),
+        })?;
     if std::env::var_os("SIMULATE_VERIFY_NO_WATER").is_some()
         && let Some(maps) = h.rig.maps_mut()
     {
         maps.truth_mut().set_water_tilejson_url(None);
     }
-    h.rig.set_show_instruments(false);
-    h.rig.set_show_conformal_hud(false);
-    h.rig
-        .supervisor_mut()
-        .set_viewport_mode(OperatorViewportMode::Chase);
+    let cockpit = std::env::var_os("SIMULATE_VERIFY_COCKPIT").is_some();
+    h.rig.set_show_instruments(cockpit);
+    h.rig.set_show_conformal_hud(cockpit);
+    h.rig.supervisor_mut().set_viewport_mode(if cockpit {
+        OperatorViewportMode::Cockpit
+    } else {
+        OperatorViewportMode::Chase
+    });
     let filter = std::env::var("SIMULATE_VERIFY_SCENES").unwrap_or_default();
     let names: Vec<_> = filter
         .split(',')
@@ -188,14 +195,21 @@ impl View {
         Ok(())
     }
 
-    fn render(
+    fn prepare(
         &self,
         h: &mut VerifyHarness,
         rig: &mut SkyRig,
         first: bool,
+        pan_rad: f64,
     ) -> Result<(), AppSimError> {
-        let (camera, sun) = self.camera_and_sun(h)?;
-        let mut sky = rig.evaluate_for_camera(&h.flight, &camera, 0.0, false);
+        let (mut camera, sun) = self.camera_and_sun(h)?;
+        camera.pose.orientation *= glam::DQuat::from_rotation_y(-pan_rad);
+        let mut sky = rig.evaluate_for_camera(
+            &h.flight,
+            &camera,
+            0.0,
+            h.rig.supervisor().viewport_mode() == OperatorViewportMode::Cockpit,
+        );
         sky.environment.sun.direction_fixed = sun;
         sky.environment.sun.visible_fraction = 1.0;
         sky.bodies = None;
@@ -213,15 +227,44 @@ impl View {
                 sky.environment.weather.hurricane
             );
         }
+        let exposures = h.flight.drain_sensor_exposures();
+        let _globe = h.rig.prepare_frame(
+            &h.gpu.queue,
+            h.size_px,
+            &h.flight,
+            &camera,
+            &sky,
+            &exposures,
+        )?;
+        Ok(())
+    }
+
+    fn render(
+        &self,
+        h: &mut VerifyHarness,
+        rig: &mut SkyRig,
+        first: bool,
+    ) -> Result<(), AppSimError> {
         h.rig.invalidate_chart();
-        let _globe = h
-            .rig
-            .prepare_frame(&h.gpu.queue, SHOT_SIZE, &h.flight, &camera, &sky, &[])?;
+        self.prepare(h, rig, first, 0.0)?;
         poll_gpu(&h.gpu)
     }
 
     fn draw(&self, h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
         self.configure(h)?;
+        if self.name == "live" {
+            let weather = h.flight.weather_status();
+            let report = format!(
+                "{}\n{}\n",
+                weather.live_status.as_deref().unwrap_or("OFF"),
+                weather.metar
+            );
+            std::fs::write(dir.join("live.txt"), report).map_err(|err| {
+                AppSimError::Screenshot {
+                    detail: err.to_string(),
+                }
+            })?;
+        }
         let mut rig = SkyRig::new();
         let origin = h.flight.display_vehicle_state().position_ecef;
         let moving = self.name == "motion";
@@ -230,6 +273,7 @@ impl View {
             .and_then(|v| v.parse::<u32>().ok())
             .unwrap_or(240)
             .clamp(1, 480);
+        let fixed_warmup = profile::enabled();
         let start = Instant::now();
         let mut quiet = 0_u32;
         for frame in 0..limit {
@@ -248,7 +292,7 @@ impl View {
             };
             let exhausted =
                 frame.wrapping_add(1) == limit || start.elapsed() > Duration::from_secs(30);
-            if (exhausted || (!moving && frame >= 20 && quiet >= 10))
+            if (exhausted || (!fixed_warmup && !moving && frame >= 20 && quiet >= 10))
                 && self.scenery_ready(h, exhausted)?
             {
                 tracing::info!(
@@ -267,6 +311,7 @@ impl View {
             tracing::info!("motion travelled {distance:.1} m");
         }
         h.draw_flight_overlay_to_png(&dir.join(format!("{}.png", self.name)))?;
+        profile::measure(self, h, &mut rig, dir)?;
         self.record_sequence(h, &mut rig, dir)
     }
 
@@ -303,11 +348,22 @@ impl View {
             .ok_or_else(|| AppSimError::Screenshot {
                 detail: "SIMULATE_VERIFY_SEQUENCE must be 1 to 600 frames".to_owned(),
             })?;
+        // Keep the aircraft, sunlight and frame cadence identical while the
+        // camera turns past the windscreen pillars and back across the nose.
+        let sweep = std::env::var("SIMULATE_VERIFY_PAN_DEG")
+            .ok()
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|v| v.is_finite())
+            .unwrap_or_default()
+            .to_radians();
+        let step = std::f64::consts::TAU / f64::from(count.saturating_sub(1).max(1));
         let mut minimum = Self::msl(h);
         for frame in 0..count {
             Self::advance(h)?;
             minimum = minimum.min(Self::msl(h));
-            self.render(h, rig, false)?;
+            h.rig.invalidate_chart();
+            self.prepare(h, rig, false, sweep * (f64::from(frame) * step).sin())?;
+            poll_gpu(&h.gpu)?;
             h.gpu.check_device()?;
             let name = format!("{}-{frame:04}.png", self.name);
             h.draw_flight_overlay_to_png(&dir.join(name))?;
@@ -362,6 +418,9 @@ impl View {
         let view = direction(self.heading_deg, -self.depression_deg);
         let [az, el] = self.sun_deg;
         let sun = direction(self.heading_deg + az, el);
+        if h.rig.supervisor().viewport_mode() == OperatorViewportMode::Cockpit {
+            return Ok((h.flight.display_camera(OperatorViewportMode::Cockpit)?, sun));
+        }
         let mut camera = h.flight.display_camera(OperatorViewportMode::Chase)?;
         let [_, _, altitude] = self.location;
         let eye = if self.name == "anvil" {

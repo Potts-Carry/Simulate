@@ -111,6 +111,10 @@ pub enum PartRole {
     ///
     /// [`UsdMeshPart::needle_channel`]: super::UsdMeshPart::needle_channel
     InstrumentCard,
+    /// An Indicate scale, gyro, shutter or pointer with a physical drive.
+    InstrumentPlate(sim_indicate::analog::Link),
+    /// Frequency, station identifier and course for a physical NAV radio.
+    NavReadout(sim_indicate::analog::Input),
     /// A cockpit control (wheel, lever, pedal, trim wheel) moving on its
     /// [`UsdMeshPart::control_joints`].
     ///
@@ -128,6 +132,8 @@ impl PartRole {
                 | Self::DisplaySurface
                 | Self::InstrumentNeedle
                 | Self::InstrumentCard
+                | Self::InstrumentPlate(_)
+                | Self::NavReadout(_)
                 | Self::InstrumentDrum
                 | Self::InstrumentFlag
         )

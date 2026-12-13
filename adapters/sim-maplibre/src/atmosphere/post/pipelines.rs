@@ -2,7 +2,10 @@
 
 use std::num::NonZeroU64;
 
-use super::super::{gpu::UNIFORM_BYTES, sky_pass::build_fullscreen_pipe};
+use super::super::{
+    gpu::UNIFORM_BYTES,
+    sky_pass::{build_fullscreen_pipe, fullscreen_entry},
+};
 
 const POST_COMBINE_SHADER: &str = concat!(
     include_str!("../uniform.wgsl"),
@@ -18,6 +21,8 @@ const TONEMAP_SHADER: &str = concat!(
 pub(crate) struct PostPassPipelines {
     pub(crate) combine_layout: wgpu::BindGroupLayout,
     pub(crate) combine_pipe: wgpu::RenderPipeline,
+    pub(super) dial_combine: wgpu::RenderPipeline,
+    pub(super) dial_tonemap: wgpu::RenderPipeline,
     pub(crate) bloom_layout: wgpu::BindGroupLayout,
     pub(crate) bloom_prefilter_pipe: wgpu::RenderPipeline,
     pub(crate) bloom_down_pipe: wgpu::RenderPipeline,
@@ -28,12 +33,14 @@ pub(crate) struct PostPassPipelines {
 
 impl PostPassPipelines {
     pub(crate) fn new(device: &wgpu::Device, format: wgpu::TextureFormat, samples: u32) -> Self {
-        let (combine_layout, combine_pipe) = build_combine(device, format);
+        let (combine_layout, combine_pipe, dial_combine) = build_combine(device, format);
         let (bloom_layout, bloom_prefilter_pipe, bloom_down_pipe, bloom_up_pipe) =
             build_bloom(device);
-        let (tonemap_layout, tonemap_pipe) = build_tonemap(device, format, samples);
+        let (tonemap_layout, tonemap_pipe, dial_tonemap) = build_tonemap(device, format, samples);
         Self {
             combine_layout,
+            dial_combine,
+            dial_tonemap,
             combine_pipe,
             bloom_layout,
             bloom_prefilter_pipe,
@@ -48,7 +55,11 @@ impl PostPassPipelines {
 fn build_combine(
     device: &wgpu::Device,
     format: wgpu::TextureFormat,
-) -> (wgpu::BindGroupLayout, wgpu::RenderPipeline) {
+) -> (
+    wgpu::BindGroupLayout,
+    wgpu::RenderPipeline,
+    wgpu::RenderPipeline,
+) {
     let layout = combine_bind_group_layout(device);
     let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("atmo post combine"),
@@ -71,7 +82,16 @@ fn build_combine(
         wgpu::TextureFormat::Rgba16Float,
         1,
     );
-    (layout, pipe)
+    let dials = fullscreen_entry(
+        device,
+        "dial combine",
+        &pl,
+        &module,
+        [wgpu::TextureFormat::Rgba16Float],
+        1,
+        "fs_dials",
+    );
+    (layout, pipe, dials)
 }
 
 fn build_bloom(
@@ -104,7 +124,11 @@ fn build_tonemap(
     device: &wgpu::Device,
     format: wgpu::TextureFormat,
     samples: u32,
-) -> (wgpu::BindGroupLayout, wgpu::RenderPipeline) {
+) -> (
+    wgpu::BindGroupLayout,
+    wgpu::RenderPipeline,
+    wgpu::RenderPipeline,
+) {
     let layout = tonemap_bind_group_layout(device);
     let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("atmo tonemap"),
@@ -120,7 +144,16 @@ fn build_tonemap(
         source: wgpu::ShaderSource::Wgsl(src.into()),
     });
     let pipe = build_fullscreen_pipe(device, "atmo tonemap", &pl, &module, format, samples);
-    (layout, pipe)
+    let dials = fullscreen_entry(
+        device,
+        "dial tonemap",
+        &pl,
+        &module,
+        [format],
+        1,
+        "fs_dials",
+    );
+    (layout, pipe, dials)
 }
 
 fn build_bloom_pipe(

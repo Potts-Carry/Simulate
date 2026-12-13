@@ -327,18 +327,34 @@ impl Flight {
         self.mode.vehicle()
     }
 
-    /// Advances by wall-clock elapsed time scaled by `time_scale`, records the frame's pacing
-    /// while unpaused, and returns wall-clock seconds.
-    pub fn advance_to_now(
-        &mut self,
-        controls: ControlInputs,
-        time_scale: SimTimeScale,
-    ) -> Result<f64, AppSimError> {
+    /// Samples the wall clock once, before the pilot inputs are integrated.
+    pub(crate) fn begin_frame(&mut self) -> f64 {
         let now = Instant::now();
         let elapsed_s = self
             .last_frame
             .map_or(0.0, |last| now.duration_since(last).as_secs_f64());
         self.last_frame = Some(now);
+        elapsed_s
+    }
+
+    #[cfg(test)]
+    pub(crate) fn advance_to_now(
+        &mut self,
+        controls: ControlInputs,
+        time_scale: SimTimeScale,
+    ) -> Result<f64, AppSimError> {
+        let elapsed_s = self.begin_frame();
+        self.advance_frame(elapsed_s, controls, time_scale)?;
+        Ok(elapsed_s)
+    }
+
+    /// Latches this refresh's controls and records the unpaused flight cadence.
+    pub(crate) fn advance_frame(
+        &mut self,
+        elapsed_s: f64,
+        controls: ControlInputs,
+        time_scale: SimTimeScale,
+    ) -> Result<(), AppSimError> {
         let before_s = seconds(self.now());
         let epoch = self.discontinuity;
         if let Some(due_s) = self.page_due_s(elapsed_s) {
@@ -350,7 +366,7 @@ impl Flight {
             self.pacing
                 .record(elapsed_s, seconds(self.now()) - before_s);
         }
-        Ok(elapsed_s)
+        Ok(())
     }
 
     /// Advances deterministically by `elapsed_s` wall-clock seconds under `time_scale`,

@@ -1,5 +1,8 @@
 //! One flat-screen path for the frame bundle and on-demand EFB rendering.
-use super::{CameraViewPose, DesignFrame, FlightDeckError, HudContext, InstrumentSuite, OwnshipState, PanelData, Quat, ScreenView};
+use super::{
+    CameraViewPose, DesignFrame, FlightDeckError, HudContext, InstrumentSuite, OwnshipState,
+    PanelData, Quat, ScreenView,
+};
 use indicate_instrument_hmd::draw_screen_glance;
 use indicate_instrument_hud::draw_hud;
 

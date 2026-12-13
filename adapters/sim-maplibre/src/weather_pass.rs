@@ -26,9 +26,12 @@ use uniform::{SlotUniformInputs, WEATHER_UNIFORM_BYTES, pack_weather_uniform};
 mod gpu;
 mod node;
 mod rain_sim;
+pub(crate) mod runway_lights;
 #[cfg(test)]
 mod tests;
 mod uniform;
+
+pub(crate) use runway_lights::{GpuRunwayLight, emit_runway_lights};
 
 /// Draw-graph node label for pre-aircraft clouds, storms, hurricane eyewall, fog, and runway lights.
 pub const WEATHER_WORLD_PASS: &str = "weather_world_pass";
@@ -44,6 +47,7 @@ pub const WEATHER_SCENE_PASS: &str = WEATHER_COCKPIT_PASS;
 pub(crate) struct WeatherSlotFrame {
     pub(crate) weather: WeatherRenderFrame,
     pub(crate) uniform: [u8; WEATHER_UNIFORM_BYTES],
+    pub(crate) runway_light_instances: Vec<GpuRunwayLight>,
 }
 
 impl WeatherSlotFrame {
@@ -57,6 +61,7 @@ impl WeatherSlotFrame {
         is_cockpit_view: bool,
         body_from_enu: Mat4,
         viewport_px: [f32; 2],
+        runway_light_instances: Vec<GpuRunwayLight>,
     ) -> Self {
         weather.is_cockpit_view = is_cockpit_view;
         let clip_from_enu_d = clip_from_anchor_enu(stamp);
@@ -76,7 +81,11 @@ impl WeatherSlotFrame {
             viewport_px,
         };
         let uniform = pack_weather_uniform(&weather, &slot);
-        Self { weather, uniform }
+        Self {
+            weather,
+            uniform,
+            runway_light_instances,
+        }
     }
 }
 

@@ -141,7 +141,9 @@ the same distance field darkens wet sand. Within 350 m of exposed coasts,
 short sprays rise with the breaking wave and drift downwind under gravity.
 The GPU evaluates each trajectory from simulation time and a fixed shoreline
 sample, so both eyes see the same spray and a paused scene stays still.
-Harbours, sheltered banks and dry sand suppress the effect.
+Harbours, sheltered banks and dry sand suppress the effect. Near
+mapped quays the shader also suppresses the seabed estimate so bright
+crane booms in a photograph cannot create turquoise patches in the water.
 
 Rain raises rings on smooth water.
 Shallow colour and light patterns use the draped imagery. They are visual
@@ -179,7 +181,35 @@ elevation fallback. The third argument caps the number of frames per view.
 Allow up to 480 on a cold tile cache. The optional
 `terrain` argument disables the vector water mesh to inspect the drape.
 The `live` check fails if no usable report arrives, even when the simulator
-can continue with the local weather.
+can continue with the local weather. The received report is saved to `live.txt`.
+
+To measure moving flight on the local GPU, run a release profile with a
+fixed warmup. Use a fresh output name for each comparison. Set
+`SIMULATE_VERIFY_SIZE=1920x1080` to test a larger target. The default
+is 1280×720. The target, scene, HUD, EFB and compositor all use the
+requested pixel dimensions.
+
+```sh
+SIMULATE_VERIFY_COCKPIT=1 SIMULATE_PROFILE_FRAMES=180 \
+  ./scripts/verify-flight-weather.sh cockpit tide,swell,cumulus,observed,day,eye 90
+SIMULATE_VERIFY_COCKPIT=1 SIMULATE_VERIFY_SEQUENCE=25 SIMULATE_VERIFY_PAN_DEG=55 \
+  ./scripts/verify-flight-weather.sh pan swell,cumulus 90
+```
+
+The profile saves `<scene>-profile.txt` and `<scene>-timings.csv` next
+to the still and the last moving frame. The mean includes the final GPU
+wait and excludes image encoding. The percentiles measure submission
+time, which can include queue backpressure. Set `SIMULATE_PROFILE_LATENCY=1`
+to wait after each frame and measure serialized frame latency. Compare
+only matching modes, devices, views, warmups and scenery caches. A headless
+profile excludes window presentation and display refresh limits.
+
+With stable history the cloud pass traces alternating samples each frame.
+It traces both sets at depth discontinuities and on rapid camera moves,
+flashes and invalid history. The water pass uses a temporary mask of the
+opaque cockpit to skip hidden shading. The pan sequence turns through both
+sides of the windscreen while keeping the aircraft and sunlight on the
+same path.
 
 For a motion check, set `SIMULATE_VERIFY_SEQUENCE` to 1–600 frames. After
 each still, the flight advances at 30 simulation steps per second and saves

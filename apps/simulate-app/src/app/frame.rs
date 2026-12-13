@@ -196,12 +196,23 @@ impl FlightApp {
                 .flight
                 .page_map()
                 .is_some_and(crate::page_map::PageMapLink::has_pending_commands);
+            let (mode, speed) = self.view_and_time_scale();
+            let flight_display = matches!(
+                mode,
+                OperatorViewportMode::Cockpit | OperatorViewportMode::HudForward
+            ) && speed == SimTimeScale::RealTime;
             let interval_s = super::cadence::presentation_interval_for_tier_s(
                 self.flight.page_pace(),
                 interactive,
-                self.handheld,
+                self.handheld && !flight_display,
             );
-            if !self.cadence.due_with_interval(now_s, interval_s) {
+            // A 90 Hz panel must not be divided down to 45 Hz. The cockpit's
+            // scenery clock can still skip a world update on this refresh.
+            let panel_due = flight_display && interval_s <= super::cadence::MIN_FRAME_S;
+            if !self
+                .cadence
+                .due_with_interval(now_s, if panel_due { 0.0 } else { interval_s })
+            {
                 if let Some(window) = &self.window {
                     window.request_redraw();
                 }
@@ -214,18 +225,20 @@ impl FlightApp {
     pub(super) fn redraw(&mut self, event_loop: &ActiveEventLoop) {
         #[cfg(target_arch = "wasm32")]
         self.sync_touch_cockpit(event_loop);
+        if !self.occluded && !self.esc_menu.is_open() {
+            self.poll_gamepads(event_loop);
+        }
         let (viewport_mode, time_scale) = self.view_and_time_scale();
+        let wall_s = self.flight.begin_frame();
+        if !self.esc_menu.is_open() && !self.warmup.is_holding() {
+            self.pilot_inputs(wall_s, viewport_mode);
+        }
         let controls = self.step_efb_guidance(self.mapper.controls(), time_scale);
-        let wall_s;
         self.flight.poll_live_weather();
-        match self.flight.advance_to_now(controls, time_scale) {
-            Ok(elapsed_s) => {
-                if !self.esc_menu.is_open() && !self.warmup.is_holding() {
-                    self.pilot_inputs(elapsed_s, viewport_mode);
-                }
-                self.update_takeover_hint(elapsed_s);
-                wall_s = elapsed_s;
-                self.observe_cockpit(elapsed_s);
+        match self.flight.advance_frame(wall_s, controls, time_scale) {
+            Ok(()) => {
+                self.update_takeover_hint(wall_s);
+                self.observe_cockpit(wall_s);
             }
             Err(err) => return self.fail(event_loop, "the flight model stopped", &err),
         }
@@ -249,6 +262,13 @@ impl FlightApp {
             return;
         };
         self.follow_panel_layout();
+        if time_scale == SimTimeScale::RealTime
+            && !self.warmup.is_holding()
+            && !self.esc_menu.is_open()
+            && let Some(rig) = self.cockpit_rig.as_mut()
+        {
+            rig.offer_display_refresh(wall_s);
+        }
         let world = self.flight.world();
         let is_cockpit_view = matches!(
             viewport_mode,

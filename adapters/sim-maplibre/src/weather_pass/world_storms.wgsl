@@ -222,7 +222,7 @@ fn eval_single_storm(
 }
 
 fn eval_storm_cells(ray_dir: vec3<f32>, t_max: f32, pixel_xy: vec2<f32>) -> vec4<f32> {
-    let sc = min(u32(wu.runway_c.y + 0.5), 2u);
+    let sc = min(u32(wu.viewport_meta.y + 0.5), 2u);
     if (sc == 0u) {
         return vec4<f32>(0.0);
     }

@@ -20,6 +20,7 @@ pub(super) struct Batch {
     pub(super) surface: crate::landcover::atlas::Atlas,
     instances: Option<wgpu::Buffer>,
     counts: [u32; 5],
+    shadows: [u32; 4],
     pub(super) active: bool,
 }
 
@@ -29,15 +30,14 @@ impl Batch {
     }
 
     pub(super) fn upload(&mut self, renderer: &Renderer, stand: &Instances) {
-        let lists = [
-            &stand.broadleaf,
-            &stand.fir,
-            &stand.palm,
-            &stand.rocks,
-            &stand.distant,
-        ];
-        self.counts = lists.map(|v| v.len() as u32);
-        let total: u64 = self.counts.into_iter().map(u64::from).sum();
+        self.counts = stand.visible.each_ref().map(|v| v.len() as u32);
+        self.shadows = stand.casters.each_ref().map(|v| v.len() as u32);
+        let total: u64 = self
+            .counts
+            .into_iter()
+            .chain(self.shadows)
+            .map(u64::from)
+            .sum();
         self.active = total > 0 || !self.ground.is_empty();
         if total == 0 {
             return;
@@ -55,7 +55,12 @@ impl Batch {
             return;
         };
         let mut offset = 0;
-        for list in lists.into_iter().filter(|v| !v.is_empty()) {
+        for list in stand
+            .visible
+            .iter()
+            .chain(&stand.casters)
+            .filter(|v| !v.is_empty())
+        {
             let bytes = bytemuck::cast_slice(list);
             renderer.queue.write_buffer(buf, offset, bytes);
             offset += bytes.len() as u64;
@@ -191,10 +196,12 @@ impl Pipelines {
         pass.set_pipeline(if shadow { &self.shadow } else { &self.pipeline });
         pass.set_bind_group(0, group, &[]);
         pass.set_vertex_buffer(1, instances.slice(..));
-        let mut first = 0;
-        // The last model is only drawn beyond the shadow map's reach.
-        let lods = self.models.len() - usize::from(shadow);
-        for (model, count) in self.models.iter().zip(batch.counts).take(lods) {
+        let (mut first, counts): (u32, &[u32]) = if shadow {
+            (batch.counts.iter().sum(), &batch.shadows)
+        } else {
+            (0, &batch.counts)
+        };
+        for (model, &count) in self.models.iter().zip(counts) {
             if count == 0 {
                 continue;
             }

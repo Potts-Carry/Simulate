@@ -22,6 +22,7 @@ mod google_3dtiles;
 mod layout;
 mod page_map;
 mod panels_apart;
+mod presentation;
 mod safe_area;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
@@ -42,6 +43,7 @@ pub use touch_anchors::TouchAnchors;
 /// [`AvionicsRig`], and the stand-in guidance host on one shared `wgpu::Device`.
 pub struct CockpitRig {
     supervisor: SupervisorRig,
+    presentation: presentation::Presentation,
     host: StandInPilotageHost,
     maps: Option<MapLibreRig>,
     avionics: AvionicsRig,
@@ -72,6 +74,7 @@ pub struct CockpitRig {
     handheld: bool,
     allow_efb_solo: bool,
     google_tiles: Option<sim_maplibre::GoogleTilesConfig>,
+    pub(crate) airport_lighting: crate::airport_lighting_rig::AirportLightingRig,
 }
 
 impl CockpitRig {
@@ -155,6 +158,7 @@ impl CockpitRig {
         supervisor.set_vertical_datum(surface.vertical_datum());
         Ok(Self {
             supervisor,
+            presentation: presentation::Presentation::for_display(handheld),
             host: StandInPilotageHost::new(),
             maps,
             avionics,
@@ -183,6 +187,7 @@ impl CockpitRig {
             handheld: handheld && !page_view,
             allow_efb_solo: false,
             google_tiles: None,
+            airport_lighting: crate::airport_lighting_rig::AirportLightingRig::new(),
         })
     }
 
@@ -420,14 +425,36 @@ impl CockpitRig {
             return (false, false, None, None);
         };
         let step = maps.set_efb_expanded_px(expanded_px).and_then(|()| {
-            maps.render_earth_frame(&page_map::frame_input(
+            let mut input = page_map::frame_input(
                 &self.supervisor,
                 surface_size,
                 flight,
                 (camera, sky),
                 sensor_exposures,
                 self.show_cockpit_interior,
-            ))
+            );
+            let exposure = self
+                .presentation
+                .schedule(&mut input, flight.discontinuity());
+            input.sensor_exposures = exposure.as_slice();
+            let runway = maps.prepare_ground(&input);
+            let record = self.supervisor.active_airport_record(input.profile);
+            input.runway_lights =
+                Some(
+                    self.airport_lighting
+                        .evaluate(input.timestamp, record, runway.as_ref(), sky),
+                );
+            self.host.observe_flight(flight);
+            let position = input.vehicle.position_ecef;
+            let geo = sim_geo::ecef_to_geodetic(position);
+            self.host.sample_radios(
+                &mut input.articulation.instrument_needles.analog,
+                position,
+                self.surface.geoid_undulation_m(geo.lat_rad, geo.lon_rad),
+                runway.as_ref(),
+            );
+            maps.render_earth_frame(&input, runway.as_ref())?;
+            Ok(runway)
         });
         let runway = match step {
             Ok(runway) => runway,

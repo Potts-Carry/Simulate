@@ -3,6 +3,7 @@
 //! (`TruthSceneMap` + avionics-preset instrument maps), `Indicate` PFD/HSI/HUD and 3D
 //! volumetric scenes, `SimSupervisor`, JSBSim aircraft, and Tier-0 `Aviate`.
 
+mod airport_lighting_rig;
 mod app;
 mod atmosphere_rig;
 mod avionics;

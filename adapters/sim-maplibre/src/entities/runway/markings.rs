@@ -45,9 +45,7 @@ pub(super) fn append_primary_zone(
         if unpaved && idx % 2 != 0 {
             continue;
         }
-        let [s0, s1] = pair else {
-            continue;
-        };
+        let [s0, s1] = pair else { continue };
         push_clipped_segment(mesh, stamp, viewport_px, s0.left, s1.left, w, RUNWAY_GREEN);
         push_clipped_segment(
             mesh,
@@ -113,7 +111,8 @@ fn append_paved_primary_markings(
     sample_dem_msl: &mut dyn FnMut(f64, f64) -> Option<(f64, f64)>,
 ) {
     append_interior_centreline(mesh, stamp, viewport_px, stations, primary_len_m);
-    if rwy.has_ils || rwy.has_approach_lights || (rwy.width_m >= 23.0 && primary_len_m >= 1_219.0) {
+    let precision = rwy.has_ils || rwy.approach_lights.is_present();
+    if precision || (rwy.width_m >= 23.0 && primary_len_m >= 1_219.0) {
         append_piano_key_bars(
             mesh,
             stamp,
@@ -487,12 +486,10 @@ pub(super) fn append_extended_lead_in(
         });
     let vis_msl = rwy.threshold_elevation_msl_m + VISUAL_LIFT_M;
     let clear_msl = rwy.threshold_elevation_msl_m + CHORD_DEPTH_CLEARANCE_M;
-
     for k in 0..6_u32 {
         let s0 = 90.0 + f64::from(k) * 180.0;
-        let s1 = s0 + 75.0;
         let g0 = geodetic_zero_from_globe_vec(origin_globe - fwd * s0);
-        let g1 = geodetic_zero_from_globe_vec(origin_globe - fwd * s1);
+        let g1 = geodetic_zero_from_globe_vec(origin_globe - fwd * (s0 + 75.0));
         let p0 = vertex_with_clearance(stamp, &g0, vis_msl, clear_msl);
         let p1 = vertex_with_clearance(stamp, &g1, vis_msl, clear_msl);
         push_clipped_segment(mesh, stamp, viewport_px, p0, p1, 1.5, EXTENDED_LEAD_GREEN);

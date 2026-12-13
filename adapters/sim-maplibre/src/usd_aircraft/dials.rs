@@ -17,6 +17,8 @@
 mod atlas;
 mod card;
 mod drum;
+mod layered;
+pub(super) use layered::Mount;
 mod needle;
 mod placard;
 mod tape;
@@ -108,11 +110,14 @@ pub(super) fn attach_pack(
     parts: &mut Vec<UsdMeshPart>,
     pack: &sim_pack::InstrumentPackDocument,
     plates: Vec<(String, String)>,
+    mounts: &[Mount],
 ) -> Option<DisplayAtlas> {
-    if !parts
-        .iter()
-        .any(|part| part.role == PartRole::DisplaySurface)
-    {
+    if !parts.iter().any(|part| {
+        matches!(
+            part.role,
+            PartRole::DisplaySurface | PartRole::NavReadout(_)
+        )
+    }) {
         return None;
     }
     let (dials, refused) = PanelDials::from_pack(pack, &[]);
@@ -144,31 +149,16 @@ pub(super) fn attach_pack(
         &dials,
         &FaceTable::new(&faces),
         &Placards { plates, slot },
+        mounts,
     )
 }
 
-/// Faces `parts` with `dials`, lettered in the faces `lettering` binds, and appends their
-/// needles, drums and flags; the atlas the faces sample, or `None` when no
-/// face matched a dial.
-fn attach(
-    parts: &mut Vec<UsdMeshPart>,
-    dials: &PanelDials,
+fn bake_strips(
+    faces: &[(usize, &SlotDial)],
     lettering: &FaceTable<'_>,
-    placards: &Placards,
-) -> Option<DisplayAtlas> {
-    let faces: Vec<(usize, &SlotDial)> = parts
-        .iter()
-        .enumerate()
-        .filter(|(_, part)| part.role == PartRole::DisplaySurface)
-        .filter_map(|(index, part)| Some((index, dial_for(&part.prim_path, dials)?)))
-        .collect();
-    if faces.is_empty() {
-        return None;
-    }
-    card::bind_backings(parts, dials);
-    let started = web_time::Instant::now();
+) -> Vec<Option<(FaceBake, Option<u32>)>> {
     // A drum window's digit strip, or a tape drum's card and its rows.
-    let strips: Vec<Option<(FaceBake, Option<u32>)>> = faces
+    faces
         .iter()
         .map(|(_, slot)| {
             let drum = bake_drum_strip(&slot.dial, FACE_PX, lettering)
@@ -181,11 +171,69 @@ fn attach(
                 Some((tape.image, Some(tape.rows)))
             })
         })
+        .collect()
+}
+
+fn install_radios(
+    parts: &mut [UsdMeshPart],
+    atlas: &mut AtlasBuilder,
+    index: u32,
+    lettering: &FaceTable<'_>,
+    placards: &Placards,
+) -> Option<()> {
+    let sheet = sim_indicate::bake_radio_alphabet(FACE_PX, lettering, placards.slot).ok()?;
+    let uv_rect = atlas.place(index, [sheet.width, sheet.height], &sheet.rgba);
+    for part in parts
+        .iter_mut()
+        .filter(|p| matches!(p.role, PartRole::NavReadout(_)))
+    {
+        part.surface = PartSurface::Display {
+            uv_rect,
+            glow_rgb: [0.; 3],
+        };
+    }
+    Some(())
+}
+
+/// Faces `parts` with `dials`, lettered in the faces `lettering` binds, and appends their
+/// needles, drums and flags; the atlas the faces sample, or `None` when no
+/// face matched a dial.
+fn attach(
+    parts: &mut Vec<UsdMeshPart>,
+    dials: &PanelDials,
+    lettering: &FaceTable<'_>,
+    placards: &Placards,
+    mounts: &[Mount],
+) -> Option<DisplayAtlas> {
+    let faces: Vec<(usize, &SlotDial)> = parts
+        .iter()
+        .enumerate()
+        .filter(|(_, part)| part.role == PartRole::DisplaySurface)
+        .filter(|(index, _)| !mounts.iter().any(|m| m.index == *index))
+        .filter_map(|(index, part)| Some((index, dial_for(&part.prim_path, dials)?)))
         .collect();
+    let radios = parts
+        .iter()
+        .any(|p| matches!(p.role, PartRole::NavReadout(_)));
+    if faces.is_empty() && mounts.is_empty() && !radios {
+        return None;
+    }
+    card::bind_backings(parts, dials);
+    let started = web_time::Instant::now();
+    let strips = bake_strips(&faces, lettering);
     let lettered = placard::bake(parts, placards, lettering);
-    let cells = faces.len() + strips.iter().flatten().count() + lettered.len() + 1;
+    let mut layered = layered::Artwork::collect(mounts);
+    let cells = usize::from(radios)
+        + faces.len()
+        + strips.iter().flatten().count()
+        + lettered.len()
+        + 1
+        + layered.count();
     let mut atlas = AtlasBuilder::new(u32::try_from(cells).ok()?, FACE_PX);
     let mut cell = 0_u32..;
+    if radios {
+        install_radios(parts, &mut atlas, cell.next()?, lettering, placards)?;
+    }
     let flag = bake_off_flag(FLAG_PX[0], FLAG_PX[1])
         .ok()
         .and_then(|bake| Some(atlas.place(cell.next()?, [bake.width, bake.height], &bake.rgba)));
@@ -217,6 +265,7 @@ fn attach(
         moving.extend(window_and_flag(part, slot, strip, flag));
     }
     placard::apply(parts, &mut atlas, &mut cell, lettered);
+    layered.install(parts, mounts, lettering, &mut atlas, cell)?;
     parts.extend(moving);
     let atlas = atlas.finish();
     tracing::info!(
@@ -395,6 +444,9 @@ pub(super) fn instrument_part_shown(
     part: &UsdMeshPart,
     needles: &sim_core::InstrumentNeedles,
 ) -> bool {
+    if let PartRole::InstrumentPlate(link) = part.role {
+        return link.pose(&needles.analog).is_some();
+    }
     let Some(channel) = part.needle_channel else {
         return true;
     };

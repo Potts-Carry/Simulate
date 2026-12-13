@@ -134,17 +134,17 @@ fn append_runway_markings(
     }
     let class_a = RunwayMarkingClass::classify(
         geom.has_ils,
-        geom.has_approach_lights,
-        geom.has_vgsi,
-        geom.lighted,
+        geom.approach_lights.is_present(),
+        geom.vgsi.is_present(),
+        geom.is_lighted(),
         usable_len_m,
         ctx.width_m,
     );
     let class_b = RunwayMarkingClass::classify(
         geom.reciprocal_has_ils,
-        geom.reciprocal_has_approach_lights,
-        geom.reciprocal_has_vgsi,
-        geom.lighted,
+        geom.reciprocal_approach_lights.is_present(),
+        geom.reciprocal_vgsi.is_present(),
+        geom.is_lighted(),
         usable_len_m,
         ctx.width_m,
     );

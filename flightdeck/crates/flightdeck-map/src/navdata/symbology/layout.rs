@@ -383,7 +383,10 @@ mod tests {
         let nasa_twr = tier_classified(
             db,
             "ZWAL",
-            FLAG_APT_PRIVATE | FLAG_APT_TOWERED | FLAG_APT_HARD_SURFACE | FLAG_APT_LONG_RWY_OVER_8069,
+            FLAG_APT_PRIVATE
+                | FLAG_APT_TOWERED
+                | FLAG_APT_HARD_SURFACE
+                | FLAG_APT_LONG_RWY_OVER_8069,
             88,
         );
         assert_eq!(tier1.tier, 1);

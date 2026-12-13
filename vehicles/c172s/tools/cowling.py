@@ -13,6 +13,20 @@ JOIN = 1.754
 RADIUS = 76 * 0.0254 / 2
 
 
+def apron(points):
+    """Round the two angular corners shared by the cowl, cabin and windshield."""
+    adjusted = points.copy()
+    x, y, z = points.T
+    # The original cowl ends in a sharp point high above each glare-shield
+    # corner. Keep its centre and the side stripe junctions fixed. Move
+    # the shared vertices before subdividing any adjacent skin.
+    corner = (abs(abs(x) - 0.474) < 0.005) & (abs(y - 0.928) < 0.002) & (abs(z - 0.29722) < 0.0001)
+    adjusted[corner, 0] *= 0.981
+    adjusted[corner, 1] -= 0.014
+    adjusted[corner, 2] -= 0.024
+    return adjusted
+
+
 def round_shoulders(points):
     """Fair the upper and lower corners with tangent elliptical shoulders."""
     x, y, z = points.T
@@ -96,12 +110,16 @@ def trim_skin(stage, base, name, islands):
     path = "/C172/Airframe/" + name
     source = UsdGeom.Mesh(base.GetPrimAtPath(path))
     xyz = np.array(source.GetPointsAttr().Get(), dtype=float)
-    data = np.hstack((xyz, np.array(source.GetNormalsAttr().Get())))
+    data = np.hstack((apron(xyz), np.array(source.GetNormalsAttr().Get())))
     faces = np.array(source.GetFaceVertexIndicesAttr().Get()).reshape(-1, 3)
     result = []
     for component in islands(xyz, faces):
         # Discard the old induction scoop, including its portion aft of JOIN.
         if np.abs(xyz[component, 0]).max() < 0.09:
+            continue
+        # The new shoulder also needs new feet on its exposed grab handles.
+        x, y, z = xyz[component].reshape(-1, 3).T
+        if np.min(np.abs(x)) > 0.39 and z.min() > 0.26 and 0.94 < y.min() < y.max() < 1.07:
             continue
         for tri in data[component]:
             poly = []

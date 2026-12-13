@@ -2,7 +2,6 @@
 
 use std::num::NonZeroU64;
 
-use bytemuck::{Pod, Zeroable};
 use maplibre::{
     render::{
         RenderResources,
@@ -30,26 +29,11 @@ const CLOUDS_TEMPORAL_SHADER: &str = concat!(
     include_str!("clouds_temporal.wgsl")
 );
 
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
-struct HistFlag {
-    valid: [f32; 4],
-}
-
 pub(crate) struct CloudsPipelines {
     march_layout: wgpu::BindGroupLayout,
     march_pipe: wgpu::RenderPipeline,
     temporal_layout: wgpu::BindGroupLayout,
     temporal_pipe: wgpu::RenderPipeline,
-    hist_valid_buf: wgpu::Buffer,
-    hist_invalid_buf: wgpu::Buffer,
-}
-
-impl Drop for CloudsPipelines {
-    fn drop(&mut self) {
-        self.hist_valid_buf.destroy();
-        self.hist_invalid_buf.destroy();
-    }
 }
 
 #[derive(Default)]
@@ -68,7 +52,6 @@ pub(crate) fn ensure_pipelines(world: &mut World, device: &wgpu::Device) {
 
 impl CloudsPipelines {
     fn new(device: &wgpu::Device) -> Self {
-        use wgpu::util::DeviceExt;
         let march_layout = march_bind_group_layout(device);
         let march_pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("atmo clouds march"),
@@ -109,23 +92,11 @@ impl CloudsPipelines {
             wgpu::TextureFormat::Rgba16Float,
             1,
         );
-        let hist_valid_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("atmo cloud hist valid"),
-            contents: bytemuck::bytes_of(&HistFlag { valid: [1.0; 4] }),
-            usage: wgpu::BufferUsages::UNIFORM,
-        });
-        let hist_invalid_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("atmo cloud hist invalid"),
-            contents: bytemuck::bytes_of(&HistFlag { valid: [0.0; 4] }),
-            usage: wgpu::BufferUsages::UNIFORM,
-        });
         Self {
             march_layout,
             march_pipe,
             temporal_layout,
             temporal_pipe,
-            hist_valid_buf,
-            hist_invalid_buf,
         }
     }
 }
@@ -222,21 +193,9 @@ fn encode_clouds_passes(
     );
 
     let [prev_view, dst_view] = target.cloud_history();
-    let hist_buf = if target.history_valid {
-        &pipes.hist_valid_buf
-    } else {
-        &pipes.hist_invalid_buf
-    };
-    let temporal_bg = target.temporal_binding().get_or_init(|| {
-        create_temporal_bg(
-            &pipes.temporal_layout,
-            device,
-            gpu,
-            target,
-            prev_view,
-            hist_buf,
-        )
-    });
+    let temporal_bg = target
+        .temporal_binding()
+        .get_or_init(|| create_temporal_bg(&pipes.temporal_layout, device, gpu, target, prev_view));
     run_cloud_pass(
         encoder,
         VOLUMETRIC_CLOUDS_PASS,
@@ -349,7 +308,6 @@ fn create_temporal_bg(
     gpu: &AtmosphereGpu,
     target: &SlotAtmosphereTargets,
     prev_view: &wgpu::TextureView,
-    hist_buf: &wgpu::Buffer,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("atmo clouds temporal bg"),
@@ -378,14 +336,6 @@ fn create_temporal_bg(
             wgpu::BindGroupEntry {
                 binding: 5,
                 resource: wgpu::BindingResource::Sampler(&gpu.clamp_sampler),
-            },
-            wgpu::BindGroupEntry {
-                binding: 7,
-                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                    buffer: hist_buf,
-                    offset: 0,
-                    size: NonZeroU64::new(16),
-                }),
             },
         ],
     })
@@ -470,16 +420,6 @@ fn temporal_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 binding: 5,
                 visibility: wgpu::ShaderStages::FRAGMENT,
                 ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                count: None,
-            },
-            wgpu::BindGroupLayoutEntry {
-                binding: 7,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: NonZeroU64::new(16),
-                },
                 count: None,
             },
         ],

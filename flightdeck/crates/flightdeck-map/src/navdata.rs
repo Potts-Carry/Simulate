@@ -303,7 +303,12 @@ fn pick_nearest_planetary(
     best.map(|(feat, dist_m)| build_picked_point_json(&feat, dist_m, None))
 }
 
-fn is_kind_visible_at_zoom(kind: NavPointKind, is_minor_private: bool, is_cnf: bool, zoom: f64) -> bool {
+fn is_kind_visible_at_zoom(
+    kind: NavPointKind,
+    is_minor_private: bool,
+    is_cnf: bool,
+    zoom: f64,
+) -> bool {
     let _ = CATEGORY_BIT_ALL;
     match kind {
         NavPointKind::Airport => !is_minor_private || zoom >= 9.5,
@@ -384,7 +389,12 @@ mod tests {
     use crate::navdata::simwpt::{NavPointKind, NavPointRecord};
     use crate::navdata::symbology::is_legacy_vot_record;
 
-    fn sample_sfo_record(kind: NavPointKind, lat_deg: f64, lon_deg: f64, aux0: u16) -> NavPointRecord {
+    fn sample_sfo_record(
+        kind: NavPointKind,
+        lat_deg: f64,
+        lon_deg: f64,
+        aux0: u16,
+    ) -> NavPointRecord {
         NavPointRecord {
             ident: "SFO".to_owned(),
             kind,
@@ -413,7 +423,9 @@ mod tests {
         let kept = select_viewport_features(&refs, 11.0, false, AeroChartStyle::Base, db);
         let sfo_navaids: Vec<_> = kept
             .into_iter()
-            .filter(|f| f.ident == "SFO" && matches!(f.kind, NavPointKind::VorDme | NavPointKind::Vor))
+            .filter(|f| {
+                f.ident == "SFO" && matches!(f.kind, NavPointKind::VorDme | NavPointKind::Vor)
+            })
             .collect();
         assert_eq!(sfo_navaids.len(), 1);
         assert_eq!(sfo_navaids[0].kind, NavPointKind::VorDme);

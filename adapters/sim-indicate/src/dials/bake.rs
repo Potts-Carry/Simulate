@@ -214,6 +214,54 @@ pub fn bake_placard(
     })
 }
 
+/// One eight-by-eight alphabet, ASCII space through underscore. The
+/// margins suppress bleed between cells when the display is minified.
+pub fn bake_radio_alphabet(
+    side: u32,
+    faces: &FaceTable<'_>,
+    slot: indicate_instrument_scene::FaceSlot,
+) -> Result<FaceBake, PanelError> {
+    use indicate_instrument_scene::Rgba8;
+    let cell = side as f32 / 8.;
+    bake(side, side, faces, |_, w| {
+        let draw = |w: &mut SceneWriter<'_>| -> Result<(), SceneError> {
+            w.begin_layer(LayerId::Background)?;
+            w.fill_color(Rgba8::rgb(0, 0, 0))?;
+            w.rect(PaintMode::Fill, 0., 0., side as f32, side as f32)?;
+            w.font(slot)?;
+            w.fill_color(Rgba8::rgb(255, 255, 255))?;
+            for code in 1_u8..64 {
+                let x = (f32::from(code % 8) + 0.5) * cell;
+                let y = (f32::from(code / 8) + 0.5) * cell;
+                match code + 32 {
+                    b'0'..=b'9' | b'A'..=b'Z' => {
+                        let mut buf = [0_u8; 4];
+                        let glyph = char::from(code + 32).encode_utf8(&mut buf);
+                        w.text(x, y, cell * 0.82, Anchor::CENTER, glyph)?;
+                    }
+                    b'.' => w.circle(PaintMode::Fill, x, y + cell * 0.22, cell * 0.066)?,
+                    b'-' => w.rect(
+                        PaintMode::Fill,
+                        x - cell * 0.18,
+                        y - cell * 0.04,
+                        cell * 0.36,
+                        cell * 0.08,
+                    )?,
+                    b'>' => {
+                        w.stroke(Rgba8::rgb(255, 255, 255), cell * 0.09)?;
+                        for sign in [-1., 1.] {
+                            w.line(x - cell * 0.18, y + sign * cell * 0.22, x + cell * 0.14, y)?;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            w.end_layer(LayerId::Background)
+        };
+        draw(w).map_err(PanelDrawError::from)
+    })
+}
+
 /// The red failure flag reading [`OFF_FLAG_TEXT`], `width` x `height` pixels,
 /// in Indicate's proportions: the text's height a 1.6th of the flag's.
 pub fn bake_off_flag(width: u32, height: u32) -> Result<FaceBake, PanelError> {

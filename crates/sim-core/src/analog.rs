@@ -1,0 +1,69 @@
+//! Signals shared by physical attitude, turn and radio navigation instruments.
+//! Each receiver can drive several heads. Missing information raises only the
+//! warning flags associated with that signal.
+
+/// The ambiguity indication for the selected course.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sense {
+    /// No directional information, including the zone abeam a VOR.
+    #[default]
+    Off,
+    /// The selected course leads to the station.
+    To,
+    /// The selected course leads from the station.
+    From,
+    /// A localizer has no VOR ambiguity indication.
+    Localizer,
+}
+
+/// Input source advertised on a radio head.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tuning {
+    /// The receiver is off.
+    #[default]
+    Off,
+    /// Active radio frequency in kHz.
+    Vhf(u32),
+    /// Explicitly simulated approach to the selected runway.
+    Runway,
+}
+
+/// One receiver's output. Course is magnetic. Deviations are fractions
+/// of full scale in the direction of needle movement.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Receiver {
+    /// Setting retained across reception loss.
+    pub tuning: Tuning,
+    /// Identified station or runway, zero-padded ASCII. Blank in a signal outage.
+    pub ident: [u8; 4],
+    /// Whether the tuning and course controls address this receiver.
+    pub selected: bool,
+    /// Selected course in radians, available even without a signal.
+    pub course_rad: f32,
+    /// Positive right, absent if the lateral signal is invalid.
+    pub right: Option<f32>,
+    /// Positive up, absent if the glide slope is missing or invalid.
+    pub up: Option<f32>,
+    /// Direction of the station along the selected course.
+    pub sense: Sense,
+}
+
+/// Indications as sampled for an instrument panel, independent of the
+/// arrangement of its instruments or the graphics backend.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Panel {
+    /// Bank right and nose up, radians.
+    pub attitude_rad: Option<[f32; 2]>,
+    /// Magnetic heading in radians clockwise from north.
+    pub magnetic_rad: Option<f32>,
+    /// East-positive variation from the heading sensor's magnetic model.
+    pub variation_rad: Option<f32>,
+    /// Turn coordinator input, radians per second, positive right.
+    pub coordinator_rad_s: Option<f32>,
+    /// Lateral specific force in metres per second squared, positive right.
+    pub lateral_m_s2: Option<f32>,
+    /// Selected magnetic heading in radians.
+    pub bug_rad: Option<f32>,
+    /// Independent NAV1 and NAV2 channels in that order.
+    pub receivers: [Receiver; 2],
+}

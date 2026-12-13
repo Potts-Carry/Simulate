@@ -3,16 +3,17 @@
 
 use std::collections::BTreeMap;
 
-use glam::{DMat3, DMat4, Mat4};
+use glam::{DMat3, DMat4, DVec3, Mat4};
 use maplibre::headless::ViewSlotId;
-use sim_geo::Geodetic;
+use sim_core::SimInstant;
 use sim_render::{RunwayLightingVisual, WeatherRenderFrame};
-use sim_scenery::LandingRunwayGeometry;
+use sim_scenery::{
+    AirportLightingController, LandingRunwayGeometry, LightingEnvironment, RunwayLightGroupLevels,
+};
 
 use super::{TruthSceneFrame, TruthSceneMap, sun_in_anchor_enu};
-use crate::pose::local_enu_from_geodetic;
 use crate::usd_pass::enu_from_aircraft;
-use crate::weather_pass::WeatherSlotFrame;
+use crate::weather_pass::{WeatherSlotFrame, emit_runway_lights};
 use crate::{ConformalFrameStamp, SlotCameraRole};
 
 impl TruthSceneMap {
@@ -21,9 +22,23 @@ impl TruthSceneMap {
         self.weather = weather;
     }
 
-    /// Sets the active runway whose approach, threshold, edge, and PAPI lights glow through fog.
+    /// Sets the active runway whose approach, threshold, edge, and VGSI lights render in 3D,
+    /// using automatic solar/weather gating unless [`Self::set_weather_runway_lighting`] supplies
+    /// explicit per-group levels (e.g. from PCL or tower overrides).
     pub fn set_weather_runway(&mut self, runway: Option<&LandingRunwayGeometry>) {
         self.weather_runway = runway.cloned();
+        self.weather_runway_levels = None;
+    }
+
+    /// Sets the active runway together with explicitly commanded per-group luminous levels
+    /// (from [`AirportLightingController`] PCL / tower 5-step state).
+    pub fn set_weather_runway_lighting(
+        &mut self,
+        runway: Option<&LandingRunwayGeometry>,
+        levels: RunwayLightGroupLevels,
+    ) {
+        self.weather_runway = runway.cloned();
+        self.weather_runway_levels = Some(levels);
     }
 
     pub(super) fn slot_weather_frame(
@@ -48,10 +63,27 @@ impl TruthSceneMap {
         let body_from_enu = ownship_body_from_enu(stamp, frame);
 
         let mut weather = self.weather;
-        if let Some(rwy) = self.weather_runway.as_ref().or(frame.polar_runway)
-            && let Some(lights) = runway_lighting(stamp, rwy, weather, night_factor)
-        {
-            weather.runway_lights = lights;
+        let mut light_instances = Vec::new();
+        weather.runway_lights = RunwayLightingVisual::NONE;
+        if let Some(rwy) = self.weather_runway.as_ref().or(frame.polar_runway) {
+            let levels = self.weather_runway_levels.unwrap_or_else(|| {
+                let env = default_lighting_env(sun_enu, rwy, weather);
+                AirportLightingController::default().evaluate(SimInstant::START, rwy, &env)
+            });
+            let sim_time_s = frame.timestamp.as_secs_f64();
+            if let Some((lights, midpoint)) =
+                emit_runway_lights(stamp, rwy, levels, sim_time_s, f64::from(night_factor))
+            {
+                let ambient_glow = levels.max_surface_intensity();
+                if !lights.is_empty() {
+                    weather.runway_lights = RunwayLightingVisual {
+                        groups: levels,
+                        midpoint_enu_m: midpoint,
+                        ambient_glow,
+                    };
+                    light_instances = lights;
+                }
+            }
         }
         WeatherSlotFrame::build(
             stamp,
@@ -62,6 +94,7 @@ impl TruthSceneMap {
             is_cockpit_view,
             body_from_enu,
             [viewport_px[0] as f32, viewport_px[1] as f32],
+            light_instances,
         )
     }
 
@@ -69,6 +102,28 @@ impl TruthSceneMap {
         if let Ok(mut shared) = self.weather_draws.try_borrow_mut() {
             *shared = draws;
         }
+    }
+}
+
+fn default_lighting_env(
+    sun_enu: DVec3,
+    rwy: &LandingRunwayGeometry,
+    weather: WeatherRenderFrame,
+) -> LightingEnvironment {
+    let sun_elevation_deg = sun_enu.z.clamp(-1.0, 1.0).asin().to_degrees();
+    let field_msl = rwy.field_elevation_msl_m as f32;
+    let ceiling_agl_m = weather
+        .clouds
+        .iter()
+        .take(weather.cloud_count.min(4) as usize)
+        .filter(|layer| layer.coverage >= 0.55)
+        .map(|layer| (layer.base_m - field_msl).max(0.0))
+        .reduce(f32::min);
+    LightingEnvironment {
+        sun_elevation_deg,
+        visibility_m: weather.visibility_m,
+        ceiling_agl_m,
+        in_cloud_fraction: weather.in_cloud_fraction,
     }
 }
 
@@ -85,38 +140,6 @@ fn ownship_body_from_enu(stamp: &ConformalFrameStamp, frame: &TruthSceneFrame<'_
         enu_from_body.z_axis.truncate(),
     );
     DMat4::from_mat3(enu_rot.transpose()).as_mat4()
-}
-
-fn runway_lighting(
-    stamp: &ConformalFrameStamp,
-    rwy: &LandingRunwayGeometry,
-    weather: WeatherRenderFrame,
-    night_factor: f32,
-) -> Option<RunwayLightingVisual> {
-    let thr_geo = Geodetic::from_degrees(
-        rwy.threshold.latitude_deg,
-        rwy.threshold.longitude_deg,
-        rwy.threshold_elevation_msl_m,
-    );
-    let far_geo = Geodetic::from_degrees(
-        rwy.far_end.latitude_deg,
-        rwy.far_end.longitude_deg,
-        rwy.far_elevation_msl_m,
-    );
-    let thr_enu = local_enu_from_geodetic(stamp, &thr_geo, 0.0)?;
-    let far_enu = local_enu_from_geodetic(stamp, &far_geo, 0.0)?;
-    if thr_enu.length() > 22_000.0 && far_enu.length() > 22_000.0 {
-        return None;
-    }
-    let low_vis = ((5_000.0 - weather.visibility_m) / 4_200.0).clamp(0.0, 1.0);
-    let intensity = (0.35 + 0.65 * night_factor.max(low_vis)).clamp(0.0, 1.0);
-    Some(RunwayLightingVisual {
-        active: true,
-        threshold_enu_m: [thr_enu.x as f32, thr_enu.y as f32, thr_enu.z as f32],
-        far_end_enu_m: [far_enu.x as f32, far_enu.y as f32, far_enu.z as f32],
-        width_m: (rwy.width_m as f32).clamp(15.0, 90.0),
-        intensity,
-    })
 }
 
 pub(super) fn attenuate_daylight(daylight: f32, weather: WeatherRenderFrame) -> f32 {

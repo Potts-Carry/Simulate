@@ -103,7 +103,7 @@ fn seg_dist_sq(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
 pub(crate) const WATER_TILE_ZOOM: u8 = 13;
 
 /// Morphological erosion radius in `64×64` cells (`2` cells = `~115 m` shoreline buffer at NY).
-const EROSION_CELLS: i64 = 2;
+const EROSION_CELLS: usize = 2;
 
 /// Maximum OBB geometric error (metres) eligible for open-water tile pruning.
 const MAX_PRUNE_GEOMETRIC_ERROR_M: f64 = 150.0;
@@ -132,21 +132,7 @@ impl OsmWaterMask {
             return;
         }
         self.raw.insert((x, y), bits);
-        let max_tile = (1_i64 << WATER_TILE_ZOOM) - 1;
-        for dy in -1_i64..=1 {
-            for dx in -1_i64..=1 {
-                let nx = i64::from(x) + dx;
-                let ny = i64::from(y) + dy;
-                if nx >= 0 && nx <= max_tile && ny >= 0 && ny <= max_tile {
-                    let key = (nx as u32, ny as u32);
-                    if self.raw.contains_key(&key) {
-                        let eroded_tile = self.compute_eroded(key.0, key.1);
-                        self.eroded.insert(key, eroded_tile);
-                    }
-                }
-            }
-        }
-        self.version = self.version.wrapping_add(1);
+        self.refresh_neighbors(x, y);
     }
 
     pub(crate) fn remove_tile(&mut self, zoom: u8, x: u32, y: u32) {
@@ -154,21 +140,7 @@ impl OsmWaterMask {
             return;
         }
         self.eroded.remove(&(x, y));
-        let max_tile = (1_i64 << WATER_TILE_ZOOM) - 1;
-        for dy in -1_i64..=1 {
-            for dx in -1_i64..=1 {
-                let nx = i64::from(x) + dx;
-                let ny = i64::from(y) + dy;
-                if nx >= 0 && nx <= max_tile && ny >= 0 && ny <= max_tile {
-                    let key = (nx as u32, ny as u32);
-                    if self.raw.contains_key(&key) {
-                        let eroded_tile = self.compute_eroded(key.0, key.1);
-                        self.eroded.insert(key, eroded_tile);
-                    }
-                }
-            }
-        }
-        self.version = self.version.wrapping_add(1);
+        self.refresh_neighbors(x, y);
     }
 
     /// Returns `true` ONLY when the OBB is fine (`ge <= 60 m`), vertically low (`< 8 m MSL`),
@@ -273,32 +245,59 @@ impl OsmWaterMask {
             .is_some_and(|bits| (bits & (1_u64 << lx)) != 0)
     }
 
-    fn compute_eroded(&self, tx: u32, ty: u32) -> [u64; 64] {
-        let mut out = [0_u64; 64];
-        let base_gx = i64::from(tx) << 6;
-        let base_gy = i64::from(ty) << 6;
-        for (ly, out_row) in out.iter_mut().enumerate() {
-            let gy = base_gy + ly as i64;
-            for lx in 0..64_usize {
-                let gx = base_gx + lx as i64;
-                if self.all_neighbors_water(gx, gy) {
-                    *out_row |= 1_u64 << lx;
+    fn refresh_neighbors(&mut self, x: u32, y: u32) {
+        for dy in -1..=1 {
+            let Some(ty) = y
+                .checked_add_signed(dy)
+                .filter(|y| *y < 1 << WATER_TILE_ZOOM)
+            else {
+                continue;
+            };
+            for tx in adjacent_columns(x) {
+                if self.raw.contains_key(&(tx, ty)) {
+                    self.eroded.insert((tx, ty), self.compute_eroded(tx, ty));
                 }
             }
+        }
+        self.version = self.version.wrapping_add(1);
+    }
+
+    // A batch of evictions runs on the display thread. Fetch the nine
+    // contributing tiles once and erode whole scanlines, with a two-cell
+    // border from adjoining tiles. Unloaded cells remain dry.
+    fn compute_eroded(&self, tx: u32, ty: u32) -> [u64; 64] {
+        const R: usize = EROSION_CELLS;
+        let mut rows = [0_u64; 64 + 2 * R];
+        let [west, _, east] = adjacent_columns(tx);
+        for (dy, skip, start, count) in [(-1, 64 - R, 0, R), (0, 0, R, 64), (1, 0, 64 + R, R)] {
+            let Some(y) = ty.checked_add_signed(dy) else {
+                continue;
+            };
+            let Some(center) = self.raw.get(&(tx, y)) else {
+                continue;
+            };
+            let left = self.raw.get(&(west, y)).unwrap_or(&[0; 64]);
+            let right = self.raw.get(&(east, y)).unwrap_or(&[0; 64]);
+            let band = left.iter().zip(center).zip(right).skip(skip).take(count);
+            for (dst, ((&l, &c), &r)) in rows.iter_mut().skip(start).zip(band) {
+                *dst = (1..=R).fold(c, |bits, shift| {
+                    bits & ((c << shift) | (l >> (64 - shift)))
+                        & ((c >> shift) | (r << (64 - shift)))
+                });
+            }
+        }
+        let mut out = [0_u64; 64];
+        for (dst, band) in out.iter_mut().zip(rows.windows(2 * R + 1)) {
+            *dst = band.iter().fold(u64::MAX, |bits, row| bits & row);
         }
         out
     }
+}
 
-    fn all_neighbors_water(&self, gx: i64, gy: i64) -> bool {
-        for dy in -EROSION_CELLS..=EROSION_CELLS {
-            for dx in -EROSION_CELLS..=EROSION_CELLS {
-                if !self.raw_bit(gx + dx, gy + dy) {
-                    return false;
-                }
-            }
-        }
-        true
-    }
+// The neighbor invalidation must wrap longitude just like raw_bit.
+fn adjacent_columns(x: u32) -> [u32; 3] {
+    let mask = (1_u32 << WATER_TILE_ZOOM) - 1;
+    [x.wrapping_sub(1) & mask, x, x.wrapping_add(1) & mask]
 }
 
 fn obb_extents_enu(obb: &BoundingObb, local: &LocalFrame) -> (f64, f64, f64) {
@@ -324,4 +323,58 @@ fn global_cell(lat_deg: f64, lon_deg: f64) -> (i64, i64) {
     let gy = (y_norm * total).floor() as i64;
     let max_c = (64_i64 << WATER_TILE_ZOOM) - 1;
     (gx.clamp(0, max_c), gy.clamp(0, max_c))
+}
+
+#[cfg(test)]
+mod erosion_tests {
+    use super::*;
+
+    // Independent scalar reference over the original 5-by-5 neighborhood.
+    fn compare_each_cell(mask: &OsmWaterMask, tx: u32, ty: u32) {
+        for row in 0..64 {
+            for col in 0..64 {
+                let x = i64::from(tx) * 64 + col;
+                let y = i64::from(ty) * 64 + row;
+                let water = (-2..=2).all(|dy| (-2..=2).all(|dx| mask.raw_bit(x + dx, y + dy)));
+                assert_eq!(mask.eroded_bit(x, y), water, "cell {x} {y}");
+            }
+        }
+    }
+
+    #[test]
+    fn packed_erosion_preserves_shoreline_across_tile_corners_and_evictions() {
+        let mut mask = OsmWaterMask::default();
+        let mut seed = 0x27a3_1759_1443_df51_u64;
+        for y in 3..=5 {
+            for x in 8..=10 {
+                let bits = std::array::from_fn(|_| {
+                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                    seed | seed.rotate_left(11) | seed.rotate_left(45) | seed.rotate_left(17)
+                });
+                mask.insert_tile(WATER_TILE_ZOOM, x, y, bits);
+            }
+        }
+        compare_each_cell(&mask, 9, 4);
+        mask.remove_tile(WATER_TILE_ZOOM, 10, 3);
+        mask.remove_tile(WATER_TILE_ZOOM, 8, 4);
+        compare_each_cell(&mask, 9, 4);
+        compare_each_cell(&mask, 8, 4);
+    }
+
+    #[test]
+    fn opposite_longitude_updates_the_erosion_border_but_latitude_never_wraps() {
+        let mut mask = OsmWaterMask::default();
+        let end = (1 << WATER_TILE_ZOOM) - 1;
+        for x in [0, 1, end] {
+            for y in [0, 1, end] {
+                mask.insert_tile(WATER_TILE_ZOOM, x, y, [u64::MAX; 64]);
+            }
+        }
+        assert!(mask.eroded_bit(0, 3));
+        assert!(!mask.eroded_bit(0, 0));
+        compare_each_cell(&mask, 0, 0);
+        mask.remove_tile(WATER_TILE_ZOOM, end, 0);
+        assert!(!mask.eroded_bit(0, 3));
+        compare_each_cell(&mask, 0, 0);
+    }
 }

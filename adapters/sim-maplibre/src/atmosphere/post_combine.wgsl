@@ -223,6 +223,21 @@ fn foreground_shadow(color: vec3<f32>, p: vec3<f32>) -> vec3<f32> {
 
 @fragment
 fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
+    return combine(in);
+}
+
+// The dial pass uses transparent black for the yoke and other occluders.
+// Leave partially covered MSAA boundary pixels in the original image.
+// Negative HDR alpha marks the dial pixels for the matching tonemap pass.
+@fragment
+fn fs_dials(in: FullscreenOut) -> @location(0) vec4<f32> {
+    if (textureLoad(scene_color_tex, vec2<i32>(in.clip.xy), 0).a < 0.999) {
+        discard;
+    }
+    return vec4<f32>(combine(in).rgb, -1.0);
+}
+
+fn combine(in: FullscreenOut) -> vec4<f32> {
     let c_px = exact_coord(in.clip.xy, textureDimensions(scene_color_tex));
     let raw = textureLoad(scene_color_tex, c_px, 0).rgb;
     let linear = srgb_to_linear(raw);

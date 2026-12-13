@@ -11,8 +11,9 @@ struct Draw {
     base_color: vec4<f32>,
     // rgb emissive radiance (already scaled), w metallic
     emissive: vec4<f32>,
-    // x roughness, y propeller phase (rad), z shutter blur (rad), w kind (0 opaque, 1 glass,
-    // 2 disc, 4 printed from the display atlas, 5 painted by the baked skin)
+    // x roughness, y propeller phase (rad), z grain pitch (m) or disc shutter blur (rad),
+    // w kind (0 opaque, 1 glass,
+    // 2 disc, 4 printed from the display atlas, 5 baked skin, 6 radio readout)
     params: vec4<f32>,
     // xyz unit direction to the sun in ENU, w seated daylight adaptation for an enclosed cabin
     sun: vec4<f32>,
@@ -73,6 +74,21 @@ fn aircraft_vertex(in: VertexIn) -> VertexOut {
 }
 
 @vertex
+fn vs_cabin(in: VertexIn) -> @builtin(position) vec4<f32> {
+    return draw.clip_from_part * vec4<f32>(in.position, 1.0);
+}
+
+@fragment
+fn fs_occlude_dials() -> @location(0) vec4<f32> {
+    return vec4<f32>(0.0);
+}
+
+@fragment
+fn fs_cabin(@builtin(position) screen: vec4<f32>) -> @location(0) f32 {
+    return screen.w;
+}
+
+@vertex
 fn vs(in: VertexIn) -> VertexOut {
     return aircraft_vertex(in);
 }
@@ -104,22 +120,41 @@ struct Surface {
 };
 
 fn surface(in: VertexOut) -> Surface {
-    // Sampled in uniform control flow for every part, then chosen by kind.
-    let printed = textureSample(display_atlas, display_sampler, draw.display.xy + clamp(in.uv, vec2<f32>(0.0), vec2<f32>(1.0)) * draw.display.zw);
-    let display = abs(draw.params.w - 4.0) < 0.5;
+    // Part type is constant across the draw. Only printed parts touch the atlas.
+    if (draw.params.w > 5.5) {
+        let row = clamp(in.uv, vec2<f32>(0.0), vec2<f32>(0.99999)) * vec2<f32>(16.0, 1.0);
+        let col = u32(row.x);
+        let code = (u32(draw.detail[col / 4u]) >> ((col % 4u) * 6u)) & 63u;
+        let cell = vec2<f32>(f32(code % 8u), f32(code / 8u));
+        let step_uv = draw.display.zw * 0.125;
+        let uv = draw.display.xy + (cell + fract(row)) * step_uv;
+        // Differentiate before cell selection so neighbouring letters
+        // do not force the atlas to its coarsest mip.
+        let lamp = textureSampleGrad(display_atlas, display_sampler, uv,
+            dpdx(row) * step_uv, dpdy(row) * step_uv).r;
+        return Surface(vec3<f32>(0.007), vec3<f32>(1.12,0.26,0.026) * lamp);
+    }
+    var printed = vec4<f32>(draw.base_color.rgb, 1.0);
+    if (abs(draw.params.w - 4.0) < 0.5) {
+        let uv = draw.display.xy + clamp(in.uv, vec2<f32>(0.0), vec2<f32>(1.0)) * draw.display.zw;
+        printed = textureSample(display_atlas, display_sampler, uv);
+    }
     var out: Surface;
-    out.albedo = select(draw.base_color.rgb, printed.rgb, display);
+    out.albedo = printed.rgb;
     // Luminous paint glows as the UV lamp's irradiance falls on it.
     let to_lamp = draw.lamp.xyz - in.world;
     let lamp_d = max(length(to_lamp), 0.05);
     let irradiance = max(dot(normalize(in.normal), to_lamp / lamp_d), 0.0)
         * (LAMP_REFERENCE_M * LAMP_REFERENCE_M) / (lamp_d * lamp_d);
     let flood = select(1.0, draw.lamp.w * irradiance, draw.lamp.w >= 0.0);
-    out.emissive = draw.emissive.rgb * select(1.0, printed.a, display) * flood;
+    out.emissive = draw.emissive.rgb * printed.a * flood;
     return out;
 }
 
 fn shade(in: VertexOut, front: bool, printed: Surface, eye: vec3<f32>) -> vec3<f32> {
+    if (draw.params.w > 5.5) {
+        return printed.albedo + printed.emissive;
+    }
     let world = in.world;
     var geometric = normalize(in.normal);
     if (!front) {

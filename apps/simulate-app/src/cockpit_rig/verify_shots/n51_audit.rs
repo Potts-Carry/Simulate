@@ -210,12 +210,12 @@ fn dump_airport_record(code: &str, rec: &AirportRecord) {
     );
     for rwy in &rec.runways {
         tracing::info!(
-            "  rwy id={} len={:.2}m wid={:.2}m surf={:?} lighted={}",
+            "  rwy id={} len={:.2}m wid={:.2}m surf={:?} edge_lights={:?}",
             rwy.id,
             rwy.length_m,
             rwy.width_m,
             rwy.surface,
-            rwy.lighted
+            rwy.edge_lights
         );
         for end in &rwy.ends {
             tracing::info!(

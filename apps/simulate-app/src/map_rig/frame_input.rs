@@ -12,6 +12,10 @@ use crate::vehicles::{FreeFlightVehicle, SteeredFix};
 pub struct MapFrameInput<'a> {
     /// Window swapchain `[width, height]` in physical pixels.
     pub surface_size: [u32; 2],
+    /// Try to refresh the flight instruments over the last completed window scene.
+    pub retain_scenery: bool,
+    /// Pixel budget for the 3D view, independent of the display and sensor.
+    pub scenery_pixels: u64,
     /// Current simulation clock instant.
     pub timestamp: SimInstant,
     /// Active scripted scenario profile (`None` in free flight).
@@ -46,4 +50,38 @@ pub struct MapFrameInput<'a> {
     pub ownship_livery_override: Option<crate::livery_session::OwnshipLiveryRef<'a>>,
     /// Evaluated non-player ground and flying aircraft for `TruthSceneMap`.
     pub npcs: Vec<crate::npc_fleet::EvaluatedNpc>,
+    /// Pre-evaluated per-group runway lighting levels (`None` falls back to automatic gating).
+    pub runway_lights: Option<sim_scenery::RunwayLightGroupLevels>,
+}
+
+impl MapFrameInput<'_> {
+    pub(super) fn apply_runway_lighting(
+        &self,
+        truth: &mut sim_maplibre::TruthSceneMap,
+        runway: Option<&sim_scenery::LandingRunwayGeometry>,
+    ) {
+        if let Some(levels) = self.runway_lights {
+            truth.set_weather_runway_lighting(runway, levels);
+        } else {
+            truth.set_weather_runway(runway);
+        }
+    }
+}
+
+impl super::MapLibreRig {
+    pub(super) fn retain_window(&mut self, input: &MapFrameInput<'_>) -> bool {
+        if !input.retain_scenery || self.truth.last_otw_stamp().is_none() {
+            return false;
+        }
+        let mode = input.supervisor.viewport_mode();
+        let role = super::aircraft::window_camera_role(
+            mode,
+            self.ownship_visual,
+            input.show_cockpit_interior,
+        );
+        role == sim_maplibre::SlotCameraRole::HudForward
+            || self
+                .truth
+                .refresh_dials(role, input.articulation.instrument_needles)
+    }
 }

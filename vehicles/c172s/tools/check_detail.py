@@ -110,6 +110,8 @@ def verify_mesh(prim):
 def verify_stage(path):
     stage = Usd.Stage.Open(str(path))
     check(stage.GetDefaultPrim().GetAttribute("sim:enclosedCabin").Get(), "missing cabin")
+    registration = stage.GetPrimAtPath("/C172/Cabin/InstrumentPanel/Placards/Registration")
+    check(registration.GetAttribute("sim:placard").Get() == path.stem.upper(), "wrong registration")
     triangles, labels, panels, tires, wing = [], [], {}, {}, []
     disc = None
     for prim in stage.Traverse():
@@ -129,7 +131,7 @@ def verify_stage(path):
             disc = points
     check(disc is not None, "missing propeller disc")
     verify_stations(path.parents[1], tires, np.vstack(wing), disc)
-    check(len(panels) == 12, f"{path} wrong count of instrument surfaces")
+    check(len(panels) == 14, f"{path} wrong count of instrument surfaces")
     triangles = np.vstack(triangles)
     check(
         first_hit(triangles, labels, np.array([0, 1, 0])) == "/C172/Airframe/CabinGlass",
@@ -138,12 +140,12 @@ def verify_stage(path):
     for target, center in panels.items():
         hit = first_hit(triangles, labels, center - EYE)
         visible = (
-            hit.startswith(target + "/Card0/") if target.endswith("/attitude") else hit == target
+            hit.startswith(target + "/Well/") if target.endswith("/attitude") else hit == target
         )
         check(visible, f"{hit} masks {target}")
     print(
         f"{path.name}: {len(triangles):,} mesh triangles, 3 axle and contact checks, "
-        f"12 dial centres and forward ray clear"
+        f"14 dial centres and forward ray clear"
     )
 
 
@@ -157,6 +159,10 @@ def stage_clay(source, dest, manifest):
     for tail in TAILS:
         stage = Usd.Stage.Open(str(dest / f"usd/{tail}.usda"))
         for prim in stage.Traverse():
+            # Stipple is a geometry attribute, independent of the USD material.
+            grain = prim.GetAttribute("sim:grainPitchM")
+            if grain:
+                grain.Set(0.0)
             if not prim.IsA(UsdShade.Shader):
                 continue
             opacity = prim.GetAttribute("inputs:opacity").Get()

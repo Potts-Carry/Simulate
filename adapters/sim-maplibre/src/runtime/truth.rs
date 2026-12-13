@@ -33,6 +33,7 @@ use crate::{
 
 mod atmosphere;
 mod celestial;
+mod dials;
 mod ground;
 mod ownship;
 mod slots;
@@ -111,12 +112,15 @@ pub struct TruthSceneMap {
     extra_slots: BTreeMap<ViewSlotId, [u32; 2]>,
     request_overscan: f64,
     last_otw_stamp: Option<ConformalFrameStamp>,
+    panel_eye: Option<dials::PanelEye>,
+    dial_layer: Option<crate::usd_pass::DialLayer>,
     last_sensor_stamp: Option<ConformalFrameStamp>,
     aircraft_library: SharedAircraftLibrary,
     aircraft_draws: SlotDraws,
     weather_draws: SlotWeatherDraws,
     weather: sim_render::WeatherRenderFrame,
     weather_runway: Option<sim_scenery::LandingRunwayGeometry>,
+    weather_runway_levels: Option<sim_scenery::RunwayLightGroupLevels>,
     tiles3d_manager: SharedTilesManager,
     tiles3d_slots: SharedSlotFrames,
     water_manager: SharedWaterManager,
@@ -189,12 +193,15 @@ impl TruthSceneMap {
             extra_slots: BTreeMap::new(),
             request_overscan: config.request_overscan.max(1.0),
             last_otw_stamp: None,
+            panel_eye: None,
+            dial_layer: None,
             last_sensor_stamp: None,
             aircraft_library,
             aircraft_draws,
             weather_draws,
             weather: sim_render::WeatherRenderFrame::CLEAR,
             weather_runway: None,
+            weather_runway_levels: None,
             tiles3d_manager,
             tiles3d_slots,
             water_manager,
@@ -312,6 +319,9 @@ impl TruthSceneMap {
                 .map_err(|source| MapAdapterError::MultiView { source })?;
         }
         self.otw_size = [width, height];
+        self.last_otw_stamp = None;
+        self.panel_eye = None;
+        self.dial_layer = None;
         Ok(())
     }
 
@@ -384,6 +394,7 @@ impl TruthSceneMap {
             .map_err(|source| MapAdapterError::MultiView { source })?;
         if plan.otw {
             self.last_otw_stamp = frame.otw_stamp;
+            self.panel_eye = self.panel_eye(&frame);
         }
         if plan.sensor {
             self.last_sensor_stamp = frame.sensor_stamp;

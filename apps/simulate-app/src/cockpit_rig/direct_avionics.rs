@@ -127,6 +127,11 @@ impl CockpitRig {
         self.host.dials().readout(est_hdg_deg, est_alt_m)
     }
 
+    /// Route a NAV or OBS knob change to the selected physical receiver.
+    pub(crate) fn radio_command(&mut self, command: crate::host_guidance::radio::Command) {
+        self.host.radio_command(command);
+    }
+
     /// Steps the HSI heading bug by `delta_deg`, initializing from current heading if unset.
     pub fn adjust_heading_bug(&mut self, flight: &crate::flight::Flight, delta_deg: f64) -> f64 {
         let est = layout::heading_rad(&flight.estimated_vehicle_state()).to_degrees();

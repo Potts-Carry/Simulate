@@ -130,7 +130,7 @@ impl UsdAircraftAsset {
                     )
                 })
                 .collect();
-            super::dials::attach_pack(&mut parts, &pack, plates)
+            super::dials::attach_pack(&mut parts, &pack, plates, &[])
         });
         let mut asset = assemble("p38g", parts)?;
         asset.display_atlas = atlas.map(Arc::new);

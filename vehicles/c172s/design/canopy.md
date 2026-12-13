@@ -1,0 +1,107 @@
+# 172S glazing and antennas
+
+Both 172S liveries share the same modeled glazing and aerials. The historical
+N642SP installation is the visual target. The [vehicle overview](visual.md)
+describes the panel, livery split and limits of the historical reconstruction.
+All model coordinates here are metres, X starboard, Y forward and Z up.
+
+## Installation evidence
+
+The [Cessna 172S Information Manual, revision 5](https://longislandaviators.com/wp-content/uploads/2017/10/Cessna-Information-Manual-C172S-Skyhawk-172SIM05.pdf#page=154),
+figure 6-9, pages 6-18 and 6-19, gives the antenna arms under 23-02-S and
+23-03-A. These are weight and balance arms. We use them as nominal
+stations. The handbook gives no drilling coordinates. With the
+[wing datum](../tools/stations.py), Y = 1.10728 − 0.0254 × FS in inches.
+
+| Part | Cessna 172 Illustrated Parts Catalog, 1996 and on | Model interpretation |
+|---|---|---|
+| Windscreen | [56-10-00, fig. 01, PDF pp. 998–999](https://mxdocs.thrustinstitute.com/wp-content/uploads/2025/06/172RPC-compressed-1.pdf#page=998) | One tinted curved sheet, upper cover and retainer, side seals and an external lower retainer. The listed felt lengths of 46.5, 18.5 and 76.5 in describe seal stock. The modeled upper, side and lower glass edges measure about 50.5, 19.1 and 74.2 in including hidden returns. |
+| VHF COMM | [23-10-00, fig. 01, items 1A–3A, PDF pp. 384–385](https://mxdocs.thrustinstitute.com/wp-content/uploads/2025/06/172RPC-compressed-1.pdf#page=384) | The CI-128A pair applies to 172S8001–9544, including [N642SP, 172S8050](https://registry.faa.gov/AircraftInquiry/Search/NNumberResult?nNumberTxt=642SP). Both feet are at FS 61.2, Y −0.44720. Each flange carries four screw heads over a gasket fitted to the local wing-root camber. |
+| VOR | [34-50-00, fig. 01, sheet 2, items 75–77, PDF pp. 822–823](https://mxdocs.thrustinstitute.com/wp-content/uploads/2025/06/172RPC-compressed-1.pdf#page=822) | The early package lists one C598504-0201 antenna and two side boots. Its two horizontal elements emerge through the **fixed fin** at FS 253.4, Y −5.32908, below the beacon. Each boot follows its own side of the slightly asymmetric fin. |
+
+The [wiring manual designator index, p. 36](https://mxdocs.thrustinstitute.com/wp-content/uploads/2025/06/172RWD_unlocked-compressed.pdf#page=89)
+places UC1007 below the cabin and UF1002 on the tail. This conflicts with
+the illustrated parts catalog, the antenna arms and the N642SP photograph
+showing both whips above the wing. The model follows the latter three.
+The existing starboard `Com1Whip` and port `Com2Whip` names are stable asset
+identifiers. Actual receiver-to-side wiring and later retrofits are unconfirmed.
+
+## Photographic checks
+
+Coordinates are approximate original-image pixels from the upper left, X
+right, Y down. Allow several pixels on diffuse edges and thin rods. The
+photographs are external references. No photo textures enter the package.
+
+| Source | Observations |
+|---|---|
+| [Sam Andrews, N642SP at FDK, 2006](https://image.airport-data.com/aircraft/24252.jpg) | 1920 × 1440, starboard front quarter. The two COMM tips at (1066,517) and (1191,519) disappear behind the wing near (1081,528) and (1209,531). Screen post from (1190,563) to (1211,624), lower bend near (1252,606), cowl handle from (1271,596) to (1289,596). |
+| [Todd Royer, N642SP at KOSH, 2012](https://image.airport-data.com/aircraft/820598.jpg) | 1920 × 1120, port. Post from (644,483) to (621,545). The lower edge sweeps to the cowl near (535,518). The wing obscures most of the roof. |
+| [BSAA, N642SP](https://www.blueskyaa.com/wp-content/uploads/2021/02/IMG_1014-e1685987888459.jpg) | 750 × 496, starboard. The separate operator camera fit projects the lower screen corner at (437,250), near the visible (433,251). The beacon at (47,149) helps locate the fin cap. The NAV tips are unresolved. |
+| [2001 N51387](https://www.aircraft.com/aircraft/201188989/n51387-2001-cessna-172s-skyhawk-sp) and [2001 N5082W](https://www.aircraft.com/aircraft/217057587/n5082w-2001-cessna-172s-skyhawk-sp) | 614 × 435 cabin. Lower outlets near (43,179) and (569,180), upper pair near (68,10) and (546,7). The light post returns meet the ledge beside the dark brow. A 614 × 409 exterior view shows the small raised handle near (316,179). |
+| [SP-MIR](https://www.plane4you.eu/public/upload/offer/840/images/38855/cessna-172s-centurion-sp-mir-for-sale-by-plane4you-aircraft-sales-center-27.jpg) and [SP-KGB](https://www.plane4you.eu/public/upload/offer/730/images/32589/cessna-172s-sp-kgb-for-sale-by-plane4you-aircraft-sales-center-053.jpg) | 1918 × 1280 and 1920 × 1277, looking forward from above the tail. SP-MIR feet near (1124,469) and (1364,473), tips (1092,362) and (1347,359). SP-KGB feet near (797,373) and (1018,383), tips (774,292) and (1012,300). These views show the two swept whips and their flared bases. |
+| [2018 N20MV](https://www.controller.com/listing/for-sale/248157501/2018-cessna-172s-skyhawk-sp-piston-single-aircraft) | 1440 × 1080. In one view a rod projects from the fin boot near (1147,164) toward (1340,146). In another it extends from (530,94) toward (359,108). This later airframe informs the aft-opening V and the boot shape only. |
+
+### COMM silhouette
+
+The FDK pinhole fit assumes square pixels, principal point (960,720) and
+zero distortion. The camera in [check_canopy.py](../tools/check_canopy.py)
+has a focal length of 1813.04 px. The 20 registration landmarks below
+exclude the antenna tips. The fit used a soft L1 loss with scale 5 px.
+Stabilizer and screen-centre residuals were weighted 0.75 and the door
+lever 1.2. The unweighted RMS distance is about 10.3 px. Wheel fairings,
+the estimated wing profile, exposure and lens distortion limit precision.
+
+| Features in the FDK image | Original pixels in order |
+|---|---|
+| Starboard and port nav lights, landing lamp, spinner | (310,530), (1791,527), (1586,538), (1554,594) |
+| Lift strut top and foot, near stabilizer leading and aft corners | (905,550), (1230,753), (655,746), (632,764) |
+| Lever, door glass forward lower and upper, aft lower and upper | (1127,663), (1190,628), (1177,574), (1112,651), (1104,599) |
+| Screen corner, pillar, bend, centre and roof edge | (1210,624), (1193,563), (1252,608), (1320,578), (1200,547) |
+| Near main and nose wheel fairing centres | (1049,844), (1410,837) |
+
+Matching the absolute tip pixels alone hides most of each rod behind the
+model's leading edge. The fitted span is ±0.515 m. A second fit weights
+the absolute coordinates at 7.27 px per component and the locally visible
+segments at 3 px per component. It gives approximately 0.46 m aft and
+0.34 m up from each foot. The two coupled checks allow 15 px radial tip
+error and 5 px error per visible component. The tip fit and visibility
+test use the same photograph. They measure agreement with that view.
+
+The fin boot height of 1.315 m, element length of about 0.56 m and sweep
+of 32° aft of span are visual estimates. The parts illustrations give no
+calibrated dimensions for the rods, boots, vents or grab handles.
+
+## Rebuild and check
+
+The S-only [detail generator](../tools/build_detail.py) owns the replacement
+meshes. Keep the eight former COMM and NAV primitives out of the stronger
+`c172s_airframe.usda` layer. The generic `c172.usdc`, other aircraft and
+livery layers retain their original geometry. [canopy.py](../tools/canopy.py)
+uses the same glare-shield stations and profile as the panel. It joins the
+post returns, brow and header to the glass, while [cabin.py](../tools/cabin.py)
+traces the other openings. The front posts and panel share the bevelled
+screw head and cross slot. The exterior retaining strips, interior reveals
+and seals are separate from the single double-sided glazing surface.
+
+After staging the candidate as in [the visual audit](visual.md#rebuild-and-inspect-a-change),
+run both checks from the repository root.
+
+```sh
+uv run --script vehicles/c172s/tools/check_detail.py "$d/candidate"
+uv run --script vehicles/c172s/tools/check_canopy.py "$d/candidate"
+```
+
+The second check probes the retaining strip along the normal at every
+boundary vertex and edge midpoint. It casts rays 4 and 22 mm below the
+lower edge from the pilot eye and its mirror. Another 333 vertical rays
+run across the outer apron from X −0.36 to 0.36 m and Y 0.918 to 0.94 m.
+Check the outer skin against the panel separately. A glare shield that
+reaches the cowling can pass the interior test while piercing the white
+strip at both shoulders. The final shield ends at Y 0.868 m within the
+contoured inner return. The checker also verifies both handle
+feet on each side, the centre and four quadrants of each antenna mount,
+and the overlap of each rod with its boot or ferrule. These are geometric
+regression limits. Also inspect the rendered forward, scan, left, right,
+header, doors, windscreen, comm and vor views, including the assembled panel and the
+intended flight camera. Repeat installed-package acceptance after baking
+materials or changing the panel, glare shield or base skin.

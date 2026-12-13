@@ -51,6 +51,7 @@ fn depth_preamble(mode: WorldDepthMode, group: u32) -> (bool, String, &'static s
     }
 }
 
+use super::super::runway_lights::GpuRunwayLight;
 use super::{
     COCKPIT_PRECIP_WGSL, COCKPIT_WINDSHIELD_MESH_WGSL, COCKPIT_WINDSHIELD_WGSL, WORLD_CLOUDS_WGSL,
     WORLD_COMMON_WGSL, WORLD_FOG_LIGHTS_WGSL, WORLD_STORMS_WGSL, WorldDepthMode,
@@ -246,6 +247,7 @@ pub(super) fn build_world_triplets(
     );
     let (w0, w1, w2) = compile_world_modules(device, format);
     let mods = [&w0, &w1, &w2];
+    let light_bufs = [Some(GpuRunwayLight::vertex_layout())];
     (
         build_pipe_triplet(
             device,
@@ -254,6 +256,7 @@ pub(super) fn build_world_triplets(
             &mods,
             ("vs_world", "fs_world"),
             format,
+            &[],
         ),
         build_pipe_triplet(
             device,
@@ -262,6 +265,7 @@ pub(super) fn build_world_triplets(
             &mods,
             ("vs_lights", "fs_lights"),
             format,
+            &light_bufs,
         ),
     )
 }
@@ -298,6 +302,7 @@ pub(super) fn build_cockpit_triplets(
             &mods,
             ("vs_precip", "fs_precip"),
             format,
+            &[],
         ),
         build_pipe_triplet(
             device,
@@ -306,6 +311,7 @@ pub(super) fn build_cockpit_triplets(
             &mods,
             ("vs_windshield", "fs_windshield"),
             format,
+            &[],
         ),
     )
 }
@@ -352,10 +358,11 @@ fn build_pipe_triplet(
     mods: &[&wgpu::ShaderModule; 3],
     entry: (&str, &str),
     format: wgpu::TextureFormat,
+    buffers: &[Option<wgpu::VertexBufferLayout<'static>>],
 ) -> [wgpu::RenderPipeline; 3] {
     [
-        build_pipe(device, single_pl, mods[0], entry, format, &[]),
-        build_pipe(device, single_pl, mods[1], entry, format, &[]),
-        build_pipe(device, msaa_pl, mods[2], entry, format, &[]),
+        build_pipe(device, single_pl, mods[0], entry, format, buffers),
+        build_pipe(device, single_pl, mods[1], entry, format, buffers),
+        build_pipe(device, msaa_pl, mods[2], entry, format, buffers),
     ]
 }

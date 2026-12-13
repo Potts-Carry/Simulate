@@ -8,6 +8,7 @@ import argparse
 import json
 from pathlib import Path
 
+import antennas
 import cabin
 import cowling
 import exterior
@@ -53,13 +54,20 @@ def retain(stage, base, name, keep):
         return
     used, faces = np.unique(np.vstack(groups), return_inverse=True)
     mesh = Mesh()
-    mesh.add(points[used], faces, normals[used])
+    kept = points[used]
+    if name == "CabinInterior":
+        kept = cowling.apron(kept)
+    mesh.add(kept, faces, normals[used])
     mesh.write(UsdGeom.Mesh.Define(stage, path))
 
 
 def remove_superseded(stage, base):
     # The generic airframe has seats, a blank dashboard and fixed wheels
     # grouped with retained pieces of the fin, liner, frame and underbody.
+    # Override only the affected points of the common cabin skin.
+    path = "/C172/Airframe/CabinWhite"
+    points = np.array(UsdGeom.Mesh(base.GetPrimAtPath(path)).GetPointsAttr().Get())
+    UsdGeom.Mesh.Define(stage, path).CreatePointsAttr(cowling.apron(points))
     retain(stage, base, "CabinDark", lambda p: p[:, 1].max() < -4)
     retain(stage, base, "CabinInterior", lambda p: p[:, 1].min() < 0)
     retain(stage, base, "CabinTrim", lambda p: p[:, 1].min() < 0.39)
@@ -98,12 +106,15 @@ def build(output):
     assembly = Assembly(stage)
     stations.place(stage)
     remove_superseded(stage, base)
-    panel.build(assembly, json.loads(pack_file.read_text()))
+    equipment = json.loads((VEHICLE / "design/analog_panel.json").read_text())
+    panel.build(assembly, json.loads(pack_file.read_text()), equipment)
     cabin.build(assembly, base)
     undercarriage.build(assembly)
+    antennas.build(assembly, base)
     exterior.build(assembly, base)
     wings.build(assembly, base)
     cowling.build(assembly, base, islands)
+    exterior.grab_handles(assembly)
     assembly.write()
     if not stage.GetRootLayer().Export(str(output)):
         raise ValueError(f"failed to export {output}")

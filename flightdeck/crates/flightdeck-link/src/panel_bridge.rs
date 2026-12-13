@@ -193,9 +193,11 @@ impl PanelBridgeServer {
         self.foreflight.poll(now_ms);
         self.accept_pending_clients(frame);
         let connext_adopted = self.poll_clients_inbound();
-        let http_adopted =
-            self.http_bridge
-                .poll(&frame.route, frame.active_leg_index, &self.config.vehicle_label);
+        let http_adopted = self.http_bridge.poll(
+            &frame.route,
+            frame.active_leg_index,
+            &self.config.vehicle_label,
+        );
         let mut adopted = connext_adopted.or(http_adopted);
         if let Some(ref wps) = adopted {
             self.last_route.clone_from(wps);
@@ -309,9 +311,9 @@ impl PanelBridgeServer {
         let send_heartbeat = self
             .last_heartbeat_ms
             .is_none_or(|t| now_ms.saturating_sub(t) >= HEARTBEAT_INTERVAL_MS);
-        let send_connext_gdl90 = self
-            .last_connext_gdl90_ms
-            .is_none_or(|t| now_ms.saturating_sub(t) >= CONNEXT_CLIENT_GDL90_SUPPLEMENT_INTERVAL_MS);
+        let send_connext_gdl90 = self.last_connext_gdl90_ms.is_none_or(|t| {
+            now_ms.saturating_sub(t) >= CONNEXT_CLIENT_GDL90_SUPPLEMENT_INTERVAL_MS
+        });
 
         if send_connext {
             self.last_telemetry_ms = Some(now_ms);

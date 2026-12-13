@@ -16,26 +16,36 @@ The N172SP demonstrator shares the trainer cabin as an approximation.
   layers. The generator uses the existing pane apertures, hinge frames,
   wing and painted surfaces. It joins the rebuilt nose forward of the
   stripes at model Y = 1.754 m.
+- The [windscreen and antenna notes](canopy.md) record the installation
+  references, matched photographs, shared sill stations and contact tests.
+  Tail layers also set the registration on the panel.
 - The [instrument pack](../../../instruments/ga-analog-six-pack/instruments.json)
-  owns the layout, units, scale, face and pointer declarations. Indicate
-  resolves those instruments and their lettering. The simulator feeds
-  state through `sim-indicate`, then maps the atlas and moving solids to
-  `…/<slot>/<instrument>`. The two painted horizon halves under
-  `…/attitude/Card0/` share rotation, travel and visibility with the
-  Indicate card. The aperture radius is 71% of the printed face radius.
-  The remaining annulus carries the bank ticks. The 172P pins the same
-  pack and has no authored display surfaces.
-- The physical panel includes twelve live instruments. The wing tank
-  gauge uses gross US gallons per tank, with a long left hand and a short
-  right hand. Its 28-gallon range, the clock, oil scales and display
-  conventions are representative. The three navigation indicators display
-  OFF. The radio fronts, switches and breakers have no interactive avionics
-  behind them. The yokes, pedals, push-pull controls, flap selector, trim
-  wheel and pointer follow commands. The flap selector uses the simulator's
+  owns the case layout, units, calibrated scales and typeface. The 172P
+  pins the same pack and has no authored display surfaces. The
+  [172S installation](analog_panel.json) selects layered instruments,
+  their receiver bindings and the two additional display positions.
+  [Indicate plates](../../../adapters/sim-indicate/assets/light-aircraft/README.md)
+  supply the moving horizon, turn coordinator, HSI and VOR indicators.
+  The horizon moves in an opening of 73% of the printed face radius.
+  The fixed annulus carries the bank marks. Each removable panel cutout
+  leaves room for the dial mechanism, including the pressure drums.
+- The physical panel has fourteen live instruments and two NAV readouts.
+  The fuel gauge uses gross US gallons per tank, with a long left hand
+  and a short right hand. Its 28-gallon range, the clock and oil scales
+  are representative. NAV1 drives the HSI and the upper VOR/ILS indicator.
+  NAV2 drives the lower VOR/LOC indicator. See [radio controls](../../../book/src/flying.md#flying-the-mechanical-172s-panel)
+  and [coverage](../../../crates/sim-scenery/data/README.md). The ADF stays
+  flagged off. The remaining radio trays, audio controls, breakers and
+  switches are visual models. The yokes, pedals, push-pull controls, flap
+  selector, trim wheel and pointer follow commands. The flap selector uses
   coarse detents. The estimated throws are named in `tools/panel.py`.
 - The model opts into daylight interior adaptation via `sim:enclosedCabin`.
   It boosts indirect fill in the enclosed cockpit. Direct light retains
-  the shadow map. Acrylic panes are a single double-sided sheet. Baked
+  the shadow map. A finish can specify `sim:grainPitchM` in metres to
+  texture the painted panel, vinyl brow, moulded trim, grips and upholstery.
+  The shader measures the grain in each part's frame and filters it at
+  distance. The neutral clay package clears this override independently
+  of the material colours. Acrylic panes are a single double-sided sheet. Baked
   vertex occlusion is measured in the neutral pose, so control motion
   does not dynamically recompute every contact shadow.
 - The source materials, upholstery patterns, section shapes, service
@@ -99,7 +109,7 @@ the renderer and JSBSim independently of the photo fit.
 
 ## Rebuild and inspect a change
 
-Work from the Simulate root. The two Python scripts pin their interpreter,
+Work from the Simulate root. The Python scripts pin their interpreter,
 OpenUSD and NumPy via [uv](https://docs.astral.sh/uv/). They use local
 design files and meshes. Keep the generated binary in the same directory
 as the other sublayers in a disposable copy of the vehicle.
@@ -114,6 +124,7 @@ cp -R vehicles/c172s/. "$d/candidate"
 uv run --script vehicles/c172s/tools/build_detail.py "$d/candidate/usd/c172s_detail.usdc"
 python3 vehicles/tools/syspack_rehash.py "$d/candidate"
 uv run --script vehicles/c172s/tools/check_detail.py "$d/candidate" --clay "$d/clay"
+uv run --script vehicles/c172s/tools/check_canopy.py "$d/candidate"
 
 for pkg in clay candidate
 do
@@ -132,7 +143,12 @@ an offscreen GPU. The candidate replaces the renderer's model. JSBSim,
 the camera contract and instrument pack still come from the build.
 Inspect both tails, geometry in neutral materials, the lit operator pose,
 the stopped propeller, loaded and extended gear, wing undersides, cabin,
-control motion and actual banked flight. Preserve the test binary, model
+control motion and actual banked flight. Check `comm`, `vor` and
+`windscreen` from outside. In `instruments_oblique`, check the case depths,
+the registration and the rim around each instrument. Compare
+`approach_radios`, `approach_obs` and `approach_loss`. The first captures
+Newark ILSQ and TEB. The next adds 5° of NAV2 OBS. The third detunes NAV1.
+Preserve the test binary, model
 and shot hashes with the review. The candidate gate only covers the model.
 
 After review, copy the approved detail layer into `vehicles/c172s/usd`.

@@ -1,8 +1,11 @@
 //! Assembled S variant, from verified layer stacks through to submitted part transforms.
 
 use glam::{DMat4, DVec3};
-use sim_core::{AirframeArticulation, CockpitControls, FlapSelector, InstrumentNeedles};
-use sim_indicate::PanelDials;
+use sim_core::{
+    AirframeArticulation, CockpitControls, FlapSelector,
+    analog::{Receiver, Sense},
+};
+use sim_indicate::analog::Input;
 
 use super::{
     BuiltinAirframe, MapAdapterError, PartRole, PartSurface, SlotCameraRole, UsdAircraftAsset,
@@ -22,8 +25,17 @@ pub(super) fn check_panel(asset: &UsdAircraftAsset) {
             .iter()
             .filter(|p| p.prim_path.contains("/Instruments/"))
             .count(),
-        12
+        14
     );
+    for input in [Input::Nav1, Input::Nav2] {
+        assert!(
+            asset
+                .parts()
+                .iter()
+                .any(|p| p.role == PartRole::NavReadout(input)
+                    && matches!(p.surface, PartSurface::Display { .. }))
+        );
+    }
     assert!(
         surfaces
             .iter()
@@ -36,6 +48,12 @@ pub(super) fn check_panel(asset: &UsdAircraftAsset) {
             part.prim_path
         );
     }
+    assert!(
+        asset
+            .parts()
+            .iter()
+            .any(|p| { p.prim_path.ends_with("/InstrumentInsert") && p.detail.grain_pitch_m > 0. })
+    );
     let art = AirframeArticulation::default();
     let window = asset.evaluate_draws(&art, SlotCameraRole::LeftCabinWindow);
     assert!(window.iter().all(|d| {
@@ -88,38 +106,67 @@ fn pose(
 }
 
 #[test]
-fn painted_horizon_turns_translates_and_hides_with_its_indicate_card() -> Result<(), TestError> {
+fn drum_roll_and_pitch_compose_behind_fixed_gyro_and_warning() -> Result<(), TestError> {
     let asset = UsdAircraftAsset::builtin(BuiltinAirframe::N642sp)?;
-    let package = sim_pack::builtin_c172s_package()?;
-    let pack = package.instrument_pack().ok_or("missing instrument pack")?;
-    let (dials, refused) = PanelDials::from_pack(pack, &[]);
-    assert!(refused.is_empty());
-    let slot = dials
-        .slots()
-        .iter()
-        .find(|d| d.instrument == "attitude")
-        .ok_or("missing attitude dial")?
-        .slot;
-    let channel = InstrumentNeedles::card_channel(slot, 0).ok_or("missing card")?;
     let mut art = AirframeArticulation::default();
-    let travel = 0.012;
-    for suffix in ["/attitude/Card0/HorizonSky", "/attitude/Card0/HorizonEarth"] {
-        let p = asset
-            .parts()
-            .iter()
-            .find(|p| p.prim_path.ends_with(suffix))
-            .ok_or("missing paint")?;
-        assert_eq!(p.needle_channel, Some(channel));
-        for sign in [-1., 1.] {
-            let roll = sign * 0.42;
-            let motion =
-                DMat4::from_rotation_y(roll) * DMat4::from_translation(-DVec3::Z * sign * travel);
-            art.instrument_needles
-                .set_card(slot, 0, roll, sign * travel, true);
-            let actual = pose(&asset, &art, suffix)?;
-            assert!(actual.abs_diff_eq(p.rest_to_aircraft * motion, 1e-6));
-        }
-        art.instrument_needles.set_card(slot, 0, 0., 0., false);
+    let drum = "/attitude/Plate1";
+    let fixed = "/attitude/Plate4/0";
+    let warning = "/attitude/Plate5/0";
+    let background = pose(&asset, &art, drum)?;
+    let aircraft = pose(&asset, &art, fixed)?;
+    assert!(pose(&asset, &art, warning).is_ok());
+    let radius = 0.079375 * 0.5 * 0.86;
+    for sign in [-1_f32, 1.] {
+        let bank = 0.42 * sign;
+        art.instrument_needles.analog.attitude_rad = Some([bank, (sign * 10.).to_radians()]);
+        let movement = DMat4::from_rotation_y(-f64::from(bank))
+            * DMat4::from_translation(-DVec3::Z * (radius * 0.21 * f64::from(sign)));
+        assert!(pose(&asset, &art, drum)?.abs_diff_eq(background * movement, 1e-6));
+        assert_eq!(pose(&asset, &art, fixed)?, aircraft);
+        assert!(pose(&asset, &art, warning).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn two_heads_share_nav_one_while_nav_two_holds_its_own_course() -> Result<(), TestError> {
+    let asset = UsdAircraftAsset::builtin(BuiltinAirframe::N642sp)?;
+    let mut art = AirframeArticulation::default();
+    let lateral = "/nav_1/indicator/Plate4/0";
+    let glide = "/nav_1/indicator/Plate5/0";
+    let secondary = "/nav_2/indicator/Plate3/0";
+    let hsi = "/heading/Plate3/0";
+    let bugs = "/heading/Plate9/0";
+    for suffix in [lateral, glide, secondary, hsi, bugs] {
+        assert!(pose(&asset, &art, suffix).is_err());
+    }
+    let one = Receiver {
+        course_rad: 0.9,
+        sense: Sense::Localizer,
+        right: Some(0.6),
+        up: Some(-0.4),
+        ..Receiver::default()
+    };
+    let two = Receiver {
+        course_rad: 0.2,
+        sense: Sense::From,
+        right: Some(-0.3),
+        ..Receiver::default()
+    };
+    art.instrument_needles.analog.receivers = [one, two];
+    art.instrument_needles.analog.magnetic_rad = Some(0.);
+    let bar = pose(&asset, &art, hsi)?;
+    let needle = pose(&asset, &art, lateral)?;
+    let vertical = pose(&asset, &art, glide)?;
+    let other = pose(&asset, &art, secondary)?;
+    assert!(pose(&asset, &art, bugs).is_ok());
+    art.instrument_needles.analog.magnetic_rad = Some(1.);
+    assert_ne!(bar, pose(&asset, &art, hsi)?);
+    assert_eq!(needle, pose(&asset, &art, lateral)?);
+    assert_eq!(vertical, pose(&asset, &art, glide)?);
+    art.instrument_needles.analog.receivers = [Receiver::default(), two];
+    assert_eq!(other, pose(&asset, &art, secondary)?);
+    for suffix in [lateral, glide, hsi, bugs] {
         assert!(pose(&asset, &art, suffix).is_err());
     }
     Ok(())

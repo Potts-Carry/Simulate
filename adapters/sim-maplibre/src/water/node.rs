@@ -351,7 +351,13 @@ fn capture_and_bind(
         .zip(water.reflection.as_ref())
         .and_then(|(mirror, view)| mirror.capture(ctx, world, slot, view))
         .unwrap_or((&gpu.spectrum.dummy_view, &gpu.dummy_uniform_buf));
+    let cabin = if crate::usd_pass::cabin_silhouette(ctx, world, &target.scene_depth_view) {
+        &target.scene_depth_view
+    } else {
+        &gpu.spectrum.dummy_depth_view
+    };
     let environment = super::gpu::environment::Environment {
+        cabin,
         mirror,
         uniform: &target.uniform_buffer,
         scene: &target.scene_pre_water_view,

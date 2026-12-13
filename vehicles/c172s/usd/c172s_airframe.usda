@@ -255,60 +255,6 @@ over "C172"
         {
         }
 
-        def Cone "Com1WhipBase" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
-        {
-            uniform token axis = "Z"
-            double height = 0.1
-            double radius = 0.022
-            double3 xformOp:translate = (0.4, -0.95, 0.672)
-            uniform token[] xformOpOrder = ["xformOp:translate"]
-            rel material:binding = </C172/Materials/MatAntennaWhite>
-            custom token sim:partRole = "cabin_exterior"
-        }
-
-        def Cylinder "Com1Whip" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
-        {
-            uniform token axis = "Z"
-            double height = 0.55
-            double radius = 0.0035
-            double3 xformOp:translate = (0.4, -0.95, 0.997)
-            uniform token[] xformOpOrder = ["xformOp:translate"]
-            rel material:binding = </C172/Materials/MatAntennaWhite>
-            custom token sim:partRole = "cabin_exterior"
-        }
-
-        def Cone "Com2WhipBase" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
-        {
-            uniform token axis = "Z"
-            double height = 0.1
-            double radius = 0.022
-            double3 xformOp:translate = (-0.4, -0.95, 0.672)
-            uniform token[] xformOpOrder = ["xformOp:translate"]
-            rel material:binding = </C172/Materials/MatAntennaWhite>
-            custom token sim:partRole = "cabin_exterior"
-        }
-
-        def Cylinder "Com2Whip" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
-        {
-            uniform token axis = "Z"
-            double height = 0.5
-            double radius = 0.0035
-            double3 xformOp:translate = (-0.439, -1.11, 0.909)
-            float xformOp:rotateY = -11.6
-            float xformOp:rotateX = 39.8
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY", "xformOp:rotateX"]
-            rel material:binding = </C172/Materials/MatAntennaWhite>
-            custom token sim:partRole = "cabin_exterior"
-        }
-
         def Cylinder "GpsAntenna" (
             prepend apiSchemas = ["MaterialBindingAPI"]
         )
@@ -360,60 +306,6 @@ over "C172"
             float3 xformOp:scale = (0.012, 0.13, 0.1)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX", "xformOp:scale"]
             rel material:binding = </C172/Materials/MatAntennaBeige>
-            custom token sim:partRole = "cabin_exterior"
-        }
-
-        def Cube "VorMountRight" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
-        {
-            double size = 1
-            double3 xformOp:translate = (0.035, -5.27, 1.33)
-            float3 xformOp:scale = (0.02, 0.04, 0.03)
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
-            rel material:binding = </C172/Materials/MatAntennaWhite>
-            custom token sim:partRole = "cabin_exterior"
-        }
-
-        def Cylinder "VorElementRight" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
-        {
-            uniform token axis = "Z"
-            double height = 0.56
-            double radius = 0.004
-            double3 xformOp:translate = (0.254, -5.116, 1.263)
-            float xformOp:rotateY = 106.7
-            float xformOp:rotateX = -33.4
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY", "xformOp:rotateX"]
-            rel material:binding = </C172/Materials/MatAntennaWhite>
-            custom token sim:partRole = "cabin_exterior"
-        }
-
-        def Cube "VorMountLeft" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
-        {
-            double size = 1
-            double3 xformOp:translate = (-0.035, -5.27, 1.33)
-            float3 xformOp:scale = (0.02, 0.04, 0.03)
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
-            rel material:binding = </C172/Materials/MatAntennaWhite>
-            custom token sim:partRole = "cabin_exterior"
-        }
-
-        def Cylinder "VorElementLeft" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
-        {
-            uniform token axis = "Z"
-            double height = 0.56
-            double radius = 0.004
-            double3 xformOp:translate = (-0.254, -5.116, 1.263)
-            float xformOp:rotateY = -106.7
-            float xformOp:rotateX = -33.4
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY", "xformOp:rotateX"]
-            rel material:binding = </C172/Materials/MatAntennaWhite>
             custom token sim:partRole = "cabin_exterior"
         }
 

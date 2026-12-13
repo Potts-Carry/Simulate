@@ -86,8 +86,13 @@ impl Mesh {
                     let start = base + 3 * (step - 1);
                     for a in [start, start + 1] {
                         let b = a + 3;
-                        m.indices.extend([a, b, a + 1, a + 1, b, b + 1]);
-                        m.indices.extend([a, a + 1, b, a + 1, b + 1, b]);
+                        // Rows at the root and tip collapse to a point.
+                        if step != 1 {
+                            m.indices.extend([a, b, a + 1, a, a + 1, b]);
+                        }
+                        if step != 7 {
+                            m.indices.extend([a + 1, b, b + 1, a + 1, b + 1, b]);
+                        }
                     }
                 }
             }
@@ -152,6 +157,7 @@ impl Mesh {
         angle: f32,
     ) {
         let base = self.vertices.len() as u16;
+        let mut previous_width = 0.;
         for (tier, &(width, lift)) in rings.iter().enumerate() {
             let start = base + tier as u16 * sides;
             for i in 0..sides {
@@ -169,10 +175,17 @@ impl Mesh {
                 if tier > 0 {
                     let a = start + i;
                     let b = start + (i + 1) % sides;
-                    self.indices
-                        .extend([a - sides, b - sides, a, a, b - sides, b]);
+                    // Omit the zero-area half of each cap. The remaining
+                    // triangle keeps its original normal and UV interpolation.
+                    if previous_width > 0. {
+                        self.indices.extend([a - sides, b - sides, a]);
+                    }
+                    if width > 0. {
+                        self.indices.extend([a, b - sides, b]);
+                    }
                 }
             }
+            previous_width = width;
         }
     }
 }
@@ -195,6 +208,11 @@ mod tests {
         }
         for mesh in nearby.iter().chain(std::iter::once(&far)) {
             assert_eq!(mesh.indices.len() % 3, 0);
+            for tri in mesh.indices.as_chunks::<3>().0 {
+                let position = |i: u16| mesh.vertices.get(usize::from(i)).map(|v| v.position);
+                let [a, b, c] = tri.map(position);
+                assert!(a != b && b != c && a != c);
+            }
             assert!(
                 mesh.indices
                     .iter()

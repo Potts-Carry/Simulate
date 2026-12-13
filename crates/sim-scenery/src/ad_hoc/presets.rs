@@ -6,8 +6,10 @@ use flightbag::AuthoritySource;
 use super::{AdHocAerodrome, AdHocRunwayError, AdHocRunwaySpec};
 use crate::airport_db::{bearing_and_distance, offset_deg};
 use crate::{
-    AerodromeTier, AirportFrequency, AirportIds, AirportRecord, CompactCode, FrequencyRole,
-    RunwayEndRecord, RunwayRecord, RunwaySurfaceKind, facility_code_of, magnetic_heading_deg,
+    AerodromeTier, AirportFrequency, AirportIds, AirportLightingPolicy, AirportRecord,
+    ApproachLightSystem, CompactCode, DEFAULT_VGSI_AZIMUTH_DEG, FrequencyRole,
+    RunwayEdgeLightIntensity, RunwayEndRecord, RunwayRecord, RunwaySurfaceKind, VgsiSide,
+    VgsiSystem, facility_code_of, magnetic_heading_deg,
 };
 
 /// Historic route waypoints `(ident, lat_deg, lon_deg)` for Mathias Rust's 28 May 1987
@@ -141,6 +143,7 @@ impl AdHocAerodrome {
             hard_surface: true,
             authority: AuthoritySource::RegionalAip,
             effective_ymd: [1987, 5, 28],
+            lighting: AirportLightingPolicy::default(),
             runways: Box::from([rwy_18_36, rwy_09_27]),
             frequencies: Box::from([AirportFrequency {
                 role: FrequencyRole::Tower,
@@ -185,15 +188,21 @@ fn centred_runway(
         magnetic_heading_deg: magnetic_heading_deg(true_heading_deg, mag_var_deg),
         glidepath_deg: 3.0,
         has_ils: false,
-        has_vgsi: true,
-        has_approach_lights: false,
+        vgsi: VgsiSystem::Papi4 {
+            side: VgsiSide::Left,
+        },
+        vgsi_azimuth_deg: DEFAULT_VGSI_AZIMUTH_DEG,
+        approach_lights: ApproachLightSystem::None,
+        has_reil: false,
+        has_centerline_lights: false,
+        has_tdz_lights: false,
     };
     Ok(RunwayRecord {
         id,
         length_m,
         width_m,
         surface: RunwaySurfaceKind::Asphalt,
-        lighted: true,
+        edge_lights: RunwayEdgeLightIntensity::Medium,
         ends: [end(desig_a, a, hdg_ab), end(desig_b, b, hdg_ba)],
     })
 }

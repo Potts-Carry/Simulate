@@ -102,7 +102,12 @@ pub(super) fn append_intersection_holds_against(
         }
 
         let ix_globe = origin + dir_rwy * (len_m * t_held);
-        let setback_m = sib.width_m * 0.5 + if rwy.width_m.max(sib.width_m) >= 30.0 { 76.2 } else { 38.1 };
+        let setback_m = sib.width_m * 0.5
+            + if rwy.width_m.max(sib.width_m) >= 30.0 {
+                76.2
+            } else {
+                38.1
+            };
         let dist_ix = len_m * t_held;
         for sgn in [-1.0_f64, 1.0_f64] {
             let rem = if sgn > 0.0 { len_m - dist_ix } else { dist_ix };
@@ -303,7 +308,12 @@ fn push_metric_quad(
 
 fn find_owning_airport(rwy: &LandingRunwayGeometry) -> Option<&'static AirportRecord> {
     let db = builtin_airport_database();
-    let idxs = db.query_globe_visible(rwy.threshold.latitude_deg, rwy.threshold.longitude_deg, 11.4, 8);
+    let idxs = db.query_globe_visible(
+        rwy.threshold.latitude_deg,
+        rwy.threshold.longitude_deg,
+        11.4,
+        8,
+    );
     let datum = CatalogVerticalDatum::OrthometricMslEgm96.into();
     for idx in idxs {
         let Some(rec) = db.get(idx) else {

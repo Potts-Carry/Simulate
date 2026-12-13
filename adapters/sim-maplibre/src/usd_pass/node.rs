@@ -101,7 +101,7 @@ fn draw_casters(encoder: &mut wgpu::CommandEncoder, gpu: &UsdPassGpu, slot_gpu: 
     let mut pass = begin_caster_pass(encoder, &gpu.shadow.map);
     pass.set_pipeline(&gpu.shadow.caster);
     pass.set_bind_group(1, &slot_gpu.shadow.caster_group, &[]);
-    draw_opaque_ownship(&mut pass, gpu, slot_gpu, false);
+    draw_opaque_ownship(&mut pass, gpu, slot_gpu, false, |c| c.casts_shadow);
 }
 
 /// The reflection includes the same articulated opaque parts as the shadow.
@@ -111,7 +111,44 @@ pub(crate) fn draw_reflected_ownship(
     slot: &SlotGpu,
 ) {
     pass.set_bind_group(1, &slot.shadow.receiver_group, &[]);
-    draw_opaque_ownship(pass, gpu, slot, true);
+    draw_opaque_ownship(pass, gpu, slot, true, |c| c.casts_shadow);
+}
+
+/// Fill an otherwise idle depth-resolve target before water shading. The
+/// cloud pass later overwrites the entire target with final scene depth.
+/// Overdraw is safe here. Any opaque hit closer than the water hides it.
+pub(crate) fn cabin_silhouette(
+    ctx: &mut RenderContext,
+    world: &World,
+    scratch: &wgpu::TextureView,
+) -> bool {
+    let Some((gpu, slot)) = active_slot(world) else {
+        return false;
+    };
+    if !slot.commands.iter().any(|c| c.cabin_occluder) {
+        return false;
+    }
+    let mut pass = ctx
+        .command_encoder
+        .begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("opaque cockpit over water"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: scratch,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            multiview_mask: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+        });
+    pass.set_pipeline(&gpu.cabin);
+    draw_opaque_ownship(&mut pass, gpu, slot, false, |c| c.cabin_occluder);
+    true
 }
 
 fn draw_opaque_ownship(
@@ -119,9 +156,10 @@ fn draw_opaque_ownship(
     gpu: &UsdPassGpu,
     slot_gpu: &SlotGpu,
     textured: bool,
+    include: impl Fn(&super::gpu::DrawCommand) -> bool,
 ) {
     let mut bound = None;
-    for command in slot_gpu.commands.iter().filter(|c| c.casts_shadow) {
+    for command in slot_gpu.commands.iter().filter(|c| include(c)) {
         let Some(Some(mesh)) = gpu
             .meshes
             .get(&command.asset)

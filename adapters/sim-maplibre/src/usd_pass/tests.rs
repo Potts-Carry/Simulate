@@ -1,4 +1,4 @@
-use glam::{DQuat, DVec3, Vec4};
+use glam::{DQuat, DVec3, Mat4, Vec4};
 use maplibre::{
     coords::LatLon,
     headless::{AltitudeReference, ViewSlotMask},
@@ -104,14 +104,7 @@ fn an_aircraft_ahead_lands_mid_screen_inside_the_reversed_depth_range() {
     let draws = pack_slot_draws(&library(asset), &[aircraft_at(&target, false)], None, &view);
     assert!(draws.len() > 10);
     let clip_origin = |draw: &PackedDraw| {
-        let m = Mat4::from_cols_slice(
-            &draw.uniform[..64]
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|c| f32::from_le_bytes(*c))
-                .collect::<Vec<_>>(),
-        );
+        let m = draw.uniform.clip_from_part;
         let clip = m * Vec4::new(0.0, 0.0, 0.0, 1.0);
         (clip.x / clip.w, clip.y / clip.w, clip.z / clip.w)
     };
@@ -385,14 +378,7 @@ fn polar_skiway_deck_registers_pixel_for_pixel_with_sphere_and_svs_at_nzsp() {
         .iter()
         .find(|d| d.part_index == deck_idx)
         .expect("deck draw");
-    let mut cols = [0.0_f32; 16];
-    for (dst, bytes) in cols
-        .iter_mut()
-        .zip(deck_draw.uniform[..64].as_chunks::<4>().0)
-    {
-        *dst = f32::from_le_bytes(*bytes);
-    }
-    let clip_from_part = glam::Mat4::from_cols_array(&cols);
+    let clip_from_part = deck_draw.uniform.clip_from_part;
 
     let deck_verts = &asset.parts()[deck_idx].vertices;
     let n = deck_verts.len();

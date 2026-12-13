@@ -1,11 +1,10 @@
-// Temporal reprojection with 3x3 neighborhood clamping and disocclusion rejection for volumetric clouds.
+// Temporal reprojection with neighbourhood clamping and disocclusion rejection for volumetric clouds.
 
 @group(0) @binding(0) var<uniform> u_atmo: AtmosphereUniform;
 @group(0) @binding(1) var clouds_raw: texture_2d<f32>;
 @group(0) @binding(2) var clouds_prev: texture_2d<f32>;
 @group(0) @binding(3) var cloud_depth_flash: texture_2d<f32>;
 @group(0) @binding(5) var clamp_sampler: sampler;
-@group(0) @binding(7) var<uniform> hist_valid: vec4<f32>;
 
 struct FullscreenOut {
     @builtin(position) clip: vec4<f32>,
@@ -50,14 +49,72 @@ fn cloud_motion(p: vec3<f32>) -> vec2<f32> {
     return -vec2<f32>(sin(theta), cos(theta)) * speed;
 }
 
-@fragment
-fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
-    let curr = textureSampleLevel(clouds_raw, clamp_sampler, in.uv, 0.0);
-    if (hist_valid.x < 0.5) {
-        return curr;
+// Reflect offsets at the image boundary to preserve the primary parity.
+fn neighbour(p: vec2<i32>, last: vec2<i32>) -> vec2<i32> {
+    let q = min(abs(p), 2 * last - p);
+    return vec2<i32>(q.x / 2, q.y);
+}
+
+struct Neighbourhood {
+    color: vec4<f32>,
+    low: vec4<f32>,
+    high: vec4<f32>,
+    depth_px: vec2<i32>,
+    missing: bool,
+};
+
+fn gather(px: vec2<i32>, last: vec2<i32>) -> Neighbourhood {
+    if (u_atmo.field.sampling.w == 0u) {
+        let color = textureLoad(clouds_raw, px, 0);
+        var low = color;
+        var high = color;
+        for (var y = -1; y <= 1; y++) {
+            for (var x = -1; x <= 1; x++) {
+                let pos = clamp(px + vec2<i32>(x, y), vec2<i32>(0), last);
+                let tap = textureLoad(clouds_raw, pos, 0);
+                low = min(low, tap);
+                high = max(high, tap);
+            }
+        }
+        return Neighbourhood(color, low, high, px, false);
     }
 
-    let dist = 1000.0 * textureLoad(cloud_depth_flash, vec2<i32>(in.clip.xy), 0).r;
+    // Diagonals surround a primary sample. The four axial neighbours
+    // surround a complementary one. All four always contain traced rays.
+    let extra = (px.x & 1) != cloud_parity(px.y);
+    let coord = vec2<i32>(px.x / 2 + select(0, cloud_split(px.y), extra), px.y);
+    let center = textureLoad(clouds_raw, coord, 0);
+    let missing = center.a < 0.0;
+    let k = select(1, 0, extra);
+    let a = neighbour(px + vec2<i32>(-1, -k), last);
+    let b = neighbour(px + vec2<i32>(1, k), last);
+    let c = neighbour(px + vec2<i32>(k, -1), last);
+    let d = neighbour(px + vec2<i32>(-k, 1), last);
+    let ca = textureLoad(clouds_raw, a, 0);
+    let cb = textureLoad(clouds_raw, b, 0);
+    let cc = textureLoad(clouds_raw, c, 0);
+    let cd = textureLoad(clouds_raw, d, 0);
+    let color = select(center, (ca + cb + cc + cd) * 0.25, missing);
+    let low = min(color, min(min(ca, cb), min(cc, cd)));
+    let high = max(color, max(max(ca, cb), max(cc, cd)));
+    // Reproject from the most opaque contributing neighbour. Empty sky
+    // has zero depth and must not pull a cloud boundary towards the eye.
+    let ab = select(a, b, ca.a > cb.a);
+    let cd_px = select(c, d, cc.a > cd.a);
+    let dense = select(ab, cd_px, min(ca.a, cb.a) > min(cc.a, cd.a));
+    return Neighbourhood(color, low, high, select(coord, dense, missing), missing);
+}
+
+@fragment
+fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
+    let px = vec2<i32>(in.clip.xy);
+    if (u_atmo.field.sampling.z == 0u) {
+        return textureLoad(clouds_raw, px, 0);
+    }
+    let cloud_res = textureDimensions(clouds_raw);
+    let local = gather(px, vec2<i32>(cloud_res) - 1);
+    let curr = local.color;
+    let dist = 1000.0 * textureLoad(cloud_depth_flash, local.depth_px, 0).r;
     // A jittered step may miss a fine cloud on alternate frames. Keep
     // accumulating its neighbours during slow motion instead of flickering.
     let empty = dist <= 1.0 || curr.a > 0.9999;
@@ -75,27 +132,20 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
         return curr;
     }
 
-    let cloud_res = vec2<f32>(textureDimensions(clouds_raw));
-    let texel = vec2<f32>(1.0) / cloud_res;
-    var n_min = curr;
-    var n_max = curr;
-    for (var dy = -1; dy <= 1; dy++) {
-        for (var dx = -1; dx <= 1; dx++) {
-            let s = textureSampleLevel(clouds_raw, clamp_sampler, in.uv + vec2<f32>(f32(dx), f32(dy)) * texel, 0.0);
-            n_min = min(n_min, s);
-            n_max = max(n_max, s);
-        }
-    }
+    let n_min = local.low;
+    let n_max = local.high;
     let pad = (n_max - n_min) * 0.25 + vec4<f32>(0.015);
     let prev_sample = clamp(
         textureSampleLevel(clouds_prev, clamp_sampler, prev_uv, 0.0),
         max(n_min - pad, vec4<f32>(0.0)),
         n_max + pad,
     );
-    let motion_px = length((prev_uv - in.uv) * cloud_res);
+    let motion_px = length((prev_uv - in.uv) * vec2<f32>(cloud_res));
     let motion = smoothstep(0.0, 13.0, motion_px);
     let changed = smoothstep(0.22, 0.78, abs(curr.a - prev_sample.a));
     let disoccluded = changed * smoothstep(0.22, 4.0, motion_px);
-    let blend = mix(0.88, 0.45, motion) * (1.0 - 0.91 * disoccluded);
+    // Favour the reprojected direct trace over a spatial estimate.
+    let stable = select(0.88, select(0.835, 0.965, local.missing), u_atmo.field.sampling.w != 0u);
+    let blend = mix(stable, 0.45, motion) * (1.0 - 0.91 * disoccluded);
     return mix(curr, prev_sample, blend);
 }

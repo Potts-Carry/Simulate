@@ -108,6 +108,32 @@ pub struct MenuStatus {
     pub controls: ControlsStatus,
     /// Live 4D atmospheric weather, dead-reckoning, icing, and anti-ice telemetry.
     pub weather: WeatherStatus,
+    /// Airport runway lighting, tower step override, and COM1 PCL readout.
+    pub airport_lighting: AirportLightingUiStatus,
+}
+
+/// Airport runway lighting & FAA AIM 2-1-8 PCL readout shown in `1 FLIGHT & TIMELINE`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AirportLightingUiStatus {
+    /// Tower / instructor override label (`AUTO`, `OFF`, `STEP 1`..`STEP 5`).
+    pub tower_label: String,
+    /// Tuned cockpit COM1 frequency string (`"122.800"`).
+    pub com1_mhz: String,
+    /// Active PCL state or published frequency (`"PCL HIGH 15M"`, `"PCL 118.325"`, `"NO PCL"`).
+    pub pcl_state: String,
+    /// Active illuminated light groups summary (`"ACTIVE EDGE VGSI"`, `"ACTIVE NONE"`).
+    pub summary: String,
+}
+
+impl Default for AirportLightingUiStatus {
+    fn default() -> Self {
+        Self {
+            tower_label: "AUTO".to_owned(),
+            com1_mhz: "122.800".to_owned(),
+            pcl_state: "NO PCL".to_owned(),
+            summary: "ACTIVE NONE".to_owned(),
+        }
+    }
 }
 
 /// Live weather briefing, custom controls, and icing telemetry shown in `6 WEATHER`.
@@ -250,6 +276,7 @@ impl Default for MenuStatus {
             google_3dtiles_status: sim_maplibre::GoogleTilesStatus::Disabled,
             controls: ControlsStatus::default(),
             weather: WeatherStatus::default(),
+            airport_lighting: AirportLightingUiStatus::default(),
         }
     }
 }

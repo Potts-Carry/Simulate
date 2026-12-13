@@ -4,7 +4,23 @@ use std::num::NonZeroU64;
 
 use super::pipelines::{bind_backdrop_and_rain, bind_texture, create_rain_map_texture};
 use super::{CachedBackdrop, CachedDepthBind, SlotWeatherGpu, WorldDepthMode};
-use crate::weather_pass::{rain_sim::WindshieldRainSim, uniform::WEATHER_UNIFORM_BYTES};
+use crate::weather_pass::{
+    rain_sim::WindshieldRainSim, runway_lights::GpuRunwayLight, uniform::WEATHER_UNIFORM_BYTES,
+};
+
+const INITIAL_LIGHT_CAPACITY: usize = 256;
+
+pub(super) fn create_light_instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
+    let bytes = capacity
+        .max(1)
+        .saturating_mul(std::mem::size_of::<GpuRunwayLight>()) as u64;
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("weather runway light instances"),
+        size: bytes,
+        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
+}
 
 pub(super) fn refresh_depth_bind(
     device: &wgpu::Device,
@@ -125,9 +141,12 @@ pub(super) fn create_slot_gpu(
         ],
     });
     let (rain_map_tex, rain_map_view) = create_rain_map_texture(device, "weather rain map 2d");
+    let light_instance_buf = create_light_instance_buffer(device, INITIAL_LIGHT_CAPACITY);
     SlotWeatherGpu {
         active: false,
-        draw_runway_lights: false,
+        runway_light_count: 0,
+        light_instance_capacity: INITIAL_LIGHT_CAPACITY,
+        light_instance_buf,
         precip_instances: 0,
         draw_windshield: false,
         uniform_buf,

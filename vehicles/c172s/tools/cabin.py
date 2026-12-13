@@ -2,29 +2,22 @@
 
 from collections import Counter
 
+import canopy
 import numpy as np
 from pxr import UsdGeom
-from surfaces import Mesh, X, Y, Z, rounded
+from surfaces import Mesh, X, Y, Z, rounded, unit
 
 
 def glazing(assembly, base):
     """Trace seals from actual aperture edges rather than an unrelated window outline."""
-    path = "/C172/Airframe/CabinGlass"
-    glass = UsdGeom.Mesh(base.GetPrimAtPath(path))
+    glass_path = "/C172/Airframe/CabinGlass"
+    glass = UsdGeom.Mesh(base.GetPrimAtPath(glass_path))
     vertices, ids = np.unique(np.array(glass.GetPointsAttr().Get()), axis=0, return_inverse=True)
     original = ids[np.array(glass.GetFaceVertexIndicesAttr().Get()).reshape(-1, 3)]
     # The generic cabin contains coincident inward and outward triangles.
     # Use a single double-sided sheet so rain and transmission apply once.
     faces = np.unique(np.sort(original, axis=1), axis=0)
-    a, b, c = vertices[faces].transpose(1, 0, 2)
-    outward = (a + b + c) / 3 - [0, -0.25, 0.22]
-    flip = np.sum(outward * np.cross(b - a, c - a), axis=1) < 0
-    faces[flip] = faces[flip, ::-1]
     surface = Mesh()
-    surface.add(vertices, faces)
-    mesh = UsdGeom.Mesh.Define(assembly.stage, path)
-    surface.write(mesh)
-    mesh.CreateDoubleSidedAttr(True)
     edges = Counter(tuple(sorted((i, j))) for face in faces for i, j in zip(face, np.roll(face, 1)))
     rim = [pair for pair, n in edges.items() if n == 1]
     cabin = assembly.group("Cabin/WindowReveals")
@@ -38,16 +31,130 @@ def glazing(assembly, base):
         path = vertices[loop[:-1]]
         # The front wraparound pane meets the curved windshield header.
         if path[:, 1].max() > 0.8:
-            path = path[np.linalg.norm(path - np.roll(path, 1, axis=0), axis=1) > 0.009]
-            outer("DoorSeal").sweep(path, 0.006, Y + Z, closed=True)
+            canopy.windscreen(assembly, surface, path)
             continue
-        if path[:, 1].min() < -1.5:
-            normal = 0.76 * Z - 0.65 * Y
-        else:
-            normal = np.sign(path[:, 0].mean()) * X
-        outer("DoorSeal").sweep(path, 0.007, normal, closed=True)
-        cabin("DoorTrim").sweep(path - 0.010 * normal, 0.010, normal, closed=True)
-        cabin("DoorSeal").sweep(path - 0.019 * normal, 0.0032, normal, closed=True)
+        inset_window(surface, outer, cabin, path)
+    mesh = UsdGeom.Mesh.Define(assembly.stage, glass_path)
+    surface.write(mesh)
+    mesh.CreateDoubleSidedAttr(True)
+
+
+def inset_window(glass, outer, cabin, rim):
+    """Rounded inset opening with a continuous molded internal return."""
+    normal = unit(np.cross(rim, np.roll(rim, -1, axis=0)).sum(0))
+    if normal @ (rim.mean(0) - [0, -0.25, 0.22]) < 0:
+        rim = rim[::-1]
+        normal = -normal
+    path = []
+    for a, b, c in zip(np.roll(rim, 1, axis=0), rim, np.roll(rim, -1, axis=0)):
+        d1, d2 = a - b, c - b
+        start = b + d1 * min(0.43, 0.044 / np.linalg.norm(d1))
+        end = b + d2 * min(0.43, 0.044 / np.linalg.norm(d2))
+        # Straight or nearly straight sections need no extra samples.
+        bend = np.dot(unit(d1), unit(d2))
+        if bend < -0.97:
+            path.append(b)
+            continue
+        samples = 4 if bend > -0.60 else 2
+        for t in np.linspace(0, 1, samples):
+            path.append((1 - t) ** 2 * start + 2 * t * (1 - t) * b + t * t * end)
+    path = np.asarray(path)
+    ids = np.arange(len(path))
+    faces = np.stack((ids, np.roll(ids, -1), np.full_like(ids, len(path))), 1)
+    glass.add(np.vstack((path, path.mean(0))), faces)
+    tangent = unit(np.roll(path, -1, axis=0) - np.roll(path, 1, axis=0))
+    inward = unit(np.cross(normal, tangent))
+    normals = np.broadcast_to(normal, path.shape)
+
+    def band(mesh, profile):
+        canopy.surround(mesh, path, inward, normals, profile, closed=True)
+
+    band(outer("WhitePaint"), [(-0.012, -0.005), (0.001, -0.005), (0.001, 0.002), (-0.011, 0.001)])
+    band(
+        outer("DoorSeal"),
+        [(-0.004, -0.006), (0.006, -0.005), (0.007, 0.001), (0.004, 0.004), (-0.004, 0.003)],
+    )
+    band(
+        cabin("DoorTrim"),
+        [
+            (-0.013, -0.039),
+            (-0.002, -0.039),
+            (0.004, -0.035),
+            (0.006, -0.025),
+            (0.006, -0.008),
+            (-0.012, -0.008),
+        ],
+    )
+    band(
+        cabin("DoorSeal"),
+        [(0, -0.012), (0.008, -0.014), (0.009, -0.004), (0.006, -0.003), (0, -0.003)],
+    )
+
+
+def door_rails(part, side):
+    """Fit the upper and lower door mouldings between the two pillars."""
+    # The top roll blends into the liner above the slanted window.
+    upper = [
+        (-0.654, 0.442, 0.526),
+        (-0.577, 0.45, 0.565),
+        (-0.510, 0.472, 0.580),
+        (0.045, 0.524, 0.667),
+        (0.115, 0.528, 0.677),
+        (0.207, 0.488, 0.665),
+        (0.271, 0.482, 0.648),
+    ]
+
+    def rail(y, z, ceiling):
+        return [
+            (side * x, y, h)
+            for x, h in [
+                (0.530, z),
+                (0.504, z),
+                (0.493, z + 0.003),
+                (0.485, z + 0.013),
+                (0.479, z + 0.026),
+                (0.473, ceiling - 0.025),
+                (0.468, ceiling),
+                (0.519, ceiling),
+            ]
+        ]
+
+    canopy.section(part("DoorTrim"), [rail(*sample) for sample in upper])
+    lower = [
+        (-0.641, 0.085),
+        (-0.558, 0.085),
+        (-0.480, 0.065),
+        (-0.162, 0.09),
+        (0.25, 0.142),
+        (0.316, 0.148),
+        (0.416, 0.153),
+        (0.557, 0.148),
+        (0.66, 0.120),
+    ]
+
+    def ledge(y, z):
+        return [
+            (side * x, y, h)
+            for x, h in [
+                (0.520, z - 0.096),
+                (0.471, z - 0.096),
+                (0.471, z - 0.03),
+                (0.469, z - 0.015),
+                (0.474, z - 0.005),
+                (0.486, z),
+                (0.506, z + 0.001),
+                (0.522, z),
+            ]
+        ]
+
+    canopy.section(part("DoorTrim"), [ledge(*sample) for sample in lower])
+    # Close the slanted front of the door and leave a slim dark kerf to
+    # separate the moving door trim from the upholstered fixed post.
+    jamb = []
+    section = rounded(0.040, 0.047, 0.009, 2)
+    for y, z in [(0.306, 0.134), (0.310, 0.181), (0.276, 0.255), (0.193, 0.477), (0.177, 0.516)]:
+        jamb.append([(side * (0.509 + x), y + v, z) for x, v in section])
+    canopy.section(part("DoorTrim"), jamb)
 
 
 def cushion(part, center, width, depth, height, axes=(X, Y, Z)):
@@ -156,7 +263,6 @@ def side_walls(part, side):
     part("DoorTrim").box(
         (side * 0.495, -0.101, -0.193), (0.918, 0.019, 0.497), 0.059, 4, axes, 0.009
     )
-    part("DoorTrim").box((side * 0.514, 0.025, 0.078), (0.575, 0.028, 0.088), 0.021, 3, axes)
     part("Textile").box(
         (side * 0.482, -0.151, -0.096), (0.723, 0.012, 0.150), 0.041, 3, axes, 0.003
     )
@@ -174,21 +280,11 @@ def side_walls(part, side):
     # Rear wall tapers into the baggage shelf. Cover the base of the aft window.
     part("DoorTrim").box((side * 0.445, -0.898, -0.213), (0.646, 0.032, 0.475), 0.031, 3, axes)
     part("Textile").box((side * 0.429, -0.872, -0.111), (0.458, 0.014, 0.116), 0.037, 3, axes)
-    # Front and centre pillars. Keep the upward and oblique views through the glass.
-    part("DoorTrim").sweep(
-        [
-            (side * 0.501, 0.343, 0.084),
-            (side * 0.509, 0.308, 0.269),
-            (side * 0.501, 0.231, 0.486),
-            (side * 0.510, 0.203, 0.598),
-        ],
-        0.030,
-        X,
-    )
+    # Centre pillars and upper door trim. The front posts belong to the screen.
     part("DoorTrim").box(
         (side * 0.505, -0.612, 0.071), (0.069, 0.027, 0.972), 0.028, 3, axes, 0.007
     )
-    part("DoorTrim").bar((side * 0.508, -0.691, 0.483), (side * 0.495, 0.220, 0.576), 0.031, 12)
+    door_rails(part, side)
     part("Yoke").bar((side * 0.508, -0.379, 0.085), (side * 0.483, -0.379, 0.085), 0.017)
     part("Brushed").bar((side * 0.483, -0.379, 0.085), (side * 0.483, -0.321, 0.089), 0.005)
 

@@ -60,11 +60,8 @@ impl FlightDeckSession {
         self.fpv_look_offset_deg =
             offset_deg.filter(|(yaw, pitch)| yaw.is_finite() && pitch.is_finite());
         let own_ref = self.last_fused_ownship.as_ref().unwrap_or(&self.ownship);
-        self.instruments.set_fpv_look_offset(
-            own_ref,
-            self.camera_view,
-            self.fpv_look_offset_deg,
-        );
+        self.instruments
+            .set_fpv_look_offset(own_ref, self.camera_view, self.fpv_look_offset_deg);
     }
 
     /// Re-emits the conformal HUD scene into the exact `(width, height)` `DesignFrame` requested.

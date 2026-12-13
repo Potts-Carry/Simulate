@@ -11,6 +11,7 @@
 # Architecture
 
 - [Architecture](architecture.md)
+- [Instrument Cadence and Latency](instrument-cadence.md)
 - [Atmospheric & Weather System](weather-system.md)
 
 # Aircraft Packages (`syspack`)

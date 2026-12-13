@@ -1198,7 +1198,6 @@ dependencies = [
 [[package]]
 name = "flightbag"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Flightbag?rev=615443658704156eb2c008a9a0b38ac25c4e7bea#615443658704156eb2c008a9a0b38ac25c4e7bea"
 dependencies = [
  "flightbag-core",
 ]
@@ -1206,7 +1205,6 @@ dependencies = [
 [[package]]
 name = "flightbag-airports"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Flightbag?rev=615443658704156eb2c008a9a0b38ac25c4e7bea#615443658704156eb2c008a9a0b38ac25c4e7bea"
 dependencies = [
  "flightbag-core",
 ]
@@ -1214,7 +1212,6 @@ dependencies = [
 [[package]]
 name = "flightbag-core"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Flightbag?rev=615443658704156eb2c008a9a0b38ac25c4e7bea#615443658704156eb2c008a9a0b38ac25c4e7bea"
 dependencies = [
  "libm",
  "world-core",
@@ -5786,6 +5783,8 @@ dependencies = [
  "indicate-instrument-symbology",
  "indicate-instrument-volumes",
  "indicate-interaction",
+ "serde",
+ "serde_json",
  "sim-apollo",
  "sim-atmosphere",
  "sim-core",

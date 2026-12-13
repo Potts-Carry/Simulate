@@ -4,6 +4,7 @@
 //! evaluation harness hosted inline or threaded.
 
 mod airframe;
+pub mod analog;
 mod block;
 mod camera_sensor;
 mod controls;

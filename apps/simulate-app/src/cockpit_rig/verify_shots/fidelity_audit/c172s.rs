@@ -24,6 +24,12 @@ const CLOSE: &[Shot] = &[
         [-0.006, -0.355, 0.087],
         34.,
     ),
+    shot(
+        "instruments_oblique",
+        [-0.256, 0.593, 0.222],
+        [-0.226, -0.283, 0.096],
+        35.,
+    ),
     shot("radios", [0.124, 0.59, 0.161], [-0.046, -0.396, 0.05], 53.),
     shot("footwell", [-0.13, 0.614, -0.213], [0.11, -0.5, 0.23], 55.),
     shot("rear_bench", [0., -1., -0.115], [0., 0.616, 0.456], 61.),
@@ -37,6 +43,9 @@ const CLOSE: &[Shot] = &[
         43.,
     ),
     shot("doors", [0., -0.399, 0.], [-3.92, -0.97, 0.215], 32.),
+    shot("windscreen", [0., 0.689, 0.492], [-0.926, 1.48, 0.619], 34.),
+    shot("comm", [0., -0.679, 0.924], [1.21, -1.26, 0.632], 33.),
+    shot("vor", [0., -5.46, 1.316], [-0.725, -1.23, 0.724], 32.),
     shot("cowling", [0., 1.657, -0.109], [1.45, 1.908, 0.156], 42.),
     shot("left_wing", [-2.4, -0.114, 0.689], [1.61, -2.23, 1.01], 35.),
     shot("underwing", [2.3, 0.029, 0.616], [1.38, 1.49, -1.23], 57.),
@@ -92,6 +101,9 @@ fn airborne(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
         h.flight.advance_by(0.05, inputs, SimTimeScale::RealTime)?;
     }
     assert!(h.flight.display_articulation().propeller_rpm > 1000.);
+    h.rig
+        .radio_command(crate::host_guidance::radio::Command::Training);
+    h.rig.adjust_heading_bug(&h.flight, 20.);
     draw_cockpit_look(h, 8., -41., &dir.join("final_turn.png"))?;
     draw(
         h,
@@ -130,6 +142,30 @@ fn airborne(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
         &shot("airborne_port", [0., -0.65, 0.13], [-7.6, -8.2, 2.3], 37.),
         dir,
     )
+}
+
+/// Exercise an actual front course north of Newark and a separate VOR.
+/// The three snapshots keep the aircraft still while the pilot operates OBS.
+fn radio_approach(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
+    use crate::host_guidance::radio::Command;
+    h.flight.spawn_airborne_at(40.770, -74.115, 455., 205.83)?;
+    h.rig
+        .supervisor_mut()
+        .set_viewport_mode(OperatorViewportMode::Cockpit);
+    settle(h, 4)?;
+    h.rig.host.observe_flight(&h.flight);
+    // 110.10 MHz minus 28 channels tunes the 22L localizer at 108.70 MHz.
+    h.rig.radio_command(Command::Tune(-28));
+    h.rig.radio_command(Command::Direct);
+    h.rig.adjust_heading_bug(&h.flight, -15.);
+    let panel = |name| shot(name, [-0.061, 0.594, 0.204], [0.002, -0.484, 0.021], 38.);
+    draw(h, &panel("approach_radios"), dir)?;
+    h.rig.radio_command(Command::Select);
+    h.rig.radio_command(Command::Course(5));
+    draw(h, &panel("approach_obs"), dir)?;
+    h.rig.radio_command(Command::Select);
+    h.rig.radio_command(Command::Tune(2));
+    draw(h, &panel("approach_loss"), dir)
 }
 
 fn parked(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
@@ -188,6 +224,9 @@ fn render_c172_detail() -> Result<(), AppSimError> {
         detail: "C172S detail shots require an offscreen GPU".to_owned(),
     })?;
     h.flight.select_vehicle(FreeFlightVehicle::JsbsimC172)?;
+    h.rig
+        .supervisor_mut()
+        .set_free_aerodrome(sim_scenery::AerodromeId::NewarkKewr);
     h.rig.set_show_instruments(false);
     h.rig.set_show_conformal_hud(false);
     h.rig.set_hide_cockpit_controls(false);
@@ -204,8 +243,14 @@ fn render_c172_detail() -> Result<(), AppSimError> {
         .set_ownship_livery_asset(Arc::clone(&model))?;
     for shot in CLOSE {
         let mode = match shot.name {
-            "dual_panel" | "six_pack" | "seatbacks" | "door_trim" | "radios" | "footwell"
-            | "rear_bench" => OperatorViewportMode::Cockpit,
+            "dual_panel"
+            | "six_pack"
+            | "seatbacks"
+            | "door_trim"
+            | "radios"
+            | "footwell"
+            | "rear_bench"
+            | "instruments_oblique" => OperatorViewportMode::Cockpit,
             _ => OperatorViewportMode::Chase,
         };
         h.rig.supervisor_mut().set_viewport_mode(mode);
@@ -226,6 +271,7 @@ fn render_c172_detail() -> Result<(), AppSimError> {
     }
     airborne(&mut h, &dir)?;
     reference::draw(&mut h, &model, &dir)?;
+    radio_approach(&mut h, &dir)?;
     parked(&mut h, &dir)?;
     assert!(
         h.rig

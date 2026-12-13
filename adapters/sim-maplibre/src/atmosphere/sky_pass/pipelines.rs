@@ -296,6 +296,18 @@ pub(in super::super) fn build_fullscreen_targets<const N: usize>(
     formats: [wgpu::TextureFormat; N],
     samples: u32,
 ) -> wgpu::RenderPipeline {
+    fullscreen_entry(device, label, layout, module, formats, samples, "fs_main")
+}
+
+pub(in super::super) fn fullscreen_entry<const N: usize>(
+    device: &wgpu::Device,
+    label: &str,
+    layout: &wgpu::PipelineLayout,
+    module: &wgpu::ShaderModule,
+    formats: [wgpu::TextureFormat; N],
+    samples: u32,
+    entry: &str,
+) -> wgpu::RenderPipeline {
     let targets = formats.map(|format| {
         Some(wgpu::ColorTargetState {
             format,
@@ -314,7 +326,7 @@ pub(in super::super) fn build_fullscreen_targets<const N: usize>(
         },
         fragment: Some(wgpu::FragmentState {
             module,
-            entry_point: Some("fs_main"),
+            entry_point: Some(entry),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
             targets: &targets,
         }),

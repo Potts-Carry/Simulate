@@ -46,7 +46,7 @@ pub fn record_to_nav_point(apt: &AirportRecord) -> NavPointRecord {
     if apt.towered || (apt.tier as u8) <= 2 {
         flags |= FLAG_APT_HAS_BEACON;
     }
-    if apt.runways.iter().any(|r| r.lighted) {
+    if apt.runways.iter().any(|r| r.is_lighted()) {
         flags |= FLAG_APT_HAS_LIGHTING;
     }
     let prim = apt

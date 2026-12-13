@@ -1,6 +1,8 @@
 //! Renderer-agnostic weather, convective storm, hurricane, runway-lighting, and
 //! cockpit windshield optics data shared across every renderer.
 
+use sim_scenery::RunwayLightGroupLevels;
+
 /// Maximum simultaneous cloud layers packed for the GPU weather pass.
 pub const MAX_RENDER_CLOUD_LAYERS: usize = 4;
 
@@ -326,27 +328,27 @@ impl HurricaneVisual {
 /// Active landing runway physical lighting array for Day/Night IFR approach & breakout fog bloom.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct RunwayLightingVisual {
-    /// Whether runway/approach/PAPI lights are active near the observer.
-    pub active: bool,
-    /// Runway landing threshold position in local ENU relative to camera/anchor (`east, north, msl_m`).
-    pub threshold_enu_m: [f32; 3],
-    /// Runway reciprocal/far end position in local ENU (`east, north, msl_m`).
-    pub far_end_enu_m: [f32; 3],
-    /// Pavement width, metres.
-    pub width_m: f32,
-    /// Luminous step setting (`0..=1`, higher at night and in low visibility).
-    pub intensity: f32,
+    /// Independently controlled luminous intensities (`0.0` = strictly off) per lighting group.
+    pub groups: RunwayLightGroupLevels,
+    /// Camera-relative runway midpoint in local ENU (`east, north, up`, metres) for night fog glow.
+    pub midpoint_enu_m: [f32; 3],
+    /// Aggregate surface/approach ambient glow factor (`0.0` when all surface lights are off).
+    pub ambient_glow: f32,
 }
 
 impl RunwayLightingVisual {
     /// No active runway lighting array.
     pub const NONE: Self = Self {
-        active: false,
-        threshold_enu_m: [0.0, 0.0, 0.0],
-        far_end_enu_m: [0.0, 0.0, 0.0],
-        width_m: 45.0,
-        intensity: 0.0,
+        groups: RunwayLightGroupLevels::OFF,
+        midpoint_enu_m: [0.0, 0.0, 0.0],
+        ambient_glow: 0.0,
     };
+
+    /// Returns `true` when any runway or VGSI light group is illuminated (`> 0.0`).
+    #[must_use]
+    pub fn is_active(&self) -> bool {
+        self.groups.is_any_active()
+    }
 }
 
 /// Complete visual weather state shared across all renderers for one frame.
@@ -445,7 +447,7 @@ impl WeatherRenderFrame {
         self.cloud_count == 0
             && self.storm_count == 0
             && !self.hurricane.active
-            && !self.runway_lights.active
+            && !self.runway_lights.is_active()
             && self.precip_kind == 0
             && self.visibility_m >= 45_000.0
             && self.windshield_wetness <= 0.001

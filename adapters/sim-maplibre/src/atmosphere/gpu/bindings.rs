@@ -1,5 +1,5 @@
 //! Stable slot bindings live and die with the uniform buffer and attachments.
-//! Each history direction has separate reset and accumulated bindings.
+//! Each history direction binds its own previous texture.
 
 use super::SlotAtmosphereTargets;
 use std::cell::OnceCell;
@@ -14,7 +14,7 @@ pub(crate) struct SlotBindings {
     pub(in crate::atmosphere) bloom: OnceCell<[wgpu::BindGroup; 6]>,
     pub(in crate::atmosphere) tonemap: Group,
     pub(in crate::atmosphere) march: Group,
-    temporal: [[Group; 2]; 2],
+    temporal: [Group; 2],
 }
 
 fn history_pair<T>(pair: &[T; 2], write: usize) -> [&T; 2] {
@@ -29,13 +29,7 @@ impl SlotAtmosphereTargets {
     }
 
     pub(in crate::atmosphere) fn temporal_binding(&self) -> &Group {
-        let [reset, accumulated] = &self.bindings.temporal;
-        let pair = if self.history_valid {
-            accumulated
-        } else {
-            reset
-        };
-        let [previous, _] = history_pair(pair, self.history_write_idx);
+        let [previous, _] = history_pair(&self.bindings.temporal, self.history_write_idx);
         previous
     }
 }

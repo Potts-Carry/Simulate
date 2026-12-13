@@ -97,17 +97,17 @@ impl Placement {
 pub(super) struct Instances {
     patches: BTreeMap<Block, Patch>,
     frame: u64,
-    pub(super) broadleaf: Vec<Instance>,
-    pub(super) fir: Vec<Instance>,
-    pub(super) palm: Vec<Instance>,
-    pub(super) rocks: Vec<Instance>,
-    pub(super) distant: Vec<Instance>,
+    // Group by mesh as in gpu::Pipelines. Camera and shadow views
+    // have different extents, so each pass uploads only its own instances.
+    pub(super) visible: [Vec<Instance>; 5],
+    pub(super) casters: [Vec<Instance>; 4],
 }
 
 struct View {
     origin: DVec3,
     local: DMat3,
     clip: glam::Mat4,
+    margin: glam::Vec2,
     grid: [f64; 2],
     radius: f64,
     radius_cells: i64,
@@ -121,10 +121,19 @@ impl View {
         let lat = p.lat_deg.to_radians();
         let scale = WORLD_CELLS as f64;
         let dx = std::f64::consts::TAU * radius * lat.cos().max(0.09) / scale;
+        let clip = clip_from_anchor_enu(stamp).as_mat4();
+        // Maximum extent of a unit sphere along each clip side plane.
+        let depth = clip.row(3).truncate();
+        let plane = |axis| {
+            let v = clip.row(axis).truncate();
+            (depth + v).length().max((depth - v).length())
+        };
+        let margin = glam::Vec2::new(plane(0), plane(1));
         Self {
             origin: u * (radius + p.altitude_msl_m),
             local: DMat3::from_cols(e, n, u).transpose(),
-            clip: clip_from_anchor_enu(stamp).as_mat4(),
+            clip,
+            margin,
             grid: [
                 (p.lon_deg / 360.0 + 0.5).rem_euclid(1.0) * scale,
                 (0.5 - lat.tan().asinh() / std::f64::consts::TAU) * scale,
@@ -132,6 +141,12 @@ impl View {
             radius,
             radius_cells: (RANGE_M / dx).ceil() as i64 + 2,
         }
+    }
+
+    fn visible(&self, centre: Vec3, radius: f32) -> bool {
+        let clip = self.clip * centre.extend(1.);
+        let extent = self.margin * radius;
+        clip.x.abs() <= clip.w + extent.x && clip.y.abs() <= clip.w + extent.y
     }
 
     fn root(&self, globe: DVec3) -> Option<Vec3> {
@@ -149,24 +164,20 @@ impl View {
 
 impl Instances {
     pub(super) fn casts_shadows(&self) -> bool {
-        !(self.palm.is_empty()
-            && self.broadleaf.is_empty()
-            && self.fir.is_empty()
-            && self.rocks.is_empty())
+        self.casters.iter().any(|list| !list.is_empty())
     }
 
     pub(super) fn populate(
         &mut self,
         stamp: &ConformalFrameStamp,
+        sun: Vec3,
         tileset: &crate::landcover::TileSet,
         cover: &TerrainCoverageIndex,
         tiles: &Tiles,
     ) {
-        self.broadleaf.clear();
-        self.fir.clear();
-        self.palm.clear();
-        self.rocks.clear();
-        self.distant.clear();
+        for group in self.visible.iter_mut().chain(&mut self.casters) {
+            group.clear();
+        }
         self.frame = self.frame.wrapping_add(1);
         if tileset.is_empty() || stamp.anchor.altitude_msl_m > 5100.0 {
             self.patches.clear();
@@ -224,10 +235,10 @@ impl Instances {
         }
         self.patches
             .retain(|_, patch| self.frame.wrapping_sub(patch.touched) < 3);
-        self.gather(&view);
+        self.gather(&view, sun);
     }
 
-    fn gather(&mut self, view: &View) {
+    fn gather(&mut self, view: &View, sun: Vec3) {
         for patch in self.patches.values().filter(|p| p.touched == self.frame) {
             for root in &patch.objects {
                 let Some(p) = view.root(root.position) else {
@@ -245,22 +256,60 @@ impl Instances {
                     base_height: p.extend(root.height).to_array(),
                     width_angle_seed_fade: [root.width, root.angle, root.variety, fade],
                 };
-                let group = match root.model {
-                    Model::Rock => &mut self.rocks,
-                    _ if d > DETAILED_M + 180.0 * root.variety => &mut self.distant,
-                    Model::Palm => &mut self.palm,
-                    Model::Fir => &mut self.fir,
-                    Model::Broadleaf => &mut self.broadleaf,
+                let [broadleaf, fir, palm, rocks, distant] = &mut self.visible;
+                let [leaves, needles, fronds, stones] = &mut self.casters;
+                let (visible, shadow) = match root.model {
+                    Model::Rock => (rocks, Some(stones)),
+                    _ if d > DETAILED_M + 180.0 * root.variety => (distant, None),
+                    Model::Palm => (palm, Some(fronds)),
+                    Model::Fir => (fir, Some(needles)),
+                    Model::Broadleaf => (broadleaf, Some(leaves)),
                 };
-                group.push(tree);
+                // Includes buried roots, crown skew, taper and the maximum
+                // gust displacement of branch_position in objects.wgsl.
+                let centre = p + Vec3::Z * (root.height * 0.5);
+                let radius = if matches!(root.model, Model::Rock) {
+                    14.
+                } else {
+                    (0.70 * root.height).hypot(1.75 * root.width.abs() + 3.5)
+                };
+                if view.visible(centre, radius) {
+                    visible.push(tree);
+                }
+                if let Some(casters) = shadow
+                    && inside_sun_map(centre, radius, sun)
+                {
+                    casters.push(tree);
+                }
             }
         }
     }
 }
 
+/// The orthonormal projection in atmosphere/sunlight.wgsl. A caster
+/// outside the sun map cannot affect the terrain or another tree.
+fn inside_sun_map(centre: Vec3, radius: f32, sun: Vec3) -> bool {
+    if sun.z <= 0.01 {
+        return false;
+    }
+    let axis = sun.truncate();
+    let xy = centre.truncate();
+    let projected = xy - axis * (centre.z + axis.dot(xy) / (1. + sun.z));
+    projected.abs().max_element() <= 384. + radius
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sun_map_contains_overlapping_crowns_and_low_angle_casters() {
+        let p = Vec3::new(400., 2., 0.);
+        assert!(inside_sun_map(p, 20., Vec3::Z));
+        assert!(!inside_sun_map(p, 10., Vec3::Z));
+        assert!(inside_sun_map(p, 10., Vec3::new(0.8, 0., 0.6)));
+        assert!(!inside_sun_map(Vec3::ZERO, 25., -Vec3::Z));
+    }
+
     #[test]
     fn globe_axis_and_height_match_the_terrain_before_projection() -> Result<(), &'static str> {
         for (lat, lon) in [(-4.29_f64, 55.7_f64), (46.71, 7.97), (23.0, -179.9999)] {
@@ -269,6 +318,7 @@ mod tests {
                 origin: up * 6371100.0,
                 local: DMat3::from_cols(east, north, up).transpose(),
                 clip: glam::Mat4::IDENTITY,
+                margin: glam::Vec2::ONE,
                 grid: [0.; 2],
                 radius: 6371000.0,
                 radius_cells: 1,

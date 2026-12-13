@@ -44,6 +44,7 @@ mod vehicle_views;
 const SHOT_SIZE: [u32; 2] = [1280, 720];
 
 struct VerifyHarness {
+    size_px: [u32; 2],
     gpu: HeadlessGpu,
     compositor: CompositorPass,
     target: wgpu::Texture,
@@ -68,6 +69,10 @@ fn poll_gpu(gpu: &HeadlessGpu) -> Result<(), AppSimError> {
 
 impl VerifyHarness {
     fn new() -> Result<Option<Self>, AppSimError> {
+        Self::with_size(SHOT_SIZE)
+    }
+
+    fn with_size(size_px: [u32; 2]) -> Result<Option<Self>, AppSimError> {
         let Ok(gpu) = pollster::block_on(HeadlessGpu::new()) else {
             return Ok(None);
         };
@@ -86,21 +91,17 @@ impl VerifyHarness {
             &gpu.device,
             wgpu::TextureFormat::Rgba8UnormSrgb,
         ))?;
-        let target = create_target_texture(&gpu.device, SHOT_SIZE);
+        let target = create_target_texture(&gpu.device, size_px);
         let target_view = target.create_view(&wgpu::TextureViewDescriptor::default());
         let surface = WorldSurfaceHandle::new();
         let scenery = ScenerySource::from_environment();
-        let rig = CockpitRig::new_with_gpu(
-            host_gpu,
-            SHOT_SIZE,
-            Some(scenery),
-            hud_pass,
-            surface.clone(),
-        )?;
+        let rig =
+            CockpitRig::new_with_gpu(host_gpu, size_px, Some(scenery), hud_pass, surface.clone())?;
         let flight = Flight::with_surface(surface)?;
         let overlay = MenuOverlay::new(menu_pass);
         let hangar = HangarRig::new(&gpu.device)?;
         Ok(Some(Self {
+            size_px,
             gpu,
             compositor,
             target,
@@ -139,9 +140,14 @@ impl VerifyHarness {
             let mode = self.rig.supervisor().viewport_mode();
             let cam = self.flight.display_camera(mode)?;
             self.rig.invalidate_chart();
-            let _globe =
-                self.rig
-                    .prepare_frame(&self.gpu.queue, SHOT_SIZE, &self.flight, &cam, sky, &[])?;
+            let _globe = self.rig.prepare_frame(
+                &self.gpu.queue,
+                self.size_px,
+                &self.flight,
+                &cam,
+                sky,
+                &[],
+            )?;
             poll_gpu(&self.gpu)?;
             std::thread::sleep(std::time::Duration::from_millis(30));
         }
@@ -150,10 +156,17 @@ impl VerifyHarness {
 
     pub(super) fn draw_flight_overlay_to_png(&mut self, out: &Path) -> Result<(), AppSimError> {
         let rgba = self.draw_flight_overlay_rgba()?;
-        save_png(out, SHOT_SIZE, rgba)
+        save_png(out, self.size_px, rgba)
     }
 
     pub(super) fn draw_flight_overlay_rgba(&mut self) -> Result<Vec<u8>, AppSimError> {
+        self.submit_flight_overlay()?;
+        readback_target_rgba(&self.gpu.device, &self.gpu.queue, &self.target)
+    }
+
+    // The profile and screenshots submit identical chrome, HUD and EFB
+    // commands. Only screenshots incur a texture copy and CPU readback.
+    fn submit_flight_overlay(&mut self) -> Result<(), AppSimError> {
         let chrome = self.rig.efb_chrome(self.flight.world());
         let space = self.flight.space_hud_chrome();
         self.overlay.render(
@@ -166,13 +179,14 @@ impl VerifyHarness {
                 attribution: None,
                 loading: None,
             },
-            SHOT_SIZE,
+            self.size_px,
         )?;
         let mut quads = self.rig.overlay_quads(self.flight.world());
         if let Some(menu) = self.overlay.view() {
             quads.push(OverlayQuad::vector_overlay(ViewportRect::FULL, menu));
         }
-        self.composite_rgba(&quads)
+        self.submit_quads(&quads);
+        Ok(())
     }
 
     fn draw_hub_tab(
@@ -182,12 +196,12 @@ impl VerifyHarness {
         out: &Path,
     ) -> Result<(), AppSimError> {
         let status = self.menu_status();
-        let dummy = HubView::build(&self.menu, &self.catalog, &status, SHOT_SIZE);
+        let dummy = HubView::build(&self.menu, &self.catalog, &status, self.size_px);
         if !self.menu.is_open() {
             let _ = self.menu.handle(MenuInput::Toggle, &dummy, &self.catalog);
         }
         let _ = self.menu.handle(MenuInput::Tab(tab), &dummy, &self.catalog);
-        let view = HubView::build(&self.menu, &self.catalog, &status, SHOT_SIZE);
+        let view = HubView::build(&self.menu, &self.catalog, &status, self.size_px);
         self.overlay.render(
             &self.gpu.device,
             &self.gpu.queue,
@@ -195,7 +209,7 @@ impl VerifyHarness {
                 view: &view,
                 highlights: self.menu.highlights(),
             },
-            SHOT_SIZE,
+            self.size_px,
         )?;
         self.hangar.hide();
         if tab == HubTab::Hangar
@@ -243,14 +257,19 @@ impl VerifyHarness {
         out: &Path,
     ) -> Result<(), AppSimError> {
         let rgba = self.composite_rgba(quads)?;
-        save_png(out, SHOT_SIZE, rgba)
+        save_png(out, self.size_px, rgba)
     }
 
-    /// The composited frame as tightly packed RGBA rows of [`SHOT_SIZE`].
+    /// The composited frame as tightly packed RGBA rows.
     fn composite_rgba(
         &self,
         quads: &[sim_render::OverlayQuad<'_>],
     ) -> Result<Vec<u8>, AppSimError> {
+        self.submit_quads(quads);
+        readback_target_rgba(&self.gpu.device, &self.gpu.queue, &self.target)
+    }
+
+    fn submit_quads(&self, quads: &[sim_render::OverlayQuad<'_>]) {
         let mut encoder = self
             .gpu
             .device
@@ -264,12 +283,11 @@ impl VerifyHarness {
             CompositorTarget {
                 view: &self.target_view,
                 clear: Some(wgpu::Color::BLACK),
-                size_px: SHOT_SIZE,
+                size_px: self.size_px,
             },
             quads,
         );
         self.gpu.queue.submit([encoder.finish()]);
-        readback_target_rgba(&self.gpu.device, &self.gpu.queue, &self.target)
     }
 
     fn menu_status(&self) -> MenuStatus {
@@ -309,6 +327,7 @@ impl VerifyHarness {
             google_key_active: false,
             google_3dtiles_status: sim_maplibre::GoogleTilesStatus::Disabled,
             weather: Default::default(),
+            airport_lighting: Default::default(),
             controls: ControlsStatus {
                 preset: self.controls.preset(),
                 automatic: self.controls.is_automatic(),

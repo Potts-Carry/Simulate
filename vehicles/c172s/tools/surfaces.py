@@ -9,6 +9,18 @@ X, Y, Z = np.identity(3)
 
 # Approximate linear reflectance, metal fraction and perceptual roughness.
 # Painted exterior parts use the livery's existing MatWhitePaint.
+# Approximate moulded textures in metres. The shader averages the grain
+# back to the finish colour once a pixel covers more than one pore.
+GRAIN_PITCH_M = {
+    "Panel": 0.00050,
+    "InstrumentInsert": 0.00052,
+    "Shroud": 0.00075,
+    "DoorTrim": 0.00081,
+    "Leather": 0.00112,
+    "Textile": 0.00086,
+    "Yoke": 0.00045,
+}
+
 FINISHES = {
     "Leather": ((0.43, 0.418, 0.392), 0.0, 0.65),
     "Piping": ((0.24, 0.224, 0.205), 0.0, 0.72),
@@ -17,7 +29,9 @@ FINISHES = {
     "Carpet": ((0.139, 0.140, 0.145), 0.0, 0.98),
     "Webbing": ((0.118, 0.121, 0.125), 0.0, 0.87),
     "Radio": ((0.125, 0.131, 0.139), 0.06, 0.45),
-    "Panel": ((0.287, 0.282, 0.264), 0.03, 0.72),
+    "Panel": ((0.229, 0.222, 0.215), 0.03, 0.72),
+    "InstrumentInsert": ((0.157, 0.154, 0.149), 0.06, 0.68),
+    "Retainer": ((0.094, 0.090, 0.088), 0.62, 0.33),
     "HorizonSky": ((0.072, 0.420, 0.820), 0.0, 0.58),
     "HorizonEarth": ((0.491, 0.203, 0.062), 0.0, 0.60),
     "Placard": ((0.663, 0.632, 0.522), 0.0, 0.62),
@@ -53,6 +67,17 @@ def frame(axis):
 def circle(n):
     t = np.arange(n) * (2 * np.pi / n)
     return np.cos(t), np.sin(t)
+
+
+def retaining_screw(part, p, normal=-Y):
+    """Bevelled retaining screw on a vertical panel or side post, facing the crew."""
+    part("Charcoal").bar(p - 0.009 * normal, p + 0.002 * normal, 0.0036, 12)
+    part("Fasteners").bar(p + 0.002 * normal, p + 0.0027 * normal, 0.0031, 12, tip=0.00265)
+    right = np.cross(Z, normal)
+    angle = (p[0] * 143.0 + p[2] * 87.0) % (np.pi * 0.5)
+    end = p + 0.00275 * normal
+    for axis in (np.cos(angle) * right + np.sin(angle) * Z, np.cos(angle) * Z - np.sin(angle) * right):
+        part("HardRubber").bar(end - 0.0019 * axis, end + 0.0019 * axis, 0.00048, 5)
 
 
 def rounded(width, height, radius, segments):
@@ -206,6 +231,28 @@ class Mesh:
             closed,
         )
 
+    def dial(self, center, radius):
+        """A round printed face leaves the panel visible at the case corners."""
+        c, s = circle(64)
+        rim = center + radius * (np.outer(c, X) + np.outer(s, Z))
+        self.cap(rim)
+        return np.vstack((rim, center))
+
+    def insert(self, center, radius, perimeter):
+        """Fascia pierced for a horizon drum. Keep the outer bevel off its printed scale."""
+        # Add stations on long edges so the circular aperture stays round.
+        rim = []
+        for a, b in zip(perimeter, np.roll(perimeter, -1, axis=0)):
+            steps = max(1, int(np.ceil(np.linalg.norm(a - b) / 0.004)))
+            rim.extend(np.linspace(a, b, steps, endpoint=False))
+        outer = np.array(rim[::-1])
+        direction = outer - center
+        inner = center + direction * radius / np.linalg.norm(direction, axis=1, keepdims=True)
+        # Split the face at its edges for a flat normal. Averaging the
+        # cylindrical bore into the face produces radial shading streaks.
+        self.loft([inner, outer], caps=False)
+        self.loft([outer, outer + 0.008 * Y, inner + 0.008 * Y, inner], caps=False)
+
     def plate(self, center, width, height):
         """A face in the pilot's XZ plane, normal pointing aft."""
         self.add(
@@ -280,6 +327,7 @@ class Assembly:
         self.meshes = defaultdict(Mesh)
         self.metadata = {}
         self.uvs = {}
+        self.instruments = {}
         self.origins = {}
 
     def group(self, path, role="cabin_interior", joints=()):
@@ -292,8 +340,12 @@ class Assembly:
 
     def display(self, path, center, width, height, label=None, aperture=0.0):
         self.metadata[path] = "HardRubber", "display_surface", (), label
-        if aperture:
-            points = self.meshes[path].annulus(center, aperture, width * 0.5)
+        if aperture or "/Instruments/" in path:
+            shape = self.meshes[path]
+            points = (
+                shape.annulus(center, aperture, width * 0.5)
+                if aperture else shape.dial(center, width * 0.5)
+            )
             self.uvs[path] = [
                 (float(0.5 + x / width), float(0.5 - z / height)) for x, _, z in points - center
             ]
@@ -309,6 +361,10 @@ class Assembly:
             UsdShade.MaterialBindingAPI.Apply(prim)
             prim.CreateRelationship("material:binding").SetTargets([finish(self.stage, material)])
             prim.CreateAttribute("sim:partRole", Sdf.ValueTypeNames.Token).Set(role)
+            if material in GRAIN_PITCH_M:
+                prim.CreateAttribute("sim:grainPitchM", Sdf.ValueTypeNames.Float).Set(
+                    GRAIN_PITCH_M[material]
+                )
             if role == "display_surface":
                 uv = UsdGeom.PrimvarsAPI(prim).CreatePrimvar(
                     "st", Sdf.ValueTypeNames.TexCoord2fArray, "vertex"
@@ -316,6 +372,15 @@ class Assembly:
                 uv.Set(self.uvs.get(name, [(0, 1), (1, 1), (1, 0), (0, 0)]))
                 if label:
                     prim.CreateAttribute("sim:placard", Sdf.ValueTypeNames.String).Set(label)
+                if name in self.instruments:
+                    case = self.instruments[name]
+                    prim.CreateAttribute("sim:instrumentProfile", Sdf.ValueTypeNames.Token).Set(
+                        case["profile"]
+                    )
+                    if "receiver" in case:
+                        prim.CreateAttribute("sim:receiver", Sdf.ValueTypeNames.Token).Set(
+                            case["receiver"]
+                        )
             if name in self.origins:
                 UsdGeom.XformCommonAPI(prim).SetTranslate(Gf.Vec3d(*self.origins[name]))
             controls(prim, joints)

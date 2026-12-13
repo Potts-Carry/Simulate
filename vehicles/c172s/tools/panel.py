@@ -1,7 +1,7 @@
 """Analog 172S fascia and dual controls, referenced to the pilot's panel plane."""
 
 import numpy as np
-from surfaces import X, Y, Z, rounded
+from surfaces import X, Y, Z, retaining_screw, rounded
 
 # See design/visual.md for source pixels, the offset datum and fitted travel.
 DIAL_ORIGIN = np.array([-0.232, 0.599, 0.222])
@@ -15,6 +15,16 @@ SHAPE = [
     (-0.144, 0.364),
     (0, 0.368),
 ]
+GLARE_STATIONS = (
+    (0.552, 0.996, 0.012),
+    (0.560, 1.0, 0.019),
+    (0.60, 1.0, 0.018),
+    (0.73, 1.015, 0.009),
+    (0.851, 0.981, -0.017),
+    # Stop inside the contoured sill. A straight extension all the way
+    # to the cowling cuts through the outer retainer at both shoulders.
+    (0.868, 0.951, -0.032),
+)
 FASCIA = "Cabin/InstrumentPanel"
 
 # Estimated command travel in metres and radians, from the available clearances
@@ -41,14 +51,7 @@ def profile(assembly, part):
         part("Charcoal").box((x, 0.6068, (z + 0.012) / 2), (0.002, 0.001, z - 0.027))
     # Extended glare shield skirts the lower edge of the windshield.
     loops = []
-    for y, width, dz in (
-        (0.552, 0.996, 0.012),
-        (0.560, 1.0, 0.019),
-        (0.60, 1.0, 0.018),
-        (0.73, 1.015, 0.009),
-        (0.851, 0.981, -0.017),
-        (0.925, 0.940, -0.032),
-    ):
+    for y, width, dz in GLARE_STATIONS:
         points = [(x * width, y, z + dz) for x, z in top]
         # Upper edge left to right, lower edge right to left.
         loops.append(points + [(x, y, z - 0.022) for x, y, z in reversed(points)])
@@ -64,24 +67,34 @@ def profile(assembly, part):
     )
 
 
-def horizon(assembly, part, path, center, face):
-    """A moving painted card, behind a circular hole in Indicate's printed bank scale."""
-    # GYRO_HORIZON travels 0.42 of a face radius to either stop. The two
-    # semicircles must fill the port there and stay under the mounting plate.
-    aperture = face * 0.710
+def mount_instrument(assembly, part, path, center, face, case):
+    """Leave a recessed well for the moving horizon behind the fixed scale."""
+    aperture = face * case.get("aperture", 0)
     assembly.display(path, center, 2 * face, 2 * face, aperture=aperture)
-    # Leave all Indicate bank ticks outside the aperture. The numerals on
-    # the older black dial fall inside this port. The screen masks travel.
-    part("Panel").annulus(center + 0.0002 * Y, face * 0.94, 0.054)
-    paint = assembly.group(path + "/Card0", "instrument_card")
-    for name, start in (("HorizonSky", 0), ("HorizonEarth", np.pi)):
-        t = np.linspace(start, start + np.pi, 33)
-        arc = np.outer(np.cos(t), X) + np.outer(np.sin(t), Z)
-        paint(name).cap(arc * (face * 1.15))
-        assembly.origins[path + "/Card0/" + name] = center + 0.00055 * Y
+    if case:
+        assembly.instruments[path] = case
+    if aperture:
+        backing = assembly.group(path + "/Well")
+        backing("HardRubber").bar(center + 0.002 * Y, center + 0.003 * Y, face, 40)
 
 
-def dial_cases(assembly, part, pack):
+def knob(part, at, radius, length, marking=None):
+    """Steel shaft, ribbed grip and a black centre plug."""
+    end = at - Y * length
+    part("Fasteners").bar(at + 0.005 * Y, end, 0.0029, 12)
+    part("HardRubber").revolve(
+        end, Y, [(0, radius * 0.87), (0.001, radius), (0.009, radius), (0.011, radius * 0.8)], 24
+    )
+    for angle in np.linspace(0, 2 * np.pi, 18, endpoint=False):
+        rib = end + radius * (np.cos(angle) * X + np.sin(angle) * Z)
+        part("Charcoal").bar(rib + 0.0015 * Y, rib + 0.008 * Y, 0.00032, 4)
+    part("Yoke").bar(end, end - 0.0006 * Y, radius * 0.79, 24)
+    if marking:
+        assembly, path, text = marking
+        assembly.display(path, end - 0.00075 * Y, radius * 1.22, radius * 0.72, text)
+
+
+def dial_cases(assembly, part, pack, equipment):
     """Fixed mounting hardware only. Indicate creates every mark, pointer and moving card."""
     spec = {item["id"]: item for item in pack["instruments"]}
     for layout in pack["layout"]:
@@ -92,10 +105,20 @@ def dial_cases(assembly, part, pack):
         radius = 0.5 * CASE_DIAMETER[case["bezel"]]
         face = radius * 0.86
         path = f"{FASCIA}/Instruments/{layout['slot']}/{instrument}"
-        if instrument == "attitude":
-            horizon(assembly, part, path, center, face)
-        else:
-            assembly.display(path, center, 2 * face, 2 * face)
+        assembly_case = equipment["instruments"].get(layout["slot"], {})
+        mount_instrument(assembly, part, path, center, face, assembly_case)
+        # The removable instrument insert has six bores. An uninterrupted
+        # back plate would obscure the altimeter's rotating pressure drums.
+        on_insert = layout["slot"].startswith(("top_", "bottom_"))
+        if on_insert:
+            seat = center + 0.00030 * Y
+            x0, x1 = max(-0.139, dx - 0.0475), min(0.139, dx + 0.0475)
+            z0, z1 = ((0, 0.095) if dz > 0 else (-0.090, 0))
+            edge = np.array([
+                DIAL_ORIGIN + 0.00030 * Y + x * X + z * Z
+                for x, z in ((x1, z1), (x0, z1), (x0, z0), (x1, z0))
+            ])
+            part("InstrumentInsert").insert(seat, face * 0.97, edge)
         # Annular dark bezel and a narrow burnished inner lip.
         part("Yoke").revolve(
             center,
@@ -108,7 +131,7 @@ def dial_cases(assembly, part, pack):
                 (0.009, radius + 0.001),
                 (0.009, face),
             ],
-            36,
+            56,
             True,
         )
         part("Charcoal").revolve(
@@ -120,46 +143,75 @@ def dial_cases(assembly, part, pack):
                 (-0.006, face + 0.0009),
                 (-0.001, face - 0.0002),
             ],
-            36,
+            56,
             True,
+        )
+        part("Retainer").revolve(
+            center, Y,
+            [(-0.0065, face), (-0.0069, face), (-0.0069, face + 0.00055),
+             (-0.0065, face + 0.00055)], 48, True,
         )
         if instrument == "compass":
             continue
-        if instrument == "attitude":
+        profile_name = assembly_case.get("profile")
+        if profile_name == "pictorial-attitude":
             part("Yoke").annulus(center - 0.0001 * Y, face * 0.995, 0.037)
         for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
             screw = center + radius * 0.86 * (u * X + v * Z)
-            if (u, v) == (-1, -1) and instrument in ("attitude", "altimeter", "heading"):
-                part("Yoke").bar(screw + 0.010 * Y, screw - 0.018 * Y, 0.0054, 12)
-                part("Fasteners").bar(screw - 0.018 * Y, screw - 0.019 * Y, 0.0034, 10)
+            if v < 0 and profile_name == "slaved-hsi":
+                label = "CRS" if u < 0 else "HDG"
+                knob(part, screw, 0.0062, 0.021, (assembly, f"{FASCIA}/Placards/{label}", label))
+            elif (u, v) == (-1, -1) and (
+                profile_name == "pictorial-attitude" or instrument == "altimeter"
+            ):
+                knob(part, screw, 0.0062, 0.021)
             else:
-                part("Charcoal").bar(screw + 0.009 * Y, screw - 0.002 * Y, 0.0036, 8)
-    nav_bays(assembly, part)
+                # Outside the insert the painted fascia sits 8 mm farther forward.
+                retaining_screw(part, screw if on_insert else screw + 0.008 * Y)
+    # The livery root supplies the lettering on this shared engraved strip.
+    plate = np.array([-0.232, 0.605, 0.332])
+    part("Yoke").box(plate, (0.060, 0.004, 0.017), 0.002, bevel=0.0008)
+    for side in (-1, 1):
+        p = plate + 0.026 * side * X
+        part("Fasteners").bar(p, p - 0.0025 * Y, 0.00148, 10)
+    assembly.display(FASCIA + "/Placards/Registration", plate - 0.0022 * Y, 0.043, 0.014, "REG")
+    nav_bays(assembly, part, equipment["navigation"])
     for x in (-0.370, -0.009, 0.187, 0.412):
         top = 0.292 if x == 0.412 else 0.327
         for z in (0.032, 0.152, top):
             part("Fasteners").bar((x, 0.608, z), (x, 0.604, z), 0.004, 10)
 
 
-def nav_bays(assembly, part):
-    """Two VOR heads and an ADF, covered and flagged pending receiver integration."""
-    for i, (z, legend) in enumerate(((0.267, "NAV 1"), (0.177, "NAV 2"), (0.087, "ADF"))):
-        center = np.array([-0.042, 0.602, z])
+def nav_bays(assembly, part, receivers):
+    """Fit the declared radio indicators and the separate unpowered ADF."""
+    for i, case in enumerate([*receivers, {"offset_m": (0.19, -0.135)}]):
+        x, z = case["offset_m"]
+        center = DIAL_ORIGIN + x * X + 0.003 * Y + z * Z
         part("Charcoal").box(center, (0.084, 0.012, 0.084), 0.012, 3, bevel=0.002)
         part("Yoke").revolve(
             center,
             Y,
             [
-                (-0.007, 0.034),
-                (-0.009, 0.036),
-                (-0.009, 0.039),
-                (-0.006, 0.040),
+                (-0.012, 0.034),
+                (-0.014, 0.036),
+                (-0.014, 0.039),
+                (-0.011, 0.040),
                 (0.003, 0.040),
                 (0.003, 0.034),
             ],
-            32,
+            56,
             True,
         )
+        if "profile" in case:
+            path = f"{FASCIA}/Instruments/{case['slot']}/indicator"
+            mount_instrument(assembly, part, path, center - 0.0075 * Y, 0.034, case)
+            knob(
+                part, center - 0.0325 * (X + Z) - 0.007 * Y, 0.0075, 0.021,
+                (assembly, f"{FASCIA}/Placards/Obs{i}", "OBS"),
+            )
+            for u, v in ((1, -1), (1, 1), (-1, 1)):
+                retaining_screw(part, center + 0.034 * (u * X + v * Z) - 0.007 * Y)
+            continue
         part("DisplayOff").bar(center, center - 0.007 * Y, 0.0347, 32)
         # An unpowered receiver gets its engraved OBS ring, knob and a
         # positive OFF flag. No invented CDI, bearing or localizer signal.
@@ -173,7 +225,7 @@ def nav_bays(assembly, part):
         part("Fasteners").bar(pt - 0.017 * Y, pt - 0.018 * Y, 0.0055, 12)
         part("Red").box(center + 0.008 * Z - 0.0075 * Y, (0.032, 0.0015, 0.011), 0.002)
         assembly.display(
-            FASCIA + f"/Placards/Nav{i}", center - 0.009 * Z - 0.009 * Y, 0.030, 0.010, legend
+            FASCIA + f"/Placards/Nav{i}", center - 0.009 * Z - 0.009 * Y, 0.030, 0.010, "ADF"
         )
         assembly.display(
             FASCIA + f"/Placards/Off{i}", center + 0.008 * Z - 0.009 * Y, 0.021, 0.009, "OFF"
@@ -183,16 +235,28 @@ def nav_bays(assembly, part):
             part("Fasteners").bar(p - 0.005 * Y, p - 0.007 * Y, 0.0026, 8)
 
 
-def radio_stack(assembly, part):
-    """Audio panel and stacked unpowered radio trays from the analog reference."""
+def radio_stack(assembly, part, radios):
+    """Two powered NAV heads and the surrounding radio trays."""
     x = 0.088
     part("HardRubber").box((x, 0.606, 0.179), (0.171, 0.016, 0.334), 0.005)
     z = 0.342
     for row, h in enumerate((0.034, 0.058, 0.052, 0.052, 0.035, 0.040, 0.041)):
         z -= h / 2
         part("Radio").box((x, 0.594, z), (0.165, 0.017, h - 0.0018), 0.003, bevel=0.0012)
-        if row:
-            label = ("", "GPS   NAV   COM", "NAV   COM", "NAV   COM", "ADF", "XPDR", "DME")[row]
+        if row in (2, 3):
+            receiver = radios[row - 2]
+            screen = FASCIA + f"/Radios/Head{row - 1}"
+            assembly.display(screen, (x - 0.005, 0.581, z + h * 0.163), 0.117, 0.014)
+            assembly.instruments[screen] = {"profile": "nav-radio", "receiver": receiver}
+            assembly.display(
+                FASCIA + f"/Placards/Receiver{row - 1}",
+                (x + 0.044, 0.584, z - h * 0.25),
+                0.021,
+                0.009,
+                receiver,
+            )
+        elif row:
+            label = ("", "GPS   NAV   COM", "", "", "ADF", "XPDR", "DME")[row]
             assembly.display(
                 FASCIA + f"/Placards/Radio{row}",
                 (x - 0.005, 0.581, z + h * 0.160),
@@ -210,7 +274,7 @@ def radio_stack(assembly, part):
             part("DisplayOff").box(
                 (x - 0.005, 0.584, z + h * 0.163), (0.122, 0.005, h * 0.46), 0.002
             )
-            for i in range(6):
+            for i in range(5 if row in (2, 3) else 6):
                 part("Yoke").box(
                     (x - 0.039 + 0.015 * i, 0.582, z - h * 0.255), (0.011, 0.007, 0.007), 0.001
                 )
@@ -279,13 +343,6 @@ def lower_panel(assembly, part):
         part("Brushed").bar((x, 0.599, z), (x, 0.584, z), 0.010)
         part("Yoke").bar((x, 0.588, z), (x, 0.563, z), 0.013)
         part("Fasteners").bar((x, 0.564, z), (x, 0.562, z), 0.007)
-    for side in (-1, 1):
-        pt = np.array([side * 0.470, 0.584, 0.098])
-        part("DoorTrim").bar(pt + 0.062 * Y, pt - 0.010 * Y, 0.033, 20)
-        part("Yoke").bar(pt - 0.01 * Y, pt - 0.016 * Y, 0.028, 20)
-        part("Charcoal").bar(pt - 0.016 * Y, pt - 0.019 * Y, 0.022, 20)
-        for z in (-0.009, 0, 0.009):
-            part("HardRubber").box(pt - 0.019 * Y + z * Z, (0.037, 0.003, 0.002))
 
 
 def yoke(assembly, fixed, side):
@@ -422,11 +479,11 @@ def pedals(assembly):
                     pedal("HardRubber").box(p, (0.025, 0.007, 0.029), 0.003, 1, bevel=0.001)
 
 
-def build(assembly, pack):
+def build(assembly, pack, equipment):
     fixed = assembly.group(FASCIA)
     profile(assembly, fixed)
-    dial_cases(assembly, fixed, pack)
-    radio_stack(assembly, fixed)
+    dial_cases(assembly, fixed, pack, equipment)
+    radio_stack(assembly, fixed, equipment["radios"])
     lower_panel(assembly, fixed)
     for side in (-1, 1):
         yoke(assembly, fixed, side)

@@ -44,7 +44,28 @@ fn face_vertex(p: Vec2, r: f32, centre: Vec3) -> UsdMeshVertex {
     }
 }
 
-/// Re-meshes `face`, a square of half-side `r` about `centre`, with the
+/// The four window edges fan outward to the perimeter. On round faces
+/// each ray ends at the intersection with the case rather than a corner.
+fn circle_rim(window: [Vec2; 4], radius: f32) -> Vec<(Vec2, Vec2)> {
+    let centre = window.iter().copied().sum::<Vec2>() * 0.25;
+    let mut rim = Vec::new();
+    for (a, b) in window.into_iter().zip(window.into_iter().cycle().skip(1)) {
+        for i in 0..32 {
+            let inner = a.lerp(b, i as f32 / 32.);
+            let d = (inner - centre).normalize_or_zero();
+            let offset = centre.dot(d);
+            let outer = centre
+                + d * ((offset * offset + radius * radius - centre.length_squared())
+                    .max(0.)
+                    .sqrt()
+                    - offset);
+            rim.push((outer, inner));
+        }
+    }
+    rim
+}
+
+/// Re-meshes `face`, with half-width `r` about `centre`, with the
 /// rectangle `[left, right, top, bottom]` cut out of it.
 pub(super) fn cut_window(face: &mut UsdMeshPart, centre: Vec3, r: f32, [l, rt, t, b]: [f32; 4]) {
     let outer = [
@@ -61,19 +82,17 @@ pub(super) fn cut_window(face: &mut UsdMeshPart, centre: Vec3, r: f32, [l, rt, t
     ];
     let mut vertices = Vec::new();
     let mut indices = Vec::new();
-    for k in 0..4 {
-        let next = (k + 1) % 4;
-        let (Some(&o0), Some(&o1), Some(&i0), Some(&i1)) =
-            (outer.get(k), outer.get(next), inner.get(k), inner.get(next))
-        else {
-            continue;
-        };
+    let rim = if face.vertices.len() > 4 {
+        circle_rim(inner, r)
+    } else {
+        outer.into_iter().zip(inner).collect()
+    };
+    for (&(o0, i0), &(o1, i1)) in rim.iter().zip(rim.iter().cycle().skip(1)) {
         let Ok(base) = u32::try_from(vertices.len()) else {
             continue;
         };
         vertices.extend([o0, o1, i1, i0].map(|p| face_vertex(p, r, centre)));
-        // Clockwise in the x-z plane, which faces the pilot as the square
-        // face it replaces does.
+        // Clockwise in the x-z plane, facing the pilot.
         indices.extend([base, base + 2, base + 1, base, base + 3, base + 2]);
     }
     face.vertices = vertices;

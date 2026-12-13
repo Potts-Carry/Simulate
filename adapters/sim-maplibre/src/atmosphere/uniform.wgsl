@@ -17,6 +17,7 @@ struct CloudField {
     vortex: vec4<f32>,  // top (0 when inactive), intensity, spin, base
     cyclone_flow: vec4<f32>, // EN translation (m/s), Holland B, peak wind (m/s)
     cells: array<Cell, 2>,
+    sampling: vec4<u32>, // history dimensions, history valid, interleaved rays
 };
 
 struct AtmosphereUniform {
@@ -34,6 +35,16 @@ struct AtmosphereUniform {
     field: CloudField,
     surface_grid: vec4<f32>, // land-cover UV at eye and EN metres to UV
 };
+
+// Consecutive rows and frames choose opposite columns. Store the other
+// parity after the primary one. An odd row width changes the split by one.
+fn cloud_parity(y: i32) -> i32 {
+    return (y + i32(u_atmo.field.origin.w)) & 1;
+}
+
+fn cloud_split(y: i32) -> i32 {
+    return (i32(u_atmo.field.sampling.x) + 1 - cloud_parity(y)) / 2;
+}
 
 fn in_cloud_factor(h_obs_m: f32) -> f32 {
     let base_m = u_atmo.cloud_params.y;

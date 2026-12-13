@@ -9,8 +9,8 @@ mod planetary;
 use airport::classify_airport_like;
 pub(crate) use airport::lookup_airport;
 use flightbag::AirportDatabase;
-pub use layout::select_viewport_features;
 pub(crate) use layout::is_legacy_vot_record;
+pub use layout::select_viewport_features;
 pub use planetary::planetary_sites;
 
 use super::simwpt::{

@@ -121,6 +121,33 @@ pub struct RunwayNavGuidance {
     pub ident: IdentStr,
 }
 
+impl RunwayNavGuidance {
+    /// Drive a training head from the very same approach geometry as the
+    /// glass display. A receiver has two full-scale dots on that display.
+    #[must_use]
+    pub fn training_head(
+        &self,
+        position_fixed_m: DVec3,
+        variation_rad: f32,
+    ) -> Option<sim_core::analog::Receiver> {
+        use sim_core::analog::{Receiver, Sense, Tuning};
+        let nav = runway_nav(self, &BodyEllipsoid::WGS84, position_fixed_m).data?;
+        let inbound = nav.fromto == NavFromTo::To;
+        Some(Receiver {
+            tuning: Tuning::Runway,
+            course_rad: (nav.course_rad - variation_rad).rem_euclid(std::f32::consts::TAU),
+            right: inbound.then_some(nav.cdi_dots * 0.5),
+            up: nav.vdev_dots.map(|dots| -dots * 0.5),
+            sense: if inbound {
+                Sense::Localizer
+            } else {
+                Sense::Off
+            },
+            ..Receiver::default()
+        })
+    }
+}
+
 /// Indicate's selections for `selections`, matched to the declared altitude so the
 /// altitude bug shows against the tape it was set on.
 pub(super) fn indicate_selections(

@@ -100,7 +100,8 @@ impl Node for WeatherWorldPassNode {
             .and_then(|state| state.gpu.as_ref())
             .and_then(|atmo| atmo.slots.get(&slot))
             .is_some_and(|target| target.active && target.atmosphere_enabled);
-        if has_atmosphere && !slot_gpu.draw_runway_lights {
+        let has_lights = slot_gpu.runway_light_count > 0;
+        if has_atmosphere && !has_lights {
             return;
         }
         let (world_pipe, lights_pipe, depth_bg) = match matching_depth_bind(state, slot_gpu) {
@@ -132,9 +133,10 @@ impl Node for WeatherWorldPassNode {
             pass.set_pipeline(world_pipe);
             pass.draw(0..3, 0..1);
         }
-        if slot_gpu.draw_runway_lights && gpu.runway_light_instances > 0 {
+        if has_lights {
             pass.set_pipeline(lights_pipe);
-            pass.draw(0..6, 0..gpu.runway_light_instances);
+            pass.set_vertex_buffer(0, slot_gpu.light_instance_buf.slice(..));
+            pass.draw(0..6, 0..slot_gpu.runway_light_count);
         }
     }
 }

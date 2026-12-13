@@ -165,6 +165,9 @@ pub struct AvionicsRig {
     last_heading_ref: Option<sim_indicate::HeadingReference>,
     #[cfg(test)]
     last_heading_and_course_rad: Option<(f32, Option<f32>)>,
+    /// Timestamp and heading bug resolved for the last instrument draw.
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) last_display: Option<(SimInstant, f32)>,
 }
 
 impl AvionicsRig {
@@ -193,6 +196,8 @@ impl AvionicsRig {
             last_heading_ref: None,
             #[cfg(test)]
             last_heading_and_course_rad: None,
+            #[cfg(all(test, not(target_arch = "wasm32")))]
+            last_display: None,
         })
     }
 
@@ -294,6 +299,14 @@ impl AvionicsRig {
         }
         if input.viewport_mode == OperatorViewportMode::VolumetricScene {
             self.emit_active_volume(&monitored, input.terrain_patch)?;
+        }
+        #[cfg(all(test, not(target_arch = "wasm32")))]
+        {
+            let bug = monitored.panel.heading_bug_rose_rad;
+            self.last_display = bug
+                .status
+                .shows_value()
+                .then_some((input.timestamp, bug.value));
         }
         Ok(monitored)
     }

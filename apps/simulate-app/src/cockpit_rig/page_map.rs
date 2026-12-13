@@ -34,6 +34,8 @@ pub(super) fn frame_input<'a>(
 ) -> MapFrameInput<'a> {
     MapFrameInput {
         surface_size,
+        retain_scenery: false,
+        scenery_pixels: u64::MAX,
         timestamp: flight.now(),
         profile: flight.profile(),
         active_vehicle: flight.free_vehicle(),
@@ -50,6 +52,7 @@ pub(super) fn frame_input<'a>(
         show_cockpit_interior,
         ownship_livery_override: flight.active_ownship_livery_override(),
         npcs: flight.evaluate_npcs(supervisor.active_anchor_msl(flight.profile())),
+        runway_lights: None,
     }
 }
 

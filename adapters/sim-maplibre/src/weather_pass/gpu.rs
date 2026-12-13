@@ -22,7 +22,7 @@ use pipelines::{
     create_backdrop_layout, create_cloud_noise_layout, create_common_layout, create_depth_layout,
     create_dummy_binds,
 };
-use slot::{create_slot_gpu, refresh_backdrop, refresh_depth_bind};
+use slot::{create_light_instance_buffer, create_slot_gpu, refresh_backdrop, refresh_depth_bind};
 
 mod cloud_noise;
 mod pipelines;
@@ -44,7 +44,6 @@ const COCKPIT_WINDSHIELD_WGSL: &str = include_str!("cockpit_windshield.wgsl");
 const COCKPIT_WINDSHIELD_MESH_WGSL: &str = include_str!("cockpit_windshield_mesh.wgsl");
 
 const PRECIP_STREAK_COUNT: u32 = 4_800;
-const RUNWAY_LIGHT_INSTANCES: u32 = 136;
 
 /// Depth-binding mode supported by a world shader module & pipeline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,7 +76,9 @@ impl Drop for CachedBackdrop {
 
 pub(super) struct SlotWeatherGpu {
     pub(super) active: bool,
-    pub(super) draw_runway_lights: bool,
+    pub(super) runway_light_count: u32,
+    pub(super) light_instance_capacity: usize,
+    pub(super) light_instance_buf: wgpu::Buffer,
     pub(super) precip_instances: u32,
     pub(super) draw_windshield: bool,
     pub(super) uniform_buf: wgpu::Buffer,
@@ -92,6 +93,7 @@ pub(super) struct SlotWeatherGpu {
 impl Drop for SlotWeatherGpu {
     fn drop(&mut self) {
         self.uniform_buf.destroy();
+        self.light_instance_buf.destroy();
         self.rain_map_tex.destroy();
     }
 }
@@ -123,7 +125,6 @@ pub(super) struct WeatherPassGpu {
     dummy_backdrop: wgpu::Texture,
     dummy_rain: wgpu::Texture,
     pub(super) cloud_noise: CloudNoiseGpu,
-    pub(super) runway_light_instances: u32,
     pub(super) slots: BTreeMap<ViewSlotId, SlotWeatherGpu>,
 }
 
@@ -309,7 +310,6 @@ impl WeatherPassGpu {
             dummy_backdrop,
             dummy_rain,
             cloud_noise,
-            runway_light_instances: RUNWAY_LIGHT_INSTANCES,
             slots: BTreeMap::new(),
         }
     }
@@ -328,7 +328,7 @@ impl WeatherPassGpu {
         });
 
         slot_gpu.active = !frame.weather.is_clear();
-        slot_gpu.draw_runway_lights = frame.weather.runway_lights.active;
+        upload_light_instances(device, queue, slot_gpu, &frame.runway_light_instances);
         slot_gpu.precip_instances =
             if frame.weather.precip_kind > 0 && frame.weather.precip_rate_mm_h > 0.05 {
                 let rate = (frame.weather.precip_rate_mm_h / 32.0).clamp(0.0, 1.0);
@@ -388,4 +388,27 @@ impl WeatherPassGpu {
             refresh_backdrop(device, slot_gpu, ttex, &self.backdrop_layout);
         }
     }
+}
+
+fn upload_light_instances(
+    device: &wgpu::Device,
+    queue: &UploadQueue,
+    slot_gpu: &mut SlotWeatherGpu,
+    light_instances: &[super::runway_lights::GpuRunwayLight],
+) {
+    slot_gpu.runway_light_count = u32::try_from(light_instances.len()).unwrap_or(0);
+    if light_instances.is_empty() {
+        return;
+    }
+    if light_instances.len() > slot_gpu.light_instance_capacity {
+        let next_cap = light_instances.len().next_power_of_two();
+        slot_gpu.light_instance_buf.destroy();
+        slot_gpu.light_instance_buf = create_light_instance_buffer(device, next_cap);
+        slot_gpu.light_instance_capacity = next_cap;
+    }
+    queue.write_buffer(
+        &slot_gpu.light_instance_buf,
+        0,
+        bytemuck::cast_slice(light_instances),
+    );
 }

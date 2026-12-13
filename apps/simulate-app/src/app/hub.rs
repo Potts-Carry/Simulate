@@ -244,6 +244,10 @@ impl FlightApp {
             google_3dtiles_status: self.google_3dtiles_status(),
             controls: controls::controls_status(&self.controls),
             weather,
+            airport_lighting: rig.map_or_else(
+                crate::esc_menu::view::AirportLightingUiStatus::default,
+                |r| r.airport_lighting_ui_status(self.flight.now(), profile),
+            ),
         }
     }
 
@@ -385,6 +389,24 @@ impl FlightApp {
                 let profile = self.catalog.scenarios.get(index).and_then(|s| s.profile);
                 self.select(event_loop, profile);
                 return true;
+            }
+            MenuCommand::TowerLighting(step) => {
+                if let Some(rig) = self.cockpit_rig.as_mut() {
+                    let mode = rig.step_tower_lighting(step == crate::esc_menu::Step::Next);
+                    info!(mode = mode.label(), "updated tower runway lighting mode");
+                }
+            }
+            MenuCommand::KeyPclPtt => {
+                if let Some(rig) = self.cockpit_rig.as_mut() {
+                    let outcome = rig.key_com1_ptt(self.flight.now(), self.flight.profile());
+                    info!(?outcome, "hub PCL PTT clicked");
+                }
+            }
+            MenuCommand::TuneCom1Pcl => {
+                if let Some(rig) = self.cockpit_rig.as_mut() {
+                    let khz = rig.tune_com1_pcl(self.flight.profile());
+                    info!(com1_khz = khz, "tuned COM1 to airport PCL frequency");
+                }
             }
             other => {
                 if !self.apply_weather_command(other) {

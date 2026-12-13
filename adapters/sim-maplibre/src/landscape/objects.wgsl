@@ -73,9 +73,12 @@ fn fs_tree(in: Branch) -> @location(0) vec4<f32> {
     let palm = in.foliage.w > 1.5;
     let uvw = in.foliage.xyz;
     let coarse = textureSampleLevel(leaf_noise, wrap_sampler, uvw / 10.0, 0.0);
-    let fine = textureSampleLevel(leaf_noise, wrap_sampler, uvw / 1.9, 0.0);
     let detail = 1.0 - smoothstep(0.12, 0.72, 1.0 / max(in.clip.w * u_atmo.viewport_and_flags.y, 0.01));
-    let leaf = dot(fine.gba - vec3<f32>(0.48), vec3<f32>(0.62,0.43,0.35)) * detail;
+    var leaf = 0.0;
+    if (detail > 0.0) {
+        let fine = textureSampleLevel(leaf_noise, wrap_sampler, uvw / 1.9, 0.0);
+        leaf = dot(fine.gba - vec3<f32>(0.48), vec3<f32>(0.62,0.43,0.35)) * detail;
+    }
     let clump = dot(coarse.gba - vec3<f32>(0.48), vec3<f32>(0.51,0.45,0.28));
     if (in.foliage.w > 2.5) {
         let hue = mix(vec3<f32>(0.065,0.060,0.059), vec3<f32>(0.29,0.246,0.19), in.grade.y);

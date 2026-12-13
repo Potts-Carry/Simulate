@@ -167,6 +167,12 @@ pub enum MenuCommand {
     ToggleRainRepellent,
     /// Step a live custom weather parameter up or down.
     StepWeatherParam(WeatherParamId, Step),
+    /// Step the ATC tower / instructor runway lighting override (`Auto`/`Off`/`Step 1..=5`).
+    TowerLighting(Step),
+    /// Press cockpit COM1 PTT once for FAA AIM 2-1-8 Pilot-Controlled Lighting.
+    KeyPclPtt,
+    /// Tune cockpit COM1 to the active airport's PCL / CTAF frequency.
+    TuneCom1Pcl,
 }
 
 /// A move along the rewind timeline other than a step back.
@@ -307,6 +313,12 @@ pub enum WidgetId {
     WeatherRepellent,
     /// Step a custom weather parameter row.
     WeatherParam(WeatherParamId, Step),
+    /// Tower / instructor runway lighting intensity override arrows.
+    TowerLighting(Step),
+    /// Key COM1 PTT click for Pilot-Controlled Lighting.
+    KeyPclPtt,
+    /// Tune COM1 to the active airport's PCL trigger frequency.
+    TuneCom1Pcl,
 }
 
 impl WidgetId {
@@ -355,6 +367,9 @@ impl WidgetId {
             Self::WeatherClearView => MenuCommand::ToggleClearViewScreen,
             Self::WeatherRepellent => MenuCommand::ToggleRainRepellent,
             Self::WeatherParam(param, step) => MenuCommand::StepWeatherParam(param, step),
+            Self::TowerLighting(step) => MenuCommand::TowerLighting(step),
+            Self::KeyPclPtt => MenuCommand::KeyPclPtt,
+            Self::TuneCom1Pcl => MenuCommand::TuneCom1Pcl,
             Self::Tab(_)
             | Self::GoogleKeyField
             | Self::VehicleRow(_)
