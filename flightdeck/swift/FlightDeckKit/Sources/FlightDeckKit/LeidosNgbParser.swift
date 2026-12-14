@@ -285,7 +285,8 @@ public enum LeidosNgbParser {
         )
         let geom = parseGeometry(rec["geometry"] as? [String: Any])
         let center = centroid(of: geom)
-        let title = num.isEmpty ? "\(loc) NOTAM" : "\(loc) · \(num)"
+        // The PDF's own spelling (`EWR 12/069`) when the id has it; `notamNumber` drops the slash.
+        let title = id.hasPrefix("!") ? String(id.dropFirst()) : (num.isEmpty ? "\(loc) NOTAM" : "\(loc) · \(num)")
         return BriefingAttentionItem(
             id: id,
             category: category,

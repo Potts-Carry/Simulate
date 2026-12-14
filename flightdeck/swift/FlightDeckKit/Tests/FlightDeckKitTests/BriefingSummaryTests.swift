@@ -1,0 +1,90 @@
+import Foundation
+import Testing
+@testable import FlightDeckKit
+
+/// Result bar and panel grouping (design-briefing-map §5.1, §5.3, §7.2).
+@Suite("Briefing summary")
+struct BriefingSummaryTests {
+    private static let fetched = Date(timeIntervalSince1970: 1_797_238_000)
+
+    private static func item(
+        _ id: String, _ code: String, _ severity: BriefingSeverity,
+        category: BriefingHazardCategory = .notam, keyword: String? = "RWY",
+        sections: [String] = [], located: Bool = true, flightCategory: String? = nil
+    ) -> BriefingAttentionItem {
+        BriefingAttentionItem(
+            id: id, category: category, severity: severity, code: code, title: "\(code) \(id)", summary: "",
+            flightCategory: flightCategory,
+            latitudeDeg: located ? 40.7 : nil, longitudeDeg: located ? -74.2 : nil,
+            notamKeyword: keyword, sections: sections
+        )
+    }
+
+    private static func bundle(_ items: [BriefingAttentionItem], fetchedAt: Date = fetched) -> LeidosBriefingBundle {
+        LeidosBriefingBundle(
+            fetchedAt: fetchedAt,
+            kind: .route(departure: "KEWR", destination: "N51", routeString: "DCT", corridorWidthNm: 25),
+            aircraftTailNumber: "N172SP", aircraftType: "C172", flightRules: .vfr,
+            departureInstantUtc: "", briefingIdentifier: nil, pdfData: nil,
+            attentionItems: items,
+            digest: RuleBasedBriefingSummarizer().summarize(kind: .area(fixName: "N51", radiusNm: 25), tailNumber: "N172SP", items: []),
+            upstreamLatencyMs: 0
+        )
+    }
+
+    private static let items = [
+        item("1", "KEWR", .warning, category: .closedUnsafeNotam, sections: ["ddntm", "ntmdep"]),
+        item("2", "EWR", .caution, sections: ["ntmdep"]),
+        item("3", "EWR", .advisory, keyword: "TWY", sections: ["ntmdep"]),
+        item("4", "EWR", .advisory, keyword: "OBST", sections: ["ntmdep"]),
+        item("5", "EWR", .advisory, keyword: "OBST", sections: ["ntmdep"]),
+        item("6", "N51", .advisory, sections: ["ntmdest"]),
+        item("7", "TEB", .caution, keyword: "AIRSPACE"),
+        item("8", "MMU", .advisory),
+        item("9", "FDC", .info, keyword: nil, located: false),
+        item("m1", "KEWR", .advisory, category: .metar, keyword: nil, flightCategory: "VFR"),
+        item("m2", "N51", .caution, category: .metar, keyword: nil, flightCategory: "MVFR"),
+    ]
+
+    @Test("Counts, closures and departure / destination flight categories")
+    func counts() {
+        let s = BriefingSummary(bundle: Self.bundle(Self.items), now: Self.fetched.addingTimeInterval(60), currentRoute: ("KEWR", "N51"))
+        #expect(s.state == .normal)
+        #expect(s.title == "KEWR→N51")
+        #expect(s.warningCount == 1)
+        #expect(s.cautionCount == 3)
+        #expect(s.closedUnsafeCount == 1)
+        #expect(s.closureLine == "1 closed / unsafe")
+        #expect(s.departureCategory == "VFR")
+        #expect(s.destinationCategory == "MVFR")
+    }
+
+    @Test("Groups in route order; warning and caution listed, the rest folded with a breakdown")
+    func grouping() throws {
+        let s = BriefingSummary(bundle: Self.bundle(Self.items), now: Self.fetched, currentRoute: ("KEWR", "N51"))
+        #expect(s.groups.map(\.kind) == [.departure, .enroute, .enroute, .destination, .other])
+        let dep = try #require(s.groups.first)
+        #expect(dep.attention.map(\.id) == ["1", "2"])
+        #expect(dep.other.count == 4)
+        #expect(dep.otherBreakdown == "OBST 2 · METAR 1 · TWY 1")
+        // An en-route airport with something to attend to comes before one with only advisories.
+        #expect(s.groups[1].id == "TEB")
+        #expect(s.groups[2].id == "MMU")
+        #expect(s.groupId(forAirport: "EWR") == "dep")
+        #expect(s.groupId(forAirport: "KTEB") == "TEB")
+    }
+
+    @Test("Stale and route-changed states never claim 'no closures'")
+    func states() {
+        let clean = [Self.item("2", "EWR", .caution, sections: ["ntmdep"])]
+        let fresh = BriefingSummary(bundle: Self.bundle(clean), now: Self.fetched, currentRoute: ("KEWR", "N51"))
+        #expect(fresh.closureLine == "No closures at departure or destination (Leidos)")
+        let stale = BriefingSummary(bundle: Self.bundle(clean), now: Self.fetched.addingTimeInterval(61 * 60), currentRoute: ("KEWR", "N51"))
+        #expect(stale.state == .stale(minutes: 61))
+        #expect(stale.closureLine == nil)
+        let moved = BriefingSummary(bundle: Self.bundle(clean), now: Self.fetched, currentRoute: ("KEWR", "KTEB"))
+        #expect(moved.state == .routeChanged)
+        #expect(moved.closureLine == nil)
+        #expect(BriefingSummary.failed("offline").closureLine == nil)
+    }
+}

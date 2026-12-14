@@ -35,6 +35,9 @@ struct PadCockpitView: View {
     @State private var legInsertSelection: LegInsertSelection?
     @State private var pinnedLegDropPreview: PadRubberBandPreview?
     @State private var inspectedHotspot: (icao: String, label: String, csText: String)?
+    @State private var isBriefingPanelOpen = false
+    @State private var briefingFocusGroupId: String?
+    @State private var briefingClock = Date()
 
     /// Conformal HUD is strictly a 1st-person cockpit (`SVS -> FPV`) boresight instrument;
     /// exiting `SVS` or switching to `Chase` never leaves HUD symbology over the map.
@@ -237,6 +240,9 @@ struct PadCockpitView: View {
                                 layersSubmenu = nil
                                 inspectedHotspot = (icao, label, csText)
                             }
+                        },
+                        onTapBriefingAirport: { airport in
+                            openBriefingPanel(airport: airport)
                         }
                     )
 
@@ -357,6 +363,20 @@ struct PadCockpitView: View {
 
             // Top-center: Operational invalidation alert or transient event toast only (zero permanent plate banners).
             VStack(spacing: 6) {
+                if let summary = briefingSummary, controller.primaryBody == .earth {
+                    PadBriefingResultBar(
+                        summary: summary,
+                        isPdfLoading: controller.isFetchingBriefingPdf,
+                        onOpen: { openBriefingPanel(airport: nil) },
+                        onRebrief: {
+                            Task { @MainActor in
+                                if let bundle = await controller.requestCurrentRouteBriefing() {
+                                    showBriefingOnMap(bundle)
+                                }
+                            }
+                        }
+                    )
+                }
                 if let alert = activePackInvalidationAlert {
                     packInvalidationPill(message: alert.message, isExpired: alert.isExpired)
                 }
@@ -368,6 +388,21 @@ struct PadCockpitView: View {
                 }
             }
             .floatingControlPlacement(.top)
+
+            if isBriefingPanelOpen, let summary = briefingSummary, summary.state != .fetching {
+                PadBriefingPanel(
+                    summary: summary,
+                    focusGroupId: $briefingFocusGroupId,
+                    onSelect: { item in selectBriefingItem(item) },
+                    onClose: {
+                        withAnimation(.easeOut(duration: 0.18)) { isBriefingPanelOpen = false }
+                    }
+                )
+                .padding(.top, 64)
+                .padding(.bottom, 70)
+                .floatingControlPlacement(.leading)
+                .transition(.move(edge: .leading).combined(with: .opacity))
+            }
 
             // Top-trailing: `Map | SVS` switcher + context-specific controls.
             PadViewControlsCluster(
@@ -463,6 +498,12 @@ struct PadCockpitView: View {
         .preferredColorScheme(.dark)
         .onChange(of: BriefingIntentCoordinator.shared.deliveryRevision) { _, _ in
             installPendingSiriBriefing()
+        }
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { now in
+            briefingClock = now
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openBriefingPanel)) { _ in
+            openBriefingPanel(airport: nil)
         }
         .onAppear {
             // A briefing intent can launch the app before this view exists.
@@ -907,6 +948,45 @@ struct PadCockpitView: View {
                 pitchDeg: 0.0,
                 bearingDeg: 0.0
             )
+        }
+    }
+
+    /// Result-bar / panel model for the active briefing; nil when there is nothing to show.
+    private var briefingSummary: BriefingSummary? {
+        if controller.isFetchingBriefing { return .fetching() }
+        if let bundle = controller.activeBriefing {
+            let ends: (String, String)? = if let first = controller.flightPlanWaypoints.first,
+                                             let last = controller.flightPlanWaypoints.last,
+                                             controller.flightPlanWaypoints.count >= 2 {
+                (first.ident, last.ident)
+            } else {
+                nil
+            }
+            // `briefingClock` ticks once a minute so the stale state appears without other changes.
+            return BriefingSummary(bundle: bundle, now: max(briefingClock, Date()), currentRoute: ends)
+        }
+        if let error = controller.briefingErrorMessage { return .failed(error) }
+        return nil
+    }
+
+    private func openBriefingPanel(airport: String?) {
+        if let airport, let bundle = controller.activeBriefing {
+            briefingFocusGroupId = BriefingSummary(bundle: bundle, now: Date(), currentRoute: nil).groupId(forAirport: airport)
+        }
+        withAnimation(.easeOut(duration: 0.18)) {
+            isLayersPanelExpanded = false
+            layersSubmenu = nil
+            isBriefingPanelOpen = true
+        }
+    }
+
+    /// §5.3: on the ground, fly to the item; in flight, never move the map away from ownship.
+    private func selectBriefingItem(_ item: BriefingAttentionItem) {
+        guard primaryMode == .map, !isOwnshipAirborne,
+              let lat = item.latitudeDeg, let lon = item.longitudeDeg else { return }
+        followMode = .free
+        withAnimation(.easeInOut(duration: 0.35)) {
+            orbit = OrbitCameraState(latitude: lat, longitude: lon, zoom: max(orbit.zoom, 10.0), pitchDeg: 0.0, bearingDeg: 0.0)
         }
     }
 

@@ -160,6 +160,8 @@ extension Notification.Name {
     static let briefingCredentialInstalled = Notification.Name("briefingCredentialInstalled")
     /// Opens the credential page (launch flag `--open-credential`, for device checks).
     static let openBriefingCredentialPage = Notification.Name("openBriefingCredentialPage")
+    /// Opens the briefing panel (launch flag `--open-briefing-panel`, for device checks).
+    static let openBriefingPanel = Notification.Name("openBriefingPanel")
 }
 
 private struct ShareFile: Identifiable {
