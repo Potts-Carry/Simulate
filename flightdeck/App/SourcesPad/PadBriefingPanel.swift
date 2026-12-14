@@ -14,6 +14,8 @@ struct PadBriefingPanel: View {
     let onSoloFilter: (BriefingItemFilter) -> Void
     /// Group to scroll to and open (a tapped airport badge).
     @Binding var focusGroupId: String?
+    /// The group the last badge tap jumped to (stays highlighted after `focusGroupId` is consumed).
+    @State private var highlightedGroupId: String?
     let onSelect: (BriefingAttentionItem) -> Void
     /// Opens the official PDF (nil = from the start); nil when the PDF has not arrived yet.
     let onOpenPdf: ((BriefingAttentionItem?) -> Void)?
@@ -49,7 +51,10 @@ struct PadBriefingPanel: View {
     private func scroll(_ proxy: ScrollViewProxy) {
         guard let id = focusGroupId else { return }
         openFolds.insert(id)
+        highlightedGroupId = id
         withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .top) }
+        // Consumed: tapping the same airport badge again sets it again and scrolls again.
+        focusGroupId = nil
     }
 
     private var header: some View {
@@ -110,7 +115,7 @@ struct PadBriefingPanel: View {
             HStack {
                 Text(group.title)
                     .font(.system(size: 12, weight: .heavy, design: .monospaced))
-                    .foregroundStyle(focusGroupId == group.id ? PadTheme.commanded : PadTheme.value)
+                    .foregroundStyle(highlightedGroupId == group.id ? PadTheme.commanded : PadTheme.value)
                 Spacer()
                 Text("\(group.attention.count + group.other.count)")
                     .font(.system(size: 11, weight: .bold, design: .monospaced))

@@ -265,6 +265,8 @@ public struct PersistedRouteSnapshot: Codable, Equatable, Sendable {
     public let destination: String
     public let intermediateIdents: [String]
     public let routeString: String
+    /// Planned route length; nil in snapshots saved before it was recorded.
+    public let distanceNm: Double?
     public let updatedAt: Date
 
     public init(
@@ -272,12 +274,14 @@ public struct PersistedRouteSnapshot: Codable, Equatable, Sendable {
         destination: String,
         intermediateIdents: [String],
         routeString: String,
+        distanceNm: Double? = nil,
         updatedAt: Date = Date()
     ) {
         self.departure = departure
         self.destination = destination
         self.intermediateIdents = intermediateIdents
         self.routeString = routeString
+        self.distanceNm = distanceNm
         self.updatedAt = updatedAt
     }
 
@@ -865,6 +869,17 @@ public struct LeidosBriefingBundle: Equatable, Identifiable, Sendable {
 
 /// Draft briefing parameters derived from the current EFB flight plan and active aircraft profile.
 public struct CurrentRouteBriefingDraft: Equatable, Sendable {
+    /// ISO 8601 duration (`PT1H25M`) for `distanceNm` at `speedKt`; at least 15 minutes, and a
+    /// 5 NM minimum distance. Leidos uses it to place each item along the route in time.
+    public static func flightDurationIso(distanceNm: Double, speedKt: Int) -> String {
+        let speed = max(speedKt, 45)
+        let totalMinutes = max(Int((max(distanceNm, 5.0) / Double(speed) * 60.0).rounded()), 15)
+        let hours = min(totalMinutes / 60, 99)
+        let mins = totalMinutes % 60
+        if hours > 0 && mins > 0 { return "PT\(hours)H\(mins)M" }
+        return hours > 0 ? "PT\(hours)H" : "PT\(mins)M"
+    }
+
     public let departure: String
     public let destination: String
     public let routeString: String

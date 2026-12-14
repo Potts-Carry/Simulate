@@ -77,6 +77,23 @@ struct BriefingA2ParseTests {
         ]
     }
 
+    @Test("G-AIRMETs from two issuances of one product are both kept")
+    func airmetIssuances() {
+        func issuance(_ text: String) -> [String: Any] {
+            ["airmets": ["isEmpty": false, "airmetList": [[
+                "geometry": ["shape": [["point": [
+                    ["latitude": 41, "longitude": -75], ["latitude": 41, "longitude": -73],
+                    ["latitude": 40, "longitude": -73],
+                ]]]],
+                "text": ["encodedText": text],
+            ]]]]
+        }
+        let items = LeidosNgbParser.parseAttentionItems(from: ["gicing": [issuance("MOD ICE A"), issuance("MOD ICE B")]])
+            .filter { $0.category == .weatherAdvisory }
+        #expect(items.count == 2)
+        #expect(Set(items.map(\.id)).count == 2)
+    }
+
     @Test("A UAS area and its AIRSPACE NOTAM are one item with the uoa geometry, altitude and passing")
     func uoaMerged() throws {
         let items = LeidosNgbParser.parseAttentionItems(from: Self.sample())

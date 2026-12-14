@@ -70,14 +70,18 @@ struct CurrentRouteBriefingIntent: AppIntent {
         let settingsStore = BriefingSettingsStore()
         let aircraft = fleetStore.defaultAircraft()
         let settings = settingsStore.loadSettings()
+        let speedKt = max(Int(aircraft.cruiseKtas.rounded()), 45)
 
         let draft = CurrentRouteBriefingDraft(
             departure: route.departure,
             destination: route.destination,
             routeString: route.routeString,
-            flightDurationIso: "PT1H00M",
+            // Old snapshots have no distance: keep the previous one-hour assumption for those.
+            flightDurationIso: route.distanceNm.map {
+                CurrentRouteBriefingDraft.flightDurationIso(distanceNm: $0, speedKt: speedKt)
+            } ?? "PT1H",
             altitudeFt: aircraft.defaultCruiseAltitudeFt,
-            speedKt: max(Int(aircraft.cruiseKtas.rounded()), 45),
+            speedKt: speedKt,
             aircraftTailNumber: aircraft.tailNumber,
             aircraftType: aircraft.icaoType,
             flightRules: aircraft.defaultFlightRules

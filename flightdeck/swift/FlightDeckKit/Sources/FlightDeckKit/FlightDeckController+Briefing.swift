@@ -146,18 +146,8 @@ extension FlightDeckController {
             return nil
         }
 
-        let totalNm = max(totalFlightPlanDistanceNm, 5.0)
         let speedKt = max(Int(plannedCruiseKtas.rounded()), 45)
-        let totalMinutes = max(Int((totalNm / Double(speedKt) * 60.0).rounded()), 15)
-        let hours = min(totalMinutes / 60, 99)
-        let mins = totalMinutes % 60
-        let durationIso: String = if hours > 0 && mins > 0 {
-            "PT\(hours)H\(mins)M"
-        } else if hours > 0 {
-            "PT\(hours)H"
-        } else {
-            "PT\(mins)M"
-        }
+        let durationIso = CurrentRouteBriefingDraft.flightDurationIso(distanceNm: totalFlightPlanDistanceNm, speedKt: speedKt)
 
         let ac = selectedAircraft
         return CurrentRouteBriefingDraft(
@@ -351,7 +341,8 @@ extension FlightDeckController {
                 departure: components.departure,
                 destination: components.destination,
                 intermediateIdents: components.intermediateIdents,
-                routeString: components.routeString
+                routeString: components.routeString,
+                distanceNm: totalFlightPlanDistanceNm
             )
         )
     }

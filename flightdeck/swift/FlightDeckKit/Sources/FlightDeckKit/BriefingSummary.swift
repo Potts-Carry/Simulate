@@ -59,6 +59,8 @@ public struct BriefingSummary: Equatable, Sendable {
     public let advisoryCount: Int
     /// Leidos `ddntm` lists closed / unsafe items at the departure and destination only.
     public let closedUnsafeCount: Int
+    /// Runway-closure NOTAMs at departure or destination that are not in the closed/unsafe list.
+    public let runwayClosureCount: Int
     /// Departure and destination flight categories from their METARs (`VFR`, `IFR`, …).
     public let departureCategory: String?
     public let destinationCategory: String?
@@ -85,6 +87,7 @@ public struct BriefingSummary: Equatable, Sendable {
         cautionCount = 0
         advisoryCount = 0
         closedUnsafeCount = 0
+        runwayClosureCount = 0
         departureCategory = nil
         destinationCategory = nil
         departureAirport = nil
@@ -120,6 +123,13 @@ public struct BriefingSummary: Equatable, Sendable {
         cautionCount = items.filter { $0.severity == .caution }.count
         advisoryCount = items.filter { $0.severity == .advisory }.count
         closedUnsafeCount = items.filter { $0.category == .closedUnsafeNotam }.count
+        // Leidos' closed/unsafe list (ddntm) can leave out partial or daily runway closures that
+        // are listed with the airport; the map draws those, so the bar must not say "none".
+        let ends = [routeEnds?.0, routeEnds?.1].compactMap { $0 }
+        runwayClosureCount = items.filter { item in
+            item.category != .closedUnsafeNotam && Self.isRunwayClosure(item)
+                && ends.contains { LeidosNgbParser.sameAirport($0, item.code) }
+        }.count
         func category(_ airport: String?) -> String? {
             guard let airport else { return nil }
             return items.first { $0.category == .metar && LeidosNgbParser.sameAirport($0.code, airport) }?.flightCategory
@@ -195,10 +205,20 @@ public struct BriefingSummary: Equatable, Sendable {
         return groups.first { $0.id == key }?.id
     }
 
-    /// `No closures at departure or destination (Leidos)` — only in `.normal` (§5.1).
+    /// `No closures at departure or destination (Leidos)` — only in `.normal` (§5.1), and only
+    /// when no runway-closure NOTAM is listed for either airport either.
     public var closureLine: String? {
         guard state == .normal else { return nil }
-        if closedUnsafeCount == 0 { return "No closures at departure or destination (Leidos)" }
-        return "\(closedUnsafeCount) closed / unsafe"
+        if closedUnsafeCount > 0 { return "\(closedUnsafeCount) closed / unsafe" }
+        if runwayClosureCount > 0 {
+            return runwayClosureCount == 1 ? "1 runway closure at departure / destination"
+                : "\(runwayClosureCount) runway closures at departure / destination"
+        }
+        return "No closures at departure or destination (Leidos)"
+    }
+
+    /// A RWY NOTAM that closes a runway in any way (whole, part, some hours, to crossing, …).
+    static func isRunwayClosure(_ item: BriefingAttentionItem) -> Bool {
+        item.notamKeyword == "RWY" && item.encodedText.uppercased().contains(" CLSD")
     }
 }
