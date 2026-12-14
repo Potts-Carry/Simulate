@@ -120,6 +120,7 @@ extension FlightDeckController {
 
     /// Clears the active briefing and removes hazard overlays from the moving map.
     public func clearActiveBriefing() {
+        supersedeBriefingFetch()
         cancelBriefingPdf()
         briefingSelectedItemId = nil
         activeBriefing = nil
@@ -130,6 +131,7 @@ extension FlightDeckController {
 
     /// Installs a briefing received externally (for example from Siri / AppIntents).
     public func applyExternalBriefing(_ bundle: LeidosBriefingBundle) {
+        supersedeBriefingFetch()
         cancelBriefingPdf()
         activeBriefing = bundle
         briefingErrorMessage = nil
@@ -212,16 +214,23 @@ extension FlightDeckController {
     private func runBriefing(
         _ makePlan: (BriefingRelaySettings) throws -> LeidosBriefingClient.BriefingRequestPlan
     ) async -> LeidosBriefingBundle? {
+        // Each request takes a generation; only the newest one may install its result or clear
+        // the in-flight flag (Re-brief, Siri and the Brief button can overlap).
+        briefingFetchGeneration &+= 1
+        let generation = briefingFetchGeneration
         isFetchingBriefing = true
         briefingErrorMessage = nil
         briefingNeedsLeidosVendorAuth = false
-        defer { isFetchingBriefing = false }
+        defer {
+            if generation == briefingFetchGeneration { isFetchingBriefing = false }
+        }
 
         do {
             let client = LeidosBriefingClient()
             let plan = try makePlan(briefingSettings)
             let authorizer = try briefingSettingsStore.makeAuthorizer(for: briefingSettings)
             let bundle = try await client.fetchNgb(plan, authorizer: authorizer)
+            guard generation == briefingFetchGeneration else { return nil }
             cancelBriefingPdf()
             briefingSelectedItemId = nil
             activeBriefing = bundle
@@ -230,12 +239,14 @@ extension FlightDeckController {
             startBriefingPdf(plan: plan, bundleId: bundle.id, client: client, authorizer: authorizer)
             return bundle
         } catch let err as BriefingClientError {
+            guard generation == briefingFetchGeneration else { return nil }
             if case .pilotVendorNotAuthorized = err {
                 briefingNeedsLeidosVendorAuth = true
             }
             briefingErrorMessage = err.localizedDescription
             return nil
         } catch {
+            guard generation == briefingFetchGeneration else { return nil }
             briefingErrorMessage = error.localizedDescription
             return nil
         }
@@ -249,6 +260,7 @@ extension FlightDeckController {
     ) {
         isFetchingBriefingPdf = true
         briefingPdfErrorMessage = nil
+        briefingPdfRetry = (plan, bundleId)
         briefingPdfTask = Task { [weak self] in
             let result: Result<Data, Error>
             do {
@@ -266,6 +278,24 @@ extension FlightDeckController {
                 self.briefingPdfErrorMessage = error.localizedDescription
             }
         }
+    }
+
+    /// Downloads the PDF again for the active briefing after a failure (timeout, 429, …).
+    public func retryBriefingPdf() {
+        guard !isFetchingBriefingPdf, let (plan, bundleId) = briefingPdfRetry,
+              activeBriefing?.id == bundleId, activeBriefing?.pdfData == nil else { return }
+        do {
+            let authorizer = try briefingSettingsStore.makeAuthorizer(for: briefingSettings)
+            startBriefingPdf(plan: plan, bundleId: bundleId, client: LeidosBriefingClient(), authorizer: authorizer)
+        } catch {
+            briefingPdfErrorMessage = error.localizedDescription
+        }
+    }
+
+    /// A pending fetch no longer applies (Clear, or a briefing arrived from elsewhere).
+    private func supersedeBriefingFetch() {
+        briefingFetchGeneration &+= 1
+        isFetchingBriefing = false
     }
 
     private func cancelBriefingPdf() {
