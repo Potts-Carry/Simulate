@@ -833,7 +833,8 @@ public enum BriefingGeoJsonBuilder {
         items: [BriefingAttentionItem],
         visibleGroups: Set<BriefingFilterGroup>,
         itemFilters: Set<BriefingItemFilter> = Set(BriefingItemFilter.allCases),
-        selectedItemId: String? = nil
+        selectedItemId: String? = nil,
+        runwayClosures: [BriefingRunwayClosureLine] = []
     ) -> String {
         var features: [[String: Any]] = []
         features.reserveCapacity(items.count)
@@ -925,6 +926,21 @@ public enum BriefingGeoJsonBuilder {
                     "severity": item.severity.rawValue,
                 ], itemId: item.id),
             ])
+        }
+
+        // Whole-runway closures in force at departure: a red line on the runway and an X at each end.
+        let visibleIds = Set(visible.map(\.id))
+        for closure in runwayClosures where visibleIds.contains(closure.itemId) {
+            features.append([
+                "type": "Feature",
+                "geometry": ["type": "LineString", "coordinates": [[closure.lonA, closure.latA], [closure.lonB, closure.latB]]],
+                "properties": mark(["item_id": closure.itemId, "kind": "runway_closed", "severity": "warning"], itemId: closure.itemId),
+            ])
+            for (lon, lat) in [(closure.lonA, closure.latA), (closure.lonB, closure.latB)] {
+                features.append(feature(lon: lon, lat: lat, ring: nil, props: [
+                    "item_id": closure.itemId, "kind": "runway_closed_end", "badge_id": "rwyx",
+                ]))
+            }
         }
 
         // Single points.

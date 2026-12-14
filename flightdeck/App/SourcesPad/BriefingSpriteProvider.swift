@@ -42,6 +42,32 @@ enum BriefingSpriteProvider {
     }
 }
 
+/// A red X with a dark casing for each end of a closed runway (the Garmin convention, §3.2).
+private func drawRunwayClosedX(
+    s: CGFloat, scale: Float,
+    into outPtr: UnsafeMutablePointer<MaplibreVisionOSImage>
+) -> Int32 {
+    let half = 9 * s
+    let size = Int(ceil(2 * half + 6 * s))
+    guard let ctx = briefingContext(width: size, height: size) else { return MAPLIBRE_VISIONOS_IMAGE_FAILED }
+    let c = CGFloat(size) / 2
+    let path = CGMutablePath()
+    path.move(to: CGPoint(x: c - half, y: c - half))
+    path.addLine(to: CGPoint(x: c + half, y: c + half))
+    path.move(to: CGPoint(x: c - half, y: c + half))
+    path.addLine(to: CGPoint(x: c + half, y: c - half))
+    ctx.setLineCap(.round)
+    ctx.addPath(path)
+    ctx.setLineWidth(7 * s)
+    ctx.setStrokeColor(CGColor(srgbRed: 0.04, green: 0.05, blue: 0.07, alpha: 0.95))
+    ctx.strokePath()
+    ctx.addPath(path)
+    ctx.setLineWidth(4 * s)
+    ctx.setStrokeColor(BriefingSpriteProvider.fill("warning"))
+    ctx.strokePath()
+    return CdtiSpriteProvider.exportStraightRgba(from: ctx, width: size, height: size, scale: scale, anchor: nil, into: outPtr)
+}
+
 private extension AvionicsRgb {
     var cgColor: CGColor {
         CGColor(srgbRed: CGFloat(r) / 255, green: CGFloat(g) / 255, blue: CGFloat(b) / 255, alpha: 1)
@@ -53,6 +79,9 @@ let briefingSpriteCallback: MaplibreVisionOSImageCallback = { _, idPtr, rawRatio
     let parts = String(cString: idPtr).split(separator: "|").map(String.init)
     let scale = min(max(rawRatio, 2.0), 3.0)
     let s = CGFloat(scale)
+    if parts == ["rwyx"] {
+        return drawRunwayClosedX(s: s, scale: scale, into: outPtr)
+    }
     if parts.count == 2, parts[0] == "diamond" {
         return drawBriefingDiamond(severity: parts[1], s: s, scale: scale, into: outPtr)
     }

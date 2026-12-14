@@ -286,8 +286,27 @@ extension FlightDeckController {
             items: bundle.attentionItems,
             visibleGroups: briefingVisibleCategories,
             itemFilters: briefingItemFilters,
-            selectedItemId: briefingSelectedItemId
+            selectedItemId: briefingSelectedItemId,
+            runwayClosures: briefingRunwayClosureLines(bundle)
         )
+    }
+
+    /// Whole-runway closures in force at the planned departure time, placed on surveyed runways.
+    /// Closures whose runway is not in the airport database are listed in the panel only.
+    func briefingRunwayClosureLines(_ bundle: LeidosBriefingBundle) -> [BriefingRunwayClosureLine] {
+        let iso = ISO8601DateFormatter()
+        let departure = iso.date(from: bundle.departureInstantUtc) ?? bundle.fetchedAt
+        var airports: [String: ResolvedAirport?] = [:]
+        return bundle.attentionItems.compactMap { item in
+            guard let closure = BriefingRunwayClosure.parse(item),
+                  briefingShowAllRunwayClosures || (item.effective?.isActive(at: departure) ?? true) else { return nil }
+            let code = closure.airport
+            if airports[code] == nil {
+                airports[code] = .some(lookupAirport(code) ?? (code.count == 3 ? lookupAirport("K" + code) : nil))
+            }
+            guard let airport = airports[code] ?? nil, let seg = closure.segment(in: airport.runwaySegments) else { return nil }
+            return BriefingRunwayClosureLine(itemId: item.id, lonA: seg.lonA, latA: seg.latA, lonB: seg.lonB, latB: seg.latB)
+        }
     }
 
     /// Persists the active route snapshot so Siri `CurrentRouteBriefingIntent` works even from the lock screen.

@@ -398,6 +398,8 @@ public final class FlightDeckController {
     public var briefingItemFilters: Set<BriefingItemFilter> = Set(BriefingItemFilter.allCases)
     /// Briefing item selected in the panel; highlighted on the map.
     public internal(set) var briefingSelectedItemId: String?
+    /// Device checks only (`--runway-closures-any-time`): draw runway closures whatever their time.
+    public var briefingShowAllRunwayClosures = false
     /// Monotonic revision bumped when `activeBriefing`, `briefingOverlayVisible`, or filters change.
     public var briefingOverlayRevision: UInt64 = 1
     /// Currently loaded departure (`SID`) selection, if any.

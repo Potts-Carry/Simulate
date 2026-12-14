@@ -519,6 +519,8 @@ struct FlightDeckPadApp: App {
                     try? await Task.sleep(nanoseconds: 9_000_000_000)
                     NotificationCenter.default.post(name: .tapFirstSvsBriefingBadge, object: nil)
                 }
+            case "--runway-closures-any-time":
+                controller.briefingShowAllRunwayClosures = true
             case "--svs":
                 primaryMode = .svs
                 svsSubMode = .fpv
