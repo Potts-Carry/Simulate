@@ -15,6 +15,9 @@ struct PadBriefingPanel: View {
     /// Group to scroll to and open (a tapped airport badge).
     @Binding var focusGroupId: String?
     let onSelect: (BriefingAttentionItem) -> Void
+    /// Opens the official PDF (nil = from the start); nil when the PDF has not arrived yet.
+    let onOpenPdf: ((BriefingAttentionItem?) -> Void)?
+    let isPdfLoading: Bool
     let onClose: () -> Void
 
     @State private var openFolds: Set<String> = []
@@ -66,6 +69,7 @@ struct PadBriefingPanel: View {
                 }
             }
             Spacer()
+            pdfButton(nil)
             Button(action: onClose) {
                 Image(systemName: "xmark.circle.fill")
                     .font(.system(size: 20))
@@ -184,6 +188,9 @@ struct PadBriefingPanel: View {
                             .font(.system(size: 10.5, design: .monospaced))
                             .foregroundStyle(PadTheme.label)
                     }
+                    if expanded {
+                        pdfButton(item)
+                    }
                 }
                 Spacer(minLength: 0)
             }
@@ -196,6 +203,26 @@ struct PadBriefingPanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func pdfButton(_ item: BriefingAttentionItem?) -> some View {
+        if let onOpenPdf {
+            Button { onOpenPdf(item) } label: {
+                Label(item == nil ? "PDF" : "View in PDF", systemImage: "doc.richtext")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundStyle(PadTheme.commanded)
+            }
+            .buttonStyle(.plain)
+            .padding(.trailing, 8)
+        } else if isPdfLoading {
+            HStack(spacing: 4) {
+                ProgressView().controlSize(.mini)
+                Text("PDF").font(.system(size: 11, weight: .bold))
+            }
+            .foregroundStyle(PadTheme.label)
+            .padding(.trailing, 8)
+        }
     }
 
     static func color(_ severity: BriefingSeverity) -> Color {
