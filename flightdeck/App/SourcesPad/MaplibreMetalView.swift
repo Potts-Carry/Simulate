@@ -343,6 +343,8 @@ struct MaplibreMetalView: UIViewRepresentable {
     var onRouteLegDrop: ((Int, CGPoint, Double, Double, Double) -> Void)? = nil
     var onTapNavPoint: ((NavigationPoint) -> Void)? = nil
     var onTapHotspot: ((String, String, String) -> Void)? = nil
+    /// A briefing airport badge was tapped (design-briefing-map §5.3): opens that airport's group.
+    var onTapBriefingAirport: ((String) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -1128,6 +1130,11 @@ struct MaplibreMetalView: UIViewRepresentable {
                 return
             }
             let loc = gr.location(in: view)
+            if let airport = queryRenderedBriefingBadge(at: loc, mapPtr: mapPtr) {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                parent.onTapBriefingAirport?(airport)
+                return
+            }
             if let hit = queryRenderedAeroSymbol(at: loc, mapPtr: mapPtr) {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 parent.onTapNavPoint?(hit)
@@ -1195,6 +1202,26 @@ struct MaplibreMetalView: UIViewRepresentable {
                    props["symbol_id"] != nil,
                    let pt = parent.controller.decodeAeroSymbolHit(properties: props) {
                     return pt
+                }
+            }
+            return nil
+        }
+
+        /// The airport of a briefing badge under `point`, if any.
+        private func queryRenderedBriefingBadge(at point: CGPoint, mapPtr: OpaquePointer) -> String? {
+            let cap = 16_384
+            var buf = [CChar](repeating: 0, count: cap)
+            let needed = buf.withUnsafeMutableBufferPointer { raw in
+                maplibre_visionos_query_symbols(mapPtr, Double(point.x), Double(point.y), raw.baseAddress, cap)
+            }
+            guard needed > 2, needed <= cap else { return nil }
+            let jsonBytes = buf.prefix(needed - 1).map { UInt8(bitPattern: $0) }
+            guard let array = try? JSONSerialization.jsonObject(with: Data(jsonBytes)) as? [[String: Any]] else {
+                return nil
+            }
+            for item in array where (item["layer"] as? String) == "briefing-airport-badge" {
+                if let airport = (item["properties"] as? [String: Any])?["airport"] as? String {
+                    return airport
                 }
             }
             return nil

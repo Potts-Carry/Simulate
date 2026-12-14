@@ -492,6 +492,11 @@ struct FlightDeckPadApp: App {
                     let bundle = await controller.requestCurrentRouteBriefing()
                     print("[FlightDeckPad] --brief items=\(bundle?.attentionItems.count ?? -1) error=\(controller.briefingErrorMessage ?? "none")")
                 }
+            case "--open-briefing-panel":
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 6_000_000_000)
+                    NotificationCenter.default.post(name: .openBriefingPanel, object: nil)
+                }
             case "--open-credential":
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 1_500_000_000)
