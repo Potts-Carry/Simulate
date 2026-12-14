@@ -649,6 +649,8 @@ enum EarthStyleBuilder {
                 suppressRedundantSurface: hasAeroWaypoints
             ))
         }
+        // Briefing runway closures go over the runway symbology, or the red line is hidden under it.
+        out.append(contentsOf: buildBriefingRunwayClosureLayers(sourceName: briefingHazardsSourceId))
         if hasAirportSurface {
             out.append(contentsOf: buildAirportSurfaceOverRunwayLayers(
                 onPaperChart: chartRendered,
@@ -1634,6 +1636,57 @@ enum EarthStyleBuilder {
         ]
     }
 
+    /// Runway closures (§5.2): whole runway = red dashed line + X at each end; partial =
+    /// red line over the closed part only; scheduled = amber dashed line (closed at some hours).
+    private static func buildBriefingRunwayClosureLayers(sourceName: String) -> [[String: Any]] {
+        let casing = AvionicsColorSystem.background.hex
+        let kindIs: (String) -> [Any] = { ["==", ["get", "kind"], $0] }
+        let color: [Any] = ["case", ["==", ["get", "scheduled"], true], AvionicsColorSystem.caution.hex, AvionicsColorSystem.warning.hex]
+        return [
+            // Whole-runway closures: a red line on the runway, an X on each end (2D map).
+            [
+                "id": "briefing-runway-closed-casing",
+                "type": "line",
+                "source": sourceName,
+                "filter": kindIs("runway_closed"),
+                "minzoom": 9.0,
+                "layout": ["line-cap": "butt"],
+                "paint": [
+                    "line-color": casing,
+                    "line-width": ["interpolate", ["exponential", 2.0], ["zoom"], 9.0, 4.0, 14.0, 16.0],
+                ],
+            ],
+            [
+                "id": "briefing-runway-closed",
+                "type": "line",
+                "source": sourceName,
+                "filter": kindIs("runway_closed"),
+                "minzoom": 9.0,
+                "layout": ["line-cap": "butt"],
+                "paint": [
+                    "line-color": color,
+                    "line-width": ["interpolate", ["exponential", 2.0], ["zoom"], 9.0, 2.0, 14.0, 10.0],
+                    "line-dasharray": [2.0, 1.2],
+                ],
+            ],
+            [
+                "id": "briefing-runway-closed-x",
+                "type": "symbol",
+                "source": sourceName,
+                "filter": kindIs("runway_closed_end"),
+                "minzoom": 10.0,
+                "layout": [
+                    "icon-image": "\(BriefingSpriteProvider.namespace):rwyx",
+                    "icon-rotation-alignment": "viewport",
+                    "icon-pitch-alignment": "viewport",
+                    "icon-size": ["interpolate", ["linear"], ["zoom"], 10.0, 0.7, 14.0, 1.1],
+                    "icon-allow-overlap": true,
+                    "icon-ignore-placement": true,
+                ],
+            ],
+        ]
+    }
+
     private static func buildBriefingHazardLayers(
         sourceName: String,
         onPaperChart: Bool
@@ -1832,47 +1885,6 @@ enum EarthStyleBuilder {
                     "circle-stroke-color": flightCategoryColor,
                     "circle-pitch-scale": "viewport",
                     "circle-pitch-alignment": "viewport",
-                ],
-            ],
-            // Whole-runway closures: a red line on the runway, an X on each end (2D map).
-            [
-                "id": "briefing-runway-closed-casing",
-                "type": "line",
-                "source": sourceName,
-                "filter": kindIs("runway_closed"),
-                "minzoom": 9.0,
-                "layout": ["line-cap": "butt"],
-                "paint": [
-                    "line-color": casing,
-                    "line-width": ["interpolate", ["exponential", 2.0], ["zoom"], 9.0, 4.0, 14.0, 16.0],
-                ],
-            ],
-            [
-                "id": "briefing-runway-closed",
-                "type": "line",
-                "source": sourceName,
-                "filter": kindIs("runway_closed"),
-                "minzoom": 9.0,
-                "layout": ["line-cap": "butt"],
-                "paint": [
-                    "line-color": AvionicsColorSystem.warning.hex,
-                    "line-width": ["interpolate", ["exponential", 2.0], ["zoom"], 9.0, 2.0, 14.0, 10.0],
-                    "line-dasharray": [2.0, 1.2],
-                ],
-            ],
-            [
-                "id": "briefing-runway-closed-x",
-                "type": "symbol",
-                "source": sourceName,
-                "filter": kindIs("runway_closed_end"),
-                "minzoom": 10.0,
-                "layout": [
-                    "icon-image": "\(BriefingSpriteProvider.namespace):rwyx",
-                    "icon-rotation-alignment": "viewport",
-                    "icon-pitch-alignment": "viewport",
-                    "icon-size": ["interpolate", ["linear"], ["zoom"], 10.0, 0.7, 14.0, 1.1],
-                    "icon-allow-overlap": true,
-                    "icon-ignore-placement": true,
                 ],
             ],
             // Obstacles / NAVAIDs / PIREPs: small diamonds, only when zoomed in.
