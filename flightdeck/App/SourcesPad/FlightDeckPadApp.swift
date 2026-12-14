@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import FlightDeckAuth
 import FlightDeckKit
 
 /// Entry point for the iPadOS EFB + `Sokoly` GCS + 3D Synthetic Vision & Multi-Body Globe app.
@@ -115,6 +116,18 @@ struct FlightDeckPadApp: App {
         }
 
         let ext = url.pathExtension.lowercased()
+        if ext == CredentialRequest.credentialFileExtension {
+            // A briefing credential the operator AirDropped back (`flightdeck-issuer issue --out`).
+            do {
+                let info = try DeviceCredentialManager().install(fileAt: url)
+                let until = info.expiresAt.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "no expiry"
+                scheduleBanner("Briefing credential installed · valid until \(until)")
+                NotificationCenter.default.post(name: .briefingCredentialInstalled, object: nil)
+            } catch {
+                scheduleBanner("Credential not installed: \(error.localizedDescription)")
+            }
+            return
+        }
         if ext == "fpl" {
             let res = controller.importExternalFlightPlan(from: url)
             let msg = forwardImportedPlanToPanelIfConnected(res)
@@ -478,6 +491,11 @@ struct FlightDeckPadApp: App {
                     try? await Task.sleep(nanoseconds: 2_000_000_000)
                     let bundle = await controller.requestCurrentRouteBriefing()
                     print("[FlightDeckPad] --brief items=\(bundle?.attentionItems.count ?? -1) error=\(controller.briefingErrorMessage ?? "none")")
+                }
+            case "--open-credential":
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                    NotificationCenter.default.post(name: .openBriefingCredentialPage, object: nil)
                 }
             case "--svs":
                 primaryMode = .svs

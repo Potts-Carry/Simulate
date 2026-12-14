@@ -663,9 +663,10 @@ public enum LeidosNgbParser {
 ///
 /// Feature kinds:
 /// - `<group>_area`: polygon (TFR, UOA, advisories with a shape), severity coloured.
-/// - `airport_badge`: one per airport; `badge_id` = `<severity>|<count>|<ddntm 0/1>` names the
-///   sprite, `count` = that airport's warning + caution + advisory NOTAMs (obstacles excluded),
-///   `severity` = the worst of them, `label` = a short line of the worst one (warning/caution only).
+/// - `airport_badge`: one per airport; `badge_id` = `<severity>|<attention>|<other>|<ddntm 0/1>`
+///   names the sprite: the number is that airport's warning + caution NOTAMs, advisories are a
+///   small `+N` beside it (obstacles excluded); `severity` = the worst, `label` = a short line of
+///   the worst one (warning/caution only).
 /// - `metar_ring`: flight-category ring around a METAR station.
 /// - `hazard_diamond`: obstacle / NAVAID NOTAMs, PIREPs and shapeless advisories (`badge_id`
 ///   = `diamond|<severity>`).
@@ -704,7 +705,8 @@ public enum BriefingGeoJsonBuilder {
                 "hazard_group": "notam",
                 "airport": badge.airport,
                 "severity": badge.severity.rawValue,
-                "count": badge.count,
+                "count": badge.attentionCount,
+                "other_count": badge.otherCount,
                 "badge_id": badge.spriteId,
                 "sort": sortRank(badge.severity),
             ]
@@ -782,13 +784,15 @@ public enum BriefingGeoJsonBuilder {
             guard let group = airports[key],
                   let worst = group.min(by: { $0.severity < $1.severity }),
                   let lat = worst.latitudeDeg, let lon = worst.longitudeDeg else { return nil }
+            let attention = group.filter { $0.severity <= .caution }.count
             return BriefingAirportBadge(
                 airport: worst.code,
                 itemId: worst.id,
                 latitudeDeg: lat,
                 longitudeDeg: lon,
                 severity: worst.severity,
-                count: group.count,
+                attentionCount: attention,
+                otherCount: group.count - attention,
                 hasDdntm: group.contains { $0.sections.contains("ddntm") },
                 label: worst.severity <= .caution ? headline(worst) : nil
             )
@@ -866,11 +870,15 @@ public struct BriefingAirportBadge: Equatable, Sendable {
     public let latitudeDeg: Double
     public let longitudeDeg: Double
     public let severity: BriefingSeverity
-    public let count: Int
+    /// Warning + caution NOTAMs: the number on the badge.
+    public let attentionCount: Int
+    /// Advisory NOTAMs at the same airport, shown as a small `+N` beside the badge
+    /// (or as the badge's own small grey number when there is nothing to attend to).
+    public let otherCount: Int
     public let hasDdntm: Bool
     /// The worst item as a short readable line (warning / caution only).
     public let label: String?
 
-    /// Sprite id in the `brief` namespace: `<severity>|<count>|<ddntm 0/1>`.
-    public var spriteId: String { "\(severity.rawValue)|\(count)|\(hasDdntm ? 1 : 0)" }
+    /// Sprite id in the `brief` namespace: `<severity>|<attention>|<other>|<ddntm 0/1>`.
+    public var spriteId: String { "\(severity.rawValue)|\(attentionCount)|\(otherCount)|\(hasDdntm ? 1 : 0)" }
 }

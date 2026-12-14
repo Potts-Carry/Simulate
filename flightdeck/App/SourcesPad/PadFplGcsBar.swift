@@ -12,6 +12,7 @@ struct PadBottomFplGcsBar: View {
     @Binding var isReceiverSheetPresented: Bool
     /// Called with the bundle after a successful Brief tap so the cockpit can frame it on the map.
     var onBriefingLoaded: (LeidosBriefingBundle) -> Void = { _ in }
+    @State private var isCredentialSheetPresented = false
 
     var body: some View {
         PadGlassContainer(spacing: 10) {
@@ -144,6 +145,18 @@ struct PadBottomFplGcsBar: View {
                     Label("Clear briefing", systemImage: "xmark.circle")
                 }
             }
+            Button {
+                isCredentialSheetPresented = true
+            } label: {
+                Label("Briefing credential…", systemImage: "key")
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openBriefingCredentialPage)) { _ in
+            isCredentialSheetPresented = true
+        }
+        .sheet(isPresented: $isCredentialSheetPresented) {
+            PadBriefingCredentialSheet()
+                .presentationDetents([.large])
         }
         .accessibilityLabel("Get Leidos briefing for this route")
     }

@@ -26,7 +26,7 @@ struct BriefingMapSymbolTests {
 
     private static func props(_ f: [String: Any]) -> [String: Any] { f["properties"] as? [String: Any] ?? [:] }
 
-    @Test("One badge per airport: counts its NOTAMs, takes the worst colour, KEWR == EWR")
+    @Test("One badge per airport: counts warning + caution, advisories as +N, worst colour, KEWR == EWR")
     func oneBadgePerAirport() throws {
         let items = [
             Self.notam("1", "EWR", .advisory),
@@ -39,9 +39,10 @@ struct BriefingMapSymbolTests {
         let badges = fs.filter { Self.props($0)["kind"] as? String == "airport_badge" }
         #expect(badges.count == 1)
         let p = Self.props(try #require(badges.first))
-        #expect(p["count"] as? Int == 3)
+        #expect(p["count"] as? Int == 1)
+        #expect(p["other_count"] as? Int == 2)
         #expect(p["severity"] as? String == "caution")
-        #expect(p["badge_id"] as? String == "caution|3|0")
+        #expect(p["badge_id"] as? String == "caution|1|2|0")
         #expect(p["label"] as? String == "EWR RWY 04L/22R CLSD")
         #expect(p["item_id"] as? String == "2")
         let diamonds = fs.filter { Self.props($0)["kind"] as? String == "hazard_diamond" }
@@ -61,7 +62,8 @@ struct BriefingMapSymbolTests {
             guard let a = p["airport"] as? String else { return nil }
             return (a, p)
         })
-        #expect(byAirport["N51"]?["badge_id"] as? String == "warning|1|1")
+        #expect(byAirport["N51"]?["badge_id"] as? String == "warning|1|0|1")
+        #expect(byAirport["KTEB"]?["badge_id"] as? String == "advisory|0|1|0")
         #expect(byAirport["N51"]?["label"] as? String == "N51 AD AP CLSD")
         #expect(byAirport["KTEB"]?["label"] == nil)
     }

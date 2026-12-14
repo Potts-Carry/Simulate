@@ -1424,43 +1424,20 @@ final class PadTrafficOverlayUIView: UIView {
         }
     }
 
-    /// The same tag as the 2D map's `brief` sprite: count on the severity colour, pointer to the airport.
+    /// The same tag as the 2D map's `brief` sprite (`BriefingBadgeLayout`), pointer tip on the airport.
     static func drawBriefingTag(
         in ctx: CGContext,
         badge: BriefingAirportBadge,
         tip: CGPoint,
         scale k: CGFloat,
-        color: UIColor,
+        color _: UIColor,
         showLabel: Bool
     ) {
-        let text = badge.count > 99 ? "99+" : "\(badge.count)"
-        let font = UIFont.monospacedDigitSystemFont(ofSize: 15 * k, weight: .heavy)
-        let ink: UIColor = badge.severity == .warning ? .white : UIColor(red: 0.04, green: 0.05, blue: 0.07, alpha: 1)
-        let textSize = (text as NSString).size(withAttributes: [.font: font])
-        let bodyH = 26 * k
-        let bodyW = max(bodyH, textSize.width + 14 * k)
-        let pointer = 6 * k
-        let body = CGRect(x: tip.x - bodyW / 2, y: tip.y - pointer - bodyH, width: bodyW, height: bodyH)
-        let path = UIBezierPath(roundedRect: body, cornerRadius: bodyH / 2)
-        path.move(to: CGPoint(x: tip.x - pointer, y: body.maxY - 0.5))
-        path.addLine(to: tip)
-        path.addLine(to: CGPoint(x: tip.x + pointer, y: body.maxY - 0.5))
-        path.close()
-
-        ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: 0, height: 1.2), blur: 3, color: UIColor.black.withAlphaComponent(0.7).cgColor)
-        color.setFill()
-        path.fill()
-        ctx.restoreGState()
-        path.lineWidth = badge.hasDdntm ? 3.2 * k : 2.0 * k
-        path.lineJoinStyle = .round
-        (badge.hasDdntm ? UIColor(red: 0.62, green: 0.08, blue: 0.07, alpha: 1)
-            : UIColor(red: 0.04, green: 0.05, blue: 0.07, alpha: 0.95)).setStroke()
-        path.stroke()
-        (text as NSString).draw(
-            at: CGPoint(x: body.midX - textSize.width / 2, y: body.midY - textSize.height / 2),
-            withAttributes: [.font: font, .foregroundColor: ink]
-        )
+        var layout = BriefingBadgeLayout(attention: badge.attentionCount, other: badge.otherCount, ddntm: badge.hasDdntm)
+        layout.scale = k
+        let origin = CGPoint(x: tip.x - layout.tip.x, y: tip.y - layout.tip.y)
+        layout.draw(in: ctx, origin: origin, severity: badge.severity.rawValue)
+        let body = CGRect(x: origin.x, y: origin.y, width: layout.size.width, height: layout.tip.y - 6 * k)
 
         guard showLabel, let label = badge.label else { return }
         let labelFont = UIFont.systemFont(ofSize: 13 * k, weight: .bold)
@@ -1470,14 +1447,14 @@ final class PadTrafficOverlayUIView: UIView {
         default: UIColor(red: 0.84, green: 0.86, blue: 0.89, alpha: 1)
         }
         let labelSize = (label as NSString).size(withAttributes: [.font: labelFont])
-        let origin = CGPoint(x: body.maxX + 6 * k, y: body.midY - labelSize.height / 2)
+        let labelOrigin = CGPoint(x: body.maxX + 2 * k, y: body.midY - labelSize.height / 2)
         let halo: [NSAttributedString.Key: Any] = [
             .font: labelFont,
             .strokeColor: UIColor(PadTheme.background),
             .strokeWidth: 8.0,
         ]
-        (label as NSString).draw(at: origin, withAttributes: halo)
-        (label as NSString).draw(at: origin, withAttributes: [.font: labelFont, .foregroundColor: labelColor])
+        (label as NSString).draw(at: labelOrigin, withAttributes: halo)
+        (label as NSString).draw(at: labelOrigin, withAttributes: [.font: labelFont, .foregroundColor: labelColor])
     }
 
     private func labelCollisionRect(
