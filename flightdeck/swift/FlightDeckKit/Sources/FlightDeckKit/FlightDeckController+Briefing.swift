@@ -291,7 +291,7 @@ extension FlightDeckController {
         )
     }
 
-    /// Whole-runway closures in force at the planned departure time, placed on surveyed runways.
+    /// Runway closures in force at the planned departure time, placed on surveyed runways.
     /// Closures whose runway is not in the airport database are listed in the panel only.
     func briefingRunwayClosureLines(_ bundle: LeidosBriefingBundle) -> [BriefingRunwayClosureLine] {
         let iso = ISO8601DateFormatter()
@@ -305,7 +305,7 @@ extension FlightDeckController {
                 airports[code] = .some(lookupAirport(code) ?? (code.count == 3 ? lookupAirport("K" + code) : nil))
             }
             guard let airport = airports[code] ?? nil, let seg = closure.segment(in: airport.runwaySegments) else { return nil }
-            return BriefingRunwayClosureLine(itemId: item.id, lonA: seg.lonA, latA: seg.latA, lonB: seg.lonB, latB: seg.latB)
+            return closure.line(on: seg, departure: departure)
         }
     }
 

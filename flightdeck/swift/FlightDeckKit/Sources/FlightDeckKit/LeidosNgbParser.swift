@@ -928,15 +928,19 @@ public enum BriefingGeoJsonBuilder {
             ])
         }
 
-        // Whole-runway closures in force at departure: a red line on the runway and an X at each end.
+        // Runway closures in force at departure (§5.2): a line on the closed part, an X at each end
+        // when the whole runway is closed.
         let visibleIds = Set(visible.map(\.id))
         for closure in runwayClosures where visibleIds.contains(closure.itemId) {
             features.append([
                 "type": "Feature",
                 "geometry": ["type": "LineString", "coordinates": [[closure.lonA, closure.latA], [closure.lonB, closure.latB]]],
-                "properties": mark(["item_id": closure.itemId, "kind": "runway_closed", "severity": "warning"], itemId: closure.itemId),
+                "properties": mark([
+                    "item_id": closure.itemId, "kind": "runway_closed", "severity": "warning",
+                    "scheduled": closure.scheduled,
+                ], itemId: closure.itemId),
             ])
-            for (lon, lat) in [(closure.lonA, closure.latA), (closure.lonB, closure.latB)] {
+            for (lon, lat) in [(closure.lonA, closure.latA), (closure.lonB, closure.latB)] where closure.markEnds {
                 features.append(feature(lon: lon, lat: lat, ring: nil, props: [
                     "item_id": closure.itemId, "kind": "runway_closed_end", "badge_id": "rwyx",
                 ]))

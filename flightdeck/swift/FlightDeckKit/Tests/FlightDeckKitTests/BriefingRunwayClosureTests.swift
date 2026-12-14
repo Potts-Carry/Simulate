@@ -13,18 +13,36 @@ struct BriefingRunwayClosureTests {
         )
     }
 
-    @Test("Whole-runway closures parse; partial, scheduled and crossing-only do not")
+    @Test("Whole, partial and daily closures parse; crossing-only does not")
     func parse() {
         let whole = BriefingRunwayClosure.parse(Self.rwy("!TEB 12/054 KTEB RWY 06/24 CLSD 202612161100-202612161700"))
-        #expect(whole?.endA == "06" && whole?.endB == "24" && whole?.airport == "KTEB")
-        #expect(BriefingRunwayClosure.parse(Self.rwy("!SMQ 03/006 KSMQ RWY 17/35 N 650FT CLSD 202503301841-PERM")) == nil)
-        #expect(BriefingRunwayClosure.parse(Self.rwy("!MIV 12/119 N40 RWY 07/25 CLSD DLY 1200-2000 202612151200-202612182000")) == nil)
+        #expect(whole?.endA == "06" && whole?.endB == "24" && whole?.airport == "KTEB" && whole?.extent == .whole)
+        let partial = BriefingRunwayClosure.parse(Self.rwy("!SMQ 03/006 KSMQ RWY 17/35 N 650FT CLSD 202503301841-PERM"))
+        #expect(partial?.extent == .partial(side: "N", lengthFt: 650))
+        let daily = BriefingRunwayClosure.parse(Self.rwy("!MIV 12/119 N40 RWY 07/25 CLSD DLY 1200-2000 202612151200-202612182000"))
+        #expect(daily?.extent == .daily(startMinute: 720, endMinute: 1200))
         #expect(BriefingRunwayClosure.parse(Self.rwy("!MIV 12/097 N40 RWY 07/25 CLSD TO XNG 202612110023-202703311800")) == nil)
+    }
+
+    @Test("A partial closure covers only its side; a daily one is closed only in its hours")
+    func extents() throws {
+        // 17/35 runs north-south: end 35 (A) is the north end here.
+        let seg = SurveyedRunwaySegment(endA: "35", lonA: -74.6, latA: 40.63, endB: "17", lonB: -74.6, latB: 40.61, lengthM: 2224, widthM: 23)
+        let partial = try #require(BriefingRunwayClosure.parse(Self.rwy("!SMQ 03/006 KSMQ RWY 17/35 N 650FT CLSD 202503301841-PERM")))
+        let line = try #require(partial.line(on: seg, departure: Date()))
+        #expect(line.latA == 40.63 && !line.markEnds)
+        #expect(abs((line.latA - line.latB) - 0.02 * (650 * 0.3048 / 2224)) < 1e-6)
+        let daily = try #require(BriefingRunwayClosure.parse(Self.rwy("!MIV 12/119 N40 RWY 07/25 CLSD DLY 1200-2000 202612151200-202612182000")))
+        let noon = Date(timeIntervalSince1970: Double(1_797_000_000 - 1_797_000_000 % 86_400 + 13 * 3_600))
+        let night = noon.addingTimeInterval(10 * 3_600)
+        #expect(daily.isClosed(at: noon) && !daily.isClosed(at: night))
+        #expect(daily.line(on: seg, departure: night)?.scheduled == true)
+        #expect(daily.line(on: seg, departure: noon)?.markEnds == true)
     }
 
     @Test("Runway ends match with or without a leading zero, in either order")
     func matchSegment() {
-        let closure = BriefingRunwayClosure(itemId: "x", airport: "KTEB", endA: "06", endB: "24")
+        let closure = BriefingRunwayClosure(itemId: "x", airport: "KTEB", endA: "06", endB: "24", extent: .whole)
         let seg = SurveyedRunwaySegment(endA: "24", lonA: 1, latA: 2, endB: "6", lonB: 3, latB: 4, lengthM: 2000, widthM: 45)
         #expect(closure.segment(in: [seg]) == seg)
         #expect(!BriefingRunwayClosure.sameEnd("6L", "6R"))
