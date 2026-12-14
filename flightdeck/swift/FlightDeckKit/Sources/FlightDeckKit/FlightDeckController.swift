@@ -380,6 +380,10 @@ public final class FlightDeckController {
     public var activeBriefing: LeidosBriefingBundle?
     /// True while a briefing fetch against `leidos-relay` is in flight.
     public var isFetchingBriefing: Bool = false
+    /// True while the official PDF for `activeBriefing` is still downloading (the map is already drawn).
+    public var isFetchingBriefingPdf: Bool = false
+    /// Last PDF download error for `activeBriefing`; the structured briefing stays valid.
+    public var briefingPdfErrorMessage: String?
     /// Last briefing fetch or validation error surfaced to the pilot.
     public var briefingErrorMessage: String?
     /// True when Leidos rejected a retained briefing because the pilot hasn't authorized our Vendor ID on 1800wxbrief.
@@ -535,6 +539,7 @@ public final class FlightDeckController {
     @ObservationIgnored private var lastUiFramePublishMediaTime: CFTimeInterval = -100.0
     @ObservationIgnored internal var syncedNavdataPackPath: String?
     @ObservationIgnored internal var syncedNavdataEffectiveDate: String?
+    @ObservationIgnored var briefingPdfTask: Task<Void, Never>?
     @ObservationIgnored nonisolated(unsafe) var demoSurveillanceTask: Task<Void, Never>?
     @ObservationIgnored nonisolated(unsafe) var connextClient: ConnextTcpClient?
     @ObservationIgnored nonisolated(unsafe) var gdl90Listener: Gdl90UdpListener?
