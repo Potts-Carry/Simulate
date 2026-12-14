@@ -1060,6 +1060,10 @@ struct MaplibreMetalView: UIViewRepresentable {
             longPress.delegate = self
             view.addGestureRecognizer(longPress)
 
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(simulateFirstSvsBadgeTap),
+                name: .tapFirstSvsBriefingBadge, object: nil
+            )
             let tap = UITapGestureRecognizer(target: self, action: #selector(handleSingleTap(_:)))
             tap.numberOfTapsRequired = 1
             tap.cancelsTouchesInView = false
@@ -1104,6 +1108,12 @@ struct MaplibreMetalView: UIViewRepresentable {
             perfUpdateUIViewCount &+= 1
         }
         #endif
+
+        @objc func simulateFirstSvsBadgeTap() {
+            guard parent.primaryMode == .svs,
+                  let first = trafficOverlayView?.briefingBadgeHitRects.first else { return }
+            parent.onTapBriefingAirport?(first.airport)
+        }
 
         func noteHostStateChanged() {
             let orbToCompare = isUserGestureActive ? activeOrbit : parent.orbit
@@ -1174,6 +1184,13 @@ struct MaplibreMetalView: UIViewRepresentable {
 
         @objc private func handleSingleTap(_ gr: UITapGestureRecognizer) {
             noteGestureActivity()
+            // SVS: briefing badges are drawn by the overlay, so hit-test its last frame.
+            if gr.state == .ended, parent.primaryMode == .svs, let view = gr.view,
+               let airport = trafficOverlayView?.briefingBadge(at: gr.location(in: view)) {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                parent.onTapBriefingAirport?(airport)
+                return
+            }
             guard gr.state == .ended,
                   parent.primaryMode == .map,
                   activeLegDragIndex == nil,

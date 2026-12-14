@@ -166,6 +166,8 @@ extension Notification.Name {
     static let selectFirstBriefingItem = Notification.Name("selectFirstBriefingItem")
     /// Opens the briefing PDF at the first listed item (launch flag `--open-briefing-pdf`).
     static let openBriefingPdfFirstItem = Notification.Name("openBriefingPdfFirstItem")
+    /// Taps the first SVS briefing badge (launch flag `--tap-first-svs-badge`).
+    static let tapFirstSvsBriefingBadge = Notification.Name("tapFirstSvsBriefingBadge")
 }
 
 private struct ShareFile: Identifiable {

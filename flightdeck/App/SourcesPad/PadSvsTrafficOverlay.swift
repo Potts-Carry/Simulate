@@ -111,6 +111,16 @@ struct PadTrafficRenderSnapshot {
 final class PadTrafficOverlayUIView: UIView {
     private var snapshot: PadTrafficRenderSnapshot?
     private var hadDrawnContent = false
+    /// Screen rects of the briefing badges drawn in the last SVS frame (tap targets).
+    private(set) var briefingBadgeHitRects: [(airport: String, rect: CGRect)] = []
+
+    /// The briefing airport whose SVS badge is under `point`, nearest first.
+    func briefingBadge(at point: CGPoint) -> String? {
+        briefingBadgeHitRects
+            .filter { $0.rect.insetBy(dx: -10, dy: -10).contains(point) }
+            .min { hypot($0.rect.midX - point.x, $0.rect.midY - point.y) < hypot($1.rect.midX - point.x, $1.rect.midY - point.y) }?
+            .airport
+    }
 
     private static let fgLabelFont = UIFont.monospacedSystemFont(ofSize: 10.0, weight: .bold)
     private static let haloBgColor = UIColor(PadTheme.background).withAlphaComponent(0.95)
@@ -1363,6 +1373,7 @@ final class PadTrafficOverlayUIView: UIView {
         focalPx: CGFloat,
         center: CGPoint
     ) {
+        briefingBadgeHitRects = []
         guard !badges.isEmpty else { return }
         let bodyR = max(bodyRadiusM, 1_000.0)
         let cosOwn = max(cos(cam.ownLat * .pi / 180.0), 0.1)
@@ -1397,6 +1408,11 @@ final class PadTrafficOverlayUIView: UIView {
             return a.dist > b.dist
         }
         for item in placed {
+            // Tag body sits above the tip; dots are small. Generous rects make the tap easy.
+            let hit = item.dist > tagRangeM
+                ? CGRect(x: item.pt.x - 14, y: item.pt.y - 14, width: 28, height: 28)
+                : CGRect(x: item.pt.x - 30, y: item.pt.y - 44, width: 60, height: 48)
+            briefingBadgeHitRects.append((item.badge.airport, hit))
             let color = Self.briefingColor(item.badge.severity)
             if item.dist > tagRangeM {
                 ctx.setFillColor(color.cgColor)
