@@ -313,8 +313,6 @@ fn gdl90_foreflight_stream_uses_valid_vfom_utc_ok_per_frame_datagrams_and_5hz_ow
 #[test]
 fn http_flight_plan_bridge_roundtrip_serves_foreflight_url_fpl_and_pushes_to_panel()
 -> Result<(), Box<dyn Error>> {
-    use flightdeck_link::telemetry::RouteWaypoint;
-
     let frame = sample_telemetry_frame();
     let mut server = PanelBridgeServer::bind(PanelBridgeConfig {
         tcp_bind: Some("127.0.0.1:0".parse()?),
@@ -363,22 +361,7 @@ fn http_flight_plan_bridge_roundtrip_serves_foreflight_url_fpl_and_pushes_to_pan
     );
 
     let mut updated = frame;
-    updated.route = vec![
-        RouteWaypoint {
-            ident: "KDOV".into(),
-            latitude_deg: 39.1295,
-            longitude_deg: -75.4660,
-            has_coords: true,
-            altitude_constraint: None,
-        },
-        RouteWaypoint {
-            ident: "KEWR".into(),
-            latitude_deg: 40.6925,
-            longitude_deg: -74.1687,
-            has_coords: true,
-            altitude_constraint: None,
-        },
-    ];
+    updated.route = kdov_kewr_route();
     let mut get_client = TcpStream::connect(http_addr)?;
     get_client.write_all(
         b"GET /api/flightplan HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
@@ -395,4 +378,24 @@ fn http_flight_plan_bridge_roundtrip_serves_foreflight_url_fpl_and_pushes_to_pan
         "{json_resp}"
     );
     Ok(())
+}
+
+fn kdov_kewr_route() -> Vec<flightdeck_link::telemetry::RouteWaypoint> {
+    use flightdeck_link::telemetry::RouteWaypoint;
+    vec![
+        RouteWaypoint {
+            ident: "KDOV".into(),
+            latitude_deg: 39.1295,
+            longitude_deg: -75.4660,
+            has_coords: true,
+            altitude_constraint: None,
+        },
+        RouteWaypoint {
+            ident: "KEWR".into(),
+            latitude_deg: 40.6925,
+            longitude_deg: -74.1687,
+            has_coords: true,
+            altitude_constraint: None,
+        },
+    ]
 }

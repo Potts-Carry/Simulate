@@ -128,22 +128,15 @@ fn drive_http_peer(
             match peer.stream.read(&mut buf) {
                 Ok(0) => {
                     if !peer.rx.is_empty()
-                        && let Some((req_method, req_path, req_body)) =
-                            parse_http_request(&peer.rx, true)
-                    {
-                        let (resp, wps) = build_http_response(
-                            req_method,
-                            req_path,
-                            req_body,
+                        && respond_if_complete(
+                            peer,
+                            true,
                             route,
                             active_leg_index,
                             vehicle_label,
-                        );
-                        peer.tx = resp;
-                        peer.responded = true;
-                        if let Some(list) = wps {
-                            *adopted = Some(list);
-                        }
+                            adopted,
+                        )
+                    {
                         break;
                     }
                     return false;
@@ -160,22 +153,14 @@ fn drive_http_peer(
                         break;
                     }
                     peer.rx.extend_from_slice(buf.get(..n).unwrap_or(&[]));
-                    if let Some((req_method, req_path, req_body)) =
-                        parse_http_request(&peer.rx, false)
-                    {
-                        let (resp, wps) = build_http_response(
-                            req_method,
-                            req_path,
-                            req_body,
-                            route,
-                            active_leg_index,
-                            vehicle_label,
-                        );
-                        peer.tx = resp;
-                        peer.responded = true;
-                        if let Some(list) = wps {
-                            *adopted = Some(list);
-                        }
+                    if respond_if_complete(
+                        peer,
+                        false,
+                        route,
+                        active_leg_index,
+                        vehicle_label,
+                        adopted,
+                    ) {
                         break;
                     }
                 }
@@ -195,6 +180,35 @@ fn drive_http_peer(
         }
     }
     !peer.responded
+}
+
+/// Parse the buffered request; if complete, queue its response and record an
+/// adopted route. Returns whether a response was queued.
+fn respond_if_complete(
+    peer: &mut HttpPeer,
+    eof: bool,
+    route: &[RouteWaypoint],
+    active_leg_index: usize,
+    vehicle_label: &str,
+    adopted: &mut Option<Vec<RouteWaypoint>>,
+) -> bool {
+    let Some((req_method, req_path, req_body)) = parse_http_request(&peer.rx, eof) else {
+        return false;
+    };
+    let (resp, wps) = build_http_response(
+        req_method,
+        req_path,
+        req_body,
+        route,
+        active_leg_index,
+        vehicle_label,
+    );
+    peer.tx = resp;
+    peer.responded = true;
+    if let Some(list) = wps {
+        *adopted = Some(list);
+    }
+    true
 }
 
 fn parse_http_request(bytes: &[u8], eof: bool) -> Option<(&str, &str, &str)> {
@@ -269,34 +283,7 @@ fn build_http_response(
         );
     }
     if method.eq_ignore_ascii_case("POST") && path == "/api/flightplan" {
-        let parsed = parse_external_flight_plan(body);
-        if parsed.is_empty() {
-            let err = b"{\"ok\":false,\"error\":\"no valid waypoints or route tokens\"}";
-            return (
-                http_response(
-                    "400 Bad Request",
-                    "application/json; charset=utf-8",
-                    err,
-                    None,
-                ),
-                None,
-            );
-        }
-        let route_str: Vec<&str> = parsed.iter().map(|w| w.ident.as_str()).collect();
-        let ok = format!(
-            "{{\"ok\":true,\"count\":{},\"route_string\":\"{}\"}}",
-            parsed.len(),
-            json_escape(&route_str.join(" "))
-        );
-        return (
-            http_response(
-                "200 OK",
-                "application/json; charset=utf-8",
-                ok.as_bytes(),
-                None,
-            ),
-            Some(parsed),
-        );
+        return post_flightplan_response(body);
     }
     (
         http_response(
@@ -306,6 +293,39 @@ fn build_http_response(
             None,
         ),
         None,
+    )
+}
+
+/// POST /api/flightplan: adopt an external flight plan (ForeFlight link,
+/// route string or FPL) and acknowledge it.
+fn post_flightplan_response(body: &str) -> (Vec<u8>, Option<Vec<RouteWaypoint>>) {
+    let parsed = parse_external_flight_plan(body);
+    if parsed.is_empty() {
+        let err = b"{\"ok\":false,\"error\":\"no valid waypoints or route tokens\"}";
+        return (
+            http_response(
+                "400 Bad Request",
+                "application/json; charset=utf-8",
+                err,
+                None,
+            ),
+            None,
+        );
+    }
+    let route_str: Vec<&str> = parsed.iter().map(|w| w.ident.as_str()).collect();
+    let ok = format!(
+        "{{\"ok\":true,\"count\":{},\"route_string\":\"{}\"}}",
+        parsed.len(),
+        json_escape(&route_str.join(" "))
+    );
+    (
+        http_response(
+            "200 OK",
+            "application/json; charset=utf-8",
+            ok.as_bytes(),
+            None,
+        ),
+        Some(parsed),
     )
 }
 
