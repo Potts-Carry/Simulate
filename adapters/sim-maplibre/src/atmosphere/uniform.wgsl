@@ -17,7 +17,7 @@ struct CloudField {
     vortex: vec4<f32>,  // top (0 when inactive), intensity, spin, base
     cyclone_flow: vec4<f32>, // EN translation (m/s), Holland B, peak wind (m/s)
     cells: array<Cell, 2>,
-    sampling: vec4<u32>, // history dimensions, history valid, interleaved rays
+    sampling: vec4<u32>, // history dimensions, valid frame count, interleaved rays
 };
 
 struct AtmosphereUniform {
@@ -35,6 +35,24 @@ struct AtmosphereUniform {
     field: CloudField,
     surface_grid: vec4<f32>, // land-cover UV at eye and EN metres to UV
 };
+
+// At visibility below about 5.3 km distant cloud, ground and sky must
+// approach the same airlight in the gaps between the decks.
+const MIST_EXTINCTION: f32 = 0.00074;
+
+fn mist_weight() -> f32 {
+    return smoothstep(0.00012, MIST_EXTINCTION, u_atmo.weather_params.z);
+}
+
+// Reported visibility describes the surface. Above cloud base reduce
+// excess extinction over one aerosol scale height (1.2 km). Both passes
+// must agree about which samples still contain visible cloud detail.
+fn cloud_haze(mist: f32) -> f32 {
+    let ext = u_atmo.weather_params.z * mix(0.52, 1.0, mist);
+    let above = max(0.0, u_atmo.observer_and_time.x - u_atmo.cloud_params.y);
+    let excess = max(0.0, ext - 0.00004);
+    return clamp(ext - excess * mist * (1.0 - exp(-above / 1200.0)), 0.000027, 0.0016);
+}
 
 // Consecutive rows and frames choose opposite columns. Store the other
 // parity after the primary one. An odd row width changes the split by one.

@@ -33,6 +33,21 @@ fn target_size_accepts_odd_width_and_rejects_invalid_extents() {
     }
 }
 
+/// Requested PNG sequence length, separate from the profiling frame count.
+pub(super) fn sequence_length() -> Result<Option<u32>, AppSimError> {
+    std::env::var_os("SIMULATE_VERIFY_SEQUENCE")
+        .map(|n| {
+            n.to_string_lossy()
+                .parse::<u32>()
+                .ok()
+                .filter(|n| (1..=600).contains(n))
+                .ok_or_else(|| AppSimError::Screenshot {
+                    detail: "SIMULATE_VERIFY_SEQUENCE must be 1 to 600 frames".to_owned(),
+                })
+        })
+        .transpose()
+}
+
 fn count() -> u32 {
     std::env::var(FRAMES)
         .ok()

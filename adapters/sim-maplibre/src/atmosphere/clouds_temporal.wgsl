@@ -57,6 +57,7 @@ fn neighbour(p: vec2<i32>, last: vec2<i32>) -> vec2<i32> {
 
 struct Neighbourhood {
     color: vec4<f32>,
+    mean: vec4<f32>,
     low: vec4<f32>,
     high: vec4<f32>,
     depth_px: vec2<i32>,
@@ -66,17 +67,19 @@ struct Neighbourhood {
 fn gather(px: vec2<i32>, last: vec2<i32>) -> Neighbourhood {
     if (u_atmo.field.sampling.w == 0u) {
         let color = textureLoad(clouds_raw, px, 0);
+        var mean = vec4<f32>(0.0);
         var low = color;
         var high = color;
         for (var y = -1; y <= 1; y++) {
             for (var x = -1; x <= 1; x++) {
                 let pos = clamp(px + vec2<i32>(x, y), vec2<i32>(0), last);
                 let tap = textureLoad(clouds_raw, pos, 0);
+                mean += tap;
                 low = min(low, tap);
                 high = max(high, tap);
             }
         }
-        return Neighbourhood(color, low, high, px, false);
+        return Neighbourhood(color, mean / 9.0, low, high, px, false);
     }
 
     // Diagonals surround a primary sample. The four axial neighbours
@@ -94,7 +97,8 @@ fn gather(px: vec2<i32>, last: vec2<i32>) -> Neighbourhood {
     let cb = textureLoad(clouds_raw, b, 0);
     let cc = textureLoad(clouds_raw, c, 0);
     let cd = textureLoad(clouds_raw, d, 0);
-    let color = select(center, (ca + cb + cc + cd) * 0.25, missing);
+    let mean = (ca + cb + cc + cd) * 0.25;
+    let color = select(center, mean, missing);
     let low = min(color, min(min(ca, cb), min(cc, cd)));
     let high = max(color, max(max(ca, cb), max(cc, cd)));
     // Reproject from the most opaque contributing neighbour. Empty sky
@@ -102,50 +106,84 @@ fn gather(px: vec2<i32>, last: vec2<i32>) -> Neighbourhood {
     let ab = select(a, b, ca.a > cb.a);
     let cd_px = select(c, d, cc.a > cd.a);
     let dense = select(ab, cd_px, min(ca.a, cb.a) > min(cc.a, cd.a));
-    return Neighbourhood(color, low, high, select(coord, dense, missing), missing);
+    return Neighbourhood(color, mean, low, high, select(coord, dense, missing), missing);
 }
 
 @fragment
 fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let px = vec2<i32>(in.clip.xy);
-    if (u_atmo.field.sampling.z == 0u) {
-        return textureLoad(clouds_raw, px, 0);
-    }
     let cloud_res = textureDimensions(clouds_raw);
     let local = gather(px, vec2<i32>(cloud_res) - 1);
     let curr = local.color;
+    let contrast = smoothstep(0.08, 0.78, local.high.a - local.low.a);
+    let fresh = mix(curr, local.mean, 0.48 + 0.25 * contrast);
     let dist = 1000.0 * textureLoad(cloud_depth_flash, local.depth_px, 0).r;
+    // Tag foreground holes even on the first frame. A clear sky value here
+    // would leave dark copies of a moving wing behind it. The out-of-range
+    // transmittance survives bilinear taps with >1/16 occluder coverage.
+    if (dist < 0.0) { return vec4<f32>(0.0, 0.0, 0.0, 16.0); }
+    if (u_atmo.field.sampling.z == 0u) { return fresh; }
     // A jittered step may miss a fine cloud on alternate frames. Keep
     // accumulating its neighbours during slow motion instead of flickering.
-    let empty = dist <= 1.0 || curr.a > 0.9999;
+    let range = select(dist, 18000.0, dist <= 1.0 || curr.a > 0.9999);
+    // Beyond a few optical depths in rain the new sample is almost
+    // entirely airlight. Accumulating older, darker light leaves a band
+    // at the horizon during a descent through cloud base.
+    let fog = smoothstep(0.00032, MIST_EXTINCTION, u_atmo.weather_params.z);
+    let obscured = fog * smoothstep(1.3, 4.2, cloud_haze(mist_weight()) * range);
+    if (obscured >= 1.0) { return fresh; }
     let rd = normalize(world_from_uv_depth(in.uv, 1.0));
-    let pos = rd * select(dist, 18000.0, empty);
+    let pos = rd * range;
     let velocity = cloud_motion(pos);
     let p_reproj = pos - vec3<f32>(velocity * u_atmo.field.state.x, 0.0);
     let prev_clip = u_atmo.prev_clip_from_curr_enu * vec4<f32>(p_reproj, 1.0);
     if (prev_clip.w <= 0.1) {
-        return curr;
+        return fresh;
     }
     let prev_ndc = prev_clip.xy / prev_clip.w;
     let prev_uv = vec2<f32>(prev_ndc.x * 0.5 + 0.5, 0.5 - prev_ndc.y * 0.5);
     if (any(prev_uv < vec2<f32>(0.0)) || any(prev_uv > vec2<f32>(1.0))) {
-        return curr;
+        return fresh;
     }
 
-    let n_min = local.low;
-    let n_max = local.high;
-    let pad = (n_max - n_min) * 0.25 + vec4<f32>(0.015);
-    let prev_sample = clamp(
-        textureSampleLevel(clouds_prev, clamp_sampler, prev_uv, 0.0),
-        max(n_min - pad, vec4<f32>(0.0)),
-        n_max + pad,
-    );
-    let motion_px = length((prev_uv - in.uv) * vec2<f32>(cloud_res));
-    let motion = smoothstep(0.0, 13.0, motion_px);
-    let changed = smoothstep(0.22, 0.78, abs(curr.a - prev_sample.a));
-    let disoccluded = changed * smoothstep(0.22, 4.0, motion_px);
-    // Favour the reprojected direct trace over a spatial estimate.
-    let stable = select(0.88, select(0.835, 0.965, local.missing), u_atmo.field.sampling.w != 0u);
-    let blend = mix(stable, 0.45, motion) * (1.0 - 0.91 * disoccluded);
-    return mix(curr, prev_sample, blend);
+    // Project the direction at infinity (w = 0) to remove the part of
+    // screen motion caused solely by the camera turning.
+    let res = vec2<f32>(cloud_res);
+    let prev_ray = u_atmo.prev_clip_from_curr_enu * vec4<f32>(rd, 0.0);
+    let parallax = 0.5 * length((prev_ndc - prev_ray.xy / max(1e-4, prev_ray.w)) * res);
+    let motion_px = length((prev_uv - in.uv) * res);
+    let turn = smoothstep(0.2, 9.0, motion_px);
+    let shift = smoothstep(0.3, 8.0, parallax);
+    let motion = max(shift, turn);
+
+    // Stochastic coverage at a thin cloud edge can change even when the
+    // same volume remains in view. Reject history only when the neighbourhood
+    // no longer supports it. Rotation alone does not invalidate cloud depth.
+    let history = textureSampleLevel(clouds_prev, clamp_sampler, prev_uv, 0.0);
+    if (history.a > 1.0) { return fresh; }
+    let extent = local.high - local.low;
+    let pad = extent * 0.46 + vec4<f32>(mix(0.042, 0.012, shift));
+    let bounded = clamp(history, max(local.low - pad, vec4<f32>(0.0)), local.high + pad);
+    // Clip along the segment joining the two estimates. Independently
+    // clamping RGB and transmittance introduces bright or dark fringes.
+    let excess = abs(history - bounded) / max(abs(history - fresh), vec4<f32>(1e-5));
+    let clip = max(max(excess.r, excess.g), max(excess.b, excess.a));
+    // Give direct rays more weight than interpolated checkerboard holes.
+    let staggered = select(0.936, 0.985, local.missing);
+    let stable = select(0.956, staggered, u_atmo.field.sampling.w != 0u);
+    let near = (1.0 - smoothstep(80.0, 480.0, dist)) * (1.0 - curr.a);
+    let trust = mix(mix(stable, 0.85, turn), 0.69 + 0.08 * near, shift);
+    // Average the first few frames after a cut. High steady-state weights
+    // applied immediately would freeze the very first noisy frame.
+    let age = f32(u_atmo.field.sampling.z);
+    let blend = min(trust, age / (age + 1.0)) * (1.0 - clip * mix(0.25, 0.8, motion));
+    // During a descent the previous frustum can cut across the middle
+    // of a nearby cloud. Fade over part of the displacement so the edge
+    // cannot leave a curved seam. A still view retains the whole image.
+    let margin = min(prev_uv, vec2<f32>(1.0) - prev_uv);
+    let rolloff = clamp(0.65 * abs(prev_uv - in.uv), vec2<f32>(1e-6), vec2<f32>(0.085));
+    let support = smoothstep(vec2<f32>(0.0), rolloff, margin);
+    let confidence = min(support.x, support.y) * (1.0 - obscured);
+    let current = mix(curr, fresh, max(0.33, motion));
+    return mix(current, history, blend * confidence);
 }

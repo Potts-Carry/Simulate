@@ -2,8 +2,13 @@
 # Exercise the cockpit render graph with fixed camera poses and sunlight.
 # Usage: scripts/verify-flight-weather.sh [run-name] [comma-separated-scenes] [frame-limit] [terrain]
 # Set SIMULATE_VERIFY_SEQUENCE to 1–600 to capture that many frames per scene at 30 Hz.
-# SIMULATE_VERIFY_PAN_DEG=55 sweeps the camera once during that sequence.
-# SIMULATE_VERIFY_COCKPIT=1 includes the cockpit and instrument overlays.
+# Select cloud-pass,sunset-pass,metar-climb,rain-descent,twilight-bank for scripted
+# free-camera tracks. With frozen weather, cloud-hold stays still and cloud-turn
+# pans 30 degrees from the same pose. These tracks default to 180 frames.
+# SIMULATE_VERIFY_COMPACT=1 repeats a scene with the compact atmosphere.
+# With 2+ frames cloud-hold records adjacent-frame luma RMS in cloud-hold-rms.txt.
+# SIMULATE_VERIFY_PAN_DEG=55 sweeps the camera once during a regular flight sequence.
+# SIMULATE_VERIFY_COCKPIT=1 includes instruments. Use cloud-entry for an in-flight pass.
 # SIMULATE_VERIFY_SIZE=1920x1080 selects the target resolution (default 1280x720).
 # SIMULATE_PROFILE_FRAMES=N measures N moving frames in release after warmup.
 # Add SIMULATE_PROFILE_LATENCY=1 to wait for the GPU after every submission.

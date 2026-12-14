@@ -12,6 +12,7 @@ use sim_weather::WeatherPreset;
 mod cadence;
 mod profile;
 mod scenes;
+mod transit;
 
 use super::{ControlInputs, SHOT_SIZE, SimTimeScale, VerifyHarness, poll_gpu};
 use crate::error::AppSimError;
@@ -78,9 +79,13 @@ fn render_flight_weather_scenes() -> Result<(), AppSimError> {
         .collect();
     for name in &names {
         assert!(
-            VIEWS.iter().any(|v| v.name == *name),
+            VIEWS.iter().any(|v| v.name == *name) || transit::find(name).is_some(),
             "unknown weather scene {name}"
         );
+    }
+    // These multi-frame tracks are opt-in even when capturing all stills.
+    for track in names.iter().filter_map(|name| transit::find(name)) {
+        track.draw(&mut h, &dir)?;
     }
     for view in VIEWS {
         // The normal audit uses a fixed station response. Request current data explicitly.
@@ -197,7 +202,7 @@ impl View {
         h.flight.apply_startup_weather(&cfg)?;
         if cfg.live_wx {
             await_station(h)?;
-        } else if self.name == "observed" {
+        } else if matches!(self.name, "observed" | "metar-climb") {
             h.flight.use_test_observation();
         }
         Ok(())
@@ -212,16 +217,28 @@ impl View {
     ) -> Result<(), AppSimError> {
         let (mut camera, sun) = self.camera_and_sun(h)?;
         camera.pose.orientation *= glam::DQuat::from_rotation_y(-pan_rad);
+        self.prepare_camera(h, rig, first, &camera, sun)
+    }
+
+    fn prepare_camera(
+        &self,
+        h: &mut VerifyHarness,
+        rig: &mut SkyRig,
+        first: bool,
+        camera: &Camera,
+        sun: DVec3,
+    ) -> Result<(), AppSimError> {
         let mut sky = rig.evaluate_for_camera(
             &h.flight,
-            &camera,
+            camera,
             0.0,
             h.rig.supervisor().viewport_mode() == OperatorViewportMode::Cockpit,
         );
         sky.environment.sun.direction_fixed = sun;
         sky.environment.sun.visible_fraction = 1.0;
         sky.bodies = None;
-        if self.name == "compact" {
+        if self.name == "compact" || std::env::var("SIMULATE_VERIFY_COMPACT").as_deref() == Ok("1")
+        {
             sky.atmosphere_quality = sim_maplibre::AtmosphereQuality::Compact;
         }
         if first {
@@ -236,14 +253,9 @@ impl View {
             );
         }
         let exposures = h.flight.drain_sensor_exposures();
-        let _globe = h.rig.prepare_frame(
-            &h.gpu.queue,
-            h.size_px,
-            &h.flight,
-            &camera,
-            &sky,
-            &exposures,
-        )?;
+        let _globe =
+            h.rig
+                .prepare_frame(&h.gpu.queue, h.size_px, &h.flight, camera, &sky, &exposures)?;
         Ok(())
     }
 
@@ -345,17 +357,9 @@ impl View {
         rig: &mut SkyRig,
         dir: &Path,
     ) -> Result<(), AppSimError> {
-        let Some(count) = std::env::var_os("SIMULATE_VERIFY_SEQUENCE") else {
+        let Some(count) = profile::sequence_length()? else {
             return Ok(());
         };
-        let count = count
-            .to_string_lossy()
-            .parse::<u32>()
-            .ok()
-            .filter(|n| (1..=600).contains(n))
-            .ok_or_else(|| AppSimError::Screenshot {
-                detail: "SIMULATE_VERIFY_SEQUENCE must be 1 to 600 frames".to_owned(),
-            })?;
         // Keep the aircraft, sunlight and frame cadence identical while the
         // camera turns past the windscreen pillars and back across the nose.
         let sweep = std::env::var("SIMULATE_VERIFY_PAN_DEG")

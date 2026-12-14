@@ -114,6 +114,8 @@ fn reflected_cloud(p: vec3<f32>, r: vec3<f32>, clear: vec3<f32>, fallback: vec3<
         * smoothstep(0.012, 0.055, r.z) * (1.0 - smoothstep(0.11, 0.54, separation));
     if (confidence <= 0.0) { return fallback; }
     let cloud = textureSampleLevel(previous_clouds, skyview_sampler, uv, 0.0);
+    // A foreground silhouette in the previous frame hid this part of the sky.
+    if (cloud.a > 1.0) { return fallback; }
     return mix(fallback, clear * cloud.a + cloud.rgb, confidence);
 }
 

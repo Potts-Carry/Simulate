@@ -377,6 +377,14 @@ pub(super) const VIEWS: &[View] = &[
         ..DOVER
     },
     View {
+        name: "cloud-entry",
+        location: [39.120184, -75.471157, 2_114.65],
+        heading_deg: 90.0,
+        depression_deg: 4.0,
+        sun_deg: [52.0, 32.0],
+        weather: WeatherPreset::FairWeatherCumulus,
+    },
+    View {
         name: "synthetic",
         weather: WeatherPreset::LiveSyntheticFeed,
         ..DOVER

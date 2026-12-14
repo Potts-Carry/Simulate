@@ -65,6 +65,8 @@ fn sample_transmittance(r_km: f32, mu: f32, rg_km: f32) -> vec3<f32> {
 // flash neither resets unrelated cloud history nor leaves an afterimage.
 fn lit_clouds(uv: vec2<f32>) -> vec4<f32> {
     let clouds = textureSampleLevel(clouds_tex, clamp_sampler, uv, 0.0);
+    // A foreground hole in temporal history contributes no cloud light.
+    if (clouds.a > 1.0) { return vec4<f32>(0.0, 0.0, 0.0, 1.0); }
     let local = max(u_atmo.field.cells[0].radii.w, u_atmo.field.cells[1].radii.w);
     if (max(local, u_atmo.wind_and_post.z) <= 0.0) { return clouds; }
     let flash = textureSampleLevel(cloud_depth_flash, clamp_sampler, uv, 0.0).g;
@@ -141,7 +143,8 @@ fn crepuscular_god_rays(uv: vec2<f32>, rd: vec3<f32>, sun_dir: vec3<f32>, sun_tr
             var cloud_tr = 1.0;
             if (has_clouds) {
                 depth = max(dt, textureSampleLevel(scene_depth_tex, depth_sampler, suv, 0.0).r);
-                cloud_tr = textureSampleLevel(clouds_tex, clamp_sampler, suv, 0.0).a;
+                let tr = textureSampleLevel(clouds_tex, clamp_sampler, suv, 0.0).a;
+                cloud_tr = select(tr, 0.0, tr > 1.0);
             }
             let sky_open = select(0.0, 1.0, depth <= 0.0);
             shafts += sky_open * cloud_tr * decay;
