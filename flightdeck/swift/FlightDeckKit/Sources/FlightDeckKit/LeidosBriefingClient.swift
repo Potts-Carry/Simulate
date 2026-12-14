@@ -81,77 +81,60 @@ public struct LeidosBriefingClient: Sendable {
         }
     }
 
-    /// Fetches both `NGB` structured hazards and `NGBV2` official PDF concurrently for the active route.
-    public func fetchRouteBriefing(
+    /// The two relay requests behind one briefing. Both share one departure instant so the
+    /// structured `NGB` result and the official `NGBV2` PDF describe the same briefing.
+    public struct BriefingRequestPlan: Sendable {
+        public let kind: BriefingKind
+        public let tailNumber: String
+        public let aircraftType: String
+        public let flightRules: BriefingFlightRules
+        public let departureUtc: String
+        let ngbUrl: URL
+        let ngbBody: Data
+        let ngbWebUserName: String
+        let pdfUrl: URL
+        let pdfBody: Data
+        let pdfWebUserName: String
+    }
+
+    /// Plans a route briefing for the active flight plan (no network access).
+    public func planRouteBriefing(
         draft: CurrentRouteBriefingDraft,
-        settings: BriefingRelaySettings,
-        authorizer: any RelayAuthorizationProvider
-    ) async throws -> LeidosBriefingBundle {
+        settings: BriefingRelaySettings
+    ) throws -> BriefingRequestPlan {
         guard let base = settings.normalizedBaseURL else {
             throw BriefingClientError.invalidRelayURL(settings.baseURLString)
         }
         let depUtc = Self.leidosDepartureUtc(leadMinutes: settings.departureLeadMinutes)
-        let ngbPayloadSpec = Self.routePayload(
-            draft: draft,
-            settings: settings,
-            departureUtc: depUtc,
-            includeNgbType: true
-        )
-        let pdfPayloadSpec = Self.routePayload(
-            draft: draft,
-            settings: settings,
-            departureUtc: depUtc,
-            includeNgbType: false
-        )
-
-        let ngbData = try JSONSerialization.data(withJSONObject: ngbPayloadSpec.body)
-        let pdfPayloadData = try JSONSerialization.data(withJSONObject: pdfPayloadSpec.body)
-
-        let ngbUrl = base.appendingPathComponent("v1/leidos/briefings/route")
-        let pdfUrl = base.appendingPathComponent("v1/leidos/briefings/route/pdf")
-
-        async let ngbTask = postJsonForJsonData(
-            url: ngbUrl,
-            bodyData: ngbData,
-            authorizer: authorizer,
-            webUserName: ngbPayloadSpec.headerWebUserName
-        )
-        async let pdfTask = postJsonForPdf(
-            url: pdfUrl,
-            bodyData: pdfPayloadData,
-            authorizer: authorizer,
-            webUserName: pdfPayloadSpec.headerWebUserName
-        )
-
-        let ngbResponseData = try await ngbTask
-        let ngbPayload = try decodeJsonObject(ngbResponseData)
-        let pdfData = try? await pdfTask
-
-        let kind = BriefingKind.route(
-            departure: draft.departure,
-            destination: draft.destination,
-            routeString: draft.routeString,
-            corridorWidthNm: settings.corridorWidthNm
-        )
-        return buildBundle(
-            kind: kind,
+        let ngbSpec = Self.routePayload(draft: draft, settings: settings, departureUtc: depUtc, includeNgbType: true)
+        let pdfSpec = Self.routePayload(draft: draft, settings: settings, departureUtc: depUtc, includeNgbType: false)
+        return BriefingRequestPlan(
+            kind: .route(
+                departure: draft.departure,
+                destination: draft.destination,
+                routeString: draft.routeString,
+                corridorWidthNm: settings.corridorWidthNm
+            ),
             tailNumber: draft.aircraftTailNumber,
             aircraftType: draft.aircraftType,
             flightRules: draft.flightRules,
             departureUtc: depUtc,
-            ngbEnvelope: ngbPayload,
-            pdfData: pdfData
+            ngbUrl: base.appendingPathComponent("v1/leidos/briefings/route"),
+            ngbBody: try JSONSerialization.data(withJSONObject: ngbSpec.body),
+            ngbWebUserName: ngbSpec.headerWebUserName,
+            pdfUrl: base.appendingPathComponent("v1/leidos/briefings/route/pdf"),
+            pdfBody: try JSONSerialization.data(withJSONObject: pdfSpec.body),
+            pdfWebUserName: pdfSpec.headerWebUserName
         )
     }
 
-    /// Fetches both `NGB` structured hazards and `NGBV2` official PDF concurrently for an area fix (`N51`, `KDOV`).
-    public func fetchAreaBriefing(
+    /// Plans an area briefing for a fix (`N51`, `KDOV`) (no network access).
+    public func planAreaBriefing(
         fixName: String,
         radiusNm: Int? = nil,
         aircraft: UserAircraftProfile,
-        settings: BriefingRelaySettings,
-        authorizer: any RelayAuthorizationProvider
-    ) async throws -> LeidosBriefingBundle {
+        settings: BriefingRelaySettings
+    ) throws -> BriefingRequestPlan {
         guard let base = settings.normalizedBaseURL else {
             throw BriefingClientError.invalidRelayURL(settings.baseURLString)
         }
@@ -165,57 +148,95 @@ public struct LeidosBriefingClient: Sendable {
         }
         let effectiveRadius = min(max(radiusNm ?? settings.areaRadiusNm, 2), 100)
         let depUtc = Self.leidosDepartureUtc(leadMinutes: settings.departureLeadMinutes)
-
-        let ngbPayloadSpec = Self.areaPayload(
-            fixName: normalizedFix,
-            radiusNm: effectiveRadius,
-            aircraft: aircraft,
-            settings: settings,
-            departureUtc: depUtc,
-            includeNgbType: true
+        let ngbSpec = Self.areaPayload(
+            fixName: normalizedFix, radiusNm: effectiveRadius, aircraft: aircraft,
+            settings: settings, departureUtc: depUtc, includeNgbType: true
         )
-        let pdfPayloadSpec = Self.areaPayload(
-            fixName: normalizedFix,
-            radiusNm: effectiveRadius,
-            aircraft: aircraft,
-            settings: settings,
-            departureUtc: depUtc,
-            includeNgbType: false
+        let pdfSpec = Self.areaPayload(
+            fixName: normalizedFix, radiusNm: effectiveRadius, aircraft: aircraft,
+            settings: settings, departureUtc: depUtc, includeNgbType: false
         )
-
-        let ngbData = try JSONSerialization.data(withJSONObject: ngbPayloadSpec.body)
-        let pdfPayloadData = try JSONSerialization.data(withJSONObject: pdfPayloadSpec.body)
-
-        let ngbUrl = base.appendingPathComponent("v1/leidos/briefings/area")
-        let pdfUrl = base.appendingPathComponent("v1/leidos/briefings/area/pdf")
-
-        async let ngbTask = postJsonForJsonData(
-            url: ngbUrl,
-            bodyData: ngbData,
-            authorizer: authorizer,
-            webUserName: ngbPayloadSpec.headerWebUserName
-        )
-        async let pdfTask = postJsonForPdf(
-            url: pdfUrl,
-            bodyData: pdfPayloadData,
-            authorizer: authorizer,
-            webUserName: pdfPayloadSpec.headerWebUserName
-        )
-
-        let ngbResponseData = try await ngbTask
-        let ngbPayload = try decodeJsonObject(ngbResponseData)
-        let pdfData = try? await pdfTask
-
-        let kind = BriefingKind.area(fixName: normalizedFix, radiusNm: effectiveRadius)
-        return buildBundle(
-            kind: kind,
+        return BriefingRequestPlan(
+            kind: .area(fixName: normalizedFix, radiusNm: effectiveRadius),
             tailNumber: aircraft.tailNumber,
             aircraftType: aircraft.icaoType,
             flightRules: aircraft.defaultFlightRules,
             departureUtc: depUtc,
-            ngbEnvelope: ngbPayload,
-            pdfData: pdfData
+            ngbUrl: base.appendingPathComponent("v1/leidos/briefings/area"),
+            ngbBody: try JSONSerialization.data(withJSONObject: ngbSpec.body),
+            ngbWebUserName: ngbSpec.headerWebUserName,
+            pdfUrl: base.appendingPathComponent("v1/leidos/briefings/area/pdf"),
+            pdfBody: try JSONSerialization.data(withJSONObject: pdfSpec.body),
+            pdfWebUserName: pdfSpec.headerWebUserName
         )
+    }
+
+    /// Fetches the structured `NGB` result only (about 1 s); the bundle has no PDF.
+    public func fetchNgb(
+        _ plan: BriefingRequestPlan,
+        authorizer: any RelayAuthorizationProvider
+    ) async throws -> LeidosBriefingBundle {
+        let envelope = try await fetchNgbEnvelope(plan, authorizer: authorizer)
+        return buildBundle(plan: plan, ngbEnvelope: envelope, pdfData: nil)
+    }
+
+    /// Fetches the official `NGBV2` PDF (8-11 s against Leidos).
+    public func fetchPdf(
+        _ plan: BriefingRequestPlan,
+        authorizer: any RelayAuthorizationProvider
+    ) async throws -> Data {
+        try await postJsonForPdf(
+            url: plan.pdfUrl,
+            bodyData: plan.pdfBody,
+            authorizer: authorizer,
+            webUserName: plan.pdfWebUserName
+        )
+    }
+
+    /// Fetches `NGB` and the PDF concurrently and waits for both (Siri, which speaks once).
+    /// A failed PDF leaves `pdfData` nil; a failed `NGB` fails the briefing.
+    public func fetchComplete(
+        _ plan: BriefingRequestPlan,
+        authorizer: any RelayAuthorizationProvider
+    ) async throws -> LeidosBriefingBundle {
+        async let pdfTask = fetchPdf(plan, authorizer: authorizer)
+        let ngbEnvelope = try await fetchNgbEnvelope(plan, authorizer: authorizer)
+        let pdfData = try? await pdfTask
+        return buildBundle(plan: plan, ngbEnvelope: ngbEnvelope, pdfData: pdfData)
+    }
+
+    /// Fetches both `NGB` structured hazards and `NGBV2` official PDF concurrently for the active route.
+    public func fetchRouteBriefing(
+        draft: CurrentRouteBriefingDraft,
+        settings: BriefingRelaySettings,
+        authorizer: any RelayAuthorizationProvider
+    ) async throws -> LeidosBriefingBundle {
+        try await fetchComplete(planRouteBriefing(draft: draft, settings: settings), authorizer: authorizer)
+    }
+
+    /// Fetches both `NGB` structured hazards and `NGBV2` official PDF concurrently for an area fix (`N51`, `KDOV`).
+    public func fetchAreaBriefing(
+        fixName: String,
+        radiusNm: Int? = nil,
+        aircraft: UserAircraftProfile,
+        settings: BriefingRelaySettings,
+        authorizer: any RelayAuthorizationProvider
+    ) async throws -> LeidosBriefingBundle {
+        let plan = try planAreaBriefing(fixName: fixName, radiusNm: radiusNm, aircraft: aircraft, settings: settings)
+        return try await fetchComplete(plan, authorizer: authorizer)
+    }
+
+    private func fetchNgbEnvelope(
+        _ plan: BriefingRequestPlan,
+        authorizer: any RelayAuthorizationProvider
+    ) async throws -> [String: Any] {
+        let data = try await postJsonForJsonData(
+            url: plan.ngbUrl,
+            bodyData: plan.ngbBody,
+            authorizer: authorizer,
+            webUserName: plan.ngbWebUserName
+        )
+        return try decodeJsonObject(data)
     }
 
     // MARK: - Internals
@@ -287,14 +308,15 @@ public struct LeidosBriefingClient: Sendable {
     }
 
     private func buildBundle(
-        kind: BriefingKind,
-        tailNumber: String,
-        aircraftType: String,
-        flightRules: BriefingFlightRules,
-        departureUtc: String,
+        plan: BriefingRequestPlan,
         ngbEnvelope: [String: Any],
         pdfData: Data?
     ) -> LeidosBriefingBundle {
+        let kind = plan.kind
+        let tailNumber = plan.tailNumber
+        let aircraftType = plan.aircraftType
+        let flightRules = plan.flightRules
+        let departureUtc = plan.departureUtc
         let ngbDict = ngbEnvelope["ngb"] as? [String: Any] ?? [:]
         let items = LeidosNgbParser.parseAttentionItems(
             from: ngbDict,

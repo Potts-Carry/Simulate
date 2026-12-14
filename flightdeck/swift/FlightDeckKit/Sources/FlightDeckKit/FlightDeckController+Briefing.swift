@@ -96,6 +96,7 @@ extension FlightDeckController {
 
     /// Clears the active briefing and removes hazard overlays from the moving map.
     public func clearActiveBriefing() {
+        cancelBriefingPdf()
         activeBriefing = nil
         briefingErrorMessage = nil
         briefingNeedsLeidosVendorAuth = false
@@ -104,6 +105,7 @@ extension FlightDeckController {
 
     /// Installs a briefing received externally (for example from Siri / AppIntents).
     public func applyExternalBriefing(_ bundle: LeidosBriefingBundle) {
+        cancelBriefingPdf()
         activeBriefing = bundle
         briefingErrorMessage = nil
         briefingNeedsLeidosVendorAuth = false
@@ -151,32 +153,8 @@ extension FlightDeckController {
             briefingErrorMessage = "Add at least a departure and destination airport on Earth to brief this route."
             return nil
         }
-        isFetchingBriefing = true
-        briefingErrorMessage = nil
-        briefingNeedsLeidosVendorAuth = false
-        defer { isFetchingBriefing = false }
-
-        do {
-            let client = LeidosBriefingClient()
-            let authorizer = try briefingSettingsStore.makeAuthorizer(for: briefingSettings)
-            let bundle = try await client.fetchRouteBriefing(
-                draft: draft,
-                settings: briefingSettings,
-                authorizer: authorizer
-            )
-            activeBriefing = bundle
-            briefingOverlayVisible = true
-            briefingOverlayRevision &+= 1
-            return bundle
-        } catch let err as BriefingClientError {
-            if case .pilotVendorNotAuthorized = err {
-                briefingNeedsLeidosVendorAuth = true
-            }
-            briefingErrorMessage = err.localizedDescription
-            return nil
-        } catch {
-            briefingErrorMessage = error.localizedDescription
-            return nil
+        return await runBriefing {
+            try LeidosBriefingClient().planRouteBriefing(draft: draft, settings: $0)
         }
     }
 
@@ -191,6 +169,24 @@ extension FlightDeckController {
             briefingErrorMessage = "Enter or speak an airport/fix identifier (e.g. N51 or KDOV)."
             return nil
         }
+        let aircraft = selectedAircraft
+        return await runBriefing {
+            try LeidosBriefingClient().planAreaBriefing(
+                fixName: fix,
+                radiusNm: radiusNm,
+                aircraft: aircraft,
+                settings: $0
+            )
+        }
+    }
+
+    /// Fetches the structured `NGB` briefing and installs it as soon as it arrives (about 1 s),
+    /// then downloads the official PDF in the background (8-11 s) and attaches it to the same
+    /// briefing. A newer briefing, an external one, or Clear cancels the pending PDF, and a PDF
+    /// that arrives for a briefing that is no longer active is discarded.
+    private func runBriefing(
+        _ makePlan: (BriefingRelaySettings) throws -> LeidosBriefingClient.BriefingRequestPlan
+    ) async -> LeidosBriefingBundle? {
         isFetchingBriefing = true
         briefingErrorMessage = nil
         briefingNeedsLeidosVendorAuth = false
@@ -198,17 +194,14 @@ extension FlightDeckController {
 
         do {
             let client = LeidosBriefingClient()
+            let plan = try makePlan(briefingSettings)
             let authorizer = try briefingSettingsStore.makeAuthorizer(for: briefingSettings)
-            let bundle = try await client.fetchAreaBriefing(
-                fixName: fix,
-                radiusNm: radiusNm,
-                aircraft: selectedAircraft,
-                settings: briefingSettings,
-                authorizer: authorizer
-            )
+            let bundle = try await client.fetchNgb(plan, authorizer: authorizer)
+            cancelBriefingPdf()
             activeBriefing = bundle
             briefingOverlayVisible = true
             briefingOverlayRevision &+= 1
+            startBriefingPdf(plan: plan, bundleId: bundle.id, client: client, authorizer: authorizer)
             return bundle
         } catch let err as BriefingClientError {
             if case .pilotVendorNotAuthorized = err {
@@ -220,6 +213,40 @@ extension FlightDeckController {
             briefingErrorMessage = error.localizedDescription
             return nil
         }
+    }
+
+    private func startBriefingPdf(
+        plan: LeidosBriefingClient.BriefingRequestPlan,
+        bundleId: UUID,
+        client: LeidosBriefingClient,
+        authorizer: any RelayAuthorizationProvider
+    ) {
+        isFetchingBriefingPdf = true
+        briefingPdfErrorMessage = nil
+        briefingPdfTask = Task { [weak self] in
+            let result: Result<Data, Error>
+            do {
+                result = .success(try await client.fetchPdf(plan, authorizer: authorizer))
+            } catch {
+                result = .failure(error)
+            }
+            guard let self, !Task.isCancelled, self.activeBriefing?.id == bundleId else { return }
+            self.isFetchingBriefingPdf = false
+            self.briefingPdfTask = nil
+            switch result {
+            case .success(let data):
+                self.activeBriefing = self.activeBriefing?.withPdfData(data)
+            case .failure(let error):
+                self.briefingPdfErrorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func cancelBriefingPdf() {
+        briefingPdfTask?.cancel()
+        briefingPdfTask = nil
+        isFetchingBriefingPdf = false
+        briefingPdfErrorMessage = nil
     }
 
     /// Emits RFC 7946 GeoJSON for active Leidos briefing hazards & weather stations (`MaplibreMetalView`).

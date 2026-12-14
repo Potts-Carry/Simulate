@@ -676,6 +676,25 @@ public struct LeidosBriefingBundle: Equatable, Identifiable, Sendable {
         self.digest = digest
         self.upstreamLatencyMs = upstreamLatencyMs
     }
+
+    /// The same briefing (same `id`) with the official PDF attached once it arrives.
+    public func withPdfData(_ pdfData: Data) -> LeidosBriefingBundle {
+        LeidosBriefingBundle(
+            id: id,
+            fetchedAt: fetchedAt,
+            kind: kind,
+            aircraftTailNumber: aircraftTailNumber,
+            aircraftType: aircraftType,
+            flightRules: flightRules,
+            departureInstantUtc: departureInstantUtc,
+            briefingIdentifier: briefingIdentifier,
+            pdfData: pdfData,
+            simpleText: simpleText,
+            attentionItems: attentionItems,
+            digest: digest,
+            upstreamLatencyMs: upstreamLatencyMs
+        )
+    }
 }
 
 /// Draft briefing parameters derived from the current EFB flight plan and active aircraft profile.
