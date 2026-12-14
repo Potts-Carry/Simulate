@@ -42,11 +42,18 @@ enum EarthStyleBuilder {
     static let briefingHazardsSourceId = "briefing_hazards"
     /// Briefing layers drawn on the 2D map only: diamonds and METAR rings clutter the SVS, and the
     /// SVS draws airport badges in its own overlay (`PadSvsTrafficOverlay`).
+    /// Everything draped on the ground is 2D only: in the SVS a line or ring painted on the terrain
+    /// reads as a frame on the hills, not as a highlight (potato 12-14). The SVS shows volumes and
+    /// overlay badges instead, and highlights the selection on them.
     static let briefingMapOnlyLayerIds = [
         "briefing-hazard-diamond", "briefing-metar-ring", "briefing-airport-badge", "briefing-hazard-fill",
+        "briefing-hazard-line-casing", "briefing-hazard-line", "briefing-passing-casing", "briefing-passing",
+        "briefing-selected-area", "briefing-selected-point",
     ]
-    /// Briefing layers drawn in the SVS only: TFR / UAS volumes (§6.2).
-    static let briefingSvsOnlyLayerIds = ["briefing-volume-agl", "briefing-volume-msl"]
+    /// Briefing layers drawn in the SVS only: TFR / UAS volumes (§6.2) and the selected volume.
+    static let briefingSvsOnlyLayerIds = [
+        "briefing-volume-agl", "briefing-volume-msl", "briefing-volume-selected-agl", "briefing-volume-selected-msl",
+    ]
     static let svsBuildingsSkylineLayerId = "svs-buildings-skyline"
     static let svsBuildingsMidriseLayerId = "svs-buildings-midrise"
 
@@ -1719,6 +1726,67 @@ enum EarthStyleBuilder {
                     "fill-extrusion-height-datum": "msl",
                     "fill-extrusion-color": severityColor,
                     "fill-extrusion-opacity": 0.32,
+                ],
+            ],
+            // SVS: the selected volume in cyan, drawn over its severity volume.
+            [
+                "id": "briefing-volume-selected-agl",
+                "type": "fill-extrusion",
+                "source": sourceName,
+                "filter": ["all", isArea, ["==", ["get", "volume"], true], ["==", ["get", "datum"], "agl"],
+                           ["==", ["get", "selected"], true]],
+                "layout": ["visibility": "none"],
+                "paint": [
+                    "fill-extrusion-translucent": true,
+                    "fill-extrusion-base": ["get", "base_m"],
+                    "fill-extrusion-height": ["get", "top_m"],
+                    "fill-extrusion-base-datum": "agl",
+                    "fill-extrusion-height-datum": "agl",
+                    "fill-extrusion-color": AvionicsColorSystem.commanded.hex,
+                    "fill-extrusion-opacity": 0.45,
+                ],
+            ],
+            [
+                "id": "briefing-volume-selected-msl",
+                "type": "fill-extrusion",
+                "source": sourceName,
+                "filter": ["all", isArea, ["==", ["get", "volume"], true], ["==", ["get", "datum"], "msl"],
+                           ["==", ["get", "selected"], true]],
+                "layout": ["visibility": "none"],
+                "paint": [
+                    "fill-extrusion-translucent": true,
+                    "fill-extrusion-base": ["get", "base_m"],
+                    "fill-extrusion-height": ["get", "top_m"],
+                    "fill-extrusion-base-datum": "msl",
+                    "fill-extrusion-height-datum": "msl",
+                    "fill-extrusion-color": AvionicsColorSystem.commanded.hex,
+                    "fill-extrusion-opacity": 0.45,
+                ],
+            ],
+            // Route segment inside an area during the flight (§5.4): a casing plus a severity line,
+            // drawn over the magenta route so the pilot sees where it applies.
+            [
+                "id": "briefing-passing-casing",
+                "type": "line",
+                "source": sourceName,
+                "filter": ["==", ["get", "kind"], "passing_segment"],
+                "metadata": ["maplibre-rs:terrain-structure": "overlay"],
+                "layout": ["line-join": "round", "line-cap": "round"],
+                "paint": [
+                    "line-color": casing,
+                    "line-width": ["interpolate", ["linear"], ["zoom"], 6.0, 7.0, 12.0, 12.0],
+                ],
+            ],
+            [
+                "id": "briefing-passing",
+                "type": "line",
+                "source": sourceName,
+                "filter": ["==", ["get", "kind"], "passing_segment"],
+                "metadata": ["maplibre-rs:terrain-structure": "overlay"],
+                "layout": ["line-join": "round", "line-cap": "round"],
+                "paint": [
+                    "line-color": severityColor,
+                    "line-width": ["interpolate", ["linear"], ["zoom"], 6.0, 4.0, 12.0, 7.0],
                 ],
             ],
             // Selected item (panel): a bright cyan outline on top of its area.

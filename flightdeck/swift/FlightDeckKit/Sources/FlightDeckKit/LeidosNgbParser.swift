@@ -909,6 +909,24 @@ public enum BriefingGeoJsonBuilder {
             ], itemId: item.id)))
         }
 
+        // Where the route passes an area (§5.4): earliest → latest passing position, as a line.
+        // Only for the selected item: Leidos rounds the positions to whole arc-minutes, so the
+        // segments sit beside the route, and drawn for every area they bury it (seen on device).
+        for item in visible where item.id == selectedItemId {
+            guard let p = item.passing,
+                  let lat1 = p.earliestLatitudeDeg, let lon1 = p.earliestLongitudeDeg,
+                  let lat2 = p.latestLatitudeDeg, let lon2 = p.latestLongitudeDeg else { continue }
+            features.append([
+                "type": "Feature",
+                "geometry": ["type": "LineString", "coordinates": [[lon1, lat1], [lon2, lat2]]],
+                "properties": mark([
+                    "item_id": item.id,
+                    "kind": "passing_segment",
+                    "severity": item.severity.rawValue,
+                ], itemId: item.id),
+            ])
+        }
+
         // Single points.
         let diamonds = visible.filter { item in
             guard item.geometry?.closedPolygonRingLonLat() == nil else { return false }
@@ -1000,7 +1018,7 @@ public enum BriefingGeoJsonBuilder {
     }
 
     /// `KEWR` and `EWR` are one airport.
-    static func airportKey(_ code: String) -> String {
+    public static func airportKey(_ code: String) -> String {
         let c = code.uppercased()
         return (c.count == 4 && c.hasPrefix("K")) ? String(c.dropFirst()) : c
     }
