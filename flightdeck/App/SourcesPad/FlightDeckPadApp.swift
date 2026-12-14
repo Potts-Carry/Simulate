@@ -502,6 +502,12 @@ struct FlightDeckPadApp: App {
                     try? await Task.sleep(nanoseconds: 8_000_000_000)
                     NotificationCenter.default.post(name: .selectFirstBriefingItem, object: nil)
                 }
+            case "--open-briefing-pdf":
+                Task { @MainActor in
+                    // NGB (~1 s) then the PDF (8–11 s).
+                    try? await Task.sleep(nanoseconds: 16_000_000_000)
+                    NotificationCenter.default.post(name: .openBriefingPdfFirstItem, object: nil)
+                }
             case "--open-credential":
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 1_500_000_000)

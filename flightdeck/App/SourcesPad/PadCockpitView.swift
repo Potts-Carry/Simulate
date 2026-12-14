@@ -39,6 +39,7 @@ struct PadCockpitView: View {
     @State private var briefingFocusGroupId: String?
     @State private var briefingClock = Date()
     @State private var mapFlyRequest: MapFlyRequest?
+    @State private var briefingPdfRequest: BriefingPdfRequest?
 
     /// Conformal HUD is strictly a 1st-person cockpit (`SVS -> FPV`) boresight instrument;
     /// exiting `SVS` or switching to `Chase` never leaves HUD symbology over the map.
@@ -401,6 +402,10 @@ struct PadCockpitView: View {
                     onSoloFilter: { controller.soloBriefingItemFilter($0) },
                     focusGroupId: $briefingFocusGroupId,
                     onSelect: { item in selectBriefingItem(item) },
+                    onOpenPdf: controller.activeBriefing?.pdfData == nil ? nil : { item in
+                        briefingPdfRequest = BriefingPdfRequest(item: item)
+                    },
+                    isPdfLoading: controller.isFetchingBriefingPdf,
                     onClose: {
                         controller.selectBriefingItem(nil)
                         withAnimation(.easeOut(duration: 0.18)) { isBriefingPanelOpen = false }
@@ -513,6 +518,10 @@ struct PadCockpitView: View {
         .onReceive(NotificationCenter.default.publisher(for: .openBriefingPanel)) { _ in
             openBriefingPanel(airport: nil)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .openBriefingPdfFirstItem)) { _ in
+            let item = briefingSummary?.groups.first(where: { !$0.attention.isEmpty })?.attention.first
+            if controller.activeBriefing?.pdfData != nil { briefingPdfRequest = BriefingPdfRequest(item: item) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .selectFirstBriefingItem)) { _ in
             if let item = briefingSummary?.groups.first(where: { !$0.attention.isEmpty })?.attention.first(where: { $0.hasLocation }) {
                 selectBriefingItem(item)
@@ -588,6 +597,11 @@ struct PadCockpitView: View {
             .presentationDetents([.large])
             .pageSheetSizingIfAvailable()
             .presentationDragIndicator(.visible)
+        }
+        .fullScreenCover(item: $briefingPdfRequest) { req in
+            if let data = controller.activeBriefing?.pdfData {
+                PadBriefingPdfViewer(pdfData: data, item: req.item) { briefingPdfRequest = nil }
+            }
         }
         .fullScreenCover(item: $presentedPlateRequest) { req in
             PadProcedurePlateViewerSheet(
@@ -1092,4 +1106,10 @@ private extension View {
             self
         }
     }
+}
+
+/// Which item the briefing PDF viewer should open at (nil = start).
+struct BriefingPdfRequest: Identifiable {
+    let id = UUID()
+    let item: BriefingAttentionItem?
 }

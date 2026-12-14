@@ -164,6 +164,8 @@ extension Notification.Name {
     static let openBriefingPanel = Notification.Name("openBriefingPanel")
     /// Selects the panel's first listed item (launch flag `--select-first-briefing-item`).
     static let selectFirstBriefingItem = Notification.Name("selectFirstBriefingItem")
+    /// Opens the briefing PDF at the first listed item (launch flag `--open-briefing-pdf`).
+    static let openBriefingPdfFirstItem = Notification.Name("openBriefingPdfFirstItem")
 }
 
 private struct ShareFile: Identifiable {
