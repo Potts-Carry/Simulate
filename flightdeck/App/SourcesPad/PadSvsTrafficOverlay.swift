@@ -100,6 +100,8 @@ struct PadTrafficRenderSnapshot {
     let scaleProfile: MapSymbologyScaleProfile
     /// Briefing airport badges drawn in SVS (design-briefing-map §6.2); empty elsewhere.
     var briefingBadges: [BriefingAirportBadge] = []
+    /// Airport (badge key) of the item selected in the briefing panel, ringed in the SVS.
+    var briefingSelectedAirport: String? = nil
 }
 
 /// CoreGraphics traffic & ownship symbology layer hosted directly inside `MTKView`.
@@ -216,6 +218,7 @@ final class PadTrafficOverlayUIView: UIView {
             in: ctx,
             size: size,
             badges: snapshot.briefingBadges,
+            selectedAirport: snapshot.briefingSelectedAirport,
             bodyRadiusM: snapshot.bodyRadiusM,
             cam: cam,
             focalPx: focalPx,
@@ -1354,6 +1357,7 @@ final class PadTrafficOverlayUIView: UIView {
         in ctx: CGContext,
         size: CGSize,
         badges: [BriefingAirportBadge],
+        selectedAirport: String?,
         bodyRadiusM: Double,
         cam: SvsRenderedCamera,
         focalPx: CGFloat,
@@ -1403,6 +1407,14 @@ final class PadTrafficOverlayUIView: UIView {
                 ctx.fillEllipse(in: dot)
                 ctx.strokeEllipse(in: dot)
                 continue
+            }
+            if let selectedAirport, BriefingGeoJsonBuilder.airportKey(item.badge.airport) == selectedAirport {
+                // Selection ring around the tag (screen space, so it never lies on the terrain).
+                let r: CGFloat = item.dist <= tagRangeM ? 26 : 12
+                let center = CGPoint(x: item.pt.x, y: item.pt.y - (item.dist <= tagRangeM ? 18 : 0))
+                ctx.setStrokeColor(UIColor(PadTheme.commanded).cgColor)
+                ctx.setLineWidth(3)
+                ctx.strokeEllipse(in: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r))
             }
             let near = item.dist <= fullRangeM
             Self.drawBriefingTag(

@@ -175,3 +175,25 @@ struct BriefingVolumeTests {
         #expect(json.contains("\"volume\":true") && json.contains("\"datum\":\"agl\""))
     }
 }
+
+@Suite("Briefing passing segments")
+struct BriefingPassingSegmentTests {
+    @Test("The selected area emits its route segment; others do not")
+    func segment() throws {
+        let item = BriefingAttentionItem(
+            id: "!TEB 11/133", category: .notam, severity: .caution, code: "TEB", title: "", summary: "",
+            geometry: .circle(centerLatitudeDeg: 40.7, centerLongitudeDeg: -74.2, radiusNm: 5),
+            notamKeyword: "AIRSPACE",
+            passing: BriefingPassing(
+                earliest: Date(timeIntervalSince1970: 0), latest: Date(timeIntervalSince1970: 300),
+                earliestLatitudeDeg: 40.7, earliestLongitudeDeg: -74.17,
+                latestLatitudeDeg: 40.67, latestLongitudeDeg: -74.33
+            )
+        )
+        let none = BriefingGeoJsonBuilder.buildGeoJson(items: [item], visibleGroups: Set(BriefingFilterGroup.allCases))
+        #expect(!none.contains("\"passing_segment\""))
+        let json = BriefingGeoJsonBuilder.buildGeoJson(
+            items: [item], visibleGroups: Set(BriefingFilterGroup.allCases), selectedItemId: item.id)
+        #expect(json.contains("\"passing_segment\"") && json.contains("\"LineString\""))
+    }
+}

@@ -854,6 +854,7 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var cachedAirportLabels: [PadMapLabelAnchor] = []
         private var cachedSvsBadges: [BriefingAirportBadge] = []
         private var cachedSvsBadgeRevision: UInt64 = .max
+        private var cachedSvsSelectedAirport: String?
         private var lastRunwayFetchLat: Double = .nan
         private var lastRunwayFetchLon: Double = .nan
         private var lastAeroNavFetchLat: Double = .nan
@@ -2544,7 +2545,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                                 vtfApproachRay: showWaypoints ? vtfRay : nil,
                                 rubberBandPreview: showWaypoints ? currentLegPreview : nil,
                                 scaleProfile: currentSymbologyProfile,
-                                briefingBadges: svsBriefingBadges
+                                briefingBadges: svsBriefingBadges,
+                                briefingSelectedAirport: svsBriefingBadges.isEmpty ? nil : cachedSvsSelectedAirport
                             )
                             #if FLIGHTDECK_PERF_TRACE
                             let tOverlayStart = CACurrentMediaTime()
@@ -4848,6 +4850,9 @@ struct MaplibreMetalView: UIViewRepresentable {
             let rev = controller.briefingOverlayRevision
             if rev != cachedSvsBadgeRevision {
                 cachedSvsBadgeRevision = rev
+                cachedSvsSelectedAirport = controller.briefingSelectedItemId.flatMap { id in
+                    controller.activeBriefing?.attentionItems.first { $0.id == id }
+                }.map { BriefingGeoJsonBuilder.airportKey($0.code) }
                 if controller.primaryBody == .earth, controller.briefingOverlayVisible,
                    let bundle = controller.activeBriefing {
                     cachedSvsBadges = BriefingGeoJsonBuilder.airportBadges(

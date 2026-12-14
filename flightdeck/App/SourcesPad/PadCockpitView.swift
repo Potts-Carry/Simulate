@@ -523,7 +523,9 @@ struct PadCockpitView: View {
             if controller.activeBriefing?.pdfData != nil { briefingPdfRequest = BriefingPdfRequest(item: item) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .selectFirstBriefingItem)) { _ in
-            if let item = briefingSummary?.groups.first(where: { !$0.attention.isEmpty })?.attention.first(where: { $0.hasLocation }) {
+            let listed = briefingSummary?.groups.first(where: { !$0.attention.isEmpty })?.attention ?? []
+            // Prefer an item with a route passing, so a device check shows the passing segment too.
+            if let item = listed.first(where: { $0.passing != nil }) ?? listed.first(where: { $0.hasLocation }) {
                 selectBriefingItem(item)
             }
         }

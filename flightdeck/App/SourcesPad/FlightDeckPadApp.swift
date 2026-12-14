@@ -516,6 +516,13 @@ struct FlightDeckPadApp: App {
             case "--svs":
                 primaryMode = .svs
                 svsSubMode = .fpv
+            case "--svs-chase-down":
+                // Device check for SVS volumes: chase view, far back, looking down (no auto-return).
+                primaryMode = .svs
+                svsSubMode = .chase
+                svsLookOffset.automaticReturn = false
+                svsLookOffset.chaseDistanceMeters = 900
+                svsLookOffset.dragLook(dx: 0, dy: 160)
             case "--demo-gnss-imu-bank":
                 controller.seedGarminGnssPlusOwnImuDemo(
                     rollDeg: 18.0,
