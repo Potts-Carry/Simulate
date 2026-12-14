@@ -98,6 +98,8 @@ struct PadTrafficRenderSnapshot {
     let vtfApproachRay: PadVtfApproachRay?
     let rubberBandPreview: PadRubberBandPreview?
     let scaleProfile: MapSymbologyScaleProfile
+    /// Briefing airport badges drawn in SVS (design-briefing-map §6.2); empty elsewhere.
+    var briefingBadges: [BriefingAirportBadge] = []
 }
 
 /// CoreGraphics traffic & ownship symbology layer hosted directly inside `MTKView`.
@@ -206,6 +208,15 @@ final class PadTrafficOverlayUIView: UIView {
             in: ctx,
             size: size,
             snapshot: snapshot,
+            cam: cam,
+            focalPx: focalPx,
+            center: center
+        )
+        drawSvsBriefingBadges(
+            in: ctx,
+            size: size,
+            badges: snapshot.briefingBadges,
+            bodyRadiusM: snapshot.bodyRadiusM,
             cam: cam,
             focalPx: focalPx,
             center: center
@@ -1334,6 +1345,139 @@ final class PadTrafficOverlayUIView: UIView {
                 placedLabelRects.append(rect)
             }
         }
+    }
+
+    /// Briefing badges standing over airports in the SVS: a full tag with the count (and the worst
+    /// item's line when close), a smaller tag farther out, a colour dot beyond. Drawn here and not
+    /// by the map renderer, whose SVS symbol distance limit (12 km) would hide most airports.
+    private func drawSvsBriefingBadges(
+        in ctx: CGContext,
+        size: CGSize,
+        badges: [BriefingAirportBadge],
+        bodyRadiusM: Double,
+        cam: SvsRenderedCamera,
+        focalPx: CGFloat,
+        center: CGPoint
+    ) {
+        guard !badges.isEmpty else { return }
+        let bodyR = max(bodyRadiusM, 1_000.0)
+        let cosOwn = max(cos(cam.ownLat * .pi / 180.0), 0.1)
+        let groundAltM = cam.ownDemM ?? 0.0
+        let fullRangeM: Float = 15_000
+        let tagRangeM: Float = 90_000
+        let dotRangeM: Float = 180_000
+
+        var placed: [(badge: BriefingAirportBadge, pt: CGPoint, dist: Float)] = []
+        for badge in badges {
+            let dNorth = (badge.latitudeDeg - cam.ownLat) * (.pi / 180.0) * bodyR
+            let dEast = (badge.longitudeDeg - cam.ownLon) * (.pi / 180.0) * bodyR * cosOwn
+            // The tag stands 60 m above the airport so it clears the runway labels.
+            let enu = SIMD3<Float>(Float(dEast), Float(dNorth), Float(groundAltM + 60.0 - cam.ownAltM))
+                - cam.eyeOffsetFromOwnEnu
+            let dist = (enu.x * enu.x + enu.y * enu.y).squareRoot()
+            guard dist <= dotRangeM,
+                  let pt = Self.projectEnuToScreen(
+                      enu: enu,
+                      eyeRot: cam.eyeRot,
+                      focalPx: focalPx,
+                      center: center,
+                      viewport: size,
+                      minFwdMeters: 60.0,
+                      clampMargin: -40.0
+                  ) else { continue }
+            placed.append((badge, pt, dist))
+        }
+        // Far first, so nearer and worse tags end on top.
+        placed.sort { a, b in
+            if a.badge.severity != b.badge.severity { return a.badge.severity > b.badge.severity }
+            return a.dist > b.dist
+        }
+        for item in placed {
+            let color = Self.briefingColor(item.badge.severity)
+            if item.dist > tagRangeM {
+                ctx.setFillColor(color.cgColor)
+                ctx.setStrokeColor(UIColor(PadTheme.background).cgColor)
+                ctx.setLineWidth(1.5)
+                let r: CGFloat = 4.5
+                let dot = CGRect(x: item.pt.x - r, y: item.pt.y - r, width: 2 * r, height: 2 * r)
+                ctx.fillEllipse(in: dot)
+                ctx.strokeEllipse(in: dot)
+                continue
+            }
+            let near = item.dist <= fullRangeM
+            Self.drawBriefingTag(
+                in: ctx,
+                badge: item.badge,
+                tip: item.pt,
+                scale: near ? 1.0 : 0.78,
+                color: color,
+                showLabel: near || item.badge.severity == .warning
+            )
+        }
+    }
+
+    static func briefingColor(_ severity: BriefingSeverity) -> UIColor {
+        switch severity {
+        case .warning: UIColor(PadTheme.warning)
+        case .caution: UIColor(PadTheme.caution)
+        default: UIColor(red: 0.55, green: 0.60, blue: 0.68, alpha: 1)
+        }
+    }
+
+    /// The same tag as the 2D map's `brief` sprite: count on the severity colour, pointer to the airport.
+    static func drawBriefingTag(
+        in ctx: CGContext,
+        badge: BriefingAirportBadge,
+        tip: CGPoint,
+        scale k: CGFloat,
+        color: UIColor,
+        showLabel: Bool
+    ) {
+        let text = badge.count > 99 ? "99+" : "\(badge.count)"
+        let font = UIFont.monospacedDigitSystemFont(ofSize: 15 * k, weight: .heavy)
+        let ink: UIColor = badge.severity == .warning ? .white : UIColor(red: 0.04, green: 0.05, blue: 0.07, alpha: 1)
+        let textSize = (text as NSString).size(withAttributes: [.font: font])
+        let bodyH = 26 * k
+        let bodyW = max(bodyH, textSize.width + 14 * k)
+        let pointer = 6 * k
+        let body = CGRect(x: tip.x - bodyW / 2, y: tip.y - pointer - bodyH, width: bodyW, height: bodyH)
+        let path = UIBezierPath(roundedRect: body, cornerRadius: bodyH / 2)
+        path.move(to: CGPoint(x: tip.x - pointer, y: body.maxY - 0.5))
+        path.addLine(to: tip)
+        path.addLine(to: CGPoint(x: tip.x + pointer, y: body.maxY - 0.5))
+        path.close()
+
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: 1.2), blur: 3, color: UIColor.black.withAlphaComponent(0.7).cgColor)
+        color.setFill()
+        path.fill()
+        ctx.restoreGState()
+        path.lineWidth = badge.hasDdntm ? 3.2 * k : 2.0 * k
+        path.lineJoinStyle = .round
+        (badge.hasDdntm ? UIColor(red: 0.62, green: 0.08, blue: 0.07, alpha: 1)
+            : UIColor(red: 0.04, green: 0.05, blue: 0.07, alpha: 0.95)).setStroke()
+        path.stroke()
+        (text as NSString).draw(
+            at: CGPoint(x: body.midX - textSize.width / 2, y: body.midY - textSize.height / 2),
+            withAttributes: [.font: font, .foregroundColor: ink]
+        )
+
+        guard showLabel, let label = badge.label else { return }
+        let labelFont = UIFont.systemFont(ofSize: 13 * k, weight: .bold)
+        let labelColor: UIColor = switch badge.severity {
+        case .warning: UIColor(red: 1.0, green: 0.54, blue: 0.50, alpha: 1)
+        case .caution: UIColor(red: 1.0, green: 0.78, blue: 0.34, alpha: 1)
+        default: UIColor(red: 0.84, green: 0.86, blue: 0.89, alpha: 1)
+        }
+        let labelSize = (label as NSString).size(withAttributes: [.font: labelFont])
+        let origin = CGPoint(x: body.maxX + 6 * k, y: body.midY - labelSize.height / 2)
+        let halo: [NSAttributedString.Key: Any] = [
+            .font: labelFont,
+            .strokeColor: UIColor(PadTheme.background),
+            .strokeWidth: 8.0,
+        ]
+        (label as NSString).draw(at: origin, withAttributes: halo)
+        (label as NSString).draw(at: origin, withAttributes: [.font: labelFont, .foregroundColor: labelColor])
     }
 
     private func labelCollisionRect(

@@ -696,46 +696,20 @@ public enum BriefingGeoJsonBuilder {
             ))
         }
 
-        // Airport badges: NOTAMs grouped by location.
-        var airports: [String: [BriefingAttentionItem]] = [:]
-        var airportOrder: [String] = []
-        var diamonds: [BriefingAttentionItem] = []
-        for item in visible where item.geometry?.closedPolygonRingLonLat() == nil
-            && item.latitudeDeg != nil && item.longitudeDeg != nil {
-            switch item.category {
-            case .notam, .closedUnsafeNotam, .unclassified:
-                if isSinglePoint(item) {
-                    diamonds.append(item)
-                } else {
-                    let key = airportKey(item.code)
-                    if airports[key] == nil { airportOrder.append(key) }
-                    airports[key, default: []].append(item)
-                }
-            case .pirep, .weatherAdvisory, .tfr:
-                diamonds.append(item)
-            case .metar, .taf:
-                break
-            }
-        }
-        for key in airportOrder {
-            guard let group = airports[key],
-                  let worst = group.min(by: { $0.severity < $1.severity }),
-                  let lat = worst.latitudeDeg, let lon = worst.longitudeDeg else { continue }
-            let ddntm = group.contains { $0.sections.contains("ddntm") }
+        // Airport badges.
+        for badge in airportBadges(from: visible) {
             var props: [String: Any] = [
-                "item_id": worst.id,
+                "item_id": badge.itemId,
                 "kind": "airport_badge",
                 "hazard_group": "notam",
-                "airport": worst.code,
-                "severity": worst.severity.rawValue,
-                "count": group.count,
-                "badge_id": "\(worst.severity.rawValue)|\(group.count)|\(ddntm ? 1 : 0)",
-                "sort": sortRank(worst.severity),
+                "airport": badge.airport,
+                "severity": badge.severity.rawValue,
+                "count": badge.count,
+                "badge_id": badge.spriteId,
+                "sort": sortRank(badge.severity),
             ]
-            if worst.severity <= .caution {
-                props["label"] = headline(worst)
-            }
-            features.append(feature(lon: lon, lat: lat, ring: nil, props: props))
+            if let label = badge.label { props["label"] = label }
+            features.append(feature(lon: badge.longitudeDeg, lat: badge.latitudeDeg, ring: nil, props: props))
         }
 
         // METAR flight-category rings.
@@ -753,6 +727,14 @@ public enum BriefingGeoJsonBuilder {
         }
 
         // Single points.
+        let diamonds = visible.filter { item in
+            guard item.geometry?.closedPolygonRingLonLat() == nil else { return false }
+            switch item.category {
+            case .notam, .closedUnsafeNotam, .unclassified: return isSinglePoint(item)
+            case .pirep, .weatherAdvisory, .tfr: return true
+            case .metar, .taf: return false
+            }
+        }
         for item in diamonds {
             guard let lat = item.latitudeDeg, let lon = item.longitudeDeg else { continue }
             features.append(feature(lon: lon, lat: lat, ring: nil, props: [
@@ -772,6 +754,45 @@ public enum BriefingGeoJsonBuilder {
             return emptyFeatureCollection
         }
         return str
+    }
+
+    /// Airport badges for the visible briefing items (2D map and SVS overlay share them).
+    public static func airportBadges(
+        items: [BriefingAttentionItem],
+        visibleGroups: Set<BriefingFilterGroup>
+    ) -> [BriefingAirportBadge] {
+        airportBadges(from: items.filter { visibleGroups.contains($0.category.filterGroup) && $0.severity != .info })
+    }
+
+    static func airportBadges(from visible: [BriefingAttentionItem]) -> [BriefingAirportBadge] {
+        var airports: [String: [BriefingAttentionItem]] = [:]
+        var order: [String] = []
+        for item in visible where item.geometry?.closedPolygonRingLonLat() == nil
+            && item.latitudeDeg != nil && item.longitudeDeg != nil && !isSinglePoint(item) {
+            switch item.category {
+            case .notam, .closedUnsafeNotam, .unclassified:
+                let key = airportKey(item.code)
+                if airports[key] == nil { order.append(key) }
+                airports[key, default: []].append(item)
+            default:
+                break
+            }
+        }
+        return order.compactMap { key in
+            guard let group = airports[key],
+                  let worst = group.min(by: { $0.severity < $1.severity }),
+                  let lat = worst.latitudeDeg, let lon = worst.longitudeDeg else { return nil }
+            return BriefingAirportBadge(
+                airport: worst.code,
+                itemId: worst.id,
+                latitudeDeg: lat,
+                longitudeDeg: lon,
+                severity: worst.severity,
+                count: group.count,
+                hasDdntm: group.contains { $0.sections.contains("ddntm") },
+                label: worst.severity <= .caution ? headline(worst) : nil
+            )
+        }
     }
 
     /// Obstacles and NAVAIDs are drawn as small diamonds, not counted in the airport badge.
@@ -835,4 +856,21 @@ public enum BriefingGeoJsonBuilder {
         }
         return ["type": "Feature", "geometry": geometry, "properties": props]
     }
+}
+
+/// One airport's briefing badge: how many NOTAMs need attention there and how bad the worst is.
+public struct BriefingAirportBadge: Equatable, Sendable {
+    public let airport: String
+    /// The worst item, for selection.
+    public let itemId: String
+    public let latitudeDeg: Double
+    public let longitudeDeg: Double
+    public let severity: BriefingSeverity
+    public let count: Int
+    public let hasDdntm: Bool
+    /// The worst item as a short readable line (warning / caution only).
+    public let label: String?
+
+    /// Sprite id in the `brief` namespace: `<severity>|<count>|<ddntm 0/1>`.
+    public var spriteId: String { "\(severity.rawValue)|\(count)|\(hasDdntm ? 1 : 0)" }
 }

@@ -40,6 +40,9 @@ enum EarthStyleBuilder {
     static let svsBuildingsSourceId = "svs_buildings"
     /// GeoJSON source carrying `BriefingGeoJsonBuilder` output (Leidos briefing hazards).
     static let briefingHazardsSourceId = "briefing_hazards"
+    /// Briefing layers drawn on the 2D map only: diamonds and METAR rings clutter the SVS, and the
+    /// SVS draws airport badges in its own overlay (`PadSvsTrafficOverlay`).
+    static let briefingMapOnlyLayerIds = ["briefing-hazard-diamond", "briefing-metar-ring", "briefing-airport-badge"]
     static let svsBuildingsSkylineLayerId = "svs-buildings-skyline"
     static let svsBuildingsMidriseLayerId = "svs-buildings-midrise"
 
