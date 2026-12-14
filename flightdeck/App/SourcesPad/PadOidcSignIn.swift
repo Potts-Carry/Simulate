@@ -9,14 +9,16 @@ import UIKit
 struct PadOidcAccountSection: View {
     let settings: OidcSettings
     let oidc: OidcSession
+    var showsDeviceCredentialNote = true
     @State private var signedIn: Bool
     @State private var working = false
     @State private var message: String?
     @State private var signIn = AuthgateWebSignIn()
 
-    init(settings: OidcSettings, oidc: OidcSession) {
+    init(settings: OidcSettings, oidc: OidcSession, showsDeviceCredentialNote: Bool = true) {
         self.settings = settings
         self.oidc = oidc
+        self.showsDeviceCredentialNote = showsDeviceCredentialNote
         _signedIn = State(initialValue: oidc.isSignedIn)
     }
 
@@ -58,7 +60,14 @@ struct PadOidcAccountSection: View {
         } header: {
             Text("Account")
         } footer: {
-            Text("Briefings use your account once you sign in. The device credential below is the older method and keeps working until then.")
+            Text(showsDeviceCredentialNote
+                ? "Briefings use your account once you sign in. The device credential below is the older method and keeps working until then."
+                : "Briefings use your account. Sign in with the passkey saved in your iCloud Keychain.")
+        }
+        // The session can end on its own (refresh token expired or revoked): re-read it.
+        .onAppear { signedIn = oidc.isSignedIn }
+        .onReceive(NotificationCenter.default.publisher(for: .briefingSignInRequired)) { _ in
+            signedIn = oidc.isSignedIn
         }
     }
 }

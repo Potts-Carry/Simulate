@@ -17,71 +17,20 @@ struct PadBriefingCredentialSheet: View {
     @State private var message: String?
     @State private var isError = false
     @State private var pasted = ""
+    private let store = BriefingSettingsStore()
 
     var body: some View {
         NavigationStack {
             Form {
-                if let oidcSettings = BriefingSettingsStore().oidcSettings(),
-                   let oidc = BriefingSettingsStore().oidcSession {
-                    PadOidcAccountSection(settings: oidcSettings, oidc: oidc)
+                if let oidcSettings = store.oidcSettings(), let oidc = store.oidcSession {
+                    PadOidcAccountSection(settings: oidcSettings, oidc: oidc,
+                                          showsDeviceCredentialNote: store.deviceCredentialsEnabled)
                 }
-                Section("Status") {
-                    statusRow
-                }
-
-                Section {
-                    TextField("Label", text: $label)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Button {
-                        requestCredential()
-                    } label: {
-                        Label("Request credential", systemImage: "square.and.arrow.up")
-                    }
-                } header: {
-                    Text("1 · Request")
-                } footer: {
-                    Text("Creates a request file with this iPad's public key and the label, then opens the share sheet. AirDrop it to the operator. Nothing secret is in it.")
-                }
-
-                Section {
-                    TextField("Paste credential", text: $pasted, axis: .vertical)
-                        .lineLimit(2...4)
-                        .font(.system(.footnote, design: .monospaced))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Button {
-                        install(pasted)
-                    } label: {
-                        Label("Install pasted credential", systemImage: "checkmark.seal")
-                    }
-                    .disabled(pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                } header: {
-                    Text("2 · Install")
-                } footer: {
-                    Text("Usually you just open the .fdcred file the operator sends back; it installs here. Pasting is the fallback.")
-                }
-
-                if let message {
-                    Section {
-                        Text(message)
-                            .foregroundStyle(isError ? PadTheme.warning : PadTheme.active)
-                    }
-                }
-
-                if status != nil {
-                    Section {
-                        Button(role: .destructive) {
-                            DeviceCredentialManager().removeCredential()
-                            refresh()
-                            show("Credential removed from this iPad.", error: false)
-                        } label: {
-                            Label("Remove credential", systemImage: "trash")
-                        }
-                    }
+                if store.deviceCredentialsEnabled {
+                    deviceCredentialSections
                 }
             }
-            .navigationTitle("Briefing credential")
+            .navigationTitle(store.deviceCredentialsEnabled ? "Briefing credential" : "Account")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -93,6 +42,67 @@ struct PadBriefingCredentialSheet: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .briefingCredentialInstalled)) { _ in
                 refresh()
+            }
+        }
+    }
+
+    /// The aerocred device-credential flow (request file, install, remove); hidden when passkey
+    /// sign-in is the only way in.
+    @ViewBuilder
+    private var deviceCredentialSections: some View {
+        Section("Status") {
+            statusRow
+        }
+
+        Section {
+            TextField("Label", text: $label)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button {
+                requestCredential()
+            } label: {
+                Label("Request credential", systemImage: "square.and.arrow.up")
+            }
+        } header: {
+            Text("1 · Request")
+        } footer: {
+            Text("Creates a request file with this iPad's public key and the label, then opens the share sheet. AirDrop it to the operator. Nothing secret is in it.")
+        }
+
+        Section {
+            TextField("Paste credential", text: $pasted, axis: .vertical)
+                .lineLimit(2...4)
+                .font(.system(.footnote, design: .monospaced))
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button {
+                install(pasted)
+            } label: {
+                Label("Install pasted credential", systemImage: "checkmark.seal")
+            }
+            .disabled(pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        } header: {
+            Text("2 · Install")
+        } footer: {
+            Text("Usually you just open the .fdcred file the operator sends back; it installs here. Pasting is the fallback.")
+        }
+
+        if let message {
+            Section {
+                Text(message)
+                    .foregroundStyle(isError ? PadTheme.warning : PadTheme.active)
+            }
+        }
+
+        if status != nil {
+            Section {
+                Button(role: .destructive) {
+                    DeviceCredentialManager().removeCredential()
+                    refresh()
+                    show("Credential removed from this iPad.", error: false)
+                } label: {
+                    Label("Remove credential", systemImage: "trash")
+                }
             }
         }
     }

@@ -243,10 +243,19 @@ extension FlightDeckController {
             if case .pilotVendorNotAuthorized = err {
                 briefingNeedsLeidosVendorAuth = true
             }
+            if err == .signInRequired {
+                NotificationCenter.default.post(name: .briefingSignInRequired, object: nil)
+            }
             briefingErrorMessage = err.localizedDescription
             return nil
         } catch {
             guard generation == briefingFetchGeneration else { return nil }
+            if let oidc = error as? OidcError, oidc == .notSignedIn {
+                // The refresh token died (expired or revoked): sign in again.
+                briefingErrorMessage = BriefingClientError.signInRequired.localizedDescription
+                NotificationCenter.default.post(name: .briefingSignInRequired, object: nil)
+                return nil
+            }
             briefingErrorMessage = error.localizedDescription
             return nil
         }
@@ -385,4 +394,9 @@ extension FlightDeckController {
             .uppercased()
             .replacingOccurrences(of: " ", with: "")
     }
+}
+
+public extension Notification.Name {
+    /// A briefing needs a passkey sign-in first (none yet, or the session expired).
+    static let briefingSignInRequired = Notification.Name("briefingSignInRequired")
 }
