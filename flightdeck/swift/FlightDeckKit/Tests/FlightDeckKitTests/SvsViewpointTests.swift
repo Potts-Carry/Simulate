@@ -25,3 +25,40 @@ struct SvsViewpointTests {
         #expect(a.displayRounded == b.displayRounded)
     }
 }
+
+@Suite("SVS departure viewpoint")
+struct SvsDepartureViewpointTests {
+    private static func wp(_ ident: String, _ lat: Double, _ lon: Double) -> FlightPlanWaypoint {
+        FlightPlanWaypoint(ident: ident, kind: .airport, name: ident, latitudeDeg: lat, longitudeDeg: lon)
+    }
+
+    @Test("Stands over the departure airport facing the first leg")
+    func departureFacesFirstLeg() throws {
+        // KEWR -> N51 (Solberg) is a south-westerly leg.
+        let vp = try #require(SvsDepartureViewpoint.make(waypoints: [
+            Self.wp("KEWR", 40.6925, -74.1687), Self.wp("N51", 40.5832, -74.7365),
+        ]))
+        #expect(vp.ident == "KEWR")
+        #expect(vp.latitudeDeg == 40.6925)
+        #expect(vp.courseDeg > 250 && vp.courseDeg < 260)
+        #expect(SvsViewpoint(latitudeDeg: vp.latitudeDeg, longitudeDeg: vp.longitudeDeg,
+                             headingDeg: vp.courseDeg, source: .departure(ident: vp.ident))
+            .fallbackLabel?.hasPrefix("View: departure KEWR 25") == true)
+    }
+
+    @Test("A point next to the airport does not set the course")
+    func skipsNearbyPoint() throws {
+        let vp = try #require(SvsDepartureViewpoint.make(waypoints: [
+            Self.wp("KEWR", 40.6925, -74.1687),
+            Self.wp("RW22R", 40.6930, -74.1690),
+            Self.wp("KTEB", 40.8501, -74.0608),
+        ]))
+        #expect(vp.courseDeg > 20 && vp.courseDeg < 35)
+    }
+
+    @Test("No flight plan, no departure view")
+    func needsTwoPoints() {
+        #expect(SvsDepartureViewpoint.make(waypoints: []) == nil)
+        #expect(SvsDepartureViewpoint.make(waypoints: [Self.wp("KEWR", 40.69, -74.17)]) == nil)
+    }
+}

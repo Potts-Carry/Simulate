@@ -2687,10 +2687,17 @@ struct MaplibreMetalView: UIViewRepresentable {
             elapsedSec: Double
         ) -> (texture: UnsafeRawPointer?, camera: SvsRenderedCamera, updatedFrame: FlightDeckFrame?) {
             let curOrbSvs = activeOrbit
-            let ownLat = ownship?.latitudeDeg ?? curOrbSvs.latitude
-            let ownLon = ownship?.longitudeDeg ?? curOrbSvs.longitude
+            // Without an ownship position, stand over the departure airport facing the first
+            // leg (design-briefing-map §6.3); the map center is the last resort.
+            let hasOwnPosition = ownship?.latitudeDeg != nil && ownship?.longitudeDeg != nil
+            let departureView = hasOwnPosition
+                ? nil
+                : SvsDepartureViewpoint.make(waypoints: parent.controller.flightPlanWaypoints)
+            let ownLat = ownship?.latitudeDeg ?? departureView?.latitudeDeg ?? curOrbSvs.latitude
+            let ownLon = ownship?.longitudeDeg ?? departureView?.longitudeDeg ?? curOrbSvs.longitude
             let rawAltM = max(ownship?.altitudeMslM ?? 280.0, 12.0)
-            let baseHeadingDeg = ownship?.trueHeadingDeg ?? ownship?.groundTrackTrueDeg ?? curOrbSvs.bearingDeg
+            let baseHeadingDeg = departureView?.courseDeg
+                ?? ownship?.trueHeadingDeg ?? ownship?.groundTrackTrueDeg ?? curOrbSvs.bearingDeg
 
             let ownDemM: Double? = {
                 if let cachedOwnDemM { return cachedOwnDemM }
@@ -2746,8 +2753,10 @@ struct MaplibreMetalView: UIViewRepresentable {
 
             let viewSource: SvsViewpoint.Source = if ownship?.gnssValid == true {
                 .gnss
-            } else if ownship?.latitudeDeg != nil, ownship?.longitudeDeg != nil {
+            } else if hasOwnPosition {
                 .staleOwnship
+            } else if let departureView {
+                .departure(ident: departureView.ident)
             } else {
                 .mapCenter
             }

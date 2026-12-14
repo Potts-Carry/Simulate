@@ -763,7 +763,10 @@ public struct SvsViewpoint: Equatable, Sendable {
         case gnss
         /// Last reported ownship position while GNSS is not valid.
         case staleOwnship
-        /// No ownship position at all: the camera sits at the 2D map center.
+        /// No ownship position, but a flight plan: the camera sits over the departure airport,
+        /// facing the first leg.
+        case departure(ident: String)
+        /// No ownship position and no flight plan: the camera sits at the 2D map center.
         case mapCenter
     }
 
@@ -805,8 +808,48 @@ public struct SvsViewpoint: Equatable, Sendable {
             return nil
         case .staleOwnship:
             return "View: last position \(coordinateText) \(hdg) · no GNSS"
+        case .departure(let ident):
+            return "View: departure \(ident) \(hdg) · no GNSS"
         case .mapCenter:
             return "View: map center \(coordinateText) \(hdg) · no GNSS"
         }
+    }
+}
+
+/// Where the SVS camera stands when there is no ownship position: over the departure airport,
+/// facing the first leg of the flight plan, which is what a pilot would see before take-off.
+public enum SvsDepartureViewpoint {
+    /// Legs shorter than this (a runway threshold next to its airport) do not define a course.
+    static let minLegMeters = 900.0
+
+    /// `nil` without a flight plan of at least two separated points.
+    public static func make(waypoints: [FlightPlanWaypoint]) -> (latitudeDeg: Double, longitudeDeg: Double, courseDeg: Double, ident: String)? {
+        guard let dep = waypoints.first else { return nil }
+        for next in waypoints.dropFirst()
+        where distanceMeters(dep.latitudeDeg, dep.longitudeDeg, next.latitudeDeg, next.longitudeDeg) >= minLegMeters {
+            return (
+                dep.latitudeDeg,
+                dep.longitudeDeg,
+                initialCourseDeg(dep.latitudeDeg, dep.longitudeDeg, next.latitudeDeg, next.longitudeDeg),
+                dep.ident
+            )
+        }
+        return nil
+    }
+
+    /// Great-circle initial true course, 0..<360.
+    static func initialCourseDeg(_ lat1: Double, _ lon1: Double, _ lat2: Double, _ lon2: Double) -> Double {
+        let p1 = lat1 * .pi / 180, p2 = lat2 * .pi / 180, dl = (lon2 - lon1) * .pi / 180
+        let y = sin(dl) * cos(p2)
+        let x = cos(p1) * sin(p2) - sin(p1) * cos(p2) * cos(dl)
+        let deg = atan2(y, x) * 180 / .pi
+        return (deg + 360).truncatingRemainder(dividingBy: 360)
+    }
+
+    static func distanceMeters(_ lat1: Double, _ lon1: Double, _ lat2: Double, _ lon2: Double) -> Double {
+        let p1 = lat1 * .pi / 180, p2 = lat2 * .pi / 180
+        let dp = p2 - p1, dl = (lon2 - lon1) * .pi / 180
+        let a = sin(dp / 2) * sin(dp / 2) + cos(p1) * cos(p2) * sin(dl / 2) * sin(dl / 2)
+        return 2 * 6_371_000 * asin(min(1, sqrt(a)))
     }
 }
