@@ -2932,8 +2932,8 @@ struct FlightDeckKitTests {
             visibleGroups: Set(BriefingFilterGroup.allCases)
         )
         #expect(geoJson.contains("\"tfr_area\""))
-        #expect(geoJson.contains("\"closed_notam_point\""))
-        #expect(geoJson.contains("\"metar_point\""))
+        #expect(geoJson.contains("\"airport_badge\""))
+        #expect(geoJson.contains("\"metar_ring\""))
 
         // Every feature carries the attention item id it was built from (map selection / tap).
         let collection = try #require(

@@ -40,6 +40,9 @@ enum EarthStyleBuilder {
     static let svsBuildingsSourceId = "svs_buildings"
     /// GeoJSON source carrying `BriefingGeoJsonBuilder` output (Leidos briefing hazards).
     static let briefingHazardsSourceId = "briefing_hazards"
+    /// Briefing layers drawn on the 2D map only: diamonds and METAR rings clutter the SVS, and the
+    /// SVS draws airport badges in its own overlay (`PadSvsTrafficOverlay`).
+    static let briefingMapOnlyLayerIds = ["briefing-hazard-diamond", "briefing-metar-ring", "briefing-airport-badge"]
     static let svsBuildingsSkylineLayerId = "svs-buildings-skyline"
     static let svsBuildingsMidriseLayerId = "svs-buildings-midrise"
 
@@ -1624,24 +1627,23 @@ enum EarthStyleBuilder {
         onPaperChart: Bool
     ) -> [[String: Any]] {
         let casing = AvionicsColorSystem.background.hex
-        // warning red / caution amber / advisory blue (design §3.2; colours to confirm before the demo).
+        // Areas: warning red / caution amber / advisory slate (not the blue of class B labels).
         let severityColor: [Any] = [
             "match", ["get", "severity"],
             "warning", AvionicsColorSystem.warning.hex,
             "caution", AvionicsColorSystem.caution.hex,
-            "#4c9aff",
+            "#8c99ad",
         ]
-        // Conventional flight-category colours for METAR stations; other points use severity.
-        let pointColor: [Any] = [
-            "match", ["coalesce", ["get", "flight_cat"], ""],
+        let flightCategoryColor: [Any] = [
+            "match", ["get", "flight_cat"],
             "VFR", "#2fbf5b",
             "MVFR", "#3b82f6",
             "IFR", "#ef4444",
             "LIFR", "#d946ef",
-            severityColor,
+            "#8c99ad",
         ]
         let isArea: [Any] = ["==", ["geometry-type"], "Polygon"]
-        let isPoint: [Any] = ["==", ["geometry-type"], "Point"]
+        let kindIs: (String) -> [Any] = { ["==", ["get", "kind"], $0] }
         return [
             [
                 "id": "briefing-hazard-fill",
@@ -1650,7 +1652,20 @@ enum EarthStyleBuilder {
                 "filter": isArea,
                 "paint": [
                     "fill-color": severityColor,
-                    "fill-opacity": onPaperChart ? 0.16 : 0.22,
+                    "fill-opacity": onPaperChart ? 0.20 : 0.28,
+                ],
+            ],
+            [
+                "id": "briefing-hazard-line-casing",
+                "type": "line",
+                "source": sourceName,
+                "filter": isArea,
+                "metadata": ["maplibre-rs:terrain-structure": "overlay"],
+                "layout": ["line-join": "round", "line-cap": "round"],
+                "paint": [
+                    "line-color": casing,
+                    "line-width": ["interpolate", ["linear"], ["zoom"], 5.0, 3.6, 11.0, 6.0],
+                    "line-opacity": 0.85,
                 ],
             ],
             [
@@ -1662,42 +1677,76 @@ enum EarthStyleBuilder {
                 "layout": ["line-join": "round", "line-cap": "round"],
                 "paint": [
                     "line-color": severityColor,
-                    "line-width": ["interpolate", ["linear"], ["zoom"], 5.0, 1.2, 11.0, 2.4],
-                    "line-opacity": 0.9,
+                    "line-width": ["interpolate", ["linear"], ["zoom"], 5.0, 2.0, 11.0, 3.6],
+                    "line-opacity": 1.0,
                 ],
             ],
+            // METAR flight category: a coloured ring around the station.
             [
-                "id": "briefing-hazard-point",
+                "id": "briefing-metar-ring",
                 "type": "circle",
                 "source": sourceName,
-                "filter": isPoint,
+                "filter": kindIs("metar_ring"),
+                "minzoom": 6.0,
                 "paint": [
-                    "circle-radius": ["interpolate", ["linear"], ["zoom"], 5.0, 4.0, 11.0, 6.5],
-                    "circle-color": pointColor,
-                    "circle-stroke-width": 1.5,
-                    "circle-stroke-color": casing,
+                    "circle-radius": ["interpolate", ["linear"], ["zoom"], 6.0, 7.0, 11.0, 12.0],
+                    "circle-color": "rgba(0,0,0,0)",
+                    "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 6.0, 2.4, 11.0, 3.4],
+                    "circle-stroke-color": flightCategoryColor,
+                    "circle-pitch-scale": "viewport",
                     "circle-pitch-alignment": "viewport",
                 ],
             ],
+            // Obstacles / NAVAIDs / PIREPs: small diamonds, only when zoomed in.
             [
-                "id": "briefing-hazard-label",
+                "id": "briefing-hazard-diamond",
                 "type": "symbol",
                 "source": sourceName,
-                "filter": isPoint,
-                "minzoom": 6.0,
+                "filter": kindIs("hazard_diamond"),
+                "minzoom": 9.0,
                 "layout": [
-                    "text-field": ["get", "label"],
+                    "icon-image": ["concat", "\(BriefingSpriteProvider.namespace):", ["get", "badge_id"]],
+                    "icon-rotation-alignment": "viewport",
+                    "icon-pitch-alignment": "viewport",
+                    "icon-size": ["interpolate", ["linear"], ["zoom"], 9.0, 0.7, 13.0, 1.0],
+                    "icon-allow-overlap": true,
+                    "symbol-sort-key": ["get", "sort"],
+                ],
+            ],
+            // One badge per airport: count of its NOTAMs on the worst severity's colour, standing
+            // on the airport, above runways and the route; the worst item as a readable line.
+            [
+                "id": "briefing-airport-badge",
+                "type": "symbol",
+                "source": sourceName,
+                "filter": kindIs("airport_badge"),
+                "layout": [
+                    "icon-image": ["concat", "\(BriefingSpriteProvider.namespace):", ["get", "badge_id"]],
+                    "icon-anchor": "bottom",
+                    "icon-rotation-alignment": "viewport",
+                    "icon-pitch-alignment": "viewport",
+                    "icon-size": ["interpolate", ["linear"], ["zoom"], 4.0, 0.72, 8.0, 0.92, 12.0, 1.08],
+                    "icon-allow-overlap": true,
+                    "icon-ignore-placement": true,
+                    "symbol-sort-key": ["get", "sort"],
+                    "text-field": ["coalesce", ["get", "label"], ""],
                     "text-font": ["Noto Sans Bold"],
-                    "text-size": 11.0,
+                    "text-size": ["interpolate", ["linear"], ["zoom"], 6.0, 11.5, 12.0, 13.5],
                     "text-anchor": "left",
-                    "text-offset": [0.9, 0.0],
-                    "text-max-width": 12.0,
+                    "text-offset": [1.5, -1.1],
+                    "text-max-width": 16.0,
                     "text-optional": true,
+                    "text-pitch-alignment": "viewport",
                 ],
                 "paint": [
-                    "text-color": pointColor,
+                    "text-color": [
+                        "match", ["get", "severity"],
+                        "warning", "#ff8a80",
+                        "caution", "#ffc857",
+                        "#d6dbe3",
+                    ],
                     "text-halo-color": casing,
-                    "text-halo-width": 1.8,
+                    "text-halo-width": 2.2,
                 ],
             ],
         ]

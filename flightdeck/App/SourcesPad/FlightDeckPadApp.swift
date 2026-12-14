@@ -472,6 +472,16 @@ struct FlightDeckPadApp: App {
                     scheduleBanner(status)
                     print("[FlightDeckPad] auto-send-fpl packets=\(pkts.count) status=\(status)")
                 }
+            case "--brief":
+                // Fetch a route briefing for the current flight plan once the app is up (device checks).
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    let bundle = await controller.requestCurrentRouteBriefing()
+                    print("[FlightDeckPad] --brief items=\(bundle?.attentionItems.count ?? -1) error=\(controller.briefingErrorMessage ?? "none")")
+                }
+            case "--svs":
+                primaryMode = .svs
+                svsSubMode = .fpv
             case "--demo-gnss-imu-bank":
                 controller.seedGarminGnssPlusOwnImuDemo(
                     rollDeg: 18.0,

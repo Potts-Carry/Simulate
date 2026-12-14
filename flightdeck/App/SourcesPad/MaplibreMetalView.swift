@@ -799,6 +799,8 @@ struct MaplibreMetalView: UIViewRepresentable {
         private weak var trackpadTiltRecognizer: UIPanGestureRecognizer?
         private var lastTrackpadTiltTranslation: CGPoint = .zero
         private var cachedAirportLabels: [PadMapLabelAnchor] = []
+        private var cachedSvsBadges: [BriefingAirportBadge] = []
+        private var cachedSvsBadgeRevision: UInt64 = .max
         private var lastRunwayFetchLat: Double = .nan
         private var lastRunwayFetchLon: Double = .nan
         private var lastAeroNavFetchLat: Double = .nan
@@ -2191,6 +2193,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 #endif
                 switch parent.primaryMode {
                 case .map:
+                    parent.controller.publishSvsViewpoint(nil)
                     if let orb = orbitToRender {
                         syncVfrTerminalVisibility(
                             mapPtr: mapPtr,
@@ -2424,7 +2427,9 @@ struct MaplibreMetalView: UIViewRepresentable {
                             cachedKmlPreviewing = isPreviewing
                             cachedKmlPointCount = kmlCount
                         }
-                        let svsHasVisibleOverlay = (parent.svsSubMode == .chase)
+                        let svsBriefingBadges = parent.primaryMode == .svs ? currentSvsBriefingBadges() : []
+                        let svsHasVisibleOverlay = !svsBriefingBadges.isEmpty
+                            || (parent.svsSubMode == .chase)
                             || (parent.layers.adsbTraffic && !activeFrame.traffic.isEmpty)
                             || (showWaypoints && !cachedOverlayWaypoints.isEmpty)
                             || (showAirports && !cachedAirportLabels.isEmpty)
@@ -2459,7 +2464,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                                 planetaryLabels: isEarth ? [] : Self.planetaryLabels(for: parent.controller.celestialBody),
                                 vtfApproachRay: showWaypoints ? vtfRay : nil,
                                 rubberBandPreview: showWaypoints ? currentLegPreview : nil,
-                                scaleProfile: currentSymbologyProfile
+                                scaleProfile: currentSymbologyProfile,
+                                briefingBadges: svsBriefingBadges
                             )
                             #if FLIGHTDECK_PERF_TRACE
                             let tOverlayStart = CACurrentMediaTime()
@@ -2686,10 +2692,17 @@ struct MaplibreMetalView: UIViewRepresentable {
             elapsedSec: Double
         ) -> (texture: UnsafeRawPointer?, camera: SvsRenderedCamera, updatedFrame: FlightDeckFrame?) {
             let curOrbSvs = activeOrbit
-            let ownLat = ownship?.latitudeDeg ?? curOrbSvs.latitude
-            let ownLon = ownship?.longitudeDeg ?? curOrbSvs.longitude
+            // Without an ownship position, stand over the departure airport facing the first
+            // leg (design-briefing-map §6.3); the map center is the last resort.
+            let hasOwnPosition = ownship?.latitudeDeg != nil && ownship?.longitudeDeg != nil
+            let departureView = hasOwnPosition
+                ? nil
+                : SvsDepartureViewpoint.make(waypoints: parent.controller.flightPlanWaypoints)
+            let ownLat = ownship?.latitudeDeg ?? departureView?.latitudeDeg ?? curOrbSvs.latitude
+            let ownLon = ownship?.longitudeDeg ?? departureView?.longitudeDeg ?? curOrbSvs.longitude
             let rawAltM = max(ownship?.altitudeMslM ?? 280.0, 12.0)
-            let baseHeadingDeg = ownship?.trueHeadingDeg ?? ownship?.groundTrackTrueDeg ?? curOrbSvs.bearingDeg
+            let baseHeadingDeg = departureView?.courseDeg
+                ?? ownship?.trueHeadingDeg ?? ownship?.groundTrackTrueDeg ?? curOrbSvs.bearingDeg
 
             let ownDemM: Double? = {
                 if let cachedOwnDemM { return cachedOwnDemM }
@@ -2735,13 +2748,31 @@ struct MaplibreMetalView: UIViewRepresentable {
                 let fpvFloor = (ownDemM ?? 0.0) + 2.2
                 eyeAltM = max(rawAltM, fpvFloor)
                 viewHeadingDeg = Self.normalizeDegrees(baseHeadingDeg + lookOffset.yawDeg)
-                let aircraftPitch = ownship?.pitchDeg ?? 0
+                let aircraftPitch = hasOwnPosition ? (ownship?.pitchDeg ?? 0) : 0
                 pitchDeg = lookOffset.pitchDeg == 0
                     ? aircraftPitch
                     : min(max(aircraftPitch + lookOffset.pitchDeg, -89.9), 89.9)
-                rollDeg = ownship?.rollDeg ?? 0.0
+                // Without a position the view is synthetic (departure or map center): the device
+                // IMU then measures the iPad on a desk, not an aircraft, so keep the view level.
+                rollDeg = hasOwnPosition ? (ownship?.rollDeg ?? 0.0) : 0.0
                 eyeOffsetFromOwnEnu = SIMD3<Float>(0, 0, Float(eyeAltM - rawAltM))
             }
+
+            let viewSource: SvsViewpoint.Source = if ownship?.gnssValid == true {
+                .gnss
+            } else if hasOwnPosition {
+                .staleOwnship
+            } else if let departureView {
+                .departure(ident: departureView.ident)
+            } else {
+                .mapCenter
+            }
+            parent.controller.publishSvsViewpoint(SvsViewpoint(
+                latitudeDeg: eyeLat,
+                longitudeDeg: eyeLon,
+                headingDeg: viewHeadingDeg,
+                source: viewSource
+            ))
 
             parent.controller.setCameraViewPose(
                 active: true,
@@ -3095,6 +3126,10 @@ struct MaplibreMetalView: UIViewRepresentable {
                 }
                 setLayerVisibility(mapPtr: mapPtr, layerId: "hills", visible: !svsTerrainActive)
                 for id in EarthStyleBuilder.airportSurfaceChartOnlyLayerIds {
+                    setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: !svsTerrainActive)
+                }
+                // design-briefing-map §6.2: SVS shows briefing areas and airport badges only.
+                for id in EarthStyleBuilder.briefingMapOnlyLayerIds {
                     setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: !svsTerrainActive)
                 }
 
@@ -4108,6 +4143,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 }
             }
             CdtiSpriteProvider.register(on: created)
+            BriefingSpriteProvider.register(on: created)
             maplibre_visionos_set_opaque_environment(created, false)
             let boundsW = Double(max(view.bounds.width, 320.0))
             let effectiveRatio = min(max(Double(width) / boundsW, 1.0), 3.0)
@@ -4722,6 +4758,25 @@ struct MaplibreMetalView: UIViewRepresentable {
                 includeLow: bands.includeLow,
                 includeHigh: bands.includeHigh
             )
+        }
+
+        /// Briefing airport badges for the SVS overlay, rebuilt only when the briefing overlay changes.
+        private func currentSvsBriefingBadges() -> [BriefingAirportBadge] {
+            let controller = parent.controller
+            let rev = controller.briefingOverlayRevision
+            if rev != cachedSvsBadgeRevision {
+                cachedSvsBadgeRevision = rev
+                if controller.primaryBody == .earth, controller.briefingOverlayVisible,
+                   let bundle = controller.activeBriefing {
+                    cachedSvsBadges = BriefingGeoJsonBuilder.airportBadges(
+                        items: bundle.attentionItems,
+                        visibleGroups: controller.briefingVisibleCategories
+                    )
+                } else {
+                    cachedSvsBadges = []
+                }
+            }
+            return cachedSvsBadges
         }
 
         /// Pushes Leidos briefing hazards into the `briefing_hazards` source when the controller's

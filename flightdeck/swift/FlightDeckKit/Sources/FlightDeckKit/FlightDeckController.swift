@@ -380,6 +380,8 @@ public final class FlightDeckController {
     public var activeBriefing: LeidosBriefingBundle?
     /// True while a briefing fetch against `leidos-relay` is in flight.
     public var isFetchingBriefing: Bool = false
+    /// Where the SVS camera currently sits (set by the renderer, rounded to the label's precision).
+    public internal(set) var svsViewpoint: SvsViewpoint?
     /// True while the official PDF for `activeBriefing` is still downloading (the map is already drawn).
     public var isFetchingBriefingPdf: Bool = false
     /// Last PDF download error for `activeBriefing`; the structured briefing stays valid.
@@ -762,6 +764,14 @@ public final class FlightDeckController {
 
     /// Synchronizes the exact outside-scene camera pose (`FPV` or `Chase`; `active: false` in `Globe` orbit)
     /// and optional onboard DEM sample (`m` above datum) so HUD horizon, velocity vector, and runway align 1:1.
+    /// Publishes the SVS camera position; only changes at label precision update observers.
+    public func publishSvsViewpoint(_ viewpoint: SvsViewpoint?) {
+        let rounded = viewpoint?.displayRounded
+        if rounded != svsViewpoint {
+            svsViewpoint = rounded
+        }
+    }
+
     public func setCameraViewPose(
         active: Bool,
         latitudeDeg: Double = 0.0,
