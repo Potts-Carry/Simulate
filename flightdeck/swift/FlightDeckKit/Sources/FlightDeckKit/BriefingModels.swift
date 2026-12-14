@@ -434,6 +434,84 @@ public enum BriefingGeometry: Codable, Equatable, Sendable {
     }
 }
 
+/// Vertical extent of a briefing item, in feet. Either bound may be open (nil).
+public struct BriefingAltitudeRange: Codable, Equatable, Sendable {
+    public enum Datum: String, Codable, Sendable {
+        case agl, msl
+    }
+
+    /// Lower bound; 0 means the surface.
+    public let lowerFt: Int?
+    public let upperFt: Int?
+    public let datum: Datum
+    /// When the lower bound is itself a range (a G-AIRMET icing base "FRZLVL 050-090"), its top.
+    public let lowerUpperFt: Int?
+
+    public init(lowerFt: Int?, upperFt: Int?, datum: Datum, lowerUpperFt: Int? = nil) {
+        self.lowerFt = lowerFt
+        self.upperFt = upperFt
+        self.datum = datum
+        self.lowerUpperFt = lowerUpperFt
+    }
+
+    /// `SFC–200 ft AGL`, `5,000–9,000 ft–FL190`, `FL300–FL420`.
+    public var label: String {
+        func ft(_ v: Int) -> String {
+            if v == 0 { return "SFC" }
+            if datum == .msl, v >= 18_000 { return String(format: "FL%03d", v / 100) }
+            return v.formatted(.number.grouping(.automatic)) + " ft"
+        }
+        var lower = lowerFt.map(ft) ?? "?"
+        if let lowerUpperFt, let lowerFt, lowerUpperFt > lowerFt {
+            lower = "\(lower)…\(ft(lowerUpperFt))"
+        }
+        let upper = upperFt.map(ft) ?? "?"
+        return "\(lower)–\(upper)" + (datum == .agl ? " AGL" : "")
+    }
+}
+
+/// When and where the planned flight meets an area item (`ngbSummarizationInformation.passingInformation`).
+public struct BriefingPassing: Codable, Equatable, Sendable {
+    public let earliest: Date
+    public let latest: Date
+    public let earliestLatitudeDeg: Double?
+    public let earliestLongitudeDeg: Double?
+    public let latestLatitudeDeg: Double?
+    public let latestLongitudeDeg: Double?
+    /// Leidos' sentence, e.g. "UOA active while flight estimated to traverse area (0850Z to 0855Z)."
+    public let summary: String?
+
+    public init(
+        earliest: Date, latest: Date,
+        earliestLatitudeDeg: Double? = nil, earliestLongitudeDeg: Double? = nil,
+        latestLatitudeDeg: Double? = nil, latestLongitudeDeg: Double? = nil,
+        summary: String? = nil
+    ) {
+        self.earliest = earliest
+        self.latest = latest
+        self.earliestLatitudeDeg = earliestLatitudeDeg
+        self.earliestLongitudeDeg = earliestLongitudeDeg
+        self.latestLatitudeDeg = latestLatitudeDeg
+        self.latestLongitudeDeg = latestLongitudeDeg
+        self.summary = summary
+    }
+}
+
+/// When a briefing item is in force; either end may be open.
+public struct BriefingEffectiveTime: Codable, Equatable, Sendable {
+    public let start: Date?
+    public let end: Date?
+
+    public init(start: Date?, end: Date?) {
+        self.start = start
+        self.end = end
+    }
+
+    public func isActive(at date: Date) -> Bool {
+        (start.map { $0 <= date } ?? true) && (end.map { date < $0 } ?? true)
+    }
+}
+
 /// Single parsed TFR, NOTAM, METAR/TAF, PIREP, or weather advisory surfaced in the EFB Attention panel & map.
 public struct BriefingAttentionItem: Codable, Equatable, Identifiable, Sendable {
     public let id: String
@@ -453,6 +531,12 @@ public struct BriefingAttentionItem: Codable, Equatable, Identifiable, Sendable 
     public let notamKeyword: String?
     /// Every NGB section this item was listed in (`ddntm`, `ntmdep`, …).
     public let sections: [String]
+    /// Vertical extent in feet (design-briefing-map §7.1); `altitudeLabel` is generated from it.
+    public let altitude: BriefingAltitudeRange?
+    /// When and where the planned flight meets this item (area items only, from Leidos).
+    public let passing: BriefingPassing?
+    /// When the item is in force.
+    public let effective: BriefingEffectiveTime?
 
     public init(
         id: String,
@@ -469,7 +553,10 @@ public struct BriefingAttentionItem: Codable, Equatable, Identifiable, Sendable 
         geometry: BriefingGeometry? = nil,
         altitudeLabel: String? = nil,
         notamKeyword: String? = nil,
-        sections: [String] = []
+        sections: [String] = [],
+        altitude: BriefingAltitudeRange? = nil,
+        passing: BriefingPassing? = nil,
+        effective: BriefingEffectiveTime? = nil
     ) {
         self.id = id
         self.category = category
@@ -486,6 +573,34 @@ public struct BriefingAttentionItem: Codable, Equatable, Identifiable, Sendable 
         self.altitudeLabel = altitudeLabel
         self.notamKeyword = notamKeyword
         self.sections = sections
+        self.altitude = altitude
+        self.passing = passing
+        self.effective = effective
+    }
+
+    /// The same item with `uoa` data merged in: geometry, altitude, passing and effective time
+    /// come from the `uoa` entry; id, text, keyword and severity stay with the NOTAM.
+    func mergingUoa(_ uoa: BriefingAttentionItem) -> BriefingAttentionItem {
+        BriefingAttentionItem(
+            id: id,
+            category: category,
+            severity: min(severity, uoa.severity),
+            code: code,
+            title: title,
+            summary: summary,
+            encodedText: encodedText,
+            plainText: plainText,
+            flightCategory: flightCategory,
+            latitudeDeg: uoa.latitudeDeg ?? latitudeDeg,
+            longitudeDeg: uoa.longitudeDeg ?? longitudeDeg,
+            geometry: uoa.geometry ?? geometry,
+            altitudeLabel: uoa.altitudeLabel ?? altitudeLabel,
+            notamKeyword: notamKeyword,
+            sections: sections.contains("uoa") ? sections : sections + ["uoa"],
+            altitude: uoa.altitude ?? altitude,
+            passing: uoa.passing ?? passing,
+            effective: effective ?? uoa.effective
+        )
     }
 
     public var hasLocation: Bool {

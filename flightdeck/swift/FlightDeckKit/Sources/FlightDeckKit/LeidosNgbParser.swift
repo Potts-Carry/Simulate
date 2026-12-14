@@ -22,7 +22,7 @@ public enum LeidosNgbParser {
         }
 
         parseTfrs(from: ngb["tfr"] as? [String: Any], into: appendUnique)
-        for item in parseNotams(from: ngb, context: context) {
+        for item in mergeUoas(parseUoas(from: ngb["uoa"] as? [String: Any]), into: parseNotams(from: ngb, context: context)) {
             appendUnique(item)
         }
         parseWeatherAdvisories(from: ngb, into: appendUnique)
@@ -74,7 +74,7 @@ public enum LeidosNgbParser {
                     ?? (raw["encodedText"] as? String)
                     ?? plain
             )
-            let altRange = formatAltitudeRange(raw["altitudeRange"] as? [String: Any])
+            let altitude = parseAltitude(raw["altitudeRange"] as? [String: Any])
 
             emit(
                 BriefingAttentionItem(
@@ -90,7 +90,10 @@ public enum LeidosNgbParser {
                     latitudeDeg: center?.0,
                     longitudeDeg: center?.1,
                     geometry: geom,
-                    altitudeLabel: altRange
+                    altitudeLabel: altitude?.label,
+                    altitude: altitude,
+                    passing: parsePassing(raw),
+                    effective: parseEffective(record ?? raw)
                 )
             )
         }
@@ -296,7 +299,8 @@ public enum LeidosNgbParser {
             longitudeDeg: center?.1,
             geometry: geom,
             notamKeyword: normalizedKeyword(rec["notamKeyword"]),
-            sections: sections
+            sections: sections,
+            effective: parseEffective(rec)
         )
     }
 
@@ -395,6 +399,7 @@ public enum LeidosNgbParser {
                     let geom = parseGeometry(entry["geometry"] as? [String: Any])
                     let center = centroid(of: geom)
                     let text = extractAdvisoryText(from: entry)
+                    let altitude = parseAltitude(entry["altitudeRange"] as? [String: Any])
                     let code = (entry["series"] as? String)
                         ?? (entry["id"] as? String)
                         ?? (entry["hazard"] as? String)
@@ -411,7 +416,11 @@ public enum LeidosNgbParser {
                             plainText: text,
                             latitudeDeg: center?.0,
                             longitudeDeg: center?.1,
-                            geometry: geom
+                            geometry: geom,
+                            altitudeLabel: altitude?.label,
+                            altitude: altitude,
+                            passing: parsePassing(entry),
+                            effective: parseEffective(entry["ngbSummarizationInformation"] as? [String: Any])
                         )
                     )
                 }
@@ -620,14 +629,159 @@ public enum LeidosNgbParser {
         return ""
     }
 
-    private static func formatAltitudeRange(_ dict: [String: Any]?) -> String? {
+    // MARK: - Altitude, passing and effective time (design-briefing-map §7.1, step A2)
+
+    /// `altitudeRange` in its two observed shapes:
+    /// - numeric `minimum` / `maximum` / `qualifier` (`AGL` or `MSL`) in feet (UOA),
+    /// - text `conditionBase` / `conditionTop` in hundreds of feet (G-AIRMET): `SFC`, `190`,
+    ///   or a range `050-090` (freezing-level base).
+    /// Unknown text (e.g. `FRZLVL`) leaves that bound open rather than guessing.
+    static func parseAltitude(_ dict: [String: Any]?) -> BriefingAltitudeRange? {
         guard let dict else { return nil }
-        let low = dict["lowAltitude"] ?? dict["floor"]
-        let high = dict["highAltitude"] ?? dict["ceiling"]
-        if let low, let high {
-            return "\(low)–\(high)"
+        let minimum = doubleValue(dict["minimum"])
+        let maximum = doubleValue(dict["maximum"])
+        if minimum != nil || maximum != nil {
+            let datum: BriefingAltitudeRange.Datum = (dict["qualifier"] as? String)?.uppercased() == "AGL" ? .agl : .msl
+            return BriefingAltitudeRange(
+                lowerFt: minimum.map { Int($0.rounded()) },
+                upperFt: maximum.map { Int($0.rounded()) },
+                datum: datum
+            )
         }
-        return nil
+        func text(_ key: String) -> String? {
+            let obj = dict[key] as? [String: Any]
+            let raw = (obj?["encodedText"] as? String) ?? (obj?["plainText"] as? String)
+            return raw?.trimmingCharacters(in: .whitespaces).uppercased()
+        }
+        let base = text("conditionBase").map(parseHundreds)
+        let top = text("conditionTop").map(parseHundreds)
+        guard base?.low != nil || top?.low != nil else { return nil }
+        return BriefingAltitudeRange(
+            lowerFt: base?.low,
+            upperFt: top?.high ?? top?.low,
+            datum: .msl,
+            lowerUpperFt: base?.high
+        )
+    }
+
+    /// `SFC` → 0, `190` → 19,000, `050-090` → 5,000…9,000; anything else → open.
+    static func parseHundreds(_ raw: String) -> (low: Int?, high: Int?) {
+        if raw == "SFC" || raw == "SURFACE" { return (0, nil) }
+        let parts = raw.split(separator: "-").map { String($0) }
+        let values = parts.compactMap { Int($0) }.map { $0 * 100 }
+        guard values.count == parts.count, let first = values.first else { return (nil, nil) }
+        return (first, values.count > 1 ? values.last : nil)
+    }
+
+    /// `ngbSummarizationInformation.passingInformation`, present on area items only.
+    static func parsePassing(_ entry: [String: Any]) -> BriefingPassing? {
+        guard let info = (entry["ngbSummarizationInformation"] as? [String: Any])?["passingInformation"] as? [String: Any],
+              let earliest = epochMs(info["earliestPassingTime"]),
+              let latest = epochMs(info["latestPassingTime"]) else { return nil }
+        func position(_ key: String) -> (Double?, Double?) {
+            let loc = (info[key] as? [String: Any])?["location"] as? [String: Any]
+            return (doubleValue(loc?["latitude"]), doubleValue(loc?["longitude"]))
+        }
+        let e = position("earliestPassingPosition")
+        let l = position("latestPassingPosition")
+        return BriefingPassing(
+            earliest: earliest, latest: latest,
+            earliestLatitudeDeg: e.0, earliestLongitudeDeg: e.1,
+            latestLatitudeDeg: l.0, latestLongitudeDeg: l.1,
+            summary: (info["flightAffectedBySummary"] as? String).map(decodeHtmlEntities)
+        )
+    }
+
+    /// NOTAM `notamStartDate` / `notamEndDate`, or `startTime` / `endTime` of a summarization block
+    /// (epoch milliseconds). `nil` when neither end is known.
+    static func parseEffective(_ dict: [String: Any]?) -> BriefingEffectiveTime? {
+        guard let dict else { return nil }
+        let start = epochMs(dict["notamStartDate"]) ?? epochMs(dict["startTime"])
+        let end = epochMs(dict["notamEndDate"]) ?? epochMs(dict["endTime"])
+        guard start != nil || end != nil else { return nil }
+        return BriefingEffectiveTime(start: start, end: end)
+    }
+
+    private static func epochMs(_ raw: Any?) -> Date? {
+        guard let ms = doubleValue(raw), ms > 0 else { return nil }
+        return Date(timeIntervalSince1970: ms / 1000)
+    }
+
+    // MARK: - UAS operating areas (`uoa`)
+
+    /// The NOTAM id a `uoa` entry stands for: its text names `TEB_11/133`, the PDF and the NOTAM
+    /// sections spell it `!TEB 11/133`.
+    static func uoaNotamId(_ text: String) -> String? {
+        guard let match = uoaIdPattern?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let loc = Range(match.range(at: 1), in: text),
+              let num = Range(match.range(at: 2), in: text) else { return nil }
+        return "!\(text[loc]) \(text[num])"
+    }
+
+    private static let uoaIdPattern = try? NSRegularExpression(pattern: #"\b([A-Z0-9]{3,4})_(\d{1,2}/\d{1,4})\b"#)
+
+    static func parseUoas(from section: [String: Any]?) -> [BriefingAttentionItem] {
+        guard let section, (section["isEmpty"] as? Bool) != true,
+              let list = section["uasOperatingAreaList"] as? [[String: Any]] else { return [] }
+        return list.enumerated().map { idx, entry in
+            let textObj = entry["text"] as? [String: Any]
+            let encoded = decodeHtmlEntities((textObj?["encodedText"] as? String) ?? "")
+            let plain = decodeHtmlEntities((textObj?["plainText"] as? String) ?? encoded)
+            let geom = parseUoaGeometry(entry["geometry"] as? [String: Any])
+            let center = centroid(of: geom)
+            let altitude = parseAltitude(entry["altitudeRange"] as? [String: Any])
+            let id = uoaNotamId(encoded) ?? "uoa-\(idx)"
+            let loc = id.hasPrefix("!") ? String(id.dropFirst().prefix { $0 != " " }) : "UOA"
+            return BriefingAttentionItem(
+                id: id,
+                category: .notam,
+                severity: .caution,
+                code: loc,
+                title: id.hasPrefix("!") ? "\(loc) · \(id.split(separator: " ").last ?? "") UAS area" : "UAS operating area",
+                summary: truncated(plain, maxChars: 170),
+                encodedText: encoded,
+                plainText: plain,
+                latitudeDeg: center?.0,
+                longitudeDeg: center?.1,
+                geometry: geom,
+                altitudeLabel: altitude?.label,
+                notamKeyword: "AIRSPACE",
+                sections: ["uoa"],
+                altitude: altitude,
+                passing: parsePassing(entry),
+                effective: parseEffective(entry["ngbSummarizationInformation"] as? [String: Any])
+            )
+        }
+    }
+
+    /// `uoa` circles carry `radius` in metres at the top level (`{center, radius}`), unlike the
+    /// `shape[]` geometry of other sections.
+    private static func parseUoaGeometry(_ geom: [String: Any]?) -> BriefingGeometry? {
+        if let geom,
+           let center = geom["center"] as? [String: Any],
+           let lat = doubleValue(center["latitude"]),
+           let lon = doubleValue(center["longitude"]),
+           let radiusM = doubleValue(geom["radius"]) {
+            return .circle(centerLatitudeDeg: lat, centerLongitudeDeg: lon, radiusNm: radiusM / 1852.0)
+        }
+        return parseGeometry(geom)
+    }
+
+    /// One item per UAS area: a `uoa` entry and the AIRSPACE NOTAM with the same number are merged
+    /// (geometry, altitude and passing from `uoa`; text and id from the NOTAM). A `uoa` entry with
+    /// no NOTAM in the briefing stays on its own.
+    static func mergeUoas(_ uoas: [BriefingAttentionItem], into notams: [BriefingAttentionItem]) -> [BriefingAttentionItem] {
+        var out = notams
+        var index = Dictionary(out.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for uoa in uoas {
+            if let i = index[uoa.id] {
+                out[i] = out[i].mergingUoa(uoa)
+            } else {
+                index[uoa.id] = out.count
+                out.append(uoa)
+            }
+        }
+        return out
     }
 
     private static func doubleValue(_ raw: Any?) -> Double? {
