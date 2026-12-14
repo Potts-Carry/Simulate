@@ -296,7 +296,10 @@ public struct LeidosBriefingClient: Sendable {
         pdfData: Data?
     ) -> LeidosBriefingBundle {
         let ngbDict = ngbEnvelope["ngb"] as? [String: Any] ?? [:]
-        let items = LeidosNgbParser.parseAttentionItems(from: ngbDict)
+        let items = LeidosNgbParser.parseAttentionItems(
+            from: ngbDict,
+            context: NgbParseContext(keyAirports: kind.keyAirports, flightRules: flightRules)
+        )
         let digest = summarizer.summarize(kind: kind, tailNumber: tailNumber, items: items)
         let briefingId = ngbEnvelope["briefingIdentifier"] as? String
         let latencyMs = (ngbEnvelope["upstreamLatencyMs"] as? NSNumber)?.uint64Value ?? 0
