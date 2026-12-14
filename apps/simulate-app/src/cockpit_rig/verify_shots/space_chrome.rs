@@ -66,6 +66,7 @@ fn space_flight_chrome_renders_fdai_orrery_and_plume_pixels_on_gpu() -> Result<(
         &gpu.device,
         &gpu.queue,
         OverlayContent::FlightChrome {
+            performance: None,
             banner: None,
             efb: None,
             space: Some(&space),

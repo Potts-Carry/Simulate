@@ -51,6 +51,10 @@ impl Default for ControlsStatus {
 pub struct MenuStatus {
     /// Rolling real-time pacing of the simulation.
     pub pacing: PacingStats,
+    /// Interactive presentation preferences for this session.
+    pub(crate) presentation: crate::cockpit_rig::PresentationSettings,
+    /// Last live window measurements, separate from simulation pacing.
+    pub(crate) performance: Option<crate::cockpit_rig::Performance>,
     /// Simulated seconds the rewind history covers.
     pub history_s: f64,
     /// Simulated seconds the shown flight is behind the newest history (`0` at the live
@@ -254,6 +258,8 @@ impl Default for MenuStatus {
     fn default() -> Self {
         Self {
             pacing: PacingStats::default(),
+            presentation: Default::default(),
+            performance: None,
             history_s: 0.0,
             rewind_offset_s: 0.0,
             epoch: 0,

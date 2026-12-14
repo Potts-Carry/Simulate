@@ -282,6 +282,7 @@ fn settle_and_save_sun(
         &h.gpu.device,
         &h.gpu.queue,
         OverlayContent::FlightChrome {
+            performance: None,
             banner: None,
             efb: chrome.as_ref(),
             space: None,

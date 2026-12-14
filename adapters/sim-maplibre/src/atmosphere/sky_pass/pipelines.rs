@@ -350,3 +350,103 @@ fn sky_terrain_shader_validates() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[test]
+fn terrain_scale_and_rock_lift_require_a_resolved_sunlit_outcrop()
+-> Result<(), Box<dyn std::error::Error>> {
+    crate::tests::shader_math::check(
+        SKY_TERRAIN_SHADER,
+        r"
+        let x = vec3<f32>(1.0, 0.0, 0.0);
+        let y = vec3<f32>(0.0, 1.0, 0.0);
+        let up = vec3<f32>(0.0, 0.0, 1.0);
+        if (abs(terrain_texel(x, y) - 1.0) > 0.001) { return 1u; }
+        if (abs(terrain_texel(x + up, y + up) - sqrt(3.0)) > 0.001) { return 2u; }
+        if (terrain_texel(x, y + up * 50000.0) != MATERIAL_LIMIT_M) { return 3u; }
+        let n = vec3<f32>(0.8, 0.0, 0.6);
+        let rock = vec4<f32>(1.0, 0.0, 0.0, 0.0);
+        let dark = vec3<f32>(0.032, 0.031, 0.029);
+        let lift = rock_lift(dark, rock, n, 650.0, n, 1.0);
+        if (lift < 0.23 || lift > 0.241) { return 4u; }
+        if (rock_lift(dark, rock, n, 650.0, n, 0.85) != 0.0) { return 5u; }
+        if (rock_lift(dark, rock, n, 650.0, vec3<f32>(-0.8, 0.0, 0.6), 1.0) != 0.0) { return 6u; }
+        if (rock_lift(dark, rock, n, 650.0, x, 1.0) != 0.0) { return 7u; }
+        if (rock_lift(dark, rock, up, 650.0, up, 1.0) != 0.0) { return 8u; }
+        if (rock_lift(dark, rock, n, 12.0, n, 1.0) != 0.0) { return 9u; }
+        if (rock_lift(dark, rock * 0.5, n, 650.0, n, 1.0) != 0.0) { return 10u; }
+        if (rock_lift(dark, rock + rock.wxyz, n, 650.0, n, 1.0) != 0.0) { return 11u; }
+        if (rock_lift(dark, rock + rock.zwxy, n, 650.0, n, 1.0) != 0.0) { return 12u; }
+        if (rock_lift(dark, rock + rock.yzwx, n, 650.0, n, 1.0) != 0.0) { return 13u; }
+        if (rock_lift(dark + 0.006 * y, rock, n, 650.0, n, 1.0) != 0.0) { return 14u; }
+        if (rock_lift(dark * 6.0, rock, n, 650.0, n, 1.0) != 0.0) { return 15u; }
+        if (rock_lift(dark * 0.0, rock, n, 650.0, n, 1.0) != 0.0) { return 16u; }
+        let coast = vec4<f32>(20.0, 80.0, 80.0, 80.0);
+        if (rock_clearance(coast) != 0.0 || rock_clearance(coast.yzwx) != 0.0) { return 17u; }
+        if (rock_clearance(coast.zwxy) != 0.0 || rock_clearance(coast.wxyz) != 0.0) { return 18u; }
+        if (rock_clearance(vec4<f32>(80.0)) != 1.0) { return 19u; }
+        let white = vec3<f32>(0.9);
+        if (abs(photographic_bed(white, 1.0, 0.0) - 1.43) > 0.001) { return 20u; }
+        let sand = vec3<f32>(0.98, 0.78, 0.52);
+        if (abs(photographic_bed(sand, 1.0, 0.0) - 2.33) > 0.001) { return 21u; }
+        if (photographic_bed(dark, 1.0, 0.0) != 0.0) { return 22u; }
+        if (photographic_bed(white, 0.0, 0.0) != 0.0 || photographic_bed(white, 1.0, -20.0) != 0.0) { return 23u; }
+        if (photographic_bed(sand.grb, 1.0, 0.0) > 0.72) { return 24u; }
+    ",
+    )
+}
+
+#[test]
+fn zero_weight_skips_the_noise_volume_and_bed_uses_unmodified_rgb() -> Result<(), String> {
+    use wgpu::naga::Statement;
+    let source = format!("const TARGET_ENCODES: bool = false;\n{SKY_TERRAIN_SHADER}");
+    let (module, _) = crate::tests::validate_shader(&source)?;
+    let (_, noise) = module
+        .functions
+        .iter()
+        .find(|(_, f)| f.name.as_deref() == Some("material_noise"))
+        .ok_or("missing procedural filter")?;
+    let mut guarded = false;
+    let mut sampled = false;
+    for stmt in noise.body.iter() {
+        guarded |= crate::tests::shader_math::returns_at_zero(noise, stmt, 1);
+        if let Statement::Call { function, .. } = stmt {
+            let f = module
+                .functions
+                .try_get(*function)
+                .map_err(|e| e.to_string())?;
+            if f.name.as_deref() == Some("cloud_noise") {
+                assert!(guarded, "volume sample before the early return");
+                sampled = true;
+            }
+        }
+    }
+    assert!(sampled);
+    let fragment = module
+        .entry_points
+        .iter()
+        .find(|e| e.name == "fs_main")
+        .ok_or("missing terrain fragment")?;
+    let mut classification = None;
+    let mut bed = None;
+    for stmt in fragment.function.body.iter() {
+        if let Statement::Call {
+            function,
+            arguments,
+            ..
+        } = stmt
+        {
+            let f = module
+                .functions
+                .try_get(*function)
+                .map_err(|e| e.to_string())?;
+            match f.name.as_deref() {
+                Some("ground_material") => classification = arguments.get(2),
+                Some("photographic_bed") => bed = arguments.first(),
+                _ => {}
+            }
+        }
+    }
+    assert!(classification.is_some());
+    assert_eq!(classification, bed, "both paths must use the same photo");
+    Ok(())
+}

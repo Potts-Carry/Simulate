@@ -197,8 +197,9 @@ mod tests {
             progress_pct: 100,
             ready: true,
         };
-        let v1 = tessellate_flight_chrome(None, None, None, None, Some(&streaming), [1280, 720]);
-        let v2 = tessellate_flight_chrome(None, None, None, None, Some(&ready), [1280, 720]);
+        let v1 =
+            tessellate_flight_chrome(None, None, None, None, Some(&streaming), None, [1280, 720]);
+        let v2 = tessellate_flight_chrome(None, None, None, None, Some(&ready), None, [1280, 720]);
         assert!(v1.is_ok_and(|verts| !verts.is_empty()));
         assert!(v2.is_ok_and(|verts| !verts.is_empty()));
     }

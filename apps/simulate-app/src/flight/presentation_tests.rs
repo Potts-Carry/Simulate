@@ -1,9 +1,11 @@
 //! Exercise real submit paths with wgpu validation even on a machine without a display.
 
+mod isolation;
+
 use sim_core::{ControlInputs, SensorExposureEvent, SimInstant, VehicleState};
 use sim_maplibre::HostGpu;
 use sim_render::VectorScenePass;
-use sim_scenario::{OperatorViewportMode, SimTimeScale};
+use sim_scenario::{OperatorViewportMode, ScenarioProfile, SimTimeScale};
 
 use super::{Flight, Mode, mode::FreeSpawn};
 use crate::cockpit_rig::{CockpitRig, SensorRenderPolicy};
@@ -14,7 +16,8 @@ use crate::world_surface::WorldSurfaceHandle;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 const SIZE: [u32; 2] = [640, 400];
-const START_UTC: f64 = 1_775_000_000.0;
+const HD: [u32; 2] = [1920, 1080];
+const TEST_PROFILE: ScenarioProfile = ScenarioProfile::CorridorNominalCruise;
 const IDLE: SensorRenderPolicy = SensorRenderPolicy::OnDemand {
     optical_consumer: false,
 };
@@ -26,6 +29,7 @@ struct Window {
     rig: CockpitRig,
     flight: Flight,
     queue: wgpu::Queue,
+    size: [u32; 2],
 }
 
 impl Window {
@@ -57,6 +61,7 @@ impl Window {
         )?;
         rig.supervisor_mut()
             .set_viewport_mode(OperatorViewportMode::Cockpit);
+        rig.set_test_budget(false, None);
         let mut flight = Flight::with_surface(surface)?;
         flight.mode = Mode::free_at(
             FreeFlightVehicle::JsbsimC172,
@@ -66,10 +71,15 @@ impl Window {
             &flight.solar,
             None,
             None,
-            START_UTC,
+            TEST_PROFILE.start_utc_unix_s(),
         )?;
         flight.begin_flight()?;
-        Ok(Self { rig, flight, queue })
+        Ok(Self {
+            rig,
+            flight,
+            queue,
+            size: SIZE,
+        })
     }
 
     fn maps(&self) -> TestResult<&MapLibreRig> {
@@ -78,6 +88,14 @@ impl Window {
 
     fn world_stamp(&self) -> TestResult<Option<SimInstant>> {
         Ok(self.maps()?.truth().last_otw_stamp().map(|s| s.instant))
+    }
+
+    fn interactive(&mut self, dt: f64, adaptive: bool) -> TestResult<Vec<SensorExposureEvent>> {
+        self.rig.offer_display_refresh(dt);
+        self.rig.authorize_live_presentation(adaptive);
+        let events = self.step(dt, false)?;
+        self.rig.finish_display_refresh(true);
+        Ok(events)
     }
 
     fn step(&mut self, dt: f64, hidden: bool) -> TestResult<Vec<SensorExposureEvent>> {
@@ -106,8 +124,14 @@ impl Window {
             assert!(self.rig.avionics().pfd_view().is_none());
             assert!(self.rig.avionics().hsi_view().is_none());
         } else {
-            self.rig
-                .prepare_frame(&self.queue, SIZE, &self.flight, &camera, &sky, &exposures)?;
+            self.rig.prepare_frame(
+                &self.queue,
+                self.size,
+                &self.flight,
+                &camera,
+                &sky,
+                &exposures,
+            )?;
         }
         Ok(exposures)
     }
@@ -120,7 +144,7 @@ impl Window {
             &flight.surface,
             &flight.time_scales,
             &flight.solar,
-            START_UTC,
+            TEST_PROFILE.start_utc_unix_s(),
         )?;
         flight.begin_flight()?;
         for _ in 0..1200 {
@@ -184,6 +208,57 @@ fn compare(a: &Window, b: &Window) {
         a.rig.avionics().last_heading_and_course_rad(),
         b.rig.avionics().last_heading_and_course_rad()
     );
+}
+
+#[test]
+fn adaptive_catalog_changes_pixels_without_changing_a_single_tick_or_optical_pose() -> TestResult {
+    let mut adaptive = Window::new()?;
+    let mut fixed = Window::new()?;
+    for window in [&mut adaptive, &mut fixed] {
+        window.rig.set_sensor_render_policy(IDLE);
+        window.rig.limit_scenery_to_30_hz();
+        window.size = HD;
+    }
+    let mut previous = [1440, 810];
+    // 7.6 seconds at 25 Hz, ten 250 Hz C172 steps per refresh. Exercise
+    // actual map submissions and the staggered 30 Hz exposure clock.
+    for _ in 0..190 {
+        let before = adaptive.world_stamp()?;
+        let events = adaptive.interactive(0.040, true)?;
+        let reference = fixed.interactive(0.040, false)?;
+        assert_eq!(events, reference);
+        for (a, b) in events.iter().zip(reference) {
+            assert_eq!(a.exposure_at, b.exposure_at);
+            assert_eq!(state_bits(a.state), state_bits(b.state));
+        }
+        compare(&adaptive, &fixed);
+        assert_eq!(fixed.maps()?.truth().otw_size(), [1440, 810]);
+        let size = adaptive.maps()?.truth().otw_size();
+        if size != previous {
+            assert_ne!(before, adaptive.world_stamp()?);
+            assert_eq!(adaptive.world_stamp()?, Some(adaptive.flight.now()));
+            previous = size;
+        }
+    }
+    assert_eq!(previous, [1280, 720]);
+    assert_eq!(adaptive.flight.sensor_exposures_drained(), 228);
+    assert_eq!(adaptive.maps()?.truth().sensor_size(), [800, 600]);
+    assert_eq!(adaptive.maps()?.sensor_frame_count(), 0);
+    assert_eq!(adaptive.rig.avionics().target_samples(), [Some(4); 3]);
+    let report = adaptive.rig.performance().ok_or("no display telemetry")?;
+    assert_eq!(report.size, previous);
+    assert_eq!(report.drs_label(), "DRS AUTO 720P");
+    assert!(report.optical_idle);
+    // Disable between scenery refreshes. Restore the original split budget
+    // on a fresh image even when the clock could otherwise retain a frame.
+    assert_eq!(
+        adaptive.interactive(0.016, false)?,
+        fixed.interactive(0.016, false)?
+    );
+    assert_eq!(adaptive.maps()?.truth().otw_size(), [1440, 810]);
+    assert_eq!(adaptive.world_stamp()?, Some(adaptive.flight.now()));
+    compare(&adaptive, &fixed);
+    Ok(())
 }
 
 #[test]
@@ -354,8 +429,10 @@ fn hidden_orbital_coast_advances_jwst_l2_and_both_buses_without_an_eye() -> Test
         .attach_test_dem_bridge();
     let initial = b.l2_bits()?;
     let start = b.flight.now();
+    a.size = HD;
     for _ in 0..6 {
-        assert_eq!(a.step(0.25, false)?, b.step(0.25, true)?);
+        assert_eq!(a.interactive(0.25, true)?, b.step(0.25, true)?);
+        assert_eq!(a.maps()?.truth().otw_size(), HD);
         compare(&a, &b);
         assert_eq!(a.l2_bits()?, b.l2_bits()?);
         assert_eq!(

@@ -133,8 +133,21 @@ not change the waves.
 
 ### How local conditions change the picture
 
+The Earth sky pass measures a terrain pixel from neighbouring positions
+reconstructed from depth. It fades procedural detail along the longest
+span and skips unresolved noise samples. A dark photograph of mapped
+bare rock can gain up to 24% in linear RGB when the underlying slope
+faces the sun and both terrain and cloud shadows are clear. The gain
+preserves channel ratios. Snow, vegetation, shorelines and uncertain
+surfaces are excluded. The original photograph still drives classification
+and the HDR alpha signal for seabed, breakers and exposed sand. The
+dedicated optical camera bypasses this pass.
+
 The three wave spectra span long swell through capillary waves. As a wave
-becomes smaller than a pixel, its energy broadens the sun glitter. Compression
+becomes smaller than a pixel, its energy broadens reflections and sun glitter.
+The grazing filter follows the long axis of the projected pixel and fades
+to a central sample as the footprint becomes circular. Both reads of the
+8 m cascade stop when its resolved weight reaches zero. Compression
 at the crest generates foam that drifts with the local wind. Nearby land
 shelters a bay from swell. The shoreline normal steers the breakers, and
 the same distance field darkens wet sand. Within 350 m of exposed coasts,

@@ -10,8 +10,7 @@ use sim_geo::{BodyEllipsoid, ecef_to_geodetic};
 use sim_maplibre::{
     AvionicsMapSet, ChartAssetStore, CockpitDeviceTier, ConformalFrameStamp, ConformalMapFrame,
     HostGpu, InstrumentMapSurface, OwnshipVisualKind, SceneryEndpoints, SharedMapRuntime,
-    TerrainPatchSnapshot, TruthSceneFrame, TruthSceneMap, TruthSlotMask, ViewSlotId, ViewSlotMask,
-    tile_id_to_world_coords,
+    TerrainPatchSnapshot, TruthSceneMap, ViewSlotId, ViewSlotMask, tile_id_to_world_coords,
 };
 use sim_scenario::OperatorViewportMode;
 use sim_scenery::{CatalogScenery, LandingRunwayGeometry, OsmAerodromeDiagram, TileId};
@@ -31,6 +30,9 @@ mod live_ground;
 mod preset;
 mod scenery;
 mod stamps;
+mod window;
+
+pub(crate) use window::WindowFrame;
 #[cfg(test)]
 mod tests;
 
@@ -310,17 +312,14 @@ impl MapLibreRig {
     }
 
     /// Steps the physical scene (window + 30 Hz sensor) and every instrument map.
-    pub fn render_earth_frame(
+    pub(crate) fn render_earth_frame(
         &mut self,
         input: &MapFrameInput<'_>,
         runway: Option<&LandingRunwayGeometry>,
-    ) -> Result<(), AppSimError> {
+    ) -> Result<Option<WindowFrame>, AppSimError> {
         let _ = self.aux_virtual_camera_slot;
         self.window_px = clamp_window(input.surface_size);
         let [w, h] = self.window_px;
-        let [otw_w, otw_h] =
-            crate::app::surface_scale::fit_scenery(self.otw_px(), input.scenery_pixels);
-        self.truth.resize_otw(otw_w, otw_h)?;
         if let Some(surface) = self.avionics.get_mut(AIRPORT_SURFACE_MAP) {
             surface.resize(w, h)?;
         }
@@ -334,9 +333,10 @@ impl MapLibreRig {
                 .as_seconds()
                 .max(0.0),
         );
-        self.step_truth_world(input, sim_dur)?;
+        let window = self.step_truth_world(input, sim_dur)?;
         self.step_instrument_maps(input, sim_dur, runway)?;
-        self.step_efb(input, sim_dur, runway)
+        self.step_efb(input, sim_dur, runway)?;
+        Ok(window)
     }
 
     /// Geoid undulation at `position_ecef` in the datum of this rig's scenery.
@@ -347,83 +347,6 @@ impl MapLibreRig {
             geo.lat_rad,
             geo.lon_rad,
         )
-    }
-
-    fn step_truth_world(
-        &mut self,
-        input: &MapFrameInput<'_>,
-        sim_dur: Duration,
-    ) -> Result<(), AppSimError> {
-        // A retained OTW never suppresses an independent sensor exposure.
-        let mode = input.supervisor.viewport_mode();
-        let exposure = input.sensor_exposures.last();
-        self.sync_ownship_visual(input)?;
-        self.truth_shown = mode != OperatorViewportMode::ChartMap;
-        let mask = TruthSlotMask {
-            otw: self.truth_shown && !self.retain_window(input),
-            sensor: exposure.is_some() && self.tier.tier != CockpitDeviceTier::Handheld,
-        };
-        if !mask.otw && !mask.sensor {
-            return Ok(());
-        }
-        let undulation_m = self.undulation_at(input.vehicle.position_ecef);
-        let (cam_body, cam_spec) = input
-            .supervisor
-            .active_virtual_camera_on_body(input.profile);
-        let otw_stamp = mask
-            .otw
-            .then(|| {
-                stamps::build_camera_stamp(
-                    input.timestamp,
-                    &input.otw_camera,
-                    self.truth.otw_size(),
-                    undulation_m,
-                )
-            })
-            .transpose()?;
-        let sensor_stamp = exposure
-            .filter(|_| mask.sensor)
-            .map(|exp| stamps::sensor_exposure_stamp(cam_body, &cam_spec, exp, undulation_m))
-            .transpose()?;
-        let truth_entities = input.supervisor.truth_entities(ViewSlotMask::ALL);
-        let aircraft = aircraft::scene_aircraft(
-            input,
-            &truth_entities,
-            &mut self.truth,
-            &mut self.npc_models,
-            sim_dur.as_secs_f64(),
-            undulation_m,
-        )?;
-        let sensor_role = aircraft::virtual_camera_role(&cam_spec);
-        let window_role = if mode == OperatorViewportMode::SensorAperture {
-            sensor_role
-        } else {
-            aircraft::window_camera_role(mode, self.ownship_visual, input.show_cockpit_interior)
-        };
-        let polar_runway = input.supervisor.active_landing_runway(input.profile);
-        input.apply_runway_lighting(&mut self.truth, polar_runway.as_ref());
-        self.truth.render_frame_slots(
-            TruthSceneFrame {
-                timestamp: sim_dur,
-                otw_stamp,
-                stereo_right_stamp: None,
-                sensor_stamp,
-                extra_camera_slots: &[],
-                entities: &truth_entities,
-                aircraft: &aircraft,
-                ownship_camera_roles: &[
-                    (self.truth.otw_slot(), window_role),
-                    (self.truth.sensor_slot(), sensor_role),
-                ],
-                polar_runway: polar_runway.as_ref(),
-            },
-            mask,
-        )?;
-        if sensor_stamp.is_some() {
-            self.sensor_frames = self.sensor_frames.wrapping_add(1);
-            self.last_sensor_stamp = sensor_stamp;
-        }
-        Ok(())
     }
 
     fn step_instrument_maps(

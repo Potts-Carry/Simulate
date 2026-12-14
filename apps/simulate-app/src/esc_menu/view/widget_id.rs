@@ -400,4 +400,8 @@ pub enum CockpitOption {
     Cabin,
     /// Automatically recenter after touch release.
     Glance,
+    /// Adapt the offline outside view to the measured display cadence.
+    AdaptiveScenery,
+    /// Display the interactive window's pacing overlay.
+    PerformanceOverlay,
 }

@@ -208,7 +208,35 @@ fn settings(view: &mut HubView, menu: &EscMenu, status: &MenuStatus, [x, y, w]: 
         .collect();
     chips(view, 5.0, "SCENERY", scenery);
     google_byok(view, menu, status, [x, y + 6.0 * row_h + 2.0, w]);
-    readouts(view, status, [x, y + 6.0 * row_h + 76.0, w]);
+    let prefs = status.presentation;
+    let adaptive = if prefs.adaptive {
+        "OTW DRS ON"
+    } else {
+        "OTW DRS OFF"
+    };
+    let overlay = if prefs.overlay {
+        "PERF OVERLAY ON"
+    } else {
+        "PERF OVERLAY OFF"
+    };
+    chips(
+        view,
+        7.7,
+        "PRESENTATION    DRS ADAPTS OFFLINE ONLY    ONLINE DEM OBSERVES",
+        vec![
+            (
+                WidgetId::ToggleCockpit(super::CockpitOption::AdaptiveScenery),
+                adaptive,
+                prefs.adaptive,
+            ),
+            (
+                WidgetId::ToggleCockpit(super::CockpitOption::PerformanceOverlay),
+                overlay,
+                prefs.overlay,
+            ),
+        ],
+    );
+    readouts(view, status, [x, y + 8.8 * row_h, w]);
 }
 
 fn google_byok(view: &mut HubView, menu: &EscMenu, status: &MenuStatus, [x, y, w]: [f32; 3]) {
@@ -384,9 +412,12 @@ fn stepper(
 }
 
 fn readouts(view: &mut HubView, status: &MenuStatus, [x, y, w]: [f32; 3]) {
-    view.panel([x, y, w, 110.0], Palette::PANEL, Some(Palette::EDGE));
+    view.panel([x, y, w, 130.0], Palette::PANEL, Some(Palette::EDGE));
     let p = &status.pacing;
+    let [display, scenery] = performance_lines(status);
     let lines = [
+        display,
+        scenery,
         format!(
             "FRAME RATE {:.0} FPS   MEAN {:.1} MS   MAX {:.1} MS",
             p.fps, p.mean_frame_ms, p.max_frame_ms
@@ -409,9 +440,32 @@ fn readouts(view: &mut HubView, status: &MenuStatus, [x, y, w]: [f32; 3]) {
         format!("FLYING {}   {}", status.aircraft, status.scenario),
     ];
     for (i, line) in lines.iter().enumerate() {
-        let at = [x + 14.0, y + 20.0 + i as f32 * 24.0];
+        let at = [x + 14.0, y + 15.0 + i as f32 * 20.0];
         view.text_fit(at, 11.0, Palette::READOUT, w - 28.0, line);
     }
+}
+
+fn performance_lines(status: &MenuStatus) -> [String; 2] {
+    let Some(report) = status.performance else {
+        return [
+            "DISPLAY   WAITING FOR LIVE FRAMES".to_owned(),
+            String::new(),
+        ];
+    };
+    let p = report.rates;
+    let [w, h] = report.size;
+    [
+        format!(
+            "DISPLAY {:.1} HZ   P95 {:.1} MS   DEADLINE MISSES {:.1} PCT",
+            p.display_hz, p.p95_ms, p.missed_pct,
+        ),
+        format!(
+            "SCENERY {:.1} HZ  {w}X{h}  {:.0} PCT RETAINED  {}",
+            p.scenery_hz,
+            p.retained_pct,
+            report.drs_label(),
+        ),
+    ]
 }
 
 fn cockpit_options(settings: super::CockpitStatus) -> Vec<(WidgetId, &'static str, bool)> {

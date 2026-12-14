@@ -5,6 +5,7 @@ use sim_render::{VectorScenePass, VectorTarget};
 use super::flight_chrome::{LoadingChrome, tessellate_flight_chrome};
 use super::scene::{Highlights, tessellate_banner, tessellate_hub};
 use super::view::HubView;
+use crate::cockpit_rig::Performance;
 use crate::cockpit_rig::efb_chrome::EfbChrome;
 use crate::error::AppSimError;
 use crate::flight::SpaceHudChrome;
@@ -36,10 +37,12 @@ pub enum OverlayContent<'a> {
         attribution: Option<&'a str>,
         /// Scenery loading progress card shown during startup or teleport warmup.
         loading: Option<&'a LoadingChrome>,
+        /// Infrequently refreshed outside-view pacing, when requested.
+        performance: Option<Performance>,
     },
 }
 
-#[derive(PartialEq)]
+#[derive(Default, PartialEq)]
 struct CachedFlightChrome {
     surface_px: [u32; 2],
     banner: Option<String>,
@@ -47,6 +50,30 @@ struct CachedFlightChrome {
     space: Option<SpaceHudChrome>,
     attribution: Option<String>,
     loading: Option<LoadingChrome>,
+    performance: Option<Performance>,
+}
+
+impl CachedFlightChrome {
+    fn matches(&self, surface_px: [u32; 2], content: OverlayContent<'_>) -> bool {
+        let OverlayContent::FlightChrome {
+            banner,
+            efb,
+            space,
+            attribution,
+            loading,
+            performance,
+        } = content
+        else {
+            return false;
+        };
+        self.surface_px == surface_px
+            && self.banner.as_deref() == banner
+            && self.efb.as_ref() == efb
+            && self.space.as_ref() == space
+            && self.attribution.as_deref() == attribution
+            && self.loading.as_ref() == loading
+            && self.performance == performance
+    }
 }
 
 /// The hub's vector pass and its window-sized target.
@@ -85,6 +112,7 @@ impl MenuOverlay {
             space,
             attribution,
             loading,
+            performance,
         } = content
         {
             if banner.is_none()
@@ -92,16 +120,29 @@ impl MenuOverlay {
                 && space.is_none()
                 && attribution.is_none()
                 && loading.is_none()
+                && performance.is_none()
             {
                 self.cached_chrome = None;
                 return Ok(());
             }
-            if self.chrome_cache_matches([w, h], banner, efb, space, attribution, loading) {
+            if self.target.is_some()
+                && self
+                    .cached_chrome
+                    .as_ref()
+                    .is_some_and(|cached| cached.matches([w, h], content))
+            {
                 self.shown = true;
                 return Ok(());
             }
-            let vertices =
-                tessellate_flight_chrome(banner, efb, space, attribution, loading, [w, h])?;
+            let vertices = tessellate_flight_chrome(
+                banner,
+                efb,
+                space,
+                attribution,
+                loading,
+                performance,
+                [w, h],
+            )?;
             self.encode_target(device, queue, [w, h], &vertices)?;
             self.cached_chrome = Some(CachedFlightChrome {
                 surface_px: [w, h],
@@ -110,6 +151,7 @@ impl MenuOverlay {
                 space: space.cloned(),
                 attribution: attribution.map(str::to_owned),
                 loading: loading.cloned(),
+                performance,
             });
             return Ok(());
         }
@@ -120,27 +162,6 @@ impl MenuOverlay {
             OverlayContent::Banner(text) => tessellate_banner(text, [w, h])?,
         };
         self.encode_target(device, queue, [w, h], &vertices)
-    }
-
-    fn chrome_cache_matches(
-        &self,
-        surface_px: [u32; 2],
-        banner: Option<&str>,
-        efb: Option<&EfbChrome>,
-        space: Option<&SpaceHudChrome>,
-        attribution: Option<&str>,
-        loading: Option<&LoadingChrome>,
-    ) -> bool {
-        let Some(cached) = &self.cached_chrome else {
-            return false;
-        };
-        self.target.is_some()
-            && cached.surface_px == surface_px
-            && cached.banner.as_deref() == banner
-            && cached.efb.as_ref() == efb
-            && cached.space.as_ref() == space
-            && cached.attribution.as_deref() == attribution
-            && cached.loading.as_ref() == loading
     }
 
     fn encode_target(
@@ -181,4 +202,29 @@ impl MenuOverlay {
             .filter(|_| self.shown)
             .map(VectorTarget::view)
     }
+}
+
+#[test]
+fn cached_chrome_tracks_only_published_pacing_changes() {
+    let content = |performance| OverlayContent::FlightChrome {
+        banner: None,
+        efb: None,
+        space: None,
+        attribution: None,
+        loading: None,
+        performance,
+    };
+    let mut report = Performance::default();
+    report.rates.display_hz = 60.0;
+    let size = [1920, 1080];
+    let cache = CachedFlightChrome {
+        surface_px: size,
+        performance: Some(report),
+        ..Default::default()
+    };
+    assert!(cache.matches(size, content(Some(report))));
+    assert!(!cache.matches([1280, 720], content(Some(report))));
+    assert!(!cache.matches(size, content(None)));
+    report.rates.p95_ms = 19.0;
+    assert!(!cache.matches(size, content(Some(report))));
 }
