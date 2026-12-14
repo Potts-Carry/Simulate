@@ -865,12 +865,15 @@ struct PadCockpitView: View {
     private func showBriefingOnMap(_ bundle: LeidosBriefingBundle) {
         let located = bundle.attentionItems.filter { $0.hasLocation }
         showQuickBanner("Briefing on map · \(bundle.attentionItems.count) items")
+        // design-briefing-map §6.3 / §5.3: never pull the pilot out of the view they are using.
+        // In SVS the briefing only updates the overlay; in flight the map keeps following ownship.
         guard controller.primaryBody == .earth,
+              primaryMode == .map,
+              !isOwnshipAirborne,
               let first = located.first,
               let lat = first.latitudeDeg,
               let lon = first.longitudeDeg else { return }
         followMode = .free
-        primaryMode = .map
         withAnimation(.easeInOut(duration: 0.35)) {
             orbit = OrbitCameraState(
                 latitude: lat,
@@ -880,6 +883,15 @@ struct PadCockpitView: View {
                 bearingDeg: 0.0
             )
         }
+    }
+
+    /// Ownship is flying (valid GNSS ground vector above taxi speed). In flight a briefing must not
+    /// take the map away from ownship (design-briefing-map §5.3).
+    private var isOwnshipAirborne: Bool {
+        guard let own = controller.latestFrame?.ownship,
+              own.groundVectorValid,
+              let gs = own.groundSpeedKt else { return false }
+        return gs > 40.0
     }
 
     private func showQuickBanner(_ message: String) {
