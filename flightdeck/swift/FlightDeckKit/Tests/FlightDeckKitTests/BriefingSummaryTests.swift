@@ -87,6 +87,31 @@ struct BriefingSummaryTests {
         #expect(moved.closureLine == nil)
         #expect(BriefingSummary.failed("offline").closureLine == nil)
     }
+
+    @Test("A runway closure listed only with its airport is not reported as 'no closures'")
+    func runwayClosureOutsideDdntm() {
+        let partial = BriefingAttentionItem(
+            id: "!EWR 12/100", category: .notam, severity: .warning, code: "EWR", title: "", summary: "",
+            encodedText: "!EWR 12/100 EWR RWY 04L/22R N 1000FT CLSD 2612140100-2612141000",
+            notamKeyword: "RWY", sections: ["ntmdep"]
+        )
+        let elsewhere = BriefingAttentionItem(
+            id: "!TEB 12/001", category: .notam, severity: .advisory, code: "TEB", title: "", summary: "",
+            encodedText: "!TEB 12/001 TEB RWY 06/24 CLSD 2612140100-2612141000", notamKeyword: "RWY"
+        )
+        let s = BriefingSummary(bundle: Self.bundle([partial, elsewhere]), now: Self.fetched, currentRoute: ("KEWR", "N51"))
+        #expect(s.runwayClosureCount == 1)
+        #expect(s.closureLine == "1 runway closure at departure / destination")
+        let none = BriefingSummary(bundle: Self.bundle([elsewhere]), now: Self.fetched, currentRoute: ("KEWR", "N51"))
+        #expect(none.closureLine == "No closures at departure or destination (Leidos)")
+    }
+
+    @Test("Flight duration for the briefing request comes from distance and speed")
+    func flightDuration() {
+        #expect(CurrentRouteBriefingDraft.flightDurationIso(distanceNm: 110, speedKt: 110) == "PT1H")
+        #expect(CurrentRouteBriefingDraft.flightDurationIso(distanceNm: 330, speedKt: 120) == "PT2H45M")
+        #expect(CurrentRouteBriefingDraft.flightDurationIso(distanceNm: 2, speedKt: 110) == "PT15M")
+    }
 }
 
 @Suite("Briefing filters and selection")

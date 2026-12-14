@@ -21,6 +21,8 @@ struct BriefingRunwayClosureTests {
         #expect(partial?.extent == .partial(side: "N", lengthFt: 650))
         let daily = BriefingRunwayClosure.parse(Self.rwy("!MIV 12/119 N40 RWY 07/25 CLSD DLY 1200-2000 202612151200-202612182000"))
         #expect(daily?.extent == .daily(startMinute: 720, endMinute: 1200))
+        let both = BriefingRunwayClosure.parse(Self.rwy("!TEB 12/060 KTEB RWY 06/24 SW 1500FT CLSD DLY 0300-0900 2612150300-2612200900"))
+        #expect(both?.extent == .partialDaily(side: "SW", lengthFt: 1500, startMinute: 180, endMinute: 540))
         #expect(BriefingRunwayClosure.parse(Self.rwy("!MIV 12/097 N40 RWY 07/25 CLSD TO XNG 202612110023-202703311800")) == nil)
     }
 
@@ -57,5 +59,24 @@ struct BriefingRunwayClosureTests {
         )
         #expect(json.contains("\"runway_closed\""))
         #expect(json.components(separatedBy: "\"runway_closed_end\"").count == 3)
+    }
+
+    @Test("The closure line carries its NOTAM's severity, and its ends follow selection")
+    func severityAndSelection() throws {
+        let base = Self.rwy("!TEB 12/054 KTEB RWY 06/24 CLSD 202612161100-202612161700")
+        let item = BriefingAttentionItem(
+            id: base.id, category: base.category, severity: .advisory, code: base.code, title: base.title,
+            summary: base.summary, encodedText: base.encodedText, notamKeyword: base.notamKeyword
+        )
+        let json = BriefingGeoJsonBuilder.buildGeoJson(
+            items: [item], visibleGroups: Set(BriefingFilterGroup.allCases), selectedItemId: item.id,
+            runwayClosures: [BriefingRunwayClosureLine(itemId: item.id, lonA: -74.06, latA: 40.85, lonB: -74.05, latB: 40.86)]
+        )
+        let obj = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+        let props = (obj?["features"] as? [[String: Any]] ?? []).compactMap { $0["properties"] as? [String: Any] }
+        let line = props.first { $0["kind"] as? String == "runway_closed" }
+        #expect(line?["severity"] as? String == "advisory")
+        let ends = props.filter { $0["kind"] as? String == "runway_closed_end" }
+        #expect(ends.count == 2 && ends.allSatisfy { $0["selected"] as? Bool == true })
     }
 }

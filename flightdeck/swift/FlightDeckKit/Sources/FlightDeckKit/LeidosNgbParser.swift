@@ -402,10 +402,14 @@ public enum LeidosNgbParser {
             } else {
                 continue
             }
+            // One running index per section across issuances and lists, keys in a fixed order:
+            // per-list indices collided across issuances and the duplicates were dropped.
+            var idx = -1
             for section in containers where (section["isEmpty"] as? Bool) != true {
-              for (_, value) in section {
-                guard let list = value as? [[String: Any]] else { continue }
-                for (idx, entry) in list.enumerated() {
+              for key in section.keys.sorted() {
+                guard let list = section[key] as? [[String: Any]] else { continue }
+                for entry in list {
+                    idx += 1
                     let geom = parseGeometry(entry["geometry"] as? [String: Any])
                     let center = centroid(of: geom)
                     let text = extractAdvisoryText(from: entry)
@@ -956,20 +960,21 @@ public enum BriefingGeoJsonBuilder {
 
         // Runway closures in force at departure (§5.2): a line on the closed part, an X at each end
         // when the whole runway is closed.
-        let visibleIds = Set(visible.map(\.id))
-        for closure in runwayClosures where visibleIds.contains(closure.itemId) {
+        let severityById = Dictionary(visible.map { ($0.id, $0.severity) }, uniquingKeysWith: { a, _ in a })
+        for closure in runwayClosures {
+            guard let severity = severityById[closure.itemId] else { continue }
             features.append([
                 "type": "Feature",
                 "geometry": ["type": "LineString", "coordinates": [[closure.lonA, closure.latA], [closure.lonB, closure.latB]]],
                 "properties": mark([
-                    "item_id": closure.itemId, "kind": "runway_closed", "severity": "warning",
+                    "item_id": closure.itemId, "kind": "runway_closed", "severity": severity.rawValue,
                     "scheduled": closure.scheduled,
                 ], itemId: closure.itemId),
             ])
             for (lon, lat) in [(closure.lonA, closure.latA), (closure.lonB, closure.latB)] where closure.markEnds {
-                features.append(feature(lon: lon, lat: lat, ring: nil, props: [
+                features.append(feature(lon: lon, lat: lat, ring: nil, props: mark([
                     "item_id": closure.itemId, "kind": "runway_closed_end", "badge_id": "rwyx",
-                ]))
+                ], itemId: closure.itemId)))
             }
         }
 

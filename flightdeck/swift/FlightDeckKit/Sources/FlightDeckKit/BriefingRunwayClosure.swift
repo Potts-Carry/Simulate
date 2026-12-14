@@ -3,7 +3,8 @@ import Foundation
 /// A runway closure parsed from a RWY NOTAM (design-briefing-map §5.2). Three shapes are drawn:
 /// - whole runway: `RWY 06/24 CLSD <time>`,
 /// - partial: `RWY 17/35 N 650FT CLSD <time>` (the closed part from that side of the runway),
-/// - daily: `RWY 07/25 CLSD DLY 1200-2000 <time>` (closed during those UTC hours each day).
+/// - daily: `RWY 07/25 CLSD DLY 1200-2000 <time>` (closed during those UTC hours each day),
+///   also combined with a partial closure.
 /// Anything else (`CLSD TO XNG`, conditions, multiple runways) is not drawn; it stays in the
 /// panel with its text.
 public struct BriefingRunwayClosure: Equatable, Sendable {
@@ -13,6 +14,8 @@ public struct BriefingRunwayClosure: Equatable, Sendable {
         case partial(side: String, lengthFt: Int)
         /// Closed every day between these UTC minutes of the day (end may wrap past midnight).
         case daily(startMinute: Int, endMinute: Int)
+        /// A partial closure that applies only during a daily window (`N 650FT CLSD DLY 1200-2000`).
+        case partialDaily(side: String, lengthFt: Int, startMinute: Int, endMinute: Int)
     }
 
     public let itemId: String
@@ -32,9 +35,14 @@ public struct BriefingRunwayClosure: Equatable, Sendable {
         func group(_ i: Int) -> String? { Range(m.range(at: i), in: text).map { String(text[$0]) } }
         guard let a = group(1), let b = group(2) else { return nil }
         let extent: Extent
+        let window = group(5).flatMap(minuteOfDay).flatMap { s in group(6).flatMap(minuteOfDay).map { (s, $0) } }
         if let side = group(3), let len = group(4).flatMap(Int.init) {
-            guard group(5) == nil else { return nil }
-            extent = .partial(side: side, lengthFt: len)
+            if group(5) != nil {
+                guard let (s, e) = window else { return nil }
+                extent = .partialDaily(side: side, lengthFt: len, startMinute: s, endMinute: e)
+            } else {
+                extent = .partial(side: side, lengthFt: len)
+            }
         } else if let s = group(5).flatMap(minuteOfDay), let e = group(6).flatMap(minuteOfDay) {
             extent = .daily(startMinute: s, endMinute: e)
         } else {
@@ -50,7 +58,11 @@ public struct BriefingRunwayClosure: Equatable, Sendable {
 
     /// For a daily closure: is the runway closed at `date` (UTC time of day)?
     public func isClosed(at date: Date) -> Bool {
-        guard case let .daily(s, e) = extent else { return true }
+        let s: Int, e: Int
+        switch extent {
+        case let .daily(start, end), let .partialDaily(_, _, start, end): (s, e) = (start, end)
+        case .whole, .partial: return true
+        }
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "UTC")!
         let c = cal.dateComponents([.hour, .minute], from: date)
@@ -85,6 +97,15 @@ public struct BriefingRunwayClosure: Equatable, Sendable {
             return BriefingRunwayClosureLine(
                 itemId: itemId, lonA: seg.lonA, latA: seg.latA, lonB: seg.lonB, latB: seg.latB,
                 markEnds: closed, scheduled: !closed
+            )
+        case let .partialDaily(side, lengthFt, _, _):
+            guard let part = Self(itemId: itemId, airport: airport, endA: endA, endB: endB,
+                                  extent: .partial(side: side, lengthFt: lengthFt)).line(on: seg, departure: departure)
+            else { return nil }
+            let closed = isClosed(at: departure)
+            return BriefingRunwayClosureLine(
+                itemId: itemId, lonA: part.lonA, latA: part.latA, lonB: part.lonB, latB: part.latB,
+                markEnds: false, scheduled: !closed
             )
         case let .partial(side, lengthFt):
             // Unit vector of the side in (east, north); pick the end lying furthest that way.
