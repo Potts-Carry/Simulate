@@ -173,19 +173,26 @@ public enum LeidosNgbParser {
         }
     }
 
-    /// Stable id: the PDF's own spelling (`!EWR 12/069`, the first two tokens of the encoded
-    /// text) when present, otherwise `location-number`. Never includes a per-section index.
+    /// Stable id: the PDF's own spelling (`!EWR 12/069`, or `KZNY A0429/09` for international
+    /// NOTAMs — the first two tokens of the encoded text) when present, otherwise `location-number`. Never includes a per-section index.
     static func notamId(_ record: [String: Any]) -> String {
         let encoded = (record["encodedText"] as? String) ?? (record["notamTextEncoded"] as? String) ?? ""
         let tokens = decodeHtmlEntities(encoded)
             .split(whereSeparator: { $0.isWhitespace })
             .prefix(2)
-        if tokens.count == 2, tokens[0].hasPrefix("!") {
+        if tokens.count == 2, tokens[0].hasPrefix("!") || isIcaoNotamNumber(tokens[0], tokens[1]) {
             return tokens.joined(separator: " ")
         }
         let loc = (record["notamLocation"] as? String) ?? "?"
         let num = (record["notamNumber"] as? String) ?? "?"
         return "\(loc)-\(num)"
+    }
+
+    /// International NOTAMs print as `KZNY A0429/09`: a four-letter location, then series,
+    /// four-digit number, slash, two-digit year.
+    static func isIcaoNotamNumber(_ location: Substring, _ number: Substring) -> Bool {
+        location.count == 4 && location.allSatisfy { $0.isASCII && $0.isUppercase }
+            && number.wholeMatch(of: /[A-Z][0-9]{4}\/[0-9]{2}/) != nil
     }
 
     private static func closedUnsafeLocations(_ ddntm: Any?) -> [String] {
@@ -286,7 +293,9 @@ public enum LeidosNgbParser {
         let geom = parseGeometry(rec["geometry"] as? [String: Any])
         let center = centroid(of: geom)
         // The PDF's own spelling (`EWR 12/069`) when the id has it; `notamNumber` drops the slash.
-        let title = id.hasPrefix("!") ? String(id.dropFirst()) : (num.isEmpty ? "\(loc) NOTAM" : "\(loc) · \(num)")
+        let title = id.hasPrefix("!") ? String(id.dropFirst())
+            : id.contains(" ") ? id
+            : (num.isEmpty ? "\(loc) NOTAM" : "\(loc) · \(num)")
         return BriefingAttentionItem(
             id: id,
             category: category,

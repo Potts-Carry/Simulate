@@ -70,11 +70,11 @@ private struct BriefingPdfKitView: UIViewRepresentable {
     private func locate(in view: PDFView) {
         guard let item else { return }
         let target = BriefingPdfTarget.of(item)
-        let contents = Self.contentsPages(document)
+        let frontMatterEnd = Self.frontMatterEnd(document)
         for term in target.terms {
             let hits = document.findString(term, withOptions: [])
             let pages = hits.map { $0.pages.first.map { document.index(for: $0) } ?? -1 }
-            guard let i = target.choose(hitPages: pages, contentsPages: contents) else { continue }
+            guard let i = target.choose(hitPages: pages, frontMatterEnd: frontMatterEnd) else { continue }
             let hit = hits[i]
             if target.highlight {
                 hit.color = UIColor.systemYellow.withAlphaComponent(0.55)
@@ -85,7 +85,7 @@ private struct BriefingPdfKitView: UIViewRepresentable {
             // (page coordinates grow upward).
             if let page = hit.pages.first {
                 var rect = hit.bounds(for: page)
-                rect.origin.y += 160
+                rect.origin.y = min(rect.origin.y + 160, page.bounds(for: view.displayBox).maxY)
                 rect.size.height = 1
                 view.go(to: rect, on: page)
             } else {
@@ -97,12 +97,11 @@ private struct BriefingPdfKitView: UIViewRepresentable {
         onLocate("This item was not found in the PDF; showing page 1.")
     }
 
-    /// Pages that are the table of contents (headings appear there first).
-    static func contentsPages(_ document: PDFDocument) -> Set<Int> {
-        var out = Set<Int>()
-        for i in 0..<min(document.pageCount, 6) {
-            if document.page(at: i)?.string?.hasPrefix("Table of Contents") == true { out.insert(i) }
-        }
-        return out
+    /// Index of the table-of-contents page; it and every page before it are front matter whose
+    /// summaries repeat section names. -1 when there is no contents page in the first six.
+    static func frontMatterEnd(_ document: PDFDocument) -> Int {
+        (0..<min(document.pageCount, 6)).last {
+            document.page(at: $0)?.string?.hasPrefix("Table of Contents") == true
+        } ?? -1
     }
 }
