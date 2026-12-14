@@ -497,6 +497,11 @@ struct FlightDeckPadApp: App {
                     try? await Task.sleep(nanoseconds: 6_000_000_000)
                     NotificationCenter.default.post(name: .openBriefingPanel, object: nil)
                 }
+            case "--select-first-briefing-item":
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 8_000_000_000)
+                    NotificationCenter.default.post(name: .selectFirstBriefingItem, object: nil)
+                }
             case "--open-credential":
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 1_500_000_000)

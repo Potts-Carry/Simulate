@@ -95,7 +95,12 @@ public struct BriefingSummary: Equatable, Sendable {
     /// - Parameters:
     ///   - currentRoute: `(departure, destination)` of the flight plan now; nil when there is none.
     ///     A briefing for another route is `.routeChanged`.
-    public init(bundle: LeidosBriefingBundle, now: Date, currentRoute: (String, String)?) {
+    public init(
+        bundle: LeidosBriefingBundle,
+        now: Date,
+        currentRoute: (String, String)?,
+        itemFilters: Set<BriefingItemFilter> = Set(BriefingItemFilter.allCases)
+    ) {
         let items = bundle.attentionItems
         let routeEnds: (String, String)?
         if case let .route(dep, dest, _, _) = bundle.kind { routeEnds = (dep, dest) } else { routeEnds = nil }
@@ -123,7 +128,11 @@ public struct BriefingSummary: Equatable, Sendable {
         destinationAirport = routeEnds?.1
         departureCategory = category(routeEnds?.0)
         destinationCategory = category(routeEnds?.1)
-        groups = Self.group(items, departure: routeEnds?.0, destination: routeEnds?.1)
+        // Counts always describe the whole briefing; the chips only narrow the list.
+        groups = Self.group(
+            items.filter { itemFilters.contains(BriefingItemFilter.of($0)) },
+            departure: routeEnds?.0, destination: routeEnds?.1
+        )
     }
 
     /// Groups by airport (NOTAM location / station), departure first and destination last,

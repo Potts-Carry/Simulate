@@ -7,6 +7,11 @@ import SwiftUI
 /// on the ground, flies the map to it.
 struct PadBriefingPanel: View {
     let summary: BriefingSummary
+    let filters: Set<BriefingItemFilter>
+    let filterCounts: [BriefingItemFilter: Int]
+    let selectedItemId: String?
+    let onToggleFilter: (BriefingItemFilter) -> Void
+    let onSoloFilter: (BriefingItemFilter) -> Void
     /// Group to scroll to and open (a tapped airport badge).
     @Binding var focusGroupId: String?
     let onSelect: (BriefingAttentionItem) -> Void
@@ -18,6 +23,7 @@ struct PadBriefingPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+            filterChips
             Divider().overlay(PadTheme.separator)
             ScrollViewReader { proxy in
                 ScrollView {
@@ -69,6 +75,30 @@ struct PadBriefingPanel: View {
             .accessibilityLabel("Close briefing panel")
         }
         .padding(12)
+    }
+
+    /// §5.3 filter chips: tap toggles a category, long-press shows only that one. The map follows.
+    private var filterChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(BriefingItemFilter.allCases) { filter in
+                    let on = filters.contains(filter)
+                    let n = filterCounts[filter] ?? 0
+                    Text("\(filter.rawValue) \(n)")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(on ? PadTheme.background : (n == 0 ? PadTheme.disabled : PadTheme.label))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(on ? PadTheme.commanded.opacity(n == 0 ? 0.35 : 0.85) : PadTheme.surface))
+                        .overlay(Capsule().strokeBorder(PadTheme.separator, lineWidth: on ? 0 : 1))
+                        .onTapGesture { onToggleFilter(filter) }
+                        .onLongPressGesture { onSoloFilter(filter) }
+                        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 10)
+        }
     }
 
     private func groupView(_ group: BriefingSummary.Group) -> some View {
@@ -158,6 +188,11 @@ struct PadBriefingPanel: View {
                 Spacer(minLength: 0)
             }
             .padding(.vertical, 4)
+            .padding(.horizontal, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(PadTheme.commanded, lineWidth: selectedItemId == item.id ? 1.5 : 0)
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
