@@ -9,8 +9,10 @@ import UIKit
 
 /// Briefing map symbols drawn on demand for `maplibre_visionos` (namespace `"brief"`,
 /// design-briefing-map §5.2). Ids come from `BriefingGeoJsonBuilder`:
-/// - `<severity>|<count>|<ddntm 0/1>`: airport badge, a rounded tag with the NOTAM count on a
-///   severity fill, dark casing and drop shadow; a `ddntm` entry adds a thick red border.
+/// - `<severity>|<attention>|<other>|<ddntm 0/1>`: airport badge, a rounded tag with the warning +
+///   caution count on a severity fill, dark casing and drop shadow, plus a small grey `+N` pill for
+///   the advisories; an advisory-only airport gets a small grey tag with its count. A `ddntm`
+///   entry adds a thick red border.
 /// - `diamond|<severity>`: obstacle / NAVAID / PIREP diamond.
 enum BriefingSpriteProvider {
     static let namespace = "brief"
@@ -54,8 +56,13 @@ let briefingSpriteCallback: MaplibreVisionOSImageCallback = { _, idPtr, rawRatio
     if parts.count == 2, parts[0] == "diamond" {
         return drawBriefingDiamond(severity: parts[1], s: s, scale: scale, into: outPtr)
     }
-    guard parts.count == 3, let count = Int(parts[1]) else { return MAPLIBRE_VISIONOS_IMAGE_ABSENT }
-    return drawBriefingBadge(severity: parts[0], count: count, ddntm: parts[2] == "1", s: s, scale: scale, into: outPtr)
+    guard parts.count == 4, let attention = Int(parts[1]), let other = Int(parts[2]) else {
+        return MAPLIBRE_VISIONOS_IMAGE_ABSENT
+    }
+    return drawBriefingBadge(
+        severity: parts[0], attention: attention, other: other, ddntm: parts[3] == "1",
+        s: s, scale: scale, into: outPtr
+    )
 }
 
 private func briefingContext(width: Int, height: Int) -> CGContext? {
@@ -70,69 +77,115 @@ private func briefingContext(width: Int, height: Int) -> CGContext? {
 }
 
 private func drawBriefingBadge(
-    severity: String, count: Int, ddntm: Bool, s: CGFloat, scale: Float,
+    severity: String, attention: Int, other: Int, ddntm: Bool, s: CGFloat, scale: Float,
     into outPtr: UnsafeMutablePointer<MaplibreVisionOSImage>
 ) -> Int32 {
-    let text = count > 99 ? "99+" : "\(count)"
-    let fontSize = 15 * s
-    #if canImport(UIKit)
-    let uiFont = UIFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .heavy)
-    let ctFont = CTFontCreateWithFontDescriptor(uiFont.fontDescriptor as CTFontDescriptor, fontSize, nil)
-    #else
-    let ctFont = CTFontCreateWithName("Helvetica-Bold" as CFString, fontSize, nil)
-    #endif
-    let attrs: [NSAttributedString.Key: Any] = [
-        NSAttributedString.Key(kCTFontAttributeName as String): ctFont,
-        NSAttributedString.Key(kCTForegroundColorAttributeName as String): BriefingSpriteProvider.ink(severity),
-    ]
-    let line = CTLineCreateWithAttributedString(CFAttributedStringCreate(nil, text as CFString, attrs as CFDictionary)!)
-    var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
-    let textW = ceil(CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, &leading)))
-
-    // Body: at least a circle, wider for two or three digits; a pointer below marks the airport.
-    let bodyH = 26 * s
-    let bodyW = max(bodyH, textW + 14 * s)
-    let pointer = 6 * s
-    let border = (ddntm ? 3.2 : 2.0) * s
-    let shadow = 3 * s
-    let pad = border + shadow
-    let w = Int(ceil(bodyW + 2 * pad))
-    let h = Int(ceil(bodyH + pointer + 2 * pad))
+    // Measure in points, draw in pixels.
+    let layout = BriefingBadgeLayout(attention: attention, other: other, ddntm: ddntm)
+    let w = Int(ceil(layout.size.width * s))
+    let h = Int(ceil(layout.size.height * s))
     guard let ctx = briefingContext(width: w, height: h) else { return MAPLIBRE_VISIONOS_IMAGE_FAILED }
-
-    // CoreGraphics origin is bottom-left: the pointer tip sits at the bottom of the image.
-    let body = CGRect(x: pad, y: pad + pointer, width: bodyW, height: bodyH)
-    let path = CGMutablePath()
-    path.addRoundedRect(in: body, cornerWidth: bodyH / 2, cornerHeight: bodyH / 2)
-    path.move(to: CGPoint(x: body.midX - pointer, y: body.minY + 0.5))
-    path.addLine(to: CGPoint(x: body.midX, y: pad))
-    path.addLine(to: CGPoint(x: body.midX + pointer, y: body.minY + 0.5))
-    path.closeSubpath()
-
-    ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -1.2 * s), blur: shadow, color: CGColor(gray: 0, alpha: 0.7))
-    ctx.addPath(path)
-    ctx.setFillColor(BriefingSpriteProvider.fill(severity))
-    ctx.fillPath()
-    ctx.restoreGState()
-
-    ctx.addPath(path)
-    ctx.setLineJoin(.round)
-    ctx.setLineWidth(border)
-    ctx.setStrokeColor(ddntm
-        ? AvionicsColorSystem.warning.cgColorDarkened
-        : CGColor(srgbRed: 0.04, green: 0.05, blue: 0.07, alpha: 0.95))
-    ctx.strokePath()
-
-    ctx.textMatrix = .identity
-    ctx.textPosition = CGPoint(x: body.midX - textW / 2, y: body.midY - (ascent - descent) / 2)
-    CTLineDraw(line, ctx)
-
-    // Anchor at the pointer tip so the badge stands on the airport.
+    // CoreGraphics is y-up; the layout is y-down like UIKit.
+    ctx.translateBy(x: 0, y: CGFloat(h))
+    ctx.scaleBy(x: s, y: -s)
+    UIGraphicsPushContext(ctx)
+    layout.draw(in: ctx, origin: .zero, severity: severity)
+    UIGraphicsPopContext()
     return CdtiSpriteProvider.exportStraightRgba(
         from: ctx, width: w, height: h, scale: scale,
-        anchor: CGPoint(x: CGFloat(w) / 2, y: CGFloat(h) - pad), into: outPtr
+        anchor: CGPoint(x: layout.tip.x * s, y: layout.tip.y * s), into: outPtr
     )
+}
+
+/// Geometry and drawing of one airport badge, shared by the 2D sprite and the SVS overlay.
+/// Coordinates are points, y down; `tip` is the pointer tip that stands on the airport.
+struct BriefingBadgeLayout {
+    let attention: Int
+    let other: Int
+    let ddntm: Bool
+    var scale: CGFloat = 1
+
+    /// Advisory-only airports are drawn smaller and grey: there is nothing to act on.
+    private var minor: Bool { attention == 0 }
+    private var k: CGFloat { scale * (minor ? 0.72 : 1) }
+    private var mainText: String { Self.countText(minor ? other : attention) }
+    private var plusText: String? { !minor && other > 0 ? "+" + Self.countText(other) : nil }
+    private var mainFont: UIFont { .monospacedDigitSystemFont(ofSize: 15 * k, weight: .heavy) }
+    private var plusFont: UIFont { .monospacedDigitSystemFont(ofSize: 10.5 * scale, weight: .bold) }
+    private var border: CGFloat { (ddntm ? 3.2 : 2.0) * k }
+    private var shadow: CGFloat { 3 * scale }
+    private var pad: CGFloat { border + shadow }
+    private var bodyH: CGFloat { 26 * k }
+    private var bodyW: CGFloat {
+        max(bodyH, (mainText as NSString).size(withAttributes: [.font: mainFont]).width + 14 * k)
+    }
+    private var pointer: CGFloat { 6 * k }
+    private var plusSize: CGSize {
+        guard let plusText else { return .zero }
+        let t = (plusText as NSString).size(withAttributes: [.font: plusFont])
+        return CGSize(width: t.width + 9 * scale, height: 16 * scale)
+    }
+
+    var size: CGSize {
+        let plusW = plusText == nil ? 0 : plusSize.width - 4 * scale
+        return CGSize(width: bodyW + plusW + 2 * pad, height: bodyH + pointer + 2 * pad)
+    }
+
+    var tip: CGPoint { CGPoint(x: pad + bodyW / 2, y: pad + bodyH + pointer) }
+
+    static func countText(_ n: Int) -> String { n > 99 ? "99+" : "\(n)" }
+
+    func fill(_ severity: String) -> UIColor {
+        minor ? UIColor(red: 0.55, green: 0.60, blue: 0.68, alpha: 1) : UIColor(cgColor: BriefingSpriteProvider.fill(severity))
+    }
+
+    /// Draws with the top-left of `size` at `origin`.
+    func draw(in ctx: CGContext, origin: CGPoint, severity: String) {
+        let body = CGRect(x: origin.x + pad, y: origin.y + pad, width: bodyW, height: bodyH)
+        let tipPt = CGPoint(x: origin.x + tip.x, y: origin.y + tip.y)
+        let dark = UIColor(red: 0.04, green: 0.05, blue: 0.07, alpha: 0.95)
+
+        // `+N` pill first, tucked behind the badge's right edge.
+        if let plusText {
+            let pill = CGRect(
+                x: body.maxX - 4 * scale, y: body.minY - 3 * scale,
+                width: plusSize.width, height: plusSize.height
+            )
+            let pillPath = UIBezierPath(roundedRect: pill, cornerRadius: pill.height / 2)
+            UIColor(red: 0.20, green: 0.23, blue: 0.28, alpha: 0.96).setFill()
+            pillPath.fill()
+            pillPath.lineWidth = 1.2 * scale
+            UIColor(red: 0.55, green: 0.60, blue: 0.68, alpha: 1).setStroke()
+            pillPath.stroke()
+            let t = (plusText as NSString).size(withAttributes: [.font: plusFont])
+            (plusText as NSString).draw(
+                at: CGPoint(x: pill.midX - t.width / 2 + 2 * scale, y: pill.midY - t.height / 2),
+                withAttributes: [.font: plusFont, .foregroundColor: UIColor(red: 0.86, green: 0.89, blue: 0.93, alpha: 1)]
+            )
+        }
+
+        let path = UIBezierPath(roundedRect: body, cornerRadius: bodyH / 2)
+        path.move(to: CGPoint(x: tipPt.x - pointer, y: body.maxY - 0.5))
+        path.addLine(to: tipPt)
+        path.addLine(to: CGPoint(x: tipPt.x + pointer, y: body.maxY - 0.5))
+        path.close()
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: 1.2 * scale), blur: shadow, color: UIColor.black.withAlphaComponent(0.7).cgColor)
+        fill(severity).setFill()
+        path.fill()
+        ctx.restoreGState()
+        path.lineWidth = border
+        path.lineJoinStyle = .round
+        (ddntm ? UIColor(red: 0.62, green: 0.08, blue: 0.07, alpha: 1) : dark).setStroke()
+        path.stroke()
+
+        let ink: UIColor = !minor && severity == "warning" ? .white : UIColor(red: 0.04, green: 0.05, blue: 0.07, alpha: 1)
+        let t = (mainText as NSString).size(withAttributes: [.font: mainFont])
+        (mainText as NSString).draw(
+            at: CGPoint(x: body.midX - t.width / 2, y: body.midY - t.height / 2),
+            withAttributes: [.font: mainFont, .foregroundColor: ink]
+        )
+    }
 }
 
 private func drawBriefingDiamond(
