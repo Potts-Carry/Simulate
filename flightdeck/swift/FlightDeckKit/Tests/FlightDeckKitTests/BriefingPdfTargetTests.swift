@@ -48,6 +48,16 @@ struct BriefingPdfTargetTests {
         #expect(routine.choose(hitPages: [2, 2, 13, 21], frontMatterEnd: 2) == 3)
     }
 
+    @Test("A UAS operating area without a NOTAM entry falls back to its UOA heading")
+    func uoa() {
+        let uoa = BriefingAttentionItem(
+            id: "!BOS 12/185", category: .notam, severity: .caution, code: "BOS", title: "", summary: "",
+            encodedText: "NOTAM UAS Operating Area BOS_12/185 DEFINED AS .25NM RADIUS"
+        )
+        #expect(BriefingPdfTarget.of(uoa).terms == ["!BOS 12/185", "UAS Operating Area BOS_12/185"])
+        #expect(BriefingPdfTarget.of(Self.item("!EWR 12/069", .notam)).terms == ["!EWR 12/069"])
+    }
+
     @Test("International NOTAMs are found by their printed id")
     func internationalNotam() {
         let id = LeidosNgbParser.notamId([

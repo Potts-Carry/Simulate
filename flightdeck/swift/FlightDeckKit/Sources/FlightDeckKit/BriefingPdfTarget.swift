@@ -28,7 +28,7 @@ public struct BriefingPdfTarget: Equatable, Sendable {
                 // Closed/unsafe items: the Adverse Conditions entry comes first and is the one the
                 // pilot must read; other NOTAMs: their airport or region section, listed later.
                 return BriefingPdfTarget(
-                    terms: [printed],
+                    terms: [printed] + (uoaHeading(item).map { [$0] } ?? []),
                     prefer: item.category == .closedUnsafeNotam ? .first : .last,
                     highlight: true
                 )
@@ -70,6 +70,13 @@ public struct BriefingPdfTarget: Equatable, Sendable {
     public func choose(hitPages: [Int], frontMatterEnd: Int) -> Int? {
         let usable = hitPages.indices.filter { hitPages[$0] > frontMatterEnd }
         return prefer == .first ? usable.first : usable.last
+    }
+
+    /// A UAS operating area with no matching NOTAM entry is printed only in the UOA section, as
+    /// `UAS Operating Area BOS_12/185` — the id with an underscore instead of the space.
+    static func uoaHeading(_ item: BriefingAttentionItem) -> String? {
+        guard item.id.hasPrefix("!"), item.encodedText.contains("UAS Operating Area") else { return nil }
+        return "UAS Operating Area " + item.id.dropFirst().replacingOccurrences(of: " ", with: "_")
     }
 
     /// The NOTAM id as the PDF prints it — the item id when the parser could read it from the
