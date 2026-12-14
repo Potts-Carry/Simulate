@@ -448,16 +448,22 @@ public enum LeidosNgbParser {
         for (_, value) in section {
             guard let list = value as? [[String: Any]] else { continue }
             for (idx, entry) in list.enumerated() {
-                let rawText = decodeHtmlEntities(
-                    (entry["rawText"] as? String)
-                        ?? (entry["plainText"] as? String)
-                        ?? (entry["encodedText"] as? String)
-                        ?? (entry["text"] as? String)
-                        ?? "Pilot Report"
+                // Leidos nests the report under `text` (`encodedText` = `UA /OV ORD/TM 1921/...`,
+                // `plainText` = the decoded sentence the PDF prints, with an HTML "Urgent" span).
+                let textObj = entry["text"] as? [String: Any]
+                let encoded = decodeHtmlEntities(
+                    (textObj?["encodedText"] as? String) ?? (entry["encodedText"] as? String) ?? ""
                 )
+                let plain = stripHtmlTags(decodeHtmlEntities(
+                    (textObj?["plainText"] as? String)
+                        ?? (entry["rawText"] as? String)
+                        ?? (entry["plainText"] as? String)
+                        ?? (entry["text"] as? String)
+                        ?? (encoded.isEmpty ? "Pilot Report" : encoded)
+                ))
                 let geom = parseGeometry(entry["geometry"] as? [String: Any])
                 let center = centroid(of: geom)
-                let code = (entry["location"] as? String) ?? (isUrgent ? "UUA" : "UA")
+                let code = (entry["location"] as? String) ?? pirepLocation(encoded) ?? (isUrgent ? "UUA" : "UA")
                 emit(
                     BriefingAttentionItem(
                         id: "pirep-\(isUrgent ? "uua" : "ua")-\(idx)-\(code)",
@@ -465,9 +471,9 @@ public enum LeidosNgbParser {
                         severity: isUrgent ? .warning : .advisory,
                         code: code,
                         title: isUrgent ? "Urgent PIREP (\(code))" : "PIREP (\(code))",
-                        summary: truncated(rawText, maxChars: 170),
-                        encodedText: rawText,
-                        plainText: rawText,
+                        summary: truncated(plain, maxChars: 170),
+                        encodedText: encoded.isEmpty ? plain : encoded,
+                        plainText: plain,
                         latitudeDeg: center?.0,
                         longitudeDeg: center?.1,
                         geometry: geom
@@ -475,6 +481,17 @@ public enum LeidosNgbParser {
                 )
             }
         }
+    }
+
+    /// `/OV ORD` or `/OV MAD250010` → `ORD` / `MAD`.
+    static func pirepLocation(_ encoded: String) -> String? {
+        guard let r = encoded.range(of: "/OV ") else { return nil }
+        let loc = encoded[r.upperBound...].prefix { $0.isLetter || $0.isNumber }.prefix { $0.isLetter }
+        return loc.count >= 3 ? String(loc) : nil
+    }
+
+    private static func stripHtmlTags(_ raw: String) -> String {
+        raw.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
     }
 
     private static func parseMetars(

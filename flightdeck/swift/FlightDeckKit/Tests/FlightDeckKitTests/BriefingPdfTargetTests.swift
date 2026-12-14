@@ -39,13 +39,46 @@ struct BriefingPdfTargetTests {
         #expect(cwa.choose(hitPages: [1, 2, 13], frontMatterEnd: 2) == 2)
     }
 
-    @Test("Urgent and routine PIREPs go to their own headings")
+    @Test("A METAR jumps to its own observation line")
+    func metarLine() {
+        let m = BriefingAttentionItem(
+            id: "metar-KORD", category: .metar, severity: .warning, code: "KORD", title: "", summary: "",
+            plainText: "Special, Chicago O'Hare International, Chicago, IL (KORD). Dec 4, 1905Z. Light Snow"
+        )
+        let t = BriefingPdfTarget.of(m)
+        #expect(t.terms == ["KORD 041905Z", "METARs"] && t.highlight)
+        let missing = BriefingAttentionItem(
+            id: "metar-KPAO", category: .metar, severity: .advisory, code: "KPAO", title: "", summary: "",
+            plainText: "KPAO  METAR not available"
+        )
+        #expect(BriefingPdfTarget.of(missing).terms == ["METARs"])
+    }
+
+    @Test("A PIREP jumps to its decoded sentence, falling back to its section")
     func pireps() {
-        let urgent = BriefingPdfTarget.of(Self.item("pirep-uua-0-JFK", .pirep))
-        #expect(urgent.terms == ["Urgent PIREPs"])
-        let routine = BriefingPdfTarget.of(Self.item("pirep-ua-0-JFK", .pirep))
+        let text = "Urgent, Over John F Kennedy International, New York, NY (KJFK), 225° radial at 3 nautical miles, Time: 1910Z, Altitude: 1,000 feet"
+        let urgent = BriefingAttentionItem(id: "pirep-uua-0-KJFK", category: .pirep, severity: .warning, code: "KJFK", title: "", summary: "", plainText: text)
+        let u = BriefingPdfTarget.of(urgent)
+        #expect(u.terms.first == "Urgent, Over John F Kennedy International, New York, NY (KJFK), 225° radial at 3 nautical miles, Time: 1910Z")
+        #expect(u.terms.last == "Urgent PIREPs" && u.highlight)
+        let bare = BriefingPdfTarget.of(Self.item("pirep-ua-0-JFK", .pirep))
+        #expect(bare.terms == ["PIREPs & AIREPs", "PIREPs"] && !bare.highlight)
         // "PIREPs & AIREPs" hits: contents ×2, Urgent heading p14, routine heading p22.
-        #expect(routine.choose(hitPages: [2, 2, 13, 21], frontMatterEnd: 2) == 3)
+        #expect(bare.choose(hitPages: [2, 2, 13, 21], frontMatterEnd: 2) == 3)
+    }
+
+    @Test("PIREP text comes from the nested text object, without HTML")
+    func pirepParsing() {
+        let ngb: [String: Any] = ["uua": ["isEmpty": false, "urgentPilotReportList": [[
+            "text": [
+                "encodedText": "UUA /OV JFK225003/TM 1910/FL010/TP A321/TB SEV",
+                "plainText": "<span class='textUrgentPirep'>Urgent</span>, Over John F Kennedy International, Time: 1910Z",
+            ],
+        ]]]]
+        let p = LeidosNgbParser.parseAttentionItems(from: ngb).first { $0.category == .pirep }
+        #expect(p?.plainText == "Urgent, Over John F Kennedy International, Time: 1910Z")
+        #expect(p?.encodedText == "UUA /OV JFK225003/TM 1910/FL010/TP A321/TB SEV")
+        #expect(p?.code == "JFK")
     }
 
     @Test("A UAS operating area without a NOTAM entry falls back to its UOA heading")
