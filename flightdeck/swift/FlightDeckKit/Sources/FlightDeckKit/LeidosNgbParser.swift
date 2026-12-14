@@ -861,16 +861,20 @@ public enum BriefingGeoJsonBuilder {
         // Areas.
         for item in visible {
             guard let ring = item.geometry?.closedPolygonRingLonLat() else { continue }
-            features.append(feature(
-                lon: nil, lat: nil, ring: ring,
-                props: mark([
-                    "item_id": item.id,
-                    "kind": "\(groupName(item.category))_area",
-                    "hazard_group": groupName(item.category),
-                    "severity": item.severity.rawValue,
-                    "label": item.title,
-                ], itemId: item.id)
-            ))
+            var props: [String: Any] = [
+                "item_id": item.id,
+                "kind": "\(groupName(item.category))_area",
+                "hazard_group": groupName(item.category),
+                "severity": item.severity.rawValue,
+                "label": item.title,
+            ]
+            if let volume = volume(item) {
+                props["volume"] = true
+                props["base_m"] = volume.baseM
+                props["top_m"] = volume.topM
+                props["datum"] = volume.datum
+            }
+            features.append(feature(lon: nil, lat: nil, ring: ring, props: mark(props, itemId: item.id)))
         }
 
         // Airport badges.
@@ -978,6 +982,16 @@ public enum BriefingGeoJsonBuilder {
                 label: worst.severity <= .caution ? headline(worst) : nil
             )
         }
+    }
+
+    /// SVS volume for an area (design-briefing-map §6.2): only TFRs and UAS areas, which have a
+    /// floor and a ceiling a pilot can fly into. Weather advisories (state-sized G-AIRMETs) stay
+    /// flat. Feet → metres; `datum` is `agl` (each vertex on its own terrain) or `msl`.
+    static func volume(_ item: BriefingAttentionItem) -> (baseM: Double, topM: Double, datum: String)? {
+        guard item.category == .tfr || item.sections.contains("uoa") || item.notamKeyword == "AIRSPACE",
+              let alt = item.altitude, let top = alt.upperFt, top > (alt.lowerFt ?? 0) else { return nil }
+        let ftToM = 0.3048
+        return (Double(alt.lowerFt ?? 0) * ftToM, Double(top) * ftToM, alt.datum == .agl ? "agl" : "msl")
     }
 
     /// Obstacles and NAVAIDs are drawn as small diamonds, not counted in the airport badge.

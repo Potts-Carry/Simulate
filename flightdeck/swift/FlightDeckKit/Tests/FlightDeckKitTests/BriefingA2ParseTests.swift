@@ -153,3 +153,25 @@ struct BriefingA2ParseTests {
         #expect(Set(items.map(\.id)).count == items.count)
     }
 }
+
+@Suite("Briefing SVS volumes")
+struct BriefingVolumeTests {
+    @Test("UAS areas get an AGL volume in metres; G-AIRMETs stay flat")
+    func volumes() throws {
+        let uas = BriefingAttentionItem(
+            id: "!TEB 11/133", category: .notam, severity: .caution, code: "TEB", title: "", summary: "",
+            geometry: .circle(centerLatitudeDeg: 40.7, centerLongitudeDeg: -74.2, radiusNm: 5),
+            notamKeyword: "AIRSPACE", sections: ["uoa"],
+            altitude: BriefingAltitudeRange(lowerFt: 0, upperFt: 200, datum: .agl)
+        )
+        let v = try #require(BriefingGeoJsonBuilder.volume(uas))
+        #expect(v.baseM == 0 && abs(v.topM - 60.96) < 0.01 && v.datum == "agl")
+        let ice = BriefingAttentionItem(
+            id: "wx", category: .weatherAdvisory, severity: .caution, code: "GICING", title: "", summary: "",
+            altitude: BriefingAltitudeRange(lowerFt: 5_000, upperFt: 19_000, datum: .msl)
+        )
+        #expect(BriefingGeoJsonBuilder.volume(ice) == nil)
+        let json = BriefingGeoJsonBuilder.buildGeoJson(items: [uas], visibleGroups: Set(BriefingFilterGroup.allCases))
+        #expect(json.contains("\"volume\":true") && json.contains("\"datum\":\"agl\""))
+    }
+}

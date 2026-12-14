@@ -3211,6 +3211,9 @@ struct MaplibreMetalView: UIViewRepresentable {
                 for id in EarthStyleBuilder.briefingMapOnlyLayerIds {
                     setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: !svsTerrainActive)
                 }
+                for id in EarthStyleBuilder.briefingSvsOnlyLayerIds {
+                    setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: svsTerrainActive)
+                }
 
                 let resolvedPacks = packs ?? currentResolvedPacks()
                 let chartIds = EarthStyleBuilder.chartLayerIds(

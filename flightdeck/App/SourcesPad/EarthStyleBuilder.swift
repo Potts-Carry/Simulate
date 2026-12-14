@@ -42,7 +42,11 @@ enum EarthStyleBuilder {
     static let briefingHazardsSourceId = "briefing_hazards"
     /// Briefing layers drawn on the 2D map only: diamonds and METAR rings clutter the SVS, and the
     /// SVS draws airport badges in its own overlay (`PadSvsTrafficOverlay`).
-    static let briefingMapOnlyLayerIds = ["briefing-hazard-diamond", "briefing-metar-ring", "briefing-airport-badge"]
+    static let briefingMapOnlyLayerIds = [
+        "briefing-hazard-diamond", "briefing-metar-ring", "briefing-airport-badge", "briefing-hazard-fill",
+    ]
+    /// Briefing layers drawn in the SVS only: TFR / UAS volumes (§6.2).
+    static let briefingSvsOnlyLayerIds = ["briefing-volume-agl", "briefing-volume-msl"]
     static let svsBuildingsSkylineLayerId = "svs-buildings-skyline"
     static let svsBuildingsMidriseLayerId = "svs-buildings-midrise"
 
@@ -1679,6 +1683,42 @@ enum EarthStyleBuilder {
                     "line-color": severityColor,
                     "line-width": ["interpolate", ["linear"], ["zoom"], 5.0, 2.0, 11.0, 3.6],
                     "line-opacity": 1.0,
+                ],
+            ],
+            // SVS only (§6.2): translucent volumes with a floor and a ceiling for TFRs and UAS areas.
+            // "agl" puts each vertex on the terrain under it (renderer ElevationDatum::VertexAgl).
+            [
+                "id": "briefing-volume-agl",
+                "type": "fill-extrusion",
+                "source": sourceName,
+                "filter": ["all", isArea, ["==", ["get", "volume"], true], ["==", ["get", "datum"], "agl"]],
+                "layout": ["visibility": "none"],
+                "paint": [
+                    "fill-extrusion-translucent": true,
+                    "fill-extrusion-vertical-gradient": true,
+                    "fill-extrusion-base": ["get", "base_m"],
+                    "fill-extrusion-height": ["get", "top_m"],
+                    "fill-extrusion-base-datum": "agl",
+                    "fill-extrusion-height-datum": "agl",
+                    "fill-extrusion-color": severityColor,
+                    "fill-extrusion-opacity": 0.32,
+                ],
+            ],
+            [
+                "id": "briefing-volume-msl",
+                "type": "fill-extrusion",
+                "source": sourceName,
+                "filter": ["all", isArea, ["==", ["get", "volume"], true], ["==", ["get", "datum"], "msl"]],
+                "layout": ["visibility": "none"],
+                "paint": [
+                    "fill-extrusion-translucent": true,
+                    "fill-extrusion-vertical-gradient": true,
+                    "fill-extrusion-base": ["get", "base_m"],
+                    "fill-extrusion-height": ["get", "top_m"],
+                    "fill-extrusion-base-datum": "msl",
+                    "fill-extrusion-height-datum": "msl",
+                    "fill-extrusion-color": severityColor,
+                    "fill-extrusion-opacity": 0.32,
                 ],
             ],
             // Selected item (panel): a bright cyan outline on top of its area.
