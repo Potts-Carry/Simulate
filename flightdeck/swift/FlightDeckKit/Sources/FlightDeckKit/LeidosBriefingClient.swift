@@ -21,6 +21,8 @@ public struct RelayHealthStatus: Decodable, Equatable, Sendable {
 public enum BriefingClientError: Error, LocalizedError, Equatable, Sendable {
     case invalidRelayURL(String)
     case unauthorized
+    /// Passkey sign-in is the only way in and nobody is signed in.
+    case signInRequired
     case pilotVendorNotAuthorized(message: String)
     case leidosNotConfigured
     case serverError(statusCode: Int, code: String, message: String)
@@ -31,6 +33,8 @@ public enum BriefingClientError: Error, LocalizedError, Equatable, Sendable {
         switch self {
         case let .invalidRelayURL(raw):
             return "Invalid Briefing Relay URL: \(raw)"
+        case .signInRequired:
+            return "Sign in with your passkey to get briefings."
         case .unauthorized:
             return "The briefing server did not accept this device's credential (401). Check the device credential (Shortcuts: Briefing Credential Status) or ask the operator for a new one."
         case let .pilotVendorNotAuthorized(message):

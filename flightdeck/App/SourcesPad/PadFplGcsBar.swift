@@ -104,6 +104,11 @@ struct PadBottomFplGcsBar: View {
     /// `briefingOverlayRevision` (design-briefing-map §4.9).
     private var briefButton: some View {
         Button {
+            // Passkey-only build and nobody signed in: open the account page instead of failing.
+            if BriefingSettingsStore().needsSignIn {
+                isCredentialSheetPresented = true
+                return
+            }
             Task { @MainActor in
                 if let bundle = await controller.requestCurrentRouteBriefing() {
                     onBriefingLoaded(bundle)
@@ -148,10 +153,14 @@ struct PadBottomFplGcsBar: View {
             Button {
                 isCredentialSheetPresented = true
             } label: {
-                Label("Briefing credential…", systemImage: "key")
+                Label(BriefingSettingsStore().deviceCredentialsEnabled ? "Briefing credential…" : "Account…",
+                      systemImage: BriefingSettingsStore().deviceCredentialsEnabled ? "key" : "person.crop.circle")
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .openBriefingCredentialPage)) { _ in
+            isCredentialSheetPresented = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .briefingSignInRequired)) { _ in
             isCredentialSheetPresented = true
         }
         .sheet(isPresented: $isCredentialSheetPresented) {

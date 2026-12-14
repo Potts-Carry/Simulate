@@ -98,6 +98,8 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>FlightDeckDeviceCredentials</key>
+	<string>$(FLIGHTDECK_DEVICE_CREDENTIALS)</string>
 	<key>FlightDeckOidcClientId</key>
 	<string>$(FLIGHTDECK_OIDC_CLIENT_ID)</string>
 	<key>FlightDeckOidcIssuer</key>

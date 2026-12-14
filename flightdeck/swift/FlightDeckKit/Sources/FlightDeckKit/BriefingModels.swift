@@ -177,6 +177,20 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
         return OidcSettings(issuer: issuer, clientId: clientId, redirectUri: URL(string: "flightdeck://oauth/callback")!)
     }
 
+    /// Whether per-device aerocred credentials may be used (`FLIGHTDECK_DEVICE_CREDENTIALS`).
+    /// Off only when passkey sign-in is configured: then the passkey is the only way in.
+    public var deviceCredentialsEnabled: Bool {
+        guard oidcSettings() != nil else { return true }
+        let raw = Self.nonEmptyPlistString("FlightDeckDeviceCredentials", in: bundle)?.uppercased()
+        return raw.map { ["YES", "1", "TRUE"].contains($0) } ?? true
+    }
+
+    /// Passkey sign-in is configured and the user has not signed in (Brief should sign in first).
+    public var needsSignIn: Bool {
+        guard let session = oidcSession else { return false }
+        return !session.isSignedIn && !deviceCredentialsEnabled
+    }
+
     /// The app's one OIDC session (refresh token in the Keychain), nil without OIDC settings.
     public var oidcSession: OidcSession? {
         guard useKeychain, let settings = oidcSettings() else { return nil }
@@ -189,6 +203,7 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
         if let session = oidcSession, session.isSignedIn {
             return OidcRelayAuthorizer(session: session)
         }
+        guard deviceCredentialsEnabled else { throw BriefingClientError.signInRequired }
         let stub = loadBearerToken().trimmingCharacters(in: .whitespacesAndNewlines)
         let hasCredential = useKeychain && CredentialStore().load() != nil
         if !hasCredential, !stub.isEmpty {
