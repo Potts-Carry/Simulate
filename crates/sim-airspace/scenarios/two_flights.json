@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "start_utc_unix_s": 1782864000,
+  "step_ms": 30000,
+  "horizon_s": 360,
+  "vertiports": [
+    {"id":"O1","position":{"lat_deg":40.70,"lon_deg":-74.03,"height_m":10},"pads":["P1"],"departure_s":15,"arrival_s":60},
+    {"id":"O2","position":{"lat_deg":40.74,"lon_deg":-73.93,"height_m":10},"pads":["P2"],"departure_s":15,"arrival_s":60},
+    {"id":"D","position":{"lat_deg":40.76,"lon_deg":-74.00,"height_m":10},"pads":["D"],"departure_s":15,"arrival_s":60}
+  ],
+  "flights": [
+    {"id":"A","aircraft_id":"T1","origin":"O1","destination":"D","scheduled_s":0,"duration_s":120,"passengers":2,
+     "waypoints":[{"lat_deg":40.73,"lon_deg":-74.02,"height_m":300}]},
+    {"id":"B","aircraft_id":"T2","origin":"O2","destination":"D","scheduled_s":0,"duration_s":120,"passengers":1,
+     "waypoints":[{"lat_deg":40.75,"lon_deg":-73.96,"height_m":300}]}
+  ]
+}

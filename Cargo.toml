@@ -18,6 +18,7 @@ members = [
     "apps/nav-trial",
     "apps/simulate-app",
     "crates/ccsds-ndm",
+    "crates/sim-airspace",
     "crates/sim-analysis",
     "crates/sim-analysis-contract",
     "crates/sim-atmosphere",

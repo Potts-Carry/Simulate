@@ -10,6 +10,9 @@ use thiserror::Error;
 /// Unified error type preserving `Simulate` typed error sources before converting to `PyErr`.
 #[derive(Debug, Error)]
 pub(crate) enum SimPyError {
+    /// Offline airspace scenario, command, or replay failure.
+    #[error(transparent)]
+    Airspace(#[from] sim_airspace::Error),
     /// Time-scale catalog or conversion failure.
     #[error(transparent)]
     Time(#[from] sim_spacetime::TimeError),

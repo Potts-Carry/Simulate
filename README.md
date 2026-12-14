@@ -30,6 +30,7 @@ cargo run -p simulate-app --release                      # desktop cockpit
 SIMULATE_OFFLINE_SCENERY=1 cargo run -p simulate-app --release   # no network
 cargo run --release -p ironbird -- --mode tier0-c172 --duration-s 30   # headless Aviate loop
 cargo run --release -p link-replay -- --preset zaragoza --duration-s 60   # native link flight
+cargo run --locked -p sim-airspace --example airspace     # offline NY/NJ pad experiment
 (cd apps/simulate-app && trunk serve --release)          # browser
 ```
 
@@ -73,6 +74,7 @@ cargo run -p simulate-app --release -- --weather-preset hurricane
 | `sim-scenery` | `crates/sim-scenery` | Elevation, imagery, and airport data |
 | `sim-render` | `crates/sim-render` | wgpu renderer and offscreen sensor apertures |
 | `sim-scenario` | `crates/sim-scenario` | Deterministic scripted scenarios and the simulation supervisor |
+| `sim-airspace` | `crates/sim-airspace` | [Forkable multi-aircraft research testbed](book/src/airspace.md) with shared pads, policy rollouts and replay |
 | `sim-apollo` | `vehicles/apollo-11` | Apollo 11 LM and CSM packages and their sensors |
 | `sim-hst` | `vehicles/hst` | Post-SM4 Hubble Space Telescope package and Soft Capture Mechanism (`SCM`) |
 | `sim-p38g` | `vehicles/p38g` | Lockheed P-38G Lightning package |
@@ -93,6 +95,9 @@ cargo run -p simulate-app --release -- --weather-preset hurricane
 | `link-replay` | `apps/link-replay` | Native headless simulation-link runner with persistent tile cache, offscreen wgpu terrain camera, and NEES/RNP telemetry recorder |
 | `nav-trial` | `apps/nav-trial` | Headless route navigation trial: Navigate's filter scored per sensor set |
 | `simulate-app` | `apps/simulate-app` | Interactive cockpit for desktop and browser |
+
+The independent [`sim-py` workspace](adapters/sim-py/README.md) exposes the same
+airspace engine and training windows to Python.
 
 `vehicles/c172s` and `vehicles/c172p` are data-only packages with no crates of
 their own. A vehicle package is a `syspack`: a `syspack.json` manifest plus the

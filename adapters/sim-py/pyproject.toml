@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "sim-py"
 version = "0.1.0"
-description = "Python PyO3 bindings for Simulate orbital mechanics, spacetime, CCSDS NDM, SPICE kernels, and coverage analysis"
+description = "Python PyO3 bindings for Simulate airspace experiments, orbital mechanics, spacetime, CCSDS NDM, SPICE kernels, and coverage analysis"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "AGPL-3.0-or-later" }
