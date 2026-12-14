@@ -119,9 +119,11 @@ vehicles/tools/
 5. **結構基準**：`geometry/landmarks.json` 列出有來源的站位（槳盤、輪軸、翼根前緣…，每項附 `source`）與網格特徵規則（`feature.rule`）。載入時以最小平方擬合放置模型；殘差指出哪個特徵偏了，測試設殘差上限（`the_c172_is_placed_by_its_poh_landmarks_within_bounds`）。模型不跟隨重心。
 6. **細節與可動件**：維修口、鉸鏈、鎖扣、通風口、輪艙、門板、支柱、扭力臂、煞車與管路依照片及維修圖定位；不可用均勻面板格、鉚釘或想像管線填滿未知區域。起落架區分受載／伸展行程，檢查輪軸、輪胎截面、門板與收放掃掠空間。螺旋槳核對葉數、旋向、前後槳距、弦長、厚度、扭轉與除冰區；每片槳葉的變距軸、旋轉中心及基準槳角獨立於整個轉子的旋轉軸，對轉槳的停放相位不是固定機械約束。保留可動件的獨立網格與必要樞軸；舵面須從翼面切出而非覆在完整翼面上，輪艙與艙門須有實際開口。抽樣檢查中立、過渡與端點姿態的蒙皮、門緣、支柱、輪胎干涉，未知行程與收放次序明示未驗證。重新載入後核對渲染器是否實際採用樞軸、旋向與零位，防止名稱匹配誤觸其他機型的動畫；匯出 metadata 或預覽轉動不等於運行時正確。這是模型準備，不代表調速器、順槳、液壓系統或 FDM 已驗證。
 7. **尺寸預算**：依預期視距、同屏數量、動畫及目標平台設定三角形、材質、貼圖與檔案大小預算。優先保留剪影、剖面、窗框和機械軸線；LOD 可刪除不能分辨的細節，不能把輪轂壓成多角塊、讓塗裝裂開或移動接地面。每次精簡後對實際匯出物重測，精細版與遊戲版分別驗收。
+8. **USD package size**. Repeated saves to a USDC file can retain obsolete sample data. Before simplifying visible geometry, export the edited layer to a fresh crate. Keep the package entry names, texture bytes and 64-byte alignment. Reopen the final USDZ, compare its layer contents against the edit in memory, then check the actual interpolated meshes, material bindings and renders for each LOD.
 
 ### 3.1 基準變更與機構驗收
 
+- **Video registration**. Separate parked, airborne and transition poses. Fit each camera from fixed landmarks independent of the moving silhouette. Check the landmark locations on the full frame and keep the original presentation timestamps. Mark cuts, dissolves and occlusions. Keep unused frames for validation and report residuals on matched frames before and after the edit. A mirrored return is an animation assumption unless independently observed.
 - **局部視圖配準**：視圖缺少可共用的標示基準時，可用與待驗輪廓分離的同名實體特徵作局部配準；只解有足夠約束的自由度，記錄原圖座標、殘差與不確定性，不以模型或待驗輪廓殘差反調，也不外推為全機基準。配準後仍不一致的輪廓須保留其來源衝突。
 - **先辨識物理特徵**：圖紙註冊錨點、板邊、孔中心、轉子平面與固定殼體端面各自命名。修正某軸心不代表整個宿主外形都應平移；沿依賴關係重新檢查相鄰罩殼、整流圈、進氣口、開口與樞軸。描的是蒙皮、加強板、孔緣還是後方零件須由其他角度確認，不能把重疊線條當成剖面凹陷。共用縫線的墨跡只定位接縫，不能推出零運動間隙；估計的間隙與壁厚須獨立標示。
 - **檢查實際接合面**：銷軸要穿過真正的孔，並核對徑向間隙、軸向咬合與端部保持；畫一個圓盤、墊圈或遮住穿透不算接合。靜態貼合須驗證面內間隙的連續界與接合區投影覆蓋的完整、唯一性，不能只看頂點；同一投影下的單值三角網格高度面，可共同細分兩側三角形後取各交片頂點的間隙極值，並同步分割相鄰邊緣面以維持共享邊。布林運算後重查封閉性、面朝向、薄長三角形、法線與材質邊界；保存不應改動的外形站位，不能靠平滑著色藏起相交或裂縫。
