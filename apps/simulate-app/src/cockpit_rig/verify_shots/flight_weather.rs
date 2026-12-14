@@ -120,6 +120,20 @@ fn await_station(h: &mut VerifyHarness) -> Result<(), AppSimError> {
 }
 
 impl View {
+    fn is_flank(&self) -> bool {
+        matches!(self.name, "flank-high" | "flank-compact")
+    }
+
+    fn quality(&self, default: sim_maplibre::AtmosphereQuality) -> sim_maplibre::AtmosphereQuality {
+        use sim_maplibre::AtmosphereQuality::{Compact, High};
+        match self.name {
+            "flank-high" => High,
+            "flank-compact" | "compact" => Compact,
+            _ if std::env::var("SIMULATE_VERIFY_COMPACT").as_deref() == Ok("1") => Compact,
+            _ => default,
+        }
+    }
+
     // Aircraft heading relative to camera azimuth, and follow distance in metres.
     fn chase(&self) -> (f64, f64) {
         match self.name {
@@ -142,6 +156,14 @@ impl View {
             ..sim_weather::CustomWeatherParams::default()
         };
         match self.name {
+            _ if self.is_flank() => {
+                // Hold the same fair-weather column across both quality tiers.
+                weather.cloud_coverage = 0.35;
+                weather.cloud_base_ft = 1_100.0 / 0.3048;
+                weather.cloud_thickness_ft = 1_700.0 / 0.3048;
+                weather.wind_speed_kt = 8.0;
+                weather.wind_dir_deg = 240.0;
+            }
             "surf" | "swell" => weather.wind_speed_kt = 26.0,
             "spray" => weather.wind_speed_kt = 46.0,
             "spindrift" | "rollers" => {
@@ -237,16 +259,14 @@ impl View {
         sky.environment.sun.direction_fixed = sun;
         sky.environment.sun.visible_fraction = 1.0;
         sky.bodies = None;
-        if self.name == "compact" || std::env::var("SIMULATE_VERIFY_COMPACT").as_deref() == Ok("1")
-        {
-            sky.atmosphere_quality = sim_maplibre::AtmosphereQuality::Compact;
-        }
+        sky.atmosphere_quality = self.quality(sky.atmosphere_quality);
         if first {
-            let msl = Self::msl(h);
+            let msl = Self::altitude_msl(h, camera.pose.position_ecef);
             tracing::info!(
-                "{} {:?} {msl:.1} m MSL {:?} layers={} eye={:?}",
+                "{} {:?} camera {msl:.1} m MSL {:?} {:?} layers={} eye={:?}",
                 self.name,
                 h.flight.free_vehicle(),
+                sky.atmosphere_quality,
                 sky.atmosphere,
                 sky.environment.weather.cloud_count,
                 sky.environment.weather.hurricane
@@ -336,7 +356,11 @@ impl View {
     }
 
     fn msl(h: &VerifyHarness) -> f64 {
-        let geo = ecef_to_geodetic(h.flight.display_vehicle_state().position_ecef);
+        Self::altitude_msl(h, h.flight.display_vehicle_state().position_ecef)
+    }
+
+    fn altitude_msl(h: &VerifyHarness, position: DVec3) -> f64 {
+        let geo = ecef_to_geodetic(position);
         geo.height_m
             - h.flight
                 .world_surface()

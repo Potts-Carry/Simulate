@@ -8,10 +8,21 @@ use wgpu::util::{DeviceExt, DownloadBuffer, TextureDataOrder};
 use super::{CellGpu, CloudFieldGpu};
 use crate::atmosphere::{clouds::CLOUDS_RAYMARCH_SHADER, gpu::AtmosphereUniformGpu};
 
-type Measurements = [[f32; 4]; 15];
+type Measurements = [[f32; 4]; 16];
 
 const PROBE: &str = r"
-@group(0) @binding(12) var<storage, read_write> measured: array<vec4<f32>, 15>;
+@group(0) @binding(12) var<storage, read_write> measured: array<vec4<f32>, 16>;
+
+// Empty air on both sides of the dense elevated deck forces a search.
+// Its visible depth should be close to the entrance at about 6.5 km.
+fn flank(light: Illumination) -> vec4<f32> {
+    let rd = vec3<f32>(sqrt(0.84), 0.0, 0.4);
+    let entry = shell_intervals(rd.z, 9000.0, 9500.0).x;
+    let ice = CloudRay(vec4<f32>(0.0, 0.0, 0.0, 1.0), 0.0, 0.0);
+    let s = march(rd, vec2<f32>(2400.0, 12200.0), vec2<f32>(0.67, 0.29), light, ice);
+    let ray = resolved_cloud(s.color, s.disparity, s.flash);
+    return vec4<f32>(ray.distance_m - entry, ray.color.a, length(ray.color.rgb), ray.flash);
+}
 
 @compute @workgroup_size(1)
 fn probe() {
@@ -81,6 +92,7 @@ fn probe() {
     measured[14] = vec4<f32>(cloud_distance(0.4, wisps + 0.5 * ice),
         cloud_distance(0.5, wisps), cloud_distance(1.0, 0.0),
         cloud_distance(0.0, cloud_disparity(1.0, 0.125)));
+    measured[15] = flank(light);
 }
 ";
 
@@ -226,7 +238,11 @@ fn check_measurements(measured: Measurements) {
         diagonals,
         far_wall,
         motion,
+        [skin, trans, radiance, glow],
     ] = measured;
+    assert!((0.0..150.0).contains(&skin), "visible skin depth {skin}");
+    assert_eq!((trans, glow), (0.0, 0.0));
+    assert!(radiance.is_finite() && radiance > 0.0);
     let [entry, depart, reenter, end] = grazing;
     assert_eq!(entry, 0.0);
     assert!((500.0..530.0).contains(&depart) && (24_000.0..26_000.0).contains(&reenter));

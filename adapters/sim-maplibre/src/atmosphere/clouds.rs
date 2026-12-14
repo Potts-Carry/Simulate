@@ -18,8 +18,12 @@ use super::{
     sky_pass::{SkyPassState, build_fullscreen_pipe},
 };
 
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests;
+
 pub(super) const CLOUDS_RAYMARCH_SHADER: &str = concat!(
     include_str!("uniform.wgsl"),
+    include_str!("clouds_sampling.wgsl"),
     include_str!("clouds_raymarch.wgsl"),
     include_str!("cloud_field.wgsl"),
     include_str!("surface.wgsl")

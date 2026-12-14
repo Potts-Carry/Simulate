@@ -123,8 +123,11 @@ not change the waves.
    out-of-frame reflections skip this draw.
 6. The volume pass marches intervals containing decks, sheared cells or
    the eyewall. It rejects empty intervals, including rays through the clear
-   eye. It tracks cloud depth and motion for the next frame. Camera jumps,
-   time reversal and abrupt weather changes invalidate history. Lightning
+   eye. Coarse samples skip erosion and locate cloud boundaries. The march
+   steps back to resolve the illuminated surface with full detail. Only the
+   detailed samples contribute extinction. Each eye tracks cloud depth
+   and motion independently. Camera jumps, quality changes, time reversal
+   and abrupt weather changes invalidate history. Lightning
    follows cloud extinction and is added after reprojection to avoid trails.
 7. The post pass composites clouds against scene depth and applies light
    shafts, bloom and exposure. Precipitation and windshield optics remain
@@ -195,6 +198,27 @@ Allow up to 480 on a cold tile cache. The optional
 `terrain` argument disables the vector water mesh to inspect the drape.
 The `live` check fails if no usable report arrives, even when the simulator
 can continue with the local weather. The received report is saved to `live.txt`.
+
+To inspect a sunlit cumulus flank, use the two free-camera tracks below.
+Both start at 680 m MSL looking up 10° through a 1,100–2,800 m deck near
+Dover. The side lighting reveals horizontal bands across the 3–12 km flank.
+The scene names select High and Compact explicitly, even when
+`SIMULATE_VERIFY_COMPACT` is set. The third argument sets a fixed warmup.
+
+```sh
+./scripts/verify-flight-weather.sh flank flank-high,flank-compact 64
+SIMULATE_VERIFY_SEQUENCE=120 ./scripts/verify-flight-weather.sh flank-turn flank-high,flank-compact 64
+SIMULATE_PROFILE_FRAMES=120 SIMULATE_PROFILE_LATENCY=1 \
+  ./scripts/verify-flight-weather.sh flank-cost flank-high,flank-compact 64
+```
+
+Compare `flank-high-0000.png` and `flank-compact-0000.png` at native size.
+In the 120-frame sequence, frames 0–30 hold the camera still. Each
+`<scene>-rms.txt` reports RMS change in 8-bit luma between consecutive
+held frames. Weather and sunlight stay fixed as the camera then moves
+135 m, turns 9°, pitches up 2° and banks 14°. Watch the outline for
+shimmer and trails. The profile follows the same track and saves only
+the final image, outside the timed loop.
 
 To measure moving flight on the local GPU, run a release profile with a
 fixed warmup. Use a fresh output name for each comparison. Set

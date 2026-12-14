@@ -51,6 +51,7 @@ pub(super) struct CloudFieldGpu {
 pub(super) struct History {
     eye: DVec3,
     sun: DVec3,
+    quality: AtmosphereQuality,
     elapsed_s: f32,
     history_frames: u32,
     decks: [[f32; 4]; 4],
@@ -68,6 +69,7 @@ impl History {
     fn compatible(&self, prev: &Self) -> bool {
         self.eye.distance_squared(prev.eye) < 1_000.0 * 1_000.0
             && self.sun.dot(prev.sun) > 0.999
+            && self.quality == prev.quality
             && (0.0..=1.0).contains(&(self.elapsed_s - prev.elapsed_s))
             && self.cyclone_radius_m == prev.cyclone_radius_m
             && self.vortex == prev.vortex
@@ -123,6 +125,7 @@ impl CloudFieldGpu {
         let mut current = History {
             eye: origin + up * anchor.altitude_msl_m,
             sun: frame.sun_enu,
+            quality: w.quality,
             elapsed_s: frame.elapsed_s,
             history_frames: 0,
             decks: data.decks,
@@ -295,6 +298,27 @@ mod tests {
         assert_eq!(clouds.sampling, [853, 480, 4096, 1]);
         assert!(can_reflect);
         Ok(())
+    }
+
+    #[test]
+    fn changing_quality_restarts_accumulation_even_when_cloud_dimensions_match() {
+        let size = [1920, 1080];
+        let high = History {
+            sun: DVec3::Z,
+            quality: AtmosphereQuality::High,
+            ..History::default()
+        };
+        let compact = History {
+            quality: AtmosphereQuality::Compact,
+            ..high
+        };
+        assert_eq!(
+            cloud_resolution(size, high.quality),
+            cloud_resolution(size, compact.quality)
+        );
+        assert!(high.compatible(&high));
+        assert!(!compact.compatible(&high));
+        assert!(!high.compatible(&compact));
     }
 
     #[test]

@@ -49,7 +49,33 @@ const HOLD: Track = Track {
     ..FIXED
 };
 
+// At +10 degrees this line of sight crosses the 1.1–2.8 km deck from
+// 2.4 to 12.2 km. Side lighting exposes horizontal terraces on the flank.
+const FLANK: Track = Track {
+    view: View {
+        name: "flank-high",
+        location: [39.13, -75.47, 680.0],
+        heading_deg: 264.0,
+        depression_deg: -10.0,
+        sun_deg: [85.0, 28.0],
+        weather: WeatherPreset::Custom,
+    },
+    forward_m: 135.0,
+    yaw_delta: 9.0,
+    pitch_delta: 2.0,
+    bank_deg: [0.0, 14.0],
+    ..FIXED
+};
+
 const TRACKS: &[Track] = &[
+    FLANK,
+    Track {
+        view: View {
+            name: "flank-compact",
+            ..FLANK.view
+        },
+        ..FLANK
+    },
     Track {
         start_en_m: [-1_150.0, -1_090.0],
         forward_m: 2_450.0,
@@ -129,6 +155,37 @@ pub(super) fn find(name: &str) -> Option<&'static Track> {
 }
 
 impl Track {
+    /// Whether the sampling audit keeps the weather and aircraft clock fixed.
+    pub(super) fn frozen(&self) -> bool {
+        self.view.is_flank() || matches!(self.view.name, "cloud-hold" | "cloud-turn")
+    }
+
+    // Hold the first quarter for parity comparisons, then translate, pitch
+    // and bank through the same cloud. Timed runs follow the identical path.
+    fn hold_frames(&self, count: u32) -> u32 {
+        if self.view.is_flank() { count / 4 } else { 0 }
+    }
+
+    fn progress(&self, frame: u32, count: u32) -> f64 {
+        let hold = self.hold_frames(count);
+        let travel = count.saturating_sub(hold + 1).max(1);
+        f64::from(frame.saturating_sub(hold)) / f64::from(travel)
+    }
+
+    /// Prepare the same scripted frame for capture or timed submission.
+    pub(super) fn prepare(
+        &self,
+        h: &mut VerifyHarness,
+        rig: &mut SkyRig,
+        first: bool,
+        frame: u32,
+        count: u32,
+    ) -> Result<(), AppSimError> {
+        let (camera, sun) = self.camera_at(h, self.progress(frame, count))?;
+        h.rig.invalidate_chart();
+        self.view.prepare_camera(h, rig, first, &camera, sun)
+    }
+
     fn camera_at(&self, h: &VerifyHarness, t: f64) -> Result<(Camera, DVec3), AppSimError> {
         let [lat, lon, msl] = self.view.location;
         let mut geo = Geodetic::from_degrees(lat, lon, msl);
@@ -158,7 +215,7 @@ impl Track {
         let mut camera = h.flight.display_camera(OperatorViewportMode::Chase)?;
         camera.pose = CameraPose::looking(eye, forward, local.up());
         camera.pose.orientation *= glam::DQuat::from_rotation_z(-bank.to_radians());
-        camera.fov_y_rad = 52_f64.to_radians();
+        camera.fov_y_rad = if self.view.is_flank() { 34_f64 } else { 52_f64 }.to_radians();
         let [az, el] = self.view.sun_deg;
         Ok((camera, direction(heading + az, el)))
     }
@@ -178,27 +235,27 @@ impl Track {
             .and_then(|v| v.parse::<u32>().ok())
             .unwrap_or(48)
             .clamp(1, 480);
-        let count = profile::sequence_length()?.unwrap_or(180);
+        let flank = self.view.is_flank();
+        let count = profile::sequence_length()?.unwrap_or(if flank { 1 } else { 180 });
         let name = self.view.name;
-        let frozen = matches!(name, "cloud-hold" | "cloud-turn");
+        let hold = self.hold_frames(count);
         let mut flicker = Flicker::default();
         for n in 0..warmup + count {
+            if n == warmup && profile::enabled() {
+                return profile::measure(&self.view, h, &mut rig, dir);
+            }
             let frame = n.saturating_sub(warmup);
             // Isolate the sampling sequence and camera rotation from cloud
             // advection. Only the still view permits direct pixel comparison.
-            if frame > 0 && !frozen {
+            if frame > 0 && !self.frozen() {
                 View::advance(h)?;
             }
-            let t = f64::from(frame) / f64::from(count.saturating_sub(1).max(1));
-            let (camera, sun) = self.camera_at(h, t)?;
-            h.rig.invalidate_chart();
-            self.view
-                .prepare_camera(h, &mut rig, n == 0, &camera, sun)?;
+            self.prepare(h, &mut rig, n == 0, frame, count)?;
             poll_gpu(&h.gpu)?;
             h.gpu.check_device()?;
             if n >= warmup {
                 let rgba = h.draw_flight_overlay_rgba()?;
-                if name == "cloud-hold" {
+                if name == "cloud-hold" || (flank && frame <= hold) {
                     flicker.record(&rgba);
                 }
                 save_png(&dir.join(format!("{name}-{frame:04}.png")), h.size_px, rgba)?;
@@ -206,8 +263,9 @@ impl Track {
         }
         if let Some(rms) = flicker.rms() {
             let [w, h] = h.size_px;
-            let summary = format!("size={w}x{h} frames={count} adjacent_luma_rms_8bit={rms:.4}\n");
-            std::fs::write(dir.join("cloud-hold-rms.txt"), summary).map_err(|err| {
+            let frames = if flank { hold + 1 } else { count };
+            let summary = format!("size={w}x{h} frames={frames} adjacent_luma_rms_8bit={rms:.4}\n");
+            std::fs::write(dir.join(format!("{name}-rms.txt")), summary).map_err(|err| {
                 AppSimError::Screenshot {
                     detail: err.to_string(),
                 }
@@ -215,6 +273,33 @@ impl Track {
         }
         Ok(())
     }
+}
+
+#[test]
+fn flank_views_share_the_oblique_cumulus_column_at_both_budgets() -> Result<(), &'static str> {
+    use sim_maplibre::AtmosphereQuality::{Compact, High};
+    for (name, tier) in [("flank-high", High), ("flank-compact", Compact)] {
+        let track = find(name).ok_or("missing cumulus flank track")?;
+        let view = &track.view;
+        assert_eq!(view.quality(High), tier);
+        assert_eq!(view.quality(Compact), tier);
+        assert_eq!(view.location, FLANK.view.location);
+        assert_eq!(view.weather, WeatherPreset::Custom);
+        assert_eq!(view.depression_deg, -10.0);
+        assert!(track.frozen());
+        assert_eq!(track.progress(0, 1), 0.0);
+        assert_eq!(track.progress(30, 120), 0.0);
+        assert!(track.progress(31, 120) > 0.0);
+        assert_eq!(track.progress(119, 120), 1.0);
+        let [_, _, msl] = view.location;
+        assert_eq!(msl, 680.0);
+        let column = view.custom_weather();
+        let rise = -view.depression_deg.to_radians().sin();
+        let entry = (f64::from(column.cloud_base_ft) * 0.3048 - msl) / rise;
+        let end = entry + f64::from(column.cloud_thickness_ft) * 0.3048 / rise;
+        assert!(entry < 3_000.0 && end > 12_000.0);
+    }
+    Ok(())
 }
 
 // Compute RMS over all consecutive pixel pairs before video compression.

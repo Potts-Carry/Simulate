@@ -56,12 +56,27 @@ fn cloud_haze(mist: f32) -> f32 {
 
 // Consecutive rows and frames choose opposite columns. Store the other
 // parity after the primary one. An odd row width changes the split by one.
-fn cloud_parity(y: i32) -> i32 {
-    return (y + i32(u_atmo.field.origin.w)) & 1;
+struct CloudRow {
+    parity: i32,
+    split: i32,
+};
+
+fn row_layout(width: i32, y: i32, frame: i32) -> CloudRow {
+    let parity = (y + frame) & 1;
+    return CloudRow(parity, (width + 1 - parity) / 2);
 }
 
-fn cloud_split(y: i32) -> i32 {
-    return (i32(u_atmo.field.sampling.x) + 1 - cloud_parity(y)) / 2;
+fn cloud_row(y: i32) -> CloudRow {
+    return row_layout(i32(u_atmo.field.sampling.x), y, i32(u_atmo.field.origin.w));
+}
+
+fn screen_column(packed: i32, row: CloudRow) -> i32 {
+    let extra = packed >= row.split;
+    return 2 * (packed - select(0, row.split, extra)) + (row.parity ^ i32(extra));
+}
+
+fn packed_column(x: i32, row: CloudRow) -> i32 {
+    return x / 2 + select(0, row.split, (x & 1) != row.parity);
 }
 
 fn in_cloud_factor(h_obs_m: f32) -> f32 {

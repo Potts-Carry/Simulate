@@ -1,7 +1,9 @@
 //! A moving flight profile. The timed path includes simulation and compositing,
 //! and excludes cold tile loading, screenshot readback and image encoding.
 
-use super::{AppSimError, Instant, Path, SHOT_SIZE, SkyRig, VerifyHarness, View, poll_gpu};
+use super::{
+    AppSimError, Instant, Path, SHOT_SIZE, SkyRig, VerifyHarness, View, poll_gpu, transit,
+};
 use std::fmt::Write as _;
 
 const FRAMES: &str = "SIMULATE_PROFILE_FRAMES";
@@ -77,13 +79,20 @@ pub(super) fn measure(
         info.name, info.backend, h.size_px
     );
     let mut timings = Vec::with_capacity(frames as usize);
+    let track = transit::find(view.name);
     poll_gpu(&h.gpu)?;
     let start = Instant::now();
-    for _ in 0..frames {
+    for frame in 0..frames {
         let t0 = Instant::now();
-        View::advance(h)?;
+        if track.is_none_or(|t| frame > 0 && !t.frozen()) {
+            View::advance(h)?;
+        }
         let t1 = Instant::now();
-        view.prepare(h, sky, false, 0.0)?;
+        if let Some(t) = track {
+            t.prepare(h, sky, false, frame, frames)?;
+        } else {
+            view.prepare(h, sky, false, 0.0)?;
+        }
         h.submit_flight_overlay()?;
         let t2 = Instant::now();
         if latency {
@@ -95,23 +104,7 @@ pub(super) fn measure(
     poll_gpu(&h.gpu)?;
     let mean_ms = start.elapsed().as_secs_f64() * 1000.0 / f64::from(frames);
     h.gpu.check_device()?;
-    let mut costs = Vec::with_capacity(timings.len());
-    let mut samples = String::from("frame,advance_us,encode_us,wait_us\n");
-    for (frame, timing) in timings.iter().enumerate() {
-        let [advance, encode, wait] = timing.map(|d| d.as_secs_f64() * 1e6);
-        costs.push((advance + encode + wait) / 1000.0);
-        writeln!(samples, "{frame},{advance:.1},{encode:.1},{wait:.1}").map_err(|err| {
-            AppSimError::Screenshot {
-                detail: err.to_string(),
-            }
-        })?;
-    }
-    std::fs::write(dir.join(format!("{}-timings.csv", view.name)), samples).map_err(|err| {
-        AppSimError::Screenshot {
-            detail: err.to_string(),
-        }
-    })?;
-    costs.sort_by(f64::total_cmp);
+    let costs = save_samples(view.name, &timings, dir)?;
     let metric = if latency { "latency" } else { "submit" };
     let quantile = |f: f64| {
         costs
@@ -134,4 +127,29 @@ pub(super) fn measure(
         }
     })?;
     h.draw_flight_overlay_to_png(&dir.join(format!("{}-end.png", view.name)))
+}
+
+fn save_samples(
+    name: &str,
+    timings: &[[std::time::Duration; 3]],
+    dir: &Path,
+) -> Result<Vec<f64>, AppSimError> {
+    let mut costs = Vec::with_capacity(timings.len());
+    let mut samples = String::from("frame,advance_us,encode_us,wait_us\n");
+    for (frame, timing) in timings.iter().enumerate() {
+        let [advance, encode, wait] = timing.map(|d| d.as_secs_f64() * 1e6);
+        costs.push((advance + encode + wait) / 1000.0);
+        writeln!(samples, "{frame},{advance:.1},{encode:.1},{wait:.1}").map_err(|err| {
+            AppSimError::Screenshot {
+                detail: err.to_string(),
+            }
+        })?;
+    }
+    std::fs::write(dir.join(format!("{name}-timings.csv")), samples).map_err(|err| {
+        AppSimError::Screenshot {
+            detail: err.to_string(),
+        }
+    })?;
+    costs.sort_by(f64::total_cmp);
+    Ok(costs)
 }
