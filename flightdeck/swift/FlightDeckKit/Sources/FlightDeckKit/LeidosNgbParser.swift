@@ -3,7 +3,15 @@ import Foundation
 /// Parses live Leidos `ngbweatherBriefing` JSON into typed map hazards, weather items, and GeoJSON.
 public enum LeidosNgbParser {
     /// Extracts prioritized `BriefingAttentionItem`s from a Leidos `ngbweatherBriefing` JSON object.
-    public static func parseAttentionItems(from ngb: [String: Any]) -> [BriefingAttentionItem] {
+    ///
+    /// Severity follows design-briefing-map §5.7: closed/unsafe comes only from Leidos' `ddntm`
+    /// section; every `ntm*` section is traversed (unknown ones included); a NOTAM appearing in
+    /// several sections is one item; any unrecognised non-empty top-level section is surfaced as
+    /// a caution-level `.unclassified` item instead of being dropped.
+    public static func parseAttentionItems(
+        from ngb: [String: Any],
+        context: NgbParseContext = NgbParseContext()
+    ) -> [BriefingAttentionItem] {
         var items: [BriefingAttentionItem] = []
         var seenIds = Set<String>()
 
@@ -14,34 +22,17 @@ public enum LeidosNgbParser {
         }
 
         parseTfrs(from: ngb["tfr"] as? [String: Any], into: appendUnique)
-        parseClosedUnsafeNotams(from: ngb["ddntm"] as? [String: Any], into: appendUnique)
-        parseSectionedNotams(from: ngb["ntmdep"] as? [String: Any], prefix: "DEP", into: appendUnique)
-        parseSectionedNotams(from: ngb["ntmdest"] as? [String: Any], prefix: "DEST", into: appendUnique)
-        parseSectionedNotams(from: ngb["ntmaltn1"] as? [String: Any], prefix: "ALTN1", into: appendUnique)
-        parseSectionedNotams(from: ngb["ntmaltn2"] as? [String: Any], prefix: "ALTN2", into: appendUnique)
-
-        for (sectionKey, listKey, label) in [
-            ("ntmrwytwyapronadfdc", "rwyTwyApronAdFdcNotam", "RWY/TWY"),
-            ("ntmairspace", "airspaceNotam", "AIRSPACE"),
-            ("ntmsua", "specialUseAirspaceNotam", "SUA"),
-            ("ntmnav", "navigationNotam", "NAV"),
-            ("ntmcom", "communicationNotam", "COM"),
-            ("ntmsvc", "serviceNotam", "SVC"),
-            ("ntmgenfdc", "generalFdcNotam", "FDC"),
-        ] {
-            parseFlatNotamSection(
-                from: ngb[sectionKey] as? [String: Any],
-                listKey: listKey,
-                fallbackTitle: label,
-                into: appendUnique
-            )
+        for item in parseNotams(from: ngb, context: context) {
+            appendUnique(item)
         }
-
         parseWeatherAdvisories(from: ngb, into: appendUnique)
         parsePireps(from: ngb["uua"] as? [String: Any], isUrgent: true, into: appendUnique)
         parsePireps(from: ngb["pirep"] as? [String: Any], isUrgent: false, into: appendUnique)
         parseMetars(from: ngb["metar"] as? [String: Any], into: appendUnique)
         parseTafs(from: ngb["taf"] as? [String: Any], into: appendUnique)
+        for item in unclassifiedSections(in: ngb) {
+            appendUnique(item)
+        }
 
         return items.sorted { lhs, rhs in
             if lhs.severity != rhs.severity {
@@ -105,87 +96,178 @@ public enum LeidosNgbParser {
         }
     }
 
-    private static func parseClosedUnsafeNotams(
-        from section: [String: Any]?,
-        into emit: (BriefingAttentionItem) -> Void
-    ) {
-        guard let section,
-              (section["isEmpty"] as? Bool) != true,
+    // MARK: - NOTAMs (design-briefing-map §5.7, §7.1)
+
+    /// Sections whose NOTAMs are informational only (shown in the panel's "other" group).
+    static let informationalNotamSections: Set<String> = ["ntmgenfdc", "ntmintl", "ntmmil"]
+    /// Sections whose NOTAMs are caution regardless of keyword.
+    static let airspaceNotamSections: Set<String> = ["ntmairspace", "ntmsua"]
+
+    private struct RawNotam {
+        let id: String
+        let section: String
+        let record: [String: Any]
+    }
+
+    private static func parseNotams(
+        from ngb: [String: Any],
+        context: NgbParseContext
+    ) -> [BriefingAttentionItem] {
+        // `ddntm` first so a NOTAM listed there and in another section keeps its closed/unsafe class.
+        let sectionKeys = ["ddntm"] + ngb.keys.filter { $0.hasPrefix("ntm") }.sorted()
+        var order: [String] = []
+        var first: [String: RawNotam] = [:]
+        var sections: [String: [String]] = [:]
+        for key in sectionKeys {
+            guard let section = ngb[key], !isExplicitlyEmpty(section) else { continue }
+            var records: [[String: Any]] = []
+            collectNotamRecords(in: section, into: &records)
+            for record in records {
+                let id = notamId(record)
+                if first[id] == nil {
+                    first[id] = RawNotam(id: id, section: key, record: record)
+                    order.append(id)
+                }
+                if sections[id]?.contains(key) != true {
+                    sections[id, default: []].append(key)
+                }
+            }
+        }
+
+        let keyAirports = context.keyAirports + closedUnsafeLocations(ngb["ddntm"])
+        return order.compactMap { id in
+            guard let raw = first[id] else { return nil }
+            let isClosedUnsafe = raw.section == "ddntm"
+            let severity = isClosedUnsafe
+                ? .warning
+                : notamSeverity(raw.record, section: raw.section, context: context, keyAirports: keyAirports)
+            return notamItem(
+                from: raw.record,
+                id: id,
+                category: isClosedUnsafe ? .closedUnsafeNotam : .notam,
+                severity: severity,
+                sections: sections[id] ?? [raw.section]
+            )
+        }
+    }
+
+    /// Walks any `ntm*` / `ddntm` shape (`notamSection[].notamRecord[]`, flat lists, location
+    /// groups, obstruction groups) and returns every dictionary that carries a `notamNumber`.
+    private static func collectNotamRecords(in value: Any, into out: inout [[String: Any]]) {
+        if let dict = value as? [String: Any] {
+            if dict["notamNumber"] != nil {
+                out.append(dict)
+                return
+            }
+            if (dict["isEmpty"] as? Bool) == true { return }
+            for key in dict.keys.sorted() where key != "geometry" {
+                collectNotamRecords(in: dict[key] as Any, into: &out)
+            }
+        } else if let list = value as? [Any] {
+            for element in list {
+                collectNotamRecords(in: element, into: &out)
+            }
+        }
+    }
+
+    /// Stable id: the PDF's own spelling (`!EWR 12/069`, the first two tokens of the encoded
+    /// text) when present, otherwise `location-number`. Never includes a per-section index.
+    static func notamId(_ record: [String: Any]) -> String {
+        let encoded = (record["encodedText"] as? String) ?? (record["notamTextEncoded"] as? String) ?? ""
+        let tokens = decodeHtmlEntities(encoded)
+            .split(whereSeparator: { $0.isWhitespace })
+            .prefix(2)
+        if tokens.count == 2, tokens[0].hasPrefix("!") {
+            return tokens.joined(separator: " ")
+        }
+        let loc = (record["notamLocation"] as? String) ?? "?"
+        let num = (record["notamNumber"] as? String) ?? "?"
+        return "\(loc)-\(num)"
+    }
+
+    private static func closedUnsafeLocations(_ ddntm: Any?) -> [String] {
+        guard let section = ddntm as? [String: Any],
               let groups = section["closedUnsafeNotam"] as? [[String: Any]] else {
-            return
+            return []
         }
-        for group in groups {
-            let loc = (group["location"] as? String) ?? ""
-            guard let records = group["notamRecord"] as? [[String: Any]] else { continue }
-            for (idx, rec) in records.enumerated() {
-                emit(notamItem(
-                    from: rec,
-                    category: .closedUnsafeNotam,
-                    severity: .warning,
-                    fallbackCode: loc,
-                    idPrefix: "ddntm-\(loc)-\(idx)"
-                ))
-            }
-        }
+        return groups.compactMap { $0["location"] as? String }
     }
 
-    private static func parseSectionedNotams(
-        from section: [String: Any]?,
-        prefix: String,
-        into emit: (BriefingAttentionItem) -> Void
-    ) {
-        guard let section,
-              (section["isEmpty"] as? Bool) != true,
-              let sections = section["notamSection"] as? [[String: Any]] else {
-            return
-        }
-        for sec in sections {
-            let heading = (sec["sectionHeading"] as? String) ?? prefix
-            guard let records = sec["notamRecord"] as? [[String: Any]] else { continue }
-            for (idx, rec) in records.enumerated() {
-                let isClosure = isRunwayOrClosureNotam(rec)
-                emit(notamItem(
-                    from: rec,
-                    category: isClosure ? .closedUnsafeNotam : .notam,
-                    severity: isClosure ? .warning : .caution,
-                    fallbackCode: heading,
-                    idPrefix: "\(prefix)-\(heading)-\(idx)"
-                ))
+    /// §5.7 per-record rule. Text matching only ever *upgrades* a record.
+    static func notamSeverity(
+        _ record: [String: Any],
+        section: String,
+        context: NgbParseContext,
+        keyAirports: [String]
+    ) -> BriefingSeverity {
+        let text = decodeHtmlEntities(
+            (record["encodedText"] as? String) ?? (record["notamTextEncoded"] as? String) ?? ""
+        ).uppercased()
+        let keyword = normalizedKeyword(record["notamKeyword"])
+        let location = (record["notamLocation"] as? String) ?? ""
+        let atKeyAirport = keyAirports.contains { sameAirport($0, location) }
+
+        if atKeyAirport {
+            if keyword == "RWY",
+               ["CLSD", "DECLARED DIST", "THR DSPLCD", "FICON"].contains(where: text.contains) {
+                return .caution
+            }
+            if text.contains("FUEL"), text.contains("NOT AVBL") || text.contains("U/S") {
+                return .caution
+            }
+            // Instrument procedure changes matter to IFR flights; on a VFR flight they are
+            // advisory (a large airport carries dozens of IAP/SID amendments).
+            if isProcedureNotam(text), context.flightRules != .vfr {
+                return .caution
             }
         }
+        if keyword == "AIRSPACE" || airspaceNotamSections.contains(section) {
+            return .caution
+        }
+        if keyword == "NAV", context.flightRules != .vfr {
+            return .caution
+        }
+        if informationalNotamSections.contains(section) {
+            return .info
+        }
+        if keyword != nil || record["geometry"] is [String: Any] {
+            return .advisory
+        }
+        return .info
     }
 
-    private static func parseFlatNotamSection(
-        from section: [String: Any]?,
-        listKey: String,
-        fallbackTitle: String,
-        into emit: (BriefingAttentionItem) -> Void
-    ) {
-        guard let section,
-              (section["isEmpty"] as? Bool) != true,
-              let records = section[listKey] as? [[String: Any]] else {
-            return
-        }
-        for (idx, rec) in records.enumerated() {
-            let isClosure = isRunwayOrClosureNotam(rec)
-            emit(notamItem(
-                from: rec,
-                category: isClosure ? .closedUnsafeNotam : .notam,
-                severity: isClosure ? .warning : .caution,
-                fallbackCode: fallbackTitle,
-                idPrefix: "\(listKey)-\(idx)"
-            ))
-        }
+    private static let procedurePattern = try? NSRegularExpression(
+        pattern: #"\b(IAP|SID|STAR|ODP)\b|FI/T|FI/P"#
+    )
+
+    static func isProcedureNotam(_ upperText: String) -> Bool {
+        guard let procedurePattern else { return false }
+        let range = NSRange(upperText.startIndex..., in: upperText)
+        return procedurePattern.firstMatch(in: upperText, range: range) != nil
+    }
+
+    /// `RWY_NOTAM_KEYWORD` → `RWY`; nil/empty → nil.
+    static func normalizedKeyword(_ raw: Any?) -> String? {
+        guard let raw = raw as? String, !raw.isEmpty else { return nil }
+        return raw.replacingOccurrences(of: "_NOTAM_KEYWORD", with: "").uppercased()
+    }
+
+    /// `KEWR` and `EWR` name the same airport; NOTAM locations drop the ICAO `K`.
+    static func sameAirport(_ lhs: String, _ rhs: String) -> Bool {
+        let a = lhs.uppercased()
+        let b = rhs.uppercased()
+        guard !a.isEmpty, !b.isEmpty else { return false }
+        return a == b || "K" + a == b || a == "K" + b
     }
 
     private static func notamItem(
         from rec: [String: Any],
+        id: String,
         category: BriefingHazardCategory,
         severity: BriefingSeverity,
-        fallbackCode: String,
-        idPrefix: String
+        sections: [String]
     ) -> BriefingAttentionItem {
-        let loc = (rec["notamLocation"] as? String) ?? fallbackCode
+        let loc = (rec["notamLocation"] as? String) ?? ""
         let num = (rec["notamNumber"] as? String) ?? ""
         let plain = decodeHtmlEntities(
             (rec["notamTextPlainText"] as? String)
@@ -202,7 +284,7 @@ public enum LeidosNgbParser {
         let center = centroid(of: geom)
         let title = num.isEmpty ? "\(loc) NOTAM" : "\(loc) · \(num)"
         return BriefingAttentionItem(
-            id: "\(idPrefix)-\(loc)-\(num)",
+            id: id,
             category: category,
             severity: severity,
             code: loc,
@@ -212,8 +294,60 @@ public enum LeidosNgbParser {
             plainText: plain,
             latitudeDeg: center?.0,
             longitudeDeg: center?.1,
-            geometry: geom
+            geometry: geom,
+            notamKeyword: normalizedKeyword(rec["notamKeyword"]),
+            sections: sections
         )
+    }
+
+    // MARK: - Unclassified sections (§5.7 fallback row)
+
+    /// Every top-level NGB key this parser knows about (parsed, deliberately informational, or
+    /// metadata). `ntm*` keys are always handled by the NOTAM traversal.
+    static let knownTopLevelKeys: Set<String> = [
+        // warning / caution / weather handled by dedicated parsers
+        "tfr", "ddntm", "wst", "ws", "uua", "sevwx", "volcanicAshAdvisory", "nhcbulletin",
+        "cwa", "flowControl", "uoa",
+        "gicing", "gifr", "gllws", "gmtnobscn", "gturbhigh", "gturblo", "gwindsgt30",
+        "icing", "ifr", "llws", "mtnobscn", "turbohigh", "turbolo", "windsgt30",
+        "pirep", "metar", "taf",
+        // informational (panel "other" group)
+        "areaForecast", "convectiveOutlook", "synopsis", "synopsisSurfaceAnalysis",
+        "fb", "fzlvl", "gfzlvl", "other",
+        // metadata, no severity
+        "notices", "briefingIdentifier", "fixList", "gfaLinks", "radarSummaryLinks",
+    ]
+
+    private static func unclassifiedSections(in ngb: [String: Any]) -> [BriefingAttentionItem] {
+        ngb.keys
+            .filter { !$0.hasPrefix("ntm") && !knownTopLevelKeys.contains($0) }
+            .sorted()
+            .compactMap { key in
+                guard let value = ngb[key], hasContent(value) else { return nil }
+                return BriefingAttentionItem(
+                    id: "unclassified-\(key)",
+                    category: .unclassified,
+                    severity: .caution,
+                    code: key,
+                    title: "Unclassified section: \(key)",
+                    summary: "Leidos returned a briefing section this app does not recognise. Check the official PDF.",
+                    sections: [key]
+                )
+            }
+    }
+
+    private static func isExplicitlyEmpty(_ value: Any) -> Bool {
+        ((value as? [String: Any])?["isEmpty"] as? Bool) == true
+    }
+
+    private static func hasContent(_ value: Any) -> Bool {
+        if let dict = value as? [String: Any] {
+            if let empty = dict["isEmpty"] as? Bool { return !empty }
+            return dict.values.contains { hasContent($0) }
+        }
+        if let list = value as? [Any] { return !list.isEmpty }
+        if let text = value as? String { return !text.isEmpty }
+        return value is NSNumber
     }
 
     private static func parseWeatherAdvisories(
@@ -222,6 +356,10 @@ public enum LeidosNgbParser {
     ) {
         let keys: [(String, String, BriefingSeverity)] = [
             ("wst", "Convective SIGMET", .warning),
+            ("sevwx", "Severe Weather", .warning),
+            ("volcanicAshAdvisory", "Volcanic Ash Advisory", .warning),
+            ("nhcbulletin", "NHC Bulletin", .warning),
+            ("flowControl", "Flow Control", .caution),
             ("ws", "SIGMET", .warning),
             ("cwa", "Center Weather Advisory", .caution),
             ("gicing", "G-AIRMET Icing", .caution),
@@ -237,14 +375,21 @@ public enum LeidosNgbParser {
             ("turbohigh", "AIRMET High Turb", .caution),
             ("mtnobscn", "AIRMET Mtn Obscn", .caution),
             ("llws", "AIRMET LLWS", .caution),
+            ("windsgt30", "AIRMET Surface Winds >30kt", .caution),
         ]
 
         for (sectionKey, label, severity) in keys {
-            guard let section = ngb[sectionKey] as? [String: Any],
-                  (section["isEmpty"] as? Bool) != true else {
+            // G-AIRMET sections arrive as a list of issuances, each with `airmets.airmetList`.
+            let containers: [[String: Any]]
+            if let section = ngb[sectionKey] as? [String: Any] {
+                containers = [section]
+            } else if let issuances = ngb[sectionKey] as? [[String: Any]] {
+                containers = issuances.compactMap { $0["airmets"] as? [String: Any] }
+            } else {
                 continue
             }
-            for (_, value) in section {
+            for section in containers where (section["isEmpty"] as? Bool) != true {
+              for (_, value) in section {
                 guard let list = value as? [[String: Any]] else { continue }
                 for (idx, entry) in list.enumerated() {
                     let geom = parseGeometry(entry["geometry"] as? [String: Any])
@@ -256,7 +401,7 @@ public enum LeidosNgbParser {
                         ?? sectionKey.uppercased()
                     emit(
                         BriefingAttentionItem(
-                            id: "wx-\(sectionKey)-\(idx)-\(code)",
+                            id: "wx-\(sectionKey)-\(code)-\(idx)",
                             category: .weatherAdvisory,
                             severity: severity,
                             code: code,
@@ -270,6 +415,7 @@ public enum LeidosNgbParser {
                         )
                     )
                 }
+              }
             }
         }
     }
@@ -484,11 +630,6 @@ public enum LeidosNgbParser {
         return nil
     }
 
-    private static func isRunwayOrClosureNotam(_ rec: [String: Any]) -> Bool {
-        let txt = ((rec["notamTextEncoded"] as? String) ?? (rec["encodedText"] as? String) ?? "").uppercased()
-        return txt.contains(" CLSD") || txt.contains("CLOSED") || txt.contains("U/S")
-    }
-
     private static func doubleValue(_ raw: Any?) -> Double? {
         switch raw {
         case let d as Double: d.isFinite ? d : nil
@@ -532,6 +673,7 @@ public enum BriefingGeoJsonBuilder {
             let kindStr: String = switch item.category {
             case .tfr: "tfr"
             case .closedUnsafeNotam: "closed_notam"
+            case .unclassified: "unclassified"
             case .notam: "notam"
             case .weatherAdvisory: "wx"
             case .metar: "metar"

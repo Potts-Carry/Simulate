@@ -299,6 +299,14 @@ public enum BriefingKind: Equatable, Sendable {
     case route(departure: String, destination: String, routeString: String, corridorWidthNm: Int)
     case area(fixName: String, radiusNm: Int)
 
+    /// Airports whose runway/fuel/procedure NOTAMs are graded up (design-briefing-map §5.7).
+    public var keyAirports: [String] {
+        switch self {
+        case let .route(departure, destination, _, _): [departure, destination]
+        case let .area(fixName, _): [fixName]
+        }
+    }
+
     public var displayTitle: String {
         switch self {
         case let .route(departure, destination, _, _):
@@ -318,6 +326,8 @@ public enum BriefingHazardCategory: String, Codable, CaseIterable, Identifiable,
     case metar
     case taf
     case pirep
+    /// A non-empty NGB section this app does not recognise (design-briefing-map §5.7 fallback).
+    case unclassified
 
     public var id: String { rawValue }
 
@@ -330,6 +340,7 @@ public enum BriefingHazardCategory: String, Codable, CaseIterable, Identifiable,
         case .metar: "METAR"
         case .taf: "TAF"
         case .pirep: "PIREP"
+        case .unclassified: "UNCLASSIFIED"
         }
     }
 
@@ -339,6 +350,7 @@ public enum BriefingHazardCategory: String, Codable, CaseIterable, Identifiable,
         case .closedUnsafeNotam, .notam: .notam
         case .weatherAdvisory, .pirep: .weather
         case .metar, .taf: .metar
+        case .unclassified: .notam
         }
     }
 }
@@ -358,13 +370,22 @@ public enum BriefingSeverity: String, Codable, Comparable, Sendable {
     case warning
     case caution
     case advisory
+    /// Informational only: never drawn on the map, listed in the panel's "other" group.
+    case info
 
     private var sortRank: Int {
         switch self {
         case .warning: 0
         case .caution: 1
         case .advisory: 2
+        case .info: 3
         }
+    }
+
+    /// Design invariant (design-briefing-map §5.7): warning and caution items are always shown
+    /// one by one; only advisory and info may be collapsed or folded into an airport badge.
+    public var mustShowIndividually: Bool {
+        self == .warning || self == .caution
     }
 
     public static func < (lhs: BriefingSeverity, rhs: BriefingSeverity) -> Bool {
@@ -428,6 +449,10 @@ public struct BriefingAttentionItem: Codable, Equatable, Identifiable, Sendable 
     public let longitudeDeg: Double?
     public let geometry: BriefingGeometry?
     public let altitudeLabel: String?
+    /// NOTAM keyword without the `_NOTAM_KEYWORD` suffix (`RWY`, `OBST`, …); nil for non-NOTAMs.
+    public let notamKeyword: String?
+    /// Every NGB section this item was listed in (`ddntm`, `ntmdep`, …).
+    public let sections: [String]
 
     public init(
         id: String,
@@ -442,7 +467,9 @@ public struct BriefingAttentionItem: Codable, Equatable, Identifiable, Sendable 
         latitudeDeg: Double? = nil,
         longitudeDeg: Double? = nil,
         geometry: BriefingGeometry? = nil,
-        altitudeLabel: String? = nil
+        altitudeLabel: String? = nil,
+        notamKeyword: String? = nil,
+        sections: [String] = []
     ) {
         self.id = id
         self.category = category
@@ -457,10 +484,25 @@ public struct BriefingAttentionItem: Codable, Equatable, Identifiable, Sendable 
         self.longitudeDeg = longitudeDeg
         self.geometry = geometry
         self.altitudeLabel = altitudeLabel
+        self.notamKeyword = notamKeyword
+        self.sections = sections
     }
 
     public var hasLocation: Bool {
         latitudeDeg != nil && longitudeDeg != nil
+    }
+}
+
+/// What the parser needs to know about the flight to grade NOTAMs (design-briefing-map §5.7).
+public struct NgbParseContext: Equatable, Sendable {
+    /// Departure, destination and filed alternates (ICAO or FAA ids).
+    public var keyAirports: [String]
+    /// IFR flights grade NAVAID NOTAMs as caution; nil is treated as IFR (the stricter choice).
+    public var flightRules: BriefingFlightRules?
+
+    public init(keyAirports: [String] = [], flightRules: BriefingFlightRules? = nil) {
+        self.keyAirports = keyAirports
+        self.flightRules = flightRules
     }
 }
 
@@ -522,7 +564,7 @@ public struct RuleBasedBriefingSummarizer: BriefingSummaryProvider {
         let wxCount = items.filter {
             $0.category == .weatherAdvisory || $0.category == .pirep
         }.count
-        let notamCount = items.filter { $0.category == .notam }.count
+        let notamCount = items.filter { $0.category == .notam && $0.severity != .info }.count
 
         var stationCats: [String: String] = [:]
         for item in items where item.category == .metar {
