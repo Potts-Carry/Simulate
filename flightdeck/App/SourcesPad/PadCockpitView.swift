@@ -319,9 +319,13 @@ struct PadCockpitView: View {
                 if primaryMode == .map, let pinned = controller.pinnedMapPlate {
                     compactMapPlateChip(pinned)
                 } else if primaryMode == .svs {
-                    compactSvsSensorChip
-                    if let label = controller.svsViewpoint?.fallbackLabel {
-                        svsViewpointChip(label)
+                    // The viewpoint chip goes under the sensor chip: next to it, the centered
+                    // data-pack banner covers it.
+                    VStack(alignment: .leading, spacing: 6) {
+                        compactSvsSensorChip
+                        if let label = controller.svsViewpoint?.fallbackLabel {
+                            svsViewpointChip(label)
+                        }
                     }
                 }
 
