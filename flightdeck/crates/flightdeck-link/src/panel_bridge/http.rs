@@ -72,7 +72,13 @@ impl PanelHttpBridge {
         let mut adopted = None;
         let mut keep = Vec::with_capacity(self.peers.len());
         for mut peer in self.peers.drain(..) {
-            let alive = drive_http_peer(&mut peer, route, active_leg_index, vehicle_label, &mut adopted);
+            let alive = drive_http_peer(
+                &mut peer,
+                route,
+                active_leg_index,
+                vehicle_label,
+                &mut adopted,
+            );
             if alive {
                 keep.push(peer);
             }
@@ -122,7 +128,8 @@ fn drive_http_peer(
             match peer.stream.read(&mut buf) {
                 Ok(0) => {
                     if !peer.rx.is_empty()
-                        && let Some((req_method, req_path, req_body)) = parse_http_request(&peer.rx, true)
+                        && let Some((req_method, req_path, req_body)) =
+                            parse_http_request(&peer.rx, true)
                     {
                         let (resp, wps) = build_http_response(
                             req_method,
@@ -153,7 +160,9 @@ fn drive_http_peer(
                         break;
                     }
                     peer.rx.extend_from_slice(buf.get(..n).unwrap_or(&[]));
-                    if let Some((req_method, req_path, req_body)) = parse_http_request(&peer.rx, false) {
+                    if let Some((req_method, req_path, req_body)) =
+                        parse_http_request(&peer.rx, false)
+                    {
                         let (resp, wps) = build_http_response(
                             req_method,
                             req_path,
@@ -223,7 +232,10 @@ fn build_http_response(
     vehicle_label: &str,
 ) -> (Vec<u8>, Option<Vec<RouteWaypoint>>) {
     if method.eq_ignore_ascii_case("OPTIONS") {
-        return (http_response("204 No Content", "text/plain", b"", None), None);
+        return (
+            http_response("204 No Content", "text/plain", b"", None),
+            None,
+        );
     }
     if method.eq_ignore_ascii_case("GET") && (path == "/" || path == "/index.html") {
         let html = render_panel_bridge_html(route, vehicle_label);
@@ -235,7 +247,12 @@ fn build_http_response(
     if method.eq_ignore_ascii_case("GET") && path == "/api/flightplan" {
         let json = encode_flightplan_json(route, active_leg_index, vehicle_label);
         return (
-            http_response("200 OK", "application/json; charset=utf-8", json.as_bytes(), None),
+            http_response(
+                "200 OK",
+                "application/json; charset=utf-8",
+                json.as_bytes(),
+                None,
+            ),
             None,
         );
     }
@@ -256,7 +273,12 @@ fn build_http_response(
         if parsed.is_empty() {
             let err = b"{\"ok\":false,\"error\":\"no valid waypoints or route tokens\"}";
             return (
-                http_response("400 Bad Request", "application/json; charset=utf-8", err, None),
+                http_response(
+                    "400 Bad Request",
+                    "application/json; charset=utf-8",
+                    err,
+                    None,
+                ),
                 None,
             );
         }
@@ -267,12 +289,22 @@ fn build_http_response(
             json_escape(&route_str.join(" "))
         );
         return (
-            http_response("200 OK", "application/json; charset=utf-8", ok.as_bytes(), None),
+            http_response(
+                "200 OK",
+                "application/json; charset=utf-8",
+                ok.as_bytes(),
+                None,
+            ),
             Some(parsed),
         );
     }
     (
-        http_response("404 Not Found", "text/plain; charset=utf-8", b"not found", None),
+        http_response(
+            "404 Not Found",
+            "text/plain; charset=utf-8",
+            b"not found",
+            None,
+        ),
         None,
     )
 }
