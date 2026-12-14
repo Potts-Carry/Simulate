@@ -548,6 +548,10 @@ public final class FlightDeckController {
     @ObservationIgnored internal var syncedNavdataPackPath: String?
     @ObservationIgnored internal var syncedNavdataEffectiveDate: String?
     @ObservationIgnored var briefingPdfTask: Task<Void, Never>?
+    /// Inputs to download the active briefing's PDF again (`retryBriefingPdf`).
+    @ObservationIgnored var briefingPdfRetry: (plan: LeidosBriefingClient.BriefingRequestPlan, bundleId: UUID)?
+    /// Bumped by every briefing request and by Clear; a response from an older one is dropped.
+    @ObservationIgnored var briefingFetchGeneration: UInt64 = 0
     @ObservationIgnored nonisolated(unsafe) var demoSurveillanceTask: Task<Void, Never>?
     @ObservationIgnored nonisolated(unsafe) var connextClient: ConnextTcpClient?
     @ObservationIgnored nonisolated(unsafe) var gdl90Listener: Gdl90UdpListener?

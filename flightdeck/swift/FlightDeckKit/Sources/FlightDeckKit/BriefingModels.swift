@@ -148,6 +148,10 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
     }
 
     public func currentAuthState() -> BriefingAuthState {
+        // Same order as `makeAuthorizer`: a passkey sign-in wins over everything else.
+        if let session = oidcSession, session.isSignedIn, let settings = oidcSettings() {
+            return .cloudSession(provider: "Passkey", subject: settings.issuer.host ?? settings.issuer.absoluteString)
+        }
         if useKeychain, let info = DeviceCredentialManager().status() {
             return .deviceCredential(expiresAt: info.expiresAt)
         }

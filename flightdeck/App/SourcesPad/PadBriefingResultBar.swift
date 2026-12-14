@@ -7,6 +7,9 @@ import SwiftUI
 struct PadBriefingResultBar: View {
     let summary: BriefingSummary
     let isPdfLoading: Bool
+    /// The PDF download failed for this briefing (the map and panel are still valid).
+    var pdfError: String?
+    var onRetryPdf: (() -> Void)?
     let onOpen: () -> Void
     let onRebrief: () -> Void
 
@@ -20,6 +23,18 @@ struct PadBriefingResultBar: View {
                     .font(.system(size: 12, weight: .heavy, design: .monospaced))
                     .foregroundStyle(PadTheme.value)
                 content
+                if !isPdfLoading, let pdfError, let onRetryPdf, summary.state == .normal {
+                    Button(action: onRetryPdf) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.clockwise")
+                            Text("PDF failed · Retry")
+                        }
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(PadTheme.caution)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("The official PDF did not download: \(pdfError). Tries again.")
+                }
                 if isPdfLoading, summary.state == .normal {
                     HStack(spacing: 4) {
                         ProgressView().controlSize(.mini)

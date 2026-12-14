@@ -107,6 +107,11 @@ struct FlightDeckPadApp: App {
     @MainActor
     private func handleIncomingUrl(_ url: URL) {
         let scheme = url.scheme?.lowercased() ?? ""
+        // `flightdeck://oauth/callback` belongs to the passkey sign-in session, which consumes it;
+        // one that reaches the app anyway (a stale or replayed link) is not a flight plan.
+        if scheme == "flightdeck", url.host?.lowercased() == "oauth" {
+            return
+        }
         if !scheme.isEmpty, scheme != "file" {
             let res = controller.importExternalFlightPlan(from: url)
             let msg = forwardImportedPlanToPanelIfConnected(res)

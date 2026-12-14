@@ -375,6 +375,8 @@ struct PadCockpitView: View {
                     PadBriefingResultBar(
                         summary: summary,
                         isPdfLoading: controller.isFetchingBriefingPdf,
+                        pdfError: controller.briefingPdfErrorMessage,
+                        onRetryPdf: { controller.retryBriefingPdf() },
                         onOpen: { openBriefingPanel(airport: nil) },
                         onRebrief: {
                             Task { @MainActor in
