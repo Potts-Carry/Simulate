@@ -513,6 +513,12 @@ struct FlightDeckPadApp: App {
                     try? await Task.sleep(nanoseconds: 1_500_000_000)
                     NotificationCenter.default.post(name: .openBriefingCredentialPage, object: nil)
                 }
+            case "--tap-first-svs-badge":
+                // Device check: simulate a tap on the first SVS briefing badge after the briefing arrives.
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 9_000_000_000)
+                    NotificationCenter.default.post(name: .tapFirstSvsBriefingBadge, object: nil)
+                }
             case "--svs":
                 primaryMode = .svs
                 svsSubMode = .fpv

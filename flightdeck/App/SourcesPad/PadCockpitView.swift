@@ -245,6 +245,11 @@ struct PadCockpitView: View {
                         },
                         onTapBriefingAirport: { airport in
                             openBriefingPanel(airport: airport)
+                            // Select the badge's worst item: highlights it and animates the view
+                            // there (SVS: turns the look; map: flies on the ground).
+                            if let item = briefingBadgeItem(airport: airport) {
+                                selectBriefingItem(item)
+                            }
                         },
                         flyRequest: mapFlyRequest
                     )
@@ -1025,11 +1030,43 @@ struct PadCockpitView: View {
     /// in flight never move the map away from ownship.
     private func selectBriefingItem(_ item: BriefingAttentionItem) {
         controller.selectBriefingItem(item.id)
+        if primaryMode == .svs {
+            turnSvsView(toward: item)
+            return
+        }
         guard primaryMode == .map, !isOwnshipAirborne,
               let lat = item.latitudeDeg, let lon = item.longitudeDeg else { return }
         followMode = .free
         let zoom = item.geometry?.closedPolygonRingLonLat() != nil ? max(min(orbit.zoom, 10.5), 9.0) : max(orbit.zoom, 10.5)
         mapFlyRequest = MapFlyRequest(id: (mapFlyRequest?.id ?? 0) &+ 1, latitude: lat, longitude: lon, zoom: zoom)
+    }
+
+    /// The item an airport badge stands for (its worst NOTAM).
+    private func briefingBadgeItem(airport: String) -> BriefingAttentionItem? {
+        guard let bundle = controller.activeBriefing else { return nil }
+        let key = BriefingGeoJsonBuilder.airportKey(airport)
+        let badge = BriefingGeoJsonBuilder.airportBadges(
+            items: bundle.attentionItems,
+            visibleGroups: controller.briefingVisibleCategories,
+            itemFilters: controller.briefingItemFilters
+        ).first { BriefingGeoJsonBuilder.airportKey($0.airport) == key }
+        return badge.flatMap { b in bundle.attentionItems.first { $0.id == b.itemId } }
+    }
+
+    /// SVS never switches to the 2D map (§6.3): turn the view toward the item instead. The camera
+    /// spring animates the turn. In flight this only turns the pilot's look, the aircraft view stays.
+    private func turnSvsView(toward item: BriefingAttentionItem) {
+        guard let vp = controller.svsViewpoint,
+              let lat = item.latitudeDeg, let lon = item.longitudeDeg else { return }
+        let p1 = vp.latitudeDeg * .pi / 180, p2 = lat * .pi / 180
+        let dl = (lon - vp.longitudeDeg) * .pi / 180
+        let bearing = atan2(sin(dl) * cos(p2), cos(p1) * sin(p2) - sin(p1) * cos(p2) * cos(dl)) * 180 / .pi
+        var yaw = bearing - vp.headingDeg
+        yaw = (yaw + 540).truncatingRemainder(dividingBy: 360) - 180
+        let distM = max(hypot((lat - vp.latitudeDeg) * 111_320, (lon - vp.longitudeDeg) * 111_320 * cos(p1)), 50)
+        // Look down toward the item from a few hundred metres up; never more than 30° down.
+        let pitch = -min(atan2(300, distM) * 180 / .pi, 30)
+        svsLookOffset.look(yawDeg: yaw, pitchDeg: pitch)
     }
 
     /// Ownship is flying (valid GNSS ground vector above taxi speed). In flight a briefing must not

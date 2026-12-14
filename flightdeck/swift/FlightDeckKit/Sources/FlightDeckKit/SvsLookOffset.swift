@@ -40,6 +40,14 @@ public struct SvsLookOffset: Equatable, Sendable {
         }
     }
 
+    /// Turns the view to a fixed yaw / pitch (a briefing item selected in the SVS). The camera
+    /// spring animates the turn; it does not auto-return, so the item stays in view.
+    public mutating func look(yawDeg: Double, pitchDeg: Double) {
+        releasedAt = nil
+        self.yawDeg = min(max(yawDeg, -170.0), 170.0)
+        self.pitchDeg = min(max(pitchDeg, -45.0), 35.0)
+    }
+
     public mutating func reset() {
         releasedAt = nil
         yawDeg = 0.0
