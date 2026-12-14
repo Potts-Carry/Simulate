@@ -18,6 +18,11 @@ let package = Package(
             url: "https://github.com/luofang34/IndicateAppleDisplay.git",
             revision: "e3f3207c00230f383899386e97e6e0840ba9b9c8"
         ),
+        // OIDC sign-in (Rauthy): PKCE, Keychain refresh token, web sign-in.
+        .package(
+            url: "https://github.com/SokolySystems/authgate.git",
+            revision: "2043fa5ee03b1c7483091994d2b9a7935c7de452"
+        ),
     ],
     targets: [
         .binaryTarget(
@@ -32,7 +37,10 @@ let package = Package(
         // per-request presentation). Depends only on the C module, never on FlightDeckKit.
         .target(
             name: "FlightDeckAuth",
-            dependencies: ["flightdeck_ffiFFI"]
+            dependencies: [
+                "flightdeck_ffiFFI",
+                .product(name: "AuthgateKit", package: "authgate"),
+            ]
         ),
         .target(
             name: "FlightDeckKit",

@@ -165,7 +165,26 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
         loadBearerToken()
     }
 
+    /// OIDC sign-in settings from the app bundle (`FlightDeckOidcIssuer`, `FlightDeckOidcClientId`),
+    /// nil when the build has no identity service configured.
+    public func oidcSettings() -> OidcSettings? {
+        guard let issuer = Self.nonEmptyPlistString("FlightDeckOidcIssuer", in: bundle).flatMap(URL.init(string:)),
+              let clientId = Self.nonEmptyPlistString("FlightDeckOidcClientId", in: bundle) else { return nil }
+        return OidcSettings(issuer: issuer, clientId: clientId, redirectUri: URL(string: "flightdeck://oauth/callback")!)
+    }
+
+    /// The app's one OIDC session (refresh token in the Keychain), nil without OIDC settings.
+    public var oidcSession: OidcSession? {
+        guard useKeychain, let settings = oidcSettings() else { return nil }
+        return OidcSessionRegistry.shared.session(for: settings)
+    }
+
     public func makeAuthorizer(for settings: BriefingRelaySettings) throws -> any RelayAuthorizationProvider {
+        // Signed in with the identity service: OIDC (design-auth-rauthy §6). Otherwise the
+        // aerocred device credential, which stays until every device has moved over.
+        if let session = oidcSession, session.isSignedIn {
+            return OidcRelayAuthorizer(session: session)
+        }
         let stub = loadBearerToken().trimmingCharacters(in: .whitespacesAndNewlines)
         let hasCredential = useKeychain && CredentialStore().load() != nil
         if !hasCredential, !stub.isEmpty {

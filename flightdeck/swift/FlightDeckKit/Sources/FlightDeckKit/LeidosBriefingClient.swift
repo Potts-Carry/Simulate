@@ -421,6 +421,7 @@ public struct LeidosBriefingClient: Sendable {
             let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
             if statusCode == 401, !retried, authorizer.retriesOnUnauthorized {
                 retried = true
+                await authorizer.didReceiveUnauthorized()
                 continue
             }
             return (data, statusCode)
