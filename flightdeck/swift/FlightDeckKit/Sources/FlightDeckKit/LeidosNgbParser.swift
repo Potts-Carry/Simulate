@@ -658,7 +658,18 @@ public enum LeidosNgbParser {
     }
 }
 
-/// Builds RFC 7946 GeoJSON FeatureCollections from `BriefingAttentionItem`s for MapLibre rendering.
+/// Builds RFC 7946 GeoJSON FeatureCollections from `BriefingAttentionItem`s for MapLibre rendering
+/// (design-briefing-map §5.2: areas, one badge per airport, small diamonds for single points).
+///
+/// Feature kinds:
+/// - `<group>_area`: polygon (TFR, UOA, advisories with a shape), severity coloured.
+/// - `airport_badge`: one per airport; `badge_id` = `<severity>|<count>|<ddntm 0/1>` names the
+///   sprite, `count` = that airport's warning + caution + advisory NOTAMs (obstacles excluded),
+///   `severity` = the worst of them, `label` = a short line of the worst one (warning/caution only).
+/// - `metar_ring`: flight-category ring around a METAR station.
+/// - `hazard_diamond`: obstacle / NAVAID NOTAMs, PIREPs and shapeless advisories (`badge_id`
+///   = `diamond|<severity>`).
+/// `info` items are never drawn. Every feature carries the `item_id` it stands for.
 public enum BriefingGeoJsonBuilder {
     public static let emptyFeatureCollection = "{\"type\":\"FeatureCollection\",\"features\":[]}"
 
@@ -668,68 +679,160 @@ public enum BriefingGeoJsonBuilder {
     ) -> String {
         var features: [[String: Any]] = []
         features.reserveCapacity(items.count)
+        let visible = items.filter { visibleGroups.contains($0.category.filterGroup) && $0.severity != .info }
 
-        for item in items where visibleGroups.contains(item.category.filterGroup) {
-            let kindStr: String = switch item.category {
-            case .tfr: "tfr"
-            case .closedUnsafeNotam: "closed_notam"
-            case .unclassified: "unclassified"
-            case .notam: "notam"
-            case .weatherAdvisory: "wx"
-            case .metar: "metar"
-            case .taf: "taf"
-            case .pirep: "pirep"
-            }
-
-            if let ring = item.geometry?.closedPolygonRingLonLat() {
-                features.append([
-                    "type": "Feature",
-                    "geometry": [
-                        "type": "Polygon",
-                        "coordinates": [ring],
-                    ],
-                    "properties": [
-                        "item_id": item.id,
-                        "kind": "\(kindStr)_area",
-                        "hazard_group": kindStr,
-                        "severity": item.severity.rawValue,
-                        "label": item.title,
-                    ],
-                ])
-            }
-
-            if let lat = item.latitudeDeg, let lon = item.longitudeDeg {
-                var props: [String: Any] = [
+        // Areas.
+        for item in visible {
+            guard let ring = item.geometry?.closedPolygonRingLonLat() else { continue }
+            features.append(feature(
+                lon: nil, lat: nil, ring: ring,
+                props: [
                     "item_id": item.id,
-                    "kind": "\(kindStr)_point",
-                    "hazard_group": kindStr,
+                    "kind": "\(groupName(item.category))_area",
+                    "hazard_group": groupName(item.category),
                     "severity": item.severity.rawValue,
-                    "label": item.category == .metar
-                        ? "\(item.code) \(item.flightCategory ?? "")".trimmingCharacters(in: .whitespaces)
-                        : item.code,
+                    "label": item.title,
                 ]
-                if let cat = item.flightCategory {
-                    props["flight_cat"] = cat
-                }
-                features.append([
-                    "type": "Feature",
-                    "geometry": [
-                        "type": "Point",
-                        "coordinates": [lon, lat],
-                    ],
-                    "properties": props,
-                ])
-            }
+            ))
         }
 
-        let collection: [String: Any] = [
-            "type": "FeatureCollection",
-            "features": features,
-        ]
+        // Airport badges: NOTAMs grouped by location.
+        var airports: [String: [BriefingAttentionItem]] = [:]
+        var airportOrder: [String] = []
+        var diamonds: [BriefingAttentionItem] = []
+        for item in visible where item.geometry?.closedPolygonRingLonLat() == nil
+            && item.latitudeDeg != nil && item.longitudeDeg != nil {
+            switch item.category {
+            case .notam, .closedUnsafeNotam, .unclassified:
+                if isSinglePoint(item) {
+                    diamonds.append(item)
+                } else {
+                    let key = airportKey(item.code)
+                    if airports[key] == nil { airportOrder.append(key) }
+                    airports[key, default: []].append(item)
+                }
+            case .pirep, .weatherAdvisory, .tfr:
+                diamonds.append(item)
+            case .metar, .taf:
+                break
+            }
+        }
+        for key in airportOrder {
+            guard let group = airports[key],
+                  let worst = group.min(by: { $0.severity < $1.severity }),
+                  let lat = worst.latitudeDeg, let lon = worst.longitudeDeg else { continue }
+            let ddntm = group.contains { $0.sections.contains("ddntm") }
+            var props: [String: Any] = [
+                "item_id": worst.id,
+                "kind": "airport_badge",
+                "hazard_group": "notam",
+                "airport": worst.code,
+                "severity": worst.severity.rawValue,
+                "count": group.count,
+                "badge_id": "\(worst.severity.rawValue)|\(group.count)|\(ddntm ? 1 : 0)",
+                "sort": sortRank(worst.severity),
+            ]
+            if worst.severity <= .caution {
+                props["label"] = headline(worst)
+            }
+            features.append(feature(lon: lon, lat: lat, ring: nil, props: props))
+        }
+
+        // METAR flight-category rings.
+        for item in visible where item.category == .metar {
+            guard let lat = item.latitudeDeg, let lon = item.longitudeDeg,
+                  let cat = item.flightCategory, !cat.isEmpty else { continue }
+            features.append(feature(lon: lon, lat: lat, ring: nil, props: [
+                "item_id": item.id,
+                "kind": "metar_ring",
+                "hazard_group": "metar",
+                "severity": item.severity.rawValue,
+                "flight_cat": cat,
+                "label": "\(item.code) \(cat)",
+            ]))
+        }
+
+        // Single points.
+        for item in diamonds {
+            guard let lat = item.latitudeDeg, let lon = item.longitudeDeg else { continue }
+            features.append(feature(lon: lon, lat: lat, ring: nil, props: [
+                "item_id": item.id,
+                "kind": "hazard_diamond",
+                "hazard_group": groupName(item.category),
+                "severity": item.severity.rawValue,
+                "badge_id": "diamond|\(item.severity.rawValue)",
+                "sort": sortRank(item.severity),
+                "label": item.code,
+            ]))
+        }
+
+        let collection: [String: Any] = ["type": "FeatureCollection", "features": features]
         guard let data = try? JSONSerialization.data(withJSONObject: collection),
               let str = String(data: data, encoding: .utf8) else {
             return emptyFeatureCollection
         }
         return str
+    }
+
+    /// Obstacles and NAVAIDs are drawn as small diamonds, not counted in the airport badge.
+    static func isSinglePoint(_ item: BriefingAttentionItem) -> Bool {
+        ["OBST", "NAV"].contains(item.notamKeyword ?? "")
+    }
+
+    /// `KEWR` and `EWR` are one airport.
+    static func airportKey(_ code: String) -> String {
+        let c = code.uppercased()
+        return (c.count == 4 && c.hasPrefix("K")) ? String(c.dropFirst()) : c
+    }
+
+    /// Larger draws on top: warnings above cautions above advisories.
+    static func sortRank(_ severity: BriefingSeverity) -> Int {
+        switch severity {
+        case .warning: 3
+        case .caution: 2
+        case .advisory: 1
+        case .info: 0
+        }
+    }
+
+    /// The readable part of a NOTAM for the map: `!EWR 12/069 EWR RWY 04L/22R CLSD 2512...`
+    /// becomes `EWR RWY 04L/22R CLSD` (no id, no effective times), at most 40 characters.
+    static func headline(_ item: BriefingAttentionItem) -> String {
+        var tokens = item.encodedText.split(whereSeparator: \.isWhitespace).map(String.init)
+        if tokens.first?.hasPrefix("!") == true {
+            tokens.removeFirst(min(2, tokens.count))
+        }
+        var out: [String] = []
+        for token in tokens {
+            // Effective times (`2512140100-2512141000`, `2512140100EST`) end the readable part.
+            if token.prefix(10).count == 10, token.prefix(10).allSatisfy(\.isNumber) { break }
+            out.append(token)
+            if out.joined(separator: " ").count >= 34 { break }
+        }
+        let text = out.joined(separator: " ")
+        if text.isEmpty { return item.title }
+        return text.count > 40 ? String(text.prefix(39)) + "…" : text
+    }
+
+    private static func groupName(_ category: BriefingHazardCategory) -> String {
+        switch category {
+        case .tfr: "tfr"
+        case .closedUnsafeNotam: "closed_notam"
+        case .unclassified: "unclassified"
+        case .notam: "notam"
+        case .weatherAdvisory: "wx"
+        case .metar: "metar"
+        case .taf: "taf"
+        case .pirep: "pirep"
+        }
+    }
+
+    private static func feature(lon: Double?, lat: Double?, ring: [[Double]]?, props: [String: Any]) -> [String: Any] {
+        let geometry: [String: Any] = if let ring {
+            ["type": "Polygon", "coordinates": [ring]]
+        } else {
+            ["type": "Point", "coordinates": [lon ?? 0, lat ?? 0]]
+        }
+        return ["type": "Feature", "geometry": geometry, "properties": props]
     }
 }

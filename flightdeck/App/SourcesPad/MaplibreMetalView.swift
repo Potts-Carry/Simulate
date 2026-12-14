@@ -4132,6 +4132,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 }
             }
             CdtiSpriteProvider.register(on: created)
+            BriefingSpriteProvider.register(on: created)
             maplibre_visionos_set_opaque_environment(created, false)
             let boundsW = Double(max(view.bounds.width, 320.0))
             let effectiveRatio = min(max(Double(width) / boundsW, 1.0), 3.0)
