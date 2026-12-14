@@ -16,7 +16,6 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-XCF_DIR="${REPO_ROOT}/target/flightdeck-ffi/FlightDeckFFI.xcframework"
 RES_DIR="${REPO_ROOT}/target/ipad-bundle-resources"
 CONFIGURATION="${CONFIGURATION:-Release}"
 DERIVED="${REPO_ROOT}/target/ipad-derived"
@@ -40,10 +39,12 @@ else
   fi
 fi
 
-if [[ ! -d "${XCF_DIR}" ]]; then
-  echo "==> Building FlightDeckFFI.xcframework..."
-  "${REPO_ROOT}/flightdeck/build-xcframework.sh"
-fi
+# Always rebuild: cargo tracks every Rust input (including workspace crates outside
+# flightdeck/), so an up-to-date build is a ~5 s no-op. Building only when the xcframework
+# was missing let a stale library link against newer Swift and fail with undefined
+# flightdeck_* symbols.
+echo "==> Building FlightDeckFFI.xcframework (incremental)..."
+"${REPO_ROOT}/flightdeck/build-xcframework.sh"
 
 if [[ -f "${LINKPROBE_LOCAL_XCCONFIG}" ]] && ! grep -q '^ACCESSORY_' "${PAD_LOCAL_XCCONFIG}" 2>/dev/null; then
   mkdir -p "$(dirname "${PAD_LOCAL_XCCONFIG}")"
