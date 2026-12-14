@@ -7,10 +7,14 @@ public protocol RelayAuthorizationProvider: Sendable {
     /// Whether a 401 is worth one retry with freshly authorized headers. True for
     /// aerocred: the usual cause is a nonce that expired or a relay restart.
     var retriesOnUnauthorized: Bool { get }
+    /// Called after a 401, before the retry: an OIDC authorizer drops its access token so the
+    /// retry refreshes it.
+    func didReceiveUnauthorized() async
 }
 
 extension RelayAuthorizationProvider {
     public var retriesOnUnauthorized: Bool { false }
+    public func didReceiveUnauthorized() async {}
 }
 
 /// Transitional: sends a fixed `Authorization: Bearer` token (the old stub path).

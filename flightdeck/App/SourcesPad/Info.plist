@@ -87,9 +87,21 @@
 				<string>sokolyefb</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.sokolysystems.flightdeck.oauth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>flightdeck</string>
+			</array>
+		</dict>
 	</array>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>FlightDeckOidcClientId</key>
+	<string>$(FLIGHTDECK_OIDC_CLIENT_ID)</string>
+	<key>FlightDeckOidcIssuer</key>
+	<string>$(FLIGHTDECK_OIDC_ISSUER)</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>foreflightmobile</string>

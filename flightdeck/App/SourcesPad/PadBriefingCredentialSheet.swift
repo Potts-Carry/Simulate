@@ -21,6 +21,10 @@ struct PadBriefingCredentialSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let oidcSettings = BriefingSettingsStore().oidcSettings(),
+                   let oidc = BriefingSettingsStore().oidcSession {
+                    PadOidcAccountSection(settings: oidcSettings, oidc: oidc)
+                }
                 Section("Status") {
                     statusRow
                 }
