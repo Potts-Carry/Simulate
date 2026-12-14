@@ -74,6 +74,9 @@ struct PadBottomFplGcsBar: View {
             if summary.hasRoute, controller.primaryBody == .earth, !controller.isPreviewingTrack {
                 briefButton
             }
+            if controller.activeBriefing != nil, controller.primaryBody == .earth {
+                briefingOverlayToggle
+            }
 
             HStack(spacing: 12) {
                 telemetryItem(
@@ -111,9 +114,10 @@ struct PadBottomFplGcsBar: View {
                     ProgressView()
                         .controlSize(.mini)
                 } else {
-                    Image(systemName: "exclamationmark.triangle")
+                    // A document, not a warning triangle: the button fetches a briefing, it is not an alert.
+                    Image(systemName: controller.activeBriefing == nil ? "doc.text" : "doc.text.fill")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(PadTheme.caution)
+                        .foregroundStyle(.secondary)
                 }
                 Text("Brief")
                     .font(.system(size: 12, weight: .bold, design: .monospaced))
@@ -124,7 +128,40 @@ struct PadBottomFplGcsBar: View {
         }
         .padGlassPillButtonStyle()
         .disabled(controller.isFetchingBriefing)
+        .contextMenu {
+            if controller.activeBriefing != nil {
+                Button {
+                    controller.setBriefingOverlayVisible(!controller.briefingOverlayVisible)
+                } label: {
+                    Label(
+                        controller.briefingOverlayVisible ? "Hide briefing on map" : "Show briefing on map",
+                        systemImage: controller.briefingOverlayVisible ? "eye.slash" : "eye"
+                    )
+                }
+                Button(role: .destructive) {
+                    controller.clearActiveBriefing()
+                } label: {
+                    Label("Clear briefing", systemImage: "xmark.circle")
+                }
+            }
+        }
         .accessibilityLabel("Get Leidos briefing for this route")
+    }
+
+    /// Show / hide the briefing overlay without discarding the briefing (potato 12-14).
+    /// Only present once a briefing is loaded; long-press Brief also offers Clear.
+    private var briefingOverlayToggle: some View {
+        Button {
+            controller.setBriefingOverlayVisible(!controller.briefingOverlayVisible)
+        } label: {
+            Image(systemName: controller.briefingOverlayVisible ? "eye" : "eye.slash")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(controller.briefingOverlayVisible ? .primary : .secondary)
+                .padding(.horizontal, 2)
+                .padding(.vertical, 2)
+        }
+        .padGlassPillButtonStyle()
+        .accessibilityLabel(controller.briefingOverlayVisible ? "Hide briefing on map" : "Show briefing on map")
     }
 
     @ViewBuilder
