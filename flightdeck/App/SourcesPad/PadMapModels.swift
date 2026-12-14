@@ -1,3 +1,4 @@
+import QuartzCore
 import Foundation
 import FlightDeckKit
 
@@ -522,4 +523,13 @@ struct NavigationBookmark: Identifiable {
             state: OrbitCameraState(latitude: 18.44, longitude: 77.45, zoom: 5.0, pitchDeg: 44.0, bearingDeg: 310.0)
         ),
     ]
+}
+
+/// Host → map request for a smooth camera flight (briefing panel selection).
+struct MapFlyRequest: Equatable {
+    let id: UInt64
+    let latitude: Double
+    let longitude: Double
+    let zoom: Double
+    var duration: CFTimeInterval = 0.9
 }

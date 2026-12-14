@@ -394,6 +394,10 @@ public final class FlightDeckController {
     public var briefingOverlayVisible: Bool = true
     /// Hazard category groups visible on both the side panel and MapLibre overlay.
     public var briefingVisibleCategories: Set<BriefingFilterGroup> = Set(BriefingFilterGroup.allCases)
+    /// Panel filter chips (design-briefing-map §5.3); filters the panel and the map alike.
+    public var briefingItemFilters: Set<BriefingItemFilter> = Set(BriefingItemFilter.allCases)
+    /// Briefing item selected in the panel; highlighted on the map.
+    public internal(set) var briefingSelectedItemId: String?
     /// Monotonic revision bumped when `activeBriefing`, `briefingOverlayVisible`, or filters change.
     public var briefingOverlayRevision: UInt64 = 1
     /// Currently loaded departure (`SID`) selection, if any.

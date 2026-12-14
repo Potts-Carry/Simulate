@@ -365,6 +365,34 @@ public enum BriefingFilterGroup: String, CaseIterable, Identifiable, Sendable {
     public var id: String { rawValue }
 }
 
+/// Briefing panel filter chips (design-briefing-map §5.3). Every item belongs to exactly one,
+/// and the same selection filters the panel and the map.
+public enum BriefingItemFilter: String, CaseIterable, Identifiable, Sendable {
+    case closed = "Closed"
+    case tfr = "TFR"
+    case areas = "Areas"
+    case airport = "Airport"
+    case obstacles = "Obstacles"
+    case weather = "Weather"
+
+    public var id: String { rawValue }
+
+    public static func of(_ item: BriefingAttentionItem) -> BriefingItemFilter {
+        switch item.category {
+        case .closedUnsafeNotam: return .closed
+        case .tfr: return .tfr
+        case .weatherAdvisory, .metar, .taf, .pirep: return .weather
+        case .notam, .unclassified:
+            if item.notamKeyword == "OBST" { return .obstacles }
+            if item.notamKeyword == "AIRSPACE" || item.sections.contains("uoa")
+                || item.geometry?.closedPolygonRingLonLat() != nil {
+                return .areas
+            }
+            return .airport
+        }
+    }
+}
+
 /// Operational severity of an extracted briefing attention item.
 public enum BriefingSeverity: String, Codable, Comparable, Sendable {
     case warning

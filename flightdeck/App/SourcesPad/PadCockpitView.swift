@@ -38,6 +38,7 @@ struct PadCockpitView: View {
     @State private var isBriefingPanelOpen = false
     @State private var briefingFocusGroupId: String?
     @State private var briefingClock = Date()
+    @State private var mapFlyRequest: MapFlyRequest?
 
     /// Conformal HUD is strictly a 1st-person cockpit (`SVS -> FPV`) boresight instrument;
     /// exiting `SVS` or switching to `Chase` never leaves HUD symbology over the map.
@@ -243,7 +244,8 @@ struct PadCockpitView: View {
                         },
                         onTapBriefingAirport: { airport in
                             openBriefingPanel(airport: airport)
-                        }
+                        },
+                        flyRequest: mapFlyRequest
                     )
 
                     if primaryMode == .map, let holdSel = mapHoldSelection {
@@ -392,9 +394,15 @@ struct PadCockpitView: View {
             if isBriefingPanelOpen, let summary = briefingSummary, summary.state != .fetching {
                 PadBriefingPanel(
                     summary: summary,
+                    filters: controller.briefingItemFilters,
+                    filterCounts: briefingFilterCounts,
+                    selectedItemId: controller.briefingSelectedItemId,
+                    onToggleFilter: { controller.toggleBriefingItemFilter($0) },
+                    onSoloFilter: { controller.soloBriefingItemFilter($0) },
                     focusGroupId: $briefingFocusGroupId,
                     onSelect: { item in selectBriefingItem(item) },
                     onClose: {
+                        controller.selectBriefingItem(nil)
                         withAnimation(.easeOut(duration: 0.18)) { isBriefingPanelOpen = false }
                     }
                 )
@@ -504,6 +512,11 @@ struct PadCockpitView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .openBriefingPanel)) { _ in
             openBriefingPanel(airport: nil)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .selectFirstBriefingItem)) { _ in
+            if let item = briefingSummary?.groups.first(where: { !$0.attention.isEmpty })?.attention.first(where: { $0.hasLocation }) {
+                selectBriefingItem(item)
+            }
         }
         .onAppear {
             // A briefing intent can launch the app before this view exists.
@@ -963,10 +976,22 @@ struct PadCockpitView: View {
                 nil
             }
             // `briefingClock` ticks once a minute so the stale state appears without other changes.
-            return BriefingSummary(bundle: bundle, now: max(briefingClock, Date()), currentRoute: ends)
+            return BriefingSummary(
+                bundle: bundle, now: max(briefingClock, Date()), currentRoute: ends,
+                itemFilters: controller.briefingItemFilters
+            )
         }
         if let error = controller.briefingErrorMessage { return .failed(error) }
         return nil
+    }
+
+    /// Items per filter chip, over the whole briefing (info items included, like the panel).
+    private var briefingFilterCounts: [BriefingItemFilter: Int] {
+        var counts: [BriefingItemFilter: Int] = [:]
+        for item in controller.activeBriefing?.attentionItems ?? [] {
+            counts[BriefingItemFilter.of(item), default: 0] += 1
+        }
+        return counts
     }
 
     private func openBriefingPanel(airport: String?) {
@@ -980,14 +1005,15 @@ struct PadCockpitView: View {
         }
     }
 
-    /// §5.3: on the ground, fly to the item; in flight, never move the map away from ownship.
+    /// §5.3: highlight the item on the map; on the ground also fly there (a smooth camera flight),
+    /// in flight never move the map away from ownship.
     private func selectBriefingItem(_ item: BriefingAttentionItem) {
+        controller.selectBriefingItem(item.id)
         guard primaryMode == .map, !isOwnshipAirborne,
               let lat = item.latitudeDeg, let lon = item.longitudeDeg else { return }
         followMode = .free
-        withAnimation(.easeInOut(duration: 0.35)) {
-            orbit = OrbitCameraState(latitude: lat, longitude: lon, zoom: max(orbit.zoom, 10.0), pitchDeg: 0.0, bearingDeg: 0.0)
-        }
+        let zoom = item.geometry?.closedPolygonRingLonLat() != nil ? max(min(orbit.zoom, 10.5), 9.0) : max(orbit.zoom, 10.5)
+        mapFlyRequest = MapFlyRequest(id: (mapFlyRequest?.id ?? 0) &+ 1, latitude: lat, longitude: lon, zoom: zoom)
     }
 
     /// Ownship is flying (valid GNSS ground vector above taxi speed). In flight a briefing must not

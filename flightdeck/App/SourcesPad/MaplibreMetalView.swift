@@ -345,6 +345,8 @@ struct MaplibreMetalView: UIViewRepresentable {
     var onTapHotspot: ((String, String, String) -> Void)? = nil
     /// A briefing airport badge was tapped (design-briefing-map §5.3): opens that airport's group.
     var onTapBriefingAirport: ((String) -> Void)? = nil
+    /// A smooth camera flight requested by the host (a new `id` starts one).
+    var flyRequest: MapFlyRequest? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -419,6 +421,9 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var currentMapGeneration: UInt64 = 0
         private let geoJsonPipeline = AsyncGeoJsonPipeline()
         private var liveOrbit: OrbitCameraState?
+        /// Smooth camera move (briefing item → map): from, to, start time, duration.
+        private var cameraFlight: (from: OrbitCameraState, to: OrbitCameraState, start: CFTimeInterval, duration: CFTimeInterval)?
+        private var lastFlyRequestId: UInt64 = 0
         private var lastOrbitBindingSyncMediaTime: CFTimeInterval = -100.0
         private var lastEffectiveZoomSyncMediaTime: CFTimeInterval = -100.0
         private var liveSvsLookOffset = SvsLookOffset()
@@ -771,6 +776,52 @@ struct MaplibreMetalView: UIViewRepresentable {
             var orb = liveOrbit ?? parent.orbit
             body(&orb)
             liveOrbit = orb
+        }
+
+        /// Starts a flight when the host asks for one (`MapFlyRequest`), and advances it each frame:
+        /// eased centre, a zoom-out-then-in arc over long distances, like MapLibre `flyTo`.
+        private func stepCameraFlight(nowMedia: CFTimeInterval) {
+            if let req = parent.flyRequest, req.id != lastFlyRequestId {
+                lastFlyRequestId = req.id
+                var target = activeOrbit
+                target.latitude = req.latitude
+                target.longitude = req.longitude
+                target.zoom = req.zoom
+                target.pitchDeg = 0.0
+                target.bearingDeg = 0.0
+                target.globePose = nil
+                var from = activeOrbit
+                from.globePose = nil
+                cameraFlight = (from, target, nowMedia, req.duration)
+                noteInteractiveActivity()
+            }
+            guard let flight = cameraFlight else { return }
+            if isUserGestureActive {
+                cameraFlight = nil
+                return
+            }
+            let raw = min(max((nowMedia - flight.start) / max(flight.duration, 0.05), 0.0), 1.0)
+            let t = raw < 0.5 ? 4 * raw * raw * raw : 1 - pow(-2 * raw + 2, 3) / 2
+            var orb = flight.to
+            orb.latitude = flight.from.latitude + (flight.to.latitude - flight.from.latitude) * t
+            var dLon = flight.to.longitude - flight.from.longitude
+            if dLon > 180 { dLon -= 360 } else if dLon < -180 { dLon += 360 }
+            orb.longitude = Self.normalizeDegrees(flight.from.longitude + dLon * t + 180) - 180
+            // Zoom out mid-flight by up to 2 levels when the hop is long relative to the view.
+            let hopDeg = hypot(flight.to.latitude - flight.from.latitude, dLon)
+            let arc = min(max(log2(max(hopDeg, 1e-6) * pow(2.0, min(flight.from.zoom, flight.to.zoom)) / 360.0 * 4.0), 0.0), 2.0)
+            let baseZoom = flight.from.zoom + (flight.to.zoom - flight.from.zoom) * t
+            orb.zoom = baseZoom - arc * sin(.pi * t)
+            orb.pitchDeg = flight.from.pitchDeg + (flight.to.pitchDeg - flight.from.pitchDeg) * t
+            var dBrg = flight.to.bearingDeg - flight.from.bearingDeg
+            if dBrg > 180 { dBrg -= 360 } else if dBrg < -180 { dBrg += 360 }
+            orb.bearingDeg = Self.normalizeDegrees(flight.from.bearingDeg + dBrg * t)
+            liveOrbit = orb
+            noteInteractiveActivity()
+            if raw >= 1.0 {
+                cameraFlight = nil
+                syncLiveOrbitToBinding(force: true, nowMedia: nowMedia)
+            }
         }
 
         private func syncLiveOrbitToBinding(force: Bool, nowMedia: CFTimeInterval) {
@@ -2090,6 +2141,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             switch parent.primaryMode {
             case .map:
                 parent.controller.setCameraViewPose(active: false)
+                stepCameraFlight(nowMedia: nowMedia)
                 var orb = activeOrbit
                 let sampledElev = terrainElevationMeters(latDeg: orb.latitude, lonDeg: orb.longitude) ?? cachedCenterElevationMeters
                 cachedCenterElevationMeters = sampledElev

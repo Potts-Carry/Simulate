@@ -1681,6 +1681,34 @@ enum EarthStyleBuilder {
                     "line-opacity": 1.0,
                 ],
             ],
+            // Selected item (panel): a bright cyan outline on top of its area.
+            [
+                "id": "briefing-selected-area",
+                "type": "line",
+                "source": sourceName,
+                "filter": ["all", isArea, ["==", ["get", "selected"], true]],
+                "metadata": ["maplibre-rs:terrain-structure": "overlay"],
+                "layout": ["line-join": "round", "line-cap": "round"],
+                "paint": [
+                    "line-color": AvionicsColorSystem.commanded.hex,
+                    "line-width": ["interpolate", ["linear"], ["zoom"], 5.0, 3.5, 11.0, 6.0],
+                ],
+            ],
+            // Selected point (badge, diamond, METAR): a cyan ring under the symbol.
+            [
+                "id": "briefing-selected-point",
+                "type": "circle",
+                "source": sourceName,
+                "filter": ["all", ["==", ["geometry-type"], "Point"], ["==", ["get", "selected"], true]],
+                "paint": [
+                    "circle-radius": ["interpolate", ["linear"], ["zoom"], 5.0, 16.0, 11.0, 24.0],
+                    "circle-color": "rgba(0,255,255,0.18)",
+                    "circle-stroke-width": 3.0,
+                    "circle-stroke-color": AvionicsColorSystem.commanded.hex,
+                    "circle-pitch-scale": "viewport",
+                    "circle-pitch-alignment": "viewport",
+                ],
+            ],
             // METAR flight category: a coloured ring around the station.
             [
                 "id": "briefing-metar-ring",

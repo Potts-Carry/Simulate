@@ -831,24 +831,45 @@ public enum BriefingGeoJsonBuilder {
 
     public static func buildGeoJson(
         items: [BriefingAttentionItem],
-        visibleGroups: Set<BriefingFilterGroup>
+        visibleGroups: Set<BriefingFilterGroup>,
+        itemFilters: Set<BriefingItemFilter> = Set(BriefingItemFilter.allCases),
+        selectedItemId: String? = nil
     ) -> String {
         var features: [[String: Any]] = []
         features.reserveCapacity(items.count)
-        let visible = items.filter { visibleGroups.contains($0.category.filterGroup) && $0.severity != .info }
+        let visible = items.filter {
+            visibleGroups.contains($0.category.filterGroup) && itemFilters.contains(BriefingItemFilter.of($0))
+                && $0.severity != .info
+        }
+        // A selected NOTAM shown inside an airport badge highlights that badge.
+        let selected = selectedItemId.flatMap { id in items.first { $0.id == id } }
+        let selectedAirport: String? = selected.flatMap { item in
+            switch item.category {
+            case .notam, .closedUnsafeNotam, .unclassified:
+                return isSinglePoint(item) || item.geometry?.closedPolygonRingLonLat() != nil ? nil : airportKey(item.code)
+            default:
+                return nil
+            }
+        }
+        func mark(_ props: [String: Any], itemId: String) -> [String: Any] {
+            guard itemId == selectedItemId else { return props }
+            var p = props
+            p["selected"] = true
+            return p
+        }
 
         // Areas.
         for item in visible {
             guard let ring = item.geometry?.closedPolygonRingLonLat() else { continue }
             features.append(feature(
                 lon: nil, lat: nil, ring: ring,
-                props: [
+                props: mark([
                     "item_id": item.id,
                     "kind": "\(groupName(item.category))_area",
                     "hazard_group": groupName(item.category),
                     "severity": item.severity.rawValue,
                     "label": item.title,
-                ]
+                ], itemId: item.id)
             ))
         }
 
@@ -866,6 +887,7 @@ public enum BriefingGeoJsonBuilder {
                 "sort": sortRank(badge.severity),
             ]
             if let label = badge.label { props["label"] = label }
+            if let selectedAirport, airportKey(badge.airport) == selectedAirport { props["selected"] = true }
             features.append(feature(lon: badge.longitudeDeg, lat: badge.latitudeDeg, ring: nil, props: props))
         }
 
@@ -873,14 +895,14 @@ public enum BriefingGeoJsonBuilder {
         for item in visible where item.category == .metar {
             guard let lat = item.latitudeDeg, let lon = item.longitudeDeg,
                   let cat = item.flightCategory, !cat.isEmpty else { continue }
-            features.append(feature(lon: lon, lat: lat, ring: nil, props: [
+            features.append(feature(lon: lon, lat: lat, ring: nil, props: mark([
                 "item_id": item.id,
                 "kind": "metar_ring",
                 "hazard_group": "metar",
                 "severity": item.severity.rawValue,
                 "flight_cat": cat,
                 "label": "\(item.code) \(cat)",
-            ]))
+            ], itemId: item.id)))
         }
 
         // Single points.
@@ -894,7 +916,7 @@ public enum BriefingGeoJsonBuilder {
         }
         for item in diamonds {
             guard let lat = item.latitudeDeg, let lon = item.longitudeDeg else { continue }
-            features.append(feature(lon: lon, lat: lat, ring: nil, props: [
+            features.append(feature(lon: lon, lat: lat, ring: nil, props: mark([
                 "item_id": item.id,
                 "kind": "hazard_diamond",
                 "hazard_group": groupName(item.category),
@@ -902,7 +924,7 @@ public enum BriefingGeoJsonBuilder {
                 "badge_id": "diamond|\(item.severity.rawValue)",
                 "sort": sortRank(item.severity),
                 "label": item.code,
-            ]))
+            ], itemId: item.id)))
         }
 
         let collection: [String: Any] = ["type": "FeatureCollection", "features": features]
@@ -916,9 +938,13 @@ public enum BriefingGeoJsonBuilder {
     /// Airport badges for the visible briefing items (2D map and SVS overlay share them).
     public static func airportBadges(
         items: [BriefingAttentionItem],
-        visibleGroups: Set<BriefingFilterGroup>
+        visibleGroups: Set<BriefingFilterGroup>,
+        itemFilters: Set<BriefingItemFilter> = Set(BriefingItemFilter.allCases)
     ) -> [BriefingAirportBadge] {
-        airportBadges(from: items.filter { visibleGroups.contains($0.category.filterGroup) && $0.severity != .info })
+        airportBadges(from: items.filter {
+            visibleGroups.contains($0.category.filterGroup) && itemFilters.contains(BriefingItemFilter.of($0))
+                && $0.severity != .info
+        })
     }
 
     static func airportBadges(from visible: [BriefingAttentionItem]) -> [BriefingAirportBadge] {

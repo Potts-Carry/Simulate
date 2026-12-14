@@ -87,6 +87,30 @@ extension FlightDeckController {
         briefingOverlayRevision &+= 1
     }
 
+    /// Toggles a panel filter chip; the map follows. Turning the last chip off turns all back on.
+    public func toggleBriefingItemFilter(_ filter: BriefingItemFilter) {
+        if briefingItemFilters.contains(filter) {
+            briefingItemFilters.remove(filter)
+            if briefingItemFilters.isEmpty { briefingItemFilters = Set(BriefingItemFilter.allCases) }
+        } else {
+            briefingItemFilters.insert(filter)
+        }
+        briefingOverlayRevision &+= 1
+    }
+
+    /// Shows only `filter` (long-press a chip); calling it again for the same filter shows all.
+    public func soloBriefingItemFilter(_ filter: BriefingItemFilter) {
+        briefingItemFilters = briefingItemFilters == [filter] ? Set(BriefingItemFilter.allCases) : [filter]
+        briefingOverlayRevision &+= 1
+    }
+
+    /// Selects (or clears) the item highlighted on the map.
+    public func selectBriefingItem(_ id: String?) {
+        guard briefingSelectedItemId != id else { return }
+        briefingSelectedItemId = id
+        briefingOverlayRevision &+= 1
+    }
+
     /// Updates `briefingOverlayVisible` and bumps the map revision.
     public func setBriefingOverlayVisible(_ visible: Bool) {
         guard briefingOverlayVisible != visible else { return }
@@ -97,6 +121,7 @@ extension FlightDeckController {
     /// Clears the active briefing and removes hazard overlays from the moving map.
     public func clearActiveBriefing() {
         cancelBriefingPdf()
+        briefingSelectedItemId = nil
         activeBriefing = nil
         briefingErrorMessage = nil
         briefingNeedsLeidosVendorAuth = false
@@ -198,6 +223,7 @@ extension FlightDeckController {
             let authorizer = try briefingSettingsStore.makeAuthorizer(for: briefingSettings)
             let bundle = try await client.fetchNgb(plan, authorizer: authorizer)
             cancelBriefingPdf()
+            briefingSelectedItemId = nil
             activeBriefing = bundle
             briefingOverlayVisible = true
             briefingOverlayRevision &+= 1
@@ -258,7 +284,9 @@ extension FlightDeckController {
         }
         return BriefingGeoJsonBuilder.buildGeoJson(
             items: bundle.attentionItems,
-            visibleGroups: briefingVisibleCategories
+            visibleGroups: briefingVisibleCategories,
+            itemFilters: briefingItemFilters,
+            selectedItemId: briefingSelectedItemId
         )
     }
 

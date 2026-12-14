@@ -88,3 +88,42 @@ struct BriefingSummaryTests {
         #expect(BriefingSummary.failed("offline").closureLine == nil)
     }
 }
+
+@Suite("Briefing filters and selection")
+struct BriefingFilterSelectionTests {
+    private static func item(_ id: String, _ code: String, _ severity: BriefingSeverity, keyword: String?,
+                             category: BriefingHazardCategory = .notam) -> BriefingAttentionItem {
+        BriefingAttentionItem(id: id, category: category, severity: severity, code: code, title: id, summary: "",
+                              latitudeDeg: 40.7, longitudeDeg: -74.2, notamKeyword: keyword)
+    }
+
+    private static func features(_ json: String) throws -> [[String: Any]] {
+        let obj = try #require(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        return try #require(obj["features"] as? [[String: Any]])
+    }
+
+    @Test("Every item has exactly one filter chip")
+    func chipOf() {
+        #expect(BriefingItemFilter.of(Self.item("a", "EWR", .warning, keyword: "AD", category: .closedUnsafeNotam)) == .closed)
+        #expect(BriefingItemFilter.of(Self.item("b", "EWR", .advisory, keyword: "OBST")) == .obstacles)
+        #expect(BriefingItemFilter.of(Self.item("c", "TEB", .caution, keyword: "AIRSPACE")) == .areas)
+        #expect(BriefingItemFilter.of(Self.item("d", "EWR", .advisory, keyword: "TWY")) == .airport)
+        #expect(BriefingItemFilter.of(Self.item("e", "EWR", .advisory, keyword: nil, category: .metar)) == .weather)
+    }
+
+    @Test("Chips filter the map; a selected NOTAM marks its airport badge")
+    func mapFilterAndSelection() throws {
+        let items = [
+            Self.item("twy", "EWR", .caution, keyword: "TWY"),
+            Self.item("obst", "EWR", .advisory, keyword: "OBST"),
+        ]
+        let all = try Self.features(BriefingGeoJsonBuilder.buildGeoJson(
+            items: items, visibleGroups: Set(BriefingFilterGroup.allCases), selectedItemId: "twy"))
+        let badge = try #require(all.first { ($0["properties"] as? [String: Any])?["kind"] as? String == "airport_badge" })
+        #expect((badge["properties"] as? [String: Any])?["selected"] as? Bool == true)
+        let onlyObstacles = try Self.features(BriefingGeoJsonBuilder.buildGeoJson(
+            items: items, visibleGroups: Set(BriefingFilterGroup.allCases), itemFilters: [.obstacles]))
+        #expect(onlyObstacles.count == 1)
+        #expect((onlyObstacles[0]["properties"] as? [String: Any])?["kind"] as? String == "hazard_diamond")
+    }
+}
