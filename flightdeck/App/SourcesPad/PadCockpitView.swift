@@ -320,6 +320,9 @@ struct PadCockpitView: View {
                     compactMapPlateChip(pinned)
                 } else if primaryMode == .svs {
                     compactSvsSensorChip
+                    if let label = controller.svsViewpoint?.fallbackLabel {
+                        svsViewpointChip(label)
+                    }
                 }
 
                 if primaryMode == .map,
@@ -720,6 +723,24 @@ struct PadCockpitView: View {
         .frame(height: PadMetrics.buttonSize)
         .padding(.horizontal, 11)
         .cockpitFloatingCapsule(borderTint: (isImuOrLive ? PadTheme.active : PadTheme.separator).opacity(0.55))
+    }
+
+    /// Without a GNSS fix the SVS still renders (from the last position or the map center);
+    /// this says so, so a pilot never mistakes it for the aircraft's view.
+    private func svsViewpointChip(_ label: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: "location.slash")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(PadTheme.caution)
+            Text(label)
+                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                .foregroundStyle(PadTheme.value)
+                .lineLimit(1)
+        }
+        .frame(height: PadMetrics.buttonSize)
+        .padding(.horizontal, 11)
+        .cockpitFloatingCapsule(borderTint: PadTheme.caution.opacity(0.55))
+        .accessibilityElement(children: .combine)
     }
 
     private func mapPlatePopoverContent(_ pinned: PinnedMapPlate) -> some View {

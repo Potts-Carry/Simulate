@@ -2191,6 +2191,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 #endif
                 switch parent.primaryMode {
                 case .map:
+                    parent.controller.publishSvsViewpoint(nil)
                     if let orb = orbitToRender {
                         syncVfrTerminalVisibility(
                             mapPtr: mapPtr,
@@ -2742,6 +2743,20 @@ struct MaplibreMetalView: UIViewRepresentable {
                 rollDeg = ownship?.rollDeg ?? 0.0
                 eyeOffsetFromOwnEnu = SIMD3<Float>(0, 0, Float(eyeAltM - rawAltM))
             }
+
+            let viewSource: SvsViewpoint.Source = if ownship?.gnssValid == true {
+                .gnss
+            } else if ownship?.latitudeDeg != nil, ownship?.longitudeDeg != nil {
+                .staleOwnship
+            } else {
+                .mapCenter
+            }
+            parent.controller.publishSvsViewpoint(SvsViewpoint(
+                latitudeDeg: eyeLat,
+                longitudeDeg: eyeLon,
+                headingDeg: viewHeadingDeg,
+                source: viewSource
+            ))
 
             parent.controller.setCameraViewPose(
                 active: true,

@@ -755,3 +755,58 @@ public struct InstrumentGlyphAtlas: GlyphAtlas, Sendable {
         table[scalar]
     }
 }
+
+/// Where the SVS camera is placed, so the pilot can tell a real ownship view from a fallback one.
+public struct SvsViewpoint: Equatable, Sendable {
+    public enum Source: Equatable, Sendable {
+        /// Ownship position with a valid GNSS fix.
+        case gnss
+        /// Last reported ownship position while GNSS is not valid.
+        case staleOwnship
+        /// No ownship position at all: the camera sits at the 2D map center.
+        case mapCenter
+    }
+
+    public let latitudeDeg: Double
+    public let longitudeDeg: Double
+    public let headingDeg: Double
+    public let source: Source
+
+    public init(latitudeDeg: Double, longitudeDeg: Double, headingDeg: Double, source: Source) {
+        self.latitudeDeg = latitudeDeg
+        self.longitudeDeg = longitudeDeg
+        self.headingDeg = headingDeg
+        self.source = source
+    }
+
+    /// Rounded to what the label shows (0.01° position, 1° heading), so per-frame jitter
+    /// does not republish observable state.
+    public var displayRounded: SvsViewpoint {
+        SvsViewpoint(
+            latitudeDeg: (latitudeDeg * 100).rounded() / 100,
+            longitudeDeg: (longitudeDeg * 100).rounded() / 100,
+            headingDeg: headingDeg.rounded(),
+            source: source
+        )
+    }
+
+    /// `40.69N 74.17W`.
+    public var coordinateText: String {
+        let lat = String(format: "%.2f%@", abs(latitudeDeg), latitudeDeg >= 0 ? "N" : "S")
+        let lon = String(format: "%.2f%@", abs(longitudeDeg), longitudeDeg >= 0 ? "E" : "W")
+        return "\(lat) \(lon)"
+    }
+
+    /// Short label for the SVS chip, empty for a normal GNSS view.
+    public var fallbackLabel: String? {
+        let hdg = String(format: "%03d°", Int(headingDeg.rounded()) % 360)
+        switch source {
+        case .gnss:
+            return nil
+        case .staleOwnship:
+            return "View: last position \(coordinateText) \(hdg) · no GNSS"
+        case .mapCenter:
+            return "View: map center \(coordinateText) \(hdg) · no GNSS"
+        }
+    }
+}
