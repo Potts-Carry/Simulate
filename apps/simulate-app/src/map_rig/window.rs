@@ -93,6 +93,7 @@ impl MapLibreRig {
         };
         let polar_runway = input.supervisor.active_landing_runway(input.profile);
         input.apply_runway_lighting(&mut self.truth, polar_runway.as_ref());
+        self.truth.update_runway_light_profile(&self.surface.read());
         self.truth.render_frame_slots(
             TruthSceneFrame {
                 timestamp: sim_dur,

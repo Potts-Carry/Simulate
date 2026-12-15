@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use super::{
     AppSimError, ControlInputs, OperatorViewportMode, SimTimeScale, SkyRig, VIEWS, VerifyHarness,
-    View, poll_gpu, profile,
+    View, poll_gpu, size,
 };
 use crate::gallery::save_png;
 use crate::host_guidance::radio::Command;
@@ -72,8 +72,8 @@ fn profile_cockpit_cadence() -> Result<(), AppSimError> {
         .map(PathBuf::from)
         .ok_or_else(|| fail("set SIMULATE_VERIFY_OUT for the panel profile"))?;
     std::fs::create_dir_all(&dir).map_err(fail)?;
-    let mut h = VerifyHarness::with_size(profile::size_px()?)?
-        .ok_or_else(|| fail("headless GPU required"))?;
+    let mut h =
+        VerifyHarness::with_size(size::size_px()?)?.ok_or_else(|| fail("headless GPU required"))?;
     let hz = std::env::var("SIMULATE_PANEL_HZ")
         .unwrap_or_else(|_| "60".to_string())
         .parse::<u32>()

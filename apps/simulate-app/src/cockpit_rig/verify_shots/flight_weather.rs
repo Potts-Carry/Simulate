@@ -14,7 +14,7 @@ mod profile;
 mod scenes;
 mod transit;
 
-use super::{ControlInputs, SHOT_SIZE, SimTimeScale, VerifyHarness, poll_gpu};
+use super::{ControlInputs, SimTimeScale, VerifyHarness, poll_gpu, size};
 use crate::error::AppSimError;
 use crate::sky_rig::SkyRig;
 use crate::weather_rig::{StartupSpawnOverride, StartupWeatherConfig, WeatherShowcaseCase};
@@ -47,7 +47,7 @@ fn render_flight_weather_scenes() -> Result<(), AppSimError> {
         detail: err.to_string(),
     })?;
     let mut h =
-        VerifyHarness::with_size(profile::size_px()?)?.ok_or_else(|| AppSimError::Screenshot {
+        VerifyHarness::with_size(size::size_px()?)?.ok_or_else(|| AppSimError::Screenshot {
             detail: "flight weather audit requires a headless GPU".to_owned(),
         })?;
     // Opt in to profiling with no optical reader. OTW shading stays identical.

@@ -28,7 +28,8 @@ pub(crate) fn returns_at_zero(f: &Function, stmt: &Statement, weight: u32) -> bo
         && matches!(accept.last(), Some(Statement::Return { .. }))
 }
 
-fn validate_probe(source: &str) -> Result<(), Box<dyn Error>> {
+/// Validate WGSL and translate each entry point to Metal on macOS.
+pub(crate) fn validate_probe(source: &str) -> Result<(), Box<dyn Error>> {
     let (module, info) = super::validate_shader(source)?;
     // The Metal code generator also works when the sandbox has no adapter.
     #[cfg(target_os = "macos")]

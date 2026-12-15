@@ -1,10 +1,10 @@
-//! Uniform packing for [`super::WeatherSlotFrame`] (`184` `f32` values = `736` bytes).
+//! Uniform packing for [`super::WeatherSlotFrame`] (`192` `f32` values = `768` bytes).
 
 use glam::Mat4;
 use sim_render::WeatherRenderFrame;
 
-/// Bytes of the WGSL `WeatherUniform` block (`184` `f32` values, 16-byte aligned).
-pub(crate) const WEATHER_UNIFORM_BYTES: usize = 736;
+/// Bytes of the WGSL `WeatherUniform` block (`192` `f32` values, 16-byte aligned).
+pub(crate) const WEATHER_UNIFORM_BYTES: usize = 768;
 
 /// Inputs that vary per rendered view slot when packing `WeatherUniform`.
 #[derive(Clone, Copy, Debug)]
@@ -19,6 +19,10 @@ pub(crate) struct SlotUniformInputs {
     pub(crate) near_m: f32,
     pub(crate) night_factor: f32,
     pub(crate) viewport_px: [f32; 2],
+    /// Runway forward vector, longitudinal grade and pilot display mode.
+    pub(crate) runway_axis: [f32; 4],
+    /// Full-viewport pixel origin and extent of the light accumulation pass.
+    pub(crate) light_rect: [u32; 4],
 }
 
 fn pack_cloud_rows(w: &WeatherRenderFrame) -> [[f32; 4]; 8] {
@@ -187,7 +191,9 @@ pub(crate) fn pack_weather_uniform(
         .chain(pack_scalars(w, slot).into_iter().flatten())
         .chain(pack_cloud_rows(w).into_iter().flatten())
         .chain(pack_storm_rows(w).into_iter().flatten())
-        .chain(pack_tail(w, slot).into_iter().flatten());
+        .chain(pack_tail(w, slot).into_iter().flatten())
+        .chain(slot.runway_axis)
+        .chain(slot.light_rect.map(|v| v as f32));
 
     let mut out = [0_u8; WEATHER_UNIFORM_BYTES];
     for (chunk, val) in out.as_chunks_mut::<4>().0.iter_mut().zip(floats) {

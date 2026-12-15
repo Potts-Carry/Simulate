@@ -38,6 +38,8 @@ mod p38g;
 mod photomatch;
 mod polar;
 mod runway_datum;
+mod runway_lighting;
+mod size;
 mod space_chrome;
 mod vehicle_views;
 
