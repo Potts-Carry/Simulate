@@ -277,12 +277,13 @@ fn build_seat_and_pilot_bust(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInt
         pilot,
     ));
 
+    add_flying_kit(prims, eye);
     let mut head = MeshBuilder::new();
     head.ellipsoid(
-        eye + Vec3::new(0.0, -0.08, -0.06),
-        Vec3::new(0.11, 0.12, 0.13),
-        14,
-        8,
+        eye + Vec3::new(0.0, -0.085, -0.032),
+        Vec3::new(0.098, 0.109, 0.115),
+        28,
+        16,
     );
     // Headrest pad on the armour plate
     let armour_y = contract.seat_armour_y_m;
@@ -310,4 +311,74 @@ fn build_seat_and_pilot_bust(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInt
         LIFE_VEST,
         vest,
     ));
+}
+
+/// Representative flying kit for an external view. The USAF Museum's
+/// "WWII USAAF Aircrews" fighter exhibit shows the helmet receivers,
+/// oxygen mask and life jacket. Fit, colours and dimensions are estimates,
+/// not a claim about any individual pilot.
+fn add_flying_kit(prims: &mut Vec<P38MeshPrim>, eye: Vec3) {
+    let mut rubber = MeshBuilder::new();
+    let mut glass = MeshBuilder::new();
+    let mut collar = MeshBuilder::new();
+    let mut strap = MeshBuilder::new();
+    collar.tube(
+        eye - Vec3::new(0.0, 0.078, 0.26),
+        eye - Vec3::new(0.0, 0.078, 0.10),
+        0.088,
+        0.065,
+        20,
+    );
+    rubber.ellipsoid(
+        eye + Vec3::new(0.0, 0.007, -0.08),
+        Vec3::new(0.062, 0.052, 0.067),
+        24,
+        12,
+    );
+    for side in [-1.0, 1.0] {
+        let ear = eye + Vec3::new(side * 0.092, -0.092, -0.038);
+        rubber.ellipsoid(ear, Vec3::new(0.023, 0.049, 0.052), 20, 12);
+        strap.ellipsoid(
+            ear + Vec3::X * side * 0.017,
+            Vec3::new(0.012, 0.035, 0.038),
+            20,
+            12,
+        );
+        let lens = eye + Vec3::new(side * 0.041, 0.012, 0.0);
+        rubber.ellipsoid(lens, Vec3::new(0.049, 0.022, 0.035), 20, 12);
+        glass.ellipsoid(
+            lens + Vec3::Y * 0.012,
+            Vec3::new(0.041, 0.015, 0.028),
+            20,
+            12,
+        );
+        let shoulder = eye + Vec3::new(side * 0.135, -0.055, -0.29);
+        collar.ellipsoid(shoulder, Vec3::new(0.079, 0.123, 0.092), 20, 12);
+    }
+    let band: Vec<Vec<Vec3>> = [-0.010, 0.010]
+        .into_iter()
+        .map(|dz| {
+            (0..=28)
+                .map(|i| {
+                    let (s, c) = (0.79 * std::f32::consts::PI * (i as f32 / 14.0 - 1.0)).sin_cos();
+                    eye + Vec3::new(0.098 * s, -0.085 - 0.11 * c, dz - 0.012 * (1.0 + c))
+                })
+                .collect()
+        })
+        .collect();
+    strap.loft_open(&band, Inside::Point(eye - 0.085 * Vec3::Y));
+    let lenses = crate::mesh::mat([0.035, 0.048, 0.055], 0.05, 0.16);
+    for (name, material, mesh) in [
+        ("HelmetReceiversAndMask", PANEL_BLACK, rubber),
+        ("GoggleLenses", lenses, glass),
+        ("GoggleStrap", PILOT_HELMET, strap),
+        ("PilotCollar", PILOT_SUIT, collar),
+    ] {
+        prims.push(fixed(
+            &format!("/P38g/CockpitInterior/{name}"),
+            P38PartRole::PilotFigure,
+            material,
+            mesh,
+        ));
+    }
 }

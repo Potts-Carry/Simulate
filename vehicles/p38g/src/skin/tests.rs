@@ -261,3 +261,40 @@ fn sunlit_wing_star_keeps_detail_below_clipping() {
     let blue = sample(0.35);
     assert!(blue.albedo.z > blue.albedo.x && blue.albedo.max_element() < 0.2);
 }
+
+#[test]
+fn fin_digits_have_unpainted_gaps_on_both_sides() {
+    use super::{MarkingKind, P38Skin, SkinQuery};
+    let skin = P38Skin::new(&crate::p38g_mesh_prims()).unwrap();
+    for site in skin
+        .marking_sites()
+        .into_iter()
+        .filter(|s| s.kind == MarkingKind::CallNumber)
+    {
+        let mut runs = 0_u32;
+        let mut painted = false;
+        // Project the entire numeral onto its baseline. A single horizontal
+        // scan can count two strokes of one digit as separate digits.
+        for i in -150..=150 {
+            let offset = i as f32 * 0.004;
+            let p = site.on_axis + Vec3::Y * offset * site.facing.x;
+            let yellow = (-42..=42).any(|row| {
+                let sample = skin.sample(&SkinQuery {
+                    part: "/P38g/Empennage/VerticalFins",
+                    position: p + Vec3::Z * (row as f32 * 0.004),
+                    normal: site.facing,
+                    tangent: Vec3::Y,
+                    bitangent: Vec3::Z,
+                    sky: 1.0,
+                    footprint_m: 0.004,
+                });
+                sample.albedo.x > 0.35
+            });
+            if yellow && !painted {
+                runs = runs.wrapping_add(1_u32);
+            }
+            painted = yellow;
+        }
+        assert_eq!(runs, 5, "five separate digits on the fin");
+    }
+}

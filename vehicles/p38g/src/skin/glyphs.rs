@@ -10,9 +10,9 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use glam::Vec2;
 
 /// Advance of one numeral, in heights.
-pub(crate) const ADVANCE: f32 = 0.62;
+pub(crate) const ADVANCE: f32 = 0.68;
 /// Width of the painted cell inside the advance.
-const W: f32 = 0.48;
+const W: f32 = 0.44;
 
 /// Points of an elliptical arc about `c` with radii `r`, from `a0` to `a1`.
 fn arc(c: Vec2, r: Vec2, a0: f32, a1: f32) -> Vec<Vec2> {

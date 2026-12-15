@@ -295,16 +295,19 @@ cargo test -p sim-pack --test p38g_flight_test engine_operating_points -- --igno
 下列包含 P-38G 的範例命令；選用前確認測試實際載入目標載具、最新匯出包與對應參考資料。其他機型的測試通過不能證明本機型準確；沒有適用測試時，直接對目標匯出物執行量測及渲染檢查，不為了跑範例而擴大任務範圍。
 ```sh
 # 輪廓與尺寸標註（差異圖：紅＝只有圖紙，藍＝只有網格）
-SIMULATE_VERIFY_OUT=<dir> cargo test --release -p sim-p38g
+out=$(mktemp -d)
+SIMULATE_VERIFY_OUT="$out" cargo test --release -p sim-p38g
 # 與原圖對齊的正射疊圖、稽核截圖、情境截圖、每個宣告視角
-SIMULATE_VERIFY_OUT=<dir> cargo test --release -p simulate-app --bin simulate-app render_fidelity_audit_ortho_overlays -- --ignored
-SIMULATE_VERIFY_OUT=<dir> cargo test --release -p simulate-app --bin simulate-app render_fidelity_audit_shots -- --ignored
-SIMULATE_VERIFY_OUT=<dir> cargo test --release -p simulate-app --bin simulate-app render_p38_third_person_verification_shots -- --ignored
-SIMULATE_VERIFY_OUT=<dir> cargo test --release -p simulate-app --bin simulate-app render_vehicle_view_sets -- --ignored
+SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_fidelity_audit_ortho_overlays -- --ignored
+SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_fidelity_audit_shots -- --ignored
+SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_p38_third_person_verification_shots -- --ignored
+SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_vehicle_view_sets -- --ignored
 # 照片對齊：解算測試；渲染並列圖、疊圖、差異圖與 solutions.json
 cargo test --release -p simulate-app photomatch
-SIMULATE_PHOTOMATCH_DIR=<images> SIMULATE_VERIFY_OUT=<dir> cargo test --release -p simulate-app render_photo_matches -- --ignored
+SIMULATE_PHOTOMATCH_DIR="${images:?請指定參考照片目錄}" SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_photo_matches -- --ignored
 ```
+應核對 `photomatch/solutions.json` 中的相片編號、數量及停放狀態。缺少的參考照片會被略過，測試成功不代表已比對全部視角。
+
 截圖逐張目視：先確認目標機、版本、位置及視角正確，再檢查輪廓、剖面、窗框、可動件、表面貼合與材質。渲染命令成功、PNG 存在或載入測試通過都不等於視覺通過；空場景、遮擋、錯誤地形高度與近景穿透必須修正。需要場景驗證時，在指定機場核對座標、停機位及輪底對實際渲染地面的接觸，交付真實畫面並說明剩餘不確定性。修改一機的表面時，在相同相機、光照及確定性渲染條件下檢查其他機無意外變動（可用 `magick compare -metric AE`）。
 
 ### 7.5 寫實（Photorealistic）表面、材質與多視角驗收路線

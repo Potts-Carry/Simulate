@@ -164,7 +164,7 @@ impl P38Skin {
         // Dirt in the gaps and around the rivet heads; the gap holds shadow.
         let dirt = 1.0 - 0.7 * relief.seam - 0.12 * relief.rivet;
         SkinPaint {
-            albedo: worn.albedo * dirt,
+            albedo: (worn.albedo * dirt).clamp(Vec3::ZERO, Vec3::ONE),
             roughness: (worn.roughness + 0.15 * relief.seam).min(1.0),
             metallic: worn.metallic * (1.0 - relief.seam),
             occlusion: 1.0 - 0.6 * relief.seam - 0.2 * relief.rivet,

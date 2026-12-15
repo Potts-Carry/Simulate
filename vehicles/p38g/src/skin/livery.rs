@@ -31,10 +31,9 @@ const BOOM_STAR: Art = Art::Insignia { diameter_in: 25.0 };
 /// White nose number, measured on 43-2242's "129" (USAAF 342-FH-3A43614):
 /// about 11 in tall against the nose's section, its strokes about a
 /// seventh of the height, starting just aft of the nose-cap break, on the
-/// olive side with its centre about two fifths of the nose's depth below
-/// the crown, as 43-2239's "138" sits (USAAF photo, Fighter Two, 1943): on
-/// the drawn gondola (crown WL 20, gray from WL −2 down at FS 48) that is
-/// WL 5, the numerals' feet just clear of the gray.
+/// olive side. The feet of 43-2239's "138" sit just above the paint
+/// break (USMC 127-GR-8-72001). WL 5 is an estimate to give that clearance
+/// on our gondola at FS 48, where the gray starts near WL −2.
 ///
 /// No anti-glare panel is painted: none shows on the noses or inner cowls
 /// of 43-2239, 42-12842 or 42-67079 in the photo matches, where the olive
@@ -48,7 +47,8 @@ const NOSE_NUMBER: Art = Art::Numerals {
 
 /// The radio call number, the serial less its first digit, on both sides
 /// of the vertical tail in Identification Yellow No. 48 as block numerals
-/// with a stroke of about a sixth of their height, sized only to read from
+/// with open gaps like those of 42-13545 (photo 04). The stroke is an
+/// estimate at one eighth of the height. Sized to read from
 /// about 150 yd (T.O. 07-1-1 as quoted by secondary sources). Which fin
 /// faces 147 carried it is not documented; the outboard faces are assumed.
 /// Its size and place follow p38-views' photo matches of 41-7631, 42-12842,
@@ -59,7 +59,7 @@ const NOSE_NUMBER: Art = Art::Numerals {
 const CALL_NUMBER: Art = Art::Numerals {
     text: "32264",
     height_in: 12.0,
-    stroke: 0.167,
+    stroke: 0.125,
     colour: Colour::Yellow,
 };
 

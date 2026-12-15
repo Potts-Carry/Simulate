@@ -97,7 +97,13 @@ fn fade(worn: &mut Worn, at: &Exposure) {
 fn grime(worn: &mut Worn, at: &Exposure) {
     let hidden = (1.0 - at.sky).clamp(0.0, 1.0);
     let streak = noise::value(at.position * Vec3::new(9.0, 0.6, 9.0));
-    worn.albedo *= 1.0 - 0.32 * hidden * (0.6 + 0.4 * streak);
+    // The dark bands beside serviced panels on 43-2239 extend beyond
+    // the hairline joint. The wash width and density are visual estimates.
+    let wash = smooth(1.35, 0.04, at.seam_in) * (0.10 + 0.28 * streak);
+    let mottling = noise::fractal(at.position, 7.0) - 0.5;
+    let dust = 0.32 * hidden * (0.6 + 0.4 * streak);
+    worn.albedo *= (1.0 - dust) * (1.0 - wash) * (1.0 + 0.36 * mottling);
+    worn.roughness += 0.16 * mottling + 0.18 * wash;
 }
 
 /// Turbosupercharger exhaust: from each wheel's buckets the gas streams aft
@@ -154,11 +160,14 @@ fn cowl_streaks(worn: &mut Worn, anchors: &Anchors, p: Vec3, n: Vec3) {
     // From just aft of the spinner to the wing's trailing edge.
     let along = smooth(anchors.nose_y - 0.2, anchors.nose_y - 0.9, p.y) * smooth(-2.2, -0.6, p.y);
     // The streak pattern is sheared so each run falls as it trails aft.
-    let lines = noise::value(Vec3::new((p.z - 0.22 * p.y) * 18.0, p.x * 3.0, p.y * 1.5));
-    let blotch = noise::fractal(p, 2.2);
+    let blotch = noise::fractal(p, 3.7);
+    let lines = noise::value(Vec3::new(
+        (p.z - 0.22 * p.y) * 31.0 + blotch * 1.7,
+        p.x * 4.0,
+        p.y * 2.3,
+    ));
     let side = smooth(0.75, 0.4, n.z.abs()) * smooth(0.7, 0.45, lateral);
-    let d = (side * along * (0.7 * smooth(0.4, 0.75, lines) + 0.5 * smooth(0.45, 0.7, blotch)))
-        .clamp(0.0, 0.85);
+    let d = side * along * smooth(0.30, 0.78, blotch) * (0.16 + 0.43 * lines);
     worn.albedo = worn.albedo.lerp(OIL, d);
     worn.roughness += (0.4 - worn.roughness) * d * 0.6;
 }
@@ -182,7 +191,7 @@ fn chips(worn: &mut Worn, anchors: &Anchors, at: &Exposure) {
     let leading = smooth(0.2, 0.75, at.normal.y) * smooth(-0.2, 0.3, at.normal.z + 0.3);
     let edge = smooth(1.2, 0.2, at.seam_in) * at.normal.z.clamp(0.0, 1.0);
     let grain = noise::fractal(p, 34.0);
-    let exposure = (walkway * 0.8 + leading * 0.3 + edge * 0.35).clamp(0.0, 1.0);
+    let exposure = (walkway * 0.65 + leading * 0.3 + edge * 0.35).clamp(0.0, 1.0);
     let chipped = smooth(1.0 - exposure * 0.45, 1.0 - exposure * 0.45 + 0.03, grain);
     if chipped > 0.0 {
         worn.albedo = worn.albedo.lerp(ALUMINIUM, chipped);

@@ -147,11 +147,11 @@ fn cooler_lips_leave_four_recessed_matrices_visible() {
     let front = |name: &str, eye: Vec2| {
         let part = prims.iter().find(|p| p.prim_path.ends_with(name)).unwrap();
         part.indices
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .filter_map(|tri| {
-                let &[i, j, k] = tri else { return None };
-                let [a, b, c] =
-                    [i, j, k].map(|index| Vec3::from(part.vertices[index as usize].position));
+                let [a, b, c] = tri.map(|index| Vec3::from(part.vertices[index as usize].position));
                 let project = |p: Vec3| Vec2::new(p.x, p.z);
                 let (u, v, q) = (project(b - a), project(c - a), eye - project(a));
                 let area = u.perp_dot(v);
