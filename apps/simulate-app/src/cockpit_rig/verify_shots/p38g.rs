@@ -434,7 +434,12 @@ pub(super) fn exterior_pose<'a>(
     use sim_maplibre::SlotCameraRole;
     use std::collections::BTreeMap;
     let mut sample = BTreeMap::new();
-    for draw in asset.evaluate_draws(state, SlotCameraRole::External) {
+    // At flight RPM the display replaces the blades with a translucent disc.
+    // An instantaneous mesh needs solid blades at the same phase and pitch.
+    let mut instant = *state;
+    instant.propeller_rpm = 0.0;
+    instant.propeller_right.rpm = 0.0;
+    for draw in asset.evaluate_draws(&instant, SlotCameraRole::External) {
         let Some(part) = asset.parts().get(draw.part_index) else {
             return Err(AppSimError::Screenshot {
                 detail: format!("Invalid exterior draw {}", draw.part_index),
@@ -460,7 +465,12 @@ pub(super) fn exterior_pose<'a>(
             );
         }
     }
-    assert!(sample.contains_key("/P38g/PropRight/Blade0"));
+    for side in ["Left", "Right"] {
+        for blade in 0..3 {
+            let key = format!("/P38g/Prop{side}/Blade{blade}");
+            assert!(sample.contains_key(key.as_str()));
+        }
+    }
 
     Ok(sample)
 }

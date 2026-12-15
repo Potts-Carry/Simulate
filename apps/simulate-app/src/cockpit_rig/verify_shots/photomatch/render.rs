@@ -102,6 +102,10 @@ fn render_photo_matches() -> Result<(), AppSimError> {
                     pose.propeller_right.blade_angle_deg
                 ]),
             );
+            fields.insert(
+                "rpm_left_right".to_owned(),
+                serde_json::json!([pose.propeller_rpm, pose.propeller_right.rpm]),
+            );
             fields.insert("parked".to_owned(), parked.into());
             let above = eye_above_wheels_m(&matched.solved.pose);
             fields.insert("eye_above_wheels_m".to_owned(), above.into());

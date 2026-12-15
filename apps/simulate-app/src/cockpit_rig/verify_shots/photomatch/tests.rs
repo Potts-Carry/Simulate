@@ -442,3 +442,28 @@ fn propeller_clocking_follows_the_photographed_discs() {
         }
     }
 }
+
+#[test]
+fn instantaneous_export_keeps_flight_phase_and_pitch_when_the_display_blurs() {
+    use super::super::p38g::exterior_pose;
+    let asset = sim_maplibre::UsdAircraftAsset::p38g_shared().unwrap();
+    let mut state = sim_core::AirframeArticulation {
+        propeller_phase_rad: 0.9,
+        propeller_blade_angle_deg: 26.0,
+        ..Default::default()
+    };
+    state.propeller_right.phase_rad = 1.4;
+    state.propeller_right.blade_angle_deg = 31.0;
+    let stopped = exterior_pose(&asset, &state).unwrap();
+    state.propeller_rpm = 1400.0;
+    state.propeller_right.rpm = 1470.0;
+    let running = exterior_pose(&asset, &state).unwrap();
+    assert_eq!(running, stopped);
+    state.propeller_phase_rad = 1.5;
+    state.propeller_right.blade_angle_deg = 45.0;
+    let changed = exterior_pose(&asset, &state).unwrap();
+    for side in ["Left", "Right"] {
+        let key = format!("/P38g/Prop{side}/Blade0");
+        assert_ne!(running.get(key.as_str()), changed.get(key.as_str()));
+    }
+}

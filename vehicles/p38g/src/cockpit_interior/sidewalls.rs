@@ -14,7 +14,7 @@ mod consoles;
 
 /// Local origin of the starboard switch bank in the left-wing view. The
 /// lower rear corner and toggle row share a plane inboard of the wall.
-pub(crate) const BANK_OFFSET: Vec3 = Vec3::new(-0.012, 0.197, -0.109);
+pub(crate) const BANK_OFFSET: Vec3 = Vec3::new(-0.025, 0.244, -0.057);
 
 fn bank(x: f32, y: f32, z: f32) -> Vec3 {
     BANK_OFFSET + Vec3::new(x, y, z)

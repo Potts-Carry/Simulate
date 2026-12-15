@@ -129,6 +129,10 @@ fn quadrant() -> Vec<P38MeshPrim> {
 }
 
 /// Narrow dividers and the large inboard friction disc visible from the right wing.
+fn friction_axis() -> Vec3 {
+    Vec3::new(-0.33, QUADRANT_PIVOT_Y - 0.006, QUADRANT_PIVOT_Z + 0.058)
+}
+
 fn guide_plates(guides: &mut MeshBuilder, enamel: &mut MeshBuilder) {
     let origin = Vec3::new(-0.3355, QUADRANT_PIVOT_Y, QUADRANT_PIVOT_Z);
     for slot in 0..7 {
@@ -156,11 +160,18 @@ fn guide_plates(guides: &mut MeshBuilder, enamel: &mut MeshBuilder) {
             );
         }
     }
-    let centre = origin + Vec3::new(0.0055, 0.0, 0.014);
+    let centre = friction_axis();
+    guides.tube(
+        centre - Vec3::X * 0.006,
+        centre + Vec3::X * 0.001,
+        0.015,
+        0.015,
+        24,
+    );
     guides.tube(centre, centre + Vec3::X * 0.006, 0.032, 0.032, 32);
     enamel.tube(
         centre + Vec3::X * 0.006,
-        centre + Vec3::X * 0.023,
+        centre + Vec3::X * 0.017,
         0.026,
         0.024,
         28,
@@ -168,10 +179,10 @@ fn guide_plates(guides: &mut MeshBuilder, enamel: &mut MeshBuilder) {
     for i in 0..24 {
         let a = TAU * i as f32 / 24.0;
         let point = centre + Vec3::new(0.007, 0.025 * a.sin(), 0.025 * a.cos());
-        enamel.tube(point, point + Vec3::X * 0.015, 0.0017, 0.0012, 6);
+        enamel.tube(point, point + Vec3::X * 0.010, 0.0017, 0.0012, 6);
     }
     for offset in [-0.089, 0.089] {
-        let base = centre + Vec3::Y * offset;
+        let base = origin + Vec3::new(0.0055, offset, 0.014);
         guides.tube(base, base + Vec3::X * 0.004, 0.005, 0.005, 10);
     }
 }
@@ -280,21 +291,21 @@ fn quadrant_edges(bright: &mut MeshBuilder, enamel: &mut MeshBuilder) {
             }
         }
     }
-    let hub = Vec3::new(-0.33, QUADRANT_PIVOT_Y, QUADRANT_PIVOT_Z + 0.014);
+    let hub = friction_axis();
     for i in 0..40 {
         let t = TAU * i as f32 / 40.0;
         let r = Vec3::new(0.0, t.sin(), t.cos());
         enamel.tube(
             hub + 0.006 * Vec3::X + r * 0.026,
-            hub + 0.023 * Vec3::X + r * 0.024,
+            hub + 0.017 * Vec3::X + r * 0.024,
             0.0011,
             0.0011,
             8,
         );
     }
     bright.tube(
-        hub + Vec3::X * 0.023,
-        hub + Vec3::X * 0.024,
+        hub + Vec3::X * 0.017,
+        hub + Vec3::X * 0.018,
         0.006,
         0.0055,
         24,
