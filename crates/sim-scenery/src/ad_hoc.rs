@@ -15,12 +15,14 @@ use serde_json::Value;
 use sim_geo::{Geodetic, ecef_to_geodetic, geodetic_to_ecef};
 use world_core::GeodeticPosition;
 
-use crate::airport_db::geometry::{bearing_and_distance, offset_deg};
 use crate::airport_db::portrayal::append_record_runway_features;
+use crate::airport_db::{bearing_and_distance, offset_deg};
 use crate::{
-    AerodromeRecord, AerodromeTier, AirportFrequency, AirportIds, AirportRecord,
-    CatalogVerticalDatum, CompactCode, FrequencyRole, RunwayEndRecord, RunwayRecord, RunwayStrip,
-    RunwaySurfaceKind, magnetic_heading_deg,
+    AerodromeRecord, AerodromeTier, AirportFrequency, AirportIds, AirportLightingPolicy,
+    AirportRecord, AirportSceneryExt, ApproachLightSystem, CatalogVerticalDatum, CompactCode,
+    DEFAULT_VGSI_AZIMUTH_DEG, FrequencyRole, RunwayEdgeLightIntensity, RunwayEndRecord,
+    RunwayRecord, RunwayStrip, RunwaySurfaceKind, VgsiSystem, facility_code_of,
+    magnetic_heading_deg,
 };
 
 /// Minimum usable ad-hoc runway chord length, metres.
@@ -364,7 +366,7 @@ fn parse_ad_hoc_codes(
 ) -> Result<(AirportIds, FacilityCode, CompactCode), AdHocRunwayError> {
     let primary = CompactCode::parse(code_str)
         .ok_or_else(|| AdHocRunwayError::InvalidCode(code_str.to_owned()))?;
-    let facility = crate::airport_db::facility_code_of(primary)
+    let facility = facility_code_of(primary)
         .ok_or_else(|| AdHocRunwayError::InvalidCode(code_str.to_owned()))?;
     let ids = if primary.is_icao_like() {
         AirportIds::new(Some(primary), None, None)
@@ -393,28 +395,19 @@ fn build_single_runway_record(
             .ok_or_else(|| AdHocRunwayError::InvalidCode(spec.code.clone()))?;
     let [lat_a, lon_a] = spec.threshold_a_deg;
     let [lat_b, lon_b] = spec.threshold_b_deg;
-    let end = |designator, lat_deg, lon_deg, elevation_msl_m, true_heading_deg| RunwayEndRecord {
-        designator,
-        lat_deg,
-        lon_deg,
-        elevation_msl_m,
-        displaced_threshold_m: 0.0,
-        true_heading_deg,
-        magnetic_heading_deg: magnetic_heading_deg(true_heading_deg, spec.mag_var_deg),
-        glidepath_deg: 3.0,
-        has_ils: false,
-        has_vgsi: false,
-        has_approach_lights: false,
-    };
     let runway = RunwayRecord {
         id: rwy_id,
         length_m: length_m as f32,
         width_m: spec.width_m,
         surface: spec.surface,
-        lighted: spec.lighted,
+        edge_lights: if spec.lighted {
+            RunwayEdgeLightIntensity::Medium
+        } else {
+            RunwayEdgeLightIntensity::None
+        },
         ends: [
-            end(desig_a, lat_a, lon_a, elev_a, true_ab_deg),
-            end(desig_b, lat_b, lon_b, elev_b, true_ba_deg),
+            ad_hoc_runway_end(desig_a, lat_a, lon_a, elev_a, true_ab_deg, spec.mag_var_deg),
+            ad_hoc_runway_end(desig_b, lat_b, lon_b, elev_b, true_ba_deg, spec.mag_var_deg),
         ],
     };
     let frequencies = spec
@@ -447,7 +440,35 @@ fn build_single_runway_record(
         hard_surface: runway.surface.is_hard(),
         authority: AuthoritySource::OpenStreetMap,
         effective_ymd: [2026, 11, 12],
+        lighting: AirportLightingPolicy::default(),
         runways: Box::from([runway]),
         frequencies,
     })
+}
+
+fn ad_hoc_runway_end(
+    designator: CompactCode,
+    lat_deg: f64,
+    lon_deg: f64,
+    elevation_msl_m: f32,
+    true_heading_deg: f32,
+    mag_var_deg: f32,
+) -> RunwayEndRecord {
+    RunwayEndRecord {
+        designator,
+        lat_deg,
+        lon_deg,
+        elevation_msl_m,
+        displaced_threshold_m: 0.0,
+        true_heading_deg,
+        magnetic_heading_deg: magnetic_heading_deg(true_heading_deg, mag_var_deg),
+        glidepath_deg: 3.0,
+        has_ils: false,
+        vgsi: VgsiSystem::None,
+        vgsi_azimuth_deg: DEFAULT_VGSI_AZIMUTH_DEG,
+        approach_lights: ApproachLightSystem::None,
+        has_reil: false,
+        has_centerline_lights: false,
+        has_tdz_lights: false,
+    }
 }

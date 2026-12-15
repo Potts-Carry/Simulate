@@ -8,6 +8,7 @@ use crate::UsdAircraftAsset;
 #[test]
 fn c172s_selectable_n172sp_wears_sapphire_swoosh_and_12_inch_registration() {
     let tail = UsdAircraftAsset::embedded_c172s_n172sp().unwrap();
+    super::c172s::check_panel(&tail);
     let part = |suffix: &str| {
         tail.parts()
             .iter()

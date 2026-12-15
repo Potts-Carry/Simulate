@@ -13,6 +13,8 @@ const MIXTURE_STEP: f64 = 0.10;
 /// Discrete operator, viewport, time-scale, or aircraft system command triggered on key press.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CockpitAction {
+    /// NAV receiver selection, tuning and OBS.
+    Radio(crate::host_guidance::radio::Command),
     /// `Tab`: cycle `OperatorViewportMode` (`Cockpit`, `Chase`, `SensorAperture`, `ChartMap`, `VolumetricScene`).
     CycleViewport,
     /// `C`: cycle virtual camera (`Nose Nav`, `Belly Nadir`, `Pattern Window`, `Tower PTZ`, `Threshold Final`).
@@ -23,7 +25,13 @@ pub enum CockpitAction {
     CycleVehicle,
     /// `H`: toggle glass-cockpit PFD/MFD/HSI dock visibility.
     ToggleInstruments,
-    /// `U`: toggle the full-window conformal HUD in `Cockpit` mode.
+    /// `F6`: toggle the docked PFD panel on/off independently.
+    TogglePfd,
+    /// `F7`: toggle the docked HSI panel on/off independently.
+    ToggleHsi,
+    /// `F8`: toggle the 3D cockpit airframe geometry in `Cockpit` view on/off.
+    ToggleCockpitInterior,
+    /// `U`: toggle the full-window conformal HUD.
     ToggleHud,
     /// `P`: cycle the avionics preset (gauges, single moving map, glass cockpit).
     CycleAvionicsPreset,
@@ -72,6 +80,16 @@ pub enum CockpitAction {
     BaroUp,
     /// `\`: reset altimeter baro QNH to standard `1013.25 hPa`.
     BaroStd,
+    /// `;`: cycle weather presets (`Clear ISA` → `Fair Cumulus` → ... → `Thunderstorm`).
+    CycleWeatherPreset,
+    /// `'`: synchronize barometric altimeter setting to local sea-level QNH.
+    SyncBaroQnh,
+    /// `` ` ``: toggle all aircraft anti-ice systems (pitot heat, carb heat, de-ice).
+    ToggleAntiIce,
+    /// `9`: toggle EFB lateral/vertical autopilot guidance (`AP NAV` / `AP OFF`).
+    ToggleAutopilot,
+    /// `Enter`: press cockpit COM1 PTT once for FAA AIM 2-1-8 Pilot-Controlled Lighting.
+    KeyCom1Ptt,
 }
 
 /// What a number key picks: a scripted scenario (`1`–`8`), or `None` (`0`) for free flight.
@@ -97,20 +115,29 @@ pub fn scenario_key(event: &KeyEvent) -> Option<Option<ScenarioProfile>> {
     ScenarioProfile::from_digit(digit).map(Some)
 }
 
-/// Maps a non-repeating key press to a discrete [`CockpitAction`].
+/// Maps a key press to an action. Only rotary controls auto-repeat.
 pub fn cockpit_action(event: &KeyEvent) -> Option<CockpitAction> {
-    if event.state != ElementState::Pressed || event.repeat {
+    if event.state != ElementState::Pressed {
         return None;
     }
     let PhysicalKey::Code(code) = event.physical_key else {
         return None;
     };
+    if let Some(command) = radio_key(code, event.repeat) {
+        return Some(CockpitAction::Radio(command));
+    }
+    if event.repeat {
+        return None;
+    }
     match code {
         KeyCode::Tab => Some(CockpitAction::CycleViewport),
         KeyCode::KeyC => Some(CockpitAction::CycleVirtualCamera),
         KeyCode::KeyK => Some(CockpitAction::CycleAirport),
         KeyCode::KeyV => Some(CockpitAction::CycleVehicle),
         KeyCode::KeyH => Some(CockpitAction::ToggleInstruments),
+        KeyCode::F6 => Some(CockpitAction::TogglePfd),
+        KeyCode::F7 => Some(CockpitAction::ToggleHsi),
+        KeyCode::F8 => Some(CockpitAction::ToggleCockpitInterior),
         KeyCode::KeyU => Some(CockpitAction::ToggleHud),
         KeyCode::KeyP => Some(CockpitAction::CycleAvionicsPreset),
         KeyCode::Space => Some(CockpitAction::TogglePause),
@@ -135,8 +162,34 @@ pub fn cockpit_action(event: &KeyEvent) -> Option<CockpitAction> {
         KeyCode::Minus => Some(CockpitAction::BaroDown),
         KeyCode::Equal => Some(CockpitAction::BaroUp),
         KeyCode::Backslash => Some(CockpitAction::BaroStd),
+        KeyCode::Semicolon => Some(CockpitAction::CycleWeatherPreset),
+        KeyCode::Quote => Some(CockpitAction::SyncBaroQnh),
+        KeyCode::Backquote => Some(CockpitAction::ToggleAntiIce),
+        KeyCode::Digit9 => Some(CockpitAction::ToggleAutopilot),
+        KeyCode::Enter => Some(CockpitAction::KeyCom1Ptt),
         _ => None,
     }
+}
+
+fn radio_key(code: KeyCode, repeat: bool) -> Option<crate::host_guidance::radio::Command> {
+    use crate::host_guidance::radio::Command;
+    Some(match code {
+        KeyCode::F1 => Command::Tune(-20),
+        KeyCode::F2 => Command::Tune(20),
+        KeyCode::F3 => Command::Course(-10),
+        KeyCode::F4 => Command::Course(10),
+        KeyCode::PageDown => Command::Tune(-1),
+        KeyCode::PageUp => Command::Tune(1),
+        KeyCode::Home => Command::Course(-1),
+        KeyCode::End => Command::Course(1),
+        _ if repeat => return None,
+        KeyCode::F5 => Command::Training,
+        KeyCode::F9 => Command::Select,
+        KeyCode::F10 => Command::Vor,
+        KeyCode::F11 => Command::Loc,
+        KeyCode::F12 => Command::Direct,
+        _ => return None,
+    })
 }
 
 /// Applies discrete aircraft [`SystemControls`](sim_core::SystemControls) actions to `flight`.
@@ -184,11 +237,15 @@ pub fn apply_aircraft_system_action(action: CockpitAction, flight: &mut Flight) 
             let [fl, fr] = sys.prop_feather;
             sys.prop_feather = [fl, !fr];
         }
-        CockpitAction::CycleViewport
+        CockpitAction::Radio(_)
+        | CockpitAction::CycleViewport
         | CockpitAction::CycleVirtualCamera
         | CockpitAction::CycleAirport
         | CockpitAction::CycleVehicle
         | CockpitAction::ToggleInstruments
+        | CockpitAction::TogglePfd
+        | CockpitAction::ToggleHsi
+        | CockpitAction::ToggleCockpitInterior
         | CockpitAction::ToggleHud
         | CockpitAction::CycleAvionicsPreset
         | CockpitAction::TogglePause
@@ -201,7 +258,12 @@ pub fn apply_aircraft_system_action(action: CockpitAction, flight: &mut Flight) 
         | CockpitAction::SyncHeadingBug
         | CockpitAction::BaroDown
         | CockpitAction::BaroUp
-        | CockpitAction::BaroStd => {}
+        | CockpitAction::BaroStd
+        | CockpitAction::CycleWeatherPreset
+        | CockpitAction::SyncBaroQnh
+        | CockpitAction::ToggleAntiIce
+        | CockpitAction::ToggleAutopilot
+        | CockpitAction::KeyCom1Ptt => {}
     });
 }
 
@@ -339,4 +401,30 @@ impl Keyboard {
 
 fn axis(positive: bool, negative: bool) -> f64 {
     f64::from(u8::from(positive)) - f64::from(u8::from(negative))
+}
+
+#[test]
+fn only_incremental_radio_controls_repeat() {
+    use crate::host_guidance::radio::Command;
+    for (key, action) in [
+        (KeyCode::F5, Command::Training),
+        (KeyCode::F9, Command::Select),
+        (KeyCode::F10, Command::Vor),
+        (KeyCode::F11, Command::Loc),
+        (KeyCode::F12, Command::Direct),
+    ] {
+        assert_eq!(radio_key(key, false), Some(action));
+        assert_eq!(radio_key(key, true), None);
+    }
+    for (key, steps) in [
+        (KeyCode::F1, -20),
+        (KeyCode::F2, 20),
+        (KeyCode::PageDown, -1),
+        (KeyCode::PageUp, 1),
+    ] {
+        assert_eq!(radio_key(key, true), Some(Command::Tune(steps)));
+    }
+    assert_eq!(radio_key(KeyCode::F4, true), Some(Command::Course(10)));
+    assert_eq!(radio_key(KeyCode::Home, true), Some(Command::Course(-1)));
+    assert_eq!(radio_key(KeyCode::F8, false), None);
 }

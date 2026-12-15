@@ -3,7 +3,9 @@
 //! (`TruthSceneMap` + avionics-preset instrument maps), `Indicate` PFD/HSI/HUD and 3D
 //! volumetric scenes, `SimSupervisor`, JSBSim aircraft, and Tier-0 `Aviate`.
 
+mod airport_lighting_rig;
 mod app;
+mod atmosphere_rig;
 mod avionics;
 mod camera_view;
 mod chain_avionics;
@@ -31,6 +33,9 @@ mod sky_rig;
 mod supervisor_rig;
 mod telemetry;
 mod vehicles;
+mod weather_rig;
+#[cfg(not(target_arch = "wasm32"))]
+mod weather_showcase;
 mod world_surface;
 
 #[cfg(test)]

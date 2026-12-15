@@ -76,3 +76,46 @@ At high angle of attack and with flaps deflected, local flow distortion around t
 1. JSBSim computes aerodynamic forces from true/calibrated airspeed (`KCAS`).
 2. `Flight::onboard_sensors` converts `calibrated_airspeed_m_s` to `indicated_airspeed_m_s` using `pec.cas_to_ias_at_flap_deg_m_s(articulation.flap_deg, cas_m_s)` and populates `AirDataSample::with_indicated_airspeed_m_s`.
 3. `Indicate` PFD and HUD airspeed tapes render `indicated_airspeed_m_s` (`KIAS`) alongside `KIAS` V-speed bugs, matching the real cockpit instruments across the entire speed and flap envelope.
+
+## Panel configurations
+
+### Conventional 172S
+
+The airframe declares the case layout, the plate profile, the aperture and
+the receiver for each case in `vehicles/c172s/design/analog_panel.json`.
+The build stores those choices on USD display surfaces. The shared
+instrument pack still owns the calibrated scales, units and typeface.
+Indicate supplies reusable instrument plates. The adapter links the static
+paint, magnetic cards, flags, pointers and knobs to live indications.
+
+The aircraft supplies attitude, rates, slip and magnetic variation.
+The radio model in `sim-scenery` supplies fields at the aircraft antenna.
+The host owns tuning and OBS selections. Each frame, the two receivers
+publish lateral error, glide error and their validity separately. The HSI
+rotates its deviation bar into the course frame. The independent VOR/ILS
+indicator keeps its needles in the case frame. Both can read the same
+receiver. See [pilot controls](flying.md#flying-the-mechanical-172s-panel).
+
+### Options for later discussion
+
+The following are design options only. Neither glass installation is
+implemented by the mechanical panel.
+
+* For [N642SP](https://www.blueskyaa.com/aircraft/n642sp), provide a G3X
+  Touch display with PFD and MFD pages, a separate G5 standby display
+  and the GTN navigator. Give the standby instrument its own power and
+  sensor validity. Keep navigation source selection separate from the
+  autopilot mode controller.
+* For a [G1000 training installation](https://static.garmin.com/pumac/190-00498-08_0A_Web.pdf),
+  declare two physical display units, a pilot PFD and a right-side MFD.
+  Treat the audio panel between them as a separate device with transmitter
+  selection, receiver monitoring, intercom and display backup controls.
+  A display failure should allow the remaining screen to show the
+  primary instruments and engine indications together.
+
+Both options could share the air data, attitude, magnetic reference,
+receiver status and pilot selections. Give each display a mounting,
+power source, brightness, input focus and refresh rate. Put page logic
+and graphics in Indicate. Keep the electrical and navigation state in
+the simulator when a display restarts. The renderer would map the
+resulting textures and bezel inputs to the selected cockpit.

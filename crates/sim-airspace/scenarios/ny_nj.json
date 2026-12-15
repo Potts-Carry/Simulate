@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "start_utc_unix_s": 1782864000,
+  "step_ms": 30000,
+  "horizon_s": 600,
+  "delivery_delay_ms": 5000,
+  "position_noise_m": 3,
+  "dropout_per_mille": 25,
+  "trial": 0,
+  "vertiports": [
+    {"id":"JFK","position":{"lat_deg":40.64,"lon_deg":-73.78,"height_m":12},"pads":["J1","J2"],"departure_s":30,"arrival_s":45},
+    {"id":"LGA","position":{"lat_deg":40.77,"lon_deg":-73.87,"height_m":10},"pads":["L1"],"departure_s":30,"arrival_s":45},
+    {"id":"EWR","position":{"lat_deg":40.69,"lon_deg":-74.17,"height_m":11},"pads":["E1"],"departure_s":30,"arrival_s":45},
+    {"id":"MANHATTAN_WEST","position":{"lat_deg":40.75,"lon_deg":-74.01,"height_m":20},"pads":["W1"],"departure_s":30,"arrival_s":60}
+  ],
+  "flights": [
+    {"id":"A","aircraft_id":"T01","origin":"JFK","destination":"MANHATTAN_WEST","scheduled_s":0,"duration_s":300,"passengers":3,
+     "waypoints":[{"lat_deg":40.68,"lon_deg":-73.90,"height_m":420}]},
+    {"id":"B","aircraft_id":"T02","origin":"LGA","destination":"MANHATTAN_WEST","scheduled_s":0,"duration_s":300,"passengers":4,
+     "waypoints":[{"lat_deg":40.79,"lon_deg":-73.96,"height_m":350}]},
+    {"id":"C","aircraft_id":"T03","origin":"EWR","destination":"MANHATTAN_WEST","scheduled_s":0,"duration_s":300,"passengers":2,
+     "waypoints":[{"lat_deg":40.72,"lon_deg":-74.09,"height_m":390}]},
+    {"id":"D","aircraft_id":"T04","origin":"MANHATTAN_WEST","destination":"JFK","scheduled_s":60,"duration_s":300,"passengers":1,
+     "waypoints":[{"lat_deg":40.67,"lon_deg":-73.92,"height_m":405}]},
+    {"id":"E","aircraft_id":"T05","origin":"JFK","destination":"EWR","scheduled_s":45,"duration_s":360,"passengers":0,
+     "waypoints":[{"lat_deg":40.61,"lon_deg":-73.91,"height_m":500},{"lat_deg":40.65,"lon_deg":-74.09,"height_m":500}]},
+    {"id":"F","aircraft_id":"T06","origin":"LGA","destination":"EWR","scheduled_s":60,"duration_s":360,"passengers":2,
+     "waypoints":[{"lat_deg":40.77,"lon_deg":-74.03,"height_m":480}]},
+    {"id":"G","aircraft_id":"T07","origin":"EWR","destination":"JFK","scheduled_s":90,"duration_s":360,"passengers":3,
+     "waypoints":[{"lat_deg":40.62,"lon_deg":-73.98,"height_m":460}]},
+    {"id":"H","aircraft_id":"T08","origin":"MANHATTAN_WEST","destination":"LGA","scheduled_s":120,"duration_s":240,"passengers":0,
+     "waypoints":[{"lat_deg":40.73,"lon_deg":-73.92,"height_m":300}]},
+    {"id":"I","aircraft_id":"T09","origin":"JFK","destination":"MANHATTAN_WEST","scheduled_s":150,"duration_s":300,"passengers":2,
+     "waypoints":[{"lat_deg":40.66,"lon_deg":-73.92,"height_m":380}]},
+    {"id":"J","aircraft_id":"T10","origin":"LGA","destination":"MANHATTAN_WEST","scheduled_s":180,"duration_s":240,"passengers":1,
+     "waypoints":[{"lat_deg":40.80,"lon_deg":-73.97,"height_m":340}]}
+  ]
+}

@@ -16,6 +16,7 @@
 //! as the Earth does.
 
 mod air_data;
+pub mod analog;
 mod clock;
 mod dials;
 mod error;
@@ -31,13 +32,13 @@ pub use clock::{age_ms, instant_ms};
 pub use dials::{
     DialError, DialSource, EngineGauges, FaceBake, GaugeIndications, GaugeState, Lane,
     OFF_FLAG_TEXT, PanelDials, PanelLettering, PointerValues, SlotDial, TapeBake, bake_drum_strip,
-    bake_face, bake_off_flag, bake_placard, bake_tape_strip,
+    bake_face, bake_off_flag, bake_placard, bake_radio_alphabet, bake_tape_strip,
 };
 pub use error::{FeedError, PanelError};
 pub use feed::{
-    AltitudeSource, AutopilotModeSummary, FeedConfig, FlightSample, HeadingMode,
-    HostFlightGuidance, HostNavGuidance, PilotSelections, RunwayNavGuidance, StateFeed,
-    decode_frame, encode_frame,
+    AltitudeSource, AutopilotModeSummary, FeedConfig, FlightSample, GpsRouteNavGuidance,
+    HeadingMode, HostFlightGuidance, HostNavGuidance, PilotSelections, RunwayNavGuidance,
+    StateFeed, decode_frame, encode_frame,
 };
 pub use frames::{DisplayAxes, LocalLevel};
 pub use indicate_instrument_analog::{
@@ -50,6 +51,7 @@ pub use indicate_instrument_feeder::{
     nav_guidance::Guidance as LaneGuidance,
 };
 pub use indicate_instrument_glyphs::{Face, FaceTable, Typeface};
+pub use indicate_instrument_hmd::GLANCE_HOLD_MS;
 pub use indicate_instrument_hud::{
     Contact as HudContact, Domain as HudContactDomain, HudContext, HudProfile, HudProjection,
     Identity as HudContactIdentity, Runway as HudRunway, TargetPicture, WorldSource,

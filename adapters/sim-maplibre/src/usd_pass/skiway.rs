@@ -7,7 +7,7 @@ use maplibre::{
     headless::{AltitudeReference, Orientation3d, Placement3d, ViewSlotMask},
     projection::body::Body,
 };
-use sim_scenery::LandingRunwayGeometry;
+use sim_scenery::{LandingRunwayGeometry, position_to_geodetic};
 
 use crate::{
     ConformalFrameStamp, PartRole, PbrMaterial, UsdAircraftAsset, UsdMeshPart, UsdMeshVertex,
@@ -63,15 +63,14 @@ impl PolarSkiwayKey {
 /// Spherical `(bearing_rad, threshold_to_far_m, pre_threshold_m)` of `runway` in `threshold`'s
 /// local sphere tangent frame on `render_body`, matching [`globe_ned_between_geodetic`].
 fn spherical_skiway_span(runway: &LandingRunwayGeometry, render_body: Body) -> (f64, f64, f64) {
-    let thr_undul = runway.threshold.height_m - runway.threshold_elevation_msl_m;
-    let far_undul = runway.far_end.height_m - runway.far_elevation_msl_m;
-    let (bearing_rad, horiz_m) = if let Some(far_ned) = globe_ned_between_geodetic(
-        render_body,
-        &runway.threshold,
-        thr_undul,
-        &runway.far_end,
-        far_undul,
-    ) && far_ned.x.hypot(far_ned.y) > 1.0
+    let thr_geo = position_to_geodetic(runway.threshold);
+    let far_geo = position_to_geodetic(runway.far_end);
+    let start_geo = position_to_geodetic(runway.pavement_start);
+    let thr_undul = runway.threshold.ellipsoidal_height_m - runway.threshold_elevation_msl_m;
+    let far_undul = runway.far_end.ellipsoidal_height_m - runway.far_elevation_msl_m;
+    let (bearing_rad, horiz_m) = if let Some(far_ned) =
+        globe_ned_between_geodetic(render_body, &thr_geo, thr_undul, &far_geo, far_undul)
+        && far_ned.x.hypot(far_ned.y) > 1.0
     {
         let h = far_ned.x.hypot(far_ned.y);
         (far_ned.y.atan2(far_ned.x), h)
@@ -81,15 +80,9 @@ fn spherical_skiway_span(runway: &LandingRunwayGeometry, render_body: Body) -> (
     let pre_m = if runway.displaced_threshold_m <= 0.0 {
         0.0
     } else {
-        let start_undul = runway.pavement_start.height_m - runway.start_elevation_msl_m;
-        globe_ned_between_geodetic(
-            render_body,
-            &runway.threshold,
-            thr_undul,
-            &runway.pavement_start,
-            start_undul,
-        )
-        .map_or(runway.displaced_threshold_m, |n| n.x.hypot(n.y))
+        let start_undul = runway.pavement_start.ellipsoidal_height_m - runway.start_elevation_msl_m;
+        globe_ned_between_geodetic(render_body, &thr_geo, thr_undul, &start_geo, start_undul)
+            .map_or(runway.displaced_threshold_m, |n| n.x.hypot(n.y))
     };
     (bearing_rad, horiz_m, pre_m)
 }
@@ -104,7 +97,10 @@ pub(crate) fn skiway_placement(
     let (bearing_rad, _, _) = spherical_skiway_span(runway, stamp.render_body);
     let q = DQuat::from_rotation_z(-bearing_rad);
     Placement3d {
-        position: LatLon::new(runway.threshold.lat_deg(), runway.threshold.lon_deg()),
+        position: LatLon::new(
+            runway.threshold.latitude_deg,
+            runway.threshold.longitude_deg,
+        ),
         altitude_meters: runway.threshold_elevation_msl_m,
         altitude_reference: AltitudeReference::AboveMsl,
         orientation: Orientation3d {
@@ -154,7 +150,7 @@ pub(crate) fn build_polar_skiway(key: PolarSkiwayKey) -> UsdAircraftAsset {
     append_ribbon(&mut deck, -half_w, half_w, -pre_m, after_m, 0.20);
 
     let mut marks = QuadAcc::new(curve);
-    append_markings(&mut marks, primary_m, half_w);
+    append_markings(&mut marks, pre_m, primary_m, half_w);
 
     let mut flags = QuadAcc::new(curve);
     append_edge_flags(&mut flags, curve, -pre_m, after_m, half_w);
@@ -287,12 +283,22 @@ fn append_ribbon(acc: &mut QuadAcc, x0: f64, x1: f64, y_start: f64, y_end: f64, 
     }
 }
 
-fn append_markings(acc: &mut QuadAcc, length_m: f64, half_w: f64) {
+fn append_markings(acc: &mut QuadAcc, pre_m: f64, length_m: f64, half_w: f64) {
     let z = 0.26;
     let inset = (half_w - 2.0).max(4.0);
     acc.push_ground_rect(-inset, inset, 0.5, 5.5, z);
     if length_m > 120.0 {
         acc.push_ground_rect(-inset, inset, length_m - 5.5, length_m - 0.5, z);
+    }
+    if pre_m > 15.0 {
+        let mut tip_y = -6.0_f64;
+        let mut count = 0_u32;
+        while tip_y - 26.0 > -pre_m && count < 8 {
+            acc.push_ground_rect(-0.8, 0.8, tip_y - 24.0, tip_y - 8.0, z);
+            acc.push_ground_rect(-2.4, 2.4, tip_y - 8.0, tip_y, z);
+            tip_y -= 60.0;
+            count = count.wrapping_add(1);
+        }
     }
     let stripe_span = (half_w - 5.0).max(4.0);
     for k in 0..8_u32 {

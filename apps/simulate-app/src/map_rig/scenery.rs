@@ -135,10 +135,11 @@ fn catalog_transport(scenery: Arc<CatalogScenery>) -> HybridTileLoader {
 
 fn real_world_loader(transport: HybridTileLoader, datum: &RunwayDatum) -> SceneryLoader {
     let bridge = LiveDemBridge::new();
+    let endpoints = SceneryEndpoints::real_world();
     let transport = transport
+        .with_ocean_drape(endpoints.vector_tilejson.clone())
         .with_runway_datum(datum.clone())
         .with_live_dem_bridge(bridge.clone());
-    let endpoints = SceneryEndpoints::real_world();
     let live_ground = LiveGround::new(bridge, Some(transport.clone()), endpoints.dem_tiles.clone());
     SceneryLoader {
         loader: transport.into_shared_loader(),
@@ -178,7 +179,7 @@ pub(super) fn build_truth_scene(
         TruthSceneConfig {
             otw_size,
             stereo_otw: false,
-            otw_depth_readout: false,
+            otw_depth_readout: true,
             sensor_size: if handheld {
                 [64, 64]
             } else {
@@ -191,6 +192,7 @@ pub(super) fn build_truth_scene(
     let aux_virtual_camera_slot = (register_aux_sensor && !handheld)
         .then(|| truth.register_virtual_camera(SENSOR_WIDTH_PX, SENSOR_HEIGHT_PX, true))
         .transpose()?;
+    truth.set_water_tilejson_url(endpoints.vector_tilejson.clone());
     if let Some(scenery) = catalog {
         let _supplied = truth.supply_dem_synchronously(scenery)?;
         let _supplied_ortho = truth.supply_ortho_synchronously(scenery)?;

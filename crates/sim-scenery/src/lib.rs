@@ -27,7 +27,9 @@ mod live_dem;
 mod lunar;
 mod mercator;
 mod noise;
+pub mod radio;
 mod runway_datum;
+pub mod runway_lighting;
 mod sensor_render;
 mod sources;
 mod terrarium;
@@ -44,11 +46,13 @@ pub use aerodrome_registry::{
     SHORT_FINAL_DISTANCE_M, SpawnAnchor, SpawnKind, THRESHOLD_CROSSING_HEIGHT_M,
 };
 pub use airport_db::{
-    AerodromeTier, AirportDatabase, AirportFrequency, AirportIds, AirportIdx, AirportRecord,
-    AirportRenewalSource, CompactCode, FaaNasrCsv, FrequencyRole, ICONIC_AIRPORTS,
-    LandingRunwayGeometry, OurAirportsCsv, OurAirportsName, RenewalScope, RunwayEndRecord,
-    RunwayRecord, RunwaySurfaceKind, globe_visible_radius_deg, magnetic_heading_deg,
-    our_airports_us_names, parse_faa_nasr, parse_our_airports,
+    AerodromeTier, AirportDatabase, AirportFrequency, AirportIds, AirportIdx,
+    AirportLightingPolicy, AirportRecord, AirportSceneryExt, ApproachLightSystem, CompactCode,
+    DEFAULT_VGSI_AZIMUTH_DEG, FrequencyRole, LandingRunwayGeometry, LightGroupMask,
+    LightingSchedule, RunwayEdgeLightIntensity, RunwayEndRecord, RunwayEndSceneryExt, RunwayRecord,
+    RunwaySurfaceKind, VgsiSide, VgsiSystem, airport_database_from_pack_file,
+    builtin_airport_database, decode_builtin_airport_database, facility_code_of,
+    globe_visible_radius_deg, magnetic_heading_deg, position_to_geodetic,
 };
 pub use catalog::{CatalogScenery, CatalogVerticalDatum, SyntheticCorridorSpec};
 pub use collision_terrain::{
@@ -65,12 +69,16 @@ pub use mercator::{
     MAX_MERCATOR_LAT_DEG, MAX_TILE_ZOOM, TileCoord, project_to_tile, tile_point_to_geodetic,
 };
 pub use runway_datum::{MIN_STAMP_ZOOM, RunwayDatum};
+pub use runway_lighting::{
+    AirportLightingController, LightingEnvironment, LightingStep, PclController, PclKeyOutcome,
+    PclLevel, RunwayLightGroupLevels, TowerLightingOverride,
+};
 pub use sensor_render::{LumaImage, render_luma_view};
 pub use sources::{
     ElevationSource, EllipsoidSurface, ImageryRaster, ImagerySource, MeshNode,
     PhotogrammetrySource, RadiometricSource, SceneryError, SurfaceRadiometry, TileId,
 };
-pub use terrarium::{TerrariumTile, decode_terrarium, encode_terrarium};
+pub use terrarium::{ShoreSample, TerrariumTile, decode_terrarium, encode_terrarium};
 pub use world_query::{
     AuthoritativeWorldSurface, RayHit, RunwayStrip, SurfaceSample, SurfaceSampleSource,
     WorldSurfaceQuery,

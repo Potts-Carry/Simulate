@@ -1,0 +1,129 @@
+//! Resolve jittered cells once per patch, reusing anchors until either
+//! source tile changes. Weak keys let the terrain and vector LRUs evict
+//! tiles independently without extending the lifetime of the DEM pixels.
+
+use super::super::surface::{Revision, Surface};
+use std::sync::{Arc, Weak};
+
+use super::{Placement, WORLD_CELLS};
+use crate::landcover::{COVER_SIDE, LandCover};
+
+#[derive(Clone, Copy, Eq, PartialEq, Ord, PartialOrd)]
+pub(super) struct Block {
+    pub(super) x: usize,
+    pub(super) y: usize,
+    pub(super) size: usize,
+}
+
+impl Block {
+    pub(super) fn key(self) -> (u32, u32) {
+        ((self.x / COVER_SIDE) as u32, (self.y / COVER_SIDE) as u32)
+    }
+}
+
+pub(super) struct Source<'a> {
+    pub(super) cover_tile: &'a Arc<LandCover>,
+    pub(super) ground: &'a Surface<'a>,
+}
+
+pub(super) struct Patch {
+    cover_tile: Weak<LandCover>,
+    ground: Revision,
+    pub(super) touched: u64,
+    pub(super) objects: Vec<Placement>,
+}
+
+impl Patch {
+    pub(super) fn matches(&self, source: &Source<'_>) -> bool {
+        self.ground.matches(source.ground)
+            && self.cover_tile.as_ptr() == Arc::as_ptr(source.cover_tile)
+    }
+
+    pub(super) fn survey(block: Block, source: &Source<'_>) -> Self {
+        let mut objects = Vec::new();
+        for y in block.y..block.y + block.size {
+            let latitude = latitude((y as f64 + 0.5) / WORLD_CELLS as f64);
+            let cos_lat = latitude.cos() as f32;
+            for x in block.x..block.x + block.size {
+                let (cx, cy) = (x % COVER_SIDE, y % COVER_SIDE);
+                let rock = source.cover_tile.exposed_rock(cx, cy);
+                if !rock && !source.cover_tile.contains(cx, cy) {
+                    continue;
+                }
+                let seed = hash(x as u32, y as u32);
+                // Mercator cells shrink towards the poles. Keep the number of
+                // trunks per square metre bounded at high latitudes.
+                if !keep(seed, cos_lat) {
+                    continue;
+                }
+                let [u, v] = jittered(x, y, seed);
+                let (position, h) = source.ground.sample([u, v]);
+                if rock {
+                    if h > 0.2 {
+                        objects.push(Placement::rock(position, seed));
+                    }
+                } else {
+                    objects.push(Placement::new(position, seed, latitude as f32, h as f32));
+                }
+            }
+        }
+        Self {
+            cover_tile: Arc::downgrade(source.cover_tile),
+            ground: source.ground.revision(),
+            touched: 0,
+            objects,
+        }
+    }
+}
+
+fn keep(seed: u32, cos_lat: f32) -> bool {
+    unit(seed.rotate_left(14)) < (cos_lat * 1.42).powi(2)
+}
+
+fn latitude(v: f64) -> f64 {
+    ((0.5 - v) * std::f64::consts::TAU).sinh().atan()
+}
+
+fn jittered(x: usize, y: usize, seed: u32) -> [f64; 2] {
+    let offset = |n| 0.06 + f64::from(unit(n)) * 0.88;
+    [
+        (x as f64 + offset(hash(seed, 1987))) / WORLD_CELLS as f64,
+        (y as f64 + offset(hash(343, seed))) / WORLD_CELLS as f64,
+    ]
+}
+
+pub(super) fn unit(seed: u32) -> f32 {
+    (seed >> 8) as f32 / 16_777_216.0
+}
+
+fn hash(x: u32, y: u32) -> u32 {
+    let mut h = x.wrapping_mul(0x8da6_b343) ^ y.wrapping_mul(0xd816_3841);
+    h = (h ^ (h >> 16)).wrapping_mul(0x7feb_352d);
+    h = (h ^ (h >> 15)).wrapping_mul(0x846c_a68b);
+    h ^ (h >> 16)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cell_origin_and_jitter_are_independent_of_the_camera() {
+        for (x, y) in [(0, 0), (1024, 65000), (WORLD_CELLS as usize - 1, 1)] {
+            let seed = hash(x as u32, y as u32);
+            let [u, v] = jittered(x, y, seed);
+            assert_eq!((u * WORLD_CELLS as f64).floor() as usize, x);
+            assert_eq!((v * WORLD_CELLS as f64).floor() as usize, y);
+            let other = jittered(x, y, hash(x as u32, y as u32));
+            assert_eq!([u, v], other);
+        }
+    }
+
+    #[test]
+    fn latitude_compensation_tracks_mercator_area() {
+        let count = |scale| (0..65536).filter(|&x| keep(hash(x, 308), scale)).count();
+        assert_eq!(count(1.0), 65536);
+        assert!((7600..8900).contains(&count(0.25)));
+        assert!(count(0.1) < 1500);
+    }
+}

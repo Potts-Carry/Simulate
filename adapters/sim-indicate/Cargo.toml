@@ -13,6 +13,8 @@ sim-apollo = { workspace = true }
 sim-geo = { workspace = true }
 sim-render = { workspace = true }
 sim-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 syspack = { workspace = true }
 glam = { workspace = true }
 indicate-alerts = { workspace = true }
@@ -20,6 +22,7 @@ indicate-instrument-analog = { workspace = true }
 indicate-instrument-descriptor = { workspace = true }
 indicate-instrument-feeder = { workspace = true }
 indicate-instrument-glyphs = { workspace = true }
+indicate-instrument-hmd = { workspace = true }
 indicate-instrument-hud = { workspace = true }
 indicate-instrument-panels = { workspace = true }
 indicate-instrument-raster = { workspace = true }

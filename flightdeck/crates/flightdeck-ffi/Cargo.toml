@@ -1,0 +1,26 @@
+[package]
+name = "flightdeck-ffi"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+description = "C-ABI staticlib bridge exposing flightdeck crates to Swift, iPadOS, and visionOS"
+
+[lib]
+crate-type = ["staticlib", "lib"]
+
+[dependencies]
+flightdeck-briefing = { path = "../flightdeck-briefing" }
+flightdeck-core = { path = "../flightdeck-core" }
+flightdeck-link = { path = "../flightdeck-link" }
+flightdeck-map = { path = "../flightdeck-map" }
+# aerocred holder (design-aerocred-client.md §5).
+aerocred-holder = "0.1.1"
+aerocred-sdjwt = "0.1.1"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+p256 = { version = "0.13", features = ["ecdsa"] }
+rand_core = { version = "0.6", features = ["getrandom"] }

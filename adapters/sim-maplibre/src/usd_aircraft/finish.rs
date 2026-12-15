@@ -23,6 +23,8 @@ pub struct SurfaceDetail {
     pub panel_pitch_m: [f32; 3],
     /// Fading, chalking and grime in `[0, 1]`; upper surfaces fade most.
     pub weathering: f32,
+    /// Pitch in metres of a fine stippled finish. Zero disables the grain.
+    pub grain_pitch_m: f32,
     /// Exhaust soot over the part, if any.
     pub soot: Option<SootStreak>,
 }

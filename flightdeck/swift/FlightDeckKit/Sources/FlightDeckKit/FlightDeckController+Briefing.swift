@@ -1,0 +1,643 @@
+import FlightDeckAuth
+import Foundation
+
+extension FlightDeckController {
+    /// Currently selected aircraft profile (falling back to the fleet default).
+    public var selectedAircraft: UserAircraftProfile {
+        if let selectedAircraftId,
+           let match = aircraftFleet.first(where: { $0.id == selectedAircraftId }) {
+            return match
+        }
+        return aircraftFleet.first(where: { $0.isDefault })
+            ?? aircraftFleet.first
+            ?? UserAircraftProfile.starterFleet[0]
+    }
+
+    /// Selects an aircraft for route planning & briefing requests and syncs cruise performance.
+    public func selectAircraft(id: UUID) {
+        guard let match = aircraftFleet.first(where: { $0.id == id }) else { return }
+        selectedAircraftId = match.id
+        plannedCruiseKtas = match.cruiseKtas
+        plannedFuelFlowGph = match.fuelFlowGph
+    }
+
+    /// Creates or updates a pilot aircraft profile in persistent storage.
+    public func upsertAircraftProfile(_ profile: UserAircraftProfile) {
+        aircraftFleet = fleetStore.upsert(profile)
+        if let updated = aircraftFleet.first(where: { $0.id == profile.id }) {
+            selectedAircraftId = updated.id
+            plannedCruiseKtas = updated.cruiseKtas
+            plannedFuelFlowGph = updated.fuelFlowGph
+        }
+    }
+
+    /// Marks an aircraft profile as the default (used automatically by Siri intents).
+    public func setDefaultAircraftProfile(id: UUID) {
+        aircraftFleet = fleetStore.setDefault(id: id)
+        selectAircraft(id: id)
+    }
+
+    /// Deletes a non-last aircraft profile and keeps selection valid.
+    public func deleteAircraftProfile(id: UUID) {
+        aircraftFleet = fleetStore.delete(id: id)
+        if !aircraftFleet.contains(where: { $0.id == selectedAircraftId }) {
+            let def = selectedAircraft
+            selectedAircraftId = def.id
+            plannedCruiseKtas = def.cruiseKtas
+            plannedFuelFlowGph = def.fuelFlowGph
+        }
+    }
+
+    /// Persists relay settings and optionally updates the Keychain bearer token.
+    public func saveBriefingSettings(_ updated: BriefingRelaySettings, bearerToken: String?) {
+        briefingSettings = updated
+        briefingSettingsStore.saveSettings(updated)
+        if let bearerToken {
+            briefingSettingsStore.saveBearerToken(bearerToken)
+        }
+    }
+
+    /// Reads the active Stub Bearer Token (Keychain override or bundled local dev config).
+    public func loadBriefingBearerToken() -> String {
+        briefingSettingsStore.loadBearerToken()
+    }
+
+    /// Reads only an explicit user-saved token override (does not expose bundled local dev config in Settings UI).
+    public func loadUserOverrideBriefingToken() -> String {
+        briefingSettingsStore.loadUserOverrideToken()
+    }
+
+    /// True when the local dev build embeds a Stub Bearer Token from `Local.xcconfig`.
+    public var hasBundledBriefingDevToken: Bool {
+        briefingSettingsStore.hasBundledDevToken()
+    }
+
+    /// Current client authentication state (Dev Stub Token vs future Passkey / Sign in with Apple).
+    public var briefingAuthState: BriefingAuthState {
+        briefingSettingsStore.currentAuthState()
+    }
+
+    /// Toggles visibility of a hazard category group in both the side panel and MapLibre overlay.
+    public func toggleBriefingFilterGroup(_ group: BriefingFilterGroup) {
+        if briefingVisibleCategories.contains(group) {
+            briefingVisibleCategories.remove(group)
+        } else {
+            briefingVisibleCategories.insert(group)
+        }
+        briefingOverlayRevision &+= 1
+    }
+
+    /// Toggles a panel filter chip; the map follows. Turning the last chip off turns all back on.
+    public func toggleBriefingItemFilter(_ filter: BriefingItemFilter) {
+        if briefingItemFilters.contains(filter) {
+            briefingItemFilters.remove(filter)
+            if briefingItemFilters.isEmpty { briefingItemFilters = Set(BriefingItemFilter.allCases) }
+        } else {
+            briefingItemFilters.insert(filter)
+        }
+        briefingOverlayRevision &+= 1
+    }
+
+    /// Shows only `filter` (long-press a chip); calling it again for the same filter shows all.
+    public func soloBriefingItemFilter(_ filter: BriefingItemFilter) {
+        briefingItemFilters = briefingItemFilters == [filter] ? Set(BriefingItemFilter.allCases) : [filter]
+        briefingOverlayRevision &+= 1
+    }
+
+    /// Selects (or clears) the item highlighted on the map.
+    public func selectBriefingItem(_ id: String?) {
+        guard briefingSelectedItemId != id else { return }
+        briefingSelectedItemId = id
+        briefingOverlayRevision &+= 1
+    }
+
+    /// Updates `tfrOverlayVisible` independently of `briefingOverlayVisible` and bumps the map revision.
+    public func setTfrOverlayVisible(_ visible: Bool) {
+        guard tfrOverlayVisible != visible else { return }
+        tfrOverlayVisible = visible
+        briefingOverlayRevision &+= 1
+    }
+
+    /// Updates `briefingOverlayVisible` (route NOTAMs/UAS clutter) without hiding TFRs, and bumps revision.
+    public func setBriefingOverlayVisible(_ visible: Bool) {
+        guard briefingOverlayVisible != visible else { return }
+        briefingOverlayVisible = visible
+        briefingOverlayRevision &+= 1
+    }
+
+    /// Pulses an individual item inside a clustered North-Up tour stop without moving the camera.
+    public func pulseBriefingSubItem(_ id: String?) {
+        guard briefingSubSelectedItemId != id else { return }
+        briefingSubSelectedItemId = id
+        briefingOverlayRevision &+= 1
+    }
+
+    /// Clears the active briefing and removes hazard overlays from the moving map.
+    public func clearActiveBriefing() {
+        supersedeBriefingFetch()
+        cancelBriefingPdf()
+        briefingTourTask?.cancel()
+        briefingTourTask = nil
+        briefingSelectedItemId = nil
+        briefingSubSelectedItemId = nil
+        activeBriefing = nil
+        activeBriefingTour = nil
+        briefingProjectedItems = []
+        briefingPromptBundle = nil
+        briefingTourStopIndex = 0
+        isBriefingTourExpanded = false
+        isBriefingTourAutoPlaying = false
+        isGeneratingBriefingTour = false
+        briefingAssistantMessages = []
+        isBriefingAssistantThinking = false
+        briefingErrorMessage = nil
+        briefingNeedsLeidosVendorAuth = false
+        briefingOverlayRevision &+= 1
+    }
+
+    /// Installs a briefing received externally (for example from Siri / AppIntents).
+    public func applyExternalBriefing(_ bundle: LeidosBriefingBundle) {
+        supersedeBriefingFetch()
+        cancelBriefingPdf()
+        activeBriefing = bundle
+        briefingErrorMessage = nil
+        briefingNeedsLeidosVendorAuth = false
+        briefingOverlayVisible = true
+        installBriefingTour(for: bundle, generation: briefingFetchGeneration)
+        briefingOverlayRevision &+= 1
+        bindBriefingToActiveFlight(briefingId: bundle.id.uuidString.lowercased())
+    }
+
+    /// Builds a validated Leidos route briefing draft from the active `flightPlanWaypoints`.
+    public func buildCurrentRouteBriefingDraft() -> CurrentRouteBriefingDraft? {
+        guard let components = activeBriefingRouteComponents() else {
+            return nil
+        }
+
+        let speedKt = max(Int(plannedCruiseKtas.rounded()), 45)
+        let durationIso = CurrentRouteBriefingDraft.flightDurationIso(distanceNm: totalFlightPlanDistanceNm, speedKt: speedKt)
+
+        let ac = selectedAircraft
+        return CurrentRouteBriefingDraft(
+            departure: components.departure,
+            destination: components.destination,
+            routeString: components.routeString,
+            flightDurationIso: durationIso,
+            altitudeFt: ac.defaultCruiseAltitudeFt,
+            speedKt: speedKt,
+            aircraftTailNumber: ac.tailNumber,
+            aircraftType: ac.icaoType,
+            flightRules: ac.defaultFlightRules
+        )
+    }
+
+    /// Requests a Leidos route briefing (`NGB` + official `NGBV2` PDF) for the current flight plan.
+    @discardableResult
+    public func requestCurrentRouteBriefing() async -> LeidosBriefingBundle? {
+        guard let draft = buildCurrentRouteBriefingDraft() else {
+            briefingErrorMessage = "Add at least a departure and destination airport on Earth to brief this route."
+            return nil
+        }
+        return await runBriefing {
+            try LeidosBriefingClient().planRouteBriefing(draft: draft, settings: $0)
+        }
+    }
+
+    /// Requests a Leidos area briefing (`NGB` + official `NGBV2` PDF) for a spoken or coded fix (`"N51"` or `"November five one"`).
+    @discardableResult
+    public func requestAreaBriefing(
+        rawLocation: String,
+        radiusNm: Int? = nil
+    ) async -> LeidosBriefingBundle? {
+        let fix = AviationPhoneticParser.normalizeIdentifier(rawLocation)
+        guard !fix.isEmpty else {
+            briefingErrorMessage = "Enter or speak an airport/fix identifier (e.g. N51 or KDOV)."
+            return nil
+        }
+        let aircraft = selectedAircraft
+        return await runBriefing {
+            try LeidosBriefingClient().planAreaBriefing(
+                fixName: fix,
+                radiusNm: radiusNm,
+                aircraft: aircraft,
+                settings: $0
+            )
+        }
+    }
+
+    /// Fetches the structured `NGB` briefing and installs it as soon as it arrives (about 1 s),
+    /// then downloads the official PDF in the background (8-11 s) and attaches it to the same
+    /// briefing. A newer briefing, an external one, or Clear cancels the pending PDF, and a PDF
+    /// that arrives for a briefing that is no longer active is discarded.
+    private func runBriefing(
+        _ makePlan: (BriefingRelaySettings) throws -> LeidosBriefingClient.BriefingRequestPlan
+    ) async -> LeidosBriefingBundle? {
+        // Each request takes a generation; only the newest one may install its result or clear
+        // the in-flight flag (Re-brief, Siri and the Brief button can overlap).
+        briefingFetchGeneration &+= 1
+        let generation = briefingFetchGeneration
+        isFetchingBriefing = true
+        briefingErrorMessage = nil
+        briefingNeedsLeidosVendorAuth = false
+        defer {
+            if generation == briefingFetchGeneration { isFetchingBriefing = false }
+        }
+
+        do {
+            let client = LeidosBriefingClient()
+            let plan = try makePlan(briefingSettings)
+            let authorizer = try briefingSettingsStore.makeAuthorizer(for: briefingSettings)
+            let router = makeBriefingBackendRouter()
+            Task { await router.prewarm() }
+            let bundle = try await client.fetchNgb(plan, authorizer: authorizer)
+            guard generation == briefingFetchGeneration else { return nil }
+            cancelBriefingPdf()
+            briefingSelectedItemId = nil
+            activeBriefing = bundle
+            briefingOverlayVisible = true
+            installBriefingTour(for: bundle, generation: generation)
+            briefingOverlayRevision &+= 1
+            bindBriefingToActiveFlight(briefingId: bundle.id.uuidString.lowercased())
+            _ = ingestLeidosBriefingWeather(bundle)
+            startBriefingPdf(plan: plan, bundleId: bundle.id, client: client, authorizer: authorizer)
+            return bundle
+        } catch let err as BriefingClientError {
+            guard generation == briefingFetchGeneration else { return nil }
+            if case .pilotVendorNotAuthorized = err {
+                briefingNeedsLeidosVendorAuth = true
+            }
+            if err == .signInRequired {
+                NotificationCenter.default.post(name: .briefingSignInRequired, object: nil)
+            }
+            briefingErrorMessage = err.localizedDescription
+            return nil
+        } catch {
+            guard generation == briefingFetchGeneration else { return nil }
+            if let oidc = error as? OidcError, oidc == .notSignedIn {
+                // The refresh token died (expired or revoked): sign in again.
+                briefingErrorMessage = BriefingClientError.signInRequired.localizedDescription
+                NotificationCenter.default.post(name: .briefingSignInRequired, object: nil)
+                return nil
+            }
+            briefingErrorMessage = error.localizedDescription
+            return nil
+        }
+    }
+
+    private func startBriefingPdf(
+        plan: LeidosBriefingClient.BriefingRequestPlan,
+        bundleId: UUID,
+        client: LeidosBriefingClient,
+        authorizer: any RelayAuthorizationProvider
+    ) {
+        isFetchingBriefingPdf = true
+        briefingPdfErrorMessage = nil
+        briefingPdfRetry = (plan, bundleId)
+        briefingPdfTask = Task { [weak self] in
+            let result: Result<Data, Error>
+            do {
+                result = .success(try await client.fetchPdf(plan, authorizer: authorizer))
+            } catch {
+                result = .failure(error)
+            }
+            guard let self, !Task.isCancelled, self.activeBriefing?.id == bundleId else { return }
+            self.isFetchingBriefingPdf = false
+            self.briefingPdfTask = nil
+            switch result {
+            case .success(let data):
+                self.activeBriefing = self.activeBriefing?.withPdfData(data)
+            case .failure(let error):
+                self.briefingPdfErrorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    /// Downloads the PDF again for the active briefing after a failure (timeout, 429, …).
+    public func retryBriefingPdf() {
+        guard !isFetchingBriefingPdf, let (plan, bundleId) = briefingPdfRetry,
+              activeBriefing?.id == bundleId, activeBriefing?.pdfData == nil else { return }
+        do {
+            let authorizer = try briefingSettingsStore.makeAuthorizer(for: briefingSettings)
+            startBriefingPdf(plan: plan, bundleId: bundleId, client: LeidosBriefingClient(), authorizer: authorizer)
+        } catch {
+            briefingPdfErrorMessage = error.localizedDescription
+        }
+    }
+
+    /// A pending fetch no longer applies (Clear, or a briefing arrived from elsewhere).
+    private func supersedeBriefingFetch() {
+        briefingFetchGeneration &+= 1
+        isFetchingBriefing = false
+    }
+
+    private func cancelBriefingPdf() {
+        briefingPdfTask?.cancel()
+        briefingPdfTask = nil
+        isFetchingBriefingPdf = false
+        briefingPdfErrorMessage = nil
+    }
+
+    /// Emits RFC 7946 GeoJSON for active Leidos briefing hazards & TFRs (`MaplibreMetalView`).
+    /// ForeFlight-style separation: closing the route briefing overlay never suppresses active TFRs.
+    public func briefingHazardsGeoJson() -> String {
+        guard primaryBody == .earth,
+              (tfrOverlayVisible || briefingOverlayVisible),
+              let bundle = activeBriefing else {
+            return BriefingGeoJsonBuilder.emptyFeatureCollection
+        }
+        var effectiveGroups = Set<BriefingFilterGroup>()
+        if tfrOverlayVisible {
+            effectiveGroups.insert(.tfr)
+        }
+        if briefingOverlayVisible {
+            for g in briefingVisibleCategories where g != .tfr {
+                effectiveGroups.insert(g)
+            }
+        }
+        guard !effectiveGroups.isEmpty else {
+            return BriefingGeoJsonBuilder.emptyFeatureCollection
+        }
+        var selectedIds = Set<String>()
+        if let selected = briefingSelectedItemId {
+            selectedIds.insert(selected)
+        }
+        if isBriefingTourExpanded, let stop = activeBriefingTourStop {
+            selectedIds.formUnion(stop.itemIds)
+        }
+        var anchoredCoords: [String: (Double, Double)] = [:]
+        for p in briefingProjectedItems {
+            if let anchor = p.anchor {
+                anchoredCoords[p.item.id] = (anchor.latitudeDeg, anchor.longitudeDeg)
+            }
+        }
+        return BriefingGeoJsonBuilder.buildGeoJson(
+            items: bundle.attentionItems,
+            visibleGroups: effectiveGroups,
+            itemFilters: briefingItemFilters,
+            selectedItemIds: selectedIds,
+            subSelectedItemId: briefingSubSelectedItemId,
+            runwayClosures: briefingRunwayClosureLines(bundle),
+            anchoredCoords: anchoredCoords.isEmpty ? nil : anchoredCoords
+        )
+    }
+
+    // MARK: - Guided Tour & Interactive Q&A
+
+    /// Currently active tour stop if available.
+    public var activeBriefingTourStop: BriefingTourStop? {
+        guard let tour = activeBriefingTour,
+              briefingTourStopIndex >= 0,
+              briefingTourStopIndex < tour.stops.count else {
+            return nil
+        }
+        return tour.stops[briefingTourStopIndex]
+    }
+
+    /// Saves external/local OpenAI-compatible LLM endpoint settings.
+    public func saveBriefingExternalLLMConfig(_ updated: BriefingExternalLLMConfig) {
+        briefingExternalLLMConfig = updated
+        externalBriefingStore.save(updated)
+    }
+
+    /// Selects a specific guided tour stop and highlights its items on the map.
+    public func selectBriefingTourStop(index: Int) {
+        guard let tour = activeBriefingTour, !tour.stops.isEmpty else { return }
+        let clamped = min(max(index, 0), tour.stops.count - 1)
+        briefingTourStopIndex = clamped
+        isBriefingTourExpanded = true
+        briefingSelectedItemId = tour.stops[clamped].itemIds.first
+        briefingSubSelectedItemId = tour.stops[clamped].itemIds.count > 1
+            ? tour.stops[clamped].itemIds.first
+            : nil
+        briefingOverlayRevision &+= 1
+    }
+
+    /// Moves forward or backward by `delta` stops (clamped or wrapping forward if desired).
+    public func advanceBriefingTour(delta: Int) {
+        guard let tour = activeBriefingTour, !tour.stops.isEmpty else { return }
+        let count = tour.stops.count
+        let next = ((briefingTourStopIndex + delta) % count + count) % count
+        selectBriefingTourStop(index: next)
+    }
+
+    /// Plain-English spoken narration phrase for a guided tour stop (`AVSpeechSynthesizer`).
+    public func briefingSpeechText(for stop: BriefingTourStop) -> String {
+        let sev = stop.maxSeverity.rawValue.uppercased()
+        return "\(stop.phase.shortTag). \(sev). \(stop.title). \(stop.pilotTakeaway)"
+    }
+
+    /// Asks the interactive Briefing Copilot a question using tool-calling LLMs or Rust deterministic Q&A.
+    @discardableResult
+    public func askBriefingAssistant(_ rawQuestion: String) async -> BriefingAssistantResponse? {
+        let question = rawQuestion.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !question.isEmpty, activeBriefing != nil else { return nil }
+
+        briefingAssistantMessages.append(
+            BriefingAssistantMessage(role: .pilot, text: question)
+        )
+        isBriefingAssistantThinking = true
+        defer { isBriefingAssistantThinking = false }
+
+        guard let bundle = activeBriefing else { return nil }
+        let title = bundle.kind.displayTitle
+        let promptBundle = briefingPromptBundle ?? BriefingPlanPromptBundle(
+            briefingId: bundle.id.uuidString.lowercased(),
+            systemInstructions: "",
+            userPrompt: "",
+            shortKeys: [],
+            keyMappings: [],
+            jsonSchemaData: Data("{}".utf8),
+            fallbackTour: BriefingFlightTour(
+                briefingId: bundle.id.uuidString.lowercased(),
+                provenance: .deterministic,
+                overallBriefing: bundle.digest.headline,
+                stops: [],
+                fallbackReason: nil
+            )
+        )
+        let projected = briefingProjectedItems
+        let handle = sessionHandle
+        let bridge = BriefingToolBridge.rustBacked(
+            projected: projected,
+            keyMappings: promptBundle.keyMappings,
+            sessionProvider: {
+                handle.withSession { $0 }
+            }
+        )
+        let router = makeBriefingBackendRouter()
+        let response = await router.answerQuestion(
+            question: question,
+            promptBundle: promptBundle,
+            projected: projected,
+            toolBridge: bridge,
+            sessionPtrProvider: { handle.withSession { $0 } }
+        )
+
+        briefingAssistantMessages.append(
+            BriefingAssistantMessage(
+                role: .assistant,
+                text: response.answerText,
+                provenance: response.provenance,
+                focusedItemId: response.focusedItemId,
+                citedItemIds: response.citedItemIds
+            )
+        )
+
+        if let focusedId = response.focusedItemId {
+            briefingSelectedItemId = focusedId
+            if let stopIdx = activeBriefingTour?.stops.firstIndex(where: { $0.itemIds.contains(focusedId) }) {
+                briefingTourStopIndex = stopIdx
+            }
+            briefingOverlayRevision &+= 1
+        } else if !title.isEmpty {
+            briefingOverlayRevision &+= 1
+        }
+        return response
+    }
+
+    func makeBriefingBackendRouter() -> BriefingBackendRouter {
+        let extConfig = briefingExternalLLMConfig
+        return BriefingBackendRouter(
+            externalBackendProvider: {
+                guard extConfig.isConfigured else { return nil }
+                return OpenAICompatibleBriefingBackend(config: extConfig)
+            }
+        )
+    }
+
+    private func installBriefingTour(for bundle: LeidosBriefingBundle, generation: UInt64) {
+        briefingTourTask?.cancel()
+        let route = flightPlanWaypoints.map {
+            BriefingRouteWaypoint(ident: $0.ident, latitudeDeg: $0.latitudeDeg, longitudeDeg: $0.longitudeDeg)
+        }
+        let cruiseAlt = plannedCruiseAltitudeFt > 0 ? plannedCruiseAltitudeFt : nil
+        let briefingId = bundle.id.uuidString.lowercased()
+        let title = bundle.kind.displayTitle
+        let keyAirports = bundle.kind.keyAirports
+
+        let planned = sessionHandle.withSession { ptr in
+            BriefingRustBridge.planTourBundle(
+                briefingId: briefingId,
+                title: title,
+                items: bundle.attentionItems,
+                route: route,
+                keyAirports: keyAirports,
+                cruiseAltitudeFt: cruiseAlt,
+                maxCandidates: 24,
+                sessionPtr: ptr
+            )
+        } ?? BriefingRustBridge.planTourBundle(
+            briefingId: briefingId,
+            title: title,
+            items: bundle.attentionItems,
+            route: route,
+            keyAirports: keyAirports,
+            cruiseAltitudeFt: cruiseAlt,
+            maxCandidates: 24,
+            sessionPtr: nil
+        )
+
+        guard let planned else { return }
+        briefingProjectedItems = planned.projected
+        briefingPromptBundle = planned.promptBundle
+        activeBriefingTour = planned.promptBundle.fallbackTour
+        briefingTourStopIndex = 0
+        isBriefingTourExpanded = !planned.promptBundle.fallbackTour.stops.isEmpty
+        briefingSelectedItemId = planned.promptBundle.fallbackTour.stops.first?.itemIds.first
+        briefingAssistantMessages = []
+
+        let router = makeBriefingBackendRouter()
+        isGeneratingBriefingTour = true
+        briefingTourTask = Task { [weak self] in
+            let upgraded = await router.generateValidatedTour(
+                title: title,
+                promptBundle: planned.promptBundle,
+                projected: planned.projected
+            )
+            guard let self,
+                  !Task.isCancelled,
+                  self.briefingFetchGeneration == generation,
+                  self.activeBriefing?.id == bundle.id else {
+                return
+            }
+            self.isGeneratingBriefingTour = false
+            self.activeBriefingTour = upgraded
+            if !upgraded.stops.isEmpty {
+                self.briefingTourStopIndex = min(self.briefingTourStopIndex, upgraded.stops.count - 1)
+                self.briefingSelectedItemId = self.activeBriefingTourStop?.itemIds.first
+            }
+            self.briefingOverlayRevision &+= 1
+        }
+    }
+
+    /// Runway closures in force at the planned departure time, placed on surveyed runways.
+    /// Closures whose runway is not in the airport database are listed in the panel only.
+    func briefingRunwayClosureLines(_ bundle: LeidosBriefingBundle) -> [BriefingRunwayClosureLine] {
+        let iso = ISO8601DateFormatter()
+        let departure = iso.date(from: bundle.departureInstantUtc) ?? bundle.fetchedAt
+        var airports: [String: ResolvedAirport?] = [:]
+        return bundle.attentionItems.compactMap { item in
+            guard let closure = BriefingRunwayClosure.parse(item),
+                  briefingShowAllRunwayClosures || (item.effective?.isActive(at: departure) ?? true) else { return nil }
+            let code = closure.airport
+            if airports[code] == nil {
+                airports[code] = .some(lookupAirport(code) ?? (code.count == 3 ? lookupAirport("K" + code) : nil))
+            }
+            guard let airport = airports[code] ?? nil, let seg = closure.segment(in: airport.runwaySegments) else { return nil }
+            return closure.line(on: seg, departure: departure)
+        }
+    }
+
+    /// Persists the active route snapshot so Siri `CurrentRouteBriefingIntent` works even from the lock screen.
+    func persistActiveRouteSnapshot() {
+        guard primaryBody == .earth else { return }
+        guard let components = activeBriefingRouteComponents() else {
+            routeSnapshotStore.save(nil)
+            return
+        }
+        routeSnapshotStore.save(
+            PersistedRouteSnapshot(
+                departure: components.departure,
+                destination: components.destination,
+                intermediateIdents: components.intermediateIdents,
+                routeString: components.routeString,
+                distanceNm: totalFlightPlanDistanceNm
+            )
+        )
+    }
+
+    private func activeBriefingRouteComponents() -> (
+        departure: String,
+        destination: String,
+        intermediateIdents: [String],
+        routeString: String
+    )? {
+        guard primaryBody == .earth,
+              flightPlanWaypoints.count >= 2,
+              let first = flightPlanWaypoints.first,
+              let last = flightPlanWaypoints.last else {
+            return nil
+        }
+        let dep = Self.normalizeBriefingFixIdent(first.ident)
+        let dest = Self.normalizeBriefingFixIdent(last.ident)
+        guard !dep.isEmpty, !dest.isEmpty else { return nil }
+        let middle = flightPlanWaypoints
+            .dropFirst()
+            .dropLast()
+            .map { Self.normalizeBriefingFixIdent($0.ident) }
+            .filter { !$0.isEmpty }
+        let routeStr = middle.isEmpty ? "DCT" : middle.joined(separator: " ")
+        return (dep, dest, middle, routeStr)
+    }
+
+    private static func normalizeBriefingFixIdent(_ raw: String) -> String {
+        raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .uppercased()
+            .replacingOccurrences(of: " ", with: "")
+    }
+}
+
+public extension Notification.Name {
+    /// A briefing needs a passkey sign-in first (none yet, or the session expired).
+    static let briefingSignInRequired = Notification.Name("briefingSignInRequired")
+}

@@ -16,23 +16,10 @@ use super::{
 };
 use crate::MapAdapterError;
 
+mod cockpit;
 mod implicit;
 
-/// Composes the stage rooted at `identifier`; `baked_occlusion` stands in for the bake
-/// when the stage has one made ahead of time.
-pub(super) fn load_aircraft(
-    identifier: &str,
-    resolver: EmbeddedUsdResolver,
-    baked_occlusion: Option<&[u8]>,
-) -> Result<UsdAircraftAsset, MapAdapterError> {
-    let stage = Stage::builder()
-        .schema_registry(openusd_schemas::schema_registry())
-        .resolver(resolver)
-        .open(identifier)
-        .map_err(|err| MapAdapterError::OpenUsd {
-            detail: err.to_string(),
-        })?;
-
+fn mesh_paths(stage: &Stage) -> Result<Vec<sdf::Path>, MapAdapterError> {
     let mut mesh_paths: Vec<sdf::Path> = Vec::new();
     stage
         .traverse(PrimPredicate::DEFAULT_PROXIES, |path| {
@@ -42,10 +29,54 @@ pub(super) fn load_aircraft(
             detail: err.to_string(),
         })?;
 
+    Ok(mesh_paths)
+}
+
+/// Composes the stage rooted at `identifier`; `baked_occlusion` stands in for the bake
+/// when the stage has one made ahead of time.
+pub(super) fn load_aircraft(
+    identifier: &str,
+    resolver: EmbeddedUsdResolver,
+    baked_occlusion: Option<&[u8]>,
+    instruments: Option<&sim_pack::InstrumentPackDocument>,
+) -> Result<UsdAircraftAsset, MapAdapterError> {
+    let stage = Stage::builder()
+        .schema_registry(openusd_schemas::schema_registry())
+        .resolver(resolver)
+        .open(identifier)
+        .map_err(|err| MapAdapterError::OpenUsd {
+            detail: err.to_string(),
+        })?;
+
+    let mesh_paths = mesh_paths(&stage)?;
     let mut xform_cache = XformCache::default();
     let mut parts = Vec::new();
+    let mut plates = Vec::new();
+    let mut mounts = Vec::new();
     for path in mesh_paths {
-        if let Some(part) = decode_mesh_prim(&stage, &mut xform_cache, &path)? {
+        if let Some(mut part) = decode_mesh_prim(&stage, &mut xform_cache, &path)? {
+            if part.role == PartRole::DisplaySurface
+                && let Ok(prim) = stage.prim(path)
+            {
+                if let Ok(Some(label)) = prim.attribute("sim:placard").get::<String>() {
+                    plates.push((part.prim_path.clone(), label));
+                } else if instruments.is_some()
+                    && let Ok(Some(profile)) =
+                        prim.attribute("sim:instrumentProfile").get::<Token>()
+                {
+                    let source = prim.attribute("sim:receiver").get::<Token>().ok().flatten();
+                    let input = source.as_ref().map(Token::as_str);
+                    if profile.as_str() == "nav-radio" {
+                        part.role = PartRole::NavReadout(super::dials::Mount::radio_input(input)?);
+                    } else {
+                        mounts.push(super::dials::Mount::new(
+                            parts.len(),
+                            profile.as_str(),
+                            input,
+                        )?);
+                    }
+                }
+            }
             parts.push(part);
         }
     }
@@ -54,11 +85,27 @@ pub(super) fn load_aircraft(
             detail: format!("OpenUSD stage '{identifier}' contained zero UsdGeomMesh prims"),
         });
     }
-    Ok(UsdAircraftAsset::airframe_with_occlusion(
-        identifier,
-        parts,
-        baked_occlusion,
-    ))
+    let atlas =
+        instruments.and_then(|pack| super::dials::attach_pack(&mut parts, pack, plates, &mounts));
+    if atlas.is_none() && !mounts.is_empty() {
+        return Err(MapAdapterError::OpenUsd {
+            detail: "could not assemble instrument plates".into(),
+        });
+    }
+    let mut aircraft =
+        UsdAircraftAsset::airframe_with_occlusion(identifier, parts, baked_occlusion);
+    aircraft.display_atlas = atlas.map(std::sync::Arc::new);
+    aircraft.enclosed_cabin = stage
+        .default_prim()
+        .and_then(|name| stage.prim(format!("/{name}")).ok())
+        .and_then(|prim| {
+            prim.attribute("sim:enclosedCabin")
+                .get::<bool>()
+                .ok()
+                .flatten()
+        })
+        .unwrap_or(false);
+    Ok(aircraft)
 }
 
 fn decode_mesh_prim(
@@ -102,8 +149,17 @@ fn decode_mesh_prim(
         rest_to_aircraft,
         custom_hinge_axis,
         needle_channel,
-        control_joints: Vec::new(),
-        detail: crate::usd_aircraft::SurfaceDetail::default(),
+        control_joints: cockpit::joints(prim, role)?,
+        detail: crate::usd_aircraft::SurfaceDetail {
+            grain_pitch_m: prim
+                .attribute("sim:grainPitchM")
+                .get::<f32>()
+                .ok()
+                .flatten()
+                .filter(|p| p.is_finite() && *p > 0.0)
+                .unwrap_or_default(),
+            ..Default::default()
+        },
         surface: crate::usd_aircraft::PartSurface::Material,
         vertices,
         indices,

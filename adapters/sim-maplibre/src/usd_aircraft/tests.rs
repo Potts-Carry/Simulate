@@ -4,7 +4,42 @@ use sim_geo::{BodyEllipsoid, Geodetic};
 
 use super::*;
 
+mod c172s;
 mod livery;
+
+#[test]
+fn aircraft_beacon_and_landing_light_switch_off_independently()
+-> Result<(), Box<dyn std::error::Error>> {
+    let asset = UsdAircraftAsset::embedded_n642sp()?;
+    for (beacon, landing) in [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (0.5, 0.25)] {
+        let art = AirframeArticulation {
+            gear_pos_norm: 1.0,
+            lights: sim_core::AirframeLights {
+                beacon_flash_norm: beacon,
+                landing_light_norm: landing,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let draws = asset.evaluate_draws(&art, SlotCameraRole::External);
+        for (role, expected) in [
+            (PartRole::BeaconLight, 2.70 * beacon as f32),
+            (PartRole::LandingLight, 3.28 * landing as f32),
+        ] {
+            let mut seen = false;
+            for draw in &draws {
+                let part = asset.parts().get(draw.part_index).ok_or("missing part")?;
+                if part.role == role {
+                    assert_eq!(draw.emissive_scale, expected);
+                    assert_eq!(draw.opacity, part.material.opacity);
+                    seen = true;
+                }
+            }
+            assert!(seen, "missing {role:?} lens");
+        }
+    }
+    Ok(())
+}
 
 #[test]
 fn embedded_c172_composes_articulation_and_usda_export_roundtrips() {
@@ -266,7 +301,7 @@ pub(super) fn rest_extremes(asset: &UsdAircraftAsset, suffix: &str) -> (f64, DVe
 }
 
 #[test]
-fn n642sp_flies_bare_gear_on_the_poh_wheel_base_without_moving_the_contact_plane() {
+fn n642sp_uses_the_poh_wheel_base_and_fdm_contact_plane() {
     let base = UsdAircraftAsset::embedded_c172().unwrap();
     let tail = UsdAircraftAsset::embedded_n642sp().unwrap();
     assert!(
@@ -279,12 +314,21 @@ fn n642sp_flies_bare_gear_on_the_poh_wheel_base_without_moving_the_contact_plane
             .iter()
             .any(|p| p.prim_path.ends_with("/WheelFairingLeft"))
     );
-    for wheel in ["/NoseWheel/Tire", "/WheelLeft/Tire", "/WheelRight/Tire"] {
+    // The generic wheel bottoms sit above the S-model BOGEY plane and
+    // differ in height. Keep them intact on the generic traffic stage.
+    let (_, propeller) = rest_extremes(&tail, "/PropellerDisc");
+    for (wheel, original) in [
+        ("/NoseWheel/Tire", -1.235),
+        ("/WheelLeft/Tire", -1.230),
+        ("/WheelRight/Tire", -1.230),
+    ] {
         let (generic, _) = rest_extremes(&base, wheel);
         let (n642sp, _) = rest_extremes(&tail, wheel);
+        assert!((generic - original).abs() < 2e-3, "{wheel}: {generic}");
+        let contact = propeller.z - 51.1811 * 0.0254;
         assert!(
-            (generic - n642sp).abs() < 2e-3,
-            "{wheel}: {generic} vs {n642sp}"
+            (n642sp - contact).abs() < 1e-5,
+            "{wheel}: {contact} vs {n642sp}"
         );
     }
     let (_, nose) = rest_extremes(&tail, "/NoseWheel/Tire");

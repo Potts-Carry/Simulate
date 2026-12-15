@@ -6,7 +6,7 @@ use sim_geo::{BodyEllipsoid, LocalFrame, ecef_to_geodetic};
 use sim_input::Control;
 use sim_maplibre::EfbDisplayMode;
 use sim_scenario::SimTimeScale;
-use sim_scenery::{AirportDatabase, CatalogVerticalDatum};
+use sim_scenery::{AirportSceneryExt, CatalogVerticalDatum, builtin_airport_database};
 use tracing::{info, warn};
 
 use super::super::FlightApp;
@@ -131,7 +131,7 @@ impl FlightApp {
                     .set_custom_airport(adhoc.airport.clone(), end);
             }
             Some(adhoc.airport)
-        } else if let Some((idx, record)) = AirportDatabase::builtin().by_code(code) {
+        } else if let Some((idx, record)) = builtin_airport_database().by_code(code) {
             let end = end_index_for(record, datum, designator);
             if let Some(rig) = self.cockpit_rig.as_mut() {
                 rig.supervisor_mut().set_free_airport(idx, end);
@@ -237,8 +237,24 @@ impl FlightApp {
             } else {
                 manual
             };
+        let gps_nav = if can_couple {
+            let est = self.flight.estimated_vehicle_state();
+            let geo = ecef_to_geodetic(est.position_ecef);
+            let surface = self.flight.world_surface();
+            let undulation_m = surface.geoid_undulation_m(geo.lat_rad, geo.lon_rad);
+            let own_alt_msl_m = geo.height_m - undulation_m;
+            let dest_rwy = self
+                .efb_workspace
+                .destination_landing_runway(&self.catalog, surface)
+                .map(|(_, geom)| geom);
+            self.efb_workspace
+                .active_gps_nav_guidance(own_deg, own_alt_msl_m, dest_rwy.as_ref())
+        } else {
+            None
+        };
         if let Some(rig) = self.cockpit_rig.as_mut() {
             rig.set_efb_autopilot_phase(self.efb_workspace.autopilot.phase());
+            rig.set_efb_nav_guidance(gps_nav);
         }
         controls
     }

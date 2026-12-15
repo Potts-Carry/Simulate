@@ -18,12 +18,17 @@ mod scenario_tab;
 mod status;
 #[cfg(test)]
 mod tests;
+mod weather_tab;
 mod widget_id;
 mod world_tab;
 
 pub use palette::Palette;
-pub use status::{ControlsStatus, MenuStatus};
-pub use widget_id::{MenuCommand, TimelineScrub, WidgetIcon, WidgetId};
+pub use status::{
+    AirportLightingUiStatus, CockpitStatus, ControlsStatus, MenuStatus, WeatherStatus,
+};
+pub use widget_id::{
+    CockpitOption, MenuCommand, TimelineScrub, WeatherParamId, WidgetIcon, WidgetId,
+};
 
 /// Logical height of the design frame on landscape windows.
 const DESIGN_HEIGHT: f32 = 760.0;
@@ -179,11 +184,12 @@ impl HubView {
         view.frame(menu, status);
         let content = view.content();
         match menu.tab() {
-            HubTab::Flight => flight_tab::build(&mut view, status, content),
+            HubTab::Flight => flight_tab::build(&mut view, menu, status, content),
             HubTab::Hangar => hangar_tab::build(&mut view, menu, catalog, status, content),
             HubTab::World => world_tab::build(&mut view, menu, catalog, content),
             HubTab::Scenarios => scenario_tab::build(&mut view, menu, catalog, status, content),
             HubTab::Controls => controls_tab::build(&mut view, status, content),
+            HubTab::Weather => weather_tab::build(&mut view, status, content),
         }
         view
     }
@@ -243,7 +249,7 @@ impl HubView {
             10.0,
             HAlign::Center,
             Palette::HINT,
-            "ESC RESUME   TAB/F1-F5 TABS   ARROWS MOVE   ENTER SELECT   CMD-Q QUIT",
+            "ESC RESUME   TAB/F1-F6 TABS   ARROWS MOVE   ENTER SELECT   CMD-Q QUIT",
         );
     }
 
@@ -456,18 +462,16 @@ impl HubView {
 #[must_use]
 pub fn readout_line(status: &MenuStatus) -> String {
     let p = &status.pacing;
-    glyph_safe(
-        &format!(
-            "RT {:.2}X  {:.0} FPS  {:.1} MS  HIST {:.0}S  EPOCH {}  SENSOR {}",
-            p.real_time_ratio,
-            p.fps,
-            p.mean_frame_ms,
-            status.history_s,
-            status.epoch,
-            status.sensor_frames
-        ),
-        120,
-    )
+    let line = format!(
+        "RT {:.2}X  {:.0} FPS  {:.1} MS  HIST {:.0}S  EPOCH {}  {}",
+        p.real_time_ratio,
+        p.fps,
+        p.mean_frame_ms,
+        status.history_s,
+        status.epoch,
+        status.sensor_readout()
+    );
+    glyph_safe(&line, 120)
 }
 
 /// Label cell height of a widget painted in `style`.
@@ -486,9 +490,7 @@ pub fn fit_chars(width: f32, size: f32) -> usize {
     (width.max(0.0) / (size * ADVANCE_PER_SIZE)).floor() as usize
 }
 
-/// Uppercases `text`, replaces anything outside the panel glyph pack (`&` and `—` become
-/// `/` and `-`, the rest spaces), trims, and truncates to `max_chars`, so the fail-closed
-/// glyph check never refuses a hub frame.
+/// Uppercases `text`, replaces anything outside the panel glyph pack, trims, and truncates.
 #[must_use]
 pub fn glyph_safe(text: &str, max_chars: usize) -> String {
     let mapped: String = text.chars().map(palette::glyph_char).collect();

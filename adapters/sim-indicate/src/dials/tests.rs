@@ -51,7 +51,7 @@ fn values(dial: &DialSource, shown: &GaugeIndications) -> PointerValues {
 #[test]
 fn every_slot_of_both_packs_makes_a_dial() {
     assert_eq!(dials(FIGHTER).slots().len(), 22);
-    assert_eq!(dials(SIX_PACK).slots().len(), 4);
+    assert_eq!(dials(SIX_PACK).slots().len(), 12);
 }
 
 #[test]

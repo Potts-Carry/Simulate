@@ -308,9 +308,13 @@ fn exercise_nzsp_frames(
             entities: &[],
         })
         .expect("nzsp svs frame");
-        quiet_frames = if truth.drape_redraws_last_frame() == 0 {
+        let pending = truth.otw_pending_drapes();
+        quiet_frames = if truth.drape_redraws_last_frame() == 0 && pending == 0 {
             quiet_frames.saturating_add(1)
         } else {
+            if pending > 0 {
+                std::thread::sleep(Duration::from_millis(2));
+            }
             0
         };
     }

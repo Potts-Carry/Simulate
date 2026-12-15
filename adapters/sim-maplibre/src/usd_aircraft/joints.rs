@@ -46,17 +46,25 @@ pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation)
             DMat4::from_translation(DVec3::new(0.0, 0.0, retract * 0.08))
                 * DMat4::from_rotation_x(-retract * 1.35)
         }
-        PartRole::NoseWheel => {
+        PartRole::SpringLeft => spring_leg(part, comp_left),
+        PartRole::SpringRight => spring_leg(part, comp_right),
+        PartRole::NoseWheel | PartRole::NoseFork => {
+            let spin = if part.role == PartRole::NoseWheel {
+                spin_nose
+            } else {
+                0.0
+            };
             DMat4::from_translation(DVec3::new(0.0, -retract * 0.72, comp_nose + retract * 1.16))
                 * DMat4::from_rotation_x(-retract * 1.35)
                 * DMat4::from_rotation_z(-art.nosewheel_steer_rad)
-                * DMat4::from_rotation_x(-spin_nose)
+                * DMat4::from_rotation_x(-spin)
         }
-        PartRole::WheelLeft | PartRole::WheelRight => {
-            let (comp, spin) = if part.role == PartRole::WheelLeft {
-                (comp_left, spin_left)
-            } else {
-                (comp_right, spin_right)
+        PartRole::WheelLeft | PartRole::WheelRight | PartRole::BrakeLeft | PartRole::BrakeRight => {
+            let (comp, spin) = match part.role {
+                PartRole::WheelLeft => (comp_left, spin_left),
+                PartRole::WheelRight => (comp_right, spin_right),
+                PartRole::BrakeLeft => (comp_left, 0.0),
+                _ => (comp_right, 0.0),
             };
             let t = DVec3::new(0.0, -retract * 0.78, comp + retract * 1.22);
             DMat4::from_translation(t) * DMat4::from_rotation_x(-retract * 1.35 - spin)
@@ -64,6 +72,9 @@ pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation)
         PartRole::InstrumentNeedle | PartRole::InstrumentDrum | PartRole::InstrumentCard => {
             dials::moving_part_matrix(part, &art.instrument_needles)
         }
+        PartRole::InstrumentPlate(link) => link
+            .pose(&art.instrument_needles.analog)
+            .map_or(DMat4::IDENTITY, plate_motion),
         PartRole::CockpitControl => controls::control_matrix(&part.control_joints, &art.cockpit),
         // A canopy pane that opens, and the frame it carries: the hatch on its
         // hinge, a window winding down.
@@ -72,6 +83,33 @@ pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation)
         }
         _ => articulate_auxiliary_part(part, art),
     }
+}
+
+fn plate_motion(p: sim_indicate::analog::Pose) -> DMat4 {
+    let travel = DVec3::new(f64::from(p.right_m), 0., -f64::from(p.down_m));
+    DMat4::from_rotation_y(f64::from(p.rotation_rad)) * DMat4::from_translation(travel)
+}
+
+/// A rigid approximation to the deflected spring chord. Its origin follows
+/// the axle. The inboard end slides into the sill as the leg levels out.
+fn spring_leg(part: &UsdMeshPart, travel: f64) -> DMat4 {
+    if travel.abs() < 1e-8 {
+        return DMat4::IDENTITY;
+    }
+    let span = part
+        .vertices
+        .iter()
+        .map(|v| {
+            let [x, _, _] = v.position;
+            f64::from(x)
+        })
+        .fold(0.0_f64, |a, b| if a.abs() > b.abs() { a } else { b });
+    let angle = if span.abs() > 1e-6 {
+        (travel / span).atan()
+    } else {
+        0.0
+    };
+    DMat4::from_translation(DVec3::Z * travel) * DMat4::from_rotation_y(angle)
 }
 
 fn propeller_joint_matrix(part: &UsdMeshPart, art: &AirframeArticulation) -> DMat4 {

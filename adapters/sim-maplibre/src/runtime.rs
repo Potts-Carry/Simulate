@@ -36,7 +36,7 @@ mod pixel_ratio;
 #[cfg(not(target_arch = "wasm32"))]
 mod readback;
 mod svs_dem;
-mod tile_json;
+pub(crate) mod tile_json;
 mod truth;
 
 pub use instrument_map::{

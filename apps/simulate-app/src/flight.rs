@@ -14,6 +14,7 @@ use crate::error::AppSimError;
 use crate::livery_session::LiverySession;
 use crate::sensor_bus::{OnboardSensorBus, SensorRealism};
 use crate::vehicles::FreeFlightVehicle;
+use crate::weather_rig::WeatherRig;
 use crate::world_surface::WorldSurfaceHandle;
 
 mod airport_spawn;
@@ -32,6 +33,8 @@ mod pacing;
 mod page;
 mod panel_gauges;
 mod plant_block;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod presentation_tests;
 mod readouts;
 mod rewind;
 #[cfg(test)]
@@ -47,6 +50,7 @@ mod stepping;
 #[cfg(test)]
 mod tests;
 mod views;
+mod weather;
 
 use free_world::SolarSystem;
 pub use free_world::SolarSystemError;
@@ -97,6 +101,7 @@ pub struct Flight {
     model_origins: crate::vehicles::ModelOrigins,
     liveries: LiverySession,
     npc_fleet: crate::npc_fleet::NpcFleet,
+    weather: WeatherRig,
     /// A link's page whose flight the C172 mission draws, when the app runs inside one.
     page: Option<crate::vehicles::PageFeed>,
 }
@@ -125,7 +130,8 @@ impl Flight {
         let preferred_vehicle = FreeFlightVehicle::default();
         let time_scales = Arc::new(TimeScaleCatalog::builtin()?);
         let solar = SolarSystem::load()?;
-        let mode = Mode::free(
+        let weather = WeatherRig::new();
+        let mode = Mode::free_with_weather(
             preferred_vehicle,
             FreeSpawn::Delaware,
             &surface,
@@ -133,6 +139,7 @@ impl Flight {
             &solar,
             None,
             None,
+            &weather.shared(),
         )?;
         let epoch = mode.sim_epoch();
         let prev_vehicle = mode.vehicle();
@@ -163,6 +170,7 @@ impl Flight {
             model_origins: crate::vehicles::ModelOrigins::default(),
             liveries,
             npc_fleet,
+            weather,
             page: None,
         };
         flight.begin_flight()?;
@@ -321,18 +329,34 @@ impl Flight {
         self.mode.vehicle()
     }
 
-    /// Advances by wall-clock elapsed time scaled by `time_scale`, records the frame's pacing
-    /// while unpaused, and returns wall-clock seconds.
-    pub fn advance_to_now(
-        &mut self,
-        controls: ControlInputs,
-        time_scale: SimTimeScale,
-    ) -> Result<f64, AppSimError> {
+    /// Samples the wall clock once, before the pilot inputs are integrated.
+    pub(crate) fn begin_frame(&mut self) -> f64 {
         let now = Instant::now();
         let elapsed_s = self
             .last_frame
             .map_or(0.0, |last| now.duration_since(last).as_secs_f64());
         self.last_frame = Some(now);
+        elapsed_s
+    }
+
+    #[cfg(test)]
+    pub(crate) fn advance_to_now(
+        &mut self,
+        controls: ControlInputs,
+        time_scale: SimTimeScale,
+    ) -> Result<f64, AppSimError> {
+        let elapsed_s = self.begin_frame();
+        self.advance_frame(elapsed_s, controls, time_scale)?;
+        Ok(elapsed_s)
+    }
+
+    /// Latches this refresh's controls and records the unpaused flight cadence.
+    pub(crate) fn advance_frame(
+        &mut self,
+        elapsed_s: f64,
+        controls: ControlInputs,
+        time_scale: SimTimeScale,
+    ) -> Result<(), AppSimError> {
         let before_s = seconds(self.now());
         let epoch = self.discontinuity;
         if let Some(due_s) = self.page_due_s(elapsed_s) {
@@ -344,7 +368,7 @@ impl Flight {
             self.pacing
                 .record(elapsed_s, seconds(self.now()) - before_s);
         }
-        Ok(elapsed_s)
+        Ok(())
     }
 
     /// Advances deterministically by `elapsed_s` wall-clock seconds under `time_scale`,

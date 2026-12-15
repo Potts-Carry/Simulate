@@ -2,31 +2,34 @@
 //! preview, and the commands only the hub issues.
 
 use sim_input::Control;
-use sim_maplibre::HostGpu;
-use sim_render::{OverlayQuad, Renderer, ViewportRect};
 use sim_scenario::SimTimeScale;
 use tracing::info;
 use winit::event_loop::ActiveEventLoop;
 
 use super::FlightApp;
-use crate::controls::{
-    CONTROLS, CaptureTarget, ControlScheme, KeyAction, VehicleClass, control_value, key_label,
-};
+use crate::controls::{VehicleClass, control_value};
 use crate::esc_menu::view::TimelineScrub;
 use crate::esc_menu::{
-    AvionicsLayout, ControlsStatus, HubTab, HubView, MenuCommand, MenuOverlay, MenuStatus,
-    OverlayContent, RateChoice, SceneryMode, Step,
+    AvionicsLayout, HubTab, HubView, MenuCommand, MenuStatus, RateChoice, SceneryMode,
 };
-use crate::hangar::HangarRig;
 use crate::map_rig::{AvionicsPreset, ScenerySource};
 use crate::vehicles::FreeFlightVehicle;
 
+mod controls;
+mod display;
 mod globe;
+mod google_3dtiles;
 mod liveries;
 mod overlay_defaults;
+mod quads;
 mod spawn;
 #[cfg(test)]
 mod tests;
+mod weather;
+
+pub use google_3dtiles::host_gpu;
+use google_3dtiles::overlay_content_for_menu;
+pub use quads::{hub_preview_view, hub_quads};
 
 /// Seconds the scenario takeover hint stays up after the pilot touches the controls.
 const HINT_HOLD_S: f64 = 4.0;
@@ -42,10 +45,14 @@ pub struct HubSettings {
     pub layout: AvionicsLayout,
     /// Tile source.
     pub scenery: SceneryMode,
+    /// Interactive scenery resolution and performance readout opt-ins.
+    pub(crate) presentation: crate::cockpit_rig::PresentationSettings,
     /// Whether `Shift` is held (for `Shift+Tab`).
     pub shift: bool,
-    /// Whether `Cmd` / `Super` is held (for `Cmd+Q`).
+    /// Whether `Cmd` / `Super` is held (for `Cmd+Q` and `Cmd+V`).
     pub command: bool,
+    /// Whether `Ctrl` is held (for `Ctrl+V`).
+    pub control: bool,
     /// Seconds left on the takeover hint.
     pub hint_s: f64,
     /// What a held left button is dragging.
@@ -60,12 +67,14 @@ impl HubSettings {
     pub fn new(scenery: &ScenerySource) -> Self {
         Self {
             layout: AvionicsLayout::FullGlass,
+            presentation: Default::default(),
             scenery: match scenery {
                 ScenerySource::Catalog => SceneryMode::Offline,
                 ScenerySource::RealWorld { .. } => SceneryMode::Online,
             },
             shift: false,
             command: false,
+            control: false,
             hint_s: 0.0,
             drag: None,
             overlays: overlay_defaults::OverlayDefaults::default(),
@@ -118,22 +127,6 @@ pub const fn trim_throttle(vehicle: FreeFlightVehicle, on_ground: bool) -> f64 {
     }
 }
 
-fn controls_status(scheme: &ControlScheme) -> ControlsStatus {
-    ControlsStatus {
-        preset: scheme.preset(),
-        automatic: scheme.is_automatic(),
-        rows: scheme.axis_rows(),
-        keys: KeyAction::ALL
-            .into_iter()
-            .map(|action| (action, key_label(scheme.keys().key_for(action))))
-            .collect(),
-        capture: scheme.capture(),
-        live: scheme.live(),
-        source: scheme.source(),
-        controller: scheme.controller().map(str::to_owned),
-    }
-}
-
 impl FlightApp {
     /// Trims the throttle for the free-flight spawn just made and follows its control class.
     /// Gives the cockpit the flown airframe's default overlays when the airframe
@@ -171,21 +164,20 @@ impl FlightApp {
         let sup = rig.map(|r| r.supervisor());
         let (hangar_liveries, active_livery_index, active_livery_name) =
             self.hangar_livery_status();
+        let weather = self.flight.weather_status();
+        let linked = self.flight.weather_selected();
         MenuStatus {
             pacing: self.flight.pacing_stats(),
+            presentation: self.hub.presentation,
+            performance: self.window_report(),
             history_s: self.flight.history_span_s(),
             rewind_offset_s: self.flight.rewind_offset_s(),
             epoch: rig.map_or(0, |r| r.guidance_epoch()),
+            sensor_preview_idle: rig.is_some_and(|r| r.preview_is_idle(&self.flight)),
             sensor_frames: rig
                 .and_then(|r| r.maps())
                 .map_or(0, |m| m.sensor_frame_count()),
-            sensor_last_s: rig
-                .and_then(|r| r.maps())
-                .and_then(|m| m.last_sensor_stamp())
-                .map(|stamp| {
-                    let since = stamp.instant.duration_since(sim_core::SimInstant::START);
-                    since.as_seconds()
-                }),
+            sensor_last_s: self.last_optical_seconds(),
             scenario: profile
                 .map_or("FREE FLIGHT", sim_scenario::ScenarioProfile::title)
                 .to_owned(),
@@ -196,16 +188,45 @@ impl FlightApp {
             aircraft: self.flight.preferred_vehicle().title().to_owned(),
             active_vehicle: self.flight.free_vehicle(),
             sky: self.sky.mode().label().to_owned(),
+            atmosphere: if linked {
+                weather
+                    .live_status
+                    .clone()
+                    .unwrap_or_else(|| weather.preset.label().to_owned())
+            } else {
+                self.sky.atmosphere().weather_label().to_owned()
+            },
+            wind: if linked {
+                format!("{:.0} KT", weather.wind_speed_kt)
+            } else {
+                self.sky.atmosphere().wind_label().to_owned()
+            },
+            exposure: self.sky.atmosphere().exposure_label(),
             paused: true,
             rate: sup.map_or(RateChoice::Real, |s| RateChoice::of(s.time_scale())),
             layout: self.hub.layout,
+            cockpit: crate::esc_menu::view::CockpitStatus {
+                show_pfd: rig.is_none_or(crate::cockpit_rig::CockpitRig::shows_pfd),
+                show_hsi: rig.is_none_or(crate::cockpit_rig::CockpitRig::shows_hsi),
+                show_hud: rig.is_none_or(crate::cockpit_rig::CockpitRig::shows_conformal_hud),
+                show_cockpit_interior: rig
+                    .is_none_or(crate::cockpit_rig::CockpitRig::shows_cockpit_interior),
+                glance: self.touch.automatic_return(),
+            },
             scenery: self.hub.scenery,
             auto_rotate: self.hangar.as_ref().is_none_or(|h| h.auto_rotate()),
             hangar_liveries,
             active_livery_index,
             active_livery_name,
             npc_count: self.flight.npc_count(),
-            controls: controls_status(&self.controls),
+            google_key_active: self.google_key_active(),
+            google_3dtiles_status: self.google_3dtiles_status(),
+            controls: controls::controls_status(&self.controls),
+            weather,
+            airport_lighting: rig.map_or_else(
+                crate::esc_menu::view::AirportLightingUiStatus::default,
+                |r| r.airport_lighting_ui_status(self.flight.now(), profile),
+            ),
         }
     }
 
@@ -262,24 +283,29 @@ impl FlightApp {
             .pick_mode
             .banner_prompt()
             .or_else(|| (self.hub.hint_s > 0.0).then_some(TAKEOVER_HINT));
+        let attribution = self.google_3dtiles_attribution();
+        let loading = self.loading_chrome();
+        let performance = self
+            .cockpit_rig
+            .as_ref()
+            .filter(|_| {
+                self.hub.presentation.overlay && loading.is_none() && !self.esc_menu.is_open()
+            })
+            .and_then(crate::cockpit_rig::CockpitRig::live_performance);
         let overlay_err = {
             let (Some(renderer), Some(overlay)) = (&self.renderer, self.menu_overlay.as_mut())
             else {
                 return;
             };
-            let content = match (&view, hint, &chrome, &space) {
-                (Some(view), _, _, _) => OverlayContent::Hub {
-                    view,
-                    highlights: self.esc_menu.highlights(),
-                },
-                (None, Some(hint), None, None) => OverlayContent::Banner(hint),
-                (None, None, None, None) => OverlayContent::Hidden,
-                (None, banner, efb, space) => OverlayContent::FlightChrome {
-                    banner,
-                    efb: efb.as_ref(),
-                    space: space.as_ref(),
-                },
-            };
+            let content = overlay_content_for_menu(
+                (view.as_ref(), &self.esc_menu),
+                hint,
+                chrome.as_ref(),
+                space.as_ref(),
+                attribution.as_deref(),
+                loading.as_ref(),
+                performance,
+            );
             overlay
                 .render(
                     renderer.device(),
@@ -308,7 +334,17 @@ impl FlightApp {
         match command {
             MenuCommand::Rate(rate) => self.set_rate(rate.time_scale()),
             MenuCommand::Layout(layout) => self.set_layout(event_loop, layout),
+            MenuCommand::ToggleCockpit(option) => self.toggle_cockpit(option),
             MenuCommand::Scenery(mode) => self.set_scenery(mode),
+            other if let Some(close) = self.apply_google_command(other) => return close,
+            MenuCommand::Atmosphere(step) if self.flight.weather_selected() => {
+                self.flight.cycle_weather_preset(step);
+            }
+            MenuCommand::AtmosphereWind(step) if self.flight.weather_selected() => {
+                self.flight
+                    .step_weather_param(crate::esc_menu::view::WeatherParamId::WindSpd, step);
+            }
+            other if self.sky.apply_atmosphere_command(other) => {}
             MenuCommand::PreviewVehicle(_) => {}
             MenuCommand::Scrub(scrub) => self.scrub_timeline(event_loop, scrub),
             MenuCommand::ResetHangarView => {
@@ -340,7 +376,29 @@ impl FlightApp {
                 self.select(event_loop, profile);
                 return true;
             }
-            other => self.apply_control_command(other),
+            MenuCommand::TowerLighting(step) => {
+                if let Some(rig) = self.cockpit_rig.as_mut() {
+                    let mode = rig.step_tower_lighting(step == crate::esc_menu::Step::Next);
+                    info!(mode = mode.label(), "updated tower runway lighting mode");
+                }
+            }
+            MenuCommand::KeyPclPtt => {
+                if let Some(rig) = self.cockpit_rig.as_mut() {
+                    let outcome = rig.key_com1_ptt(self.flight.now(), self.flight.profile());
+                    info!(?outcome, "hub PCL PTT clicked");
+                }
+            }
+            MenuCommand::TuneCom1Pcl => {
+                if let Some(rig) = self.cockpit_rig.as_mut() {
+                    let khz = rig.tune_com1_pcl(self.flight.profile());
+                    info!(com1_khz = khz, "tuned COM1 to airport PCL frequency");
+                }
+            }
+            other => {
+                if !self.apply_weather_command(other) {
+                    self.apply_control_command(other);
+                }
+            }
         }
         false
     }
@@ -366,30 +424,6 @@ impl FlightApp {
             Ok(false) => {}
             Err(err) => self.fail(event_loop, "scrubbing the rewind timeline failed", &err),
         }
-    }
-
-    fn apply_control_command(&mut self, command: MenuCommand) {
-        let forward = |step: Step| step == Step::Next;
-        match command {
-            MenuCommand::Preset(step) => {
-                let preset = self.controls.step_preset(forward(step));
-                info!(preset = preset.title(), "selected control preset");
-            }
-            MenuCommand::PresetAuto => self.controls.reset_automatic(),
-            MenuCommand::RebindAxis(control) => {
-                self.controls.begin_capture(CaptureTarget::Axis(control))
-            }
-            MenuCommand::InvertAxis(control) => self.controls.toggle_invert(control),
-            MenuCommand::Deadzone(control, step) => {
-                self.controls.step_deadzone(control, forward(step))
-            }
-            MenuCommand::Expo(control, step) => self.controls.step_expo(control, forward(step)),
-            MenuCommand::RebindKey(action) => {
-                self.controls.begin_capture(CaptureTarget::Key(action))
-            }
-            _ => {}
-        }
-        debug_assert!(CONTROLS.len() == 4);
     }
 
     fn set_rate(&mut self, scale: SimTimeScale) {
@@ -435,63 +469,7 @@ impl FlightApp {
         self.sync_ad_hoc_to_rig();
         self.sync_efb_route_to_rig();
         self.hub.scenery = mode;
+        self.apply_google_3dtiles_to_cockpit();
         info!(scenery = mode.label(), "switched scenery source");
-    }
-}
-
-/// The window renderer's GPU as a map host.
-pub fn host_gpu(renderer: &Renderer) -> HostGpu {
-    HostGpu {
-        instance: renderer.instance().clone(),
-        adapter: renderer.adapter().clone(),
-        device: renderer.device().clone(),
-        queue: renderer.queue().clone(),
-    }
-}
-
-/// Appends the tab's live 3D preview (the hangar's sRGB panel or the globe's linear map
-/// texture) underneath the hub vector overlay's transparent preview cutout, so crisp UI
-/// controls placed inside the map's corners draw cleanly over the live globe.
-pub fn hub_quads<'a>(
-    overlay: Option<&'a MenuOverlay>,
-    preview: Option<ViewportRect>,
-    preview_view: Option<HubPreviewView<'a>>,
-    quads: &mut Vec<OverlayQuad<'a>>,
-) {
-    match (preview, preview_view) {
-        (Some(rect), Some(HubPreviewView::Hangar(view))) => {
-            quads.push(OverlayQuad::panel(rect, view, true, false));
-        }
-        (Some(rect), Some(HubPreviewView::Globe(view))) => {
-            quads.push(OverlayQuad::inset_map(rect, view, false));
-        }
-        _ => {}
-    }
-    if let Some(menu) = overlay.and_then(MenuOverlay::view) {
-        quads.push(OverlayQuad::vector_overlay(ViewportRect::FULL, menu));
-    }
-}
-
-/// The live 3D view drawn over the hub's preview card.
-#[derive(Debug, Clone, Copy)]
-pub enum HubPreviewView<'a> {
-    /// The hangar's turntable (an `Indicate`-style sRGB panel).
-    Hangar(&'a wgpu::TextureView),
-    /// The airport globe (a `maplibre` map texture).
-    Globe(&'a wgpu::TextureView),
-}
-
-/// The preview view of `tab`: the hangar's or the globe's last frame.
-#[must_use]
-pub fn hub_preview_view<'a>(
-    tab: HubTab,
-    hangar: Option<&'a HangarRig>,
-    maps: Option<&'a crate::map_rig::MapLibreRig>,
-) -> Option<HubPreviewView<'a>> {
-    match tab {
-        HubTab::World => maps
-            .and_then(crate::map_rig::MapLibreRig::globe_view)
-            .map(HubPreviewView::Globe),
-        _ => hangar.and_then(HangarRig::view).map(HubPreviewView::Hangar),
     }
 }

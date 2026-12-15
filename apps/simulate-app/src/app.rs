@@ -9,16 +9,14 @@ use sim_scenario::{ScenarioWorld, WorldScene};
 use tracing::{error, info};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
+use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::window::{Window, WindowId};
 
 use crate::camera_view::LookOffset;
-use crate::cockpit_rig::CockpitRig;
+use crate::cockpit_rig::{CockpitRig, SensorRenderPolicy};
 use crate::controls::ControlScheme;
 use crate::error::AppSimError;
-use crate::esc_menu::{
-    EscMenu, HubCatalog, HubTab, MenuOverlay, menu_input_for_code, menu_input_for_key,
-};
+use crate::esc_menu::{EscMenu, HubCatalog, HubTab, MenuOverlay, menu_input_for_code};
 use crate::flight::Flight;
 use crate::gamepad::Gamepads;
 use crate::hangar::HangarRig;
@@ -34,6 +32,7 @@ pub(crate) mod cadence;
 mod efb_input;
 mod frame;
 mod hub;
+mod occlusion;
 pub(crate) mod page_panels;
 #[cfg(not(target_arch = "wasm32"))]
 mod panel_bridge;
@@ -42,6 +41,7 @@ pub(crate) mod surface_scale;
 mod touch;
 #[cfg(any(target_arch = "wasm32", test))]
 mod touch_dispatch;
+mod warmup;
 
 #[cfg(test)]
 pub use hub::TAKEOVER_HINT;
@@ -58,6 +58,9 @@ const TITLE_INTERVAL_S: f64 = 0.25;
 pub enum AppEvent {
     /// GPU setup finished (or failed).
     RendererReady(Box<Result<GpuReady, sim_render::RenderError>>),
+    /// Asynchronous browser clipboard paste for the BYOK Google 3D Tiles key field.
+    #[cfg(target_arch = "wasm32")]
+    ClipboardPaste(sim_maplibre::SecretString),
 }
 
 /// The application: window, shared-GPU renderer, composite cockpit rig, `Esc` menu, sky,
@@ -105,11 +108,17 @@ pub struct FlightApp {
     /// A browser draws at most every 60 Hz refresh.
     #[cfg(target_arch = "wasm32")]
     cadence: cadence::FrameCadence,
+    warmup: warmup::SceneryWarmup,
+    google_3dtiles_key: Option<sim_maplibre::SecretString>,
 }
 
 impl FlightApp {
     /// Initialises the flight simulation and input bindings before the GPU surface is created;
     /// `host` is where the app is shown.
+    #[cfg_attr(
+        not(target_arch = "wasm32"),
+        allow(dead_code, reason = "native constructs via new_with_startup_weather")
+    )]
     pub fn new(proxy: EventLoopProxy<AppEvent>, host: platform::Host) -> Result<Self, AppSimError> {
         Self::with_flight(proxy, host, Flight::new()?)
     }
@@ -132,19 +141,22 @@ impl FlightApp {
     ) -> Result<Self, AppSimError> {
         let mut mapper = InputMapper::new(ProfileLibrary::default());
         let vehicle = flight.preferred_vehicle();
-        mapper.set(Control::Throttle, trim_throttle(vehicle, false));
+        mapper.set(
+            Control::Throttle,
+            trim_throttle(vehicle, flight.spawned_on_ground()),
+        );
         let mut controls = ControlScheme::new(vehicle_class(vehicle));
         controls.sync_live(mapper.controls());
         let mut catalog = HubCatalog::with_global_airports();
         catalog.seed_ad_hoc_presets(flight.world_surface());
         catalog.sync_external_vehicles(flight.liveries().externals());
         let mut esc_menu = EscMenu::default();
-        if let Some((kdov, _)) = sim_scenery::AirportDatabase::builtin().by_code("KDOV")
+        if let Some((kdov, _)) = sim_scenery::builtin_airport_database().by_code("KDOV")
             && let Some(idx) = catalog.index_of_airport(kdov)
         {
             esc_menu.select_aerodrome(idx);
         }
-        Ok(Self {
+        let mut app = Self {
             proxy,
             window: None,
             renderer: None,
@@ -184,7 +196,14 @@ impl FlightApp {
             panel_bridge: panel_bridge::AppPanelBridge::from_cli_if_enabled(),
             #[cfg(target_arch = "wasm32")]
             cadence: cadence::FrameCadence::default(),
-        })
+            warmup: warmup::SceneryWarmup::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            google_3dtiles_key: platform::google_3dtiles_key_from_env(),
+            #[cfg(target_arch = "wasm32")]
+            google_3dtiles_key: None,
+        };
+        app.apply_launch_options()?;
+        Ok(app)
     }
 
     /// Whether the app stopped because of an error.
@@ -201,6 +220,19 @@ impl FlightApp {
         event_loop.exit();
     }
 
+    // Read queued HID events as close to the flight step as possible.
+    // Background and menu loops may have no display refresh to poll from.
+    fn poll_gamepads(&mut self, event_loop: &ActiveEventLoop) {
+        let menu_inputs = self.gamepads.poll(
+            &mut self.controls,
+            &mut self.mapper,
+            self.esc_menu.is_open(),
+        );
+        for input in menu_inputs {
+            self.handle_menu_input(event_loop, input);
+        }
+    }
+
     fn surface_size(&self) -> [u32; 2] {
         self.renderer
             .as_ref()
@@ -212,7 +244,9 @@ impl FlightApp {
             mut renderer,
             hud_pass,
             menu_pass,
+            handheld,
         } = gpu;
+        self.handheld = handheld;
         let scale_factor = self.window.as_ref().map_or(1.0, |w| w.scale_factor());
         if let Some(window) = &self.window {
             let size = window.inner_size();
@@ -233,7 +267,12 @@ impl FlightApp {
             self.flight.world_surface().clone(),
             page_view,
         ) {
-            Ok(rig) => {
+            Ok(mut rig) => {
+                if !page_view {
+                    rig.set_sensor_render_policy(SensorRenderPolicy::OnDemand {
+                        optical_consumer: false,
+                    });
+                }
                 let code = rig
                     .supervisor()
                     .effective_aerodrome(self.flight.profile())
@@ -246,7 +285,6 @@ impl FlightApp {
                     info!(tier = maps.tier().words(), "the maps' device tier");
                     self.host
                         .diagnostics(&maps.tier().line(), &maps.tier().words());
-                    self.handheld |= maps.tier().tier == sim_maplibre::CockpitDeviceTier::Handheld;
                 }
                 self.hangar = (!page_view && !self.handheld)
                     .then(|| {
@@ -269,6 +307,7 @@ impl FlightApp {
                 self.sync_efb_route_to_rig();
                 self.apply_vehicle_overlays();
                 self.sync_hub_layout();
+                self.apply_google_3dtiles_to_cockpit();
                 self.menu_overlay = Some(MenuOverlay::new(menu_pass));
                 #[cfg(target_arch = "wasm32")]
                 self.mount_mobile_touch_cockpit(page_view);
@@ -304,8 +343,7 @@ impl FlightApp {
         if !open && self.efb_key_input(event) {
             return;
         }
-        if let Some(input) = menu_input_for_key(event, open, self.hub.shift) {
-            self.handle_menu_input(event_loop, input);
+        if self.dispatch_menu_key(event_loop, event) {
             return;
         }
         if open {
@@ -367,6 +405,8 @@ impl ApplicationHandler<AppEvent> for FlightApp {
                 Ok(gpu) => self.gpu_ready(event_loop, gpu),
                 Err(err) => self.fail(event_loop, "GPU setup failed", &err),
             },
+            #[cfg(target_arch = "wasm32")]
+            AppEvent::ClipboardPaste(secret) => self.apply_pasted_google_key(secret),
         }
     }
 
@@ -384,6 +424,7 @@ impl ApplicationHandler<AppEvent> for FlightApp {
             WindowEvent::ModifiersChanged(modifiers) => {
                 self.hub.shift = modifiers.state().shift_key();
                 self.hub.command = modifiers.state().super_key();
+                self.hub.control = modifiers.state().control_key();
             }
             WindowEvent::CursorMoved { position, .. } => {
                 let mapped = self.window_pos_to_surface([position.x, position.y]);
@@ -411,74 +452,13 @@ impl ApplicationHandler<AppEvent> for FlightApp {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        let menu_inputs = self.gamepads.poll(
-            &mut self.controls,
-            &mut self.mapper,
-            self.esc_menu.is_open(),
-        );
-        for input in menu_inputs {
-            self.handle_menu_input(event_loop, input);
+        if self.occluded || self.window.is_none() || self.esc_menu.is_open() {
+            self.poll_gamepads(event_loop);
         }
         self.pace_after_events(event_loop);
     }
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
         telemetry::log_pacing_summary(&self.flight);
-    }
-}
-
-impl FlightApp {
-    fn set_occluded(&mut self, occluded: bool) {
-        if self.occluded == occluded {
-            return;
-        }
-        self.occluded = occluded;
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.next_occluded_tick = None;
-        }
-        info!(occluded, "window occlusion changed");
-        if !occluded {
-            self.flight.note_wall_break();
-            if let Some(window) = &self.window {
-                window.request_redraw();
-            }
-        }
-    }
-
-    /// Drives the window's frame loop: full display-link VSync while visible, or a gentle
-    /// offscreen-only pulse while occluded so unpaused flight and in-flight map tiles stay
-    /// resident in VRAM without touching `surface.get_current_texture()`.
-    fn pace_after_events(&mut self, event_loop: &ActiveEventLoop) {
-        // A page's map is on screen of its own and keeps the frame loop going.
-        if !self.occluded || self.page_map.is_some() {
-            event_loop.set_control_flow(ControlFlow::Wait);
-            if let Some(window) = &self.window {
-                window.request_redraw();
-            }
-            return;
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let sim_running = self.view_and_time_scale().1 != sim_scenario::SimTimeScale::Paused;
-            let maps_streaming = self
-                .cockpit_rig
-                .as_ref()
-                .and_then(CockpitRig::maps)
-                .is_some_and(crate::map_rig::MapLibreRig::needs_redraw);
-            let active = sim_running || maps_streaming;
-            let interval = std::time::Duration::from_millis(if active { 50 } else { 250 });
-            let now = std::time::Instant::now();
-            if active && self.next_occluded_tick.is_none_or(|due| now >= due) {
-                self.redraw(event_loop);
-            }
-            let next = std::time::Instant::now() + interval;
-            self.next_occluded_tick = Some(next);
-            event_loop.set_control_flow(ControlFlow::WaitUntil(next));
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            event_loop.set_control_flow(ControlFlow::Wait);
-        }
     }
 }

@@ -3,10 +3,10 @@ use sim_pack::{builtin_c172p_package, builtin_c172s_package, builtin_p38g_packag
 use super::StructuralDatum;
 use crate::UsdAircraftAsset;
 
-/// How far any C172 landmark may sit from its POH station, fitted on the bare-gear tail
-/// airframes the ownship draws. Its gear agrees with itself; its propeller disc stands
-/// about 2 in forward of the gear against the POH; a worse mesh shows here.
-const C172_RESIDUAL_BOUND_IN: f64 = 4.0;
+/// The P model retains the generic propeller and gear positions. On the S
+/// model the wing leading edge anchors all three POH axle and disc stations.
+const C172P_RESIDUAL_BOUND_IN: f64 = 4.0;
+const C172S_RESIDUAL_BOUND_IN: f64 = 0.001;
 
 fn fit_c172s() -> StructuralDatum {
     let package = builtin_c172s_package().unwrap();
@@ -26,7 +26,11 @@ fn fit_c172p() -> StructuralDatum {
 
 #[test]
 fn the_c172_is_placed_by_its_poh_landmarks_within_bounds() {
-    for (label, datum) in [("C172S", fit_c172s()), ("C172P", fit_c172p())] {
+    let s_origin = 78.8787 + 25.90 + 0.44942 / 0.0254;
+    for (label, datum, target_x, tolerance) in [
+        ("C172S", fit_c172s(), s_origin, C172S_RESIDUAL_BOUND_IN),
+        ("C172P", fit_c172p(), 122.25, C172P_RESIDUAL_BOUND_IN),
+    ] {
         let residuals = datum.residuals_aft_in();
         assert_eq!(residuals.len(), 4);
         let report: Vec<String> = residuals
@@ -40,15 +44,13 @@ fn the_c172_is_placed_by_its_poh_landmarks_within_bounds() {
             "C172 structural datum"
         );
         assert!(
-            residuals
-                .iter()
-                .all(|(_, aft)| aft.abs() < C172_RESIDUAL_BOUND_IN),
+            residuals.iter().all(|(_, aft)| aft.abs() < tolerance),
             "{label} landmarks off their POH stations: {report:?}"
         );
         assert!(residuals.iter().map(|(_, aft)| aft).sum::<f64>().abs() < 1e-9);
         let origin = datum.origin_in();
         assert!(
-            (origin.x - 122.25).abs() < 0.05,
+            (origin.x - target_x).abs() < 0.05,
             "{label}: {origin} {report:?}"
         );
         assert!(

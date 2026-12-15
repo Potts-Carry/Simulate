@@ -33,6 +33,7 @@ impl FlightApp {
         self.after_spawn();
         self.invalidate_chart();
         self.follow_supervisor_airport();
+        self.arm_scenery_warmup();
     }
 
     /// Points the EFB back at the supervisor's active aerodrome.
@@ -99,6 +100,7 @@ impl FlightApp {
             return;
         }
         self.after_spawn();
+        self.arm_scenery_warmup();
         info!(
             airport = diag.id.code(),
             name = diag.name,
@@ -161,24 +163,76 @@ impl FlightApp {
             CockpitAction::CycleViewport
             | CockpitAction::CycleVirtualCamera
             | CockpitAction::ToggleInstruments
+            | CockpitAction::TogglePfd
+            | CockpitAction::ToggleHsi
+            | CockpitAction::ToggleCockpitInterior
             | CockpitAction::ToggleHud
             | CockpitAction::TogglePause
             | CockpitAction::CycleWarp => self.handle_view_action(action),
-            CockpitAction::HeadingBugLeft
+            CockpitAction::Radio(_)
+            | CockpitAction::HeadingBugLeft
             | CockpitAction::HeadingBugRight
             | CockpitAction::SyncHeadingBug
             | CockpitAction::BaroDown
             | CockpitAction::BaroUp
             | CockpitAction::BaroStd => self.handle_dial_action(action),
+            CockpitAction::CycleWeatherPreset => {
+                let preset = self.flight.cycle_weather_preset(Step::Next);
+                info!(?preset, "cycled weather preset");
+            }
+            CockpitAction::SyncBaroQnh => {
+                let qnh_hpa = self.flight.sync_baro_qnh();
+                if let Some(rig) = self.cockpit_rig.as_mut() {
+                    rig.set_baro_hpa(&mut self.flight, qnh_hpa);
+                }
+                info!(qnh_hpa, "synced baro altimeter to ambient QNH");
+            }
+            CockpitAction::ToggleAntiIce
+            | CockpitAction::ToggleAutopilot
+            | CockpitAction::KeyCom1Ptt => {
+                self.handle_utility_toggle(event_loop, action);
+            }
         }
         if matches!(
             action,
             CockpitAction::ToggleInstruments
+                | CockpitAction::TogglePfd
+                | CockpitAction::ToggleHsi
                 | CockpitAction::ToggleHud
                 | CockpitAction::CycleAvionicsPreset
         ) {
             self.sync_hub_layout();
         }
+    }
+
+    fn handle_utility_toggle(&mut self, event_loop: &ActiveEventLoop, action: CockpitAction) {
+        if action == CockpitAction::KeyCom1Ptt {
+            if let Some(rig) = self.cockpit_rig.as_mut() {
+                let outcome = rig.key_com1_ptt(self.flight.now(), self.flight.profile());
+                info!(
+                    ?outcome,
+                    com1_khz = rig.airport_lighting().com1_khz(),
+                    "COM1 PTT clicked"
+                );
+            }
+            return;
+        }
+        if action == CockpitAction::ToggleAutopilot {
+            if self.flight.profile().is_some() {
+                self.take_manual_control(event_loop);
+            }
+            self.efb_command(EfbCommand::Plan(
+                crate::efb_plan::EfbPlanAction::ToggleAutopilot,
+            ));
+            return;
+        }
+        let c = self.flight.toggle_all_anti_ice();
+        info!(
+            pitot = c.pitot_heat,
+            carb = c.carb_heat,
+            deice = c.airframe_deice,
+            "toggled anti-ice systems"
+        );
     }
 
     /// Mirrors the cockpit's instrument fit into the hub after a hotkey changed it.
@@ -198,7 +252,9 @@ impl FlightApp {
         };
         match action {
             CockpitAction::CycleViewport => {
+                let prev = rig.supervisor().viewport_mode();
                 let mode = rig.supervisor_mut().cycle_viewport_mode();
+                rig.on_viewport_mode_changed(prev, mode);
                 self.look.reset();
                 self.touch.clear_manual_look();
                 rig.invalidate_chart();
@@ -215,6 +271,18 @@ impl FlightApp {
             CockpitAction::ToggleInstruments => {
                 let visible = rig.toggle_instruments();
                 info!(visible, "toggled glass-cockpit instrument dock");
+            }
+            CockpitAction::TogglePfd => {
+                let visible = rig.toggle_pfd();
+                info!(visible, "toggled docked PFD panel");
+            }
+            CockpitAction::ToggleHsi => {
+                let visible = rig.toggle_hsi();
+                info!(visible, "toggled docked HSI panel");
+            }
+            CockpitAction::ToggleCockpitInterior => {
+                let visible = rig.toggle_cockpit_interior();
+                info!(visible, "toggled 3D cockpit airframe visibility");
             }
             CockpitAction::ToggleHud => {
                 let visible = rig.toggle_conformal_hud();
@@ -243,6 +311,7 @@ impl FlightApp {
             return;
         };
         match action {
+            CockpitAction::Radio(command) => rig.radio_command(command),
             CockpitAction::HeadingBugLeft => {
                 rig.adjust_heading_bug(&self.flight, -5.0);
             }

@@ -96,3 +96,154 @@ fn f32_raster_storage_preserves_every_terrarium_step_bit_exact() {
         assert_eq!(tile.texel(idx as u32, 0), Some(decode_terrarium(*px)));
     }
 }
+
+#[test]
+fn sanitize_nodata_inpaints_kjfk_corner_void_and_fringe() {
+    let side = 16_u32;
+    let mut heights = Vec::with_capacity((side * side) as usize);
+    for y in 0..side {
+        for x in 0..side {
+            let valid = (x as f64 + y as f64) * 0.4;
+            let h = if x <= 1 && y <= 1 {
+                -32_768.0
+            } else if x <= 2 && y <= 2 {
+                -18_000.0
+            } else if (x == 3 && y <= 3) || (y == 3 && x <= 3) {
+                if (x + y) % 2 == 0 { -1_200.0 } else { -120.0 }
+            } else {
+                valid
+            };
+            heights.push(h);
+        }
+    }
+    let mut tile = TerrariumTile::from_heights(side, side, heights).unwrap();
+    let replaced = tile.sanitize_nodata(15);
+    assert!(
+        replaced >= 16,
+        "expected void + fringe replacement, got {replaced}"
+    );
+    for y in 0..side {
+        for x in 0..side {
+            let h = tile.texel(x, y).unwrap();
+            assert!(
+                (0.0..=12.0).contains(&h),
+                "texel ({x}, {y}) stayed out of coastal range: {h}"
+            );
+        }
+    }
+}
+
+#[test]
+fn sanitize_nodata_preserves_smooth_deep_ocean_bathymetry() {
+    let side = 16_u32;
+    for (zoom, step_y) in [(8_u8, 180.0), (11_u8, 80.0)] {
+        let mut heights = Vec::with_capacity((side * side) as usize);
+        for y in 0..side {
+            for x in 0..side {
+                heights.push(-50.0 - (y as f64) * step_y - (x as f64) * 15.0);
+            }
+        }
+        let original = TerrariumTile::from_heights(side, side, heights).unwrap();
+        let mut tile = original.clone();
+        assert_eq!(tile.sanitize_nodata(zoom), 0, "zoom={zoom}");
+        assert_eq!(tile, original, "zoom={zoom}");
+    }
+}
+
+#[test]
+fn sanitize_nodata_preserves_dead_sea_and_everest() {
+    let mut dead_sea =
+        TerrariumTile::from_heights(4, 1, vec![-430.0, -350.0, -270.0, -190.0]).unwrap();
+    assert_eq!(dead_sea.sanitize_nodata(13), 0);
+    assert_eq!(dead_sea.texel(0, 0), Some(-430.0));
+
+    let mut peak = TerrariumTile::from_heights(3, 1, vec![0.0, 8_849.0, 12_000.0]).unwrap();
+    assert_eq!(peak.sanitize_nodata(13), 1);
+    assert_eq!(peak.texel(0, 0), Some(0.0));
+    assert_eq!(peak.texel(1, 0), Some(8_849.0));
+    assert_eq!(peak.texel(2, 0), Some(8_849.0));
+}
+
+#[test]
+fn render_drape_preserves_disconnected_depressions() -> Result<(), crate::SceneryError> {
+    let mut tile = TerrariumTile::from_heights(
+        4,
+        2,
+        vec![-800.0, -120.0, 3.0, -425.0, -10.0, -2.0, 4.0, -4.0],
+    )?;
+    assert!(tile.drape_ocean_surface(None, 30.0));
+    assert_eq!(tile.texel(0, 0), Some(0.0));
+    assert_eq!(tile.texel(1, 1), Some(0.0));
+    assert_eq!(tile.texel(2, 0), Some(3.0));
+    assert_eq!(tile.texel(3, 0), Some(-425.0));
+    assert_eq!(tile.texel(3, 1), Some(-4.0));
+    assert!(!tile.drape_ocean_surface(None, 30.0));
+    Ok(())
+}
+
+#[test]
+fn ocean_mask_removes_shoal_spikes_and_preserves_inland_relief() -> Result<(), crate::SceneryError>
+{
+    let mut tile = TerrariumTile::from_heights(
+        10,
+        1,
+        vec![
+            64.0, -500.0, 72.0, 4.0, 26.0, 35.0, 40.0, 51.0, 233.0, 250.0,
+        ],
+    )?;
+    let mask = [
+        true, true, false, false, false, false, false, false, false, false,
+    ];
+    assert!(tile.drape_ocean_surface(Some(&mask), 10.0));
+    assert_eq!(tile.texel(0, 0), Some(0.0));
+    assert_eq!(tile.texel(1, 0), Some(0.0));
+    assert!(tile.texel(2, 0).is_some_and(|h| h > 2.0 && h < 3.0));
+    assert_eq!(tile.texel(3, 0), Some(4.0));
+    assert_eq!(tile.texel(9, 0), Some(250.0));
+    Ok(())
+}
+
+#[test]
+fn submerged_shore_fill_stops_at_the_first_ridge() -> Result<(), crate::SceneryError> {
+    let mut tile = TerrariumTile::from_heights(5, 1, vec![-12.0, -71.0, -12.0, 2.0, -3.0])?;
+    let mask = [true, false, false, false, false];
+    assert!(tile.drape_ocean_surface(Some(&mask), 10.0));
+    assert_eq!(tile.texel(1, 0), Some(0.0));
+    assert_eq!(tile.texel(2, 0), Some(0.0));
+    assert_eq!(tile.texel(3, 0), Some(2.0));
+    assert_eq!(tile.texel(4, 0), Some(-3.0));
+    Ok(())
+}
+
+#[test]
+fn removes_paired_coastal_overshoot_but_keeps_cliffs_and_isolated_high_ground()
+-> Result<(), SceneryError> {
+    // A 5 x 5 window from Delaware Bay at z10 has a 550 m step on a
+    // low-lying spit. Inpaint the paired peaks from their surroundings.
+    let coast = [
+        [2.0, 1.0, 0.0, 6.0, 11.0],
+        [-13.0, -12.0, 189.0, -137.0, 1.0],
+        [-23.0, -21.0, 317.0, -234.0, 1.0],
+        [-15.0, -14.0, 218.0, -162.0, 1.0],
+        [0.0, 0.0, 29.0, -21.0, -95.0],
+    ];
+    let mut heights = vec![1.0; 9 * 9];
+    for (row, line) in heights.as_chunks_mut::<9>().0.iter_mut().skip(2).zip(coast) {
+        for (z, value) in row.iter_mut().skip(2).zip(line) {
+            *z = value;
+        }
+    }
+    let mut tile = TerrariumTile::from_heights(9, 9, heights)?;
+    assert_eq!(tile.sanitize_nodata(10), 7);
+    assert!(tile.heights_m.iter().all(|z| z.abs() < 30.0));
+    assert_eq!(tile.sanitize_nodata(10), 0);
+
+    let cliff = (0..81).map(|j| if j % 9 <= 4 { 317.0 } else { -234.0 });
+    let summit = (0..81).map(|j| if j == 40 { 317.0 } else { 1.0 });
+    for surface in [cliff.collect(), summit.collect()] {
+        let mut tile = TerrariumTile::from_heights(9, 9, surface)?;
+        assert_eq!(tile.sanitize_nodata(10), 0);
+        assert_eq!(tile.texel(4, 4), Some(317.0));
+    }
+    Ok(())
+}

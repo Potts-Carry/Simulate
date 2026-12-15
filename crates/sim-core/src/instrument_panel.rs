@@ -24,6 +24,8 @@ const CARDS: usize = NEEDLE_SLOTS * CARDS_PER_SLOT;
 /// their position in digits, and each slot its failure flag.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct InstrumentNeedles {
+    /// Independent flight instruments and radio guidance, shared by all mounted heads.
+    pub analog: crate::analog::Panel,
     angle_rad: [f32; CHANNELS],
     /// One bit per channel whose pointer is not drawn.
     hidden: u128,
@@ -46,6 +48,7 @@ const _: () = assert!(CARDS <= u64::BITS as usize);
 impl Default for InstrumentNeedles {
     fn default() -> Self {
         Self {
+            analog: crate::analog::Panel::default(),
             angle_rad: [0.0; CHANNELS],
             hidden: 0,
             wheels: [0.0; WHEELS],

@@ -35,7 +35,7 @@ pub use calibration::{
     TakeoffResult, apply_design_trade, build_ace_feedback_report, default_design_trades,
     default_manual_mission_profiles, estimate_design_performance, evaluate_mission_profile,
     evaluate_package, evaluate_package_against, identify_package_sensitivities,
-    run_design_trade_study, write_syspack_with_manual_assets,
+    run_design_trade_study, write_design_performance_vtp, write_syspack_with_manual_assets,
 };
 pub use envelope::{AIRSPEED_ENVELOPE_ASSET, AirspeedEnvelope, ResolvedAirspeedEnvelope};
 pub use error::PackError;
@@ -60,8 +60,9 @@ pub use pec::{
 pub use syspack::DirectoryPackageSource;
 pub use syspack::{
     AssetDigest, ComponentRecord, ControlsSpec, DeviceKindSpec, DynamicsSpec,
-    INITIAL_COMPONENT_TEMPERATURE_K, MANIFEST_FILE, MemoryPackageSource, MountedDeviceSpec,
-    PackageSource, SCHEMA_VERSION, SyspackError, SyspackManifest, SystemKind, VerifiedSyspack,
+    INITIAL_COMPONENT_TEMPERATURE_K, InstrumentPackDocument, MANIFEST_FILE, MemoryPackageSource,
+    MountedDeviceSpec, PackageSource, SCHEMA_VERSION, SyspackError, SyspackManifest, SystemKind,
+    VerifiedSyspack,
 };
 pub use typefaces::{BUILTIN_TYPEFACES, builtin_typeface_source, resolve_typefaces};
 pub use variants::{

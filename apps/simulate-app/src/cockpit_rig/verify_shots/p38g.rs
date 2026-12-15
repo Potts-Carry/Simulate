@@ -202,9 +202,12 @@ fn draw_chase_orbit_lit(
         &h.gpu.device,
         &h.gpu.queue,
         OverlayContent::FlightChrome {
+            performance: None,
             banner: None,
             efb: chrome.as_ref(),
             space: None,
+            attribution: None,
+            loading: None,
         },
         SHOT_SIZE,
     )?;

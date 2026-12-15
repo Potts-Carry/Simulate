@@ -6,8 +6,8 @@
   "kind": "InstrumentPack",
   "assets": {
     "instruments.json": {
-      "sha256": "e77f7cc2d70568424131c2f26f684962a018515f29c6b4db701b06cbb36f7813",
-      "size_bytes": 4795
+      "sha256": "4d1c16222d813c6ec334c9ec084666a7ae39105d54f43f9f1389894f04fee21d",
+      "size_bytes": 15534
     }
   },
   "components": [

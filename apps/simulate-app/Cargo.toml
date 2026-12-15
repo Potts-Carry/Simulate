@@ -27,8 +27,9 @@ sim-analysis = { workspace = true }
 sim-atmosphere = { workspace = true }
 sim-aviate = { workspace = true }
 sim-bodies = { workspace = true }
+flightdeck-link = { workspace = true }
+flightdeck-map = { workspace = true }
 sim-core = { workspace = true }
-sim-flightdeck = { workspace = true }
 sim-geo = { workspace = true }
 sim-spacetime = { workspace = true }
 sim-universe = { workspace = true }
@@ -43,6 +44,7 @@ sim-raketa = { workspace = true }
 sim-render = { workspace = true }
 sim-scenario = { workspace = true, default-features = true }
 sim-scenery = { workspace = true }
+sim-weather = { workspace = true }
 serde_json = { workspace = true }
 syspack = { workspace = true }
 thiserror = { workspace = true }
@@ -57,10 +59,19 @@ world-core = { workspace = true }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 image = { workspace = true }
 pollster = { workspace = true }
+reqwest = { workspace = true, features = ["rustls-tls"] }
+tokio = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+wgpu = { workspace = true, features = ["noop"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSObject", "NSProcessInfo", "NSString"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 console_error_panic_hook = { workspace = true }
 js-sys = { workspace = true }
+reqwest = { workspace = true }
 navigate-data = { workspace = true }
 sim-link-host = { workspace = true }
 sim-navdata = { workspace = true }
@@ -70,7 +81,10 @@ wasm-bindgen = { workspace = true }
 web-sys = { workspace = true, features = [
     "AddEventListenerOptions",
     "CanvasRenderingContext2d",
+    "Clipboard",
+    "ClipboardEvent",
     "CssStyleDeclaration",
+    "DataTransfer",
     "DeviceOrientationEvent",
     "Document",
     "DomRect",

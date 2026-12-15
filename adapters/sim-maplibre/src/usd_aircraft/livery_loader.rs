@@ -34,7 +34,7 @@ impl UsdAircraftAsset {
             });
         };
         let layers = collect_usd_layers(pack);
-        Self::from_usd_layers_owned(root, layers)
+        Self::compose_layers(root, layers, pack.instrument_pack())
     }
 
     /// Composes an [`sim_pack::ExternalLiveryBundle`] (either pre-projected `.usda` text or a
@@ -66,7 +66,7 @@ impl UsdAircraftAsset {
         }
         layers.push((livery_file, AssetBuffer::from(livery_usda.into_bytes())));
         layers.push((root_file.clone(), AssetBuffer::from(root_usda.into_bytes())));
-        Self::from_usd_layers_owned(&root_file, layers)
+        Self::compose_layers(&root_file, layers, pack.instrument_pack())
     }
 
     /// Composes either a built-in or runtime-imported livery `livery_id` on `variant`.

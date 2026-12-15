@@ -26,6 +26,7 @@ use crate::{
 };
 
 mod negative_cache;
+mod ocean;
 #[cfg(test)]
 mod tests;
 
@@ -50,6 +51,7 @@ pub struct HybridTileLoader {
     platform: PlatformClient,
     missing: Arc<Mutex<NegativeTileCache>>,
     live_dem: Option<LiveDemBridge>,
+    ocean: Option<ocean::Surface>,
     runway_datum: Option<RunwayDatum>,
     charts: ChartAssetStore,
 }
@@ -69,6 +71,7 @@ impl HybridTileLoader {
             platform: http_client::ReqwestHttpClient::new(cache_dir),
             missing: new_negative_cache(),
             live_dem: None,
+            ocean: None,
             runway_datum: None,
             charts: ChartAssetStore::new(),
         }
@@ -83,13 +86,14 @@ impl HybridTileLoader {
             platform: http_client::web_http_client(),
             missing: new_negative_cache(),
             live_dem: None,
+            ocean: None,
             runway_datum: None,
             charts: ChartAssetStore::new(),
         }
     }
 
-    /// Also queues every remote Terrarium tile it fetches on `bridge`, so the
-    /// simulation's ground matches the terrain the maps draw.
+    /// Queue every sanitized remote Terrarium tile on `bridge` before moving
+    /// surface imagery from the sea floor to sea level for rendering.
     #[must_use]
     pub fn with_live_dem_bridge(mut self, bridge: LiveDemBridge) -> Self {
         self.live_dem = Some(bridge);
@@ -179,7 +183,8 @@ impl HybridTileLoader {
                 })
                 .await;
                 match fetched.map(|bytes| TerrariumTile::from_png_bytes(&bytes)) {
-                    Ok(Ok(dem)) => {
+                    Ok(Ok(mut dem)) => {
+                        let _ = dem.sanitize_nodata(PROFILE_ZOOM);
                         terrain.insert(profile_tile, dem);
                     }
                     Ok(Err(error)) => {
@@ -197,29 +202,63 @@ impl HybridTileLoader {
         }
     }
 
-    /// `bytes` with the runway datum laid in, when they are a Terrarium tile it reaches.
-    fn stamp_terrarium(&self, url: &str, bytes: Vec<u8>) -> Vec<u8> {
-        let (Some(datum), Some(tile)) = (&self.runway_datum, terrarium_tile_id(url)) else {
+    /// Forward the measured ground before lifting connected seabed onto the
+    /// sea surface for the drape. Keep the published PNG when nothing changes.
+    async fn process_terrarium(&self, url: &str, bytes: Vec<u8>) -> Vec<u8> {
+        let Some(tile) = terrarium_tile_id(url) else {
             return bytes;
         };
-        if !datum.touches_tile(tile) {
-            return bytes;
-        }
         let mut dem = match TerrariumTile::from_png_bytes(&bytes) {
             Ok(dem) => dem,
             Err(error) => {
-                tracing::warn!(url, %error, "Terrarium tile served without the runway datum");
+                tracing::warn!(url, %error, "Terrarium tile unreadable");
                 return bytes;
             }
         };
-        if !datum.stamp_terrarium(tile, &mut dem) {
-            return bytes;
+        let sanitized = dem.sanitize_nodata(tile.zoom);
+        if sanitized > 0 {
+            tracing::debug!(
+                url,
+                zoom = tile.zoom,
+                sanitized,
+                "sanitized Terrarium DEM nodata voids"
+            );
         }
-        let rgba = terrarium_tile_to_rgba_image(&dem);
+        let stamped = self
+            .runway_datum
+            .as_ref()
+            .is_some_and(|datum| datum.touches_tile(tile) && datum.stamp_terrarium(tile, &mut dem));
+        let ground = if sanitized == 0 && !stamped {
+            bytes
+        } else {
+            Self::encode_dem(url, &dem, bytes)
+        };
+        self.forward_terrarium(url, &ground);
+        let ocean = self.ocean_pixels(tile, &dem).await;
+        let pixel_m = sim_scenery::tile_point_to_geodetic(tile, 0.5, 0.5).map_or(0.0, |p| {
+            40_075_016.7 * p.lat_rad.cos()
+                / (2.0_f64.powi(i32::from(tile.zoom)) * f64::from(dem.width()))
+        }) as f32;
+        let changed = match ocean {
+            Some(coast) => coast.apply(&mut dem, pixel_m),
+            None => dem.drape_ocean_surface(None, pixel_m),
+        };
+        if changed {
+            if stamped && let Some(datum) = &self.runway_datum {
+                let _stamped = datum.stamp_terrarium(tile, &mut dem);
+            }
+            Self::encode_dem(url, &dem, ground)
+        } else {
+            ground
+        }
+    }
+
+    fn encode_dem(url: &str, dem: &TerrariumTile, bytes: Vec<u8>) -> Vec<u8> {
+        let rgba = terrarium_tile_to_rgba_image(dem);
         match encode_rgba_png(rgba.width(), rgba.height(), rgba.as_raw()) {
-            Ok(stamped) => stamped,
+            Ok(encoded) => encoded,
             Err(error) => {
-                tracing::warn!(url, %error, "Terrarium tile served without the runway datum");
+                tracing::warn!(url, %error, "Terrarium tile re-encode failed");
                 bytes
             }
         }
@@ -277,12 +316,26 @@ impl HttpClient for HybridTileLoader {
             Some(catalog) => catalog.fetch(url).await,
             None if url.starts_with(CATALOG_PREFIX) => Err(SourceFetchError::not_found(url)),
             None => {
-                let fetched =
-                    fetch_negative_cached(&self.missing, url, || self.platform.fetch(url)).await?;
+                let fetched = fetch_negative_cached(&self.missing, url, || async {
+                    let bytes = self.platform.fetch(url).await?;
+                    // Esri returns a fixed JPEG with status 200 outside coverage.
+                    // Asking for a 404 instead breaks CORS. Recognise the same
+                    // bytes as the package importer, including disk-cache hits.
+                    let esri = sim_navdata::TileSource::ESRI_WORLD_IMAGERY;
+                    if let Some((prefix, _)) = esri.url_template.split_once("{z}")
+                        && url.starts_with(prefix)
+                        && esri.is_no_data(&bytes)
+                    {
+                        return Err(SourceFetchError::not_found(url));
+                    }
+                    Ok(bytes)
+                })
+                .await?;
                 self.resolve_runway_profiles(url).await;
-                let bytes = self.stamp_terrarium(url, fetched);
-                self.forward_terrarium(url, &bytes);
-                Ok(bytes)
+                if let Some(ocean) = &self.ocean {
+                    ocean.remember(url, &fetched);
+                }
+                Ok(self.process_terrarium(url, fetched).await)
             }
         }
     }

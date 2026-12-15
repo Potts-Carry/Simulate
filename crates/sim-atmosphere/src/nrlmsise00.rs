@@ -17,7 +17,7 @@ use world_thermosphere::{
 use crate::content::{feed_f64s, feed_kind};
 use crate::{
     AtmosphereContent, AtmosphereError, AtmosphereField, AtmosphereSample, VacuumAtmosphere,
-    geometric_to_geopotential_m,
+    WeatherState, geometric_to_geopotential_m,
 };
 
 #[cfg(test)]
@@ -198,6 +198,7 @@ impl AtmosphereField for Nrlmsise00Atmosphere {
             speed_of_sound_m_s: gas.sound_speed_m_s,
             wind_ned_m_s: DVec3::ZERO,
             composition: gas.composition,
+            weather: WeatherState::CLEAR,
         })
     }
 }
@@ -311,11 +312,7 @@ fn build_msis_input(
             ceiling_m: f64::INFINITY,
         });
     }
-    let geodetic = GeodeticPosition::wgs84(
-        position.lat_rad.to_degrees(),
-        position.lon_rad.to_degrees(),
-        position.height_m,
-    );
+    let geodetic: GeodeticPosition = (*position).into();
     let secs = utc.unix_seconds();
     if !secs.is_finite() {
         return Err(AtmosphereError::Thermosphere(

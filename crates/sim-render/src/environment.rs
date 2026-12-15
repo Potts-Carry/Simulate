@@ -13,6 +13,13 @@ use sim_geo::{BodyEllipsoid, LocalFrame};
 
 #[cfg(test)]
 mod tests;
+mod weather;
+
+pub use weather::{
+    CloudLayerHandle, CloudLayerRender, HurricaneVisual, MAX_RENDER_CLOUD_LAYERS,
+    MAX_RENDER_STORM_CELLS, RunwayLightingVisual, StormCellVisual, WeatherRenderFrame,
+    WindshieldEquipment, WindshieldOpticsFrame, WindshieldPropulsionLayout, WindshieldWiperMode,
+};
 
 /// Exo-atmospheric solar illuminance at one astronomical unit, lux.
 pub const SOLAR_ILLUMINANCE_1AU_LUX: f64 = 128_000.0;
@@ -133,11 +140,6 @@ impl Fog {
     };
 }
 
-/// Names a cloud layer held by the host's weather state, so every renderer
-/// draws the same clouds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct CloudLayerHandle(pub u32);
-
 /// Everything a renderer needs to light and fog one frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EnvironmentFrame {
@@ -153,6 +155,8 @@ pub struct EnvironmentFrame {
     pub fog: Fog,
     /// The cloud layer to draw, if any.
     pub cloud_layer: Option<CloudLayerHandle>,
+    /// GPU volumetric weather, precipitation, haze, and windshield visuals.
+    pub weather: WeatherRenderFrame,
     /// Scale from the frame's radiances to the display-linear values a
     /// renderer writes; `1.0` leaves them as given.
     pub exposure: f32,
@@ -169,6 +173,7 @@ impl EnvironmentFrame {
             atmosphere: Atmosphere::of_body(&body),
             fog: Fog::CLEAR,
             cloud_layer: None,
+            weather: WeatherRenderFrame::CLEAR,
             exposure: 1.0,
         }
     }
@@ -195,8 +200,14 @@ impl EnvironmentFrame {
             .daylight(self.sun_elevation_deg_at(position_fixed));
         let height_m = self.body.fixed_to_geodetic(position_fixed).height_m;
         let overhead = atmosphere.column_above(height_m) as f32;
-        let scale = daylight * self.sun.visible_fraction.clamp(0.0, 1.0) * overhead * self.exposure;
-        atmosphere.day_sky_linear_rgb.map(|c| c * scale)
+        let overcast = 1.0 - 0.55 * self.weather.overcast_ambient_dim.clamp(0.0, 1.0);
+        let flash = 0.35 * self.weather.lightning_flash.clamp(0.0, 1.0) * self.exposure;
+        let scale = daylight
+            * self.sun.visible_fraction.clamp(0.0, 1.0)
+            * overhead
+            * overcast
+            * self.exposure;
+        atmosphere.day_sky_linear_rgb.map(|c| c * scale + flash)
     }
 
     /// The fog colour after exposure, linear RGB.

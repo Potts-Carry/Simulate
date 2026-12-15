@@ -1,0 +1,151 @@
+//! Per-slot cached depth/backdrop bindings and rain texture allocation for `weather_pass::gpu`.
+
+use std::num::NonZeroU64;
+
+use super::pipelines::{bind_texture, bind_texture_pair, create_rain_map_texture};
+use super::{CachedBackdrop, CachedDepthBind, SlotWeatherGpu, WorldDepthMode};
+use crate::weather_pass::{
+    rain_sim::WindshieldRainSim, runway_lights::GpuRunwayLight, uniform::WEATHER_UNIFORM_BYTES,
+};
+
+const INITIAL_LIGHT_CAPACITY: usize = 256;
+
+pub(super) fn create_light_instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
+    let bytes = capacity
+        .max(1)
+        .saturating_mul(std::mem::size_of::<GpuRunwayLight>()) as u64;
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("weather runway light instances"),
+        size: bytes,
+        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
+}
+
+/// Bind the attachment actually owned by this view and sample count.
+pub(super) fn create_depth_bind(
+    device: &wgpu::Device,
+    dtex: &wgpu::Texture,
+    single_layout: &wgpu::BindGroupLayout,
+    msaa_layout: &wgpu::BindGroupLayout,
+) -> Option<CachedDepthBind> {
+    if !dtex.usage().contains(wgpu::TextureUsages::TEXTURE_BINDING) {
+        return None;
+    }
+    let samples = dtex.sample_count();
+    let mode = if samples > 1 {
+        WorldDepthMode::MultiSample
+    } else {
+        WorldDepthMode::SingleSample
+    };
+    let layout = if samples > 1 {
+        msaa_layout
+    } else {
+        single_layout
+    };
+    let view = dtex.create_view(&wgpu::TextureViewDescriptor {
+        aspect: wgpu::TextureAspect::DepthOnly,
+        ..Default::default()
+    });
+    let bind_group = bind_texture(device, "weather depth bind", layout, &view);
+    Some(CachedDepthBind {
+        mode,
+        texture: dtex.clone(),
+        bind_group,
+    })
+}
+
+pub(super) fn refresh_backdrop(
+    device: &wgpu::Device,
+    slot_gpu: &mut SlotWeatherGpu,
+    ttex: &wgpu::Texture,
+    layout: &wgpu::BindGroupLayout,
+) {
+    let ext = ttex.size();
+    let format = ttex.format();
+    let unchanged = slot_gpu
+        .backdrop
+        .as_ref()
+        .is_some_and(|b| b.size == [ext.width, ext.height] && b.format == format);
+    if unchanged {
+        return;
+    }
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("weather cockpit backdrop"),
+        size: wgpu::Extent3d {
+            width: ext.width.max(1),
+            height: ext.height.max(1),
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    let view = texture.create_view(&Default::default());
+    let bind_group = bind_texture_pair(
+        device,
+        "weather backdrop bind",
+        layout,
+        &view,
+        &slot_gpu.rain_map_view,
+    );
+    slot_gpu.backdrop = Some(CachedBackdrop {
+        size: [ext.width, ext.height],
+        format,
+        texture,
+        bind_group,
+    });
+}
+
+pub(super) fn create_slot_gpu(
+    device: &wgpu::Device,
+    common_layout: &wgpu::BindGroupLayout,
+    backdrop_sampler: &wgpu::Sampler,
+) -> SlotWeatherGpu {
+    let uniform_buf = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("weather slot uniform"),
+        size: WEATHER_UNIFORM_BYTES as u64,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let common_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("weather common bind group"),
+        layout: common_layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: &uniform_buf,
+                    offset: 0,
+                    size: NonZeroU64::new(WEATHER_UNIFORM_BYTES as u64),
+                }),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(backdrop_sampler),
+            },
+        ],
+    });
+    let (rain_map_tex, rain_map_view) = create_rain_map_texture(device, "weather rain map 2d");
+    let light_instance_buf = create_light_instance_buffer(device, INITIAL_LIGHT_CAPACITY);
+    SlotWeatherGpu {
+        active: false,
+        needs_cabin_depth: false,
+        runway_light_count: 0,
+        light_instance_capacity: INITIAL_LIGHT_CAPACITY,
+        light_instance_buf,
+        precip_instances: 0,
+        draw_windshield: false,
+        uniform_buf,
+        common_bind_group,
+        rain_sim: WindshieldRainSim::new(),
+        rain_map_tex,
+        rain_map_view,
+        depth_bind: None,
+        light_layer: None,
+        backdrop: None,
+    }
+}

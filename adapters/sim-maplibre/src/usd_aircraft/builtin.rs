@@ -70,6 +70,7 @@ impl BuiltinAirframe {
                 vec![
                     ("c172.usdc", EMBEDDED_C172_USDC),
                     ("c172s_airframe.usda", layer::C172S_AIRFRAME_USDA),
+                    ("c172s_detail.usdc", layer::C172S_DETAIL_USDC),
                     ("n642sp.usda", layer::N642SP_USDA),
                     ("n642sp_livery.usda", layer::N642SP_LIVERY_USDA),
                 ],
@@ -109,7 +110,11 @@ impl BuiltinAirframe {
         for (name, bytes) in layers {
             resolver.insert(name, AssetBuffer::from(bytes));
         }
-        loader::load_aircraft(root, resolver, baked)
+        let package = (self == Self::N642sp).then(c172s).transpose()?;
+        let instruments = package
+            .as_ref()
+            .and_then(sim_pack::LoadedSyspack::instrument_pack);
+        loader::load_aircraft(root, resolver, baked, instruments)
     }
 
     /// Times this process composed the airframe's stage for [`UsdAircraftAsset::builtin`].
@@ -122,6 +127,12 @@ impl BuiltinAirframe {
                 .compositions
         })
     }
+}
+
+fn c172s() -> Result<sim_pack::LoadedSyspack, MapAdapterError> {
+    sim_pack::builtin_c172s_package().map_err(|error| MapAdapterError::OpenUsd {
+        detail: format!("C172S package failed verification: {error}"),
+    })
 }
 
 impl UsdAircraftAsset {
@@ -154,15 +165,7 @@ impl UsdAircraftAsset {
 
     /// Composes `N172SP`, the selectable Cessna 172S Skyhawk SP factory demonstrator stage.
     pub fn embedded_c172s_n172sp() -> Result<Self, MapAdapterError> {
-        Self::from_usd_layers(
-            "n172sp.usda",
-            [
-                ("c172.usdc", EMBEDDED_C172_USDC.into()),
-                ("c172s_airframe.usda", layer::C172S_AIRFRAME_USDA.into()),
-                ("n172sp.usda", layer::N172SP_USDA.into()),
-                ("n172sp_livery.usda", layer::N172SP_LIVERY_USDA.into()),
-            ],
-        )
+        Self::from_syspack_livery(&c172s()?, "n172sp")
     }
 
     /// A copy of `D-ECJB`, Mathias Rust's 1987 Reims F172P default Cessna 172P ownship stage.

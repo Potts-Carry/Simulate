@@ -1,5 +1,8 @@
 use crate::SceneryError;
 
+mod sanitize;
+mod shore;
+pub use shore::ShoreSample;
 #[cfg(test)]
 mod tests;
 

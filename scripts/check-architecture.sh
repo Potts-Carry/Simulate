@@ -12,8 +12,9 @@
 #   3. Verifies top-level lib.rs in sim-spacetime, sim-orbital, sim-analysis, and sim-mission
 #      use private `mod ...;` and explicit `pub use` (no `pub mod` or `pub use ...::*;`).
 #   4. Keeps one world: `sim-bodies` holds the body catalog and the only adapter onto
-#      `world-potential`'s spherical-harmonic synthesis; `sim-geo` (the field traits) stays
-#      on `glam` alone; the orbital tier, the tier bridge and the devices all read the
+#      `world-potential`'s spherical-harmonic synthesis; `sim-geo` (the field traits and
+#      simulator coordinate/origin extensions over `world-core`) stays on `glam` and
+#      `world-core` alone; the orbital tier, the tier bridge and the devices all read the
 #      catalog; and no crate carries a harmonic evaluator of its own.
 #   5. Rejects process/legacy naming (`gate*`, `audit*`, `probe*`, `gmat*`) in test filenames
 #      and public APIs, as well as misleading `HaloSeed` / `target_l2_halo_orbit` aliases.
@@ -73,6 +74,7 @@ forbidden_foundation = {
     "jsbsim",
     "sim-scenery",
     "flightbag",
+    "flightbag-airports",
     "flightbag-core",
     "sim-render",
     "wgpu",
@@ -135,7 +137,7 @@ if "sim-analysis" in id_by_name:
 # One world. A body's fields, air and limits are data in sim-bodies' catalog, which sits
 # above the providers it names (sim-atmosphere, sim-spacetime) and below everything that
 # flies or senses. It is the only crate that links world-potential, so gravity and
-# magnetism have one synthesis; sim-geo holds the field traits and nothing else heavy.
+# magnetism have one synthesis; sim-geo holds the field traits and world-core interop alone.
 workspace_ids = set(meta["workspace_members"])
 direct = {
     p["name"]: {d["name"] for d in p["dependencies"]}
@@ -147,9 +149,9 @@ for crate, deps in sorted(direct.items()):
         errors.append(
             f"`{crate}` must not depend on `world-potential`; read fields through sim-bodies"
         )
-if direct.get("sim-geo", set()) != {"glam"}:
+if direct.get("sim-geo", set()) != {"glam", "world-core"}:
     errors.append(
-        f"`sim-geo` must depend on `glam` alone, found: {sorted(direct.get('sim-geo', set()))}"
+        f"`sim-geo` must depend on `glam` and `world-core` alone, found: {sorted(direct.get('sim-geo', set()))}"
     )
 if "sim-bodies" in id_by_name:
     bodies_closure = runtime_closure("sim-bodies")
@@ -185,51 +187,72 @@ if "sim-mission" in id_by_name:
         if req not in mis_closure:
             errors.append(f"`sim-mission` must depend on `{req}`")
 
-# Product boundary: keep EFB (`sim-flightdeck` and `apps/flightdeck/ffi`) decoupled from the
-# game/simulator runtime, flight dynamics, orbital, 3D renderer, and vehicle crates so the EFB
-# builds independently without splitting repositories yet.
-forbidden_efb_game_deps = {
-    "sim-core",
-    "sim-render",
-    "sim-orbital",
-    "sim-atmosphere",
-    "sim-mission",
-    "sim-rpo",
-    "sim-pack",
-    "sim-scenario",
-    "sim-universe",
-    "sim-xil",
-    "sim-pilotage",
-    "sim-aviate",
-    "sim-devices",
-    "jsbsim",
-    "simulate-app",
-    "ironbird",
-    "sim-apollo",
-    "sim-hst",
-    "sim-p38g",
-    "sim-raketa",
-}
-if "sim-flightdeck" in id_by_name:
-    efb_closure = runtime_closure("sim-flightdeck")
-    bad_efb = sorted(efb_closure & forbidden_efb_game_deps)
+# Product boundary: keep EFB (`flightdeck-*` crates under `flightdeck/crates/`) strictly
+# decoupled from all `sim-*`, `aviate-*`, `pilotage-*`, `jsbsim`, and simulator app crates so
+# `flightdeck/` can be split into a standalone `SokolySystems/FlightDeck` repository cleanly.
+for efb_crate in ("flightdeck-link", "flightdeck-map", "flightdeck-core"):
+    if efb_crate not in id_by_name:
+        errors.append(f"missing required EFB crate `{efb_crate}`")
+        continue
+    efb_closure = runtime_closure(efb_crate)
+    bad_efb = sorted(
+        dep
+        for dep in efb_closure
+        if dep.startswith(("sim-", "aviate", "pilotage"))
+        or dep in {"jsbsim", "simulate-app", "ironbird"}
+    )
     if bad_efb:
         errors.append(
-            f"`sim-flightdeck` must remain decoupled from game/simulator crates, found: {bad_efb}"
+            f"`{efb_crate}` must remain decoupled from simulator/FC crates, found: {bad_efb}"
         )
-ffi_toml_path = Path("apps/flightdeck/ffi/Cargo.toml")
+
+if "flightdeck-link" in id_by_name:
+    link_closure = runtime_closure("flightdeck-link")
+    for higher in ("flightdeck-map", "flightdeck-core"):
+        if higher in link_closure:
+            errors.append(f"`flightdeck-link` must not depend on `{higher}`")
+if "flightdeck-map" in id_by_name and "flightdeck-core" in runtime_closure("flightdeck-map"):
+    errors.append("`flightdeck-map` must not depend on `flightdeck-core`")
+
+ffi_toml_path = Path("flightdeck/crates/flightdeck-ffi/Cargo.toml")
 if ffi_toml_path.is_file():
     with ffi_toml_path.open("rb") as ff:
         ffi_toml = tomllib.load(ff)
     ffi_deps = set(ffi_toml.get("dependencies", {}).keys())
-    bad_ffi = sorted(ffi_deps & forbidden_efb_game_deps)
+    bad_ffi = sorted(
+        dep
+        for dep in ffi_deps
+        if dep.startswith(("sim-", "aviate", "pilotage"))
+        or dep in {"jsbsim", "simulate-app", "ironbird"}
+    )
     if bad_ffi:
         errors.append(
-            f"`apps/flightdeck/ffi/Cargo.toml` must not depend on game/simulator crates, found: {bad_ffi}"
+            f"`flightdeck/crates/flightdeck-ffi/Cargo.toml` must not depend on simulator/FC crates, found: {bad_ffi}"
         )
+else:
+    errors.append(f"missing EFB FFI manifest `{ffi_toml_path}`")
 
 with Path("Cargo.toml").open("rb") as f:
     cargo_toml = tomllib.load(f)
+
+# Core crates under `crates/*` stay FC/GCS/EFB-independent; Aviate, Pilotage, and FlightDeck
+# belong outside `crates/*`.
+for member in cargo_toml.get("workspace", {}).get("members", []):
+    if not member.startswith("crates/"):
+        continue
+    with (Path(member) / "Cargo.toml").open("rb") as mf:
+        mt = tomllib.load(mf)
+    crate_name = mt["package"]["name"]
+    if crate_name in id_by_name:
+        bad_fc = sorted(
+            dep
+            for dep in runtime_closure(crate_name)
+            if dep.startswith(("aviate", "pilotage", "flightdeck"))
+        )
+        if bad_fc:
+            errors.append(
+                f"core crate `{crate_name}` must stay FC/GCS/EFB-independent, found: {bad_fc}"
+            )
 
 required_forbid_clippy = (
     "unwrap_used",

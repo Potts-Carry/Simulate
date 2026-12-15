@@ -23,7 +23,7 @@ const SUITE_CAMERAS: usize = 5;
 const SETTLE_FRAMES: usize = 35;
 
 #[test]
-#[ignore = "writes one 1280x720 PNG per P-38G and C172 package view into $SIMULATE_VERIFY_OUT"]
+#[ignore = "writes one 1280x720 PNG per P-38G, 172S and 172P package view into $SIMULATE_VERIFY_OUT"]
 fn render_vehicle_view_sets() -> Result<(), AppSimError> {
     let Some(dir) = std::env::var_os("SIMULATE_VERIFY_OUT").map(PathBuf::from) else {
         return Ok(());
@@ -42,6 +42,7 @@ fn render_vehicle_view_sets() -> Result<(), AppSimError> {
     for (vehicle, tag) in [
         (FreeFlightVehicle::JsbsimP38g, "p38g"),
         (FreeFlightVehicle::JsbsimC172, "c172"),
+        (FreeFlightVehicle::JsbsimC172p, "c172p"),
     ] {
         h.flight.select_vehicle(vehicle)?;
         for (spawn, phase) in [

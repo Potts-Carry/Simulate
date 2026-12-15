@@ -11,6 +11,18 @@ use super::aircraft::{ownship_aircraft, ownship_visual};
 use super::stamps::geoid_undulation_m;
 use crate::vehicles::FreeFlightVehicle;
 
+#[cfg(not(target_arch = "wasm32"))]
+impl super::MapLibreRig {
+    /// Exercise the actual DEM pinning dependency without a remote tile transport.
+    pub(crate) fn attach_test_dem_bridge(&mut self) {
+        self.live_ground = Some(super::live_ground::LiveGround::new(
+            sim_scenery::LiveDemBridge::new(),
+            None,
+            String::new(),
+        ));
+    }
+}
+
 /// Newark Liberty field reference point and its NASR field elevation, metres MSL.
 const KEWR: (f64, f64, f64) = (40.692_5, -74.168_7, 5.33);
 
@@ -125,7 +137,7 @@ fn the_ownship_airframe_follows_the_scenario_then_the_free_flight_plant() {
 
 #[test]
 fn the_globe_outlines_both_ends_of_every_runway_and_highlights_the_chosen_one() {
-    let (_, kewr) = sim_scenery::AirportDatabase::builtin()
+    let (_, kewr) = sim_scenery::builtin_airport_database()
         .by_code("KEWR")
         .expect("KEWR");
     let overlays = super::globe::runway_overlays(kewr, Some("22L"));

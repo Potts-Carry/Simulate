@@ -3,12 +3,12 @@
 use glam::{DQuat, DVec3};
 use sim_apollo::CockpitInstrumentSnapshot;
 use sim_core::{SimInstant, VehicleState};
-use sim_geo::{BodyEllipsoid, Geodetic, InertialTransform, UtcTime};
+use sim_geo::{BodyEllipsoid, Geodetic, UtcTime};
 use sim_indicate::{
     AirDataReading, AltitudeSource, BackgroundMode, DeviationScaleProfile, DisplayAxes, FeedConfig,
-    FlightSample, HeadingMode, HostFlightGuidance, MonitoredFrame, PANEL_HEIGHT_PX, PANEL_WIDTH_PX,
-    PfdConfig, SourceMonitor, StateFeed, SvsViewport, VOLUME_SCENE_BYTES, VectorFlightPanels,
-    VectorHudPanel, ViewPose3D, VolumeInstrument, emit_volume_scene,
+    HeadingMode, HostFlightGuidance, MonitoredFrame, PANEL_HEIGHT_PX, PANEL_WIDTH_PX, PfdConfig,
+    SourceMonitor, StateFeed, SvsViewport, VOLUME_SCENE_BYTES, VectorFlightPanels, VectorHudPanel,
+    ViewPose3D, VolumeInstrument, emit_volume_scene,
 };
 use sim_maplibre::{
     DynamicEntity3D, TerrainPatchSnapshot, TerrainVolumeRequest, emit_terrain_volume_with_patch,
@@ -23,6 +23,7 @@ use crate::supervisor_rig::default_delaware_spawn;
 
 mod direct;
 mod hud;
+mod monitor;
 pub use hud::ConformalSurface;
 #[cfg(test)]
 pub(crate) use hud::hud_runway;
@@ -165,6 +166,9 @@ pub struct AvionicsRig {
     last_heading_ref: Option<sim_indicate::HeadingReference>,
     #[cfg(test)]
     last_heading_and_course_rad: Option<(f32, Option<f32>)>,
+    /// Timestamp and heading bug resolved for the last instrument draw.
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) last_display: Option<(SimInstant, f32)>,
 }
 
 impl AvionicsRig {
@@ -193,6 +197,8 @@ impl AvionicsRig {
             last_heading_ref: None,
             #[cfg(test)]
             last_heading_and_course_rad: None,
+            #[cfg(all(test, not(target_arch = "wasm32")))]
+            last_display: None,
         })
     }
 
@@ -221,6 +227,13 @@ impl AvionicsRig {
             .as_ref()
             .filter(|_| self.hud_shown)
             .map(VectorTarget::view)
+    }
+
+    /// Raster sample counts on the allocated HUD, PFD and HSI attachments.
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn target_samples(&self) -> [Option<u32>; 3] {
+        [&self.hud_target, &self.pfd_target, &self.hsi_target]
+            .map(|target| target.as_ref().map(VectorTarget::sample_count))
     }
 
     /// Byte count of the most recently emitted 3D volumetric instrument scene (`VOL-01`).
@@ -252,38 +265,7 @@ impl AvionicsRig {
         queue: &wgpu::Queue,
         input: &AvionicsFrameInput<'_>,
     ) -> Result<MonitoredFrame, AppSimError> {
-        let next_domain = FeedDomain::for_profile(input.profile);
-        if next_domain != self.domain {
-            self.domain = next_domain;
-            self.feed = StateFeed::new(next_domain.feed_config());
-            self.monitor = SourceMonitor::new();
-        }
-        let epoch = input.guidance.source_epoch;
-        if self.guidance_epoch.is_some_and(|seen| seen != epoch) {
-            // The host's clock went back: the guidance lane and the source comparator both
-            // refuse time that runs backwards, so they start over at the new epoch.
-            self.feed.reset_guidance_clock();
-            self.monitor = SourceMonitor::new();
-        }
-        self.guidance_epoch = Some(epoch);
-        self.hud_shown = false;
-        self.panels_offscreen_shown = false;
-        self.direct.clear();
-
-        let sample = build_flight_sample(self.domain, input);
-        let monitored = self.monitor.step(&mut self.feed, &sample)?;
-        #[cfg(test)]
-        {
-            self.last_heading_ref = Some(monitored.panel.heading.reference);
-            let crs = monitored
-                .panel
-                .nav
-                .course_rose_rad
-                .status
-                .shows_value()
-                .then_some(monitored.panel.nav.course_rose_rad.value);
-            self.last_heading_and_course_rad = Some((monitored.panel.heading.value_rad.value, crs));
-        }
+        let monitored = self.observe(input)?;
         let hud_view = input
             .hud
             .filter(|_| self.domain == FeedDomain::EarthAircraft);
@@ -294,6 +276,14 @@ impl AvionicsRig {
         }
         if input.viewport_mode == OperatorViewportMode::VolumetricScene {
             self.emit_active_volume(&monitored, input.terrain_patch)?;
+        }
+        #[cfg(all(test, not(target_arch = "wasm32")))]
+        {
+            let bug = monitored.panel.heading_bug_rose_rad;
+            self.last_display = bug
+                .status
+                .shows_value()
+                .then_some((input.timestamp, bug.value));
         }
         Ok(monitored)
     }
@@ -307,7 +297,7 @@ impl AvionicsRig {
         config: &PfdConfig,
         [raw_w, raw_h]: [u32; 2],
     ) -> Result<(), AppSimError> {
-        let (w, h) = (raw_w.max(64), raw_h.max(48));
+        let [w, h] = crate::app::surface_scale::panel_target_size([raw_w.max(64), raw_h.max(48)]);
         let samples = self.hud_pass.sample_count();
         let pfd_verts = self.panels.tessellate_pfd_slice(
             &monitored.panel,
@@ -419,28 +409,6 @@ impl AvionicsRig {
         };
         self.last_volume_bytes = report.scene_bytes;
         Ok(())
-    }
-}
-
-fn build_flight_sample(domain: FeedDomain, input: &AvionicsFrameInput<'_>) -> FlightSample {
-    let central_body = match domain {
-        FeedDomain::EarthAircraft => None,
-        FeedDomain::ApolloLunarModule => input.utc.map(InertialTransform::moon_at),
-        FeedDomain::ApolloCommandModule => input.utc.map(InertialTransform::earth_at),
-    };
-    let air_data = match domain {
-        FeedDomain::EarthAircraft => input.air_data,
-        FeedDomain::ApolloLunarModule | FeedDomain::ApolloCommandModule => None,
-    };
-    let earth = domain == FeedDomain::EarthAircraft;
-    FlightSample {
-        timestamp: input.timestamp,
-        vehicle: input.vehicle,
-        cockpit: Some(input.cockpit),
-        central_body,
-        air_data,
-        specific_force_body_m_s2: input.specific_force_frd_m_s2,
-        guidance: earth.then_some(*input.guidance),
     }
 }
 

@@ -5,12 +5,15 @@
 # User Guide
 
 - [Getting Started](getting-started.md)
+- [Multi-Agent Research Testbed Quickstart](airspace.md)
 - [Flying the Simulator](flying.md)
 - [Flying an External Autopilot](external-autopilots.md)
 
 # Architecture
 
 - [Architecture](architecture.md)
+- [Instrument Cadence and Latency](instrument-cadence.md)
+- [Atmospheric & Weather System](weather-system.md)
 
 # Aircraft Packages (`syspack`)
 
@@ -36,4 +39,5 @@
 
 # Reference
 
+- [Airspace Semantics and CPU Measurements](airspace-reference.md)
 - [`ironbird` CLI & JSON Schema Reference](cli-and-schema-reference.md)

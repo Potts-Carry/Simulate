@@ -1,6 +1,12 @@
 //! GPU state of the aircraft pass: three pipelines, static part meshes of every airframe
 //! built so far (shared by every slot), and one dynamically offset uniform buffer per slot.
 
+mod bounds;
+mod cabin;
+mod dials;
+pub(crate) use dials::DialLayer;
+mod pipeline;
+
 use std::{collections::BTreeMap, num::NonZeroU64};
 
 use maplibre::{
@@ -20,6 +26,7 @@ use crate::UsdAircraftAsset;
 
 const SHADER: &str = concat!(
     include_str!("shading.wgsl"),
+    include_str!("mirror_view.wgsl"),
     include_str!("aircraft.wgsl"),
     include_str!("shadow.wgsl"),
     include_str!("sky.wgsl")
@@ -36,10 +43,11 @@ pub(super) fn shader_source(format: wgpu::TextureFormat) -> String {
 }
 
 /// One part's static vertex and index buffers.
-pub(super) struct PartMesh {
-    pub(super) vertices: wgpu::Buffer,
-    pub(super) indices: wgpu::Buffer,
-    pub(super) count: u32,
+pub(crate) struct PartMesh {
+    bounds: bounds::Bounds,
+    pub(crate) vertices: wgpu::Buffer,
+    pub(crate) indices: wgpu::Buffer,
+    pub(crate) count: u32,
 }
 
 impl Drop for PartMesh {
@@ -50,12 +58,15 @@ impl Drop for PartMesh {
 }
 
 /// One draw recorded for the node: which part, which pipeline, which uniform offset.
-pub(super) struct DrawCommand {
-    pub(super) asset: AssetKey,
-    pub(super) part_index: usize,
+pub(crate) struct DrawCommand {
+    pub(crate) asset: AssetKey,
+    pub(crate) part_index: usize,
     pub(super) pipeline: PipelineKind,
-    pub(super) offset: u32,
+    pub(crate) offset: u32,
     pub(super) casts_shadow: bool,
+    pub(super) dial_detail: bool,
+    pub(super) cabin_occluder: bool,
+    pub(crate) exterior_windshield: bool,
 }
 
 /// Pipeline variants of the pass.
@@ -67,11 +78,11 @@ pub(super) enum PipelineKind {
 }
 
 /// A slot's own uniform buffer and the draws it holds this frame.
-pub(super) struct SlotGpu {
-    pub(super) bind_group: wgpu::BindGroup,
+pub(crate) struct SlotGpu {
+    pub(crate) bind_group: wgpu::BindGroup,
     uniforms: wgpu::Buffer,
     capacity: u64,
-    pub(super) commands: Vec<DrawCommand>,
+    pub(crate) commands: Vec<DrawCommand>,
     pub(super) shadow: SlotShadow,
     /// Whether this frame's slot has a light volume, so its casters fill the map.
     pub(super) shadowed: bool,
@@ -86,24 +97,27 @@ impl Drop for SlotGpu {
 }
 
 /// Pipelines, layouts, and meshes, built once the render target exists.
-pub(super) struct UsdPassGpu {
+pub(crate) struct UsdPassGpu {
+    attachments: Attachments,
+    module: wgpu::ShaderModule,
     pub(super) opaque: wgpu::RenderPipeline,
+    pub(super) cabin: wgpu::RenderPipeline,
     pub(super) opaque_double_sided: wgpu::RenderPipeline,
     pub(super) translucent: wgpu::RenderPipeline,
     pub(super) shadow: ShadowGpu,
     shadow_map_size: u32,
     layout: wgpu::BindGroupLayout,
-    pub(super) meshes: BTreeMap<AssetKey, Vec<Option<PartMesh>>>,
+    pub(crate) meshes: BTreeMap<AssetKey, Vec<Option<PartMesh>>>,
     /// The textures of each asset with a skin or a display atlas; dropped before `textures`.
     pub(super) texture_groups: BTreeMap<AssetKey, wgpu::BindGroup>,
     textures: AssetTexturesGpu,
-    pub(super) slots: BTreeMap<ViewSlotId, SlotGpu>,
+    pub(crate) slots: BTreeMap<ViewSlotId, SlotGpu>,
 }
 
 /// World resource holding the pass's GPU state once it is initialized.
 #[derive(Default)]
-pub(super) struct UsdPassState {
-    pub(super) gpu: Option<UsdPassGpu>,
+pub(crate) struct UsdPassState {
+    pub(crate) gpu: Option<UsdPassGpu>,
 }
 
 /// Prepare-stage system: builds the GPU state once, uploads airframes selected since the
@@ -159,6 +173,31 @@ pub(super) fn prepare(
     gpu.upload_slot(device, queue, slot, slot_draws, (shadow, &sky));
 }
 
+/// Shared uniform bind group layout for per-part OpenUSD draws (`@group(3)` in weather pass).
+pub(crate) fn create_draw_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("usd aircraft draw"),
+        entries: &[wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: true,
+                min_binding_size: NonZeroU64::new(DRAW_BYTES as u64),
+            },
+            count: None,
+        }],
+    })
+}
+
+/// True for ownship exterior canopy/windshield glazing, excluding interior instrument dial glass.
+pub(crate) fn is_exterior_windshield(ownship: bool, part: &crate::UsdMeshPart) -> bool {
+    ownship
+        && part.role == crate::PartRole::CabinGlass
+        && !part.prim_path.contains("InstrumentPanel")
+        && !part.prim_path.contains("CoverGlass")
+}
+
 impl UsdPassGpu {
     fn new(
         device: &wgpu::Device,
@@ -168,19 +207,7 @@ impl UsdPassGpu {
         shadow_map_size: u32,
     ) -> Self {
         let shadow_map_size = shadow_map_size.max(1);
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("usd aircraft draw"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: true,
-                    min_binding_size: NonZeroU64::new(DRAW_BYTES as u64),
-                },
-                count: None,
-            }],
-        });
+        let layout = create_draw_bind_group_layout(device);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("usd aircraft"),
             source: wgpu::ShaderSource::Wgsl(shader_source(format).into()),
@@ -207,20 +234,30 @@ impl UsdPassGpu {
             immediate_size: 0,
         });
         let build = |kind| {
-            build_pipeline(
+            pipeline::build(
                 device,
                 &pipeline_layout,
                 &module,
                 kind,
-                format,
-                depth_format,
-                samples,
+                Attachments {
+                    color: format,
+                    depth: depth_format,
+                    samples,
+                },
+                false,
             )
         };
         Self {
+            attachments: Attachments {
+                color: format,
+                depth: depth_format,
+                samples,
+            },
             opaque: build(PipelineKind::Opaque),
+            cabin: cabin::pipeline(device, &layout, &module),
             opaque_double_sided: build(PipelineKind::OpaqueDoubleSided),
             translucent: build(PipelineKind::Translucent),
+            module,
             shadow,
             shadow_map_size,
             meshes: BTreeMap::new(),
@@ -303,7 +340,7 @@ impl UsdPassGpu {
             .enumerate()
         {
             if let Some(dst) = block.get_mut(..DRAW_BYTES) {
-                dst.copy_from_slice(&draw.uniform);
+                dst.copy_from_slice(&draw.uniform.to_le_bytes());
             }
             let pipeline = match (draw.translucent, draw.double_sided) {
                 (true, _) => PipelineKind::Translucent,
@@ -319,6 +356,9 @@ impl UsdPassGpu {
                 pipeline,
                 offset,
                 casts_shadow: draw.casts_shadow,
+                dial_detail: draw.dial_detail,
+                cabin_occluder: draw.cabin_occluder,
+                exterior_windshield: draw.exterior_windshield,
             });
         }
         queue.write_buffer(&slot_gpu.uniforms, 0, &bytes);
@@ -327,6 +367,23 @@ impl UsdPassGpu {
     /// A slot's uniform buffer, sized for at least `needed` bytes of draws, and its groups.
     fn new_slot(&self, device: &wgpu::Device, needed: u64) -> SlotGpu {
         let capacity = needed.next_power_of_two().max(DRAW_STRIDE * 8);
+        let (uniforms, bind_group) = self.uniform_binding(device, capacity);
+        SlotGpu {
+            uniforms,
+            capacity,
+            bind_group,
+            commands: Vec::new(),
+            shadow: self.shadow.slot(device),
+            shadowed: false,
+            ground_shadow: false,
+        }
+    }
+
+    fn uniform_binding(
+        &self,
+        device: &wgpu::Device,
+        capacity: u64,
+    ) -> (wgpu::Buffer, wgpu::BindGroup) {
         let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("usd aircraft slot uniforms"),
             size: capacity,
@@ -345,15 +402,7 @@ impl UsdPassGpu {
                 }),
             }],
         });
-        SlotGpu {
-            uniforms,
-            capacity,
-            bind_group,
-            commands: Vec::new(),
-            shadow: self.shadow.slot(device),
-            shadowed: false,
-            ground_shadow: false,
-        }
+        (uniforms, bind_group)
     }
 
     pub(super) fn pipeline(&self, kind: PipelineKind) -> &wgpu::RenderPipeline {
@@ -395,6 +444,7 @@ fn upload_mesh(
         )
     };
     Some(PartMesh {
+        bounds: bounds::Bounds::of(vertices),
         vertices: buffer(
             "usd part vertices",
             &super::vertex::vertex_bytes(vertices),
@@ -402,59 +452,5 @@ fn upload_mesh(
         ),
         indices: buffer("usd part indices", &index_bytes, wgpu::BufferUsages::INDEX),
         count,
-    })
-}
-
-fn build_pipeline(
-    device: &wgpu::Device,
-    layout: &wgpu::PipelineLayout,
-    module: &wgpu::ShaderModule,
-    kind: PipelineKind,
-    format: wgpu::TextureFormat,
-    depth_format: wgpu::TextureFormat,
-    samples: u32,
-) -> wgpu::RenderPipeline {
-    let translucent = kind == PipelineKind::Translucent;
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("usd aircraft"),
-        layout: Some(layout),
-        vertex: wgpu::VertexState {
-            module,
-            entry_point: Some("vs"),
-            compilation_options: Default::default(),
-            buffers: &[Some(super::vertex::vertex_layout())],
-        },
-        fragment: Some(wgpu::FragmentState {
-            module,
-            entry_point: Some(if translucent {
-                "fs_translucent"
-            } else {
-                "fs_opaque"
-            }),
-            compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format,
-                blend: translucent.then_some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        primitive: wgpu::PrimitiveState {
-            front_face: wgpu::FrontFace::Ccw,
-            cull_mode: (kind == PipelineKind::Opaque).then_some(wgpu::Face::Back),
-            ..wgpu::PrimitiveState::default()
-        },
-        depth_stencil: Some(wgpu::DepthStencilState {
-            format: depth_format,
-            depth_write_enabled: Some(!translucent),
-            depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
-            stencil: wgpu::StencilState::default(),
-            bias: wgpu::DepthBiasState::default(),
-        }),
-        multisample: wgpu::MultisampleState {
-            count: samples,
-            ..Default::default()
-        },
-        multiview_mask: None,
-        cache: None,
     })
 }

@@ -81,6 +81,12 @@ impl super::Flight {
         drained
     }
 
+    /// Latest undrained timestamp for checking the end-to-end sensor path.
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn pending_exposure_at(&self) -> Option<SimInstant> {
+        self.exposures.last().map(|e| e.exposure_at)
+    }
+
     /// Exposures handed over by [`Self::drain_sensor_exposures`] since the app started.
     #[cfg(test)]
     #[must_use]

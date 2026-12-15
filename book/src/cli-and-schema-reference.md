@@ -33,6 +33,8 @@ Arguments are parsed by hand in `apps/ironbird/src/cli.rs`. There is no `--help`
 | `--ace-vehicle <PATH>` | `None` | The `ace-rs` vehicle.json the `--package-dir` package was exported from (required for `--mode ace-bridge`). |
 | `--export-syspack <DIR>` | `None` | Writes a complete SHA-256-verified `syspack` directory with synthesized `performance/airspeed_envelope.json` (`--mode ace-bridge`). |
 | `--report-out <PATH>` | `None` | Writes the Markdown calibration, sensitivity, design-estimation, trade-study, or `ace-rs` co-design report to `<PATH>`. |
+| `--feedback-json <PATH>` | `None` | Writes the structured JSON `AceFeedbackReport` for `--mode ace-bridge` to `<PATH>`. |
+| `--vtk-out <PATH>` | `None` | Writes a VTK PolyData (`.vtp`) trajectory/envelope export to `<PATH>`. |
 | `--sensitivity` | `false` | Appends finite-difference Jacobian & damped Gauss-Newton parameter identification (`calibrate-*` modes). |
 | `--duration-s <F64>` | `10.0` | Simulated flight duration in seconds (`tier0-*` and Tier-2 modes). |
 | `--bind <ADDR:PORT>` | `127.0.0.1:4560` | Local socket bind address for Tier-2 modes (the servo listen port for `betaflight-udp`, normally `127.0.0.1:9002`). |
@@ -103,5 +105,7 @@ All three optional performance assets reside under `performance/` inside a fixed
 | `SIMULATE_IMPORT_VARIANT` | Path list (`:` or `;` separated) | Loads, SHA-256-verifies, and registers one or more external `syspack.json` vehicle directories into `VariantRegistry` at startup. |
 | `SIMULATE_HANGAR_DIR` | Path list (`:` or `;` separated) | Scans external hangar plugin folders (in addition to `$HOME/hangar` when present) containing `<aircraft>/syspack.json` packages (or standalone variant/livery bundles) and registers them at startup and in the Hub Hangar. |
 | `SIMULATE_NPC_SCRIPT` | File path | Loads a declarative JSON fleet script (`schema_version`, `spawns[]` supporting `parked_apron`, `parked_geodetic`, `orbit`, and `waypoints` modes with optional `transponder` ADS-B publication) at startup. |
+| `SIMULATE_GOOGLE_3DTILES_KEY` | API key string | Optional Bring-Your-Own-Key (BYOK) credential for streaming Google Photorealistic 3D Tiles directly into the cockpit OTW viewport (`Online` scenery only). Held solely in zeroized process memory for the current session, redacted from logs/errors, never written to disk, and strictly isolated from optical/EVS sensor slots. |
+| `SIMULATE_GOOGLE_3DTILES_NO_SESSION_REUSE` | Non-empty / `1` | Disables local `< 3 h` Google 3D Tiles root-session cache reuse in `session_cache.rs` (`Online` native mode). |
 | `SIMULATE_PANEL_BRIDGE` | `1` / `0` (default enabled) | Enables or disables (`0` / `false`) the native LAN virtual panel TCP/UDP bridge connecting `simulate-app` to FlightDeck EFB clients. |
 | `SIMULATE_PANEL_AUTH_SEED_HEX` | 96-char hex string (48 bytes) | Overrides the PanelConnect Connext MD5 challenge-response authentication seed used by the native virtual panel bridge. |

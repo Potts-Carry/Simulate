@@ -164,6 +164,7 @@ pub struct UsdAircraftAsset {
     skin: Option<Arc<SkinTextures>>,
     display_atlas: Option<Arc<DisplayAtlas>>,
     uv_flood_lamp_m: Option<DVec3>,
+    enclosed_cabin: bool,
 }
 
 impl UsdAircraftAsset {
@@ -175,6 +176,7 @@ impl UsdAircraftAsset {
         loader::load_aircraft(
             identifier,
             EmbeddedUsdResolver::single(identifier, bytes.into()),
+            None,
             None,
         )
     }
@@ -192,11 +194,26 @@ impl UsdAircraftAsset {
         root: &str,
         layers: impl IntoIterator<Item = (String, AssetBuffer)>,
     ) -> Result<Self, MapAdapterError> {
+        Self::compose_layers(root, layers, None)
+    }
+
+    /// The package supplies validated instrument bindings for the stage's
+    /// display surfaces. A bare stage has no authority to choose a pack.
+    fn compose_layers(
+        root: &str,
+        layers: impl IntoIterator<Item = (String, AssetBuffer)>,
+        instruments: Option<&sim_pack::InstrumentPackDocument>,
+    ) -> Result<Self, MapAdapterError> {
         let mut resolver = EmbeddedUsdResolver::default();
         for (name, bytes) in layers {
             resolver.insert(&name, bytes);
         }
-        loader::load_aircraft(&resolver::normalize_asset_key(root), resolver, None)
+        loader::load_aircraft(
+            &resolver::normalize_asset_key(root),
+            resolver,
+            None,
+            instruments,
+        )
     }
 
     pub(crate) fn from_parts(parts: Vec<UsdMeshPart>) -> Self {
@@ -209,6 +226,28 @@ impl UsdAircraftAsset {
             skin: None,
             display_atlas: None,
             uv_flood_lamp_m: None,
+            enclosed_cabin: false,
+        }
+    }
+
+    /// Daylight adaptation for eyes looking around a shaded cabin. An open
+    /// cockpit, exterior view or external surface keeps the scene exposure.
+    pub(crate) fn cabin_daylight(
+        &self,
+        part: PartRole,
+        camera: SlotCameraRole,
+        daylight: f32,
+    ) -> f32 {
+        if self.enclosed_cabin
+            && matches!(
+                camera,
+                SlotCameraRole::CockpitInterior | SlotCameraRole::PilotEye
+            )
+            && part.is_cabin()
+        {
+            daylight
+        } else {
+            0.0
         }
     }
 
@@ -311,6 +350,10 @@ impl UsdAircraftAsset {
     ) -> Vec<UsdPartDraw> {
         let mount_vib = joints::mount_vibration_matrix(articulation.engine_vibration_rad);
         let mut draws = Vec::with_capacity(self.parts.len());
+        // Keep the unpowered lens visible by reflection alone. The electrical
+        // controls scale emission from zero to the existing full-power levels.
+        let beacon_emissive = lamp_emission(articulation.lights.beacon_flash_norm, 2.70);
+        let land_emissive = lamp_emission(articulation.lights.landing_light_norm, 3.28);
 
         for (part_index, part) in self.parts.iter().enumerate() {
             if !role_visible_to_camera(part.role, camera_role) {
@@ -323,7 +366,12 @@ impl UsdAircraftAsset {
                 && matches!(
                     part.role,
                     PartRole::GearStruts
+                        | PartRole::SpringLeft
+                        | PartRole::SpringRight
                         | PartRole::NoseWheel
+                        | PartRole::NoseFork
+                        | PartRole::BrakeLeft
+                        | PartRole::BrakeRight
                         | PartRole::WheelLeft
                         | PartRole::WheelRight
                         | PartRole::LandingLight
@@ -333,9 +381,6 @@ impl UsdAircraftAsset {
             }
             let engine_idx = usize::from(part.prim_path.contains("PropRight"));
             let prop_vis = articulation.propeller_visual_for_engine(engine_idx, shutter_s);
-            let beacon_emissive = (0.15 + 2.55 * articulation.lights.beacon_flash_norm) as f32;
-            let land_emissive =
-                (0.08 + 3.20 * articulation.lights.landing_light_norm.clamp(0.0, 1.0)) as f32;
             let (opacity, emissive_scale, is_prop_disc) = match part.role {
                 PartRole::PropellerBlades => (prop_vis.blade_opacity, 1.0, false),
                 PartRole::PropellerDisc => (prop_vis.disc_opacity, 1.0, true),
@@ -359,5 +404,13 @@ impl UsdAircraftAsset {
             });
         }
         draws
+    }
+}
+
+fn lamp_emission(power: f64, peak: f32) -> f32 {
+    if power.is_finite() {
+        peak * power.clamp(0.0, 1.0) as f32
+    } else {
+        0.0
     }
 }

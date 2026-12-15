@@ -98,3 +98,18 @@ fn night_keeps_a_dim_floor_and_the_block_packs_in_shader_order() {
     // Shaded ground keeps the sky's share of its light: little under a high Sun.
     assert!((0.05..0.25).contains(&day.shaded_ground), "{day:?}");
 }
+
+#[test]
+fn local_storm_cuts_the_solar_beam_above_a_lower_deck() {
+    let weather = crate::AtmosphereWeatherParams {
+        cloud_cover: 0.65,
+        cloud_top_m: 2_000.0,
+        ..crate::AtmosphereWeatherParams::default()
+    };
+    let sky = |cover| SkyLight::new_with_weather(DVec3::Z, 1.0, weather, 5_000.0, cover);
+    let eye = sky(0.0);
+    let wall = sky(0.9);
+    assert_eq!(eye.overcast, 0.0);
+    assert_eq!(wall.overcast, 0.9);
+    assert!(wall.sun.y < eye.sun.y * 0.5);
+}

@@ -4,7 +4,7 @@
 use std::collections::hash_map::Entry;
 
 use sim_geo::BodyEllipsoid;
-use sim_render::{Camera, EnvironmentFrame};
+use sim_render::{Camera, EnvironmentFrame, FrameOutcome};
 use sim_scenario::{OperatorViewportMode, ScenarioWorld, SimTimeScale};
 use winit::event_loop::ActiveEventLoop;
 
@@ -46,7 +46,7 @@ impl FlightApp {
                 )
             },
         );
-        let scale = if self.esc_menu.is_open() {
+        let scale = if self.esc_menu.is_open() || self.warmup.is_holding() {
             SimTimeScale::Paused
         } else {
             scale
@@ -161,8 +161,11 @@ impl FlightApp {
         if look_axes != [0.0, 0.0] {
             self.touch.clear_manual_look();
         }
-        if viewport_mode == OperatorViewportMode::Cockpit {
-            if look_axes != [0.0, 0.0] || !self.touch.is_manual_look() {
+        if matches!(
+            viewport_mode,
+            OperatorViewportMode::Cockpit | OperatorViewportMode::HudForward
+        ) {
+            if look_axes != [0.0, 0.0] || !self.touch.hold_glance(web_time::Instant::now()) {
                 self.look.follow_stick(look_axes, elapsed_s);
             }
         } else {
@@ -193,12 +196,23 @@ impl FlightApp {
                 .flight
                 .page_map()
                 .is_some_and(crate::page_map::PageMapLink::has_pending_commands);
+            let (mode, speed) = self.view_and_time_scale();
+            let flight_display = matches!(
+                mode,
+                OperatorViewportMode::Cockpit | OperatorViewportMode::HudForward
+            ) && speed == SimTimeScale::RealTime;
             let interval_s = super::cadence::presentation_interval_for_tier_s(
                 self.flight.page_pace(),
                 interactive,
-                self.handheld,
+                self.handheld && !flight_display,
             );
-            if !self.cadence.due_with_interval(now_s, interval_s) {
+            // A 90 Hz panel must not be divided down to 45 Hz. The cockpit's
+            // scenery clock can still skip a world update on this refresh.
+            let panel_due = flight_display && interval_s <= super::cadence::MIN_FRAME_S;
+            if !self
+                .cadence
+                .due_with_interval(now_s, if panel_due { 0.0 } else { interval_s })
+            {
                 if let Some(window) = &self.window {
                     window.request_redraw();
                 }
@@ -211,6 +225,23 @@ impl FlightApp {
     pub(super) fn redraw(&mut self, event_loop: &ActiveEventLoop) {
         #[cfg(target_arch = "wasm32")]
         self.sync_touch_cockpit(event_loop);
+        if !self.occluded && !self.esc_menu.is_open() {
+            self.poll_gamepads(event_loop);
+        }
+        let (viewport_mode, time_scale) = self.view_and_time_scale();
+        let wall_s = self.flight.begin_frame();
+        if !self.esc_menu.is_open() && !self.warmup.is_holding() {
+            self.pilot_inputs(wall_s, viewport_mode);
+        }
+        let controls = self.step_efb_guidance(self.mapper.controls(), time_scale);
+        self.flight.poll_live_weather();
+        match self.flight.advance_frame(wall_s, controls, time_scale) {
+            Ok(()) => {
+                self.update_takeover_hint(wall_s);
+                self.observe_cockpit(wall_s);
+            }
+            Err(err) => return self.fail(event_loop, "the flight model stopped", &err),
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(mut bridge) = self.panel_bridge.take() {
             let route_updated = bridge.sync_frame(
@@ -224,26 +255,28 @@ impl FlightApp {
                 self.sync_efb_route_to_rig();
             }
         }
-        let (viewport_mode, time_scale) = self.view_and_time_scale();
-        let controls = self.step_efb_guidance(self.mapper.controls(), time_scale);
-        let wall_s;
-        match self.flight.advance_to_now(controls, time_scale) {
-            Ok(elapsed_s) => {
-                if !self.esc_menu.is_open() {
-                    self.pilot_inputs(elapsed_s, viewport_mode);
-                }
-                self.update_takeover_hint(elapsed_s);
-                wall_s = elapsed_s;
-                self.observe_cockpit(elapsed_s);
-            }
-            Err(err) => return self.fail(event_loop, "the flight model stopped", &err),
-        }
         let Some(camera) = self.frame_camera(event_loop, viewport_mode) else {
             return;
         };
-        self.follow_panel_layout();
+        if !self.occluded || self.page_map.is_some() {
+            self.follow_panel_layout();
+        }
+        if time_scale == SimTimeScale::RealTime
+            && !self.warmup.is_holding()
+            && !self.esc_menu.is_open()
+            && let Some(rig) = self.cockpit_rig.as_mut()
+        {
+            rig.offer_display_refresh(wall_s);
+            if !self.occluded && self.page_map.is_none() && self.panels.is_none() {
+                rig.authorize_live_presentation(self.hub.presentation.adaptive);
+            }
+        }
         let world = self.flight.world();
-        self.render_and_present_frame(event_loop, world, &camera, wall_s);
+        let is_cockpit_view = matches!(
+            viewport_mode,
+            OperatorViewportMode::Cockpit | OperatorViewportMode::HudForward
+        );
+        self.render_and_present_frame(event_loop, world, &camera, wall_s, is_cockpit_view);
     }
 
     fn render_and_present_frame(
@@ -252,12 +285,26 @@ impl FlightApp {
         world: ScenarioWorld,
         camera: &Camera,
         wall_s: f64,
+        is_cockpit_view: bool,
     ) {
         let exposures = self.flight.drain_sensor_exposures();
-        let sky = self
-            .sky
-            .evaluate(&self.flight, camera.pose.position_ecef, wall_clock_utc_s());
+        let sky =
+            self.sky
+                .evaluate_for_camera(&self.flight, camera, wall_clock_utc_s(), is_cockpit_view);
         let environment = sky.environment;
+        if self.occluded
+            && self.page_map.is_none()
+            && let Some(rig) = self.cockpit_rig.as_mut()
+        {
+            match rig.advance_hidden(&self.flight, camera, &sky) {
+                Ok(true) => {
+                    self.step_scenery_warmup(wall_s);
+                    return self.present_occluded();
+                }
+                Ok(false) => {}
+                Err(err) => return self.fail(event_loop, "cockpit monitoring failed", &err),
+            }
+        }
         if let Some(rig) = self.cockpit_rig.as_mut()
             && page_map_frame(
                 (rig, self.page_map.as_mut()),
@@ -270,16 +317,15 @@ impl FlightApp {
             return self.present_occluded();
         }
         if self.handheld
+            && !self.occluded
             && self.esc_menu.is_open()
             && self.has_drawn_world
             && self.page_map.is_none()
         {
+            self.step_scenery_warmup(wall_s);
             self.render_menu(event_loop, wall_s);
             if self.failed {
                 return;
-            }
-            if self.occluded {
-                return self.present_occluded();
             }
             self.present(event_loop, world, None);
             return;
@@ -302,7 +348,26 @@ impl FlightApp {
             (Some(_), None) => true,
             (None, _) => return,
         };
-        if need_globe {
+        self.finish_window(
+            event_loop,
+            world,
+            wall_s,
+            need_globe.then_some((camera, &environment)),
+        );
+    }
+
+    fn finish_window(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        world: ScenarioWorld,
+        wall_s: f64,
+        globe: Option<(&Camera, &EnvironmentFrame)>,
+    ) {
+        self.step_scenery_warmup(wall_s);
+        if self.occluded {
+            return self.present_occluded();
+        }
+        if globe.is_some() {
             self.ensure_globe_world(event_loop, world);
             if self.failed {
                 return;
@@ -312,14 +377,7 @@ impl FlightApp {
         if self.failed {
             return;
         }
-        if self.occluded {
-            return self.present_occluded();
-        }
-        self.present(
-            event_loop,
-            world,
-            need_globe.then_some((camera, &environment)),
-        );
+        self.present(event_loop, world, globe);
     }
 
     fn present(
@@ -341,14 +399,15 @@ impl FlightApp {
             preview_view,
             &mut layers.over_quads,
         );
-        if let Err(err) = renderer.render_composite_layered(
+        let presented = match renderer.render_composite_layered(
             globe,
             &layers.under_quads,
             &layers.direct_vectors,
             &layers.over_quads,
         ) {
-            return self.fail(event_loop, "rendering failed", &err);
-        }
+            Ok(outcome) => outcome == FrameOutcome::Presented,
+            Err(err) => return self.fail(event_loop, "rendering failed", &err),
+        };
         let apart = match (self.panels.as_mut(), rig.apart_panel_quads(world)) {
             (Some(panels), Some(quads)) => panels.present(renderer, &quads),
             _ => Ok(()),
@@ -356,11 +415,13 @@ impl FlightApp {
         if let Err(err) = apart {
             return self.fail(event_loop, "the instrument panels could not be drawn", &err);
         }
+        if let Some(rig) = self.cockpit_rig.as_mut() {
+            rig.finish_display_refresh(presented);
+        }
         self.present_page_map();
     }
 
-    /// While the window is occluded: no window frame, but the GPU's work goes on, and the
-    /// page's map, a surface of its own, may be on screen while the world view is not.
+    /// Poll outstanding submissions. A separate page map may still be on screen.
     fn present_occluded(&mut self) {
         if let Some(renderer) = &self.renderer
             && let Err(err) = renderer.device().poll(wgpu::PollType::Poll)

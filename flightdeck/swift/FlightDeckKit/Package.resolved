@@ -1,0 +1,22 @@
+{
+  "originHash" : "0022953bbbf45f824f6dbcb3e18f0fe3c1421a3bf261ec69ef829bbd0c11faee",
+  "pins" : [
+    {
+      "identity" : "authgate",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/SokolySystems/authgate.git",
+      "state" : {
+        "revision" : "9eb2b14685aae8e9663419ad784fc7cc300076be"
+      }
+    },
+    {
+      "identity" : "indicateappledisplay",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/luofang34/IndicateAppleDisplay.git",
+      "state" : {
+        "revision" : "e3f3207c00230f383899386e97e6e0840ba9b9c8"
+      }
+    }
+  ],
+  "version" : 3
+}

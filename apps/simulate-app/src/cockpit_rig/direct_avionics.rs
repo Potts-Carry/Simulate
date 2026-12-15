@@ -127,6 +127,11 @@ impl CockpitRig {
         self.host.dials().readout(est_hdg_deg, est_alt_m)
     }
 
+    /// Route a NAV or OBS knob change to the selected physical receiver.
+    pub(crate) fn radio_command(&mut self, command: crate::host_guidance::radio::Command) {
+        self.host.radio_command(command);
+    }
+
     /// Steps the HSI heading bug by `delta_deg`, initializing from current heading if unset.
     pub fn adjust_heading_bug(&mut self, flight: &crate::flight::Flight, delta_deg: f64) -> f64 {
         let est = layout::heading_rad(&flight.estimated_vehicle_state()).to_degrees();
@@ -173,6 +178,13 @@ impl CockpitRig {
         std
     }
 
+    /// Synchronizes baro QNH to explicit `hpa` on both guidance host and sensor bus.
+    pub fn set_baro_hpa(&mut self, flight: &mut crate::flight::Flight, hpa: f64) -> f64 {
+        let qnh = self.host.dials_mut().set_baro_hpa(hpa);
+        flight.set_altimeter_setting_hpa(qnh);
+        qnh
+    }
+
     /// Whether this frame draws PFD, HSI, and HUD directly onto the swapchain.
     #[must_use]
     pub const fn uses_direct_avionics(&self) -> bool {
@@ -186,7 +198,7 @@ impl CockpitRig {
     )]
     #[must_use]
     pub const fn view_mode(&self) -> CockpitViewMode {
-        match (self.show_conformal_hud, self.show_instruments) {
+        match (self.show_conformal_hud, self.shows_instruments()) {
             (true, true) => CockpitViewMode::HudAndEfis,
             (false, true) => CockpitViewMode::EfisOnly,
             (true, false) => CockpitViewMode::HudOnly,
@@ -205,8 +217,10 @@ impl CockpitRig {
             .as_ref()
             .is_some_and(|m| m.efb_shown() && m.efb_status().is_some_and(|s| !s.collapsed));
         self.show_conformal_hud = mode.shows_hud();
-        self.show_instruments = mode.shows_instruments();
-        self.allow_efb_solo = !self.show_instruments && was_open_efb;
+        let instruments = mode.shows_instruments();
+        self.show_pfd = instruments;
+        self.show_hsi = instruments;
+        self.allow_efb_solo = !instruments && was_open_efb;
     }
 
     /// Keeps the docked instruments and the corner map clear of the window edges the
@@ -252,7 +266,12 @@ impl CockpitRig {
         if earth && let Some(full_view) = self.full_window_map_view() {
             layers.under_quads.push(OverlayQuad::full_map(full_view));
         }
-        if self.show_conformal_hud && mode == OperatorViewportMode::Cockpit {
+        if self.show_conformal_hud
+            && matches!(
+                mode,
+                OperatorViewportMode::Cockpit | OperatorViewportMode::HudForward
+            )
+        {
             if self.uses_direct_avionics() {
                 if let Some(vertices) = self.avionics.direct_hud_vertices() {
                     let [w, h] = self.surface_size.map(|v| v.max(1));
@@ -274,7 +293,7 @@ impl CockpitRig {
             let view = maps.and_then(|m| self.inset_view(m))?;
             Some(OverlayQuad::inset_map(chrome.map_viewport(), view, true))
         });
-        if self.show_instruments && self.sources.avionics && self.panels_apart.is_none() {
+        if self.shows_instruments() && self.sources.avionics && self.panels_apart.is_none() {
             self.push_instrument_layers(maps, mode, &mut layers);
         }
         layers.over_quads.extend(efb);
@@ -296,7 +315,10 @@ impl CockpitRig {
         mode: OperatorViewportMode,
         layers: &mut CockpitOverlayLayers<'a>,
     ) {
-        let svs_view = maps.and_then(|m| m.instrument_view(PFD_SVS_MAP));
+        let svs_view = self
+            .show_pfd
+            .then(|| maps.and_then(|m| m.instrument_view(PFD_SVS_MAP)))
+            .flatten();
         let chart_view = maps
             .filter(|m| !m.efb_shown() && mode != OperatorViewportMode::ChartMap)
             .and_then(|m| m.instrument_view(MFD_CHART_MAP));
@@ -317,7 +339,9 @@ impl CockpitRig {
                     .under_quads
                     .push(OverlayQuad::inset_map(mfd_rect, chart, true));
             }
-            if let Some(vertices) = self.avionics.direct_pfd_vertices() {
+            if self.show_pfd
+                && let Some(vertices) = self.avionics.direct_pfd_vertices()
+            {
                 layers.direct_vectors.push(DirectVectorDraw {
                     rect_px: layout::viewport_to_px_rect(dock.pfd, self.surface_size),
                     vertices,
@@ -325,7 +349,9 @@ impl CockpitRig {
                     bezel: true,
                 });
             }
-            if let Some(vertices) = self.avionics.direct_hsi_vertices() {
+            if self.show_hsi
+                && let Some(vertices) = self.avionics.direct_hsi_vertices()
+            {
                 layers.direct_vectors.push(DirectVectorDraw {
                     rect_px: layout::viewport_to_px_rect(dock.hsi, self.surface_size),
                     vertices,
@@ -338,9 +364,9 @@ impl CockpitRig {
                 &mut layers.under_quads,
                 &dock,
                 svs_view,
-                self.avionics.pfd_view(),
+                self.show_pfd.then(|| self.avionics.pfd_view()).flatten(),
                 chart_view,
-                self.avionics.hsi_view(),
+                self.show_hsi.then(|| self.avionics.hsi_view()).flatten(),
             );
         }
     }

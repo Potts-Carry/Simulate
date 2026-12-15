@@ -6,6 +6,7 @@
 mod actions;
 pub mod adhoc_builder;
 pub mod autoland;
+mod hsi_guidance;
 mod map_interaction;
 pub mod navlog;
 pub mod panel_sync;
@@ -22,7 +23,7 @@ pub use presets::EfbPresetId;
 pub use tokens::{ChipBadge, RouteToken, autocomplete_candidates, parse_single_token};
 
 use sim_maplibre::{FixId, FlightPlan, RouteProgress};
-use sim_scenery::{AirportDatabase, AirportRecord, LandingRunwayGeometry};
+use sim_scenery::{AirportRecord, LandingRunwayGeometry, builtin_airport_database};
 
 use crate::esc_menu::catalog::HubCatalog;
 use crate::world_surface::WorldSurfaceHandle;
@@ -203,8 +204,7 @@ impl Default for EfbWorkspace {
             ad_hoc: AdHocBuilder::default(),
             autopilot: EfbAutopilot::default(),
             last_exported_link: None,
-            status_banner: "EFB READY - OPEN PRESETS FOR MATHIAS RUST 1987 OR TYPE ICAO/FIX"
-                .to_owned(),
+            status_banner: "EFB READY - SEND ROUTE FROM IPAD OR TYPE ICAO/FIX".to_owned(),
         }
     }
 }
@@ -250,6 +250,24 @@ impl EfbWorkspace {
         ground_speed_kt: f64,
     ) -> Option<ActiveLegSummary> {
         navlog::active_leg_summary(&self.tokens, self.progress, own_deg, ground_speed_kt)
+    }
+
+    /// Computes live Garmin G5-style GPS HSI guidance for the active route leg, or `None`
+    /// when no flight plan is entered.
+    #[must_use]
+    pub fn active_gps_nav_guidance(
+        &self,
+        own_deg: [f64; 2],
+        own_alt_msl_m: f64,
+        dest_runway: Option<&LandingRunwayGeometry>,
+    ) -> Option<sim_indicate::GpsRouteNavGuidance> {
+        hsi_guidance::active_gps_nav_guidance(
+            &self.tokens,
+            self.progress,
+            own_deg,
+            own_alt_msl_m,
+            dest_runway,
+        )
     }
 
     /// Compact 1-line summary (`EFHF->ZMRS/15 · ->KREML 142 12.4NM · AP APP`) for the
@@ -355,11 +373,11 @@ impl EfbWorkspace {
             .ad_hoc_by_code(code)
             .map(|a| a.airport.clone())
             .or_else(|| {
-                AirportDatabase::builtin()
+                builtin_airport_database()
                     .by_code(code)
                     .map(|(_, r)| r.clone())
             })?;
-        let geom = record.landing_runway(rwy, surface.vertical_datum())?;
+        let geom = record.landing_runway(rwy, surface.vertical_datum().into())?;
         Some((record, geom))
     }
 
@@ -369,8 +387,11 @@ impl EfbWorkspace {
     }
 
     pub(super) fn clamp_progress(&mut self) {
-        if self.tokens.len() < 2 {
+        if self.tokens.is_empty() {
             self.progress = RouteProgress::default();
+        } else if self.tokens.len() == 1 {
+            self.progress.to_fix = Some(0);
+            self.progress.hold = None;
         } else {
             let max_to = self.tokens.len().saturating_sub(1);
             let cur_to = self.progress.to_fix.unwrap_or(1).clamp(1, max_to);

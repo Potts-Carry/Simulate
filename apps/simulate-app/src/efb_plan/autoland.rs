@@ -115,6 +115,8 @@ pub struct EfbAutopilot {
     speed_integral: f64,
     rollout_elapsed_s: f64,
     hold_elapsed_s: f64,
+    hold_altitude_ellip_m: Option<f64>,
+    hold_track_rad: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -184,6 +186,8 @@ impl EfbAutopilot {
         self.speed_integral = 0.0;
         self.rollout_elapsed_s = 0.0;
         self.hold_elapsed_s = 0.0;
+        self.hold_altitude_ellip_m = None;
+        self.hold_track_rad = None;
     }
 
     /// Steps guidance by `dt_s` seconds, returning `None` when disengaged.
@@ -209,11 +213,15 @@ impl EfbAutopilot {
             return Some(out);
         }
         self.phase = EfbAutopilotPhase::EnrouteLnav;
+        let hold_alt_m = *self.hold_altitude_ellip_m.get_or_insert(aero.geo.height_m);
+        let hold_trk_rad = *self.hold_track_rad.get_or_insert(aero.track_rad);
         let target = enroute::build_enroute_target(
             &aero,
             tokens,
             progress,
             geoid_undulation_m,
+            hold_alt_m,
+            hold_trk_rad,
             &mut self.hold_elapsed_s,
             step_dt,
         )?;
@@ -234,8 +242,9 @@ impl EfbAutopilot {
         rwy: &LandingRunwayGeometry,
         dt_s: f64,
     ) -> Option<AutopilotOutput> {
-        let thr_ecef = geodetic_to_ecef(&rwy.threshold);
-        let thr_frame = LocalFrame::at(&rwy.threshold);
+        let thr = sim_scenery::position_to_geodetic(rwy.threshold);
+        let thr_ecef = geodetic_to_ecef(&thr);
+        let thr_frame = LocalFrame::at(&thr);
         let enu = thr_frame.ecef_to_enu_vector(state.position_ecef - thr_ecef);
         let (sin_b, cos_b) = rwy.true_bearing_rad.sin_cos();
         let along_m = enu.y * cos_b + enu.x * sin_b;
@@ -251,8 +260,8 @@ impl EfbAutopilot {
             return None;
         }
         let frac = (along_m / rwy.landing_length_m.max(1.0)).clamp(0.0, 1.0);
-        let deck_ellip_m =
-            rwy.threshold.height_m + (rwy.far_end.height_m - rwy.threshold.height_m) * frac;
+        let deck_ellip_m = rwy.threshold.ellipsoidal_height_m
+            + (rwy.far_end.ellipsoidal_height_m - rwy.threshold.ellipsoidal_height_m) * frac;
         let deck_agl_m = aero.geo.height_m - deck_ellip_m;
         let wow = art.gear_wow.into_iter().any(|w| w);
 

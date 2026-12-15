@@ -20,7 +20,9 @@ fail() {
 }
 
 tree_files() {
-    find . \( -path ./target -o -path ./.git -o -path '*/dist' -o -path ./book/build -o -path ./.claude \) -prune -o -type f "$@" -print | sort
+    # SwiftPM checks out third-party sources under each package's build directory.
+    find . \( -path ./target -o -path ./.git -o -path '*/dist' -o -path ./book/build \
+        -o -path ./.claude -o -path './flightdeck/swift/*/.build' \) -prune -o -type f "$@" -print | sort
 }
 
 while IFS= read -r file; do

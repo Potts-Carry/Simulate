@@ -1,0 +1,347 @@
+//! Unified HDR post-processing: bilateral cloud combine, god rays, precipitation streaks,
+//! 5-level Dual-Kawase bloom, and AgX filmic tonemapping into the OTW target.
+
+use std::num::NonZeroU64;
+
+use maplibre::{
+    render::{
+        RenderResources,
+        eventually::Eventually::Initialized,
+        eye_covering::CurrentViewSlot,
+        graph::{Node, RenderContext},
+        resource::Texture,
+        settings::Msaa,
+    },
+    tcs::world::World,
+};
+
+use super::{
+    WEATHER_POST_PASS,
+    gpu::{AtmosphereGpu, AtmosphereState, SlotAtmosphereTargets, UNIFORM_BYTES},
+};
+
+mod dials;
+mod pipelines;
+pub(crate) use dials::redraw_dials;
+pub(crate) use pipelines::PostPassPipelines;
+
+#[derive(Default)]
+pub(crate) struct PostPassState {
+    pub(crate) pipelines: Option<PostPassPipelines>,
+}
+
+pub(crate) fn ensure_pipelines(
+    world: &mut World,
+    device: &wgpu::Device,
+    format: wgpu::TextureFormat,
+    samples: Msaa,
+) -> bool {
+    let Some(state) = world.resources.get_mut::<PostPassState>() else {
+        return false;
+    };
+    if state.pipelines.is_none() {
+        state.pipelines = Some(PostPassPipelines::new(device, format, samples.samples));
+    }
+    true
+}
+
+pub(crate) struct WeatherPostNode;
+
+impl Node for WeatherPostNode {
+    fn writes_custom_scene_depth(&self) -> bool {
+        false
+    }
+
+    fn has_active_work(&self, _resources: &RenderResources, world: &World) -> bool {
+        let Some(slot) = world.resources.get::<CurrentViewSlot>().and_then(|c| c.0) else {
+            return false;
+        };
+        world
+            .resources
+            .get::<AtmosphereState>()
+            .and_then(|s| s.gpu.as_ref())
+            .and_then(|g| g.slots.get(&slot))
+            .is_some_and(|t| t.active)
+    }
+
+    fn run(&self, render_context: &mut RenderContext, state: &RenderResources, world: &World) {
+        let Some(slot) = world.resources.get::<CurrentViewSlot>().and_then(|c| c.0) else {
+            return;
+        };
+        let Some(gpu) = world
+            .resources
+            .get::<AtmosphereState>()
+            .and_then(|s| s.gpu.as_ref())
+        else {
+            return;
+        };
+        let Some(pipes) = world
+            .resources
+            .get::<PostPassState>()
+            .and_then(|s| s.pipelines.as_ref())
+        else {
+            return;
+        };
+        let Some(target) = gpu.slots.get(&slot).filter(|t| t.active) else {
+            return;
+        };
+        let (Initialized(render_target), Initialized(multisampling_texture)) =
+            (&state.render_target, &state.multisampling_texture)
+        else {
+            return;
+        };
+
+        let device = render_context.device;
+        let encoder = &mut render_context.command_encoder;
+        let combine_bg =
+            create_combine_bg(&pipes.combine_layout, device, gpu, target, render_target);
+        run_clear_pass(
+            encoder,
+            "atmo_hdr_combine",
+            &pipes.combine_pipe,
+            &combine_bg,
+            &target.hdr_scene_view,
+        );
+
+        run_bloom_chain(device, encoder, pipes, gpu, target);
+
+        let Some(bloom_top) = target.bloom_views.first() else {
+            return;
+        };
+        let tonemap_bg = target.bindings.tonemap.get_or_init(|| {
+            create_tonemap_bg(&pipes.tonemap_layout, device, gpu, target, bloom_top)
+        });
+        run_final_tonemap(
+            encoder,
+            WEATHER_POST_PASS,
+            &pipes.tonemap_pipe,
+            tonemap_bg,
+            render_target,
+            multisampling_texture.as_ref(),
+        );
+    }
+}
+
+fn run_bloom_chain(
+    device: &wgpu::Device,
+    encoder: &mut wgpu::CommandEncoder,
+    pipes: &PostPassPipelines,
+    gpu: &AtmosphereGpu,
+    target: &SlotAtmosphereTargets,
+) {
+    let [v0, v1, v2, v3, v4] = &target.bloom_views;
+    // Both directions sample the same mip views. Only the attachments change.
+    let [pre, b0, b1, b2, b3, b4] = target.bindings.bloom.get_or_init(|| {
+        [&target.hdr_scene_view, v0, v1, v2, v3, v4]
+            .map(|view| bloom_bg(&pipes.bloom_layout, device, view, &gpu.clamp_sampler))
+    });
+    run_clear_pass(
+        encoder,
+        "atmo_bloom_pre",
+        &pipes.bloom_prefilter_pipe,
+        pre,
+        v0,
+    );
+    for (bg, dst) in [(b0, v1), (b1, v2), (b2, v3), (b3, v4)] {
+        run_clear_pass(encoder, "atmo_bloom_down", &pipes.bloom_down_pipe, bg, dst);
+    }
+    for (bg, dst) in [(b4, v3), (b3, v2), (b2, v1), (b1, v0)] {
+        run_additive_pass(encoder, "atmo_bloom_up", &pipes.bloom_up_pipe, bg, dst);
+    }
+}
+
+fn run_clear_pass(
+    encoder: &mut wgpu::CommandEncoder,
+    label: &str,
+    pipe: &wgpu::RenderPipeline,
+    bg: &wgpu::BindGroup,
+    dst: &wgpu::TextureView,
+) {
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some(label),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: dst,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        depth_stencil_attachment: None,
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    });
+    pass.set_pipeline(pipe);
+    pass.set_bind_group(0, bg, &[]);
+    pass.draw(0..3, 0..1);
+}
+
+fn run_additive_pass(
+    encoder: &mut wgpu::CommandEncoder,
+    label: &str,
+    pipe: &wgpu::RenderPipeline,
+    bg: &wgpu::BindGroup,
+    dst: &wgpu::TextureView,
+) {
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some(label),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: dst,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Load,
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        depth_stencil_attachment: None,
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    });
+    pass.set_pipeline(pipe);
+    pass.set_bind_group(0, bg, &[]);
+    pass.draw(0..3, 0..1);
+}
+
+fn run_final_tonemap(
+    encoder: &mut wgpu::CommandEncoder,
+    label: &str,
+    pipe: &wgpu::RenderPipeline,
+    bg: &wgpu::BindGroup,
+    render_target: &wgpu::TextureView,
+    multisampling_texture: Option<&Texture>,
+) {
+    let (view, resolve_target) = match multisampling_texture {
+        Some(tex) => (&**tex, Some(render_target)),
+        None => (render_target, None),
+    };
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some(label),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view,
+            depth_slice: None,
+            resolve_target,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        depth_stencil_attachment: None,
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    });
+    pass.set_pipeline(pipe);
+    pass.set_bind_group(0, bg, &[]);
+    pass.draw(0..3, 0..1);
+}
+
+fn texture_entry(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
+    wgpu::BindGroupEntry {
+        binding,
+        resource: wgpu::BindingResource::TextureView(view),
+    }
+}
+
+fn bloom_bg(
+    layout: &wgpu::BindGroupLayout,
+    device: &wgpu::Device,
+    src_view: &wgpu::TextureView,
+    sampler: &wgpu::Sampler,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("atmo bloom bg"),
+        layout,
+        entries: &[
+            texture_entry(0, src_view),
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(sampler),
+            },
+        ],
+    })
+}
+
+fn create_combine_bg(
+    layout: &wgpu::BindGroupLayout,
+    device: &wgpu::Device,
+    gpu: &AtmosphereGpu,
+    target: &SlotAtmosphereTargets,
+    render_target: &wgpu::TextureView,
+) -> wgpu::BindGroup {
+    // No cloud pass means no scene-depth resolve this frame. Never use
+    // the last cloudy frame's cockpit silhouette for shafts or rain.
+    let scene_depth = if target.has_clouds() {
+        &target.scene_depth_view
+    } else {
+        &target.terrain_depth_view
+    };
+    let [_, cloud_view] = target.cloud_history();
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("atmo combine bg"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: &target.uniform_buffer,
+                    offset: 0,
+                    size: NonZeroU64::new(UNIFORM_BYTES as u64),
+                }),
+            },
+            texture_entry(1, render_target),
+            texture_entry(2, cloud_view),
+            texture_entry(3, &target.terrain_depth_view),
+            texture_entry(4, scene_depth),
+            texture_entry(5, &gpu.luts.transmittance_view),
+            wgpu::BindGroupEntry {
+                binding: 6,
+                resource: wgpu::BindingResource::Sampler(&gpu.clamp_sampler),
+            },
+            wgpu::BindGroupEntry {
+                binding: 7,
+                resource: wgpu::BindingResource::Sampler(&gpu.depth_sampler),
+            },
+            texture_entry(8, &target.scene_pre_water_view),
+            texture_entry(9, &gpu.noise.weather_2d_view),
+            texture_entry(10, &gpu.noise.base_3d_view),
+            wgpu::BindGroupEntry {
+                binding: 11,
+                resource: wgpu::BindingResource::Sampler(&gpu.repeat_sampler),
+            },
+            texture_entry(12, &target.cloud_depth_flash_view),
+        ],
+    })
+}
+
+fn create_tonemap_bg(
+    layout: &wgpu::BindGroupLayout,
+    device: &wgpu::Device,
+    gpu: &AtmosphereGpu,
+    target: &SlotAtmosphereTargets,
+    bloom_view: &wgpu::TextureView,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("atmo tonemap bg"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: &target.uniform_buffer,
+                    offset: 0,
+                    size: NonZeroU64::new(UNIFORM_BYTES as u64),
+                }),
+            },
+            texture_entry(1, &target.hdr_scene_view),
+            texture_entry(2, bloom_view),
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::Sampler(&gpu.clamp_sampler),
+            },
+        ],
+    })
+}

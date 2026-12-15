@@ -10,7 +10,7 @@
 
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
-use glam::{DMat3, DMat4, DQuat, DVec3, Mat4};
+use glam::{DMat3, DMat4, DQuat, DVec3};
 use maplibre::{
     headless::{Placement3d, ViewSlotId, environment::HeadlessEnvironment},
     kernel::Kernel,
@@ -28,6 +28,8 @@ use crate::{
     pose::{anchor_enu_from_local_enu, clip_from_anchor_enu, local_enu_from_geodetic},
 };
 
+mod draw_block;
+pub(crate) use draw_block::{DrawBlock, PackedDraw};
 mod gpu;
 mod library;
 mod node;
@@ -39,8 +41,10 @@ mod tests;
 mod textures;
 pub(crate) mod vertex;
 
+pub(crate) use gpu::{DialLayer, UsdPassState, create_draw_bind_group_layout};
 pub(crate) use library::{AircraftLibrary, AssetKey, SharedAircraftLibrary};
 pub use library::{OwnshipVisualKind, StructuralDatum, TrafficModelId};
+pub(crate) use node::{USD_SHADOW_PASS, cabin_silhouette, draw_reflected_ownship};
 pub(crate) use shadow::{ShadowFrame, ownship_shadow};
 pub(crate) use skiway::PolarSkiwayKey;
 pub(crate) use sky::SkyLight;
@@ -81,18 +85,6 @@ pub struct AircraftInstance {
     pub ground_height_m: Option<f64>,
     /// Optional registered non-ownship airframe handle for mixed-type traffic or ground NPCs.
     pub model_id: Option<TrafficModelId>,
-}
-
-/// One packed draw of one part in one slot.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct PackedDraw {
-    pub(crate) asset: AssetKey,
-    pub(crate) part_index: usize,
-    pub(crate) translucent: bool,
-    pub(crate) double_sided: bool,
-    /// Ownship's opaque parts fill the slot's shadow map.
-    pub(crate) casts_shadow: bool,
-    pub(crate) uniform: [u8; DRAW_BYTES],
 }
 
 /// One slot's aircraft this frame: its draws, opaque before translucent and far before
@@ -146,7 +138,9 @@ impl Plugin<HeadlessEnvironment> for UsdScene3dPlugin {
         })?;
         let draw_graph = &mut renderer.render_graph;
         draw_graph.add_node(USD_AIRCRAFT_PASS, node::UsdAircraftPassNode)?;
-        draw_graph.add_node_edge(SCENE_3D_PASS, USD_AIRCRAFT_PASS)?;
+        draw_graph.add_node(USD_SHADOW_PASS, node::AircraftShadowNode)?;
+        draw_graph.add_node_edge(SCENE_3D_PASS, USD_SHADOW_PASS)?;
+        draw_graph.add_node_edge(USD_SHADOW_PASS, USD_AIRCRAFT_PASS)?;
         draw_graph.add_node_edge(USD_AIRCRAFT_PASS, OVERLAY_PASS)?;
         Ok(())
     }
@@ -172,6 +166,8 @@ struct PartTransforms {
     clip_from_enu: DMat4,
     uv_lamp_enu: Option<DVec3>,
     interior_shell: bool,
+    cabin_daylight: f32,
+    radio: Option<[f32; 4]>,
 }
 
 /// Packs every visible aircraft part of `aircraft` (plus any polar skiway) for one slot;
@@ -229,6 +225,8 @@ fn pack_polar_skiway(
                     clip_from_enu,
                     uv_lamp_enu: None,
                     interior_shell: false,
+                    cabin_daylight: 0.0,
+                    radio: None,
                 },
                 view,
             ));
@@ -295,11 +293,40 @@ fn pack_instance(
                 clip_from_enu,
                 uv_lamp_enu,
                 interior_shell,
+                cabin_daylight: asset.cabin_daylight(part.role, role, view.daylight),
+                radio: if let PartRole::NavReadout(input) = part.role {
+                    Some(draw_block::radio_codes(
+                        input.readout(&instance.articulation.instrument_needles.analog),
+                    ))
+                } else {
+                    None
+                },
             },
             view,
         );
         draw.casts_shadow = instance.ownship && !draw.translucent;
+        draw.exterior_windshield = gpu::is_exterior_windshield(instance.ownship, part);
         packed.push((distance, draw));
+    }
+}
+
+fn material_kind(part: &crate::UsdMeshPart, disc: bool, translucent: bool, radio: bool) -> f32 {
+    if disc {
+        if part.prim_path.contains("P38") {
+            3.0
+        } else {
+            2.0
+        }
+    } else if translucent {
+        1.0
+    } else if radio {
+        6.0
+    } else if part.surface == PartSurface::Skin {
+        KIND_SKIN
+    } else if matches!(part.surface, PartSurface::Display { .. }) {
+        KIND_DISPLAY
+    } else {
+        0.0
     }
 }
 
@@ -315,21 +342,12 @@ fn pack_part(
     let clip_from_enu = xforms.clip_from_enu;
     let uv_lamp_enu = xforms.uv_lamp_enu;
     let translucent = part_draw.is_prop_disc || part_draw.opacity < 0.999;
-    let kind = if part_draw.is_prop_disc {
-        if part.prim_path.contains("P38") {
-            3.0
-        } else {
-            2.0
-        }
-    } else if translucent {
-        1.0
-    } else if part.surface == PartSurface::Skin {
-        KIND_SKIN
-    } else if matches!(part.surface, PartSurface::Display { .. }) {
-        KIND_DISPLAY
-    } else {
-        0.0
-    };
+    let kind = material_kind(
+        part,
+        part_draw.is_prop_disc,
+        translucent,
+        xforms.radio.is_some(),
+    );
     let material = part.material;
     let (glow, display) = match part.surface {
         PartSurface::Material | PartSurface::Skin => ([0.0; 3], [0.0; 4]),
@@ -356,16 +374,22 @@ fn pack_part(
         params: [
             material.roughness,
             part_draw.prop_phase_rad,
-            part_draw.shutter_blur_rad,
+            if part_draw.is_prop_disc {
+                part_draw.shutter_blur_rad
+            } else {
+                part.detail.grain_pitch_m
+            },
             kind,
         ],
         sun: [
             view.sun_enu.x as f32,
             view.sun_enu.y as f32,
             view.sun_enu.z as f32,
-            view.daylight,
+            xforms.cabin_daylight,
         ],
-        detail: part.detail.uniform_rows(),
+        detail: xforms
+            .radio
+            .map_or_else(|| part.detail.uniform_rows(), |codes| [codes, [0.; 4]]),
         display,
         lamp,
     };
@@ -377,7 +401,10 @@ fn pack_part(
             translucent,
             double_sided: part.double_sided || translucent || xforms.interior_shell,
             casts_shadow: false,
-            uniform: block.to_le_bytes(),
+            dial_detail: part.role.is_dial_detail(),
+            cabin_occluder: xforms.interior_shell && !translucent,
+            exterior_windshield: false,
+            uniform: block,
         },
     )
 }
@@ -406,7 +433,7 @@ fn emissive(rgb: [f32; 3], scale: f32, glow: [f32; 3], metallic: f32) -> [f32; 4
 }
 
 /// Model transform from the aircraft's USD axes into the slot's anchor ENU frame.
-pub(super) fn enu_from_aircraft(
+pub(crate) fn enu_from_aircraft(
     stamp: &ConformalFrameStamp,
     placement: &Placement3d,
 ) -> Option<DMat4> {
@@ -446,43 +473,4 @@ pub(crate) fn sun_in_anchor_enu(stamp: &ConformalFrameStamp, sun_ecef: DVec3) ->
     );
     let t = ((enu.z + 0.05) / 0.25).clamp(0.0, 1.0);
     (enu, (t * t * (3.0 - 2.0 * t)) as f32)
-}
-
-/// The shader's `Draw` block, packed little-endian without `unsafe`.
-pub(crate) struct DrawBlock {
-    pub(crate) clip_from_part: Mat4,
-    pub(crate) enu_from_part: Mat4,
-    pub(crate) base_color: [f32; 4],
-    pub(crate) emissive: [f32; 4],
-    pub(crate) params: [f32; 4],
-    pub(crate) sun: [f32; 4],
-    /// [`crate::SurfaceDetail`] rows: panel pitch and weathering, then soot.
-    pub(crate) detail: [[f32; 4]; 2],
-    /// Where a display part's `uv` lands in the atlas, `[u0, v0, du, dv]`.
-    pub(crate) display: [f32; 4],
-    /// The ultraviolet flood lamp lighting the part's luminous paint: its
-    /// position in the slot's ENU frame and level, `w < 0` for none.
-    pub(crate) lamp: [f32; 4],
-}
-
-impl DrawBlock {
-    pub(crate) fn to_le_bytes(&self) -> [u8; DRAW_BYTES] {
-        let floats = self
-            .clip_from_part
-            .to_cols_array()
-            .into_iter()
-            .chain(self.enu_from_part.to_cols_array())
-            .chain(self.base_color)
-            .chain(self.emissive)
-            .chain(self.params)
-            .chain(self.sun)
-            .chain(self.detail.into_iter().flatten())
-            .chain(self.display)
-            .chain(self.lamp);
-        let mut out = [0_u8; DRAW_BYTES];
-        for (chunk, value) in out.as_chunks_mut::<4>().0.iter_mut().zip(floats) {
-            *chunk = value.to_le_bytes();
-        }
-        out
-    }
 }

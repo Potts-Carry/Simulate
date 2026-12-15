@@ -9,9 +9,10 @@ use crate::{CATALOG_DEM_URL_TEMPLATE, CATALOG_ORTHO_URL_TEMPLATE, MapAdapterErro
 
 /// AWS Terrain Tiles (Mapzen Terrarium encoding) DEM template.
 pub const AWS_TERRARIUM_DEM_URL_TEMPLATE: &str =
-    "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
+    sim_navdata::TileSource::MAPZEN_TERRARIUM.url_template;
 /// Esri World Imagery orthophoto template (`{z}/{y}/{x}` row-major order).
-pub const ESRI_WORLD_IMAGERY_URL_TEMPLATE: &str = "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+pub const ESRI_WORLD_IMAGERY_URL_TEMPLATE: &str =
+    sim_navdata::TileSource::ESRI_WORLD_IMAGERY.url_template;
 /// OpenFreeMap planet OpenMapTiles-schema vector TileJSON.
 pub const OPENFREEMAP_PLANET_TILEJSON_URL: &str = "https://tiles.openfreemap.org/planet";
 
@@ -67,9 +68,12 @@ impl SceneryEndpoints {
     }
 }
 
-/// Physical scene for out-the-window, optical sensors, and virtual cameras: photo
+/// Physical scene for out-the-window, optical sensors, and virtual cameras. Uses photo
 /// imagery draped on real terrain, sunlit snow/ice across the Antarctic polar cap
 /// (`85°S..90°S`) where Web Mercator imagery ends, and nothing painted over airports.
+///
+/// Leave sky pixels to the sky pass. The globe background layer has a depth
+/// floor of 1e-6 that occludes distant terrain with near cockpit clip planes.
 pub fn truth_real_world_style(endpoints: &SceneryEndpoints) -> Result<Style, MapAdapterError> {
     parse(json!({
         "version": 8,
@@ -77,7 +81,10 @@ pub fn truth_real_world_style(endpoints: &SceneryEndpoints) -> Result<Style, Map
         "projection": { "type": "vertical-perspective" },
         "sources": {
             "dem": endpoints.dem_source(15),
-            "antarctic-ice": antarctic_polar_ice_source(),
+            // Above 60 km MapLibre waits for vector geometry at each
+            // drape's own zoom. A z0-only ice layer pins the entire globe
+            // to the root texture, even outside Antarctica.
+            "antarctic-ice": antarctic_polar_ice_source(12),
             "ortho": {
                 "type": "raster",
                 "tiles": [endpoints.ortho_tiles],
@@ -88,7 +95,6 @@ pub fn truth_real_world_style(endpoints: &SceneryEndpoints) -> Result<Style, Map
         },
         "terrain": { "source": "dem", "exaggeration": 1.0 },
         "layers": [
-            { "id": "sky-bg", "type": "background", "paint": { "background-color": "#0b1626" } },
             {
                 "id": "antarctic-ice-fill",
                 "type": "fill",
@@ -133,7 +139,7 @@ pub fn belief_aviation_chart_style(
 ) -> Result<Style, MapAdapterError> {
     let mut sources = json!({
         "dem": endpoints.dem_source(14),
-        "antarctic-ice": antarctic_polar_ice_source(),
+        "antarctic-ice": antarctic_polar_ice_source(0),
         "aerodrome": { "type": "geojson", "data": aerodrome_geojson, "maxzoom": 16, "buffer": 128 }
     });
     let mut layers = vec![
@@ -205,12 +211,12 @@ fn relief_layer() -> Value {
     })
 }
 
-/// Inline `maxzoom: 0` GeoJSON covering `85°S..90°S` so `maplibre` derives polar cap
+/// Inline GeoJSON covering `85°S..90°S` so `maplibre` derives polar cap
 /// ice albedo (`SOUTH_POLE_Y`) both online and offline without painting north of `85°S`.
-fn antarctic_polar_ice_source() -> Value {
+fn antarctic_polar_ice_source(maxzoom: u8) -> Value {
     json!({
         "type": "geojson",
-        "maxzoom": 0,
+        "maxzoom": maxzoom,
         "data": {
             "type": "FeatureCollection",
             "features": [{

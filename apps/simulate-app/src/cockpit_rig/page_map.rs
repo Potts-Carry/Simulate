@@ -30,9 +30,13 @@ pub(super) fn frame_input<'a>(
     flight: &'a Flight,
     (camera, sky): (&Camera, &'a SkyFrame<'a>),
     sensor_exposures: &'a [SensorExposureEvent],
+    show_cockpit_interior: bool,
 ) -> MapFrameInput<'a> {
     MapFrameInput {
         surface_size,
+        retain_scenery: false,
+        reset_scenery_history: false,
+        scenery_pixels: u64::MAX,
         timestamp: flight.now(),
         profile: flight.profile(),
         active_vehicle: flight.free_vehicle(),
@@ -42,12 +46,15 @@ pub(super) fn frame_input<'a>(
         estimated_vehicle: flight.onboard_sensors().estimated_vehicle,
         steered: flight.chain_steered(),
         sensor_exposures,
+        extra_camera_slots: &[],
         articulation: flight.display_articulation(),
         otw_camera: *camera,
         sky,
         supervisor,
+        show_cockpit_interior,
         ownship_livery_override: flight.active_ownship_livery_override(),
         npcs: flight.evaluate_npcs(supervisor.active_anchor_msl(flight.profile())),
+        runway_lights: None,
     }
 }
 
@@ -58,7 +65,7 @@ impl CockpitRig {
     #[must_use]
     pub fn efb_chrome(&self, world: ScenarioWorld) -> Option<EfbChrome> {
         let shown = world.body() == BodyEllipsoid::WGS84
-            && (self.show_instruments || self.allow_efb_solo)
+            && (self.shows_instruments() || self.allow_efb_solo)
             && !self.page_map_in_sight
             && self.supervisor.viewport_mode() != OperatorViewportMode::ChartMap;
         let maps = self.maps.as_ref().filter(|m| shown && m.efb_ready())?;
@@ -99,7 +106,7 @@ impl CockpitRig {
                 | EfbCommand::ToggleExpanded
                 | EfbCommand::CycleMobileState
         ) && (was_collapsed || is_open)
-            && !self.show_instruments
+            && !self.shows_instruments()
         {
             self.allow_efb_solo = is_open;
         } else if !is_open {
@@ -269,7 +276,14 @@ impl CockpitRig {
         let Some(maps) = self.maps.as_mut() else {
             return;
         };
-        let input = frame_input(&self.supervisor, surface_size, flight, (camera, sky), &[]);
+        let input = frame_input(
+            &self.supervisor,
+            surface_size,
+            flight,
+            (camera, sky),
+            &[],
+            self.show_cockpit_interior,
+        );
         if let Err(err) = maps
             .set_efb_expanded_px(expanded_px)
             .and_then(|()| maps.render_efb_frame(&input))

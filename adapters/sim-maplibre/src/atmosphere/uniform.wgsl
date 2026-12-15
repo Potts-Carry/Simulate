@@ -1,0 +1,90 @@
+// One ABI for atmosphere, sky, volume integration, compositing and water.
+// Paired with AtmosphereUniformGpu and CloudFieldGpu in Rust.
+struct Cell {
+    position: vec4<f32>, // EN centre, cloud base and top in metres MSL
+    radii: vec4<f32>,    // core, anvil, column precipitation and lightning
+    flow: vec4<f32>,     // EN shear direction and EN translation (m/s)
+};
+
+struct CloudField {
+    origin: vec4<f32>,  // wrapped globe-space origin, temporal sample index
+    east: vec4<f32>,    // globe basis, deck count
+    north: vec4<f32>,   // globe basis, cell count
+    up: vec4<f32>,      // globe basis, has atmospheric volume
+    state: vec4<f32>,   // dt, physical precip, cirrus base and top
+    decks: array<vec4<f32>, 4>, // fraction, base, top, genus
+    cyclone: vec4<f32>, // EN eye centre, radius of max winds, outer radius
+    vortex: vec4<f32>,  // top (0 when inactive), intensity, spin, base
+    cyclone_flow: vec4<f32>, // EN translation (m/s), Holland B, peak wind (m/s)
+    cells: array<Cell, 2>,
+    sampling: vec4<u32>, // history dimensions, valid frame count, interleaved rays
+};
+
+struct AtmosphereUniform {
+    curr_clip_from_enu: mat4x4<f32>,
+    inv_clip_from_anchor_enu: mat4x4<f32>,
+    prev_clip_from_curr_enu: mat4x4<f32>,
+    sun_dir_and_vis: vec4<f32>,
+    moon_dir_and_vis: vec4<f32>,
+    observer_and_time: vec4<f32>,
+    cloud_params: vec4<f32>, // deck cover, base, top, local storm occupancy
+    weather_params: vec4<f32>,
+    wind_and_post: vec4<f32>,
+    viewport_and_flags: vec4<f32>,
+    cam_vel_and_quality: vec4<f32>,
+    field: CloudField,
+    surface_grid: vec4<f32>, // land-cover UV at eye and EN metres to UV
+};
+
+// At visibility below about 5.3 km distant cloud, ground and sky must
+// approach the same airlight in the gaps between the decks.
+const MIST_EXTINCTION: f32 = 0.00074;
+
+fn mist_weight() -> f32 {
+    return smoothstep(0.00012, MIST_EXTINCTION, u_atmo.weather_params.z);
+}
+
+// Reported visibility describes the surface. Above cloud base reduce
+// excess extinction over one aerosol scale height (1.2 km). Both passes
+// must agree about which samples still contain visible cloud detail.
+fn cloud_haze(mist: f32) -> f32 {
+    let ext = u_atmo.weather_params.z * mix(0.52, 1.0, mist);
+    let above = max(0.0, u_atmo.observer_and_time.x - u_atmo.cloud_params.y);
+    let excess = max(0.0, ext - 0.00004);
+    return clamp(ext - excess * mist * (1.0 - exp(-above / 1200.0)), 0.000027, 0.0016);
+}
+
+// Consecutive rows and frames choose opposite columns. Store the other
+// parity after the primary one. An odd row width changes the split by one.
+struct CloudRow {
+    parity: i32,
+    split: i32,
+};
+
+fn row_layout(width: i32, y: i32, frame: i32) -> CloudRow {
+    let parity = (y + frame) & 1;
+    return CloudRow(parity, (width + 1 - parity) / 2);
+}
+
+fn cloud_row(y: i32) -> CloudRow {
+    return row_layout(i32(u_atmo.field.sampling.x), y, i32(u_atmo.field.origin.w));
+}
+
+fn screen_column(packed: i32, row: CloudRow) -> i32 {
+    let extra = packed >= row.split;
+    return 2 * (packed - select(0, row.split, extra)) + (row.parity ^ i32(extra));
+}
+
+fn packed_column(x: i32, row: CloudRow) -> i32 {
+    return x / 2 + select(0, row.split, (x & 1) != row.parity);
+}
+
+fn in_cloud_factor(h_obs_m: f32) -> f32 {
+    let base_m = u_atmo.cloud_params.y;
+    let top_m = u_atmo.cloud_params.z;
+    let cover = u_atmo.cloud_params.x;
+    let deck = smoothstep(base_m - 45.0, base_m + 85.0, h_obs_m)
+        * (1.0 - smoothstep(top_m - 85.0, top_m + 35.0, h_obs_m))
+        * smoothstep(0.89, 1.0, cover);
+    return max(deck, smoothstep(0.68, 0.92, u_atmo.cloud_params.w));
+}

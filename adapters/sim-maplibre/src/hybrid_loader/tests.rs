@@ -160,11 +160,11 @@ fn chart_urls_are_served_from_the_shared_chart_store() {
 fn fetched_terrarium_tiles_carry_the_runway_datum_to_maps_and_ground() {
     use sim_geo::Geodetic;
     use sim_scenery::{
-        AirportDatabase, AuthoritativeWorldSurface, RunwayDatum, TerrariumTile, WorldSurfaceQuery,
-        project_to_tile,
+        AuthoritativeWorldSurface, RunwayDatum, TerrariumTile, WorldSurfaceQuery,
+        builtin_airport_database, project_to_tile,
     };
 
-    let (_, vcbi) = AirportDatabase::builtin().by_code("VCBI").unwrap();
+    let (_, vcbi) = builtin_airport_database().by_code("VCBI").unwrap();
     let [a, b] = &vcbi.runways[0].ends;
     let runway = Geodetic::from_degrees(
         0.5 * (a.lat_deg + b.lat_deg),
@@ -183,20 +183,54 @@ fn fetched_terrarium_tiles_carry_the_runway_datum_to_maps_and_ground() {
         .with_runway_datum(RunwayDatum::builtin())
         .with_live_dem_bridge(bridge.clone());
     let published = terrarium_png_sized(charted + 2.7, 256);
-    let served = loader.stamp_terrarium(&url, published.clone());
+    let served = pollster::block_on(loader.process_terrarium(&url, published.clone()));
     let drawn = TerrariumTile::from_png_bytes(&served).unwrap();
     let height = drawn.sample_bilinear(coord.u, coord.v).unwrap();
     assert!((height - charted).abs() < 0.05, "{height} vs {charted}");
 
-    loader.forward_terrarium(&url, &served);
     let mut ground = AuthoritativeWorldSurface::earth_live_dem();
     assert_eq!(bridge.drain_into(&mut ground), 1);
     let sample = ground.sample_surface(&runway).unwrap().unwrap();
     assert!((sample.orthometric_msl_m.0 - charted).abs() < 0.05);
 
     assert_eq!(
-        loader.stamp_terrarium(TERRARIUM_URL, published.clone()),
+        pollster::block_on(loader.process_terrarium(TERRARIUM_URL, published.clone())),
         published
+    );
+}
+
+#[test]
+fn process_terrarium_sanitizes_kjfk_nodata_tile_and_keeps_clean_tiles_verbatim() {
+    use sim_scenery::TerrariumTile;
+
+    let mut rgb = Vec::with_capacity(16 * 16 * 3);
+    for y in 0..16_u32 {
+        for x in 0..16_u32 {
+            let h = if x < 3 && y < 3 { -32_768.0 } else { 4.5 };
+            rgb.extend_from_slice(&encode_terrarium(h));
+        }
+    }
+    let image = image::RgbImage::from_raw(16, 16, rgb).unwrap();
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    image
+        .write_to(&mut cursor, image::ImageFormat::Png)
+        .unwrap();
+    let kjfk_url = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/15/9668/12331.png";
+
+    let loader = HybridTileLoader::new(None, None);
+    let sanitized_png = pollster::block_on(loader.process_terrarium(kjfk_url, cursor.into_inner()));
+    let decoded = TerrariumTile::from_png_bytes(&sanitized_png).unwrap();
+    for y in 0..decoded.height() {
+        for x in 0..decoded.width() {
+            let h = decoded.texel(x, y).unwrap();
+            assert!(h >= -10.0, "void remained at ({x},{y}): {h}");
+        }
+    }
+
+    let clean = terrarium_png(12.0);
+    assert_eq!(
+        pollster::block_on(loader.process_terrarium(kjfk_url, clean.clone())),
+        clean
     );
 }
 
@@ -215,4 +249,28 @@ fn profile_terrain_comes_from_the_same_server() {
         super::terrarium_url_for("https://t.example/terrarium/15/1/2.png?key=k", tile).as_deref(),
         Some("https://t.example/terrarium/12/7/9.png?key=k")
     );
+}
+
+#[test]
+fn sea_drape_does_not_replace_live_dem_bathymetry() -> Result<(), Box<dyn std::error::Error>> {
+    use sim_scenery::{AuthoritativeWorldSurface, TerrariumTile, WorldSurfaceQuery};
+    let bridge = LiveDemBridge::new();
+    let loader = HybridTileLoader::new(None, None).with_live_dem_bridge(bridge.clone());
+    let rendered =
+        pollster::block_on(loader.process_terrarium(TERRARIUM_URL, terrarium_png(-2100.0)));
+    assert_eq!(
+        TerrariumTile::from_png_bytes(&rendered)?.texel(0, 0),
+        Some(0.0)
+    );
+    let mut ground = AuthoritativeWorldSurface::earth_live_dem();
+    assert_eq!(bridge.drain_into(&mut ground), 1);
+    let tile = TileId {
+        zoom: 12,
+        x: 1206,
+        y: 1539,
+    };
+    let site = sim_scenery::tile_point_to_geodetic(tile, 0.5, 0.5).ok_or("invalid test tile")?;
+    let depth = ground.sample_surface(&site)?.map(|s| s.orthometric_msl_m.0);
+    assert_eq!(depth, Some(-2100.0));
+    Ok(())
 }

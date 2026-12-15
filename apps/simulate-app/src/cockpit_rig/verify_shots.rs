@@ -10,7 +10,7 @@ use sim_render::{
     CompositorPass, CompositorTarget, HeadlessGpu, OverlayQuad, VectorScenePass, ViewportRect,
 };
 use sim_scenario::{OperatorViewportMode, SimTimeScale};
-use sim_scenery::{AerodromeId, AirportDatabase};
+use sim_scenery::AerodromeId;
 
 use super::CockpitRig;
 use crate::controls::{ControlScheme, KeyAction, VehicleClass, key_label};
@@ -27,8 +27,10 @@ use crate::sky_rig::SkyFrame;
 use crate::vehicles::FreeFlightVehicle;
 use crate::world_surface::WorldSurfaceHandle;
 
+mod atmosphere_audit;
 mod c172_mission;
 mod fidelity_audit;
+mod flight_weather;
 mod ground_contact;
 mod hud_audit;
 mod n51_audit;
@@ -36,12 +38,15 @@ mod p38g;
 mod photomatch;
 mod polar;
 mod runway_datum;
+mod runway_lighting;
+mod size;
 mod space_chrome;
 mod vehicle_views;
 
 const SHOT_SIZE: [u32; 2] = [1280, 720];
 
 struct VerifyHarness {
+    size_px: [u32; 2],
     gpu: HeadlessGpu,
     compositor: CompositorPass,
     target: wgpu::Texture,
@@ -66,6 +71,14 @@ fn poll_gpu(gpu: &HeadlessGpu) -> Result<(), AppSimError> {
 
 impl VerifyHarness {
     fn new() -> Result<Option<Self>, AppSimError> {
+        Self::with_size(SHOT_SIZE)
+    }
+
+    fn with_size(size_px: [u32; 2]) -> Result<Option<Self>, AppSimError> {
+        Self::with_map(size_px, ScenerySource::from_environment())
+    }
+
+    fn with_map(size_px: [u32; 2], scenery: ScenerySource) -> Result<Option<Self>, AppSimError> {
         let Ok(gpu) = pollster::block_on(HeadlessGpu::new()) else {
             return Ok(None);
         };
@@ -84,21 +97,16 @@ impl VerifyHarness {
             &gpu.device,
             wgpu::TextureFormat::Rgba8UnormSrgb,
         ))?;
-        let target = create_target_texture(&gpu.device, SHOT_SIZE);
+        let target = create_target_texture(&gpu.device, size_px);
         let target_view = target.create_view(&wgpu::TextureViewDescriptor::default());
         let surface = WorldSurfaceHandle::new();
-        let scenery = ScenerySource::from_environment();
-        let rig = CockpitRig::new_with_gpu(
-            host_gpu,
-            SHOT_SIZE,
-            Some(scenery),
-            hud_pass,
-            surface.clone(),
-        )?;
+        let rig =
+            CockpitRig::new_with_gpu(host_gpu, size_px, Some(scenery), hud_pass, surface.clone())?;
         let flight = Flight::with_surface(surface)?;
         let overlay = MenuOverlay::new(menu_pass);
         let hangar = HangarRig::new(&gpu.device)?;
         Ok(Some(Self {
+            size_px,
             gpu,
             compositor,
             target,
@@ -124,38 +132,67 @@ impl VerifyHarness {
         out: &Path,
     ) -> Result<(), AppSimError> {
         let sky = SkyFrame::fixed_sun(self.flight.world().body(), sun_ecef);
-        for _ in 0..35 {
+        self.settle_and_draw_flight_with_sky(&sky, 35, out)
+    }
+
+    pub(super) fn settle_and_draw_flight_with_sky(
+        &mut self,
+        sky: &SkyFrame<'_>,
+        frames: usize,
+        out: &Path,
+    ) -> Result<(), AppSimError> {
+        for _ in 0..frames {
             let mode = self.rig.supervisor().viewport_mode();
             let cam = self.flight.display_camera(mode)?;
             self.rig.invalidate_chart();
             let _globe = self.rig.prepare_frame(
                 &self.gpu.queue,
-                SHOT_SIZE,
+                self.size_px,
                 &self.flight,
                 &cam,
-                &sky,
+                sky,
                 &[],
             )?;
             poll_gpu(&self.gpu)?;
-            std::thread::sleep(std::time::Duration::from_millis(25));
+            std::thread::sleep(std::time::Duration::from_millis(30));
         }
+        self.draw_flight_overlay_to_png(out)
+    }
+
+    pub(super) fn draw_flight_overlay_to_png(&mut self, out: &Path) -> Result<(), AppSimError> {
+        let rgba = self.draw_flight_overlay_rgba()?;
+        save_png(out, self.size_px, rgba)
+    }
+
+    pub(super) fn draw_flight_overlay_rgba(&mut self) -> Result<Vec<u8>, AppSimError> {
+        self.submit_flight_overlay()?;
+        readback_target_rgba(&self.gpu.device, &self.gpu.queue, &self.target)
+    }
+
+    // The profile and screenshots submit identical chrome, HUD and EFB
+    // commands. Only screenshots incur a texture copy and CPU readback.
+    fn submit_flight_overlay(&mut self) -> Result<(), AppSimError> {
         let chrome = self.rig.efb_chrome(self.flight.world());
         let space = self.flight.space_hud_chrome();
         self.overlay.render(
             &self.gpu.device,
             &self.gpu.queue,
             OverlayContent::FlightChrome {
+                performance: None,
                 banner: None,
                 efb: chrome.as_ref(),
                 space: space.as_ref(),
+                attribution: None,
+                loading: None,
             },
-            SHOT_SIZE,
+            self.size_px,
         )?;
         let mut quads = self.rig.overlay_quads(self.flight.world());
         if let Some(menu) = self.overlay.view() {
             quads.push(OverlayQuad::vector_overlay(ViewportRect::FULL, menu));
         }
-        self.composite_to_png(&quads, out)
+        self.submit_quads(&quads);
+        Ok(())
     }
 
     fn draw_hub_tab(
@@ -165,12 +202,12 @@ impl VerifyHarness {
         out: &Path,
     ) -> Result<(), AppSimError> {
         let status = self.menu_status();
-        let dummy = HubView::build(&self.menu, &self.catalog, &status, SHOT_SIZE);
+        let dummy = HubView::build(&self.menu, &self.catalog, &status, self.size_px);
         if !self.menu.is_open() {
             let _ = self.menu.handle(MenuInput::Toggle, &dummy, &self.catalog);
         }
         let _ = self.menu.handle(MenuInput::Tab(tab), &dummy, &self.catalog);
-        let view = HubView::build(&self.menu, &self.catalog, &status, SHOT_SIZE);
+        let view = HubView::build(&self.menu, &self.catalog, &status, self.size_px);
         self.overlay.render(
             &self.gpu.device,
             &self.gpu.queue,
@@ -178,7 +215,7 @@ impl VerifyHarness {
                 view: &view,
                 highlights: self.menu.highlights(),
             },
-            SHOT_SIZE,
+            self.size_px,
         )?;
         self.hangar.hide();
         if tab == HubTab::Hangar
@@ -226,14 +263,19 @@ impl VerifyHarness {
         out: &Path,
     ) -> Result<(), AppSimError> {
         let rgba = self.composite_rgba(quads)?;
-        save_png(out, SHOT_SIZE, rgba)
+        save_png(out, self.size_px, rgba)
     }
 
-    /// The composited frame as tightly packed RGBA rows of [`SHOT_SIZE`].
+    /// The composited frame as tightly packed RGBA rows.
     fn composite_rgba(
         &self,
         quads: &[sim_render::OverlayQuad<'_>],
     ) -> Result<Vec<u8>, AppSimError> {
+        self.submit_quads(quads);
+        readback_target_rgba(&self.gpu.device, &self.gpu.queue, &self.target)
+    }
+
+    fn submit_quads(&self, quads: &[sim_render::OverlayQuad<'_>]) {
         let mut encoder = self
             .gpu
             .device
@@ -247,21 +289,23 @@ impl VerifyHarness {
             CompositorTarget {
                 view: &self.target_view,
                 clear: Some(wgpu::Color::BLACK),
-                size_px: SHOT_SIZE,
+                size_px: self.size_px,
             },
             quads,
         );
         self.gpu.queue.submit([encoder.finish()]);
-        readback_target_rgba(&self.gpu.device, &self.gpu.queue, &self.target)
     }
 
     fn menu_status(&self) -> MenuStatus {
         let sup = self.rig.supervisor();
         MenuStatus {
             pacing: self.flight.pacing_stats(),
+            presentation: Default::default(),
+            performance: None,
             history_s: self.flight.history_span_s(),
             rewind_offset_s: self.flight.rewind_offset_s(),
             epoch: self.rig.guidance_epoch(),
+            sensor_preview_idle: self.rig.preview_is_idle(&self.flight),
             sensor_frames: self.rig.maps().map_or(0, |m| m.sensor_frame_count()),
             sensor_last_s: None,
             scenario: "FREE FLIGHT".to_owned(),
@@ -270,15 +314,29 @@ impl VerifyHarness {
             aircraft: self.flight.preferred_vehicle().title().to_owned(),
             active_vehicle: self.flight.free_vehicle(),
             sky: "14:00 LOCAL".to_owned(),
+            atmosphere: "FAIR CUMULUS".to_owned(),
+            wind: "BREEZE 9 KT".to_owned(),
+            exposure: "+0.00 EV".to_owned(),
             paused: true,
             rate: RateChoice::Real,
             layout: AvionicsLayout::FullGlass,
+            cockpit: crate::esc_menu::view::CockpitStatus {
+                show_pfd: self.rig.shows_pfd(),
+                show_hsi: self.rig.shows_hsi(),
+                show_hud: self.rig.shows_conformal_hud(),
+                show_cockpit_interior: self.rig.shows_cockpit_interior(),
+                glance: true,
+            },
             scenery: SceneryMode::Online,
             auto_rotate: true,
             hangar_liveries: Vec::new(),
             active_livery_index: None,
             active_livery_name: None,
             npc_count: 0,
+            google_key_active: false,
+            google_3dtiles_status: sim_maplibre::GoogleTilesStatus::Disabled,
+            weather: Default::default(),
+            airport_lighting: Default::default(),
             controls: ControlsStatus {
                 preset: self.controls.preset(),
                 automatic: self.controls.is_automatic(),
@@ -334,12 +392,11 @@ fn render_ui_and_efb_verification_shots() -> Result<(), AppSimError> {
         .sync_vehicle(&h.catalog, FreeFlightVehicle::Kinematic);
     h.draw_hub_tab(HubTab::Hangar, None, &dir.join("05_hub_tab2_hangar.png"))?;
 
-    let (kewr_idx, kewr_rec) =
-        AirportDatabase::builtin()
-            .by_code("KEWR")
-            .ok_or_else(|| AppSimError::Screenshot {
-                detail: "missing KEWR in AirportDatabase".to_owned(),
-            })?;
+    let (kewr_idx, kewr_rec) = sim_scenery::builtin_airport_database()
+        .by_code("KEWR")
+        .ok_or_else(|| AppSimError::Screenshot {
+            detail: "missing KEWR in AirportDatabase".to_owned(),
+        })?;
     if let Some(cat_idx) = h.catalog.index_of_airport(kewr_idx) {
         h.menu.select_aerodrome(cat_idx);
     }
@@ -405,7 +462,7 @@ fn render_runway_cockpit_and_hud_verification_shots() -> Result<(), AppSimError>
         ("KEWR", "09_kewr_runway_cockpit_hud.png"),
         ("47N", "10_47n_runway_cockpit_hud.png"),
     ] {
-        if let Some((idx, rec)) = AirportDatabase::builtin().by_code(code) {
+        if let Some((idx, rec)) = sim_scenery::builtin_airport_database().by_code(code) {
             h.rig.supervisor_mut().set_free_airport(idx, 0);
             h.flight
                 .spawn_at_airport_record(rec, 0, SpawnMode::Threshold)?;

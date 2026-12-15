@@ -1,6 +1,6 @@
 [package]
 name = "sim-py"
-description = "Python PyO3 bindings for Simulate orbital mechanics, spacetime scales, CCSDS NDM, SPICE kernels, and coverage analysis"
+description = "Python PyO3 bindings for Simulate airspace experiments, orbital mechanics, spacetime scales, CCSDS NDM, SPICE kernels, and coverage analysis"
 version = "0.1.0"
 edition = "2024"
 license = "AGPL-3.0-or-later"
@@ -16,12 +16,15 @@ crate-type = ["cdylib", "rlib"]
 default = ["extension-module"]
 extension-module = ["pyo3/extension-module"]
 auto-initialize = ["pyo3/auto-initialize"]
+episode-bridge = ["sim-airspace/episode-bridge"]
 
 [dependencies]
 ccsds-ndm = { path = "../../crates/ccsds-ndm" }
 glam = "0.33"
 pyo3 = { version = "0.30.1", default-features = false, features = ["macros"] }
+serde = "1"
 serde_json = { version = "1", features = ["float_roundtrip"] }
+sim-airspace = { path = "../../crates/sim-airspace" }
 sim-analysis = { path = "../../crates/sim-analysis" }
 sim-geo = { path = "../../crates/sim-geo" }
 sim-orbital = { path = "../../crates/sim-orbital" }

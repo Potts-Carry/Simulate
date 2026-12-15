@@ -173,6 +173,14 @@ fn surface_finish(albedo_in: vec3<f32>, n: vec3<f32>, local: vec3<f32>, local_no
         out.roughness = clamp(orm.g, 0.04, 1.0);
         out.metallic = orm.b;
         out.normal = normalize(t * bump.x + b * bump.y + n * z);
+    } else if (all(draw.detail == vec4<f32>(0.0)) && draw.soot.w == 0.0) {
+        // No seams, weathering or exhaust on this material. Preserve the
+        // vertex AO and finish without evaluating any procedural noise.
+        out.albedo = albedo_in;
+        out.occlusion = clamp(occlusion, 0.0, 1.0);
+        out.roughness = clamp(draw.params.x, 0.04, 1.0);
+        out.metallic = draw.emissive.w;
+        out.normal = n;
     } else {
         let paint = paint(albedo_in, draw.params.x, local, local_normal, occlusion, draw.detail, draw.soot);
         out.albedo = paint.albedo;
@@ -180,6 +188,17 @@ fn surface_finish(albedo_in: vec3<f32>, n: vec3<f32>, local: vec3<f32>, local_no
         out.roughness = paint.roughness;
         out.metallic = draw.emissive.w;
         out.normal = n;
+    }
+    // Stipple in the part's own metres. Filter it out before it can
+    // sparkle during head motion. No texture or extra draw for the grain.
+    if (draw.params.w == 0.0 && draw.params.z > 0.0) {
+        let p = local / draw.params.z;
+        let pixel = max(length(dpdx(p)), length(dpdy(p)));
+        if (pixel < 1.2) {
+            let grain = (value_noise(p) - 0.5) * (1.0 - smoothstep(0.35, 1.2, pixel));
+            out.albedo *= 1.0 + grain * 0.27;
+            out.roughness = clamp(out.roughness + grain * 0.20, 0.04, 1.0);
+        }
     }
     return out;
 }

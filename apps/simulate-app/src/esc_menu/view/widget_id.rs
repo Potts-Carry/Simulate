@@ -1,11 +1,62 @@
 //! Identities of the hub's interactive widgets and the commands the hub issues.
 
 use sim_input::Control;
+use sim_weather::WeatherPreset;
 
 use crate::controls::KeyAction;
 use crate::esc_menu::catalog::{AvionicsLayout, RateChoice, SceneryMode, SpawnMode};
 use crate::esc_menu::{HubTab, Step};
 use crate::vehicles::FreeFlightVehicle;
+
+/// Tunable live weather parameter rows shown on `HubTab::Weather`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WeatherParamId {
+    /// Sea-level barometric pressure (QNH), hPa.
+    Qnh,
+    /// Surface air temperature, °C.
+    Temp,
+    /// Wind direction FROM, degrees true.
+    WindDir,
+    /// Wind speed, knots.
+    WindSpd,
+    /// Primary cloud deck coverage.
+    CloudCov,
+    /// Precipitation intensity & species.
+    Precip,
+    /// Horizontal visibility range.
+    Visibility,
+    /// Atmospheric turbulence EDR.
+    Turbulence,
+}
+
+impl WeatherParamId {
+    /// All custom weather parameters in display order.
+    pub const ALL: [Self; 8] = [
+        Self::Qnh,
+        Self::Temp,
+        Self::WindDir,
+        Self::WindSpd,
+        Self::CloudCov,
+        Self::Precip,
+        Self::Visibility,
+        Self::Turbulence,
+    ];
+
+    /// Short UI label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Qnh => "QNH",
+            Self::Temp => "TEMP",
+            Self::WindDir => "WIND DIR",
+            Self::WindSpd => "WIND SPD",
+            Self::CloudCov => "CLOUDS",
+            Self::Precip => "PRECIP",
+            Self::Visibility => "VIS",
+            Self::Turbulence => "TURB",
+        }
+    }
+}
 
 /// What the app must do in response to the hub.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,10 +80,24 @@ pub enum MenuCommand {
     Rate(RateChoice),
     /// Cycle the sky time mode.
     Sky(Step),
+    /// Cycle the Hillaire atmosphere preset.
+    Atmosphere(Step),
+    /// Cycle the atmosphere surface wind preset.
+    AtmosphereWind(Step),
+    /// Step the exposure compensation bias.
+    Exposure(Step),
     /// Set the instrument fit.
     Layout(AvionicsLayout),
+    /// Toggle a cockpit display or camera option.
+    ToggleCockpit(CockpitOption),
     /// Set the tile source.
     Scenery(SceneryMode),
+    /// Paste clipboard contents into the Google 3D Tiles BYOK draft key field.
+    PasteGoogleKey,
+    /// Apply the Google 3D Tiles BYOK draft key for the current session.
+    ApplyGoogleKey,
+    /// Clear and zeroize the active Google 3D Tiles BYOK key and draft buffer.
+    ClearGoogleKey,
     /// Show registry vehicle `index` in the hangar preview.
     PreviewVehicle(usize),
     /// Fly registry airframe `vehicle`, on flight-dynamics `mode` when the operator chose
@@ -80,6 +145,34 @@ pub enum MenuCommand {
     Expo(Control, Step),
     /// Rebind the key of an action to the next pressed key.
     RebindKey(KeyAction),
+    /// Select a curated weather preset.
+    WeatherPreset(WeatherPreset),
+    /// Start or stop current nearby METAR updates.
+    ToggleLiveWeather,
+    /// Toggle dynamic time-evolving fronts/convection.
+    ToggleWeatherDynamic,
+    /// Sync aircraft Kollsman altimeter to local sea-level QNH.
+    SyncWeatherQnh,
+    /// Toggle pitot tube electric heat.
+    TogglePitotHeat,
+    /// Toggle carburetor heat / alternate air.
+    ToggleCarbHeat,
+    /// Toggle airframe & prop de-ice system.
+    ToggleAirframeDeice,
+    /// Cycle windshield wiper (`Off -> Intermittent -> Slow -> Fast`).
+    CycleWiperMode,
+    /// Toggle heated spinning Clear View Screen disc.
+    ToggleClearViewScreen,
+    /// Toggle hydrophobic windshield rain repellent.
+    ToggleRainRepellent,
+    /// Step a live custom weather parameter up or down.
+    StepWeatherParam(WeatherParamId, Step),
+    /// Step the ATC tower / instructor runway lighting override (`Auto`/`Off`/`Step 1..=5`).
+    TowerLighting(Step),
+    /// Press cockpit COM1 PTT once for FAA AIM 2-1-8 Pilot-Controlled Lighting.
+    KeyPclPtt,
+    /// Tune cockpit COM1 to the active airport's PCL / CTAF frequency.
+    TuneCom1Pcl,
 }
 
 /// A move along the rewind timeline other than a step back.
@@ -132,10 +225,26 @@ pub enum WidgetId {
     Rate(RateChoice),
     /// Sky ephemeris arrows.
     Sky(Step),
+    /// Atmosphere preset arrows.
+    Atmosphere(Step),
+    /// Surface wind preset arrows.
+    AtmosphereWind(Step),
+    /// Exposure compensation arrows.
+    Exposure(Step),
     /// An avionics-layout chip.
     Layout(AvionicsLayout),
+    /// Toggle a cockpit display or camera option.
+    ToggleCockpit(CockpitOption),
     /// A scenery chip.
     Scenery(SceneryMode),
+    /// Masked Google 3D Tiles BYOK API key entry box.
+    GoogleKeyField,
+    /// Paste clipboard text into the Google 3D Tiles BYOK API key box.
+    GoogleKeyPaste,
+    /// Apply the entered Google 3D Tiles BYOK API key for the current session.
+    GoogleKeyApply,
+    /// Clear and zeroize the Google 3D Tiles BYOK API key.
+    GoogleKeyClear,
     /// A registry row (registry index).
     VehicleRow(usize),
     /// Hangar turntable toggle.
@@ -182,6 +291,34 @@ pub enum WidgetId {
     Expo(Control, Step),
     /// Rebind an action's key.
     KeyRebind(KeyAction),
+    /// Select a weather preset chip.
+    WeatherPreset(WeatherPreset),
+    /// Toggle live METAR observations.
+    WeatherLive,
+    /// Toggle dynamic weather evolution.
+    WeatherDynamic,
+    /// Sync barometric QNH chip.
+    WeatherSyncQnh,
+    /// Toggle pitot heat chip.
+    WeatherPitotHeat,
+    /// Toggle carburetor heat chip.
+    WeatherCarbHeat,
+    /// Toggle de-ice chip.
+    WeatherDeice,
+    /// Cycle windshield wiper chip.
+    WeatherWiper,
+    /// Toggle Clear View Screen chip.
+    WeatherClearView,
+    /// Toggle rain repellent chip.
+    WeatherRepellent,
+    /// Step a custom weather parameter row.
+    WeatherParam(WeatherParamId, Step),
+    /// Tower / instructor runway lighting intensity override arrows.
+    TowerLighting(Step),
+    /// Key COM1 PTT click for Pilot-Controlled Lighting.
+    KeyPclPtt,
+    /// Tune COM1 to the active airport's PCL trigger frequency.
+    TuneCom1Pcl,
 }
 
 impl WidgetId {
@@ -197,8 +334,15 @@ impl WidgetId {
             Self::Scrub(scrub) => MenuCommand::Scrub(scrub),
             Self::Rate(rate) => MenuCommand::Rate(rate),
             Self::Sky(step) => MenuCommand::Sky(step),
+            Self::Atmosphere(step) => MenuCommand::Atmosphere(step),
+            Self::AtmosphereWind(step) => MenuCommand::AtmosphereWind(step),
+            Self::Exposure(step) => MenuCommand::Exposure(step),
             Self::Layout(layout) => MenuCommand::Layout(layout),
+            Self::ToggleCockpit(option) => MenuCommand::ToggleCockpit(option),
             Self::Scenery(mode) => MenuCommand::Scenery(mode),
+            Self::GoogleKeyPaste => MenuCommand::PasteGoogleKey,
+            Self::GoogleKeyApply => MenuCommand::ApplyGoogleKey,
+            Self::GoogleKeyClear => MenuCommand::ClearGoogleKey,
             Self::AutoRotate => MenuCommand::ToggleAutoRotate,
             Self::ResetView => MenuCommand::ResetHangarView,
             Self::LiveryChoice(index) => MenuCommand::SelectLivery(index),
@@ -212,7 +356,22 @@ impl WidgetId {
             Self::Deadzone(control, step) => MenuCommand::Deadzone(control, step),
             Self::Expo(control, step) => MenuCommand::Expo(control, step),
             Self::KeyRebind(action) => MenuCommand::RebindKey(action),
+            Self::WeatherPreset(preset) => MenuCommand::WeatherPreset(preset),
+            Self::WeatherLive => MenuCommand::ToggleLiveWeather,
+            Self::WeatherDynamic => MenuCommand::ToggleWeatherDynamic,
+            Self::WeatherSyncQnh => MenuCommand::SyncWeatherQnh,
+            Self::WeatherPitotHeat => MenuCommand::TogglePitotHeat,
+            Self::WeatherCarbHeat => MenuCommand::ToggleCarbHeat,
+            Self::WeatherDeice => MenuCommand::ToggleAirframeDeice,
+            Self::WeatherWiper => MenuCommand::CycleWiperMode,
+            Self::WeatherClearView => MenuCommand::ToggleClearViewScreen,
+            Self::WeatherRepellent => MenuCommand::ToggleRainRepellent,
+            Self::WeatherParam(param, step) => MenuCommand::StepWeatherParam(param, step),
+            Self::TowerLighting(step) => MenuCommand::TowerLighting(step),
+            Self::KeyPclPtt => MenuCommand::KeyPclPtt,
+            Self::TuneCom1Pcl => MenuCommand::TuneCom1Pcl,
             Self::Tab(_)
+            | Self::GoogleKeyField
             | Self::VehicleRow(_)
             | Self::ApplyVehicle
             | Self::VehicleMode(_)
@@ -226,4 +385,23 @@ impl WidgetId {
             | Self::Launch => return None,
         })
     }
+}
+
+/// Independent cockpit display and touch settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CockpitOption {
+    /// Primary flight display.
+    Pfd,
+    /// Horizontal situation indicator.
+    Hsi,
+    /// Head-up display.
+    Hud,
+    /// Render the cabin.
+    Cabin,
+    /// Automatically recenter after touch release.
+    Glance,
+    /// Adapt the offline outside view to the measured display cadence.
+    AdaptiveScenery,
+    /// Display the interactive window's pacing overlay.
+    PerformanceOverlay,
 }

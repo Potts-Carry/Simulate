@@ -151,6 +151,8 @@ impl PanelGauges {
                 .map(|v| v as f32)
         };
         let mut needles = InstrumentNeedles::default();
+        needles.analog =
+            sim_indicate::analog::gyros(&state, inputs.flight.as_ref(), self.needles.analog, dt_s);
         for (slot, _, pose) in self.dials.poses(&state, direct) {
             let dial = self.dials.slot(slot).map(|d| &d.dial);
             pose_slot(&mut needles, slot, &pose, dial);

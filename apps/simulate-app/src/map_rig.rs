@@ -10,8 +10,7 @@ use sim_geo::{BodyEllipsoid, ecef_to_geodetic};
 use sim_maplibre::{
     AvionicsMapSet, ChartAssetStore, CockpitDeviceTier, ConformalFrameStamp, ConformalMapFrame,
     HostGpu, InstrumentMapSurface, OwnshipVisualKind, SceneryEndpoints, SharedMapRuntime,
-    TerrainPatchSnapshot, TruthSceneFrame, TruthSceneMap, TruthSlotMask, ViewSlotId, ViewSlotMask,
-    tile_id_to_world_coords,
+    TerrainPatchSnapshot, TruthSceneMap, ViewSlotId, ViewSlotMask, tile_id_to_world_coords,
 };
 use sim_scenario::OperatorViewportMode;
 use sim_scenery::{CatalogScenery, LandingRunwayGeometry, OsmAerodromeDiagram, TileId};
@@ -26,10 +25,14 @@ pub(crate) mod device_tier;
 mod efb;
 mod frame_input;
 mod globe;
+mod google_3dtiles;
 mod live_ground;
 mod preset;
 mod scenery;
 mod stamps;
+mod window;
+
+pub(crate) use window::WindowFrame;
 #[cfg(test)]
 mod tests;
 
@@ -299,21 +302,24 @@ impl MapLibreRig {
             .find_map(|s| s.resident_terrain_patch(coords))
     }
 
-    /// Steps the physical scene (window + 30 Hz sensor) and every instrument map, returning
-    /// the frame's DEM-refined active landing runway so onboard HUD/guidance share one query.
-    pub fn render_earth_frame(
-        &mut self,
-        input: &MapFrameInput<'_>,
-    ) -> Result<Option<LandingRunwayGeometry>, AppSimError> {
-        let _ = self.aux_virtual_camera_slot;
+    /// Resolve the same terrain-adjusted runway for the cabin, maps and HUD.
+    pub fn prepare_ground(&mut self, input: &MapFrameInput<'_>) -> Option<LandingRunwayGeometry> {
         if let Some(ground) = self.live_ground.as_mut() {
             let ownship = ecef_to_geodetic(input.vehicle.position_ecef);
             ground.sync(&self.surface, &self.truth, &self.runtime, ownship);
         }
+        self.active_landing_runway(input)
+    }
+
+    /// Steps the physical scene (window + 30 Hz sensor) and every instrument map.
+    pub(crate) fn render_earth_frame(
+        &mut self,
+        input: &MapFrameInput<'_>,
+        runway: Option<&LandingRunwayGeometry>,
+    ) -> Result<Option<WindowFrame>, AppSimError> {
+        let _ = self.aux_virtual_camera_slot;
         self.window_px = clamp_window(input.surface_size);
         let [w, h] = self.window_px;
-        let [otw_w, otw_h] = self.otw_px();
-        self.truth.resize_otw(otw_w, otw_h)?;
         if let Some(surface) = self.avionics.get_mut(AIRPORT_SURFACE_MAP) {
             surface.resize(w, h)?;
         }
@@ -327,11 +333,10 @@ impl MapLibreRig {
                 .as_seconds()
                 .max(0.0),
         );
-        self.step_truth_world(input, sim_dur)?;
-        let landing_runway = self.active_landing_runway(input);
-        self.step_instrument_maps(input, sim_dur, landing_runway.as_ref())?;
-        self.step_efb(input, sim_dur, landing_runway.as_ref())?;
-        Ok(landing_runway)
+        let window = self.step_truth_world(input, sim_dur)?;
+        self.step_instrument_maps(input, sim_dur, runway)?;
+        self.step_efb(input, sim_dur, runway)?;
+        Ok(window)
     }
 
     /// Geoid undulation at `position_ecef` in the datum of this rig's scenery.
@@ -342,85 +347,6 @@ impl MapLibreRig {
             geo.lat_rad,
             geo.lon_rad,
         )
-    }
-
-    fn step_truth_world(
-        &mut self,
-        input: &MapFrameInput<'_>,
-        sim_dur: Duration,
-    ) -> Result<(), AppSimError> {
-        // Every window view (cockpit, chase, volumetric, and the sensor aperture's virtual
-        // camera) draws on the OTW slot at window resolution. The sensor slot steps only on
-        // frames that carry an exposure; maplibre's slot residency floor keeps whichever
-        // slot sits a frame out from losing its tiles and drapes.
-        let mode = input.supervisor.viewport_mode();
-        let exposure = input.sensor_exposures.last();
-        let mask = TruthSlotMask {
-            otw: mode != OperatorViewportMode::ChartMap,
-            sensor: exposure.is_some() && self.tier.tier != CockpitDeviceTier::Handheld,
-        };
-        self.truth_shown = mask.otw;
-        if !mask.otw && !mask.sensor {
-            return Ok(());
-        }
-        self.sync_ownship_visual(input)?;
-        let undulation_m = self.undulation_at(input.vehicle.position_ecef);
-        let (cam_body, cam_spec) = input
-            .supervisor
-            .active_virtual_camera_on_body(input.profile);
-        let otw_stamp = mask
-            .otw
-            .then(|| {
-                stamps::build_camera_stamp(
-                    input.timestamp,
-                    &input.otw_camera,
-                    self.otw_px(),
-                    undulation_m,
-                )
-            })
-            .transpose()?;
-        let sensor_stamp = exposure
-            .filter(|_| mask.sensor)
-            .map(|exp| stamps::sensor_exposure_stamp(cam_body, &cam_spec, exp, undulation_m))
-            .transpose()?;
-        let truth_entities = input.supervisor.truth_entities(ViewSlotMask::ALL);
-        let aircraft = aircraft::scene_aircraft(
-            input,
-            &truth_entities,
-            &mut self.truth,
-            &mut self.npc_models,
-            sim_dur.as_secs_f64(),
-            undulation_m,
-        )?;
-        let sensor_role = aircraft::virtual_camera_role(&cam_spec);
-        let window_role = if mode == OperatorViewportMode::SensorAperture {
-            sensor_role
-        } else {
-            aircraft::window_camera_role(mode, self.ownship_visual)
-        };
-        let polar_runway = input.supervisor.active_landing_runway(input.profile);
-        self.truth.render_frame_slots(
-            TruthSceneFrame {
-                timestamp: sim_dur,
-                otw_stamp,
-                stereo_right_stamp: None,
-                sensor_stamp,
-                extra_camera_slots: &[],
-                entities: &truth_entities,
-                aircraft: &aircraft,
-                ownship_camera_roles: &[
-                    (self.truth.otw_slot(), window_role),
-                    (self.truth.sensor_slot(), sensor_role),
-                ],
-                polar_runway: polar_runway.as_ref(),
-            },
-            mask,
-        )?;
-        if sensor_stamp.is_some() {
-            self.sensor_frames = self.sensor_frames.wrapping_add(1);
-            self.last_sensor_stamp = sensor_stamp;
-        }
-        Ok(())
     }
 
     fn step_instrument_maps(

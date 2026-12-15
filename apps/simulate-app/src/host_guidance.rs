@@ -8,8 +8,8 @@
 
 use sim_geo::{BodyEllipsoid, Geodetic, LocalFrame};
 use sim_indicate::{
-    AutopilotModeSummary, HostFlightGuidance, HostNavGuidance, IdentStr, PilotSelections,
-    RunwayNavGuidance,
+    AutopilotModeSummary, GpsRouteNavGuidance, HostFlightGuidance, HostNavGuidance, IdentStr,
+    PilotSelections, RunwayNavGuidance,
 };
 use sim_scenario::PatternLeg;
 use sim_scenery::LandingRunwayGeometry;
@@ -19,6 +19,7 @@ use crate::flight::Flight;
 use crate::vehicles::FreeFlightVehicle;
 
 pub mod dials;
+pub mod radio;
 #[cfg(any(target_arch = "wasm32", test))]
 pub use dials::DialedAvionicsReadout;
 pub use dials::PilotDialedSelections;
@@ -33,13 +34,20 @@ pub struct StandInPilotageHost {
     sequence: u32,
     seen_discontinuity: Option<u32>,
     efb_phase: crate::efb_plan::EfbAutopilotPhase,
+    efb_nav: Option<GpsRouteNavGuidance>,
     dials: PilotDialedSelections,
+    radios: radio::Stack,
 }
 
 impl StandInPilotageHost {
     /// Updates the EFB autopilot phase reported on the PFD/HUD FMA scoreboard in free flight.
     pub fn set_efb_phase(&mut self, phase: crate::efb_plan::EfbAutopilotPhase) {
         self.efb_phase = phase;
+    }
+
+    /// Updates active EFB GPS flight-plan guidance shown in magenta (`GPS`) on the HSI.
+    pub fn set_efb_nav(&mut self, nav: Option<GpsRouteNavGuidance>) {
+        self.efb_nav = nav;
     }
 
     /// Pilot-dialed heading bug, altitude preselect, and barometric QNH overrides.
@@ -80,6 +88,19 @@ impl StandInPilotageHost {
     pub fn bump_epoch(&mut self) {
         self.source_epoch = self.source_epoch.wrapping_add(1);
         self.sequence = 0;
+        self.radios = radio::Stack::default();
+    }
+
+    /// Observe any rewind before sampling either the physical or the glass display.
+    pub(crate) fn observe_flight(&mut self, flight: &Flight) {
+        let discontinuity = flight.discontinuity();
+        if self
+            .seen_discontinuity
+            .is_some_and(|seen| seen != discontinuity)
+        {
+            self.bump_epoch();
+        }
+        self.seen_discontinuity = Some(discontinuity);
     }
 
     /// The host's report for the flight's current instant. A change of the flight's timeline
@@ -92,14 +113,7 @@ impl StandInPilotageHost {
         runway: Option<&LandingRunwayGeometry>,
         heading_rad: f64,
     ) -> HostFlightGuidance {
-        let discontinuity = flight.discontinuity();
-        if self
-            .seen_discontinuity
-            .is_some_and(|seen| seen != discontinuity)
-        {
-            self.bump_epoch();
-        }
-        self.seen_discontinuity = Some(discontinuity);
+        self.observe_flight(flight);
         self.sequence = self.sequence.wrapping_add(1);
         // On the real chain Pilotage is the host: the panel shows what the flight
         // controller executes of its demands.
@@ -130,9 +144,15 @@ impl StandInPilotageHost {
                 runway,
                 &self.dials,
             ),
-            nav: runway.map_or(HostNavGuidance::None, |rwy| {
-                HostNavGuidance::RunwayReceiver(runway_nav(rwy))
-            }),
+            nav: if flight.profile().is_none()
+                && let Some(gps) = self.efb_nav
+            {
+                HostNavGuidance::GpsRoute(gps)
+            } else {
+                runway.map_or(HostNavGuidance::None, |rwy| {
+                    HostNavGuidance::RunwayReceiver(runway_nav(rwy))
+                })
+            },
             autopilot: autopilot_summary(flight, self.efb_phase),
             source_epoch: self.source_epoch,
         }
@@ -176,7 +196,7 @@ fn pilot_selections(
 /// Projects `rwy`'s 3D ECEF centreline into `est_geo`'s local tangent plane so polar
 /// approaches across `±90°` report the runway course relative to ownship's meridian.
 fn local_runway_course_rad(est_geo: &Geodetic, rwy: &LandingRunwayGeometry) -> f64 {
-    let thr_frame = LocalFrame::at(&rwy.threshold);
+    let thr_frame = LocalFrame::at(&sim_scenery::position_to_geodetic(rwy.threshold));
     let (sin_c, cos_c) = rwy.true_bearing_rad.sin_cos();
     let dir_ecef = thr_frame.north() * cos_c + thr_frame.east() * sin_c;
     let own_frame = LocalFrame::at(est_geo);
@@ -193,7 +213,7 @@ fn local_runway_course_rad(est_geo: &Geodetic, rwy: &LandingRunwayGeometry) -> f
 fn runway_nav(runway: &LandingRunwayGeometry) -> RunwayNavGuidance {
     let ident = format!("RW{}", runway.designator);
     RunwayNavGuidance {
-        threshold: runway.threshold,
+        threshold: sim_scenery::position_to_geodetic(runway.threshold),
         course_rad: runway.true_bearing_rad,
         length_m: runway.landing_length_m,
         glide_path_rad: runway.glidepath_rad,
