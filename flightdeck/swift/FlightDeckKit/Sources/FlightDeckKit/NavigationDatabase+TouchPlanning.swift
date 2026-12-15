@@ -387,6 +387,42 @@ public struct AirportWeatherSnapshot: Equatable, Sendable {
     public let altimeterInHg: Double?
     public let tempC: Double?
     public let dewpointC: Double?
+    public let decodedMetar: DecodedAviationReport
+    public let decodedTaf: DecodedAviationReport?
+
+    public init(
+        stationId: String,
+        flightCategory: String,
+        rawMetar: String,
+        rawTaf: String? = nil,
+        windDirDeg: Int? = nil,
+        windSpeedKt: Int? = nil,
+        windGustKt: Int? = nil,
+        visibilitySm: String? = nil,
+        altimeterInHg: Double? = nil,
+        tempC: Double? = nil,
+        dewpointC: Double? = nil,
+        decodedMetar: DecodedAviationReport? = nil,
+        decodedTaf: DecodedAviationReport? = nil
+    ) {
+        self.stationId = stationId
+        self.flightCategory = flightCategory
+        self.rawMetar = rawMetar
+        self.rawTaf = rawTaf
+        self.windDirDeg = windDirDeg
+        self.windSpeedKt = windSpeedKt
+        self.windGustKt = windGustKt
+        self.visibilitySm = visibilitySm
+        self.altimeterInHg = altimeterInHg
+        self.tempC = tempC
+        self.dewpointC = dewpointC
+        self.decodedMetar = decodedMetar
+            ?? AviationTextDecoder.decodeMetar(rawMetar, flightCategory: flightCategory)
+        self.decodedTaf = decodedTaf ?? rawTaf.flatMap {
+            let trimmed = $0.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : AviationTextDecoder.decodeTaf(trimmed)
+        }
+    }
 
     /// Computes headwind (`+` into wind, `-` tailwind) and crosswind (`KT`, `"L"`/`"R"`) for a runway designator (`"22L"` -> `220°`).
     public func windComponents(forRunway designator: String) -> (headwindKt: Int, crosswindKt: Int, crossFrom: String)? {
@@ -455,6 +491,11 @@ public struct AirportWeatherSnapshot: Equatable, Sendable {
         let altimInHg = altimHpa.map { $0 * 0.02953 }
         let temp = (first["temp"] as? NSNumber)?.doubleValue
         let dewp = (first["dewp"] as? NSNumber)?.doubleValue
+        let decodedMetar = AviationTextDecoder.decodeMetar(rawOb, flightCategory: fltCat)
+        let decodedTaf: DecodedAviationReport? = rawTaf.flatMap {
+            let trimmed = $0.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : AviationTextDecoder.decodeTaf(trimmed)
+        }
         return AirportWeatherSnapshot(
             stationId: icao,
             flightCategory: fltCat,
@@ -466,7 +507,9 @@ public struct AirportWeatherSnapshot: Equatable, Sendable {
             visibilitySm: visib,
             altimeterInHg: altimInHg,
             tempC: temp,
-            dewpointC: dewp
+            dewpointC: dewp,
+            decodedMetar: decodedMetar,
+            decodedTaf: decodedTaf
         )
     }
 }

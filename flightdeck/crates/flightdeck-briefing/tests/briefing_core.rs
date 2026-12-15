@@ -6,8 +6,9 @@ use flightdeck_briefing::{
     BriefingRunwayClosureLine, BriefingRunwaySegment, BriefingSeverity, BriefingToolExecutor,
     BriefingToolRequest, BriefingTourProvenance, EmptyGeoLookup, NgbParseContext, RawTourStopDraft,
     anchor_item, assess_airport_runway_adequacy, build_geojson_with_sub, build_prompt_bundle,
-    build_prompt_bundle_with_runways, is_special_security_airspace, parse_attention_items,
-    parse_hundreds, project_items, validate_and_ground_tour,
+    build_prompt_bundle_with_runways, decode_metar_text, decode_taf_text,
+    is_special_security_airspace, parse_attention_items, parse_hundreds, project_items,
+    validate_and_ground_tour,
 };
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -427,4 +428,27 @@ fn deterministic_metar_and_notam_decoder_populates_fields() {
         "unexpected decoded_text: {}",
         n.decoded_text
     );
+
+    // Single source of truth parity: standalone decode_metar_text == projected METAR decoded fields
+    let standalone_metar = decode_metar_text(
+        "KBWI 150254Z 00000KT 2SM BR FEW002 OVC003 14/14 A2959 RMK AO2",
+        Some("LIFR"),
+    );
+    assert_eq!(standalone_metar.decoded_text, m.decoded_text);
+    for expected_label in ["Wind", "Visibility", "Weather", "Ceiling", "Altimeter"] {
+        assert_eq!(
+            standalone_metar.fields.iter().find(|f| f.label == expected_label),
+            m.decoded_fields.iter().find(|f| f.label == expected_label),
+        );
+    }
+}
+
+#[test]
+fn multi_period_taf_decoder_extracts_valid_window_fm_and_tempo() {
+    let taf = decode_taf_text(
+        "TAF KBWI 150000Z 1500/1606 18008KT P6SM SCT040 FM150600 22012G20KT 3SM BR OVC012 TEMPO 1506/1510 1SM FG OVC004",
+    );
+    assert!(taf.fields.iter().any(|f| f.label == "Valid" && f.value.contains("Day 15 00:00Z")));
+    assert!(taf.fields.iter().any(|f| f.label == "From 15/06:00Z" && f.value.contains("gusts 20 kt")));
+    assert!(taf.fields.iter().any(|f| f.label.starts_with("Tempo 15/06Z") && f.value.contains("Fog")));
 }
