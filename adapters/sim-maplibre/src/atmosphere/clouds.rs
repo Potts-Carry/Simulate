@@ -36,11 +36,14 @@ const CLOUDS_TEMPORAL_SHADER: &str = concat!(
 // Metal backend can reject pipeline overrides during constant folding.
 pub(super) fn march_shader(mode: MarchMode) -> String {
     let kind = match mode {
-        MarchMode::General => -1,
+        MarchMode::General | MarchMode::Cyclone => -1,
         MarchMode::Stratiform => 0,
         MarchMode::Cumuliform => 1,
     };
-    format!("const SINGLE_KIND: f32 = {kind}.0;\n{CLOUDS_RAYMARCH_SHADER}")
+    let cyclone = mode == MarchMode::Cyclone;
+    format!(
+        "const SINGLE_KIND: f32 = {kind}.0;\nconst CYCLONE_ONLY: bool = {cyclone};\n{CLOUDS_RAYMARCH_SHADER}"
+    )
 }
 
 #[cfg(test)]
@@ -51,6 +54,7 @@ pub(crate) struct CloudsPipelines {
     march_pipe: wgpu::RenderPipeline,
     stratus_pipe: wgpu::RenderPipeline,
     cumulus_pipe: wgpu::RenderPipeline,
+    cyclone_pipe: wgpu::RenderPipeline,
     temporal_layout: wgpu::BindGroupLayout,
     temporal_pipe: wgpu::RenderPipeline,
 }
@@ -99,6 +103,7 @@ impl CloudsPipelines {
         let march_pipe = march("atmo clouds march", MarchMode::General);
         let stratus_pipe = march("atmo stratiform deck", MarchMode::Stratiform);
         let cumulus_pipe = march("atmo cumuliform deck", MarchMode::Cumuliform);
+        let cyclone_pipe = march("atmo isolated cyclone", MarchMode::Cyclone);
 
         let temporal_layout = temporal_bind_group_layout(device);
         let temporal_pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -123,6 +128,7 @@ impl CloudsPipelines {
             march_pipe,
             stratus_pipe,
             cumulus_pipe,
+            cyclone_pipe,
             temporal_layout,
             temporal_pipe,
         }
@@ -219,6 +225,7 @@ fn encode_clouds_passes(
             MarchMode::General => &pipes.march_pipe,
             MarchMode::Stratiform => &pipes.stratus_pipe,
             MarchMode::Cumuliform => &pipes.cumulus_pipe,
+            MarchMode::Cyclone => &pipes.cyclone_pipe,
         },
         march_bg,
         [&target.clouds_raw_view, &target.cloud_depth_flash_view],

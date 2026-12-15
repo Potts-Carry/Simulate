@@ -7,6 +7,7 @@ fn march_and_history_shaders_validate_without_a_display() -> Result<(), String> 
         MarchMode::General,
         MarchMode::Stratiform,
         MarchMode::Cumuliform,
+        MarchMode::Cyclone,
     ] {
         crate::tests::validate_shader(&march_shader(mode))?;
     }

@@ -86,7 +86,7 @@ fn wall_range(shell: vec2<f32>, outer: vec2<f32>, clear: vec2<f32>) -> vec2<f32>
 
 fn volume_range(rd: vec3<f32>, t_end: f32) -> CloudPath {
     var path: CloudPath;
-    for (var i = 0u; i < select(u32(u_atmo.field.east.w), 1u, SINGLE_DECK); i++) {
+    for (var i = 0u; i < deck_count(); i++) {
         let layer = u_atmo.field.decks[i];
         let s = shell_intervals(rd.z, layer.y, layer.z);
         add_range(&path, s.xy, t_end);
@@ -109,7 +109,7 @@ fn volume_range(rd: vec3<f32>, t_end: f32) -> CloudPath {
         add_range(&path, wall_range(shell.xy, outer, clear), t_end);
         if (shell.z < t_end) { add_range(&path, wall_range(shell.zw, outer, clear), t_end); }
     }
-    for (var i = 0u; i < u32(u_atmo.field.north.w); i++) {
+    for (var i = 0u; i < cell_count(); i++) {
         let cell = u_atmo.field.cells[i];
         let cylinder = cylinder_range(rd.xy, cell.position.xy, cell.radii.y * 2.0);
         let s = intersect_range(shell_intervals(rd.z, 0.0, cell.position.w).xy, cylinder);
@@ -129,7 +129,7 @@ fn clear_gap(dh: vec2<f32>, rise: f32, curvature: f32) -> vec2<f32> {
 // The last light sample above a low ceiling can otherwise land entirely
 // between two decks. A shaft, tower or eyewall can occupy that gap.
 fn sun_gap(p: vec3<f32>, sun: vec3<f32>) -> vec2<f32> {
-    if (SINGLE_DECK || u_atmo.field.east.w < 2.0 || u_atmo.field.north.w > 0.0 || u_atmo.field.vortex.x > 0.0) {
+    if (deck_count() < 2u || cell_count() > 0u || u_atmo.field.vortex.x > 0.0) {
         return vec2<f32>(0.0);
     }
     let h = cloud_height(p);

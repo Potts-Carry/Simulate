@@ -131,14 +131,18 @@ fn cumulus_sky_and_eye_column_cover_follow_weather() -> Result<(), Box<dyn Error
 // Compare the same individual rays. Checking just the mean opacity would
 // allow shifted openings on the frame that a new cell enters the scene.
 #[test]
-fn single_deck_preserves_sky_opacity_per_ray() -> Result<(), Box<dyn Error>> {
+fn specialized_marches_preserve_deck_and_eye_opacity_per_ray() -> Result<(), Box<dyn Error>> {
     let Some(gpu) = crate::tests::gpu::try_host_gpu() else {
         return Ok(());
     };
     let (device, queue) = (&gpu.device, &gpu.queue);
     let noise = CloudNoiseTextures::new(device, queue);
-    for (kind, mode) in [(0.0, MarchMode::Stratiform), (1.0, MarchMode::Cumuliform)] {
-        let mut data = field(0.52, false);
+    for (kind, mode) in [
+        (0.0, MarchMode::Stratiform),
+        (1.0, MarchMode::Cumuliform),
+        (0.0, MarchMode::Cyclone),
+    ] {
+        let mut data = field(0.52, mode == MarchMode::Cyclone);
         let [[_, _, _, layer_kind], ..] = &mut data.field.decks;
         *layer_kind = kind;
         let trace = |variant| {
@@ -162,7 +166,7 @@ fn single_deck_preserves_sky_opacity_per_ray() -> Result<(), Box<dyn Error>> {
         let mean = error / values.len() as f64;
         assert!(
             mean < 0.001,
-            "kind {kind}, mean absolute opacity change {mean}"
+            "{mode:?}, mean absolute opacity change {mean}"
         );
     }
     Ok(())

@@ -194,7 +194,7 @@ fn reject_teleports_wind_reversals_and_changed_cloud_layers() {
 }
 
 #[test]
-fn single_deck_follows_current_volumes_at_weather_transitions() -> Result<(), crate::MapAdapterError>
+fn march_mode_follows_current_volumes_at_weather_transitions() -> Result<(), crate::MapAdapterError>
 {
     let mut frame = test_frame()?;
     frame.reset_history = false;
@@ -208,6 +208,12 @@ fn single_deck_follows_current_volumes_at_weather_transitions() -> Result<(), cr
     frame.weather.cloud_cover = 0.0;
     frame.weather.cirrus_cover = 0.4;
     assert_eq!(selection(&frame), Some(MarchMode::General));
+    frame.flight.hurricane.active = true;
+    assert_eq!(selection(&frame), Some(MarchMode::Cyclone));
+    frame.flight.storm_count = 1;
+    assert_eq!(selection(&frame), Some(MarchMode::General));
+    frame.flight.storm_count = 0;
+    frame.flight.hurricane.active = false;
     let layer = |kind, coverage| sim_render::CloudLayerRender {
         coverage,
         kind,

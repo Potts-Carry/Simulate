@@ -56,6 +56,7 @@ pub(super) enum MarchMode {
     General,
     Stratiform,
     Cumuliform,
+    Cyclone,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -214,11 +215,12 @@ impl CloudFieldGpu {
         (data, prev.is_some())
     }
 
-    // Use the packed count, since invalid layers were discarded and
-    // cirrus has a separate integrator. Never specialize away a storm.
+    // Cirrus has a separate integrator. Only specialize a cyclone when
+    // its own eyewall and inversion are the sole remaining volumes.
     fn march_mode(&self, decks: u32, cells: u32, cyclone: bool) -> MarchMode {
         let [[_, _, _, kind], ..] = self.decks;
         match (decks, cells, cyclone, kind) {
+            (0, 0, true, _) => MarchMode::Cyclone,
             (1, 0, false, 0.0) => MarchMode::Stratiform,
             (1, 0, false, 1.0) => MarchMode::Cumuliform,
             _ => MarchMode::General,

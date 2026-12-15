@@ -3,9 +3,15 @@
 
 const SINGLE_DECK: bool = SINGLE_KIND >= 0.0;
 
-// SINGLE_DECK lets the compiler inline each view, light and refinement
-// probe for a single deck. Both shell intervals, cirrus and the full
-// sampling budget remain active. Storms always use the general path.
+// Keep the path solver and every light, view and refinement probe on
+// the same set of volumes. Cirrus and low eye clouds remain independent.
+fn deck_count() -> u32 {
+    return select(select(u32(u_atmo.field.east.w), 1u, SINGLE_DECK), 0u, CYCLONE_ONLY);
+}
+
+fn cell_count() -> u32 {
+    return select(u32(u_atmo.field.north.w), 0u, CYCLONE_ONLY || SINGLE_DECK);
+}
 
 @group(0) @binding(0) var<uniform> u_atmo: AtmosphereUniform;
 @group(0) @binding(1) var terrain_depth_tex: texture_2d<f32>;
@@ -116,7 +122,7 @@ fn sample_column(p: vec3<f32>, width: f32, detail: f32, pad: f32) -> CloudProbe 
     let local_width = max(width, 20.0 * immersion);
     var support = 0.0;
     var volume = vec4<f32>(0.0);
-    for (var i = 0u; i < select(u32(u_atmo.field.east.w), 1u, SINGLE_DECK); i++) {
+    for (var i = 0u; i < deck_count(); i++) {
         let d = u_atmo.field.decks[i];
         let layer = vec4<f32>(d.xyz, select(d.w, SINGLE_KIND, SINGLE_DECK));
         if (z < layer.y || z > layer.z) { continue; }
@@ -160,7 +166,7 @@ fn sample_column(p: vec3<f32>, width: f32, detail: f32, pad: f32) -> CloudProbe 
             volume = vec4<f32>(sigma, wall.y, 0.0, 1.0);
         }
     }
-    for (var i = 0u; i < u32(u_atmo.field.north.w); i++) {
+    for (var i = 0u; i < cell_count(); i++) {
         let cell = u_atmo.field.cells[i];
         let tower = tower_shape(p, z, cell);
         var shape = tower.x;
@@ -290,7 +296,7 @@ fn optical_step(rd: vec3<f32>, width: f32, dist: f32, start_m: f32, span: f32,
     // Just outside cloud, a wisp can occupy a large patch of screen
     // while falling between the usual three samples. Resolve a fourth
     // sub-step there without lengthening the whole ray or storm march.
-    let thin = u_atmo.cam_vel_and_quality.w > 0.5 && u_atmo.field.east.w > 0.0 && coarse.w < 0.5;
+    let thin = u_atmo.cam_vel_and_quality.w > 0.5 && deck_count() > 0u && coarse.w < 0.5;
     let close = select(0.0, 1.0 - smoothstep(1350.0, 2850.0, dist), thin);
     let interval = clamp(span / (3.0 + close), mix(10.0, 7.0, close), stride_max);
     let stride = max(interval, span / f32(limit));

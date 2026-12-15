@@ -136,12 +136,12 @@ not change the waves.
    During 16 consecutive checkerboard frames, each pixel gets eight
    direct samples, one in each eighth of the step. This keeps a bright
    rim from favouring the same pixels on every pass.
-   When a view has one stratiform or cumuliform deck and no storm cells
-   or cyclone, the GPU uses the same shader compiled for that type. This saves
-   work on each view and shadow ray while retaining the sample count,
-   thin cirrus and both intersections with the deck. The renderer picks
-   the pipeline from the current packed weather for each camera, so a
-   new cell or a second deck takes effect on its first frame.
+   The GPU has specialized versions of the same shader for one stratiform
+   deck, one cumuliform deck or an isolated cyclone. The cyclone version
+   retains the low clouds inside the eye. All versions integrate cirrus
+   separately. The renderer picks the pipeline from the current packed
+   weather for each camera. A new cell or a second deck switches the
+   camera to the general version on its first frame.
 7. Reprojection follows cloud motion and camera rotation. A bounded cubic
    filter preserves detail on moving edges. It falls back to bilinear
    filtering near foreground occluders. The renderer recovers some
@@ -149,8 +149,8 @@ not change the waves.
    It limits all four channels together at the first neighbourhood
    bound and skips this correction around foreground silhouettes.
    When a nearby wisp clears, a distant cloud can have almost no apparent
-   motion. Translation limits
-   how long the old wisp persists, even on a straight approach. Pure
+   motion. Translation limits how long the old wisp persists, even on a
+   straight approach. Pure
    camera rotation leaves this limit inactive. Camera jumps, quality changes, time reversal and
    abrupt weather changes invalidate history. Lightning follows cloud
    extinction and is added after reprojection to avoid trails.
