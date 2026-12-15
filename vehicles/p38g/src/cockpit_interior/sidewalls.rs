@@ -42,8 +42,10 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     };
     for side in [-1.0, 1.0] {
         frames(&mut parts, side);
+        bow_foot(&mut parts, side);
         cables(&mut parts, side);
     }
+    coaming(&mut parts);
     starboard_box(&mut parts);
     port_console(&mut parts);
     footwell(&mut parts);
@@ -328,5 +330,85 @@ fn plate_details(parts: &mut Liners, face: f32) {
             0.0016,
             10,
         );
+    }
+}
+
+// The rounded return is visible in both wing views, extending aft of the
+// instrument face. Its rolled edge is distinct from the rim of the board.
+fn coaming(parts: &mut Liners) {
+    let contract = crate::cockpit_reservation::p38g_cockpit_contract();
+    let [_, y, z] = contract.main_instrument_panel.center_m;
+    let rim: Vec<_> = contract
+        .main_instrument_panel_outline_m
+        .iter()
+        .copied()
+        .filter(|[_, h]| *h >= 0.0)
+        .map(|[x, h]| Vec3::new(x, y - 0.02, z + h + 0.004))
+        .collect();
+    let lip: Vec<_> = rim
+        .iter()
+        .map(|p| {
+            let side = (p.x.abs() / 0.35).min(1.0);
+            *p + Vec3::new(
+                0.13 * p.x,
+                -0.125 - 0.33 * side.powi(3),
+                0.013 + 0.036 * side,
+            )
+        })
+        .collect();
+    // Both surfaces need to read against the bright side glass.
+    let layers = [rim, lip.clone()];
+    let outside = crate::mesh::Inside::Point(Vec3::new(0., y, z - 1.));
+    parts.enamel.loft_open(&layers, outside);
+    let lining: Vec<Vec<_>> = layers
+        .iter()
+        .map(|row| {
+            row.iter()
+                .map(|p| *p - Vec3::new(p.x, 0., p.z - z).normalize_or(Vec3::Z) * 0.002)
+                .collect()
+        })
+        .collect();
+    parts.enamel.loft_open(
+        &lining,
+        crate::mesh::Inside::Point(Vec3::new(0., y, z + 1.)),
+    );
+    polyline(&mut parts.metal, &lip, 0.004, 12);
+    for point in lip.iter().step_by(3) {
+        let root = *point + Vec3::Y * 0.002;
+        parts.metal.ellipsoid(root, Vec3::splat(0.003), 10, 6);
+    }
+}
+
+// Continue the windscreen bow onto the tub. The angle changes at the sill,
+// where the curved window disappears into its channel.
+fn bow_foot(parts: &mut Liners, side: f32) {
+    let y = fs_to_y(WINDSCREEN_TOP_FRAME_FS_IN);
+    let start = crate::gondola::canopy_point(y, side * std::f32::consts::FRAC_PI_2);
+    let path = [
+        start - Vec3::X * side * 0.022,
+        wall(side, y, 0.517, 0.014),
+        wall(side, y, 0.455, 0.017),
+        wall(side, y, 0.370, 0.019),
+    ];
+    for pair in path.windows(2) {
+        if let &[a, b] = pair {
+            let dz = (b - a) * 0.5;
+            let mid = (b + a) * 0.5;
+            let x = Vec3::X * side;
+            parts.skin.slab(mid, x * 0.015, Vec3::Y * 0.015, dz);
+            parts
+                .skin
+                .slab(mid - Vec3::Y * 0.016, x * 0.021, Vec3::Y * 0.003, dz);
+            parts
+                .loom
+                .slab(mid - x * 0.015, x * 0.002, Vec3::Y * 0.004, dz);
+            parts.metal.tube(
+                mid - Vec3::Y * 0.019,
+                mid - Vec3::Y * 0.022,
+                0.005,
+                0.004,
+                12,
+            );
+        }
     }
 }

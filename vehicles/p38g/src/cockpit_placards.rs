@@ -80,7 +80,7 @@ pub fn p38g_placards() -> Vec<P38Placard> {
     let lock_y = 0.5 * (fs_to_y(WINDSCREEN_TOP_FRAME_FS_IN) + fs_to_y(HATCH_AFT_FRAME_FS_IN));
     let lock_z = canopy_sill_z(lock_y) - 0.035;
     let lock_x = gondola_half_width_at(lock_y, lock_z) - FRAME_DEPTH_M - 0.02;
-    vec![
+    let mut plates = vec![
         on_wall("GunHeat", "GUN HEAT", heat(-1.0), [0.035, 0.009]),
         on_wall("CockpitHeat", "COCKPIT HEAT", heat(1.0), [0.042, 0.009]),
         main_switch_box(),
@@ -97,7 +97,25 @@ pub fn p38g_placards() -> Vec<P38Placard> {
             Vec3::new(lock_x, lock_y, lock_z),
             [0.11, 0.009],
         ),
-    ]
+    ];
+    let board = crate::instrument_panel::panel_frame();
+    // The two tank headings are legible on the 43-2285 panel and in Z-4986.
+    for (name, text, x, z) in [
+        ("FrontFuel", "FRONT", -0.118, 0.191),
+        ("RearFuel", "REAR", -0.055, 0.197),
+    ] {
+        plates.push(P38Placard {
+            name,
+            text,
+            centre_m: board
+                .transform_point3(glam::DVec3::new(x, -0.0066, z))
+                .as_vec3()
+                .to_array(),
+            right_m: [0.017, 0., 0.],
+            up_m: [0., 0., 0.005],
+        });
+    }
+    plates
 }
 
 /// One flat black plate per placard, `uv` spanning it for the lettering.

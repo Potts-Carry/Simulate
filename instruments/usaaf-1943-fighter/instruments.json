@@ -2322,16 +2322,16 @@
       "slot": "flight_airspeed",
       "instrument": "airspeed",
       "offset_m": [
-        -0.059,
-        0.082
+        -0.058,
+        0.083
       ]
     },
     {
       "slot": "flight_altimeter",
       "instrument": "altimeter",
       "offset_m": [
-        -0.059,
-        -0.008
+        -0.058,
+        -0.007
       ]
     },
     {
@@ -2355,7 +2355,7 @@
       "instrument": "manifold_pressure_1",
       "offset_m": [
         -0.15,
-        0.03
+        0.031
       ]
     },
     {
@@ -2363,7 +2363,7 @@
       "instrument": "tachometer_0",
       "offset_m": [
         -0.238,
-        -0.055
+        -0.058
       ]
     },
     {
@@ -2371,14 +2371,14 @@
       "instrument": "tachometer_1",
       "offset_m": [
         -0.15,
-        -0.055
+        -0.058
       ]
     },
     {
       "slot": "aux_suction",
       "instrument": "suction",
       "offset_m": [
-        0.337,
+        0.334,
         -0.115
       ]
     },
@@ -2387,15 +2387,15 @@
       "instrument": "hydraulic_pressure",
       "offset_m": [
         0.21,
-        -0.186
+        -0.184
       ]
     },
     {
       "slot": "aux_hydraulic_system_pressure",
       "instrument": "hydraulic_system_pressure",
       "offset_m": [
-        0.279,
-        -0.186
+        0.28,
+        -0.185
       ]
     },
     {
@@ -2403,7 +2403,7 @@
       "instrument": "engine_gage_unit_0",
       "offset_m": [
         -0.238,
-        -0.147
+        -0.148
       ]
     },
     {
@@ -2411,7 +2411,7 @@
       "instrument": "engine_gage_unit_1",
       "offset_m": [
         -0.15,
-        -0.147
+        -0.148
       ]
     },
     {
@@ -2419,7 +2419,7 @@
       "instrument": "coolant_temperature_0",
       "offset_m": [
         -0.315,
-        -0.087
+        -0.088
       ]
     },
     {
@@ -2427,31 +2427,31 @@
       "instrument": "coolant_temperature_1",
       "offset_m": [
         -0.315,
-        -0.154
+        -0.155
       ]
     },
     {
       "slot": "fuel_front",
       "instrument": "fuel_quantity_front",
       "offset_m": [
-        -0.119,
-        0.157
+        -0.118,
+        0.152
       ]
     },
     {
       "slot": "fuel_rear",
       "instrument": "fuel_quantity_rear",
       "offset_m": [
-        -0.054,
-        0.161
+        -0.055,
+        0.158
       ]
     },
     {
       "slot": "gyro_horizon",
       "instrument": "gyro_horizon",
       "offset_m": [
-        0.051,
-        0.079
+        0.054,
+        0.078
       ]
     },
     {
@@ -2459,7 +2459,7 @@
       "instrument": "directional_gyro",
       "offset_m": [
         0.159,
-        0.108
+        0.111
       ]
     },
     {
@@ -2467,7 +2467,7 @@
       "instrument": "turn_and_bank",
       "offset_m": [
         0.178,
-        -0.096
+        -0.095
       ]
     },
     {
@@ -2490,8 +2490,8 @@
       "slot": "clock",
       "instrument": "clock",
       "offset_m": [
-        0.242,
-        0.053
+        0.24,
+        0.052
       ]
     }
   ],
