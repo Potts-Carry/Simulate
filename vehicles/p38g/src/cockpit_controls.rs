@@ -1,7 +1,7 @@
 //! Flight and engine controls in reach of the seat, each moving with the control it
 //! is: the open-top control wheel on its arm from the starboard column, the left
 //! console's throttle quadrant, elevator tab wheel and gear lever, the right side's
-//! flap lever and aileron and rudder tab controls, the rudder pedals and the fuel
+//! flap lever, column-mounted aileron trim, rudder trim, pedals and the fuel
 //! selector valves on the floor.
 //!
 //! Placement and shapes follow two period Lockheed photographs of a P-38G cockpit
@@ -31,7 +31,7 @@ const GRIP_BLACK: P38Material = mat([0.012, 0.011, 0.011], 0.0, 0.26);
 /// The column, arm and hub boss: polished steel, as Z-4972's highlights show.
 const POLISHED: P38Material = mat([0.19, 0.18, 0.17], 0.88, 0.19);
 /// Hard rubber worn brown-grey and polished where the hands grip.
-const GRIP_WORN: P38Material = mat([0.024, 0.019, 0.015], 0.0, 0.21);
+const GRIP_WORN: P38Material = mat([0.012, 0.0105, 0.009], 0.0, 0.16);
 /// The throttles' light ball knobs; the photographs show them pale, read as ivory phenolic.
 const KNOB_IVORY: P38Material = mat([0.62, 0.58, 0.48], 0.0, 0.35);
 /// Black enamel on the column, arm and levers, worn semi-gloss.

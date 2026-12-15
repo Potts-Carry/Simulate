@@ -2,7 +2,7 @@
 //! pitching assembly. The lower collar and the arm end follow the line
 //! between the two visible seams in Z-4972. The back is inferred.
 
-use super::{column_top, hub, pivot};
+use super::{column_top, pivot};
 use crate::mesh::{Inside, MeshBuilder, fair_curve};
 use glam::Vec3;
 use std::f32::consts::TAU;
@@ -88,115 +88,6 @@ pub(super) fn upright(body: &mut MeshBuilder, metal: &mut MeshBuilder) {
             ],
             36,
         );
-    }
-}
-
-pub(super) fn arm(body: &mut MeshBuilder, metal: &mut MeshBuilder, enamel: &mut MeshBuilder) {
-    let root = hub() + Vec3::new(0., 0.084, -0.001);
-    let head = column_top();
-    let reach = (head - root) * 0.5;
-    let w = reach.normalize();
-    let depth = Vec3::Z.cross(w).normalize();
-    let up = w.cross(depth);
-    let centre = root + reach;
-    body.casting(centre, reach * 1.08, up * 0.045, depth * 0.040, 0.029);
-    body.casting(head, depth * 0.043, up * 0.044, w * 0.036, 0.026);
-    let face = centre - depth * 0.040;
-    let edge = face + up * 0.038;
-    body.casting(edge, w * 0.135, up * 0.005, depth * 0.003, 0.003);
-    arm_ends(body, metal, centre, w, depth, up);
-    let lid = centre + w * 0.019 + up * 0.045;
-    enamel.casting(lid, w * 0.057, depth * 0.028, up * 0.0015, 0.004);
-    for side in [-1., 1.] {
-        for end in [-1., 1.] {
-            metal.screw(
-                lid + side * w * 0.051 + end * depth * 0.022 + up * 0.0015,
-                up,
-                0.0023,
-                side * 0.4,
-            );
-        }
-    }
-    body.casting(
-        head + depth * 0.04 - up * 0.024,
-        w * 0.023,
-        up * 0.042,
-        depth * 0.006,
-        0.009,
-    );
-}
-
-fn arm_ends(
-    body: &mut MeshBuilder,
-    metal: &mut MeshBuilder,
-    centre: Vec3,
-    w: Vec3,
-    depth: Vec3,
-    up: Vec3,
-) {
-    // The lower gussets curve into the moulded cover at both ends.
-    for side in [-1., 1.] {
-        let base = centre + w * side * 0.121;
-        let offset = |x, z| base - w * side * x + up * z;
-        let rim = fair_curve(
-            &[
-                offset(0.061, -0.040),
-                offset(0.026, -0.05),
-                offset(0.008, -0.071),
-                offset(0.002, -0.108),
-            ],
-            5,
-        );
-        let rings = rim
-            .iter()
-            .map(|&point| {
-                let inboard = point + depth * 0.018;
-                let outer = base + w * side * 0.014 + up * ((point - base).dot(up));
-                vec![
-                    inboard,
-                    outer + depth * 0.017,
-                    outer - depth * 0.027,
-                    point - depth * 0.029,
-                ]
-            })
-            .collect::<Vec<_>>();
-        if side > 0. {
-            body.loft(&rings, true, Inside::Axis);
-        }
-        let cover = base + w * side * 0.034;
-        body.revolve(
-            cover,
-            w * side,
-            &[[-0.009, 0.040], [0., 0.040], [0.003, 0.036], [0.003, 0.001]],
-            32,
-        );
-        for i in 0..7 {
-            let (s, c) = (TAU * i as f32 / 7.).sin_cos();
-            metal.screw(
-                cover + w * side * 0.003 + (depth * s + up * c) * 0.030,
-                w * side,
-                0.003,
-                0.35 * i as f32,
-            );
-        }
-        let strip = centre + w * side * 0.108;
-        body.casting(
-            strip + up * 0.045,
-            w * 0.018,
-            depth * 0.038,
-            up * 0.002,
-            0.007,
-        );
-        for x in [-0.009, 0.009] {
-            for y in [-0.025, 0., 0.025] {
-                metal.screw(
-                    strip + up * 0.047 + w * x + depth * y,
-                    up,
-                    0.00245,
-                    (x + y) * 179.,
-                );
-            }
-        }
     }
 }
 

@@ -71,3 +71,85 @@ fn both_electrical_meters_ears_and_lower_box_register_in_place() {
     let title = midpoint(&parts, "/Placards/MainSwitchBox", |_| true);
     front(title, [496., 386.], 1.8);
 }
+
+fn points(state: &sim_core::AirframeArticulation, suffix: &str) -> Vec<DVec3> {
+    let asset = sim_maplibre::UsdAircraftAsset::p38g_shared().unwrap();
+    let draws = asset.evaluate_draws(state, sim_maplibre::SlotCameraRole::PilotEye);
+    let draw = draws
+        .iter()
+        .find(|d| asset.parts()[d.part_index].prim_path.ends_with(suffix))
+        .unwrap();
+    asset.parts()[draw.part_index]
+        .vertices
+        .iter()
+        .map(|v| {
+            draw.part_to_aircraft
+                .transform_point3(DVec3::from(v.position.map(f64::from)))
+        })
+        .collect()
+}
+
+// A world-aligned bounding box changes centre when its contents
+// pitch. The same vertices must carry each landmark in every pose.
+fn centre(vertices: impl Iterator<Item = DVec3>) -> DVec3 {
+    let (sum, count) = vertices.fold((DVec3::ZERO, 0_usize), |(sum, count), p| {
+        (sum + p, count + 1)
+    });
+    assert!(count > 0);
+    sum / count as f64
+}
+
+fn trim_marks(state: &sim_core::AirframeArticulation) -> [DVec3; 4] {
+    let knob = points(state, "/AileronTab");
+    let hub = centre(knob.iter().copied());
+    let dial = points(state, "/AileronTab/Studs");
+    let upper = centre(dial.iter().copied().filter(|v| v.z > hub.z + 0.029));
+    let starboard = centre(dial.iter().copied().filter(|v| v.x > hub.x + 0.034));
+    let needle = points(state, "/AileronTab/Pointer");
+    let arrow = needle
+        .iter()
+        .max_by(|a, b| a.distance(hub).total_cmp(&b.distance(hub)))
+        .unwrap();
+    [hub, upper, starboard, *arrow]
+}
+
+#[test]
+fn trim_follows_the_column_but_rotates_inside_its_own_cover() {
+    let mut state = sim_core::AirframeArticulation::default();
+    for (i, (name, size, camera)) in wing_cameras().into_iter().enumerate() {
+        super::super::wing_controls(&mut state, i == 1);
+        let marks = trim_marks(&state);
+        for (k, obs) in [
+            [[342.5, 284.3], [540.1, 431.3]],
+            [[334.5, 259.6], [530.7, 398.1]],
+            [[365.8, 285.6], [571.2, 450.7]],
+            [[342.7, 259.5], [541.8, 403.]],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let px = project(&camera, size, marks[k]);
+            assert!(
+                px.distance(obs[i].into()) < 3.7,
+                "{name} trim mark {k}: {px} vs {:?}",
+                obs[i]
+            );
+        }
+    }
+    let forward = trim_marks(&state);
+    super::super::front_controls(&mut state);
+    let aft = trim_marks(&state);
+    assert!(aft[0].y < forward[0].y - 0.24);
+    for k in [1, 2, 3] {
+        let distance = aft[k].distance(aft[0]);
+        assert!((distance - forward[k].distance(forward[0])).abs() < 1e-5);
+    }
+    for value in [-1., 1.] {
+        state.cockpit.trim_norm = [value, 0., 0.];
+        let rotated = trim_marks(&state);
+        assert!(rotated[3].distance(aft[3]) > 0.038);
+        assert!(rotated[1].distance(aft[1]) < 1e-6);
+        assert!(rotated[2].distance(aft[2]) < 1e-6);
+        assert!(rotated[0].distance(aft[0]) < 0.0015);
+    }
+}

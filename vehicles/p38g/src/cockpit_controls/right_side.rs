@@ -1,10 +1,9 @@
-//! Starboard flap quadrant, shaded lamp and aileron trim. The cap
-//! triangulates between Z-4972 and Z-4986. The brown scale, the offset at
-//! the top of the lever and the curved gate follow the oblique view.
-//! The detent spacing is an estimate. T.O. 01-75F-1 fig. 5 locates the
-//! trim control inboard of the lever and the lamp behind it.
+//! Starboard flap quadrant and shaded lamp. The cap triangulates between
+//! Z-4972 and Z-4986. The offset at the top of the lever and the curved
+//! gate follow the oblique view. The detent spacing is an estimate.
+//! T.O. 01-75F-1 fig. 5 locates the lamp behind the lever.
 
-use super::{CADMIUM, ENAMEL_BLACK, GRIP_BLACK, KNOB_IVORY, WORN_STEEL, control, turn};
+use super::{CADMIUM, ENAMEL_BLACK, GRIP_BLACK, WORN_STEEL, control, turn};
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fair_curve, fixed, mat};
 use crate::stations::COCKPIT_GREEN;
 use glam::Vec3;
@@ -15,12 +14,10 @@ const Z: Vec3 = Vec3::Z;
 const PIVOT: Vec3 = Vec3::new(0.388, 0.610, 0.159);
 const CAP: Vec3 = Vec3::new(0.342, 0.561, 0.357);
 const STEP: f32 = -0.174;
-const TAB: Vec3 = Vec3::new(0.339, 0.656, 0.268);
 
 pub(super) fn prims() -> Vec<P38MeshPrim> {
     let mut prims = flap_lever();
     prims.extend(flank());
-    prims.extend(trim());
     prims
 }
 
@@ -191,67 +188,4 @@ fn lamp(dark: &mut MeshBuilder, metal: &mut MeshBuilder) {
         ],
         38,
     );
-}
-
-fn trim() -> Vec<P38MeshPrim> {
-    let mut plate = MeshBuilder::new();
-    let mut scale = MeshBuilder::new();
-    let mut knob = MeshBuilder::new();
-    let mut hub = MeshBuilder::new();
-    let n = Vec3::new(-0.967, -0.253, 0.).normalize();
-    let u = Z.cross(n);
-    let joint = [turn("trim_aileron", TAB, -n, 2.36, 0.)];
-    plate.casting(TAB - n * 0.011, u * 0.058, Z * 0.055, n * 0.011, 0.028);
-    plate.revolve(
-        TAB,
-        n,
-        &[
-            [0., 0.055],
-            [0.010, 0.054],
-            [0.012, 0.051],
-            [0.012, 0.048],
-            [0.006, 0.046],
-            [0.006, 0.],
-        ],
-        54,
-    );
-    for i in -12..=12 {
-        let (s, c) = (i as f32 * 0.125).sin_cos();
-        let r = u * s + Z * c;
-        let len = if i % 4 == 0 { 0.004 } else { 0.002 };
-        let at = TAB + n * 0.0062 + r * (0.044 - len);
-        scale.slab(at, r * len, n.cross(r) * 0.0007, n * 0.0003);
-    }
-    for sign in [-1., 1.] {
-        plate.screw(TAB + u * sign * 0.051 + n * 0.012, n, 0.0037, sign);
-    }
-    let centre = TAB + n * 0.022;
-    knob.tube(TAB + n * 0.007, centre, 0.020, 0.016, 28);
-    knob.fluted(TAB + n * 0.012, n, 0.022, 0.014, 42);
-    let d = (u - Z * 0.36).normalize();
-    hub.casting(
-        centre + n * 0.008,
-        d * 0.038,
-        n.cross(d) * 0.006,
-        n * 0.006,
-        0.005,
-    );
-    hub.screw(centre + n * 0.014, n, 0.005, 0.33);
-    let path = "/P38g/CockpitInterior/AileronTab";
-    vec![
-        control(path, GRIP_BLACK, knob, &joint),
-        control(&format!("{path}/Pointer"), WORN_STEEL, hub, &joint),
-        fixed(
-            &format!("{path}/Bezel"),
-            P38PartRole::CabinInterior,
-            ENAMEL_BLACK,
-            plate,
-        ),
-        fixed(
-            &format!("{path}/Scale"),
-            P38PartRole::CabinInterior,
-            KNOB_IVORY,
-            scale,
-        ),
-    ]
 }
