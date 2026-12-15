@@ -1,6 +1,8 @@
 //! The gondola, canopy and cockpit contract measured on the built mesh against the
 //! stations of the AN 01-75F-2 general arrangement in [`crate::drawing`].
 
+mod bows;
+
 use glam::Vec3;
 
 use crate::cockpit_reservation as c;
@@ -69,9 +71,9 @@ fn the_canopy_stands_on_the_drawn_stations() {
         0.5,
     );
     near(
-        "sill",
+        "side cut",
         min_by(&glass, |p| p.z),
-        d::CANOPY_SILL_ABOVE_FRL_IN,
+        d::SIDE_WINDOW_SILL_IN,
         0.3,
     );
     // The windscreen is the straight drawn line up to the top bow.
@@ -103,8 +105,18 @@ fn the_canopy_stands_on_the_drawn_stations() {
         (d::WINDSCREEN_TOP_FRAME_FS_IN..=d::HATCH_AFT_FRAME_FS_IN).contains(&peak),
         "canopy peak at FS {peak:.1}"
     );
-    // Front view: 15.2 in half-width at the sill.
-    near("canopy half-width", max_by(&glass, |p| p.x), 15.2, 0.3);
+    // The 25.6 in line in the side view registers the nose deck.
+    near(
+        "windscreen foot",
+        top_at(100.),
+        d::CANOPY_SILL_ABOVE_FRL_IN,
+        0.05,
+    );
+    let deck = d::frl_to_z(d::CANOPY_SILL_ABOVE_FRL_IN);
+    let width = gondola_half_width_at(d::fs_to_y(130.), deck) / INCH_M;
+    near("half-width at deck reference", width, 15.2, 0.3);
+    let sill = gondola_half_width_at(d::fs_to_y(130.), d::frl_to_z(d::SIDE_WINDOW_SILL_IN));
+    near("pocket at station 130", sill / INCH_M, 17.95, 0.1);
 }
 
 #[test]
@@ -157,7 +169,12 @@ fn the_contract_sits_on_its_stations() {
         c::INSTRUMENT_PANEL_FS_IN,
         0.01,
     );
-    assert!(panel.tilt_deg.abs() < 1e-6);
+    // The upper and lower rows share one mounting plane. Its centre
+    // stays at FS 106 even with the inferred forward rake.
+    let matrix = crate::instrument_panel::panel_frame();
+    let station = |up| fs(matrix.transform_point3(glam::DVec3::Z * up).y as f32);
+    near("upper case mounting plane", station(0.15), 105.408, 0.01);
+    near("lower case mounting plane", station(-0.15), 106.592, 0.01);
     // The board stands behind the windscreen base and ahead of the top bow.
     let panel_fs = fs(panel.center_m[1]);
     assert!(panel_fs > d::WINDSCREEN_BASE_FS_IN && panel_fs < d::WINDSCREEN_TOP_FRAME_FS_IN);
@@ -228,26 +245,21 @@ fn the_cockpit_interior_stays_inside_the_mould_line() {
     assert!(outside.is_empty(), "{outside:#?}");
 }
 
-/// The glazing is split on the drawn frames into the panes that open: the hatch between
-/// the top bow and the hatch's aft frame, hinged across the ship on that frame's crown,
-/// with a window under each of its rails; together the panes are the whole canopy.
+/// The fixed panes meet the station marks. The moving panes fit inside
+/// the posts, leaving room for the measured frame and estimated catches.
 #[test]
 fn the_glazing_is_split_into_its_panes_on_the_drawn_frames() {
     let prims = prims();
     let pane = |name: &str| stations(&prims, &format!("/P38g/Canopy/Glazing/{name}"));
     let hatch = pane("Hatch");
-    near(
-        "hatch front",
-        min_by(&hatch, |p| p.y),
-        d::WINDSCREEN_TOP_FRAME_FS_IN,
-        0.05,
-    );
-    near(
-        "hatch aft",
-        max_by(&hatch, |p| p.y),
-        d::HATCH_AFT_FRAME_FS_IN,
-        0.05,
-    );
+    let inset = |points: &[Vec3]| {
+        (
+            (min_by(points, |p| p.y) - d::WINDSCREEN_TOP_FRAME_FS_IN) * INCH_M,
+            (d::HATCH_AFT_FRAME_FS_IN - max_by(points, |p| p.y)) * INCH_M,
+        )
+    };
+    let (nose, tail) = inset(&hatch);
+    assert!((0.043..=0.053).contains(&nose) && (0.026..=0.034).contains(&tail));
     let hinged = prims
         .iter()
         .find(|p| p.prim_path == "/P38g/Canopy/Glazing/Hatch")
@@ -261,30 +273,27 @@ fn the_glazing_is_split_into_its_panes_on_the_drawn_frames() {
         0.05,
     );
     assert!(pivot.x.abs() < 1e-6 && z_to_frl(pivot.z) > 38.0, "{pivot}");
-    // At the top bow each window's upper edge is the hatch's rail.
-    let at_bow = |points: Vec<Vec3>| -> Vec<Vec3> {
-        points
-            .into_iter()
-            .filter(|p| (p.y - d::WINDSCREEN_TOP_FRAME_FS_IN).abs() < 0.05)
-            .collect()
-    };
-    let (left, right) = (
-        at_bow(pane("SideWindowLeft")),
-        at_bow(pane("SideWindowRight")),
-    );
-    let rail = at_bow(hatch.clone());
-    near(
-        "port rail",
-        max_by(&left, |p| p.x),
-        min_by(&rail, |p| p.x),
-        0.01,
-    );
-    near(
-        "starboard rail",
-        min_by(&right, |p| p.x),
-        max_by(&rail, |p| p.x),
-        0.01,
-    );
+    for (name, sign) in [("SideWindowLeft", -1.), ("SideWindowRight", 1.)] {
+        let glass = pane(name);
+        let (nose, tail) = inset(&glass);
+        assert!((0.020..=0.026).contains(&nose) && (0.020..=0.026).contains(&tail));
+        let edges = |points: &[Vec3], fs: f32, side: f32| {
+            points
+                .iter()
+                .filter(|p| (p.y - fs).abs() < 0.001)
+                .min_by(|a, b| (a.x * side).total_cmp(&(b.x * side)))
+                .copied()
+                .unwrap()
+        };
+        for fs in [130., 135., 140., 145., 150.] {
+            let tip = edges(&glass, fs, sign);
+            let rail = edges(&hatch, fs, -sign);
+            assert!(
+                tip.z < rail.z && (0.012..0.018).contains(&(tip.distance(rail) * INCH_M)),
+                "{name} at {fs}, {tip} vs {rail}"
+            );
+        }
+    }
     near(
         "windscreen aft",
         max_by(&pane("Windscreen"), |p| p.y),
@@ -325,7 +334,22 @@ fn the_hatch_carries_its_own_frame() {
     assert_eq!(frame.custom_hinge_axis, pane.custom_hinge_axis);
     let members = stations(&prims, "/P38g/Canopy/HatchFrames");
     assert!(min_by(&members, |p| p.y) > d::WINDSCREEN_TOP_FRAME_FS_IN);
-    assert!(max_by(&members, |p| p.y) < d::HATCH_AFT_FRAME_FS_IN);
+    // Only the two rotating hinge sleeves straddle the aft station.
+    let pivot = frame.rest_to_aircraft.w_axis.truncate().as_vec3();
+    for point in members.iter().filter(|v| v.y >= d::HATCH_AFT_FRAME_FS_IN) {
+        let delta = Vec3::new(0., d::fs_to_y(point.y), d::frl_to_z(point.z)) - pivot;
+        assert!(
+            (0.046..0.068).contains(&(point.x.abs() * INCH_M)) && delta.length() <= 0.0081,
+            "{point}"
+        );
+    }
+    for side in [-1., 1.] {
+        assert!(
+            members
+                .iter()
+                .any(|p| side * p.x > 0. && (p.y - d::HATCH_AFT_FRAME_FS_IN) * INCH_M > 0.0078)
+        );
+    }
     // The fixed frame keeps both bows from sill to sill.
     let fixed = stations(&prims, "/P38g/Canopy/InteriorFrames");
     for bow in [d::WINDSCREEN_TOP_FRAME_FS_IN, d::HATCH_AFT_FRAME_FS_IN] {
@@ -338,7 +362,7 @@ fn the_hatch_carries_its_own_frame() {
             |p| p.z,
         );
         assert!(
-            low < d::CANOPY_SILL_ABOVE_FRL_IN + 1.5,
+            low < d::SIDE_WINDOW_SILL_IN + 1.5,
             "bow at {bow} ends at {low}"
         );
     }
@@ -428,7 +452,7 @@ fn seat_pan_wraps_around_the_reference_point() {
 }
 
 #[test]
-fn hatch_mesh_carries_the_station_130_grid_and_meets_both_fixed_bows() {
+fn hatch_mesh_carries_the_station_130_grid_and_sits_on_both_end_members() {
     let assembly = prims();
     let hatch = stations(&assembly, "/Glazing/Hatch");
     // Transcribed independently from SECTION STA. 130. Check the adapted
@@ -450,15 +474,14 @@ fn hatch_mesh_carries_the_station_130_grid_and_meets_both_fixed_bows() {
             near("width at grid height", width / INCH_M, bl, 0.01);
         }
     }
-    for (path, fs) in [
-        ("/Glazing/Windscreen", d::WINDSCREEN_TOP_FRAME_FS_IN),
-        ("/Glazing/Rear", d::HATCH_AFT_FRAME_FS_IN),
-    ] {
-        let fixed = stations(&assembly, path);
-        for node in hatch.iter().filter(|v| (v.y - fs).abs() < 0.001) {
+    let members = stations(&assembly, "/Canopy/HatchFrames");
+    for fs in [min_by(&hatch, |p| p.y), max_by(&hatch, |p| p.y)] {
+        let ring = hatch.iter().filter(|v| (v.y - fs).abs() < 0.001);
+        assert_eq!(ring.clone().count(), 81);
+        for node in ring {
             assert!(
-                fixed.iter().any(|p| p.distance(*node) < 0.001),
-                "unmatched {node}"
+                members.iter().any(|p| p.distance(*node) * INCH_M < 0.010),
+                "no retaining flange at {node}"
             );
         }
     }

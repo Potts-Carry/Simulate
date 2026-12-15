@@ -5,23 +5,30 @@
 //! The bow webs and lips follow the glazing normal. The proportions of the
 //! extrusions and fittings are estimates from Z-4986 and the two wing views.
 
+mod brow;
+mod latches;
+mod rebates;
+mod sashes;
+mod windscreen;
+
+pub(crate) use latches::HEAT;
+
 use std::f32::consts::FRAC_PI_2;
 
 use glam::{DMat4, DVec3, Vec3};
 
-use crate::canopy::{HATCH_RAIL_A, armor_glass_corners};
+use crate::canopy::HATCH_RAIL_A;
+use crate::canopy::{HATCH_REBATES, hatch_hinge, span};
 use crate::drawing::{
     CANOPY_TAIL_FS_IN, HATCH_AFT_FRAME_FS_IN, WINDSCREEN_BASE_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN,
     fs_to_y,
 };
 use crate::gondola::{canopy_point, canopy_sill_z};
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fixed, part};
-use crate::stations::{CANOPY_FRAME_INTERIOR, GUNMETAL};
+use crate::stations::CANOPY_FRAME_INTERIOR;
 
 /// Arc angle of the windscreen quarter posts either side of the centre panel.
 const QUARTER_POST_A: f32 = 0.46;
-/// Frame member radius: a 20 mm wide aluminium extrusion.
-const MEMBER_R: f32 = 0.010;
 /// How far inside the glass the member centreline sits.
 const INSET_M: f32 = 0.016;
 /// Stations short of the canopy's pointed ends where the lengthwise members stop.
@@ -87,14 +94,7 @@ fn bow(mesh: &mut MeshBuilder, y: f32, origin: Vec3, moving: bool) {
 fn rail(mesh: &mut MeshBuilder, a: f32, (y_from, y_to): (f32, f32), origin: Vec3) {
     // The sash has a narrow web between two retaining flanges. Follow
     // the pane stations so the profile stays against the tapering glass.
-    let mut stations = vec![y_from];
-    stations.extend(
-        crate::gondola::GONDOLA_SECTIONS
-            .iter()
-            .map(crate::gondola::section_y)
-            .filter(|y| *y < y_from - 0.0001 && *y > y_to + 0.0001),
-    );
-    stations.push(y_to);
+    let stations: Vec<_> = span(y_from, y_to).collect();
     for (width, offset, depth) in [
         (0.012, -0.007, 0.003),
         (0.006, 0.0, 0.005),
@@ -114,9 +114,6 @@ fn rail(mesh: &mut MeshBuilder, a: f32, (y_from, y_to): (f32, f32), origin: Vec3
     }
 }
 
-/// How far inside the fixed bows the hatch's own end members sit, metres.
-const HATCH_END_INSET_M: f32 = 0.025;
-
 pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
     let windscreen_top = fs_to_y(WINDSCREEN_TOP_FRAME_FS_IN);
     let hatch_aft = fs_to_y(HATCH_AFT_FRAME_FS_IN);
@@ -135,15 +132,17 @@ pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
             (front, windscreen_top),
             Vec3::ZERO,
         );
-        rail(&mut frames, side * FRAC_PI_2, (front, tail), Vec3::ZERO);
+        for ends in [(front, windscreen_top), (hatch_aft, tail)] {
+            rail(&mut frames, side * FRAC_PI_2, ends, Vec3::ZERO);
+        }
     }
     rail(&mut frames, 0.0, (hatch_aft, tail), Vec3::ZERO);
     // The hatch's own frame, which rises with it: its side rails and an end member
     // inside each fixed bow, authored about the hatch pane's hinge.
-    let hinge = canopy_point(hatch_aft, 0.0);
+    let hinge = hatch_hinge();
     let ends = (
-        windscreen_top - HATCH_END_INSET_M,
-        hatch_aft + HATCH_END_INSET_M,
+        windscreen_top - HATCH_REBATES.0,
+        hatch_aft + HATCH_REBATES.1,
     );
     let mut hatch = MeshBuilder::new();
     for side in [-1.0_f32, 1.0] {
@@ -152,6 +151,7 @@ pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
     for y in [ends.0, ends.1] {
         bow(&mut hatch, y, hinge, true);
     }
+    let receivers = rebates::mount(&mut hatch, hinge, windscreen_top, hatch_aft);
     let mut hatch = part(
         "/P38g/Canopy/HatchFrames",
         P38PartRole::CabinExterior,
@@ -170,79 +170,16 @@ pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
             frames,
         ),
         hatch,
-        bow_hardware(windscreen_top, hatch_aft),
+        receivers,
         seals(windscreen_top, hatch_aft),
-        brow_pad(windscreen_top),
     ];
 
-    // Steel retainer around the internal armoured glass, matching its quad corners.
-    let mut armor = MeshBuilder::new();
-    let corners = armor_glass_corners();
-    for (i, a) in corners.iter().enumerate() {
-        if let Some(b) = corners.get((i + 1) % corners.len()) {
-            armor.tube(*a, *b, 0.012, 0.012, 6);
-        }
-    }
-    prims.push(fixed(
-        "/P38g/Canopy/ArmorGlassFrame",
-        P38PartRole::CabinInterior,
-        GUNMETAL,
-        armor,
-    ));
+    prims.extend(sashes::prims());
+    prims.extend(latches::prims(windscreen_top));
+    prims.extend(brow::prims(windscreen_top));
+
+    prims.extend(windscreen::prims());
     prims
-}
-
-/// The fixed windscreen bow has a row of bright screw heads and a grab handle
-/// either side of the crown in the wing photographs. The spacing is estimated.
-fn bow_hardware(front: f32, aft: f32) -> P38MeshPrim {
-    let mut mesh = MeshBuilder::new();
-    for side in [-1.0, 1.0] {
-        for i in 0..=16 {
-            let angle = side * (0.065 + 1.47 * i as f32 / 16.0);
-            let (p, _, n) = bow_section(front, angle);
-            let head = p + n * 0.009 - Vec3::Y * 0.015;
-            mesh.tube(head, head - Vec3::Y * 0.0013, 0.004, 0.0033, 12);
-            mesh.ellipsoid(
-                head - Vec3::Y * 0.0013,
-                Vec3::new(0.003, 0.001, 0.003),
-                12,
-                6,
-            );
-        }
-        grab_handle(&mut mesh, front, side);
-        brow_brackets(&mut mesh, front, side);
-        for angle in [0.58, 1.10, 1.41] {
-            let (p, t, n) = bow_section(front, side * angle);
-            let lug = p + n * 0.019 - Vec3::Y * 0.015;
-            mesh.slab(lug, t * 0.013, n * 0.022, Vec3::Y * 0.006);
-            mesh.tube(lug, lug - Vec3::Y * 0.009, 0.007, 0.006, 6);
-        }
-        for i in 0..=14 {
-            let y = front + (aft - front) * i as f32 / 14.0;
-            let head = glazing_point(y, side * FRAC_PI_2) + Vec3::Z * MEMBER_R;
-            mesh.ellipsoid(head, Vec3::new(0.0035, 0.0035, 0.0018), 10, 6);
-        }
-    }
-    fixed(
-        "/P38g/Canopy/BowHardware",
-        P38PartRole::CabinInterior,
-        crate::mesh::mat([0.37, 0.36, 0.31], 0.73, 0.39),
-        mesh,
-    )
-}
-
-// The handle bridges two saddles on each side of the bow.
-fn grab_handle(mesh: &mut MeshBuilder, y: f32, side: f32) {
-    let points: Vec<_> = (0..=24)
-        .map(|i| {
-            let t = i as f32 / 24.;
-            let (p, _, n) = bow_section(y, side * (0.54 + 0.49 * t));
-            let bend = (t.min(1. - t) * 5.).min(1.);
-            let lift = (1. - (1. - bend).powi(2)).sqrt();
-            p + n * (0.026 + lift * 0.049) - Vec3::Y * (0.009 + 0.015 * lift)
-        })
-        .collect();
-    crate::cockpit_controls::polyline(mesh, &points, 0.0078, 16);
 }
 
 fn seals(front: f32, aft: f32) -> P38MeshPrim {
@@ -255,7 +192,7 @@ fn seals(front: f32, aft: f32) -> P38MeshPrim {
                     p + n * inset + Vec3::Y * (sign * 0.015)
                 })
                 .collect();
-            crate::cockpit_controls::polyline(&mut rubber, &points, r, 8);
+            rubber.conduit(&points, r, 10);
         }
     }
     fixed(
@@ -264,57 +201,4 @@ fn seals(front: f32, aft: f32) -> P38MeshPrim {
         crate::mesh::mat([0.039, 0.038, 0.034], 0.0, 0.72),
         rubber,
     )
-}
-
-// The right-wing scan shows a soft roll on the upper cross member, with
-// pale end caps. Its finish and cross section are inferred.
-fn brow_pad(y: f32) -> P38MeshPrim {
-    let p = canopy_point(y, 0.) + Vec3::new(0., 0.018, -0.072);
-    let mut mesh = MeshBuilder::new();
-    let rings: Vec<_> = [
-        (-0.125, 0.014),
-        (-0.122, 0.023),
-        (-0.118, 0.026),
-        (-0.112, 0.025),
-        (0., 0.027),
-        (0.112, 0.025),
-        (0.118, 0.026),
-        (0.122, 0.023),
-        (0.125, 0.014),
-    ]
-    .into_iter()
-    .map(|(x, r)| {
-        (0..24)
-            .map(|i| {
-                let (s, c) = (i as f32 * std::f32::consts::TAU / 24.).sin_cos();
-                p + Vec3::new(x, r * c, r * s)
-            })
-            .collect()
-    })
-    .collect();
-    mesh.loft(&rings, true, Inside::Axis);
-    mesh.tube(
-        p + Vec3::new(-0.117, -0.021, -0.014),
-        p + Vec3::new(0.117, -0.021, -0.014),
-        0.002,
-        0.002,
-        10,
-    );
-    fixed(
-        "/P38g/Canopy/BrowPad",
-        P38PartRole::CabinInterior,
-        crate::mesh::mat([0.22, 0.184, 0.13], 0.0, 0.58),
-        mesh,
-    )
-}
-
-fn brow_brackets(mesh: &mut MeshBuilder, y: f32, side: f32) {
-    let crown = canopy_point(y, 0.);
-    let end = crown + Vec3::new(side * 0.122, 0.018, -0.072);
-    let axis = Vec3::X * side;
-    mesh.tube(end - axis * 0.002, end + axis * 0.005, 0.027, 0.026, 24);
-    mesh.tube(end + axis * 0.005, end + axis * 0.009, 0.008, 0.007, 6);
-    let shoulder = canopy_point(y, side * 0.45) - Vec3::Z * 0.022;
-    let half = (shoulder - end) * 0.5;
-    mesh.slab(end + half, Vec3::X * 0.006, Vec3::Y * 0.014, half);
 }

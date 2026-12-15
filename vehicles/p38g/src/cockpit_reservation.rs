@@ -20,8 +20,8 @@
 //!   gondola tail, so the sheets share a frame), and figure 367's armour arms: seat
 //!   bottom 138.0, seat back 147.5, plate behind the seat 156.0.
 //! - LeRoy Weber's P-38L-5-LO inboard profile (Superscale, 1958), a redraw read off a
-//!   scan to about `2 in`, only for what the manuals do not give: the two floor levels,
-//!   the control column's foot and the pedal pivots on the station 95 frame.
+//!   scan to about `2 in`, only for what the manuals do not give: the two floor levels and
+//!   the pedal pivots on the station 95 frame.
 //! - Derived here: the design eyepoint and the seat reference point (see
 //!   [`DESIGN_EYE_FS_IN`]).
 
@@ -32,22 +32,22 @@ use crate::drawing::{
 /// Rudder pedal pivots: on the station 95 frame, the armament compartment's aft
 /// bulkhead (T.O. 01-75FG-2; the Weber drawing puts the pivots on it).
 pub const RUDDER_PEDAL_FS_IN: f32 = 95.0;
-/// Instrument panel board: station 106 (T.O. 01-75FG-2 section 11), an inch aft of the
-/// station 105 frame of AN 01-75FF-2 figure 3; it stands vertical on the Weber drawing.
+/// Instrument panel board: station 106 (T.O. 01-75FG-2 section 11), an inch aft of
+/// the station 105 frame of AN 01-75FF-2 figure 3.
 pub const INSTRUMENT_PANEL_FS_IN: f32 = 106.0;
-/// Control column's floor attachment, on the starboard side (secondary reading).
-pub const CONTROL_COLUMN_FS_IN: f32 = 116.0;
-/// Wheel centre inferred from both Lockheed wing views. At the two fitted
-/// cameras the hub cap projects near (223,302) and (337,367) px. The cap is
-/// 27 mm aft of the wheel plane. Depth is uncertain by several centimetres
-/// because the column position in the photographs is unknown.
-pub const CONTROL_WHEEL_HUB_FS_IN: f32 = 121.4;
-/// Height at the wheel plane above the model origin, metres.
-pub const CONTROL_WHEEL_HUB_Z_M: f32 = 0.4415;
-/// Lateral displacement inferred against the gauge centres, metres.
-const CONTROL_WHEEL_HUB_X_M: f32 = -0.0292;
-/// Control column off the ship centreline, to starboard (secondary reading).
-pub const CONTROL_COLUMN_BL_IN: f32 = 10.6;
+/// Estimated foot of the starboard column. The seams between its upright
+/// and canvas collar in Z-4972 set the line to the floor. Its buttock
+/// and the top of the arm also constrain one another in Z-4986.
+pub const CONTROL_COLUMN_FS_IN: f32 = 120.25;
+/// Centre of the wheel boss in the photographed wing-view pose. The
+/// forward and aft travel stops cannot be read from the station drawing.
+pub const CONTROL_WHEEL_HUB_FS_IN: f32 = 121.46;
+/// Height of the wheel boss above the model origin in the wing views, m.
+pub const CONTROL_WHEEL_HUB_Z_M: f32 = 0.4156;
+/// Lateral displacement from the three-spoke intersection.
+const CONTROL_WHEEL_HUB_X_M: f32 = -0.0070;
+/// Estimated buttock of the column, inches to starboard.
+pub const CONTROL_COLUMN_BL_IN: f32 = 10.25;
 /// Armour plate behind and above the seat, just ahead of the main beam (AN 01-75FF-2
 /// figure 367, arm 156.0; the general arrangement draws the hatch's aft frame at
 /// `FS 154.3`).
@@ -74,12 +74,10 @@ pub const DESIGN_EYE_ABOVE_FRL_IN: f32 = 34.0;
 /// parachute puts it `33.4 in` below the eye, and the eye sits `7 in` ahead of the back
 /// line, which leaves the point `0.5 in` aft of the eye.
 pub const SEAT_REFERENCE_FROM_EYE_IN: (f32, f32) = (0.5, -33.4);
-/// Top of the board's arched crown above the fuselage reference line. It puts the
-/// centre of the board's bounding box at `z = 0.350 m`, where Lockheed's frontal
-/// photograph Z-4986 ("P-38 #3474 INSTRUMENT PANEL 12-23-42") shows it: the board
-/// rectified by its own hole pattern, the camera solved on the station 126.2 frame
-/// and the board plane, good to about `2 cm`.
-pub const PANEL_TOP_ABOVE_FRL_IN: f32 = 26.6;
+/// Estimated board crown at station 106. The three image planes,
+/// fastener spacing on 43-2285, and clearance below the quarter posts
+/// constrain this height. The last decimal is for registration.
+pub const PANEL_TOP_ABOVE_FRL_IN: f32 = 26.8;
 /// Gunsight behind the windscreen: station (T.O. 01-75FG-2 arm 118) and height above
 /// the fuselage reference line (read off the Weber drawing's sight).
 pub const GUNSIGHT_IN: (f32, f32) = (118.0, 29.0);
@@ -105,7 +103,7 @@ pub struct PanelMountFrame {
     pub width_m: f32,
     /// Panel height along tilted `Z` in metres.
     pub height_m: f32,
-    /// Backward tilt angle from vertical in degrees.
+    /// Rake from vertical, positive for the upper edge forward, degrees.
     pub tilt_deg: f32,
 }
 
@@ -146,7 +144,7 @@ pub struct CockpitInteriorContract {
     /// Floor attachment `(x, y, z)` of the control column, which stands on the starboard
     /// side and carries the wheel inboard on an arm.
     pub control_column_base_m: [f32; 3],
-    /// Wheel centre with the pitching column at neutral, in aircraft metres.
+    /// Wheel centre in the authored wing-view pose, in aircraft metres.
     pub control_wheel_hub_m: [f32; 3],
     /// Model `y` of the rudder pedal pivots.
     pub rudder_pedal_pivot_y_m: f32,
@@ -173,77 +171,104 @@ const fn frame(
     }
 }
 
-/// The P-38G-13 board's outline, measured on the surviving panel of
-/// 43-2285 (<https://aeroantique.com/products/p-38g-13-lo-lightening-instrument-panel-43-2285>)
-/// at 0.90 mm per pixel, scaled from its 3-1/8 in and 2-1/4 in cases; about
-/// 5 % uncertain for perspective. Two period Lockheed photographs of a P-38G
-/// cockpit agree with its layout
-/// (<https://commons.wikimedia.org/wiki/File:Lockheed_P-38G_cockpit_looking_in_from_left_wing_061019-F-1234P-004.jpg>).
+/// G-13 panel, 43-2285. The outline and cases share a single metric
+/// rectification of the recovered board. The scale assumes 2.475 in
+/// between screw rows on the large four-hole mounts. The scan and
+/// partial holes leave millimetre-scale uncertainties.
+/// <https://aeroantique.com/products/p-38g-13-lo-lightening-instrument-panel-43-2285>
 const P38G_PANEL_OUTLINE_M: &[[f32; 2]] = &[
-    [-0.399, -0.216],
-    [-0.399, -0.081],
-    [-0.396, -0.060],
-    [-0.388, -0.037],
-    [-0.376, -0.020],
-    [-0.357, -0.008],
-    [-0.327, 0.007],
-    [-0.310, 0.024],
-    [-0.292, 0.059],
-    [-0.280, 0.091],
-    [-0.262, 0.119],
-    [-0.243, 0.135],
-    [-0.181, 0.173],
-    [-0.159, 0.194],
-    [-0.141, 0.205],
-    [-0.104, 0.217],
-    [-0.061, 0.228],
-    [-0.022, 0.235],
-    [0.017, 0.235],
-    [0.054, 0.232],
-    [0.096, 0.225],
-    [0.121, 0.217],
-    [0.142, 0.204],
-    [0.159, 0.189],
-    [0.184, 0.175],
-    [0.218, 0.159],
-    [0.245, 0.136],
-    [0.269, 0.105],
-    [0.288, 0.064],
-    [0.304, 0.034],
-    [0.321, 0.014],
-    [0.350, 0.001],
-    [0.368, -0.013],
-    [0.385, -0.036],
-    [0.395, -0.059],
-    [0.399, -0.085],
-    [0.399, -0.219],
-    [0.380, -0.219],
-    [0.378, -0.237],
-    [0.117, -0.237],
-    [0.096, -0.235],
-    [0.082, -0.227],
-    [0.072, -0.213],
-    [0.039, -0.145],
-    [0.030, -0.133],
-    [0.018, -0.128],
-    [-0.049, -0.128],
-    [-0.062, -0.130],
-    [-0.072, -0.139],
-    [-0.083, -0.161],
-    [-0.103, -0.211],
-    [-0.112, -0.225],
-    [-0.128, -0.234],
-    [-0.152, -0.236],
-    [-0.168, -0.233],
-    [-0.179, -0.224],
-    [-0.193, -0.207],
-    [-0.204, -0.202],
-    [-0.246, -0.202],
-    [-0.257, -0.205],
-    [-0.272, -0.222],
-    [-0.284, -0.230],
-    [-0.374, -0.230],
-    [-0.380, -0.216],
+    [-0.37215, -0.20487],
+    [-0.37383, -0.09164],
+    [-0.37248, -0.06065],
+    [-0.36602, -0.03985],
+    [-0.3572, -0.0263],
+    [-0.34613, -0.0132],
+    [-0.3301, -0.00314],
+    [-0.31231, 0.0056],
+    [-0.29815, 0.01521],
+    [-0.28763, 0.02992],
+    [-0.27635, 0.05393],
+    [-0.26642, 0.0788],
+    [-0.25682, 0.09391],
+    [-0.2459, 0.10812],
+    [-0.23453, 0.12018],
+    [-0.21395, 0.13498],
+    [-0.18774, 0.15002],
+    [-0.16035, 0.16708],
+    [-0.14524, 0.18313],
+    [-0.13055, 0.19495],
+    [-0.11587, 0.20126],
+    [-0.09176, 0.21063],
+    [-0.06645, 0.21614],
+    [-0.03146, 0.2213],
+    [-0.00982, 0.22269],
+    [0.01258, 0.22238],
+    [0.03026, 0.22097],
+    [0.05081, 0.21822],
+    [0.07792, 0.21238],
+    [0.09991, 0.20756],
+    [0.11643, 0.20251],
+    [0.1296, 0.19635],
+    [0.14108, 0.18574],
+    [0.15169, 0.17314],
+    [0.16514, 0.16295],
+    [0.18585, 0.1518],
+    [0.20767, 0.14229],
+    [0.22372, 0.1273],
+    [0.23971, 0.11237],
+    [0.25558, 0.09268],
+    [0.2713, 0.06063],
+    [0.28697, 0.03355],
+    [0.29792, 0.01903],
+    [0.30772, 0.01134],
+    [0.32533, 0.00319],
+    [0.33856, -0.00608],
+    [0.34938, -0.01806],
+    [0.35822, -0.0296],
+    [0.36468, -0.04425],
+    [0.3703, -0.06398],
+    [0.37317, -0.08522],
+    [0.37235, -0.19953],
+    [0.35767, -0.20048],
+    [0.35377, -0.20286],
+    [0.35094, -0.215],
+    [0.24565, -0.21753],
+    [0.1315, -0.219],
+    [0.1116, -0.21685],
+    [0.1006, -0.21178],
+    [0.09285, -0.20304],
+    [0.08713, -0.19306],
+    [0.07443, -0.16579],
+    [0.05879, -0.13558],
+    [0.05218, -0.12588],
+    [0.0439, -0.11941],
+    [0.03229, -0.11741],
+    [-0.02745, -0.11714],
+    [-0.03754, -0.11921],
+    [-0.04553, -0.12537],
+    [-0.05224, -0.13604],
+    [-0.06647, -0.16845],
+    [-0.07694, -0.19431],
+    [-0.08324, -0.20583],
+    [-0.09125, -0.21492],
+    [-0.1027, -0.21997],
+    [-0.11632, -0.22178],
+    [-0.13384, -0.22118],
+    [-0.14672, -0.21806],
+    [-0.15795, -0.20996],
+    [-0.16666, -0.19893],
+    [-0.17578, -0.19159],
+    [-0.18663, -0.18756],
+    [-0.21878, -0.18786],
+    [-0.22836, -0.19003],
+    [-0.23792, -0.19635],
+    [-0.24699, -0.20767],
+    [-0.25567, -0.21608],
+    [-0.26837, -0.2204],
+    [-0.34193, -0.21964],
+    [-0.34643, -0.2176],
+    [-0.35105, -0.20716],
+    [-0.356, -0.20511],
 ];
 
 const P38G_BULKHEADS: &[StationBulkheadSpec] = &[
@@ -278,8 +303,11 @@ const P38G_BULKHEADS: &[StationBulkheadSpec] = &[
 /// Height and width of the board's bounding box, measured on the surviving board of
 /// 43-2285 (see [`P38G_PANEL_OUTLINE_M`]); with [`PANEL_TOP_ABOVE_FRL_IN`] the height
 /// places the board's centre.
-const PANEL_HEIGHT_M: f32 = 0.474;
-const PANEL_WIDTH_M: f32 = 0.797;
+const PANEL_HEIGHT_M: f32 = 0.4445;
+const PANEL_WIDTH_M: f32 = 0.747;
+// Positive rake carries the upper row forward under the windscreen.
+// The fit to the three plates does not support a tighter tolerance than 2 degrees.
+const BOARD_RAKE_DEG: f32 = 5.75;
 /// Side consoles: centre off the centreline, shelf height, and stations spanned.
 const CONSOLE_X_M: f32 = 0.36;
 const CONSOLE_Z_M: f32 = 0.16;
@@ -323,7 +351,7 @@ pub fn p38g_cockpit_contract() -> CockpitInteriorContract {
             ],
             width_m: PANEL_WIDTH_M,
             height_m: PANEL_HEIGHT_M,
-            tilt_deg: 0.0,
+            tilt_deg: BOARD_RAKE_DEG,
         },
         main_instrument_panel_outline_m: P38G_PANEL_OUTLINE_M,
         reflector_gunsight_mount: PanelMountFrame {

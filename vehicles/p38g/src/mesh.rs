@@ -6,6 +6,9 @@ use std::f32::consts::TAU;
 use glam::{DMat4, DVec3, Vec2, Vec3};
 
 pub use crate::role::P38PartRole;
+mod hardware;
+pub(crate) use hardware::fair_curve;
+pub(crate) mod plate;
 mod polygon;
 mod revolution;
 

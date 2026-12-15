@@ -6047,6 +6047,7 @@ dependencies = [
 name = "sim-p38g"
 version = "0.1.0"
 dependencies = [
+ "earcut",
  "glam 0.33.12",
  "image",
  "openusd",

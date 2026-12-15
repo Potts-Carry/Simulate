@@ -81,6 +81,7 @@ fn lowered_glass_stays_in_the_window_pockets_on_both_sides() {
             if !part
                 .prim_path
                 .starts_with("/P38g/Canopy/Glazing/SideWindow")
+                && !part.prim_path.starts_with("/P38g/Canopy/Sash")
             {
                 continue;
             }
@@ -103,6 +104,6 @@ fn lowered_glass_stays_in_the_window_pockets_on_both_sides() {
                 }
             }
         }
-        assert_eq!(count, 2);
+        assert_eq!(count, 8);
     }
 }

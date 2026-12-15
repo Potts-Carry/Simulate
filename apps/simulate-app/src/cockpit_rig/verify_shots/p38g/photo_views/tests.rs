@@ -12,15 +12,15 @@ fn project(cam: &AirframeCamera, size: [u32; 2], point: DVec3) -> DVec2 {
     let half = DVec2::from(size.map(f64::from)) * 0.5;
     let focal = half.y / (0.5 * cam.fov_y_deg.to_radians()).tan();
     assert!(rel.dot(front) > 0.0);
-    half + DVec2::new(right.dot(rel), -up.dot(rel)) * focal / rel.dot(front)
+    half + DVec2::from_array(cam.shift_2x_px.map(f64::from)) * 0.5
+        + DVec2::new(right.dot(rel), -up.dot(rel)) * focal / rel.dot(front)
 }
 
 #[test]
-fn both_wing_views_register_the_controls_in_the_same_pose() {
+fn both_wing_views_register_the_same_engine_settings() {
     let asset = UsdAircraftAsset::p38g_shared().unwrap();
     let mut state = sim_core::AirframeArticulation::default();
-    state.cockpit.prop_norm = [0.0; 2];
-    state.cockpit.mixture_norm = [0.0; 2];
+    super::wing_controls(&mut state, false);
     let draws = asset.evaluate_draws(&state, SlotCameraRole::PilotEye);
     let centre = |suffix: &str| {
         let draw = draws
@@ -41,22 +41,26 @@ fn both_wing_views_register_the_controls_in_the_same_pose() {
             );
         (lo + hi) * 0.5
     };
-    let hub = DVec3::from(
-        sim_p38g::p38g_cockpit_contract()
-            .control_wheel_hub_m
-            .map(f64::from),
-    );
     let targets = [
-        (hub - DVec3::Y * 0.027, [[223., 302.], [337., 367.]], 10.),
+        (
+            centre("/propeller_left/Knob"),
+            [[15., 534.], [82., 425.]],
+            7.,
+        ),
+        (
+            centre("/propeller_right/Knob"),
+            [[41., 526.], [92., 428.]],
+            8.,
+        ),
         (
             centre("/throttle_left/Knob"),
             [[81., 514.], [102., 437.]],
-            18.,
+            4.5,
         ),
         (
             centre("/throttle_right/Knob"),
             [[121., 496.], [134., 444.]],
-            18.,
+            4.5,
         ),
     ];
     for (i, (side, size, cam)) in wing_cameras().into_iter().enumerate() {
@@ -68,9 +72,16 @@ fn both_wing_views_register_the_controls_in_the_same_pose() {
             );
         }
         if side == "right" {
+            for (path, uv) in [
+                ("/mixture_left/Knob", [203., 354.]),
+                ("/mixture_right/Knob", [221., 360.]),
+            ] {
+                let px = project(&cam, size, centre(path));
+                assert!(px.distance(DVec2::from(uv)) < 6., "{path} at {px}");
+            }
             let px = project(&cam, size, centre("/ElevatorTabWheel/Hub"));
             assert!(
-                px.distance(DVec2::new(235., 495.)) < 15.0,
+                px.distance(DVec2::new(235., 495.)) < 3.0,
                 "trim wheel at {px}"
             );
         }
@@ -132,7 +143,7 @@ fn gauges_project_to_their_own_openings_in_all_three_scans() {
     let [left, right] = wing_cameras();
     let front = ("Z-4986", [788, 619], super::Z4986_CAMERA);
     for ((view, size, camera), measurements, rms_limit) in
-        [(left, LEFT, 3.5), (right, RIGHT, 5.5), (front, FRONT, 5.0)]
+        [(left, LEFT, 1.5), (right, RIGHT, 2.4), (front, FRONT, 2.4)]
     {
         let mut sum = 0.0;
         for &(slot, observed) in measurements {
@@ -158,7 +169,7 @@ fn gauges_project_to_their_own_openings_in_all_three_scans() {
                 );
             let px = project(&camera, size, (lo + hi) * 0.5);
             let error = px.distance(DVec2::from(observed));
-            assert!(error < 11.0, "{view} {slot} at {px}, error {error}");
+            assert!(error < 4.8, "{view} {slot} at {px}, error {error}");
             sum += error * error;
         }
         let rms = (sum / measurements.len() as f64).sqrt();
@@ -166,56 +177,84 @@ fn gauges_project_to_their_own_openings_in_all_three_scans() {
     }
 }
 
-// A homography of the panel alone cannot distinguish a misplaced camera
-// from a misplaced board. Check the closer, curved bow in the same image.
+// The forward and aft edges have different silhouettes in oblique views.
+// Reserve every second native measurement on all three scans.
+mod registration;
+
+fn signed_gap(rim: &[DVec2], q: DVec2) -> f64 {
+    rim.windows(2)
+        .filter_map(|pair| {
+            let &[a, b] = pair else {
+                return None;
+            };
+            let d = b - a;
+            let t = ((q - a).dot(d) / d.length_squared().max(1e-10)).clamp(0., 1.);
+            let delta = q - a - d * t;
+            Some(delta.length().copysign(delta.perp_dot(d)))
+        })
+        .min_by(|a, b| a.abs().total_cmp(&b.abs()))
+        .unwrap()
+}
+
+// Compare the centre of each swept section with the observed arc, so
+// increasing the tube radius cannot mask a misplaced or misshapen wheel.
 #[test]
-fn z4986_also_registers_the_windscreen_bow() {
-    use sim_p38g::drawing::{WINDSCREEN_TOP_FRAME_FS_IN, fs_to_y};
-    let y = fs_to_y(WINDSCREEN_TOP_FRAME_FS_IN);
-    let frame = sim_p38g::p38g_mesh_prims()
-        .into_iter()
-        .find(|p| p.prim_path == "/P38g/Canopy/Frames")
-        .unwrap();
-    let mut points: Vec<_> = frame
-        .vertices
-        .iter()
-        .map(|v| DVec3::from(v.position.map(f64::from)))
-        .filter(|p| (p.y - f64::from(y - 0.015)).abs() < 0.001)
-        .collect();
-    points.sort_by(|a, b| a.x.total_cmp(&b.x));
-    let projected: Vec<_> = points
-        .into_iter()
-        .map(|p| project(&super::Z4986_CAMERA, [788, 619], p))
-        .collect();
-    let mut sum = 0.;
-    let contour = [
-        [24., 340.],
-        [43., 230.],
-        [89., 143.],
-        [140., 75.],
-        [199., 33.],
-        [262., 4.],
-        [555., 5.],
-        [653., 60.],
-        [709., 123.],
-        [768., 262.],
-        [786., 330.],
-    ];
-    for landmark in contour {
-        let q = DVec2::from(landmark);
-        let distance = projected
-            .windows(2)
-            .filter_map(|pair| {
-                let &[a, b] = pair else {
-                    return None;
-                };
-                let d = b - a;
-                let t = ((q - a).dot(d) / d.length_squared().max(1e-10)).clamp(0., 1.);
-                Some(q.distance(a + d * t))
+fn both_wing_views_and_the_aft_column_setting_follow_the_observed_rim() {
+    let asset = UsdAircraftAsset::p38g_shared().unwrap();
+    let raw = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../vehicles/p38g/design/cockpit_survey.json"
+    ));
+    let source: serde_json::Value = serde_json::from_str(raw).unwrap();
+    let [left, right] = wing_cameras();
+    let front = ("front", [788, 619], super::Z4986_CAMERA);
+    let mut state = sim_core::AirframeArticulation::default();
+    for (view, size, cam) in [left, right, front] {
+        super::wing_controls(&mut state, view == "right");
+        if view == "front" {
+            super::front_controls(&mut state);
+        }
+        let draws = asset.evaluate_draws(&state, SlotCameraRole::PilotEye);
+        let (part, matrix) = draws
+            .iter()
+            .find_map(|d| {
+                let p = asset.parts().get(d.part_index)?;
+                p.prim_path
+                    .ends_with("/ControlWheel")
+                    .then_some((p, d.part_to_aircraft))
             })
-            .fold(f64::INFINITY, f64::min);
-        assert!(distance < 17., "{q} misses the frame by {distance} px");
-        sum += distance * distance;
+            .unwrap();
+        let position = |v: [f32; 3]| DVec3::from(v.map(f64::from));
+        let sections: Vec<_> = part
+            .vertices
+            .chunks_exact(15)
+            .take_while(|r| r[0].position == r[14].position)
+            .map(|r| {
+                let mid = (position(r[0].position) + position(r[7].position)) * 0.5;
+                project(&cam, size, matrix.transform_point3(mid))
+            })
+            .collect();
+        assert!(sections.len() > 90);
+        let samples: Vec<[f64; 2]> =
+            serde_json::from_value(source[view]["wheel_rim"].clone()).unwrap();
+        let mut sum = 0.;
+        for q in &samples {
+            let distance = signed_gap(&sections, DVec2::from_array(*q));
+            assert!(distance.abs() < 5.0, "{view} {q:?} misses by {distance}");
+            sum += distance * distance;
+        }
+        let rms = (sum / samples.len() as f64).sqrt();
+        assert!(rms < 1.9, "{view} rim RMS {rms}");
+        if view != "front" {
+            let axle = part.control_joints[1];
+            let cap = matrix.transform_point3(axle.origin - axle.axis * 0.04017);
+            let px = project(&cam, size, cap);
+            let seen = if view == "left" {
+                DVec2::new(232., 304.5)
+            } else {
+                DVec2::new(329., 370.5)
+            };
+            assert!(px.distance(seen) < 3.8, "{view} cap at {px}");
+        }
     }
-    assert!((sum / contour.len() as f64).sqrt() < 10.);
 }

@@ -8,7 +8,10 @@ use std::f32::consts::PI;
 
 use glam::Vec3;
 
-use crate::drawing::{CANOPY_TAIL_FS_IN, WINDSCREEN_BASE_FS_IN, fs_to_y};
+use crate::drawing::{
+    CANOPY_TAIL_FS_IN, HATCH_AFT_FRAME_FS_IN, WINDSCREEN_BASE_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN,
+    fs_to_y,
+};
 use crate::gondola::{
     GONDOLA_SECTIONS, GondolaSection, gondola_point, opening_edge_theta, section_y,
 };
@@ -54,16 +57,26 @@ pub(crate) fn upper_gondola_skin(prims: &mut Vec<P38MeshPrim>) {
     let mut sills = MeshBuilder::new();
     for side in [-1.0_f32, 1.0] {
         let mut strip = Vec::with_capacity(cockpit.len());
-        let mut rail = Vec::with_capacity(cockpit.len());
+        let mut front = Vec::new();
+        let mut aft = Vec::new();
         for &y in &cockpit {
             let edge = opening_edge_theta(y);
             strip.push(arc(y, side * edge, side * UPPER_HALF_ARC));
             let lip = gondola_point(y, side * edge);
             let inboard = (lip.x.abs() - SILL_RAIL_M).max(0.0);
-            rail.push(vec![lip, Vec3::new(side * inboard, y, lip.z)]);
+            // The side lights pass through the opening between these
+            // two trims. Twin flanges along it leave a running slot.
+            let row = vec![lip, Vec3::new(side * inboard, y, lip.z)];
+            if y >= fs_to_y(WINDSCREEN_TOP_FRAME_FS_IN) {
+                front.push(row);
+            } else if y <= fs_to_y(HATCH_AFT_FRAME_FS_IN) {
+                aft.push(row);
+            }
         }
         skin.loft_open(&strip, Inside::Point(Vec3::new(0.0, mid_y, 0.0)));
-        sills.loft_open(&rail, Inside::Point(Vec3::new(0.0, mid_y, 0.2)));
+        for rail in [front, aft] {
+            sills.loft_open(&rail, Inside::Point(Vec3::new(0.0, mid_y, 0.2)));
+        }
     }
     prims.push(fixed(
         "/P38g/Gondola/UpperOlive",

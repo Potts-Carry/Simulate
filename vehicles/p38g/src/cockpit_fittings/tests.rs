@@ -21,20 +21,33 @@ fn bounds(prims: &[P38MeshPrim], path: &str) -> (Vec3, Vec3) {
     )
 }
 
-/// Z-4986 shows the switch boxes hanging from the board's lower edge, wholly
-/// below the instruments, reaching from left of the centreline to the board's
-/// right edge, their faces toward the pilot.
+/// The seam in Z-4986 reaches almost to the right edge. The lower tier
+/// stands closer to the pilot than the slanting top face.
 #[test]
 fn the_switch_boxes_hang_under_the_right_of_the_board() {
     let contract = p38g_cockpit_contract();
     let board = contract.main_instrument_panel;
     let [_, board_y, board_z] = board.center_m;
     let (lo, hi) = bounds(&fitting_prims(), "/P38g/CockpitInterior/SwitchBoxes");
-    let lowest_instrument = board_z - 0.186 - 0.03;
-    assert!(hi.z < lowest_instrument + 0.03, "top {} m", hi.z);
+    assert!(hi.z < board_z - 0.17, "top {} m", hi.z);
+    assert!((hi.z - 0.189).abs() < 0.004);
+    // The paired paddle surround stands proud of the lower row.
+    assert!((lo.y - 0.657).abs() < 0.003, "aft return {lo}");
+    let parts = fitting_prims();
+    let face_y = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/SwitchBoxes"))
+        .unwrap()
+        .vertices
+        .iter()
+        .map(|v| Vec3::from(v.position))
+        .filter(|v| v.x > 0.30 && v.z < 0.1)
+        .map(|v| v.y)
+        .fold(f32::INFINITY, f32::min);
+    assert!((face_y - 0.705).abs() < 0.003, "lower tier Y {face_y}");
     assert!(lo.z > contract.floor_z_m[0] + 0.2, "bottom {} m", lo.z);
     assert!(lo.x < -0.1 && hi.x > 0.35 && hi.x <= 0.5 * board.width_m);
-    assert!(hi.y <= board_y + 1e-6 && lo.y > board_y - 0.12);
+    assert!(hi.y < board_y - 0.016 && face_y > board_y - 0.16);
 }
 
 /// The sight's frame stands at the gunsight's station, across the centreline,

@@ -9,8 +9,9 @@
 
 use glam::Vec3;
 
-use crate::drawing::{HATCH_AFT_FRAME_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN, fs_to_y};
-use crate::gondola::{canopy_sill_z, gondola_half_width_at};
+use crate::cockpit_interior::sidewalls::banks;
+use crate::drawing::{WINDSCREEN_TOP_FRAME_FS_IN, fs_to_y};
+use crate::gondola::gondola_half_width_at;
 use crate::mesh::{MeshBuilder, P38Material, P38MeshPrim, P38PartRole, fixed, mat};
 
 /// Data and instruction placards: black-painted plates, lettered by the renderer.
@@ -54,13 +55,13 @@ fn on_wall(name: &'static str, text: &'static str, centre: Vec3, half: [f32; 2])
 /// `MAIN SWITCH BOX`, lettered across the face of the box under the board,
 /// facing aft, where Z-4986 shows it.
 fn main_switch_box() -> P38Placard {
-    let face = crate::cockpit_fittings::main_switch_box_face();
+    let (centre, up) = crate::cockpit_fittings::legend_frame();
     P38Placard {
         name: "MainSwitchBox",
         text: "MAIN SWITCH BOX",
-        centre_m: (face + Vec3::new(0.14, -0.0006, -0.035)).to_array(),
-        right_m: [0.06, 0.0, 0.0],
-        up_m: [0.0, 0.0, 0.007],
+        centre_m: centre.to_array(),
+        right_m: [0.045, 0.0, 0.0],
+        up_m: (up * 0.006).to_array(),
     }
 }
 
@@ -77,32 +78,38 @@ pub fn p38g_placards() -> Vec<P38Placard> {
             z,
         )
     };
-    let lock_y = 0.5 * (fs_to_y(WINDSCREEN_TOP_FRAME_FS_IN) + fs_to_y(HATCH_AFT_FRAME_FS_IN));
-    let lock_z = canopy_sill_z(lock_y) - 0.035;
-    let lock_x = gondola_half_width_at(lock_y, lock_z) - FRAME_DEPTH_M - 0.02;
     let mut plates = vec![
         on_wall("GunHeat", "GUN HEAT", heat(-1.0), [0.035, 0.009]),
-        on_wall("CockpitHeat", "COCKPIT HEAT", heat(1.0), [0.042, 0.009]),
+        P38Placard {
+            name: "CockpitHeat",
+            text: "COCKPIT",
+            centre_m: (crate::canopy_frames::HEAT - Vec3::Y * 0.0004 + Vec3::Z * 0.0034).to_array(),
+            right_m: [0.013, -0.0013, 0.],
+            up_m: [0., 0., 0.0032],
+        },
+        P38Placard {
+            name: "CockpitHeatLower",
+            text: "HEAT",
+            centre_m: (crate::canopy_frames::HEAT - Vec3::Y * 0.0004 - Vec3::Z * 0.0034).to_array(),
+            right_m: [0.009, -0.0009, 0.],
+            up_m: [0., 0., 0.0032],
+        },
         main_switch_box(),
         // Z-4972, above the vertical bank of four toggles.
-        on_wall(
-            "Lights",
-            "LITE",
-            crate::cockpit_interior::sidewalls::BANK_OFFSET + Vec3::new(0.3315, -0.045, 0.386),
-            [0.021, 0.009],
-        ),
+        on_wall("Lights", "LITE", banks::LIGHTS_LEGEND, [0.015, 0.0065]),
+        on_wall("PortLights", "LITE", banks::PORT_LEGEND, [0.016, 0.0065]),
         on_wall(
             "SurfaceControlLock",
             "SURFACE CONTROL LOCK",
-            Vec3::new(lock_x, lock_y, lock_z),
-            [0.11, 0.009],
+            banks::LOCK - Vec3::X * 0.0122,
+            [0.094, 0.0058],
         ),
     ];
     let board = crate::instrument_panel::panel_frame();
     // The two tank headings are legible on the 43-2285 panel and in Z-4986.
     for (name, text, x, z) in [
-        ("FrontFuel", "FRONT", -0.118, 0.191),
-        ("RearFuel", "REAR", -0.055, 0.197),
+        ("FrontFuel", "FRONT", -0.0992, 0.175),
+        ("RearFuel", "REAR", -0.0375, 0.182),
     ] {
         plates.push(P38Placard {
             name,
@@ -112,7 +119,10 @@ pub fn p38g_placards() -> Vec<P38Placard> {
                 .as_vec3()
                 .to_array(),
             right_m: [0.017, 0., 0.],
-            up_m: [0., 0., 0.005],
+            up_m: board
+                .transform_vector3(glam::DVec3::Z * 0.005)
+                .as_vec3()
+                .to_array(),
         });
     }
     plates

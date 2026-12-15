@@ -1,0 +1,146 @@
+//! Overlapping returns at the two drawn bows. The top has to lift
+//! outward past the stops. The wind-down lights pass between the lips
+//! of a separate guide on each post. Cross-sections are inferred.
+use std::f32::consts::FRAC_PI_2;
+
+use super::{HATCH_RAIL_A, HATCH_REBATES, bow_section};
+use crate::canopy::{HATCH_STEPS, POST_REBATE};
+use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fixed};
+use crate::stations::CANOPY_FRAME_INTERIOR;
+use glam::Vec3;
+
+pub(super) fn mount(hatch: &mut MeshBuilder, hinge: Vec3, front: f32, aft: f32) -> P38MeshPrim {
+    let mut frame = MeshBuilder::new();
+    for (y, sign, depth) in [(front, -1., HATCH_REBATES.0), (aft, 1., HATCH_REBATES.1)] {
+        rebate(&mut frame, y, sign, depth);
+        for side in [-1., 1.] {
+            guide(&mut frame, y, sign, side);
+        }
+    }
+    for side in [-1., 1.] {
+        hinge_leaf(&mut frame, hatch, hinge, side);
+    }
+    fixed(
+        "/P38g/Canopy/Receivers",
+        P38PartRole::CabinExterior,
+        CANOPY_FRAME_INTERIOR,
+        frame,
+    )
+}
+
+fn rebate(frame: &mut MeshBuilder, y: f32, sign: f32, depth: f32) {
+    let sockets = (0..=HATCH_STEPS)
+        .map(|i| {
+            let a = (HATCH_RAIL_A + 0.044) * (2. * i as f32 / HATCH_STEPS as f32 - 1.);
+            let corner = ((a.abs() - 0.78) / 0.22).clamp(0., 1.);
+            // Opening the curved roof carries the lower ends of its bow
+            // forward before it lifts clear. Recess the rebates here.
+            let toe = if sign < 0. {
+                0.021 - 0.002 * corner
+            } else {
+                depth - 0.013
+            };
+            let bottom = 0.024 + 0.011 * corner;
+            [
+                (0.011, 0.001),
+                (toe - 0.002, 0.001),
+                (toe, 0.003),
+                (toe, bottom),
+                (depth + 0.004, bottom),
+                (depth + 0.005, bottom + 0.002),
+                (depth + 0.004, bottom + 0.004),
+                (toe - 0.003, bottom + 0.004),
+                (toe - 0.004, 0.005),
+                (0.011, 0.005),
+            ]
+            .map(|(d, r)| {
+                let (p, _, n) = bow_section(y + sign * d, a);
+                p + n * r
+            })
+            .to_vec()
+        })
+        .collect::<Vec<_>>();
+    frame.loft(&sockets, true, Inside::Axis);
+}
+
+fn guide(frame: &mut MeshBuilder, y: f32, sign: f32, side: f32) {
+    let reach = if sign < 0. { 0.006 } else { 0.003 };
+    let rows = (0..=24)
+        .map(|i| {
+            let a =
+                side * (HATCH_RAIL_A - 0.007 + (FRAC_PI_2 - HATCH_RAIL_A + 0.007) * i as f32 / 24.);
+            // The upper end clears the rising hatch before the lip
+            // flares out along the unobstructed edge of the light.
+            let u = ((i as f32 - 1.) / 3.).clamp(0., 1.);
+            let taper = if sign < 0. {
+                (i as f32 / 24.).powi(2)
+            } else {
+                0.
+            };
+            let depth = POST_REBATE + reach + taper * 0.005;
+            let end = 0.019 + (depth - 0.019) * u * u * (3. - 2. * u);
+            [
+                (0.011, -0.003),
+                (0.013, -0.006),
+                (end - 0.002, -0.006),
+                (end, -0.005),
+                (end, -0.003),
+                (0.017, -0.003),
+                (0.017, 0.019),
+                (end, 0.019),
+                (end, 0.023),
+                (0.011, 0.023),
+            ]
+            .map(|(d, r)| {
+                let (p, _, n) = bow_section(y + sign * d, a);
+                p + n * r
+            })
+            .to_vec()
+        })
+        .collect::<Vec<_>>();
+    frame.loft(&rows, true, Inside::Axis);
+}
+
+fn hinge_leaf(frame: &mut MeshBuilder, hatch: &mut MeshBuilder, hinge: Vec3, side: f32) {
+    let pin = Vec3::X * (side * 0.057);
+    let c = hinge + pin;
+    let x = Vec3::X;
+    let y = Vec3::Y;
+    let z = Vec3::Z;
+    for sign in [-1., 1.] {
+        let root = c + x * (sign * 0.016);
+        frame.tube(root - x * 0.005, root + x * 0.005, 0.008, 0.008, 28);
+        frame.casting(
+            root - z * 0.009 - y * 0.004,
+            x * 0.005,
+            y * 0.009,
+            z * 0.009,
+            0.002,
+        );
+        frame.screw(root + x * (sign * 0.005), sign * x, 0.0038, 0.);
+    }
+    hatch.tube(pin - x * 0.010, pin + x * 0.010, 0.008, 0.008, 28);
+    let reach = y * HATCH_REBATES.1 - z * 0.009;
+    hatch.casting(
+        pin + reach * 0.52,
+        x * 0.009,
+        reach * 0.54,
+        reach.cross(x).normalize() * 0.0025,
+        0.002,
+    );
+    hatch.casting(
+        pin + reach - z * 0.002,
+        x * 0.010,
+        y * 0.009,
+        z * 0.004,
+        0.003,
+    );
+    for t in [-1., 1.] {
+        hatch.screw(
+            pin + reach + z * 0.002 + y * (t * 0.005),
+            z,
+            0.0025,
+            side * t,
+        );
+    }
+}

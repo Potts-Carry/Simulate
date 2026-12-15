@@ -4,7 +4,7 @@
 //!
 //! Positions and sizes are measured on the surviving board of 43-2285
 //! (<https://aeroantique.com/products/p-38g-13-lo-lightening-instrument-panel-43-2285>),
-//! `[right, up]` from the board's bounding-box centre, about 5 % uncertain.
+//! `[right, up]` from the board's bounding-box centre, with the same rectification as the board.
 
 /// One empty case.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -28,15 +28,15 @@ const fn case(slot: &'static str, centre: [f32; 2], diameter_m: f32) -> EmptyCas
 /// The empty cases, by what each holds on the real board.
 pub(crate) const EMPTY_CASES: [EmptyCase; 5] = [
     // Flap and landing-gear position indicator.
-    case("flap_and_gear_position", [0.131, -0.183], 0.085),
+    case("flap_and_gear_position", [0.1334, -0.1703], 0.07938),
     // Carburetor air temperature, refitted on the surviving board.
-    case("carburetor_air_temperature", [0.078, 0.174], 0.056),
+    case("carburetor_air_temperature", [0.0864, 0.1555], 0.056),
     // Dual X-pointer indicator in the right group; function unresolved.
-    case("dual_indicator_right", [0.265, -0.031], 0.085),
+    case("dual_indicator_right", [0.2554, -0.0342], 0.07938),
     // Small dual L/R dial below the altimeter; legend unreadable.
-    case("dual_indicator_lower", [-0.058, -0.094], 0.056),
+    case("dual_indicator_lower", [-0.0418, -0.0891], 0.056),
     // Ammeter.
-    case("ammeter", [0.265, -0.115], 0.061),
+    case("ammeter", [0.2558, -0.1069], 0.05715),
 ];
 
 /// A warning lamp: a red jewel in a bezel, lit by a sensing switch.
@@ -56,12 +56,12 @@ pub(crate) struct WarningLamp {
 pub(crate) const WARNING_LAMPS: [WarningLamp; 2] = [
     WarningLamp {
         name: "CoolantWarningLeft",
-        centre: [-0.366, -0.089],
+        centre: [-0.34698, -0.08192],
         diameter_m: 0.022,
     },
     WarningLamp {
         name: "CoolantWarningRight",
-        centre: [-0.366, -0.125],
+        centre: [-0.34646, -0.11912],
         diameter_m: 0.022,
     },
 ];

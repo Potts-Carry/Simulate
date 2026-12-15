@@ -1,0 +1,147 @@
+//! Match the visible envelope of the assembled bows. A single post
+//! centreline misses the projecting lips of the sliding window guides.
+
+use super::super::Z4986_CAMERA;
+use super::{AirframeCamera, DVec2, DVec3, project, wing_cameras};
+
+type Edge = [DVec2; 2];
+
+fn outlines(camera: &AirframeCamera, size: [u32; 2], side: f64) -> Vec<Edge> {
+    use sim_p38g::{P38MeshPrim, p38g_mesh_prims};
+    let structural = |p: &P38MeshPrim| {
+        matches!(
+            p.prim_path.strip_prefix("/P38g/Canopy/"),
+            Some("Frames" | "InteriorFrames" | "Receivers" | "BowSeals")
+        )
+    };
+    let mut edges = Vec::new();
+    for mesh in p38g_mesh_prims().iter().filter(|p| structural(p)) {
+        let xyz: Vec<_> = mesh
+            .vertices
+            .iter()
+            .map(|v| {
+                mesh.rest_to_aircraft
+                    .transform_point3(DVec3::from(v.position.map(f64::from)))
+            })
+            .collect();
+        for face in mesh.indices.chunks_exact(3) {
+            let &[a, b, c] = face else { continue };
+            let points = [a, b, c].map(|i| xyz[i as usize]);
+            if side == 0. {
+                if !points.iter().any(|p| p.y > 0.28) || !points.iter().any(|p| p.y < 0.405) {
+                    continue;
+                }
+            } else if !points
+                .iter()
+                .all(|p| (-0.42..-0.31).contains(&p.y) && p.x * side > 0.15)
+            {
+                continue;
+            }
+            let [x, y, z] = points.map(|p| project(camera, size, p));
+            edges.extend([[x, y], [y, z], [z, x]]);
+        }
+    }
+    assert!(!edges.is_empty());
+    edges
+}
+
+fn signed_envelope(edges: &[Edge], p: DVec2, n: DVec2) -> f64 {
+    let t = n.perp();
+    let hit = edges
+        .iter()
+        .filter_map(|&[a, b]| {
+            let u = (a - p).dot(t);
+            let v = (b - p).dot(t);
+            ((u >= 0.) != (v >= 0.)).then(|| (a.lerp(b, u / (u - v)) - p).dot(n))
+        })
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert!(hit.is_finite(), "frame missed normal through {p}");
+    hit
+}
+
+fn observations(path: &str) -> Vec<DVec2> {
+    let raw = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../vehicles/p38g/design/cockpit_survey.json"
+    ));
+    let source: serde_json::Value = serde_json::from_str(raw).unwrap();
+    let data: Vec<[f64; 2]> =
+        serde_json::from_value(source.pointer(path).unwrap().clone()).unwrap();
+    data.into_iter()
+        .skip(1)
+        .step_by(2)
+        .map(DVec2::from_array)
+        .collect()
+}
+
+fn deviations(edges: &[Edge], points: &[DVec2], sign: f64) -> Vec<f64> {
+    assert!(points.len() > 1);
+    points
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let a = points[i.saturating_sub(1)];
+            let b = points[(i + 1).min(points.len() - 1)];
+            let normal = (a - b).perp().normalize() * sign;
+            signed_envelope(edges, *p, normal)
+        })
+        .collect()
+}
+
+#[test]
+fn withheld_bow_samples_register_in_each_board_camera() {
+    let [left, right] = wing_cameras();
+    let front = ("front", [788, 619], Z4986_CAMERA);
+    for ((view, size, camera), limit, max) in
+        [(left, 3.6, 7.5), (right, 2.25, 5.25), (front, 1.95, 5.4)]
+    {
+        let edges = outlines(&camera, size, 0.);
+        let points = observations(&format!("/{view}/bow"));
+        let half = f64::from(size[0]) * 0.5;
+        let mut sum = 0.;
+        for sign in [-1., 1.] {
+            let side: Vec<_> = points
+                .iter()
+                .copied()
+                .filter(|p| (p.x - half).signum() == sign)
+                .collect();
+            for d in deviations(&edges, &side, sign) {
+                assert!(d.abs() < max, "{view} bow misses by {d} px");
+                sum += d * d;
+            }
+        }
+        let rms = (sum / points.len() as f64).sqrt();
+        assert!(rms < limit, "{view} withheld bow RMS {rms}");
+    }
+}
+
+#[test]
+fn rear_channel_follows_port_edge_and_clears_starboard_belt() {
+    let [(_, size, left), (_, opposite, right)] = wing_cameras();
+    let port = outlines(&left, size, -1.);
+    let points = observations("/aft_observations/left");
+    let gaps = deviations(&port, &points, -1.);
+    for d in gaps {
+        assert!(d.abs() < 15., "port aft post {d} px")
+    }
+    let other = outlines(&right, opposite, 1.);
+    for y in [662., 710., 756.] {
+        let d = signed_envelope(&other, DVec2::new(0., y), DVec2::X);
+        assert!(d < 3., "aft post masks {d} px at y={y}");
+    }
+}
+
+#[test]
+fn integer_sensor_cuts_preserve_the_optical_axis_without_rescaling() {
+    let [left, right] = wing_cameras();
+    for (_, scan, camera) in [left, right, ("front", [788, 619], Z4986_CAMERA)] {
+        let sensor = camera.target(scan);
+        let output = scan.map(|n| 2 * n);
+        let offset = camera.crop_origin(sensor, output).unwrap();
+        let axis = DVec3::from_array(camera.eye_m) + camera.axes().2;
+        let centre = project(&camera, scan, axis) * 2.;
+        let screen = DVec2::from(sensor.map(f64::from)) * 0.5 - DVec2::from(offset.map(f64::from));
+        assert!(screen.distance(centre) < 1e-7);
+        assert!(camera.crop_origin(scan, output).is_err());
+    }
+}

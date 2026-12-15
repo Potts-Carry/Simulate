@@ -12,9 +12,7 @@
 //! found gives a control's travel, so every travel constant is an assumption that
 //! maps the flight model's full command range (−1..1 or 0..1) onto it.
 
-use glam::{DMat4, Vec3};
-
-use crate::cockpit_reservation::p38g_cockpit_contract;
+use glam::Vec3;
 
 use crate::mesh::{
     Inside, MeshBuilder, P38ControlJoint, P38Material, P38MeshPrim, P38PartRole, fixed, mat,
@@ -23,6 +21,7 @@ use crate::mesh::{
 mod column;
 mod floor;
 mod left_console;
+mod map_light;
 mod right_side;
 
 pub use column::p38g_uv_flood_lamp_m;
@@ -121,37 +120,12 @@ fn control(
     prim
 }
 
-/// Local datums for fitting the controls to the contract. The console group
-/// references its shelf centre and the pedals reference the floor at their faces.
-const LAID_OUT_CONSOLE_TOP: Vec3 = Vec3::new(0.42, 0.72, left_console::CONSOLE_TOP_Z);
-const LAID_OUT_PEDALS: Vec3 = Vec3::new(0.0, 1.10, -0.22);
-/// The pedals' faces stand this far aft of their pivots' station.
-const PEDAL_FACE_AFT_M: f32 = 0.085;
-
-/// `prims` moved so the point they were laid out about lands on `to`, joints
-/// and all.
-fn restation(mut prims: Vec<P38MeshPrim>, laid_out: Vec3, to: Vec3) -> Vec<P38MeshPrim> {
-    let shift = DMat4::from_translation((to - laid_out).as_dvec3());
-    for prim in &mut prims {
-        prim.rest_to_aircraft = shift * prim.rest_to_aircraft;
-    }
-    prims
-}
-
 pub(crate) fn cockpit_control_prims() -> Vec<P38MeshPrim> {
-    let contract = p38g_cockpit_contract();
-    let left = Vec3::from_array(contract.left_throttle_quadrant.center_m);
-    let right = Vec3::from_array(contract.right_flap_cooling_console.center_m);
-    let pedals = Vec3::new(
-        0.0,
-        contract.rudder_pedal_pivot_y_m - PEDAL_FACE_AFT_M,
-        contract.floor_z_m[0],
-    );
-    let mirrored = LAID_OUT_CONSOLE_TOP * Vec3::new(-1.0, 1.0, 1.0);
     let mut prims = column::prims();
-    prims.extend(restation(left_console::prims(), mirrored, left));
-    prims.extend(restation(right_side::prims(), LAID_OUT_CONSOLE_TOP, right));
-    prims.extend(restation(floor::prims(), LAID_OUT_PEDALS, pedals));
+    prims.extend(map_light::prims());
+    prims.extend(left_console::prims());
+    prims.extend(right_side::prims());
+    prims.extend(floor::prims());
     prims
 }
 

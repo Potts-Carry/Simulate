@@ -14,19 +14,6 @@ pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 3] {
     for o in openings {
         super::fittings::add_relief(&mut screws, &mut slots, o);
         let r = o.dial_radius();
-        let ring = o.hole_radius() + 0.0008;
-        for i in 0..4 {
-            let a = (i as f32 + 0.5) * std::f32::consts::FRAC_PI_2;
-            let radial = Vec3::new(a.sin(), 0.0, a.cos());
-            let head = o.at(BEZEL_PROUD_M) + radial * ring;
-            screws.ellipsoid(head, Vec3::new(0.0024, 0.0009, 0.0024), 10, 6);
-            slots.slab(
-                head - Vec3::Y * 0.00087,
-                radial * 0.0018,
-                Vec3::Y * 0.00006,
-                radial.cross(Vec3::Y) * 0.00034,
-            );
-        }
         if o.instrument != EMPTY_INSTRUMENT {
             continue;
         }
@@ -46,6 +33,7 @@ pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 3] {
             _ => {}
         }
     }
+    super::fittings::board_hardware(&mut screws, &mut slots);
     let detail = |name: &str, material, mesh| {
         part(
             &format!("/P38g/CockpitInterior/InstrumentPanel/{name}"),

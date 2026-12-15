@@ -21,12 +21,9 @@ use glam::{DMat4, DVec3, Vec3};
 use syspack::InstrumentPackDocument;
 
 use crate::cockpit_reservation::p38g_cockpit_contract;
-use crate::mesh::{
-    Inside, MeshBuilder, P38Material, P38MeshPrim, P38MeshVertex, P38PartRole, mat, part,
-};
+use crate::mesh::{MeshBuilder, P38Material, P38MeshPrim, P38MeshVertex, P38PartRole, mat, part};
 use crate::stations::PANEL_BLACK;
 
-mod board;
 mod cases;
 mod faces;
 mod fittings;
@@ -42,14 +39,14 @@ const BOARD_HALF_M: f32 = 0.006;
 /// Bezel front, in front of the board face.
 pub(crate) const BEZEL_PROUD_M: f32 = 0.004;
 /// Dial face, behind the bezel front.
-pub(crate) const FACE_RECESS_M: f32 = 0.009;
+pub(crate) const FACE_RECESS_M: f32 = 0.008;
 /// Cover glass, behind the bezel front.
 pub(crate) const GLASS_RECESS_M: f32 = 0.002;
 /// Visible dial diameter as a fraction of the case (bezel size) diameter,
 /// where the pack does not print the face's own diameter.
 pub(crate) const DIAL_FRACTION: f32 = 0.86;
 /// Bezel flange beyond the case, overlapping the board around the hole.
-const FLANGE_M: f32 = 0.004;
+const FLANGE_M: f32 = 0.0012;
 
 /// A dark red glass jewel, unlit.
 const LAMP_JEWEL: P38Material = mat([0.35, 0.03, 0.02], 0.0, 0.15);
@@ -151,7 +148,7 @@ pub(crate) fn instrument_panel_prims() -> Vec<P38MeshPrim> {
         .map(|o| (o.centre, o.hole_radius()))
         .chain(lamps.iter().map(|l| (l.centre, 0.5 * l.diameter_m)))
         .collect();
-    let board = board::board_with_holes(
+    let board = crate::mesh::plate::punched_plate(
         p38g_cockpit_contract().main_instrument_panel_outline_m,
         BOARD_HALF_M,
         &holes,
@@ -220,9 +217,9 @@ fn warning_lamps(frame: DMat4, lamps: &[cases::WarningLamp]) -> P38MeshPrim {
 }
 
 fn ring(centre: Vec3, radius: f32) -> Vec<Vec3> {
-    (0..=48)
+    (0..=64)
         .map(|i| {
-            let a = TAU * i as f32 / 48.0;
+            let a = TAU * i as f32 / 64.0;
             centre + Vec3::new(a.sin(), 0.0, a.cos()) * radius
         })
         .collect()
@@ -233,26 +230,30 @@ fn ring(centre: Vec3, radius: f32) -> Vec<Vec3> {
 fn bezel(mesh: &mut MeshBuilder, o: &Opening) {
     let outer = o.hole_radius() + FLANGE_M;
     let inner = o.dial_radius();
-    let rows = [
-        ring(o.at(0.0), outer),
-        ring(o.at(BEZEL_PROUD_M - 0.0012), outer),
-        ring(o.at(BEZEL_PROUD_M), outer - 0.0013),
-        ring(o.at(BEZEL_PROUD_M), outer - 0.0024),
-        ring(o.at(BEZEL_PROUD_M - 0.0007), outer - 0.003),
-        ring(o.at(BEZEL_PROUD_M - 0.0007), inner + 0.0027),
-        ring(o.at(BEZEL_PROUD_M), inner + 0.0015),
-        ring(o.at(BEZEL_PROUD_M - 0.001), inner),
-    ];
-    mesh.loft_open(&rows, Inside::Point(o.at(-0.05)));
-    // Orient each facet toward the axis of the bore. Its normals point
-    // in the opposite direction to the outside of the case.
-    let front = ring(o.at(BEZEL_PROUD_M - 0.001), inner);
-    let back = ring(o.at(BEZEL_PROUD_M - FACE_RECESS_M), inner);
-    for (near, far) in front.windows(2).zip(back.windows(2)) {
-        if let ([a, b], [c, d]) = (near, far) {
-            mesh.polygon(&[*a, *b, *d, *c], o.at(0.0) - *a);
-        }
-    }
+    // A rolled edge, narrow retaining groove and a return all the way
+    // to the dial. Profile normals must change sign in the bore.
+    let shoulder = outer - 0.00095;
+    let lip = inner + 0.0014;
+    mesh.revolve(
+        o.at(0.0),
+        Vec3::NEG_Y,
+        &[
+            [0., outer - 0.0002],
+            [0.00055, outer],
+            [0.0028, outer],
+            [0.00365, outer - 0.0003],
+            [BEZEL_PROUD_M, shoulder],
+            [BEZEL_PROUD_M, shoulder - 0.0003],
+            [0.00355, shoulder - 0.00045],
+            [0.00355, shoulder - 0.00078],
+            [0.00395, shoulder - 0.00094],
+            [BEZEL_PROUD_M, lip],
+            [0.00383, inner + 0.00058],
+            [0.003, inner],
+            [BEZEL_PROUD_M - FACE_RECESS_M, inner],
+        ],
+        72,
+    );
 }
 
 fn disc(mesh: &mut MeshBuilder, centre: Vec3, radius: f32) {

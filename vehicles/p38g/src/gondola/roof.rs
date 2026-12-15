@@ -2,17 +2,21 @@
 //!
 //! Lockheed SECTION STA. 130, reproduced at
 //! <https://aviationcadtechnotes.com/wp-content/uploads/2022/06/3in-grid.jpg>
-//! is an XP section. The shape between the rails is a proxy, scaled to the
-//! G general arrangement at each station. Some fractional callouts are indistinct.
-//! The side lights below the rails are separate, shallow curved panes.
+//! is an XP section. The G general arrangement sets the crown. The grid on
+//! <https://aviationcadtechnotes.com/wp-content/uploads/2023/06/p-38-cockpit-glass.jpg>
+//! provides estimates of the two end sections, not factory dimensions.
+//! The 55½ inch side channel radius is a P-38H proxy from
+//! <https://aviationcadtechnotes.com/wp-content/uploads/2022/06/side2.jpg>.
+//! The G post ends and the rail rise away from STA 130 are estimates.
 
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_3};
 
-use crate::drawing::{CANOPY_SILL_ABOVE_FRL_IN, CANOPY_TOP_ABOVE_FRL_IN};
+use super::GondolaSection;
+use crate::drawing::{HATCH_AFT_FRAME_FS_IN as AFT, WINDSCREEN_TOP_FRAME_FS_IN as FRONT};
+use glam::Vec2;
 
 pub(crate) const RAIL: f32 = FRAC_PI_3;
-const SEMI_SPAN: f32 = 15.2;
-const RISE: f32 = CANOPY_TOP_ABOVE_FRL_IN - CANOPY_SILL_ABOVE_FRL_IN;
+const GUIDE_RADIUS: f32 = 55.5;
 const RAIL_X: f32 = 12.0 + 3.0 / 64.0;
 const CROWN: f32 = 8.0 + 53.0 / 64.0;
 
@@ -26,8 +30,40 @@ const OFFSETS: [(f32, f32, f32); 5] = [
     (RAIL_X, 0.0, -1.84),
 ];
 
-fn above_rail(u: f32) -> (f32, f32) {
-    for (k, pair) in OFFSETS.windows(2).enumerate() {
+// Project the two bow shapes onto the same buttock fractions as the
+// STA 130 loft. The change in shoulder curvature is largest forward.
+// Blend the depth and tangent together so no seam forms at a knot.
+const FORE: [(f32, f32); 5] = [
+    (0., 0.),
+    (0.29, 0.21),
+    (1.45, 0.54),
+    (3.78, 1.01),
+    (8.50, 1.78),
+];
+const REAR: [(f32, f32); 5] = [
+    (0., 0.),
+    (0.43, 0.27),
+    (1.69, 0.58),
+    (3.87, 1.02),
+    (8.20, 1.87),
+];
+
+fn profile(fs: f32) -> [(f32, f32, f32); 5] {
+    let (end, w, rise) = if fs < 130. {
+        (FORE, ((130. - fs) / (130. - FRONT)).min(1.), 8.50)
+    } else {
+        (REAR, ((fs - 130.) / (AFT - 130.)).min(1.), 8.20)
+    };
+    let mut grid = OFFSETS;
+    for ((_, h, m), (drop, slope)) in grid.iter_mut().zip(end) {
+        *h += (CROWN * (1. - drop / rise) - *h) * w;
+        *m += (-slope - *m) * w;
+    }
+    grid
+}
+
+fn above_rail(u: f32, fs: f32) -> (f32, f32) {
+    for (k, pair) in profile(fs).windows(2).enumerate() {
         let t = 4.0 * u - k as f32;
         if let &[(x0, h0, m0), (x1, h1, m1)] = pair
             && t <= 1.0
@@ -41,31 +77,75 @@ fn above_rail(u: f32) -> (f32, f32) {
     (RAIL_X, 0.0)
 }
 
-/// Fractions of the local sill half-width and sill-to-crown height.
-pub(super) fn section(a: f32) -> (f32, f32) {
-    if a <= RAIL {
-        let (x, h) = above_rail(a / RAIL);
-        return (x / SEMI_SPAN, (RISE - CROWN + h) / RISE);
+// Each section carries its own rail. At the nose and tail the two
+// panels taper with the local opening so there is no isolated pole.
+fn rail(s: GondolaSection) -> Vec2 {
+    const OFFSETS: [(f32, f32, f32); 7] = [
+        (FRONT, 12.68, 8.50),
+        (130., RAIL_X, CROWN),
+        (135., RAIL_X, CROWN),
+        (140., 11.96, 8.77),
+        (145., 11.81, 8.64),
+        (150., 11.55, 8.39),
+        (AFT, 11.20, 8.20),
+    ];
+    let span = s.canopy_half_in;
+    let rise = s.canopy_top_h_in - s.deck_h_in;
+    for window in OFFSETS.windows(2) {
+        if let &[(a, x, z), (b, u, v)] = window
+            && (a..=b).contains(&s.fs_in)
+        {
+            let t = (s.fs_in - a) / (b - a);
+            return Vec2::new(x + (u - x) * t, z + (v - z) * t);
+        }
     }
-    let t = (a - RAIL) / (FRAC_PI_2 - RAIL);
-    // Estimated 1/8 in camber at mid-chord. The side channel drawing
-    // reproduced with STA 130 is not identified as G production glass.
-    let x = RAIL_X + (SEMI_SPAN - RAIL_X) * t + 0.5 * t * (1.0 - t);
-    (x / SEMI_SPAN, (RISE - CROWN) * (1.0 - t) / RISE)
+    let (x, dz) = if s.fs_in < FRONT {
+        (12.68 / 17.89, 8.50 / 23.75)
+    } else {
+        (11.20 / 16.35, 8.20 / 22.90)
+    };
+    Vec2::new(x * span, dz * rise)
 }
 
-pub(super) fn width(height: f32) -> f32 {
+/// Fractions of the local opening, from the crown to the lip.
+pub(super) fn section(s: GondolaSection, a: f32) -> (f32, f32) {
+    let span = s.canopy_half_in;
+    let rise = s.canopy_top_h_in - s.deck_h_in;
+    if span <= 0.0001 || rise <= 0.0001 {
+        return (0., 0.);
+    }
+    let knee = rail(s);
+    if a <= RAIL {
+        let (x, h) = above_rail(a / RAIL, s.fs_in);
+        return (
+            x * knee.x / (RAIL_X * span),
+            1. - (1. - h / CROWN) * knee.y / rise,
+        );
+    }
+    // A circular arc in the transverse plane. Evaluate at constant
+    // chord fractions to avoid subtraction at a nearly closed section.
+    let t = (a - RAIL) / (FRAC_PI_2 - RAIL);
+    let p = Vec2::new(knee.x, rise - knee.y);
+    let chord = Vec2::new(span, 0.) - p;
+    let l = chord.length();
+    let rise_at = |u: f32| (GUIDE_RADIUS.powi(2) - u * u).sqrt();
+    let camber = rise_at((t - 0.5) * l) - rise_at(0.5 * l);
+    let point = p + t * chord + chord.perp().normalize_or_zero() * camber;
+    (point.x / span, point.y / rise)
+}
+
+pub(super) fn width(s: GondolaSection, height: f32) -> f32 {
     if height >= 1.0 {
         return 0.0;
     }
     let (mut lo, mut hi) = (0.0, FRAC_PI_2);
     for _ in 0..20 {
         let mid = (lo + hi) * 0.5;
-        if section(mid).1 > height {
+        if section(s, mid).1 > height {
             lo = mid;
         } else {
             hi = mid;
         }
     }
-    section(hi).0
+    section(s, hi).0
 }

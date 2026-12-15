@@ -50,8 +50,12 @@ choice made where the sources are silent.
 - The coolant gauges sweep 270 degrees and carry no arcs: no limits for the
   G's V-1710-51/-55 were found. The only marking on the panel is a red line
   at 3,000 rpm on the tachometers, inferred from the engine family.
-- Fuel FRONT is placed 5 mm above its measured centre so its case clears
-  the airspeed indicator's; positions are measured to about 5 %.
+- Case centres share a projective rectification of the 2068 × 1394 board
+  photograph. The large four-hole patterns set the scale using the
+  [standard 2.475 in screw pitch](https://www.dynoncertified.com/downloads/documentation/general/EFIS-D10A_Installation_Maintenance_Manual_Rev_D.pdf#page=20).
+  Applying this mounting standard to the G is an assumption.
+  The smaller hole spacing is fitted separately. The gyro, compass and
+  clock positions rely on visible rims where the hardware hides the mounts.
 - Faces are printed 0.86 of the case diameter.
 - Paint is luminous radium, drawn green-white; the G-13's aged refitted
   dials read orange.

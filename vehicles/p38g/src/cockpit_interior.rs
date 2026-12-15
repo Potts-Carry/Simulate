@@ -3,6 +3,7 @@
 //! glare shield, gunsight and radio boxes, the seat-back armour, the seat and the pilot
 //! figure.
 
+mod hood;
 mod seat;
 pub(crate) mod sidewalls;
 
@@ -18,9 +19,7 @@ use crate::drawing::{CANOPY_SILL_ABOVE_FRL_IN, WINDSCREEN_BASE_FS_IN, frl_to_z, 
 use crate::gondola::{gondola_half_width_at, gondola_section};
 use crate::instrument_panel::instrument_panel_prims;
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fixed};
-use crate::stations::{
-    COCKPIT_GREEN, GUNMETAL, INSIGNIA_RED, LIFE_VEST, PANEL_BLACK, PILOT_HELMET, PILOT_SUIT,
-};
+use crate::stations::{COCKPIT_GREEN, GUNMETAL, LIFE_VEST, PANEL_BLACK, PILOT_HELMET, PILOT_SUIT};
 
 /// Board outline points at least this far above the board's centre carry the glare
 /// shield: the arched crown, not the board's shoulders or sides.
@@ -36,8 +35,9 @@ pub(crate) fn cockpit_interior_prims() -> Vec<P38MeshPrim> {
     let mut prims = Vec::new();
     build_cockpit_tub(&mut prims, &contract);
     build_glare_shield_gunsight_and_radios(&mut prims, &contract);
-    build_armour_and_switches(&mut prims, &contract);
+    build_armour(&mut prims, &contract);
     build_seat_and_pilot_bust(&mut prims, &contract);
+    prims.extend(hood::prims());
     prims.extend(canopy_frame_prims());
     prims.extend(instrument_panel_prims());
     prims.extend(cockpit_control_prims());
@@ -72,7 +72,7 @@ fn section_plate(mesh: &mut MeshBuilder, y: f32, z_lo: f32, z_hi: f32, facing: V
 }
 
 fn build_cockpit_tub(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorContract) {
-    const WALL_STEPS: usize = 6;
+    const WALL_STEPS: usize = 16;
     const LENGTH_STEPS: usize = 12;
     let sill = frl_to_z(CANOPY_SILL_ABOVE_FRL_IN);
     let [eye_x, eye_y, _] = contract.design_eyepoint_m;
@@ -81,9 +81,16 @@ fn build_cockpit_tub(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorCon
             let t = i as f32 / LENGTH_STEPS as f32;
             fs_to_y(RUDDER_PEDAL_FS_IN + (SEAT_ARMOUR_FS_IN - RUDDER_PEDAL_FS_IN) * t)
         })
+        .chain(
+            crate::gondola::GONDOLA_SECTIONS
+                .iter()
+                .filter(|s| (RUDDER_PEDAL_FS_IN..=SEAT_ARMOUR_FS_IN).contains(&s.fs_in))
+                .map(crate::gondola::section_y),
+        )
         .chain(contract.floor_step_y_m)
         .collect();
     ys.sort_by(|a, b| b.total_cmp(a));
+    ys.dedup_by(|a, b| (*a - *b).abs() < 0.0001);
     let mut tub = MeshBuilder::new();
     // Floor and side walls up to the sill, inside the skin.
     let floor: Vec<Vec<Vec3>> = ys
@@ -106,7 +113,13 @@ fn build_cockpit_tub(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorCon
             .map(|&y| {
                 let z0 = floor_z_at(contract, y);
                 // Under the closed deck ahead of the windscreen the wall stops short of it.
-                let top = sill.min(frl_to_z(gondola_section(y).deck_h_in - 2.0)) - 0.01;
+                let cut = gondola_section(y);
+                let clearance = if cut.canopy_half_in < 11. {
+                    0.064
+                } else {
+                    0.008
+                };
+                let top = sill.min(frl_to_z(cut.deck_h_in)) - clearance;
                 (0..=WALL_STEPS)
                     .map(|i| {
                         let z = z0 + (top - z0) * i as f32 / WALL_STEPS as f32;
@@ -134,11 +147,6 @@ fn build_cockpit_tub(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorCon
         sill,
         Vec3::Y,
     );
-    // The flap gate mounts directly on the starboard wall.
-    let console = contract.left_throttle_quadrant;
-    let top = Vec3::from_array(console.center_m);
-    let half = Vec3::new(0.5 * console.width_m, 0.5 * console.height_m, 0.0);
-    tub.cuboid(top - half - Vec3::new(0.0, 0.0, 0.06), top + half);
     let mut tub = fixed(
         "/P38g/CockpitInterior/TubAndBulkheads",
         P38PartRole::CabinInterior,
@@ -166,9 +174,10 @@ fn build_glare_shield_gunsight_and_radios(
         .collect();
     let fwd_y = fs_to_y(WINDSCREEN_BASE_FS_IN + 1.0);
     let fwd_z = frl_to_z(CANOPY_SILL_ABOVE_FRL_IN - 1.5);
+    let board_frame = crate::instrument_panel::panel_frame().as_mat4();
     let aft: Vec<Vec3> = crown
         .iter()
-        .map(|&[right, up]| Vec3::new(right, panel_y - 0.02, board_z + up + 0.004))
+        .map(|&[right, up]| board_frame.transform_point3(Vec3::new(right, -0.006, up + 0.003)))
         .collect();
     let fwd: Vec<Vec3> = crown
         .iter()
@@ -199,7 +208,7 @@ fn build_glare_shield_gunsight_and_radios(
     prims.push(shield);
 }
 
-fn build_armour_and_switches(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorContract) {
+fn build_armour(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorContract) {
     // Seat-back armour plate with its narrower head plate, directly behind the pilot
     let y = contract.seat_armour_y_m;
     let mut armour = MeshBuilder::new();
@@ -216,42 +225,6 @@ fn build_armour_and_switches(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInt
         P38PartRole::CabinInterior,
         GUNMETAL,
         armour,
-    ));
-
-    // Red Curtiss Electric propeller feathering switch guards on the left console
-    let mut red_knobs = MeshBuilder::new();
-    let mut bezels = MeshBuilder::new();
-    let [cx, cy, cz] = contract.left_throttle_quadrant.center_m;
-    for dy in [0.30_f32, 0.26] {
-        let at = Vec3::new(cx, cy + dy, cz);
-        bezels.tube(at, at + 0.006 * Vec3::Z, 0.019, 0.018, 28);
-        bezels.tube(at + 0.006 * Vec3::Z, at + 0.019 * Vec3::Z, 0.010, 0.009, 20);
-        red_knobs.revolve(
-            at,
-            Vec3::Z,
-            &[
-                [0.013, 0.0],
-                [0.013, 0.013],
-                [0.015, 0.016],
-                [0.025, 0.016],
-                [0.028, 0.014],
-                [0.029, 0.010],
-                [0.028, 0.0],
-            ],
-            32,
-        );
-    }
-    prims.push(fixed(
-        "/P38g/CockpitInterior/FeatherBezels",
-        P38PartRole::CabinInterior,
-        GUNMETAL,
-        bezels,
-    ));
-    prims.push(fixed(
-        "/P38g/CockpitInterior/FeatherSwitches",
-        P38PartRole::CabinInterior,
-        INSIGNIA_RED,
-        red_knobs,
     ));
 }
 

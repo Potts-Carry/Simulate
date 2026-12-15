@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+earcut = { workspace = true }
 glam = { workspace = true }
 syspack = { workspace = true }
 thiserror = { workspace = true }

@@ -2201,7 +2201,7 @@
       "name": "Directional gyro, air-driven; square case drawn round",
       "bezel": {
         "Custom": {
-          "diameter_m": 0.105
+          "diameter_m": 0.0915
         }
       },
       "source": "system.heading",
@@ -2225,7 +2225,7 @@
       "name": "Turn and bank indicator",
       "bezel": {
         "Custom": {
-          "diameter_m": 0.085
+          "diameter_m": 0.079375
         }
       },
       "source": "system.turn",
@@ -2322,176 +2322,176 @@
       "slot": "flight_airspeed",
       "instrument": "airspeed",
       "offset_m": [
-        -0.058,
-        0.083
+        -0.0424,
+        0.0739
       ]
     },
     {
       "slot": "flight_altimeter",
       "instrument": "altimeter",
       "offset_m": [
-        -0.058,
-        -0.007
+        -0.0418,
+        -0.0101
       ]
     },
     {
       "slot": "flight_rate_of_climb",
       "instrument": "rate_of_climb",
       "offset_m": [
-        0.165,
-        -0.003
+        0.1673,
+        -0.008
       ]
     },
     {
       "slot": "engine_mp_left",
       "instrument": "manifold_pressure_0",
       "offset_m": [
-        -0.238,
-        0.03
+        -0.216,
+        0.0266
       ]
     },
     {
       "slot": "engine_mp_right",
       "instrument": "manifold_pressure_1",
       "offset_m": [
-        -0.15,
-        0.031
+        -0.1301,
+        0.028
       ]
     },
     {
       "slot": "engine_rpm_left",
       "instrument": "tachometer_0",
       "offset_m": [
-        -0.238,
-        -0.058
+        -0.2154,
+        -0.0563
       ]
     },
     {
       "slot": "engine_rpm_right",
       "instrument": "tachometer_1",
       "offset_m": [
-        -0.15,
-        -0.058
+        -0.1291,
+        -0.0553
       ]
     },
     {
       "slot": "aux_suction",
       "instrument": "suction",
       "offset_m": [
-        0.334,
-        -0.115
+        0.3198,
+        -0.1072
       ]
     },
     {
       "slot": "aux_hydraulic_pressure",
       "instrument": "hydraulic_pressure",
       "offset_m": [
-        0.21,
-        -0.184
+        0.2071,
+        -0.1723
       ]
     },
     {
       "slot": "aux_hydraulic_system_pressure",
       "instrument": "hydraulic_system_pressure",
       "offset_m": [
-        0.28,
-        -0.185
+        0.2676,
+        -0.1721
       ]
     },
     {
       "slot": "engine_gage_left",
       "instrument": "engine_gage_unit_0",
       "offset_m": [
-        -0.238,
-        -0.148
+        -0.2148,
+        -0.1401
       ]
     },
     {
       "slot": "engine_gage_right",
       "instrument": "engine_gage_unit_1",
       "offset_m": [
-        -0.15,
-        -0.148
+        -0.1286,
+        -0.1399
       ]
     },
     {
       "slot": "engine_coolant_left",
       "instrument": "coolant_temperature_0",
       "offset_m": [
-        -0.315,
-        -0.088
+        -0.2891,
+        -0.082
       ]
     },
     {
       "slot": "engine_coolant_right",
       "instrument": "coolant_temperature_1",
       "offset_m": [
-        -0.315,
-        -0.155
+        -0.2885,
+        -0.1465
       ]
     },
     {
       "slot": "fuel_front",
       "instrument": "fuel_quantity_front",
       "offset_m": [
-        -0.118,
-        0.152
+        -0.0992,
+        0.1379
       ]
     },
     {
       "slot": "fuel_rear",
       "instrument": "fuel_quantity_rear",
       "offset_m": [
-        -0.055,
-        0.158
+        -0.0375,
+        0.1446
       ]
     },
     {
       "slot": "gyro_horizon",
       "instrument": "gyro_horizon",
       "offset_m": [
-        0.054,
-        0.078
+        0.0633,
+        0.0673
       ]
     },
     {
       "slot": "directional_gyro",
       "instrument": "directional_gyro",
       "offset_m": [
-        0.159,
-        0.111
+        0.1612,
+        0.097
       ]
     },
     {
       "slot": "turn_and_bank",
       "instrument": "turn_and_bank",
       "offset_m": [
-        0.178,
-        -0.095
+        0.1769,
+        -0.0913
       ]
     },
     {
       "slot": "magnetic_compass",
       "instrument": "magnetic_compass",
       "offset_m": [
-        0.054,
-        -0.045
+        0.0642,
+        -0.0442
       ]
     },
     {
       "slot": "synchroscope",
       "instrument": "synchroscope",
       "offset_m": [
-        0.012,
-        0.174
+        0.0242,
+        0.1568
       ]
     },
     {
       "slot": "clock",
       "instrument": "clock",
       "offset_m": [
-        0.24,
-        0.052
+        0.2333,
+        0.0427
       ]
     }
   ],

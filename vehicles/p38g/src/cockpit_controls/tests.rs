@@ -17,6 +17,7 @@ fn every_commanded_control_moves() {
     let expected = [
         "flap_selector",
         "gear_lever",
+        "map_light_aim",
         "mixture_left",
         "mixture_right",
         "pitch",
@@ -91,54 +92,68 @@ fn the_wheel_clears_the_panel_and_the_pilot_at_full_travel() {
         p.prim_path
             .starts_with("/P38g/CockpitInterior/ControlWheel")
     }) {
-        let pitch = prim.control_joints[0];
-        let origin = Vec3::from_array(pitch.origin_m);
-        for value in [-1.0_f32, 1.0] {
-            let m = Mat4::from_translation(origin)
-                * Mat4::from_axis_angle(Vec3::from_array(pitch.axis), value * pitch.per_unit)
-                * Mat4::from_translation(-origin);
-            for v in &prim.vertices {
-                let p = m.transform_point3(Vec3::from_array(v.position));
-                assert!(
-                    p.y < panel_y - 0.15,
-                    "{} reaches y {} at {value}",
-                    prim.prim_path,
-                    p.y
-                );
-                assert!(
-                    p.y > eye_y + CHEST_AHEAD_OF_EYE_M,
-                    "{} comes back to y {} at {value}",
-                    prim.prim_path,
-                    p.y
-                );
+        let joint = |i: usize, value: f32| {
+            let j = prim.control_joints[i];
+            let origin = Vec3::from_array(j.origin_m);
+            Mat4::from_translation(origin)
+                * Mat4::from_axis_angle(Vec3::from_array(j.axis), (value - j.rest) * j.per_unit)
+                * Mat4::from_translation(-origin)
+        };
+        for i in -4..=4 {
+            for k in -12..=12 {
+                let m = joint(0, i as f32 / 4.) * joint(1, k as f32 / 12.);
+                for v in &prim.vertices {
+                    let p = m.transform_point3(Vec3::from_array(v.position));
+                    assert!(
+                        p.y < panel_y - 0.15 && p.y > eye_y + CHEST_AHEAD_OF_EYE_M,
+                        "{} reaches y {} at {i}/4, {k}/12",
+                        prim.prim_path,
+                        p.y
+                    );
+                }
             }
         }
     }
 }
 
-/// Rotation about X preserves the lateral envelope throughout both engines' travel.
+/// The two sectors overlap in plan view across X. Bound the swept
+/// volume of every grip and check separation along any aircraft axis
+/// for all independent combinations of the six inputs.
 #[test]
 fn all_six_knobs_have_independent_clearance() {
-    let mut spans: Vec<_> = cockpit_control_prims()
+    let knobs: Vec<_> = cockpit_control_prims()
         .into_iter()
         .filter(|p| p.prim_path.contains("/EngineQuadrant/") && p.prim_path.ends_with("/Knob"))
         .map(|p| {
-            let joint = p.control_joints[0];
+            let j = p.control_joints[0];
+            assert!(!j.slides);
+            let origin = Vec3::from(j.origin_m);
+            let mut lo = Vec3::splat(f32::INFINITY);
+            let mut hi = Vec3::splat(f32::NEG_INFINITY);
+            let mut radius = 0_f32;
             let frame = p.rest_to_aircraft.as_mat4();
-            assert_eq!(
-                frame.transform_vector3(Vec3::from_array(joint.axis)),
-                Vec3::X
-            );
-            p.vertices
-                .iter()
-                .map(|v| frame.transform_point3(Vec3::from_array(v.position)).x)
-                .fold((f32::MAX, f32::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)))
+            for k in 0..=32 {
+                let angle = (k as f32 / 32. - j.rest) * j.per_unit;
+                let r = glam::Quat::from_axis_angle(Vec3::from(j.axis), angle);
+                for v in &p.vertices {
+                    let rel = Vec3::from(v.position) - origin;
+                    radius = radius.max(rel.length());
+                    let q = frame.transform_point3(origin + r * rel);
+                    lo = lo.min(q);
+                    hi = hi.max(q);
+                }
+            }
+            // Sagitta bounds excursions between successive rotations.
+            let margin = Vec3::splat(radius * (1. - (j.per_unit / 64.).cos()));
+            (j.channel, lo - margin, hi + margin)
         })
         .collect();
-    assert_eq!(spans.len(), 6);
-    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
-    for pair in spans.windows(2) {
-        assert!(pair[0].1 + 0.001 < pair[1].0, "{pair:?}");
+    assert_eq!(knobs.len(), 6);
+    for (i, &(a, lo, hi)) in knobs.iter().enumerate() {
+        for &(b, min, max) in knobs.iter().skip(i + 1) {
+            let gap = (min - hi).max(lo - max).max_element();
+            assert!(gap > 0.001, "{a} to {b} separation {gap}");
+        }
     }
 }
 

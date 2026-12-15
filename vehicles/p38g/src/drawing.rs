@@ -79,9 +79,12 @@ pub const GONDOLA_BOTTOM_BELOW_FRL_IN: f32 = 31.01;
 
 /// Gondola maximum half-breadth (plan view `18.995`), inches.
 pub const GONDOLA_HALF_BREADTH_IN: f32 = 18.995;
-/// Canopy sill line above the fuselage reference line: the horizontal line under the side
-/// windows on the side view, inches.
+/// Windscreen foot on the nose deck (side-view horizontal reference), inches above FRL.
 pub const CANOPY_SILL_ABOVE_FRL_IN: f32 = 25.6;
+/// Side-window opening at the post, inches above FRL. Inferred to about
+/// one inch from the three cockpit plates and the outside views of
+/// 42-12842, 42-13545 and 42-67079. The side cut drops below the nose deck.
+pub const SIDE_WINDOW_SILL_IN: f32 = 16.35;
 /// Windscreen base station: where the side view's windscreen line meets the sill line and
 /// the plan view's canopy outline closes at the front, inches.
 pub const WINDSCREEN_BASE_FS_IN: f32 = 100.0;
