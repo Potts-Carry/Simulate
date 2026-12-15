@@ -91,10 +91,7 @@ impl AirmassCoordinator {
                 continue;
             };
             let source_id = prod.selection().selected_source.id.as_str();
-            let source_time = prod
-                .state()
-                .available()
-                .map(|p| p.payload().time.source);
+            let source_time = prod.state().available().map(|p| p.payload().time.source);
             for adv in advs {
                 if let Some(feat) = build_advisory_feature(adv, source_id, source_time, params) {
                     features.push(feat);
@@ -327,9 +324,11 @@ fn altitude_summary(adv: &WeatherAdvisory) -> (Option<u32>, Option<u32>, &'stati
 
 fn age_seconds(source_time: SourceTime, now_utc_s: i64) -> Option<i64> {
     match source_time {
-        SourceTime::Known { value, .. } if now_utc_s > 0 => {
-            Some(now_utc_s.saturating_sub(value.as_unix_millis() / 1_000).max(0))
-        }
+        SourceTime::Known { value, .. } if now_utc_s > 0 => Some(
+            now_utc_s
+                .saturating_sub(value.as_unix_millis() / 1_000)
+                .max(0),
+        ),
         _ => None,
     }
 }

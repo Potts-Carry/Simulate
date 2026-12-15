@@ -206,8 +206,8 @@ extension AeroDataPackStore {
         }
         activity.phases[item] = .downloading(0)
         do {
-            _ = try await ChartSheets.install(sheet, gatewayBaseUrls: activeIpfsGatewayBaseUrls) { fraction in
-                Task { @MainActor [weak self] in
+            _ = try await ChartSheets.install(sheet, gatewayBaseUrls: activeIpfsGatewayBaseUrls) { [weak self] fraction in
+                Task { @MainActor in
                     self?.recordTransfer(of: sheet, item: item, fraction: fraction)
                 }
             }

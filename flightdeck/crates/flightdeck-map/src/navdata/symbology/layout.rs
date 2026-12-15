@@ -107,10 +107,7 @@ pub fn select_viewport_features(
 }
 
 /// Marks radio NAVAIDs within `1.6 km` of any admitted paved airport for IAC 2 white-dot portrayal.
-fn mark_colocated_vors(
-    airports: &[ClassifiedNavFeature],
-    others: &mut [ClassifiedNavFeature],
-) {
+fn mark_colocated_vors(airports: &[ClassifiedNavFeature], others: &mut [ClassifiedNavFeature]) {
     let paved_centers: Vec<(f64, f64)> = airports
         .iter()
         .filter(|a| a.rwy_tier.is_some())

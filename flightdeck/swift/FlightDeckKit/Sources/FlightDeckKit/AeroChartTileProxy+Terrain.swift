@@ -28,7 +28,7 @@ extension AeroChartTileProxy {
         remainingBuffer: Data,
         on connection: NWConnection
     ) {
-        let respond = { [weak self] (status: String, body: Data, tier: String) in
+        let respond: @Sendable (String, Data, String) -> Void = { [weak self] status, body, tier in
             let type = body.isEmpty ? "text/plain" : (body.starts(with: [0x89, 0x50, 0x4E, 0x47]) ? "image/png" : "image/webp")
             self?.sendHttpResponse(
                 on: connection,
@@ -53,7 +53,7 @@ extension AeroChartTileProxy {
             return
         }
         let tiles = terrainTiles
-        let fallBack = { (tier: String) in
+        let fallBack: @Sendable (String) -> Void = { tier in
             if let upsampled = tiles.upsampledTile(z: z, x: x, y: y) {
                 respond("200 OK", upsampled, "upsampled-terrain")
             } else {

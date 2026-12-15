@@ -227,21 +227,19 @@ mod tests {
 
     #[test]
     fn presets_and_clamped_overrides_resolve_deterministically() {
-        let vfr = ResolvedMapStyleConfig::resolve(
-            MapStylePresetId::Vfr,
-            &MapStyleOverrides::default(),
-        );
-        let ifr = ResolvedMapStyleConfig::resolve(
-            MapStylePresetId::Ifr,
-            &MapStyleOverrides::default(),
-        );
+        let vfr =
+            ResolvedMapStyleConfig::resolve(MapStylePresetId::Vfr, &MapStyleOverrides::default());
+        let ifr =
+            ResolvedMapStyleConfig::resolve(MapStylePresetId::Ifr, &MapStyleOverrides::default());
         let briefing = ResolvedMapStyleConfig::resolve(
             MapStylePresetId::Briefing,
             &MapStyleOverrides::default(),
         );
         assert!(vfr.airport.casing_opacity > ifr.airport.casing_opacity);
         assert!(ifr.airport.casing_opacity > briefing.airport.casing_opacity);
-        assert!(vfr.airport.casing_centerline_width_pt > briefing.airport.casing_centerline_width_pt);
+        assert!(
+            vfr.airport.casing_centerline_width_pt > briefing.airport.casing_centerline_width_pt
+        );
 
         let custom = ResolvedMapStyleConfig::resolve(
             MapStylePresetId::Vfr,

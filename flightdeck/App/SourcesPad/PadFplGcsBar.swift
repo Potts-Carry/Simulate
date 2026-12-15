@@ -164,7 +164,7 @@ struct PadBottomFplGcsBar: View {
             PadBriefingCredentialSheet()
                 .presentationDetents([.large])
         }
-        .accessibilityLabel("Get Leidos briefing for this route")
+        .accessibilityLabel("Get Flight Service briefing for this route")
     }
 
     @ViewBuilder
@@ -474,6 +474,11 @@ struct PadFplAndGcsSheet: View {
     @State private var editedNavLogWaypointItem: EditedRouteWaypointItem?
     @State private var focusedProcedureAirport: String?
     @State private var inlineDetailsWaypoint: NavigationPoint?
+    @State private var isPilotSheetPresented = false
+    @State private var isVehicleSheetPresented = false
+    @State private var isPlanListSheetPresented = false
+    @State private var filingDraftRecord: FlightPlanRecord?
+    @State private var isAccountSheetPresented = false
 
     var body: some View {
         NavigationStack {
@@ -532,9 +537,84 @@ struct PadFplAndGcsSheet: View {
             .navigationTitle("Flight Plan & Sokoly GCS")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu {
+                        Button {
+                            if let draft = try? controller.createFlightPlanDraftFromActiveRoute() {
+                                filingDraftRecord = draft
+                            }
+                        } label: {
+                            Label("File / Manage ICAO Plan…", systemImage: "paperplane")
+                        }
+                        Button {
+                            isPlanListSheetPresented = true
+                        } label: {
+                            Label("Saved & Filed Plans…", systemImage: "list.bullet.rectangle")
+                        }
+                        Button {
+                            isVehicleSheetPresented = true
+                        } label: {
+                            Label("Aircraft & Equipment…", systemImage: "airplane")
+                        }
+                        Button {
+                            isPilotSheetPresented = true
+                        } label: {
+                            Label("Pilot Profile…", systemImage: "person.text.rectangle")
+                        }
+                        Divider()
+                        Button {
+                            isAccountSheetPresented = true
+                        } label: {
+                            let isSignedIn: Bool = if case .authenticated = controller.authSessionGate {
+                                true
+                            } else {
+                                false
+                            }
+                            Label(
+                                isSignedIn ? "Account (Signed In)…" : "Sign In to File…",
+                                systemImage: isSignedIn ? "person.crop.circle.badge.checkmark" : "person.badge.key"
+                            )
+                        }
+                    } label: {
+                        Label("Filing", systemImage: "doc.badge.gearshape")
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
+            }
+            .sheet(isPresented: $isPilotSheetPresented) {
+                PadPilotProfileSheet(controller: controller)
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $isVehicleSheetPresented) {
+                PadVehicleEditorSheet(controller: controller)
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $isPlanListSheetPresented) {
+                PadFlightPlanListSheet(controller: controller) { rec in
+                    isPlanListSheetPresented = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                        filingDraftRecord = rec
+                    }
+                }
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+            }
+            .sheet(item: $filingDraftRecord) { rec in
+                PadFlightPlanFilingSheet(controller: controller, initialRecord: rec)
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $isAccountSheetPresented) {
+                PadBriefingCredentialSheet()
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .oidcSessionDidChange)) { _ in
+                controller.reloadUserFilingStore()
             }
             .sheet(item: $editedNavLogWaypointItem) { item in
                 PadWaypointRouteEditSheet(controller: controller, waypointId: item.waypointId)

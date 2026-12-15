@@ -49,9 +49,7 @@ impl WaypointSpriteSpec {
 
     pub const fn canvas_points(self) -> f32 {
         match self {
-            Self::VfrCheckpointFlag
-            | Self::RnavFlyOverCompulsory
-            | Self::RnavFlyOverOpen => 22.0,
+            Self::VfrCheckpointFlag | Self::RnavFlyOverCompulsory | Self::RnavFlyOverOpen => 22.0,
             Self::CnfCross => 18.0,
             _ => 20.0,
         }

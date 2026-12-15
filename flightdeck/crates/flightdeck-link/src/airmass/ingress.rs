@@ -50,7 +50,9 @@ impl AirmassCoordinator {
             WeatherReportType::Taf | WeatherReportType::AmendedTaf => {
                 WeatherProductId::new(format!("awc:taf:{}", inp.station))
             }
-            WeatherReportType::Pirep => WeatherProductId::new(format!("fisb:pirep:{}", inp.station)),
+            WeatherReportType::Pirep => {
+                WeatherProductId::new(format!("fisb:pirep:{}", inp.station))
+            }
             _ => WeatherProductId::new(format!("wx:other:{}", inp.station)),
         };
         let rtime_field = inp

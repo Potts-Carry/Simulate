@@ -18,6 +18,7 @@ glam = { workspace = true }
 pilotage-aircraft = { workspace = true }
 pilotage-calibration-id = { workspace = true }
 pilotage-camera-calibration = { workspace = true }
+icao-fpl = { path = "../../flightdeck/crates/icao-fpl", default-features = false }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 

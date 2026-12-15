@@ -118,7 +118,10 @@ mod tests {
         assert!(parsed.is_some());
         if let Some(cfg) = parsed {
             assert_eq!(cfg.chart_overlay, "ifrLow");
-            assert_eq!(cfg.to_traffic_filter_mode(), TrafficFilterMode::VerticalBand);
+            assert_eq!(
+                cfg.to_traffic_filter_mode(),
+                TrafficFilterMode::VerticalBand
+            );
             assert!(cfg.airspace_altitude_cap_enabled);
             assert_eq!(cfg.airspace_altitude_cap_above_ft, 3_000);
             assert!(cfg.airport_surface_enabled);

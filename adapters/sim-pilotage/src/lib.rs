@@ -14,11 +14,13 @@
 
 mod calibration;
 mod error;
+pub mod filing;
 mod profile;
 pub mod video_bridge;
 
 pub use calibration::{CalibratedCamera, CalibrationLifecycle, package_camera_calibration};
 pub use error::PilotageBridgeError;
+pub use filing::performance_from_pilotage;
 pub use profile::{
     AircraftSpec, EnergySpec, StationSite, TankSite, aircraft_profile, apply_loading,
     package_loading,

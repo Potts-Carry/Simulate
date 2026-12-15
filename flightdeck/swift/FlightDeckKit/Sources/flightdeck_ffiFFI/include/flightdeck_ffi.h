@@ -511,6 +511,67 @@ FlightDeckByteBuffer flightdeck_briefing_airport_badges_json(
     size_t request_len
 );
 
+/* ICAO flight plan filing, user-bound pilot/vehicle store, ViewModels,
+ * briefing request payloads, .fpl/.gpx exchange, and Connext FPN/RI.
+ * All entry points return JSON in a FlightDeckByteBuffer; errors return
+ * {"error":{"code","message"}}. Free with flightdeck_byte_buffer_free. */
+FlightDeckByteBuffer flightdeck_fpl_validate_plan_json(const char *plan_json,
+                                                      int64_t now_unix);
+FlightDeckByteBuffer flightdeck_fpl_draft_from_profile_json(const char *plan_id,
+                                                            const char *user_id,
+                                                            const char *vehicle_json,
+                                                            const char *pilot_json,
+                                                            int64_t now_unix);
+FlightDeckByteBuffer flightdeck_fpl_apply_lifecycle_json(const char *record_json,
+                                                         const char *action_json,
+                                                         int64_t now_unix);
+FlightDeckByteBuffer flightdeck_fpl_reconcile_external_json(const char *record_json,
+                                                            const char *remote_plan_json,
+                                                            const char *remote_meta_json,
+                                                            int64_t now_unix);
+FlightDeckByteBuffer flightdeck_fpl_parse_alert_json(const char *alert_json,
+                                                     int64_t now_unix);
+FlightDeckByteBuffer flightdeck_fpl_pilot_editor_reduce_json(const char *state_json,
+                                                             const char *action_json);
+FlightDeckByteBuffer flightdeck_fpl_vehicle_editor_reduce_json(const char *state_json,
+                                                               const char *action_json);
+FlightDeckByteBuffer flightdeck_fpl_plan_form_reduce_json(const char *state_json,
+                                                           const char *action_json,
+                                                           int64_t now_unix);
+FlightDeckByteBuffer flightdeck_fpl_plan_list_view_json(const char *plans_json,
+                                                        int64_t now_unix);
+
+FlightDeckByteBuffer flightdeck_fpl_store_load_pilot_json(const char *base_dir,
+                                                          const char *user_id);
+FlightDeckByteBuffer flightdeck_fpl_store_save_pilot_json(const char *base_dir,
+                                                          const char *pilot_json);
+FlightDeckByteBuffer flightdeck_fpl_store_list_vehicles_json(const char *base_dir,
+                                                             const char *user_id);
+FlightDeckByteBuffer flightdeck_fpl_store_upsert_vehicle_json(const char *base_dir,
+                                                              const char *vehicle_json);
+FlightDeckByteBuffer flightdeck_fpl_store_set_default_vehicle_json(const char *base_dir,
+                                                                   const char *user_id,
+                                                                   const char *vehicle_id);
+FlightDeckByteBuffer flightdeck_fpl_store_delete_vehicle_json(const char *base_dir,
+                                                              const char *user_id,
+                                                              const char *vehicle_id);
+FlightDeckByteBuffer flightdeck_fpl_store_list_plans_json(const char *base_dir,
+                                                          const char *user_id);
+FlightDeckByteBuffer flightdeck_fpl_store_upsert_plan_json(const char *base_dir,
+                                                           const char *plan_record_json);
+FlightDeckByteBuffer flightdeck_fpl_store_remove_plan_json(const char *base_dir,
+                                                           const char *user_id,
+                                                           const char *plan_id);
+
+FlightDeckByteBuffer flightdeck_fpl_build_briefing_payload_json(const char *request_json);
+FlightDeckByteBuffer flightdeck_fpl_exchange_import_json(const uint8_t *data_ptr,
+                                                         size_t data_len);
+FlightDeckByteBuffer flightdeck_fpl_exchange_export_fpl_xml(const char *waypoints_json,
+                                                            const char *route_name,
+                                                            const char *created_iso_utc);
+FlightDeckByteBuffer flightdeck_connext_encode_fpn_json(const char *input_json);
+FlightDeckByteBuffer flightdeck_connext_decode_fpn_json(const char *fpn_utf8);
+
 #ifdef __cplusplus
 }
 #endif

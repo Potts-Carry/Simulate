@@ -25,6 +25,14 @@ struct PadBriefingCredentialSheet: View {
                 if let oidcSettings = store.oidcSettings(), let oidc = store.oidcSession {
                     PadOidcAccountSection(settings: oidcSettings, oidc: oidc,
                                           showsDeviceCredentialNote: store.deviceCredentialsEnabled)
+                } else {
+                    Section("Account") {
+                        Label("OIDC Sign-In Not Configured", systemImage: "person.crop.circle.badge.exclamationmark")
+                            .foregroundStyle(.secondary)
+                        Text("Set FLIGHTDECK_OIDC_ISSUER in Local.xcconfig to enable Passkey / OIDC sign-in for ICAO flight plan filing.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 if store.deviceCredentialsEnabled {
                     deviceCredentialSections

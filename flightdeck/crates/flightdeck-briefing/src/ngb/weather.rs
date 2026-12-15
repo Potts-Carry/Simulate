@@ -8,10 +8,7 @@ use crate::models::{BriefingAttentionItem, BriefingHazardCategory, BriefingSever
 use serde_json::Value;
 
 /// Parses the `tfr` section into `.warning` `BriefingAttentionItem`s.
-pub fn parse_tfrs(
-    section: Option<&Value>,
-    emit: &mut dyn FnMut(BriefingAttentionItem),
-) {
+pub fn parse_tfrs(section: Option<&Value>, emit: &mut dyn FnMut(BriefingAttentionItem)) {
     let Some(map) = section.and_then(Value::as_object) else {
         return;
     };
@@ -83,7 +80,11 @@ pub fn parse_weather_advisories(
     let keys: [(&str, &str, BriefingSeverity); 21] = [
         ("wst", "Convective SIGMET", BriefingSeverity::Warning),
         ("sevwx", "Severe Weather", BriefingSeverity::Warning),
-        ("volcanicAshAdvisory", "Volcanic Ash Advisory", BriefingSeverity::Warning),
+        (
+            "volcanicAshAdvisory",
+            "Volcanic Ash Advisory",
+            BriefingSeverity::Warning,
+        ),
         ("nhcbulletin", "NHC Bulletin", BriefingSeverity::Warning),
         ("flowControl", "Flow Control", BriefingSeverity::Caution),
         ("ws", "SIGMET", BriefingSeverity::Warning),
@@ -94,29 +95,38 @@ pub fn parse_weather_advisories(
         ("gturbhigh", "G-AIRMET High Turb", BriefingSeverity::Caution),
         ("gmtnobscn", "G-AIRMET Mtn Obscn", BriefingSeverity::Caution),
         ("gllws", "G-AIRMET LLWS", BriefingSeverity::Caution),
-        ("gwindsgt30", "G-AIRMET Surface Winds >30kt", BriefingSeverity::Caution),
+        (
+            "gwindsgt30",
+            "G-AIRMET Surface Winds >30kt",
+            BriefingSeverity::Caution,
+        ),
         ("icing", "AIRMET Icing", BriefingSeverity::Caution),
         ("ifr", "AIRMET IFR", BriefingSeverity::Caution),
         ("turbolo", "AIRMET Low Turb", BriefingSeverity::Caution),
         ("turbohigh", "AIRMET High Turb", BriefingSeverity::Caution),
         ("mtnobscn", "AIRMET Mtn Obscn", BriefingSeverity::Caution),
         ("llws", "AIRMET LLWS", BriefingSeverity::Caution),
-        ("windsgt30", "AIRMET Surface Winds >30kt", BriefingSeverity::Caution),
+        (
+            "windsgt30",
+            "AIRMET Surface Winds >30kt",
+            BriefingSeverity::Caution,
+        ),
     ];
 
     for (section_key, label, severity) in keys {
         let Some(raw_val) = ngb.get(section_key) else {
             continue;
         };
-        let containers: Vec<&serde_json::Map<String, Value>> = if let Some(obj) = raw_val.as_object() {
-            vec![obj]
-        } else if let Some(arr) = raw_val.as_array() {
-            arr.iter()
-                .filter_map(|v| v.get("airmets").and_then(Value::as_object))
-                .collect()
-        } else {
-            continue;
-        };
+        let containers: Vec<&serde_json::Map<String, Value>> =
+            if let Some(obj) = raw_val.as_object() {
+                vec![obj]
+            } else if let Some(arr) = raw_val.as_array() {
+                arr.iter()
+                    .filter_map(|v| v.get("airmets").and_then(Value::as_object))
+                    .collect()
+            } else {
+                continue;
+            };
         emit_advisory_containers(section_key, label, severity, &containers, emit);
     }
 }
@@ -190,7 +200,14 @@ fn extract_advisory_text(entry: &Value) -> String {
             return decode_html_entities(raw);
         }
     }
-    for key in ["plainText", "rawText", "encodedText", "text", "summary", "hazard"] {
+    for key in [
+        "plainText",
+        "rawText",
+        "encodedText",
+        "text",
+        "summary",
+        "hazard",
+    ] {
         if let Some(s) = entry.get(key).and_then(Value::as_str)
             && !s.trim().is_empty()
         {
@@ -219,65 +236,73 @@ pub fn parse_pireps(
             continue;
         };
         for (idx, entry) in list.iter().enumerate() {
-            let text_obj = entry.get("text").and_then(Value::as_object);
-            let encoded = decode_html_entities(
-                text_obj
-                    .and_then(|t| t.get("encodedText").and_then(Value::as_str))
-                    .or_else(|| entry.get("encodedText").and_then(Value::as_str))
-                    .unwrap_or(""),
-            );
-            let fallback_plain = if encoded.is_empty() {
-                "Pilot Report"
-            } else {
-                &encoded
-            };
-            let plain_raw = decode_html_entities(
-                text_obj
-                    .and_then(|t| t.get("plainText").and_then(Value::as_str))
-                    .or_else(|| entry.get("rawText").and_then(Value::as_str))
-                    .or_else(|| entry.get("plainText").and_then(Value::as_str))
-                    .or_else(|| entry.get("text").and_then(Value::as_str))
-                    .unwrap_or(fallback_plain),
-            );
-            let plain = strip_html_tags(&plain_raw);
-            let geom = parse_geometry(entry.get("geometry"));
-            let center = centroid(geom.as_ref());
-            let code = entry
-                .get("location")
-                .and_then(Value::as_str)
-                .map(ToOwned::to_owned)
-                .or_else(|| pirep_location(&encoded))
-                .unwrap_or_else(|| (if is_urgent { "UUA" } else { "UA" }).to_owned());
-            let tag = if is_urgent { "uua" } else { "ua" };
-            emit(BriefingAttentionItem {
-                id: format!("pirep-{tag}-{idx}-{code}"),
-                category: BriefingHazardCategory::Pirep,
-                severity: if is_urgent {
-                    BriefingSeverity::Warning
-                } else {
-                    BriefingSeverity::Advisory
-                },
-                code: code.clone(),
-                title: if is_urgent {
-                    format!("Urgent PIREP ({code})")
-                } else {
-                    format!("PIREP ({code})")
-                },
-                summary: truncated(&plain, 170),
-                encoded_text: if encoded.is_empty() { plain.clone() } else { encoded },
-                plain_text: plain,
-                flight_category: None,
-                latitude_deg: center.map(|c| c.0),
-                longitude_deg: center.map(|c| c.1),
-                geometry: geom,
-                altitude_label: None,
-                notam_keyword: None,
-                sections: vec![(if is_urgent { "uua" } else { "pirep" }).to_owned()],
-                altitude: None,
-                passing: None,
-                effective: None,
-            });
+            emit(build_pirep_item(entry, idx, is_urgent));
         }
+    }
+}
+
+fn build_pirep_item(entry: &Value, idx: usize, is_urgent: bool) -> BriefingAttentionItem {
+    let text_obj = entry.get("text").and_then(Value::as_object);
+    let encoded = decode_html_entities(
+        text_obj
+            .and_then(|t| t.get("encodedText").and_then(Value::as_str))
+            .or_else(|| entry.get("encodedText").and_then(Value::as_str))
+            .unwrap_or(""),
+    );
+    let fallback_plain = if encoded.is_empty() {
+        "Pilot Report"
+    } else {
+        &encoded
+    };
+    let plain_raw = decode_html_entities(
+        text_obj
+            .and_then(|t| t.get("plainText").and_then(Value::as_str))
+            .or_else(|| entry.get("rawText").and_then(Value::as_str))
+            .or_else(|| entry.get("plainText").and_then(Value::as_str))
+            .or_else(|| entry.get("text").and_then(Value::as_str))
+            .unwrap_or(fallback_plain),
+    );
+    let plain = strip_html_tags(&plain_raw);
+    let geom = parse_geometry(entry.get("geometry"));
+    let center = centroid(geom.as_ref());
+    let code = entry
+        .get("location")
+        .and_then(Value::as_str)
+        .map(ToOwned::to_owned)
+        .or_else(|| pirep_location(&encoded))
+        .unwrap_or_else(|| (if is_urgent { "UUA" } else { "UA" }).to_owned());
+    let tag = if is_urgent { "uua" } else { "ua" };
+    BriefingAttentionItem {
+        id: format!("pirep-{tag}-{idx}-{code}"),
+        category: BriefingHazardCategory::Pirep,
+        severity: if is_urgent {
+            BriefingSeverity::Warning
+        } else {
+            BriefingSeverity::Advisory
+        },
+        code: code.clone(),
+        title: if is_urgent {
+            format!("Urgent PIREP ({code})")
+        } else {
+            format!("PIREP ({code})")
+        },
+        summary: truncated(&plain, 170),
+        encoded_text: if encoded.is_empty() {
+            plain.clone()
+        } else {
+            encoded
+        },
+        plain_text: plain,
+        flight_category: None,
+        latitude_deg: center.map(|c| c.0),
+        longitude_deg: center.map(|c| c.1),
+        geometry: geom,
+        altitude_label: None,
+        notam_keyword: None,
+        sections: vec![(if is_urgent { "uua" } else { "pirep" }).to_owned()],
+        altitude: None,
+        passing: None,
+        effective: None,
     }
 }
 
@@ -286,8 +311,14 @@ pub fn parse_pireps(
 pub fn pirep_location(encoded: &str) -> Option<String> {
     let pos = encoded.find("/OV ")?;
     let after = encoded.get(pos.wrapping_add(4)..)?;
-    let alnum: String = after.chars().take_while(char::is_ascii_alphanumeric).collect();
-    let letters: String = alnum.chars().take_while(char::is_ascii_alphabetic).collect();
+    let alnum: String = after
+        .chars()
+        .take_while(char::is_ascii_alphanumeric)
+        .collect();
+    let letters: String = alnum
+        .chars()
+        .take_while(char::is_ascii_alphabetic)
+        .collect();
     (letters.len() >= 3).then_some(letters)
 }
 
@@ -306,10 +337,7 @@ fn strip_html_tags(raw: &str) -> String {
 }
 
 /// Parses `metar.metarSection[].metars[]`.
-pub fn parse_metars(
-    section: Option<&Value>,
-    emit: &mut dyn FnMut(BriefingAttentionItem),
-) {
+pub fn parse_metars(section: Option<&Value>, emit: &mut dyn FnMut(BriefingAttentionItem)) {
     let Some(map) = section.and_then(Value::as_object) else {
         return;
     };
@@ -383,10 +411,7 @@ pub fn parse_metars(
 }
 
 /// Parses `taf.terminalAreaForecast[]`.
-pub fn parse_tafs(
-    section: Option<&Value>,
-    emit: &mut dyn FnMut(BriefingAttentionItem),
-) {
+pub fn parse_tafs(section: Option<&Value>, emit: &mut dyn FnMut(BriefingAttentionItem)) {
     let Some(map) = section.and_then(Value::as_object) else {
         return;
     };
@@ -397,7 +422,10 @@ pub fn parse_tafs(
         return;
     };
     for taf in tafs {
-        let station = taf.get("icaoLocation").and_then(Value::as_str).unwrap_or("");
+        let station = taf
+            .get("icaoLocation")
+            .and_then(Value::as_str)
+            .unwrap_or("");
         if station.is_empty() {
             continue;
         }

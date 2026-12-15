@@ -173,8 +173,7 @@ pub fn classify_ownship_phase(
     if gs_kt < 30.0 && agl < 120.0 {
         return OwnshipFlightPhase::OnGround;
     }
-    if let (Some(rwy), Some(lat), Some(lon)) =
-        (runway, ownship.latitude_deg, ownship.longitude_deg)
+    if let (Some(rwy), Some(lat), Some(lon)) = (runway, ownship.latitude_deg, ownship.longitude_deg)
         && agl < 1_500.0
         && is_aligned_short_final(lat, lon, ownship.ground_track_true_deg, rwy)
     {
@@ -212,7 +211,10 @@ pub fn classify_target_tier(
     {
         return TrafficDisplayTier::ProximateAirborne;
     }
-    if !target.on_ground && target.slant_range_nm <= 25.0 && target.rel_altitude_hundreds_ft.abs() <= 35 {
+    if !target.on_ground
+        && target.slant_range_nm <= 25.0
+        && target.rel_altitude_hundreds_ft.abs() <= 35
+    {
         return TrafficDisplayTier::RelevantBand;
     }
     if target.on_ground && phase == OwnshipFlightPhase::OnGround && target.slant_range_nm <= 5.0 {
@@ -263,7 +265,8 @@ fn smart_visibility(
                 target.slant_range_nm <= 2.0
                     || (target.slant_range_nm <= 5.0 && ctx.viewport_zoom >= 12.0)
             } else {
-                target.slant_range_nm <= 25.0 && target.rel_altitude_hundreds_ft.abs() <= band_hundreds
+                target.slant_range_nm <= 25.0
+                    && target.rel_altitude_hundreds_ft.abs() <= band_hundreds
             }
         }
         OwnshipFlightPhase::TakeoffClimb
@@ -277,7 +280,8 @@ fn smart_visibility(
             if target.on_ground {
                 ctx.viewport_zoom >= 13.5 && target.slant_range_nm <= 10.0
             } else {
-                target.slant_range_nm <= 40.0 && target.rel_altitude_hundreds_ft.abs() <= band_hundreds
+                target.slant_range_nm <= 40.0
+                    && target.rel_altitude_hundreds_ft.abs() <= band_hundreds
             }
         }
     }
@@ -327,7 +331,9 @@ fn is_aligned_short_final(
         return false;
     };
     let rwy_len = libm::hypot(opp.north_m, opp.east_m).max(1.0);
-    let rwy_hdg_deg = libm::atan2(opp.east_m, opp.north_m).to_degrees().rem_euclid(360.0);
+    let rwy_hdg_deg = libm::atan2(opp.east_m, opp.north_m)
+        .to_degrees()
+        .rem_euclid(360.0);
     let dist_nm = libm::hypot(own.north_m, own.east_m) / METRES_PER_NM;
     let along_m = (own.north_m * opp.north_m + own.east_m * opp.east_m) / rwy_len;
     if dist_nm > 3.5 || along_m > 300.0 {
@@ -366,7 +372,8 @@ fn is_within_runway_safety_box(target: &TrafficDisplayTarget, rwy: &RunwayEnvelo
     let uy = opp.north_m / len_m;
     let along = tgt.east_m * ux + tgt.north_m * uy;
     let lateral = (tgt.east_m * uy - tgt.north_m * ux).abs();
-    let alt_diff_ft = ((f64::from(target.altitude_msl_m) - rwy.elevation_msl_m) / FEET_TO_METRES).abs();
+    let alt_diff_ft =
+        ((f64::from(target.altitude_msl_m) - rwy.elevation_msl_m) / FEET_TO_METRES).abs();
     (-200.0..=(len_m + 200.0)).contains(&along)
         && lateral <= (rwy.width_m * 0.5 + 60.0)
         && alt_diff_ft <= 300.0
@@ -381,7 +388,12 @@ fn angular_diff_deg(a: f64, b: f64) -> f64 {
 mod tests {
     use super::*;
 
-    fn sample_target(alt_msl_ft: f64, rel_hundreds: i32, range_nm: f32, on_ground: bool) -> TrafficDisplayTarget {
+    fn sample_target(
+        alt_msl_ft: f64,
+        rel_hundreds: i32,
+        range_nm: f32,
+        on_ground: bool,
+    ) -> TrafficDisplayTarget {
         TrafficDisplayTarget {
             track_id: 1,
             address_hex: "A00001".to_owned(),
@@ -416,7 +428,12 @@ mod tests {
         let target = sample_target(34_000.0, 339, 12.0, false);
         let tier = classify_target_tier(&target, OwnshipFlightPhase::OnGround, None);
         assert_eq!(tier, TrafficDisplayTier::BackgroundTraffic);
-        let visible = evaluate_visibility(tier, &target, OwnshipFlightPhase::OnGround, &TrafficContext::default());
+        let visible = evaluate_visibility(
+            tier,
+            &target,
+            OwnshipFlightPhase::OnGround,
+            &TrafficContext::default(),
+        );
         assert!(!visible);
     }
 
@@ -430,17 +447,31 @@ mod tests {
             filter_mode: TrafficFilterMode::VerticalBand,
             ..TrafficContext::default()
         };
-        assert!(evaluate_visibility(tier, &ta, OwnshipFlightPhase::OnGround, &ctx));
+        assert!(evaluate_visibility(
+            tier,
+            &ta,
+            OwnshipFlightPhase::OnGround,
+            &ctx
+        ));
     }
 
     #[test]
     fn remote_and_no_fix_use_absolute_flight_level_tags() {
         let remote = sample_target(34_000.0, 339, 55.0, false);
-        assert_eq!(format_altitude_tag(&remote, OwnshipFlightPhase::Enroute), "FL340↑");
-        assert_eq!(format_altitude_tag(&remote, OwnshipFlightPhase::NoOwnshipFix), "FL340↑");
+        assert_eq!(
+            format_altitude_tag(&remote, OwnshipFlightPhase::Enroute),
+            "FL340↑"
+        );
+        assert_eq!(
+            format_altitude_tag(&remote, OwnshipFlightPhase::NoOwnshipFix),
+            "FL340↑"
+        );
 
         let nearby = sample_target(4_500.0, 12, 5.0, false);
-        assert_eq!(format_altitude_tag(&nearby, OwnshipFlightPhase::Enroute), "+12↑");
+        assert_eq!(
+            format_altitude_tag(&nearby, OwnshipFlightPhase::Enroute),
+            "+12↑"
+        );
     }
 
     #[test]

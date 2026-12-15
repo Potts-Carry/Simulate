@@ -23,7 +23,11 @@ pub(super) fn distant_fallback_layer(
     ctx: &LayerCtx<'_>,
     airport_style: &AirportSymbologyStyle,
 ) -> Value {
-    let cutoff = airport_style.crossover_zooms.first().copied().unwrap_or(8.5);
+    let cutoff = airport_style
+        .crossover_zooms
+        .first()
+        .copied()
+        .unwrap_or(8.5);
     with_source_layer(
         json!({
             "id": "aero-point-distant-fallback",

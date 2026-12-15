@@ -21,7 +21,7 @@ let package = Package(
         // OIDC sign-in (Rauthy): PKCE, Keychain refresh token, web sign-in.
         .package(
             url: "https://github.com/SokolySystems/authgate.git",
-            revision: "9eb2b14685aae8e9663419ad784fc7cc300076be"
+            revision: "63f24e47b8e0bcd53f185e7dd23b0a715b5b118e"
         ),
     ],
     targets: [

@@ -1,0 +1,23 @@
+[package]
+name = "icao-fpl"
+description = "AGPL-3.0-or-later ICAO flight plan, user-bound aircraft profile, lifecycle state machine, FAA/FS21 policy, exchange codecs, and headless EFB ViewModels"
+version.workspace = true
+edition.workspace = true
+license = "AGPL-3.0-or-later"
+publish = true
+keywords = ["aviation", "icao", "flight-plan", "efb", "avionics"]
+categories = ["aerospace", "data-structures", "encoding"]
+
+[lints]
+workspace = true
+
+[features]
+default = ["fs-store", "exchange", "viewmodel"]
+fs-store = []
+exchange = []
+viewmodel = []
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }

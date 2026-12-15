@@ -2163,6 +2163,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "icao-fpl"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "icu_collator"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6075,6 +6084,7 @@ name = "sim-pilotage"
 version = "0.1.0"
 dependencies = [
  "glam 0.33.12",
+ "icao-fpl",
  "mbd-core",
  "pilotage-aircraft",
  "pilotage-calibration-id",

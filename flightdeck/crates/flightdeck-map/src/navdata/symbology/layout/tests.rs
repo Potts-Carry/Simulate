@@ -33,8 +33,7 @@ fn spatial_invariance_prevents_dense_cluster_from_starving_sparse_region() {
 
     let refs: Vec<&NavPointRecord> = recs.iter().collect();
     let db = flightbag_airports::builtin();
-    let west_only =
-        select_viewport_features(&[&recs[320]], 5.8, false, AeroChartStyle::Base, db);
+    let west_only = select_viewport_features(&[&recs[320]], 5.8, false, AeroChartStyle::Base, db);
     let full_conus = select_viewport_features(&refs, 5.8, false, AeroChartStyle::Base, db);
     assert!(west_only.iter().any(|f| f.ident == "ZZWS"));
     assert!(
@@ -66,22 +65,18 @@ fn tier_classified(
 #[test]
 fn airport_tiers_and_priorities_follow_strict_hierarchy() {
     use crate::navdata::simwpt::{
-        FLAG_APT_HARD_SURFACE, FLAG_APT_HAS_BEACON, FLAG_APT_HAS_FUEL,
-        FLAG_APT_LONG_RWY_OVER_8069, FLAG_APT_MILITARY, FLAG_APT_PRIVATE, FLAG_APT_TOWERED,
+        FLAG_APT_HARD_SURFACE, FLAG_APT_HAS_BEACON, FLAG_APT_HAS_FUEL, FLAG_APT_LONG_RWY_OVER_8069,
+        FLAG_APT_MILITARY, FLAG_APT_PRIVATE, FLAG_APT_TOWERED,
     };
 
     let db = flightbag_airports::builtin();
-    let t1_flags = FLAG_APT_TOWERED
-        | FLAG_APT_HARD_SURFACE
-        | FLAG_APT_HAS_FUEL
-        | FLAG_APT_LONG_RWY_OVER_8069;
+    let t1_flags =
+        FLAG_APT_TOWERED | FLAG_APT_HARD_SURFACE | FLAG_APT_HAS_FUEL | FLAG_APT_LONG_RWY_OVER_8069;
     let t2t_flags = FLAG_APT_TOWERED | FLAG_APT_HARD_SURFACE | FLAG_APT_HAS_FUEL;
     let tier1 = tier_classified(db, "ZT1", t1_flags, 100);
     let tier2_twr = tier_classified(db, "ZT2T", t2t_flags, 38);
-    let tier2_untwr =
-        tier_classified(db, "ZT2U", FLAG_APT_HARD_SURFACE | FLAG_APT_HAS_FUEL, 55);
-    let tier3_local =
-        tier_classified(db, "ZT3", FLAG_APT_HARD_SURFACE | FLAG_APT_HAS_BEACON, 30);
+    let tier2_untwr = tier_classified(db, "ZT2U", FLAG_APT_HARD_SURFACE | FLAG_APT_HAS_FUEL, 55);
+    let tier3_local = tier_classified(db, "ZT3", FLAG_APT_HARD_SURFACE | FLAG_APT_HAS_BEACON, 30);
     let tier4_turf = tier_classified(db, "ZT4", 0, 22);
     let tier4_priv = tier_classified(db, "ZPRV", FLAG_APT_PRIVATE, 20);
     let mil_gov_flags = FLAG_APT_PRIVATE
@@ -93,10 +88,7 @@ fn airport_tiers_and_priorities_follow_strict_hierarchy() {
     let nasa_twr = tier_classified(
         db,
         "ZWAL",
-        FLAG_APT_PRIVATE
-            | FLAG_APT_TOWERED
-            | FLAG_APT_HARD_SURFACE
-            | FLAG_APT_LONG_RWY_OVER_8069,
+        FLAG_APT_PRIVATE | FLAG_APT_TOWERED | FLAG_APT_HARD_SURFACE | FLAG_APT_LONG_RWY_OVER_8069,
         88,
     );
     assert_eq!(tier1.tier, 1);
@@ -119,8 +111,8 @@ fn airport_tiers_and_priorities_follow_strict_hierarchy() {
 #[test]
 fn airport_selection_is_strictly_monotonic_across_zoom_bands() {
     use crate::navdata::simwpt::{
-        FLAG_APT_HARD_SURFACE, FLAG_APT_HAS_BEACON, FLAG_APT_HAS_FUEL,
-        FLAG_APT_LONG_RWY_OVER_8069, FLAG_APT_PRIVATE, FLAG_APT_TOWERED,
+        FLAG_APT_HARD_SURFACE, FLAG_APT_HAS_BEACON, FLAG_APT_HAS_FUEL, FLAG_APT_LONG_RWY_OVER_8069,
+        FLAG_APT_PRIVATE, FLAG_APT_TOWERED,
     };
 
     let db = flightbag_airports::builtin();

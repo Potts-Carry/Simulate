@@ -4,6 +4,8 @@
 pub mod aerocred;
 /// Leidos NGB briefing parsing, anchoring, guided tour planning/validation, tool execution, and GeoJSON.
 pub mod briefing;
+/// ICAO flight plan filing, user-bound pilot/vehicle store, ViewModels, `.fpl`/`.gpx` exchange, and Connext FPN.
+pub mod fpl;
 /// Canonical layer config, Airmass weather, FlightStore, and map viewport C-ABI entry points.
 pub mod layers_airmass;
 /// Cycle-gated aeronautical navdata, picking, search, and vector sprite C-ABI entry points.
@@ -66,6 +68,7 @@ pub use briefing::{
     flightdeck_briefing_parse_ngb_json, flightdeck_briefing_plan_tour_bundle_json,
     flightdeck_briefing_validate_tour_json,
 };
+pub use fpl::*;
 pub use sensors::{
     flightdeck_session_cage_attitude_zero, flightdeck_session_ingest_device_gnss,
     flightdeck_session_ingest_device_imu, flightdeck_session_reset_attitude_cage,

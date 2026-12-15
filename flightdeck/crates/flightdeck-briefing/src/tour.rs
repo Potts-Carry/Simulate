@@ -10,9 +10,9 @@ use crate::models::{
 };
 use crate::runway::{BriefingRunwayAdequacy, assess_airport_runway_adequacy};
 use chapters::{bounds_for_projected, build_clustered_stops, build_sub_highlight_labels};
-use summary::{build_fact_sheet, prioritize_candidates};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap, HashSet};
+use summary::{build_fact_sheet, prioritize_candidates};
 
 /// Builds a 0 ms deterministic chronological chapter tour covering every `.warning` & `.caution` item.
 #[must_use]
@@ -210,11 +210,19 @@ pub fn validate_and_ground_tour(
             briefing_id,
             title,
             projected,
-            Some("Model produced no valid grounded stops; fell back to deterministic chapters.".to_owned()),
+            Some(
+                "Model produced no valid grounded stops; fell back to deterministic chapters."
+                    .to_owned(),
+            ),
         );
     }
 
-    grounded.sort_by(|a, b| a.phase.sort_order().cmp(&b.phase.sort_order()).then_with(|| a.max_severity.cmp(&b.max_severity)));
+    grounded.sort_by(|a, b| {
+        a.phase
+            .sort_order()
+            .cmp(&b.phase.sort_order())
+            .then_with(|| a.max_severity.cmp(&b.max_severity))
+    });
     let trimmed_overall = overall_briefing.trim();
     let overall = if trimmed_overall.is_empty() {
         build_deterministic_tour(briefing_id, title, projected, None).overall_briefing
@@ -278,14 +286,20 @@ fn ground_one_stop(
     let phase = BriefingFlightPhase::from_str_loose(&raw.phase).unwrap_or(primary.phase);
     let preset = BriefingCameraPreset::from_str_loose(&raw.camera_preset)
         .unwrap_or_else(|| default_camera_preset(primary));
-    let force_north_up = !matches!(preset, BriefingCameraPreset::RunwayDetail | BriefingCameraPreset::Corridor3D);
+    let force_north_up = !matches!(
+        preset,
+        BriefingCameraPreset::RunwayDetail | BriefingCameraPreset::Corridor3D
+    );
     let bounds = if bound.len() > 1 || force_north_up {
         bounds_for_projected(&bound)
     } else {
         None
     };
     let anchor = bound.iter().find_map(|p| p.anchor.as_ref());
-    let along = bound.iter().filter_map(|p| p.along_track_nm).min_by(f64::total_cmp);
+    let along = bound
+        .iter()
+        .filter_map(|p| p.along_track_nm)
+        .min_by(f64::total_cmp);
     let sub_labels = if bound.len() > 1 {
         build_sub_highlight_labels(&bound)
     } else {

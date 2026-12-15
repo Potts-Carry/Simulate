@@ -7,7 +7,7 @@ import FlightDeckKit
 struct AreaBriefingIntent: AppIntent {
     static let title: LocalizedStringResource = "Get Area Weather Briefing"
     static let description = IntentDescription(
-        "Requests a Leidos 1800wxbrief area briefing for a spoken or coded airport/fix using your default aircraft."
+        "Requests a Flight Service area briefing for a spoken or coded airport/fix using your default aircraft."
     )
     static let openAppWhenRun: Bool = false
 
@@ -47,7 +47,7 @@ struct AreaBriefingIntent: AppIntent {
         } catch {
             return .result(
                 dialog: IntentDialog(
-                    stringLiteral: "Unable to get Leidos briefing for \(fix): \(error.localizedDescription)"
+                    stringLiteral: "Unable to get Flight Service briefing for \(fix): \(error.localizedDescription)"
                 )
             )
         }
@@ -58,7 +58,7 @@ struct AreaBriefingIntent: AppIntent {
 struct CurrentRouteBriefingIntent: AppIntent {
     static let title: LocalizedStringResource = "Get Current Route Briefing"
     static let description = IntentDescription(
-        "Requests a Leidos 1800wxbrief route briefing for your active flight plan using your default aircraft."
+        "Requests a Flight Service route briefing for your active flight plan using your default aircraft."
     )
     static let openAppWhenRun: Bool = false
 

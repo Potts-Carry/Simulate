@@ -27,7 +27,10 @@ pub(super) fn decode_metar_report(
     } else {
         format!("{}.", clauses.join("; "))
     };
-    DecodedAviationReport { decoded_text, fields }
+    DecodedAviationReport {
+        decoded_text,
+        fields,
+    }
 }
 
 pub(super) fn decode_taf_report(raw_taf: &str) -> DecodedAviationReport {
@@ -65,7 +68,10 @@ pub(super) fn decode_taf_report(raw_taf: &str) -> DecodedAviationReport {
     } else {
         format!("{}.", period_summaries.join(" | "))
     };
-    DecodedAviationReport { decoded_text, fields }
+    DecodedAviationReport {
+        decoded_text,
+        fields,
+    }
 }
 
 fn split_taf_periods<'a>(tokens: &[&'a str]) -> Vec<(String, Vec<&'a str>)> {

@@ -78,7 +78,7 @@ struct BriefingSummaryTests {
     func states() {
         let clean = [Self.item("2", "EWR", .caution, sections: ["ntmdep"])]
         let fresh = BriefingSummary(bundle: Self.bundle(clean), now: Self.fetched, currentRoute: ("KEWR", "N51"))
-        #expect(fresh.closureLine == "No closures at departure or destination (Leidos)")
+        #expect(fresh.closureLine == "No closures at departure or destination (Flight Service)")
         let stale = BriefingSummary(bundle: Self.bundle(clean), now: Self.fetched.addingTimeInterval(61 * 60), currentRoute: ("KEWR", "N51"))
         #expect(stale.state == .stale(minutes: 61))
         #expect(stale.closureLine == nil)
@@ -103,7 +103,7 @@ struct BriefingSummaryTests {
         #expect(s.runwayClosureCount == 1)
         #expect(s.closureLine == "1 runway closure at departure / destination")
         let none = BriefingSummary(bundle: Self.bundle([elsewhere]), now: Self.fetched, currentRoute: ("KEWR", "N51"))
-        #expect(none.closureLine == "No closures at departure or destination (Leidos)")
+        #expect(none.closureLine == "No closures at departure or destination (Flight Service)")
     }
 
     @Test("Flight duration for the briefing request comes from distance and speed")

@@ -205,7 +205,7 @@ public struct BriefingSummary: Equatable, Sendable {
         return groups.first { $0.id == key }?.id
     }
 
-    /// `No closures at departure or destination (Leidos)` — only in `.normal` (§5.1), and only
+    /// `No closures at departure or destination (Flight Service)` — only in `.normal` (§5.1), and only
     /// when no runway-closure NOTAM is listed for either airport either.
     public var closureLine: String? {
         guard state == .normal else { return nil }
@@ -214,7 +214,7 @@ public struct BriefingSummary: Equatable, Sendable {
             return runwayClosureCount == 1 ? "1 runway closure at departure / destination"
                 : "\(runwayClosureCount) runway closures at departure / destination"
         }
-        return "No closures at departure or destination (Leidos)"
+        return "No closures at departure or destination (Flight Service)"
     }
 
     /// A RWY NOTAM that closes a runway in any way (whole, part, some hours, to crossing, …).

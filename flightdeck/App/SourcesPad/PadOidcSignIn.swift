@@ -11,6 +11,7 @@ struct PadOidcAccountSection: View {
     let oidc: OidcSession
     var showsDeviceCredentialNote = true
     @State private var signedIn: Bool
+    @State private var identityLabel: String?
     @State private var working = false
     @State private var message: String?
     @State private var signIn = AuthgateWebSignIn()
@@ -20,6 +21,8 @@ struct PadOidcAccountSection: View {
         self.oidc = oidc
         self.showsDeviceCredentialNote = showsDeviceCredentialNote
         _signedIn = State(initialValue: oidc.isSignedIn)
+        let cached = OidcAccountIdentityStore().load(for: settings)
+        _identityLabel = State(initialValue: cached?.email ?? cached?.subject)
     }
 
     var body: some View {
@@ -27,13 +30,25 @@ struct PadOidcAccountSection: View {
             HStack {
                 Image(systemName: signedIn ? "person.crop.circle.badge.checkmark" : "person.crop.circle")
                     .foregroundStyle(signedIn ? .green : .secondary)
-                Text(signedIn ? "Signed in" : "Not signed in")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(signedIn ? "Signed in" : "Not signed in")
+                    if signedIn, let identityLabel, !identityLabel.isEmpty {
+                        Text(identityLabel)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Spacer()
                 if working { ProgressView() }
             }
             if signedIn {
                 Button("Sign out", role: .destructive) {
-                    Task { await oidc.signOut(); signedIn = false }
+                    Task {
+                        await OidcAccountIdentityStore.signOutAndClearIdentity(session: oidc, settings: settings)
+                        signedIn = false
+                        identityLabel = nil
+                        NotificationCenter.default.post(name: .oidcSessionDidChange, object: nil)
+                    }
                 }
             } else {
                 Button {
@@ -42,8 +57,14 @@ struct PadOidcAccountSection: View {
                         defer { working = false }
                         do {
                             try await signIn.signIn(settings: settings, into: oidc)
+                            let claims = try? await OidcAccountIdentityStore.refreshAndCacheIdentity(
+                                session: oidc,
+                                settings: settings
+                            )
                             signedIn = oidc.isSignedIn
+                            identityLabel = claims?.email ?? claims?.subject
                             message = nil
+                            NotificationCenter.default.post(name: .oidcSessionDidChange, object: nil)
                         } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
                             message = nil
                         } catch {
@@ -61,13 +82,19 @@ struct PadOidcAccountSection: View {
             Text("Account")
         } footer: {
             Text(showsDeviceCredentialNote
-                ? "Briefings use your account once you sign in. The device credential below is the older method and keeps working until then."
-                : "Briefings use your account. Sign in with the passkey saved in your iCloud Keychain.")
+                ? "Briefings and flight plan filing use your OIDC account once you sign in. The device credential below only covers legacy briefings."
+                : "Briefings and flight plan filing use your account. Sign in with the passkey saved in your iCloud Keychain.")
         }
         // The session can end on its own (refresh token expired or revoked): re-read it.
-        .onAppear { signedIn = oidc.isSignedIn }
+        .onAppear {
+            signedIn = oidc.isSignedIn
+            let cached = OidcAccountIdentityStore().load(for: settings)
+            identityLabel = cached?.email ?? cached?.subject
+        }
         .onReceive(NotificationCenter.default.publisher(for: .briefingSignInRequired)) { _ in
             signedIn = oidc.isSignedIn
+            let cached = OidcAccountIdentityStore().load(for: settings)
+            identityLabel = cached?.email ?? cached?.subject
         }
     }
 }

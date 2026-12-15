@@ -61,10 +61,16 @@ impl FlightDeckSession {
         now_ms: u64,
     ) -> Result<u32, FlightDeckError> {
         match kind.trim().to_ascii_lowercase().as_str() {
-            "metar" => self.airmass.ingest_awc_metars_json(bytes, now_utc_s, now_ms),
+            "metar" => self
+                .airmass
+                .ingest_awc_metars_json(bytes, now_utc_s, now_ms),
             "taf" => self.airmass.ingest_awc_tafs_json(bytes, now_utc_s, now_ms),
-            "sigmet" => self.airmass.ingest_awc_sigmets_json(bytes, now_utc_s, now_ms),
-            "airmet" => self.airmass.ingest_awc_airmets_json(bytes, now_utc_s, now_ms),
+            "sigmet" => self
+                .airmass
+                .ingest_awc_sigmets_json(bytes, now_utc_s, now_ms),
+            "airmet" => self
+                .airmass
+                .ingest_awc_airmets_json(bytes, now_utc_s, now_ms),
             other => Err(FlightDeckError::Airmass {
                 reason: format!("unsupported AWC kind '{other}'"),
             }),

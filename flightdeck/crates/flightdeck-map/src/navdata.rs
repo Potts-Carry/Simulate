@@ -301,7 +301,12 @@ impl NavdataStore {
         }
         let db = flightbag_airports::builtin();
         db.by_code(&code)
-            .or_else(|| (code.len() == 3).then(|| format!("K{code}")).as_deref().and_then(|k| db.by_code(k)))
+            .or_else(|| {
+                (code.len() == 3)
+                    .then(|| format!("K{code}"))
+                    .as_deref()
+                    .and_then(|k| db.by_code(k))
+            })
             .map(|(_, apt)| (apt.lat_deg, apt.lon_deg))
     }
 

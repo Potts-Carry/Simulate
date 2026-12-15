@@ -5,8 +5,8 @@ mod observations;
 mod parse;
 
 pub use airmass_awc::{
-    AwcAirmet, AwcCloudLayer, AwcHazardType, AwcMetar, AwcPirep, AwcSigmet, AwcTaf,
-    AwcTafForecast, AwcWindTemp, AwcWindTempLevel, parse_visib_m,
+    AwcAirmet, AwcCloudLayer, AwcHazardType, AwcMetar, AwcPirep, AwcSigmet, AwcTaf, AwcTafForecast,
+    AwcWindTemp, AwcWindTempLevel, parse_visib_m,
 };
 pub use observations::AwcMetarSimExt;
 pub use parse::{decode_wx_string, parse_fd_wind_group, parse_raw_metar};
