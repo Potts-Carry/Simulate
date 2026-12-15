@@ -20,12 +20,9 @@ use crate::mesh::{Inside, MeshBuilder, P38ControlJoint, P38MeshPrim};
 /// Radius of the rim's centreline: the rim's outside diameter scales to 0.38 m
 /// against the 3-1/8 in gauges.
 const RIM_RADIUS: f32 = 0.176;
-/// Where the arm meets the ring, clockwise from twelve as the pilot sees it,
-/// and half the opening there, rad: the ring is whole but for the arm's gap
-/// at its upper right.
-/// Radius of the ring's section: a thick moulded rim, about 38 mm across against
+/// Radius of the ring's section: a moulded rim, about 25 mm across against
 /// the hub's 60 mm in Z-4986.
-const RIM_TUBE_RADIUS: f32 = 0.019;
+const RIM_TUBE_RADIUS: f32 = 0.0125;
 /// Where the hands hold the ring, clockwise from twelve, each with moulded
 /// finger ridges on its inside.
 const GRIPS: [(f32, f32); 2] = [(1.75, 2.2), (4.1, 4.55)];
@@ -78,7 +75,7 @@ fn pivot() -> Vec3 {
 }
 
 /// The top of the column, straight above its foot's buttock line.
-fn column_top() -> Vec3 {
+pub(super) fn column_top() -> Vec3 {
     Vec3::new(pivot().x, hub().y, hub().z) + COLUMN_TOP_FROM_HUB
 }
 
@@ -149,6 +146,12 @@ fn column_prims(pitch: P38ControlJoint) -> Vec<P38MeshPrim> {
     vec![
         control(path, POLISHED, column, &[pitch]),
         control(
+            &format!("{path}/Ferrules"),
+            super::CADMIUM,
+            ferrules(),
+            &[pitch],
+        ),
+        control(
             &format!("{path}/LampHousing"),
             GRIP_BLACK,
             housing,
@@ -174,7 +177,8 @@ fn boot_folds(mesh: &mut MeshBuilder, pivot: Vec3) {
                 .map(|i| {
                     let a = std::f32::consts::TAU * i as f32 / SIDES as f32;
                     let r = radius + fold * (FOLDS * a + 1.3 * t).sin();
-                    pivot + Vec3::new(a.cos() * r, a.sin() * r, z)
+                    let axis = column_top() - pivot;
+                    pivot + axis * (z / axis.z) + Vec3::new(a.cos() * r, a.sin() * r, 0.0)
                 })
                 .collect()
         })
@@ -242,4 +246,50 @@ fn wheel_prims(both: [P38ControlJoint; 2]) -> Vec<P38MeshPrim> {
         control(&format!("{path}/Spokes"), GRIP_BLACK, spokes, &both),
         control(&format!("{path}/GripWear"), GRIP_WORN, grip_wear, &both),
     ]
+}
+
+/// Machined rings break the reflection across the hub and lamp end caps.
+/// The narrow band at the floor cinches the canvas around the sloping tube.
+fn ferrules() -> MeshBuilder {
+    let mut metal = MeshBuilder::new();
+    let boss = hub();
+    for (start, end, radius) in [
+        (0.009, 0.015, 0.033),
+        (0.016, 0.023, 0.025),
+        (0.023, 0.027, 0.018),
+    ] {
+        metal.tube(
+            boss - Vec3::Y * start,
+            boss - Vec3::Y * end,
+            radius,
+            radius - 0.001,
+            32,
+        );
+    }
+    for side in [-1.0, 1.0] {
+        let along = Vec3::X * side;
+        let edge = lamp_centre() + along * LAMP_HALF_LENGTH;
+        metal.tube(
+            edge - along * 0.005,
+            edge - along * 0.001,
+            LAMP_RADIUS + 0.0008,
+            LAMP_RADIUS + 0.0008,
+            32,
+        );
+        metal.tube(edge, edge + along * 0.003, 0.019, 0.018, 20);
+    }
+    let axis = column_top() - pivot();
+    let collar = pivot() + axis * (0.219 / axis.z);
+    metal.tube(
+        collar - Vec3::Z * 0.005,
+        collar + Vec3::Z * 0.002,
+        0.034,
+        0.033,
+        32,
+    );
+    for i in 0..7 {
+        let at = pivot() + axis * (0.40 + i as f32 * 0.078) - Vec3::Y * COLUMN_RADIUS;
+        metal.ellipsoid(at, Vec3::splat(0.0036), 10, 6);
+    }
+    metal
 }

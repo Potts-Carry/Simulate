@@ -383,3 +383,46 @@ fn the_glare_shield_follows_the_boards_crown() {
         .fold(f32::NEG_INFINITY, f32::max);
     assert!(fwd_height < d::CANOPY_SILL_ABOVE_FRL_IN, "{fwd_height}");
 }
+
+/// An unoccupied seat must still carry its headrest, belt anchors and rolled rim.
+/// Check the pan and raised sides relative to the pilot's seat datum.
+#[test]
+fn seat_pan_wraps_around_the_reference_point() {
+    let parts = prims();
+    let seat = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/BucketSeat"))
+        .unwrap();
+    let base = Vec3::from_array(p38g_cockpit_contract().seat_reference_point_m);
+    let offsets: Vec<_> = seat
+        .vertices
+        .iter()
+        .map(|v| Vec3::from(v.position) - base)
+        .collect();
+    for side in [-1.0, 1.0] {
+        assert!(
+            offsets
+                .iter()
+                .any(|p| side * p.x > 0.20 && p.y > 0.20 && p.z > 0.10)
+        );
+    }
+    assert!(
+        offsets
+            .iter()
+            .any(|p| p.x.abs() < 0.05 && p.y > 0.1 && p.z < 0.0)
+    );
+    assert!(offsets.iter().any(|p| p.y < -0.11 && p.z > 0.5));
+    for suffix in [
+        "/Headrest",
+        "/BucketSeat/RolledEdge",
+        "/BucketSeat/Hardware",
+        "/BucketSeat/Webbing",
+    ] {
+        let p = parts
+            .iter()
+            .find(|p| p.prim_path.ends_with(suffix))
+            .unwrap();
+        assert_eq!(p.role, P38PartRole::CabinInterior);
+        assert!(!p.indices.is_empty());
+    }
+}

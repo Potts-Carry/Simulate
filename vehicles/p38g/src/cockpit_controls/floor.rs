@@ -30,7 +30,7 @@ const HOSE_BLACK: crate::mesh::P38Material = crate::mesh::mat([0.04, 0.04, 0.04]
 /// Top of the pedestal the valves stand on, as Z-4972 shows them raised off
 /// the floor ahead of the seat and left of the column, with the fuel hoses
 /// curving away beneath.
-const PEDESTAL_TOP_Z: f32 = -0.08;
+const PEDESTAL_TOP_Z: f32 = -0.015;
 const SELECTOR_RADIUS: f32 = 0.048;
 
 pub(super) fn prims() -> Vec<P38MeshPrim> {
@@ -88,11 +88,11 @@ fn pedal(side: f32) -> Vec<P38MeshPrim> {
     // Rubber treads across both plates, scuffed lighter where the boot rests.
     let mut treads = MeshBuilder::new();
     for k in -1..=1 {
-        let at = centre - up * (0.035 + k as f32 * 0.025) - face * 0.007;
+        let at = centre - up * (0.035 + k as f32 * 0.025) + face * 0.007;
         treads.slab(at, Vec3::X * 0.046, up * 0.005, face * 0.002);
     }
     for k in 0..2 {
-        let at = toe + toe_up * (k as f32 * 0.03 - 0.015) - face * 0.007;
+        let at = toe + toe_up * (k as f32 * 0.03 - 0.015) + face * 0.007;
         treads.slab(at, Vec3::X * 0.046, toe_up * 0.005, face * 0.002);
     }
     let name = if side < 0.0 { "Left" } else { "Right" };
@@ -124,6 +124,7 @@ fn pedal(side: f32) -> Vec<P38MeshPrim> {
 fn fuel_selectors() -> Vec<P38MeshPrim> {
     let mut bodies = MeshBuilder::new();
     let mut pointers = MeshBuilder::new();
+    let mut marks = MeshBuilder::new();
     let floor = -0.22;
     bodies.cuboid(
         Vec3::new(-0.23, 0.74, floor),
@@ -144,6 +145,18 @@ fn fuel_selectors() -> Vec<P38MeshPrim> {
         );
     }
     for c in SELECTORS {
+        for i in 0..18 {
+            let a = std::f32::consts::TAU * i as f32 / 18.0;
+            let radial = Vec3::new(a.sin(), a.cos(), 0.0);
+            let at = c + radial * (SELECTOR_RADIUS - 0.007) + Vec3::Z * 0.0004;
+            marks.slab(
+                at,
+                radial * 0.0038,
+                radial.cross(Vec3::Z) * 0.0013,
+                Vec3::Z * 0.0003,
+            );
+        }
+        pointers.tube(c, c + Vec3::Z * 0.01, 0.015, 0.013, 16);
         bodies.tube(c - Vec3::Z * 0.02, c, SELECTOR_RADIUS, SELECTOR_RADIUS, 20);
         pointers.tube(
             c + Vec3::new(0.0, -0.038, 0.012),
@@ -155,6 +168,12 @@ fn fuel_selectors() -> Vec<P38MeshPrim> {
         pointers.ellipsoid(c + Vec3::Z * 0.012, Vec3::new(0.014, 0.014, 0.012), 10, 6);
     }
     vec![
+        fixed(
+            "/P38g/CockpitInterior/FuelSelectors/Scales",
+            P38PartRole::CabinInterior,
+            super::KNOB_IVORY,
+            marks,
+        ),
         fixed(
             "/P38g/CockpitInterior/FuelSelectors",
             P38PartRole::CabinInterior,

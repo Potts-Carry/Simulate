@@ -30,7 +30,7 @@ pub use column::p38g_uv_flood_lamp_m;
 /// Black phenolic or hard-rubber grips and small knobs.
 const GRIP_BLACK: P38Material = mat([0.042, 0.04, 0.038], 0.0, 0.45);
 /// The column, arm and hub boss: polished steel, as Z-4972's highlights show.
-const POLISHED: P38Material = mat([0.45, 0.45, 0.44], 1.0, 0.25);
+const POLISHED: P38Material = mat([0.118, 0.116, 0.109], 0.78, 0.29);
 /// Hard rubber worn brown-grey and polished where the hands grip.
 const GRIP_WORN: P38Material = mat([0.085, 0.075, 0.065], 0.0, 0.30);
 /// The throttles' light ball knobs; the photographs show them pale, read as ivory phenolic.
@@ -121,11 +121,8 @@ fn control(
     prim
 }
 
-/// Where the side and floor controls were laid out, before the cockpit's
-/// stations were drawn: the top of each console shelf at its middle, and the
-/// rudder pedals' faces on the floor. Each group keeps its own arrangement and
-/// moves as one onto the contract's station for it; where in that station the
-/// photographs put each control is not yet measured.
+/// Local datums for fitting the controls to the contract. The console group
+/// references its shelf centre and the pedals reference the floor at their faces.
 const LAID_OUT_CONSOLE_TOP: Vec3 = Vec3::new(0.42, 0.72, left_console::CONSOLE_TOP_Z);
 const LAID_OUT_PEDALS: Vec3 = Vec3::new(0.0, 1.10, -0.22);
 /// The pedals' faces stand this far aft of their pivots' station.

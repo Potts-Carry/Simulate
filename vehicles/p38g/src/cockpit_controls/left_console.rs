@@ -24,19 +24,19 @@ const SMALL_LEVER_PER_UNIT: f32 = -0.70;
 /// The six levers inboard to outboard: throttles (the biggest and innermost knobs,
 /// light balls), then propeller rpm, then mixture, with small dark knobs; each pair
 /// left engine outboard of right.
-const LEVERS: [(&str, f32, f32); 6] = [
-    ("throttle_right", -0.300, THROTTLE_PER_UNIT),
-    ("throttle_left", -0.319, THROTTLE_PER_UNIT),
-    ("propeller_right", -0.343, SMALL_LEVER_PER_UNIT),
-    ("propeller_left", -0.358, SMALL_LEVER_PER_UNIT),
-    ("mixture_right", -0.381, SMALL_LEVER_PER_UNIT),
-    ("mixture_left", -0.396, SMALL_LEVER_PER_UNIT),
+const LEVERS: [(&str, f32, f32, f32); 6] = [
+    ("throttle_right", -0.345, -0.315, THROTTLE_PER_UNIT),
+    ("throttle_left", -0.364, -0.359, THROTTLE_PER_UNIT),
+    ("propeller_right", -0.383, -0.394, SMALL_LEVER_PER_UNIT),
+    ("propeller_left", -0.402, -0.420, SMALL_LEVER_PER_UNIT),
+    ("mixture_right", -0.421, -0.446, SMALL_LEVER_PER_UNIT),
+    ("mixture_left", -0.440, -0.472, SMALL_LEVER_PER_UNIT),
 ];
 
 /// Centre and radius of the elevator tab wheel, standing fore and aft against the
 /// console's inboard face (01-75FF-1 figure 4 item 35; P-38G photograph from the
 /// right wing).
-const TAB_WHEEL_CENTRE: Vec3 = Vec3::new(-0.282, 0.50, 0.085);
+const TAB_WHEEL_CENTRE: Vec3 = Vec3::new(-0.321, 0.50, 0.085);
 const TAB_WHEEL_RADIUS: f32 = 0.072;
 /// Tab wheel turn per unit of the elevator trim command, rad. JSBSim's positive
 /// pitch trim is nose down, which rolls the wheel's top forward (negative about
@@ -59,21 +59,29 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
 fn quadrant() -> Vec<P38MeshPrim> {
     let mut housing = MeshBuilder::new();
     housing.cuboid(
-        Vec3::new(-0.415, QUADRANT_PIVOT_Y - 0.11, CONSOLE_TOP_Z),
-        Vec3::new(-0.290, QUADRANT_PIVOT_Y + 0.11, CONSOLE_TOP_Z + 0.05),
+        Vec3::new(-0.458, QUADRANT_PIVOT_Y - 0.11, CONSOLE_TOP_Z),
+        Vec3::new(-0.33, QUADRANT_PIVOT_Y + 0.11, CONSOLE_TOP_Z + 0.05),
     );
     // Friction and vernier knobs on the housing's outboard side (figure 4 items 18, 19).
     let mut knobs = MeshBuilder::new();
     for y in [QUADRANT_PIVOT_Y - 0.07, QUADRANT_PIVOT_Y + 0.06] {
         knobs.tube(
-            Vec3::new(-0.415, y, CONSOLE_TOP_Z + 0.03),
-            Vec3::new(-0.43, y, CONSOLE_TOP_Z + 0.03),
+            Vec3::new(-0.458, y, CONSOLE_TOP_Z + 0.03),
+            Vec3::new(-0.47, y, CONSOLE_TOP_Z + 0.03),
             0.011,
             0.011,
             10,
         );
     }
+    let mut guides = MeshBuilder::new();
+    guide_plates(&mut guides, &mut knobs);
     let mut prims = vec![
+        fixed(
+            "/P38g/CockpitInterior/EngineQuadrant/Guides",
+            P38PartRole::CabinInterior,
+            CADMIUM,
+            guides,
+        ),
         fixed(
             "/P38g/CockpitInterior/EngineQuadrant",
             P38PartRole::CabinInterior,
@@ -87,12 +95,14 @@ fn quadrant() -> Vec<P38MeshPrim> {
             knobs,
         ),
     ];
-    for (channel, x, per_unit) in LEVERS {
+    for (channel, x, tip_x, per_unit) in LEVERS {
         let pivot = Vec3::new(x, QUADRANT_PIVOT_Y, QUADRANT_PIVOT_Z);
         let joint = [turn(channel, pivot, Vec3::X, per_unit, 0.5)];
-        let tip = pivot + Vec3::new(0.0, 0.0, LEVER_LENGTH);
+        // The handles splay above the slots so the pairs clear one another at equal settings.
+        let bend = pivot + Vec3::Z * 0.082;
+        let tip = pivot + Vec3::new(tip_x - x, 0.0, LEVER_LENGTH);
         let mut arm = MeshBuilder::new();
-        arm.tube(pivot, tip, 0.0045, 0.0045, 8);
+        super::polyline(&mut arm, &[pivot, bend, tip], 0.0042, 10);
         let throttle = channel.starts_with("throttle");
         let (radius, material) = if throttle {
             (0.019, KNOB_IVORY)
@@ -103,18 +113,66 @@ fn quadrant() -> Vec<P38MeshPrim> {
         knob.ellipsoid(
             tip + Vec3::new(0.0, 0.0, radius * 0.7),
             Vec3::splat(radius),
+            24,
             14,
-            8,
         );
         let path = format!("/P38g/CockpitInterior/EngineQuadrant/{channel}");
         // Hands rub the paint off the lever just under the knob.
         let mut wear = MeshBuilder::new();
-        wear.tube(tip - Vec3::new(0.0, 0.0, 0.025), tip, 0.0048, 0.0048, 8);
+        wear.tube(tip.lerp(bend, 0.48), tip, 0.0048, 0.0048, 8);
         prims.push(control(&path, ENAMEL_BLACK, arm, &joint));
         prims.push(control(&format!("{path}/Knob"), material, knob, &joint));
         prims.push(control(&format!("{path}/Wear"), WORN_STEEL, wear, &joint));
     }
     prims
+}
+
+/// Narrow dividers and the large inboard friction disc visible from the right wing.
+fn guide_plates(guides: &mut MeshBuilder, enamel: &mut MeshBuilder) {
+    let origin = Vec3::new(-0.3355, QUADRANT_PIVOT_Y, QUADRANT_PIVOT_Z);
+    for slot in 0..7 {
+        let centre = origin - Vec3::X * (slot as f32 * 0.019);
+        let at = |i: f32| {
+            let a = (i - 12.0) * 0.051;
+            Vec3::new(0.0, a.sin(), a.cos())
+        };
+        for i in 0..24 {
+            let a = at(i as f32);
+            let b = at(i as f32 + 1.0);
+            let radial = (a + b) * 0.5;
+            let tangent = (b - a) * 0.5;
+            guides.slab(
+                centre + radial * 0.072,
+                Vec3::X * 0.002,
+                tangent * 0.075,
+                radial * 0.003,
+            );
+            enamel.slab(
+                centre + radial * 0.048,
+                Vec3::X * 0.0025,
+                tangent * 0.069,
+                radial * 0.021,
+            );
+        }
+    }
+    let centre = origin + Vec3::new(0.0055, 0.0, 0.014);
+    guides.tube(centre, centre + Vec3::X * 0.006, 0.032, 0.032, 32);
+    enamel.tube(
+        centre + Vec3::X * 0.006,
+        centre + Vec3::X * 0.023,
+        0.026,
+        0.024,
+        28,
+    );
+    for i in 0..24 {
+        let a = TAU * i as f32 / 24.0;
+        let point = centre + Vec3::new(0.007, 0.025 * a.sin(), 0.025 * a.cos());
+        enamel.tube(point, point + Vec3::X * 0.015, 0.0017, 0.0012, 6);
+    }
+    for offset in [-0.089, 0.089] {
+        let base = centre + Vec3::Y * offset;
+        guides.tube(base, base + Vec3::X * 0.004, 0.005, 0.005, 10);
+    }
 }
 
 fn tab_wheel() -> Vec<P38MeshPrim> {
@@ -132,8 +190,8 @@ fn tab_wheel() -> Vec<P38MeshPrim> {
         .map(|i| at(i as f32 / 24.0 * TAU, TAB_WHEEL_RADIUS))
         .collect();
     sweep(&mut rim, &ring, 0.0065, Vec3::X, 10);
-    for spoke in 0..5 {
-        let angle = spoke as f32 / 5.0 * TAU;
+    for spoke in 0..3 {
+        let angle = spoke as f32 / 3.0 * TAU;
         rim.tube(
             at(angle, 0.015),
             at(angle, TAB_WHEEL_RADIUS),
@@ -142,6 +200,9 @@ fn tab_wheel() -> Vec<P38MeshPrim> {
             6,
         );
     }
+    let handle = at(0.0, TAB_WHEEL_RADIUS);
+    rim.tube(handle, handle + Vec3::X * 0.025, 0.006, 0.009, 12);
+    rim.ellipsoid(handle + Vec3::X * 0.025, Vec3::splat(0.009), 12, 8);
     let mut hub = MeshBuilder::new();
     hub.tube(
         TAB_WHEEL_CENTRE - Vec3::new(0.012, 0.0, 0.0),

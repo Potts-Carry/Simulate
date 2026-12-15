@@ -1,7 +1,10 @@
-//! Cockpit interior stand-in geometry bound to the station contract in
+//! Cockpit interior geometry bound to the station contract in
 //! [`crate::cockpit_reservation`]: the tub (floor and side walls inside the skin), the
 //! glare shield, gunsight and radio boxes, the seat-back armour, the seat and the pilot
 //! figure.
+
+mod seat;
+mod sidewalls;
 
 use glam::Vec3;
 
@@ -16,8 +19,7 @@ use crate::gondola::{gondola_half_width_at, gondola_section};
 use crate::instrument_panel::instrument_panel_prims;
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fixed};
 use crate::stations::{
-    CHROME_OLEO, COCKPIT_GREEN, GUNMETAL, INSIGNIA_RED, LIFE_VEST, PANEL_BLACK, PILOT_HELMET,
-    PILOT_SUIT,
+    COCKPIT_GREEN, GUNMETAL, INSIGNIA_RED, LIFE_VEST, PANEL_BLACK, PILOT_HELMET, PILOT_SUIT,
 };
 
 /// Board outline points at least this far above the board's centre carry the glare
@@ -127,15 +129,11 @@ fn build_cockpit_tub(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorCon
         sill,
         Vec3::Y,
     );
-    // Side console shelves
-    for console in [
-        contract.left_throttle_quadrant,
-        contract.right_flap_cooling_console,
-    ] {
-        let top = Vec3::from_array(console.center_m);
-        let half = Vec3::new(0.5 * console.width_m, 0.5 * console.height_m, 0.0);
-        tub.cuboid(top - half - Vec3::new(0.0, 0.0, 0.06), top + half);
-    }
+    // The flap gate mounts directly on the starboard wall.
+    let console = contract.left_throttle_quadrant;
+    let top = Vec3::from_array(console.center_m);
+    let half = Vec3::new(0.5 * console.width_m, 0.5 * console.height_m, 0.0);
+    tub.cuboid(top - half - Vec3::new(0.0, 0.0, 0.06), top + half);
     let mut tub = fixed(
         "/P38g/CockpitInterior/TubAndBulkheads",
         P38PartRole::CabinInterior,
@@ -235,34 +233,9 @@ fn build_armour_and_switches(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInt
 /// Metal bucket seat on the seat reference point, and the pilot figure with the eyes on
 /// the design eyepoint.
 fn build_seat_and_pilot_bust(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorContract) {
-    let srp = Vec3::from_array(contract.seat_reference_point_m);
+    prims.extend(seat::bucket(contract));
+    prims.extend(sidewalls::prims());
     let eye = Vec3::from_array(contract.design_eyepoint_m);
-    let lean = contract.seat_back_recline_deg.to_radians().tan();
-    let mut seat = MeshBuilder::new();
-    seat.cuboid(
-        srp + Vec3::new(-0.22, 0.0, -0.06),
-        srp + Vec3::new(0.22, 0.42, 0.0),
-    );
-    let back: Vec<Vec<Vec3>> = [0.0_f32, 0.55]
-        .into_iter()
-        .map(|up| {
-            let y = srp.y - up * lean;
-            vec![
-                Vec3::new(-0.22, y, srp.z + up),
-                Vec3::new(0.22, y, srp.z + up),
-            ]
-        })
-        .collect();
-    seat.loft_open(&back, Inside::Point(srp - Vec3::new(0.0, 2.0, 0.0)));
-    let mut seat = fixed(
-        "/P38g/CockpitInterior/BucketSeat",
-        P38PartRole::CabinInterior,
-        CHROME_OLEO,
-        seat,
-    );
-    seat.double_sided = true;
-    prims.push(seat);
-
     let mut pilot = MeshBuilder::new();
     pilot.ellipsoid(
         eye + Vec3::new(0.0, -0.06, -0.46),
@@ -284,12 +257,6 @@ fn build_seat_and_pilot_bust(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInt
         Vec3::new(0.098, 0.109, 0.115),
         28,
         16,
-    );
-    // Headrest pad on the armour plate
-    let armour_y = contract.seat_armour_y_m;
-    head.cuboid(
-        Vec3::new(-0.10, armour_y, eye.z - 0.12),
-        Vec3::new(0.10, armour_y + 0.075, eye.z + 0.04),
     );
     prims.push(fixed(
         "/P38g/CockpitInterior/PilotHelmet",

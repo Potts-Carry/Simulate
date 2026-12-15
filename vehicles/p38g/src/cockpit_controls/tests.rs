@@ -104,3 +104,54 @@ fn the_wheel_clears_the_panel_and_the_pilot_at_full_travel() {
         }
     }
 }
+
+/// Rotation about X preserves the lateral envelope throughout both engines' travel.
+#[test]
+fn all_six_knobs_have_independent_clearance() {
+    let mut spans: Vec<_> = cockpit_control_prims()
+        .into_iter()
+        .filter(|p| p.prim_path.contains("/EngineQuadrant/") && p.prim_path.ends_with("/Knob"))
+        .map(|p| {
+            let joint = p.control_joints[0];
+            let frame = p.rest_to_aircraft.as_mat4();
+            assert_eq!(
+                frame.transform_vector3(Vec3::from_array(joint.axis)),
+                Vec3::X
+            );
+            p.vertices
+                .iter()
+                .map(|v| frame.transform_point3(Vec3::from_array(v.position)).x)
+                .fold((f32::MAX, f32::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)))
+        })
+        .collect();
+    assert_eq!(spans.len(), 6);
+    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for pair in spans.windows(2) {
+        assert!(pair[0].1 + 0.001 < pair[1].0, "{pair:?}");
+    }
+}
+
+#[test]
+fn canvas_collar_surrounds_the_inclined_column() {
+    let parts = cockpit_control_prims();
+    let boot = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/ControlColumn/Boot"))
+        .unwrap();
+    let column = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/ControlColumn"))
+        .unwrap();
+    assert_eq!(boot.control_joints, column.control_joints);
+    let base = Vec3::from_array(column.control_joints[0].origin_m);
+    let end = super::column::column_top();
+    let z = boot
+        .vertices
+        .iter()
+        .map(|v| v.position[2])
+        .fold(f32::MIN, f32::max);
+    let axis = base.lerp(end, (z - base.z) / (end.z - base.z));
+    for v in boot.vertices.iter().filter(|v| v.position[2] > z - 0.001) {
+        assert!((0.03..0.032).contains(&Vec3::from_array(v.position).distance(axis)));
+    }
+}
