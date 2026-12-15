@@ -86,7 +86,7 @@ fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) 
     let moisture = 2.2 * (cluster.g - 0.48) + 1.2 * (billow.b - 0.48);
     let local_h = column_height(h, moisture);
     let deck_bias = (cover - 0.5) * 0.76 - 0.145 + 0.20 * smoothstep(0.61, 1.0, cover);
-    let cumulus = coverage_bias(cover, vec4<f32>(-0.175, 0.235, 0.09, 0.15));
+    let cumulus = coverage_bias(cover, vec4<f32>(-0.166, 0.224, 0.085, 0.105));
     let bias = select(deck_bias, cumulus, layer.w == 1.0);
     if (flat) {
         // Stable layers grow laterally. Keep coherent openings in a broken
@@ -99,7 +99,7 @@ fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) 
         return vec2<f32>(humidity + bias - foot - cap, head);
     }
     let cap = 0.54 * pow(max(local_h - 0.29, 0.0), 2.1);
-    let foot = 0.36 * (1.0 - smoothstep(-0.025, 0.135, local_h));
+    let foot = 0.57 * (1.0 - smoothstep(-0.005, 0.115, local_h));
     let profile = cap + foot + 0.24 * smoothstep(0.88, 1.02, local_h);
     return vec2<f32>(group + growth + bias - profile, local_h);
 }
@@ -108,7 +108,7 @@ fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) 
 // Integrating over unresolved tufts broadens both profiles.
 fn density_band(width: f32, convective: bool) -> vec2<f32> {
     let spread = 0.048 * smoothstep(8.0, 104.0, width);
-    let band = select(vec2<f32>(0.004, 0.182), vec2<f32>(0.024, 0.099), convective);
+    let band = select(vec2<f32>(0.004, 0.182), vec2<f32>(0.032, 0.092), convective);
     return band + vec2<f32>(-spread, spread);
 }
 
@@ -119,6 +119,12 @@ fn refinement_support(shape: f32, boundary: f32, margin: f32) -> f32 {
 
 fn condensate(h: f32) -> f32 {
     return mix(0.16, 1.0, smoothstep(0.0, 0.88, h));
+}
+
+// Detached filaments mix with drier air at the edge of a rising
+// parcel. Bound their liquid water by the resolved, uneroded mass.
+fn mixing_fraction(shape: f32, kind: f32) -> f32 {
+    return select(1.0, 0.095 + 0.905 * smoothstep(-0.027, 0.10, shape), kind > 0.5);
 }
 
 // Peak extinction is a mass property. Only multiply it by the local
@@ -141,6 +147,13 @@ fn undo_rotation(offset: vec2<f32>, angle: f32) -> vec2<f32> {
     return offset * cos(angle) + vec2<f32>(offset.y, -offset.x) * sin(angle);
 }
 
+const ICE_EXTINCTION: f32 = 0.00031;
+
+// Extinction per metre decreases as the rising core glaciates.
+fn eyewall_extinction(h: f32) -> f32 {
+    return mix(0.013, 0.0056, smoothstep(0.45, 0.86, h));
+}
+
 // The warm boundary layer circulates with the centre below the subsidence
 // inversion. A shallow cap follows local updrafts, leaving blue gaps and
 // lower tops in dry pockets.
@@ -157,37 +170,55 @@ fn eye_cloud_sample(p: vec3<f32>, z: f32, width: f32, pad: f32) -> vec3<f32> {
     let spin = u_atmo.field.vortex.z * u_atmo.field.cyclone_flow.w / eye.z;
     let q = vec3<f32>(undo_rotation(offset, spin * u_atmo.observer_and_time.z), (z - low.y) * 0.84);
     let pocket = cloud_noise(vec3<f32>(q.xy, q.z * 0.25) / 16384.0);
-    let cluster = q + (pocket.gba - vec3<f32>(0.48)) * 750.0;
-    let cells = cloud_noise(cluster / 7680.0);
-    let moisture = dot(pocket.rgb - vec3<f32>(0.35, 0.48, 0.48), vec3<f32>(0.44, 0.35, 0.20));
-    let loft = dot(cells - vec4<f32>(0.35, 0.48, 0.48, 0.48), vec4<f32>(0.19, 0.35, 0.24, 0.15));
-    let tuft = cloud_noise((cluster + cells.gba * 245.0) / 2048.0);
-    let fine = dot(tuft.gba - vec3<f32>(0.48), vec3<f32>(0.185, 0.113, 0.066));
-    let boil = loft + fine * (1.0 - smoothstep(40.0, 132.0, width));
-    let cap = 0.69 + 0.73 * moisture + 0.73 * boil;
-    let top = smoothstep(cap - 0.25, cap + 0.12, h);
-    let foot = 1.0 - smoothstep(-0.04, 0.22, h);
-    let bias = coverage_bias(cover, vec4<f32>(0.028, 0.167, 0.044, 0.146));
-    let mixed = bias + 0.88 * moisture + 0.63 * boil;
-    let deck = vec2<f32>(mixed - 0.55 * top - 0.47 * foot, h);
-    let band = density_band(width, true);
+    // The mixing layer is shallow under the subsidence inversion.
+    // Moisture varies on a large horizontal scale. Vertical overturning
+    // in the last few hundred metres breaks up the cap at smaller scales.
+    let column = vec3<f32>(q.xy, q.z * 0.36);
+    let cluster = column + (pocket.gba - vec3<f32>(0.48)) * 790.0;
+    let cells = cloud_noise(cluster / 6010.0);
+    let moisture = dot(pocket.rgb - vec3<f32>(0.35, 0.48, 0.48), vec3<f32>(0.43, 0.25, 0.16));
+    let loft = dot(cells - vec4<f32>(0.35, 0.48, 0.48, 0.48), vec4<f32>(0.23, 0.31, 0.22, 0.13));
+    let buoyancy = 0.83 * moisture + 0.59 * loft;
+    let cap = 0.53 + 0.33 * smoothstep(-0.25, 0.35, buoyancy) + 0.17 * loft;
+    let top = smoothstep(cap - 0.22, cap + 0.24, h);
+    let foot = 1.0 - smoothstep(-0.04, 0.24, h);
+    let bias = coverage_bias(cover, vec4<f32>(0.003, 0.160, 0.033, 0.150));
+    var mixed = bias + buoyancy;
+    if (width < 168.0) {
+        let eddy = q + (cells.bag - vec3<f32>(0.48)) * 210.0;
+        let tuft = cloud_noise(eddy.yzx / 1740.0);
+        let fine = dot(tuft - vec4<f32>(0.35, 0.48, 0.48, 0.48), vec4<f32>(0.31, 0.295, 0.173, 0.105));
+        mixed += 0.59 * fine * (1.0 - smoothstep(51.0, 168.0, width));
+        if (width < 44.0) {
+            let fray = cloud_noise((q.zxy + tuft.bga * 88.0) / 476.0);
+            let folds = dot(fray - vec4<f32>(0.35, 0.48, 0.48, 0.48), vec4<f32>(0.16, 0.183, 0.118, 0.065));
+            mixed += 0.59 * folds * (1.0 - smoothstep(9.0, 44.0, width));
+        }
+    }
+    let deck = vec2<f32>(mixed - 0.74 * top - 0.46 * foot, h);
+    let band = density_band(width, true) + vec2<f32>(-0.008, 0.055);
     let sigma = deck_extinction(low.w, h, deck, band) * smoothstep(0.0, 0.22, cover);
     let support = refinement_support(deck.x, band.x, pad);
     return vec3<f32>(sigma, h, support);
 }
 
-// Rotating eyewall tilted outwards with height. A double spiral winds in
-// toward the moving centre, breaking into individual cells in the outer bands.
-fn cyclone_shape(p: vec3<f32>, height: f32) -> vec2<f32> {
+// Fixed storm coordinates shared by deep cells and the upper ice shield.
+struct CycloneAir {
+    q: vec3<f32>,
+    humidity: vec4<f32>,
+    cells: vec4<f32>,
+    billows: vec4<f32>,
+    theta: f32,
+    spiral: f32,
+    moisture: f32,
+    shear: f32,
+    humid: f32,
+    warp: f32,
+};
+
+fn cyclone_air(offset: vec2<f32>, x: f32, h: f32, height: f32) -> CycloneAir {
     let eye = u_atmo.field.cyclone;
     let storm = u_atmo.field.vortex;
-    let offset = p.xy - eye.xy;
-    let r = length(offset);
-    let h = (height - storm.w) / max(storm.x - storm.w, 1.0);
-    let x = r / eye.z;
-    if (h < 0.0 || h > 1.0 || x < CLEAR_EYE || r > eye.w) {
-        return vec2<f32>(-1.0, 0.0);
-    }
     let peak_spin = storm.z * u_atmo.field.cyclone_flow.w / eye.z;
     let pattern_spin = 0.18 * peak_spin;
     // The spiral is a long-lived pattern. Individual towers travel
@@ -195,7 +226,7 @@ fn cyclone_shape(p: vec3<f32>, height: f32) -> vec2<f32> {
     // the local angular velocity would wind it ever tighter with time.
     // The upper wall shears rapidly. Ease the turn near the tops of
     // the outer bands or the sloping columns draw long concentric arcs.
-    let wall_turn = h * (0.30 + 0.27 * h * h);
+    let wall_turn = h * (0.20 + 0.22 * h * h);
     let band_turn = 0.22 + 0.32 * h * (2.0 - h);
     let tilt = mix(wall_turn, band_turn, smoothstep(1.20, 2.50, x));
     let angle = pattern_spin * u_atmo.observer_and_time.z + storm.z * tilt;
@@ -214,14 +245,41 @@ fn cyclone_shape(p: vec3<f32>, height: f32) -> vec2<f32> {
     let weight = smoothstep(0.0, 0.5, abs(age.x));
     let offset_n = 1950.0 * humidity.gba;
     let n = mix(cloud_noise((a + offset_n) / 20480.0), cloud_noise((b + offset_n) / 20480.0), weight);
-    let offset_b = 540.0 * n.gba;
-    let billows = mix(cloud_noise((a + offset_b) / 4096.0), cloud_noise((b + offset_b) / 4096.0), weight);
+    let offset_b = 700.0 * n.gba + 470.0 * humidity.gba;
+    let aspect = vec3<f32>(0.96, 0.96, 1.62);
+    let billows = mix(cloud_noise((aspect * a + offset_b) / 5160.0),
+        cloud_noise((aspect * b + offset_b) / 5160.0), weight);
     // Keep angular harmonics integral across the atan2 branch cut.
     let theta = (atan2(offset.y, offset.x) - angle) * storm.z;
     let spiral = theta + 3.4 * log(max(0.5, x));
     let shear = sin(theta + 0.55) + 0.41 * cos(2.0 * theta + 1.45);
     let humid = moisture + 0.13 * shear;
     let warp = (n.r - 0.32) * 1.39 + 1.26 * moisture;
+    return CycloneAir(q, humidity, n, billows, theta, spiral, moisture, shear, humid, warp);
+}
+
+// Rotating eyewall tilted outwards with height. A double spiral winds in
+// toward the moving centre, breaking into individual cells in the outer bands.
+fn cyclone_shape(p: vec3<f32>, height: f32) -> vec3<f32> {
+    let eye = u_atmo.field.cyclone;
+    let storm = u_atmo.field.vortex;
+    let offset = p.xy - eye.xy;
+    let r = length(offset);
+    let h = (height - storm.w) / max(storm.x - storm.w, 1.0);
+    let x = r / eye.z;
+    if (h < 0.0 || h > 1.0 || x < CLEAR_EYE || r > eye.w) {
+        return vec3<f32>(-1.0, 0.0, 0.0);
+    }
+    let air = cyclone_air(offset, x, h, height);
+    let n = air.cells;
+    let humidity = air.humidity;
+    let billows = air.billows;
+    let theta = air.theta;
+    let spiral = air.spiral;
+    let moisture = air.moisture;
+    let shear = air.shear;
+    let humid = air.humid;
+    let warp = air.warp;
     let phase = spiral + 0.23 * sin(theta - 0.5) + warp;
     let primary = smoothstep(-0.23, 0.96, sin(phase));
     let secondary = smoothstep(0.08, 0.93, -sin(phase + 0.72 * sin(spiral)));
@@ -232,14 +290,18 @@ fn cyclone_shape(p: vec3<f32>, height: f32) -> vec2<f32> {
     let cloud_top = smoothstep(0.42, 0.88, h);
     let burst = smoothstep(-0.20, 0.23, humid + 0.14 * sin(3.0 * theta + 0.61 * shear));
     let activity = mix(1.0, burst, 1.0 - smoothstep(1.12, 1.58, x));
-    let plume = smoothstep(0.15, 0.80, n.g + 0.33 * n.b - 0.13);
+    let plume = smoothstep(0.11, 0.81, n.g + 0.25 * n.b - 0.12);
     let turrets = (0.5 - plume) * 0.24 + (0.47 - billows.g) * 0.095 + 0.043 * sin(5.0 * spiral);
-    let rim = 0.664 + 0.245 * h * h + 0.257 * h - 0.13 * humid
-        + mix(1.0, 0.22, cloud_top) * turrets * mix(0.40, 1.12, activity);
+    let bend = (0.045 * sin(theta - 0.6) + 0.028 * sin(2.0 * theta + 0.4)
+        + 0.26 * (humidity.b - 0.48)) * (0.48 + 0.52 * h);
+    let rim = 0.627 + 0.20 * h * h + 0.318 * h - 0.16 * humid + bend
+        + mix(0.75, 0.12, cloud_top) * turrets * mix(0.19, 1.05, activity);
     let wall_width = 0.5 * humid + 0.23 * primary + 0.094 * sin(3.0 * spiral + warp);
     let wall = smoothstep(rim - 0.12, rim + 0.10, x) * (1.0 - smoothstep(1.15, 1.87, x - wall_width));
     let radius = r / eye.w;
-    let outer = smoothstep(1.0, 1.59, x) * (1.0 - smoothstep(0.43, 1.02, radius));
+    let reach = clamp(0.734 + 0.155 * sin(phase) + 0.35 * moisture + 0.12 * shear, 0.51, 1.06);
+    let outer = smoothstep(1.0, 1.59, x)
+        * (1.0 - smoothstep(reach - 0.30, min(reach + 0.18, 1.0), radius));
     // Strong ascent in the eyewall and at the heads of feeder bands.
     // Leave dry slots under the spreading upper outflow.
     let lift = max(wall, bands * (1.0 - 0.56 * radius));
@@ -250,27 +312,54 @@ fn cyclone_shape(p: vec3<f32>, height: f32) -> vec2<f32> {
     let profile = smoothstep(0.0, 0.045, local_h) * cap;
     let cores = (0.65 + 0.21 * humid) * wall + outer * (0.62 * bands + 0.61 * moisture + 0.08 * shear);
     let texture_term = dot(n.rgb - vec3<f32>(0.32, 0.46, 0.46), vec3<f32>(0.24, 0.23, 0.13))
-        + 0.24 * (billows.g - 0.47) + 0.14 * (billows.b - 0.47);
+        + 0.177 * (billows.g - 0.47) + 0.08 * (billows.b - 0.47);
     let boundary = 0.65 * (1.0 - smoothstep(rim - 0.17, rim, x))
         + 0.38 * smoothstep(0.81, 1.0, radius) + 0.36 * smoothstep(0.94, 1.0, local_h)
         + 0.26 * (1.0 - bands) * (1.0 - wall);
-    var shape = cores * profile + texture_term * mix(0.48, 1.0, activity) - 0.27 - boundary
+    let shape = cores * profile + texture_term * mix(0.48, 1.0, activity) - 0.27 - boundary
         - 0.62 * (1.0 - smoothstep(CLEAR_EYE, 0.62, x));
-    if (h <= 0.5 || (h <= 0.61 && x >= 2.30)) { return vec2<f32>(shape, h); }
+    if (h <= 0.5 || (h <= 0.61 && x >= 2.30)) { return vec3<f32>(shape, h, 0.0); }
+    return cyclone_outflow(air, x, h, radius, activity, bend, texture_term, shape);
+}
+
+// Return the dense boundary, fractional height and diffuse ice mass.
+// A thin plume can extend beyond the strongly scattering inner wall.
+fn cyclone_outflow(air: CycloneAir, x: f32, h: f32, radius: f32, activity: f32,
+                   bend: f32, texture_term: f32, core: f32) -> vec3<f32> {
+    let storm = u_atmo.field.vortex;
+    let q = air.q;
+    let humidity = air.humidity;
+    let n = air.cells;
+    let theta = air.theta;
+    let humid = air.humid;
+    let shear = air.shear;
+    let moisture = air.moisture;
+    let billows = air.billows;
+    var shape = core;
     // Stretch the ice along the outflow. Both the inner veil and the
     // feeder bands follow this sheared, continuous Cartesian field.
+    var crystal = 0.0;
     let jet = undo_rotation(q.xy, storm.z * log(x));
     let streak = cloud_noise(vec3<f32>(jet / 24600.0, 0.40 * h) + humidity.gba * 0.14);
     if (x > 1.05 && h > 0.61) {
-        let arm = theta + 2.67 * log(x) + 0.23 + 0.74 * moisture + 0.38 * sin(spiral + 1.3);
-        let level = 0.95 - 0.19 * radius + 0.15 * humid + 0.073 * (streak.r - 0.39);
+        let arm = theta + 2.67 * log(x) + 0.23 + 0.74 * moisture + 0.38 * sin(air.spiral + 1.3);
+        let level = min(0.974, 0.95 - 0.19 * radius + 0.15 * humid + 0.073 * (streak.r - 0.39));
         let veil = smoothstep(0.61, 0.71, h) * (1.0 - smoothstep(level - 0.08, level + 0.07, h));
         // The dense ice shield reaches farther above moist feeder bands.
         let inflow_moisture = smoothstep(-0.12, 0.32, humid + 0.40 * sin(arm));
         let apron = (1.0 - smoothstep(0.42 + 0.25 * inflow_moisture, 1.01, radius)) * smoothstep(1.05, 1.56, x);
         let inner = 1.0 - smoothstep(1.44, 2.85, x - 0.31 * humid);
-        let wisps = 0.16 + 0.17 * sin(arm) + 0.39 * streak.r + 0.25 * streak.g
-            + 0.58 * inner + 0.32 * humid + 0.09 * sin(4.0 * arm + warp) + 0.12 * shear;
+        let wisps = 0.09 + 0.22 * sin(arm) + 0.32 * streak.r + 0.26 * streak.g
+            + 0.625 * inner + 0.410 * humid + 0.075 * sin(4.0 * arm + air.warp) + 0.11 * shear;
+        // Ice above the rainbands fans out into a thin, uneven shield.
+        let flow = undo_rotation(q.xy, -storm.z * 0.86 * log(x)) * (0.34 + 0.95 / x);
+        let outrush = cloud_noise(vec3<f32>(flow / 12600.0, h) + 0.26 * humidity.gba);
+        let strands = 0.39 * outrush.g + 0.35 * outrush.b + 0.28 * outrush.a + 0.34 * humidity.r;
+        let vapour = 0.24 * inner + 0.19 * sin(arm) - 0.14 * sin(theta - 0.54)
+            + 0.36 * moisture + strands;
+        let high_ice = smoothstep(0.62, 0.74, h) * (1.0 - smoothstep(level - 0.016, min(level + 0.076, 1.0), h));
+        let fade = (1.0 - smoothstep(0.41 + 0.19 * humid, 1.0, radius)) * smoothstep(1.07, 1.45, x);
+        crystal = 1.67 * high_ice * fade * smoothstep(0.53, 0.964, vapour);
         shape = max(shape, veil * apron * wisps + texture_term * 0.18 + 0.08 * humid - 0.42);
     }
     // Shield the upper wall with a smoother layer of ice, allowing
@@ -278,18 +367,32 @@ fn cyclone_shape(p: vec3<f32>, height: f32) -> vec2<f32> {
     if (x < 2.30) {
         let granular = mix(0.33, 1.0, activity) * smoothstep(0.68, 0.92, h);
         let fringe = smoothstep(1.19, 1.95, x - 0.20 * humid - 0.16 * (streak.g - 0.48));
-        let shelf = 0.936 - 0.12 * abs(1.27 - x) + 0.11 * humid
-            + 0.14 * (humidity.g - 0.48) + 0.065 * (streak.b - 0.48);
-        let y = x - 0.65 * h + 0.03 * sin(3.0 * theta) + 0.11 * moisture + 0.076 * (humidity.b - 0.48);
-        let radial = smoothstep(0.36, 0.535, y + 0.039 * (streak.g - 0.48));
-        let head = 1.0 - smoothstep(shelf - 0.082, shelf + 0.032, h);
-        let veil = smoothstep(0.50, 0.70, h) * head * radial * (1.0 - fringe);
+        let shelf = min(0.986, 0.934 - 0.083 * abs(1.27 - x) + 0.091 * humid
+            + 0.14 * (humidity.g - 0.48) + 0.065 * (streak.b - 0.48));
+        let y = x - 0.555 * h + 0.022 * sin(3.0 * theta) + 0.123 * humid - bend
+            + 0.076 * (humidity.b - 0.48) + 0.026 * (streak.b - 0.48);
+        let radial = smoothstep(0.295, 0.461, y + 0.063 * (streak.g - 0.48)
+            + 0.026 * (billows.b - 0.48));
+        let head = 1.0 - smoothstep(shelf - 0.055, min(shelf + 0.032, 1.0), h);
+        let veil = smoothstep(0.50, 0.65, h) * head * radial * (1.0 - fringe);
         let folds = 0.30 * (streak.g - 0.48) + 0.11 * (streak.b - 0.48);
-        let texture_ice = mix(0.22, 1.6, granular) * texture_term + 0.33 * (humidity.g - 0.48) + folds;
-        let ice = (0.65 + texture_ice) * veil - 0.242;
+        let texture_ice = mix(0.25, 1.02, granular) * texture_term + 0.33 * (humidity.g - 0.48) + folds;
+        let ice = (0.65 + texture_ice) * veil - 0.255;
+        // Windblown ice extends inwards beyond the dense edge. Its
+        // optical depth decreases continuously towards the dry air.
+        if (y < 0.57 && y > 0.13 && h > 0.58) {
+            let sheet_h = h - 0.462 * x + 0.016 * shear + 0.055 * (humidity.b - 0.47)
+                + 0.014 * (n.r - 0.33) + 0.022 * (streak.g - 0.48) + 0.011 * (billows.g - 0.5);
+            let strand = cloud_noise(vec3<f32>(jet / 13700.0, 4.39 * sheet_h) + 0.091 * n.rgb);
+            let run = smoothstep(0.58, 0.83, h) * (1.0 - smoothstep(0.86, 0.955, h));
+            let pennant = smoothstep(0.222, 0.383, y + 0.067 * (streak.g - 0.52) + 0.024 * humid);
+            let ice_mass = 0.19 * strand.r + 0.36 * strand.g + 0.38 * strand.b + 0.18 * (streak.g - 0.5);
+            let inner_edge = 1.0 - smoothstep(0.425, 0.57, y);
+            crystal = run * pennant * inner_edge * smoothstep(0.39, 0.64, ice_mass);
+        }
         shape = max(shape, ice);
     }
-    return vec2<f32>(shape, h);
+    return vec3<f32>(shape, h, crystal);
 }
 
 fn tower_shape(p: vec3<f32>, height: f32, cell: Cell) -> vec2<f32> {
@@ -360,7 +463,8 @@ fn field_shadow(p: vec3<f32>, direction: vec3<f32>) -> f32 {
             let q = deck_coordinate(pos, layer, h);
             let deck = deck_shape(q, pos, layer, h, 104.0);
             let band = density_band(104.0, layer.w > 0.5);
-            let sigma = deck_extinction(u_atmo.field.extinction[i], h, deck, band);
+            let sigma = mixing_fraction(deck.x, layer.w)
+                * deck_extinction(u_atmo.field.extinction[i], h, deck, band);
             // A single column sample represents a broad slab. Bound its
             // contribution where it cannot resolve gaps in the shadow.
             let depth = sigma * (layer.z - layer.y) / (3.0 * slope);
@@ -380,7 +484,9 @@ fn field_shadow(p: vec3<f32>, direction: vec3<f32>) -> f32 {
             let z = mix(storm.w, storm.x, 0.17 + 0.28 * f32(j));
             if (z <= h0) { continue; }
             let pos = p + direction * ((z - h0) / slope);
-            optical += 2.0 * smoothstep(-0.12, 0.08, cyclone_shape(pos, z).x);
+            let wall = cyclone_shape(pos, z);
+            let ice = ICE_EXTINCTION * wall.z * (storm.x - storm.w) * 0.2 / slope;
+            optical += storm.y * max(2.0 * smoothstep(-0.12, 0.08, wall.x), ice);
         }
     }
     for (var i = 0u; i < u32(u_atmo.field.north.w); i++) {

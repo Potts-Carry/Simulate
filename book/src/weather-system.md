@@ -188,9 +188,10 @@ A stable deck has a broad condensation boundary and a gently rolling
 top. Inside it, visibility can resemble dense fog, as in the
 [WMO observations of stratocumulus from aircraft](https://cloudatlas.wmo.int/en/stratocumulus-stratiformis-occur-sheet-layer-detached-elements.html).
 [Growing cumulus](https://cloudatlas.wmo.int/en/definition-cumulus-cu.html)
-has distinct lobes and shaded folds. The renderer filters detail
-when the sampling footprint widens and when a wisp comes within 115 m
-of the camera. For fair-weather cumulus the GPU test uses mean opacity
+has distinct lobes and shaded folds. The renderer limits the water content
+of fine wisps that mix with dry air. It filters detail as the sampling
+footprint widens and over the last few metres before cloud entry.
+For fair-weather cumulus the GPU test uses mean opacity
 over the sky as a proxy for cover, giving each solid angle the same
 weight. A vertical view from above sees more gaps between the columns.
 
@@ -206,6 +207,23 @@ visible above it. The extent of the ice shield varies with the moisture
 in the feeder bands. The low layer is a simplified representation of
 the variable clouds observed in
 [airborne lidar surveys of tropical cyclone eyes](https://agupubs.onlinelibrary.wiley.com/doi/full/10.1029/2024GL108515).
+
+The low clouds and the wall follow the [observed structure of a tropical
+cyclone](https://journals.ametsoc.org/view/journals/mwre/138/2/2009mwr2989.1.xml).
+Moisture controls where the shallow layer forms. Smaller billows turn over
+below its cap. In the wall, liquid water gives way to a less opaque ice
+shield. Thin ice can extend across gaps between rainbands. The simulator
+approximates these features procedurally. It does not reconstruct a
+particular storm from radar or satellite imagery.
+
+The renderer evaluates the shared density field for both the view and the
+shadows on terrain and water. It subdivides long steps where they could
+skip a dense cloud face. Each step receives light at the optical centroid
+of its samples. Local shading follows the sun through the cloud. Inside
+the eye, the opposite wall can block sunlight beyond the range of that
+short ray. The lighting pass estimates how much of the beam reaches the
+opening above the eye. From above, the sunlit canopy receives no extra
+glow from this approximation.
 
 ### Rendering checks
 

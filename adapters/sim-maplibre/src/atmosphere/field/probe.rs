@@ -8,7 +8,7 @@ use wgpu::util::{DeviceExt, DownloadBuffer, TextureDataOrder};
 use super::{CellGpu, CloudFieldGpu, MarchMode};
 use crate::atmosphere::{clouds::march_shader, gpu::AtmosphereUniformGpu};
 
-type Measurements = [[f32; 4]; 31];
+type Measurements = [[f32; 4]; 34];
 
 mod coverage;
 
@@ -229,7 +229,13 @@ fn check_flash(lightning: [f32; 4]) {
     let [red, green, blue, flash] = lightning;
     // Only short-lived emission changes during a flash. Atmospheric
     // extinction attenuates it along the five-kilometre sightline.
-    assert_eq!([red, green, blue], [0.0; 3]);
+    // Metal can fuse one of the two HDR blends. Allow one float rounding
+    // at unit radiance, well below the precision of the history texture.
+    assert!(
+        [red, green, blue]
+            .into_iter()
+            .all(|d| d.abs() <= f32::EPSILON)
+    );
     let height = (6_400.0_f32 - 2_400.0) / (7_800.0 - 2_400.0);
     let column = 1.0 - 0.38 * height * height * (3.0 - 2.0 * height);
     let expected = 0.8 * (-0.00005 * 5_000.0 * column).exp();
@@ -255,6 +261,32 @@ fn check_intervals(grazing: [f32; 4], far_wall: [f32; 4], sub_metre: [f32; 4], a
     );
     assert_eq!(inward, 0.0);
     assert!((top_m - 800.0).abs() < 0.001);
+}
+
+fn check_eye_deck(sample: [f32; 4], edge_response: [f32; 4], support: [f32; 4]) {
+    let [low, above, outside, shadow] = sample;
+    let [rim, sheet, edge, mist] = edge_response;
+    let [empty, partial, filled, direct] = support;
+    assert_eq!((empty, direct), (0.0, 0.0));
+    assert!(filled > 0.95 && (2.0 * partial - filled).abs() < 1e-5);
+    assert!(low > 0.0 && shadow > 0.0 && shadow < 0.2);
+    assert_eq!((above, outside), (0.0, 0.0));
+    assert!(rim > sheet && edge < mist);
+}
+
+fn check_eyewall(light: [f32; 4], peaks: [f32; 4], dilution: [f32; 4]) {
+    let [east, west, contrast, overhead] = light;
+    assert!(east < 0.2 && west > 0.99 && contrast > 0.5);
+    let [liquid, ice, near, far] = peaks;
+    assert!(liquid > 2.0 * ice && ice > 0.0);
+    // The low eye deck needs finer samples in flight. In orbit the
+    // ordinary layer's peak still sets the lower bound on refinement.
+    assert!(near > far && (far - 0.05).abs() < f32::EPSILON);
+    let [wisp, core, stratus, glow] = dilution;
+    assert!(wisp > 0.0 && wisp < 0.1);
+    assert_eq!((core, stratus), (1.0, 1.0));
+    // Looking down, a sunlit canopy has no extra ring of reflected light.
+    assert_eq!((overhead, glow), (1.0, 0.0));
 }
 
 fn check_measurements(measured: Measurements) {
@@ -284,18 +316,18 @@ fn check_measurements(measured: Measurements) {
         integration,
         full_frame,
         footprint,
-        [low, above, outside, shadow],
-        [rim, sheet, edge, mist],
+        eye_deck,
+        edge_response,
         resolved,
         phase_masks,
-        [empty, partial, filled, direct],
+        support,
         sweeps,
+        light,
+        peaks,
+        dilution,
     ] = measured;
-    assert_eq!((empty, direct), (0.0, 0.0));
-    assert!(filled > 0.95 && (2.0 * partial - filled).abs() < 1e-5);
-    assert!(low > 0.0 && shadow > 0.0 && shadow < 0.2);
-    assert_eq!((above, outside), (0.0, 0.0));
-    assert!(rim > sheet && edge < mist);
+    check_eye_deck(eye_deck, edge_response, support);
+    check_eyewall(light, peaks, dilution);
     assert_eq!(full_frame, [0.0, 0.25, 0.5, 0.75]);
     // All four even eighths, once each, on every odd phase.
     assert_eq!(phase_masks, [f32::from(0b0101_0101_u8); 4]);

@@ -1,0 +1,209 @@
+// Solar attenuation, skylight and multiple scattering along the view ray.
+
+fn light_depth(p: vec3<f32>, sun: vec3<f32>, distance: f32, width: f32, jitter: f32) -> f32 {
+    var tau = 0.0;
+    var t = 0.0;
+    let high = u_atmo.cam_vel_and_quality.w > 0.5;
+    let near = high && distance < 13000.0;
+    let gap = sun_gap(p, sun);
+    // Resolve the first few tens of metres of self-shadow on sunlit lobes
+    // while still reaching the far side of a thick cloud.
+    // The last interval and extra near-field erosion vanish together.
+    // Wider intervals cross the kilometre-scale eyewall in fewer probes.
+    let detail = light_detail(near, distance);
+    let rotating = high && !SINGLE_DECK && u_atmo.field.vortex.x > 0.0;
+    var dt = mix(select(36.0, 52.0, rotating), select(16.0, 17.0, rotating), detail);
+    let tail = select(6u, 4u, rotating);
+    let count = select(4u, tail + select(0u, 1u, near), high);
+    let growth = select(2.85, select(2.19, 3.30, rotating), high);
+    let spread = mix(0.03, 0.10, smoothstep(100.0, 700.0, distance));
+    for (var i = 0u; i < count; i++) {
+        if (i == tail) { dt *= detail; }
+        let phase = sample_phase(jitter, i, 0.5698403);
+        let along = t + dt * (0.485 + spread * (phase - 0.5));
+        let s = along + select(0.0, gap.y, along >= gap.x);
+        let cone = max(width * 0.95, dt * 0.48);
+        let sample = volume_sample(p + sun * s, cone, select(0.0, detail, i < 4u));
+        let depth = sample.x * dt;
+        // Far shadow samples subtend a cone. A single dense hit in a
+        // large interval must not switch off the whole direct lobe.
+        let unresolved = smoothstep(60.0, 390.0, dt);
+        tau += depth / (1.0 + 0.28 * unresolved * depth);
+        if (tau >= 18.0) { break; }
+        t += dt;
+        dt *= growth;
+    }
+    return tau;
+}
+
+fn phase_lobe(mu: f32, g: f32) -> f32 {
+    let denom = max(1.0 + g*g - 2.0 * g * mu, 0.001);
+    return (1.0 - g*g) * inverseSqrt(denom * denom * denom);
+}
+
+struct Illumination {
+    sun: vec3<f32>,
+    direct: vec3<f32>,
+    bounce: vec3<f32>,
+    interior: vec3<f32>,
+    air: vec3<f32>,
+    far_air: vec3<f32>,
+    phase: f32,
+    daylight: f32,
+    haze: f32,
+};
+
+fn lighting(rd: vec3<f32>) -> Illumination {
+    let sun = normalize(u_atmo.sun_dir_and_vis.xyz);
+    let mu = dot(rd, sun);
+    let height = max(1.4, u_atmo.observer_and_time.x * 0.001);
+    let rg = u_atmo.observer_and_time.y * 0.001;
+    let solar = sample_transmittance(rg + min(height, 12.0), max(sun.z, 0.018), rg);
+    let day = smoothstep(-0.125, 0.14, sun.z) * u_atmo.sun_dir_and_vis.w;
+    let low = 1.0 - smoothstep(0.01, 0.38, sun.z);
+    let power = smoothstep(-0.06, 0.055, sun.z) * u_atmo.sun_dir_and_vis.w;
+    let tint = mix(vec3<f32>(1.0), vec3<f32>(1.40, 0.87, 0.66), low);
+    let direct = solar * tint * power;
+    let bounce = mix(vec3<f32>(0.118, 0.171, 0.261), vec3<f32>(0.052, 0.069, 0.132), low);
+    let horizon = mix(vec3<f32>(0.41, 0.60, 0.92), vec3<f32>(0.77, 0.53, 0.43), low * smoothstep(-0.5, 0.96, mu));
+    let mist = mist_weight();
+    let far_air = airlight(rd, sun, 1.0);
+    let air = mix(horizon * (0.54 * day + 0.012), far_air, 0.28 + 0.72 * mist);
+    let phase = 0.5 + 0.30 * phase_lobe(mu, 0.61) + 0.19 * phase_lobe(mu, -0.32)
+        + 0.065 * min(40.0, phase_lobe(mu, 0.90));
+    let haze = cloud_haze(mist);
+    // Deep in a cloud, multiply scattered daylight is nearly neutral.
+    // The sky-facing hemisphere still receives more light than the ground.
+    let skylight = 0.70 + 0.52 * smoothstep(-0.85, 0.87, rd.z) + 0.18 * mu;
+    let interior = (vec3<f32>(0.129, 0.146, 0.176) + direct * 0.115) * skylight * day;
+    return Illumination(sun, direct, bounce, interior, air, far_air, phase, day, haze);
+}
+
+// Only the lower atmosphere contributes appreciable haze to the
+// sightline from a high-altitude observer.
+fn haze_column() -> f32 {
+    let alt = u_atmo.observer_and_time.x;
+    return min(1.0, 7600.0 / max(alt, 1.0)) * (1.0 - 0.38 * smoothstep(2400.0, 7800.0, alt));
+}
+
+struct EyeLight {
+    inner: f32,
+    beam: f32,
+    scatter: f32,
+};
+
+fn eye_lighting(sun: vec3<f32>, p: vec3<f32>, altitude: f32, distance: f32, m: vec4<f32>, tau: f32) -> EyeLight {
+    let eye = u_atmo.field.cyclone;
+    // The solar march resolves local shadows. The far side of a deep
+    // eyewall lies beyond that march, so project the beam through the
+    // upper opening and approximate the light returned by its lit side.
+    let storm = u_atmo.field.vortex;
+    if (SINGLE_DECK || altitude < storm.w || altitude >= storm.x) {
+        return EyeLight(0.0, 1.0, 0.0);
+    }
+    let h = m.y;
+    let spot = (p.xy - eye.xy) / eye.z;
+    let x = length(spot);
+    let storm_top = storm.x;
+    var inner = (1.0 - smoothstep(0.93, 1.32, x)) * smoothstep(0.0, 0.18, storm.y);
+    let aperture = spot + sun.xy * (max(0.0, 0.86 * storm_top - altitude)
+        / (max(0.08, sun.z) * eye.z));
+    let visible = 1.0 - smoothstep(0.75, 1.065, length(aperture));
+    let shoulder = 0.23 + 1.15 * smoothstep(0.30, 0.68, h);
+    // The top of the canopy sees the sun even above a shaded recess.
+    let overhead = smoothstep(0.3, 0.8, -p.z / max(distance, 1.0));
+    inner *= 1.0 - m.w * overhead * smoothstep(0.55, 0.87, h);
+    let shade = mix(0.21, 1.0, m.w);
+    let open_sky = mix(1.0, shade * mix(0.025, 1.0, visible), inner);
+    let facing = dot(spot, sun.xy) / max(x, 0.01);
+    let sunlit = smoothstep(-0.02, 0.68, 0.55 * h * sun.z - facing);
+    let crown = smoothstep(0.68, 0.90, h) * smoothstep(0.0, 0.42, sun.z);
+    let exposure = 0.353 + 1.52 * exp(-0.58 * tau);
+    let wall_light = m.w * inner * (shoulder * (0.032 + 1.95 * sunlit * exposure) + 0.91 * crown);
+    return EyeLight(inner, open_sky, wall_light);
+}
+
+fn diffuse_sky(p: vec3<f32>, storm: f32, distance: f32, tau: f32, local: f32) -> f32 {
+    // Ambient light penetrates more deeply than the direct beam. Thick
+    // pockets are lit mostly by the sky above them.
+    let top_light = 0.41 + 0.081 * local;
+    var sky_access = mix(top_light, 1.0, exp(-tau * 0.28));
+    // Two distances distinguish small occluders from a deep recess.
+    // The cyclone already models the longer path to the sky aperture.
+    let falloff = mix(1.0, 2.8, storm);
+    let occlusion = smoothstep(0.58, 2.32, tau) * (1.0 - 0.55 * local)
+        * (1.0 - smoothstep(5000.0, 11900.0, distance / falloff));
+    if (u_atmo.cam_vel_and_quality.w > 0.5 && occlusion > 0.0) {
+        let near = volume_sample(p + vec3<f32>(0.0, 0.0, 31.0 * falloff), max(11.0, distance * 0.002), 1.0).x;
+        var far = near * 0.50;
+        if (SINGLE_DECK || u_atmo.field.vortex.x <= 0.0) {
+            far = volume_sample(p + vec3<f32>(0.0, 0.0, 135.0 * falloff), max(53.0, distance * 0.0035), 0.0).x;
+        }
+        let a = exp(-64.0 * falloff * near);
+        let b = 1.0 / (1.0 + 141.0 * falloff * far);
+        sky_access *= mix(1.0, 0.63 + (0.79 + 0.22 * storm) * a + 0.36 * b, occlusion);
+    }
+    return sky_access;
+}
+
+fn cloud_radiance(light: Illumination, tau: f32, m: vec4<f32>, p: vec3<f32>, distance: f32) -> vec4<f32> {
+    let h = m.y;
+    let storm = m.w * (1.0 - smoothstep(0.38, 0.94, h));
+    let altitude = cloud_height(p);
+    let eye = eye_lighting(light.sun, p, altitude, distance, m, tau);
+    let inner = eye.inner;
+    let energy = 1.0 - 0.63 * storm * (1.0 - 0.80 * inner);
+    // Suppress the leading edge of very thin samples, while retaining
+    // the forward-scattered rim when looking towards the sun.
+    let powder = 1.0 - exp(-m.x * 90.0);
+    let rim = smoothstep(1.1, 5.0, light.phase);
+    // At close range a single shadow probe can dominate the view.
+    // Ease towards diffuse illumination in the last few extinction lengths.
+    let local = 1.0 - smoothstep(26.0, 155.0, distance);
+    let single = (2.37 - 0.96 * local) * exp(-1.73 * tau)
+        * light.phase * mix(0.12 + 1.02 * powder, 1.0, rim);
+    let direct = light.direct * (single + 0.38 * exp(-tau * 0.745) + 0.114 * exp(-tau * 0.176));
+    let sky_access = diffuse_sky(p, m.w, distance, tau, local);
+    let up = (0.29 + 1.39 * h + 0.196 * storm) * sky_access;
+    var ambient = light.bounce * up * light.daylight;
+    let inside = smoothstep(1.45, 7.2, tau) * (1.0 - smoothstep(70.0, 425.0, distance));
+    if (inside > 0.0) {
+        // The bulk extinction saturates inside dense cores. Resolve the last
+        // few tens of metres of diffuse light through wind-advected wisps.
+        let q = cloud_world(p - vec3<f32>(transport_en() * u_atmo.observer_and_time.z, 0.0));
+        let wisp = textureSampleLevel(detail_3d, repeat_sampler, q / 1024.0, 0.0);
+        let fill = dot(wisp.rgb - vec3<f32>(0.48), vec3<f32>(0.52, 0.22, 0.06));
+        let access = (0.67 + 0.81 * h) * clamp(1.0 - fill, 0.77, 1.23);
+        ambient = mix(ambient, light.interior * access, inside);
+    }
+    let diffuse = ambient + vec3<f32>(0.004, 0.007, 0.015) * (1.0 + 2.0 * u_atmo.moon_dir_and_vis.w);
+    let flash = m.z + 0.5 * u_atmo.wind_and_post.z;
+    let reflected = light.daylight * eye.scatter * (0.02 + 1.72 * sky_access) *
+        (light.direct * vec3<f32>(0.179, 0.30, 0.406) + light.bounce * 0.15);
+    let eye_sky = mix(1.0, 0.35 + 0.38 * m.w, inner);
+    let bounced = inner * (1.0 - m.w) * (0.006 + 0.067 * sky_access) *
+        (light.direct * vec3<f32>(0.54, 0.79, 1.13) + light.bounce * 0.51 * light.daylight);
+    let source = (direct * eye.beam + diffuse * eye_sky) * energy + reflected + bounced;
+    let lower = 1.0 - smoothstep(2500.0, 9200.0, altitude);
+    let spray = 1.0 + 0.46 * inner * lower;
+    let fade = exp(-light.haze * distance * haze_column() * spray);
+    // Beyond the visibility range, cloud, water and terrain converge on
+    // the same airlight. A dark shelf must not silhouette through dense rain.
+    let clear = 1.0 - smoothstep(0.00032, MIST_EXTINCTION, light.haze);
+    let near_air = mix(light.air, vec3<f32>(0.193, 0.307, 0.448) * light.daylight, 0.82 * inner * clear) *
+        (1.0 - 0.60 * storm * clear * (1.0 - 0.67 * inner));
+    // Fade the local tint over the last few optical depths so the far
+    // edge of a high deck blends into the sky along this same ray.
+    let air = mix(light.far_air, near_air, smoothstep(0.016, 0.24, fade));
+    return vec4<f32>(mix(air, source, fade), flash * fade);
+}
+
+// Short paths in a thin ice plume seldom intersect another dense core.
+// Blend to a local estimate there, retaining the full beam at its root.
+fn solar_depth(step: OpticalStep, point: vec3<f32>, sun: vec3<f32>, seed: f32) -> f32 {
+    let m = step.material;
+    let thin = m.w * smoothstep(0.57, 0.78, m.y) * (1.0 - smoothstep(0.00053, 0.00165, m.x));
+    let local = m.x * 260.0;
+    if (!SINGLE_DECK && thin >= 1.0) { return local; }
+    return mix(light_depth(point, sun, step.distance_m, step.width_m, seed), local, thin);
+}

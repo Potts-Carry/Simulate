@@ -228,3 +228,37 @@ fn pixel_shift(pixel: vec2<u32>, interleaved: bool) -> vec2<f32> {
     let fine = fract(base.y + f32(cycle >> 4u) * 0.61803399);
     return vec2<f32>(residual, 0.125 * (f32(eighth) + fine));
 }
+
+fn march_budget(span: vec2<f32>) -> f32 {
+    let length_m = span.y - span.x;
+    let high = u_atmo.cam_vel_and_quality.w > 0.5;
+    // A fractional budget grows a short final step continuously instead
+    // of moving the entire sampling grid whenever the count changes.
+    // The eyewall has a long, clear approach. Resolve its dense face
+    // with optical substeps instead of filling that approach with probes.
+    let isolated = !SINGLE_DECK && u_atmo.field.vortex.x > 0.0 && u_atmo.field.east.w == 0.0
+        && u_atmo.field.north.w == 0.0;
+    let rate = select(1.0, 1.0 - 0.24 * smoothstep(0.0, 2050.0, span.x), isolated && high);
+    return min(35.0 + sqrt(length_m * 0.060), 96.0) * select(0.56, rate, high);
+}
+
+// Upper ice has a longer mean free path than liquid cloud. At range,
+// fade out subdivision once the projected footprint exceeds the detail.
+fn refinement_peak(p: vec3<f32>, pixel: f32) -> f32 {
+    let peaks = u_atmo.field.extinction;
+    let deck = max(max(peaks.x, peaks.y), max(peaks.z, peaks.w));
+    if (SINGLE_DECK) { return deck; }
+    var storm = select(0.0, CELL_EXTINCTION, u_atmo.field.north.w > 0.0);
+    let vortex = u_atmo.field.vortex;
+    if (vortex.x > 0.0) {
+        let z = cloud_height(p);
+        let h = (z - vortex.w) / max(1.0, vortex.x - vortex.w);
+        storm = max(storm, vortex.y * eyewall_extinction(h));
+        let low = u_atmo.field.eye_cloud;
+        let eye = u_atmo.field.cyclone;
+        if (low.x > 0.0 && z > low.y && z < low.z && distance(eye.xy, p.xy) < EYE_MIX_END * eye.z) {
+            storm = max(storm, low.w * condensate((z - low.y) / (low.z - low.y)));
+        }
+    }
+    return max(deck, storm * (1.0 - smoothstep(30.0, 87.0, pixel)));
+}

@@ -1,5 +1,5 @@
 // Compute probes appended to the in-flight ray marcher for GPU tests.
-@group(0) @binding(12) var<storage, read_write> measured: array<vec4<f32>, 31>;
+@group(0) @binding(12) var<storage, read_write> measured: array<vec4<f32>, 34>;
 
 fn probe_optics() {
     // The noise volume contains ones, so removing unresolved bands
@@ -76,6 +76,21 @@ fn probe_eye() {
         deck_extinction(0.05, 0.6, edge, sheet));
 }
 
+fn probe_eyewall() {
+    let sun = vec3<f32>(0.8, 0.0, 0.6);
+    let core = vec4<f32>(0.009, 0.54, 0.0, 1.0);
+    let east = eye_lighting(sun, vec3<f32>(22500.0, 0.0, 1600.0), 8000.0, 22600.0, core, 0.5);
+    let west = eye_lighting(sun, vec3<f32>(-22500.0, 0.0, 1600.0), 8000.0, 22600.0, core, 0.5);
+    let ice = vec4<f32>(0.005, 0.94, 0.0, 1.0);
+    let top = eye_lighting(sun, vec3<f32>(22500.0, 0.0, -49000.0), 13500.0, 54000.0, ice, 0.5);
+    measured[31] = vec4<f32>(east.beam, west.beam, west.scatter - east.scatter, top.beam);
+    let low = vec3<f32>(0.0, 0.0, -4700.0);
+    measured[32] = vec4<f32>(eyewall_extinction(0.2), eyewall_extinction(0.94),
+        refinement_peak(low, 4.0), refinement_peak(low, 120.0));
+    measured[33] = vec4<f32>(mixing_fraction(-0.03, 1.0), mixing_fraction(0.14, 1.0),
+        mixing_fraction(-0.03, 0.0), top.scatter);
+}
+
 fn probe_sampling() {
     let short = step_curve(0.0, 5000.0, 52.33, 1.0);
     let long = step_curve(0.0, 92000.0, 96.0, 1.0);
@@ -116,6 +131,7 @@ fn probe_sampling() {
 fn probe() {
     probe_optics();
     probe_eye();
+    probe_eyewall();
     let away = volume_range(vec3<f32>(1.0, 0.0, 0.0), 11000.0);
     let up = volume_range(normalize(vec3<f32>(0.0, 0.0001, 1.0)), 20000.0);
     measured[0] = vec4<f32>(f32(away.count), away.ranges[0], f32(up.count));
