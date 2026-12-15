@@ -6,7 +6,7 @@ use std::fmt::{self, Write as _};
 use crate::airframe::airframe_prims;
 use crate::articulated::articulated_prims;
 use crate::cockpit_interior::cockpit_interior_prims;
-use crate::mesh::{P38ControlJoint, P38MeshPrim};
+use crate::mesh::{P38ControlJoint, P38Material, P38MeshPrim};
 use crate::powerplant::powerplant_prims;
 
 /// Error returned when formatting the OpenUSD `.usda` stage fails.
@@ -38,7 +38,8 @@ pub fn p38g_mesh_prims() -> Vec<P38MeshPrim> {
     prims
 }
 
-/// Exports the complete P-38G-13-LO `"Miss Virginia"` 3D model as a standalone OpenUSD `.usda` stage.
+/// Exports the P-38G-13-LO mesh and base materials as a standalone OpenUSD `.usda` stage.
+/// The simulator bakes markings and weathering separately with [`crate::P38Skin`].
 ///
 /// # Errors
 ///
@@ -65,7 +66,23 @@ fn write_usda_prim(out: &mut String, idx: usize, prim: &P38MeshPrim) -> fmt::Res
         .prim_path
         .trim_start_matches("/P38g/")
         .replace('/', "_");
-    writeln!(out, "    def Mesh \"{clean_name}\" {{")?;
+    writeln!(out, r#"    def Mesh "{clean_name}" ("#)?;
+    writeln!(
+        out,
+        r#"        prepend apiSchemas = ["MaterialBindingAPI"]"#
+    )?;
+    writeln!(out, "    ) {{")?;
+    // The simulator crossfades to these discs at speed. A static stage shows the blades.
+    if prim.role == crate::P38PartRole::PropellerDisc {
+        writeln!(out, r#"        token visibility = "invisible""#)?;
+    }
+    // Subdivision would round off panel edges and change the measured silhouette.
+    writeln!(out, r#"        uniform token subdivisionScheme = "none""#)?;
+    writeln!(
+        out,
+        "        uniform bool doubleSided = {}",
+        prim.double_sided
+    )?;
     writeln!(
         out,
         "        custom token sim:partRole = \"{}\"",
@@ -124,14 +141,48 @@ fn write_usda_prim(out: &mut String, idx: usize, prim: &P38MeshPrim) -> fmt::Res
         write!(out, "({px:.4}, {py:.4}, {pz:.4})")?;
     }
     writeln!(out, "]")?;
-    let m = prim.material;
+    write_vertex_attributes(out, prim)?;
+    write_material(out, &format!("/P38g/{clean_name}"), idx, prim.material)?;
+    writeln!(out, "    }}")
+}
+
+fn write_vertex_attributes(out: &mut String, prim: &P38MeshPrim) -> fmt::Result {
+    write!(out, "        normal3f[] normals = [")?;
+    for (i, vertex) in prim.vertices.iter().enumerate() {
+        let [x, y, z] = vertex.normal;
+        let sep = if i == 0 { "" } else { ", " };
+        write!(out, "{sep}({x:.6}, {y:.6}, {z:.6})")?;
+    }
+    writeln!(out, r#"] (interpolation = "vertex")"#)?;
+    write!(out, "        texCoord2f[] primvars:st = [")?;
+    for (i, vertex) in prim.vertices.iter().enumerate() {
+        let [u, v] = vertex.uv;
+        let sep = if i == 0 { "" } else { ", " };
+        write!(out, "{sep}({u:.6}, {v:.6})")?;
+    }
+    writeln!(out, r#"] (interpolation = "vertex")"#)
+}
+
+fn write_material(out: &mut String, path: &str, idx: usize, m: P38Material) -> fmt::Result {
     let [dr, dg, db] = m.diffuse_rgb;
+    let [er, eg, eb] = m.emissive_rgb;
     writeln!(
         out,
-        "        def Material \"Mat_{idx}\" {{ def Shader \"Surface\" {{ uniform token info:id = \"UsdPreviewSurface\" color3f inputs:diffuseColor = ({dr:.3}, {dg:.3}, {db:.3}) float inputs:metallic = {:.2} float inputs:roughness = {:.2} float inputs:opacity = {:.2} }} }}",
+        r#"        rel material:binding = <{path}/Mat_{idx}>
+        def Material "Mat_{idx}" {{
+            token outputs:surface.connect = <{path}/Mat_{idx}/Surface.outputs:surface>
+            def Shader "Surface" {{
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = ({dr}, {dg}, {db})
+                color3f inputs:emissiveColor = ({er}, {eg}, {eb})
+                float inputs:metallic = {}
+                float inputs:roughness = {}
+                float inputs:opacity = {}
+                token outputs:surface
+            }}
+        }}"#,
         m.metallic, m.roughness, m.opacity
-    )?;
-    writeln!(out, "    }}")
+    )
 }
 
 fn write_control_joints(out: &mut String, joints: &[P38ControlJoint]) -> fmt::Result {

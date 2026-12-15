@@ -53,14 +53,45 @@ fn powerplant_and_cockpit_reservation_prims_are_present() {
 }
 
 #[test]
-fn openusd_stage_and_package_manifest_export_cleanly() {
-    let manifest = p38g_package_source();
-    assert!(manifest.contains("Lockheed P-38G-13-LO Lightning"));
-    let Ok(usda) = p38g_usda() else {
-        return;
-    };
-    assert!(usda.starts_with("#usda 1.0"));
-    assert!(usda.contains("defaultPrim = \"P38g\""));
-    assert!(usda.contains("Powerplant_ExhaustCollectors"));
-    assert!(usda.contains("CockpitInterior_InstrumentPanel_Board"));
+fn openusd_stage_and_package_manifest_export_cleanly() -> Result<(), Box<dyn std::error::Error>> {
+    use openusd::sdf::{AbstractData, Path, Value};
+
+    assert!(p38g_package_source().contains("Lockheed P-38G-13-LO Lightning"));
+    let stage = openusd::usda::parse(&p38g_usda()?)?;
+    let default = stage.get_field(&Path::new("/")?, "defaultPrim")?;
+    assert!(matches!(default.as_ref(), Value::Token(t) if t.as_str() == "P38g"));
+    for (idx, prim) in p38g_mesh_prims().iter().enumerate() {
+        let name = prim
+            .prim_path
+            .trim_start_matches("/P38g/")
+            .replace('/', "_");
+        let mesh = format!("/P38g/{name}");
+        let mat = format!("{mesh}/Mat_{idx}");
+        for (property, field, target) in [
+            (
+                format!("{mesh}.material:binding"),
+                "targetPaths",
+                mat.clone(),
+            ),
+            (
+                format!("{mat}.outputs:surface"),
+                "connectionPaths",
+                format!("{mat}/Surface.outputs:surface"),
+            ),
+        ] {
+            let paths = stage.get_field(&Path::new(&property)?, field)?;
+            let expected = Path::new(&target)?;
+            assert!(stage.has_spec(&expected));
+            assert!(
+                matches!(paths.as_ref(), Value::PathListOp(op) if op.explicit_items == [expected]),
+                "{property}"
+            );
+        }
+        let visibility = stage.try_field(&Path::new(&format!("{mesh}.visibility"))?, "default")?;
+        assert_eq!(
+            matches!(visibility.as_deref(), Some(Value::Token(t)) if t.as_str() == "invisible"),
+            prim.role == P38PartRole::PropellerDisc
+        );
+    }
+    Ok(())
 }
