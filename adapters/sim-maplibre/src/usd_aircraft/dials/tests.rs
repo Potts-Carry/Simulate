@@ -300,18 +300,49 @@ fn cards_tapes_and_overlays_stand_in_front_of_their_faces() {
 #[test]
 fn sourced_placards_are_lettered_on_their_plates() {
     let asset = p38();
-    let placards: Vec<&UsdMeshPart> = asset
-        .parts()
-        .iter()
-        .filter(|p| p.prim_path.starts_with("/P38g/CockpitInterior/Placards/"))
-        .collect();
-    assert_eq!(placards.len(), sim_p38g::p38g_placards().len());
-    for plate in placards {
-        let PartSurface::Display { uv_rect, .. } = plate.surface else {
+    let atlas = asset.display_atlas().unwrap();
+    let (w, h) = atlas.size();
+    let pixels = atlas.levels().first().unwrap();
+    let mut used = std::collections::BTreeSet::new();
+    let plates = sim_p38g::p38g_placards();
+    for label in plates {
+        let path = format!("/P38g/CockpitInterior/Placards/{}", label.name);
+        let plate = asset.parts().iter().find(|p| p.prim_path == path).unwrap();
+        let PartSurface::Display {
+            uv_rect: [u, v, du, dv],
+            glow_rgb,
+        } = plate.surface
+        else {
             panic!("{} is not lettered", plate.prim_path);
         };
-        // A long plate keeps its proportions in the atlas.
-        assert!(uv_rect[2] > uv_rect[3], "{} {uv_rect:?}", plate.prim_path);
+        assert_eq!(glow_rgb, [0.; 3]);
+        let [x, y, dx, dy] =
+            [u * w as f32, v * h as f32, du * w as f32, dv * h as f32].map(|s| s.round() as usize);
+        let ratio = Vec3::from(label.right_m).length() / Vec3::from(label.up_m).length();
+        let difference = (ratio * dy as f32 - dx as f32).abs();
+        assert!(
+            difference <= 0.55 * ratio.max(1.),
+            "{path} {dx}x{dy} distorts {ratio}"
+        );
+        assert!(x + dx <= w as usize && y + dy <= h as usize, "{path}");
+        let count = label.text.lines().count();
+        let mut lines = vec![0; count];
+        for r in 0..dy {
+            for c in 0..dx {
+                let pixel = (r + y) * w as usize + c + x;
+                assert!(used.insert(pixel), "overprinted {path}");
+                assert_eq!(pixels[4 * pixel + 3], 0);
+                if pixels[4 * pixel] > 135 {
+                    assert!(c > 0 && c + 1 < dx && r > 0 && r + 1 < dy, "clipped {path}");
+                    let line = &mut lines[(r * count) / dy];
+                    *line = usize::wrapping_add(*line, 1);
+                }
+            }
+        }
+        assert!(
+            lines.iter().all(|&n| n > 8),
+            "missing line on {path} {lines:?}"
+        );
     }
 }
 

@@ -173,9 +173,8 @@ pub fn bake_drum_strip(
     .map(Some)
 }
 
-/// A placard reading `text`, `width` x `height` pixels: white letters a
-/// half the plate's height tall, centred on black, lettered in `slot` of
-/// `faces`. Placards do not glow.
+/// One or more centred lines on an unlit black plate. Size to the longest
+/// line in the selected typeface to keep the end glyphs inside the margins.
 pub fn bake_placard(
     text: &str,
     width: u32,
@@ -200,14 +199,22 @@ pub fn bake_placard(
             w.rect(PaintMode::Fill, 0.0, 0.0, width as f32, height as f32)?;
             w.font(slot)?;
             w.fill_color(ink)?;
-            let size = height as f32 * 0.5;
-            w.text(
-                width as f32 * 0.5,
-                height as f32 * 0.5,
-                size,
-                Anchor::CENTER,
-                text,
-            )?;
+            let lines = text.lines().count().max(1) as f32;
+            let width_em = text
+                .lines()
+                .filter_map(|line| faces.face(slot.0).advance_width(1., line).ok())
+                .fold(1., f32::max);
+            let pitch = height as f32 / (lines + 0.36);
+            let size = (0.78 * pitch).min(width as f32 * 0.94 / width_em);
+            for (i, line) in text.lines().enumerate() {
+                w.text(
+                    width as f32 * 0.5,
+                    height as f32 * 0.5 + (i as f32 - 0.5 * (lines - 1.)) * pitch,
+                    size,
+                    Anchor::CENTER,
+                    line,
+                )?;
+            }
             w.end_layer(LayerId::Background)
         };
         draw(w).map_err(PanelDrawError::from)

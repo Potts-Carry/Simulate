@@ -62,7 +62,8 @@
       "clock": [1557, 558],
       "magnetic_compass": [1142, 777]
     },
-    "warning_lamps": {"CoolantWarningLeft": [187, 871], "CoolantWarningRight": [187, 959]},
+    "lamp_rims": {"CoolantWarningLeft": [185, 869], "CoolantWarningRight": [186, 956], "LandingGearWarning": [459, 467]},
+    "warning_lamps": {"CoolantWarningLeft": [205, 871], "CoolantWarningRight": [205, 958], "LandingGearWarning": [474, 468]},
     "outline": [
       [127, 1162], [127, 894], [131, 821], [146, 772], [166, 740], [191, 709],
       [227, 685], [267, 664], [299, 641], [323, 606], [349, 549], [372, 490],

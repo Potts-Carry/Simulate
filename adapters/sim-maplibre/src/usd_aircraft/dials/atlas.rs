@@ -1,7 +1,7 @@
 //! Dial faces packed into one texture with its whole mip chain, built once on
 //! the CPU so the GPU only ever samples it.
 
-/// Faces per atlas row.
+/// Preferred width in cells. Add columns before exceeding an 8K texture.
 const COLUMNS: u32 = 4;
 
 /// An sRGB RGBA8 texture of dial faces: printed colour in `rgb`, the glow
@@ -92,8 +92,9 @@ pub(super) struct AtlasBuilder {
 
 impl AtlasBuilder {
     pub(super) fn new(count: u32, cell: u32) -> Self {
-        let columns = count.clamp(1, COLUMNS);
-        let rows = count.div_ceil(COLUMNS).max(1);
+        let max_rows = (8192 / cell.max(1)).max(1);
+        let columns = count.clamp(1, COLUMNS).max(count.div_ceil(max_rows));
+        let rows = count.div_ceil(columns).max(1);
         let (width, height) = (columns * cell, rows * cell);
         Self {
             cell,

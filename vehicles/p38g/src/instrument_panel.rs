@@ -27,8 +27,10 @@ use crate::stations::PANEL_BLACK;
 mod cases;
 mod faces;
 mod fittings;
+mod surround;
 #[cfg(test)]
 mod tests;
+mod windows;
 
 /// The instrument pack the P-38G's manifest pins.
 const INSTRUMENT_PACK_JSON: &[u8] =
@@ -49,9 +51,9 @@ pub(crate) const DIAL_FRACTION: f32 = 0.86;
 const FLANGE_M: f32 = 0.0012;
 
 /// A dark red glass jewel, unlit.
-const LAMP_JEWEL: P38Material = mat([0.35, 0.03, 0.02], 0.0, 0.15);
+const LAMP_JEWEL: P38Material = mat([0.045, 0.0055, 0.004], 0.17, 0.12);
 const DIAL_BLANK: P38Material = mat([0.03, 0.03, 0.032], 0.0, 0.92);
-const BEZEL_BLACK: P38Material = mat([0.07, 0.07, 0.075], 0.35, 0.48);
+const BEZEL_BLACK: P38Material = mat([0.023, 0.023, 0.026], 0.38, 0.4);
 const COVER_GLASS: P38Material = P38Material {
     diffuse_rgb: [0.80, 0.84, 0.86],
     emissive_rgb: [0.0, 0.0, 0.0],
@@ -189,6 +191,8 @@ pub(crate) fn instrument_panel_prims() -> Vec<P38MeshPrim> {
     ];
     prims.extend(openings.iter().map(|o| dial_face(frame, o)));
     prims.extend(faces::details(frame, &openings));
+    prims.extend(windows::drums(frame, &openings));
+    prims.extend(surround::hardware(frame, &openings));
     prims.push(warning_lamps(frame, &lamps));
     prims
 }
@@ -201,14 +205,14 @@ fn warning_lamps(frame: DMat4, lamps: &[cases::WarningLamp]) -> P38MeshPrim {
         let r = 0.5 * lamp.diameter_m;
         let [x, z] = lamp.centre;
         jewels.ellipsoid(
-            Vec3::new(x, -BOARD_HALF_M, z),
-            Vec3::new(r, 0.6 * r, r),
-            16,
-            8,
+            Vec3::new(x, -BOARD_HALF_M - lamp.stand_off, z),
+            Vec3::new(r * 0.92, 0.39 * r, r * 0.92),
+            32,
+            12,
         );
     }
     part(
-        "/P38g/CockpitInterior/InstrumentPanel/CoolantWarningLamps",
+        "/P38g/CockpitInterior/InstrumentPanel/WarningLenses",
         P38PartRole::CabinInterior,
         LAMP_JEWEL,
         frame,

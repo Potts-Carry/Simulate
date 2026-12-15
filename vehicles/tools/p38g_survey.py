@@ -123,12 +123,23 @@ def stage_marks(path, board):
         if np.linalg.norm(relative[[0, 2]] * 1000 - xy) > 0.16:
             raise ValueError(f"Dial {slot} misses its pattern")
         dials[slot] = p
+    # Lamp centres refer to the seats on the board. Read the lens centres
+    # from the exported domes, preserving the stand-off along the normal.
+    lenses = vertices(meshes[CABIN + "InstrumentPanel/WarningLenses"])
+    offsets = (lenses - plane[3, :3]) @ np.linalg.inv(plane[:3, :3]) * 1000
+    lamps = {}
+    for key, xy in board["lamps_mm"].items():
+        mask = np.linalg.norm(offsets[:, [0, 2]] - xy, axis=1) < 9.
+        if mask.sum() < 24:
+            raise ValueError(f"Missing warning lens at {key}")
+        centre = (lenses[mask].max(axis=0) + lenses[mask].min(axis=0)) * 0.5
+        lamps[key] = centre
     framing = []
     for part in ["Frames", "InteriorFrames", "Receivers", "BowSeals"]:
         mesh = meshes["/P38g/Canopy/" + part]
         indices = np.asarray(UsdGeom.Mesh(mesh).GetFaceVertexIndicesAttr().Get())
         framing.append(vertices(mesh)[indices.reshape(-1, 3)])
-    return heads, dials, np.concatenate(framing)
+    return heads, dials, np.concatenate(framing), lamps
 
 
 def rotation(camera):
@@ -324,7 +335,7 @@ def solve(source, heads, dials, framing):
     return output
 
 
-def detached_board(source, heads):
+def detached_board(source, heads, lamps):
     """Independent pinhole view of 43-2285 for inspection off the aircraft.
 
     A plane constrains image registration much better than range. Penalize
@@ -357,6 +368,8 @@ def detached_board(source, heads):
         "focal_px": c[6], "principal_shift_px": c[7:],
         "fixing_rms_px": rms(np.linalg.norm(delta, axis=1)),
         "fixings_px": dict(zip(observed, delta)),
+        "lamp_rim_delta_px": {key: project(c, size, np.array([p]))[0] - source["lamp_rims"][key]
+                              for key, p in lamps.items()},
     }
 
 
@@ -367,9 +380,9 @@ def main():
     args = parser.parse_args()
     source = json.loads(args.survey.read_text())
     board = rectify(source["board"])
-    heads, dials, framing = stage_marks(args.stage, board)
+    heads, dials, framing, lamps = stage_marks(args.stage, board)
     report = solve(source, heads, dials, framing)
-    report["detached"] = detached_board(source["board"], heads)
+    report["detached"] = detached_board(source["board"], heads, lamps)
     print(json.dumps({"board": board, **report}, indent=2, default=lambda a: a.tolist(), allow_nan=False))
 
 

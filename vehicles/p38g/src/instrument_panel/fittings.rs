@@ -33,7 +33,17 @@ fn knob(black: &mut MeshBuilder, metal: &mut MeshBuilder, o: &Opening, x: f32, z
     metal.tube(at, at + y * 0.010, 0.007, 0.004, 20);
     let top = at + y * 0.022;
     black.tube(at + y * 0.009, top, 0.007, 0.008, 24);
-    black.tube(top, top + y * 0.001, 0.008, 0.006, 24);
+    black.tube(top, top + y * 0.001, 0.008, 0.006, 32);
+    let lip = top + y * 0.0004;
+    metal.revolve(
+        lip,
+        y,
+        &[[0., 0.00745], [0.00044, 0.0069], [0.00061, 0.0064]],
+        32,
+    );
+    if matches!(o.slot.as_str(), "clock" | "flight_altimeter") {
+        metal.screw(top + y * 0.00095, y, 0.00285, 0.77);
+    }
     for k in 0..18 {
         let (s, c) = (std::f32::consts::TAU * k as f32 / 18.).sin_cos();
         let radial = Vec3::new(s, 0., c);
@@ -56,7 +66,9 @@ fn gyro_flange(black: &mut MeshBuilder, metal: &mut MeshBuilder, o: &Opening) {
             .map(|v| {
                 let d = v - o.at(depth);
                 let t = 1. / (d.x.abs().powi(10) + d.z.abs().powi(10)).powf(0.1);
-                o.at(depth) + d * (r + 0.005) * t
+                let v = d * t;
+                let camber = v.z.signum() * (1. - v.x * v.x) * v.z.abs().powi(8);
+                o.at(depth) + v * (r + 0.006) + Vec3::Z * camber * 0.006
             })
             .collect()
     };
@@ -65,8 +77,17 @@ fn gyro_flange(black: &mut MeshBuilder, metal: &mut MeshBuilder, o: &Opening) {
         Inside::Point(o.at(-0.04)),
     );
     for x in [-1., 1.] {
+        let foot = o.at(0.00125) + Vec3::X * (x * 0.032) - Vec3::Z * 0.056;
+        black.casting(
+            foot,
+            Vec3::X * 0.0105,
+            Vec3::Z * 0.006,
+            Vec3::Y * 0.0014,
+            0.0017,
+        );
+        metal.screw(foot - Vec3::Y * 0.0015, Vec3::NEG_Y, 0.00285, x * 0.77);
         for z in [-1., 1.] {
-            let at = o.at(0.003) + Vec3::new(x, 0., z) * (r - 0.004);
+            let at = o.at(0.003) + Vec3::new(x, 0., z) * (r - 0.0098);
             metal.screw(at, Vec3::NEG_Y, 0.003, x + z * 0.3);
         }
     }
@@ -113,38 +134,5 @@ pub(super) fn board_hardware(metal: &mut MeshBuilder, black: &mut MeshBuilder) {
         [-0.164, 0.1364],
     ] {
         stud(metal, black, at(x, z), 0.0039);
-    }
-    // The two jewels sit in separate sockets on one narrow escutcheon.
-    let n = Vec3::NEG_Y;
-    for lamp in super::cases::WARNING_LAMPS {
-        let [x, z] = lamp.centre;
-        let p = at(x, z);
-        black.revolve(
-            p,
-            n,
-            &[[0., 0.015], [0.003, 0.014], [0.004, 0.011], [0.003, 0.009]],
-            24,
-        );
-        metal.revolve(
-            p,
-            n,
-            &[
-                [0.003, 0.012],
-                [0.0042, 0.0115],
-                [0.0042, 0.010],
-                [0.003, 0.0095],
-            ],
-            24,
-        );
-    }
-    black.casting(
-        at(-0.3468, -0.1005) + n * 0.0004,
-        Vec3::X * 0.0165,
-        Vec3::Z * 0.037,
-        n * 0.00052,
-        0.012,
-    );
-    for z in [-0.067, -0.134] {
-        metal.screw(at(-0.3468, z) + n * 0.00092, n, 0.0024, z * 60.);
     }
 }

@@ -65,9 +65,10 @@ choice made where the sources are silent.
   established. The airspeed indicator prints full numerals, 60 to 500.
 - The gyro horizon, directional gyro, turn and bank indicator, magnetic
   compass, synchroscope and clock are Indicate's built-in period gauges
-  (pack kind `Direct`), drawn as Indicate draws them and fed from the
-  flight state with no modelled gyro or compass error. Their cases are
-  measured on the G-13 board; their faces are not the G's own. The SLOW/FAST
+  (pack kind `Direct`) with flight-state inputs and no modelled gyro or
+  compass error. The 91.5 mm and 85 mm heading instruments use windows
+  estimated from the G-13 board, keeping the Indicate card graduations
+  and rotation senses. The other direct faces are representative. The SLOW/FAST
   dial is read as a synchroscope and the small top-right dial as a clock;
   neither identification is verified.
 - `fixed-faces.json` describes fixed ink on the five cases without a

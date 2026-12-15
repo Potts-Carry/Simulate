@@ -54,7 +54,7 @@ pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 4] {
     [
         detail("CaseMarkings", mat([0.24, 0.215, 0.17], 0.61, 0.42), edge),
         detail("ScaleMasks", mat([0.021, 0.021, 0.021], 0.12, 0.66), shadow),
-        detail("Screws", mat([0.25, 0.245, 0.22], 0.79, 0.42), screws),
+        detail("Screws", mat([0.096, 0.093, 0.083], 0.74, 0.3), screws),
         detail("Slots", mat([0.009, 0.009, 0.01], 0., 0.89), slots),
     ]
 }

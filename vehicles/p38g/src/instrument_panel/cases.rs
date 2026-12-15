@@ -46,22 +46,31 @@ pub(crate) struct WarningLamp {
     pub(crate) name: &'static str,
     /// Centre `[right, up]` about the board's centre, m.
     pub(crate) centre: [f32; 2],
+    /// Centre of the glass forward of the seat toward the pilot, m.
+    pub(crate) stand_off: f32,
     /// Bezel diameter, m.
     pub(crate) diameter_m: f32,
 }
 
-/// The left and right coolant-temperature warning lamps, press to test,
-/// beside the coolant gauges. The flight model has no coolant temperature,
-/// so nothing lights them.
-pub(crate) const WARNING_LAMPS: [WarningLamp; 2] = [
+/// Centres of the mounting ferrules, not the raised glass. The latter
+/// projects left of each socket in the oblique photograph of 43-2285.
+pub(crate) const WARNING_LAMPS: [WarningLamp; 3] = [
     WarningLamp {
         name: "CoolantWarningLeft",
-        centre: [-0.34698, -0.08192],
-        diameter_m: 0.022,
+        centre: [-0.339, -0.0819],
+        stand_off: 0.0229,
+        diameter_m: 0.015,
     },
     WarningLamp {
         name: "CoolantWarningRight",
-        centre: [-0.34646, -0.11912],
-        diameter_m: 0.022,
+        centre: [-0.3386, -0.1187],
+        stand_off: 0.0229,
+        diameter_m: 0.015,
+    },
+    WarningLamp {
+        name: "LandingGearWarning",
+        centre: [-0.22195, 0.08635],
+        stand_off: 0.0183,
+        diameter_m: 0.015,
     },
 ];

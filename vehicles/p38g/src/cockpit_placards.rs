@@ -105,29 +105,106 @@ pub fn p38g_placards() -> Vec<P38Placard> {
             [0.094, 0.0058],
         ),
     ];
+    panel(&mut plates);
+    plates
+}
+
+// Plate positions and spans in mm, rectified on the fasteners of 43-2285.
+// These legends reproduce the surviving hardware, with no flight-model
+// limits or signals inferred from a refitted airframe.
+fn panel(plates: &mut Vec<P38Placard>) {
     let board = crate::instrument_panel::panel_frame();
-    // The two tank headings are legible on the 43-2285 panel and in Z-4986.
-    for (name, text, x, z) in [
-        ("FrontFuel", "FRONT", -0.0992, 0.175),
-        ("RearFuel", "REAR", -0.0375, 0.182),
-    ] {
+    let mut label = |name, text, [x, z, d]: [f64; 3], [w, h]: [f64; 2]| {
         plates.push(P38Placard {
             name,
             text,
             centre_m: board
-                .transform_point3(glam::DVec3::new(x, -0.0066, z))
+                .transform_point3(glam::DVec3::new(x, -6. - d, z) * 0.001)
                 .as_vec3()
                 .to_array(),
-            right_m: [0.017, 0., 0.],
+            right_m: [(w * 0.0005) as f32, 0., 0.],
             up_m: board
-                .transform_vector3(glam::DVec3::Z * 0.005)
+                .transform_vector3(glam::DVec3::Z * (h * 0.0005))
                 .as_vec3()
                 .to_array(),
         });
-    }
-    plates
+    };
+    label("FrontFuel", "FRONT", [-99.2, 175., 0.43], [34., 10.]);
+    label("RearFuel", "REAR", [-37.5, 182., 0.43], [34., 10.]);
+    label("PanelCoolantLeft", "LEFT", [-339., -97.4, 2.45], [12., 5.5]);
+    label(
+        "PanelCoolantRight",
+        "RIGHT",
+        [-338.6, -135., 2.45],
+        [14., 5.5],
+    );
+    label(
+        "PanelCoolant",
+        "PRESTONE\nTEMPERATURE\nWARNING",
+        [-338.5, -149., 0.42],
+        [30., 16.],
+    );
+    label(
+        "PanelHydraulicPump",
+        "HYDRAULIC\nHAND PUMP PRESSURE",
+        [207.1, -205.2, 0.52],
+        [43., 10.3],
+    );
+    label(
+        "PanelHydraulicSystem",
+        "HYDRAULIC\nSYSTEM PRESSURE",
+        [267.6, -205.2, 0.52],
+        [43., 10.3],
+    );
+    label(
+        "PanelGearTitle",
+        "L.G. WARNING LIGHT",
+        [-209., 101.7, 0.5],
+        [43., 6.3],
+    );
+    label(
+        "PanelGearCondition",
+        "LIGHT ON\nWHEN\nGEAR UP\nAND\nTHROTTLE\nCLOSED",
+        [-195., 85., 0.5],
+        [19.6, 26.3],
+    );
+    label(
+        "PanelFlap",
+        "FLAP WARNING\nDO NOT OPERATE EXTENDED\nFLAPS ABOVE 150 M.P.H.",
+        [-123.8, 103.7, 0.39],
+        [75., 15.2],
+    );
+    label(
+        "PanelManeuver",
+        "DO NOT OPERATE MANEUVERING\nFLAPS ABOVE 250 M.P.H.",
+        [-123.8, 90.4, 0.39],
+        [75., 10.5],
+    );
+    label(
+        "PanelGear",
+        "LANDING GEAR WARNING\nDO NOT OPERATE LANDING GEAR\nIN EXCESS OF 175 M.P.H.",
+        [-123.8, 77.2, 0.39],
+        [75., 15.2],
+    );
+    label(
+        "PanelReturn",
+        "ATTENTION\nUP TO 10 GAL/HR RETURN FLOW\nTHROUGH CARBURETOR VENT\nLINE TO L AND R FORWARD FUEL TANK",
+        [-294.5, -34.3, 0.44],
+        [82., 25.],
+    );
+    label(
+        "PanelSuction",
+        "SUCTION\nPUMP",
+        [331.4, -148.5, 2.2],
+        [22., 9.5],
+    );
+    label(
+        "PanelNormal",
+        "NORMAL\nOPERATION",
+        [331.4, -193.6, 2.2],
+        [21., 9.4],
+    );
 }
-
 /// One flat black plate per placard, `uv` spanning it for the lettering.
 pub(crate) fn prims() -> Vec<P38MeshPrim> {
     p38g_placards()
