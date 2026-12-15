@@ -32,12 +32,11 @@ pub(crate) const EMPTY_CASES: [EmptyCase; 5] = [
     // Carburetor air temperature, refitted on the surviving board.
     case("carburetor_air_temperature", [0.078, 0.174], 0.056),
     // Dual X-pointer indicator in the right group; function unresolved.
-    case("dual_indicator_right", [0.266, -0.032], 0.085),
-    // Small dual L/R dial below the altimeter; legend unreadable. Raised
-    // 4 mm from the measured centre so its tile clears the column cut-out.
-    case("dual_indicator_lower", [-0.059, -0.089], 0.056),
+    case("dual_indicator_right", [0.265, -0.031], 0.085),
+    // Small dual L/R dial below the altimeter; legend unreadable.
+    case("dual_indicator_lower", [-0.058, -0.094], 0.056),
     // Ammeter.
-    case("ammeter", [0.266, -0.115], 0.061),
+    case("ammeter", [0.265, -0.115], 0.061),
 ];
 
 /// A warning lamp: a red jewel in a bezel, lit by a sensing switch.

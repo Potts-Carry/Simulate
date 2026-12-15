@@ -41,11 +41,11 @@ pub const CONTROL_COLUMN_FS_IN: f32 = 116.0;
 /// cameras the hub cap projects near (223,302) and (337,367) px. The cap is
 /// 27 mm aft of the wheel plane. Depth is uncertain by several centimetres
 /// because the column position in the photographs is unknown.
-pub const CONTROL_WHEEL_HUB_FS_IN: f32 = 120.2;
+pub const CONTROL_WHEEL_HUB_FS_IN: f32 = 121.4;
 /// Height at the wheel plane above the model origin, metres.
-pub const CONTROL_WHEEL_HUB_Z_M: f32 = 0.436;
+pub const CONTROL_WHEEL_HUB_Z_M: f32 = 0.4415;
 /// Lateral displacement inferred against the gauge centres, metres.
-const CONTROL_WHEEL_HUB_X_M: f32 = -0.052;
+const CONTROL_WHEEL_HUB_X_M: f32 = -0.0292;
 /// Control column off the ship centreline, to starboard (secondary reading).
 pub const CONTROL_COLUMN_BL_IN: f32 = 10.6;
 /// Armour plate behind and above the seat, just ahead of the main beam (AN 01-75FF-2
@@ -180,32 +180,70 @@ const fn frame(
 /// cockpit agree with its layout
 /// (<https://commons.wikimedia.org/wiki/File:Lockheed_P-38G_cockpit_looking_in_from_left_wing_061019-F-1234P-004.jpg>).
 const P38G_PANEL_OUTLINE_M: &[[f32; 2]] = &[
-    [-0.399, -0.237],
-    [-0.399, -0.042],
-    [-0.383, -0.019],
-    [-0.320, -0.010],
-    [-0.297, 0.030],
-    [-0.270, 0.089],
-    [-0.230, 0.138],
-    [-0.167, 0.192],
-    [-0.095, 0.224],
+    [-0.399, -0.216],
+    [-0.399, -0.081],
+    [-0.396, -0.060],
+    [-0.388, -0.037],
+    [-0.376, -0.020],
+    [-0.357, -0.008],
+    [-0.327, 0.007],
+    [-0.310, 0.024],
+    [-0.292, 0.059],
+    [-0.280, 0.091],
+    [-0.262, 0.119],
+    [-0.243, 0.135],
+    [-0.181, 0.173],
+    [-0.159, 0.194],
+    [-0.141, 0.205],
+    [-0.104, 0.217],
+    [-0.061, 0.228],
     [-0.022, 0.235],
-    [0.050, 0.234],
+    [0.017, 0.235],
+    [0.054, 0.232],
+    [0.096, 0.225],
     [0.121, 0.217],
-    [0.175, 0.188],
-    [0.230, 0.156],
-    [0.266, 0.102],
-    [0.301, 0.030],
-    [0.320, 0.003],
-    [0.383, -0.037],
-    [0.399, -0.064],
-    [0.399, -0.237],
-    [0.086, -0.237],
-    [0.076, -0.132],
-    [0.059, -0.121],
-    [-0.068, -0.121],
-    [-0.086, -0.132],
-    [-0.095, -0.237],
+    [0.142, 0.204],
+    [0.159, 0.189],
+    [0.184, 0.175],
+    [0.218, 0.159],
+    [0.245, 0.136],
+    [0.269, 0.105],
+    [0.288, 0.064],
+    [0.304, 0.034],
+    [0.321, 0.014],
+    [0.350, 0.001],
+    [0.368, -0.013],
+    [0.385, -0.036],
+    [0.395, -0.059],
+    [0.399, -0.085],
+    [0.399, -0.219],
+    [0.380, -0.219],
+    [0.378, -0.237],
+    [0.117, -0.237],
+    [0.096, -0.235],
+    [0.082, -0.227],
+    [0.072, -0.213],
+    [0.039, -0.145],
+    [0.030, -0.133],
+    [0.018, -0.128],
+    [-0.049, -0.128],
+    [-0.062, -0.130],
+    [-0.072, -0.139],
+    [-0.083, -0.161],
+    [-0.103, -0.211],
+    [-0.112, -0.225],
+    [-0.128, -0.234],
+    [-0.152, -0.236],
+    [-0.168, -0.233],
+    [-0.179, -0.224],
+    [-0.193, -0.207],
+    [-0.204, -0.202],
+    [-0.246, -0.202],
+    [-0.257, -0.205],
+    [-0.272, -0.222],
+    [-0.284, -0.230],
+    [-0.374, -0.230],
+    [-0.380, -0.216],
 ];
 
 const P38G_BULKHEADS: &[StationBulkheadSpec] = &[

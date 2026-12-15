@@ -29,6 +29,7 @@ use crate::stations::PANEL_BLACK;
 mod board;
 mod cases;
 mod faces;
+mod fittings;
 #[cfg(test)]
 mod tests;
 
@@ -236,6 +237,9 @@ fn bezel(mesh: &mut MeshBuilder, o: &Opening) {
         ring(o.at(0.0), outer),
         ring(o.at(BEZEL_PROUD_M - 0.0012), outer),
         ring(o.at(BEZEL_PROUD_M), outer - 0.0013),
+        ring(o.at(BEZEL_PROUD_M), outer - 0.0024),
+        ring(o.at(BEZEL_PROUD_M - 0.0007), outer - 0.003),
+        ring(o.at(BEZEL_PROUD_M - 0.0007), inner + 0.0027),
         ring(o.at(BEZEL_PROUD_M), inner + 0.0015),
         ring(o.at(BEZEL_PROUD_M - 0.001), inner),
     ];

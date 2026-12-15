@@ -28,11 +28,11 @@ struct AirframeCamera {
 /// instrument board: over the seat, looking forward and down at the board.
 /// Good to about 0.15 m fore and aft and 0.05 m in height.
 const Z4986_CAMERA: AirframeCamera = AirframeCamera {
-    eye_m: [0.033, -0.456, 1.146],
-    yaw_deg: -3.5,
-    pitch_deg: -35.9,
-    fov_y_deg: 36.7,
-    roll_deg: 0.0,
+    eye_m: [0.042700, -0.316458, 1.164701],
+    yaw_deg: -4.491743,
+    pitch_deg: -40.242481,
+    roll_deg: 2.948303,
+    fov_y_deg: 38.890216,
 };
 
 impl AirframeCamera {
@@ -58,22 +58,22 @@ fn wing_cameras() -> [(&'static str, [u32; 2], AirframeCamera); 2] {
             "left",
             [600, 786],
             AirframeCamera {
-                eye_m: [-0.351282, -0.223929, 0.919362],
-                yaw_deg: 31.841695,
-                pitch_deg: -39.802650,
-                roll_deg: -7.977301,
-                fov_y_deg: 2.0 * (393.0_f64 / 663.890168).atan().to_degrees(),
+                eye_m: [-0.468993, -0.324014, 1.047609],
+                yaw_deg: 38.104632,
+                pitch_deg: -40.612912,
+                roll_deg: -7.081060,
+                fov_y_deg: 53.416169,
             },
         ),
         (
             "right",
             [580, 758],
             AirframeCamera {
-                eye_m: [0.366846, -0.184012, 1.057907],
-                yaw_deg: -37.209263,
-                pitch_deg: -39.398598,
-                roll_deg: 5.789390,
-                fov_y_deg: 2.0 * (379.0_f64 / 765.126674).atan().to_degrees(),
+                eye_m: [0.458514, -0.314886, 1.090035],
+                yaw_deg: -36.929368,
+                pitch_deg: -36.435633,
+                roll_deg: 5.425934,
+                fov_y_deg: 47.968172,
             },
         ),
     ]
@@ -169,15 +169,15 @@ fn render_p38_cockpit_references() -> Result<(), AppSimError> {
         )?;
         h.gpu.check_device()?;
     }
-    let mut h = inspection_harness([1728, 1356])?;
+    let mut h = inspection_harness([1576, 1238])?;
     let sun = super::sun_relative_to_nose(&h, 2.5, 1.35);
     save_panel_pose(&h, &dir)?;
     draw_from_airframe(&mut h, &Z4986_CAMERA, sun, &dir.join("p38_board.png"))?;
     let face = AirframeCamera {
-        eye_m: [0.0, 0.455, 0.349],
+        eye_m: [0.0, 0.623, 0.3497],
         yaw_deg: 0.0,
         pitch_deg: 0.0,
-        fov_y_deg: 78.0,
+        fov_y_deg: 111.0,
         roll_deg: 0.0,
     };
     draw_from_airframe(&mut h, &face, sun, &dir.join("p38_instrument_faces.png"))?;

@@ -12,6 +12,7 @@ pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 3] {
     let mut screws = MeshBuilder::new();
     let mut slots = MeshBuilder::new();
     for o in openings {
+        super::fittings::add_relief(&mut screws, &mut slots, o);
         let r = o.dial_radius();
         let ring = o.hole_radius() + 0.0008;
         for i in 0..4 {

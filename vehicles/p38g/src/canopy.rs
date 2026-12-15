@@ -51,7 +51,7 @@ pub(crate) fn armor_glass_corners() -> [Vec3; 4] {
 
 pub(crate) fn canopy_prims() -> Vec<P38MeshPrim> {
     let mut prims = Vec::new();
-    const STEPS: usize = 16;
+    const STEPS: usize = FULL_BOW_STEPS;
     prims.extend(glazing_prims());
 
     // Internal flat bulletproof windshield pane behind the windscreen
@@ -182,8 +182,14 @@ fn mirror_fairing() -> P38MeshPrim {
 }
 
 /// Arc angle of the hatch's side rails, where the top hatch meets the wind-down side
-/// windows. The drawing does not show the rail; assumed.
-pub(crate) const HATCH_RAIL_A: f32 = 1.0;
+/// windows. Uses the outermost buttock of the station 130 roof profile.
+pub(crate) use crate::gondola::HATCH_RAIL_A;
+
+// Full bows, straps and panes have identical vertices on their shared edges.
+// Each 3-inch grid interval occupies four spans on each half of the roof.
+pub(crate) const HATCH_STEPS: usize = 32;
+const SIDE_STEPS: usize = HATCH_STEPS / 4;
+pub(crate) const FULL_BOW_STEPS: usize = HATCH_STEPS + 2 * SIDE_STEPS;
 
 /// The raised roof in the Goxhill side view of 41-7631 stands approximately
 /// upright. The F is a proxy for the G here. The exact stop angle is uncertain.
@@ -220,31 +226,37 @@ fn glazing_prims() -> Vec<P38MeshPrim> {
             "Windscreen",
             (base, bow),
             (-FRAC_PI_2, FRAC_PI_2),
-            16,
+            FULL_BOW_STEPS,
             Vec3::ZERO,
         ),
         pane(
             "Hatch",
             (bow, aft),
             (-HATCH_RAIL_A, HATCH_RAIL_A),
-            12,
+            HATCH_STEPS,
             hinge,
         ),
         pane(
             "SideWindowLeft",
             (bow, aft),
             (-FRAC_PI_2, -HATCH_RAIL_A),
-            4,
+            SIDE_STEPS,
             Vec3::ZERO,
         ),
         pane(
             "SideWindowRight",
             (bow, aft),
             (HATCH_RAIL_A, FRAC_PI_2),
-            4,
+            SIDE_STEPS,
             Vec3::ZERO,
         ),
-        pane("Rear", (aft, tail), (-FRAC_PI_2, FRAC_PI_2), 16, Vec3::ZERO),
+        pane(
+            "Rear",
+            (aft, tail),
+            (-FRAC_PI_2, FRAC_PI_2),
+            FULL_BOW_STEPS,
+            Vec3::ZERO,
+        ),
     ];
     let inside = Vec3::new(0.0, hatch_mid_y(), FRL_Z_M + 0.6);
     panes
@@ -259,18 +271,18 @@ fn glazing_prims() -> Vec<P38MeshPrim> {
 
 /// The joint the pane named `name` opens on, if it opens: the hatch turning
 /// about its hinge (the origin its prim is authored about), a side window
-/// sliding down along its own chord from the rail to the sill, so its top
-/// edge ends on the sill and the pane inside the wall.
+/// sliding on a guide into the curved wall below the sill. The guide slope
+/// is inferred from the wall envelope, not a measured regulator angle.
 pub(crate) fn pane_joint(name: &str) -> Option<P38ControlJoint> {
-    let mid = hatch_mid_y();
-    let chord = |side: f32| {
-        canopy_point(mid, side * std::f32::consts::FRAC_PI_2)
-            - canopy_point(mid, side * HATCH_RAIL_A)
-    };
+    // The upper edge is highest at the roof peak. Bury it 4 mm and limit
+    // outboard travel to leave room at the narrower aft end of the pocket.
+    let peak = fs_to_y(135.0);
+    let drop = canopy_point(peak, HATCH_RAIL_A).z - canopy_sill_z(peak) + 0.004;
+    let guide = |side: f32| Vec3::new(side * 0.061, 0.0, -drop);
     let (channel, axis, per_unit, slides) = match name {
         "Hatch" => ("canopy_hatch", Vec3::X, HATCH_OPEN_RAD, false),
-        "SideWindowLeft" => ("window_left", chord(-1.0), chord(-1.0).length(), true),
-        "SideWindowRight" => ("window_right", chord(1.0), chord(1.0).length(), true),
+        "SideWindowLeft" => ("window_left", guide(-1.0), guide(-1.0).length(), true),
+        "SideWindowRight" => ("window_right", guide(1.0), guide(1.0).length(), true),
         _ => return None,
     };
     Some(P38ControlJoint {
