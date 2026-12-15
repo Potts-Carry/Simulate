@@ -269,6 +269,12 @@ pub struct BriefingProjectedItem {
     pub altitude_conflict: bool,
     /// Authoritative structured fact badges.
     pub factual_badges: Vec<String>,
+    /// Deterministic plain-English decoded summary.
+    #[serde(default)]
+    pub decoded_text: String,
+    /// Structured decoded attribute fields (Wind, Visibility, Ceiling, Altimeter, ...).
+    #[serde(default)]
+    pub decoded_fields: Vec<crate::decode::BriefingDecodedField>,
 }
 
 /// Route waypoint input for corridor projection.

@@ -219,6 +219,8 @@ pub fn project_items(
             let phase = classify_phase(item, dep, dest, best_along, total_route_nm);
             let altitude_conflict = has_altitude_conflict(item, cruise_altitude_ft);
             let factual_badges = extract_factual_badges(item, enriched_anchor.as_ref(), altitude_conflict);
+            let (decoded_text, decoded_fields) =
+                crate::decode::decode_briefing_item(item, best_along, best_cross);
 
             BriefingProjectedItem {
                 item: item.clone(),
@@ -229,6 +231,8 @@ pub fn project_items(
                 leg_bearing_deg: best_brg,
                 altitude_conflict,
                 factual_badges,
+                decoded_text,
+                decoded_fields,
             }
         })
         .collect()

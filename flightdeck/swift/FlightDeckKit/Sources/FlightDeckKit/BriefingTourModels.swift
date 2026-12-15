@@ -83,7 +83,18 @@ public struct BriefingFlightTour: Codable, Equatable, Sendable {
     public let fallbackReason: String?
 }
 
-/// Briefing item enriched in Rust with spatial anchor, route projection, and deterministic badges.
+/// Single structured decoded attribute produced deterministically in Rust.
+public struct BriefingDecodedField: Codable, Equatable, Hashable, Sendable {
+    public let label: String
+    public let value: String
+
+    public init(label: String, value: String) {
+        self.label = label
+        self.value = value
+    }
+}
+
+/// Briefing item enriched in Rust with spatial anchor, route projection, deterministic badges, and decoded English.
 public struct BriefingProjectedItem: Codable, Equatable, Sendable {
     public let item: BriefingAttentionItem
     public let anchor: BriefingStopAnchor?
@@ -93,6 +104,50 @@ public struct BriefingProjectedItem: Codable, Equatable, Sendable {
     public let legBearingDeg: Double?
     public let altitudeConflict: Bool
     public let factualBadges: [String]
+    public let decodedText: String
+    public let decodedFields: [BriefingDecodedField]
+
+    private enum CodingKeys: String, CodingKey {
+        case item, anchor, phase, alongTrackNm, crossTrackNm, legBearingDeg, altitudeConflict, factualBadges, decodedText, decodedFields
+    }
+
+    public init(
+        item: BriefingAttentionItem,
+        anchor: BriefingStopAnchor?,
+        phase: BriefingFlightPhase,
+        alongTrackNm: Double?,
+        crossTrackNm: Double?,
+        legBearingDeg: Double?,
+        altitudeConflict: Bool,
+        factualBadges: [String],
+        decodedText: String = "",
+        decodedFields: [BriefingDecodedField] = []
+    ) {
+        self.item = item
+        self.anchor = anchor
+        self.phase = phase
+        self.alongTrackNm = alongTrackNm
+        self.crossTrackNm = crossTrackNm
+        self.legBearingDeg = legBearingDeg
+        self.altitudeConflict = altitudeConflict
+        self.factualBadges = factualBadges
+        self.decodedText = decodedText
+        self.decodedFields = decodedFields
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        item = try c.decode(BriefingAttentionItem.self, forKey: .item)
+        anchor = try c.decodeIfPresent(BriefingStopAnchor.self, forKey: .anchor)
+        phase = try c.decode(BriefingFlightPhase.self, forKey: .phase)
+        alongTrackNm = try c.decodeIfPresent(Double.self, forKey: .alongTrackNm)
+        crossTrackNm = try c.decodeIfPresent(Double.self, forKey: .crossTrackNm)
+        legBearingDeg = try c.decodeIfPresent(Double.self, forKey: .legBearingDeg)
+        altitudeConflict = try c.decode(Bool.self, forKey: .altitudeConflict)
+        factualBadges = try c.decode([String].self, forKey: .factualBadges)
+        decodedText = try c.decodeIfPresent(String.self, forKey: .decodedText) ?? ""
+        decodedFields = try c.decodeIfPresent([BriefingDecodedField].self, forKey: .decodedFields) ?? []
+    }
 }
 
 /// Route waypoint input sent to Rust for corridor projection.

@@ -41,6 +41,7 @@ struct PadCockpitView: View {
     @State private var mapFlyRequest: MapFlyRequest?
     @State private var briefingPdfRequest: BriefingPdfRequest?
     @State private var isBriefingAssistantOpen = false
+    @State private var isBriefingStopDetailOpen = false
 
     /// Conformal HUD is strictly a 1st-person cockpit (`SVS -> FPV`) boresight instrument;
     /// exiting `SVS` or switching to `Chase` never leaves HUD symbology over the map.
@@ -53,6 +54,20 @@ struct PadCockpitView: View {
     private var isModalSheetPresented: Bool {
         isFplSheetPresented || isReceiverSheetPresented || isDownloadsSheetPresented
             || presentedPlateRequest != nil || inspectedWaypoint != nil
+    }
+
+    private var isBriefingTourKeyboardActive: Bool {
+        controller.isBriefingTourExpanded
+            && primaryMode == .map
+            && controller.primaryBody == .earth
+            && controller.activeBriefingTour != nil
+            && !isProfileExpanded
+            && !isModalSheetPresented
+            && !isBriefingAssistantOpen
+            && !isBriefingStopDetailOpen
+            && briefingPdfRequest == nil
+            && mapHoldSelection == nil
+            && legInsertSelection == nil
     }
 
     /// Computes any active offline-pack invalidation or missing-download alert for enabled layers on Earth.
@@ -474,6 +489,10 @@ struct PadCockpitView: View {
                         onFocusStop: { stop in
                             flyToBriefingTourStop(stop)
                         },
+                        onOpenDetail: {
+                            controller.isBriefingTourAutoPlaying = false
+                            isBriefingStopDetailOpen = true
+                        },
                         onOpenAssistant: {
                             controller.isBriefingTourAutoPlaying = false
                             isBriefingAssistantOpen = true
@@ -569,6 +588,43 @@ struct PadCockpitView: View {
                     }
                 }
                 .keyboardShortcut("y", modifiers: .control)
+                if isBriefingTourKeyboardActive {
+                    Button("") {
+                        controller.isBriefingTourAutoPlaying = false
+                        controller.advanceBriefingTour(delta: -1)
+                        if let next = controller.activeBriefingTourStop {
+                            flyToBriefingTourStop(next)
+                        }
+                    }
+                    .keyboardShortcut(.leftArrow, modifiers: [])
+                    Button("") {
+                        controller.isBriefingTourAutoPlaying = false
+                        controller.advanceBriefingTour(delta: 1)
+                        if let next = controller.activeBriefingTourStop {
+                            flyToBriefingTourStop(next)
+                        }
+                    }
+                    .keyboardShortcut(.rightArrow, modifiers: [])
+                    Button("") {
+                        controller.isBriefingTourAutoPlaying = false
+                        if (controller.activeBriefingTourStop?.itemIds.count ?? 0) > 1 {
+                            controller.cycleBriefingSubItem(delta: -1)
+                        }
+                    }
+                    .keyboardShortcut(.upArrow, modifiers: [])
+                    Button("") {
+                        controller.isBriefingTourAutoPlaying = false
+                        if (controller.activeBriefingTourStop?.itemIds.count ?? 0) > 1 {
+                            controller.cycleBriefingSubItem(delta: 1)
+                        }
+                    }
+                    .keyboardShortcut(.downArrow, modifiers: [])
+                    Button("") {
+                        controller.isBriefingTourAutoPlaying = false
+                        isBriefingStopDetailOpen = true
+                    }
+                    .keyboardShortcut(.return, modifiers: [])
+                }
             }
             .frame(width: 0, height: 0)
             .opacity(0.0)
@@ -660,6 +716,31 @@ struct PadCockpitView: View {
             if mode != .map {
                 controller.isBriefingTourAutoPlaying = false
                 controller.isBriefingTourSpeechEnabled = false
+            }
+        }
+        .sheet(isPresented: $isBriefingStopDetailOpen) {
+            if let stop = controller.activeBriefingTourStop {
+                PadBriefingStopDetailSheet(
+                    controller: controller,
+                    stop: stop,
+                    initialItemId: controller.briefingSubSelectedItemId ?? controller.briefingSelectedItemId,
+                    onFocusItemId: { itemId in
+                        if let item = controller.activeBriefing?.attentionItems.first(where: { $0.id == itemId }) {
+                            selectBriefingItem(item)
+                        } else if let targetStop = controller.activeBriefingTour?.stops.first(where: { $0.itemIds.contains(itemId) }) {
+                            flyToBriefingTourStop(targetStop)
+                        }
+                    },
+                    onOpenPdf: controller.activeBriefing?.pdfData == nil ? nil : { item in
+                        isBriefingStopDetailOpen = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                            briefingPdfRequest = BriefingPdfRequest(item: item)
+                        }
+                    }
+                )
+                .presentationDetents([.medium, .large])
+                .pageSheetSizingIfAvailable()
+                .presentationDragIndicator(.visible)
             }
         }
         .sheet(isPresented: $isBriefingAssistantOpen) {

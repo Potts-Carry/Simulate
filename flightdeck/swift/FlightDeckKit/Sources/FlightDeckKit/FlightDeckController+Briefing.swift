@@ -412,12 +412,38 @@ extension FlightDeckController {
         briefingOverlayRevision &+= 1
     }
 
-    /// Moves forward or backward by `delta` stops (clamped or wrapping forward if desired).
+    /// Moves forward or backward by `delta` stops (wrapping around the tour).
     public func advanceBriefingTour(delta: Int) {
         guard let tour = activeBriefingTour, !tour.stops.isEmpty else { return }
         let count = tour.stops.count
         let next = ((briefingTourStopIndex + delta) % count + count) % count
         selectBriefingTourStop(index: next)
+    }
+
+    /// Cycles the active sub-item within a multi-item clustered stop (`↑` / `↓`) without moving the camera.
+    public func cycleBriefingSubItem(delta: Int) {
+        guard let stop = activeBriefingTourStop, stop.itemIds.count > 1 else { return }
+        let count = stop.itemIds.count
+        let currentIdx = briefingSubSelectedItemId.flatMap { stop.itemIds.firstIndex(of: $0) } ?? 0
+        let nextIdx = ((currentIdx + delta) % count + count) % count
+        let nextId = stop.itemIds[nextIdx]
+        pulseBriefingSubItem(nextId)
+        briefingSelectedItemId = nextId
+    }
+
+    /// Returns Rust-projected & decoded details for a specific briefing item ID.
+    public func projectedBriefingItem(for itemId: String) -> BriefingProjectedItem? {
+        briefingProjectedItems.first { $0.item.id == itemId }
+    }
+
+    /// Returns deterministic runway adequacy assessment for a key airport code (`KEWR` == `EWR`), if computed.
+    public func briefingRunwayAdequacy(for airportCode: String) -> BriefingRunwayAdequacy? {
+        let up = airportCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !up.isEmpty else { return nil }
+        return briefingPromptBundle?.runwayAdequacy.first { entry in
+            let cand = entry.airport.uppercased()
+            return cand == up || "K" + cand == up || cand == "K" + up
+        }
     }
 
     /// Plain-English spoken narration phrase for a guided tour stop (`AVSpeechSynthesizer`).
@@ -428,7 +454,10 @@ extension FlightDeckController {
 
     /// Asks the interactive Briefing Copilot a question using tool-calling LLMs or Rust deterministic Q&A.
     @discardableResult
-    public func askBriefingAssistant(_ rawQuestion: String) async -> BriefingAssistantResponse? {
+    public func askBriefingAssistant(
+        _ rawQuestion: String,
+        focusedItem: BriefingAttentionItem? = nil
+    ) async -> BriefingAssistantResponse? {
         let question = rawQuestion.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, activeBriefing != nil else { return nil }
 
@@ -464,9 +493,19 @@ extension FlightDeckController {
                 handle.withSession { $0 }
             }
         )
+        let modelQuestion: String
+        if let focusedItem {
+            let decoded = projectedBriefingItem(for: focusedItem.id)?.decodedText ?? focusedItem.plainText
+            let raw = decoded.trimmingCharacters(in: .whitespacesAndNewlines)
+            let summary = raw.isEmpty ? focusedItem.summary : raw
+            let clipped = String(summary.prefix(240))
+            modelQuestion = "Regarding \(focusedItem.id) (\(focusedItem.code) \(focusedItem.title)): \(clipped) — Question: \(question)"
+        } else {
+            modelQuestion = question
+        }
         let router = makeBriefingBackendRouter()
         let response = await router.answerQuestion(
-            question: question,
+            question: modelQuestion,
             promptBundle: promptBundle,
             projected: projected,
             toolBridge: bridge,
@@ -544,6 +583,9 @@ extension FlightDeckController {
         briefingTourStopIndex = 0
         isBriefingTourExpanded = !planned.promptBundle.fallbackTour.stops.isEmpty
         briefingSelectedItemId = planned.promptBundle.fallbackTour.stops.first?.itemIds.first
+        briefingSubSelectedItemId = planned.promptBundle.fallbackTour.stops.first.flatMap {
+            $0.itemIds.count > 1 ? $0.itemIds.first : nil
+        }
         briefingAssistantMessages = []
 
         let router = makeBriefingBackendRouter()
@@ -565,6 +607,9 @@ extension FlightDeckController {
             if !upgraded.stops.isEmpty {
                 self.briefingTourStopIndex = min(self.briefingTourStopIndex, upgraded.stops.count - 1)
                 self.briefingSelectedItemId = self.activeBriefingTourStop?.itemIds.first
+                self.briefingSubSelectedItemId = self.activeBriefingTourStop.flatMap {
+                    $0.itemIds.count > 1 ? $0.itemIds.first : nil
+                }
             }
             self.briefingOverlayRevision &+= 1
         }

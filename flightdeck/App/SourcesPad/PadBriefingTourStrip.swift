@@ -8,6 +8,7 @@ struct PadBriefingTourStrip: View {
     let isAirborne: Bool
     let isMapMode: Bool
     let onFocusStop: (BriefingTourStop) -> Void
+    let onOpenDetail: () -> Void
     let onOpenAssistant: () -> Void
     let onOpenRawPanel: () -> Void
     let onCollapse: () -> Void
@@ -70,29 +71,39 @@ struct PadBriefingTourStrip: View {
 
     private func subHighlightPillsRow(stop: BriefingTourStop) -> some View {
         let pairs = Array(zip(stop.itemIds, stop.subHighlightLabels))
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(pairs, id: \.0) { itemId, label in
-                    let isPulsed = controller.briefingSubSelectedItemId == itemId
-                    Button {
-                        controller.pulseBriefingSubItem(isPulsed ? nil : itemId)
-                    } label: {
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(isPulsed ? Color.white : PadTheme.accent)
-                                .frame(width: 5, height: 5)
-                            Text(label)
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(pairs, id: \.0) { itemId, label in
+                        let isPulsed = controller.briefingSubSelectedItemId == itemId
+                        Button {
+                            controller.pulseBriefingSubItem(isPulsed ? nil : itemId)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Circle()
+                                    .fill(isPulsed ? Color.white : PadTheme.accent)
+                                    .frame(width: 5, height: 5)
+                                Text(label)
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            }
+                            .foregroundStyle(isPulsed ? .black : .white.opacity(0.92))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(
+                                isPulsed ? Color.white : Color.white.opacity(0.12),
+                                in: Capsule()
+                            )
                         }
-                        .foregroundStyle(isPulsed ? .black : .white.opacity(0.92))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(
-                            isPulsed ? Color.white : Color.white.opacity(0.12),
-                            in: Capsule()
-                        )
+                        .id(itemId)
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                }
+            }
+            .onChange(of: controller.briefingSubSelectedItemId) { _, newId in
+                if let newId {
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        proxy.scrollTo(newId, anchor: .center)
+                    }
                 }
             }
         }
@@ -177,8 +188,11 @@ struct PadBriefingTourStrip: View {
                     onFocusStop(next)
                 }
             } label: {
-                Label("Prev", systemImage: "backward.fill")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                HStack(spacing: 4) {
+                    Image(systemName: "backward.fill")
+                    Text("Prev ←")
+                }
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
             }
             .buttonStyle(.bordered)
             .tint(.white.opacity(0.85))
@@ -225,7 +239,7 @@ struct PadBriefingTourStrip: View {
                 }
             } label: {
                 HStack(spacing: 4) {
-                    Text("Next")
+                    Text("→ Next")
                     Image(systemName: "forward.fill")
                 }
                 .font(.system(size: 11, weight: .bold, design: .monospaced))
@@ -248,12 +262,20 @@ struct PadBriefingTourStrip: View {
             .controlSize(.mini)
             .accessibilityLabel("Re-center on current briefing stop")
 
-            Button(action: onOpenAssistant) {
-                Label("Ask", systemImage: "sparkles")
+            Button(action: onOpenDetail) {
+                Label("Detail ⏎", systemImage: "doc.text.magnifyingglass")
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
             }
             .buttonStyle(.borderedProminent)
             .tint(PadTheme.accent.opacity(0.85))
+            .controlSize(.mini)
+
+            Button(action: onOpenAssistant) {
+                Label("Ask", systemImage: "sparkles")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+            }
+            .buttonStyle(.bordered)
+            .tint(.white.opacity(0.85))
             .controlSize(.mini)
 
             Button(action: onOpenRawPanel) {

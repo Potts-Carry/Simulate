@@ -1,6 +1,7 @@
 //! Deterministic Leidos NGB briefing parser, §5.7 grader, spatial anchor, runway adequacy, tour validator, and tool executor.
 
 mod anchor;
+mod decode;
 mod geojson;
 mod models;
 mod ngb;
@@ -12,6 +13,7 @@ pub use anchor::{
     anchor_all, anchor_item, extract_factual_badges, extract_runway_token, has_altitude_conflict,
     project_items,
 };
+pub use decode::{BriefingDecodedField, decode_briefing_item};
 pub use geojson::{
     airport_badges, airport_key, build_geojson, build_geojson_with_sub, volume_for_item,
 };

@@ -320,6 +320,15 @@ struct BriefingTourTests {
         #expect(!uasStops.isEmpty)
         #expect(uasStops.allSatisfy { $0.forceNorthUp == true })
 
+        // Verify deterministic decoder fields & text landed on Swift BriefingProjectedItem
+        let metarProj = try #require(planned.projected.first { $0.item.id == "metar-KBWI" })
+        #expect(metarProj.decodedFields.contains { $0.label == "Wind" && $0.value == "Calm" })
+        #expect(metarProj.decodedFields.contains { $0.label == "Visibility" && $0.value == "2 SM" })
+        #expect(metarProj.decodedFields.contains { $0.label == "Ceiling" && $0.value == "300 ft AGL" })
+        #expect(metarProj.decodedText.contains("Mist"))
+        let bwiProj = try #require(planned.projected.first { $0.item.id == "!BWI 12/071" })
+        #expect(!bwiProj.decodedText.isEmpty)
+
         // Verify subSelectedItemId & 3 IAC X markers on whole-runway closure
         let firstUasId = try #require(items.first(where: { $0.sections.contains("uoa") })?.id)
         let geoJson = BriefingGeoJsonBuilder.buildGeoJson(
@@ -423,6 +432,52 @@ struct BriefingTourTests {
         controller.setTfrOverlayVisible(false)
         let noneIds = try featureItemIds(controller.briefingHazardsGeoJson())
         #expect(noneIds.isEmpty)
+    }
+
+    @MainActor
+    @Test("Keyboard sub-item cycling wraps cleanly within a clustered tour stop")
+    func tourSubItemCyclingWrapsCleanly() {
+        let controller = FlightDeckController(body: .earthWgs84Egm96)
+        let clusterStop = BriefingTourStop(
+            id: "uas-cluster",
+            phase: .enroute,
+            title: "Enroute UAS Cluster",
+            pilotTakeaway: "Three UAS zones along corridor.",
+            itemIds: ["uas-1", "uas-2", "uas-3"],
+            maxSeverity: .caution,
+            factualBadges: ["3 UAS"],
+            focusLatitudeDeg: 40.0,
+            focusLongitudeDeg: -75.0,
+            focusRadiusNm: 15.0,
+            preferredBearingDeg: nil,
+            cameraPreset: .airspaceOverview,
+            alongTrackNm: 45.0,
+            focusBounds: [39.8, -75.2, 40.2, -74.8],
+            forceNorthUp: true,
+            subHighlightLabels: ["U1", "U2", "U3"]
+        )
+        controller.activeBriefingTour = BriefingFlightTour(
+            briefingId: "b-sub-cycle",
+            provenance: .deterministic,
+            overallBriefing: "Test cluster",
+            stops: [clusterStop],
+            fallbackReason: nil
+        )
+        controller.selectBriefingTourStop(index: 0)
+        #expect(controller.briefingSubSelectedItemId == "uas-1")
+
+        controller.cycleBriefingSubItem(delta: 1)
+        #expect(controller.briefingSubSelectedItemId == "uas-2")
+        #expect(controller.briefingSelectedItemId == "uas-2")
+
+        controller.cycleBriefingSubItem(delta: 1)
+        #expect(controller.briefingSubSelectedItemId == "uas-3")
+
+        controller.cycleBriefingSubItem(delta: 1)
+        #expect(controller.briefingSubSelectedItemId == "uas-1")
+
+        controller.cycleBriefingSubItem(delta: -1)
+        #expect(controller.briefingSubSelectedItemId == "uas-3")
     }
 }
 
