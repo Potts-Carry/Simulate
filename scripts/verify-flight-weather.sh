@@ -11,6 +11,8 @@
 # flank-high,flank-compact look up 10 degrees from 680 m MSL. They default
 # to a still. A sequence holds for the first quarter, then pitches and banks.
 # The two names force their respective tiers, including during profiling.
+# Only live and live-climb request current AWC weather. Each saves its report.
+# metar-climb follows the same heading and sun with a fixed observation.
 # SIMULATE_VERIFY_COMPACT=1 repeats a scene with the compact atmosphere.
 # With 2+ frames cloud-hold records adjacent-frame luma RMS in cloud-hold-rms.txt.
 # SIMULATE_VERIFY_PAN_DEG=55 sweeps the camera once during a regular flight sequence.

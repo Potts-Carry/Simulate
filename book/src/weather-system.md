@@ -241,8 +241,9 @@ glow from this approximation.
 Run the GPU audit from the repository root. It uses real scenery, which
 requires tile access or an existing cache, and writes PNGs under
 `target/visual-audit/<run-name>`. With no scene list it renders all fixed
-cases and a short moving flight. Only the explicit `live` scene calls AWC.
-The `observed` scene uses a fixed rainy METAR through the same acceptance path.
+cases and a short moving flight. Only explicit `live` and `live-climb`
+requests call AWC. The `observed` scene and `metar-climb` track use a fixed
+rainy METAR through the same acceptance path.
 
 ```sh
 ./scripts/verify-flight-weather.sh coast-check lagoon,beach,surf,lake,sunset-reef
@@ -273,14 +274,21 @@ SIMULATE_VERIFY_SIZE=960x540 SIMULATE_VERIFY_SEQUENCE=64 \
   ./scripts/verify-flight-weather.sh steady cloud-hold 36
 SIMULATE_VERIFY_SIZE=960x540 SIMULATE_VERIFY_SEQUENCE=31 \
   ./scripts/verify-flight-weather.sh yaw cloud-turn 36
+SIMULATE_VERIFY_SEQUENCE=240 \
+  ./scripts/verify-flight-weather.sh station metar-climb,live-climb 48
 ```
 
 The audit flags a view that still has pending imagery or only a global
 elevation fallback. The third argument caps the number of frames per view.
 Allow up to 480 on a cold tile cache. The optional
 `terrain` argument disables the vector water mesh to inspect the drape.
-The `live` check fails if no usable report arrives, even when the simulator
-can continue with the local weather. The received report is saved to `live.txt`.
+Both live checks fail if no usable report arrives, even when the simulator
+can continue with local weather. They save the station response to
+`live.txt` and `live-climb.txt` respectively. The live camera climbs from
+100 to 2,540 m MSL. The fixed climb starts at 490 m and reaches the same
+height. Both use the same sun and heading. The actual report determines
+whether the live camera crosses a deck. METAR supplies the cloud base and
+cover. The simulator estimates thickness by cloud type.
 
 To inspect a sunlit cumulus flank, use the two free-camera tracks below.
 Both start at 680 m MSL looking up 10° through a 1,100–2,800 m deck near

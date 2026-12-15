@@ -1,5 +1,5 @@
-//! Scripted camera tracks across fixed weather near Dover. The camera can
-//! traverse a whole deck quickly without changing the aircraft dynamics.
+//! Scripted camera tracks near Dover. Only an explicit live climb requests
+//! the current station report. Camera motion is independent of the aircraft.
 
 use crate::gallery::save_png;
 
@@ -49,6 +49,21 @@ const HOLD: Track = Track {
     ..FIXED
 };
 
+const METAR_CLIMB: Track = Track {
+    view: View {
+        name: "metar-climb",
+        location: [39.13, -75.47, 490.0],
+        heading_deg: 224.0,
+        depression_deg: 5.0,
+        sun_deg: [35.0, 28.0],
+        weather: WeatherPreset::ClearIsa,
+    },
+    forward_m: 1_120.0,
+    rise_m: 2_050.0,
+    pitch_delta: -6.0,
+    ..FIXED
+};
+
 // At +10 degrees this line of sight crosses the 1.1–2.8 km deck from
 // 2.4 to 12.2 km. Side lighting exposes horizontal terraces on the flank.
 const FLANK: Track = Track {
@@ -94,19 +109,17 @@ const TRACKS: &[Track] = &[
         forward_m: 1_590.0,
         ..FIXED
     },
+    METAR_CLIMB,
+    // Start low enough to see the approach to a 500 ft ceiling. Keep
+    // the heading, sunlight and final height of the fixed report check.
     Track {
         view: View {
-            name: "metar-climb",
-            location: [39.13, -75.47, 490.0],
-            heading_deg: 224.0,
-            depression_deg: 5.0,
-            sun_deg: [35.0, 28.0],
-            weather: WeatherPreset::ClearIsa,
+            name: "live-climb",
+            location: [39.13, -75.47, 100.0],
+            ..METAR_CLIMB.view
         },
-        forward_m: 1_120.0,
-        rise_m: 2_050.0,
-        pitch_delta: -6.0,
-        ..FIXED
+        rise_m: 2_440.0,
+        ..METAR_CLIMB
     },
     Track {
         view: View {
@@ -296,7 +309,7 @@ impl Track {
                     .to_owned(),
             });
         }
-        self.view.configure(h)?;
+        self.view.configure_capture(h, dir)?;
         let mut rig = SkyRig::new();
         let warmup = std::env::var("SIMULATE_VERIFY_FRAMES")
             .ok()
@@ -362,6 +375,25 @@ impl Track {
         }
         Ok(())
     }
+}
+
+#[test]
+fn only_the_explicit_live_climb_uses_a_station_on_a_scripted_track() -> Result<(), &'static str> {
+    let live = find("live-climb").ok_or("missing live climb")?;
+    let fixed = find("metar-climb").ok_or("missing fixed climb")?;
+    for track in TRACKS {
+        assert_eq!(
+            track.view.requires_station(),
+            track.view.name == "live-climb"
+        );
+    }
+    let [lat, lon, start] = live.view.location;
+    let [ref_lat, ref_lon, ref_start] = fixed.view.location;
+    assert_eq!((lat, lon), (ref_lat, ref_lon));
+    assert!(start < 150.0);
+    assert_eq!(start + live.rise_m, ref_start + fixed.rise_m);
+    assert_eq!(live.view.sun_deg, fixed.view.sun_deg);
+    Ok(())
 }
 
 #[test]

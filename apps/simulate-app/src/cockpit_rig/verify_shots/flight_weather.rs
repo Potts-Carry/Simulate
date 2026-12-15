@@ -92,7 +92,7 @@ fn render_flight_weather_scenes() -> Result<(), AppSimError> {
     }
     for view in VIEWS {
         // The normal audit uses a fixed station response. Request current data explicitly.
-        if (names.is_empty() && view.name == "live")
+        if (names.is_empty() && view.requires_station())
             || (!names.is_empty() && !names.contains(&view.name))
         {
             continue;
@@ -123,6 +123,10 @@ fn await_station(h: &mut VerifyHarness) -> Result<(), AppSimError> {
 }
 
 impl View {
+    fn requires_station(&self) -> bool {
+        matches!(self.name, "live" | "live-climb")
+    }
+
     fn is_flank(&self) -> bool {
         matches!(self.name, "flank-high" | "flank-compact")
     }
@@ -225,7 +229,7 @@ impl View {
         if self.weather == WeatherPreset::Custom {
             cfg.custom = Some(self.custom_weather());
         }
-        cfg.live_wx = self.name == "live";
+        cfg.live_wx = self.requires_station();
         if cfg.live_wx {
             h.flight.apply_startup_weather(&cfg)?;
             await_station(h)?;
@@ -299,21 +303,26 @@ impl View {
         poll_gpu(&h.gpu)
     }
 
-    fn draw(&self, h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
+    fn configure_capture(&self, h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
         self.configure(h)?;
-        if self.name == "live" {
+        if self.requires_station() {
             let weather = h.flight.weather_status();
             let report = format!(
                 "{}\n{}\n",
                 weather.live_status.as_deref().unwrap_or("OFF"),
                 weather.metar
             );
-            std::fs::write(dir.join("live.txt"), report).map_err(|err| {
+            std::fs::write(dir.join(format!("{}.txt", self.name)), report).map_err(|err| {
                 AppSimError::Screenshot {
                     detail: err.to_string(),
                 }
             })?;
         }
+        Ok(())
+    }
+
+    fn draw(&self, h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
+        self.configure_capture(h, dir)?;
         let mut rig = SkyRig::new();
         let origin = h.flight.display_vehicle_state().position_ecef;
         let moving = self.name == "motion";
