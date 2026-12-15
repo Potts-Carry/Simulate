@@ -426,3 +426,40 @@ fn seat_pan_wraps_around_the_reference_point() {
         assert!(!p.indices.is_empty());
     }
 }
+
+#[test]
+fn hatch_mesh_carries_the_station_130_grid_and_meets_both_fixed_bows() {
+    let assembly = prims();
+    let hatch = stations(&assembly, "/Glazing/Hatch");
+    // Transcribed independently from SECTION STA. 130. Check the adapted
+    // proxy in the assembled aircraft frame, including the hinge transform.
+    for (bl, height) in [
+        (0., 8.828125),
+        (3., 8.421875),
+        (6., 7.03125),
+        (9., 4.421875),
+        (12.046875, 0.),
+    ] {
+        for sign in [-1., 1.] {
+            let target = Vec3::new(bl * sign, 130., 41.25 - 8.828125 + height);
+            assert!(
+                hatch.iter().any(|p| p.distance(target) < 0.001),
+                "missing {target}"
+            );
+            let width = gondola_half_width_at(d::fs_to_y(130.), d::frl_to_z(target.z));
+            near("width at grid height", width / INCH_M, bl, 0.01);
+        }
+    }
+    for (path, fs) in [
+        ("/Glazing/Windscreen", d::WINDSCREEN_TOP_FRAME_FS_IN),
+        ("/Glazing/Rear", d::HATCH_AFT_FRAME_FS_IN),
+    ] {
+        let fixed = stations(&assembly, path);
+        for node in hatch.iter().filter(|v| (v.y - fs).abs() < 0.001) {
+            assert!(
+                fixed.iter().any(|p| p.distance(*node) < 0.001),
+                "unmatched {node}"
+            );
+        }
+    }
+}

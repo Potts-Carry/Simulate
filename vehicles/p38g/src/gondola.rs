@@ -15,13 +15,17 @@
 //! the tail tip at the wing trailing edge; the height of maximum breadth is not drawn
 //! and is assumed.
 
+mod roof;
+pub(crate) use roof::RAIL as HATCH_RAIL_A;
+
 use std::f32::consts::FRAC_PI_2;
 
 use glam::Vec3;
 
 use crate::drawing::{
-    CANOPY_SILL_ABOVE_FRL_IN, CANOPY_TAIL_FS_IN, FRL_Z_M, GONDOLA_HALF_BREADTH_IN,
-    HATCH_AFT_FRAME_FS_IN, INCH_M, NOSE_Y_M, WINDSCREEN_BASE_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN,
+    CANOPY_SILL_ABOVE_FRL_IN, CANOPY_TAIL_FS_IN, CANOPY_TOP_ABOVE_FRL_IN, FRL_Z_M,
+    GONDOLA_HALF_BREADTH_IN, HATCH_AFT_FRAME_FS_IN, INCH_M, NOSE_Y_M, WINDSCREEN_BASE_FS_IN,
+    WINDSCREEN_TOP_FRAME_FS_IN,
 };
 
 /// One gondola cross-section in drawing inches: stations aft of the nose, heights above
@@ -90,9 +94,9 @@ pub const GONDOLA_SECTIONS: &[GondolaSection] = &[
     row(112.0, 8.0, HB, SILL, -31.01, 32.33, 13.1), // deepest keel
     row(119.0, 8.0, HB, SILL, -30.6, 36.26, 15.2),  // wing root leading edge
     row(WINDSCREEN_TOP_FRAME_FS_IN, 8.0, HB, SILL, -29.9, 40.3, 15.2),
-    row(130.0, 8.0, HB, SILL, -29.2, 41.2, 15.2),
-    row(135.0, 8.0, HB, SILL, -29.1, 41.5, 15.2), // canopy peak
-    row(140.0, 8.0, HB, SILL, -28.4, 41.5, 14.9),
+    row(130.0, 8.0, HB, SILL, -29.2, CANOPY_TOP_ABOVE_FRL_IN, 15.2),
+    row(135.0, 8.0, HB, SILL, -29.1, CANOPY_TOP_ABOVE_FRL_IN, 15.2), // canopy peak
+    row(140.0, 8.0, HB, SILL, -28.4, CANOPY_TOP_ABOVE_FRL_IN, 14.9),
     row(145.0, 8.0, HB, SILL, -28.2, 41.2, 14.6),
     row(150.0, 8.0, 18.6, SILL, -27.3, 40.5, 14.1),
     row(HATCH_AFT_FRAME_FS_IN, 8.0, 17.6, SILL, -26.6, 39.4, 13.9),
@@ -113,9 +117,6 @@ pub const GONDOLA_SECTIONS: &[GondolaSection] = &[
 const UPPER_EXP: (f32, f32) = (0.84, 0.88);
 /// Exponents of the belly, fitted to the front view's outline below the wing.
 const LOWER_EXP: (f32, f32) = (0.92, 1.18);
-/// Exponents of the canopy arc, fitted to the front view's outline above the sill.
-const CANOPY_EXP: (f32, f32) = (1.32, 1.38);
-
 /// Model `y` of a section.
 #[must_use]
 pub fn section_y(section: &GondolaSection) -> f32 {
@@ -222,13 +223,13 @@ pub fn gondola_point(y: f32, theta: f32) -> Vec3 {
 #[must_use]
 pub fn canopy_point(y: f32, a: f32) -> Vec3 {
     let s = gondola_section(y);
-    let (sin_a, cos_a) = a.clamp(-FRAC_PI_2, FRAC_PI_2).sin_cos();
+    let (x, h) = roof::section(a.abs().min(FRAC_PI_2));
     let sill = z_of(s.deck_h_in);
     let rise = ((s.canopy_top_h_in - s.deck_h_in) * INCH_M).max(0.0);
     Vec3::new(
-        sin_a.signum() * sin_a.abs().powf(CANOPY_EXP.0) * s.canopy_half_in * INCH_M,
+        a.signum() * x * s.canopy_half_in * INCH_M,
         y,
-        sill + cos_a.max(0.0).powf(CANOPY_EXP.1) * rise,
+        sill + h * rise,
     )
 }
 
@@ -245,11 +246,7 @@ pub fn gondola_half_width_at(y: f32, z: f32) -> f32 {
         w * (1.0 - cos_t * cos_t).max(0.0).sqrt().powf(a)
     };
     if z > sill && w_canopy > 0.0 {
-        across(
-            (z - sill) / (z_canopy - sill).max(1e-4),
-            CANOPY_EXP,
-            w_canopy,
-        )
+        w_canopy * roof::width((z - sill) / (z_canopy - sill).max(1e-6))
     } else if z >= z_mid {
         across((z - z_mid) / (z_top - z_mid).max(1e-4), UPPER_EXP, half_w)
     } else {

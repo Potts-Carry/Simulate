@@ -65,3 +65,44 @@ fn p38g_canopy_hatch_swings_up_and_side_windows_wind_down() {
         assert!(a.abs_diff_eq(b, 1e-9), "{fixed}");
     }
 }
+
+// A correct end height can hide the bottom edge sticking through the skin
+// part way down. Exercise the same guide transforms used by external views.
+#[test]
+fn lowered_glass_stays_in_the_window_pockets_on_both_sides() {
+    let asset = UsdAircraftAsset::p38g_shared().unwrap();
+    let mut state = AirframeArticulation::default();
+    for step in 1..=40 {
+        state.cockpit.canopy.side_windows = [step as f64 / 40.0; 2];
+        let draws = asset.evaluate_draws(&state, SlotCameraRole::External);
+        let mut count = 0_usize;
+        for draw in draws {
+            let part = &asset.parts()[draw.part_index];
+            if !part
+                .prim_path
+                .starts_with("/P38g/Canopy/Glazing/SideWindow")
+            {
+                continue;
+            }
+            count = count.wrapping_add(1);
+            for v in &part.vertices {
+                let p = draw
+                    .part_to_aircraft
+                    .transform_point3(Vec3::from(v.position).as_dvec3())
+                    .as_vec3();
+                let sill = sim_p38g::canopy_sill_z(p.y);
+                if step == 40 {
+                    assert!(p.z < sill, "{p} above the sill");
+                }
+                if p.z < sill {
+                    let skin = sim_p38g::gondola_half_width_at(p.y, p.z);
+                    assert!(
+                        p.x.abs() < skin,
+                        "window at {p} outside {skin} at step {step}"
+                    );
+                }
+            }
+        }
+        assert_eq!(count, 2);
+    }
+}
