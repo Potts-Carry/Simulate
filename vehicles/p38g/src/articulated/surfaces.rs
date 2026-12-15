@@ -188,6 +188,17 @@ impl Surface {
             prims.push(p);
         }
     }
+    fn panel_breaks(&self, first: f32, last: f32) -> Vec<f32> {
+        let mut breaks = self
+            .tab
+            .map_or_else(|| vec![first, last], |t| vec![first, t.low, t.high, last]);
+        if self.role == P38PartRole::Elevator {
+            breaks.extend(fin_clearances());
+            breaks.sort_by(f32::total_cmp);
+        }
+        breaks
+    }
+
     fn panels(
         &self,
         spans: &[f32],
@@ -202,11 +213,12 @@ impl Surface {
         let Some((&first, &last)) = spans.first().zip(spans.last()) else {
             return;
         };
-        let breaks = self
-            .tab
-            .map_or_else(|| vec![first, last], |t| vec![first, t.low, t.high, last]);
+        let breaks = self.panel_breaks(first, last);
         for pair in breaks.windows(2) {
             let &[a, b] = pair else { continue };
+            if self.role == P38PartRole::Elevator && (a..b).contains(&BOOM_X.copysign(a)) {
+                continue;
+            }
             let tab = self.tab.filter(|t| a >= t.low && b <= t.high);
             let rows: Vec<_> = spans
                 .iter()
@@ -389,13 +401,20 @@ fn elevator(prims: &mut Vec<P38MeshPrim>) {
         tab: Some(tab),
     };
     let h = y_to_fs(ELEVATOR_HINGE_Y);
-    let spans = TAILPLANE_SECTIONS_BL.iter().map(|bl| bl * INCH_M).collect();
+    let mut spans: Vec<_> = TAILPLANE_SECTIONS_BL.iter().map(|bl| bl * INCH_M).collect();
+    spans.extend(fin_clearances());
+    for side in [-1.0, 1.0] {
+        spans.extend([side * (BOOM_X + 0.21), side * (BOOM_X - 0.21)]);
+    }
     surface.build(prims, spans, |x, u, up| {
         let (le, te) = tailplane_planform_fs(x / INCH_M).unwrap_or((h, h));
         let lead = Vec3::new(x, -(le.max(h) - h) * INCH_M - GAP, 0.0);
+        // Relief for the swept envelope of the rudder, widening aft of its hinge.
+        let distance = (x.abs() - BOOM_X).abs();
+        let clearance = ELEVATOR_HINGE_Y - RUDDER_HINGE_Y + (distance - 0.048) * 2.28;
         Rib {
             lead,
-            chord: ((te - le.max(h)) * INCH_M - GAP).max(0.004),
+            chord: ((te - le.max(h)) * INCH_M - GAP).min(clearance).max(0.004),
             thickness: Vec3::Z * (0.027 * (te - le) / 45.0).max(0.002),
         }
         .point(u, up)
@@ -455,4 +474,10 @@ fn rudders(prims: &mut Vec<P38MeshPrim>) {
             .point(u, up)
         });
     }
+}
+
+fn fin_clearances() -> [f32; 4] {
+    // Estimated clearances around the two fixed fin skins.
+    let (a, b) = (BOOM_X - 0.045, BOOM_X + 0.045);
+    [-b, -a, a, b]
 }

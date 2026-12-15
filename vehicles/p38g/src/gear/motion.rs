@@ -71,7 +71,7 @@ impl Leg {
     }
     fn swing(self, retract: f64) -> DMat4 {
         let leg = self.axis().as_dvec3();
-        let target_z = if self.side == 0.0 { -0.462 } else { 0.038 };
+        let target_z = if self.side == 0.0 { -0.462 } else { 0.026 };
         let rise = (target_z - f64::from(self.pivot.z)) / leg.length();
         let angle = leg.y.atan2(-leg.z) + rise.asin() + std::f64::consts::FRAC_PI_2;
         DMat4::from_rotation_x(-angle * retract)

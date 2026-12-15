@@ -192,8 +192,20 @@ fn open_doors_hang_under_their_hinges() {
         .collect();
     assert_eq!(doors.len(), 6);
     for door in doors {
-        let angle = door.custom_hinge_axis.expect("hinge").y;
-        let turn = glam::DMat4::from_rotation_y(angle);
+        let axis = door.custom_hinge_axis.expect("hinge");
+        let turn = glam::DMat4::from_quat(glam::DQuat::from_scaled_axis(axis));
+        let mut ends = [false; 2];
+        for point in door
+            .vertices
+            .iter()
+            .map(|v| Vec3::from(v.position).as_dvec3())
+            .filter(|v| v.x.abs() < 1e-5)
+        {
+            assert!(turn.transform_point3(point).distance(point) < 1e-5);
+            ends[0] |= point.y < -0.7;
+            ends[1] |= point.y > 0.7;
+        }
+        assert_eq!(ends, [true, true]);
         // Vertices are authored about the hinge at the door's middle; the free edge there
         // is the farthest from the hinge line.
         let across = |p: &glam::DVec3| p.x.hypot(p.z);
@@ -226,11 +238,10 @@ fn triangle_height([a, b, c]: &[Vec3; 3], p: Vec3) -> Option<f32> {
 fn triangles(p: &P38MeshPrim) -> Vec<[Vec3; 3]> {
     let vertices = points(p);
     p.indices
-        .chunks_exact(3)
-        .map(|ids| {
-            let tri: [u32; 3] = ids.try_into().expect("triangle");
-            tri.map(|idx| vertices[idx as usize])
-        })
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|tri| tri.map(|idx| vertices[idx as usize]))
         .collect()
 }
 
@@ -253,10 +264,20 @@ fn stowed_tyres_clear_the_closed_doors_and_the_well_roof() {
             .find(|p| p.prim_path == format!("/P38g/Gear/{wheel}"))
             .expect("wheel");
         let world = p.rest_to_aircraft * pose.delta(&p.prim_path).expect("wheel joint");
-        for (name, dir) in [("GearDoor", 1.0), ("BayInterior", -1.0)] {
+        let mut skins = vec![("GearDoor", 1.0), ("BayInterior", -1.0)];
+        if bay.starts_with("Main") {
+            skins.push(("UpperOlive", -1.0));
+        }
+        for (name, dir) in skins {
             let mesh: Vec<_> = prims
                 .iter()
-                .filter(|p| p.prim_path.contains(&format!("/{bay}/{name}")))
+                .filter(|p| {
+                    if name == "UpperOlive" {
+                        p.prim_path == "/P38g/Booms/UpperOlive"
+                    } else {
+                        p.prim_path.contains(&format!("/{bay}/{name}"))
+                    }
+                })
                 .flat_map(triangles)
                 .collect();
             let mut closest = (f32::INFINITY, Vec3::ZERO);

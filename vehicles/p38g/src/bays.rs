@@ -87,10 +87,11 @@ pub(crate) fn skin_with_bay(
         skin.loft_open(&grid, inside);
         return Vec::new();
     };
-    // Keep the hinges straight in plan even where the fuselage tapers.
+    // Keep the hinges straight even where the fuselage tapers.
     // Otherwise the aft edge of a nominally wide opening pinches the tyre.
     for row in grid.iter_mut().take(r_aft + 1).skip(r_fwd) {
         fair_opening(row, c_a, c_b, bay);
+        hinge_channels(row, c_a, c_b, bay);
     }
     let rows = |from: usize, to: usize, c0: usize, c1: usize| -> Vec<Vec<Vec3>> {
         grid.iter()
@@ -141,15 +142,40 @@ fn fair_opening(row: &mut [Vec3], a: usize, b: usize, bay: Bay) {
         {
             *p = u.lerp(*v, (x - u.x) / (v.x - u.x));
         }
-        if (a..=b).contains(&i) {
+        if (a..=b).contains(&i) && bay.centre_x != 0.0 {
             let lateral = ((p.x - bay.centre_x) / bay.half_width).abs();
-            let (y, depth) = if bay.centre_x == 0.0 {
-                (0.18, 0.0)
+            let crown = 1.0 - ((p.y + 2.31) / 0.75).powi(2);
+            p.z -= 0.078 * crown.max(0.0) * (1.0 - lateral.powi(4)).max(0.0);
+        }
+    }
+}
+
+// The channels are straight in 3D. Fair the station arc onto the two rails,
+// preserving both the centre of the keel and the join with the upper shell.
+// Heights fit the lower arc near the forward and aft suspension points.
+fn hinge_channels(row: &mut [Vec3], a: usize, b: usize, bay: Bay) {
+    let end = row.len().saturating_sub(1);
+    for hinge in [a, b] {
+        let Some(&p) = row.get(hinge) else { continue };
+        let z = if bay.centre_x == 0.0 {
+            -0.661 + 0.032 * p.y
+        } else {
+            let outer = p.x.abs() > bay.centre_x.abs();
+            if outer {
+                -0.478 - 0.107 * p.y
             } else {
-                (-2.31, 0.056)
-            };
-            let crown = 1.0 - ((p.y - y) / 0.75).powi(2);
-            p.z -= depth * crown.max(0.0) * (1.0 - lateral.powi(4)).max(0.0);
+                -0.502 - 0.092 * p.y
+            }
+        };
+        let (lo, hi) = if hinge == a {
+            (0, (a + b) / 2)
+        } else {
+            ((a + b) / 2, end)
+        };
+        for (i, point) in row.iter_mut().enumerate().take(hi + 1).skip(lo) {
+            let length = if i < hinge { hinge - lo } else { hi - hinge };
+            let t = 1.0 - i.abs_diff(hinge) as f32 / length.max(1) as f32;
+            point.z += (z - p.z) * t.powi(3);
         }
     }
 }
@@ -265,7 +291,11 @@ fn door(
     let reach = free - pivot;
     let hang = reach.x.abs().atan2((-reach.z).max(0.0));
     let sign = if reach.x > 0.0 { 1.0 } else { -1.0 };
-    prim.custom_hinge_axis = Some(DVec3::new(0.0, f64::from(sign * hang), 0.0));
+    let rail = opening
+        .first()
+        .and_then(|row| row.get(hinge_col))
+        .map_or(DVec3::Y, |p| (*p - pivot).as_dvec3().normalize_or(DVec3::Y));
+    prim.custom_hinge_axis = Some(rail * f64::from(sign * hang));
     prim
 }
 
@@ -276,7 +306,7 @@ pub(crate) const NOSE_BAY: Bay = Bay {
     centre_x: 0.0,
     // Each door hangs about 15 in below the keel in the 339th FS photograph of 43-2239
     // (to about 3 in), which the doors of an opening this wide do.
-    half_width: 11.5 * 0.0254,
+    half_width: 10.75 * 0.0254,
 };
 
 /// The main-gear bay under the boom on `side` (stations the mean of the two manuals'
@@ -285,7 +315,7 @@ pub(crate) const NOSE_BAY: Bay = Bay {
 pub(crate) fn main_bay(side: f32) -> Bay {
     Bay {
         fs: (162.5, 264.0),
-        centre_x: side * (crate::stations::BOOM_X + 1.5 * 0.0254),
+        centre_x: side * (crate::stations::BOOM_X + 0.75 * 0.0254),
         half_width: 11.6 * 0.0254,
     }
 }

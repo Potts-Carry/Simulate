@@ -134,27 +134,7 @@ fn append_wheel_and_hub(
             .map(|[x, r]| [x * half_width, r * radius])
             .collect::<Vec<_>>()
     };
-    let mut rubber = section(&[
-        [-0.82, 0.46],
-        [-0.88, 0.49],
-        [-0.96, 0.57],
-        [-1.0, 0.68],
-        [-0.98, 0.78],
-        [-0.89, 0.87],
-        [-0.74, 0.94],
-        [-0.53, 0.98],
-        [-0.28, 0.996],
-        [0.0, 1.0],
-        [0.28, 0.996],
-        [0.53, 0.98],
-        [0.74, 0.94],
-        [0.89, 0.87],
-        [0.98, 0.78],
-        [1.0, 0.68],
-        [0.96, 0.57],
-        [0.88, 0.49],
-        [0.82, 0.46],
-    ]);
+    let mut rubber = section(TYRE_SECTION);
     if role == P38PartRole::NoseWheel {
         // Keep the drawing diameter at the crown of each block.
         for [x, r] in &mut rubber {
@@ -164,6 +144,8 @@ fn append_wheel_and_hub(
             let side = x.abs() / half_width;
             *r -= 0.005 * ((0.89 - side) / 0.16).clamp(0.0, 1.0);
         }
+    } else {
+        main_tread(&mut rubber, half_width, radius);
     }
     tire.revolve(Vec3::ZERO, Vec3::X, &rubber, segments);
     let rest = DMat4::from_translation(center);
@@ -179,7 +161,13 @@ fn append_wheel_and_hub(
             tread,
         ));
     }
-    let hub = wheel_hub(radius, half_width, section, segments);
+    let hub = wheel_hub(
+        radius,
+        half_width,
+        section,
+        segments,
+        center.x.signum() as f32,
+    );
     prims.push(part(&format!("{path}Hub"), role, GEAR_ALUMINIUM, rest, hub));
 }
 
@@ -188,6 +176,7 @@ fn wheel_hub(
     half_width: f32,
     section: impl Fn(&[[f32; 2]]) -> Vec<[f32; 2]>,
     segments: u32,
+    outboard: f32,
 ) -> MeshBuilder {
     let mut hub = MeshBuilder::new();
     let rim = section(&[
@@ -215,6 +204,24 @@ fn wheel_hub(
     hub.revolve(Vec3::ZERO, Vec3::X, &rim, segments);
     for side in [-1.0, 1.0] {
         let axis = Vec3::X * side;
+        if side == outboard {
+            hub.revolve(
+                Vec3::ZERO,
+                axis,
+                &section(&[
+                    [0.77, 0.400],
+                    [0.837, 0.415],
+                    [0.882, 0.415],
+                    [0.894, 0.402],
+                    [0.884, 0.395],
+                    [0.904, 0.382],
+                    [0.932, 0.22],
+                    [0.942, 0.0],
+                ]),
+                segments,
+            );
+            continue;
+        }
         let centre = axis * (half_width * 0.87);
         hub.tube(
             centre,
@@ -273,3 +280,54 @@ fn diamond_tread(radius: f32, half_width: f32) -> MeshBuilder {
     }
     mesh
 }
+
+/// The dark circumferential bands and plain outboard hub cover are visible on
+/// opposite wheels in USMC 127-GR-8-72001. Groove widths and depths are estimates.
+fn main_tread(section: &mut Vec<[f32; 2]>, width: f32, radius: f32) {
+    for side in [-1.0, 1.0] {
+        for (x, r) in [
+            (0.181, 0.998),
+            (0.203, 0.9975),
+            (0.220, 0.982),
+            (0.248, 0.982),
+            (0.263, 0.9965),
+            (0.375, 0.991),
+            (0.393, 0.990),
+            (0.406, 0.976),
+            (0.436, 0.975),
+            (0.448, 0.987),
+            (0.468, 0.985),
+        ] {
+            section.push([side * x * width, r * radius]);
+        }
+    }
+    section.sort_by(|a, b| a[0].total_cmp(&b[0]));
+}
+
+const TYRE_SECTION: &[[f32; 2]] = &[
+    [-0.82, 0.46],
+    [-0.88, 0.49],
+    [-0.938, 0.543],
+    [-0.951, 0.546],
+    [-0.947, 0.553],
+    [-0.96, 0.57],
+    [-1.0, 0.68],
+    [-0.98, 0.78],
+    [-0.89, 0.87],
+    [-0.74, 0.94],
+    [-0.53, 0.98],
+    [-0.28, 0.996],
+    [0.0, 1.0],
+    [0.28, 0.996],
+    [0.53, 0.98],
+    [0.74, 0.94],
+    [0.89, 0.87],
+    [0.98, 0.78],
+    [1.0, 0.68],
+    [0.96, 0.57],
+    [0.947, 0.553],
+    [0.951, 0.546],
+    [0.938, 0.543],
+    [0.88, 0.49],
+    [0.82, 0.46],
+];

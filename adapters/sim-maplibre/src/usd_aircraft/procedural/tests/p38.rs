@@ -173,3 +173,27 @@ fn each_gear_member_is_tagged_for_retraction() {
         }
     }
 }
+
+#[test]
+fn elevator_panels_leave_space_for_both_rudders() {
+    let asset = UsdAircraftAsset::p38g_shared().unwrap();
+    for angle in [-0.32, 0.0, 0.32] {
+        let state = AirframeArticulation {
+            rudder_rad: angle,
+            ..Default::default()
+        };
+        for side in ["Left", "Right"] {
+            let (_, rudder) = pose(&asset, &state, &format!("/P38g/Empennage/Rudder{side}"));
+            for name in ["Elevator", "ElevatorUnderside"] {
+                let (part, m) = pose(&asset, &state, &format!("/P38g/Empennage/{name}"));
+                let local = rudder.inverse() * m;
+                for v in &part.vertices {
+                    let p = local.transform_point3(glam::Vec3::from(v.position).as_dvec3());
+                    if p.y < 0.0 {
+                        assert!(p.x.abs() > 0.043, "{side} at {angle} rad: {p:?}");
+                    }
+                }
+            }
+        }
+    }
+}

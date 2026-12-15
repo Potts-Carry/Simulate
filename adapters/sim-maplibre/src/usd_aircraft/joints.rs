@@ -26,13 +26,7 @@ pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation)
     match part.role {
         PartRole::PropellerSpinner | PartRole::PropellerBlades => propeller_joint_matrix(part, art),
         PartRole::FlapLeft | PartRole::FlapRight => {
-            let rot = DMat4::from_rotation_x(art.flap_deg.to_radians());
-            let f = (art.flap_deg / 40.0).clamp(0.0, 1.0);
-            if part.prim_path.contains("P38") {
-                DMat4::from_translation(DVec3::new(0.0, -0.22 * f, -0.045 * f)) * rot
-            } else {
-                rot
-            }
+            DMat4::from_rotation_x(art.flap_deg.to_radians())
         }
         PartRole::AileronLeft => DMat4::from_rotation_x(art.left_aileron_rad),
         PartRole::AileronRight => DMat4::from_rotation_x(art.right_aileron_rad),
@@ -178,13 +172,13 @@ fn articulate_auxiliary_part(part: &UsdMeshPart, art: &AirframeArticulation) -> 
     } else if path.contains("AileronTrimTab") {
         DMat4::from_rotation_x(art.left_aileron_rad - tr)
     } else if path.contains("GearDoor") {
-        let open = part.custom_hinge_axis.map_or(1.45, |a| a.y);
+        let open = part.custom_hinge_axis.unwrap_or(DVec3::Y * 1.45);
         let fraction = if path.starts_with("/P38g/") {
             sim_p38g::P38GearPose::door_fraction(art.gear_pos_norm)
         } else {
             art.gear_pos_norm.clamp(0.0, 1.0)
         };
-        DMat4::from_rotation_y(open * fraction)
+        DMat4::from_quat(DQuat::from_scaled_axis(open * fraction))
     } else if path.contains("RudderTrimTab") {
         DMat4::from_rotation_z(-(art.rudder_rad - ty))
     } else {
