@@ -112,20 +112,7 @@ fn column_prims(pitch: P38ControlJoint) -> Vec<P38MeshPrim> {
     let mut column = MeshBuilder::new();
     polyline(&mut column, &[p, column_top()], COLUMN_RADIUS, 16);
     column.ellipsoid(column_top(), Vec3::splat(COLUMN_RADIUS * 1.1), 14, 8);
-    // Z-4972 shows two rows of rivets down the aft face of the upright.
-    let axis = column_top() - p;
-    for row in 0..8 {
-        let mid = column_top() - axis.normalize() * (0.044 + 0.033 * row as f32);
-        for side in [-1.0, 1.0] {
-            let normal = Vec3::new(side * 0.59, -0.807, 0.0);
-            column.ellipsoid(
-                mid + normal * (COLUMN_RADIUS - 0.0006),
-                Vec3::splat(0.0022),
-                10,
-                6,
-            );
-        }
-    }
+    upright_rivets(&mut column, p);
     // The polished hub boss, about 60 mm across.
     column.tube(
         hub() - axle() * 0.015,
@@ -189,6 +176,23 @@ fn column_prims(pitch: P38ControlJoint) -> Vec<P38MeshPrim> {
         ),
         control(&format!("{path}/Boot"), CANVAS, boot, &[pitch]),
     ]
+}
+
+fn upright_rivets(column: &mut MeshBuilder, p: Vec3) {
+    // Z-4972 shows two rows of rivets down the aft face of the upright.
+    let axis = column_top() - p;
+    for row in 0..8 {
+        let mid = column_top() - axis.normalize() * (0.044 + 0.033 * row as f32);
+        for side in [-1.0, 1.0] {
+            let normal = Vec3::new(side * 0.59, -0.807, 0.0);
+            column.ellipsoid(
+                mid + normal * (COLUMN_RADIUS - 0.0006),
+                Vec3::splat(0.0022),
+                10,
+                6,
+            );
+        }
+    }
 }
 
 /// The canvas boot over the floor opening: about 0.18 m across at the floor,
