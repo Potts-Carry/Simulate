@@ -595,46 +595,48 @@ struct PadCockpitView: View {
                     }
                 }
                 .keyboardShortcut("y", modifiers: .control)
-                if isBriefingTourKeyboardActive {
-                    Button("") {
-                        controller.isBriefingTourAutoPlaying = false
-                        controller.advanceBriefingTour(delta: -1)
-                        if let next = controller.activeBriefingTourStop {
-                            flyToBriefingTourStop(next)
-                        }
-                    }
-                    .keyboardShortcut(.leftArrow, modifiers: [])
-                    Button("") {
-                        controller.isBriefingTourAutoPlaying = false
-                        controller.advanceBriefingTour(delta: 1)
-                        if let next = controller.activeBriefingTourStop {
-                            flyToBriefingTourStop(next)
-                        }
-                    }
-                    .keyboardShortcut(.rightArrow, modifiers: [])
-                    Button("") {
-                        controller.isBriefingTourAutoPlaying = false
-                        if (controller.activeBriefingTourStop?.itemIds.count ?? 0) > 1 {
-                            controller.cycleBriefingSubItem(delta: -1)
-                        }
-                    }
-                    .keyboardShortcut(.upArrow, modifiers: [])
-                    Button("") {
-                        controller.isBriefingTourAutoPlaying = false
-                        if (controller.activeBriefingTourStop?.itemIds.count ?? 0) > 1 {
-                            controller.cycleBriefingSubItem(delta: 1)
-                        }
-                    }
-                    .keyboardShortcut(.downArrow, modifiers: [])
-                    Button("") {
-                        controller.isBriefingTourAutoPlaying = false
-                        isBriefingStopDetailOpen = true
-                    }
-                    .keyboardShortcut(.return, modifiers: [])
-                }
             }
             .frame(width: 0, height: 0)
             .opacity(0.0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .overlay(alignment: .topLeading) {
+            PadBriefingKeyboardResponderView(
+                isActive: isBriefingTourKeyboardActive,
+                onLeft: {
+                    controller.isBriefingTourAutoPlaying = false
+                    controller.advanceBriefingTour(delta: -1)
+                    if let next = controller.activeBriefingTourStop {
+                        flyToBriefingTourStop(next)
+                    }
+                },
+                onRight: {
+                    controller.isBriefingTourAutoPlaying = false
+                    controller.advanceBriefingTour(delta: 1)
+                    if let next = controller.activeBriefingTourStop {
+                        flyToBriefingTourStop(next)
+                    }
+                },
+                onUp: {
+                    controller.isBriefingTourAutoPlaying = false
+                    if (controller.activeBriefingTourStop?.itemIds.count ?? 0) > 1 {
+                        controller.cycleBriefingSubItem(delta: -1)
+                    }
+                },
+                onDown: {
+                    controller.isBriefingTourAutoPlaying = false
+                    if (controller.activeBriefingTourStop?.itemIds.count ?? 0) > 1 {
+                        controller.cycleBriefingSubItem(delta: 1)
+                    }
+                },
+                onReturn: {
+                    controller.isBriefingTourAutoPlaying = false
+                    isBriefingStopDetailOpen = true
+                }
+            )
+            .frame(width: 1, height: 1)
+            .opacity(0.001)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }

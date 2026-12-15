@@ -25,17 +25,43 @@ public struct BriefingRunwayClosure: Equatable, Sendable {
     public let extent: Extent
 
     private static let pattern = try? NSRegularExpression(
-        pattern: #"\bRWY (\d{1,2}[LRC]?)/(\d{1,2}[LRC]?) (?:(N|S|E|W|NE|NW|SE|SW) (\d{2,5})FT )?CLSD(?: DLY (\d{4})-(\d{4}))?(?: (\d{10}\S*))?\s*$"#
+        pattern: #"\b(?:RWY|RUNWAY)\s+(\d{1,2}[LRC]?)/(\d{1,2}[LRC]?)\s+(?:(N|S|E|W|NE|NW|SE|SW)\s+(\d{2,5})\s*(?:FT|FEET)\s+)?(?:CLSD|CLOSED)(?:\s+DLY\s+(\d{4})-(\d{4}))?"#,
+        options: [.caseInsensitive]
     )
 
     public static func parse(_ item: BriefingAttentionItem) -> BriefingRunwayClosure? {
-        guard item.notamKeyword == "RWY", let pattern else { return nil }
-        let text = item.encodedText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let m = pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
-        func group(_ i: Int) -> String? { Range(m.range(at: i), in: text).map { String(text[$0]) } }
+        guard item.notamKeyword == "RWY" || item.category == .closedUnsafeNotam,
+              let pattern else {
+            return nil
+        }
+        return parseText(item.encodedText, item: item, pattern: pattern)
+            ?? parseText(item.plainText, item: item, pattern: pattern)
+    }
+
+    private static func parseText(
+        _ rawText: String,
+        item: BriefingAttentionItem,
+        pattern: NSRegularExpression
+    ) -> BriefingRunwayClosure? {
+        let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        let upper = text.uppercased()
+        if upper.contains("CLSD TO XNG") || upper.contains("CLOSED TO XNG")
+            || upper.contains("CLSD TO TAXI") || upper.contains("CLOSED TO TAXI")
+            || upper.contains("CLSD TO TKOF") || upper.contains("CLSD TO LDG") {
+            return nil
+        }
+        guard let m = pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else {
+            return nil
+        }
+        func group(_ i: Int) -> String? {
+            Range(m.range(at: i), in: text).map { String(text[$0]).uppercased() }
+        }
         guard let a = group(1), let b = group(2) else { return nil }
         let extent: Extent
-        let window = group(5).flatMap(minuteOfDay).flatMap { s in group(6).flatMap(minuteOfDay).map { (s, $0) } }
+        let window = group(5).flatMap(minuteOfDay).flatMap { s in
+            group(6).flatMap(minuteOfDay).map { (s, $0) }
+        }
         if let side = group(3), let len = group(4).flatMap(Int.init) {
             if group(5) != nil {
                 guard let (s, e) = window else { return nil }

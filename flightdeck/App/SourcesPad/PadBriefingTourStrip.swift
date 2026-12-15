@@ -1,6 +1,9 @@
 import AVFoundation
 import FlightDeckKit
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Collapsible dark cockpit / Liquid Glass guided tour card above the bottom FPL & GCS bar.
 struct PadBriefingTourStrip: View {
@@ -38,7 +41,7 @@ struct PadBriefingTourStrip: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .frame(maxWidth: 680)
+            .frame(maxWidth: 740)
             .background(Color.black.opacity(0.84), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -180,7 +183,7 @@ struct PadBriefingTourStrip: View {
     }
 
     private func controlsRow(tourCount: Int, stop: BriefingTourStop) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Button {
                 controller.isBriefingTourAutoPlaying = false
                 controller.advanceBriefingTour(delta: -1)
@@ -189,10 +192,12 @@ struct PadBriefingTourStrip: View {
                 }
             } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: "backward.fill")
-                    Text("Prev ←")
+                    Image(systemName: "arrow.left")
+                    Text("Prev")
                 }
                 .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             }
             .buttonStyle(.bordered)
             .tint(.white.opacity(0.85))
@@ -206,11 +211,13 @@ struct PadBriefingTourStrip: View {
                 }
                 controller.isBriefingTourAutoPlaying.toggle()
             } label: {
-                Label(
-                    controller.isBriefingTourAutoPlaying ? "Pause" : "Auto",
-                    systemImage: controller.isBriefingTourAutoPlaying ? "pause.fill" : "play.fill"
-                )
+                HStack(spacing: 4) {
+                    Image(systemName: controller.isBriefingTourAutoPlaying ? "pause.fill" : "play.fill")
+                    Text(controller.isBriefingTourAutoPlaying ? "Pause" : "Auto")
+                }
                 .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             }
             .buttonStyle(.borderedProminent)
             .tint(controller.isBriefingTourAutoPlaying ? PadTheme.accent : .gray.opacity(0.35))
@@ -220,11 +227,13 @@ struct PadBriefingTourStrip: View {
             Button {
                 controller.isBriefingTourSpeechEnabled.toggle()
             } label: {
-                Label(
-                    "Speak",
-                    systemImage: controller.isBriefingTourSpeechEnabled ? "speaker.wave.2.fill" : "speaker.slash"
-                )
+                HStack(spacing: 4) {
+                    Image(systemName: controller.isBriefingTourSpeechEnabled ? "speaker.wave.2.fill" : "speaker.slash")
+                    Text("Speak")
+                }
                 .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             }
             .buttonStyle(.bordered)
             .tint(controller.isBriefingTourSpeechEnabled ? PadTheme.accent : .white.opacity(0.7))
@@ -239,10 +248,12 @@ struct PadBriefingTourStrip: View {
                 }
             } label: {
                 HStack(spacing: 4) {
-                    Text("→ Next")
-                    Image(systemName: "forward.fill")
+                    Text("Next")
+                    Image(systemName: "arrow.right")
                 }
                 .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             }
             .buttonStyle(.bordered)
             .tint(.white.opacity(0.85))
@@ -263,24 +274,39 @@ struct PadBriefingTourStrip: View {
             .accessibilityLabel("Re-center on current briefing stop")
 
             Button(action: onOpenDetail) {
-                Label("Detail ⏎", systemImage: "doc.text.magnifyingglass")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                HStack(spacing: 4) {
+                    Image(systemName: "doc.text.magnifyingglass")
+                    Text("Detail")
+                }
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             }
             .buttonStyle(.borderedProminent)
             .tint(PadTheme.accent.opacity(0.85))
             .controlSize(.mini)
 
             Button(action: onOpenAssistant) {
-                Label("Ask", systemImage: "sparkles")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                HStack(spacing: 4) {
+                    Image(systemName: "sparkles")
+                    Text("Ask")
+                }
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             }
             .buttonStyle(.bordered)
             .tint(.white.opacity(0.85))
             .controlSize(.mini)
 
             Button(action: onOpenRawPanel) {
-                Label("Raw/PDF", systemImage: "doc.plaintext")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                HStack(spacing: 4) {
+                    Image(systemName: "doc.plaintext")
+                    Text("Raw/PDF")
+                }
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             }
             .buttonStyle(.bordered)
             .tint(.white.opacity(0.8))
@@ -345,3 +371,98 @@ final class BriefingSpeechNarrator {
         }
     }
 }
+
+#if canImport(UIKit)
+/// Invisible UIKit first-responder bridge capturing bare `←`/`→`/`↑`/`↓` and `⏎` Return on iPadOS hardware keyboards.
+struct PadBriefingKeyboardResponderView: UIViewRepresentable {
+    let isActive: Bool
+    let onLeft: () -> Void
+    let onRight: () -> Void
+    let onUp: () -> Void
+    let onDown: () -> Void
+    let onReturn: () -> Void
+
+    func makeUIView(context: Context) -> BriefingTourKeyResponderView {
+        let view = BriefingTourKeyResponderView(frame: .zero)
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = false
+        sync(view)
+        return view
+    }
+
+    func updateUIView(_ uiView: BriefingTourKeyResponderView, context: Context) {
+        sync(uiView)
+    }
+
+    private func sync(_ view: BriefingTourKeyResponderView) {
+        view.isActive = isActive
+        view.onLeft = onLeft
+        view.onRight = onRight
+        view.onUp = onUp
+        view.onDown = onDown
+        view.onReturn = onReturn
+        view.syncFirstResponder()
+    }
+}
+
+@MainActor
+final class BriefingTourKeyResponderView: UIView {
+    var isActive: Bool = false
+    var onLeft: (() -> Void)?
+    var onRight: (() -> Void)?
+    var onUp: (() -> Void)?
+    var onDown: (() -> Void)?
+    var onReturn: (() -> Void)?
+
+    override var canBecomeFirstResponder: Bool {
+        isActive
+    }
+
+    override var keyCommands: [UIKeyCommand]? {
+        guard isActive else { return nil }
+        return [
+            (UIKeyCommand.inputLeftArrow, #selector(handleLeft)),
+            (UIKeyCommand.inputRightArrow, #selector(handleRight)),
+            (UIKeyCommand.inputUpArrow, #selector(handleUp)),
+            (UIKeyCommand.inputDownArrow, #selector(handleDown)),
+            ("\r", #selector(handleReturn)),
+        ].map { input, action in
+            let cmd = UIKeyCommand(input: input, modifierFlags: [], action: action)
+            cmd.wantsPriorityOverSystemBehavior = true
+            return cmd
+        }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        syncFirstResponder()
+    }
+
+    func syncFirstResponder() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if self.isActive {
+                guard let win = self.window, !Self.hasActiveTextInput(in: win) else { return }
+                if !self.isFirstResponder {
+                    _ = self.becomeFirstResponder()
+                }
+            } else if self.isFirstResponder {
+                self.resignFirstResponder()
+            }
+        }
+    }
+
+    private static func hasActiveTextInput(in view: UIView) -> Bool {
+        if view.isFirstResponder && (view is UITextField || view is UITextView) {
+            return true
+        }
+        return view.subviews.contains { hasActiveTextInput(in: $0) }
+    }
+
+    @objc private func handleLeft() { onLeft?() }
+    @objc private func handleRight() { onRight?() }
+    @objc private func handleUp() { onUp?() }
+    @objc private func handleDown() { onDown?() }
+    @objc private func handleReturn() { onReturn?() }
+}
+#endif

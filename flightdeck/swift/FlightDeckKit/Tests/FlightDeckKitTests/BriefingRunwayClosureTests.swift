@@ -24,6 +24,23 @@ struct BriefingRunwayClosureTests {
         let both = BriefingRunwayClosure.parse(Self.rwy("!TEB 12/060 KTEB RWY 06/24 SW 1500FT CLSD DLY 0300-0900 2612150300-2612200900"))
         #expect(both?.extent == .partialDaily(side: "SW", lengthFt: 1500, startMinute: 180, endMinute: 540))
         #expect(BriefingRunwayClosure.parse(Self.rwy("!MIV 12/097 N40 RWY 07/25 CLSD TO XNG 202612110023-202703311800")) == nil)
+
+        // Trailing EST, spaced FT, plainText fallback, and ddntm closedUnsafeNotam with nil notamKeyword
+        let trailingEst = BriefingRunwayClosure.parse(Self.rwy("!SMQ 03/006 KSMQ RWY 17/35 N 650 FT CLSD 202503301841-PERM EST"))
+        #expect(trailingEst?.extent == .partial(side: "N", lengthFt: 650))
+
+        let plainOnly = BriefingAttentionItem(
+            id: "!SMQ 03/006",
+            category: .closedUnsafeNotam,
+            severity: .warning,
+            code: "SMQ",
+            title: "SMQ 03/006",
+            summary: "Runway 17/35 N 650 feet closed",
+            encodedText: "",
+            plainText: "Runway 17/35 N 650 feet closed Mar 30, 2025 1841Z-permanent",
+            notamKeyword: nil
+        )
+        #expect(BriefingRunwayClosure.parse(plainOnly)?.extent == .partial(side: "N", lengthFt: 650))
     }
 
     @Test("A partial closure covers only its side; a daily one is closed only in its hours")
