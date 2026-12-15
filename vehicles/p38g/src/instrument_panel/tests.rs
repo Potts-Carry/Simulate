@@ -10,7 +10,6 @@ use crate::{P38PartRole, p38g_cockpit_contract};
 #[test]
 fn every_layout_slot_gets_one_display_surface_sized_from_its_bezel() {
     let openings = openings();
-    // Sixteen pack slots and eleven empty cases.
     assert_eq!(openings.len(), 27);
     let prims = instrument_panel_prims();
     let faces: Vec<_> = prims
@@ -138,6 +137,77 @@ fn the_crown_clears_the_gunsight_mount_and_the_board_fits_the_gondola() {
         assert!(
             (p.z as f32) < z_top + 0.25 && (p.z as f32) > z_bot,
             "corner {x},{z} at {p} outside {z_bot}..{z_top} (mid {z_mid})"
+        );
+    }
+}
+
+#[test]
+fn fixed_marks_stay_between_each_unpowered_face_and_its_cover() {
+    let parts = instrument_panel_prims();
+    let markings = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/CaseMarkings"))
+        .unwrap();
+    let mut points = markings
+        .vertices
+        .iter()
+        .map(|v| Vec3::from(v.position))
+        .collect::<Vec<_>>();
+    for opening in openings()
+        .iter()
+        .filter(|o| o.instrument == super::EMPTY_INSTRUMENT)
+    {
+        let centre = opening.at(BEZEL_PROUD_M - FACE_RECESS_M);
+        let before = points.len();
+        points.retain(|p| {
+            let offset = *p - centre;
+            if offset.x.hypot(offset.z) > opening.dial_radius() {
+                return true;
+            }
+            assert!(offset.y <= 0.0 && offset.y > GLASS_RECESS_M - FACE_RECESS_M);
+            false
+        });
+        assert!(points.len() < before, "{}", opening.slot);
+    }
+    assert!(points.is_empty());
+}
+
+#[test]
+fn clipped_board_cells_keep_the_pilot_side_normal() {
+    let parts = instrument_panel_prims();
+    let panel = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/Board"))
+        .unwrap();
+    for triangle in panel.indices.as_chunks::<3>().0 {
+        let mut points = triangle.iter().map(|&i| &panel.vertices[i as usize]);
+        if points
+            .clone()
+            .all(|v| (v.position[1] + super::BOARD_HALF_M).abs() < 1e-6)
+        {
+            assert!(points.all(|v| v.normal[1] < -0.999));
+        }
+    }
+}
+
+#[test]
+fn switch_box_clears_the_bottom_bezels() {
+    let parts = crate::cockpit_fittings::fitting_prims();
+    let boxes = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/SwitchBoxes"))
+        .unwrap();
+    let top = boxes
+        .vertices
+        .iter()
+        .map(|v| v.position[2])
+        .fold(f32::MIN, f32::max);
+    for case in openings() {
+        let lowest = case.at(BEZEL_PROUD_M) - Vec3::Z * (case.hole_radius() + super::FLANGE_M);
+        assert!(
+            panel_frame().transform_point3(lowest.as_dvec3()).z > f64::from(top),
+            "{}",
+            case.slot
         );
     }
 }

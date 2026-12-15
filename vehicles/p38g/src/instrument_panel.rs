@@ -28,6 +28,7 @@ use crate::stations::PANEL_BLACK;
 
 mod board;
 mod cases;
+mod faces;
 #[cfg(test)]
 mod tests;
 
@@ -189,6 +190,7 @@ pub(crate) fn instrument_panel_prims() -> Vec<P38MeshPrim> {
         glass_prim,
     ];
     prims.extend(openings.iter().map(|o| dial_face(frame, o)));
+    prims.extend(faces::details(frame, &openings));
     prims.push(warning_lamps(frame, &lamps));
     prims
 }
@@ -232,11 +234,21 @@ fn bezel(mesh: &mut MeshBuilder, o: &Opening) {
     let inner = o.dial_radius();
     let rows = [
         ring(o.at(0.0), outer),
-        ring(o.at(BEZEL_PROUD_M), outer),
-        ring(o.at(BEZEL_PROUD_M), inner),
-        ring(o.at(BEZEL_PROUD_M - FACE_RECESS_M), inner),
+        ring(o.at(BEZEL_PROUD_M - 0.0012), outer),
+        ring(o.at(BEZEL_PROUD_M), outer - 0.0013),
+        ring(o.at(BEZEL_PROUD_M), inner + 0.0015),
+        ring(o.at(BEZEL_PROUD_M - 0.001), inner),
     ];
     mesh.loft_open(&rows, Inside::Point(o.at(-0.05)));
+    // Orient each facet toward the axis of the bore. Its normals point
+    // in the opposite direction to the outside of the case.
+    let front = ring(o.at(BEZEL_PROUD_M - 0.001), inner);
+    let back = ring(o.at(BEZEL_PROUD_M - FACE_RECESS_M), inner);
+    for (near, far) in front.windows(2).zip(back.windows(2)) {
+        if let ([a, b], [c, d]) = (near, far) {
+            mesh.polygon(&[*a, *b, *d, *c], o.at(0.0) - *a);
+        }
+    }
 }
 
 fn disc(mesh: &mut MeshBuilder, centre: Vec3, radius: f32) {

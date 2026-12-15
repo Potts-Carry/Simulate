@@ -6,6 +6,7 @@ use std::f32::consts::TAU;
 use glam::{DMat4, DVec3, Vec2, Vec3};
 
 pub use crate::role::P38PartRole;
+mod polygon;
 mod revolution;
 
 /// PBR `UsdPreviewSurface` material parameters.
@@ -176,25 +177,6 @@ impl MeshBuilder {
         } else {
             self.indices.extend_from_slice(&[a, b, c]);
             Some(normal)
-        }
-    }
-
-    pub(crate) fn polygon(&mut self, points: &[Vec3], outward: Vec3) {
-        let mut corners = points.iter().copied();
-        let (Some(p0), Some(p1), Some(p2)) = (corners.next(), corners.next(), corners.next())
-        else {
-            return;
-        };
-        let mut normal = (p1 - p0).cross(p2 - p0);
-        if normal.dot(outward) < 0.0 {
-            normal = -normal;
-        }
-        let first = self.push_vertex(p0, normal, Vec2::ZERO);
-        let mut previous = self.push_vertex(p1, normal, Vec2::ZERO);
-        for point in points.iter().skip(2) {
-            let current = self.push_vertex(*point, normal, Vec2::ZERO);
-            self.push_oriented([first, previous, current], outward);
-            previous = current;
         }
     }
 
