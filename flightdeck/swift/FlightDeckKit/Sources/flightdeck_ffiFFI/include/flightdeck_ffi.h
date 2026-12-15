@@ -441,6 +441,14 @@ FlightDeckByteBuffer flightdeck_metar_flight_category(
     const uint8_t *metar_utf8,
     size_t metar_len
 );
+FlightDeckByteBuffer flightdeck_decode_aviation_text_json(
+    const uint8_t *kind_utf8,
+    size_t kind_len,
+    const uint8_t *text_utf8,
+    size_t text_len,
+    const uint8_t *flight_category_utf8,
+    size_t flight_category_len
+);
 int32_t flightdeck_airmass_ingest_leidos_json(
     FlightDeckSession *session,
     const uint8_t *json_utf8,

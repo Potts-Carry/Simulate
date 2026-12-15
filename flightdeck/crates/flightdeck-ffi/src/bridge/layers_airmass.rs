@@ -312,6 +312,30 @@ pub unsafe extern "C" fn flightdeck_metar_flight_category(
     FlightDeckByteBuffer::from_vec(label.as_bytes().to_vec())
 }
 
+/// Decodes raw METAR, SPECI, TAF, or NOTAM text via the shared `flightdeck-briefing` decoder.
+///
+/// # Safety
+///
+/// Each pointer must be `NULL` (when its length is `0`) or reference `len` readable UTF-8 bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_decode_aviation_text_json(
+    kind_utf8: *const u8,
+    kind_len: usize,
+    text_utf8: *const u8,
+    text_len: usize,
+    flight_category_utf8: *const u8,
+    flight_category_len: usize,
+) -> FlightDeckByteBuffer {
+    let kind = unsafe { read_utf8_arg(kind_utf8, kind_len) }.unwrap_or("metar");
+    let text = unsafe { read_utf8_arg(text_utf8, text_len) }.unwrap_or("");
+    let fcat = unsafe { read_utf8_arg(flight_category_utf8, flight_category_len) }
+        .filter(|s| !s.trim().is_empty());
+    let report = flightdeck_briefing::decode_aviation_text(kind, text, fcat);
+    let json = serde_json::to_string(&report)
+        .unwrap_or_else(|_| r#"{"decodedText":"","fields":[]}"#.to_owned());
+    FlightDeckByteBuffer::from_vec(json.into_bytes())
+}
+
 /// Ingests preflight Leidos NGB weather JSON (`{"metars":[...],"advisories":[...]}`) into Airmass.
 ///
 /// # Safety

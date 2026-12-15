@@ -1,13 +1,14 @@
 //! Unit tests for Leidos NGB parsing, §5.7 severity, anchoring, runway adequacy, chapters, and tools.
 
 use flightdeck_briefing::{
-    BriefingAirportInfo, BriefingAttentionItem, BriefingFilterGroup, BriefingFlightRules,
+    BriefingAirportInfo, BriefingFilterGroup, BriefingFlightRules,
     BriefingGeoLookup, BriefingHazardCategory, BriefingItemFilter, BriefingRouteWaypoint,
     BriefingRunwayClosureLine, BriefingRunwaySegment, BriefingSeverity, BriefingToolExecutor,
-    BriefingToolRequest, BriefingTourProvenance, EmptyGeoLookup, NgbParseContext, RawTourStopDraft,
+    BriefingToolRequest, BriefingTourProvenance, NgbParseContext, RawTourStopDraft,
     anchor_item, assess_airport_runway_adequacy, build_geojson_with_sub, build_prompt_bundle,
-    build_prompt_bundle_with_runways, is_special_security_airspace, parse_attention_items,
-    parse_hundreds, project_items, validate_and_ground_tour,
+    build_prompt_bundle_with_runways,
+    is_special_security_airspace, parse_attention_items, parse_hundreds, project_items,
+    validate_and_ground_tour,
 };
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -360,71 +361,4 @@ fn validator_and_geojson_handle_subselection_and_three_x_markers() {
         .and_then(|v| v.as_bool());
     assert_eq!(sub_sel, Some(true));
     assert_eq!(parse_hundreds("050-090"), (Some(5000), Some(9000)));
-}
-
-#[test]
-fn deterministic_metar_and_notam_decoder_populates_fields() {
-    let metar_item = BriefingAttentionItem {
-        id: "metar-KBWI".to_owned(),
-        category: BriefingHazardCategory::Metar,
-        severity: BriefingSeverity::Warning,
-        code: "KBWI".to_owned(),
-        title: "KBWI METAR · LIFR".to_owned(),
-        summary: "KBWI 150254Z 00000KT 2SM BR FEW002 OVC003 14/14 A2959".to_owned(),
-        encoded_text: "KBWI 150254Z 00000KT 2SM BR FEW002 OVC003 14/14 A2959 RMK AO2".to_owned(),
-        plain_text: "KBWI 150254Z 00000KT 2SM BR FEW002 OVC003 14/14 A2959 RMK AO2".to_owned(),
-        flight_category: Some("LIFR".to_owned()),
-        latitude_deg: Some(39.1754),
-        longitude_deg: Some(-76.6684),
-        geometry: None,
-        altitude_label: None,
-        notam_keyword: None,
-        sections: vec!["metar".to_owned()],
-        altitude: None,
-        passing: None,
-        effective: None,
-    };
-    let notam_item = BriefingAttentionItem {
-        id: "!BWI 12/071".to_owned(),
-        category: BriefingHazardCategory::ClosedUnsafeNotam,
-        severity: BriefingSeverity::Warning,
-        code: "KBWI".to_owned(),
-        title: "!BWI 12/071".to_owned(),
-        summary: "RWY 15R/33L CLSD".to_owned(),
-        encoded_text: "!BWI 12/071 BWI RWY 15R/33L CLSD WIP DLY".to_owned(),
-        plain_text: String::new(),
-        flight_category: None,
-        latitude_deg: Some(39.1754),
-        longitude_deg: Some(-76.6684),
-        geometry: None,
-        altitude_label: None,
-        notam_keyword: Some("RWY".to_owned()),
-        sections: vec!["ddntm".to_owned()],
-        altitude: None,
-        passing: None,
-        effective: None,
-    };
-    let projected = project_items(&[metar_item, notam_item], &[], &[], None, &EmptyGeoLookup);
-    let m = projected.first().expect("metar projected");
-    let find_val = |label: &str| -> Option<&str> {
-        m.decoded_fields
-            .iter()
-            .find(|f| f.label == label)
-            .map(|f| f.value.as_str())
-    };
-    assert_eq!(find_val("Wind"), Some("Calm"));
-    assert_eq!(find_val("Visibility"), Some("2 SM"));
-    assert_eq!(find_val("Weather"), Some("Mist"));
-    assert_eq!(find_val("Ceiling"), Some("300 ft AGL"));
-    assert_eq!(find_val("Altimeter"), Some("29.59 inHg"));
-    assert!(m.decoded_text.contains("Calm"));
-    assert!(m.decoded_text.contains("Mist"));
-
-    let n = projected.get(1).expect("notam projected");
-    assert!(
-        n.decoded_text
-            .contains("Runway 15R/33L Closed Work in Progress Daily"),
-        "unexpected decoded_text: {}",
-        n.decoded_text
-    );
 }

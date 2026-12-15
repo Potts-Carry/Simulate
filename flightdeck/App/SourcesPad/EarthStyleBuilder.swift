@@ -287,13 +287,13 @@ enum EarthStyleBuilder {
             ]
         }
 
-        if let surfPath = Bundle.main.path(forResource: "airport_surface", ofType: "pmtiles") {
+        if let surfPack = resolvedPacks.airportSurface {
             sources[airportSurfaceSourceId] = [
                 "type": "vector",
-                "url": "pmtiles://file://\(surfPath)",
-                "minzoom": 11,
-                "maxzoom": 15,
-                "bounds": [-179.9, 17.5, -64.0, 71.6],
+                "url": "pmtiles://file://\(surfPack.filePath)",
+                "minzoom": surfPack.minZoom,
+                "maxzoom": surfPack.maxZoom,
+                "bounds": surfPack.bounds,
             ]
         }
 
@@ -688,7 +688,7 @@ enum EarthStyleBuilder {
         //    -> Stratified nav symbols & labels.
         let hasAirportSurface = config.airportSurface
             && config.airportRunways
-            && Bundle.main.path(forResource: "airport_surface", ofType: "pmtiles") != nil
+            && resolvedPacks.airportSurface != nil
         if hasAirportSurface {
             out.append(contentsOf: buildAirportSurfaceUnderRunwayLayers(
                 onPaperChart: chartRendered,
@@ -710,14 +710,14 @@ enum EarthStyleBuilder {
                 styleConfig: styleCfg
             ))
         }
-        // Briefing runway closures go over the runway symbology, or the red line is hidden under it.
-        out.append(contentsOf: buildBriefingRunwayClosureLayers(sourceName: briefingHazardsSourceId))
         if hasAirportSurface {
             out.append(contentsOf: buildAirportSurfaceOverRunwayLayers(
                 onPaperChart: chartRendered,
                 svsTerrainActive: false
             ))
         }
+        // Briefing runway closures go strictly above airport surface & runway pavement markings.
+        out.append(contentsOf: buildBriefingRunwayClosureLayers(sourceName: briefingHazardsSourceId))
         // Non-tiled GPU tracks (`maplibre_visionos_set_tracks`) draw in `OVERLAY_PASS` strictly below symbol layers.
         if hasAeroWaypoints {
             out.append(contentsOf: buildPhysicalBeaconStyleLayers(
@@ -1730,6 +1730,16 @@ enum EarthStyleBuilder {
     private static func buildBriefingRunwayClosureLayers(sourceName: String) -> [[String: Any]] {
         let casing = AvionicsColorSystem.background.hex
         let kindIs: (String) -> [Any] = { ["==", ["get", "kind"], $0] }
+        let isAnyClosureX: [Any] = [
+            "any",
+            ["==", ["get", "kind"], "runway_closed_end"],
+            ["==", ["get", "kind"], "runway_closed_partial_x"],
+        ]
+        let isSelectedExpr: [Any] = [
+            "any",
+            ["==", ["get", "selected"], true],
+            ["==", ["get", "is_selected"], true],
+        ]
         let color: [Any] = ["case", ["==", ["get", "scheduled"], true], AvionicsColorSystem.caution.hex, AvionicsColorSystem.warning.hex]
         return [
             // Flashing outer red highlight halo along the closed runway centerline during active briefing.
@@ -1739,29 +1749,31 @@ enum EarthStyleBuilder {
                 "source": sourceName,
                 "filter": kindIs("runway_closed"),
                 "minzoom": 9.0,
+                "metadata": ["maplibre-rs:terrain-structure": "overlay"],
                 "layout": ["line-cap": "round"],
                 "paint": [
                     "line-color": AvionicsColorSystem.warning.hex,
                     "line-width": [
-                        "case",
-                        ["any", ["==", ["get", "selected"], true], ["==", ["get", "is_selected"], true]],
-                        ["interpolate", ["exponential", 2.0], ["zoom"], 9.0, 10.0, 14.0, 26.0],
-                        ["interpolate", ["exponential", 2.0], ["zoom"], 9.0, 7.0, 14.0, 20.0],
+                        "interpolate", ["exponential", 2.0], ["zoom"],
+                        9.0, ["case", isSelectedExpr, 14.0, 10.0],
+                        14.0, ["case", isSelectedExpr, 34.0, 26.0],
+                        16.0, ["case", isSelectedExpr, 44.0, 32.0],
                     ],
                     "line-opacity": 0.75,
                 ],
             ],
-            // Whole-runway closures: a red line on the runway, IAC X markers along ends/midpoint (2D map).
+            // Whole & partial runway closures: red stripe over closed extent + IAC X markers.
             [
                 "id": "briefing-runway-closed-casing",
                 "type": "line",
                 "source": sourceName,
                 "filter": kindIs("runway_closed"),
                 "minzoom": 9.0,
+                "metadata": ["maplibre-rs:terrain-structure": "overlay"],
                 "layout": ["line-cap": "butt"],
                 "paint": [
                     "line-color": casing,
-                    "line-width": ["interpolate", ["exponential", 2.0], ["zoom"], 9.0, 4.0, 14.0, 16.0],
+                    "line-width": ["interpolate", ["exponential", 2.0], ["zoom"], 9.0, 6.0, 14.0, 20.0],
                 ],
             ],
             [
@@ -1770,10 +1782,11 @@ enum EarthStyleBuilder {
                 "source": sourceName,
                 "filter": kindIs("runway_closed"),
                 "minzoom": 9.0,
+                "metadata": ["maplibre-rs:terrain-structure": "overlay"],
                 "layout": ["line-cap": "butt"],
                 "paint": [
                     "line-color": color,
-                    "line-width": ["interpolate", ["exponential", 2.0], ["zoom"], 9.0, 2.0, 14.0, 10.0],
+                    "line-width": ["interpolate", ["exponential", 2.0], ["zoom"], 9.0, 3.5, 14.0, 13.0],
                     "line-dasharray": [2.0, 1.2],
                 ],
             ],
@@ -1781,14 +1794,13 @@ enum EarthStyleBuilder {
                 "id": "briefing-runway-closed-x-flash",
                 "type": "circle",
                 "source": sourceName,
-                "filter": kindIs("runway_closed_end"),
+                "filter": isAnyClosureX,
                 "minzoom": 9.5,
                 "paint": [
                     "circle-radius": [
-                        "case",
-                        ["any", ["==", ["get", "selected"], true], ["==", ["get", "is_selected"], true]],
-                        ["interpolate", ["linear"], ["zoom"], 9.5, 16.0, 14.0, 24.0],
-                        ["interpolate", ["linear"], ["zoom"], 9.5, 12.0, 14.0, 18.0],
+                        "interpolate", ["linear"], ["zoom"],
+                        9.5, ["case", isSelectedExpr, 16.0, 12.0],
+                        14.0, ["case", isSelectedExpr, 26.0, 20.0],
                     ],
                     "circle-color": "rgba(255, 56, 56, 0.24)",
                     "circle-stroke-width": 2.5,
@@ -1803,13 +1815,13 @@ enum EarthStyleBuilder {
                 "id": "briefing-runway-closed-x",
                 "type": "symbol",
                 "source": sourceName,
-                "filter": kindIs("runway_closed_end"),
+                "filter": isAnyClosureX,
                 "minzoom": 9.5,
                 "layout": [
                     "icon-image": "\(BriefingSpriteProvider.namespace):rwyx",
                     "icon-rotation-alignment": "viewport",
                     "icon-pitch-alignment": "viewport",
-                    "icon-size": ["interpolate", ["linear"], ["zoom"], 9.5, 0.75, 14.0, 1.15],
+                    "icon-size": ["interpolate", ["linear"], ["zoom"], 9.5, 0.85, 14.0, 1.25],
                     "icon-allow-overlap": true,
                     "icon-ignore-placement": true,
                 ],

@@ -390,13 +390,46 @@ struct PadWaypointDetailsSheet: View {
                     Spacer(minLength: 0)
                 }
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("METAR · \(wx.stationId)")
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("METAR · \(wx.stationId) · DECODED")
                         .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                        .foregroundStyle(PadFplPalette.plannedRoute)
+                    if !wx.decodedMetar.decodedText.isEmpty {
+                        Text(wx.decodedMetar.decodedText)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    let metarFields = wx.decodedMetar.fields.filter { $0.label != "Flight Category" }
+                    if !metarFields.isEmpty {
+                        LazyVGrid(
+                            columns: [
+                                GridItem(.flexible(), alignment: .topLeading),
+                                GridItem(.flexible(), alignment: .topLeading),
+                            ],
+                            alignment: .leading,
+                            spacing: 6
+                        ) {
+                            ForEach(metarFields, id: \.self) { field in
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(field.label.uppercased())
+                                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                    Text(field.value)
+                                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                        .foregroundStyle(.primary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        }
+                    }
+                    Divider().opacity(0.4)
+                    Text("RAW METAR")
+                        .font(.system(size: 9, weight: .heavy, design: .monospaced))
                         .foregroundStyle(.secondary)
                     Text(wx.rawMetar)
                         .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 }
                 .padding(10)
@@ -404,9 +437,28 @@ struct PadWaypointDetailsSheet: View {
                 .background(PadFplPalette.surfaceWell, in: RoundedRectangle(cornerRadius: 10))
 
                 if let taf = wx.rawTaf, !taf.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("TAF")
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("TAF · DECODED FORECAST")
                             .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                            .foregroundStyle(PadFplPalette.plannedRoute)
+                        if let tafFields = wx.decodedTaf?.fields, !tafFields.isEmpty {
+                            VStack(alignment: .leading, spacing: 5) {
+                                ForEach(tafFields, id: \.self) { field in
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(field.label.uppercased())
+                                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(.secondary)
+                                        Text(field.value)
+                                            .font(.system(size: 11, weight: .medium))
+                                            .foregroundStyle(.primary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
+                            }
+                        }
+                        Divider().opacity(0.4)
+                        Text("RAW TAF")
+                            .font(.system(size: 9, weight: .heavy, design: .monospaced))
                             .foregroundStyle(.secondary)
                         Text(taf)
                             .font(.system(size: 11, design: .monospaced))

@@ -56,6 +56,16 @@ pub fn append_runway_closure_features(
                 mark_selected(&mut end_props, &closure.item_id, selected_ids, sub_selected_id);
                 out.push(point_feature(lon, lat, end_props));
             }
+        } else if !closure.scheduled {
+            let mut end_props = Map::new();
+            end_props.insert("item_id".to_owned(), Value::String(closure.item_id.clone()));
+            end_props.insert(
+                "kind".to_owned(),
+                Value::String("runway_closed_partial_x".to_owned()),
+            );
+            end_props.insert("badge_id".to_owned(), Value::String("rwyx".to_owned()));
+            mark_selected(&mut end_props, &closure.item_id, selected_ids, sub_selected_id);
+            out.push(point_feature(closure.lon_a, closure.lat_a, end_props));
         }
     }
 }
