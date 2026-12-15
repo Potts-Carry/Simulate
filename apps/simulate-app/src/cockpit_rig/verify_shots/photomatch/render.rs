@@ -62,17 +62,7 @@ fn render_photo_matches() -> Result<(), AppSimError> {
         };
         let parked = pose_aircraft(&mut h, &matched)?;
         let angles = super::phase::phases(&matched);
-        let mut pose = h.flight.display_articulation();
-        {
-            let [left, right] = angles;
-            pose.propeller_phase_rad = left.unwrap_or(pose.propeller_phase_rad);
-            pose.propeller_right.phase_rad = right.unwrap_or(pose.propeller_right.phase_rad);
-        }
-        h.rig.photo_pose = Some(pose);
-        let matrices = super::super::p38g::exterior_pose(&asset, &pose)?;
-        let bytes = serde_json::to_vec(&matrices).map_err(|e| shot_error(&e))?;
-        std::fs::write(out.join(format!("{}_pose.json", photo.id)), bytes)
-            .map_err(|e| shot_error(&e))?;
+        let pose = save_photo_pose(&mut h, &asset, angles, &out, &photo.id)?;
         let framing = Framing::new(&matched.solved.pose, photo.size_px, SHOT_SIZE);
         let shown = capture(&mut h, &matched, &framing, OperatorViewportMode::Chase)?;
         let hidden = capture(
@@ -116,6 +106,28 @@ fn render_photo_matches() -> Result<(), AppSimError> {
     std::fs::write(out.join("solutions.json"), doc).map_err(|e| shot_error(&e))?;
     h.gpu.check_device()?;
     Ok(())
+}
+
+/// Keep the simulator capture and the independent mesh inspection at the
+/// same instant even when one of the two propellers is obscured.
+fn save_photo_pose(
+    h: &mut VerifyHarness,
+    asset: &sim_maplibre::UsdAircraftAsset,
+    angles: [Option<f64>; 2],
+    out: &Path,
+    id: &str,
+) -> Result<sim_core::AirframeArticulation, AppSimError> {
+    let mut pose = h.flight.display_articulation();
+    {
+        let [left, right] = angles;
+        pose.propeller_phase_rad = left.unwrap_or(pose.propeller_phase_rad);
+        pose.propeller_right.phase_rad = right.unwrap_or(pose.propeller_right.phase_rad);
+    }
+    h.rig.photo_pose = Some(pose);
+    let matrices = super::super::p38g::exterior_pose(asset, &pose)?;
+    let bytes = serde_json::to_vec(&matrices).map_err(|e| shot_error(&e))?;
+    std::fs::write(out.join(format!("{id}_pose.json")), bytes).map_err(|e| shot_error(&e))?;
+    Ok(pose)
 }
 
 pub(super) fn shot_error(e: &dyn std::fmt::Display) -> AppSimError {
