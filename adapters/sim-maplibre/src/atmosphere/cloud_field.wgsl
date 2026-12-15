@@ -361,34 +361,38 @@ fn cyclone_outflow(air: CycloneAir, x: f32, h: f32, radius: f32, activity: f32,
         crystal = 1.97 * high_ice * fade * smoothstep(0.583, 1.163, vapour);
         shape = max(shape, veil * apron * wisps + texture_term * 0.18 + 0.08 * humid - 0.42);
     }
-    // Shield the upper wall with a smoother layer of ice, allowing
-    // individual updrafts in the active sectors to break through it.
+    // Moist updrafts lift patches of the ice shield. The same displacement
+    // carries the wisps just beyond the dense rim as the storm rotates.
     if (x < 2.30) {
         let granular = mix(0.33, 1.0, activity) * smoothstep(0.68, 0.92, h);
         let fringe = smoothstep(1.19, 1.95, x - 0.20 * humid - 0.16 * (streak.g - 0.48));
         let shelf = min(0.986, 0.936 - 0.063 * abs(1.27 - x) + 0.057 * humid
-            + 0.049 * (humidity.g - 0.48) + 0.021 * (streak.b - 0.48));
+            + 0.049 * (humidity.g - 0.48) + 0.021 * (streak.b - 0.48) + 0.03 * (billows.g - 0.48));
         let y = x - 0.588 * h - 0.036 * (1.0 - smoothstep(0.63, 0.90, h))
             + 0.014 * sin(3.0 * theta) + 0.064 * humid - 0.55 * bend
             + 0.032 * (humidity.b - 0.48) + 0.020 * (streak.b - 0.48);
-        let radial = smoothstep(0.286, 0.448, y + 0.014 * (streak.g - 0.48)
-            + 0.011 * (billows.b - 0.48));
+        let ascent = mix(0.14, 1.10, smoothstep(0.235, 0.65, n.g + 0.22 * humid));
+        let uplift = ascent * (0.048 * (billows.b - 0.48) + 0.027 * (billows.g - 0.48));
+        let radial = smoothstep(0.286, 0.448, y + 0.014 * (streak.g - 0.48) + uplift);
         let head = 1.0 - smoothstep(shelf - 0.048, min(shelf + 0.032, 1.0), h);
-        let veil = smoothstep(0.50, 0.726, h) * head * radial * (1.0 - fringe);
+        let veil = smoothstep(0.533, 0.751, h) * head * radial * (1.0 - fringe);
         let folds = 0.061 * (streak.g - 0.48) + 0.050 * (streak.b - 0.48);
         let texture_ice = mix(0.18, 0.60, granular) * texture_term + 0.33 * (humidity.g - 0.48) + folds;
-        let ice = (0.63 + texture_ice * mix(0.57, 1.0, fringe)) * veil - 0.238;
+        let ice = (0.605 + texture_ice * mix(0.71, 1.0, fringe)) * veil - 0.238;
         // Windblown ice extends inwards beyond the dense edge. Its
         // optical depth decreases continuously towards the dry air.
         if (y < 0.57 && y > 0.13 && h > 0.58) {
             let sheet_h = h - 1.33 * x + 0.018 * shear + 0.027 * (humidity.b - 0.47)
-                + 0.011 * (n.r - 0.33) + 0.016 * (streak.g - 0.48) + 0.006 * (billows.g - 0.5);
-            let strand = cloud_noise(vec3<f32>(jet / 32100.0, 4.19 * sheet_h) + 0.035 * n.rgb);
-            let run = smoothstep(0.58, 0.755, h) * (1.0 - smoothstep(0.86, 0.955, h));
-            let pennant = smoothstep(0.303, 0.371, y + 0.019 * (streak.g - 0.52) + 0.024 * humid);
-            let ice_mass = 0.19 * strand.r + 0.36 * strand.g + 0.38 * strand.b + 0.18 * (streak.g - 0.5);
+                + 0.011 * (n.r - 0.33) + 0.016 * (streak.g - 0.48) + 0.015 * (billows.g - 0.5);
+            let strand = cloud_noise(vec3<f32>(jet / 32100.0, 4.19 * sheet_h)
+                + 0.086 * n.rgb + 0.042 * billows.rgb);
+            let run = smoothstep(0.58, 0.755, h) * (1.0 - smoothstep(0.82, 0.941, h));
+            let pennant = smoothstep(0.297, 0.371, y + 0.026 * (streak.g - 0.52)
+                + 0.024 * humid + 1.18 * uplift);
+            let ice_mass = 0.19 * strand.r + 0.36 * strand.g + 0.38 * strand.b
+                + 0.24 * (billows.g - 0.48) + 0.18 * (streak.g - 0.5);
             let inner_edge = 1.0 - smoothstep(0.425, 0.57, y);
-            crystal = 1.86 * run * pennant * inner_edge * smoothstep(0.306, 0.559, ice_mass);
+            crystal = 1.70 * run * pennant * inner_edge * smoothstep(0.318, 0.559, ice_mass);
         }
         shape = max(shape, ice);
     }
