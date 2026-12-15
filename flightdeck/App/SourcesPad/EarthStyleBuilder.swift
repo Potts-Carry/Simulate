@@ -40,6 +40,18 @@ enum EarthStyleBuilder {
     static let svsBuildingsSourceId = "svs_buildings"
     /// GeoJSON source carrying `BriefingGeoJsonBuilder` output (Leidos briefing hazards).
     static let briefingHazardsSourceId = "briefing_hazards"
+    /// GeoJSON source carrying fail-closed Airmass `METAR` / `SPECI` / `PIREP` station features.
+    static let weatherStationsSourceId = "weather_stations"
+    /// GeoJSON source carrying altitude-filtered Airmass `AIRMET` / `SIGMET` / `G-AIRMET` / `CWA` advisories.
+    static let weatherAdvisoriesSourceId = "weather_advisories"
+    /// Map-only Airmass station layer IDs (`weather_stations`).
+    static let weatherStationLayerIds = [
+        "weather-station-ring", "weather-station-pirep", "weather-station-label",
+    ]
+    /// Map-only Airmass advisory layer IDs (`weather_advisories`).
+    static let weatherAdvisoryLayerIds = [
+        "weather-advisory-fill", "weather-advisory-outline", "weather-advisory-label",
+    ]
     /// Briefing layers drawn on the 2D map only: diamonds and METAR rings clutter the SVS, and the
     /// SVS draws airport badges in its own overlay (`PadSvsTrafficOverlay`).
     /// Everything draped on the ground is 2D only: in the SVS a line or ring painted on the terrain
@@ -82,6 +94,8 @@ enum EarthStyleBuilder {
         airportBeaconsGeoJson: String = emptyFeatureCollection,
         enrouteAirwaysGeoJson: String = emptyFeatureCollection,
         briefingHazardsGeoJson: String = emptyFeatureCollection,
+        weatherStationsGeoJson: String = emptyFeatureCollection,
+        weatherAdvisoriesGeoJson: String = emptyFeatureCollection,
         drapedSectionalManifestUrl: String? = nil,
         pinnedPlate: PinnedMapPlate? = nil,
         pinnedPlateVisible: Bool = true,
@@ -110,6 +124,8 @@ enum EarthStyleBuilder {
             airportBeaconsGeoJson: airportBeaconsGeoJson,
             enrouteAirwaysGeoJson: enrouteAirwaysGeoJson,
             briefingHazardsGeoJson: briefingHazardsGeoJson,
+            weatherStationsGeoJson: weatherStationsGeoJson,
+            weatherAdvisoriesGeoJson: weatherAdvisoriesGeoJson,
             drapedSectionalManifestUrl: drapedSectionalManifestUrl,
             pinnedPlate: pinnedPlate
         )
@@ -163,6 +179,8 @@ enum EarthStyleBuilder {
         airportBeaconsGeoJson: String,
         enrouteAirwaysGeoJson: String,
         briefingHazardsGeoJson: String,
+        weatherStationsGeoJson: String,
+        weatherAdvisoriesGeoJson: String,
         drapedSectionalManifestUrl: String?,
         pinnedPlate: PinnedMapPlate?
     ) {
@@ -376,6 +394,24 @@ enum EarthStyleBuilder {
             "maxzoom": 14,
             "buffer": 64,
             "data": briefingObj,
+        ]
+
+        // Live Airmass station METAR/PIREP rings and altitude-filtered AIRMET/SIGMET advisories.
+        let weatherStationsObj = (weatherStationsGeoJson.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) })
+            ?? ["type": "FeatureCollection", "features": []]
+        sources[weatherStationsSourceId] = [
+            "type": "geojson",
+            "maxzoom": 14,
+            "buffer": 64,
+            "data": weatherStationsObj,
+        ]
+        let weatherAdvisoriesObj = (weatherAdvisoriesGeoJson.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) })
+            ?? ["type": "FeatureCollection", "features": []]
+        sources[weatherAdvisoriesSourceId] = [
+            "type": "geojson",
+            "maxzoom": 14,
+            "buffer": 64,
+            "data": weatherAdvisoriesObj,
         ]
 
         let plateUrl = (pinnedPlate?.pngFileUrl ?? GeoPdfPlateRenderer.placeholderTransparentPngUrl()).absoluteString
@@ -633,6 +669,14 @@ enum EarthStyleBuilder {
         out.append(contentsOf: buildBriefingHazardLayers(
             sourceName: briefingHazardsSourceId,
             onPaperChart: chartRendered
+        ))
+        out.append(contentsOf: buildWeatherAdvisoryLayers(
+            sourceName: weatherAdvisoriesSourceId,
+            config: config
+        ))
+        out.append(contentsOf: buildWeatherStationLayers(
+            sourceName: weatherStationsSourceId,
+            config: config
         ))
 
         // 5. Detailed airport aprons/taxiways/centerlines (above paper/digital charts, below runways)
@@ -1980,6 +2024,140 @@ enum EarthStyleBuilder {
                     ],
                     "text-halo-color": casing,
                     "text-halo-width": 2.2,
+                ],
+            ],
+        ]
+    }
+
+    private static func buildWeatherAdvisoryLayers(
+        sourceName: String,
+        config: PadLayerConfiguration
+    ) -> [[String: Any]] {
+        let casing = AvionicsColorSystem.background.hex
+        let vis = (config.weatherMasterStub && config.airmetSigmetStub) ? "visible" : "none"
+        let severityColor: [Any] = [
+            "match", ["get", "severity"],
+            "warning", AvionicsColorSystem.warning.hex,
+            "caution", AvionicsColorSystem.caution.hex,
+            "#8c99ad",
+        ]
+        return [
+            [
+                "id": "weather-advisory-fill",
+                "type": "fill",
+                "source": sourceName,
+                "filter": ["==", ["geometry-type"], "Polygon"],
+                "layout": ["visibility": vis],
+                "paint": [
+                    "fill-color": severityColor,
+                    "fill-opacity": ["coalesce", ["get", "fill_opacity"], 0.16],
+                ],
+            ],
+            [
+                "id": "weather-advisory-outline",
+                "type": "line",
+                "source": sourceName,
+                "metadata": ["maplibre-rs:terrain-structure": "overlay"],
+                "layout": [
+                    "line-join": "round",
+                    "line-cap": "round",
+                    "visibility": vis,
+                ],
+                "paint": [
+                    "line-color": severityColor,
+                    "line-width": ["interpolate", ["linear"], ["zoom"], 4.0, 1.8, 10.0, 3.0],
+                    "line-opacity": ["case", ["==", ["get", "stale"], true], 0.45, 0.92],
+                ],
+            ],
+            [
+                "id": "weather-advisory-label",
+                "type": "symbol",
+                "source": sourceName,
+                "minzoom": 5.5,
+                "layout": [
+                    "text-field": ["coalesce", ["get", "label"], ""],
+                    "text-font": ["Noto Sans Bold"],
+                    "text-size": 11.0,
+                    "text-optional": true,
+                    "visibility": vis,
+                ],
+                "paint": [
+                    "text-color": severityColor,
+                    "text-halo-color": casing,
+                    "text-halo-width": 2.0,
+                ],
+            ],
+        ]
+    }
+
+    private static func buildWeatherStationLayers(
+        sourceName: String,
+        config: PadLayerConfiguration
+    ) -> [[String: Any]] {
+        let casing = AvionicsColorSystem.background.hex
+        let vis = (config.weatherMasterStub && config.flightCategoryMetarStub) ? "visible" : "none"
+        let flightCategoryColor: [Any] = [
+            "match", ["get", "flight_cat"],
+            "VFR", "#2fbf5b",
+            "MVFR", "#3b82f6",
+            "IFR", "#ef4444",
+            "LIFR", "#d946ef",
+            "#8c99ad",
+        ]
+        return [
+            [
+                "id": "weather-station-ring",
+                "type": "circle",
+                "source": sourceName,
+                "filter": ["==", ["get", "kind"], "metar_ring"],
+                "minzoom": 5.5,
+                "layout": ["visibility": vis],
+                "paint": [
+                    "circle-radius": ["interpolate", ["linear"], ["zoom"], 5.5, 6.5, 11.0, 11.5],
+                    "circle-color": "rgba(0,0,0,0)",
+                    "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 5.5, 2.2, 11.0, 3.2],
+                    "circle-stroke-color": flightCategoryColor,
+                    "circle-stroke-opacity": ["case", ["==", ["get", "stale"], true], 0.45, 0.95],
+                    "circle-pitch-scale": "viewport",
+                    "circle-pitch-alignment": "viewport",
+                ],
+            ],
+            [
+                "id": "weather-station-pirep",
+                "type": "circle",
+                "source": sourceName,
+                "filter": ["==", ["get", "kind"], "pirep_diamond"],
+                "minzoom": 6.5,
+                "layout": ["visibility": vis],
+                "paint": [
+                    "circle-radius": 5.0,
+                    "circle-color": "#fbbf24",
+                    "circle-stroke-color": casing,
+                    "circle-stroke-width": 1.6,
+                    "circle-opacity": ["case", ["==", ["get", "stale"], true], 0.45, 0.92],
+                    "circle-pitch-scale": "viewport",
+                    "circle-pitch-alignment": "viewport",
+                ],
+            ],
+            [
+                "id": "weather-station-label",
+                "type": "symbol",
+                "source": sourceName,
+                "minzoom": 7.5,
+                "layout": [
+                    "text-field": ["coalesce", ["get", "label"], ""],
+                    "text-font": ["Noto Sans Bold"],
+                    "text-size": 10.5,
+                    "text-anchor": "top",
+                    "text-offset": [0.0, 1.1],
+                    "text-optional": true,
+                    "visibility": vis,
+                ],
+                "paint": [
+                    "text-color": flightCategoryColor,
+                    "text-halo-color": casing,
+                    "text-halo-width": 2.0,
+                    "text-opacity": ["case", ["==", ["get", "stale"], true], 0.55, 0.95],
                 ],
             ],
         ]

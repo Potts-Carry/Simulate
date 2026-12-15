@@ -873,6 +873,12 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var lastAirwaysFetchZoom: Double = .nan
         /// `FlightDeckController.briefingOverlayRevision` last pushed to the `briefing_hazards` source.
         private var configuredBriefingRevision: UInt64 = 0
+        /// `FlightDeckController.airmassOverlayRevision` last pushed to weather GeoJSON sources.
+        private var configuredAirmassRevision: UInt64 = 0
+        private var lastWeatherPollMediaTime: CFTimeInterval = -1_000.0
+        private var lastWeatherPollLat: Double = .nan
+        private var lastWeatherPollLon: Double = .nan
+        private var weatherPollTask: Task<Void, Never>?
         private var lastAirwaysIncludeLow: Bool = false
         private var lastUploadedGeoJsonBySource: [String: String] = [:]
         private var isPanningGesture: Bool = false {
@@ -3234,6 +3240,14 @@ struct MaplibreMetalView: UIViewRepresentable {
                 for id in EarthStyleBuilder.briefingSvsOnlyLayerIds {
                     setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: svsTerrainActive)
                 }
+                let showStations = !svsTerrainActive && layers.weatherMasterStub && layers.flightCategoryMetarStub
+                for id in EarthStyleBuilder.weatherStationLayerIds {
+                    setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: showStations)
+                }
+                let showAdvisories = !svsTerrainActive && layers.weatherMasterStub && layers.airmetSigmetStub
+                for id in EarthStyleBuilder.weatherAdvisoryLayerIds {
+                    setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: showAdvisories)
+                }
 
                 let resolvedPacks = packs ?? currentResolvedPacks()
                 let chartIds = EarthStyleBuilder.chartLayerIds(
@@ -3933,6 +3947,9 @@ struct MaplibreMetalView: UIViewRepresentable {
             normalized.chartOpacity = new.chartOpacity
             normalized.svsTerrainMode = new.svsTerrainMode
             normalized.svsBuildings3D = new.svsBuildings3D
+            normalized.weatherMasterStub = new.weatherMasterStub
+            normalized.flightCategoryMetarStub = new.flightCategoryMetarStub
+            normalized.airmetSigmetStub = new.airmetSigmetStub
             return normalized == new
         }
 
@@ -4062,6 +4079,12 @@ struct MaplibreMetalView: UIViewRepresentable {
                     viewport: view.bounds.size
                 )
                 syncBriefingHazardsIfNeeded(mapPtr: existing, desiredBody: desiredBody)
+                syncWeatherIfNeeded(
+                    mapPtr: existing,
+                    desiredBody: desiredBody,
+                    desiredLayers: desiredLayers,
+                    viewport: view.bounds.size
+                )
                 return
             }
 
@@ -4128,6 +4151,12 @@ struct MaplibreMetalView: UIViewRepresentable {
                     viewport: view.bounds.size
                 )
                 syncBriefingHazardsIfNeeded(mapPtr: existing, desiredBody: desiredBody)
+                syncWeatherIfNeeded(
+                    mapPtr: existing,
+                    desiredBody: desiredBody,
+                    desiredLayers: desiredLayers,
+                    viewport: view.bounds.size
+                )
                 return
             }
 
@@ -4194,6 +4223,19 @@ struct MaplibreMetalView: UIViewRepresentable {
             let briefingGeoJson = desiredBody.isEarthWgs84
                 ? parent.controller.briefingHazardsGeoJson()
                 : EarthStyleBuilder.emptyFeatureCollection
+            let airmassRev = parent.controller.airmassOverlayRevision
+            let weatherStationsGeoJson = (desiredBody.isEarthWgs84 && desiredLayers.weatherMasterStub && desiredLayers.flightCategoryMetarStub)
+                ? parent.controller.airmassStationsGeoJson()
+                : EarthStyleBuilder.emptyFeatureCollection
+            let initAirborne = (parent.controller.latestFrame?.ownship.groundSpeedKt ?? 0.0) >= 35.0
+            let weatherAdvisoriesGeoJson = (desiredBody.isEarthWgs84 && desiredLayers.weatherMasterStub && desiredLayers.airmetSigmetStub)
+                ? parent.controller.airmassAdvisoriesGeoJson(
+                    zoom: initOrbit.zoom,
+                    hasPinnedPlate: parent.controller.pinnedMapPlate != nil && parent.controller.pinnedPlateVisible,
+                    allAltitudes: false,
+                    airborneStage: initAirborne
+                )
+                : EarthStyleBuilder.emptyFeatureCollection
 
             let ownshipAltFt = parent.controller.latestFrame?.ownship.altitudeMslM.map { $0 * 3.28084 }
             let styleJson = desiredBody.isEarthWgs84
@@ -4207,6 +4249,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                     airportBeaconsGeoJson: airportBeaconsGeoJson,
                     enrouteAirwaysGeoJson: airwaysGeoJson,
                     briefingHazardsGeoJson: briefingGeoJson,
+                    weatherStationsGeoJson: weatherStationsGeoJson,
+                    weatherAdvisoriesGeoJson: weatherAdvisoriesGeoJson,
                     drapedSectionalManifestUrl: desiredDrapeSectionalManifestUrl,
                     pinnedPlate: parent.controller.pinnedMapPlate,
                     pinnedPlateVisible: parent.controller.pinnedPlateVisible,
@@ -4308,8 +4352,11 @@ struct MaplibreMetalView: UIViewRepresentable {
             ]
             if desiredBody.isEarthWgs84 {
                 self.lastUploadedGeoJsonBySource[EarthStyleBuilder.briefingHazardsSourceId] = briefingGeoJson
+                self.lastUploadedGeoJsonBySource[EarthStyleBuilder.weatherStationsSourceId] = weatherStationsGeoJson
+                self.lastUploadedGeoJsonBySource[EarthStyleBuilder.weatherAdvisoriesSourceId] = weatherAdvisoriesGeoJson
             }
             self.configuredBriefingRevision = briefingRev
+            self.configuredAirmassRevision = airmassRev
             self.currentMapGeneration &+= 1
             self.geoJsonPipeline.reset(
                 generation: self.currentMapGeneration,
@@ -4899,6 +4946,102 @@ struct MaplibreMetalView: UIViewRepresentable {
                 sourceName: EarthStyleBuilder.briefingHazardsSourceId,
                 geoJson: parent.controller.briefingHazardsGeoJson()
             )
+        }
+
+        private func syncWeatherIfNeeded(
+            mapPtr: OpaquePointer,
+            desiredBody: CelestialBody,
+            desiredLayers: PadLayerConfiguration,
+            viewport: CGSize
+        ) {
+            let svsActive = isSvsTerrainActive(layers: desiredLayers)
+            let wantStations = desiredBody.isEarthWgs84
+                && !svsActive
+                && desiredLayers.weatherMasterStub
+                && desiredLayers.flightCategoryMetarStub
+            let wantAdvisories = desiredBody.isEarthWgs84
+                && !svsActive
+                && desiredLayers.weatherMasterStub
+                && desiredLayers.airmetSigmetStub
+            for id in EarthStyleBuilder.weatherStationLayerIds {
+                setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: wantStations)
+            }
+            for id in EarthStyleBuilder.weatherAdvisoryLayerIds {
+                setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: wantAdvisories)
+            }
+            guard desiredBody.isEarthWgs84 else { return }
+
+            let rev = parent.controller.airmassOverlayRevision
+            let revChanged = rev != configuredAirmassRevision
+            if wantStations && (revChanged || lastUploadedGeoJsonBySource[EarthStyleBuilder.weatherStationsSourceId] == EarthStyleBuilder.emptyFeatureCollection) {
+                updateGeoJsonSourceInPlace(
+                    mapPtr: mapPtr,
+                    sourceName: EarthStyleBuilder.weatherStationsSourceId,
+                    geoJson: parent.controller.airmassStationsGeoJson()
+                )
+            } else if !wantStations {
+                updateGeoJsonSourceInPlace(
+                    mapPtr: mapPtr,
+                    sourceName: EarthStyleBuilder.weatherStationsSourceId,
+                    geoJson: EarthStyleBuilder.emptyFeatureCollection
+                )
+            }
+
+            if wantAdvisories && (revChanged || lastUploadedGeoJsonBySource[EarthStyleBuilder.weatherAdvisoriesSourceId] == EarthStyleBuilder.emptyFeatureCollection) {
+                let airborne = (parent.controller.latestFrame?.ownship.groundSpeedKt ?? 0.0) >= 35.0
+                let pinned = parent.controller.pinnedMapPlate != nil && parent.controller.pinnedPlateVisible
+                updateGeoJsonSourceInPlace(
+                    mapPtr: mapPtr,
+                    sourceName: EarthStyleBuilder.weatherAdvisoriesSourceId,
+                    geoJson: parent.controller.airmassAdvisoriesGeoJson(
+                        zoom: activeOrbit.zoom,
+                        hasPinnedPlate: pinned,
+                        allAltitudes: false,
+                        airborneStage: airborne
+                    )
+                )
+            } else if !wantAdvisories {
+                updateGeoJsonSourceInPlace(
+                    mapPtr: mapPtr,
+                    sourceName: EarthStyleBuilder.weatherAdvisoriesSourceId,
+                    geoJson: EarthStyleBuilder.emptyFeatureCollection
+                )
+            }
+            if revChanged {
+                configuredAirmassRevision = rev
+            }
+
+            guard desiredLayers.weatherMasterStub && (desiredLayers.flightCategoryMetarStub || desiredLayers.airmetSigmetStub) else {
+                return
+            }
+            let orb = activeOrbit
+            let nowMedia = CACurrentMediaTime()
+            let movedFar = !lastWeatherPollLat.isFinite
+                || !lastWeatherPollLon.isFinite
+                || abs(orb.latitude - lastWeatherPollLat) > 1.5
+                || abs(orb.longitude - lastWeatherPollLon) > 1.5
+            guard (nowMedia - lastWeatherPollMediaTime) >= 120.0 || movedFar else { return }
+            lastWeatherPollMediaTime = nowMedia
+            lastWeatherPollLat = orb.latitude
+            lastWeatherPollLon = orb.longitude
+
+            let bbox = Self.viewportBbox(
+                centerLatDeg: orb.latitude,
+                centerLonDeg: orb.longitude,
+                zoom: min(orb.zoom, 7.5),
+                pitchDeg: orb.pitchDeg,
+                viewport: viewport
+            )
+            let controller = parent.controller
+            weatherPollTask?.cancel()
+            weatherPollTask = Task {
+                await controller.refreshInternetWeather(
+                    minLat: bbox.minLat,
+                    minLon: bbox.minLon,
+                    maxLat: bbox.maxLat,
+                    maxLon: bbox.maxLon
+                )
+            }
         }
 
         private func syncEnrouteAirwaysIfNeeded(

@@ -1,6 +1,13 @@
 //! Unified Airmass weather coordinator (`airmass-core` + `airmass-awc` + `airmass-geojson`),
-//! fusing AWC live feeds, Leidos Briefing weather, and future FIS-B 978 UAT records under one
+//! fusing FIS-B 978 UAT uplinks, AWC live feeds, and Leidos Briefing weather under one
 //! deterministic single-writer store shared with 2D map overlays and vertical route profiles.
+
+mod fisb;
+mod ingress;
+mod map_geojson;
+
+#[cfg(test)]
+mod tests;
 
 use std::collections::BTreeMap;
 
@@ -15,6 +22,8 @@ use airmass_core::{
 use airmass_geojson::{
     FeatureDelta, Wgs84Position, encode_feature_delta, map_snapshot_transition,
 };
+
+pub use map_geojson::MapAdvisoryRenderParams;
 
 use crate::error::FlightDeckError;
 
@@ -41,9 +50,11 @@ pub struct AirmassSummary {
 pub struct AirmassCoordinator {
     store: Option<WeatherStore>,
     station_positions: BTreeMap<String, Wgs84Position>,
+    source_revisions: BTreeMap<String, u64>,
     awc_epoch: SourceEpoch,
     briefing_epoch: SourceEpoch,
     last_updated_utc_s: i64,
+    has_fisb: bool,
     has_awc_live: bool,
     has_briefing: bool,
 }
@@ -73,9 +84,11 @@ impl AirmassCoordinator {
         Self {
             store,
             station_positions: BTreeMap::new(),
+            source_revisions: BTreeMap::new(),
             awc_epoch: SourceEpoch::new(1),
             briefing_epoch: SourceEpoch::new(1),
             last_updated_utc_s: 0,
+            has_fisb: false,
             has_awc_live: false,
             has_briefing: false,
         }
@@ -252,7 +265,9 @@ impl AirmassCoordinator {
                 }
             }
         }
-        let primary_source = if self.has_awc_live {
+        let primary_source = if self.has_fisb {
+            "FIS-B"
+        } else if self.has_awc_live {
             "AWC"
         } else if self.has_briefing {
             "Briefing"
@@ -266,6 +281,15 @@ impl AirmassCoordinator {
             last_updated_utc_s: self.last_updated_utc_s,
             primary_source: primary_source.to_owned(),
         }
+    }
+
+    pub(super) fn next_source_rev(&mut self, source_id: &str) -> u64 {
+        let entry = self
+            .source_revisions
+            .entry(source_id.to_owned())
+            .or_insert(0);
+        *entry = entry.saturating_add(1);
+        *entry
     }
 
     fn ingest_awc_metar_slice(
@@ -352,55 +376,9 @@ impl AirmassCoordinator {
     }
 }
 
-fn eval_time(now_utc_s: i64, now_ms: u64) -> EvaluationTime {
+pub(super) fn eval_time(now_utc_s: i64, now_ms: u64) -> EvaluationTime {
     EvaluationTime::new(
         UtcTime::from_unix_millis(now_utc_s.saturating_mul(1_000)),
         MonotonicTime::from_micros(now_ms.saturating_mul(1_000)),
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const NOW_S: i64 = 1_765_000_000;
-    const NOW_MS: u64 = 5_000;
-
-    #[test]
-    fn awc_and_briefing_fuse_into_geojson_snapshot() {
-        let mut coord = AirmassCoordinator::new();
-        let metar_json = br#"[{
-            "icaoId": "KEWR",
-            "obsTime": 1764999600,
-            "lat": 40.6925,
-            "lon": -74.1687,
-            "temp": 14.0,
-            "dewp": 6.0,
-            "wdir": 270,
-            "wspd": 12,
-            "visib": "10+",
-            "fltCat": "VFR",
-            "rawOb": "KEWR 061051Z 27012KT 10SM FEW040 14/06 A3012"
-        }]"#;
-        let count = coord.ingest_awc_metars_json(metar_json, NOW_S, NOW_MS);
-        assert_eq!(count.ok(), Some(1));
-
-        let fallback = parse_metars_json(
-            br#"[{"icaoId":"KEWR","obsTime":1764999600,"lat":40.6925,"lon":-74.1687,"fltCat":"IFR","rawOb":"KEWR OLD"}]"#,
-        )
-        .unwrap_or_default();
-        let _ = coord.ingest_briefing_metars(&fallback, NOW_S, NOW_MS + 100);
-
-        let sum = coord.summary();
-        assert_eq!(sum.primary_source, "AWC");
-        assert!(sum.station_report_count >= 1);
-
-        let geojson: serde_json::Value =
-            serde_json::from_str(&coord.geojson_snapshot()).unwrap_or_default();
-        assert_eq!(geojson["type"], "FeatureCollection");
-        let features = geojson["features"].as_array().map_or(0, Vec::len);
-        assert_eq!(features, 1);
-        assert_eq!(geojson["features"][0]["type"], "Feature");
-        assert_eq!(geojson["features"][0]["properties"]["flight_category"], "vfr");
-    }
 }

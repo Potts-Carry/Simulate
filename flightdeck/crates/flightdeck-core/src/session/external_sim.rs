@@ -2,6 +2,7 @@
 //! `X-Plane / MSFS ForeFlight UDP :49002`) for [`FlightDeckSession`].
 
 use super::{FlightDeckSession, TelemetrySourceMode};
+use flightdeck_link::fisb::FisBDecodedEvent;
 use flightdeck_link::gdl90::{Gdl90Message, apply_gdl90_message};
 use flightdeck_link::telemetry::{OwnshipIdentity, OwnshipState, TelemetryGroup};
 use flightdeck_link::xplane_udp::{
@@ -21,13 +22,23 @@ impl FlightDeckSession {
         self.external_sim_packets
     }
 
-    /// Ingests raw GDL-90 UDP datagram bytes (`:4000`) at `now_ms`, always feeding `0x14` traffic
-    /// and `0x0A` ownship identity into `world-surveillance`.
+    /// Ingests raw GDL-90 UDP datagram bytes (`:4000`) at `now_ms`, always feeding `0x14` traffic,
+    /// `0x0A` ownship identity, and `0x07` UAT FIS-B uplinks into Airmass.
     pub fn ingest_gdl90_bytes(&mut self, bytes: &[u8], now_ms: u64) {
+        self.ingest_gdl90_bytes_at(bytes, 0, now_ms);
+    }
+
+    /// Ingests raw GDL-90 UDP datagram bytes (`:4000`) with explicit civil UTC seconds `now_utc_s`.
+    pub fn ingest_gdl90_bytes_at(&mut self, bytes: &[u8], now_utc_s: i64, now_ms: u64) {
         let msgs = self.gdl90.ingest(bytes);
         let drive_ownship = self.external_udp_drives_ownship(now_ms);
         let mut scratch = OwnshipState::default();
         for msg in &msgs {
+            if let Gdl90Message::UatUplink(uplink) = msg {
+                let events = self.fisb.ingest_uplink(uplink);
+                self.seed_fisb_station_positions(&events);
+                let _ = self.airmass.ingest_fisb_events(&events, now_utc_s, now_ms);
+            }
             if let Gdl90Message::Ownship(rep) = msg {
                 self.gdl90_ownship = Some(OwnshipIdentity {
                     mode_s_code: rep.address,
@@ -66,6 +77,20 @@ impl FlightDeckSession {
             self.ownship.refresh_geomag_on(self.epoch, &self.planet);
             self.fusion
                 .observe_external_kinematics(&self.ownship, &self.planet, now_ms);
+        }
+    }
+
+    fn seed_fisb_station_positions(&mut self, events: &[FisBDecodedEvent]) {
+        for ev in events {
+            if let FisBDecodedEvent::TextReports { reports, .. } = ev {
+                for rep in reports {
+                    if let Some(station) = rep.location.as_deref()
+                        && let Some((lat, lon)) = self.navdata.station_position(station)
+                    {
+                        self.airmass.upsert_station_position(station, lat, lon);
+                    }
+                }
+            }
         }
     }
 

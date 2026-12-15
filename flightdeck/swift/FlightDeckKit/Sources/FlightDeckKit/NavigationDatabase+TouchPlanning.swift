@@ -414,15 +414,32 @@ public struct AirportWeatherSnapshot: Equatable, Sendable {
         req.setValue("SokolyEFB/1.0", forHTTPHeaderField: "User-Agent")
         guard let (data, resp) = try? await URLSession.shared.data(for: req),
               let http = resp as? HTTPURLResponse,
-              http.statusCode == 200,
-              let arr = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]],
+              http.statusCode == 200 else {
+            return nil
+        }
+        return parseAwcMetarJson(data, fallbackStation: upper)
+    }
+
+    /// Parses the first AWC METAR JSON record fail-closed: missing or invalid `fltCat` validates
+    /// against `rawOb` via `FlightDeckController.metarFlightCategory(from:)` and defaults to
+    /// `"UNKNOWN"`, never `"VFR"`.
+    public static func parseAwcMetarJson(_ data: Data, fallbackStation: String) -> AirportWeatherSnapshot? {
+        guard let arr = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]],
               let first = arr.first,
               let rawOb = first["rawOb"] as? String,
               !rawOb.isEmpty else {
             return nil
         }
-        let icao = (first["icaoId"] as? String) ?? upper
-        let fltCat = ((first["fltCat"] as? String) ?? "VFR").uppercased()
+        let icao = (first["icaoId"] as? String) ?? fallbackStation
+        let rawFltCat = (first["fltCat"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .uppercased()
+        let allowed = Set(["VFR", "MVFR", "IFR", "LIFR"])
+        let fltCat: String = if let rawFltCat, allowed.contains(rawFltCat) {
+            rawFltCat
+        } else {
+            FlightDeckController.metarFlightCategory(from: rawOb)
+        }
         let rawTaf = first["rawTaf"] as? String
         let wdir = (first["wdir"] as? NSNumber)?.intValue
         let wspd = (first["wspd"] as? NSNumber)?.intValue

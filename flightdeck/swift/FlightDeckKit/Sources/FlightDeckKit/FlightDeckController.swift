@@ -122,9 +122,10 @@ final class FfiSessionHandle: @unchecked Sendable {
         defer { lock.unlock() }
         guard let ptr else { return false }
         telemetrySeq &+= 1
+        let nowUtcS = Int64(Date().timeIntervalSince1970)
         data.withUnsafeBytes { rawBuf in
             let base = rawBuf.bindMemory(to: UInt8.self).baseAddress
-            flightdeck_session_ingest_gdl90(ptr, base, data.count, nowMs)
+            flightdeck_session_ingest_gdl90_at(ptr, base, data.count, nowUtcS, nowMs)
         }
         guard data.count >= 6 && data.contains(0x7E) else { return false }
         lastLiveUdpPacketMediaTime = nowMedia
@@ -995,10 +996,11 @@ public final class FlightDeckController {
 
     /// Ingests raw GDL-90 UDP bytes directly.
     public func ingestGdl90Bytes(_ data: Data, nowMs: UInt64) {
+        let nowUtcS = Int64(Date().timeIntervalSince1970)
         _ = sessionHandle.withSession { session in
             data.withUnsafeBytes { rawBuf in
                 let ptr = rawBuf.bindMemory(to: UInt8.self).baseAddress
-                flightdeck_session_ingest_gdl90(session, ptr, data.count, nowMs)
+                flightdeck_session_ingest_gdl90_at(session, ptr, data.count, nowUtcS, nowMs)
             }
         }
         if data.count >= 6 && data.contains(0x7E) {

@@ -133,4 +133,170 @@ struct Phase1LayersAirmassTests {
         )
         #expect(customUrl?.absoluteString == "https://adsb-relay.example.com/v2/lat/40.6925/lon/-74.1687/dist/60")
     }
+
+    @Test("METAR flight category fails closed on missing ceiling/visibility and handles composite SM across FFI, AWC JSON, and map GeoJSON")
+    func metarFailClosedAndMapStationsRegression() throws {
+        // 1) 4 mandatory parser & FFI cases
+        #expect(FlightDeckController.metarFlightCategory(from: "KJFK 141851Z 27010KT 10SM VV/// 12/10 A2992") == "UNKNOWN")
+        #expect(FlightDeckController.metarFlightCategory(from: "KLGA 141851Z 27010KT CLR 12/10 A2992") == "UNKNOWN")
+        #expect(FlightDeckController.metarFlightCategory(from: "KEWR 141851Z 27010KT 1 1/2SM BR BKN010 12/10 A2992") == "IFR")
+        #expect(FlightDeckController.metarFlightCategory(from: "KTEB 141851Z 27010KT 10SM SKC 12/10 A2992") == "VFR")
+
+        // 2) TouchPlanning AirportWeatherSnapshot must NOT default missing fltCat to "VFR"
+        let touchJson = try JSONSerialization.data(withJSONObject: [[
+            "icaoId": "KJFK",
+            "rawOb": "KJFK 141851Z 27010KT 10SM VV/// 12/10 A2992",
+        ]])
+        let vvSnap = try #require(AirportWeatherSnapshot.parseAwcMetarJson(touchJson, fallbackStation: "KJFK"))
+        #expect(vvSnap.flightCategory == "UNKNOWN")
+
+        let ifrTouchJson = try JSONSerialization.data(withJSONObject: [[
+            "icaoId": "KEWR",
+            "rawOb": "KEWR 141851Z 27010KT 1 1/2SM BR BKN010 12/10 A2992",
+        ]])
+        let ifrSnap = try #require(AirportWeatherSnapshot.parseAwcMetarJson(ifrTouchJson, fallbackStation: "KEWR"))
+        #expect(ifrSnap.flightCategory == "IFR")
+
+        // 3) Full Airmass ingest -> map stations GeoJSON fail-closed regression
+        let controller = FlightDeckController(body: .earthWgs84Egm96)
+        let nowUtcS = Int64(Date().timeIntervalSince1970)
+        let sample: [[String: Any]] = [
+            [
+                "icaoId": "KJFK",
+                "lat": 40.6398,
+                "lon": -73.7789,
+                "obsTime": nowUtcS - 300,
+                "rawOb": "KJFK 141851Z 27010KT 10SM VV/// 12/10 A2992",
+            ],
+            [
+                "icaoId": "KLGA",
+                "lat": 40.7769,
+                "lon": -73.8740,
+                "obsTime": nowUtcS - 300,
+                "rawOb": "KLGA 141851Z 27010KT CLR 12/10 A2992",
+            ],
+            [
+                "icaoId": "KEWR",
+                "lat": 40.6895,
+                "lon": -74.1745,
+                "obsTime": nowUtcS - 300,
+                "rawOb": "KEWR 141851Z 27010KT 1 1/2SM BR BKN010 12/10 A2992",
+            ],
+            [
+                "icaoId": "KTEB",
+                "lat": 40.8501,
+                "lon": -74.0608,
+                "obsTime": nowUtcS - 300,
+                "rawOb": "KTEB 141851Z 27010KT 10SM SKC 12/10 A2992",
+            ],
+        ]
+        let awcData = try JSONSerialization.data(withJSONObject: sample)
+        let ingested = controller.ingestAwcWeatherJson(kind: "metar", data: awcData)
+        #expect(ingested == 4)
+
+        let geoStr = controller.airmassStationsGeoJson(nowUtcS: nowUtcS)
+        let geoData = try #require(geoStr.data(using: .utf8))
+        let fc = try #require(try JSONSerialization.jsonObject(with: geoData) as? [String: Any])
+        let features = try #require(fc["features"] as? [[String: Any]])
+        func props(for station: String) -> [String: Any]? {
+            features.first { (($0["properties"] as? [String: Any])?["station"] as? String) == station }?["properties"] as? [String: Any]
+        }
+
+        let kjfk = try #require(props(for: "KJFK"))
+        #expect((kjfk["flight_cat"] as? String) == "UNKNOWN")
+        #expect((kjfk["label"] as? String) == "KJFK UNK")
+        #expect((kjfk["stale"] as? Bool) == false)
+
+        let klga = try #require(props(for: "KLGA"))
+        #expect((klga["flight_cat"] as? String) == "UNKNOWN")
+        #expect((klga["label"] as? String) == "KLGA UNK")
+
+        let kewr = try #require(props(for: "KEWR"))
+        #expect((kewr["flight_cat"] as? String) == "IFR")
+        #expect((kewr["label"] as? String) == "KEWR IFR")
+
+        let kteb = try #require(props(for: "KTEB"))
+        #expect((kteb["flight_cat"] as? String) == "VFR")
+        #expect((kteb["label"] as? String) == "KTEB VFR")
+    }
+
+    @Test("Leidos briefing weather seeds Airmass and fails closed on missing observation timestamp")
+    func leidosBriefingWeatherAndUnknownAgeFailClosed() throws {
+        let controller = FlightDeckController(body: .earthWgs84Egm96)
+        let prevRev = controller.airmassOverlayRevision
+        let nowUtcS = Int64(Date().timeIntervalSince1970)
+        let metarItem = BriefingAttentionItem(
+            id: "metar-kn51",
+            category: .metar,
+            severity: .advisory,
+            code: "KN51",
+            title: "KN51 METAR",
+            summary: "KN51 10SM VV///",
+            encodedText: "KN51 10SM VV///",
+            flightCategory: nil,
+            latitudeDeg: 40.6,
+            longitudeDeg: -74.9,
+            geometry: .point(latitudeDeg: 40.6, longitudeDeg: -74.9),
+            effective: nil
+        )
+        let advItem = BriefingAttentionItem(
+            id: "sigmet-w1",
+            category: .weatherAdvisory,
+            severity: .warning,
+            code: "SIGMET WHISKEY 1",
+            title: "SIGMET WHISKEY 1 ICE",
+            summary: "Moderate icing",
+            geometry: .polygon(ringLonLat: [
+                [-75.0, 40.0], [-73.5, 40.0], [-73.5, 41.2], [-75.0, 41.2], [-75.0, 40.0],
+            ]),
+            altitude: BriefingAltitudeRange(lowerFt: 3_000, upperFt: 12_000, datum: .msl),
+            effective: BriefingEffectiveTime(
+                start: Date(timeIntervalSince1970: TimeInterval(nowUtcS - 600)),
+                end: Date(timeIntervalSince1970: TimeInterval(nowUtcS + 7_200))
+            )
+        )
+        let bundle = LeidosBriefingBundle(
+            fetchedAt: Date(timeIntervalSince1970: TimeInterval(nowUtcS)),
+            kind: .route(departure: "KEWR", destination: "KMMU", routeString: "DCT", corridorWidthNm: 25),
+            aircraftTailNumber: "N172SP",
+            aircraftType: "C172",
+            flightRules: .vfr,
+            departureInstantUtc: "2026-12-14T18:00:00Z",
+            briefingIdentifier: "NG-123",
+            pdfData: nil,
+            attentionItems: [metarItem, advItem],
+            digest: BriefingDigest(
+                headline: "KEWR-KMMU",
+                spokenSummary: "Test briefing",
+                tfrCount: 0,
+                closedUnsafeNotamCount: 0,
+                weatherHazardCount: 1,
+                notamCount: 0,
+                stationCategories: [:],
+                topAttentionSummaries: [],
+                aiPromptContext: ""
+            ),
+            upstreamLatencyMs: 120
+        )
+
+        let seeded = controller.ingestLeidosBriefingWeather(bundle)
+        #expect(seeded == 2)
+        #expect(controller.airmassOverlayRevision > prevRev)
+        #expect(controller.airmassSummary.stationReportCount >= 1)
+        #expect(controller.airmassSummary.advisoryCount >= 1)
+        #expect(controller.airmassSummary.primarySource == "Briefing")
+
+        let stnData = try #require(controller.airmassStationsGeoJson(nowUtcS: nowUtcS).data(using: .utf8))
+        let stnFc = try #require(try JSONSerialization.jsonObject(with: stnData) as? [String: Any])
+        let stnFeats = try #require(stnFc["features"] as? [[String: Any]])
+        let kn51Props = try #require(stnFeats.first?["properties"] as? [String: Any])
+        #expect((kn51Props["flight_cat"] as? String) == "UNKNOWN")
+        #expect((kn51Props["stale"] as? Bool) == true)
+        #expect(kn51Props["age_s"] is NSNull)
+
+        let advData = try #require(controller.airmassAdvisoriesGeoJson(nowUtcS: nowUtcS, allAltitudes: true).data(using: .utf8))
+        let advFc = try #require(try JSONSerialization.jsonObject(with: advData) as? [String: Any])
+        let advFeats = try #require(advFc["features"] as? [[String: Any]])
+        #expect(advFeats.count == 1)
+    }
 }

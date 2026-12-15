@@ -428,14 +428,16 @@ struct PadWaypointDetailsSheet: View {
     }
 
     private func flightCategoryBadge(_ category: String) -> some View {
-        let tint: Color = switch category.uppercased() {
+        let normalized = category.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let label = (normalized.isEmpty || normalized == "UNKNOWN") ? "UNK" : normalized
+        let tint: Color = switch normalized {
         case "VFR": PadFplPalette.confirmed
         case "MVFR": PadFplPalette.plannedRoute
         case "IFR": PadFplPalette.destructive
         case "LIFR": PadFplPalette.activeLeg
         default: .secondary
         }
-        return Text(category.uppercased())
+        return Text(label)
             .font(.system(size: 10, weight: .heavy, design: .monospaced))
             .padding(.horizontal, 7)
             .padding(.vertical, 2.5)
