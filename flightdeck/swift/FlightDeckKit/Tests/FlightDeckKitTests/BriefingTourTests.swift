@@ -479,6 +479,32 @@ struct BriefingTourTests {
         controller.cycleBriefingSubItem(delta: -1)
         #expect(controller.briefingSubSelectedItemId == "uas-3")
     }
+
+    @Test("Shared Rust aviation decoder powers AirportWeatherSnapshot with identical METAR/TAF output to Briefing")
+    func sharedRustDecoderParityAcrossAirportAndBriefing() throws {
+        let rawMetar = "KBWI 150254Z 00000KT 2SM BR FEW002 OVC003 14/14 A2959 RMK AO2"
+        let rawTaf = "TAF KBWI 150000Z 1500/1606 18008KT P6SM SCT040 FM150600 22012KT 3SM BR OVC012 TEMPO 1506/1510 1SM FG OVC004"
+        let payload: [[String: Any]] = [[
+            "icaoId": "KBWI",
+            "fltCat": "LIFR",
+            "rawOb": rawMetar,
+            "rawTaf": rawTaf,
+        ]]
+        let jsonData = try JSONSerialization.data(withJSONObject: payload)
+        let wx = try #require(AirportWeatherSnapshot.parseAwcMetarJson(jsonData, fallbackStation: "KBWI"))
+
+        let standalone = AviationTextDecoder.decodeMetar(rawMetar, flightCategory: "LIFR")
+        #expect(wx.decodedMetar == standalone)
+        #expect(wx.decodedMetar.fields.contains { $0.label == "Wind" && $0.value == "Calm" })
+        #expect(wx.decodedMetar.fields.contains { $0.label == "Weather" && $0.value == "Mist" })
+        #expect(wx.decodedMetar.fields.contains { $0.label == "Ceiling" && $0.value == "300 ft AGL" })
+        #expect(wx.decodedMetar.fields.contains { $0.label == "Altimeter" && $0.value == "29.59 inHg" })
+
+        let tafReport = try #require(wx.decodedTaf)
+        #expect(tafReport.fields.contains { $0.label == "Valid" && $0.value.contains("Day 15 00:00Z") })
+        #expect(tafReport.fields.contains { $0.label == "From 15/06:00Z" && $0.value.contains("Mist") })
+        #expect(tafReport.fields.contains { $0.label.hasPrefix("Tempo 15/06Z") && $0.value.contains("Fog") })
+    }
 }
 
 private struct MockTourBackend: BriefingLLMBackend {

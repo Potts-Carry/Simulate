@@ -13,7 +13,10 @@ pub use anchor::{
     anchor_all, anchor_item, extract_factual_badges, extract_runway_token, has_altitude_conflict,
     project_items,
 };
-pub use decode::{BriefingDecodedField, decode_briefing_item};
+pub use decode::{
+    BriefingDecodedField, DecodedAviationReport, decode_aviation_text, decode_briefing_item,
+    decode_metar_text, decode_notam_text, decode_taf_text,
+};
 pub use geojson::{
     airport_badges, airport_key, build_geojson, build_geojson_with_sub, volume_for_item,
 };

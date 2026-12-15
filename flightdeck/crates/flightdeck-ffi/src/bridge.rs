@@ -29,7 +29,8 @@ pub use layers_airmass::{
     flightdeck_airmass_ingest_leidos_json, flightdeck_airmass_stations_geojson,
     flightdeck_airmass_summary_json, flightdeck_flight_bind_briefing,
     flightdeck_flight_upsert_json, flightdeck_flights_json, flightdeck_flights_restore_json,
-    flightdeck_get_layers_json, flightdeck_metar_flight_category, flightdeck_profile_slice_json,
+    flightdeck_get_layers_json, flightdeck_metar_flight_category, flightdeck_decode_aviation_text_json,
+    flightdeck_profile_slice_json,
     flightdeck_resolve_style_config_json, flightdeck_session_ingest_gdl90_at,
     flightdeck_set_layers_json, flightdeck_set_map_viewport,
 };

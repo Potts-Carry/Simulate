@@ -6,7 +6,8 @@ use flightdeck_ffi::{
     flightdeck_briefing_build_geojson_json, flightdeck_briefing_execute_tool_json,
     flightdeck_briefing_fallback_qa_json, flightdeck_briefing_parse_ngb_json,
     flightdeck_briefing_plan_tour_bundle_json, flightdeck_briefing_validate_tour_json,
-    flightdeck_byte_buffer_free, flightdeck_session_free, flightdeck_session_new_on,
+    flightdeck_byte_buffer_free, flightdeck_decode_aviation_text_json, flightdeck_session_free,
+    flightdeck_session_new_on,
 };
 use serde_json::{Value, json};
 
@@ -244,5 +245,53 @@ fn verify_validate_and_tools(
     assert_eq!(
         qa_resp.get("focusedItemId").and_then(|v| v.as_str()),
         Some("!EWR 12/069")
+    );
+}
+
+#[test]
+fn decode_aviation_text_json_handles_metar_and_taf() {
+    let kind_m = "metar";
+    let metar = "KBWI 150254Z 00000KT 2SM BR FEW002 OVC003 14/14 A2959";
+    let fcat = "LIFR";
+    let metar_json = unsafe {
+        take_utf8_and_free(flightdeck_decode_aviation_text_json(
+            kind_m.as_ptr(),
+            kind_m.len(),
+            metar.as_ptr(),
+            metar.len(),
+            fcat.as_ptr(),
+            fcat.len(),
+        ))
+    };
+    let m_val: Value = serde_json::from_str(&metar_json).unwrap_or_default();
+    assert!(
+        m_val
+            .get("decodedText")
+            .and_then(|v| v.as_str())
+            .is_some_and(|s| s.contains("Calm") && s.contains("Mist"))
+    );
+
+    let kind_t = "taf";
+    let taf = "TAF KBWI 150000Z 1500/1606 18008KT P6SM SCT040 FM150600 22012KT 3SM BR OVC012";
+    let taf_json = unsafe {
+        take_utf8_and_free(flightdeck_decode_aviation_text_json(
+            kind_t.as_ptr(),
+            kind_t.len(),
+            taf.as_ptr(),
+            taf.len(),
+            ptr::null(),
+            0,
+        ))
+    };
+    let t_val: Value = serde_json::from_str(&taf_json).unwrap_or_default();
+    let empty: Vec<Value> = Vec::new();
+    let fields = t_val
+        .get("fields")
+        .and_then(|v| v.as_array())
+        .unwrap_or(&empty);
+    assert!(
+        fields
+            .iter()
+            .any(|f| f.get("label").and_then(|v| v.as_str()) == Some("From 15/06:00Z"))
     );
 }
