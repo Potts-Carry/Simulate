@@ -62,7 +62,7 @@ publish = false
 # Sibling repositories are git dependencies, every crate of one repository at
 # the same `rev` (scripts/check-sibling-sources.sh);
 # scripts/use-local-siblings.sh builds against local checkouts instead.
-jsbsim = { git = "https://github.com/luofang34/jsbsim-rs", rev = "ca376d63d1ba3453ad5ca97dd593aacb4d20b218", default-features = false }
+jsbsim = { git = "https://github.com/luofang34/jsbsim-rs", rev = "600461a00f94e0f051a99f4ec2fd7f57427e652e", default-features = false }
 ccsds-ndm = { path = "crates/ccsds-ndm" }
 sim-apollo = { path = "vehicles/apollo-11" }
 sim-hst = { path = "vehicles/hst" }
@@ -163,7 +163,7 @@ pilotage-mission = { git = "https://github.com/SokolySystems/Pilotage", rev = "7
 pilotage-mavlink = { git = "https://github.com/SokolySystems/Pilotage", rev = "7927edb08e9a4cb834a5196d86bcddfdecf9fc31", default-features = false }
 pilotage-protocol = { git = "https://github.com/SokolySystems/Pilotage", rev = "7927edb08e9a4cb834a5196d86bcddfdecf9fc31" }
 syspack = { git = "https://github.com/SokolySystems/mbd", rev = "fc0c7e7af6329b2f374816911f5aa7290c190bf0" }
-maplibre = { git = "https://github.com/luofang34/maplibre-rs-experimental", rev = "1f7b7ceec4346a5379522496f9fa42dfba456359", default-features = false, features = ["headless", "raster", "geojson", "experimental", "webgpu"] }
+maplibre = { git = "https://github.com/luofang34/maplibre-rs-experimental", rev = "eb7520d7115542dc5210ffcc331c47e0c8853e85", default-features = false, features = ["headless", "raster", "geojson", "experimental", "webgpu"] }
 
 async-trait = "0.1"
 bytemuck = "1.25"
