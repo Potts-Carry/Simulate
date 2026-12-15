@@ -4,6 +4,24 @@ use super::super::SHADER;
 use wgpu::naga::Statement;
 
 #[test]
+fn cloud_reflection_footprint_tracks_slope_variance_and_incidence()
+-> Result<(), Box<dyn std::error::Error>> {
+    crate::tests::shader_math::check(
+        SHADER,
+        r"
+        let overhead = cloud_footprint_radius(1000.0, 1.0, 0.05);
+        if (abs(overhead - 100.0) > 0.001) { return 1u; }
+        let low = cloud_footprint_radius(1000.0, 0.25, 0.05);
+        if (abs(low - 8.0 * overhead) > 0.001) { return 2u; }
+        if (cloud_footprint_radius(1000.0, 0.25, 0.10) != 2.0 * low) { return 3u; }
+        if (cloud_footprint_radius(1000.0, 0.0, 0.05) > 13000.0) { return 4u; }
+        if (cloud_footprint_radius(-500.0, 0.7, 0.05) != 0.0) { return 5u; }
+        if (cloud_footprint_radius(1200.0, 0.0, 0.0) != 0.0) { return 6u; }
+        ",
+    )
+}
+
+#[test]
 fn projected_axes_and_variance_survive_banking_and_the_fine_cutoff()
 -> Result<(), Box<dyn std::error::Error>> {
     crate::tests::shader_math::check(

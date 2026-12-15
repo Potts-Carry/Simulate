@@ -204,6 +204,30 @@ fn history_sample(uv: vec2<f32>, size: vec2<f32>, motion: f32) -> vec4<f32> {
     return mix(linear, cubic, 0.88 * smoothstep(0.015, 0.5, motion));
 }
 
+// Neighbour averaging removes both phase noise and real gradients. Estimate
+// the shared gradient from the last resolved frame, never a single new ray.
+// The diagonal offsets are one cloud texel away, measured radially.
+fn history_detail(history: vec4<f32>, uv: vec2<f32>, res: vec2<f32>) -> vec4<f32> {
+    let px = vec2<f32>(0.70710678) / res;
+    let diagonal = vec2<f32>(px.x, -px.y);
+    let a = textureSampleLevel(clouds_prev, clamp_sampler, uv + px, 0.0);
+    let b = textureSampleLevel(clouds_prev, clamp_sampler, uv - px, 0.0);
+    let c = textureSampleLevel(clouds_prev, clamp_sampler, uv + diagonal, 0.0);
+    let d = textureSampleLevel(clouds_prev, clamp_sampler, uv - diagonal, 0.0);
+    if (any(vec4<f32>(a.a, b.a, c.a, d.a) > vec4<f32>(1.0))) { return vec4<f32>(0.0); }
+    return history - (a + b + c + d) * 0.25;
+}
+
+// Stop at the first channel to leave the current neighbourhood. Retain
+// the same scale for premultiplied light and transmittance at the rim.
+fn restore_detail(color: vec4<f32>, delta: vec4<f32>, low: vec4<f32>, high: vec4<f32>) -> vec4<f32> {
+    let room = select(color - low, high - color, delta > vec4<f32>(0.0));
+    let change = abs(delta);
+    let limit = select(vec4<f32>(1.0), room / max(change, vec4<f32>(1e-7)), change > room);
+    let weight = min(min(limit.x, limit.y), min(limit.z, limit.w));
+    return color + max(0.0, weight) * delta;
+}
+
 // Metal can truncate writes to RGBA16Float. Repeating that conversion
 // on small updates gradually darkens a stationary cloud. Round the 23
 // fraction bits to 10, ties to even, without optional f16 operations.
@@ -285,10 +309,10 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let excess = abs(history - bounded) / max(abs(history - fresh), vec4<f32>(1e-5));
     let clip = max(max(excess.r, excess.g), max(excess.b, excess.a));
     // Give direct rays more weight than interpolated checkerboard holes.
-    let staggered = select(0.984, 0.995, local.missing);
+    let staggered = select(0.988, 0.996, local.missing);
     let stable = select(0.987, staggered, u_atmo.field.sampling.w != 0u);
     let near = (1.0 - smoothstep(80.0, 480.0, dist)) * (1.0 - curr.a);
-    let aligned = mix(stable, 0.972, turn);
+    let aligned = mix(stable, 0.988, turn);
     let moving = mix(aligned, 0.86, smoothstep(0.3, 3.5, travel_px));
     let trust = min(translation_limit(displacement), mix(moving, 0.69 + 0.08 * near, shift));
     // Average the first few frames after a cut. High steady-state weights
@@ -308,5 +332,10 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let confidence = min(support.x, support.y) * (1.0 - obscured) * overlap;
     let current = mix(curr, fresh, mix(0.85, 1.0, motion));
     let retained = clear_air_history(displacement, fresh.a);
-    return round_history(mix(current, history, blend * confidence * retained));
+    let reuse = blend * confidence * retained;
+    // Discount the correction on turns. Missing support and rejection
+    // of stale history must suppress it along with the old radiance.
+    let detail = mix(0.55, 0.066, turn) * reuse * history_detail(history, prev_uv, res);
+    let corrected = restore_detail(current, detail, local.low, local.high);
+    return round_history(mix(corrected, history, reuse));
 }

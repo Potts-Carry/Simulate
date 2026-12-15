@@ -53,23 +53,18 @@ fn inversion_height(h: f32, sheet: f32, depth: f32, width: f32,
     return h + recess * smoothstep(0.60, 0.90, h);
 }
 
-// Map areal cover to the condensation threshold of a particular noise
-// profile. A monotone odd polynomial gives separate control of scattered
-// and nearly closed fields. The ordinary cumulus fit uses sky opacity
-// from below, the shallow eye fit uses column opacity inside the wall.
+// Fit the condensation threshold to sky opacity for cumulus and
+// to vertical column opacity below the inversion in a cyclone eye.
 fn coverage_bias(cover: f32, fit: vec4<f32>) -> f32 {
     let x = 2.0 * cover - 1.0;
     let xx = x * x;
     return fit.x + x * (fit.y + xx * (fit.z + xx * xx * fit.w));
 }
 
-// Convex cells grow from a common condensation level. A slowly varying mask
-// links groups of cells, and controls both the cap height and edge breakup.
-// Return shape and local height together so the density edge follows the same foot.
+// Shape and local height share the same condensation level.
 fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) -> vec2<f32> {
     let column = q - u_atmo.field.up.xyz * (h - 0.28) * (layer.z - layer.y) * 0.68;
-    // Organize fair-weather cells into streets and larger groups. Both
-    // scales follow the same advected column as the individual billows.
+    // Streets and larger groups follow the advected column.
     let system = cloud_noise(column / 32768.0);
     let cluster = cloud_noise(column / 16384.0);
     let warped = q + (cluster.gba - vec3<f32>(0.48)) * 525.0;
@@ -86,7 +81,7 @@ fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) 
     let moisture = 2.2 * (cluster.g - 0.48) + 1.2 * (billow.b - 0.48);
     let local_h = column_height(h, moisture);
     let deck_bias = (cover - 0.5) * 0.76 - 0.145 + 0.20 * smoothstep(0.61, 1.0, cover);
-    let cumulus = coverage_bias(cover, vec4<f32>(-0.166, 0.224, 0.085, 0.105));
+    let cumulus = coverage_bias(cover, vec4<f32>(-0.158, 0.236, 0.085, 0.105));
     let bias = select(deck_bias, cumulus, layer.w == 1.0);
     if (flat) {
         // Stable layers grow laterally. Keep coherent openings in a broken
@@ -98,9 +93,13 @@ fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) 
         let cap = 0.52 * smoothstep(0.70, 1.02, head);
         return vec2<f32>(humidity + bias - foot - cap, head);
     }
-    let cap = 0.54 * pow(max(local_h - 0.29, 0.0), 2.1);
-    let foot = 0.57 * (1.0 - smoothstep(-0.005, 0.115, local_h));
-    let profile = cap + foot + 0.24 * smoothstep(0.88, 1.02, local_h);
+    let cap = 0.55 * pow(max(local_h - 0.235, 0.0), 1.95)
+        + 0.22 * max(0.0, local_h - 0.19) * clamp(0.09 - moisture, -0.67, 0.92);
+    // A common condensation level with scud beneath damp parcels.
+    let base = clamp(0.029 * moisture + 0.052 * (billow.a - 0.48), -0.042, 0.042);
+    let foot = 0.60 * (1.0 - smoothstep(0.013, 0.123, local_h + base));
+    let stem = 0.022 * (1.0 - smoothstep(0.18, 0.60, local_h));
+    let profile = cap + foot - stem + 0.24 * smoothstep(0.88, 1.02, local_h);
     return vec2<f32>(group + growth + bias - profile, local_h);
 }
 
@@ -108,7 +107,7 @@ fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) 
 // Integrating over unresolved tufts broadens both profiles.
 fn density_band(width: f32, convective: bool) -> vec2<f32> {
     let spread = 0.048 * smoothstep(8.0, 104.0, width);
-    let band = select(vec2<f32>(0.004, 0.182), vec2<f32>(0.032, 0.092), convective);
+    let band = select(vec2<f32>(0.004, 0.182), vec2<f32>(0.036, 0.086), convective);
     return band + vec2<f32>(-spread, spread);
 }
 
@@ -124,12 +123,11 @@ fn condensate(h: f32) -> f32 {
 // Detached filaments mix with drier air at the edge of a rising
 // parcel. Bound their liquid water by the resolved, uneroded mass.
 fn mixing_fraction(shape: f32, kind: f32) -> f32 {
-    return select(1.0, 0.095 + 0.905 * smoothstep(-0.027, 0.10, shape), kind > 0.5);
+    return select(1.0, 0.026 + 0.974 * smoothstep(-0.006, 0.14, shape), kind > 0.5);
 }
 
-// Peak extinction is a mass property. Only multiply it by the local
-// condensate fraction here. The coverage already shaped the columns.
-// Use this same profile for the eye, solar beam and ground shadows.
+// The column shape already accounts for cover. Scale peak extinction
+// by condensate alone for view, solar and ground shadow rays.
 fn deck_extinction(peak: f32, h: f32, deck: vec2<f32>, band: vec2<f32>) -> f32 {
     let edge = smoothstep(0.0, 0.055, deck.y) * (1.0 - smoothstep(0.92, 1.0, deck.y));
     let density = smoothstep(band.x, band.y, deck.x);

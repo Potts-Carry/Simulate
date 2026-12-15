@@ -287,7 +287,13 @@ fn optical_step(rd: vec3<f32>, width: f32, dist: f32, start_m: f32, span: f32,
     // Resolve the near face with about three samples per step. Grow the
     // last interval continuously instead of rescaling all previous ones.
     let stride_max = select(63.0, 139.0, !SINGLE_DECK && coarse.w > 0.95);
-    let stride = max(clamp(span / 3.0, 10.0, stride_max), span / f32(limit));
+    // Just outside cloud, a wisp can occupy a large patch of screen
+    // while falling between the usual three samples. Resolve a fourth
+    // sub-step there without lengthening the whole ray or storm march.
+    let thin = u_atmo.cam_vel_and_quality.w > 0.5 && u_atmo.field.east.w > 0.0 && coarse.w < 0.5;
+    let close = select(0.0, 1.0 - smoothstep(1350.0, 2850.0, dist), thin);
+    let interval = clamp(span / (3.0 + close), mix(10.0, 7.0, close), stride_max);
+    let stride = max(interval, span / f32(limit));
     // Only recover finer structure after refinement has taken full
     // effect. Use the same footprint for density and self-shadowing.
     let resolved = min(width, sample_width(stride, dist));

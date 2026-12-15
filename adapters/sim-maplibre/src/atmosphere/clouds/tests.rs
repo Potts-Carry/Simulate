@@ -14,6 +14,27 @@ fn march_and_history_shaders_validate_without_a_display() -> Result<(), String> 
     Ok(())
 }
 
+#[test]
+fn resolved_detail_stops_at_the_first_light_or_transmittance_bound()
+-> Result<(), Box<dyn std::error::Error>> {
+    check(
+        CLOUDS_TEMPORAL_SHADER,
+        r"
+        let color = vec4<f32>(0.5, 0.625, 0.25, 0.125);
+        let lo = vec4<f32>(0.0);
+        let hi = vec4<f32>(1.0);
+        let change = vec4<f32>(0.25, 0.0, 0.125, -0.25);
+        let limited = restore_detail(color, change, lo, hi);
+        if (any(limited != color + 0.5 * change)) { return 1u; }
+        let ceiling = vec4<f32>(0.5625, color.g, 1.0, 1.0);
+        if (any(restore_detail(color, change, lo, ceiling) != color + 0.25 * change)) { return 2u; }
+        if (any(restore_detail(color, change, color, hi) != color)) { return 3u; }
+        if (any(restore_detail(color, lo, color, color) != color)) { return 4u; }
+        if (any(restore_detail(color, 0.25 * change, lo, hi) != color + 0.25 * change)) { return 5u; }
+        ",
+    )
+}
+
 // The compute probes do not compile the fragment entry point. A backend
 // can accept those probes but fail to specialize the actual draw.
 #[cfg(not(target_arch = "wasm32"))]

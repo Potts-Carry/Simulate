@@ -126,7 +126,7 @@ fn eye_lighting(sun: vec3<f32>, p: vec3<f32>, altitude: f32, distance: f32, m: v
 fn diffuse_sky(p: vec3<f32>, storm: f32, distance: f32, tau: f32, local: f32) -> f32 {
     // Ambient light penetrates more deeply than the direct beam. Thick
     // pockets are lit mostly by the sky above them.
-    let top_light = 0.41 + 0.081 * local;
+    let top_light = 0.303 + 0.163 * local + 0.107 * storm;
     var sky_access = mix(top_light, 1.0, exp(-tau * 0.28));
     // Two distances distinguish small occluders from a deep recess.
     // The cyclone already models the longer path to the sky aperture.
@@ -141,7 +141,8 @@ fn diffuse_sky(p: vec3<f32>, storm: f32, distance: f32, tau: f32, local: f32) ->
         }
         let a = exp(-64.0 * falloff * near);
         let b = 1.0 / (1.0 + 141.0 * falloff * far);
-        sky_access *= mix(1.0, 0.63 + (0.79 + 0.22 * storm) * a + 0.36 * b, occlusion);
+        let open = mix(0.37, 0.63, storm) + mix(1.28, 1.01, storm) * a + 0.43 * b;
+        sky_access *= mix(1.0, open, occlusion);
     }
     return sky_access;
 }
@@ -160,11 +161,11 @@ fn cloud_radiance(light: Illumination, tau: f32, m: vec4<f32>, p: vec3<f32>, dis
     // At close range a single shadow probe can dominate the view.
     // Ease towards diffuse illumination in the last few extinction lengths.
     let local = 1.0 - smoothstep(26.0, 155.0, distance);
-    let single = (2.37 - 0.96 * local) * exp(-1.73 * tau)
+    let single = (2.92 - 1.52 * local) * exp(-1.95 * tau)
         * light.phase * mix(0.12 + 1.02 * powder, 1.0, rim);
-    let direct = light.direct * (single + 0.38 * exp(-tau * 0.745) + 0.114 * exp(-tau * 0.176));
+    let direct = light.direct * (single + 0.44 * exp(-tau * 0.82) + 0.135 * exp(-tau * 0.227));
     let sky_access = diffuse_sky(p, m.w, distance, tau, local);
-    let up = (0.29 + 1.39 * h + 0.196 * storm) * sky_access;
+    let up = (0.24 + 1.52 * h + 0.196 * storm) * sky_access;
     var ambient = light.bounce * up * light.daylight;
     let inside = smoothstep(1.45, 7.2, tau) * (1.0 - smoothstep(70.0, 425.0, distance));
     if (inside > 0.0) {

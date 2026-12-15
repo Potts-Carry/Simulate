@@ -152,6 +152,46 @@ fn reflect_aircraft(p: vec3<f32>, r: vec3<f32>, sea: Sea, env: vec3<f32>) -> vec
     return env * (1.0 - image.a * fade) + image.rgb * fade;
 }
 
+// The reflection cone covers an ellipse on a horizontal cloud layer.
+// Reflections turn twice as far as the facets that produce them.
+fn cloud_footprint_radius(height: f32, slope: f32, roughness: f32) -> f32 {
+    let s = max(0.04, slope);
+    return 2.0 * max(0.0, height) * roughness / (s * sqrt(s));
+}
+
+// Outside the previous view, use one filtered sample per deck. A wide
+// footprint approaches the layer mean. Keep the three-dimensional
+// shadow field for localized storms, which can span many heights.
+fn reflected_cover(p: vec3<f32>, dir: vec3<f32>, roughness: f32) -> f32 {
+    if (u_atmo.field.up.w < 0.5) { return 0.0; }
+    let z = cloud_height(p);
+    if (u_atmo.field.vortex.x > 0.0 || u_atmo.field.north.w > 0.0) {
+        let h = mix(u_atmo.cloud_params.y, u_atmo.cloud_params.z, 0.35) - z;
+        let blur = smoothstep(150.0, 4200.0, cloud_footprint_radius(h, dir.z, roughness));
+        return mix(1.0 - field_shadow(p, dir), draw.weather.z, blur);
+    }
+    var trans = 1.0;
+    for (var i = 0u; i < u32(u_atmo.field.east.w); i++) {
+        let layer = u_atmo.field.decks[i];
+        if (z >= layer.z || layer.x <= 0.0) { continue; }
+        let level = mix(max(z, layer.y), layer.z, 0.34);
+        let h = (level - layer.y) / (layer.z - layer.y);
+        let radius = cloud_footprint_radius(level - z, dir.z, roughness);
+        let blur = smoothstep(200.0, 3150.0, radius);
+        var coverage = layer.x;
+        if (blur < 1.0) {
+            let pos = p + dir * ((level - z) / max(0.04, dir.z));
+            let q = deck_coordinate(pos, layer, h);
+            let deck = deck_shape(q, pos, layer, h, radius);
+            let spread = 0.047 + 0.00013 * radius;
+            let local = smoothstep(0.055 - spread, 0.055 + spread, deck.x);
+            coverage = mix(local, layer.x, blur);
+        }
+        trans *= 1.0 - coverage;
+    }
+    return 1.0 - trans;
+}
+
 fn reflected_light(p: vec3<f32>, v: vec3<f32>, sea: Sea, sun: vec3<f32>, sky: bool) -> vec3<f32> {
     // The reflected cone spans a broad patch of sky. Resolve its central
     // direction on the mean surface and retain more ripple up close.
@@ -168,7 +208,7 @@ fn reflected_light(p: vec3<f32>, v: vec3<f32>, sea: Sea, sun: vec3<f32>, sky: bo
         let cloud_weight = smoothstep(0.04, 0.24, dir.z);
         var cloud = 0.0;
         if (cloud_weight > 0.0) {
-            cloud = (1.0 - field_shadow(p, dir)) * cloud_weight;
+            cloud = reflected_cover(p, dir, sea.roughness) * cloud_weight;
         }
         let cloud_rgb = draw.sky_horizon.rgb * 0.56 + draw.sun_color.rgb * (0.12 + 0.24 * max(sun.z, 0.0));
         let contrast = 1.0 - smoothstep(0.05, 0.21, sea.roughness) * 0.74;

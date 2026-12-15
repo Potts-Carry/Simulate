@@ -115,6 +115,11 @@ not change the waves.
    pass uses that image for refraction and screen-space reflections. It
    reprojects the last complete cloud frame for reflected light and falls
    back to the current sky and cloud field when the view has changed.
+   Each unresolved wave slope spreads that reflection over a patch of
+   sky. For ordinary decks the fallback estimates the size of the patch
+   at cloud height. Small patches sample the local cloud shape. As the
+   waves steepen or the angle becomes shallower, larger patches approach
+   the mean cover. Towers and eyewalls retain the full storm shadow test.
    On a low pass the local mask identifies the reflecting water polygon.
    A virtual camera below its level draws the lit, opaque parts of the
    aircraft into a 192 × 192 texture. It shares the pose, materials and
@@ -124,8 +129,10 @@ not change the waves.
 6. The volume pass intersects the ray with decks, sheared cells, the
    eyewall and the shallow clouds inside the eye. A grazing ray can miss
    a bright cloud edge at the midpoint of a long step. A wider occupancy
-   test triggers shorter steps there. Only the sampled condensate
-   contributes to opacity. The renderer shades its optical centroid.
+   test triggers shorter steps there. At high quality, nearby deck edges
+   target four samples per interval, increasing the usual target of three.
+   Only sampled condensate contributes to opacity. The renderer shades
+   its optical centroid.
    During 16 consecutive checkerboard frames, each pixel gets eight
    direct samples, one in each eighth of the step. This keeps a bright
    rim from favouring the same pixels on every pass.
@@ -137,8 +144,12 @@ not change the waves.
    new cell or a second deck takes effect on its first frame.
 7. Reprojection follows cloud motion and camera rotation. A bounded cubic
    filter preserves detail on moving edges. It falls back to bilinear
-   filtering near foreground occluders. When a nearby wisp clears, a
-   distant cloud can have almost no apparent motion. Translation limits
+   filtering near foreground occluders. The renderer recovers some
+   contrast lost to spatial averaging from the last resolved frame.
+   It limits all four channels together at the first neighbourhood
+   bound and skips this correction around foreground silhouettes.
+   When a nearby wisp clears, a distant cloud can have almost no apparent
+   motion. Translation limits
    how long the old wisp persists, even on a straight approach. Pure
    camera rotation leaves this limit inactive. Camera jumps, quality changes, time reversal and
    abrupt weather changes invalidate history. Lightning follows cloud
