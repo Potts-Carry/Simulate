@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use sim_core::ControlInputs;
 use sim_geo::{Geodetic, LocalFrame, ecef_to_geodetic, geodetic_to_ecef};
-use sim_maplibre::UsdAircraftAsset;
+use sim_maplibre::{PartRole, SlotCameraRole, UsdAircraftAsset};
 use sim_scenario::{OperatorViewportMode, SimTimeScale};
 use sim_scenery::{RunwayDatum, project_to_tile};
 
@@ -60,16 +60,15 @@ fn drawn_zoom_at(h: &VerifyHarness, at: &Geodetic) -> Option<u8> {
 /// texel here), independently of the measured ground and wheel heights.
 fn settle_on_runway(h: &mut VerifyHarness, code: &str) -> Result<(), AppSimError> {
     const RUNWAY_ZOOM: u8 = 14;
-    run_frames(h, 120)?;
     let mut zoom = None;
-    for attempt in 0..=20 {
-        if attempt > 0 {
-            run_frames(h, 12)?;
-        }
-        let own = ecef_to_geodetic(h.flight.vehicle_state().position_ecef);
+    for _ in 0..30 {
+        run_frames(h, 12)?;
+        let own = ecef_to_geodetic(h.flight.display_vehicle_state().position_ecef);
         zoom = drawn_zoom_at(h, &own);
         if zoom.is_some_and(|z| z >= RUNWAY_ZOOM) {
-            return Ok(());
+            // A streamed runway profile can change the ground during loading.
+            // Give the suspension four seconds on the resolved surface.
+            return run_frames(h, 120);
         }
     }
     Err(fail(format!(
@@ -79,7 +78,7 @@ fn settle_on_runway(h: &mut VerifyHarness, code: &str) -> Result<(), AppSimError
 
 /// The ownship, the drawn terrain under it and the simulation's ground there, MSL.
 fn contact(h: &VerifyHarness) -> Result<(Geodetic, f64, f64), AppSimError> {
-    let own = ecef_to_geodetic(h.flight.vehicle_state().position_ecef);
+    let own = ecef_to_geodetic(h.flight.display_vehicle_state().position_ecef);
     let surface = h.flight.world_surface();
     let undulation = surface.geoid_undulation_m(own.lat_rad, own.lon_rad);
     let drawn = h
@@ -100,19 +99,57 @@ fn contact(h: &VerifyHarness) -> Result<(Geodetic, f64, f64), AppSimError> {
     ))
 }
 
-/// Parks `vehicle` at KEWR and KDEN and requires the drawn model's lowest point, its
-/// wheels at their static compression, within 5 cm of the drawn terrain, and the ground
-/// within 5 cm of it too.
+/// Rotate each articulated tyre into the local vertical. The nose and main wheels
+/// have different unloaded heights and suspension travel on a nose-up aircraft.
+fn wheel_contact_points(
+    h: &VerifyHarness,
+    asset: &UsdAircraftAsset,
+) -> Result<Vec<(PartRole, Geodetic)>, AppSimError> {
+    let state = h.flight.display_vehicle_state();
+    let origin = state.position_ecef + state.attitude * h.flight.model_origin_from_cg_frd_m();
+    let up = LocalFrame::at(&ecef_to_geodetic(origin)).up();
+    let draws = asset.evaluate_draws(&h.flight.display_articulation(), SlotCameraRole::External);
+    let mut points = Vec::new();
+    for role in [
+        PartRole::NoseWheel,
+        PartRole::WheelLeft,
+        PartRole::WheelRight,
+    ] {
+        let mut lowest = None;
+        for draw in &draws {
+            let part = asset
+                .parts()
+                .get(draw.part_index)
+                .ok_or_else(|| fail("invalid wheel draw"))?;
+            if part.role != role {
+                continue;
+            }
+            for vertex in &part.vertices {
+                let v = draw
+                    .part_to_aircraft
+                    .transform_point3(glam::Vec3::from_array(vertex.position).as_dvec3());
+                let offset = state.attitude * glam::DVec3::new(v.y, v.x, -v.z);
+                if lowest.is_none_or(|p: glam::DVec3| offset.dot(up) < p.dot(up)) {
+                    lowest = Some(offset);
+                }
+            }
+        }
+        let bottom = lowest.ok_or_else(|| fail(format!("no visible {role:?}")))?;
+        points.push((role, ecef_to_geodetic(origin + bottom)));
+    }
+    Ok(points)
+}
+
+/// Each tyre and the flight model’s ground must meet the drawn runway independently.
 fn assert_parked_wheels_touch(
     vehicle: FreeFlightVehicle,
     asset: &UsdAircraftAsset,
 ) -> Result<(), AppSimError> {
-    let Some(mut h) = chase_harness()? else {
+    let Some((mut h, dir)) = chase_harness()? else {
         return Ok(());
     };
     let db = sim_scenery::builtin_airport_database();
     h.flight.select_vehicle(vehicle)?;
-    let lowest_m = f64::from(asset.lowest_point_z_m());
     for code in ["KEWR", "KDEN"] {
         let (idx, record) = db.by_code(code).ok_or_else(|| fail(code))?;
         h.rig.supervisor_mut().set_free_airport(idx, 0);
@@ -120,25 +157,29 @@ fn assert_parked_wheels_touch(
             .spawn_at_airport_record(record, 0, SpawnMode::Threshold)?;
         settle_on_runway(&mut h, code)?;
         let (own, drawn, ground) = contact(&h)?;
-        let state = h.flight.vehicle_state();
-        let origin_up_m =
-            (state.attitude * h.flight.model_origin_from_cg_frd_m()).dot(LocalFrame::at(&own).up());
-        let compression_m = h
-            .flight
-            .articulation()
-            .gear_compression_m
-            .into_iter()
-            .fold(f64::INFINITY, f64::min);
-        let wheels = own.height_m + origin_up_m + lowest_m + compression_m;
         let label = format!("{} {code}", vehicle.title());
-        assert!(
-            (wheels - drawn).abs() < CONTACT_TOLERANCE_M,
-            "{label}: wheels {wheels:.3} m vs drawn {drawn:.3} m MSL"
+        let mut report = format!(
+            "{label} (m MSL) CG {:.3} ground {ground:.3} drawn {drawn:.3} compression {:?}\n",
+            own.height_m,
+            h.flight.display_articulation().gear_compression_m
         );
-        assert!(
-            (ground - drawn).abs() < CONTACT_TOLERANCE_M,
-            "{label}: ground {ground:.3} m vs drawn {drawn:.3} m MSL"
-        );
+        let mut aligned = (ground - drawn).abs() < CONTACT_TOLERANCE_M;
+        for (role, at) in wheel_contact_points(&h, asset)? {
+            let terrain = h
+                .rig
+                .maps()
+                .and_then(|maps| maps.truth().drawn_ground_msl(at.lat_deg(), at.lon_deg()))
+                .ok_or_else(|| fail(format!("{label} no drawn terrain below {role:?}")))?;
+            let wheel = at.height_m
+                - h.flight
+                    .world_surface()
+                    .geoid_undulation_m(own.lat_rad, own.lon_rad);
+            report.push_str(&format!("{role:?} wheel {wheel:.3} terrain {terrain:.3}\n"));
+            aligned &= (wheel - terrain).abs() < CONTACT_TOLERANCE_M;
+        }
+        std::fs::write(dir.join(format!("contact_{vehicle:?}_{code}.txt")), &report)
+            .map_err(fail)?;
+        assert!(aligned, "{report}");
     }
     h.gpu.check_device()?;
     Ok(())
@@ -155,7 +196,6 @@ fn c172_parked_wheels_touch_the_drawn_terrain() -> Result<(), AppSimError> {
     )
 }
 
-/// Red while the P-38G flight model's gear is 8.7 in short of the Lockheed geometry: the
 /// The P-38G's drawn wheels stand on the drawn terrain where its flight model parks it.
 #[test]
 #[ignore = "checks parked wheels against drawn terrain on the GPU; needs $SIMULATE_VERIFY_OUT"]
@@ -168,7 +208,7 @@ fn p38g_parked_wheels_touch_the_drawn_terrain() -> Result<(), AppSimError> {
 #[test]
 #[ignore = "checks live ground against drawn terrain on the GPU; needs $SIMULATE_VERIFY_OUT"]
 fn live_ground_matches_the_drawn_terrain_through_eviction() -> Result<(), AppSimError> {
-    let Some(mut h) = chase_harness()? else {
+    let Some((mut h, _dir)) = chase_harness()? else {
         return Ok(());
     };
     let h = &mut h;
@@ -231,7 +271,7 @@ fn live_ground_matches_the_drawn_terrain_through_eviction() -> Result<(), AppSim
 
 /// A verify harness in the chase view, which draws the ground under the ownship; `None`
 /// without `$SIMULATE_VERIFY_OUT` or a GPU.
-fn chase_harness() -> Result<Option<VerifyHarness>, AppSimError> {
+fn chase_harness() -> Result<Option<(VerifyHarness, PathBuf)>, AppSimError> {
     let Some(dir) = std::env::var_os("SIMULATE_VERIFY_OUT").map(PathBuf::from) else {
         return Ok(None);
     };
@@ -242,5 +282,5 @@ fn chase_harness() -> Result<Option<VerifyHarness>, AppSimError> {
     h.rig
         .supervisor_mut()
         .set_viewport_mode(OperatorViewportMode::Chase);
-    Ok(Some(h))
+    Ok(Some((h, dir)))
 }
