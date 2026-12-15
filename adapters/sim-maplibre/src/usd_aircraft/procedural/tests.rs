@@ -360,6 +360,15 @@ fn p38g_curtiss_electric_blades_feather_and_fowler_and_coolant_flaps_articulate(
 #[test]
 fn p38g_instrument_faces_are_display_surfaces_the_pilot_sees() {
     let p38 = UsdAircraftAsset::p38g().unwrap();
+    let eye = SlotCameraRole::PilotEye;
+    let panel = PartRole::DisplaySurface;
+    assert_eq!(p38.cabin_daylight(panel, eye, 0.7), 0.7);
+    assert_eq!(p38.cabin_daylight(panel, eye, 0.0), 0.0);
+    assert_eq!(
+        p38.cabin_daylight(panel, SlotCameraRole::External, 1.0),
+        0.0
+    );
+    assert_eq!(p38.cabin_daylight(PartRole::WingStructure, eye, 1.0), 0.0);
     let faces: Vec<usize> = p38
         .parts()
         .iter()

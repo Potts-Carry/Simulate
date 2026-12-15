@@ -133,6 +133,8 @@ impl UsdAircraftAsset {
             super::dials::attach_pack(&mut parts, &pack, plates, &[])
         });
         let mut asset = assemble("p38g", parts)?;
+        // Only the seated view adapts to the shaded panel under the glare shield.
+        asset.enclosed_cabin = true;
         asset.display_atlas = atlas.map(Arc::new);
         asset.uv_flood_lamp_m =
             Some(glam::Vec3::from_array(sim_p38g::p38g_uv_flood_lamp_m()).as_dvec3());
