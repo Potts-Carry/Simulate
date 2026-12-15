@@ -145,6 +145,7 @@ pub(super) fn to_render_cloud(src: &CloudLayerSample) -> CloudLayerRender {
         top_m: src.layer.top_m,
         coverage: src.layer.coverage,
         density_kg_m3: src.density_kg_m3,
+        extinction_per_m: sim_weather::cloud_extinction_per_m(src),
         kind,
         phase_offset_m: [0.0, 0.0],
     }

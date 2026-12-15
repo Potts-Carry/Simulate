@@ -2,9 +2,12 @@
 # Exercise the cockpit render graph with fixed camera poses and sunlight.
 # Usage: scripts/verify-flight-weather.sh [run-name] [comma-separated-scenes] [frame-limit] [terrain]
 # Set SIMULATE_VERIFY_SEQUENCE to 1–600 to capture that many frames per scene at 30 Hz.
-# Select cloud-pass,sunset-pass,metar-climb,rain-descent,twilight-bank for scripted
-# free-camera tracks. With frozen weather, cloud-hold stays still and cloud-turn
-# pans 30 degrees from the same pose. These tracks default to 180 frames.
+# Scripted tracks include cloud-pass, sunset-pass, metar-climb, rain-descent,
+# fog-breakout, tower-profile, eye-tour, eye-rim and twilight-bank. With frozen weather,
+# cloud-hold stays still and cloud-turn pans 30 degrees. Tracks default to 180 frames.
+# SIMULATE_VERIFY_HOLD_AT=235 freezes a scripted track at frame 235 (zero based)
+# and writes 64 samples plus luma RMS. Keep the original SIMULATE_VERIFY_SEQUENCE
+# so the camera reaches the same point. Offline views use the corridor epoch.
 # flank-high,flank-compact look up 10 degrees from 680 m MSL. They default
 # to a still. A sequence holds for the first quarter, then pitches and banks.
 # The two names force their respective tiers, including during profiling.

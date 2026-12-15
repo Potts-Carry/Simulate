@@ -18,6 +18,8 @@ struct CloudField {
     cyclone_flow: vec4<f32>, // EN translation (m/s), Holland B, peak wind (m/s)
     cells: array<Cell, 2>,
     sampling: vec4<u32>, // history dimensions, valid frame count, interleaved rays
+    extinction: vec4<f32>, // peak liquid-equivalent extinction per deck (1/m)
+    eye_cloud: vec4<f32>, // central cover, base, top, peak extinction (1/m)
 };
 
 struct AtmosphereUniform {
@@ -40,15 +42,38 @@ struct AtmosphereUniform {
 // approach the same airlight in the gaps between the decks.
 const MIST_EXTINCTION: f32 = 0.00074;
 
+// Dense, shallow, non-precipitating low stratus often bounds a surface
+// fog bank. Release the excess haze through the inversion rather than
+// applying the reported runway visibility above the cloud tops.
+fn fog_bank(cloud: vec4<f32>, weather: vec4<f32>) -> f32 {
+    let shallow = 1.0 - smoothstep(550.0, 1250.0, cloud.z - cloud.y);
+    let dense = smoothstep(0.00065, 0.0024, weather.z) * smoothstep(0.76, 0.97, cloud.x);
+    return dense * shallow * (1.0 - smoothstep(0.06, 0.42, weather.w));
+}
+
+fn eye_haze(altitude: f32, cloud: vec4<f32>, weather: vec4<f32>) -> f32 {
+    let top = cloud.z;
+    let mix_depth = clamp(0.21 * (top - cloud.y), 30.0, 125.0);
+    let fog = 1.0 - smoothstep(top - 1.35 * mix_depth, top + 0.55 * mix_depth, altitude);
+    // Some aerosol remains aloft after the liquid drops have evaporated.
+    let above = 0.000063 + 0.00016 * exp(-max(altitude - top, 0.0) / 220.0);
+    let clear = (1.0 - fog * fog * fog) * fog_bank(cloud, weather);
+    return mix(weather.z, min(weather.z, above), clear);
+}
+
+fn fog_at_eye() -> f32 {
+    return eye_haze(u_atmo.observer_and_time.x, u_atmo.cloud_params, u_atmo.weather_params);
+}
+
 fn mist_weight() -> f32 {
-    return smoothstep(0.00012, MIST_EXTINCTION, u_atmo.weather_params.z);
+    return smoothstep(0.00012, MIST_EXTINCTION, fog_at_eye());
 }
 
 // Reported visibility describes the surface. Above cloud base reduce
 // excess extinction over one aerosol scale height (1.2 km). Both passes
 // must agree about which samples still contain visible cloud detail.
 fn cloud_haze(mist: f32) -> f32 {
-    let ext = u_atmo.weather_params.z * mix(0.52, 1.0, mist);
+    let ext = fog_at_eye() * mix(0.52, 1.0, mist);
     let above = max(0.0, u_atmo.observer_and_time.x - u_atmo.cloud_params.y);
     let excess = max(0.0, ext - 0.00004);
     return clamp(ext - excess * mist * (1.0 - exp(-above / 1200.0)), 0.000027, 0.0016);
@@ -77,6 +102,12 @@ fn screen_column(packed: i32, row: CloudRow) -> i32 {
 
 fn packed_column(x: i32, row: CloudRow) -> i32 {
     return x / 2 + select(0, row.split, (x & 1) != row.parity);
+}
+
+// Both reconstruction passes should ignore a terrain silhouette behind
+// opaque cloud. A single visible tap can belong to a wing or cockpit edge.
+fn cloud_edge_weight(max_transmittance: f32) -> f32 {
+    return smoothstep(0.0, 0.18, max_transmittance);
 }
 
 fn in_cloud_factor(h_obs_m: f32) -> f32 {

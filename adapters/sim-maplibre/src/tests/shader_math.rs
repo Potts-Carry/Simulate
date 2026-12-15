@@ -51,8 +51,16 @@ pub(crate) fn validate_probe(source: &str) -> Result<(), Box<dyn Error>> {
 
 /// Each check returns its case number on failure, or falls through on success.
 pub(crate) fn check(shader: &str, checks: &str) -> Result<(), Box<dyn Error>> {
+    check_complete(
+        &format!("const TARGET_ENCODES: bool = true;\n{shader}"),
+        checks,
+    )
+}
+
+/// Run a probe on a module that already includes its target-format declarations.
+pub(crate) fn check_complete(shader: &str, checks: &str) -> Result<(), Box<dyn Error>> {
     let source = format!(
-        "const TARGET_ENCODES: bool = true;\n{shader}
+        "{shader}
          @group(0) @binding(20) var<storage, read_write> verdict: u32;
          fn cases() -> u32 {{ {checks} return 0xffffffffu; }}
          @compute @workgroup_size(1) fn verify_math() {{ verdict = cases(); }}"

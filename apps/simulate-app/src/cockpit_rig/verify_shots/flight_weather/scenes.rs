@@ -442,3 +442,30 @@ pub(super) const VIEWS: &[View] = &[
         ..CLOUDS
     },
 ];
+
+#[test]
+fn an_offline_retake_replays_the_same_lightning_frames() -> Result<(), Box<dyn std::error::Error>> {
+    use super::{CAPTURE_PROFILE, ControlInputs, SimTimeScale, WeatherShowcaseCase};
+
+    let mut flight = crate::flight::Flight::new()?;
+    let cfg = WeatherShowcaseCase::DistantThunderstorm.config();
+    let mut take = || -> Result<Vec<f32>, Box<dyn std::error::Error>> {
+        flight.apply_startup_weather_at(&cfg, CAPTURE_PROFILE.start_utc_unix_s())?;
+        assert_eq!(
+            flight.sim_epoch().start_utc()?.unix_seconds(),
+            CAPTURE_PROFILE.start_utc_unix_s()
+        );
+        let mut pulses = Vec::new();
+        for _ in 0..90 {
+            let eye = flight.vehicle_state().position_ecef;
+            let [cell, ..] = flight.weather_render_frame(eye, false).storms;
+            pulses.push(cell.lightning_glow);
+            flight.advance_by(1.0 / 30.0, ControlInputs::default(), SimTimeScale::RealTime)?;
+        }
+        Ok(pulses)
+    };
+    let first = take()?;
+    assert!(first.contains(&0.0) && first.iter().any(|&flash| flash > 0.75));
+    assert_eq!(first, take()?);
+    Ok(())
+}

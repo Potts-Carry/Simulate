@@ -94,42 +94,48 @@ impl Flight {
         allow(dead_code, reason = "native CLI startup presets")
     )]
     pub fn apply_startup_weather(&mut self, cfg: &StartupWeatherConfig) -> Result<(), AppSimError> {
+        self.apply_startup_weather_at(cfg, crate::sky_rig::wall_clock_utc_s())
+    }
+
+    /// Anchors the flight and its weather to the same UTC second for repeatable captures.
+    pub(crate) fn apply_startup_weather_at(
+        &mut self,
+        cfg: &StartupWeatherConfig,
+        utc_s: f64,
+    ) -> Result<(), AppSimError> {
         if let Some(veh) = cfg.vehicle {
             self.preferred_vehicle = self.resolve_startup_vehicle(veh)?;
         }
-        if let Some(crate::weather_rig::StartupSpawnOverride::Airborne {
+        let target = if let Some(crate::weather_rig::StartupSpawnOverride::Airborne {
             spawn,
             heading_rad,
             field_elev_m,
         }) = cfg.spawn
         {
-            self.respawn_free(FreeSpawn::At {
+            FreeSpawn::At {
                 spawn,
                 heading_rad,
                 field_elev_m,
-            })?;
+            }
         } else if cfg.on_ground {
-            let base = Geodetic::from_degrees(
+            let mut base = Geodetic::from_degrees(
                 DELAWARE_RUNWAY_LAT_DEG,
                 DELAWARE_RUNWAY_LON_DEG,
                 DELAWARE_RUNWAY_HEIGHT_M,
             );
-            let ground_m = self
+            base.height_m = self
                 .surface
                 .ellipsoidal_ground_m(&base)
                 .unwrap_or(DELAWARE_RUNWAY_HEIGHT_M);
-            self.respawn_free(FreeSpawn::Ground {
-                spawn: Geodetic::from_degrees(
-                    DELAWARE_RUNWAY_LAT_DEG,
-                    DELAWARE_RUNWAY_LON_DEG,
-                    ground_m,
-                ),
+            FreeSpawn::Ground {
+                spawn: base,
                 heading_rad: DELAWARE_RUNWAY_BEARING_RAD,
                 cold: false,
-            })?;
+            }
         } else {
-            self.respawn_free(FreeSpawn::Delaware)?;
-        }
+            FreeSpawn::Delaware
+        };
+        self.respawn_free_at(target, utc_s)?;
         let state = self.vehicle_state();
         let pos = ecef_to_geodetic(state.position_ecef);
         let utc = self.current_utc_or_epoch();

@@ -400,7 +400,7 @@ impl WeatherWorld {
         }
         for p in &self.phenomena {
             if include_cells || matches!(p, WeatherPhenomenon::SquallLine(_)) {
-                out.extend(p.cloud_layer(position, eff_utc));
+                out.extend(p.cloud_layers(position, eff_utc));
             }
         }
         out.sort_by(|a, b| a.layer.base_m.total_cmp(&b.layer.base_m));

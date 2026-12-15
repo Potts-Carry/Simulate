@@ -122,6 +122,38 @@ const TRACKS: &[Track] = &[
         pitch_delta: -3.0,
         ..FIXED
     },
+    // Cross the 35–450 m layer from surface fog to its sunlit top.
+    Track {
+        view: View {
+            name: "fog-breakout",
+            location: [39.13, -75.47, 25.0],
+            heading_deg: 128.0,
+            depression_deg: -3.0,
+            sun_deg: [42.0, 19.0],
+            weather: WeatherPreset::LowIfrFog,
+        },
+        forward_m: 2_100.0,
+        rise_m: 830.0,
+        pitch_delta: -15.0,
+        ..FIXED
+    },
+    // Look across the downwind anvil from above the lower cumulus layer.
+    // Its centre is 38 km from the scenario anchor on bearing 066°.
+    Track {
+        view: View {
+            name: "tower-profile",
+            location: [39.13, -75.47, 5_800.0],
+            heading_deg: 156.0,
+            depression_deg: 0.0,
+            sun_deg: [-71.0, 33.0],
+            weather: WeatherPreset::ClearIsa,
+        },
+        start_en_m: [24_500.0, 38_280.0],
+        forward_m: 7_500.0,
+        rise_m: 1_200.0,
+        pitch_delta: -3.0,
+        ..FIXED
+    },
     Track {
         view: View {
             name: "twilight-bank",
@@ -136,6 +168,35 @@ const TRACKS: &[Track] = &[
         yaw_delta: 5.0,
         pitch_delta: 22.0,
         bank_deg: [26.0, -8.0],
+        ..FIXED
+    },
+    // Cross the eye above the shallow clouds, panning from a side-lit
+    // wall to its sunlit turrets. Keep the opening and the low tops in view.
+    Track {
+        view: View {
+            name: "eye-tour",
+            location: [38.92, -75.20, 3_250.0],
+            heading_deg: 219.0,
+            depression_deg: -6.0,
+            sun_deg: [-81.0, 53.0],
+            weather: WeatherPreset::ClearIsa,
+        },
+        forward_m: 1_500.0,
+        yaw_delta: 36.0,
+        pitch_delta: 5.0,
+        ..FIXED
+    },
+    // Opposite lighting isolates the bright inner rim from the shaded
+    // wall. A fixed camera lets cloud motion be inspected independently.
+    Track {
+        view: View {
+            name: "eye-rim",
+            location: [38.92, -75.20, 3_150.0],
+            heading_deg: 219.0,
+            depression_deg: -10.0,
+            sun_deg: [107.0, 39.0],
+            weather: WeatherPreset::ClearIsa,
+        },
         ..FIXED
     },
     HOLD,
@@ -215,7 +276,14 @@ impl Track {
         let mut camera = h.flight.display_camera(OperatorViewportMode::Chase)?;
         camera.pose = CameraPose::looking(eye, forward, local.up());
         camera.pose.orientation *= glam::DQuat::from_rotation_z(-bank.to_radians());
-        camera.fov_y_rad = if self.view.is_flank() { 34_f64 } else { 52_f64 }.to_radians();
+        let fov_y_deg: f64 = if self.view.is_flank() {
+            34.0
+        } else if matches!(self.view.name, "eye-tour" | "eye-rim") {
+            64.0
+        } else {
+            52.0
+        };
+        camera.fov_y_rad = fov_y_deg.to_radians();
         let [az, el] = self.view.sun_deg;
         Ok((camera, direction(heading + az, el)))
     }
@@ -238,34 +306,55 @@ impl Track {
         let flank = self.view.is_flank();
         let count = profile::sequence_length()?.unwrap_or(if flank { 1 } else { 180 });
         let name = self.view.name;
-        let hold = self.hold_frames(count);
+        let hold = std::env::var_os("SIMULATE_VERIFY_HOLD_AT")
+            .map(|v| parse_hold_frame(&v.to_string_lossy(), count))
+            .transpose()?;
+        // Advance the weather to the chosen instant before building history.
+        // Only the sampling sequence should change during this exposure.
+        if let Some(index) = hold
+            && !self.frozen()
+        {
+            for _ in 0..index {
+                View::advance(h)?;
+            }
+        }
+        let samples = if hold.is_some() { 64 } else { count };
+        let stem = hold.map_or_else(|| name.to_owned(), |i| format!("{name}-hold-{i:04}"));
         let mut flicker = Flicker::default();
-        for n in 0..warmup + count {
+        for n in 0..warmup + samples {
             if n == warmup && profile::enabled() {
                 return profile::measure(&self.view, h, &mut rig, dir);
             }
             let frame = n.saturating_sub(warmup);
+
             // Isolate the sampling sequence and camera rotation from cloud
             // advection. Only the still view permits direct pixel comparison.
-            if frame > 0 && !self.frozen() {
+            if frame > 0 && !self.frozen() && hold.is_none() {
                 View::advance(h)?;
             }
-            self.prepare(h, &mut rig, n == 0, frame, count)?;
+            self.prepare(h, &mut rig, n == 0, hold.unwrap_or(frame), count)?;
             poll_gpu(&h.gpu)?;
             h.gpu.check_device()?;
             if n >= warmup {
                 let rgba = h.draw_flight_overlay_rgba()?;
-                if name == "cloud-hold" || (flank && frame <= hold) {
+                if name == "cloud-hold"
+                    || hold.is_some()
+                    || (flank && frame <= self.hold_frames(count))
+                {
                     flicker.record(&rgba);
                 }
-                save_png(&dir.join(format!("{name}-{frame:04}.png")), h.size_px, rgba)?;
+                save_png(&dir.join(format!("{stem}-{frame:04}.png")), h.size_px, rgba)?;
             }
         }
         if let Some(rms) = flicker.rms() {
             let [w, h] = h.size_px;
-            let frames = if flank { hold + 1 } else { count };
+            let frames = if flank && hold.is_none() {
+                self.hold_frames(count) + 1
+            } else {
+                samples
+            };
             let summary = format!("size={w}x{h} frames={frames} adjacent_luma_rms_8bit={rms:.4}\n");
-            std::fs::write(dir.join(format!("{name}-rms.txt")), summary).map_err(|err| {
+            std::fs::write(dir.join(format!("{stem}-rms.txt")), summary).map_err(|err| {
                 AppSimError::Screenshot {
                     detail: err.to_string(),
                 }
@@ -300,6 +389,26 @@ fn flank_views_share_the_oblique_cumulus_column_at_both_budgets() -> Result<(), 
         assert!(entry < 3_000.0 && end > 12_000.0);
     }
     Ok(())
+}
+
+fn parse_hold_frame(value: &str, count: u32) -> Result<u32, AppSimError> {
+    value
+        .parse::<u32>()
+        .ok()
+        .filter(|&i| i < count)
+        .ok_or_else(|| AppSimError::Screenshot {
+            detail: format!("SIMULATE_VERIFY_HOLD_AT must be a zero-based index below {count}"),
+        })
+}
+
+#[test]
+fn hold_uses_the_original_track_length() {
+    assert_eq!(parse_hold_frame("0", 1).ok(), Some(0));
+    assert_eq!(parse_hold_frame("235", 300).ok(), Some(235));
+    assert_eq!(parse_hold_frame("299", 300).ok(), Some(299));
+    for value in ["300", "-1", "1.5", ""] {
+        assert!(parse_hold_frame(value, 300).is_err());
+    }
 }
 
 // Compute RMS over all consecutive pixel pairs before video compression.

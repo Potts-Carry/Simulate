@@ -42,7 +42,7 @@ fn pack_cloud_rows(w: &WeatherRenderFrame) -> [[f32; 4]; 8] {
                 layer.kind as f32,
                 layer.phase_offset_m[0],
                 layer.phase_offset_m[1],
-                0.0,
+                layer.extinction_per_m,
             ];
         }
     }

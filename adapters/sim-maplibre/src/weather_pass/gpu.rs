@@ -129,6 +129,7 @@ pub(super) struct WeatherPassGpu {
     backdrop_sampler: wgpu::Sampler,
     dummy_depth: wgpu::Texture,
     pub(super) dummy_depth_bind: wgpu::BindGroup,
+    pub(super) clear_transmittance: wgpu::BindGroup,
     pub(super) dummy_backdrop_bind: wgpu::BindGroup,
     dummy_backdrop: wgpu::Texture,
     dummy_rain: wgpu::Texture,
@@ -196,6 +197,14 @@ pub(super) fn prepare(ctx: &mut MapContext, draws: &SlotWeatherDraws) {
 }
 
 impl WeatherPassGpu {
+    pub(super) fn bind_transmittance(
+        &self,
+        device: &wgpu::Device,
+        view: &wgpu::TextureView,
+    ) -> wgpu::BindGroup {
+        pipelines::bind_transmittance(device, &self.lights_no_depth, view)
+    }
+
     fn new(
         device: &wgpu::Device,
         queue: &UploadQueue,
@@ -291,8 +300,10 @@ impl WeatherPassGpu {
                 &depth_single_layout,
                 &backdrop_layout,
             );
+        let clear_transmittance = pipelines::clear_transmittance(device, &lights_no_depth);
         Self {
             format,
+            clear_transmittance,
             world_no_depth,
             world_single_depth,
             world_msaa_depth,

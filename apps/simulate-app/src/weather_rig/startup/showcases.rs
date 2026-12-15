@@ -27,7 +27,7 @@ pub enum WeatherShowcaseCase {
     FairCumulus,
     /// Sunlit clear air looking straight at a cumulonimbus anvil + rain shaft + lightning.
     DistantThunderstorm,
-    /// Midday flight inside the clear eye of a simulated hurricane.
+    /// Midday flight above low cumulus in the eye of a simulated hurricane.
     HurricaneEye,
     /// Daytime KDOV Rwy 01 3° final approach inside snow IMC (C172, defroster, no wiper).
     IfrDaySnowApproach,
@@ -76,7 +76,7 @@ impl WeatherShowcaseCase {
                 "Clear air 38 km from a thunderstorm with an anvil, rain shaft and lightning"
             }
             Self::HurricaneEye => {
-                "Inside the eye at 2,600 m with clear sky above and a sloping eyewall all around"
+                "Inside the eye at 2,600 m with broken cumulus below and a clear opening above"
             }
             Self::IfrDaySnowApproach => {
                 "Daytime KDOV Rwy 01 3-deg glideslope in snow IMC, defroster + slipstream clear"
@@ -333,6 +333,7 @@ pub(super) fn apply_showcase_world(
                 pressure_drop_pa: 6_200.0,
                 peak_wind_m_s: 56.0,
                 holland_b: 1.75,
+                eye_cloud_cover: 0.75,
                 northern_hemisphere: lat_deg >= 0.0,
             })];
             world

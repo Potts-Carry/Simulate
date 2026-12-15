@@ -73,13 +73,35 @@ fn lit_clouds(uv: vec2<f32>) -> vec4<f32> {
     return clouds + flash * vec4<f32>(0.74, 0.78, 1.0, 0.0);
 }
 
+// A tile arriving at the horizon changes its depth even through a
+// completely opaque cloud. Keep the spatial reconstruction from the
+// same four taps so the hidden horizon cannot redraw a line in the sky.
+struct CloudFootprint {
+    spatial: vec4<f32>,
+    bilateral: vec4<f32>,
+    depth_weight: f32,
+    max_transmittance: f32,
+};
+
+fn add_cloud_tap(taps: ptr<function, CloudFootprint>, light: vec4<f32>, area: f32, error: f32) {
+    let weight = area * (1.0 - smoothstep(0.06, 0.45, error));
+    (*taps).spatial += light * area;
+    (*taps).bilateral += light * weight;
+    (*taps).depth_weight += weight;
+    (*taps).max_transmittance = max((*taps).max_transmittance, light.a);
+}
+
+fn resolve_cloud_taps(taps: CloudFootprint) -> vec4<f32> {
+    let visible = cloud_edge_weight(taps.max_transmittance);
+    return mix(taps.spatial, taps.bilateral / taps.depth_weight, visible);
+}
+
 fn bilateral_clouds(uv: vec2<f32>, d_full: f32) -> vec4<f32> {
     let dims = vec2<f32>(textureDimensions(clouds_tex));
     let grid = uv * dims - vec2<f32>(0.5);
     let base = floor(grid);
     let f = fract(grid);
-    var sum = vec4<f32>(0.0);
-    var w_sum = 0.0;
+    var taps: CloudFootprint;
     // Bilinear reconstruction with a relative reversed-Z edge test. Adjacent
     // sky and terrain samples must never bleed over the cockpit silhouette.
     for (var y = 0u; y <= 1u; y++) {
@@ -91,18 +113,16 @@ fn bilateral_clouds(uv: vec2<f32>, d_full: f32) -> vec4<f32> {
             let dn = max(ds, dt);
             let error = abs(d_full - dn) / max(max(d_full, dn), 1e-8);
             let spatial = vec2<f32>(1.0) - abs(offset - f);
-            let weight = spatial.x * spatial.y * (1.0 - smoothstep(0.06, 0.45, error));
-            sum += lit_clouds(suv) * weight;
-            w_sum += weight;
+            add_cloud_tap(&taps, lit_clouds(suv), spatial.x * spatial.y, error);
         }
     }
-    if (w_sum < 0.001) {
+    if (taps.depth_weight < 0.001) {
         if (d_full > 0.0 && length(world_from_uv_depth(uv, d_full)) < 150.0) {
             return vec4<f32>(0.0, 0.0, 0.0, 1.0);
         }
         return lit_clouds(uv);
     }
-    return sum / w_sum;
+    return resolve_cloud_taps(taps);
 }
 
 fn crepuscular_god_rays(uv: vec2<f32>, rd: vec3<f32>, sun_dir: vec3<f32>, sun_tr: vec3<f32>) -> vec3<f32> {

@@ -142,8 +142,10 @@ pub fn synoptic_cloud_layers(
     let lon = pos.lon_rad - (cfg.wave_drift_deg_per_h * dt_h).to_radians();
     let (_, _, _, front_band) = rossby_pressure_field(spec, cfg, pos.lat_rad, lon);
     let mut layers = Vec::new();
+    // Crossing either band can happen in the middle of a single frame.
+    // Grow the layer continuously from clear air at its leading edge.
     if front_band > 0.25 {
-        let cov = ((front_band - 0.25) / 0.75).clamp(0.15, 0.92) as f32;
+        let cov = ((front_band - 0.25) / 0.75).min(0.92) as f32;
         layers.push(CloudLayerSample {
             layer: CloudSample {
                 coverage: cov,
@@ -159,7 +161,7 @@ pub fn synoptic_cloud_layers(
     }
     let jet_band = libm::sin(2.0 * pos.lat_rad).abs();
     if cfg.jet_core_m_s > 15.0 && jet_band > 0.55 {
-        let cov = ((jet_band - 0.55) / 0.45 * 0.65).clamp(0.1, 0.65) as f32;
+        let cov = ((jet_band - 0.55) / 0.45 * 0.65).min(0.65) as f32;
         layers.push(CloudLayerSample::from_sample(CloudSample {
             coverage: cov,
             base_m: 8_800.0,
@@ -338,4 +340,39 @@ fn frontal_precip(
         PrecipitationKind::Rain
     };
     (kind, rate)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frontal_and_jet_layers_start_with_trace_coverage() {
+        let cover = |lat: f64, lon: f64, kind: CloudKind| {
+            let pos = Geodetic::from_degrees(lat.to_degrees(), lon.to_degrees(), 0.0);
+            synoptic_cloud_layers(
+                &PlanetaryAtmosphereSpec::EARTH,
+                &SynopticConfig::ACTIVE_BAROCLINIC,
+                &pos,
+                UtcTime::from_unix_seconds(0.0),
+            )
+            .into_iter()
+            .find(|c| c.layer.kind == kind)
+            .map_or(0.0, |c| c.layer.coverage)
+        };
+        // At 45° the meridional envelope is one. Cross both thresholds
+        // by a few metres and then check the fully developed bands.
+        let mid = std::f64::consts::FRAC_PI_4;
+        let front = ((-0.25_f64).acos() - 1.2 * mid) * 0.25;
+        let jet = 0.55_f64.asin() * 0.5;
+        let delta = 1.0e-6;
+        assert_eq!(cover(mid, front - delta, CloudKind::Stratiform), 0.0);
+        assert_eq!(cover(jet - delta, 0.0, CloudKind::Cirriform), 0.0);
+        let low = cover(mid, front + delta, CloudKind::Stratiform);
+        let high = cover(jet + delta, 0.0, CloudKind::Cirriform);
+        assert!(low > 0.0 && low < 0.00001 && high > 0.0 && high < 0.00001);
+        let centre = (std::f64::consts::PI - 1.2 * mid) * 0.25;
+        assert_eq!(cover(mid, centre, CloudKind::Stratiform), 0.92);
+        assert_eq!(cover(mid, centre, CloudKind::Cirriform), 0.65);
+    }
 }

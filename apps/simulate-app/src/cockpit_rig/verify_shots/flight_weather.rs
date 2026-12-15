@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use glam::DVec3;
 use sim_geo::{Geodetic, LocalFrame, ecef_to_geodetic};
 use sim_render::{Camera, CameraPose};
-use sim_scenario::OperatorViewportMode;
+use sim_scenario::{OperatorViewportMode, ScenarioProfile};
 use sim_weather::WeatherPreset;
 
 mod cadence;
@@ -19,6 +19,9 @@ use crate::error::AppSimError;
 use crate::sky_rig::SkyRig;
 use crate::weather_rig::{StartupSpawnOverride, StartupWeatherConfig, WeatherShowcaseCase};
 use scenes::VIEWS;
+
+// Keep the same synoptic and lightning phase in every offline capture.
+const CAPTURE_PROFILE: ScenarioProfile = ScenarioProfile::CorridorNominalCruise;
 
 struct View {
     name: &'static str,
@@ -199,10 +202,12 @@ impl View {
     fn configure(&self, h: &mut VerifyHarness) -> Result<(), AppSimError> {
         let [lat, lon, alt] = self.location;
         let mut cfg = match self.name {
-            "eye" | "eye-sky" | "hurricane-high" | "hurricane-orbit" => {
+            "eye" | "eye-sky" | "eye-tour" | "eye-rim" | "hurricane-high" | "hurricane-orbit" => {
                 WeatherShowcaseCase::HurricaneEye.config()
             }
-            "storm" | "anvil" => WeatherShowcaseCase::DistantThunderstorm.config(),
+            "storm" | "anvil" | "tower-profile" => {
+                WeatherShowcaseCase::DistantThunderstorm.config()
+            }
             _ => StartupWeatherConfig {
                 preset: self.weather,
                 ..StartupWeatherConfig::default()
@@ -221,11 +226,15 @@ impl View {
             cfg.custom = Some(self.custom_weather());
         }
         cfg.live_wx = self.name == "live";
-        h.flight.apply_startup_weather(&cfg)?;
         if cfg.live_wx {
+            h.flight.apply_startup_weather(&cfg)?;
             await_station(h)?;
-        } else if matches!(self.name, "observed" | "metar-climb") {
-            h.flight.use_test_observation();
+        } else {
+            h.flight
+                .apply_startup_weather_at(&cfg, CAPTURE_PROFILE.start_utc_unix_s())?;
+            if matches!(self.name, "observed" | "metar-climb") {
+                h.flight.use_test_observation();
+            }
         }
         Ok(())
     }

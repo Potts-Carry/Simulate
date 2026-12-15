@@ -45,6 +45,17 @@ pub(super) struct CloudFieldGpu {
     cyclone_flow: [f32; 4],
     cells: [CellGpu; 2],
     sampling: [u32; 4],
+    extinction: [f32; 4],
+    eye_cloud: [f32; 4],
+}
+
+/// Shapes that can be compiled out of the general cloud march.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum MarchMode {
+    #[default]
+    General,
+    Stratiform,
+    Cumuliform,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -54,11 +65,14 @@ pub(super) struct History {
     quality: AtmosphereQuality,
     elapsed_s: f32,
     history_frames: u32,
+    pub(super) march_mode: MarchMode,
     decks: [[f32; 4]; 4],
     // Positions are body-fixed. Movement of the observer must not be
     // mistaken for a new storm when comparing two eye-relative frames.
     centers: [DVec3; 3],
     vortex: [f32; 4],
+    extinction: [f32; 4],
+    eye_cloud: [f32; 4],
     cyclone_radius_m: f32,
     cirrus: f32,
     cirrus_range: [f32; 2],
@@ -73,6 +87,7 @@ impl History {
             && (0.0..=1.0).contains(&(self.elapsed_s - prev.elapsed_s))
             && self.cyclone_radius_m == prev.cyclone_radius_m
             && self.vortex == prev.vortex
+            && self.eye_cloud == prev.eye_cloud
             && self
                 .centers
                 .iter()
@@ -81,14 +96,41 @@ impl History {
             && self.wind.distance(prev.wind) < 3.0
             && self.cirrus_range == prev.cirrus_range
             && (self.cirrus - prev.cirrus).abs() < 0.08
-            && self.decks.iter().zip(prev.decks).all(|(a, b)| {
-                let [ca, ba, ta, ka] = *a;
-                let [cb, bb, tb, kb] = b;
-                ka == kb
-                    && (ca - cb).abs() < 0.08
-                    && (ba - bb).abs() < 80.0
-                    && (ta - tb).abs() < 100.0
-            })
+            && self.matches_decks(prev)
+            && prev.matches_decks(self)
+    }
+
+    // A trace of stratus can sort below an existing cumulus layer. A
+    // change in slot alone must not invalidate that entire sky. Check
+    // both directions so removing a substantial layer still clears it.
+    fn matches_decks(&self, other: &Self) -> bool {
+        const COVER_TOLERANCE: f32 = 0.08;
+        let mut candidates = other.decks.into_iter().zip(other.extinction);
+        for ([cover, base, top, kind], peak) in self.decks.into_iter().zip(self.extinction) {
+            if cover < COVER_TOLERANCE {
+                continue;
+            }
+            if !candidates.any(|([c, b, t, k], p)| {
+                k == kind
+                    && (cover - c).abs() < COVER_TOLERANCE
+                    && (base - b).abs() < 80.0
+                    && (top - t).abs() < 100.0
+                    && (peak - p).abs() <= 0.15 * peak.max(p)
+            }) {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+// A deck with geometry only keeps nominal extinction. Bound the shortest
+// resolved mean free path to 10 m in dense mixed-phase cores.
+fn peak_extinction(per_m: f32) -> f32 {
+    if per_m.is_finite() && per_m > 0.0 {
+        per_m.min(0.10)
+    } else {
+        0.025
     }
 }
 
@@ -128,10 +170,13 @@ impl CloudFieldGpu {
             quality: w.quality,
             elapsed_s: frame.elapsed_s,
             history_frames: 0,
+            march_mode: data.march_mode(decks, cells, tc.active),
             decks: data.decks,
+            extinction: data.extinction,
             cyclone_radius_m: if tc.active { tc.eyewall_radius_m } else { 0.0 },
             centers: [center(data.cyclone), a, b],
             vortex: data.vortex,
+            eye_cloud: data.eye_cloud,
             cirrus: w.cirrus_cover,
             cirrus_range: [base, top],
             wind: Vec2::from_angle(w.wind_from_deg.to_radians()) * w.wind_speed_m_s,
@@ -169,23 +214,40 @@ impl CloudFieldGpu {
         (data, prev.is_some())
     }
 
+    // Use the packed count, since invalid layers were discarded and
+    // cirrus has a separate integrator. Never specialize away a storm.
+    fn march_mode(&self, decks: u32, cells: u32, cyclone: bool) -> MarchMode {
+        let [[_, _, _, kind], ..] = self.decks;
+        match (decks, cells, cyclone, kind) {
+            (1, 0, false, 0.0) => MarchMode::Stratiform,
+            (1, 0, false, 1.0) => MarchMode::Cumuliform,
+            _ => MarchMode::General,
+        }
+    }
+
     fn pack_layers(&mut self, frame: &SlotAtmosphereFrame) -> u32 {
         let w = frame.weather.sanitized();
         self.state = [0.0, 0.0, 8_800.0, 10_600.0];
         let mut count = 0_u32;
-        let mut slots = self.decks.iter_mut();
+        let mut slots = self.decks.iter_mut().zip(&mut self.extinction);
         for c in frame
             .flight
             .clouds
             .iter()
             .take(frame.flight.cloud_count as usize)
         {
-            if c.coverage <= 0.0 || c.top_m <= c.base_m {
+            if !c.coverage.is_finite()
+                || !c.base_m.is_finite()
+                || !c.top_m.is_finite()
+                || c.coverage <= 0.0
+                || c.top_m <= c.base_m
+            {
                 continue;
             }
             if c.kind == 3 {
                 self.state = [0.0, 0.0, c.base_m, c.top_m];
-            } else if let Some(dst) = slots.next() {
+            } else if let Some((dst, extinction)) = slots.next() {
+                *extinction = peak_extinction(c.extinction_per_m);
                 *dst = [
                     c.coverage.clamp(0.0, 1.0),
                     c.base_m,
@@ -197,8 +259,9 @@ impl CloudFieldGpu {
         }
         if count == 0
             && w.cloud_cover > 0.0
-            && let Some(dst) = slots.next()
+            && let Some((dst, extinction)) = slots.next()
         {
+            *extinction = peak_extinction(0.0);
             *dst = [
                 w.cloud_cover,
                 w.cloud_base_m,
@@ -216,6 +279,20 @@ impl CloudFieldGpu {
             let [e, n] = tc.eye_en_m;
             self.cyclone = [e, n, tc.eyewall_radius_m.max(1000.0), tc.outer_radius_m];
             self.vortex = [tc.top_m, tc.intensity, tc.spin_sign, tc.base_m];
+            if let Some(low) = tc.eye_cloud
+                && low.coverage.is_finite()
+                && low.coverage > 0.0
+                && low.top_m.is_finite()
+                && low.base_m.is_finite()
+                && low.top_m > low.base_m
+            {
+                self.eye_cloud = [
+                    low.coverage.min(1.0),
+                    low.base_m,
+                    low.top_m,
+                    peak_extinction(low.extinction_per_m),
+                ];
+            }
             let [east, north] = tc.motion_en_m_s;
             self.cyclone_flow = [east, north, tc.holland_b, tc.peak_wind_m_s];
         }
@@ -248,104 +325,4 @@ impl CloudFieldGpu {
 mod probe;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn brief_window_interruption_requires_a_full_cloud_and_reflection_refresh()
-    -> Result<(), crate::MapAdapterError> {
-        let stamp = crate::conformal_stamp_from_pose(
-            sim_core::SimInstant::START,
-            &sim_core::CameraPoseEcef {
-                position_ecef: DVec3::X * 6_380_000.0,
-                orientation: glam::DQuat::IDENTITY,
-            },
-            crate::symmetric_frustum(1.0, 1280, 720, 0.1, 100_000.0)?,
-            0.0,
-        )?;
-        let mut frame = SlotAtmosphereFrame {
-            stamp,
-            size_px: [1280, 720],
-            sun_enu: DVec3::Z,
-            moon_enu: None,
-            daylight: 1.0,
-            sun_visible_fraction: 1.0,
-            elapsed_s: 0.0,
-            weather: crate::AtmosphereWeatherParams {
-                cloud_cover: 0.5,
-                ..Default::default()
-            },
-            flight: Default::default(),
-            atmosphere_enabled: true,
-            prev_clip_from_curr_enu: crate::clip_from_anchor_enu(&stamp),
-            reset_history: true,
-        };
-        let mut history = None;
-        for (reset, age) in [(true, 0), (false, 1), (false, 2), (true, 0), (false, 1)] {
-            frame.elapsed_s += 0.016;
-            frame.reset_history = reset;
-            let (clouds, can_reflect) = CloudFieldGpu::prepare(&frame, &mut history, [853, 480]);
-            assert_eq!(can_reflect, age != 0);
-            assert_eq!(clouds.sampling, [853, 480, age, u32::from(age != 0)]);
-        }
-        // Repeating the jitter sequence must not reset temporal blending.
-        if let Some(last) = &mut history {
-            last.history_frames = 4095;
-        }
-        let (clouds, can_reflect) = CloudFieldGpu::prepare(&frame, &mut history, [853, 480]);
-        let [_, _, _, phase] = clouds.origin;
-        assert_eq!(phase, 0.0);
-        assert_eq!(clouds.sampling, [853, 480, 4096, 1]);
-        assert!(can_reflect);
-        Ok(())
-    }
-
-    #[test]
-    fn changing_quality_restarts_accumulation_even_when_cloud_dimensions_match() {
-        let size = [1920, 1080];
-        let high = History {
-            sun: DVec3::Z,
-            quality: AtmosphereQuality::High,
-            ..History::default()
-        };
-        let compact = History {
-            quality: AtmosphereQuality::Compact,
-            ..high
-        };
-        assert_eq!(
-            cloud_resolution(size, high.quality),
-            cloud_resolution(size, compact.quality)
-        );
-        assert!(high.compatible(&high));
-        assert!(!compact.compatible(&high));
-        assert!(!high.compatible(&compact));
-    }
-
-    #[test]
-    fn reject_teleports_wind_reversals_and_changed_cloud_layers() {
-        let original = History {
-            eye: DVec3::X * 6_373_500.0,
-            sun: DVec3::Z,
-            centers: [DVec3::X * 6_371_000.0, DVec3::ZERO, DVec3::ZERO],
-            wind: Vec2::Y * 7.0,
-            ..History::default()
-        };
-        let mut next = History {
-            elapsed_s: 0.1,
-            eye: original.eye + DVec3::Z * 32.0,
-            ..original
-        };
-        assert!(next.compatible(&original));
-        next.elapsed_s = -1.0;
-        assert!(!next.compatible(&original));
-        next.elapsed_s = 0.2;
-        next.centers = [DVec3::Y * 6_371_000.0, DVec3::ZERO, DVec3::ZERO];
-        assert!(!next.compatible(&original));
-        next.centers = original.centers;
-        next.wind = -original.wind;
-        assert!(!next.compatible(&original));
-        next.wind = original.wind;
-        next.cirrus = 0.8;
-        assert!(!next.compatible(&original));
-    }
-}
+mod tests;

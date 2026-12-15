@@ -45,8 +45,8 @@ pub use storms::{
 pub use synoptic::{SynopticConfig, SynopticSample};
 pub use thermals::{ThermalConfig, sample_orographic_wave, sample_thermal_draft};
 pub use thermo::{
-    classify_icing, dewpoint_from_t_rh, lifting_condensation_level_m, moist_air_density_kg_m3,
-    moist_speed_of_sound_m_s, precip_rate_from_dbz, radar_dbz_from_precip,
+    classify_icing, cloud_extinction_per_m, dewpoint_from_t_rh, lifting_condensation_level_m,
+    moist_air_density_kg_m3, moist_speed_of_sound_m_s, precip_rate_from_dbz, radar_dbz_from_precip,
     relative_humidity_from_t_td, saturation_vapor_pressure_ice_pa,
     saturation_vapor_pressure_water_pa, visibility_from_hydrometeors_m, wet_bulb_temp_k,
 };

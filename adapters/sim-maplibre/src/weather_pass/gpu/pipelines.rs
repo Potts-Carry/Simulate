@@ -242,6 +242,48 @@ pub(super) fn build_pipe(
     })
 }
 
+// Only the standalone volume shader uses the three noise bindings in
+// group 2. Ground lights sample the already integrated column instead.
+fn light_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("runway light transmittance"),
+        entries: &[wgpu::BindGroupLayoutEntry {
+            binding: 3,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        }],
+    })
+}
+
+pub(super) fn bind_transmittance(
+    device: &wgpu::Device,
+    pipeline: &wgpu::RenderPipeline,
+    view: &wgpu::TextureView,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("runway light transmittance"),
+        layout: &pipeline.get_bind_group_layout(2),
+        entries: &[wgpu::BindGroupEntry {
+            binding: 3,
+            resource: wgpu::BindingResource::TextureView(view),
+        }],
+    })
+}
+
+pub(super) fn clear_transmittance(
+    device: &wgpu::Device,
+    pipeline: &wgpu::RenderPipeline,
+) -> wgpu::BindGroup {
+    // R8 has an implicit alpha of one. No upload or shader flag needed.
+    let clear = layouts::create_dummy_backdrop(device, wgpu::TextureFormat::R8Unorm);
+    bind_transmittance(device, pipeline, &clear.create_view(&Default::default()))
+}
+
 pub(super) fn build_world_triplets(
     device: &wgpu::Device,
     format: wgpu::TextureFormat,
@@ -264,6 +306,9 @@ pub(super) fn build_world_triplets(
         depth_msaa_layout,
         cloud_noise_layout,
     );
+    let light_tex = light_layout(device);
+    let light_layout =
+        |depth| create_pipe_layout(device, "ground lights", common_layout, depth, &light_tex);
     let (w0, w1, w2) = compile_world_modules(device, format);
     let mods = [&w0, &w1, &w2];
     let light_bufs = [Some(GpuRunwayLight::vertex_layout())];
@@ -279,8 +324,8 @@ pub(super) fn build_world_triplets(
         ),
         build_pipe_triplet(
             device,
-            &single_pl,
-            &msaa_pl,
+            &light_layout(depth_single_layout),
+            &light_layout(depth_msaa_layout),
             &mods,
             ("vs_lights", "fs_lights"),
             emission_target(),

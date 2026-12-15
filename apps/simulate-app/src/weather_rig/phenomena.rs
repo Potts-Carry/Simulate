@@ -296,6 +296,7 @@ fn cyclone_visual(
             holland_b: tc.holland_b as f32,
             peak_wind_m_s: tc.peak_wind_m_s as f32,
             eyewall_radius_m: tc.radius_max_wind_m as f32,
+            eye_cloud: tc.eye_cloud().as_ref().map(super::to_render_cloud),
             outer_radius_m: tc.outer_radius_m as f32,
             base_m: TropicalCyclone::BASE_M,
             top_m: TropicalCyclone::TOP_M,
@@ -321,12 +322,16 @@ pub(super) fn cloud_obscuration(
     pos: &Geodetic,
     utc: UtcTime,
 ) -> Obscuration {
-    let cells = world.phenomena.iter().filter_map(|feature| match feature {
-        WeatherPhenomenon::ConvectiveCell(_) | WeatherPhenomenon::TropicalCyclone(_) => {
-            feature.cloud_layer(pos, utc)
-        }
-        _ => None,
-    });
+    let cells = world
+        .phenomena
+        .iter()
+        .filter(|feature| {
+            matches!(
+                feature,
+                WeatherPhenomenon::ConvectiveCell(_) | WeatherPhenomenon::TropicalCyclone(_)
+            )
+        })
+        .flat_map(|feature| feature.cloud_layers(pos, utc));
     let mut result = Obscuration::default();
     let alt = pos.height_m as f32;
     for sample in decks.iter().copied().chain(cells) {

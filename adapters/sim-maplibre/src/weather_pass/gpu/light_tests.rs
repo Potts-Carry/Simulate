@@ -125,7 +125,14 @@ impl Bench {
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let view = self.color.create_view(&Default::default());
         self.clear(&mut encoder, &view);
-        draw_lights(&mut encoder, &view, &self.gpu, slot, binding.as_deref());
+        draw_lights(
+            &mut encoder,
+            &view,
+            &self.gpu,
+            slot,
+            binding.as_deref(),
+            &self.gpu.clear_transmittance,
+        );
         self.queue.submit([encoder.finish()]);
         if !self.can_read || self.color.format() == wgpu::TextureFormat::Rgba16Float {
             return Ok(Photo(Vec::new()));
@@ -219,6 +226,51 @@ fn test_row(view: &View) -> WeatherSlotFrame {
         }
     }
     view.frame(lights)
+}
+
+#[test]
+fn a_cloud_bank_hides_only_the_lamps_behind_it() -> TestResult {
+    let Some(host) = crate::tests::gpu::try_host_gpu() else {
+        return Ok(());
+    };
+    let mut bench = Bench::new(&host, wgpu::TextureFormat::Rgba8Unorm);
+    let frame = test_row(&View::default());
+    let clear = bench.render(&frame, None)?;
+    // The lamps occupy a cropped target centred near row 141. The cloud
+    // history covers the full screen, with only its lower left opaque.
+    let bank = texture(
+        &bench.device,
+        wgpu::TextureFormat::Rgba8Unorm,
+        1,
+        wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+    );
+    let mut rgba = Vec::new();
+    for y in 0..HEIGHT {
+        for x in 0..WIDTH {
+            let clear_air = x >= WIDTH / 2 || y < HEIGHT / 2;
+            rgba.extend_from_slice(&[0, 0, 0, if clear_air { 255 } else { 0 }]);
+        }
+    }
+    bench.queue.inner().write_texture(
+        bank.as_image_copy(),
+        &rgba,
+        wgpu::TexelCopyBufferLayout {
+            bytes_per_row: Some(WIDTH * 4),
+            ..Default::default()
+        },
+        bank.size(),
+    );
+    bench.gpu.clear_transmittance = bench
+        .gpu
+        .bind_transmittance(&bench.device, &bank.create_view(&Default::default()));
+    let cloudy = bench.render(&frame, None)?;
+    if bench.can_read {
+        let [bright, ..] = clear.pixel(16, 141)?;
+        assert!(bright > 180);
+        assert_eq!(cloudy.pixel(16, 141)?, [51, 51, 51, 102]);
+        assert_eq!(cloudy.pixel(240, 141)?, clear.pixel(240, 141)?);
+    }
+    Ok(())
 }
 
 #[test]

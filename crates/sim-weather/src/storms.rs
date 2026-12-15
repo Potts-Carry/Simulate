@@ -119,6 +119,10 @@ pub struct TropicalCyclone {
     pub peak_wind_m_s: f64,
     /// Holland B shape parameter (`1.0 ..= 2.5`).
     pub holland_b: f64,
+    /// Shallow cumulus cover below the eye inversion (0–1). Older scenarios
+    /// omit this field and keep the full eye column clear.
+    #[serde(default)]
+    pub eye_cloud_cover: f32,
     /// Northern hemisphere flag (`true` = counter-clockwise).
     pub northern_hemisphere: bool,
 }

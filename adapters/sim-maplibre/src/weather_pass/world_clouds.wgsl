@@ -101,7 +101,12 @@ fn cloud_layer_density(p_enu: vec3<f32>, c0: vec4<f32>, c1: vec4<f32>) -> vec2<f
     );
 
     let ext_scale = select(select(0.055, 0.032, is_overcast), 0.010, is_cirrus);
-    let dens = d_eroded * clamp(rho / 0.00045, 0.35, 3.0) * ext_scale;
+    // Sensor slots lack the HDR cloud pass. Use the same condensate
+    // profile for liquid decks, retaining the legacy density-only input.
+    let fallback = clamp(rho / 0.00045, 0.35, 3.0) * ext_scale;
+    let condensed = mix(0.16, 1.0, smoothstep(0.0, 0.88, h));
+    let peak = min(c1.w, 0.10) * condensed;
+    let dens = d_eroded * select(fallback, peak, c1.w > 0.0 && !is_cirrus);
     return vec2<f32>(max(dens, 0.0), h);
 }
 

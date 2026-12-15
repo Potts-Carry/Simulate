@@ -15,6 +15,7 @@ pub(crate) struct SlotBindings {
     pub(in crate::atmosphere) tonemap: Group,
     pub(in crate::atmosphere) march: Group,
     temporal: [Group; 2],
+    lights: [Group; 2],
 }
 
 fn history_pair<T>(pair: &[T; 2], write: usize) -> [&T; 2] {
@@ -26,6 +27,20 @@ impl SlotAtmosphereTargets {
     /// Water samples the previous frame. Clouds write the current one for post.
     pub(crate) fn cloud_history(&self) -> [&wgpu::TextureView; 2] {
         history_pair(&self.clouds_history_views, self.history_write_idx)
+    }
+
+    /// Late ground lights use the current ray transmittance, including the
+    /// first frame after a cut. A skipped cloud pass leaves stale history.
+    pub(crate) fn light_visibility(
+        &self,
+        bind: impl FnOnce(&wgpu::TextureView) -> wgpu::BindGroup,
+    ) -> Option<&wgpu::BindGroup> {
+        if !self.has_clouds() {
+            return None;
+        }
+        let [_, current] = history_pair(&self.bindings.lights, self.history_write_idx);
+        let [_, view] = self.cloud_history();
+        Some(current.get_or_init(|| bind(view)))
     }
 
     pub(in crate::atmosphere) fn temporal_binding(&self) -> &Group {

@@ -25,6 +25,8 @@ pub struct CloudLayerRender {
     pub coverage: f32,
     /// Peak hydrometeor mass density, `kg/m³`.
     pub density_kg_m3: f32,
+    /// Visible extinction at peak condensate (m⁻¹). Zero when unspecified.
+    pub extinction_per_m: f32,
     /// Cloud genus (`0 = Stratiform`, `1 = Cumuliform`, `2 = Convective`, `3 = Cirriform`).
     pub kind: u32,
     /// Horizontal advection offset `(east_m, north_m)` for coherent cloud motion.
@@ -296,6 +298,8 @@ pub struct HurricaneVisual {
     pub holland_b: f32,
     /// Eyewall base radius of maximum winds, metres.
     pub eyewall_radius_m: f32,
+    /// Shallow cumulus moving with the eye, confined to the inside of the wall.
+    pub eye_cloud: Option<CloudLayerRender>,
     /// Outer spiral rainband radius, metres.
     pub outer_radius_m: f32,
     /// Eyewall cloud base height MSL, metres.
@@ -317,6 +321,7 @@ impl HurricaneVisual {
         peak_wind_m_s: 0.0,
         holland_b: 1.0,
         eyewall_radius_m: 0.0,
+        eye_cloud: None,
         outer_radius_m: 0.0,
         base_m: 0.0,
         top_m: 0.0,
@@ -415,6 +420,7 @@ impl WeatherRenderFrame {
             top_m: 0.0,
             coverage: 0.0,
             density_kg_m3: 0.0,
+            extinction_per_m: 0.0,
             kind: 0,
             phase_offset_m: [0.0, 0.0],
         }; MAX_RENDER_CLOUD_LAYERS],

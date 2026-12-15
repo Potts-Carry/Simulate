@@ -40,15 +40,28 @@ pub fn evaluate_phenomena(
 }
 
 impl WeatherPhenomenon {
-    /// Local column contribution of this feature, including the moving eye and wall.
+    /// The feature's most extensive local cloud layer.
     #[must_use]
     pub fn cloud_layer(&self, pos: &Geodetic, utc: UtcTime) -> Option<CloudLayerSample> {
+        self.cloud_layers(pos, utc)
+            .max_by(|a, b| a.layer.coverage.total_cmp(&b.layer.coverage))
+    }
+
+    /// Local column contributions, including both low cumulus and deep
+    /// convection where the moving eye meets its wall.
+    pub fn cloud_layers(
+        &self,
+        pos: &Geodetic,
+        utc: UtcTime,
+    ) -> impl Iterator<Item = CloudLayerSample> {
         match self {
-            Self::ConvectiveCell(c) => cell_cloud_layer(c, pos, utc),
-            Self::SquallLine(s) => squall_cloud_layer(s, pos, utc),
-            Self::TropicalCyclone(tc) => cyclone_cloud_layer(tc, pos, utc),
-            Self::Microburst(_) | Self::DustStorm(_) => None,
+            Self::ConvectiveCell(c) => [cell_cloud_layer(c, pos, utc), None],
+            Self::SquallLine(s) => [squall_cloud_layer(s, pos, utc), None],
+            Self::TropicalCyclone(tc) => cyclone_cloud_layers(tc, pos, utc),
+            Self::Microburst(_) | Self::DustStorm(_) => [None; 2],
         }
+        .into_iter()
+        .flatten()
     }
 }
 
@@ -93,20 +106,24 @@ fn squall_cloud_layer(s: &SquallLine, pos: &Geodetic, utc: UtcTime) -> Option<Cl
     })
 }
 
-fn cyclone_cloud_layer(
+fn cyclone_cloud_layers(
     tc: &TropicalCyclone,
     pos: &Geodetic,
     utc: UtcTime,
-) -> Option<CloudLayerSample> {
+) -> [Option<CloudLayerSample>; 2] {
     let (dn, de) = tc.offset_ne_m(pos, utc);
     let r = libm::hypot(dn, de);
     if r > tc.outer_radius_m {
-        return None;
+        return [None; 2];
     }
-    let eye_clear = tc.eye_coverage(r);
+    let wall_fraction = tc.eye_coverage(r);
+    let low = tc.eye_cloud().and_then(|mut sample| {
+        sample.layer.coverage *= (1.0 - wall_fraction) as f32;
+        (sample.layer.coverage > 0.0).then_some(sample)
+    });
     let outer_fade = (1.0 - r / tc.outer_radius_m).clamp(0.0, 1.0);
-    let cov = (eye_clear * outer_fade * 0.96) as f32;
-    (cov > 0.05).then_some(CloudLayerSample {
+    let cov = (wall_fraction * outer_fade * 0.96) as f32;
+    let wall = (cov > 0.05).then_some(CloudLayerSample {
         layer: CloudSample {
             coverage: cov,
             base_m: TropicalCyclone::BASE_M,
@@ -117,7 +134,8 @@ fn cyclone_cloud_layer(
         ice_fraction: 0.45,
         precipitation_shaft: cov * 0.85,
         darkness: 0.80 * cov,
-    })
+    });
+    [low, wall]
 }
 
 impl TropicalCyclone {
@@ -126,6 +144,26 @@ impl TropicalCyclone {
 
     /// Cloud top shared by the column model and the 3D eyewall, metres MSL.
     pub const TOP_M: f32 = 14_500.0;
+
+    /// Warm, non-precipitating cumulus below the inversion. The sample
+    /// specifies the full central cover and upper extent. The renderer and
+    /// the column model taper it between 0.48 and 0.78 eyewall radii.
+    #[must_use]
+    pub fn eye_cloud(&self) -> Option<CloudLayerSample> {
+        let coverage = self.eye_cloud_cover.clamp(0.0, 1.0);
+        (coverage > 0.0).then_some(CloudLayerSample {
+            layer: CloudSample {
+                coverage,
+                base_m: Self::BASE_M,
+                top_m: 1_850.0,
+                kind: CloudKind::Cumuliform,
+            },
+            density_kg_m3: 0.000_36,
+            ice_fraction: 0.0,
+            precipitation_shaft: 0.0,
+            darkness: 0.0,
+        })
+    }
 
     fn eye_coverage(&self, radius_m: f64) -> f64 {
         let x = radius_m / self.radius_max_wind_m.max(1_000.0);

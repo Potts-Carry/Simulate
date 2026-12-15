@@ -307,6 +307,7 @@ pub(super) fn configure_hurricane(
         pressure_drop_pa: 5_800.0,
         peak_wind_m_s: 52.0,
         holland_b: 1.65,
+        eye_cloud_cover: 0.58,
         northern_hemisphere: lat_deg >= 0.0,
     })];
     world

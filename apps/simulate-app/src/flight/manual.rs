@@ -154,7 +154,11 @@ impl Flight {
 
     /// A free flight on the preferred vehicle from `spawn`, in a universe of its own.
     pub(super) fn free_mode(&self, spawn: FreeSpawn) -> Result<Mode, AppSimError> {
-        Mode::free_with_weather(
+        self.free_mode_at(spawn, crate::sky_rig::wall_clock_utc_s())
+    }
+
+    fn free_mode_at(&self, spawn: FreeSpawn, utc_s: f64) -> Result<Mode, AppSimError> {
+        Mode::free_at_with_weather(
             self.preferred_vehicle,
             spawn,
             &self.surface,
@@ -162,6 +166,7 @@ impl Flight {
             &self.solar,
             self.page.as_ref(),
             Some(&self.liveries),
+            utc_s,
             &self.weather.shared(),
         )
     }
@@ -210,7 +215,16 @@ impl Flight {
     /// Starts free flight on the preferred vehicle at `spawn`; later free flights and
     /// restarts start there too.
     pub(super) fn respawn_free(&mut self, spawn: FreeSpawn) -> Result<(), AppSimError> {
-        self.mode = self.free_mode(spawn)?;
+        self.respawn_free_at(spawn, crate::sky_rig::wall_clock_utc_s())
+    }
+
+    /// Rebuilds the vehicle and its clock together so a replay can choose the start epoch.
+    pub(super) fn respawn_free_at(
+        &mut self,
+        spawn: FreeSpawn,
+        utc_s: f64,
+    ) -> Result<(), AppSimError> {
+        self.mode = self.free_mode_at(spawn, utc_s)?;
         self.free_spawn = spawn;
         self.begin_flight()
     }

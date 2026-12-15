@@ -2,7 +2,9 @@
 //! icing classification, and radar reflectivity conversions.
 
 use mbd_core::{GasComposition, GasSpecies};
-use sim_atmosphere::{CLEAR_RADAR_DBZ, DEFAULT_VISIBILITY_M, IcingRegime, PrecipitationKind};
+use sim_atmosphere::{
+    CLEAR_RADAR_DBZ, CloudLayerSample, DEFAULT_VISIBILITY_M, IcingRegime, PrecipitationKind,
+};
 
 use crate::planet::{PlanetaryAtmosphereSpec, VaporPressureModel};
 
@@ -176,6 +178,38 @@ pub fn planetary_composition(
     }
 }
 
+// Kunkel (1984) warm fog parameterization, converted from km⁻¹ to m⁻¹.
+fn liquid_extinction_per_m(lwc_kg_m3: f64) -> f64 {
+    let g_m3 = (lwc_kg_m3 * 1_000.0).max(0.0);
+    if g_m3 > 1.0e-4 {
+        0.1447 * libm::pow(g_m3, 0.88)
+    } else {
+        0.0
+    }
+}
+
+/// Peak visible extinction of a cloud in m⁻¹, before local shape and height.
+/// The liquid part shares the visibility model. For mixed clouds without
+/// particle spectra, approximate the ice by an effective radius of 30 µm
+/// and extinction efficiency of two. Coverage determines where cloud occurs
+/// and must not dilute the contents of an individual cloudy column.
+#[must_use]
+pub fn cloud_extinction_per_m(layer: &CloudLayerSample) -> f32 {
+    const ICE_KG_M3: f64 = 917.0;
+    const ICE_RADIUS_M: f64 = 30e-6;
+    let mass = f64::from(layer.density_kg_m3);
+    if !mass.is_finite() || mass <= 0.0 {
+        return 0.0;
+    }
+    let ice = if layer.ice_fraction.is_finite() {
+        mass * f64::from(layer.ice_fraction.clamp(0.0, 1.0))
+    } else {
+        0.0
+    };
+    let liquid = liquid_extinction_per_m(mass - ice);
+    (liquid + 1.5 * ice / (ICE_KG_M3 * ICE_RADIUS_M)) as f32
+}
+
 /// Koschmieder meteorological visibility (`m`) from cloud/fog LWC, precipitation, and AOD.
 #[must_use]
 pub fn visibility_from_hydrometeors_m(
@@ -185,11 +219,7 @@ pub fn visibility_from_hydrometeors_m(
     aerosol_optical_depth: f64,
 ) -> f64 {
     let mut ext_per_m = 3.912 / DEFAULT_VISIBILITY_M;
-    // Kunkel (1984) fog/cloud liquid water extinction: beta = 144.7 * LWC_g_m3^0.88 km^-1
-    let lwc_g_m3 = (lwc_kg_m3 * 1_000.0).max(0.0);
-    if lwc_g_m3 > 1.0e-4 {
-        ext_per_m += 0.1447 * libm::pow(lwc_g_m3, 0.88);
-    }
+    ext_per_m += liquid_extinction_per_m(lwc_kg_m3);
     let r = precip_rate_mm_h.max(0.0);
     if r > 0.01 {
         let coeff = match precip_kind {
@@ -276,4 +306,30 @@ pub fn classify_icing(
         IcingRegime::Rime
     };
     (sev, regime)
+}
+
+#[test]
+fn cloud_extinction_tracks_liquid_visibility_and_ice_mass() {
+    use sim_atmosphere::{CloudKind, CloudSample};
+
+    let mut layer = CloudLayerSample::from_sample(CloudSample {
+        coverage: 0.35,
+        base_m: 600.0,
+        top_m: 1_700.0,
+        kind: CloudKind::Stratiform,
+    });
+    layer.ice_fraction = 0.0;
+    let liquid = crate::cloud_extinction_per_m(&layer);
+    let vis = |density| visibility_from_hydrometeors_m(density, PrecipitationKind::None, 0.0, 0.0);
+    let change = 3.912 / vis(f64::from(layer.density_kg_m3)) - 3.912 / vis(0.0);
+    assert!((change - f64::from(liquid)).abs() < 1e-6);
+    layer.layer.coverage = 1.0;
+    assert_eq!(liquid, crate::cloud_extinction_per_m(&layer));
+    layer.ice_fraction = 1.0;
+    let ice = crate::cloud_extinction_per_m(&layer);
+    assert!(ice > 0.0 && ice < liquid);
+    layer.ice_fraction = 0.5;
+    assert!((ice..liquid).contains(&crate::cloud_extinction_per_m(&layer)));
+    layer.density_kg_m3 = f32::NAN;
+    assert_eq!(crate::cloud_extinction_per_m(&layer), 0.0);
 }

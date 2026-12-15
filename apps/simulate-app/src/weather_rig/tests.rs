@@ -156,6 +156,50 @@ fn storm_core_controls_water_cloud_cover_and_telemetry_locally() {
 }
 
 #[test]
+fn eye_cloud_is_local_to_the_column_and_clear_above_the_inversion() -> Result<(), &'static str> {
+    let mut rig = WeatherRig::new();
+    let pos = Geodetic::from_degrees(38.92, -75.20, 2_600.0);
+    let utc = UtcTime::from_unix_seconds(1_780_000_000.0);
+    rig.apply_startup(
+        &startup::WeatherShowcaseCase::HurricaneEye.config(),
+        &pos,
+        utc,
+    );
+    let render = |height_m| {
+        rig.build_render_frame(
+            &Geodetic { height_m, ..pos },
+            utc,
+            55.0,
+            [0.0; 3],
+            false,
+            WindshieldFlightInputs::default(),
+        )
+    };
+    let clear = render(pos.height_m);
+    let low = clear
+        .hurricane
+        .eye_cloud
+        .ok_or("missing shallow eye layer")?;
+    assert!(low.base_m < 1_000.0 && low.top_m < pos.height_m as f32);
+    assert_eq!(low.coverage, 0.75);
+    assert!(low.extinction_per_m > 0.0);
+    assert_eq!(clear.cloud_count, 0);
+    assert_eq!(
+        (clear.in_cloud_fraction, clear.overcast_ambient_dim),
+        (0.0, 0.0)
+    );
+    assert_eq!(clear.column_cloud_cover, low.coverage);
+    assert_eq!(water_cover(clear), low.coverage);
+    let inside = render(1_000.0);
+    assert_eq!(inside.in_cloud_fraction, low.coverage);
+    assert_eq!(inside.overcast_ambient_dim, low.coverage);
+    let status = rig.telemetry_status("KDOV", &pos, utc, 180.0, 55.0, 1_013.25);
+    assert_eq!(status.cloud_coverage_pct, 75);
+    assert!(status.metar.contains("BKN"), "{}", status.metar);
+    Ok(())
+}
+
+#[test]
 fn southern_showcase_tracks_the_eye_and_freezes_translation_with_weather() {
     let mut rig = WeatherRig::new();
     let utc = UtcTime::from_unix_seconds(1_780_000_000.0);

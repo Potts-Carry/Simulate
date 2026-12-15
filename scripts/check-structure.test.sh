@@ -45,6 +45,10 @@ expect_reject "+= 1 counter" bash -c "printf 'fn tick(n: &mut u32) {\n    *n += 
 
 # Legal variants must still pass.
 clean_tree
+# SwiftPM dependency checkouts are generated third-party sources.
+checkout="$scratch/tree/flightdeck/swift/FlightDeckKit/.build/checkouts/pkg"
+mkdir -p "$checkout"
+touch "$checkout/lib.rs"
 printf 'fn decl();\nfn one() { }\n' >> "$src/model.rs"
 mkdir -p "$src/model" && printf 'fn t() {\n    let mut n = 0;\n    n += 1;\n}\n' > "$src/model/tests.rs"
 rm -f "$src"/*.tmp

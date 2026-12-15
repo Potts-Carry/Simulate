@@ -121,15 +121,29 @@ not change the waves.
    shadow map with the direct view. The water shader projects the wave
    reflection ray into that texture. Compact views, dry ground and
    out-of-frame reflections skip this draw.
-6. The volume pass marches intervals containing decks, sheared cells or
-   the eyewall. It rejects empty intervals, including rays through the clear
-   eye. Coarse samples skip erosion and locate cloud boundaries. The march
-   steps back to resolve the illuminated surface with full detail. Only the
-   detailed samples contribute extinction. Each eye tracks cloud depth
-   and motion independently. Camera jumps, quality changes, time reversal
-   and abrupt weather changes invalidate history. Lightning
-   follows cloud extinction and is added after reprojection to avoid trails.
-7. The post pass composites clouds against scene depth and applies light
+6. The volume pass intersects the ray with decks, sheared cells, the
+   eyewall and the shallow clouds inside the eye. A grazing ray can miss
+   a bright cloud edge at the midpoint of a long step. A wider occupancy
+   test triggers shorter steps there. Only the sampled condensate
+   contributes to opacity. The renderer shades its optical centroid.
+   During 16 consecutive checkerboard frames, each pixel gets eight
+   direct samples, one in each eighth of the step. This keeps a bright
+   rim from favouring the same pixels on every pass.
+   When a view has one stratiform or cumuliform deck and no storm cells
+   or cyclone, the GPU uses the same shader compiled for that type. This saves
+   work on each view and shadow ray while retaining the sample count,
+   thin cirrus and both intersections with the deck. The renderer picks
+   the pipeline from the current packed weather for each camera, so a
+   new cell or a second deck takes effect on its first frame.
+7. Reprojection follows cloud motion and camera rotation. A bounded cubic
+   filter preserves detail on moving edges. It falls back to bilinear
+   filtering near foreground occluders. When a nearby wisp clears, a
+   distant cloud can have almost no apparent motion. Translation limits
+   how long the old wisp persists, even on a straight approach. Pure
+   camera rotation leaves this limit inactive. Camera jumps, quality changes, time reversal and
+   abrupt weather changes invalidate history. Lightning follows cloud
+   extinction and is added after reprojection to avoid trails.
+8. The post pass composites clouds against scene depth and applies light
    shafts, bloom and exposure. Precipitation and windshield optics remain
    separate so they can respond to cockpit equipment. Views without the
    HDR atmosphere keep the standalone weather shader.
@@ -168,8 +182,30 @@ estimates and cannot be used to measure depth or determine ground contact.
 The briefing and METAR sample the whole column, including cells and the
 eyewall. The water uses column cover even when the aircraft is above the
 cloud tops. In-cloud haze and aircraft lighting depend on observer height.
-A cloud sample below a ridge cannot cast a shadow on it. Only horizontally
-extensive decks enter the deck list, keeping the hurricane eye open.
+A cloud sample below a ridge cannot cast a shadow on it.
+
+A stable deck has a broad condensation boundary and a gently rolling
+top. Inside it, visibility can resemble dense fog, as in the
+[WMO observations of stratocumulus from aircraft](https://cloudatlas.wmo.int/en/stratocumulus-stratiformis-occur-sheet-layer-detached-elements.html).
+[Growing cumulus](https://cloudatlas.wmo.int/en/definition-cumulus-cu.html)
+has distinct lobes and shaded folds. The renderer filters detail
+when the sampling footprint widens and when a wisp comes within 115 m
+of the camera. For fair-weather cumulus the GPU test uses mean opacity
+over the sky as a proxy for cover, giving each solid angle the same
+weight. A vertical view from above sees more gaps between the columns.
+
+A cyclone carries its own shallow cloud field. Its `eye_cloud_cover` sets
+the central column cover from 0 to 1. When the field is omitted, the eye
+stays clear of this low layer. The hurricane preset uses 0.58 and the
+`hurricane-eye` showcase uses 0.75. The simulated layer spans 450–1,850 m
+MSL and fades between 0.48 and 0.78 times the radius of maximum winds.
+The weather model and renderer use the same taper. The layer moves with
+the storm, leaves the sky open above the inversion and occupies no
+regional deck slot. The sloping wall and upper ice outflow remain
+visible above it. The extent of the ice shield varies with the moisture
+in the feeder bands. The low layer is a simplified representation of
+the variable clouds observed in
+[airborne lidar surveys of tropical cyclone eyes](https://agupubs.onlinelibrary.wiley.com/doi/full/10.1029/2024GL108515).
 
 ### Rendering checks
 
@@ -190,6 +226,24 @@ The `observed` scene uses a fixed rainy METAR through the same acceptance path.
 ./scripts/verify-flight-weather.sh sources observed,synthetic,live
 ./scripts/verify-flight-weather.sh drape lagoon,beach 180 terrain
 SIMULATE_VERIFY_SEQUENCE=150 ./scripts/verify-flight-weather.sh flyby tide,lagoon-pass,cloud-flight,eye 180
+```
+
+Use the same resolution, quality, warmup and sequence length on both
+sides of a visual comparison. The free camera follows a fixed track at
+30 Hz. Check `eye-rim` for motion with a stationary camera and
+`eye-tour` for the changing light on the wall during a pan. To isolate
+sampling noise at a problem frame, set `SIMULATE_VERIFY_HOLD_AT` to its
+zero-based index. The camera and weather freeze there for 64 frames.
+
+```sh
+SIMULATE_VERIFY_SIZE=1920x1080 SIMULATE_VERIFY_SEQUENCE=300 \
+  ./scripts/verify-flight-weather.sh transits cloud-pass,sunset-pass,eye-tour,eye-rim 48
+SIMULATE_VERIFY_SIZE=1920x1080 SIMULATE_VERIFY_SEQUENCE=300 SIMULATE_VERIFY_HOLD_AT=17 \
+  ./scripts/verify-flight-weather.sh edge cloud-pass 36
+SIMULATE_VERIFY_SIZE=960x540 SIMULATE_VERIFY_SEQUENCE=64 \
+  ./scripts/verify-flight-weather.sh steady cloud-hold 36
+SIMULATE_VERIFY_SIZE=960x540 SIMULATE_VERIFY_SEQUENCE=31 \
+  ./scripts/verify-flight-weather.sh yaw cloud-turn 36
 ```
 
 The audit flags a view that still has pending imagery or only a global

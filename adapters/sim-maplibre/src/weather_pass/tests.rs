@@ -41,6 +41,23 @@ fn weather_shaders_validate_across_all_depth_and_target_variants() -> Result<(),
 }
 
 #[test]
+fn light_beam_fades_in_surface_fog_and_stops_at_opaque_cloud()
+-> Result<(), Box<dyn std::error::Error>> {
+    let shader = world_shader_source(wgpu::TextureFormat::Rgba8UnormSrgb, WorldDepthMode::None);
+    crate::tests::shader_math::check_complete(
+        &shader,
+        r"
+        let near = light_transmittance(1.0, 25.0, 400.0);
+        if (near < 0.77 || near > 0.79) { return 0u; }
+        if (abs(light_transmittance(1.0, 400.0, 400.0) - 0.02) > 1e-5) { return 1u; }
+        if (light_transmittance(0.0, 25.0, 400.0) != 0.0) { return 2u; }
+        if (abs(light_transmittance(0.5, 25.0, 400.0) - 0.5 * near) > 1e-6) { return 3u; }
+        if (light_transmittance(16.0, 25.0, 400.0) != near) { return 4u; }
+        ",
+    )
+}
+
+#[test]
 fn weather_uniform_packs_exact_aligned_bytes_and_clear_bypasses() {
     assert!(WeatherRenderFrame::CLEAR.is_clear());
     let mut active = WeatherRenderFrame::CLEAR;
@@ -50,6 +67,7 @@ fn weather_uniform_packs_exact_aligned_bytes_and_clear_bypasses() {
         top_m: 2_800.0,
         coverage: 0.75,
         density_kg_m3: 0.000_5,
+        extinction_per_m: 0.071,
         kind: 1,
         phase_offset_m: [120.0, -40.0],
     };
@@ -80,6 +98,8 @@ fn weather_uniform_packs_exact_aligned_bytes_and_clear_bypasses() {
     // layer 0 base_m starts after 64 + 48 = 112 floats:
     assert_eq!(read_f32(112), 1_200.0);
     assert_eq!(read_f32(113), 2_800.0);
+    assert_eq!(read_f32(119), 0.071); // peak extinction after the advection offset
+    assert_eq!(read_f32(127), 0.0); // unused layer
 }
 
 #[test]

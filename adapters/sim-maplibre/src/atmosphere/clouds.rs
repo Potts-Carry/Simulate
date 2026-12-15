@@ -14,14 +14,12 @@ use maplibre::{
 
 use super::{
     VOLUMETRIC_CLOUDS_PASS,
+    field::MarchMode,
     gpu::{AtmosphereGpu, AtmosphereState, SlotAtmosphereTargets, UNIFORM_BYTES},
     sky_pass::{SkyPassState, build_fullscreen_pipe},
 };
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
-mod tests;
-
-pub(super) const CLOUDS_RAYMARCH_SHADER: &str = concat!(
+const CLOUDS_RAYMARCH_SHADER: &str = concat!(
     include_str!("uniform.wgsl"),
     include_str!("clouds_sampling.wgsl"),
     include_str!("clouds_raymarch.wgsl"),
@@ -33,16 +31,25 @@ const CLOUDS_TEMPORAL_SHADER: &str = concat!(
     include_str!("clouds_temporal.wgsl")
 );
 
-#[test]
-fn march_and_history_shaders_validate_without_a_display() -> Result<(), String> {
-    crate::tests::validate_shader(CLOUDS_RAYMARCH_SHADER)?;
-    crate::tests::validate_shader(CLOUDS_TEMPORAL_SHADER)?;
-    Ok(())
+// Compile this switch as a WGSL constant, like the tone mapper. The
+// Metal backend can reject pipeline overrides during constant folding.
+pub(super) fn march_shader(mode: MarchMode) -> String {
+    let kind = match mode {
+        MarchMode::General => -1,
+        MarchMode::Stratiform => 0,
+        MarchMode::Cumuliform => 1,
+    };
+    format!("const SINGLE_KIND: f32 = {kind}.0;\n{CLOUDS_RAYMARCH_SHADER}")
 }
+
+#[cfg(test)]
+mod tests;
 
 pub(crate) struct CloudsPipelines {
     march_layout: wgpu::BindGroupLayout,
     march_pipe: wgpu::RenderPipeline,
+    stratus_pipe: wgpu::RenderPipeline,
+    cumulus_pipe: wgpu::RenderPipeline,
     temporal_layout: wgpu::BindGroupLayout,
     temporal_pipe: wgpu::RenderPipeline,
 }
@@ -69,21 +76,28 @@ impl CloudsPipelines {
             bind_group_layouts: &[Some(&march_layout)],
             immediate_size: 0,
         });
-        let march_mod = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("atmo clouds march"),
-            source: wgpu::ShaderSource::Wgsl(CLOUDS_RAYMARCH_SHADER.into()),
-        });
-        let march_pipe = super::sky_pass::build_fullscreen_targets(
-            device,
-            "atmo clouds march",
-            &march_pipe_layout,
-            &march_mod,
-            [
-                wgpu::TextureFormat::Rgba16Float,
-                super::gpu::CLOUD_DEPTH_FLASH_FORMAT,
-            ],
-            1,
-        );
+        // Build all variants up front with the same attachments and bindings.
+        // A live weather change only switches pipelines on the next draw.
+        let march = |label: &str, mode| {
+            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some(label),
+                source: wgpu::ShaderSource::Wgsl(march_shader(mode).into()),
+            });
+            super::sky_pass::build_fullscreen_targets(
+                device,
+                label,
+                &march_pipe_layout,
+                &module,
+                [
+                    wgpu::TextureFormat::Rgba16Float,
+                    super::gpu::CLOUD_DEPTH_FLASH_FORMAT,
+                ],
+                1,
+            )
+        };
+        let march_pipe = march("atmo clouds march", MarchMode::General);
+        let stratus_pipe = march("atmo stratiform deck", MarchMode::Stratiform);
+        let cumulus_pipe = march("atmo cumuliform deck", MarchMode::Cumuliform);
 
         let temporal_layout = temporal_bind_group_layout(device);
         let temporal_pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -106,6 +120,8 @@ impl CloudsPipelines {
         Self {
             march_layout,
             march_pipe,
+            stratus_pipe,
+            cumulus_pipe,
             temporal_layout,
             temporal_pipe,
         }
@@ -198,7 +214,11 @@ fn encode_clouds_passes(
     run_cloud_pass(
         encoder,
         "atmo_clouds_march",
-        &pipes.march_pipe,
+        match target.march_mode() {
+            MarchMode::General => &pipes.march_pipe,
+            MarchMode::Stratiform => &pipes.stratus_pipe,
+            MarchMode::Cumuliform => &pipes.cumulus_pipe,
+        },
         march_bg,
         [&target.clouds_raw_view, &target.cloud_depth_flash_view],
     );

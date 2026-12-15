@@ -90,14 +90,14 @@ impl Node for WeatherWorldPassNode {
         };
         // The OTW graph already integrated the full field in HDR. Sensor views
         // have no atmospheric target and still need the standalone world shader.
-        let has_atmosphere = world
+        let atmosphere = world
             .resources
             .get::<crate::atmosphere::gpu::AtmosphereState>()
             .and_then(|state| state.gpu.as_ref())
             .and_then(|atmo| atmo.slots.get(&slot))
-            .is_some_and(|target| target.active && target.atmosphere_enabled);
+            .filter(|target| target.active && target.atmosphere_enabled);
         let has_lights = slot_gpu.runway_light_count > 0;
-        if has_atmosphere && !has_lights {
+        if atmosphere.is_some() && !has_lights {
             return;
         }
         let depth = matching_depth_bind(render_context.device, state, gpu, slot_gpu);
@@ -109,7 +109,7 @@ impl Node for WeatherWorldPassNode {
             None => (&gpu.world_no_depth, &gpu.dummy_depth_bind),
         };
         let encoder = &mut render_context.command_encoder;
-        if !has_atmosphere {
+        if atmosphere.is_none() {
             let mut pass = begin_resolved_pass(encoder, WEATHER_WORLD_PASS, render_target);
             pass.set_bind_group(0, &slot_gpu.common_bind_group, &[]);
             pass.set_bind_group(1, depth_bg, &[]);
@@ -118,7 +118,21 @@ impl Node for WeatherWorldPassNode {
             pass.draw(0..3, 0..1);
         }
         if has_lights {
-            draw_lights(encoder, render_target, gpu, slot_gpu, depth.as_deref());
+            let visibility = atmosphere
+                .and_then(|target| {
+                    target.light_visibility(|view| {
+                        gpu.bind_transmittance(render_context.device, view)
+                    })
+                })
+                .unwrap_or(&gpu.clear_transmittance);
+            draw_lights(
+                encoder,
+                render_target,
+                gpu,
+                slot_gpu,
+                depth.as_deref(),
+                visibility,
+            );
         }
     }
 }
@@ -130,6 +144,7 @@ pub(super) fn draw_lights(
     gpu: &WeatherPassGpu,
     slot: &SlotWeatherGpu,
     binding: Option<&CachedDepthBind>,
+    transmittance: &wgpu::BindGroup,
 ) {
     let (pipeline, depth) = match binding {
         Some(db) if db.mode == WorldDepthMode::MultiSample => {
@@ -185,7 +200,7 @@ pub(super) fn draw_lights(
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &slot.common_bind_group, &[]);
         pass.set_bind_group(1, depth, &[]);
-        pass.set_bind_group(2, &gpu.cloud_noise.bind_group, &[]);
+        pass.set_bind_group(2, transmittance, &[]);
         pass.set_vertex_buffer(0, slot.light_instance_buf.slice(..));
         pass.draw(0..6, 0..slot.runway_light_count);
     }

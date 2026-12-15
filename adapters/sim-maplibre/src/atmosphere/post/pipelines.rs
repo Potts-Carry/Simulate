@@ -332,6 +332,39 @@ fn combine_validates_for_both_surface_encodings() -> Result<(), String> {
 }
 
 #[test]
+fn hidden_horizon_cannot_split_opaque_clouds() -> Result<(), Box<dyn std::error::Error>> {
+    crate::tests::shader_math::check(
+        POST_COMBINE_SHADER,
+        r"
+        let shadow = vec4<f32>(0.2, 0.2, 0.2, 0.0);
+        let sunlit = vec4<f32>(0.8, 0.8, 0.8, 0.0);
+        // The lower two taps acquire ground depth as a tile arrives.
+        var sky: CloudFootprint;
+        var horizon: CloudFootprint;
+        for (var i = 0; i < 2; i++) {
+            add_cloud_tap(&sky, sunlit, 0.25, 0.0);
+            add_cloud_tap(&sky, shadow, 0.25, 0.0);
+            add_cloud_tap(&horizon, sunlit, 0.25, 0.0);
+            add_cloud_tap(&horizon, shadow, 0.25, 1.0);
+        }
+        let reference = resolve_cloud_taps(sky);
+        if (abs(reference.r - 0.5) > 1e-5) { return 0u; }
+        if (any(abs(resolve_cloud_taps(horizon) - reference) > vec4<f32>(1e-5))) { return 1u; }
+        // A narrow foreground occluder has unit transmittance even
+        // with a tiny bilinear contribution. Reject it across the edge.
+        var wing: CloudFootprint;
+        add_cloud_tap(&wing, vec4<f32>(0.0, 0.0, 0.0, 1.0), 0.01, 1.0);
+        add_cloud_tap(&wing, sunlit, 0.99, 0.0);
+        if (any(abs(resolve_cloud_taps(wing) - sunlit) > vec4<f32>(1e-5))) { return 2u; }
+        var mist: CloudFootprint;
+        add_cloud_tap(&mist, sunlit, 0.5, 0.0);
+        add_cloud_tap(&mist, vec4<f32>(shadow.rgb, 0.09), 0.5, 1.0);
+        if (abs(resolve_cloud_taps(mist).r - 0.65) > 1e-5) { return 3u; }
+        ",
+    )
+}
+
+#[test]
 fn bloom_uses_only_the_source_and_sampler() -> Result<(), String> {
     let (shader, _) = crate::tests::validate_shader(BLOOM_SHADER)?;
     assert_eq!(

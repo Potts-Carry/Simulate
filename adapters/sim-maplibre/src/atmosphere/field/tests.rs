@@ -1,0 +1,260 @@
+use super::*;
+
+fn test_frame() -> Result<SlotAtmosphereFrame, crate::MapAdapterError> {
+    let stamp = crate::conformal_stamp_from_pose(
+        sim_core::SimInstant::START,
+        &sim_core::CameraPoseEcef {
+            position_ecef: DVec3::X * 6_380_000.0,
+            orientation: glam::DQuat::IDENTITY,
+        },
+        crate::symmetric_frustum(1.0, 1280, 720, 0.1, 100_000.0)?,
+        0.0,
+    )?;
+    Ok(SlotAtmosphereFrame {
+        stamp,
+        size_px: [1280, 720],
+        sun_enu: DVec3::Z,
+        moon_enu: None,
+        daylight: 1.0,
+        sun_visible_fraction: 1.0,
+        elapsed_s: 0.0,
+        weather: crate::AtmosphereWeatherParams {
+            cloud_cover: 0.5,
+            ..Default::default()
+        },
+        flight: Default::default(),
+        atmosphere_enabled: true,
+        prev_clip_from_curr_enu: crate::clip_from_anchor_enu(&stamp),
+        reset_history: true,
+    })
+}
+
+#[test]
+fn peak_extinction_has_finite_limits() {
+    assert_eq!(peak_extinction(0.20), 0.10);
+    for missing in [0.0, -0.1, f32::NAN, f32::INFINITY] {
+        assert_eq!(peak_extinction(missing), 0.025);
+    }
+}
+
+#[test]
+fn packed_extinction_follows_valid_liquid_layers() -> Result<(), crate::MapAdapterError> {
+    let mut frame = test_frame()?;
+    let mut field = CloudFieldGpu::default();
+    assert_eq!(field.pack_layers(&frame), 1);
+    assert_eq!(field.extinction, [0.025, 0.0, 0.0, 0.0]);
+    let layer = |kind, base_m, extinction_per_m| sim_render::CloudLayerRender {
+        base_m,
+        top_m: base_m + 800.0,
+        coverage: 0.7,
+        extinction_per_m,
+        kind,
+        ..Default::default()
+    };
+    frame.flight.cloud_count = 4;
+    frame.flight.clouds = [
+        layer(1, f32::NAN, 0.004),
+        layer(0, 500.0, 0.05),
+        layer(2, 2_000.0, 0.075),
+        layer(3, 9_100.0, 0.000_08),
+    ];
+    let mut field = CloudFieldGpu::default();
+    assert_eq!(field.pack_layers(&frame), 2);
+    let [low, high, a, b] = field.extinction;
+    assert!((low - 0.05).abs() < 1e-6 && (high - 0.075).abs() < 1e-6);
+    assert_eq!((a, b), (0.0, 0.0));
+    assert_eq!(field.state, [0.0, 0.0, 9_100.0, 9_900.0]);
+    Ok(())
+}
+
+#[test]
+fn shallow_eye_layer_is_independent_of_deck_slots_and_invalidates_history()
+-> Result<(), crate::MapAdapterError> {
+    let mut frame = test_frame()?;
+    frame.weather.cloud_cover = 0.0;
+    frame.flight.hurricane.active = true;
+    frame.flight.hurricane.eyewall_radius_m = 20_000.0;
+    frame.flight.hurricane.eye_cloud = Some(sim_render::CloudLayerRender {
+        coverage: 0.68,
+        base_m: 450.0,
+        top_m: 1_850.0,
+        extinction_per_m: 0.052,
+        ..Default::default()
+    });
+    let mut field = CloudFieldGpu::default();
+    assert_eq!(field.pack_layers(&frame), 0);
+    assert_eq!(field.pack_storms(&frame), 0);
+    assert_eq!(field.eye_cloud, [0.68, 450.0, 1_850.0, 0.052]);
+    let clear = History {
+        sun: DVec3::Z,
+        ..History::default()
+    };
+    let cloudy = History {
+        eye_cloud: field.eye_cloud,
+        ..clear
+    };
+    assert!(cloudy.compatible(&cloudy));
+    assert!(!cloudy.compatible(&clear));
+    assert!(!clear.compatible(&cloudy));
+    Ok(())
+}
+
+#[test]
+fn cloud_history_rejects_large_changes_in_condensate() {
+    let original = History {
+        sun: DVec3::Z,
+        decks: [
+            [0.4, 900.0, 1500.0, 0.0],
+            [0.7, 2000.0, 3500.0, 1.0],
+            [0.0; 4],
+            [0.0; 4],
+        ],
+        extinction: [0.05, 0.07, 0.0, 0.0],
+        ..History::default()
+    };
+    let mut next = original;
+    next.extinction = [0.051, 0.068, 0.0, 0.0];
+    assert!(next.compatible(&original));
+    next.extinction = [0.051, 0.030, 0.0, 0.0];
+    assert!(!next.compatible(&original));
+}
+
+#[test]
+fn forming_front_preserves_the_history_of_existing_decks() {
+    let cu = [0.35, 1350.0, 2450.0, 1.0];
+    let clear = [0.0; 4];
+    let existing = History {
+        sun: DVec3::Z,
+        decks: [cu, clear, clear, clear],
+        extinction: [0.076, 0.0, 0.0, 0.0],
+        ..History::default()
+    };
+    let mut front = History {
+        decks: [[0.001, 1100.0, 3600.0, 0.0], cu, clear, clear],
+        extinction: [0.0001, 0.076, 0.0, 0.0],
+        ..existing
+    };
+    assert!(existing.compatible(&front) && front.compatible(&existing));
+    front.decks = [[0.15, 1100.0, 3600.0, 0.0], cu, clear, clear];
+    assert!(!existing.compatible(&front) && !front.compatible(&existing));
+    front.decks = [[0.001, 1100.0, 3600.0, 0.0], clear, clear, clear];
+    assert!(!front.compatible(&existing));
+}
+
+#[test]
+fn brief_window_interruption_requires_a_full_cloud_and_reflection_refresh()
+-> Result<(), crate::MapAdapterError> {
+    let mut frame = test_frame()?;
+    let mut history = None;
+    for (reset, age) in [(true, 0), (false, 1), (false, 2), (true, 0), (false, 1)] {
+        frame.elapsed_s += 0.016;
+        frame.reset_history = reset;
+        let (clouds, can_reflect) = CloudFieldGpu::prepare(&frame, &mut history, [853, 480]);
+        assert_eq!(can_reflect, age != 0);
+        assert_eq!(clouds.sampling, [853, 480, age, u32::from(age != 0)]);
+    }
+    // Repeating the jitter sequence must not reset temporal blending.
+    if let Some(last) = &mut history {
+        last.history_frames = 4095;
+    }
+    let (clouds, can_reflect) = CloudFieldGpu::prepare(&frame, &mut history, [853, 480]);
+    let [_, _, _, phase] = clouds.origin;
+    assert_eq!(phase, 0.0);
+    assert_eq!(clouds.sampling, [853, 480, 4096, 1]);
+    assert!(can_reflect);
+    Ok(())
+}
+
+#[test]
+fn reject_teleports_wind_reversals_and_changed_cloud_layers() {
+    let original = History {
+        eye: DVec3::X * 6_373_500.0,
+        sun: DVec3::Z,
+        centers: [DVec3::X * 6_371_000.0, DVec3::ZERO, DVec3::ZERO],
+        wind: Vec2::Y * 7.0,
+        ..History::default()
+    };
+    let mut next = History {
+        elapsed_s: 0.1,
+        eye: original.eye + DVec3::Z * 32.0,
+        ..original
+    };
+    assert!(next.compatible(&original));
+    next.elapsed_s = -1.0;
+    assert!(!next.compatible(&original));
+    next.elapsed_s = 0.2;
+    next.centers = [DVec3::Y * 6_371_000.0, DVec3::ZERO, DVec3::ZERO];
+    assert!(!next.compatible(&original));
+    next.centers = original.centers;
+    next.wind = -original.wind;
+    assert!(!next.compatible(&original));
+    next.wind = original.wind;
+    next.cirrus = 0.8;
+    assert!(!next.compatible(&original));
+}
+
+#[test]
+fn single_deck_follows_current_volumes_at_weather_transitions() -> Result<(), crate::MapAdapterError>
+{
+    let mut frame = test_frame()?;
+    frame.reset_history = false;
+    let mut history = None;
+    let mut selection = |frame: &SlotAtmosphereFrame| {
+        CloudFieldGpu::prepare(frame, &mut history, [640, 360]);
+        history.map(|current| current.march_mode)
+    };
+    // Legacy weather fills one deck. A cirrus veil has its own integrator.
+    assert_eq!(selection(&frame), Some(MarchMode::Cumuliform));
+    frame.weather.cloud_cover = 0.0;
+    frame.weather.cirrus_cover = 0.4;
+    assert_eq!(selection(&frame), Some(MarchMode::General));
+    let layer = |kind, coverage| sim_render::CloudLayerRender {
+        coverage,
+        kind,
+        base_m: 900.0,
+        top_m: 2_400.0,
+        ..Default::default()
+    };
+    frame.flight.clouds = [layer(3, 0.4), layer(0, 0.0), layer(1, 0.6), layer(0, 0.8)];
+    frame.flight.cloud_count = 3;
+    assert_eq!(selection(&frame), Some(MarchMode::Cumuliform));
+    frame.flight.cloud_count = 4;
+    assert_eq!(selection(&frame), Some(MarchMode::General));
+    frame.flight.cloud_count = 3;
+    frame.flight.hurricane.active = true;
+    assert_eq!(selection(&frame), Some(MarchMode::General));
+    frame.flight.hurricane.active = false;
+    frame.flight.storm_count = 1;
+    assert_eq!(selection(&frame), Some(MarchMode::General));
+    frame.flight.storm_count = 0;
+    assert_eq!(selection(&frame), Some(MarchMode::Cumuliform));
+    frame.flight.clouds = [layer(0, 0.7); 4];
+    frame.flight.cloud_count = 1;
+    assert_eq!(selection(&frame), Some(MarchMode::Stratiform));
+    frame.flight.clouds = [layer(2, 0.7); 4];
+    assert_eq!(selection(&frame), Some(MarchMode::General));
+    frame.atmosphere_enabled = false;
+    assert_eq!(selection(&frame), None);
+    Ok(())
+}
+
+#[test]
+fn changing_quality_restarts_accumulation_even_when_cloud_dimensions_match() {
+    let size = [1920, 1080];
+    let high = History {
+        sun: DVec3::Z,
+        quality: AtmosphereQuality::High,
+        ..History::default()
+    };
+    let compact = History {
+        quality: AtmosphereQuality::Compact,
+        ..high
+    };
+    assert_eq!(
+        cloud_resolution(size, high.quality),
+        cloud_resolution(size, compact.quality)
+    );
+    assert!(high.compatible(&high));
+    assert!(!compact.compatible(&high));
+    assert!(!high.compatible(&compact));
+}

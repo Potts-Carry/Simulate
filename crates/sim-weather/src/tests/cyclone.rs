@@ -13,6 +13,7 @@ fn test_cyclone(northern: bool) -> TropicalCyclone {
         pressure_drop_pa: 5_800.0,
         peak_wind_m_s: 52.0,
         holland_b: 1.65,
+        eye_cloud_cover: 0.0,
         northern_hemisphere: northern,
     }
 }
@@ -90,6 +91,60 @@ fn eyewall_shower_stops_at_the_reported_top_while_wind_continues() -> Result<(),
         assert_eq!(clear.precip_kind, PrecipitationKind::None);
         assert_eq!(clear.turbulence_edr, 0.0);
         assert!(clear.wind_ned_m_s.length() > 0.0);
+    }
+    Ok(())
+}
+
+#[test]
+fn legacy_cyclone_json_keeps_a_clear_eye() -> Result<(), Box<dyn std::error::Error>> {
+    let mut old = serde_json::to_value(test_cyclone(true))?;
+    old.as_object_mut()
+        .ok_or("expected cyclone object")?
+        .remove("eye_cloud_cover");
+    let tc: TropicalCyclone = serde_json::from_value(old)?;
+    assert!(tc.eye_cloud().is_none());
+    let [lat, lon] = tc.eye_lat_lon;
+    let eye = Geodetic::from_degrees(lat, lon, 1_000.0);
+    let utc = UtcTime::from_unix_seconds(0.0);
+    let feature = WeatherPhenomenon::TropicalCyclone(tc);
+    assert_eq!(feature.cloud_layers(&eye, utc).count(), 0);
+    Ok(())
+}
+
+#[test]
+fn shallow_eye_cumulus_moves_with_the_storm_and_fades_under_the_wall() -> Result<(), &'static str> {
+    let mut tc = test_cyclone(true);
+    tc.eye_cloud_cover = 0.75;
+    tc.motion_ned_m_s = [0.0, 10.0, 0.0];
+    let utc = UtcTime::from_unix_seconds(2_200.0);
+    let [lat, lon] = tc.eye_lat_lon;
+    let radius_deg = tc.radius_max_wind_m / 111_320.0;
+    let moved_lon = lon + radius_deg / lat.to_radians().cos() - 360.0;
+    let position = |x: f64| Geodetic::from_degrees(lat + x * radius_deg, moved_lon, 1_000.0);
+    let feature = WeatherPhenomenon::TropicalCyclone(tc);
+    let eye = position(0.0);
+    let low = feature.cloud_layer(&eye, utc).ok_or("missing eye cloud")?;
+    assert_eq!(feature.cloud_layers(&eye, utc).count(), 1);
+    assert_eq!(low.layer.coverage, 0.75);
+    assert_eq!(low.layer.kind, sim_atmosphere::CloudKind::Cumuliform);
+    assert!(low.layer.base_m < 1_000.0 && low.layer.top_m < 2_000.0);
+    assert_eq!((low.precipitation_shaft, low.ice_fraction), (0.0, 0.0));
+    let air = evaluate_phenomena(std::slice::from_ref(&feature), &eye, utc, 290.0);
+    assert_eq!(air.precip_kind, PrecipitationKind::None);
+    assert_eq!(air.precip_rate_mm_h, 0.0);
+    let edge = position(0.63);
+    let mut overlap = feature.cloud_layers(&edge, utc);
+    let shelf = overlap.next().ok_or("missing shallow transition")?;
+    let wall = overlap.next().ok_or("missing wall transition")?;
+    assert!((shelf.layer.coverage - 0.375).abs() < 1e-5);
+    assert_eq!(shelf.layer.top_m, low.layer.top_m);
+    assert_eq!(wall.layer.top_m, TropicalCyclone::TOP_M);
+    assert!(overlap.next().is_none());
+    for pos in [position(1.0), Geodetic::from_degrees(lat, lon, 1_000.0)] {
+        let mut layers = feature.cloud_layers(&pos, utc);
+        let deep = layers.next().ok_or("missing moving eyewall")?;
+        assert_eq!(deep.layer.top_m, TropicalCyclone::TOP_M);
+        assert!(layers.next().is_none());
     }
     Ok(())
 }

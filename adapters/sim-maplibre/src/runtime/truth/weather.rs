@@ -120,6 +120,18 @@ impl TruthSceneMap {
                 }
             }
         }
+        // With HDR clouds, the light pass samples the actual column. Only
+        // attenuate the remaining beam by surface haze, even when the local
+        // weather sample places the aircraft inside a broken layer. Leave
+        // automatic light selection and the sensor's standalone pass alone.
+        let sigma = self.atmosphere_weather.fog_extinction_per_m;
+        if !light_instances.instances.is_empty()
+            && self.atmosphere_enabled
+            && slot != self.sensor_slot
+            && sigma > 0.0
+        {
+            weather.visibility_m = 3.912 / sigma;
+        }
         WeatherSlotFrame::build(
             stamp,
             sun_enu,

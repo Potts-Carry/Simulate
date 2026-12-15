@@ -140,9 +140,15 @@ fn aerial_transmittance(dist_m: f32, rd: vec3<f32>, h_obs_m: f32, world_enu: vec
         smoothstep(0.08, 0.65, u_atmo.weather_params.w),
         smoothstep(0.75, 0.95, u_atmo.cloud_params.x) * 0.78,
     );
+    // Integrate the clipped column across a shallow fog bank. Skyward
+    // rays and mountain slopes above the lid should be in clear air.
+    let lid = u_atmo.cloud_params.z * 0.001;
+    let edge = 0.03;
+    let fog_depth = clamp((lid + edge - min(h0, h1)) / (abs(h1 - h0) + 2.0 * edge), 0.0, 1.0);
+    let bank = fog_bank(u_atmo.cloud_params, u_atmo.weather_params);
     // Visibility already includes the background molecular and aerosol losses.
     var precip_ext_km = max(base_fog_km - (RAYLEIGH_SCATTER_KM.g + mie_ext), 0.0)
-        * mix(valley_prof, col_prof, rain_mode);
+        * mix(mix(valley_prof, col_prof, rain_mode), fog_depth, bank);
 
     let precip = clamp(u_atmo.weather_params.w, 0.0, 1.0);
     if (precip > 0.04) {

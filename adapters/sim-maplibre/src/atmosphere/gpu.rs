@@ -12,7 +12,7 @@ use maplibre::{
     render::{Renderer, eye_covering::CurrentViewSlot},
 };
 
-use super::field::{CloudFieldGpu, History};
+use super::field::{CloudFieldGpu, History, MarchMode};
 use super::{
     AtmosphereQuality, AtmosphereWeatherParams, RegionalWeatherMap, SharedAtmosphereSlots,
     SharedRegionalWeather, SlotAtmosphereFrame, luts::AtmosphereLuts,
@@ -20,7 +20,7 @@ use super::{
 };
 use crate::clip_from_anchor_enu;
 
-pub(crate) const UNIFORM_BYTES: usize = 640;
+pub(crate) const UNIFORM_BYTES: usize = 672;
 const BLOOM_LEVELS: usize = 5;
 /// Cloud depth in kilometres and short-lived emission, one half float each.
 pub(super) const CLOUD_DEPTH_FLASH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
@@ -98,6 +98,11 @@ impl Drop for SlotAtmosphereTargets {
 impl SlotAtmosphereTargets {
     pub(super) fn has_clouds(&self) -> bool {
         self.history.is_some()
+    }
+
+    pub(super) fn march_mode(&self) -> MarchMode {
+        self.history
+            .map_or(MarchMode::General, |current| current.march_mode)
     }
 
     fn new(device: &wgpu::Device, size_px: [u32; 2], cloud_px: [u32; 2]) -> Self {

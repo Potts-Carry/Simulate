@@ -125,6 +125,11 @@ fn fs_world(v_in: WorldVertexOut) -> @location(0) vec4<f32> {
 // Instanced Physical 3D Runway, Approach, REIL, RCLL, TDZL & VGSI Lights
 // -----------------------------------------------------------------------------
 
+// Drawn after the HDR atmosphere. Alpha holds the transmittance to the
+// first opaque surface. Slots without a cloud pass bind a clear column.
+@group(0) @binding(1) var light_sampler: sampler;
+@group(2) @binding(3) var light_clouds: texture_2d<f32>;
+
 struct LightInstanceIn {
     @location(0) pos_radius: vec4<f32>,      // camera-relative ENU and lens radius (m)
     @location(1) color_intensity: vec4<f32>, // linear RGB and optical intensity
@@ -194,11 +199,11 @@ fn vs_lights(@builtin(vertex_index) vid: u32, inst: LightInstanceIn) -> LightVer
     let night = wu.windshield_flags.w;
     let visibility = max(wu.fog_color_ext.w, 50.0);
     let immersion = clamp(wu.precip_params.z, 0.0, 1.0);
-    let tau = dist * (2.0 / visibility + 0.0035 * immersion);
+    let tau = dist * (3.912 / visibility);
     let fog = (1.0 - exp(-tau)) * max(immersion, 1.0 - smoothstep(1500.0, 16000.0, visibility));
     let extent = core_px + 2.5 + night * (1.0 + hot) + 8.0 * fog;
     let range_scale = dist / 4000.0;
-    let energy = intensity * pattern.z * exp(-tau) * inverseSqrt(1.0 + range_scale * range_scale);
+    let energy = intensity * pattern.z * inverseSqrt(1.0 + range_scale * range_scale);
 
     // Rasterize in a small linear attachment. The centre and all depth lookups
     // stay in full viewport coordinates, even with an asymmetric projection.
@@ -264,6 +269,14 @@ fn light_radiance(uv: vec2<f32>, color: vec3<f32>, optics: vec4<f32>) -> vec3<f3
     return optics.z * window * (lens * core + color * (corona + glare));
 }
 
+// Foreground holes carry an out-of-range history tag. The full
+// resolution depth test has already established line of sight.
+// Surface haze attenuates the remaining beam once, without a halo floor.
+fn light_transmittance(column: f32, distance_m: f32, visibility_m: f32) -> f32 {
+    let sigma = 3.912 / max(visibility_m, 65.0);
+    return min(1.0, column) * exp(-distance_m * sigma);
+}
+
 @fragment
 fn fs_lights(v_in: LightVertexOut) -> @location(0) vec4<f32> {
     if (v_in.optics.z <= 0.0 || dot(v_in.uv, v_in.uv) >= 1.0) {
@@ -278,6 +291,11 @@ fn fs_lights(v_in: LightVertexOut) -> @location(0) vec4<f32> {
         if (foreground <= 0.0) { discard; }
         visibility = min(center, foreground);
     }
+    // Follow the physical emitter, even when a PAPI cue is widened or
+    // the halo crosses into a clear neighbouring column.
+    let uv = v_in.center_px.xy / max(wu.viewport_meta.zw, vec2<f32>(1.0));
+    let column = textureSampleLevel(light_clouds, light_sampler, uv, 0.0).a;
+    let trans = light_transmittance(column, v_in.lamp.w, wu.fog_color_ext.w);
     let light = light_radiance(v_in.uv, v_in.color, v_in.optics);
-    return vec4<f32>(light * visibility, 0.0);
+    return vec4<f32>(light * visibility * trans, 0.0);
 }
