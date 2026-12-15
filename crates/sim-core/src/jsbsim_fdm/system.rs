@@ -172,8 +172,8 @@ impl SystemControls {
             oil_shutter_norm: self.oil_shutter_norm.map(lever),
             wheel_brake_norm: lever(self.wheel_brake_norm),
             canopy: CanopyOpening {
-                hatch: 0.0,
-                side_windows: [0.0; 2],
+                hatch: lever(self.canopy.hatch),
+                side_windows: self.canopy.side_windows.map(lever),
             },
             ..self
         }

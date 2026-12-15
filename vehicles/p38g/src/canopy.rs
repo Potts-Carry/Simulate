@@ -142,6 +142,7 @@ fn auxiliary_sight() -> [P38MeshPrim; 2] {
 /// The rear-view mirror's fairing on the hatch, as the general arrangement draws it: a
 /// wedge rising aft from the canopy top to a square back, where the mirror faces the pilot.
 fn mirror_fairing() -> P38MeshPrim {
+    let hinge = canopy_point(fs_to_y(HATCH_AFT_FRAME_FS_IN), 0.0);
     let (fwd, aft) = (
         fs_to_y(MIRROR_FAIRING_FS_IN.0),
         fs_to_y(MIRROR_FAIRING_FS_IN.1),
@@ -157,6 +158,9 @@ fn mirror_fairing() -> P38MeshPrim {
             Vec3::new(0.7 * half, y, top),
             on_canopy(y, half),
         ]
+        .into_iter()
+        .map(|point| point - hinge)
+        .collect()
     };
     let nose = canopy_point(fwd, 0.0).z + 0.004;
     let mut mesh = MeshBuilder::new();
@@ -165,22 +169,25 @@ fn mirror_fairing() -> P38MeshPrim {
         true,
         Inside::Axis,
     );
-    fixed(
+    let mut fairing = part(
         "/P38g/Canopy/MirrorFairing",
         P38PartRole::CabinExterior,
         GUNMETAL,
+        DMat4::from_translation(hinge.as_dvec3()),
         mesh,
-    )
+    );
+    fairing.custom_hinge_axis = Some(DVec3::X);
+    fairing.control_joints = pane_joint("Hatch").into_iter().collect();
+    fairing
 }
 
 /// Arc angle of the hatch's side rails, where the top hatch meets the wind-down side
 /// windows. The drawing does not show the rail; assumed.
 pub(crate) const HATCH_RAIL_A: f32 = 1.0;
 
-/// How far the hatch swings up on its aft hinge when fully open, rad. Assumed:
-/// no source found gives the angle, and the cockpit photographs that show it
-/// raised are not yet measured.
-const HATCH_OPEN_RAD: f32 = 1.05;
+/// The raised roof in the Goxhill side view of 41-7631 stands approximately
+/// upright. The F is a proxy for the G here. The exact stop angle is uncertain.
+const HATCH_OPEN_RAD: f32 = std::f32::consts::FRAC_PI_2;
 
 /// One pane of the glazing: the stations and arc angles it spans, the arc steps it is
 /// lofted with, and the point its prim is authored about.

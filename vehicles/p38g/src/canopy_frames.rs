@@ -38,7 +38,7 @@ fn glazing_point(y: f32, a: f32) -> Vec3 {
 fn polyline(mesh: &mut MeshBuilder, points: &[Vec3]) {
     for pair in points.windows(2) {
         if let [a, b] = pair {
-            mesh.tube(*a, *b, MEMBER_R, MEMBER_R, 6);
+            mesh.tube(*a, *b, MEMBER_R, MEMBER_R, 14);
         }
     }
 }
@@ -116,6 +116,7 @@ pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
             frames,
         ),
         hatch,
+        bow_hardware(windscreen_top, hatch_aft),
     ];
 
     // Steel retainer around the internal armoured glass, matching its quad corners.
@@ -133,4 +134,37 @@ pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
         armor,
     ));
     prims
+}
+
+/// The fixed windscreen bow has a row of bright screw heads and a grab handle
+/// either side of the crown in the wing photographs. The spacing is estimated.
+fn bow_hardware(front: f32, aft: f32) -> P38MeshPrim {
+    let mut mesh = MeshBuilder::new();
+    for side in [-1.0, 1.0] {
+        for i in 0..=12 {
+            let angle = side * (0.12 + 1.42 * i as f32 / 12.0);
+            let head = glazing_point(front, angle) - Vec3::Y * MEMBER_R;
+            mesh.ellipsoid(head, Vec3::new(0.0035, 0.0018, 0.0035), 10, 6);
+        }
+        let handle: Vec<_> = (0..=12)
+            .map(|i| {
+                let t = i as f32 / 12.0;
+                let point = glazing_point(front, side * (0.80 + 0.40 * t));
+                let inset = (t.min(1.0 - t) * 7.0).min(1.0);
+                point + Vec3::new(-side * 0.042, 0.012, -0.018) * inset
+            })
+            .collect();
+        crate::cockpit_controls::polyline(&mut mesh, &handle, 0.006, 10);
+        for i in 0..=14 {
+            let y = front + (aft - front) * i as f32 / 14.0;
+            let head = glazing_point(y, side * FRAC_PI_2) + Vec3::Z * MEMBER_R;
+            mesh.ellipsoid(head, Vec3::new(0.0035, 0.0035, 0.0018), 10, 6);
+        }
+    }
+    fixed(
+        "/P38g/Canopy/BowHardware",
+        P38PartRole::CabinInterior,
+        crate::mesh::mat([0.37, 0.36, 0.31], 0.73, 0.39),
+        mesh,
+    )
 }

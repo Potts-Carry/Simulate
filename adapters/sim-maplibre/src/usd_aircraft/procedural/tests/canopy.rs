@@ -45,6 +45,8 @@ fn p38g_canopy_hatch_swings_up_and_side_windows_wind_down() {
         frame_raised.z > frame_shut.z + 0.4,
         "{frame_shut:?} -> {frame_raised:?}"
     );
+    let (mirror, lifted) = moved("/P38g/Canopy/MirrorFairing", DVec3::Y);
+    assert!(lifted.z > mirror.z + 0.4 && lifted.y < mirror.y - 0.4);
     let sill = f64::from(sim_p38g::canopy_sill_z(shut.y as f32));
     let (top, wound) = moved("/P38g/Canopy/Glazing/SideWindowLeft", DVec3::Z);
     assert!(

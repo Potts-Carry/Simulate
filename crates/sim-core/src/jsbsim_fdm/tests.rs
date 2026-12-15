@@ -285,6 +285,10 @@ fn levers_are_limited_to_their_travel_and_nan_is_the_lower_stop() {
         prop_pitch_norm: 2.0,
         flaps_norm: -1.0,
         wheel_brake_norm: 0.5,
+        canopy: crate::CanopyOpening {
+            hatch: 0.75,
+            side_windows: [1.1, f64::NAN],
+        },
         ..SystemControls::running_defaults()
     });
     let controls = block.system_controls();
@@ -292,6 +296,8 @@ fn levers_are_limited_to_their_travel_and_nan_is_the_lower_stop() {
     assert_eq!(controls.prop_pitch_norm, 1.0);
     assert_eq!(controls.flaps_norm, 0.0);
     assert_eq!(controls.wheel_brake_norm, 0.5);
+    assert_eq!(controls.canopy.hatch, 0.75);
+    assert_eq!(controls.canopy.side_windows, [1.0, 0.0]);
 }
 
 #[test]
