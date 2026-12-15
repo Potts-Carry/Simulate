@@ -36,29 +36,33 @@ choice made where the sources are silent.
 | Manifold pressure L/R | 10-50 inHg, 3-1/8 in | D-9 class | seen |
 | Tachometer L/R | 0-3,500 rpm, 3-1/8 in | electric | seen |
 | Engine gage unit L/R | oil 0-100 C, oil 0-200 psi, fuel 0-25 psi | - | seen on the G-13 board |
-| Coolant temperature L/R | 60-150 C | - | holes seen; dials refitted |
+| Coolant temperature L/R | 40-160 C | - | refitted fan scales, endpoints estimated |
 | Fuel quantity FRONT, REAR | L and R pointers, US gal | - | seen; numerals unreadable |
 | Suction | 0-10 inHg | F-4 class | seen |
 | Hydraulic pressure (two) | 0-2,000 psi | - | seen; dials refitted |
 
 ## Choices where the sources are silent
 
-- The engine gage units' sub-dial layout and arc directions are drawn here;
-  only their ranges are sourced. The case is 76 mm in a 3-1/8 in hole.
-- Fuel FRONT reads 0-90 gal and REAR 0-60 gal, the capacities of the main
-  and reserve tanks in the P-38G flight model.
-- The coolant gauges sweep 270 degrees and carry no arcs: no limits for the
-  G's V-1710-51/-55 were found. The only marking on the panel is a red line
-  at 3,000 rpm on the tachometers, inferred from the engine family.
+- Projecting 27.5 to 31.2 mm radii onto the rectified tachometers gives
+  about 7.8 degrees per 100 rpm. The common scale spans 272.5 degrees,
+  centred at 1,750 rpm. On the manifold gauges the minor ticks are about
+  four degrees apart. The red line at 3,000 rpm is inferred.
+- The engine units have an upper temperature arc above two smaller pressure
+  arcs. Both pressure hands point down in Z-4986. The fuel scale rises
+  counterclockwise. Pivots, endpoints and colour are estimates. The replacement
+  coolant scales inform the face shape, without inferring engine limits.
+- FRONT and REAR use the model's 90 and 60 gal capacities. Separate left
+  and right fan scales and the US gallon legend are visible. Endpoints,
+  intermediate values and linear spacing are estimates. The right scale
+  and its hand run counterclockwise from the lower stop.
 - Case centres share a projective rectification of the 2068 × 1394 board
   photograph. The large four-hole patterns set the scale using the
   [standard 2.475 in screw pitch](https://www.dynoncertified.com/downloads/documentation/general/EFIS-D10A_Installation_Maintenance_Manual_Rev_D.pdf#page=20).
   Applying this mounting standard to the G is an assumption.
   The smaller hole spacing is fitted separately. The gyro, compass and
   clock positions rely on visible rims where the hardware hides the mounts.
-- Faces are printed 0.86 of the case diameter.
-- Paint is luminous radium, drawn green-white; the G-13's aged refitted
-  dials read orange.
+- Explicit face diameters take precedence over the default 0.86 case ratio.
+  The daylight paint is warm ivory. The night mask retains luminous marks.
 - Lettering: the 1940-43 Kollsman/Pioneer condensed style with the flagged
   one on the airspeed indicator, altimeter and rate of climb; the regular
   MS33558 forms elsewhere. Which G instruments Kollsman made is not
@@ -71,7 +75,11 @@ choice made where the sources are silent.
   and rotation senses. The other direct faces are representative. The SLOW/FAST
   dial is read as a synchroscope and the small top-right dial as a clock;
   neither identification is verified.
-- `fixed-faces.json` describes fixed ink on the five cases without a
+- In `artwork.json`, each profile maps slots to their scale rings in pointer
+  order. Numerals use radius and height. Each graduation run gives inner
+  and outer ring fractions, then stroke width in face radii. The heading
+  windows use the corresponding case geometry. Invalid profiles fail to load.
+- The fixed drawings describe ink on the five cases without a
   simulated input. Traces use radii from the face centre, right and down,
   with arcs clockwise from twelve. The fan scales, crossed scales, plane
   outline and visible letters are estimated from 43-2285. The cylinder

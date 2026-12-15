@@ -1,0 +1,176 @@
+//! Optional instrument-pack artwork shared by the state and graphics
+//! adapters. A counter-rotating scale must reverse both its engraved marks
+//! and the dial pose without reversing a fuel sender's response.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use indicate_instrument_analog::{FailurePose, SpecError};
+use indicate_instrument_scene::Rgba8;
+use serde::Deserialize;
+use thiserror::Error;
+
+use super::source::{Law, LawKind};
+use super::{DialSource, FixedFace, PanelDials};
+
+mod heading;
+
+/// Artwork carried alongside an instrument pack's mechanism document.
+#[derive(Default, Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PanelArtwork {
+    /// Stationary ink where the aircraft publishes no indication.
+    #[serde(default)]
+    pub fixed: BTreeMap<String, FixedFace>,
+    #[serde(default)]
+    profiles: Vec<Profile>,
+}
+
+/// Why a set of markings cannot be used on the specified instruments.
+#[derive(Debug, Error)]
+pub enum ArtworkError {
+    /// A malformed artwork document.
+    #[error("invalid instrument artwork")]
+    Document(#[from] serde_json::Error),
+    /// The profile names a missing, repeated or incompatible slot.
+    #[error("instrument artwork does not match slot {0}")]
+    Slot(String),
+    /// The decorated instrument failed the dial geometry checks.
+    #[error("invalid decorated dial in slot {slot}")]
+    Spec {
+        /// Instrument layout slot.
+        slot: String,
+        /// Indicate's reason.
+        #[source]
+        source: SpecError,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Profile {
+    slots: Vec<String>,
+    #[serde(default)]
+    rings: Vec<Graduation>,
+    #[serde(default)]
+    daylight: Option<[u8; 3]>,
+    #[serde(default)]
+    window: Option<heading::Window>,
+    #[serde(default)]
+    flag_at: Option<[f32; 2]>,
+    #[serde(default)]
+    hub_radius: Option<f32>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Graduation {
+    numerals: [f32; 2],
+    ticks: Vec<[f32; 3]>,
+    #[serde(default)]
+    counterclockwise: bool,
+}
+
+impl Profile {
+    fn apply(&self, dial: &mut DialSource) -> Option<()> {
+        if let Some(window) = self.window {
+            dial.builtin = Some(window.dial(dial.builtin?)?);
+            dial.off_flag = dial.builtin?.off_flag;
+        }
+        if let Some(at @ [x, y]) = self.flag_at {
+            let flag = dial.off_flag.as_mut()?;
+            if dial.builtin.is_some()
+                || (x.abs() + flag.size * 1.625).hypot(y.abs() + flag.size * 0.8) >= 1.
+            {
+                return None;
+            }
+            flag.at = at;
+        }
+        if let Some(radius) = self.hub_radius {
+            if dial.pointers.is_empty() || !(0.0 < radius && radius <= 0.25) {
+                return None;
+            }
+            for hand in &mut dial.pointers {
+                hand.style.hub_radius = radius;
+            }
+        }
+        if self.rings.len() != dial.rings.len() {
+            return None;
+        }
+        for (i, (ring, print)) in dial.rings.iter_mut().zip(&self.rings).enumerate() {
+            if print.counterclockwise {
+                let hand = dial.pointers.get_mut(i)?;
+                if ring.law != hand.law {
+                    return None;
+                }
+                reverse_sweep(&mut ring.law)?;
+                hand.law = ring.law.clone();
+                if let FailurePose::Park { angle_deg } = &mut hand.on_failure {
+                    *angle_deg = 2. * ring.law.reference_deg - *angle_deg;
+                }
+            }
+            [ring.numeral_radius, ring.numeral_size] = print.numerals;
+            if print.ticks.len() != ring.ticks.len() {
+                return None;
+            }
+            for (run, &[inside, outside, width]) in ring.ticks.iter_mut().zip(&print.ticks) {
+                if !(0. <= inside && inside < outside && outside <= 1. && width > 0. && width < 0.2)
+                {
+                    return None;
+                }
+                run.inner = inside;
+                run.outer = outside;
+                run.width = width;
+            }
+        }
+        if let Some([r, g, b]) = self.daylight {
+            for paint in dial
+                .rings
+                .iter_mut()
+                .map(|a| &mut a.paint)
+                .chain(dial.legends.iter_mut().map(|a| &mut a.paint))
+                .chain(dial.pointers.iter_mut().map(|a| &mut a.style.paint))
+            {
+                paint.day = Rgba8::rgb(r, g, b);
+            }
+        }
+        Some(())
+    }
+}
+
+fn reverse_sweep(law: &mut Law) -> Option<()> {
+    let LawKind::Points(points) = &mut law.kind else {
+        return None;
+    };
+    for point in points {
+        point.angle_deg = -point.angle_deg;
+    }
+    Some(())
+}
+
+impl PanelDials {
+    /// Applies each profile to exactly its own slots. The caller receives
+    /// the complete decorated set only if all markings and laws agree.
+    pub fn printed(mut self, artwork: &PanelArtwork) -> Result<Self, ArtworkError> {
+        let mut seen = BTreeSet::new();
+        for profile in &artwork.profiles {
+            for name in &profile.slots {
+                let bad = || ArtworkError::Slot(name.clone());
+                if !seen.insert(name) || artwork.fixed.contains_key(name) {
+                    return Err(bad());
+                }
+                let dial = &mut self
+                    .slots
+                    .iter_mut()
+                    .find(|slot| slot.name == *name)
+                    .ok_or_else(bad)?
+                    .dial;
+                profile.apply(dial).ok_or_else(bad)?;
+                dial.check().map_err(|source| ArtworkError::Spec {
+                    slot: name.clone(),
+                    source,
+                })?;
+            }
+        }
+        Ok(self)
+    }
+}

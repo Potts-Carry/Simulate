@@ -68,6 +68,42 @@ impl Solid {
         }
     }
 
+    // A blackened ferrule around each arbor. The rolled shoulder and a
+    // recessed centre separate the fixed cap from the hand's painted tail.
+    pub(super) fn ferrule(&mut self, r: f32, front: f32, segments: u32) {
+        let bevel = (r * 0.185).min(0.00025);
+        let profile = [
+            (r, 0.),
+            (r, front + bevel),
+            (r - bevel, front),
+            (0.52 * r, front),
+            (0.425 * r, front + 0.6 * bevel),
+            (0.26 * r, front + 0.6 * bevel),
+            (0.215 * r, front),
+        ];
+        let ray = |i: u32| {
+            let (sn, cs) =
+                (std::f32::consts::TAU * (i % segments) as f32 / segments as f32).sin_cos();
+            Vec3::new(sn, 0., cs)
+        };
+        for i in 0..segments {
+            let a = ray(i);
+            let b = ray(i + 1);
+            for section in profile.windows(2) {
+                let &[(ra, ya), (rb, yb)] = section else {
+                    continue;
+                };
+                let side = (a + b).normalize_or_zero() * (ya - yb) + Vec3::Y * (rb - ra);
+                let pa = Vec3::Y * ya;
+                let pb = Vec3::Y * yb;
+                self.quad([pa + a * ra, pa + b * ra, pb + b * rb, pb + a * rb], side);
+            }
+            let c = Vec3::Y * front;
+            self.triangle([c, c + a * r * 0.215, c + b * r * 0.215], Vec3::NEG_Y);
+            self.triangle([Vec3::ZERO, b * r, a * r], Vec3::Y);
+        }
+    }
+
     /// A round cap of `radius` between `y = back` and `y = front`.
     pub(super) fn cap(&mut self, radius: f32, back: f32, front: f32, segments: u32) {
         let rim: Vec<Vec2> = (0..segments)

@@ -24,12 +24,20 @@ const PSI_TO_PA: f64 = 6_894.757;
 const US_GALLON_M3: f64 = 0.003_785_411_784;
 
 fn dials(pack: &[u8]) -> PanelDials {
+    let fighter = pack == FIGHTER;
     let pack = InstrumentPackDocument::parse(pack).unwrap();
     let (dials, refused) = PanelDials::from_pack(
         &pack,
         &["front_left", "front_right", "rear_left", "rear_right"],
     );
     assert!(refused.is_empty(), "{refused:?}");
+    if fighter {
+        let artwork = serde_json::from_slice(include_bytes!(
+            "../../../../instruments/usaaf-1943-fighter/artwork.json"
+        ))
+        .unwrap();
+        return dials.printed(&artwork).unwrap();
+    }
     dials
 }
 
@@ -169,6 +177,32 @@ fn an_engine_gage_unit_reads_three_engine_lanes_each_on_its_own_sub_dial() {
 }
 
 #[test]
+fn the_engine_pressures_start_together_and_climb_on_opposite_arcs() {
+    let panel = dials(FIGHTER);
+    let unit = &slot(&panel, "engine_gage_left").dial;
+    for fraction in [0., 0.25, 0.75, 1.] {
+        let shown = GaugeIndications {
+            engines: vec![EngineGauges {
+                oil_temperature_k: Some(293.15),
+                oil_pressure_pa: Some(fraction * 200. * PSI_TO_PA),
+                fuel_pressure_pa: Some(fraction * 25. * PSI_TO_PA),
+                ..EngineGauges::default()
+            }],
+            ..GaugeIndications::default()
+        };
+        let pose = unit.pose(&values(unit, &shown));
+        assert!(!pose.flag);
+        for (i, sign) in [(1, 1.), (2, -1.)] {
+            let theta = std::f64::consts::PI * (1. + fraction * sign);
+            let err = pose.pointers[i].angle_rad as f64 - theta;
+            assert!(err.cos() > 0.99999, "{fraction} in subdial {i}: {err} rad");
+        }
+    }
+    let tach = &slot(&panel, "engine_rpm_left").dial;
+    assert!((tach.pointers[0].style.hub_radius - 0.125).abs() < 1e-6);
+}
+
+#[test]
 fn a_dual_fuel_gauge_reads_its_two_tanks() {
     let dials = dials(FIGHTER);
     let fuel = &slot(&dials, "fuel_front").dial;
@@ -182,15 +216,28 @@ fn a_dual_fuel_gauge_reads_its_two_tanks() {
         ..GaugeIndications::default()
     };
     let pose = fuel.pose(&values(fuel, &shown));
-    let [left, right, ..] = pose.pointers.map(|p| p.angle_rad.to_degrees());
-    // Full is 240 degrees past the -120 degree reference, half 120 degrees.
+    let [left, right, ..] = pose.pointers.map(|p| wrapped_deg(p.angle_rad));
+    // The two scales on the same face rise towards twelve on opposite sides.
     assert!(
-        (left - 120.0).abs() < 0.2 && right.abs() < 0.2,
+        (left - 338.).abs() < 0.2 && (right - 96.5).abs() < 0.2,
         "{left} {right}"
     );
     // The rear gauge's tanks report nothing, so its pointers park.
     let rear = &slot(&dials, "fuel_rear").dial;
     assert!(rear.pose(&values(rear, &shown)).flag);
+}
+
+#[test]
+fn decoration_rejects_unknown_cases_and_different_ring_counts() {
+    let panel = dials(SIX_PACK);
+    for slot in ["missing", "top_left"] {
+        let artwork: super::PanelArtwork = serde_json::from_value(serde_json::json!({
+            "profiles":[{"slots":[slot],"rings":[]}]
+        }))
+        .unwrap();
+        assert!(matches!(panel.clone().printed(&artwork),
+            Err(super::ArtworkError::Slot(s)) if s==slot));
+    }
 }
 
 #[test]

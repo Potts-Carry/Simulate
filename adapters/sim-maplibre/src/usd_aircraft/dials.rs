@@ -110,7 +110,7 @@ pub(super) fn attach_pack(
     parts: &mut Vec<UsdMeshPart>,
     pack: &sim_pack::InstrumentPackDocument,
     plates: Vec<(String, String)>,
-    fixed: std::collections::BTreeMap<String, sim_indicate::FixedFace>,
+    artwork: sim_indicate::PanelArtwork,
     mounts: &[Mount],
 ) -> Option<DisplayAtlas> {
     if !parts.iter().any(|part| {
@@ -125,6 +125,10 @@ pub(super) fn attach_pack(
     for err in refused {
         warn!(error = %err, "instrument has no dial");
     }
+    let dials = dials
+        .printed(&artwork)
+        .map_err(|err| warn!(error=%err, "instrument artwork"))
+        .ok()?;
     let typefaces = sim_pack::resolve_typefaces(pack).unwrap_or_else(|err| {
         warn!(error = %err, "dials fall back to the reference face");
         Vec::new()
@@ -152,7 +156,7 @@ pub(super) fn attach_pack(
         &Placards {
             plates,
             slot,
-            fixed,
+            fixed: artwork.fixed,
         },
         mounts,
     )
@@ -364,7 +368,7 @@ fn pointer_part(
     }
 }
 
-/// One needle part per pointer of `slot`'s dial, and a hub cap over them.
+/// One needle per hand and one cap per distinct spindle, including sub-dials.
 fn needle_parts(face: &UsdMeshPart, slot: &SlotDial) -> Vec<UsdMeshPart> {
     let Some((centre, radius_m)) = face_geometry(face) else {
         return Vec::new();
@@ -382,28 +386,35 @@ fn needle_parts(face: &UsdMeshPart, slot: &SlotDial) -> Vec<UsdMeshPart> {
         face.rest_to_aircraft * DMat4::from_translation(at.as_dvec3())
     };
     let mut out = Vec::new();
-    let (mut top_mm, mut hub_mm, mut hub_pivot) = (0.0_f32, 0.0_f32, [0.0; 2]);
+    let mut hubs: Vec<([f32; 2], f32, f32)> = Vec::new();
     for (hand, pointer) in build.pointers.iter().enumerate() {
         let Some(pointer) = pointer else {
             continue;
         };
         let rest = place(pointer.pivot_mm, pointer.stack_height_mm);
         out.push(pointer_part(face, slot, hand, pointer, rest, m));
-        top_mm = top_mm.max(pointer.stack_height_mm + NEEDLE_THICKNESS_MM);
-        if pointer.hub_radius_mm > hub_mm {
-            (hub_mm, hub_pivot) = (pointer.hub_radius_mm, pointer.pivot_mm);
+        let top = pointer.stack_height_mm + NEEDLE_THICKNESS_MM;
+        if let Some((_, radius, height)) = hubs.iter_mut().find(|(p, _, _)| *p == pointer.pivot_mm)
+        {
+            *radius = radius.max(pointer.hub_radius_mm);
+            *height = height.max(top);
+        } else {
+            hubs.push((pointer.pivot_mm, pointer.hub_radius_mm, top));
         }
     }
-    if hub_mm > 0.0 {
+    for (i, (hub_pivot, hub_mm, top_mm)) in hubs.into_iter().enumerate() {
+        if hub_mm <= 0. {
+            continue;
+        }
         let mut solid = Solid::default();
-        solid.cap(
-            hub_mm * m,
-            0.0,
-            -(top_mm + HUB_CLEARANCE_MM) * m,
-            HUB_SEGMENTS,
-        );
+        solid.ferrule(hub_mm * m, -(top_mm + HUB_CLEARANCE_MM) * m, HUB_SEGMENTS);
+        let name = if i == 0 {
+            "Hub".to_owned()
+        } else {
+            format!("Hub{i}")
+        };
         out.push(UsdMeshPart {
-            prim_path: format!("{}/Hub", face.prim_path),
+            prim_path: format!("{}/{name}", face.prim_path),
             role: PartRole::CabinInterior,
             material: HUB,
             double_sided: false,

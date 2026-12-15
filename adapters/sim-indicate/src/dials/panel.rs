@@ -21,7 +21,7 @@ pub struct SlotDial {
 /// Every layout slot of a pack that makes a dial.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PanelDials {
-    slots: Vec<SlotDial>,
+    pub(super) slots: Vec<SlotDial>,
     lettering: PanelLettering,
 }
 

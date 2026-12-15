@@ -24,8 +24,8 @@ const USAAF_1943_FIGHTER_MANIFEST: &[u8] =
     include_bytes!("../../../instruments/usaaf-1943-fighter/syspack.json");
 const USAAF_1943_FIGHTER_INSTRUMENTS: &[u8] =
     include_bytes!("../../../instruments/usaaf-1943-fighter/instruments.json");
-const USAAF_1943_FIGHTER_FIXED: &[u8] =
-    include_bytes!("../../../instruments/usaaf-1943-fighter/fixed-faces.json");
+const USAAF_1943_FIGHTER_ARTWORK: &[u8] =
+    include_bytes!("../../../instruments/usaaf-1943-fighter/artwork.json");
 const USAAF_1943_FIGHTER_PROVENANCE: &[u8] =
     include_bytes!("../../../instruments/usaaf-1943-fighter/PROVENANCE.md");
 
@@ -44,7 +44,7 @@ pub fn builtin_instrument_pack_source(id: &str) -> Option<MemoryPackageSource> {
             USAAF_1943_FIGHTER_MANIFEST,
             &[
                 (syspack::INSTRUMENTS_ASSET, USAAF_1943_FIGHTER_INSTRUMENTS),
-                ("fixed-faces.json", USAAF_1943_FIGHTER_FIXED),
+                ("artwork.json", USAAF_1943_FIGHTER_ARTWORK),
                 ("PROVENANCE.md", USAAF_1943_FIGHTER_PROVENANCE),
             ],
         )),

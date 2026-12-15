@@ -22,6 +22,7 @@ const SUCTION: usize = 7;
 const GAGE_LEFT: usize = 10;
 const COOLANT_LEFT: usize = 12;
 const FUEL_FRONT: usize = 14;
+const FUEL_REAR: usize = 15;
 const GYRO_HORIZON: usize = 16;
 const DIRECTIONAL_GYRO: usize = 17;
 const TURN_AND_BANK: usize = 18;
@@ -31,7 +32,7 @@ const CLOCK: usize = 21;
 
 fn p38_gauges() -> PanelGauges {
     let pkg = builtin_p38g_package().unwrap();
-    PanelGauges::for_pack(pkg.instrument_pack())
+    PanelGauges::for_pack(pkg.instrument_pack(), pkg.instrument_artwork()).unwrap()
 }
 
 fn engine(inhg: f64, rpm: f64, oil_c: f64, oil_psi: f64) -> EngineInputs {
@@ -93,11 +94,11 @@ fn every_p38_gauge_reads_its_own_source_on_its_dial_scale() {
         (angle_deg(n, RATE_OF_CLIMB) + 90.0).abs() < 1.0,
         "level flight ROC"
     );
-    // 10-50 inHg over 320 degrees from -160; 0-3,500 rpm over 290 from -150.
+    // 10-50 inHg over 320 degrees from -160; the opposed tachometer endpoints span 272.5 degrees.
     let mp = |inhg: f64| (inhg - 10.0) / 40.0 * 320.0 - 160.0;
     assert!((angle_deg(n, MP_LEFT) - mp(40.0)).abs() < 0.5);
     assert!((angle_deg(n, MP_RIGHT) - mp(30.0)).abs() < 0.5);
-    let rpm = |rpm: f64| rpm / 3_500.0 * 290.0 - 150.0;
+    let rpm = |rpm: f64| rpm / 3_500.0 * 272.5 - 136.25;
     assert!((angle_deg(n, RPM_LEFT) - rpm(3_000.0)).abs() < 0.5);
     assert!((angle_deg(n, RPM_RIGHT) - rpm(1_750.0)).abs() < 0.5);
 }
@@ -111,13 +112,33 @@ fn the_engine_gage_unit_and_fuel_gauges_read_every_pointer() {
     assert!(hand_deg(n, GAGE_LEFT, 0).abs() < 0.5);
     assert!((hand_deg(n, GAGE_LEFT, 1) + 90.0).abs() < 0.5);
     // The fuel pressure the aircraft does not publish rests at its stop.
-    assert!((hand_deg(n, GAGE_LEFT, 2) - 20.0).abs() < 0.5);
-    // Front tanks: 90 of 90 gal and 45 of 90, 240 degrees from -120.
-    assert!((hand_deg(n, FUEL_FRONT, 0) - 120.0).abs() < 0.5);
-    assert!(hand_deg(n, FUEL_FRONT, 1).abs() < 0.5);
+    assert!((hand_deg(n, GAGE_LEFT, 2).abs() - 180.).abs() < 0.5);
+    // Front tanks: 90 of 90 gal and 45 of 90, on opposite arcs.
+    assert!((hand_deg(n, FUEL_FRONT, 0) + 22.0).abs() < 0.5);
+    assert!((hand_deg(n, FUEL_FRONT, 1) - 96.5).abs() < 0.5);
     // Coolant temperature and suction are not published either.
-    assert!((angle_deg(n, COOLANT_LEFT) + 135.0).abs() < 0.5);
+    assert!((angle_deg(n, COOLANT_LEFT) + 67.0).abs() < 0.5);
     assert!((angle_deg(n, SUCTION) + 150.0).abs() < 0.5);
+}
+
+#[test]
+fn matching_quantities_read_on_opposite_halves_of_both_fuel_faces() {
+    let mut gauges = p38_gauges();
+    for (fraction, front, rear) in [(0., 171., 171.), (0.5, 96.5, 101.5), (1., 22., 32.)] {
+        let mut flight = cruise();
+        for (tank, gallons) in flight.fuel_tanks_m3.iter_mut().zip([90., 90., 60., 60.]) {
+            *tank = Some(gallons * fraction * US_GALLON_M3);
+        }
+        gauges.settle(&flight);
+        let n = gauges.needles();
+        for (slot, reading) in [(FUEL_FRONT, front), (FUEL_REAR, rear)] {
+            let [left, right] = [0, 1].map(|hand| hand_deg(n, slot, hand));
+            assert!(
+                (left + reading).abs() < 0.5 && (right - reading).abs() < 0.5,
+                "slot {slot}, fraction {fraction}, hands {left}, {right}"
+            );
+        }
+    }
 }
 
 /// A needle is a damped second-order system: it lags a step input and settles.
@@ -130,13 +151,13 @@ fn a_tachometer_needle_follows_a_step_with_its_pack_dynamics() {
     inputs.engines[0].rpm = 3_000.0;
     gauges.step(1.0 / 60.0, &inputs);
     let early = angle_deg(gauges.needles(), RPM_LEFT);
-    assert!(early > -150.0 && early < -50.0, "first step {early}");
+    assert!(early > -136.25 && early < -50.0, "first step {early}");
     for _ in 0..600 {
         gauges.step(1.0 / 60.0, &inputs);
     }
     let settled = angle_deg(gauges.needles(), RPM_LEFT);
     assert!(
-        (settled - (3_000.0 / 3_500.0 * 290.0 - 150.0)).abs() < 0.5,
+        (settled - (3_000.0 / 3_500.0 * 272.5 - 136.25)).abs() < 0.5,
         "settled {settled}"
     );
 }

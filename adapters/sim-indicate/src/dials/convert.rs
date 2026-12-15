@@ -5,7 +5,6 @@
 //! own scale, sub-dial and lane.
 
 mod hand;
-mod heading;
 
 use indicate_instrument_analog::{
     AnalogDialSpec, DialChannel, DialInput, DialUnit, FailurePose, Paint, WindowSpec,
@@ -111,8 +110,7 @@ impl DialSource {
     /// `system.fuel.<tank>` source finds its lane.
     pub fn from_instrument(spec: &InstrumentSpec, tanks: &[&str]) -> Result<Self, DialError> {
         let (template, print_template) = house::template(&spec.kind, &spec.source);
-        if let InstrumentKindSpec::Direct { instrument } = spec.kind {
-            let template = heading::in_case(instrument, spec.bezel.diameter_m(), template);
+        if let InstrumentKindSpec::Direct { .. } = spec.kind {
             return Ok(Self::builtin(spec, template));
         }
         let top = spec.dial.as_ref();

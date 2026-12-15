@@ -392,3 +392,61 @@ fn unbound_cases_carry_fixed_ink_without_light_or_live_needles() {
     }
     assert_eq!(names.len(), 5);
 }
+
+#[test]
+fn each_separate_spindle_has_a_cap_proud_of_all_its_own_hands() {
+    let asset = p38();
+    for (slot, expected) in [
+        ("engine_gage_left", 3),
+        ("engine_gage_right", 3),
+        ("flight_altimeter", 1),
+        ("fuel_front", 1),
+        ("fuel_rear", 1),
+    ] {
+        let prefix = format!("/P38g/CockpitInterior/Instruments/{slot}/");
+        let group: Vec<_> = asset
+            .parts()
+            .iter()
+            .filter(|p| p.prim_path.starts_with(&prefix))
+            .collect();
+        let hubs: Vec<_> = group
+            .iter()
+            .filter(|p| p.prim_path.contains("/Hub"))
+            .collect();
+        assert_eq!(hubs.len(), expected, "{slot}");
+        for hub in hubs {
+            let local = hub.rest_to_aircraft.inverse();
+            let height = hub
+                .vertices
+                .iter()
+                .map(|v| -v.position[1])
+                .fold(0., f32::max);
+            let mut stacked = 0_usize;
+            for hand in group
+                .iter()
+                .filter(|p| p.role == PartRole::InstrumentNeedle)
+            {
+                let frame = local * hand.rest_to_aircraft;
+                let pivot = frame.transform_point3(DVec3::ZERO);
+                if pivot.x.hypot(pivot.z) > 1e-6 {
+                    continue;
+                }
+                stacked = stacked.wrapping_add(1);
+                let top = hand
+                    .vertices
+                    .iter()
+                    .map(|v| {
+                        -frame
+                            .transform_point3(DVec3::from(v.position.map(f64::from)))
+                            .y
+                    })
+                    .fold(0.0, f64::max);
+                assert!(
+                    top < f64::from(height) && height < 0.006,
+                    "{slot} {height} vs {top}"
+                );
+            }
+            assert!(stacked > 0, "{slot} orphan cap");
+        }
+    }
+}

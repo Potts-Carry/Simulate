@@ -6,7 +6,7 @@ use super::{AirframeCamera, DVec2, DVec3, project, wing_cameras};
 
 type Edge = [DVec2; 2];
 
-fn outlines(camera: &AirframeCamera, size: [u32; 2], side: f64) -> Vec<Edge> {
+fn outlines(camera: &AirframeCamera, size: [u32; 2], side: f64) -> Result<Vec<Edge>, String> {
     use sim_p38g::{P38MeshPrim, p38g_mesh_prims};
     let structural = |p: &P38MeshPrim| {
         matches!(
@@ -24,9 +24,15 @@ fn outlines(camera: &AirframeCamera, size: [u32; 2], side: f64) -> Vec<Edge> {
                     .transform_point3(DVec3::from(v.position.map(f64::from)))
             })
             .collect();
-        for face in mesh.indices.chunks_exact(3) {
-            let &[a, b, c] = face else { continue };
-            let points = [a, b, c].map(|i| xyz[i as usize]);
+        let (faces, tail) = mesh.indices.as_chunks::<3>();
+        if !tail.is_empty() {
+            return Err(format!("incomplete face in {}", mesh.prim_path));
+        }
+        for face in faces {
+            let [Some(a), Some(b), Some(c)] = face.map(|i| xyz.get(i as usize).copied()) else {
+                return Err(format!("invalid triangle {face:?} in {}", mesh.prim_path));
+            };
+            let points = [a, b, c];
             if side == 0. {
                 if !points.iter().any(|p| p.y > 0.28) || !points.iter().any(|p| p.y < 0.405) {
                     continue;
@@ -42,7 +48,7 @@ fn outlines(camera: &AirframeCamera, size: [u32; 2], side: f64) -> Vec<Edge> {
         }
     }
     assert!(!edges.is_empty());
-    edges
+    Ok(edges)
 }
 
 fn signed_envelope(edges: &[Edge], p: DVec2, n: DVec2) -> f64 {
@@ -59,19 +65,20 @@ fn signed_envelope(edges: &[Edge], p: DVec2, n: DVec2) -> f64 {
     hit
 }
 
-fn observations(path: &str) -> Vec<DVec2> {
+fn observations(path: &str) -> Result<Vec<DVec2>, serde_json::Error> {
     let raw = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../vehicles/p38g/design/cockpit_survey.json"
     ));
-    let source: serde_json::Value = serde_json::from_str(raw).unwrap();
+    let source: serde_json::Value = serde_json::from_str(raw)?;
     let data: Vec<[f64; 2]> =
-        serde_json::from_value(source.pointer(path).unwrap().clone()).unwrap();
-    data.into_iter()
+        serde_json::from_value(source.pointer(path).cloned().unwrap_or_default())?;
+    Ok(data
+        .into_iter()
         .skip(1)
         .step_by(2)
         .map(DVec2::from_array)
-        .collect()
+        .collect())
 }
 
 fn deviations(edges: &[Edge], points: &[DVec2], sign: f64) -> Vec<f64> {
@@ -80,9 +87,9 @@ fn deviations(edges: &[Edge], points: &[DVec2], sign: f64) -> Vec<f64> {
         .iter()
         .enumerate()
         .map(|(i, p)| {
-            let a = points[i.saturating_sub(1)];
-            let b = points[(i + 1).min(points.len() - 1)];
-            let normal = (a - b).perp().normalize() * sign;
+            let a = points.get(i.saturating_sub(1)).unwrap_or(p);
+            let b = points.get(i + 1).unwrap_or(p);
+            let normal = (*a - *b).perp().normalize() * sign;
             signed_envelope(edges, *p, normal)
         })
         .collect()
@@ -95,8 +102,8 @@ fn withheld_bow_samples_register_in_each_board_camera() {
     for ((view, size, camera), limit, max) in
         [(left, 3.6, 7.5), (right, 2.25, 5.25), (front, 1.95, 5.4)]
     {
-        let edges = outlines(&camera, size, 0.);
-        let points = observations(&format!("/{view}/bow"));
+        let edges = outlines(&camera, size, 0.).unwrap();
+        let points = observations(&format!("/{view}/bow")).unwrap();
         let half = f64::from(size[0]) * 0.5;
         let mut sum = 0.;
         for sign in [-1., 1.] {
@@ -118,13 +125,13 @@ fn withheld_bow_samples_register_in_each_board_camera() {
 #[test]
 fn rear_channel_follows_port_edge_and_clears_starboard_belt() {
     let [(_, size, left), (_, opposite, right)] = wing_cameras();
-    let port = outlines(&left, size, -1.);
-    let points = observations("/aft_observations/left");
+    let port = outlines(&left, size, -1.).unwrap();
+    let points = observations("/aft_observations/left").unwrap();
     let gaps = deviations(&port, &points, -1.);
     for d in gaps {
         assert!(d.abs() < 15., "port aft post {d} px")
     }
-    let other = outlines(&right, opposite, 1.);
+    let other = outlines(&right, opposite, 1.).unwrap();
     for y in [662., 710., 756.] {
         let d = signed_envelope(&other, DVec2::new(0., y), DVec2::X);
         assert!(d < 3., "aft post masks {d} px at y={y}");

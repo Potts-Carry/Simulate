@@ -157,9 +157,9 @@ fn p38_dials(parts: &mut Vec<UsdMeshPart>) -> Result<super::dials::DisplayAtlas,
         .instrument_pack()
         .ok_or_else(|| failure("missing instruments".into()))?;
     let drawing = package
-        .asset("fixed-faces.json")
-        .ok_or_else(|| failure("missing fixed artwork".into()))?;
-    let fixed = serde_json::from_slice(drawing).map_err(|e| failure(e.to_string()))?;
+        .asset("artwork.json")
+        .ok_or_else(|| failure("missing instrument artwork".into()))?;
+    let artwork = serde_json::from_slice(drawing).map_err(|e| failure(e.to_string()))?;
     let plates = sim_p38g::p38g_placards()
         .into_iter()
         .map(|p| {
@@ -169,7 +169,7 @@ fn p38_dials(parts: &mut Vec<UsdMeshPart>) -> Result<super::dials::DisplayAtlas,
             )
         })
         .collect();
-    super::dials::attach_pack(parts, pack, plates, fixed, &[])
+    super::dials::attach_pack(parts, pack, plates, artwork, &[])
         .ok_or_else(|| failure("could not assemble display atlas".into()))
 }
 

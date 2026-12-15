@@ -247,7 +247,7 @@ impl Flight {
     fn begin_flight(&mut self) -> Result<(), AppSimError> {
         self.epoch = self.mode.sim_epoch();
         self.sensors = OnboardSensorBus::new(self.sensors.realism());
-        self.gauges = PanelGauges::for_pack(self.instrument_pack());
+        self.gauges = PanelGauges::for_pack(self.instrument_pack(), self.instrument_artwork())?;
         self.history.clear();
         if self.page.is_none()
             && let Some(start) = FlightCheckpoint::capture(&self.mode, &self.sensors)

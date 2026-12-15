@@ -16,6 +16,7 @@ mod house;
 mod indications;
 mod lettering;
 mod panel;
+mod printing;
 mod source;
 mod tape;
 
@@ -27,6 +28,7 @@ pub use engraving::FixedFace;
 pub use indications::{EngineGauges, GaugeIndications, GaugeState};
 pub use lettering::PanelLettering;
 pub use panel::{PanelDials, SlotDial};
+pub use printing::{ArtworkError, PanelArtwork};
 pub use source::{DialSource, Lane, PointerValues};
 pub use tape::{TapeBake, bake_tape_strip};
 

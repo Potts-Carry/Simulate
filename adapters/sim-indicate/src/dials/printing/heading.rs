@@ -6,7 +6,7 @@ use indicate_instrument_analog::{
     AnalogDialSpec, DIRECTIONAL_GYRO, MAGNETIC_COMPASS, Mark, OverlaySpec, Shape, TapeSpec,
     TapeTicks,
 };
-use syspack::DirectInstrument;
+use serde::Deserialize;
 
 type Dial = AnalogDialSpec<'static>;
 
@@ -90,14 +90,18 @@ const COMPASS: Dial = Dial {
     ..MAGNETIC_COMPASS
 };
 
-pub(super) fn in_case(
-    instrument: DirectInstrument,
-    diameter_m: f64,
-    fallback: &'static Dial,
-) -> &'static Dial {
-    match (instrument, (diameter_m * 1e6).round() as u32) {
-        (DirectInstrument::DirectionalGyro, 91_500) => &GYRO,
-        (DirectInstrument::MagneticCompass, 85_000) => &COMPASS,
-        _ => fallback,
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub(super) enum Window {
+    DrumGyro,
+    BoxCompass,
+}
+
+impl Window {
+    pub(super) fn dial(self, template: &'static Dial) -> Option<&'static Dial> {
+        match self {
+            Self::DrumGyro if template.primary == DIRECTIONAL_GYRO.primary => Some(&GYRO),
+            Self::BoxCompass if template.primary == MAGNETIC_COMPASS.primary => Some(&COMPASS),
+            _ => None,
+        }
     }
 }

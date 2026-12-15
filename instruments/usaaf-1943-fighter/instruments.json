@@ -133,9 +133,9 @@
             "text": "AIRSPEED",
             "at": [
               0.0,
-              -0.3
+              -0.178
             ],
-            "size": 0.08
+            "size": 0.096
           },
           {
             "text": "M.P.H.",
@@ -503,7 +503,7 @@
           {
             "from": 10,
             "to": 50,
-            "every": 1
+            "every": 0.5
           },
           {
             "from": 10,
@@ -552,29 +552,37 @@
         ],
         "legends": [
           {
-            "text": "MANIFOLD",
             "at": [
-              0.0,
-              -0.3
+              0,
+              -0.208
             ],
-            "size": 0.09
+            "text": "MANIFOLD",
+            "size": 0.1
           },
           {
-            "text": "IN.HG",
             "at": [
-              0.0,
-              0.3
+              0,
+              -0.103
             ],
-            "size": 0.1
+            "text": "PRESSURE",
+            "size": 0.067
+          },
+          {
+            "at": [
+              0,
+              0.366
+            ],
+            "text": "IN. HG.",
+            "size": 0.092
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.88,
-            "width": 0.055,
-            "tail": 0.22
+            "length": 0.919,
+            "width": 0.076,
+            "tail": 0.18
           }
         ],
         "on_failure": {
@@ -625,7 +633,7 @@
           {
             "from": 10,
             "to": 50,
-            "every": 1
+            "every": 0.5
           },
           {
             "from": 10,
@@ -674,29 +682,37 @@
         ],
         "legends": [
           {
-            "text": "MANIFOLD",
             "at": [
-              0.0,
-              -0.3
+              0,
+              -0.208
             ],
-            "size": 0.09
+            "text": "MANIFOLD",
+            "size": 0.1
           },
           {
-            "text": "IN.HG",
             "at": [
-              0.0,
-              0.3
+              0,
+              -0.103
             ],
-            "size": 0.1
+            "text": "PRESSURE",
+            "size": 0.067
+          },
+          {
+            "at": [
+              0,
+              0.366
+            ],
+            "text": "IN. HG.",
+            "size": 0.092
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.88,
-            "width": 0.055,
-            "tail": 0.22
+            "length": 0.919,
+            "width": 0.076,
+            "tail": 0.18
           }
         ],
         "on_failure": {
@@ -738,14 +754,14 @@
             },
             {
               "value": 3500,
-              "angle_deg": 290
+              "angle_deg": 272.5
             }
           ],
           "drag_cup_tau_s": 0.4
         }
       },
       "dial": {
-        "reference_deg": -150.0,
+        "reference_deg": -136.25,
         "face_diameter_m": 0.068,
         "graduations": [
           {
@@ -761,10 +777,6 @@
           }
         ],
         "numerals": [
-          {
-            "value": 0,
-            "text": "0"
-          },
           {
             "value": 500,
             "text": "5"
@@ -796,34 +808,34 @@
         ],
         "legends": [
           {
-            "text": "RPM",
             "at": [
-              0.0,
-              -0.3
+              0,
+              0.442
             ],
-            "size": 0.1
+            "text": "RPM",
+            "size": 0.173
           },
           {
-            "text": "X100",
             "at": [
-              0.0,
-              0.3
+              0,
+              0.581
             ],
-            "size": 0.1
+            "text": "X100",
+            "size": 0.064
           }
         ],
         "luminous": true,
         "pointers": [
           {
-            "shape": "Lance",
-            "length": 0.88,
-            "width": 0.055,
-            "tail": 0.22
+            "shape": "Sword",
+            "length": 0.91,
+            "width": 0.082,
+            "tail": 0.14
           }
         ],
         "on_failure": {
           "Park": {
-            "angle_deg": -150.0
+            "angle_deg": -136.25
           }
         }
       },
@@ -860,14 +872,14 @@
             },
             {
               "value": 3500,
-              "angle_deg": 290
+              "angle_deg": 272.5
             }
           ],
           "drag_cup_tau_s": 0.4
         }
       },
       "dial": {
-        "reference_deg": -150.0,
+        "reference_deg": -136.25,
         "face_diameter_m": 0.068,
         "graduations": [
           {
@@ -883,10 +895,6 @@
           }
         ],
         "numerals": [
-          {
-            "value": 0,
-            "text": "0"
-          },
           {
             "value": 500,
             "text": "5"
@@ -918,34 +926,34 @@
         ],
         "legends": [
           {
-            "text": "RPM",
             "at": [
-              0.0,
-              -0.3
+              0,
+              0.442
             ],
-            "size": 0.1
+            "text": "RPM",
+            "size": 0.173
           },
           {
-            "text": "X100",
             "at": [
-              0.0,
-              0.3
+              0,
+              0.581
             ],
-            "size": 0.1
+            "text": "X100",
+            "size": 0.064
           }
         ],
         "luminous": true,
         "pointers": [
           {
-            "shape": "Lance",
-            "length": 0.88,
-            "width": 0.055,
-            "tail": 0.22
+            "shape": "Sword",
+            "length": 0.91,
+            "width": 0.082,
+            "tail": 0.14
           }
         ],
         "on_failure": {
           "Park": {
-            "angle_deg": -150.0
+            "angle_deg": -136.25
           }
         }
       },
@@ -987,7 +995,7 @@
           {
             "from": 0,
             "to": 10,
-            "every": 0.5
+            "every": 0.2
           },
           {
             "from": 0,
@@ -1024,20 +1032,20 @@
         ],
         "legends": [
           {
-            "text": "SUCTION",
             "at": [
-              0.0,
-              -0.3
+              0,
+              -0.28
             ],
-            "size": 0.1
+            "text": "SUCTION",
+            "size": 0.132
           },
           {
-            "text": "IN.HG",
             "at": [
-              0.0,
-              0.32
+              0,
+              0.31
             ],
-            "size": 0.1
+            "text": "IN. HG.",
+            "size": 0.095
           }
         ],
         "luminous": true,
@@ -1107,47 +1115,39 @@
             "text": "0"
           },
           {
-            "value": 500,
-            "text": "5"
-          },
-          {
             "value": 1000,
-            "text": "10"
-          },
-          {
-            "value": 1500,
-            "text": "15"
+            "text": "1000"
           },
           {
             "value": 2000,
-            "text": "20"
+            "text": "2000"
           }
         ],
         "legends": [
           {
-            "text": "HYD PRESS",
             "at": [
-              0.0,
-              0.28
+              0,
+              0.415
             ],
-            "size": 0.09
+            "text": "HYD.",
+            "size": 0.116
           },
           {
-            "text": "X100",
             "at": [
-              0.0,
-              0.48
+              0,
+              0.547
             ],
-            "size": 0.09
+            "text": "PRESS.",
+            "size": 0.104
           }
         ],
         "luminous": true,
         "pointers": [
           {
-            "shape": "Lance",
-            "length": 0.88,
-            "width": 0.055,
-            "tail": 0.22
+            "shape": "Baton",
+            "length": 0.85,
+            "width": 0.103,
+            "tail": 0.155
           }
         ]
       },
@@ -1193,12 +1193,12 @@
           {
             "from": 0,
             "to": 2000,
-            "every": 100
+            "every": 200
           },
           {
             "from": 0,
             "to": 2000,
-            "every": 500,
+            "every": 1000,
             "major": true
           }
         ],
@@ -1208,16 +1208,8 @@
             "text": "0"
           },
           {
-            "value": 500,
-            "text": "5"
-          },
-          {
             "value": 1000,
             "text": "10"
-          },
-          {
-            "value": 1500,
-            "text": "15"
           },
           {
             "value": 2000,
@@ -1226,29 +1218,37 @@
         ],
         "legends": [
           {
-            "text": "HYD PRESS",
             "at": [
-              0.0,
-              0.28
+              0,
+              -0.274
             ],
-            "size": 0.09
+            "text": "HYDRAULIC",
+            "size": 0.116
           },
           {
-            "text": "X100",
             "at": [
-              0.0,
-              0.48
+              0,
+              0.283
             ],
-            "size": 0.09
+            "text": "SYSTEM PRESSURE",
+            "size": 0.103
+          },
+          {
+            "at": [
+              0,
+              0.432
+            ],
+            "text": "X100",
+            "size": 0.078
           }
         ],
         "luminous": true,
         "pointers": [
           {
-            "shape": "Lance",
-            "length": 0.88,
-            "width": 0.055,
-            "tail": 0.22
+            "shape": "Baton",
+            "length": 0.85,
+            "width": 0.103,
+            "tail": 0.155
           }
         ]
       },
@@ -1277,24 +1277,24 @@
           "scale": [
             {
               "value": 0,
-              "angle_deg": -60
+              "angle_deg": 0
             },
             {
               "value": 100,
-              "angle_deg": 60
+              "angle_deg": 180
             }
           ],
           "bulb_tau_s": 8.0
         }
       },
       "dial": {
-        "reference_deg": 0.0,
+        "reference_deg": -90,
         "face_diameter_m": 0.065,
         "ring_centre": [
-          0.0,
-          -0.05
+          0,
+          -0.046
         ],
-        "ring_radius": 0.75,
+        "ring_radius": 0.951,
         "graduations": [
           {
             "from": 0,
@@ -1304,7 +1304,7 @@
           {
             "from": 0,
             "to": 100,
-            "every": 25,
+            "every": 10,
             "major": true
           }
         ],
@@ -1314,8 +1314,20 @@
             "text": "0"
           },
           {
-            "value": 50,
-            "text": "50"
+            "value": 20,
+            "text": "20"
+          },
+          {
+            "value": 40,
+            "text": "40"
+          },
+          {
+            "value": 60,
+            "text": "60"
+          },
+          {
+            "value": 80,
+            "text": "80"
           },
           {
             "value": 100,
@@ -1324,37 +1336,45 @@
         ],
         "legends": [
           {
-            "text": "TEMP C",
             "at": [
-              0.0,
+              0,
+              -0.514
+            ],
+            "text": "TEMP C",
+            "size": 0.11
+          },
+          {
+            "at": [
+              -0.307,
               0.16
             ],
-            "size": 0.08
+            "text": "OIL",
+            "size": 0.09
           },
           {
-            "text": "LBS",
             "at": [
-              -0.3,
-              0.7
+              0.312,
+              0.16
             ],
-            "size": 0.08
-          },
-          {
             "text": "FUEL",
+            "size": 0.099
+          },
+          {
             "at": [
-              0.3,
-              0.7
+              0,
+              0.408
             ],
-            "size": 0.08
+            "text": "LBS",
+            "size": 0.087
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.62,
-            "width": 0.05,
-            "tail": 0.1
+            "length": 0.814,
+            "width": 0.059,
+            "tail": 0.121
           }
         ]
       },
@@ -1368,23 +1388,23 @@
               "scale": [
                 {
                   "value": 0,
-                  "angle_deg": 200
+                  "angle_deg": 0
                 },
                 {
                   "value": 200,
-                  "angle_deg": 340
+                  "angle_deg": 180
                 }
               ],
               "line_tau_s": 0.3
             }
           },
           "dial": {
-            "reference_deg": 0.0,
+            "reference_deg": 180,
             "ring_centre": [
-              -0.3,
-              0.35
+              -0.179,
+              0.33
             ],
-            "ring_radius": 0.55,
+            "ring_radius": 0.528,
             "graduations": [
               {
                 "from": 0,
@@ -1400,12 +1420,16 @@
             ],
             "numerals": [
               {
-                "value": 0,
-                "text": "0"
+                "value": 50,
+                "text": "50"
               },
               {
                 "value": 100,
                 "text": "100"
+              },
+              {
+                "value": 150,
+                "text": "150"
               },
               {
                 "value": 200,
@@ -1414,10 +1438,10 @@
             ],
             "pointers": [
               {
-                "shape": "Lance",
-                "length": 0.46,
-                "width": 0.045,
-                "tail": 0.08
+                "shape": "Baton",
+                "length": 0.477,
+                "width": 0.059,
+                "tail": 0.073
               }
             ]
           }
@@ -1431,23 +1455,23 @@
               "scale": [
                 {
                   "value": 0,
-                  "angle_deg": 20
+                  "angle_deg": 0
                 },
                 {
                   "value": 25,
-                  "angle_deg": 160
+                  "angle_deg": 180
                 }
               ],
               "line_tau_s": 0.3
             }
           },
           "dial": {
-            "reference_deg": 0.0,
+            "reference_deg": 180,
             "ring_centre": [
-              0.3,
-              0.35
+              0.179,
+              0.33
             ],
-            "ring_radius": 0.55,
+            "ring_radius": 0.528,
             "graduations": [
               {
                 "from": 0,
@@ -1467,8 +1491,16 @@
                 "text": "0"
               },
               {
+                "value": 5,
+                "text": "5"
+              },
+              {
                 "value": 10,
                 "text": "10"
+              },
+              {
+                "value": 15,
+                "text": "15"
               },
               {
                 "value": 20,
@@ -1477,10 +1509,10 @@
             ],
             "pointers": [
               {
-                "shape": "Lance",
-                "length": 0.46,
-                "width": 0.045,
-                "tail": 0.08
+                "shape": "Baton",
+                "length": 0.477,
+                "width": 0.059,
+                "tail": 0.073
               }
             ]
           }
@@ -1511,24 +1543,24 @@
           "scale": [
             {
               "value": 0,
-              "angle_deg": -60
+              "angle_deg": 0
             },
             {
               "value": 100,
-              "angle_deg": 60
+              "angle_deg": 180
             }
           ],
           "bulb_tau_s": 8.0
         }
       },
       "dial": {
-        "reference_deg": 0.0,
+        "reference_deg": -90,
         "face_diameter_m": 0.065,
         "ring_centre": [
-          0.0,
-          -0.05
+          0,
+          -0.046
         ],
-        "ring_radius": 0.75,
+        "ring_radius": 0.951,
         "graduations": [
           {
             "from": 0,
@@ -1538,7 +1570,7 @@
           {
             "from": 0,
             "to": 100,
-            "every": 25,
+            "every": 10,
             "major": true
           }
         ],
@@ -1548,8 +1580,20 @@
             "text": "0"
           },
           {
-            "value": 50,
-            "text": "50"
+            "value": 20,
+            "text": "20"
+          },
+          {
+            "value": 40,
+            "text": "40"
+          },
+          {
+            "value": 60,
+            "text": "60"
+          },
+          {
+            "value": 80,
+            "text": "80"
           },
           {
             "value": 100,
@@ -1558,37 +1602,45 @@
         ],
         "legends": [
           {
-            "text": "TEMP C",
             "at": [
-              0.0,
+              0,
+              -0.514
+            ],
+            "text": "TEMP C",
+            "size": 0.11
+          },
+          {
+            "at": [
+              -0.307,
               0.16
             ],
-            "size": 0.08
+            "text": "OIL",
+            "size": 0.09
           },
           {
-            "text": "LBS",
             "at": [
-              -0.3,
-              0.7
+              0.312,
+              0.16
             ],
-            "size": 0.08
-          },
-          {
             "text": "FUEL",
+            "size": 0.099
+          },
+          {
             "at": [
-              0.3,
-              0.7
+              0,
+              0.408
             ],
-            "size": 0.08
+            "text": "LBS",
+            "size": 0.087
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.62,
-            "width": 0.05,
-            "tail": 0.1
+            "length": 0.814,
+            "width": 0.059,
+            "tail": 0.121
           }
         ]
       },
@@ -1602,23 +1654,23 @@
               "scale": [
                 {
                   "value": 0,
-                  "angle_deg": 200
+                  "angle_deg": 0
                 },
                 {
                   "value": 200,
-                  "angle_deg": 340
+                  "angle_deg": 180
                 }
               ],
               "line_tau_s": 0.3
             }
           },
           "dial": {
-            "reference_deg": 0.0,
+            "reference_deg": 180,
             "ring_centre": [
-              -0.3,
-              0.35
+              -0.179,
+              0.33
             ],
-            "ring_radius": 0.55,
+            "ring_radius": 0.528,
             "graduations": [
               {
                 "from": 0,
@@ -1634,12 +1686,16 @@
             ],
             "numerals": [
               {
-                "value": 0,
-                "text": "0"
+                "value": 50,
+                "text": "50"
               },
               {
                 "value": 100,
                 "text": "100"
+              },
+              {
+                "value": 150,
+                "text": "150"
               },
               {
                 "value": 200,
@@ -1648,10 +1704,10 @@
             ],
             "pointers": [
               {
-                "shape": "Lance",
-                "length": 0.46,
-                "width": 0.045,
-                "tail": 0.08
+                "shape": "Baton",
+                "length": 0.477,
+                "width": 0.059,
+                "tail": 0.073
               }
             ]
           }
@@ -1665,23 +1721,23 @@
               "scale": [
                 {
                   "value": 0,
-                  "angle_deg": 20
+                  "angle_deg": 0
                 },
                 {
                   "value": 25,
-                  "angle_deg": 160
+                  "angle_deg": 180
                 }
               ],
               "line_tau_s": 0.3
             }
           },
           "dial": {
-            "reference_deg": 0.0,
+            "reference_deg": 180,
             "ring_centre": [
-              0.3,
-              0.35
+              0.179,
+              0.33
             ],
-            "ring_radius": 0.55,
+            "ring_radius": 0.528,
             "graduations": [
               {
                 "from": 0,
@@ -1701,8 +1757,16 @@
                 "text": "0"
               },
               {
+                "value": 5,
+                "text": "5"
+              },
+              {
                 "value": 10,
                 "text": "10"
+              },
+              {
+                "value": 15,
+                "text": "15"
               },
               {
                 "value": 20,
@@ -1711,10 +1775,10 @@
             ],
             "pointers": [
               {
-                "shape": "Lance",
-                "length": 0.46,
-                "width": 0.045,
-                "tail": 0.08
+                "shape": "Baton",
+                "length": 0.477,
+                "width": 0.059,
+                "tail": 0.073
               }
             ]
           }
@@ -1740,78 +1804,87 @@
           "units": "DegreesCelsius",
           "scale": [
             {
-              "value": 60,
+              "value": 40,
               "angle_deg": 0
             },
             {
-              "value": 150,
-              "angle_deg": 270
+              "value": 160,
+              "angle_deg": 134
             }
           ],
           "bulb_tau_s": 10.0
         }
       },
       "dial": {
-        "reference_deg": -135.0,
+        "reference_deg": -67,
         "face_diameter_m": 0.049,
         "graduations": [
           {
-            "from": 60,
-            "to": 150,
+            "from": 40,
+            "to": 160,
             "every": 5
           },
           {
-            "from": 60,
-            "to": 150,
-            "every": 10,
+            "from": 40,
+            "to": 160,
+            "every": 20,
             "major": true
           }
         ],
         "numerals": [
           {
-            "value": 60,
-            "text": "60"
+            "value": 40,
+            "text": "40"
           },
           {
-            "value": 90,
-            "text": "90"
+            "value": 80,
+            "text": "80"
+          },
+          {
+            "value": 100,
+            "text": "100"
           },
           {
             "value": 120,
             "text": "120"
           },
           {
-            "value": 150,
-            "text": "150"
+            "value": 160,
+            "text": "160"
           }
         ],
         "legends": [
           {
-            "text": "COOLANT",
             "at": [
-              0.0,
-              -0.3
+              0,
+              -0.201
             ],
-            "size": 0.1
+            "text": "COOLANT",
+            "size": 0.129
           },
           {
-            "text": "TEMP C",
             "at": [
-              0.0,
-              0.32
+              0,
+              -0.06
             ],
-            "size": 0.1
+            "text": "TEMP C",
+            "size": 0.123
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.88,
-            "width": 0.055,
-            "tail": 0.22
+            "length": 0.824,
+            "width": 0.07,
+            "tail": 0.126
           }
-        ]
+        ],
+        "ring_centre": [
+          0,
+          0.213
+        ],
+        "ring_radius": 0.949
       },
       "lettering": {
         "numerals": {
@@ -1833,78 +1906,87 @@
           "units": "DegreesCelsius",
           "scale": [
             {
-              "value": 60,
+              "value": 40,
               "angle_deg": 0
             },
             {
-              "value": 150,
-              "angle_deg": 270
+              "value": 160,
+              "angle_deg": 134
             }
           ],
           "bulb_tau_s": 10.0
         }
       },
       "dial": {
-        "reference_deg": -135.0,
+        "reference_deg": -67,
         "face_diameter_m": 0.049,
         "graduations": [
           {
-            "from": 60,
-            "to": 150,
+            "from": 40,
+            "to": 160,
             "every": 5
           },
           {
-            "from": 60,
-            "to": 150,
-            "every": 10,
+            "from": 40,
+            "to": 160,
+            "every": 20,
             "major": true
           }
         ],
         "numerals": [
           {
-            "value": 60,
-            "text": "60"
+            "value": 40,
+            "text": "40"
           },
           {
-            "value": 90,
-            "text": "90"
+            "value": 80,
+            "text": "80"
+          },
+          {
+            "value": 100,
+            "text": "100"
           },
           {
             "value": 120,
             "text": "120"
           },
           {
-            "value": 150,
-            "text": "150"
+            "value": 160,
+            "text": "160"
           }
         ],
         "legends": [
           {
-            "text": "COOLANT",
             "at": [
-              0.0,
-              -0.3
+              0,
+              -0.201
             ],
-            "size": 0.1
+            "text": "COOLANT",
+            "size": 0.129
           },
           {
-            "text": "TEMP C",
             "at": [
-              0.0,
-              0.32
+              0,
+              -0.06
             ],
-            "size": 0.1
+            "text": "TEMP C",
+            "size": 0.123
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.88,
-            "width": 0.055,
-            "tail": 0.22
+            "length": 0.824,
+            "width": 0.07,
+            "tail": 0.126
           }
-        ]
+        ],
+        "ring_centre": [
+          0,
+          0.213
+        ],
+        "ring_radius": 0.949
       },
       "lettering": {
         "numerals": {
@@ -1935,36 +2017,40 @@
             },
             {
               "value": 90,
-              "angle_deg": 240
+              "angle_deg": 149
             }
           ],
           "transmitter_tau_s": 4.0
         }
       },
       "dial": {
-        "reference_deg": -120.0,
+        "reference_deg": -171,
         "face_diameter_m": 0.048,
         "graduations": [
           {
-            "from": 0,
+            "from": 15,
             "to": 90,
             "every": 5
           },
           {
-            "from": 0,
+            "from": 15,
             "to": 90,
-            "every": 20,
+            "every": 15,
             "major": true
           }
         ],
         "numerals": [
           {
-            "value": 0,
-            "text": "0"
+            "value": 15,
+            "text": "15"
           },
           {
             "value": 30,
             "text": "30"
+          },
+          {
+            "value": 45,
+            "text": "45"
           },
           {
             "value": 60,
@@ -1977,29 +2063,37 @@
         ],
         "legends": [
           {
-            "text": "FRONT",
             "at": [
-              0.0,
-              -0.3
+              0,
+              -0.36
             ],
-            "size": 0.12
+            "text": "U.S. GAL.",
+            "size": 0.122
           },
           {
-            "text": "U.S. GAL",
             "at": [
-              0.0,
-              0.34
+              -0.416,
+              0.03
             ],
-            "size": 0.1
+            "text": "L",
+            "size": 0.19
+          },
+          {
+            "at": [
+              0.416,
+              0.03
+            ],
+            "text": "R",
+            "size": 0.19
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.85,
-            "width": 0.07,
-            "tail": 0.15
+            "length": 0.896,
+            "width": 0.067,
+            "tail": 0.07
           }
         ]
       },
@@ -2017,20 +2111,55 @@
                 },
                 {
                   "value": 90,
-                  "angle_deg": 240
+                  "angle_deg": 149
                 }
               ],
               "transmitter_tau_s": 4.0
             }
           },
           "dial": {
-            "reference_deg": -120.0,
+            "reference_deg": 171,
             "pointers": [
               {
                 "shape": "Baton",
-                "length": 0.7,
-                "width": 0.05,
-                "tail": 0.15
+                "length": 0.896,
+                "width": 0.067,
+                "tail": 0.07
+              }
+            ],
+            "graduations": [
+              {
+                "from": 15,
+                "to": 90,
+                "every": 5
+              },
+              {
+                "from": 15,
+                "to": 90,
+                "every": 15,
+                "major": true
+              }
+            ],
+            "numerals": [
+              {
+                "value": 15,
+                "text": "15"
+              },
+              {
+                "value": 30,
+                "text": "30"
+              },
+              {
+                "value": 45,
+                "text": "45"
+              },
+              {
+                "value": 60,
+                "text": "60"
+              },
+              {
+                "value": 90,
+                "text": "90"
               }
             ]
           }
@@ -2065,40 +2194,40 @@
             },
             {
               "value": 60,
-              "angle_deg": 240
+              "angle_deg": 139
             }
           ],
           "transmitter_tau_s": 4.0
         }
       },
       "dial": {
-        "reference_deg": -120.0,
+        "reference_deg": -171,
         "face_diameter_m": 0.048,
         "graduations": [
           {
-            "from": 0,
+            "from": 15,
             "to": 60,
             "every": 5
           },
           {
-            "from": 0,
+            "from": 15,
             "to": 60,
-            "every": 10,
+            "every": 15,
             "major": true
           }
         ],
         "numerals": [
           {
-            "value": 0,
-            "text": "0"
+            "value": 15,
+            "text": "15"
           },
           {
-            "value": 20,
-            "text": "20"
+            "value": 30,
+            "text": "30"
           },
           {
-            "value": 40,
-            "text": "40"
+            "value": 45,
+            "text": "45"
           },
           {
             "value": 60,
@@ -2107,29 +2236,37 @@
         ],
         "legends": [
           {
-            "text": "REAR",
             "at": [
-              0.0,
-              -0.3
+              0,
+              -0.36
             ],
-            "size": 0.12
+            "text": "U.S. GAL.",
+            "size": 0.122
           },
           {
-            "text": "U.S. GAL",
             "at": [
-              0.0,
-              0.34
+              -0.416,
+              0.03
             ],
-            "size": 0.1
+            "text": "L",
+            "size": 0.19
+          },
+          {
+            "at": [
+              0.416,
+              0.03
+            ],
+            "text": "R",
+            "size": 0.19
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.85,
-            "width": 0.07,
-            "tail": 0.15
+            "length": 0.896,
+            "width": 0.067,
+            "tail": 0.07
           }
         ]
       },
@@ -2147,20 +2284,51 @@
                 },
                 {
                   "value": 60,
-                  "angle_deg": 240
+                  "angle_deg": 139
                 }
               ],
               "transmitter_tau_s": 4.0
             }
           },
           "dial": {
-            "reference_deg": -120.0,
+            "reference_deg": 171,
             "pointers": [
               {
                 "shape": "Baton",
-                "length": 0.7,
-                "width": 0.05,
-                "tail": 0.15
+                "length": 0.896,
+                "width": 0.067,
+                "tail": 0.07
+              }
+            ],
+            "graduations": [
+              {
+                "from": 15,
+                "to": 60,
+                "every": 5
+              },
+              {
+                "from": 15,
+                "to": 60,
+                "every": 15,
+                "major": true
+              }
+            ],
+            "numerals": [
+              {
+                "value": 15,
+                "text": "15"
+              },
+              {
+                "value": 30,
+                "text": "30"
+              },
+              {
+                "value": 45,
+                "text": "45"
+              },
+              {
+                "value": 60,
+                "text": "60"
               }
             ]
           }

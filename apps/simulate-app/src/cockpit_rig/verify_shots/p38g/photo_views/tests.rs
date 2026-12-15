@@ -214,7 +214,7 @@ fn gauges_project_to_their_own_openings_in_all_three_scans() {
 // Reserve every second native measurement on all three scans.
 mod registration;
 
-fn signed_gap(rim: &[DVec2], q: DVec2) -> f64 {
+fn signed_gap(rim: &[DVec2], q: DVec2) -> Option<f64> {
     rim.windows(2)
         .filter_map(|pair| {
             let &[a, b] = pair else {
@@ -226,7 +226,6 @@ fn signed_gap(rim: &[DVec2], q: DVec2) -> f64 {
             Some(delta.length().copysign(delta.perp_dot(d)))
         })
         .min_by(|a, b| a.abs().total_cmp(&b.abs()))
-        .unwrap()
 }
 
 // Compare the centre of each swept section with the observed arc, so
@@ -260,7 +259,9 @@ fn both_wing_views_and_the_aft_column_setting_follow_the_observed_rim() {
         let position = |v: [f32; 3]| DVec3::from(v.map(f64::from));
         let sections: Vec<_> = part
             .vertices
-            .chunks_exact(15)
+            .as_chunks::<15>()
+            .0
+            .iter()
             .take_while(|r| r[0].position == r[14].position)
             .map(|r| {
                 let mid = (position(r[0].position) + position(r[7].position)) * 0.5;
@@ -272,7 +273,7 @@ fn both_wing_views_and_the_aft_column_setting_follow_the_observed_rim() {
             serde_json::from_value(source[view]["wheel_rim"].clone()).unwrap();
         let mut sum = 0.;
         for q in &samples {
-            let distance = signed_gap(&sections, DVec2::from_array(*q));
+            let distance = signed_gap(&sections, DVec2::from_array(*q)).unwrap();
             assert!(distance.abs() < 5.0, "{view} {q:?} misses by {distance}");
             sum += distance * distance;
         }

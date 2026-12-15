@@ -60,9 +60,12 @@ impl PanelGauges {
     /// The gauges of `pack`'s layout, one per pointer. A pointer whose
     /// source the aircraft does not publish keeps its mechanism at rest and
     /// its dial shows no value.
-    pub fn for_pack(pack: Option<&InstrumentPackDocument>) -> Self {
+    pub fn for_pack(
+        pack: Option<&InstrumentPackDocument>,
+        artwork: Option<&[u8]>,
+    ) -> Result<Self, sim_indicate::ArtworkError> {
         let Some(pack) = pack else {
-            return Self::default();
+            return Ok(Self::default());
         };
         let mut gauges = Vec::new();
         for (slot, place) in pack.layout.iter().enumerate() {
@@ -101,11 +104,15 @@ impl PanelGauges {
         for err in refused {
             warn!(error = %err, "instrument has no dial");
         }
-        Self {
+        let dials = match artwork {
+            Some(data) => dials.printed(&serde_json::from_slice(data)?)?,
+            None => dials,
+        };
+        Ok(Self {
             gauges,
             dials,
             needles: InstrumentNeedles::default(),
-        }
+        })
     }
 
     /// Settles every capsule and needle on `inputs`, as after a jump in time.

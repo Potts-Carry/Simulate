@@ -30,9 +30,10 @@ mod volume;
 pub use air_data::{AirDataReading, AirDataSample, indicated_altitude_m, pressure_altitude_m};
 pub use clock::{age_ms, instant_ms};
 pub use dials::{
-    DialError, DialSource, EngineGauges, FaceBake, FixedFace, GaugeIndications, GaugeState, Lane,
-    OFF_FLAG_TEXT, PanelDials, PanelLettering, PointerValues, SlotDial, TapeBake, bake_drum_strip,
-    bake_face, bake_off_flag, bake_placard, bake_radio_alphabet, bake_tape_strip,
+    ArtworkError, DialError, DialSource, EngineGauges, FaceBake, FixedFace, GaugeIndications,
+    GaugeState, Lane, OFF_FLAG_TEXT, PanelArtwork, PanelDials, PanelLettering, PointerValues,
+    SlotDial, TapeBake, bake_drum_strip, bake_face, bake_off_flag, bake_placard,
+    bake_radio_alphabet, bake_tape_strip,
 };
 pub use error::{FeedError, PanelError};
 pub use feed::{
