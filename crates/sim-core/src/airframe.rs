@@ -108,6 +108,8 @@ pub struct CockpitControls {
     pub flap_selector: FlapSelector,
     /// Whether the landing-gear lever is down.
     pub gear_lever_down: bool,
+    /// Reading light swivel from its vertical rest toward the panel, 0 to 1.
+    pub map_light_aim_norm: f64,
     /// The canopy's hatch and side windows as the pilot has left them.
     pub canopy: CanopyOpening,
 }
@@ -124,6 +126,7 @@ impl Default for CockpitControls {
             trim_norm: [0.0; 3],
             flap_selector: FlapSelector::Up,
             gear_lever_down: true,
+            map_light_aim_norm: 0.,
             canopy: CanopyOpening {
                 hatch: 0.0,
                 side_windows: [0.0; 2],

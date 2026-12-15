@@ -26,6 +26,8 @@ pub enum ControlChannel {
     FlapSelector,
     /// The landing-gear lever: 0 up, 1 down.
     GearLever,
+    /// Reading light swivel between vertical and panel settings.
+    MapLightAim,
     /// The canopy's top hatch, 0 shut to 1 fully raised.
     CanopyHatch,
     /// A canopy side window, 0 shut to 1 wound fully down (`0` left, `1` right).
@@ -59,6 +61,7 @@ impl ControlChannel {
                 _ => return None,
             }),
             Some(("flap", "selector")) => Self::FlapSelector,
+            Some(("map", "light_aim")) => Self::MapLightAim,
             Some(("gear", "lever")) => Self::GearLever,
             Some(("canopy", "hatch")) => Self::CanopyHatch,
             Some(("window", side)) => Self::SideWindow(engine(side)?),
@@ -84,6 +87,7 @@ impl ControlChannel {
                 FlapSelector::Maneuver => 2.0,
                 FlapSelector::Down => 3.0,
             },
+            Self::MapLightAim => cockpit.map_light_aim_norm.clamp(0., 1.),
             Self::GearLever => f64::from(u8::from(cockpit.gear_lever_down)),
             Self::CanopyHatch => cockpit.canopy.hatch,
             Self::SideWindow(i) => pick(&cockpit.canopy.side_windows, i),

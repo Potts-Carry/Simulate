@@ -27,6 +27,7 @@ fn every_authored_token_names_a_channel() {
         ("trim_rudder", ControlChannel::Trim(2)),
         ("flap_selector", ControlChannel::FlapSelector),
         ("gear_lever", ControlChannel::GearLever),
+        ("map_light_aim", ControlChannel::MapLightAim),
         ("canopy_hatch", ControlChannel::CanopyHatch),
         ("window_left", ControlChannel::SideWindow(0)),
         ("window_right", ControlChannel::SideWindow(1)),
@@ -129,4 +130,28 @@ fn sliding_pedals_and_detented_levers_follow_their_channels() {
         at(FlapSelector::Down),
     );
     assert!(up.y < 0.0 && maneuver.y > 0.0 && down.y > maneuver.y);
+}
+
+#[test]
+fn map_light_swivels_on_its_clamp_between_the_stops() {
+    let mount = DVec3::new(-0.30, 0.32, 0.47);
+    let swivel = joint(
+        ControlChannel::MapLightAim,
+        mount,
+        DVec3::X,
+        -std::f64::consts::FRAC_PI_2,
+    );
+    for (command, expected) in [
+        (-0.5, DVec3::Z),
+        (0.5, (DVec3::Y + DVec3::Z).normalize()),
+        (1.5, DVec3::Y),
+    ] {
+        let controls = CockpitControls {
+            map_light_aim_norm: command,
+            ..CockpitControls::default()
+        };
+        let matrix = control_matrix(&[swivel], &controls);
+        assert!(matrix.transform_point3(mount).distance(mount) < 1e-9);
+        assert!(matrix.transform_vector3(DVec3::Z).distance(expected) < 1e-9);
+    }
 }

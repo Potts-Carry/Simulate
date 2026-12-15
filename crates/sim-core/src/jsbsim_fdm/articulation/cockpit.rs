@@ -80,6 +80,7 @@ impl CockpitCommandNodes {
             ),
             gear_lever_down: rd(self.gear, 1.0)? > 0.5,
             canopy: system.canopy,
+            map_light_aim_norm: 0.,
         })
     }
 }
