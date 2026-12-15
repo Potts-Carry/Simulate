@@ -119,6 +119,21 @@ fn articulation_roles_are_tagged_on_each_builtin() {
         assert_eq!(count(&uav, role), 1, "{role:?}");
     }
     assert_eq!(count(&p38, PartRole::LandingLight), 1);
+    let mut nose: Vec<_> = p38
+        .parts()
+        .iter()
+        .filter(|p| p.role == PartRole::NoseWheel)
+        .map(|p| p.prim_path.as_str())
+        .collect();
+    nose.sort_unstable();
+    assert_eq!(
+        nose,
+        [
+            "/P38g/Gear/NoseWheel",
+            "/P38g/Gear/NoseWheelHub",
+            "/P38g/Gear/NoseWheelTread"
+        ]
+    );
     // Windscreen, hatch, a window either side of it, and the rear glazing.
     let panes = p38
         .parts()
@@ -133,7 +148,6 @@ fn articulation_roles_are_tagged_on_each_builtin() {
         PartRole::AileronRight,
         PartRole::Elevator,
         PartRole::Rudder,
-        PartRole::NoseWheel,
         PartRole::WheelLeft,
         PartRole::WheelRight,
     ] {

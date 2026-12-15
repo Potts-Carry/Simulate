@@ -39,12 +39,49 @@ const STRUT_TOP_Z: f32 = -0.36;
 /// Main tyre centre off the ship centreline: half the `198 in` tread.
 const MAIN_HALF_TREAD_M: f32 = 0.5 * MAIN_TREAD_IN * INCH_M;
 
-fn polyline(mesh: &mut MeshBuilder, points: &[Vec3], radius: f32) {
-    for pair in points.windows(2) {
-        if let [a, b] = pair {
-            mesh.tube(*a, *b, radius, radius, 10);
-        }
-    }
+/// A continuous bend over the shoulder with a turned boss at the axle.
+/// The fork sweeps outboard before descending to leave the tyre free to spin.
+fn nose_fork(mesh: &mut MeshBuilder, top: Vec3, axle: Vec3, x: f32) {
+    let end = axle + Vec3::X * x;
+    let corner = Vec3::new(x, top.y, top.z);
+    let bend = corner.lerp(end, 0.36);
+    let mut path: Vec<_> = (0..=16)
+        .map(|i| {
+            let t = i as f32 / 16.0;
+            top.lerp(corner, t).lerp(corner.lerp(bend, t), t)
+        })
+        .collect();
+    path.push(end);
+    crate::cockpit_controls::sweep(mesh, &path, 0.031, Vec3::Y, 20);
+    mesh.tube(
+        top - Vec3::Z * 0.024,
+        top + Vec3::Z * 0.023,
+        0.045,
+        0.043,
+        20,
+    );
+    mesh.tube(
+        end - Vec3::X * 0.034,
+        end + Vec3::X * 0.033,
+        0.044,
+        0.044,
+        24,
+    );
+    mesh.tube(
+        end - Vec3::X * 0.041,
+        end - Vec3::X * 0.034,
+        0.029,
+        0.029,
+        20,
+    );
+    mesh.tube(
+        end - Vec3::X * 0.052,
+        end - Vec3::X * 0.041,
+        0.019,
+        0.019,
+        6,
+    );
+    mesh.tube(end, axle + Vec3::X * 0.02, 0.028, 0.028, 20);
 }
 
 /// Scissor (torque) links on the `aft` side of a leg between its cylinder's lower end
@@ -52,7 +89,24 @@ fn polyline(mesh: &mut MeshBuilder, points: &[Vec3], radius: f32) {
 fn torque_links(mesh: &mut MeshBuilder, cylinder_end: Vec3, piston_end: Vec3, aft: f32) {
     let off = Vec3::new(0.0, -0.07 * aft.signum(), 0.0);
     let apex = 0.5 * (cylinder_end + piston_end) + Vec3::new(0.0, -aft, 0.0);
-    polyline(mesh, &[cylinder_end + off, apex, piston_end + off], 0.016);
+    for end in [cylinder_end, piston_end] {
+        mesh.tube(end, end + off, 0.027, 0.019, 12);
+    }
+    for side in [-1.0, 1.0] {
+        let shift = Vec3::X * (side * 0.018);
+        mesh.tube(cylinder_end + off + shift, apex + shift, 0.014, 0.011, 12);
+        mesh.tube(piston_end + off + shift, apex + shift, 0.014, 0.011, 12);
+    }
+    for pin in [cylinder_end + off, apex, piston_end + off] {
+        mesh.tube(
+            pin - Vec3::X * 0.032,
+            pin + Vec3::X * 0.032,
+            0.018,
+            0.018,
+            16,
+        );
+        mesh.tube(pin - Vec3::X * 0.038, pin + Vec3::X * 0.038, 0.01, 0.01, 6);
+    }
 }
 
 /// One leg's two prims (painted structure, chromed piston), both retracting with the
@@ -103,23 +157,7 @@ pub(crate) fn build_nose_gear(prims: &mut Vec<P38MeshPrim>) {
         0.063,
         14,
     );
-    polyline(
-        &mut painted,
-        &[
-            piston_end,
-            Vec3::new(0.6 * fork_x, piston_end.y, piston_end.z - 0.02),
-            Vec3::new(fork_x, axle.y + 0.02, axle.z + 0.75 * radius),
-            Vec3::new(fork_x, axle.y, axle.z),
-        ],
-        0.034,
-    );
-    painted.tube(
-        Vec3::new(fork_x - 0.02, axle.y, axle.z),
-        Vec3::new(0.02, axle.y, axle.z),
-        0.028,
-        0.028,
-        10,
-    );
+    nose_fork(&mut painted, piston_end, axle, fork_x);
     torque_links(&mut painted, cylinder_end, piston_end, 0.16);
     // Shimmy damper: a cylinder lying across the leg at the oleo cylinder's lower end
     painted.tube(
@@ -227,7 +265,7 @@ fn append_wheel_and_hub(
             .map(|[x, r]| [x * half_width, r * radius])
             .collect::<Vec<_>>()
     };
-    let rubber = section(&[
+    let mut rubber = section(&[
         [-0.82, 0.46],
         [-0.88, 0.49],
         [-0.96, 0.57],
@@ -248,10 +286,40 @@ fn append_wheel_and_hub(
         [0.88, 0.49],
         [0.82, 0.46],
     ]);
+    if role == P38PartRole::NoseWheel {
+        // Keep the drawing diameter at the crown of each block.
+        for [x, r] in &mut rubber {
+            if *r < radius * 0.9 {
+                continue;
+            }
+            let side = x.abs() / half_width;
+            *r -= 0.005 * ((0.89 - side) / 0.16).clamp(0.0, 1.0);
+        }
+    }
     tire.revolve(Vec3::ZERO, Vec3::X, &rubber, segments);
     let rest = DMat4::from_translation(center);
     prims.push(part(path, role, TIRE_RUBBER, rest, tire));
 
+    if role == P38PartRole::NoseWheel {
+        let tread = diamond_tread(radius, half_width);
+        prims.push(part(
+            &format!("{path}Tread"),
+            role,
+            crate::mesh::mat([0.078, 0.073, 0.064], 0.0, 0.84),
+            rest,
+            tread,
+        ));
+    }
+    let hub = wheel_hub(radius, half_width, section, segments);
+    prims.push(part(&format!("{path}Hub"), role, GEAR_ALUMINIUM, rest, hub));
+}
+
+fn wheel_hub(
+    radius: f32,
+    half_width: f32,
+    section: impl Fn(&[[f32; 2]]) -> Vec<[f32; 2]>,
+    segments: u32,
+) -> MeshBuilder {
     let mut hub = MeshBuilder::new();
     let rim = section(&[
         [-0.87, 0.0],
@@ -276,5 +344,63 @@ fn append_wheel_and_hub(
         [0.87, 0.0],
     ]);
     hub.revolve(Vec3::ZERO, Vec3::X, &rim, segments);
-    prims.push(part(&format!("{path}Hub"), role, GEAR_ALUMINIUM, rest, hub));
+    for side in [-1.0, 1.0] {
+        let axis = Vec3::X * side;
+        let centre = axis * (half_width * 0.87);
+        hub.tube(
+            centre,
+            centre + axis * 0.009,
+            radius * 0.095,
+            radius * 0.078,
+            24,
+        );
+        for step in 0..8 {
+            let a = std::f32::consts::TAU * step as f32 / 8.0;
+            let bolt =
+                axis * (half_width * 0.735) + Vec3::new(0.0, a.sin(), a.cos()) * (radius * 0.205);
+            hub.tube(bolt, bolt + axis * 0.004, 0.012, 0.012, 14);
+            hub.tube(bolt + axis * 0.004, bolt + axis * 0.013, 0.008, 0.008, 6);
+        }
+    }
+    hub
+}
+
+/// USMC 127-GR-8-72001 shows a diamond tread on the nose wheel of 43-2239.
+/// Pitch and wear are estimates. Staggered rows follow the shoulder curvature.
+fn diamond_tread(radius: f32, half_width: f32) -> MeshBuilder {
+    const COUNT: i32 = 36;
+    let pitch = std::f32::consts::TAU / COUNT as f32;
+    let mut mesh = MeshBuilder::new();
+    for row in -3_i32..=3 {
+        for index in 0..COUNT {
+            let a = pitch * (index as f32 + 0.5 * row.rem_euclid(2) as f32);
+            let point = |dx: f32, da: f32, depth: f32| {
+                let u = (row as f32 + dx) * 0.177;
+                let theta = a + da * 0.5 * pitch;
+                let r = radius * (1.0 - 0.055 * u.powi(2) - 0.10 * u.powi(4)) - depth;
+                Vec3::new(u * half_width, r * theta.sin(), r * theta.cos())
+            };
+            let corners = |s: f32, d: f32| {
+                [
+                    point(-s, 0.0, d),
+                    point(0.0, s, d),
+                    point(s, 0.0, d),
+                    point(0.0, -s, d),
+                ]
+            };
+            let centre = point(0.0, 0.0, 0.0);
+            let outward = Vec3::new(0.0, a.sin(), a.cos());
+            let top = corners(0.86, 0.0005);
+            let bottom = corners(0.98, 0.008);
+            for ((p, q), (b, c)) in top
+                .iter()
+                .zip(top.iter().cycle().skip(1))
+                .zip(bottom.iter().zip(bottom.iter().cycle().skip(1)))
+            {
+                mesh.polygon(&[centre, *p, *q], outward);
+                mesh.polygon(&[*p, *b, *c, *q], (*p + *q) * 0.5 - centre);
+            }
+        }
+    }
+    mesh
 }

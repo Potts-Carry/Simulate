@@ -212,3 +212,26 @@ fn wheel_faces_meet_the_beads_inside_the_tyre_width() {
         }
     }
 }
+
+#[test]
+fn tread_follows_the_axle_inside_the_drawn_diameter() {
+    let parts = p38g_mesh_prims();
+    let wheel = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/NoseWheel"))
+        .unwrap();
+    let tread = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/NoseWheelTread"))
+        .unwrap();
+    assert_eq!(wheel.role, tread.role);
+    assert_eq!(wheel.rest_to_aircraft, tread.rest_to_aircraft);
+    let crown = |p: &crate::P38MeshPrim| {
+        p.vertices
+            .iter()
+            .map(|v| v.position[1].hypot(v.position[2]))
+            .fold(0.0_f32, f32::max)
+    };
+    assert!((crown(tread) - 13.5 * crate::drawing::INCH_M).abs() < 0.0001);
+    assert!((0.004..0.006).contains(&(crown(tread) - crown(wheel))));
+}
