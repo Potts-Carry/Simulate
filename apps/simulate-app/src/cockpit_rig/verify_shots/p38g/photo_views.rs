@@ -144,6 +144,7 @@ fn wing_controls(state: &mut sim_core::AirframeArticulation, right: bool) {
     state.cockpit.pitch_norm = if right { -0.785 } else { -0.895 };
     state.cockpit.gear_lever_down = true;
     state.cockpit.map_light_aim_norm = 0.;
+    state.cockpit.hatch_latch_norm = [0.; 2];
     state.cockpit.roll_norm = if right { -0.006 } else { 0.006 };
     state.cockpit.yaw_norm = 0.;
     state.cockpit.trim_norm = [0.; 3];
@@ -166,6 +167,9 @@ fn front_controls(state: &mut sim_core::AirframeArticulation) {
     // not distinguish pedal adjustment from a rudder input.
     state.cockpit.yaw_norm = 0.89;
     state.cockpit.map_light_aim_norm = 1.;
+    // The two handles project differently in Z-4986. Fig. 23 of
+    // T.O. 01-75F-1 also shows the handles at unequal angles.
+    state.cockpit.hatch_latch_norm = [1., 0.593];
     state.cockpit.prop_norm = [1.; 2];
     state.cockpit.mixture_norm = [1.; 2];
 }
@@ -243,7 +247,10 @@ fn save_control_pose(
             .parts()
             .get(draw.part_index)
             .ok_or_else(|| failure("Missing cockpit part".into()))?;
-        if part.prim_path.starts_with("/P38g/CockpitInterior/") && !part.control_joints.is_empty() {
+        if (part.prim_path.starts_with("/P38g/CockpitInterior/")
+            || part.prim_path.starts_with("/P38g/Canopy/"))
+            && !part.control_joints.is_empty()
+        {
             controls.insert(
                 part.prim_path.as_str(),
                 draw.part_to_aircraft.to_cols_array(),
@@ -266,6 +273,7 @@ fn save_motion_poses(
     use std::collections::BTreeMap;
     let failure = |detail: String| AppSimError::Screenshot { detail };
     state.cockpit.canopy = sim_core::CanopyOpening::default();
+    state.cockpit.hatch_latch_norm = [0.; 2];
     state.engine_vibration_rad = [0.0; 3];
     state.propeller_rpm = 0.0;
     state.propeller_right.rpm = 0.0;

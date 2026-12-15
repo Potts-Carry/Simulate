@@ -28,6 +28,8 @@ pub enum ControlChannel {
     GearLever,
     /// Reading light swivel between vertical and panel settings.
     MapLightAim,
+    /// Front bow latch, 0 stowed to 1 swung down, indexed from port.
+    HatchLatch(usize),
     /// The canopy's top hatch, 0 shut to 1 fully raised.
     CanopyHatch,
     /// A canopy side window, 0 shut to 1 wound fully down (`0` left, `1` right).
@@ -38,8 +40,7 @@ impl ControlChannel {
     /// The channel named by a `sim:control*:channel` token, if any.
     #[must_use]
     pub fn from_token(token: &str) -> Option<Self> {
-        // Left and right, of an engine's lever or a side window.
-        let engine = |side: &str| match side {
+        let side_index = |side: &str| match side {
             "left" => Some(0),
             "right" => Some(1),
             _ => None,
@@ -51,9 +52,9 @@ impl ControlChannel {
                 "yaw" => Self::Yaw,
                 _ => return None,
             },
-            Some(("throttle", side)) => Self::Throttle(engine(side)?),
-            Some(("propeller", side)) => Self::Propeller(engine(side)?),
-            Some(("mixture", side)) => Self::Mixture(engine(side)?),
+            Some(("throttle", side)) => Self::Throttle(side_index(side)?),
+            Some(("propeller", side)) => Self::Propeller(side_index(side)?),
+            Some(("mixture", side)) => Self::Mixture(side_index(side)?),
             Some(("trim", axis)) => Self::Trim(match axis {
                 "aileron" => 0,
                 "elevator" => 1,
@@ -61,10 +62,11 @@ impl ControlChannel {
                 _ => return None,
             }),
             Some(("flap", "selector")) => Self::FlapSelector,
+            Some(("latch", side)) => Self::HatchLatch(side_index(side)?),
             Some(("map", "light_aim")) => Self::MapLightAim,
             Some(("gear", "lever")) => Self::GearLever,
             Some(("canopy", "hatch")) => Self::CanopyHatch,
-            Some(("window", side)) => Self::SideWindow(engine(side)?),
+            Some(("window", side)) => Self::SideWindow(side_index(side)?),
             Some(_) => return None,
         })
     }
@@ -89,6 +91,7 @@ impl ControlChannel {
             },
             Self::MapLightAim => cockpit.map_light_aim_norm.clamp(0., 1.),
             Self::GearLever => f64::from(u8::from(cockpit.gear_lever_down)),
+            Self::HatchLatch(i) => pick(&cockpit.hatch_latch_norm, i).clamp(0., 1.),
             Self::CanopyHatch => cockpit.canopy.hatch,
             Self::SideWindow(i) => pick(&cockpit.canopy.side_windows, i),
         }

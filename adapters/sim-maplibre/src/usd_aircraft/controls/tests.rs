@@ -27,6 +27,8 @@ fn every_authored_token_names_a_channel() {
         ("trim_rudder", ControlChannel::Trim(2)),
         ("flap_selector", ControlChannel::FlapSelector),
         ("gear_lever", ControlChannel::GearLever),
+        ("latch_left", ControlChannel::HatchLatch(0)),
+        ("latch_right", ControlChannel::HatchLatch(1)),
         ("map_light_aim", ControlChannel::MapLightAim),
         ("canopy_hatch", ControlChannel::CanopyHatch),
         ("window_left", ControlChannel::SideWindow(0)),
@@ -153,5 +155,29 @@ fn map_light_swivels_on_its_clamp_between_the_stops() {
         let matrix = control_matrix(&[swivel], &controls);
         assert!(matrix.transform_point3(mount).distance(mount) < 1e-9);
         assert!(matrix.transform_vector3(DVec3::Z).distance(expected) < 1e-9);
+    }
+}
+
+#[test]
+fn bow_handles_rotate_independently_around_their_pins() {
+    let pin = DVec3::new(0.28, 0.31, 0.76);
+    let test = |i| {
+        joint(
+            ControlChannel::HatchLatch(i),
+            pin,
+            DVec3::Y,
+            std::f64::consts::PI,
+        )
+    };
+    for (left, right, result) in [(-0.5, 1.5, -DVec3::Z), (0., 0.5, DVec3::X)] {
+        let controls = CockpitControls {
+            hatch_latch_norm: [left, right],
+            ..CockpitControls::default()
+        };
+        let port = control_matrix(&[test(0)], &controls);
+        assert!(port.transform_point3(DVec3::Z).distance(DVec3::Z) < 1e-9);
+        let starboard = control_matrix(&[test(1)], &controls);
+        assert!(starboard.transform_point3(pin).distance(pin) < 1e-9);
+        assert!(starboard.transform_vector3(DVec3::Z).distance(result) < 1e-9);
     }
 }

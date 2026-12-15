@@ -81,6 +81,9 @@ impl CockpitCommandNodes {
             gear_lever_down: rd(self.gear, 1.0)? > 0.5,
             canopy: system.canopy,
             map_light_aim_norm: 0.,
+            // Handle positions are independent of the hatch angle. Both
+            // handles rest against the bow in the open wing photographs.
+            hatch_latch_norm: [0.; 2],
         })
     }
 }

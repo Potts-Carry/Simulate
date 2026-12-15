@@ -110,6 +110,8 @@ pub struct CockpitControls {
     pub gear_lever_down: bool,
     /// Reading light swivel from its vertical rest toward the panel, 0 to 1.
     pub map_light_aim_norm: f64,
+    /// Front bow handles [left, right], 0 against the bow to 1 swung down.
+    pub hatch_latch_norm: [f64; 2],
     /// The canopy's hatch and side windows as the pilot has left them.
     pub canopy: CanopyOpening,
 }
@@ -127,6 +129,7 @@ impl Default for CockpitControls {
             flap_selector: FlapSelector::Up,
             gear_lever_down: true,
             map_light_aim_norm: 0.,
+            hatch_latch_norm: [0.; 2],
             canopy: CanopyOpening {
                 hatch: 0.0,
                 side_windows: [0.0; 2],
