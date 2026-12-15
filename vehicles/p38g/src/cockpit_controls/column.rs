@@ -19,7 +19,7 @@ use crate::mesh::{Inside, MeshBuilder, P38ControlJoint, P38MeshPrim};
 /// The open ends and lower arc in both wing views constrain the diameter
 /// and forward lean together. The axle follows the normal to that plane.
 const RIM_RADIUS: f32 = 0.164;
-const RIM_TUBE_RADIUS: f32 = 0.009;
+const RIM_TUBE_RADIUS: f32 = 0.010;
 const RIM_LEAN: f32 = 0.14;
 fn axle() -> Vec3 {
     Vec3::new(0.0, RIM_LEAN.cos(), -RIM_LEAN.sin())
@@ -112,6 +112,20 @@ fn column_prims(pitch: P38ControlJoint) -> Vec<P38MeshPrim> {
     let mut column = MeshBuilder::new();
     polyline(&mut column, &[p, column_top()], COLUMN_RADIUS, 16);
     column.ellipsoid(column_top(), Vec3::splat(COLUMN_RADIUS * 1.1), 14, 8);
+    // Z-4972 shows two rows of rivets down the aft face of the upright.
+    let axis = column_top() - p;
+    for row in 0..8 {
+        let mid = column_top() - axis.normalize() * (0.044 + 0.033 * row as f32);
+        for side in [-1.0, 1.0] {
+            let normal = Vec3::new(side * 0.59, -0.807, 0.0);
+            column.ellipsoid(
+                mid + normal * (COLUMN_RADIUS - 0.0006),
+                Vec3::splat(0.0022),
+                10,
+                6,
+            );
+        }
+    }
     // The polished hub boss, about 60 mm across.
     column.tube(
         hub() - axle() * 0.015,
@@ -234,8 +248,8 @@ fn wheel_prims(both: [P38ControlJoint; 2]) -> Vec<P38MeshPrim> {
         spokes.tube(
             rim_point(angle, RIM_RADIUS - 0.028),
             rim_point(angle, 0.008),
-            0.009,
-            0.005,
+            0.010,
+            0.0065,
             16,
         );
         spokes.tube(
@@ -248,8 +262,8 @@ fn wheel_prims(both: [P38ControlJoint; 2]) -> Vec<P38MeshPrim> {
         spokes.tube(
             rim_point(angle, 0.031),
             rim_point(angle, 0.0),
-            0.007,
-            0.013,
+            0.008,
+            0.014,
             20,
         );
     }

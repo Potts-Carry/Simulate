@@ -9,6 +9,9 @@ pub(super) fn populate(p: &mut Liners) {
     port_bank(p);
     port_fitting(p);
     lower_panel(p);
+    paddles(p);
+    pedestal_face(p);
+    quadrant_fascia(p);
     switch_rail(p);
     trim_sector(p);
     pedestal(p);
@@ -189,7 +192,7 @@ fn pedestal(p: &mut Liners) {
 fn hose(p: &mut Liners) {
     let a = Vec3::new(-0.057, 0.692, -0.134);
     let b = Vec3::new(0.054, 0.358, -0.210);
-    let curve = |t: f32| a.lerp(b, t) + Vec3::new(0.024, -0.035, 0.109) * (t * (1. - t) * 4.);
+    let curve = |t: f32| a.lerp(b, t) + Vec3::new(0.044, -0.035, 0.078) * (t * (1. - t) * 4.);
     let path: Vec<_> = (0..=36).map(|i| curve(i as f32 / 36.)).collect();
     polyline(&mut p.loom, &path, 0.013, 12);
     for i in 0..46 {
@@ -205,7 +208,7 @@ fn hose(p: &mut Liners) {
 /// The cylindrical fitting above the quadrant is visible from both wings.
 /// The bracket is hidden behind the rim in the port view.
 fn port_fitting(p: &mut Liners) {
-    let foot = Vec3::new(-0.293, 0.309, 0.506);
+    let foot = Vec3::new(-0.281, 0.305, 0.502);
     let axis = Vec3::new(0.09, 0.04, 1.0).normalize();
     let mouth = foot + axis * 0.091;
     let post = wall(-1.0, 0.322, 0.49, 0.012);
@@ -238,7 +241,7 @@ fn port_fitting(p: &mut Liners) {
 
 /// Box below the switch row, with a recessed rectangular face and retaining lip.
 fn lower_panel(p: &mut Liners) {
-    let centre = Vec3::new(0.091, 0.785, -0.148);
+    let centre = Vec3::new(0.059, 0.785, -0.143);
     let x = Vec3::X;
     let y = Vec3::Y;
     let z = Vec3::Z;
@@ -270,4 +273,94 @@ fn lower_panel(p: &mut Liners) {
         0.008,
         10,
     );
+}
+
+/// Paired pale paddles below the panel, immediately inboard of the quadrant.
+/// Both photographs show them projecting below the rectangular surround.
+fn paddles(p: &mut Liners) {
+    let (x, y, z) = (Vec3::X, Vec3::Y, Vec3::Z);
+    let centre = Vec3::new(-0.157, 0.756, -0.004);
+    p.enamel.slab(centre, x * 0.052, y * 0.027, z * 0.041);
+    let front = centre - y * 0.029;
+    p.metal.slab(front, x * 0.049, y * 0.002, z * 0.029);
+    for sign in [-1., 1.] {
+        let slot = front + sign * x * 0.022;
+        p.loom.slab(slot, x * 0.011, y * 0.003, z * 0.024);
+        let hinge = slot - y * 0.004 + z * 0.014;
+        let tip = hinge - y * 0.017 - z * 0.057;
+        p.metal.tube(hinge, tip, 0.004, 0.006, 12);
+        let grip = tip + z * 0.006;
+        p.metal.slab(grip, x * 0.008, y * 0.005, z * 0.019);
+        p.metal
+            .tube(grip - z * 0.018, grip + z * 0.018, 0.009, 0.008, 12);
+        for offset in [-0.021, 0.021] {
+            let screw = front + x * (sign * 0.041) + z * offset;
+            p.fittings.tube(screw, screw - y * 0.003, 0.003, 0.003, 8);
+        }
+    }
+}
+
+/// The two circular fittings sit on a tilted plate on the front of the
+/// selector pedestal. No scale is legible in the wing negatives.
+fn pedestal_face(p: &mut Liners) {
+    let x = Vec3::X;
+    let up = Vec3::new(0., 0.29, 0.957).normalize();
+    let normal = x.cross(up);
+    let centre = Vec3::new(-0.119, 0.664, -0.194);
+    p.enamel.slab(centre, x * 0.043, normal * 0.057, up * 0.076);
+    let front = centre + normal * 0.058;
+    p.metal.slab(front, x * 0.041, normal * 0.002, up * 0.071);
+    for (offset, radius) in [(0.021, 0.032), (-0.037, 0.015)] {
+        let c = front + up * offset;
+        p.fittings.tube(c, c + normal * 0.006, radius, radius, 32);
+        p.metal.tube(
+            c + normal * 0.005,
+            c + normal * 0.01,
+            radius * 0.9,
+            radius * 0.84,
+            32,
+        );
+        for i in 0..12 {
+            let t = i as f32 * std::f32::consts::TAU / 12.;
+            let v = x * t.cos() + up * t.sin();
+            let mid = c + normal * 0.0102 + v * radius * 0.72;
+            p.enamel
+                .slab(mid, normal * 0.0004, v * 0.0018, normal.cross(v) * 0.0006);
+        }
+    }
+    for dx in [-0.034, 0.034] {
+        for dz in [-0.063, 0.063] {
+            let pt = front + x * dx + up * dz;
+            p.fittings.tube(pt, pt + normal * 0.003, 0.003, 0.003, 12);
+        }
+    }
+}
+
+/// The quadrant sits on a continuous cheek plate. The fasteners, small
+/// knob and inset strips remain visible below the large friction wheel.
+fn quadrant_fascia(p: &mut Liners) {
+    let (x, y, z) = (Vec3::X, Vec3::Y, Vec3::Z);
+    p.skin.cuboid(
+        Vec3::new(-0.396, 0.228, 0.103),
+        Vec3::new(-0.276, 0.55, 0.16),
+    );
+    let face = Vec3::new(-0.275, 0.336, 0.127);
+    p.metal.slab(face, x * 0.0015, y * 0.101, z * 0.026);
+    let axis = face + y * 0.015 + z * 0.006;
+    p.enamel.tube(axis, axis + x * 0.006, 0.021, 0.02, 24);
+    p.metal.tube(axis, axis + x * 0.025, 0.008, 0.006, 16);
+    p.fittings
+        .tube(axis + x * 0.016, axis + x * 0.030, 0.013, 0.016, 20);
+    for dy in [-0.091, -0.05, 0.051, 0.091] {
+        let screw = face + y * dy;
+        p.enamel.tube(screw, screw + x * 0.003, 0.004, 0.0035, 12);
+    }
+    for (cy, cz, width) in [(0.301, 0.058, 0.054), (0.449, 0.144, 0.027)] {
+        let c = Vec3::new(if cz > 0.1 { -0.275 } else { -0.291 }, cy, cz);
+        p.enamel.slab(c, x * 0.002, y * width, z * 0.013);
+        for sign in [-1., 1.] {
+            let pin = c + y * sign * (width - 0.005);
+            p.metal.tube(pin, pin + x * 0.003, 0.002, 0.002, 10);
+        }
+    }
 }
