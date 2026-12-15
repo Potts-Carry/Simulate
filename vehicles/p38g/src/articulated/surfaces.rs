@@ -1,5 +1,6 @@
 //! Cut the wing and trailing surfaces from the same sections. Tab edges
 //! terminate on their own hinge line, in the parent surface frame.
+pub(crate) mod fowler;
 use crate::drawing::{INCH_M, y_to_fs};
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, part};
 use crate::stations::{
@@ -368,6 +369,9 @@ pub(super) fn build(prims: &mut Vec<P38MeshPrim>) {
             axis,
             tab,
         };
+        if trim.is_none() {
+            prims.push(fowler::supports(&surface, half));
+        }
         let mut stations: Vec<_> = (0..=6).map(|i| x + half * (i as f32 / 3.0 - 1.0)).collect();
         if (lo, hi) == INNER {
             stations.push(side * 1.35);

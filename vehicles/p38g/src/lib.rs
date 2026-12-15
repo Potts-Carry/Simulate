@@ -45,7 +45,7 @@ mod stations;
 #[cfg(test)]
 mod tests;
 
-pub use articulated::P38_BLADE_REST_DEG;
+pub use articulated::{P38_BLADE_REST_DEG, surfaces::fowler::FOWLER_TRAVEL_M};
 pub use calibration::{P38BlueprintCalibrationReport, verify_p38g_three_view_and_stations};
 pub use cockpit_controls::p38g_uv_flood_lamp_m;
 pub use cockpit_placards::{P38Placard, p38g_placards};

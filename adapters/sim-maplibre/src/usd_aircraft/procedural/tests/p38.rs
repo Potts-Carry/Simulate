@@ -197,3 +197,33 @@ fn elevator_panels_leave_space_for_both_rudders() {
         }
     }
 }
+
+#[test]
+fn fowler_rollers_follow_the_hinge_without_pitching_with_the_flap() {
+    let asset = UsdAircraftAsset::p38g_shared().unwrap();
+    for flap_deg in [0.0, 8.0, 20.0, 40.0] {
+        let art = AirframeArticulation {
+            flap_deg,
+            ..Default::default()
+        };
+        for name in [
+            "InboardLeft",
+            "OutboardLeft",
+            "InboardRight",
+            "OutboardRight",
+        ] {
+            let (part, rail) = pose(&asset, &art, &format!("/P38g/Wing/FowlerRail{name}"));
+            let (_, flap) = pose(&asset, &art, &format!("/P38g/Wing/Flap{name}"));
+            assert!(rail.transform_vector3(DVec3::Z).distance(DVec3::Z) < 1e-6);
+            let axis = part.custom_hinge_axis.unwrap();
+            for s in [-0.35, 0.35] {
+                let pin = axis * s;
+                assert!(
+                    rail.transform_point3(pin)
+                        .distance(flap.transform_point3(pin))
+                        < 1e-6
+                );
+            }
+        }
+    }
+}

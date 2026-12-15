@@ -201,12 +201,14 @@ fn p38_surface(part: &UsdMeshPart, art: &AirframeArticulation) -> Option<DMat4> 
         art.elevator_rad
     } else if name.starts_with("Rudder") {
         -art.rudder_rad
-    } else if name.starts_with("Flap") {
+    } else if name.starts_with("Flap") || name.starts_with("FowlerRail") {
         let f = (art.flap_deg / 40.0).clamp(0.0, 1.0);
-        return Some(
-            DMat4::from_translation(DVec3::new(0.0, -0.22 * f, -0.045 * f))
-                * DMat4::from_axis_angle(axis, art.flap_deg.to_radians()),
-        );
+        let slide = DMat4::from_translation(sim_p38g::FOWLER_TRAVEL_M * f);
+        return Some(if name.starts_with("FowlerRail") {
+            slide
+        } else {
+            slide * DMat4::from_axis_angle(axis, art.flap_deg.to_radians())
+        });
     } else {
         return None;
     };
