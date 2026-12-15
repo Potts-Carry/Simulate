@@ -3,8 +3,8 @@
 use core::ffi::c_char;
 
 use icao_fpl::{
-    FlightPlanRecord, FlightPlanRepository, JsonDirStore, PilotProfile, PlanId, RemoveError,
-    UserId, UserVehicle, VehicleId, VehicleRepository,
+    AircraftStore, FlightPlanRecord, FlightPlanStore, JsonDirStore, PilotProfile,
+    PilotProfileStore, PlanId, RemoveError, UserId, UserVehicle, VehicleId,
 };
 use serde_json::json;
 

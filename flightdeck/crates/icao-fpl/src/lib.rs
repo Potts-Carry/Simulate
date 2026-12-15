@@ -13,6 +13,7 @@ pub mod lifecycle;
 pub mod mock;
 pub mod plan;
 pub mod policy;
+pub mod protocol;
 #[cfg(feature = "fs-store")]
 pub mod store;
 pub mod traits;
@@ -37,11 +38,14 @@ pub use lifecycle::{
 pub use mock::MockFilingService;
 pub use plan::{DepartureSchedule, FlightPlanRecord, IcaoFlightPlan, PlanId};
 pub use policy::{FaaFssPolicy, FilingPolicy};
+pub use protocol::{
+    FilingCommand, HttpMethod, WireRequest, WireResponse, apply_wire_response, prepare_wire_request,
+};
 #[cfg(feature = "fs-store")]
 pub use store::JsonDirStore;
 pub use traits::{
-    AircraftFilingSource, AlertWebhookSink, FilingService, FlightPlanRepository,
-    PilotIdentitySource, RouteProjection, VehicleRepository,
+    AircraftStore, AlertSink, FilingProvider, FlightPlanAircraft, FlightPlanStore,
+    PilotProfileStore, RouteProjection, SyncFilingProvider,
 };
 pub use vehicle::{
     Adsb1090Code, AdsbUatCode, AdsbVdl4Code, AircraftTypeDesignator, AvionicsEquipment, ComNavCode,

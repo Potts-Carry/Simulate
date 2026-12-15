@@ -11,8 +11,8 @@ use crate::icao::{
     Item7AircraftId, RouteField, SupplementaryInfo,
 };
 use crate::identity::{PilotContact, PilotProfile, UserId};
-use crate::lifecycle::{FiledPlanMeta, FilingState};
-use crate::traits::AircraftFilingSource;
+use crate::lifecycle::{ArtccCutoffGroup, FiledPlanMeta, FilingState};
+use crate::traits::FlightPlanAircraft;
 use crate::vehicle::{
     AircraftTypeDesignator, ComNavEquipment, SurveillanceEquipment, VehicleId,
     WakeTurbulenceCategory,
@@ -171,13 +171,16 @@ pub struct IcaoFlightPlan {
     pub supplementary: SupplementaryInfo,
     /// Pilot Contact Information (`pilotData`, H-01).
     pub pilot_data: PilotContact,
+    /// Optional explicit ARTCC cutoff group (populated from NASR facility metadata or relay).
+    #[serde(default)]
+    pub artcc_cutoff_override: Option<ArtccCutoffGroup>,
 }
 
 impl IcaoFlightPlan {
     /// Builds an initial plan pre-populated ONLY from `aircraft` and `pilot` (audit A-15).
     /// Departure, destination, route, and EET remain empty until entered by the pilot.
     #[must_use]
-    pub fn from_sources(aircraft: &dyn AircraftFilingSource, pilot: &PilotProfile) -> Self {
+    pub fn from_sources(aircraft: &dyn FlightPlanAircraft, pilot: &PilotProfile) -> Self {
         let (speed, level, rules) = aircraft.default_cruise();
         let mut field18 = aircraft
             .field18_defaults()
@@ -228,6 +231,7 @@ impl IcaoFlightPlan {
             field18,
             supplementary,
             pilot_data: contact,
+            artcc_cutoff_override: None,
         }
     }
 
@@ -311,7 +315,7 @@ impl FlightPlanRecord {
     pub fn new_draft(
         id: PlanId,
         owner_user_id: UserId,
-        aircraft: &dyn AircraftFilingSource,
+        aircraft: &dyn FlightPlanAircraft,
         pilot: &PilotProfile,
         now_unix: i64,
     ) -> Self {

@@ -9,7 +9,7 @@ use serde::de::DeserializeOwned;
 use crate::error::StoreError;
 use crate::identity::{PilotProfile, UserId};
 use crate::plan::{FlightPlanRecord, PlanId};
-use crate::traits::{FlightPlanRepository, VehicleRepository};
+use crate::traits::{AircraftStore, FlightPlanStore, PilotProfileStore};
 use crate::vehicle::{UserVehicle, VehicleId};
 
 /// Filesystem-backed per-user repository persisting pilot profiles, aircraft, and flight plans across restarts (D-01).
@@ -27,12 +27,15 @@ impl JsonDirStore {
         }
     }
 
-    /// Loads the [`PilotProfile`] for `user_id`, or `None` if not yet saved.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`StoreError`] on I/O or JSON decoding failures.
-    pub fn load_pilot_profile(&self, user_id: &UserId) -> Result<Option<PilotProfile>, StoreError> {
+    fn user_dir(&self, user_id: &UserId) -> PathBuf {
+        self.root.join(user_id.storage_slug())
+    }
+}
+
+impl PilotProfileStore for JsonDirStore {
+    type Error = StoreError;
+
+    fn load_pilot_profile(&self, user_id: &UserId) -> Result<Option<PilotProfile>, Self::Error> {
         let path = self.user_dir(user_id).join("pilot.json");
         if !path.exists() {
             return Ok(None);
@@ -42,44 +45,13 @@ impl JsonDirStore {
         Ok(Some(parsed))
     }
 
-    /// Saves the [`PilotProfile`] atomically under `profile.user_id`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`StoreError`] on I/O or JSON encoding failures.
-    pub fn save_pilot_profile(&self, profile: &PilotProfile) -> Result<(), StoreError> {
+    fn save_pilot_profile(&self, profile: &PilotProfile) -> Result<(), Self::Error> {
         let path = self.user_dir(&profile.user_id).join("pilot.json");
         write_json_atomic(&path, profile)
     }
-
-    /// Sets `vehicle_id` as the default aircraft for `user_id`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`StoreError`] on I/O or JSON errors.
-    pub fn set_default_vehicle(
-        &self,
-        user_id: &UserId,
-        vehicle_id: &VehicleId,
-    ) -> Result<Vec<UserVehicle>, StoreError> {
-        let mut list = self.list_vehicles(user_id)?;
-        if !list.iter().any(|v| &v.id == vehicle_id) {
-            return Ok(list);
-        }
-        for v in &mut list {
-            v.is_default = &v.id == vehicle_id;
-        }
-        let path = self.user_dir(user_id).join("vehicles.json");
-        write_json_atomic(&path, &list)?;
-        Ok(list)
-    }
-
-    fn user_dir(&self, user_id: &UserId) -> PathBuf {
-        self.root.join(user_id.storage_slug())
-    }
 }
 
-impl VehicleRepository for JsonDirStore {
+impl AircraftStore for JsonDirStore {
     type Error = StoreError;
 
     fn list_vehicles(&self, user_id: &UserId) -> Result<Vec<UserVehicle>, Self::Error> {
@@ -105,6 +77,23 @@ impl VehicleRepository for JsonDirStore {
         Ok(list)
     }
 
+    fn set_default_vehicle(
+        &self,
+        user_id: &UserId,
+        vehicle_id: &VehicleId,
+    ) -> Result<Vec<UserVehicle>, Self::Error> {
+        let mut list = self.list_vehicles(user_id)?;
+        if !list.iter().any(|v| &v.id == vehicle_id) {
+            return Ok(list);
+        }
+        for v in &mut list {
+            v.is_default = &v.id == vehicle_id;
+        }
+        let path = self.user_dir(user_id).join("vehicles.json");
+        write_json_atomic(&path, &list)?;
+        Ok(list)
+    }
+
     fn delete_vehicle(
         &self,
         user_id: &UserId,
@@ -119,7 +108,7 @@ impl VehicleRepository for JsonDirStore {
     }
 }
 
-impl FlightPlanRepository for JsonDirStore {
+impl FlightPlanStore for JsonDirStore {
     type Error = StoreError;
 
     fn list_plans(&self, user_id: &UserId) -> Result<Vec<FlightPlanRecord>, Self::Error> {

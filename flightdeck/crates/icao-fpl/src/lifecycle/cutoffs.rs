@@ -58,6 +58,19 @@ impl ArtccCutoffGroup {
         }
     }
 
+    /// Maps a 3-letter ARTCC identifier (e.g. `"ZAN"`, `"ZBW"`, `"ZID"`, `"ZNY"`, `"ZUA"`, `"ZHN"`)
+    /// from airport NASR metadata or relay responses into its cutoff group.
+    #[must_use]
+    pub fn from_artcc_id(artcc: &str) -> Self {
+        match artcc.trim().to_ascii_uppercase().as_str() {
+            "ZAN" | "ANC" => Self::Anchorage,
+            "ZBW" | "BOS" => Self::Boston,
+            "ZID" | "IND" | "ZNY" | "NY" => Self::IndianapolisOrNewYork,
+            "ZUA" | "GUM" | "ZHN" | "HNL" => Self::GuamOrHonolulu,
+            _ => Self::Standard,
+        }
+    }
+
     /// Infers the ARTCC cutoff group from a departure aerodrome identifier when not explicitly provided.
     #[must_use]
     pub fn infer_from_departure(departure: Option<&AerodromeLocation>) -> Self {

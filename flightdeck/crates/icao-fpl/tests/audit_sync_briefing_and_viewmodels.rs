@@ -11,7 +11,7 @@ use icao_fpl::mock::MockFilingService;
 use icao_fpl::plan::{DepartureSchedule, FlightPlanRecord, PlanId};
 use icao_fpl::policy::FaaFssPolicy;
 use icao_fpl::store::JsonDirStore;
-use icao_fpl::traits::{FilingService, FlightPlanRepository, VehicleRepository};
+use icao_fpl::traits::{AircraftStore, FlightPlanStore, PilotProfileStore, SyncFilingProvider};
 use icao_fpl::vehicle::{
     AircraftTypeDesignator, AvionicsEquipment, Dinghies, Field18Defaults, SurvivalAndAppearance,
     UserVehicle, VehicleId, VehicleIdentity, VehiclePerformance, WakeTurbulenceCategory,

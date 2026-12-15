@@ -38,6 +38,7 @@ pub trait FilingPolicy: Send + Sync {
 
     /// Determines the ARTCC cutoff group for `plan`.
     fn artcc_group(&self, plan: &IcaoFlightPlan) -> ArtccCutoffGroup {
-        ArtccCutoffGroup::infer_from_departure(plan.departure.as_ref())
+        plan.artcc_cutoff_override
+            .unwrap_or_else(|| ArtccCutoffGroup::infer_from_departure(plan.departure.as_ref()))
     }
 }

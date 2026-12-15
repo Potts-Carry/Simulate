@@ -207,7 +207,7 @@ fn handle_file(
     } else {
         None
     };
-    let artcc_group = ArtccCutoffGroup::infer_from_departure(record.plan.departure.as_ref());
+    let artcc_group = policy.artcc_group(&record.plan);
     let mut next = record.clone();
     next.filing = FilingState::Filed(FiledPlanMeta {
         provider_plan_id,
@@ -315,6 +315,12 @@ fn handle_activate(
             "Only a PROPOSED VFR flight plan can be activated; current status is {}.",
             status_label(meta.status)
         )));
+    }
+    if departure_utc_unix < now_unix.saturating_sub(30 * 60) {
+        return Err(FplError::TransitionRefused(
+            "VFR activation departure time cannot be more than 30 minutes in the past (C-05A)."
+                .to_owned(),
+        ));
     }
     let mut next = record.clone();
     let mut next_meta = meta.clone();

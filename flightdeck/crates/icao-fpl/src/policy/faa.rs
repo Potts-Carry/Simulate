@@ -6,10 +6,21 @@ use crate::plan::IcaoFlightPlan;
 use crate::policy::FilingPolicy;
 
 /// Standard US FAA Flight Service (`FS21`) validation policy.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct FaaFssPolicy {
-    /// When `true`, routes intersecting the Washington DC FRZ are blocked with instructions to contact Flight Service directly.
+    /// When `true` (default), flight plans touching the Washington, DC FRZ are blocked with instructions to contact Flight Service directly.
     pub enforce_dc_frz_block: bool,
+    /// Optional geometric intersection flag provided by an airspace spatial engine when route geometry crosses the DC FRZ.
+    pub route_intersects_dc_frz: bool,
+}
+
+impl Default for FaaFssPolicy {
+    fn default() -> Self {
+        Self {
+            enforce_dc_frz_block: true,
+            route_intersects_dc_frz: false,
+        }
+    }
 }
 
 impl FilingPolicy for FaaFssPolicy {
@@ -45,7 +56,7 @@ impl FilingPolicy for FaaFssPolicy {
         if self.requires_pilot_contact() {
             issues.extend(plan.pilot_data.validate_for_filing());
         }
-        if self.enforce_dc_frz_block && touches_dc_frz(plan) {
+        if self.enforce_dc_frz_block && (self.route_intersects_dc_frz || touches_dc_frz(plan)) {
             issues.push(ValidationIssue::error(
                 ValidationField::Route,
                 "dc_frz_restricted",
@@ -149,14 +160,22 @@ fn validate_item15(plan: &IcaoFlightPlan, issues: &mut Vec<ValidationIssue>) {
 }
 
 fn touches_dc_frz(plan: &IcaoFlightPlan) -> bool {
-    const DC_FRZ_FIELDS: [&str; 4] = ["KDCA", "KVKX", "KCGS", "KW32"];
-    let dep_hit = plan
-        .departure
-        .as_ref()
-        .is_some_and(|d| DC_FRZ_FIELDS.contains(&d.as_str()));
-    let dest_hit = plan
-        .destination
-        .as_ref()
-        .is_some_and(|d| DC_FRZ_FIELDS.contains(&d.as_str()));
-    dep_hit || dest_hit
+    const DC_FRZ_FIELDS: [&str; 8] = ["KDCA", "KVKX", "KCGS", "KW32", "DCA", "VKX", "CGS", "W32"];
+    let locs = [
+        plan.departure.as_ref(),
+        plan.destination.as_ref(),
+        plan.alternate_1.as_ref(),
+        plan.alternate_2.as_ref(),
+    ];
+    if locs
+        .into_iter()
+        .flatten()
+        .any(|d| DC_FRZ_FIELDS.contains(&d.as_str()))
+    {
+        return true;
+    }
+    plan.route_raw
+        .split_whitespace()
+        .map(|tok| tok.trim().to_ascii_uppercase())
+        .any(|tok| DC_FRZ_FIELDS.iter().any(|f| tok == *f))
 }

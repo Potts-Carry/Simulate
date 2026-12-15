@@ -30,9 +30,9 @@ pub fn compute_capabilities(
     let lead = dep_utc.saturating_sub(now_unix);
     let artcc = match &record.filing {
         FilingState::Filed(m) => m.artcc_group,
-        FilingState::Draft => {
+        FilingState::Draft => record.plan.artcc_cutoff_override.unwrap_or_else(|| {
             ArtccCutoffGroup::infer_from_departure(record.plan.departure.as_ref())
-        }
+        }),
     };
 
     let mut caps = vec![

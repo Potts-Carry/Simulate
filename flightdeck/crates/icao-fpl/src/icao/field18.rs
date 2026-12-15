@@ -1,8 +1,10 @@
 //! ICAO Item 18 Other Information structured model, canonical ordering, and additive `RMK/` (A-16, B-02..04, G-01, G-02).
 
+mod validate;
+
 use serde::{Deserialize, Serialize};
 
-use crate::error::{ValidationField, ValidationIssue};
+use crate::error::ValidationIssue;
 use crate::icao::field19::DurationHm;
 
 /// All 23 ICAO Field 18 indicators in canonical transmission sequence (audit A-16).
@@ -140,52 +142,10 @@ impl Field18 {
         out
     }
 
-    /// Validates Field 18 lengths, `PBN/` limit, `CODE/` hex, `PER/`, and `EET/` ordering.
+    /// Validates Field 18 syntax, lengths, `PBN/` limit, `CODE/`, `PER/`, `DOF/`, `ORGN/`, `DLE/`, `EET/`, `RALT/`, `TALT/`, and `RIF/`.
     #[must_use]
     pub fn validate(&self, total_eet: Option<DurationHm>) -> Vec<ValidationIssue> {
-        let mut issues = Vec::new();
-        if self.pbn.len() > 8 {
-            issues.push(ValidationIssue::error(
-                ValidationField::Field18,
-                "too_many_pbn_codes",
-                "Field 18 PBN/ accepts at most 8 capability codes.",
-            ));
-        }
-        if let Some(code) = self
-            .code
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            && (code.len() != 6 || !code.bytes().all(|b| b.is_ascii_hexdigit()))
-        {
-            issues.push(ValidationIssue::error(
-                ValidationField::Field18,
-                "invalid_icao24_code",
-                "Field 18 CODE/ must be exactly 6 hexadecimal characters.",
-            ));
-        }
-        if let Some(per) = self.per.as_deref().map(str::trim).filter(|s| !s.is_empty())
-            && !matches!(
-                per.to_ascii_uppercase().as_str(),
-                "A" | "B" | "C" | "D" | "E" | "H"
-            )
-        {
-            issues.push(ValidationIssue::error(
-                ValidationField::Field18,
-                "invalid_per_category",
-                "Field 18 PER/ must be one of A, B, C, D, E, or H.",
-            ));
-        }
-        validate_eet_entries(&self.eet, total_eet, &mut issues);
-        let canonical = self.format_canonical();
-        if canonical.len() > 325 {
-            issues.push(ValidationIssue::error(
-                ValidationField::Field18,
-                "field18_too_long",
-                "Field 18 Other Information exceeds the 325-character maximum.",
-            ));
-        }
-        issues
+        validate::validate_field18(self, total_eet)
     }
 
     fn apply_tag(&mut self, tag: &str, val: &str) {
@@ -299,50 +259,4 @@ fn split_indicators(raw: &str) -> Vec<(String, String)> {
         }
     }
     result
-}
-
-fn validate_eet_entries(
-    entries: &[String],
-    total_eet: Option<DurationHm>,
-    issues: &mut Vec<ValidationIssue>,
-) {
-    let mut prev: Option<DurationHm> = None;
-    for entry in entries {
-        let Some(tail) = entry.len().checked_sub(4).and_then(|i| entry.get(i..)) else {
-            issues.push(ValidationIssue::error(
-                ValidationField::Field18,
-                "invalid_eet_entry",
-                format!("Field 18 EET/ entry '{entry}' must end with a 4-digit HHMM time."),
-            ));
-            continue;
-        };
-        let Some(dur) = DurationHm::parse_hhmm(tail) else {
-            issues.push(ValidationIssue::error(
-                ValidationField::Field18,
-                "invalid_eet_time",
-                format!("Field 18 EET/ entry '{entry}' has an invalid HHMM time."),
-            ));
-            continue;
-        };
-        if let Some(p) = prev
-            && dur <= p
-        {
-            issues.push(ValidationIssue::error(
-                ValidationField::Field18,
-                "non_increasing_eet",
-                "Field 18 EET/ times must be strictly increasing from left to right.",
-            ));
-        }
-        if let Some(total) = total_eet
-            && total.total_minutes > 0
-            && dur >= total
-        {
-            issues.push(ValidationIssue::error(
-                ValidationField::Field18,
-                "eet_exceeds_total",
-                "Field 18 EET/ times must be strictly less than Total Estimated Elapsed Time.",
-            ));
-        }
-        prev = Some(dur);
-    }
 }
