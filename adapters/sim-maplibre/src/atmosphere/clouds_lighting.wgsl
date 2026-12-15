@@ -90,6 +90,7 @@ struct EyeLight {
     inner: f32,
     beam: f32,
     scatter: f32,
+    wall_bounce: f32,
 };
 
 fn eye_lighting(sun: vec3<f32>, p: vec3<f32>, altitude: f32, distance: f32, m: vec4<f32>, tau: f32) -> EyeLight {
@@ -99,7 +100,7 @@ fn eye_lighting(sun: vec3<f32>, p: vec3<f32>, altitude: f32, distance: f32, m: v
     // upper opening and approximate the light returned by its lit side.
     let storm = u_atmo.field.vortex;
     if (SINGLE_DECK || altitude < storm.w || altitude >= storm.x) {
-        return EyeLight(0.0, 1.0, 0.0);
+        return EyeLight(0.0, 1.0, 0.0, 0.0);
     }
     let h = m.y;
     let spot = (p.xy - eye.xy) / eye.z;
@@ -109,18 +110,22 @@ fn eye_lighting(sun: vec3<f32>, p: vec3<f32>, altitude: f32, distance: f32, m: v
     let aperture = spot + sun.xy * (max(0.0, 0.86 * storm_top - altitude)
         / (max(0.08, sun.z) * eye.z));
     let visible = 1.0 - smoothstep(0.75, 1.065, length(aperture));
-    let shoulder = 0.23 + 1.15 * smoothstep(0.30, 0.68, h);
+    let shoulder = 0.30 + 0.99 * smoothstep(0.25, 0.73, h);
     // The top of the canopy sees the sun even above a shaded recess.
     let overhead = smoothstep(0.3, 0.8, -p.z / max(distance, 1.0));
     inner *= 1.0 - m.w * overhead * smoothstep(0.55, 0.87, h);
-    let shade = mix(0.21, 1.0, m.w);
+    let shade = mix(0.18, 1.0, m.w);
     let open_sky = mix(1.0, shade * mix(0.025, 1.0, visible), inner);
-    let facing = dot(spot, sun.xy) / max(x, 0.01);
+    let projected = dot(spot, sun.xy);
+    let facing = projected / max(x, 0.01);
     let sunlit = smoothstep(-0.02, 0.68, 0.55 * h * sun.z - facing);
-    let crown = smoothstep(0.68, 0.90, h) * smoothstep(0.0, 0.42, sun.z);
+    let crown = smoothstep(0.81, 0.89, h) * smoothstep(0.0, 0.42, sun.z);
     let exposure = 0.353 + 1.52 * exp(-0.58 * tau);
-    let wall_light = m.w * inner * (shoulder * (0.032 + 1.95 * sunlit * exposure) + 0.91 * crown);
-    return EyeLight(inner, open_sky, wall_light);
+    let wall_light = m.w * inner * (shoulder * (0.032 + 1.95 * sunlit * exposure) + 1.34 * crown);
+    // The wall opposite the sun lights the adjacent low clouds. Use the
+    // signed offset so the two sides meet smoothly at the eye centre.
+    let bounce = 0.023 + 0.09 * smoothstep(-0.41, 0.54, -projected);
+    return EyeLight(inner, open_sky, wall_light, bounce);
 }
 
 fn diffuse_sky(p: vec3<f32>, storm: f32, distance: f32, tau: f32, local: f32) -> f32 {
@@ -182,8 +187,8 @@ fn cloud_radiance(light: Illumination, tau: f32, m: vec4<f32>, p: vec3<f32>, dis
     let reflected = light.daylight * eye.scatter * (0.02 + 1.72 * sky_access) *
         (light.direct * vec3<f32>(0.179, 0.30, 0.406) + light.bounce * 0.15);
     let eye_sky = mix(1.0, 0.35 + 0.38 * m.w, inner);
-    let bounced = inner * (1.0 - m.w) * (0.006 + 0.067 * sky_access) *
-        (light.direct * vec3<f32>(0.54, 0.79, 1.13) + light.bounce * 0.51 * light.daylight);
+    let bounced = inner * (1.0 - m.w) * (eye.wall_bounce + 0.028 * sky_access) *
+        (light.direct * vec3<f32>(0.69, 0.85, 1.06) + light.bounce * 0.51 * light.daylight);
     let source = (direct * eye.beam + diffuse * eye_sky) * energy + reflected + bounced;
     let lower = 1.0 - smoothstep(2500.0, 9200.0, altitude);
     let spray = 1.0 + 0.46 * inner * lower;

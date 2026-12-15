@@ -8,7 +8,7 @@ use wgpu::util::{DeviceExt, DownloadBuffer, TextureDataOrder};
 use super::{CellGpu, CloudFieldGpu, MarchMode};
 use crate::atmosphere::{clouds::march_shader, gpu::AtmosphereUniformGpu};
 
-type Measurements = [[f32; 4]; 34];
+type Measurements = [[f32; 4]; 35];
 
 mod coverage;
 
@@ -274,7 +274,7 @@ fn check_eye_deck(sample: [f32; 4], edge_response: [f32; 4], support: [f32; 4]) 
     assert!(rim > sheet && edge < mist);
 }
 
-fn check_eyewall(light: [f32; 4], peaks: [f32; 4], dilution: [f32; 4]) {
+fn check_eyewall(light: [f32; 4], peaks: [f32; 4], dilution: [f32; 4], bounce: [f32; 4]) {
     let [east, west, contrast, overhead] = light;
     assert!(east < 0.2 && west > 0.99 && contrast > 0.5);
     let [liquid, ice, near, far] = peaks;
@@ -287,6 +287,10 @@ fn check_eyewall(light: [f32; 4], peaks: [f32; 4], dilution: [f32; 4]) {
     assert_eq!((core, stratus), (1.0, 1.0));
     // Looking down, a sunlit canopy has no extra ring of reflected light.
     assert_eq!((overhead, glow), (1.0, 0.0));
+    // A change of solar azimuth exchanges the lit and shaded sides.
+    let [left, right, flipped_left, flipped_right] = bounce;
+    assert!(left > right && right > 0.0);
+    assert!((left - flipped_right).abs() < 1e-5 && (right - flipped_left).abs() < 1e-5);
 }
 
 fn check_measurements(measured: Measurements) {
@@ -325,9 +329,10 @@ fn check_measurements(measured: Measurements) {
         light,
         peaks,
         dilution,
+        bounce,
     ] = measured;
     check_eye_deck(eye_deck, edge_response, support);
-    check_eyewall(light, peaks, dilution);
+    check_eyewall(light, peaks, dilution, bounce);
     assert_eq!(full_frame, [0.0, 0.25, 0.5, 0.75]);
     // All four even eighths, once each, on every odd phase.
     assert_eq!(phase_masks, [f32::from(0b0101_0101_u8); 4]);

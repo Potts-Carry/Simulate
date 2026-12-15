@@ -156,7 +156,7 @@ fn sample_column(p: vec3<f32>, width: f32, detail: f32, pad: f32) -> CloudProbe 
         var shape = wall.x;
         if (detail > 0.0 && shape > -0.23) {
             let margin = smoothstep(-0.23, -0.07, shape);
-            let strength = mix(0.68, 0.075, smoothstep(0.38, 0.81, wall.y));
+            let strength = mix(0.605, 0.046, smoothstep(0.40, 0.80, wall.y));
             shape += strength * margin * detail * erode(cloud_world(p), wall.y, width);
         }
         support = max(support, refinement_support(shape, -0.023, pad * 0.61));

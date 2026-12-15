@@ -1,5 +1,5 @@
 // Compute probes appended to the in-flight ray marcher for GPU tests.
-@group(0) @binding(12) var<storage, read_write> measured: array<vec4<f32>, 34>;
+@group(0) @binding(12) var<storage, read_write> measured: array<vec4<f32>, 35>;
 
 fn probe_optics() {
     // The noise volume contains ones, so removing unresolved bands
@@ -89,6 +89,15 @@ fn probe_eyewall() {
         refinement_peak(low, 4.0), refinement_peak(low, 120.0));
     measured[33] = vec4<f32>(mixing_fraction(-0.03, 1.0), mixing_fraction(0.14, 1.0),
         mixing_fraction(-0.03, 0.0), top.scatter);
+    let parcel = vec4<f32>(0.013, 0.75, 0.0, 0.0);
+    let l = vec3<f32>(-9200.0, 0.0, -4900.0);
+    let r = vec3<f32>(9200.0, 0.0, -4900.0);
+    let flipped = vec3<f32>(-sun.x, sun.yz);
+    measured[34] = vec4<f32>(
+        eye_lighting(sun, l, 1500.0, length(l), parcel, 0.6).wall_bounce,
+        eye_lighting(sun, r, 1500.0, length(r), parcel, 0.6).wall_bounce,
+        eye_lighting(flipped, l, 1500.0, length(l), parcel, 0.6).wall_bounce,
+        eye_lighting(flipped, r, 1500.0, length(r), parcel, 0.6).wall_bounce);
 }
 
 fn probe_sampling() {

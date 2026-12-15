@@ -150,9 +150,9 @@ not change the waves.
    bound and skips this correction around foreground silhouettes.
    When a nearby wisp clears, a distant cloud can have almost no apparent
    motion. Translation limits how long the old wisp persists, even on a
-   straight approach. Pure
-   camera rotation leaves this limit inactive. Camera jumps, quality changes, time reversal and
-   abrupt weather changes invalidate history. Lightning follows cloud
+   straight approach. Pure camera rotation leaves this limit inactive.
+   Camera jumps, quality changes, time reversal and abrupt weather
+   changes invalidate history. Lightning follows cloud
    extinction and is added after reprojection to avoid trails.
 8. The post pass composites clouds against scene depth and applies light
    shafts, bloom and exposure. Precipitation and windshield optics remain
@@ -221,11 +221,13 @@ the variable clouds observed in
 
 The low clouds and the wall follow the [observed structure of a tropical
 cyclone](https://journals.ametsoc.org/view/journals/mwre/138/2/2009mwr2989.1.xml).
-Moisture controls where the shallow layer forms. Smaller billows turn over
-below its cap. In the wall, liquid water gives way to a less opaque ice
-shield. Thin ice can extend across gaps between rainbands. The simulator
-approximates these features procedurally. It does not reconstruct a
-particular storm from radar or satellite imagery.
+Moisture controls where the shallow layer forms. Small billows cluster
+under a common cap. In the wall, liquid water gives way to a less opaque
+ice shield. Wind stretches thin ice along the rim and out over the
+rainbands. The renderer limits the sideways displacement of distant
+convective towers as their altitude increases. This keeps the towers
+distinct beneath the spreading ice. The model is procedural, with no
+radar or satellite reconstruction of a specific storm.
 
 The renderer evaluates the shared density field for both the view and the
 shadows on terrain and water. It subdivides long steps where they could
@@ -233,8 +235,11 @@ skip a dense cloud face. Each step receives light at the optical centroid
 of its samples. Local shading follows the sun through the cloud. Inside
 the eye, the opposite wall can block sunlight beyond the range of that
 short ray. The lighting pass estimates how much of the beam reaches the
-opening above the eye. From above, the sunlit canopy receives no extra
-glow from this approximation.
+opening above the eye. A lit wall also returns diffuse light to the low
+clouds beside it. From above, the sunlit canopy receives no extra glow
+from this approximation. Compare the light on opposite sides of the
+[eye of Melissa from a NOAA aircraft](https://www.omao.noaa.gov/omao/news-media/article/noaa-hurricane-hunters-collect-data-hurricane-melissa)
+and the [outflow over Isabel from orbit](https://science.nasa.gov/earth/earth-observatory/hurricane-isabel-12120/).
 
 ### Rendering checks
 
