@@ -73,10 +73,14 @@ pub(crate) struct Seams {
 }
 
 impl Seams {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(anchors: &Anchors) -> Self {
         let inches = Vec2::splat(6.0);
         Self {
-            wing: LineSet::new(panel_lines::WING, Vec2::new(6.0, 0.08)),
+            wing: LineSet::projected(panel_lines::WING, inches, |[ws, fraction]| {
+                let (lead, trail) = anchors.wing_chord(ws * M_PER_IN)?;
+                let y = lead + fraction * (trail - lead);
+                Some(Vec2::new(ws, anchors.fs_in(y)))
+            }),
             boom_top: LineSet::new(panel_lines::BOOM_TOP, inches),
             gondola_top: LineSet::new(panel_lines::GONDOLA_TOP, inches),
             boom_side: LineSet::new(panel_lines::BOOM_SIDE, inches),
@@ -113,11 +117,9 @@ impl Seams {
         }
         let side = p.x.signum() as i32;
         if path.contains("/Wing/") {
-            let (lead, trail) = anchors.wing_chord(p.x)?;
             return Some(Located {
                 set,
-                at: Vec2::new(p.x / M_PER_IN, (lead - p.y) / (lead - trail).max(1e-3)),
-                v_scale: (lead - trail) / M_PER_IN,
+                at: Vec2::new(p.x / M_PER_IN, fs),
                 u_axis: Vec3::X,
                 v_axis: Vec3::NEG_Y,
                 salt: [1, side],
@@ -132,7 +134,6 @@ impl Seams {
         Some(Located {
             set,
             at: Vec2::new(fs, v),
-            v_scale: 1.0,
             u_axis: Vec3::NEG_Y,
             v_axis,
             salt: [table, side],
@@ -152,13 +153,11 @@ impl Seams {
         let Some(at) = self.locate(anchors, path, p, n) else {
             return Relief::NONE;
         };
-        at.set
-            .nearest(at.at, at.v_scale)
-            .map_or(Relief::NONE, |hit| {
-                let mut relief = shape(hit, at.u_axis, at.v_axis, n, footprint_in);
-                relief.touch_up = repainted(&at);
-                relief
-            })
+        at.set.nearest(at.at).map_or(Relief::NONE, |hit| {
+            let mut relief = shape(hit, at.u_axis, at.v_axis, n, footprint_in);
+            relief.touch_up = repainted(&at);
+            relief
+        })
     }
 }
 
@@ -166,8 +165,6 @@ impl Seams {
 struct Located<'a> {
     set: &'a LineSet,
     at: Vec2,
-    /// Inches per unit of the table's second axis.
-    v_scale: f32,
     u_axis: Vec3,
     v_axis: Vec3,
     /// Which table and which side, so mirrored panels repaint independently.

@@ -190,3 +190,74 @@ fn marking_sites_follow_the_measured_airframe() {
         assert!(((trail - star.on_axis.y) / M_PER_IN - 24.0).abs() < 0.01);
     }
 }
+
+#[test]
+fn measured_chord_follows_the_taper_between_loft_rows() {
+    let anchors = Anchors::measure(&crate::p38g_mesh_prims()).unwrap();
+    for side in [-1.0, 1.0] {
+        for mm in [3510, 3799, 3801, 4502, 6756, 7900] {
+            let x = side * mm as f32 * 0.001;
+            let (lead, trail) = anchors.wing_chord(x).unwrap();
+            let (expected_lead, expected_trail, ..) = crate::stations::wing_station(x);
+            assert!((lead - expected_lead).abs() < 1e-5, "leading edge at {x}");
+            assert!(
+                (trail - expected_trail).abs() < 1e-5,
+                "trailing edge at {x}"
+            );
+        }
+    }
+}
+
+#[test]
+fn wing_joint_rivets_repeat_in_inches_along_the_chord() {
+    let anchors = Anchors::measure(&crate::p38g_mesh_prims()).unwrap();
+    let seams = super::Seams::new(&anchors);
+    for side in [-1.0, 1.0] {
+        let x = side * 119.2 * M_PER_IN;
+        let (lead, trail) = anchors.wing_chord(x).unwrap();
+        let start = lead + 0.0013 * (lead - trail);
+        let rivet = |inches: f32| {
+            let p = Vec3::new(x + side * 0.4 * M_PER_IN, start - inches * M_PER_IN, 0.0);
+            seams
+                .relief(&anchors, "/P38g/Wing/UpperOlive", p, Vec3::Z, 0.05)
+                .rivet
+        };
+        for i in 3..12 {
+            assert!(rivet(i as f32 + 0.5) > 0.95);
+            assert!(rivet(i as f32) < 0.01);
+        }
+    }
+}
+
+#[test]
+fn sunlit_wing_star_keeps_detail_below_clipping() {
+    use super::{MarkingKind, P38Skin, SkinQuery};
+    let skin = P38Skin::new(&crate::p38g_mesh_prims()).unwrap();
+    let star = skin
+        .marking_sites()
+        .into_iter()
+        .find(|s| s.kind == MarkingKind::WingInsignia && s.facing == Vec3::Z)
+        .unwrap();
+    let sample = |offset: f32| {
+        let x = star.on_axis.x + offset;
+        let (lead, trail) = skin.anchors.wing_chord(x).unwrap();
+        let fraction = (lead - star.on_axis.y) / (lead - trail);
+        skin.sample(&SkinQuery {
+            part: "/P38g/Wing/UpperOlive",
+            position: crate::stations::wing_surface_point(x, fraction, true),
+            normal: Vec3::Z,
+            tangent: Vec3::X,
+            bitangent: Vec3::Y,
+            sky: 1.0,
+            footprint_m: 0.004,
+        })
+    };
+    for offset in [-0.08, 0.0, 0.08] {
+        let white = sample(offset);
+        assert!(white.albedo.min_element() > 0.65, "{white:?}");
+        assert!(white.albedo.max_element() < 1.0, "{white:?}");
+        assert_eq!(white.metallic, 0.0);
+    }
+    let blue = sample(0.35);
+    assert!(blue.albedo.z > blue.albedo.x && blue.albedo.max_element() < 0.2);
+}

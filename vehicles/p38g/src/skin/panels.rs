@@ -23,7 +23,7 @@ struct Segment {
     line: u32,
     a: Vec2,
     b: Vec2,
-    /// Inches of the polyline before `a`, in unscaled table units.
+    /// Length of the polyline before `a`, inches.
     start: f32,
 }
 
@@ -39,6 +39,15 @@ impl LineSet {
     /// The breaks of `table`, bucketed in cells of `cell` table units (each
     /// at least the reach of a break's seam and rivet rows).
     pub(crate) fn new(table: &[&[[f32; 2]]], cell: Vec2) -> Self {
+        Self::projected(table, cell, |p| Some(Vec2::from(p)))
+    }
+
+    /// Map into physical inches before accumulating rivet pitch along each polyline.
+    pub(crate) fn projected(
+        table: &[&[[f32; 2]]],
+        cell: Vec2,
+        project: impl Fn([f32; 2]) -> Option<Vec2>,
+    ) -> Self {
         let mut segments = Vec::new();
         for (index, line) in table.iter().enumerate() {
             let id = u32::try_from(index).unwrap_or(u32::MAX);
@@ -47,7 +56,12 @@ impl LineSet {
                 let (Some(&a), Some(&b)) = (pair.first(), pair.get(1)) else {
                     continue;
                 };
-                let (a, b) = (Vec2::from(a), Vec2::from(b));
+                let (Some(a), Some(b)) = (project(a), project(b)) else {
+                    continue;
+                };
+                if a == b {
+                    continue;
+                }
                 segments.push(Segment {
                     line: id,
                     a,
@@ -113,10 +127,8 @@ impl LineSet {
         best.map(|(_, line)| line)
     }
 
-    /// The nearest break to `p` within one cell, measuring the table's
-    /// second axis `v_scale` times larger (inches per unit) than its first.
-    pub(crate) fn nearest(&self, p: Vec2, v_scale: f32) -> Option<Hit> {
-        let metric = Vec2::new(1.0, v_scale);
+    /// The nearest break within one neighbouring cell, in inches.
+    pub(crate) fn nearest(&self, p: Vec2) -> Option<Hit> {
         let c = (p / self.cell).floor();
         let mut best: Option<Hit> = None;
         for dx in -1..=1 {
@@ -126,16 +138,16 @@ impl LineSet {
                     let Some(s) = self.segments.get(index as usize) else {
                         continue;
                     };
-                    let (a, b, q) = (s.a * metric, s.b * metric, p * metric);
+                    let (a, b) = (s.a, s.b);
                     let ab = b - a;
-                    let t = ((q - a).dot(ab) / ab.length_squared().max(1e-9)).clamp(0.0, 1.0);
+                    let t = ((p - a).dot(ab) / ab.length_squared().max(1e-9)).clamp(0.0, 1.0);
                     let closest = a + ab * t;
-                    let distance = q.distance(closest);
+                    let distance = p.distance(closest);
                     if best.is_none_or(|h| distance < h.distance_in) {
                         best = Some(Hit {
                             distance_in: distance,
                             along_in: s.start + t * s.a.distance(s.b),
-                            away: (q - closest)
+                            away: (p - closest)
                                 .try_normalize()
                                 .unwrap_or(ab.perp().normalize_or_zero()),
                         });

@@ -1,7 +1,7 @@
 //! Where the skin's features sit, measured from the airframe's own meshes so
 //! markings and wear follow the geometry wherever it is drawn.
 
-use glam::{Vec2, Vec3};
+use glam::Vec3;
 
 use super::P38SkinError;
 use crate::mesh::P38MeshPrim;
@@ -19,9 +19,6 @@ const BOOMS: &str = "/P38g/Booms/UpperOlive";
 const TURBO_WHEELS: &str = "/P38g/Powerplant/TurboBucketWheels";
 const WING: &str = "/P38g/Wing/UpperOlive";
 
-/// Span bins of the wing's measured leading and trailing edges.
-const WING_BIN_M: f32 = 0.10;
-
 /// Measured anchors of the airframe in its rest pose (aircraft frame,
 /// metres).
 #[derive(Clone, Debug)]
@@ -34,8 +31,8 @@ pub(crate) struct Anchors {
     pub(crate) boom_x: f32,
     /// Turbosupercharger wheel centres, port then starboard.
     pub(crate) turbo: [Vec3; 2],
-    /// Wing leading and trailing edge `y` by span bin of `|x|`.
-    wing_edges: Vec<Vec2>,
+    /// Unsigned station, leading and trailing edge of each loft row, metres.
+    wing_edges: Vec<Vec3>,
 }
 
 fn points<'a>(prims: &'a [P38MeshPrim], path: &'a str) -> impl Iterator<Item = Vec3> + 'a {
@@ -100,40 +97,33 @@ impl Anchors {
     /// The wing's leading and trailing edge `y` at span `|x|`, if the wing
     /// reaches it.
     pub(crate) fn wing_chord(&self, x: f32) -> Option<(f32, f32)> {
-        let bin = (x.abs() / WING_BIN_M).floor() as usize;
-        let edges = self.wing_edges.get(bin).copied()?;
-        (edges.x > edges.y).then_some((edges.x, edges.y))
+        let span = x.abs();
+        let i = self.wing_edges.partition_point(|row| row.x < span);
+        let b = self.wing_edges.get(i)?;
+        let edges = if let Some(a) = i.checked_sub(1).and_then(|j| self.wing_edges.get(j)) {
+            a.lerp(*b, (span - a.x) / (b.x - a.x))
+        } else {
+            *b
+        };
+        (edges.y > edges.z).then_some((edges.y, edges.z))
     }
 }
 
-/// Leading (`x`) and trailing (`y`) edge of the upper wing skin per span bin.
-fn wing_edges(prims: &[P38MeshPrim]) -> Vec<Vec2> {
-    let mut edges: Vec<Vec2> = Vec::new();
-    for p in points(prims, WING) {
-        let bin = (p.x.abs() / WING_BIN_M).floor() as usize;
-        if edges.len() <= bin {
-            edges.resize(bin + 1, Vec2::new(f32::NEG_INFINITY, f32::INFINITY));
-        }
-        if let Some(e) = edges.get_mut(bin) {
-            *e = Vec2::new(e.x.max(p.y), e.y.min(p.y));
-        }
-    }
-    // Bins between loft rows interpolate their neighbours' edges.
-    let known: Vec<(usize, Vec2)> = edges
-        .iter()
-        .copied()
-        .enumerate()
-        .filter(|(_, e)| e.x.is_finite())
-        .collect();
-    for pair in known.windows(2) {
-        let (Some(&(i0, a)), Some(&(i1, b))) = (pair.first(), pair.get(1)) else {
-            continue;
-        };
-        for i in i0 + 1..i1 {
-            let t = (i - i0) as f32 / (i1 - i0) as f32;
-            if let Some(e) = edges.get_mut(i) {
-                *e = a.lerp(b, t);
-            }
+/// Keep each loft station distinct, including the closely spaced tip rows.
+/// Quantizing span makes long seams step across the taper.
+fn wing_edges(prims: &[P38MeshPrim]) -> Vec<Vec3> {
+    let mut vertices: Vec<_> = points(prims, WING).collect();
+    vertices.sort_unstable_by(|a, b| a.x.abs().total_cmp(&b.x.abs()));
+    let mut edges: Vec<Vec3> = Vec::new();
+    for p in vertices {
+        let x = p.x.abs();
+        if let Some(row) = edges.last_mut()
+            && row.x == x
+        {
+            row.y = row.y.max(p.y);
+            row.z = row.z.min(p.y);
+        } else {
+            edges.push(Vec3::new(x, p.y, p.y));
         }
     }
     edges

@@ -86,9 +86,10 @@ impl P38Skin {
     /// [`P38SkinError::MissingAnchor`] when `prims` lacks a prim the skin
     /// is placed against.
     pub fn new(prims: &[P38MeshPrim]) -> Result<Self, P38SkinError> {
+        let anchors = Anchors::measure(prims)?;
         Ok(Self {
-            anchors: Anchors::measure(prims)?,
-            seams: Seams::new(),
+            seams: Seams::new(&anchors),
+            anchors,
         })
     }
 
@@ -150,20 +151,16 @@ impl P38Skin {
             normal: n,
             sky: query.sky,
             coat,
+            touch_up: relief.touch_up,
+            on_nacelle: query.part.starts_with("/P38g/Booms/")
+                || query.part.contains("ChinOilCooler"),
             seam_in: relief.distance_in,
             on_wing: matches!(
                 query.part,
                 "/P38g/Wing/UpperOlive" | "/P38g/Wing/FuelBayPanels" | "/P38g/Wing/KarmanFillets"
             ),
         };
-        let mut worn = weathering::wear(&self.anchors, &exposure, albedo, roughness);
-        if coat == scheme::Coat::Olive && relief.touch_up > 0.0 {
-            // Fresh olive drab, darker and less chalky than the faded skin,
-            // but itself a few months in the sun.
-            let (fresh, gloss) = scheme::base(coat);
-            worn.albedo = worn.albedo.lerp(fresh, relief.touch_up * 0.5);
-            worn.roughness += (gloss - worn.roughness) * relief.touch_up * 0.5;
-        }
+        let worn = weathering::wear(&self.anchors, &exposure, albedo, roughness);
         // Dirt in the gaps and around the rivet heads; the gap holds shadow.
         let dirt = 1.0 - 0.7 * relief.seam - 0.12 * relief.rivet;
         SkinPaint {

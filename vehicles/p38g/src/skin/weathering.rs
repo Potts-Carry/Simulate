@@ -40,6 +40,9 @@ pub(crate) struct Exposure {
     /// Vertex-baked open sky, `1` fully open.
     pub(crate) sky: f32,
     pub(crate) coat: Coat,
+    /// Fresh paint on a serviced panel reduces sun fading under its markings.
+    pub(crate) touch_up: f32,
+    pub(crate) on_nacelle: bool,
     /// Distance to the nearest panel seam, inches: edges chip first.
     pub(crate) seam_in: f32,
     /// Whether the point is on the wing, where crews walk.
@@ -56,9 +59,11 @@ pub(crate) fn wear(anchors: &Anchors, at: &Exposure, albedo: Vec3, roughness: f3
     };
     fade(&mut worn, at);
     grime(&mut worn, at);
-    soot(&mut worn, anchors, p, at.normal);
-    oil(&mut worn, anchors, p, at.normal);
-    cowl_streaks(&mut worn, anchors, p, at.normal);
+    if at.on_nacelle {
+        soot(&mut worn, anchors, p, at.normal);
+        oil(&mut worn, anchors, p, at.normal);
+        cowl_streaks(&mut worn, anchors, p, at.normal);
+    }
     chips(&mut worn, anchors, at);
     worn
 }
@@ -72,13 +77,19 @@ fn fade(worn: &mut Worn, at: &Exposure) {
     let broad = noise::fractal(at.position, 1.2);
     let fine = noise::fractal(at.position, 45.0);
     let strength = match at.coat {
-        Coat::Olive => 0.9,
+        Coat::Olive => 0.9 * (1.0 - 0.5 * at.touch_up),
         Coat::Gray => 0.25,
     };
     let fade = (strength * sun * (0.45 + 0.3 * broad + 0.25 * fine)).clamp(0.0, 1.0);
     let luma = worn.albedo.dot(Vec3::new(0.2126, 0.7152, 0.0722));
     let chalked = Vec3::splat(luma) * Vec3::new(1.12, 1.04, 0.86) * 1.75 + Vec3::splat(0.012);
-    worn.albedo = worn.albedo.lerp(chalked, fade * 0.9);
+    // Bright stencil paint already scatters most incident light. Preserve its
+    // highlight detail instead of clipping all three channels in the atlas.
+    let headroom = (1.0 - worn.albedo.max_element()).max(0.0);
+    let lift = (chalked - worn.albedo).max_element().max(1e-6);
+    worn.albedo = worn
+        .albedo
+        .lerp(chalked, fade * 0.9 * (headroom / lift).min(1.0));
     worn.roughness = (worn.roughness + 0.18 * fade).min(0.95);
 }
 
@@ -143,9 +154,10 @@ fn cowl_streaks(worn: &mut Worn, anchors: &Anchors, p: Vec3, n: Vec3) {
     // From just aft of the spinner to the wing's trailing edge.
     let along = smooth(anchors.nose_y - 0.2, anchors.nose_y - 0.9, p.y) * smooth(-2.2, -0.6, p.y);
     // The streak pattern is sheared so each run falls as it trails aft.
-    let lines = noise::value(Vec3::new((p.y + 1.4 * p.z) * 6.0, p.x.signum() * 3.0, 11.0));
+    let lines = noise::value(Vec3::new((p.z - 0.22 * p.y) * 18.0, p.x * 3.0, p.y * 1.5));
     let blotch = noise::fractal(p, 2.2);
-    let d = (along * (0.7 * smooth(0.4, 0.75, lines) + 0.5 * smooth(0.45, 0.7, blotch)))
+    let side = smooth(0.75, 0.4, n.z.abs()) * smooth(0.7, 0.45, lateral);
+    let d = (side * along * (0.7 * smooth(0.4, 0.75, lines) + 0.5 * smooth(0.45, 0.7, blotch)))
         .clamp(0.0, 0.85);
     worn.albedo = worn.albedo.lerp(OIL, d);
     worn.roughness += (0.4 - worn.roughness) * d * 0.6;
