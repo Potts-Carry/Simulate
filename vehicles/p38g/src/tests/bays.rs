@@ -299,3 +299,18 @@ fn stowed_tyres_clear_the_closed_doors_and_the_well_roof() {
         }
     }
 }
+
+#[test]
+fn each_tyre_curves_continuously_from_the_bead_over_the_shoulder() {
+    let prims = p38g_mesh_prims();
+    for name in ["NoseWheel", "WheelLeft", "WheelRight"] {
+        let tyre = prims.iter().find(|p| p.prim_path.ends_with(name)).unwrap();
+        let centre = tyre.rest_to_aircraft.w_axis.truncate().as_vec3();
+        let radius = |p: &Vec3| (p.y - centre.y).hypot(p.z - centre.z);
+        let (_, outer) = span(&points(tyre), radius);
+        for tri in triangles(tyre) {
+            let (lo, hi) = span(&tri, radius);
+            assert!(hi - lo < outer * 0.12, "{name} jumps from {lo} to {hi} m");
+        }
+    }
+}

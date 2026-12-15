@@ -298,10 +298,16 @@ fn main_tread(section: &mut Vec<[f32; 2]>, width: f32, radius: f32) {
             (0.448, 0.987),
             (0.468, 0.985),
         ] {
-            section.push([side * x * width, r * radius]);
+            // Only the tread runs monotonically across the axle. The
+            // sidewalls double back on themselves from each shoulder to the bead.
+            let at = side * x * width;
+            let index = section
+                .iter()
+                .position(|p| p[0] > at)
+                .unwrap_or(section.len());
+            section.insert(index, [at, r * radius]);
         }
     }
-    section.sort_by(|a, b| a[0].total_cmp(&b[0]));
 }
 
 const TYRE_SECTION: &[[f32; 2]] = &[
