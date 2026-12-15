@@ -70,6 +70,15 @@ pub(super) fn detail(prim_path: &str) -> SurfaceDetail {
             weathering: 0.6,
             ..SurfaceDetail::default()
         },
+        p if p.starts_with("Gear/") || p.contains("/Blade") => SurfaceDetail {
+            grain_pitch_m: if p.contains("Wheel") && !p.ends_with("Hub") {
+                0.004
+            } else {
+                0.0018
+            },
+            weathering: if p.ends_with("Piston") { 0.0 } else { 0.19 },
+            ..SurfaceDetail::default()
+        },
         // Riveted sheet seams between the cockpit's wall frames and along its
         // stringers, scuffed and grimy.
         "CockpitInterior/TubAndBulkheads" => SurfaceDetail {
@@ -82,6 +91,7 @@ pub(super) fn detail(prim_path: &str) -> SurfaceDetail {
         | "CockpitInterior/BucketSeat" => SurfaceDetail {
             panel_pitch_m: [0.0; 3],
             weathering: 0.3,
+            grain_pitch_m: 0.0025,
             ..SurfaceDetail::default()
         },
         // Every other painted cockpit part keeps its paint's handled, uneven
@@ -90,6 +100,7 @@ pub(super) fn detail(prim_path: &str) -> SurfaceDetail {
             SurfaceDetail {
                 panel_pitch_m: [0.0; 3],
                 weathering: 0.2,
+                grain_pitch_m: 0.0016,
                 ..SurfaceDetail::default()
             }
         }

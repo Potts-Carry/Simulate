@@ -52,6 +52,17 @@ fn the_wheel_rides_the_column_and_rolls_about_its_hub() {
     let channels: Vec<&str> = wheel.control_joints.iter().map(|j| j.channel).collect();
     assert_eq!(channels, ["pitch", "roll"]);
     let hub = Vec3::from_array(wheel.control_joints[1].origin_m);
+    // Both Lockheed wing views show a clear opening above the upper spokes.
+    let ends = wheel
+        .vertices
+        .iter()
+        .map(|v| Vec3::from(v.position) - hub)
+        .filter(|p| p.z > 0.065)
+        .collect::<Vec<_>>();
+    for side in [-1.0, 1.0] {
+        assert!(ends.iter().any(|p| p.x * side > 0.145));
+    }
+    assert!(ends.iter().all(|p| p.x.abs() > 0.135));
     let rim_extent = wheel
         .vertices
         .iter()

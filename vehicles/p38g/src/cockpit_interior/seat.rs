@@ -55,10 +55,16 @@ pub(super) fn bucket(c: &CockpitInteriorContract) -> Vec<P38MeshPrim> {
             mesh,
         )
     };
+    let plate = pan_plate(base, &mut hardware);
     let mut seat = make("BucketSeat", COCKPIT_GREEN, shell);
     seat.double_sided = true;
     vec![
         seat,
+        make(
+            "BucketSeat/PanPlate",
+            mat([0.023, 0.027, 0.019], 0.36, 0.43),
+            plate,
+        ),
         make("Headrest", mat([0.063, 0.037, 0.019], 0.0, 0.58), pad(c)),
         make(
             "BucketSeat/RolledEdge",
@@ -182,12 +188,7 @@ fn anchors(metal: &mut MeshBuilder, belts: &mut MeshBuilder, base: Vec3, side: f
         );
     }
     metal.tube(at - Vec3::Y * 0.044, at + Vec3::Y * 0.044, 0.005, 0.005, 10);
-    belts.slab(
-        at + Vec3::new(-side * 0.017, 0.0, -0.016),
-        Vec3::Y * 0.027,
-        Vec3::new(side * 0.005, 0.0, 0.065),
-        Vec3::X * 0.003,
-    );
+    strap(metal, belts, at, side);
 }
 
 /// Padded headrest secured to the armour even when no pilot is drawn.
@@ -218,4 +219,93 @@ fn pad(c: &CockpitInteriorContract) -> MeshBuilder {
     .to_vec();
     pad.loft(&rows, true, Inside::Axis);
     pad
+}
+
+// The loose straps curl over the anchor bars and lie against the inside of
+// the bucket. Their lay and the weave at the selvedge are visual estimates.
+fn strap(metal: &mut MeshBuilder, belts: &mut MeshBuilder, at: Vec3, side: f32) {
+    let inward = -side * Vec3::X;
+    let rows = [
+        (0.004, -0.030, 0.0),
+        (0.003, 0.002, 0.0),
+        (0.008, 0.009, 0.0),
+        (0.016, 0.009, 0.0),
+        (0.022, 0.003, 0.0),
+        (0.025, -0.036, 0.002),
+        (0.038, -0.070, 0.010),
+        (0.050, -0.083, 0.019),
+        (0.072, -0.090, 0.026),
+        (0.089, -0.094, 0.032),
+    ]
+    .map(|(x, z, y)| at + inward * x + Vec3::new(0.0, y * side, z));
+    let rings = rows
+        .iter()
+        .enumerate()
+        .map(|(i, &pt)| {
+            let a = rows.get(i.saturating_sub(1)).copied().unwrap_or(pt);
+            let b = rows.get(i + 1).copied().unwrap_or(pt);
+            let n = (b - a).cross(Vec3::Y).normalize();
+            let edge = Vec3::Y * 0.026;
+            let h = n * 0.00165;
+            vec![pt - edge - h, pt - edge + h, pt + edge + h, pt + edge - h]
+        })
+        .collect::<Vec<_>>();
+    belts.loft(&rings, true, Inside::Axis);
+    for edge in [-1.0, 1.0] {
+        polyline(belts, &rows.map(|p| p + Vec3::Y * 0.026 * edge), 0.0021, 8);
+    }
+    if let Some(&end) = rows.last() {
+        let a = inward * 0.015;
+        let b = Vec3::Y * 0.031;
+        let frame = [
+            end - a - b,
+            end + a - b,
+            end + a + b,
+            end - a + b,
+            end - a - b,
+        ];
+        polyline(metal, &frame, 0.003, 10);
+        metal.tube(end - b, end + b, 0.0038, 0.0038, 12);
+    }
+}
+
+/// The dark pressing and worn circular centre visible on the seat in Z-4972.
+fn pan_plate(base: Vec3, metal: &mut MeshBuilder) -> MeshBuilder {
+    let p = base + Vec3::new(0.0, 0.176, -0.010);
+    let mut plate = MeshBuilder::new();
+    let rings = [
+        (0.0, -0.007),
+        (0.0, 0.002),
+        (0.003, 0.004),
+        (0.006, 0.004),
+        (0.009, 0.001),
+    ]
+    .map(|(inset, z)| {
+        (0..64)
+            .map(|i| {
+                let t = std::f32::consts::TAU * i as f32 / 64.0;
+                let corner = |v: f32| v.signum() * v.abs().powf(0.36);
+                p + Vec3::new(
+                    (0.121 - inset) * corner(t.cos()),
+                    (0.091 - inset) * corner(t.sin()),
+                    z,
+                )
+            })
+            .collect()
+    });
+    plate.loft(&rings, true, Inside::Axis);
+    metal.tube(p + 0.001 * Vec3::Z, p + 0.0016 * Vec3::Z, 0.033, 0.032, 48);
+    for x in [-0.091, 0.091] {
+        for y in [-0.058, 0.058] {
+            let at = p + Vec3::new(x, y, 0.001);
+            metal.ellipsoid(at, Vec3::new(0.0048, 0.0048, 0.0018), 12, 6);
+            plate.slab(
+                at + Vec3::Z * 0.0017,
+                Vec3::X * 0.0029,
+                Vec3::Y * 0.0005,
+                Vec3::Z * 0.0002,
+            );
+        }
+    }
+    plate
 }

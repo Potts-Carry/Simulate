@@ -75,6 +75,7 @@ fn quadrant() -> Vec<P38MeshPrim> {
     }
     let mut guides = MeshBuilder::new();
     guide_plates(&mut guides, &mut knobs);
+    quadrant_edges(&mut guides, &mut knobs);
     let mut prims = vec![
         fixed(
             "/P38g/CockpitInterior/EngineQuadrant/Guides",
@@ -248,4 +249,53 @@ fn gear_lever() -> Vec<P38MeshPrim> {
             &joint,
         ),
     ]
+}
+
+/// Rolled edges, recessed end fasteners and knurling on the friction disc.
+/// The wing photographs establish the arrangement, not the thread sizes.
+fn quadrant_edges(bright: &mut MeshBuilder, enamel: &mut MeshBuilder) {
+    for side in [-1.0, 1.0] {
+        let y = QUADRANT_PIVOT_Y + side * 0.11;
+        let face = Vec3::new(-0.394, y, QUADRANT_PIVOT_Z);
+        enamel.slab(face, Vec3::X * 0.060, Vec3::Y * 0.0015, Vec3::Z * 0.021);
+        for edge in [-1.0, 1.0] {
+            let end = face + Vec3::Z * (edge * 0.023);
+            bright.tube(
+                end - Vec3::X * 0.063,
+                end + Vec3::X * 0.063,
+                0.0019,
+                0.0019,
+                12,
+            );
+            for x in [-0.053, 0.053] {
+                let pos = face + Vec3::new(x, 0.0015 * side, edge * 0.014);
+                bright.ellipsoid(pos, Vec3::new(0.0032, 0.0017, 0.0032), 12, 6);
+                enamel.slab(
+                    pos + Vec3::Y * (0.00165 * side),
+                    Vec3::X * 0.002,
+                    Vec3::Y * 0.0002,
+                    Vec3::Z * 0.00038,
+                );
+            }
+        }
+    }
+    let hub = Vec3::new(-0.33, QUADRANT_PIVOT_Y, QUADRANT_PIVOT_Z + 0.014);
+    for i in 0..40 {
+        let t = TAU * i as f32 / 40.0;
+        let r = Vec3::new(0.0, t.sin(), t.cos());
+        enamel.tube(
+            hub + 0.006 * Vec3::X + r * 0.026,
+            hub + 0.023 * Vec3::X + r * 0.024,
+            0.0011,
+            0.0011,
+            8,
+        );
+    }
+    bright.tube(
+        hub + Vec3::X * 0.023,
+        hub + Vec3::X * 0.024,
+        0.006,
+        0.0055,
+        24,
+    );
 }

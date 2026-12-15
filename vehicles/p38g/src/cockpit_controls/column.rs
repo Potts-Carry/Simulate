@@ -1,7 +1,6 @@
 //! The control column standing on the floor ahead of the seat, right of the
 //! pilot's right knee, its arm reaching down and inboard to the hub, and the
-//! ring wheel the arm carries in front of the pilot, open only where the arm
-//! joins it. Lockheed's negative Z-4972 is the primary evidence for every
+//! open-top wheel the arm carries in front of the pilot. Lockheed's negative Z-4972 is the primary evidence for every
 //! shape here
 //! (<https://commons.wikimedia.org/wiki/File:Lockheed_P-38G_cockpit_looking_in_from_left_wing_061019-F-1234P-004.jpg>):
 //! a polished column with a large white canvas boot at the floor, a black
@@ -9,7 +8,7 @@
 //! beside the hub. Sizes are scaled from that photograph against the 3-1/8 in
 //! instrument cases, about 15 % uncertain.
 
-use std::f32::consts::PI;
+use std::f32::consts::TAU;
 
 use glam::Vec3;
 
@@ -25,15 +24,17 @@ const RIM_RADIUS: f32 = 0.176;
 const RIM_TUBE_RADIUS: f32 = 0.0125;
 /// Where the hands hold the ring, clockwise from twelve, each with moulded
 /// finger ridges on its inside.
-const GRIPS: [(f32, f32); 2] = [(1.75, 2.2), (4.1, 4.55)];
+const GRIPS: [(f32, f32); 2] = [(1.68, 2.19), (4.37, 4.99)];
 const GRIP_RIDGES: usize = 4;
-const ARM_ANGLE: f32 = 1.35;
-const ARM_GAP: f32 = 0.24;
+// Both rim ends stand just above the outboard ends of the upper spokes.
+const RIM_START: f32 = 1.12;
+const RIM_END: f32 = TAU - RIM_START;
+const ARM_ANGLE: f32 = 1.28;
 /// The other two spokes, clockwise from twelve: up-left and down.
-const SPOKES: [f32; 2] = [5.32, 3.40];
+const SPOKES: [f32; 2] = [TAU - ARM_ANGLE, std::f32::consts::PI];
 /// Where the arm leaves the top of the column, from the hub: forward of the
 /// ring a little above the hub, over the column's foot.
-const COLUMN_TOP_FROM_HUB: Vec3 = Vec3::new(0.0, 0.03, 0.05);
+const COLUMN_TOP_FROM_HUB: Vec3 = Vec3::new(0.0, 0.072, 0.05);
 /// Radius of the column tube: about two thirds as wide as a 3-1/8 in bezel
 /// beside it in Z-4972, so about 50 mm across. The two are at different
 /// ranges from a camera that is not solved, so this is good to a third.
@@ -49,7 +50,7 @@ const ROLL_PER_UNIT: f32 = 1.05;
 /// aircraft: centre, half-length and radius. Read as the ultraviolet instrument
 /// flood lamp the P-38H/J/L pilot's instructions (01-75FF-1) put on the column;
 /// its function on the G is inferred.
-const LAMP_FROM_HUB: Vec3 = Vec3::new(-0.095, 0.02, 0.01);
+const LAMP_FROM_HUB: Vec3 = Vec3::new(-0.095, 0.075, 0.01);
 const LAMP_HALF_LENGTH: f32 = 0.075;
 const LAMP_RADIUS: f32 = 0.045;
 
@@ -112,13 +113,26 @@ fn column_prims(pitch: P38ControlJoint) -> Vec<P38MeshPrim> {
     // The polished hub boss, about 60 mm across.
     column.tube(
         hub() - Vec3::Y * 0.015,
-        hub() + Vec3::Y * 0.04,
+        hub() + Vec3::Y * 0.080,
         0.03,
         0.026,
         18,
     );
     column.ellipsoid(hub() - Vec3::Y * 0.015, Vec3::new(0.03, 0.01, 0.03), 18, 6);
     let mut housing = MeshBuilder::new();
+    housing.tube(
+        hub() - 0.027 * Vec3::Y,
+        hub() - 0.028 * Vec3::Y,
+        0.013,
+        0.013,
+        32,
+    );
+    column.slab(
+        hub() - 0.028 * Vec3::Y,
+        Vec3::X * 0.012,
+        Vec3::Y * 0.001,
+        Vec3::Z * 0.0012,
+    );
     let along = Vec3::X * LAMP_HALF_LENGTH;
     housing.tube(
         lamp_centre() - along,
@@ -130,7 +144,7 @@ fn column_prims(pitch: P38ControlJoint) -> Vec<P38MeshPrim> {
     // The heavy box-section arm from the column's head inboard to the hub,
     // black like the housing, and the switch plate on its aft face: Z-4986
     // shows both from behind the wheel.
-    let (head, hub) = (column_top(), hub() + Vec3::new(0.0, 0.02, 0.0));
+    let (head, hub) = (column_top(), hub() + Vec3::new(0.0, 0.064, 0.0));
     let reach = 0.5 * (head - hub);
     let across = reach.cross(Vec3::Y).normalize_or(Vec3::Z);
     housing.slab(hub + reach, reach, Vec3::Y * 0.022, across * 0.032);
@@ -193,12 +207,12 @@ fn wheel_prims(both: [P38ControlJoint; 2]) -> Vec<P38MeshPrim> {
     let mut rim = MeshBuilder::new();
     sweep(
         &mut rim,
-        &rim_arc(ARM_ANGLE + ARM_GAP, ARM_ANGLE - ARM_GAP + 2.0 * PI),
+        &rim_arc(RIM_START, RIM_END),
         RIM_TUBE_RADIUS,
         Vec3::Y,
         14,
     );
-    for end in [ARM_ANGLE + ARM_GAP, ARM_ANGLE - ARM_GAP] {
+    for end in [RIM_START, RIM_END] {
         rim.ellipsoid(rim_point(end, 0.0), Vec3::splat(RIM_TUBE_RADIUS), 12, 6);
     }
     // Finger grips moulded into the inside of the ring where each hand holds it.
@@ -218,14 +232,28 @@ fn wheel_prims(both: [P38ControlJoint; 2]) -> Vec<P38MeshPrim> {
         spokes.tube(
             rim_point(angle, RIM_RADIUS - 0.028),
             rim_point(angle, 0.008),
-            0.008,
+            0.011,
             0.0065,
-            8,
+            16,
+        );
+        spokes.tube(
+            rim_point(angle, RIM_RADIUS - 0.025),
+            rim_point(angle, RIM_RADIUS - 0.052),
+            0.017,
+            0.010,
+            20,
+        );
+        spokes.tube(
+            rim_point(angle, 0.031),
+            rim_point(angle, 0.0),
+            0.007,
+            0.013,
+            20,
         );
     }
-    // The firing switch housing on the wheel's right, beside the arm's gap
+    // The firing switch housing on the wheel's right, beside the upper spoke
     // (01-75FF-1 figure 4 item 12; the G photographs show a rectangular box).
-    let switch = rim_point(ARM_ANGLE + ARM_GAP + 0.25, 0.0);
+    let switch = rim_point(ARM_ANGLE, 0.0);
     spokes.cuboid(
         switch - Vec3::new(0.016, 0.02, 0.02),
         switch + Vec3::new(0.016, 0.012, 0.02),
@@ -290,6 +318,18 @@ fn ferrules() -> MeshBuilder {
     for i in 0..7 {
         let at = pivot() + axis * (0.40 + i as f32 * 0.078) - Vec3::Y * COLUMN_RADIUS;
         metal.ellipsoid(at, Vec3::splat(0.0036), 10, 6);
+    }
+    let root = boss + 0.064 * Vec3::Y;
+    let along = column_top() - root;
+    let across = along.cross(Vec3::Y).normalize();
+    let plate = root + 0.55 * along - 0.026 * Vec3::Y;
+    for end in [-1.0, 1.0] {
+        for edge in [-1.0, 1.0] {
+            let at = plate + along.normalize() * (0.039 * end) + across * (0.017 * edge);
+            metal.ellipsoid(at, Vec3::new(0.0028, 0.0014, 0.0028), 12, 6);
+        }
+        let at = boss - Vec3::Y * 0.015 + Vec3::X * (0.029 * end);
+        metal.tube(at, at - Vec3::Y * 0.002, 0.0026, 0.0025, 10);
     }
     metal
 }

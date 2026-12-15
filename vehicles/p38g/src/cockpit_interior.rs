@@ -220,13 +220,33 @@ fn build_armour_and_switches(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInt
 
     // Red Curtiss Electric propeller feathering switch guards on the left console
     let mut red_knobs = MeshBuilder::new();
+    let mut bezels = MeshBuilder::new();
     let [cx, cy, cz] = contract.left_throttle_quadrant.center_m;
     for dy in [0.30_f32, 0.26] {
-        red_knobs.cuboid(
-            Vec3::new(cx - 0.02, cy + dy - 0.015, cz),
-            Vec3::new(cx + 0.02, cy + dy + 0.015, cz + 0.03),
+        let at = Vec3::new(cx, cy + dy, cz);
+        bezels.tube(at, at + 0.006 * Vec3::Z, 0.019, 0.018, 28);
+        bezels.tube(at + 0.006 * Vec3::Z, at + 0.019 * Vec3::Z, 0.010, 0.009, 20);
+        red_knobs.revolve(
+            at,
+            Vec3::Z,
+            &[
+                [0.013, 0.0],
+                [0.013, 0.013],
+                [0.015, 0.016],
+                [0.025, 0.016],
+                [0.028, 0.014],
+                [0.029, 0.010],
+                [0.028, 0.0],
+            ],
+            32,
         );
     }
+    prims.push(fixed(
+        "/P38g/CockpitInterior/FeatherBezels",
+        P38PartRole::CabinInterior,
+        GUNMETAL,
+        bezels,
+    ));
     prims.push(fixed(
         "/P38g/CockpitInterior/FeatherSwitches",
         P38PartRole::CabinInterior,

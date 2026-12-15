@@ -143,6 +143,7 @@ fn cables(parts: &mut Liners, side: f32) {
 /// and a cable dropping into the lower corner of the wall.
 fn starboard_box(parts: &mut Liners) {
     let face = 0.332;
+    plate_details(parts, face);
     parts.skin.cuboid(
         Vec3::new(face, -0.084, 0.252),
         Vec3::new(0.398, 0.244, 0.41),
@@ -275,5 +276,49 @@ fn footwell(parts: &mut Liners) {
                 Vec3::Z * 0.0015,
             );
         }
+    }
+}
+
+/// Raised rims around the starboard controls. Only the legible lettering in
+/// the Lockheed images is carried by the display atlas.
+fn plate_details(parts: &mut Liners, face: f32) {
+    for y in [0.035, 0.089] {
+        let boss = Vec3::new(face - 0.007, y, 0.357);
+        for i in 0..24 {
+            let angle = i as f32 * std::f32::consts::TAU / 24.0;
+            let r = Vec3::new(0.0, angle.sin(), angle.cos());
+            parts.fittings.tube(
+                boss + r * 0.016 - Vec3::X * 0.007,
+                boss + r * 0.013 - Vec3::X * 0.03,
+                0.0014,
+                0.0014,
+                8,
+            );
+        }
+        parts.metal.tube(
+            boss - 0.031 * Vec3::X,
+            boss - 0.032 * Vec3::X,
+            0.007,
+            0.0065,
+            16,
+        );
+    }
+    for y in [0.124, 0.206] {
+        for z in [0.335, 0.367] {
+            let pt = Vec3::new(face - 0.008, y, z);
+            parts
+                .fittings
+                .ellipsoid(pt, Vec3::new(0.001, 0.002, 0.002), 10, 6);
+        }
+    }
+    for y in [0.009, 0.231] {
+        let pt = Vec3::new(face - 0.007, y, 0.344);
+        parts.metal.tube(
+            pt - Vec3::Z * 0.067,
+            pt + Vec3::Z * 0.067,
+            0.0016,
+            0.0016,
+            10,
+        );
     }
 }

@@ -84,6 +84,13 @@ pub fn p38g_placards() -> Vec<P38Placard> {
         on_wall("GunHeat", "GUN HEAT", heat(-1.0), [0.035, 0.009]),
         on_wall("CockpitHeat", "COCKPIT HEAT", heat(1.0), [0.042, 0.009]),
         main_switch_box(),
+        // Z-4972, above the vertical bank of four toggles.
+        on_wall(
+            "Lights",
+            "LITE",
+            Vec3::new(0.3315, -0.045, 0.386),
+            [0.021, 0.009],
+        ),
         on_wall(
             "SurfaceControlLock",
             "SURFACE CONTROL LOCK",
