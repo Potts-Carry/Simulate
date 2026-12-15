@@ -107,8 +107,8 @@ const MIN_EYE_ABOVE_WHEELS_M: f64 = 0.25;
 /// its underside, unless the resected camera sits at or below the
 /// model's wheel plane (the model's stance differs from the photographed aircraft's);
 /// then, as for a photo taken in flight, the aircraft is flown clear of the ground with
-/// its gear as photographed. A ground photo's propellers are feathered so its blades
-/// stand still.
+/// its gear as photographed. Cut the mixture on the ground so the blades
+/// stop at fine pitch, as in USMC 127-GR-8-72001.
 fn pose_aircraft(h: &mut VerifyHarness, matched: &Match) -> Result<bool, AppSimError> {
     let photo = &matched.photo;
     let parked = use_parked_pose(matched);
@@ -123,7 +123,8 @@ fn pose_aircraft(h: &mut VerifyHarness, matched: &Match) -> Result<bool, AppSimE
     let (gear_down, stopped) = (photo.gear_down, !photo.airborne);
     h.flight.update_system_controls(|sys| {
         sys.gear_down = gear_down;
-        sys.prop_feather = [stopped; 2];
+        sys.prop_feather = [false; 2];
+        sys.mixture_split = stopped.then_some([0.0; 2]);
     });
     let throttle = if stopped { 0.0 } else { 0.8 };
     // Long enough for the gear to finish travelling, or the parked airframe to settle.

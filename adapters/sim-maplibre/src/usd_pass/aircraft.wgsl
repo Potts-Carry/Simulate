@@ -1,6 +1,6 @@
 // OpenUSD aircraft parts over maplibre terrain: UsdPreviewSurface-style PBR for opaque
 // parts with ownship's sun shadow (shadow.wgsl), Fresnel glass, and a shutter-blurred
-// two-blade propeller disc. Positions and
+// propeller disc. Positions and
 // lighting are in the view slot's camera-anchored ENU frame (camera at the origin), and
 // clip depth is reversed-Z so terrain occludes aircraft with GreaterEqual testing.
 
@@ -11,7 +11,7 @@ struct Draw {
     base_color: vec4<f32>,
     // rgb emissive radiance (already scaled), w metallic
     emissive: vec4<f32>,
-    // x roughness, y propeller phase (rad), z grain pitch (m) or disc shutter blur (rad),
+    // x roughness or disc pitch (rad), y propeller phase (rad), z grain pitch (m) or disc shutter blur (rad),
     // w kind (0 opaque, 1 glass,
     // 2 disc, 4 printed from the display atlas, 5 baked skin, 6 radio readout)
     params: vec4<f32>,
@@ -296,7 +296,16 @@ fn propeller_disc(in: VertexOut, front: bool) -> vec4<f32> {
     let blades = select(2.0, 3.0, draw.params.w > 2.5);
     // Angle a blade's chord spans at this radius, and the angle it sweeps while the
     // shutter is open.
-    let width = blade_chord(r) / r;
+    var width = blade_chord(r) / r;
+    if blades == 3.0 {
+        // Curtiss Electric planform and helical twist at the shutter's centre.
+        let pitch = 2.3 / PI;
+        let beta = draw.params.x + atan(pitch / r) - atan(pitch / 0.75);
+        let chord = 2.0 * (0.055 + 0.030 * sin(PI * (r - 0.2) / 0.85) - 0.20 * max(r - 0.9, 0.0));
+        let thickness = mix(0.30, 0.06, saturate((r - 0.2) / 0.8));
+        let projected = chord * length(vec2<f32>(cos(beta), thickness * sin(beta)));
+        width = mix(0.063, projected, smoothstep(0.174, 0.241, r)) / r;
+    }
     let sweep = max(draw.params.z, 0.02);
     let theta = atan2(uv.y, uv.x) - draw.params.y;
     let spacing = 2.0 * PI / blades;

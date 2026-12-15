@@ -142,7 +142,7 @@ impl AirframeArticulation {
     }
 
     /// Computes the optical blade vs. blurred-disc state for `engine_index` (`0` = port/single,
-    /// `1` = starboard), handling stopped, running, and full-feathered (`85°`) states.
+    /// `1` = starboard), handling stopped, running, and full-feathered states.
     #[must_use]
     pub fn propeller_visual_for_engine(
         &self,
@@ -168,7 +168,7 @@ impl AirframeArticulation {
         if feathered {
             return PropellerVisualState {
                 phase_rad: phase.rem_euclid(TAU) as f32,
-                blade_angle_deg: 85.0,
+                blade_angle_deg: blade_deg as f32,
                 blade_opacity: 1.0,
                 disc_opacity: 0.0,
                 shutter_blur_angle_rad: 0.06,

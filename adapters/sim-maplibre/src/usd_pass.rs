@@ -372,7 +372,11 @@ fn pack_part(
             material.metallic,
         ),
         params: [
-            material.roughness,
+            if part_draw.is_prop_disc {
+                part_draw.blade_pitch_rad
+            } else {
+                material.roughness
+            },
             part_draw.prop_phase_rad,
             if part_draw.is_prop_disc {
                 part_draw.shutter_blur_rad

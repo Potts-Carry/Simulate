@@ -452,9 +452,9 @@ fn p38g_single_engine_feathering_and_trim_tabs_function() {
             oil_shutter_norm: [0.0, 0.55],
             ..sim_core::SystemControls::running_defaults()
         });
-        // Five seconds: the live engine's turbo and governor take seconds to build the
+        // Allow the five-second pitch actuator to settle. The live engine's turbo and governor take seconds to build the
         // thrust asymmetry, as the windmilling engine's drag does.
-        for _ in 0..600 {
+        for tick in 0..612 {
             block
                 .step(&KinematicInput {
                     controls: ControlInputs {
@@ -463,6 +463,12 @@ fn p38g_single_engine_feathering_and_trim_tabs_function() {
                     },
                 })
                 .unwrap();
+            if tick == 300 && feather_left {
+                let a = block.articulation();
+                assert!((48.0..72.0).contains(&a.propeller_blade_angle_deg), "{a:?}");
+                assert!(!a.propeller_feathered[0]);
+                assert_eq!((a.propeller_sense, a.propeller_right.sense), (-1.0, 1.0));
+            }
         }
         block
     };
@@ -481,6 +487,9 @@ fn p38g_single_engine_feathering_and_trim_tabs_function() {
     let right_vis = feathered
         .articulation()
         .propeller_visual_for_engine(1, 1.0 / 60.0);
-    assert!((left_vis.blade_angle_deg - 85.0).abs() < 1e-3 && left_vis.disc_opacity == 0.0);
+    assert!(
+        (left_vis.blade_angle_deg - 87.0).abs() < 0.1 && left_vis.disc_opacity == 0.0,
+        "{left_vis:?}"
+    );
     assert!(right_vis.disc_opacity > 0.25 && right_vis.blade_opacity == 0.0);
 }

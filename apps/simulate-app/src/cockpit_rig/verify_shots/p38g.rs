@@ -131,7 +131,7 @@ fn render_p38_airborne_and_feathered_shots(
         sys.throttle_split = Some([0.0, 0.92]);
         sys.trim_norm = [0.15, 0.05, 0.45];
     });
-    for _ in 0..25 {
+    for _ in 0..104 {
         h.flight.advance_by(
             0.05,
             ControlInputs {

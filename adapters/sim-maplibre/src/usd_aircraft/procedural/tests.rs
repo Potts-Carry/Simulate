@@ -4,6 +4,7 @@ use sim_core::AirframeArticulation;
 use crate::{PartRole, SlotCameraRole, UsdAircraftAsset, UsdMeshPart};
 
 mod canopy;
+mod p38;
 
 fn builtins() -> [(&'static str, UsdAircraftAsset); 4] {
     [

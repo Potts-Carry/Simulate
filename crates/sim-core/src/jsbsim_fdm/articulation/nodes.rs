@@ -119,17 +119,10 @@ impl ArticulationNodes {
             rd(self.engine_running, 0.0)? != 0.0,
             rd(self.starter_norm, 0.0)? > 0.1,
         );
-        let [feath_l, feath_r] = controls.prop_feather;
-        let prop_rpm = if feath_l {
-            0.0
-        } else {
-            rd(self.propeller_rpm, 0.0)?
-        };
-        let prop_rpm_r = if feath_r {
-            0.0
-        } else {
-            rd(self.propeller_1_rpm, prop_rpm)?
-        };
+        // A feather switch commands an actuator. The blades still rotate
+        // and pass through intermediate pitch settings during its travel.
+        let prop_rpm = rd(self.propeller_rpm, 0.0)?;
+        let prop_rpm_r = rd(self.propeller_1_rpm, prop_rpm)?;
         let eng_rpm = rd(self.engine_rpm, prop_rpm)?;
         let sign = |v: f64| if v < 0.0 { -1.0 } else { 1.0 };
         let (sense, sense_r) = (
@@ -148,15 +141,16 @@ impl ArticulationNodes {
         out.engine_rpm = eng_rpm;
         out.propeller_rpm = prop_rpm;
         out.propeller_sense = sense;
-        out.propeller_blade_angle_deg = if feath_l { 85.0 } else { raw_blade_l };
+        out.propeller_blade_angle_deg = raw_blade_l;
         out.propeller_phase_rad = prop_phase;
         out.propeller_right = PropellerShaft {
             rpm: prop_rpm_r,
             sense: sense_r,
-            blade_angle_deg: if feath_r { 85.0 } else { raw_blade_r },
+            blade_angle_deg: raw_blade_r,
             phase_rad: prop_phase_r,
         };
-        out.propeller_feathered = controls.prop_feather;
+        let [left, right] = controls.prop_feather;
+        out.propeller_feathered = [left && raw_blade_l >= 86.9, right && raw_blade_r >= 86.9];
         out.coolant_flap_norm = controls.coolant_flap_norm;
         out.oil_shutter_norm = controls.oil_shutter_norm;
         out.trim_tab_rad = controls.trim_norm.map(|t| t * 0.28);

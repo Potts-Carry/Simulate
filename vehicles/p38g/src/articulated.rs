@@ -30,6 +30,9 @@ pub(crate) fn articulated_prims() -> Vec<P38MeshPrim> {
     prims
 }
 
+/// Fine stop and twist reference used by the Curtiss Electric FCS at 75% radius.
+pub const P38_BLADE_REST_DEG: f64 = 16.8;
+
 fn build_curtiss_propellers(prims: &mut Vec<P38MeshPrim>) {
     for (label, side) in [("PropLeft", -1.0_f32), ("PropRight", 1.0_f32)] {
         let hub_rest = DMat4::from_translation(DVec3::new(
@@ -44,18 +47,28 @@ fn build_curtiss_propellers(prims: &mut Vec<P38MeshPrim>) {
             (
                 "SpinnerBase",
                 OLIVE_DRAB,
-                &[(0.0_f32, 0.33_f32), (0.14, 0.31), (0.26, 0.27)][..],
+                &[
+                    (0.0_f32, 0.33_f32),
+                    (0.085, 0.324),
+                    (0.17, 0.311),
+                    (0.252, 0.294),
+                    (0.256, 0.290),
+                    (0.26, 0.285),
+                ][..],
             ),
             (
                 "SpinnerNose",
                 OLIVE_DRAB,
                 &[
                     (0.26, 0.285),
+                    (0.264, 0.291),
+                    (0.32, 0.275),
                     (0.40, 0.245),
                     (0.53, 0.18),
                     (0.64, 0.095),
                     (0.69, 0.045),
-                    (0.71, 0.012),
+                    (0.704, 0.024),
+                    (0.71, 0.005),
                 ][..],
             ),
         ] {
@@ -74,8 +87,9 @@ fn build_curtiss_propellers(prims: &mut Vec<P38MeshPrim>) {
             ));
         }
         for b in 0..3_u32 {
-            let blade_rest =
-                hub_rest * DMat4::from_rotation_y(f64::from(b) * (std::f64::consts::TAU / 3.0));
+            let blade_rest = hub_rest
+                * DMat4::from_translation(DVec3::Y * f64::from(PROP_BLADE_OFFSET_M))
+                * DMat4::from_rotation_y(f64::from(b) * (std::f64::consts::TAU / 3.0));
             let (body, tip) = build_curtiss_paddle_blade(-side);
             for (sub, mat, mesh) in [("Blade", PROP_BLACK, body), ("BladeTip", PROP_YELLOW, tip)] {
                 let mut p = part(
@@ -85,7 +99,7 @@ fn build_curtiss_propellers(prims: &mut Vec<P38MeshPrim>) {
                     blade_rest,
                     mesh,
                 );
-                p.custom_hinge_axis = Some(DVec3::X);
+                p.custom_hinge_axis = Some(DVec3::X * f64::from(side));
                 prims.push(p);
             }
         }
@@ -103,7 +117,7 @@ fn build_propeller_discs(prims: &mut Vec<P38MeshPrim>) {
     };
     for (name, side) in [("PropDiscLeft", -1.0_f32), ("PropDiscRight", 1.0_f32)] {
         let mut disc = MeshBuilder::new();
-        disc.disc_xz(PROP_RADIUS_M, 40);
+        disc.disc_xz(PROP_RADIUS_M, 128);
         let rest = DMat4::from_translation(DVec3::new(
             f64::from(side * BOOM_X),
             f64::from(PROP_HUB_Y + PROP_BLADE_OFFSET_M),
@@ -148,53 +162,71 @@ fn blade_section(r_m: f32) -> (f32, f32) {
     (chord, 0.5 * t_over_c * chord)
 }
 
-fn build_curtiss_paddle_blade(pitch_hand: f32) -> (MeshBuilder, MeshBuilder) {
-    let mut body = MeshBuilder::new();
-    body.tube(
-        Vec3::new(0.18, PROP_BLADE_OFFSET_M, 0.0),
-        Vec3::new(0.38, PROP_BLADE_OFFSET_M, 0.0),
-        0.048,
-        0.056,
-        12,
-    );
-    // Blade angle eases from 34 deg at the root to 9.5 deg at the tip.
-    let ring = |r: f32, squeeze: f32| {
-        let (chord, half_t) = blade_section(r);
-        let deg = 34.0 - 24.5 * ((r - 0.36) / (PROP_RADIUS_M - 0.36)).clamp(0.0, 1.0);
-        blade_ring(
-            r,
-            chord * squeeze,
-            half_t * squeeze,
-            deg.to_radians() * pitch_hand,
-        )
-    };
-    let body_rings: Vec<Vec<Vec3>> = [0.36_f32, 0.55, 0.80, 1.05, 1.30, 1.56]
-        .into_iter()
-        .map(|r| ring(r, 1.0))
-        .collect();
-    body.loft(&body_rings, true, Inside::Axis);
+/// Constant geometric pitch at the design advance ratio in
+/// design/curtiss_electric_3b.json, as in propeller_bem.py. Pitch changes
+/// rotate this whole twisted section about its radial shaft.
+fn blade_twist(x: f32) -> f32 {
+    let pitch = 2.3 / std::f32::consts::PI;
+    (pitch / x).atan() - (pitch / 0.75).atan()
+}
 
-    // The paddle tip: full chord to the last few inches, then rounded off.
+fn build_curtiss_paddle_blade(hand: f32) -> (MeshBuilder, MeshBuilder) {
+    let mut body = MeshBuilder::new();
+    // The neck emerges from the spinner at the blade plane. Blend the
+    // circular shank into the airfoil instead of capping it inside a paddle.
+    let ring = |r: f32, scale: f32| {
+        let (chord, half_t) = blade_section(r);
+        let beta = (P38_BLADE_REST_DEG as f32).to_radians() + blade_twist(r / PROP_RADIUS_M);
+        blade_ring(r, chord * scale, half_t * scale, beta, hand)
+    };
+    let tip_start = PROP_RADIUS_M - 4.0 * INCH_M;
+    let mut rings: Vec<_> = [0.21_f32, 0.28, 0.30, 0.32, 0.36, 0.41]
+        .map(|r| ring(r, 1.0))
+        .into();
+    rings.extend((0..=40).map(|i| ring((0.25 + i as f32 / 60.0) * PROP_RADIUS_M, 1.0)));
+    rings.push(ring(tip_start, 1.0));
+    body.loft(&rings, false, Inside::Axis);
+    // USMC 127-GR-8-72001 shows a narrow light band and a blunt outer
+    // edge. Four inches is the paint estimate used by the shutter shader.
     let mut tip = MeshBuilder::new();
-    let tip_rings: Vec<Vec<Vec3>> = [
-        (1.56_f32, 1.0_f32),
-        (1.68, 1.0),
-        (PROP_RADIUS_M - 0.03, 0.85),
-        (PROP_RADIUS_M, 0.45),
+    let tip_rings: Vec<_> = [
+        (tip_start, 1.0),
+        (PROP_RADIUS_M - 0.055, 1.0),
+        (PROP_RADIUS_M - 0.022, 0.97),
+        (PROP_RADIUS_M - 0.009, 0.90),
+        (PROP_RADIUS_M - 0.003, 0.80),
+        (PROP_RADIUS_M, 0.64),
     ]
-    .into_iter()
-    .map(|(r, squeeze)| ring(r, squeeze))
-    .collect();
-    tip.loft(&tip_rings, true, Inside::Axis);
+    .map(|(r, scale)| ring(r, scale))
+    .into();
+    tip.loft(&tip_rings, false, Inside::Axis);
+    if let Some(end) = tip_rings.last() {
+        tip.polygon(end, Vec3::X);
+    }
     (body, tip)
 }
 
-fn blade_ring(x_r: f32, chord: f32, half_t: f32, beta: f32) -> Vec<Vec3> {
+fn blade_ring(r: f32, chord: f32, half_t: f32, beta: f32, hand: f32) -> Vec<Vec3> {
     let (sb, cb) = beta.sin_cos();
-    let chord_dir = Vec3::new(0.0, sb, cb);
-    let thick_dir = Vec3::new(0.0, cb, -sb);
-    let lead = Vec3::new(x_r, PROP_BLADE_OFFSET_M, 0.0) - chord_dir * (0.42 * chord);
-    aerofoil(lead, chord_dir * chord, thick_dir * half_t)
+    // At +X the port blade travels upwards and the starboard blade
+    // downwards. Both leading edges advance towards +Y.
+    let front = Vec3::new(0.0, sb, hand * cb);
+    let normal = Vec3::new(0.0, cb, -hand * sb);
+    let t = ((r - 0.304) / 0.118).clamp(0.0, 1.0);
+    let t = t * t * (3.0 - 2.0 * t);
+    (0..48)
+        .map(|i| {
+            let a = TAU * i as f32 / 48.0;
+            let u = 0.5 * (1.0 - a.cos());
+            let shape = 10.0
+                * (0.2969 * u.sqrt() - 0.126 * u - 0.3516 * u * u + 0.2843 * u.powi(3)
+                    - 0.1036 * u.powi(4));
+            let section =
+                front * ((0.5 - u) * chord) + normal * (shape * half_t * a.sin().signum());
+            let shank = (front * a.cos() + normal * a.sin()) * 0.055;
+            Vec3::X * r + shank.lerp(section, t)
+        })
+        .collect()
 }
 
 fn build_fowler_flaps(prims: &mut Vec<P38MeshPrim>) {

@@ -149,6 +149,8 @@ pub struct UsdPartDraw {
     pub emissive_scale: f32,
     /// Propeller phase angle in radians (`[0, TAU)`) for procedural shutter-blur wedges.
     pub prop_phase_rad: f32,
+    /// Blade pitch at three quarters radius in radians for the projected blur.
+    pub blade_pitch_rad: f32,
     /// Azimuthal shutter-exposure blur angle in radians for the spinning propeller disc.
     pub shutter_blur_rad: f32,
     /// Whether this draw is the procedural motion-blurred propeller disc.
@@ -379,7 +381,9 @@ impl UsdAircraftAsset {
             {
                 continue;
             }
-            let engine_idx = usize::from(part.prim_path.contains("PropRight"));
+            let engine_idx = usize::from(
+                part.prim_path.contains("PropRight") || part.prim_path == "/P38g/PropDiscRight",
+            );
             let prop_vis = articulation.propeller_visual_for_engine(engine_idx, shutter_s);
             let (opacity, emissive_scale, is_prop_disc) = match part.role {
                 PartRole::PropellerBlades => (prop_vis.blade_opacity, 1.0, false),
@@ -398,7 +402,13 @@ impl UsdAircraftAsset {
                 part_to_aircraft,
                 opacity,
                 emissive_scale,
-                prop_phase_rad: prop_vis.phase_rad,
+                // Positive Y rotation moves the +X blade towards -Z in disc UV.
+                prop_phase_rad: if is_prop_disc && part.prim_path.starts_with("/P38g/") {
+                    (-prop_vis.phase_rad).rem_euclid(std::f32::consts::TAU)
+                } else {
+                    prop_vis.phase_rad
+                },
+                blade_pitch_rad: prop_vis.blade_angle_deg.to_radians(),
                 shutter_blur_rad: prop_vis.shutter_blur_angle_rad,
                 is_prop_disc,
             });
