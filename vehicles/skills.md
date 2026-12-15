@@ -303,6 +303,7 @@ SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-a
 SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_p38_third_person_verification_shots -- --ignored
 SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_vehicle_view_sets -- --ignored
 # P-38G 座艙開篷，左右翼斜視、座椅上方及儀表近照。翼側視角為目視估計，勿納入解算誤差統計。
+# p38_motion.json 是固定槳相位、逐姿態取樣的外部繪製矩陣（欄優先，公尺），並非飛行紀錄。離線檢視時將矩陣直接套用至同名零件，收輪時隱藏該姿態未繪製的起落架零件。
 SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_p38_cockpit_references -- --ignored
 # 照片對齊：解算測試；渲染並列圖、疊圖、差異圖與 solutions.json
 cargo test --release -p simulate-app photomatch

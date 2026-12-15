@@ -214,6 +214,7 @@ fn save_panel_pose(h: &VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
     let failure = |detail: String| AppSimError::Screenshot { detail };
     let asset = UsdAircraftAsset::p38g_shared().map_err(|e| failure(e.to_string()))?;
     let state = h.flight.display_articulation();
+    save_motion_poses(&asset, state, dir)?;
     let mut poses = std::collections::BTreeMap::new();
     for draw in asset.evaluate_draws(&state, SlotCameraRole::PilotEye) {
         let Some(part) = asset.parts().get(draw.part_index) else {
@@ -239,4 +240,79 @@ fn save_panel_pose(h: &VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
     );
     let bytes = serde_json::to_vec(&poses).map_err(|e| failure(e.to_string()))?;
     std::fs::write(dir.join("p38_instrument_pose.json"), bytes).map_err(|e| failure(e.to_string()))
+}
+
+/// Fixed phase isolates blade pitch. The cases are independent pose samples,
+/// not a flight recording. Missing exterior draws are hidden in that pose.
+fn save_motion_poses(
+    asset: &sim_maplibre::UsdAircraftAsset,
+    mut state: sim_core::AirframeArticulation,
+    dir: &Path,
+) -> Result<(), AppSimError> {
+    use sim_maplibre::SlotCameraRole;
+    use std::collections::BTreeMap;
+    let failure = |detail: String| AppSimError::Screenshot { detail };
+    state.engine_vibration_rad = [0.0; 3];
+    state.propeller_rpm = 0.0;
+    state.propeller_right.rpm = 0.0;
+    state.propeller_phase_rad = -0.46;
+    state.propeller_right.phase_rad = 0.46;
+    state.wheel_phase_rad = [0.0; 3];
+    let mut samples = BTreeMap::new();
+    for (name, gear, pitch, deflection) in [
+        ("Parked", 1.0, 16.8, 0.0),
+        ("Taxi", 1.0, 16.8, 0.0),
+        ("Transit", 0.58, 34.0, 0.5),
+        ("Folded", 0.16, 51.8, 1.0),
+        ("Stowed", 0.0, 87.0, 1.0),
+    ] {
+        state.gear_pos_norm = gear;
+        state.gear_compression_m = if name == "Taxi" {
+            [0.082, 0.156, 0.182]
+        } else {
+            [0.0; 3]
+        };
+        state.nosewheel_steer_rad = if name == "Taxi" { 0.36 } else { 0.0 };
+        state.propeller_blade_angle_deg = pitch;
+        state.propeller_right.blade_angle_deg = pitch;
+        state.flap_deg = deflection * 40.0;
+        state.left_aileron_rad = deflection * 0.19;
+        state.right_aileron_rad = -deflection * 0.31;
+        state.elevator_rad = deflection * 0.26;
+        state.rudder_rad = deflection * 0.32;
+        state.trim_tab_rad = [deflection * 0.14; 3];
+        let mut sample = BTreeMap::new();
+        for draw in asset.evaluate_draws(&state, SlotCameraRole::External) {
+            let Some(part) = asset.parts().get(draw.part_index) else {
+                return Err(failure(format!(
+                    "Invalid exterior draw {}",
+                    draw.part_index
+                )));
+            };
+            let path = part.prim_path.as_str();
+            if [
+                "/Gear/",
+                "/GearDoor",
+                "/Wing/",
+                "/Empennage/",
+                "/PropLeft/",
+                "/PropRight/",
+            ]
+            .iter()
+            .any(|key| path.contains(key))
+            {
+                assert!(draw.part_to_aircraft.is_finite());
+                assert!(
+                    sample
+                        .insert(path, draw.part_to_aircraft.to_cols_array())
+                        .is_none()
+                );
+            }
+        }
+        assert!(sample.contains_key("/P38g/PropRight/Blade0"));
+        assert_eq!(sample.contains_key("/P38g/Gear/NoseWheel"), gear > 0.0);
+        samples.insert(name, sample);
+    }
+    let bytes = serde_json::to_vec(&samples).map_err(|e| failure(e.to_string()))?;
+    std::fs::write(dir.join("p38_motion.json"), bytes).map_err(|e| failure(e.to_string()))
 }
