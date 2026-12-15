@@ -6,7 +6,12 @@ use crate::models::{
     BriefingHazardCategory, BriefingProjectedItem, BriefingSeverity, BriefingShortKeyMapping,
     BriefingToolRequest, BriefingToolResponse,
 };
+use crate::ngb::geometry::truncated;
 use crate::ngb::notam::same_airport;
+use crate::runway::{
+    assess_airport_runway_adequacy, is_runway_closure_item, is_special_security_airspace,
+    is_tier0_projected,
+};
 use std::collections::HashMap;
 
 /// Stateful read-only tool executor bound to a parsed briefing and optional navdata lookup.
@@ -88,35 +93,15 @@ impl<'a> BriefingToolExecutor<'a> {
         scored.sort_by(|a, b| {
             b.0.cmp(&a.0)
                 .then_with(|| a.1.item.severity.cmp(&b.1.item.severity))
+                .then_with(|| is_tier0_projected(b.1, &[]).cmp(&is_tier0_projected(a.1, &[])))
         });
 
         if scored.is_empty() {
-            let top: Vec<&BriefingProjectedItem> = self
-                .projected
-                .iter()
-                .filter(|p| p.item.severity.must_show_individually())
-                .take(3)
-                .collect();
-            if top.is_empty() {
-                return BriefingAssistantFallbackReply {
-                    text: "No hazards or caution items match your query in the active briefing.".to_owned(),
-                    focused_item_id: None,
-                    referenced_item_ids: Vec::new(),
-                };
-            }
-            let bullets: Vec<String> = top
-                .iter()
-                .map(|p| format!("- [{}] {}: {}", p.item.severity.as_str().to_ascii_uppercase(), p.item.title, p.item.summary))
-                .collect();
-            return BriefingAssistantFallbackReply {
-                text: format!("Top active briefing items:\n{}", bullets.join("\n")),
-                focused_item_id: top.first().map(|p| p.item.id.clone()),
-                referenced_item_ids: top.iter().map(|p| p.item.id.clone()).collect(),
-            };
+            return self.fallback_top_reply();
         }
 
         let top_hits: Vec<&BriefingProjectedItem> =
-            scored.into_iter().take(4).map(|(_, p)| p).collect();
+            scored.into_iter().take(5).map(|(_, p)| p).collect();
         let focused_item_id = top_hits
             .iter()
             .find(|p| p.anchor.is_some())
@@ -157,39 +142,31 @@ impl<'a> BriefingToolExecutor<'a> {
         let cat_lower = category.map(str::to_ascii_lowercase);
         let kw_upper = keyword.map(str::to_ascii_uppercase);
 
-        let matches: Vec<&BriefingProjectedItem> = self
+        let mut matches: Vec<&BriefingProjectedItem> = self
             .projected
             .iter()
             .filter(|p| {
-                if let Some(ph) = phase_filter
-                    && p.phase != ph
-                {
-                    return false;
-                }
-                if let Some(sev_cap) = max_sev
-                    && p.item.severity > sev_cap
-                {
-                    return false;
-                }
-                if let Some(ref cat) = cat_lower
-                    && !matches_category(p.item.category, cat)
-                {
-                    return false;
-                }
-                if let Some(ref kw) = kw_upper
-                    && !item_contains_kw(p, kw)
-                {
-                    return false;
-                }
-                if let Some(alt) = altitude_ft
-                    && !crate::anchor::has_altitude_conflict(&p.item, Some(alt))
-                {
-                    return false;
-                }
-                true
+                matches_query_filters(
+                    p,
+                    phase_filter,
+                    max_sev,
+                    cat_lower.as_deref(),
+                    kw_upper.as_deref(),
+                    altitude_ft,
+                )
             })
-            .take(12)
             .collect();
+
+        matches.sort_by(|a, b| {
+            let a_t0 = is_special_security_airspace(&a.item)
+                || is_runway_closure_item(&a.item, &a.item.encoded_text.to_ascii_uppercase());
+            let b_t0 = is_special_security_airspace(&b.item)
+                || is_runway_closure_item(&b.item, &b.item.encoded_text.to_ascii_uppercase());
+            b_t0.cmp(&a_t0)
+                .then_with(|| a.item.severity.cmp(&b.item.severity))
+                .then_with(|| a.phase.sort_order().cmp(&b.phase.sort_order()))
+        });
+        matches.truncate(20);
 
         if matches.is_empty() {
             return BriefingToolResponse {
@@ -202,12 +179,11 @@ impl<'a> BriefingToolExecutor<'a> {
             .iter()
             .map(|p| {
                 format!(
-                    "{} | {} | {} | [{}] | {}",
+                    "{} | {} | {} | {}",
                     p.item.id,
                     p.phase.short_tag(),
                     p.item.severity.as_str().to_ascii_uppercase(),
-                    p.factual_badges.join(", "),
-                    p.item.summary
+                    truncated(&p.item.summary, 78)
                 )
             })
             .collect();
@@ -215,6 +191,38 @@ impl<'a> BriefingToolExecutor<'a> {
             output_text: lines.join("\n"),
             focused_item_id: None,
             focused_preset: None,
+        }
+    }
+
+    fn fallback_top_reply(&self) -> BriefingAssistantFallbackReply {
+        let top: Vec<&BriefingProjectedItem> = self
+            .projected
+            .iter()
+            .filter(|p| p.item.severity.must_show_individually())
+            .take(4)
+            .collect();
+        if top.is_empty() {
+            return BriefingAssistantFallbackReply {
+                text: "No hazards or caution items match your query in the active briefing.".to_owned(),
+                focused_item_id: None,
+                referenced_item_ids: Vec::new(),
+            };
+        }
+        let bullets: Vec<String> = top
+            .iter()
+            .map(|p| {
+                format!(
+                    "- [{}] {}: {}",
+                    p.item.severity.as_str().to_ascii_uppercase(),
+                    p.item.title,
+                    p.item.summary
+                )
+            })
+            .collect();
+        BriefingAssistantFallbackReply {
+            text: format!("Top active briefing items:\n{}", bullets.join("\n")),
+            focused_item_id: top.first().map(|p| p.item.id.clone()),
+            referenced_item_ids: top.iter().map(|p| p.item.id.clone()).collect(),
         }
     }
 
@@ -248,6 +256,8 @@ impl<'a> BriefingToolExecutor<'a> {
 
     fn inspect_runways(&self, airport_code: &str) -> BriefingToolResponse {
         let info = self.lookup.lookup_airport(airport_code);
+        let raw_items: Vec<_> = self.projected.iter().map(|p| p.item.clone()).collect();
+        let adequacy = assess_airport_runway_adequacy(airport_code, &raw_items, self.lookup, None);
         let airport_notams: Vec<&BriefingProjectedItem> = self
             .projected
             .iter()
@@ -267,10 +277,13 @@ impl<'a> BriefingToolExecutor<'a> {
         } else {
             parts.push(format!("Airport {airport_code} navdata not loaded."));
         }
+        if let Some(adeq) = adequacy {
+            parts.push(adeq.summary);
+        }
         if airport_notams.is_empty() {
             parts.push("No NOTAM/weather items on file for this airport.".to_owned());
         } else {
-            for p in airport_notams.iter().take(8) {
+            for p in airport_notams.iter().take(10) {
                 parts.push(format!(
                     "- [{}] {}: {}",
                     p.item.severity.as_str().to_ascii_uppercase(),
@@ -287,6 +300,42 @@ impl<'a> BriefingToolExecutor<'a> {
     }
 }
 
+fn matches_query_filters(
+    p: &BriefingProjectedItem,
+    phase: Option<BriefingFlightPhase>,
+    max_sev: Option<BriefingSeverity>,
+    cat: Option<&str>,
+    kw: Option<&str>,
+    altitude_ft: Option<i32>,
+) -> bool {
+    if let Some(ph) = phase
+        && p.phase != ph
+    {
+        return false;
+    }
+    if let Some(cap) = max_sev
+        && p.item.severity > cap
+    {
+        return false;
+    }
+    if let Some(cat_str) = cat
+        && !matches_category(p, cat_str)
+    {
+        return false;
+    }
+    if let Some(kw_str) = kw
+        && !item_contains_kw(p, kw_str)
+    {
+        return false;
+    }
+    if let Some(alt) = altitude_ft
+        && !crate::anchor::has_altitude_conflict(&p.item, Some(alt))
+    {
+        return false;
+    }
+    true
+}
+
 fn parse_min_severity(raw: Option<&str>) -> Option<BriefingSeverity> {
     match raw?.trim().to_ascii_lowercase().as_str() {
         "warning" => Some(BriefingSeverity::Warning),
@@ -297,10 +346,16 @@ fn parse_min_severity(raw: Option<&str>) -> Option<BriefingSeverity> {
     }
 }
 
-fn matches_category(cat: BriefingHazardCategory, raw: &str) -> bool {
+fn matches_category(p: &BriefingProjectedItem, raw: &str) -> bool {
+    let cat = p.item.category;
     match raw {
-        "tfr" => cat == BriefingHazardCategory::Tfr,
-        "closed" | "ddntm" => cat == BriefingHazardCategory::ClosedUnsafeNotam,
+        "tfr" | "sfra" | "security" => {
+            cat == BriefingHazardCategory::Tfr || is_special_security_airspace(&p.item)
+        }
+        "closed" | "ddntm" => {
+            cat == BriefingHazardCategory::ClosedUnsafeNotam
+                || is_runway_closure_item(&p.item, &p.item.encoded_text.to_ascii_uppercase())
+        }
         "notam" => matches!(
             cat,
             BriefingHazardCategory::Notam
@@ -321,19 +376,44 @@ fn matches_category(cat: BriefingHazardCategory, raw: &str) -> bool {
 }
 
 fn item_contains_kw(p: &BriefingProjectedItem, kw_upper: &str) -> bool {
-    same_airport(kw_upper, &p.item.code)
+    let enc_up = p.item.encoded_text.to_ascii_uppercase();
+    let plain_up = p.item.plain_text.to_ascii_uppercase();
+    if same_airport(kw_upper, &p.item.code)
         || p.item.title.to_ascii_uppercase().contains(kw_upper)
-        || p.item.encoded_text.to_ascii_uppercase().contains(kw_upper)
-        || p.item.plain_text.to_ascii_uppercase().contains(kw_upper)
+        || enc_up.contains(kw_upper)
+        || plain_up.contains(kw_upper)
+    {
+        return true;
+    }
+    if (kw_upper.contains("CLOS") || kw_upper.contains("CLSD"))
+        && (p.item.category == BriefingHazardCategory::ClosedUnsafeNotam || enc_up.contains("CLSD"))
+    {
+        return true;
+    }
+    if (kw_upper.contains("RUNWAY") || kw_upper.contains("RWY"))
+        && (p.item.notam_keyword.as_deref() == Some("RWY") || enc_up.contains("RWY"))
+    {
+        return true;
+    }
+    if (kw_upper.contains("TFR") || kw_upper.contains("SFRA") || kw_upper.contains("FRZ"))
+        && is_special_security_airspace(&p.item)
+    {
+        return true;
+    }
+    (kw_upper.contains("WEATHER") || kw_upper.contains("ICING") || kw_upper.contains("TURB"))
+        && matches!(
+            p.item.category,
+            BriefingHazardCategory::WeatherAdvisory
+                | BriefingHazardCategory::Metar
+                | BriefingHazardCategory::Taf
+                | BriefingHazardCategory::Pirep
+        )
 }
 
 fn match_score(p: &BriefingProjectedItem, q_upper: &str, tokens: &[&str]) -> usize {
     let mut score = 0usize;
-    let hay = format!(
-        "{} {} {} {}",
-        p.item.code, p.item.title, p.item.encoded_text, p.item.plain_text
-    )
-    .to_ascii_uppercase();
+    let enc_up = p.item.encoded_text.to_ascii_uppercase();
+    let hay = format!("{} {} {enc_up} {}", p.item.code, p.item.title, p.item.plain_text).to_ascii_uppercase();
 
     for &tok in tokens {
         if matches!(tok, "WHAT" | "ANY" | "ARE" | "THE" | "FOR" | "SHOW" | "ME" | "TELL") {
@@ -345,14 +425,24 @@ fn match_score(p: &BriefingProjectedItem, q_upper: &str, tokens: &[&str]) -> usi
             score = score.wrapping_add(4);
         }
     }
-    if (q_upper.contains("RUNWAY") || q_upper.contains("RWY") || q_upper.contains("CLOSED"))
+    if (q_upper.contains("RUNWAY") || q_upper.contains("RWY") || q_upper.contains("CLOS"))
         && (p.item.category == BriefingHazardCategory::ClosedUnsafeNotam
-            || p.item.notam_keyword.as_deref() == Some("RWY"))
+            || is_runway_closure_item(&p.item, &enc_up))
     {
-        score = score.wrapping_add(8);
+        score = score.wrapping_add(16);
     }
-    if q_upper.contains("TFR") && p.item.category == BriefingHazardCategory::Tfr {
-        score = score.wrapping_add(8);
+    if (q_upper.contains("TFR") || q_upper.contains("SFRA") || q_upper.contains("DC") || q_upper.contains("FRZ"))
+        && is_special_security_airspace(&p.item)
+    {
+        score = score.wrapping_add(16);
+    }
+    if q_upper.contains("DESTINATION") && p.phase == BriefingFlightPhase::Destination {
+        score = score.wrapping_add(10);
+    }
+    if (q_upper.contains("METAR") || q_upper.contains("TAF"))
+        && matches!(p.item.category, BriefingHazardCategory::Metar | BriefingHazardCategory::Taf)
+    {
+        score = score.wrapping_add(12);
     }
     if (q_upper.contains("WEATHER") || q_upper.contains("ICING") || q_upper.contains("TURB") || q_upper.contains("SIGMET"))
         && matches!(
@@ -360,9 +450,6 @@ fn match_score(p: &BriefingProjectedItem, q_upper: &str, tokens: &[&str]) -> usi
             BriefingHazardCategory::WeatherAdvisory | BriefingHazardCategory::Metar | BriefingHazardCategory::Taf | BriefingHazardCategory::Pirep
         )
     {
-        score = score.wrapping_add(6);
-    }
-    if q_upper.contains("METAR") && p.item.category == BriefingHazardCategory::Metar {
         score = score.wrapping_add(8);
     }
     score

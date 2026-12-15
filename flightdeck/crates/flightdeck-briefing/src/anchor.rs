@@ -201,8 +201,17 @@ pub fn project_items(
             }
 
             let mut enriched_anchor = anchor;
+            let allow_leg_bearing = !matches!(
+                item.category,
+                BriefingHazardCategory::Metar
+                    | BriefingHazardCategory::Taf
+                    | BriefingHazardCategory::WeatherAdvisory
+                    | BriefingHazardCategory::Tfr
+            ) && !item.sections.iter().any(|s| s == "uoa")
+                && !crate::runway::is_special_security_airspace(item);
             if let Some(anch) = &mut enriched_anchor
                 && anch.preferred_bearing_deg.is_none()
+                && allow_leg_bearing
             {
                 anch.preferred_bearing_deg = best_brg;
             }

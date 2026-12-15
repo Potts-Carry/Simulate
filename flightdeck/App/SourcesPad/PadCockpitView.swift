@@ -604,19 +604,28 @@ struct PadCockpitView: View {
             if let data = layers.toRustConfigJson(controller: controller) {
                 controller.syncLayerConfigurationJson(data)
             }
-            controller.setBriefingOverlayVisible(layers.noticesTfrVisible)
+            controller.setTfrOverlayVisible(layers.noticesTfrVisible)
+            controller.setBriefingOverlayVisible(layers.briefingOverlayVisible)
         }
         .onChange(of: layers) { _, updated in
             if let data = updated.toRustConfigJson(controller: controller) {
                 controller.syncLayerConfigurationJson(data)
             }
-            if controller.briefingOverlayVisible != updated.noticesTfrVisible {
-                controller.setBriefingOverlayVisible(updated.noticesTfrVisible)
+            if controller.tfrOverlayVisible != updated.noticesTfrVisible {
+                controller.setTfrOverlayVisible(updated.noticesTfrVisible)
+            }
+            if controller.briefingOverlayVisible != updated.briefingOverlayVisible {
+                controller.setBriefingOverlayVisible(updated.briefingOverlayVisible)
+            }
+        }
+        .onChange(of: controller.tfrOverlayVisible) { _, visible in
+            if layers.noticesTfrVisible != visible {
+                layers.noticesTfrVisible = visible
             }
         }
         .onChange(of: controller.briefingOverlayVisible) { _, visible in
-            if layers.noticesTfrVisible != visible {
-                layers.noticesTfrVisible = visible
+            if layers.briefingOverlayVisible != visible {
+                layers.briefingOverlayVisible = visible
             }
         }
         .onChange(of: controller.briefingErrorMessage) { _, message in
@@ -1113,7 +1122,7 @@ struct PadCockpitView: View {
         )
     }
 
-    /// Smoothly 3D-flies the map camera to `stop` (ground + `.map` mode) or rotates SVS gaze (`SVS`).
+    /// Smoothly frames `stop` on Map (bounds + North-Up for weather/TFR/UAS overviews, or 3D runway close-up).
     private func flyToBriefingTourStop(_ stop: BriefingTourStop) {
         if primaryMode == .svs {
             if let firstId = stop.itemIds.first,
@@ -1124,26 +1133,50 @@ struct PadCockpitView: View {
         }
         guard controller.primaryBody == .earth,
               primaryMode == .map,
-              !isOwnshipAirborne,
-              let lat = stop.focusLatitudeDeg,
-              let lon = stop.focusLongitudeDeg else {
+              !isOwnshipAirborne else {
             return
         }
+
+        let lat: Double
+        let lon: Double
+        let boundsZoom: Double?
+        if let b = stop.focusBounds, b.count == 4 {
+            let minLat = b[0]
+            let minLon = b[1]
+            let maxLat = b[2]
+            let maxLon = b[3]
+            lat = 0.5 * (minLat + maxLat)
+            lon = 0.5 * (minLon + maxLon)
+            let latSpan = max(maxLat - minLat, 0.04)
+            let lonSpan = max(maxLon - minLon, 0.04) * max(cos(lat * .pi / 180.0), 0.25)
+            let spanDeg = max(latSpan, lonSpan)
+            boundsZoom = max(min(log2(150.0 / spanDeg), 12.2), 5.6)
+        } else if let sLat = stop.focusLatitudeDeg, let sLon = stop.focusLongitudeDeg {
+            lat = sLat
+            lon = sLon
+            boundsZoom = nil
+        } else {
+            return
+        }
+
         followMode = .free
-        let bearing = stop.preferredBearingDeg ?? 0.0
+        let bearing = stop.forceNorthUp ? 0.0 : (stop.preferredBearingDeg ?? 0.0)
         let (zoom, pitch): (Double, Double) = switch stop.cameraPreset {
-        case .runwayDetail: (14.5, 55.0)
-        case .corridor3D: (11.2, 48.0)
+        case .runwayDetail:
+            (14.5, stop.forceNorthUp ? 0.0 : 52.0)
+        case .corridor3D:
+            (boundsZoom ?? 10.5, stop.forceNorthUp ? 0.0 : 42.0)
         case .airspaceOverview:
-            (max(min(10.8 - log2(max(stop.focusRadiusNm ?? 4.0, 1.5)), 11.2), 7.8), 28.0)
-        case .weatherWide: (7.8, 0.0)
+            (boundsZoom ?? max(min(10.8 - log2(max(stop.focusRadiusNm ?? 5.0, 1.5)), 11.2), 7.2), 0.0)
+        case .weatherWide:
+            (boundsZoom ?? 7.4, 0.0)
         }
         mapFlyRequest = MapFlyRequest(
             id: (mapFlyRequest?.id ?? 0) &+ 1,
             latitude: lat,
             longitude: lon,
             zoom: zoom,
-            duration: 1.0,
+            duration: 0.95,
             pitchDeg: pitch,
             bearingDeg: bearing
         )

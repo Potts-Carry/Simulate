@@ -69,6 +69,9 @@ public struct BriefingTourStop: Codable, Equatable, Identifiable, Sendable {
     public let preferredBearingDeg: Double?
     public let cameraPreset: BriefingCameraPreset
     public let alongTrackNm: Double?
+    public let focusBounds: [Double]?
+    public let forceNorthUp: Bool
+    public let subHighlightLabels: [String]
 }
 
 /// Complete ordered flight briefing tour.
@@ -116,7 +119,18 @@ public struct BriefingShortKeyMapping: Codable, Equatable, Sendable {
     }
 }
 
-/// Model-agnostic prompt, Draft 2020-12 JSON Schema, and 0ms deterministic fallback prepared by Rust.
+/// Deterministic runway closure & remaining length adequacy check for a key airport.
+public struct BriefingRunwayAdequacy: Codable, Equatable, Sendable {
+    public let airport: String
+    public let openRunwayCount: Int
+    public let closedRunwayCount: Int
+    public let longestOpenRunwayFt: Int
+    public let closedRunwayLabels: [String]
+    public let meetsRequiredLength: Bool?
+    public let summary: String
+}
+
+/// Model-agnostic prompt, Draft 2020-12 JSON Schema, Fact Sheet, and 0ms fallback prepared by Rust.
 public struct BriefingPlanPromptBundle: Codable, Equatable, Sendable {
     public let briefingId: String
     public let systemInstructions: String
@@ -125,9 +139,11 @@ public struct BriefingPlanPromptBundle: Codable, Equatable, Sendable {
     public let keyMappings: [BriefingShortKeyMapping]
     public let jsonSchemaData: Data
     public let fallbackTour: BriefingFlightTour
+    public let factSheet: String
+    public let runwayAdequacy: [BriefingRunwayAdequacy]
 
     private enum CodingKeys: String, CodingKey {
-        case briefingId, systemInstructions, userPrompt, shortKeys, keyMappings, jsonSchema, fallbackTour
+        case briefingId, systemInstructions, userPrompt, shortKeys, keyMappings, jsonSchema, fallbackTour, factSheet, runwayAdequacy
     }
 
     public init(
@@ -137,7 +153,9 @@ public struct BriefingPlanPromptBundle: Codable, Equatable, Sendable {
         shortKeys: [String],
         keyMappings: [BriefingShortKeyMapping],
         jsonSchemaData: Data,
-        fallbackTour: BriefingFlightTour
+        fallbackTour: BriefingFlightTour,
+        factSheet: String = "",
+        runwayAdequacy: [BriefingRunwayAdequacy] = []
     ) {
         self.briefingId = briefingId
         self.systemInstructions = systemInstructions
@@ -146,6 +164,8 @@ public struct BriefingPlanPromptBundle: Codable, Equatable, Sendable {
         self.keyMappings = keyMappings
         self.jsonSchemaData = jsonSchemaData
         self.fallbackTour = fallbackTour
+        self.factSheet = factSheet
+        self.runwayAdequacy = runwayAdequacy
     }
 
     public init(from decoder: Decoder) throws {
@@ -156,6 +176,8 @@ public struct BriefingPlanPromptBundle: Codable, Equatable, Sendable {
         shortKeys = try c.decode([String].self, forKey: .shortKeys)
         keyMappings = try c.decode([BriefingShortKeyMapping].self, forKey: .keyMappings)
         fallbackTour = try c.decode(BriefingFlightTour.self, forKey: .fallbackTour)
+        factSheet = try c.decodeIfPresent(String.self, forKey: .factSheet) ?? ""
+        runwayAdequacy = try c.decodeIfPresent([BriefingRunwayAdequacy].self, forKey: .runwayAdequacy) ?? []
         let rawJson = try c.decode(AnyCodableValue.self, forKey: .jsonSchema)
         jsonSchemaData = (try? JSONEncoder().encode(rawJson)) ?? Data("{}".utf8)
     }
@@ -168,6 +190,8 @@ public struct BriefingPlanPromptBundle: Codable, Equatable, Sendable {
         try c.encode(shortKeys, forKey: .shortKeys)
         try c.encode(keyMappings, forKey: .keyMappings)
         try c.encode(fallbackTour, forKey: .fallbackTour)
+        try c.encode(factSheet, forKey: .factSheet)
+        try c.encode(runwayAdequacy, forKey: .runwayAdequacy)
         if let rawJson = try? JSONDecoder().decode(AnyCodableValue.self, from: jsonSchemaData) {
             try c.encode(rawJson, forKey: .jsonSchema)
         }

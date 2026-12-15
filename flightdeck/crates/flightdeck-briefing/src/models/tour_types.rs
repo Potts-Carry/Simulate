@@ -222,6 +222,15 @@ pub struct BriefingTourStop {
     pub camera_preset: BriefingCameraPreset,
     /// Along-track distance from departure in NM.
     pub along_track_nm: Option<f64>,
+    /// Bounding box `[min_lat, min_lon, max_lat, max_lon]` for North-Up regional/cluster framing.
+    #[serde(default)]
+    pub focus_bounds: Option<[f64; 4]>,
+    /// True when the camera must hold North-Up (`0°` heading, `0°` pitch) instead of rotating.
+    #[serde(default)]
+    pub force_north_up: bool,
+    /// Short pill labels aligned with `item_ids` for in-place pulsing inside clustered stops.
+    #[serde(default)]
+    pub sub_highlight_labels: Vec<String>,
 }
 
 /// Complete ordered flight briefing tour.
@@ -302,6 +311,12 @@ pub struct BriefingPlanPromptBundle {
     pub json_schema: serde_json::Value,
     /// 0ms deterministic fallback tour.
     pub fallback_tour: BriefingFlightTour,
+    /// Hard-capped (`<= 1,100 chars`) executive fact sheet injected into small-model context.
+    #[serde(default)]
+    pub fact_sheet: String,
+    /// Deterministic key-airport runway closure & remaining length checks.
+    #[serde(default)]
+    pub runway_adequacy: Vec<crate::runway::BriefingRunwayAdequacy>,
 }
 
 /// Unvalidated tour stop draft returned by an LLM backend before Rust grounding.

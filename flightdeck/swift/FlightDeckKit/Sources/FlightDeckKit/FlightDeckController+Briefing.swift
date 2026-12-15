@@ -111,10 +111,24 @@ extension FlightDeckController {
         briefingOverlayRevision &+= 1
     }
 
-    /// Updates `briefingOverlayVisible` and bumps the map revision.
+    /// Updates `tfrOverlayVisible` independently of `briefingOverlayVisible` and bumps the map revision.
+    public func setTfrOverlayVisible(_ visible: Bool) {
+        guard tfrOverlayVisible != visible else { return }
+        tfrOverlayVisible = visible
+        briefingOverlayRevision &+= 1
+    }
+
+    /// Updates `briefingOverlayVisible` (route NOTAMs/UAS clutter) without hiding TFRs, and bumps revision.
     public func setBriefingOverlayVisible(_ visible: Bool) {
         guard briefingOverlayVisible != visible else { return }
         briefingOverlayVisible = visible
+        briefingOverlayRevision &+= 1
+    }
+
+    /// Pulses an individual item inside a clustered North-Up tour stop without moving the camera.
+    public func pulseBriefingSubItem(_ id: String?) {
+        guard briefingSubSelectedItemId != id else { return }
+        briefingSubSelectedItemId = id
         briefingOverlayRevision &+= 1
     }
 
@@ -125,6 +139,7 @@ extension FlightDeckController {
         briefingTourTask?.cancel()
         briefingTourTask = nil
         briefingSelectedItemId = nil
+        briefingSubSelectedItemId = nil
         activeBriefing = nil
         activeBriefingTour = nil
         briefingProjectedItems = []
@@ -322,11 +337,24 @@ extension FlightDeckController {
         briefingPdfErrorMessage = nil
     }
 
-    /// Emits RFC 7946 GeoJSON for active Leidos briefing hazards & weather stations (`MaplibreMetalView`).
+    /// Emits RFC 7946 GeoJSON for active Leidos briefing hazards & TFRs (`MaplibreMetalView`).
+    /// ForeFlight-style separation: closing the route briefing overlay never suppresses active TFRs.
     public func briefingHazardsGeoJson() -> String {
         guard primaryBody == .earth,
-              briefingOverlayVisible,
+              (tfrOverlayVisible || briefingOverlayVisible),
               let bundle = activeBriefing else {
+            return BriefingGeoJsonBuilder.emptyFeatureCollection
+        }
+        var effectiveGroups = Set<BriefingFilterGroup>()
+        if tfrOverlayVisible {
+            effectiveGroups.insert(.tfr)
+        }
+        if briefingOverlayVisible {
+            for g in briefingVisibleCategories where g != .tfr {
+                effectiveGroups.insert(g)
+            }
+        }
+        guard !effectiveGroups.isEmpty else {
             return BriefingGeoJsonBuilder.emptyFeatureCollection
         }
         var selectedIds = Set<String>()
@@ -344,9 +372,10 @@ extension FlightDeckController {
         }
         return BriefingGeoJsonBuilder.buildGeoJson(
             items: bundle.attentionItems,
-            visibleGroups: briefingVisibleCategories,
+            visibleGroups: effectiveGroups,
             itemFilters: briefingItemFilters,
             selectedItemIds: selectedIds,
+            subSelectedItemId: briefingSubSelectedItemId,
             runwayClosures: briefingRunwayClosureLines(bundle),
             anchoredCoords: anchoredCoords.isEmpty ? nil : anchoredCoords
         )
@@ -377,6 +406,9 @@ extension FlightDeckController {
         briefingTourStopIndex = clamped
         isBriefingTourExpanded = true
         briefingSelectedItemId = tour.stops[clamped].itemIds.first
+        briefingSubSelectedItemId = tour.stops[clamped].itemIds.count > 1
+            ? tour.stops[clamped].itemIds.first
+            : nil
         briefingOverlayRevision &+= 1
     }
 

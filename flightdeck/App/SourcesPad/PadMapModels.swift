@@ -222,8 +222,10 @@ struct PadLayerConfiguration: Equatable {
     var svsBuildings3D: Bool = true
     /// Solar twilight / night-side darkening (`OFF` by default so night flights never dim paper charts).
     var solarTerminator: Bool = false
-    /// Unified single source of truth for Briefing hazards, NOTAMs & active TFRs on the map.
+    /// Independent safety toggle for TFRs & special security airspace (ForeFlight paradigm: never tied to briefing clutter).
     var noticesTfrVisible: Bool = true
+    /// Independent toggle for Route Briefing overlay (NOTAM badges, UOA corridors, obstacles, tour highlights).
+    var briefingOverlayVisible: Bool = true
     var dofObstaclesStub: Bool = false
     var glideAdvisorStub: Bool = false
 
@@ -293,6 +295,7 @@ struct PadLayerConfiguration: Equatable {
             "airspace_altitude_cap_enabled": airspaceAltitudeCapEnabled,
             "airspace_altitude_cap_above_ft": airspaceAltitudeCapAboveFt,
             "notices_tfr_visible": noticesTfrVisible,
+            "briefing_overlay_visible": briefingOverlayVisible,
             "dof_obstacles_enabled": dofObstaclesStub,
             "glide_advisor_enabled": glideAdvisorStub,
             "plate_overlay_enabled": controller?.pinnedPlateVisible ?? georeferencedPlateVisible,

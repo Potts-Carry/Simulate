@@ -61,8 +61,8 @@ public final class OpenAICompatibleBriefingBackend: BriefingLLMBackend, @uncheck
                 You are a flight briefing assistant using standard English aviation phraseology. \
                 Inspect items via tools before citing NOTAMs/TFRs/runways, and call focus_briefing_item \
                 whenever the pilot asks about a specific hazard or airport runway so the map flies there.
-                Active digest:
-                \(promptBundle.fallbackTour.overallBriefing)
+                Verified Fact Sheet:
+                \(promptBundle.factSheet.isEmpty ? promptBundle.fallbackTour.overallBriefing : promptBundle.factSheet)
                 """,
             ],
             ["role": "user", "content": question],

@@ -876,6 +876,7 @@ struct MaplibreMetalView: UIViewRepresentable {
         /// `FlightDeckController.airmassOverlayRevision` last pushed to weather GeoJSON sources.
         private var configuredAirmassRevision: UInt64 = 0
         private var lastWeatherPollMediaTime: CFTimeInterval = -1_000.0
+        private var lastRunwayPulseMediaTime: CFTimeInterval = -100.0
         private var lastWeatherPollLat: Double = .nan
         private var lastWeatherPollLon: Double = .nan
         private var weatherPollTask: Task<Void, Never>?
@@ -2167,6 +2168,12 @@ struct MaplibreMetalView: UIViewRepresentable {
             case .map:
                 parent.controller.setCameraViewPose(active: false)
                 stepCameraFlight(nowMedia: nowMedia)
+                stepBriefingClosurePulse(
+                    mapPtr: mapPtr,
+                    desiredBody: parent.controller.celestialBody,
+                    layers: activeLayers,
+                    nowMedia: nowMedia
+                )
                 var orb = activeOrbit
                 let sampledElev = terrainElevationMeters(latDeg: orb.latitude, lonDeg: orb.longitude) ?? cachedCenterElevationMeters
                 cachedCenterElevationMeters = sampledElev
@@ -4932,6 +4939,49 @@ struct MaplibreMetalView: UIViewRepresentable {
                 }
             }
             return cachedSvsBadges
+        }
+
+        /// Updates `briefingOverlayRevision` and pushes hazards.
+        private func stepBriefingClosurePulse(
+            mapPtr: OpaquePointer,
+            desiredBody: CelestialBody,
+            layers: PadLayerConfiguration,
+            nowMedia: CFTimeInterval
+        ) {
+            guard desiredBody.isEarthWgs84,
+                  (layers.briefingOverlayVisible || layers.noticesTfrVisible),
+                  parent.controller.activeBriefing != nil,
+                  let geoJson = lastUploadedGeoJsonBySource[EarthStyleBuilder.briefingHazardsSourceId],
+                  geoJson.contains("\"runway_closed\""),
+                  nowMedia - lastRunwayPulseMediaTime >= 0.05 else {
+                return
+            }
+            lastRunwayPulseMediaTime = nowMedia
+            let wave = 0.5 + 0.5 * sin(nowMedia * 2.0 * .pi * 1.4)
+            let lineAlpha = 0.25 + 0.70 * wave
+            let ringAlpha = 0.20 + 0.75 * wave
+            let lineJson = String(format: "%.2f", lineAlpha)
+            let ringJson = String(format: "%.2f", ringAlpha)
+            "briefing-runway-closed-flash".withCString { layerCStr in
+                "line-opacity".withCString { propCStr in
+                    lineJson.withCString { valCStr in
+                        _ = maplibre_visionos_set_paint_property(mapPtr, layerCStr, propCStr, valCStr)
+                    }
+                }
+            }
+            "briefing-runway-closed-x-flash".withCString { layerCStr in
+                "circle-stroke-opacity".withCString { propCStr in
+                    ringJson.withCString { valCStr in
+                        _ = maplibre_visionos_set_paint_property(mapPtr, layerCStr, propCStr, valCStr)
+                    }
+                }
+                "circle-opacity".withCString { propCStr in
+                    String(format: "%.2f", ringAlpha * 0.45).withCString { valCStr in
+                        _ = maplibre_visionos_set_paint_property(mapPtr, layerCStr, propCStr, valCStr)
+                    }
+                }
+            }
+            noteInteractiveActivity()
         }
 
         /// Pushes Leidos briefing hazards into the `briefing_hazards` source when the controller's

@@ -61,7 +61,9 @@ enum EarthStyleBuilder {
         "briefing-hazard-diamond", "briefing-metar-ring", "briefing-airport-badge", "briefing-hazard-fill",
         "briefing-hazard-line-casing", "briefing-hazard-line", "briefing-passing-casing", "briefing-passing",
         "briefing-selected-area", "briefing-selected-point",
-        "briefing-runway-closed-casing", "briefing-runway-closed", "briefing-runway-closed-x",
+        "briefing-subselected-area", "briefing-subselected-point",
+        "briefing-runway-closed-flash", "briefing-runway-closed-casing", "briefing-runway-closed",
+        "briefing-runway-closed-x-flash", "briefing-runway-closed-x",
     ]
     /// Briefing layers drawn in the SVS only: TFR / UAS volumes (§6.2) and the selected volume.
     static let briefingSvsOnlyLayerIds = [
@@ -1730,7 +1732,26 @@ enum EarthStyleBuilder {
         let kindIs: (String) -> [Any] = { ["==", ["get", "kind"], $0] }
         let color: [Any] = ["case", ["==", ["get", "scheduled"], true], AvionicsColorSystem.caution.hex, AvionicsColorSystem.warning.hex]
         return [
-            // Whole-runway closures: a red line on the runway, an X on each end (2D map).
+            // Flashing outer red highlight halo along the closed runway centerline during active briefing.
+            [
+                "id": "briefing-runway-closed-flash",
+                "type": "line",
+                "source": sourceName,
+                "filter": kindIs("runway_closed"),
+                "minzoom": 9.0,
+                "layout": ["line-cap": "round"],
+                "paint": [
+                    "line-color": AvionicsColorSystem.warning.hex,
+                    "line-width": [
+                        "case",
+                        ["any", ["==", ["get", "selected"], true], ["==", ["get", "is_selected"], true]],
+                        ["interpolate", ["exponential", 2.0], ["zoom"], 9.0, 10.0, 14.0, 26.0],
+                        ["interpolate", ["exponential", 2.0], ["zoom"], 9.0, 7.0, 14.0, 20.0],
+                    ],
+                    "line-opacity": 0.75,
+                ],
+            ],
+            // Whole-runway closures: a red line on the runway, IAC X markers along ends/midpoint (2D map).
             [
                 "id": "briefing-runway-closed-casing",
                 "type": "line",
@@ -1757,16 +1778,38 @@ enum EarthStyleBuilder {
                 ],
             ],
             [
+                "id": "briefing-runway-closed-x-flash",
+                "type": "circle",
+                "source": sourceName,
+                "filter": kindIs("runway_closed_end"),
+                "minzoom": 9.5,
+                "paint": [
+                    "circle-radius": [
+                        "case",
+                        ["any", ["==", ["get", "selected"], true], ["==", ["get", "is_selected"], true]],
+                        ["interpolate", ["linear"], ["zoom"], 9.5, 16.0, 14.0, 24.0],
+                        ["interpolate", ["linear"], ["zoom"], 9.5, 12.0, 14.0, 18.0],
+                    ],
+                    "circle-color": "rgba(255, 56, 56, 0.24)",
+                    "circle-stroke-width": 2.5,
+                    "circle-stroke-color": AvionicsColorSystem.warning.hex,
+                    "circle-opacity": 0.85,
+                    "circle-stroke-opacity": 0.9,
+                    "circle-pitch-scale": "viewport",
+                    "circle-pitch-alignment": "viewport",
+                ],
+            ],
+            [
                 "id": "briefing-runway-closed-x",
                 "type": "symbol",
                 "source": sourceName,
                 "filter": kindIs("runway_closed_end"),
-                "minzoom": 10.0,
+                "minzoom": 9.5,
                 "layout": [
                     "icon-image": "\(BriefingSpriteProvider.namespace):rwyx",
                     "icon-rotation-alignment": "viewport",
                     "icon-pitch-alignment": "viewport",
-                    "icon-size": ["interpolate", ["linear"], ["zoom"], 10.0, 0.7, 14.0, 1.1],
+                    "icon-size": ["interpolate", ["linear"], ["zoom"], 9.5, 0.75, 14.0, 1.15],
                     "icon-allow-overlap": true,
                     "icon-ignore-placement": true,
                 ],
@@ -1954,6 +1997,32 @@ enum EarthStyleBuilder {
                     "circle-color": "rgba(0,255,255,0.22)",
                     "circle-stroke-width": 3.0,
                     "circle-stroke-color": AvionicsColorSystem.commanded.hex,
+                    "circle-pitch-scale": "viewport",
+                    "circle-pitch-alignment": "viewport",
+                ],
+            ],
+            // In-cluster sub-selected pulse highlights (METAR/UAS cluster pills without moving camera).
+            [
+                "id": "briefing-subselected-area",
+                "type": "line",
+                "source": sourceName,
+                "filter": ["all", isArea, ["==", ["get", "sub_selected"], true]],
+                "metadata": ["maplibre-rs:terrain-structure": "overlay"],
+                "paint": [
+                    "line-color": "#FFFFFF",
+                    "line-width": ["interpolate", ["linear"], ["zoom"], 5.0, 4.5, 11.0, 7.5],
+                ],
+            ],
+            [
+                "id": "briefing-subselected-point",
+                "type": "circle",
+                "source": sourceName,
+                "filter": ["all", ["==", ["geometry-type"], "Point"], ["==", ["get", "sub_selected"], true]],
+                "paint": [
+                    "circle-radius": ["interpolate", ["linear"], ["zoom"], 5.0, 20.0, 11.0, 28.0],
+                    "circle-color": "rgba(255,255,255,0.20)",
+                    "circle-stroke-width": 3.5,
+                    "circle-stroke-color": "#FFFFFF",
                     "circle-pitch-scale": "viewport",
                     "circle-pitch-alignment": "viewport",
                 ],

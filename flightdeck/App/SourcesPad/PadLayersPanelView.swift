@@ -666,35 +666,62 @@ private struct PadLayersPanelCard: View {
     }
 
     private var noticesTfrRow: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.shield.fill")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(layers.noticesTfrVisible ? PadTheme.accent : PadTheme.label)
-                .frame(width: 18)
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 5) {
-                    Text("TFRs & Briefing Hazards")
+        VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.shield.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(layers.noticesTfrVisible ? PadTheme.accent : PadTheme.label)
+                    .frame(width: 18)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("TFRs & Security Airspace")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(PadTheme.value)
-                    if controller.activeBriefing != nil {
-                        badgePill(text: "BRIEFED", tint: PadTheme.active)
-                    }
+                    Text("Temporary flight restrictions & DC SFRA/FRZ (stays active)")
+                        .font(.system(size: 9))
+                        .foregroundStyle(PadTheme.label)
+                        .lineLimit(1)
                 }
-                Text("Temporary flight restrictions & route NOTAMs")
-                    .font(.system(size: 9))
-                    .foregroundStyle(PadTheme.label)
-                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Toggle("", isOn: $layers.noticesTfrVisible)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .tint(PadTheme.accent)
             }
-            Spacer(minLength: 4)
-            Toggle("", isOn: $layers.noticesTfrVisible)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-                .tint(PadTheme.accent)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .padGlassGroupedSurface(cornerRadius: 11)
+
+            HStack(spacing: 8) {
+                Image(systemName: "doc.text.magnifyingglass")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(layers.briefingOverlayVisible ? PadTheme.accent : PadTheme.label)
+                    .frame(width: 18)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 5) {
+                        Text("Route Briefing Overlay")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(PadTheme.value)
+                        if controller.activeBriefing != nil {
+                            badgePill(text: "BRIEFED", tint: PadTheme.active)
+                        }
+                    }
+                    Text("Airport NOTAM badges, UAS zones, closures & tour highlights")
+                        .font(.system(size: 9))
+                        .foregroundStyle(PadTheme.label)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Toggle("", isOn: $layers.briefingOverlayVisible)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .tint(PadTheme.accent)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .padGlassGroupedSurface(cornerRadius: 11)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .padGlassGroupedSurface(cornerRadius: 11)
     }
 
     private func simpleToggleRow(title: String, icon: String, isOn: Binding<Bool>) -> some View {

@@ -27,19 +27,10 @@ struct PadBriefingTourStrip: View {
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
 
-                if !stop.factualBadges.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 5) {
-                            ForEach(stop.factualBadges, id: \.self) { badge in
-                                Text(badge)
-                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(.white.opacity(0.88))
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(Color.white.opacity(0.11), in: Capsule())
-                            }
-                        }
-                    }
+                if stop.itemIds.count > 1 {
+                    subHighlightPillsRow(stop: stop)
+                } else if !stop.factualBadges.isEmpty {
+                    badgesRow(stop.factualBadges)
                 }
 
                 controlsRow(tourCount: tour.stops.count, stop: stop)
@@ -73,6 +64,51 @@ struct PadBriefingTourStrip: View {
             }
             .onDisappear {
                 narrator.stop()
+            }
+        }
+    }
+
+    private func subHighlightPillsRow(stop: BriefingTourStop) -> some View {
+        let pairs = Array(zip(stop.itemIds, stop.subHighlightLabels))
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(pairs, id: \.0) { itemId, label in
+                    let isPulsed = controller.briefingSubSelectedItemId == itemId
+                    Button {
+                        controller.pulseBriefingSubItem(isPulsed ? nil : itemId)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(isPulsed ? Color.white : PadTheme.accent)
+                                .frame(width: 5, height: 5)
+                            Text(label)
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        }
+                        .foregroundStyle(isPulsed ? .black : .white.opacity(0.92))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(
+                            isPulsed ? Color.white : Color.white.opacity(0.12),
+                            in: Capsule()
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func badgesRow(_ badges: [String]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 5) {
+                ForEach(badges, id: \.self) { badge in
+                    Text(badge)
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.white.opacity(0.88))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.white.opacity(0.11), in: Capsule())
+                }
             }
         }
     }
@@ -233,7 +269,18 @@ struct PadBriefingTourStrip: View {
     private func runAutoPlayLoop() async {
         guard controller.isBriefingTourAutoPlaying, !isAirborne, isMapMode else { return }
         while !Task.isCancelled && controller.isBriefingTourAutoPlaying && !isAirborne && isMapMode {
-            try? await Task.sleep(for: .seconds(4.0))
+            if let current = controller.activeBriefingTourStop, current.itemIds.count > 1 {
+                // Step in-place across up to 4 sub-items without moving the North-Up camera.
+                for itemId in current.itemIds.prefix(4) {
+                    guard !Task.isCancelled && controller.isBriefingTourAutoPlaying && !isAirborne && isMapMode else {
+                        return
+                    }
+                    controller.pulseBriefingSubItem(itemId)
+                    try? await Task.sleep(for: .seconds(1.2))
+                }
+            } else {
+                try? await Task.sleep(for: .seconds(3.6))
+            }
             guard !Task.isCancelled,
                   controller.isBriefingTourAutoPlaying,
                   !isAirborne,

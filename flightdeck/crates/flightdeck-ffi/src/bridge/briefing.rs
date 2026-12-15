@@ -8,8 +8,8 @@ use flightdeck_briefing::{
     BriefingItemFilter, BriefingPlanPromptBundle, BriefingProjectedItem, BriefingRouteWaypoint,
     BriefingRunwayClosureLine, BriefingRunwaySegment, BriefingShortKeyMapping, BriefingToolExecutor,
     BriefingToolRequest, BriefingTourProvenance, NgbParseContext, RawTourStopDraft, airport_badges,
-    build_geojson, build_prompt_bundle, parse_attention_items, project_items,
-    validate_and_ground_tour,
+    build_geojson_with_sub, build_prompt_bundle_with_runways, parse_attention_items,
+    project_items, validate_and_ground_tour,
 };
 use flightdeck_core::FlightDeckSession;
 use serde::{Deserialize, Serialize};
@@ -155,6 +155,8 @@ struct PlanTourRequest {
     #[serde(default)]
     key_airports: Vec<String>,
     cruise_altitude_ft: Option<i32>,
+    #[serde(default)]
+    required_runway_ft: Option<i32>,
     #[serde(default = "default_max_candidates")]
     max_candidates: usize,
 }
@@ -208,6 +210,8 @@ struct BuildGeoJsonRequest {
     item_filters: HashSet<BriefingItemFilter>,
     #[serde(default)]
     selected_item_ids: HashSet<String>,
+    #[serde(default)]
+    sub_selected_item_id: Option<String>,
     #[serde(default)]
     runway_closures: Vec<BriefingRunwayClosureLine>,
     #[serde(default)]
@@ -275,10 +279,13 @@ pub unsafe extern "C" fn flightdeck_briefing_plan_tour_bundle_json(
         req.cruise_altitude_ft,
         &lookup,
     );
-    let prompt_bundle = build_prompt_bundle(
+    let prompt_bundle = build_prompt_bundle_with_runways(
         &req.briefing_id,
         &req.title,
         &projected,
+        &req.key_airports,
+        req.required_runway_ft,
+        &lookup,
         req.max_candidates,
     );
     json_buffer(&PlanTourResponse {
@@ -379,11 +386,12 @@ pub unsafe extern "C" fn flightdeck_briefing_build_geojson_json(
     let Ok(req) = serde_json::from_str::<BuildGeoJsonRequest>(req_str) else {
         return FlightDeckByteBuffer::empty();
     };
-    let geojson = build_geojson(
+    let geojson = build_geojson_with_sub(
         &req.items,
         &req.visible_groups,
         &req.item_filters,
         &req.selected_item_ids,
+        req.sub_selected_item_id.as_deref(),
         &req.runway_closures,
         req.anchored_coords.as_ref(),
     );

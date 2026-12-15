@@ -42,13 +42,13 @@ enum BriefingSpriteProvider {
     }
 }
 
-/// A red X with a dark casing for each end of a closed runway (the Garmin convention, §3.2).
+/// Crisp IAC-style crimson X with white/dark halo casing for closed runway ends & midpoint.
 private func drawRunwayClosedX(
     s: CGFloat, scale: Float,
     into outPtr: UnsafeMutablePointer<MaplibreVisionOSImage>
 ) -> Int32 {
-    let half = 9 * s
-    let size = Int(ceil(2 * half + 6 * s))
+    let half = 10 * s
+    let size = Int(ceil(2 * half + 8 * s))
     guard let ctx = briefingContext(width: size, height: size) else { return MAPLIBRE_VISIONOS_IMAGE_FAILED }
     let c = CGFloat(size) / 2
     let path = CGMutablePath()
@@ -58,11 +58,15 @@ private func drawRunwayClosedX(
     path.addLine(to: CGPoint(x: c + half, y: c - half))
     ctx.setLineCap(.round)
     ctx.addPath(path)
-    ctx.setLineWidth(7 * s)
-    ctx.setStrokeColor(CGColor(srgbRed: 0.04, green: 0.05, blue: 0.07, alpha: 0.95))
+    ctx.setLineWidth(8.5 * s)
+    ctx.setStrokeColor(CGColor(srgbRed: 0.04, green: 0.05, blue: 0.07, alpha: 0.96))
     ctx.strokePath()
     ctx.addPath(path)
-    ctx.setLineWidth(4 * s)
+    ctx.setLineWidth(6 * s)
+    ctx.setStrokeColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.92))
+    ctx.strokePath()
+    ctx.addPath(path)
+    ctx.setLineWidth(4.2 * s)
     ctx.setStrokeColor(BriefingSpriteProvider.fill("warning"))
     ctx.strokePath()
     return CdtiSpriteProvider.exportStraightRgba(from: ctx, width: size, height: size, scale: scale, anchor: nil, into: outPtr)

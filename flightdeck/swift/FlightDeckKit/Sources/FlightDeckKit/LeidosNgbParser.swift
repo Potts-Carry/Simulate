@@ -51,6 +51,7 @@ public enum BriefingGeoJsonBuilder {
         itemFilters: Set<BriefingItemFilter> = Set(BriefingItemFilter.allCases),
         selectedItemId: String? = nil,
         selectedItemIds: Set<String> = [],
+        subSelectedItemId: String? = nil,
         runwayClosures: [BriefingRunwayClosureLine] = [],
         anchoredCoords: [String: (Double, Double)]? = nil
     ) -> String {
@@ -63,6 +64,7 @@ public enum BriefingGeoJsonBuilder {
             visibleGroups: visibleGroups,
             itemFilters: itemFilters,
             selectedItemIds: selected,
+            subSelectedItemId: subSelectedItemId,
             runwayClosures: runwayClosures,
             anchoredCoords: anchoredCoords
         )

@@ -1,20 +1,36 @@
-//! Deterministic tour builder, token-budgeted short-key prompt & Draft 2020-12 Schema, and post-validator.
+//! Deterministic chapter tour builder, Tier-0 short-key prompt + Fact Sheet builder, and validator.
+
+pub mod chapters;
+pub mod summary;
 
 use crate::models::{
-    BriefingAttentionItem, BriefingCameraPreset, BriefingFlightPhase, BriefingFlightTour,
-    BriefingHazardCategory, BriefingPlanPromptBundle, BriefingProjectedItem, BriefingSeverity,
-    BriefingShortKeyMapping, BriefingStopAnchor, BriefingTourProvenance, BriefingTourStop,
-    RawTourStopDraft,
+    BriefingCameraPreset, BriefingFlightPhase, BriefingFlightTour, BriefingGeoLookup,
+    BriefingPlanPromptBundle, BriefingProjectedItem, BriefingSeverity, BriefingShortKeyMapping,
+    BriefingTourProvenance, BriefingTourStop, EmptyGeoLookup, RawTourStopDraft,
 };
+use crate::runway::{BriefingRunwayAdequacy, assess_airport_runway_adequacy};
+use chapters::{bounds_for_projected, build_clustered_stops, build_sub_highlight_labels};
+use summary::{build_fact_sheet, prioritize_candidates};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-/// Builds a 0 ms deterministic chronological tour covering every `.warning` & `.caution` item.
+/// Builds a 0 ms deterministic chronological chapter tour covering every `.warning` & `.caution` item.
 #[must_use]
 pub fn build_deterministic_tour(
     briefing_id: &str,
     title: &str,
     projected: &[BriefingProjectedItem],
+    fallback_reason: Option<String>,
+) -> BriefingFlightTour {
+    build_deterministic_tour_with_context(briefing_id, title, projected, &[], &[], fallback_reason)
+}
+
+fn build_deterministic_tour_with_context(
+    briefing_id: &str,
+    title: &str,
+    projected: &[BriefingProjectedItem],
+    key_airports: &[String],
+    adequacy: &[BriefingRunwayAdequacy],
     fallback_reason: Option<String>,
 ) -> BriefingFlightTour {
     let mut actionable: Vec<&BriefingProjectedItem> = projected
@@ -25,16 +41,15 @@ pub fn build_deterministic_tour(
         actionable = projected
             .iter()
             .filter(|p| p.item.severity != BriefingSeverity::Info)
-            .take(6)
+            .take(8)
             .collect();
     }
-    actionable.sort_by(|a, b| compare_projected(a, b));
 
-    let stops: Vec<BriefingTourStop> = actionable
-        .into_iter()
-        .enumerate()
-        .map(|(idx, p)| stop_from_single_item(format!("det-{}", idx.wrapping_add(1)), p))
-        .collect();
+    let stops = if actionable.is_empty() {
+        Vec::new()
+    } else {
+        build_clustered_stops(&actionable, key_airports, adequacy)
+    };
 
     let warn_count = projected
         .iter()
@@ -49,7 +64,7 @@ pub fn build_deterministic_tour(
         format!("{title}: Clear along briefed route — no active TFRs or caution items.")
     } else {
         format!(
-            "{title}: {warn_count} warning and {caution_count} caution hazards ordered along the route ({} tour stops).",
+            "{title}: {warn_count} warning and {caution_count} caution hazards grouped into {} guided chapters.",
             stops.len()
         )
     };
@@ -63,7 +78,7 @@ pub fn build_deterministic_tour(
     }
 }
 
-/// Packages short-key (`B1..Bn`) candidates, Draft 2020-12 JSON Schema, and 0 ms fallback tour.
+/// Prepares short-key (`B1..Bn`) prompt + Schema + Fact Sheet without extra navdata adequacy context.
 #[must_use]
 pub fn build_prompt_bundle(
     briefing_id: &str,
@@ -71,7 +86,36 @@ pub fn build_prompt_bundle(
     projected: &[BriefingProjectedItem],
     max_candidates: usize,
 ) -> BriefingPlanPromptBundle {
-    let candidates = select_candidates(projected, max_candidates);
+    build_prompt_bundle_with_runways(
+        briefing_id,
+        title,
+        projected,
+        &[],
+        None,
+        &EmptyGeoLookup,
+        max_candidates,
+    )
+}
+
+/// Prepares Tier-0-protected short keys (`B1..Bn`), Draft 2020-12 Schema, compact Fact Sheet,
+/// deterministic runway adequacy checks, and 0 ms fallback chapter tour.
+#[must_use]
+pub fn build_prompt_bundle_with_runways(
+    briefing_id: &str,
+    title: &str,
+    projected: &[BriefingProjectedItem],
+    key_airports: &[String],
+    required_runway_ft: Option<i32>,
+    lookup: &dyn BriefingGeoLookup,
+    max_candidates: usize,
+) -> BriefingPlanPromptBundle {
+    let items: Vec<_> = projected.iter().map(|p| p.item.clone()).collect();
+    let adequacy: Vec<BriefingRunwayAdequacy> = key_airports
+        .iter()
+        .filter_map(|ap| assess_airport_runway_adequacy(ap, &items, lookup, required_runway_ft))
+        .collect();
+
+    let candidates = prioritize_candidates(projected, key_airports, max_candidates);
     let mut short_keys = Vec::with_capacity(candidates.len());
     let mut key_mappings = Vec::with_capacity(candidates.len());
     let mut lines = Vec::with_capacity(candidates.len());
@@ -87,26 +131,32 @@ pub fn build_prompt_bundle(
             .along_track_nm
             .map_or_else(|| "-".to_owned(), |d| format!("{d:.0}NM"));
         let badges = p.factual_badges.join(", ");
-        let preset = default_camera_preset(p);
         lines.push(format!(
-            "{key} | phase={} | sev={} | along={along} | preset={} | badges=[{badges}] | title={} | detail={}",
+            "{key} | phase={} | sev={} | along={along} | badges=[{badges}] | title={} | detail={}",
             p.phase.short_tag(),
             p.item.severity.as_str().to_ascii_uppercase(),
-            preset_wire_name(preset),
             p.item.title,
-            crate::ngb::geometry::truncated(&p.item.summary, 110)
+            crate::ngb::geometry::truncated(&p.item.summary, 95)
         ));
     }
 
+    let fact_sheet = build_fact_sheet(title, projected, key_airports, &adequacy);
     let system_instructions = String::from(
-        "You are an aviation flight briefing copilot. Respond strictly in concise standard English aviation phraseology. Group related hazards along the flight timeline into clear chronological stops, cite ONLY valid short keys (B1..Bn), NEVER invent coordinates, runways, frequencies, or identifiers, and NEVER drop any WARNING or CAUTION item.",
+        "You are an aviation flight briefing copilot. Respond strictly in concise standard English aviation phraseology. Keep weather overview, TFR/SFRA, and low-level UAS areas grouped into North-Up overview chapters (weatherWide or airspaceOverview), highlight runway closures separately (runwayDetail), cite ONLY B1..Bn, NEVER invent facts, and NEVER omit any TFR, SFRA, runway closure, or LIFR/IFR item.",
     );
     let user_prompt = format!(
-        "Route/Area: {title}\nActionable briefing candidates (chronological order):\n{}\nGenerate overallBriefing and chronological tour stops referencing only B1..Bn.",
+        "{fact_sheet}\n\nPrioritized candidates (Tier-0 first):\n{}\nGroup related items into clear chapters referencing B1..Bn.",
         lines.join("\n")
     );
     let json_schema = build_tour_json_schema(&short_keys);
-    let fallback_tour = build_deterministic_tour(briefing_id, title, projected, None);
+    let fallback_tour = build_deterministic_tour_with_context(
+        briefing_id,
+        title,
+        projected,
+        key_airports,
+        &adequacy,
+        None,
+    );
 
     BriefingPlanPromptBundle {
         briefing_id: briefing_id.to_owned(),
@@ -116,11 +166,13 @@ pub fn build_prompt_bundle(
         key_mappings,
         json_schema,
         fallback_tour,
+        fact_sheet,
+        runway_adequacy: adequacy,
     }
 }
 
-/// Validates raw LLM stops, resolves short keys -> real IDs, recomputes authoritative fields,
-/// strips hallucinated IDs, and restores any omitted `.warning`/`.caution` items.
+/// Validates raw LLM stops, resolves short keys -> real IDs, recomputes authoritative geometry/bounds,
+/// strips hallucinated IDs, and restores any omitted `.warning`/`.caution` items as clean chapters.
 #[must_use]
 pub fn validate_and_ground_tour(
     briefing_id: &str,
@@ -141,26 +193,28 @@ pub fn validate_and_ground_tour(
         }
     }
 
-    for item_proj in projected {
-        if item_proj.item.severity.must_show_individually()
-            && !covered_ids.contains(&item_proj.item.id)
-        {
-            let next_num = grounded.len().wrapping_add(1);
-            grounded.push(stop_from_single_item(format!("guarded-{next_num}"), item_proj));
-            covered_ids.insert(item_proj.item.id.clone());
+    let missing: Vec<&BriefingProjectedItem> = projected
+        .iter()
+        .filter(|p| p.item.severity.must_show_individually() && !covered_ids.contains(&p.item.id))
+        .collect();
+    if !missing.is_empty() {
+        let recovered = build_clustered_stops(&missing, &[], &[]);
+        for mut stop in recovered {
+            stop.id = format!("guarded-{}", stop.id);
+            grounded.push(stop);
         }
     }
 
-    grounded.sort_by(compare_stops);
     if grounded.is_empty() {
         return build_deterministic_tour(
             briefing_id,
             title,
             projected,
-            Some("Model produced no valid grounded stops; fell back to deterministic tour.".to_owned()),
+            Some("Model produced no valid grounded stops; fell back to deterministic chapters.".to_owned()),
         );
     }
 
+    grounded.sort_by(|a, b| a.phase.sort_order().cmp(&b.phase.sort_order()).then_with(|| a.max_severity.cmp(&b.max_severity)));
     let trimmed_overall = overall_briefing.trim();
     let overall = if trimmed_overall.is_empty() {
         build_deterministic_tour(briefing_id, title, projected, None).overall_briefing
@@ -224,101 +278,64 @@ fn ground_one_stop(
     let phase = BriefingFlightPhase::from_str_loose(&raw.phase).unwrap_or(primary.phase);
     let preset = BriefingCameraPreset::from_str_loose(&raw.camera_preset)
         .unwrap_or_else(|| default_camera_preset(primary));
-    let item_ids: Vec<String> = bound.iter().map(|p| p.item.id.clone()).collect();
-    let badges = merge_badges(&bound);
+    let force_north_up = !matches!(preset, BriefingCameraPreset::RunwayDetail | BriefingCameraPreset::Corridor3D);
+    let bounds = if bound.len() > 1 || force_north_up {
+        bounds_for_projected(&bound)
+    } else {
+        None
+    };
     let anchor = bound.iter().find_map(|p| p.anchor.as_ref());
     let along = bound.iter().filter_map(|p| p.along_track_nm).min_by(f64::total_cmp);
-
-    let title = if raw.title.trim().is_empty() {
-        primary.item.title.clone()
+    let sub_labels = if bound.len() > 1 {
+        build_sub_highlight_labels(&bound)
     } else {
-        crate::ngb::geometry::truncated(raw.title.trim(), 72)
-    };
-    let takeaway = if raw.pilot_takeaway.trim().is_empty() {
-        primary.item.summary.clone()
-    } else {
-        crate::ngb::geometry::truncated(raw.pilot_takeaway.trim(), 220)
+        Vec::new()
     };
 
     Some(BriefingTourStop {
         id: format!("stop-{}", idx.wrapping_add(1)),
         phase,
-        title,
-        pilot_takeaway: takeaway,
-        item_ids,
+        title: if raw.title.trim().is_empty() {
+            primary.item.title.clone()
+        } else {
+            crate::ngb::geometry::truncated(raw.title.trim(), 72)
+        },
+        pilot_takeaway: if raw.pilot_takeaway.trim().is_empty() {
+            primary.item.summary.clone()
+        } else {
+            crate::ngb::geometry::truncated(raw.pilot_takeaway.trim(), 220)
+        },
+        item_ids: bound.iter().map(|p| p.item.id.clone()).collect(),
         max_severity,
-        factual_badges: badges,
+        factual_badges: merge_badges(&bound),
         focus_latitude_deg: anchor.map(|a| a.latitude_deg),
         focus_longitude_deg: anchor.map(|a| a.longitude_deg),
         focus_radius_nm: anchor.and_then(|a| a.radius_nm),
-        preferred_bearing_deg: anchor.and_then(|a| a.preferred_bearing_deg),
+        preferred_bearing_deg: if force_north_up {
+            None
+        } else {
+            anchor.and_then(|a| a.preferred_bearing_deg)
+        },
         camera_preset: preset,
         along_track_nm: along,
+        focus_bounds: bounds,
+        force_north_up,
+        sub_highlight_labels: sub_labels,
     })
 }
 
-fn select_candidates<'a>(
-    projected: &'a [BriefingProjectedItem],
-    max_candidates: usize,
-) -> Vec<&'a BriefingProjectedItem> {
-    let limit = max_candidates.max(8);
-    let mut must: Vec<&'a BriefingProjectedItem> = projected
-        .iter()
-        .filter(|p| p.item.severity.must_show_individually())
-        .collect();
-    must.sort_by(|a, b| compare_projected(a, b));
-
-    let mut advisory: Vec<&'a BriefingProjectedItem> = projected
-        .iter()
-        .filter(|p| p.item.severity == BriefingSeverity::Advisory)
-        .collect();
-    advisory.sort_by(|a, b| compare_projected(a, b));
-
-    must.extend(advisory);
-    must.truncate(limit);
-    must
-}
-
-fn stop_from_single_item(id: String, p: &BriefingProjectedItem) -> BriefingTourStop {
-    let anchor: Option<&BriefingStopAnchor> = p.anchor.as_ref();
-    let takeaway = build_deterministic_takeaway(&p.item, anchor, p.altitude_conflict);
-    BriefingTourStop {
-        id,
-        phase: p.phase,
-        title: p.item.title.clone(),
-        pilot_takeaway: takeaway,
-        item_ids: vec![p.item.id.clone()],
-        max_severity: p.item.severity,
-        factual_badges: p.factual_badges.clone(),
-        focus_latitude_deg: anchor.map(|a| a.latitude_deg),
-        focus_longitude_deg: anchor.map(|a| a.longitude_deg),
-        focus_radius_nm: anchor.and_then(|a| a.radius_nm),
-        preferred_bearing_deg: anchor.and_then(|a| a.preferred_bearing_deg),
-        camera_preset: default_camera_preset(p),
-        along_track_nm: p.along_track_nm,
-    }
-}
-
-fn build_deterministic_takeaway(
-    item: &BriefingAttentionItem,
-    anchor: Option<&BriefingStopAnchor>,
-    alt_conflict: bool,
-) -> String {
-    let mut prefix = Vec::new();
-    if let Some(anch) = anchor
-        && let Some(rwy) = &anch.matched_runway_label
+fn default_camera_preset(p: &BriefingProjectedItem) -> BriefingCameraPreset {
+    if p.anchor.as_ref().is_some_and(|a| a.is_runway_anchor)
+        || p.item.category == crate::models::BriefingHazardCategory::ClosedUnsafeNotam
     {
-        prefix.push(format!("RWY {rwy}"));
+        return BriefingCameraPreset::RunwayDetail;
     }
-    if alt_conflict {
-        prefix.push("intersects planned cruise altitude".to_owned());
+    match p.item.category {
+        crate::models::BriefingHazardCategory::WeatherAdvisory
+        | crate::models::BriefingHazardCategory::Metar
+        | crate::models::BriefingHazardCategory::Taf => BriefingCameraPreset::WeatherWide,
+        _ => BriefingCameraPreset::AirspaceOverview,
     }
-    let lead = if prefix.is_empty() {
-        String::new()
-    } else {
-        format!("[{}] ", prefix.join("; "))
-    };
-    crate::ngb::geometry::truncated(&format!("{lead}{}", item.summary), 200)
 }
 
 fn merge_badges(items: &[&BriefingProjectedItem]) -> Vec<String> {
@@ -333,57 +350,6 @@ fn merge_badges(items: &[&BriefingProjectedItem]) -> Vec<String> {
     }
     out.truncate(6);
     out
-}
-
-fn default_camera_preset(p: &BriefingProjectedItem) -> BriefingCameraPreset {
-    if p.anchor.as_ref().is_some_and(|a| a.is_runway_anchor)
-        || p.item.category == BriefingHazardCategory::ClosedUnsafeNotam
-    {
-        return BriefingCameraPreset::RunwayDetail;
-    }
-    match p.item.category {
-        BriefingHazardCategory::WeatherAdvisory => BriefingCameraPreset::WeatherWide,
-        BriefingHazardCategory::Tfr | BriefingHazardCategory::Metar => {
-            BriefingCameraPreset::AirspaceOverview
-        }
-        _ => BriefingCameraPreset::Corridor3D,
-    }
-}
-
-fn preset_wire_name(preset: BriefingCameraPreset) -> &'static str {
-    match preset {
-        BriefingCameraPreset::RunwayDetail => "runwayDetail",
-        BriefingCameraPreset::Corridor3D => "corridor3D",
-        BriefingCameraPreset::AirspaceOverview => "airspaceOverview",
-        BriefingCameraPreset::WeatherWide => "weatherWide",
-    }
-}
-
-fn compare_projected(a: &BriefingProjectedItem, b: &BriefingProjectedItem) -> std::cmp::Ordering {
-    a.phase
-        .sort_order()
-        .cmp(&b.phase.sort_order())
-        .then_with(|| match (a.along_track_nm, b.along_track_nm) {
-            (Some(x), Some(y)) => x.total_cmp(&y),
-            (Some(_), None) => std::cmp::Ordering::Less,
-            (None, Some(_)) => std::cmp::Ordering::Greater,
-            (None, None) => std::cmp::Ordering::Equal,
-        })
-        .then_with(|| a.item.severity.cmp(&b.item.severity))
-        .then_with(|| a.item.title.cmp(&b.item.title))
-}
-
-fn compare_stops(a: &BriefingTourStop, b: &BriefingTourStop) -> std::cmp::Ordering {
-    a.phase
-        .sort_order()
-        .cmp(&b.phase.sort_order())
-        .then_with(|| match (a.along_track_nm, b.along_track_nm) {
-            (Some(x), Some(y)) => x.total_cmp(&y),
-            (Some(_), None) => std::cmp::Ordering::Less,
-            (None, Some(_)) => std::cmp::Ordering::Greater,
-            (None, None) => std::cmp::Ordering::Equal,
-        })
-        .then_with(|| a.max_severity.cmp(&b.max_severity))
 }
 
 fn build_tour_json_schema(short_keys: &[String]) -> Value {
@@ -402,7 +368,7 @@ fn build_tour_json_schema(short_keys: &[String]) -> Value {
             "stops": {
                 "type": "array",
                 "minItems": 1,
-                "maxItems": 10,
+                "maxItems": 9,
                 "items": {
                     "type": "object",
                     "additionalProperties": false,

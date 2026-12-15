@@ -1,6 +1,8 @@
 //! Runway-closure and diamond point GeoJSON feature builders.
 
-use crate::models::{BriefingAttentionItem, BriefingHazardCategory, BriefingRunwayClosureLine, BriefingSeverity};
+use crate::models::{
+    BriefingAttentionItem, BriefingHazardCategory, BriefingRunwayClosureLine, BriefingSeverity,
+};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 
@@ -8,6 +10,7 @@ pub fn append_runway_closure_features(
     visible: &[&BriefingAttentionItem],
     closures: &[BriefingRunwayClosureLine],
     selected_ids: &HashSet<String>,
+    sub_selected_id: Option<&str>,
     out: &mut Vec<Value>,
 ) {
     let mut severity_by_id: HashMap<&str, BriefingSeverity> = HashMap::new();
@@ -26,7 +29,7 @@ pub fn append_runway_closure_features(
             Value::String(severity.as_str().to_owned()),
         );
         props.insert("scheduled".to_owned(), Value::Bool(closure.scheduled));
-        mark_selected(&mut props, &closure.item_id, selected_ids);
+        mark_selected(&mut props, &closure.item_id, selected_ids, sub_selected_id);
         out.push(json!({
             "type": "Feature",
             "geometry": {
@@ -36,7 +39,13 @@ pub fn append_runway_closure_features(
             "properties": Value::Object(props),
         }));
         if closure.mark_ends {
-            for (lon, lat) in [(closure.lon_a, closure.lat_a), (closure.lon_b, closure.lat_b)] {
+            let mid_lon = 0.5 * (closure.lon_a + closure.lon_b);
+            let mid_lat = 0.5 * (closure.lat_a + closure.lat_b);
+            for (lon, lat) in [
+                (closure.lon_a, closure.lat_a),
+                (mid_lon, mid_lat),
+                (closure.lon_b, closure.lat_b),
+            ] {
                 let mut end_props = Map::new();
                 end_props.insert("item_id".to_owned(), Value::String(closure.item_id.clone()));
                 end_props.insert(
@@ -44,7 +53,7 @@ pub fn append_runway_closure_features(
                     Value::String("runway_closed_end".to_owned()),
                 );
                 end_props.insert("badge_id".to_owned(), Value::String("rwyx".to_owned()));
-                mark_selected(&mut end_props, &closure.item_id, selected_ids);
+                mark_selected(&mut end_props, &closure.item_id, selected_ids, sub_selected_id);
                 out.push(point_feature(lon, lat, end_props));
             }
         }
@@ -54,6 +63,7 @@ pub fn append_runway_closure_features(
 pub fn append_diamond_features(
     visible: &[&BriefingAttentionItem],
     selected_ids: &HashSet<String>,
+    sub_selected_id: Option<&str>,
     anchored: Option<&HashMap<String, (f64, f64)>>,
     out: &mut Vec<Value>,
 ) {
@@ -96,15 +106,23 @@ pub fn append_diamond_features(
         );
         props.insert("sort".to_owned(), json!(sort_rank(item.severity)));
         props.insert("label".to_owned(), Value::String(item.code.clone()));
-        mark_selected(&mut props, &item.id, selected_ids);
+        mark_selected(&mut props, &item.id, selected_ids, sub_selected_id);
         out.push(point_feature(lon, lat, props));
     }
 }
 
-pub fn mark_selected(props: &mut Map<String, Value>, item_id: &str, selected_ids: &HashSet<String>) {
+pub fn mark_selected(
+    props: &mut Map<String, Value>,
+    item_id: &str,
+    selected_ids: &HashSet<String>,
+    sub_selected_id: Option<&str>,
+) {
     if selected_ids.contains(item_id) {
         props.insert("selected".to_owned(), Value::Bool(true));
         props.insert("is_selected".to_owned(), Value::Bool(true));
+    }
+    if sub_selected_id == Some(item_id) {
+        props.insert("sub_selected".to_owned(), Value::Bool(true));
     }
 }
 

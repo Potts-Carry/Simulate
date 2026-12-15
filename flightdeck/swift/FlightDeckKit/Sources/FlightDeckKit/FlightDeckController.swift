@@ -399,7 +399,9 @@ public final class FlightDeckController {
     public var briefingErrorMessage: String?
     /// True when Leidos rejected a retained briefing because the pilot hasn't authorized our Vendor ID on 1800wxbrief.
     public var briefingNeedsLeidosVendorAuth: Bool = false
-    /// Master toggle for rendering Leidos briefing hazards on the live moving map.
+    /// Master toggle for rendering TFRs & special security airspace independently of route briefing clutter.
+    public var tfrOverlayVisible: Bool = true
+    /// Master toggle for rendering Leidos briefing NOTAMs, UAS areas, and obstacles on the live moving map.
     public var briefingOverlayVisible: Bool = true
     /// Hazard category groups visible on both the side panel and MapLibre overlay.
     public var briefingVisibleCategories: Set<BriefingFilterGroup> = Set(BriefingFilterGroup.allCases)
@@ -407,6 +409,8 @@ public final class FlightDeckController {
     public var briefingItemFilters: Set<BriefingItemFilter> = Set(BriefingItemFilter.allCases)
     /// Briefing item selected in the panel; highlighted on the map.
     public internal(set) var briefingSelectedItemId: String?
+    /// In-cluster sub-item pulsed on the map without moving a North-Up overview camera.
+    public var briefingSubSelectedItemId: String?
     /// Device checks only (`--runway-closures-any-time`): draw runway closures whatever their time.
     public var briefingShowAllRunwayClosures = false
     /// Monotonic revision bumped when `activeBriefing`, `briefingOverlayVisible`, or filters change.

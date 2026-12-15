@@ -54,6 +54,7 @@ public enum BriefingRustBridge {
         route: [BriefingRouteWaypoint],
         keyAirports: [String],
         cruiseAltitudeFt: Int?,
+        requiredRunwayFt: Int? = nil,
         maxCandidates: Int = 24,
         sessionPtr: OpaquePointer? = nil
     ) -> BriefingPlanBundleResult? {
@@ -64,6 +65,7 @@ public enum BriefingRustBridge {
             let route: [BriefingRouteWaypoint]
             let keyAirports: [String]
             let cruiseAltitudeFt: Int?
+            let requiredRunwayFt: Int?
             let maxCandidates: Int
         }
         let req = Request(
@@ -73,6 +75,7 @@ public enum BriefingRustBridge {
             route: route,
             keyAirports: keyAirports,
             cruiseAltitudeFt: cruiseAltitudeFt,
+            requiredRunwayFt: requiredRunwayFt,
             maxCandidates: maxCandidates
         )
         guard let reqData = try? encoder.encode(req) else { return nil }
@@ -220,6 +223,7 @@ public enum BriefingRustBridge {
         visibleGroups: Set<BriefingFilterGroup>,
         itemFilters: Set<BriefingItemFilter>,
         selectedItemIds: Set<String>,
+        subSelectedItemId: String? = nil,
         runwayClosures: [BriefingRunwayClosureLine],
         anchoredCoords: [String: (Double, Double)]? = nil
     ) -> String {
@@ -228,6 +232,7 @@ public enum BriefingRustBridge {
             let visibleGroups: [BriefingFilterGroup]
             let itemFilters: [BriefingItemFilter]
             let selectedItemIds: [String]
+            let subSelectedItemId: String?
             let runwayClosures: [BriefingRunwayClosureLine]
             let anchoredCoords: [String: [Double]]?
         }
@@ -237,6 +242,7 @@ public enum BriefingRustBridge {
             visibleGroups: Array(visibleGroups),
             itemFilters: Array(itemFilters),
             selectedItemIds: Array(selectedItemIds),
+            subSelectedItemId: subSelectedItemId,
             runwayClosures: runwayClosures,
             anchoredCoords: coordsMap
         )

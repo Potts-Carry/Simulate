@@ -34,6 +34,28 @@ pub fn build_geojson(
     runway_closures: &[BriefingRunwayClosureLine],
     anchored_coords: Option<&HashMap<String, (f64, f64)>>,
 ) -> String {
+    build_geojson_with_sub(
+        items,
+        visible_groups,
+        item_filters,
+        selected_item_ids,
+        None,
+        runway_closures,
+        anchored_coords,
+    )
+}
+
+/// Builds RFC 7946 GeoJSON supporting both `selected_item_ids` and an in-cluster `sub_selected_item_id`.
+#[must_use]
+pub fn build_geojson_with_sub(
+    items: &[BriefingAttentionItem],
+    visible_groups: &HashSet<BriefingFilterGroup>,
+    item_filters: &HashSet<BriefingItemFilter>,
+    selected_item_ids: &HashSet<String>,
+    sub_selected_item_id: Option<&str>,
+    runway_closures: &[BriefingRunwayClosureLine],
+    anchored_coords: Option<&HashMap<String, (f64, f64)>>,
+) -> String {
     let visible: Vec<&BriefingAttentionItem> = items
         .iter()
         .filter(|item| {
@@ -67,12 +89,24 @@ pub fn build_geojson(
         .collect();
 
     let mut features = Vec::with_capacity(visible.len());
-    append_area_features(&visible, selected_item_ids, &mut features);
+    append_area_features(&visible, selected_item_ids, sub_selected_item_id, &mut features);
     append_badge_features(&visible, &selected_airports, anchored_coords, &mut features);
-    append_metar_features(&visible, selected_item_ids, anchored_coords, &mut features);
-    append_passing_features(&visible, selected_item_ids, &mut features);
-    append_runway_closure_features(&visible, runway_closures, selected_item_ids, &mut features);
-    append_diamond_features(&visible, selected_item_ids, anchored_coords, &mut features);
+    append_metar_features(&visible, selected_item_ids, sub_selected_item_id, anchored_coords, &mut features);
+    append_passing_features(&visible, selected_item_ids, sub_selected_item_id, &mut features);
+    append_runway_closure_features(
+        &visible,
+        runway_closures,
+        selected_item_ids,
+        sub_selected_item_id,
+        &mut features,
+    );
+    append_diamond_features(
+        &visible,
+        selected_item_ids,
+        sub_selected_item_id,
+        anchored_coords,
+        &mut features,
+    );
 
     serde_json::to_string(&json!({
         "type": "FeatureCollection",
@@ -84,6 +118,7 @@ pub fn build_geojson(
 fn append_area_features(
     visible: &[&BriefingAttentionItem],
     selected_ids: &HashSet<String>,
+    sub_selected_id: Option<&str>,
     out: &mut Vec<Value>,
 ) {
     for &item in visible {
@@ -115,7 +150,7 @@ fn append_area_features(
             props.insert("top_m".to_owned(), json!(vol.top_m));
             props.insert("datum".to_owned(), Value::String(vol.datum.to_owned()));
         }
-        mark_selected(&mut props, &item.id, selected_ids);
+        mark_selected(&mut props, &item.id, selected_ids, sub_selected_id);
         out.push(json!({
             "type": "Feature",
             "geometry": { "type": "Polygon", "coordinates": [ring] },
@@ -158,6 +193,7 @@ fn append_badge_features(
 fn append_metar_features(
     visible: &[&BriefingAttentionItem],
     selected_ids: &HashSet<String>,
+    sub_selected_id: Option<&str>,
     anchored: Option<&HashMap<String, (f64, f64)>>,
     out: &mut Vec<Value>,
 ) {
@@ -184,7 +220,7 @@ fn append_metar_features(
             "label".to_owned(),
             Value::String(format!("{} {cat}", item.code)),
         );
-        mark_selected(&mut props, &item.id, selected_ids);
+        mark_selected(&mut props, &item.id, selected_ids, sub_selected_id);
         out.push(point_feature(lon, lat, props));
     }
 }
@@ -192,6 +228,7 @@ fn append_metar_features(
 fn append_passing_features(
     visible: &[&BriefingAttentionItem],
     selected_ids: &HashSet<String>,
+    sub_selected_id: Option<&str>,
     out: &mut Vec<Value>,
 ) {
     for &item in visible {
@@ -219,7 +256,7 @@ fn append_passing_features(
             "severity".to_owned(),
             Value::String(item.severity.as_str().to_owned()),
         );
-        mark_selected(&mut props, &item.id, selected_ids);
+        mark_selected(&mut props, &item.id, selected_ids, sub_selected_id);
         out.push(json!({
             "type": "Feature",
             "geometry": { "type": "LineString", "coordinates": [[lon1, lat1], [lon2, lat2]] },

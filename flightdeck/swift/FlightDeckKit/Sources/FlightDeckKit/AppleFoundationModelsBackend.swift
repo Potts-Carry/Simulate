@@ -109,28 +109,42 @@ private actor AppleFMStateActor {
             FocusBriefingItemFMTool(toolBridge: toolBridge, tracker: tracker),
             InspectAirportRunwaysFMTool(toolBridge: toolBridge),
         ]
-        let instructions = """
-        You are an aviation flight briefing copilot. Answer concisely in standard English \
-        aviation phraseology. Always query tools before quoting NOTAMs, TFRs, or runways, and call \
-        focus_briefing_item when asked about a specific hazard or airport runway.
-        Digest: \(promptBundle.fallbackTour.overallBriefing)
-        Short keys: \(promptBundle.shortKeys.joined(separator: ", "))
+        let factSummary = promptBundle.factSheet.isEmpty
+            ? promptBundle.fallbackTour.overallBriefing
+            : promptBundle.factSheet
+        let fullInstructions = """
+        You are a flight briefing copilot. Answer concisely in standard English aviation \
+        phraseology using the verified Fact Sheet below and call tools when drilling into details. \
+        Call focus_briefing_item when citing a specific closed runway, TFR/SFRA, or LIFR airport.
+        \(factSummary)
         """
-        let session = LanguageModelSession(
-            model: model,
-            tools: tools,
-            instructions: instructions
-        )
-        let options = GenerationOptions(samplingMode: .greedy, maximumResponseTokens: 512)
-        let response = try await session.respond(to: question, options: options)
-        let snapshot = await tracker.snapshot()
-        return BriefingAssistantResponse(
-            answerText: response.content.trimmingCharacters(in: .whitespacesAndNewlines),
-            provenance: .appleFoundationModel,
-            focusedItemId: snapshot.focusedItemId,
-            focusedPreset: snapshot.focusedPreset,
-            citedItemIds: snapshot.citedIds
-        )
+        let options = GenerationOptions(samplingMode: .greedy, maximumResponseTokens: 420)
+        do {
+            // Always use a fresh bounded session per question so multi-turn Q&A never overflows the 3B context window.
+            let session = LanguageModelSession(model: model, tools: tools, instructions: fullInstructions)
+            let response = try await session.respond(to: question, options: options)
+            let snapshot = await tracker.snapshot()
+            return BriefingAssistantResponse(
+                answerText: response.content.trimmingCharacters(in: .whitespacesAndNewlines),
+                provenance: .appleFoundationModel,
+                focusedItemId: snapshot.focusedItemId,
+                focusedPreset: snapshot.focusedPreset,
+                citedItemIds: snapshot.citedIds
+            )
+        } catch {
+            // Retry once with an ultra-compact instructions window before cascading to Rust deterministic Q&A.
+            let compactInstructions = "Flight briefing copilot. English aviation phraseology only.\n\(String(factSummary.prefix(550)))"
+            let compactSession = LanguageModelSession(model: model, tools: tools, instructions: compactInstructions)
+            let retryResp = try await compactSession.respond(to: String(question.prefix(240)), options: options)
+            let snapshot = await tracker.snapshot()
+            return BriefingAssistantResponse(
+                answerText: retryResp.content.trimmingCharacters(in: .whitespacesAndNewlines),
+                provenance: .appleFoundationModel,
+                focusedItemId: snapshot.focusedItemId,
+                focusedPreset: snapshot.focusedPreset,
+                citedItemIds: snapshot.citedIds
+            )
+        }
     }
 
     private static func fitPromptToContextBudget(

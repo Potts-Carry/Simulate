@@ -58,7 +58,7 @@ struct BriefingRunwayClosureTests {
             runwayClosures: [BriefingRunwayClosureLine(itemId: item.id, lonA: -74.06, latA: 40.85, lonB: -74.05, latB: 40.86)]
         )
         #expect(json.contains("\"runway_closed\""))
-        #expect(json.components(separatedBy: "\"runway_closed_end\"").count == 3)
+        #expect(json.components(separatedBy: "\"runway_closed_end\"").count == 4)
     }
 
     @Test("The closure line carries its NOTAM's severity, and its ends follow selection")
@@ -77,6 +77,6 @@ struct BriefingRunwayClosureTests {
         let line = props.first { $0["kind"] as? String == "runway_closed" }
         #expect(line?["severity"] as? String == "advisory")
         let ends = props.filter { $0["kind"] as? String == "runway_closed_end" }
-        #expect(ends.count == 2 && ends.allSatisfy { $0["selected"] as? Bool == true })
+        #expect(ends.count == 3 && ends.allSatisfy { $0["selected"] as? Bool == true })
     }
 }
