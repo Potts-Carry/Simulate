@@ -256,6 +256,7 @@ fn stowed_tyres_clear_the_closed_doors_and_the_well_roof() {
     };
     for (wheel, bay) in [
         ("NoseWheel", "NoseBay"),
+        ("NoseWheelTread", "NoseBay"),
         ("WheelLeft", "MainBayLeft"),
         ("WheelRight", "MainBayRight"),
     ] {
