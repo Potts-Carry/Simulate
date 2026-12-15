@@ -69,7 +69,7 @@ fn shelf() -> MeshBuilder {
     let outline = [[-W, 0.], [-W, DEPTH], [W, DEPTH], [W, 0.]];
     let holes = [-3_i32, -2, -1, 0, 1, 2, 3].map(|i| {
         (
-            [0.040 * i as f32, 0.028],
+            [0.041 * i as f32 - 0.001, 0.027],
             if i % 3 == 0 { 0.018 } else { 0.015 },
         )
     });

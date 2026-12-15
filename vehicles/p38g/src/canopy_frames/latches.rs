@@ -95,9 +95,9 @@ fn fasteners(h: &mut Hardware, y: f32, side: f32) {
 // handle angles in Z-4986. The pivot hardware remains on the bow.
 fn handle(h: &mut Hardware, side: f32) -> P38MeshPrim {
     let (label, token, pin) = if side < 0. {
-        ("Left", "latch_left", Vec3::new(-0.2745, 0.3176, 0.756))
+        ("Left", "latch_left", Vec3::new(-0.2792, 0.3182, 0.7558))
     } else {
-        ("Right", "latch_right", Vec3::new(0.270, 0.3176, 0.762))
+        ("Right", "latch_right", Vec3::new(0.2747, 0.3168, 0.7615))
     };
     let axis = Vec3::new(-0.024 * side, -0.9997, 0.001).normalize();
     let out = Vec3::X * side;
@@ -124,11 +124,11 @@ fn handle(h: &mut Hardware, side: f32) -> P38MeshPrim {
         at(0.0382, -0.0023, 0.0324),
         at(0.0514, -0.0017, 0.0529),
         at(0.0561, -0.0009, 0.0684),
-        at(0.0566, -0.001, 0.075),
-        at(0.066, -0.0008, 0.0758),
+        at(0.0566, -0.002, 0.075),
+        at(0.066, -0.0022, 0.0758),
     ];
     grip(&mut arm, &guide, axis);
-    let end = at(0.066, -0.0008, 0.0758);
+    let end = at(0.066, -0.0022, 0.0758);
     arm.ellipsoid(end, Vec3::new(0.004, 0.0053, 0.006), 20, 10);
     let mut part = fixed(
         &format!("/P38g/Canopy/Latch{label}/Handle"),
@@ -143,15 +143,15 @@ fn handle(h: &mut Hardware, side: f32) -> P38MeshPrim {
 
 fn clevis(h: &mut Hardware, pin: Vec3, axis: Vec3, out: Vec3, side: f32) {
     // Parallel cheeks keep the full width of the handle free at both stops.
-    let tip = out * 0.0103 + Vec3::Z * 0.0027;
+    let tip = out * 0.0102 + Vec3::Z * 0.0022;
     let support = tip.reject_from_normalized(axis) * 0.5;
     let web = support.cross(axis).normalize_or(Vec3::Z) * 0.0040;
     let back = pin + support * 2.;
     h.alloy
         .tube(back - axis * 0.010, back + axis * 0.009, 0.0013, 0.0013, 16);
-    let lug = back + Vec3::Y * 0.015;
+    let lug = back + Vec3::Y * 0.015 - out * 0.0015 - Vec3::Z * 0.0025;
     h.cast
-        .casting(lug, out * 0.006, Vec3::Z * 0.006, Vec3::Y * 0.007, 0.003);
+        .casting(lug, out * 0.0045, Vec3::Z * 0.005, Vec3::Y * 0.007, 0.003);
     for k in [-1., 1.] {
         let disc = pin + k * 0.0091 * axis;
         h.alloy
@@ -167,7 +167,7 @@ fn clevis(h: &mut Hardware, pin: Vec3, axis: Vec3, out: Vec3, side: f32) {
     h.steel
         .tube(pin - axis * 0.014, pin + axis * 0.011, 0.004, 0.004, 24);
     h.alloy
-        .screw(pin + axis * 0.0106, axis, 0.0053, side * 0.17);
+        .screw(pin + axis * 0.0103, axis, 0.0045, side * 0.17);
 }
 
 fn grip(mesh: &mut MeshBuilder, guide: &[Vec3], aft: Vec3) {
@@ -330,10 +330,10 @@ fn heater(h: &mut Hardware, y: f32) {
     h.cable.conduit(&fair_curve(&conduit, 5), 0.0034, 10);
     h.alloy.tube(plate + up * 0.08, left, 0.003, 0.003, 10);
     let cord = [
-        Vec3::new(0.270, 0.309, 0.762),
-        Vec3::new(0.273, 0.308, 0.770),
-        Vec3::new(0.280, 0.311, 0.765),
-        Vec3::new(0.289, 0.319, 0.763),
+        Vec3::new(0.2747, 0.307, 0.7615),
+        Vec3::new(0.277, 0.308, 0.767),
+        Vec3::new(0.2845, 0.309, 0.765),
+        Vec3::new(0.286, 0.315, 0.764),
     ];
-    h.cable.conduit(&fair_curve(&cord, 5), 0.0025, 10);
+    h.cable.conduit(&fair_curve(&cord, 5), 0.0016, 10);
 }
