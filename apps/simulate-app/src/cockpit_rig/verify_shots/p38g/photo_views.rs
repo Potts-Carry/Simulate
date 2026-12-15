@@ -287,7 +287,6 @@ fn save_motion_poses(
     mut state: sim_core::AirframeArticulation,
     dir: &Path,
 ) -> Result<(), AppSimError> {
-    use sim_maplibre::SlotCameraRole;
     use std::collections::BTreeMap;
     let failure = |detail: String| AppSimError::Screenshot { detail };
     state.engine_vibration_rad = [0.0; 3];
@@ -319,35 +318,7 @@ fn save_motion_poses(
         state.elevator_rad = deflection * 0.26;
         state.rudder_rad = deflection * 0.32;
         state.trim_tab_rad = [deflection * 0.14; 3];
-        let mut sample = BTreeMap::new();
-        for draw in asset.evaluate_draws(&state, SlotCameraRole::External) {
-            let Some(part) = asset.parts().get(draw.part_index) else {
-                return Err(failure(format!(
-                    "Invalid exterior draw {}",
-                    draw.part_index
-                )));
-            };
-            let path = part.prim_path.as_str();
-            if [
-                "/Gear/",
-                "/GearDoor",
-                "/Wing/",
-                "/Empennage/",
-                "/PropLeft/",
-                "/PropRight/",
-            ]
-            .iter()
-            .any(|key| path.contains(key))
-            {
-                assert!(draw.part_to_aircraft.is_finite());
-                assert!(
-                    sample
-                        .insert(path, draw.part_to_aircraft.to_cols_array())
-                        .is_none()
-                );
-            }
-        }
-        assert!(sample.contains_key("/P38g/PropRight/Blade0"));
+        let sample = super::exterior_pose(asset, &state)?;
         assert_eq!(sample.contains_key("/P38g/Gear/NoseWheel"), gear > 0.0);
         samples.insert(name, sample);
     }

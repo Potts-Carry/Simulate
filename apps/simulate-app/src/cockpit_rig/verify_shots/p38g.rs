@@ -424,3 +424,43 @@ fn render_c172_reference(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSim
         &dir.join("p38_15_c172_low_sun_reference.png"),
     )
 }
+
+/// The photographed and bench poses share a mesh set so a second renderer
+/// can reproduce the simulator's propellers, gear and control surfaces.
+pub(super) fn exterior_pose<'a>(
+    asset: &'a sim_maplibre::UsdAircraftAsset,
+    state: &sim_core::AirframeArticulation,
+) -> Result<std::collections::BTreeMap<&'a str, [f64; 16]>, AppSimError> {
+    use sim_maplibre::SlotCameraRole;
+    use std::collections::BTreeMap;
+    let mut sample = BTreeMap::new();
+    for draw in asset.evaluate_draws(state, SlotCameraRole::External) {
+        let Some(part) = asset.parts().get(draw.part_index) else {
+            return Err(AppSimError::Screenshot {
+                detail: format!("Invalid exterior draw {}", draw.part_index),
+            });
+        };
+        let path = part.prim_path.as_str();
+        if [
+            "/Gear/",
+            "/GearDoor",
+            "/Wing/",
+            "/Empennage/",
+            "/PropLeft/",
+            "/PropRight/",
+        ]
+        .iter()
+        .any(|key| path.contains(key))
+        {
+            assert!(draw.part_to_aircraft.is_finite());
+            assert!(
+                sample
+                    .insert(path, draw.part_to_aircraft.to_cols_array())
+                    .is_none()
+            );
+        }
+    }
+    assert!(sample.contains_key("/P38g/PropRight/Blade0"));
+
+    Ok(sample)
+}

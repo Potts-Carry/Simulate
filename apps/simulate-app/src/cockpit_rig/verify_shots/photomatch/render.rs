@@ -50,6 +50,7 @@ fn render_photo_matches() -> Result<(), AppSimError> {
         .supervisor_mut()
         .set_free_aerodrome(AerodromeId::NewarkKewr);
     h.flight.select_vehicle(FreeFlightVehicle::JsbsimP38g)?;
+    let asset = sim_maplibre::UsdAircraftAsset::p38g_shared().map_err(|e| shot_error(&e))?;
     let mut summary = Vec::new();
     for photo in photos() {
         let Some(matched) = match_photo(&photo) else {
@@ -68,6 +69,10 @@ fn render_photo_matches() -> Result<(), AppSimError> {
             pose.propeller_right.phase_rad = right.unwrap_or(pose.propeller_right.phase_rad);
         }
         h.rig.photo_pose = Some(pose);
+        let matrices = super::super::p38g::exterior_pose(&asset, &pose)?;
+        let bytes = serde_json::to_vec(&matrices).map_err(|e| shot_error(&e))?;
+        std::fs::write(out.join(format!("{}_pose.json", photo.id)), bytes)
+            .map_err(|e| shot_error(&e))?;
         let framing = Framing::new(&matched.solved.pose, photo.size_px, SHOT_SIZE);
         let shown = capture(&mut h, &matched, &framing, OperatorViewportMode::Chase)?;
         let hidden = capture(
