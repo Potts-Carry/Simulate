@@ -12,7 +12,9 @@ use crate::cockpit_rig::verify_shots::VerifyHarness;
 use crate::error::AppSimError;
 
 mod camera;
+mod hands;
 use camera::{AirframeCamera, Z4986_CAMERA, draw_from_airframe, wing_cameras};
+use hands::Plate;
 
 /// The cockpit looked into from outside, as Lockheed's photographs look in:
 /// over the left sill with the canopy shut and open, then forward over the
@@ -68,11 +70,14 @@ fn render_p38_cockpit_references() -> Result<(), AppSimError> {
     std::fs::write(&stage, source).map_err(|e| failure(format!("{} {e}", stage.display())))?;
     for (name, size, camera) in wing_cameras() {
         let mut h = inspection_harness(camera.target(size), name == "right")?;
-        if name == "right" {
-            let state = h
-                .rig
+        let state = hands::exposure(
+            h.rig
                 .photo_pose
-                .ok_or_else(|| failure("missing right-wing pose".into()))?;
+                .ok_or_else(|| failure("missing wing pose".into()))?,
+            Plate::Wing,
+        )?;
+        h.rig.photo_pose = Some(state);
+        if name == "right" {
             save_control_pose(&state, &dir, "right")?;
         }
         let sun = super::sun_relative_to_nose(&h, camera.eye_m[0].signum() * 2.5, 1.36);
@@ -89,9 +94,12 @@ fn render_p38_cockpit_references() -> Result<(), AppSimError> {
         .ok_or_else(|| failure("missing inspection controls".into()))?;
     front_controls(&mut front);
     h.rig.photo_pose = Some(front);
+    camera::FACES.capture(&mut h, size, sun, &dir.join("p38_instrument_faces.png"))?;
+    let front = hands::exposure(front, Plate::Front)?;
+    h.rig.photo_pose = Some(front);
     save_control_pose(&front, &dir, "front")?;
     Z4986_CAMERA.capture(&mut h, size, sun, &dir.join("p38_board.png"))?;
-    camera::FACES.capture(&mut h, size, sun, &dir.join("p38_instrument_faces.png"))?;
+    camera::FACES.capture(&mut h, size, sun, &dir.join("p38_photographed_faces.png"))?;
     h.gpu.check_device()?;
     Ok(())
 }
@@ -189,7 +197,17 @@ fn save_panel_pose(h: &VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
         .photo_pose
         .ok_or_else(|| failure("missing inspection controls".into()))?;
     save_motion_poses(&asset, state, dir)?;
-    let mut poses = std::collections::BTreeMap::new();
+    save_instruments(&asset, &state, &dir.join("p38_instrument_pose.json"))?;
+    save_instruments(
+        &asset,
+        &hands::exposure(state, Plate::Wing)?,
+        &dir.join("p38_photo_hands.json"),
+    )?;
+    save_instruments(
+        &asset,
+        &hands::exposure(state, Plate::Front)?,
+        &dir.join("p38_front_hands.json"),
+    )?;
     let mut controls = std::collections::BTreeMap::new();
     let mut canopy = std::collections::BTreeMap::new();
     for draw in asset.evaluate_draws(&state, SlotCameraRole::PilotEye) {
@@ -211,6 +229,28 @@ fn save_panel_pose(h: &VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
                 draw.part_to_aircraft.to_cols_array(),
             );
         }
+    }
+    assert!(controls.contains_key("/P38g/CockpitInterior/ControlWheel"));
+    assert!(canopy.contains_key("/P38g/Canopy/SashRight/Stencil"));
+    let bytes = serde_json::to_vec(&canopy).map_err(|e| failure(e.to_string()))?;
+    std::fs::write(dir.join("p38_canopy.json"), bytes).map_err(|e| failure(e.to_string()))?;
+    let bytes = serde_json::to_vec(&controls).map_err(|e| failure(e.to_string()))?;
+    std::fs::write(dir.join("p38_controls.json"), bytes).map_err(|e| failure(e.to_string()))?;
+    Ok(())
+}
+
+fn save_instruments(
+    asset: &sim_maplibre::UsdAircraftAsset,
+    state: &sim_core::AirframeArticulation,
+    out: &Path,
+) -> Result<(), AppSimError> {
+    let failure = |detail| AppSimError::Screenshot { detail };
+    let mut poses = std::collections::BTreeMap::new();
+    for draw in asset.evaluate_draws(state, sim_maplibre::SlotCameraRole::PilotEye) {
+        let part = asset
+            .parts()
+            .get(draw.part_index)
+            .ok_or_else(|| failure("Missing dial part".into()))?;
         if part
             .prim_path
             .starts_with("/P38g/CockpitInterior/Instruments/")
@@ -226,14 +266,8 @@ fn save_panel_pose(h: &VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
         poses.len() > 27,
         "Expected the mechanisms as well as the faces"
     );
-    assert!(controls.contains_key("/P38g/CockpitInterior/ControlWheel"));
-    assert!(canopy.contains_key("/P38g/Canopy/SashRight/Stencil"));
-    let bytes = serde_json::to_vec(&canopy).map_err(|e| failure(e.to_string()))?;
-    std::fs::write(dir.join("p38_canopy.json"), bytes).map_err(|e| failure(e.to_string()))?;
-    let bytes = serde_json::to_vec(&controls).map_err(|e| failure(e.to_string()))?;
-    std::fs::write(dir.join("p38_controls.json"), bytes).map_err(|e| failure(e.to_string()))?;
     let bytes = serde_json::to_vec(&poses).map_err(|e| failure(e.to_string()))?;
-    std::fs::write(dir.join("p38_instrument_pose.json"), bytes).map_err(|e| failure(e.to_string()))
+    std::fs::write(out, bytes).map_err(|e| failure(e.to_string()))
 }
 
 fn save_control_pose(

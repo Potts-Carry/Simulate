@@ -1,0 +1,95 @@
+//! Compare the tips of the rendered solids, including the offset of each
+//! pressure gauge's arbor from the centre of its case.
+
+use super::super::{Plate, Z4986_CAMERA, hands};
+use super::{DVec2, DVec3, SlotCameraRole, UsdAircraftAsset, project, wing_cameras};
+
+#[test]
+fn observed_hands_reach_the_scan_marks_without_changing_the_live_pose() {
+    let asset = UsdAircraftAsset::p38g_shared().unwrap();
+    let mut live = sim_core::AirframeArticulation::default();
+    live.instrument_needles.set_slot_state(0, false, true);
+    live.instrument_needles.set_slot_state(1, false, false);
+    live.instrument_needles.set_slot_state(3, true, true);
+    let state = hands::exposure(live, Plate::Front).unwrap();
+    assert!(live.instrument_needles.flagged(3));
+    assert!(state.instrument_needles.flagged(0));
+    assert!(!state.instrument_needles.flagged(3));
+    assert!(!state.instrument_needles.drum_live(1));
+
+    let over_wing = hands::exposure(live, Plate::Wing).unwrap();
+    let [_, (_, size, right)] = wing_cameras();
+    let mut misses = Vec::new();
+    for (slot, hand, z4986, wing) in [
+        ("engine_mp_left", 0, [271., 193.], Some([360., 225.])),
+        ("engine_mp_right", 0, [326., 191.], Some([407., 234.])),
+        ("engine_rpm_left", 0, [266., 266.], Some([352., 297.])),
+        ("engine_rpm_right", 0, [321., 265.], None),
+        ("engine_coolant_left", 0, [230., 260.], None),
+        ("engine_coolant_right", 0, [237., 293.], None),
+        ("engine_gage_right", 0, [320., 292.], None),
+        ("engine_gage_right", 1, [333., 312.], None),
+        ("engine_gage_right", 2, [342., 312.], None),
+        ("flight_altimeter", 2, [369., 233.], Some([444., 287.])),
+        ("flight_rate_of_climb", 0, [506., 223.], None),
+        ("aux_suction", 0, [605., 275.], None),
+        ("aux_hydraulic_pressure", 0, [531., 311.], None),
+        ("aux_hydraulic_system_pressure", 0, [569., 309.], None),
+    ] {
+        for (cam, wh, pose, xy, clipped) in [
+            (
+                &Z4986_CAMERA,
+                [788, 619],
+                &state,
+                Some(z4986),
+                slot.starts_with("engine_mp"),
+            ),
+            (&right, size, &over_wing, wing, slot == "flight_altimeter"),
+        ] {
+            let Some(xy) = xy else { continue };
+            let [a, b] = endpoints(&asset, pose, slot, hand).map(|p| project(cam, wh, p));
+            let point = DVec2::from_array(xy);
+            // Where the tray or wheel hides a tip, the mark lies on the shaft.
+            let span = b - a;
+            let t = if clipped {
+                ((point - a).dot(span) / span.length_squared()).clamp(0., 1.)
+            } else {
+                1.
+            };
+            let delta = a + t * span - point;
+            if delta.length() > 3.8 {
+                misses.push((slot, hand, xy, delta));
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{misses:?}");
+}
+
+fn endpoints(
+    asset: &UsdAircraftAsset,
+    state: &sim_core::AirframeArticulation,
+    slot: &str,
+    hand: usize,
+) -> [DVec3; 2] {
+    let draws = asset.evaluate_draws(state, SlotCameraRole::PilotEye);
+    let draw = draws
+        .iter()
+        .find(|draw| {
+            let path = &asset.parts()[draw.part_index].prim_path;
+            path.contains(&format!("/Instruments/{slot}/"))
+                && path.ends_with(&format!("/Pointer{hand}"))
+        })
+        .unwrap();
+    let part = &asset.parts()[draw.part_index];
+    let end = part
+        .vertices
+        .iter()
+        .map(|v| v.position[2])
+        .fold(f32::NEG_INFINITY, f32::max);
+    let mut bounds = [DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY)];
+    for vertex in part.vertices.iter().filter(|v| v.position[2] > end - 1e-6) {
+        let p = DVec3::from(vertex.position.map(f64::from));
+        bounds = [bounds[0].min(p), bounds[1].max(p)];
+    }
+    [DVec3::ZERO, (bounds[0] + bounds[1]) * 0.5].map(|p| draw.part_to_aircraft.transform_point3(p))
+}
