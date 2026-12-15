@@ -115,6 +115,13 @@ fn write_usda_prim(out: &mut String, idx: usize, prim: &P38MeshPrim) -> fmt::Res
         out,
         "        uniform token[] xformOpOrder = [\"xformOp:transform\"]"
     )?;
+    write_geometry(out, prim)?;
+    write_vertex_attributes(out, prim)?;
+    write_material(out, &format!("/P38g/{clean_name}"), idx, prim.material)?;
+    writeln!(out, "    }}")
+}
+
+fn write_geometry(out: &mut String, prim: &P38MeshPrim) -> fmt::Result {
     let tri_count = prim.indices.len() / 3;
     write!(out, "        int[] faceVertexCounts = [")?;
     for t in 0..tri_count {
@@ -140,10 +147,7 @@ fn write_usda_prim(out: &mut String, idx: usize, prim: &P38MeshPrim) -> fmt::Res
         let [px, py, pz] = v.position;
         write!(out, "({px:.4}, {py:.4}, {pz:.4})")?;
     }
-    writeln!(out, "]")?;
-    write_vertex_attributes(out, prim)?;
-    write_material(out, &format!("/P38g/{clean_name}"), idx, prim.material)?;
-    writeln!(out, "    }}")
+    writeln!(out, "]")
 }
 
 fn write_vertex_attributes(out: &mut String, prim: &P38MeshPrim) -> fmt::Result {
