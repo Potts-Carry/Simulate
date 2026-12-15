@@ -96,9 +96,15 @@ fn resection_recovers_a_known_camera_from_noisy_landmarks() {
 }
 
 #[test]
-fn every_photo_resects_onto_the_mesh_within_four_percent_of_its_diagonal() {
+fn every_photo_fits_within_one_percent_of_width_and_preserves_the_ground_pose() {
     let photos = super::photos();
-    assert!(photos.len() >= 6, "{}", photos.len());
+    let catalog: serde_json::Value = serde_json::from_str(super::PHOTOS_JSON).unwrap();
+    let entries = catalog
+        .get("photos")
+        .and_then(serde_json::Value::as_array)
+        .unwrap();
+    assert!(entries.len() >= 8, "{}", entries.len());
+    assert_eq!(photos.len(), entries.len());
     for photo in &photos {
         let matched = super::match_photo(photo).unwrap();
         let [w, h] = photo.size_px;
@@ -118,8 +124,15 @@ fn every_photo_resects_onto_the_mesh_within_four_percent_of_its_diagonal() {
         )
         .ok();
         assert_eq!(matched.used.len(), photo.landmarks_px.len(), "{}", photo.id);
-        // A loose bound: per-photo error is reported, and a corrected model may move it.
-        assert!(matched.solved.rms_px < 0.04 * diagonal, "{}", photo.id);
+        assert!(matched.solved.rms_px < 0.01 * w, "{}", photo.id);
+        // A fit below the wheel plane silently substitutes an airborne view
+        // and loses the tyre contact and ground shadows in the comparison.
+        assert_eq!(
+            super::render::use_parked_pose(&matched),
+            !photo.airborne,
+            "{}",
+            photo.id
+        );
     }
 }
 

@@ -18,7 +18,7 @@
       ],
       "airborne": false,
       "gear_down": true,
-      "resection_note": "The horizon crosses the fin tips, so the camera stood about 3 m above the ground; the solve puts it 6.1 m above the model's wheel plane (rms 23.5 px), so its height is unreliable.",
+      "resection_note": "The horizon crosses the fin tips, suggesting a camera height of about 3 m above the ground.",
       "sun": {
         "azimuth_from_view_deg": 150,
         "elevation_deg": 60
@@ -79,7 +79,6 @@
       ],
       "airborne": false,
       "gear_down": true,
-      "resection_note": "The solve puts the camera 0.86 m below the model's wheel plane (rms 32.6 px), which a ground photograph cannot be; the match is rendered flying for that reason and its camera height is unreliable.",
       "sun": {
         "azimuth_from_view_deg": 110,
         "elevation_deg": 70

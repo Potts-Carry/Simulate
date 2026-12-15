@@ -111,8 +111,7 @@ const MIN_EYE_ABOVE_WHEELS_M: f64 = 0.25;
 /// stand still.
 fn pose_aircraft(h: &mut VerifyHarness, matched: &Match) -> Result<bool, AppSimError> {
     let photo = &matched.photo;
-    let parked = !photo.airborne
-        && eye_above_wheels_m(&matched.solved.pose).is_some_and(|m| m >= MIN_EYE_ABOVE_WHEELS_M);
+    let parked = use_parked_pose(matched);
     let mode = if parked {
         SpawnMode::Threshold
     } else {
@@ -139,6 +138,11 @@ fn pose_aircraft(h: &mut VerifyHarness, matched: &Match) -> Result<bool, AppSimE
         )?;
     }
     Ok(parked)
+}
+
+pub(super) fn use_parked_pose(matched: &Match) -> bool {
+    !matched.photo.airborne
+        && eye_above_wheels_m(&matched.solved.pose).is_some_and(|m| m >= MIN_EYE_ABOVE_WHEELS_M)
 }
 
 /// Height of `pose`'s eye above the plane through the model's three wheel bottoms.
@@ -232,6 +236,13 @@ fn solution_json(m: &Match) -> serde_json::Value {
     serde_json::json!({
         "id": m.photo.id,
         "eye_frd_m": eye_frd_m,
+        "camera": {
+            "eye_mesh_m": pose.eye.to_array(),
+            "mesh_to_optical_xyzw": pose.mesh_to_optical.to_array(),
+            "principal_px": pose.principal_px,
+            "focal_px": pose.focal_px,
+            "size_px": m.photo.size_px,
+        },
         "range_m": round(pose.eye.length(), 10.0),
         "focal_px": pose.focal_px.round(),
         "fov_y_deg": round(pose.fov_y_rad(m.photo.size_px[1]).to_degrees(), 10.0),
