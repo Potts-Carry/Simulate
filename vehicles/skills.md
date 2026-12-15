@@ -302,6 +302,8 @@ SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-a
 SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_fidelity_audit_shots -- --ignored
 SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_p38_third_person_verification_shots -- --ignored
 SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_vehicle_view_sets -- --ignored
+# P-38G 座艙開篷，左右翼斜視、座椅上方及儀表近照。翼側視角為目視估計，勿納入解算誤差統計。
+SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_p38_cockpit_references -- --ignored
 # 照片對齊：解算測試；渲染並列圖、疊圖、差異圖與 solutions.json
 cargo test --release -p simulate-app photomatch
 SIMULATE_PHOTOMATCH_DIR="${images:?請指定參考照片目錄}" SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_photo_matches -- --ignored

@@ -8,7 +8,7 @@ use sim_core::ControlInputs;
 use sim_scenario::{OperatorViewportMode, SimTimeScale};
 
 use super::{CockpitLook, draw_p38_view_with_fov};
-use crate::cockpit_rig::verify_shots::{SHOT_SIZE, VerifyHarness, poll_gpu};
+use crate::cockpit_rig::verify_shots::{VerifyHarness, poll_gpu};
 use crate::error::AppSimError;
 use crate::sky_rig::SkyFrame;
 
@@ -62,7 +62,7 @@ fn draw_from_airframe(
         cam.fov_y_rad = camera.fov_y_deg.to_radians();
         let _globe = h
             .rig
-            .prepare_frame(&h.gpu.queue, SHOT_SIZE, &h.flight, &cam, &sky, &[])?;
+            .prepare_frame(&h.gpu.queue, h.size_px, &h.flight, &cam, &sky, &[])?;
         poll_gpu(&h.gpu)?;
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
@@ -104,6 +104,7 @@ pub(super) fn render_p38_looks_in_from_outside(
     h.flight.update_system_controls(|sys| sys.canopy = open);
     h.flight
         .advance_by(0.05, ControlInputs::default(), SimTimeScale::RealTime)?;
+    assert_eq!(h.flight.display_articulation().cockpit.canopy, open);
     draw_p38_view_with_fov(
         h,
         z4972,
@@ -120,4 +121,122 @@ pub(super) fn render_p38_looks_in_from_outside(
     h.flight
         .update_system_controls(|sys| sys.canopy = sim_core::CanopyOpening::default());
     Ok(())
+}
+
+/// Inspect both sidewalls at the aspect ratio of the two Lockheed wing views.
+/// These obliques approximate the photographs. Only the frontal camera is solved.
+#[test]
+#[ignore = "writes open-cockpit inspection views to $SIMULATE_VERIFY_OUT"]
+fn render_p38_cockpit_references() -> Result<(), AppSimError> {
+    let Some(dir) = std::env::var_os("SIMULATE_VERIFY_OUT").map(std::path::PathBuf::from) else {
+        return Ok(());
+    };
+    std::fs::create_dir_all(&dir).map_err(|e| AppSimError::Screenshot {
+        detail: e.to_string(),
+    })?;
+    let mut h = inspection_harness([1024, 1340])?;
+    for (name, side) in [("left", -1.0), ("right", 1.0)] {
+        let camera = AirframeCamera {
+            eye_m: [side * 0.23, -0.202, 1.018],
+            yaw_deg: -side * 36.0,
+            pitch_deg: -59.0,
+            fov_y_deg: 69.0,
+        };
+        let sun = super::sun_relative_to_nose(&h, side * 2.5, 1.36);
+        draw_from_airframe(
+            &mut h,
+            &camera,
+            sun,
+            &dir.join(format!("p38_from_{name}.png")),
+        )?;
+    }
+    h.gpu.check_device()?;
+    drop(h);
+    let mut h = inspection_harness([1728, 1340])?;
+    let sun = super::sun_relative_to_nose(&h, 2.5, 1.35);
+    save_panel_pose(&h, &dir)?;
+    draw_from_airframe(&mut h, &Z4986_CAMERA, sun, &dir.join("p38_board.png"))?;
+    let face = AirframeCamera {
+        eye_m: [0.0, 0.455, 0.349],
+        yaw_deg: 0.0,
+        pitch_deg: 0.0,
+        fov_y_deg: 78.0,
+    };
+    draw_from_airframe(&mut h, &face, sun, &dir.join("p38_instrument_faces.png"))?;
+    h.gpu.check_device()?;
+    Ok(())
+}
+
+fn inspection_harness(size: [u32; 2]) -> Result<VerifyHarness, AppSimError> {
+    use crate::vehicles::FreeFlightVehicle;
+    let Some(mut h) = VerifyHarness::with_size(size)? else {
+        return Err(AppSimError::Screenshot {
+            detail: "P-38G cockpit inspection requires a GPU".into(),
+        });
+    };
+    h.flight.select_vehicle(FreeFlightVehicle::JsbsimP38g)?;
+    h.rig.set_show_instruments(false);
+    h.rig.set_show_conformal_hud(false);
+    h.rig
+        .supervisor_mut()
+        .set_viewport_mode(OperatorViewportMode::Cockpit);
+    h.rig
+        .supervisor_mut()
+        .set_free_aerodrome(super::AerodromeId::NewarkKewr);
+    if let Some(diag) = h
+        .rig
+        .supervisor()
+        .diagram(super::AerodromeId::NewarkKewr)
+        .cloned()
+    {
+        h.flight
+            .spawn_at_aerodrome(&diag, 0, super::SpawnMode::Threshold)?;
+    }
+    h.flight.update_system_controls(|s| {
+        s.canopy = sim_core::CanopyOpening {
+            hatch: 1.0,
+            side_windows: [1.0; 2],
+        }
+    });
+    h.flight
+        .advance_by(0.05, ControlInputs::default(), SimTimeScale::RealTime)?;
+    let canopy = h.flight.display_articulation().cockpit.canopy;
+    assert_eq!(canopy.hatch, 1.0);
+    assert_eq!(canopy.side_windows, [1.0; 2]);
+    Ok(h)
+}
+
+/// The static stage has no gauge mechanisms. Preserve the visible parts and
+/// their poses so an offline comparison uses the same hands, cards and flags
+/// as the simulator. Transforms are column-major, in aircraft axes, in metres.
+fn save_panel_pose(h: &VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
+    use sim_maplibre::{SlotCameraRole, UsdAircraftAsset};
+    let failure = |detail: String| AppSimError::Screenshot { detail };
+    let asset = UsdAircraftAsset::p38g_shared().map_err(|e| failure(e.to_string()))?;
+    let state = h.flight.display_articulation();
+    let mut poses = std::collections::BTreeMap::new();
+    for draw in asset.evaluate_draws(&state, SlotCameraRole::PilotEye) {
+        let Some(part) = asset.parts().get(draw.part_index) else {
+            return Err(failure(format!(
+                "Invalid P-38G part index {}",
+                draw.part_index
+            )));
+        };
+        if part
+            .prim_path
+            .starts_with("/P38g/CockpitInterior/Instruments/")
+        {
+            assert!(draw.part_to_aircraft.is_finite());
+            poses.insert(
+                draw.part_index,
+                (&part.prim_path, draw.part_to_aircraft.to_cols_array()),
+            );
+        }
+    }
+    assert!(
+        poses.len() > 27,
+        "Expected the mechanisms as well as the faces"
+    );
+    let bytes = serde_json::to_vec(&poses).map_err(|e| failure(e.to_string()))?;
+    std::fs::write(dir.join("p38_instrument_pose.json"), bytes).map_err(|e| failure(e.to_string()))
 }
