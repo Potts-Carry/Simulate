@@ -5,6 +5,7 @@ members = [
     "adapters/sim-chain-trial",
     "adapters/sim-flight-chain",
     "adapters/sim-indicate",
+    "flightdeck/crates/flightdeck-briefing",
     "flightdeck/crates/flightdeck-core",
     "flightdeck/crates/flightdeck-link",
     "flightdeck/crates/flightdeck-map",

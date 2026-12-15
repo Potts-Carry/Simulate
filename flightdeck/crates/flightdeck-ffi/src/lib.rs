@@ -8,6 +8,10 @@ pub mod bridge;
 pub use bridge::{
     flightdeck_aerocred_finish_presentation, flightdeck_aerocred_inspect_credential,
     flightdeck_aerocred_prepare_presentation, flightdeck_airmass_advisories_geojson,
+    flightdeck_briefing_airport_badges_json, flightdeck_briefing_build_geojson_json,
+    flightdeck_briefing_execute_tool_json, flightdeck_briefing_fallback_qa_json,
+    flightdeck_briefing_parse_ngb_json, flightdeck_briefing_plan_tour_bundle_json,
+    flightdeck_briefing_validate_tour_json,
     flightdeck_airmass_geojson, flightdeck_airmass_ingest_awc_json,
     flightdeck_airmass_ingest_leidos_json, flightdeck_airmass_stations_geojson,
     flightdeck_airmass_summary_json, flightdeck_aero_symbol_layers_for_preset_json,

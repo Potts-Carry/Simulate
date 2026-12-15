@@ -122,8 +122,19 @@ extension FlightDeckController {
     public func clearActiveBriefing() {
         supersedeBriefingFetch()
         cancelBriefingPdf()
+        briefingTourTask?.cancel()
+        briefingTourTask = nil
         briefingSelectedItemId = nil
         activeBriefing = nil
+        activeBriefingTour = nil
+        briefingProjectedItems = []
+        briefingPromptBundle = nil
+        briefingTourStopIndex = 0
+        isBriefingTourExpanded = false
+        isBriefingTourAutoPlaying = false
+        isGeneratingBriefingTour = false
+        briefingAssistantMessages = []
+        isBriefingAssistantThinking = false
         briefingErrorMessage = nil
         briefingNeedsLeidosVendorAuth = false
         briefingOverlayRevision &+= 1
@@ -137,6 +148,7 @@ extension FlightDeckController {
         briefingErrorMessage = nil
         briefingNeedsLeidosVendorAuth = false
         briefingOverlayVisible = true
+        installBriefingTour(for: bundle, generation: briefingFetchGeneration)
         briefingOverlayRevision &+= 1
         bindBriefingToActiveFlight(briefingId: bundle.id.uuidString.lowercased())
     }
@@ -220,12 +232,15 @@ extension FlightDeckController {
             let client = LeidosBriefingClient()
             let plan = try makePlan(briefingSettings)
             let authorizer = try briefingSettingsStore.makeAuthorizer(for: briefingSettings)
+            let router = makeBriefingBackendRouter()
+            Task { await router.prewarm() }
             let bundle = try await client.fetchNgb(plan, authorizer: authorizer)
             guard generation == briefingFetchGeneration else { return nil }
             cancelBriefingPdf()
             briefingSelectedItemId = nil
             activeBriefing = bundle
             briefingOverlayVisible = true
+            installBriefingTour(for: bundle, generation: generation)
             briefingOverlayRevision &+= 1
             bindBriefingToActiveFlight(briefingId: bundle.id.uuidString.lowercased())
             _ = ingestLeidosBriefingWeather(bundle)
@@ -314,13 +329,213 @@ extension FlightDeckController {
               let bundle = activeBriefing else {
             return BriefingGeoJsonBuilder.emptyFeatureCollection
         }
+        var selectedIds = Set<String>()
+        if let selected = briefingSelectedItemId {
+            selectedIds.insert(selected)
+        }
+        if isBriefingTourExpanded, let stop = activeBriefingTourStop {
+            selectedIds.formUnion(stop.itemIds)
+        }
+        var anchoredCoords: [String: (Double, Double)] = [:]
+        for p in briefingProjectedItems {
+            if let anchor = p.anchor {
+                anchoredCoords[p.item.id] = (anchor.latitudeDeg, anchor.longitudeDeg)
+            }
+        }
         return BriefingGeoJsonBuilder.buildGeoJson(
             items: bundle.attentionItems,
             visibleGroups: briefingVisibleCategories,
             itemFilters: briefingItemFilters,
-            selectedItemId: briefingSelectedItemId,
-            runwayClosures: briefingRunwayClosureLines(bundle)
+            selectedItemIds: selectedIds,
+            runwayClosures: briefingRunwayClosureLines(bundle),
+            anchoredCoords: anchoredCoords.isEmpty ? nil : anchoredCoords
         )
+    }
+
+    // MARK: - Guided Tour & Interactive Q&A
+
+    /// Currently active tour stop if available.
+    public var activeBriefingTourStop: BriefingTourStop? {
+        guard let tour = activeBriefingTour,
+              briefingTourStopIndex >= 0,
+              briefingTourStopIndex < tour.stops.count else {
+            return nil
+        }
+        return tour.stops[briefingTourStopIndex]
+    }
+
+    /// Saves external/local OpenAI-compatible LLM endpoint settings.
+    public func saveBriefingExternalLLMConfig(_ updated: BriefingExternalLLMConfig) {
+        briefingExternalLLMConfig = updated
+        externalBriefingStore.save(updated)
+    }
+
+    /// Selects a specific guided tour stop and highlights its items on the map.
+    public func selectBriefingTourStop(index: Int) {
+        guard let tour = activeBriefingTour, !tour.stops.isEmpty else { return }
+        let clamped = min(max(index, 0), tour.stops.count - 1)
+        briefingTourStopIndex = clamped
+        isBriefingTourExpanded = true
+        briefingSelectedItemId = tour.stops[clamped].itemIds.first
+        briefingOverlayRevision &+= 1
+    }
+
+    /// Moves forward or backward by `delta` stops (clamped or wrapping forward if desired).
+    public func advanceBriefingTour(delta: Int) {
+        guard let tour = activeBriefingTour, !tour.stops.isEmpty else { return }
+        let count = tour.stops.count
+        let next = ((briefingTourStopIndex + delta) % count + count) % count
+        selectBriefingTourStop(index: next)
+    }
+
+    /// Plain-English spoken narration phrase for a guided tour stop (`AVSpeechSynthesizer`).
+    public func briefingSpeechText(for stop: BriefingTourStop) -> String {
+        let sev = stop.maxSeverity.rawValue.uppercased()
+        return "\(stop.phase.shortTag). \(sev). \(stop.title). \(stop.pilotTakeaway)"
+    }
+
+    /// Asks the interactive Briefing Copilot a question using tool-calling LLMs or Rust deterministic Q&A.
+    @discardableResult
+    public func askBriefingAssistant(_ rawQuestion: String) async -> BriefingAssistantResponse? {
+        let question = rawQuestion.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !question.isEmpty, activeBriefing != nil else { return nil }
+
+        briefingAssistantMessages.append(
+            BriefingAssistantMessage(role: .pilot, text: question)
+        )
+        isBriefingAssistantThinking = true
+        defer { isBriefingAssistantThinking = false }
+
+        guard let bundle = activeBriefing else { return nil }
+        let title = bundle.kind.displayTitle
+        let promptBundle = briefingPromptBundle ?? BriefingPlanPromptBundle(
+            briefingId: bundle.id.uuidString.lowercased(),
+            systemInstructions: "",
+            userPrompt: "",
+            shortKeys: [],
+            keyMappings: [],
+            jsonSchemaData: Data("{}".utf8),
+            fallbackTour: BriefingFlightTour(
+                briefingId: bundle.id.uuidString.lowercased(),
+                provenance: .deterministic,
+                overallBriefing: bundle.digest.headline,
+                stops: [],
+                fallbackReason: nil
+            )
+        )
+        let projected = briefingProjectedItems
+        let handle = sessionHandle
+        let bridge = BriefingToolBridge.rustBacked(
+            projected: projected,
+            keyMappings: promptBundle.keyMappings,
+            sessionProvider: {
+                handle.withSession { $0 }
+            }
+        )
+        let router = makeBriefingBackendRouter()
+        let response = await router.answerQuestion(
+            question: question,
+            promptBundle: promptBundle,
+            projected: projected,
+            toolBridge: bridge,
+            sessionPtrProvider: { handle.withSession { $0 } }
+        )
+
+        briefingAssistantMessages.append(
+            BriefingAssistantMessage(
+                role: .assistant,
+                text: response.answerText,
+                provenance: response.provenance,
+                focusedItemId: response.focusedItemId,
+                citedItemIds: response.citedItemIds
+            )
+        )
+
+        if let focusedId = response.focusedItemId {
+            briefingSelectedItemId = focusedId
+            if let stopIdx = activeBriefingTour?.stops.firstIndex(where: { $0.itemIds.contains(focusedId) }) {
+                briefingTourStopIndex = stopIdx
+            }
+            briefingOverlayRevision &+= 1
+        } else if !title.isEmpty {
+            briefingOverlayRevision &+= 1
+        }
+        return response
+    }
+
+    func makeBriefingBackendRouter() -> BriefingBackendRouter {
+        let extConfig = briefingExternalLLMConfig
+        return BriefingBackendRouter(
+            externalBackendProvider: {
+                guard extConfig.isConfigured else { return nil }
+                return OpenAICompatibleBriefingBackend(config: extConfig)
+            }
+        )
+    }
+
+    private func installBriefingTour(for bundle: LeidosBriefingBundle, generation: UInt64) {
+        briefingTourTask?.cancel()
+        let route = flightPlanWaypoints.map {
+            BriefingRouteWaypoint(ident: $0.ident, latitudeDeg: $0.latitudeDeg, longitudeDeg: $0.longitudeDeg)
+        }
+        let cruiseAlt = plannedCruiseAltitudeFt > 0 ? plannedCruiseAltitudeFt : nil
+        let briefingId = bundle.id.uuidString.lowercased()
+        let title = bundle.kind.displayTitle
+        let keyAirports = bundle.kind.keyAirports
+
+        let planned = sessionHandle.withSession { ptr in
+            BriefingRustBridge.planTourBundle(
+                briefingId: briefingId,
+                title: title,
+                items: bundle.attentionItems,
+                route: route,
+                keyAirports: keyAirports,
+                cruiseAltitudeFt: cruiseAlt,
+                maxCandidates: 24,
+                sessionPtr: ptr
+            )
+        } ?? BriefingRustBridge.planTourBundle(
+            briefingId: briefingId,
+            title: title,
+            items: bundle.attentionItems,
+            route: route,
+            keyAirports: keyAirports,
+            cruiseAltitudeFt: cruiseAlt,
+            maxCandidates: 24,
+            sessionPtr: nil
+        )
+
+        guard let planned else { return }
+        briefingProjectedItems = planned.projected
+        briefingPromptBundle = planned.promptBundle
+        activeBriefingTour = planned.promptBundle.fallbackTour
+        briefingTourStopIndex = 0
+        isBriefingTourExpanded = !planned.promptBundle.fallbackTour.stops.isEmpty
+        briefingSelectedItemId = planned.promptBundle.fallbackTour.stops.first?.itemIds.first
+        briefingAssistantMessages = []
+
+        let router = makeBriefingBackendRouter()
+        isGeneratingBriefingTour = true
+        briefingTourTask = Task { [weak self] in
+            let upgraded = await router.generateValidatedTour(
+                title: title,
+                promptBundle: planned.promptBundle,
+                projected: planned.projected
+            )
+            guard let self,
+                  !Task.isCancelled,
+                  self.briefingFetchGeneration == generation,
+                  self.activeBriefing?.id == bundle.id else {
+                return
+            }
+            self.isGeneratingBriefingTour = false
+            self.activeBriefingTour = upgraded
+            if !upgraded.stops.isEmpty {
+                self.briefingTourStopIndex = min(self.briefingTourStopIndex, upgraded.stops.count - 1)
+                self.briefingSelectedItemId = self.activeBriefingTourStop?.itemIds.first
+            }
+            self.briefingOverlayRevision &+= 1
+        }
     }
 
     /// Runway closures in force at the planned departure time, placed on surveyed runways.

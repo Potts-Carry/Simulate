@@ -398,7 +398,7 @@ public enum BriefingHazardCategory: String, Codable, CaseIterable, Identifiable,
 }
 
 /// High-level filter chips shown in the EFB Attention tab and map overlay.
-public enum BriefingFilterGroup: String, CaseIterable, Identifiable, Sendable {
+public enum BriefingFilterGroup: String, Codable, CaseIterable, Identifiable, Sendable {
     case tfr = "TFR"
     case notam = "NOTAM"
     case weather = "WX"
@@ -409,7 +409,7 @@ public enum BriefingFilterGroup: String, CaseIterable, Identifiable, Sendable {
 
 /// Briefing panel filter chips (design-briefing-map §5.3). Every item belongs to exactly one,
 /// and the same selection filters the panel and the map.
-public enum BriefingItemFilter: String, CaseIterable, Identifiable, Sendable {
+public enum BriefingItemFilter: String, Codable, CaseIterable, Identifiable, Sendable {
     case closed = "Closed"
     case tfr = "TFR"
     case areas = "Areas"
@@ -679,7 +679,7 @@ public struct BriefingAttentionItem: Codable, Equatable, Identifiable, Sendable 
 }
 
 /// What the parser needs to know about the flight to grade NOTAMs (design-briefing-map §5.7).
-public struct NgbParseContext: Equatable, Sendable {
+public struct NgbParseContext: Codable, Equatable, Sendable {
     /// Departure, destination and filed alternates (ICAO or FAA ids).
     public var keyAirports: [String]
     /// IFR flights grade NAVAID NOTAMs as caution; nil is treated as IFR (the stricter choice).

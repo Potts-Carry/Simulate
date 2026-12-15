@@ -468,6 +468,41 @@ void flightdeck_session_ingest_gdl90_at(
     uint64_t now_ms
 );
 
+FlightDeckByteBuffer flightdeck_briefing_parse_ngb_json(
+    const FlightDeckSession *session,
+    const uint8_t *ngb_utf8,
+    size_t ngb_len,
+    const uint8_t *ctx_utf8,
+    size_t ctx_len
+);
+FlightDeckByteBuffer flightdeck_briefing_plan_tour_bundle_json(
+    const FlightDeckSession *session,
+    const uint8_t *request_utf8,
+    size_t request_len
+);
+FlightDeckByteBuffer flightdeck_briefing_validate_tour_json(
+    const uint8_t *request_utf8,
+    size_t request_len
+);
+FlightDeckByteBuffer flightdeck_briefing_execute_tool_json(
+    const FlightDeckSession *session,
+    const uint8_t *request_utf8,
+    size_t request_len
+);
+FlightDeckByteBuffer flightdeck_briefing_fallback_qa_json(
+    const FlightDeckSession *session,
+    const uint8_t *request_utf8,
+    size_t request_len
+);
+FlightDeckByteBuffer flightdeck_briefing_build_geojson_json(
+    const uint8_t *request_utf8,
+    size_t request_len
+);
+FlightDeckByteBuffer flightdeck_briefing_airport_badges_json(
+    const uint8_t *request_utf8,
+    size_t request_len
+);
+
 #ifdef __cplusplus
 }
 #endif

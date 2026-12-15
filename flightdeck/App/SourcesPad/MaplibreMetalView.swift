@@ -787,8 +787,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                 target.latitude = req.latitude
                 target.longitude = req.longitude
                 target.zoom = req.zoom
-                target.pitchDeg = 0.0
-                target.bearingDeg = 0.0
+                target.pitchDeg = req.pitchDeg
+                target.bearingDeg = req.bearingDeg
                 target.globePose = nil
                 var from = activeOrbit
                 from.globePose = nil

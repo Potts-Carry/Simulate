@@ -40,6 +40,7 @@ struct PadCockpitView: View {
     @State private var briefingClock = Date()
     @State private var mapFlyRequest: MapFlyRequest?
     @State private var briefingPdfRequest: BriefingPdfRequest?
+    @State private var isBriefingAssistantOpen = false
 
     /// Conformal HUD is strictly a 1st-person cockpit (`SVS -> FPV`) boresight instrument;
     /// exiting `SVS` or switching to `Chase` never leaves HUD symbology over the map.
@@ -349,6 +350,10 @@ struct PadCockpitView: View {
                     Button {
                         withAnimation(.easeOut(duration: 0.18)) {
                             isProfileExpanded.toggle()
+                            if isProfileExpanded {
+                                controller.isBriefingTourExpanded = false
+                                controller.isBriefingTourAutoPlaying = false
+                            }
                         }
                     } label: {
                         HStack(spacing: 5) {
@@ -458,6 +463,61 @@ struct PadCockpitView: View {
                             }
                         }
                     )
+                } else if controller.isBriefingTourExpanded,
+                          primaryMode == .map,
+                          controller.primaryBody == .earth,
+                          controller.activeBriefingTour != nil {
+                    PadBriefingTourStrip(
+                        controller: controller,
+                        isAirborne: isOwnshipAirborne,
+                        isMapMode: primaryMode == .map,
+                        onFocusStop: { stop in
+                            flyToBriefingTourStop(stop)
+                        },
+                        onOpenAssistant: {
+                            controller.isBriefingTourAutoPlaying = false
+                            isBriefingAssistantOpen = true
+                        },
+                        onOpenRawPanel: {
+                            controller.isBriefingTourAutoPlaying = false
+                            openBriefingPanel(airport: nil)
+                        },
+                        onCollapse: {
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                controller.isBriefingTourExpanded = false
+                            }
+                        }
+                    )
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else if let tour = controller.activeBriefingTour,
+                          !tour.stops.isEmpty,
+                          primaryMode == .map,
+                          controller.primaryBody == .earth,
+                          !isProfileExpanded {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.18)) {
+                            controller.isBriefingTourExpanded = true
+                        }
+                        if let stop = controller.activeBriefingTourStop {
+                            flyToBriefingTourStop(stop)
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(PadTheme.accent)
+                            Text("Briefing Tour · \(controller.briefingTourStopIndex + 1)/\(tour.stops.count)")
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .foregroundStyle(.white)
+                            Image(systemName: "chevron.up")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .padClearGlassCapsule()
+                    }
+                    .buttonStyle(.plain)
                 }
 
                 PadBottomFplGcsBar(
@@ -568,6 +628,45 @@ struct PadCockpitView: View {
             if let msg = controller.lastAutoSyncedBanner, !msg.isEmpty {
                 showQuickBanner(msg)
             }
+        }
+        .onChange(of: controller.isBriefingTourExpanded) { _, expanded in
+            if expanded {
+                isProfileExpanded = false
+            } else {
+                controller.isBriefingTourAutoPlaying = false
+            }
+        }
+        .onChange(of: controller.briefingTourStopIndex) { _, _ in
+            guard controller.isBriefingTourExpanded,
+                  let stop = controller.activeBriefingTourStop else { return }
+            flyToBriefingTourStop(stop)
+        }
+        .onChange(of: isOwnshipAirborne) { _, airborne in
+            if airborne {
+                controller.isBriefingTourAutoPlaying = false
+                controller.isBriefingTourSpeechEnabled = false
+            }
+        }
+        .onChange(of: primaryMode) { _, mode in
+            if mode != .map {
+                controller.isBriefingTourAutoPlaying = false
+                controller.isBriefingTourSpeechEnabled = false
+            }
+        }
+        .sheet(isPresented: $isBriefingAssistantOpen) {
+            PadBriefingAssistantSheet(
+                controller: controller,
+                onFocusItemId: { itemId in
+                    if let item = controller.activeBriefing?.attentionItems.first(where: { $0.id == itemId }) {
+                        selectBriefingItem(item)
+                    } else if let stop = controller.activeBriefingTour?.stops.first(where: { $0.itemIds.contains(itemId) }) {
+                        flyToBriefingTourStop(stop)
+                    }
+                }
+            )
+            .presentationDetents([.medium, .large])
+            .pageSheetSizingIfAvailable()
+            .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $isFplSheetPresented) {
             PadFplAndGcsSheet(
@@ -981,8 +1080,8 @@ struct PadCockpitView: View {
         showBriefingOnMap(bundle)
     }
 
-    /// Announces a briefing that is already installed on the controller and flies to its first
-    /// located item (shared by the Brief button and Siri / Shortcuts).
+    /// Announces a briefing that is already installed on the controller and, on ground + Map mode,
+    /// smoothly 3D-flies to the first guided tour stop and opens the bottom tour strip.
     private func showBriefingOnMap(_ bundle: LeidosBriefingBundle) {
         let located = bundle.attentionItems.filter { $0.hasLocation }
         showQuickBanner("Briefing on map · \(bundle.attentionItems.count) items")
@@ -990,20 +1089,64 @@ struct PadCockpitView: View {
         // In SVS the briefing only updates the overlay; in flight the map keeps following ownship.
         guard controller.primaryBody == .earth,
               primaryMode == .map,
-              !isOwnshipAirborne,
-              let first = located.first,
+              !isOwnshipAirborne else {
+            return
+        }
+        if let firstStop = controller.activeBriefingTour?.stops.first {
+            isProfileExpanded = false
+            controller.isBriefingTourExpanded = true
+            flyToBriefingTourStop(firstStop)
+            return
+        }
+        guard let first = located.first,
               let lat = first.latitudeDeg,
               let lon = first.longitudeDeg else { return }
         followMode = .free
-        withAnimation(.easeInOut(duration: 0.35)) {
-            orbit = OrbitCameraState(
-                latitude: lat,
-                longitude: lon,
-                zoom: 8.5,
-                pitchDeg: 0.0,
-                bearingDeg: 0.0
-            )
+        mapFlyRequest = MapFlyRequest(
+            id: (mapFlyRequest?.id ?? 0) &+ 1,
+            latitude: lat,
+            longitude: lon,
+            zoom: 8.8,
+            duration: 1.0,
+            pitchDeg: 32.0,
+            bearingDeg: 0.0
+        )
+    }
+
+    /// Smoothly 3D-flies the map camera to `stop` (ground + `.map` mode) or rotates SVS gaze (`SVS`).
+    private func flyToBriefingTourStop(_ stop: BriefingTourStop) {
+        if primaryMode == .svs {
+            if let firstId = stop.itemIds.first,
+               let item = controller.activeBriefing?.attentionItems.first(where: { $0.id == firstId }) {
+                turnSvsView(toward: item)
+            }
+            return
         }
+        guard controller.primaryBody == .earth,
+              primaryMode == .map,
+              !isOwnshipAirborne,
+              let lat = stop.focusLatitudeDeg,
+              let lon = stop.focusLongitudeDeg else {
+            return
+        }
+        followMode = .free
+        let bearing = stop.preferredBearingDeg ?? 0.0
+        let (zoom, pitch): (Double, Double) = switch stop.cameraPreset {
+        case .runwayDetail: (14.5, 55.0)
+        case .corridor3D: (11.2, 48.0)
+        case .airspaceOverview:
+            (max(min(10.8 - log2(max(stop.focusRadiusNm ?? 4.0, 1.5)), 11.2), 7.8), 28.0)
+        case .weatherWide: (7.8, 0.0)
+        }
+        mapFlyRequest = MapFlyRequest(
+            id: (mapFlyRequest?.id ?? 0) &+ 1,
+            latitude: lat,
+            longitude: lon,
+            zoom: zoom,
+            duration: 1.0,
+            pitchDeg: pitch,
+            bearingDeg: bearing
+        )
     }
 
     /// Result-bar / panel model for the active briefing; nil when there is nothing to show.

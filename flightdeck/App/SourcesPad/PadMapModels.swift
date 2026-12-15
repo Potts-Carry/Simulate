@@ -590,11 +590,13 @@ struct NavigationBookmark: Identifiable {
     ]
 }
 
-/// Host → map request for a smooth camera flight (briefing panel selection).
+/// Host → map request for a smooth camera flight (briefing panel selection / guided tour).
 struct MapFlyRequest: Equatable {
     let id: UInt64
     let latitude: Double
     let longitude: Double
     let zoom: Double
     var duration: CFTimeInterval = 0.9
+    var pitchDeg: Double = 0.0
+    var bearingDeg: Double = 0.0
 }

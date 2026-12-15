@@ -2,6 +2,8 @@
 
 /// aerocred holder entry points: inspect a credential, prepare and finish a presentation.
 pub mod aerocred;
+/// Leidos NGB briefing parsing, anchoring, guided tour planning/validation, tool execution, and GeoJSON.
+pub mod briefing;
 /// Canonical layer config, Airmass weather, FlightStore, and map viewport C-ABI entry points.
 pub mod layers_airmass;
 /// Cycle-gated aeronautical navdata, picking, search, and vector sprite C-ABI entry points.
@@ -56,6 +58,12 @@ pub use planet::{
 pub use aerocred::{
     flightdeck_aerocred_finish_presentation, flightdeck_aerocred_inspect_credential,
     flightdeck_aerocred_prepare_presentation,
+};
+pub use briefing::{
+    flightdeck_briefing_airport_badges_json, flightdeck_briefing_build_geojson_json,
+    flightdeck_briefing_execute_tool_json, flightdeck_briefing_fallback_qa_json,
+    flightdeck_briefing_parse_ngb_json, flightdeck_briefing_plan_tour_bundle_json,
+    flightdeck_briefing_validate_tour_json,
 };
 pub use sensors::{
     flightdeck_session_cage_attitude_zero, flightdeck_session_ingest_device_gnss,

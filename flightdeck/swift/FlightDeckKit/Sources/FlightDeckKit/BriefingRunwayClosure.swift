@@ -137,7 +137,7 @@ public struct BriefingRunwayClosure: Equatable, Sendable {
 }
 
 /// A closure placed on the map.
-public struct BriefingRunwayClosureLine: Equatable, Sendable {
+public struct BriefingRunwayClosureLine: Codable, Equatable, Sendable {
     public let itemId: String
     public let lonA: Double
     public let latA: Double

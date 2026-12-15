@@ -1935,7 +1935,7 @@ enum EarthStyleBuilder {
                 "id": "briefing-selected-area",
                 "type": "line",
                 "source": sourceName,
-                "filter": ["all", isArea, ["==", ["get", "selected"], true]],
+                "filter": ["all", isArea, ["any", ["==", ["get", "selected"], true], ["==", ["get", "is_selected"], true]]],
                 "metadata": ["maplibre-rs:terrain-structure": "overlay"],
                 "layout": ["line-join": "round", "line-cap": "round"],
                 "paint": [
@@ -1948,10 +1948,10 @@ enum EarthStyleBuilder {
                 "id": "briefing-selected-point",
                 "type": "circle",
                 "source": sourceName,
-                "filter": ["all", ["==", ["geometry-type"], "Point"], ["==", ["get", "selected"], true]],
+                "filter": ["all", ["==", ["geometry-type"], "Point"], ["any", ["==", ["get", "selected"], true], ["==", ["get", "is_selected"], true]]],
                 "paint": [
                     "circle-radius": ["interpolate", ["linear"], ["zoom"], 5.0, 16.0, 11.0, 24.0],
-                    "circle-color": "rgba(0,255,255,0.18)",
+                    "circle-color": "rgba(0,255,255,0.22)",
                     "circle-stroke-width": 3.0,
                     "circle-stroke-color": AvionicsColorSystem.commanded.hex,
                     "circle-pitch-scale": "viewport",
