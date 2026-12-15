@@ -298,3 +298,26 @@ fn fin_digits_have_unpainted_gaps_on_both_sides() {
         assert_eq!(runs, 5, "five separate digits on the fin");
     }
 }
+
+#[test]
+fn flush_rivet_shoulders_catch_light_on_opposite_sides_of_the_head() {
+    let anchors = Anchors::measure(&crate::p38g_mesh_prims()).unwrap();
+    let seams = super::Seams::new(&anchors);
+    for side in [-1.0, 1.0] {
+        let x = side * 119.2 * M_PER_IN;
+        let (lead, trail) = anchors.wing_chord(x).unwrap();
+        let y = lead + 0.0013 * (lead - trail) - 5.5 * M_PER_IN;
+        let slope = |dx: f32, dy: f32, footprint: f32| {
+            let p = Vec3::new(x + (side * 0.4 + dx) * M_PER_IN, y + dy * M_PER_IN, 0.0);
+            seams
+                .relief(&anchors, "/P38g/Wing/UpperOlive", p, Vec3::Z, footprint)
+                .gradient
+        };
+        for sign in [-1.0, 1.0] {
+            assert!(slope(sign * 0.1, 0.0, 0.16).x * sign > 0.03);
+            assert!(slope(0.0, sign * 0.1, 0.16).y * sign > 0.03);
+        }
+        assert!(slope(0.0, 0.0, 0.16).length() < 1e-4);
+        assert!(slope(0.0, 0.1, 1.0).length() < 0.005);
+    }
+}

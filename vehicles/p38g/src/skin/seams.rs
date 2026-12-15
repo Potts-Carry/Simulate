@@ -38,10 +38,8 @@ pub(crate) struct Relief {
     pub(crate) seam: f32,
     /// Share of the texel a rivet head covers.
     pub(crate) rivet: f32,
-    /// Slope of the surface across the seam (inches per inch), and the unit
-    /// direction in the aircraft frame it rises toward.
-    pub(crate) slope: f32,
-    pub(crate) uphill: Vec3,
+    /// Gradient of the skin height in the tangent plane, in aircraft axes.
+    pub(crate) gradient: Vec3,
     /// Distance to the nearest seam, inches; wear concentrates near seams.
     pub(crate) distance_in: f32,
     /// Fresh paint over the whole panel, `0..1`: a panel taken off and
@@ -54,8 +52,7 @@ impl Relief {
     const NONE: Self = Self {
         seam: 0.0,
         rivet: 0.0,
-        slope: 0.0,
-        uphill: Vec3::ZERO,
+        gradient: Vec3::ZERO,
         distance_in: f32::INFINITY,
         touch_up: 0.0,
     };
@@ -214,21 +211,39 @@ fn shape(hit: Hit, u_axis: Vec3, v_axis: Vec3, n: Vec3, footprint_in: f32) -> Re
     };
     let away = u_axis * hit.away.x + v_axis * hit.away.y;
     let uphill = (away - n * n.dot(away)).normalize_or_zero();
-    let row = (d - RIVET_OFFSET_IN).abs();
+    let row = d - RIVET_OFFSET_IN;
     let phase = (hit.along_in / RIVET_PITCH_IN).fract() - 0.5;
-    let dot = Vec2::new(row, phase * RIVET_PITCH_IN).length();
+    let along = phase * RIVET_PITCH_IN;
+    let dot = Vec2::new(row, along).length();
     let rivet = 1.0
         - smooth(
             RIVET_RADIUS_IN - 0.5 * footprint_in,
             RIVET_RADIUS_IN + 0.5 * footprint_in,
             dot,
         );
+    let radial = hit.away * row + hit.along * along;
+    let pressed = dimple(radial, footprint_in);
+    let gradient = u_axis * pressed.x + v_axis * pressed.y;
     Relief {
         seam,
         rivet: rivet * (RIVET_RADIUS_IN / RIVET_RADIUS_IN.max(footprint_in * 0.5)),
-        slope,
-        uphill,
+        gradient: uphill * slope + gradient - n * n.dot(gradient),
         distance_in: d,
         touch_up: 0.0,
     }
+}
+
+/// A shallow depression around a flush head, with a level centre. The depth
+/// and shoulder are visual estimates. Broaden the shoulder for coarse texels
+/// and conserve displaced volume so distant rows lose their specular glints.
+fn dimple(radial: Vec2, footprint_in: f32) -> Vec2 {
+    const RADIUS_IN: f32 = 0.21;
+    const DEPTH_IN: f32 = 0.009;
+    let radius = RADIUS_IN.hypot(0.5 * footprint_in);
+    let r = radial.length() / radius;
+    if r >= 1.0 {
+        return Vec2::ZERO;
+    }
+    let depth = DEPTH_IN * (RADIUS_IN / radius).powi(2);
+    radial * (6.0 * depth * (1.0 - r) / radius.powi(2))
 }

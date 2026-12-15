@@ -162,13 +162,13 @@ impl P38Skin {
         };
         let worn = weathering::wear(&self.anchors, &exposure, albedo, roughness);
         // Dirt in the gaps and around the rivet heads; the gap holds shadow.
-        let dirt = 1.0 - 0.7 * relief.seam - 0.12 * relief.rivet;
+        let dirt = 1.0 - 0.7 * relief.seam - 0.27 * relief.rivet;
         SkinPaint {
             albedo: (worn.albedo * dirt).clamp(Vec3::ZERO, Vec3::ONE),
-            roughness: (worn.roughness + 0.15 * relief.seam).min(1.0),
+            roughness: (worn.roughness + 0.15 * relief.seam - 0.09 * relief.rivet).min(1.0),
             metallic: worn.metallic * (1.0 - relief.seam),
             occlusion: 1.0 - 0.6 * relief.seam - 0.2 * relief.rivet,
-            normal: (n - relief.uphill * relief.slope).normalize_or(n),
+            normal: (n - relief.gradient).normalize_or(n),
         }
     }
 }

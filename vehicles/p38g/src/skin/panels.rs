@@ -13,6 +13,8 @@ pub(crate) struct Hit {
     /// Distance along the break's polyline from its start, inches; rivets
     /// are spaced on it.
     pub(crate) along_in: f32,
+    /// Direction of increasing path length, independent of which side the point is on.
+    pub(crate) along: Vec2,
     /// Unit direction in the table's axes (scaled to inches) from the break
     /// toward the point.
     pub(crate) away: Vec2,
@@ -146,7 +148,8 @@ impl LineSet {
                     if best.is_none_or(|h| distance < h.distance_in) {
                         best = Some(Hit {
                             distance_in: distance,
-                            along_in: s.start + t * s.a.distance(s.b),
+                            along_in: s.start + t * ab.length(),
+                            along: ab.normalize_or_zero(),
                             away: (p - closest)
                                 .try_normalize()
                                 .unwrap_or(ab.perp().normalize_or_zero()),
