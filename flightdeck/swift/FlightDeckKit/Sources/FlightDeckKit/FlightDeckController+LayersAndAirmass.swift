@@ -90,6 +90,109 @@ extension FlightDeckController {
         return count
     }
 
+    /// Derives FAA AIM 7-1-7 flight category from raw METAR/SPECI text via Rust `airmass-core`.
+    /// Fails closed to `"UNKNOWN"` on indeterminate ceilings or missing visibility.
+    public nonisolated static func metarFlightCategory(from rawMetar: String) -> String {
+        let bytes = Array(rawMetar.utf8)
+        let buf = bytes.withUnsafeBufferPointer { bBuf in
+            flightdeck_metar_flight_category(bBuf.baseAddress, bytes.count)
+        }
+        defer { flightdeck_byte_buffer_free(buf) }
+        guard let ptr = buf.ptr, buf.len > 0 else { return "UNKNOWN" }
+        let out = String(bytes: UnsafeBufferPointer(start: ptr, count: buf.len), encoding: .utf8)
+            ?? "UNKNOWN"
+        return out.isEmpty ? "UNKNOWN" : out
+    }
+
+    /// Seeds Airmass with METARs and weather advisories extracted from a Leidos NGB briefing bundle.
+    @discardableResult
+    public func ingestLeidosBriefingWeather(_ bundle: LeidosBriefingBundle) -> Int32 {
+        guard celestialBody.isEarthWgs84 else { return 0 }
+        let metars: [[String: Any]] = bundle.attentionItems.compactMap { item in
+            guard item.category == .metar else { return nil }
+            let rawText = item.encodedText.isEmpty ? item.plainText : item.encodedText
+            var entry: [String: Any] = [
+                "station": item.code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
+                "rawText": rawText,
+            ]
+            if let lat = item.latitudeDeg, let lon = item.longitudeDeg {
+                entry["lat"] = lat
+                entry["lon"] = lon
+            }
+            if let fltCat = item.flightCategory {
+                entry["flightCategory"] = fltCat
+            }
+            if let obsDate = item.effective?.start {
+                entry["obsMs"] = Int64(obsDate.timeIntervalSince1970 * 1000.0)
+            }
+            return entry
+        }
+        let advisories: [[String: Any]] = bundle.attentionItems.compactMap { item in
+            guard item.category == .weatherAdvisory,
+                  let ring = item.geometry?.closedPolygonRingLonLat() else {
+                return nil
+            }
+            let titleUpper = (item.title + " " + item.code).uppercased()
+            let kind: String = if titleUpper.contains("CONVECTIVE") {
+                "convective_sigmet"
+            } else if titleUpper.contains("SIGMET") {
+                "sigmet"
+            } else if titleUpper.contains("AIRMET") {
+                "airmet"
+            } else if titleUpper.contains("CWA") {
+                "cwa"
+            } else {
+                "gairmet"
+            }
+            var entry: [String: Any] = [
+                "id": item.id,
+                "kind": kind,
+                "ringLonLat": ring,
+            ]
+            if let alt = item.altitude {
+                if let lower = alt.lowerFt { entry["lowerFt"] = lower }
+                if let upper = alt.upperFt { entry["upperFt"] = upper }
+                entry["datum"] = alt.datum.rawValue
+            }
+            if let start = item.effective?.start {
+                entry["startMs"] = Int64(start.timeIntervalSince1970 * 1000.0)
+            }
+            if let end = item.effective?.end {
+                entry["endMs"] = Int64(end.timeIntervalSince1970 * 1000.0)
+            }
+            return entry
+        }
+        guard !metars.isEmpty || !advisories.isEmpty,
+              let jsonData = try? JSONSerialization.data(withJSONObject: [
+                  "metars": metars,
+                  "advisories": advisories,
+              ]) else {
+            return 0
+        }
+        return ingestLeidosWeatherJsonData(jsonData)
+    }
+
+    /// Ingests preflight Leidos NGB weather JSON (`{"metars":[...],"advisories":[...]}`) into Airmass.
+    @discardableResult
+    public func ingestLeidosWeatherJsonData(
+        _ data: Data,
+        nowUtcS: Int64 = Int64(Date().timeIntervalSince1970)
+    ) -> Int32 {
+        guard !data.isEmpty, celestialBody.isEarthWgs84 else { return 0 }
+        let nowMs = UInt64(max(CACurrentMediaTime() * 1000.0, 0))
+        let count: Int32 = sessionHandle.withSession { session in
+            data.withUnsafeBytes { rawBuf in
+                let ptr = rawBuf.bindMemory(to: UInt8.self).baseAddress
+                return flightdeck_airmass_ingest_leidos_json(session, ptr, data.count, nowUtcS, nowMs)
+            }
+        } ?? -1
+        if count > 0 {
+            airmassSummary = readAirmassSummary()
+            airmassOverlayRevision &+= 1
+        }
+        return count
+    }
+
     /// Reads unified RFC 7946 GeoJSON from Rust `AirmassCoordinator`.
     public func airmassGeoJson() -> String {
         let data: Data? = sessionHandle.withSession { session in
@@ -102,6 +205,94 @@ extension FlightDeckController {
             return "{\"type\":\"FeatureCollection\",\"features\":[]}"
         }
         return text
+    }
+
+    /// Reads fail-closed `METAR`/`SPECI`/`PIREP` GeoJSON from Rust `AirmassCoordinator`.
+    public func airmassStationsGeoJson(
+        nowUtcS: Int64 = Int64(Date().timeIntervalSince1970)
+    ) -> String {
+        let data: Data? = sessionHandle.withSession { session in
+            let buf = flightdeck_airmass_stations_geojson(session, nowUtcS)
+            defer { flightdeck_byte_buffer_free(buf) }
+            guard let ptr = buf.ptr, buf.len > 0 else { return nil }
+            return Data(bytes: ptr, count: buf.len)
+        } ?? nil
+        guard let data, let text = String(data: data, encoding: .utf8) else {
+            return "{\"type\":\"FeatureCollection\",\"features\":[]}"
+        }
+        return text
+    }
+
+    /// Reads altitude-filtered `AIRMET`/`SIGMET`/`G-AIRMET`/`CWA` GeoJSON from Rust `AirmassCoordinator`.
+    public func airmassAdvisoriesGeoJson(
+        nowUtcS: Int64 = Int64(Date().timeIntervalSince1970),
+        zoom: Double = 6.0,
+        hasPinnedPlate: Bool = false,
+        allAltitudes: Bool = false,
+        airborneStage: Bool = false
+    ) -> String {
+        let data: Data? = sessionHandle.withSession { session in
+            let buf = flightdeck_airmass_advisories_geojson(
+                session,
+                nowUtcS,
+                zoom,
+                hasPinnedPlate,
+                allAltitudes,
+                airborneStage
+            )
+            defer { flightdeck_byte_buffer_free(buf) }
+            guard let ptr = buf.ptr, buf.len > 0 else { return nil }
+            return Data(bytes: ptr, count: buf.len)
+        } ?? nil
+        guard let data, let text = String(data: data, encoding: .utf8) else {
+            return "{\"type\":\"FeatureCollection\",\"features\":[]}"
+        }
+        return text
+    }
+
+    /// Polls AWC public JSON endpoints for current viewport METARs and active advisories into Airmass.
+    public func refreshInternetWeather(
+        minLat: Double,
+        minLon: Double,
+        maxLat: Double,
+        maxLon: Double
+    ) async {
+        guard celestialBody.isEarthWgs84 else { return }
+        let lat0 = min(max(min(minLat, maxLat), -85.0), 85.0)
+        let lat1 = min(max(max(minLat, maxLat), -85.0), 85.0)
+        let lon0 = min(max(min(minLon, maxLon), -180.0), 180.0)
+        let lon1 = min(max(max(minLon, maxLon), -180.0), 180.0)
+        let metarUrl = "https://aviationweather.gov/api/data/metar?bbox=\(lat0),\(lon0),\(lat1),\(lon1)&format=json"
+        let sigmetUrl = "https://aviationweather.gov/api/data/airsigmet?format=json"
+        let gairmetUrl = "https://aviationweather.gov/api/data/gairmet?format=json"
+
+        async let metarData = fetchAwcPayload(urlString: metarUrl)
+        async let sigmetData = fetchAwcPayload(urlString: sigmetUrl)
+        async let airmetData = fetchAwcPayload(urlString: gairmetUrl)
+
+        if let data = await metarData {
+            _ = ingestAwcWeatherJson(kind: "metar", data: data)
+        }
+        if let data = await sigmetData {
+            _ = ingestAwcWeatherJson(kind: "sigmet", data: data)
+        }
+        if let data = await airmetData {
+            _ = ingestAwcWeatherJson(kind: "airmet", data: data)
+        }
+    }
+
+    private func fetchAwcPayload(urlString: String) async -> Data? {
+        guard let url = URL(string: urlString) else { return nil }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 6.0
+        req.setValue("SokolyEFB/1.0", forHTTPHeaderField: "User-Agent")
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse,
+              http.statusCode == 200,
+              !data.isEmpty else {
+            return nil
+        }
+        return data
     }
 
     /// Reads `AirmassSummaryModel` directly from Rust `flightdeck_airmass_summary_json`.

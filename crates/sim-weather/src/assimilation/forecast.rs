@@ -45,9 +45,11 @@ pub fn assimilate_tafs(
     let agl = (pos.height_m - taf.elev).max(0.0);
     let w_v = libm::exp(-(agl / 1_400.0).powi(2));
     let weight = (w_h * w_v).clamp(0.0, 0.85);
-    let wind_ned_m_s = fcst
-        .wspd
-        .map(|spd| wind_ned_from_dir_kt(f64::from(fcst.wdir.unwrap_or(0)), f64::from(spd)));
+    let wind_ned_m_s = fcst.wspd.and_then(|spd| {
+        fcst.wdir
+            .or((spd == 0).then_some(0))
+            .map(|dir| wind_ned_from_dir_kt(f64::from(dir), f64::from(spd)))
+    });
     let gust_m_s = match (fcst.wgst, fcst.wspd) {
         (Some(g), Some(s)) => f64::from(g.saturating_sub(s)) * 0.514_444_444 * weight,
         _ => 0.0,

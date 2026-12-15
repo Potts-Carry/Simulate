@@ -228,6 +228,7 @@ extension FlightDeckController {
             briefingOverlayVisible = true
             briefingOverlayRevision &+= 1
             bindBriefingToActiveFlight(briefingId: bundle.id.uuidString.lowercased())
+            _ = ingestLeidosBriefingWeather(bundle)
             startBriefingPdf(plan: plan, bundleId: bundle.id, client: client, authorizer: authorizer)
             return bundle
         } catch let err as BriefingClientError {

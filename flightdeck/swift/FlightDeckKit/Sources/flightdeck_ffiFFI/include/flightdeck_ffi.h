@@ -437,6 +437,36 @@ FlightDeckByteBuffer flightdeck_aero_symbol_layers_for_preset_json(
     const uint8_t *overrides_utf8,
     size_t overrides_len
 );
+FlightDeckByteBuffer flightdeck_metar_flight_category(
+    const uint8_t *metar_utf8,
+    size_t metar_len
+);
+int32_t flightdeck_airmass_ingest_leidos_json(
+    FlightDeckSession *session,
+    const uint8_t *json_utf8,
+    size_t json_len,
+    int64_t now_utc_s,
+    uint64_t now_ms
+);
+FlightDeckByteBuffer flightdeck_airmass_stations_geojson(
+    const FlightDeckSession *session,
+    int64_t now_utc_s
+);
+FlightDeckByteBuffer flightdeck_airmass_advisories_geojson(
+    const FlightDeckSession *session,
+    int64_t now_utc_s,
+    double zoom,
+    bool has_pinned_plate,
+    bool all_altitudes,
+    bool airborne_stage
+);
+void flightdeck_session_ingest_gdl90_at(
+    FlightDeckSession *session,
+    const uint8_t *bytes,
+    size_t len,
+    int64_t now_utc_s,
+    uint64_t now_ms
+);
 
 #ifdef __cplusplus
 }

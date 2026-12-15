@@ -787,6 +787,7 @@ extension FlightDeckController {
             )
             if airmassSummary != next.airmassSummary {
                 airmassSummary = next.airmassSummary
+                airmassOverlayRevision &+= 1
             }
         }
         if next != panelStatus {

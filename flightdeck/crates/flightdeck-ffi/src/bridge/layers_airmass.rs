@@ -296,3 +296,108 @@ pub unsafe extern "C" fn flightdeck_aero_symbol_layers_for_preset_json(
     let json = serde_json::to_string(&layers).unwrap_or_else(|_| "[]".to_owned());
     FlightDeckByteBuffer::from_vec(json.into_bytes())
 }
+
+/// Derives FAA AIM 7-1-7 flight category from raw METAR/SPECI text, failing closed to `"UNKNOWN"`.
+///
+/// # Safety
+///
+/// `metar_utf8` must reference `metar_len` readable bytes when `metar_len > 0`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_metar_flight_category(
+    metar_utf8: *const u8,
+    metar_len: usize,
+) -> FlightDeckByteBuffer {
+    let text = unsafe { read_utf8_arg(metar_utf8, metar_len) }.unwrap_or("");
+    let label = FlightDeckSession::metar_flight_category_label(text);
+    FlightDeckByteBuffer::from_vec(label.as_bytes().to_vec())
+}
+
+/// Ingests preflight Leidos NGB weather JSON (`{"metars":[...],"advisories":[...]}`) into Airmass.
+///
+/// # Safety
+///
+/// `session` must be valid; `json_utf8` must reference `json_len` readable bytes when `json_len > 0`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_airmass_ingest_leidos_json(
+    session: *mut FlightDeckSession,
+    json_utf8: *const u8,
+    json_len: usize,
+    now_utc_s: i64,
+    now_ms: u64,
+) -> i32 {
+    let Some(sess) = (unsafe { session.as_mut() }) else {
+        return -1;
+    };
+    let Some(json_str) = (unsafe { read_utf8_arg(json_utf8, json_len) }) else {
+        return 0;
+    };
+    let count = sess.ingest_leidos_weather_json(json_str, now_utc_s, now_ms);
+    i32::try_from(count).unwrap_or(i32::MAX)
+}
+
+/// Returns active Airmass station weather (`METAR` / `SPECI` / `PIREP`) as fail-closed MapLibre GeoJSON.
+///
+/// # Safety
+///
+/// `session` must be `NULL` or a valid [`FlightDeckSession`] pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_airmass_stations_geojson(
+    session: *const FlightDeckSession,
+    now_utc_s: i64,
+) -> FlightDeckByteBuffer {
+    let Some(sess) = (unsafe { session.as_ref() }) else {
+        return FlightDeckByteBuffer::empty();
+    };
+    FlightDeckByteBuffer::from_vec(sess.airmass_stations_geojson(now_utc_s).into_bytes())
+}
+
+/// Returns active Airmass advisories (`AIRMET`/`SIGMET`/`G-AIRMET`/`CWA`) as altitude-aware GeoJSON.
+///
+/// # Safety
+///
+/// `session` must be `NULL` or a valid [`FlightDeckSession`] pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_airmass_advisories_geojson(
+    session: *const FlightDeckSession,
+    now_utc_s: i64,
+    zoom: f64,
+    has_pinned_plate: bool,
+    all_altitudes: bool,
+    airborne_stage: bool,
+) -> FlightDeckByteBuffer {
+    let Some(sess) = (unsafe { session.as_ref() }) else {
+        return FlightDeckByteBuffer::empty();
+    };
+    let json = sess.airmass_advisories_geojson(
+        now_utc_s,
+        zoom,
+        has_pinned_plate,
+        all_altitudes,
+        airborne_stage,
+    );
+    FlightDeckByteBuffer::from_vec(json.into_bytes())
+}
+
+/// Ingests raw GDL-90 bytes (`:4000`) with explicit civil UTC seconds for `0x07` FIS-B timestamps.
+///
+/// # Safety
+///
+/// `session` must be valid; `bytes` must reference `len` readable bytes when `len > 0`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_session_ingest_gdl90_at(
+    session: *mut FlightDeckSession,
+    bytes: *const u8,
+    len: usize,
+    now_utc_s: i64,
+    now_ms: u64,
+) {
+    let Some(sess) = (unsafe { session.as_mut() }) else {
+        return;
+    };
+    if bytes.is_null() || len == 0 {
+        return;
+    }
+    // SAFETY: Caller guarantees `bytes` points to `len` readable bytes for this call.
+    let slice = unsafe { slice::from_raw_parts(bytes, len) };
+    sess.ingest_gdl90_bytes_at(slice, now_utc_s, now_ms);
+}

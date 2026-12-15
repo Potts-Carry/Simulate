@@ -545,7 +545,7 @@ private struct PadLayersPanelCard: View {
 
     private var weatherAirmassRow: some View {
         let src = controller.airmassSummary.primarySource
-        let isLive = src == "AWC" || src == "Briefing"
+        let isLive = src == "FIS-B" || src == "AWC" || src == "Briefing"
         return HStack(spacing: 8) {
             Button {
                 withAnimation(.easeInOut(duration: 0.18)) {
@@ -796,13 +796,15 @@ private struct PadLayersPanelCard: View {
     }
 
     private var weatherSubmenu: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Unified Airmass store (`\(controller.airmassSummary.primarySource)` · \(controller.airmassSummary.productCount) products):")
+        let src = controller.airmassSummary.primarySource
+        let liveBadge = (src == "FIS-B" || src == "Briefing") ? src : "AWC"
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Unified Airmass store (`\(src)` · \(controller.airmassSummary.productCount) products):")
                 .font(.caption2)
                 .foregroundStyle(PadTheme.label)
             badgeToggleRow(title: "NEXRAD Composite Radar", detail: "Regional reflectivity mosaic", badge: "Planned", tint: PadTheme.caution, isOn: $layers.nexradRadarStub)
-            badgeToggleRow(title: "Flight Categories (METAR / TAF)", detail: "Station VFR/MVFR/IFR/LIFR rings", badge: controller.airmassSummary.stationReportCount > 0 ? "AWC" : "Planned", tint: controller.airmassSummary.stationReportCount > 0 ? PadTheme.active : PadTheme.caution, isOn: $layers.flightCategoryMetarStub)
-            badgeToggleRow(title: "AIRMET / SIGMET Advisories", detail: "Active icing, turbulence & convective areas", badge: controller.airmassSummary.advisoryCount > 0 ? "AWC" : "Planned", tint: controller.airmassSummary.advisoryCount > 0 ? PadTheme.active : PadTheme.caution, isOn: $layers.airmetSigmetStub)
+            badgeToggleRow(title: "Flight Categories (METAR / TAF)", detail: "Station VFR/MVFR/IFR/LIFR rings", badge: controller.airmassSummary.stationReportCount > 0 ? liveBadge : "Planned", tint: controller.airmassSummary.stationReportCount > 0 ? PadTheme.active : PadTheme.caution, isOn: $layers.flightCategoryMetarStub)
+            badgeToggleRow(title: "AIRMET / SIGMET Advisories", detail: "Active icing, turbulence & convective areas", badge: controller.airmassSummary.advisoryCount > 0 ? liveBadge : "Planned", tint: controller.airmassSummary.advisoryCount > 0 ? PadTheme.active : PadTheme.caution, isOn: $layers.airmetSigmetStub)
             badgeToggleRow(title: "IR Satellite Clouds", detail: "GOES cloud-top overlay", badge: "Planned", tint: PadTheme.caution, isOn: $layers.irCloudsStub)
             badgeToggleRow(title: "Winds & Temps Aloft", detail: "Wind barbs at cruise altitude", badge: "Planned", tint: PadTheme.caution, isOn: $layers.windsAloftStub)
         }

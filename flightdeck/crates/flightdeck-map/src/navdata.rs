@@ -273,6 +273,38 @@ impl NavdataStore {
         build_search_results_json(&results)
     }
 
+    /// Resolves `(lat_deg, lon_deg)` for a METAR/TAF/PIREP station identifier from loaded NASR
+    /// records or the built-in airport database.
+    #[must_use]
+    pub fn station_position(&self, raw_ident: &str) -> Option<(f64, f64)> {
+        let code = raw_ident.trim().to_ascii_uppercase();
+        if code.is_empty() {
+            return None;
+        }
+        if let Some(index) = &self.index {
+            for candidate in [code.as_str(), code.strip_prefix('K').unwrap_or("")] {
+                if candidate.is_empty() {
+                    continue;
+                }
+                if let Some(rec) = index.search_prefix(candidate, 16).into_iter().find(|r| {
+                    r.ident.eq_ignore_ascii_case(candidate)
+                        && matches!(
+                            r.kind,
+                            NavPointKind::Airport
+                                | NavPointKind::SeaplaneBase
+                                | NavPointKind::Heliport
+                        )
+                }) {
+                    return Some((rec.lat_deg, rec.lon_deg));
+                }
+            }
+        }
+        let db = flightbag_airports::builtin();
+        db.by_code(&code)
+            .or_else(|| (code.len() == 3).then(|| format!("K{code}")).as_deref().and_then(|k| db.by_code(k)))
+            .map(|(_, apt)| (apt.lat_deg, apt.lon_deg))
+    }
+
     fn effective_utc(&self, caller_now_utc_s: f64) -> f64 {
         if let Some(override_s) = self.clock_override_utc_s {
             return override_s;

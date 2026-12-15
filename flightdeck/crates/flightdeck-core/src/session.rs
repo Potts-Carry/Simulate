@@ -18,6 +18,7 @@ use crate::layers::LayerConfiguration;
 use flightdeck_link::airmass::AirmassCoordinator;
 use flightdeck_link::connext::{ConnextEvent, ConnextIngestor, apply_connext_event};
 use flightdeck_link::error::FlightDeckError;
+use flightdeck_link::fisb::FisBUplinkDecoder;
 use flightdeck_link::gdl90::Gdl90Decoder;
 use flightdeck_link::planet::{PlanetaryReference, SkyEvaluator, SkySnapshot};
 use flightdeck_link::telemetry::{ActiveRoute, OwnshipIdentity, OwnshipState};
@@ -132,6 +133,7 @@ pub struct FlightDeckSession {
     kml_player: Option<KmlReplayPlayer>,
     kml_raw_bytes: Option<Vec<u8>>,
     gdl90: Gdl90Decoder,
+    fisb: FisBUplinkDecoder,
     external_sim_name: Option<String>,
     external_sim_packets: u64,
     traffic: TrafficCoordinator,
@@ -180,6 +182,7 @@ impl FlightDeckSession {
             kml_player: None,
             kml_raw_bytes: None,
             gdl90: Gdl90Decoder::new(),
+            fisb: FisBUplinkDecoder::new(),
             external_sim_name: None,
             external_sim_packets: 0,
             traffic: TrafficCoordinator::new()?,
