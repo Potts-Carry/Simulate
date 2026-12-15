@@ -48,7 +48,12 @@ pub(crate) fn cockpit_interior_prims() -> Vec<P38MeshPrim> {
 
 /// Half-width available inside the skin at station `y` and height `z`.
 fn inner_half_width(y: f32, z: f32) -> f32 {
-    (gondola_half_width_at(y, z) - SKIN_GAP_M).max(0.02)
+    // The sheet lining is recessed into the cockpit beneath the aft
+    // half of each guide. The edge of the pane passes inboard of the
+    // maximum beam as the glass rolls into the pocket.
+    let taper = ((0.102 - y) / 0.224).clamp(0., 1.) * ((y + 0.395) / 0.113).clamp(0., 1.);
+    let depth = ((0.317 - z) / 0.043).clamp(0., 1.) * ((z + 0.14) / 0.1).clamp(0., 1.);
+    (gondola_half_width_at(y, z) - SKIN_GAP_M - 0.014 * taper * depth).max(0.02)
 }
 
 /// Floor height at station `y`: two levels joined by a ramp over the nose-wheel well.

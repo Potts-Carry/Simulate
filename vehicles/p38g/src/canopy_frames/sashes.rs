@@ -65,7 +65,8 @@ fn cap(metal: &mut MeshBuilder, paint: &mut MeshBuilder, side: f32) {
 fn stencil(lettering: &mut MeshBuilder, side: f32) {
     let stroke = |mesh: &mut MeshBuilder, centre: f32, pair: &[[f32; 2]]| {
         let &[a, b] = pair else { return };
-        let pos = |[x, z]: [f32; 2]| edge(centre + side * x * 0.011, side, 0.50 - 0.30 * z, 0.0028);
+        let pos =
+            |[x, z]: [f32; 2]| edge(centre + side * x * 0.011, side, 0.48 - 0.286 * z, 0.0028);
         let start = pos(a);
         let end = pos(b);
         let line = (end - start).normalize_or(Vec3::Z);
@@ -99,13 +100,22 @@ fn stencil(lettering: &mut MeshBuilder, side: f32) {
             &[[-1., -1.], [-1., 1.], [1., 1.], [1., 0.], [-1., 0.]],
         ),
     ];
+    // The front end of STEP is closer to the post in the port
+    // photograph. Work in station coordinates for each word.
+    let station = |y: f32| {
+        if y < 0. {
+            y * side - 0.004
+        } else {
+            (y - 0.033) * side * 1.12 - 0.022 + 0.028 * side
+        }
+    };
     for (y, path) in lines {
         for pair in path.windows(2) {
-            stroke(lettering, y * side, pair);
+            stroke(lettering, station(y), pair);
         }
     }
-    stroke(lettering, 0.072 * side, &[[0., 1.], [0., -1.]]);
-    stroke(lettering, 0.111 * side, &[[-1., 0.], [0.77, 0.]]);
+    stroke(lettering, station(0.072), &[[0., 1.], [0., -1.]]);
+    stroke(lettering, station(0.111), &[[-1., 0.], [0.77, 0.]]);
 }
 
 fn sill_stations() -> impl Iterator<Item = f32> {
@@ -162,9 +172,9 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
         cap(&mut metal, &mut paint, side);
         stencil(&mut letters, side);
         for (suffix, material, mesh) in [
-            ("Cap", mat([0.038, 0.046, 0.032], 0.32, 0.53), paint),
+            ("Cap", mat([0.023, 0.024, 0.020], 0.32, 0.46), paint),
             ("Bead", mat([0.30, 0.29, 0.25], 0.71, 0.31), metal),
-            ("Stencil", mat([0.69, 0.65, 0.50], 0., 0.69), letters),
+            ("Stencil", mat([0.55, 0.51, 0.39], 0., 0.69), letters),
         ] {
             let mut band = fixed(
                 &format!("/P38g/Canopy/Sash{name}/{suffix}"),

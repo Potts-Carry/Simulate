@@ -98,13 +98,15 @@ pub fn p38g_placards() -> Vec<P38Placard> {
         // Z-4972, above the vertical bank of four toggles.
         on_wall("Lights", "LITE", banks::LIGHTS_LEGEND, [0.015, 0.0065]),
         on_wall("PortLights", "LITE", banks::PORT_LEGEND, [0.016, 0.0065]),
-        on_wall(
-            "SurfaceControlLock",
-            "SURFACE CONTROL LOCK",
-            banks::LOCK - Vec3::X * 0.0122,
-            [0.094, 0.0058],
-        ),
+        P38Placard {
+            name: "SurfaceControlLock",
+            text: "SURFACE CONTROL LOCK",
+            centre_m: (banks::LOCK - Vec3::X * 0.0122).to_array(),
+            right_m: (-banks::BAR * 0.094).to_array(),
+            up_m: (Vec3::X.cross(banks::BAR) * 0.0058).to_array(),
+        },
     ];
+    crate::cockpit_interior::sidewalls::radio::legends(&mut plates);
     panel(&mut plates);
     plates
 }

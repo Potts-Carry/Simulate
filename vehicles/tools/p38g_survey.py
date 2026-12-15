@@ -314,8 +314,10 @@ def solve(source, heads, dials, framing):
               "wing_ties_px": dict(zip(source["wing_ties"], epipolar(cams, sizes, ties))),
               "aft_left_px": aft[0].residual(cams[0], sizes[0]),
               "aft_right_border_px": aft[1].residual(cams[1], sizes[1])}
-    for name in ["frame_ties", "frame_checks"]:
-        points, errors = triangulate(cams, sizes, np.array(list(source[name].values())))
+    # Calibrate first. Reconstruct the equipment in the frozen cameras.
+    # The tie residuals contributed to the fit. Checks never do.
+    for name, n in (("wing_ties", 2), ("wing_checks", 2), ("frame_ties", 3), ("frame_checks", 3)):
+        points, errors = triangulate(cams[:n], sizes[:n], np.array(list(source[name].values())))
         output[name] = {key: {"metres": p, "offsets_px": e}
                         for key, p, e in zip(source[name], points, errors)}
     for i, (k, c) in enumerate(zip(VIEWS, cams)):

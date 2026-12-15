@@ -83,10 +83,12 @@ fn rail(s: GondolaSection) -> Vec2 {
     const OFFSETS: [(f32, f32, f32); 7] = [
         (FRONT, 12.68, 8.50),
         (130., RAIL_X, CROWN),
-        (135., RAIL_X, CROWN),
-        (140., 11.96, 8.77),
-        (145., 11.81, 8.64),
-        (150., 11.55, 8.39),
+        // Interpolate to the rear bow through the taper of the two
+        // partly lowered sash beads in the Lockheed wing views.
+        (135., 12.05, 8.95),
+        (140., 11.73, 8.74),
+        (145., 11.38, 8.46),
+        (150., 11.30, 8.36),
         (AFT, 11.20, 8.20),
     ];
     let span = s.canopy_half_in;

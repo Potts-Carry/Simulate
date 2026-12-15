@@ -3,7 +3,7 @@
 //! wing view shows the order, spacing and height of the buttons from above.
 //! The boxes share neither a face nor a switch shaft.
 
-use super::{Liners, wall};
+use super::{Liners, radio, wall};
 use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, fair_curve, fixed, mat};
 use crate::stations::PANEL_BLACK;
 use glam::Vec3;
@@ -11,25 +11,30 @@ use glam::Vec3;
 const X: Vec3 = Vec3::X;
 const Y: Vec3 = Vec3::Y;
 const Z: Vec3 = Vec3::Z;
-const BOX: Vec3 = Vec3::new(0.325, 0.320, 0.181);
-const LIGHTS: Vec3 = Vec3::new(0.332, 0.199, 0.175);
-const PORT: Vec3 = Vec3::new(-0.329, 0.195, 0.157);
-pub(crate) const LOCK: Vec3 = Vec3::new(0.378, 0.162, 0.308);
-pub(crate) const LIGHTS_LEGEND: Vec3 = Vec3::new(0.3314, 0.180, 0.231);
-pub(crate) const PORT_LEGEND: Vec3 = Vec3::new(-0.3284, 0.173, 0.204);
+const LIGHTS: Vec3 = Vec3::new(0.317, 0.172, 0.226);
+const PORT: Vec3 = Vec3::new(-0.319, 0.178, 0.209);
+pub(crate) const LOCK: Vec3 = Vec3::new(0.378, 0.155, 0.335);
+pub(crate) const BAR: Vec3 = Vec3::new(0., 0.98801, -0.15438);
+pub(crate) const LIGHTS_LEGEND: Vec3 = Vec3::new(0.3164, 0.155, 0.275);
+pub(crate) const PORT_LEGEND: Vec3 = Vec3::new(-0.3184, 0.157, 0.256);
 
 pub(super) fn populate(p: &mut Liners) -> Vec<P38MeshPrim> {
     let mut radio = MeshBuilder::new();
+    let mut keys = MeshBuilder::new();
     let mut ivory = MeshBuilder::new();
     let mut housings = MeshBuilder::new();
-    radio_case(p, &mut radio);
-    buttons(p, &mut radio, &mut ivory);
+    radio::populate(p, &mut radio, &mut keys);
     lighting(p, &mut housings, &mut ivory);
     stowage(p);
     connections(p);
     [
         ("RadioRemote", PANEL_BLACK, radio),
-        ("IvoryKeys", mat([0.57, 0.505, 0.39], 0., 0.35), ivory),
+        ("RadioKeys", mat([0.295, 0.014, 0.022], 0.025, 0.245), keys),
+        (
+            "LightingButton",
+            mat([0.395, 0.341, 0.25], 0.02, 0.27),
+            ivory,
+        ),
         (
             "LightingCases",
             mat([0.236, 0.239, 0.181], 0.24, 0.41),
@@ -48,127 +53,6 @@ pub(super) fn populate(p: &mut Liners) -> Vec<P38MeshPrim> {
     .collect()
 }
 
-fn radio_case(p: &mut Liners, black: &mut MeshBuilder) {
-    let c = BOX;
-    black.casting(c + X * 0.029, Y * 0.071, Z * 0.045, X * 0.029, 0.0045);
-    black.casting(c + X * 0.052, Y * 0.073, Z * 0.047, X * 0.0025, 0.003);
-    for s in [-1., 1.] {
-        let seam = c + Y * 0.070 * s;
-        black.casting(seam + X * 0.022, Z * 0.045, X * 0.023, Y * 0.002, 0.003);
-        let foot = c + Y * 0.053 * s;
-        let end = wall(1., foot.y, foot.z, 0.005);
-        p.skin.casting(
-            end.lerp(foot + X * 0.054, 0.5),
-            Y * 0.010,
-            Z * 0.042,
-            X * ((end.x - foot.x - 0.054) / 2.),
-            0.004,
-        );
-        for t in [-1., 1.] {
-            p.metal
-                .screw(c + Y * 0.063 * s + Z * 0.037 * t, -X, 0.0029, t * 0.63 + s);
-        }
-    }
-    for (dz, ht) in [(0.016, 0.0135), (-0.014, 0.012)] {
-        let a = c + Z * dz;
-        p.metal.casting(a, Y * 0.034, Z * ht, X * 0.0009, 0.0015);
-        if dz < 0. {
-            black.casting(
-                a - X * 0.001,
-                Y * 0.032,
-                Z * (ht - 0.0015),
-                X * 0.0004,
-                0.001,
-            );
-        }
-        for sign in [-1., 1.] {
-            p.metal
-                .screw(a - X * 0.0014 + Y * sign * 0.029, -X, 0.0016, sign * 1.19);
-        }
-    }
-    let plug = c + Vec3::new(0.03, -0.022, -0.045);
-    p.metal.tube(plug, plug - Z * 0.006, 0.021, 0.020, 8);
-    p.metal.fluted(plug - Z * 0.006, -Z, 0.016, 0.013, 22);
-    p.fittings
-        .tube(plug - Z * 0.019, plug - Z * 0.028, 0.014, 0.007, 20);
-    p.loom.conduit(
-        &fair_curve(
-            &[
-                plug - Z * 0.024,
-                plug - Z * 0.043,
-                Vec3::new(0.377, 0.294, 0.063),
-                Vec3::new(0.40, 0.221, 0.044),
-                wall(1., 0.072, 0.058, 0.035),
-            ],
-            5,
-        ),
-        0.0053,
-        12,
-    );
-}
-
-fn buttons(p: &mut Liners, black: &mut MeshBuilder, ivory: &mut MeshBuilder) {
-    let cover = BOX + Vec3::new(0.030, 0., 0.045);
-    black.casting(cover, X * 0.031, Y * 0.074, Z * 0.0021, 0.003);
-    for k in 0..5 {
-        let a = Vec3::new(0.342, 0.376 - k as f32 * 0.0197, 0.228);
-        p.metal.tube(a, a + Z * 0.0015, 0.0076, 0.0076, 24);
-        black.tube(a + Z * 0.0015, a + Z * 0.003, 0.0068, 0.0065, 24);
-        let length = if k == 0 { 0.009 } else { 0.0135 };
-        ivory.revolve(
-            a,
-            Z,
-            &[
-                [0.002, 0.0056],
-                [length - 0.0012, 0.0056],
-                [length, 0.0050],
-                [length + 0.0005, 0.0039],
-                [length + 0.0005, 0.],
-            ],
-            22,
-        );
-        let socket = a + X * 0.022;
-        p.metal.screw(socket, Z, 0.0023, k as f32 * 0.49);
-        black.tube(
-            socket + Y * 0.007,
-            socket + Y * 0.007 + Z * 0.0013,
-            0.0032,
-            0.0032,
-            14,
-        );
-    }
-    for s in [-1., 1.] {
-        let pin = cover + Vec3::new(0., s * 0.067, 0.002);
-        p.metal.screw(pin, Z, 0.0032, 1.82 * s);
-    }
-    let base = Vec3::new(0.345, 0.261, 0.228);
-    let dir = Vec3::new(0.32, -0.20, 0.926).normalize();
-    p.metal.tube(base, base + Z * 0.004, 0.010, 0.010, 6);
-    p.metal.revolve(
-        base,
-        dir,
-        &[
-            [0.002, 0.006],
-            [0.007, 0.006],
-            [0.010, 0.004],
-            [0.031, 0.004],
-        ],
-        20,
-    );
-    p.fittings.revolve(
-        base,
-        dir,
-        &[
-            [0.009, 0.004],
-            [0.011, 0.0052],
-            [0.031, 0.0052],
-            [0.034, 0.005],
-            [0.035, 0.],
-        ],
-        24,
-    );
-}
-
 fn dimmer(p: &mut Liners, base: Vec3, n: Vec3) {
     p.metal.tube(base, base + n * 0.003, 0.015, 0.015, 8);
     p.enamel.revolve(
@@ -184,23 +68,23 @@ fn dimmer(p: &mut Liners, base: Vec3, n: Vec3) {
         ],
         32,
     );
-    p.fittings.fluted(base + n * 0.016, n, 0.015, 0.018, 35);
+    p.fittings.fluted(base + n * 0.016, n, 0.015, 0.011, 35);
     p.metal.revolve(
         base,
         n,
         &[
-            [0.031, 0.014],
-            [0.034, 0.014],
-            [0.036, 0.012],
-            [0.036, 0.010],
-            [0.037, 0.010],
-            [0.039, 0.008],
-            [0.039, 0.],
+            [0.025, 0.014],
+            [0.027, 0.014],
+            [0.029, 0.012],
+            [0.029, 0.010],
+            [0.030, 0.010],
+            [0.032, 0.008],
+            [0.032, 0.],
         ],
         36,
     );
     p.fittings
-        .tube(base + n * 0.038, base + n * 0.040, 0.008, 0.007, 32);
+        .tube(base + n * 0.031, base + n * 0.033, 0.008, 0.007, 32);
 }
 
 fn lighting(p: &mut Liners, cases: &mut MeshBuilder, ivory: &mut MeshBuilder) {
@@ -232,7 +116,7 @@ fn lighting(p: &mut Liners, cases: &mut MeshBuilder, ivory: &mut MeshBuilder) {
                 0.004,
             );
         }
-        dimmer(p, face + Vec3::new(0., 0.019, 0.039), n);
+        dimmer(p, face + Vec3::new(0., 0.021, 0.042), n);
     }
     let port = PORT - X * 0.043 - Y * 0.043;
     p.enamel
@@ -247,7 +131,7 @@ fn lighting(p: &mut Liners, cases: &mut MeshBuilder, ivory: &mut MeshBuilder) {
             );
         }
     }
-    let cap = LIGHTS + Vec3::new(0.021, -0.019, 0.071);
+    let cap = LIGHTS + Vec3::new(0.018, -0.012, 0.071);
     p.metal.tube(cap, cap + Z * 0.003, 0.009, 0.009, 18);
     ivory.revolve(
         cap,
@@ -256,8 +140,8 @@ fn lighting(p: &mut Liners, cases: &mut MeshBuilder, ivory: &mut MeshBuilder) {
         20,
     );
     for i in 0..4 {
-        let base = LIGHTS + Vec3::new(-0.001, 0., 0.012 - i as f32 * 0.020);
-        p.metal.toggle(base, -X, -Z * 0.10, 0.91);
+        let base = LIGHTS + Vec3::new(-0.001, -0.004, 0.012 - i as f32 * 0.020);
+        p.metal.toggle(base, -X, -Z * 0.17, 1.06);
     }
 }
 
@@ -265,7 +149,7 @@ fn stowage(p: &mut Liners) {
     let c = LOCK;
     p.loom.revolve(
         c,
-        Y,
+        BAR,
         &[
             [-0.312, 0.],
             [-0.312, 0.011],
@@ -277,12 +161,23 @@ fn stowage(p: &mut Liners) {
         ],
         26,
     );
-    p.metal.tube(c + Y * 0.219, c + Y * 0.244, 0.007, 0.007, 16);
-    p.metal.screw(c + Y * 0.244, Y, 0.005, 0.4);
-    for y in [-0.093, 0.34] {
-        let anchor = wall(1., y, c.z, 0.014);
-        let a = Vec3::new(c.x, y, c.z);
-        let length = anchor.x - c.x;
+    p.metal
+        .tube(c + BAR * 0.219, c + BAR * 0.244, 0.007, 0.007, 16);
+    p.metal.screw(c + BAR * 0.244, BAR, 0.005, 0.4);
+    for station in [-0.25, 0.199] {
+        let a = c + BAR * station;
+        let anchor = wall(1., a.y, a.z.min(0.30), 0.014);
+        // Turn the bracket down at the sill instead of crossing the
+        // slot travelled by the glazed sash.
+        let length = 0.028;
+        let elbow = a + X * length;
+        p.skin.casting(
+            (elbow + anchor) * 0.5,
+            Y * 0.013,
+            Y.cross(elbow - anchor).normalize_or(X) * 0.004,
+            (elbow - anchor) * 0.5,
+            0.003,
+        );
         p.skin.casting(
             a + X * length * 0.5,
             Y * 0.013,
@@ -292,7 +187,7 @@ fn stowage(p: &mut Liners) {
         );
         p.metal.revolve(
             a,
-            Y,
+            BAR,
             &[
                 [-0.009, 0.012],
                 [-0.008, 0.014],

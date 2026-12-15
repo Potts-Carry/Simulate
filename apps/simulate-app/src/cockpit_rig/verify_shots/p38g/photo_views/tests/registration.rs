@@ -152,3 +152,112 @@ fn integer_sensor_cuts_preserve_the_optical_axis_without_rescaling() {
         assert!(camera.crop_origin(scan, output).is_err());
     }
 }
+
+// A small translation along the curved guide changes the foreground
+// occlusion much more than the dial registration in the distance.
+fn projected_geometry(
+    asset: &sim_maplibre::UsdAircraftAsset,
+    size: [u32; 2],
+    camera: &AirframeCamera,
+    right: bool,
+) -> Option<(Vec<Edge>, Vec<DVec3>, DVec3)> {
+    let mut state = sim_core::AirframeArticulation::default();
+    super::super::wing_controls(&mut state, right);
+    let sash = if right {
+        "/SashRight/Bead"
+    } else {
+        "/SashLeft/Bead"
+    };
+    let mut edges = Vec::new();
+    let mut keys = Vec::new();
+    let mut cap = Vec::new();
+    for draw in asset.evaluate_draws(&state, sim_maplibre::SlotCameraRole::PilotEye) {
+        let part = asset.parts().get(draw.part_index)?;
+        let vertices = part.vertices.iter().map(|v| {
+            draw.part_to_aircraft
+                .transform_point3(DVec3::from(v.position.map(f64::from)))
+        });
+        if part.prim_path.ends_with(sash) {
+            let uv: Vec<_> = vertices.map(|p| project(camera, size, p)).collect();
+            for face in part.indices.as_chunks::<3>().0 {
+                let [Some(a), Some(b), Some(c)] = face.map(|i| uv.get(i as usize).copied()) else {
+                    return None;
+                };
+                edges.extend([[a, b], [b, c], [c, a]]);
+            }
+        } else if part.prim_path.ends_with("/RadioKeys") {
+            keys.extend(vertices);
+        } else if part.prim_path.ends_with("/LightingButton") {
+            cap.extend(vertices);
+        }
+    }
+    // Separate the cylinders by their physical gaps. Mesh resolution
+    // and the draw order need not be identical across LODs.
+    keys.sort_by(|a, b| b.y.total_cmp(&a.y));
+    let mut tips = Vec::new();
+    for key in keys.chunk_by(|a, b| a.y - b.y < 0.0045) {
+        let end = key.iter().map(|p| p.z).fold(f64::NEG_INFINITY, f64::max);
+        let rim = key.iter().filter(|p| p.z > end - 0.0019);
+        let (lo, hi) = rim.fold(
+            (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY)),
+            |(lo, hi), p| (lo.min(*p), hi.max(*p)),
+        );
+        tips.push((lo + hi) * 0.5);
+    }
+    let button = cap.into_iter().max_by(|a, b| a.z.total_cmp(&b.z))?;
+    Some((edges, tips, button))
+}
+
+#[test]
+fn window_beads_and_radio_keys_share_the_camera_and_clear_one_another() {
+    let asset = sim_maplibre::UsdAircraftAsset::p38g_shared().unwrap();
+    let raw = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../vehicles/p38g/design/cockpit_survey.json"
+    ));
+    let survey: serde_json::Value = serde_json::from_str(raw).unwrap();
+    for (i, (view, size, camera)) in wing_cameras().into_iter().enumerate() {
+        let (edges, mut crowns, button) =
+            projected_geometry(&asset, size, &camera, i == 1).unwrap();
+        let points: Vec<[f64; 2]> =
+            serde_json::from_value(survey[view]["sash_bead"].clone()).unwrap();
+        let normal = (DVec2::from(points[0]) - DVec2::from(*points.last().unwrap()))
+            .perp()
+            .normalize();
+        let mut sum = 0.;
+        for p in &points {
+            let distance = signed_envelope(&edges, DVec2::from(*p), normal);
+            assert!(distance.abs() < 6., "{view} at {p:?}, gap {distance}");
+            sum += distance * distance;
+        }
+        let rms = (sum / points.len() as f64).sqrt();
+        assert!(rms < [1.5, 3.1][i], "{view} sash rms {rms}");
+        assert_eq!(crowns.len(), 5);
+        crowns.push(button);
+        for (centre, key) in crowns.into_iter().zip([
+            "radio_fore",
+            "radio_second",
+            "radio_third",
+            "radio_fourth",
+            "radio_fifth",
+            "lighting_cap",
+        ]) {
+            let measurements = if key == "radio_fore" {
+                "wing_ties"
+            } else {
+                "wing_checks"
+            };
+            let uv: [f64; 2] =
+                serde_json::from_value(survey[measurements][key][i].clone()).unwrap();
+            let p = project(&camera, size, centre);
+            assert!(
+                p.distance(uv.into()) < 2.25,
+                "{key} in {view} at {p}, want {uv:?}"
+            );
+            if i == 1 {
+                let gap = signed_envelope(&edges, p, normal);
+                assert!(gap < -2., "{view} bead obscures {key}, gap {gap}");
+            }
+        }
+    }
+}

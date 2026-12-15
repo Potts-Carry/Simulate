@@ -47,7 +47,9 @@ fn observed_hands_reach_the_scan_marks_without_changing_the_live_pose() {
             (&right, size, &over_wing, wing, slot == "flight_altimeter"),
         ] {
             let Some(xy) = xy else { continue };
-            let [a, b] = endpoints(&asset, pose, slot, hand).map(|p| project(cam, wh, p));
+            let [a, b] = endpoints(&asset, pose, slot, hand)
+                .unwrap()
+                .map(|p| project(cam, wh, p));
             let point = DVec2::from_array(xy);
             // Where the tray or wheel hides a tip, the mark lies on the shaft.
             let span = b - a;
@@ -70,17 +72,15 @@ fn endpoints(
     state: &sim_core::AirframeArticulation,
     slot: &str,
     hand: usize,
-) -> [DVec3; 2] {
+) -> Option<[DVec3; 2]> {
     let draws = asset.evaluate_draws(state, SlotCameraRole::PilotEye);
-    let draw = draws
-        .iter()
-        .find(|draw| {
-            let path = &asset.parts()[draw.part_index].prim_path;
-            path.contains(&format!("/Instruments/{slot}/"))
-                && path.ends_with(&format!("/Pointer{hand}"))
-        })
-        .unwrap();
-    let part = &asset.parts()[draw.part_index];
+    let prefix = format!("/Instruments/{slot}/");
+    let suffix = format!("/Pointer{hand}");
+    let (part, draw) = draws.iter().find_map(|draw| {
+        let part = asset.parts().get(draw.part_index)?;
+        let path = &part.prim_path;
+        (path.contains(&prefix) && path.ends_with(&suffix)).then_some((part, draw))
+    })?;
     let end = part
         .vertices
         .iter()
@@ -91,5 +91,8 @@ fn endpoints(
         let p = DVec3::from(vertex.position.map(f64::from));
         bounds = [bounds[0].min(p), bounds[1].max(p)];
     }
-    [DVec3::ZERO, (bounds[0] + bounds[1]) * 0.5].map(|p| draw.part_to_aircraft.transform_point3(p))
+    Some(
+        [DVec3::ZERO, (bounds[0] + bounds[1]) * 0.5]
+            .map(|p| draw.part_to_aircraft.transform_point3(p)),
+    )
 }

@@ -163,7 +163,7 @@ fn wing_controls(state: &mut sim_core::AirframeArticulation, right: bool) {
     // The NO STEP band is above the sill in both negatives, with more
     // exposed glass on the right. These fractions are estimates from
     // the two projected edges.
-    state.cockpit.canopy.side_windows = [0.686, 0.555];
+    state.cockpit.canopy.side_windows = [0.758, 0.597];
     state.cockpit.throttle_norm = [0.0; 2];
     state.cockpit.prop_norm = [0.0; 2];
     state.cockpit.mixture_norm = [0.0; 2];

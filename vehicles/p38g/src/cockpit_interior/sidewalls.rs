@@ -12,6 +12,7 @@ use crate::stations::{COCKPIT_GREEN, PANEL_BLACK};
 
 pub(crate) mod banks;
 mod consoles;
+pub(crate) mod radio;
 
 struct Liners {
     skin: MeshBuilder,
