@@ -105,6 +105,13 @@ struct PadCockpitView: View {
             }
         }
 
+        if layers.airportSurface && layers.airportRunways {
+            let surfVal = store.validity(for: .faaAirportSurface)
+            if surfVal.isExpiredInvalid {
+                expiredItems.append("Airport Surface")
+            }
+        }
+
         if !expiredItems.isEmpty {
             return ("\(expiredItems.joined(separator: " + ")) EXPIRED — INVALID & SUPPRESSED", true)
         }
