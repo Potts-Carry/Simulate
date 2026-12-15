@@ -26,11 +26,11 @@ pub(super) struct AirframeCamera {
 /// registration of the board, frame silhouettes and fixed stereo ties.
 /// Absolute range depends on the transferred board and frame dimensions.
 pub(super) const Z4986_CAMERA: AirframeCamera = AirframeCamera {
-    eye_m: [0.01111381, -0.43687729, 1.20299195],
-    yaw_deg: -0.25283965,
-    pitch_deg: -39.34037970,
-    roll_deg: 1.15915058,
-    fov_y_deg: 34.69476932,
+    eye_m: [0.01111967, -0.43700022, 1.20299772],
+    yaw_deg: -0.25307316,
+    pitch_deg: -39.33769553,
+    roll_deg: 1.15940936,
+    fov_y_deg: 34.69257858,
     shift_2x_px: [53, 47],
 };
 
@@ -57,23 +57,23 @@ pub(super) fn wing_cameras() -> [(&'static str, [u32; 2], AirframeCamera); 2] {
             "left",
             [600, 786],
             AirframeCamera {
-                eye_m: [-0.60721070, -0.55697767, 1.11029695],
-                yaw_deg: 37.24485639,
-                pitch_deg: -34.59676363,
-                roll_deg: -5.69199650,
-                fov_y_deg: 42.74772771,
-                shift_2x_px: [39, -19],
+                eye_m: [-0.60756746, -0.55770465, 1.11055487],
+                yaw_deg: 37.24063251,
+                pitch_deg: -34.61661022,
+                roll_deg: -5.68777649,
+                fov_y_deg: 42.72763015,
+                shift_2x_px: [39, -18],
             },
         ),
         (
             "right",
             [580, 758],
             AirframeCamera {
-                eye_m: [0.60813524, -0.52554191, 1.07074413],
-                yaw_deg: -37.96039200,
-                pitch_deg: -28.81525476,
-                roll_deg: 4.85410018,
-                fov_y_deg: 41.23473685,
+                eye_m: [0.60840181, -0.52594944, 1.07075957],
+                yaw_deg: -37.95823423,
+                pitch_deg: -28.80847344,
+                roll_deg: 4.84813840,
+                fov_y_deg: 41.22386084,
                 shift_2x_px: [-71, -48],
             },
         ),
