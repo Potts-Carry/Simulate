@@ -254,19 +254,24 @@ fn build_chin_oil_coolers(prims: &mut Vec<P38MeshPrim>) {
         // Twin oval oil-cooler inlets side by side in the chin face (AN 01-75F-2 front view,
         // 16 in below the fuselage reference line; the JBER P-38G shows the pair).
         for dx in [-0.075_f32, 0.075] {
-            cores.ellipsoid(
-                Vec3::new(bx + dx, 1.664, -0.51),
-                Vec3::new(0.06, 0.012, 0.068),
-                16,
-                6,
+            // The return shades the recessed matrix. Lip rounding and
+            // setback are estimates, retaining the drawing's paired centres.
+            let axis = Vec3::new(bx + dx, 0.0, -0.51);
+            lips.revolve(
+                axis,
+                Vec3::Y,
+                &[
+                    [1.650, 0.072],
+                    [1.670, 0.071],
+                    [1.675, 0.069],
+                    [1.676, 0.065],
+                    [1.673, 0.061],
+                    [1.667, 0.060],
+                    [1.637, 0.060],
+                ],
+                32,
             );
-            lips.tube(
-                Vec3::new(bx + dx, 1.650, -0.51),
-                Vec3::new(bx + dx, 1.676, -0.51),
-                0.072,
-                0.070,
-                16,
-            );
+            cores.revolve(axis, Vec3::Y, &[[1.637, 0.060], [1.637, 0.0]], 32);
         }
     }
 

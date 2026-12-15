@@ -1,8 +1,6 @@
 //! Tricycle landing gear (`T.O. 01-75F-1`): nose and main oleo struts, wheels and wells,
 //! placed at the AN 01-75F-2 axle stations.
 
-use std::f32::consts::TAU;
-
 use glam::{DMat4, DVec3, Vec3};
 
 use crate::airframe::keel_z_at;
@@ -10,7 +8,7 @@ use crate::drawing::{
     FRL_Z_M, INCH_M, MAIN_AXLE_BELOW_FRL_STATIC_IN, MAIN_AXLE_FS_IN, MAIN_TREAD_IN,
     NOSE_AXLE_BELOW_FRL_STATIC_IN, NOSE_AXLE_FS_IN, NOSE_Y_M,
 };
-use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, circle_segments, part};
+use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, circle_segments, part};
 use crate::stations::{CHROME_OLEO, GEAR_ALUMINIUM, TIRE_RUBBER};
 
 /// Nose axle: centre of the dashed nose tyre on the AN 01-75F-2 side view.
@@ -219,36 +217,64 @@ fn append_wheel_and_hub(
     half_width: f32,
 ) {
     let mut tire = MeshBuilder::new();
-    let segs = circle_segments(radius);
-    let rings: Vec<Vec<Vec3>> = [
-        (-half_width, radius * 0.42),
-        (-half_width * 0.92, radius * 0.86),
-        (-half_width * 0.48, radius),
-        (half_width * 0.48, radius),
-        (half_width * 0.92, radius * 0.86),
-        (half_width, radius * 0.42),
-    ]
-    .into_iter()
-    .map(|(x, r)| {
-        (0..segs)
-            .map(|i| {
-                let (s, c) = (TAU * i as f32 / segs as f32).sin_cos();
-                Vec3::new(x, c * r, s * r)
-            })
-            .collect()
-    })
-    .collect();
-    tire.loft(&rings, true, Inside::Axis);
+    // The tyre bulges beyond the rim and rolls into the tread. The relative
+    // shoulder and rim profiles are visual estimates from the 43-2239 photo
+    // (USMC 127-GR-8-72001), holding the drawing's axle and overall diameter.
+    let segments = circle_segments(radius).next_multiple_of(4);
+    let section = |profile: &[[f32; 2]]| {
+        profile
+            .iter()
+            .map(|[x, r]| [x * half_width, r * radius])
+            .collect::<Vec<_>>()
+    };
+    let rubber = section(&[
+        [-0.82, 0.46],
+        [-0.88, 0.49],
+        [-0.96, 0.57],
+        [-1.0, 0.68],
+        [-0.98, 0.78],
+        [-0.89, 0.87],
+        [-0.74, 0.94],
+        [-0.53, 0.98],
+        [-0.28, 0.996],
+        [0.0, 1.0],
+        [0.28, 0.996],
+        [0.53, 0.98],
+        [0.74, 0.94],
+        [0.89, 0.87],
+        [0.98, 0.78],
+        [1.0, 0.68],
+        [0.96, 0.57],
+        [0.88, 0.49],
+        [0.82, 0.46],
+    ]);
+    tire.revolve(Vec3::ZERO, Vec3::X, &rubber, segments);
     let rest = DMat4::from_translation(center);
     prims.push(part(path, role, TIRE_RUBBER, rest, tire));
 
     let mut hub = MeshBuilder::new();
-    hub.tube(
-        Vec3::new(-half_width * 1.04, 0.0, 0.0),
-        Vec3::new(half_width * 1.04, 0.0, 0.0),
-        radius * 0.44,
-        radius * 0.44,
-        16,
-    );
-    prims.push(part(&format!("{path}Hub"), role, CHROME_OLEO, rest, hub));
+    let rim = section(&[
+        [-0.87, 0.0],
+        [-0.87, 0.12],
+        [-0.83, 0.15],
+        [-0.74, 0.17],
+        [-0.73, 0.37],
+        [-0.76, 0.4],
+        [-0.88, 0.42],
+        [-0.89, 0.44],
+        [-0.87, 0.455],
+        [-0.82, 0.46],
+        [0.82, 0.46],
+        [0.87, 0.455],
+        [0.89, 0.44],
+        [0.88, 0.42],
+        [0.76, 0.4],
+        [0.73, 0.37],
+        [0.74, 0.17],
+        [0.83, 0.15],
+        [0.87, 0.12],
+        [0.87, 0.0],
+    ]);
+    hub.revolve(Vec3::ZERO, Vec3::X, &rim, segments);
+    prims.push(part(&format!("{path}Hub"), role, GEAR_ALUMINIUM, rest, hub));
 }

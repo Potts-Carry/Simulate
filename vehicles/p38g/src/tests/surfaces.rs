@@ -139,3 +139,76 @@ fn chromium_plate_reflects_like_chromium() {
         }
     }
 }
+
+#[test]
+fn cooler_lips_leave_four_recessed_matrices_visible() {
+    use glam::{Vec2, Vec3};
+    let prims = p38g_mesh_prims();
+    let front = |name: &str, eye: Vec2| {
+        let part = prims.iter().find(|p| p.prim_path.ends_with(name)).unwrap();
+        part.indices
+            .chunks_exact(3)
+            .filter_map(|tri| {
+                let &[i, j, k] = tri else { return None };
+                let [a, b, c] =
+                    [i, j, k].map(|index| Vec3::from(part.vertices[index as usize].position));
+                let project = |p: Vec3| Vec2::new(p.x, p.z);
+                let (u, v, q) = (project(b - a), project(c - a), eye - project(a));
+                let area = u.perp_dot(v);
+                if area.abs() < 1e-10 {
+                    return None;
+                }
+                let (s, t) = (q.perp_dot(v) / area, u.perp_dot(q) / area);
+                (s >= 0.0 && t >= 0.0 && s + t <= 1.0)
+                    .then_some(a.y + s * (b.y - a.y) + t * (c.y - a.y))
+            })
+            .max_by(f32::total_cmp)
+    };
+    for side in [-1.0, 1.0] {
+        for offset in [-0.075, 0.075] {
+            let centre = Vec2::new(side * crate::stations::BOOM_X + offset, -0.51);
+            let lip = front("ChinOilCoolerInletLips", centre + Vec2::new(0.065, 0.002)).unwrap();
+            for x in [-0.04, 0.0, 0.04] {
+                let ray = centre + Vec2::new(x, 0.007);
+                assert!(front("ChinOilCoolerInletLips", ray).is_none());
+                assert!(front("CoolerMatrixCores", ray).unwrap() < lip);
+            }
+        }
+    }
+}
+
+#[test]
+fn wheel_faces_meet_the_beads_inside_the_tyre_width() {
+    use glam::Vec3;
+    let prims = p38g_mesh_prims();
+    for wheel in ["NoseWheel", "WheelLeft", "WheelRight"] {
+        let tire = prims.iter().find(|p| p.prim_path.ends_with(wheel)).unwrap();
+        let hub = prims
+            .iter()
+            .find(|p| p.prim_path == format!("{}Hub", tire.prim_path))
+            .unwrap();
+        assert_eq!(hub.rest_to_aircraft, tire.rest_to_aircraft);
+        assert_eq!(hub.role, tire.role);
+        let width = |p: &crate::P38MeshPrim| {
+            p.vertices
+                .iter()
+                .map(|v| v.position[0].abs())
+                .fold(0.0, f32::max)
+        };
+        assert!(width(hub) < width(tire));
+        for sign in [-1.0, 1.0] {
+            let bead = tire
+                .vertices
+                .iter()
+                .map(|v| Vec3::from(v.position))
+                .filter(|p| sign * p.x > 0.0)
+                .min_by(|a, b| a.y.hypot(a.z).total_cmp(&b.y.hypot(b.z)))
+                .unwrap();
+            assert!(
+                hub.vertices
+                    .iter()
+                    .any(|v| Vec3::from(v.position).distance(bead) < 1e-5)
+            );
+        }
+    }
+}
