@@ -56,9 +56,11 @@ fetch() {
 
 fetch "${FLIGHTBAG_TAG}" airspace.pmtiles
 fetch "${FLIGHTBAG_TAG}" nasr_waypoints.bin
+fetch "${FLIGHTBAG_TAG}" airport_surface.pmtiles
 fetch "${FLIGHTBAG_TAG}" cifp_procedures.bin
 fetch "${FLIGHTBAG_TAG}" dtpp_plates.bin
 fetch "${FLIGHTBAG_TAG}" manifest.json flightbag_nasr_manifest.json
+fetch "${FLIGHTBAG_TAG}" airport_surface_faa_airport_surface.json
 fetch "${FLIGHTBAG_TAG}" cifp_faa_cifp.json
 fetch "${FLIGHTBAG_TAG}" dtpp_faa_dtpp.json
 fetch "${CHART_TAG}" chart_faa_ifr_low.json

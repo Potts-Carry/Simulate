@@ -187,6 +187,8 @@ public enum AeroDataAuthority: String, CaseIterable, Codable, Identifiable, Send
     case faaNasrAirspace = "faa-nasr-airspace"
     /// FAA 28-Day NASR Waypoints, VOR/VORTAC/NDB Navaids & Airports (`nasr_waypoints.bin`).
     case faaNasrWaypoints = "faa-nasr-waypoints"
+    /// FAA 28-Day Airport Surface Pavement, Markings & Taxiway Network (`airport_surface.pmtiles`).
+    case faaAirportSurface = "faa-airport-surface"
     /// FAA 28-Day Instrument Procedures & Airways (`cifp_procedures.bin`).
     case faaCifp = "faa-cifp"
     /// FAA 28-Day Terminal Procedure Plates & Airport Diagrams (`dtpp_plates.bin`).
@@ -206,6 +208,7 @@ public enum AeroDataAuthority: String, CaseIterable, Codable, Identifiable, Send
         switch self {
         case .faaNasrAirspace: "3D NASR Airspace"
         case .faaNasrWaypoints: "US Waypoints & Navaids"
+        case .faaAirportSurface: "US Airport Surface"
         case .faaCifp: "US Procedures & Airways"
         case .faaDtpp: "US Terminal Procedure Plates"
         case .faaVfrSectional: "US VFR Sectional (1:500k)"
@@ -217,7 +220,7 @@ public enum AeroDataAuthority: String, CaseIterable, Codable, Identifiable, Send
 
     public var cadenceBadge: String {
         switch self {
-        case .faaNasrAirspace, .faaNasrWaypoints, .faaCifp, .faaDtpp:
+        case .faaNasrAirspace, .faaNasrWaypoints, .faaAirportSurface, .faaCifp, .faaDtpp:
             "28d AIRAC"
         case .faaVfrSectional, .faaVfrTerminal, .faaIfrLow, .faaIfrHigh:
             "56d FAA"
@@ -228,6 +231,7 @@ public enum AeroDataAuthority: String, CaseIterable, Codable, Identifiable, Send
         switch self {
         case .faaNasrAirspace: "airspace.pmtiles"
         case .faaNasrWaypoints: "nasr_waypoints.bin"
+        case .faaAirportSurface: "airport_surface.pmtiles"
         case .faaCifp: "cifp_procedures.bin"
         case .faaDtpp: "dtpp_plates.bin"
         case .faaVfrSectional: "vfr_sectional.pmtiles"
@@ -244,6 +248,8 @@ public enum AeroDataAuthority: String, CaseIterable, Codable, Identifiable, Send
             "Flightbag NASR compiler (airspace.pmtiles) + world-notices live TFR / SUA schedules"
         case .faaNasrWaypoints:
             "Flightbag 28-day NASR APT / NAV / FIX / AWY binary index (nasr_waypoints.bin)"
+        case .faaAirportSurface:
+            "Flightbag deterministic airport surface compiler (airport_surface.pmtiles, NASR + FAA AIS + Overture)"
         case .faaCifp:
             "Flightbag ARINC 424-18 airway & SID / STAR / Approach legs (cifp_procedures.bin) + world-notices FDC amendments"
         case .faaDtpp:
@@ -269,7 +275,7 @@ public enum AeroDataAuthority: String, CaseIterable, Codable, Identifiable, Send
         switch self {
         case .faaVfrSectional, .faaVfrTerminal, .faaIfrLow, .faaIfrHigh:
             return true
-        case .faaNasrAirspace, .faaNasrWaypoints, .faaCifp, .faaDtpp:
+        case .faaNasrAirspace, .faaNasrWaypoints, .faaAirportSurface, .faaCifp, .faaDtpp:
             return false
         }
     }
@@ -282,8 +288,14 @@ public enum AeroDataAuthority: String, CaseIterable, Codable, Identifiable, Send
             return .faaNasrAirspace
         case "faa-nasr-waypoints":
             return .faaNasrWaypoints
+        case "faa-airport-surface":
+            return .faaAirportSurface
         case "faa-nasr":
-            return fileName.hasSuffix(".bin") ? .faaNasrWaypoints : .faaNasrAirspace
+            if fileName.hasSuffix(".bin") { return .faaNasrWaypoints }
+            if (fileName as NSString).lastPathComponent == "airport_surface.pmtiles" {
+                return .faaAirportSurface
+            }
+            return .faaNasrAirspace
         case "faa-cifp", "faa-cifp-arinc424", "cifp":
             return .faaCifp
         case "faa-dtpp", "dtpp":
@@ -461,6 +473,7 @@ public enum AeroPackValidity: Equatable, Sendable {
 public struct ResolvedAeroPackSet: Equatable, Sendable {
     public let airspace: InstalledAeroPack?
     public let waypoints: InstalledAeroPack?
+    public let airportSurface: InstalledAeroPack?
     public let cifpProcedures: InstalledAeroPack?
     public let dtppPlates: InstalledAeroPack?
     public let vfrSectional: InstalledAeroPack?
@@ -471,6 +484,7 @@ public struct ResolvedAeroPackSet: Equatable, Sendable {
     public init(
         airspace: InstalledAeroPack?,
         waypoints: InstalledAeroPack?,
+        airportSurface: InstalledAeroPack? = nil,
         cifpProcedures: InstalledAeroPack? = nil,
         dtppPlates: InstalledAeroPack? = nil,
         vfrSectional: InstalledAeroPack?,
@@ -480,6 +494,7 @@ public struct ResolvedAeroPackSet: Equatable, Sendable {
     ) {
         self.airspace = airspace
         self.waypoints = waypoints
+        self.airportSurface = airportSurface
         self.cifpProcedures = cifpProcedures
         self.dtppPlates = dtppPlates
         self.vfrSectional = vfrSectional
@@ -870,6 +885,7 @@ public final class AeroDataPackStore {
         return ResolvedAeroPackSet(
             airspace: validity(for: .faaNasrAirspace, at: refUtc).activePack,
             waypoints: validity(for: .faaNasrWaypoints, at: refUtc).activePack,
+            airportSurface: validity(for: .faaAirportSurface, at: refUtc).activePack,
             cifpProcedures: validity(for: .faaCifp, at: refUtc).activePack,
             dtppPlates: validity(for: .faaDtpp, at: refUtc).activePack,
             vfrSectional: validity(for: .faaVfrSectional, at: refUtc).activePack,
@@ -994,7 +1010,7 @@ public final class AeroDataPackStore {
             targetZooms = zooms ?? [7, 8, 9, 10, 11]
         case .faaIfrHigh:
             targetZooms = zooms ?? [5, 6, 7, 8, 9]
-        case .faaNasrAirspace, .faaNasrWaypoints, .faaCifp, .faaDtpp:
+        case .faaNasrAirspace, .faaNasrWaypoints, .faaAirportSurface, .faaCifp, .faaDtpp:
             syncState = .failed(message: "\(authority.title) requires AIRAC manifest archive download.")
             return
         }
@@ -1790,6 +1806,51 @@ public final class AeroDataPackStore {
                     maxZoom: 16,
                     bounds: bounds,
                     filePath: dtppBinUrl.path,
+                    isBundledSeed: true
+                )
+            )
+        }
+
+        // 1d. 28-day FAA Airport Surface (`airport_surface_faa_airport_surface.json` -> `airport_surface.pmtiles`)
+        if let surfJsonUrl = locateResourceUrl(
+            name: "airport_surface_faa_airport_surface",
+            ext: "json",
+            overrideDir: resourceDirectoryOverride
+        ),
+           let surfPmUrl = locateResourceUrl(
+               name: "airport_surface",
+               ext: "pmtiles",
+               overrideDir: resourceDirectoryOverride
+           ),
+           let data = try? Data(contentsOf: surfJsonUrl),
+           let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+           let airac = obj["airac_code"] as? String,
+           let effDate = obj["effective_date"] as? String,
+           let expDate = obj["expires_date"] as? String,
+           let fromStr = obj["effective_from_utc"] as? String,
+           let untilStr = obj["effective_until_utc"] as? String,
+           let effFrom = AiracCycleGrid.parseIso8601Utc(fromStr),
+           let effUntil = AiracCycleGrid.parseIso8601Utc(untilStr),
+           let surfDict = obj["airport_surface_pmtiles"] as? [String: Any] {
+            let sha = (surfDict["sha256_hex"] as? String) ?? ""
+            let bytes = (surfDict["size_bytes"] as? NSNumber)?.int64Value ?? 0
+            let minZ = (surfDict["min_zoom"] as? Int) ?? 11
+            let maxZ = (surfDict["max_zoom"] as? Int) ?? 15
+            let bounds = (surfDict["bounds"] as? [Double]) ?? [-179.9, 17.5, -64.0, 71.6]
+            packs.append(
+                InstalledAeroPack(
+                    authority: .faaAirportSurface,
+                    airacCode: airac,
+                    effectiveDate: effDate,
+                    expiresDate: expDate,
+                    effectiveFromUtc: effFrom,
+                    effectiveUntilUtc: effUntil,
+                    sha256Hex: sha,
+                    sizeBytes: bytes,
+                    minZoom: minZ,
+                    maxZoom: maxZ,
+                    bounds: bounds,
+                    filePath: surfPmUrl.path,
                     isBundledSeed: true
                 )
             )

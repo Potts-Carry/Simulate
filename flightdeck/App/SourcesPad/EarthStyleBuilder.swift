@@ -287,13 +287,13 @@ enum EarthStyleBuilder {
             ]
         }
 
-        if let surfPath = Bundle.main.path(forResource: "airport_surface", ofType: "pmtiles") {
+        if let surfPack = resolvedPacks.airportSurface {
             sources[airportSurfaceSourceId] = [
                 "type": "vector",
-                "url": "pmtiles://file://\(surfPath)",
-                "minzoom": 11,
-                "maxzoom": 15,
-                "bounds": [-179.9, 17.5, -64.0, 71.6],
+                "url": "pmtiles://file://\(surfPack.filePath)",
+                "minzoom": surfPack.minZoom,
+                "maxzoom": surfPack.maxZoom,
+                "bounds": surfPack.bounds,
             ]
         }
 
@@ -688,7 +688,7 @@ enum EarthStyleBuilder {
         //    -> Stratified nav symbols & labels.
         let hasAirportSurface = config.airportSurface
             && config.airportRunways
-            && Bundle.main.path(forResource: "airport_surface", ofType: "pmtiles") != nil
+            && resolvedPacks.airportSurface != nil
         if hasAirportSurface {
             out.append(contentsOf: buildAirportSurfaceUnderRunwayLayers(
                 onPaperChart: chartRendered,

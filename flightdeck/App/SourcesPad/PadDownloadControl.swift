@@ -97,6 +97,7 @@ enum PadDownloadProductStyle {
         switch authority {
         case .faaNasrAirspace: "Airspace"
         case .faaNasrWaypoints: "Airports, Navaids & Fixes"
+        case .faaAirportSurface: "Airport Surfaces & Taxiways"
         case .faaCifp: "Procedures & Airways"
         case .faaDtpp: "Approach Plates & Diagrams"
         case .faaVfrSectional: "Sectional (whole US)"
@@ -110,6 +111,7 @@ enum PadDownloadProductStyle {
         switch authority {
         case .faaNasrAirspace: "square.stack.3d.up"
         case .faaNasrWaypoints: "mappin.and.ellipse"
+        case .faaAirportSurface: "road.lanes"
         case .faaCifp: "point.topleft.down.to.point.bottomright.curvepath"
         case .faaDtpp: "doc.text.image"
         case .faaVfrSectional: "map"

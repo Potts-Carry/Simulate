@@ -22,7 +22,8 @@ struct PadDataDownloadsSheet: View {
                     ForEach([AeroDataAuthority.faaVfrTerminal, .faaIfrLow, .faaIfrHigh]) { productRow($0) }
                 }
                 Section {
-                    ForEach([AeroDataAuthority.faaNasrAirspace, .faaNasrWaypoints, .faaCifp]) { productRow($0) }
+                    nasrBundleRow
+                    productRow(.faaCifp)
                     if store.listedSheetIds(in: .dtppVolumes).isEmpty {
                         productRow(.faaDtpp)
                     } else {
@@ -136,16 +137,16 @@ struct PadDataDownloadsSheet: View {
 
     /// Subscribed products without a valid edition, plus subscribed sheets missing the edition in effect.
     private var itemsNeedingDownload: Int {
-        let products = store.subscriptions.products.filter { authority in
-            switch store.validity(for: authority) {
-            case .valid, .notYetEffective: false
-            case .expiredInvalid, .notDownloaded: true
-            }
+        let nasr = AeroDataPackStore.nasrBundleAuthorities
+        let nasrSubscribed = nasr.contains { store.subscriptions.products.contains($0) }
+        let nasrMissing = nasr.contains { !isCurrent($0) }
+        let otherProducts = store.subscriptions.products.filter {
+            !nasr.contains($0) && !isCurrent($0)
         }.count
         let sheets = ChartSet.all.flatMap { store.currentSheets(of: $0) }.filter {
             store.subscriptions.sheets.contains($0.key) && !store.isSheetInstalled($0)
         }.count
-        return products + sheets
+        return (nasrSubscribed && nasrMissing ? 1 : 0) + otherProducts + sheets
     }
 
     private var storageUsed: Int64 {
@@ -187,6 +188,104 @@ struct PadDataDownloadsSheet: View {
                 ProgressView().controlSize(.small)
             }
         }
+    }
+
+    private var nasrBundleRow: some View {
+        let authorities = AeroDataPackStore.nasrBundleAuthorities
+        let phase = store.bundleDownloadPhase(for: authorities)
+        let status = nasrBundleStatus(authorities, phase: phase)
+        let installed = authorities.allSatisfy(isCurrent) && store.isProductBundleSubscribed(authorities)
+        return HStack(spacing: 12) {
+            PadCoverageThumbnail(items: nasrBundleCoverage(installed: installed, phase: phase)) {
+                PadDownloadIcon(symbol: "square.stack.3d.up", tint: .indigo)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("FAA NASR")
+                Text(status.text)
+                    .font(.subheadline)
+                    .foregroundStyle(status.color)
+                    .lineLimit(2)
+            }
+            Spacer()
+            PadDownloadControl(
+                phase: phase,
+                isInstalled: installed,
+                download: { store.downloadProductBundle(authorities) },
+                cancel: nil
+            )
+        }
+        .swipeActions(edge: .trailing) {
+            if store.hasInstalledEdition(in: authorities) {
+                Button("Remove", role: .destructive) { store.removeProductBundle(authorities) }
+            }
+        }
+        .contextMenu {
+            if store.hasInstalledEdition(in: authorities) {
+                Button("Remove Download", systemImage: "trash", role: .destructive) {
+                    store.removeProductBundle(authorities)
+                }
+            } else {
+                Button("Download", systemImage: "arrow.down.circle") {
+                    store.downloadProductBundle(authorities)
+                }
+            }
+        }
+    }
+
+    private func nasrBundleCoverage(installed: Bool, phase: AeroDownloadPhase?) -> [PadCoverageItem] {
+        guard let entry = AeroDataPackStore.nasrBundleAuthorities.compactMap({
+            store.availableCycles(for: $0).first
+        }).first,
+              let area = CoverageArea(id: "faa-nasr", bounds: entry.bounds, coverage: entry.coverage)
+        else { return [] }
+        let state: PadCoverageState = switch phase {
+        case .failed: .failed
+        case .some: .downloading
+        case nil: installed ? .installed : .available
+        }
+        return [PadCoverageItem(area: area, title: "FAA NASR", state: state)]
+    }
+
+    private func nasrBundleStatus(
+        _ authorities: [AeroDataAuthority],
+        phase: AeroDownloadPhase?
+    ) -> (text: String, color: Color) {
+        switch phase {
+        case .queued: return ("Waiting…", .secondary)
+        case .downloading(let fraction): return ("Downloading… \(Int(fraction * 100))%", .secondary)
+        case .verifying: return ("Verifying…", .secondary)
+        case .failed(let message): return ("Download failed: \(message)", .red)
+        case nil: break
+        }
+        let day = PadDownloadProductStyle.day
+        let validities = authorities.map { ($0, store.validity(for: $0)) }
+        for (_, validity) in validities {
+            if case .expiredInvalid(let last, _) = validity {
+                return ("Expired \(day(last.effectiveUntilUtc)) · download the current edition", .red)
+            }
+        }
+        if validities.allSatisfy({ $0.1.activePack != nil }) {
+            let validPacks = validities.compactMap { $0.1.activePack }
+            let earliestUntil = validPacks.map(\.effectiveUntilUtc).min() ?? Date()
+            let allBundled = validPacks.allSatisfy(\.isBundledSeed)
+            let hasNextAll = validities.allSatisfy {
+                if case .valid(_, _, let hasNext) = $0.1 { return hasNext }
+                return false
+            }
+            var text = "Airspace, Waypoints & Surfaces · "
+                + (allBundled ? "Built-in, valid until " : "Valid until ") + day(earliestUntil)
+            if !store.isProductBundleSubscribed(authorities) {
+                text += " · download to keep updated"
+            } else if hasNextAll {
+                text += " · next edition ready"
+            }
+            return (text, .secondary)
+        }
+        let totalBytes = authorities.compactMap { store.availableCycles(for: $0).first?.bytes }.reduce(Int64(0), +)
+        if totalBytes > 0 {
+            return ("Airspace, Waypoints & Surfaces · \(PadDownloadProductStyle.size(totalBytes))", .secondary)
+        }
+        return ("Airspace, Waypoints & Surfaces · checking availability", .secondary)
     }
 
     private func productRow(_ authority: AeroDataAuthority) -> some View {
