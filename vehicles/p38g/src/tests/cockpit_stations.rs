@@ -2,6 +2,7 @@
 //! stations of the AN 01-75F-2 general arrangement in [`crate::drawing`].
 
 mod bows;
+mod closure;
 
 use glam::Vec3;
 

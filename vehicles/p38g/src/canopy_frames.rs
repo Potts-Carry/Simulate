@@ -87,7 +87,10 @@ fn bow(mesh: &mut MeshBuilder, y: f32, origin: Vec3, moving: bool) {
             (p - origin, n)
         })
         .collect();
-    channel(mesh, &spine, width, depth);
+    // A shallow front channel clears the handle pins as the lower
+    // corners move forward. The outer return carries the pane.
+    let leading = moving && y > origin.y;
+    channel(mesh, &spine, width, if leading { 0.011 } else { depth });
 }
 
 /// A frame member along the canopy at arc angle `a`, authored about `origin`.

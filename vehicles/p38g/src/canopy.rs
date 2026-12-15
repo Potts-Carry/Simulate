@@ -27,13 +27,13 @@ pub(crate) fn hatch_mid_y() -> f32 {
 /// immediately under the padded beam in the two wing views. The taper
 /// and concealed edges are estimates. These are visual surfaces.
 pub(crate) fn inner_pane() -> [Vec3; 4] {
-    let lower = Vec3::new(-0.002, 0.467, 0.646);
-    let upper = Vec3::new(0., 0.260, 0.830);
+    let lower = Vec3::new(-0.002, 0.467, 0.658);
+    let upper = Vec3::new(-0.002, 0.261, 0.856);
     [
         lower - Vec3::X * 0.155,
         lower + Vec3::X * 0.155,
-        upper + Vec3::X * 0.121,
-        upper - Vec3::X * 0.121,
+        upper + Vec3::X * 0.116,
+        upper - Vec3::X * 0.116,
     ]
 }
 

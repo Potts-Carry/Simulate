@@ -5,6 +5,7 @@
 use glam::Vec3;
 
 use super::bow_section;
+use crate::cockpit_controls::turn;
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fair_curve, fixed, mat};
 use crate::stations::CANOPY_FRAME_INTERIOR;
 
@@ -24,9 +25,10 @@ pub(super) fn prims(y: f32) -> Vec<P38MeshPrim> {
         rubber: MeshBuilder::new(),
         cable: MeshBuilder::new(),
     };
+    let mut moving = Vec::new();
     for side in [-1., 1.] {
         fasteners(&mut parts, y, side);
-        grip(&mut parts, y, side);
+        moving.push(handle(&mut parts, side));
         striker(&mut parts, y, side);
         crown(&mut parts, y, side);
     }
@@ -59,6 +61,7 @@ pub(super) fn prims(y: f32) -> Vec<P38MeshPrim> {
             b,
         )
     })
+    .chain(moving)
     .collect()
 }
 
@@ -87,98 +90,153 @@ fn fasteners(h: &mut Hardware, y: f32, side: f32) {
     }
 }
 
-// The lower clevis straddles the lever. The pale folded grip follows
-// the bow, with a narrow air gap between grip and lower flange.
-fn grip(h: &mut Hardware, y: f32, side: f32) {
-    let x = Vec3::X * side;
-    let aft = Vec3::NEG_Y;
-    let at = |u, d, z| Vec3::new(side * u, y - d, z);
-    let pin = at(0.289, 0.019, 0.723);
-    let (p, t, n) = bow_section(y, side * 1.019);
-    let base = p + n * 0.025;
+// Both wing photographs constrain the pivot and the stowed grip.
+// The sweep axis and end travels are inferred from the two different
+// handle angles in Z-4986. The pivot hardware remains on the bow.
+fn handle(h: &mut Hardware, side: f32) -> P38MeshPrim {
+    let (label, token, pin) = if side < 0. {
+        ("Left", "latch_left", Vec3::new(-0.2745, 0.3176, 0.756))
+    } else {
+        ("Right", "latch_right", Vec3::new(0.270, 0.3176, 0.762))
+    };
+    let axis = Vec3::new(-0.024 * side, -0.9997, 0.001).normalize();
+    let out = Vec3::X * side;
+    let mut arm = MeshBuilder::new();
+    clevis(h, pin, axis, out, side);
+    arm.revolve(
+        pin,
+        axis,
+        &[
+            [-0.0052, 0.0043],
+            [-0.0052, 0.0077],
+            [-0.0042, 0.009],
+            [0.0042, 0.009],
+            [0.0052, 0.0077],
+            [0.0052, 0.0043],
+            [-0.0052, 0.0043],
+        ],
+        32,
+    );
+    let at = |d, y, z| pin - out * d + Vec3::new(0., y, z);
+    let guide = [
+        at(0.0052, -0.0003, 0.0038),
+        at(0.0145, -0.0017, 0.0093),
+        at(0.0382, -0.0023, 0.0324),
+        at(0.0514, -0.0017, 0.0529),
+        at(0.0561, -0.0009, 0.0684),
+        at(0.0566, -0.001, 0.075),
+        at(0.066, -0.0008, 0.0758),
+    ];
+    grip(&mut arm, &guide, axis);
+    let end = at(0.066, -0.0008, 0.0758);
+    arm.ellipsoid(end, Vec3::new(0.004, 0.0053, 0.006), 20, 10);
+    let mut part = fixed(
+        &format!("/P38g/Canopy/Latch{label}/Handle"),
+        P38PartRole::CockpitControl,
+        mat([0.57, 0.54, 0.46], 0.39, 0.31),
+        arm,
+    );
+    part.control_joints
+        .push(turn(token, pin, axis, 2.735 * side, 0.));
+    part
+}
+
+fn clevis(h: &mut Hardware, pin: Vec3, axis: Vec3, out: Vec3, side: f32) {
+    // Parallel cheeks keep the full width of the handle free at both stops.
+    let tip = out * 0.0103 + Vec3::Z * 0.0027;
+    let support = tip.reject_from_normalized(axis) * 0.5;
+    let web = support.cross(axis).normalize_or(Vec3::Z) * 0.0040;
+    let back = pin + support * 2.;
+    h.alloy
+        .tube(back - axis * 0.010, back + axis * 0.009, 0.0013, 0.0013, 16);
+    let lug = back + Vec3::Y * 0.015;
     h.cast
-        .casting(base, t * 0.017, n * 0.021, Vec3::Y * 0.017, 0.007);
-    let lug = at(0.306, 0.017, 0.730);
-    for inset in [-0.009, 0.009] {
-        let centre = (lug + pin) * 0.5 + inset * aft;
+        .casting(lug, out * 0.006, Vec3::Z * 0.006, Vec3::Y * 0.007, 0.003);
+    for k in [-1., 1.] {
+        let disc = pin + k * 0.0091 * axis;
         h.alloy
-            .casting(centre, (lug - pin) * 0.77, t * 0.0105, aft * 0.0034, 0.005);
-        let end = pin + inset * aft;
-        h.alloy
-            .tube(end - aft * 0.0035, end + aft * 0.0035, 0.011, 0.011, 20);
+            .casting(disc + support, support, web, axis * 0.0015, 0.003);
+        h.alloy.tube(
+            disc - 0.0015 * axis,
+            disc + 0.0015 * axis,
+            0.0083,
+            0.0083,
+            28,
+        );
     }
     h.steel
-        .tube(pin - aft * 0.014, pin + aft * 0.014, 0.005, 0.005, 20);
-    h.alloy.screw(pin + aft * 0.013, aft, 0.0078, side * 0.17);
-    let guide = [
-        pin,
-        at(0.277, 0.029, 0.727),
-        at(0.253, 0.035, 0.745),
-        at(0.229, 0.036, 0.769),
-        at(0.219, 0.035, 0.788),
-        at(0.215, 0.032, 0.805),
-        at(0.203, 0.030, 0.812),
-    ];
-    let curve = fair_curve(&guide, 5);
+        .tube(pin - axis * 0.014, pin + axis * 0.011, 0.004, 0.004, 24);
+    h.alloy
+        .screw(pin + axis * 0.0106, axis, 0.0053, side * 0.17);
+}
+
+fn grip(mesh: &mut MeshBuilder, guide: &[Vec3], aft: Vec3) {
+    let curve = fair_curve(guide, 6);
     let mut rings = Vec::new();
     for (i, &origin) in curve.iter().enumerate() {
-        let before = curve.get(i.saturating_sub(1)).copied().unwrap_or(pin);
+        let before = curve.get(i.saturating_sub(1)).copied().unwrap_or(origin);
         let after = curve.get(i.wrapping_add(1)).copied().unwrap_or(origin);
-        let v = (after - before).cross(aft).normalize_or(x);
+        let v = (after - before).cross(aft).normalize_or(Vec3::X);
         let w = v.cross(after - before).normalize_or(aft);
         let u = i as f32 / curve.len() as f32;
-        let width = 0.007 + 0.0035 * (std::f32::consts::TAU * u).cos();
+        let width = 0.0075 + 0.0018 * (std::f32::consts::TAU * u).cos()
+            - 0.0035 * u.powi(8)
+            - 0.0023 * (1.0 - u).powi(8);
         let ring = (0..16)
             .map(|j| {
                 let (sin, cos) = (std::f32::consts::TAU * j as f32 / 16.).sin_cos();
-                origin + v * (sin * width) + w * (cos * 0.007)
+                origin + v * (sin * width) + w * (cos * 0.0045)
             })
             .collect();
         rings.push(ring);
     }
-    h.alloy.loft(&rings, true, Inside::Axis);
+    mesh.loft(&rings, true, Inside::Axis);
 }
 
 fn striker(h: &mut Hardware, y: f32, side: f32) {
-    let (p, t, n) = bow_section(y, side * 0.70);
-    let axis = t * side;
+    let (p, _, _) = bow_section(y, side * 0.64);
+    let axis = Vec3::new(0.77 * side, 0., -0.638).normalize();
     let aft = Vec3::NEG_Y;
-    let anchor = p + n * 0.014 + aft * 0.017;
+    let normal = Vec3::Y.cross(axis) * side;
+    let pin = Vec3::new(side * 0.178, 0.320, 0.863);
+    let anchor = pin - aft * 0.014;
     h.cast
-        .casting(anchor, t * 0.037, n * 0.015, aft * 0.004, 0.009);
-    let pin = p + n * 0.029 + aft * 0.025;
+        .casting(anchor, axis * 0.036, normal * 0.011, aft * 0.005, 0.006);
+    h.cast.tube(anchor, p + normal * 0.020, 0.013, 0.011, 18);
     h.alloy.revolve(
         pin,
         axis,
         &[
-            [-0.034, 0.009],
-            [-0.032, 0.017],
-            [-0.029, 0.018],
-            [-0.027, 0.016],
-            [0.026, 0.016],
-            [0.027, 0.017],
-            [0.030, 0.017],
-            [0.032, 0.010],
-            [0.031, 0.008],
-            [0.026, 0.007],
+            [-0.033, 0.007],
+            [-0.032, 0.014],
+            [-0.029, 0.014],
+            [-0.028, 0.012],
+            [0.026, 0.012],
+            [0.027, 0.0132],
+            [0.029, 0.0132],
+            [0.030, 0.009],
+            [0.029, 0.007],
         ],
-        24,
+        36,
     );
     h.steel
-        .tube(pin - axis * 0.034, pin + axis * 0.035, 0.007, 0.007, 16);
+        .tube(pin - axis * 0.035, pin + axis * 0.029, 0.0068, 0.0068, 18);
     for i in 0..12 {
-        let a = pin + axis * (i as f32 - 5.5) * 0.0032;
-        let b = a + n * 0.023;
-        h.cast
-            .tube(b - aft * 0.004, b + aft * 0.004, 0.00145, 0.00145, 8);
+        let a = pin + axis * (i as f32 - 5.5) * 0.0027;
+        let b = a + normal * 0.019;
+        h.alloy
+            .tube(b - aft * 0.004, b + aft * 0.004, 0.0012, 0.0012, 8);
     }
-    h.cast
-        .casting(pin + n * 0.018, t * 0.019, n * 0.0048, aft * 0.006, 0.003);
-    let end = Vec3::new(side * 0.203, y - 0.030, 0.812);
-    h.alloy.tube(end, pin + axis * 0.024, 0.0085, 0.0085, 16);
+    h.cast.casting(
+        pin + normal * 0.014,
+        axis * 0.017,
+        normal * 0.0048,
+        aft * 0.005,
+        0.003,
+    );
     for sign in [-1., 1.] {
-        let q = anchor + axis * (sign * 0.030) + aft * 0.004;
-        h.steel.screw(q, aft, 0.004, sign * 0.9);
+        let q = anchor + axis * (sign * 0.032) + aft * 0.004;
+        h.steel.screw(q, aft, 0.0037, sign * 0.9);
     }
 }
 
@@ -222,7 +280,7 @@ fn crown(h: &mut Hardware, y: f32, side: f32) {
 }
 
 /// Location of the face carrying the two-line legend.
-pub(crate) const HEAT: Vec3 = Vec3::new(0.331, 0.318, 0.536);
+pub(crate) const HEAT: Vec3 = Vec3::new(0.328, 0.309, 0.557);
 const HEAT_NORMAL: Vec3 = Vec3::new(-0.10, -0.9949874, 0.);
 
 fn heater(h: &mut Hardware, y: f32) {
@@ -246,7 +304,7 @@ fn heater(h: &mut Hardware, y: f32) {
     h.alloy.tube(p - n * 0.025, p - n * 0.008, 0.004, 0.004, 16);
     let up = Vec3::new(-0.208, 0., 0.978).normalize();
     let right = Vec3::Y.cross(up);
-    let plate = Vec3::new(0.348, y + 0.002, 0.512);
+    let plate = Vec3::new(0.338, y - 0.005, 0.531);
     h.cast
         .casting(plate, right * 0.015, up * 0.084, Vec3::Y * 0.004, 0.009);
     h.rubber.casting(
@@ -262,7 +320,7 @@ fn heater(h: &mut Hardware, y: f32) {
         let b = bow_section(y, 1.326 - k * 0.101).0 - Vec3::X * 0.021;
         h.cast.tube(a, b, 0.006, 0.007, 12);
     }
-    let left = Vec3::new(0.351, 0.349, 0.602);
+    let left = Vec3::new(0.341, 0.349, 0.619);
     let conduit = [
         plate - up * 0.081,
         Vec3::new(0.384, y + 0.008, 0.395),
@@ -272,10 +330,10 @@ fn heater(h: &mut Hardware, y: f32) {
     h.cable.conduit(&fair_curve(&conduit, 5), 0.0034, 10);
     h.alloy.tube(plate + up * 0.08, left, 0.003, 0.003, 10);
     let cord = [
-        Vec3::new(0.290, y - 0.033, 0.730),
-        Vec3::new(0.293, y - 0.029, 0.744),
-        Vec3::new(0.281, y - 0.022, 0.757),
-        Vec3::new(0.264, y - 0.016, 0.768),
+        Vec3::new(0.270, 0.309, 0.762),
+        Vec3::new(0.273, 0.308, 0.770),
+        Vec3::new(0.280, 0.311, 0.765),
+        Vec3::new(0.289, 0.319, 0.763),
     ];
     h.cable.conduit(&fair_curve(&cord, 5), 0.0025, 10);
 }

@@ -7,8 +7,8 @@ use super::{CADMIUM, GRIP_BLACK, control, turn};
 use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, fair_curve, fixed, mat};
 use glam::Vec3;
 
-const PIVOT: Vec3 = Vec3::new(-0.345, 0.327, 0.492);
-const CENTRE: Vec3 = Vec3::new(-0.296, 0.316, 0.487);
+const PIVOT: Vec3 = Vec3::new(-0.3417, 0.3193, 0.5195);
+const CENTRE: Vec3 = Vec3::new(-0.2937, 0.3112, 0.5074);
 
 fn bracket() -> MeshBuilder {
     let mut plate = MeshBuilder::new();
@@ -28,7 +28,7 @@ fn bracket() -> MeshBuilder {
 }
 
 pub(super) fn prims() -> Vec<P38MeshPrim> {
-    let aim = Vec3::new(1.537, 0.345, 1.077);
+    let aim = Vec3::new(1.0856, 0.947, 0.5029);
     let joint = [turn(
         "map_light_aim",
         PIVOT,
@@ -40,7 +40,7 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     let mut fittings = MeshBuilder::new();
     let mut wire = MeshBuilder::new();
     let mut lens = MeshBuilder::new();
-    let n = Vec3::new(0.122, -0.194, 0.973).normalize();
+    let n = Vec3::new(0.1263, -0.1659, 0.978).normalize();
     let path = "/P38g/CockpitInterior/MapLight";
     head.revolve(
         CENTRE,
@@ -143,9 +143,9 @@ fn stem(n: Vec3, head: &mut MeshBuilder, metal: &mut MeshBuilder, wire: &mut Mes
         &fair_curve(
             &[
                 back,
-                back - n * 0.009,
-                back - Vec3::new(0.028, 0.011, 0.020),
-                p - Vec3::new(0.002, 0.011, 0.043),
+                back - n * 0.017,
+                back - Vec3::new(0.014, 0.013, 0.019),
+                p - Vec3::new(-0.022, -0.009, 0.036),
                 p,
             ],
             6,

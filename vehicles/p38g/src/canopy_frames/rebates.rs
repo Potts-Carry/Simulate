@@ -11,6 +11,7 @@ use glam::Vec3;
 
 pub(super) fn mount(hatch: &mut MeshBuilder, hinge: Vec3, front: f32, aft: f32) -> P38MeshPrim {
     let mut frame = MeshBuilder::new();
+    leading_lip(hatch, hinge, front);
     for (y, sign, depth) in [(front, -1., HATCH_REBATES.0), (aft, 1., HATCH_REBATES.1)] {
         rebate(&mut frame, y, sign, depth);
         for side in [-1., 1.] {
@@ -28,6 +29,36 @@ pub(super) fn mount(hatch: &mut MeshBuilder, hinge: Vec3, front: f32, aft: f32) 
     )
 }
 
+// The retaining strip overlaps the outside of the fixed bow. Carrying
+// the return with the top leaves a recess on the inside for each lever.
+// The long forward edge sweeps up across the post as the hatch lifts.
+fn leading_lip(hatch: &mut MeshBuilder, hinge: Vec3, front: f32) {
+    let rings = (0..=HATCH_STEPS)
+        .map(|i| {
+            let a = (HATCH_RAIL_A + 0.037) * (2. * i as f32 / HATCH_STEPS as f32 - 1.);
+            let back = HATCH_REBATES.0;
+            let overlap = ((a.abs() - HATCH_RAIL_A + 0.045) / 0.041).clamp(0., 1.);
+            let lip = 0.0088 * overlap.powi(2) * (3. - 2. * overlap);
+            [
+                (back + 0.001, 0.002),
+                (back + 0.001, -0.001),
+                (back - 0.001, -0.002),
+                (0.021, -0.002),
+                (0.018, -0.001),
+                (0.018, -0.0004),
+                (back - 0.007, -0.0004),
+                (back - 0.006, 0.002),
+            ]
+            .map(|(d, r)| {
+                let (p, _, n) = bow_section(front - d, a);
+                p + n * (r - lip) - hinge
+            })
+            .to_vec()
+        })
+        .collect::<Vec<_>>();
+    hatch.loft(&rings, true, Inside::Axis);
+}
+
 fn rebate(frame: &mut MeshBuilder, y: f32, sign: f32, depth: f32) {
     let sockets = (0..=HATCH_STEPS)
         .map(|i| {
@@ -41,14 +72,19 @@ fn rebate(frame: &mut MeshBuilder, y: f32, sign: f32, depth: f32) {
                 depth - 0.013
             };
             let bottom = 0.024 + 0.011 * corner;
+            let heel = if sign < 0. {
+                toe + 0.0003
+            } else {
+                depth + 0.004
+            };
             [
                 (0.011, 0.001),
                 (toe - 0.002, 0.001),
                 (toe, 0.003),
                 (toe, bottom),
-                (depth + 0.004, bottom),
-                (depth + 0.005, bottom + 0.002),
-                (depth + 0.004, bottom + 0.004),
+                (heel, bottom),
+                (heel + 0.001, bottom + 0.002),
+                (heel, bottom + 0.004),
                 (toe - 0.003, bottom + 0.004),
                 (toe - 0.004, 0.005),
                 (0.011, 0.005),

@@ -8,9 +8,9 @@ use std::f32::consts::TAU;
 use super::bow_section;
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fair_curve, fixed, mat};
 
-const CENTRE: Vec3 = Vec3::new(0., 0.256, 0.865);
-const LENGTH: f32 = 0.146;
-const R: f32 = 0.031;
+const CENTRE: Vec3 = Vec3::new(-0.002, 0.259, 0.889);
+const LENGTH: f32 = 0.136;
+const R: f32 = 0.026;
 
 fn pad() -> MeshBuilder {
     let mut leather = MeshBuilder::new();
@@ -18,21 +18,21 @@ fn pad() -> MeshBuilder {
         (-LENGTH - 0.002, 0.006),
         (-LENGTH - 0.001, 0.017),
         (-LENGTH, 0.022),
-        (-0.145, 0.026),
-        (-0.142, 0.029),
-        (-0.138, R),
-        (-0.133, R),
-        (-0.129, R - 0.0006),
+        (-0.135, 0.023),
+        (-0.132, 0.025),
+        (-0.128, R),
+        (-0.123, R),
+        (-0.119, R - 0.0006),
         (-0.115, R),
         (-0.076, R + 0.0004),
         (0., R + 0.001),
         (0.076, R + 0.0004),
         (0.115, R),
-        (0.129, R - 0.0006),
-        (0.133, R),
-        (0.138, R),
-        (0.142, 0.029),
-        (0.145, 0.026),
+        (0.119, R - 0.0006),
+        (0.123, R),
+        (0.128, R),
+        (0.132, 0.025),
+        (0.135, 0.023),
         (LENGTH, 0.022),
         (LENGTH + 0.001, 0.017),
         (LENGTH + 0.002, 0.006),
@@ -49,14 +49,14 @@ fn pad() -> MeshBuilder {
         })
         .collect();
     leather.loft(&rings, true, Inside::Axis);
-    let seam = CENTRE - Vec3::new(0., 0.024, 0.019);
+    let seam = CENTRE - Vec3::new(0., 0.020, 0.016);
     leather.conduit(
         &[
-            seam - Vec3::X * 0.138,
+            seam - Vec3::X * 0.128,
             seam - Vec3::Z * 0.001,
-            seam + Vec3::X * 0.138,
+            seam + Vec3::X * 0.128,
         ],
-        0.00155,
+        0.0011,
         10,
     );
     for sign in [-1., 1.] {
@@ -74,7 +74,7 @@ fn pad() -> MeshBuilder {
 
 fn mounts(y: f32) -> MeshBuilder {
     let mut frame = MeshBuilder::new();
-    let beam = Vec3::new(0., 0.260, 0.832);
+    let beam = Vec3::new(-0.002, 0.261, 0.855);
     frame.casting(
         beam,
         Vec3::X * 0.122,
@@ -82,10 +82,18 @@ fn mounts(y: f32) -> MeshBuilder {
         Vec3::Z * 0.003,
         0.004,
     );
+    // The folded return and the pad sit on the same mounting bar.
+    frame.casting(
+        beam + Vec3::Z * 0.004,
+        Vec3::X * 0.123,
+        Vec3::Y * 0.012,
+        Vec3::Z * 0.003,
+        0.002,
+    );
     for side in [-1., 1.] {
-        let foot = beam + Vec3::X * side * 0.120;
+        let foot = beam + Vec3::X * side * 0.116;
         let anchor = bow_section(y, side * 0.48).0 - Vec3::Z * 0.019;
-        let neck = Vec3::new(side * 0.121, 0.297, 0.856);
+        let neck = Vec3::new(side * 0.116, 0.300, 0.872);
         let section = fair_curve(&[foot, foot + Vec3::Y * 0.020, neck, anchor], 6);
         let rings: Vec<_> = section
             .iter()
