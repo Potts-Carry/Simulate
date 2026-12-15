@@ -17,6 +17,9 @@ pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation)
     {
         return delta;
     }
+    if part.prim_path.starts_with("/P38g/Gear/") {
+        return p38_gear(part, art);
+    }
     let [comp_nose, comp_left, comp_right] = art.gear_compression_m;
     let [spin_nose, spin_left, spin_right] = art.wheel_phase_rad;
     let retract = (1.0 - art.gear_pos_norm.clamp(0.0, 1.0)).max(0.0);
@@ -176,7 +179,12 @@ fn articulate_auxiliary_part(part: &UsdMeshPart, art: &AirframeArticulation) -> 
         DMat4::from_rotation_x(art.left_aileron_rad - tr)
     } else if path.contains("GearDoor") {
         let open = part.custom_hinge_axis.map_or(1.45, |a| a.y);
-        DMat4::from_rotation_y(open * art.gear_pos_norm.clamp(0.0, 1.0))
+        let fraction = if path.starts_with("/P38g/") {
+            sim_p38g::P38GearPose::door_fraction(art.gear_pos_norm)
+        } else {
+            art.gear_pos_norm.clamp(0.0, 1.0)
+        };
+        DMat4::from_rotation_y(open * fraction)
     } else if path.contains("RudderTrimTab") {
         DMat4::from_rotation_z(-(art.rudder_rad - ty))
     } else {
@@ -222,4 +230,15 @@ fn p38_surface(part: &UsdMeshPart, art: &AirframeArticulation) -> Option<DMat4> 
             * DMat4::from_axis_angle(t.axis.normalize(), delta)
             * DMat4::from_translation(-t.origin),
     )
+}
+
+fn p38_gear(part: &UsdMeshPart, art: &AirframeArticulation) -> DMat4 {
+    sim_p38g::P38GearPose {
+        extension: art.gear_pos_norm,
+        compression_m: art.gear_compression_m,
+        phase_rad: art.wheel_phase_rad,
+        steer_rad: art.nosewheel_steer_rad,
+    }
+    .delta(&part.prim_path)
+    .unwrap_or(DMat4::IDENTITY)
 }

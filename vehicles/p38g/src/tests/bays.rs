@@ -136,8 +136,24 @@ fn the_legs_run_from_their_bays_to_their_axles() {
     ] {
         let prim = prims.iter().find(|p| p.prim_path == strut).expect(strut);
         let pts = points(prim);
-        let (low, high) = span(&pts, |p| z_to_frl(p.z));
-        assert!((low + axle_in).abs() < 2.0, "{strut} ends at {low:.1} in");
+        let truck = strut.replace("Strut", "Truck");
+        let truck = points(prims.iter().find(|p| p.prim_path == truck).expect("truck"));
+        // Measure the stub axle end, since the brake drum extends below it.
+        let end = if strut.contains("Nose") {
+            0.02
+        } else {
+            0.5 * crate::drawing::MAIN_TREAD_IN * INCH_M + 0.02
+        };
+        let pin: Vec<_> = truck
+            .into_iter()
+            .filter(|p| (p.x.abs() - end).abs() < 0.0001 && (z_to_frl(p.z) + axle_in).abs() < 2.0)
+            .collect();
+        let (low, top) = span(&pin, |p| z_to_frl(p.z));
+        assert!(
+            ((low + top) * 0.5 + axle_in).abs() < 0.1,
+            "{strut}: {low}..{top}"
+        );
+        let (_, high) = span(&pts, |p| z_to_frl(p.z));
         // The cylinder's upper end, at the pivot (the drag strut ends well aft of it).
         let pivot = prim.rest_to_aircraft.w_axis.truncate().as_vec3();
         assert!(
@@ -193,5 +209,72 @@ fn open_doors_hang_under_their_hinges() {
             "{} hangs to {free:.3}",
             door.prim_path
         );
+    }
+}
+
+fn triangle_height([a, b, c]: &[Vec3; 3], p: Vec3) -> Option<f32> {
+    let (u, v, w) = (*b - *a, *c - *a, p - *a);
+    let den = u.cross(v).z;
+    if den.abs() < 1e-10 {
+        return None;
+    }
+    let s = w.cross(v).z / den;
+    let t = u.cross(w).z / den;
+    (s >= -1e-4 && t >= -1e-4 && s + t <= 1.0001).then_some(a.z + u.z * s + v.z * t)
+}
+
+fn triangles(p: &P38MeshPrim) -> Vec<[Vec3; 3]> {
+    let vertices = points(p);
+    p.indices
+        .chunks_exact(3)
+        .map(|ids| {
+            let tri: [u32; 3] = ids.try_into().expect("triangle");
+            tri.map(|idx| vertices[idx as usize])
+        })
+        .collect()
+}
+
+#[test]
+fn stowed_tyres_clear_the_closed_doors_and_the_well_roof() {
+    let prims = p38g_mesh_prims();
+    let pose = crate::P38GearPose {
+        extension: 0.0,
+        compression_m: [0.0; 3],
+        phase_rad: [0.0; 3],
+        steer_rad: 0.0,
+    };
+    for (wheel, bay) in [
+        ("NoseWheel", "NoseBay"),
+        ("WheelLeft", "MainBayLeft"),
+        ("WheelRight", "MainBayRight"),
+    ] {
+        let p = prims
+            .iter()
+            .find(|p| p.prim_path == format!("/P38g/Gear/{wheel}"))
+            .expect("wheel");
+        let world = p.rest_to_aircraft * pose.delta(&p.prim_path).expect("wheel joint");
+        for (name, dir) in [("GearDoor", 1.0), ("BayInterior", -1.0)] {
+            let mesh: Vec<_> = prims
+                .iter()
+                .filter(|p| p.prim_path.contains(&format!("/{bay}/{name}")))
+                .flat_map(triangles)
+                .collect();
+            let mut closest = (f32::INFINITY, Vec3::ZERO);
+            for v in &p.vertices {
+                let pt = world
+                    .transform_point3(Vec3::from(v.position).as_dvec3())
+                    .as_vec3();
+                let gap = mesh
+                    .iter()
+                    .filter_map(|tri| triangle_height(tri, pt))
+                    .map(|z| (pt.z - z) * dir)
+                    .min_by(f32::total_cmp)
+                    .unwrap_or(f32::NEG_INFINITY);
+                if gap < closest.0 {
+                    closest = (gap, pt);
+                }
+            }
+            assert!(closest.0 > 0.001, "{wheel} vs {name} {closest:?}");
+        }
     }
 }

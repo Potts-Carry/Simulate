@@ -310,6 +310,24 @@ fn pack_instance(
     }
 }
 
+fn draw_params(part: &crate::UsdMeshPart, part_draw: &crate::UsdPartDraw, kind: f32) -> [f32; 4] {
+    let material = part.material;
+    [
+        if part_draw.is_prop_disc {
+            part_draw.blade_pitch_rad
+        } else {
+            material.roughness
+        },
+        part_draw.prop_phase_rad,
+        if part_draw.is_prop_disc {
+            part_draw.shutter_blur_rad
+        } else {
+            part.detail.grain_pitch_m
+        },
+        kind,
+    ]
+}
+
 fn material_kind(part: &crate::UsdMeshPart, disc: bool, translucent: bool, radio: bool) -> f32 {
     if disc {
         if part.prim_path.contains("P38") {
@@ -371,20 +389,7 @@ fn pack_part(
             glow,
             material.metallic,
         ),
-        params: [
-            if part_draw.is_prop_disc {
-                part_draw.blade_pitch_rad
-            } else {
-                material.roughness
-            },
-            part_draw.prop_phase_rad,
-            if part_draw.is_prop_disc {
-                part_draw.shutter_blur_rad
-            } else {
-                part.detail.grain_pitch_m
-            },
-            kind,
-        ],
+        params: draw_params(part, part_draw, kind),
         sun: [
             view.sun_enu.x as f32,
             view.sun_enu.y as f32,

@@ -52,6 +52,7 @@ pub use cockpit_placards::{P38Placard, p38g_placards};
 pub use cockpit_reservation::{
     CockpitInteriorContract, PanelMountFrame, StationBulkheadSpec, p38g_cockpit_contract,
 };
+pub use gear::motion::P38GearPose;
 pub use gondola::{
     GONDOLA_SECTIONS, GondolaSection, canopy_point, canopy_sill_z, gondola_half_width_at,
     gondola_point, gondola_section, interpolate_gondola, opening_edge_theta, section_y,

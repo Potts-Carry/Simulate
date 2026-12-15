@@ -31,8 +31,6 @@ pub(crate) struct Bay {
     pub(crate) centre_x: f32,
     /// Half-width of the opening, metres.
     pub(crate) half_width: f32,
-    /// Height of the bay ceiling above the opening's lowest point, metres.
-    pub(crate) depth: f32,
 }
 
 /// Rows of the skin around a bay: the given stations plus the opening's edges and a few
@@ -45,7 +43,9 @@ fn rows_y(stations_y: &[f32], bay: Bay) -> Vec<f32> {
         .filter(|y| (*y - y_fwd).abs() > 0.02 && (*y - y_aft).abs() > 0.02)
         .chain((0..=4).map(|i| y_fwd + (y_aft - y_fwd) * (i as f32 / 4.0)))
         .collect();
+    ys.extend((1..24).map(|i| y_fwd + (y_aft - y_fwd) * (i as f32 / 24.0)));
     ys.sort_by(|a, b| b.total_cmp(a));
+    ys.dedup_by(|a, b| (*a - *b).abs() < 1e-5);
     ys
 }
 
@@ -62,7 +62,7 @@ pub(crate) fn skin_with_bay(
     inside: Inside,
 ) -> Vec<P38MeshPrim> {
     let ys = rows_y(stations_y, bay);
-    let grid: Vec<Vec<Vec3>> = ys
+    let mut grid: Vec<Vec<Vec3>> = ys
         .iter()
         .map(|&y| (0..=columns).map(|c| point(y, c)).collect())
         .collect();
@@ -87,6 +87,11 @@ pub(crate) fn skin_with_bay(
         skin.loft_open(&grid, inside);
         return Vec::new();
     };
+    // Keep the hinges straight in plan even where the fuselage tapers.
+    // Otherwise the aft edge of a nominally wide opening pinches the tyre.
+    for row in grid.iter_mut().take(r_aft + 1).skip(r_fwd) {
+        fair_opening(row, c_a, c_b, bay);
+    }
     let rows = |from: usize, to: usize, c0: usize, c1: usize| -> Vec<Vec<Vec3>> {
         grid.iter()
             .skip(from)
@@ -107,6 +112,55 @@ pub(crate) fn skin_with_bay(
     bay_prims(path, &opening, bay)
 }
 
+// Re-sample the original body arc at each channel and crown the doors
+// over the unloaded tyre. The relief is estimated from the stowed envelope.
+fn fair_opening(row: &mut [Vec3], a: usize, b: usize, bay: Bay) {
+    let arc = row.to_vec();
+    let Some((left, right)) = arc.get(a).zip(arc.get(b)) else {
+        return;
+    };
+    let sign = (right.x - left.x).signum();
+    let Some((start, end)) = arc.first().zip(arc.last()) else {
+        return;
+    };
+    let last = row.len().saturating_sub(1);
+    let lo = bay.centre_x - sign * bay.half_width;
+    let hi = bay.centre_x + sign * bay.half_width;
+    let along = |i: usize, from: usize, to: usize| (i - from) as f32 / (to - from).max(1) as f32;
+    for (i, p) in row.iter_mut().enumerate() {
+        let x = if i < a {
+            start.x + (lo - start.x) * along(i, 0, a)
+        } else if i > b {
+            hi + (end.x - hi) * along(i, b, last)
+        } else {
+            lo + (hi - lo) * along(i, a, b)
+        };
+        if let Some([u, v]) = arc
+            .windows(2)
+            .find(|w| matches!(w,[u,v] if (x-u.x)*(x-v.x)<=0.0 && (v.x-u.x).abs()>1e-6))
+        {
+            *p = u.lerp(*v, (x - u.x) / (v.x - u.x));
+        }
+        if (a..=b).contains(&i) {
+            let lateral = ((p.x - bay.centre_x) / bay.half_width).abs();
+            let (y, depth) = if bay.centre_x == 0.0 {
+                (0.18, 0.0)
+            } else {
+                (-2.31, 0.056)
+            };
+            let crown = 1.0 - ((p.y - y) / 0.75).powi(2);
+            p.z -= depth * crown.max(0.0) * (1.0 - lateral.powi(4)).max(0.0);
+        }
+    }
+}
+
+/// Crown of the nose wheel housing under the forward lip of the seat.
+/// Rounded shoulders clear the unloaded wheel without raising the footwells.
+pub(crate) fn nose_well_roof(x: f32, y: f32) -> f32 {
+    let arch = -0.096 - 1.96 * (y - 0.18).powi(2);
+    (arch - 3.0 * x.powi(2)).max(-0.332)
+}
+
 /// The bay's interior (walls and ceiling) and its two doors, from the opening's grid
 /// (rows forward to aft, columns across).
 fn bay_prims(path: &str, opening: &[Vec<Vec3>], bay: Bay) -> Vec<P38MeshPrim> {
@@ -115,8 +169,17 @@ fn bay_prims(path: &str, opening: &[Vec<Vec3>], bay: Bay) -> Vec<P38MeshPrim> {
         .flatten()
         .map(|p| p.z)
         .fold(f32::INFINITY, f32::min);
-    let ceiling = lowest + bay.depth;
-    let up = |p: Vec3| Vec3::new(p.x, p.y, ceiling);
+    let up = |p: Vec3| {
+        let z = if bay.centre_x == 0.0 {
+            nose_well_roof(p.x, p.y)
+        } else {
+            // Nest the main tyre crown inside the rounded top of the boom.
+            let x = (p.x - bay.centre_x).abs();
+            let arch = (0.519 - 1.05 * (p.y + 2.30).powi(2)).max(0.10);
+            (arch - 1.4 * x.powi(2)).max(0.063)
+        };
+        Vec3::new(p.x, p.y, z)
+    };
     let edge = |pick: fn(&Vec<Vec3>) -> Option<&Vec3>| -> Vec<Vec3> {
         opening.iter().filter_map(|r| pick(r).copied()).collect()
     };
@@ -131,7 +194,8 @@ fn bay_prims(path: &str, opening: &[Vec<Vec3>], bay: Bay) -> Vec<P38MeshPrim> {
     for wall in [&left, &right] {
         interior.loft_open(&[wall.clone(), raise(wall)], Inside::Point(centre));
     }
-    interior.loft_open(&[raise(&left), raise(&right)], Inside::Point(centre));
+    let roof: Vec<_> = opening.iter().map(|r| raise(r)).collect();
+    interior.loft_open(&roof, Inside::Point(centre));
     for row in [opening.first(), opening.last()].into_iter().flatten() {
         let mut ring = row.clone();
         ring.extend(row.iter().rev().map(|&p| up(p)));
@@ -213,7 +277,6 @@ pub(crate) const NOSE_BAY: Bay = Bay {
     // Each door hangs about 15 in below the keel in the 339th FS photograph of 43-2239
     // (to about 3 in), which the doors of an opening this wide do.
     half_width: 11.5 * 0.0254,
-    depth: 0.50,
 };
 
 /// The main-gear bay under the boom on `side` (stations the mean of the two manuals'
@@ -223,7 +286,6 @@ pub(crate) fn main_bay(side: f32) -> Bay {
     Bay {
         fs: (162.5, 264.0),
         centre_x: side * (crate::stations::BOOM_X + 1.5 * 0.0254),
-        half_width: 8.5 * 0.0254,
-        depth: 0.50,
+        half_width: 11.6 * 0.0254,
     }
 }

@@ -91,7 +91,12 @@ fn build_cockpit_tub(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorCon
         .map(|&y| {
             let z = floor_z_at(contract, y);
             let half = inner_half_width(y, z);
-            vec![Vec3::new(-half, y, z), Vec3::new(half, y, z)]
+            (0..=20)
+                .map(|i| {
+                    let x = half * (i as f32 * 0.1 - 1.0);
+                    Vec3::new(x, y, z.max(crate::bays::nose_well_roof(x, y) + 0.012))
+                })
+                .collect()
         })
         .collect();
     tub.loft_open(&floor, Inside::Point(Vec3::new(eye_x, eye_y, -2.0)));

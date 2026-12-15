@@ -432,13 +432,25 @@ fn rudders(prims: &mut Vec<P38MeshPrim>) {
             axis: Vec3::Z,
             tab: Some(tab),
         };
-        let spans = FIN_PROFILE.iter().map(|r| r.0).collect();
+        // The hinge intersects the trailing edge short of both fin tips.
+        let limit = RUDDER_HINGE_Y - GAP - 0.002;
+        let mut spans = Vec::new();
+        for pair in FIN_PROFILE.windows(2) {
+            if let &[(z, _, te, _), (next, _, aft, _)] = pair {
+                if te < limit {
+                    spans.push(z);
+                }
+                if (te < limit) != (aft < limit) {
+                    spans.push(z + (next - z) * (limit - te) / (aft - te));
+                }
+            }
+        }
         surface.build(prims, spans, |z, u, up| {
             let (_, te, half) = crate::stations::interpolate_fin(z);
             Rib {
                 lead: Vec3::new(0.0, -GAP, z - 0.40),
-                chord: (RUDDER_HINGE_Y - te - GAP).max(0.005),
-                thickness: Vec3::X * (0.50 * half),
+                chord: RUDDER_HINGE_Y - te - GAP,
+                thickness: Vec3::X * (0.50 * half).min(0.12 * (RUDDER_HINGE_Y - te)),
             }
             .point(u, up)
         });

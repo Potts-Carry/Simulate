@@ -148,3 +148,28 @@ fn tabs_ride_their_own_parent_and_turn_on_the_separate_hinge() {
         );
     }
 }
+
+#[test]
+fn each_gear_member_is_tagged_for_retraction() {
+    use crate::PartRole;
+    let p38 = UsdAircraftAsset::p38g_shared().unwrap();
+    for leg in ["Nose", "MainLeft", "MainRight"] {
+        for piece in [
+            "Strut",
+            "Truck",
+            "Piston",
+            "UpperLink",
+            "LowerLink",
+            "DragBarrel",
+            "DragRod",
+        ] {
+            let path = format!("/P38g/Gear/{leg}{piece}");
+            assert!(
+                p38.parts()
+                    .iter()
+                    .any(|p| p.prim_path == path && p.role == PartRole::GearStruts),
+                "{path}"
+            );
+        }
+    }
+}
