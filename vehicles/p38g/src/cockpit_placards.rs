@@ -88,7 +88,7 @@ pub fn p38g_placards() -> Vec<P38Placard> {
         on_wall(
             "Lights",
             "LITE",
-            Vec3::new(0.3315, -0.045, 0.386),
+            crate::cockpit_interior::sidewalls::BANK_OFFSET + Vec3::new(0.3315, -0.045, 0.386),
             [0.021, 0.009],
         ),
         on_wall(

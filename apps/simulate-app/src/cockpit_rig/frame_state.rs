@@ -188,6 +188,10 @@ impl CockpitRig {
                 sensor_exposures,
                 self.show_cockpit_interior,
             );
+            #[cfg(test)]
+            if let Some(pose) = self.photo_pose {
+                input.articulation = pose;
+            }
             let runway = maps.prepare_ground(&input);
             let record = self.supervisor.active_airport_record(input.profile);
             input.runway_lights =

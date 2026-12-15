@@ -302,14 +302,15 @@ SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-a
 SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_fidelity_audit_shots -- --ignored
 SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_p38_third_person_verification_shots -- --ignored
 SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_vehicle_view_sets -- --ignored
-# P-38G 座艙開篷，左右翼斜視、座椅上方及儀表近照。翼側視角為目視估計，勿納入解算誤差統計。
+# P-38G 座艙開篷，左右翼斜視、座椅上方及儀表近照。左右翼各用獨立的焦距、位置和三軸姿態，按原掃描長寬比以兩倍解析度出圖，量測前換回原圖像素。
+# p38_controls.json 與 p38_instrument_pose.json 保存座艙操縱件和儀表的實際繪製矩陣。比較同一構型時，兩個視角共用一組矩陣。
 # p38_motion.json 是固定槳相位、逐姿態取樣的外部繪製矩陣（欄優先，公尺），並非飛行紀錄。離線檢視時將矩陣直接套用至同名零件，收輪時隱藏該姿態未繪製的起落架零件。
 SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_p38_cockpit_references -- --ignored
 # 照片對齊：解算測試；渲染並列圖、疊圖、差異圖與 solutions.json
 cargo test --release -p simulate-app photomatch
 SIMULATE_PHOTOMATCH_DIR="${images:?請指定參考照片目錄}" SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_photo_matches -- --ignored
 ```
-應核對 `photomatch/solutions.json` 中的相片編號、數量及停放狀態。缺少的參考照片會被略過，測試成功不代表已比對全部視角。
+應核對 `photomatch/solutions.json` 中的相片編號、數量及停放狀態。相機固定後用 `blade_tips_px_left_right` 的原圖像素分別求左右槳相位（三葉槳以 120° 為週期），不可見的一側記為 null。槳距來自模擬狀態，不能從槳尖方向推定。缺少的參考照片會被略過，測試成功不代表已比對全部視角。
 
 截圖逐張目視：先確認目標機、版本、位置及視角正確，再檢查輪廓、剖面、窗框、可動件、表面貼合與材質。渲染命令成功、PNG 存在或載入測試通過都不等於視覺通過；空場景、遮擋、錯誤地形高度與近景穿透必須修正。需要場景驗證時，在指定機場核對座標、停機位及輪底對實際渲染地面的接觸，交付真實畫面並說明剩餘不確定性。修改一機的表面時，在相同相機、光照及確定性渲染條件下檢查其他機無意外變動（可用 `magick compare -metric AE`）。
 

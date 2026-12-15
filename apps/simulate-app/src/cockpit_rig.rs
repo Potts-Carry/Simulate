@@ -61,6 +61,9 @@ pub struct CockpitRig {
     page_map_px: Option<[u32; 2]>,
     /// The EFB frame the page's map last showed.
     page_map_shown: u64,
+    /// Frozen draw state for comparing a still photograph at a known blade phase.
+    #[cfg(test)]
+    photo_pose: Option<sim_core::AirframeArticulation>,
     /// Whether a page's map is in sight, which the window's inset then gives way to.
     page_map_in_sight: bool,
     /// The size of the PFD and HSI when drawn apart from the window view, each on its own
@@ -177,6 +180,8 @@ impl CockpitRig {
             surface,
             page_map_px: None,
             page_map_shown: 0,
+            #[cfg(test)]
+            photo_pose: None,
             page_map_in_sight: false,
             panels_apart: None,
             dock_style: if handheld && !page_view {

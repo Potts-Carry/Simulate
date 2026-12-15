@@ -60,6 +60,14 @@ fn render_photo_matches() -> Result<(), AppSimError> {
             continue;
         };
         let parked = pose_aircraft(&mut h, &matched)?;
+        let angles = super::phase::phases(&matched);
+        let mut pose = h.flight.display_articulation();
+        {
+            let [left, right] = angles;
+            pose.propeller_phase_rad = left.unwrap_or(pose.propeller_phase_rad);
+            pose.propeller_right.phase_rad = right.unwrap_or(pose.propeller_right.phase_rad);
+        }
+        h.rig.photo_pose = Some(pose);
         let framing = Framing::new(&matched.solved.pose, photo.size_px, SHOT_SIZE);
         let shown = capture(&mut h, &matched, &framing, OperatorViewportMode::Chase)?;
         let hidden = capture(
@@ -78,6 +86,17 @@ fn render_photo_matches() -> Result<(), AppSimError> {
         let mut solution = solution_json(&matched);
         if let Some(fields) = solution.as_object_mut() {
             fields.insert("tone_p05_p25_p50_p75_p95".to_owned(), tone);
+            fields.insert(
+                "phase_deg_left_right".to_owned(),
+                serde_json::json!(angles.map(|a| a.map(f64::to_degrees))),
+            );
+            fields.insert(
+                "blade_pitch_deg_left_right".to_owned(),
+                serde_json::json!([
+                    pose.propeller_blade_angle_deg,
+                    pose.propeller_right.blade_angle_deg
+                ]),
+            );
             fields.insert("parked".to_owned(), parked.into());
             let above = eye_above_wheels_m(&matched.solved.pose);
             fields.insert("eye_above_wheels_m".to_owned(), above.into());

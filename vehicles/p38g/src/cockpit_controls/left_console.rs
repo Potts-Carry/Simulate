@@ -11,10 +11,10 @@ use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, fixed};
 /// Height of the console tops above the cockpit datum, m.
 pub(crate) const CONSOLE_TOP_Z: f32 = 0.18;
 /// The quadrant's lever pivots: fore and aft, and height (inside its housing).
-const QUADRANT_PIVOT_Y: f32 = 0.73;
+const QUADRANT_PIVOT_Y: f32 = 0.708;
 const QUADRANT_PIVOT_Z: f32 = 0.205;
 /// Lever length from pivot to knob centre, m.
-const LEVER_LENGTH: f32 = 0.13;
+const LEVER_LENGTH: f32 = 0.164;
 /// Throttle travel per unit of the command, rad, forward (open) negative about `+X`.
 /// Assumed: no source gives the quadrant's arc; 0.87 rad is a 50° sweep.
 const THROTTLE_PER_UNIT: f32 = -0.87;
@@ -36,8 +36,8 @@ const LEVERS: [(&str, f32, f32, f32); 6] = [
 /// Centre and radius of the elevator tab wheel, standing fore and aft against the
 /// console's inboard face (01-75FF-1 figure 4 item 35; P-38G photograph from the
 /// right wing).
-const TAB_WHEEL_CENTRE: Vec3 = Vec3::new(-0.321, 0.50, 0.085);
-const TAB_WHEEL_RADIUS: f32 = 0.072;
+const TAB_WHEEL_CENTRE: Vec3 = Vec3::new(-0.321, 0.815, 0.092);
+const TAB_WHEEL_RADIUS: f32 = 0.059;
 /// Tab wheel turn per unit of the elevator trim command, rad. JSBSim's positive
 /// pitch trim is nose down, which rolls the wheel's top forward (negative about
 /// `+X`). Assumed: one and a half turns either way.
@@ -187,8 +187,8 @@ fn tab_wheel() -> Vec<P38MeshPrim> {
     let at =
         |angle: f32, r: f32| TAB_WHEEL_CENTRE + Vec3::new(0.0, angle.sin() * r, angle.cos() * r);
     let mut rim = MeshBuilder::new();
-    let ring: Vec<Vec3> = (0..=24)
-        .map(|i| at(i as f32 / 24.0 * TAU, TAB_WHEEL_RADIUS))
+    let ring: Vec<Vec3> = (0..=48)
+        .map(|i| at(i as f32 / 48.0 * TAU, TAB_WHEEL_RADIUS))
         .collect();
     sweep(&mut rim, &ring, 0.0065, Vec3::X, 10);
     for spoke in 0..3 {
@@ -201,10 +201,11 @@ fn tab_wheel() -> Vec<P38MeshPrim> {
             6,
         );
     }
-    let handle = at(0.0, TAB_WHEEL_RADIUS);
+    let handle = at(TAU / 3.0, TAB_WHEEL_RADIUS);
     rim.tube(handle, handle + Vec3::X * 0.025, 0.006, 0.009, 12);
     rim.ellipsoid(handle + Vec3::X * 0.025, Vec3::splat(0.009), 12, 8);
     let mut hub = MeshBuilder::new();
+    tab_bezel(&mut hub);
     hub.tube(
         TAB_WHEEL_CENTRE - Vec3::new(0.012, 0.0, 0.0),
         TAB_WHEEL_CENTRE + Vec3::new(0.008, 0.0, 0.0),
@@ -298,4 +299,27 @@ fn quadrant_edges(bright: &mut MeshBuilder, enamel: &mut MeshBuilder) {
         0.0055,
         24,
     );
+}
+
+/// Formed spokes with a raised rolled edge on the inboard face.
+fn tab_bezel(hub: &mut MeshBuilder) {
+    let centre = TAB_WHEEL_CENTRE + Vec3::X * 0.005;
+    let rim: Vec<_> = (0..=48)
+        .map(|i| {
+            let a = TAU * i as f32 / 48.0;
+            centre + Vec3::new(0.0, a.sin(), a.cos()) * TAB_WHEEL_RADIUS
+        })
+        .collect();
+    sweep(hub, &rim, 0.0024, Vec3::X, 10);
+    for i in 0..3 {
+        let a = TAU * i as f32 / 3.0;
+        let dir = Vec3::new(0.0, a.sin(), a.cos());
+        hub.slab(
+            centre + dir * 0.035,
+            Vec3::X * 0.002,
+            dir * 0.023,
+            Vec3::X.cross(dir) * 0.005,
+        );
+    }
+    hub.tube(centre, centre + Vec3::X * 0.007, 0.009, 0.007, 8);
 }

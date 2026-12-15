@@ -16,25 +16,27 @@ use super::{CANVAS, GRIP_BLACK, GRIP_WORN, POLISHED, control, polyline, sweep, t
 use crate::cockpit_reservation::p38g_cockpit_contract;
 use crate::mesh::{Inside, MeshBuilder, P38ControlJoint, P38MeshPrim};
 
-/// Radius of the rim's centreline: the rim's outside diameter scales to 0.38 m
-/// against the 3-1/8 in gauges.
-const RIM_RADIUS: f32 = 0.176;
-/// Radius of the ring's section: a moulded rim, about 25 mm across against
-/// the hub's 60 mm in Z-4986.
-const RIM_TUBE_RADIUS: f32 = 0.0125;
+/// The open ends and lower arc in both wing views constrain the diameter
+/// and forward lean together. The axle follows the normal to that plane.
+const RIM_RADIUS: f32 = 0.164;
+const RIM_TUBE_RADIUS: f32 = 0.009;
+const RIM_LEAN: f32 = 0.14;
+fn axle() -> Vec3 {
+    Vec3::new(0.0, RIM_LEAN.cos(), -RIM_LEAN.sin())
+}
 /// Where the hands hold the ring, clockwise from twelve, each with moulded
 /// finger ridges on its inside.
 const GRIPS: [(f32, f32); 2] = [(1.68, 2.19), (4.37, 4.99)];
 const GRIP_RIDGES: usize = 4;
 // Both rim ends stand just above the outboard ends of the upper spokes.
-const RIM_START: f32 = 1.12;
+const RIM_START: f32 = 1.105;
 const RIM_END: f32 = TAU - RIM_START;
-const ARM_ANGLE: f32 = 1.28;
+const ARM_ANGLE: f32 = 1.31;
 /// The other two spokes, clockwise from twelve: up-left and down.
 const SPOKES: [f32; 2] = [TAU - ARM_ANGLE, std::f32::consts::PI];
 /// Where the arm leaves the top of the column, from the hub: forward of the
-/// ring a little above the hub, over the column's foot.
-const COLUMN_TOP_FROM_HUB: Vec3 = Vec3::new(0.0, 0.072, 0.05);
+/// ring a little below the hub, over the column's foot.
+const COLUMN_TOP_FROM_HUB: Vec3 = Vec3::new(0.0, 0.072, -0.028);
 /// Radius of the column tube: about two thirds as wide as a 3-1/8 in bezel
 /// beside it in Z-4972, so about 50 mm across. The two are at different
 /// ranges from a camera that is not solved, so this is good to a third.
@@ -50,8 +52,8 @@ const ROLL_PER_UNIT: f32 = 1.05;
 /// aircraft: centre, half-length and radius. Read as the ultraviolet instrument
 /// flood lamp the P-38H/J/L pilot's instructions (01-75FF-1) put on the column;
 /// its function on the G is inferred.
-const LAMP_FROM_HUB: Vec3 = Vec3::new(-0.095, 0.075, 0.01);
-const LAMP_HALF_LENGTH: f32 = 0.075;
+const LAMP_FROM_HUB: Vec3 = Vec3::new(-0.087, 0.081, -0.010);
+const LAMP_HALF_LENGTH: f32 = 0.067;
 const LAMP_RADIUS: f32 = 0.045;
 
 /// Where the ultraviolet flood lamp's lens is with the column centred, aircraft
@@ -84,7 +86,7 @@ pub(super) fn column_top() -> Vec3 {
 /// pilot sees it, `inset` inside the centreline.
 fn rim_point(angle: f32, inset: f32) -> Vec3 {
     let r = RIM_RADIUS - inset;
-    hub() + Vec3::new(angle.sin() * r, 0.0, angle.cos() * r)
+    hub() + Vec3::X * (angle.sin() * r) + Vec3::X.cross(axle()) * (angle.cos() * r)
 }
 
 fn rim_arc(from: f32, to: f32) -> Vec<Vec3> {
@@ -96,7 +98,7 @@ fn rim_arc(from: f32, to: f32) -> Vec<Vec3> {
 
 pub(super) fn prims() -> Vec<P38MeshPrim> {
     let pitch = turn("pitch", pivot(), Vec3::X, PITCH_PER_UNIT, 0.0);
-    let roll = turn("roll", hub(), Vec3::Y, ROLL_PER_UNIT, 0.0);
+    let roll = turn("roll", hub(), axle(), ROLL_PER_UNIT, 0.0);
     let mut prims = column_prims(pitch);
     prims.extend(wheel_prims([pitch, roll]));
     prims
@@ -112,23 +114,23 @@ fn column_prims(pitch: P38ControlJoint) -> Vec<P38MeshPrim> {
     column.ellipsoid(column_top(), Vec3::splat(COLUMN_RADIUS * 1.1), 14, 8);
     // The polished hub boss, about 60 mm across.
     column.tube(
-        hub() - Vec3::Y * 0.015,
-        hub() + Vec3::Y * 0.080,
+        hub() - axle() * 0.015,
+        hub() + axle() * 0.080,
         0.03,
         0.026,
         18,
     );
-    column.ellipsoid(hub() - Vec3::Y * 0.015, Vec3::new(0.03, 0.01, 0.03), 18, 6);
+    column.ellipsoid(hub() - axle() * 0.015, Vec3::new(0.03, 0.01, 0.03), 18, 6);
     let mut housing = MeshBuilder::new();
     housing.tube(
-        hub() - 0.027 * Vec3::Y,
-        hub() - 0.028 * Vec3::Y,
+        hub() - 0.027 * axle(),
+        hub() - 0.028 * axle(),
         0.013,
         0.013,
         32,
     );
     column.slab(
-        hub() - 0.028 * Vec3::Y,
+        hub() - 0.028 * axle(),
         Vec3::X * 0.012,
         Vec3::Y * 0.001,
         Vec3::Z * 0.0012,
@@ -209,7 +211,7 @@ fn wheel_prims(both: [P38ControlJoint; 2]) -> Vec<P38MeshPrim> {
         &mut rim,
         &rim_arc(RIM_START, RIM_END),
         RIM_TUBE_RADIUS,
-        Vec3::Y,
+        axle(),
         14,
     );
     for end in [RIM_START, RIM_END] {
@@ -232,8 +234,8 @@ fn wheel_prims(both: [P38ControlJoint; 2]) -> Vec<P38MeshPrim> {
         spokes.tube(
             rim_point(angle, RIM_RADIUS - 0.028),
             rim_point(angle, 0.008),
-            0.011,
-            0.0065,
+            0.009,
+            0.005,
             16,
         );
         spokes.tube(
@@ -265,7 +267,7 @@ fn wheel_prims(both: [P38ControlJoint; 2]) -> Vec<P38MeshPrim> {
             &mut grip_wear,
             &rim_arc(a, b),
             RIM_TUBE_RADIUS + 0.0003,
-            Vec3::Y,
+            axle(),
             14,
         );
     }
@@ -287,8 +289,8 @@ fn ferrules() -> MeshBuilder {
         (0.023, 0.027, 0.018),
     ] {
         metal.tube(
-            boss - Vec3::Y * start,
-            boss - Vec3::Y * end,
+            boss - axle() * start,
+            boss - axle() * end,
             radius,
             radius - 0.001,
             32,
@@ -306,6 +308,7 @@ fn ferrules() -> MeshBuilder {
         );
         metal.tube(edge, edge + along * 0.003, 0.019, 0.018, 20);
     }
+    lamp_ribs(&mut metal);
     let axis = column_top() - pivot();
     let collar = pivot() + axis * (0.219 / axis.z);
     metal.tube(
@@ -328,8 +331,29 @@ fn ferrules() -> MeshBuilder {
             let at = plate + along.normalize() * (0.039 * end) + across * (0.017 * edge);
             metal.ellipsoid(at, Vec3::new(0.0028, 0.0014, 0.0028), 12, 6);
         }
-        let at = boss - Vec3::Y * 0.015 + Vec3::X * (0.029 * end);
+        let at = boss - axle() * 0.015 + Vec3::X * (0.029 * end);
         metal.tube(at, at - Vec3::Y * 0.002, 0.0026, 0.0025, 10);
     }
     metal
+}
+
+/// Narrow retaining bands and recessed screws on the lamp barrel.
+fn lamp_ribs(metal: &mut MeshBuilder) {
+    for sign in [-1.0, 1.0] {
+        let side = Vec3::X * sign;
+        let cap = lamp_centre() + side * LAMP_HALF_LENGTH;
+        let bead = cap - side * 0.009;
+        metal.tube(
+            bead,
+            bead + side * 0.0014,
+            LAMP_RADIUS + 0.0006,
+            LAMP_RADIUS + 0.0006,
+            36,
+        );
+        for i in 0..6 {
+            let a = TAU * i as f32 / 6.0;
+            let at = cap + Vec3::new(0.0, a.sin(), a.cos()) * 0.032;
+            metal.tube(at, at + side * 0.0018, 0.0025, 0.0021, 10);
+        }
+    }
 }

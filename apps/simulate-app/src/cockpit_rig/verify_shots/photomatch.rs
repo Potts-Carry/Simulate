@@ -24,6 +24,8 @@ mod landmarks;
 #[cfg(test)]
 mod panel;
 #[cfg(test)]
+mod phase;
+#[cfg(test)]
 mod render;
 #[cfg(test)]
 mod resection;
@@ -42,6 +44,7 @@ struct Photo {
     size_px: [f64; 2],
     airborne: bool,
     gear_down: bool,
+    blade_tips: [Vec<[f64; 2]>; 2],
     /// Sun `(azimuth from the view direction, elevation)`, degrees: azimuth `0` lights
     /// the subject from behind the camera, `+90` from the camera's right.
     sun_deg: Option<(f64, f64)>,
@@ -114,7 +117,17 @@ fn photo(v: &Value) -> Option<Photo> {
         .unwrap_or_default();
     let landmarks_px = points("landmarks_px");
     let features_px = points("features_px");
+    let tips = v.get("blade_tips_px_left_right")?.as_array()?;
+    let blade_tips = [0, 1].map(|i| {
+        tips.get(i)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(pair)
+            .collect()
+    });
     Some(Photo {
+        blade_tips,
         id: text("id")?,
         file: text("file")?,
         size_px: pair(v.get("size_px")?)?,

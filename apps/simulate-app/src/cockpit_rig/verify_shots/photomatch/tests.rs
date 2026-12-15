@@ -400,3 +400,45 @@ fn parked_wheel_landmarks_are_the_ground_contacts() {
     };
     assert!(unmoved("nose_tip") && unmoved("fin_top_l"));
 }
+
+/// Fit the blade clocking independently of the airframe. Moving tips are
+/// streaks and cannot support the same precision as stationary blades.
+#[test]
+fn propeller_clocking_follows_the_photographed_discs() {
+    for photo in super::photos() {
+        let m = super::match_photo(&photo).unwrap();
+        let angles = super::phase::phases(&m);
+        assert!(angles.iter().any(Option::is_some));
+        for ((tips, angle), sign) in photo.blade_tips.iter().zip(angles).zip([-1.0, 1.0]) {
+            assert_eq!(angle.is_none(), tips.is_empty());
+            if let Some(phase) = angle {
+                let pose = m.solved.pose;
+                let hub = DVec3::new(
+                    sign * f64::from(sim_p38g::BOOM_X),
+                    f64::from(sim_p38g::PROP_HUB_Y + sim_p38g::PROP_BLADE_OFFSET_M),
+                    f64::from(sim_p38g::PROP_HUB_Z),
+                );
+                let tips_px = [0., 1., 2.].map(|i| {
+                    let a = phase + i * std::f64::consts::TAU / 3.;
+                    let tip = hub
+                        + DVec3::new(a.cos(), 0., -a.sin()) * f64::from(sim_p38g::PROP_RADIUS_M);
+                    glam::DVec2::from(pose.project(tip).unwrap())
+                });
+                let rms = (tips
+                    .iter()
+                    .map(|&seen| {
+                        tips_px
+                            .iter()
+                            .map(|at| at.distance_squared(glam::DVec2::from(seen)))
+                            .fold(f64::INFINITY, f64::min)
+                    })
+                    .sum::<f64>()
+                    / tips.len() as f64)
+                    .sqrt()
+                    / photo.size_px[0];
+                let max = if photo.airborne { 0.035 } else { 0.021 };
+                assert!(rms < max, "{} {sign} tip RMS {rms}", photo.id);
+            }
+        }
+    }
+}

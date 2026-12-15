@@ -28,11 +28,11 @@ mod right_side;
 pub use column::p38g_uv_flood_lamp_m;
 
 /// Black phenolic or hard-rubber grips and small knobs.
-const GRIP_BLACK: P38Material = mat([0.042, 0.04, 0.038], 0.0, 0.45);
+const GRIP_BLACK: P38Material = mat([0.012, 0.011, 0.011], 0.0, 0.26);
 /// The column, arm and hub boss: polished steel, as Z-4972's highlights show.
-const POLISHED: P38Material = mat([0.118, 0.116, 0.109], 0.78, 0.29);
+const POLISHED: P38Material = mat([0.19, 0.18, 0.17], 0.88, 0.19);
 /// Hard rubber worn brown-grey and polished where the hands grip.
-const GRIP_WORN: P38Material = mat([0.085, 0.075, 0.065], 0.0, 0.30);
+const GRIP_WORN: P38Material = mat([0.024, 0.019, 0.015], 0.0, 0.21);
 /// The throttles' light ball knobs; the photographs show them pale, read as ivory phenolic.
 const KNOB_IVORY: P38Material = mat([0.62, 0.58, 0.48], 0.0, 0.35);
 /// Black enamel on the column, arm and levers, worn semi-gloss.

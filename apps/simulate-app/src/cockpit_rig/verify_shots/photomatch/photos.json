@@ -4,6 +4,7 @@
     {
       "id": "p38_01_339fs-guadalcanal-rear",
       "file": "p38_01_339fs-guadalcanal-rear.jpg",
+      "blade_tips_px_left_right": [[[1698.4, 1130.6]], [[2838.8, 1169.8], [2755.6, 1713.1], [2368.9, 1385.1]]],
       "title": "Lockheed P-38G Lightning of the 339th FS on Guadalcanal, Solomon Islands, in early 1943 (342-FH-3A43494-23077AC)",
       "source_page_url": "https://commons.wikimedia.org/wiki/File:Lockheed_P-38G_Lightning_of_the_339th_FS_on_Guadalcanal,_Solomon_Islands,_in_early_1943_(342-FH-3A43494-23077AC).jpg",
       "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/4a/Lockheed_P-38G_Lightning_of_the_339th_FS_on_Guadalcanal%2C_Solomon_Islands%2C_in_early_1943_%28342-FH-3A43494-23077AC%29.jpg",
@@ -65,6 +66,7 @@
     {
       "id": "p38_02_339fs-43-2239-fighter2-lfq",
       "file": "p38_02_339fs-43-2239-fighter2-lfq.jpg",
+      "blade_tips_px_left_right": [[[1706.7, 1536.0], [2437.3, 1642.7], [1904.0, 2304.0]], [[1061.3, 1520.0], [1034.7, 2234.7]]],
       "title": "Lockheed P-38G Lightning at the Fighter 2 airfield on Guadalcanal, in 1943 (74237473)",
       "source_page_url": "https://commons.wikimedia.org/wiki/File:Lockheed_P-38G_Lightning_at_the_Fighter_2_airfield_on_Guadalcanal,_in_1943_(74237473).jpg",
       "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/Lockheed_P-38G_Lightning_at_the_Fighter_2_airfield_on_Guadalcanal%2C_in_1943_%2874237473%29.jpg?width=2500 (served as Commons 3840 px thumbnail; original is 5701x4610, 13.1 MB)",
@@ -159,6 +161,7 @@
     {
       "id": "p38_03_p38g-42-12842-rfq-above",
       "file": "p38_03_p38g-42-12842-rfq-above.jpg",
+      "blade_tips_px_left_right": [[[1231.0, 655.8], [1131.7, 869.4]], [[820.6, 1073.6], [942.4, 775.7]]],
       "title": "P-38 2.jpg (P-38 Lightning)",
       "source_page_url": "https://commons.wikimedia.org/wiki/File:P-38_2.jpg",
       "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/31/P-38_2.jpg",
@@ -252,6 +255,7 @@
     {
       "id": "p38_04_p38g10-42-13545-amchitka-rside",
       "file": "p38_04_p38g10-42-13545-amchitka-rside.jpg",
+      "blade_tips_px_left_right": [[[707.7, 208.5]], [[759.1, 264.2], [778.6, 443.5]]],
       "title": "P-38G 54th FS in Alaska c1943",
       "source_page_url": "https://commons.wikimedia.org/wiki/File:P-38G_54th_FS_in_Alaska_c1943.jpg",
       "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d5/P-38G_54th_FS_in_Alaska_c1943.jpg",
@@ -323,6 +327,7 @@
     {
       "id": "p38_05_p38h5-42-67079-rfq-above",
       "file": "p38_05_p38h5-42-67079-rfq-above.jpg",
+      "blade_tips_px_left_right": [[[2170.8, 384.4]], [[1751.4, 1328.1]]],
       "title": "P-38H-5-LO in flight",
       "source_page_url": "https://commons.wikimedia.org/wiki/File:P-38H-5-LO_in_flight.jpg",
       "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/ff/P-38H-5-LO_in_flight.jpg",
@@ -417,6 +422,7 @@
     {
       "id": "p38_08_p38f-41-7631-goxhill-rside",
       "file": "p38_08_p38f-41-7631-goxhill-rside.jpg",
+      "blade_tips_px_left_right": [[], [[3788.2, 1204.3], [3841.6, 2126.6]]],
       "title": "1st Fighter Group P-38 Lightning 41-7631 at RAF Goxhill",
       "source_page_url": "https://commons.wikimedia.org/wiki/File:1st_Fighter_Group_P-38_Lightning_41-7631_at_RAF_Goxhill.jpg",
       "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d9/1st_Fighter_Group_P-38_Lightning_41-7631_at_RAF_Goxhill.jpg",
@@ -484,6 +490,7 @@
     {
       "id": "p38_09_p38f5-42-12596-iceland-lrq",
       "file": "p38_09_p38f5-42-12596-iceland-lrq.jpg",
+      "blade_tips_px_left_right": [[[1005.8, 1261.4]], []],
       "title": "14fg-p38-iceland-1942",
       "source_page_url": "https://commons.wikimedia.org/wiki/File:14fg-p38-iceland-1942.jpg",
       "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/7f/14fg-p38-iceland-1942.jpg",
@@ -555,6 +562,7 @@
     {
       "id": "p38_10_glacier-girl-41-7630-headon",
       "file": "p38_10_glacier-girl-41-7630-headon.jpg",
+      "blade_tips_px_left_right": [[[868.8, 364.6], [1239.6, 366.7], [1072.9, 693.8]], [[277.1, 360.4], [643.8, 383.3], [425.0, 695.8]]],
       "title": "Lockheed P-38F-1-LO Lightning Glacier Girl 41-7630 NX17630 HeadOn Dawn SNF 04April2014 (14584518014)",
       "source_page_url": "https://commons.wikimedia.org/wiki/File:Lockheed_P-38F-1-LO_Lightning_Glacier_Girl_41-7630_NX17630_HeadOn_Dawn_SNF_04April2014_(14584518014).jpg",
       "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/83/Lockheed_P-38F-1-LO_Lightning_Glacier_Girl_41-7630_NX17630_HeadOn_Dawn_SNF_04April2014_%2814584518014%29.jpg",

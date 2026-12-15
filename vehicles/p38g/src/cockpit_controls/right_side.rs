@@ -9,7 +9,7 @@ use super::{CADMIUM, ENAMEL_BLACK, GRIP_BLACK, WORN_STEEL, control, turn};
 use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, fixed};
 
 /// The flap lever's pivot on the right console (01-75FF-1 figure 7 item 2).
-const FLAP_PIVOT: Vec3 = Vec3::new(0.400, 0.80, CONSOLE_TOP_Z + 0.02);
+const FLAP_PIVOT: Vec3 = Vec3::new(0.400, 0.919, CONSOLE_TOP_Z + 0.02);
 /// Swing between neighbouring detents, `UP`, `CLOSED`, `MANEUVER`, `DOWN` from aft
 /// to forward, rad. The order is the placard's; the direction and spacing are
 /// assumed (no source found).

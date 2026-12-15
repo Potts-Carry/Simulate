@@ -4,7 +4,7 @@
 //! figure.
 
 mod seat;
-mod sidewalls;
+pub(crate) mod sidewalls;
 
 use glam::Vec3;
 

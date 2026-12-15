@@ -10,6 +10,16 @@ use crate::drawing::{WINDSCREEN_TOP_FRAME_FS_IN, fs_to_y};
 use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, fixed, mat};
 use crate::stations::{COCKPIT_GREEN, PANEL_BLACK};
 
+mod consoles;
+
+/// Local origin of the starboard switch bank in the left-wing view. The
+/// lower rear corner and toggle row share a plane inboard of the wall.
+pub(crate) const BANK_OFFSET: Vec3 = Vec3::new(-0.012, 0.197, -0.109);
+
+fn bank(x: f32, y: f32, z: f32) -> Vec3 {
+    BANK_OFFSET + Vec3::new(x, y, z)
+}
+
 struct Liners {
     skin: MeshBuilder,
     enamel: MeshBuilder,
@@ -37,6 +47,7 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     starboard_box(&mut parts);
     port_console(&mut parts);
     footwell(&mut parts);
+    consoles::populate(&mut parts);
     [
         ("WallFrames", COCKPIT_GREEN, parts.skin),
         ("ElectricalEnclosures", PANEL_BLACK, parts.enamel),
@@ -144,20 +155,17 @@ fn cables(parts: &mut Liners, side: f32) {
 fn starboard_box(parts: &mut Liners) {
     let face = 0.332;
     plate_details(parts, face);
-    parts.skin.cuboid(
-        Vec3::new(face, -0.084, 0.252),
-        Vec3::new(0.398, 0.244, 0.41),
-    );
-    parts.enamel.cuboid(
-        Vec3::new(face - 0.007, 0.006, 0.275),
-        Vec3::new(face, 0.234, 0.414),
-    );
-    parts.enamel.cuboid(
-        Vec3::new(face - 0.009, -0.079, 0.259),
-        Vec3::new(face, -0.004, 0.359),
-    );
+    parts
+        .skin
+        .cuboid(bank(face, -0.084, 0.252), bank(0.398, 0.244, 0.41));
+    parts
+        .enamel
+        .cuboid(bank(face - 0.007, 0.006, 0.275), bank(face, 0.234, 0.414));
+    parts
+        .enamel
+        .cuboid(bank(face - 0.009, -0.079, 0.259), bank(face, -0.004, 0.359));
     for i in 0..7 {
-        let base = Vec3::new(face + 0.012, 0.032 + i as f32 * 0.030, 0.41);
+        let base = bank(face + 0.012, 0.032 + i as f32 * 0.030, 0.41);
         let tip = base + Vec3::new(-0.012, 0.0, 0.027);
         parts.metal.tube(base, tip, 0.004, 0.003, 10);
         parts
@@ -165,7 +173,7 @@ fn starboard_box(parts: &mut Liners) {
             .tube(tip - Vec3::Z * 0.01, tip, 0.006, 0.007, 10);
     }
     for i in 0..4 {
-        let base = Vec3::new(face - 0.009, -0.046, 0.273 + i as f32 * 0.023);
+        let base = bank(face - 0.009, -0.046, 0.273 + i as f32 * 0.023);
         let tip = base + Vec3::new(-0.025, 0.0, 0.005);
         parts
             .metal
@@ -173,7 +181,7 @@ fn starboard_box(parts: &mut Liners) {
         parts.metal.tube(base, tip, 0.0025, 0.004, 10);
     }
     for y in [0.035, 0.089] {
-        let base = Vec3::new(face - 0.007, y, 0.357);
+        let base = bank(face - 0.007, y, 0.357);
         parts
             .metal
             .tube(base, base - Vec3::X * 0.006, 0.019, 0.019, 16);
@@ -186,23 +194,23 @@ fn starboard_box(parts: &mut Liners) {
         );
     }
     parts.metal.cuboid(
-        Vec3::new(face - 0.008, 0.118, 0.329),
-        Vec3::new(face - 0.007, 0.212, 0.373),
+        bank(face - 0.008, 0.118, 0.329),
+        bank(face - 0.007, 0.212, 0.373),
     );
     for y in [0.016, 0.224] {
         for z in [0.286, 0.404] {
             parts
                 .metal
-                .ellipsoid(Vec3::new(face - 0.007, y, z), Vec3::splat(0.004), 8, 6);
+                .ellipsoid(bank(face - 0.007, y, z), Vec3::splat(0.004), 8, 6);
         }
     }
     polyline(
         &mut parts.loom,
         &[
-            Vec3::new(0.331, 0.046, 0.285),
-            Vec3::new(0.314, 0.046, 0.26),
-            Vec3::new(0.324, 0.042, 0.219),
-            wall(1.0, 0.04, 0.083, 0.026),
+            bank(0.331, 0.046, 0.285),
+            bank(0.314, 0.046, 0.26),
+            bank(0.324, 0.042, 0.219),
+            wall(1.0, 0.204, -0.014, 0.026),
         ],
         0.009,
         10,
@@ -226,7 +234,7 @@ fn port_console(parts: &mut Liners) {
                 .ellipsoid(Vec3::new(-0.288, y, z), Vec3::splat(0.0045), 10, 6);
         }
     }
-    let hub = Vec3::new(-0.292, fs_to_y(126.0) - 0.22, 0.065);
+    let hub = Vec3::new(-0.292, fs_to_y(126.0) + 0.095, 0.072);
     parts
         .metal
         .tube(hub, hub + Vec3::X * 0.04, 0.021, 0.018, 14);
@@ -283,7 +291,7 @@ fn footwell(parts: &mut Liners) {
 /// the Lockheed images is carried by the display atlas.
 fn plate_details(parts: &mut Liners, face: f32) {
     for y in [0.035, 0.089] {
-        let boss = Vec3::new(face - 0.007, y, 0.357);
+        let boss = bank(face - 0.007, y, 0.357);
         for i in 0..24 {
             let angle = i as f32 * std::f32::consts::TAU / 24.0;
             let r = Vec3::new(0.0, angle.sin(), angle.cos());
@@ -305,14 +313,14 @@ fn plate_details(parts: &mut Liners, face: f32) {
     }
     for y in [0.124, 0.206] {
         for z in [0.335, 0.367] {
-            let pt = Vec3::new(face - 0.008, y, z);
+            let pt = bank(face - 0.008, y, z);
             parts
                 .fittings
                 .ellipsoid(pt, Vec3::new(0.001, 0.002, 0.002), 10, 6);
         }
     }
     for y in [0.009, 0.231] {
-        let pt = Vec3::new(face - 0.007, y, 0.344);
+        let pt = bank(face - 0.007, y, 0.344);
         parts.metal.tube(
             pt - Vec3::Z * 0.067,
             pt + Vec3::Z * 0.067,
