@@ -27,7 +27,10 @@ fn is_airspace_notam_section(section: &str) -> bool {
 
 /// Parses `ddntm` and every `ntm*` section in `ngb`, deduplicating by stable `notam_id`.
 #[must_use]
-pub fn parse_notams(ngb: &serde_json::Map<String, Value>, context: &NgbParseContext) -> Vec<BriefingAttentionItem> {
+pub fn parse_notams(
+    ngb: &serde_json::Map<String, Value>,
+    context: &NgbParseContext,
+) -> Vec<BriefingAttentionItem> {
     let mut section_keys = Vec::with_capacity(16);
     section_keys.push("ddntm".to_owned());
     let mut ntm_keys: Vec<String> = ngb
@@ -168,9 +171,13 @@ pub fn is_icao_notam_number(location: &str, number: &str) -> bool {
     let bytes = number.as_bytes();
     bytes.len() == 8
         && bytes.first().is_some_and(u8::is_ascii_uppercase)
-        && bytes.get(1..5).is_some_and(|s| s.iter().all(u8::is_ascii_digit))
+        && bytes
+            .get(1..5)
+            .is_some_and(|s| s.iter().all(u8::is_ascii_digit))
         && bytes.get(5) == Some(&b'/')
-        && bytes.get(6..8).is_some_and(|s| s.iter().all(u8::is_ascii_digit))
+        && bytes
+            .get(6..8)
+            .is_some_and(|s| s.iter().all(u8::is_ascii_digit))
 }
 
 fn closed_unsafe_locations(ddntm: Option<&Value>) -> Vec<String> {
@@ -182,7 +189,11 @@ fn closed_unsafe_locations(ddntm: Option<&Value>) -> Vec<String> {
     };
     groups
         .iter()
-        .filter_map(|g| g.get("location").and_then(Value::as_str).map(ToOwned::to_owned))
+        .filter_map(|g| {
+            g.get("location")
+                .and_then(Value::as_str)
+                .map(ToOwned::to_owned)
+        })
         .collect()
 }
 
@@ -255,11 +266,7 @@ pub fn normalized_keyword(raw: Option<&Value>) -> Option<String> {
     if raw_str.is_empty() {
         return None;
     }
-    Some(
-        raw_str
-            .replace("_NOTAM_KEYWORD", "")
-            .to_ascii_uppercase(),
-    )
+    Some(raw_str.replace("_NOTAM_KEYWORD", "").to_ascii_uppercase())
 }
 
 /// `KEWR` and `EWR` refer to the same airport.
@@ -284,10 +291,7 @@ fn build_notam_item(
         .get("notamLocation")
         .and_then(Value::as_str)
         .unwrap_or("");
-    let num = rec
-        .get("notamNumber")
-        .and_then(Value::as_str)
-        .unwrap_or("");
+    let num = rec.get("notamNumber").and_then(Value::as_str).unwrap_or("");
     let plain = decode_html_entities(
         rec.get("notamTextPlainText")
             .and_then(Value::as_str)
@@ -409,7 +413,9 @@ pub fn uoa_notam_id(text: &str) -> Option<String> {
             continue;
         };
         if !(3..=4).contains(&loc.len())
-            || !loc.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+            || !loc
+                .bytes()
+                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
         {
             continue;
         }

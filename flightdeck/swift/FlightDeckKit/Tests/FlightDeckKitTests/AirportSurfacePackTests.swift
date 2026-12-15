@@ -105,7 +105,7 @@ struct AirportSurfacePackTests {
         let defaults = try #require(UserDefaults(suiteName: defaultsSuite))
         defer { defaults.removePersistentDomain(forName: defaultsSuite) }
 
-        var pre = AeroSubscriptions(defaults: defaults)
+        let pre = AeroSubscriptions(defaults: defaults)
         pre.seedVersion = 3
         pre.set(.product(.faaNasrAirspace), subscribed: true)
         pre.set(.product(.faaNasrWaypoints), subscribed: true)

@@ -15,7 +15,9 @@ pub fn append_runway_closure_features(
 ) {
     let mut severity_by_id: HashMap<&str, BriefingSeverity> = HashMap::new();
     for &item in visible {
-        severity_by_id.entry(item.id.as_str()).or_insert(item.severity);
+        severity_by_id
+            .entry(item.id.as_str())
+            .or_insert(item.severity);
     }
     for closure in closures {
         let Some(&severity) = severity_by_id.get(closure.item_id.as_str()) else {
@@ -53,7 +55,12 @@ pub fn append_runway_closure_features(
                     Value::String("runway_closed_end".to_owned()),
                 );
                 end_props.insert("badge_id".to_owned(), Value::String("rwyx".to_owned()));
-                mark_selected(&mut end_props, &closure.item_id, selected_ids, sub_selected_id);
+                mark_selected(
+                    &mut end_props,
+                    &closure.item_id,
+                    selected_ids,
+                    sub_selected_id,
+                );
                 out.push(point_feature(lon, lat, end_props));
             }
         } else if !closure.scheduled {
@@ -64,7 +71,12 @@ pub fn append_runway_closure_features(
                 Value::String("runway_closed_partial_x".to_owned()),
             );
             end_props.insert("badge_id".to_owned(), Value::String("rwyx".to_owned()));
-            mark_selected(&mut end_props, &closure.item_id, selected_ids, sub_selected_id);
+            mark_selected(
+                &mut end_props,
+                &closure.item_id,
+                selected_ids,
+                sub_selected_id,
+            );
             out.push(point_feature(closure.lon_a, closure.lat_a, end_props));
         }
     }
@@ -104,7 +116,10 @@ pub fn append_diamond_features(
         let sev_str = item.severity.as_str();
         let mut props = Map::new();
         props.insert("item_id".to_owned(), Value::String(item.id.clone()));
-        props.insert("kind".to_owned(), Value::String("hazard_diamond".to_owned()));
+        props.insert(
+            "kind".to_owned(),
+            Value::String("hazard_diamond".to_owned()),
+        );
         props.insert(
             "hazard_group".to_owned(),
             Value::String(group_name(item.category).to_owned()),

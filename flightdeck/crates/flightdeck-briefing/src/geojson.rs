@@ -64,35 +64,29 @@ pub fn build_geojson_with_sub(
                 && item.severity != BriefingSeverity::Info
         })
         .collect();
-
-    let selected_airports: HashSet<String> = items
-        .iter()
-        .filter(|i| selected_item_ids.contains(&i.id))
-        .filter_map(|item| match item.category {
-            BriefingHazardCategory::Notam
-            | BriefingHazardCategory::ClosedUnsafeNotam
-            | BriefingHazardCategory::Unclassified => {
-                if is_single_point(item)
-                    || item
-                        .geometry
-                        .as_ref()
-                        .and_then(|g| g.closed_polygon_ring_lon_lat(36))
-                        .is_some()
-                {
-                    None
-                } else {
-                    Some(airport_key(&item.code))
-                }
-            }
-            _ => None,
-        })
-        .collect();
+    let selected_airports = collect_selected_airports(items, selected_item_ids);
 
     let mut features = Vec::with_capacity(visible.len());
-    append_area_features(&visible, selected_item_ids, sub_selected_item_id, &mut features);
+    append_area_features(
+        &visible,
+        selected_item_ids,
+        sub_selected_item_id,
+        &mut features,
+    );
     append_badge_features(&visible, &selected_airports, anchored_coords, &mut features);
-    append_metar_features(&visible, selected_item_ids, sub_selected_item_id, anchored_coords, &mut features);
-    append_passing_features(&visible, selected_item_ids, sub_selected_item_id, &mut features);
+    append_metar_features(
+        &visible,
+        selected_item_ids,
+        sub_selected_item_id,
+        anchored_coords,
+        &mut features,
+    );
+    append_passing_features(
+        &visible,
+        selected_item_ids,
+        sub_selected_item_id,
+        &mut features,
+    );
     append_runway_closure_features(
         &visible,
         runway_closures,
@@ -113,6 +107,30 @@ pub fn build_geojson_with_sub(
         "features": features,
     }))
     .unwrap_or_else(|_| String::from("{\"type\":\"FeatureCollection\",\"features\":[]}"))
+}
+
+fn collect_selected_airports(
+    items: &[BriefingAttentionItem],
+    selected_item_ids: &HashSet<String>,
+) -> HashSet<String> {
+    items
+        .iter()
+        .filter(|i| selected_item_ids.contains(&i.id))
+        .filter_map(|item| match item.category {
+            BriefingHazardCategory::Notam
+            | BriefingHazardCategory::ClosedUnsafeNotam
+            | BriefingHazardCategory::Unclassified => {
+                let has_own_shape = is_single_point(item)
+                    || item
+                        .geometry
+                        .as_ref()
+                        .and_then(|g| g.closed_polygon_ring_lon_lat(36))
+                        .is_some();
+                (!has_own_shape).then(|| airport_key(&item.code))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 fn append_area_features(
@@ -186,7 +204,11 @@ fn append_badge_features(
             props.insert("selected".to_owned(), Value::Bool(true));
             props.insert("is_selected".to_owned(), Value::Bool(true));
         }
-        out.push(point_feature(badge.longitude_deg, badge.latitude_deg, props));
+        out.push(point_feature(
+            badge.longitude_deg,
+            badge.latitude_deg,
+            props,
+        ));
     }
 }
 

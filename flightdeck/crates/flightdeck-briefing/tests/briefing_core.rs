@@ -1,14 +1,13 @@
 //! Unit tests for Leidos NGB parsing, §5.7 severity, anchoring, runway adequacy, chapters, and tools.
 
 use flightdeck_briefing::{
-    BriefingAirportInfo, BriefingFilterGroup, BriefingFlightRules,
-    BriefingGeoLookup, BriefingHazardCategory, BriefingItemFilter, BriefingRouteWaypoint,
-    BriefingRunwayClosureLine, BriefingRunwaySegment, BriefingSeverity, BriefingToolExecutor,
-    BriefingToolRequest, BriefingTourProvenance, NgbParseContext, RawTourStopDraft,
-    anchor_item, assess_airport_runway_adequacy, build_geojson_with_sub, build_prompt_bundle,
-    build_prompt_bundle_with_runways,
-    is_special_security_airspace, parse_attention_items, parse_hundreds, project_items,
-    validate_and_ground_tour,
+    BriefingAirportInfo, BriefingFilterGroup, BriefingFlightRules, BriefingGeoLookup,
+    BriefingHazardCategory, BriefingItemFilter, BriefingRouteWaypoint, BriefingRunwayClosureLine,
+    BriefingRunwaySegment, BriefingSeverity, BriefingToolExecutor, BriefingToolRequest,
+    BriefingTourProvenance, NgbParseContext, RawTourStopDraft, anchor_item,
+    assess_airport_runway_adequacy, build_geojson_with_sub, build_prompt_bundle,
+    build_prompt_bundle_with_runways, is_special_security_airspace, parse_attention_items,
+    parse_hundreds, project_items, validate_and_ground_tour,
 };
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -191,11 +190,32 @@ fn ddntm_and_ntm_deduplicate_and_grade_severity() {
     let items = parse_attention_items(&ngb, &ctx);
     let ewr = items.iter().find(|i| i.id == "!EWR 12/069");
     assert_eq!(ewr.map(|i| i.severity), Some(BriefingSeverity::Warning));
-    assert_eq!(ewr.map(|i| i.category), Some(BriefingHazardCategory::ClosedUnsafeNotam));
+    assert_eq!(
+        ewr.map(|i| i.category),
+        Some(BriefingHazardCategory::ClosedUnsafeNotam)
+    );
     assert_eq!(items.iter().filter(|i| i.id == "!EWR 12/069").count(), 1);
-    assert_eq!(items.iter().find(|i| i.id == "!TEB 12/010").map(|i| i.severity), Some(BriefingSeverity::Advisory));
-    assert_eq!(items.iter().find(|i| i.id == "!FDC 6/6175").map(|i| i.severity), Some(BriefingSeverity::Info));
-    assert_eq!(items.iter().find(|i| i.id == "unclassified-customUnknownFeed").map(|i| i.severity), Some(BriefingSeverity::Caution));
+    assert_eq!(
+        items
+            .iter()
+            .find(|i| i.id == "!TEB 12/010")
+            .map(|i| i.severity),
+        Some(BriefingSeverity::Advisory)
+    );
+    assert_eq!(
+        items
+            .iter()
+            .find(|i| i.id == "!FDC 6/6175")
+            .map(|i| i.severity),
+        Some(BriefingSeverity::Info)
+    );
+    assert_eq!(
+        items
+            .iter()
+            .find(|i| i.id == "unclassified-customUnknownFeed")
+            .map(|i| i.severity),
+        Some(BriefingSeverity::Caution)
+    );
 }
 
 #[test]
@@ -229,20 +249,42 @@ fn anchor_keeps_weather_north_up_while_aligning_runway() {
     };
     let items = parse_attention_items(&ngb, &ctx);
     let route = vec![
-        BriefingRouteWaypoint { ident: "KEWR".to_owned(), latitude_deg: 40.6895, longitude_deg: -74.1745 },
-        BriefingRouteWaypoint { ident: "KBWI".to_owned(), latitude_deg: 39.1754, longitude_deg: -76.6684 },
+        BriefingRouteWaypoint {
+            ident: "KEWR".to_owned(),
+            latitude_deg: 40.6895,
+            longitude_deg: -74.1745,
+        },
+        BriefingRouteWaypoint {
+            ident: "KBWI".to_owned(),
+            latitude_deg: 39.1754,
+            longitude_deg: -76.6684,
+        },
     ];
     let projected = project_items(&items, &route, &ctx.key_airports, Some(6500), &MockLookup);
-    let rwy = projected.iter().find(|p| p.item.id == "!EWR 12/069").and_then(|p| p.anchor.as_ref());
+    let rwy = projected
+        .iter()
+        .find(|p| p.item.id == "!EWR 12/069")
+        .and_then(|p| p.anchor.as_ref());
     assert!(rwy.is_some_and(|a| a.is_runway_anchor && a.preferred_bearing_deg.is_some()));
 
-    let metar = projected.iter().find(|p| p.item.id == "metar-KBWI").and_then(|p| p.anchor.as_ref());
+    let metar = projected
+        .iter()
+        .find(|p| p.item.id == "metar-KBWI")
+        .and_then(|p| p.anchor.as_ref());
     assert!(metar.is_some_and(|a| a.preferred_bearing_deg.is_none()));
-    assert!(items.first().and_then(|i| anchor_item(i, &MockLookup)).is_some());
+    assert!(
+        items
+            .first()
+            .and_then(|i| anchor_item(i, &MockLookup))
+            .is_some()
+    );
 }
 
-#[test]
-fn busy_corridor_preserves_tier0_clusters_chapters_and_checks_runway_adequacy() {
+fn build_busy_corridor_fixture() -> (
+    Vec<flightdeck_briefing::BriefingAttentionItem>,
+    Vec<flightdeck_briefing::BriefingProjectedItem>,
+    flightdeck_briefing::BriefingPlanPromptBundle,
+) {
     let ngb = build_corridor_with_uoa_and_tier0(28);
     let ctx = NgbParseContext {
         key_airports: vec!["KEWR".to_owned(), "KBWI".to_owned()],
@@ -250,14 +292,40 @@ fn busy_corridor_preserves_tier0_clusters_chapters_and_checks_runway_adequacy() 
     };
     let items = parse_attention_items(&ngb, &ctx);
     let route = vec![
-        BriefingRouteWaypoint { ident: "KEWR".to_owned(), latitude_deg: 40.6895, longitude_deg: -74.1745 },
-        BriefingRouteWaypoint { ident: "KBWI".to_owned(), latitude_deg: 39.1754, longitude_deg: -76.6684 },
+        BriefingRouteWaypoint {
+            ident: "KEWR".to_owned(),
+            latitude_deg: 40.6895,
+            longitude_deg: -74.1745,
+        },
+        BriefingRouteWaypoint {
+            ident: "KBWI".to_owned(),
+            latitude_deg: 39.1754,
+            longitude_deg: -76.6684,
+        },
     ];
     let projected = project_items(&items, &route, &ctx.key_airports, Some(6500), &MockLookup);
-    let bundle = build_prompt_bundle_with_runways("b-v2", "KEWR -> KBWI", &projected, &ctx.key_airports, Some(8000), &MockLookup, 16);
+    let bundle = build_prompt_bundle_with_runways(
+        "b-v2",
+        "KEWR -> KBWI",
+        &projected,
+        &ctx.key_airports,
+        Some(8000),
+        &MockLookup,
+        16,
+    );
+    (items, projected, bundle)
+}
+
+#[test]
+fn busy_corridor_preserves_tier0_clusters_chapters_and_checks_runway_adequacy() {
+    let (items, projected, bundle) = build_busy_corridor_fixture();
 
     // Tier-0 items MUST survive truncation at limit=16 even with 28 earlier UAS areas.
-    let mapped_ids: Vec<&str> = bundle.key_mappings.iter().map(|m| m.item_id.as_str()).collect();
+    let mapped_ids: Vec<&str> = bundle
+        .key_mappings
+        .iter()
+        .map(|m| m.item_id.as_str())
+        .collect();
     assert!(mapped_ids.contains(&"!BWI 12/071"));
     assert!(mapped_ids.contains(&"!DCA 09/139"));
     assert!(mapped_ids.contains(&"metar-KBWI"));
@@ -267,13 +335,27 @@ fn busy_corridor_preserves_tier0_clusters_chapters_and_checks_runway_adequacy() 
 
     // Clustered stops: 28 UAS + 2 METAR + BWI closure + DCA SFRA should compress to <= 8 chapters.
     let stops = &bundle.fallback_tour.stops;
-    assert!(stops.len() <= 8, "expected clustered stops <= 8, got {}", stops.len());
-    assert!(stops.iter().any(|s| s.id == "wx-surface-overview" && s.force_north_up && s.item_ids.len() == 2));
-    assert!(stops.iter().any(|s| s.id.starts_with("tfr-sec-") && s.force_north_up));
+    assert!(
+        stops.len() <= 8,
+        "expected clustered stops <= 8, got {}",
+        stops.len()
+    );
+    assert!(
+        stops
+            .iter()
+            .any(|s| s.id == "wx-surface-overview" && s.force_north_up && s.item_ids.len() == 2)
+    );
+    assert!(
+        stops
+            .iter()
+            .any(|s| s.id.starts_with("tfr-sec-") && s.force_north_up)
+    );
 
     // Deterministic runway adequacy on KBWI (15R/33L closed, 10/28 = ~10,502 ft remains open).
     let adeq = assess_airport_runway_adequacy("KBWI", &items, &MockLookup, Some(8000));
-    assert!(adeq.as_ref().is_some_and(|a| a.open_runway_count == 1 && a.closed_runway_count == 1 && a.meets_required_length == Some(true)));
+    assert!(adeq.as_ref().is_some_and(|a| a.open_runway_count == 1
+        && a.closed_runway_count == 1
+        && a.meets_required_length == Some(true)));
 
     // Tool search with "closed" must prioritize Tier-0 BWI runway closure ahead of UAS list.
     let exec = BriefingToolExecutor::new(&projected, &bundle.key_mappings, &MockLookup);
@@ -296,7 +378,10 @@ fn busy_corridor_preserves_tier0_clusters_chapters_and_checks_runway_adequacy() 
 #[test]
 fn validator_and_geojson_handle_subselection_and_three_x_markers() {
     let ngb = sample_ddntm_and_ntm_ngb();
-    let ctx = NgbParseContext { key_airports: vec!["KEWR".to_owned()], flight_rules: Some(BriefingFlightRules::Ifr) };
+    let ctx = NgbParseContext {
+        key_airports: vec!["KEWR".to_owned()],
+        flight_rules: Some(BriefingFlightRules::Ifr),
+    };
     let items = parse_attention_items(&ngb, &ctx);
     let projected = project_items(&items, &[], &ctx.key_airports, None, &MockLookup);
     let bundle = build_prompt_bundle("b-1", "KEWR", &projected, 16);
@@ -335,23 +420,17 @@ fn validator_and_geojson_handle_subselection_and_three_x_markers() {
         mark_ends: true,
         scheduled: false,
     }];
-    let geo_str = build_geojson_with_sub(&items, &groups, &filters, &selected, Some("!EWR 12/069"), &closures, None);
+    let geo_str = build_geojson_with_sub(
+        &items,
+        &groups,
+        &filters,
+        &selected,
+        Some("!EWR 12/069"),
+        &closures,
+        None,
+    );
     let geo: Value = serde_json::from_str(&geo_str).unwrap_or_default();
-    let x_count = geo
-        .get("features")
-        .and_then(|v| v.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter(|f| {
-                    f.get("properties")
-                        .and_then(|p| p.get("kind"))
-                        .and_then(|k| k.as_str())
-                        == Some("runway_closed_end")
-                })
-                .count()
-        })
-        .unwrap_or(0);
-    assert_eq!(x_count, 3);
+    assert_eq!(count_features_of_kind(&geo, "runway_closed_end"), 3);
     let sub_sel = geo
         .get("features")
         .and_then(|v| v.as_array())
@@ -361,4 +440,20 @@ fn validator_and_geojson_handle_subselection_and_three_x_markers() {
         .and_then(|v| v.as_bool());
     assert_eq!(sub_sel, Some(true));
     assert_eq!(parse_hundreds("050-090"), (Some(5000), Some(9000)));
+}
+
+fn count_features_of_kind(geo: &Value, kind: &str) -> usize {
+    geo.get("features")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter(|f| {
+                    f.get("properties")
+                        .and_then(|p| p.get("kind"))
+                        .and_then(|k| k.as_str())
+                        == Some(kind)
+                })
+                .count()
+        })
+        .unwrap_or(0)
 }

@@ -162,15 +162,17 @@ fn append_feature_json(
 }
 
 fn format_detail_icon_field(feat: &ClassifiedNavFeature) -> String {
-    feat.detail_symbol_id.as_deref().map_or_else(String::new, |sym| {
-        let escaped = escape_json(sym);
-        let detail_id = if feat.light_halo {
-            format!("{escaped}_lh")
-        } else {
-            escaped
-        };
-        format!(",\"detail_icon_id\":\"aero:{detail_id}\"")
-    })
+    feat.detail_symbol_id
+        .as_deref()
+        .map_or_else(String::new, |sym| {
+            let escaped = escape_json(sym);
+            let detail_id = if feat.light_halo {
+                format!("{escaped}_lh")
+            } else {
+                escaped
+            };
+            format!(",\"detail_icon_id\":\"aero:{detail_id}\"")
+        })
 }
 
 fn format_display_name_field(feat: &ClassifiedNavFeature) -> String {

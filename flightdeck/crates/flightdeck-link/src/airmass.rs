@@ -19,9 +19,7 @@ use airmass_core::{
     EvaluationTime, MonotonicTime, ProducerInstanceId, SourceEpoch, SourceId, SourcePriority,
     StoreConfig, UtcTime, WeatherSnapshotHandle, WeatherStationId, WeatherStore,
 };
-use airmass_geojson::{
-    FeatureDelta, Wgs84Position, encode_feature_delta, map_snapshot_transition,
-};
+use airmass_geojson::{FeatureDelta, Wgs84Position, encode_feature_delta, map_snapshot_transition};
 
 pub use map_geojson::MapAdvisoryRenderParams;
 
@@ -205,7 +203,7 @@ impl AirmassCoordinator {
     /// Advances Airmass expiry clocks without ingesting new reports.
     pub fn advance_time(&mut self, now_utc_s: i64, now_ms: u64) {
         if let Some(store) = self.store.as_mut() {
-            let _ = store.advance_time(eval_time(now_utc_s, now_ms));
+            drop(store.advance_time(eval_time(now_utc_s, now_ms)));
         }
     }
 

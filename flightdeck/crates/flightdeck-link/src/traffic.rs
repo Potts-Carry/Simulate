@@ -6,31 +6,28 @@ mod dedup;
 pub mod ownship_icao;
 pub mod phase;
 mod projection;
+mod target;
 
 use crate::connext::nmea::ConnextTrafficTarget;
 use crate::error::FlightDeckError;
 use crate::gdl90::Gdl90ParticipantReport;
 use crate::planet::PlanetaryReference;
 use crate::telemetry::{FEET_TO_METRES, OwnshipIdentity, OwnshipState};
-use dedup::{ProjectedCandidate, SourceLedger, deduplicate_candidates};
+use dedup::{SourceLedger, deduplicate_candidates};
 use indicate_instrument_hud::TargetPicture;
-use ownship_icao::{
-    accumulate_counts, build_participant_observation, is_ownship_track, tuned_engine_config,
-    us_n_number_to_icao24,
-};
+use ownship_icao::{build_participant_observation, tuned_engine_config, us_n_number_to_icao24};
 pub use phase::{
     OwnshipFlightPhase, RunwayEnvelope, TrafficContext, TrafficDisplayTier, TrafficFilterMode,
 };
 use projection::{
-    build_connext_velocity, build_display_target, build_hud_and_display_lists,
-    build_ownship_reference, estimate_connext_velocity, sanitize_callsign,
+    build_connext_velocity, build_hud_and_display_lists, build_ownship_reference,
+    estimate_connext_velocity, sanitize_callsign,
 };
 use world::surveillance::{
     AddressNamespace, AirGroundState, Band, DeliveryPath, ObservationOrigin, ObservationTime,
     PositionObservation, ProducerInstanceId, SourceRef, SurveillanceEngine, TimeBasis, TrackKey,
     TrafficObservation, Wgs84Position,
 };
-use world::traffic::TrafficRefusal;
 use world_core::GeodeticPosition;
 
 const METRES_PER_NM: f64 = 1_852.0;
@@ -423,7 +420,8 @@ impl TrafficCoordinator {
         let all_ids = self.prepare_ownship_sync(ownship, extra_identities);
         let (own_world, own_vel_ned, has_live_own_gnss) =
             build_ownship_reference(ownship, fallback_earth_anchor, planet);
-        let own_phase = phase::classify_ownship_phase(ownship, agl_ft, ctx.destination_runway.as_ref());
+        let own_phase =
+            phase::classify_ownship_phase(ownship, agl_ft, ctx.destination_runway.as_ref());
         let mut counts = SurveillanceSourceCounts {
             ownship_phase: own_phase,
             ..SurveillanceSourceCounts::default()
@@ -438,60 +436,13 @@ impl TrafficCoordinator {
         let mut survivors =
             deduplicate_candidates(raw_candidates, &mut self.source_ledger, now_us, &mut counts);
         counts.visible_tracks = projection::apply_phase_tiering(&mut survivors, own_phase, ctx);
-        let (display_targets, picture) =
-            build_hud_and_display_lists(survivors, &own_vel_ned, has_live_own_gnss, designated_track_id);
+        let (display_targets, picture) = build_hud_and_display_lists(
+            survivors,
+            &own_vel_ned,
+            has_live_own_gnss,
+            designated_track_id,
+        );
         self.last_counts = counts;
         (display_targets, picture)
-    }
-
-    fn prepare_ownship_sync(
-        &mut self,
-        ownship: &OwnshipState,
-        extra_identities: &[OwnshipIdentity],
-    ) -> Vec<OwnshipIdentity> {
-        let mut all_ids: Vec<OwnshipIdentity> = extra_identities.to_vec();
-        if let Some(own_id) = &ownship.identity {
-            all_ids.push(own_id.clone());
-        }
-        self.sync_ownship_identities(if self.omit_ownship_adsb { &all_ids } else { &[] });
-        all_ids
-    }
-
-    fn collect_projected_candidates(
-        &self,
-        own_world: &world::traffic::Ownship,
-        all_ids: &[OwnshipIdentity],
-        has_live_own_gnss: bool,
-        now_us: u64,
-        counts: &mut SurveillanceSourceCounts,
-    ) -> Vec<ProjectedCandidate> {
-        let mut out = Vec::with_capacity(self.engine.track_count());
-        for handle in self.engine.snapshots() {
-            let track = handle.snapshot();
-            let rel = match projection::resolve_relative(own_world, track, now_us) {
-                Ok(rel) => rel,
-                Err(TrafficRefusal::OwnshipShadow { .. }) => {
-                    accumulate_counts(counts, track, true);
-                    continue;
-                }
-                Err(_) => continue,
-            };
-            let is_shadow = is_ownship_track(track, &rel, all_ids, has_live_own_gnss);
-            accumulate_counts(counts, track, is_shadow && self.omit_ownship_adsb);
-            if self.omit_ownship_adsb && is_shadow {
-                continue;
-            }
-            let mask = self.source_ledger.active_mask(track, now_us);
-            let alert = self.source_ledger.has_active_alert(track, now_us);
-            let target = build_display_target(track, &rel, is_shadow, mask, alert);
-            out.push(ProjectedCandidate {
-                has_explicit_callsign: track.callsign.is_some(),
-                has_altitude: track.pressure_altitude_ft.is_some() || track.geometric_altitude_ft.is_some(),
-                has_velocity: track.velocity.is_some_and(|v| v.value.ground_speed_kt.is_some()),
-                snapshot: track.clone(),
-                target,
-            });
-        }
-        out
     }
 }

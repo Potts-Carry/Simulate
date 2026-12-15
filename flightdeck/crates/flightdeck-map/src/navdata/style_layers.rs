@@ -30,7 +30,8 @@ pub fn build_aero_nav_symbol_style_layers(
     on_paper_chart: bool,
     scale: MapSymbologyScale,
 ) -> Vec<Value> {
-    let config = ResolvedMapStyleConfig::resolve(MapStylePresetId::Vfr, &MapStyleOverrides::default());
+    let config =
+        ResolvedMapStyleConfig::resolve(MapStylePresetId::Vfr, &MapStyleOverrides::default());
     symbols::build_stratified_symbol_layers_for_preset(
         source_name,
         source_layer,

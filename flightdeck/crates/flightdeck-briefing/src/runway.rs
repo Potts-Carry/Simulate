@@ -50,7 +50,8 @@ pub fn is_special_security_airspace(item: &BriefingAttentionItem) -> bool {
     if item.category == BriefingHazardCategory::Tfr {
         return true;
     }
-    let upper = format!("{} {} {}", item.id, item.encoded_text, item.plain_text).to_ascii_uppercase();
+    let upper =
+        format!("{} {} {}", item.id, item.encoded_text, item.plain_text).to_ascii_uppercase();
     let security_terms = [
         "SFRA",
         "FRZ",
@@ -110,7 +111,9 @@ pub fn is_runway_closure_item(item: &BriefingAttentionItem, upper_encoded: &str)
 
 /// Parses runway token and closure extent (`Whole` vs `Partial`) from NOTAM text.
 #[must_use]
-pub fn parse_runway_closure_extent(item: &BriefingAttentionItem) -> Option<(String, ParsedClosureExtent)> {
+pub fn parse_runway_closure_extent(
+    item: &BriefingAttentionItem,
+) -> Option<(String, ParsedClosureExtent)> {
     let upper = item.encoded_text.to_ascii_uppercase();
     if !upper.contains("CLSD") || upper.contains("CLSD TO XNG") {
         return None;
@@ -164,7 +167,9 @@ pub fn assess_airport_runway_adequacy(
 
     for seg in &info.runway_segments {
         let total_ft = (seg.length_m * 3.280_84).round() as i32;
-        let matching = closures.iter().find(|(tok, _)| runway_matches_segment(tok, seg));
+        let matching = closures
+            .iter()
+            .find(|(tok, _)| runway_matches_segment(tok, seg));
         match matching {
             None => {
                 open_count = open_count.wrapping_add(1);
@@ -182,7 +187,10 @@ pub fn assess_airport_runway_adequacy(
                 } else {
                     closed_count = closed_count.wrapping_add(1);
                 }
-                closed_labels.insert(format!("{}/{} ({side} {length_ft} ft CLSD)", seg.end_a, seg.end_b));
+                closed_labels.insert(format!(
+                    "{}/{} ({side} {length_ft} ft CLSD)",
+                    seg.end_a, seg.end_b
+                ));
             }
         }
     }

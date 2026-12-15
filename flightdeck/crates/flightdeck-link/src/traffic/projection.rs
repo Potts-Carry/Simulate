@@ -2,8 +2,8 @@
 
 use super::dedup::ProjectedCandidate;
 use super::phase::{
-    OwnshipFlightPhase, TrafficContext, TrafficDisplayTier, classify_target_tier,
-    evaluate_visibility, format_altitude_tag,
+    OwnshipFlightPhase, TrafficContext, classify_target_tier, evaluate_visibility,
+    format_altitude_tag,
 };
 use super::{METRES_PER_NM, TrafficDisplayTarget, TrafficThreat};
 use crate::connext::nmea::ConnextTrafficTarget;
@@ -151,78 +151,6 @@ pub(super) const fn delivery_code(delivery: DeliveryPath) -> u8 {
     }
 }
 
-pub(super) fn build_display_target(
-    track: &TrackSnapshot,
-    rel: &ProjectedRelative,
-    is_ownship_shadow: bool,
-    source_mask: u8,
-    panel_ta_override: bool,
-) -> TrafficDisplayTarget {
-    let address_hex = format!("{:06X}", track.key.address & 0x00FF_FFFF);
-    let callsign = track
-        .callsign
-        .as_ref()
-        .map_or_else(|| address_hex.clone(), |cs| cs.value.text.clone());
-    let delivery = track
-        .position
-        .as_ref()
-        .map_or(DeliveryPath::Unspecified, |p| p.provenance.source.delivery);
-    let lat_deg = rel.lat_deg;
-    let lon_deg = rel.lon_deg;
-    let alt_msl_m = rel
-        .pressure_altitude_ft
-        .or_else(|| track.geometric_altitude_ft.map(|a| a.value))
-        .map_or(0.0, |ft| f64::from(ft) * FEET_TO_METRES);
-    let up_m = rel.above_ownship_m.unwrap_or(0.0);
-    let slant_range_nm = (libm::hypot(rel.horizontal_range_m, up_m) / METRES_PER_NM) as f32;
-    let rel_altitude_hundreds_ft = ((up_m / FEET_TO_METRES) / 100.0).round() as i32;
-    let vel_ned = snapshot_velocity_ned(track);
-    let gs_kt = track
-        .velocity
-        .and_then(|v| v.value.ground_speed_kt)
-        .unwrap_or_else(|| libm::hypot(vel_ned.north_m, vel_ned.east_m) / KNOTS_TO_MPS);
-    let (vertical_trend, placard) =
-        format_placard_and_trend(&callsign, rel_altitude_hundreds_ft, slant_range_nm, -vel_ned.down_m);
-    let base_threat = if is_ownship_shadow { TrafficThreat::Other } else { classify_threat(rel) };
-    let threat = if !is_ownship_shadow && panel_ta_override {
-        base_threat.max(TrafficThreat::TrafficAdvisory)
-    } else {
-        base_threat
-    };
-    let (time_to_cpa_s, cpa_horizontal_m) = rel.cpa.unwrap_or((0.0, rel.horizontal_range_m));
-
-    TrafficDisplayTarget {
-        track_id: track.id.get(),
-        address_hex,
-        callsign,
-        placard,
-        latitude_deg: lat_deg,
-        longitude_deg: lon_deg,
-        altitude_msl_m: alt_msl_m as f32,
-        ground_speed_kt: gs_kt as f32,
-        offset_enu_m: [rel.east_m as f32, rel.north_m as f32, up_m as f32],
-        velocity_enu_mps: [vel_ned.east_m as f32, vel_ned.north_m as f32, (-vel_ned.down_m) as f32],
-        track_true_deg: track
-            .velocity
-            .and_then(|v| v.value.track_angle_deg_true.or(v.value.heading_deg))
-            .map(|deg| deg.rem_euclid(360.0) as f32),
-        slant_range_nm,
-        rel_altitude_hundreds_ft,
-        vertical_trend,
-        time_to_cpa_s: time_to_cpa_s as f32,
-        cpa_horizontal_m: cpa_horizontal_m as f32,
-        threat,
-        on_ground: track.air_ground.and_then(|ag| ag.value.is_airborne()) == Some(false),
-        active: rel.active,
-        delivery_code: delivery_code(delivery),
-        source_mask,
-        ownship_shadow: is_ownship_shadow,
-        display_tier: TrafficDisplayTier::BackgroundTraffic,
-        visible_in_filter: true,
-        altitude_tag: String::new(),
-    }
-}
-
 pub(super) fn apply_phase_tiering(
     survivors: &mut [ProjectedCandidate],
     own_phase: OwnshipFlightPhase,
@@ -254,7 +182,7 @@ pub(super) const fn vertical_trend_arrow(trend: i8) -> &'static str {
     }
 }
 
-fn format_placard_and_trend(
+pub(super) fn format_placard_and_trend(
     callsign: &str,
     rel_alt_hundreds: i32,
     range_nm: f32,
@@ -310,7 +238,7 @@ pub(super) fn to_hud_contact_from_target(
     }
 }
 
-fn snapshot_velocity_ned(track: &TrackSnapshot) -> Ned {
+pub(super) fn snapshot_velocity_ned(track: &TrackSnapshot) -> Ned {
     let Some(vel) = track.velocity.as_ref().map(|v| v.value) else {
         return Ned {
             north_m: 0.0,
@@ -334,7 +262,7 @@ fn snapshot_velocity_ned(track: &TrackSnapshot) -> Ned {
     }
 }
 
-fn classify_threat(rel: &ProjectedRelative) -> TrafficThreat {
+pub(super) fn classify_threat(rel: &ProjectedRelative) -> TrafficThreat {
     let horiz_nm = rel.horizontal_range_m / METRES_PER_NM;
     let abs_alt_ft = rel
         .above_ownship_m

@@ -51,7 +51,10 @@ fn awc_and_briefing_fuse_into_geojson_snapshot() {
         "fltCat": "VFR",
         "rawOb": "KEWR 061051Z 27012KT 10SM FEW040 14/06 A3012"
     }]"#;
-    assert_eq!(coord.ingest_awc_metars_json(metar_json, NOW_S, NOW_MS).ok(), Some(1));
+    assert_eq!(
+        coord.ingest_awc_metars_json(metar_json, NOW_S, NOW_MS).ok(),
+        Some(1)
+    );
 
     let fallback = parse_metars_json(
         br#"[{"icaoId":"KEWR","obsTime":1764999600,"lat":40.6925,"lon":-74.1687,"fltCat":"IFR","rawOb":"KEWR OLD"}]"#,
@@ -66,7 +69,10 @@ fn awc_and_briefing_fuse_into_geojson_snapshot() {
     let geojson: Value = serde_json::from_str(&coord.geojson_snapshot()).unwrap_or_default();
     assert_eq!(geojson["type"], "FeatureCollection");
     assert_eq!(geojson["features"].as_array().map_or(0, Vec::len), 1);
-    assert_eq!(geojson["features"][0]["properties"]["flight_category"], "vfr");
+    assert_eq!(
+        geojson["features"][0]["properties"]["flight_category"],
+        "vfr"
+    );
 }
 
 #[test]
@@ -81,7 +87,12 @@ fn awc_map_stations_fail_closed_for_incomplete_metars() {
           {{"icaoId":"KMMU","lat":40.80,"lon":-74.41,"obsTime":{obs_s},"visib":"10+","rawOb":"KMMU 141051Z 27012KT 10SM SKC"}}
         ]"#
     );
-    assert_eq!(coord.ingest_awc_metars_json(awc_json.as_bytes(), NOW_S, NOW_MS).ok(), Some(4));
+    assert_eq!(
+        coord
+            .ingest_awc_metars_json(awc_json.as_bytes(), NOW_S, NOW_MS)
+            .ok(),
+        Some(4)
+    );
     let geo: Value = serde_json::from_str(&coord.map_stations_geojson(NOW_S)).unwrap_or_default();
     let feats = geo["features"].as_array().unwrap();
     assert_eq!(prop_for(feats, "KJFK")["flight_cat"], "UNKNOWN");
@@ -134,7 +145,10 @@ fn fisb_and_leidos_map_stations_fail_closed_on_category_and_missing_age() {
 
     let mut leidos_coord = AirmassCoordinator::new();
     let leidos_json = r#"{"metars":[{"station":"KN51","lat":40.6,"lon":-74.9,"rawText":"KN51 10SM VV///"}],"advisories":[]}"#;
-    assert_eq!(leidos_coord.ingest_leidos_weather_json(leidos_json, NOW_S, NOW_MS), 1);
+    assert_eq!(
+        leidos_coord.ingest_leidos_weather_json(leidos_json, NOW_S, NOW_MS),
+        1
+    );
     let lgeo: Value =
         serde_json::from_str(&leidos_coord.map_stations_geojson(NOW_S)).unwrap_or_default();
     let lprops = &lgeo["features"][0]["properties"];

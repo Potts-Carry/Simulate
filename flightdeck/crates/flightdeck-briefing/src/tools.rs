@@ -68,7 +68,10 @@ impl<'a> BriefingToolExecutor<'a> {
     }
 
     /// Executes a tool call encoded as raw JSON (conforming to `BriefingToolRequest`).
-    pub fn execute_json(&self, json_str: &str) -> Result<BriefingToolResponse, crate::BriefingError> {
+    pub fn execute_json(
+        &self,
+        json_str: &str,
+    ) -> Result<BriefingToolResponse, crate::BriefingError> {
         let req: BriefingToolRequest = serde_json::from_str(json_str)?;
         Ok(self.execute(&req))
     }
@@ -111,7 +114,8 @@ impl<'a> BriefingToolExecutor<'a> {
         let lines: Vec<String> = top_hits
             .iter()
             .map(|p| {
-                let badges = extract_factual_badges(&p.item, p.anchor.as_ref(), p.altitude_conflict);
+                let badges =
+                    extract_factual_badges(&p.item, p.anchor.as_ref(), p.altitude_conflict);
                 format!(
                     "- [{}] {} ({}): {}",
                     p.item.severity.as_str().to_ascii_uppercase(),
@@ -203,7 +207,8 @@ impl<'a> BriefingToolExecutor<'a> {
             .collect();
         if top.is_empty() {
             return BriefingAssistantFallbackReply {
-                text: "No hazards or caution items match your query in the active briefing.".to_owned(),
+                text: "No hazards or caution items match your query in the active briefing."
+                    .to_owned(),
                 focused_item_id: None,
                 referenced_item_ids: Vec::new(),
             };
@@ -413,10 +418,17 @@ fn item_contains_kw(p: &BriefingProjectedItem, kw_upper: &str) -> bool {
 fn match_score(p: &BriefingProjectedItem, q_upper: &str, tokens: &[&str]) -> usize {
     let mut score = 0usize;
     let enc_up = p.item.encoded_text.to_ascii_uppercase();
-    let hay = format!("{} {} {enc_up} {}", p.item.code, p.item.title, p.item.plain_text).to_ascii_uppercase();
+    let hay = format!(
+        "{} {} {enc_up} {}",
+        p.item.code, p.item.title, p.item.plain_text
+    )
+    .to_ascii_uppercase();
 
     for &tok in tokens {
-        if matches!(tok, "WHAT" | "ANY" | "ARE" | "THE" | "FOR" | "SHOW" | "ME" | "TELL") {
+        if matches!(
+            tok,
+            "WHAT" | "ANY" | "ARE" | "THE" | "FOR" | "SHOW" | "ME" | "TELL"
+        ) {
             continue;
         }
         if !p.item.code.is_empty() && same_airport(tok, &p.item.code) {
@@ -431,7 +443,10 @@ fn match_score(p: &BriefingProjectedItem, q_upper: &str, tokens: &[&str]) -> usi
     {
         score = score.wrapping_add(16);
     }
-    if (q_upper.contains("TFR") || q_upper.contains("SFRA") || q_upper.contains("DC") || q_upper.contains("FRZ"))
+    if (q_upper.contains("TFR")
+        || q_upper.contains("SFRA")
+        || q_upper.contains("DC")
+        || q_upper.contains("FRZ"))
         && is_special_security_airspace(&p.item)
     {
         score = score.wrapping_add(16);
@@ -440,14 +455,23 @@ fn match_score(p: &BriefingProjectedItem, q_upper: &str, tokens: &[&str]) -> usi
         score = score.wrapping_add(10);
     }
     if (q_upper.contains("METAR") || q_upper.contains("TAF"))
-        && matches!(p.item.category, BriefingHazardCategory::Metar | BriefingHazardCategory::Taf)
+        && matches!(
+            p.item.category,
+            BriefingHazardCategory::Metar | BriefingHazardCategory::Taf
+        )
     {
         score = score.wrapping_add(12);
     }
-    if (q_upper.contains("WEATHER") || q_upper.contains("ICING") || q_upper.contains("TURB") || q_upper.contains("SIGMET"))
+    if (q_upper.contains("WEATHER")
+        || q_upper.contains("ICING")
+        || q_upper.contains("TURB")
+        || q_upper.contains("SIGMET"))
         && matches!(
             p.item.category,
-            BriefingHazardCategory::WeatherAdvisory | BriefingHazardCategory::Metar | BriefingHazardCategory::Taf | BriefingHazardCategory::Pirep
+            BriefingHazardCategory::WeatherAdvisory
+                | BriefingHazardCategory::Metar
+                | BriefingHazardCategory::Taf
+                | BriefingHazardCategory::Pirep
         )
     {
         score = score.wrapping_add(8);

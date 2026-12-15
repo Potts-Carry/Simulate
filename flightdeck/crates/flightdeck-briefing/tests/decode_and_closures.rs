@@ -81,7 +81,10 @@ fn deterministic_metar_and_notam_decoder_populates_fields() {
     assert_eq!(standalone_metar.decoded_text, m.decoded_text);
     for expected_label in ["Wind", "Visibility", "Weather", "Ceiling", "Altimeter"] {
         assert_eq!(
-            standalone_metar.fields.iter().find(|f| f.label == expected_label),
+            standalone_metar
+                .fields
+                .iter()
+                .find(|f| f.label == expected_label),
             m.decoded_fields.iter().find(|f| f.label == expected_label),
         );
     }
@@ -92,9 +95,21 @@ fn multi_period_taf_decoder_extracts_valid_window_fm_and_tempo() {
     let taf = decode_taf_text(
         "TAF KBWI 150000Z 1500/1606 18008KT P6SM SCT040 FM150600 22012G20KT 3SM BR OVC012 TEMPO 1506/1510 1SM FG OVC004",
     );
-    assert!(taf.fields.iter().any(|f| f.label == "Valid" && f.value.contains("Day 15 00:00Z")));
-    assert!(taf.fields.iter().any(|f| f.label == "From 15/06:00Z" && f.value.contains("gusts 20 kt")));
-    assert!(taf.fields.iter().any(|f| f.label.starts_with("Tempo 15/06Z") && f.value.contains("Fog")));
+    assert!(
+        taf.fields
+            .iter()
+            .any(|f| f.label == "Valid" && f.value.contains("Day 15 00:00Z"))
+    );
+    assert!(
+        taf.fields
+            .iter()
+            .any(|f| f.label == "From 15/06:00Z" && f.value.contains("gusts 20 kt"))
+    );
+    assert!(
+        taf.fields
+            .iter()
+            .any(|f| f.label.starts_with("Tempo 15/06Z") && f.value.contains("Fog"))
+    );
 }
 
 fn sample_partial_smq_item() -> BriefingAttentionItem {
@@ -187,7 +202,9 @@ fn partial_runway_closure_emits_single_threshold_x_while_scheduled_emits_zero() 
         .iter()
         .filter(|f| {
             matches!(
-                f.get("properties").and_then(|p| p.get("kind")).and_then(|k| k.as_str()),
+                f.get("properties")
+                    .and_then(|p| p.get("kind"))
+                    .and_then(|k| k.as_str()),
                 Some("runway_closed_end" | "runway_closed_partial_x")
             )
         })

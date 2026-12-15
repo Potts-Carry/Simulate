@@ -7,9 +7,7 @@ use airmass_core::{
 };
 use serde_json::Value;
 
-use super::ingress::{
-    TextProductInput, absent_unknown, make_provenance, make_time_evidence,
-};
+use super::ingress::{TextProductInput, absent_unknown, make_provenance, make_time_evidence};
 use super::{AirmassCoordinator, SOURCE_BRIEFING_ID, SOURCE_FISB_ID, eval_time};
 use crate::fisb::FisBDecodedEvent;
 use crate::fisb::dlac::FisBTextReport;
@@ -137,8 +135,10 @@ impl AirmassCoordinator {
             .then(|| FlightCategory::from_metar_text(&rep.text))
             .flatten();
         let rtime = rep.issue_time.as_deref().and_then(parse_ddhhmm_time);
-        let max_age_ms = if matches!(rtype, WeatherReportType::Taf | WeatherReportType::AmendedTaf)
-        {
+        let max_age_ms = if matches!(
+            rtype,
+            WeatherReportType::Taf | WeatherReportType::AmendedTaf
+        ) {
             TAF_MAX_AGE_MS
         } else {
             METAR_MAX_AGE_MS
@@ -259,7 +259,10 @@ impl AirmassCoordinator {
                 .and_then(parse_flight_category_str)
                 .or(text_cat)
         };
-        let obs_ms = item.get("obsMs").and_then(Value::as_i64).filter(|&ms| ms > 0);
+        let obs_ms = item
+            .get("obsMs")
+            .and_then(Value::as_i64)
+            .filter(|&ms| ms > 0);
         self.submit_text_product(TextProductInput {
             source_id: SOURCE_BRIEFING_ID,
             origin: WeatherOrigin::NetworkProvider,
@@ -302,7 +305,10 @@ impl AirmassCoordinator {
             Some("agl") => AdvisoryAltitudeReference::AboveGroundLevel,
             _ => AdvisoryAltitudeReference::MeanSeaLevel,
         };
-        let start_ms = item.get("startMs").and_then(Value::as_i64).filter(|&s| s > 0);
+        let start_ms = item
+            .get("startMs")
+            .and_then(Value::as_i64)
+            .filter(|&s| s > 0);
         let end_ms = item.get("endMs").and_then(Value::as_i64).filter(|&e| e > 0);
         let valid_ms = start_ms.map(|s| {
             let end = end_ms

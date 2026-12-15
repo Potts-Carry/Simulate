@@ -261,10 +261,10 @@ pub fn parse_passing(entry: &Value) -> Option<BriefingPassing> {
 #[must_use]
 pub fn parse_effective(val: Option<&Value>) -> Option<BriefingEffectiveTime> {
     let dict = val?;
-    let start =
-        epoch_ms_to_secs(dict.get("notamStartDate")).or_else(|| epoch_ms_to_secs(dict.get("startTime")));
-    let end =
-        epoch_ms_to_secs(dict.get("notamEndDate")).or_else(|| epoch_ms_to_secs(dict.get("endTime")));
+    let start = epoch_ms_to_secs(dict.get("notamStartDate"))
+        .or_else(|| epoch_ms_to_secs(dict.get("startTime")));
+    let end = epoch_ms_to_secs(dict.get("notamEndDate"))
+        .or_else(|| epoch_ms_to_secs(dict.get("endTime")));
     if start.is_none() && end.is_none() {
         return None;
     }
@@ -273,11 +273,7 @@ pub fn parse_effective(val: Option<&Value>) -> Option<BriefingEffectiveTime> {
 
 fn epoch_ms_to_secs(raw: Option<&Value>) -> Option<f64> {
     let ms = double_value(raw)?;
-    if ms > 0.0 {
-        Some(ms / 1000.0)
-    } else {
-        None
-    }
+    if ms > 0.0 { Some(ms / 1000.0) } else { None }
 }
 
 /// Extracts a finite `f64` from JSON number or numeric string.

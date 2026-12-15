@@ -10,7 +10,9 @@ use crate::runway::{
     BriefingRunwayAdequacy, is_runway_closure_item, is_special_security_airspace,
     is_tier0_projected,
 };
-use crate::tour::chapters::{bounds_for_projected, build_sub_highlight_labels, center_from_bounds, collect_cluster_badges};
+use crate::tour::chapters::{
+    bounds_for_projected, build_sub_highlight_labels, center_from_bounds, collect_cluster_badges,
+};
 
 /// Builds the North-Up Regional Surface Weather chapter from non-VFR METARs and key-airport TAFs.
 #[must_use]
@@ -36,7 +38,10 @@ pub fn make_surface_wx_stop(
         parts.push(format!("MVFR: {}", mvfr.join(", ")));
     }
     let takeaway = if parts.is_empty() {
-        format!("Surface METAR/TAF overview across {} stations.", items.len())
+        format!(
+            "Surface METAR/TAF overview across {} stations.",
+            items.len()
+        )
     } else {
         truncated(&parts.join(" \u{00b7} "), 220)
     };
@@ -54,7 +59,10 @@ pub fn make_surface_wx_stop(
         focus_radius_nm: Some(45.0),
         preferred_bearing_deg: None,
         camera_preset: BriefingCameraPreset::WeatherWide,
-        along_track_nm: items.iter().filter_map(|p| p.along_track_nm).min_by(f64::total_cmp),
+        along_track_nm: items
+            .iter()
+            .filter_map(|p| p.along_track_nm)
+            .min_by(f64::total_cmp),
         focus_bounds: bounds,
         force_north_up: true,
         sub_highlight_labels: build_sub_highlight_labels(items),
@@ -93,7 +101,10 @@ pub fn make_advisory_group_stop(
         focus_radius_nm: Some(50.0),
         preferred_bearing_deg: None,
         camera_preset: BriefingCameraPreset::WeatherWide,
-        along_track_nm: items.iter().filter_map(|p| p.along_track_nm).min_by(f64::total_cmp),
+        along_track_nm: items
+            .iter()
+            .filter_map(|p| p.along_track_nm)
+            .min_by(f64::total_cmp),
         focus_bounds: bounds,
         force_north_up: true,
         sub_highlight_labels: build_sub_highlight_labels(items),

@@ -107,7 +107,10 @@ fn pre_crossover_and_detail_airport_layers_are_mutually_exclusive_without_perspe
         .find(|v| v.get("id").and_then(Value::as_str) == Some("aero-airport-detail-symbol"))
         .expect("aero-airport-detail-symbol layer");
     assert_eq!(detail["minzoom"], 12.2);
-    assert_eq!(detail["layout"]["icon-image"], json!(["get", "detail_icon_id"]));
+    assert_eq!(
+        detail["layout"]["icon-image"],
+        json!(["get", "detail_icon_id"])
+    );
     assert_eq!(detail["layout"]["icon-ignore-placement"], true);
     assert!(
         detail.get("metadata").is_none(),

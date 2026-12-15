@@ -100,7 +100,11 @@ pub fn decode_briefing_item(
     };
 
     for f in report.fields {
-        if f.label == "Flight Category" && fields.iter().any(|existing| existing.label == "Flight Category") {
+        if f.label == "Flight Category"
+            && fields
+                .iter()
+                .any(|existing| existing.label == "Flight Category")
+        {
             continue;
         }
         fields.push(f);
@@ -136,8 +140,16 @@ fn collect_metadata_fields(
     cross_track_nm: Option<f64>,
 ) -> Vec<BriefingDecodedField> {
     let mut fields = Vec::new();
-    push_field(&mut fields, "Category", category_label(item.category).to_owned());
-    push_field(&mut fields, "Severity", severity_label(item.severity).to_owned());
+    push_field(
+        &mut fields,
+        "Category",
+        category_label(item.category).to_owned(),
+    );
+    push_field(
+        &mut fields,
+        "Severity",
+        severity_label(item.severity).to_owned(),
+    );
     if !item.code.is_empty() {
         push_field(&mut fields, "Location", item.code.clone());
     }
@@ -168,7 +180,11 @@ fn collect_metadata_fields(
         let xtk = cross_track_nm
             .map(|c| format!(", {c:.1} NM off track"))
             .unwrap_or_default();
-        push_field(&mut fields, "Route Position", format!("{along:.1} NM from dep{xtk}"));
+        push_field(
+            &mut fields,
+            "Route Position",
+            format!("{along:.1} NM from dep{xtk}"),
+        );
     }
     fields
 }
@@ -196,7 +212,10 @@ const fn severity_label(sev: BriefingSeverity) -> &'static str {
 }
 
 fn format_effective_window(start: Option<f64>, end: Option<f64>) -> Option<String> {
-    match (start.and_then(format_utc_short), end.and_then(format_utc_short)) {
+    match (
+        start.and_then(format_utc_short),
+        end.and_then(format_utc_short),
+    ) {
         (Some(a), Some(b)) => Some(format!("{a} – {b}")),
         (Some(a), None) => Some(format!("{a} – PERM")),
         (None, Some(b)) => Some(format!("Until {b}")),
@@ -228,7 +247,10 @@ fn format_utc_short(epoch_secs: f64) -> Option<String> {
         11 => "Nov",
         _ => "Dec",
     };
-    Some(format!("{m_name} {day:02} {hour:02}{min:02}Z", min = minute))
+    Some(format!(
+        "{m_name} {day:02} {hour:02}{min:02}Z",
+        min = minute
+    ))
 }
 
 /// Howard Hinnant's civil-from-days algorithm in UTC.

@@ -29,9 +29,8 @@ pub use telemetry::{
     RouteWaypoint, TelemetryClock, TelemetryGroup,
 };
 pub use traffic::{
-    OwnshipFlightPhase, RunwayEnvelope, SOURCE_MASK_GDL90, SOURCE_MASK_INTERNET,
-    SOURCE_MASK_PANEL, SOURCE_MASK_REPLAY_SIM, SurveillanceSourceCounts, TrafficContext,
-    TrafficCoordinator, TrafficDisplayTarget, TrafficDisplayTier, TrafficFilterMode,
-    TrafficThreat,
+    OwnshipFlightPhase, RunwayEnvelope, SOURCE_MASK_GDL90, SOURCE_MASK_INTERNET, SOURCE_MASK_PANEL,
+    SOURCE_MASK_REPLAY_SIM, SurveillanceSourceCounts, TrafficContext, TrafficCoordinator,
+    TrafficDisplayTarget, TrafficDisplayTier, TrafficFilterMode, TrafficThreat,
 };
 pub use xplane_udp::XPLANE_FOREFLIGHT_UDP_PORT;

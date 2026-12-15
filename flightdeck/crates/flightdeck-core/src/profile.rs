@@ -74,7 +74,13 @@ pub fn evaluate_profile_slice(
         };
     };
 
-    let hazards = collect_hazard_spans(&samples, route_waypoints, now_utc_s, total_secs, total_distance_nm);
+    let hazards = collect_hazard_spans(
+        &samples,
+        route_waypoints,
+        now_utc_s,
+        total_secs,
+        total_distance_nm,
+    );
     ProfileSlice {
         total_distance_nm,
         hazards,
@@ -183,7 +189,12 @@ mod tests {
 
     #[test]
     fn empty_airmass_returns_route_distance_and_no_hazards() {
-        let slice = evaluate_profile_slice(&[(40.6925, -74.1687), (41.0, -74.0)], 5_000, 1_765_000_000, None);
+        let slice = evaluate_profile_slice(
+            &[(40.6925, -74.1687), (41.0, -74.0)],
+            5_000,
+            1_765_000_000,
+            None,
+        );
         assert!(slice.total_distance_nm > 15.0 && slice.total_distance_nm < 25.0);
         assert!(slice.hazards.is_empty());
     }

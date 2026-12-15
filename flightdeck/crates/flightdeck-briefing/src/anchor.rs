@@ -218,7 +218,8 @@ pub fn project_items(
 
             let phase = classify_phase(item, dep, dest, best_along, total_route_nm);
             let altitude_conflict = has_altitude_conflict(item, cruise_altitude_ft);
-            let factual_badges = extract_factual_badges(item, enriched_anchor.as_ref(), altitude_conflict);
+            let factual_badges =
+                extract_factual_badges(item, enriched_anchor.as_ref(), altitude_conflict);
             let (decoded_text, decoded_fields) =
                 crate::decode::decode_briefing_item(item, best_along, best_cross);
 
@@ -242,7 +243,13 @@ fn total_route_length_nm(route: &[BriefingRouteWaypoint]) -> f64 {
     let mut sum = 0.0_f64;
     for pair in route.windows(2) {
         if let (Some(a), Some(b)) = (pair.first(), pair.get(1)) {
-            sum += great_circle_nm_and_bearing(a.latitude_deg, a.longitude_deg, b.latitude_deg, b.longitude_deg).0;
+            sum += great_circle_nm_and_bearing(
+                a.latitude_deg,
+                a.longitude_deg,
+                b.latitude_deg,
+                b.longitude_deg,
+            )
+            .0;
         }
     }
     sum
@@ -263,8 +270,12 @@ fn project_point_onto_route(
         let (Some(a), Some(b)) = (pair.first(), pair.get(1)) else {
             continue;
         };
-        let (seg_len, seg_brg) =
-            great_circle_nm_and_bearing(a.latitude_deg, a.longitude_deg, b.latitude_deg, b.longitude_deg);
+        let (seg_len, seg_brg) = great_circle_nm_and_bearing(
+            a.latitude_deg,
+            a.longitude_deg,
+            b.latitude_deg,
+            b.longitude_deg,
+        );
         if seg_len < 1e-4 {
             continue;
         }
@@ -336,7 +347,10 @@ fn classify_phase(
 
 /// True when `cruise_altitude_ft` overlaps the item's vertical extent within `±1,000 ft`.
 #[must_use]
-pub fn has_altitude_conflict(item: &BriefingAttentionItem, cruise_altitude_ft: Option<i32>) -> bool {
+pub fn has_altitude_conflict(
+    item: &BriefingAttentionItem,
+    cruise_altitude_ft: Option<i32>,
+) -> bool {
     let Some(cruise) = cruise_altitude_ft else {
         return false;
     };

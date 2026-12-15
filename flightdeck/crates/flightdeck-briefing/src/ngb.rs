@@ -11,8 +11,8 @@ use crate::models::{
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
 
-pub use notam::{is_procedure_notam, notam_id, notam_severity, same_airport};
 pub use geometry::parse_hundreds;
+pub use notam::{is_procedure_notam, notam_id, notam_severity, same_airport};
 
 /// Extracts prioritized `BriefingAttentionItem`s from a Leidos `ngbweatherBriefing` JSON value.
 #[must_use]
@@ -187,32 +187,23 @@ pub fn summarize_deterministic(items: &[BriefingAttentionItem], title: &str) -> 
         }
     }
 
-    let mut parts = Vec::new();
-    if tfr_count > 0 {
-        parts.push(format!(
-            "{tfr_count} active TFR{}",
-            if tfr_count == 1 { "" } else { "s" }
-        ));
-    }
-    if closed_unsafe_count > 0 {
-        parts.push(format!("{closed_unsafe_count} closed/unsafe NOTAM(s)"));
-    }
-    if wx_count > 0 {
-        parts.push(format!("{wx_count} weather advisory/PIREP(s)"));
-    }
-    if notam_count > 0 {
-        parts.push(format!("{notam_count} notable NOTAM(s)"));
-    }
-    let headline = if parts.is_empty() {
-        format!("{title}: Clear \u{2014} no active TFRs or hazardous advisories")
-    } else {
-        format!("{title}: {}", parts.join(" \u{00b7} "))
-    };
-
-    let spoken = build_spoken_summary(items, title, tfr_count, closed_unsafe_count, wx_count, &stations);
+    let headline = build_headline(title, tfr_count, closed_unsafe_count, wx_count, notam_count);
+    let spoken = build_spoken_summary(
+        items,
+        title,
+        tfr_count,
+        closed_unsafe_count,
+        wx_count,
+        &stations,
+    );
     let top_summaries: Vec<String> = items
         .iter()
-        .filter(|i| matches!(i.severity, BriefingSeverity::Warning | BriefingSeverity::Caution))
+        .filter(|i| {
+            matches!(
+                i.severity,
+                BriefingSeverity::Warning | BriefingSeverity::Caution
+            )
+        })
         .take(5)
         .map(|i| format!("{}: {}", i.title, i.summary))
         .collect();
@@ -231,6 +222,36 @@ pub fn summarize_deterministic(items: &[BriefingAttentionItem], title: &str) -> 
         station_categories: stations,
         top_attention_summaries: top_summaries,
         ai_prompt_context: context_lines.join("\n"),
+    }
+}
+
+fn build_headline(
+    title: &str,
+    tfr_count: usize,
+    closed_unsafe_count: usize,
+    wx_count: usize,
+    notam_count: usize,
+) -> String {
+    let mut parts = Vec::new();
+    if tfr_count > 0 {
+        parts.push(format!(
+            "{tfr_count} active TFR{}",
+            if tfr_count == 1 { "" } else { "s" }
+        ));
+    }
+    if closed_unsafe_count > 0 {
+        parts.push(format!("{closed_unsafe_count} closed/unsafe NOTAM(s)"));
+    }
+    if wx_count > 0 {
+        parts.push(format!("{wx_count} weather advisory/PIREP(s)"));
+    }
+    if notam_count > 0 {
+        parts.push(format!("{notam_count} notable NOTAM(s)"));
+    }
+    if parts.is_empty() {
+        format!("{title}: Clear \u{2014} no active TFRs or hazardous advisories")
+    } else {
+        format!("{title}: {}", parts.join(" \u{00b7} "))
     }
 }
 
@@ -260,13 +281,18 @@ fn build_spoken_summary(
         ));
     }
     if wx_count > 0 {
-        sentences.push(format!("{wx_count} weather advisory or pilot report items."));
+        sentences.push(format!(
+            "{wx_count} weather advisory or pilot report items."
+        ));
     }
     if let Some((first_st, first_cat)) = stations.iter().next() {
         sentences.push(format!("Surface weather at {first_st} is {first_cat}."));
     }
     if let Some(top) = items.first()
-        && matches!(top.severity, BriefingSeverity::Warning | BriefingSeverity::Caution)
+        && matches!(
+            top.severity,
+            BriefingSeverity::Warning | BriefingSeverity::Caution
+        )
     {
         sentences.push(format!("Top item: {}, {}.", top.title, top.summary));
     }

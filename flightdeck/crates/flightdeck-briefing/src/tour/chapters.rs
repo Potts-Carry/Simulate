@@ -6,9 +6,7 @@ use crate::models::{
 };
 use crate::ngb::geometry::truncated;
 use crate::ngb::notam::same_airport;
-use crate::runway::{
-    BriefingRunwayAdequacy, is_runway_closure_item, is_special_security_airspace,
-};
+use crate::runway::{BriefingRunwayAdequacy, is_runway_closure_item, is_special_security_airspace};
 use crate::tour::summary::{make_advisory_group_stop, make_surface_wx_stop};
 use std::collections::BTreeSet;
 
@@ -153,7 +151,10 @@ fn partition_projected<'a>(projected: &[&'a BriefingProjectedItem]) -> ChapterBu
             || is_runway_closure_item(&p.item, &upper)
         {
             b.rwy_closures.push(p);
-        } else if matches!(p.item.category, BriefingHazardCategory::Metar | BriefingHazardCategory::Taf) {
+        } else if matches!(
+            p.item.category,
+            BriefingHazardCategory::Metar | BriefingHazardCategory::Taf
+        ) {
             b.surface_wx.push(p);
         } else if matches!(
             p.item.category,
@@ -169,10 +170,15 @@ fn partition_projected<'a>(projected: &[&'a BriefingProjectedItem]) -> ChapterBu
         {
             match p.phase {
                 BriefingFlightPhase::Departure | BriefingFlightPhase::Climb => b.uas_dep.push(p),
-                BriefingFlightPhase::Approach | BriefingFlightPhase::Destination => b.uas_dest.push(p),
+                BriefingFlightPhase::Approach | BriefingFlightPhase::Destination => {
+                    b.uas_dest.push(p)
+                }
                 BriefingFlightPhase::Enroute | BriefingFlightPhase::Descent => b.uas_enr.push(p),
             }
-        } else if matches!(p.phase, BriefingFlightPhase::Departure | BriefingFlightPhase::Climb) {
+        } else if matches!(
+            p.phase,
+            BriefingFlightPhase::Departure | BriefingFlightPhase::Climb
+        ) {
             b.other_dep.push(p);
         } else {
             b.other_dest_enr.push(p);
@@ -328,7 +334,10 @@ fn make_uas_cluster_stop(
         focus_radius_nm: Some(18.0),
         preferred_bearing_deg: None,
         camera_preset: BriefingCameraPreset::AirspaceOverview,
-        along_track_nm: items.iter().filter_map(|p| p.along_track_nm).min_by(f64::total_cmp),
+        along_track_nm: items
+            .iter()
+            .filter_map(|p| p.along_track_nm)
+            .min_by(f64::total_cmp),
         focus_bounds: bounds,
         force_north_up: true,
         sub_highlight_labels: build_sub_highlight_labels(items),
@@ -365,7 +374,10 @@ fn make_misc_cluster_stop(
         focus_radius_nm: Some(12.0),
         preferred_bearing_deg: None,
         camera_preset: BriefingCameraPreset::AirspaceOverview,
-        along_track_nm: items.iter().filter_map(|p| p.along_track_nm).min_by(f64::total_cmp),
+        along_track_nm: items
+            .iter()
+            .filter_map(|p| p.along_track_nm)
+            .min_by(f64::total_cmp),
         focus_bounds: bounds,
         force_north_up: true,
         sub_highlight_labels: build_sub_highlight_labels(items),
@@ -425,5 +437,9 @@ pub fn collect_cluster_badges(items: &[&BriefingProjectedItem]) -> Vec<String> {
 
 fn dedup_badges(badges: Vec<String>) -> Vec<String> {
     let mut seen = BTreeSet::new();
-    badges.into_iter().filter(|b| seen.insert(b.clone())).take(6).collect()
+    badges
+        .into_iter()
+        .filter(|b| seen.insert(b.clone()))
+        .take(6)
+        .collect()
 }

@@ -178,6 +178,7 @@ targets:
         SokolyBriefingStubToken: "$(SOKOLY_BRIEFING_STUB_TOKEN)"
         FlightDeckOidcIssuer: "$(FLIGHTDECK_OIDC_ISSUER)"
         FlightDeckOidcClientId: "$(FLIGHTDECK_OIDC_CLIENT_ID)"
+        FlightDeckDeviceCredentials: "$(FLIGHTDECK_DEVICE_CREDENTIALS)"
         CFBundleURLTypes:
           - CFBundleURLName: "com.sokolysystems.visionsvs.fpl"
             CFBundleURLSchemes:
