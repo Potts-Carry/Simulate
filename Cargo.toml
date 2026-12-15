@@ -9,6 +9,7 @@ members = [
     "flightdeck/crates/flightdeck-core",
     "flightdeck/crates/flightdeck-link",
     "flightdeck/crates/flightdeck-map",
+    "flightdeck/crates/icao-fpl",
     "adapters/sim-link-host",
     "adapters/sim-maplibre",
     "adapters/sim-navdata",

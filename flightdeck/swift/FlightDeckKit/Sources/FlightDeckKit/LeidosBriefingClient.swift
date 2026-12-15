@@ -23,6 +23,7 @@ public enum BriefingClientError: Error, LocalizedError, Equatable, Sendable {
     case unauthorized
     /// Passkey sign-in is the only way in and nobody is signed in.
     case signInRequired
+    case authenticationRequired(String)
     case pilotVendorNotAuthorized(message: String)
     case leidosNotConfigured
     case serverError(statusCode: Int, code: String, message: String)
@@ -34,13 +35,15 @@ public enum BriefingClientError: Error, LocalizedError, Equatable, Sendable {
         case let .invalidRelayURL(raw):
             return "Invalid Briefing Relay URL: \(raw)"
         case .signInRequired:
-            return "Sign in with your passkey to get briefings."
+            return "Sign in with your passkey to continue."
+        case let .authenticationRequired(detail):
+            return detail
         case .unauthorized:
             return "The briefing server did not accept this device's credential (401). Check the device credential (Shortcuts: Briefing Credential Status) or ask the operator for a new one."
         case let .pilotVendorNotAuthorized(message):
-            return "Leidos pilot authorization required: \(message) Open 1800wxbrief.com → Account → Service Provider Authorization to authorize Sokoly Cloud, or enable non-retained demo mode."
+            return "Flight Service pilot authorization required: \(message) Open your Flight Service Account → Service Provider Authorization to authorize Sokoly Cloud, or enable non-retained demo mode."
         case .leidosNotConfigured:
-            return "Leidos upstream is not configured on the relay server."
+            return "Flight Service upstream is not configured on the relay server."
         case let .serverError(statusCode, code, message):
             return "Briefing request failed (\(statusCode) · \(code)): \(message)"
         case let .transportError(detail):
@@ -281,8 +284,7 @@ public struct LeidosBriefingClient: Sendable {
         return (body, headerUser)
     }
 
-    /// Builds the JSON payload and optional `X-Leidos-Web-User` header for area briefings,
-    /// omitting `aircraftIdentifier` and `webUserName` when `notABriefing` is `true` per Leidos `WebService.xml`.
+    /// Builds the JSON payload and optional `X-Leidos-Web-User` header for area briefings via Rust `icao-fpl`.
     static func areaPayload(
         fixName: String,
         radiusNm: Int,
@@ -291,24 +293,119 @@ public struct LeidosBriefingClient: Sendable {
         departureUtc: String,
         includeNgbType: Bool
     ) -> (body: [String: Any], headerWebUserName: String) {
-        var body: [String: Any] = [
+        let nowUnix = Int64(Date().timeIntervalSince1970)
+        let depUnix = nowUnix + Int64(settings.departureLeadMinutes) * 60
+        let vehicle = aircraft.toUserVehicle(ownerUserId: settings.webUserName.isEmpty ? "local-draft-user" : settings.webUserName)
+        var body = (try? FplBridge.buildBriefingPayload(.area(
+            fixName: fixName,
+            radiusNm: UInt16(clamping: radiusNm),
+            vehicle: vehicle,
+            notABriefing: settings.notABriefing,
+            webUserName: settings.webUserName,
+            includeNgbType: includeNgbType,
+            departureUtcUnix: depUnix
+        ))) ?? [
             "fixName": fixName,
-            "departureInstant": departureUtc,
             "briefingRadius": radiusNm,
             "notABriefing": settings.notABriefing,
             "includeCodedMessages": true,
         ]
-        if !settings.notABriefing {
-            body["aircraftIdentifier"] = aircraft.tailNumber
-            if !settings.webUserName.isEmpty {
-                body["webUserName"] = settings.webUserName
-            }
-        }
-        if includeNgbType {
-            body["briefingType"] = "NGB"
-        }
+        body["departureInstant"] = departureUtc
         let headerUser = (!settings.notABriefing && !settings.webUserName.isEmpty) ? settings.webUserName : ""
         return (body, headerUser)
+    }
+
+    // MARK: - ICAO Flight Plan Filing & Reconciliation (Groups C, D, H-03)
+
+    /// Files a validated `Draft` `FlightPlanRecord` through the relay, enforcing `AuthSessionGate` (H-03).
+    public func fileFlightPlan(
+        record: FlightPlanRecord,
+        authGate: AuthSessionGate,
+        settings: BriefingRelaySettings,
+        authorizer: any RelayAuthorizationProvider,
+        nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
+    ) async throws -> FlightPlanRecord {
+        try enforceAuthGate(authGate, nowUnix: nowUnix)
+        guard let base = settings.normalizedBaseURL else {
+            throw BriefingClientError.invalidRelayURL(settings.baseURLString)
+        }
+        let bodyData = try JSONEncoder().encode(record.plan)
+        let url = base.appendingPathComponent("v1/fpl/file")
+        let resData = try await postJsonForJsonData(
+            url: url,
+            bodyData: bodyData,
+            authorizer: authorizer,
+            webUserName: settings.webUserName
+        )
+        let obj = try decodeJsonObject(resData)
+        guard let providerPlanId = (obj["providerPlanId"] as? String) ?? (obj["flightPlanIdentifier"] as? String),
+              !providerPlanId.isEmpty else {
+            throw BriefingClientError.invalidResponse("Relay /v1/fpl/file did not return providerPlanId")
+        }
+        let beaconCode = obj["beaconCode"] as? String
+        return try FplBridge.applyLifecycle(
+            record: record,
+            action: .file(providerPlanId: providerPlanId, beaconCode: beaconCode),
+            nowUnix: nowUnix
+        )
+    }
+
+    /// Amends, activates, cancels, or closes a filed flight plan via the relay and applies Rust lifecycle transitions.
+    public func transitionFlightPlan(
+        record: FlightPlanRecord,
+        action: FilingAction,
+        endpointPath: String,
+        payloadJsonData: Data,
+        authGate: AuthSessionGate,
+        settings: BriefingRelaySettings,
+        authorizer: any RelayAuthorizationProvider,
+        nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
+    ) async throws -> FlightPlanRecord {
+        try enforceAuthGate(authGate, nowUnix: nowUnix)
+        guard let base = settings.normalizedBaseURL else {
+            throw BriefingClientError.invalidRelayURL(settings.baseURLString)
+        }
+        let updated = try FplBridge.applyLifecycle(record: record, action: action, nowUnix: nowUnix)
+        let url = base.appendingPathComponent(endpointPath)
+        _ = try await postJsonForJsonData(
+            url: url,
+            bodyData: payloadJsonData,
+            authorizer: authorizer,
+            webUserName: settings.webUserName
+        )
+        return updated
+    }
+
+    /// Reconciles an external FS21/ATC amendment JSON snapshot via Rust 3-way merge (`D-01..D-03`).
+    public func reconcileExternalAmendment(
+        record: FlightPlanRecord,
+        remotePlan: IcaoFlightPlan,
+        remoteMeta: FiledPlanMeta? = nil,
+        authGate: AuthSessionGate,
+        nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
+    ) throws -> FlightPlanRecord {
+        try enforceAuthGate(authGate, nowUnix: nowUnix)
+        return try FplBridge.reconcileExternal(
+            record: record,
+            remotePlan: remotePlan,
+            remoteMeta: remoteMeta,
+            nowUnix: nowUnix
+        )
+    }
+
+    private func enforceAuthGate(_ gate: AuthSessionGate, nowUnix: Int64) throws {
+        switch gate {
+        case .signedOut:
+            throw BriefingClientError.authenticationRequired(
+                "Sign in with your OIDC account before filing or managing flight plans."
+            )
+        case let .authenticated(_, expiresAtUnix):
+            if let exp = expiresAtUnix, exp <= nowUnix {
+                throw BriefingClientError.authenticationRequired(
+                    "Your OIDC session has expired. Sign in again before filing or managing flight plans."
+                )
+            }
+        }
     }
 
     private func buildBundle(

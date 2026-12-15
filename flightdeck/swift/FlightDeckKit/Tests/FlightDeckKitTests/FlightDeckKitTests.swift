@@ -3008,7 +3008,8 @@ struct FlightDeckKitTests {
 
         let err = BriefingClientError.pilotVendorNotAuthorized(message: "Vendor not authorized")
         let desc = err.errorDescription ?? ""
-        #expect(desc.contains("1800wxbrief.com"))
+        #expect(!desc.contains("1800wxbrief"))
+        #expect(!desc.contains("Leidos"))
         #expect(desc.contains("Service Provider Authorization"))
     }
 

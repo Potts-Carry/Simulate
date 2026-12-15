@@ -77,6 +77,18 @@ public enum BriefingAuthState: Equatable, Sendable {
     }
 }
 
+/// Strict OIDC authentication status required for ICAO flight plan filing (fail-closed; never uses aerocred or stub tokens).
+public enum FilingAuthStatus: Equatable, Sendable {
+    case authenticated(userId: String, displayName: String, provider: String, expiresAtUnix: Int64?)
+    case signInRequired(reason: String)
+    case oidcNotConfigured(reason: String)
+
+    public var isAuthenticated: Bool {
+        if case .authenticated = self { return true }
+        return false
+    }
+}
+
 /// Token provider boundary so Step-2 Passkey / Sign in with Apple session tokens drop in without altering callers.
 public protocol BriefingAuthProvider: Sendable {
     func currentAuthState() -> BriefingAuthState
@@ -94,6 +106,7 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
     private let fallbackTokenKey: String
     private let useKeychain: Bool
     private let bundle: Bundle?
+    private let identityStore: OidcAccountIdentityStore
     private let keychainService = "com.sokolysystems.sokolyefb.briefing-relay"
     private let keychainAccount = "stub-bearer-token"
 
@@ -108,6 +121,11 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
         self.fallbackTokenKey = "\(settingsKey).token"
         self.useKeychain = useKeychain
         self.bundle = bundle ?? (useKeychain ? .main : nil)
+        self.identityStore = OidcAccountIdentityStore(
+            defaults: defaults,
+            defaultsPrefix: "\(settingsKey).oidcIdentity",
+            useKeychain: useKeychain
+        )
     }
 
     public func loadSettings() -> BriefingRelaySettings {
@@ -147,10 +165,17 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
         return Self.nonEmptyPlistString("SokolyBriefingStubToken", in: bundle) ?? ""
     }
 
+    public func cachedOidcIdentity() -> OidcIdentityClaims? {
+        guard let settings = oidcSettings() else { return nil }
+        return identityStore.load(for: settings)
+    }
+
     public func currentAuthState() -> BriefingAuthState {
         // Same order as `makeAuthorizer`: a passkey sign-in wins over everything else.
         if let session = oidcSession, session.isSignedIn, let settings = oidcSettings() {
-            return .cloudSession(provider: "Passkey", subject: settings.issuer.host ?? settings.issuer.absoluteString)
+            let claims = identityStore.load(for: settings)
+            let subject = claims?.email ?? claims?.subject ?? (settings.issuer.host ?? settings.issuer.absoluteString)
+            return .cloudSession(provider: "Passkey", subject: subject)
         }
         if useKeychain, let info = DeviceCredentialManager().status() {
             return .deviceCredential(expiresAt: info.expiresAt)
@@ -163,6 +188,83 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
             return .devStubToken(source: "Local Dev Build Config")
         }
         return .signedOut
+    }
+
+    /// Strict fail-closed OIDC filing gate: device credentials (`aerocred`) and dev stub tokens never unlock filing.
+    public func filingAuthStatus() -> FilingAuthStatus {
+        guard let settings = oidcSettings(), let session = oidcSession else {
+            return .oidcNotConfigured(
+                reason: "OIDC sign-in is not configured in this build. Configure FLIGHTDECK_OIDC_ISSUER to enable flight plan filing."
+            )
+        }
+        guard session.isSignedIn else {
+            return .signInRequired(
+                reason: "Sign in with your OIDC account to file, amend, activate, cancel, or close flight plans."
+            )
+        }
+        let issuerHost = settings.issuer.host ?? settings.issuer.absoluteString
+        if let claims = identityStore.load(for: settings) {
+            let userId = "oidc:\(issuerHost):\(claims.subject)"
+            let displayName = claims.email ?? claims.subject
+            return .authenticated(
+                userId: userId,
+                displayName: displayName,
+                provider: "OIDC",
+                expiresAtUnix: claims.expiresAtUnix
+            )
+        }
+        return .authenticated(
+            userId: "oidc:\(issuerHost):session",
+            displayName: issuerHost,
+            provider: "OIDC",
+            expiresAtUnix: nil
+        )
+    }
+
+    /// Converts strict OIDC `filingAuthStatus()` into the `icao-fpl` `AuthSessionGate` DTO.
+    public func authSessionGate() -> AuthSessionGate {
+        switch filingAuthStatus() {
+        case let .authenticated(userId, _, _, expiresAtUnix):
+            return .authenticated(userId: userId, expiresAtUnix: expiresAtUnix)
+        case .signInRequired, .oidcNotConfigured:
+            return .signedOut
+        }
+    }
+
+    /// Strict OIDC authorizer for flight plan filing (never falls back to aerocred or stub tokens).
+    public func makeOidcFilingAuthorizer() throws -> OidcRelayAuthorizer {
+        guard let session = oidcSession, session.isSignedIn else {
+            throw BriefingClientError.signInRequired
+        }
+        return OidcRelayAuthorizer(session: session)
+    }
+
+    /// Refreshes/validates the active OIDC filing session live before a filing network action.
+    @discardableResult
+    public func ensureFreshOidcFilingSession() async throws -> OidcIdentityClaims {
+        guard let settings = oidcSettings(), let session = oidcSession else {
+            throw BriefingClientError.signInRequired
+        }
+        do {
+            return try await OidcAccountIdentityStore.refreshAndCacheIdentity(
+                session: session,
+                settings: settings,
+                store: identityStore
+            )
+        } catch OidcError.notSignedIn {
+            identityStore.clear(for: settings)
+            throw BriefingClientError.signInRequired
+        }
+    }
+
+    /// Signs out of the OIDC session and clears cached identity claims.
+    public func signOutOidc() async {
+        guard let settings = oidcSettings(), let session = oidcSession else { return }
+        await OidcAccountIdentityStore.signOutAndClearIdentity(
+            session: session,
+            settings: settings,
+            store: identityStore
+        )
     }
 
     public func resolveAuthorizationToken() -> String {

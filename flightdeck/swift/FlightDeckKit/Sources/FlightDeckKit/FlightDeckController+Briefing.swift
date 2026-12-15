@@ -2,6 +2,279 @@ import FlightDeckAuth
 import Foundation
 
 extension FlightDeckController {
+    /// Strict OIDC authentication status for ICAO flight plan filing (fail-closed; never uses aerocred or stub tokens).
+    public var filingAuthStatus: FilingAuthStatus {
+        if let override = filingAuthGateOverride {
+            switch override {
+            case let .authenticated(userId, expiresAtUnix):
+                return .authenticated(userId: userId, displayName: userId, provider: "OIDC", expiresAtUnix: expiresAtUnix)
+            case .signedOut:
+                return .signInRequired(reason: "Sign in with your OIDC account to file, amend, activate, cancel, or close flight plans.")
+            }
+        }
+        return briefingSettingsStore.filingAuthStatus()
+    }
+
+    /// Authentication gate enforced before flight plan filing (`H-03`).
+    public var authSessionGate: AuthSessionGate {
+        filingAuthGateOverride ?? briefingSettingsStore.authSessionGate()
+    }
+
+    /// True when an OIDC identity issuer is configured in this build.
+    public var isOidcFilingConfigured: Bool {
+        briefingSettingsStore.oidcSettings() != nil
+    }
+
+    /// Active user account identifier partitioning pilot profiles, aircraft, and flight plans in `JsonDirStore`.
+    public var activeUserId: String {
+        if case let .authenticated(uid, _) = authSessionGate,
+           !uid.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return uid
+        }
+        return "local-draft-user"
+    }
+
+    /// Selected Rust `UserVehicle` (falling back to the default or first vehicle).
+    public var selectedUserVehicle: UserVehicle {
+        if let selectedAircraftId,
+           let match = userVehicles.first(where: { UUID(uuidString: $0.id) == selectedAircraftId }) {
+            return match
+        }
+        if let def = userVehicles.first(where: { $0.isDefault }) ?? userVehicles.first {
+            return def
+        }
+        return selectedAircraft.toUserVehicle(ownerUserId: activeUserId)
+    }
+
+    /// Loads (or migrates legacy fleet into) the user-partitioned Rust `JsonDirStore`.
+    public func reloadUserFilingStore() {
+        let uid = activeUserId
+        try? FileManager.default.createDirectory(
+            atPath: fplStoreBaseDir,
+            withIntermediateDirectories: true
+        )
+        if let loadedPilot = try? FplBridge.loadPilotProfile(baseDir: fplStoreBaseDir, userId: uid) {
+            pilotProfile = loadedPilot
+        } else {
+            pilotProfile = PilotProfile(userId: uid)
+        }
+
+        var loadedVehicles = (try? FplBridge.listVehicles(baseDir: fplStoreBaseDir, userId: uid)) ?? []
+        if loadedVehicles.isEmpty {
+            let legacy = fleetStore.load()
+            for item in legacy {
+                let mapped = item.toUserVehicle(ownerUserId: uid)
+                if let updated = try? FplBridge.upsertVehicle(baseDir: fplStoreBaseDir, vehicle: mapped) {
+                    loadedVehicles = updated
+                }
+            }
+        }
+        userVehicles = loadedVehicles
+        syncLegacyFleetFromVehicles()
+
+        flightPlanRecords = (try? FplBridge.listPlans(baseDir: fplStoreBaseDir, userId: uid)) ?? []
+        refreshFlightPlanListView()
+        syncOwnshipIcaoFromSelectedVehicle()
+    }
+
+    /// Recomputes `flightPlanListView` via Rust `icao-fpl` (`F-01..F-04`, `E-01`, `I-01`).
+    public func refreshFlightPlanListView(nowUnix: Int64 = Int64(Date().timeIntervalSince1970)) {
+        if let view = try? FplBridge.planListView(plans: flightPlanRecords, nowUnix: nowUnix) {
+            flightPlanListView = view
+        }
+    }
+
+    /// Persists `PilotProfile` to Rust `JsonDirStore` for `activeUserId`.
+    public func savePilotProfile(_ profile: PilotProfile) throws {
+        try FplBridge.savePilotProfile(baseDir: fplStoreBaseDir, profile: profile)
+        pilotProfile = profile
+    }
+
+    /// Upserts a `UserVehicle` in Rust `JsonDirStore` and keeps legacy fleet + ADS-B ICAO24 synced.
+    public func upsertUserVehicle(_ vehicle: UserVehicle) throws {
+        userVehicles = try FplBridge.upsertVehicle(baseDir: fplStoreBaseDir, vehicle: vehicle)
+        syncLegacyFleetFromVehicles()
+        if let uuid = UUID(uuidString: vehicle.id) {
+            selectedAircraftId = uuid
+        }
+        syncOwnshipIcaoFromSelectedVehicle()
+    }
+
+    /// Marks `vehicleId` as the default aircraft in Rust `JsonDirStore`.
+    public func setDefaultUserVehicle(id vehicleId: String) throws {
+        userVehicles = try FplBridge.setDefaultVehicle(baseDir: fplStoreBaseDir, userId: activeUserId, vehicleId: vehicleId)
+        syncLegacyFleetFromVehicles()
+        if let uuid = UUID(uuidString: vehicleId) {
+            selectedAircraftId = uuid
+        }
+        syncOwnshipIcaoFromSelectedVehicle()
+    }
+
+    /// Deletes a `UserVehicle` from Rust `JsonDirStore` and preserves valid selection.
+    public func deleteUserVehicle(id vehicleId: String) throws {
+        userVehicles = try FplBridge.deleteVehicle(baseDir: fplStoreBaseDir, userId: activeUserId, vehicleId: vehicleId)
+        syncLegacyFleetFromVehicles()
+        syncOwnshipIcaoFromSelectedVehicle()
+    }
+
+    /// Creates a new `Draft` `FlightPlanRecord` sourced strictly from `selectedUserVehicle` and `pilotProfile` (A-15),
+    /// attaching Earth route endpoints if currently planned.
+    public func createFlightPlanDraftFromActiveRoute(
+        planId: String = UUID().uuidString,
+        nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
+    ) throws -> FlightPlanRecord {
+        var rec = try FplBridge.draftFromProfile(
+            planId: planId,
+            userId: activeUserId,
+            vehicle: selectedUserVehicle,
+            pilot: pilotProfile,
+            nowUnix: nowUnix
+        )
+        if let comp = activeBriefingRouteComponents() {
+            rec.plan.departure = .airportIdentifier(comp.departure)
+            rec.plan.destination = .airportIdentifier(comp.destination)
+            rec.plan.routeRaw = comp.routeString
+            let totalNm = max(totalFlightPlanDistanceNm, 5.0)
+            let speedKt = max(Int(plannedCruiseKtas.rounded()), 45)
+            let mins = UInt16(clamping: max(Int((totalNm / Double(speedKt) * 60.0).rounded()), 15))
+            rec.plan.totalEet = DurationHm(totalMinutes: mins)
+        }
+        return rec
+    }
+
+    /// Persists a `FlightPlanRecord` in Rust `JsonDirStore` and updates `flightPlanListView`.
+    public func saveFlightPlanRecord(_ record: FlightPlanRecord) throws {
+        try FplBridge.upsertPlan(baseDir: fplStoreBaseDir, record: record)
+        flightPlanRecords = try FplBridge.listPlans(baseDir: fplStoreBaseDir, userId: activeUserId)
+        refreshFlightPlanListView()
+    }
+
+    /// Removes a `FlightPlanRecord` from Rust `JsonDirStore`, enforcing `F-03`/`F-04` deletion guards.
+    @discardableResult
+    public func removeFlightPlanRecord(id planId: String) throws -> Bool {
+        let removed = try FplBridge.removePlanGuarded(baseDir: fplStoreBaseDir, userId: activeUserId, planId: planId)
+        flightPlanRecords = try FplBridge.listPlans(baseDir: fplStoreBaseDir, userId: activeUserId)
+        refreshFlightPlanListView()
+        return removed
+    }
+
+    /// Executes an OIDC-authenticated lifecycle transition (`file`/`amend`/`activate`/`cancel`/`close`) via relay + Rust.
+    public func applyFlightPlanLifecycle(
+        record: FlightPlanRecord,
+        action: FilingAction,
+        nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
+    ) async throws -> FlightPlanRecord {
+        if case .markAtcControlled = action {
+            let updated = try FplBridge.applyLifecycle(record: record, action: action, nowUnix: nowUnix)
+            try saveFlightPlanRecord(updated)
+            return updated
+        }
+        if case .applyClockTick = action {
+            let updated = try FplBridge.applyLifecycle(record: record, action: action, nowUnix: nowUnix)
+            try saveFlightPlanRecord(updated)
+            return updated
+        }
+
+        let gate = authSessionGate
+        switch gate {
+        case .signedOut:
+            let reason: String = switch filingAuthStatus {
+            case let .signInRequired(msg), let .oidcNotConfigured(msg):
+                msg
+            case .authenticated:
+                "Sign in with your OIDC account to file or manage flight plans."
+            }
+            NotificationCenter.default.post(name: .briefingSignInRequired, object: nil)
+            throw BriefingClientError.authenticationRequired(reason)
+        case let .authenticated(_, expiresAtUnix):
+            if let exp = expiresAtUnix, exp <= nowUnix {
+                NotificationCenter.default.post(name: .briefingSignInRequired, object: nil)
+                throw BriefingClientError.authenticationRequired(
+                    "Your OIDC session has expired. Sign in again to file or manage flight plans."
+                )
+            }
+        }
+
+        let authorizer: any RelayAuthorizationProvider
+        if filingAuthGateOverride == nil {
+            do {
+                _ = try await briefingSettingsStore.ensureFreshOidcFilingSession()
+                authorizer = try briefingSettingsStore.makeOidcFilingAuthorizer()
+            } catch BriefingClientError.signInRequired {
+                NotificationCenter.default.post(name: .briefingSignInRequired, object: nil)
+                NotificationCenter.default.post(name: .oidcSessionDidChange, object: nil)
+                throw BriefingClientError.authenticationRequired(
+                    "Your OIDC session has expired. Sign in again to file or manage flight plans."
+                )
+            }
+        } else {
+            authorizer = try briefingSettingsStore.makeAuthorizer(for: briefingSettings)
+        }
+
+        let client = LeidosBriefingClient()
+        let updated: FlightPlanRecord
+        switch action {
+        case .file:
+            updated = try await client.fileFlightPlan(
+                record: record,
+                authGate: gate,
+                settings: briefingSettings,
+                authorizer: authorizer,
+                nowUnix: nowUnix
+            )
+        case .amend, .activate, .cancel, .close:
+            let endpoint: String = switch action {
+            case .amend: "v1/fpl/amend"
+            case .activate: "v1/fpl/activate"
+            case .cancel: "v1/fpl/cancel"
+            case .close: "v1/fpl/close"
+            default: "v1/fpl/amend"
+            }
+            let bodyData = try JSONEncoder().encode(record.plan)
+            updated = try await client.transitionFlightPlan(
+                record: record,
+                action: action,
+                endpointPath: endpoint,
+                payloadJsonData: bodyData,
+                authGate: gate,
+                settings: briefingSettings,
+                authorizer: authorizer,
+                nowUnix: nowUnix
+            )
+        case .markAtcControlled, .applyClockTick:
+            updated = try FplBridge.applyLifecycle(record: record, action: action, nowUnix: nowUnix)
+        }
+        try saveFlightPlanRecord(updated)
+        return updated
+    }
+
+    private func syncLegacyFleetFromVehicles() {
+        guard !userVehicles.isEmpty else { return }
+        let legacy = userVehicles.map { $0.toLegacyAircraftProfile() }
+        aircraftFleet = legacy
+        fleetStore.save(legacy)
+        if !legacy.contains(where: { $0.id == selectedAircraftId }) {
+            let def = legacy.first(where: { $0.isDefault }) ?? legacy[0]
+            selectedAircraftId = def.id
+        }
+        let ac = selectedAircraft
+        plannedCruiseKtas = ac.cruiseKtas
+        plannedFuelFlowGph = ac.fuelFlowGph
+        plannedCruiseAltitudeFt = ac.defaultCruiseAltitudeFt
+    }
+
+    private func syncOwnshipIcaoFromSelectedVehicle() {
+        guard let hex = selectedUserVehicle.identity.icao24Hex?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .uppercased(),
+              !hex.isEmpty else {
+            return
+        }
+        if manualOwnshipFilter.isEmpty {
+            setOwnshipAdsbFilter(omit: omitOwnshipAdsb, manualQuery: hex)
+        }
+    }
+
     /// Currently selected aircraft profile (falling back to the fleet default).
     public var selectedAircraft: UserAircraftProfile {
         if let selectedAircraftId,
@@ -683,6 +956,8 @@ extension FlightDeckController {
 }
 
 public extension Notification.Name {
-    /// A briefing needs a passkey sign-in first (none yet, or the session expired).
+    /// A briefing or flight plan filing action needs a passkey / OIDC sign-in first (none yet, or the session expired).
     static let briefingSignInRequired = Notification.Name("briefingSignInRequired")
+    /// Fired when the OIDC signed-in account or cached claims change.
+    static let oidcSessionDidChange = Notification.Name("oidcSessionDidChange")
 }

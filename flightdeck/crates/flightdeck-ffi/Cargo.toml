@@ -14,6 +14,7 @@ flightdeck-briefing = { path = "../flightdeck-briefing" }
 flightdeck-core = { path = "../flightdeck-core" }
 flightdeck-link = { path = "../flightdeck-link" }
 flightdeck-map = { path = "../flightdeck-map" }
+icao-fpl = { path = "../icao-fpl" }
 # aerocred holder (design-aerocred-client.md §5).
 aerocred-holder = "0.1.1"
 aerocred-sdjwt = "0.1.1"

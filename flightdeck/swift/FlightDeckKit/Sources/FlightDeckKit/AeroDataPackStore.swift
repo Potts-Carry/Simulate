@@ -714,6 +714,9 @@ public final class AeroDataPackStore {
     }
 
     @ObservationIgnored private let storeRootDirectory: URL
+    var fplSubdirectoryPath: String {
+        storeRootDirectory.appendingPathComponent("fpl", isDirectory: true).path
+    }
     @ObservationIgnored private let indexFileUrl: URL
     @ObservationIgnored private var didAttemptLaunchSync: Bool = false
 

@@ -379,11 +379,23 @@ public final class FlightDeckController {
     public var plannedFuelFlowGph: Double = 9.5
     /// Planned cruise altitude (`feet`) used for NavLog & EFB flight planning (note: Connext `FPN/RI` omits altitude).
     public var plannedCruiseAltitudeFt: Int = 5_500
-    /// Pilot-managed aircraft fleet for EFB flight planning & Leidos briefings.
+    /// Pilot-managed aircraft fleet for EFB flight planning & Flight Service briefings.
     public var aircraftFleet: [UserAircraftProfile] = []
     /// Currently selected aircraft profile ID for planning and briefings.
     public var selectedAircraftId: UUID?
-    /// Relay URL, pilot `webUserName`, and Leidos briefing defaults.
+    /// Canonical user-bound Pilot Profile persisted in Rust `JsonDirStore` (H-01).
+    public internal(set) var pilotProfile: PilotProfile = PilotProfile(userId: "local-draft-user")
+    /// Canonical user-bound aircraft fleet persisted in Rust `JsonDirStore` (A-02, A-03, H-04).
+    public internal(set) var userVehicles: [UserVehicle] = []
+    /// Canonical user-bound ICAO flight plans persisted in Rust `JsonDirStore` (Groups A-I).
+    public internal(set) var flightPlanRecords: [FlightPlanRecord] = []
+    /// Pre-computed Flight Plan List ViewModel projection from Rust `icao-fpl` (F-01..F-04).
+    public internal(set) var flightPlanListView: FlightPlanListView = FlightPlanListView(items: [])
+    /// Root filesystem directory for per-user Rust `JsonDirStore` persistence.
+    @ObservationIgnored public let fplStoreBaseDir: String
+    /// Test hook overriding live OIDC `authSessionGate` in deterministic unit tests.
+    @ObservationIgnored public var filingAuthGateOverride: AuthSessionGate?
+    /// Relay URL, pilot `webUserName`, and Flight Service briefing defaults.
     public var briefingSettings: BriefingRelaySettings = BriefingRelaySettings()
     /// Most recently fetched route or area Leidos briefing bundle (`PDF` + structured hazards).
     public var activeBriefing: LeidosBriefingBundle?
@@ -610,17 +622,20 @@ public final class FlightDeckController {
         dataPackStore: AeroDataPackStore? = nil,
         fleetStore: AircraftFleetStore = AircraftFleetStore(),
         briefingSettingsStore: BriefingSettingsStore = BriefingSettingsStore(),
-        routeSnapshotStore: RouteSnapshotStore = RouteSnapshotStore()
+        routeSnapshotStore: RouteSnapshotStore = RouteSnapshotStore(),
+        fplStoreBaseDir: String? = nil
     ) {
         let sessionPtr = flightdeck_session_new_on(body.rawValue)
         let handle = FfiSessionHandle(ptr: sessionPtr)
         self.sessionHandle = handle
         self.celestialBody = body
         self.bodyParameters = Self.queryBodyParameters(handle: handle, fallback: body)
-        self.dataPackStore = dataPackStore ?? AeroDataPackStore()
+        let resolvedPackStore = dataPackStore ?? AeroDataPackStore()
+        self.dataPackStore = resolvedPackStore
         self.fleetStore = fleetStore
         self.briefingSettingsStore = briefingSettingsStore
         self.routeSnapshotStore = routeSnapshotStore
+        self.fplStoreBaseDir = fplStoreBaseDir ?? resolvedPackStore.fplSubdirectoryPath
 
         let loadedFleet = fleetStore.load()
         let defaultAc = loadedFleet.first(where: { $0.isDefault }) ?? loadedFleet[0]
@@ -741,6 +756,7 @@ public final class FlightDeckController {
         }
         setupTransports()
         syncNavdataPackToRust()
+        reloadUserFilingStore()
         if body.isEarthWgs84 {
             setFlightPlanCodes(["KEWR", "N51"], destinationRunway: "22")
         }

@@ -416,36 +416,7 @@ extension FlightDeckController {
         return false
     }
 
-    /// Formats `(latitudeDeg, longitudeDeg)` into Garmin `190-01007` packed `NddmmmWdddmmm` coordinates.
-    private static func formatGarminPackedCoord(latDeg: Double, lonDeg: Double) -> String {
-        func axis(_ deg: Double, pos: String, neg: String, width: Int) -> String {
-            let hemi = deg < 0.0 ? neg : pos
-            let total = Int((abs(deg) * 600.0).rounded())
-            let whole = total / 600
-            let tenths = total % 600
-            return String(format: "%@%0\(width)d%03d", hemi, whole, tenths)
-        }
-        return axis(latDeg, pos: "N", neg: "S", width: 2)
-            + axis(lonDeg, pos: "E", neg: "W", width: 3)
-    }
-
-    private static func formatFpnFixToken(_ wp: FlightPlanWaypoint) -> String {
-        let coord = formatGarminPackedCoord(latDeg: wp.latitudeDeg, lonDeg: wp.longitudeDeg)
-        let trimmed = wp.ident.trimmingCharacters(in: .whitespacesAndNewlines)
-        let isCoordLabel = trimmed.isEmpty
-            || trimmed.contains("/")
-            || trimmed.contains(".")
-            || trimmed.contains("°")
-            || trimmed.contains(where: \.isWhitespace)
-        let alnum = trimmed.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
-        if isCoordLabel || alnum.isEmpty || alnum.count > 6 {
-            return ":F:\(coord)"
-        }
-        return ":F:\(alnum),\(coord)"
-    }
-
-    /// Builds a Garmin Connext / `190-01007` GFP `FPN/RI:...` string for either `Fixes Only (:F:)`
-    /// or `GFP Procedures (:DA:/:D:/:R:/:F:/:AA:/:A:/:AP:)`.
+    /// Builds a Garmin Connext / `190-01007` GFP `FPN/RI:...` string via Rust `flightdeck-link`.
     public func buildGarminGfpFpnString(
         mode: PanelFlightPlanTransferMode? = nil
     ) -> (fpnBody: String, note: String) {
@@ -454,90 +425,38 @@ extension FlightDeckController {
         let wps = primaryOnly.count >= 2 ? Array(primaryOnly) : flightPlanWaypoints
         guard !wps.isEmpty else { return ("", "Empty route") }
 
-        let hasLoadedProc = (activeDepartureProcedure != nil || activeArrivalProcedure != nil || activeApproachProcedure != nil)
-        guard chosenMode == .garminGfpProcedures, hasLoadedProc else {
-            let body = "FPN/RI" + wps.map { Self.formatFpnFixToken($0) }.joined()
-            return (body, "Fixes Only (:F:)")
+        let wpDtos = wps.map { wp in
+            EncodeFpnWaypointDto(
+                ident: wp.ident,
+                latitudeDeg: wp.latitudeDeg,
+                longitudeDeg: wp.longitudeDeg,
+                isAirport: wp.kind == .airport,
+                isCifp: wp.pointKey.hasPrefix("cifp:"),
+                airwayOrProcedureTag: wp.airwayOrProcedureTag
+            )
         }
-
-        var segments: [String] = ["FPN/RI"]
-        var notes: [String] = ["GFP 190-01007"]
-
-        let depAirport = wps.first(where: { $0.kind == .airport })
-        let arrAirport = wps.last(where: { $0.kind == .airport && $0.id != depAirport?.id })
-
-        if let dep = depAirport {
-            segments.append(":DA:\(dep.ident)")
-        } else if let sidApt = activeDepartureProcedure?.airportIdent {
-            segments.append(":DA:\(sidApt)")
+        func tagDto(_ p: LoadedProcedureSelection?) -> EncodeProcTagDto? {
+            guard let p else { return nil }
+            return EncodeProcTagDto(
+                airportIdent: p.airportIdent,
+                procedureIdent: p.procedureIdent,
+                runwayTransitionIdent: p.runwayTransitionIdent,
+                enrouteOrFeederTransitionIdent: p.enrouteOrFeederTransitionIdent,
+                isPartial: p.isPartial,
+                isVectorsToFinal: p.isVectorsToFinal
+            )
         }
-
-        var skipSidCifpFixes = false
-        if let sid = activeDepartureProcedure {
-            if sid.isPartial {
-                notes.append("partial SID expanded as :F: fixes")
-            } else {
-                var dTag = sid.procedureIdent
-                if let enr = sid.enrouteOrFeederTransitionIdent, !enr.isEmpty {
-                    dTag += ".\(enr)"
-                }
-                segments.append(":D:\(dTag)")
-                if let rwyRaw = sid.runwayTransitionIdent, !rwyRaw.isEmpty {
-                    let cleanRwy = rwyRaw.replacingOccurrences(of: "RWY", with: "").replacingOccurrences(of: "RW", with: "")
-                    segments.append(":R:\(cleanRwy)")
-                }
-                skipSidCifpFixes = true
-            }
+        let modeStr = chosenMode == .garminGfpProcedures ? "garminGfpProcedures" : "enrouteFixesOnly"
+        guard let encoded = try? FplBridge.connextEncodeFpn(
+            mode: modeStr,
+            waypoints: wpDtos,
+            departureProcedure: tagDto(activeDepartureProcedure),
+            arrivalProcedure: tagDto(activeArrivalProcedure),
+            approachProcedure: tagDto(activeApproachProcedure)
+        ) else {
+            return ("", "FPN encoding failed")
         }
-
-        let skipStarCifpFixes = (activeArrivalProcedure != nil)
-        let skipAppCifpFixes = (activeApproachProcedure != nil)
-
-        for wp in wps {
-            if wp.id == depAirport?.id || wp.id == arrAirport?.id {
-                continue
-            }
-            if wp.pointKey.hasPrefix("cifp:") {
-                if wp.airwayOrProcedureTag.hasPrefix("SID ") && skipSidCifpFixes { continue }
-                if wp.airwayOrProcedureTag.hasPrefix("STAR ") && skipStarCifpFixes { continue }
-                if !wp.airwayOrProcedureTag.hasPrefix("SID ")
-                    && !wp.airwayOrProcedureTag.hasPrefix("STAR ")
-                    && skipAppCifpFixes {
-                    continue
-                }
-            }
-            segments.append(Self.formatFpnFixToken(wp))
-        }
-
-        if let arr = arrAirport {
-            segments.append(":AA:\(arr.ident)")
-        } else if let appApt = activeApproachProcedure?.airportIdent ?? activeArrivalProcedure?.airportIdent {
-            segments.append(":AA:\(appApt)")
-        }
-
-        if let star = activeArrivalProcedure {
-            var aTag = star.procedureIdent
-            if let enr = star.enrouteOrFeederTransitionIdent, !enr.isEmpty {
-                aTag += ".\(enr)"
-            }
-            if let rwyRaw = star.runwayTransitionIdent, !rwyRaw.isEmpty {
-                let cleanRwy = rwyRaw.replacingOccurrences(of: "RWY", with: "").replacingOccurrences(of: "RW", with: "")
-                aTag += "(\(cleanRwy))"
-            }
-            segments.append(":A:\(aTag)")
-        }
-
-        if let app = activeApproachProcedure {
-            var apTag = app.procedureIdent
-            if app.isVectorsToFinal {
-                notes.append("VTF (:AP:\(apTag))")
-            } else if let iaf = app.enrouteOrFeederTransitionIdent, !iaf.isEmpty {
-                apTag += ".\(iaf)"
-            }
-            segments.append(":AP:\(apTag)")
-        }
-
-        return (segments.joined(), notes.joined(separator: " · "))
+        return (encoded.fpnBody, encoded.note)
     }
 
     /// Encodes `flightPlanWaypoints` (and optionally GFP procedures) into an `FPN/RI` packet and transmits it to the connected Garmin panel.

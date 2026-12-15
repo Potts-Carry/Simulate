@@ -1,6 +1,6 @@
 import Foundation
 
-/// Flight rules supported for Leidos route briefings (`ICAO` vs `DOMESTIC`).
+/// Flight rules supported for ICAO route briefings (`VFR` vs `IFR`).
 public enum BriefingFlightRules: String, Codable, CaseIterable, Identifiable, Sendable {
     case vfr = "VFR"
     case ifr = "IFR"
@@ -8,7 +8,7 @@ public enum BriefingFlightRules: String, Codable, CaseIterable, Identifiable, Se
     public var id: String { rawValue }
 }
 
-/// Flight plan format sent to Leidos `leidos-relay` (`/FP/routeBriefing`).
+/// Flight plan format sent to the Flight Service briefing relay (`/FP/routeBriefing`).
 public enum BriefingPlanType: String, Codable, CaseIterable, Identifiable, Sendable {
     case icao = "ICAO"
     case domestic = "DOMESTIC"
@@ -50,7 +50,7 @@ public struct UserAircraftProfile: Codable, Equatable, Identifiable, Sendable {
         self.isDefault = isDefault
     }
 
-    /// Normalizes a tail number or callsign to Leidos `[A-Z0-9]{2,7}`.
+    /// Normalizes a tail number or callsign to ICAO `[A-Z0-9]{2,7}`.
     public static func normalizeTailNumber(_ raw: String) -> String {
         let filtered = raw
             .uppercased()
@@ -76,6 +76,42 @@ public struct UserAircraftProfile: Codable, Equatable, Identifiable, Sendable {
 
     public var shortLabel: String {
         "\(tailNumber) · \(icaoType)"
+    }
+
+    /// Maps legacy `UserAircraftProfile` into a Rust `icao-fpl` `UserVehicle` preserving its UUID & performance.
+    public func toUserVehicle(ownerUserId: String) -> UserVehicle {
+        let levelHundreds = UInt16(clamping: max(defaultCruiseAltitudeFt / 100, 1))
+        let level: CruisingLevel = levelHundreds >= 180
+            ? .flightLevel(levelHundreds)
+            : .altitudeHundredsFt(levelHundreds)
+        let rules: FlightRules = defaultFlightRules == .ifr ? .ifr : .vfr
+        let ktasInt = min(max(Int(cruiseKtas.rounded()), 45), 480)
+        let fuelLph = max(fuelFlowGph, 1.0) * 3.785411784
+        let cleanType = Self.normalizeIcaoType(icaoType)
+        let trimmedUser = ownerUserId.trimmingCharacters(in: .whitespacesAndNewlines)
+        return UserVehicle(
+            id: id.uuidString,
+            ownerUserId: trimmedUser.isEmpty ? "local-draft-user" : trimmedUser,
+            displayName: displayName.isEmpty ? shortLabel : displayName,
+            isDefault: isDefault,
+            identity: VehicleIdentity(
+                registration: Self.normalizeTailNumber(tailNumber),
+                aircraftType: cleanType == "ZZZZ"
+                    ? .zzzz(description: displayName.isEmpty ? "Custom Aircraft" : displayName)
+                    : .icao(cleanType),
+                wakeTurbulence: .light
+            ),
+            avionics: AvionicsEquipment(),
+            field18Defaults: Field18Defaults(),
+            sar: SurvivalAndAppearance(),
+            performance: VehiclePerformance(
+                cruiseSpeed: .knots(UInt16(ktasInt)),
+                defaultLevel: level,
+                defaultFlightRules: rules,
+                fuelFlowLph: fuelLph,
+                usableFuelL: nil
+            )
+        )
     }
 
     /// Starter fleet seeded on first launch so pilots can brief immediately or customize their own tails.
@@ -203,5 +239,37 @@ public final class AircraftFleetStore: @unchecked Sendable {
             }
         }
         return out
+    }
+}
+
+public extension UserVehicle {
+    /// Projects a Rust `UserVehicle` into a lightweight `UserAircraftProfile` summary for legacy callers & Siri intents.
+    func toLegacyAircraftProfile() -> UserAircraftProfile {
+        let stableUuid = UUID(uuidString: id) ?? UUID()
+        let ktas: Double = switch performance.cruiseSpeed {
+        case let .knots(k): Double(k)
+        case let .mach(m): Double(m) * 5.76
+        }
+        let altFt: Int = switch performance.defaultLevel {
+        case let .altitudeHundredsFt(h), let .flightLevel(h), let .vfrAltitudeHundredsFt(h):
+            Int(h) * 100
+        case let .metricTens(m), let .standardMetricTens(m):
+            Int((Double(m) * 32.8084).rounded())
+        case .vfr:
+            5500
+        }
+        let rawGph = performance.fuelFlowLph / 3.785411784
+        let roundedGph = (rawGph * 10_000.0).rounded() / 10_000.0
+        return UserAircraftProfile(
+            id: stableUuid,
+            tailNumber: identity.registration,
+            icaoType: identity.aircraftType.displayCode,
+            displayName: displayName,
+            cruiseKtas: ktas,
+            fuelFlowGph: max(roundedGph, 2.0),
+            defaultCruiseAltitudeFt: altFt,
+            defaultFlightRules: performance.defaultFlightRules == .ifr ? .ifr : .vfr,
+            isDefault: isDefault
+        )
     }
 }
