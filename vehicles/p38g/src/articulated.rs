@@ -6,25 +6,22 @@ use std::f32::consts::TAU;
 
 use glam::{DMat4, DVec3, Vec3};
 
-use crate::drawing::{ELEVATOR_CHORD_IN, INCH_M, y_to_fs};
+pub(crate) mod surfaces;
+use crate::drawing::INCH_M;
 use crate::gear::{build_main_gear, build_nose_gear};
 use crate::mesh::{
-    Inside, MeshBuilder, P38Material, P38MeshPrim, P38PartRole, aerofoil, circle_segments, part,
+    Inside, MeshBuilder, P38Material, P38MeshPrim, P38PartRole, circle_segments, part,
 };
 use crate::stations::{
-    AILERON_END_X, BOOM_X, ELEVATOR_HINGE_Y, FIN_PROFILE, HTAIL_Z, NEUTRAL_GRAY, OLIVE_DRAB,
-    PROP_BLACK, PROP_BLADE_OFFSET_M, PROP_HUB_Y, PROP_HUB_Z, PROP_RADIUS_M, PROP_YELLOW,
-    RUDDER_HINGE_Y, TAILPLANE_SECTIONS_BL, tailplane_planform_fs, wing_station,
+    BOOM_X, NEUTRAL_GRAY, OLIVE_DRAB, PROP_BLACK, PROP_BLADE_OFFSET_M, PROP_HUB_Y, PROP_HUB_Z,
+    PROP_RADIUS_M, PROP_YELLOW,
 };
 
 pub(crate) fn articulated_prims() -> Vec<P38MeshPrim> {
     let mut prims = Vec::new();
     build_curtiss_propellers(&mut prims);
     build_propeller_discs(&mut prims);
-    build_fowler_flaps(&mut prims);
-    build_ailerons_and_trims(&mut prims);
-    build_elevator_and_tabs(&mut prims);
-    build_rudders_and_tabs(&mut prims);
+    surfaces::build(&mut prims);
     build_nose_gear(&mut prims);
     build_main_gear(&mut prims);
     prims
@@ -229,47 +226,6 @@ fn blade_ring(r: f32, chord: f32, half_t: f32, beta: f32, hand: f32) -> Vec<Vec3
         .collect()
 }
 
-fn build_fowler_flaps(prims: &mut Vec<P38MeshPrim>) {
-    // AN 01-75F-2 plan view: flaps from the gondola to `WS 69.25` and from `WS 118.75` to
-    // `WS 157.25`, `23.5 in` chord at the flap leading edge.
-    const FLAP_CHORD_M: f32 = 23.5 * 0.0254;
-    let (fl, fr) = (P38PartRole::FlapLeft, P38PartRole::FlapRight);
-    let (inner, outer) = (
-        (0.50_f32, 69.25 * 0.0254),
-        (118.75 * 0.0254, 157.25 * 0.0254),
-    );
-    for (name, role, x0, x1) in [
-        ("FlapInboardLeft", fl, -inner.1, -inner.0),
-        ("FlapOutboardLeft", fl, -outer.1, -outer.0),
-        ("FlapInboardRight", fr, inner.0, inner.1),
-        ("FlapOutboardRight", fr, outer.0, outer.1),
-    ] {
-        let xm = 0.5 * (x0 + x1);
-        let (_, ty_m, zm_m, ..) = wing_station(xm);
-        let (hy, hz) = (ty_m + FLAP_CHORD_M, zm_m - 0.025);
-        let sections: Vec<Vec<Vec3>> = [x0, xm, x1]
-            .into_iter()
-            .map(|x| {
-                let (_, ty, zm, ..) = wing_station(x);
-                aerofoil(
-                    Vec3::new(x - xm, 0.0, zm - hz),
-                    Vec3::new(0.0, ty - hy, -0.015),
-                    Vec3::new(0.0, 0.0, 0.038),
-                )
-            })
-            .collect();
-        let rest = DMat4::from_translation(DVec3::new(f64::from(xm), f64::from(hy), f64::from(hz)));
-        push_two_tone(
-            prims,
-            &format!("/P38g/Wing/{name}"),
-            role,
-            rest,
-            &sections,
-            None,
-        );
-    }
-}
-
 /// A control surface lofted through closed `aerofoil` sections (ordered by increasing
 /// `x`), painted like the wing: olive drab on top and on the end ribs, neutral gray
 /// underneath. Both halves share the role and rest frame so they deflect together.
@@ -311,176 +267,5 @@ pub(crate) fn push_two_tone(
         let mut prim = part(&format!("{path}{sub}"), role, mat, rest, mesh);
         prim.custom_hinge_axis = hinge_axis;
         prims.push(prim);
-    }
-}
-
-/// Aileron hinge line: `70 %` chord (AN 01-75F-2 `HINGE ℄ AT 70% C.`).
-fn aileron_hinge(x: f32) -> (f32, f32, f32) {
-    let (lead, trail, zm, ..) = wing_station(x);
-    let aft_chord = 0.30 * (lead - trail);
-    (trail + aft_chord, zm, aft_chord)
-}
-
-fn build_ailerons_and_trims(prims: &mut Vec<P38MeshPrim>) {
-    // AN 01-75F-2 plan view: `107 in` of aileron outboard of `WS 182`.
-    const AILERON_START_X: f32 = 182.2 * 0.0254;
-    for (name, trim_name, role, x0, x1) in [
-        (
-            "AileronLeft",
-            "AileronTrimTabLeft",
-            P38PartRole::AileronLeft,
-            -AILERON_END_X,
-            -AILERON_START_X,
-        ),
-        (
-            "AileronRight",
-            "AileronTrimTabRight",
-            P38PartRole::AileronRight,
-            AILERON_START_X,
-            AILERON_END_X,
-        ),
-    ] {
-        let xm = 0.5 * (x0 + x1);
-        let (hy, hz, mid_chord) = aileron_hinge(xm);
-        let (hy0, hz0, _) = aileron_hinge(x0);
-        let (hy1, hz1, _) = aileron_hinge(x1);
-        let axis = DVec3::new(
-            f64::from(x1 - x0),
-            f64::from(hy1 - hy0),
-            f64::from(hz1 - hz0),
-        )
-        .normalize_or(DVec3::X);
-
-        let sections: Vec<Vec<Vec3>> = [x0, xm, x1]
-            .into_iter()
-            .map(|x| {
-                let (y, z, chord) = aileron_hinge(x);
-                aerofoil(
-                    Vec3::new(x - xm, y - hy, z - hz),
-                    Vec3::new(0.0, -chord, 0.0),
-                    Vec3::new(0.0, 0.0, 0.032),
-                )
-            })
-            .collect();
-        let rest = DMat4::from_translation(DVec3::new(f64::from(xm), f64::from(hy), f64::from(hz)));
-        push_two_tone(
-            prims,
-            &format!("/P38g/Wing/{name}"),
-            role,
-            rest,
-            &sections,
-            Some(axis),
-        );
-
-        let mut tab = MeshBuilder::new();
-        tab.cuboid(
-            Vec3::new(-0.24, -mid_chord, -0.012),
-            Vec3::new(0.24, 0.10 - mid_chord, 0.012),
-        );
-        let mut tab_prim = part(
-            &format!("/P38g/Wing/{trim_name}"),
-            P38PartRole::CabinExterior,
-            OLIVE_DRAB,
-            rest,
-            tab,
-        );
-        tab_prim.custom_hinge_axis = Some(axis);
-        prims.push(tab_prim);
-    }
-}
-
-fn build_elevator_and_tabs(prims: &mut Vec<P38MeshPrim>) {
-    let elev_rest = DMat4::from_translation(DVec3::new(
-        0.0,
-        f64::from(ELEVATOR_HINGE_Y),
-        f64::from(HTAIL_Z),
-    ));
-    // The `20 in` elevator aft of the hinge, tip to tip; it narrows to nothing where the
-    // semicircular tips close ahead of the hinge.
-    let hinge_fs = y_to_fs(ELEVATOR_HINGE_Y);
-    let e_sections: Vec<Vec<Vec3>> = TAILPLANE_SECTIONS_BL
-        .iter()
-        .filter_map(|&bl| {
-            let (le, te) = tailplane_planform_fs(bl)?;
-            let start = le.max(hinge_fs);
-            let chord_in = (te - start).max(0.3);
-            let scale = (te - le) / 45.0;
-            Some(aerofoil(
-                Vec3::new(bl * INCH_M, -(start - hinge_fs) * INCH_M, 0.0),
-                Vec3::new(0.0, -chord_in * INCH_M, 0.0),
-                Vec3::new(0.0, 0.0, (0.045 * scale).max(0.004)),
-            ))
-        })
-        .collect();
-    push_two_tone(
-        prims,
-        "/P38g/Empennage/Elevator",
-        P38PartRole::Elevator,
-        elev_rest,
-        &e_sections,
-        None,
-    );
-
-    // One trim tab across the centre: `47.686 in` span, `5.25 in` chord (AN 01-75F-2).
-    let mut elev_tabs = MeshBuilder::new();
-    let (half_span, chord, elev_chord) =
-        (23.843 * INCH_M, 5.25 * INCH_M, ELEVATOR_CHORD_IN * INCH_M);
-    elev_tabs.cuboid(
-        Vec3::new(-half_span, -elev_chord, -0.010),
-        Vec3::new(half_span, chord - elev_chord, 0.010),
-    );
-    prims.push(part(
-        "/P38g/Empennage/ElevatorTrimTab",
-        P38PartRole::CabinExterior,
-        OLIVE_DRAB,
-        elev_rest,
-        elev_tabs,
-    ));
-}
-
-fn build_rudders_and_tabs(prims: &mut Vec<P38MeshPrim>) {
-    for (name, side) in [("RudderLeft", -1.0_f32), ("RudderRight", 1.0_f32)] {
-        let r_rest = DMat4::from_translation(DVec3::new(
-            f64::from(side * BOOM_X),
-            f64::from(RUDDER_HINGE_Y),
-            0.40,
-        ));
-        let mut r_mesh = MeshBuilder::new();
-        let r_sections: Vec<Vec<Vec3>> = FIN_PROFILE
-            .iter()
-            .map(|&(z, _ly, ty, half_t)| {
-                let aft_c = (ty - RUDDER_HINGE_Y).min(-0.01);
-                aerofoil(
-                    Vec3::new(0.0, 0.0, z - 0.40),
-                    Vec3::new(0.0, aft_c, 0.0),
-                    Vec3::new(half_t * 0.85, 0.0, 0.0),
-                )
-            })
-            .collect();
-        r_mesh.loft(&r_sections, true, Inside::Axis);
-        let mut rudder = part(
-            &format!("/P38g/Empennage/{name}"),
-            P38PartRole::Rudder,
-            OLIVE_DRAB,
-            r_rest,
-            r_mesh,
-        );
-        // The mesh hinges on a vertical line (the drawn hinge rakes only 1 deg 15 min);
-        // without an axis the renderer swings a rudder about a raked default axis.
-        rudder.custom_hinge_axis = Some(DVec3::Z);
-        prims.push(rudder);
-
-        let mut r_tab = MeshBuilder::new();
-        r_tab.cuboid(
-            Vec3::new(-0.010, -0.60, -0.18),
-            Vec3::new(0.010, -0.48, 0.22),
-        );
-        prims.push(part(
-            &format!("/P38g/Empennage/{name}TrimTab"),
-            P38PartRole::CabinExterior,
-            OLIVE_DRAB,
-            r_rest,
-            r_tab,
-        ));
     }
 }

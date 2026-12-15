@@ -90,3 +90,61 @@ fn single_engine_blur_is_on_the_spinning_side() {
     assert!((d.prop_phase_rad + 0.5 - std::f32::consts::TAU).abs() < 1e-5);
     assert!((d.blade_pitch_rad.to_degrees() - 37.0).abs() < 0.001);
 }
+
+#[test]
+fn tabs_ride_their_own_parent_and_turn_on_the_separate_hinge() {
+    let asset = UsdAircraftAsset::p38g_shared().unwrap();
+    let mut art = AirframeArticulation {
+        left_aileron_rad: 0.19,
+        right_aileron_rad: -0.31,
+        elevator_rad: 0.26,
+        rudder_rad: 0.32,
+        ..Default::default()
+    };
+    for (parent, tab) in [
+        ("Wing/AileronLeft", "Wing/AileronTrimTabLeft"),
+        ("Wing/AileronRight", "Wing/AileronTrimTabRight"),
+        ("Empennage/Elevator", "Empennage/ElevatorTrimTab"),
+        ("Empennage/RudderRight", "Empennage/RudderRightTrimTab"),
+        ("Empennage/RudderLeft", "Empennage/RudderLeftTrimTab"),
+    ] {
+        let name = format!("/P38g/{parent}");
+        let tab = format!("/P38g/{tab}");
+        art.trim_tab_rad = [0.0; 3];
+        let (p, m) = pose(&asset, &art, &name);
+        let (t, n) = pose(&asset, &art, &tab);
+        assert!(m.abs_diff_eq(n, 1e-7));
+        let axis = p.custom_hinge_axis.unwrap();
+        assert!(
+            m.transform_point3(axis)
+                .distance(p.rest_to_aircraft.transform_point3(axis))
+                < 1e-6
+        );
+        if parent.contains("Aileron") {
+            let z = m.transform_vector3(-DVec3::Y).z;
+            assert!(if parent.ends_with("Left") {
+                z < -0.15
+            } else {
+                z > 0.25
+            });
+        }
+        art.trim_tab_rad = [0.14; 3];
+        let (_, moved) = pose(&asset, &art, &tab);
+        let j = t.control_joints.first().unwrap();
+        for point in [j.origin, j.origin + j.axis] {
+            assert!(
+                moved
+                    .transform_point3(point)
+                    .distance(n.transform_point3(point))
+                    < 1e-6
+            );
+        }
+        let aft = j.origin - 0.1 * DVec3::Y;
+        assert!(
+            moved
+                .transform_point3(aft)
+                .distance(n.transform_point3(aft))
+                > 0.012
+        );
+    }
+}

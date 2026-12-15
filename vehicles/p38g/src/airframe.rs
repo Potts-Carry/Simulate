@@ -17,9 +17,8 @@ use crate::gondola::{GONDOLA_SECTIONS, gondola_point, section_y};
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, aerofoil, fixed};
 use crate::stations::{
     BOOM_STATIONS, BOOM_X, BRASS_SHELL, CHROME_OLEO, ELEVATOR_HINGE_Y, FIN_PROFILE, GUNMETAL,
-    HTAIL_Z, NEUTRAL_GRAY, OLIVE_DRAB, PANEL_BLACK, RUDDER_HINGE_Y, SEMI_SPAN,
-    TAILPLANE_SECTIONS_BL, TIP_START_X, boom_point, tailplane_planform_fs, wing_station,
-    wing_surface_point,
+    HTAIL_Z, NEUTRAL_GRAY, OLIVE_DRAB, PANEL_BLACK, RUDDER_HINGE_Y, TAILPLANE_SECTIONS_BL,
+    boom_point, tailplane_planform_fs, wing_station, wing_surface_point,
 };
 
 pub(crate) fn airframe_prims() -> Vec<P38MeshPrim> {
@@ -175,24 +174,6 @@ pub(crate) const WING_CHORD_STEPS: usize = 28;
 pub(crate) const WING_GONDOLA_X: f32 = 0.48;
 
 fn build_cambered_wings_and_fillets(prims: &mut Vec<P38MeshPrim>) {
-    // The taper is straight to the tip arc, so the rows only need to follow the arc
-    // and the junctions with the gondola and booms.
-    const OUTER: [f32; 14] = [
-        WING_GONDOLA_X,
-        1.35,
-        BOOM_X,
-        3.55,
-        4.80,
-        6.20,
-        TIP_START_X,
-        7.50,
-        7.62,
-        7.72,
-        7.80,
-        7.86,
-        7.90,
-        SEMI_SPAN,
-    ];
     let us: Vec<f32> = (0..=WING_CHORD_STEPS)
         .map(|i| 0.5 * (1.0 - (PI * i as f32 / WING_CHORD_STEPS as f32).cos()))
         .collect();
@@ -212,15 +193,15 @@ fn build_cambered_wings_and_fillets(prims: &mut Vec<P38MeshPrim>) {
         (y_to_fs(root_le) - SEAT_ARMOUR_FS_IN) / (y_to_fs(root_le) - y_to_fs(root_te));
     let aft_us: Vec<f32> = us.iter().copied().filter(|&u| u >= behind_seat).collect();
     let centre = [-WING_GONDOLA_X, 0.0, WING_GONDOLA_X];
-    let port: Vec<f32> = OUTER.iter().rev().map(|x| -x).collect();
 
     let mut upper = MeshBuilder::new();
     let mut lower = MeshBuilder::new();
     for (mesh, is_upper, inside_z) in [(&mut upper, true, -4.0), (&mut lower, false, 4.0)] {
         let inside = Inside::Point(Vec3::new(0.0, -0.4, inside_z));
-        mesh.loft_open(&rows(&port, is_upper, &us), inside);
+        for side in [-1.0, 1.0] {
+            crate::articulated::surfaces::wing_panel(mesh, is_upper, side, &us, inside);
+        }
         mesh.loft_open(&rows(&centre, is_upper, &aft_us), inside);
-        mesh.loft_open(&rows(&OUTER, is_upper, &us), inside);
     }
     prims.push(fixed(
         "/P38g/Wing/UpperOlive",

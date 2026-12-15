@@ -194,7 +194,9 @@ pub fn verify_p38g_three_view_and_stations() -> P38BlueprintCalibrationReport {
 /// wing produced to the centreline.
 fn root_section(prims: &[P38MeshPrim]) -> (f32, f32) {
     const OUTER_ROW_X: f32 = 1.35;
-    let wing = gather(prims, |p| p.prim_path == "/P38g/Wing/UpperOlive");
+    let wing = gather(prims, |p| {
+        p.prim_path == "/P38g/Wing/UpperOlive" || p.prim_path == "/P38g/Wing/FlapInboardRight"
+    });
     let row = |x: f32| -> (f32, f32) {
         let at: Vec<Vec3> = wing
             .iter()

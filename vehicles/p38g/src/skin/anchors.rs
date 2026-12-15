@@ -112,7 +112,9 @@ impl Anchors {
 /// Keep each loft station distinct, including the closely spaced tip rows.
 /// Quantizing span makes long seams step across the taper.
 fn wing_edges(prims: &[P38MeshPrim]) -> Vec<Vec3> {
-    let mut vertices: Vec<_> = points(prims, WING).collect();
+    let mut vertices: Vec<_> = points(prims, WING)
+        .filter(|v| !crate::articulated::surfaces::partial_rib(v.x))
+        .collect();
     vertices.sort_unstable_by(|a, b| a.x.abs().total_cmp(&b.x.abs()));
     let mut edges: Vec<Vec3> = Vec::new();
     for p in vertices {

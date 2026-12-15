@@ -12,6 +12,11 @@ pub(super) fn mount_vibration_matrix([rx, ry, rz]: [f64; 3]) -> DMat4 {
 }
 
 pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation) -> DMat4 {
+    if part.prim_path.starts_with("/P38g/")
+        && let Some(delta) = p38_surface(part, art)
+    {
+        return delta;
+    }
     let [comp_nose, comp_left, comp_right] = art.gear_compression_m;
     let [spin_nose, spin_left, spin_right] = art.wheel_phase_rad;
     let retract = (1.0 - art.gear_pos_norm.clamp(0.0, 1.0)).max(0.0);
@@ -177,4 +182,44 @@ fn articulate_auxiliary_part(part: &UsdMeshPart, art: &AirframeArticulation) -> 
     } else {
         DMat4::IDENTITY
     }
+}
+
+/// A tab rotates about its own hinge in the parent's moving frame.
+/// The aileron and its tab follow different swept lines.
+fn p38_surface(part: &UsdMeshPart, art: &AirframeArticulation) -> Option<DMat4> {
+    let axis = part.custom_hinge_axis?.normalize_or_zero();
+    let name = part.prim_path.rsplit('/').next()?;
+    let angle = if name.starts_with("Aileron") {
+        if name.contains("Right") {
+            art.right_aileron_rad
+        } else {
+            art.left_aileron_rad
+        }
+    } else if name.starts_with("Elevator") {
+        art.elevator_rad
+    } else if name.starts_with("Rudder") {
+        -art.rudder_rad
+    } else if name.starts_with("Flap") {
+        let f = (art.flap_deg / 40.0).clamp(0.0, 1.0);
+        return Some(
+            DMat4::from_translation(DVec3::new(0.0, -0.22 * f, -0.045 * f))
+                * DMat4::from_axis_angle(axis, art.flap_deg.to_radians()),
+        );
+    } else {
+        return None;
+    };
+    let parent = DMat4::from_axis_angle(axis, angle);
+    let Some(t) = part.control_joints.first() else {
+        return Some(parent);
+    };
+    let controls::ControlChannel::Trim(i) = t.channel else {
+        return None;
+    };
+    let delta = art.trim_tab_rad.get(i)? * t.per_unit.signum();
+    Some(
+        parent
+            * DMat4::from_translation(t.origin)
+            * DMat4::from_axis_angle(t.axis.normalize(), delta)
+            * DMat4::from_translation(-t.origin),
+    )
 }

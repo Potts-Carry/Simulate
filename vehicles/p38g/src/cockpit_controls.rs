@@ -92,7 +92,7 @@ pub(crate) fn sweep(
 
 /// A joint turning about `axis` through `origin`, in aircraft axes: the controls
 /// are modelled in place, so their part-local frame is the aircraft's.
-const fn turn(
+pub(crate) const fn turn(
     channel: &'static str,
     origin: Vec3,
     axis: Vec3,
