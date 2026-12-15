@@ -138,6 +138,7 @@ extension FlightDeckController {
         briefingNeedsLeidosVendorAuth = false
         briefingOverlayVisible = true
         briefingOverlayRevision &+= 1
+        bindBriefingToActiveFlight(briefingId: bundle.id.uuidString.lowercased())
     }
 
     /// Builds a validated Leidos route briefing draft from the active `flightPlanWaypoints`.
@@ -226,6 +227,7 @@ extension FlightDeckController {
             activeBriefing = bundle
             briefingOverlayVisible = true
             briefingOverlayRevision &+= 1
+            bindBriefingToActiveFlight(briefingId: bundle.id.uuidString.lowercased())
             startBriefingPdf(plan: plan, bundleId: bundle.id, client: client, authorizer: authorizer)
             return bundle
         } catch let err as BriefingClientError {
