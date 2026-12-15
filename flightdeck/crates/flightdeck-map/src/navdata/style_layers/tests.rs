@@ -12,6 +12,8 @@ fn emits_iac_runways_and_stratified_airport_layers() {
     assert!(!ids.contains(&"aero-iac-runway-casing"));
     assert!(!ids.contains(&"aero-iac-runway-line"));
     assert!(ids.contains(&"aero-navaid-mag-rose"));
+    assert!(ids.contains(&"aero-navaid-colocated-dot"));
+    assert!(ids.contains(&"aero-point-navaids-colocated"));
     assert!(ids.contains(&"aero-point-distant-fallback"));
     assert!(ids.contains(&"aero-point-map-aligned-major"));
     assert!(ids.contains(&"aero-airport-ident-major"));
@@ -106,6 +108,7 @@ fn pre_crossover_and_detail_airport_layers_are_mutually_exclusive_without_perspe
         .expect("aero-airport-detail-symbol layer");
     assert_eq!(detail["minzoom"], 12.2);
     assert_eq!(detail["layout"]["icon-image"], json!(["get", "detail_icon_id"]));
+    assert_eq!(detail["layout"]["icon-ignore-placement"], true);
     assert!(
         detail.get("metadata").is_none(),
         "detail symbol must not shift minzoom under 3D pitch"

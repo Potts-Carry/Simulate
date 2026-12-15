@@ -153,6 +153,8 @@ pub struct ClassifiedNavFeature {
     pub rwy_tier: Option<u8>,
     /// Circular ARP airport icon suffix shown once runway detail casing turns off at high zoom.
     pub detail_symbol_id: Option<String>,
+    /// True when this radio navaid sits on or adjacent (`<= 1.6 km`) to a paved airport layout.
+    pub colocated_vor: bool,
 }
 
 /// Enriches and classifies one `SIMWPT01`/`SIMWPT02` record into exact FAA CUG / ForeFlight symbology.
@@ -235,6 +237,7 @@ fn classify_navaid(rec: &NavPointRecord, style: AeroChartStyle) -> ClassifiedNav
         beacon_north_lat_deg: None,
         rwy_tier: None,
         detail_symbol_id: None,
+        colocated_vor: false,
     }
 }
 
@@ -326,5 +329,6 @@ fn classify_fix_or_site(rec: &NavPointRecord, style: AeroChartStyle) -> Classifi
         beacon_north_lat_deg: None,
         rwy_tier: None,
         detail_symbol_id: None,
+        colocated_vor: false,
     }
 }

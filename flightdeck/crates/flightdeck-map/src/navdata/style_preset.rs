@@ -52,11 +52,15 @@ pub struct AirportSymbologyStyle {
     pub casing_fade_start: f64,
     /// Zoom where Sectional/TAC runway casing completes fading out (`0.0`).
     pub casing_fade_end: f64,
-    /// Constant screen stroke width (`pt`) for category-colored centerline bar (`8.5..13.8`).
+    /// Constant screen stroke width (`pt`) for category-colored centerline bar (`8.5..10.0`).
     pub casing_centerline_width_pt: f64,
     /// Constant screen stroke width (`pt`) for dark contrast hairline behind centerline casing.
     pub casing_halo_width_pt: f64,
-    /// Constant screen stroke width (`pt`) for true-width runway side/end edges (`>= 11.2`).
+    /// Peak screen stroke width (`pt`) matching VFR TAC runway silhouette around `z = 11.4`.
+    pub casing_tac_peak_width_pt: f64,
+    /// Peak dark contrast halo width (`pt`) around `z = 11.4`.
+    pub casing_tac_peak_halo_width_pt: f64,
+    /// Constant screen stroke width (`pt`) for true-width runway side/end edges (`>= 11.8`).
     pub casing_edge_width_pt: f64,
     /// Constant screen stroke width (`pt`) for dark contrast hairline behind side/end edge casing.
     pub casing_edge_halo_width_pt: f64,
@@ -83,11 +87,13 @@ impl AirportSymbologyStyle {
                 terminal_circle_fade_end: 12.8,
                 casing_fade_start: 13.2,
                 casing_fade_end: 13.8,
-                casing_centerline_width_pt: 4.6,
-                casing_halo_width_pt: 5.8,
-                casing_edge_width_pt: 3.4,
-                casing_edge_halo_width_pt: 4.6,
-                inner_white_width_pt: 1.5,
+                casing_centerline_width_pt: 7.4,
+                casing_halo_width_pt: 8.6,
+                casing_tac_peak_width_pt: 17.5,
+                casing_tac_peak_halo_width_pt: 19.0,
+                casing_edge_width_pt: 4.6,
+                casing_edge_halo_width_pt: 5.8,
+                inner_white_width_pt: 2.0,
                 casing_opacity: 1.0,
                 symbol_opacity_paper: 0.88,
                 symbol_opacity_dark: 0.98,
@@ -99,11 +105,13 @@ impl AirportSymbologyStyle {
                 terminal_circle_fade_end: 12.8,
                 casing_fade_start: 13.2,
                 casing_fade_end: 13.8,
-                casing_centerline_width_pt: 4.2,
-                casing_halo_width_pt: 5.4,
-                casing_edge_width_pt: 3.0,
-                casing_edge_halo_width_pt: 4.2,
-                inner_white_width_pt: 1.5,
+                casing_centerline_width_pt: 5.8,
+                casing_halo_width_pt: 7.0,
+                casing_tac_peak_width_pt: 10.5,
+                casing_tac_peak_halo_width_pt: 11.8,
+                casing_edge_width_pt: 3.6,
+                casing_edge_halo_width_pt: 4.8,
+                inner_white_width_pt: 1.8,
                 casing_opacity: 0.86,
                 symbol_opacity_paper: 0.84,
                 symbol_opacity_dark: 0.94,
@@ -115,11 +123,13 @@ impl AirportSymbologyStyle {
                 terminal_circle_fade_end: 12.8,
                 casing_fade_start: 13.2,
                 casing_fade_end: 13.8,
-                casing_centerline_width_pt: 4.0,
-                casing_halo_width_pt: 5.0,
-                casing_edge_width_pt: 2.8,
-                casing_edge_halo_width_pt: 3.8,
-                inner_white_width_pt: 1.5,
+                casing_centerline_width_pt: 5.2,
+                casing_halo_width_pt: 6.4,
+                casing_tac_peak_width_pt: 9.0,
+                casing_tac_peak_halo_width_pt: 10.2,
+                casing_edge_width_pt: 3.2,
+                casing_edge_halo_width_pt: 4.4,
+                inner_white_width_pt: 1.6,
                 casing_opacity: 0.58,
                 symbol_opacity_paper: 0.68,
                 symbol_opacity_dark: 0.76,
@@ -179,6 +189,8 @@ impl ResolvedMapStyleConfig {
             let clamped = scale.clamp(0.6, 1.5);
             airport.casing_centerline_width_pt *= clamped;
             airport.casing_halo_width_pt *= clamped;
+            airport.casing_tac_peak_width_pt *= clamped;
+            airport.casing_tac_peak_halo_width_pt *= clamped;
             airport.casing_edge_width_pt *= clamped;
             airport.casing_edge_halo_width_pt *= clamped;
         }
@@ -243,7 +255,7 @@ mod tests {
         );
         assert!((custom.airport.crossover_zooms[0] - 10.0).abs() < 1e-6);
         assert!((custom.airport.terminal_circle_fade_start - 10.7).abs() < 1e-6);
-        assert!((custom.airport.casing_centerline_width_pt - 4.6 * 1.5).abs() < 1e-6);
+        assert!((custom.airport.casing_centerline_width_pt - 7.4 * 1.5).abs() < 1e-6);
         assert!((custom.airport.casing_opacity - 1.0).abs() < 1e-6);
         assert!(!custom.airport.show_detail_arp_circle);
     }

@@ -49,6 +49,8 @@ pub(super) fn build_stratified_symbol_layers_for_preset(
     if !on_paper_chart {
         out.push(mag_rose_layer(source_name, source_layer, adaptive));
     }
+    out.push(airports::colocated_vor_dot_layer(&ctx, on_paper_chart));
+    out.push(airports::colocated_navaids_detail_layer(&ctx));
     out.push(airport_name_layer(&ctx));
     out.push(navaid_fix_label_layer(&ctx, on_paper_chart));
     out.push(point_fixes_layer(&ctx));
@@ -256,12 +258,16 @@ fn airport_name_layer(ctx: &LayerCtx<'_>) -> Value {
                 "symbol-sort-key": ["coalesce", ["get", "priority"], 500],
                 "text-field": ["get", "display_name"],
                 "text-font": ["Noto Sans Bold"],
-                "text-size": ["interpolate", ["linear"], ["zoom"], 9.2, 9.4 * ctx.adaptive, 12.5, 11.2 * ctx.adaptive],
+                "text-size": ["interpolate", ["linear"], ["zoom"], 9.2, 9.4 * ctx.adaptive, 12.5, 11.2 * ctx.adaptive, 14.5, 12.2 * ctx.adaptive],
                 "text-max-width": 9.5,
                 "text-justify": "center",
-                "text-anchor": "top",
-                "text-offset": [0, 0.85],
-                "text-padding": 2.5,
+                "text-variable-anchor-offset": [
+                    "top", [0, 1.50],
+                    "bottom", [0, -2.55],
+                    "left", [1.55, 0],
+                    "right", [-1.55, 0]
+                ],
+                "text-padding": 1.5,
                 "text-rotation-alignment": "viewport",
                 "text-pitch-alignment": "viewport",
                 "text-allow-overlap": false,
@@ -344,12 +350,16 @@ fn point_fixes_layer(ctx: &LayerCtx<'_>) -> Value {
 
 fn point_navaids_layer(ctx: &LayerCtx<'_>) -> Value {
     let nav_filter = json!([
-        "in",
-        ["get", "kind"],
+        "all",
         [
-            "literal",
-            ["vor", "vortac", "vor_dme", "tacan", "dme", "ndb", "ndb_dme"]
-        ]
+            "in",
+            ["get", "kind"],
+            [
+                "literal",
+                ["vor", "vortac", "vor_dme", "tacan", "dme", "ndb", "ndb_dme"]
+            ]
+        ],
+        ["!=", ["get", "colocated_vor"], true]
     ]);
     make_icon_layer(
         ctx,

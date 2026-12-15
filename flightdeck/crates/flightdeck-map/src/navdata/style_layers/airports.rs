@@ -79,8 +79,8 @@ pub(super) fn detail_symbol_layer(
                 "icon-rotation-alignment": "viewport",
                 "icon-pitch-alignment": "viewport",
                 "icon-allow-overlap": true,
-                "icon-ignore-placement": false,
-                "icon-padding": 1.0
+                "icon-ignore-placement": true,
+                "icon-padding": 0.5
             },
             "paint": {
                 "icon-opacity": [
@@ -92,6 +92,63 @@ pub(super) fn detail_symbol_layer(
         }),
         ctx.source_layer,
     ))
+}
+
+/// Builds the FAA IAC 2 white open-dot marker for VOR/DME facilities co-located on a paved airport (`z 8.0..12.6`).
+pub(super) fn colocated_vor_dot_layer(ctx: &LayerCtx<'_>, on_paper_chart: bool) -> Value {
+    let ink = if on_paper_chart { "#1868c6" } else { "#3898f8" };
+    with_source_layer(
+        json!({
+            "id": "aero-navaid-colocated-dot",
+            "type": "circle",
+            "source": ctx.source_name,
+            "minzoom": 8.0,
+            "maxzoom": 12.6,
+            "filter": ["==", ["get", "colocated_vor"], true],
+            "paint": {
+                "circle-color": "#ffffff",
+                "circle-radius": ["interpolate", ["linear"], ["zoom"], 8.0, 2.2, 10.0, 2.8, 11.4, 3.4, 12.2, 3.0],
+                "circle-stroke-color": ink,
+                "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 8.0, 1.3, 11.4, 1.8],
+                "circle-opacity": ["interpolate", ["linear"], ["zoom"], 8.0, 0.0, 8.5, 0.98, 12.0, 0.98, 12.6, 0.0],
+                "circle-stroke-opacity": ["interpolate", ["linear"], ["zoom"], 8.0, 0.0, 8.5, 0.98, 12.0, 0.98, 12.6, 0.0],
+                "circle-pitch-scale": "viewport",
+                "circle-pitch-alignment": "viewport"
+            }
+        }),
+        ctx.source_layer,
+    )
+}
+
+/// Restores full physical VOR/VORTAC/DME symbol once zoomed into airport diagram detail (`>= 12.2`).
+pub(super) fn colocated_navaids_detail_layer(ctx: &LayerCtx<'_>) -> Value {
+    with_source_layer(
+        json!({
+            "id": "aero-point-navaids-colocated",
+            "type": "symbol",
+            "source": ctx.source_name,
+            "minzoom": 12.2,
+            "filter": ["all", ["has", "icon_id"], ["==", ["get", "colocated_vor"], true]],
+            "layout": {
+                "symbol-sort-key": ["coalesce", ["get", "priority"], 500],
+                "icon-image": ["get", "icon_id"],
+                "icon-size": ctx.icon_size,
+                "icon-rotation-alignment": "viewport",
+                "icon-pitch-alignment": "viewport",
+                "icon-allow-overlap": true,
+                "icon-ignore-placement": false,
+                "icon-padding": 1.0
+            },
+            "paint": {
+                "icon-opacity": [
+                    "interpolate", ["linear"], ["zoom"],
+                    12.2, 0.0,
+                    12.6, ctx.icon_alpha
+                ]
+            }
+        }),
+        ctx.source_layer,
+    )
 }
 
 fn make_pre_crossover_layer(

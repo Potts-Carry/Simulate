@@ -64,6 +64,8 @@ public struct AirportSymbologyStyleModel: Codable, Equatable, Sendable {
     public let casingFadeEnd: Double
     public let casingCenterlineWidthPt: Double
     public let casingHaloWidthPt: Double
+    public let casingTacPeakWidthPt: Double
+    public let casingTacPeakHaloWidthPt: Double
     public let casingEdgeWidthPt: Double
     public let casingEdgeHaloWidthPt: Double
     public let innerWhiteWidthPt: Double
@@ -80,6 +82,8 @@ public struct AirportSymbologyStyleModel: Codable, Equatable, Sendable {
         case casingFadeEnd = "casing_fade_end"
         case casingCenterlineWidthPt = "casing_centerline_width_pt"
         case casingHaloWidthPt = "casing_halo_width_pt"
+        case casingTacPeakWidthPt = "casing_tac_peak_width_pt"
+        case casingTacPeakHaloWidthPt = "casing_tac_peak_halo_width_pt"
         case casingEdgeWidthPt = "casing_edge_width_pt"
         case casingEdgeHaloWidthPt = "casing_edge_halo_width_pt"
         case innerWhiteWidthPt = "inner_white_width_pt"
@@ -95,11 +99,13 @@ public struct AirportSymbologyStyleModel: Codable, Equatable, Sendable {
         terminalCircleFadeEnd: 12.8,
         casingFadeStart: 13.2,
         casingFadeEnd: 13.8,
-        casingCenterlineWidthPt: 4.6,
-        casingHaloWidthPt: 5.8,
-        casingEdgeWidthPt: 3.4,
-        casingEdgeHaloWidthPt: 4.6,
-        innerWhiteWidthPt: 1.5,
+        casingCenterlineWidthPt: 7.4,
+        casingHaloWidthPt: 8.6,
+        casingTacPeakWidthPt: 17.5,
+        casingTacPeakHaloWidthPt: 19.0,
+        casingEdgeWidthPt: 4.6,
+        casingEdgeHaloWidthPt: 5.8,
+        innerWhiteWidthPt: 2.0,
         casingOpacity: 1.0,
         symbolOpacityPaper: 0.88,
         symbolOpacityDark: 0.98,

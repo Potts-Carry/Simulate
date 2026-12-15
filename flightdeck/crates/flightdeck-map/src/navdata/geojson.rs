@@ -137,6 +137,11 @@ fn append_feature_json(
         .map_or_else(String::new, |t| format!(",\"rwy_tier\":{t}"));
     let detail_icon_field = format_detail_icon_field(feat);
     let display_name_field = format_display_name_field(feat);
+    let colocated_field = if feat.colocated_vor {
+        ",\"colocated_vor\":true"
+    } else {
+        ""
+    };
     out.push_str(&format!(
         "{{\"type\":\"Feature\",\"id\":{fid},\"properties\":{{"
     ));
@@ -144,8 +149,7 @@ fn append_feature_json(
     out.push_str(&format!(
         ",\"icon_id\":\"aero:{icon_id}\",\"tag_id\":\"{tag_spec}\",\"tag_label\":\"{label_esc}\"{display_name_field}{detail_icon_field},\
          \"map_aligned\":{},\"rwy_hdg_deg\":{hdg:.1},\"has_mag_rose\":{},\"mag_var_deg\":{mag_var_deg:.1},\
-         \"use_true_runway\":{}{rwy_tier_field}{north_lat_field},\"tier\":{},\"priority\":{},\
-         \"airac_code\":\"{airac_esc}\",\"effective_date\":\"{eff_esc}\"}},\
+         \"use_true_runway\":{}{rwy_tier_field}{north_lat_field}{colocated_field},\"tier\":{},\"priority\":{},\"airac_code\":\"{airac_esc}\",\"effective_date\":\"{eff_esc}\"}},\
          \"geometry\":{{\"type\":\"Point\",\"coordinates\":[{:.6},{:.6}]}}}}",
         feat.map_aligned,
         has_mag_rose,

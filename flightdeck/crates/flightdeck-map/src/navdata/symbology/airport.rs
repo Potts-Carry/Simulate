@@ -324,5 +324,6 @@ pub(super) fn classify_airport_like(
         beacon_north_lat_deg: None,
         rwy_tier: None,
         detail_symbol_id: None,
+        colocated_vor: false,
     }
 }

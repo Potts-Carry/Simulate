@@ -2335,6 +2335,28 @@ enum EarthStyleBuilder {
                 fadeStart, casingAlpha,
                 fadeEnd, 0.0,
             ]
+            let baseW = aptStyle.casingCenterlineWidthPt
+            let baseHaloW = aptStyle.casingHaloWidthPt
+            let peakW = onPaperChart ? aptStyle.casingTacPeakWidthPt : min(aptStyle.casingTacPeakWidthPt, baseW * 1.35)
+            let peakHaloW = onPaperChart ? aptStyle.casingTacPeakHaloWidthPt : min(aptStyle.casingTacPeakHaloWidthPt, baseHaloW * 1.35)
+            let edgeW = aptStyle.casingEdgeWidthPt
+            let edgeHaloW = aptStyle.casingEdgeHaloWidthPt
+            let casingCenterWidthExpr: [Any] = [
+                "interpolate", ["linear"], ["zoom"],
+                8.5, baseW,
+                9.8, baseW * 1.12,
+                11.4, peakW,
+                12.2, max(edgeW + 2.6, 7.6),
+                12.7, edgeW,
+            ]
+            let haloCenterWidthExpr: [Any] = [
+                "interpolate", ["linear"], ["zoom"],
+                8.5, baseHaloW,
+                9.8, baseHaloW * 1.12,
+                11.4, peakHaloW,
+                12.2, max(edgeHaloW + 2.6, 8.8),
+                12.7, edgeHaloW,
+            ]
             var layers: [[String: Any]] = []
 
             // 1. Dark contrast outer hairlines (strictly 2-point LineStrings, never Polygon line strokes).
@@ -2349,7 +2371,7 @@ enum EarthStyleBuilder {
                     "layout": ["line-join": "round", "line-cap": "square"],
                     "paint": [
                         "line-color": "rgba(12, 16, 22, 0.90)",
-                        "line-width": aptStyle.casingHaloWidthPt,
+                        "line-width": haloCenterWidthExpr,
                         "line-opacity": haloAlphaRamp,
                     ],
                 ])
@@ -2357,13 +2379,13 @@ enum EarthStyleBuilder {
                     "id": "airport-runway-iac-side-halo-t\(tier)",
                     "type": "line",
                     "source": "airport_runways",
-                    "minzoom": max(crossZ, 11.2),
+                    "minzoom": max(crossZ, 11.8),
                     "maxzoom": casingMaxZ,
                     "filter": ["all", ["==", ["get", "kind"], "iac_side"], ["==", ["get", "rwy_tier"], tier]],
                     "layout": ["line-join": "round", "line-cap": "square"],
                     "paint": [
                         "line-color": "rgba(12, 16, 22, 0.90)",
-                        "line-width": aptStyle.casingEdgeHaloWidthPt,
+                        "line-width": edgeHaloW,
                         "line-opacity": haloAlphaRamp,
                     ],
                 ])
@@ -2371,18 +2393,18 @@ enum EarthStyleBuilder {
                     "id": "airport-runway-iac-end-halo-t\(tier)",
                     "type": "line",
                     "source": "airport_runways",
-                    "minzoom": max(crossZ, 11.4),
+                    "minzoom": max(crossZ, 11.8),
                     "maxzoom": casingMaxZ,
                     "filter": ["all", ["==", ["get", "kind"], "iac_end"], ["==", ["get", "rwy_tier"], tier]],
                     "layout": ["line-join": "round", "line-cap": "butt"],
                     "paint": [
                         "line-color": "rgba(12, 16, 22, 0.90)",
-                        "line-width": aptStyle.casingEdgeHaloWidthPt,
+                        "line-width": edgeHaloW,
                         "line-opacity": haloAlphaRamp,
                     ],
                 ])
             }
-            // 2. Category-colored Sectional/TAC casings (constant width across all zooms, fading at detail zoom).
+            // 2. Category-colored Sectional/TAC casings (smooth GPU-interpolated widths fading at detail zoom).
             for (tier, crossZ) in crossoverZooms.enumerated() {
                 layers.append([
                     "id": "airport-runway-iac-casing-t\(tier)",
@@ -2394,7 +2416,7 @@ enum EarthStyleBuilder {
                     "layout": ["line-join": "round", "line-cap": "square"],
                     "paint": [
                         "line-color": casingColor,
-                        "line-width": aptStyle.casingCenterlineWidthPt,
+                        "line-width": casingCenterWidthExpr,
                         "line-opacity": casingAlphaRamp,
                     ],
                 ])
@@ -2402,13 +2424,13 @@ enum EarthStyleBuilder {
                     "id": "airport-runway-iac-side-casing-t\(tier)",
                     "type": "line",
                     "source": "airport_runways",
-                    "minzoom": max(crossZ, 11.2),
+                    "minzoom": max(crossZ, 11.8),
                     "maxzoom": casingMaxZ,
                     "filter": ["all", ["==", ["get", "kind"], "iac_side"], ["==", ["get", "rwy_tier"], tier]],
                     "layout": ["line-join": "round", "line-cap": "square"],
                     "paint": [
                         "line-color": casingColor,
-                        "line-width": aptStyle.casingEdgeWidthPt,
+                        "line-width": edgeW,
                         "line-opacity": casingAlphaRamp,
                     ],
                 ])
@@ -2416,13 +2438,13 @@ enum EarthStyleBuilder {
                     "id": "airport-runway-iac-end-casing-t\(tier)",
                     "type": "line",
                     "source": "airport_runways",
-                    "minzoom": max(crossZ, 11.4),
+                    "minzoom": max(crossZ, 11.8),
                     "maxzoom": casingMaxZ,
                     "filter": ["all", ["==", ["get", "kind"], "iac_end"], ["==", ["get", "rwy_tier"], tier]],
                     "layout": ["line-join": "round", "line-cap": "butt"],
                     "paint": [
                         "line-color": casingColor,
-                        "line-width": aptStyle.casingEdgeWidthPt,
+                        "line-width": edgeW,
                         "line-opacity": casingAlphaRamp,
                     ],
                 ])
