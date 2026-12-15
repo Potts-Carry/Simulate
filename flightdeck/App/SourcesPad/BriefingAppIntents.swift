@@ -42,7 +42,8 @@ struct AreaBriefingIntent: AppIntent {
             await MainActor.run {
                 BriefingIntentCoordinator.shared.publish(bundle)
             }
-            return .result(dialog: IntentDialog(stringLiteral: bundle.digest.spokenSummary))
+            let spoken = await SiriBriefingSummaryHelper.spokenEnglishSummary(for: bundle)
+            return .result(dialog: IntentDialog(stringLiteral: spoken))
         } catch {
             return .result(
                 dialog: IntentDialog(
@@ -70,14 +71,18 @@ struct CurrentRouteBriefingIntent: AppIntent {
         let settingsStore = BriefingSettingsStore()
         let aircraft = fleetStore.defaultAircraft()
         let settings = settingsStore.loadSettings()
+        let speedKt = max(Int(aircraft.cruiseKtas.rounded()), 45)
 
         let draft = CurrentRouteBriefingDraft(
             departure: route.departure,
             destination: route.destination,
             routeString: route.routeString,
-            flightDurationIso: "PT1H00M",
+            // Old snapshots have no distance: keep the previous one-hour assumption for those.
+            flightDurationIso: route.distanceNm.map {
+                CurrentRouteBriefingDraft.flightDurationIso(distanceNm: $0, speedKt: speedKt)
+            } ?? "PT1H",
             altitudeFt: aircraft.defaultCruiseAltitudeFt,
-            speedKt: max(Int(aircraft.cruiseKtas.rounded()), 45),
+            speedKt: speedKt,
             aircraftTailNumber: aircraft.tailNumber,
             aircraftType: aircraft.icaoType,
             flightRules: aircraft.defaultFlightRules
@@ -92,7 +97,8 @@ struct CurrentRouteBriefingIntent: AppIntent {
             await MainActor.run {
                 BriefingIntentCoordinator.shared.publish(bundle)
             }
-            return .result(dialog: IntentDialog(stringLiteral: bundle.digest.spokenSummary))
+            let spoken = await SiriBriefingSummaryHelper.spokenEnglishSummary(for: bundle)
+            return .result(dialog: IntentDialog(stringLiteral: spoken))
         } catch {
             return .result(
                 dialog: IntentDialog(
@@ -149,5 +155,59 @@ struct SokolyBriefingShortcuts: AppShortcutsProvider {
             shortTitle: "Credential Status",
             systemImageName: "person.badge.shield.checkmark"
         )
+    }
+}
+
+/// Computes an AI-enhanced English summary for Siri with a strict 3.5-second timeout and immediate
+/// fallback to the Rust deterministic spoken summary.
+enum SiriBriefingSummaryHelper {
+    static func spokenEnglishSummary(for bundle: LeidosBriefingBundle) async -> String {
+        let fallback = bundle.digest.spokenSummary
+        let briefingId = bundle.id.uuidString.lowercased()
+        let title = bundle.kind.displayTitle
+        let planned = BriefingRustBridge.planTourBundle(
+            briefingId: briefingId,
+            title: title,
+            items: bundle.attentionItems,
+            route: [],
+            keyAirports: bundle.kind.keyAirports,
+            cruiseAltitudeFt: nil,
+            maxCandidates: 16,
+            sessionPtr: nil
+        )
+        guard let planned else { return fallback }
+
+        let externalConfig = BriefingExternalLLMStore().load()
+        let router = BriefingBackendRouter(
+            externalBackendProvider: {
+                guard externalConfig.isConfigured else { return nil }
+                return OpenAICompatibleBriefingBackend(config: externalConfig)
+            }
+        )
+
+        return await withTaskGroup(of: String?.self) { group in
+            group.addTask {
+                let tour = await router.generateValidatedTour(
+                    title: title,
+                    promptBundle: planned.promptBundle,
+                    projected: planned.projected
+                )
+                let summary = tour.overallBriefing.trimmingCharacters(in: .whitespacesAndNewlines)
+                return summary.isEmpty ? nil : summary
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(3.5))
+                return nil
+            }
+            for await result in group {
+                if let text = result {
+                    group.cancelAll()
+                    return text
+                }
+                break
+            }
+            group.cancelAll()
+            return fallback
+        }
     }
 }

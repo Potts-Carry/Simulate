@@ -136,6 +136,11 @@ fn assert_overview_and_beacon_sprites() -> Result<(), String> {
     let bcn = render_aero_sprite_rgba("apt_beacon_b", 2.0).ok_or("missing apt_beacon_b")?;
     assert!(pixel_at(&bcn, bcn.width / 2, bcn.height / 2)[3] < 20);
     assert!(pixel_at(&bcn, bcn.width / 2, bcn.height / 2 - 12)[3] >= 180);
+    let bcn_tip = pixel_at(&bcn, bcn.width / 2, bcn.height / 2 - 15);
+    assert!(
+        bcn_tip[3] >= 80 && bcn_tip[2] < 45,
+        "expected dark exterior stroke on apt_beacon_b tip, got {bcn_tip:?}"
+    );
 
     for beacon_spec in ["apt_h_m_f_b_r060", "apt_xl_b_f_b_r030_x090"] {
         let img = render_aero_sprite_rgba(beacon_spec, 2.0).ok_or("missing beacon sprite")?;

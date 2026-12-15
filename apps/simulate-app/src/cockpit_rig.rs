@@ -32,6 +32,7 @@ mod verify_shots;
 #[cfg(any(target_arch = "wasm32", test))]
 pub use direct_avionics::CockpitViewMode;
 use layout::InstrumentDockStyle;
+pub(crate) use presentation::{Performance, PresentationSettings};
 #[cfg(any(target_arch = "wasm32", test))]
 pub use safe_area::SafeAreaInsets;
 pub(crate) use sensor_demand::SensorRenderPolicy;
@@ -244,6 +245,7 @@ impl CockpitRig {
             .as_ref()
             .map_or_else(AvionicsPreset::default, MapLibreRig::preset);
         let efb_airport = self.maps.as_ref().and_then(MapLibreRig::efb_airport);
+        self.presentation.invalidate_window();
         self.maps = None;
         let page_view = self.panels_apart.is_some();
         self.maps = source.and_then(|source| {

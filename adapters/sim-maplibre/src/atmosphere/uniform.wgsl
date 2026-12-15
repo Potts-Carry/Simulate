@@ -17,7 +17,7 @@ struct CloudField {
     vortex: vec4<f32>,  // top (0 when inactive), intensity, spin, base
     cyclone_flow: vec4<f32>, // EN translation (m/s), Holland B, peak wind (m/s)
     cells: array<Cell, 2>,
-    sampling: vec4<u32>, // history dimensions, history valid, interleaved rays
+    sampling: vec4<u32>, // history dimensions, valid frame count, interleaved rays
 };
 
 struct AtmosphereUniform {
@@ -36,14 +36,47 @@ struct AtmosphereUniform {
     surface_grid: vec4<f32>, // land-cover UV at eye and EN metres to UV
 };
 
-// Consecutive rows and frames choose opposite columns. Store the other
-// parity after the primary one. An odd row width changes the split by one.
-fn cloud_parity(y: i32) -> i32 {
-    return (y + i32(u_atmo.field.origin.w)) & 1;
+// At visibility below about 5.3 km distant cloud, ground and sky must
+// approach the same airlight in the gaps between the decks.
+const MIST_EXTINCTION: f32 = 0.00074;
+
+fn mist_weight() -> f32 {
+    return smoothstep(0.00012, MIST_EXTINCTION, u_atmo.weather_params.z);
 }
 
-fn cloud_split(y: i32) -> i32 {
-    return (i32(u_atmo.field.sampling.x) + 1 - cloud_parity(y)) / 2;
+// Reported visibility describes the surface. Above cloud base reduce
+// excess extinction over one aerosol scale height (1.2 km). Both passes
+// must agree about which samples still contain visible cloud detail.
+fn cloud_haze(mist: f32) -> f32 {
+    let ext = u_atmo.weather_params.z * mix(0.52, 1.0, mist);
+    let above = max(0.0, u_atmo.observer_and_time.x - u_atmo.cloud_params.y);
+    let excess = max(0.0, ext - 0.00004);
+    return clamp(ext - excess * mist * (1.0 - exp(-above / 1200.0)), 0.000027, 0.0016);
+}
+
+// Consecutive rows and frames choose opposite columns. Store the other
+// parity after the primary one. An odd row width changes the split by one.
+struct CloudRow {
+    parity: i32,
+    split: i32,
+};
+
+fn row_layout(width: i32, y: i32, frame: i32) -> CloudRow {
+    let parity = (y + frame) & 1;
+    return CloudRow(parity, (width + 1 - parity) / 2);
+}
+
+fn cloud_row(y: i32) -> CloudRow {
+    return row_layout(i32(u_atmo.field.sampling.x), y, i32(u_atmo.field.origin.w));
+}
+
+fn screen_column(packed: i32, row: CloudRow) -> i32 {
+    let extra = packed >= row.split;
+    return 2 * (packed - select(0, row.split, extra)) + (row.parity ^ i32(extra));
+}
+
+fn packed_column(x: i32, row: CloudRow) -> i32 {
+    return x / 2 + select(0, row.split, (x & 1) != row.parity);
 }
 
 fn in_cloud_factor(h_obs_m: f32) -> f32 {

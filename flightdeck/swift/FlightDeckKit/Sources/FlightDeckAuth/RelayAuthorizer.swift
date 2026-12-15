@@ -7,10 +7,14 @@ public protocol RelayAuthorizationProvider: Sendable {
     /// Whether a 401 is worth one retry with freshly authorized headers. True for
     /// aerocred: the usual cause is a nonce that expired or a relay restart.
     var retriesOnUnauthorized: Bool { get }
+    /// Called after a 401, before the retry: an OIDC authorizer drops its access token so the
+    /// retry refreshes it.
+    func didReceiveUnauthorized() async
 }
 
 extension RelayAuthorizationProvider {
     public var retriesOnUnauthorized: Bool { false }
+    public func didReceiveUnauthorized() async {}
 }
 
 /// Transitional: sends a fixed `Authorization: Bearer` token (the old stub path).
@@ -39,7 +43,7 @@ public enum RelayAuthorizationError: Error, LocalizedError, Equatable, Sendable 
     public var errorDescription: String? {
         switch self {
         case .noCredential:
-            return "No credential on this device. Open Credential settings, send the device key to the operator, and paste the credential you receive."
+            return "No briefing credential on this iPad. Long-press Brief → Briefing credential…, request one and open the file the operator sends back."
         case let .credentialExpired(date):
             return "The credential on this device expired on \(date.formatted(date: .abbreviated, time: .omitted)). Ask the operator for a new one."
         case .credentialNotForThisDevice:

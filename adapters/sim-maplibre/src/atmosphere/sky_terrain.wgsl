@@ -64,7 +64,24 @@ fn sample_transmittance(r_km: f32, mu: f32, rg_km: f32) -> vec3<f32> {
     return textureSampleLevel(transmittance_lut, clamp_sampler, uv, 0.0).rgb;
 }
 
-fn terrain_normal_from_depth(depth_px: vec2<i32>, depth_c: f32, p_c: vec3<f32>) -> vec3<f32> {
+struct TerrainSurface {
+    normal: vec3<f32>,
+    texel_m: f32,
+};
+
+// The longest world-space span of a pixel is the largest singular value
+// of the two depth tangents. This includes foreshortening and camera roll.
+fn terrain_texel(dx: vec3<f32>, dy: vec3<f32>) -> f32 {
+    let a = dot(dx, dx);
+    let b = dot(dx, dy);
+    let c = dot(dy, dy);
+    let gap = length(vec2<f32>(a - c, 2.0 * b));
+    return clamp(sqrt(0.5 * (a + c + gap)), 0.01, MATERIAL_LIMIT_M);
+}
+
+fn terrain_from_depth(depth_px: vec2<i32>, p_c: vec3<f32>) -> TerrainSurface {
+    // At silhouettes and invalid depth steps keep the photograph alone.
+    let fallback = TerrainSurface(vec3<f32>(0.0, 0.0, 1.0), MATERIAL_LIMIT_M);
     let dims = vec2<i32>(textureDimensions(terrain_depth_tex));
     let inv_dims = vec2<f32>(1.0) / max(vec2<f32>(dims), vec2<f32>(1.0));
     let has_l = depth_px.x > 0;
@@ -87,7 +104,7 @@ fn terrain_normal_from_depth(depth_px: vec2<i32>, depth_c: f32, p_c: vec3<f32>) 
     let valid_u = has_u && du > 1e-7;
     let valid_d = has_d && dd > 1e-7;
     if ((!valid_l && !valid_r) || (!valid_u && !valid_d)) {
-        return vec3<f32>(0.0, 0.0, 1.0);
+        return fallback;
     }
 
     let max_step = max(length(p_c) * 0.08, 40.0);
@@ -121,21 +138,23 @@ fn terrain_normal_from_depth(depth_px: vec2<i32>, depth_c: f32, p_c: vec3<f32>) 
     let n = cross(dx, dy);
     let len_n = length(n);
     if (len_n < 1e-5 || length(dx) > max_step || length(dy) > max_step) {
-        return vec3<f32>(0.0, 0.0, 1.0);
+        return fallback;
     }
     let n_unit = n / len_n;
     let up_n = select(-n_unit, n_unit, n_unit.z >= 0.0);
-    return normalize(mix(
+    let normal = normalize(mix(
         vec3<f32>(0.0, 0.0, 1.0),
         up_n,
         smoothstep(0.05, 0.25, length(up_n.xy)),
     ));
+    return TerrainSurface(normal, terrain_texel(dx, dy));
 }
 
 // Balance the one-pixel slope with a second estimate at DEM spacing.
 // Reject silhouette crossings, individual crowns and other discontinuities.
-fn terrain_tangent(uv: vec2<f32>, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
-    let texel = length(p) / max(u_atmo.viewport_and_flags.y, 1.0);
+fn terrain_tangent(uv: vec2<f32>, p: vec3<f32>, surface: TerrainSurface) -> vec3<f32> {
+    let n = surface.normal;
+    let texel = surface.texel_m;
     if (texel >= 4.5 || u_atmo.cam_vel_and_quality.w < 0.5) { return n; }
     let step_px = clamp(round(4.5 / texel), 1.0, 36.0);
     let step_uv = step_px / u_atmo.viewport_and_flags.xy;
@@ -252,20 +271,22 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let rd = world_enu / max(dist_m, 1e-4);
     let maplibre_day = mix(0.06, 1.0, smoothstep(-0.18, 0.12, sun_dir.z));
     let albedo_raw = mix(raw_linear, raw_linear / max(maplibre_day, 0.10), smoothstep(-0.14, 0.02, sun_dir.z));
-    let geometric = terrain_normal_from_depth(depth_px, depth, world_enu);
-    let slope = terrain_tangent(in.uv,world_enu,geometric);
-    let ground = ground_material(world_enu, slope, albedo_raw);
-    let n = ground.normal;
-
-    let sun_tr = sample_transmittance(rg_km + max((u_atmo.observer_and_time.x + world_enu.z) * 0.001, 0.0), max(sun_dir.z, 0.01), rg_km);
-    let n_dot_l = max(dot(n, sun_dir), 0.0);
-    let wrap_ndl = mix(0.22, 1.0, n_dot_l);
+    let surface = terrain_from_depth(depth_px, world_enu);
+    let slope = terrain_tangent(in.uv, world_enu, surface);
     let nearby = local_visibility(world_enu, sun_dir);
     let self_sh = terrain_visibility(nearby, world_enu, slope, sun_dir, in.uv);
     let cloud_sh = field_shadow(world_enu, sun_dir);
     let cloud_cover = u_atmo.cloud_params.x;
     let global_cloud_dim = 1.0 - 0.37 * cloud_cover * cloud_cover;
     let sun_vis = u_atmo.sun_dir_and_vis.w * smoothstep(-0.04, 0.06, sun_dir.z);
+    // Only the unperturbed terrain can establish that a photographic
+    // shadow is inconsistent with the current sun. Reuse both shadow tests.
+    let visibility = min(min(self_sh, cloud_sh), min(sun_vis, global_cloud_dim));
+    let ground = ground_material(world_enu, slope, albedo_raw, surface.texel_m, sun_dir, visibility);
+    let n = ground.normal;
+    let sun_tr = sample_transmittance(rg_km + max((u_atmo.observer_and_time.x + world_enu.z) * 0.001, 0.0), max(sun_dir.z, 0.01), rg_km);
+    let n_dot_l = max(dot(n, sun_dir), 0.0);
+    let wrap_ndl = mix(0.22, 1.0, n_dot_l);
     let direct_light = sun_tr * (1.28 * sun_vis * wrap_ndl * self_sh * cloud_sh * global_cloud_dim);
 
     let sky_zenith = sample_skyview(vec3<f32>(0.0, 0.0, 1.0), sun_dir, h_km, rg_km);
@@ -279,7 +300,7 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let wetness = smoothstep(0.08, 0.75, clamp(u_atmo.weather_params.w, 0.0, 1.0));
     // A continuous film forms on exposed ground. Leaves and vertical
     // silhouettes scatter wet highlights instead of becoming mirrors.
-    let foliage = smoothstep(0.03, 0.26, (ground.albedo.g - ground.albedo.r) / (0.03 + ground.albedo.g));
+    let foliage = smoothstep(0.03, 0.26, (albedo_raw.g - albedo_raw.r) / (0.03 + albedo_raw.g));
     let film = wetness * smoothstep(0.33, 0.86, n.z) * (1.0 - 0.94 * foliage);
     let wet_fres = pow(max(1.0 - abs(dot(n, -rd)), 0.0), 4.0) * film;
     let albedo = ground.albedo * mix(1.0, 0.76, wetness);
@@ -300,6 +321,13 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
         let sky = render_sky_pixel(rd, vec3<f32>(0.0), sun_dir, h_km, rg_km);
         final_hdr = mix(final_hdr, sky, far_horizon);
     }
+    let bed = photographic_bed(albedo_raw, slope.z, cloud_height(world_enu));
+    return vec4<f32>(max(final_hdr, vec3<f32>(0.0)), bed);
+}
+
+// The water pass decodes this alpha. Keep the measured RGB and original
+// slope independent of rock recovery, procedural normals and lighting.
+fn photographic_bed(albedo_raw: vec3<f32>, up: f32, height_m: f32) -> f32 {
     // Subtract broad-band glint from the green channel using red, which
     // attenuates first in water. This suppresses exposure steps across
     // orthophoto strips while retaining the reef and sandbar footprints.
@@ -334,7 +362,7 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let bed = min(bottom, 0.72) + max(1.05 * surf, 1.62 * exposed);
     // Reject vertical skirts and the submerged drape while the ocean
     // mask is loading. They aren't a top-down measurement of the reef.
-    let depth_weight = smoothstep(-18.0, -3.0, cloud_height(world_enu));
-    let grade = smoothstep(0.18, 0.78, slope.z) * depth_weight;
-    return vec4<f32>(max(final_hdr, vec3<f32>(0.0)), bed * grade);
+    let depth_weight = smoothstep(-18.0, -3.0, height_m);
+    let grade = smoothstep(0.18, 0.78, up) * depth_weight;
+    return bed * grade;
 }

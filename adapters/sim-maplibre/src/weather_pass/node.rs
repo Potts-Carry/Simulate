@@ -40,19 +40,15 @@ fn active_slot_gpu(
 }
 
 fn matching_depth_bind<'a>(
+    device: &wgpu::Device,
     state: &RenderResources,
+    gpu: &WeatherPassGpu,
     slot_gpu: &'a SlotWeatherGpu,
-) -> Option<&'a CachedDepthBind> {
+) -> Option<std::borrow::Cow<'a, CachedDepthBind>> {
     let Initialized(dt) = &state.depth_texture else {
         return None;
     };
-    let dtex = dt.texture();
-    let ext = dtex.size();
-    slot_gpu.depth_bind.as_ref().filter(|db| {
-        db.mode != WorldDepthMode::None
-            && db.size == [ext.width, ext.height]
-            && db.samples == dtex.sample_count()
-    })
+    gpu.draw_depth(device, slot_gpu, dt.texture())
 }
 
 fn prepare_backdrop_bg<'a>(
@@ -104,41 +100,101 @@ impl Node for WeatherWorldPassNode {
         if has_atmosphere && !has_lights {
             return;
         }
-        let (world_pipe, lights_pipe, depth_bg) = match matching_depth_bind(state, slot_gpu) {
-            Some(db) if db.mode == WorldDepthMode::MultiSample => (
-                &gpu.world_msaa_depth,
-                &gpu.lights_msaa_depth,
-                &db.bind_group,
-            ),
-            Some(db) => (
-                &gpu.world_single_depth,
-                &gpu.lights_single_depth,
-                &db.bind_group,
-            ),
-            None => (
-                &gpu.world_no_depth,
-                &gpu.lights_no_depth,
-                &gpu.dummy_depth_bind,
-            ),
+        let depth = matching_depth_bind(render_context.device, state, gpu, slot_gpu);
+        let (world_pipe, depth_bg) = match depth.as_deref() {
+            Some(db) if db.mode == WorldDepthMode::MultiSample => {
+                (&gpu.world_msaa_depth, &db.bind_group)
+            }
+            Some(db) => (&gpu.world_single_depth, &db.bind_group),
+            None => (&gpu.world_no_depth, &gpu.dummy_depth_bind),
         };
-        let mut pass = begin_resolved_pass(
-            &mut render_context.command_encoder,
-            WEATHER_WORLD_PASS,
-            render_target,
-        );
-        pass.set_bind_group(0, &slot_gpu.common_bind_group, &[]);
-        pass.set_bind_group(1, depth_bg, &[]);
-        pass.set_bind_group(2, &gpu.cloud_noise.bind_group, &[]);
+        let encoder = &mut render_context.command_encoder;
         if !has_atmosphere {
+            let mut pass = begin_resolved_pass(encoder, WEATHER_WORLD_PASS, render_target);
+            pass.set_bind_group(0, &slot_gpu.common_bind_group, &[]);
+            pass.set_bind_group(1, depth_bg, &[]);
+            pass.set_bind_group(2, &gpu.cloud_noise.bind_group, &[]);
             pass.set_pipeline(world_pipe);
             pass.draw(0..3, 0..1);
         }
         if has_lights {
-            pass.set_pipeline(lights_pipe);
-            pass.set_vertex_buffer(0, slot_gpu.light_instance_buf.slice(..));
-            pass.draw(0..6, 0..slot_gpu.runway_light_count);
+            draw_lights(encoder, render_target, gpu, slot_gpu, depth.as_deref());
         }
     }
+}
+
+/// Accumulate lamp irradiance and transfer it back to the resolved scene.
+pub(super) fn draw_lights(
+    encoder: &mut wgpu::CommandEncoder,
+    target: &wgpu::TextureView,
+    gpu: &WeatherPassGpu,
+    slot: &SlotWeatherGpu,
+    binding: Option<&CachedDepthBind>,
+) {
+    let (pipeline, depth) = match binding {
+        Some(db) if db.mode == WorldDepthMode::MultiSample => {
+            (&gpu.lights_msaa_depth, &db.bind_group)
+        }
+        Some(db) => (&gpu.lights_single_depth, &db.bind_group),
+        // Without cabin depth, an unmasked quad would paint over the aircraft.
+        None if slot.needs_cabin_depth => return,
+        None => (&gpu.lights_no_depth, &gpu.dummy_depth_bind),
+    };
+    let Some(layer) = &slot.light_layer else {
+        return;
+    };
+    let [x, y, width, height] = layer.rect;
+    let texture = target.texture();
+    if width == 0
+        || height == 0
+        || x + width > texture.width()
+        || y + height > texture.height()
+        || !texture.usage().contains(wgpu::TextureUsages::COPY_SRC)
+    {
+        return;
+    }
+    // MapLibre uses an unorm attachment containing encoded sRGB. Both camera
+    // and cockpit views accumulate in the same linear space before transfer.
+    encoder.copy_texture_to_texture(
+        wgpu::TexelCopyTextureInfo {
+            origin: wgpu::Origin3d { x, y, z: 0 },
+            ..texture.as_image_copy()
+        },
+        layer.scene.as_image_copy(),
+        wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+    );
+    {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("linear runway lamps"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &layer.emission,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        pass.set_viewport(0.0, 0.0, width as f32, height as f32, 0.0, 1.0);
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &slot.common_bind_group, &[]);
+        pass.set_bind_group(1, depth, &[]);
+        pass.set_bind_group(2, &gpu.cloud_noise.bind_group, &[]);
+        pass.set_vertex_buffer(0, slot.light_instance_buf.slice(..));
+        pass.draw(0..6, 0..slot.runway_light_count);
+    }
+    let mut pass = begin_resolved_pass(encoder, "resolve runway lamps", target);
+    pass.set_scissor_rect(x, y, width, height);
+    pass.set_pipeline(&gpu.light_resolve);
+    pass.set_bind_group(0, &slot.common_bind_group, &[]);
+    pass.set_bind_group(1, &layer.bind, &[]);
+    pass.draw(0..3, 0..1);
 }
 
 impl Node for WeatherCockpitPassNode {
@@ -152,27 +208,28 @@ impl Node for WeatherCockpitPassNode {
         let Initialized(render_target) = &state.render_target else {
             return;
         };
-        let (precip_pipe, windshield_pipe, windshield_mesh_pipe, depth_bg) =
-            match matching_depth_bind(state, slot_gpu) {
-                Some(db) if db.mode == WorldDepthMode::MultiSample => (
-                    &gpu.precip_msaa_depth,
-                    &gpu.windshield_msaa_depth,
-                    &gpu.windshield_mesh_msaa_depth,
-                    &db.bind_group,
-                ),
-                Some(db) => (
-                    &gpu.precip_single_depth,
-                    &gpu.windshield_single_depth,
-                    &gpu.windshield_mesh_single_depth,
-                    &db.bind_group,
-                ),
-                None => (
-                    &gpu.precip_no_depth,
-                    &gpu.windshield_no_depth,
-                    &gpu.windshield_mesh_no_depth,
-                    &gpu.dummy_depth_bind,
-                ),
-            };
+        let depth = matching_depth_bind(render_context.device, state, gpu, slot_gpu);
+        let (precip_pipe, windshield_pipe, windshield_mesh_pipe, depth_bg) = match depth.as_deref()
+        {
+            Some(db) if db.mode == WorldDepthMode::MultiSample => (
+                &gpu.precip_msaa_depth,
+                &gpu.windshield_msaa_depth,
+                &gpu.windshield_mesh_msaa_depth,
+                &db.bind_group,
+            ),
+            Some(db) => (
+                &gpu.precip_single_depth,
+                &gpu.windshield_single_depth,
+                &gpu.windshield_mesh_single_depth,
+                &db.bind_group,
+            ),
+            None => (
+                &gpu.precip_no_depth,
+                &gpu.windshield_no_depth,
+                &gpu.windshield_mesh_no_depth,
+                &gpu.dummy_depth_bind,
+            ),
+        };
         let backdrop_bg = prepare_backdrop_bg(
             &mut render_context.command_encoder,
             render_target,

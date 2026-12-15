@@ -35,6 +35,7 @@ pub(super) fn frame_input<'a>(
     MapFrameInput {
         surface_size,
         retain_scenery: false,
+        reset_scenery_history: false,
         scenery_pixels: u64::MAX,
         timestamp: flight.now(),
         profile: flight.profile(),
@@ -45,6 +46,7 @@ pub(super) fn frame_input<'a>(
         estimated_vehicle: flight.onboard_sensors().estimated_vehicle,
         steered: flight.chain_steered(),
         sensor_exposures,
+        extra_camera_slots: &[],
         articulation: flight.display_articulation(),
         otw_camera: *camera,
         sky,

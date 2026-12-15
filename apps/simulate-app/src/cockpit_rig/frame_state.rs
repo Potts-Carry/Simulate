@@ -78,6 +78,9 @@ impl CockpitRig {
 
         let body = flight.world().body();
         let earth = body == BodyEllipsoid::WGS84;
+        if !earth || queue.is_none() || self.maps.is_none() {
+            self.presentation.invalidate_window();
+        }
         let viewport_mode = self.supervisor.viewport_mode();
         let (map_sphere_active, svs_underlay_active, terrain_patch, earth_runway) = if earth {
             self.step_earth_maps(flight, camera, sky, sensor_exposures, queue.is_some())
@@ -202,17 +205,20 @@ impl CockpitRig {
                 runway.as_ref(),
             );
             if render {
-                let exposure =
+                let (exposure, interval) =
                     self.presentation
-                        .schedule(&mut input, flight.discontinuity(), preview_idle);
+                        .schedule(&mut input, flight, preview_idle, maps);
                 input.sensor_exposures = exposure.as_slice();
-                maps.render_earth_frame(&input, runway.as_ref())?;
+                let frame = maps.render_earth_frame(&input, runway.as_ref())?;
+                self.presentation.submitted(interval, frame);
             }
             Ok(runway)
         })();
         let runway = match step {
             Ok(runway) => runway,
             Err(error) => {
+                self.presentation.invalidate_window();
+                maps.invalidate_window_history();
                 warn!(%error, "MapLibre frame failed; falling back for this frame");
                 return (false, false, None, None);
             }

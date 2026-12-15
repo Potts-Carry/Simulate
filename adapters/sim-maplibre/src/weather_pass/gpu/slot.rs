@@ -2,7 +2,7 @@
 
 use std::num::NonZeroU64;
 
-use super::pipelines::{bind_backdrop_and_rain, bind_texture, create_rain_map_texture};
+use super::pipelines::{bind_texture, bind_texture_pair, create_rain_map_texture};
 use super::{CachedBackdrop, CachedDepthBind, SlotWeatherGpu, WorldDepthMode};
 use crate::weather_pass::{
     rain_sim::WindshieldRainSim, runway_lights::GpuRunwayLight, uniform::WEATHER_UNIFORM_BYTES,
@@ -22,26 +22,17 @@ pub(super) fn create_light_instance_buffer(device: &wgpu::Device, capacity: usiz
     })
 }
 
-pub(super) fn refresh_depth_bind(
+/// Bind the attachment actually owned by this view and sample count.
+pub(super) fn create_depth_bind(
     device: &wgpu::Device,
-    slot_gpu: &mut SlotWeatherGpu,
     dtex: &wgpu::Texture,
     single_layout: &wgpu::BindGroupLayout,
     msaa_layout: &wgpu::BindGroupLayout,
-) {
+) -> Option<CachedDepthBind> {
     if !dtex.usage().contains(wgpu::TextureUsages::TEXTURE_BINDING) {
-        slot_gpu.depth_bind = None;
-        return;
+        return None;
     }
-    let ext = dtex.size();
     let samples = dtex.sample_count();
-    let ptr = (dtex as *const wgpu::Texture) as usize;
-    let unchanged = slot_gpu.depth_bind.as_ref().is_some_and(|c| {
-        c.size == [ext.width, ext.height] && c.samples == samples && c.texture_id == ptr
-    });
-    if unchanged {
-        return;
-    }
     let mode = if samples > 1 {
         WorldDepthMode::MultiSample
     } else {
@@ -57,13 +48,11 @@ pub(super) fn refresh_depth_bind(
         ..Default::default()
     });
     let bind_group = bind_texture(device, "weather depth bind", layout, &view);
-    slot_gpu.depth_bind = Some(CachedDepthBind {
+    Some(CachedDepthBind {
         mode,
-        size: [ext.width, ext.height],
-        samples,
-        texture_id: ptr,
+        texture: dtex.clone(),
         bind_group,
-    });
+    })
 }
 
 pub(super) fn refresh_backdrop(
@@ -96,7 +85,7 @@ pub(super) fn refresh_backdrop(
         view_formats: &[],
     });
     let view = texture.create_view(&Default::default());
-    let bind_group = bind_backdrop_and_rain(
+    let bind_group = bind_texture_pair(
         device,
         "weather backdrop bind",
         layout,
@@ -144,6 +133,7 @@ pub(super) fn create_slot_gpu(
     let light_instance_buf = create_light_instance_buffer(device, INITIAL_LIGHT_CAPACITY);
     SlotWeatherGpu {
         active: false,
+        needs_cabin_depth: false,
         runway_light_count: 0,
         light_instance_capacity: INITIAL_LIGHT_CAPACITY,
         light_instance_buf,
@@ -155,6 +145,7 @@ pub(super) fn create_slot_gpu(
         rain_map_tex,
         rain_map_view,
         depth_bind: None,
+        light_layer: None,
         backdrop: None,
     }
 }

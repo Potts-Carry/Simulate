@@ -4,7 +4,7 @@ use std::num::NonZeroU64;
 
 use super::super::super::rain_sim::{RAIN_H, RAIN_W};
 use super::super::super::uniform::WEATHER_UNIFORM_BYTES;
-use super::{bind_backdrop_and_rain, bind_texture};
+use super::{bind_texture, bind_texture_pair};
 
 pub(crate) fn create_common_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -199,7 +199,7 @@ pub(crate) fn create_dummy_binds(
     let dummy_backdrop_view = dummy_backdrop.create_view(&Default::default());
     let dummy_rain = create_dummy_backdrop(device, wgpu::TextureFormat::Rgba8Unorm);
     let dummy_rain_view = dummy_rain.create_view(&Default::default());
-    let dummy_backdrop_bind = bind_backdrop_and_rain(
+    let dummy_backdrop_bind = bind_texture_pair(
         device,
         "dummy backdrop",
         backdrop_layout,

@@ -513,8 +513,59 @@ public struct PilotHeadPose: Equatable, Sendable {
     }
 }
 
+/// Ownship operational flight phase classified in Rust (`flightdeck-link::traffic::phase`).
+public enum OwnshipFlightPhase: UInt8, Equatable, Sendable {
+    case noOwnshipFix = 0
+    case onGround = 1
+    case takeoffClimb = 2
+    case enroute = 3
+    case terminalApproach = 4
+    case shortFinal = 5
+
+    public var badgeText: String {
+        switch self {
+        case .noOwnshipFix: "NO FIX"
+        case .onGround: "GND"
+        case .takeoffClimb: "CLIMB"
+        case .enroute: "ENRT"
+        case .terminalApproach: "APCH"
+        case .shortFinal: "FINAL"
+        }
+    }
+}
+
+/// Tactical display priority tier computed in Rust for each traffic contact.
+public enum TrafficDisplayTier: UInt8, Comparable, Equatable, Sendable {
+    case collisionThreat = 0
+    case runwayOccupancyCandidate = 1
+    case proximateAirborne = 2
+    case relevantBand = 3
+    case backgroundTraffic = 4
+
+    public static func < (lhs: Self, rhs: Self) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
+}
+
+/// User-selectable traffic clutter policy (`Smart` is default).
+public enum TrafficFilterMode: UInt8, CaseIterable, Identifiable, Equatable, Sendable {
+    case smart = 0
+    case verticalBand = 1
+    case all = 2
+
+    public var id: UInt8 { rawValue }
+
+    public var label: String {
+        switch self {
+        case .smart: "Smart"
+        case .verticalBand: "±3500'"
+        case .all: "All"
+        }
+    }
+}
+
 /// Fused 2D & 3D `world-surveillance` ADS-B / TIS-B / MLAT traffic target with WGS-84 coordinates,
-/// ENU kinematics, multi-source provenance bitmask, ownship-shadow flag, and CPA threat metrics.
+/// ENU kinematics, multi-source provenance bitmask, ownship-shadow flag, phase tiering, and CPA threat metrics.
 public struct TrafficTarget: Equatable, Identifiable, Sendable {
     public static let sourceMaskGdl90: UInt8 = 1 << 0
     public static let sourceMaskPanel: UInt8 = 1 << 1
@@ -544,6 +595,9 @@ public struct TrafficTarget: Equatable, Identifiable, Sendable {
     public let ownshipShadow: Bool
     public let timeToCpaS: Float
     public let cpaHorizontalM: Float
+    public let displayTier: TrafficDisplayTier
+    public let visibleInFilter: Bool
+    public let altitudeTag: String
 
     /// Whether `>= 2` independent live surveillance links corroborate this target.
     public var isMultiSourceCorroborated: Bool {
@@ -592,6 +646,84 @@ public struct PanelWaypointSummary: Equatable, Sendable {
     }
 }
 
+/// Summary of active `Airmass` weather products held in Rust `WeatherStore`.
+public struct AirmassSummaryModel: Equatable, Sendable {
+    public var productCount: Int = 0
+    public var stationReportCount: Int = 0
+    public var advisoryCount: Int = 0
+    public var lastUpdatedUtcS: Int64 = 0
+    public var primarySource: String = "Planned"
+
+    public init(
+        productCount: Int = 0,
+        stationReportCount: Int = 0,
+        advisoryCount: Int = 0,
+        lastUpdatedUtcS: Int64 = 0,
+        primarySource: String = "Planned"
+    ) {
+        self.productCount = productCount
+        self.stationReportCount = stationReportCount
+        self.advisoryCount = advisoryCount
+        self.lastUpdatedUtcS = lastUpdatedUtcS
+        self.primarySource = primarySource
+    }
+}
+
+/// Persistent first-class `Flight` record (`1 Flight ↔ 1 Briefing`).
+public struct FlightRecordModel: Codable, Equatable, Identifiable, Sendable {
+    public var id: String
+    public var departure: String?
+    public var destination: String?
+    public var routeString: String
+    public var etdUtcS: Int64?
+    public var cruiseAltitudeFt: Int?
+    public var aircraftId: String?
+    public var briefingId: String?
+    public var status: String
+    public var logbookRef: String?
+    public var updatedUtcS: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case departure
+        case destination
+        case routeString = "route_string"
+        case etdUtcS = "etd_utc_s"
+        case cruiseAltitudeFt = "cruise_altitude_ft"
+        case aircraftId = "aircraft_id"
+        case briefingId = "briefing_id"
+        case status
+        case logbookRef = "logbook_ref"
+        case updatedUtcS = "updated_utc_s"
+    }
+
+    public init(
+        id: String = UUID().uuidString.lowercased(),
+        departure: String? = nil,
+        destination: String? = nil,
+        routeString: String = "",
+        etdUtcS: Int64? = nil,
+        cruiseAltitudeFt: Int? = nil,
+        aircraftId: String? = nil,
+        briefingId: String? = nil,
+        status: String = "planned",
+        logbookRef: String? = nil,
+        updatedUtcS: Int64 = Int64(Date().timeIntervalSince1970)
+    ) {
+        self.id = id
+        self.departure = departure
+        self.destination = destination
+        self.routeString = routeString
+        self.etdUtcS = etdUtcS
+        self.cruiseAltitudeFt = cruiseAltitudeFt
+        self.aircraftId = aircraftId
+        self.briefingId = briefingId
+        self.status = status
+        self.logbookRef = logbookRef
+        self.updatedUtcS = updatedUtcS
+    }
+}
+
 /// Live multi-source `world-surveillance` statistics, ownship ADS-B identity/omission state,
 /// and Garmin panel CXP handshake + `FPN` flight-plan status.
 public struct PanelAndSurveillanceStatus: Equatable, Sendable {
@@ -600,6 +732,8 @@ public struct PanelAndSurveillanceStatus: Equatable, Sendable {
     public var ownshipCallsign: String = ""
     public var ownshipSource: String = "None"
     public var totalTracks: Int = 0
+    public var visibleTracks: Int = 0
+    public var ownshipPhase: String = "NO FIX"
     public var panelTracks: Int = 0
     public var hardwareAdsbTracks: Int = 0
     public var internetAdsbTracks: Int = 0
@@ -641,6 +775,7 @@ public struct PanelAndSurveillanceStatus: Equatable, Sendable {
     public var mountCaged: Bool = false
     public var imuActive: Bool = false
     public var allowDeviceGnssFallback: Bool = true
+    public var airmassSummary: AirmassSummaryModel = AirmassSummaryModel()
 
     public init() {}
 
@@ -703,7 +838,7 @@ public struct InstrumentSceneSet: Equatable, Sendable {
     }
 }
 
-/// Complete decoded Synthetic Vision System frame snapshot (`FDKF` v1).
+/// Complete decoded Synthetic Vision System frame snapshot (`FDKF` v1..v4).
 public struct FlightDeckFrame: Equatable, Sendable {
     public let generation: UInt32
     public let sourceMode: TelemetrySourceMode
@@ -714,6 +849,7 @@ public struct FlightDeckFrame: Equatable, Sendable {
     public let airspaceAlertMessage: String
     public let airspaces: [AirspaceVolumeMesh]
     public let traffic: [TrafficTarget]
+    public let ownshipPhase: OwnshipFlightPhase
     public let instruments: InstrumentSceneSet
 }
 
@@ -753,5 +889,103 @@ public struct InstrumentGlyphAtlas: GlyphAtlas, Sendable {
 
     public func rows(for scalar: UInt32) -> [UInt8]? {
         table[scalar]
+    }
+}
+
+/// Where the SVS camera is placed, so the pilot can tell a real ownship view from a fallback one.
+public struct SvsViewpoint: Equatable, Sendable {
+    public enum Source: Equatable, Sendable {
+        /// Ownship position with a valid GNSS fix.
+        case gnss
+        /// Last reported ownship position while GNSS is not valid.
+        case staleOwnship
+        /// No ownship position, but a flight plan: the camera sits over the departure airport,
+        /// facing the first leg.
+        case departure(ident: String)
+        /// No ownship position and no flight plan: the camera sits at the 2D map center.
+        case mapCenter
+    }
+
+    public let latitudeDeg: Double
+    public let longitudeDeg: Double
+    public let headingDeg: Double
+    public let source: Source
+
+    public init(latitudeDeg: Double, longitudeDeg: Double, headingDeg: Double, source: Source) {
+        self.latitudeDeg = latitudeDeg
+        self.longitudeDeg = longitudeDeg
+        self.headingDeg = headingDeg
+        self.source = source
+    }
+
+    /// Rounded to what the label shows (0.01° position, 1° heading), so per-frame jitter
+    /// does not republish observable state.
+    public var displayRounded: SvsViewpoint {
+        SvsViewpoint(
+            latitudeDeg: (latitudeDeg * 100).rounded() / 100,
+            longitudeDeg: (longitudeDeg * 100).rounded() / 100,
+            headingDeg: headingDeg.rounded(),
+            source: source
+        )
+    }
+
+    /// `40.69N 74.17W`.
+    public var coordinateText: String {
+        let lat = String(format: "%.2f%@", abs(latitudeDeg), latitudeDeg >= 0 ? "N" : "S")
+        let lon = String(format: "%.2f%@", abs(longitudeDeg), longitudeDeg >= 0 ? "E" : "W")
+        return "\(lat) \(lon)"
+    }
+
+    /// Short label for the SVS chip, empty for a normal GNSS view.
+    public var fallbackLabel: String? {
+        let hdg = String(format: "%03d°", Int(headingDeg.rounded()) % 360)
+        switch source {
+        case .gnss:
+            return nil
+        case .staleOwnship:
+            return "View: last position \(coordinateText) \(hdg) · no GNSS"
+        case .departure(let ident):
+            return "View: departure \(ident) \(hdg) · no GNSS"
+        case .mapCenter:
+            return "View: map center \(coordinateText) \(hdg) · no GNSS"
+        }
+    }
+}
+
+/// Where the SVS camera stands when there is no ownship position: over the departure airport,
+/// facing the first leg of the flight plan, which is what a pilot would see before take-off.
+public enum SvsDepartureViewpoint {
+    /// Legs shorter than this (a runway threshold next to its airport) do not define a course.
+    static let minLegMeters = 900.0
+
+    /// `nil` without a flight plan of at least two separated points.
+    public static func make(waypoints: [FlightPlanWaypoint]) -> (latitudeDeg: Double, longitudeDeg: Double, courseDeg: Double, ident: String)? {
+        guard let dep = waypoints.first else { return nil }
+        for next in waypoints.dropFirst()
+        where distanceMeters(dep.latitudeDeg, dep.longitudeDeg, next.latitudeDeg, next.longitudeDeg) >= minLegMeters {
+            return (
+                dep.latitudeDeg,
+                dep.longitudeDeg,
+                initialCourseDeg(dep.latitudeDeg, dep.longitudeDeg, next.latitudeDeg, next.longitudeDeg),
+                dep.ident
+            )
+        }
+        return nil
+    }
+
+    /// Great-circle initial true course, 0..<360.
+    static func initialCourseDeg(_ lat1: Double, _ lon1: Double, _ lat2: Double, _ lon2: Double) -> Double {
+        let p1 = lat1 * .pi / 180, p2 = lat2 * .pi / 180, dl = (lon2 - lon1) * .pi / 180
+        let y = sin(dl) * cos(p2)
+        let x = cos(p1) * sin(p2) - sin(p1) * cos(p2) * cos(dl)
+        let deg = atan2(y, x) * 180 / .pi
+        return (deg + 360).truncatingRemainder(dividingBy: 360)
+    }
+
+    static func distanceMeters(_ lat1: Double, _ lon1: Double, _ lat2: Double, _ lon2: Double) -> Double {
+        let p1 = lat1 * .pi / 180, p2 = lat2 * .pi / 180
+        let dp = p2 - p1, dl = (lon2 - lon1) * .pi / 180
+        let a = sin(dp / 2) * sin(dp / 2) + cos(p1) * cos(p2) * sin(dl / 2) * sin(dl / 2)
+        return 2 * 6_371_000 * asin(min(1, sqrt(a)))
     }
 }

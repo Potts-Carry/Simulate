@@ -1,5 +1,6 @@
 pub(crate) mod gpu;
 mod planetary;
+pub(crate) mod shader_math;
 
 /// Validate the exact concatenated shader even on hosts with no graphics adapter.
 pub(crate) fn validate_shader(

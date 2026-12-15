@@ -148,6 +148,10 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
     }
 
     public func currentAuthState() -> BriefingAuthState {
+        // Same order as `makeAuthorizer`: a passkey sign-in wins over everything else.
+        if let session = oidcSession, session.isSignedIn, let settings = oidcSettings() {
+            return .cloudSession(provider: "Passkey", subject: settings.issuer.host ?? settings.issuer.absoluteString)
+        }
         if useKeychain, let info = DeviceCredentialManager().status() {
             return .deviceCredential(expiresAt: info.expiresAt)
         }
@@ -165,7 +169,41 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
         loadBearerToken()
     }
 
+    /// OIDC sign-in settings from the app bundle (`FlightDeckOidcIssuer`, `FlightDeckOidcClientId`),
+    /// nil when the build has no identity service configured.
+    public func oidcSettings() -> OidcSettings? {
+        guard let issuer = Self.nonEmptyPlistString("FlightDeckOidcIssuer", in: bundle).flatMap(URL.init(string:)),
+              let clientId = Self.nonEmptyPlistString("FlightDeckOidcClientId", in: bundle) else { return nil }
+        return OidcSettings(issuer: issuer, clientId: clientId, redirectUri: URL(string: "flightdeck://oauth/callback")!)
+    }
+
+    /// Whether per-device aerocred credentials may be used (`FLIGHTDECK_DEVICE_CREDENTIALS`).
+    /// Off only when passkey sign-in is configured: then the passkey is the only way in.
+    public var deviceCredentialsEnabled: Bool {
+        guard oidcSettings() != nil else { return true }
+        let raw = Self.nonEmptyPlistString("FlightDeckDeviceCredentials", in: bundle)?.uppercased()
+        return raw.map { ["YES", "1", "TRUE"].contains($0) } ?? true
+    }
+
+    /// Passkey sign-in is configured and the user has not signed in (Brief should sign in first).
+    public var needsSignIn: Bool {
+        guard let session = oidcSession else { return false }
+        return !session.isSignedIn && !deviceCredentialsEnabled
+    }
+
+    /// The app's one OIDC session (refresh token in the Keychain), nil without OIDC settings.
+    public var oidcSession: OidcSession? {
+        guard useKeychain, let settings = oidcSettings() else { return nil }
+        return OidcSessionRegistry.shared.session(for: settings)
+    }
+
     public func makeAuthorizer(for settings: BriefingRelaySettings) throws -> any RelayAuthorizationProvider {
+        // Signed in with the identity service: OIDC (design-auth-rauthy §6). Otherwise the
+        // aerocred device credential, which stays until every device has moved over.
+        if let session = oidcSession, session.isSignedIn {
+            return OidcRelayAuthorizer(session: session)
+        }
+        guard deviceCredentialsEnabled else { throw BriefingClientError.signInRequired }
         let stub = loadBearerToken().trimmingCharacters(in: .whitespacesAndNewlines)
         let hasCredential = useKeychain && CredentialStore().load() != nil
         if !hasCredential, !stub.isEmpty {
@@ -242,6 +280,8 @@ public struct PersistedRouteSnapshot: Codable, Equatable, Sendable {
     public let destination: String
     public let intermediateIdents: [String]
     public let routeString: String
+    /// Planned route length; nil in snapshots saved before it was recorded.
+    public let distanceNm: Double?
     public let updatedAt: Date
 
     public init(
@@ -249,12 +289,14 @@ public struct PersistedRouteSnapshot: Codable, Equatable, Sendable {
         destination: String,
         intermediateIdents: [String],
         routeString: String,
+        distanceNm: Double? = nil,
         updatedAt: Date = Date()
     ) {
         self.departure = departure
         self.destination = destination
         self.intermediateIdents = intermediateIdents
         self.routeString = routeString
+        self.distanceNm = distanceNm
         self.updatedAt = updatedAt
     }
 
@@ -356,13 +398,41 @@ public enum BriefingHazardCategory: String, Codable, CaseIterable, Identifiable,
 }
 
 /// High-level filter chips shown in the EFB Attention tab and map overlay.
-public enum BriefingFilterGroup: String, CaseIterable, Identifiable, Sendable {
+public enum BriefingFilterGroup: String, Codable, CaseIterable, Identifiable, Sendable {
     case tfr = "TFR"
     case notam = "NOTAM"
     case weather = "WX"
     case metar = "METAR"
 
     public var id: String { rawValue }
+}
+
+/// Briefing panel filter chips (design-briefing-map §5.3). Every item belongs to exactly one,
+/// and the same selection filters the panel and the map.
+public enum BriefingItemFilter: String, Codable, CaseIterable, Identifiable, Sendable {
+    case closed = "Closed"
+    case tfr = "TFR"
+    case areas = "Areas"
+    case airport = "Airport"
+    case obstacles = "Obstacles"
+    case weather = "Weather"
+
+    public var id: String { rawValue }
+
+    public static func of(_ item: BriefingAttentionItem) -> BriefingItemFilter {
+        switch item.category {
+        case .closedUnsafeNotam: return .closed
+        case .tfr: return .tfr
+        case .weatherAdvisory, .metar, .taf, .pirep: return .weather
+        case .notam, .unclassified:
+            if item.notamKeyword == "OBST" { return .obstacles }
+            if item.notamKeyword == "AIRSPACE" || item.sections.contains("uoa")
+                || item.geometry?.closedPolygonRingLonLat() != nil {
+                return .areas
+            }
+            return .airport
+        }
+    }
 }
 
 /// Operational severity of an extracted briefing attention item.
@@ -434,6 +504,84 @@ public enum BriefingGeometry: Codable, Equatable, Sendable {
     }
 }
 
+/// Vertical extent of a briefing item, in feet. Either bound may be open (nil).
+public struct BriefingAltitudeRange: Codable, Equatable, Sendable {
+    public enum Datum: String, Codable, Sendable {
+        case agl, msl
+    }
+
+    /// Lower bound; 0 means the surface.
+    public let lowerFt: Int?
+    public let upperFt: Int?
+    public let datum: Datum
+    /// When the lower bound is itself a range (a G-AIRMET icing base "FRZLVL 050-090"), its top.
+    public let lowerUpperFt: Int?
+
+    public init(lowerFt: Int?, upperFt: Int?, datum: Datum, lowerUpperFt: Int? = nil) {
+        self.lowerFt = lowerFt
+        self.upperFt = upperFt
+        self.datum = datum
+        self.lowerUpperFt = lowerUpperFt
+    }
+
+    /// `SFC–200 ft AGL`, `5,000–9,000 ft–FL190`, `FL300–FL420`.
+    public var label: String {
+        func ft(_ v: Int) -> String {
+            if v == 0 { return "SFC" }
+            if datum == .msl, v >= 18_000 { return String(format: "FL%03d", v / 100) }
+            return v.formatted(.number.grouping(.automatic)) + " ft"
+        }
+        var lower = lowerFt.map(ft) ?? "?"
+        if let lowerUpperFt, let lowerFt, lowerUpperFt > lowerFt {
+            lower = "\(lower)…\(ft(lowerUpperFt))"
+        }
+        let upper = upperFt.map(ft) ?? "?"
+        return "\(lower)–\(upper)" + (datum == .agl ? " AGL" : "")
+    }
+}
+
+/// When and where the planned flight meets an area item (`ngbSummarizationInformation.passingInformation`).
+public struct BriefingPassing: Codable, Equatable, Sendable {
+    public let earliest: Date
+    public let latest: Date
+    public let earliestLatitudeDeg: Double?
+    public let earliestLongitudeDeg: Double?
+    public let latestLatitudeDeg: Double?
+    public let latestLongitudeDeg: Double?
+    /// Leidos' sentence, e.g. "UOA active while flight estimated to traverse area (0850Z to 0855Z)."
+    public let summary: String?
+
+    public init(
+        earliest: Date, latest: Date,
+        earliestLatitudeDeg: Double? = nil, earliestLongitudeDeg: Double? = nil,
+        latestLatitudeDeg: Double? = nil, latestLongitudeDeg: Double? = nil,
+        summary: String? = nil
+    ) {
+        self.earliest = earliest
+        self.latest = latest
+        self.earliestLatitudeDeg = earliestLatitudeDeg
+        self.earliestLongitudeDeg = earliestLongitudeDeg
+        self.latestLatitudeDeg = latestLatitudeDeg
+        self.latestLongitudeDeg = latestLongitudeDeg
+        self.summary = summary
+    }
+}
+
+/// When a briefing item is in force; either end may be open.
+public struct BriefingEffectiveTime: Codable, Equatable, Sendable {
+    public let start: Date?
+    public let end: Date?
+
+    public init(start: Date?, end: Date?) {
+        self.start = start
+        self.end = end
+    }
+
+    public func isActive(at date: Date) -> Bool {
+        (start.map { $0 <= date } ?? true) && (end.map { date < $0 } ?? true)
+    }
+}
+
 /// Single parsed TFR, NOTAM, METAR/TAF, PIREP, or weather advisory surfaced in the EFB Attention panel & map.
 public struct BriefingAttentionItem: Codable, Equatable, Identifiable, Sendable {
     public let id: String
@@ -453,6 +601,12 @@ public struct BriefingAttentionItem: Codable, Equatable, Identifiable, Sendable 
     public let notamKeyword: String?
     /// Every NGB section this item was listed in (`ddntm`, `ntmdep`, …).
     public let sections: [String]
+    /// Vertical extent in feet (design-briefing-map §7.1); `altitudeLabel` is generated from it.
+    public let altitude: BriefingAltitudeRange?
+    /// When and where the planned flight meets this item (area items only, from Leidos).
+    public let passing: BriefingPassing?
+    /// When the item is in force.
+    public let effective: BriefingEffectiveTime?
 
     public init(
         id: String,
@@ -469,7 +623,10 @@ public struct BriefingAttentionItem: Codable, Equatable, Identifiable, Sendable 
         geometry: BriefingGeometry? = nil,
         altitudeLabel: String? = nil,
         notamKeyword: String? = nil,
-        sections: [String] = []
+        sections: [String] = [],
+        altitude: BriefingAltitudeRange? = nil,
+        passing: BriefingPassing? = nil,
+        effective: BriefingEffectiveTime? = nil
     ) {
         self.id = id
         self.category = category
@@ -486,6 +643,34 @@ public struct BriefingAttentionItem: Codable, Equatable, Identifiable, Sendable 
         self.altitudeLabel = altitudeLabel
         self.notamKeyword = notamKeyword
         self.sections = sections
+        self.altitude = altitude
+        self.passing = passing
+        self.effective = effective
+    }
+
+    /// The same item with `uoa` data merged in: geometry, altitude, passing and effective time
+    /// come from the `uoa` entry; id, text, keyword and severity stay with the NOTAM.
+    func mergingUoa(_ uoa: BriefingAttentionItem) -> BriefingAttentionItem {
+        BriefingAttentionItem(
+            id: id,
+            category: category,
+            severity: min(severity, uoa.severity),
+            code: code,
+            title: title,
+            summary: summary,
+            encodedText: encodedText,
+            plainText: plainText,
+            flightCategory: flightCategory,
+            latitudeDeg: uoa.latitudeDeg ?? latitudeDeg,
+            longitudeDeg: uoa.longitudeDeg ?? longitudeDeg,
+            geometry: uoa.geometry ?? geometry,
+            altitudeLabel: uoa.altitudeLabel ?? altitudeLabel,
+            notamKeyword: notamKeyword,
+            sections: sections.contains("uoa") ? sections : sections + ["uoa"],
+            altitude: uoa.altitude ?? altitude,
+            passing: uoa.passing ?? passing,
+            effective: effective ?? uoa.effective
+        )
     }
 
     public var hasLocation: Bool {
@@ -494,7 +679,7 @@ public struct BriefingAttentionItem: Codable, Equatable, Identifiable, Sendable 
 }
 
 /// What the parser needs to know about the flight to grade NOTAMs (design-briefing-map §5.7).
-public struct NgbParseContext: Equatable, Sendable {
+public struct NgbParseContext: Codable, Equatable, Sendable {
     /// Departure, destination and filed alternates (ICAO or FAA ids).
     public var keyAirports: [String]
     /// IFR flights grade NAVAID NOTAMs as caution; nil is treated as IFR (the stricter choice).
@@ -676,10 +861,40 @@ public struct LeidosBriefingBundle: Equatable, Identifiable, Sendable {
         self.digest = digest
         self.upstreamLatencyMs = upstreamLatencyMs
     }
+
+    /// The same briefing (same `id`) with the official PDF attached once it arrives.
+    public func withPdfData(_ pdfData: Data) -> LeidosBriefingBundle {
+        LeidosBriefingBundle(
+            id: id,
+            fetchedAt: fetchedAt,
+            kind: kind,
+            aircraftTailNumber: aircraftTailNumber,
+            aircraftType: aircraftType,
+            flightRules: flightRules,
+            departureInstantUtc: departureInstantUtc,
+            briefingIdentifier: briefingIdentifier,
+            pdfData: pdfData,
+            simpleText: simpleText,
+            attentionItems: attentionItems,
+            digest: digest,
+            upstreamLatencyMs: upstreamLatencyMs
+        )
+    }
 }
 
 /// Draft briefing parameters derived from the current EFB flight plan and active aircraft profile.
 public struct CurrentRouteBriefingDraft: Equatable, Sendable {
+    /// ISO 8601 duration (`PT1H25M`) for `distanceNm` at `speedKt`; at least 15 minutes, and a
+    /// 5 NM minimum distance. Leidos uses it to place each item along the route in time.
+    public static func flightDurationIso(distanceNm: Double, speedKt: Int) -> String {
+        let speed = max(speedKt, 45)
+        let totalMinutes = max(Int((max(distanceNm, 5.0) / Double(speed) * 60.0).rounded()), 15)
+        let hours = min(totalMinutes / 60, 99)
+        let mins = totalMinutes % 60
+        if hours > 0 && mins > 0 { return "PT\(hours)H\(mins)M" }
+        return hours > 0 ? "PT\(hours)H" : "PT\(mins)M"
+    }
+
     public let departure: String
     public let destination: String
     public let routeString: String

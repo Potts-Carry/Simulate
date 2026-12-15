@@ -2,6 +2,10 @@
 
 /// aerocred holder entry points: inspect a credential, prepare and finish a presentation.
 pub mod aerocred;
+/// Leidos NGB briefing parsing, anchoring, guided tour planning/validation, tool execution, and GeoJSON.
+pub mod briefing;
+/// Canonical layer config, Airmass weather, FlightStore, and map viewport C-ABI entry points.
+pub mod layers_airmass;
 /// Cycle-gated aeronautical navdata, picking, search, and vector sprite C-ABI entry points.
 pub mod navdata;
 /// Multi-source surveillance, ownship ADS-B omission, and Garmin panel CXP/FPL C-ABI entry points.
@@ -19,6 +23,16 @@ use flightdeck_core::{
     verified_glyph_pack,
 };
 
+pub use layers_airmass::{
+    flightdeck_aero_symbol_layers_for_preset_json, flightdeck_airmass_advisories_geojson,
+    flightdeck_airmass_geojson, flightdeck_airmass_ingest_awc_json,
+    flightdeck_airmass_ingest_leidos_json, flightdeck_airmass_stations_geojson,
+    flightdeck_airmass_summary_json, flightdeck_flight_bind_briefing,
+    flightdeck_flight_upsert_json, flightdeck_flights_json, flightdeck_flights_restore_json,
+    flightdeck_get_layers_json, flightdeck_metar_flight_category, flightdeck_profile_slice_json,
+    flightdeck_resolve_style_config_json, flightdeck_session_ingest_gdl90_at,
+    flightdeck_set_layers_json, flightdeck_set_map_viewport,
+};
 pub use navdata::{
     FlightDeckMapSymbologyScale, FlightDeckSpriteImage, flightdeck_aero_style_layers_json,
     flightdeck_compute_map_symbology_scale, flightdeck_render_aero_sprite_rgba,
@@ -44,6 +58,12 @@ pub use planet::{
 pub use aerocred::{
     flightdeck_aerocred_finish_presentation, flightdeck_aerocred_inspect_credential,
     flightdeck_aerocred_prepare_presentation,
+};
+pub use briefing::{
+    flightdeck_briefing_airport_badges_json, flightdeck_briefing_build_geojson_json,
+    flightdeck_briefing_execute_tool_json, flightdeck_briefing_fallback_qa_json,
+    flightdeck_briefing_parse_ngb_json, flightdeck_briefing_plan_tour_bundle_json,
+    flightdeck_briefing_validate_tour_json,
 };
 pub use sensors::{
     flightdeck_session_cage_attitude_zero, flightdeck_session_ingest_device_gnss,

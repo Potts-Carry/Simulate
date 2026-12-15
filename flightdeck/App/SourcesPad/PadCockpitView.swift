@@ -35,6 +35,12 @@ struct PadCockpitView: View {
     @State private var legInsertSelection: LegInsertSelection?
     @State private var pinnedLegDropPreview: PadRubberBandPreview?
     @State private var inspectedHotspot: (icao: String, label: String, csText: String)?
+    @State private var isBriefingPanelOpen = false
+    @State private var briefingFocusGroupId: String?
+    @State private var briefingClock = Date()
+    @State private var mapFlyRequest: MapFlyRequest?
+    @State private var briefingPdfRequest: BriefingPdfRequest?
+    @State private var isBriefingAssistantOpen = false
 
     /// Conformal HUD is strictly a 1st-person cockpit (`SVS -> FPV`) boresight instrument;
     /// exiting `SVS` or switching to `Chase` never leaves HUD symbology over the map.
@@ -237,7 +243,16 @@ struct PadCockpitView: View {
                                 layersSubmenu = nil
                                 inspectedHotspot = (icao, label, csText)
                             }
-                        }
+                        },
+                        onTapBriefingAirport: { airport in
+                            openBriefingPanel(airport: airport)
+                            // Select the badge's worst item: highlights it and animates the view
+                            // there (SVS: turns the look; map: flies on the ground).
+                            if let item = briefingBadgeItem(airport: airport) {
+                                selectBriefingItem(item)
+                            }
+                        },
+                        flyRequest: mapFlyRequest
                     )
 
                     if primaryMode == .map, let holdSel = mapHoldSelection {
@@ -319,7 +334,14 @@ struct PadCockpitView: View {
                 if primaryMode == .map, let pinned = controller.pinnedMapPlate {
                     compactMapPlateChip(pinned)
                 } else if primaryMode == .svs {
-                    compactSvsSensorChip
+                    // The viewpoint chip goes under the sensor chip: next to it, the centered
+                    // data-pack banner covers it.
+                    VStack(alignment: .leading, spacing: 6) {
+                        compactSvsSensorChip
+                        if let label = controller.svsViewpoint?.fallbackLabel {
+                            svsViewpointChip(label)
+                        }
+                    }
                 }
 
                 if primaryMode == .map,
@@ -328,15 +350,19 @@ struct PadCockpitView: View {
                     Button {
                         withAnimation(.easeOut(duration: 0.18)) {
                             isProfileExpanded.toggle()
+                            if isProfileExpanded {
+                                controller.isBriefingTourExpanded = false
+                                controller.isBriefingTourAutoPlaying = false
+                            }
                         }
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "chart.xyaxis.line")
                                 .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(isProfileExpanded ? PadTheme.commanded : PadTheme.label)
+                                .foregroundStyle(isProfileExpanded ? PadTheme.accent : PadTheme.label)
                             Text("Profile")
                                 .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                .foregroundStyle(isProfileExpanded ? PadTheme.commanded : PadTheme.value)
+                                .foregroundStyle(isProfileExpanded ? PadTheme.accent : PadTheme.value)
                         }
                         .frame(height: PadMetrics.buttonSize)
                         .padding(.horizontal, 11)
@@ -350,6 +376,22 @@ struct PadCockpitView: View {
 
             // Top-center: Operational invalidation alert or transient event toast only (zero permanent plate banners).
             VStack(spacing: 6) {
+                if let summary = briefingSummary, controller.primaryBody == .earth {
+                    PadBriefingResultBar(
+                        summary: summary,
+                        isPdfLoading: controller.isFetchingBriefingPdf,
+                        pdfError: controller.briefingPdfErrorMessage,
+                        onRetryPdf: { controller.retryBriefingPdf() },
+                        onOpen: { openBriefingPanel(airport: nil) },
+                        onRebrief: {
+                            Task { @MainActor in
+                                if let bundle = await controller.requestCurrentRouteBriefing() {
+                                    showBriefingOnMap(bundle)
+                                }
+                            }
+                        }
+                    )
+                }
                 if let alert = activePackInvalidationAlert {
                     packInvalidationPill(message: alert.message, isExpired: alert.isExpired)
                 }
@@ -361,6 +403,31 @@ struct PadCockpitView: View {
                 }
             }
             .floatingControlPlacement(.top)
+
+            if isBriefingPanelOpen, let summary = briefingSummary, summary.state != .fetching {
+                PadBriefingPanel(
+                    summary: summary,
+                    filters: controller.briefingItemFilters,
+                    filterCounts: briefingFilterCounts,
+                    selectedItemId: controller.briefingSelectedItemId,
+                    onToggleFilter: { controller.toggleBriefingItemFilter($0) },
+                    onSoloFilter: { controller.soloBriefingItemFilter($0) },
+                    focusGroupId: $briefingFocusGroupId,
+                    onSelect: { item in selectBriefingItem(item) },
+                    onOpenPdf: controller.activeBriefing?.pdfData == nil ? nil : { item in
+                        briefingPdfRequest = BriefingPdfRequest(item: item)
+                    },
+                    isPdfLoading: controller.isFetchingBriefingPdf,
+                    onClose: {
+                        controller.selectBriefingItem(nil)
+                        withAnimation(.easeOut(duration: 0.18)) { isBriefingPanelOpen = false }
+                    }
+                )
+                .padding(.top, 64)
+                .padding(.bottom, 70)
+                .floatingControlPlacement(.leading)
+                .transition(.move(edge: .leading).combined(with: .opacity))
+            }
 
             // Top-trailing: `Map | SVS` switcher + context-specific controls.
             PadViewControlsCluster(
@@ -396,6 +463,61 @@ struct PadCockpitView: View {
                             }
                         }
                     )
+                } else if controller.isBriefingTourExpanded,
+                          primaryMode == .map,
+                          controller.primaryBody == .earth,
+                          controller.activeBriefingTour != nil {
+                    PadBriefingTourStrip(
+                        controller: controller,
+                        isAirborne: isOwnshipAirborne,
+                        isMapMode: primaryMode == .map,
+                        onFocusStop: { stop in
+                            flyToBriefingTourStop(stop)
+                        },
+                        onOpenAssistant: {
+                            controller.isBriefingTourAutoPlaying = false
+                            isBriefingAssistantOpen = true
+                        },
+                        onOpenRawPanel: {
+                            controller.isBriefingTourAutoPlaying = false
+                            openBriefingPanel(airport: nil)
+                        },
+                        onCollapse: {
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                controller.isBriefingTourExpanded = false
+                            }
+                        }
+                    )
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else if let tour = controller.activeBriefingTour,
+                          !tour.stops.isEmpty,
+                          primaryMode == .map,
+                          controller.primaryBody == .earth,
+                          !isProfileExpanded {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.18)) {
+                            controller.isBriefingTourExpanded = true
+                        }
+                        if let stop = controller.activeBriefingTourStop {
+                            flyToBriefingTourStop(stop)
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(PadTheme.accent)
+                            Text("Briefing Tour · \(controller.briefingTourStopIndex + 1)/\(tour.stops.count)")
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .foregroundStyle(.white)
+                            Image(systemName: "chevron.up")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .padClearGlassCapsule()
+                    }
+                    .buttonStyle(.plain)
                 }
 
                 PadBottomFplGcsBar(
@@ -457,9 +579,45 @@ struct PadCockpitView: View {
         .onChange(of: BriefingIntentCoordinator.shared.deliveryRevision) { _, _ in
             installPendingSiriBriefing()
         }
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { now in
+            briefingClock = now
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openBriefingPanel)) { _ in
+            openBriefingPanel(airport: nil)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openBriefingPdfFirstItem)) { _ in
+            let item = briefingSummary?.groups.first(where: { !$0.attention.isEmpty })?.attention.first
+            if controller.activeBriefing?.pdfData != nil { briefingPdfRequest = BriefingPdfRequest(item: item) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .selectFirstBriefingItem)) { _ in
+            let listed = briefingSummary?.groups.first(where: { !$0.attention.isEmpty })?.attention ?? []
+            // Prefer an item with a route passing, so a device check shows the passing segment too.
+            if let item = listed.first(where: { $0.passing != nil }) ?? listed.first(where: { $0.hasLocation }) {
+                selectBriefingItem(item)
+            }
+        }
         .onAppear {
             // A briefing intent can launch the app before this view exists.
             installPendingSiriBriefing()
+        }
+        .onAppear {
+            if let data = layers.toRustConfigJson(controller: controller) {
+                controller.syncLayerConfigurationJson(data)
+            }
+            controller.setBriefingOverlayVisible(layers.noticesTfrVisible)
+        }
+        .onChange(of: layers) { _, updated in
+            if let data = updated.toRustConfigJson(controller: controller) {
+                controller.syncLayerConfigurationJson(data)
+            }
+            if controller.briefingOverlayVisible != updated.noticesTfrVisible {
+                controller.setBriefingOverlayVisible(updated.noticesTfrVisible)
+            }
+        }
+        .onChange(of: controller.briefingOverlayVisible) { _, visible in
+            if layers.noticesTfrVisible != visible {
+                layers.noticesTfrVisible = visible
+            }
         }
         .onChange(of: controller.briefingErrorMessage) { _, message in
             if let message, !message.isEmpty {
@@ -470,6 +628,45 @@ struct PadCockpitView: View {
             if let msg = controller.lastAutoSyncedBanner, !msg.isEmpty {
                 showQuickBanner(msg)
             }
+        }
+        .onChange(of: controller.isBriefingTourExpanded) { _, expanded in
+            if expanded {
+                isProfileExpanded = false
+            } else {
+                controller.isBriefingTourAutoPlaying = false
+            }
+        }
+        .onChange(of: controller.briefingTourStopIndex) { _, _ in
+            guard controller.isBriefingTourExpanded,
+                  let stop = controller.activeBriefingTourStop else { return }
+            flyToBriefingTourStop(stop)
+        }
+        .onChange(of: isOwnshipAirborne) { _, airborne in
+            if airborne {
+                controller.isBriefingTourAutoPlaying = false
+                controller.isBriefingTourSpeechEnabled = false
+            }
+        }
+        .onChange(of: primaryMode) { _, mode in
+            if mode != .map {
+                controller.isBriefingTourAutoPlaying = false
+                controller.isBriefingTourSpeechEnabled = false
+            }
+        }
+        .sheet(isPresented: $isBriefingAssistantOpen) {
+            PadBriefingAssistantSheet(
+                controller: controller,
+                onFocusItemId: { itemId in
+                    if let item = controller.activeBriefing?.attentionItems.first(where: { $0.id == itemId }) {
+                        selectBriefingItem(item)
+                    } else if let stop = controller.activeBriefingTour?.stops.first(where: { $0.itemIds.contains(itemId) }) {
+                        flyToBriefingTourStop(stop)
+                    }
+                }
+            )
+            .presentationDetents([.medium, .large])
+            .pageSheetSizingIfAvailable()
+            .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $isFplSheetPresented) {
             PadFplAndGcsSheet(
@@ -527,6 +724,11 @@ struct PadCockpitView: View {
             .presentationDetents([.large])
             .pageSheetSizingIfAvailable()
             .presentationDragIndicator(.visible)
+        }
+        .fullScreenCover(item: $briefingPdfRequest) { req in
+            if let data = controller.activeBriefing?.pdfData {
+                PadBriefingPdfViewer(pdfData: data, item: req.item) { briefingPdfRequest = nil }
+            }
         }
         .fullScreenCover(item: $presentedPlateRequest) { req in
             PadProcedurePlateViewerSheet(
@@ -722,6 +924,24 @@ struct PadCockpitView: View {
         .cockpitFloatingCapsule(borderTint: (isImuOrLive ? PadTheme.active : PadTheme.separator).opacity(0.55))
     }
 
+    /// Without a GNSS fix the SVS still renders (from the last position or the map center);
+    /// this says so, so a pilot never mistakes it for the aircraft's view.
+    private func svsViewpointChip(_ label: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: "location.slash")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(PadTheme.caution)
+            Text(label)
+                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                .foregroundStyle(PadTheme.value)
+                .lineLimit(1)
+        }
+        .frame(height: PadMetrics.buttonSize)
+        .padding(.horizontal, 11)
+        .cockpitFloatingCapsule(borderTint: PadTheme.caution.opacity(0.55))
+        .accessibilityElement(children: .combine)
+    }
+
     private func mapPlatePopoverContent(_ pinned: PinnedMapPlate) -> some View {
         let pct = Int((controller.pinnedPlateOpacity * 100.0).rounded())
         let siblingPlates = controller.availablePlates(forAirport: pinned.descriptor.airportIdent)
@@ -860,8 +1080,8 @@ struct PadCockpitView: View {
         showBriefingOnMap(bundle)
     }
 
-    /// Announces a briefing that is already installed on the controller and flies to its first
-    /// located item (shared by the Brief button and Siri / Shortcuts).
+    /// Announces a briefing that is already installed on the controller and, on ground + Map mode,
+    /// smoothly 3D-flies to the first guided tour stop and opens the bottom tour strip.
     private func showBriefingOnMap(_ bundle: LeidosBriefingBundle) {
         let located = bundle.attentionItems.filter { $0.hasLocation }
         showQuickBanner("Briefing on map · \(bundle.attentionItems.count) items")
@@ -869,20 +1089,148 @@ struct PadCockpitView: View {
         // In SVS the briefing only updates the overlay; in flight the map keeps following ownship.
         guard controller.primaryBody == .earth,
               primaryMode == .map,
-              !isOwnshipAirborne,
-              let first = located.first,
+              !isOwnshipAirborne else {
+            return
+        }
+        if let firstStop = controller.activeBriefingTour?.stops.first {
+            isProfileExpanded = false
+            controller.isBriefingTourExpanded = true
+            flyToBriefingTourStop(firstStop)
+            return
+        }
+        guard let first = located.first,
               let lat = first.latitudeDeg,
               let lon = first.longitudeDeg else { return }
         followMode = .free
-        withAnimation(.easeInOut(duration: 0.35)) {
-            orbit = OrbitCameraState(
-                latitude: lat,
-                longitude: lon,
-                zoom: 8.5,
-                pitchDeg: 0.0,
-                bearingDeg: 0.0
+        mapFlyRequest = MapFlyRequest(
+            id: (mapFlyRequest?.id ?? 0) &+ 1,
+            latitude: lat,
+            longitude: lon,
+            zoom: 8.8,
+            duration: 1.0,
+            pitchDeg: 32.0,
+            bearingDeg: 0.0
+        )
+    }
+
+    /// Smoothly 3D-flies the map camera to `stop` (ground + `.map` mode) or rotates SVS gaze (`SVS`).
+    private func flyToBriefingTourStop(_ stop: BriefingTourStop) {
+        if primaryMode == .svs {
+            if let firstId = stop.itemIds.first,
+               let item = controller.activeBriefing?.attentionItems.first(where: { $0.id == firstId }) {
+                turnSvsView(toward: item)
+            }
+            return
+        }
+        guard controller.primaryBody == .earth,
+              primaryMode == .map,
+              !isOwnshipAirborne,
+              let lat = stop.focusLatitudeDeg,
+              let lon = stop.focusLongitudeDeg else {
+            return
+        }
+        followMode = .free
+        let bearing = stop.preferredBearingDeg ?? 0.0
+        let (zoom, pitch): (Double, Double) = switch stop.cameraPreset {
+        case .runwayDetail: (14.5, 55.0)
+        case .corridor3D: (11.2, 48.0)
+        case .airspaceOverview:
+            (max(min(10.8 - log2(max(stop.focusRadiusNm ?? 4.0, 1.5)), 11.2), 7.8), 28.0)
+        case .weatherWide: (7.8, 0.0)
+        }
+        mapFlyRequest = MapFlyRequest(
+            id: (mapFlyRequest?.id ?? 0) &+ 1,
+            latitude: lat,
+            longitude: lon,
+            zoom: zoom,
+            duration: 1.0,
+            pitchDeg: pitch,
+            bearingDeg: bearing
+        )
+    }
+
+    /// Result-bar / panel model for the active briefing; nil when there is nothing to show.
+    private var briefingSummary: BriefingSummary? {
+        if controller.isFetchingBriefing { return .fetching() }
+        if let bundle = controller.activeBriefing {
+            let ends: (String, String)? = if let first = controller.flightPlanWaypoints.first,
+                                             let last = controller.flightPlanWaypoints.last,
+                                             controller.flightPlanWaypoints.count >= 2 {
+                (first.ident, last.ident)
+            } else {
+                nil
+            }
+            // `briefingClock` ticks once a minute so the stale state appears without other changes.
+            return BriefingSummary(
+                bundle: bundle, now: max(briefingClock, Date()), currentRoute: ends,
+                itemFilters: controller.briefingItemFilters
             )
         }
+        if let error = controller.briefingErrorMessage { return .failed(error) }
+        return nil
+    }
+
+    /// Items per filter chip, over the whole briefing (info items included, like the panel).
+    private var briefingFilterCounts: [BriefingItemFilter: Int] {
+        var counts: [BriefingItemFilter: Int] = [:]
+        for item in controller.activeBriefing?.attentionItems ?? [] {
+            counts[BriefingItemFilter.of(item), default: 0] += 1
+        }
+        return counts
+    }
+
+    private func openBriefingPanel(airport: String?) {
+        if let airport, let bundle = controller.activeBriefing {
+            briefingFocusGroupId = BriefingSummary(bundle: bundle, now: Date(), currentRoute: nil).groupId(forAirport: airport)
+        }
+        withAnimation(.easeOut(duration: 0.18)) {
+            isLayersPanelExpanded = false
+            layersSubmenu = nil
+            isBriefingPanelOpen = true
+        }
+    }
+
+    /// §5.3: highlight the item on the map; on the ground also fly there (a smooth camera flight),
+    /// in flight never move the map away from ownship.
+    private func selectBriefingItem(_ item: BriefingAttentionItem) {
+        controller.selectBriefingItem(item.id)
+        if primaryMode == .svs {
+            turnSvsView(toward: item)
+            return
+        }
+        guard primaryMode == .map, !isOwnshipAirborne,
+              let lat = item.latitudeDeg, let lon = item.longitudeDeg else { return }
+        followMode = .free
+        let zoom = item.geometry?.closedPolygonRingLonLat() != nil ? max(min(orbit.zoom, 10.5), 9.0) : max(orbit.zoom, 10.5)
+        mapFlyRequest = MapFlyRequest(id: (mapFlyRequest?.id ?? 0) &+ 1, latitude: lat, longitude: lon, zoom: zoom)
+    }
+
+    /// The item an airport badge stands for (its worst NOTAM).
+    private func briefingBadgeItem(airport: String) -> BriefingAttentionItem? {
+        guard let bundle = controller.activeBriefing else { return nil }
+        let key = BriefingGeoJsonBuilder.airportKey(airport)
+        let badge = BriefingGeoJsonBuilder.airportBadges(
+            items: bundle.attentionItems,
+            visibleGroups: controller.briefingVisibleCategories,
+            itemFilters: controller.briefingItemFilters
+        ).first { BriefingGeoJsonBuilder.airportKey($0.airport) == key }
+        return badge.flatMap { b in bundle.attentionItems.first { $0.id == b.itemId } }
+    }
+
+    /// SVS never switches to the 2D map (§6.3): turn the view toward the item instead. The camera
+    /// spring animates the turn. In flight this only turns the pilot's look, the aircraft view stays.
+    private func turnSvsView(toward item: BriefingAttentionItem) {
+        guard let vp = controller.svsViewpoint,
+              let lat = item.latitudeDeg, let lon = item.longitudeDeg else { return }
+        let p1 = vp.latitudeDeg * .pi / 180, p2 = lat * .pi / 180
+        let dl = (lon - vp.longitudeDeg) * .pi / 180
+        let bearing = atan2(sin(dl) * cos(p2), cos(p1) * sin(p2) - sin(p1) * cos(p2) * cos(dl)) * 180 / .pi
+        var yaw = bearing - vp.headingDeg
+        yaw = (yaw + 540).truncatingRemainder(dividingBy: 360) - 180
+        let distM = max(hypot((lat - vp.latitudeDeg) * 111_320, (lon - vp.longitudeDeg) * 111_320 * cos(p1)), 50)
+        // Look down toward the item from a few hundred metres up; never more than 30° down.
+        let pitch = -min(atan2(300, distM) * 180 / .pi, 30)
+        svsLookOffset.look(yawDeg: yaw, pitchDeg: pitch)
     }
 
     /// Ownship is flying (valid GNSS ground vector above taxi speed). In flight a briefing must not
@@ -961,4 +1309,10 @@ private extension View {
             self
         }
     }
+}
+
+/// Which item the briefing PDF viewer should open at (nil = start).
+struct BriefingPdfRequest: Identifiable {
+    let id = UUID()
+    let item: BriefingAttentionItem?
 }

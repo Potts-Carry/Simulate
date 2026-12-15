@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import FlightDeckAuth
 import FlightDeckKit
 
 /// Entry point for the iPadOS EFB + `Sokoly` GCS + 3D Synthetic Vision & Multi-Body Globe app.
@@ -106,6 +107,11 @@ struct FlightDeckPadApp: App {
     @MainActor
     private func handleIncomingUrl(_ url: URL) {
         let scheme = url.scheme?.lowercased() ?? ""
+        // `flightdeck://oauth/callback` belongs to the passkey sign-in session, which consumes it;
+        // one that reaches the app anyway (a stale or replayed link) is not a flight plan.
+        if scheme == "flightdeck", url.host?.lowercased() == "oauth" {
+            return
+        }
         if !scheme.isEmpty, scheme != "file" {
             let res = controller.importExternalFlightPlan(from: url)
             let msg = forwardImportedPlanToPanelIfConnected(res)
@@ -115,6 +121,18 @@ struct FlightDeckPadApp: App {
         }
 
         let ext = url.pathExtension.lowercased()
+        if ext == CredentialRequest.credentialFileExtension {
+            // A briefing credential the operator AirDropped back (`flightdeck-issuer issue --out`).
+            do {
+                let info = try DeviceCredentialManager().install(fileAt: url)
+                let until = info.expiresAt.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "no expiry"
+                scheduleBanner("Briefing credential installed · valid until \(until)")
+                NotificationCenter.default.post(name: .briefingCredentialInstalled, object: nil)
+            } catch {
+                scheduleBanner("Credential not installed: \(error.localizedDescription)")
+            }
+            return
+        }
         if ext == "fpl" {
             let res = controller.importExternalFlightPlan(from: url)
             let msg = forwardImportedPlanToPanelIfConnected(res)
@@ -472,6 +490,52 @@ struct FlightDeckPadApp: App {
                     scheduleBanner(status)
                     print("[FlightDeckPad] auto-send-fpl packets=\(pkts.count) status=\(status)")
                 }
+            case "--brief":
+                // Fetch a route briefing for the current flight plan once the app is up (device checks).
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    let bundle = await controller.requestCurrentRouteBriefing()
+                    print("[FlightDeckPad] --brief items=\(bundle?.attentionItems.count ?? -1) error=\(controller.briefingErrorMessage ?? "none")")
+                }
+            case "--open-briefing-panel":
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 6_000_000_000)
+                    NotificationCenter.default.post(name: .openBriefingPanel, object: nil)
+                }
+            case "--select-first-briefing-item":
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 8_000_000_000)
+                    NotificationCenter.default.post(name: .selectFirstBriefingItem, object: nil)
+                }
+            case "--open-briefing-pdf":
+                Task { @MainActor in
+                    // NGB (~1 s) then the PDF (8–11 s).
+                    try? await Task.sleep(nanoseconds: 16_000_000_000)
+                    NotificationCenter.default.post(name: .openBriefingPdfFirstItem, object: nil)
+                }
+            case "--open-credential":
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                    NotificationCenter.default.post(name: .openBriefingCredentialPage, object: nil)
+                }
+            case "--tap-first-svs-badge":
+                // Device check: simulate a tap on the first SVS briefing badge after the briefing arrives.
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 9_000_000_000)
+                    NotificationCenter.default.post(name: .tapFirstSvsBriefingBadge, object: nil)
+                }
+            case "--runway-closures-any-time":
+                controller.briefingShowAllRunwayClosures = true
+            case "--svs":
+                primaryMode = .svs
+                svsSubMode = .fpv
+            case "--svs-chase-down":
+                // Device check for SVS volumes: chase view, far back, looking down (no auto-return).
+                primaryMode = .svs
+                svsSubMode = .chase
+                svsLookOffset.automaticReturn = false
+                svsLookOffset.chaseDistanceMeters = 900
+                svsLookOffset.dragLook(dx: 0, dy: 160)
             case "--demo-gnss-imu-bank":
                 controller.seedGarminGnssPlusOwnImuDemo(
                     rollDeg: 18.0,

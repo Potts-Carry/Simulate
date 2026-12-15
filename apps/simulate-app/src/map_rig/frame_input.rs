@@ -14,6 +14,8 @@ pub struct MapFrameInput<'a> {
     pub surface_size: [u32; 2],
     /// Try to refresh the flight instruments over the last completed window scene.
     pub retain_scenery: bool,
+    /// Start the next world draw without reprojecting a previous presentation session.
+    pub reset_scenery_history: bool,
     /// Pixel budget for the 3D view, independent of the display and sensor.
     pub scenery_pixels: u64,
     /// Current simulation clock instant.
@@ -35,6 +37,8 @@ pub struct MapFrameInput<'a> {
     /// Requested optical exposures, oldest first. The slot renders the newest at
     /// its exact instant and truth state. An idle preview supplies an empty slice.
     pub sensor_exposures: &'a [SensorExposureEvent],
+    /// Additional views submitted this frame. An unused registered slot is idle.
+    pub extra_camera_slots: &'a [(sim_maplibre::ViewSlotId, sim_maplibre::ConformalFrameStamp)],
     /// Ownship control surfaces, propeller, gear, and lights.
     pub articulation: AirframeArticulation,
     /// Active window camera in `sim-render` convention.
@@ -70,6 +74,11 @@ impl MapFrameInput<'_> {
 impl super::MapLibreRig {
     pub(crate) fn uses_live_ground(&self) -> bool {
         self.live_ground.is_some()
+    }
+
+    /// Only offline scenery has a ground model independent of drawn DEM tiles.
+    pub(crate) fn catalog_backed(&self) -> bool {
+        self.catalog.is_some() && self.live_ground.is_none()
     }
 
     pub(crate) fn invalidate_window_history(&mut self) {

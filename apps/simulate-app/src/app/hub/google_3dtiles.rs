@@ -28,28 +28,31 @@ pub fn host_gpu(renderer: &Renderer) -> HostGpu {
 }
 
 pub(super) fn overlay_content_for_menu<'a>(
-    view: &'a Option<HubView>,
-    menu: &EscMenu,
+    (view, menu): (Option<&'a HubView>, &EscMenu),
     hint: Option<&'a str>,
     chrome: Option<&'a EfbChrome>,
     space: Option<&'a SpaceHudChrome>,
     attribution: Option<&'a str>,
     loading: Option<&'a LoadingChrome>,
+    performance: Option<crate::cockpit_rig::Performance>,
 ) -> OverlayContent<'a> {
-    match (view, hint, chrome, space, attribution, loading) {
-        (Some(view), _, _, _, _, _) => OverlayContent::Hub {
+    match (view, hint, chrome, space, attribution, loading, performance) {
+        (Some(view), ..) => OverlayContent::Hub {
             view,
             highlights: menu.highlights(),
         },
-        (None, Some(banner), None, None, None, None) => OverlayContent::Banner(banner),
-        (None, None, None, None, None, None) => OverlayContent::Hidden,
-        (None, banner, efb, space, attribution, loading) => OverlayContent::FlightChrome {
-            banner,
-            efb,
-            space,
-            attribution,
-            loading,
-        },
+        (None, Some(banner), None, None, None, None, None) => OverlayContent::Banner(banner),
+        (None, None, None, None, None, None, None) => OverlayContent::Hidden,
+        (None, banner, efb, space, attribution, loading, performance) => {
+            OverlayContent::FlightChrome {
+                banner,
+                efb,
+                space,
+                attribution,
+                loading,
+                performance,
+            }
+        }
     }
 }
 

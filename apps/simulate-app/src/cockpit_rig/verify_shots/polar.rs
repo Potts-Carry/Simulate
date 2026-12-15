@@ -209,6 +209,7 @@ fn step_and_readback_composite(h: &mut VerifyHarness) -> Result<Vec<u8>, AppSimE
         &h.gpu.device,
         &h.gpu.queue,
         OverlayContent::FlightChrome {
+            performance: None,
             banner: None,
             efb: chrome.as_ref(),
             space: None,

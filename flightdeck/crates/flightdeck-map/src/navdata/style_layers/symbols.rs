@@ -3,30 +3,36 @@
 use serde_json::{Value, json};
 
 use super::super::scale::MapSymbologyScale;
+use super::super::style_preset::ResolvedMapStyleConfig;
 use super::filters::{
     airport_kinds_filter, icon_size_expr, local_airport_filter, major_airport_filter,
     minor_airport_filter,
 };
-use super::with_source_layer;
+use super::{airports, with_source_layer};
 
-struct LayerCtx<'a> {
-    source_name: &'a str,
-    source_layer: Option<&'a str>,
-    adaptive: f64,
-    icon_alpha: f64,
-    icon_size: Value,
-    airport_kinds: Value,
+pub(super) struct LayerCtx<'a> {
+    pub(super) source_name: &'a str,
+    pub(super) source_layer: Option<&'a str>,
+    pub(super) adaptive: f64,
+    pub(super) icon_alpha: f64,
+    pub(super) icon_size: Value,
+    pub(super) airport_kinds: Value,
 }
 
-/// Builds stratified aeronautical symbol, navaid, magnetic rose, fix, and label layers.
-pub(super) fn build_stratified_symbol_layers(
+/// Builds stratified aeronautical symbol, navaid, magnetic rose, fix, and label layers for `config`.
+pub(super) fn build_stratified_symbol_layers_for_preset(
     source_name: &str,
     source_layer: Option<&str>,
     on_paper_chart: bool,
     scale: MapSymbologyScale,
+    config: &ResolvedMapStyleConfig,
 ) -> Vec<Value> {
     let adaptive = f64::from(scale.adaptive_scale);
-    let icon_alpha = if on_paper_chart { 0.88 } else { 0.98 };
+    let icon_alpha = if on_paper_chart {
+        config.airport.symbol_opacity_paper
+    } else {
+        config.airport.symbol_opacity_dark
+    };
     let apt_ident_min = if on_paper_chart { 6.2 } else { 4.5 };
     let major_ident_fade_lo = (apt_ident_min - 1.5_f64).max(2.5);
     let local_min = if on_paper_chart { 6.8 } else { 6.5 };
@@ -43,11 +49,16 @@ pub(super) fn build_stratified_symbol_layers(
     if !on_paper_chart {
         out.push(mag_rose_layer(source_name, source_layer, adaptive));
     }
+    out.push(airports::colocated_vor_dot_layer(&ctx, on_paper_chart));
+    out.push(airports::colocated_navaids_detail_layer(&ctx));
     out.push(airport_name_layer(&ctx));
     out.push(navaid_fix_label_layer(&ctx, on_paper_chart));
     out.push(point_fixes_layer(&ctx));
     out.push(point_navaids_layer(&ctx));
-    out.push(distant_fallback_layer(&ctx));
+    out.push(airports::distant_fallback_layer(&ctx, &config.airport));
+    if let Some(detail) = airports::detail_symbol_layer(&ctx, &config.airport) {
+        out.push(detail);
+    }
     append_airport_tier_layers(
         &ctx,
         apt_ident_min,
@@ -56,6 +67,7 @@ pub(super) fn build_stratified_symbol_layers(
         minor_min,
         &mut out,
     );
+    airports::append_pre_crossover_layers(&ctx, &config.airport.crossover_zooms, &mut out);
     out.push(runway_end_label_layer(source_name, source_layer, adaptive));
     out
 }
@@ -148,7 +160,7 @@ fn append_airport_tier_layers(
             minor_min,
             (6.7, 7.2),
             &minor,
-            2.5,
+            2.0,
             minor_min,
             (6.7, 7.2),
         ),
@@ -158,7 +170,7 @@ fn append_airport_tier_layers(
             local_min,
             (5.0, 5.5),
             &local,
-            2.0,
+            1.5,
             local_min,
             (5.0, 5.5),
         ),
@@ -168,7 +180,7 @@ fn append_airport_tier_layers(
             apt_ident_min,
             (major_ident_fade_lo, major_ident_fade_lo + 0.5),
             &major,
-            2.0,
+            1.5,
             2.0,
             (2.5, 3.2),
         ),
@@ -246,12 +258,16 @@ fn airport_name_layer(ctx: &LayerCtx<'_>) -> Value {
                 "symbol-sort-key": ["coalesce", ["get", "priority"], 500],
                 "text-field": ["get", "display_name"],
                 "text-font": ["Noto Sans Bold"],
-                "text-size": ["interpolate", ["linear"], ["zoom"], 9.2, 9.4 * ctx.adaptive, 12.5, 11.2 * ctx.adaptive],
+                "text-size": ["interpolate", ["linear"], ["zoom"], 9.2, 9.4 * ctx.adaptive, 12.5, 11.2 * ctx.adaptive, 14.5, 12.2 * ctx.adaptive],
                 "text-max-width": 9.5,
                 "text-justify": "center",
-                "text-anchor": "top",
-                "text-offset": [0, 0.85],
-                "text-padding": 2.5,
+                "text-variable-anchor-offset": [
+                    "top", [0, 1.50],
+                    "bottom", [0, -2.55],
+                    "left", [1.55, 0],
+                    "right", [-1.55, 0]
+                ],
+                "text-padding": 1.5,
                 "text-rotation-alignment": "viewport",
                 "text-pitch-alignment": "viewport",
                 "text-allow-overlap": false,
@@ -301,8 +317,12 @@ fn navaid_fix_label_layer(ctx: &LayerCtx<'_>, on_paper_chart: bool) -> Value {
                 "text-field": ["coalesce", ["get", "tag_label"], ["get", "ident"]],
                 "text-font": ["Noto Sans Bold"],
                 "text-size": 10.2 * ctx.adaptive,
-                "text-anchor": "top",
-                "text-offset": [0, 0.9],
+                "text-variable-anchor-offset": [
+                    "top", [0, 1.25],
+                    "bottom", [0, -1.25],
+                    "left", [1.2, 0],
+                    "right", [-1.2, 0]
+                ],
                 "text-padding": 2.0,
                 "text-rotation-alignment": "viewport",
                 "text-pitch-alignment": "viewport",
@@ -330,12 +350,16 @@ fn point_fixes_layer(ctx: &LayerCtx<'_>) -> Value {
 
 fn point_navaids_layer(ctx: &LayerCtx<'_>) -> Value {
     let nav_filter = json!([
-        "in",
-        ["get", "kind"],
+        "all",
         [
-            "literal",
-            ["vor", "vortac", "vor_dme", "tacan", "dme", "ndb", "ndb_dme"]
-        ]
+            "in",
+            ["get", "kind"],
+            [
+                "literal",
+                ["vor", "vortac", "vor_dme", "tacan", "dme", "ndb", "ndb_dme"]
+            ]
+        ],
+        ["!=", ["get", "colocated_vor"], true]
     ]);
     make_icon_layer(
         ctx,
@@ -345,38 +369,6 @@ fn point_navaids_layer(ctx: &LayerCtx<'_>) -> Value {
         nav_filter,
         false,
         2.5,
-    )
-}
-
-fn distant_fallback_layer(ctx: &LayerCtx<'_>) -> Value {
-    with_source_layer(
-        json!({
-            "id": "aero-point-distant-fallback",
-            "type": "symbol",
-            "source": ctx.source_name,
-            "minzoom": 2.0,
-            "maxzoom": 9.0,
-            "metadata": { "maplibre-rs:perspective-density": true },
-            "filter": ["all", ["has", "icon_id"], ["==", ["get", "use_true_runway"], true]],
-            "layout": {
-                "symbol-sort-key": ["coalesce", ["get", "priority"], 500],
-                "icon-image": ["get", "icon_id"],
-                "icon-size": ctx.icon_size,
-                "icon-rotation-alignment": "map",
-                "icon-pitch-alignment": "viewport",
-                "icon-allow-overlap": false,
-                "icon-ignore-placement": false,
-                "icon-padding": 1.0
-            },
-            "paint": {
-                "icon-opacity": [
-                    "interpolate", ["linear"], ["zoom"],
-                    8.1, ctx.icon_alpha,
-                    8.7, 0.0
-                ]
-            }
-        }),
-        ctx.source_layer,
     )
 }
 
@@ -401,7 +393,7 @@ fn make_icon_layer(
             "source": ctx.source_name,
             "minzoom": min_zoom,
             "metadata": { "maplibre-rs:perspective-density": true },
-            "filter": ["all", ["has", "icon_id"], aligned_filter, ["!=", ["get", "use_true_runway"], true], extra_filter],
+            "filter": ["all", ["has", "icon_id"], aligned_filter, ["!", ["has", "rwy_tier"]], extra_filter],
             "layout": {
                 "symbol-sort-key": ["coalesce", ["get", "priority"], 500],
                 "icon-image": ["get", "icon_id"],
@@ -439,8 +431,16 @@ fn make_ident_label_layer(
                 "text-field": ["get", "ident"],
                 "text-font": ["Noto Sans Bold"],
                 "text-size": ["interpolate", ["linear"], ["zoom"], 4.5, 10.2 * ctx.adaptive, 9.5, 12.0 * ctx.adaptive, 13.0, 13.5 * ctx.adaptive],
-                "text-anchor": "bottom",
-                "text-offset": [0, -0.95],
+                "text-variable-anchor-offset": [
+                    "bottom", [0, -1.22],
+                    "top", [0, 1.22],
+                    "bottom-left", [-1.35, -2.10],
+                    "top-right", [1.35, 2.10],
+                    "left", [1.30, 0],
+                    "right", [-1.30, 0],
+                    "top-left", [2.05, -0.55],
+                    "bottom-right", [-2.05, 0.55]
+                ],
                 "text-padding": padding,
                 "text-rotation-alignment": "viewport",
                 "text-pitch-alignment": "viewport",

@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "start_utc_unix_s": 1782864000,
+  "step_ms": 30000,
+  "horizon_s": 240,
+  "delivery_delay_ms": 50,
+  "cruise": {
+    "aircraft_id": "FW",
+    "start_jitter_m": 5,
+    "controls": [
+      {"from_step":0,"roll":0,"pitch":0,"yaw":0,"throttle":0.3},
+      {"from_step":2400,"roll":0.03,"pitch":0,"yaw":0,"throttle":0.3},
+      {"from_step":2760,"roll":-0.03,"pitch":0,"yaw":0,"throttle":0.3},
+      {"from_step":3120,"roll":0,"pitch":0,"yaw":0,"throttle":0.3}
+    ]
+  },
+  "vertiports": [
+    {"id":"NORTH","position":{"lat_deg":39.11,"lon_deg":-75.66,"height_m":15},"pads":["N1"],"departure_s":15,"arrival_s":30},
+    {"id":"SOUTH","position":{"lat_deg":39.06,"lon_deg":-75.66,"height_m":10},"pads":["S1"],"departure_s":15,"arrival_s":30},
+    {"id":"EAST","position":{"lat_deg":39.08,"lon_deg":-75.60,"height_m":12},"pads":["E1"],"departure_s":15,"arrival_s":30}
+  ],
+  "flights": [
+    {"id":"A","aircraft_id":"T1","origin":"NORTH","destination":"EAST","scheduled_s":0,"duration_s":90,"passengers":3,
+     "waypoints":[{"lat_deg":39.10,"lon_deg":-75.63,"height_m":250}]},
+    {"id":"B","aircraft_id":"T2","origin":"SOUTH","destination":"EAST","scheduled_s":0,"duration_s":90,"passengers":2,
+     "waypoints":[{"lat_deg":39.07,"lon_deg":-75.63,"height_m":250}]}
+  ]
+}

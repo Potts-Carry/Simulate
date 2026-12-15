@@ -435,3 +435,56 @@ fn lightning_has_bounded_pulses_at_the_cell_rate() {
     );
     assert!(illuminated < 600);
 }
+
+#[test]
+fn taf_assimilation_does_not_treat_variable_or_missing_wind_dir_as_north() {
+    let t0 = 1_780_000_000_i64;
+    let taf_vrb = AwcTaf {
+        icao_id: "KDOV".into(),
+        lat: 39.1295,
+        lon: -75.4660,
+        elev: 8.5,
+        issue_time: t0 - 600,
+        raw_taf: "TAF KDOV".into(),
+        fcsts: vec![AwcTafForecast {
+            time_from: t0 - 300,
+            time_to: t0 + 3_600,
+            fcst_change: None,
+            wdir: None,
+            wspd: Some(8),
+            wgst: None,
+            visib: Some("6".into()),
+            wx_string: None,
+            clouds: Vec::new(),
+        }],
+    };
+    let pos = dov();
+    let utc = UtcTime::from_unix_seconds(t0 as f64);
+    let vrb_res = crate::assimilation::assimilate_tafs(&[taf_vrb], &[], &pos, utc).unwrap();
+    assert!(vrb_res.wind_ned_m_s.is_none());
+
+    let mut taf_calm = AwcTaf {
+        icao_id: "KDOV".into(),
+        lat: 39.1295,
+        lon: -75.4660,
+        elev: 8.5,
+        issue_time: t0 - 600,
+        raw_taf: "TAF KDOV".into(),
+        fcsts: vec![AwcTafForecast {
+            time_from: t0 - 300,
+            time_to: t0 + 3_600,
+            fcst_change: None,
+            wdir: None,
+            wspd: Some(0),
+            wgst: None,
+            visib: Some("10".into()),
+            wx_string: None,
+            clouds: Vec::new(),
+        }],
+    };
+    let calm_res =
+        crate::assimilation::assimilate_tafs(core::slice::from_ref(&taf_calm), &[], &pos, utc)
+            .unwrap();
+    assert_eq!(calm_res.wind_ned_m_s, Some(DVec3::ZERO));
+    let _ = taf_calm.fcsts.pop();
+}

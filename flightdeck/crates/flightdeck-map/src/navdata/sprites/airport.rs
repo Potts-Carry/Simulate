@@ -154,9 +154,9 @@ impl AirportSpriteSpec {
     pub const fn canvas_points(self) -> f32 {
         match self.kind {
             AirportGlyphKind::StandaloneBeacon => 28.0,
-            AirportGlyphKind::OverviewCircle | AirportGlyphKind::OverviewMilitary => 32.0,
+            AirportGlyphKind::OverviewCircle | AirportGlyphKind::OverviewMilitary => 20.0,
             _ if self.has_beacon => 38.0,
-            _ => 32.0,
+            _ => 26.0,
         }
     }
 
@@ -194,8 +194,12 @@ impl AirportSpriteSpec {
         if self.has_beacon {
             let y_star = if self.has_fuel { -14.8 } else { -13.0 };
             // IAC 2 Appendix 9: rotating airport beacon is an open-centered 5-point star (>= TAC size).
-            let star = sd_star5(x, y - y_star, 3.8, 1.55).max(-sd_circle(x, y - y_star, 1.0));
+            let hole = sd_circle(x, y - y_star, 1.0);
+            let star_body = sd_star5(x, y - y_star, 3.8, 1.55);
+            let star_outline = (star_body - 0.55).max(-hole);
+            let star = star_body.max(-hole);
             blend_sdf(acc, star - halo_w * 0.85, aa, halo);
+            blend_sdf(acc, star_outline, aa, APT_THIN_STROKE);
             blend_sdf(acc, star, aa, ink);
         }
     }
@@ -424,8 +428,12 @@ impl AirportSpriteSpec {
         acc: &mut [f32; 4],
     ) {
         // Minimum IAC 2 Sectional/TAC rotating beacon diameter (`14.4 pt` >= `0.100"`).
-        let star = sd_star5(x, y, 7.2, 2.95).max(-sd_circle(x, y, 1.95));
+        let hole = sd_circle(x, y, 1.95);
+        let star_body = sd_star5(x, y, 7.2, 2.95);
+        let star_outline = (star_body - 0.65).max(-hole);
+        let star = star_body.max(-hole);
         blend_sdf(acc, star - halo_w * 0.85, aa, halo);
+        blend_sdf(acc, star_outline, aa, APT_THIN_STROKE);
         blend_sdf(acc, star, aa, ink);
     }
 }

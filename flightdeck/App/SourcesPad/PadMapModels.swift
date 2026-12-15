@@ -1,3 +1,4 @@
+import QuartzCore
 import Foundation
 import FlightDeckKit
 
@@ -199,10 +200,12 @@ struct PadLayerConfiguration: Equatable {
     var classE5Transition: Bool = false
     /// Uncontrolled Class G airspace (`OFF` by default).
     var classG: Bool = false
-    /// Planned altitude-cap filter stub (`e.g. hide shelves > FL180`).
-    var airspaceAltitudeCapStub: Bool = false
+    /// Live altitude-cap filter (hides controlled shelves whose floor > `airspaceAltitudeCapAboveFt` above ownship).
+    var airspaceAltitudeCapEnabled: Bool = false
+    /// Vertical ceiling cap step above ownship MSL in feet (`2,000`, `3,000`, `5,000`).
+    var airspaceAltitudeCapAboveFt: Int = 3_000
 
-    // MARK: - Tier 3B: Weather Secondary Submenu (Planned FIS-B & AviationWeather Feeds)
+    // MARK: - Tier 3B: Aviation Weather (`Airmass` pipeline)
     var weatherMasterStub: Bool = false
     var nexradRadarStub: Bool = false
     var flightCategoryMetarStub: Bool = false
@@ -210,7 +213,7 @@ struct PadLayerConfiguration: Equatable {
     var windsAloftStub: Bool = false
     var airmetSigmetStub: Bool = false
 
-    // MARK: - Tier 3C: Terrain, Lighting & Safety Secondary Submenu
+    // MARK: - Tier 3C: Terrain, Lighting & Safety
     /// 3D DEM terrain displacement (`ON` by default).
     var terrain3D: Bool = true
     /// SVS terrain shading policy (defaults to hypsometric relief + TAWS bands, without paper charts).
@@ -219,22 +222,85 @@ struct PadLayerConfiguration: Equatable {
     var svsBuildings3D: Bool = true
     /// Solar twilight / night-side darkening (`OFF` by default so night flights never dim paper charts).
     var solarTerminator: Bool = false
-    var liveSwimTfrStub: Bool = false
+    /// Unified single source of truth for Briefing hazards, NOTAMs & active TFRs on the map.
+    var noticesTfrVisible: Bool = true
     var dofObstaclesStub: Bool = false
     var glideAdvisorStub: Bool = false
 
-    // MARK: - Tier 3D: Runways, Aero Nav Symbols, Route & Traffic Secondary Submenu
-    var runwaysAndRoute: Bool = true
+    // MARK: - Tier 3D: Airport Surface, Aero Nav, Route & Traffic (Phase-Aware via Rust)
+    var airportSurface: Bool = true
     var airportRunways: Bool = true
+    var flightPlanRoute: Bool = true
     var aeroNavOverlay: Bool = true
     var showAirportSymbols: Bool = true
     var showNavaidSymbols: Bool = true
     var showWaypointSymbols: Bool = true
     var airwaysMode: PadAirwaysMode = .auto
     var symbolScalePreset: PadSymbolScalePreset = .standard
-    var fplRouteOverlay: Bool = true
     var adsbTraffic: Bool = true
-    var hideDistantTrafficStub: Bool = false
+    var trafficFilterMode: TrafficFilterMode = .smart
+    var georeferencedPlateVisible: Bool = true
+    var stylePresetOverride: MapStylePreset? = nil
+    var styleOverrides: MapStyleOverridesModel = MapStyleOverridesModel()
+
+    /// Resolves active `MapStylePreset` from explicit override, briefing view, or chart mode.
+    func resolvedStylePreset(briefingReportActive: Bool = false) -> MapStylePreset {
+        if let stylePresetOverride {
+            return stylePresetOverride
+        }
+        if briefingReportActive {
+            return .briefing
+        }
+        if aeroChart == .ifrLow || aeroChart == .ifrHigh {
+            return .ifr
+        }
+        return .vfr
+    }
+
+    /// Serializes canonical layer flags for `flightdeck_set_layers_json`.
+    @MainActor
+    func toRustConfigJson(controller: FlightDeckController?) -> Data? {
+        let chartId: String = switch aeroChart {
+        case .none: "none"
+        case .usVfr: "vfr"
+        case .ifrLow: "ifrLow"
+        case .ifrHigh: "ifrHigh"
+        }
+        let surfaceId: String = switch baseSurface {
+        case .aeronautical: "vectorDark"
+        case .terrain: "terrain"
+        case .satellite: "satellite"
+        }
+        var overridesDict: [String: Any] = [:]
+        if let v = styleOverrides.crossoverZoomOffset { overridesDict["crossover_zoom_offset"] = v }
+        if let v = styleOverrides.detailZoomOffset { overridesDict["detail_zoom_offset"] = v }
+        if let v = styleOverrides.casingWidthScale { overridesDict["casing_width_scale"] = v }
+        if let v = styleOverrides.casingOpacity { overridesDict["casing_opacity"] = v }
+        if let v = styleOverrides.showDetailArpCircle { overridesDict["show_detail_arp_circle"] = v }
+        let payload: [String: Any] = [
+            "chart_overlay": chartId,
+            "base_surface": surfaceId,
+            "aeronautical_enabled": aeroNavOverlay,
+            "airport_surface_enabled": airportSurface && airportRunways,
+            "flight_plan_route_enabled": flightPlanRoute,
+            "traffic_enabled": adsbTraffic,
+            "traffic_filter_mode": Int(trafficFilterMode.rawValue),
+            "internet_traffic_enabled": controller?.internetAdsbEnabled ?? true,
+            "weather_radar_enabled": nexradRadarStub,
+            "weather_metar_enabled": flightCategoryMetarStub,
+            "weather_advisories_enabled": airmetSigmetStub,
+            "airspace_enabled": airspace3D,
+            "airspace_altitude_cap_enabled": airspaceAltitudeCapEnabled,
+            "airspace_altitude_cap_above_ft": airspaceAltitudeCapAboveFt,
+            "notices_tfr_visible": noticesTfrVisible,
+            "dof_obstacles_enabled": dofObstaclesStub,
+            "glide_advisor_enabled": glideAdvisorStub,
+            "plate_overlay_enabled": controller?.pinnedPlateVisible ?? georeferencedPlateVisible,
+            "style_preset": stylePresetOverride?.jsonKey ?? "auto",
+            "style_overrides": overridesDict,
+        ]
+        return try? JSONSerialization.data(withJSONObject: payload)
+    }
 
     /// Resolves whether Low (`V`/`T`) and/or High (`J`/`Q`) CIFP airways should render for the current chart mode.
     var resolvedAirwayBands: (includeLow: Bool, includeHigh: Bool) {
@@ -522,4 +588,15 @@ struct NavigationBookmark: Identifiable {
             state: OrbitCameraState(latitude: 18.44, longitude: 77.45, zoom: 5.0, pitchDeg: 44.0, bearingDeg: 310.0)
         ),
     ]
+}
+
+/// Host → map request for a smooth camera flight (briefing panel selection / guided tour).
+struct MapFlyRequest: Equatable {
+    let id: UInt64
+    let latitude: Double
+    let longitude: Double
+    let zoom: Double
+    var duration: CFTimeInterval = 0.9
+    var pitchDeg: Double = 0.0
+    var bearingDeg: Double = 0.0
 }

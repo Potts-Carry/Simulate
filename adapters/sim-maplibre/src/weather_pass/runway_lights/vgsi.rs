@@ -5,18 +5,22 @@
 use glam::DVec3;
 use sim_scenery::{LandingRunwayGeometry, VgsiSide, VgsiSystem};
 
-use super::{GpuRunwayLight, RunwayEnuFrame, push_light, smoothstep};
+use super::fixture::{self, Fixture, push_light};
+use super::{GpuRunwayLight, RunwayEnuFrame, smoothstep};
 
 /// ICAO Annex 14 §5.3.5.32 red/white transition half-width (`0.025°`, total `0.05° = 3'`).
 pub(crate) const VGSI_TRANSITION_HALF_DEG: f64 = 0.025;
 /// Aviation red emission linear RGB for VGSI lenses.
-pub(crate) const VGSI_RED: [f64; 3] = [1.00, 0.09, 0.05];
+pub(crate) const VGSI_RED: [f64; 3] = fixture::RED;
 /// Aviation white emission linear RGB for VGSI lenses.
 pub(crate) const VGSI_WHITE: [f64; 3] = [1.00, 0.98, 0.92];
 /// Aviation amber emission linear RGB for Tri-Color high indication.
-const VGSI_AMBER: [f64; 3] = [1.00, 0.66, 0.08];
+const VGSI_AMBER: [f64; 3] = fixture::AMBER;
 /// Aviation green emission linear RGB for Tri-Color on-glideslope indication.
-const VGSI_GREEN: [f64; 3] = [0.10, 1.00, 0.36];
+const VGSI_GREEN: [f64; 3] = fixture::GREEN;
+
+// Isolated directional indicators must stand out above the surrounding steady lamps.
+const VGSI_GAIN: f64 = 2.6;
 
 /// Optical evaluation result for a single VGSI lamp housing.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -76,10 +80,11 @@ pub(crate) fn eval_vgsi_unit(
 }
 
 fn azimuth_weight(az_deg: f64, sector_deg: [u8; 2]) -> f64 {
+    let [left, right] = sector_deg;
     let (abs_az, limit_raw) = if az_deg < 0.0 {
-        (-az_deg, f64::from(sector_deg[0]))
+        (-az_deg, f64::from(left))
     } else {
-        (az_deg, f64::from(sector_deg[1]))
+        (az_deg, f64::from(right))
     };
     let limit = limit_raw.clamp(1.0, 15.0);
     let hard_cut = if limit < 10.0 {
@@ -116,6 +121,7 @@ pub(crate) fn emit_primary_vgsi(
     let ctx = VgsiEmitContext {
         approach_dir: frame.approach_dir,
         right_dir: frame.right,
+        runway_sign: 1.0,
         glidepath_deg: rwy.glidepath_rad.to_degrees(),
         width_m: frame.width_m,
         half_w: frame.half_w,
@@ -128,7 +134,12 @@ pub(crate) fn emit_primary_vgsi(
     emit_vgsi_system(
         &ctx,
         rwy.vgsi,
-        |s, lat, lift| frame.point_from_threshold(s, lat, lift),
+        |s, lat, lift| {
+            let rise = frame
+                .profile
+                .map_or(0.0, |p| p.bar_rise(frame.displaced_m + s, lat));
+            frame.point_from_threshold(s, lat, lift + rise)
+        },
         out,
     );
 }
@@ -146,6 +157,7 @@ pub(crate) fn emit_reciprocal_vgsi(
     let ctx = VgsiEmitContext {
         approach_dir: frame.fwd_h,
         right_dir: -frame.right,
+        runway_sign: -1.0,
         glidepath_deg: 3.0,
         width_m: frame.width_m,
         half_w: frame.half_w,
@@ -161,7 +173,10 @@ pub(crate) fn emit_reciprocal_vgsi(
         |s_from_recip_thr, lat_right, lift| {
             let s_from_start =
                 frame.full_length_m - frame.reciprocal_displaced_m - s_from_recip_thr;
-            frame.point_from_start(s_from_start, -lat_right, lift)
+            let rise = frame
+                .profile
+                .map_or(0.0, |p| p.bar_rise(s_from_start, -lat_right));
+            frame.point_from_start(s_from_start, -lat_right, lift + rise)
         },
         out,
     );
@@ -170,6 +185,7 @@ pub(crate) fn emit_reciprocal_vgsi(
 struct VgsiEmitContext {
     approach_dir: DVec3,
     right_dir: DVec3,
+    runway_sign: f64,
     glidepath_deg: f64,
     width_m: f64,
     half_w: f64,
@@ -215,6 +231,31 @@ fn side_signs(side: VgsiSide) -> &'static [f64] {
     }
 }
 
+fn papi_pitch(width_m: f64, short: bool) -> (f64, f64) {
+    let wide = if short { 30.0 } else { 23.0 };
+    if width_m < wide {
+        (10.0, 6.0)
+    } else {
+        (15.0, 9.0)
+    }
+}
+
+/// Sample the terrain at each housing on the same lateral stations used for emission.
+pub(super) fn for_each_housing(system: VgsiSystem, width: f64, mut visit: impl FnMut(f64)) {
+    let (side, count, (inboard, pitch)) = match system {
+        VgsiSystem::Papi4 { side } => (side, 4, papi_pitch(width, false)),
+        VgsiSystem::Apapi2 { side } => (side, 2, papi_pitch(width, true)),
+        VgsiSystem::Vasi { side, .. } => (side, 2, (papi_pitch(width, false).0, 5.0)),
+        VgsiSystem::TriColor { side } | VgsiSystem::Pulsating { side } => (side, 1, (12.0, 0.0)),
+        VgsiSystem::None => return,
+    };
+    for sign in side_signs(side) {
+        for i in 0..count {
+            visit(sign * (width * 0.5 + inboard + f64::from(i) * pitch));
+        }
+    }
+}
+
 fn emit_papi4(
     ctx: &VgsiEmitContext,
     side: VgsiSide,
@@ -222,15 +263,15 @@ fn emit_papi4(
     out: &mut Vec<GpuRunwayLight>,
 ) {
     let s = longitudinal_vgsi_station_m(ctx, false);
-    let inner_clear = if ctx.width_m < 23.0 { 10.0 } else { 15.0 };
-    let step_m = if ctx.width_m < 23.0 { 6.0 } else { 9.0 };
+    let (inner_clear, step_m) = papi_pitch(ctx.width_m, false);
     // Invariant: innermost (i=0) ALWAYS has highest cutoff (+30'), outermost (i=3) lowest (-30').
     let offsets_deg = [0.50, 1.0 / 6.0, -1.0 / 6.0, -0.50];
     for &sign in side_signs(side) {
         for (i, &delta_deg) in offsets_deg.iter().enumerate() {
             let lat = sign * (ctx.half_w + inner_clear + (i as f64) * step_m);
             let pos = place(s, lat, 1.0);
-            emit_bicolor_unit(ctx, pos, ctx.glidepath_deg + delta_deg, 1.35, out);
+            let lamp = Fixture::indicator(ctx.runway_sign * sign * step_m, i, inner_clear - 2.0);
+            emit_bicolor_unit(ctx, pos, ctx.glidepath_deg + delta_deg, lamp, out);
         }
     }
 }
@@ -242,15 +283,15 @@ fn emit_apapi2(
     out: &mut Vec<GpuRunwayLight>,
 ) {
     let s = longitudinal_vgsi_station_m(ctx, true);
-    let inner_clear = if ctx.width_m >= 30.0 { 15.0 } else { 10.0 };
-    let step_m = if ctx.width_m >= 30.0 { 9.0 } else { 6.0 };
+    let (inner_clear, step_m) = papi_pitch(ctx.width_m, true);
     // APAPI uses +/-15' (+/-0.25 deg); innermost (i=0) highest (+0.25 deg), outermost lowest (-0.25 deg).
     let offsets_deg = [0.25, -0.25];
     for &sign in side_signs(side) {
         for (i, &delta_deg) in offsets_deg.iter().enumerate() {
             let lat = sign * (ctx.half_w + inner_clear + (i as f64) * step_m);
             let pos = place(s, lat, 1.0);
-            emit_bicolor_unit(ctx, pos, ctx.glidepath_deg + delta_deg, 1.35, out);
+            let lamp = Fixture::indicator(ctx.runway_sign * sign * step_m, i, inner_clear - 2.0);
+            emit_bicolor_unit(ctx, pos, ctx.glidepath_deg + delta_deg, lamp, out);
         }
     }
 }
@@ -274,16 +315,29 @@ fn emit_vasi(
         let s_third = (s_far + sep).min((ctx.landing_len_m * 0.80).max(s_far + 80.0));
         bar_specs.push((s_third, ctx.glidepath_deg + 0.50));
     }
-    let inner_clear = if ctx.width_m < 23.0 { 10.0 } else { 15.0 };
+    let (inner_clear, _) = papi_pitch(ctx.width_m, false);
     for &sign in side_signs(side) {
         for &(s_bar, cutoff_deg) in &bar_specs {
             for box_idx in 0..2_u8 {
                 let lat = sign * (ctx.half_w + inner_clear + f64::from(box_idx) * 5.0);
                 let pos = place(s_bar, lat, 1.0);
-                emit_bicolor_unit(ctx, pos, cutoff_deg, 1.30, out);
+                let lamp = Fixture::indicator(
+                    ctx.runway_sign * sign * 5.0,
+                    usize::from(box_idx),
+                    inner_clear - 2.0,
+                );
+                emit_bicolor_unit(ctx, pos, cutoff_deg, lamp, out);
             }
         }
     }
+}
+
+// AIM 2-1-2 gives shorter useful ranges for single-box indicators.
+// Fade through the last part of the range instead of cutting off abruptly.
+fn single_box_range(pos: DVec3, night: f64, day_miles: f64, night_miles: f64) -> f64 {
+    let miles = day_miles + night.clamp(0.0, 1.0) * (night_miles - day_miles);
+    let limit = miles * 1609.344;
+    1.0 - smoothstep(0.65 * limit, limit, pos.length())
 }
 
 fn emit_tricolor(
@@ -319,7 +373,16 @@ fn emit_tricolor(
         );
         let rg = lerp_rgb(VGSI_RED, VGSI_GREEN, t_green);
         let col = lerp_rgb(rg, VGSI_AMBER, t_amber);
-        push_light(out, pos, 1.40, col, ctx.level * sample.beam_weight);
+        push_light(
+            out,
+            pos,
+            Fixture::indicator(ctx.runway_sign * sign, 0, 10.0),
+            col,
+            VGSI_GAIN
+                * ctx.level
+                * sample.beam_weight
+                * single_box_range(pos, ctx.night_factor, 1.0, 5.0),
+        );
     }
 }
 
@@ -331,12 +394,6 @@ fn emit_pulsating(
 ) {
     let s = longitudinal_vgsi_station_m(ctx, true);
     let lo = ctx.glidepath_deg - 0.25;
-    let hi = ctx.glidepath_deg + 0.25;
-    let pulse = if (ctx.sim_time_s * 2.0).fract() < 0.55 {
-        1.0
-    } else {
-        0.18
-    };
     for &sign in side_signs(side) {
         let pos = place(s, sign * (ctx.half_w + 12.0), 1.0);
         let Some(sample) = eval_vgsi_unit(
@@ -349,16 +406,26 @@ fn emit_pulsating(
         ) else {
             continue;
         };
-        let is_high = sample.elevation_deg > hi;
-        let is_low = sample.elevation_deg < lo;
-        let mod_factor = if is_high || is_low { pulse } else { 1.0 };
+        // Steady white on slope, steady red slightly low. The rate rises
+        // with angular error above or further below the steady sector.
+        let deviation = sample.elevation_deg - ctx.glidepath_deg;
+        let mod_factor = if (-0.50..=0.25).contains(&deviation) {
+            1.0
+        } else {
+            let hz = 1.0 + 3.0 * smoothstep(0.25, 2.0, deviation.abs());
+            0.5 + 0.5 * (ctx.sim_time_s * hz * std::f64::consts::TAU).cos()
+        };
         let col = lerp_rgb(VGSI_RED, VGSI_WHITE, sample.white_fraction);
         push_light(
             out,
             pos,
-            1.40,
+            Fixture::indicator(ctx.runway_sign * sign, 0, 10.0),
             col,
-            ctx.level * sample.beam_weight * mod_factor,
+            VGSI_GAIN
+                * ctx.level
+                * sample.beam_weight
+                * mod_factor
+                * single_box_range(pos, ctx.night_factor, 4.0, 10.0),
         );
     }
 }
@@ -367,7 +434,7 @@ fn emit_bicolor_unit(
     ctx: &VgsiEmitContext,
     pos: DVec3,
     cutoff_deg: f64,
-    radius_scale: f64,
+    lamp: Fixture,
     out: &mut Vec<GpuRunwayLight>,
 ) {
     let Some(sample) = eval_vgsi_unit(
@@ -384,16 +451,14 @@ fn emit_bicolor_unit(
     push_light(
         out,
         pos,
-        radius_scale,
+        lamp,
         color,
-        ctx.level * sample.beam_weight,
+        VGSI_GAIN * ctx.level * sample.beam_weight,
     );
 }
 
 fn lerp_rgb(a: [f64; 3], b: [f64; 3], t: f64) -> [f64; 3] {
-    [
-        a[0] + (b[0] - a[0]) * t,
-        a[1] + (b[1] - a[1]) * t,
-        a[2] + (b[2] - a[2]) * t,
-    ]
+    DVec3::from_array(a)
+        .lerp(DVec3::from_array(b), t)
+        .to_array()
 }

@@ -9,19 +9,48 @@ struct Sea {
     curvature: f32,
 };
 
+struct WaterFootprint {
+    major: f32,
+    minor: f32,
+    axis: vec2<f32>,
+    directional: f32,
+};
+
+// Singular values of J = [dx dy] in wave metres per pixel. Diagonalize
+// J J^T in the water plane so rolling the camera cannot swap the taps.
+fn water_footprint(dx: vec2<f32>, dy: vec2<f32>) -> WaterFootprint {
+    let diagonal = dx * dx + dy * dy;
+    let difference = diagonal.x - diagonal.y;
+    let twice_xy = 2.0 * (dx.x * dx.y + dy.x * dy.y);
+    let gap = length(vec2<f32>(difference, twice_xy));
+    let major = sqrt(0.5 * (diagonal.x + diagonal.y + gap));
+    // Avoid cancellation in trace - gap at grazing. The determinant of J
+    // has magnitude major * minor, including for a collapsed footprint.
+    let area = abs(dx.x * dy.y - dx.y * dy.x);
+    let minor = min(major, area / max(major, 1e-8));
+    // Use the longer eigenvector candidate. Its sign is immaterial to the
+    // symmetric taps. A circular footprint has no preferred direction.
+    let v = select(vec2<f32>(twice_xy, gap - difference),
+                   vec2<f32>(gap + difference, twice_xy), difference >= 0.0);
+    let axis = v * (major / max(length(v), 1e-12));
+    let directional = smoothstep(0.05, 0.45, (major - minor) / max(major, 1e-8));
+    return WaterFootprint(major, minor, axis, directional);
+}
+
 // Integrate along the long axis of a projected pixel at grazing angles.
 // Cap the tap spacing before the octave fades out to avoid aliasing again
 // if neighbouring taps span more than the shortest wavelength.
-fn wave_sample(waves: texture_2d<f32>, uv: vec2<f32>, axis: vec2<f32>) -> vec4<f32> {
+fn wave_sample(waves: texture_2d<f32>, uv: vec2<f32>, axis: vec2<f32>, directional: f32) -> vec4<f32> {
     let center = textureSampleLevel(waves, repeat_sampler, uv, 0.0);
     let span = length(axis);
-    if (span <= 0.018 || u_atmo.cam_vel_and_quality.w < 0.5) {
+    let weight = directional * smoothstep(0.018, 0.070, span);
+    if (weight <= 0.0 || u_atmo.cam_vel_and_quality.w < 0.5) {
         return center;
     }
     let shift = axis * min(0.34, 0.041 / span);
     let left = textureSampleLevel(waves, repeat_sampler, uv - shift, 0.0);
     let right = textureSampleLevel(waves, repeat_sampler, uv + shift, 0.0);
-    return mix(center, (center + left + right) / 3.0, smoothstep(0.018, 0.070, span));
+    return mix(center, (center + left + right) / 3.0, weight);
 }
 
 // In a cyclone the wind veers around the eye. Blend the direction into
@@ -111,19 +140,25 @@ struct SpectrumSamples {
     curvature: f32,
 };
 
-fn sample_spectra(domain: WaveDomain, axis: vec2<f32>) -> SpectrumSamples {
+fn sample_spectra(domain: WaveDomain, pixel: WaterFootprint, fine: f32) -> SpectrumSamples {
     let wp = domain.wp;
     let warp = domain.warp;
     let drift = domain.drift;
     let uv = wp + warp;
-    let swell = wave_sample(wave_c0, uv / 256.0, axis / 256.0);
-    let short = wave_sample(wave_c1, (wp - warp * 0.37 + drift * 1.27) / 64.0, axis / 64.0);
-    let ripple = wave_sample(wave_c2, (uv + drift.yx * 0.68 - vec2<f32>(5.4, 11.7)) / 8.0, axis / 8.0);
+    let axis = pixel.axis;
+    let swell = wave_sample(wave_c0, uv / 256.0, axis / 256.0, pixel.directional);
+    let short_uv = (wp - warp * 0.37 + drift * 1.27) / 64.0;
+    let short = wave_sample(wave_c1, short_uv, axis / 64.0, pixel.directional);
+    if (fine <= 0.0) {
+        return SpectrumSamples(swell, short, vec4<f32>(0.0), vec2<f32>(0.0), 0.0);
+    }
+    let ripple_uv = (uv + drift.yx * 0.68 - vec2<f32>(5.4, 11.7)) / 8.0;
+    let ripple = wave_sample(wave_c2, ripple_uv, axis / 8.0, pixel.directional);
     // Rotate a second train of capillary waves by a 3-4-5 triangle.
     // Both axes still tile exactly across the 16,384 m world wrap.
     let crosswind = mat2x2<f32>(vec2<f32>(4.0, 3.0), vec2<f32>(-3.0, 4.0));
     let secondary_uv = crosswind * (wp - warp * 0.44 + 1.65 * drift) / 32.0;
-    let secondary = wave_sample(wave_c2, secondary_uv, crosswind * axis / 32.0);
+    let secondary = wave_sample(wave_c2, secondary_uv, crosswind * axis / 32.0, pixel.directional);
     let capillary = ripple.xy * 0.84 + transpose(crosswind) * secondary.xy * 0.13;
     // Only the ripple cascade stores a Laplacian in the height lane.
     let curvature = 0.84 * ripple.z + 0.8125 * secondary.z;
@@ -139,7 +174,11 @@ struct WaveWeights {
 fn resolved_weights(footprint: f32) -> WaveWeights {
     let coarse = inverseSqrt(1.0 + pow(footprint / 17.0, 4.0));
     let medium = inverseSqrt(1.0 + pow(footprint / 4.2, 3.0));
-    let fine = inverseSqrt(1.0 + pow(footprint / 0.55, 3.0));
+    // Even the longest rotated ripple spans only 6.4 m. At two pixels
+    // per period its entire contribution belongs in unresolved_roughness.
+    if (footprint >= 3.2) { return WaveWeights(coarse, medium, 0.0); }
+    let fade = 1.0 - smoothstep(1.0, 3.2, footprint);
+    let fine = fade * inverseSqrt(1.0 + pow(footprint / 0.55, 3.0));
     return WaveWeights(coarse, medium, fine);
 }
 
@@ -163,10 +202,10 @@ fn unresolved_roughness(w: WaveWeights, wind: f32, rain: f32, gust: f32, lake: b
     return rough * mix(0.83, 1.18, gust);
 }
 
-fn sea_state(world: vec3<f32>, view: vec3<f32>, shore: f32, footprint: f32, axis: vec2<f32>, wind: f32, lake: bool) -> Sea {
+fn sea_state(world: vec3<f32>, view: vec3<f32>, shore: f32, footprint: f32, pixel: WaterFootprint, wind: f32, lake: bool) -> Sea {
     let domain = wave_domain(world.xy, view, shore, footprint, lake);
-    let waves = sample_spectra(domain, axis);
     let w = resolved_weights(footprint);
+    let waves = sample_spectra(domain, pixel, w.fine);
     let local_sea = sqrt((wind + 5.0) / (min(draw.weather.x, 35.0) + 5.0));
     // A short fetch leaves smooth lanes in the lee of a lake shore.
     // The swell floor in the ocean spectrum is for open water.

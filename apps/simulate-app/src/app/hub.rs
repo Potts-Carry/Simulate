@@ -16,6 +16,7 @@ use crate::map_rig::{AvionicsPreset, ScenerySource};
 use crate::vehicles::FreeFlightVehicle;
 
 mod controls;
+mod display;
 mod globe;
 mod google_3dtiles;
 mod liveries;
@@ -44,6 +45,8 @@ pub struct HubSettings {
     pub layout: AvionicsLayout,
     /// Tile source.
     pub scenery: SceneryMode,
+    /// Interactive scenery resolution and performance readout opt-ins.
+    pub(crate) presentation: crate::cockpit_rig::PresentationSettings,
     /// Whether `Shift` is held (for `Shift+Tab`).
     pub shift: bool,
     /// Whether `Cmd` / `Super` is held (for `Cmd+Q` and `Cmd+V`).
@@ -64,6 +67,7 @@ impl HubSettings {
     pub fn new(scenery: &ScenerySource) -> Self {
         Self {
             layout: AvionicsLayout::FullGlass,
+            presentation: Default::default(),
             scenery: match scenery {
                 ScenerySource::Catalog => SceneryMode::Offline,
                 ScenerySource::RealWorld { .. } => SceneryMode::Online,
@@ -153,26 +157,6 @@ impl FlightApp {
         self.controls.sync_live(self.mapper.controls());
     }
 
-    fn toggle_cockpit(&mut self, option: crate::esc_menu::view::CockpitOption) {
-        use crate::esc_menu::view::CockpitOption;
-        match (option, self.cockpit_rig.as_mut()) {
-            (CockpitOption::Glance, _) => {
-                self.touch.toggle_glance();
-                self.look.reset();
-                return;
-            }
-            (_, None) => return,
-            (CockpitOption::Cabin, Some(rig)) => {
-                rig.toggle_cockpit_interior();
-                return;
-            }
-            (CockpitOption::Pfd, Some(rig)) => rig.toggle_pfd(),
-            (CockpitOption::Hsi, Some(rig)) => rig.toggle_hsi(),
-            (CockpitOption::Hud, Some(rig)) => rig.toggle_conformal_hud(),
-        };
-        self.sync_hub_layout();
-    }
-
     /// What the hub shows about the current flight.
     pub(super) fn menu_status(&self) -> MenuStatus {
         let profile = self.flight.profile();
@@ -184,6 +168,8 @@ impl FlightApp {
         let linked = self.flight.weather_selected();
         MenuStatus {
             pacing: self.flight.pacing_stats(),
+            presentation: self.hub.presentation,
+            performance: self.window_report(),
             history_s: self.flight.history_span_s(),
             rewind_offset_s: self.flight.rewind_offset_s(),
             epoch: rig.map_or(0, |r| r.guidance_epoch()),
@@ -191,15 +177,7 @@ impl FlightApp {
             sensor_frames: rig
                 .and_then(|r| r.maps())
                 .map_or(0, |m| m.sensor_frame_count()),
-            sensor_last_s: rig
-                .and_then(|r| r.maps())
-                .and_then(|m| m.last_sensor_stamp())
-                .map(|stamp| {
-                    stamp
-                        .instant
-                        .duration_since(sim_core::SimInstant::START)
-                        .as_seconds()
-                }),
+            sensor_last_s: self.last_optical_seconds(),
             scenario: profile
                 .map_or("FREE FLIGHT", sim_scenario::ScenarioProfile::title)
                 .to_owned(),
@@ -307,19 +285,26 @@ impl FlightApp {
             .or_else(|| (self.hub.hint_s > 0.0).then_some(TAKEOVER_HINT));
         let attribution = self.google_3dtiles_attribution();
         let loading = self.loading_chrome();
+        let performance = self
+            .cockpit_rig
+            .as_ref()
+            .filter(|_| {
+                self.hub.presentation.overlay && loading.is_none() && !self.esc_menu.is_open()
+            })
+            .and_then(crate::cockpit_rig::CockpitRig::live_performance);
         let overlay_err = {
             let (Some(renderer), Some(overlay)) = (&self.renderer, self.menu_overlay.as_mut())
             else {
                 return;
             };
             let content = overlay_content_for_menu(
-                &view,
-                &self.esc_menu,
+                (view.as_ref(), &self.esc_menu),
                 hint,
                 chrome.as_ref(),
                 space.as_ref(),
                 attribution.as_deref(),
                 loading.as_ref(),
+                performance,
             );
             overlay
                 .render(

@@ -18,15 +18,15 @@ fn epoch() -> TdbEpoch {
 }
 
 #[cfg(test)]
-fn mat6_det(m: &[[f64; 6]; 6]) -> f64 {
+fn mat6_det(m: &[[f64; 6]; 6]) -> Option<f64> {
     let mut a = *m;
     let mut det = 1.0_f64;
     for i in 0..6 {
-        let mut piv_r = i;
-        let mut max_v = a[i][i].abs();
+        let (mut piv_r, mut max_v) = (i, a.get(i)?.get(i)?.abs());
         for (r, row) in a.iter().enumerate().skip(i + 1) {
-            if row[i].abs() > max_v {
-                max_v = row[i].abs();
+            let candidate = row.get(i)?.abs();
+            if candidate > max_v {
+                max_v = candidate;
                 piv_r = r;
             }
         }
@@ -34,19 +34,21 @@ fn mat6_det(m: &[[f64; 6]; 6]) -> f64 {
             a.swap(i, piv_r);
             det = -det;
         }
-        let piv = a[i][i];
+        let mut rows = a.iter_mut().skip(i);
+        let pivot = rows.next()?;
+        let piv = *pivot.get(i)?;
         if piv.abs() == 0.0 {
-            return 0.0;
+            return Some(0.0);
         }
         det *= piv;
-        for r in (i + 1)..6 {
-            let f = a[r][i] / piv;
-            for c in i..6 {
-                a[r][c] -= f * a[i][c];
+        for row in rows {
+            let f = row.get(i)? / piv;
+            for (value, coefficient) in row.iter_mut().zip(pivot.iter()).skip(i) {
+                *value -= f * coefficient;
             }
         }
     }
-    det
+    Some(det)
 }
 
 #[cfg(test)]
@@ -115,7 +117,7 @@ fn stm_matches_finite_differences_and_preserves_symplectic_invariants() {
     )
     .expect("stm");
 
-    assert!((mat6_det(&res.stm) - 1.0).abs() < 1.0e-9);
+    assert!(mat6_det(&res.stm).is_some_and(|d| (d - 1.0).abs() < 1.0e-9));
     assert!(symplectic_defect_max(&res.stm) < 1.0e-8);
 
     let eps = [0.5, 0.5, 0.5, 1.0e-3, 1.0e-3, 1.0e-3];
@@ -206,13 +208,11 @@ fn stm_semigroup_cislunar_and_epoch_boundary_contracts() {
     .expect("0->2");
 
     let composed = mat6_mul(&s12.stm, &s01.stm);
-    for i in 0..6 {
-        for j in 0..6 {
-            let scale = s02.stm[i][j].abs().max(1.0);
-            assert!((composed[i][j] - s02.stm[i][j]).abs() / scale < 1.0e-9);
-        }
+    for (product, direct) in composed.iter().flatten().zip(s02.stm.iter().flatten()) {
+        let scale = direct.abs().max(1.0);
+        assert!((product - direct).abs() / scale < 1.0e-9);
     }
-    assert!((mat6_det(&s02.stm) - 1.0).abs() < 1.0e-9);
+    assert!(mat6_det(&s02.stm).is_some_and(|d| (d - 1.0).abs() < 1.0e-9));
     assert!(symplectic_defect_max(&s02.stm) < 1.0e-8);
 }
 

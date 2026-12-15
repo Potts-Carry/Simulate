@@ -180,7 +180,8 @@ impl WorldSurfaceHandle {
         Some((hit.geodetic, hit.surface.orthometric_msl_m.0))
     }
 
-    fn read(&self) -> RwLockReadGuard<'_, AuthoritativeWorldSurface> {
+    /// Hold a single surface version across a set of terrain samples.
+    pub(crate) fn read(&self) -> RwLockReadGuard<'_, AuthoritativeWorldSurface> {
         self.shared.read().unwrap_or_else(PoisonError::into_inner)
     }
 

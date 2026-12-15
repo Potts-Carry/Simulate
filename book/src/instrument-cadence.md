@@ -42,7 +42,7 @@ Record the display refresh rate, surface size, weather and input device with the
   yokes. Only the instrument region is composited and tone mapped. A pilot
   moving a physical control sees the updated 3D yoke on the next world frame.
 - **Scenery.** `Presentation` limits the cockpit and forward view to 30 Hz
-  under sustained pressure and retries full rate after eight seconds. A
+  under sustained pressure and normally retries full rate after eight seconds. A
   resize, time discontinuity, incompatible viewpoint or missing cached layer
   forces a new render. For a dedicated installation, set
   `SIMULATE_SCENERY_HZ=30` before starting the native application.
@@ -65,6 +65,39 @@ These paths share the device, GPU queue and window. Stable 60 Hz delivery needs
 a display capable of that rate and enough throughput for two instrument draws,
 a world frame and the enabled sensor work per 33.33 ms. The scheduler cannot
 make up for a throttled browser, GPU saturation or a blocked host event loop.
+
+## Live resolution and pacing
+
+Open **Esc → Flight**. **OTW DRS** and **Perf Overlay** are separate
+session settings. Both start off. The Flight tab keeps the last live
+measurements while paused.
+
+With offline catalog scenery, enabling dynamic resolution limits the live
+cockpit or forward view to the pixel area of 1440 × 810, 1280 × 720 or
+1024 × 576. The target keeps its aspect ratio and never grows beyond the
+window or device cap. The overlay shows its actual dimensions. Online DEM
+flights show **Observe** and a recommendation only. Their ground model
+depends on which terrain tiles the ordinary scenery pass keeps resident.
+An explicit `SIMULATE_SCENERY_MAX_PIXELS` setting, including zero, takes
+precedence. Required optical work, the sensor view, additional cameras,
+replay, batch rendering, verification, lunar and space views cannot adapt.
+
+The overlay updates about twice per second. Display Hz and P95 use wall
+intervals between interactive redraws that reached presentation. A miss
+exceeds the 60 Hz target by more than 1 ms. Scenery Hz counts fresh world
+draws and retained percentage counts reuses. Optical preview status refers
+to the GPU slot. Exposure timestamps still come from the simulation clock.
+These measurements require no GPU readback and exclude scanout latency.
+
+The controller evaluates two-second windows after a half-second settling
+period. It omits loading intervals over 80 ms and starts a new measurement
+after a resize, interruption or cadence change. Two consecutive windows
+with P95 at least 20 ms or at least 15% misses request a lower rung. Three
+windows with P95 at most 17.7 ms, at most 2% misses and at least 27 fresh
+draws per second request recovery. Each rung lasts at least six measured
+seconds. Only a fresh draw can change the target and reset its temporal
+history. When the clock has split, it waits for full pixel quality and six
+more seconds before retrying full cadence.
 
 ## Repeatable profile
 

@@ -4,7 +4,7 @@
 use std::collections::hash_map::Entry;
 
 use sim_geo::BodyEllipsoid;
-use sim_render::{Camera, EnvironmentFrame};
+use sim_render::{Camera, EnvironmentFrame, FrameOutcome};
 use sim_scenario::{OperatorViewportMode, ScenarioWorld, SimTimeScale};
 use winit::event_loop::ActiveEventLoop;
 
@@ -267,6 +267,9 @@ impl FlightApp {
             && let Some(rig) = self.cockpit_rig.as_mut()
         {
             rig.offer_display_refresh(wall_s);
+            if !self.occluded && self.page_map.is_none() && self.panels.is_none() {
+                rig.authorize_live_presentation(self.hub.presentation.adaptive);
+            }
         }
         let world = self.flight.world();
         let is_cockpit_view = matches!(
@@ -396,20 +399,24 @@ impl FlightApp {
             preview_view,
             &mut layers.over_quads,
         );
-        if let Err(err) = renderer.render_composite_layered(
+        let presented = match renderer.render_composite_layered(
             globe,
             &layers.under_quads,
             &layers.direct_vectors,
             &layers.over_quads,
         ) {
-            return self.fail(event_loop, "rendering failed", &err);
-        }
+            Ok(outcome) => outcome == FrameOutcome::Presented,
+            Err(err) => return self.fail(event_loop, "rendering failed", &err),
+        };
         let apart = match (self.panels.as_mut(), rig.apart_panel_quads(world)) {
             (Some(panels), Some(quads)) => panels.present(renderer, &quads),
             _ => Ok(()),
         };
         if let Err(err) = apart {
             return self.fail(event_loop, "the instrument panels could not be drawn", &err);
+        }
+        if let Some(rig) = self.cockpit_rig.as_mut() {
+            rig.finish_display_refresh(presented);
         }
         self.present_page_map();
     }

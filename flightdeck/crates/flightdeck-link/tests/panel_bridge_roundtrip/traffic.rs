@@ -127,7 +127,10 @@ fn pump_jittered_connext_window(
     let (mut connext_ahrs, mut connext_pos) = (0usize, 0usize);
     let mut rx_buf = [0u8; 8192];
     for step_idx in 0..60_usize {
-        let step_ms = intervals_ms.get(step_idx % intervals_ms.len()).copied().unwrap_or(16);
+        let step_ms = intervals_ms
+            .get(step_idx % intervals_ms.len())
+            .copied()
+            .unwrap_or(16);
         t_ms = t_ms.saturating_add(step_ms);
         let _ = server.step(t_ms, frame);
         loop {
@@ -137,7 +140,9 @@ fn pump_jittered_connext_window(
                     let batch = ctl.ingest(rx_buf.get(..n).unwrap_or(&[]), t_ms);
                     for ev in batch.events {
                         match ev {
-                            ConnextEvent::Attitude(_) => connext_ahrs = connext_ahrs.wrapping_add(1),
+                            ConnextEvent::Attitude(_) => {
+                                connext_ahrs = connext_ahrs.wrapping_add(1)
+                            }
                             ConnextEvent::Position(_) => connext_pos = connext_pos.wrapping_add(1),
                             _ => {}
                         }
@@ -180,7 +185,10 @@ fn panel_bridge_60hz_jitter_never_aliases_and_throttles_duplicate_connext_gdl90(
     let mut tcp = TcpStream::connect(tcp_addr)?;
     tcp.set_nonblocking(true)?;
     let mut ctl = ConnextIngestor::new();
-    let ff_beacon = format!("{{\"App\":\"ForeFlight\",\"GDL90\":{{\"port\":{}}}}}", ff_addr.port());
+    let ff_beacon = format!(
+        "{{\"App\":\"ForeFlight\",\"GDL90\":{{\"port\":{}}}}}",
+        ff_addr.port()
+    );
     ff_gdl_rx.send_to(ff_beacon.as_bytes(), ff_disc_addr)?;
 
     let frame = sample_telemetry_frame();
@@ -262,15 +270,28 @@ fn gdl90_foreflight_stream_uses_valid_vfom_utc_ok_per_frame_datagrams_and_5hz_ow
     let mut dec = Gdl90Decoder::new();
     while let Ok((n, _)) = ff_rx.recv_from(&mut buf) {
         let pkt = buf.get(..n).unwrap_or(&[]);
-        assert_eq!((pkt.first().copied(), pkt.last().copied()), (Some(0x7E), Some(0x7E)));
+        assert_eq!(
+            (pkt.first().copied(), pkt.last().copied()),
+            (Some(0x7E), Some(0x7E))
+        );
         let inner = pkt.get(1..pkt.len().saturating_sub(1)).unwrap_or(&[]);
-        assert!(!inner.contains(&0x7E), "datagram bundled multiple GDL-90 frames");
+        assert!(
+            !inner.contains(&0x7E),
+            "datagram bundled multiple GDL-90 frames"
+        );
         let unescaped = unescape_gdl90_inner(inner);
         let msgs = dec.ingest(pkt);
         assert_eq!(msgs.len(), 1);
         match msgs.first() {
-            Some(Gdl90Message::Heartbeat { gps_pos_valid: true, .. }) => {
-                assert_ne!(unescaped.get(2).copied().unwrap_or(0) & 0x01, 0, "UTC OK must be set");
+            Some(Gdl90Message::Heartbeat {
+                gps_pos_valid: true,
+                ..
+            }) => {
+                assert_ne!(
+                    unescaped.get(2).copied().unwrap_or(0) & 0x01,
+                    0,
+                    "UTC OK must be set"
+                );
                 saw_hb_utc_ok = true;
             }
             Some(Gdl90Message::OwnshipGeometricAltitudeM(_)) => {
@@ -292,8 +313,6 @@ fn gdl90_foreflight_stream_uses_valid_vfom_utc_ok_per_frame_datagrams_and_5hz_ow
 #[test]
 fn http_flight_plan_bridge_roundtrip_serves_foreflight_url_fpl_and_pushes_to_panel()
 -> Result<(), Box<dyn Error>> {
-    use flightdeck_link::telemetry::RouteWaypoint;
-
     let frame = sample_telemetry_frame();
     let mut server = PanelBridgeServer::bind(PanelBridgeConfig {
         tcp_bind: Some("127.0.0.1:0".parse()?),
@@ -314,29 +333,39 @@ fn http_flight_plan_bridge_roundtrip_serves_foreflight_url_fpl_and_pushes_to_pan
 
     let mut post_client = TcpStream::connect(http_addr)?;
     let ff_link = "foreflightmobile://maps/search?q=KDOV+TEB+KEWR+110kts+7000ft";
-    let post_req = format!("POST /api/flightplan HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{ff_link}", ff_link.len());
+    let post_req = format!(
+        "POST /api/flightplan HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{ff_link}",
+        ff_link.len()
+    );
     post_client.write_all(post_req.as_bytes())?;
     post_client.set_read_timeout(Some(Duration::from_secs(2)))?;
     let mut adopted = None;
     for step in 0..10_u64 {
-        if let Some(wps) = server.step(300 + step * 20, &frame) { adopted = Some(wps); }
+        if let Some(wps) = server.step(300 + step * 20, &frame) {
+            adopted = Some(wps);
+        }
         let mut ignored = false;
         super::step_tcp_client(&mut tcp, &mut ctl, 300 + step * 20, &mut ignored)?;
         thread::sleep(Duration::from_millis(2));
     }
     let mut resp_str = String::new();
     post_client.read_to_string(&mut resp_str)?;
-    assert!(resp_str.contains("200 OK") && resp_str.contains("\"count\":3"), "{resp_str}");
+    assert!(
+        resp_str.contains("200 OK") && resp_str.contains("\"count\":3"),
+        "{resp_str}"
+    );
     let wps = adopted.ok_or("http POST did not adopt route")?;
-    assert_eq!(wps.iter().map(|w| w.ident.as_str()).collect::<Vec<_>>(), vec!["KDOV", "TEB", "KEWR"]);
+    assert_eq!(
+        wps.iter().map(|w| w.ident.as_str()).collect::<Vec<_>>(),
+        vec!["KDOV", "TEB", "KEWR"]
+    );
 
     let mut updated = frame;
-    updated.route = vec![
-        RouteWaypoint { ident: "KDOV".into(), latitude_deg: 39.1295, longitude_deg: -75.4660, has_coords: true, altitude_constraint: None },
-        RouteWaypoint { ident: "KEWR".into(), latitude_deg: 40.6925, longitude_deg: -74.1687, has_coords: true, altitude_constraint: None },
-    ];
+    updated.route = kdov_kewr_route();
     let mut get_client = TcpStream::connect(http_addr)?;
-    get_client.write_all(b"GET /api/flightplan HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")?;
+    get_client.write_all(
+        b"GET /api/flightplan HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+    )?;
     get_client.set_read_timeout(Some(Duration::from_secs(2)))?;
     for step in 0..8_u64 {
         let _ = server.step(600 + step * 20, &updated);
@@ -344,6 +373,29 @@ fn http_flight_plan_bridge_roundtrip_serves_foreflight_url_fpl_and_pushes_to_pan
     }
     let mut json_resp = String::new();
     get_client.read_to_string(&mut json_resp)?;
-    assert!(json_resp.contains("foreflightmobile://maps/search?q=KDOV+KEWR"), "{json_resp}");
+    assert!(
+        json_resp.contains("foreflightmobile://maps/search?q=KDOV+KEWR"),
+        "{json_resp}"
+    );
     Ok(())
+}
+
+fn kdov_kewr_route() -> Vec<flightdeck_link::telemetry::RouteWaypoint> {
+    use flightdeck_link::telemetry::RouteWaypoint;
+    vec![
+        RouteWaypoint {
+            ident: "KDOV".into(),
+            latitude_deg: 39.1295,
+            longitude_deg: -75.4660,
+            has_coords: true,
+            altitude_constraint: None,
+        },
+        RouteWaypoint {
+            ident: "KEWR".into(),
+            latitude_deg: 40.6925,
+            longitude_deg: -74.1687,
+            has_coords: true,
+            altitude_constraint: None,
+        },
+    ]
 }

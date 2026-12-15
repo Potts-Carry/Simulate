@@ -13,7 +13,7 @@ use sim_scenery::{
 
 use super::{TruthSceneFrame, TruthSceneMap, sun_in_anchor_enu};
 use crate::usd_pass::enu_from_aircraft;
-use crate::weather_pass::{WeatherSlotFrame, emit_runway_lights};
+use crate::weather_pass::{RunwayLights, WeatherSlotFrame, emit_runway_lights};
 use crate::{ConformalFrameStamp, SlotCameraRole};
 
 impl TruthSceneMap {
@@ -41,6 +41,29 @@ impl TruthSceneMap {
         self.weather_runway_levels = Some(levels);
     }
 
+    /// Drape fixtures on the active runway and support approach lamps above
+    /// rising terrain. All views share the same versioned surface profile.
+    pub fn update_runway_light_profile(
+        &mut self,
+        surface: &sim_scenery::AuthoritativeWorldSurface,
+    ) {
+        if self
+            .weather_runway_levels
+            .is_some_and(|levels| !levels.is_any_active())
+        {
+            return;
+        }
+        if let Some(runway) = &self.weather_runway {
+            crate::weather_pass::runway_lights::LightProfile::refresh(
+                &mut self.light_profile,
+                runway,
+                surface,
+            );
+        } else {
+            self.light_profile = None;
+        }
+    }
+
     pub(super) fn slot_weather_frame(
         &self,
         slot: ViewSlotId,
@@ -63,7 +86,7 @@ impl TruthSceneMap {
         let body_from_enu = ownship_body_from_enu(stamp, frame);
 
         let mut weather = self.weather;
-        let mut light_instances = Vec::new();
+        let mut light_instances = RunwayLights::default();
         weather.runway_lights = RunwayLightingVisual::NONE;
         if let Some(rwy) = self.weather_runway.as_ref().or(frame.polar_runway) {
             let levels = self.weather_runway_levels.unwrap_or_else(|| {
@@ -71,17 +94,29 @@ impl TruthSceneMap {
                 AirportLightingController::default().evaluate(SimInstant::START, rwy, &env)
             });
             let sim_time_s = frame.timestamp.as_secs_f64();
-            if let Some((lights, midpoint)) =
-                emit_runway_lights(stamp, rwy, levels, sim_time_s, f64::from(night_factor))
-            {
+            if let Some((lights, midpoint)) = emit_runway_lights(
+                stamp,
+                rwy,
+                levels,
+                sim_time_s,
+                f64::from(night_factor),
+                self.light_profile.as_ref(),
+            ) {
                 let ambient_glow = levels.max_surface_intensity();
-                if !lights.is_empty() {
+                if !lights.instances.is_empty() {
                     weather.runway_lights = RunwayLightingVisual {
                         groups: levels,
                         midpoint_enu_m: midpoint,
                         ambient_glow,
                     };
                     light_instances = lights;
+                    // A sensor labelled PilotEye still records the physical angles.
+                    if is_cockpit_view
+                        && (slot == self.otw_slot || Some(slot) == self.otw_right_slot)
+                    {
+                        let [_, _, _, cues] = &mut light_instances.axis;
+                        *cues = 1.0;
+                    }
                 }
             }
         }

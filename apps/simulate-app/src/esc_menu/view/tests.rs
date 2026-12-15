@@ -10,6 +10,54 @@ use crate::esc_menu::tests::{Hub, catalog, status};
 use crate::esc_menu::{HubTab, MenuCommand, MenuInput, MenuOutcome, MenuStatus, scene, view};
 
 #[test]
+fn flight_tab_exposes_separate_opt_ins_and_last_live_measurements() {
+    use super::CockpitOption::{AdaptiveScenery, PerformanceOverlay};
+    let mut hub = Hub::opened();
+    for (choice, label) in [
+        (AdaptiveScenery, "OTW DRS OFF"),
+        (PerformanceOverlay, "PERF OVERLAY OFF"),
+    ] {
+        let id = WidgetId::ToggleCockpit(choice);
+        assert!(
+            hub.view()
+                .find(id)
+                .is_some_and(|w| !w.active && w.label == label)
+        );
+        assert_eq!(
+            hub.click(id),
+            MenuOutcome::Command(MenuCommand::ToggleCockpit(choice))
+        );
+    }
+    hub.status.presentation.adaptive = true;
+    hub.status.presentation.overlay = true;
+    let report = hub.status.performance.get_or_insert_default();
+    report.rates.display_hz = 60.0;
+    report.rates.p95_ms = 16.7;
+    report.rates.missed_pct = 1.2;
+    report.rates.scenery_hz = 30.0;
+    report.rates.retained_pct = 50.0;
+    report.size = [1440, 810];
+    let view = hub.view();
+    for option in [AdaptiveScenery, PerformanceOverlay] {
+        assert!(
+            view.find(WidgetId::ToggleCockpit(option))
+                .is_some_and(|w| w.active)
+        );
+    }
+    for text in [
+        "DRS ADAPTS OFFLINE ONLY",
+        "ONLINE DEM OBSERVES",
+        "DISPLAY 60.0 HZ   P95 16.7 MS   DEADLINE MISSES 1.2 PCT",
+        "SCENERY 30.0 HZ  1440X810  50 PCT RETAINED  DRS OFF",
+    ] {
+        assert!(
+            view.labels().iter().any(|l| l.text.contains(text)),
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn idle_preview_keeps_the_real_render_count_out_of_the_live_readout() {
     let mut report = MenuStatus {
         sensor_frames: 19,

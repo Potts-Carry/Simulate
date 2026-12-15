@@ -24,6 +24,8 @@ struct WeatherUniform {
     hurricane_b: vec4<f32>,       // x=outer_r_m, y=top_m, z=intensity, w=spin_sign
     runway_glow: vec4<f32>,       // xyz=midpoint_enu_m, w=ambient_glow (0 when off)
     viewport_meta: vec4<f32>,     // x=lights_active, y=storm_count, zw=viewport_px
+    runway_axis: vec4<f32>,       // xy=horizontal direction, z=grade, w=pilot display
+    light_rect: vec4<f32>,        // origin and extent of linear light buffer in screen pixels
 };
 
 @group(0) @binding(0) var<uniform> wu: WeatherUniform;

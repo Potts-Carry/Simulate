@@ -16,6 +16,7 @@ use sim_render::{FdaiMarkerDir, VectorVertex};
 
 use super::scene::{SceneResult, centre, paint_banner, tessellate};
 use super::view::{Palette, glyph_safe};
+use crate::cockpit_rig::Performance;
 use crate::cockpit_rig::efb_chrome::EfbChrome;
 use crate::error::AppSimError;
 use crate::flight::SpaceHudChrome;
@@ -24,14 +25,14 @@ use efb_paint::paint_efb;
 const CHROME_BYTES: usize = 192 * 1024;
 
 /// Draws the optional takeover `banner`, EFB `chrome`, spaceflight `space` HUD, subtle
-/// top-left Google 3D Tiles `attribution` caption, and `loading` warmup progress card for a
-/// `surface_px` window.
+/// top-left Google 3D Tiles `attribution`, `loading` card and performance overlay.
 pub fn tessellate_flight_chrome(
     banner: Option<&str>,
     chrome: Option<&EfbChrome>,
     space: Option<&SpaceHudChrome>,
     attribution: Option<&str>,
     loading: Option<&LoadingChrome>,
+    performance: Option<Performance>,
     surface_px: [u32; 2],
 ) -> Result<Vec<VectorVertex>, AppSimError> {
     let design = flight_chrome_design(chrome, surface_px);
@@ -51,12 +52,65 @@ pub fn tessellate_flight_chrome(
     if let Some(text) = attribution {
         paint_attribution(&mut w, text)?;
     }
+    if let Some(report) = performance {
+        paint_performance(&mut w, report, dw, banner.is_some())?;
+    }
     if let Some(card) = loading {
         loading_card::paint_loading_card(&mut w, card, design)?;
     }
     w.end_layer(LayerId::Background)?;
     let len = w.finish();
     tessellate(buf.get(..len).unwrap_or_default(), design, surface_px)
+}
+
+fn paint_performance(
+    w: &mut SceneWriter<'_>,
+    report: Performance,
+    design_w: f32,
+    banner: bool,
+) -> SceneResult {
+    let p = report.rates;
+    let [width, height] = report.size;
+    let optical = if report.optical_idle {
+        "PREVIEW IDLE"
+    } else {
+        "ACTIVE"
+    };
+    let lines = [
+        format!("DISPLAY {:5.1} HZ   P95 {:4.1} MS", p.display_hz, p.p95_ms),
+        format!("SCENERY {:5.1} HZ   {width}X{height}", p.scenery_hz),
+        format!(
+            "RETAINED {:.0} PCT   MISSES {:.1} PCT",
+            p.retained_pct, p.missed_pct
+        ),
+        format!("OPTICAL {optical}   {}", report.drs_label()),
+    ];
+    // Leave the top edge for attribution and shift below the takeover banner.
+    let top = if banner { 102.0 } else { 18.0 };
+    let panel_w = (design_w - 20.0).clamp(1.0, 342.0);
+    let anchor = Anchor {
+        h: HAlign::Left,
+        v: VAlign::Middle,
+    };
+    w.fill_color(Rgba8::rgba(6, 14, 25, 202))?;
+    w.rect(PaintMode::Fill, 10.0, top, panel_w, 78.0)?;
+    for (i, line) in lines.iter().enumerate() {
+        let size = ((panel_w - 18.0) / (line.len() as f32 * super::view::ADVANCE_PER_SIZE))
+            .clamp(1.0, 10.5);
+        w.fill_color(if i == 0 {
+            Palette::TITLE
+        } else {
+            Palette::VALUE
+        })?;
+        w.text(
+            19.0,
+            top + 13.5 + i as f32 * 17.0,
+            size,
+            anchor,
+            &glyph_safe(line, 64),
+        )?;
+    }
+    Ok(())
 }
 
 fn paint_attribution(w: &mut SceneWriter<'_>, attribution: &str) -> SceneResult {
@@ -309,19 +363,44 @@ mod tests {
     use super::tessellate_flight_chrome;
 
     #[test]
-    fn attribution_renders_top_left_without_box_and_omits_when_none() {
-        let none_verts =
-            tessellate_flight_chrome(None, None, None, None, None, [1280, 720]).unwrap();
+    fn pacing_overlay_stays_below_attribution_and_inside_the_panel()
+    -> Result<(), crate::error::AppSimError> {
+        let mut report = super::Performance::default();
+        report.size = [1440, 810];
+        report.rates.display_hz = 120.0;
+        report.rates.p95_ms = 17.0;
+        report.rates.retained_pct = 100.0;
+        report.rates.missed_pct = 100.0;
+        let vertices =
+            tessellate_flight_chrome(None, None, None, None, None, Some(report), [1280, 720])?;
+        assert!(vertices.len() > 100);
+        assert!(vertices.iter().all(|v| {
+            let [x, y] = v.pos_px;
+            (9.5..=352.5).contains(&x) && (17.5..=96.5).contains(&y)
+        }));
+        Ok(())
+    }
+
+    #[test]
+    fn attribution_renders_top_left_without_box_and_omits_when_none()
+    -> Result<(), crate::error::AppSimError> {
+        let none_verts = tessellate_flight_chrome(None, None, None, None, None, None, [1280, 720])?;
         assert!(none_verts.is_empty());
 
-        let verts =
-            tessellate_flight_chrome(None, None, None, Some("Google, Vexcel"), None, [1280, 720])
-                .unwrap();
+        let verts = tessellate_flight_chrome(
+            None,
+            None,
+            None,
+            Some("Google, Vexcel"),
+            None,
+            None,
+            [1280, 720],
+        )?;
         assert!(!verts.is_empty());
-        assert!(
-            verts
-                .iter()
-                .all(|v| v.pos_px[0] < 400.0 && v.pos_px[1] < 24.0)
-        );
+        assert!(verts.iter().all(|v| {
+            let [x, y] = v.pos_px;
+            x < 400.0 && y < 24.0
+        }));
+        Ok(())
     }
 }

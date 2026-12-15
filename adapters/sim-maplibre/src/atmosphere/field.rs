@@ -51,8 +51,9 @@ pub(super) struct CloudFieldGpu {
 pub(super) struct History {
     eye: DVec3,
     sun: DVec3,
+    quality: AtmosphereQuality,
     elapsed_s: f32,
-    sample: u32,
+    history_frames: u32,
     decks: [[f32; 4]; 4],
     // Positions are body-fixed. Movement of the observer must not be
     // mistaken for a new storm when comparing two eye-relative frames.
@@ -68,6 +69,7 @@ impl History {
     fn compatible(&self, prev: &Self) -> bool {
         self.eye.distance_squared(prev.eye) < 1_000.0 * 1_000.0
             && self.sun.dot(prev.sun) > 0.999
+            && self.quality == prev.quality
             && (0.0..=1.0).contains(&(self.elapsed_s - prev.elapsed_s))
             && self.cyclone_radius_m == prev.cyclone_radius_m
             && self.vortex == prev.vortex
@@ -123,8 +125,9 @@ impl CloudFieldGpu {
         let mut current = History {
             eye: origin + up * anchor.altitude_msl_m,
             sun: frame.sun_enu,
+            quality: w.quality,
             elapsed_s: frame.elapsed_s,
-            sample: 0,
+            history_frames: 0,
             decks: data.decks,
             cyclone_radius_m: if tc.active { tc.eyewall_radius_m } else { 0.0 },
             centers: [center(data.cyclone), a, b],
@@ -142,14 +145,17 @@ impl CloudFieldGpu {
         };
         let prev = prev.filter(|_| motion < 64.0);
         let dt = if let Some(last) = prev {
-            current.sample = last.sample.wrapping_add(1) % 256;
+            current.history_frames = last.history_frames.wrapping_add(1);
             current.elapsed_s - last.elapsed_s
         } else {
             0.0
         };
         *history = has_clouds.then_some(current);
         let wrapped = origin.rem_euclid(DVec3::splat(PERIOD_M));
-        data.origin = wrapped.as_vec3().extend(current.sample as f32).to_array();
+        // Bound rounding in the floating-point sample rotations. A period
+        // boundary must not restart the temporal filter or checkerboard parity.
+        let phase = current.history_frames % 4096;
+        data.origin = wrapped.as_vec3().extend(phase as f32).to_array();
         data.east = east.as_vec3().extend(decks as f32).to_array();
         data.north = north.as_vec3().extend(cells as f32).to_array();
         data.up = up.as_vec3().extend(f32::from(has_clouds)).to_array();
@@ -159,7 +165,7 @@ impl CloudFieldGpu {
                 .cells
                 .iter()
                 .any(|cell| matches!(cell.radii, [_, _, _, glow] if glow > 0.0));
-        data.sampling = sampling::pattern(cloud_px, prev.is_some(), motion, dt, flash);
+        data.sampling = sampling::pattern(cloud_px, current.history_frames, motion, dt, flash);
         (data, prev.is_some())
     }
 
@@ -275,17 +281,44 @@ mod tests {
             reset_history: true,
         };
         let mut history = None;
-        for (reset, valid) in [(true, false), (false, true), (true, false), (false, true)] {
+        for (reset, age) in [(true, 0), (false, 1), (false, 2), (true, 0), (false, 1)] {
             frame.elapsed_s += 0.016;
             frame.reset_history = reset;
             let (clouds, can_reflect) = CloudFieldGpu::prepare(&frame, &mut history, [853, 480]);
-            assert_eq!(can_reflect, valid);
-            assert_eq!(
-                clouds.sampling,
-                [853, 480, u32::from(valid), u32::from(valid)]
-            );
+            assert_eq!(can_reflect, age != 0);
+            assert_eq!(clouds.sampling, [853, 480, age, u32::from(age != 0)]);
         }
+        // Repeating the jitter sequence must not reset temporal blending.
+        if let Some(last) = &mut history {
+            last.history_frames = 4095;
+        }
+        let (clouds, can_reflect) = CloudFieldGpu::prepare(&frame, &mut history, [853, 480]);
+        let [_, _, _, phase] = clouds.origin;
+        assert_eq!(phase, 0.0);
+        assert_eq!(clouds.sampling, [853, 480, 4096, 1]);
+        assert!(can_reflect);
         Ok(())
+    }
+
+    #[test]
+    fn changing_quality_restarts_accumulation_even_when_cloud_dimensions_match() {
+        let size = [1920, 1080];
+        let high = History {
+            sun: DVec3::Z,
+            quality: AtmosphereQuality::High,
+            ..History::default()
+        };
+        let compact = History {
+            quality: AtmosphereQuality::Compact,
+            ..high
+        };
+        assert_eq!(
+            cloud_resolution(size, high.quality),
+            cloud_resolution(size, compact.quality)
+        );
+        assert!(high.compatible(&high));
+        assert!(!compact.compatible(&high));
+        assert!(!high.compatible(&compact));
     }
 
     #[test]

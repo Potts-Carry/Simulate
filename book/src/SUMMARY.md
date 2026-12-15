@@ -5,6 +5,7 @@
 # User Guide
 
 - [Getting Started](getting-started.md)
+- [Multi-Agent Research Testbed Quickstart](airspace.md)
 - [Flying the Simulator](flying.md)
 - [Flying an External Autopilot](external-autopilots.md)
 
@@ -38,4 +39,5 @@
 
 # Reference
 
+- [Airspace Semantics and CPU Measurements](airspace-reference.md)
 - [`ironbird` CLI & JSON Schema Reference](cli-and-schema-reference.md)

@@ -60,24 +60,23 @@ fn cloud_ceiling() -> f32 {
         * (1.0 - smoothstep(u_atmo.cloud_params.y, u_atmo.cloud_params.z, h));
 }
 
-// For visibility below about 5.3 km the last part of a long sightline
-// has the same light whether the ray ends in sky, terrain or cloud.
-const MIST_EXTINCTION: f32 = 0.00074;
-
-fn mist_weight() -> f32 {
-    return smoothstep(0.00012, MIST_EXTINCTION, u_atmo.weather_params.z);
-}
-
 fn weather_sky(rd: vec3<f32>, clear: vec3<f32>) -> vec3<f32> {
     let storm = smoothstep(0.18, 0.95, u_atmo.weather_params.w);
     let day = max(u_atmo.observer_and_time.w * u_atmo.sun_dir_and_vis.w, 0.042);
     let grade = mix(vec3<f32>(0.26, 0.30, 0.38), vec3<f32>(0.095, 0.125, 0.17), storm);
-    let overcast = grade * day * mix(1.0, 0.66, smoothstep(-0.02, 0.78, rd.z));
+    // From above a rainy deck the diffuse light comes from its sunlit
+    // tops. Keep the horizon veil continuous across the gap to the next deck.
+    let alt = u_atmo.observer_and_time.x;
+    let lid = clamp(u_atmo.cloud_params.z, 1200.0, 4400.0);
+    let mist = mist_weight();
+    let above = smoothstep(0.45 * lid, lid + 750.0, alt);
+    let diffuse = mix(grade, vec3<f32>(0.38, 0.46, 0.54), above * mist);
+    let overcast = diffuse * day * mix(1.0, 0.66, smoothstep(-0.02, 0.78, rd.z));
     // At short reported visibilities the same airlight must close both
     // sides of the horizon, even in the gaps between distinct clouds.
-    let fog = mist_weight()
+    let fog = mist
         * (1.0 - smoothstep(0.04, 0.36, abs(rd.z)))
-        * (1.0 - smoothstep(1200.0, 3500.0, u_atmo.observer_and_time.x));
+        * (1.0 - smoothstep(lid + 800.0, lid + 2700.0, alt));
     let sky = mix(clear, overcast, max(fog, cloud_ceiling()));
     let imc = overcast * mix(0.89, 1.18, smoothstep(-0.65, 0.88, rd.z));
     return mix(sky, imc, in_cloud_factor(u_atmo.observer_and_time.x));

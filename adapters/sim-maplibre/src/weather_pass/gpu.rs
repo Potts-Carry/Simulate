@@ -22,14 +22,19 @@ use pipelines::{
     create_backdrop_layout, create_cloud_noise_layout, create_common_layout, create_depth_layout,
     create_dummy_binds,
 };
-use slot::{create_light_instance_buffer, create_slot_gpu, refresh_backdrop, refresh_depth_bind};
+use slot::{create_depth_bind, create_light_instance_buffer, create_slot_gpu, refresh_backdrop};
 
 mod cloud_noise;
+mod light_layer;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod light_tests;
 mod pipelines;
 mod slot;
 
 #[cfg(test)]
 pub(crate) use cloud_noise::{generate_detail_volume, generate_shape_volume};
+#[cfg(test)]
+pub(super) use light_layer::shader_source as light_resolve_shader_source;
 #[cfg(test)]
 pub(crate) use pipelines::{
     cockpit_mesh_shader_source, cockpit_shader_source, world_shader_source,
@@ -53,11 +58,10 @@ pub(crate) enum WorldDepthMode {
     MultiSample,
 }
 
+#[derive(Clone)]
 pub(super) struct CachedDepthBind {
     pub(super) mode: WorldDepthMode,
-    pub(super) size: [u32; 2],
-    pub(super) samples: u32,
-    texture_id: usize,
+    pub(super) texture: wgpu::Texture,
     pub(super) bind_group: wgpu::BindGroup,
 }
 
@@ -76,8 +80,10 @@ impl Drop for CachedBackdrop {
 
 pub(super) struct SlotWeatherGpu {
     pub(super) active: bool,
+    pub(super) needs_cabin_depth: bool,
     pub(super) runway_light_count: u32,
     pub(super) light_instance_capacity: usize,
+    pub(super) light_layer: Option<light_layer::LightLayer>,
     pub(super) light_instance_buf: wgpu::Buffer,
     pub(super) precip_instances: u32,
     pub(super) draw_windshield: bool,
@@ -99,12 +105,14 @@ impl Drop for SlotWeatherGpu {
 }
 
 pub(super) struct WeatherPassGpu {
+    format: wgpu::TextureFormat,
     pub(super) world_no_depth: wgpu::RenderPipeline,
     pub(super) world_single_depth: wgpu::RenderPipeline,
     pub(super) world_msaa_depth: wgpu::RenderPipeline,
     pub(super) lights_no_depth: wgpu::RenderPipeline,
     pub(super) lights_single_depth: wgpu::RenderPipeline,
     pub(super) lights_msaa_depth: wgpu::RenderPipeline,
+    pub(super) light_resolve: wgpu::RenderPipeline,
     pub(super) precip_no_depth: wgpu::RenderPipeline,
     pub(super) precip_single_depth: wgpu::RenderPipeline,
     pub(super) precip_msaa_depth: wgpu::RenderPipeline,
@@ -284,12 +292,19 @@ impl WeatherPassGpu {
                 &backdrop_layout,
             );
         Self {
+            format,
             world_no_depth,
             world_single_depth,
             world_msaa_depth,
             lights_no_depth,
             lights_single_depth,
             lights_msaa_depth,
+            light_resolve: light_layer::resolve_pipeline(
+                device,
+                format,
+                &common_layout,
+                &backdrop_layout,
+            ),
             precip_no_depth,
             precip_single_depth,
             precip_msaa_depth,
@@ -314,6 +329,26 @@ impl WeatherPassGpu {
         }
     }
 
+    /// A resize or slot switch can replace the attachment after preparation.
+    /// Use the current texture even if its dimensions and sample count match.
+    pub(super) fn draw_depth<'a>(
+        &self,
+        device: &wgpu::Device,
+        slot: &'a SlotWeatherGpu,
+        texture: &wgpu::Texture,
+    ) -> Option<std::borrow::Cow<'a, CachedDepthBind>> {
+        if let Some(cached) = slot.depth_bind.as_ref().filter(|db| db.texture == *texture) {
+            return Some(std::borrow::Cow::Borrowed(cached));
+        }
+        create_depth_bind(
+            device,
+            texture,
+            &self.depth_single_layout,
+            &self.depth_msaa_layout,
+        )
+        .map(std::borrow::Cow::Owned)
+    }
+
     fn upload_slot(
         &mut self,
         device: &wgpu::Device,
@@ -328,7 +363,15 @@ impl WeatherPassGpu {
         });
 
         slot_gpu.active = !frame.weather.is_clear();
-        upload_light_instances(device, queue, slot_gpu, &frame.runway_light_instances);
+        slot_gpu.needs_cabin_depth = frame.weather.is_cockpit_view;
+        upload_light_instances(
+            device,
+            queue,
+            slot_gpu,
+            frame,
+            &self.backdrop_layout,
+            self.format,
+        );
         slot_gpu.precip_instances =
             if frame.weather.precip_kind > 0 && frame.weather.precip_rate_mm_h > 0.05 {
                 let rate = (frame.weather.precip_rate_mm_h / 32.0).clamp(0.0, 1.0);
@@ -336,16 +379,7 @@ impl WeatherPassGpu {
             } else {
                 0
             };
-        let ws = &frame.weather.windshield;
-        let has_glass_fx = ws.wetness > 0.01
-            || frame.weather.windshield_wetness > 0.01
-            || ws.rime_frost > 0.01
-            || frame.weather.windshield_frost > 0.01
-            || ws.glaze_ice > 0.01
-            || (ws.equipment.has_clear_view_screen && ws.clear_view_screen)
-            || (ws.equipment.has_wiper
-                && (ws.wiper_wake_strength > 0.02 || ws.wiper_sweep_norm > 0.01));
-        slot_gpu.draw_windshield = frame.weather.is_cockpit_view && has_glass_fx;
+        slot_gpu.draw_windshield = needs_windshield(frame);
         queue.write_buffer(&slot_gpu.uniform_buf, 0, &frame.uniform);
         if slot_gpu.draw_windshield {
             slot_gpu
@@ -372,14 +406,15 @@ impl WeatherPassGpu {
             );
         }
 
-        if let Some(dtex) = depth_tex {
-            refresh_depth_bind(
-                device,
-                slot_gpu,
-                dtex,
-                &self.depth_single_layout,
-                &self.depth_msaa_layout,
-            );
+        if slot_gpu.depth_bind.as_ref().map(|db| &db.texture) != depth_tex {
+            slot_gpu.depth_bind = depth_tex.and_then(|dtex| {
+                create_depth_bind(
+                    device,
+                    dtex,
+                    &self.depth_single_layout,
+                    &self.depth_msaa_layout,
+                )
+            });
         }
         if slot_gpu.draw_windshield
             && let Some(ttex) = target_tex
@@ -390,16 +425,41 @@ impl WeatherPassGpu {
     }
 }
 
+fn needs_windshield(frame: &WeatherSlotFrame) -> bool {
+    let ws = &frame.weather.windshield;
+    let has_glass_fx = ws.wetness > 0.01
+        || frame.weather.windshield_wetness > 0.01
+        || ws.rime_frost > 0.01
+        || frame.weather.windshield_frost > 0.01
+        || ws.glaze_ice > 0.01
+        || (ws.equipment.has_clear_view_screen && ws.clear_view_screen)
+        || (ws.equipment.has_wiper
+            && (ws.wiper_wake_strength > 0.02 || ws.wiper_sweep_norm > 0.01));
+    frame.weather.is_cockpit_view && has_glass_fx
+}
+
 fn upload_light_instances(
     device: &wgpu::Device,
     queue: &UploadQueue,
     slot_gpu: &mut SlotWeatherGpu,
-    light_instances: &[super::runway_lights::GpuRunwayLight],
+    frame: &WeatherSlotFrame,
+    layout: &wgpu::BindGroupLayout,
+    format: wgpu::TextureFormat,
 ) {
-    slot_gpu.runway_light_count = u32::try_from(light_instances.len()).unwrap_or(0);
-    if light_instances.is_empty() {
+    let light_instances = &frame.runway_light_instances;
+    let [_, _, width, height] = frame.light_rect;
+    if light_instances.is_empty() || width == 0 || height == 0 {
+        slot_gpu.runway_light_count = 0;
         return;
     }
+    light_layer::LightLayer::prepare(
+        device,
+        layout,
+        &mut slot_gpu.light_layer,
+        format,
+        frame.light_rect,
+    );
+    slot_gpu.runway_light_count = u32::try_from(light_instances.len()).unwrap_or(0);
     if light_instances.len() > slot_gpu.light_instance_capacity {
         let next_cap = light_instances.len().next_power_of_two();
         slot_gpu.light_instance_buf.destroy();

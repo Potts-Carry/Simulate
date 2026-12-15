@@ -38,6 +38,8 @@ mod p38g;
 mod photomatch;
 mod polar;
 mod runway_datum;
+mod runway_lighting;
+mod size;
 mod space_chrome;
 mod vehicle_views;
 
@@ -73,6 +75,10 @@ impl VerifyHarness {
     }
 
     fn with_size(size_px: [u32; 2]) -> Result<Option<Self>, AppSimError> {
+        Self::with_map(size_px, ScenerySource::from_environment())
+    }
+
+    fn with_map(size_px: [u32; 2], scenery: ScenerySource) -> Result<Option<Self>, AppSimError> {
         let Ok(gpu) = pollster::block_on(HeadlessGpu::new()) else {
             return Ok(None);
         };
@@ -94,7 +100,6 @@ impl VerifyHarness {
         let target = create_target_texture(&gpu.device, size_px);
         let target_view = target.create_view(&wgpu::TextureViewDescriptor::default());
         let surface = WorldSurfaceHandle::new();
-        let scenery = ScenerySource::from_environment();
         let rig =
             CockpitRig::new_with_gpu(host_gpu, size_px, Some(scenery), hud_pass, surface.clone())?;
         let flight = Flight::with_surface(surface)?;
@@ -173,6 +178,7 @@ impl VerifyHarness {
             &self.gpu.device,
             &self.gpu.queue,
             OverlayContent::FlightChrome {
+                performance: None,
                 banner: None,
                 efb: chrome.as_ref(),
                 space: space.as_ref(),
@@ -294,6 +300,8 @@ impl VerifyHarness {
         let sup = self.rig.supervisor();
         MenuStatus {
             pacing: self.flight.pacing_stats(),
+            presentation: Default::default(),
+            performance: None,
             history_s: self.flight.history_span_s(),
             rewind_offset_s: self.flight.rewind_offset_s(),
             epoch: self.rig.guidance_epoch(),

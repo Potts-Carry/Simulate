@@ -24,13 +24,13 @@ pub(super) fn screen_motion(previous_from_current: DMat4, [w, h]: [u32; 2]) -> f
 /// At low cadence or during a pan prefer independent full-frame samples.
 pub(super) fn pattern(
     [w, h]: [u32; 2],
-    valid: bool,
+    history_frames: u32,
     motion: f64,
     dt: f32,
     flash: bool,
 ) -> [u32; 4] {
-    let staggered = valid && w > 1 && h > 1 && !flash && motion <= 12.0 && dt <= 0.10;
-    [w, h, u32::from(valid), u32::from(staggered)]
+    let staggered = history_frames > 0 && w > 1 && h > 1 && !flash && motion <= 12.0 && dt <= 0.10;
+    [w, h, history_frames, u32::from(staggered)]
 }
 
 #[cfg(test)]
@@ -40,12 +40,12 @@ mod tests {
     #[test]
     fn only_continuous_views_interleave() {
         let size = [853, 480];
-        assert_eq!(pattern(size, true, 1.0, 0.04, false), [853, 480, 1, 1]);
-        assert_eq!(pattern(size, false, 0.0, 0.0, false), [853, 480, 0, 0]);
-        assert_eq!(pattern(size, true, 1.0, 0.01, true), [853, 480, 1, 0]);
-        assert_eq!(pattern(size, true, 16.0, 0.01, false), [853, 480, 1, 0]);
-        assert_eq!(pattern(size, true, 0.0, 0.3, false), [853, 480, 1, 0]);
-        assert_eq!(pattern([1, 2], true, 0.0, 0.03, false), [1, 2, 1, 0]);
+        assert_eq!(pattern(size, 1, 1.0, 0.04, false), [853, 480, 1, 1]);
+        assert_eq!(pattern(size, 0, 0.0, 0.0, false), [853, 480, 0, 0]);
+        assert_eq!(pattern(size, 1, 1.0, 0.01, true), [853, 480, 1, 0]);
+        assert_eq!(pattern(size, 1, 16.0, 0.01, false), [853, 480, 1, 0]);
+        assert_eq!(pattern(size, 1, 0.0, 0.3, false), [853, 480, 1, 0]);
+        assert_eq!(pattern([1, 2], 1, 0.0, 0.03, false), [1, 2, 1, 0]);
     }
 
     #[test]

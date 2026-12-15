@@ -176,10 +176,15 @@ targets:
           NSAllowsArbitraryLoads: true
         SokolyBriefingRelayURL: "$(SOKOLY_BRIEFING_RELAY_URL)"
         SokolyBriefingStubToken: "$(SOKOLY_BRIEFING_STUB_TOKEN)"
+        FlightDeckOidcIssuer: "$(FLIGHTDECK_OIDC_ISSUER)"
+        FlightDeckOidcClientId: "$(FLIGHTDECK_OIDC_CLIENT_ID)"
         CFBundleURLTypes:
           - CFBundleURLName: "com.sokolysystems.visionsvs.fpl"
             CFBundleURLSchemes:
               - sokolyefb
+          - CFBundleURLName: "com.sokolysystems.flightdeck.oauth"
+            CFBundleURLSchemes:
+              - flightdeck
         LSApplicationQueriesSchemes:
           - foreflightmobile
           - garminpilot
@@ -194,11 +199,32 @@ targets:
             LSHandlerRank: Default
             LSItemContentTypes:
               - com.google.earth.kml
+          - CFBundleTypeName: "Flight Deck Briefing Credential"
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Owner
+            LSItemContentTypes:
+              - systems.sokoly.flightdeck.credential
           - CFBundleTypeName: "GPX Flight Plan or Track"
             CFBundleTypeRole: Viewer
             LSHandlerRank: Default
             LSItemContentTypes:
               - com.topografix.gpx
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: systems.sokoly.flightdeck.credential
+            UTTypeDescription: "Flight Deck Briefing Credential"
+            UTTypeConformsTo:
+              - public.data
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - fdcred
+          - UTTypeIdentifier: systems.sokoly.flightdeck.credential-request
+            UTTypeDescription: "Flight Deck Credential Request"
+            UTTypeConformsTo:
+              - public.json
+              - public.data
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - fdreq
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: com.garmin.fpl
             UTTypeDescription: "Garmin / ForeFlight Flight Plan"

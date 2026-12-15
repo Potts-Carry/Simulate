@@ -12,6 +12,7 @@ struct PadBottomFplGcsBar: View {
     @Binding var isReceiverSheetPresented: Bool
     /// Called with the bundle after a successful Brief tap so the cockpit can frame it on the map.
     var onBriefingLoaded: (LeidosBriefingBundle) -> Void = { _ in }
+    @State private var isCredentialSheetPresented = false
 
     var body: some View {
         PadGlassContainer(spacing: 10) {
@@ -74,9 +75,6 @@ struct PadBottomFplGcsBar: View {
             if summary.hasRoute, controller.primaryBody == .earth, !controller.isPreviewingTrack {
                 briefButton
             }
-            if controller.activeBriefing != nil, controller.primaryBody == .earth {
-                briefingOverlayToggle
-            }
 
             HStack(spacing: 12) {
                 telemetryItem(
@@ -103,6 +101,11 @@ struct PadBottomFplGcsBar: View {
     /// `briefingOverlayRevision` (design-briefing-map §4.9).
     private var briefButton: some View {
         Button {
+            // Passkey-only build and nobody signed in: open the account page instead of failing.
+            if BriefingSettingsStore().needsSignIn {
+                isCredentialSheetPresented = true
+                return
+            }
             Task { @MainActor in
                 if let bundle = await controller.requestCurrentRouteBriefing() {
                     onBriefingLoaded(bundle)
@@ -144,24 +147,24 @@ struct PadBottomFplGcsBar: View {
                     Label("Clear briefing", systemImage: "xmark.circle")
                 }
             }
+            Button {
+                isCredentialSheetPresented = true
+            } label: {
+                Label(BriefingSettingsStore().deviceCredentialsEnabled ? "Briefing credential…" : "Account…",
+                      systemImage: BriefingSettingsStore().deviceCredentialsEnabled ? "key" : "person.crop.circle")
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openBriefingCredentialPage)) { _ in
+            isCredentialSheetPresented = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .briefingSignInRequired)) { _ in
+            isCredentialSheetPresented = true
+        }
+        .sheet(isPresented: $isCredentialSheetPresented) {
+            PadBriefingCredentialSheet()
+                .presentationDetents([.large])
         }
         .accessibilityLabel("Get Leidos briefing for this route")
-    }
-
-    /// Show / hide the briefing overlay without discarding the briefing (potato 12-14).
-    /// Only present once a briefing is loaded; long-press Brief also offers Clear.
-    private var briefingOverlayToggle: some View {
-        Button {
-            controller.setBriefingOverlayVisible(!controller.briefingOverlayVisible)
-        } label: {
-            Image(systemName: controller.briefingOverlayVisible ? "eye" : "eye.slash")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(controller.briefingOverlayVisible ? .primary : .secondary)
-                .padding(.horizontal, 2)
-                .padding(.vertical, 2)
-        }
-        .padGlassPillButtonStyle()
-        .accessibilityLabel(controller.briefingOverlayVisible ? "Hide briefing on map" : "Show briefing on map")
     }
 
     @ViewBuilder
@@ -408,7 +411,10 @@ struct PadBottomFplGcsBar: View {
         }
         if !activeTags.isEmpty {
             let shownCount = max(st.totalTracks - st.omittedOwnshipTracks, 0)
-            return "\(activeTags.joined(separator: "+")) · \(shownCount)"
+            let countBadge = (st.visibleTracks > 0 && st.visibleTracks < shownCount)
+                ? "\(st.visibleTracks)/\(shownCount)"
+                : "\(shownCount)"
+            return "\(activeTags.joined(separator: "+")) · \(countBadge)"
         }
         return controller.gcsState.receiverFamily.badgeLabel
     }

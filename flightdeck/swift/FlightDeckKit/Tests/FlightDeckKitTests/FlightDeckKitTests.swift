@@ -810,6 +810,14 @@ struct FlightDeckKitTests {
         #expect(controller.trafficOverlayRevision != prevRev)
         #expect(controller.latestFrame?.traffic.contains(where: { $0.callsign == "DAL716" }) == true)
         #expect(controller.panelStatus.internetAdsbTracks >= 1)
+        #expect(InternetAdsbPoller.radiusNm(forZoom: 6.0) == 120)
+        #expect(InternetAdsbPoller.radiusNm(forZoom: 9.0) == 60)
+        #expect(InternetAdsbPoller.radiusNm(forZoom: 11.0) == 30)
+        #expect(InternetAdsbPoller.radiusNm(forZoom: 13.0) == 15)
+        let relayUrl = NetworkFeedEndpoint(relayBaseURL: "https://relay.sokoly.systems/").url(
+            latitudeDeg: 40.6925, longitudeDeg: -74.1687, radiusNm: 40
+        )
+        #expect(relayUrl?.absoluteString == "https://relay.sokoly.systems/v2/lat/40.6925/lon/-74.1687/dist/40")
     }
 
     @Test("ADS-B multi-source deduplication suppresses TIS-B/MLAT ghosts and SvsRealityScene renders directional 3D XR targets and off-boresight cues")
@@ -2665,7 +2673,25 @@ struct FlightDeckKitTests {
         #expect(roseLayout["icon-rotation-alignment"] as? String == "map")
 
         let fallback = try #require(symbols.first { ($0["id"] as? String) == "aero-point-distant-fallback" })
-        #expect(fallback["maxzoom"] as? Double == 9.0)
+        #expect(fallback["maxzoom"] as? Double == 8.5)
+        let preT0 = try #require(symbols.first { ($0["id"] as? String) == "aero-airport-pre-upright-t0" })
+        #expect(preT0["maxzoom"] as? Double == 8.5)
+        let detail = try #require(symbols.first { ($0["id"] as? String) == "aero-airport-detail-symbol" })
+        #expect(detail["minzoom"] as? Double == 12.2)
+
+        let briefingResolved = FlightDeckAeroStyleLayers.resolveStyleConfig(
+            preset: .briefing,
+            overrides: MapStyleOverridesModel(casingWidthScale: 0.8, showDetailArpCircle: false)
+        )
+        #expect(briefingResolved.preset == "briefing")
+        #expect(!briefingResolved.airport.showDetailArpCircle)
+        let briefingSymbols = FlightDeckAeroStyleLayers.symbolLayers(
+            sourceName: "aero_nav_points",
+            onPaperChart: false,
+            preset: .briefing,
+            overrides: MapStyleOverridesModel(showDetailArpCircle: false)
+        )
+        #expect(!briefingSymbols.contains { ($0["id"] as? String) == "aero-airport-detail-symbol" })
 
         let beacons = FlightDeckAeroStyleLayers.physicalBeaconLayers(sourceName: "airport_beacons", onPaperChart: false)
         let labelIdx = try #require(beacons.firstIndex { ($0["id"] as? String) == "aero-airport-beacon-label" })
@@ -2932,8 +2958,8 @@ struct FlightDeckKitTests {
             visibleGroups: Set(BriefingFilterGroup.allCases)
         )
         #expect(geoJson.contains("\"tfr_area\""))
-        #expect(geoJson.contains("\"closed_notam_point\""))
-        #expect(geoJson.contains("\"metar_point\""))
+        #expect(geoJson.contains("\"airport_badge\""))
+        #expect(geoJson.contains("\"metar_ring\""))
 
         // Every feature carries the attention item id it was built from (map selection / tap).
         let collection = try #require(

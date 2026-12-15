@@ -3,6 +3,7 @@ use sim_core::{CameraMount, SimInstant, VehicleState};
 use sim_geo::{Geodetic, LocalFrame, geodetic_to_ecef};
 
 mod bridges;
+mod footprint;
 mod shoreline;
 
 use super::{

@@ -343,6 +343,10 @@ struct MaplibreMetalView: UIViewRepresentable {
     var onRouteLegDrop: ((Int, CGPoint, Double, Double, Double) -> Void)? = nil
     var onTapNavPoint: ((NavigationPoint) -> Void)? = nil
     var onTapHotspot: ((String, String, String) -> Void)? = nil
+    /// A briefing airport badge was tapped (design-briefing-map §5.3): opens that airport's group.
+    var onTapBriefingAirport: ((String) -> Void)? = nil
+    /// A smooth camera flight requested by the host (a new `id` starts one).
+    var flyRequest: MapFlyRequest? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -417,6 +421,9 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var currentMapGeneration: UInt64 = 0
         private let geoJsonPipeline = AsyncGeoJsonPipeline()
         private var liveOrbit: OrbitCameraState?
+        /// Smooth camera move (briefing item → map): from, to, start time, duration.
+        private var cameraFlight: (from: OrbitCameraState, to: OrbitCameraState, start: CFTimeInterval, duration: CFTimeInterval)?
+        private var lastFlyRequestId: UInt64 = 0
         private var lastOrbitBindingSyncMediaTime: CFTimeInterval = -100.0
         private var lastEffectiveZoomSyncMediaTime: CFTimeInterval = -100.0
         private var liveSvsLookOffset = SvsLookOffset()
@@ -771,6 +778,52 @@ struct MaplibreMetalView: UIViewRepresentable {
             liveOrbit = orb
         }
 
+        /// Starts a flight when the host asks for one (`MapFlyRequest`), and advances it each frame:
+        /// eased centre, a zoom-out-then-in arc over long distances, like MapLibre `flyTo`.
+        private func stepCameraFlight(nowMedia: CFTimeInterval) {
+            if let req = parent.flyRequest, req.id != lastFlyRequestId {
+                lastFlyRequestId = req.id
+                var target = activeOrbit
+                target.latitude = req.latitude
+                target.longitude = req.longitude
+                target.zoom = req.zoom
+                target.pitchDeg = req.pitchDeg
+                target.bearingDeg = req.bearingDeg
+                target.globePose = nil
+                var from = activeOrbit
+                from.globePose = nil
+                cameraFlight = (from, target, nowMedia, req.duration)
+                noteInteractiveActivity()
+            }
+            guard let flight = cameraFlight else { return }
+            if isUserGestureActive {
+                cameraFlight = nil
+                return
+            }
+            let raw = min(max((nowMedia - flight.start) / max(flight.duration, 0.05), 0.0), 1.0)
+            let t = raw < 0.5 ? 4 * raw * raw * raw : 1 - pow(-2 * raw + 2, 3) / 2
+            var orb = flight.to
+            orb.latitude = flight.from.latitude + (flight.to.latitude - flight.from.latitude) * t
+            var dLon = flight.to.longitude - flight.from.longitude
+            if dLon > 180 { dLon -= 360 } else if dLon < -180 { dLon += 360 }
+            orb.longitude = Self.normalizeDegrees(flight.from.longitude + dLon * t + 180) - 180
+            // Zoom out mid-flight by up to 2 levels when the hop is long relative to the view.
+            let hopDeg = hypot(flight.to.latitude - flight.from.latitude, dLon)
+            let arc = min(max(log2(max(hopDeg, 1e-6) * pow(2.0, min(flight.from.zoom, flight.to.zoom)) / 360.0 * 4.0), 0.0), 2.0)
+            let baseZoom = flight.from.zoom + (flight.to.zoom - flight.from.zoom) * t
+            orb.zoom = baseZoom - arc * sin(.pi * t)
+            orb.pitchDeg = flight.from.pitchDeg + (flight.to.pitchDeg - flight.from.pitchDeg) * t
+            var dBrg = flight.to.bearingDeg - flight.from.bearingDeg
+            if dBrg > 180 { dBrg -= 360 } else if dBrg < -180 { dBrg += 360 }
+            orb.bearingDeg = Self.normalizeDegrees(flight.from.bearingDeg + dBrg * t)
+            liveOrbit = orb
+            noteInteractiveActivity()
+            if raw >= 1.0 {
+                cameraFlight = nil
+                syncLiveOrbitToBinding(force: true, nowMedia: nowMedia)
+            }
+        }
+
         private func syncLiveOrbitToBinding(force: Bool, nowMedia: CFTimeInterval) {
             guard let orb = liveOrbit else { return }
             guard force || !isUserGestureActive else { return }
@@ -799,6 +852,9 @@ struct MaplibreMetalView: UIViewRepresentable {
         private weak var trackpadTiltRecognizer: UIPanGestureRecognizer?
         private var lastTrackpadTiltTranslation: CGPoint = .zero
         private var cachedAirportLabels: [PadMapLabelAnchor] = []
+        private var cachedSvsBadges: [BriefingAirportBadge] = []
+        private var cachedSvsBadgeRevision: UInt64 = .max
+        private var cachedSvsSelectedAirport: String?
         private var lastRunwayFetchLat: Double = .nan
         private var lastRunwayFetchLon: Double = .nan
         private var lastAeroNavFetchLat: Double = .nan
@@ -817,6 +873,12 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var lastAirwaysFetchZoom: Double = .nan
         /// `FlightDeckController.briefingOverlayRevision` last pushed to the `briefing_hazards` source.
         private var configuredBriefingRevision: UInt64 = 0
+        /// `FlightDeckController.airmassOverlayRevision` last pushed to weather GeoJSON sources.
+        private var configuredAirmassRevision: UInt64 = 0
+        private var lastWeatherPollMediaTime: CFTimeInterval = -1_000.0
+        private var lastWeatherPollLat: Double = .nan
+        private var lastWeatherPollLon: Double = .nan
+        private var weatherPollTask: Task<Void, Never>?
         private var lastAirwaysIncludeLow: Bool = false
         private var lastUploadedGeoJsonBySource: [String: String] = [:]
         private var isPanningGesture: Bool = false {
@@ -1004,6 +1066,10 @@ struct MaplibreMetalView: UIViewRepresentable {
             longPress.delegate = self
             view.addGestureRecognizer(longPress)
 
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(simulateFirstSvsBadgeTap),
+                name: .tapFirstSvsBriefingBadge, object: nil
+            )
             let tap = UITapGestureRecognizer(target: self, action: #selector(handleSingleTap(_:)))
             tap.numberOfTapsRequired = 1
             tap.cancelsTouchesInView = false
@@ -1048,6 +1114,12 @@ struct MaplibreMetalView: UIViewRepresentable {
             perfUpdateUIViewCount &+= 1
         }
         #endif
+
+        @objc func simulateFirstSvsBadgeTap() {
+            guard parent.primaryMode == .svs,
+                  let first = trafficOverlayView?.briefingBadgeHitRects.first else { return }
+            parent.onTapBriefingAirport?(first.airport)
+        }
 
         func noteHostStateChanged() {
             let orbToCompare = isUserGestureActive ? activeOrbit : parent.orbit
@@ -1118,6 +1190,13 @@ struct MaplibreMetalView: UIViewRepresentable {
 
         @objc private func handleSingleTap(_ gr: UITapGestureRecognizer) {
             noteGestureActivity()
+            // SVS: briefing badges are drawn by the overlay, so hit-test its last frame.
+            if gr.state == .ended, parent.primaryMode == .svs, let view = gr.view,
+               let airport = trafficOverlayView?.briefingBadge(at: gr.location(in: view)) {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                parent.onTapBriefingAirport?(airport)
+                return
+            }
             guard gr.state == .ended,
                   parent.primaryMode == .map,
                   activeLegDragIndex == nil,
@@ -1126,6 +1205,11 @@ struct MaplibreMetalView: UIViewRepresentable {
                 return
             }
             let loc = gr.location(in: view)
+            if let airport = queryRenderedBriefingBadge(at: loc, mapPtr: mapPtr) {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                parent.onTapBriefingAirport?(airport)
+                return
+            }
             if let hit = queryRenderedAeroSymbol(at: loc, mapPtr: mapPtr) {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 parent.onTapNavPoint?(hit)
@@ -1198,6 +1282,26 @@ struct MaplibreMetalView: UIViewRepresentable {
             return nil
         }
 
+        /// The airport of a briefing badge under `point`, if any.
+        private func queryRenderedBriefingBadge(at point: CGPoint, mapPtr: OpaquePointer) -> String? {
+            let cap = 16_384
+            var buf = [CChar](repeating: 0, count: cap)
+            let needed = buf.withUnsafeMutableBufferPointer { raw in
+                maplibre_visionos_query_symbols(mapPtr, Double(point.x), Double(point.y), raw.baseAddress, cap)
+            }
+            guard needed > 2, needed <= cap else { return nil }
+            let jsonBytes = buf.prefix(needed - 1).map { UInt8(bitPattern: $0) }
+            guard let array = try? JSONSerialization.jsonObject(with: Data(jsonBytes)) as? [[String: Any]] else {
+                return nil
+            }
+            for item in array where (item["layer"] as? String) == "briefing-airport-badge" {
+                if let airport = (item["properties"] as? [String: Any])?["airport"] as? String {
+                    return airport
+                }
+            }
+            return nil
+        }
+
         private func queryRenderedHotspot(
             at point: CGPoint,
             mapPtr: OpaquePointer
@@ -1244,8 +1348,7 @@ struct MaplibreMetalView: UIViewRepresentable {
 
             switch gr.state {
             case .began:
-                if parent.layers.runwaysAndRoute,
-                   parent.layers.fplRouteOverlay,
+                if parent.layers.flightPlanRoute,
                    parent.controller.flightPlanWaypoints.count >= 2,
                    let hitLegIdx = hitTestRouteLeg(at: loc, in: view) {
                     parent.onCanvasInteraction()
@@ -1447,8 +1550,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 }
                 let tr = gr.translation(in: view)
                 let startLoc = CGPoint(x: loc.x - tr.x, y: loc.y - tr.y)
-                if parent.layers.runwaysAndRoute,
-                   parent.layers.fplRouteOverlay,
+                if parent.layers.flightPlanRoute,
                    parent.controller.flightPlanWaypoints.count >= 2,
                    let hitLegIdx = hitTestRouteLeg(at: startLoc, in: view) ?? hitTestRouteLeg(at: loc, in: view) {
                     parent.onCanvasInteraction()
@@ -1939,12 +2041,15 @@ struct MaplibreMetalView: UIViewRepresentable {
                 stepPerfBenchIfNeeded(nowMedia: nowMedia, view: view, mapPtr: existingMap)
                 #endif
             }
-            if nowMedia - lastViewportRefSyncMediaTime >= 1.0 {
+            if nowMedia - lastViewportRefSyncMediaTime >= 0.6 {
                 lastViewportRefSyncMediaTime = nowMedia
                 let curOrb = activeOrbit
-                parent.controller.updateMapViewportReference(
-                    latitudeDeg: curOrb.latitude,
-                    longitudeDeg: curOrb.longitude
+                let spanNm = Double(InternetAdsbPoller.radiusNm(forZoom: curOrb.zoom))
+                parent.controller.updateMapViewport(
+                    latDeg: curOrb.latitude,
+                    lonDeg: curOrb.longitude,
+                    spanNm: spanNm,
+                    zoom: curOrb.zoom
                 )
             }
 
@@ -2061,6 +2166,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             switch parent.primaryMode {
             case .map:
                 parent.controller.setCameraViewPose(active: false)
+                stepCameraFlight(nowMedia: nowMedia)
                 var orb = activeOrbit
                 let sampledElev = terrainElevationMeters(latDeg: orb.latitude, lonDeg: orb.longitude) ?? cachedCenterElevationMeters
                 cachedCenterElevationMeters = sampledElev
@@ -2191,6 +2297,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 #endif
                 switch parent.primaryMode {
                 case .map:
+                    parent.controller.publishSvsViewpoint(nil)
                     if let orb = orbitToRender {
                         syncVfrTerminalVisibility(
                             mapPtr: mapPtr,
@@ -2326,7 +2433,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 let vtfKey = parent.controller.activeApproachProcedure.map {
                     "\($0.procedureIdent):\($0.vtfFafIdent ?? ""):\($0.isVectorsToFinal)"
                 } ?? ""
-                let isPreviewing = parent.layers.runwaysAndRoute && parent.layers.fplRouteOverlay && parent.controller.isPreviewingTrack
+                let isPreviewing = parent.layers.flightPlanRoute && parent.controller.isPreviewingTrack
                 let kmlCount = isPreviewing ? parent.controller.kmlPlayback.coordinates.count : 0
                 let telemetryKey = QuantizedOverlayTelemetryKey(frame: activeFrame)
 
@@ -2413,8 +2520,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                                 inboundCourseTrueDeg: course
                             )
                         }()
-                        let showWaypoints = parent.layers.runwaysAndRoute && parent.layers.fplRouteOverlay
-                        let showAirports = isEarth && parent.layers.runwaysAndRoute && parent.layers.airportRunways
+                        let showWaypoints = parent.layers.flightPlanRoute
+                        let showAirports = isEarth && parent.layers.airportSurface && parent.layers.airportRunways
                         if cachedKmlPreviewing != isPreviewing || cachedKmlPointCount != kmlCount {
                             cachedKmlCoords = isPreviewing
                                 ? parent.controller.kmlPlayback.coordinates.map {
@@ -2424,7 +2531,9 @@ struct MaplibreMetalView: UIViewRepresentable {
                             cachedKmlPreviewing = isPreviewing
                             cachedKmlPointCount = kmlCount
                         }
-                        let svsHasVisibleOverlay = (parent.svsSubMode == .chase)
+                        let svsBriefingBadges = parent.primaryMode == .svs ? currentSvsBriefingBadges() : []
+                        let svsHasVisibleOverlay = !svsBriefingBadges.isEmpty
+                            || (parent.svsSubMode == .chase)
                             || (parent.layers.adsbTraffic && !activeFrame.traffic.isEmpty)
                             || (showWaypoints && !cachedOverlayWaypoints.isEmpty)
                             || (showAirports && !cachedAirportLabels.isEmpty)
@@ -2448,7 +2557,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                                 bodyRadiusM: max(parent.controller.bodyParameters.renderRadiusMeters, 1_000.0),
                                 designatedTrackId: parent.controller.designatedTrackId,
                                 showTraffic: parent.layers.adsbTraffic,
-                                hideDistantOrGround: parent.layers.hideDistantTrafficStub,
+                                hideDistantOrGround: false,
                                 showRouteWaypoints: showWaypoints,
                                 showAirportLabels: showAirports,
                                 suppressCoalescedAirportLabels: isEarth && parent.layers.aeroNavOverlay && parent.controller.isEarthNavdataUsable,
@@ -2459,7 +2568,9 @@ struct MaplibreMetalView: UIViewRepresentable {
                                 planetaryLabels: isEarth ? [] : Self.planetaryLabels(for: parent.controller.celestialBody),
                                 vtfApproachRay: showWaypoints ? vtfRay : nil,
                                 rubberBandPreview: showWaypoints ? currentLegPreview : nil,
-                                scaleProfile: currentSymbologyProfile
+                                scaleProfile: currentSymbologyProfile,
+                                briefingBadges: svsBriefingBadges,
+                                briefingSelectedAirport: svsBriefingBadges.isEmpty ? nil : cachedSvsSelectedAirport
                             )
                             #if FLIGHTDECK_PERF_TRACE
                             let tOverlayStart = CACurrentMediaTime()
@@ -2617,7 +2728,7 @@ struct MaplibreMetalView: UIViewRepresentable {
 
         @discardableResult
         private func syncTracksIfNeeded(mapPtr: OpaquePointer) -> Bool {
-            let showRoute = parent.layers.runwaysAndRoute && parent.layers.fplRouteOverlay
+            let showRoute = parent.layers.flightPlanRoute
             let isPreviewing = showRoute && parent.controller.isPreviewingTrack
             let kmlCount = isPreviewing ? parent.controller.kmlPlayback.coordinates.count : 0
             let vtfRay: PadVtfApproachRay? = {
@@ -2686,10 +2797,17 @@ struct MaplibreMetalView: UIViewRepresentable {
             elapsedSec: Double
         ) -> (texture: UnsafeRawPointer?, camera: SvsRenderedCamera, updatedFrame: FlightDeckFrame?) {
             let curOrbSvs = activeOrbit
-            let ownLat = ownship?.latitudeDeg ?? curOrbSvs.latitude
-            let ownLon = ownship?.longitudeDeg ?? curOrbSvs.longitude
+            // Without an ownship position, stand over the departure airport facing the first
+            // leg (design-briefing-map §6.3); the map center is the last resort.
+            let hasOwnPosition = ownship?.latitudeDeg != nil && ownship?.longitudeDeg != nil
+            let departureView = hasOwnPosition
+                ? nil
+                : SvsDepartureViewpoint.make(waypoints: parent.controller.flightPlanWaypoints)
+            let ownLat = ownship?.latitudeDeg ?? departureView?.latitudeDeg ?? curOrbSvs.latitude
+            let ownLon = ownship?.longitudeDeg ?? departureView?.longitudeDeg ?? curOrbSvs.longitude
             let rawAltM = max(ownship?.altitudeMslM ?? 280.0, 12.0)
-            let baseHeadingDeg = ownship?.trueHeadingDeg ?? ownship?.groundTrackTrueDeg ?? curOrbSvs.bearingDeg
+            let baseHeadingDeg = departureView?.courseDeg
+                ?? ownship?.trueHeadingDeg ?? ownship?.groundTrackTrueDeg ?? curOrbSvs.bearingDeg
 
             let ownDemM: Double? = {
                 if let cachedOwnDemM { return cachedOwnDemM }
@@ -2735,13 +2853,31 @@ struct MaplibreMetalView: UIViewRepresentable {
                 let fpvFloor = (ownDemM ?? 0.0) + 2.2
                 eyeAltM = max(rawAltM, fpvFloor)
                 viewHeadingDeg = Self.normalizeDegrees(baseHeadingDeg + lookOffset.yawDeg)
-                let aircraftPitch = ownship?.pitchDeg ?? 0
+                let aircraftPitch = hasOwnPosition ? (ownship?.pitchDeg ?? 0) : 0
                 pitchDeg = lookOffset.pitchDeg == 0
                     ? aircraftPitch
                     : min(max(aircraftPitch + lookOffset.pitchDeg, -89.9), 89.9)
-                rollDeg = ownship?.rollDeg ?? 0.0
+                // Without a position the view is synthetic (departure or map center): the device
+                // IMU then measures the iPad on a desk, not an aircraft, so keep the view level.
+                rollDeg = hasOwnPosition ? (ownship?.rollDeg ?? 0.0) : 0.0
                 eyeOffsetFromOwnEnu = SIMD3<Float>(0, 0, Float(eyeAltM - rawAltM))
             }
+
+            let viewSource: SvsViewpoint.Source = if ownship?.gnssValid == true {
+                .gnss
+            } else if hasOwnPosition {
+                .staleOwnship
+            } else if let departureView {
+                .departure(ident: departureView.ident)
+            } else {
+                .mapCenter
+            }
+            parent.controller.publishSvsViewpoint(SvsViewpoint(
+                latitudeDeg: eyeLat,
+                longitudeDeg: eyeLon,
+                headingDeg: viewHeadingDeg,
+                source: viewSource
+            ))
 
             parent.controller.setCameraViewPose(
                 active: true,
@@ -2943,14 +3079,14 @@ struct MaplibreMetalView: UIViewRepresentable {
                 lastRunwayFetchLon = refLon
                 let isCloseZoom = activeOrbit.zoom >= 11.5
                 lastRunwayCloseZoom = isCloseZoom
-                let wantsRunways = desiredLayers.runwaysAndRoute && desiredLayers.airportRunways
+                let wantsRunways = desiredLayers.airportSurface && desiredLayers.airportRunways
                 let emptyJson = EarthStyleBuilder.emptyFeatureCollection
                 let query: @Sendable () -> String
                 if wantsRunways {
                     query = parent.controller.makeRunwaysQuery(
                         centerLatitudeDeg: refLat,
                         centerLongitudeDeg: refLon,
-                        radiusKm: isCloseZoom ? 40.0 : 120.0
+                        radiusKm: isCloseZoom ? 45.0 : 160.0
                     )
                 } else {
                     query = { emptyJson }
@@ -3096,6 +3232,21 @@ struct MaplibreMetalView: UIViewRepresentable {
                 setLayerVisibility(mapPtr: mapPtr, layerId: "hills", visible: !svsTerrainActive)
                 for id in EarthStyleBuilder.airportSurfaceChartOnlyLayerIds {
                     setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: !svsTerrainActive)
+                }
+                // design-briefing-map §6.2: SVS shows briefing areas and airport badges only.
+                for id in EarthStyleBuilder.briefingMapOnlyLayerIds {
+                    setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: !svsTerrainActive)
+                }
+                for id in EarthStyleBuilder.briefingSvsOnlyLayerIds {
+                    setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: svsTerrainActive)
+                }
+                let showStations = !svsTerrainActive && layers.weatherMasterStub && layers.flightCategoryMetarStub
+                for id in EarthStyleBuilder.weatherStationLayerIds {
+                    setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: showStations)
+                }
+                let showAdvisories = !svsTerrainActive && layers.weatherMasterStub && layers.airmetSigmetStub
+                for id in EarthStyleBuilder.weatherAdvisoryLayerIds {
+                    setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: showAdvisories)
                 }
 
                 let resolvedPacks = packs ?? currentResolvedPacks()
@@ -3463,7 +3614,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                 heavy.terrain3D = true
                 heavy.airspace3D = true
                 heavy.aeroNavOverlay = true
-                heavy.runwaysAndRoute = true
+                heavy.airportSurface = true
+                heavy.flightPlanRoute = true
                 heavy.airportRunways = true
                 if parent.layers != heavy {
                     parent.layers = heavy
@@ -3795,6 +3947,9 @@ struct MaplibreMetalView: UIViewRepresentable {
             normalized.chartOpacity = new.chartOpacity
             normalized.svsTerrainMode = new.svsTerrainMode
             normalized.svsBuildings3D = new.svsBuildings3D
+            normalized.weatherMasterStub = new.weatherMasterStub
+            normalized.flightCategoryMetarStub = new.flightCategoryMetarStub
+            normalized.airmetSigmetStub = new.airmetSigmetStub
             return normalized == new
         }
 
@@ -3924,6 +4079,12 @@ struct MaplibreMetalView: UIViewRepresentable {
                     viewport: view.bounds.size
                 )
                 syncBriefingHazardsIfNeeded(mapPtr: existing, desiredBody: desiredBody)
+                syncWeatherIfNeeded(
+                    mapPtr: existing,
+                    desiredBody: desiredBody,
+                    desiredLayers: desiredLayers,
+                    viewport: view.bounds.size
+                )
                 return
             }
 
@@ -3961,7 +4122,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     return hypot(dNorthM, dEastM) > 35_000.0
                 }()
 
-                if configuredRunwayRevision != desiredRunwayRev || (desiredBody.isEarthWgs84 && desiredLayers.runwaysAndRoute && desiredLayers.airportRunways && runwayMovedFar) {
+                if configuredRunwayRevision != desiredRunwayRev || (desiredBody.isEarthWgs84 && desiredLayers.airportSurface && desiredLayers.airportRunways && runwayMovedFar) {
                     configuredRunwayRevision = desiredRunwayRev
                     enqueueRunwaysRefresh(
                         mapPtr: existing,
@@ -3990,6 +4151,12 @@ struct MaplibreMetalView: UIViewRepresentable {
                     viewport: view.bounds.size
                 )
                 syncBriefingHazardsIfNeeded(mapPtr: existing, desiredBody: desiredBody)
+                syncWeatherIfNeeded(
+                    mapPtr: existing,
+                    desiredBody: desiredBody,
+                    desiredLayers: desiredLayers,
+                    viewport: view.bounds.size
+                )
                 return
             }
 
@@ -4021,7 +4188,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             let centerLon = (parent.primaryMode == .map)
                 ? initOrbit.longitude
                 : (parent.controller.latestFrame?.ownship.longitudeDeg ?? initOrbit.longitude)
-            let runwaysGeoJson = (desiredBody.isEarthWgs84 && desiredLayers.runwaysAndRoute && desiredLayers.airportRunways)
+            let runwaysGeoJson = (desiredBody.isEarthWgs84 && desiredLayers.airportSurface && desiredLayers.airportRunways)
                 ? parent.controller.runwaysGeoJson(
                     centerLatitudeDeg: centerLat,
                     centerLongitudeDeg: centerLon,
@@ -4056,7 +4223,21 @@ struct MaplibreMetalView: UIViewRepresentable {
             let briefingGeoJson = desiredBody.isEarthWgs84
                 ? parent.controller.briefingHazardsGeoJson()
                 : EarthStyleBuilder.emptyFeatureCollection
+            let airmassRev = parent.controller.airmassOverlayRevision
+            let weatherStationsGeoJson = (desiredBody.isEarthWgs84 && desiredLayers.weatherMasterStub && desiredLayers.flightCategoryMetarStub)
+                ? parent.controller.airmassStationsGeoJson()
+                : EarthStyleBuilder.emptyFeatureCollection
+            let initAirborne = (parent.controller.latestFrame?.ownship.groundSpeedKt ?? 0.0) >= 35.0
+            let weatherAdvisoriesGeoJson = (desiredBody.isEarthWgs84 && desiredLayers.weatherMasterStub && desiredLayers.airmetSigmetStub)
+                ? parent.controller.airmassAdvisoriesGeoJson(
+                    zoom: initOrbit.zoom,
+                    hasPinnedPlate: parent.controller.pinnedMapPlate != nil && parent.controller.pinnedPlateVisible,
+                    allAltitudes: false,
+                    airborneStage: initAirborne
+                )
+                : EarthStyleBuilder.emptyFeatureCollection
 
+            let ownshipAltFt = parent.controller.latestFrame?.ownship.altitudeMslM.map { $0 * 3.28084 }
             let styleJson = desiredBody.isEarthWgs84
                 ? EarthStyleBuilder.buildEarthStyleJson(
                     config: desiredLayers,
@@ -4068,11 +4249,14 @@ struct MaplibreMetalView: UIViewRepresentable {
                     airportBeaconsGeoJson: airportBeaconsGeoJson,
                     enrouteAirwaysGeoJson: airwaysGeoJson,
                     briefingHazardsGeoJson: briefingGeoJson,
+                    weatherStationsGeoJson: weatherStationsGeoJson,
+                    weatherAdvisoriesGeoJson: weatherAdvisoriesGeoJson,
                     drapedSectionalManifestUrl: desiredDrapeSectionalManifestUrl,
                     pinnedPlate: parent.controller.pinnedMapPlate,
                     pinnedPlateVisible: parent.controller.pinnedPlateVisible,
                     pinnedPlateOpacity: parent.controller.pinnedPlateOpacity,
-                    scaleProfile: scaleProfile
+                    scaleProfile: scaleProfile,
+                    ownshipAltitudeFt: ownshipAltFt
                 )
                 : EarthStyleBuilder.buildPlanetaryStyleJson(
                     for: desiredBody,
@@ -4108,6 +4292,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 }
             }
             CdtiSpriteProvider.register(on: created)
+            BriefingSpriteProvider.register(on: created)
             maplibre_visionos_set_opaque_environment(created, false)
             let boundsW = Double(max(view.bounds.width, 320.0))
             let effectiveRatio = min(max(Double(width) / boundsW, 1.0), 3.0)
@@ -4167,8 +4352,11 @@ struct MaplibreMetalView: UIViewRepresentable {
             ]
             if desiredBody.isEarthWgs84 {
                 self.lastUploadedGeoJsonBySource[EarthStyleBuilder.briefingHazardsSourceId] = briefingGeoJson
+                self.lastUploadedGeoJsonBySource[EarthStyleBuilder.weatherStationsSourceId] = weatherStationsGeoJson
+                self.lastUploadedGeoJsonBySource[EarthStyleBuilder.weatherAdvisoriesSourceId] = weatherAdvisoriesGeoJson
             }
             self.configuredBriefingRevision = briefingRev
+            self.configuredAirmassRevision = airmassRev
             self.currentMapGeneration &+= 1
             self.geoJsonPipeline.reset(
                 generation: self.currentMapGeneration,
@@ -4724,6 +4912,28 @@ struct MaplibreMetalView: UIViewRepresentable {
             )
         }
 
+        /// Briefing airport badges for the SVS overlay, rebuilt only when the briefing overlay changes.
+        private func currentSvsBriefingBadges() -> [BriefingAirportBadge] {
+            let controller = parent.controller
+            let rev = controller.briefingOverlayRevision
+            if rev != cachedSvsBadgeRevision {
+                cachedSvsBadgeRevision = rev
+                cachedSvsSelectedAirport = controller.briefingSelectedItemId.flatMap { id in
+                    controller.activeBriefing?.attentionItems.first { $0.id == id }
+                }.map { BriefingGeoJsonBuilder.airportKey($0.code) }
+                if controller.primaryBody == .earth, controller.briefingOverlayVisible,
+                   let bundle = controller.activeBriefing {
+                    cachedSvsBadges = BriefingGeoJsonBuilder.airportBadges(
+                        items: bundle.attentionItems,
+                        visibleGroups: controller.briefingVisibleCategories
+                    )
+                } else {
+                    cachedSvsBadges = []
+                }
+            }
+            return cachedSvsBadges
+        }
+
         /// Pushes Leidos briefing hazards into the `briefing_hazards` source when the controller's
         /// `briefingOverlayRevision` moves (new briefing, cleared, visibility or category filter changed).
         private func syncBriefingHazardsIfNeeded(mapPtr: OpaquePointer, desiredBody: CelestialBody) {
@@ -4736,6 +4946,102 @@ struct MaplibreMetalView: UIViewRepresentable {
                 sourceName: EarthStyleBuilder.briefingHazardsSourceId,
                 geoJson: parent.controller.briefingHazardsGeoJson()
             )
+        }
+
+        private func syncWeatherIfNeeded(
+            mapPtr: OpaquePointer,
+            desiredBody: CelestialBody,
+            desiredLayers: PadLayerConfiguration,
+            viewport: CGSize
+        ) {
+            let svsActive = isSvsTerrainActive(layers: desiredLayers)
+            let wantStations = desiredBody.isEarthWgs84
+                && !svsActive
+                && desiredLayers.weatherMasterStub
+                && desiredLayers.flightCategoryMetarStub
+            let wantAdvisories = desiredBody.isEarthWgs84
+                && !svsActive
+                && desiredLayers.weatherMasterStub
+                && desiredLayers.airmetSigmetStub
+            for id in EarthStyleBuilder.weatherStationLayerIds {
+                setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: wantStations)
+            }
+            for id in EarthStyleBuilder.weatherAdvisoryLayerIds {
+                setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: wantAdvisories)
+            }
+            guard desiredBody.isEarthWgs84 else { return }
+
+            let rev = parent.controller.airmassOverlayRevision
+            let revChanged = rev != configuredAirmassRevision
+            if wantStations && (revChanged || lastUploadedGeoJsonBySource[EarthStyleBuilder.weatherStationsSourceId] == EarthStyleBuilder.emptyFeatureCollection) {
+                updateGeoJsonSourceInPlace(
+                    mapPtr: mapPtr,
+                    sourceName: EarthStyleBuilder.weatherStationsSourceId,
+                    geoJson: parent.controller.airmassStationsGeoJson()
+                )
+            } else if !wantStations {
+                updateGeoJsonSourceInPlace(
+                    mapPtr: mapPtr,
+                    sourceName: EarthStyleBuilder.weatherStationsSourceId,
+                    geoJson: EarthStyleBuilder.emptyFeatureCollection
+                )
+            }
+
+            if wantAdvisories && (revChanged || lastUploadedGeoJsonBySource[EarthStyleBuilder.weatherAdvisoriesSourceId] == EarthStyleBuilder.emptyFeatureCollection) {
+                let airborne = (parent.controller.latestFrame?.ownship.groundSpeedKt ?? 0.0) >= 35.0
+                let pinned = parent.controller.pinnedMapPlate != nil && parent.controller.pinnedPlateVisible
+                updateGeoJsonSourceInPlace(
+                    mapPtr: mapPtr,
+                    sourceName: EarthStyleBuilder.weatherAdvisoriesSourceId,
+                    geoJson: parent.controller.airmassAdvisoriesGeoJson(
+                        zoom: activeOrbit.zoom,
+                        hasPinnedPlate: pinned,
+                        allAltitudes: false,
+                        airborneStage: airborne
+                    )
+                )
+            } else if !wantAdvisories {
+                updateGeoJsonSourceInPlace(
+                    mapPtr: mapPtr,
+                    sourceName: EarthStyleBuilder.weatherAdvisoriesSourceId,
+                    geoJson: EarthStyleBuilder.emptyFeatureCollection
+                )
+            }
+            if revChanged {
+                configuredAirmassRevision = rev
+            }
+
+            guard desiredLayers.weatherMasterStub && (desiredLayers.flightCategoryMetarStub || desiredLayers.airmetSigmetStub) else {
+                return
+            }
+            let orb = activeOrbit
+            let nowMedia = CACurrentMediaTime()
+            let movedFar = !lastWeatherPollLat.isFinite
+                || !lastWeatherPollLon.isFinite
+                || abs(orb.latitude - lastWeatherPollLat) > 1.5
+                || abs(orb.longitude - lastWeatherPollLon) > 1.5
+            guard (nowMedia - lastWeatherPollMediaTime) >= 120.0 || movedFar else { return }
+            lastWeatherPollMediaTime = nowMedia
+            lastWeatherPollLat = orb.latitude
+            lastWeatherPollLon = orb.longitude
+
+            let bbox = Self.viewportBbox(
+                centerLatDeg: orb.latitude,
+                centerLonDeg: orb.longitude,
+                zoom: min(orb.zoom, 7.5),
+                pitchDeg: orb.pitchDeg,
+                viewport: viewport
+            )
+            let controller = parent.controller
+            weatherPollTask?.cancel()
+            weatherPollTask = Task {
+                await controller.refreshInternetWeather(
+                    minLat: bbox.minLat,
+                    minLon: bbox.minLon,
+                    maxLat: bbox.maxLat,
+                    maxLon: bbox.maxLon
+                )
+            }
         }
 
         private func syncEnrouteAirwaysIfNeeded(

@@ -89,11 +89,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "airmass-awc"
+version = "0.1.0"
+source = "git+https://github.com/SokolySystems/Airmass?rev=0230216833ab875c7a8ed3ce407b8df6cd2d8500#0230216833ab875c7a8ed3ce407b8df6cd2d8500"
+dependencies = [
+ "airmass-core",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "airmass-core"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Airmass?rev=fbfec00b07b8bb34d44c951b0f98a33543487537#fbfec00b07b8bb34d44c951b0f98a33543487537"
+source = "git+https://github.com/SokolySystems/Airmass?rev=0230216833ab875c7a8ed3ce407b8df6cd2d8500#0230216833ab875c7a8ed3ce407b8df6cd2d8500"
 dependencies = [
  "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "airmass-geojson"
+version = "0.1.0"
+source = "git+https://github.com/SokolySystems/Airmass?rev=0230216833ab875c7a8ed3ce407b8df6cd2d8500#0230216833ab875c7a8ed3ce407b8df6cd2d8500"
+dependencies = [
+ "airmass-core",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 
@@ -297,7 +319,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 [[package]]
 name = "aviate-airframe-fixed-wing"
 version = "0.1.3"
-source = "git+https://github.com/SokolySystems/Aviate?rev=65f26473fc6d131e26f282b2fe0d7e0f3b606015#65f26473fc6d131e26f282b2fe0d7e0f3b606015"
+source = "git+https://github.com/SokolySystems/Aviate?rev=35531ad095c087f7eb8294c6b731a8b8044e8298#35531ad095c087f7eb8294c6b731a8b8044e8298"
 dependencies = [
  "aviate-core",
 ]
@@ -305,7 +327,7 @@ dependencies = [
 [[package]]
 name = "aviate-core"
 version = "0.1.3"
-source = "git+https://github.com/SokolySystems/Aviate?rev=65f26473fc6d131e26f282b2fe0d7e0f3b606015#65f26473fc6d131e26f282b2fe0d7e0f3b606015"
+source = "git+https://github.com/SokolySystems/Aviate?rev=35531ad095c087f7eb8294c6b731a8b8044e8298#35531ad095c087f7eb8294c6b731a8b8044e8298"
 dependencies = [
  "bitflags 2.13.2",
  "libm",
@@ -314,7 +336,7 @@ dependencies = [
 [[package]]
 name = "aviate-hal-io"
 version = "0.1.3"
-source = "git+https://github.com/SokolySystems/Aviate?rev=65f26473fc6d131e26f282b2fe0d7e0f3b606015#65f26473fc6d131e26f282b2fe0d7e0f3b606015"
+source = "git+https://github.com/SokolySystems/Aviate?rev=35531ad095c087f7eb8294c6b731a8b8044e8298#35531ad095c087f7eb8294c6b731a8b8044e8298"
 dependencies = [
  "aviate-core",
  "embedded-hal",
@@ -324,7 +346,7 @@ dependencies = [
 [[package]]
 name = "aviate-link"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Aviate?rev=65f26473fc6d131e26f282b2fe0d7e0f3b606015#65f26473fc6d131e26f282b2fe0d7e0f3b606015"
+source = "git+https://github.com/SokolySystems/Aviate?rev=35531ad095c087f7eb8294c6b731a8b8044e8298#35531ad095c087f7eb8294c6b731a8b8044e8298"
 dependencies = [
  "aviate-core",
  "aviate-hal-io",
@@ -334,12 +356,12 @@ dependencies = [
 [[package]]
 name = "aviate-xil-contract"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Aviate?rev=65f26473fc6d131e26f282b2fe0d7e0f3b606015#65f26473fc6d131e26f282b2fe0d7e0f3b606015"
+source = "git+https://github.com/SokolySystems/Aviate?rev=35531ad095c087f7eb8294c6b731a8b8044e8298#35531ad095c087f7eb8294c6b731a8b8044e8298"
 
 [[package]]
 name = "aviate-xil-direct"
 version = "0.1.3"
-source = "git+https://github.com/SokolySystems/Aviate?rev=65f26473fc6d131e26f282b2fe0d7e0f3b606015#65f26473fc6d131e26f282b2fe0d7e0f3b606015"
+source = "git+https://github.com/SokolySystems/Aviate?rev=35531ad095c087f7eb8294c6b731a8b8044e8298#35531ad095c087f7eb8294c6b731a8b8044e8298"
 dependencies = [
  "aviate-core",
  "aviate-hal-io",
@@ -1116,7 +1138,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1198,7 +1220,7 @@ dependencies = [
 [[package]]
 name = "flightbag"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Flightbag?rev=b1db947765b5336c564b0efd06d26dda1520e744#b1db947765b5336c564b0efd06d26dda1520e744"
+source = "git+https://github.com/SokolySystems/Flightbag?rev=0922b5acfa5fd64959a05c7db945006f06d03537#0922b5acfa5fd64959a05c7db945006f06d03537"
 dependencies = [
  "flightbag-core",
 ]
@@ -1206,7 +1228,7 @@ dependencies = [
 [[package]]
 name = "flightbag-airports"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Flightbag?rev=b1db947765b5336c564b0efd06d26dda1520e744#b1db947765b5336c564b0efd06d26dda1520e744"
+source = "git+https://github.com/SokolySystems/Flightbag?rev=0922b5acfa5fd64959a05c7db945006f06d03537#0922b5acfa5fd64959a05c7db945006f06d03537"
 dependencies = [
  "flightbag-core",
 ]
@@ -1214,16 +1236,26 @@ dependencies = [
 [[package]]
 name = "flightbag-core"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Flightbag?rev=b1db947765b5336c564b0efd06d26dda1520e744#b1db947765b5336c564b0efd06d26dda1520e744"
+source = "git+https://github.com/SokolySystems/Flightbag?rev=0922b5acfa5fd64959a05c7db945006f06d03537#0922b5acfa5fd64959a05c7db945006f06d03537"
 dependencies = [
  "libm",
  "world-core",
 ]
 
 [[package]]
+name = "flightdeck-briefing"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "flightdeck-core"
 version = "0.1.0"
 dependencies = [
+ "airmass-core",
  "flightbag",
  "flightbag-airports",
  "flightbag-core",
@@ -1240,15 +1272,21 @@ dependencies = [
  "indicate-instrument-volumes",
  "indicate-interaction",
  "libm",
+ "serde",
+ "serde_json",
  "world",
  "world-core",
  "world-geomag",
+ "world-weather",
 ]
 
 [[package]]
 name = "flightdeck-link"
 version = "0.1.0"
 dependencies = [
+ "airmass-awc",
+ "airmass-core",
+ "airmass-geojson",
  "flightbag",
  "flightbag-core",
  "glam 0.33.12",
@@ -1275,6 +1313,7 @@ dependencies = [
  "indicate-instrument-hud",
  "indicate-instrument-state",
  "libm",
+ "serde",
  "serde_json",
  "world",
  "world-core",
@@ -4310,7 +4349,7 @@ dependencies = [
 [[package]]
 name = "pilotage-adapter-api"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=b2b2322436ac2f1a8e1fe975828deb8dd093f295#b2b2322436ac2f1a8e1fe975828deb8dd093f295"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=7927edb08e9a4cb834a5196d86bcddfdecf9fc31#7927edb08e9a4cb834a5196d86bcddfdecf9fc31"
 dependencies = [
  "pilotage-calibration-id",
  "pilotage-camera-calibration",
@@ -4326,7 +4365,7 @@ dependencies = [
 [[package]]
 name = "pilotage-adapter-aviate"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=b2b2322436ac2f1a8e1fe975828deb8dd093f295#b2b2322436ac2f1a8e1fe975828deb8dd093f295"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=7927edb08e9a4cb834a5196d86bcddfdecf9fc31#7927edb08e9a4cb834a5196d86bcddfdecf9fc31"
 dependencies = [
  "pilotage-adapter-api",
  "pilotage-control-feel",
@@ -4343,7 +4382,7 @@ dependencies = [
 [[package]]
 name = "pilotage-aircraft"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=b2b2322436ac2f1a8e1fe975828deb8dd093f295#b2b2322436ac2f1a8e1fe975828deb8dd093f295"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=7927edb08e9a4cb834a5196d86bcddfdecf9fc31#7927edb08e9a4cb834a5196d86bcddfdecf9fc31"
 dependencies = [
  "serde",
  "serde_json",
@@ -4354,7 +4393,7 @@ dependencies = [
 [[package]]
 name = "pilotage-authority"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=b2b2322436ac2f1a8e1fe975828deb8dd093f295#b2b2322436ac2f1a8e1fe975828deb8dd093f295"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=7927edb08e9a4cb834a5196d86bcddfdecf9fc31#7927edb08e9a4cb834a5196d86bcddfdecf9fc31"
 dependencies = [
  "pilotage-protocol",
  "pilotage-timing",
@@ -4364,12 +4403,12 @@ dependencies = [
 [[package]]
 name = "pilotage-calibration-id"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=b2b2322436ac2f1a8e1fe975828deb8dd093f295#b2b2322436ac2f1a8e1fe975828deb8dd093f295"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=7927edb08e9a4cb834a5196d86bcddfdecf9fc31#7927edb08e9a4cb834a5196d86bcddfdecf9fc31"
 
 [[package]]
 name = "pilotage-camera-calibration"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=b2b2322436ac2f1a8e1fe975828deb8dd093f295#b2b2322436ac2f1a8e1fe975828deb8dd093f295"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=7927edb08e9a4cb834a5196d86bcddfdecf9fc31#7927edb08e9a4cb834a5196d86bcddfdecf9fc31"
 dependencies = [
  "libm",
  "pilotage-calibration-id",
@@ -4380,7 +4419,7 @@ dependencies = [
 [[package]]
 name = "pilotage-control-feel"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=b2b2322436ac2f1a8e1fe975828deb8dd093f295#b2b2322436ac2f1a8e1fe975828deb8dd093f295"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=7927edb08e9a4cb834a5196d86bcddfdecf9fc31#7927edb08e9a4cb834a5196d86bcddfdecf9fc31"
 dependencies = [
  "serde",
  "serde_json",
@@ -4391,7 +4430,7 @@ dependencies = [
 [[package]]
 name = "pilotage-flight-uplink"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=b2b2322436ac2f1a8e1fe975828deb8dd093f295#b2b2322436ac2f1a8e1fe975828deb8dd093f295"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=7927edb08e9a4cb834a5196d86bcddfdecf9fc31#7927edb08e9a4cb834a5196d86bcddfdecf9fc31"
 dependencies = [
  "pilotage-control-feel",
  "pilotage-mavlink",
@@ -4401,7 +4440,7 @@ dependencies = [
 [[package]]
 name = "pilotage-geo"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=b2b2322436ac2f1a8e1fe975828deb8dd093f295#b2b2322436ac2f1a8e1fe975828deb8dd093f295"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=7927edb08e9a4cb834a5196d86bcddfdecf9fc31#7927edb08e9a4cb834a5196d86bcddfdecf9fc31"
 dependencies = [
  "libm",
  "thiserror 2.0.21",
@@ -4410,7 +4449,7 @@ dependencies = [
 [[package]]
 name = "pilotage-host-core"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=b2b2322436ac2f1a8e1fe975828deb8dd093f295#b2b2322436ac2f1a8e1fe975828deb8dd093f295"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=7927edb08e9a4cb834a5196d86bcddfdecf9fc31#7927edb08e9a4cb834a5196d86bcddfdecf9fc31"
 dependencies = [
  "aerocontext-core",
  "navigate-contract",
@@ -4433,12 +4472,12 @@ dependencies = [
 [[package]]
 name = "pilotage-ingress"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=b2b2322436ac2f1a8e1fe975828deb8dd093f295#b2b2322436ac2f1a8e1fe975828deb8dd093f295"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=7927edb08e9a4cb834a5196d86bcddfdecf9fc31#7927edb08e9a4cb834a5196d86bcddfdecf9fc31"
 
 [[package]]
 name = "pilotage-mavlink"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=b2b2322436ac2f1a8e1fe975828deb8dd093f295#b2b2322436ac2f1a8e1fe975828deb8dd093f295"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=7927edb08e9a4cb834a5196d86bcddfdecf9fc31#7927edb08e9a4cb834a5196d86bcddfdecf9fc31"
 dependencies = [
  "pilotage-adapter-api",
  "pilotage-geo",
@@ -4455,12 +4494,12 @@ dependencies = [
 [[package]]
 name = "pilotage-mavlink-framing"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=b2b2322436ac2f1a8e1fe975828deb8dd093f295#b2b2322436ac2f1a8e1fe975828deb8dd093f295"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=7927edb08e9a4cb834a5196d86bcddfdecf9fc31#7927edb08e9a4cb834a5196d86bcddfdecf9fc31"
 
 [[package]]
 name = "pilotage-mission"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=b2b2322436ac2f1a8e1fe975828deb8dd093f295#b2b2322436ac2f1a8e1fe975828deb8dd093f295"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=7927edb08e9a4cb834a5196d86bcddfdecf9fc31#7927edb08e9a4cb834a5196d86bcddfdecf9fc31"
 dependencies = [
  "aerocontext-core",
  "aerocontext-navdata",
@@ -4486,7 +4525,7 @@ dependencies = [
 [[package]]
 name = "pilotage-mission-core"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=b2b2322436ac2f1a8e1fe975828deb8dd093f295#b2b2322436ac2f1a8e1fe975828deb8dd093f295"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=7927edb08e9a4cb834a5196d86bcddfdecf9fc31#7927edb08e9a4cb834a5196d86bcddfdecf9fc31"
 dependencies = [
  "serde",
  "serde_json",
@@ -4497,7 +4536,7 @@ dependencies = [
 [[package]]
 name = "pilotage-protocol"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=b2b2322436ac2f1a8e1fe975828deb8dd093f295#b2b2322436ac2f1a8e1fe975828deb8dd093f295"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=7927edb08e9a4cb834a5196d86bcddfdecf9fc31#7927edb08e9a4cb834a5196d86bcddfdecf9fc31"
 dependencies = [
  "pilotage-timing",
  "prost",
@@ -4510,7 +4549,7 @@ dependencies = [
 [[package]]
 name = "pilotage-session"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=b2b2322436ac2f1a8e1fe975828deb8dd093f295#b2b2322436ac2f1a8e1fe975828deb8dd093f295"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=7927edb08e9a4cb834a5196d86bcddfdecf9fc31#7927edb08e9a4cb834a5196d86bcddfdecf9fc31"
 dependencies = [
  "pilotage-adapter-api",
  "pilotage-authority",
@@ -4521,7 +4560,7 @@ dependencies = [
 [[package]]
 name = "pilotage-timing"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=b2b2322436ac2f1a8e1fe975828deb8dd093f295#b2b2322436ac2f1a8e1fe975828deb8dd093f295"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=7927edb08e9a4cb834a5196d86bcddfdecf9fc31#7927edb08e9a4cb834a5196d86bcddfdecf9fc31"
 
 [[package]]
 name = "pin-project"
@@ -4828,7 +4867,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5261,7 +5300,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5559,6 +5598,20 @@ name = "sif-itree"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d7f45b8998ced5134fb1d75732c77842a3e888f19c1ff98481822e8fbfbf930b"
+
+[[package]]
+name = "sim-airspace"
+version = "0.1.0"
+dependencies = [
+ "glam 0.33.12",
+ "serde",
+ "serde_json",
+ "sim-core",
+ "sim-geo",
+ "sim-scenario",
+ "sim-spacetime",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "sim-analysis"
@@ -6172,6 +6225,7 @@ dependencies = [
 name = "sim-weather"
 version = "0.1.0"
 dependencies = [
+ "airmass-awc",
  "glam 0.33.12",
  "libm",
  "mbd-core",
@@ -6588,10 +6642,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -7573,7 +7627,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -7838,7 +7892,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "world"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/world?rev=039a4f03c805a839ce5acd1df244b516bef13ea6#039a4f03c805a839ce5acd1df244b516bef13ea6"
+source = "git+https://github.com/SokolySystems/world?rev=b7f18d2f09064624efe98d81517c636bdab50427#b7f18d2f09064624efe98d81517c636bdab50427"
 dependencies = [
  "airmass-core",
  "surveillance-core",
@@ -7855,7 +7909,7 @@ dependencies = [
 [[package]]
 name = "world-aloft"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/world?rev=039a4f03c805a839ce5acd1df244b516bef13ea6#039a4f03c805a839ce5acd1df244b516bef13ea6"
+source = "git+https://github.com/SokolySystems/world?rev=b7f18d2f09064624efe98d81517c636bdab50427#b7f18d2f09064624efe98d81517c636bdab50427"
 dependencies = [
  "libm",
  "world-atmosphere",
@@ -7865,7 +7919,7 @@ dependencies = [
 [[package]]
 name = "world-atmosphere"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/world?rev=039a4f03c805a839ce5acd1df244b516bef13ea6#039a4f03c805a839ce5acd1df244b516bef13ea6"
+source = "git+https://github.com/SokolySystems/world?rev=b7f18d2f09064624efe98d81517c636bdab50427#b7f18d2f09064624efe98d81517c636bdab50427"
 dependencies = [
  "libm",
  "world-core",
@@ -7874,7 +7928,7 @@ dependencies = [
 [[package]]
 name = "world-core"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/world?rev=039a4f03c805a839ce5acd1df244b516bef13ea6#039a4f03c805a839ce5acd1df244b516bef13ea6"
+source = "git+https://github.com/SokolySystems/world?rev=b7f18d2f09064624efe98d81517c636bdab50427#b7f18d2f09064624efe98d81517c636bdab50427"
 dependencies = [
  "libm",
 ]
@@ -7882,7 +7936,7 @@ dependencies = [
 [[package]]
 name = "world-geomag"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/world?rev=039a4f03c805a839ce5acd1df244b516bef13ea6#039a4f03c805a839ce5acd1df244b516bef13ea6"
+source = "git+https://github.com/SokolySystems/world?rev=b7f18d2f09064624efe98d81517c636bdab50427#b7f18d2f09064624efe98d81517c636bdab50427"
 dependencies = [
  "libm",
  "world-core",
@@ -7891,7 +7945,7 @@ dependencies = [
 [[package]]
 name = "world-notices"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/world?rev=039a4f03c805a839ce5acd1df244b516bef13ea6#039a4f03c805a839ce5acd1df244b516bef13ea6"
+source = "git+https://github.com/SokolySystems/world?rev=b7f18d2f09064624efe98d81517c636bdab50427#b7f18d2f09064624efe98d81517c636bdab50427"
 dependencies = [
  "libm",
  "world-atmosphere",
@@ -7901,7 +7955,7 @@ dependencies = [
 [[package]]
 name = "world-potential"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/world?rev=039a4f03c805a839ce5acd1df244b516bef13ea6#039a4f03c805a839ce5acd1df244b516bef13ea6"
+source = "git+https://github.com/SokolySystems/world?rev=b7f18d2f09064624efe98d81517c636bdab50427#b7f18d2f09064624efe98d81517c636bdab50427"
 dependencies = [
  "libm",
  "world-core",
@@ -7910,7 +7964,7 @@ dependencies = [
 [[package]]
 name = "world-propagation"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/world?rev=039a4f03c805a839ce5acd1df244b516bef13ea6#039a4f03c805a839ce5acd1df244b516bef13ea6"
+source = "git+https://github.com/SokolySystems/world?rev=b7f18d2f09064624efe98d81517c636bdab50427#b7f18d2f09064624efe98d81517c636bdab50427"
 dependencies = [
  "libm",
  "world-core",
@@ -7919,7 +7973,7 @@ dependencies = [
 [[package]]
 name = "world-thermosphere"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/world?rev=039a4f03c805a839ce5acd1df244b516bef13ea6#039a4f03c805a839ce5acd1df244b516bef13ea6"
+source = "git+https://github.com/SokolySystems/world?rev=b7f18d2f09064624efe98d81517c636bdab50427#b7f18d2f09064624efe98d81517c636bdab50427"
 dependencies = [
  "libm",
  "world-core",
@@ -7928,7 +7982,7 @@ dependencies = [
 [[package]]
 name = "world-traffic"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/world?rev=039a4f03c805a839ce5acd1df244b516bef13ea6#039a4f03c805a839ce5acd1df244b516bef13ea6"
+source = "git+https://github.com/SokolySystems/world?rev=b7f18d2f09064624efe98d81517c636bdab50427#b7f18d2f09064624efe98d81517c636bdab50427"
 dependencies = [
  "libm",
  "surveillance-core",
@@ -7939,7 +7993,7 @@ dependencies = [
 [[package]]
 name = "world-weather"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/world?rev=039a4f03c805a839ce5acd1df244b516bef13ea6#039a4f03c805a839ce5acd1df244b516bef13ea6"
+source = "git+https://github.com/SokolySystems/world?rev=b7f18d2f09064624efe98d81517c636bdab50427#b7f18d2f09064624efe98d81517c636bdab50427"
 dependencies = [
  "airmass-core",
  "libm",

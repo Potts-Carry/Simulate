@@ -40,6 +40,33 @@ enum EarthStyleBuilder {
     static let svsBuildingsSourceId = "svs_buildings"
     /// GeoJSON source carrying `BriefingGeoJsonBuilder` output (Leidos briefing hazards).
     static let briefingHazardsSourceId = "briefing_hazards"
+    /// GeoJSON source carrying fail-closed Airmass `METAR` / `SPECI` / `PIREP` station features.
+    static let weatherStationsSourceId = "weather_stations"
+    /// GeoJSON source carrying altitude-filtered Airmass `AIRMET` / `SIGMET` / `G-AIRMET` / `CWA` advisories.
+    static let weatherAdvisoriesSourceId = "weather_advisories"
+    /// Map-only Airmass station layer IDs (`weather_stations`).
+    static let weatherStationLayerIds = [
+        "weather-station-ring", "weather-station-pirep", "weather-station-label",
+    ]
+    /// Map-only Airmass advisory layer IDs (`weather_advisories`).
+    static let weatherAdvisoryLayerIds = [
+        "weather-advisory-fill", "weather-advisory-outline", "weather-advisory-label",
+    ]
+    /// Briefing layers drawn on the 2D map only: diamonds and METAR rings clutter the SVS, and the
+    /// SVS draws airport badges in its own overlay (`PadSvsTrafficOverlay`).
+    /// Everything draped on the ground is 2D only: in the SVS a line or ring painted on the terrain
+    /// reads as a frame on the hills, not as a highlight (potato 12-14). The SVS shows volumes and
+    /// overlay badges instead, and highlights the selection on them.
+    static let briefingMapOnlyLayerIds = [
+        "briefing-hazard-diamond", "briefing-metar-ring", "briefing-airport-badge", "briefing-hazard-fill",
+        "briefing-hazard-line-casing", "briefing-hazard-line", "briefing-passing-casing", "briefing-passing",
+        "briefing-selected-area", "briefing-selected-point",
+        "briefing-runway-closed-casing", "briefing-runway-closed", "briefing-runway-closed-x",
+    ]
+    /// Briefing layers drawn in the SVS only: TFR / UAS volumes (§6.2) and the selected volume.
+    static let briefingSvsOnlyLayerIds = [
+        "briefing-volume-agl", "briefing-volume-msl", "briefing-volume-selected-agl", "briefing-volume-selected-msl",
+    ]
     static let svsBuildingsSkylineLayerId = "svs-buildings-skyline"
     static let svsBuildingsMidriseLayerId = "svs-buildings-midrise"
 
@@ -67,11 +94,15 @@ enum EarthStyleBuilder {
         airportBeaconsGeoJson: String = emptyFeatureCollection,
         enrouteAirwaysGeoJson: String = emptyFeatureCollection,
         briefingHazardsGeoJson: String = emptyFeatureCollection,
+        weatherStationsGeoJson: String = emptyFeatureCollection,
+        weatherAdvisoriesGeoJson: String = emptyFeatureCollection,
         drapedSectionalManifestUrl: String? = nil,
         pinnedPlate: PinnedMapPlate? = nil,
         pinnedPlateVisible: Bool = true,
         pinnedPlateOpacity: Double = 0.84,
-        scaleProfile: MapSymbologyScaleProfile = .ipadPro11Default
+        scaleProfile: MapSymbologyScaleProfile = .ipadPro11Default,
+        ownshipAltitudeFt: Double? = nil,
+        briefingReportActive: Bool = false
     ) -> String {
         guard let styleUrl = Bundle.main.url(forResource: "airspace_vfr_sectional", withExtension: "json"),
               let text = try? String(contentsOf: styleUrl, encoding: .utf8),
@@ -93,6 +124,8 @@ enum EarthStyleBuilder {
             airportBeaconsGeoJson: airportBeaconsGeoJson,
             enrouteAirwaysGeoJson: enrouteAirwaysGeoJson,
             briefingHazardsGeoJson: briefingHazardsGeoJson,
+            weatherStationsGeoJson: weatherStationsGeoJson,
+            weatherAdvisoriesGeoJson: weatherAdvisoriesGeoJson,
             drapedSectionalManifestUrl: drapedSectionalManifestUrl,
             pinnedPlate: pinnedPlate
         )
@@ -120,7 +153,9 @@ enum EarthStyleBuilder {
             nativeSectional: nativeSectional,
             hasDrapedSectional: drapedSectionalManifestUrl != nil,
             initialPlateOpacity: initialPlateAlpha,
-            scaleProfile: scaleProfile
+            scaleProfile: scaleProfile,
+            ownshipAltitudeFt: ownshipAltitudeFt,
+            briefingReportActive: briefingReportActive
         )
         root = MapStylePolicy.applyDefaultStylePolicy(root)
 
@@ -144,6 +179,8 @@ enum EarthStyleBuilder {
         airportBeaconsGeoJson: String,
         enrouteAirwaysGeoJson: String,
         briefingHazardsGeoJson: String,
+        weatherStationsGeoJson: String,
+        weatherAdvisoriesGeoJson: String,
         drapedSectionalManifestUrl: String?,
         pinnedPlate: PinnedMapPlate?
     ) {
@@ -298,7 +335,7 @@ enum EarthStyleBuilder {
             ]
         }
 
-        let effectiveRunwayJson = (config.runwaysAndRoute && config.airportRunways)
+        let effectiveRunwayJson = (config.airportSurface && config.airportRunways)
             ? runwaysGeoJson
             : emptyFeatureCollection
         let rwyObj = (effectiveRunwayJson.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) })
@@ -359,6 +396,24 @@ enum EarthStyleBuilder {
             "data": briefingObj,
         ]
 
+        // Live Airmass station METAR/PIREP rings and altitude-filtered AIRMET/SIGMET advisories.
+        let weatherStationsObj = (weatherStationsGeoJson.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) })
+            ?? ["type": "FeatureCollection", "features": []]
+        sources[weatherStationsSourceId] = [
+            "type": "geojson",
+            "maxzoom": 14,
+            "buffer": 64,
+            "data": weatherStationsObj,
+        ]
+        let weatherAdvisoriesObj = (weatherAdvisoriesGeoJson.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) })
+            ?? ["type": "FeatureCollection", "features": []]
+        sources[weatherAdvisoriesSourceId] = [
+            "type": "geojson",
+            "maxzoom": 14,
+            "buffer": 64,
+            "data": weatherAdvisoriesObj,
+        ]
+
         let plateUrl = (pinnedPlate?.pngFileUrl ?? GeoPdfPlateRenderer.placeholderTransparentPngUrl()).absoluteString
         let flat = (pinnedPlate?.cornersLonLat.count == 8) ? (pinnedPlate?.cornersLonLat ?? defaultPlateCornersFlat) : defaultPlateCornersFlat
         sources["procedure_plate"] = [
@@ -414,8 +469,14 @@ enum EarthStyleBuilder {
         nativeSectional: Bool,
         hasDrapedSectional: Bool,
         initialPlateOpacity: Double,
-        scaleProfile: MapSymbologyScaleProfile
+        scaleProfile: MapSymbologyScaleProfile,
+        ownshipAltitudeFt: Double?,
+        briefingReportActive: Bool
     ) -> [[String: Any]] {
+        let styleCfg = FlightDeckAeroStyleLayers.resolveStyleConfig(
+            preset: config.resolvedStylePreset(briefingReportActive: briefingReportActive),
+            overrides: config.styleOverrides
+        )
         let isAeroDark = (config.baseSurface == .aeronautical)
         var out: [[String: Any]] = [
             [
@@ -519,7 +580,11 @@ enum EarthStyleBuilder {
 
         // 4. Mode-aware & policy-aware 3D NASR Airspace volumes, rims & altitude labels.
         if config.airspace3D, resolvedPacks.airspace != nil {
-            out.append(contentsOf: buildAirspaceLayers(config: config, chartRendered: chartRendered))
+            out.append(contentsOf: buildAirspaceLayers(
+                config: config,
+                chartRendered: chartRendered,
+                ownshipAltitudeFt: ownshipAltitudeFt
+            ))
         }
 
         // 4b. Enroute CIFP Airways (`V`, `T`, `J`, `Q`) + labels below flight plan legs & nav symbols.
@@ -605,13 +670,21 @@ enum EarthStyleBuilder {
             sourceName: briefingHazardsSourceId,
             onPaperChart: chartRendered
         ))
+        out.append(contentsOf: buildWeatherAdvisoryLayers(
+            sourceName: weatherAdvisoriesSourceId,
+            config: config
+        ))
+        out.append(contentsOf: buildWeatherStationLayers(
+            sourceName: weatherStationsSourceId,
+            config: config
+        ))
 
         // 5. Detailed airport aprons/taxiways/centerlines (above paper/digital charts, below runways)
         //    -> Crisp vector IAC runways -> runway centerline/threshold details
         //    -> FAA hold-short bars, SPHPS, taxiway badges, hot spots, de-icing pads, ramp freqs, stands
         //    -> flight-plan leg segments & hollow focus rings
         //    -> Stratified nav symbols & labels.
-        let hasAirportSurface = config.runwaysAndRoute
+        let hasAirportSurface = config.airportSurface
             && config.airportRunways
             && Bundle.main.path(forResource: "airport_surface", ofType: "pmtiles") != nil
         if hasAirportSurface {
@@ -628,12 +701,15 @@ enum EarthStyleBuilder {
                 onPaperChart: chartRendered
             ))
         }
-        if config.runwaysAndRoute && config.airportRunways {
+        if config.airportSurface && config.airportRunways {
             out.append(contentsOf: buildAirportRunwayStyleLayers(
                 onPaperChart: chartRendered,
-                suppressRedundantSurface: hasAeroWaypoints
+                suppressRedundantSurface: hasAeroWaypoints,
+                styleConfig: styleCfg
             ))
         }
+        // Briefing runway closures go over the runway symbology, or the red line is hidden under it.
+        out.append(contentsOf: buildBriefingRunwayClosureLayers(sourceName: briefingHazardsSourceId))
         if hasAirportSurface {
             out.append(contentsOf: buildAirportSurfaceOverRunwayLayers(
                 onPaperChart: chartRendered,
@@ -646,12 +722,29 @@ enum EarthStyleBuilder {
                 onPaperChart: chartRendered,
                 scaleProfile: scaleProfile
             ))
-            out.append(contentsOf: buildAeroNavStratifiedLayers(
+            var navLayers = buildAeroNavStratifiedLayers(
                 sourceName: "aero_nav_points",
                 sourceLayer: nil,
                 onPaperChart: chartRendered,
-                scaleProfile: scaleProfile
-            ))
+                scaleProfile: scaleProfile,
+                stylePreset: config.resolvedStylePreset(briefingReportActive: briefingReportActive),
+                styleOverrides: config.styleOverrides
+            )
+            if !(config.airportSurface && config.airportRunways) {
+                navLayers = navLayers.compactMap { layer in
+                    guard let id = layer["id"] as? String else { return layer }
+                    if id == "aero-airport-detail-symbol" {
+                        return nil
+                    }
+                    if id.hasPrefix("aero-airport-pre-") || id == "aero-point-distant-fallback" {
+                        var mutable = layer
+                        mutable.removeValue(forKey: "maxzoom")
+                        return mutable
+                    }
+                    return layer
+                }
+            }
+            out.append(contentsOf: navLayers)
         }
 
         // 5b. Ownship & traffic are rendered synchronously at 60 Hz by `PadSvsTrafficOverlay`.
@@ -874,7 +967,8 @@ enum EarthStyleBuilder {
 
     private static func buildAirspaceLayers(
         config: PadLayerConfiguration,
-        chartRendered: Bool
+        chartRendered: Bool,
+        ownshipAltitudeFt: Double?
     ) -> [[String: Any]] {
         let isIfr = config.resolvedAirspaceIsIfr
         let isIfrHigh = (config.aeroChart == .ifrHigh && config.airspacePolicy == .autoChart)
@@ -883,6 +977,16 @@ enum EarthStyleBuilder {
             "all",
             ["!", ["get", "is_enroute_blanket"]],
         ]
+
+        if config.airspaceAltitudeCapEnabled {
+            let baseFt = ownshipAltitudeFt ?? 5_000.0
+            let capMslM = (baseFt + Double(config.airspaceAltitudeCapAboveFt)) * 0.3048
+            filterClauses.append([
+                "any",
+                ["match", ["get", "class"], ["P", "R", "W", "TFR"], true, false],
+                ["<=", ["coalesce", ["get", "lower_m"], 0.0], capMslM],
+            ])
+        }
 
         if !config.classG {
             filterClauses.append(["!=", ["get", "class"], "G"])
@@ -1619,29 +1723,79 @@ enum EarthStyleBuilder {
         ]
     }
 
+    /// Runway closures (§5.2): whole runway = red dashed line + X at each end; partial =
+    /// red line over the closed part only; scheduled = amber dashed line (closed at some hours).
+    private static func buildBriefingRunwayClosureLayers(sourceName: String) -> [[String: Any]] {
+        let casing = AvionicsColorSystem.background.hex
+        let kindIs: (String) -> [Any] = { ["==", ["get", "kind"], $0] }
+        let color: [Any] = ["case", ["==", ["get", "scheduled"], true], AvionicsColorSystem.caution.hex, AvionicsColorSystem.warning.hex]
+        return [
+            // Whole-runway closures: a red line on the runway, an X on each end (2D map).
+            [
+                "id": "briefing-runway-closed-casing",
+                "type": "line",
+                "source": sourceName,
+                "filter": kindIs("runway_closed"),
+                "minzoom": 9.0,
+                "layout": ["line-cap": "butt"],
+                "paint": [
+                    "line-color": casing,
+                    "line-width": ["interpolate", ["exponential", 2.0], ["zoom"], 9.0, 4.0, 14.0, 16.0],
+                ],
+            ],
+            [
+                "id": "briefing-runway-closed",
+                "type": "line",
+                "source": sourceName,
+                "filter": kindIs("runway_closed"),
+                "minzoom": 9.0,
+                "layout": ["line-cap": "butt"],
+                "paint": [
+                    "line-color": color,
+                    "line-width": ["interpolate", ["exponential", 2.0], ["zoom"], 9.0, 2.0, 14.0, 10.0],
+                    "line-dasharray": [2.0, 1.2],
+                ],
+            ],
+            [
+                "id": "briefing-runway-closed-x",
+                "type": "symbol",
+                "source": sourceName,
+                "filter": kindIs("runway_closed_end"),
+                "minzoom": 10.0,
+                "layout": [
+                    "icon-image": "\(BriefingSpriteProvider.namespace):rwyx",
+                    "icon-rotation-alignment": "viewport",
+                    "icon-pitch-alignment": "viewport",
+                    "icon-size": ["interpolate", ["linear"], ["zoom"], 10.0, 0.7, 14.0, 1.1],
+                    "icon-allow-overlap": true,
+                    "icon-ignore-placement": true,
+                ],
+            ],
+        ]
+    }
+
     private static func buildBriefingHazardLayers(
         sourceName: String,
         onPaperChart: Bool
     ) -> [[String: Any]] {
         let casing = AvionicsColorSystem.background.hex
-        // warning red / caution amber / advisory blue (design §3.2; colours to confirm before the demo).
+        // Areas: warning red / caution amber / advisory slate (not the blue of class B labels).
         let severityColor: [Any] = [
             "match", ["get", "severity"],
             "warning", AvionicsColorSystem.warning.hex,
             "caution", AvionicsColorSystem.caution.hex,
-            "#4c9aff",
+            "#8c99ad",
         ]
-        // Conventional flight-category colours for METAR stations; other points use severity.
-        let pointColor: [Any] = [
-            "match", ["coalesce", ["get", "flight_cat"], ""],
+        let flightCategoryColor: [Any] = [
+            "match", ["get", "flight_cat"],
             "VFR", "#2fbf5b",
             "MVFR", "#3b82f6",
             "IFR", "#ef4444",
             "LIFR", "#d946ef",
-            severityColor,
+            "#8c99ad",
         ]
         let isArea: [Any] = ["==", ["geometry-type"], "Polygon"]
-        let isPoint: [Any] = ["==", ["geometry-type"], "Point"]
+        let kindIs: (String) -> [Any] = { ["==", ["get", "kind"], $0] }
         return [
             [
                 "id": "briefing-hazard-fill",
@@ -1650,7 +1804,20 @@ enum EarthStyleBuilder {
                 "filter": isArea,
                 "paint": [
                     "fill-color": severityColor,
-                    "fill-opacity": onPaperChart ? 0.16 : 0.22,
+                    "fill-opacity": onPaperChart ? 0.20 : 0.28,
+                ],
+            ],
+            [
+                "id": "briefing-hazard-line-casing",
+                "type": "line",
+                "source": sourceName,
+                "filter": isArea,
+                "metadata": ["maplibre-rs:terrain-structure": "overlay"],
+                "layout": ["line-join": "round", "line-cap": "round"],
+                "paint": [
+                    "line-color": casing,
+                    "line-width": ["interpolate", ["linear"], ["zoom"], 5.0, 3.6, 11.0, 6.0],
+                    "line-opacity": 0.85,
                 ],
             ],
             [
@@ -1662,42 +1829,335 @@ enum EarthStyleBuilder {
                 "layout": ["line-join": "round", "line-cap": "round"],
                 "paint": [
                     "line-color": severityColor,
-                    "line-width": ["interpolate", ["linear"], ["zoom"], 5.0, 1.2, 11.0, 2.4],
-                    "line-opacity": 0.9,
+                    "line-width": ["interpolate", ["linear"], ["zoom"], 5.0, 2.0, 11.0, 3.6],
+                    "line-opacity": 1.0,
+                ],
+            ],
+            // SVS only (§6.2): translucent volumes with a floor and a ceiling for TFRs and UAS areas.
+            // "agl" puts each vertex on the terrain under it (renderer ElevationDatum::VertexAgl).
+            [
+                "id": "briefing-volume-agl",
+                "type": "fill-extrusion",
+                "source": sourceName,
+                "filter": ["all", isArea, ["==", ["get", "volume"], true], ["==", ["get", "datum"], "agl"]],
+                "layout": ["visibility": "none"],
+                "paint": [
+                    "fill-extrusion-translucent": true,
+                    "fill-extrusion-vertical-gradient": true,
+                    "fill-extrusion-base": ["get", "base_m"],
+                    "fill-extrusion-height": ["get", "top_m"],
+                    "fill-extrusion-base-datum": "agl",
+                    "fill-extrusion-height-datum": "agl",
+                    "fill-extrusion-color": severityColor,
+                    "fill-extrusion-opacity": 0.32,
                 ],
             ],
             [
-                "id": "briefing-hazard-point",
+                "id": "briefing-volume-msl",
+                "type": "fill-extrusion",
+                "source": sourceName,
+                "filter": ["all", isArea, ["==", ["get", "volume"], true], ["==", ["get", "datum"], "msl"]],
+                "layout": ["visibility": "none"],
+                "paint": [
+                    "fill-extrusion-translucent": true,
+                    "fill-extrusion-vertical-gradient": true,
+                    "fill-extrusion-base": ["get", "base_m"],
+                    "fill-extrusion-height": ["get", "top_m"],
+                    "fill-extrusion-base-datum": "msl",
+                    "fill-extrusion-height-datum": "msl",
+                    "fill-extrusion-color": severityColor,
+                    "fill-extrusion-opacity": 0.32,
+                ],
+            ],
+            // SVS: the selected volume in cyan, drawn over its severity volume.
+            [
+                "id": "briefing-volume-selected-agl",
+                "type": "fill-extrusion",
+                "source": sourceName,
+                "filter": ["all", isArea, ["==", ["get", "volume"], true], ["==", ["get", "datum"], "agl"],
+                           ["==", ["get", "selected"], true]],
+                "layout": ["visibility": "none"],
+                "paint": [
+                    "fill-extrusion-translucent": true,
+                    "fill-extrusion-base": ["get", "base_m"],
+                    "fill-extrusion-height": ["get", "top_m"],
+                    "fill-extrusion-base-datum": "agl",
+                    "fill-extrusion-height-datum": "agl",
+                    "fill-extrusion-color": AvionicsColorSystem.commanded.hex,
+                    "fill-extrusion-opacity": 0.45,
+                ],
+            ],
+            [
+                "id": "briefing-volume-selected-msl",
+                "type": "fill-extrusion",
+                "source": sourceName,
+                "filter": ["all", isArea, ["==", ["get", "volume"], true], ["==", ["get", "datum"], "msl"],
+                           ["==", ["get", "selected"], true]],
+                "layout": ["visibility": "none"],
+                "paint": [
+                    "fill-extrusion-translucent": true,
+                    "fill-extrusion-base": ["get", "base_m"],
+                    "fill-extrusion-height": ["get", "top_m"],
+                    "fill-extrusion-base-datum": "msl",
+                    "fill-extrusion-height-datum": "msl",
+                    "fill-extrusion-color": AvionicsColorSystem.commanded.hex,
+                    "fill-extrusion-opacity": 0.45,
+                ],
+            ],
+            // Route segment inside an area during the flight (§5.4): a casing plus a severity line,
+            // drawn over the magenta route so the pilot sees where it applies.
+            [
+                "id": "briefing-passing-casing",
+                "type": "line",
+                "source": sourceName,
+                "filter": ["==", ["get", "kind"], "passing_segment"],
+                "metadata": ["maplibre-rs:terrain-structure": "overlay"],
+                "layout": ["line-join": "round", "line-cap": "round"],
+                "paint": [
+                    "line-color": casing,
+                    "line-width": ["interpolate", ["linear"], ["zoom"], 6.0, 7.0, 12.0, 12.0],
+                ],
+            ],
+            [
+                "id": "briefing-passing",
+                "type": "line",
+                "source": sourceName,
+                "filter": ["==", ["get", "kind"], "passing_segment"],
+                "metadata": ["maplibre-rs:terrain-structure": "overlay"],
+                "layout": ["line-join": "round", "line-cap": "round"],
+                "paint": [
+                    "line-color": severityColor,
+                    "line-width": ["interpolate", ["linear"], ["zoom"], 6.0, 4.0, 12.0, 7.0],
+                ],
+            ],
+            // Selected item (panel): a bright cyan outline on top of its area.
+            [
+                "id": "briefing-selected-area",
+                "type": "line",
+                "source": sourceName,
+                "filter": ["all", isArea, ["any", ["==", ["get", "selected"], true], ["==", ["get", "is_selected"], true]]],
+                "metadata": ["maplibre-rs:terrain-structure": "overlay"],
+                "layout": ["line-join": "round", "line-cap": "round"],
+                "paint": [
+                    "line-color": AvionicsColorSystem.commanded.hex,
+                    "line-width": ["interpolate", ["linear"], ["zoom"], 5.0, 3.5, 11.0, 6.0],
+                ],
+            ],
+            // Selected point (badge, diamond, METAR): a cyan ring under the symbol.
+            [
+                "id": "briefing-selected-point",
                 "type": "circle",
                 "source": sourceName,
-                "filter": isPoint,
+                "filter": ["all", ["==", ["geometry-type"], "Point"], ["any", ["==", ["get", "selected"], true], ["==", ["get", "is_selected"], true]]],
                 "paint": [
-                    "circle-radius": ["interpolate", ["linear"], ["zoom"], 5.0, 4.0, 11.0, 6.5],
-                    "circle-color": pointColor,
-                    "circle-stroke-width": 1.5,
-                    "circle-stroke-color": casing,
+                    "circle-radius": ["interpolate", ["linear"], ["zoom"], 5.0, 16.0, 11.0, 24.0],
+                    "circle-color": "rgba(0,255,255,0.22)",
+                    "circle-stroke-width": 3.0,
+                    "circle-stroke-color": AvionicsColorSystem.commanded.hex,
+                    "circle-pitch-scale": "viewport",
+                    "circle-pitch-alignment": "viewport",
+                ],
+            ],
+            // METAR flight category: a coloured ring around the station.
+            [
+                "id": "briefing-metar-ring",
+                "type": "circle",
+                "source": sourceName,
+                "filter": kindIs("metar_ring"),
+                "minzoom": 6.0,
+                "paint": [
+                    "circle-radius": ["interpolate", ["linear"], ["zoom"], 6.0, 7.0, 11.0, 12.0],
+                    "circle-color": "rgba(0,0,0,0)",
+                    "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 6.0, 2.4, 11.0, 3.4],
+                    "circle-stroke-color": flightCategoryColor,
+                    "circle-pitch-scale": "viewport",
+                    "circle-pitch-alignment": "viewport",
+                ],
+            ],
+            // Obstacles / NAVAIDs / PIREPs: small diamonds, only when zoomed in.
+            [
+                "id": "briefing-hazard-diamond",
+                "type": "symbol",
+                "source": sourceName,
+                "filter": kindIs("hazard_diamond"),
+                "minzoom": 9.0,
+                "layout": [
+                    "icon-image": ["concat", "\(BriefingSpriteProvider.namespace):", ["get", "badge_id"]],
+                    "icon-rotation-alignment": "viewport",
+                    "icon-pitch-alignment": "viewport",
+                    "icon-size": ["interpolate", ["linear"], ["zoom"], 9.0, 0.7, 13.0, 1.0],
+                    "icon-allow-overlap": true,
+                    "symbol-sort-key": ["get", "sort"],
+                ],
+            ],
+            // One badge per airport: count of its NOTAMs on the worst severity's colour, standing
+            // on the airport, above runways and the route; the worst item as a readable line.
+            [
+                "id": "briefing-airport-badge",
+                "type": "symbol",
+                "source": sourceName,
+                "filter": kindIs("airport_badge"),
+                "layout": [
+                    "icon-image": ["concat", "\(BriefingSpriteProvider.namespace):", ["get", "badge_id"]],
+                    "icon-anchor": "bottom",
+                    "icon-rotation-alignment": "viewport",
+                    "icon-pitch-alignment": "viewport",
+                    "icon-size": ["interpolate", ["linear"], ["zoom"], 4.0, 0.72, 8.0, 0.92, 12.0, 1.08],
+                    "icon-allow-overlap": true,
+                    "icon-ignore-placement": true,
+                    "symbol-sort-key": ["get", "sort"],
+                    "text-field": ["coalesce", ["get", "label"], ""],
+                    "text-font": ["Noto Sans Bold"],
+                    "text-size": ["interpolate", ["linear"], ["zoom"], 6.0, 11.5, 12.0, 13.5],
+                    "text-anchor": "left",
+                    "text-offset": [1.5, -1.1],
+                    "text-max-width": 16.0,
+                    "text-optional": true,
+                    "text-pitch-alignment": "viewport",
+                ],
+                "paint": [
+                    "text-color": [
+                        "match", ["get", "severity"],
+                        "warning", "#ff8a80",
+                        "caution", "#ffc857",
+                        "#d6dbe3",
+                    ],
+                    "text-halo-color": casing,
+                    "text-halo-width": 2.2,
+                ],
+            ],
+        ]
+    }
+
+    private static func buildWeatherAdvisoryLayers(
+        sourceName: String,
+        config: PadLayerConfiguration
+    ) -> [[String: Any]] {
+        let casing = AvionicsColorSystem.background.hex
+        let vis = (config.weatherMasterStub && config.airmetSigmetStub) ? "visible" : "none"
+        let severityColor: [Any] = [
+            "match", ["get", "severity"],
+            "warning", AvionicsColorSystem.warning.hex,
+            "caution", AvionicsColorSystem.caution.hex,
+            "#8c99ad",
+        ]
+        return [
+            [
+                "id": "weather-advisory-fill",
+                "type": "fill",
+                "source": sourceName,
+                "filter": ["==", ["geometry-type"], "Polygon"],
+                "layout": ["visibility": vis],
+                "paint": [
+                    "fill-color": severityColor,
+                    "fill-opacity": ["coalesce", ["get", "fill_opacity"], 0.16],
+                ],
+            ],
+            [
+                "id": "weather-advisory-outline",
+                "type": "line",
+                "source": sourceName,
+                "metadata": ["maplibre-rs:terrain-structure": "overlay"],
+                "layout": [
+                    "line-join": "round",
+                    "line-cap": "round",
+                    "visibility": vis,
+                ],
+                "paint": [
+                    "line-color": severityColor,
+                    "line-width": ["interpolate", ["linear"], ["zoom"], 4.0, 1.8, 10.0, 3.0],
+                    "line-opacity": ["case", ["==", ["get", "stale"], true], 0.45, 0.92],
+                ],
+            ],
+            [
+                "id": "weather-advisory-label",
+                "type": "symbol",
+                "source": sourceName,
+                "minzoom": 5.5,
+                "layout": [
+                    "text-field": ["coalesce", ["get", "label"], ""],
+                    "text-font": ["Noto Sans Bold"],
+                    "text-size": 11.0,
+                    "text-optional": true,
+                    "visibility": vis,
+                ],
+                "paint": [
+                    "text-color": severityColor,
+                    "text-halo-color": casing,
+                    "text-halo-width": 2.0,
+                ],
+            ],
+        ]
+    }
+
+    private static func buildWeatherStationLayers(
+        sourceName: String,
+        config: PadLayerConfiguration
+    ) -> [[String: Any]] {
+        let casing = AvionicsColorSystem.background.hex
+        let vis = (config.weatherMasterStub && config.flightCategoryMetarStub) ? "visible" : "none"
+        let flightCategoryColor: [Any] = [
+            "match", ["get", "flight_cat"],
+            "VFR", "#2fbf5b",
+            "MVFR", "#3b82f6",
+            "IFR", "#ef4444",
+            "LIFR", "#d946ef",
+            "#8c99ad",
+        ]
+        return [
+            [
+                "id": "weather-station-ring",
+                "type": "circle",
+                "source": sourceName,
+                "filter": ["==", ["get", "kind"], "metar_ring"],
+                "minzoom": 5.5,
+                "layout": ["visibility": vis],
+                "paint": [
+                    "circle-radius": ["interpolate", ["linear"], ["zoom"], 5.5, 6.5, 11.0, 11.5],
+                    "circle-color": "rgba(0,0,0,0)",
+                    "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 5.5, 2.2, 11.0, 3.2],
+                    "circle-stroke-color": flightCategoryColor,
+                    "circle-stroke-opacity": ["case", ["==", ["get", "stale"], true], 0.45, 0.95],
+                    "circle-pitch-scale": "viewport",
                     "circle-pitch-alignment": "viewport",
                 ],
             ],
             [
-                "id": "briefing-hazard-label",
+                "id": "weather-station-pirep",
+                "type": "circle",
+                "source": sourceName,
+                "filter": ["==", ["get", "kind"], "pirep_diamond"],
+                "minzoom": 6.5,
+                "layout": ["visibility": vis],
+                "paint": [
+                    "circle-radius": 5.0,
+                    "circle-color": "#fbbf24",
+                    "circle-stroke-color": casing,
+                    "circle-stroke-width": 1.6,
+                    "circle-opacity": ["case", ["==", ["get", "stale"], true], 0.45, 0.92],
+                    "circle-pitch-scale": "viewport",
+                    "circle-pitch-alignment": "viewport",
+                ],
+            ],
+            [
+                "id": "weather-station-label",
                 "type": "symbol",
                 "source": sourceName,
-                "filter": isPoint,
-                "minzoom": 6.0,
+                "minzoom": 7.5,
                 "layout": [
-                    "text-field": ["get", "label"],
+                    "text-field": ["coalesce", ["get", "label"], ""],
                     "text-font": ["Noto Sans Bold"],
-                    "text-size": 11.0,
-                    "text-anchor": "left",
-                    "text-offset": [0.9, 0.0],
-                    "text-max-width": 12.0,
+                    "text-size": 10.5,
+                    "text-anchor": "top",
+                    "text-offset": [0.0, 1.1],
                     "text-optional": true,
+                    "visibility": vis,
                 ],
                 "paint": [
-                    "text-color": pointColor,
+                    "text-color": flightCategoryColor,
                     "text-halo-color": casing,
-                    "text-halo-width": 1.8,
+                    "text-halo-width": 2.0,
+                    "text-opacity": ["case", ["==", ["get", "stale"], true], 0.55, 0.95],
                 ],
             ],
         ]
@@ -2022,7 +2482,8 @@ enum EarthStyleBuilder {
 
     private static func buildAirportRunwayStyleLayers(
         onPaperChart: Bool,
-        suppressRedundantSurface: Bool
+        suppressRedundantSurface: Bool,
+        styleConfig: ResolvedMapStyleConfigModel
     ) -> [[String: Any]] {
         let surfaceDark = AvionicsColorSystem.surface.hex
         let controlDark = AvionicsColorSystem.control.hex
@@ -2036,156 +2497,211 @@ enum EarthStyleBuilder {
         let casingColor: Any = ["case", ["==", ["get", "towered"], 1], toweredInk, nonToweredInk]
 
         if suppressRedundantSurface {
-            // Render true-to-scale ground-draped fill polygons from z=7.8 upward (overlapping
-            // `distant_fallback` cleanly across z7.8..8.7 so there is zero zoom gap),
-            // with bold Sectional-grade category casing transitioning into asphalt + AC 150/5340-1M markings.
-            return [
-                [
-                    "id": "airport-runway-iac-midzoom-halo",
+            let aptStyle = styleConfig.airport
+            let crossoverZooms = aptStyle.crossoverZooms
+            let fadeStart = aptStyle.casingFadeStart
+            let fadeEnd = aptStyle.casingFadeEnd
+            let casingMaxZ = fadeEnd + 0.1
+            let casingAlpha = aptStyle.casingOpacity
+            let haloAlphaRamp: [Any] = [
+                "interpolate", ["linear"], ["zoom"],
+                fadeStart, 0.90 * casingAlpha,
+                fadeEnd, 0.0,
+            ]
+            let casingAlphaRamp: [Any] = [
+                "interpolate", ["linear"], ["zoom"],
+                fadeStart, casingAlpha,
+                fadeEnd, 0.0,
+            ]
+            let baseW = aptStyle.casingCenterlineWidthPt
+            let baseHaloW = aptStyle.casingHaloWidthPt
+            let peakW = onPaperChart ? aptStyle.casingTacPeakWidthPt : min(aptStyle.casingTacPeakWidthPt, baseW * 1.35)
+            let peakHaloW = onPaperChart ? aptStyle.casingTacPeakHaloWidthPt : min(aptStyle.casingTacPeakHaloWidthPt, baseHaloW * 1.35)
+            let edgeW = aptStyle.casingEdgeWidthPt
+            let edgeHaloW = aptStyle.casingEdgeHaloWidthPt
+            let casingCenterWidthExpr: [Any] = [
+                "interpolate", ["linear"], ["zoom"],
+                8.5, baseW,
+                9.8, baseW * 1.12,
+                11.4, peakW,
+                12.2, max(edgeW + 2.6, 7.6),
+                12.7, edgeW,
+            ]
+            let haloCenterWidthExpr: [Any] = [
+                "interpolate", ["linear"], ["zoom"],
+                8.5, baseHaloW,
+                9.8, baseHaloW * 1.12,
+                11.4, peakHaloW,
+                12.2, max(edgeHaloW + 2.6, 8.8),
+                12.7, edgeHaloW,
+            ]
+            var layers: [[String: Any]] = []
+
+            // 1. Dark contrast outer hairlines (strictly 2-point LineStrings, never Polygon line strokes).
+            for (tier, crossZ) in crossoverZooms.enumerated() {
+                layers.append([
+                    "id": "airport-runway-iac-halo-t\(tier)",
                     "type": "line",
                     "source": "airport_runways",
-                    "minzoom": 7.8,
-                    "maxzoom": 13.8,
-                    "filter": ["==", ["get", "kind"], "iac_centerline"],
+                    "minzoom": crossZ,
+                    "maxzoom": casingMaxZ,
+                    "filter": ["all", ["==", ["get", "kind"], "iac_centerline"], ["==", ["get", "rwy_tier"], tier]],
                     "layout": ["line-join": "round", "line-cap": "square"],
                     "paint": [
-                        "line-color": "rgba(12, 16, 22, 0.88)",
-                        "line-width": [
-                            "interpolate", ["linear"], ["zoom"],
-                            7.8, 9.6,
-                            10.5, 11.4,
-                            12.2, 9.6,
-                            13.0, 5.0,
-                            13.6, 0.0,
-                        ],
-                        "line-opacity": [
-                            "interpolate", ["linear"], ["zoom"],
-                            7.8, 0.0,
-                            8.3, 0.92,
-                            12.8, 0.92,
-                            13.6, 0.0,
-                        ],
+                        "line-color": "rgba(12, 16, 22, 0.90)",
+                        "line-width": haloCenterWidthExpr,
+                        "line-opacity": haloAlphaRamp,
                     ],
-                ],
-                [
-                    "id": "airport-runway-iac-midzoom-outline",
+                ])
+                layers.append([
+                    "id": "airport-runway-iac-side-halo-t\(tier)",
                     "type": "line",
                     "source": "airport_runways",
-                    "minzoom": 7.8,
-                    "maxzoom": 13.8,
-                    "filter": ["==", ["get", "kind"], "iac_centerline"],
+                    "minzoom": max(crossZ, 11.8),
+                    "maxzoom": casingMaxZ,
+                    "filter": ["all", ["==", ["get", "kind"], "iac_side"], ["==", ["get", "rwy_tier"], tier]],
+                    "layout": ["line-join": "round", "line-cap": "square"],
+                    "paint": [
+                        "line-color": "rgba(12, 16, 22, 0.90)",
+                        "line-width": edgeHaloW,
+                        "line-opacity": haloAlphaRamp,
+                    ],
+                ])
+                layers.append([
+                    "id": "airport-runway-iac-end-halo-t\(tier)",
+                    "type": "line",
+                    "source": "airport_runways",
+                    "minzoom": max(crossZ, 11.8),
+                    "maxzoom": casingMaxZ,
+                    "filter": ["all", ["==", ["get", "kind"], "iac_end"], ["==", ["get", "rwy_tier"], tier]],
+                    "layout": ["line-join": "round", "line-cap": "butt"],
+                    "paint": [
+                        "line-color": "rgba(12, 16, 22, 0.90)",
+                        "line-width": edgeHaloW,
+                        "line-opacity": haloAlphaRamp,
+                    ],
+                ])
+            }
+            // 2. Category-colored Sectional/TAC casings (smooth GPU-interpolated widths fading at detail zoom).
+            for (tier, crossZ) in crossoverZooms.enumerated() {
+                layers.append([
+                    "id": "airport-runway-iac-casing-t\(tier)",
+                    "type": "line",
+                    "source": "airport_runways",
+                    "minzoom": crossZ,
+                    "maxzoom": casingMaxZ,
+                    "filter": ["all", ["==", ["get", "kind"], "iac_centerline"], ["==", ["get", "rwy_tier"], tier]],
                     "layout": ["line-join": "round", "line-cap": "square"],
                     "paint": [
                         "line-color": casingColor,
-                        "line-width": [
-                            "interpolate", ["linear"], ["zoom"],
-                            7.8, 7.4,
-                            10.5, 9.2,
-                            12.2, 7.4,
-                            13.0, 3.0,
-                            13.6, 0.0,
-                        ],
-                        "line-opacity": [
-                            "interpolate", ["linear"], ["zoom"],
-                            7.8, 0.0,
-                            8.3, onPaperChart ? 0.94 : 0.98,
-                            12.8, onPaperChart ? 0.94 : 0.98,
-                            13.6, 0.0,
-                        ],
+                        "line-width": casingCenterWidthExpr,
+                        "line-opacity": casingAlphaRamp,
                     ],
-                ],
-                [
-                    "id": "airport-runway-iac-casing",
-                    "type": "fill",
-                    "source": "airport_runways",
-                    "minzoom": 10.5,
-                    "maxzoom": 13.8,
-                    "filter": ["==", ["get", "kind"], "iac_casing"],
-                    "paint": [
-                        "fill-color": casingColor,
-                        "fill-opacity": [
-                            "interpolate", ["linear"], ["zoom"],
-                            10.5, onPaperChart ? 0.94 : 0.98,
-                            12.6, onPaperChart ? 0.94 : 0.98,
-                            13.6, 0.0,
-                        ],
-                    ],
-                ],
-                [
-                    "id": "airport-runway-iac-midzoom-inner",
+                ])
+                layers.append([
+                    "id": "airport-runway-iac-side-casing-t\(tier)",
                     "type": "line",
                     "source": "airport_runways",
-                    "minzoom": 7.8,
-                    "maxzoom": 12.8,
-                    "filter": ["==", ["get", "kind"], "iac_centerline"],
+                    "minzoom": max(crossZ, 11.8),
+                    "maxzoom": casingMaxZ,
+                    "filter": ["all", ["==", ["get", "kind"], "iac_side"], ["==", ["get", "rwy_tier"], tier]],
+                    "layout": ["line-join": "round", "line-cap": "square"],
+                    "paint": [
+                        "line-color": casingColor,
+                        "line-width": edgeW,
+                        "line-opacity": casingAlphaRamp,
+                    ],
+                ])
+                layers.append([
+                    "id": "airport-runway-iac-end-casing-t\(tier)",
+                    "type": "line",
+                    "source": "airport_runways",
+                    "minzoom": max(crossZ, 11.8),
+                    "maxzoom": casingMaxZ,
+                    "filter": ["all", ["==", ["get", "kind"], "iac_end"], ["==", ["get", "rwy_tier"], tier]],
+                    "layout": ["line-join": "round", "line-cap": "butt"],
+                    "paint": [
+                        "line-color": casingColor,
+                        "line-width": edgeW,
+                        "line-opacity": casingAlphaRamp,
+                    ],
+                ])
+            }
+            // 3. White interior bar floor.
+            for (tier, crossZ) in crossoverZooms.enumerated() {
+                layers.append([
+                    "id": "airport-runway-iac-inner-t\(tier)",
+                    "type": "line",
+                    "source": "airport_runways",
+                    "minzoom": crossZ,
+                    "maxzoom": fadeEnd,
+                    "filter": ["all", ["==", ["get", "kind"], "iac_centerline"], ["==", ["get", "rwy_tier"], tier]],
                     "layout": ["line-join": "round", "line-cap": "butt"],
                     "paint": [
                         "line-color": "#f8fbff",
-                        "line-width": [
-                            "interpolate", ["linear"], ["zoom"],
-                            7.8, 2.0,
-                            10.5, 2.8,
-                            12.0, 2.4,
-                            12.6, 0.0,
-                        ],
+                        "line-width": aptStyle.innerWhiteWidthPt,
                         "line-opacity": [
                             "interpolate", ["linear"], ["zoom"],
-                            7.8, 0.0,
-                            8.3, 0.98,
-                            12.0, 0.98,
-                            12.6, 0.0,
+                            fadeStart, 1.0,
+                            fadeEnd - 0.15, 0.0,
                         ],
                     ],
-                ],
-                [
-                    "id": "airport-runway-iac-displaced",
+                ])
+            }
+            // 4. True-scale pavement fills fading smoothly from IAC paper fill to dark asphalt.
+            for (tier, crossZ) in crossoverZooms.enumerated() {
+                layers.append([
+                    "id": "airport-runway-iac-displaced-t\(tier)",
                     "type": "fill",
                     "source": "airport_runways",
-                    "minzoom": 7.8,
-                    "filter": ["==", ["get", "kind"], "iac_displaced"],
+                    "minzoom": crossZ,
+                    "filter": ["all", ["==", ["get", "kind"], "iac_displaced"], ["==", ["get", "rwy_tier"], tier]],
                     "paint": [
                         "fill-color": [
                             "interpolate", ["linear"], ["zoom"],
-                            13.5, "#b8c7dc",
-                            14.5, "#333c4a",
+                            fadeStart, "#c4d1e2",
+                            fadeEnd, "#333c4a",
                         ],
-                        "fill-opacity": [
-                            "interpolate", ["linear"], ["zoom"],
-                            7.8, 0.0,
-                            8.3, 0.96,
-                        ],
+                        "fill-opacity": 1.0,
                     ],
-                ],
-                [
-                    "id": "airport-runway-iac-fill",
+                ])
+                layers.append([
+                    "id": "airport-runway-iac-fill-t\(tier)",
                     "type": "fill",
                     "source": "airport_runways",
-                    "minzoom": 7.8,
-                    "filter": ["==", ["get", "kind"], "iac_fill"],
+                    "minzoom": crossZ,
+                    "filter": ["all", ["==", ["get", "kind"], "iac_fill"], ["==", ["get", "rwy_tier"], tier]],
                     "paint": [
                         "fill-color": [
                             "interpolate", ["linear"], ["zoom"],
-                            13.5, "#f8fbff",
-                            14.5, "#262c36",
+                            fadeStart, "#f8fbff",
+                            fadeEnd, "#262c36",
                         ],
-                        "fill-opacity": [
-                            "interpolate", ["linear"], ["zoom"],
-                            7.8, 0.0,
-                            8.3, 0.98,
-                        ],
+                        "fill-opacity": 1.0,
                     ],
-                ],
+                ])
+            }
+            let markingFade: [Any] = [
+                "interpolate", ["linear"], ["zoom"],
+                fadeStart, 0.0,
+                fadeEnd, 0.98,
+            ]
+            layers.append(contentsOf: [
                 [
                     "id": "airport-runway-side-stripes-line",
                     "type": "line",
                     "source": "airport_runways",
-                    "minzoom": 13.4,
+                    "minzoom": fadeStart,
                     "filter": ["==", ["get", "kind"], "rwy_side_stripe_line"],
                     "layout": ["line-cap": "butt"],
                     "paint": [
                         "line-color": "#f8fafc",
                         "line-width": ["interpolate", ["linear"], ["zoom"], 13.4, 0.85, 15.2, 1.35, 17.2, 2.4],
-                        "line-opacity": ["interpolate", ["linear"], ["zoom"], 13.4, 0.0, 14.2, 0.92],
+                        "line-opacity": [
+                            "interpolate", ["linear"], ["zoom"],
+                            fadeStart, 0.0,
+                            fadeEnd, 0.92,
+                        ],
                     ],
                 ],
                 [
@@ -2203,45 +2719,33 @@ enum EarthStyleBuilder {
                     "id": "airport-runway-designators",
                     "type": "fill",
                     "source": "airport_runways",
-                    "minzoom": 13.0,
+                    "minzoom": fadeStart,
                     "filter": ["==", ["get", "kind"], "rwy_designator"],
                     "paint": [
-                        "fill-color": [
-                            "interpolate", ["linear"], ["zoom"],
-                            13.5, "#1e293b",
-                            14.3, "#f8fafc",
-                        ],
-                        "fill-opacity": ["interpolate", ["linear"], ["zoom"], 13.0, 0.0, 13.7, 0.98],
+                        "fill-color": "#f8fafc",
+                        "fill-opacity": markingFade,
                     ],
                 ],
                 [
                     "id": "airport-runway-disp-arrows",
                     "type": "fill",
                     "source": "airport_runways",
-                    "minzoom": 12.6,
+                    "minzoom": fadeStart,
                     "filter": ["==", ["get", "kind"], "rwy_disp_arrow"],
                     "paint": [
-                        "fill-color": [
-                            "interpolate", ["linear"], ["zoom"],
-                            13.5, "#1e293b",
-                            14.3, "#f8fafc",
-                        ],
-                        "fill-opacity": ["interpolate", ["linear"], ["zoom"], 12.6, 0.0, 13.3, 0.98],
+                        "fill-color": "#f8fafc",
+                        "fill-opacity": markingFade,
                     ],
                 ],
                 [
                     "id": "airport-runway-iac-threshold",
                     "type": "fill",
                     "source": "airport_runways",
-                    "minzoom": 12.2,
+                    "minzoom": fadeStart,
                     "filter": ["==", ["get", "kind"], "iac_threshold_bar"],
                     "paint": [
-                        "fill-color": [
-                            "interpolate", ["linear"], ["zoom"],
-                            13.5, ["case", ["==", ["get", "dest"], 1], commandedCyan, "#1d4ed8"],
-                            14.3, ["case", ["==", ["get", "dest"], 1], commandedCyan, "#ffffff"],
-                        ],
-                        "fill-opacity": 0.98,
+                        "fill-color": ["case", ["==", ["get", "dest"], 1], commandedCyan, "#ffffff"],
+                        "fill-opacity": markingFade,
                     ],
                 ],
                 [
@@ -2259,17 +2763,13 @@ enum EarthStyleBuilder {
                     "id": "airport-runway-center-stripes-line",
                     "type": "line",
                     "source": "airport_runways",
-                    "minzoom": 12.2,
+                    "minzoom": fadeStart,
                     "filter": ["==", ["get", "kind"], "rwy_center_stripe_line"],
                     "layout": ["line-cap": "butt"],
                     "paint": [
-                        "line-color": [
-                            "interpolate", ["linear"], ["zoom"],
-                            13.4, "#334155",
-                            14.2, "#ffffff",
-                        ],
-                        "line-width": ["interpolate", ["linear"], ["zoom"], 12.2, 1.3, 14.0, 2.0, 15.5, 2.7, 17.5, 4.0],
-                        "line-opacity": ["interpolate", ["linear"], ["zoom"], 12.2, 0.0, 12.8, 0.98],
+                        "line-color": "#ffffff",
+                        "line-width": ["interpolate", ["linear"], ["zoom"], 13.4, 1.5, 14.5, 2.2, 16.0, 3.0, 17.5, 4.0],
+                        "line-opacity": markingFade,
                     ],
                 ],
                 [
@@ -2286,7 +2786,8 @@ enum EarthStyleBuilder {
                         "line-opacity": 0.45,
                     ],
                 ],
-            ]
+            ])
+            return layers
         }
 
         let stripOpacity: Any = onPaperChart
@@ -2378,13 +2879,17 @@ enum EarthStyleBuilder {
         sourceName: String,
         sourceLayer: String?,
         onPaperChart: Bool,
-        scaleProfile: MapSymbologyScaleProfile = .ipadPro11Default
+        scaleProfile: MapSymbologyScaleProfile = .ipadPro11Default,
+        stylePreset: MapStylePreset = .vfr,
+        styleOverrides: MapStyleOverridesModel = MapStyleOverridesModel()
     ) -> [[String: Any]] {
         FlightDeckAeroStyleLayers.symbolLayers(
             sourceName: sourceName,
             sourceLayer: sourceLayer,
             onPaperChart: onPaperChart,
-            scaleProfile: scaleProfile
+            scaleProfile: scaleProfile,
+            preset: stylePreset,
+            overrides: styleOverrides
         )
     }
 

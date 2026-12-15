@@ -6,7 +6,7 @@
 
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
-use glam::{DMat3, DMat4, DVec3, Mat4};
+use glam::{DMat3, DMat4, DVec3, Mat4, Vec2, Vec4};
 use maplibre::{
     headless::{ViewSlotId, environment::HeadlessEnvironment},
     kernel::Kernel,
@@ -31,7 +31,7 @@ pub(crate) mod runway_lights;
 mod tests;
 mod uniform;
 
-pub(crate) use runway_lights::{GpuRunwayLight, emit_runway_lights};
+pub(crate) use runway_lights::{GpuRunwayLight, RunwayLights, emit_runway_lights};
 
 /// Draw-graph node label for pre-aircraft clouds, storms, hurricane eyewall, fog, and runway lights.
 pub const WEATHER_WORLD_PASS: &str = "weather_world_pass";
@@ -48,6 +48,7 @@ pub(crate) struct WeatherSlotFrame {
     pub(crate) weather: WeatherRenderFrame,
     pub(crate) uniform: [u8; WEATHER_UNIFORM_BYTES],
     pub(crate) runway_light_instances: Vec<GpuRunwayLight>,
+    pub(crate) light_rect: [u32; 4],
 }
 
 impl WeatherSlotFrame {
@@ -61,13 +62,14 @@ impl WeatherSlotFrame {
         is_cockpit_view: bool,
         body_from_enu: Mat4,
         viewport_px: [f32; 2],
-        runway_light_instances: Vec<GpuRunwayLight>,
+        lights: RunwayLights,
     ) -> Self {
         weather.is_cockpit_view = is_cockpit_view;
         let clip_from_enu_d = clip_from_anchor_enu(stamp);
         let clip_from_enu = clip_from_enu_d.as_mat4();
         let inv_view_proj = clip_from_enu_d.inverse().as_mat4();
         let enu_from_cam = enu_from_cam_mat(stamp);
+        let light_rect = light_bounds(&lights.instances, clip_from_enu, viewport_px);
         let slot = SlotUniformInputs {
             camera_msl_m: stamp.anchor.altitude_msl_m as f32,
             clip_from_enu,
@@ -79,14 +81,51 @@ impl WeatherSlotFrame {
             near_m: (stamp.external_view.frustum.near as f32).max(0.01),
             night_factor,
             viewport_px,
+            runway_axis: lights.axis,
+            light_rect,
         };
         let uniform = pack_weather_uniform(&weather, &slot);
         Self {
             weather,
             uniform,
-            runway_light_instances,
+            runway_light_instances: lights.instances,
+            light_rect,
         }
     }
+}
+
+/// Bound the linear accumulation and transfer to the small part of the scene
+/// containing lamps. Include the resolved aperture, glare and any VGSI offset.
+fn light_bounds(lights: &[GpuRunwayLight], clip: Mat4, viewport: [f32; 2]) -> [u32; 4] {
+    let size = Vec2::from_array(viewport);
+    let scale = size * Vec2::new(0.5, -0.5);
+    let mut low = size;
+    let mut high = Vec2::ZERO;
+    // Row norms also bound asymmetric/off-axis frusta.
+    let focal =
+        (clip.row(0).truncate().length() * scale.x).max(clip.row(1).truncate().length() * -scale.y);
+    for lamp in lights {
+        let [x, y, z, radius] = lamp.pos_radius;
+        let center = clip * Vec4::new(x, y, z, 1.0);
+        if center.w <= 0.0 {
+            continue;
+        }
+        let px = size * 0.5 + scale * (center.truncate().truncate() / center.w);
+        let margin = Vec2::splat((radius * focal / center.w).ceil() + 28.0);
+        if (px + margin).min_element() < 0.0 || (px - margin).cmpgt(size).any() {
+            continue;
+        }
+        low = low.min(px - margin);
+        high = high.max(px + margin);
+    }
+    let origin = low.floor().max(Vec2::ZERO);
+    let extent = (high.ceil().min(size) - origin).max(Vec2::ZERO);
+    [
+        origin.x as u32,
+        origin.y as u32,
+        extent.x as u32,
+        extent.y as u32,
+    ]
 }
 
 /// Shared map from [`ViewSlotId`] to the current frame's weather inputs.

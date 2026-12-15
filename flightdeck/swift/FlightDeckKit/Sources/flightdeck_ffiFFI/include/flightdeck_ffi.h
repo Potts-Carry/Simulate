@@ -374,6 +374,135 @@ FlightDeckByteBuffer flightdeck_aerocred_finish_presentation(const char *pending
                                                              const uint8_t *signature,
                                                              size_t signature_len);
 
+FlightDeckByteBuffer flightdeck_get_layers_json(const FlightDeckSession *session);
+int32_t flightdeck_set_layers_json(
+    FlightDeckSession *session,
+    const uint8_t *json_utf8,
+    size_t json_len
+);
+int32_t flightdeck_set_map_viewport(
+    FlightDeckSession *session,
+    double lat_deg,
+    double lon_deg,
+    double span_nm,
+    float zoom
+);
+int32_t flightdeck_airmass_ingest_awc_json(
+    FlightDeckSession *session,
+    const uint8_t *kind_utf8,
+    size_t kind_len,
+    const uint8_t *data_ptr,
+    size_t data_len,
+    int64_t now_utc_s,
+    uint64_t now_ms
+);
+FlightDeckByteBuffer flightdeck_airmass_geojson(const FlightDeckSession *session);
+FlightDeckByteBuffer flightdeck_airmass_summary_json(const FlightDeckSession *session);
+FlightDeckByteBuffer flightdeck_flights_json(const FlightDeckSession *session);
+FlightDeckByteBuffer flightdeck_flight_upsert_json(
+    FlightDeckSession *session,
+    const uint8_t *json_utf8,
+    size_t json_len
+);
+int32_t flightdeck_flights_restore_json(
+    FlightDeckSession *session,
+    const uint8_t *json_utf8,
+    size_t json_len
+);
+int32_t flightdeck_flight_bind_briefing(
+    FlightDeckSession *session,
+    const uint8_t *flight_id_utf8,
+    size_t flight_id_len,
+    const uint8_t *briefing_id_utf8,
+    size_t briefing_id_len
+);
+FlightDeckByteBuffer flightdeck_profile_slice_json(
+    const FlightDeckSession *session,
+    int32_t cruise_alt_ft,
+    int64_t now_utc_s
+);
+FlightDeckByteBuffer flightdeck_resolve_style_config_json(
+    uint8_t preset_code,
+    const uint8_t *overrides_utf8,
+    size_t overrides_len
+);
+FlightDeckByteBuffer flightdeck_aero_symbol_layers_for_preset_json(
+    const uint8_t *source_name_utf8,
+    size_t source_name_len,
+    const uint8_t *source_layer_utf8,
+    size_t source_layer_len,
+    uint8_t on_paper,
+    FlightDeckMapSymbologyScale scale,
+    uint8_t preset_code,
+    const uint8_t *overrides_utf8,
+    size_t overrides_len
+);
+FlightDeckByteBuffer flightdeck_metar_flight_category(
+    const uint8_t *metar_utf8,
+    size_t metar_len
+);
+int32_t flightdeck_airmass_ingest_leidos_json(
+    FlightDeckSession *session,
+    const uint8_t *json_utf8,
+    size_t json_len,
+    int64_t now_utc_s,
+    uint64_t now_ms
+);
+FlightDeckByteBuffer flightdeck_airmass_stations_geojson(
+    const FlightDeckSession *session,
+    int64_t now_utc_s
+);
+FlightDeckByteBuffer flightdeck_airmass_advisories_geojson(
+    const FlightDeckSession *session,
+    int64_t now_utc_s,
+    double zoom,
+    bool has_pinned_plate,
+    bool all_altitudes,
+    bool airborne_stage
+);
+void flightdeck_session_ingest_gdl90_at(
+    FlightDeckSession *session,
+    const uint8_t *bytes,
+    size_t len,
+    int64_t now_utc_s,
+    uint64_t now_ms
+);
+
+FlightDeckByteBuffer flightdeck_briefing_parse_ngb_json(
+    const FlightDeckSession *session,
+    const uint8_t *ngb_utf8,
+    size_t ngb_len,
+    const uint8_t *ctx_utf8,
+    size_t ctx_len
+);
+FlightDeckByteBuffer flightdeck_briefing_plan_tour_bundle_json(
+    const FlightDeckSession *session,
+    const uint8_t *request_utf8,
+    size_t request_len
+);
+FlightDeckByteBuffer flightdeck_briefing_validate_tour_json(
+    const uint8_t *request_utf8,
+    size_t request_len
+);
+FlightDeckByteBuffer flightdeck_briefing_execute_tool_json(
+    const FlightDeckSession *session,
+    const uint8_t *request_utf8,
+    size_t request_len
+);
+FlightDeckByteBuffer flightdeck_briefing_fallback_qa_json(
+    const FlightDeckSession *session,
+    const uint8_t *request_utf8,
+    size_t request_len
+);
+FlightDeckByteBuffer flightdeck_briefing_build_geojson_json(
+    const uint8_t *request_utf8,
+    size_t request_len
+);
+FlightDeckByteBuffer flightdeck_briefing_airport_badges_json(
+    const uint8_t *request_utf8,
+    size_t request_len
+);
+
 #ifdef __cplusplus
 }
 #endif

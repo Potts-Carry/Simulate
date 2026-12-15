@@ -7,64 +7,37 @@ use sim_render::{
 use super::{
     gpu::{
         WorldDepthMode, cockpit_mesh_shader_source, cockpit_shader_source, generate_detail_volume,
-        generate_shape_volume, world_shader_source,
+        generate_shape_volume, light_resolve_shader_source, world_shader_source,
     },
     rain_sim::{RAIN_H, RAIN_W, WindshieldRainSim},
     uniform::{SlotUniformInputs, WEATHER_UNIFORM_BYTES, pack_weather_uniform},
 };
 
 #[test]
-fn weather_shaders_validate_across_all_depth_and_target_variants() {
-    use wgpu::naga::{front::wgsl, valid};
-    let mut sources = Vec::new();
+fn weather_shaders_validate_across_all_depth_and_target_variants() -> Result<(), String> {
+    use crate::tests::shader_math::validate_probe;
     for fmt in [
         wgpu::TextureFormat::Rgba8UnormSrgb,
         wgpu::TextureFormat::Rgba8Unorm,
+        wgpu::TextureFormat::Rgba16Float,
     ] {
-        sources.push((
-            format!("world_none_{fmt:?}"),
-            world_shader_source(fmt, WorldDepthMode::None),
-        ));
-        sources.push((
-            format!("world_single_{fmt:?}"),
-            world_shader_source(fmt, WorldDepthMode::SingleSample),
-        ));
-        sources.push((
-            format!("world_msaa_{fmt:?}"),
-            world_shader_source(fmt, WorldDepthMode::MultiSample),
-        ));
-        sources.push((
-            format!("cockpit_none_{fmt:?}"),
-            cockpit_shader_source(fmt, WorldDepthMode::None),
-        ));
-        sources.push((
-            format!("cockpit_single_{fmt:?}"),
-            cockpit_shader_source(fmt, WorldDepthMode::SingleSample),
-        ));
-        sources.push((
-            format!("cockpit_msaa_{fmt:?}"),
-            cockpit_shader_source(fmt, WorldDepthMode::MultiSample),
-        ));
-        sources.push((
-            format!("cockpit_mesh_none_{fmt:?}"),
-            cockpit_mesh_shader_source(fmt, WorldDepthMode::None),
-        ));
-        sources.push((
-            format!("cockpit_mesh_single_{fmt:?}"),
-            cockpit_mesh_shader_source(fmt, WorldDepthMode::SingleSample),
-        ));
-        sources.push((
-            format!("cockpit_mesh_msaa_{fmt:?}"),
-            cockpit_mesh_shader_source(fmt, WorldDepthMode::MultiSample),
-        ));
+        validate_probe(&light_resolve_shader_source(fmt))
+            .map_err(|e| format!("light resolve {fmt:?}: {e}"))?;
+        for mode in [
+            WorldDepthMode::None,
+            WorldDepthMode::SingleSample,
+            WorldDepthMode::MultiSample,
+        ] {
+            for (label, source) in [
+                ("world", world_shader_source(fmt, mode)),
+                ("cockpit", cockpit_shader_source(fmt, mode)),
+                ("mesh", cockpit_mesh_shader_source(fmt, mode)),
+            ] {
+                validate_probe(&source).map_err(|e| format!("{label} {mode:?} {fmt:?}: {e}"))?;
+            }
+        }
     }
-    for (name, src) in sources {
-        let module =
-            wgsl::parse_str(&src).unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(&src)));
-        valid::Validator::new(valid::ValidationFlags::all(), valid::Capabilities::all())
-            .validate(&module)
-            .unwrap_or_else(|e| panic!("{name}: {e:?}"));
-    }
+    Ok(())
 }
 
 #[test]
@@ -95,6 +68,8 @@ fn weather_uniform_packs_exact_aligned_bytes_and_clear_bypasses() {
         near_m: 0.05,
         night_factor: 0.0,
         viewport_px: [1280.0, 720.0],
+        runway_axis: [0.0, 1.0, 0.0, 1.0],
+        light_rect: [12, 34, 80, 75],
     };
     let bytes = pack_weather_uniform(&active, &slot);
     assert_eq!(bytes.len(), WEATHER_UNIFORM_BYTES);

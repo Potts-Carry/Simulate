@@ -168,6 +168,8 @@ fn shade_water(in: WaterVertexOut, blended: bool) -> WaterOut {
     let lake = draw.sun_color.w > 0.5;
     let dx = dpdx(p.xy) * draw.water_opt.w;
     let dy = dpdy(p.xy) * draw.water_opt.w;
+    let pixel = water_footprint(dx, dy);
+    let footprint = max(mix(sqrt(pixel.major * pixel.minor), pixel.major, 0.42), 0.1);
     let depth_width = fwidth(in.clip.z);
     var profile = local_shore(p, in.shore_dist_m, lake);
     let shore = profile.distance_m;
@@ -182,9 +184,7 @@ fn shade_water(in: WaterVertexOut, blended: bool) -> WaterOut {
     let v = normalize(-p);
     let sun = normalize(draw.sun.xyz);
     let wind = min(surface_wind(p.xy, draw.weather.x), 60.0);
-    let axis = select(dx, dy, length(dx) < length(dy));
-    let footprint = max(mix(sqrt(length(dx) * length(dy)), length(axis), 0.42), 0.1);
-    var sea = sea_state(p, v, shore, footprint, axis, wind, lake);
+    var sea = sea_state(p, v, shore, footprint, pixel, wind, lake);
     var bottom = 0.0;
     var surf = Surf();
     var sandbar = 0.0;

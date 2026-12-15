@@ -11,7 +11,9 @@ use super::{
     vgsi::{VGSI_RED, VGSI_WHITE, eval_vgsi_unit},
 };
 
-fn synthetic_runway(
+mod fixtures;
+
+pub(super) fn synthetic_runway(
     length_m: f64,
     width_m: f64,
     glidepath_deg: f64,
@@ -58,7 +60,10 @@ fn synthetic_runway(
 }
 
 /// Runway pointing North (`+Y`), camera placed at `(east, north, up)` relative to threshold.
-fn frame_for_camera(rwy: &LandingRunwayGeometry, cam_enu_from_thr: DVec3) -> RunwayEnuFrame {
+fn frame_for_camera(
+    rwy: &LandingRunwayGeometry,
+    cam_enu_from_thr: DVec3,
+) -> RunwayEnuFrame<'static> {
     let start_enu = -cam_enu_from_thr;
     let thr_enu = -cam_enu_from_thr;
     let far_enu = DVec3::new(0.0, rwy.full_length_m, 0.0) - cam_enu_from_thr;
@@ -88,6 +93,29 @@ fn vgsi_only_levels() -> RunwayLightGroupLevels {
         vgsi: 1.0,
         ..RunwayLightGroupLevels::OFF
     }
+}
+
+/// Physical four-unit indicator, 3-degree beam, eye on path at a distance from the threshold.
+pub(in crate::weather_pass) fn on_path_papi(
+    nm: f64,
+    width: f64,
+    side: VgsiSide,
+) -> Vec<GpuRunwayLight> {
+    let runway = synthetic_runway(
+        3_000.0,
+        width,
+        3.0,
+        VgsiSystem::Papi4 { side },
+        ApproachLightSystem::None,
+    );
+    let distance = nm * 1852.0;
+    let eye = DVec3::new(
+        0.0,
+        -distance,
+        (if width < 23.0 { 13.0 } else { 16.0 }) + distance * runway.glidepath_rad.tan(),
+    );
+    let frame = frame_for_camera(&runway, eye);
+    emit_runway_lights_in_frame(&frame, &runway, vgsi_only_levels(), 0.0, 0.0)
 }
 
 #[test]

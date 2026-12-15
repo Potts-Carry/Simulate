@@ -15,7 +15,7 @@ pub(crate) fn cockpit_shader_source(format: wgpu::TextureFormat, mode: WorldDept
     format!(
         "const TARGET_ENCODES: bool = {};\nconst USE_DEPTH_TEXTURE: bool = {use_depth};\n{decl}\n{depth_fn}\n\
          {WORLD_COMMON_WGSL}\n{COCKPIT_PRECIP_WGSL}\n{COCKPIT_WINDSHIELD_WGSL}",
-        format.is_srgb()
+        format.is_srgb() || format == wgpu::TextureFormat::Rgba16Float
     )
 }
 
@@ -27,7 +27,7 @@ pub(crate) fn cockpit_mesh_shader_source(
     format!(
         "const TARGET_ENCODES: bool = {};\nconst USE_DEPTH_TEXTURE: bool = {use_depth};\n{decl}\n{depth_fn}\n\
          {WORLD_COMMON_WGSL}\n{COCKPIT_WINDSHIELD_WGSL}\n{COCKPIT_WINDSHIELD_MESH_WGSL}",
-        format.is_srgb()
+        format.is_srgb() || format == wgpu::TextureFormat::Rgba16Float
     )
 }
 
@@ -66,7 +66,7 @@ pub(crate) fn world_shader_source(format: wgpu::TextureFormat, mode: WorldDepthM
         "const TARGET_ENCODES: bool = {};\nconst USE_DEPTH_TEXTURE: bool = {use_depth};\n\
          {decl}\n{depth_fn}\n{noise_decl}\n\
          {WORLD_COMMON_WGSL}\n{WORLD_CLOUDS_WGSL}\n{WORLD_STORMS_WGSL}\n{WORLD_FOG_LIGHTS_WGSL}",
-        format.is_srgb()
+        format.is_srgb() || format == wgpu::TextureFormat::Rgba16Float
     )
 }
 
@@ -162,12 +162,12 @@ pub(super) fn bind_texture(
     })
 }
 
-pub(super) fn bind_backdrop_and_rain(
+pub(super) fn bind_texture_pair(
     device: &wgpu::Device,
     label: &str,
     layout: &wgpu::BindGroupLayout,
-    backdrop_view: &wgpu::TextureView,
-    rain_view: &wgpu::TextureView,
+    first: &wgpu::TextureView,
+    second: &wgpu::TextureView,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some(label),
@@ -175,14 +175,37 @@ pub(super) fn bind_backdrop_and_rain(
         entries: &[
             wgpu::BindGroupEntry {
                 binding: 0,
-                resource: wgpu::BindingResource::TextureView(backdrop_view),
+                resource: wgpu::BindingResource::TextureView(first),
             },
             wgpu::BindGroupEntry {
                 binding: 1,
-                resource: wgpu::BindingResource::TextureView(rain_view),
+                resource: wgpu::BindingResource::TextureView(second),
             },
         ],
     })
+}
+
+fn alpha_target(format: wgpu::TextureFormat) -> wgpu::ColorTargetState {
+    wgpu::ColorTargetState {
+        format,
+        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+        write_mask: wgpu::ColorWrites::ALL,
+    }
+}
+
+fn emission_target() -> wgpu::ColorTargetState {
+    wgpu::ColorTargetState {
+        format: wgpu::TextureFormat::Rgba16Float,
+        blend: Some(wgpu::BlendState {
+            color: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::One,
+                dst_factor: wgpu::BlendFactor::One,
+                operation: wgpu::BlendOperation::Add,
+            },
+            alpha: wgpu::BlendComponent::REPLACE,
+        }),
+        write_mask: wgpu::ColorWrites::COLOR,
+    }
 }
 
 pub(super) fn build_pipe(
@@ -190,7 +213,7 @@ pub(super) fn build_pipe(
     layout: &wgpu::PipelineLayout,
     module: &wgpu::ShaderModule,
     (vs_entry, fs_entry): (&str, &str),
-    format: wgpu::TextureFormat,
+    target: wgpu::ColorTargetState,
     buffers: &[Option<wgpu::VertexBufferLayout<'static>>],
 ) -> wgpu::RenderPipeline {
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -206,11 +229,7 @@ pub(super) fn build_pipe(
             module,
             entry_point: Some(fs_entry),
             compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format,
-                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
+            targets: &[Some(target)],
         }),
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: None,
@@ -255,7 +274,7 @@ pub(super) fn build_world_triplets(
             &msaa_pl,
             &mods,
             ("vs_world", "fs_world"),
-            format,
+            alpha_target(format),
             &[],
         ),
         build_pipe_triplet(
@@ -264,7 +283,7 @@ pub(super) fn build_world_triplets(
             &msaa_pl,
             &mods,
             ("vs_lights", "fs_lights"),
-            format,
+            emission_target(),
             &light_bufs,
         ),
     )
@@ -301,7 +320,7 @@ pub(super) fn build_cockpit_triplets(
             &msaa_pl,
             &mods,
             ("vs_precip", "fs_precip"),
-            format,
+            alpha_target(format),
             &[],
         ),
         build_pipe_triplet(
@@ -310,7 +329,7 @@ pub(super) fn build_cockpit_triplets(
             &msaa_pl,
             &mods,
             ("vs_windshield", "fs_windshield"),
-            format,
+            alpha_target(format),
             &[],
         ),
     )
@@ -345,9 +364,9 @@ pub(super) fn build_cockpit_mesh_triplet(
     let entry = ("vs_windshield_mesh", "fs_windshield_mesh");
     let bufs = [Some(crate::usd_pass::vertex::vertex_layout())];
     [
-        build_pipe(device, &single_pl, &m0, entry, format, &bufs),
-        build_pipe(device, &single_pl, &m1, entry, format, &bufs),
-        build_pipe(device, &msaa_pl, &m2, entry, format, &bufs),
+        build_pipe(device, &single_pl, &m0, entry, alpha_target(format), &bufs),
+        build_pipe(device, &single_pl, &m1, entry, alpha_target(format), &bufs),
+        build_pipe(device, &msaa_pl, &m2, entry, alpha_target(format), &bufs),
     ]
 }
 
@@ -355,14 +374,14 @@ fn build_pipe_triplet(
     device: &wgpu::Device,
     single_pl: &wgpu::PipelineLayout,
     msaa_pl: &wgpu::PipelineLayout,
-    mods: &[&wgpu::ShaderModule; 3],
+    [none, single, msaa]: &[&wgpu::ShaderModule; 3],
     entry: (&str, &str),
-    format: wgpu::TextureFormat,
+    target: wgpu::ColorTargetState,
     buffers: &[Option<wgpu::VertexBufferLayout<'static>>],
 ) -> [wgpu::RenderPipeline; 3] {
     [
-        build_pipe(device, single_pl, mods[0], entry, format, buffers),
-        build_pipe(device, single_pl, mods[1], entry, format, buffers),
-        build_pipe(device, msaa_pl, mods[2], entry, format, buffers),
+        build_pipe(device, single_pl, none, entry, target.clone(), buffers),
+        build_pipe(device, single_pl, single, entry, target.clone(), buffers),
+        build_pipe(device, msaa_pl, msaa, entry, target, buffers),
     ]
 }

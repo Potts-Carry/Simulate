@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use super::{
     AppSimError, ControlInputs, OperatorViewportMode, SimTimeScale, SkyRig, VIEWS, VerifyHarness,
-    View, poll_gpu, profile,
+    View, poll_gpu, size,
 };
 use crate::gallery::save_png;
 use crate::host_guidance::radio::Command;
@@ -29,14 +29,51 @@ fn frames() -> u32 {
 }
 
 #[test]
+fn verification_clock_alone_keeps_the_requested_eye() -> Result<(), AppSimError> {
+    use crate::cockpit_rig::SensorRenderPolicy;
+    use crate::map_rig::ScenerySource;
+    use crate::sky_rig::SkyFrame;
+
+    // Exercise the hardware harness where available. The same submit path
+    // also runs with the validation adapter in flight::presentation_tests.
+    let Some(mut h) = VerifyHarness::with_map([1920, 1080], ScenerySource::Catalog)? else {
+        return Ok(());
+    };
+    h.flight.select_vehicle(FreeFlightVehicle::JsbsimC172)?;
+    h.rig.set_test_budget(false, None);
+    h.rig
+        .set_sensor_render_policy(SensorRenderPolicy::OnDemand {
+            optical_consumer: false,
+        });
+    let view = OperatorViewportMode::HudForward;
+    h.rig.supervisor_mut().set_viewport_mode(view);
+    let camera = h.flight.display_camera(view)?;
+    let sky = SkyFrame::of_world(h.flight.world());
+    let sizes = |h: &VerifyHarness| {
+        h.rig
+            .maps()
+            .map(|m| (m.truth().otw_size(), m.truth().sensor_size()))
+    };
+    let baseline = sizes(&h).ok_or_else(|| fail("missing verification maps"))?;
+    h.rig.offer_display_refresh(1.0 / 60.0);
+    h.rig
+        .prepare_frame(&h.gpu.queue, h.size_px, &h.flight, &camera, &sky, &[])?;
+    poll_gpu(&h.gpu)?;
+    h.gpu.check_device()?;
+    assert_eq!(sizes(&h), Some(baseline));
+    assert!(h.rig.live_performance().is_none());
+    Ok(())
+}
+
+#[test]
 #[ignore = "needs a GPU and real scenery, writes a paced presentation profile"]
 fn profile_cockpit_cadence() -> Result<(), AppSimError> {
     let dir = std::env::var_os("SIMULATE_VERIFY_OUT")
         .map(PathBuf::from)
         .ok_or_else(|| fail("set SIMULATE_VERIFY_OUT for the panel profile"))?;
     std::fs::create_dir_all(&dir).map_err(fail)?;
-    let mut h = VerifyHarness::with_size(profile::size_px()?)?
-        .ok_or_else(|| fail("headless GPU required"))?;
+    let mut h =
+        VerifyHarness::with_size(size::size_px()?)?.ok_or_else(|| fail("headless GPU required"))?;
     let hz = std::env::var("SIMULATE_PANEL_HZ")
         .unwrap_or_else(|_| "60".to_string())
         .parse::<u32>()

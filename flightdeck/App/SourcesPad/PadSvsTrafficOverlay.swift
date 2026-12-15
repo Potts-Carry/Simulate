@@ -98,6 +98,10 @@ struct PadTrafficRenderSnapshot {
     let vtfApproachRay: PadVtfApproachRay?
     let rubberBandPreview: PadRubberBandPreview?
     let scaleProfile: MapSymbologyScaleProfile
+    /// Briefing airport badges drawn in SVS (design-briefing-map §6.2); empty elsewhere.
+    var briefingBadges: [BriefingAirportBadge] = []
+    /// Airport (badge key) of the item selected in the briefing panel, ringed in the SVS.
+    var briefingSelectedAirport: String? = nil
 }
 
 /// CoreGraphics traffic & ownship symbology layer hosted directly inside `MTKView`.
@@ -107,6 +111,16 @@ struct PadTrafficRenderSnapshot {
 final class PadTrafficOverlayUIView: UIView {
     private var snapshot: PadTrafficRenderSnapshot?
     private var hadDrawnContent = false
+    /// Screen rects of the briefing badges drawn in the last SVS frame (tap targets).
+    private(set) var briefingBadgeHitRects: [(airport: String, rect: CGRect)] = []
+
+    /// The briefing airport whose SVS badge is under `point`, nearest first.
+    func briefingBadge(at point: CGPoint) -> String? {
+        briefingBadgeHitRects
+            .filter { $0.rect.insetBy(dx: -10, dy: -10).contains(point) }
+            .min { hypot($0.rect.midX - point.x, $0.rect.midY - point.y) < hypot($1.rect.midX - point.x, $1.rect.midY - point.y) }?
+            .airport
+    }
 
     private static let fgLabelFont = UIFont.monospacedSystemFont(ofSize: 10.0, weight: .bold)
     private static let haloBgColor = UIColor(PadTheme.background).withAlphaComponent(0.95)
@@ -210,6 +224,16 @@ final class PadTrafficOverlayUIView: UIView {
             focalPx: focalPx,
             center: center
         )
+        drawSvsBriefingBadges(
+            in: ctx,
+            size: size,
+            badges: snapshot.briefingBadges,
+            selectedAirport: snapshot.briefingSelectedAirport,
+            bodyRadiusM: snapshot.bodyRadiusM,
+            cam: cam,
+            focalPx: focalPx,
+            center: center
+        )
 
         if cam.chaseMode, own.gnssValid,
            let ownScreen = Self.projectEnuToScreen(
@@ -243,9 +267,8 @@ final class PadTrafficOverlayUIView: UIView {
         guard snapshot.showTraffic, snapshot.isEarthWgs84 else { return }
 
         for target in frame.traffic where !target.ownshipShadow {
-            if snapshot.hideDistantOrGround, (target.onGround || abs(target.relAltitudeHundredsFt) > 35) {
-                continue
-            }
+            let isDesignated = snapshot.designatedTrackId == target.trackId
+            guard target.visibleInFilter || isDesignated else { continue }
             let relEnu = target.offsetEnuM - cam.eyeOffsetFromOwnEnu
             guard let screenPt = Self.projectEnuToScreen(
                 enu: relEnu,
@@ -270,7 +293,6 @@ final class PadTrafficOverlayUIView: UIView {
                     clampMargin: -80.0
                 )
             }
-            let isDesignated = snapshot.designatedTrackId == target.trackId
             drawWithTargetAlpha(in: ctx, active: target.active) {
                 drawSvsTarget(
                     in: ctx,
@@ -381,12 +403,8 @@ final class PadTrafficOverlayUIView: UIView {
         }
 
         for target in orderedTraffic {
-            if snapshot.hideDistantOrGround, (target.onGround || abs(target.relAltitudeHundredsFt) > 35) {
-                continue
-            }
-            if target.onGround, effOrbit.zoom < 10.5 {
-                continue
-            }
+            let isDesignated = snapshot.designatedTrackId == target.trackId
+            guard target.visibleInFilter || isDesignated else { continue }
             guard let pt = projector.project(
                 latDeg: target.latitudeDeg,
                 lonDeg: target.longitudeDeg,
@@ -394,7 +412,6 @@ final class PadTrafficOverlayUIView: UIView {
             ) else {
                 continue
             }
-            let isDesignated = snapshot.designatedTrackId == target.trackId
             if isGlobeOverview {
                 if !isDesignated, target.threat < .resolutionAdvisory,
                    globeOccupiedPts.contains(where: { hypot(pt.x - $0.x, pt.y - $0.y) < 26.0 }) {
@@ -534,12 +551,8 @@ final class PadTrafficOverlayUIView: UIView {
         }
 
         for target in orderedTraffic {
-            if snapshot.hideDistantOrGround, (target.onGround || abs(target.relAltitudeHundredsFt) > 35) {
-                continue
-            }
-            if target.onGround, effOrbit.zoom < 10.5 {
-                continue
-            }
+            let isDesignated = snapshot.designatedTrackId == target.trackId
+            guard target.visibleInFilter || isDesignated else { continue }
             let rawAltM = Double(max(target.altitudeMslM, Float(groundRefM + 8.0)))
             let altM = target.onGround ? rawAltM : (groundRefM + (rawAltM - groundRefM) * altBlend)
             guard let pt = projector.project(
@@ -549,7 +562,6 @@ final class PadTrafficOverlayUIView: UIView {
             ) else {
                 continue
             }
-            let isDesignated = snapshot.designatedTrackId == target.trackId
             if isGlobeOverview {
                 if !isDesignated, target.threat < .resolutionAdvisory,
                    globeOccupiedPts.contains(where: { hypot(pt.x - $0.x, pt.y - $0.y) < 26.0 }) {
@@ -726,14 +738,14 @@ final class PadTrafficOverlayUIView: UIView {
             strokeWithHalo(path: symbolPath, fgColor: fgColor, fgWidth: 1.9, haloColor: haloColor, haloWidth: 4.0)
         }
 
-        if !target.ownshipShadow, target.threat == .trafficAdvisory {
-            let er = r * 1.48
-            let ring = UIBezierPath(ovalIn: CGRect(x: pt.x - er, y: pt.y - er, width: er * 2.0, height: er * 2.0))
-            strokeWithHalo(path: ring, fgColor: UIColor(PadTheme.caution), fgWidth: 1.7, haloColor: haloColor, haloWidth: 3.2)
-        } else if !target.ownshipShadow, target.threat == .resolutionAdvisory {
+        if !target.ownshipShadow, target.threat == .resolutionAdvisory {
             let sr = r * 1.45
             let box = UIBezierPath(rect: CGRect(x: pt.x - sr, y: pt.y - sr, width: sr * 2.0, height: sr * 2.0))
             strokeWithHalo(path: box, fgColor: UIColor(PadTheme.warning), fgWidth: 1.8, haloColor: haloColor, haloWidth: 3.2)
+        } else if !target.ownshipShadow, target.threat == .trafficAdvisory || target.displayTier == .runwayOccupancyCandidate {
+            let er = r * 1.48
+            let ring = UIBezierPath(ovalIn: CGRect(x: pt.x - er, y: pt.y - er, width: er * 2.0, height: er * 2.0))
+            strokeWithHalo(path: ring, fgColor: UIColor(PadTheme.caution), fgWidth: 1.7, haloColor: haloColor, haloWidth: 3.2)
         }
 
         if isDesignated {
@@ -745,17 +757,18 @@ final class PadTrafficOverlayUIView: UIView {
         case .descending: "↓"
         case .level: ""
         }
-        let altStr = target.relAltitudeHundredsFt == 0
+        let fallbackAltStr = target.relAltitudeHundredsFt == 0
             ? "00\(arrow)"
             : String(format: "%+03d%@", target.relAltitudeHundredsFt, arrow)
+        let altStr = target.altitudeTag.isEmpty ? fallbackAltStr : target.altitudeTag
         let above = target.relAltitudeHundredsFt >= 0
         let showCs = !target.ownshipShadow
-            && (isDesignated || target.threat >= .proximate || zoom >= 9.0)
+            && (isDesignated || target.threat >= .proximate || target.displayTier == .runwayOccupancyCandidate || zoom >= 9.0)
             && !target.callsign.isEmpty
             && target.callsign != target.addressHex
         let row1Y = above ? (pt.y - r - 10.5 * adapt) : (pt.y + r + 10.5 * adapt)
         let row2Y = above ? (pt.y - r - 22.0 * adapt) : (pt.y + r + 22.0 * adapt)
-        if !suppressLabels, !target.onGround {
+        if !suppressLabels, (!target.onGround || target.displayTier == .runwayOccupancyCandidate) {
             drawHaloLabel(text: altStr, at: CGPoint(x: pt.x, y: row1Y), size: 11.4 * adapt, color: fgColor)
         }
         if !suppressLabels, showCs {
@@ -882,12 +895,13 @@ final class PadTrafficOverlayUIView: UIView {
         case .descending: "↓"
         case .level: ""
         }
-        let altStr = target.relAltitudeHundredsFt == 0
+        let fallbackAltStr = target.relAltitudeHundredsFt == 0
             ? "00\(arrow)"
             : String(format: "%+03d%@", target.relAltitudeHundredsFt, arrow)
+        let altStr = target.altitudeTag.isEmpty ? fallbackAltStr : target.altitudeTag
         let above = target.relAltitudeHundredsFt > 0
         let altY = above ? (pt.y - r - 9.5) : (pt.y + r + 9.5)
-        if !suppressLabels, !target.onGround {
+        if !suppressLabels, (!target.onGround || target.displayTier == .runwayOccupancyCandidate) {
             drawHaloLabel(text: altStr, at: CGPoint(x: pt.x, y: altY), size: 11.5, color: fgColor)
         }
 
@@ -1072,13 +1086,16 @@ final class PadTrafficOverlayUIView: UIView {
         if fadedOwnshipShadow && target.ownshipShadow {
             return UIColor(PadTheme.label).withAlphaComponent(0.65)
         }
+        if target.displayTier == .runwayOccupancyCandidate {
+            return UIColor(PadTheme.caution)
+        }
         if target.onGround {
             return UIColor(PadTheme.label)
         }
         return switch target.threat {
         case .resolutionAdvisory: UIColor(PadTheme.warning)
         case .trafficAdvisory: UIColor(PadTheme.caution)
-        case .proximate: UIColor(PadTheme.commanded)
+        case .proximate: UIColor(PadTheme.accent)
         case .other: UIColor(PadTheme.value)
         }
     }
@@ -1334,6 +1351,131 @@ final class PadTrafficOverlayUIView: UIView {
                 placedLabelRects.append(rect)
             }
         }
+    }
+
+    /// Briefing badges standing over airports in the SVS: a full tag with the count (and the worst
+    /// item's line when close), a smaller tag farther out, a colour dot beyond. Drawn here and not
+    /// by the map renderer, whose SVS symbol distance limit (12 km) would hide most airports.
+    private func drawSvsBriefingBadges(
+        in ctx: CGContext,
+        size: CGSize,
+        badges: [BriefingAirportBadge],
+        selectedAirport: String?,
+        bodyRadiusM: Double,
+        cam: SvsRenderedCamera,
+        focalPx: CGFloat,
+        center: CGPoint
+    ) {
+        briefingBadgeHitRects = []
+        guard !badges.isEmpty else { return }
+        let bodyR = max(bodyRadiusM, 1_000.0)
+        let cosOwn = max(cos(cam.ownLat * .pi / 180.0), 0.1)
+        let groundAltM = cam.ownDemM ?? 0.0
+        let fullRangeM: Float = 15_000
+        let tagRangeM: Float = 90_000
+        let dotRangeM: Float = 180_000
+
+        var placed: [(badge: BriefingAirportBadge, pt: CGPoint, dist: Float)] = []
+        for badge in badges {
+            let dNorth = (badge.latitudeDeg - cam.ownLat) * (.pi / 180.0) * bodyR
+            let dEast = (badge.longitudeDeg - cam.ownLon) * (.pi / 180.0) * bodyR * cosOwn
+            // The tag stands 60 m above the airport so it clears the runway labels.
+            let enu = SIMD3<Float>(Float(dEast), Float(dNorth), Float(groundAltM + 60.0 - cam.ownAltM))
+                - cam.eyeOffsetFromOwnEnu
+            let dist = (enu.x * enu.x + enu.y * enu.y).squareRoot()
+            guard dist <= dotRangeM,
+                  let pt = Self.projectEnuToScreen(
+                      enu: enu,
+                      eyeRot: cam.eyeRot,
+                      focalPx: focalPx,
+                      center: center,
+                      viewport: size,
+                      minFwdMeters: 60.0,
+                      clampMargin: -40.0
+                  ) else { continue }
+            placed.append((badge, pt, dist))
+        }
+        // Far first, so nearer and worse tags end on top.
+        placed.sort { a, b in
+            if a.badge.severity != b.badge.severity { return a.badge.severity > b.badge.severity }
+            return a.dist > b.dist
+        }
+        for item in placed {
+            // Tag body sits above the tip; dots are small. Generous rects make the tap easy.
+            let hit = item.dist > tagRangeM
+                ? CGRect(x: item.pt.x - 14, y: item.pt.y - 14, width: 28, height: 28)
+                : CGRect(x: item.pt.x - 30, y: item.pt.y - 44, width: 60, height: 48)
+            briefingBadgeHitRects.append((item.badge.airport, hit))
+            let color = Self.briefingColor(item.badge.severity)
+            if item.dist > tagRangeM {
+                ctx.setFillColor(color.cgColor)
+                ctx.setStrokeColor(UIColor(PadTheme.background).cgColor)
+                ctx.setLineWidth(1.5)
+                let r: CGFloat = 4.5
+                let dot = CGRect(x: item.pt.x - r, y: item.pt.y - r, width: 2 * r, height: 2 * r)
+                ctx.fillEllipse(in: dot)
+                ctx.strokeEllipse(in: dot)
+                continue
+            }
+            if let selectedAirport, BriefingGeoJsonBuilder.airportKey(item.badge.airport) == selectedAirport {
+                // Selection ring around the tag (screen space, so it never lies on the terrain).
+                let r: CGFloat = item.dist <= tagRangeM ? 26 : 12
+                let center = CGPoint(x: item.pt.x, y: item.pt.y - (item.dist <= tagRangeM ? 18 : 0))
+                ctx.setStrokeColor(UIColor(PadTheme.commanded).cgColor)
+                ctx.setLineWidth(3)
+                ctx.strokeEllipse(in: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r))
+            }
+            let near = item.dist <= fullRangeM
+            Self.drawBriefingTag(
+                in: ctx,
+                badge: item.badge,
+                tip: item.pt,
+                scale: near ? 1.0 : 0.78,
+                color: color,
+                showLabel: near || item.badge.severity == .warning
+            )
+        }
+    }
+
+    static func briefingColor(_ severity: BriefingSeverity) -> UIColor {
+        switch severity {
+        case .warning: UIColor(PadTheme.warning)
+        case .caution: UIColor(PadTheme.caution)
+        default: UIColor(red: 0.55, green: 0.60, blue: 0.68, alpha: 1)
+        }
+    }
+
+    /// The same tag as the 2D map's `brief` sprite (`BriefingBadgeLayout`), pointer tip on the airport.
+    static func drawBriefingTag(
+        in ctx: CGContext,
+        badge: BriefingAirportBadge,
+        tip: CGPoint,
+        scale k: CGFloat,
+        color _: UIColor,
+        showLabel: Bool
+    ) {
+        var layout = BriefingBadgeLayout(attention: badge.attentionCount, other: badge.otherCount, ddntm: badge.hasDdntm)
+        layout.scale = k
+        let origin = CGPoint(x: tip.x - layout.tip.x, y: tip.y - layout.tip.y)
+        layout.draw(in: ctx, origin: origin, severity: badge.severity.rawValue)
+        let body = CGRect(x: origin.x, y: origin.y, width: layout.size.width, height: layout.tip.y - 6 * k)
+
+        guard showLabel, let label = badge.label else { return }
+        let labelFont = UIFont.systemFont(ofSize: 13 * k, weight: .bold)
+        let labelColor: UIColor = switch badge.severity {
+        case .warning: UIColor(red: 1.0, green: 0.54, blue: 0.50, alpha: 1)
+        case .caution: UIColor(red: 1.0, green: 0.78, blue: 0.34, alpha: 1)
+        default: UIColor(red: 0.84, green: 0.86, blue: 0.89, alpha: 1)
+        }
+        let labelSize = (label as NSString).size(withAttributes: [.font: labelFont])
+        let labelOrigin = CGPoint(x: body.maxX + 2 * k, y: body.midY - labelSize.height / 2)
+        let halo: [NSAttributedString.Key: Any] = [
+            .font: labelFont,
+            .strokeColor: UIColor(PadTheme.background),
+            .strokeWidth: 8.0,
+        ]
+        (label as NSString).draw(at: labelOrigin, withAttributes: halo)
+        (label as NSString).draw(at: labelOrigin, withAttributes: [.font: labelFont, .foregroundColor: labelColor])
     }
 
     private func labelCollisionRect(

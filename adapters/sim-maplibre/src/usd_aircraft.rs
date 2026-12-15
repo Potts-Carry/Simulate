@@ -350,6 +350,10 @@ impl UsdAircraftAsset {
     ) -> Vec<UsdPartDraw> {
         let mount_vib = joints::mount_vibration_matrix(articulation.engine_vibration_rad);
         let mut draws = Vec::with_capacity(self.parts.len());
+        // Keep the unpowered lens visible by reflection alone. The electrical
+        // controls scale emission from zero to the existing full-power levels.
+        let beacon_emissive = lamp_emission(articulation.lights.beacon_flash_norm, 2.70);
+        let land_emissive = lamp_emission(articulation.lights.landing_light_norm, 3.28);
 
         for (part_index, part) in self.parts.iter().enumerate() {
             if !role_visible_to_camera(part.role, camera_role) {
@@ -377,9 +381,6 @@ impl UsdAircraftAsset {
             }
             let engine_idx = usize::from(part.prim_path.contains("PropRight"));
             let prop_vis = articulation.propeller_visual_for_engine(engine_idx, shutter_s);
-            let beacon_emissive = (0.15 + 2.55 * articulation.lights.beacon_flash_norm) as f32;
-            let land_emissive =
-                (0.08 + 3.20 * articulation.lights.landing_light_norm.clamp(0.0, 1.0)) as f32;
             let (opacity, emissive_scale, is_prop_disc) = match part.role {
                 PartRole::PropellerBlades => (prop_vis.blade_opacity, 1.0, false),
                 PartRole::PropellerDisc => (prop_vis.disc_opacity, 1.0, true),
@@ -403,5 +404,13 @@ impl UsdAircraftAsset {
             });
         }
         draws
+    }
+}
+
+fn lamp_emission(power: f64, peak: f32) -> f32 {
+    if power.is_finite() {
+        peak * power.clamp(0.0, 1.0) as f32
+    } else {
+        0.0
     }
 }

@@ -4,13 +4,11 @@
 use glam::DVec3;
 use sim_scenery::{ApproachLightSystem, LandingRunwayGeometry, RunwayEdgeLightIntensity};
 
-use super::{GpuRunwayLight, RunwayEnuFrame, push_light, smoothstep};
-
-const WHITE_LAMP: [f64; 3] = [1.00, 0.94, 0.82];
-const AMBER_CAUTION: [f64; 3] = [1.00, 0.66, 0.14];
-const GREEN_THR: [f64; 3] = [0.10, 1.00, 0.42];
-const RED_END: [f64; 3] = [1.00, 0.12, 0.08];
-const STROBE_WHITE: [f64; 3] = [0.90, 0.97, 1.00];
+use super::{
+    GpuRunwayLight, RunwayEnuFrame,
+    fixture::{AMBER, Fixture, GREEN, RED, STROBE, WHITE, push_light},
+    smoothstep,
+};
 
 /// Maximum FAA/ICAO runway edge light longitudinal spacing (`200 ft ≈ 60 m`).
 pub(crate) const MAX_EDGE_SPACING_M: f64 = 60.0;
@@ -45,9 +43,9 @@ fn directional_beam(light_enu: DVec3, beam_dir: DVec3, full_deg: f64, cut_deg: f
 fn edge_class_scale(kind: RunwayEdgeLightIntensity) -> f64 {
     match kind {
         RunwayEdgeLightIntensity::High => 1.00,
-        RunwayEdgeLightIntensity::Medium => 0.78,
-        RunwayEdgeLightIntensity::Low => 0.58,
-        RunwayEdgeLightIntensity::NonStandard => 0.65,
+        RunwayEdgeLightIntensity::Medium => 0.62,
+        RunwayEdgeLightIntensity::Low => 0.32,
+        RunwayEdgeLightIntensity::NonStandard => 0.48,
         RunwayEdgeLightIntensity::None => 0.0,
     }
 }
@@ -68,26 +66,38 @@ pub(crate) fn emit_edge_lights(
     let step = frame.full_length_m / f64::from(spans);
     let caution_len = 600.0_f64.min(frame.landing_length_m * 0.5);
     let caution_start_s = frame.full_length_m - caution_len;
+    let reverse_caution = 600.0_f64.min((frame.full_length_m - frame.reciprocal_displaced_m) * 0.5);
     let lat_offset = frame.half_w + 2.0;
+    let aperture = match rwy.edge_lights {
+        RunwayEdgeLightIntensity::High => 0.25,
+        RunwayEdgeLightIntensity::Low => 0.18,
+        _ => 0.21,
+    };
+    let edge = Fixture::new(aperture, 0.0, step as f32);
 
     for idx in 0..=spans {
         let s = f64::from(idx) * step;
         for &side in &[-1.0_f64, 1.0_f64] {
             let pos = frame.point_from_start(s, side * lat_offset, 0.45);
             let facing_primary_approach = (-pos).dot(frame.approach_dir) >= 0.0;
-            let color = if s < frame.displaced_m - 1.0 {
-                // Pre-displaced-threshold edge lights: red toward approach, white toward departure.
-                if facing_primary_approach {
-                    RED_END
-                } else {
-                    WHITE_LAMP
-                }
-            } else if s >= caution_start_s && facing_primary_approach {
-                AMBER_CAUTION
+            let before_threshold = if facing_primary_approach {
+                s < frame.displaced_m - 1.0
             } else {
-                WHITE_LAMP
+                s > frame.full_length_m - frame.reciprocal_displaced_m + 1.0
             };
-            push_light(out, pos, 0.92, color, level * scale);
+            let caution = if facing_primary_approach {
+                s >= caution_start_s
+            } else {
+                s <= reverse_caution
+            };
+            let color = if before_threshold {
+                RED
+            } else if caution {
+                AMBER
+            } else {
+                WHITE
+            };
+            push_light(out, pos, edge, color, level * scale);
         }
     }
 }
@@ -95,42 +105,35 @@ pub(crate) fn emit_edge_lights(
 /// Emits bidirectional green/red landing threshold and far runway end bars.
 pub(crate) fn emit_threshold_and_end_bars(
     frame: &RunwayEnuFrame,
+    class: RunwayEdgeLightIntensity,
     level: f64,
     out: &mut Vec<GpuRunwayLight>,
 ) {
     let lamps = ((frame.width_m / 3.5).round() as u32).clamp(6, 16);
     let span = frame.half_w + 1.5;
-    let has_primary_disp = frame.displaced_m > 10.0;
-    let has_recip_disp = frame.reciprocal_displaced_m > 10.0;
-
-    // Primary landing threshold bar: Green facing approach, Red facing rollout (if undisplaced).
-    for i in 0..lamps {
-        let u = f64::from(i) / f64::from(lamps.saturating_sub(1).max(1));
-        let lat = -span + 2.0 * span * u;
-        let pos = frame.point_from_threshold(0.0, lat, 0.55);
-        let fwd_beam = directional_beam(pos, frame.approach_dir, 55.0, 72.0);
-        if fwd_beam > 1e-4 {
-            push_light(out, pos, 1.08, GREEN_THR, level * 1.15 * fwd_beam);
-        } else if !has_primary_disp {
-            let back_beam = directional_beam(pos, frame.fwd_h, 55.0, 72.0);
-            if back_beam > 1e-4 {
-                push_light(out, pos, 1.05, RED_END, level * 1.05 * back_beam);
-            }
-        }
-    }
-
-    // Far runway end bar: Red facing primary landing rollout, Green facing reciprocal approach.
-    for i in 0..lamps {
-        let u = f64::from(i) / f64::from(lamps.saturating_sub(1).max(1));
-        let lat = -span + 2.0 * span * u;
-        let pos = frame.point_from_start(frame.full_length_m, lat, 0.55);
-        let primary_beam = directional_beam(pos, frame.approach_dir, 55.0, 72.0);
-        if primary_beam > 1e-4 {
-            push_light(out, pos, 1.05, RED_END, level * 1.10 * primary_beam);
-        } else if !has_recip_disp {
-            let recip_beam = directional_beam(pos, frame.fwd_h, 55.0, 72.0);
-            if recip_beam > 1e-4 {
-                push_light(out, pos, 1.08, GREEN_THR, level * 1.15 * recip_beam);
+    let pitch = 2.0 * span / f64::from(lamps.saturating_sub(1));
+    let bar = Fixture::new(0.23, pitch as f32, 0.0);
+    let intensity = level * edge_class_scale(class);
+    let length = frame.full_length_m;
+    // Displacing a landing threshold moves its green face, while the red
+    // stop lights still mark the physical end seen on the opposite rollout.
+    for (s, dir, color, gain) in [
+        (frame.displaced_m, frame.approach_dir, GREEN, 1.15),
+        (length, frame.approach_dir, RED, 1.10),
+        (
+            length - frame.reciprocal_displaced_m,
+            frame.fwd_h,
+            GREEN,
+            1.15,
+        ),
+        (0.0, frame.fwd_h, RED, 1.10),
+    ] {
+        for i in 0..lamps {
+            let lat = -span + f64::from(i) * pitch;
+            let pos = frame.point_from_start(s, lat, 0.55);
+            let beam = directional_beam(pos, dir, 55.0, 72.0);
+            if beam > 1e-4 {
+                push_light(out, pos, bar, color, intensity * gain * beam);
             }
         }
     }
@@ -143,6 +146,7 @@ pub(crate) fn emit_centerline_lights(
     level: f64,
     out: &mut Vec<GpuRunwayLight>,
 ) {
+    let fixture = Fixture::new(0.18, 0.0, RCLL_SPACING_M as f32);
     let usable = frame.landing_length_m;
     let red_zone = 300.0_f64.min(usable * 0.25);
     let alt_zone = if usable >= 1_800.0 {
@@ -162,11 +166,11 @@ pub(crate) fn emit_centerline_lights(
             continue;
         }
         let color = if rem <= red_zone || (rem <= alt_zone && idx % 2 == 1) {
-            RED_END
+            RED
         } else {
-            WHITE_LAMP
+            WHITE
         };
-        push_light(out, pos, 0.78, color, level * 0.90 * beam);
+        push_light(out, pos, fixture, color, level * 0.58 * beam);
     }
 }
 
@@ -176,6 +180,7 @@ pub(crate) fn emit_tdz_lights(frame: &RunwayEnuFrame, level: f64, out: &mut Vec<
     let rows = (extent / TDZL_SPACING_M).floor().max(0.0) as u32;
     let inner_lat = (frame.half_w * 0.42).clamp(5.0, 9.0);
     let lamp_gap = 1.5;
+    let fixture = Fixture::new(0.18, lamp_gap as f32, TDZL_SPACING_M as f32);
 
     for row in 1..=rows {
         let s_thr = f64::from(row) * TDZL_SPACING_M;
@@ -188,7 +193,7 @@ pub(crate) fn emit_tdz_lights(frame: &RunwayEnuFrame, level: f64, out: &mut Vec<
                 let pos = frame.point_from_threshold(s_thr, lat, 0.14);
                 let beam = directional_beam(pos, frame.approach_dir, 20.0, 32.0);
                 if beam > 1e-4 {
-                    push_light(out, pos, 0.74, WHITE_LAMP, level * 0.88 * beam);
+                    push_light(out, pos, fixture, WHITE, level * 0.47 * beam);
                 }
             }
         }
@@ -257,39 +262,49 @@ fn emit_alsf(
 ) {
     if steady > 0.0 {
         // 2,400 ft (720 m) centerline 5-light white barrettes every 30 m (100 ft)
-        for st in 1..=24_u32 {
+        // ALSF-1 terminates in red. Superimposing white bars here turns them pink.
+        let first = if is_alsf2 { 1 } else { 3 };
+        for st in first..=24_u32 {
             let s = -30.0 * f64::from(st);
-            emit_barrette(frame, (s, 0.0), 5, 1.4, WHITE_LAMP, steady * 1.10, out);
+            emit_barrette(frame, (s, 0.0), 5, (1.4, 30.0), WHITE, steady * 1.10, out);
         }
         // 1,000 ft (-300 m) white decision crossbar
         for &side in &[-1.0_f64, 1.0_f64] {
-            for k in 1..=5_u32 {
-                let lat = side * (4.5 + f64::from(k) * 2.2);
-                emit_als_lamp(frame, -300.0, lat, WHITE_LAMP, steady * 1.12, 1.05, out);
+            for k in 1..=8_u32 {
+                let lat = side * (2.8 + f64::from(k) * 1.5);
+                emit_als_lamp(frame, -300.0, lat, WHITE, steady * 1.12, (1.5, 0.0), out);
             }
         }
         if is_alsf2 {
-            // 500 ft (-150 m) crossbar + red side-row barrettes (-30..-300 m)
+            // 500 ft (-150 m) crossbar + red side-row barrettes (-30..-270 m)
             for &side in &[-1.0_f64, 1.0_f64] {
-                for k in 1..=3_u32 {
-                    let lat = side * (4.5 + f64::from(k) * 2.0);
-                    emit_als_lamp(frame, -150.0, lat, WHITE_LAMP, steady * 1.08, 1.0, out);
+                for k in 1..=4_u32 {
+                    let lat = side * (2.8 + f64::from(k) * 1.35);
+                    emit_als_lamp(frame, -150.0, lat, WHITE, steady * 1.08, (1.35, 0.0), out);
                 }
-                for st in 1..=10_u32 {
+                for st in 1..=9_u32 {
                     let s = -30.0 * f64::from(st);
-                    emit_barrette(frame, (s, side * 11.0), 3, 1.4, RED_END, steady * 1.08, out);
+                    emit_barrette(
+                        frame,
+                        (s, side * 11.0),
+                        3,
+                        (1.4, 30.0),
+                        RED,
+                        steady * 1.08,
+                        out,
+                    );
                 }
             }
         } else {
             // ALSF-1: red terminating bar (-60 m) + red wing bars (-30 m)
-            emit_barrette(frame, (-60.0, 0.0), 5, 1.6, RED_END, steady * 1.10, out);
+            emit_barrette(frame, (-60.0, 0.0), 11, (1.5, 0.0), RED, steady * 1.10, out);
             for &side in &[-1.0_f64, 1.0_f64] {
                 emit_barrette(
                     frame,
                     (-30.0, side * 12.0),
                     3,
-                    1.6,
-                    RED_END,
+                    (1.6, 0.0),
+                    RED,
                     steady * 1.10,
                     out,
                 );
@@ -314,14 +329,19 @@ fn emit_mals_family(
         // 1,400 ft (420 m) steady centerline 5-light barrettes every 60 m (200 ft)
         for st in 1..=7_u32 {
             let s = -60.0 * f64::from(st);
-            emit_barrette(frame, (s, 0.0), 5, 1.5, WHITE_LAMP, steady * 1.05, out);
+            emit_barrette(frame, (s, 0.0), 5, (1.5, 60.0), WHITE, steady * 0.80, out);
         }
         // 1,000 ft (-300 m) crossbar wing bars
         for &side in &[-1.0_f64, 1.0_f64] {
-            for k in 1..=3_u32 {
-                let lat = side * (5.5 + f64::from(k) * 2.2);
-                emit_als_lamp(frame, -300.0, lat, WHITE_LAMP, steady * 1.08, 1.02, out);
-            }
+            emit_barrette(
+                frame,
+                (-300.0, side * 9.0),
+                5,
+                (1.5, 0.0),
+                WHITE,
+                steady * 0.80,
+                out,
+            );
         }
     }
     if has_flashers && flasher > 0.0 {
@@ -345,15 +365,15 @@ fn emit_odals(frame: &RunwayEnuFrame, level: f64, sim_time_s: f64, out: &mut Vec
         let s = -90.0 * f64::from(idx + 1);
         let pos = frame.point_from_threshold(s, 0.0, 1.1);
         let step_idx = f64::from(idx + 1);
-        let flash = (-((step_idx - phase).powi(2)) * 4.0).exp();
-        let inten = level * (0.08 + 1.55 * flash);
-        push_light(out, pos, 1.15 + 0.70 * flash, STROBE_WHITE, inten);
+        let flash = (-((step_idx - phase).powi(2)) * 2.3).exp();
+        let inten = level * 3.2 * flash;
+        push_light(out, pos, Fixture::FLASHER, STROBE, inten);
     }
-    let wing_flash = (-(phase.powi(2)) * 4.0).exp();
-    let wing_inten = level * (0.10 + 1.50 * wing_flash);
+    let wing_flash = (-(phase.powi(2)) * 2.3).exp();
+    let wing_inten = level * 3.2 * wing_flash;
     for &side in &[-1.0_f64, 1.0_f64] {
         let pos = frame.point_from_threshold(0.0, side * (frame.half_w + 12.0), 1.0);
-        push_light(out, pos, 1.15 + 0.65 * wing_flash, STROBE_WHITE, wing_inten);
+        push_light(out, pos, Fixture::FLASHER, STROBE, wing_inten);
     }
 }
 
@@ -361,15 +381,15 @@ fn emit_barrette(
     frame: &RunwayEnuFrame,
     (s_thr, center_lat): (f64, f64),
     lamps: u32,
-    spacing_m: f64,
+    pitch: (f64, f64),
     color: [f64; 3],
     level: f64,
     out: &mut Vec<GpuRunwayLight>,
 ) {
     let half = 0.5 * f64::from(lamps.saturating_sub(1));
     for i in 0..lamps {
-        let lat = center_lat + (f64::from(i) - half) * spacing_m;
-        emit_als_lamp(frame, s_thr, lat, color, level, 0.96, out);
+        let lat = center_lat + (f64::from(i) - half) * pitch.0;
+        emit_als_lamp(frame, s_thr, lat, color, level, pitch, out);
     }
 }
 
@@ -379,13 +399,14 @@ fn emit_als_lamp(
     lat: f64,
     color: [f64; 3],
     level: f64,
-    radius: f64,
+    (across, along): (f64, f64),
     out: &mut Vec<GpuRunwayLight>,
 ) {
     let pos = frame.point_from_threshold(s_thr, lat, 0.95);
     let beam = directional_beam(pos, frame.approach_dir, 25.0, 38.0);
     if beam > 1e-4 {
-        push_light(out, pos, radius, color, level * beam);
+        let lamp = Fixture::new(0.26, across as f32, along as f32);
+        push_light(out, pos, lamp, color, level * beam);
     }
 }
 
@@ -415,9 +436,9 @@ fn emit_sequenced_rabbit(
         push_light(
             out,
             pos,
-            1.25 + 0.85 * flash,
-            STROBE_WHITE,
-            level * 1.65 * flash * beam,
+            Fixture::FLASHER,
+            STROBE,
+            level * 3.6 * flash * beam,
         );
     }
 }
@@ -455,7 +476,13 @@ pub(crate) fn emit_reil(
         };
         let beam = directional_beam(pos, beam_dir, 30.0, 45.0);
         if beam > 1e-4 {
-            push_light(out, pos, 1.65, STROBE_WHITE, level * 1.55 * flash * beam);
+            push_light(
+                out,
+                pos,
+                Fixture::FLASHER,
+                STROBE,
+                level * 3.3 * flash * beam,
+            );
         }
     }
 }
