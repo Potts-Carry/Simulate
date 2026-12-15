@@ -4,6 +4,11 @@
 //! paddles near Y 645. The fold below the title separates the two planes.
 //! T.O. 01-75F-1 fig. 5 shows both angled plates and the two fan scales.
 
+mod lettering;
+mod meters;
+mod mount;
+pub(crate) use lettering::legends;
+
 use super::{BOX_BLACK, MeshBuilder, P38MeshPrim, P38PartRole, TOGGLE_BRIGHT, Vec3, fixed, mat};
 
 const X: Vec3 = Vec3::X;
@@ -62,7 +67,7 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     enclosure(&mut parts);
     ignition(&mut parts);
     upper_switches(&mut parts);
-    meters(&mut parts);
+    let glass = meters::build(&mut parts);
     lower_switches(&mut parts);
     paddles(&mut parts);
     lower_cover(&mut parts);
@@ -74,8 +79,12 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
             mat([0.76, 0.72, 0.59], 0., 0.57),
             parts.lettering,
         ),
-        ("/Dials", mat([0.012, 0.012, 0.011], 0., 0.32), parts.rubber),
-        ("/Plated", mat([0.297, 0.284, 0.263], 0.65, 0.33), parts.tin),
+        (
+            "/Dials",
+            mat([0.009, 0.009, 0.008], 0.07, 0.61),
+            parts.rubber,
+        ),
+        ("/Plated", mat([0.297, 0.284, 0.263], 0.72, 0.31), parts.tin),
     ]
     .into_iter()
     .map(|(suffix, m, b)| {
@@ -86,6 +95,8 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
             b,
         )
     })
+    .chain([glass])
+    .chain(mount::prims())
     .collect()
 }
 
@@ -200,89 +211,45 @@ fn upper_switches(p: &mut BoxParts) {
     let plane = upper();
     let v = plane.up;
     let n = plane.normal;
-    let plate = plane.at(0.121, 0.066);
+    let plate = plane.at(0.1265, 0.067);
     p.rubber
-        .casting(plate, X * 0.071, v * 0.024, n * 0.0006, 0.002);
-    for (i, x) in [0.062, 0.081, 0.101, 0.120, 0.139, 0.158, 0.177]
+        .casting(plate, X * 0.0695, v * 0.024, n * 0.0006, 0.002);
+    for (i, x) in [0.068, 0.087, 0.107, 0.127, 0.146, 0.166, 0.185]
         .into_iter()
         .enumerate()
     {
-        let c = plane.at(x, 0.067) + n * 0.0006;
+        let c = plane.at(x, 0.068) + n * 0.0006;
         if i == 2 {
             p.tin.tube(c, c + n * 0.005, 0.006, 0.006, 6);
             p.lettering
                 .ellipsoid(c + n * 0.005, Vec3::splat(0.004), 14, 8);
         } else {
-            p.metal.toggle(c, n, v * 0.36, 0.87);
+            p.metal.toggle(c, n, v * 0.93, 0.88);
         }
-        for dir in [-1., 1.] {
-            p.lettering
-                .slab(c + v * dir * 0.0135, X * 0.0045, v * 0.00056, n * 0.00019);
-        }
-        p.lettering
-            .tube(c - v * 0.019, c - v * 0.019 + n * 0.0003, 0.0009, 0.0009, 8);
+        p.tin
+            .screw(plane.at(x, 0.047) + n * 0.0006, n, 0.00145, x * 47.);
     }
-    let twin = plane.at(0.022, 0.048);
+    for x in [0.060, 0.193] {
+        p.metal
+            .screw(plane.at(x, 0.088) + n * 0.0006, n, 0.00165, x * 93.);
+    }
+    let twin = plane.at(0.037, 0.049);
     p.tin.casting(twin, X * 0.022, v * 0.021, n * 0.001, 0.002);
     p.black
         .casting(twin + n * 0.001, X * 0.021, v * 0.020, n * 0.0006, 0.0015);
     for side in [-1., 1.] {
-        let c = twin + X * side * 0.009 + n * 0.0016;
+        let c = twin + X * side * 0.010 + n * 0.0016;
         p.metal.tube(c, c + n * 0.004, 0.006, 0.005, 6);
-        p.lettering
-            .ellipsoid(c + n * 0.005, Vec3::splat(0.0038), 16, 8);
-    }
-}
-
-fn meters(p: &mut BoxParts) {
-    let plane = upper();
-    let n = plane.normal;
-    let v = plane.up;
-    for (x, r) in [(0.260, 0.034), (0.331, 0.029)] {
-        let c = plane.at(x, 0.054);
-        p.black.revolve(
-            c,
-            n,
-            &[
-                [0., r],
-                [0.005, r],
-                [0.008, r - 0.003],
-                [0.008, r - 0.005],
-                [0.007, r - 0.006],
-                [0.002, r - 0.006],
-            ],
-            48,
-        );
-        p.tin.revolve(
-            c,
-            n,
-            &[
-                [0.006, r - 0.001],
-                [0.0082, r - 0.003],
-                [0.0082, r - 0.004],
-                [0.008, r - 0.005],
-            ],
-            48,
-        );
-        p.rubber.tube(c, c + n * 0.003, r - 0.005, r - 0.005, 44);
-        let pin = c - v * 0.011 + n * 0.0033;
-        for i in -12..=12 {
-            let a = i as f32 * 0.068;
-            let d = X * a.sin() + v * a.cos();
-            let size = if i % 4 == 0 { 0.0024 } else { 0.0011 };
-            let at = pin + d * (r - size);
-            p.lettering
-                .slab(at, d * size, n.cross(d) * 0.00048, n * 0.00024);
-        }
-        p.metal.screw(pin, n, 0.003, 0.69);
-        for sign in [-1., 1.] {
+        for s in [-1., 1.] {
             p.tin.screw(
-                c + X * sign * (r - 0.0035) + n * 0.008,
+                twin + X * (0.0175 * side) + v * (0.016 * s) + n * 0.00165,
                 n,
-                0.0016,
-                1.01 * sign,
+                0.0017,
+                1.91 * s,
             );
         }
+        p.lettering
+            .ellipsoid(c + n * 0.005, Vec3::splat(0.0038), 16, 8);
     }
 }
 
@@ -294,11 +261,13 @@ fn lower_switches(p: &mut BoxParts) {
         .into_iter()
         .enumerate()
     {
-        let c = plane.at(x, -0.027);
+        let c = plane.at(x, -0.032);
         p.metal
             .toggle(c, n, -v * 0.39, if i < 2 { 1.12 } else { 0.91 });
-        p.lettering
-            .slab(c + v * 0.012, X * 0.006, v * 0.00066, n * 0.00025);
+        if i >= 4 {
+            p.lettering
+                .slab(c + v * 0.012, X * 0.006, v * 0.00066, n * 0.00025);
+        }
         p.lettering
             .slab(c - v * 0.013, X * 0.0035, v * 0.00062, n * 0.00025);
     }
@@ -325,21 +294,21 @@ fn lower_switches(p: &mut BoxParts) {
 }
 
 fn paddles(p: &mut BoxParts) {
-    let face = Vec3::new(-0.084, 0.657, 0.086);
+    let face = Vec3::new(-0.0855, 0.648, 0.098);
     p.black
         .casting(face + Y * 0.034, X * 0.041, Z * 0.032, Y * 0.034, 0.004);
     p.tin.casting(face, X * 0.040, Z * 0.030, Y * 0.001, 0.002);
     for side in [-1., 1.] {
-        let c = face + X * 0.020 * side + Z * 0.010;
+        let c = face + X * 0.0205 * side + Z * 0.012;
         p.rubber
             .casting(c - Y * 0.001, X * 0.008, Z * 0.017, Y * 0.001, 0.005);
         p.tin.tube(c - Y * 0.001, c - Y * 0.010, 0.007, 0.006, 6);
         let pin = c - Y * 0.010;
-        let down = Vec3::new(0., -0.17, -0.986);
+        let down = Vec3::new(0., -0.44, -0.898);
         p.metal.casting(
-            pin + down * 0.019,
+            pin + down * 0.015,
             X * 0.005,
-            down * 0.024,
+            down * 0.020,
             down.cross(X) * 0.004,
             0.004,
         );
@@ -353,22 +322,22 @@ fn paddles(p: &mut BoxParts) {
             );
         }
     }
-    for y in [0.665, 0.681, 0.697] {
-        let a = Vec3::new(face.x, y, 0.118);
+    for y in [0.658, 0.678, 0.698] {
+        let a = Vec3::new(face.x, y, 0.130);
         p.tin.casting(a, X * 0.031, Y * 0.001, Z * 0.001, 0.0008);
     }
 }
 
 fn lower_cover(p: &mut BoxParts) {
-    let face = Vec3::new(0.084, 0.666, 0.022);
+    let face = Vec3::new(0.081, 0.654, 0.032);
     p.black
         .casting(face + Y * 0.035, X * 0.049, Z * 0.032, Y * 0.035, 0.008);
     p.tin
-        .casting(face - Y * 0.001, X * 0.040, Z * 0.024, Y * 0.0014, 0.003);
+        .casting(face - Y * 0.001, X * 0.037, Z * 0.026, Y * 0.0014, 0.003);
     for s in [-1., 1.] {
         for t in [-1., 1.] {
             p.metal.screw(
-                face + Vec3::new(s * 0.035, -0.0024, t * 0.019),
+                face + Vec3::new(s * 0.031, -0.0024, t * 0.020),
                 -Y,
                 0.003,
                 s + 0.47 * t,

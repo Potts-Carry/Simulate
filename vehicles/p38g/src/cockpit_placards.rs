@@ -4,8 +4,8 @@
 //! along the stowed lock on the right sill, and `MAIN SWITCH BOX` on that box
 //! (<https://commons.wikimedia.org/wiki/File:Lockheed_P-38G_cockpit_looking_in_from_left_wing_061019-F-1234P-004.jpg>,
 //! <https://commons.wikimedia.org/wiki/File:Lockheed_P-38G_cockpit_looking_in_from_right_wing_061019-F-1234P-003.jpg>).
-//! A placard whose wording no source shows is not drawn, nor one whose box is
-//! not modelled.
+//! Switch legends use the handbook callouts for text that is too small
+//! to transcribe. Only fittings with visible hardware carry legends.
 
 use glam::Vec3;
 
@@ -28,7 +28,7 @@ const HEAT_KNOB_Z_M: f32 = 0.50;
 pub struct P38Placard {
     /// Name of its prim under `/P38g/CockpitInterior/Placards/`.
     pub name: &'static str,
-    /// The wording, as the photographs show it.
+    /// Photograph or handbook wording.
     pub text: &'static str,
     /// Centre of the plate, m.
     pub centre_m: [f32; 3],
@@ -107,6 +107,7 @@ pub fn p38g_placards() -> Vec<P38Placard> {
         },
     ];
     crate::cockpit_interior::sidewalls::radio::legends(&mut plates);
+    crate::cockpit_fittings::legends(&mut plates);
     panel(&mut plates);
     plates
 }

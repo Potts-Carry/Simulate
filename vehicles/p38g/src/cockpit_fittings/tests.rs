@@ -32,7 +32,7 @@ fn the_switch_boxes_hang_under_the_right_of_the_board() {
     assert!(hi.z < board_z - 0.17, "top {} m", hi.z);
     assert!((hi.z - 0.189).abs() < 0.004);
     // The paired paddle surround stands proud of the lower row.
-    assert!((lo.y - 0.657).abs() < 0.003, "aft return {lo}");
+    assert!((lo.y - 0.648).abs() < 0.003, "aft return {lo}");
     let parts = fitting_prims();
     let face_y = parts
         .iter()

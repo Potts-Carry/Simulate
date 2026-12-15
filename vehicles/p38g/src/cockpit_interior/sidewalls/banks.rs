@@ -5,7 +5,6 @@
 
 use super::{Liners, radio, wall};
 use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, fair_curve, fixed, mat};
-use crate::stations::PANEL_BLACK;
 use glam::Vec3;
 
 const X: Vec3 = Vec3::X;
@@ -28,8 +27,8 @@ pub(super) fn populate(p: &mut Liners) -> Vec<P38MeshPrim> {
     stowage(p);
     connections(p);
     [
-        ("RadioRemote", PANEL_BLACK, radio),
-        ("RadioKeys", mat([0.295, 0.014, 0.022], 0.025, 0.245), keys),
+        ("RadioRemote", mat([0.016, 0.016, 0.018], 0.12, 0.58), radio),
+        ("RadioKeys", mat([0.19, 0.012, 0.021], 0.05, 0.255), keys),
         (
             "LightingButton",
             mat([0.395, 0.341, 0.25], 0.02, 0.27),

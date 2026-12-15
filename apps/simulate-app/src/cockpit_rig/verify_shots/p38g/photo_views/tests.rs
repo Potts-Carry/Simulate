@@ -293,4 +293,5 @@ fn both_wing_views_and_the_aft_column_setting_follow_the_observed_rim() {
     }
 }
 
+mod fittings;
 mod hands;

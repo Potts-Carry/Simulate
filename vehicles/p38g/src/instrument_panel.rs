@@ -54,7 +54,7 @@ const FLANGE_M: f32 = 0.0012;
 const LAMP_JEWEL: P38Material = mat([0.045, 0.0055, 0.004], 0.17, 0.12);
 const DIAL_BLANK: P38Material = mat([0.03, 0.03, 0.032], 0.0, 0.92);
 const BEZEL_BLACK: P38Material = mat([0.023, 0.023, 0.026], 0.38, 0.4);
-const COVER_GLASS: P38Material = P38Material {
+pub(crate) const COVER_GLASS: P38Material = P38Material {
     diffuse_rgb: [0.80, 0.84, 0.86],
     emissive_rgb: [0.0, 0.0, 0.0],
     metallic: 0.0,

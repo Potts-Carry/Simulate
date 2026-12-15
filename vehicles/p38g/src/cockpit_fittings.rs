@@ -7,7 +7,7 @@
 //! scans and Z-4986. Their returns and the depth of the case are inferred.
 
 mod switchbox;
-pub(crate) use switchbox::legend_frame;
+pub(crate) use switchbox::{legend_frame, legends};
 
 use glam::Vec3;
 
