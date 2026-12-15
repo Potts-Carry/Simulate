@@ -317,7 +317,51 @@ public struct LeidosBriefingClient: Sendable {
 
     // MARK: - ICAO Flight Plan Filing & Reconciliation (Groups C, D, H-03)
 
-    /// Files a validated `Draft` `FlightPlanRecord` through the relay, enforcing `AuthSessionGate` (H-03).
+    /// Executes a validated `FilingCommand` through Rust `icao-fpl::protocol` (`prepare_wire_request` -> HTTP -> `apply_wire_response`).
+    public func executeFilingCommand(
+        _ command: FilingCommand,
+        record: FlightPlanRecord,
+        authGate: AuthSessionGate,
+        settings: BriefingRelaySettings,
+        authorizer: any RelayAuthorizationProvider,
+        nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
+    ) async throws -> FlightPlanRecord {
+        guard let base = settings.normalizedBaseURL else {
+            throw BriefingClientError.invalidRelayURL(settings.baseURLString)
+        }
+        let wireReq: WireRequest
+        do {
+            wireReq = try FplBridge.prepareWireRequest(
+                command: command,
+                authGate: authGate,
+                nowUnix: nowUnix
+            )
+        } catch let FplBridgeError.rust(code, message) where code == "AuthError" {
+            throw BriefingClientError.authenticationRequired(message)
+        }
+
+        let url = wireReq.path.split(separator: "/").reduce(base) { partial, segment in
+            partial.appendingPathComponent(String(segment))
+        }
+        let req = makeWireURLRequest(
+            url: url,
+            wireRequest: wireReq,
+            webUserName: settings.webUserName,
+            timeout: 55
+        )
+        let (resData, statusCode) = try await sendAuthorized(req, authorizer: authorizer)
+        guard (200...299).contains(statusCode) else {
+            throw parseErrorEnvelope(statusCode: statusCode, data: resData)
+        }
+        return try FplBridge.applyWireResponse(
+            record: record,
+            command: command,
+            responseData: resData,
+            nowUnix: nowUnix
+        )
+    }
+
+    /// Files a validated `Draft` `FlightPlanRecord` through the relay via Rust `icao_fpl::protocol` (H-03).
     public func fileFlightPlan(
         record: FlightPlanRecord,
         authGate: AuthSessionGate,
@@ -325,55 +369,66 @@ public struct LeidosBriefingClient: Sendable {
         authorizer: any RelayAuthorizationProvider,
         nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
     ) async throws -> FlightPlanRecord {
-        try enforceAuthGate(authGate, nowUnix: nowUnix)
-        guard let base = settings.normalizedBaseURL else {
-            throw BriefingClientError.invalidRelayURL(settings.baseURLString)
-        }
-        let bodyData = try JSONEncoder().encode(record.plan)
-        let url = base.appendingPathComponent("v1/fpl/file")
-        let resData = try await postJsonForJsonData(
-            url: url,
-            bodyData: bodyData,
-            authorizer: authorizer,
-            webUserName: settings.webUserName
-        )
-        let obj = try decodeJsonObject(resData)
-        guard let providerPlanId = (obj["providerPlanId"] as? String) ?? (obj["flightPlanIdentifier"] as? String),
-              !providerPlanId.isEmpty else {
-            throw BriefingClientError.invalidResponse("Relay /v1/fpl/file did not return providerPlanId")
-        }
-        let beaconCode = obj["beaconCode"] as? String
-        return try FplBridge.applyLifecycle(
+        try await executeFilingCommand(
+            .file(record: record),
             record: record,
-            action: .file(providerPlanId: providerPlanId, beaconCode: beaconCode),
+            authGate: authGate,
+            settings: settings,
+            authorizer: authorizer,
             nowUnix: nowUnix
         )
     }
 
-    /// Amends, activates, cancels, or closes a filed flight plan via the relay and applies Rust lifecycle transitions.
+    /// Amends, activates, cancels, or closes a filed flight plan via Rust `icao_fpl::protocol`.
     public func transitionFlightPlan(
         record: FlightPlanRecord,
         action: FilingAction,
-        endpointPath: String,
-        payloadJsonData: Data,
         authGate: AuthSessionGate,
         settings: BriefingRelaySettings,
         authorizer: any RelayAuthorizationProvider,
         nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
     ) async throws -> FlightPlanRecord {
-        try enforceAuthGate(authGate, nowUnix: nowUnix)
-        guard let base = settings.normalizedBaseURL else {
-            throw BriefingClientError.invalidRelayURL(settings.baseURLString)
+        let cmd: FilingCommand
+        switch action {
+        case .file:
+            cmd = .file(record: record)
+        case let .amend(proposedPlan):
+            cmd = .amend(record: record, proposedPlan: proposedPlan)
+        case let .activate(departureUtcUnix):
+            cmd = .activate(record: record, departureUtcUnix: departureUtcUnix)
+        case .cancel:
+            cmd = .cancel(record: record)
+        case let .close(arrivalLocation):
+            cmd = .close(record: record, arrivalLocation: arrivalLocation)
+        case .markAtcControlled, .applyClockTick:
+            return try FplBridge.applyLifecycle(record: record, action: action, nowUnix: nowUnix)
         }
-        let updated = try FplBridge.applyLifecycle(record: record, action: action, nowUnix: nowUnix)
-        let url = base.appendingPathComponent(endpointPath)
-        _ = try await postJsonForJsonData(
-            url: url,
-            bodyData: payloadJsonData,
+        return try await executeFilingCommand(
+            cmd,
+            record: record,
+            authGate: authGate,
+            settings: settings,
             authorizer: authorizer,
-            webUserName: settings.webUserName
+            nowUnix: nowUnix
         )
-        return updated
+    }
+
+    /// Fetches the latest remote snapshot & status from the relay and reconciles external amendments (`D-01..D-03`).
+    public func fetchFlightPlan(
+        record: FlightPlanRecord,
+        authGate: AuthSessionGate,
+        settings: BriefingRelaySettings,
+        authorizer: any RelayAuthorizationProvider,
+        nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
+    ) async throws -> FlightPlanRecord {
+        try await executeFilingCommand(
+            .fetch(record: record),
+            record: record,
+            authGate: authGate,
+            settings: settings,
+            authorizer: authorizer,
+            nowUnix: nowUnix
+        )
     }
 
     /// Reconciles an external FS21/ATC amendment JSON snapshot via Rust 3-way merge (`D-01..D-03`).
@@ -488,6 +543,26 @@ public struct LeidosBriefingClient: Sendable {
             throw BriefingClientError.invalidResponse("Relay PDF response did not begin with %PDF-")
         }
         return data
+    }
+
+    private func makeWireURLRequest(
+        url: URL,
+        wireRequest: WireRequest,
+        webUserName: String,
+        timeout: TimeInterval
+    ) -> URLRequest {
+        var req = URLRequest(url: url)
+        req.httpMethod = wireRequest.method.rawValue
+        req.timeoutInterval = timeout
+        if wireRequest.method == .post {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = wireRequest.bodyData
+        }
+        let trimmedUser = webUserName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedUser.isEmpty {
+            req.setValue(trimmedUser, forHTTPHeaderField: "X-Leidos-Web-User")
+        }
+        return req
     }
 
     private func makePostRequest(

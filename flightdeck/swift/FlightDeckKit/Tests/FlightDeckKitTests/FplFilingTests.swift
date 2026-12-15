@@ -347,4 +347,85 @@ struct FplFilingTests {
             }
         }
     }
+
+    @Test("Sans-I/O protocol wire bridge enforces H-03, encodes envelopes, and merges external fetches")
+    func sansIoWireProtocolBridgeRoundtrip() throws {
+        let now: Int64 = 1_780_000_000
+        let pilot = PilotProfile(
+            userId: "pilot-wire",
+            contact: PilotContact(fullName: "Wire Pilot", phone: "555-7777", homeBase: "KDOV")
+        )
+        let vehicle = UserVehicle(
+            id: "v-wire",
+            ownerUserId: "pilot-wire",
+            displayName: "C172",
+            isDefault: true,
+            identity: VehicleIdentity(registration: "N172SP"),
+            sar: SurvivalAndAppearance(colorAndMarkings: "WHITE:BLUE")
+        )
+        var draft = try FplBridge.draftFromProfile(
+            planId: "wire-1",
+            userId: "pilot-wire",
+            vehicle: vehicle,
+            pilot: pilot,
+            nowUnix: now
+        )
+        draft.plan.departure = .airportIdentifier("N51")
+        draft.plan.destination = .airportIdentifier("KDOV")
+        draft.plan.departureSchedule = DepartureSchedule(departureUtcUnix: now + 1800, tzOffsetMinutes: 0, tzLabel: "UTC")
+        draft.plan.routeRaw = "DCT"
+        draft.plan.totalEet = DurationHm(totalMinutes: 60)
+        draft.plan.supplementary.fuelEndurance = DurationHm(totalMinutes: 240)
+        draft.plan.supplementary.personsOnBoard = "2"
+
+        let fileCmd = FilingCommand.file(record: draft)
+        do {
+            _ = try FplBridge.prepareWireRequest(command: fileCmd, authGate: .signedOut, nowUnix: now)
+            Issue.record("Expected signed-out prepareWireRequest to throw AuthError")
+        } catch let FplBridgeError.rust(code, _) {
+            #expect(code == "AuthError")
+        }
+
+        let authGate = AuthSessionGate.authenticated(userId: "pilot-wire", expiresAtUnix: now + 3600)
+        let fileReq = try FplBridge.prepareWireRequest(command: fileCmd, authGate: authGate, nowUnix: now)
+        #expect(fileReq.method == .post)
+        #expect(fileReq.path == "v1/fpl/file")
+        let bodyData = try #require(fileReq.bodyData)
+        let fileBody = try #require((try JSONSerialization.jsonObject(with: bodyData)) as? [String: Any])
+        #expect(fileBody["encodedField10a"] as? String == "SG")
+        #expect(fileBody["encodedField10b"] as? String == "C")
+        #expect((fileBody["pilotData"] as? String)?.contains("Wire Pilot") == true)
+
+        let filedJson = Data(#"{"providerPlanId":"FS-888","beaconCode":"4321","serverVersion":1}"#.utf8)
+        let filed = try FplBridge.applyWireResponse(record: draft, command: fileCmd, responseData: filedJson, nowUnix: now)
+        if case let .filed(meta) = filed.filing {
+            #expect(meta.providerPlanId == "FS-888")
+            #expect(meta.beaconCode == "4321")
+        } else {
+            Issue.record("Expected filed state after applyWireResponse")
+        }
+
+        let fetchCmd = FilingCommand.fetch(record: filed)
+        let fetchReq = try FplBridge.prepareWireRequest(command: fetchCmd, authGate: authGate, nowUnix: now + 60)
+        #expect(fetchReq.method == .get)
+        #expect(fetchReq.path == "v1/fpl/plans/FS-888")
+        #expect(fetchReq.bodyData == nil)
+
+        var localEdited = filed
+        localEdited.plan.supplementary.personsOnBoard = "3"
+        var remotePlan = filed.plan
+        remotePlan.routeRaw = "SBJ V3 MXE"
+        let remotePayload: [String: Any] = [
+            "remotePlan": try JSONSerialization.jsonObject(with: JSONEncoder().encode(remotePlan)),
+            "status": "PROPOSED",
+            "atcControlled": false,
+            "beaconCode": "4321",
+            "serverVersion": 2,
+            "alerts": []
+        ]
+        let remoteData = try JSONSerialization.data(withJSONObject: remotePayload)
+        let synced = try FplBridge.applyWireResponse(record: localEdited, command: fetchCmd, responseData: remoteData, nowUnix: now + 120)
+        #expect(synced.plan.routeRaw == "SBJ V3 MXE")
+        #expect(synced.plan.supplementary.personsOnBoard == "3")
+    }
 }

@@ -212,38 +212,41 @@ extension FlightDeckController {
         }
 
         let client = LeidosBriefingClient()
-        let updated: FlightPlanRecord
-        switch action {
-        case .file:
-            updated = try await client.fileFlightPlan(
-                record: record,
-                authGate: gate,
-                settings: briefingSettings,
-                authorizer: authorizer,
-                nowUnix: nowUnix
-            )
-        case .amend, .activate, .cancel, .close:
-            let endpoint: String = switch action {
-            case .amend: "v1/fpl/amend"
-            case .activate: "v1/fpl/activate"
-            case .cancel: "v1/fpl/cancel"
-            case .close: "v1/fpl/close"
-            default: "v1/fpl/amend"
-            }
-            let bodyData = try JSONEncoder().encode(record.plan)
-            updated = try await client.transitionFlightPlan(
-                record: record,
-                action: action,
-                endpointPath: endpoint,
-                payloadJsonData: bodyData,
-                authGate: gate,
-                settings: briefingSettings,
-                authorizer: authorizer,
-                nowUnix: nowUnix
-            )
-        case .markAtcControlled, .applyClockTick:
-            updated = try FplBridge.applyLifecycle(record: record, action: action, nowUnix: nowUnix)
+        let updated = try await client.transitionFlightPlan(
+            record: record,
+            action: action,
+            authGate: gate,
+            settings: briefingSettings,
+            authorizer: authorizer,
+            nowUnix: nowUnix
+        )
+        try saveFlightPlanRecord(updated)
+        return updated
+    }
+
+    /// Fetches the latest remote snapshot for `record` via Rust `icao_fpl::protocol` and saves reconciled state (`D-01..D-03`).
+    public func syncFlightPlanFromRelay(
+        record: FlightPlanRecord,
+        nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
+    ) async throws -> FlightPlanRecord {
+        let gate = authSessionGate
+        if case .signedOut = gate {
+            NotificationCenter.default.post(name: .briefingSignInRequired, object: nil)
+            throw BriefingClientError.authenticationRequired("Sign in with your OIDC account to sync flight plans.")
         }
+        if filingAuthGateOverride == nil {
+            _ = try await briefingSettingsStore.ensureFreshOidcFilingSession()
+        }
+        let authorizer = filingAuthGateOverride == nil
+            ? try briefingSettingsStore.makeOidcFilingAuthorizer()
+            : try briefingSettingsStore.makeAuthorizer(for: briefingSettings)
+        let updated = try await LeidosBriefingClient().fetchFlightPlan(
+            record: record,
+            authGate: gate,
+            settings: briefingSettings,
+            authorizer: authorizer,
+            nowUnix: nowUnix
+        )
         try saveFlightPlanRecord(updated)
         return updated
     }

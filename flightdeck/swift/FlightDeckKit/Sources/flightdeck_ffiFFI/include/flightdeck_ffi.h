@@ -531,6 +531,13 @@ FlightDeckByteBuffer flightdeck_fpl_reconcile_external_json(const char *record_j
                                                             int64_t now_unix);
 FlightDeckByteBuffer flightdeck_fpl_parse_alert_json(const char *alert_json,
                                                      int64_t now_unix);
+FlightDeckByteBuffer flightdeck_fpl_prepare_wire_request_json(const char *command_json,
+                                                              const char *auth_gate_json,
+                                                              int64_t now_unix);
+FlightDeckByteBuffer flightdeck_fpl_apply_wire_response_json(const char *record_json,
+                                                             const char *command_json,
+                                                             const char *response_json,
+                                                             int64_t now_unix);
 FlightDeckByteBuffer flightdeck_fpl_pilot_editor_reduce_json(const char *state_json,
                                                              const char *action_json);
 FlightDeckByteBuffer flightdeck_fpl_vehicle_editor_reduce_json(const char *state_json,
