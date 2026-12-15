@@ -139,6 +139,9 @@ fn inspection_harness(size: [u32; 2], right: bool) -> Result<VerifyHarness, AppS
 }
 
 fn wing_controls(state: &mut sim_core::AirframeArticulation, right: bool) {
+    // Register to airframe datums. A running-engine mount rotation would
+    // displace every saved joint relative to the unposed survey mesh.
+    state.engine_vibration_rad = [0.0; 3];
     // With the cameras fixed, allow a small difference in column
     // pitch and roll between exposures. Both arcs share a centre and section.
     state.cockpit.pitch_norm = if right { -0.785 } else { -0.895 };

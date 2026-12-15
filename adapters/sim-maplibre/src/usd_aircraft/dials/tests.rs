@@ -64,7 +64,7 @@ fn every_p38_face_prints_its_dial_and_carries_its_needles() {
         .iter()
         .filter(|p| p.role == PartRole::DisplaySurface && p.prim_path.contains("/Instruments/"))
         .collect();
-    // Sixteen pack dials, six of Indicate's own and five empty cases.
+    // Sixteen pack dials, six of Indicate's own and five fixed faces.
     assert_eq!(faces.len(), 27);
     let printed: Vec<_> = faces
         .iter()
@@ -72,6 +72,7 @@ fn every_p38_face_prints_its_dial_and_carries_its_needles() {
         .collect();
     assert_eq!(printed.len(), 22);
     let (atlas_px, _) = asset.display_atlas().unwrap().size();
+    let pack = sim_p38g::p38g_instrument_pack().unwrap();
     for face in printed {
         let PartSurface::Display { uv_rect, glow_rgb } = face.surface else {
             panic!("{} is not printed", face.prim_path);
@@ -84,10 +85,10 @@ fn every_p38_face_prints_its_dial_and_carries_its_needles() {
         let cell = FACE_PX as f32 / atlas_px as f32;
         let share = uv_rect[2] / cell;
         let case_m = radius_m / share * 2.0;
+        let key = face.prim_path.rsplit('/').next().unwrap();
+        let case = pack.instrument(key).unwrap().bezel.diameter_m() as f32;
         assert!(
-            [0.079_375, 0.057_15, 0.076, 0.056, 0.095, 0.105, 0.085]
-                .iter()
-                .any(|case| (case_m - case).abs() < 2e-4),
+            (case_m - case).abs() < 2e-4,
             "{} case {case_m}",
             face.prim_path
         );
@@ -312,4 +313,51 @@ fn sourced_placards_are_lettered_on_their_plates() {
         // A long plate keeps its proportions in the atlas.
         assert!(uv_rect[2] > uv_rect[3], "{} {uv_rect:?}", plate.prim_path);
     }
+}
+
+#[test]
+fn unbound_cases_carry_fixed_ink_without_light_or_live_needles() {
+    let asset = p38();
+    let atlas = asset.display_atlas().unwrap();
+    let (w, h) = atlas.size();
+    assert!(w <= 8192 && h <= 8192);
+    let pixels = atlas.levels().first().unwrap();
+    let mut names = Vec::new();
+    for part in asset
+        .parts()
+        .iter()
+        .filter(|p| p.prim_path.ends_with("/empty"))
+    {
+        let PartSurface::Display {
+            uv_rect: [u, v, du, dv],
+            glow_rgb,
+        } = part.surface
+        else {
+            panic!("unprinted fixed face {}", part.prim_path);
+        };
+        assert_eq!(glow_rgb, [0.; 3]);
+        let slot = part.prim_path.strip_suffix("/empty").unwrap();
+        assert!(
+            !asset
+                .parts()
+                .iter()
+                .any(|p| p.prim_path.starts_with(slot) && p.needle_channel.is_some())
+        );
+        let bounds = |a: f32, d: f32, n: u32| {
+            (a * n as f32).round() as usize..((a + d) * n as f32).round() as usize
+        };
+        let mut ink = 0;
+        let mut paper = 0;
+        for y in bounds(v, dv, h) {
+            for x in bounds(u, du, w) {
+                let i = (y * w as usize + x) * 4;
+                assert_eq!(pixels[i + 3], 0);
+                ink += usize::from(pixels[i] > 160);
+                paper += usize::from(pixels[i] < 32);
+            }
+        }
+        assert!(ink > 1500 && paper > ink, "{slot} has {ink} bright pixels");
+        names.push(slot);
+    }
+    assert_eq!(names.len(), 5);
 }

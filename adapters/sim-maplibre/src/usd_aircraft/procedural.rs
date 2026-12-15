@@ -120,22 +120,11 @@ impl UsdAircraftAsset {
                 indices: prim.indices,
             })
             .collect();
-        let atlas = sim_p38g::p38g_instrument_pack().and_then(|pack| {
-            let plates = sim_p38g::p38g_placards()
-                .into_iter()
-                .map(|p| {
-                    (
-                        format!("/P38g/CockpitInterior/Placards/{}", p.name),
-                        p.text.to_owned(),
-                    )
-                })
-                .collect();
-            super::dials::attach_pack(&mut parts, &pack, plates, &[])
-        });
+        let atlas = p38_dials(&mut parts)?;
         let mut asset = assemble("p38g", parts)?;
         // Only the seated view adapts to the shaded panel under the glare shield.
         asset.enclosed_cabin = true;
-        asset.display_atlas = atlas.map(Arc::new);
+        asset.display_atlas = Some(Arc::new(atlas));
         asset.uv_flood_lamp_m =
             Some(glam::Vec3::from_array(sim_p38g::p38g_uv_flood_lamp_m()).as_dvec3());
         p38_finish::finish(&mut asset, skin);
@@ -147,6 +136,41 @@ impl UsdAircraftAsset {
     pub fn lunar_lander() -> Result<Self, MapAdapterError> {
         assemble("lunar_lander", lunar_lander::parts())
     }
+}
+
+// Fixed artwork and the moving dials must resolve against the same
+// package pin, including the font selected for the lettering.
+fn p38_dials(parts: &mut Vec<UsdMeshPart>) -> Result<super::dials::DisplayAtlas, MapAdapterError> {
+    let failure = |detail: String| MapAdapterError::OpenUsd {
+        detail: format!("P-38G panel {detail}"),
+    };
+    let spec: sim_pack::SyspackManifest = serde_json::from_str(sim_p38g::p38g_package_source())
+        .map_err(|e| failure(e.to_string()))?;
+    let pin = spec
+        .instrument_pack
+        .ok_or_else(|| failure("missing pack pin".into()))?;
+    let source = sim_pack::builtin_instrument_pack_source(&pin.id)
+        .ok_or_else(|| failure(format!("missing pack {}", pin.id)))?;
+    let package = sim_pack::VerifiedSyspack::load_pinned(&source, &pin)
+        .map_err(|e| failure(e.to_string()))?;
+    let pack = package
+        .instrument_pack()
+        .ok_or_else(|| failure("missing instruments".into()))?;
+    let drawing = package
+        .asset("fixed-faces.json")
+        .ok_or_else(|| failure("missing fixed artwork".into()))?;
+    let fixed = serde_json::from_slice(drawing).map_err(|e| failure(e.to_string()))?;
+    let plates = sim_p38g::p38g_placards()
+        .into_iter()
+        .map(|p| {
+            (
+                format!("/P38g/CockpitInterior/Placards/{}", p.name),
+                p.text.to_owned(),
+            )
+        })
+        .collect();
+    super::dials::attach_pack(parts, pack, plates, fixed, &[])
+        .ok_or_else(|| failure("could not assemble display atlas".into()))
 }
 
 /// Rejects empty or non-finite geometry so a procedural asset fails loudly at construction.

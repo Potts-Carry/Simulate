@@ -85,8 +85,9 @@ pub(super) fn load_aircraft(
             detail: format!("OpenUSD stage '{identifier}' contained zero UsdGeomMesh prims"),
         });
     }
-    let atlas =
-        instruments.and_then(|pack| super::dials::attach_pack(&mut parts, pack, plates, &mounts));
+    let atlas = instruments.and_then(|pack| {
+        super::dials::attach_pack(&mut parts, pack, plates, Default::default(), &mounts)
+    });
     if atlas.is_none() && !mounts.is_empty() {
         return Err(MapAdapterError::OpenUsd {
             detail: "could not assemble instrument plates".into(),

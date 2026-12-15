@@ -16,6 +16,8 @@ use crate::usd_aircraft::{PartRole, PartSurface, UsdMeshPart};
 pub(crate) struct Placards {
     /// `(prim path, wording)` of each placard plate.
     pub(crate) plates: Vec<(String, String)>,
+    /// Pack drawings indexed by the case slot. These have no moving hand.
+    pub(crate) fixed: std::collections::BTreeMap<String, sim_indicate::FixedFace>,
     /// The slot of the face they are lettered in.
     pub(crate) slot: FaceSlot,
 }
@@ -52,6 +54,20 @@ pub(super) fn bake(
         .enumerate()
         .filter(|(_, part)| part.role == PartRole::DisplaySurface)
         .filter_map(|(index, part)| {
+            if let Some(key) = part
+                .prim_path
+                .strip_suffix("/empty")
+                .and_then(|s| s.rsplit('/').next())
+                && let Some(drawing) = placards.fixed.get(key)
+            {
+                return match drawing.bake(FACE_PX, faces, placards.slot) {
+                    Ok(face) => Some((index, face)),
+                    Err(err) => {
+                        warn!(slot = key, error = %err, "fixed dial did not bake");
+                        None
+                    }
+                };
+            }
             let (_, text) = placards
                 .plates
                 .iter()

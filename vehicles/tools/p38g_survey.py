@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy", "scipy", "usd-core"]
 # ///
-"""Register an aircraft-space P-38G USD export against the three Lockheed scans.
+"""Register a P-38G USD export to the Lockheed scans and a detached board.
 
 Run with uv run vehicles/tools/p38g_survey.py p38g.usda. The ignored
 render_p38_cockpit_references test writes the stage to SIMULATE_VERIFY_OUT.
@@ -324,6 +324,42 @@ def solve(source, heads, dials, framing):
     return output
 
 
+def detached_board(source, heads):
+    """Independent pinhole view of 43-2285 for inspection off the aircraft.
+
+    A plane constrains image registration much better than range. Penalize
+    large crop offsets and start at different focal lengths. All corners
+    participated in rectification, so the residuals measure agreement with
+    the board pattern and must not count as independent cockpit checks.
+    """
+    observed = {f"{name}_{i}": p for name, row in source["patterns"].items()
+                for i, p in enumerate(row) if p and f"{name}_{i}" in heads}
+    pixels = np.asarray(list(observed.values()))
+    points = np.asarray([heads[key] for key in observed])
+    size = np.asarray(source["size"])
+
+    def residual(c):
+        offsets = project(c, size, points) - pixels
+        return np.r_[offsets.ravel(), c[7:] / 20.]
+
+    runs = []
+    for focal in [1250., 3000., 5800., 12000.]:
+        distance = focal / 2380.
+        seed = [0., 0.8516 - distance, 0.3644 + distance * 0.10, 0., -5.75, 0., focal, 0., 0.]
+        runs.append(least_squares(residual, seed, loss="soft_l1", max_nfev=300))
+    fit = min(runs, key=lambda m: m.cost)
+    c = fit.x
+    if not fit.success or c[6] <= 0 or np.any((points - c[:3]) @ rotation(c)[2] <= 0):
+        raise ValueError(f"Unusable board camera: {fit.message}")
+    delta = project(c, size, points) - pixels
+    return {
+        "size": size, "eye_m": c[:3], "yaw_pitch_roll_deg": c[3:6],
+        "focal_px": c[6], "principal_shift_px": c[7:],
+        "fixing_rms_px": rms(np.linalg.norm(delta, axis=1)),
+        "fixings_px": dict(zip(observed, delta)),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", type=Path)
@@ -331,7 +367,9 @@ def main():
     args = parser.parse_args()
     source = json.loads(args.survey.read_text())
     board = rectify(source["board"])
-    report = solve(source, *stage_marks(args.stage, board))
+    heads, dials, framing = stage_marks(args.stage, board)
+    report = solve(source, heads, dials, framing)
+    report["detached"] = detached_board(source["board"], heads)
     print(json.dumps({"board": board, **report}, indent=2, default=lambda a: a.tolist(), allow_nan=False))
 
 

@@ -134,6 +134,39 @@ const FRONT: &[Observation] = &[
 ];
 
 #[test]
+fn stationary_exposures_preserve_the_surveyed_plane_on_every_face() {
+    let asset = UsdAircraftAsset::p38g_shared().unwrap();
+    for view in ["left", "right", "front"] {
+        let mut state = sim_core::AirframeArticulation {
+            engine_vibration_rad: [0.0011, -0.0012, 0.0001],
+            ..Default::default()
+        };
+        super::wing_controls(&mut state, view == "right");
+        if view == "front" {
+            super::front_controls(&mut state);
+        }
+        let mut count = 0usize;
+        for draw in asset.evaluate_draws(&state, SlotCameraRole::PilotEye) {
+            let part = &asset.parts()[draw.part_index];
+            let face = part
+                .prim_path
+                .strip_prefix("/P38g/CockpitInterior/Instruments/")
+                .is_some_and(|s| s.matches('/').count() == 1);
+            if face || part.prim_path.ends_with("/InstrumentPanel/Board") {
+                assert!(
+                    draw.part_to_aircraft
+                        .abs_diff_eq(part.rest_to_aircraft, 1e-9),
+                    "{view} displaced {}",
+                    part.prim_path
+                );
+                count = count.wrapping_add(1);
+            }
+        }
+        assert_eq!(count, 28);
+    }
+}
+
+#[test]
 fn gauges_project_to_their_own_openings_in_all_three_scans() {
     let asset = UsdAircraftAsset::p38g_shared().unwrap();
     let draws = asset.evaluate_draws(

@@ -70,6 +70,10 @@ choice made where the sources are silent.
   measured on the G-13 board; their faces are not the G's own. The SLOW/FAST
   dial is read as a synchroscope and the small top-right dial as a clock;
   neither identification is verified.
-- Instruments the pack cannot describe yet, and two whose identity is
-  unresolved (the dual X-pointer dial in the right group and the small L/R
-  dial below the altimeter), are empty cases on the vehicle's board.
+- `fixed-faces.json` describes fixed ink on the five cases without a
+  simulated input. Traces use radii from the face centre, right and down,
+  with arcs clockwise from twelve. The fan scales, crossed scales, plane
+  outline and visible letters are estimated from 43-2285. The cylinder
+  temperature text describes the replacement face. The original functions
+  of the two paired dials and their calibrations are uncertain. No pointer
+  or luminous coating is inferred.

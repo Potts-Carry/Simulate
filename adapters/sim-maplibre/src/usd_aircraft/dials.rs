@@ -110,6 +110,7 @@ pub(super) fn attach_pack(
     parts: &mut Vec<UsdMeshPart>,
     pack: &sim_pack::InstrumentPackDocument,
     plates: Vec<(String, String)>,
+    fixed: std::collections::BTreeMap<String, sim_indicate::FixedFace>,
     mounts: &[Mount],
 ) -> Option<DisplayAtlas> {
     if !parts.iter().any(|part| {
@@ -148,7 +149,11 @@ pub(super) fn attach_pack(
         parts,
         &dials,
         &FaceTable::new(&faces),
-        &Placards { plates, slot },
+        &Placards {
+            plates,
+            slot,
+            fixed,
+        },
         mounts,
     )
 }
