@@ -1,9 +1,10 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["numpy", "scipy"]
+# dependencies = ["numpy", "scipy", "usd-core"]
 # ///
 """Estimate bow sections and sill height independently of the cockpit photographs."""
 
+import argparse
 import json
 from pathlib import Path
 
@@ -108,7 +109,107 @@ def sill_height(photos):
     return fit.x
 
 
+def windscreen(path):
+    """Use the lofted glass, independent of the frame whose path is sought."""
+    from pxr import Usd, UsdGeom
+
+    stage = Usd.Stage.Open(str(path))
+    cache = UsdGeom.XformCache()
+    for part in stage.Traverse():
+        if part.GetAttribute("sim:primPath").Get() == "/P38g/Canopy/Glazing/Windscreen":
+            m = np.array(cache.GetLocalToWorldTransform(part))
+            vertices = np.array(UsdGeom.Mesh(part).GetPointsAttr().Get())
+            xyz = vertices @ m[:3, :3] + m[3, :3]
+            rows = [xyz[xyz[:, 1] == y] for y in np.unique(xyz[:, 1])]
+            upper = rows[0]
+            upper = upper[np.argsort(upper[:, 0])]
+            upper = upper[len(upper) // 2:]
+            lower = np.array([row[np.argmax(row[:, 0])] for row in rows])
+            return upper, lower
+    raise ValueError(f"missing P-38G windscreen in {path}")
+
+
+def exterior_projection(reference, photo):
+    """Fit a local similarity on independent frame corners, never the inclined bar."""
+    cam = photo["camera"]
+    direction = np.sign(cam["eye_mesh_m"][0])
+    rotation = Rotation.from_quat(cam["mesh_to_optical_xyzw"])
+
+    def project(points):
+        pos = points * [direction, 1, 1] - cam["eye_mesh_m"]
+        optical = rotation.apply(pos)
+        return cam["focal_px"] * optical[:, :2] / optical[:, 2:]
+
+    anchors = np.array([
+        [0.322, 0.3445, 0.714], [0.2845, -0.369, 0.7],
+        [0.454, 0.3445, 0.326], [0.4153, -0.369, 0.326],
+        [0., 0.3445, 0.929], [0., 1.01, 0.561],
+    ])
+    pixels = np.array(photo["pixels"] + reference["crown_and_nose"])
+    stations = project(anchors)
+    scale = np.linalg.norm(pixels[0] - pixels[1]) / np.linalg.norm(stations[0] - stations[1])
+
+    def transform(raw, params):
+        a, b, u, v = params
+        return (raw - stations[0]) @ [[a, b], [-b, a]] * scale + pixels[0] + [u, v]
+
+    def error(params):
+        xy = transform(stations, params) - pixels
+        # Assume a small residual roll and magnification error in the
+        # whole-airframe fit. This refinement is for measurement only.
+        return np.r_[xy.ravel() / reference["anchor_sigma_px"],
+                     (params[0] - 1) / 0.06, params[1] / 0.04]
+
+    fit = least_squares(error, [1, 0, 0, 0], loss="soft_l1")
+    if not fit.success:
+        raise ValueError(fit.message)
+    return lambda xyz: transform(project(xyz), fit.x)
+
+
+def quarter_posts(source, path):
+    upper, lower = windscreen(path)
+    refs = source["quarter_posts"]
+    photos = {p["id"]: p for p in source["exteriors"] + [refs["port"]]}
+    observations = refs["observations"]
+    cameras = [exterior_projection(p, photos[p["id"]]) for p in observations]
+
+    def pair(params):
+        angle, station = params
+        t = np.linspace(0., 1., len(upper))
+        head = [np.interp(angle, t, v) for v in upper.T]
+        foot = [np.interp(3.55 - 0.0254 * station, lower[:, 1], v) for v in lower.T]
+        return np.array([head, foot])
+
+    def error(params, skip):
+        endpoints = pair(params)
+        return np.hstack([
+            (camera(endpoints) - p["post"]).ravel() / p["sigma_px"]
+            for i, (p, camera) in enumerate(zip(observations, cameras)) if i != skip
+        ])
+
+    def solve(skip=None):
+        fit = least_squares(error, [0.45, 104.], args=(skip,), loss="soft_l1",
+                            bounds=([0., 100.], [1., 116.]))
+        if not fit.success:
+            raise ValueError(fit.message)
+        return fit.x
+
+    x = solve()
+    return {
+        "upper_fraction_of_quadrant_and_lower_fs_in": x,
+        "endpoints_m": pair(x),
+        "errors_px": {p["id"]: camera(pair(x)) - p["post"]
+                      for p, camera in zip(observations, cameras)},
+        "leave_one_out": {p["id"]: solve(i) for i, p in enumerate(observations)},
+    }
+
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("stage", nargs="?", type=Path,
+                        help="Static P-38G USD for the windscreen quarter post survey")
+    args = parser.parse_args()
     path = Path(__file__).resolve().parents[1] / "p38g/design/cockpit_survey.json"
     source = json.loads(path.read_text())["sections"]
     photos = source["exteriors"]
@@ -119,6 +220,8 @@ def main():
     report["without_view_in"] = {
         p["id"]: sill_height(photos[:i] + photos[i + 1:]) for i, p in enumerate(photos)
     }
+    if args.stage is not None:
+        report["quarter_posts"] = quarter_posts(source, args.stage)
     print(json.dumps(report, indent=2, default=lambda a: a.tolist(), allow_nan=False))
 
 

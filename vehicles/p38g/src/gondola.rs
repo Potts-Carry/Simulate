@@ -19,7 +19,7 @@
 //! and is assumed.
 
 mod roof;
-pub(crate) use roof::RAIL as HATCH_RAIL_A;
+pub(crate) use roof::{POST_FOOT, RAIL as HATCH_RAIL_A, post_angle};
 
 use std::f32::consts::FRAC_PI_2;
 

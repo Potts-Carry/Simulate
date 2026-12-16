@@ -317,12 +317,38 @@ pub(crate) fn pane_joint(name: &str) -> Option<P38ControlJoint> {
 }
 
 impl Pane {
+    fn rings(&self) -> Vec<f32> {
+        let (from, to) = self.stations;
+        let mut rings = vec![from];
+        let mut start = from;
+        for end in span(from, to).skip(1) {
+            // The rapidly shortening side panes meet the inclined
+            // retainer. Sample the transition between fuselage frames.
+            let count = if self.name == "Windscreen" {
+                ((start - end) / 0.017).ceil().max(1.) as usize
+            } else {
+                1
+            };
+            for i in 1..count {
+                rings.push(start + (end - start) * i as f32 / count as f32);
+            }
+            rings.push(end);
+            start = end;
+        }
+        if self.name == "Windscreen" {
+            rings.push(fs_to_y(crate::gondola::POST_FOOT));
+            rings.sort_by(|a, b| b.total_cmp(a));
+        }
+        rings
+    }
+
     /// The pane's prim, lofted over the canopy sections it spans; `inside` is a point
     /// in the cockpit.
     fn prim(&self, inside: Vec3) -> P38MeshPrim {
-        let (from, to) = self.stations;
         let (a_from, a_to) = self.arc;
-        let rows: Vec<Vec<Vec3>> = span(from, to)
+        let rows: Vec<Vec<Vec3>> = self
+            .rings()
+            .into_iter()
             .map(|y| {
                 (0..=self.steps)
                     .map(|i| {

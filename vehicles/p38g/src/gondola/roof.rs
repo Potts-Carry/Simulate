@@ -109,8 +109,56 @@ fn rail(s: GondolaSection) -> Vec2 {
     Vec2::new(x * span, dz * rise)
 }
 
+// At the front the centre pane runs out against the deck. Keep a
+// generator through the two surveyed post ends on every slice. The
+// changing length of the outboard pane lets it vanish at the foot
+// without dragging the post sideways with the broad fuselage.
+pub(crate) const POST_FOOT: f32 = 103.85;
+const POST_FRACTION: f32 = 0.4737;
+
+fn progress(fs: f32) -> f32 {
+    ((fs - POST_FOOT) / (FRONT - POST_FOOT)).clamp(0., 1.)
+}
+
+pub(crate) fn post_angle(fs: f32) -> f32 {
+    FRAC_PI_2 * (1. - progress(fs) * (1. - POST_FRACTION))
+}
+
 /// Fractions of the local opening, from the crown to the lip.
 pub(super) fn section(s: GondolaSection, a: f32) -> (f32, f32) {
+    let width = s.canopy_half_in;
+    let height = s.canopy_top_h_in - s.deck_h_in;
+    if s.fs_in >= FRONT || width <= 0.0001 || height <= 0.0001 {
+        return arch(s, a);
+    }
+    let lookup = |fs| super::gondola_section(crate::drawing::fs_to_y(fs));
+    let bow = lookup(FRONT);
+    let foot = lookup(POST_FOOT);
+    let top = post_angle(FRONT);
+    let (u, v) = arch(bow, top);
+    let boundary = post_angle(s.fs_in);
+    let t = progress(s.fs_in);
+    let x = u * bow.canopy_half_in;
+    let z = bow.deck_h_in + v * (bow.canopy_top_h_in - bow.deck_h_in);
+    let edge = if t > 0. {
+        let b = foot.canopy_half_in + t * (x - foot.canopy_half_in);
+        let h = foot.deck_h_in + t * (z - foot.deck_h_in);
+        Vec2::new(b / width, (h - s.deck_h_in) / height).clamp(Vec2::ZERO, Vec2::ONE)
+    } else {
+        Vec2::X
+    };
+    if a <= boundary || t == 0. {
+        let (bx, bz) = arch(bow, top * a / boundary);
+        return (edge.x * bx / u, 1. - (1. - edge.y) * (1. - bz) / (1. - v));
+    }
+    let q = (a - boundary) / (FRAC_PI_2 - boundary);
+    let (bx, bz) = arch(bow, top + q * (FRAC_PI_2 - top));
+    let f = Vec2::new((bx - u) / (1. - u), 1. - bz / v);
+    let p = edge + (Vec2::X - edge) * Vec2::splat(q).lerp(f, t);
+    (p.x, p.y)
+}
+
+fn arch(s: GondolaSection, a: f32) -> (f32, f32) {
     let span = s.canopy_half_in;
     let rise = s.canopy_top_h_in - s.deck_h_in;
     if span <= 0.0001 || rise <= 0.0001 {

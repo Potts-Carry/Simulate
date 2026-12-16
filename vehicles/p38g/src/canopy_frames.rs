@@ -7,6 +7,7 @@
 
 mod brow;
 mod latches;
+mod quarters;
 mod rebates;
 mod sashes;
 mod windscreen;
@@ -27,8 +28,6 @@ use crate::gondola::{canopy_point, canopy_sill_z};
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fixed, part};
 use crate::stations::CANOPY_FRAME_INTERIOR;
 
-/// Arc angle of the windscreen quarter posts either side of the centre panel.
-const QUARTER_POST_A: f32 = 0.46;
 /// How far inside the glass the member centreline sits.
 const INSET_M: f32 = 0.016;
 /// Stations short of the canopy's pointed ends where the lengthwise members stop.
@@ -122,19 +121,13 @@ pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
     let hatch_aft = fs_to_y(HATCH_AFT_FRAME_FS_IN);
     let front = fs_to_y(WINDSCREEN_BASE_FS_IN + END_MARGIN_IN);
     let tail = fs_to_y(CANOPY_TAIL_FS_IN - END_MARGIN_IN);
-    // Fixed structure: the two bows, the windscreen's quarter posts, the sills and the
+    // Fixed structure: the two bows, the sills and the
     // rear glazing's spine.
     let mut frames = MeshBuilder::new();
     for y in [windscreen_top, hatch_aft] {
         bow(&mut frames, y, Vec3::ZERO, false);
     }
     for side in [-1.0_f32, 1.0] {
-        rail(
-            &mut frames,
-            side * QUARTER_POST_A,
-            (front, windscreen_top),
-            Vec3::ZERO,
-        );
         for ends in [(front, windscreen_top), (hatch_aft, tail)] {
             rail(&mut frames, side * FRAC_PI_2, ends, Vec3::ZERO);
         }
@@ -182,6 +175,7 @@ pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
     prims.extend(brow::prims(windscreen_top));
 
     prims.extend(windscreen::prims());
+    prims.extend(quarters::prims());
     prims
 }
 
