@@ -229,10 +229,108 @@ fn quadrant_and_trim_controls_have_closed_cast_and_turned_parts() {
         ("ElevatorTabWheel", 4),
         ("GearLever", 2),
         ("FeatherSwitches", 1),
+        ("PortStand", 4),
     ] {
         let root = format!("/P38g/CockpitInterior/{name}");
         let group = assembly.iter().filter(|p| p.prim_path.starts_with(&root));
         assert_eq!(group.clone().count(), count, "{name}");
         group.for_each(outward);
     }
+}
+
+#[test]
+fn pressure_gauge_has_closed_rings_and_mount() {
+    let assembly = prims();
+    for suffix in ["", "/Rim", "/Mount", "/Fasteners", "/Flange"] {
+        check(&assembly, &format!("/P38g/CockpitInterior/Oxygen{suffix}"));
+    }
+}
+
+#[test]
+fn footway_returns_clear_the_curve_of_the_wheel_well() {
+    let assembly = prims();
+    let cover = assembly
+        .iter()
+        .find(|p| p.prim_path.ends_with("/Footways"))
+        .unwrap();
+    for t in cover.indices.as_chunks::<3>().0 {
+        let [a, b, c] = t.map(|i| {
+            let p = cover.vertices[i as usize].position;
+            cover
+                .rest_to_aircraft
+                .transform_point3(DVec3::from(p.map(f64::from)))
+                .as_vec3()
+        });
+        for i in 0..=8 {
+            for j in 0..=8 - i {
+                let p = a + (b - a) * (i as f32 / 8.) + (c - a) * (j as f32 / 8.);
+                let gap = p.z - crate::bays::nose_well_roof(p.x, p.y);
+                assert!(gap > 0.017, "{p} over the roof by {gap} m");
+            }
+        }
+    }
+}
+
+// Sweeping an individual triangle's bounds along the slide includes
+// every intermediate position, even between sampled actuator values.
+fn triangle_boxes(part: &P38MeshPrim) -> Vec<(DVec3, DVec3)> {
+    let at = |i: u32| {
+        part.rest_to_aircraft.transform_point3(DVec3::from(
+            part.vertices[i as usize].position.map(f64::from),
+        ))
+    };
+    part.indices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|ids| {
+            let [a, b, c] = ids.map(at);
+            (a.min(b).min(c), a.max(b).max(c))
+        })
+        .collect()
+}
+
+#[test]
+fn pressure_line_clears_the_entire_port_pedal_stroke() {
+    let assembly = prims();
+    let pipe = assembly
+        .iter()
+        .find(|p| p.prim_path.ends_with("/PortStand/Tube"))
+        .unwrap();
+    let path = triangle_boxes(pipe);
+    let lo = path.iter().map(|t| t.0).reduce(DVec3::min).unwrap();
+    let hi = path.iter().map(|t| t.1).reduce(DVec3::max).unwrap();
+    let mut checked = 0_u32;
+    let separation = |d: DVec3, e: DVec3| d.max(e).max(DVec3::ZERO).length_squared();
+    let margin = 0.003_f64.powi(2);
+    for part in assembly
+        .iter()
+        .filter(|p| p.prim_path.contains("/RudderPedalLeft"))
+    {
+        if part.prim_path.ends_with("/Rails") {
+            continue;
+        }
+        assert_eq!(part.control_joints.len(), 1);
+        let slide = part.control_joints.first().unwrap();
+        assert!(slide.slides && slide.channel == "yaw" && slide.rest == 0.);
+        let axis = part
+            .rest_to_aircraft
+            .transform_vector3(DVec3::from(slide.axis.map(f64::from)));
+        let stroke = (axis * f64::from(slide.per_unit)).abs();
+        for (a, b) in triangle_boxes(part) {
+            let (min, max) = (a - stroke, b + stroke);
+            if separation(min - hi, lo - max) > margin {
+                continue;
+            }
+            for &(u, v) in &path {
+                assert!(
+                    separation(min - v, u - max) > margin,
+                    "{} enters the pipe clearance at {u}",
+                    part.prim_path
+                );
+            }
+        }
+        checked = checked.wrapping_add(1);
+    }
+    assert_eq!(checked, 4);
 }

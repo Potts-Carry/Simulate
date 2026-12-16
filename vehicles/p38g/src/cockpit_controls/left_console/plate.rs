@@ -1,119 +1,31 @@
 //! Inboard cheek, pivot bosses, selector plate and the outer guarded
 //! switches. The landing gear lever emerges through the open back.
 
-use super::{AFT, FORE, Housing, SELECTORS, TAB_PLATE, TRIM, Vec3, X, Y, Z};
+use super::{AFT, ALONG, FORE, Housing, SELECTORS, TAB_PLATE, TRIM, VERTICAL, Vec3, X, Y, Z};
 
 pub(super) fn console(h: &mut Housing) {
-    cheeks(h);
-    ribs(h);
+    super::cheek::cheeks(h);
+    trim_plate(h);
     super::adjust::controls(h);
     front_boss(h);
     selectors(h);
     guards(h);
-    indicator_lamps(h);
+    annunciator(h);
+    housing(h);
     marks(h);
 }
 
-fn cheeks(h: &mut Housing) {
-    let mid = Vec3::new(AFT.x, 0.518, 0.031);
-    for side in [0., -0.076] {
-        let p = mid + X * side;
-        h.shell.casting(p, Y * 0.175, Z * 0.146, X * 0.002, 0.011);
-
-        for (axis, r) in [(AFT, 0.0655), (FORE, 0.059)] {
-            let centre = axis + X * side;
-            h.shell
-                .tube(centre - X * 0.0024, centre + X * 0.0024, r, r, 64);
-            let rim = (0..=36)
-                .map(|i| {
-                    let t = (i as f32 / 18. - 1.) * 1.5;
-                    centre + Vec3::new(0., t.sin(), t.cos()) * r
-                })
-                .collect::<Vec<_>>();
-            h.plated.conduit(&rim, 0.00175, 8);
-        }
-    }
-    h.enamel.casting(
-        mid - Z * 0.148 - X * 0.038,
-        X * 0.040,
-        Y * 0.175,
-        Z * 0.004,
-        0.004,
-    );
-    // Wire returns on the rear edges leave room between the cheeks for
-    // the gear lever at both limits of travel.
-    for x in [-0.385, -0.309] {
-        let rear = Vec3::new(x, 0.342, 0.035);
-        h.plated
-            .tube(rear - Z * 0.14, rear + Z * 0.164, 0.002, 0.002, 10);
-        h.enamel.casting(
-            rear + X * (-0.347 - x) * 0.255,
-            X * 0.0095,
-            Z * 0.136,
-            Y * 0.002,
-            0.003,
-        );
-    }
-    h.shell.casting(
-        Vec3::new(-0.347, 0.693, 0.012),
-        X * 0.038,
-        Z * 0.130,
-        Y * 0.002,
-        0.004,
-    );
-    for dz in [0.105, -0.106] {
-        h.enamel.casting(
-            mid + Z * dz - X * 0.043,
-            X * 0.033,
-            Y * 0.16,
-            Z * 0.004,
-            0.002,
-        );
-        for y in [0.369, 0.653] {
-            h.shell.casting(
-                Vec3::new(-0.410, y, dz),
-                X * 0.034,
-                Z * 0.014,
-                Y * 0.010,
-                0.004,
-            );
-        }
-    }
-}
-
-fn ribs(h: &mut Housing) {
-    h.enamel.casting(
-        Vec3::new(-0.347, 0.344, 0.196),
-        X * 0.0375,
-        Z * 0.014,
-        Y * 0.002,
-        0.002,
-    );
-    for row in 0..4 {
-        let p = Vec3::new(-0.347, 0.341, 0.196 - row as f32 * 0.022);
-        h.shell.casting(p, X * 0.038, Z * 0.0108, Y * 0.002, 0.002);
-        for x in [-0.029, -0.010, 0.010, 0.029] {
-            h.plated.screw(
-                p + X * x - Y * 0.002,
-                -Y,
-                0.0031,
-                x * 37. + row as f32 * 1.82,
-            );
-        }
-    }
-    for y in [0.353, 0.474, 0.685] {
-        for i in 0..8 {
-            let z = 0.134 - i as f32 * 0.036;
-            let p = Vec3::new(-0.307, y, z);
-            h.plated.screw(p, X, 0.00345, 3.7 * i as f32 + y);
-        }
-    }
+fn trim_plate(h: &mut Housing) {
     let centre = TAB_PLATE;
     h.rubber
-        .casting(centre, Y * 0.039, Z * 0.012, X * 0.0016, 0.002);
+        .casting(centre, ALONG * 0.024, VERTICAL * 0.0122, X * 0.0016, 0.002);
     for s in [-1., 1.] {
-        h.plated
-            .screw(centre + Y * (s * 0.034) + X * 0.0016, X, 0.002, 0.65 * s);
+        h.plated.screw(
+            centre + ALONG * (s * 0.0204) + VERTICAL * 0.0074 + X * 0.0016,
+            X,
+            0.0019,
+            0.65 * s,
+        );
     }
     let hub = Vec3::new(-0.307, TRIM.y, TRIM.z);
     h.enamel.revolve(
@@ -234,25 +146,91 @@ fn guards(h: &mut Housing) {
     }
 }
 
-fn indicator_lamps(h: &mut Housing) {
-    for (y, r) in [(0.464, 0.008), (0.576, 0.006)] {
-        let p = Vec3::new(-0.307, y, 0.150);
-        h.plated.tube(p, p + X * 0.006, r + 0.003, r + 0.003, 6);
-        h.enamel
-            .tube(p + X * 0.006, p + X * 0.013, r + 0.001, r, 20);
-        h.rubber.ellipsoid(p + X * 0.013, Vec3::splat(r), 20, 10);
+// Fig. 6 shows a projecting warning light. In 061019-F-1234P-003
+// there is only a fine circular outline at that location.
+fn annunciator(h: &mut Housing) {
+    let disk = Vec3::new(-0.30665, 0.491, 0.150);
+    h.enamel.tube(disk, disk + X * 0.00065, 0.0172, 0.0172, 52);
+    h.shell.revolve(
+        disk,
+        X,
+        &[
+            [0.00062, 0.],
+            [0.00062, 0.0157],
+            [0.0014, 0.0157],
+            [0.0019, 0.0151],
+            [0.002, 0.012],
+            [0.002, 0.],
+        ],
+        52,
+    );
+    let p = Vec3::new(-0.30665, 0.587, 0.136);
+    h.plated.tube(p, p + X * 0.004, 0.0096, 0.0096, 6);
+    h.enamel.revolve(
+        p,
+        X,
+        &[
+            [0.0037, 0.],
+            [0.0037, 0.0086],
+            [0.006, 0.0086],
+            [0.007, 0.008],
+            [0.011, 0.0078],
+            [0.012, 0.007],
+            [0.012, 0.],
+        ],
+        32,
+    );
+    h.rubber
+        .tube(p + X * 0.0118, p + X * 0.016, 0.0058, 0.0056, 32);
+    h.rubber
+        .ellipsoid(p + X * 0.016, Vec3::new(0.0018, 0.0056, 0.0056), 24, 10);
+}
+
+fn housing(h: &mut Housing) {
+    let base = Vec3::new(-0.30665, TRIM.y, TRIM.z);
+    let along = |t: f32| Y * t.sin() + Z * t.cos();
+    let section = (0..=44)
+        .map(|i| {
+            let n = along(-1.21 + i as f32 * 0.055);
+            let p = |x: f32, r: f32| base + X * x + n * r;
+            vec![
+                p(0., 0.044),
+                p(0., 0.073),
+                p(0.003, 0.073),
+                p(0.0045, 0.071),
+                p(0.0045, 0.054),
+                p(0.0062, 0.052),
+                p(0.0062, 0.045),
+            ]
+        })
+        .collect::<Vec<_>>();
+    h.enamel.folded_channel(&section);
+    for i in [-1., 1.] {
+        for t in [0.55, 1.10] {
+            let b = base + along(i * t) * 0.0655 + X * 0.0045;
+            h.plated.screw(b, X, 0.0032, i * t - 0.32);
+        }
     }
+    let lug = base + Z * 0.062;
+    h.shell
+        .casting(lug + X * 0.006, Y * 0.0105, Z * 0.009, X * 0.002, 0.002);
+    h.plated.screw(lug + X * 0.008, X, 0.0049, 0.85);
+    let rim = (0..=28)
+        .map(|i| base + X * 0.0045 + along((i as f32 - 14.) * 0.046) * 0.071)
+        .collect::<Vec<_>>();
+    h.plated.conduit(&rim, 0.00094, 10);
 }
 
 fn marks(h: &mut Housing) {
     let p = TAB_PLATE + X * 0.0018;
     for sign in [-1., 1.] {
-        let a = p + Y * (sign * 0.023);
-        h.ivory.slab(a, X * 0.00018, Y * 0.0066, Z * 0.0006);
+        let a = p + ALONG * (sign * 0.0185) - VERTICAL * 0.003;
+        h.ivory
+            .slab(a, X * 0.00018, ALONG * 0.00435, VERTICAL * 0.0006);
         for dz in [-1., 1.] {
-            let d = Y * (0.0017 * sign) + Z * (0.0015 * dz);
+            let d = ALONG * (0.00145 * sign) + VERTICAL * (0.00145 * dz);
             h.ivory.slab(
-                a + Y * (sign * 0.005) - d,
+                a + ALONG * (sign * 0.004) - d,
                 X * 0.0002,
                 d,
                 X.cross(d).normalize() * 0.00068,

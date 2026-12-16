@@ -23,6 +23,8 @@ const HALF_TRAVEL: f32 = 0.075;
 const HALF_SPAN: f32 = 0.06985;
 const HEEL: Vec3 = Vec3::new(0., 0.7684, -0.1927);
 
+pub(super) const FOOTWAY_Z: f32 = deck::LEVEL;
+
 pub(super) fn prims() -> Vec<P38MeshPrim> {
     let mut prims = fuel::selectors();
     prims.extend(pedestal::prims());

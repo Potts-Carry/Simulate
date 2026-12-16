@@ -3,9 +3,10 @@
 //! drum from the diameter of its face. The vernier is seen end-on
 //! from the right only, so the length of the spindle is estimated.
 
-use super::{Housing, Vec3, X, Y, Z};
+use super::{ALONG, Housing, VERTICAL, Vec3, X, Y};
 
 pub(super) fn controls(h: &mut Housing) {
+    bracket(h);
     friction(h);
     vernier(h);
     release(h);
@@ -108,29 +109,27 @@ fn vernier(h: &mut Housing) {
 
 fn release(h: &mut Housing) {
     let p = Vec3::new(-0.307, 0.371, 0.0245);
-    let along = (Y - Z * 0.075).normalize();
-    let vertical = X.cross(along);
     let bar = Vec3::new(-0.3055, 0.3915, 0.0508);
     h.enamel
-        .casting(bar, along * 0.0418, vertical * 0.0096, X * 0.0016, 0.0025);
+        .casting(bar, ALONG * 0.0418, VERTICAL * 0.0096, X * 0.0016, 0.0025);
     h.shell.casting(
         bar + X * 0.00155,
-        along * 0.0408,
-        vertical * 0.0083,
+        ALONG * 0.0408,
+        VERTICAL * 0.0083,
         X * 0.00065,
         0.002,
     );
     for s in [-1., 1.] {
-        let base = bar + along * (s * 0.0326) + X * 0.0022;
+        let base = bar + ALONG * (s * 0.0326) + X * 0.0022;
         h.enamel.tube(base, base + X * 0.0008, 0.0049, 0.0049, 20);
         h.plated.screw(base + X * 0.0008, X, 0.0039, 0.44 * s);
     }
-    let boss = bar - vertical * 0.0186 - along * 0.016;
+    let boss = bar - VERTICAL * 0.0186 - ALONG * 0.016;
     h.enamel
-        .casting(boss, along * 0.0218, vertical * 0.0096, X * 0.0017, 0.003);
+        .casting(boss, ALONG * 0.0218, VERTICAL * 0.0096, X * 0.0017, 0.003);
     h.plated.tube(
-        boss - along * 0.0245,
-        boss + along * 0.022,
+        boss - ALONG * 0.0245,
+        boss + ALONG * 0.022,
         0.002,
         0.002,
         12,
@@ -168,4 +167,29 @@ fn release(h: &mut Housing) {
         ],
         56,
     );
+}
+
+// The black cheek under the two dials has a narrow lower end and a
+// straight inclined edge. Keep the outline clear of the rear binding.
+fn bracket(h: &mut Housing) {
+    let edge = [
+        [0.382, 0.160],
+        [0.413, 0.165],
+        [0.461, 0.162],
+        [0.462, 0.153],
+        [0.457, 0.139],
+        [0.430, 0.106],
+        [0.418, 0.099],
+        [0.410, 0.098],
+        [0.402, 0.100],
+        [0.398, 0.106],
+        [0.392, 0.126],
+    ];
+    h.enamel.folded_channel(
+        &[-0.3069, -0.3051].map(|x| edge.map(|[y, z]| Vec3::new(x, y, z)).to_vec()),
+    );
+    for (y, z) in [(0.455, 0.155), (0.406, 0.111)] {
+        let base = Vec3::new(-0.3051, y, z);
+        h.plated.screw(base, X, 0.0034, 82. * y);
+    }
 }

@@ -10,14 +10,18 @@ use super::{
     fixed, mat,
 };
 use crate::instrument_panel::COVER_GLASS;
-use crate::mesh::{fair_curve, plate::punched_plate};
+use crate::mesh::plate::punched_plate;
 
-const CENTRE: Vec3 = Vec3::new(-0.263, 0.386, -0.028);
+pub(super) const CENTRE: Vec3 = Vec3::new(-0.263, 0.386, -0.028);
 const R: f32 = 0.025;
 const BORE: f32 = 0.02485;
 
+pub(super) fn orientation() -> Quat {
+    Quat::from_rotation_x(-55_f32.to_radians())
+}
+
 pub(super) fn indicator() -> Vec<P38MeshPrim> {
-    let orientation = Quat::from_rotation_x(-55_f32.to_radians());
+    let orientation = orientation();
     let v = orientation * Z;
     let n = orientation * (-Y);
     let mut casing = MeshBuilder::new();
@@ -122,6 +126,8 @@ fn housing(case: &mut MeshBuilder, metal: &mut MeshBuilder, v: Vec3, n: Vec3) {
             [0.0056, 0.0267],
             [0.0046, 0.0254],
             [0.0022, BORE],
+            [0.0022, 0.029],
+            [0.0026, 0.0314],
         ],
         72,
     );
@@ -134,6 +140,8 @@ fn housing(case: &mut MeshBuilder, metal: &mut MeshBuilder, v: Vec3, n: Vec3) {
             [0.0059, 0.0256],
             [0.0056, 0.025],
             [0.0043, BORE],
+            [0.0025, BORE],
+            [0.0025, 0.0263],
         ],
         72,
     );
@@ -141,13 +149,23 @@ fn housing(case: &mut MeshBuilder, metal: &mut MeshBuilder, v: Vec3, n: Vec3) {
         let cheek = CENTRE + X * (0.0378 * sign) - v * 0.006;
         metal.casting(cheek - n * 0.020, n * 0.023, v * 0.039, X * 0.0011, 0.002);
     }
-    metal.casting(
-        CENTRE + v * 0.0358 - n * 0.021,
-        X * 0.035,
-        v * 0.001,
-        n * 0.0215,
-        0.0018,
-    );
+    let lip = CENTRE + v * 0.0358;
+    metal.folded_channel(&[-0.0369, 0.0369].map(|x| {
+        let wall = lip + X * x;
+        [
+            (0.0005, -0.001),
+            (0.0005, 0.001),
+            (-0.040, 0.001),
+            (-0.043, 0.),
+            (-0.044, -0.003),
+            (-0.044, -0.007),
+            (-0.042, -0.007),
+            (-0.042, -0.003),
+            (-0.040, -0.001),
+        ]
+        .map(|(a, b)| wall + n * a + v * b)
+        .to_vec()
+    }));
 }
 
 fn fasteners(black: &mut MeshBuilder, metal: &mut MeshBuilder, v: Vec3, n: Vec3) {
@@ -157,10 +175,11 @@ fn fasteners(black: &mut MeshBuilder, metal: &mut MeshBuilder, v: Vec3, n: Vec3)
             black.tube(p, p + n * 0.0008, 0.0042, 0.004, 24);
             metal.screw(p + n * 0.0008, n, 0.0029, x * 0.82 + z * 9.);
         }
-        black.screw(CENTRE + X * (x * 0.010) - v * 0.008, n, 0.0014, x * 1.5);
+        let base = CENTRE + X * (x * 0.010) - v * 0.008;
+        black.tube(base, base + n * 0.00055, 0.0014, 0.00115, 10);
     }
-    black.tube(CENTRE, CENTRE + n * 0.0026, 0.00255, 0.0023, 28);
-    metal.tube(CENTRE + n * 0.0026, CENTRE + n * 0.00275, 0.0011, 0.001, 20);
+    black.tube(CENTRE, CENTRE + n * 0.0026, 0.00255, 0.0023, 16);
+    metal.tube(CENTRE + n * 0.0026, CENTRE + n * 0.0030, 0.0011, 0.001, 10);
 }
 
 fn piping(case: &mut MeshBuilder, metal: &mut MeshBuilder, v: Vec3, n: Vec3) {
@@ -169,20 +188,4 @@ fn piping(case: &mut MeshBuilder, metal: &mut MeshBuilder, v: Vec3, n: Vec3) {
     let base = CENTRE - n * 0.057;
     case.tube(base, base - n * 0.009, 0.012, 0.009, 24);
     metal.tube(base - n * 0.008, base - n * 0.017, 0.009, 0.009, 6);
-    let pipe = fair_curve(
-        &[
-            base - n * 0.014,
-            base - n * 0.026,
-            Vec3::new(-0.253, 0.452, -0.119),
-            Vec3::new(-0.233, 0.484, -0.133),
-            Vec3::new(-0.238, 0.549, -0.147),
-            Vec3::new(-0.275, 0.619, -0.151),
-            Vec3::new(-0.293, 0.651, -0.151),
-        ],
-        7,
-    );
-    metal.conduit(&pipe, 0.0046, 14);
-    let brace = Vec3::new(-0.286, 0.640, -0.150);
-    case.casting(brace + Z * 0.015, Z * 0.023, X * 0.010, Y * 0.002, 0.004);
-    metal.screw(brace + Z * 0.017 - Y * 0.002, -Y, 0.003, 0.15);
 }

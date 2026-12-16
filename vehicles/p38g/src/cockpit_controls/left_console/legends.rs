@@ -2,7 +2,7 @@
 //! switch plates. The abbreviated words on the tracks use the callouts
 //! where the stamping is unresolved.
 
-use super::{AFT, AFT_R, FORE, FORE_R, SELECTORS, TAB_PLATE, Vec3, X, Y, Z};
+use super::{AFT, AFT_R, ALONG, FORE, FORE_R, SELECTORS, TAB_PLATE, VERTICAL, Vec3, X, Y, Z};
 use crate::cockpit_placards::P38Placard;
 
 const INK: f32 = 0.00015;
@@ -108,7 +108,7 @@ pub(crate) fn plates(plates: &mut Vec<P38Placard>) {
         "ElevatorTab",
         "ELEV\nTAB",
         TAB_PLATE + X * 0.0018,
-        Y * 0.016,
-        Z * 0.011,
+        ALONG * 0.0185,
+        VERTICAL * 0.012,
     ));
 }

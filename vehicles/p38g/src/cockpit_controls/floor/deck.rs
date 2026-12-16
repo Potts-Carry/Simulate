@@ -59,8 +59,22 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
 impl Walk {
     fn sheet(&mut self, s: f32) {
         let point = |x, y| Vec3::new(x * s, y, LEVEL);
-        let mut edge = vec![point(INBOARD, 0.480), point(INBOARD, SILL)];
-        edge.extend([point(OUTBOARD, SILL), point(OUTBOARD, 0.480)]);
+        // The seam beneath the pressure gauge runs across the port
+        // footway at FS 124, aft of the cutout on the column side.
+        let back = if s < 0. { 0.394 } else { 0.480 };
+        // The inboard corner passes over the arch of the nose well.
+        let mut edge = vec![
+            point(INBOARD, if s < 0. { 0.464 } else { 0.480 }),
+            point(INBOARD, SILL),
+        ];
+        edge.extend([point(OUTBOARD, SILL), point(OUTBOARD, back)]);
+        if s < 0. {
+            edge.extend([
+                point(0.172, back),
+                point(0.166, back + 0.002),
+                point(0.102, 0.455),
+            ]);
+        }
         if s > 0. {
             // Leave the bellows free to follow the whole pitch stroke.
             for i in 0..=24 {
@@ -98,6 +112,11 @@ impl Walk {
                 12,
             );
         };
+        if s < 0. {
+            for x in [0.186, 0.245] {
+                head(x, 0.411, 0.0033);
+            }
+        }
         for j in 0..13 {
             head(0.2795, 0.607 + 0.02325 * j as f32, 0.0035);
         }

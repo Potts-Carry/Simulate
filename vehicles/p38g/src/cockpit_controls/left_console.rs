@@ -5,10 +5,12 @@
 //! settings and the shape of the hidden mechanism are estimates.
 
 mod adjust;
+mod cheek;
 pub(crate) mod legends;
 mod oxygen;
 mod plate;
 mod sector;
+mod stand;
 mod tab;
 
 use glam::Vec3;
@@ -23,7 +25,9 @@ const AFT: Vec3 = Vec3::new(-0.309, 0.404, 0.178);
 const FORE: Vec3 = Vec3::new(-0.309, 0.653, 0.166);
 const TRIM: Vec3 = Vec3::new(-0.285, 0.533, 0.047);
 const SELECTORS: Vec3 = Vec3::new(-0.347, 0.536, 0.192);
-const TAB_PLATE: Vec3 = Vec3::new(-0.305, 0.514, 0.145);
+const TAB_PLATE: Vec3 = Vec3::new(-0.3051, 0.5343, 0.1482);
+const ALONG: Vec3 = Vec3::new(0., 0.9972, -0.07479);
+const VERTICAL: Vec3 = Vec3::new(0., 0.07479, 0.9972);
 const GEAR: Vec3 = Vec3::new(-0.348, 0.392, 0.035);
 const X: Vec3 = Vec3::X;
 const Y: Vec3 = Vec3::Y;
@@ -79,6 +83,7 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     sector::sectors(&mut body);
     let mut prims = body.prims();
     prims.extend(oxygen::indicator());
+    prims.extend(stand::prims());
     prims.extend(sector::levers());
     prims.extend(tab::wheel());
     prims.extend(gear_lever());

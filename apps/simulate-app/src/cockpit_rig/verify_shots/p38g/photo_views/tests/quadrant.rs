@@ -100,3 +100,73 @@ fn observed_rims_constrain_both_size_and_position() {
         assert!((sum / 6.).sqrt() < 1.4, "{path} rim");
     }
 }
+
+#[test]
+fn paired_heads_on_the_rear_straps_are_resolved_from_each_wing() {
+    let paired = [
+        [[52.3, 554.6], [134.9, 475.2]],
+        [[52.7, 561.0], [136.1, 481.]],
+        [[36.9, 560.6], [125.1, 470.8]],
+        [[36.9, 566.6], [125.8, 476.6]],
+        [[51.3, 575.2], [134.6, 492.]],
+        [[51.3, 583.2], [135.4, 499.2]],
+    ];
+    for (i, (name, size, cam)) in wing_cameras().into_iter().enumerate() {
+        let mut state = AirframeArticulation::default();
+        wing_controls(&mut state, i == 1);
+        let body = Assembly::collect(&state, "EngineQuadrant");
+        for pair in paired {
+            let px = pair[i];
+            assert_eq!(
+                body.first(&cam, size, px),
+                Some("/Guides"),
+                "{name} at {px:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn pipe_elbows_and_stand_fasteners_follow_the_wing_and_front_views() {
+    let mut state = AirframeArticulation::default();
+    wing_controls(&mut state, true);
+    let [_, (_, size, cam)] = wing_cameras();
+    let stand = Assembly::collect(&state, "PortStand");
+    for xy in [
+        [229., 597.],
+        [236., 593.],
+        [250., 585.],
+        [256., 582.],
+        [260.5, 578.8],
+        [283., 579.],
+        [285., 563.],
+        [285., 556.],
+    ] {
+        assert_eq!(stand.first(&cam, size, xy), Some("/Tube"), "{xy:?}");
+    }
+    for xy in [
+        [225., 609.],
+        [224., 619.],
+        [225.3, 639.6],
+        [263., 597.],
+        [265., 610.],
+        [305., 538.],
+    ] {
+        assert_eq!(stand.first(&cam, size, xy), Some("/Hardware"), "{xy:?}");
+    }
+    front_controls(&mut state);
+    let stand = Assembly::collect(&state, "PortStand");
+    for xy in [
+        [242., 560.],
+        [247., 565.],
+        [249., 570.],
+        [249., 576.],
+        [247., 585.],
+    ] {
+        assert_eq!(
+            stand.first(&Z4986_CAMERA, [788, 619], xy),
+            Some("/Conduit"),
+            "{xy:?}"
+        );
+    }
+}
