@@ -362,3 +362,76 @@ fn the_fighter_dials_are_lettered_in_the_faces_the_pack_pins() {
     // A face the pack names but the host does not supply is refused.
     assert!(dials.lettering().faces(&[]).is_err());
 }
+
+// The width of a three-digit legend depends on the actual typeface.
+// An empty band on the printed face checks both glyphs and round tick ends.
+#[test]
+fn graduations_leave_a_clear_band_around_the_numerals() {
+    let panel = dials(FIGHTER);
+    let face = Typeface::parse(US_MS33558).unwrap();
+    let faces = panel.lettering().faces(&[("us-ms33558", face)]).unwrap();
+    let table = FaceTable::new(&faces);
+    for name in [
+        "flight_airspeed",
+        "flight_altimeter",
+        "flight_rate_of_climb",
+        "engine_mp_left",
+        "engine_mp_right",
+        "engine_rpm_left",
+        "engine_rpm_right",
+        "aux_hydraulic_pressure",
+        "aux_hydraulic_system_pressure",
+        "aux_suction",
+        "fuel_front",
+        "fuel_rear",
+    ] {
+        let dial = &slot(&panel, name).dial;
+        let image = bake_face(dial, 768, &table).unwrap();
+        let side = image.width as usize;
+        let radius = image.width as f32 * dial.face_radius_mm() / dial.case_diameter_mm();
+        let centre = side as f32 * 0.5 - 0.5;
+        let mut ink: Vec<f32> = image
+            .rgba
+            .chunks_exact(4)
+            .enumerate()
+            .filter(|(_, px)| px[1] > 96 && px[2] > 72)
+            .map(|(i, _)| {
+                let x = (i % side) as f32 - centre;
+                let y = (i / side) as f32 - centre;
+                x.hypot(y) / radius
+            })
+            .filter(|r| (0.625..0.868).contains(r))
+            .collect();
+        ink.sort_unstable_by(f32::total_cmp);
+        let gap = ink.windows(2).map(|r| r[1] - r[0]).fold(0., f32::max);
+        assert!(gap > 0.015, "{name} has only {gap} radii of clearance");
+    }
+}
+
+// Exercise the rasterizer as well as the scale law. The reversed fuel
+// indication needs the white arc on the outboard half of its circle.
+#[test]
+fn the_three_connected_engine_scales_follow_their_own_pivots() {
+    let panel = dials(FIGHTER);
+    let face = Typeface::parse(US_MS33558).unwrap();
+    let faces = panel.lettering().faces(&[("us-ms33558", face)]).unwrap();
+    for key in ["engine_gage_left", "engine_gage_right"] {
+        let dial = &slot(&panel, key).dial;
+        let image = bake_face(dial, 768, &FaceTable::new(&faces)).unwrap();
+        let side = image.width as f32;
+        let radius = side * dial.face_radius_mm() / dial.case_diameter_mm();
+        assert_eq!(dial.rings.len(), 3);
+        for (ring, mid) in dial.rings.iter().zip([0., -90., 90.]) {
+            let [cx, cy] = ring.center;
+            let line = ring.arcs.first().unwrap();
+            let arc = 0.5 * (line.inner + line.outer) * ring.radius;
+            for degree in -89..90 {
+                let (s, c) = (mid + degree as f32).to_radians().sin_cos();
+                let x = (side * 0.5 + (cx + s * arc) * radius) as usize;
+                let y = (side * 0.5 + (cy - c * arc) * radius) as usize;
+                let pix = (y * image.width as usize + x) * 4;
+                assert!(image.rgba[pix + 1] > 118, "{key} gap at {degree} on {mid}");
+            }
+        }
+    }
+}

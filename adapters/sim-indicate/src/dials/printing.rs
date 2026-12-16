@@ -4,12 +4,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use indicate_instrument_analog::{FailurePose, SpecError};
+use indicate_instrument_analog::{FailurePose, MarkArc, MarkColour, SpecError};
 use indicate_instrument_scene::Rgba8;
 use serde::Deserialize;
 use thiserror::Error;
 
-use super::source::{Law, LawKind};
+use super::source::{Law, LawKind, RingSource};
 use super::{DialSource, FixedFace, PanelDials};
 
 mod blade;
@@ -91,6 +91,8 @@ struct Graduation {
     ticks: Vec<[f32; 3]>,
     #[serde(default)]
     counterclockwise: bool,
+    /// White line joining the ticks over the sweep of the scale.
+    rule: Option<[f32; 2]>,
 }
 
 impl Profile {
@@ -151,19 +153,7 @@ impl Profile {
                     *angle_deg = 2. * ring.law.reference_deg - *angle_deg;
                 }
             }
-            [ring.numeral_radius, ring.numeral_size] = print.numerals;
-            if print.ticks.len() != ring.ticks.len() {
-                return None;
-            }
-            for (run, &[inside, outside, width]) in ring.ticks.iter_mut().zip(&print.ticks) {
-                if !(0. <= inside && inside < outside && outside <= 1. && width > 0. && width < 0.2)
-                {
-                    return None;
-                }
-                run.inner = inside;
-                run.outer = outside;
-                run.width = width;
-            }
+            print.apply(ring)?;
         }
         if let Some([r, g, b]) = self.daylight {
             for paint in dial
@@ -175,6 +165,43 @@ impl Profile {
             {
                 paint.day = Rgba8::rgb(r, g, b);
             }
+        }
+        Some(())
+    }
+}
+
+impl Graduation {
+    fn apply(&self, ring: &mut RingSource) -> Option<()> {
+        [ring.numeral_radius, ring.numeral_size] = self.numerals;
+        if self.ticks.len() != ring.ticks.len() {
+            return None;
+        }
+        for (run, &[inside, outside, width]) in ring.ticks.iter_mut().zip(&self.ticks) {
+            if !(0. <= inside && inside < outside && outside <= 1. && width > 0. && width < 0.2) {
+                return None;
+            }
+            run.inner = inside;
+            run.outer = outside;
+            run.width = width;
+        }
+        if let Some([inner, outer]) = self.rule {
+            let LawKind::Points(points) = &ring.law.kind else {
+                return None;
+            };
+            let from = points.first()?.value;
+            let to = points.last()?.value;
+            if !(0. < inner && inner < outer && outer <= 1. && from < to) {
+                return None;
+            }
+            // Both markings use the dial law so a reversed scale
+            // carries the connecting stroke around the same semicircle.
+            ring.arcs.push(MarkArc {
+                from,
+                to,
+                colour: MarkColour::White,
+                inner,
+                outer,
+            });
         }
         Some(())
     }

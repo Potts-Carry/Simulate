@@ -4,17 +4,17 @@
     {"slots": ["gyro_horizon"], "window": "FlightIndicator"},
     {"slots": ["directional_gyro"], "window": "DrumGyro", "tape_emphasis": [30, 0.203], "tube_band": [0.315, 0.836]},
     {"slots": ["magnetic_compass"], "window": "BoxCompass"},
-    {"slots": ["engine_mp_left", "engine_mp_right"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.653, 0.173], "ticks": [[0.814, 0.97, 0.022], [0.771, 0.974, 0.033]]}], "flag_at": [0, 0.75]},
+    {"slots": ["engine_mp_left", "engine_mp_right"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.621, 0.167], "ticks": [[0.838, 0.97, 0.022], [0.79, 0.974, 0.033]]}], "flag_at": [0, 0.75]},
     {"slots": ["engine_rpm_left", "engine_rpm_right"], "daylight": [239, 211, 167], "rings": [{"numerals": [0.598, 0.177], "ticks": [[0.821, 0.985, 0.027], [0.789, 0.989, 0.044]]}], "hub_radius": 0.125, "blades": ["Diamond"], "flag_at": [0, 0.75]},
-    {"slots": ["engine_gage_left", "engine_gage_right"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.729, 0.119], "ticks": [[0.857, 0.987, 0.025], [0.804, 0.994, 0.034]]}, {"numerals": [0.69, 0.093], "ticks": [[0.843, 0.995, 0.017], [0.768, 1, 0.029]]}, {"numerals": [0.69, 0.1], "ticks": [[0.843, 0.995, 0.017], [0.768, 1, 0.027]], "counterclockwise": true}], "flag_at": [0, 0.75]},
+    {"slots": ["engine_gage_left", "engine_gage_right"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.736, 0.099], "ticks": [[0.901, 0.987, 0.025], [0.884, 0.994, 0.034]], "rule": [0.878, 0.912]}, {"numerals": [0.624, 0.084], "ticks": [[0.865, 0.936, 0.017], [0.841, 0.964, 0.029]], "rule": [0.839, 0.881]}, {"numerals": [0.624, 0.084], "ticks": [[0.865, 0.936, 0.017], [0.841, 0.964, 0.027]], "counterclockwise": true, "rule": [0.839, 0.881]}], "flag_at": [0, 0.75], "hub_radius": 0.074, "blades": ["Temperature", "Pressure", "Pressure"]},
     {"slots": ["engine_coolant_left", "engine_coolant_right"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.917, 0.128], "ticks": [[0.685, 0.782, 0.017], [0.646, 0.798, 0.028]]}]},
-    {"slots": ["fuel_front", "fuel_rear"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.672, 0.133], "ticks": [[0.851, 0.973, 0.022], [0.755, 0.989, 0.033]]}, {"numerals": [0.672, 0.133], "ticks": [[0.851, 0.973, 0.022], [0.755, 0.989, 0.033]], "counterclockwise": true}]},
-    {"slots": ["aux_hydraulic_pressure"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.614, 0.223], "ticks": [[0.818, 0.967, 0.051], [0.746, 0.974, 0.061]]}], "flag_at": [0, 0.75]},
-    {"slots": ["aux_hydraulic_system_pressure"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.614, 0.223], "ticks": [[0.818, 0.967, 0.051], [0.746, 0.974, 0.061]]}], "flag_at": [0, 0.75]},
-    {"slots": ["aux_suction"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.644, 0.167], "ticks": [[0.798, 0.968, 0.021], [0.765, 0.987, 0.034]]}], "flag_at": [0, 0.75]},
-    {"slots": ["flight_airspeed"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.673, 0.167], "ticks": [[0.867, 0.975, 0.017], [0.867, 0.975, 0.017], [0.867, 0.975, 0.017], [0.783, 0.982, 0.031], [0.783, 0.982, 0.031]]}], "flag_at": [0, 0.75]},
+    {"slots": ["fuel_front", "fuel_rear"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.633, 0.126], "ticks": [[0.842, 0.973, 0.022], [0.798, 0.989, 0.033]]}, {"numerals": [0.633, 0.126], "ticks": [[0.842, 0.973, 0.022], [0.798, 0.989, 0.033]], "counterclockwise": true}]},
+    {"slots": ["aux_hydraulic_pressure"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.57, 0.205], "ticks": [[0.828, 0.967, 0.051], [0.781, 0.974, 0.061]]}], "flag_at": [0, 0.75]},
+    {"slots": ["aux_hydraulic_system_pressure"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.57, 0.205], "ticks": [[0.828, 0.967, 0.051], [0.781, 0.974, 0.061]]}], "flag_at": [0, 0.75]},
+    {"slots": ["aux_suction"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.637, 0.16], "ticks": [[0.824, 0.968, 0.021], [0.785, 0.987, 0.034]]}], "flag_at": [0, 0.75]},
+    {"slots": ["flight_airspeed"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.628, 0.163], "ticks": [[0.855, 0.975, 0.017], [0.855, 0.975, 0.017], [0.855, 0.975, 0.017], [0.819, 0.982, 0.031], [0.819, 0.982, 0.031]]}], "flag_at": [0, 0.75]},
     {"slots": ["flight_rate_of_climb"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.642, 0.168], "ticks": [[0.852, 0.976, 0.024], [0.852, 0.976, 0.024], [0.852, 0.976, 0.024], [0.787, 0.981, 0.034]]}]},
-    {"slots": ["flight_altimeter"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.72, 0.187], "ticks": [[0.874, 0.974, 0.021], [0.803, 0.985, 0.038]]}]}
+    {"slots": ["flight_altimeter"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.684, 0.183], "ticks": [[0.87, 0.974, 0.021], [0.822, 0.985, 0.038]]}]}
   ],
   "fixed": {
     "oxygen_pressure": {

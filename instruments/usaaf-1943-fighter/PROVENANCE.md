@@ -35,7 +35,7 @@ choice made where the sources are silent.
 | Rate of climb | +/-6,000 ft/min, zero at nine o'clock, re-measured angles | C-2 class | seen |
 | Manifold pressure L/R | 10-50 inHg, 3-1/8 in | D-9 class | seen |
 | Tachometer L/R | 0-3,500 rpm, 3-1/8 in | electric | seen |
-| Engine gage unit L/R | oil 0-100 C, oil 0-200 psi, fuel 0-25 psi | - | seen on the G-13 board |
+| Engine gage unit L/R | oil 0-100 C, oil 0-200 psi, fuel 0-25 psi | B-7 pattern | seen on the G-13 board |
 | Coolant temperature L/R | 40-160 C | - | refitted fan scales, endpoints estimated |
 | Fuel quantity FRONT, REAR | L and R pointers, US gal | - | seen; numerals unreadable |
 | Suction | 0-10 inHg | F-4 class | seen |
@@ -51,8 +51,10 @@ choice made where the sources are silent.
   about 7.8 degrees per 100 rpm. The common scale spans 272.5 degrees,
   centred at 1,750 rpm. On the manifold gauges the minor ticks are about
   four degrees apart. The red line at 3,000 rpm is inferred.
-- The engine units have an upper temperature arc above two smaller pressure
-  arcs. Both pressure hands point down in Z-4986. The fuel scale rises
+- The [1942 B-7](https://aeroantique.com/ja/products/engine-gage-unit-for-us-army-air-force-fighters-1942)
+  supplies the hand profiles, units and pressure scale spacing. The continuous
+  curves follow Z-4986 and the starboard unit on the loose board. Both
+  pressure hands point down in Z-4986. The fuel scale rises
   counterclockwise. Pivots, endpoints and colour are estimates. The replacement
   coolant scales inform the face shape, without inferring engine limits.
 - FRONT and REAR use the model's 90 and 60 gal capacities. Separate left
