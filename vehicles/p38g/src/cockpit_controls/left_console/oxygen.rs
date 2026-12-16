@@ -1,5 +1,7 @@
 //! Demand installation, T.O. 01-75F-1 Fig. 27. The rolled
 //! edge and four corners place the face in the right wing photograph.
+//! T.O. 01-75FB-1 figs. 25 and 27 distinguish the constant-flow
+//! regulator knob from this installation with its separate regulator.
 //! The inclination and concealed return to the console are estimates.
 //! The single pressure scale carries no simulated indication.
 
