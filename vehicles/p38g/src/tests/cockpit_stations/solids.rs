@@ -464,3 +464,14 @@ fn the_arm_castings_trim_and_lamp_guards_have_inside_returns() {
         check(&parts, &format!("/P38g/CockpitInterior/{suffix}"));
     }
 }
+
+#[test]
+fn dial_shields_and_split_heads_are_closed() {
+    let assembly = prims();
+    for piece in ["Shields", "Caps"] {
+        check(
+            &assembly,
+            &format!("/P38g/CockpitInterior/InstrumentPanel/Spindles/{piece}"),
+        );
+    }
+}

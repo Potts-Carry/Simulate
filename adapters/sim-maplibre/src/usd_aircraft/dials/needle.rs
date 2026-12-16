@@ -155,8 +155,7 @@ fn signed_area(outline: &[Vec2]) -> f32 {
         * 0.5
 }
 
-/// Triangles of a simple polygon by ear clipping; it is small (a pointer
-/// outline has at most eight corners), so the quadratic search costs nothing.
+/// Ear clipping keeps concave pointer outlines intact at both caps.
 pub(super) fn ear_clip(outline: &[Vec2]) -> Vec<[Vec2; 3]> {
     let mut ring: Vec<Vec2> = outline.to_vec();
     if signed_area(&ring) < 0.0 {

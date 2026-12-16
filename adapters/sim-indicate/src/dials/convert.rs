@@ -139,6 +139,7 @@ impl DialSource {
             lettering: indicate_instrument_analog::Lettering::DEFAULT,
             inclinometer: None,
             tape_emphasis: None,
+            blades: Vec::new(),
             builtin: None,
         };
         let case_m = spec.bezel.diameter_m();
@@ -189,6 +190,7 @@ impl DialSource {
             lettering: template.lettering,
             inclinometer: None,
             tape_emphasis: None,
+            blades: Vec::new(),
             builtin: Some(template),
         }
     }

@@ -150,6 +150,8 @@ pub struct DialSource {
     pub(super) inclinometer: Option<Inclinometer>,
     /// Interval in tape units and size in face radii of the taller numerals.
     pub(super) tape_emphasis: Option<[f32; 2]>,
+    /// Relief between the face and the cover glass, in pointer order.
+    pub(super) blades: Vec<super::printing::Blade>,
     /// Indicate's built-in gauge, lent as it is, for an instrument the
     /// vehicle's state feeds directly; everything above but the case, face
     /// size and lettering then goes unused.

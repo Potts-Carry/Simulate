@@ -488,7 +488,7 @@ fn sheet_uvs(rows: &[Vec<Vec3>]) -> Vec<Vec<Vec2>> {
         .collect()
 }
 
-fn row_centroid(ring: Option<&Vec<Vec3>>) -> Option<Vec3> {
+pub(crate) fn row_centroid(ring: Option<&Vec<Vec3>>) -> Option<Vec3> {
     let ring = ring?;
     if ring.is_empty() {
         return None;

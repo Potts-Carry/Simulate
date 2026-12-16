@@ -28,6 +28,7 @@ mod faces;
 mod fittings;
 mod horizon;
 mod position;
+mod spindles;
 mod surround;
 #[cfg(test)]
 mod tests;
@@ -212,6 +213,7 @@ pub(crate) fn instrument_panel_prims() -> Vec<P38MeshPrim> {
         prims.extend(horizon::fittings(frame, o));
     }
     prims.extend(faces::details(frame, &openings));
+    prims.extend(spindles::details(frame, &openings));
     prims.extend(windows::drums(frame, &openings));
     prims.extend(surround::hardware(frame, &openings));
     prims.push(warning_lamps(frame, &lamps));

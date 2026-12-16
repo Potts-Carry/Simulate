@@ -1,4 +1,5 @@
 mod inclinometer;
+mod spindles;
 
 use glam::{DVec3, Vec2, Vec3};
 use sim_core::{AirframeArticulation, InstrumentNeedles};

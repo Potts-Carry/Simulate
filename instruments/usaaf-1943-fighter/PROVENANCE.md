@@ -43,6 +43,10 @@ choice made where the sources are silent.
 
 ## Choices where the sources are silent
 
+- The [Weston 545](https://aeroantique.com/products/tachometer-type-e-4-weston-545-a-20-havoc)
+  supplies a pattern for the diamond hand, zero and lower lettering. The two
+  Z-4986 highlights imply a cap radius near 5–6 mm over a dark 12 mm radius
+  disc. The ears follow TM 1-413 fig. 18. Maker and depths are estimates.
 - Projecting 27.5 to 31.2 mm radii onto the rectified tachometers gives
   about 7.8 degrees per 100 rpm. The common scale spans 272.5 degrees,
   centred at 1,750 rpm. On the manifold gauges the minor ticks are about

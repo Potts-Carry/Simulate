@@ -778,6 +778,10 @@
         ],
         "numerals": [
           {
+            "value": 0,
+            "text": "0"
+          },
+          {
             "value": 500,
             "text": "5"
           },
@@ -810,27 +814,27 @@
           {
             "at": [
               0,
-              0.442
+              0.451
             ],
-            "text": "RPM",
-            "size": 0.173
+            "text": "R.P.M.",
+            "size": 0.143
           },
           {
             "at": [
               0,
-              0.581
+              0.575
             ],
-            "text": "X100",
-            "size": 0.064
+            "text": "HUNDREDS",
+            "size": 0.068
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Sword",
-            "length": 0.91,
-            "width": 0.082,
-            "tail": 0.14
+            "length": 0.893,
+            "width": 0.04,
+            "tail": 0.0
           }
         ],
         "on_failure": {
@@ -896,6 +900,10 @@
         ],
         "numerals": [
           {
+            "value": 0,
+            "text": "0"
+          },
+          {
             "value": 500,
             "text": "5"
           },
@@ -928,27 +936,27 @@
           {
             "at": [
               0,
-              0.442
+              0.451
             ],
-            "text": "RPM",
-            "size": 0.173
+            "text": "R.P.M.",
+            "size": 0.143
           },
           {
             "at": [
               0,
-              0.581
+              0.575
             ],
-            "text": "X100",
-            "size": 0.064
+            "text": "HUNDREDS",
+            "size": 0.068
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Sword",
-            "length": 0.91,
-            "width": 0.082,
-            "tail": 0.14
+            "length": 0.893,
+            "width": 0.04,
+            "tail": 0.0
           }
         ],
         "on_failure": {

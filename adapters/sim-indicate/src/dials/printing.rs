@@ -12,6 +12,8 @@ use thiserror::Error;
 use super::source::{Law, LawKind};
 use super::{DialSource, FixedFace, PanelDials};
 
+mod blade;
+pub(super) use blade::Blade;
 mod flight;
 mod heading;
 mod turn;
@@ -22,6 +24,9 @@ impl DialSource {
     /// calibration of the full pointer inside the case.
     #[must_use]
     pub fn raised_blade(&self, hand: usize) -> Option<&'static [[f32; 2]]> {
+        if let Some(blade) = self.blades.get(hand) {
+            return Some(blade.outline());
+        }
         let spec = self.builtin?;
         (hand == 1 && spec.primary == turn::TURN.primary && self.inclinometer().is_some())
             .then_some(turn::BLADE)
@@ -75,6 +80,8 @@ struct Profile {
     flag_at: Option<[f32; 2]>,
     #[serde(default)]
     hub_radius: Option<f32>,
+    #[serde(default)]
+    blades: Vec<Blade>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -114,6 +121,12 @@ impl Profile {
                 return None;
             }
             flag.at = at;
+        }
+        if !self.blades.is_empty() {
+            if dial.builtin.is_some() || self.blades.len() != dial.pointers.len() {
+                return None;
+            }
+            dial.blades.clone_from(&self.blades);
         }
         if let Some(radius) = self.hub_radius {
             if dial.pointers.is_empty() || !(0.0 < radius && radius <= 0.25) {
