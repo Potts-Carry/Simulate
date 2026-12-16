@@ -13,7 +13,7 @@ const HALF: f32 = 0.0114;
 const SKIN: f32 = 0.0016;
 
 /// Centre of the marked face in aircraft axes.
-pub(crate) const HEAT: Vec3 = Vec3::new(0.3278, 0.3092, 0.5568);
+pub(crate) const HEAT: Vec3 = Vec3::new(0.32815, 0.309, 0.556);
 
 struct Guide {
     up: Vec3,

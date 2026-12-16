@@ -9,10 +9,18 @@ use crate::cockpit_placards::P38Placard;
 
 const AXLE: Vec3 = Vec3::new(-0.012, 0.418, -0.123);
 const GRIP: Vec3 = Vec3::new(0.024, 0.358, -0.098);
-const SCALE: Vec3 = Vec3::new(-0.006, 0.420, -0.151);
+// Project the crank axis onto the scale so the divisions stay
+// concentric with the hub despite the rake of the spindle.
+const SCALE_Z: f32 = -0.151;
+const RAKE: Vec3 = Vec3::new(-0.211, -0.127, 1.);
+const SCALE: Vec3 = Vec3::new(
+    AXLE.x + (SCALE_Z - AXLE.z) * RAKE.x,
+    AXLE.y + (SCALE_Z - AXLE.z) * RAKE.y,
+    SCALE_Z,
+);
 
 fn shaft() -> Vec3 {
-    Vec3::new(-0.211, -0.127, 1.).normalize()
+    RAKE.normalize()
 }
 
 pub(super) fn crank(p: &mut Parts) -> Vec<P38MeshPrim> {
@@ -141,7 +149,8 @@ fn markings(p: &mut Parts) {
 
 pub(super) fn legends(plates: &mut Vec<P38Placard>) {
     for (name, text, dx, dy, width, h) in [
-        ("RudderLabel", "RUDDER", 0., 0.070, 0.0155, 0.0049),
+        // Centre the heading over the unequal widths of LEFT and RIGHT.
+        ("RudderLabel", "RUDDER", 0.00175, 0.070, 0.0155, 0.0049),
         ("RudderLeft", "LEFT", -0.012, 0.058, 0.0085, 0.0032),
         ("RudderRight", "RIGHT", 0.014, 0.058, 0.010, 0.0032),
     ] {

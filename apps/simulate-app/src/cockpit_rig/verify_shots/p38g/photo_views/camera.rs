@@ -26,12 +26,12 @@ pub(super) struct AirframeCamera {
 /// registration of the board, frame silhouettes and fixed stereo ties.
 /// Absolute range depends on the transferred board and frame dimensions.
 pub(super) const Z4986_CAMERA: AirframeCamera = AirframeCamera {
-    eye_m: [0.01110536, -0.43723158, 1.20296778],
-    yaw_deg: -0.25152945,
-    pitch_deg: -39.30262493,
-    roll_deg: 1.15924818,
-    fov_y_deg: 34.68760461,
-    shift_2x_px: [53, 46],
+    eye_m: [0.01112543, -0.44038754, 1.20311410],
+    yaw_deg: -0.14725266,
+    pitch_deg: -39.43773606,
+    roll_deg: 1.10374794,
+    fov_y_deg: 34.64786399,
+    shift_2x_px: [56, 53],
 };
 
 impl AirframeCamera {
@@ -57,24 +57,24 @@ pub(super) fn wing_cameras() -> [(&'static str, [u32; 2], AirframeCamera); 2] {
             "left",
             [600, 786],
             AirframeCamera {
-                eye_m: [-0.60753810, -0.55776852, 1.11033830],
-                yaw_deg: 37.23498317,
-                pitch_deg: -34.58059033,
-                roll_deg: -5.68903179,
-                fov_y_deg: 42.72389981,
-                shift_2x_px: [39, -19],
+                eye_m: [-0.60462918, -0.55680027, 1.10899708],
+                yaw_deg: 36.95440791,
+                pitch_deg: -34.38765118,
+                roll_deg: -5.65789126,
+                fov_y_deg: 42.73093131,
+                shift_2x_px: [33, -26],
             },
         ),
         (
             "right",
             [580, 758],
             AirframeCamera {
-                eye_m: [0.60860033, -0.52603557, 1.07060570],
-                yaw_deg: -37.99076761,
-                pitch_deg: -28.77090887,
-                roll_deg: 4.85826636,
-                fov_y_deg: 41.22067903,
-                shift_2x_px: [-72, -49],
+                eye_m: [0.60899039, -0.52530533, 1.06936379],
+                yaw_deg: -38.12880949,
+                pitch_deg: -28.89985821,
+                roll_deg: 4.92681994,
+                fov_y_deg: 41.23960036,
+                shift_2x_px: [-75, -43],
             },
         ),
     ]

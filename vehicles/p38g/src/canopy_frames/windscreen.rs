@@ -15,7 +15,7 @@ const Z: Vec3 = Vec3::Z;
 const BASE: Vec3 = Vec3::new(-0.002, 0.467, 0.656);
 const W: f32 = 0.157;
 const DEPTH: f32 = 0.063;
-const PORT: [f32; 2] = [0.035, 0.033];
+const PORT: [f32; 2] = [0.0345, 0.0335];
 const PORT_R: f32 = 0.01315;
 
 pub(super) fn prims() -> Vec<P38MeshPrim> {
@@ -71,14 +71,14 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     prims
 }
 
-// Three bores share the larger diameter. Their centres are about 4 mm
+// Three bores share the larger diameter. Their centres are about 5 mm
 // ahead of the other four, visible in the row of ellipses in Z-4986.
 fn apertures() -> [([f32; 2], f32); 7] {
     [-3_i32, -2, -1, 0, 1, 2, 3].map(|i| {
         let (depth, radius) = if i % 3 == 0 {
-            (0.0281, 0.0179)
+            (0.02743, 0.0179)
         } else {
-            (0.02376, 0.01495)
+            (0.02234, 0.01495)
         };
         ([0.04085 * i as f32, depth], radius)
     })

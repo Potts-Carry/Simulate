@@ -61,25 +61,25 @@ pub(crate) fn canopy_prims() -> Vec<P38MeshPrim> {
 
     // Flush canopy framing straps over the bows
     let mut frames = MeshBuilder::new();
-    for bow_fs in [WINDSCREEN_TOP_FRAME_FS_IN, HATCH_AFT_FRAME_FS_IN] {
-        let mut strip = Vec::with_capacity(2);
-        for dy in [-0.015_f32, 0.015] {
-            strip.push(
-                (0..=STEPS)
-                    .map(|i| {
-                        let y = fs_to_y(bow_fs) + dy;
-                        let p = canopy_point(y, -0.5 * PI + PI * i as f32 / STEPS as f32);
-                        let out = (p - Vec3::new(0.0, y, canopy_sill_z(y))).normalize_or(Vec3::Z);
-                        p + out * 0.0025
-                    })
-                    .collect(),
-            );
-        }
-        frames.loft_open(
-            &strip,
-            Inside::Point(Vec3::new(0.0, fs_to_y(bow_fs), FRL_Z_M + 0.6)),
+    crate::canopy_frames::strap(&mut frames, fs_to_y(WINDSCREEN_TOP_FRAME_FS_IN));
+    let bow_fs = HATCH_AFT_FRAME_FS_IN;
+    let mut strip = Vec::with_capacity(2);
+    for dy in [-0.015_f32, 0.015] {
+        strip.push(
+            (0..=STEPS)
+                .map(|i| {
+                    let y = fs_to_y(bow_fs) + dy;
+                    let p = canopy_point(y, -0.5 * PI + PI * i as f32 / STEPS as f32);
+                    let out = (p - Vec3::new(0.0, y, canopy_sill_z(y))).normalize_or(Vec3::Z);
+                    p + out * 0.0025
+                })
+                .collect(),
         );
     }
+    frames.loft_open(
+        &strip,
+        Inside::Point(Vec3::new(0.0, fs_to_y(bow_fs), FRL_Z_M + 0.6)),
+    );
     prims.push(fixed(
         "/P38g/Canopy/Frames",
         P38PartRole::CabinExterior,

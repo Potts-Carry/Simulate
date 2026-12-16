@@ -16,6 +16,7 @@ pub(crate) mod retainers;
 mod sashes;
 mod windscreen;
 
+pub(crate) use forward::strap;
 pub(crate) use latches::HEAT;
 pub(crate) use perimeter::under_bead;
 
@@ -184,7 +185,12 @@ fn seals(front: f32, aft: f32) -> P38MeshPrim {
             let points: Vec<_> = (0..=48)
                 .map(|i| {
                     let (p, _, n) = bow_section(y, FRAC_PI_2 * (i as f32 / 24. - 1.));
-                    p + n * inset + Vec3::Y * (sign * 0.015)
+                    let bedding = if sign < 0. && inset < 0.01 {
+                        ((0.304 - p.x.abs()) / 0.05).clamp(0., 1.) * 0.0042
+                    } else {
+                        0.
+                    };
+                    p + n * (inset + bedding) + Vec3::Y * (sign * 0.015)
                 })
                 .collect();
             rubber.conduit(&points, r, 10);

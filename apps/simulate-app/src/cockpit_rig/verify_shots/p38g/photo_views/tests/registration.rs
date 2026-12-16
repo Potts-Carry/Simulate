@@ -119,7 +119,7 @@ fn withheld_bow_samples_register_in_each_board_camera() {
     let [left, right] = wing_cameras();
     let front = ("front", [788, 619], Z4986_CAMERA);
     for ((view, size, camera), limit, max) in
-        [(left, 3.6, 7.5), (right, 2.25, 5.25), (front, 1.95, 5.4)]
+        [(left, 1.85, 3.8), (right, 1.65, 3.15), (front, 1.9, 4.95)]
     {
         let edges = outlines(&camera, size, Arch::Front).unwrap();
         let points = observations(&format!("/{view}/bow")).unwrap();

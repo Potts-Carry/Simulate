@@ -16,6 +16,9 @@ pub(super) fn mount(hatch: &mut MeshBuilder, hinge: Vec3, front: f32, aft: f32) 
         rebate(&mut frame, y, sign, depth);
         for side in [-1., 1.] {
             guide(&mut frame, y, sign, side);
+            if sign < 0. {
+                guide_end(&mut frame, y, side);
+            }
         }
     }
     for side in [-1., 1.] {
@@ -83,17 +86,24 @@ fn rebate(frame: &mut MeshBuilder, y: f32, sign: f32, depth: f32) {
             } else {
                 depth + 0.004
             };
+            // The fixed rebate is tucked beneath the cap where the
+            // moving panel overlaps it. Leave the side guide exposed.
+            let seat = if sign < 0. {
+                0.004 * ((1.01 - a.abs()) / 0.15).clamp(0., 1.)
+            } else {
+                0.
+            };
             [
-                (0.011, 0.001),
-                (toe - 0.002, 0.001),
-                (toe, 0.003),
+                (0.011, 0.001 + seat),
+                (toe - 0.002, 0.001 + seat),
+                (toe, 0.003 + seat),
                 (toe, bottom),
                 (heel, bottom),
                 (heel + 0.001, bottom + 0.002),
                 (heel, bottom + 0.004),
                 (toe - 0.003, bottom + 0.004),
-                (toe - 0.004, 0.005),
-                (0.011, 0.005),
+                (toe - 0.004, 0.005 + seat),
+                (0.011, 0.005 + seat),
             ]
             .map(|(d, r)| {
                 let (p, _, n) = bow_section(y + sign * d, a);
@@ -137,6 +147,35 @@ fn guide(frame: &mut MeshBuilder, y: f32, sign: f32, side: f32) {
                 let (p, _, n) = bow_section(y + sign * d, a);
                 p + n * r
             })
+            .to_vec()
+        })
+        .collect::<Vec<_>>();
+    frame.loft(&rows, true, Inside::Axis);
+}
+
+// The stepped guide ends are visible beyond both latch pins in
+// Z-4986 and on the far posts in the two wing views. The outer
+// corners triangulate to about 317 mm off centre at z = 735 mm.
+fn guide_end(frame: &mut MeshBuilder, y: f32, side: f32) {
+    let rows = (0..=8)
+        .map(|i| {
+            let t = i as f32 / 8.;
+            let a = side * (HATCH_RAIL_A - 0.037 + t * 0.031);
+            let (base, _, normal) = bow_section(y, a);
+            let back = 0.0145 + 0.0045 * t * t;
+            let height = 0.0073 - 0.0035 * t;
+            let front = 0.0105 + 0.001 * t;
+            [
+                (front, 0.0036),
+                (front, -height + 0.0014),
+                (front + 0.001, -height + 0.0001),
+                (back - 0.0008, -height),
+                (back, -height + 0.0006),
+                (back, -height + 0.0022),
+                (back - 0.001, -height + 0.0031),
+                (back - 0.001, 0.0036),
+            ]
+            .map(|(d, h)| base - Vec3::Y * d + normal * h)
             .to_vec()
         })
         .collect::<Vec<_>>();

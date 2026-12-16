@@ -14,7 +14,7 @@ const C: Vec3 = Vec3::new(-0.0603, 0.5961, -0.0638);
 const UP: Vec3 = Vec3::new(0., 0.40319, 0.915116);
 const N: Vec3 = Vec3::new(0., -0.915116, 0.40319);
 const PITCH: f32 = 0.02381;
-const LIGHT: Vec3 = Vec3::new(-0.0483, 0.57715, -0.10681);
+const LIGHT: Vec3 = Vec3::new(-0.04705, 0.57715, -0.10681);
 
 pub(super) fn build(p: &mut Parts) -> Vec<P38MeshPrim> {
     panel(p);
@@ -241,10 +241,10 @@ fn capsule(p: &mut Parts, glass: &mut MeshBuilder, red: &mut MeshBuilder) {
 fn lamp(p: &mut Parts) {
     p.metal.tube(LIGHT, LIGHT + N * 0.004, 0.0135, 0.0135, 6);
     p.black
-        .tube(LIGHT + N * 0.004, LIGHT + N * 0.008, 0.0115, 0.011, 24);
-    p.metal.fluted(LIGHT + N * 0.0075, N, 0.0107, 0.009, 42);
+        .tube(LIGHT + N * 0.004, LIGHT + N * 0.0105, 0.0115, 0.011, 24);
+    p.metal.fluted(LIGHT + N * 0.010, N, 0.0107, 0.009, 42);
     p.metal.revolve(
-        LIGHT,
+        LIGHT + N * 0.0025,
         N,
         &[
             [0.016, 0.0096],
@@ -257,7 +257,7 @@ fn lamp(p: &mut Parts) {
         36,
     );
     p.jewel.revolve(
-        LIGHT,
+        LIGHT + N * 0.0025,
         N,
         &[
             [0.016, 0.0066],
