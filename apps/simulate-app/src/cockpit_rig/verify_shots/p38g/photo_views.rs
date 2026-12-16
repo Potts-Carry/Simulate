@@ -164,10 +164,13 @@ fn wing_controls(state: &mut sim_core::AirframeArticulation, right: bool) {
     // The knob and lower shaft triangulate to almost the same
     // station in both exposures. The detent is inferred.
     state.cockpit.flap_selector = sim_core::FlapSelector::Closed;
-    // The NO STEP band is above the sill in both negatives, with more
-    // exposed glass on the right. These fractions are estimates from
-    // the two projected edges.
-    state.cockpit.canopy.side_windows = [0.748, 0.599];
+    // Measure each sash against both edges of the far-side return and
+    // the near bead. The right window differs by about 11 mm between
+    // exposures. The left window agrees to within the width of the bead.
+    state.cockpit.canopy.side_windows = [
+        if right { 0.751 } else { 0.757 },
+        if right { 0.605 } else { 0.630 },
+    ];
     // Both white handles sit higher in the wing pair than in Z-4986.
     state.cockpit.throttle_norm = [0.052, 0.073];
     state.cockpit.prop_norm = [0.0; 2];
@@ -177,6 +180,7 @@ fn wing_controls(state: &mut sim_core::AirframeArticulation, right: bool) {
 // Z-4986 shows the column drawn back and rolled left. The upper arc
 // constrains the inputs independently of the camera fit.
 fn front_controls(state: &mut sim_core::AirframeArticulation) {
+    state.cockpit.canopy.side_windows = [0.748, 0.599];
     state.cockpit.pitch_norm = 1.0;
     state.cockpit.roll_norm = -0.991;
     // The left pedal is 30 mm nearer in Z-4986. The photographs do

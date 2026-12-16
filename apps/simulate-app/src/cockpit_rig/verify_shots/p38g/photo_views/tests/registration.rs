@@ -238,6 +238,30 @@ fn integer_sensor_cuts_preserve_the_optical_axis_without_rescaling() {
     }
 }
 
+fn check_far_sash(edges: &[Edge], view: &str, sample: &serde_json::Value) {
+    for (key, sign) in [("sash_far_top", -1.), ("sash_far_bottom", 1.)] {
+        let points: Vec<[f64; 2]> = serde_json::from_value(sample[key].clone()).unwrap();
+        let a = DVec2::from(*points.first().unwrap());
+        let b = DVec2::from(*points.last().unwrap());
+        let n = (b - a).perp().normalize() * sign;
+        let mut sum = 0.;
+        for &p in &points {
+            let d = signed_envelope(edges, p.into(), n);
+            assert!(d.abs() < 3.5, "{view} {key} at {p:?}, gap {d}");
+            sum += d * d;
+        }
+        let rms = (sum / points.len() as f64).sqrt();
+        assert!(rms < 1.95, "{view} {key} rms {rms}");
+    }
+}
+
+struct WingProjection {
+    near: Vec<Edge>,
+    far: Vec<Edge>,
+    tips: Vec<DVec3>,
+    button: DVec3,
+}
+
 // A small translation along the curved guide changes the foreground
 // occlusion much more than the dial registration in the distance.
 fn projected_geometry(
@@ -245,7 +269,7 @@ fn projected_geometry(
     size: [u32; 2],
     camera: &AirframeCamera,
     right: bool,
-) -> Option<(Vec<Edge>, Vec<DVec3>, DVec3)> {
+) -> Option<WingProjection> {
     let mut state = sim_core::AirframeArticulation::default();
     super::super::wing_controls(&mut state, right);
     let sash = if right {
@@ -253,7 +277,9 @@ fn projected_geometry(
     } else {
         "/SashLeft/Bead"
     };
-    let mut edges = Vec::new();
+    let opposite = if right { "/SashLeft/" } else { "/SashRight/" };
+    let mut near = Vec::new();
+    let mut far = Vec::new();
     let mut keys = Vec::new();
     let mut cap = Vec::new();
     for draw in asset.evaluate_draws(&state, sim_maplibre::SlotCameraRole::PilotEye) {
@@ -262,7 +288,9 @@ fn projected_geometry(
             draw.part_to_aircraft
                 .transform_point3(DVec3::from(v.position.map(f64::from)))
         });
-        if part.prim_path.ends_with(sash) {
+        let foreground = part.prim_path.ends_with(sash);
+        if foreground || part.prim_path.contains(opposite) {
+            let edges = if foreground { &mut near } else { &mut far };
             let uv: Vec<_> = vertices.map(|p| project(camera, size, p)).collect();
             for face in part.indices.as_chunks::<3>().0 {
                 let [Some(a), Some(b), Some(c)] = face.map(|i| uv.get(i as usize).copied()) else {
@@ -290,7 +318,12 @@ fn projected_geometry(
         tips.push((lo + hi) * 0.5);
     }
     let button = cap.into_iter().max_by(|a, b| a.z.total_cmp(&b.z))?;
-    Some((edges, tips, button))
+    Some(WingProjection {
+        near,
+        far,
+        tips,
+        button,
+    })
 }
 
 #[test]
@@ -302,8 +335,13 @@ fn window_beads_and_radio_keys_share_the_camera_and_clear_one_another() {
     ));
     let survey: serde_json::Value = serde_json::from_str(raw).unwrap();
     for (i, (view, size, camera)) in wing_cameras().into_iter().enumerate() {
-        let (edges, mut crowns, button) =
-            projected_geometry(&asset, size, &camera, i == 1).unwrap();
+        let WingProjection {
+            near: edges,
+            far,
+            tips: mut crowns,
+            button,
+        } = projected_geometry(&asset, size, &camera, i == 1).unwrap();
+        check_far_sash(&far, view, &survey[view]);
         let points: Vec<[f64; 2]> =
             serde_json::from_value(survey[view]["sash_bead"].clone()).unwrap();
         let normal = (DVec2::from(points[0]) - DVec2::from(*points.last().unwrap()))
@@ -312,11 +350,11 @@ fn window_beads_and_radio_keys_share_the_camera_and_clear_one_another() {
         let mut sum = 0.;
         for p in &points {
             let distance = signed_envelope(&edges, DVec2::from(*p), normal);
-            assert!(distance.abs() < 6., "{view} at {p:?}, gap {distance}");
+            assert!(distance.abs() < 3.2, "{view} at {p:?}, gap {distance}");
             sum += distance * distance;
         }
         let rms = (sum / points.len() as f64).sqrt();
-        assert!(rms < [1.5, 3.1][i], "{view} sash rms {rms}");
+        assert!(rms < [0.8, 1.6][i], "{view} sash rms {rms}");
         assert_eq!(crowns.len(), 5);
         crowns.push(button);
         for (centre, key) in crowns.into_iter().zip([

@@ -3,6 +3,8 @@
 //! between the band and the upper rail. Its width and the slot section
 //! are inferred. The full band travels with its pane.
 
+mod band;
+
 use std::f32::consts::FRAC_PI_2;
 
 use glam::Vec3;
@@ -12,110 +14,13 @@ use crate::canopy::{POST_REBATE, SASH_EDGE, pane_joint, span};
 use crate::drawing::{HATCH_AFT_FRAME_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN, fs_to_y};
 use crate::gondola::canopy_point;
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fixed, mat};
-use crate::stations::{CANOPY_FRAME_INTERIOR, PANEL_BLACK};
+use crate::stations::{CANOPY_FRAME, CANOPY_FRAME_INTERIOR, PANEL_BLACK};
 
 fn stations() -> impl Iterator<Item = f32> {
     span(
         fs_to_y(WINDSCREEN_TOP_FRAME_FS_IN) - POST_REBATE,
         fs_to_y(HATCH_AFT_FRAME_FS_IN) + POST_REBATE,
     )
-}
-
-fn edge(y: f32, side: f32, t: f32, outward: f32) -> Vec3 {
-    let (p, _, inward) = bow_section(y, side * (SASH_EDGE + t * 0.058));
-    p - inward * outward
-}
-
-fn cap(metal: &mut MeshBuilder, paint: &mut MeshBuilder, side: f32) {
-    // The inner return and the rolled outer flange are thinner than
-    // the running clearance where the strip enters the pocket.
-    let rings: Vec<_> = stations()
-        .map(|y| {
-            [
-                (0., -0.002),
-                (0., 0.001),
-                (0.02, 0.0015),
-                (0.50, 0.0015),
-                (0.98, 0.0015),
-                (1., 0.001),
-                (1., -0.002),
-                (0.97, -0.0024),
-                (0.50, -0.0024),
-                (0.02, -0.0024),
-            ]
-            .map(|(t, r)| edge(y, side, t, r))
-            .to_vec()
-        })
-        .collect();
-    paint.loft(&rings, true, Inside::Axis);
-    for t in [0.028, 0.97] {
-        let strip: Vec<_> = stations().map(|y| edge(y, side, t, 0.001)).collect();
-        metal.conduit(&strip, 0.0015, 10);
-    }
-    for i in 0..=10 {
-        let y = fs_to_y(127.4 + 2.57 * i as f32);
-        let p = edge(y, side, 0.14, -0.0023);
-        let n = (edge(y, side, 0.14, -0.0033) - p).normalize_or(Vec3::X);
-        metal.screw(p, n, 0.0026, 30. * y);
-    }
-}
-
-// Squared corners and widely separated words in Z-4972. Short individual
-// strokes follow the compound taper and face outward on either window.
-fn stencil(lettering: &mut MeshBuilder, side: f32) {
-    let stroke = |mesh: &mut MeshBuilder, centre: f32, pair: &[[f32; 2]]| {
-        let &[a, b] = pair else { return };
-        let pos =
-            |[x, z]: [f32; 2]| edge(centre + side * x * 0.011, side, 0.48 - 0.286 * z, 0.0028);
-        let start = pos(a);
-        let end = pos(b);
-        let line = (end - start).normalize_or(Vec3::Z);
-        let normal = (pos([1., 0.]) - pos([-1., 0.]))
-            .cross(pos([0., 1.]) - pos([0., -1.]))
-            .normalize_or(Vec3::X);
-        let extent = (end - start) * 0.5 + line * 0.0021;
-        mesh.label_quad((start + end) * 0.5, extent, normal.cross(line) * 0.0022);
-    };
-    let lines: [(f32, &[[f32; 2]]); 6] = [
-        (-0.132, &[[-1., -1.], [-1., 1.], [1., -1.], [1., 1.]]),
-        (
-            -0.093,
-            &[[-1., -1.], [-1., 1.], [1., 1.], [1., -1.], [-1., -1.]],
-        ),
-        (
-            0.033,
-            &[
-                [1., 1.],
-                [-1., 1.],
-                [-1., 0.],
-                [1., 0.],
-                [1., -1.],
-                [-1., -1.],
-            ],
-        ),
-        (0.072, &[[-1., 1.], [1., 1.]]),
-        (0.111, &[[1., 1.], [-1., 1.], [-1., -1.], [1., -1.]]),
-        (
-            0.150,
-            &[[-1., -1.], [-1., 1.], [1., 1.], [1., 0.], [-1., 0.]],
-        ),
-    ];
-    // The front end of STEP is closer to the post in the port
-    // photograph. Work in station coordinates for each word.
-    let station = |y: f32| {
-        if y < 0. {
-            y * side - 0.004
-        } else {
-            (y - 0.033) * side * 1.12 - 0.022 + 0.028 * side
-        }
-    };
-    for (y, path) in lines {
-        for pair in path.windows(2) {
-            stroke(lettering, station(y), pair);
-        }
-    }
-    stroke(lettering, station(0.072), &[[0., 1.], [0., -1.]]);
-    stroke(lettering, station(0.111), &[[-1., 0.], [0.77, 0.]]);
 }
 
 fn sill_stations() -> impl Iterator<Item = f32> {
@@ -176,10 +81,27 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
         let mut paint = MeshBuilder::new();
         let mut metal = MeshBuilder::new();
         let mut letters = MeshBuilder::new();
-        cap(&mut metal, &mut paint, side);
-        stencil(&mut letters, side);
+        let mut inside = MeshBuilder::new();
+        let mut screws = MeshBuilder::new();
+        band::form(side, &mut paint, &mut metal, &mut inside, &mut screws);
+        band::stencil(&mut letters, side);
         for (suffix, material, mesh) in [
-            ("Cap", mat([0.023, 0.024, 0.020], 0.32, 0.46), paint),
+            ("Cap", CANOPY_FRAME, paint),
+            (
+                "Bedding",
+                mat([0.034, 0.029, 0.023], 0.04, 0.58),
+                band::bedding(side),
+            ),
+            // White on a dark background in both G exposures. The oxide red
+            // is an estimate from the restored F's exterior strip:
+            // <https://www.coloradophotosource.com/wp-content/uploads/2021/07/colorado-photos_8506222.jpg>.
+            (
+                "Field",
+                mat([0.166, 0.032, 0.019], 0.07, 0.48),
+                band::field(side),
+            ),
+            ("Liner", mat([0.444, 0.428, 0.394], 0.24, 0.52), inside),
+            ("Fasteners", mat([0.171, 0.144, 0.107], 0.65, 0.38), screws),
             ("Bead", mat([0.30, 0.29, 0.25], 0.71, 0.31), metal),
             ("Stencil", mat([0.55, 0.51, 0.39], 0., 0.69), letters),
         ] {

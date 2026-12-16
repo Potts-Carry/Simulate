@@ -87,10 +87,10 @@ fn rail(s: GondolaSection) -> Vec2 {
         (130., RAIL_X, CROWN),
         // Interpolate to the rear bow through the taper of the two
         // partly lowered sash beads in the Lockheed wing views.
-        (135., 12.05, 8.95),
-        (140., 11.73, 8.74),
-        (145., 11.38, 8.46),
-        (150., 11.30, 8.36),
+        (135., 12.08, 9.06),
+        (140., 11.71, 8.74),
+        (145., 11.30, 8.35),
+        (150., 11.25, 8.27),
         (AFT, 11.20, 8.20),
     ];
     let span = s.canopy_half_in;

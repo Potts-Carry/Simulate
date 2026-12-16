@@ -179,6 +179,11 @@ fn moving_shoes_stay_above_the_rivets_for_the_entire_rudder_stroke() {
 #[test]
 fn frame_and_fitting_solids_share_each_edge_in_opposite_directions() {
     let assembly = prims();
+    for side in ["Left", "Right"] {
+        for piece in ["Cap", "Liner", "Bedding", "Field", "Bead", "Fasteners"] {
+            check(&assembly, &format!("/P38g/Canopy/Sash{side}/{piece}"));
+        }
+    }
     for part in [
         "InteriorFrames",
         "HatchFrames",
