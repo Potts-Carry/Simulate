@@ -468,7 +468,7 @@ fn the_arm_castings_trim_and_lamp_guards_have_inside_returns() {
 #[test]
 fn dial_shields_and_split_heads_are_closed() {
     let assembly = prims();
-    for piece in ["Shields", "Caps"] {
+    for piece in ["Shields", "Caps", "AirTemperatureHand"] {
         check(
             &assembly,
             &format!("/P38g/CockpitInterior/InstrumentPanel/Spindles/{piece}"),

@@ -1,5 +1,5 @@
-//! Visible spindles over the rotating hands. Dimensions are estimates
-//! from the concentric highlights and shadows in Lockheed Z-4986.
+//! Dial arbors, covers and hands behind the instrument glasses.
+//! Heights are estimated from highlights and shadows in Z-4986.
 
 use std::f32::consts::PI;
 
@@ -10,9 +10,10 @@ use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, mat, part, row_
 
 const OUT: Vec3 = Vec3::NEG_Y;
 
-pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 2] {
+pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 3] {
     let mut shields = MeshBuilder::new();
     let mut screws = MeshBuilder::new();
+    let mut paint = MeshBuilder::new();
     for o in openings {
         let centre = o.at(BEZEL_PROUD_M - FACE_RECESS_M);
         let angle = match o.slot.as_str() {
@@ -23,7 +24,12 @@ pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 2] {
                 continue;
             }
             "engine_coolant_left" | "engine_coolant_right" => {
-                coolant_mask(&mut shields, &mut screws, centre, o.dial_radius());
+                chord(&mut shields, &mut screws, centre, o.dial_radius(), 0.236);
+                continue;
+            }
+            "carburetor_air_temperature" => {
+                chord(&mut shields, &mut screws, centre, o.dial_radius(), 0.194);
+                carburetor(&mut paint, &mut shields, centre, o.dial_radius());
                 continue;
             }
             _ => continue,
@@ -41,6 +47,11 @@ pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 2] {
     };
     [
         piece("Shields", mat([0.013, 0.013, 0.014], 0.25, 0.38), shields),
+        piece(
+            "AirTemperatureHand",
+            mat([0.834, 0.776, 0.58], 0.018, 0.54),
+            paint,
+        ),
         piece("Caps", mat([0.154, 0.15, 0.14], 0.76, 0.285), screws),
     ]
 }
@@ -173,12 +184,11 @@ fn manifold(black: &mut MeshBuilder, metal: &mut MeshBuilder, c: Vec3) {
     );
 }
 
-// The two small windows have a straight folded edge over the arbors.
-// The height follows the lower interruption in the A-23 engraving
-// and the chord visible on the right instrument in Z-4986.
-fn coolant_mask(black: &mut MeshBuilder, edge: &mut MeshBuilder, c: Vec3, r: f32) {
+// The three fan scales have a straight folded edge over the arbors.
+// The chord sits lower on the A-23 than on the upper thermometer.
+fn chord(black: &mut MeshBuilder, edge: &mut MeshBuilder, c: Vec3, r: f32, height: f32) {
     let radius = r - 0.00029;
-    let drop = r * 0.236;
+    let drop = r * height;
     let arc = (drop / radius).acos();
     let lip = |h: f32| {
         (0..=38)
@@ -202,5 +212,46 @@ fn coolant_mask(black: &mut MeshBuilder, edge: &mut MeshBuilder, c: Vec3, r: f32
         Vec3::X,
         &[[-span, 0.], [-span, 0.00041], [span, 0.00041], [span, 0.]],
         8,
+    );
+}
+
+// Only the exposed section in Z-4986 constrains the angle. The single
+// upper thermometer has no independent sender in the aircraft state.
+fn carburetor(white: &mut MeshBuilder, black: &mut MeshBuilder, c: Vec3, r: f32) {
+    let pivot = c - Vec3::Z * (0.48 * r);
+    let (s, t) = 8.7_f32.to_radians().sin_cos();
+    let arm = Vec3::X * s + Vec3::Z * t;
+    let across = Vec3::X * t - Vec3::Z * s;
+    let blade = |h: f32| {
+        [
+            [-0.024, 0.076],
+            [-0.035, 0.89],
+            [-0.021, 1.031],
+            [0., 1.097],
+            [0.021, 1.031],
+            [0.035, 0.89],
+            [0.024, 0.076],
+        ]
+        .map(|[x, z]| pivot + (arm * z + across * x) * r + OUT * h)
+        .to_vec()
+    };
+    let sheet = [blade(0.00123), blade(0.00169)];
+    white.loft(&sheet, false, Inside::Axis);
+    for (ring, normal) in sheet.iter().zip([-OUT, OUT]) {
+        if let Some(m) = row_centroid(Some(ring)) {
+            white.cast_face(ring, m, normal);
+        }
+    }
+    black.revolve(
+        pivot,
+        OUT,
+        &[
+            [0.00005, 0.],
+            [0.00005, 0.00164],
+            [0.00184, 0.00164],
+            [0.00204, 0.00119],
+            [0.00204, 0.],
+        ],
+        18,
     );
 }

@@ -71,6 +71,9 @@ choice made where the sources are silent.
   shaft lies about half a dial radius below the centre. The lower mask
   and hand lengths also use the chord and highlights in Z-4986. The
   face pattern is a proxy and implies no engine limits.
+- The upper thermometer uses the [carburetor thermometer scale](https://cdn.shopify.com/s/files/1/1343/9895/files/6_Temperature_Indicators.pdf#page=25).
+  The 19 ticks span about 92°. The legend is inferred from the refitted
+  gauge. The static hand follows the visible segment in Z-4986.
 - FRONT and REAR use the model's 90 and 60 gal capacities. Separate left
   and right fan scales and the US gallon legend are visible. Endpoints,
   intermediate values and linear spacing are estimates. The right scale

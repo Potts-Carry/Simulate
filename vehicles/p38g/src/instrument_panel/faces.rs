@@ -33,7 +33,6 @@ pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 5] {
         match o.slot.as_str() {
             "dual_indicator_lower" | "ammeter" => fixed_meter(&mut trim, c, r),
             "dual_indicator_right" => twin(&mut trim, c, r),
-            "carburetor_air_temperature" => thermometer(&mut trim.shadow, &mut trim.edge, c, r),
             _ => {}
         }
     }
@@ -171,23 +170,4 @@ fn twin(t: &mut Trim, c: Vec3, r: f32) {
         );
     }
     socket(&mut t.shadow, &mut t.edge, p(0.117, 0.595, 0.), r * 0.052);
-}
-
-fn thermometer(shadow: &mut MeshBuilder, edge: &mut MeshBuilder, c: Vec3, r: f32) {
-    let arc = |radius: f32, depth: f32| {
-        (0..=40)
-            .map(|i| {
-                let a = (i as f32 / 40. - 0.5) * 1.82;
-                let (s, cos) = a.sin_cos();
-                c + ((X * s + Z * cos) * radius - Z * 0.43) * r + OUT * depth
-            })
-            .collect::<Vec<_>>()
-    };
-    let upper = arc(0.777, 0.00096);
-    for edge in upper.windows(2) {
-        if let &[a, b] = edge {
-            shadow.polygon(&[a, b, b - OUT * 0.00096, a - OUT * 0.00096], Z);
-        }
-    }
-    edge.conduit(&upper, 0.00025, 8);
 }

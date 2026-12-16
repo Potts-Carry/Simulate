@@ -161,15 +161,13 @@ fn the_crown_clears_the_gunsight_mount_and_the_board_fits_the_gondola() {
 #[test]
 fn fixed_marks_stay_between_each_unpowered_face_and_its_cover() {
     let parts = instrument_panel_prims();
-    let markings = parts
-        .iter()
-        .find(|p| p.prim_path.ends_with("/CaseMarkings"))
-        .unwrap();
-    let mut points = markings
-        .vertices
-        .iter()
-        .map(|v| Vec3::from(v.position))
-        .collect::<Vec<_>>();
+    let mut points = Vec::new();
+    for piece in ["/CaseMarkings", "/Spindles/AirTemperatureHand"] {
+        let markings = parts.iter().find(|p| p.prim_path.ends_with(piece)).unwrap();
+        assert!(!markings.vertices.is_empty());
+        assert_eq!(markings.rest_to_aircraft, panel_frame());
+        points.extend(markings.vertices.iter().map(|v| Vec3::from(v.position)));
+    }
     for opening in openings()
         .iter()
         .filter(|o| o.instrument == super::EMPTY_INSTRUMENT && o.slot != super::position::SLOT)

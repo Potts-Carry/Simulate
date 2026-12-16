@@ -298,3 +298,46 @@ fn reflected_dials_constrain_the_slope_of_the_quarter_light() {
         assert!(miss < 0.001, "{slot} ray misses the spindle by {miss} m");
     }
 }
+
+// The upper end disappears behind a tube. Sample the visible shank
+// between the tube and the edge of the lower mask.
+#[test]
+fn the_fixed_air_thermometer_hand_tracks_the_exposed_stroke() {
+    let parts = p38g_mesh_prims();
+    let blade = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/Spindles/AirTemperatureHand"))
+        .unwrap();
+    let pixels: Vec<_> = blade
+        .vertices
+        .iter()
+        .map(|v| {
+            let w = blade
+                .rest_to_aircraft
+                .transform_point3(DVec3::from(v.position.map(f64::from)));
+            project(&Z4986_CAMERA, [788, 619], w)
+        })
+        .collect();
+    for (x, y) in [
+        (471.8, 126.2),
+        (472.85, 122.5),
+        (473.4, 120.1),
+        (474.3, 117.65),
+        (475., 115.82),
+    ] {
+        let mut lo = f64::INFINITY;
+        let mut hi = f64::NEG_INFINITY;
+        for &[a, b, c] in blade.indices.as_chunks::<3>().0 {
+            for (i, j) in [(a, b), (b, c), (c, a)] {
+                let (p, q) = (pixels[i as usize], pixels[j as usize]);
+                if (p.y > y) != (q.y > y) {
+                    let px = p.lerp(q, (y - p.y) / (q.y - p.y)).x;
+                    lo = lo.min(px);
+                    hi = hi.max(px);
+                }
+            }
+        }
+        assert!((lo.midpoint(hi) - x).abs() < 0.95, "{y} spans {lo}..{hi}");
+        assert!((0.49..1.5).contains(&(hi - lo)), "{y} spans {lo}..{hi}");
+    }
+}
