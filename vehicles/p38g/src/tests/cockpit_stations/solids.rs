@@ -415,3 +415,14 @@ fn flap_quadrant_folding_crank_and_slotted_liners_are_closed() {
         check(&parts, &format!("/P38g/CockpitInterior/{suffix}"));
     }
 }
+
+#[test]
+fn the_moulded_rim_spokes_and_hub_have_no_open_edges() {
+    let parts = prims();
+    for suffix in ["", "/Boss", "/Spokes"] {
+        check(
+            &parts,
+            &format!("/P38g/CockpitInterior/ControlWheel{suffix}"),
+        );
+    }
+}

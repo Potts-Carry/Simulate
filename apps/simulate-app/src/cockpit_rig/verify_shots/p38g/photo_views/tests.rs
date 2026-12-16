@@ -261,17 +261,31 @@ fn both_wing_views_and_the_aft_column_setting_follow_the_observed_rim() {
             })
             .unwrap();
         let position = |v: [f32; 3]| DVec3::from(v.map(f64::from));
-        let sections: Vec<_> = part
+        let mut sections = Vec::new();
+        let first = part.vertices[0].position;
+        let seam = part
             .vertices
-            .as_chunks::<15>()
-            .0
             .iter()
-            .take_while(|r| r[0].position == r[14].position)
-            .map(|r| {
-                let mid = (position(r[0].position) + position(r[7].position)) * 0.5;
-                project(&cam, size, matrix.transform_point3(mid))
-            })
-            .collect();
+            .enumerate()
+            .skip(1)
+            .find(|(_, v)| v.position == first)
+            .unwrap()
+            .0;
+        assert!(seam >= 12 && seam.is_multiple_of(2));
+        let mut previous: Option<DVec3> = None;
+        for r in part.vertices.chunks_exact(seam + 1) {
+            if r[0].position != r[seam].position {
+                break;
+            }
+            let mid = (position(r[0].position) + position(r[seam / 2].position)) * 0.5;
+            // Endcaps also have closed sections. Don't connect the
+            // two grips across the open top of the rim.
+            if previous.is_some_and(|p| p.distance(mid) > 0.012) {
+                break;
+            }
+            previous = Some(mid);
+            sections.push(project(&cam, size, matrix.transform_point3(mid)));
+        }
         assert!(sections.len() > 90);
         let samples: Vec<[f64; 2]> =
             serde_json::from_value(source[view]["wheel_rim"].clone()).unwrap();
@@ -282,19 +296,43 @@ fn both_wing_views_and_the_aft_column_setting_follow_the_observed_rim() {
             sum += distance * distance;
         }
         let rms = (sum / samples.len() as f64).sqrt();
-        assert!(rms < 1.9, "{view} rim RMS {rms}");
+        assert!(rms < 1.3, "{view} rim RMS {rms}");
         if view != "front" {
             let axle = part.control_joints[1];
-            let cap = matrix.transform_point3(axle.origin - axle.axis * 0.04017);
-            let px = project(&cam, size, cap);
-            let seen = if view == "left" {
-                DVec2::new(232., 304.5)
-            } else {
-                DVec2::new(329., 370.5)
-            };
-            assert!(px.distance(seen) < 3.8, "{view} cap at {px}");
+            let hub = matrix.transform_point3(axle.origin);
+            let aft = -matrix.transform_vector3(axle.axis);
+            let boss = fittings::points(&state, "/ControlWheel/Boss");
+            check_hub_stripe(&cam, size, &boss, hub, aft, view == "left");
         }
     }
+}
+
+fn check_hub_stripe(
+    cam: &AirframeCamera,
+    size: [u32; 2],
+    boss: &[DVec3],
+    hub: DVec3,
+    aft: DVec3,
+    left: bool,
+) {
+    let stripe: Vec<_> = boss
+        .iter()
+        .copied()
+        .filter(|p| (*p - hub).dot(aft) > 0.0392)
+        .map(|p| project(cam, size, p))
+        .collect();
+    assert!(stripe.len() > 20);
+    let (lo, hi) = stripe.iter().fold(
+        (DVec2::splat(f64::INFINITY), DVec2::splat(f64::NEG_INFINITY)),
+        |(lo, hi), &q| (lo.min(q), hi.max(q)),
+    );
+    let seen = if left {
+        DVec2::new(233., 307.)
+    } else {
+        DVec2::new(329., 371.2)
+    };
+    assert!(((lo + hi) * 0.5).distance(seen) < 2.2, "{lo} {hi}");
+    assert!((14.0..19.0).contains(&(hi.x - lo.x)), "{lo} {hi}");
 }
 
 mod fittings;
