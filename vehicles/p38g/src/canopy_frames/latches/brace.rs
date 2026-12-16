@@ -38,6 +38,8 @@ fn sleeve(wrap: &mut MeshBuilder, steel: &mut MeshBuilder, curve: &[Vec3]) {
                 [-0.0006, 0.0041],
                 [0.0031, 0.0041],
                 [0.0035, 0.00345],
+                [0.0035, 0.00155],
+                [-0.002, 0.00155],
             ],
             24,
         );
@@ -65,7 +67,13 @@ pub(super) fn prims(h: &mut Hardware) -> [P38MeshPrim; 2] {
         0.0029,
         20,
     );
-    link.ellipsoid(PIN, Vec3::splat(0.0018), 20, 12);
+    let ball: Vec<_> = (0..=8)
+        .map(|j| {
+            let (s, c) = (std::f32::consts::PI * j as f32 / 8.).sin_cos();
+            [-0.0018 * c, 0.0018 * s.max(0.)]
+        })
+        .collect();
+    link.revolve(PIN, Vec3::Y, &ball, 18);
     // Carry the narrow stem around the pin before the sheath begins.
     if let Some(start) = line.get(..=26) {
         link.conduit(start, 0.00135, 14);

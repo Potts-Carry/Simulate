@@ -3,7 +3,9 @@
 //! against the extrusion and the positions of individual screws are inferred.
 
 mod brace;
+mod crown;
 mod heater;
+mod release;
 
 use glam::Vec3;
 pub(crate) use heater::HEAT;
@@ -33,8 +35,8 @@ pub(super) fn prims(y: f32) -> Vec<P38MeshPrim> {
     for side in [-1., 1.] {
         fasteners(&mut parts, y, side);
         moving.push(handle(&mut parts, side));
-        striker(&mut parts, y, side);
-        crown(&mut parts, y, side);
+        release::build(&mut parts, y, side);
+        crown::arms(&mut parts, y, side);
     }
     heater::build(&mut parts);
     moving.extend(brace::prims(&mut parts));
@@ -43,6 +45,11 @@ pub(super) fn prims(y: f32) -> Vec<P38MeshPrim> {
             "BowHardware",
             mat([0.38, 0.37, 0.33], 0.78, 0.31),
             parts.alloy,
+        ),
+        (
+            "CrownPull",
+            mat([0.41, 0.39, 0.35], 0.78, 0.265),
+            crown::loop_grip(),
         ),
         ("Castings", CANOPY_FRAME_INTERIOR, parts.cast),
         (
@@ -71,6 +78,7 @@ pub(super) fn prims(y: f32) -> Vec<P38MeshPrim> {
             b,
         )
     })
+    .chain([release::tabs()])
     .chain(moving)
     .collect()
 }
@@ -105,7 +113,7 @@ fn fasteners(h: &mut Hardware, y: f32, side: f32) {
 // handle angles in Z-4986. The pivot hardware remains on the bow.
 fn handle(h: &mut Hardware, side: f32) -> P38MeshPrim {
     let (label, token, pin) = if side < 0. {
-        ("Left", "latch_left", Vec3::new(-0.2792, 0.3182, 0.7558))
+        ("Left", "latch_left", Vec3::new(-0.2798, 0.3177, 0.7548))
     } else {
         ("Right", "latch_right", Vec3::new(0.2747, 0.3168, 0.7615))
     };
@@ -129,17 +137,17 @@ fn handle(h: &mut Hardware, side: f32) -> P38MeshPrim {
     );
     let at = |d, y, z| pin - out * d + Vec3::new(0., y, z);
     let guide = [
-        at(0.0052, -0.0003, 0.0038),
-        at(0.0145, -0.0017, 0.0093),
-        at(0.0382, -0.0023, 0.0324),
-        at(0.0514, -0.0017, 0.0529),
-        at(0.0561, -0.0009, 0.0684),
-        at(0.0566, -0.002, 0.075),
-        at(0.066, -0.0022, 0.0758),
+        at(0.0052, -0.0004, 0.0037),
+        at(0.014, -0.0015, 0.0095),
+        at(0.024, -0.002, 0.018),
+        at(0.0392, -0.0021, 0.0338),
+        at(0.050, -0.0020, 0.053),
+        at(0.0534, -0.0017, 0.065),
+        at(0.0535, -0.0019, 0.070),
     ];
     grip(&mut arm, &guide, axis);
-    let end = at(0.066, -0.0022, 0.0758);
-    arm.ellipsoid(end, Vec3::new(0.004, 0.0053, 0.006), 20, 10);
+    let end = at(0.0565, -0.0022, 0.0713);
+    arm.casting(end, out * 0.0085, Vec3::Z * 0.0057, axis * 0.0046, 0.0055);
     let mut part = fixed(
         &format!("/P38g/Canopy/Latch{label}/Handle"),
         P38PartRole::CockpitControl,
@@ -147,7 +155,7 @@ fn handle(h: &mut Hardware, side: f32) -> P38MeshPrim {
         arm,
     );
     part.control_joints
-        .push(turn(token, pin, axis, 2.735 * side, 0.));
+        .push(turn(token, pin, axis, 2.892 * side, 0.));
     part
 }
 
@@ -158,7 +166,24 @@ fn clevis(h: &mut Hardware, pin: Vec3, axis: Vec3, out: Vec3, side: f32) {
     let web = support.cross(axis).normalize_or(Vec3::Z) * 0.0040;
     let back = pin + support * 2.;
     h.alloy
-        .tube(back - axis * 0.010, back + axis * 0.009, 0.0013, 0.0013, 16);
+        .tube(back - axis * 0.010, back + axis * 0.009, 0.0013, 0.0013, 12);
+    let web_centre = pin + Vec3::Y * 0.0125 - out * 0.0035;
+    let slope = (out - Vec3::Z * 0.34).normalize();
+    let cross = (Vec3::Z + out * 0.34).normalize();
+    h.cast.casting(
+        web_centre,
+        slope * 0.018,
+        cross * 0.0081,
+        Vec3::Y * 0.003,
+        0.004,
+    );
+    h.cast.casting(
+        web_centre + slope * 0.014 - cross * 0.0035,
+        slope * 0.003,
+        cross * 0.009,
+        Vec3::Y * 0.004,
+        0.0025,
+    );
     let lug = back + Vec3::Y * 0.015 - out * 0.0015 - Vec3::Z * 0.0025;
     h.cast
         .casting(lug, out * 0.0045, Vec3::Z * 0.005, Vec3::Y * 0.007, 0.003);
@@ -189,102 +214,17 @@ fn grip(mesh: &mut MeshBuilder, guide: &[Vec3], aft: Vec3) {
         let v = (after - before).cross(aft).normalize_or(Vec3::X);
         let w = v.cross(after - before).normalize_or(aft);
         let u = i as f32 / curve.len() as f32;
-        let width = 0.0075 + 0.0018 * (std::f32::consts::TAU * u).cos()
+        let width = 0.00785 + 0.00155 * (std::f32::consts::TAU * u).cos()
             - 0.0035 * u.powi(8)
             - 0.0023 * (1.0 - u).powi(8);
         let ring = (0..16)
             .map(|j| {
                 let (sin, cos) = (std::f32::consts::TAU * j as f32 / 16.).sin_cos();
-                origin + v * (sin * width) + w * (cos * 0.0045)
+                let rolled = |f: f32| f.signum() * f.abs().powf(0.74);
+                origin + v * (rolled(sin) * width) + w * (rolled(cos) * 0.00435)
             })
             .collect();
         rings.push(ring);
     }
     mesh.loft(&rings, true, Inside::Axis);
-}
-
-fn striker(h: &mut Hardware, y: f32, side: f32) {
-    let (p, _, _) = bow_section(y, side * 0.64);
-    let axis = Vec3::new(0.77 * side, 0., -0.638).normalize();
-    let aft = Vec3::NEG_Y;
-    let normal = Vec3::Y.cross(axis) * side;
-    let pin = Vec3::new(side * 0.178, 0.320, 0.863);
-    let anchor = pin - aft * 0.014;
-    h.cast
-        .casting(anchor, axis * 0.036, normal * 0.011, aft * 0.005, 0.006);
-    h.cast.tube(anchor, p + normal * 0.020, 0.013, 0.011, 18);
-    h.alloy.revolve(
-        pin,
-        axis,
-        &[
-            [-0.033, 0.007],
-            [-0.032, 0.014],
-            [-0.029, 0.014],
-            [-0.028, 0.012],
-            [0.026, 0.012],
-            [0.027, 0.0132],
-            [0.029, 0.0132],
-            [0.030, 0.009],
-            [0.029, 0.007],
-        ],
-        36,
-    );
-    h.steel
-        .tube(pin - axis * 0.035, pin + axis * 0.029, 0.0068, 0.0068, 18);
-    for i in 0..12 {
-        let a = pin + axis * (i as f32 - 5.5) * 0.0027;
-        let b = a + normal * 0.019;
-        h.alloy
-            .tube(b - aft * 0.004, b + aft * 0.004, 0.0012, 0.0012, 8);
-    }
-    h.cast.casting(
-        pin + normal * 0.014,
-        axis * 0.017,
-        normal * 0.0048,
-        aft * 0.005,
-        0.003,
-    );
-    for sign in [-1., 1.] {
-        let q = anchor + axis * (sign * 0.032) + aft * 0.004;
-        h.steel.screw(q, aft, 0.0037, sign * 0.9);
-    }
-}
-
-fn crown(h: &mut Hardware, y: f32, side: f32) {
-    let (p, t, n) = bow_section(y, side * 0.342);
-    let anchor = p + n * 0.017 - Vec3::Y * 0.012;
-    let hinge = Vec3::new(side * 0.111, y - 0.021, 0.901);
-    h.cast
-        .casting(anchor, t * 0.029, n * 0.014, Vec3::Y * 0.008, 0.006);
-    let end = Vec3::new(side * 0.062, y - 0.027, 0.897);
-    let arm = (end - hinge) * 0.5;
-    h.alloy.casting(
-        hinge + arm,
-        arm,
-        arm.cross(Vec3::Y).normalize_or(Vec3::Z) * 0.008,
-        Vec3::Y * 0.006,
-        0.005,
-    );
-    h.steel.tube(
-        hinge + Vec3::Y * 0.012,
-        hinge - Vec3::Y * 0.011,
-        0.0105,
-        0.0105,
-        20,
-    );
-    h.alloy
-        .screw(hinge - Vec3::Y * 0.011, Vec3::NEG_Y, 0.007, 0.4);
-    let grip = [
-        end,
-        end - Vec3::Y * 0.011,
-        end - Vec3::new(0.01 * side, 0.021, 0.004),
-        Vec3::new(0., y - 0.048, 0.892),
-    ];
-    h.alloy.conduit(&fair_curve(&grip, 4), 0.005, 12);
-    let line = [
-        anchor,
-        anchor + t * side * 0.022,
-        Vec3::new(side * 0.161, y - 0.023, 0.875),
-    ];
-    h.steel.conduit(&fair_curve(&line, 4), 0.003, 10);
 }

@@ -457,3 +457,5 @@ fn the_curved_title_stays_with_the_lamp_and_clears_the_pedal_in_z4986() {
         "upper edge in Z-4986 at {rim}"
     );
 }
+
+mod canopy;

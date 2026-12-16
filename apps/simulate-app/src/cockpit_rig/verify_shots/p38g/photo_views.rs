@@ -184,7 +184,7 @@ fn front_controls(state: &mut sim_core::AirframeArticulation) {
     state.cockpit.map_light_aim_norm = 1.;
     // The two handles project differently in Z-4986. Fig. 23 of
     // T.O. 01-75F-1 also shows the handles at unequal angles.
-    state.cockpit.hatch_latch_norm = [1., 0.593];
+    state.cockpit.hatch_latch_norm = [1., 0.56];
     state.cockpit.throttle_norm = [0.; 2];
     // The crank projects below the near edge of the wheel in this view.
     state.cockpit.trim_norm = [0., 0.073, 0.];

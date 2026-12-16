@@ -50,6 +50,8 @@ impl Guide {
             }
             h.cast
                 .polygon(&[a, b, b - 2. * depth, a - 2. * depth], -across);
+            h.cast
+                .polygon(&[c, d, d - 2. * depth, c - 2. * depth], across);
             h.cast.casting(
                 mid + edge - self.normal * 0.0047,
                 (TOP - FOOT) * 0.5,
@@ -57,7 +59,7 @@ impl Guide {
                 across * 0.001,
                 0.003,
             );
-            h.cast.tube(a, b, 0.00051, 0.00051, 12);
+            h.cast.tube(a, b, 0.00057, 0.00057, 8);
         }
         // Leave a recessed, dark cavity behind the cutout.
         h.rubber.casting(
@@ -137,10 +139,12 @@ fn slider(h: &mut Hardware, slot: &Guide) {
         HEAT,
         n,
         &[
+            [-0.025, 0.],
             [-0.025, 0.004],
             [-0.022, 0.0064],
             [-0.017, 0.0064],
             [-0.015, 0.010],
+            [-0.015, 0.],
         ],
         24,
     );
@@ -148,6 +152,7 @@ fn slider(h: &mut Hardware, slot: &Guide) {
         HEAT,
         n,
         &[
+            [-0.019, 0.],
             [-0.019, 0.0045],
             [-0.018, 0.010],
             [-0.016, 0.0134],
@@ -183,11 +188,14 @@ fn line(h: &mut Hardware, slot: &Guide) {
         end,
         (neck - end).normalize(),
         &[
+            [-0.003, 0.0034],
             [-0.003, 0.0052],
             [0., 0.006],
             [0.004, 0.006],
             [0.005, 0.0046],
             [0.008, 0.0043],
+            [0.008, 0.0034],
+            [-0.003, 0.0034],
         ],
         18,
     );
