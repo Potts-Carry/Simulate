@@ -1,7 +1,7 @@
 //! Order-independent parser for FAA/ICAO runway closures, declared distances, and wingspan limits.
 
-use crate::models::{BriefingAttentionItem, BriefingHazardCategory, BriefingRunwaySegment};
 use super::ParsedClosureExtent;
+use crate::models::{BriefingAttentionItem, BriefingHazardCategory, BriefingRunwaySegment};
 
 /// Declared operational distances parsed for a single runway end (`None` = undeclared, `Some(0)` = explicit zero).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -85,7 +85,9 @@ pub fn parse_runway_notam_directives(item: &BriefingAttentionItem) -> RunwayNota
 
 /// Legacy compatibility helper returning closure token & extent for map line placement.
 #[must_use]
-pub fn parse_closure_for_map(item: &BriefingAttentionItem) -> Option<(String, ParsedClosureExtent)> {
+pub fn parse_closure_for_map(
+    item: &BriefingAttentionItem,
+) -> Option<(String, ParsedClosureExtent)> {
     let upper = item.encoded_text.to_ascii_uppercase();
     if upper.contains("CLSD TO XNG") || upper.contains("CLSD TO TAXI") {
         return None;
@@ -196,7 +198,10 @@ fn try_parse_declared_metric(
     };
     let val_idx = idx.wrapping_add(1);
     let next_tok = tokens.get(val_idx)?;
-    if matches!(next_tok.as_str(), "NIL" | "NA" | "N/A" | "NONE" | "UNUSABLE") {
+    if matches!(
+        next_tok.as_str(),
+        "NIL" | "NA" | "N/A" | "NONE" | "UNUSABLE"
+    ) {
         apply_declared_metric(dir, target, kind, 0);
         return Some(2);
     }
@@ -254,7 +259,8 @@ fn try_parse_wingspan_limit(
         let cur = tokens.get(scan).map(String::as_str).unwrap_or("");
         let stripped = cur.trim_start_matches(['>', '<']);
         if !stripped.is_empty()
-            && let Some((ft, consumed)) = parse_distance_str_and_unit(stripped, tokens.get(scan.wrapping_add(1)))
+            && let Some((ft, consumed)) =
+                parse_distance_str_and_unit(stripped, tokens.get(scan.wrapping_add(1)))
             && ft > 0
             && ft < 1_000
         {
@@ -366,7 +372,10 @@ fn clean_token(raw: &str) -> String {
 
 fn slice_upper_window(tokens: &[String], start: usize, count: usize) -> String {
     let end = start.saturating_add(count).min(tokens.len());
-    tokens.get(start..end).map(|s| s.join(" ")).unwrap_or_default()
+    tokens
+        .get(start..end)
+        .map(|s| s.join(" "))
+        .unwrap_or_default()
 }
 
 fn normalize_cardinal_side(tok: &str) -> Option<&'static str> {
@@ -403,7 +412,11 @@ fn is_single_end(tok: &str) -> bool {
     if !(1..=3).contains(&len) {
         return false;
     }
-    let digit_len = if tok.as_bytes().last().is_some_and(|b| matches!(b, b'L' | b'R' | b'C')) {
+    let digit_len = if tok
+        .as_bytes()
+        .last()
+        .is_some_and(|b| matches!(b, b'L' | b'R' | b'C'))
+    {
         len.saturating_sub(1)
     } else {
         len

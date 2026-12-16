@@ -121,9 +121,10 @@ fn sans_io_protocol_file_and_c18_prewire_gate() {
     assert_eq!(req.method, HttpMethod::Post);
     assert_eq!(req.path, "v1/fpl/file");
     let body = req.body.unwrap();
-    assert_eq!(body["encodedField10a"], "SG");
-    assert_eq!(body["encodedField10b"], "C");
-    assert!(body["pilotData"].as_str().unwrap().contains("Proto Pilot"));
+    let icao = &body["icaoFlightPlan"];
+    assert_eq!(icao["aircraftEquipment"], "SG");
+    assert_eq!(icao["surveillanceEquipment"], "C");
+    assert!(icao["pilotData"].as_str().unwrap().contains("Proto Pilot"));
 
     let filed = apply_wire_response(
         &draft,
@@ -133,6 +134,8 @@ fn sans_io_protocol_file_and_c18_prewire_gate() {
             beacon_code: Some("4321".to_owned()),
             server_version: Some(1),
             sent_to_atc_at_unix: None,
+            status: None,
+            version_stamp: Some("20261215120000000".to_owned()),
         },
         &policy,
         T0,
@@ -174,6 +177,8 @@ fn sans_io_protocol_fetch_reconciles_external_amendment_and_alerts() {
             beacon_code: Some("4321".to_owned()),
             server_version: Some(1),
             sent_to_atc_at_unix: None,
+            status: None,
+            version_stamp: Some("20261215120000000".to_owned()),
         },
         &policy,
         T0,
@@ -195,11 +200,15 @@ fn sans_io_protocol_fetch_reconciles_external_amendment_and_alerts() {
         &local_edited,
         &fetch_cmd,
         WireResponse::Fetched {
-            remote_plan: Box::new(remote),
+            remote_plan: Some(Box::new(remote)),
+            icao_flight_plan: None,
             status: FilingStatus::Proposed,
             atc_controlled: false,
             beacon_code: Some("4321".to_owned()),
             server_version: 2,
+            version_stamp: Some("20261215120200000".to_owned()),
+            actual_departure_utc_unix: None,
+            sent_to_atc_at_unix: None,
             alerts: vec![FlightPlanAlert {
                 alert_id: "A-1".to_owned(),
                 provider_plan_id: "FS-500".to_owned(),

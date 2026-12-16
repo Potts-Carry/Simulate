@@ -198,14 +198,18 @@ mod tests {
         });
         assert_eq!(wire_req["method"], "POST");
         assert_eq!(wire_req["path"], "v1/fpl/file");
-        assert_eq!(wire_req["body"]["encodedField10a"], "SG");
+        assert_eq!(
+            wire_req["body"]["icaoFlightPlan"]["aircraftEquipment"],
+            "SG"
+        );
 
         let rec_c = CString::new(serde_json::to_string(&draft).unwrap()).unwrap();
         let raw_resp_c = CString::new(
             json!({
-                "providerPlanId": "FS-777",
+                "flightIdentifier": "101_202_303",
                 "beaconCode": "1207",
-                "serverVersion": 1
+                "versionStamp": "20261215120000000",
+                "status": "PROPOSED"
             })
             .to_string(),
         )
@@ -220,7 +224,14 @@ mod tests {
             )
         });
         assert_eq!(filed_json["filing"]["kind"], "filed");
-        assert_eq!(filed_json["filing"]["meta"]["provider_plan_id"], "FS-777");
+        assert_eq!(
+            filed_json["filing"]["meta"]["provider_plan_id"],
+            "101_202_303"
+        );
+        assert_eq!(
+            filed_json["filing"]["meta"]["version_stamp"],
+            "20261215120000000"
+        );
         assert_eq!(filed_json["filing"]["meta"]["beacon_code"], "1207");
     }
 }

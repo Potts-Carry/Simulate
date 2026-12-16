@@ -1,8 +1,6 @@
 //! Order-independent per-runway-end and per-operation adequacy evaluation.
 
-use crate::models::{
-    BriefingAirportInfo, BriefingAttentionItem, BriefingRunwaySegment,
-};
+use crate::models::{BriefingAirportInfo, BriefingAttentionItem, BriefingRunwaySegment};
 use crate::ngb::notam::same_airport;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -57,11 +55,29 @@ pub(super) fn evaluate_airport_adequacy(
         } else {
             None
         };
-        let partial_sum = acc.partials_by_side.values().copied().fold(0i32, i32::saturating_add);
+        let partial_sum = acc
+            .partials_by_side
+            .values()
+            .copied()
+            .fold(0i32, i32::saturating_add);
         let phys_rem = phys_ft.map(|p| p.saturating_sub(partial_sum).max(0));
 
-        let ea = build_end_adequacy(&rwy_label, &seg.end_a, phys_rem, acc.whole_closed, &acc.end_a, req);
-        let eb = build_end_adequacy(&rwy_label, &seg.end_b, phys_rem, acc.whole_closed, &acc.end_b, req);
+        let ea = build_end_adequacy(
+            &rwy_label,
+            &seg.end_a,
+            phys_rem,
+            acc.whole_closed,
+            &acc.end_a,
+            req,
+        );
+        let eb = build_end_adequacy(
+            &rwy_label,
+            &seg.end_b,
+            phys_rem,
+            acc.whole_closed,
+            &acc.end_b,
+            req,
+        );
 
         if is_end_open(&ea) || is_end_open(&eb) {
             open_count = open_count.wrapping_add(1);
@@ -105,12 +121,26 @@ fn accumulate_segment(
         apply_end_flags(&d.closed_ends, seg, &ea_norm, &eb_norm, &mut acc, |e| {
             e.closed = true;
         });
-        apply_end_flags(&d.takeoff_closed_ends, seg, &ea_norm, &eb_norm, &mut acc, |e| {
-            e.takeoff_closed = true;
-        });
-        apply_end_flags(&d.landing_closed_ends, seg, &ea_norm, &eb_norm, &mut acc, |e| {
-            e.landing_closed = true;
-        });
+        apply_end_flags(
+            &d.takeoff_closed_ends,
+            seg,
+            &ea_norm,
+            &eb_norm,
+            &mut acc,
+            |e| {
+                e.takeoff_closed = true;
+            },
+        );
+        apply_end_flags(
+            &d.landing_closed_ends,
+            seg,
+            &ea_norm,
+            &eb_norm,
+            &mut acc,
+            |e| {
+                e.landing_closed = true;
+            },
+        );
         apply_end_flags(
             &d.unparsed_restriction_targets,
             seg,
@@ -237,8 +267,18 @@ fn build_end_adequacy(
     let restriction_unverified = end.unparsed_restriction
         || (end.max_wingspan_ft.is_some() && req.aircraft_wingspan_ft.is_none());
 
-    let meets_to = eval_op(eff_to, req.required_takeoff_ft, wingspan_blocked, restriction_unverified);
-    let meets_ldg = eval_op(eff_ldg, req.required_landing_ft, wingspan_blocked, restriction_unverified);
+    let meets_to = eval_op(
+        eff_to,
+        req.required_takeoff_ft,
+        wingspan_blocked,
+        restriction_unverified,
+    );
+    let meets_ldg = eval_op(
+        eff_ldg,
+        req.required_landing_ft,
+        wingspan_blocked,
+        restriction_unverified,
+    );
 
     RunwayEndAdequacy {
         runway_label: rwy_label.to_owned(),
@@ -330,20 +370,26 @@ fn summarize_airport_adequacy(
     ends_out: Vec<RunwayEndAdequacy>,
     req: RunwayOperationRequirements,
 ) -> BriefingRunwayAdequacy {
-    let eligible_ends: Vec<&RunwayEndAdequacy> = ends_out
-        .iter()
-        .filter(|e| !e.wingspan_blocked)
-        .collect();
-    let longest_takeoff_ft = aggregate_max_distance(eligible_ends.iter().map(|e| e.effective_takeoff_ft));
-    let longest_landing_ft = aggregate_max_distance(eligible_ends.iter().map(|e| e.effective_landing_ft));
+    let eligible_ends: Vec<&RunwayEndAdequacy> =
+        ends_out.iter().filter(|e| !e.wingspan_blocked).collect();
+    let longest_takeoff_ft =
+        aggregate_max_distance(eligible_ends.iter().map(|e| e.effective_takeoff_ft));
+    let longest_landing_ft =
+        aggregate_max_distance(eligible_ends.iter().map(|e| e.effective_landing_ft));
     let longest_open_runway_ft = [longest_takeoff_ft, longest_landing_ft]
         .into_iter()
         .flatten()
         .max()
         .unwrap_or(0);
 
-    let meets_to = aggregate_meets(req.required_takeoff_ft, ends_out.iter().map(|e| e.meets_takeoff));
-    let meets_ldg = aggregate_meets(req.required_landing_ft, ends_out.iter().map(|e| e.meets_landing));
+    let meets_to = aggregate_meets(
+        req.required_takeoff_ft,
+        ends_out.iter().map(|e| e.meets_takeoff),
+    );
+    let meets_ldg = aggregate_meets(
+        req.required_landing_ft,
+        ends_out.iter().map(|e| e.meets_landing),
+    );
     let meets_required = combine_overall_meets(meets_to, meets_ldg);
 
     let closed_list: Vec<String> = closed_labels.into_iter().collect();

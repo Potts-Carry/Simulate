@@ -160,7 +160,9 @@ fn kalaeloa_a0752_26_applies_declared_distances_per_end_and_op_and_updates_open_
         flight_rules: None,
     };
     let items = parse_attention_items(&ngb, &ctx);
-    let Some(adeq) = assess_airport_runway_adequacy("PHJR", &items, &KalaeloaSingleLookup, Some(6_000)) else {
+    let Some(adeq) =
+        assess_airport_runway_adequacy("PHJR", &items, &KalaeloaSingleLookup, Some(6_000))
+    else {
         panic!("missing PHJR adequacy");
     };
 
@@ -190,7 +192,13 @@ fn kalaeloa_a0752_26_applies_declared_distances_per_end_and_op_and_updates_open_
     assert_eq!(end_29.meets_takeoff, Some(false));
     assert_eq!(end_29.meets_landing, Some(false));
 
-    let projected = project_items(&items, &[], &["PHJR".to_owned()], None, &KalaeloaSingleLookup);
+    let projected = project_items(
+        &items,
+        &[],
+        &["PHJR".to_owned()],
+        None,
+        &KalaeloaSingleLookup,
+    );
     let bundle = build_prompt_bundle_with_runways(
         "phjr-test",
         "PHJR",
@@ -215,7 +223,9 @@ fn kalaeloa_a0752_26_applies_declared_distances_per_end_and_op_and_updates_open_
 #[test]
 fn kalaeloa_multi_runway_does_not_treat_11_29_as_second_8000ft_runway() {
     let items = vec![notam_a0752_26()];
-    let Some(adeq) = assess_airport_runway_adequacy("PHJR", &items, &KalaeloaFullLookup, Some(6_000)) else {
+    let Some(adeq) =
+        assess_airport_runway_adequacy("PHJR", &items, &KalaeloaFullLookup, Some(6_000))
+    else {
         panic!("missing PHJR full adequacy");
     };
 
@@ -235,13 +245,18 @@ fn kalaeloa_multi_runway_does_not_treat_11_29_as_second_8000ft_runway() {
     assert_eq!(r11.meets_landing, Some(false));
     assert_eq!(r29.meets_takeoff, Some(false));
     assert_eq!(r29.meets_landing, Some(false));
-    assert_eq!(find_end(&adeq, "04R").and_then(|e| e.meets_takeoff), Some(true));
+    assert_eq!(
+        find_end(&adeq, "04R").and_then(|e| e.meets_takeoff),
+        Some(true)
+    );
 }
 
 #[test]
 fn distinguishes_explicit_zero_from_unknown_and_overlays_wingspan_restrictions() {
     let zero_only = make_rwy_notam("JRF-LDA0", "!JRF 12/001 PHJR RWY 29 LDA 0FT");
-    let Some(unk) = assess_airport_runway_adequacy("PHJR", &[zero_only], &UnknownLengthLookup, Some(3_000)) else {
+    let Some(unk) =
+        assess_airport_runway_adequacy("PHJR", &[zero_only], &UnknownLengthLookup, Some(3_000))
+    else {
         panic!("missing PHJR unknown length");
     };
     let Some(end_29_unk) = find_end(&unk, "29") else {
@@ -334,14 +349,20 @@ fn notam_ordering_does_not_change_runway_adequacy_or_open_max_badge() {
     ];
     let order_b = vec![wingspan, stricter_lda, stricter_partial, a0752];
 
-    let Some(adeq_a) =
-        assess_airport_runway_adequacy_with_requirements("PHJR", &order_a, &KalaeloaSingleLookup, req)
-    else {
+    let Some(adeq_a) = assess_airport_runway_adequacy_with_requirements(
+        "PHJR",
+        &order_a,
+        &KalaeloaSingleLookup,
+        req,
+    ) else {
         panic!("missing order A");
     };
-    let Some(adeq_b) =
-        assess_airport_runway_adequacy_with_requirements("PHJR", &order_b, &KalaeloaSingleLookup, req)
-    else {
+    let Some(adeq_b) = assess_airport_runway_adequacy_with_requirements(
+        "PHJR",
+        &order_b,
+        &KalaeloaSingleLookup,
+        req,
+    ) else {
         panic!("missing order B");
     };
     assert_eq!(adeq_a, adeq_b);
