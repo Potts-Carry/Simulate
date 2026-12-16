@@ -262,22 +262,74 @@ struct FplFilingTests {
         #expect(decoded.waypoints.map(\.ident) == ["KEWR", "N51"])
     }
 
-    @Test("OidcJwtDecoder and OidcAccountIdentityStore extract sub/email and isolate issuers")
+    @Test("OidcJwtDecoder and OidcAccountIdentityStore enforce email_verified, preserve preferred_username for display, and isolate issuers")
     func oidcJwtAndCrossIssuerIsolation() throws {
-        let payloadJson = #"{"sub":"pilot-sub-42","email":"pilot@example.com","iss":"https://auth1.example.test/auth/v1/","exp":1900000000}"#
-        let b64 = Data(payloadJson.utf8)
-            .base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-        let jwt = "eyJhbGciOiJFZERTQSJ9.\(b64).c2ln"
-        let claims = try #require(
-            OidcJwtDecoder.decodeClaims(from: jwt, fallbackIssuer: "https://fallback.test/")
+        func makeJwt(_ json: String) -> String {
+            let b64 = Data(json.utf8)
+                .base64EncodedString()
+                .replacingOccurrences(of: "+", with: "-")
+                .replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: "=", with: "")
+            return "eyJhbGciOiJFZERTQSJ9.\(b64).c2ln"
+        }
+
+        // 1. Verified email + preferred_username -> verified email wins and populates email
+        let verifiedClaims = try #require(
+            OidcJwtDecoder.decodeClaims(
+                from: makeJwt(#"{"sub":"pilot-sub-42","email":"pilot@example.com","email_verified":true,"preferred_username":"cptpilot","iss":"https://auth1.example.test/auth/v1/","exp":1900000000}"#),
+                fallbackIssuer: "https://fallback.test/"
+            )
         )
-        #expect(claims.subject == "pilot-sub-42")
-        #expect(claims.email == "pilot@example.com")
-        #expect(claims.issuer == "https://auth1.example.test/auth/v1/")
-        #expect(claims.expiresAtUnix == 1_900_000_000)
+        #expect(verifiedClaims.subject == "pilot-sub-42")
+        #expect(verifiedClaims.email == "pilot@example.com")
+        #expect(verifiedClaims.emailVerified == true)
+        #expect(verifiedClaims.preferredUsername == "cptpilot")
+        #expect(verifiedClaims.displayLabel == "pilot@example.com")
+        #expect(verifiedClaims.issuer == "https://auth1.example.test/auth/v1/")
+        #expect(verifiedClaims.expiresAtUnix == 1_900_000_000)
+
+        // 2. Email present but unverified (false / omitted / non-bool) -> email nil, display falls back
+        for payload in [
+            #"{"sub":"u1","email":"unverified@example.com","email_verified":false,"preferred_username":"nick"}"#,
+            #"{"sub":"u1","email":"unverified@example.com","preferred_username":"nick"}"#,
+            #"{"sub":"u1","email":"unverified@example.com","email_verified":1,"preferred_username":"nick"}"#,
+        ] {
+            let unverified = try #require(OidcJwtDecoder.decodeClaims(from: makeJwt(payload), fallbackIssuer: "https://fallback.test/"))
+            #expect(unverified.email == nil)
+            #expect(unverified.preferredUsername == "nick")
+            #expect(unverified.displayLabel == "nick")
+        }
+
+        // 3. preferred_username only (no email) -> never masquerades as email
+        let prefOnly = try #require(
+            OidcJwtDecoder.decodeClaims(
+                from: makeJwt(#"{"sub":"u2","preferred_username":"fo-only"}"#),
+                fallbackIssuer: "https://fallback.test/"
+            )
+        )
+        #expect(prefOnly.email == nil)
+        #expect(prefOnly.preferredUsername == "fo-only")
+        #expect(prefOnly.displayLabel == "fo-only")
+
+        // 4. sub only -> display falls back to subject
+        let subOnly = try #require(
+            OidcJwtDecoder.decodeClaims(
+                from: makeJwt(#"{"sub":"sub-only-99"}"#),
+                fallbackIssuer: "https://fallback.test/"
+            )
+        )
+        #expect(subOnly.email == nil)
+        #expect(subOnly.preferredUsername == nil)
+        #expect(subOnly.displayLabel == "sub-only-99")
+
+        // 5. Legacy Keychain JSON (before emailVerified/preferredUsername existed) still decodes
+        let legacyJson = #"{"subject":"old-sub","email":"old@example.com","issuer":"https://legacy.test"}"#
+        let decodedLegacy = try JSONDecoder().decode(OidcIdentityClaims.self, from: Data(legacyJson.utf8))
+        #expect(decodedLegacy.subject == "old-sub")
+        #expect(decodedLegacy.email == "old@example.com")
+        #expect(decodedLegacy.emailVerified == nil)
+        #expect(decodedLegacy.preferredUsername == nil)
+        #expect(decodedLegacy.displayLabel == "old@example.com")
 
         #expect(OidcJwtDecoder.decodeClaims(from: "not-a-jwt", fallbackIssuer: "x") == nil)
 
@@ -296,8 +348,8 @@ struct FplFilingTests {
             clientId: "flightdeck-ipad",
             redirectUri: URL(string: "flightdeck://oauth/callback")!
         )
-        store.save(OidcIdentityClaims(subject: "sub-staging", email: "s@test", issuer: s1.issuer.absoluteString), for: s1)
-        store.save(OidcIdentityClaims(subject: "sub-prod", email: "p@test", issuer: s2.issuer.absoluteString), for: s2)
+        store.save(OidcIdentityClaims(subject: "sub-staging", email: "s@test", emailVerified: true, issuer: s1.issuer.absoluteString), for: s1)
+        store.save(OidcIdentityClaims(subject: "sub-prod", email: "p@test", emailVerified: true, issuer: s2.issuer.absoluteString), for: s2)
         #expect(store.load(for: s1)?.subject == "sub-staging")
         #expect(store.load(for: s2)?.subject == "sub-prod")
         store.clear(for: s1)
@@ -305,7 +357,7 @@ struct FplFilingTests {
         #expect(store.load(for: s2)?.subject == "sub-prod")
     }
 
-    @Test("Strict OIDC filing gate refuses devStubToken & unsigned state")
+    @Test("Strict OIDC filing gate refuses unsigned state")
     @MainActor
     func strictOidcFilingGateBlocksDevTokenAndSignedOutController() async throws {
         let suiteName = "FplFilingTests.strictOidc.\(UUID().uuidString)"
@@ -313,8 +365,7 @@ struct FplFilingTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let settingsStore = BriefingSettingsStore(defaults: defaults, settingsKey: "test.settings", useKeychain: false)
-        settingsStore.saveBearerToken("dev-stub-token-should-not-unlock-filing")
-        #expect(settingsStore.currentAuthState() == .devStubToken(source: "Test Defaults"))
+        #expect(settingsStore.currentAuthState() == .signedOut)
         if case .oidcNotConfigured = settingsStore.filingAuthStatus() {
             // Expected: OIDC issuer not configured -> fail-closed
         } else {
@@ -346,5 +397,89 @@ struct FplFilingTests {
                 Issue.record("Expected authenticationRequired, got \(err)")
             }
         }
+    }
+
+    @Test("Sans-I/O protocol wire bridge enforces H-03, encodes envelopes, and merges external fetches")
+    func sansIoWireProtocolBridgeRoundtrip() throws {
+        let now: Int64 = 1_780_000_000
+        let pilot = PilotProfile(
+            userId: "pilot-wire",
+            contact: PilotContact(fullName: "Wire Pilot", phone: "555-7777", homeBase: "KDOV")
+        )
+        let vehicle = UserVehicle(
+            id: "v-wire",
+            ownerUserId: "pilot-wire",
+            displayName: "C172",
+            isDefault: true,
+            identity: VehicleIdentity(registration: "N172SP"),
+            sar: SurvivalAndAppearance(colorAndMarkings: "WHITE:BLUE")
+        )
+        var draft = try FplBridge.draftFromProfile(
+            planId: "wire-1",
+            userId: "pilot-wire",
+            vehicle: vehicle,
+            pilot: pilot,
+            nowUnix: now
+        )
+        draft.plan.departure = .airportIdentifier("N51")
+        draft.plan.destination = .airportIdentifier("KDOV")
+        draft.plan.departureSchedule = DepartureSchedule(departureUtcUnix: now + 1800, tzOffsetMinutes: 0, tzLabel: "UTC")
+        draft.plan.routeRaw = "DCT"
+        draft.plan.totalEet = DurationHm(totalMinutes: 60)
+        draft.plan.supplementary.fuelEndurance = DurationHm(totalMinutes: 240)
+        draft.plan.supplementary.personsOnBoard = "2"
+
+        let fileCmd = FilingCommand.file(record: draft)
+        do {
+            _ = try FplBridge.prepareWireRequest(command: fileCmd, authGate: .signedOut, nowUnix: now)
+            Issue.record("Expected signed-out prepareWireRequest to throw AuthError")
+        } catch let FplBridgeError.rust(code, _) {
+            #expect(code == "AuthError")
+        }
+
+        let authGate = AuthSessionGate.authenticated(userId: "pilot-wire", expiresAtUnix: now + 3600)
+        let fileReq = try FplBridge.prepareWireRequest(command: fileCmd, authGate: authGate, nowUnix: now)
+        #expect(fileReq.method == .post)
+        #expect(fileReq.path == "v1/fpl/file")
+        let bodyData = try #require(fileReq.bodyData)
+        let fileBody = try #require((try JSONSerialization.jsonObject(with: bodyData)) as? [String: Any])
+        let icao = try #require(fileBody["icaoFlightPlan"] as? [String: Any])
+        #expect(icao["aircraftEquipment"] as? String == "SG")
+        #expect(icao["surveillanceEquipment"] as? String == "C")
+        #expect((icao["pilotData"] as? String)?.contains("Wire Pilot") == true)
+
+        let filedJson = Data(#"{"kind":"filed","flightIdentifier":"FS-888","beaconCode":"4321","versionStamp":"20261215120000000"}"#.utf8)
+        let filed = try FplBridge.applyWireResponse(record: draft, command: fileCmd, responseData: filedJson, nowUnix: now)
+        if case let .filed(meta) = filed.filing {
+            #expect(meta.providerPlanId == "FS-888")
+            #expect(meta.beaconCode == "4321")
+            #expect(meta.versionStamp == "20261215120000000")
+        } else {
+            Issue.record("Expected filed state after applyWireResponse")
+        }
+
+        let fetchCmd = FilingCommand.fetch(record: filed)
+        let fetchReq = try FplBridge.prepareWireRequest(command: fetchCmd, authGate: authGate, nowUnix: now + 60)
+        #expect(fetchReq.method == .get)
+        #expect(fetchReq.path == "v1/fpl/plans/FS-888")
+        #expect(fetchReq.bodyData == nil)
+
+        var localEdited = filed
+        localEdited.plan.supplementary.personsOnBoard = "3"
+        var remotePlan = filed.plan
+        remotePlan.routeRaw = "SBJ V3 MXE"
+        let remotePayload: [String: Any] = [
+            "kind": "fetched",
+            "remotePlan": try JSONSerialization.jsonObject(with: JSONEncoder().encode(remotePlan)),
+            "status": "PROPOSED",
+            "atcControlled": false,
+            "beaconCode": "4321",
+            "serverVersion": 2,
+            "alerts": []
+        ]
+        let remoteData = try JSONSerialization.data(withJSONObject: remotePayload)
+        let synced = try FplBridge.applyWireResponse(record: localEdited, command: fetchCmd, responseData: remoteData, nowUnix: now + 120)
+        #expect(synced.plan.routeRaw == "SBJ V3 MXE")
+        #expect(synced.plan.supplementary.personsOnBoard == "3")
     }
 }

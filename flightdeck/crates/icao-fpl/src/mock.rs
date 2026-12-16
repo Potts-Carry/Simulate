@@ -1,5 +1,6 @@
 //! Deterministic in-memory mock Flight Service backend for CI audit verification (C, D, E, I).
 
+use core::future::{Future, ready};
 use std::collections::BTreeMap;
 
 use crate::alerts::FlightPlanAlert;
@@ -11,7 +12,7 @@ use crate::lifecycle::{
 };
 use crate::plan::{FlightPlanRecord, IcaoFlightPlan, PlanId};
 use crate::policy::{FaaFssPolicy, FilingPolicy};
-use crate::traits::FilingService;
+use crate::traits::{FilingProvider, SyncFilingProvider};
 use crate::vehicle::VehicleId;
 
 /// Deterministic in-memory Flight Service simulator supporting virtual time, external amendments,
@@ -156,7 +157,7 @@ impl MockFilingService {
     }
 }
 
-impl FilingService for MockFilingService {
+impl SyncFilingProvider for MockFilingService {
     fn file_plan(
         &mut self,
         user_id: &UserId,
@@ -262,6 +263,93 @@ impl FilingService for MockFilingService {
             .ok_or_else(|| FplError::NotFound(provider_plan_id.to_owned()))?;
         let ticked = apply_clock_tick(record, now_unix);
         Ok((ticked.plan.clone(), extract_meta(&ticked)?))
+    }
+}
+
+impl FilingProvider for MockFilingService {
+    fn file_plan<'a>(
+        &'a mut self,
+        user_id: &'a UserId,
+        plan: &'a IcaoFlightPlan,
+        now_unix: i64,
+    ) -> impl Future<Output = Result<FiledPlanMeta, FplError>> + 'a {
+        ready(SyncFilingProvider::file_plan(self, user_id, plan, now_unix))
+    }
+
+    fn amend_plan<'a>(
+        &'a mut self,
+        user_id: &'a UserId,
+        provider_plan_id: &'a str,
+        plan: &'a IcaoFlightPlan,
+        now_unix: i64,
+    ) -> impl Future<Output = Result<FiledPlanMeta, FplError>> + 'a {
+        ready(SyncFilingProvider::amend_plan(
+            self,
+            user_id,
+            provider_plan_id,
+            plan,
+            now_unix,
+        ))
+    }
+
+    fn activate_plan<'a>(
+        &'a mut self,
+        user_id: &'a UserId,
+        provider_plan_id: &'a str,
+        departure_utc_unix: i64,
+        now_unix: i64,
+    ) -> impl Future<Output = Result<FiledPlanMeta, FplError>> + 'a {
+        ready(SyncFilingProvider::activate_plan(
+            self,
+            user_id,
+            provider_plan_id,
+            departure_utc_unix,
+            now_unix,
+        ))
+    }
+
+    fn cancel_plan<'a>(
+        &'a mut self,
+        user_id: &'a UserId,
+        provider_plan_id: &'a str,
+        now_unix: i64,
+    ) -> impl Future<Output = Result<FiledPlanMeta, FplError>> + 'a {
+        ready(SyncFilingProvider::cancel_plan(
+            self,
+            user_id,
+            provider_plan_id,
+            now_unix,
+        ))
+    }
+
+    fn close_plan<'a>(
+        &'a mut self,
+        user_id: &'a UserId,
+        provider_plan_id: &'a str,
+        arrival_location: Option<String>,
+        now_unix: i64,
+    ) -> impl Future<Output = Result<FiledPlanMeta, FplError>> + 'a {
+        ready(SyncFilingProvider::close_plan(
+            self,
+            user_id,
+            provider_plan_id,
+            arrival_location,
+            now_unix,
+        ))
+    }
+
+    fn fetch_plan<'a>(
+        &'a self,
+        user_id: &'a UserId,
+        provider_plan_id: &'a str,
+        now_unix: i64,
+    ) -> impl Future<Output = Result<(IcaoFlightPlan, FiledPlanMeta), FplError>> + 'a {
+        ready(SyncFilingProvider::fetch_plan(
+            self,
+            user_id,
+            provider_plan_id,
+            now_unix,
+        ))
     }
 }
 

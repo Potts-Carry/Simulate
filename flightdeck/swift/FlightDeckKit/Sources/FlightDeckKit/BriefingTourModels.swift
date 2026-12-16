@@ -174,15 +174,60 @@ public struct BriefingShortKeyMapping: Codable, Equatable, Sendable {
     }
 }
 
+/// Per-runway-end operational availability and declared/effective distances in feet.
+public struct BriefingRunwayEndAdequacy: Codable, Equatable, Sendable {
+    public let runwayLabel: String
+    public let end: String
+    public let effectiveTakeoffFt: Int?
+    public let effectiveLandingFt: Int?
+    public let toraFt: Int?
+    public let todaFt: Int?
+    public let asdaFt: Int?
+    public let ldaFt: Int?
+    public let maxWingspanFt: Int?
+    public let wingspanBlocked: Bool
+    public let meetsTakeoff: Bool?
+    public let meetsLanding: Bool?
+}
+
 /// Deterministic runway closure & remaining length adequacy check for a key airport.
 public struct BriefingRunwayAdequacy: Codable, Equatable, Sendable {
     public let airport: String
     public let openRunwayCount: Int
     public let closedRunwayCount: Int
     public let longestOpenRunwayFt: Int
+    public let longestTakeoffFt: Int?
+    public let longestLandingFt: Int?
     public let closedRunwayLabels: [String]
+    public let restrictions: [String]
     public let meetsRequiredLength: Bool?
+    public let meetsTakeoffLength: Bool?
+    public let meetsLandingLength: Bool?
+    public let runwayEnds: [BriefingRunwayEndAdequacy]
     public let summary: String
+
+    private enum CodingKeys: String, CodingKey {
+        case airport, openRunwayCount, closedRunwayCount, longestOpenRunwayFt
+        case longestTakeoffFt, longestLandingFt, closedRunwayLabels, restrictions
+        case meetsRequiredLength, meetsTakeoffLength, meetsLandingLength, runwayEnds, summary
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        airport = try c.decode(String.self, forKey: .airport)
+        openRunwayCount = try c.decode(Int.self, forKey: .openRunwayCount)
+        closedRunwayCount = try c.decode(Int.self, forKey: .closedRunwayCount)
+        longestOpenRunwayFt = try c.decode(Int.self, forKey: .longestOpenRunwayFt)
+        longestTakeoffFt = try c.decodeIfPresent(Int.self, forKey: .longestTakeoffFt)
+        longestLandingFt = try c.decodeIfPresent(Int.self, forKey: .longestLandingFt)
+        closedRunwayLabels = try c.decode([String].self, forKey: .closedRunwayLabels)
+        restrictions = try c.decodeIfPresent([String].self, forKey: .restrictions) ?? []
+        meetsRequiredLength = try c.decodeIfPresent(Bool.self, forKey: .meetsRequiredLength)
+        meetsTakeoffLength = try c.decodeIfPresent(Bool.self, forKey: .meetsTakeoffLength)
+        meetsLandingLength = try c.decodeIfPresent(Bool.self, forKey: .meetsLandingLength)
+        runwayEnds = try c.decodeIfPresent([BriefingRunwayEndAdequacy].self, forKey: .runwayEnds) ?? []
+        summary = try c.decode(String.self, forKey: .summary)
+    }
 }
 
 /// Model-agnostic prompt, Draft 2020-12 JSON Schema, Fact Sheet, and 0ms fallback prepared by Rust.

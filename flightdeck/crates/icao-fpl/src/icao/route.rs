@@ -235,17 +235,25 @@ fn validate_mtr_brackets(tokens: &[RouteToken], issues: &mut Vec<ValidationIssue
 }
 
 fn try_parse_speed_level_change(s: &str) -> Result<Option<RouteToken>, ValidationIssue> {
-    let Some((left, right)) = s.rsplit_once('/') else {
+    if !s.contains('/') || parse_deg_min_latlon(s).is_some() {
+        return Ok(None);
+    }
+    let mut best_split: Option<(&str, &str)> = None;
+    for (idx, _) in s.match_indices('/') {
+        let (Some(left), Some(right)) = (s.get(..idx), s.get(idx.saturating_add(1)..)) else {
+            continue;
+        };
+        if looks_like_speed_level_suffix(right) {
+            best_split = Some((left, right));
+            break;
+        }
+    }
+    if best_split.is_none() {
+        return check_incomplete_speed_level(s);
+    }
+    let Some((left, right)) = best_split else {
         return Ok(None);
     };
-    // Distinguish `aabb/ccdd` (8-12 lat/lon with slash) from `<point>/<speed><level>`.
-    if parse_deg_min_latlon(s).is_some() {
-        return Ok(None);
-    }
-    let looks_like_speed_prefix = right.starts_with('N') || right.starts_with('M');
-    if !looks_like_speed_prefix || right.len() < 5 {
-        return Ok(None);
-    }
     let point = RouteToken::parse(left)?;
     let is_point_kind = matches!(
         point,
@@ -260,7 +268,7 @@ fn try_parse_speed_level_change(s: &str) -> Result<Option<RouteToken>, Validatio
             format!("Speed/level change point '{left}' must be a fix identifier or lat/lon."),
         ));
     }
-    let speed_len = if right.starts_with('M') { 4 } else { 5 };
+    let speed_len = speed_prefix_len(right).unwrap_or(5);
     let (Some(speed_str), Some(level_str)) = (right.get(..speed_len), right.get(speed_len..))
     else {
         return Err(ValidationIssue::error(
@@ -287,6 +295,58 @@ fn try_parse_speed_level_change(s: &str) -> Result<Option<RouteToken>, Validatio
         speed,
         level,
     }))
+}
+
+fn speed_prefix_len(right: &str) -> Option<usize> {
+    if right.starts_with('M')
+        && right
+            .get(1..4)
+            .is_some_and(|d| d.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Some(4);
+    }
+    if right.starts_with('N')
+        && right
+            .get(1..5)
+            .is_some_and(|d| d.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Some(5);
+    }
+    if right
+        .get(0..4)
+        .is_some_and(|d| d.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Some(4);
+    }
+    None
+}
+
+fn looks_like_speed_level_suffix(right: &str) -> bool {
+    let Some(slen) = speed_prefix_len(right) else {
+        return false;
+    };
+    let rest = right.get(slen..).unwrap_or("");
+    rest.starts_with(['A', 'F', 'M', 'S', 'V'])
+        || (rest.len() == 3 && rest.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn check_incomplete_speed_level(s: &str) -> Result<Option<RouteToken>, ValidationIssue> {
+    let Some((_left, right)) = s.rsplit_once('/') else {
+        return Ok(None);
+    };
+    if speed_prefix_len(right).is_some()
+        || CruisingLevel::parse(right).is_ok()
+        || (right.starts_with(['N', 'M']) && right.len() >= 2)
+    {
+        return Err(ValidationIssue::error(
+            ValidationField::Route,
+            "incomplete_speed_level_change",
+            format!(
+                "Speed/level change '{s}' must include both speed and level (e.g. MSN/N0150A095)."
+            ),
+        ));
+    }
+    Ok(None)
 }
 
 /// Parses 8–12 character degrees-and-minutes lat/lon `aabb(A)(/)(c)ccdd(B)` (audit A-09).

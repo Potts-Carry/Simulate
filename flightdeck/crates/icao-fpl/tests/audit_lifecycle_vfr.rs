@@ -6,7 +6,7 @@ use icao_fpl::lifecycle::{FilingAction, FilingState, FilingStatus, apply_lifecyc
 use icao_fpl::plan::{DepartureSchedule, FlightPlanRecord, PlanId};
 use icao_fpl::policy::FaaFssPolicy;
 use icao_fpl::store::JsonDirStore;
-use icao_fpl::traits::FlightPlanRepository;
+use icao_fpl::traits::FlightPlanStore;
 use icao_fpl::vehicle::{
     AircraftTypeDesignator, AvionicsEquipment, Field18Defaults, SurvivalAndAppearance, UserVehicle,
     VehicleId, VehicleIdentity, VehiclePerformance, WakeTurbulenceCategory,

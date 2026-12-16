@@ -315,6 +315,40 @@ FlightDeckByteBuffer flightdeck_session_search_nav_points_json(
     uint32_t limit,
     double now_utc_s
 );
+FlightDeckByteBuffer flightdeck_session_search_nav_points_viewport_json(
+    const FlightDeckSession *session,
+    const uint8_t *query_utf8,
+    size_t query_len,
+    bool has_near,
+    double near_lat_deg,
+    double near_lon_deg,
+    bool has_viewport,
+    double min_lat_deg,
+    double min_lon_deg,
+    double max_lat_deg,
+    double max_lon_deg,
+    uint32_t limit,
+    double now_utc_s
+);
+bool flightdeck_session_set_airspace_pmtiles_path(
+    const FlightDeckSession *session,
+    const uint8_t *path_utf8,
+    size_t path_len
+);
+FlightDeckByteBuffer flightdeck_session_airspaces_at_point_json(
+    const FlightDeckSession *session,
+    double lat_deg,
+    double lon_deg
+);
+FlightDeckByteBuffer flightdeck_session_search_airspaces_json(
+    const FlightDeckSession *session,
+    const uint8_t *query_utf8,
+    size_t query_len,
+    bool has_near,
+    double near_lat_deg,
+    double near_lon_deg,
+    uint32_t limit
+);
 typedef struct {
     float adaptive_scale;
     float ownship_icon_scale;
@@ -510,6 +544,54 @@ FlightDeckByteBuffer flightdeck_briefing_airport_badges_json(
     const uint8_t *request_utf8,
     size_t request_len
 );
+FlightDeckByteBuffer flightdeck_briefing_summarize_deterministic_json(
+    const uint8_t *request_utf8,
+    size_t request_len
+);
+bool flightdeck_briefing_same_airport(
+    const uint8_t *lhs_utf8,
+    size_t lhs_len,
+    const uint8_t *rhs_utf8,
+    size_t rhs_len
+);
+FlightDeckByteBuffer flightdeck_briefing_airport_key(
+    const uint8_t *code_utf8,
+    size_t code_len
+);
+bool flightdeck_briefing_same_runway_end(
+    const uint8_t *lhs_utf8,
+    size_t lhs_len,
+    const uint8_t *rhs_utf8,
+    size_t rhs_len
+);
+FlightDeckByteBuffer flightdeck_briefing_parse_runway_closures_json(
+    const uint8_t *items_utf8,
+    size_t items_len
+);
+FlightDeckByteBuffer flightdeck_briefing_runway_closure_line_on_json(
+    const uint8_t *request_utf8,
+    size_t request_len
+);
+FlightDeckByteBuffer flightdeck_briefing_runway_closure_lines_json(
+    const FlightDeckSession *session,
+    const uint8_t *request_utf8,
+    size_t request_len
+);
+FlightDeckByteBuffer flightdeck_briefing_build_panel_summary_json(
+    const uint8_t *request_utf8,
+    size_t request_len
+);
+FlightDeckByteBuffer flightdeck_briefing_item_filter_json(
+    const uint8_t *item_utf8,
+    size_t item_len
+);
+FlightDeckByteBuffer flightdeck_briefing_geometry_polygon_ring_json(
+    const uint8_t *geom_utf8,
+    size_t geom_len,
+    size_t circle_segments
+);
+FlightDeckByteBuffer flightdeck_airac_code_at_unix(int64_t unix_secs);
+FlightDeckByteBuffer flightdeck_chart_56day_cycle_json(int64_t unix_secs);
 
 /* ICAO flight plan filing, user-bound pilot/vehicle store, ViewModels,
  * briefing request payloads, .fpl/.gpx exchange, and Connext FPN/RI.
@@ -531,6 +613,13 @@ FlightDeckByteBuffer flightdeck_fpl_reconcile_external_json(const char *record_j
                                                             int64_t now_unix);
 FlightDeckByteBuffer flightdeck_fpl_parse_alert_json(const char *alert_json,
                                                      int64_t now_unix);
+FlightDeckByteBuffer flightdeck_fpl_prepare_wire_request_json(const char *command_json,
+                                                              const char *auth_gate_json,
+                                                              int64_t now_unix);
+FlightDeckByteBuffer flightdeck_fpl_apply_wire_response_json(const char *record_json,
+                                                             const char *command_json,
+                                                             const char *response_json,
+                                                             int64_t now_unix);
 FlightDeckByteBuffer flightdeck_fpl_pilot_editor_reduce_json(const char *state_json,
                                                              const char *action_json);
 FlightDeckByteBuffer flightdeck_fpl_vehicle_editor_reduce_json(const char *state_json,
@@ -571,6 +660,88 @@ FlightDeckByteBuffer flightdeck_fpl_exchange_export_fpl_xml(const char *waypoint
                                                             const char *created_iso_utc);
 FlightDeckByteBuffer flightdeck_connext_encode_fpn_json(const char *input_json);
 FlightDeckByteBuffer flightdeck_connext_decode_fpn_json(const char *fpn_utf8);
+FlightDeckByteBuffer flightdeck_fpl_parse_comment_metadata_json(const char *raw_utf8);
+
+typedef struct FlightDeckRouteLegMetrics {
+    double distance_meters;
+    double initial_bearing_true_deg;
+} FlightDeckRouteLegMetrics;
+
+FlightDeckRouteLegMetrics flightdeck_route_leg_metrics(
+    double lat1_deg,
+    double lon1_deg,
+    double lat2_deg,
+    double lon2_deg,
+    double radius_meters
+);
+FlightDeckByteBuffer flightdeck_route_gc_samples_json(
+    double from_lat_deg,
+    double from_lon_deg,
+    double to_lat_deg,
+    double to_lon_deg,
+    double radius_meters,
+    double step_nm,
+    size_t min_steps,
+    size_t max_steps
+);
+FlightDeckByteBuffer flightdeck_parse_altitude_constraint_json(const char *raw_utf8);
+FlightDeckByteBuffer flightdeck_parse_altitude_constraint_feet_json(const char *tag_utf8);
+FlightDeckByteBuffer flightdeck_flight_plan_reduce_json(
+    const char *state_json,
+    const char *action_json
+);
+FlightDeckByteBuffer flightdeck_flight_plan_normalize_json(const char *state_json);
+FlightDeckByteBuffer flightdeck_flight_plan_geojson(const char *input_json);
+FlightDeckByteBuffer flightdeck_along_track_samples_json(const char *input_json);
+FlightDeckByteBuffer flightdeck_build_vertical_profile_snapshot_json(const char *input_json);
+
+typedef struct FlightDeckCifpDb FlightDeckCifpDb;
+
+FlightDeckCifpDb *flightdeck_cifp_open_file(const char *path_utf8);
+FlightDeckCifpDb *flightdeck_cifp_open_bytes(const uint8_t *data_ptr, size_t data_len);
+void flightdeck_cifp_free(FlightDeckCifpDb *handle);
+FlightDeckByteBuffer flightdeck_cifp_metadata_json(const FlightDeckCifpDb *handle);
+FlightDeckByteBuffer flightdeck_cifp_lookup_airway_json(
+    const FlightDeckCifpDb *handle,
+    const char *route_ident
+);
+FlightDeckByteBuffer flightdeck_cifp_expand_airway_json(
+    const FlightDeckCifpDb *handle,
+    const char *route_ident,
+    const char *entry_ident,
+    const char *exit_ident,
+    bool include_entry
+);
+FlightDeckByteBuffer flightdeck_cifp_airways_geojson(
+    const FlightDeckCifpDb *handle,
+    double min_lat,
+    double min_lon,
+    double max_lat,
+    double max_lon,
+    bool include_low,
+    bool include_high
+);
+FlightDeckByteBuffer flightdeck_cifp_procedures_json(
+    const FlightDeckCifpDb *handle,
+    const char *airport_code,
+    bool has_kind_filter,
+    uint8_t kind_code
+);
+FlightDeckByteBuffer flightdeck_cifp_transition_legs_json(
+    const FlightDeckCifpDb *handle,
+    size_t first_leg_index,
+    size_t leg_count
+);
+FlightDeckByteBuffer flightdeck_cifp_assemble_procedure_json(
+    const FlightDeckCifpDb *handle,
+    const char *request_json
+);
+FlightDeckByteBuffer flightdeck_cifp_tokenize_route_json(const char *tokens_json);
+FlightDeckByteBuffer flightdeck_cifp_splice_procedure_json(const char *request_json);
+FlightDeckByteBuffer flightdeck_georef_solve_geopdf_vp_json(const char *input_json);
+FlightDeckByteBuffer flightdeck_georef_solve_apd_vectors_json(const char *input_json);
+FlightDeckByteBuffer flightdeck_georef_solve_apd_thresholds_json(const char *input_json);
+FlightDeckByteBuffer flightdeck_georef_solve_apd_graticule_json(const char *input_json);
 
 #ifdef __cplusplus
 }

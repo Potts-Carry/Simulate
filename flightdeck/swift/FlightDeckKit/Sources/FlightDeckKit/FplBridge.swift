@@ -23,6 +23,66 @@ public struct PlanValidationResult: Codable, Sendable, Equatable {
     public var encodedField18: String
 }
 
+public enum WireHttpMethod: String, Decodable, Sendable, Equatable {
+    case get = "GET"
+    case post = "POST"
+}
+
+public struct WireRequest: Sendable, Equatable {
+    public let method: WireHttpMethod
+    public let path: String
+    public let bodyData: Data?
+
+    public init(method: WireHttpMethod, path: String, bodyData: Data?) {
+        self.method = method
+        self.path = path
+        self.bodyData = bodyData
+    }
+}
+
+public enum FilingCommand: Encodable, Sendable {
+    case file(record: FlightPlanRecord)
+    case amend(record: FlightPlanRecord, proposedPlan: IcaoFlightPlan)
+    case activate(record: FlightPlanRecord, departureUtcUnix: Int64)
+    case cancel(record: FlightPlanRecord)
+    case close(record: FlightPlanRecord, arrivalLocation: String?)
+    case fetch(record: FlightPlanRecord)
+
+    private enum CodingKeys: String, CodingKey {
+        case command, record
+        case proposedPlan = "proposed_plan"
+        case departureUtcUnix = "departure_utc_unix"
+        case arrivalLocation = "arrival_location"
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case let .file(record):
+            try c.encode("file", forKey: .command)
+            try c.encode(record, forKey: .record)
+        case let .amend(record, proposedPlan):
+            try c.encode("amend", forKey: .command)
+            try c.encode(record, forKey: .record)
+            try c.encode(proposedPlan, forKey: .proposedPlan)
+        case let .activate(record, departureUtcUnix):
+            try c.encode("activate", forKey: .command)
+            try c.encode(record, forKey: .record)
+            try c.encode(departureUtcUnix, forKey: .departureUtcUnix)
+        case let .cancel(record):
+            try c.encode("cancel", forKey: .command)
+            try c.encode(record, forKey: .record)
+        case let .close(record, arrivalLocation):
+            try c.encode("close", forKey: .command)
+            try c.encode(record, forKey: .record)
+            try c.encode(arrivalLocation, forKey: .arrivalLocation)
+        case let .fetch(record):
+            try c.encode("fetch", forKey: .command)
+            try c.encode(record, forKey: .record)
+        }
+    }
+}
+
 public enum BriefingPayloadRequest: Encodable, Sendable {
     case route(
         plan: IcaoFlightPlan,
@@ -157,6 +217,60 @@ public enum FplBridge {
     public static func parseAlert(json: String, nowUnix: Int64 = Int64(Date().timeIntervalSince1970)) throws -> FlightPlanAlert {
         let data = try readBuffer { json.withCString { flightdeck_fpl_parse_alert_json($0, nowUnix) } }
         return try decodeJSON(FlightPlanAlert.self, from: data)
+    }
+
+    // MARK: - Sans-I/O Wire Protocol
+
+    public static func prepareWireRequest(
+        command: FilingCommand,
+        authGate: AuthSessionGate,
+        nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
+    ) throws -> WireRequest {
+        let cmdJson = try encodeString(command)
+        let gateJson = try encodeString(authGate)
+        let data = try readBuffer {
+            cmdJson.withCString { cp in
+                gateJson.withCString { gp in
+                    flightdeck_fpl_prepare_wire_request_json(cp, gp, nowUnix)
+                }
+            }
+        }
+        guard let root = (try JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let methodRaw = root["method"] as? String,
+              let method = WireHttpMethod(rawValue: methodRaw),
+              let path = root["path"] as? String else {
+            throw FplBridgeError.decoding("Invalid WireRequest JSON returned from Rust.")
+        }
+        let bodyData: Data?
+        if let bodyObj = root["body"], !(bodyObj is NSNull) {
+            bodyData = try JSONSerialization.data(withJSONObject: bodyObj)
+        } else {
+            bodyData = nil
+        }
+        return WireRequest(method: method, path: path, bodyData: bodyData)
+    }
+
+    public static func applyWireResponse(
+        record: FlightPlanRecord,
+        command: FilingCommand,
+        responseData: Data,
+        nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
+    ) throws -> FlightPlanRecord {
+        let recJson = try encodeString(record)
+        let cmdJson = try encodeString(command)
+        guard let resJson = String(data: responseData, encoding: .utf8) else {
+            throw FplBridgeError.encoding("Relay response was not valid UTF-8.")
+        }
+        let data = try readBuffer {
+            recJson.withCString { rp in
+                cmdJson.withCString { cp in
+                    resJson.withCString { respP in
+                        flightdeck_fpl_apply_wire_response_json(rp, cp, respP, nowUnix)
+                    }
+                }
+            }
+        }
+        return try decodeJSON(FlightPlanRecord.self, from: data)
     }
 
     // MARK: - Headless ViewModels
@@ -442,6 +556,18 @@ public enum FplBridge {
     public static func connextDecodeFpn(_ fpnString: String) throws -> DecodedConnextFpnResult {
         let data = try readBuffer { fpnString.withCString { flightdeck_connext_decode_fpn_json($0) } }
         return try decodeJSON(DecodedConnextFpnResult.self, from: data)
+    }
+
+    public struct ExchangeCommentMetadataDto: Decodable, Equatable, Sendable {
+        public let cleanName: String
+        public let altitudeRaw: String?
+        public let turnType: String?
+        public let turnDirection: String?
+    }
+
+    public static func parseCommentMetadata(_ rawComment: String) throws -> ExchangeCommentMetadataDto {
+        let data = try readBuffer { rawComment.withCString { flightdeck_fpl_parse_comment_metadata_json($0) } }
+        return try decodeJSON(ExchangeCommentMetadataDto.self, from: data)
     }
 
     // MARK: - Private C-ABI Buffer Helpers

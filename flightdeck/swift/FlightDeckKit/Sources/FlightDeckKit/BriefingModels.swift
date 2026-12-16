@@ -1,6 +1,5 @@
 import FlightDeckAuth
 import Foundation
-import Security
 
 /// Connection and protocol defaults for the `sokoly-cloud` `leidos-relay` service.
 public struct BriefingRelaySettings: Codable, Equatable, Sendable {
@@ -45,10 +44,9 @@ public struct BriefingRelaySettings: Codable, Equatable, Sendable {
     }
 }
 
-/// Current client-to-Sokoly-Cloud authentication state (Step-1 Dev Stub -> Step-2 Passkey / Sign in with Apple).
+/// Current client-to-Sokoly-Cloud authentication state (OIDC Passkey vs aerocred device credential).
 public enum BriefingAuthState: Equatable, Sendable {
     case signedOut
-    case devStubToken(source: String)
     case cloudSession(provider: String, subject: String)
     /// An aerocred credential bound to this device's Secure Enclave key.
     case deviceCredential(expiresAt: Date?)
@@ -57,8 +55,6 @@ public enum BriefingAuthState: Equatable, Sendable {
         switch self {
         case .signedOut:
             return "Signed Out"
-        case let .devStubToken(source):
-            return "Dev Stub Token (\(source))"
         case let .cloudSession(provider, subject):
             return "\(provider) · \(subject)"
         case let .deviceCredential(expiresAt):
@@ -72,14 +68,15 @@ public enum BriefingAuthState: Equatable, Sendable {
     public var isAuthenticated: Bool {
         switch self {
         case .signedOut: false
-        case .devStubToken, .cloudSession, .deviceCredential: true
+        case .cloudSession, .deviceCredential: true
         }
     }
 }
 
-/// Strict OIDC authentication status required for ICAO flight plan filing (fail-closed; never uses aerocred or stub tokens).
+/// Strict OIDC authentication status required for ICAO flight plan filing (fail-closed; never uses aerocred).
 public enum FilingAuthStatus: Equatable, Sendable {
     case authenticated(userId: String, displayName: String, provider: String, expiresAtUnix: Int64?)
+    case emailUnverified(userId: String, displayName: String, provider: String, reason: String)
     case signInRequired(reason: String)
     case oidcNotConfigured(reason: String)
 
@@ -89,26 +86,21 @@ public enum FilingAuthStatus: Equatable, Sendable {
     }
 }
 
-/// Token provider boundary so Step-2 Passkey / Sign in with Apple session tokens drop in without altering callers.
+/// Authentication boundary so Passkey / OIDC sessions and aerocred credentials drop in cleanly.
 public protocol BriefingAuthProvider: Sendable {
     func currentAuthState() -> BriefingAuthState
-    func resolveAuthorizationToken() -> String
-    /// How to authenticate requests to the relay in `settings`: the device's aerocred
-    /// credential when one is installed, otherwise a stub token if configured
-    /// (transitional; only old stub relays accept it).
+    /// How to authenticate requests to the relay in `settings`: OIDC when signed in,
+    /// otherwise the device's aerocred credential.
     func makeAuthorizer(for settings: BriefingRelaySettings) throws -> any RelayAuthorizationProvider
 }
 
-/// Persistent store for relay settings (`UserDefaults`) and `STUB_BEARER_TOKEN` (`Keychain` + optional `Info.plist` dev config).
+/// Persistent store for relay settings (`UserDefaults`) and OIDC/aerocred selection.
 public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Sendable {
     private let defaults: UserDefaults
     private let settingsKey: String
-    private let fallbackTokenKey: String
     private let useKeychain: Bool
     private let bundle: Bundle?
     private let identityStore: OidcAccountIdentityStore
-    private let keychainService = "com.sokolysystems.sokolyefb.briefing-relay"
-    private let keychainAccount = "stub-bearer-token"
 
     public init(
         defaults: UserDefaults = .standard,
@@ -118,7 +110,6 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
     ) {
         self.defaults = defaults
         self.settingsKey = settingsKey
-        self.fallbackTokenKey = "\(settingsKey).token"
         self.useKeychain = useKeychain
         self.bundle = bundle ?? (useKeychain ? .main : nil)
         self.identityStore = OidcAccountIdentityStore(
@@ -146,25 +137,6 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
         defaults.set(data, forKey: settingsKey)
     }
 
-    public func loadUserOverrideToken() -> String {
-        if useKeychain, let token = readKeychainToken(), !token.isEmpty {
-            return token
-        }
-        return defaults.string(forKey: fallbackTokenKey) ?? ""
-    }
-
-    public func hasBundledDevToken() -> Bool {
-        Self.nonEmptyPlistString("SokolyBriefingStubToken", in: bundle) != nil
-    }
-
-    public func loadBearerToken() -> String {
-        let userToken = loadUserOverrideToken().trimmingCharacters(in: .whitespacesAndNewlines)
-        if !userToken.isEmpty {
-            return userToken
-        }
-        return Self.nonEmptyPlistString("SokolyBriefingStubToken", in: bundle) ?? ""
-    }
-
     public func cachedOidcIdentity() -> OidcIdentityClaims? {
         guard let settings = oidcSettings() else { return nil }
         return identityStore.load(for: settings)
@@ -174,18 +146,11 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
         // Same order as `makeAuthorizer`: a passkey sign-in wins over everything else.
         if let session = oidcSession, session.isSignedIn, let settings = oidcSettings() {
             let claims = identityStore.load(for: settings)
-            let subject = claims?.email ?? claims?.subject ?? (settings.issuer.host ?? settings.issuer.absoluteString)
+            let subject = claims?.displayLabel ?? (settings.issuer.host ?? settings.issuer.absoluteString)
             return .cloudSession(provider: "Passkey", subject: subject)
         }
         if useKeychain, let info = DeviceCredentialManager().status() {
             return .deviceCredential(expiresAt: info.expiresAt)
-        }
-        let userToken = loadUserOverrideToken().trimmingCharacters(in: .whitespacesAndNewlines)
-        if !userToken.isEmpty {
-            return .devStubToken(source: useKeychain ? "Keychain" : "Test Defaults")
-        }
-        if Self.nonEmptyPlistString("SokolyBriefingStubToken", in: bundle) != nil {
-            return .devStubToken(source: "Local Dev Build Config")
         }
         return .signedOut
     }
@@ -205,7 +170,15 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
         let issuerHost = settings.issuer.host ?? settings.issuer.absoluteString
         if let claims = identityStore.load(for: settings) {
             let userId = "oidc:\(issuerHost):\(claims.subject)"
-            let displayName = claims.email ?? claims.subject
+            let displayName = claims.displayLabel
+            guard claims.email != nil else {
+                return .emailUnverified(
+                    userId: userId,
+                    displayName: displayName,
+                    provider: "OIDC",
+                    reason: "Verify your email address in your account settings before filing flight plans."
+                )
+            }
             return .authenticated(
                 userId: userId,
                 displayName: displayName,
@@ -226,7 +199,7 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
         switch filingAuthStatus() {
         case let .authenticated(userId, _, _, expiresAtUnix):
             return .authenticated(userId: userId, expiresAtUnix: expiresAtUnix)
-        case .signInRequired, .oidcNotConfigured:
+        case .emailUnverified, .signInRequired, .oidcNotConfigured:
             return .signedOut
         }
     }
@@ -267,16 +240,17 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
         )
     }
 
-    public func resolveAuthorizationToken() -> String {
-        loadBearerToken()
-    }
-
     /// OIDC sign-in settings from the app bundle (`FlightDeckOidcIssuer`, `FlightDeckOidcClientId`),
     /// nil when the build has no identity service configured.
     public func oidcSettings() -> OidcSettings? {
         guard let issuer = Self.nonEmptyPlistString("FlightDeckOidcIssuer", in: bundle).flatMap(URL.init(string:)),
               let clientId = Self.nonEmptyPlistString("FlightDeckOidcClientId", in: bundle) else { return nil }
-        return OidcSettings(issuer: issuer, clientId: clientId, redirectUri: URL(string: "flightdeck://oauth/callback")!)
+        return OidcSettings(
+            issuer: issuer,
+            clientId: clientId,
+            redirectUri: URL(string: "flightdeck://oauth/callback")!,
+            scopes: ["openid", "email"]
+        )
     }
 
     /// Whether per-device aerocred credentials may be used (`FLIGHTDECK_DEVICE_CREDENTIALS`).
@@ -300,34 +274,45 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
     }
 
     public func makeAuthorizer(for settings: BriefingRelaySettings) throws -> any RelayAuthorizationProvider {
+        try makeAuthorizer(
+            for: settings,
+            challengePath: AerocredRelayAuthorizer.defaultChallengePath,
+            expectedPurpose: nil
+        )
+    }
+
+    /// Authorizer targeting `sokoly-cloud` `nms-relay` (`/v1/nms/auth/challenge`, purpose `nms-notams`).
+    ///
+    /// A challenge nonce issued by `leidos-relay` (`/v1/auth/challenge`) is rejected by `nms-relay`
+    /// with 401 (and vice versa), so NMS requests must never share a Leidos authorizer.
+    public func makeNmsAuthorizer(for settings: BriefingRelaySettings) throws -> any RelayAuthorizationProvider {
+        try makeAuthorizer(
+            for: settings,
+            challengePath: AerocredRelayAuthorizer.nmsChallengePath,
+            expectedPurpose: AerocredRelayAuthorizer.nmsPurpose
+        )
+    }
+
+    private func makeAuthorizer(
+        for settings: BriefingRelaySettings,
+        challengePath: String,
+        expectedPurpose: String?
+    ) throws -> any RelayAuthorizationProvider {
         // Signed in with the identity service: OIDC (design-auth-rauthy §6). Otherwise the
         // aerocred device credential, which stays until every device has moved over.
         if let session = oidcSession, session.isSignedIn {
             return OidcRelayAuthorizer(session: session)
         }
         guard deviceCredentialsEnabled else { throw BriefingClientError.signInRequired }
-        let stub = loadBearerToken().trimmingCharacters(in: .whitespacesAndNewlines)
-        let hasCredential = useKeychain && CredentialStore().load() != nil
-        if !hasCredential, !stub.isEmpty {
-            return StaticBearerAuthorizer(token: stub)
-        }
         guard let url = settings.normalizedBaseURL else {
             throw BriefingClientError.invalidRelayURL(settings.baseURLString)
         }
-        return try AerocredRelayAuthorizer(serverURL: url, signer: DeviceSigningKey.loadOrCreate())
-    }
-
-    public func saveBearerToken(_ rawToken: String) {
-        let trimmed = rawToken.trimmingCharacters(in: .whitespacesAndNewlines)
-        if useKeychain {
-            writeKeychainToken(trimmed)
-        } else {
-            if trimmed.isEmpty {
-                defaults.removeObject(forKey: fallbackTokenKey)
-            } else {
-                defaults.set(trimmed, forKey: fallbackTokenKey)
-            }
-        }
+        return try AerocredRelayAuthorizer(
+            serverURL: url,
+            challengePath: challengePath,
+            expectedPurpose: expectedPurpose,
+            signer: DeviceSigningKey.loadOrCreate()
+        )
     }
 
     private static func nonEmptyPlistString(_ key: String, in bundle: Bundle?) -> String? {
@@ -339,40 +324,6 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
             return nil
         }
         return trimmed
-    }
-
-    private func readKeychainToken() -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: keychainService,
-            kSecAttrAccount as String: keychainAccount,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess,
-              let data = result as? Data,
-              let token = String(data: data, encoding: .utf8) else {
-            return nil
-        }
-        return token
-    }
-
-    private func writeKeychainToken(_ token: String) {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: keychainService,
-            kSecAttrAccount as String: keychainAccount,
-        ]
-        SecItemDelete(query as CFDictionary)
-        guard !token.isEmpty, let data = token.data(using: .utf8) else {
-            return
-        }
-        var add = query
-        add[kSecValueData as String] = data
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(add as CFDictionary, nil)
     }
 }
 
@@ -522,18 +473,7 @@ public enum BriefingItemFilter: String, Codable, CaseIterable, Identifiable, Sen
     public var id: String { rawValue }
 
     public static func of(_ item: BriefingAttentionItem) -> BriefingItemFilter {
-        switch item.category {
-        case .closedUnsafeNotam: return .closed
-        case .tfr: return .tfr
-        case .weatherAdvisory, .metar, .taf, .pirep: return .weather
-        case .notam, .unclassified:
-            if item.notamKeyword == "OBST" { return .obstacles }
-            if item.notamKeyword == "AIRSPACE" || item.sections.contains("uoa")
-                || item.geometry?.closedPolygonRingLonLat() != nil {
-                return .areas
-            }
-            return .airport
-        }
+        BriefingRustBridge.itemFilter(of: item)
     }
 }
 
@@ -573,36 +513,7 @@ public enum BriefingGeometry: Codable, Equatable, Sendable {
 
     /// Expands circle or returns polygon ring as `[[lon, lat], ...]` closed GeoJSON coordinates.
     public func closedPolygonRingLonLat(segments: Int = 36) -> [[Double]]? {
-        switch self {
-        case .point:
-            return nil
-        case let .polygon(ring):
-            guard ring.count >= 3 else { return nil }
-            var out = ring
-            if let first = ring.first, let last = ring.last, first != last {
-                out.append(first)
-            }
-            return out
-        case let .circle(latDeg, lonDeg, radiusNm):
-            let clampedSteps = max(segments, 12)
-            let earthRadiusNm = 3440.065
-            let angDist = max(radiusNm, 0.25) / earthRadiusNm
-            let lat1 = latDeg * .pi / 180.0
-            let lon1 = lonDeg * .pi / 180.0
-            var ring: [[Double]] = []
-            ring.reserveCapacity(clampedSteps + 1)
-            for idx in 0...clampedSteps {
-                let brg = 2.0 * .pi * Double(idx % clampedSteps) / Double(clampedSteps)
-                let sinLat2 = sin(lat1) * cos(angDist) + cos(lat1) * sin(angDist) * cos(brg)
-                let lat2 = asin(min(max(sinLat2, -1.0), 1.0))
-                let lon2 = lon1 + atan2(
-                    sin(brg) * sin(angDist) * cos(lat1),
-                    cos(angDist) - sin(lat1) * sin(lat2)
-                )
-                ring.append([lon2 * 180.0 / .pi, lat2 * 180.0 / .pi])
-            }
-            return ring
-        }
+        BriefingRustBridge.closedPolygonRingLonLat(self, circleSegments: segments)
     }
 }
 
@@ -750,31 +661,6 @@ public struct BriefingAttentionItem: Codable, Equatable, Identifiable, Sendable 
         self.effective = effective
     }
 
-    /// The same item with `uoa` data merged in: geometry, altitude, passing and effective time
-    /// come from the `uoa` entry; id, text, keyword and severity stay with the NOTAM.
-    func mergingUoa(_ uoa: BriefingAttentionItem) -> BriefingAttentionItem {
-        BriefingAttentionItem(
-            id: id,
-            category: category,
-            severity: min(severity, uoa.severity),
-            code: code,
-            title: title,
-            summary: summary,
-            encodedText: encodedText,
-            plainText: plainText,
-            flightCategory: flightCategory,
-            latitudeDeg: uoa.latitudeDeg ?? latitudeDeg,
-            longitudeDeg: uoa.longitudeDeg ?? longitudeDeg,
-            geometry: uoa.geometry ?? geometry,
-            altitudeLabel: uoa.altitudeLabel ?? altitudeLabel,
-            notamKeyword: notamKeyword,
-            sections: sections.contains("uoa") ? sections : sections + ["uoa"],
-            altitude: uoa.altitude ?? altitude,
-            passing: uoa.passing ?? passing,
-            effective: effective ?? uoa.effective
-        )
-    }
-
     public var hasLocation: Bool {
         latitudeDeg != nil && longitudeDeg != nil
     }
@@ -837,8 +723,8 @@ public protocol BriefingSummaryProvider: Sendable {
     ) -> BriefingDigest
 }
 
-/// Fast, deterministic on-device summarizer that also prepares `aiPromptContext` for Foundation Models.
-public struct RuleBasedBriefingSummarizer: BriefingSummaryProvider {
+/// Deterministic briefing summary provider backed directly by Rust `flightdeck-briefing`.
+public struct RustBriefingSummarizer: BriefingSummaryProvider {
     public init() {}
 
     public func summarize(
@@ -846,74 +732,10 @@ public struct RuleBasedBriefingSummarizer: BriefingSummaryProvider {
         tailNumber: String,
         items: [BriefingAttentionItem]
     ) -> BriefingDigest {
-        let tfrCount = items.filter { $0.category == .tfr }.count
-        let closedCount = items.filter { $0.category == .closedUnsafeNotam }.count
-        let wxCount = items.filter {
-            $0.category == .weatherAdvisory || $0.category == .pirep
-        }.count
-        let notamCount = items.filter { $0.category == .notam && $0.severity != .info }.count
-
-        var stationCats: [String: String] = [:]
-        for item in items where item.category == .metar {
-            if let cat = item.flightCategory, !cat.isEmpty, !item.code.isEmpty {
-                stationCats[item.code] = cat
-            }
-        }
-
-        let sortedAlerts = items
-            .filter { $0.category != .metar && $0.category != .taf }
-            .sorted { lhs, rhs in
-                if lhs.severity != rhs.severity {
-                    return lhs.severity < rhs.severity
-                }
-                return lhs.title < rhs.title
-            }
-        let topSummaries = Array(sortedAlerts.prefix(5).map { "\($0.title): \($0.summary)" })
-
-        var headlineParts: [String] = []
-        if tfrCount > 0 { headlineParts.append("\(tfrCount) TFR") }
-        if closedCount > 0 { headlineParts.append("\(closedCount) Closed/Unsafe") }
-        if wxCount > 0 { headlineParts.append("\(wxCount) WX Adv") }
-        if notamCount > 0 { headlineParts.append("\(notamCount) NOTAM") }
-        if !stationCats.isEmpty {
-            let catText = stationCats.keys.sorted().prefix(3).compactMap { key in
-                stationCats[key].map { "\(key) \($0)" }
-            }.joined(separator: ", ")
-            if !catText.isEmpty {
-                headlineParts.append(catText)
-            }
-        }
-
-        let headline = headlineParts.isEmpty
-            ? "Briefing ready for \(kind.displayTitle)"
-            : headlineParts.joined(separator: " · ")
-
-        let metarPhrase: String = {
-            guard !stationCats.isEmpty else { return "" }
-            let pairs = stationCats.keys.sorted().prefix(3).compactMap { key in
-                stationCats[key].map { "\(key) is \($0)" }
-            }
-            return pairs.isEmpty ? "" : pairs.joined(separator: ", ") + ". "
-        }()
-
-        let spokenSummary =
-            "Briefing for \(kind.displayTitle), aircraft \(tailNumber). "
-            + metarPhrase
-            + "\(tfrCount) TFRs, \(closedCount) closed or unsafe NOTAMs, "
-            + "\(wxCount) weather advisories, and \(notamCount) general NOTAMs."
-
-        let contextLines = ([spokenSummary] + topSummaries).joined(separator: "\n- ")
-
-        return BriefingDigest(
-            headline: headline,
-            spokenSummary: spokenSummary,
-            tfrCount: tfrCount,
-            closedUnsafeNotamCount: closedCount,
-            weatherHazardCount: wxCount,
-            notamCount: notamCount,
-            stationCategories: stationCats,
-            topAttentionSummaries: topSummaries,
-            aiPromptContext: contextLines
+        BriefingRustBridge.summarizeDeterministic(
+            title: kind.displayTitle,
+            tailNumber: tailNumber,
+            items: items
         )
     }
 }

@@ -51,6 +51,162 @@ public struct SurveyedRunwaySegment: Equatable, Sendable {
     }
 }
 
+/// Grouping bucket for displaying ATC & airport communication frequencies.
+public enum CommFrequencyBucket: String, CaseIterable, Identifiable, Sendable {
+    case weather = "Weather"
+    case tower = "Clearance / Ground / Tower"
+    case ctaf = "CTAF / UNICOM"
+    case approach = "Approach / Departure"
+    case enroute = "Enroute / FSS / Emergency"
+
+    public var id: String { rawValue }
+}
+
+/// Published FAA NASR VHF/UHF communication frequency entry for airports and airspaces.
+public struct CommFrequencyItem: Identifiable, Hashable, Codable, Sendable {
+    public let role: String
+    public let label: String
+    public let freqMhz: String
+    public let freqKhz: Int
+    public let callsign: String
+    public let sector: String
+    public let hours: String
+    public let remark: String
+
+    public var id: String { "\(role)|\(freqKhz)|\(callsign)|\(sector)" }
+
+    enum CodingKeys: String, CodingKey {
+        case role
+        case label
+        case freqMhz = "freq_mhz"
+        case freqKhz = "freq_khz"
+        case callsign
+        case sector
+        case hours
+        case remark
+    }
+
+    public init(
+        role: String,
+        label: String,
+        freqMhz: String,
+        freqKhz: Int,
+        callsign: String = "",
+        sector: String = "",
+        hours: String = "",
+        remark: String = ""
+    ) {
+        self.role = role
+        self.label = label
+        self.freqMhz = freqMhz
+        self.freqKhz = freqKhz
+        self.callsign = callsign
+        self.sector = sector
+        self.hours = hours
+        self.remark = remark
+    }
+
+    public var bucket: CommFrequencyBucket {
+        switch role.uppercased() {
+        case "ATIS", "AWOS", "ASOS": .weather
+        case "CLNC", "CD", "GND", "TWR": .tower
+        case "CTAF", "UNICOM", "MULTICOM": .ctaf
+        case "APCH", "DEP": .approach
+        default: .enroute
+        }
+    }
+}
+
+/// Airspace volume hit returned by offline `airspace.pmtiles` point inspection or catalog search.
+public struct InspectedAirspace: Identifiable, Hashable, Codable, Sendable {
+    public let airspaceKey: String
+    public let ident: String
+    public let name: String
+    public let classCode: String
+    public let localType: String
+    public let lowerFt: Int
+    public let upperFt: Int
+    public let lowerDatum: String
+    public let upperDatum: String
+    public let altitudeSummary: String
+    public let agency: String
+    public let hours: String
+    public let isEnrouteBlanket: Bool
+    public let centerLat: Double
+    public let centerLon: Double
+    public let frequencies: [CommFrequencyItem]
+    public let outlineGeoJson: String
+
+    public var id: String { "\(airspaceKey)|\(lowerFt)|\(upperFt)" }
+
+    enum CodingKeys: String, CodingKey {
+        case airspaceKey = "airspace_key"
+        case ident
+        case name
+        case classCode = "class_code"
+        case localType = "local_type"
+        case lowerFt = "lower_ft"
+        case upperFt = "upper_ft"
+        case lowerDatum = "lower_datum"
+        case upperDatum = "upper_datum"
+        case altitudeSummary = "altitude_summary"
+        case agency
+        case hours
+        case isEnrouteBlanket = "is_enroute_blanket"
+        case centerLat = "center_lat"
+        case centerLon = "center_lon"
+        case frequencies
+        case outlineGeoJson = "outline_geojson"
+    }
+
+    public init(
+        airspaceKey: String,
+        ident: String,
+        name: String,
+        classCode: String,
+        localType: String,
+        lowerFt: Int,
+        upperFt: Int,
+        lowerDatum: String,
+        upperDatum: String,
+        altitudeSummary: String,
+        agency: String,
+        hours: String,
+        isEnrouteBlanket: Bool,
+        centerLat: Double,
+        centerLon: Double,
+        frequencies: [CommFrequencyItem],
+        outlineGeoJson: String
+    ) {
+        self.airspaceKey = airspaceKey
+        self.ident = ident
+        self.name = name
+        self.classCode = classCode
+        self.localType = localType
+        self.lowerFt = lowerFt
+        self.upperFt = upperFt
+        self.lowerDatum = lowerDatum
+        self.upperDatum = upperDatum
+        self.altitudeSummary = altitudeSummary
+        self.agency = agency
+        self.hours = hours
+        self.isEnrouteBlanket = isEnrouteBlanket
+        self.centerLat = centerLat
+        self.centerLon = centerLon
+        self.frequencies = frequencies
+        self.outlineGeoJson = outlineGeoJson
+    }
+
+    /// Primary VHF frequency summary pill for Location Inspector rows (e.g. `"125.75 +2"`).
+    public var primaryFrequencyLabel: String? {
+        guard let first = frequencies.first else { return nil }
+        if frequencies.count > 1 {
+            return "\(first.freqMhz) +\(frequencies.count - 1)"
+        }
+        return first.freqMhz
+    }
+}
+
 /// Surveyed airport metadata resolved from `AirportDatabase` on `WGS-84` Earth.
 public struct ResolvedAirport: Equatable, Sendable {
     public let code: String
@@ -63,6 +219,7 @@ public struct ResolvedAirport: Equatable, Sendable {
     public let longestRunwayM: Double
     public let runways: [String]
     public let runwaySegments: [SurveyedRunwaySegment]
+    public let frequencies: [CommFrequencyItem]
 
     public init(
         code: String,
@@ -74,7 +231,8 @@ public struct ResolvedAirport: Equatable, Sendable {
         towered: Bool,
         longestRunwayM: Double,
         runways: [String],
-        runwaySegments: [SurveyedRunwaySegment] = []
+        runwaySegments: [SurveyedRunwaySegment] = [],
+        frequencies: [CommFrequencyItem] = []
     ) {
         self.code = code
         self.name = name
@@ -86,6 +244,7 @@ public struct ResolvedAirport: Equatable, Sendable {
         self.longestRunwayM = longestRunwayM
         self.runways = runways
         self.runwaySegments = runwaySegments
+        self.frequencies = frequencies
     }
 }
 
@@ -132,86 +291,7 @@ public enum WaypointAltitudeConstraint: Equatable, Codable, Sendable {
 
     /// Parses user-typed or wire/FPL-encoded altitude constraints (`2000`, `2000'`, `≥2000'`, `>=2000`, `2000+`, `2000A`, `≤3000'`, `<=3000`, `3000-`, `3000B`, `2000-4000`, `FL180+`).
     public static func parse(_ raw: String) -> WaypointAltitudeConstraint? {
-        var clean = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        clean = clean
-            .replacingOccurrences(of: "≥", with: ">=")
-            .replacingOccurrences(of: "≤", with: "<=")
-            .replacingOccurrences(of: "–", with: "-")
-            .replacingOccurrences(of: "—", with: "-")
-            .replacingOccurrences(of: "’", with: "'")
-            .replacingOccurrences(of: "′", with: "'")
-        if clean.hasPrefix("ALT:") {
-            clean = String(clean.dropFirst(4)).trimmingCharacters(in: .whitespaces)
-        }
-        if clean.hasPrefix("@") {
-            clean = String(clean.dropFirst()).trimmingCharacters(in: .whitespaces)
-        }
-        guard !clean.isEmpty else { return nil }
-
-        // Between window: `2000-4000`, `2000'-4000'`, `2000..4000`, `FL180-FL240`.
-        if let dashIdx = clean.firstIndex(of: "-"), dashIdx > clean.startIndex {
-            let loStr = String(clean[..<dashIdx])
-            let hiStr = String(clean[clean.index(after: dashIdx)...])
-            if let lo = parseAltitudeFeet(loStr), let hi = parseAltitudeFeet(hiStr) {
-                return .between(lowerFeet: min(lo, hi), upperFeet: max(lo, hi))
-            }
-        }
-        if let rangeDots = clean.range(of: ".."), rangeDots.lowerBound > clean.startIndex {
-            let loStr = String(clean[..<rangeDots.lowerBound])
-            let hiStr = String(clean[rangeDots.upperBound...])
-            if let lo = parseAltitudeFeet(loStr), let hi = parseAltitudeFeet(hiStr) {
-                return .between(lowerFeet: min(lo, hi), upperFeet: max(lo, hi))
-            }
-        }
-
-        // At or Above: `>=2000`, `>2000`, `+2000`, `2000+`, `2000A`, `A2000A`.
-        for prefix in [">=", ">", "+"] where clean.hasPrefix(prefix) {
-            if let ft = parseAltitudeFeet(String(clean.dropFirst(prefix.count))) {
-                return .atOrAbove(feet: ft)
-            }
-        }
-        if clean.hasSuffix("+"), let ft = parseAltitudeFeet(String(clean.dropLast())) {
-            return .atOrAbove(feet: ft)
-        }
-        if clean.hasSuffix("A"), !clean.hasSuffix("FA"), let ft = parseAltitudeFeet(String(clean.dropLast())) {
-            return .atOrAbove(feet: ft)
-        }
-
-        // At or Below: `<=3000`, `<3000`, `-3000`, `3000-`, `3000B`, `A3000B`.
-        for prefix in ["<=", "<", "-"] where clean.hasPrefix(prefix) {
-            if let ft = parseAltitudeFeet(String(clean.dropFirst(prefix.count))) {
-                return .atOrBelow(feet: ft)
-            }
-        }
-        if (clean.hasSuffix("-") || clean.hasSuffix("B")),
-           let ft = parseAltitudeFeet(String(clean.dropLast())) {
-            return .atOrBelow(feet: ft)
-        }
-
-        // Exact crossing (`@2000`, `2000'`, `FL180`, `A2000`).
-        if let ft = parseAltitudeFeet(clean) {
-            return .at(feet: ft)
-        }
-        return nil
-    }
-
-    private static func parseAltitudeFeet(_ raw: String) -> Int? {
-        var body = raw
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "'", with: "")
-        if body.hasSuffix("FT") {
-            body = String(body.dropLast(2)).trimmingCharacters(in: .whitespaces)
-        }
-        if body.hasPrefix("FL"), let fl = Int(body.dropFirst(2)), (0...999).contains(fl) {
-            return fl * 100
-        }
-        if body.hasPrefix("A"), body.dropFirst().allSatisfy(\.isNumber) {
-            body = String(body.dropFirst())
-        }
-        guard !body.isEmpty, let ft = Int(body), (-2_000...100_000).contains(ft) else {
-            return nil
-        }
-        return ft
+        FlightPlanRustBridge.parseAltitudeConstraint(raw)
     }
 
     private static func formatDisplayAlt(_ ft: Int) -> String {
@@ -468,26 +548,12 @@ public struct RouteLegMetrics: Equatable, Sendable {
         lon2Deg: Double,
         radiusMeters: Double
     ) -> RouteLegMetrics {
-        let phi1 = lat1Deg * .pi / 180.0
-        let phi2 = lat2Deg * .pi / 180.0
-        let dPhi = (lat2Deg - lat1Deg) * .pi / 180.0
-        let dLam = (lon2Deg - lon1Deg) * .pi / 180.0
-        let sinHalfPhi = sin(dPhi * 0.5)
-        let sinHalfLam = sin(dLam * 0.5)
-        let a = min(
-            max(sinHalfPhi * sinHalfPhi + cos(phi1) * cos(phi2) * sinHalfLam * sinHalfLam, 0.0),
-            1.0
-        )
-        let central = 2.0 * atan2(sqrt(a), sqrt(max(1.0 - a, 0.0)))
-        let y = sin(dLam) * cos(phi2)
-        let x = cos(phi1) * sin(phi2) - sin(phi1) * cos(phi2) * cos(dLam)
-        var brg = atan2(y, x) * 180.0 / .pi
-        if brg < 0.0 {
-            brg += 360.0
-        }
-        return RouteLegMetrics(
-            distanceMeters: max(radiusMeters, 1.0) * central,
-            initialBearingTrueDeg: brg
+        FlightPlanRustBridge.computeLegMetrics(
+            fromLatDeg: lat1Deg,
+            fromLonDeg: lon1Deg,
+            toLatDeg: lat2Deg,
+            toLonDeg: lon2Deg,
+            radiusMeters: radiusMeters
         )
     }
 
@@ -503,60 +569,16 @@ public struct RouteLegMetrics: Equatable, Sendable {
         minSteps: Int = 1,
         maxSteps: Int = 128
     ) -> [(latDeg: Double, lonDeg: Double)] {
-        let legNm = between(
-            lat1Deg: fromLatDeg,
-            lon1Deg: fromLonDeg,
-            lat2Deg: toLatDeg,
-            lon2Deg: toLonDeg,
-            radiusMeters: radiusMeters
-        ).distanceNauticalMiles
-        let steps = max(minSteps, min(maxSteps, Int(ceil(legNm / max(stepNauticalMiles, 0.1)))))
-        var result: [(latDeg: Double, lonDeg: Double)] = []
-        result.reserveCapacity(steps + 1)
-
-        let u1Lat = fromLatDeg * .pi / 180.0
-        let u1Lon = fromLonDeg * .pi / 180.0
-        let u2Lat = toLatDeg * .pi / 180.0
-        let u2Lon = toLonDeg * .pi / 180.0
-        let p1x = cos(u1Lat) * cos(u1Lon), p1y = cos(u1Lat) * sin(u1Lon), p1z = sin(u1Lat)
-        let p2x = cos(u2Lat) * cos(u2Lon), p2y = cos(u2Lat) * sin(u2Lon), p2z = sin(u2Lat)
-        let dot = min(max(p1x * p2x + p1y * p2y + p1z * p2z, -1.0), 1.0)
-        let omega = acos(dot)
-        let sinOmega = sin(omega)
-
-        for s in 0...steps {
-            if s == 0 {
-                result.append((fromLatDeg, fromLonDeg))
-                continue
-            }
-            if s == steps {
-                result.append((toLatDeg, toLonDeg))
-                continue
-            }
-            let t = Double(s) / Double(steps)
-            let vx: Double
-            let vy: Double
-            let vz: Double
-            if sinOmega < 1e-6 {
-                let lx = p1x * (1.0 - t) + p2x * t
-                let ly = p1y * (1.0 - t) + p2y * t
-                let lz = p1z * (1.0 - t) + p2z * t
-                let invL = 1.0 / max((lx * lx + ly * ly + lz * lz).squareRoot(), 1e-9)
-                vx = lx * invL
-                vy = ly * invL
-                vz = lz * invL
-            } else {
-                let w1 = sin((1.0 - t) * omega) / sinOmega
-                let w2 = sin(t * omega) / sinOmega
-                vx = p1x * w1 + p2x * w2
-                vy = p1y * w1 + p2y * w2
-                vz = p1z * w1 + p2z * w2
-            }
-            let lat = asin(min(max(vz, -1.0), 1.0)) * 180.0 / .pi
-            let lon = atan2(vy, vx) * 180.0 / .pi
-            result.append((lat, lon))
-        }
-        return result
+        FlightPlanRustBridge.greatCircleSamples(
+            fromLatDeg: fromLatDeg,
+            fromLonDeg: fromLonDeg,
+            toLatDeg: toLatDeg,
+            toLonDeg: toLonDeg,
+            radiusMeters: radiusMeters,
+            stepNm: stepNauticalMiles,
+            minSteps: minSteps,
+            maxSteps: maxSteps
+        ).map { (latDeg: $0.lat, lonDeg: $0.lon) }
     }
 }
 
@@ -877,5 +899,107 @@ public struct VerticalProfileSnapshot: Equatable, Sendable {
         self.minimumDescentAltitudeFt = minimumDescentAltitudeFt
         self.guidanceMode = guidanceMode
         self.isPreview = isPreview
+    }
+}
+
+/// Along-track meteorological hazard span returned by Rust `flightdeck_profile_slice_json`.
+public struct ProfileHazardSpanItem: Equatable, Identifiable, Codable, Sendable {
+    public let kind: String
+    public let summary: String
+    public let startNm: Double
+    public let endNm: Double
+    public let floorFt: Int?
+    public let ceilingFt: Int?
+    public var id: String { "\(kind)|\(summary)|\(startNm)|\(endNm)" }
+
+    enum CodingKeys: String, CodingKey {
+        case kind, summary
+        case startNm = "start_nm"
+        case endNm = "end_nm"
+        case floorFt = "floor_ft"
+        case ceilingFt = "ceiling_ft"
+    }
+}
+
+/// Reserved along-track DEM sample returned by `flightdeck_profile_slice_json`.
+public struct ProfileTerrainSampleItem: Equatable, Codable, Sendable {
+    public let distanceNm: Double
+    public let elevationFt: Float
+
+    enum CodingKeys: String, CodingKey {
+        case distanceNm = "distance_nm"
+        case elevationFt = "elevation_ft"
+    }
+}
+
+/// Reserved along-track airspace span returned by `flightdeck_profile_slice_json`.
+public struct ProfileAirspaceSpanItem: Equatable, Identifiable, Codable, Sendable {
+    public let name: String
+    public let classCode: String
+    public let startNm: Double
+    public let endNm: Double
+    public let floorFt: Int
+    public let ceilingFt: Int
+    public var id: String { "\(name)|\(startNm)|\(floorFt)" }
+
+    enum CodingKeys: String, CodingKey {
+        case name
+        case classCode = "class_code"
+        case startNm = "start_nm"
+        case endNm = "end_nm"
+        case floorFt = "floor_ft"
+        case ceilingFt = "ceiling_ft"
+    }
+}
+
+/// Reserved multi-altitude wind/fuel-optimization grid sample (`world-aloft`).
+public struct ProfileWindLayerSampleItem: Equatable, Codable, Sendable {
+    public let distanceNm: Double
+    public let altitudeFt: Int
+    public let windDirDeg: Float
+    public let windSpeedKt: Float
+    public let headwindKt: Float
+    public let oatC: Float?
+    public let fuelBurnDeltaPct: Float?
+
+    enum CodingKeys: String, CodingKey {
+        case distanceNm = "distance_nm"
+        case altitudeFt = "altitude_ft"
+        case windDirDeg = "wind_dir_deg"
+        case windSpeedKt = "wind_speed_kt"
+        case headwindKt = "headwind_kt"
+        case oatC = "oat_c"
+        case fuelBurnDeltaPct = "fuel_burn_delta_pct"
+    }
+}
+
+/// Along-track Profile slice decoded from Rust `flightdeck_profile_slice_json`.
+public struct CorridorProfileSlice: Equatable, Codable, Sendable {
+    public let totalDistanceNm: Double
+    public let hazards: [ProfileHazardSpanItem]
+    public let terrainSamples: [ProfileTerrainSampleItem]
+    public let airspaces: [ProfileAirspaceSpanItem]
+    public let windGrid: [ProfileWindLayerSampleItem]
+
+    enum CodingKeys: String, CodingKey {
+        case totalDistanceNm = "total_distance_nm"
+        case hazards
+        case terrainSamples = "terrain_samples"
+        case airspaces
+        case windGrid = "wind_grid"
+    }
+
+    public init(
+        totalDistanceNm: Double = 0,
+        hazards: [ProfileHazardSpanItem] = [],
+        terrainSamples: [ProfileTerrainSampleItem] = [],
+        airspaces: [ProfileAirspaceSpanItem] = [],
+        windGrid: [ProfileWindLayerSampleItem] = []
+    ) {
+        self.totalDistanceNm = totalDistanceNm
+        self.hazards = hazards
+        self.terrainSamples = terrainSamples
+        self.airspaces = airspaces
+        self.windGrid = windGrid
     }
 }

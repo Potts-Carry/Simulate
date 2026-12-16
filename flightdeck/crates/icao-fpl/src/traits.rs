@@ -1,9 +1,11 @@
 //! Reusable traits for open-source EFBs integrating user-bound aircraft, persistence, and filing.
 
+use core::future::Future;
+
 use crate::alerts::FlightPlanAlert;
 use crate::error::{FplError, RemoveError};
 use crate::icao::{CruisingLevel, CruisingSpeed, DurationHm, FlightRules, RouteField};
-use crate::identity::{PilotContact, PilotProfile, UserId};
+use crate::identity::{PilotProfile, UserId};
 use crate::lifecycle::FiledPlanMeta;
 use crate::plan::{FlightPlanRecord, IcaoFlightPlan, PlanId};
 use crate::vehicle::{
@@ -11,8 +13,8 @@ use crate::vehicle::{
     SurvivalAndAppearance, UserVehicle, VehicleId, VehicleIdentity, WakeTurbulenceCategory,
 };
 
-/// Adapter trait allowing any EFB aircraft model (or simulation profile) to populate ICAO plans.
-pub trait AircraftFilingSource {
+/// Adapter trait allowing any EFB aircraft profile (or simulation model) to populate flight plans & briefings.
+pub trait FlightPlanAircraft {
     /// Stable vehicle identifier.
     fn vehicle_id(&self) -> &VehicleId;
     /// Complete airframe identity block.
@@ -51,7 +53,7 @@ pub trait AircraftFilingSource {
     fn estimated_endurance(&self, fuel_on_board_l: Option<f64>) -> Option<DurationHm>;
 }
 
-impl AircraftFilingSource for UserVehicle {
+impl FlightPlanAircraft for UserVehicle {
     fn vehicle_id(&self) -> &VehicleId {
         &self.id
     }
@@ -89,35 +91,51 @@ impl AircraftFilingSource for UserVehicle {
     }
 }
 
-/// Authenticated user and pilot-contact source enforcing H-01 and H-03.
-pub trait PilotIdentitySource {
-    /// Returns the currently signed-in user, or `None` when signed out (blocks briefing/filing).
-    fn authenticated_user(&self, now_unix: i64) -> Option<&UserId>;
-    /// Loads the [`PilotProfile`] for `user_id`, if present.
-    fn pilot_profile(&self, user_id: &UserId) -> Option<PilotProfile>;
-    /// Extracts [`PilotContact`] for `user_id` when available.
-    fn pilot_contact(&self, user_id: &UserId) -> Option<PilotContact> {
-        self.pilot_profile(user_id).map(|p| p.contact)
-    }
+/// Persistent storage contract for user-bound pilot contact profiles (decoupled from auth sessions).
+pub trait PilotProfileStore {
+    /// Storage backend error type.
+    type Error;
+    /// Loads the [`PilotProfile`] belonging to `user_id`, or `None` if not yet created.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Self::Error` on storage failure.
+    fn load_pilot_profile(&self, user_id: &UserId) -> Result<Option<PilotProfile>, Self::Error>;
+    /// Persists `profile` under `profile.user_id`.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Self::Error` on storage failure.
+    fn save_pilot_profile(&self, profile: &PilotProfile) -> Result<(), Self::Error>;
 }
 
 /// Persistent storage contract for user-owned aircraft profiles.
-pub trait VehicleRepository {
+pub trait AircraftStore {
     /// Storage backend error type.
     type Error;
-    /// Lists all vehicles belonging to `user_id`.
+    /// Lists all aircraft profiles belonging to `user_id`.
     ///
     /// # Errors
     ///
     /// Returns `Self::Error` on storage failure.
     fn list_vehicles(&self, user_id: &UserId) -> Result<Vec<UserVehicle>, Self::Error>;
-    /// Inserts or updates a vehicle (maintaining the single-default-per-user invariant).
+    /// Inserts or updates an aircraft profile (maintaining the single-default-per-user invariant).
     ///
     /// # Errors
     ///
     /// Returns `Self::Error` on storage failure.
     fn upsert_vehicle(&self, vehicle: UserVehicle) -> Result<Vec<UserVehicle>, Self::Error>;
-    /// Deletes a vehicle belonging to `user_id`.
+    /// Marks `vehicle_id` as the default aircraft for `user_id`.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Self::Error` on storage failure.
+    fn set_default_vehicle(
+        &self,
+        user_id: &UserId,
+        vehicle_id: &VehicleId,
+    ) -> Result<Vec<UserVehicle>, Self::Error>;
+    /// Deletes an aircraft profile belonging to `user_id`.
     ///
     /// # Errors
     ///
@@ -130,7 +148,7 @@ pub trait VehicleRepository {
 }
 
 /// Persistent storage contract for user-owned flight plans with enforced F-03 / F-04 removal guard.
-pub trait FlightPlanRepository {
+pub trait FlightPlanStore {
     /// Storage backend error type.
     type Error;
     /// Lists all flight plans belonging to `user_id`.
@@ -182,8 +200,65 @@ pub trait FlightPlanRepository {
     }
 }
 
-/// Backend filing transport contract (implemented by Flight Service relay clients and [`crate::mock::MockFilingService`]).
-pub trait FilingService {
+/// Async transport contract implemented by native/Web relay clients and [`crate::mock::MockFilingService`].
+///
+/// Leaves `Send` bounds off the returned futures so single-threaded WASM `fetch` adapters
+/// and native runtimes share one contract.
+pub trait FilingProvider {
+    /// Files a new flight plan and returns the assigned remote metadata.
+    fn file_plan<'a>(
+        &'a mut self,
+        user_id: &'a UserId,
+        plan: &'a IcaoFlightPlan,
+        now_unix: i64,
+    ) -> impl Future<Output = Result<FiledPlanMeta, FplError>> + 'a;
+
+    /// Amends an existing filed flight plan.
+    fn amend_plan<'a>(
+        &'a mut self,
+        user_id: &'a UserId,
+        provider_plan_id: &'a str,
+        plan: &'a IcaoFlightPlan,
+        now_unix: i64,
+    ) -> impl Future<Output = Result<FiledPlanMeta, FplError>> + 'a;
+
+    /// Activates a `PROPOSED` VFR flight plan with an actual or assumed departure time.
+    fn activate_plan<'a>(
+        &'a mut self,
+        user_id: &'a UserId,
+        provider_plan_id: &'a str,
+        departure_utc_unix: i64,
+        now_unix: i64,
+    ) -> impl Future<Output = Result<FiledPlanMeta, FplError>> + 'a;
+
+    /// Cancels a `PROPOSED` flight plan.
+    fn cancel_plan<'a>(
+        &'a mut self,
+        user_id: &'a UserId,
+        provider_plan_id: &'a str,
+        now_unix: i64,
+    ) -> impl Future<Output = Result<FiledPlanMeta, FplError>> + 'a;
+
+    /// Closes an `ACTIVE` or `OVERDUE` VFR flight plan.
+    fn close_plan<'a>(
+        &'a mut self,
+        user_id: &'a UserId,
+        provider_plan_id: &'a str,
+        arrival_location: Option<String>,
+        now_unix: i64,
+    ) -> impl Future<Output = Result<FiledPlanMeta, FplError>> + 'a;
+
+    /// Fetches the latest remote snapshot & metadata for external sync (`D-01`, `D-02`, `D-03`).
+    fn fetch_plan<'a>(
+        &'a self,
+        user_id: &'a UserId,
+        provider_plan_id: &'a str,
+        now_unix: i64,
+    ) -> impl Future<Output = Result<(IcaoFlightPlan, FiledPlanMeta), FplError>> + 'a;
+}
+
+/// Synchronous filing transport contract for in-memory mocks and blocking FFI/CLI harnesses.
+pub trait SyncFilingProvider {
     /// Files a new flight plan and returns the assigned remote metadata.
     ///
     /// # Errors
@@ -269,7 +344,7 @@ pub trait RouteProjection {
 }
 
 /// Consumer sink notified when push webhook alerts arrive for filed plans (`I-01`).
-pub trait AlertWebhookSink {
+pub trait AlertSink {
     /// Handles a decoded [`FlightPlanAlert`].
     fn on_alert(&mut self, alert: FlightPlanAlert);
 }

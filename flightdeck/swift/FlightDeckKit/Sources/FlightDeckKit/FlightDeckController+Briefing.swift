@@ -179,7 +179,7 @@ extension FlightDeckController {
         switch gate {
         case .signedOut:
             let reason: String = switch filingAuthStatus {
-            case let .signInRequired(msg), let .oidcNotConfigured(msg):
+            case let .emailUnverified(_, _, _, msg), let .signInRequired(msg), let .oidcNotConfigured(msg):
                 msg
             case .authenticated:
                 "Sign in with your OIDC account to file or manage flight plans."
@@ -212,38 +212,41 @@ extension FlightDeckController {
         }
 
         let client = LeidosBriefingClient()
-        let updated: FlightPlanRecord
-        switch action {
-        case .file:
-            updated = try await client.fileFlightPlan(
-                record: record,
-                authGate: gate,
-                settings: briefingSettings,
-                authorizer: authorizer,
-                nowUnix: nowUnix
-            )
-        case .amend, .activate, .cancel, .close:
-            let endpoint: String = switch action {
-            case .amend: "v1/fpl/amend"
-            case .activate: "v1/fpl/activate"
-            case .cancel: "v1/fpl/cancel"
-            case .close: "v1/fpl/close"
-            default: "v1/fpl/amend"
-            }
-            let bodyData = try JSONEncoder().encode(record.plan)
-            updated = try await client.transitionFlightPlan(
-                record: record,
-                action: action,
-                endpointPath: endpoint,
-                payloadJsonData: bodyData,
-                authGate: gate,
-                settings: briefingSettings,
-                authorizer: authorizer,
-                nowUnix: nowUnix
-            )
-        case .markAtcControlled, .applyClockTick:
-            updated = try FplBridge.applyLifecycle(record: record, action: action, nowUnix: nowUnix)
+        let updated = try await client.transitionFlightPlan(
+            record: record,
+            action: action,
+            authGate: gate,
+            settings: briefingSettings,
+            authorizer: authorizer,
+            nowUnix: nowUnix
+        )
+        try saveFlightPlanRecord(updated)
+        return updated
+    }
+
+    /// Fetches the latest remote snapshot for `record` via Rust `icao_fpl::protocol` and saves reconciled state (`D-01..D-03`).
+    public func syncFlightPlanFromRelay(
+        record: FlightPlanRecord,
+        nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
+    ) async throws -> FlightPlanRecord {
+        let gate = authSessionGate
+        if case .signedOut = gate {
+            NotificationCenter.default.post(name: .briefingSignInRequired, object: nil)
+            throw BriefingClientError.authenticationRequired("Sign in with your OIDC account to sync flight plans.")
         }
+        if filingAuthGateOverride == nil {
+            _ = try await briefingSettingsStore.ensureFreshOidcFilingSession()
+        }
+        let authorizer = filingAuthGateOverride == nil
+            ? try briefingSettingsStore.makeOidcFilingAuthorizer()
+            : try briefingSettingsStore.makeAuthorizer(for: briefingSettings)
+        let updated = try await LeidosBriefingClient().fetchFlightPlan(
+            record: record,
+            authGate: gate,
+            settings: briefingSettings,
+            authorizer: authorizer,
+            nowUnix: nowUnix
+        )
         try saveFlightPlanRecord(updated)
         return updated
     }
@@ -321,31 +324,13 @@ extension FlightDeckController {
         }
     }
 
-    /// Persists relay settings and optionally updates the Keychain bearer token.
-    public func saveBriefingSettings(_ updated: BriefingRelaySettings, bearerToken: String?) {
+    /// Persists relay settings.
+    public func saveBriefingSettings(_ updated: BriefingRelaySettings) {
         briefingSettings = updated
         briefingSettingsStore.saveSettings(updated)
-        if let bearerToken {
-            briefingSettingsStore.saveBearerToken(bearerToken)
-        }
     }
 
-    /// Reads the active Stub Bearer Token (Keychain override or bundled local dev config).
-    public func loadBriefingBearerToken() -> String {
-        briefingSettingsStore.loadBearerToken()
-    }
-
-    /// Reads only an explicit user-saved token override (does not expose bundled local dev config in Settings UI).
-    public func loadUserOverrideBriefingToken() -> String {
-        briefingSettingsStore.loadUserOverrideToken()
-    }
-
-    /// True when the local dev build embeds a Stub Bearer Token from `Local.xcconfig`.
-    public var hasBundledBriefingDevToken: Bool {
-        briefingSettingsStore.hasBundledDevToken()
-    }
-
-    /// Current client authentication state (Dev Stub Token vs future Passkey / Sign in with Apple).
+    /// Current client authentication state (OIDC Passkey vs aerocred device credential).
     public var briefingAuthState: BriefingAuthState {
         briefingSettingsStore.currentAuthState()
     }
@@ -893,17 +878,14 @@ extension FlightDeckController {
     func briefingRunwayClosureLines(_ bundle: LeidosBriefingBundle) -> [BriefingRunwayClosureLine] {
         let iso = ISO8601DateFormatter()
         let departure = iso.date(from: bundle.departureInstantUtc) ?? bundle.fetchedAt
-        var airports: [String: ResolvedAirport?] = [:]
-        return bundle.attentionItems.compactMap { item in
-            guard let closure = BriefingRunwayClosure.parse(item),
-                  briefingShowAllRunwayClosures || (item.effective?.isActive(at: departure) ?? true) else { return nil }
-            let code = closure.airport
-            if airports[code] == nil {
-                airports[code] = .some(lookupAirport(code) ?? (code.count == 3 ? lookupAirport("K" + code) : nil))
-            }
-            guard let airport = airports[code] ?? nil, let seg = closure.segment(in: airport.runwaySegments) else { return nil }
-            return closure.line(on: seg, departure: departure)
-        }
+        return sessionHandle.withSession { session in
+            BriefingRustBridge.runwayClosureLines(
+                items: bundle.attentionItems,
+                departure: departure,
+                showAll: briefingShowAllRunwayClosures,
+                sessionPtr: session
+            )
+        } ?? []
     }
 
     /// Persists the active route snapshot so Siri `CurrentRouteBriefingIntent` works even from the lock screen.

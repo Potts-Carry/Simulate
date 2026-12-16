@@ -1,22 +1,33 @@
 //! C-ABI entry points for deterministic Leidos NGB parsing, spatial anchoring, guided tour
 //! validation, tool execution, and GeoJSON map overlays via `flightdeck-briefing`.
 
+pub mod summary_ffi;
+
+pub use summary_ffi::{
+    flightdeck_briefing_airport_key, flightdeck_briefing_build_panel_summary_json,
+    flightdeck_briefing_geometry_polygon_ring_json, flightdeck_briefing_item_filter_json,
+    flightdeck_briefing_parse_runway_closures_json,
+    flightdeck_briefing_runway_closure_line_on_json, flightdeck_briefing_runway_closure_lines_json,
+    flightdeck_briefing_same_airport, flightdeck_briefing_same_runway_end,
+};
+
 use super::FlightDeckByteBuffer;
 use core::slice;
 use flightdeck_briefing::{
     BriefingAirportInfo, BriefingAttentionItem, BriefingFilterGroup, BriefingGeoLookup,
     BriefingItemFilter, BriefingPlanPromptBundle, BriefingProjectedItem, BriefingRouteWaypoint,
-    BriefingRunwayClosureLine, BriefingRunwaySegment, BriefingShortKeyMapping, BriefingToolExecutor,
-    BriefingToolRequest, BriefingTourProvenance, NgbParseContext, RawTourStopDraft, airport_badges,
-    build_geojson_with_sub, build_prompt_bundle_with_runways, parse_attention_items,
-    project_items, validate_and_ground_tour,
+    BriefingRunwayClosureLine, BriefingRunwaySegment, BriefingShortKeyMapping,
+    BriefingToolExecutor, BriefingToolRequest, BriefingTourProvenance, NgbParseContext,
+    RawTourStopDraft, airport_badges, build_geojson_with_sub, build_prompt_bundle_with_runways,
+    parse_attention_items, project_items, summarize_deterministic_for_flight,
+    validate_and_ground_tour,
 };
 use flightdeck_core::FlightDeckSession;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
-unsafe fn read_utf8_arg<'a>(ptr: *const u8, len: usize) -> Option<&'a str> {
+pub(super) unsafe fn read_utf8_arg<'a>(ptr: *const u8, len: usize) -> Option<&'a str> {
     if ptr.is_null() || len == 0 {
         return None;
     }
@@ -25,7 +36,7 @@ unsafe fn read_utf8_arg<'a>(ptr: *const u8, len: usize) -> Option<&'a str> {
     core::str::from_utf8(bytes).ok()
 }
 
-fn json_buffer<T: Serialize>(value: &T) -> FlightDeckByteBuffer {
+pub(super) fn json_buffer<T: Serialize>(value: &T) -> FlightDeckByteBuffer {
     match serde_json::to_vec(value) {
         Ok(bytes) => FlightDeckByteBuffer::from_vec(bytes),
         Err(_) => FlightDeckByteBuffer::empty(),
@@ -33,8 +44,8 @@ fn json_buffer<T: Serialize>(value: &T) -> FlightDeckByteBuffer {
 }
 
 /// Navdata lookup adapter over an optional live [`FlightDeckSession`].
-struct SessionGeoLookup<'a> {
-    session: Option<&'a FlightDeckSession>,
+pub(super) struct SessionGeoLookup<'a> {
+    pub(super) session: Option<&'a FlightDeckSession>,
 }
 
 impl BriefingGeoLookup for SessionGeoLookup<'_> {
@@ -55,10 +66,7 @@ impl BriefingGeoLookup for SessionGeoLookup<'_> {
             .get("elevation_m")
             .and_then(Value::as_f64)
             .unwrap_or(0.0);
-        let towered = obj
-            .get("towered")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
+        let towered = obj.get("towered").and_then(Value::as_bool).unwrap_or(false);
         let runways = obj
             .get("runways")
             .and_then(Value::as_array)
@@ -94,10 +102,7 @@ impl BriefingGeoLookup for SessionGeoLookup<'_> {
                                 .get("b_lat")
                                 .or_else(|| seg.get("lat_b"))
                                 .and_then(Value::as_f64)?,
-                            length_m: seg
-                                .get("length_m")
-                                .and_then(Value::as_f64)
-                                .unwrap_or(0.0),
+                            length_m: seg.get("length_m").and_then(Value::as_f64).unwrap_or(0.0),
                         })
                     })
                     .collect()
@@ -224,6 +229,14 @@ struct AirportBadgesRequest {
     items: Vec<BriefingAttentionItem>,
     visible_groups: HashSet<BriefingFilterGroup>,
     item_filters: HashSet<BriefingItemFilter>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SummarizeDigestRequest {
+    items: Vec<BriefingAttentionItem>,
+    title: String,
+    tail_number: String,
 }
 
 /// Parses a Leidos `ngbweatherBriefing` JSON payload into prioritized [`BriefingAttentionItem`] JSON.
@@ -416,4 +429,24 @@ pub unsafe extern "C" fn flightdeck_briefing_airport_badges_json(
     };
     let badges = airport_badges(&req.items, &req.visible_groups, &req.item_filters);
     json_buffer(&badges)
+}
+
+/// Computes deterministic [`BriefingDigest`] JSON shared across iOS/macOS and Web EFBs.
+///
+/// # Safety
+///
+/// `request_utf8` must reference `request_len` readable UTF-8 bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_briefing_summarize_deterministic_json(
+    request_utf8: *const u8,
+    request_len: usize,
+) -> FlightDeckByteBuffer {
+    let Some(req_str) = (unsafe { read_utf8_arg(request_utf8, request_len) }) else {
+        return FlightDeckByteBuffer::empty();
+    };
+    let Ok(req) = serde_json::from_str::<SummarizeDigestRequest>(req_str) else {
+        return FlightDeckByteBuffer::empty();
+    };
+    let digest = summarize_deterministic_for_flight(&req.items, &req.title, &req.tail_number);
+    json_buffer(&digest)
 }

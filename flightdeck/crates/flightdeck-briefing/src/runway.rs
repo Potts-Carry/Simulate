@@ -1,13 +1,69 @@
 //! Deterministic runway closure parsing, remaining runway adequacy, and Tier-0 security airspace checks.
 
-use crate::anchor::extract_runway_token;
+mod assess;
+mod map_closure;
+mod parser;
+
+pub use map_closure::{
+    BriefingMapRunwayClosure, MapClosureExtent, compute_runway_closure_lines, same_runway_end,
+};
+pub use parser::normalize_runway_end;
+
 use crate::models::{
     BriefingAttentionItem, BriefingGeoLookup, BriefingHazardCategory, BriefingProjectedItem,
-    BriefingRunwaySegment,
 };
 use crate::ngb::notam::same_airport;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+
+/// Per-runway-end operational availability and declared/effective distances in feet.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunwayEndAdequacy {
+    /// Surveyed runway pair label (e.g. `"11/29"`).
+    pub runway_label: String,
+    /// Runway end designator (e.g. `"11"` or `"29"`).
+    pub end: String,
+    /// Effective takeoff length available in feet (`None` = unknown, `Some(0)` = closed/unavailable).
+    pub effective_takeoff_ft: Option<i32>,
+    /// Effective landing length available in feet (`None` = unknown, `Some(0)` = closed/unavailable).
+    pub effective_landing_ft: Option<i32>,
+    /// Declared TORA from NOTAMs, if explicitly published.
+    #[serde(default)]
+    pub tora_ft: Option<i32>,
+    /// Declared TODA from NOTAMs, if explicitly published.
+    #[serde(default)]
+    pub toda_ft: Option<i32>,
+    /// Declared ASDA from NOTAMs, if explicitly published.
+    #[serde(default)]
+    pub asda_ft: Option<i32>,
+    /// Declared LDA from NOTAMs, if explicitly published.
+    #[serde(default)]
+    pub lda_ft: Option<i32>,
+    /// Strictest wingspan limit in feet on this runway end, if published.
+    #[serde(default)]
+    pub max_wingspan_ft: Option<i32>,
+    /// True when the aircraft wingspan exceeds `max_wingspan_ft`.
+    #[serde(default)]
+    pub wingspan_blocked: bool,
+    /// True if usable for required takeoff distance (`None` = unknown length/unverified restriction).
+    #[serde(default)]
+    pub meets_takeoff: Option<bool>,
+    /// True if usable for required landing distance (`None` = unknown length/unverified restriction).
+    #[serde(default)]
+    pub meets_landing: Option<bool>,
+}
+
+/// Aircraft performance & geometry requirements for deterministic runway evaluation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunwayOperationRequirements {
+    /// Minimum required takeoff distance in feet.
+    pub required_takeoff_ft: Option<i32>,
+    /// Minimum required landing distance in feet.
+    pub required_landing_ft: Option<i32>,
+    /// Aircraft wingspan in feet (checked against NOTAM wingspan restrictions).
+    pub aircraft_wingspan_ft: Option<i32>,
+}
 
 /// Deterministic runway availability & remaining length assessment for a single airport.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -15,16 +71,34 @@ use std::collections::BTreeSet;
 pub struct BriefingRunwayAdequacy {
     /// Primary ICAO/FAA airport code.
     pub airport: String,
-    /// Number of surveyed runways still usable (whole or remaining partial).
+    /// Number of surveyed runways with at least one usable end/operation.
     pub open_runway_count: usize,
-    /// Number of surveyed runways fully closed.
+    /// Number of surveyed runways completely unusable/closed on both ends.
     pub closed_runway_count: usize,
-    /// Longest open usable runway length in feet (`0` if all closed).
+    /// Longest open usable runway length across takeoff/landing in feet (`0` if all closed/unknown).
     pub longest_open_runway_ft: i32,
-    /// Human-readable closed runway labels (e.g. `"15R/33L"` or `"17/35 (N 650 ft)"`).
+    /// Longest effective takeoff distance across open ends (`None` = unknown, `Some(0)` = unavailable).
+    #[serde(default)]
+    pub longest_takeoff_ft: Option<i32>,
+    /// Longest effective landing distance across open ends (`None` = unknown, `Some(0)` = unavailable).
+    #[serde(default)]
+    pub longest_landing_ft: Option<i32>,
+    /// Human-readable closed runway labels (e.g. `"15R/33L"` or `"11/29 (E 1090 ft CLSD)"`).
     pub closed_runway_labels: Vec<String>,
-    /// True when `longest_open_runway_ft >= required_ft` (if a required length was provided).
+    /// Active operational/wingspan/zero-LDA restrictions summarized across NOTAMs.
+    #[serde(default)]
+    pub restrictions: Vec<String>,
+    /// Overall adequacy (`Some(true)` only when all requested operations pass).
     pub meets_required_length: Option<bool>,
+    /// True if at least one runway end satisfies `required_takeoff_ft`.
+    #[serde(default)]
+    pub meets_takeoff_length: Option<bool>,
+    /// True if at least one runway end satisfies `required_landing_ft`.
+    #[serde(default)]
+    pub meets_landing_length: Option<bool>,
+    /// Per-runway-end effective distances & check outcomes.
+    #[serde(default)]
+    pub runway_ends: Vec<RunwayEndAdequacy>,
     /// Concise deterministic English summary line.
     pub summary: String,
 }
@@ -98,15 +172,20 @@ pub fn is_tier0_projected(p: &BriefingProjectedItem, key_airports: &[String]) ->
     item.category == BriefingHazardCategory::Pirep && item.sections.iter().any(|s| s == "uua")
 }
 
-/// True when `item` indicates a closed runway (`ddntm` or `RWY ... CLSD`).
+/// True when `item` indicates a closed runway or runway operational/declared-distance restriction.
 #[must_use]
 pub fn is_runway_closure_item(item: &BriefingAttentionItem, upper_encoded: &str) -> bool {
-    if item.notam_keyword.as_deref() == Some("RWY") && upper_encoded.contains("CLSD") {
+    let has_rwy_restriction = upper_encoded.contains("CLSD")
+        || upper_encoded.contains("DECLARED DIST")
+        || upper_encoded.contains("TORA")
+        || upper_encoded.contains("ASDA")
+        || upper_encoded.contains("LDA ");
+    if item.notam_keyword.as_deref() == Some("RWY") && has_rwy_restriction {
         return true;
     }
     item.category == BriefingHazardCategory::ClosedUnsafeNotam
         && upper_encoded.contains("RWY")
-        && upper_encoded.contains("CLSD")
+        && has_rwy_restriction
 }
 
 /// Parses runway token and closure extent (`Whole` vs `Partial`) from NOTAM text.
@@ -114,32 +193,7 @@ pub fn is_runway_closure_item(item: &BriefingAttentionItem, upper_encoded: &str)
 pub fn parse_runway_closure_extent(
     item: &BriefingAttentionItem,
 ) -> Option<(String, ParsedClosureExtent)> {
-    let upper = item.encoded_text.to_ascii_uppercase();
-    if !upper.contains("CLSD") || upper.contains("CLSD TO XNG") {
-        return None;
-    }
-    let token = extract_runway_token(&upper).or_else(|| extract_runway_token(&item.plain_text))?;
-    if !token.contains('/') {
-        return None;
-    }
-    let parts: Vec<&str> = upper.split_whitespace().collect();
-    for (idx, &w) in parts.iter().enumerate() {
-        if let Some(len_str) = w.strip_suffix("FT")
-            && let Ok(len_ft) = len_str.parse::<i32>()
-            && idx > 0
-            && let Some(&side) = parts.get(idx.wrapping_sub(1))
-            && matches!(side, "N" | "S" | "E" | "W" | "NE" | "NW" | "SE" | "SW")
-        {
-            return Some((
-                token,
-                ParsedClosureExtent::Partial {
-                    side: side.to_owned(),
-                    length_ft: len_ft,
-                },
-            ));
-        }
-    }
-    Some((token, ParsedClosureExtent::Whole))
+    parser::parse_closure_for_map(item)
 }
 
 /// Computes deterministic remaining open runway lengths & adequacy against surveyed `runway_segments`.
@@ -150,81 +204,33 @@ pub fn assess_airport_runway_adequacy(
     lookup: &dyn BriefingGeoLookup,
     required_runway_ft: Option<i32>,
 ) -> Option<BriefingRunwayAdequacy> {
+    assess_airport_runway_adequacy_with_requirements(
+        airport_code,
+        items,
+        lookup,
+        RunwayOperationRequirements {
+            required_takeoff_ft: required_runway_ft,
+            required_landing_ft: required_runway_ft,
+            aircraft_wingspan_ft: None,
+        },
+    )
+}
+
+/// Computes deterministic per-end takeoff/landing & wingspan adequacy against surveyed `runway_segments`.
+#[must_use]
+pub fn assess_airport_runway_adequacy_with_requirements(
+    airport_code: &str,
+    items: &[BriefingAttentionItem],
+    lookup: &dyn BriefingGeoLookup,
+    requirements: RunwayOperationRequirements,
+) -> Option<BriefingRunwayAdequacy> {
     let info = lookup.lookup_airport(airport_code)?;
     if info.runway_segments.is_empty() {
         return None;
     }
-    let closures: Vec<(String, ParsedClosureExtent)> = items
-        .iter()
-        .filter(|i| same_airport(&info.code, &i.code))
-        .filter_map(parse_runway_closure_extent)
-        .collect();
-
-    let mut closed_labels = BTreeSet::new();
-    let mut open_count = 0usize;
-    let mut closed_count = 0usize;
-    let mut longest_open_ft = 0i32;
-
-    for seg in &info.runway_segments {
-        let total_ft = (seg.length_m * 3.280_84).round() as i32;
-        let matching = closures
-            .iter()
-            .find(|(tok, _)| runway_matches_segment(tok, seg));
-        match matching {
-            None => {
-                open_count = open_count.wrapping_add(1);
-                longest_open_ft = longest_open_ft.max(total_ft);
-            }
-            Some((_, ParsedClosureExtent::Whole)) => {
-                closed_count = closed_count.wrapping_add(1);
-                closed_labels.insert(format!("{}/{}", seg.end_a, seg.end_b));
-            }
-            Some((_, ParsedClosureExtent::Partial { side, length_ft })) => {
-                let remaining = total_ft.saturating_sub(*length_ft).max(0);
-                if remaining > 0 {
-                    open_count = open_count.wrapping_add(1);
-                    longest_open_ft = longest_open_ft.max(remaining);
-                } else {
-                    closed_count = closed_count.wrapping_add(1);
-                }
-                closed_labels.insert(format!(
-                    "{}/{} ({side} {length_ft} ft CLSD)",
-                    seg.end_a, seg.end_b
-                ));
-            }
-        }
-    }
-
-    let closed_list: Vec<String> = closed_labels.into_iter().collect();
-    let meets_required = required_runway_ft.map(|req| longest_open_ft >= req);
-    let closed_note = if closed_list.is_empty() {
-        "none closed".to_owned()
-    } else {
-        format!("closed: {}", closed_list.join(", "))
-    };
-    let summary = format!(
-        "{}: {open_count}/{} RWYs usable, longest {} ft ({closed_note})",
-        info.code,
-        info.runway_segments.len(),
-        longest_open_ft
-    );
-
-    Some(BriefingRunwayAdequacy {
-        airport: info.code,
-        open_runway_count: open_count,
-        closed_runway_count: closed_count,
-        longest_open_runway_ft: longest_open_ft,
-        closed_runway_labels: closed_list,
-        meets_required_length: meets_required,
-        summary,
-    })
-}
-
-fn runway_matches_segment(token: &str, seg: &BriefingRunwaySegment) -> bool {
-    let Some((a, b)) = token.split_once('/') else {
-        return false;
-    };
-    let ea = seg.end_a.to_ascii_uppercase();
-    let eb = seg.end_b.to_ascii_uppercase();
-    (ea == a && eb == b) || (ea == b && eb == a)
+    Some(assess::evaluate_airport_adequacy(
+        &info,
+        items,
+        requirements,
+    ))
 }

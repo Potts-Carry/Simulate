@@ -479,8 +479,17 @@ struct FlightDeckKitTests {
         defer { try? FileManager.default.removeItem(at: tempStore) }
 
         let store = AeroDataPackStore(storeDirectory: tempStore)
-        let mid2611 = try #require(AiracCycleGrid.parseIso8601Utc("2026-11-13T12:00:00Z"))
-        store.setReferenceUtcOverride(mid2611)
+        if let dates = Self.bundledCycleDates(in: store) {
+            store.setReferenceUtcOverride(dates.validMidUtc)
+        } else if let cifpPack = store.installedPacks.first(where: { $0.authority == .faaCifp }) {
+            let mid = Date(
+                timeIntervalSince1970: 0.5 * (
+                    cifpPack.effectiveFromUtc.timeIntervalSince1970
+                        + cifpPack.effectiveUntilUtc.timeIntervalSince1970
+                )
+            )
+            store.setReferenceUtcOverride(mid)
+        }
         let controller = FlightDeckController(body: .earthWgs84Egm96, dataPackStore: store)
 
         // 1. Multi-provider registry supports simultaneous services (`FAA AeroNav` + `Jeppesen` + `EUROCONTROL`).
@@ -615,8 +624,17 @@ struct FlightDeckKitTests {
             .appendingPathComponent("AeroDataStoreDiagramsTest-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempStore) }
         let store = AeroDataPackStore(storeDirectory: tempStore)
-        let mid2611 = try #require(AiracCycleGrid.parseIso8601Utc("2026-11-15T12:00:00Z"))
-        store.setReferenceUtcOverride(mid2611)
+        if let dates = Self.bundledCycleDates(in: store) {
+            store.setReferenceUtcOverride(dates.validMidUtc)
+        } else if let dtppPack = store.installedPacks.first(where: { $0.authority == .faaDtpp }) {
+            let mid = Date(
+                timeIntervalSince1970: 0.5 * (
+                    dtppPack.effectiveFromUtc.timeIntervalSince1970
+                        + dtppPack.effectiveUntilUtc.timeIntervalSince1970
+                )
+            )
+            store.setReferenceUtcOverride(mid)
+        }
         let controller = FlightDeckController(body: .earthWgs84Egm96, dataPackStore: store)
 
         // 1. KEWR Airport Diagram (`00285AD.PDF` — exact vector runway polygon similarity).
@@ -2745,8 +2763,17 @@ struct FlightDeckKitTests {
         defer { try? FileManager.default.removeItem(at: tempStore) }
 
         let store = AeroDataPackStore(storeDirectory: tempStore)
-        let mid2611 = try #require(AiracCycleGrid.parseIso8601Utc("2026-11-13T12:00:00Z"))
-        store.setReferenceUtcOverride(mid2611)
+        if let dates = Self.bundledCycleDates(in: store) {
+            store.setReferenceUtcOverride(dates.validMidUtc)
+        } else if let cifpPack = store.installedPacks.first(where: { $0.authority == .faaCifp }) {
+            let mid = Date(
+                timeIntervalSince1970: 0.5 * (
+                    cifpPack.effectiveFromUtc.timeIntervalSince1970
+                        + cifpPack.effectiveUntilUtc.timeIntervalSince1970
+                )
+            )
+            store.setReferenceUtcOverride(mid)
+        }
         let controller = FlightDeckController(body: .earthWgs84Egm96, dataPackStore: store)
 
         #expect(CifpProcedureDatabase.parseAltitudeConstraintFeet(from: "+11000 FT") == (11_000, nil))
@@ -2980,7 +3007,7 @@ struct FlightDeckKitTests {
         )
         #expect(!hiddenTfr.contains("\"tfr_area\""))
 
-        let digest = RuleBasedBriefingSummarizer().summarize(
+        let digest = RustBriefingSummarizer().summarize(
             kind: .area(fixName: "N51", radiusNm: 25),
             tailNumber: "N172SP",
             items: items
@@ -3000,11 +3027,6 @@ struct FlightDeckKitTests {
 
         let store = BriefingSettingsStore(defaults: defaults, useKeychain: false)
         #expect(store.currentAuthState() == .signedOut)
-        #expect(store.resolveAuthorizationToken().isEmpty)
-
-        store.saveBearerToken("dev-token-xyz")
-        #expect(store.currentAuthState() == .devStubToken(source: "Test Defaults"))
-        #expect(store.resolveAuthorizationToken() == "dev-token-xyz")
 
         let err = BriefingClientError.pilotVendorNotAuthorized(message: "Vendor not authorized")
         let desc = err.errorDescription ?? ""
@@ -3014,7 +3036,7 @@ struct FlightDeckKitTests {
     }
 
     @Test("LeidosBriefingClient omits aircraftIdentifier and webUserName when notABriefing is true")
-    func leidosBriefingPayloadsRespectNotABriefingRule() {
+    func leidosBriefingPayloadsRespectNotABriefingRule() throws {
         let draft = CurrentRouteBriefingDraft(
             departure: "KDOV",
             destination: "KPHL",
@@ -3035,27 +3057,30 @@ struct FlightDeckKitTests {
             webUserName: "pilot@example.com",
             notABriefing: true
         )
+        let depUnix = Int64(try #require(ISO8601DateFormatter().date(from: "2026-12-08T15:00:00Z")).timeIntervalSince1970)
 
-        let routeNonRetained = LeidosBriefingClient.routePayload(
+        let routeNonRetained = try LeidosBriefingClient.routePayload(
             draft: draft,
             settings: nonRetainedSettings,
-            departureUtc: "2026-12-08T15:00:00Z",
+            departureUnix: depUnix,
             includeNgbType: true
         )
         #expect(routeNonRetained.body["notABriefing"] as? Bool == true)
+        #expect(routeNonRetained.body["departureInstant"] as? String == "2026-12-08T15:00:00Z")
         #expect(routeNonRetained.body["aircraftIdentifier"] == nil)
         #expect(routeNonRetained.body["webUserName"] == nil)
         #expect(routeNonRetained.headerWebUserName.isEmpty)
 
-        let areaNonRetained = LeidosBriefingClient.areaPayload(
+        let areaNonRetained = try LeidosBriefingClient.areaPayload(
             fixName: "N51",
             radiusNm: 25,
             aircraft: aircraft,
             settings: nonRetainedSettings,
-            departureUtc: "2026-12-08T15:00:00Z",
+            departureUnix: depUnix,
             includeNgbType: false
         )
         #expect(areaNonRetained.body["notABriefing"] as? Bool == true)
+        #expect(areaNonRetained.body["departureInstant"] as? String == "2026-12-08T15:00:00Z")
         #expect(areaNonRetained.body["aircraftIdentifier"] == nil)
         #expect(areaNonRetained.body["webUserName"] == nil)
         #expect(areaNonRetained.headerWebUserName.isEmpty)
@@ -3065,10 +3090,10 @@ struct FlightDeckKitTests {
             notABriefing: false
         )
 
-        let routeRetained = LeidosBriefingClient.routePayload(
+        let routeRetained = try LeidosBriefingClient.routePayload(
             draft: draft,
             settings: retainedSettings,
-            departureUtc: "2026-12-08T15:00:00Z",
+            departureUnix: depUnix,
             includeNgbType: true
         )
         #expect(routeRetained.body["notABriefing"] as? Bool == false)
@@ -3076,12 +3101,12 @@ struct FlightDeckKitTests {
         #expect(routeRetained.body["webUserName"] as? String == "pilot@example.com")
         #expect(routeRetained.headerWebUserName == "pilot@example.com")
 
-        let areaRetained = LeidosBriefingClient.areaPayload(
+        let areaRetained = try LeidosBriefingClient.areaPayload(
             fixName: "N51",
             radiusNm: 25,
             aircraft: aircraft,
             settings: retainedSettings,
-            departureUtc: "2026-12-08T15:00:00Z",
+            departureUnix: depUnix,
             includeNgbType: false
         )
         #expect(areaRetained.body["notABriefing"] as? Bool == false)
@@ -3089,4 +3114,115 @@ struct FlightDeckKitTests {
         #expect(areaRetained.body["webUserName"] as? String == "pilot@example.com")
         #expect(areaRetained.headerWebUserName == "pilot@example.com")
     }
+
+    @Test("PR 5A FFI helpers: BriefingGeometry ring, FPL comment metadata, AIRAC 56d cycle, and 503 auth_unavailable")
+    func pr5aRustMigrationsAndAuthUnavailable() async throws {
+        let ring = try #require(
+            BriefingGeometry.circle(centerLatitudeDeg: 40.7, centerLongitudeDeg: -74.2, radiusNm: 5.0)
+                .closedPolygonRingLonLat(segments: 12)
+        )
+        #expect(ring.count == 13)
+        #expect(BriefingGeometry.point(latitudeDeg: 40.7, longitudeDeg: -74.2).closedPolygonRingLonLat() == nil)
+
+        let meta = FlightPlanExchange.parseFplCommentMetadata("Fix | ALT:>=3000 | TURN:FO·L")
+        #expect(meta.cleanName == "Fix")
+        #expect(meta.turnType == .flyOver)
+        #expect(meta.turnDirection == .left)
+
+        let oct29 = Date(timeIntervalSince1970: 1_793_264_460)
+        let cycle56 = AiracCycleGrid.current56DayChartCycle(at: oct29)
+        #expect(cycle56.airacCode == "2611")
+        #expect(cycle56.effectiveDate == "2026-10-29")
+        #expect(cycle56.expiresDate == "2026-12-24")
+
+        let host = "leidos-auth-unavail.example.test"
+        final class ModeBox: @unchecked Sendable {
+            var code = "auth_unavailable"
+        }
+        final class CountingAuth: RelayAuthorizationProvider, @unchecked Sendable {
+            var unauthorizedCount = 0
+            var retriesOnUnauthorized: Bool { true }
+            func authorize(_ request: inout URLRequest) async throws {
+                request.setValue("Bearer stub", forHTTPHeaderField: "Authorization")
+            }
+            func didReceiveUnauthorized() async { unauthorizedCount += 1 }
+        }
+        let box = ModeBox()
+        MockRelayURLProtocol.register(host: host) { _ in
+            if box.code == "auth_unavailable" {
+                return (503, ["Retry-After": "9"], #"{"error":{"code":"auth_unavailable","message":"oidc jwks unavailable"}}"#)
+            }
+            return (503, [:], #"{"error":{"code":"leidos_not_configured","message":"not configured"}}"#)
+        }
+        defer { MockRelayURLProtocol.unregister(host: host) }
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockRelayURLProtocol.self]
+        let client = LeidosBriefingClient(session: URLSession(configuration: config))
+        let auth = CountingAuth()
+        let settings = BriefingRelaySettings(baseURLString: "https://\(host)")
+
+        await #expect(throws: BriefingClientError.authUnavailable(retryAfterSecs: 9, message: "oidc jwks unavailable")) {
+            _ = try await client.checkHealth(settings: settings)
+        }
+        let draft = CurrentRouteBriefingDraft(
+            departure: "KTEB", destination: "KPHL", routeString: "DCT",
+            flightDurationIso: "PT35M", altitudeFt: 5500, speedKt: 120,
+            aircraftTailNumber: "N172SP", aircraftType: "C172", flightRules: .vfr
+        )
+        let plan = try client.planRouteBriefing(draft: draft, settings: settings)
+        await #expect(throws: BriefingClientError.authUnavailable(retryAfterSecs: 9, message: "oidc jwks unavailable")) {
+            _ = try await client.fetchNgb(plan, authorizer: auth)
+        }
+        #expect(auth.unauthorizedCount == 0)
+
+        box.code = "leidos_not_configured"
+        await #expect(throws: BriefingClientError.leidosNotConfigured) {
+            _ = try await client.fetchNgb(plan, authorizer: auth)
+        }
+    }
+}
+
+private final class MockRelayURLProtocol: URLProtocol, @unchecked Sendable {
+    private final class HandlerStore: @unchecked Sendable {
+        let lock = NSLock()
+        var handlers: [String: (URLRequest) -> (Int, [String: String], String)] = [:]
+    }
+    private static let store = HandlerStore()
+
+    static func register(host: String, handler: @escaping (URLRequest) -> (Int, [String: String], String)) {
+        store.lock.lock()
+        store.handlers[host] = handler
+        store.lock.unlock()
+    }
+
+    static func unregister(host: String) {
+        store.lock.lock()
+        store.handlers.removeValue(forKey: host)
+        store.lock.unlock()
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url, let host = url.host else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        Self.store.lock.lock()
+        let handler = Self.store.handlers[host]
+        Self.store.lock.unlock()
+        guard let handler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.cannotFindHost))
+            return
+        }
+        let (status, headers, body) = handler(request)
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }

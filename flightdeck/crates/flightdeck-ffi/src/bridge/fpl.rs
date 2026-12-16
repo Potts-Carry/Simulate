@@ -2,6 +2,7 @@
 //! headless ViewModels, per-user [`JsonDirStore`], Phase 2 exchange/payloads, and Connext FPN dedup.
 
 pub mod phase2;
+pub mod protocol;
 pub mod store;
 
 use core::ffi::{CStr, c_char};
@@ -22,7 +23,10 @@ use super::FlightDeckByteBuffer;
 pub use phase2::{
     flightdeck_connext_decode_fpn_json, flightdeck_connext_encode_fpn_json,
     flightdeck_fpl_build_briefing_payload_json, flightdeck_fpl_exchange_export_fpl_xml,
-    flightdeck_fpl_exchange_import_json,
+    flightdeck_fpl_exchange_import_json, flightdeck_fpl_parse_comment_metadata_json,
+};
+pub use protocol::{
+    flightdeck_fpl_apply_wire_response_json, flightdeck_fpl_prepare_wire_request_json,
 };
 pub use store::{
     flightdeck_fpl_store_delete_vehicle_json, flightdeck_fpl_store_list_plans_json,

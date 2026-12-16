@@ -348,6 +348,14 @@ impl ComNavEquipment {
                 "Field 10a code 'N' (NIL) cannot be combined with any other equipment code.",
             )];
         }
+        let encoded_len: usize = active.iter().map(|c| c.as_str().len()).sum();
+        if encoded_len > 64 {
+            return vec![ValidationIssue::error(
+                ValidationField::Equipment10a,
+                "equipment_10a_too_long",
+                "Field 10a Aircraft Equipment cannot exceed 64 characters.",
+            )];
+        }
         Vec::new()
     }
 

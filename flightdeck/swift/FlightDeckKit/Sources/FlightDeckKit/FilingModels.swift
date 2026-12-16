@@ -960,6 +960,8 @@ public struct FiledPlanMeta: Codable, Sendable, Equatable {
     public var filedAtUnix: Int64
     public var sentToAtcAtUnix: Int64?
     public var serverVersion: UInt64
+    /// Flight Service `versionStamp` (17 digits, kept as text); Leidos requires it to amend or activate.
+    public var versionStamp: String?
     public var lastSyncedSnapshot: IcaoFlightPlan
     public var activeAlerts: [FlightPlanAlert]
 
@@ -976,6 +978,7 @@ public struct FiledPlanMeta: Codable, Sendable, Equatable {
         case filedAtUnix = "filed_at_unix"
         case sentToAtcAtUnix = "sent_to_atc_at_unix"
         case serverVersion = "server_version"
+        case versionStamp = "version_stamp"
         case lastSyncedSnapshot = "last_synced_snapshot"
         case activeAlerts = "active_alerts"
     }

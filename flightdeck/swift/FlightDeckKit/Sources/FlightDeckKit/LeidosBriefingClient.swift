@@ -26,6 +26,8 @@ public enum BriefingClientError: Error, LocalizedError, Equatable, Sendable {
     case authenticationRequired(String)
     case pilotVendorNotAuthorized(message: String)
     case leidosNotConfigured
+    /// `503 auth_unavailable`: relay could not reach OIDC JWKS keys; retry without signing out.
+    case authUnavailable(retryAfterSecs: Int?, message: String)
     case serverError(statusCode: Int, code: String, message: String)
     case transportError(String)
     case invalidResponse(String)
@@ -44,6 +46,9 @@ public enum BriefingClientError: Error, LocalizedError, Equatable, Sendable {
             return "Flight Service pilot authorization required: \(message) Open your Flight Service Account → Service Provider Authorization to authorize Sokoly Cloud, or enable non-retained demo mode."
         case .leidosNotConfigured:
             return "Flight Service upstream is not configured on the relay server."
+        case let .authUnavailable(retryAfter, message):
+            let wait = retryAfter.map { " Retry after \($0)s." } ?? ""
+            return "Sign-in keys are temporarily unavailable on the relay (503 · auth_unavailable): \(message).\(wait)"
         case let .serverError(statusCode, code, message):
             return "Briefing request failed (\(statusCode) · \(code)): \(message)"
         case let .transportError(detail):
@@ -61,7 +66,7 @@ public struct LeidosBriefingClient: Sendable {
 
     public init(
         session: URLSession = .shared,
-        summarizer: any BriefingSummaryProvider = RuleBasedBriefingSummarizer()
+        summarizer: any BriefingSummaryProvider = RustBriefingSummarizer()
     ) {
         self.session = session
         self.summarizer = summarizer
@@ -78,8 +83,11 @@ public struct LeidosBriefingClient: Sendable {
         req.timeoutInterval = 12
         let (data, response) = try await performRequest(req)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            throw parseErrorEnvelope(statusCode: code, data: data)
+            let http = response as? HTTPURLResponse
+            let code = http?.statusCode ?? 0
+            let retryAfter = http?.value(forHTTPHeaderField: "Retry-After")
+                .flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+            throw parseErrorEnvelope(statusCode: code, data: data, retryAfterSecs: retryAfter)
         }
         do {
             return try JSONDecoder().decode(RelayHealthStatus.self, from: data)
@@ -112,9 +120,12 @@ public struct LeidosBriefingClient: Sendable {
         guard let base = settings.normalizedBaseURL else {
             throw BriefingClientError.invalidRelayURL(settings.baseURLString)
         }
-        let depUtc = Self.leidosDepartureUtc(leadMinutes: settings.departureLeadMinutes)
-        let ngbSpec = Self.routePayload(draft: draft, settings: settings, departureUtc: depUtc, includeNgbType: true)
-        let pdfSpec = Self.routePayload(draft: draft, settings: settings, departureUtc: depUtc, includeNgbType: false)
+        let depUnix = Int64(Date().timeIntervalSince1970) + Int64(settings.departureLeadMinutes) * 60
+        let ngbSpec = try Self.routePayload(draft: draft, settings: settings, departureUnix: depUnix, includeNgbType: true)
+        let pdfSpec = try Self.routePayload(draft: draft, settings: settings, departureUnix: depUnix, includeNgbType: false)
+        guard let depUtc = ngbSpec.body["departureInstant"] as? String else {
+            throw BriefingClientError.invalidResponse("Rust route briefing payload omitted departureInstant")
+        }
         return BriefingRequestPlan(
             kind: .route(
                 departure: draft.departure,
@@ -154,15 +165,18 @@ public struct LeidosBriefingClient: Sendable {
             )
         }
         let effectiveRadius = min(max(radiusNm ?? settings.areaRadiusNm, 2), 100)
-        let depUtc = Self.leidosDepartureUtc(leadMinutes: settings.departureLeadMinutes)
-        let ngbSpec = Self.areaPayload(
+        let depUnix = Int64(Date().timeIntervalSince1970) + Int64(settings.departureLeadMinutes) * 60
+        let ngbSpec = try Self.areaPayload(
             fixName: normalizedFix, radiusNm: effectiveRadius, aircraft: aircraft,
-            settings: settings, departureUtc: depUtc, includeNgbType: true
+            settings: settings, departureUnix: depUnix, includeNgbType: true
         )
-        let pdfSpec = Self.areaPayload(
+        let pdfSpec = try Self.areaPayload(
             fixName: normalizedFix, radiusNm: effectiveRadius, aircraft: aircraft,
-            settings: settings, departureUtc: depUtc, includeNgbType: false
+            settings: settings, departureUnix: depUnix, includeNgbType: false
         )
+        guard let depUtc = ngbSpec.body["departureInstant"] as? String else {
+            throw BriefingClientError.invalidResponse("Rust area briefing payload omitted departureInstant")
+        }
         return BriefingRequestPlan(
             kind: .area(fixName: normalizedFix, radiusNm: effectiveRadius),
             tailNumber: aircraft.tailNumber,
@@ -248,40 +262,70 @@ public struct LeidosBriefingClient: Sendable {
 
     // MARK: - Internals
 
-    /// Builds the JSON payload and optional `X-Leidos-Web-User` header for route briefings,
-    /// omitting `aircraftIdentifier` and `webUserName` when `notABriefing` is `true` per Leidos `WebService.xml`.
+    /// Builds the JSON payload and optional `X-Leidos-Web-User` header for route briefings via Rust `icao-fpl`.
     static func routePayload(
         draft: CurrentRouteBriefingDraft,
         settings: BriefingRelaySettings,
-        departureUtc: String,
+        departureUnix: Int64,
         includeNgbType: Bool
-    ) -> (body: [String: Any], headerWebUserName: String) {
-        var body: [String: Any] = [
-            "type": settings.planType.rawValue,
-            "flightRules": draft.flightRules.rawValue,
-            "aircraftType": draft.aircraftType,
-            "departure": draft.departure,
-            "destination": draft.destination,
-            "departureInstant": departureUtc,
-            "flightDuration": draft.flightDurationIso,
-            "route": draft.routeString,
-            "altitude": ["kind": "feet", "value": draft.altitudeFt],
-            "speed": ["kind": "knots", "value": draft.speedKt],
-            "routeCorridorWidth": settings.corridorWidthNm,
-            "notABriefing": settings.notABriefing,
-            "includeCodedMessages": true,
-        ]
-        if !settings.notABriefing {
-            body["aircraftIdentifier"] = draft.aircraftTailNumber
-            if !settings.webUserName.isEmpty {
-                body["webUserName"] = settings.webUserName
-            }
-        }
-        if includeNgbType {
-            body["briefingType"] = "NGB"
+    ) throws -> (body: [String: Any], headerWebUserName: String) {
+        let eetMinutes = parseIsoDurationMinutes(draft.flightDurationIso)
+        let depToken = draft.departure.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let destToken = draft.destination.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let tail = draft.aircraftTailNumber.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let acType = draft.aircraftType.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let plan = IcaoFlightPlan(
+            aircraftId: .registration(tail.isEmpty ? "N172SP" : tail),
+            flightRules: draft.flightRules == .ifr ? .ifr : .vfr,
+            flightType: .G,
+            aircraftCount: 1,
+            aircraftType: .icao(acType.isEmpty ? "C172" : acType),
+            wakeTurbulence: .light,
+            equipment10a: ComNavEquipment(),
+            surveillance10b: SurveillanceEquipment(),
+            departure: depToken.isEmpty ? nil : .airportIdentifier(depToken),
+            departureSchedule: DepartureSchedule(departureUtcUnix: departureUnix),
+            cruisingSpeed: .knots(UInt16(clamping: max(draft.speedKt, 1))),
+            cruisingLevel: .altitudeHundredsFt(UInt16(clamping: max(draft.altitudeFt, 0) / 100)),
+            routeRaw: draft.routeString.isEmpty ? "DCT" : draft.routeString,
+            destination: destToken.isEmpty ? nil : .airportIdentifier(destToken),
+            totalEet: DurationHm(totalMinutes: eetMinutes),
+            etaUtcUnix: nil,
+            alternate1: nil,
+            alternate2: nil,
+            field18: Field18(),
+            supplementary: SupplementaryInfo(),
+            pilotData: PilotContact()
+        )
+        var body = try FplBridge.buildBriefingPayload(.route(
+            plan: plan,
+            corridorWidthNm: UInt16(clamping: settings.corridorWidthNm),
+            notABriefing: settings.notABriefing,
+            webUserName: settings.webUserName,
+            includeNgbType: includeNgbType,
+            nowUnix: departureUnix
+        ))
+        if settings.planType != .icao {
+            body["type"] = settings.planType.rawValue
         }
         let headerUser = (!settings.notABriefing && !settings.webUserName.isEmpty) ? settings.webUserName : ""
         return (body, headerUser)
+    }
+
+    private static func parseIsoDurationMinutes(_ iso: String) -> UInt16 {
+        let up = iso.uppercased()
+        guard up.hasPrefix("PT") else { return 60 }
+        var body = up.dropFirst(2)
+        var hours = 0
+        if let hIdx = body.firstIndex(of: "H") {
+            hours = Int(body[..<hIdx]) ?? 0
+            body = body[body.index(after: hIdx)...]
+        }
+        var mins = 0
+        if let mIdx = body.firstIndex(of: "M") {
+            mins = Int(body[..<mIdx]) ?? 0
+        }
+        return UInt16(clamping: max(hours * 60 + mins, 1))
     }
 
     /// Builds the JSON payload and optional `X-Leidos-Web-User` header for area briefings via Rust `icao-fpl`.
@@ -290,34 +334,70 @@ public struct LeidosBriefingClient: Sendable {
         radiusNm: Int,
         aircraft: UserAircraftProfile,
         settings: BriefingRelaySettings,
-        departureUtc: String,
+        departureUnix: Int64,
         includeNgbType: Bool
-    ) -> (body: [String: Any], headerWebUserName: String) {
-        let nowUnix = Int64(Date().timeIntervalSince1970)
-        let depUnix = nowUnix + Int64(settings.departureLeadMinutes) * 60
+    ) throws -> (body: [String: Any], headerWebUserName: String) {
         let vehicle = aircraft.toUserVehicle(ownerUserId: settings.webUserName.isEmpty ? "local-draft-user" : settings.webUserName)
-        var body = (try? FplBridge.buildBriefingPayload(.area(
+        let body = try FplBridge.buildBriefingPayload(.area(
             fixName: fixName,
             radiusNm: UInt16(clamping: radiusNm),
             vehicle: vehicle,
             notABriefing: settings.notABriefing,
             webUserName: settings.webUserName,
             includeNgbType: includeNgbType,
-            departureUtcUnix: depUnix
-        ))) ?? [
-            "fixName": fixName,
-            "briefingRadius": radiusNm,
-            "notABriefing": settings.notABriefing,
-            "includeCodedMessages": true,
-        ]
-        body["departureInstant"] = departureUtc
+            departureUtcUnix: departureUnix
+        ))
         let headerUser = (!settings.notABriefing && !settings.webUserName.isEmpty) ? settings.webUserName : ""
         return (body, headerUser)
     }
 
     // MARK: - ICAO Flight Plan Filing & Reconciliation (Groups C, D, H-03)
 
-    /// Files a validated `Draft` `FlightPlanRecord` through the relay, enforcing `AuthSessionGate` (H-03).
+    /// Executes a validated `FilingCommand` through Rust `icao-fpl::protocol` (`prepare_wire_request` -> HTTP -> `apply_wire_response`).
+    public func executeFilingCommand(
+        _ command: FilingCommand,
+        record: FlightPlanRecord,
+        authGate: AuthSessionGate,
+        settings: BriefingRelaySettings,
+        authorizer: any RelayAuthorizationProvider,
+        nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
+    ) async throws -> FlightPlanRecord {
+        guard let base = settings.normalizedBaseURL else {
+            throw BriefingClientError.invalidRelayURL(settings.baseURLString)
+        }
+        let wireReq: WireRequest
+        do {
+            wireReq = try FplBridge.prepareWireRequest(
+                command: command,
+                authGate: authGate,
+                nowUnix: nowUnix
+            )
+        } catch let FplBridgeError.rust(code, message) where code == "AuthError" {
+            throw BriefingClientError.authenticationRequired(message)
+        }
+
+        let url = wireReq.path.split(separator: "/").reduce(base) { partial, segment in
+            partial.appendingPathComponent(String(segment))
+        }
+        let req = makeWireURLRequest(
+            url: url,
+            wireRequest: wireReq,
+            webUserName: settings.webUserName,
+            timeout: 55
+        )
+        let (resData, statusCode, retryAfter) = try await sendAuthorized(req, authorizer: authorizer)
+        guard (200...299).contains(statusCode) else {
+            throw parseErrorEnvelope(statusCode: statusCode, data: resData, retryAfterSecs: retryAfter)
+        }
+        return try FplBridge.applyWireResponse(
+            record: record,
+            command: command,
+            responseData: resData,
+            nowUnix: nowUnix
+        )
+    }
+
+    /// Files a validated `Draft` `FlightPlanRecord` through the relay via Rust `icao_fpl::protocol` (H-03).
     public func fileFlightPlan(
         record: FlightPlanRecord,
         authGate: AuthSessionGate,
@@ -325,55 +405,66 @@ public struct LeidosBriefingClient: Sendable {
         authorizer: any RelayAuthorizationProvider,
         nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
     ) async throws -> FlightPlanRecord {
-        try enforceAuthGate(authGate, nowUnix: nowUnix)
-        guard let base = settings.normalizedBaseURL else {
-            throw BriefingClientError.invalidRelayURL(settings.baseURLString)
-        }
-        let bodyData = try JSONEncoder().encode(record.plan)
-        let url = base.appendingPathComponent("v1/fpl/file")
-        let resData = try await postJsonForJsonData(
-            url: url,
-            bodyData: bodyData,
-            authorizer: authorizer,
-            webUserName: settings.webUserName
-        )
-        let obj = try decodeJsonObject(resData)
-        guard let providerPlanId = (obj["providerPlanId"] as? String) ?? (obj["flightPlanIdentifier"] as? String),
-              !providerPlanId.isEmpty else {
-            throw BriefingClientError.invalidResponse("Relay /v1/fpl/file did not return providerPlanId")
-        }
-        let beaconCode = obj["beaconCode"] as? String
-        return try FplBridge.applyLifecycle(
+        try await executeFilingCommand(
+            .file(record: record),
             record: record,
-            action: .file(providerPlanId: providerPlanId, beaconCode: beaconCode),
+            authGate: authGate,
+            settings: settings,
+            authorizer: authorizer,
             nowUnix: nowUnix
         )
     }
 
-    /// Amends, activates, cancels, or closes a filed flight plan via the relay and applies Rust lifecycle transitions.
+    /// Amends, activates, cancels, or closes a filed flight plan via Rust `icao_fpl::protocol`.
     public func transitionFlightPlan(
         record: FlightPlanRecord,
         action: FilingAction,
-        endpointPath: String,
-        payloadJsonData: Data,
         authGate: AuthSessionGate,
         settings: BriefingRelaySettings,
         authorizer: any RelayAuthorizationProvider,
         nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
     ) async throws -> FlightPlanRecord {
-        try enforceAuthGate(authGate, nowUnix: nowUnix)
-        guard let base = settings.normalizedBaseURL else {
-            throw BriefingClientError.invalidRelayURL(settings.baseURLString)
+        let cmd: FilingCommand
+        switch action {
+        case .file:
+            cmd = .file(record: record)
+        case let .amend(proposedPlan):
+            cmd = .amend(record: record, proposedPlan: proposedPlan)
+        case let .activate(departureUtcUnix):
+            cmd = .activate(record: record, departureUtcUnix: departureUtcUnix)
+        case .cancel:
+            cmd = .cancel(record: record)
+        case let .close(arrivalLocation):
+            cmd = .close(record: record, arrivalLocation: arrivalLocation)
+        case .markAtcControlled, .applyClockTick:
+            return try FplBridge.applyLifecycle(record: record, action: action, nowUnix: nowUnix)
         }
-        let updated = try FplBridge.applyLifecycle(record: record, action: action, nowUnix: nowUnix)
-        let url = base.appendingPathComponent(endpointPath)
-        _ = try await postJsonForJsonData(
-            url: url,
-            bodyData: payloadJsonData,
+        return try await executeFilingCommand(
+            cmd,
+            record: record,
+            authGate: authGate,
+            settings: settings,
             authorizer: authorizer,
-            webUserName: settings.webUserName
+            nowUnix: nowUnix
         )
-        return updated
+    }
+
+    /// Fetches the latest remote snapshot & status from the relay and reconciles external amendments (`D-01..D-03`).
+    public func fetchFlightPlan(
+        record: FlightPlanRecord,
+        authGate: AuthSessionGate,
+        settings: BriefingRelaySettings,
+        authorizer: any RelayAuthorizationProvider,
+        nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
+    ) async throws -> FlightPlanRecord {
+        try await executeFilingCommand(
+            .fetch(record: record),
+            record: record,
+            authGate: authGate,
+            settings: settings,
+            authorizer: authorizer,
+            nowUnix: nowUnix
+        )
     }
 
     /// Reconciles an external FS21/ATC amendment JSON snapshot via Rust 3-way merge (`D-01..D-03`).
@@ -454,9 +545,9 @@ public struct LeidosBriefingClient: Sendable {
             webUserName: webUserName,
             timeout: 55
         )
-        let (data, statusCode) = try await sendAuthorized(req, authorizer: authorizer)
+        let (data, statusCode, retryAfter) = try await sendAuthorized(req, authorizer: authorizer)
         guard (200...299).contains(statusCode) else {
-            throw parseErrorEnvelope(statusCode: statusCode, data: data)
+            throw parseErrorEnvelope(statusCode: statusCode, data: data, retryAfterSecs: retryAfter)
         }
         return data
     }
@@ -480,14 +571,34 @@ public struct LeidosBriefingClient: Sendable {
             webUserName: webUserName,
             timeout: 70
         )
-        let (data, statusCode) = try await sendAuthorized(req, authorizer: authorizer)
+        let (data, statusCode, retryAfter) = try await sendAuthorized(req, authorizer: authorizer)
         guard (200...299).contains(statusCode) else {
-            throw parseErrorEnvelope(statusCode: statusCode, data: data)
+            throw parseErrorEnvelope(statusCode: statusCode, data: data, retryAfterSecs: retryAfter)
         }
         guard data.starts(with: Data("%PDF-".utf8)) else {
             throw BriefingClientError.invalidResponse("Relay PDF response did not begin with %PDF-")
         }
         return data
+    }
+
+    private func makeWireURLRequest(
+        url: URL,
+        wireRequest: WireRequest,
+        webUserName: String,
+        timeout: TimeInterval
+    ) -> URLRequest {
+        var req = URLRequest(url: url)
+        req.httpMethod = wireRequest.method.rawValue
+        req.timeoutInterval = timeout
+        if wireRequest.method == .post {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = wireRequest.bodyData
+        }
+        let trimmedUser = webUserName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedUser.isEmpty {
+            req.setValue(trimmedUser, forHTTPHeaderField: "X-Leidos-Web-User")
+        }
+        return req
     }
 
     private func makePostRequest(
@@ -513,19 +624,22 @@ public struct LeidosBriefingClient: Sendable {
     private func sendAuthorized(
         _ base: URLRequest,
         authorizer: any RelayAuthorizationProvider
-    ) async throws -> (Data, Int) {
+    ) async throws -> (Data, Int, Int?) {
         var retried = false
         while true {
             var req = base
             try await authorizer.authorize(&req)
             let (data, response) = try await performRequest(req)
-            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let http = response as? HTTPURLResponse
+            let statusCode = http?.statusCode ?? 0
             if statusCode == 401, !retried, authorizer.retriesOnUnauthorized {
                 retried = true
                 await authorizer.didReceiveUnauthorized()
                 continue
             }
-            return (data, statusCode)
+            let retryAfter = http?.value(forHTTPHeaderField: "Retry-After")
+                .flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+            return (data, statusCode, retryAfter)
         }
     }
 
@@ -537,21 +651,31 @@ public struct LeidosBriefingClient: Sendable {
         }
     }
 
-    private func parseErrorEnvelope(statusCode: Int, data: Data) -> BriefingClientError {
+    private func parseErrorEnvelope(
+        statusCode: Int,
+        data: Data,
+        retryAfterSecs: Int? = nil
+    ) -> BriefingClientError {
         if statusCode == 401 {
             return .unauthorized
-        }
-        if statusCode == 503 {
-            return .leidosNotConfigured
         }
         if let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
            let err = root["error"] as? [String: Any] {
             let code = (err["code"] as? String) ?? "error"
             let msg = (err["message"] as? String) ?? "HTTP \(statusCode)"
+            if code == "auth_unavailable" {
+                return .authUnavailable(retryAfterSecs: retryAfterSecs, message: msg)
+            }
+            if statusCode == 503 {
+                return .leidosNotConfigured
+            }
             if statusCode == 403 || code == "pilot_vendor_not_authorized" {
                 return .pilotVendorNotAuthorized(message: msg)
             }
             return .serverError(statusCode: statusCode, code: code, message: msg)
+        }
+        if statusCode == 503 {
+            return .leidosNotConfigured
         }
         if statusCode == 403 {
             return .pilotVendorNotAuthorized(message: "Vendor is not authorized on pilot account")
@@ -560,11 +684,4 @@ public struct LeidosBriefingClient: Sendable {
         return .serverError(statusCode: statusCode, code: "http_error", message: raw)
     }
 
-    private static func leidosDepartureUtc(leadMinutes: Int) -> String {
-        let target = Date().addingTimeInterval(TimeInterval(leadMinutes * 60))
-        let fmt = ISO8601DateFormatter()
-        fmt.formatOptions = [.withInternetDateTime]
-        fmt.timeZone = TimeZone(secondsFromGMT: 0)
-        return fmt.string(from: target)
-    }
 }
