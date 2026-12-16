@@ -8,6 +8,14 @@ impl MeshBuilder {
     /// Slotted, low-domed screw. Each cheek returns to the slot floor so
     /// reflections break at the recess even when the head fills the frame.
     pub(crate) fn screw(&mut self, base: Vec3, normal: Vec3, radius: f32, angle: f32) {
+        // Keep the little shoulder triangles above the triangle area cutoff.
+        let steps = if radius < 0.0014 {
+            4
+        } else if radius < 0.0016 {
+            6
+        } else {
+            8
+        };
         let (s, c) = angle.sin_cos();
         let u = normal.any_orthonormal_vector();
         let v = normal.cross(u);
@@ -24,9 +32,10 @@ impl MeshBuilder {
         for side in [-1.0, 1.0] {
             let half = |z, r: f32| {
                 let offset = (0.12 / r).asin();
-                (0..=8)
+                (0..=steps)
                     .map(|i| {
-                        let (sn, cs) = (offset + (PI - 2. * offset) * (i as f32 / 8.)).sin_cos();
+                        let (sn, cs) =
+                            (offset + (PI - 2. * offset) * (i as f32 / steps as f32)).sin_cos();
                         base + height * z + (along * cs + across * sn * side) * r
                     })
                     .collect()
@@ -48,6 +57,16 @@ impl MeshBuilder {
     pub(crate) fn casting(&mut self, centre: Vec3, u: Vec3, v: Vec3, w: Vec3, radius: f32) {
         let radius = radius.min(0.95 * u.length().min(v.length()));
         let bevel = (0.40 * radius).min(0.6 * w.length()).min(0.0025);
+        // With a shallow roll the narrowest band spans only 0.41
+        // bevels. Coarsen the corner until the band has a viable chord.
+        let steps = (2..=4)
+            .rev()
+            .find(|&count| {
+                let t = FRAC_PI_2 / count as f32;
+                let chord = 2. * (radius - 0.29 * bevel) * (t * 0.5).sin();
+                0.39 * bevel * chord > super::MIN_NORMAL_SQUARED.sqrt()
+            })
+            .unwrap_or(1);
         let x = u.normalize_or(Vec3::X);
         let y = v.normalize_or(Vec3::Z);
         let normal = w.normalize_or(Vec3::Y);
@@ -57,8 +76,8 @@ impl MeshBuilder {
             let mut row = Vec::with_capacity(20);
             for (j, (a, b)) in corners.into_iter().enumerate() {
                 let p = base + a * (u - radius * x) + b * (v - radius * y);
-                for i in 0..=4 {
-                    let (s, c) = (FRAC_PI_2 * (j as f32 + i as f32 / 4.)).sin_cos();
+                for i in 0..=steps {
+                    let (s, c) = (FRAC_PI_2 * (j as f32 + i as f32 / steps as f32)).sin_cos();
                     row.push(p + (x * c + y * s) * (radius - inset));
                 }
             }

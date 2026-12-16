@@ -17,11 +17,22 @@ impl MeshBuilder {
                 })
                 .collect()
         };
-        self.loft(
-            &[ring(start, r_start), ring(end, r_end)],
-            true,
-            Inside::Axis,
-        );
+        let ends = [ring(start, r_start), ring(end, r_end)];
+        // A corner fan is preferable on a taper or two adjoining
+        // lands. Switch to a centred cap if its first triangle would
+        // otherwise fall below the area cutoff.
+        let radius = r_start.min(r_end);
+        let (sin, cos) = (TAU / sides.max(3) as f32).sin_cos();
+        let area = radius * radius * sin;
+        let min = super::MIN_NORMAL_SQUARED.sqrt();
+        let centre_fan =
+            area > min && area * 2. * (1. - cos) < min && axis.length() * radius * sin > min;
+        self.loft(&ends, !centre_fan, Inside::Axis);
+        if centre_fan {
+            let [first, last] = ends;
+            self.cast_face(&first, start, -dir);
+            self.cast_face(&last, end, dir);
+        }
     }
 
     /// Sweep (axial distance, radius) pairs. The profile runs toward the

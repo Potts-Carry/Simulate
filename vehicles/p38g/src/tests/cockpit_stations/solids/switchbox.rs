@@ -1,9 +1,18 @@
 use super::{check, prims};
 
 #[test]
-fn switchbox_lid_and_apron_have_closed_returns_around_the_bores() {
+fn the_electrical_box_has_solid_sheets_handles_and_instrument_glasses() {
     let parts = prims();
-    for item in ["Lid", "Apron"] {
+    check(&parts, "/P38g/CockpitInterior/SwitchBoxes");
+    for item in [
+        "Lid",
+        "Apron",
+        "CoverGlass",
+        "Plated",
+        "Dials",
+        "Graduations",
+        "Toggles",
+    ] {
         check(&parts, &format!("/P38g/CockpitInterior/SwitchBoxes/{item}"));
     }
 }
