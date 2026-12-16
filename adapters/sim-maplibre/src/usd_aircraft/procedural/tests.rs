@@ -388,10 +388,10 @@ fn p38g_instrument_faces_are_display_surfaces_the_pilot_sees() {
         .filter(|(_, p)| p.role == PartRole::DisplaySurface)
         .map(|(i, _)| i)
         .collect();
-    // Separate artwork for the oxygen gauge, the four position discs and the ignition face.
+    // Separate artwork for the oxygen gauge, four position discs and three switch-box faces.
     assert_eq!(
         faces.len(),
-        27 + 1 + 4 + 1 + sim_p38g::p38g_placards().len()
+        27 + 1 + 4 + 3 + sim_p38g::p38g_placards().len()
     );
     assert!(
         p38.parts()

@@ -3,7 +3,7 @@
 //! indistinct in Z-4986, using the related box in the H/J manual as a guide.
 //! <https://stephentaylorhistorian.com/wp-content/uploads/2020/04/lockheed-p-38-lightning-pilot-flight-operation.pdf#page=6>
 
-use super::{Face, X, lower, meters, upper};
+use super::{Face, X, lower, upper};
 use crate::cockpit_placards::P38Placard;
 
 fn label(
@@ -68,18 +68,6 @@ pub(crate) fn legends(plates: &mut Vec<P38Placard>) {
         [0.037, 0.072, 0.00188],
         [0.017, 0.0029],
     ));
-    for ((x, h, r), (name, text)) in meters::METERS
-        .into_iter()
-        .zip([("DcVolts", "VOLTS"), ("DcAmps", "AMPS")])
-    {
-        plates.push(label(
-            &plane,
-            name,
-            text,
-            [x, h + r * 0.63, 0.0027],
-            [r * 0.33, r * 0.074],
-        ));
-    }
     let vertical = lower();
     for (x, name, text, w) in [
         (0.035, "Cooler", "OIL COOLER FLAPS", 0.028),

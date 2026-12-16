@@ -16,6 +16,8 @@ fn the_electrical_box_has_solid_sheets_handles_and_instrument_glasses() {
         "Graduations",
         "Toggles",
         "ignition_b5/print",
+        "dc_amps/print",
+        "dc_volts/print",
         "IgnitionMaster",
         "MagnetoLeft",
         "MagnetoRight",

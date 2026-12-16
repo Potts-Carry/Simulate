@@ -85,7 +85,7 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     let shell = tray::prims(&mut parts);
     let switches = ignition::build(&mut parts);
     upper_switches(&mut parts);
-    let glass = meters::build(&mut parts);
+    let gauges = meters::build(&mut parts);
     lower_switches(&mut parts);
     paddles(&mut parts);
     lower_cover(&mut parts);
@@ -116,7 +116,7 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     })
     .chain(shell)
     .chain(switches)
-    .chain([glass])
+    .chain(gauges)
     .chain(mount::prims())
     .collect()
 }

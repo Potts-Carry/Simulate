@@ -61,3 +61,18 @@ fn the_shared_stop_and_both_engine_legends_print_on_the_lacquer() {
         ],
     );
 }
+
+#[test]
+fn both_electrical_fans_have_their_own_legends_and_eccentric_scales() {
+    let asset = p38();
+    white(
+        &asset,
+        "/dc_volts/print",
+        &[[0., -0.628, 0.26, 0.068], [0., -0.39, 0.1, 0.056]],
+    );
+    white(
+        &asset,
+        "/dc_amps/print",
+        &[[0., -0.812, 0.24, 0.064], [0., -0.47, 0.1, 0.06]],
+    );
+}
