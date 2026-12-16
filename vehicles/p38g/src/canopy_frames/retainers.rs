@@ -17,7 +17,7 @@ use crate::drawing::{
 use crate::gondola::{
     POST_FOOT, REAR_RIM_END_FS_IN, canopy_point, gondola_point, opening_edge_theta,
 };
-use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fixed, mat};
+use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, fixed, mat};
 use crate::stations::CANOPY_FRAME;
 
 #[derive(Clone, Copy)]
@@ -103,20 +103,22 @@ fn starboard(front: bool) -> Vec<Section> {
 }
 
 fn sweep(mesh: &mut MeshBuilder, path: &[Section], profile: &[[f32; 2]]) {
-    // Separate returns keep the inside corner on the edge of the
-    // glass even where the two surfaces meet at a pronounced angle.
-    for sign in [-1., 1.] {
-        let rings: Vec<_> = path
-            .iter()
-            .map(|s| {
-                profile
-                    .iter()
-                    .map(|&[x, z]| s.offset(sign * x, z))
-                    .collect()
-            })
-            .collect();
-        mesh.loft(&rings, true, Inside::Axis);
-    }
+    // Keep the bend at the seam in both faces. There is only one
+    // strip here, so an internal wall would leave four faces on each
+    // fold edge and smooth the highlight across the bedding.
+    let rows = path
+        .iter()
+        .map(|s| {
+            let skin = profile.iter().map(|&[x, z]| s.offset(-x, z));
+            let glass = profile
+                .iter()
+                .rev()
+                .filter(|&&[x, _]| x > 0.)
+                .map(|&[x, z]| s.offset(x, z));
+            skin.chain(glass).collect()
+        })
+        .collect::<Vec<_>>();
+    mesh.folded_channel(&rows);
 }
 
 fn heads(mesh: &mut MeshBuilder, path: &[Section]) {

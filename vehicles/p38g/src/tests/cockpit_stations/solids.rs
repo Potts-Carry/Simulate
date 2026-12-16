@@ -129,6 +129,9 @@ fn frame_and_fitting_solids_share_each_edge_in_opposite_directions() {
     }
     for part in [
         "InteriorFrames",
+        "Retainers",
+        "Retainers/Bedding",
+        "Retainers/Heads",
         "HatchFrames",
         "HatchFrames/Retainer",
         "HatchFrames/Heads",
