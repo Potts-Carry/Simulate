@@ -34,3 +34,60 @@ fn the_bow_shoulders_and_sill_narrow_toward_the_tail() {
         }
     }
 }
+
+#[test]
+fn the_three_crosspieces_follow_the_observed_glazing_stations() {
+    let assembly = prims();
+    for (name, fs, top, x, z) in [
+        ("HatchFrames", 139.16, 41.25, 11.78, 32.5),
+        ("RearGlazingRibs", 166.25, 35.87, 15.59, 16.35),
+        ("RearGlazingRibs", 178.39, 31.41, 13.18, 16.42),
+    ] {
+        let pts = stations(&assembly, &format!("/Canopy/{name}"));
+        // Centre, half shoulder, and both ends. A pair of parallel
+        // side rails does not satisfy the crown or shoulder positions.
+        for side in [-1., 1.] {
+            for bl in [0., 0.5 * x, x] {
+                assert!(
+                    pts.iter().any(|p| {
+                        (p.y - fs).abs() < 0.45
+                            && (p.x - side * bl).abs() < 0.29
+                            && (if bl == 0. {
+                                (p.z - top).abs() < 0.18
+                            } else if bl == x {
+                                (p.z - z).abs() < 0.3
+                            } else {
+                                p.z > z + 0.4 * (top - z)
+                            })
+                    }),
+                    "{name} at {fs} BL {}",
+                    side * bl
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn blister_and_mirror_fit_inside_the_drawn_envelope() {
+    let assembly = prims();
+    let hull = stations(&assembly, "/Canopy/MirrorFairing");
+    let apex = hull.iter().map(|v| v.z).fold(f32::NEG_INFINITY, f32::max);
+    near(
+        "rear view mirror fairing apex",
+        apex,
+        d::MIRROR_FAIRING_APEX_ABOVE_FRL_IN,
+        0.01,
+    );
+    let plate = stations(&assembly, "/Canopy/MirrorFairing/Reflector");
+    let (front, back) = d::MIRROR_FAIRING_FS_IN;
+    for p in plate {
+        assert!(
+            p.y >= front
+                && p.y <= back
+                && p.z > 41.25
+                && p.z < apex
+                && p.x.abs() < d::MIRROR_FAIRING_WIDTH_IN / 2.
+        );
+    }
+}

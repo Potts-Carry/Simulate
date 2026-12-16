@@ -1,6 +1,8 @@
 //! Canopy glazing lofted over the gondola's canopy sections, the flush frame straps
 //! over the drawn bows, and the flat armoured glass behind the windscreen.
 
+mod mirror;
+
 use std::f32::consts::PI;
 
 use glam::{DMat4, DVec3, Vec3};
@@ -9,8 +11,8 @@ use crate::cockpit_reservation::{
     AUX_SIGHT_LINE_ABOVE_FRL_IN, AUX_SIGHT_PORT_IN, BEAD_SIGHT_FS_IN, RING_SIGHT_FS_IN,
 };
 use crate::drawing::{
-    FRL_Z_M, HATCH_AFT_FRAME_FS_IN, INCH_M, MIRROR_FAIRING_APEX_ABOVE_FRL_IN, MIRROR_FAIRING_FS_IN,
-    MIRROR_FAIRING_WIDTH_IN, WINDSCREEN_BASE_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN, frl_to_z, fs_to_y,
+    FRL_Z_M, HATCH_AFT_FRAME_FS_IN, INCH_M, WINDSCREEN_BASE_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN,
+    frl_to_z, fs_to_y,
 };
 use crate::gondola::{
     GONDOLA_SECTIONS, REAR_RIM_END_FS_IN, canopy_point, canopy_sill_z, section_y,
@@ -84,7 +86,7 @@ pub(crate) fn canopy_prims() -> Vec<P38MeshPrim> {
         CANOPY_FRAME,
         frames,
     ));
-    prims.push(mirror_fairing());
+    prims.extend(mirror::prims());
     prims.extend(auxiliary_sight());
     prims
 }
@@ -130,48 +132,6 @@ fn auxiliary_sight() -> [P38MeshPrim; 2] {
             ring,
         ),
     ]
-}
-
-/// The rear-view mirror's fairing on the hatch, as the general arrangement draws it: a
-/// wedge rising aft from the canopy top to a square back, where the mirror faces the pilot.
-fn mirror_fairing() -> P38MeshPrim {
-    let hinge = hatch_hinge();
-    let (fwd, aft) = (
-        fs_to_y(MIRROR_FAIRING_FS_IN.0),
-        fs_to_y(MIRROR_FAIRING_FS_IN.1),
-    );
-    let half = 0.5 * MIRROR_FAIRING_WIDTH_IN * INCH_M;
-    let apex = frl_to_z(MIRROR_FAIRING_APEX_ABOVE_FRL_IN);
-    // Sunk a little into the glazing so no gap shows under the wedge.
-    let on_canopy = |y: f32, x: f32| canopy_point(y, 0.0) + Vec3::new(x, 0.0, -0.01);
-    let section = |y: f32, top: f32, half: f32| {
-        vec![
-            on_canopy(y, -half),
-            Vec3::new(-0.7 * half, y, top),
-            Vec3::new(0.7 * half, y, top),
-            on_canopy(y, half),
-        ]
-        .into_iter()
-        .map(|point| point - hinge)
-        .collect()
-    };
-    let nose = canopy_point(fwd, 0.0).z + 0.004;
-    let mut mesh = MeshBuilder::new();
-    mesh.loft(
-        &[section(fwd, nose, 0.4 * half), section(aft, apex, half)],
-        true,
-        Inside::Axis,
-    );
-    let mut fairing = part(
-        "/P38g/Canopy/MirrorFairing",
-        P38PartRole::CabinExterior,
-        GUNMETAL,
-        DMat4::from_translation(hinge.as_dvec3()),
-        mesh,
-    );
-    fairing.custom_hinge_axis = Some(DVec3::X);
-    fairing.control_joints = pane_joint("Hatch").into_iter().collect();
-    fairing
 }
 
 /// Arc angle of the hatch's side rails, where the top hatch meets the wind-down side

@@ -5,6 +5,7 @@
 //! The bow webs and lips follow the glazing normal. The proportions of the
 //! extrusions and fittings are estimates from Z-4986 and the two wing views.
 
+mod arches;
 mod brow;
 mod latches;
 mod quarters;
@@ -146,6 +147,7 @@ pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
     for y in [ends.0, ends.1] {
         bow(&mut hatch, y, hinge, true);
     }
+    arches::bridge(&mut hatch, hinge);
     let receivers = rebates::mount(&mut hatch, hinge, windscreen_top, hatch_aft);
     let mut hatch = part(
         "/P38g/Canopy/HatchFrames",
@@ -166,6 +168,7 @@ pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
         ),
         hatch,
         receivers,
+        arches::rear(),
         seals(windscreen_top, hatch_aft),
     ];
 
