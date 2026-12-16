@@ -1,13 +1,118 @@
-//! The port ring lies across the slack lap belt in the two wing views.
-//! The opposite one stands edge-on by the cheek. The part of each
-//! strap below the edge of the scan follows the wall of the pan.
+//! The half-ellipses seen on the seat pan have the same span. The port
+//! one is constrained by both wing plates. Only the port camera resolves
+//! the other, so its depth depends on the width of the pan.
 
-use crate::mesh::{Inside, MeshBuilder, fair_curve};
+mod pull;
+mod web;
+
+use crate::mesh::{Inside, MeshBuilder};
 use glam::Vec3;
+use std::f32::consts::{PI, TAU};
 
 const X: Vec3 = Vec3::X;
 const Y: Vec3 = Vec3::Y;
-const Z: Vec3 = Vec3::Z;
+const REACH: f32 = 0.0277;
+const SPAN: f32 = 0.040;
+
+struct Lay {
+    ring: Vec3,
+    across: Vec3,
+    forward: Vec3,
+    face: Vec3,
+    run: f32,
+    drop: f32,
+    sag: f32,
+}
+
+impl Lay {
+    fn new(port: bool) -> Self {
+        let (ring, across, run, drop, sag) = if port {
+            (
+                Vec3::new(-0.165, 0.0746, 0.04985),
+                Vec3::new(0.9728, -0.2142, 0.0884),
+                0.0615,
+                -0.018,
+                0.004,
+            )
+        } else {
+            (
+                Vec3::new(0.20434, 0.10408, 0.05725),
+                Vec3::new(0.3475, -0.0019, 0.9377),
+                0.077,
+                0.0006,
+                0.0068,
+            )
+        };
+        let across = across.normalize();
+        let face = across.cross(Y).normalize();
+        Self {
+            ring,
+            across,
+            forward: face.cross(across),
+            face,
+            run,
+            drop,
+            sag,
+        }
+    }
+
+    fn heel(&self) -> Vec3 {
+        self.ring - self.forward * self.run + self.face * self.drop
+    }
+
+    fn half_ring(&self, mesh: &mut MeshBuilder) {
+        let a = self.across;
+        let f = self.forward;
+        let row = |theta: f32| {
+            let (s, c) = theta.sin_cos();
+            let p = self.ring - a * (SPAN * c) + f * (REACH * s);
+            let radial = (f * SPAN * s - a * REACH * c).normalize();
+            (0..16)
+                .map(|j| {
+                    let (sn, cs) = (TAU * j as f32 / 16.).sin_cos();
+                    p + (self.face * cs + radial * sn) * 0.00315
+                })
+                .collect::<Vec<_>>()
+        };
+        let rings: Vec<_> = (0..=48).map(|i| row(PI * i as f32 / 48.)).collect();
+        mesh.loft(&rings, false, Inside::Axis);
+        // Both tangents point into the bar, not along the straight chord.
+        for end in [rings.first(), rings.last()].into_iter().flatten() {
+            mesh.polygon(end, -f);
+        }
+        mesh.tube(
+            self.ring - a * SPAN,
+            self.ring + a * SPAN,
+            0.0036,
+            0.0036,
+            18,
+        );
+        for side in [-1., 1.] {
+            let axis = a * side;
+            mesh.revolve(
+                self.ring + axis * SPAN,
+                axis,
+                &[
+                    [-0.010, 0.0035],
+                    [-0.0095, 0.0042],
+                    [-0.0087, 0.0047],
+                    [-0.0078, 0.0047],
+                    [-0.007, 0.0041],
+                    [-0.0055, 0.0041],
+                    [-0.005, 0.005],
+                    [-0.0038, 0.0055],
+                    [0.0008, 0.0055],
+                    [0.0027, 0.005],
+                    [0.0044, 0.0034],
+                    [0.005, 0.],
+                    [-0.010, 0.],
+                    [-0.010, 0.0035],
+                ],
+                20,
+            );
+        }
+    }
+}
 
 pub(super) fn anchor(
     metal: &mut MeshBuilder,
@@ -22,6 +127,7 @@ pub(super) fn anchor(
         wall,
         inward,
         &[
+            [-0.002, 0.],
             [-0.002, 0.015],
             [0.004, 0.016],
             [0.006, 0.013],
@@ -29,104 +135,48 @@ pub(super) fn anchor(
             [0.014, 0.009],
             [0.014, 0.],
         ],
-        18,
+        24,
     );
     metal.screw(wall + inward * 0.014, inward, 0.006, side);
-    let (centre, axis, lift) = if side < 0. {
+    let lay = Lay::new(side < 0.);
+    lay.half_ring(metal);
+    web::looped(&lay, belts, seam);
+    anchor_plate(metal, &lay, wall, inward);
+    if side < 0. {
+        pull::folded(&lay, metal, belts, seam);
+    }
+}
+
+fn anchor_plate(metal: &mut MeshBuilder, lay: &Lay, wall: Vec3, inward: Vec3) {
+    let c = lay.heel();
+    let u = lay.across;
+    let (e, end, half) = if inward.x < 0. {
         (
-            base + Vec3::new(-0.174, 0.151, 0.130),
-            X,
-            (Y * 0.71 + Z * 0.70).normalize(),
+            c - u * 0.035,
+            wall + inward * 0.008 - Vec3::Z * 0.006,
+            0.0038,
         )
     } else {
-        (
-            base + Vec3::new(0.203, 0.196, 0.119),
-            (Z + Y * 0.23).normalize(),
-            (Y - Z * 0.23).normalize(),
-        )
+        (c - u * 0.031, wall + inward * 0.008, 0.005)
     };
-    let r = 0.038;
-    let ring = (0..=36)
-        .map(|i| {
-            let (s, c) = (std::f32::consts::PI * i as f32 / 36.).sin_cos();
-            centre + axis * c * r + lift * s * 0.030
-        })
-        .collect::<Vec<_>>();
-    metal.conduit(&ring, 0.00315, 12);
-    metal.tube(centre - axis * r, centre + axis * r, 0.0043, 0.0043, 20);
-    for dir in [-1., 1.] {
-        let p = centre + axis * (r * dir);
-        metal.ellipsoid(p, Vec3::splat(0.0043), 14, 7);
+    metal.tube(c - u * 0.033, c + u * 0.033, 0.0036, 0.0036, 16);
+    let arm = (end - e) * 0.5;
+    let cross = arm.cross(Y).normalize();
+    metal.casting(e + arm, arm, cross * half, Y * 0.006, 0.003);
+    for sign in [-1., 1.] {
+        let a = u * sign;
+        let p = c + a * 0.031;
+        metal.tube(p - a * 0.002, p + a * 0.002, 0.006, 0.006, 18);
+        let lug = p + lay.face * 0.006;
+        metal.casting(
+            lug,
+            lay.face * 0.012,
+            lay.forward * 0.006,
+            a * 0.0018,
+            0.0045,
+        );
+        metal.screw(p + a * 0.0018, a, 0.0038, sign);
     }
-    let back = if side < 0. { -Y } else { inward };
-    let wrap = axis.cross(back);
-    let shoulder = wall + inward * 0.042 - Y * 0.037 + Z * 0.014;
-    let path = fair_curve(
-        &[
-            shoulder,
-            centre + back * 0.020 + wrap * 0.006,
-            centre + wrap * 0.006,
-            centre - back * 0.006,
-            centre - wrap * 0.006,
-            centre + back * 0.018 - wrap * 0.007,
-            wall + inward * 0.021,
-            wall + inward * 0.016 - Y * 0.034 - Z * 0.014,
-            shoulder,
-        ],
-        5,
-    );
-    ribbon(belts, seam, &path, axis);
-    buckle(metal, shoulder, axis, back);
-}
-
-fn ribbon(belts: &mut MeshBuilder, seam: &mut MeshBuilder, path: &[Vec3], axis: Vec3) {
-    let mut left = Vec::new();
-    let mut right = Vec::new();
-    let mut rings = Vec::new();
-    for (i, &at) in path.iter().enumerate() {
-        let a = path.get(i.saturating_sub(1)).copied().unwrap_or(at);
-        let b = path.get(i + 1).copied().unwrap_or(at);
-        let tangent = (b - a).normalize_or(Vec3::Y);
-        let up = tangent.cross(axis).normalize_or(Vec3::Z);
-        let edge = up.cross(tangent) * 0.026;
-        let n = up * 0.0013;
-        left.push(at - edge * 0.90 + n);
-        right.push(at + edge * 0.90 + n);
-        rings.push(vec![
-            at - edge,
-            at - edge * 0.98 - n,
-            at - n * 1.2,
-            at + edge * 0.98 - n,
-            at + edge,
-            at + edge * 0.98 + n,
-            at + n * 1.2,
-            at - edge * 0.98 + n,
-        ]);
-    }
-    belts.loft(&rings, true, Inside::Axis);
-    for edge in [left, right] {
-        seam.conduit(&edge, 0.00055, 6);
-        for (i, pair) in edge.windows(2).enumerate() {
-            if let &[a, b] = pair
-                && i % 2 == 0
-            {
-                let shift = axis * 0.002;
-                seam.tube(a + shift, b + shift, 0.00043, 0.00043, 6);
-            }
-        }
-    }
-}
-
-fn buckle(metal: &mut MeshBuilder, c: Vec3, u: Vec3, v: Vec3) {
-    for side in [-1., 1.] {
-        let end = c + u * side * 0.030;
-        metal.tube(end - v * 0.016, end + v * 0.016, 0.0035, 0.0035, 12);
-        for t in [-1., 1.] {
-            metal.ellipsoid(end + v * 0.016 * t, Vec3::splat(0.0035), 14, 8);
-        }
-    }
-    for y in [-0.016, 0., 0.016] {
-        let end = c + v * y;
-        metal.tube(end - u * 0.030, end + u * 0.030, 0.0035, 0.0035, 14);
-    }
+    let top = c + lay.face * 0.017;
+    metal.tube(top - u * 0.032, top + u * 0.032, 0.0038, 0.0038, 20);
 }

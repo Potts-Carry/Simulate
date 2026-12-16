@@ -4,14 +4,16 @@
 
 use glam::Vec3;
 
+mod cover;
 mod harness;
 mod pressing;
+mod runners;
 use crate::cockpit_reservation::CockpitInteriorContract;
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fixed, mat};
 use crate::stations::COCKPIT_GREEN;
 
 const WIDTH: f32 = 0.225;
-const DEPTH: f32 = 0.321;
+const DEPTH: f32 = 0.311;
 
 pub(super) fn bucket(c: &CockpitInteriorContract) -> Vec<P38MeshPrim> {
     let base = Vec3::from_array(c.seat_reference_point_m);
@@ -25,25 +27,6 @@ pub(super) fn bucket(c: &CockpitInteriorContract) -> Vec<P38MeshPrim> {
     let mut thread = MeshBuilder::new();
     for side in [-1., 1.] {
         harness::anchor(&mut hardware, &mut webbing, &mut thread, base, side);
-        let runner = base + Vec3::new(0.15 * side, 0.0, -0.028);
-        hardware.cuboid(
-            runner - Vec3::new(0.012, 0.0, 0.021),
-            runner + Vec3::new(0.012, 0.290, 0.010),
-        );
-        for dy in [0.04, 0.24] {
-            let at = base + Vec3::new(side * WIDTH, dy, 0.040);
-            hardware.ellipsoid(at, Vec3::new(0.003, 0.005, 0.005), 12, 6);
-            let high = runner + Vec3::Y * dy;
-            hardware.casting(
-                high + Vec3::Z * 0.029,
-                Vec3::X * 0.012,
-                Vec3::Y * 0.020,
-                Vec3::Z * 0.024,
-                0.006,
-            );
-            let foot = Vec3::new(high.x, high.y, c.floor_z_m[1]);
-            hardware.tube(foot, high, 0.015, 0.012, 10);
-        }
     }
     let make = |name: &str, m, mesh| {
         fixed(
@@ -53,11 +36,15 @@ pub(super) fn bucket(c: &CockpitInteriorContract) -> Vec<P38MeshPrim> {
             mesh,
         )
     };
-    let plate = pressing::recess(base, &mut hardware);
-    let mut seat = make("BucketSeat", COCKPIT_GREEN, shell);
-    seat.double_sided = true;
+    let plate = cover::recess(base, &mut hardware);
+    let seat = make("BucketSeat", COCKPIT_GREEN, shell);
     vec![
         seat,
+        make(
+            "BucketSeat/Runners",
+            mat([0.077, 0.094, 0.066], 0.44, 0.425),
+            runners::pair(c, base),
+        ),
         make(
             "BucketSeat/PanPlate",
             mat([0.023, 0.027, 0.019], 0.36, 0.43),
@@ -71,17 +58,17 @@ pub(super) fn bucket(c: &CockpitInteriorContract) -> Vec<P38MeshPrim> {
         ),
         make(
             "BucketSeat/Hardware",
-            mat([0.29, 0.28, 0.24], 0.74, 0.38),
+            mat([0.42, 0.416, 0.389], 0.72, 0.287),
             hardware,
         ),
         make(
             "BucketSeat/Stitching",
-            mat([0.25, 0.202, 0.115], 0., 0.85),
+            mat([0.19, 0.155, 0.081], 0., 0.85),
             thread,
         ),
         make(
             "BucketSeat/Webbing",
-            mat([0.125, 0.099, 0.053], 0.0, 0.88),
+            mat([0.079, 0.066, 0.036], 0.0, 0.88),
             webbing,
         ),
     ]

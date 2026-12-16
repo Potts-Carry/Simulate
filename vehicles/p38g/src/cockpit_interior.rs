@@ -65,6 +65,11 @@ fn floor_z_at(contract: &CockpitInteriorContract, y: f32) -> f32 {
     z0 + (z1 - z0) * ((y0 - y) / (y0 - y1)).clamp(0.0, 1.0)
 }
 
+/// Top of the floor panel over the curved wheel well.
+fn floor_skin(c: &CockpitInteriorContract, x: f32, y: f32) -> f32 {
+    floor_z_at(c, y).max(crate::bays::nose_well_roof(x, y) + 0.012)
+}
+
 /// A flat plate across the cabin at station `y` from `z_lo` to `z_hi`, following the
 /// inside of the skin.
 fn section_plate(mesh: &mut MeshBuilder, y: f32, z_lo: f32, z_hi: f32, facing: Vec3) {
@@ -113,7 +118,7 @@ fn build_cockpit_tub(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorCon
             (0..=20)
                 .map(|i| {
                     let x = half * (i as f32 * 0.1 - 1.0);
-                    Vec3::new(x, y, z.max(crate::bays::nose_well_roof(x, y) + 0.012))
+                    Vec3::new(x, y, floor_skin(contract, x, y))
                 })
                 .collect()
         })

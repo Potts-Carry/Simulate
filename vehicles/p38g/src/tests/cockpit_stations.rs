@@ -3,6 +3,7 @@
 
 mod bows;
 mod closure;
+mod solids;
 mod windscreen;
 
 use glam::Vec3;

@@ -1,11 +1,10 @@
-//! The high corners of the leading edge triangulate near Y 0.226,
-//! Z 0.060 in the wing views. The straight crease meets the curved
+//! The high corners of the leading edge triangulate near Y 0.216,
+//! Z 0.077 in the wing views. The straight crease meets the curved
 //! return there. The back and the bed under the plate are inferred.
 
 use super::{DEPTH, WIDTH};
 use crate::mesh::{Inside, MeshBuilder, fair_curve};
 use glam::Vec3;
-use std::f32::consts::TAU;
 
 const X: Vec3 = Vec3::X;
 const Y: Vec3 = Vec3::Y;
@@ -19,10 +18,29 @@ pub(super) fn pan(
     lean: f32,
 ) {
     let rows = bed(base, lean);
-    seat.loft_open(&rows, Inside::Point(base - Y - Z));
+    seat.loft_open(&rows, Inside::Winding);
+    let outer = |rim: &[Vec3]| {
+        rim.iter()
+            .map(|&p| {
+                let d = p - base;
+                // Offset away from the occupant, retaining the shared seam
+                // where the floor turns into the nearly vertical front lip.
+                let fore =
+                    ((d.y - 0.281) / 0.013).clamp(0., 1.) - ((0.052 - d.y) / 0.030).clamp(0., 1.);
+                p + Vec3::new(d.x / WIDTH, fore, -1.) * 0.0015
+            })
+            .collect::<Vec<_>>()
+    };
+    let outside: Vec<_> = rows.iter().rev().map(|r| outer(r)).collect();
+    seat.loft_open(&outside, Inside::Winding);
     if let (Some(top), Some(front)) = (rows.first(), rows.last()) {
+        seat.loft_open(&[outer(top), top.clone()], Inside::Winding);
+        seat.loft_open(&[front.clone(), outer(front)], Inside::Winding);
         edge.conduit(top, 0.0045, 12);
         edge.conduit(front, 0.0023, 10);
+        if let Some(crease) = rows.iter().rev().nth(3) {
+            edge.conduit(crease, 0.00145, 10);
+        }
     }
     for side in [-1., 1.] {
         let mut profile = rows
@@ -35,16 +53,25 @@ pub(super) fn pan(
         aft.extend(border.iter().skip(1));
         edge.conduit(&aft, 0.0034, 12);
         let lower = std::iter::once(start).chain(profile).collect::<Vec<_>>();
-        sidewall(seat, base, side, &lower, &border);
+        let mut seam = [aft.clone(), outer(&aft)];
+        if side > 0. {
+            seam.reverse();
+        }
+        seat.loft_open(&seam, Inside::Winding);
+        sidewall(seat, side, &lower, &border);
+        sidewall(seat, -side, &outer(&lower), &outer(&border));
+        let fold = base + side * X * (WIDTH - 0.0012) + Z * 0.064;
+        seat.casting(fold + Y * 0.206, Y * 0.090, Z * 0.007, X * 0.0014, 0.004);
+
         fasteners(seat, metal, base, side);
     }
 }
 
 fn bed(base: Vec3, lean: f32) -> Vec<Vec<Vec3>> {
     let back = [
-        (0.55, 0.181),
-        (0.546, 0.199),
-        (0.529, 0.215),
+        (0.55, 0.151),
+        (0.546, 0.168),
+        (0.529, 0.184),
         (0.485, WIDTH),
         (0.29, WIDTH),
         (0.14, WIDTH),
@@ -58,15 +85,15 @@ fn bed(base: Vec3, lean: f32) -> Vec<Vec<Vec3>> {
         (0.034, -0.004, 0.006),
         (0.047, -0.005, 0.009),
         (0.065, 0.006, 0.012),
-        (0.092, 0.027, 0.013),
-        (0.125, 0.038, 0.010),
-        (0.188, 0.048, 0.009),
-        (0.264, 0.055, 0.007),
-        (0.290, 0.058, 0.006),
-        (0.304, 0.062, 0.004),
-        (0.313, 0.068, 0.001),
-        (0.316, 0.072, 0.001),
-        (DEPTH, 0.073, 0.061),
+        (0.092, 0.030, 0.014),
+        (0.125, 0.045, 0.012),
+        (0.188, 0.062, 0.009),
+        (0.252, 0.079, 0.008),
+        (0.279, 0.083, 0.007),
+        (0.297, 0.091, 0.004),
+        (0.299, 0.091, 0.010),
+        (0.304, 0.086, 0.036),
+        (DEPTH, 0.081, 0.070),
     ]
     .map(|(y, z, h)| (y, z, WIDTH, h));
     back.into_iter()
@@ -75,8 +102,16 @@ fn bed(base: Vec3, lean: f32) -> Vec<Vec<Vec3>> {
             (0..=48)
                 .map(|i| {
                     let u = i as f32 / 24. - 1.;
-                    let rise = if y >= DEPTH {
-                        u.abs().powf(2.1)
+                    // The exposed line is almost straight between the
+                    // two rolled ears. It runs obliquely across the pan.
+                    let f = ((y - 0.19) / 0.107).clamp(0., 1.);
+                    let skew = 0.0074 - 0.0044 * ((y - 0.299) / 0.012).clamp(0., 1.);
+                    let rise = if y >= 0.304 {
+                        let t = ((u.abs() - 0.24) / 0.71).clamp(0., 1.);
+                        1.095 * t * t * (3. - 2. * t)
+                            - 0.095 * ((u.abs() - 0.91) / 0.09).max(0.).powi(2)
+                    } else if y >= 0.297 {
+                        u.powi(16)
                     } else {
                         u.powi(8)
                     };
@@ -84,7 +119,7 @@ fn bed(base: Vec3, lean: f32) -> Vec<Vec<Vec3>> {
                     // the rolled border of the pressing on the raised bed.
                     let inset = ((0.098 - (u * w).abs()) / 0.023).clamp(0., 1.)
                         * ((0.064 - (y - 0.121).abs()) / 0.025).clamp(0., 1.);
-                    base + Vec3::new(u * w, y, z + h * rise - inset * 0.043)
+                    base + Vec3::new(u * w, y + u * f * skew, z + h * rise - inset * 0.053)
                 })
                 .collect()
         })
@@ -98,17 +133,17 @@ fn side_rim(start: Vec3, base: Vec3, side: f32) -> Vec<Vec3> {
             start,
             pt(-0.077, 0.323),
             pt(-0.025, 0.248),
-            pt(0.041, 0.210),
-            pt(0.122, 0.188),
-            pt(0.206, 0.166),
-            pt(0.286, 0.146),
-            pt(DEPTH, 0.134),
+            pt(0.041, 0.231),
+            pt(0.122, 0.211),
+            pt(0.206, 0.184),
+            pt(0.286, 0.159),
+            pt(DEPTH + side * 0.003, 0.151),
         ],
         8,
     )
 }
 
-fn sidewall(seat: &mut MeshBuilder, base: Vec3, side: f32, lower: &[Vec3], border: &[Vec3]) {
+fn sidewall(seat: &mut MeshBuilder, side: f32, lower: &[Vec3], border: &[Vec3]) {
     // The two curved seams are not convex. Stitch by advancing the
     // nearest normalized sample, keeping the rolled boundary explicit.
     let mut i = 0usize;
@@ -136,63 +171,37 @@ fn sidewall(seat: &mut MeshBuilder, base: Vec3, side: f32, lower: &[Vec3], borde
             seat.polygon(&[a, b, next], normal);
         }
     }
-    let fold = base + side * X * (WIDTH - 0.0012) + Z * 0.064;
-    seat.casting(fold + Y * 0.206, Y * 0.090, Z * 0.007, X * 0.0014, 0.004);
 }
 
 fn fasteners(seat: &mut MeshBuilder, metal: &mut MeshBuilder, base: Vec3, side: f32) {
     let inward = -side * X;
     for (y, z) in [
-        (0.305, 0.077),
-        (0.246, 0.090),
-        (0.178, 0.143),
-        (0.13, 0.147),
+        (0.280, 0.113),
+        (0.206, 0.137),
+        (0.152, 0.187),
+        (0.124, 0.185),
         (0.087, 0.163),
         (0.07, 0.071),
     ] {
         let p = base + Vec3::new(side * WIDTH, y, z);
-        seat.tube(p - inward * 0.0007, p + inward * 0.0013, 0.008, 0.006, 16);
+        seat.tube(p - inward * 0.0018, p + inward * 0.0013, 0.006, 0.0048, 16);
         metal.screw(p + inward * 0.0013, inward, 0.0037, y * 36.);
     }
-    let stop = base + Vec3::new(side * 0.195, 0.284, 0.063);
-    seat.ellipsoid(stop, Vec3::new(0.018, 0.021, 0.005), 24, 12);
-    metal.screw(stop + Z * 0.005, Z, 0.0038, side * 0.53);
-}
-
-pub(super) fn recess(base: Vec3, metal: &mut MeshBuilder) -> MeshBuilder {
-    let p = base + Vec3::new(0., 0.121, 0.042);
-    let mut plate = MeshBuilder::new();
-    let up = Vec3::new(0., -0.17, 1.).normalize();
-    let fore = up.cross(X);
-    let rows = [
-        (0., -0.031),
-        (0., 0.001),
-        (0.002, 0.003),
-        (0.005, 0.003),
-        (0.008, 0.),
-    ]
-    .map(|(d, z)| {
-        (0..96)
-            .map(|i| {
-                let (s, c) = (TAU * i as f32 / 96.).sin_cos();
-                let q = |a: f32| a.signum() * a.abs().powf(0.38);
-                p + X * (0.110 - d) * q(c) + fore * (0.070 - d) * q(s) + up * z
-            })
-            .collect()
-    });
-    plate.loft(&rows, true, Inside::Axis);
-    metal.revolve(
-        p,
-        up,
-        &[[0., 0.030], [0.0008, 0.030], [0.0013, 0.028], [0.0013, 0.]],
-        48,
+    let stop = base + Vec3::new(side * 0.204, 0.272 + side * 0.009, 0.090);
+    let n = Vec3::new(-side * 0.21, -0.227, 1.).normalize();
+    seat.revolve(
+        stop,
+        n,
+        &[
+            [-0.015, 0.],
+            [-0.015, 0.017],
+            [-0.002, 0.020],
+            [0.001, 0.020],
+            [0.0035, 0.016],
+            [0.005, 0.006],
+            [0.005, 0.],
+        ],
+        28,
     );
-    for side in [-1., 1.] {
-        for end in [-1., 1.] {
-            let at = p + X * side * 0.082 + fore * end * 0.045;
-            plate.tube(at, at + up * 0.0014, 0.011, 0.008, 16);
-            metal.screw(at + up * 0.0013, up, 0.0045, side * end * 0.57);
-        }
-    }
-    plate
+    metal.screw(stop + n * 0.005, n, 0.0038, side * 0.53);
 }
