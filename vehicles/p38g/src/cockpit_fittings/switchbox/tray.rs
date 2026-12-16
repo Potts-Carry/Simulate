@@ -25,8 +25,8 @@ pub(super) const DIMMER: f32 = -0.036;
 
 pub(super) fn prims(p: &mut BoxParts) -> [P38MeshPrim; 2] {
     let mut holes = vec![(IGNITION, 0.03545)];
-    for (x, r) in meters::METERS {
-        holes.push(([x, meters::HEIGHT], r - 0.0042));
+    for (x, h, r) in meters::METERS {
+        holes.push(([x, h], r - 0.0042));
     }
     for x in SWITCHES {
         holes.push(([x, ROW], 0.0048));

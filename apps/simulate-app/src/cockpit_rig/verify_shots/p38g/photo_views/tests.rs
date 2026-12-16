@@ -216,6 +216,7 @@ fn gauges_project_to_their_own_openings_in_all_three_scans() {
 // Reserve every second native measurement on all three scans.
 mod quadrant;
 mod registration;
+mod switchbox;
 mod visibility;
 
 fn signed_gap(rim: &[DVec2], q: DVec2) -> Option<f64> {

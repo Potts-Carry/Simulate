@@ -5,15 +5,17 @@
 use super::{BoxParts, MeshBuilder, P38MeshPrim, P38PartRole, X, fixed, upper};
 use crate::instrument_panel::COVER_GLASS;
 
-pub(super) const METERS: [(f32, f32); 2] = [(0.2623, 0.0329), (0.3365, 0.0314)];
-pub(super) const HEIGHT: f32 = 0.0732;
+// Independent fits of the two outer rims in Z-4986. Keep the
+// offset between their axes on the same sloping sheet.
+pub(super) const METERS: [(f32, f32, f32); 2] =
+    [(0.26265, 0.0731, 0.03290), (0.337, 0.07475, 0.03114)];
 
 pub(super) fn build(p: &mut BoxParts) -> P38MeshPrim {
     let mut glass = MeshBuilder::new();
     let plane = upper();
     let n = plane.normal;
-    for (x, r) in METERS {
-        let c = plane.at(x, HEIGHT);
+    for (x, h, r) in METERS {
+        let c = plane.at(x, h);
         p.black.revolve(
             c,
             n,
@@ -34,7 +36,7 @@ pub(super) fn build(p: &mut BoxParts) -> P38MeshPrim {
             ],
             64,
         );
-        p.tin.revolve(
+        p.rims.revolve(
             c,
             n,
             &[
@@ -87,13 +89,13 @@ pub(super) fn build(p: &mut BoxParts) -> P38MeshPrim {
 }
 
 fn scale(p: &mut BoxParts, index: usize, reading: f32) {
-    let Some(&(x, r)) = METERS.get(index) else {
+    let Some(&(x, h, r)) = METERS.get(index) else {
         return;
     };
     let face = upper();
     let n = face.normal;
     let v = face.up;
-    let c = face.at(x, HEIGHT);
+    let c = face.at(x, h);
     let pin = c - v * (r * 0.394) + n * 0.00265;
     let reach = r * 0.9;
     let ray = |a: f32| X * a.sin() + v * a.cos();
@@ -134,13 +136,13 @@ fn scale(p: &mut BoxParts, index: usize, reading: f32) {
         &[
             [0., 0.],
             [0., 0.0038],
-            [0.0014, 0.0038],
-            [0.0022, 0.0031],
-            [0.0022, 0.],
+            [0.00096, 0.0038],
+            [0.00139, 0.0031],
+            [0.00139, 0.],
         ],
         24,
     );
-    p.rubber.screw(pin + n * 0.0023, n, 0.0016, 0.71);
+    p.rubber.screw(pin + n * 0.0014, n, 0.0016, 0.71);
     for sign in [-1., 1.] {
         p.tin
             .screw(pin + X * (r * 0.372 * sign), n, 0.0013, sign * 0.91);

@@ -40,6 +40,7 @@ struct BoxParts {
     lettering: MeshBuilder,
     rubber: MeshBuilder,
     tin: MeshBuilder,
+    rims: MeshBuilder,
 }
 
 fn upper() -> Face {
@@ -61,6 +62,7 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
         lettering: MeshBuilder::new(),
         rubber: MeshBuilder::new(),
         tin: MeshBuilder::new(),
+        rims: MeshBuilder::new(),
     };
     let shell = tray::prims(&mut parts);
     ignition(&mut parts);
@@ -82,6 +84,7 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
             mat([0.009, 0.009, 0.008], 0.07, 0.61),
             parts.rubber,
         ),
+        ("/Rims", mat([0.44, 0.425, 0.397], 0.83, 0.253), parts.rims),
         ("/Plated", mat([0.297, 0.284, 0.263], 0.72, 0.31), parts.tin),
     ]
     .into_iter()
@@ -105,14 +108,29 @@ fn ignition(p: &mut BoxParts) {
     let a = plane.at(x, h);
     let n = plane.normal;
     let v = plane.up;
-    p.metal.revolve(
+    p.rims.revolve(
+        a,
+        n,
+        &[
+            [0.00269, 0.03995],
+            [0.00283, 0.04017],
+            [0.00310, 0.04016],
+            [0.00334, 0.03996],
+            [0.00341, 0.03910],
+            [0.00324, 0.03881],
+            [0.00279, 0.03864],
+            [0.00269, 0.03995],
+        ],
+        64,
+    );
+    p.black.revolve(
         a,
         n,
         &[
             [0., 0.041],
             [0.002, 0.041],
-            [0.003, 0.040],
-            [0.003, 0.0386],
+            [0.00268, 0.040],
+            [0.00268, 0.0386],
             [0.0012, 0.0384],
             [0.0012, 0.0347],
             [-0.005, 0.0347],

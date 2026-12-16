@@ -70,6 +70,12 @@ fn both_electrical_meters_ears_and_lower_box_register_in_place() {
     wings(cover, [[209., 434.], [464., 529.]], 2.5);
     let title = midpoint(&parts, "/Placards/MainSwitchBox", |_| true);
     front(title, [496., 386.], 1.8);
+    let [(_, size, cam), _] = wing_cameras();
+    let location = project(&cam, size, title);
+    assert!(
+        location.distance(DVec2::new(213.6, 350.8)) < 4.9,
+        "{location}"
+    );
 }
 
 pub(super) fn points(state: &sim_core::AirframeArticulation, suffix: &str) -> Vec<DVec3> {

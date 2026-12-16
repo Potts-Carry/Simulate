@@ -68,7 +68,7 @@ pub(crate) fn legends(plates: &mut Vec<P38Placard>) {
         [0.037, 0.072, 0.00188],
         [0.017, 0.0029],
     ));
-    for ((x, r), (name, text)) in meters::METERS
+    for ((x, h, r), (name, text)) in meters::METERS
         .into_iter()
         .zip([("DcVolts", "VOLTS"), ("DcAmps", "AMPS")])
     {
@@ -76,7 +76,7 @@ pub(crate) fn legends(plates: &mut Vec<P38Placard>) {
             &plane,
             name,
             text,
-            [x, meters::HEIGHT + r * 0.63, 0.0027],
+            [x, h + r * 0.63, 0.0027],
             [r * 0.33, r * 0.074],
         ));
     }
