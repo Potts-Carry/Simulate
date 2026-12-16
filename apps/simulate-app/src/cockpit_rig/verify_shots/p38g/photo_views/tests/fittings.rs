@@ -298,3 +298,19 @@ fn right_bow_heat_slot_and_swinging_stay_register_with_the_hatch_open() {
             .any(|p| project(&Z4986_CAMERA, [788, 619], *p).x > 788.)
     );
 }
+
+#[test]
+fn the_reading_lamp_swings_with_its_lead_inboard_in_z4986() {
+    let mut state = sim_core::AirframeArticulation::default();
+    let ends = |state: &sim_core::AirframeArticulation| {
+        ["/MapLight/Lens", "/MapLight/Gland"].map(|name| centre(points(state, name).into_iter()))
+    };
+    super::super::wing_controls(&mut state, false);
+    let [glass, cord] = ends(&state);
+    wings(glass, [[69., 311.], [94., 264.]], 3.5);
+    wings(cord, [[57., 389.], [106., 329.]], 4.);
+    super::super::front_controls(&mut state);
+    let [glass, cord] = ends(&state);
+    front(glass, [82., 369.], 3.);
+    front(cord, [162., 405.], 3.);
+}
