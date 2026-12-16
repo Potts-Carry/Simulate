@@ -173,7 +173,9 @@ pub(crate) const FULL_BOW_STEPS: usize = HATCH_STEPS + 2 * SIDE_STEPS;
 
 /// The raised roof in the Goxhill side view of 41-7631 stands approximately
 /// upright. The F is a proxy for the G here. The exact stop angle is uncertain.
-const HATCH_OPEN_RAD: f32 = std::f32::consts::FRAC_PI_2;
+// Raised starboard rail and transverse arc in 53021AC and A-75699.
+// The spread between the two camera fits makes this a pose estimate.
+pub(crate) const HATCH_OPEN_RAD: f32 = 109_f32.to_radians();
 
 /// One pane of the glazing: the stations and arc angles it spans, the arc steps it is
 /// lofted with, and the point its prim is authored about.

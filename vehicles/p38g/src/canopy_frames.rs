@@ -16,6 +16,7 @@ mod quarters;
 mod rebates;
 pub(crate) mod retainers;
 mod sashes;
+mod stay;
 mod windscreen;
 
 pub(crate) use forward::strap;
@@ -183,6 +184,7 @@ pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
     prims.extend(rim);
     prims.extend(aft::fittings());
     prims.extend(sashes::prims());
+    prims.extend(stay::prims());
     prims.extend(latches::prims(windscreen_top));
     prims.extend(brow::prims(windscreen_top));
 

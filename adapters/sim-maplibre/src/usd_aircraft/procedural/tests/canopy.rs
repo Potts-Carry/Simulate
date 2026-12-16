@@ -139,3 +139,52 @@ fn lowered_glass_stays_in_the_window_pockets_on_both_sides() {
         );
     }
 }
+
+/// One right-hand stay in 53021AC. Both terminal poses locate its
+/// ball at the same point on the moving cheek. During the lift the
+/// ball must come out of the clip and travel inboard of the rail.
+#[test]
+fn the_hatch_stay_pivots_clear_and_returns_to_its_clip() {
+    let asset = UsdAircraftAsset::p38g_shared().unwrap();
+    let mut state = AirframeArticulation::default();
+    let origin = DVec3::new(0.273, 0.291, 0.721);
+    let mut dock = DVec3::ZERO;
+    for step in 0..=32 {
+        state.cockpit.canopy.hatch = step as f64 / 32.;
+        let draws = asset.evaluate_draws(&state, SlotCameraRole::External);
+        let item = |suffix: &str| {
+            draws
+                .iter()
+                .find(|d| asset.parts()[d.part_index].prim_path.ends_with(suffix))
+                .unwrap()
+        };
+        let rod = item("/HatchStay/Rod");
+        let clip = item("/HatchFrames/StayClip");
+        let frame = rod.part_to_aircraft;
+        assert!(frame.transform_point3(origin).distance(origin) < 0.00001);
+        let points = asset.parts()[rod.part_index]
+            .vertices
+            .iter()
+            .map(|v| Vec3::from(v.position).as_dvec3())
+            .filter(|v| v.distance(origin) > 0.5786);
+        let (lo, hi) = points.fold(
+            (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY)),
+            |(lo, hi), v| (lo.min(v), hi.max(v)),
+        );
+        let tip = frame.transform_point3(lo.midpoint(hi));
+        assert!((tip.distance(origin) - 0.58316).abs() < 0.0001);
+        let local = clip.part_to_aircraft.inverse().transform_point3(tip);
+        match step {
+            0 => {
+                assert!(tip.distance(DVec3::new(0.263, -0.29125, 0.690)) < 0.001);
+                dock = local;
+            }
+            16 => assert!(tip.x < 0.19 && local.distance(dock) > 0.12),
+            32 => {
+                assert!(local.distance(dock) < 0.00005);
+                assert!(tip.distance(DVec3::new(0.263, -0.1772, 1.0686)) < 0.003);
+            }
+            _ => assert!(local.distance(dock) > 0.012),
+        }
+    }
+}

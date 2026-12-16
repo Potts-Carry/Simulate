@@ -111,6 +111,7 @@ fn the_hatch_carries_its_own_frame() {
         frame,
         find("/P38g/Canopy/HatchFrames/Retainer"),
         find("/P38g/Canopy/HatchFrames/Heads"),
+        find("/P38g/Canopy/HatchFrames/StayClip"),
     ] {
         assert_eq!(moving.rest_to_aircraft, pane.rest_to_aircraft);
         assert_eq!(moving.custom_hinge_axis, pane.custom_hinge_axis);
