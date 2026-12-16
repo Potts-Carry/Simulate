@@ -8,9 +8,11 @@ use glam::{DMat4, DVec3, Vec3};
 use super::{COVER_GLASS, FRONT_Y_M, Opening, dial_face, panel_frame, ring};
 use crate::cockpit_placards::P38Placard;
 use crate::cockpit_reservation::p38g_cockpit_contract;
-use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, mat, part};
+use crate::mesh::{Inside, MeshBuilder, P38Material, P38MeshPrim, P38PartRole, mat, part};
 
 pub(super) const SLOT: &str = "magnetic_compass";
+pub(crate) const PLATE_FINISH: P38Material = mat([0.026, 0.027, 0.032], 0.18, 0.57);
+pub(crate) const RIM_FINISH: P38Material = mat([0.047, 0.048, 0.05], 0.31, 0.43);
 const MM: f32 = 0.001;
 const N: Vec3 = Vec3::NEG_Y;
 const X: Vec3 = Vec3::X;
@@ -44,8 +46,8 @@ pub(super) fn hardware(board: DMat4, o: &Opening) -> Vec<P38MeshPrim> {
     plate(&mut t);
     let mut parts = vec![dial_face(face, o)];
     for (name, material, mesh) in [
-        ("Bracket", mat([0.026, 0.027, 0.032], 0.18, 0.57), t.shell),
-        ("Case", mat([0.047, 0.048, 0.05], 0.31, 0.43), t.rim),
+        ("Bracket", PLATE_FINISH, t.shell),
+        ("Case", RIM_FINISH, t.rim),
         ("Return", mat([0.009, 0.008, 0.007], 0.12, 0.39), t.black),
         ("Screws", mat([0.36, 0.335, 0.288], 0.73, 0.28), t.screws),
         ("CoverGlass", COVER_GLASS, t.glass),

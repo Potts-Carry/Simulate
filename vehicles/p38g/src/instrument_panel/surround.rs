@@ -5,8 +5,10 @@
 use glam::{DMat4, Vec3};
 
 use super::{FRONT_Y_M, Opening, cases::WARNING_LAMPS};
-use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, mat, part};
+use crate::mesh::{Inside, MeshBuilder, P38Material, P38MeshPrim, P38PartRole, mat, part};
 
+pub(crate) const RING_FINISH: P38Material = mat([0.011, 0.011, 0.012], 0.17, 0.39);
+pub(crate) const PLATE_FINISH: P38Material = mat([0.027, 0.027, 0.029], 0.11, 0.405);
 const N: Vec3 = Vec3::NEG_Y;
 const X: Vec3 = Vec3::X;
 const Z: Vec3 = Vec3::Z;
@@ -34,10 +36,11 @@ pub(super) fn hardware(frame: DMat4, openings: &[Opening]) -> Vec<P38MeshPrim> {
             N * 0.00011,
         );
     }
+    tank_plates(&mut f);
     selector(&mut f);
     [
-        ("Binding", mat([0.027, 0.027, 0.029], 0.11, 0.405), f.paint),
-        ("Mounts", mat([0.011, 0.011, 0.012], 0.17, 0.39), f.black),
+        ("Binding", PLATE_FINISH, f.paint),
+        ("Mounts", RING_FINISH, f.black),
         ("Ferrules", mat([0.48, 0.456, 0.418], 0.84, 0.26), f.nickel),
         ("SelectorIndex", mat([0.61, 0.59, 0.51], 0., 0.47), f.white),
     ]
@@ -52,6 +55,41 @@ pub(super) fn hardware(frame: DMat4, openings: &[Opening]) -> Vec<P38MeshPrim> {
         )
     })
     .collect()
+}
+
+// A fastener at each end of the FRONT and REAR plates is visible
+// on the detached board. The thickness is inferred.
+pub(crate) const TANK_PLATES: [(&str, &str, f64, f64); 2] = [
+    ("FrontFuel", "FRONT", -99.2, 175.),
+    ("RearFuel", "REAR", -37.5, 182.),
+];
+
+fn tank_plates(f: &mut Finish) {
+    for (_, _, x, z) in TANK_PLATES {
+        let base = Vec3::new(x as f32 * 0.001, FRONT_Y_M, z as f32 * 0.001);
+        f.paint.casting(
+            base + N * 0.0003,
+            X * 0.0185,
+            Z * 0.0053,
+            N * 0.0003,
+            0.0013,
+        );
+        for sign in [-1., 1.] {
+            let at = base + X * (sign * 0.01585) + N * 0.0006;
+            f.nickel.revolve(
+                at,
+                N,
+                &[
+                    [0., 0.],
+                    [0., 0.0011],
+                    [0.00029, 0.0011],
+                    [0.00057, 0.00087],
+                    [0.00075, 0.],
+                ],
+                12,
+            );
+        }
+    }
 }
 
 fn socket(f: &mut Finish, c: Vec3, d: f32) {

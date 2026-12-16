@@ -11,11 +11,22 @@ use super::FACE_PX;
 use super::atlas::AtlasBuilder;
 use crate::usd_aircraft::{PartRole, PartSurface, UsdMeshPart};
 
+/// A plate on a mesh. Stencils use the host finish as their background.
+#[derive(Debug, Clone)]
+pub(crate) struct Inscription {
+    /// Path of the printed surface in the model.
+    pub(crate) path: String,
+    /// Lines set in the panel typeface.
+    pub(crate) text: String,
+    /// Opaque sRGB paint where the lettering is applied directly.
+    pub(crate) stencil_srgb: Option<[u8; 3]>,
+}
+
 /// An airframe's placards and the face slot they are lettered in.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Placards {
-    /// `(prim path, wording)` of each placard plate.
-    pub(crate) plates: Vec<(String, String)>,
+    /// Labels indexed by their supporting surfaces.
+    pub(crate) plates: Vec<Inscription>,
     /// Pack drawings indexed by the case slot. These have no moving hand.
     pub(crate) fixed: std::collections::BTreeMap<String, sim_indicate::FixedFace>,
     /// The slot of the face they are lettered in.
@@ -127,17 +138,16 @@ pub(super) fn bake(
                     }
                 };
             }
-            let (_, text) = placards
-                .plates
-                .iter()
-                .find(|(path, _)| *path == part.prim_path)?;
+            let label = placards.plates.iter().find(|l| l.path == part.prim_path)?;
+            let text = &label.text;
             let [width, height] = dimensions(part, text);
-            // On a light enamel housing the lettering is applied directly.
-            // Keep the case colour at the edges of the atlas tile.
             let backing = part.material.diffuse_rgb;
             let [r, g, b] = backing;
-            let image = if 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 {
-                let colors = [backing.map(super::atlas::to_srgb_byte), [19, 18, 16]];
+            // A light housing can have white and black markings. An
+            // explicit stencil overrides the default contrast rule.
+            let dark = (0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18).then_some([19, 18, 16]);
+            let image = if let Some(ink) = label.stencil_srgb.or(dark) {
+                let colors = [backing.map(super::atlas::to_srgb_byte), ink];
                 bake_placard_with_colors(text, width, height, faces, placards.slot, colors)
             } else {
                 bake_placard(text, width, height, faces, placards.slot)

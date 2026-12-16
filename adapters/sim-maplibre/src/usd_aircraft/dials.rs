@@ -20,6 +20,7 @@ mod layered;
 pub(super) use layered::Mount;
 mod needle;
 mod placard;
+pub(super) use placard::Inscription;
 mod pressure;
 mod tape;
 #[cfg(test)]
@@ -108,7 +109,7 @@ const FLAG_PX: [u32; 2] = [260, 128];
 pub(super) fn attach_pack(
     parts: &mut Vec<UsdMeshPart>,
     pack: &sim_pack::InstrumentPackDocument,
-    plates: Vec<(String, String)>,
+    plates: Vec<Inscription>,
     artwork: sim_indicate::PanelArtwork,
     mounts: &[Mount],
 ) -> Option<DisplayAtlas> {

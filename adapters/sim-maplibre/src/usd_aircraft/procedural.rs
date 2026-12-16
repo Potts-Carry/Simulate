@@ -163,11 +163,10 @@ fn p38_dials(parts: &mut Vec<UsdMeshPart>) -> Result<super::dials::DisplayAtlas,
     let artwork = serde_json::from_slice(drawing).map_err(|e| failure(e.to_string()))?;
     let plates = sim_p38g::p38g_placards()
         .into_iter()
-        .map(|p| {
-            (
-                format!("/P38g/CockpitInterior/Placards/{}", p.name),
-                p.text.to_owned(),
-            )
+        .map(|p| super::dials::Inscription {
+            path: format!("/P38g/CockpitInterior/Placards/{}", p.name),
+            text: p.text.to_owned(),
+            stencil_srgb: p.stencil_ink_srgb(),
         })
         .collect();
     super::dials::attach_pack(parts, pack, plates, artwork, &[])

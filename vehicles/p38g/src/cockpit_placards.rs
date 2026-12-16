@@ -11,9 +11,10 @@ use glam::Vec3;
 
 use crate::cockpit_controls::column::{cross_arm::notice, pitch_joint};
 use crate::cockpit_controls::left_console::legends;
-use crate::cockpit_interior::sidewalls::{banks, lighting};
+use crate::cockpit_interior::sidewalls::{banks, lighting, port_liner};
 use crate::drawing::{WINDSCREEN_TOP_FRAME_FS_IN, fs_to_y};
 use crate::gondola::gondola_half_width_at;
+use crate::instrument_panel::{compass, surround};
 use crate::mesh::{MeshBuilder, P38Material, P38MeshPrim, P38PartRole, PrintBend, fixed, mat};
 
 /// Dark backing for lettering on separate data plates.
@@ -38,6 +39,33 @@ pub struct P38Placard {
     pub right_m: [f32; 3],
     /// Half the plate's height, up the letters, m.
     pub up_m: [f32; 3],
+}
+
+impl P38Placard {
+    fn paint(&self) -> Option<(P38Material, [u8; 3])> {
+        let carbon = [19, 18, 16];
+        let ivory = [222, 220, 210];
+        Some(match self.name {
+            "Lights" => (lighting::ENAMEL, carbon),
+            "PortLights" => (banks::CASE_FINISH, carbon),
+            "PortWalkLimit" => (port_liner::GREEN, carbon),
+            "PortColdAir" => (port_liner::GREEN, ivory),
+            "PanelSuction" | "PanelNormal" | "PanelPumpL" | "PanelPumpR" => {
+                (surround::RING_FINISH, ivory)
+            }
+            "PanelCompassType" => (compass::PLATE_FINISH, ivory),
+            "PanelCompassNS" | "PanelCompassEW" => (compass::RIM_FINISH, ivory),
+            "FrontFuel" | "RearFuel" => (surround::PLATE_FINISH, ivory),
+            _ => return None,
+        })
+    }
+
+    /// Ink on the supporting material. Separate black data plates
+    /// use the instrument pack's standard lettering instead.
+    #[must_use]
+    pub fn stencil_ink_srgb(&self) -> Option<[u8; 3]> {
+        self.paint().map(|(_, ink)| ink)
+    }
 }
 
 /// A plate on a wall facing inboard, read by someone looking at that wall.
@@ -102,6 +130,19 @@ pub fn p38g_placards() -> Vec<P38Placard> {
         lighting::legend(),
         on_wall("PortLights", "LITE", banks::PORT_LEGEND, [0.016, 0.0065]),
         P38Placard {
+            name: "PortWalkLimit",
+            text: "NO STEP",
+            centre_m: [-0.406, 0.233, port_liner::TOP + 0.00018],
+            right_m: [0., 0.027, 0.],
+            up_m: [-0.0079, 0., 0.],
+        },
+        on_wall(
+            "PortColdAir",
+            "COLD\nAIR",
+            Vec3::new(port_liner::FACE + 0.00018, 0.198, 0.010),
+            [0.024, 0.018],
+        ),
+        P38Placard {
             name: "SurfaceControlLock",
             text: "SURFACE CONTROL LOCK",
             centre_m: banks::STENCIL.to_array(),
@@ -145,8 +186,9 @@ fn panel_label(
 // limits or signals inferred from a refitted airframe.
 fn panel(plates: &mut Vec<P38Placard>) {
     let mut label = |name, text, at, size| plates.push(panel_label(name, text, at, size));
-    label("FrontFuel", "FRONT", [-99.2, 175., 0.43], [34., 10.]);
-    label("RearFuel", "REAR", [-37.5, 182., 0.43], [34., 10.]);
+    for (name, text, x, z) in surround::TANK_PLATES {
+        label(name, text, [x, z, 0.715], [27.6, 9.98]);
+    }
     label("PanelCoolantLeft", "LEFT", [-339., -97.4, 2.45], [12., 5.5]);
     label(
         "PanelCoolantRight",
@@ -271,11 +313,7 @@ pub(crate) fn prims() -> Vec<P38MeshPrim> {
             let mut plate = fixed(
                 &format!("/P38g/CockpitInterior/Placards/{}", placard.name),
                 P38PartRole::DisplaySurface,
-                if placard.name == "Lights" {
-                    lighting::ENAMEL
-                } else {
-                    PLACARD_BLACK
-                },
+                placard.paint().map_or(PLACARD_BLACK, |(ground, _)| ground),
                 mesh,
             );
             if placard.name == notice::TITLE {

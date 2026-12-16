@@ -205,3 +205,39 @@ fn the_rudder_plate_holds_its_heading_and_index_above_the_slot() {
         ],
     );
 }
+
+#[test]
+fn painted_legends_keep_the_finish_of_their_support() {
+    let asset = p38();
+    let finish = |path: &str| {
+        let path = format!("/P38g/CockpitInterior/{path}");
+        asset
+            .parts()
+            .iter()
+            .find(|p| p.prim_path == path)
+            .unwrap()
+            .material
+    };
+    for (host, legends) in [
+        ("PortLiner/Fold", &["PortWalkLimit"][..]),
+        ("PortLiner/Skin", &["PortColdAir"]),
+        (
+            "InstrumentPanel/Mounts",
+            &["PanelSuction", "PanelPumpL", "PanelPumpR", "PanelNormal"],
+        ),
+        ("InstrumentPanel/Binding", &["FrontFuel", "RearFuel"]),
+        ("InstrumentPanel/Compass/Bracket", &["PanelCompassType"]),
+        (
+            "InstrumentPanel/Compass/Case",
+            &["PanelCompassNS", "PanelCompassEW"],
+        ),
+    ] {
+        for legend in legends {
+            assert_eq!(
+                finish(&format!("Placards/{legend}")),
+                finish(host),
+                "{legend}"
+            );
+        }
+    }
+}

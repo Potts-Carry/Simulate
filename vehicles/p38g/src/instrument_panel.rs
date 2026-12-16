@@ -32,7 +32,7 @@ mod fittings;
 mod horizon;
 mod position;
 mod spindles;
-mod surround;
+pub(crate) mod surround;
 #[cfg(test)]
 mod tests;
 mod windows;

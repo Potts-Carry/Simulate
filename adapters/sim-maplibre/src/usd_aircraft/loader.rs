@@ -59,7 +59,11 @@ pub(super) fn load_aircraft(
                 && let Ok(prim) = stage.prim(path)
             {
                 if let Ok(Some(label)) = prim.attribute("sim:placard").get::<String>() {
-                    plates.push((part.prim_path.clone(), label));
+                    plates.push(super::dials::Inscription {
+                        path: part.prim_path.clone(),
+                        text: label,
+                        stencil_srgb: None,
+                    });
                 } else if instruments.is_some()
                     && let Ok(Some(profile)) =
                         prim.attribute("sim:instrumentProfile").get::<Token>()

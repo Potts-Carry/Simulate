@@ -7,6 +7,7 @@ use glam::Vec3;
 const X: Vec3 = Vec3::X;
 const Y: Vec3 = Vec3::Y;
 const Z: Vec3 = Vec3::Z;
+pub(crate) const CASE_FINISH: crate::mesh::P38Material = mat([0.236, 0.239, 0.181], 0.24, 0.41);
 const PORT: Vec3 = Vec3::new(-0.319, 0.178, 0.209);
 // Eleven letters of the surface-control lock are common to both
 // negatives. The overhanging ends and the orientation of the stencil
@@ -29,7 +30,7 @@ pub(super) fn populate(p: &mut Liners) -> Vec<P38MeshPrim> {
     vec![fixed(
         "/P38g/CockpitInterior/LightingCases",
         P38PartRole::CabinInterior,
-        mat([0.236, 0.239, 0.181], 0.24, 0.41),
+        CASE_FINISH,
         housings,
     )]
 }

@@ -340,9 +340,9 @@ fn sourced_placards_are_lettered_on_their_plates() {
             "{path} {dx}x{dy} distorts {ratio}"
         );
         assert!(x + dx <= w as usize && y + dy <= h as usize, "{path}");
-        let on_enamel = label.name == "Lights";
+        let dark_ink = matches!(label.name, "Lights" | "PortLights" | "PortWalkLimit");
         let corner = 4 * (w as usize * y + x);
-        if on_enamel {
+        if label.stencil_ink_srgb().is_some() {
             assert_eq!(
                 &pixels[corner..corner + 3],
                 &plate.material.diffuse_rgb.map(super::atlas::to_srgb_byte)
@@ -357,7 +357,7 @@ fn sourced_placards_are_lettered_on_their_plates() {
                 let pixel = (r + y) * w as usize + c + x;
                 assert!(used.insert(pixel), "overprinted {path}");
                 assert_eq!(pixels[4 * pixel + 3], 0);
-                let ink = if on_enamel {
+                let ink = if dark_ink {
                     pixels[4 * pixel] < 65
                 } else {
                     pixels[4 * pixel] > 135

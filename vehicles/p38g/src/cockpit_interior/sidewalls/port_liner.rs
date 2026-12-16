@@ -13,10 +13,10 @@ const X: Vec3 = Vec3::X;
 const Y: Vec3 = Vec3::Y;
 const Z: Vec3 = Vec3::Z;
 pub(crate) const FACE: f32 = -0.392;
-const TOP: f32 = 0.2865;
+pub(crate) const TOP: f32 = 0.2865;
 const SKIN: f32 = 0.0016;
 const SLOPE: f32 = 0.085;
-const GREEN: P38Material = mat([0.192, 0.222, 0.158], 0.17, 0.504);
+pub(crate) const GREEN: P38Material = mat([0.192, 0.222, 0.158], 0.17, 0.504);
 
 fn rise(y: f32) -> f32 {
     0.259 - (y - 0.33) * SLOPE
