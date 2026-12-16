@@ -2,6 +2,13 @@
 //!
 //! Zero network or runtime dependencies: both native HTTP clients (`URLSession` / `reqwest`) and
 //! browser `fetch` (via `wasm-bindgen`) share identical pre-flight gating and wire encoding.
+//!
+//! The relay (`leidos-relay` `v1/fpl/*`) forwards to Leidos FFSP: request bodies carry the plan as
+//! Leidos `ICAOFlightPlan` field names ([`leidos_fields`]); replies carry Leidos' state and
+//! `versionStamp` and, on fetch, Leidos' copy of the plan in the same names.
+
+mod apply;
+pub mod leidos_fields;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -12,6 +19,8 @@ use crate::identity::AuthSessionGate;
 use crate::lifecycle::{FilingAction, FilingState, FilingStatus, apply_lifecycle_action};
 use crate::plan::{FlightPlanRecord, IcaoFlightPlan};
 use crate::policy::FilingPolicy;
+
+pub use apply::apply_wire_response;
 
 /// Transport-agnostic HTTP method produced by [`prepare_wire_request`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,7 +93,11 @@ pub enum WireResponse {
     /// Response from `POST v1/fpl/file`.
     Filed {
         /// Remote provider flight-plan identifier.
-        #[serde(alias = "providerPlanId", alias = "flightPlanIdentifier")]
+        #[serde(
+            alias = "providerPlanId",
+            alias = "flightPlanIdentifier",
+            alias = "flightIdentifier"
+        )]
         provider_plan_id: String,
         /// Optional discrete VFR beacon/transponder code (E-01).
         #[serde(default, alias = "beaconCode")]
@@ -95,6 +108,12 @@ pub enum WireResponse {
         /// Optional timestamp when IFR plan was transmitted to ATC (C-08B).
         #[serde(default, alias = "sentToAtcAtUnix")]
         sent_to_atc_at_unix: Option<i64>,
+        /// Flight Service state right after filing (`PROPOSED` when absent).
+        #[serde(default)]
+        status: Option<FilingStatus>,
+        /// Flight Service `versionStamp` for the next amend/activate.
+        #[serde(default, alias = "versionStamp")]
+        version_stamp: Option<String>,
     },
     /// Response from `POST v1/fpl/amend|activate|cancel|close`.
     Transitioned {
@@ -109,12 +128,21 @@ pub enum WireResponse {
         /// Optional authoritative echoed plan from server.
         #[serde(default, alias = "remotePlan")]
         remote_plan: Option<Box<IcaoFlightPlan>>,
+        /// Flight Service `versionStamp` after the change.
+        #[serde(default, alias = "versionStamp")]
+        version_stamp: Option<String>,
+        /// Beacon code, when one was assigned or changed (E-01).
+        #[serde(default, alias = "beaconCode")]
+        beacon_code: Option<String>,
     },
     /// Response from `GET v1/fpl/plans/{providerPlanId}`.
     Fetched {
-        /// Latest remote ICAO flight plan across Items 7–19.
-        #[serde(alias = "remotePlan")]
-        remote_plan: Box<IcaoFlightPlan>,
+        /// Latest remote ICAO flight plan across Items 7–19, in this crate's model.
+        #[serde(default, alias = "remotePlan")]
+        remote_plan: Option<Box<IcaoFlightPlan>>,
+        /// Leidos' copy of the plan as `ICAOFlightPlan` field names (relay `v1/fpl/plans/{id}`).
+        #[serde(default, alias = "icaoFlightPlan")]
+        icao_flight_plan: Option<Value>,
         /// Current remote filing status.
         status: FilingStatus,
         /// True when ATC controls this IFR plan (C-11B).
@@ -126,6 +154,15 @@ pub enum WireResponse {
         /// Remote revision counter.
         #[serde(default, alias = "serverVersion")]
         server_version: u64,
+        /// Flight Service `versionStamp`.
+        #[serde(default, alias = "versionStamp")]
+        version_stamp: Option<String>,
+        /// Actual or assumed departure of an activated plan (UTC UNIX seconds).
+        #[serde(default, alias = "actualDepartureUtcUnix")]
+        actual_departure_utc_unix: Option<i64>,
+        /// When the plan was transmitted to the ARTCC (UTC UNIX seconds, C-08B).
+        #[serde(default, alias = "sentToAtcAtUnix")]
+        sent_to_atc_at_unix: Option<i64>,
         /// Active weather/TFR/runway webhook alerts (I-01).
         #[serde(default)]
         alerts: Vec<FlightPlanAlert>,
@@ -184,7 +221,9 @@ fn prepare_file_or_amend(
             Ok(WireRequest {
                 method: HttpMethod::Post,
                 path: "v1/fpl/file".to_owned(),
-                body: Some(encode_plan_envelope(&preview.plan, None, now_unix)),
+                body: Some(json!({
+                    "icaoFlightPlan": leidos_fields::to_leidos_fields(&preview.plan, now_unix),
+                })),
             })
         }
         Some(plan) => {
@@ -200,7 +239,11 @@ fn prepare_file_or_amend(
             Ok(WireRequest {
                 method: HttpMethod::Post,
                 path: "v1/fpl/amend".to_owned(),
-                body: Some(encode_plan_envelope(&preview.plan, Some(&pid), now_unix)),
+                body: Some(json!({
+                    "providerPlanId": pid,
+                    "versionStamp": version_stamp_of(record),
+                    "icaoFlightPlan": leidos_fields::to_leidos_fields(&preview.plan, now_unix),
+                })),
             })
         }
     }
@@ -223,7 +266,11 @@ fn prepare_transition_request(
             let _ = apply_lifecycle_action(record, action, policy, now_unix)?;
             Ok(post_json(
                 "v1/fpl/activate",
-                json!({ "providerPlanId": pid, "departureUtcUnix": departure_utc_unix }),
+                json!({
+                    "providerPlanId": pid,
+                    "versionStamp": version_stamp_of(record),
+                    "departureUtcUnix": departure_utc_unix,
+                }),
             ))
         }
         FilingCommand::Cancel { record } => {
@@ -259,175 +306,6 @@ fn post_json(path: &str, body: Value) -> WireRequest {
     }
 }
 
-/// Applies a relay [`WireResponse`] onto `record`, driving state transitions and 3-way merge reconciliation.
-///
-/// # Errors
-///
-/// Returns [`FplError`] when the response variant does not match `cmd` or violates lifecycle rules.
-pub fn apply_wire_response(
-    record: &FlightPlanRecord,
-    cmd: &FilingCommand,
-    response: WireResponse,
-    policy: &dyn FilingPolicy,
-    now_unix: i64,
-) -> Result<FlightPlanRecord, FplError> {
-    match (cmd, response) {
-        (
-            FilingCommand::File { .. },
-            WireResponse::Filed {
-                provider_plan_id,
-                beacon_code,
-                server_version,
-                sent_to_atc_at_unix,
-            },
-        ) => apply_filed_response(
-            record,
-            provider_plan_id,
-            beacon_code,
-            server_version,
-            sent_to_atc_at_unix,
-            policy,
-            now_unix,
-        ),
-        (
-            cmd,
-            WireResponse::Transitioned {
-                status,
-                server_version,
-                atc_controlled,
-                remote_plan,
-            },
-        ) => apply_transition_response(
-            record,
-            cmd,
-            status,
-            server_version,
-            atc_controlled,
-            remote_plan,
-            policy,
-            now_unix,
-        ),
-        (
-            FilingCommand::Fetch { .. },
-            WireResponse::Fetched {
-                remote_plan,
-                status,
-                atc_controlled,
-                beacon_code,
-                server_version,
-                alerts,
-            },
-        ) => {
-            let next_meta = build_fetched_meta(
-                record,
-                status,
-                atc_controlled,
-                beacon_code,
-                server_version,
-                alerts,
-            );
-            Ok(record.reconcile_external_amendment(*remote_plan, next_meta, now_unix))
-        }
-        _ => Err(FplError::TransitionRefused(
-            "Relay response type did not match the submitted flight-plan command.".to_owned(),
-        )),
-    }
-}
-
-fn apply_filed_response(
-    record: &FlightPlanRecord,
-    provider_plan_id: String,
-    beacon_code: Option<String>,
-    server_version: Option<u64>,
-    sent_to_atc_at_unix: Option<i64>,
-    policy: &dyn FilingPolicy,
-    now_unix: i64,
-) -> Result<FlightPlanRecord, FplError> {
-    let mut next = apply_lifecycle_action(
-        record,
-        FilingAction::File {
-            provider_plan_id,
-            beacon_code,
-        },
-        policy,
-        now_unix,
-    )?;
-    if let FilingState::Filed(meta) = &mut next.filing {
-        if let Some(ver) = server_version {
-            meta.server_version = ver;
-        }
-        if let Some(sent) = sent_to_atc_at_unix {
-            meta.sent_to_atc_at_unix = Some(sent);
-        }
-    }
-    Ok(next)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn apply_transition_response(
-    record: &FlightPlanRecord,
-    cmd: &FilingCommand,
-    status: FilingStatus,
-    server_version: Option<u64>,
-    atc_controlled: Option<bool>,
-    remote_plan: Option<Box<IcaoFlightPlan>>,
-    policy: &dyn FilingPolicy,
-    now_unix: i64,
-) -> Result<FlightPlanRecord, FplError> {
-    let action = match cmd {
-        FilingCommand::Amend { proposed_plan, .. } => FilingAction::Amend {
-            proposed_plan: proposed_plan.clone(),
-        },
-        FilingCommand::Activate {
-            departure_utc_unix, ..
-        } => FilingAction::Activate {
-            departure_utc_unix: *departure_utc_unix,
-        },
-        FilingCommand::Cancel { .. } => FilingAction::Cancel,
-        FilingCommand::Close {
-            arrival_location, ..
-        } => FilingAction::Close {
-            arrival_location: arrival_location.clone(),
-        },
-        _ => {
-            return Err(FplError::TransitionRefused(
-                "Relay response type did not match the submitted flight-plan command.".to_owned(),
-            ));
-        }
-    };
-    let mut next = apply_lifecycle_action(record, action, policy, now_unix)?;
-    apply_transition_meta(
-        &mut next,
-        status,
-        server_version,
-        atc_controlled,
-        remote_plan,
-    );
-    Ok(next)
-}
-
-fn build_fetched_meta(
-    record: &FlightPlanRecord,
-    status: FilingStatus,
-    atc_controlled: bool,
-    beacon_code: Option<String>,
-    server_version: u64,
-    alerts: Vec<FlightPlanAlert>,
-) -> Option<crate::lifecycle::FiledPlanMeta> {
-    let FilingState::Filed(meta) = &record.filing else {
-        return None;
-    };
-    let mut m = meta.clone();
-    m.status = status;
-    m.atc_controlled = atc_controlled;
-    if beacon_code.is_some() {
-        m.beacon_code = beacon_code;
-    }
-    m.server_version = server_version;
-    m.active_alerts = alerts;
-    Some(m)
-}
-
 fn require_filed_id(record: &FlightPlanRecord) -> Result<String, FplError> {
     match &record.filing {
         FilingState::Filed(meta) if !meta.provider_plan_id.trim().is_empty() => {
@@ -442,52 +320,10 @@ fn require_filed_id(record: &FlightPlanRecord) -> Result<String, FplError> {
     }
 }
 
-fn encode_plan_envelope(
-    plan: &IcaoFlightPlan,
-    provider_plan_id: Option<&str>,
-    now_unix: i64,
-) -> Value {
-    let mut obj = serde_json::Map::new();
-    if let Some(pid) = provider_plan_id {
-        obj.insert("providerPlanId".to_owned(), Value::String(pid.to_owned()));
-    }
-    obj.insert(
-        "encodedField10a".to_owned(),
-        Value::String(plan.encoded_field_10a(now_unix)),
-    );
-    obj.insert(
-        "encodedField10b".to_owned(),
-        Value::String(plan.encoded_field_10b()),
-    );
-    obj.insert(
-        "encodedField18".to_owned(),
-        Value::String(plan.effective_field18(now_unix).format_canonical()),
-    );
-    obj.insert(
-        "pilotData".to_owned(),
-        Value::String(plan.pilot_data.format_pilot_data()),
-    );
-    obj.insert("plan".to_owned(), json!(plan));
-    Value::Object(obj)
-}
-
-fn apply_transition_meta(
-    next: &mut FlightPlanRecord,
-    status: FilingStatus,
-    server_version: Option<u64>,
-    atc_controlled: Option<bool>,
-    remote_plan: Option<Box<IcaoFlightPlan>>,
-) {
-    if let FilingState::Filed(meta) = &mut next.filing {
-        meta.status = status;
-        if let Some(ver) = server_version {
-            meta.server_version = ver;
-        }
-        if let Some(ctrl) = atc_controlled {
-            meta.atc_controlled = ctrl;
-        }
-        if let Some(remote) = remote_plan {
-            meta.last_synced_snapshot = remote;
-        }
+/// The last Flight Service `versionStamp` recorded for a filed plan.
+fn version_stamp_of(record: &FlightPlanRecord) -> Option<String> {
+    match &record.filing {
+        FilingState::Filed(meta) => meta.version_stamp.clone(),
+        FilingState::Draft => None,
     }
 }

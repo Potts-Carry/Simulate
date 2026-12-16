@@ -392,15 +392,17 @@ struct FplFilingTests {
         #expect(fileReq.path == "v1/fpl/file")
         let bodyData = try #require(fileReq.bodyData)
         let fileBody = try #require((try JSONSerialization.jsonObject(with: bodyData)) as? [String: Any])
-        #expect(fileBody["encodedField10a"] as? String == "SG")
-        #expect(fileBody["encodedField10b"] as? String == "C")
-        #expect((fileBody["pilotData"] as? String)?.contains("Wire Pilot") == true)
+        let icao = try #require(fileBody["icaoFlightPlan"] as? [String: Any])
+        #expect(icao["aircraftEquipment"] as? String == "SG")
+        #expect(icao["surveillanceEquipment"] as? String == "C")
+        #expect((icao["pilotData"] as? String)?.contains("Wire Pilot") == true)
 
-        let filedJson = Data(#"{"providerPlanId":"FS-888","beaconCode":"4321","serverVersion":1}"#.utf8)
+        let filedJson = Data(#"{"kind":"filed","flightIdentifier":"FS-888","beaconCode":"4321","versionStamp":"20261215120000000"}"#.utf8)
         let filed = try FplBridge.applyWireResponse(record: draft, command: fileCmd, responseData: filedJson, nowUnix: now)
         if case let .filed(meta) = filed.filing {
             #expect(meta.providerPlanId == "FS-888")
             #expect(meta.beaconCode == "4321")
+            #expect(meta.versionStamp == "20261215120000000")
         } else {
             Issue.record("Expected filed state after applyWireResponse")
         }
@@ -416,6 +418,7 @@ struct FplFilingTests {
         var remotePlan = filed.plan
         remotePlan.routeRaw = "SBJ V3 MXE"
         let remotePayload: [String: Any] = [
+            "kind": "fetched",
             "remotePlan": try JSONSerialization.jsonObject(with: JSONEncoder().encode(remotePlan)),
             "status": "PROPOSED",
             "atcControlled": false,

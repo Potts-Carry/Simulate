@@ -1,0 +1,225 @@
+//! Leidos FFSP wire format (relay `v1/fpl/*`): plan fields out and back, and replies that Flight
+//! Service accepted are installed even when the local rules would now refuse them.
+
+use icao_fpl::icao::{AerodromeLocation, CruisingLevel, CruisingSpeed, DurationHm};
+use icao_fpl::identity::{PilotContact, PilotProfile, UserId};
+use icao_fpl::lifecycle::{FilingState, FilingStatus};
+use icao_fpl::plan::{DepartureSchedule, FlightPlanRecord, PlanId};
+use icao_fpl::policy::FaaFssPolicy;
+use icao_fpl::protocol::leidos_fields::{
+    from_leidos_fields, leidos_instant, parse_duration, parse_instant, to_leidos_fields,
+};
+use icao_fpl::protocol::{FilingCommand, WireResponse, apply_wire_response};
+use icao_fpl::vehicle::{
+    AircraftTypeDesignator, AvionicsEquipment, Field18Defaults, SurvivalAndAppearance, UserVehicle,
+    VehicleId, VehicleIdentity, VehiclePerformance, WakeTurbulenceCategory,
+};
+use serde_json::{Value, json};
+
+type R<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+const T0: i64 = 1_797_000_000;
+
+fn draft() -> R<FlightPlanRecord> {
+    let uid = UserId::new("u-wire")?;
+    let vehicle = UserVehicle {
+        id: VehicleId::new("v-wire")?,
+        owner_user_id: uid.clone(),
+        display_name: "Skyhawk".to_owned(),
+        is_default: true,
+        identity: VehicleIdentity {
+            registration: "N172SP".to_owned(),
+            default_callsign: None,
+            aircraft_type: AircraftTypeDesignator::Icao("C172".to_owned()),
+            wake_turbulence: WakeTurbulenceCategory::Light,
+            icao24_hex: None,
+            home_base: None,
+        },
+        avionics: AvionicsEquipment::default(),
+        field18_defaults: Field18Defaults::default(),
+        sar: SurvivalAndAppearance {
+            color_and_markings: "WHITE/BLUE".to_owned(),
+            ..SurvivalAndAppearance::default()
+        },
+        performance: VehiclePerformance::default(),
+    };
+    let mut pilot = PilotProfile::new(uid.clone());
+    pilot.contact = PilotContact {
+        full_name: "Wire Pilot".to_owned(),
+        phone: "555-2000".to_owned(),
+        home_base: "N51".to_owned(),
+        home_base_phone: None,
+    };
+    let mut rec = FlightPlanRecord::new_draft(PlanId::new("w-1")?, uid, &vehicle, &pilot, T0);
+    rec.plan.departure = Some(AerodromeLocation::parse("N51")?);
+    rec.plan.destination = Some(AerodromeLocation::parse("KDOV")?);
+    rec.plan.departure_schedule = DepartureSchedule::from_minutes_from_now(T0, 30, 0, "UTC");
+    rec.plan.route_raw = "DCT".to_owned();
+    rec.plan.cruising_speed = CruisingSpeed::Knots(110);
+    rec.plan.cruising_level = CruisingLevel::AltitudeHundredsFt(45);
+    rec.plan.total_eet = Some(DurationHm::from_hm(1, 15));
+    rec.plan.supplementary.fuel_endurance = Some(DurationHm::from_hm(4, 0));
+    rec.plan.supplementary.persons_on_board = "2".to_owned();
+    Ok(rec)
+}
+
+#[test]
+fn outbound_fields_use_leidos_names_and_formats() -> R {
+    let rec = draft()?;
+    let m = to_leidos_fields(&rec.plan, T0);
+    assert_eq!(m["flightRules"], "VFR");
+    assert_eq!(m["aircraftIdentifier"], "N172SP");
+    assert_eq!(m["aircraftType"], "C172");
+    assert_eq!(m["wakeTurbulence"], "LIGHT");
+    assert_eq!(m["departure"], "N51");
+    assert_eq!(m["destination"], "KDOV");
+    assert_eq!(m["speedKnots"], "110");
+    assert_eq!(m["altitudeTypeA"], "45");
+    assert_eq!(m["flightDuration"], "PT1H15M");
+    assert_eq!(m["fuelOnBoard"], "PT4H");
+    assert_eq!(m["peopleOnBoard"], "2");
+    assert_eq!(m["aircraftColor"], "WHITE/BLUE");
+    assert_eq!(m["departureInstant"], leidos_instant(T0 + 30 * 60));
+    assert!(
+        m["pilotData"]
+            .as_str()
+            .is_some_and(|p| p.contains("Wire Pilot"))
+    );
+    // Every value is a string: the relay form-encodes them as they are.
+    assert!(m.values().all(Value::is_string));
+    Ok(())
+}
+
+#[test]
+fn inbound_fields_round_trip_and_keep_what_leidos_did_not_send() -> R {
+    let rec = draft()?;
+    let mut out = Value::Object(to_leidos_fields(&rec.plan, T0));
+    out["route"] = json!("SBJ V3 MXE");
+    out["speedKnots"] = json!(120);
+    let back = from_leidos_fields(&out, &rec.plan);
+    assert_eq!(back.route_raw, "SBJ V3 MXE");
+    assert_eq!(back.cruising_speed, CruisingSpeed::Knots(120));
+    assert_eq!(back.cruising_level, rec.plan.cruising_level);
+    assert_eq!(back.total_eet, rec.plan.total_eet);
+    assert_eq!(
+        back.supplementary.fuel_endurance,
+        rec.plan.supplementary.fuel_endurance
+    );
+    assert_eq!(back.pilot_data, rec.plan.pilot_data);
+    // Nested speed/altitude and an airport object, as Leidos' retrieve reply may send them.
+    let nested = json!({
+        "speed": {"speedKnots": "95"},
+        "altitude": {"altitudeTypeA": 65},
+        "destination": {"locationIdentifier": "KILG"},
+        "departureInstant": "2026-12-17T15:00:00.000+0000",
+    });
+    let back = from_leidos_fields(&nested, &rec.plan);
+    assert_eq!(back.cruising_speed, CruisingSpeed::Knots(95));
+    assert_eq!(back.cruising_level, CruisingLevel::AltitudeHundredsFt(65));
+    assert_eq!(back.destination.as_ref().map(|d| d.as_str()), Some("KILG"));
+    assert_eq!(
+        back.departure_schedule.departure_utc_unix,
+        parse_instant("2026-12-17T15:00:00Z")
+    );
+    assert_eq!(back.route_raw, rec.plan.route_raw);
+    Ok(())
+}
+
+#[test]
+fn instants_and_durations_parse() -> R {
+    assert_eq!(parse_instant(&leidos_instant(T0)), Some(T0));
+    assert_eq!(
+        parse_instant("2026-12-17T10:00-05:00"),
+        parse_instant("2026-12-17T15:00:00Z")
+    );
+    assert_eq!(parse_instant("bad"), None);
+    assert_eq!(parse_duration("PT2H").map(|d| d.total_minutes), Some(120));
+    assert_eq!(parse_duration("PT45M").map(|d| d.total_minutes), Some(45));
+    assert_eq!(parse_duration("PT1H75M"), None);
+    Ok(())
+}
+
+#[test]
+fn accepted_filing_is_installed_after_the_departure_time_passed() -> R {
+    let policy = FaaFssPolicy::default();
+    let rec = draft()?;
+    let cmd = FilingCommand::File {
+        record: Box::new(rec.clone()),
+    };
+    // The reply arrives two hours later: departure is in the past and local validation would now
+    // refuse the plan. Flight Service has filed it; the identifier must not be lost.
+    let reply: WireResponse = serde_json::from_value(json!({
+        "kind": "filed",
+        "flightIdentifier": "11_22_33",
+        "versionStamp": "20261215120000000",
+        "status": "PROPOSED",
+    }))?;
+    let filed = apply_wire_response(&rec, &cmd, reply, &policy, T0 + 2 * 3600)?;
+    let FilingState::Filed(meta) = &filed.filing else {
+        return Err("not filed".into());
+    };
+    assert_eq!(meta.provider_plan_id, "11_22_33");
+    assert_eq!(meta.version_stamp.as_deref(), Some("20261215120000000"));
+    assert_eq!(meta.status, FilingStatus::Proposed);
+
+    // Same for an activation reply that arrives after the 30-minute activation window.
+    let act = FilingCommand::Activate {
+        record: Box::new(filed.clone()),
+        departure_utc_unix: T0 + 30 * 60,
+    };
+    let reply: WireResponse = serde_json::from_value(json!({
+        "kind": "transitioned",
+        "status": "ACTIVE",
+        "versionStamp": "20261215123000000",
+        "beaconCode": "4521",
+    }))?;
+    let active = apply_wire_response(&filed, &act, reply, &policy, T0 + 3 * 3600)?;
+    let FilingState::Filed(meta) = &active.filing else {
+        return Err("not filed".into());
+    };
+    assert_eq!(meta.status, FilingStatus::Active);
+    assert_eq!(meta.beacon_code.as_deref(), Some("4521"));
+    assert_eq!(meta.version_stamp.as_deref(), Some("20261215123000000"));
+    assert_eq!(meta.actual_departure_utc, Some(T0 + 30 * 60));
+    Ok(())
+}
+
+#[test]
+fn fetch_reads_leidos_copy_and_merges_local_edits() -> R {
+    let policy = FaaFssPolicy::default();
+    let rec = draft()?;
+    let cmd = FilingCommand::File {
+        record: Box::new(rec.clone()),
+    };
+    let filed = apply_wire_response(
+        &rec,
+        &cmd,
+        serde_json::from_value(
+            json!({"kind": "filed", "flightIdentifier": "1_2_3", "versionStamp": "20261215120000000"}),
+        )?,
+        &policy,
+        T0,
+    )?;
+    let mut local = filed.clone();
+    local.plan.supplementary.persons_on_board = "3".to_owned();
+    let fetch = FilingCommand::Fetch {
+        record: Box::new(local.clone()),
+    };
+    let mut leidos = Value::Object(to_leidos_fields(&filed.plan, T0));
+    leidos["route"] = json!("SBJ V3 MXE");
+    let reply: WireResponse = serde_json::from_value(json!({
+        "kind": "fetched",
+        "icaoFlightPlan": leidos,
+        "status": "PROPOSED",
+        "atcControlled": false,
+        "versionStamp": "20261215121500000",
+    }))?;
+    let synced = apply_wire_response(&local, &fetch, reply, &policy, T0 + 60)?;
+    assert_eq!(synced.plan.route_raw, "SBJ V3 MXE");
+    assert_eq!(synced.plan.supplementary.persons_on_board, "3");
+    let FilingState::Filed(meta) = &synced.filing else {
+        return Err("not filed".into());
+    };
+    assert_eq!(meta.version_stamp.as_deref(), Some("20261215121500000"));
+    Ok(())
+}

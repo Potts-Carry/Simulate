@@ -105,6 +105,10 @@ pub struct FiledPlanMeta {
     pub sent_to_atc_at_unix: Option<i64>,
     /// Monotonic remote revision number.
     pub server_version: u64,
+    /// Flight Service `versionStamp` (17 digits) from the latest reply; required by Leidos to amend
+    /// or activate. Kept as text: it does not fit a JavaScript number.
+    #[serde(default)]
+    pub version_stamp: Option<String>,
     /// Last snapshot received from the server, used as the base for 3-way merge (D-01).
     pub last_synced_snapshot: Box<IcaoFlightPlan>,
     /// Active weather/TFR/runway webhook alerts received for this plan (I-01).
@@ -195,6 +199,26 @@ fn handle_file(
         ));
     }
     policy.ensure_valid(&record.plan, now_unix)?;
+    Ok(install_filed(
+        record,
+        provider_plan_id,
+        beacon_code,
+        policy,
+        now_unix,
+    ))
+}
+
+/// Records `record` as filed under `provider_plan_id`, without re-checking it: used once Flight
+/// Service has accepted the plan (its answer is authoritative; a local re-check a few seconds later
+/// could refuse a plan that is in fact filed and lose its identifier).
+#[must_use]
+pub fn install_filed(
+    record: &FlightPlanRecord,
+    provider_plan_id: String,
+    beacon_code: Option<String>,
+    policy: &dyn FilingPolicy,
+    now_unix: i64,
+) -> FlightPlanRecord {
     let dep_utc = record
         .plan
         .departure_schedule
@@ -222,11 +246,12 @@ fn handle_file(
         filed_at_unix: now_unix,
         sent_to_atc_at_unix,
         server_version: 1,
+        version_stamp: None,
         last_synced_snapshot: Box::new(record.plan.clone()),
         active_alerts: Vec::new(),
     });
     next.updated_at_unix = now_unix;
-    Ok(next)
+    next
 }
 
 fn handle_amend(
