@@ -155,3 +155,35 @@ fn the_oxygen_drawings_register_on_both_split_masks_and_the_demand_cover() {
         &[[-0.578, 0.496, 0.071, 0.073], [-0.352, 0.671, 0.071, 0.073]],
     );
 }
+
+#[test]
+fn the_primer_print_wraps_the_convex_grip_and_marks_the_fixed_ring() {
+    let asset = p38();
+    let up = Vec3::new(0., 0.9822872, 0.1873813);
+    ink(
+        &asset,
+        "/primer_handle/print",
+        Vec3::X,
+        up,
+        145,
+        &[
+            [0., -0.33, 0.28, 0.044],
+            [0., 0.32, 0.28, 0.044],
+            [0., -0.49, 0.07, 0.033],
+            [-0.46, 0., 0.027, 0.09],
+            [0.46, 0., 0.027, 0.09],
+        ],
+    );
+    ink(
+        &asset,
+        "/primer_index/print",
+        Vec3::X,
+        up,
+        185,
+        &[
+            [-0.70, 0.52, 0.10, 0.10],
+            [0.7, 0.52, 0.10, 0.10],
+            [0., -0.87, 0.12, 0.045],
+        ],
+    );
+}

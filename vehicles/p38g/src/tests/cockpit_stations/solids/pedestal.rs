@@ -96,3 +96,16 @@ fn the_flow_capsule_and_warning_lamp_are_closed() {
     }
     assert!(planar > 100);
 }
+
+#[test]
+fn the_primer_has_a_pierced_deck_rolled_grip_and_closed_crown() {
+    let parts = prims();
+    for key in [
+        "primer_index/print",
+        "PrimerGrip",
+        "primer_handle/print",
+        "PrimerDeck",
+    ] {
+        check(&parts, &format!("/P38g/CockpitInterior/Pedestal/{key}"));
+    }
+}

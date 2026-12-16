@@ -4,8 +4,8 @@
 
 mod crank;
 mod flow;
+mod primer;
 mod regulator;
-use std::f32::consts::TAU;
 
 use super::{
     CADMIUM, ENAMEL_BLACK, GRIP_WORN, MeshBuilder, P38MeshPrim, P38PartRole, Vec3, WORN_STEEL, X,
@@ -32,9 +32,10 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     };
     base(&mut p);
     let indicator = flow::build(&mut p);
-    primer(&mut p);
+    let pump = primer::build(&mut p);
     let mut parts = crank::crank(&mut p);
     parts.extend(indicator);
+    parts.extend(pump);
     parts.extend(regulator::prims());
     for (name, m, b) in [
         ("Pedestal", ENAMEL_BLACK, p.case),
@@ -104,17 +105,6 @@ fn base(p: &mut Parts) {
     ] {
         p.metal.screw(at, Z, 0.0034, 0.83);
     }
-    let tray = Vec3::new(0.058, 0.503, -0.17);
-    p.case
-        .casting(tray - Z * 0.0195, X * 0.045, Y * 0.067, Z * 0.0245, 0.033);
-    p.metal
-        .casting(tray + Z * 0.005, X * 0.046, Y * 0.068, Z * 0.001, 0.035);
-    p.black
-        .casting(tray + Z * 0.0065, X * 0.0455, Y * 0.0675, Z * 0.0006, 0.034);
-    for a in [-0.026_f32, 0., 0.026] {
-        let b = tray + X * 0.040 + Y * a + Z * 0.0071;
-        p.metal.screw(b, Z, 0.0028, a * 75.);
-    }
     let ear = Vec3::new(-0.073, 0.498, -0.198);
     p.case.casting(ear, X * 0.032, Y * 0.073, Z * 0.011, 0.012);
     p.black
@@ -151,74 +141,4 @@ fn upright(p: &mut Parts) {
         p.metal
             .screw(leg - Y * 0.027 + Z * 0.020, Z, 0.003, 0.5 * s);
     }
-}
-
-// T.O. 01-75F-1 Fig. 5 and both wing views show the tapered grip
-// and the annular shoulder on the right-hand ledge.
-fn primer(p: &mut Parts) {
-    let face = Vec3::new(0.0575, 0.4882, -0.1042);
-    p.metal.revolve(
-        face,
-        Z,
-        &[
-            [-0.059, 0.031],
-            [-0.056, 0.0315],
-            [-0.055, 0.030],
-            [-0.055, 0.022],
-            [-0.052, 0.020],
-            [-0.045, 0.020],
-            [-0.042, 0.018],
-            [-0.041, 0.0125],
-            [-0.036, 0.0125],
-            [-0.034, 0.011],
-            [-0.010, 0.0105],
-            [-0.010, 0.],
-        ],
-        44,
-    );
-    p.black
-        .tube(face - Z * 0.042, face - Z * 0.038, 0.0177, 0.0177, 24);
-    for d in [-X, X, -Y, Y] {
-        p.black
-            .screw(face - Z * 0.055 + d * 0.026, Z, 0.0037, 1.78 + d.x);
-    }
-    let point = |a: f32, r: f32| {
-        let (s, c) = a.sin_cos();
-        face + Vec3::new(0.016 * s * (1. - 0.21 * c * c), 0.033 * c, 0.) * r
-    };
-    let rings = [
-        (-0.019, 0.7),
-        (-0.016, 0.91),
-        (-0.012, 1.),
-        (-0.006, 1.),
-        (-0.003, 0.96),
-        (-0.001, 0.90),
-        (-0.00025, 0.84),
-    ]
-    .map(|(z, r)| {
-        (0..48)
-            .map(|i| point(TAU * i as f32 / 48., r) + Z * z)
-            .collect()
-    });
-    p.black.loft(&rings, true, Inside::Axis);
-    let rim = (0..=48)
-        .map(|i| {
-            let a = i as f32 * TAU / 48.;
-            vec![point(a, 0.78), point(a, 0.875)]
-        })
-        .collect::<Vec<_>>();
-    p.white.loft_open(&rim, Inside::Point(face - Z * 0.019));
-    for s in [-1., 1.] {
-        let y = Y * s;
-        p.white
-            .slab(face + y * 0.010, X * 0.010, y * 0.0012, Z * 0.00021);
-        let tip = face + y * 0.023;
-        for side in [-1., 1.] {
-            p.white
-                .tube(tip, tip - y * 0.007 + X * side * 0.004, 0.00085, 0.00085, 8);
-        }
-        p.white
-            .slab(face + y * 0.018, X * 0.0009, y * 0.004, Z * 0.00019);
-    }
-    p.metal.screw(face, Z, 0.004, 0.65);
 }

@@ -402,8 +402,17 @@ fn the_crank_primer_and_oxygen_panel_share_one_pedestal_in_both_exposures() {
     let dot = |upper| midpoint(&parts, "/Pedestal/OxygenDot", |p| (p.y > 0.599) == upper);
     wings(dot(false), [[205.8, 514.45], [412.5, 600.6]], 1.1);
     wings(dot(true), [[197.8, 489.4], [435., 579.8]], 1.35);
-    let primer = midpoint(&parts, "/Pedestal/Enamel", |p| p.x > 0.040);
-    wings(primer, [[241.5, 552.7], [402.4, 653.4]], 1.2);
+    // The crown is convex. Its box centre is below the visible screw.
+    let hub = DVec3::new(0.059, 0.486, -0.101);
+    let screw = midpoint(&parts, "/Pedestal/Hardware", |v| v.distance(hub) < 0.007);
+    wings(screw, [[242.3, 552.35], [402.2, 653.3]], 0.75);
+    let tip = |sign: f64| {
+        midpoint(&parts, "/Pedestal/primer_handle/print", |v| {
+            sign * (v.y - 0.486) > 0.024
+        })
+    };
+    wings(tip(1.), [[234.7, 542.1], [410.6, 642.3]], 1.15);
+    wings(tip(-1.), [[248.3, 564.1], [395., 667.1]], 1.7);
     let crank = midpoint(&parts, "/RudderTab/Handle", |_| true);
     wings(crank, [[265., 608.5], [339.9, 697.2]], 1.4);
     let label = midpoint(&parts, "/Placards/RudderLabel", |_| true);
