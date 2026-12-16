@@ -109,24 +109,24 @@ def sill_height(photos):
     return fit.x
 
 
-def windscreen(path):
+def glazing(stage, name):
     """Use the lofted glass, independent of the frame whose path is sought."""
-    from pxr import Usd, UsdGeom
+    from pxr import UsdGeom
 
-    stage = Usd.Stage.Open(str(path))
     cache = UsdGeom.XformCache()
     for part in stage.Traverse():
-        if part.GetAttribute("sim:primPath").Get() == "/P38g/Canopy/Glazing/Windscreen":
+        if part.GetAttribute("sim:primPath").Get() == f"/P38g/Canopy/Glazing/{name}":
             m = np.array(cache.GetLocalToWorldTransform(part))
             vertices = np.array(UsdGeom.Mesh(part).GetPointsAttr().Get())
             xyz = vertices @ m[:3, :3] + m[3, :3]
             rows = [xyz[xyz[:, 1] == y] for y in np.unique(xyz[:, 1])]
-            upper = rows[0]
-            upper = upper[np.argsort(upper[:, 0])]
-            upper = upper[len(upper) // 2:]
-            lower = np.array([row[np.argmax(row[:, 0])] for row in rows])
-            return upper, lower
-    raise ValueError(f"missing P-38G windscreen in {path}")
+            return np.array([row[np.argsort(row[:, 0])] for row in rows])
+    raise ValueError(f"missing P-38G glazing {name}")
+
+
+def windscreen(stage):
+    rows = glazing(stage, "Windscreen")
+    return rows[0, rows.shape[1] // 2:], rows[:, -1]
 
 
 def exterior_projection(reference, photo):
@@ -166,12 +166,16 @@ def exterior_projection(reference, photo):
     return lambda xyz: transform(project(xyz), fit.x)
 
 
-def quarter_posts(source, path):
-    upper, lower = windscreen(path)
+def exterior_cameras(source):
     refs = source["quarter_posts"]
     photos = {p["id"]: p for p in source["exteriors"] + [refs["port"]]}
-    observations = refs["observations"]
-    cameras = [exterior_projection(p, photos[p["id"]]) for p in observations]
+    return {p["id"]: exterior_projection(p, photos[p["id"]]) for p in refs["observations"]}
+
+
+def quarter_posts(source, stage, views):
+    upper, lower = windscreen(stage)
+    observations = source["quarter_posts"]["observations"]
+    cameras = [views[p["id"]] for p in observations]
 
     def pair(params):
         angle, station = params
@@ -205,10 +209,88 @@ def quarter_posts(source, path):
 
 
 
+def polyline_offsets(curve, marks):
+    """Closest point on a projected polyline, including its ends."""
+    starts = curve[:-1]
+    d = curve[1:] - starts
+    residual = np.array(marks)[:, None, :] - starts
+    dot = np.sum(residual * d, axis=2)
+    t = np.clip(dot / np.maximum(np.sum(d * d, axis=1), 1e-9), 0, 1)
+    delta = residual - d * t[:, :, None]
+    indices = np.argmin(np.sum(delta ** 2, axis=2), axis=1)
+    return delta[np.arange(len(marks)), indices]
+
+
+def aft_closure(source, stage, cameras):
+    """The plan outline and the photographed rim end are separate observations."""
+    measures = source["rear_glazing"]["outline"]
+
+    def point(pair):
+        fs, h = pair
+        return np.array([[0., 3.55 - 0.0254 * fs, 0.04 + 0.0254 * (h - 5.078)]])
+
+    def solve(skip=None):
+        def residual(x):
+            return np.hstack([
+                (cameras[r["id"]](point(x))[0] - r["tip"]) / r["sigma_px"]
+                for r in measures if r["id"] != skip
+            ])
+
+        fit = least_squares(residual, [184.5, 29.])
+        if not fit.success:
+            raise ValueError(fit.message)
+        return fit.x
+
+    rows = glazing(stage, "Rear")
+    edge = rows[:, -1]
+    return {
+        "fit_fs_and_height_above_frl_in": solve(),
+        "leave_one_out": {r["id"]: solve(r["id"]) for r in measures},
+        "rim_errors_px": {
+            r["id"]: polyline_offsets(cameras[r["id"]](edge), r["sill"]) for r in measures
+        },
+        "end_errors_px": {
+            r["id"]: cameras[r["id"]](edge[:1])[0] - r["tip"] for r in measures
+        },
+    }
+
+
+def arc_stations(source, stage, cameras):
+    """Solve each bow along the as-built mesh without fitting its projected width."""
+    from scipy.interpolate import interp1d
+
+    def fit_arc(strip):
+        points = glazing(stage, strip["part"])
+        half = points[:, points.shape[1] // 2:]
+        fs = (3.55 - points[:, 0, 1]) / 0.0254
+        shape = interp1d(fs, half, axis=0)
+        samples = strip["samples"]
+
+        def residuals(x):
+            return {p["id"]: polyline_offsets(cameras[p["id"]](shape(x)), p["xy"])
+                    for p in samples}
+
+        def solve(views):
+            def errors(x):
+                values = residuals(x[0])
+                return np.hstack([values[p["id"]].ravel() / p["sigma_px"] for p in views])
+
+            fit = least_squares(errors, [np.mean(fs)], bounds=(min(fs), max(fs)), loss="soft_l1")
+            if not fit.success:
+                raise ValueError(fit.message)
+            return fit.x[0]
+
+        station = solve(samples)
+        return {"station_in": station, "errors_px": residuals(station),
+                "single_view_in": {p["id"]: solve([p]) for p in samples}}
+
+    return {row["name"]: fit_arc(row) for row in source["rear_glazing"]["arcs"]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", nargs="?", type=Path,
-                        help="Static P-38G USD for the windscreen quarter post survey")
+                        help="Static P-38G USD to project the windscreen, hatch and rear glazing")
     args = parser.parse_args()
     path = Path(__file__).resolve().parents[1] / "p38g/design/cockpit_survey.json"
     source = json.loads(path.read_text())["sections"]
@@ -221,7 +303,13 @@ def main():
         p["id"]: sill_height(photos[:i] + photos[i + 1:]) for i, p in enumerate(photos)
     }
     if args.stage is not None:
-        report["quarter_posts"] = quarter_posts(source, args.stage)
+        from pxr import Usd
+
+        stage = Usd.Stage.Open(str(args.stage))
+        views = exterior_cameras(source)
+        report["quarter_posts"] = quarter_posts(source, stage, views)
+        report["aft_closure"] = aft_closure(source, stage, views)
+        report["arc_stations"] = arc_stations(source, stage, views)
     print(json.dumps(report, indent=2, default=lambda a: a.tolist(), allow_nan=False))
 
 

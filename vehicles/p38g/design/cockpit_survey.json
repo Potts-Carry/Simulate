@@ -277,6 +277,29 @@
         {"id": "p38_05_p38h5-42-67079-rfq-above", "anchor_sigma_px": 3.0, "sigma_px": 3.0, "crown_and_nose": [[1709, 653], [1824, 711]], "post": [[1692, 682], [1793, 733]]}
       ]
     },
+    "rear_glazing": {
+      "measurement": "Distal junction of the centre seam and the lower arc, near-side retaining strip, and bright arcs. Native scan pixels. The quarter-post cameras use independent fore and aft bow corners. P-38H contributes to the perimeter only. The AN 01-75F-2 plan outline at FS 184.5 is not a dimensioned closure.",
+      "outline": [
+        {"id": "p38_03_p38g-42-12842-rfq-above", "tip": [744, 707], "sigma_px": 2.4, "sill": [[738, 716], [738, 724], [740, 731], [744, 736], [749, 741], [753, 745], [758, 748], [762, 750], [768, 753], [775, 755], [783, 757]]},
+        {"id": "p38_04_p38g10-42-13545-amchitka-rside", "tip": [528, 322.5], "sigma_px": 2, "sill": [[529, 327], [530, 333], [534, 336], [539, 339], [544, 341], [550, 342], [557, 343], [566, 343], [575, 342], [583, 341], [590, 340]]},
+        {"id": "p38_05_p38h5-42-67079-rfq-above", "tip": [1439, 714], "sigma_px": 3.1, "sill": [[1434, 722], [1432, 730], [1431, 739], [1434, 748], [1439, 756], [1446, 762], [1454, 768], [1465, 773], [1476, 776], [1488, 779], [1502, 781], [1514, 783], [1528, 785], [1541, 786], [1553, 786]]}
+      ],
+      "arcs": [
+        {"name": "hatch", "part": "Hatch", "reading": "Transverse centre of movable top. Measured on the near arc.", "samples": [
+          {"id": "p38_02_339fs-43-2239-fighter2-lfq", "sigma_px": 3.4, "xy": [[1686, 1721], [1698, 1731], [1709, 1744], [1719, 1757], [1723, 1764]]},
+          {"id": "p38_03_p38g-42-12842-rfq-above", "sigma_px": 1.6, "xy": [[831, 704], [829, 711], [826, 718], [823, 726]]},
+          {"id": "p38_04_p38g10-42-13545-amchitka-rside", "sigma_px": 2.2, "xy": [[610, 293], [611, 299], [612, 304], [613, 310]]}
+        ]},
+        {"name": "forward_rear", "part": "Rear", "reading": "Forward stiffener, outer highlight on near arc.", "samples": [
+          {"id": "p38_03_p38g-42-12842-rfq-above", "sigma_px": 1.6, "xy": [[779, 709], [775, 715], [772, 721], [770, 730], [767, 742], [765, 750]]},
+          {"id": "p38_04_p38g10-42-13545-amchitka-rside", "sigma_px": 2.2, "xy": [[569, 330], [569, 335], [570, 340]]}
+        ]},
+        {"name": "aft_rear", "part": "Rear", "reading": "Aft stiffener, outer highlight on near arc.", "samples": [
+          {"id": "p38_03_p38g-42-12842-rfq-above", "sigma_px": 1.6, "xy": [[756, 715], [753, 722], [751, 729], [748, 740]]},
+          {"id": "p38_04_p38g10-42-13545-amchitka-rside", "sigma_px": 2.2, "xy": [[548, 328], [549, 333], [550, 337]]}
+        ]}
+      ]
+    },
     "exteriors": [
       {"id": "p38_03_p38g-42-12842-rfq-above", "camera": {"eye_mesh_m": [17.12784602880744, 16.24957935342737, 9.781938495655325], "focal_px": 2582.934835747209, "mesh_to_optical_xyzw": [0.29331098512474835, 0.7498500563133565, -0.5522324075151558, 0.21617799874645208], "principal_px": [674.5, 544.5], "size_px": [1349.0, 1089.0]}, "sigma_px": 2.0, "pixels": [[844, 741], [794, 722], [836, 783], [786, 758]]},
       {"id": "p38_04_p38g10-42-13545-amchitka-rside", "camera": {"eye_mesh_m": [28.390333427028803, -2.0411722753561006, 7.546994923808706], "focal_px": 1917.3574228413033, "mesh_to_optical_xyzw": [0.5834605865741743, 0.5359630304281029, -0.4440719348532087, 0.4184704178368796], "principal_px": [500.5, 360.5], "size_px": [1001.0, 721.0]}, "sigma_px": 2.5, "pixels": [[633, 310], [590, 312], [636, 338.5], [591, 340]]},

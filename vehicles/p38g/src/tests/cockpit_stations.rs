@@ -51,7 +51,7 @@ fn min_by(points: &[Vec3], key: impl Fn(&Vec3) -> f32) -> f32 {
 }
 
 #[test]
-fn the_canopy_stands_on_the_drawn_stations() {
+fn the_canopy_stands_on_the_drawn_and_photographed_stations() {
     let prims = prims();
     let glass = stations(&prims, "/P38g/Canopy/Glazing");
     near(
@@ -60,11 +60,16 @@ fn the_canopy_stands_on_the_drawn_stations() {
         d::WINDSCREEN_BASE_FS_IN,
         0.3,
     );
-    near(
-        "canopy tail",
-        max_by(&glass, |p| p.y),
-        d::CANOPY_TAIL_FS_IN,
-        0.3,
+    // G and H closure from the original scans. Omitting one view
+    // at a time places the end between FS 192.64 and 193.22.
+    let tip = glass.iter().max_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
+    near("rear closure", tip.y, 193.07, 0.45);
+    near("rear closure height", tip.z, 24.96, 0.5);
+    let plan = d::CANOPY_TAIL_FS_IN;
+    assert!(
+        glass
+            .iter()
+            .any(|p| (p.y - plan).abs() < 0.01 && p.z < 17. && p.x > 10.)
     );
     near(
         "canopy top",

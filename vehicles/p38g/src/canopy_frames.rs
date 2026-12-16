@@ -21,10 +21,9 @@ use glam::{DMat4, DVec3, Vec3};
 use crate::canopy::HATCH_RAIL_A;
 use crate::canopy::{HATCH_REBATES, hatch_hinge, span};
 use crate::drawing::{
-    CANOPY_TAIL_FS_IN, HATCH_AFT_FRAME_FS_IN, WINDSCREEN_BASE_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN,
-    fs_to_y,
+    HATCH_AFT_FRAME_FS_IN, WINDSCREEN_BASE_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN, fs_to_y,
 };
-use crate::gondola::{canopy_point, canopy_sill_z};
+use crate::gondola::{REAR_RIM_END_FS_IN, canopy_point, canopy_sill_z};
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fixed, part};
 use crate::stations::CANOPY_FRAME_INTERIOR;
 
@@ -120,7 +119,7 @@ pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
     let windscreen_top = fs_to_y(WINDSCREEN_TOP_FRAME_FS_IN);
     let hatch_aft = fs_to_y(HATCH_AFT_FRAME_FS_IN);
     let front = fs_to_y(WINDSCREEN_BASE_FS_IN + END_MARGIN_IN);
-    let tail = fs_to_y(CANOPY_TAIL_FS_IN - END_MARGIN_IN);
+    let tail = fs_to_y(REAR_RIM_END_FS_IN - END_MARGIN_IN);
     // Fixed structure: the two bows, the sills and the
     // rear glazing's spine.
     let mut frames = MeshBuilder::new();

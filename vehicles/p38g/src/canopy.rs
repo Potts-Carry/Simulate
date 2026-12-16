@@ -9,11 +9,12 @@ use crate::cockpit_reservation::{
     AUX_SIGHT_LINE_ABOVE_FRL_IN, AUX_SIGHT_PORT_IN, BEAD_SIGHT_FS_IN, RING_SIGHT_FS_IN,
 };
 use crate::drawing::{
-    CANOPY_TAIL_FS_IN, FRL_Z_M, HATCH_AFT_FRAME_FS_IN, INCH_M, MIRROR_FAIRING_APEX_ABOVE_FRL_IN,
-    MIRROR_FAIRING_FS_IN, MIRROR_FAIRING_WIDTH_IN, WINDSCREEN_BASE_FS_IN,
-    WINDSCREEN_TOP_FRAME_FS_IN, frl_to_z, fs_to_y,
+    FRL_Z_M, HATCH_AFT_FRAME_FS_IN, INCH_M, MIRROR_FAIRING_APEX_ABOVE_FRL_IN, MIRROR_FAIRING_FS_IN,
+    MIRROR_FAIRING_WIDTH_IN, WINDSCREEN_BASE_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN, frl_to_z, fs_to_y,
 };
-use crate::gondola::{GONDOLA_SECTIONS, canopy_point, canopy_sill_z, section_y};
+use crate::gondola::{
+    GONDOLA_SECTIONS, REAR_RIM_END_FS_IN, canopy_point, canopy_sill_z, section_y,
+};
 use crate::mesh::{Inside, MeshBuilder, P38ControlJoint, P38MeshPrim, P38PartRole, fixed, part};
 use crate::stations::{ARMOR_GLASS, CANOPY_FRAME, CANOPY_GLASS, GUNMETAL};
 
@@ -225,7 +226,7 @@ struct Pane {
 fn glazing_prims() -> Vec<P38MeshPrim> {
     use std::f32::consts::FRAC_PI_2;
     let (base, bow) = (WINDSCREEN_BASE_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN);
-    let (aft, tail) = (HATCH_AFT_FRAME_FS_IN, CANOPY_TAIL_FS_IN);
+    let (aft, tail) = (HATCH_AFT_FRAME_FS_IN, REAR_RIM_END_FS_IN);
     let hinge = hatch_hinge();
     let between = |fwd, rear| (fs_to_y(bow) - fwd, fs_to_y(aft) + rear);
     let windows = between(POST_REBATE, POST_REBATE);

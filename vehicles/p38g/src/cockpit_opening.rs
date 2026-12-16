@@ -9,11 +9,11 @@ use std::f32::consts::PI;
 use glam::Vec3;
 
 use crate::drawing::{
-    CANOPY_TAIL_FS_IN, HATCH_AFT_FRAME_FS_IN, WINDSCREEN_BASE_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN,
-    fs_to_y,
+    HATCH_AFT_FRAME_FS_IN, WINDSCREEN_BASE_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN, fs_to_y,
 };
 use crate::gondola::{
-    GONDOLA_SECTIONS, GondolaSection, gondola_point, opening_edge_theta, section_y,
+    GONDOLA_SECTIONS, GondolaSection, REAR_RIM_END_FS_IN, gondola_point, opening_edge_theta,
+    section_y,
 };
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fixed};
 use crate::stations::{CANOPY_FRAME_INTERIOR, OLIVE_DRAB};
@@ -45,12 +45,12 @@ pub(crate) fn upper_gondola_skin(prims: &mut Vec<P38MeshPrim>) {
         .into_iter()
         .map(full)
         .collect();
-    let aft: Vec<Vec<Vec3>> = sections(|s| s.fs_in >= CANOPY_TAIL_FS_IN)
+    let aft: Vec<Vec<Vec3>> = sections(|s| s.fs_in >= REAR_RIM_END_FS_IN)
         .into_iter()
         .map(full)
         .collect();
-    let cockpit = sections(|s| (WINDSCREEN_BASE_FS_IN..=CANOPY_TAIL_FS_IN).contains(&s.fs_in));
-    let mid_y = fs_to_y(0.5 * (WINDSCREEN_BASE_FS_IN + CANOPY_TAIL_FS_IN));
+    let cockpit = sections(|s| (WINDSCREEN_BASE_FS_IN..=REAR_RIM_END_FS_IN).contains(&s.fs_in));
+    let mid_y = fs_to_y(0.5 * (WINDSCREEN_BASE_FS_IN + REAR_RIM_END_FS_IN));
     let mut skin = MeshBuilder::new();
     skin.loft_open(&fwd, Inside::Axis);
     skin.loft_open(&aft, Inside::Axis);

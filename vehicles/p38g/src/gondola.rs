@@ -9,14 +9,14 @@
 //!   The glass passes through the general arrangement's 15.2 inch buttock
 //!   at the deck reference and continues down to the sliding window pocket;
 //! - plan view: the half-breadth ahead of the wing (`18.995 in` callout), the gondola
-//!   tail cone above the wing (`FS 156..236`) and the canopy's footprint, which closes
-//!   at `FS 100` and `FS 184.5`;
+//!   tail cone above the wing, and the front closure at `FS 100`.
+//!   The rear cut wraps down around the fuselage. Its observed
+//!   aft edge extends beyond the plan outline at `FS 184.5`.
 //! - front view: the belly section and the canopy section at its peak.
 //!
-//! The port wing hides the canopy top aft of `FS 165` and the deck behind it on the
-//! side view, so those heights continue the visible slope to the canopy tail and on to
-//! the tail tip at the wing trailing edge; the height of maximum breadth is not drawn
-//! and is assumed.
+//! The wing hides the aft sill on the side view. The G and H obliques
+//! constrain the lower rim and termination in `vehicles/tools/p38g_sections.py`.
+//! The height of maximum breadth is an estimate.
 
 mod roof;
 pub(crate) use roof::{POST_FOOT, RAIL as HATCH_RAIL_A, post_angle};
@@ -26,9 +26,8 @@ use std::f32::consts::FRAC_PI_2;
 use glam::Vec3;
 
 use crate::drawing::{
-    CANOPY_SILL_ABOVE_FRL_IN, CANOPY_TAIL_FS_IN, CANOPY_TOP_ABOVE_FRL_IN, FRL_Z_M,
-    GONDOLA_HALF_BREADTH_IN, HATCH_AFT_FRAME_FS_IN, INCH_M, NOSE_Y_M, WINDSCREEN_BASE_FS_IN,
-    WINDSCREEN_TOP_FRAME_FS_IN,
+    CANOPY_SILL_ABOVE_FRL_IN, CANOPY_TOP_ABOVE_FRL_IN, FRL_Z_M, GONDOLA_HALF_BREADTH_IN,
+    HATCH_AFT_FRAME_FS_IN, INCH_M, NOSE_Y_M, WINDSCREEN_BASE_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN,
 };
 
 /// One gondola cross-section in drawing inches: stations aft of the nose, heights above
@@ -75,6 +74,10 @@ const HB: f32 = GONDOLA_HALF_BREADTH_IN;
 const SILL: f32 = crate::drawing::SIDE_WINDOW_SILL_IN;
 const DECK: f32 = CANOPY_SILL_ABOVE_FRL_IN;
 
+/// End of the lower retaining strip on the two Gs and the H proxy.
+/// The G general arrangement's plan outline is a separate datum.
+pub(crate) const REAR_RIM_END_FS_IN: f32 = 193.;
+
 /// Gondola sections, nose to tail.
 pub const GONDOLA_SECTIONS: &[GondolaSection] = &[
     row(0.4, -3.75, 0.3, -3.6, -3.9, -3.6, 0.0), // nose tip
@@ -112,12 +115,26 @@ pub const GONDOLA_SECTIONS: &[GondolaSection] = &[
     row(145.0, 8.0, HB, SILL, -28.2, 41.0, 17.59),
     row(150.0, 8.0, 18.6, SILL, -27.3, 40.4, 17.17),
     row(HATCH_AFT_FRAME_FS_IN, 8.0, 17.6, SILL, -26.6, 39.25, 16.35),
-    row(160.0, 8.0, 17.05, 17.14, -25.6, 37.8, 15.81),
-    row(165.0, 8.0, 16.75, 18.52, -24.9, 36.3, 14.95),
-    row(170.0, 7.5, 16.25, 20.6, -23.5, 34.6, 13.6),
-    row(175.0, 7.0, 15.6, 23.65, -22.6, 32.7, 11.6),
-    row(180.0, 6.5, 15.0, 26.65, -21.0, 30.8, 8.1),
-    row(CANOPY_TAIL_FS_IN, 6.0, 14.35, 29.0, -20.0, 29.0, 0.0),
+    row(160.0, 8.0, 17.05, SILL, -27.3, 37.8, 16.05),
+    row(165.0, 8.0, 16.75, SILL, -26.0, 36.3, 15.73),
+    row(170.0, 7.5, 16.25, SILL, -24.9, 34.6, 15.15),
+    row(175.0, 7.0, 15.6, 16.37, -22.6, 32.7, 14.15),
+    row(180.0, 6.5, 15.0, 16.45, -21.0, 30.8, 12.72),
+    row(
+        crate::drawing::CANOPY_TAIL_FS_IN,
+        6.0,
+        14.35,
+        16.7,
+        -20.0,
+        29.0,
+        10.94,
+    ),
+    row(188.0, 5.74, 13.71, 17.5, -19.51, 27.5, 8.9),
+    row(190.0, 5.59, 13.35, 18.7, -19.22, 26.6, 7.25),
+    row(191.5, 5.48, 13.08, 20.4, -19.01, 25.85, 5.36),
+    row(192.5, 5.41, 12.9, 22.45, -18.87, 25.3, 3.0),
+    row(192.9, 5.38, 12.83, 24.0, -18.82, 25.07, 1.32),
+    row(REAR_RIM_END_FS_IN, 5.37, 12.81, 25.0, -18.8, 25.0, 0.0),
     row(198.0, 5.0, 11.9, 22.0, -18.1, 22.0, 0.0),
     row(210.0, 4.0, 9.4, 15.5, -16.0, 15.5, 0.0),
     row(223.0, 3.0, 5.25, 8.5, -11.0, 8.5, 0.0),
