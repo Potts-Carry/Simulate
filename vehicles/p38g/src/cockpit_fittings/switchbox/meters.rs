@@ -5,8 +5,8 @@
 use super::{BoxParts, MeshBuilder, P38MeshPrim, P38PartRole, X, fixed, upper};
 use crate::instrument_panel::COVER_GLASS;
 
-pub(super) const METERS: [(f32, f32); 2] = [(0.259, 0.034), (0.330, 0.029)];
-pub(super) const HEIGHT: f32 = 0.059;
+pub(super) const METERS: [(f32, f32); 2] = [(0.2623, 0.0329), (0.3365, 0.0314)];
+pub(super) const HEIGHT: f32 = 0.0732;
 
 pub(super) fn build(p: &mut BoxParts) -> P38MeshPrim {
     let mut glass = MeshBuilder::new();

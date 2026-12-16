@@ -1,12 +1,12 @@
-//! Electrical panel below the instrument board. Z-4986 gives the switch
-//! pattern. In the wing pair the large circular plate centres near
-//! (-80, 753, 143) mm, the lower toggles near Y 710 and the two extended
-//! paddles near Y 645. The fold below the title separates the two planes.
-//! T.O. 01-75F-1 fig. 5 shows both angled plates and the two fan scales.
+//! Electrical switch box. Three elliptical rims in Z-4986 and the
+//! ignition surround in the wing photographs constrain the sloping
+//! lid. The fold lies about 57 mm aft of the ignition centre. Treat
+//! the inferred 20 by 5 inch lid and the lower rake as estimates.
 
 mod lettering;
 mod meters;
 mod mount;
+mod tray;
 pub(crate) use lettering::legends;
 
 use super::{BOX_BLACK, MeshBuilder, P38MeshPrim, P38PartRole, TOGGLE_BRIGHT, Vec3, fixed, mat};
@@ -14,9 +14,7 @@ use super::{BOX_BLACK, MeshBuilder, P38MeshPrim, P38PartRole, TOGGLE_BRIGHT, Vec
 const X: Vec3 = Vec3::X;
 const Y: Vec3 = Vec3::Y;
 const Z: Vec3 = Vec3::Z;
-const FOLD: Vec3 = Vec3::new(0., 0.713, 0.121);
-const BOX_CENTRE: f32 = 0.109;
-const HALF_SPAN: f32 = 0.249;
+const FOLD: Vec3 = Vec3::new(0., 0.6985, 0.1365);
 
 struct Face {
     up: Vec3,
@@ -45,15 +43,15 @@ struct BoxParts {
 }
 
 fn upper() -> Face {
-    Face::new(Y * 0.068 + Z * 0.068)
+    Face::new(Y + Z * 0.0895)
 }
 fn lower() -> Face {
-    Face::new(Y * 0.008 + Z * 0.070)
+    Face::new(Y * 0.201 + Z)
 }
 
 pub(crate) fn legend_frame() -> (Vec3, Vec3) {
     let face = upper();
-    (face.at(0.125, 0.020) + face.normal * 0.0004, face.up)
+    (face.at(0.125, 0.0265) + face.normal * 0.0004, face.up)
 }
 
 pub(super) fn prims() -> Vec<P38MeshPrim> {
@@ -64,7 +62,7 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
         rubber: MeshBuilder::new(),
         tin: MeshBuilder::new(),
     };
-    enclosure(&mut parts);
+    let shell = tray::prims(&mut parts);
     ignition(&mut parts);
     upper_switches(&mut parts);
     let glass = meters::build(&mut parts);
@@ -95,78 +93,34 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
             b,
         )
     })
+    .chain(shell)
     .chain([glass])
     .chain(mount::prims())
     .collect()
 }
 
-fn enclosure(p: &mut BoxParts) {
-    let frame = upper();
-    let v = frame.up;
-    let n = frame.normal;
-    p.black.casting(
-        frame.at(BOX_CENTRE, 0.048) - n * 0.019,
-        X * HALF_SPAN,
-        v * 0.048,
-        n * 0.019,
-        0.004,
-    );
-    p.tin.casting(
-        frame.at(BOX_CENTRE, 0.001),
-        X * (HALF_SPAN - 0.001),
-        v * 0.0015,
-        n * 0.0012,
-        0.001,
-    );
-    let row = lower();
-    p.black.casting(
-        row.at(BOX_CENTRE, -0.035) - row.normal * 0.045,
-        X * HALF_SPAN,
-        row.up * 0.036,
-        row.normal * 0.045,
-        0.005,
-    );
-    for (i, x) in [-0.132, -0.063, 0.026, 0.129, 0.242, 0.348]
-        .into_iter()
-        .enumerate()
-    {
-        for y in [0.007, 0.089] {
-            p.metal
-                .screw(frame.at(x, y), n, 0.0026, 0.32 + i as f32 * 0.71);
-        }
-        p.tin.screw(row.at(x, -0.065), row.normal, 0.0033, x * 73.);
-    }
-    // The back of the box returns to the panel mount under the lower flanges.
-    for x in [-0.118, 0.212, 0.333] {
-        p.black.casting(
-            Vec3::new(x, 0.810, 0.118),
-            X * 0.016,
-            Y * 0.027,
-            Z * 0.021,
-            0.004,
-        );
-        p.tin.screw(Vec3::new(x, 0.825, 0.097), -Z, 0.005, 0.3);
-    }
-}
-
 fn ignition(p: &mut BoxParts) {
     let plane = upper();
-    let a = plane.at(-0.080, 0.045);
+    let [x, h] = tray::IGNITION;
+    let a = plane.at(x, h);
     let n = plane.normal;
     let v = plane.up;
     p.metal.revolve(
         a,
         n,
         &[
-            [0., 0.039],
-            [0.002, 0.039],
-            [0.003, 0.038],
-            [0.003, 0.0365],
-            [0.001, 0.0365],
+            [0., 0.041],
+            [0.002, 0.041],
+            [0.003, 0.040],
+            [0.003, 0.0386],
+            [0.001, 0.0382],
+            [-0.005, 0.035],
+            [0., 0.035],
+            [0., 0.041],
         ],
         56,
     );
-    p.rubber.tube(a, a + n * 0.0016, 0.037, 0.037, 56);
+    p.rubber.tube(a, a + n * 0.0016, 0.0386, 0.0386, 56);
     p.lettering.casting(
         a + v * 0.017 + n * 0.0018,
         X * 0.005,
@@ -211,32 +165,30 @@ fn upper_switches(p: &mut BoxParts) {
     let plane = upper();
     let v = plane.up;
     let n = plane.normal;
-    let plate = plane.at(0.1265, 0.067);
+    let plate = plane.at(0.129, 0.0785);
     p.rubber
-        .casting(plate, X * 0.0695, v * 0.024, n * 0.0006, 0.002);
-    for (i, x) in [0.068, 0.087, 0.107, 0.127, 0.146, 0.166, 0.185]
-        .into_iter()
-        .enumerate()
-    {
-        let c = plane.at(x, 0.068) + n * 0.0006;
+        .casting(plate, X * 0.0708, v * 0.033, n * 0.0006, 0.002);
+    for (i, x) in tray::SWITCHES.into_iter().enumerate() {
+        let c = plane.at(x, tray::ROW) + n * 0.0006;
         if i == 2 {
             p.tin.tube(c, c + n * 0.005, 0.006, 0.006, 6);
             p.lettering
                 .ellipsoid(c + n * 0.005, Vec3::splat(0.004), 14, 8);
         } else {
-            p.metal.toggle(c, n, v * 0.93, 0.88);
+            p.metal.toggle(c, n, v * 0.22, 0.94);
         }
         p.tin
-            .screw(plane.at(x, 0.047) + n * 0.0006, n, 0.00145, x * 47.);
+            .screw(plane.at(x, 0.050) + n * 0.0006, n, 0.00145, x * 47.);
     }
-    for x in [0.060, 0.193] {
+    for x in [0.062, 0.196] {
         p.metal
-            .screw(plane.at(x, 0.088) + n * 0.0006, n, 0.00165, x * 93.);
+            .screw(plane.at(x, 0.107) + n * 0.0006, n, 0.00165, x * 93.);
     }
-    let twin = plane.at(0.037, 0.049);
-    p.tin.casting(twin, X * 0.022, v * 0.021, n * 0.001, 0.002);
+    let [x, h] = tray::PAIR;
+    let twin = plane.at(x, h);
+    p.tin.casting(twin, X * 0.022, v * 0.024, n * 0.001, 0.002);
     p.black
-        .casting(twin + n * 0.001, X * 0.021, v * 0.020, n * 0.0006, 0.0015);
+        .casting(twin + n * 0.001, X * 0.021, v * 0.023, n * 0.0006, 0.0015);
     for side in [-1., 1.] {
         let c = twin + X * side * 0.010 + n * 0.0016;
         p.metal.tube(c, c + n * 0.004, 0.006, 0.005, 6);
@@ -257,11 +209,8 @@ fn lower_switches(p: &mut BoxParts) {
     let plane = lower();
     let n = plane.normal;
     let v = plane.up;
-    for (i, x) in [0.018, 0.052, 0.080, 0.101, 0.121, 0.141, 0.161]
-        .into_iter()
-        .enumerate()
-    {
-        let c = plane.at(x, -0.032);
+    for (i, x) in tray::FRONT.into_iter().enumerate() {
+        let c = plane.at(x, tray::AXIS);
         p.metal
             .toggle(c, n, -v * 0.39, if i < 2 { 1.12 } else { 0.91 });
         if i >= 4 {
@@ -271,8 +220,8 @@ fn lower_switches(p: &mut BoxParts) {
         p.lettering
             .slab(c - v * 0.013, X * 0.0035, v * 0.00062, n * 0.00025);
     }
-    for x in [0.262, 0.321] {
-        let c = plane.at(x, -0.036);
+    for x in tray::RHEOSTATS {
+        let c = plane.at(x, tray::DIMMER);
         p.tin.revolve(
             c,
             n,
@@ -296,7 +245,7 @@ fn lower_switches(p: &mut BoxParts) {
 fn paddles(p: &mut BoxParts) {
     let face = Vec3::new(-0.0855, 0.648, 0.098);
     p.black
-        .casting(face + Y * 0.034, X * 0.041, Z * 0.032, Y * 0.034, 0.004);
+        .casting(face + Y * 0.024, X * 0.041, Z * 0.032, Y * 0.024, 0.004);
     p.tin.casting(face, X * 0.040, Z * 0.030, Y * 0.001, 0.002);
     for side in [-1., 1.] {
         let c = face + X * 0.0205 * side + Z * 0.012;

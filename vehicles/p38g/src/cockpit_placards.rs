@@ -55,7 +55,7 @@ fn on_wall(name: &'static str, text: &'static str, centre: Vec3, half: [f32; 2])
 }
 
 /// `MAIN SWITCH BOX`, lettered across the face of the box under the board,
-/// facing aft, where Z-4986 shows it.
+/// printed between the toggle bank and the folded lip.
 fn main_switch_box() -> P38Placard {
     let (centre, up) = crate::cockpit_fittings::legend_frame();
     P38Placard {

@@ -21,33 +21,29 @@ fn bounds(prims: &[P38MeshPrim], path: &str) -> (Vec3, Vec3) {
     )
 }
 
-/// The seam in Z-4986 reaches almost to the right edge. The lower tier
-/// stands closer to the pilot than the slanting top face.
+/// The brightness along the front seam in Z-4986 spans the box.
+/// Inverse projection of the rim ellipses gives about five degrees
+/// to the horizontal and a 57 mm setback from the ignition centre.
 #[test]
 fn the_switch_boxes_hang_under_the_right_of_the_board() {
     let contract = p38g_cockpit_contract();
     let board = contract.main_instrument_panel;
     let [_, board_y, board_z] = board.center_m;
-    let (lo, hi) = bounds(&fitting_prims(), "/P38g/CockpitInterior/SwitchBoxes");
-    assert!(hi.z < board_z - 0.17, "top {} m", hi.z);
-    assert!((hi.z - 0.189).abs() < 0.004);
+    let parts = fitting_prims();
+    let (lo, hi) = bounds(&parts, "/P38g/CockpitInterior/SwitchBoxes");
+    let (edge, rear) = bounds(&parts, "/P38g/CockpitInterior/SwitchBoxes/Lid");
+    let (hem, fold) = bounds(&parts, "/P38g/CockpitInterior/SwitchBoxes/Apron");
+    let (_, caps) = bounds(&parts, "/P38g/CockpitInterior/SwitchBoxes/Toggles");
+    assert!((rear.z - 0.148).abs() < 0.002 && caps.z < board_z - 0.17);
+    assert!((rear.x - edge.x - 0.508).abs() < 0.001);
+    assert!((rear.y - 0.825).abs() < 0.002 && rear.y < board_y - 0.016);
+    assert!((edge.y - 0.701).abs() < 0.002 && (edge.z - fold.z).abs() < 0.001);
+    assert!((hem.y - 0.685).abs() < 0.002 && (hem.z - 0.067).abs() < 0.002);
     // The paired paddle surround stands proud of the lower row.
     assert!((lo.y - 0.648).abs() < 0.003, "aft return {lo}");
-    let parts = fitting_prims();
-    let face_y = parts
-        .iter()
-        .find(|p| p.prim_path.ends_with("/SwitchBoxes"))
-        .unwrap()
-        .vertices
-        .iter()
-        .map(|v| Vec3::from(v.position))
-        .filter(|v| v.x > 0.30 && v.z < 0.1)
-        .map(|v| v.y)
-        .fold(f32::INFINITY, f32::min);
-    assert!((face_y - 0.705).abs() < 0.003, "lower tier Y {face_y}");
     assert!(lo.z > contract.floor_z_m[0] + 0.2, "bottom {} m", lo.z);
-    assert!(lo.x < -0.1 && hi.x > 0.35 && hi.x <= 0.5 * board.width_m);
-    assert!(hi.y < board_y - 0.016 && face_y > board_y - 0.16);
+    assert!(lo.x < -0.1 && hi.x > 0.35 && rear.x <= 0.5 * board.width_m);
+    assert!(hi.y < board_y - 0.016);
 }
 
 /// The sight's frame stands at the gunsight's station, across the centreline,

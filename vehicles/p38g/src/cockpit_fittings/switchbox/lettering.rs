@@ -25,27 +25,27 @@ fn label(
 pub(crate) fn legends(plates: &mut Vec<P38Placard>) {
     let plane = upper();
     for (x, name, text, w) in [
-        (0.0775, "EngineStarter", "STARTER", 0.017),
-        (0.107, "Fluorescent", "FLUOR", 0.0095),
-        (0.1365, "PositionLights", "POSITION LIGHTS", 0.018),
-        (0.1755, "LandingLights", "LANDING LIGHTS", 0.018),
+        (0.079, "EngineStarter", "STARTER", 0.017),
+        (0.109, "Fluorescent", "FLUOR", 0.0095),
+        (0.139, "PositionLights", "POSITION LIGHTS", 0.018),
+        (0.179, "LandingLights", "LANDING LIGHTS", 0.018),
     ] {
-        plates.push(label(&plane, name, text, [x, 0.082, 0.00084], [w, 0.0026]));
+        plates.push(label(&plane, name, text, [x, 0.100, 0.00084], [w, 0.0026]));
     }
     for (x, name, text) in [
-        (0.068, "StarterLeft", "LEFT"),
-        (0.087, "StarterRight", "RIGHT"),
-        (0.107, "InstrumentLight", "INST"),
-        (0.127, "PositionWing", "WING"),
-        (0.146, "PositionTail", "TAIL"),
-        (0.166, "LandingLeft", "LEFT"),
-        (0.185, "LandingRight", "RIGHT"),
+        (0.069, "StarterLeft", "LEFT"),
+        (0.089, "StarterRight", "RIGHT"),
+        (0.109, "InstrumentLight", "INST"),
+        (0.129, "PositionWing", "WING"),
+        (0.149, "PositionTail", "TAIL"),
+        (0.169, "LandingLeft", "LEFT"),
+        (0.189, "LandingRight", "RIGHT"),
     ] {
         plates.push(label(
             &plane,
             name,
             text,
-            [x, 0.055, 0.00086],
+            [x, 0.064, 0.00086],
             [0.0085, 0.00275],
         ));
     }
@@ -57,7 +57,7 @@ pub(crate) fn legends(plates: &mut Vec<P38Placard>) {
             &plane,
             name,
             text,
-            [x, 0.038, 0.00188],
+            [x, 0.044, 0.00188],
             [0.0087, 0.0031],
         ));
     }
@@ -65,12 +65,12 @@ pub(crate) fn legends(plates: &mut Vec<P38Placard>) {
         &plane,
         "OilDilution",
         "OIL DILUTION",
-        [0.037, 0.061, 0.00188],
+        [0.037, 0.072, 0.00188],
         [0.017, 0.0029],
     ));
     for ((x, r), (name, text)) in meters::METERS
         .into_iter()
-        .zip([("DcVolts", "VOLTS"), ("DcAmps", "AMPERES")])
+        .zip([("DcVolts", "VOLTS"), ("DcAmps", "AMPS")])
     {
         plates.push(label(
             &plane,

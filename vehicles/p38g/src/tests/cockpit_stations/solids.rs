@@ -6,6 +6,8 @@ use super::{P38MeshPrim, prims};
 use glam::DVec3;
 use std::collections::BTreeMap;
 
+mod switchbox;
+
 type Point = [i32; 3];
 type Faces = BTreeMap<(Point, Point), Point>;
 

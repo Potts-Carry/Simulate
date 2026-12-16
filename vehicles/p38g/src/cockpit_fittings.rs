@@ -18,9 +18,9 @@ use crate::mesh::{MeshBuilder, P38Material, P38MeshPrim, P38PartRole, fixed, mat
 use crate::stations::ARMOR_GLASS;
 
 /// Black wrinkle-finished electrical boxes.
-const BOX_BLACK: P38Material = mat([0.035, 0.035, 0.037], 0.05, 0.85);
+const BOX_BLACK: P38Material = mat([0.009, 0.009, 0.0094], 0.14, 0.49);
 /// Bright toggle levers and screw heads.
-const TOGGLE_BRIGHT: P38Material = mat([0.62, 0.62, 0.60], 0.9, 0.35);
+const TOGGLE_BRIGHT: P38Material = mat([0.37, 0.36, 0.342], 0.89, 0.234);
 /// The sight frame's unpainted sheet.
 const FRAME_ALUMINIUM: P38Material = mat([0.55, 0.56, 0.57], 0.85, 0.45);
 /// The sight head's black body.
