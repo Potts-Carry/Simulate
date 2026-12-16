@@ -16,7 +16,8 @@ pub(super) fn selectors() -> Vec<P38MeshPrim> {
     let mut labels = MeshBuilder::new();
     let mut hose = MeshBuilder::new();
     let mut chrome = MeshBuilder::new();
-    panel.casting(FACE - X * 0.035, Y * 0.202, Z * 0.065, X * 0.035, 0.015);
+    let depth = (FACE.x - crate::cockpit_interior::sidewalls::port_liner::FACE - 0.00065) * 0.5;
+    panel.casting(FACE - X * depth, Y * 0.202, Z * 0.065, X * depth, 0.015);
     for i in [-1., 1.] {
         let a = FACE + Y * i * 0.072;
         let axis = if i > 0. { Z } else { Y };

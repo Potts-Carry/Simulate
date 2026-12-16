@@ -13,6 +13,7 @@ use crate::stations::{COCKPIT_GREEN, PANEL_BLACK};
 pub(crate) mod banks;
 pub(crate) mod lighting;
 mod lining;
+pub(crate) mod port_liner;
 pub(crate) mod radio;
 mod receiver;
 
@@ -76,6 +77,7 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     .chain(equipment)
     .chain(lighting::prims())
     .chain(lining::prims())
+    .chain(port_liner::prims())
     .chain(radio::prims())
     .chain(receiver::prims())
     .collect()

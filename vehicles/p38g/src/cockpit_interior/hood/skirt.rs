@@ -121,7 +121,12 @@ pub(super) fn adjust(row: &mut [Vec3], edges: &[Vec<Vec3>; 2], t: f32) {
     }
 }
 
-pub(super) fn binding(hem: &mut MeshBuilder, seam: &mut MeshBuilder, rows: &[Vec<Vec3>]) {
+pub(super) fn binding(
+    hem: &mut MeshBuilder,
+    seam: &mut MeshBuilder,
+    rows: &[Vec<Vec3>],
+) -> Vec<Vec3> {
+    let mut port = Vec::new();
     for side in [-1., 1.] {
         let edge: Vec<_> = rows
             .iter()
@@ -132,5 +137,9 @@ pub(super) fn binding(hem: &mut MeshBuilder, seam: &mut MeshBuilder, rows: &[Vec
         hem.conduit(&pipe, 0.00365, 16);
         let ridge: Vec<_> = pipe.iter().map(|p| *p + Vec3::Z * 0.0047).collect();
         seam.conduit(&ridge, 0.00135, 12);
+        if side < 0. {
+            port = pipe;
+        }
     }
+    port
 }

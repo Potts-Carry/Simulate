@@ -135,3 +135,20 @@ fn both_shoulders_and_both_lower_edges_follow_the_white_binding() {
         }
     }
 }
+
+#[test]
+fn the_port_liner_has_the_rivet_pitch_and_slope_in_the_right_negative() {
+    let [_, (_, size, camera)] = wing_cameras();
+    let parts = p38g_mesh_prims();
+    let row = "/PortLiner/Heads";
+    for (y, mark) in [
+        (0.499, [160.83, 391.55]),
+        (0.525, [171.18, 385.71]),
+        (0.552, [181.62, 379.56]),
+        (0.578, [191.64, 374.04]),
+    ] {
+        let p = super::midpoint(&parts, row, |p| (p.y - y).abs() < 0.010);
+        let px = project(&camera, size, p);
+        assert!(px.distance(mark.into()) < 0.8, "{mark:?} at {px}");
+    }
+}

@@ -169,25 +169,60 @@ fn stowage(p: &mut Liners) {
 }
 
 fn connections(p: &mut Liners) {
-    let left = PORT + Vec3::new(-0.032, -0.002, -0.071);
-    for (side, (exit, down)) in [(1., super::lighting::outlet()), (-1., (left, -Z))] {
-        p.metal.tube(exit, exit + down * 0.013, 0.012, 0.010, 6);
-        let points = fair_curve(
-            &[
-                exit,
-                exit + down * 0.026,
-                wall(side, 0.179, 0.011, 0.037),
-                wall(side, 0.152, -0.089, 0.032),
-                wall(side, 0.203, -0.121, 0.030),
-                wall(side, 0.375, -0.104, 0.029),
-            ],
-            6,
-        );
-        p.loom.conduit(&points, 0.008, 14);
-        for i in [6, 12, 18, 24] {
-            if let (Some(a), Some(b)) = (points.get(i - 1), points.get(i)) {
-                p.metal.tube(*a, *b, 0.0095, 0.0095, 14);
-            }
+    port_lead(p);
+    let (exit, down) = super::lighting::outlet();
+    let side = 1.;
+    p.metal.tube(exit, exit + down * 0.013, 0.012, 0.010, 6);
+    let points = fair_curve(
+        &[
+            exit,
+            exit + down * 0.026,
+            wall(side, 0.179, 0.011, 0.037),
+            wall(side, 0.152, -0.089, 0.032),
+            wall(side, 0.203, -0.121, 0.030),
+            wall(side, 0.375, -0.104, 0.029),
+        ],
+        6,
+    );
+    p.loom.conduit(&points, 0.008, 14);
+    for i in [6, 12, 18, 24] {
+        if let (Some(a), Some(b)) = (points.get(i - 1), points.get(i)) {
+            p.metal.tube(*a, *b, 0.0095, 0.0095, 14);
         }
+    }
+}
+
+fn port_lead(p: &mut Liners) {
+    let start = PORT + Vec3::new(-0.032, -0.002, -0.071);
+    p.metal.tube(start, start - Z * 0.013, 0.012, 0.01, 6);
+    let lead = fair_curve(
+        &[
+            start - Z * 0.013,
+            Vec3::new(-0.352, 0.174, 0.110),
+            Vec3::new(-0.367, 0.159, 0.083),
+            Vec3::new(-0.378, 0.15, 0.051),
+            Vec3::new(-0.378, 0.149, 0.034),
+            Vec3::new(-0.378, 0.149, 0.024),
+        ],
+        6,
+    );
+    p.loom.conduit(&lead, 0.008, 14);
+    let socket = Vec3::new(-0.378, 0.149, 0.02);
+    p.metal.revolve(
+        socket,
+        Z,
+        &[
+            [0., 0.],
+            [0., 0.0114],
+            [0.0025, 0.0114],
+            [0.004, 0.0103],
+            [0.0065, 0.009],
+            [0.0065, 0.],
+        ],
+        12,
+    );
+    if let Some(pair) = lead.get(17..).and_then(|q| q.first_chunk::<2>()) {
+        let &[a, b] = pair;
+        p.metal.tube(a, b, 0.0098, 0.0098, 16);
     }
 }

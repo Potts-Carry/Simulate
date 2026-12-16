@@ -117,7 +117,7 @@ fn sheet(
     metal: &mut MeshBuilder,
     lip: &[Vec3],
     board: &[Vec3],
-) {
+) -> Vec<Vec3> {
     let edges = [skirt::path(false), skirt::path(true)];
     let row = |t| {
         let mut row: Vec<_> = lip
@@ -136,8 +136,9 @@ fn sheet(
     drape::folds(&mut skin);
     eyelets::tension(&mut skin);
     canvas::cover(mesh, &skin);
-    skirt::binding(hem, seam, &skin);
+    let port = skirt::binding(hem, seam, &skin);
     eyelets::set(metal, hem, seam, &skin);
+    port
 }
 
 fn attachments(backing: &mut MeshBuilder, rolled: &mut MeshBuilder, lip: &[Vec3]) {
@@ -157,7 +158,7 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     let board = flange();
     let mut trim = MeshBuilder::new();
     let mut seam = MeshBuilder::new();
-    sheet(&mut cover, &mut trim, &mut seam, &mut metal, &lip, &board);
+    let port = sheet(&mut cover, &mut trim, &mut seam, &mut metal, &lip, &board);
     attachments(&mut seam, &mut folded, &lip);
     [
         ("Sheet", mat([0.026, 0.026, 0.022], 0.05, 0.79), cover),
@@ -175,5 +176,6 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
             mesh,
         )
     })
+    .chain([super::sidewalls::port_liner::upper_fold(&port)])
     .collect()
 }
