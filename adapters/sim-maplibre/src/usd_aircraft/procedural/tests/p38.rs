@@ -1,7 +1,47 @@
-//! Measure actual drawn vertices in the model frame, including blade phase.
+//! Check the installed cockpit surfaces and drawn vertices in the model frame.
 use crate::{SlotCameraRole, UsdAircraftAsset, UsdMeshPart};
 use glam::{DMat4, DVec3};
 use sim_core::{AirframeArticulation, PropellerShaft};
+
+// Count installations by path. The nose and starboard discs use the
+// same drawing, and one missing print can otherwise mask a duplicate.
+pub(super) fn display_paths() -> std::collections::BTreeSet<String> {
+    let pack = sim_p38g::p38g_instrument_pack().unwrap();
+    let instruments = pack
+        .layout
+        .iter()
+        .map(|entry| format!("Instruments/{}/{}", entry.slot, entry.instrument));
+    let placards = sim_p38g::p38g_placards()
+        .into_iter()
+        .map(|plate| format!("Placards/{}", plate.name));
+    let fixed = [
+        "Instruments/flap_and_gear_position/empty",
+        "Instruments/carburetor_air_temperature/empty",
+        "Instruments/dual_indicator_right/empty",
+        "Instruments/dual_indicator_lower/empty",
+        "Instruments/ammeter/empty",
+        "InstrumentPanel/Position/Left/port_wheel_disc/rotor",
+        "InstrumentPanel/Position/Right/wheel_disc/rotor",
+        "InstrumentPanel/Position/Nose/wheel_disc/rotor",
+        "InstrumentPanel/Position/Flap/flap_disc/rotor",
+        "Oxygen/oxygen_pressure/empty",
+        "Pedestal/rudder_trim/print",
+        "Pedestal/flow_a1/print",
+        "Pedestal/primer_handle/print",
+        "Pedestal/primer_index/print",
+        "Pedestal/oxygen_regulator/print",
+        "SwitchBoxes/ignition_b5/print",
+        "SwitchBoxes/dc_volts/print",
+        "SwitchBoxes/dc_amps/print",
+        "SwitchBoxes/light_switches/print",
+        "SwitchBoxes/oil_dilution/print",
+    ];
+    instruments
+        .chain(placards)
+        .chain(fixed.map(String::from))
+        .map(|suffix| format!("/P38g/CockpitInterior/{suffix}"))
+        .collect()
+}
 
 fn pose<'a>(
     asset: &'a UsdAircraftAsset,

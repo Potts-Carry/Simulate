@@ -381,18 +381,21 @@ fn p38g_instrument_faces_are_display_surfaces_the_pilot_sees() {
         0.0
     );
     assert_eq!(p38.cabin_daylight(PartRole::WingStructure, eye, 1.0), 0.0);
-    let faces: Vec<usize> = p38
-        .parts()
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| p.role == PartRole::DisplaySurface)
-        .map(|(i, _)| i)
-        .collect();
-    // Separate artwork for the oxygen gauge, four position discs and five switch-box faces.
-    assert_eq!(
-        faces.len(),
-        27 + 1 + 4 + 5 + sim_p38g::p38g_placards().len()
-    );
+    let mut expected = p38::display_paths();
+    let mut faces = Vec::new();
+    for (index, part) in p38.parts().iter().enumerate() {
+        if part.role != PartRole::DisplaySurface {
+            continue;
+        }
+        let path = &part.prim_path;
+        assert!(expected.remove(path), "unexpected or duplicate face {path}");
+        assert!(
+            matches!(part.surface, crate::PartSurface::Display { .. }),
+            "unprinted face {path}"
+        );
+        faces.push((index, path));
+    }
+    assert!(expected.is_empty(), "missing display surfaces {expected:?}");
     assert!(
         p38.parts()
             .iter()
@@ -400,8 +403,11 @@ fn p38g_instrument_faces_are_display_surfaces_the_pilot_sees() {
     );
     for camera in [SlotCameraRole::PilotEye, SlotCameraRole::External] {
         let draws = p38.evaluate_draws(&AirframeArticulation::default(), camera);
-        for face in &faces {
-            assert!(draws.iter().any(|d| d.part_index == *face), "{camera:?}");
+        for (index, path) in &faces {
+            assert!(
+                draws.iter().any(|d| d.part_index == *index),
+                "{camera:?} {path}"
+            );
         }
     }
 }
