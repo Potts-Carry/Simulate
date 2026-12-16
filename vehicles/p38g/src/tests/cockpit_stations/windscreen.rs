@@ -199,6 +199,8 @@ fn formed_channels_share_each_edge_in_opposite_directions() {
     for part in [
         "InteriorFrames",
         "HatchFrames",
+        "HatchFrames/Retainer",
+        "HatchFrames/Heads",
         "Receivers",
         "RearGlazingRibs",
         "QuarterPosts",

@@ -8,6 +8,7 @@
 mod arches;
 mod brow;
 mod forward;
+mod hatch;
 mod latches;
 mod perimeter;
 mod quarters;
@@ -28,7 +29,7 @@ use crate::canopy::HATCH_RAIL_A;
 use crate::canopy::{HATCH_REBATES, hatch_hinge, span};
 use crate::drawing::{HATCH_AFT_FRAME_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN, fs_to_y};
 use crate::gondola::{REAR_RIM_END_FS_IN, canopy_point, canopy_sill_z};
-use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fixed, part};
+use crate::mesh::{Inside, MeshBuilder, P38Material, P38MeshPrim, P38PartRole, fixed, part};
 use crate::stations::CANOPY_FRAME_INTERIOR;
 
 /// How far inside the glass the member centreline sits.
@@ -119,6 +120,19 @@ fn rail(mesh: &mut MeshBuilder, a: f32, (y_from, y_to): (f32, f32), origin: Vec3
     }
 }
 
+fn carried(path: &str, hinge: Vec3, finish: P38Material, body: MeshBuilder) -> P38MeshPrim {
+    let mut frame = part(
+        path,
+        P38PartRole::CabinExterior,
+        finish,
+        DMat4::from_translation(hinge.as_dvec3()),
+        body,
+    );
+    frame.custom_hinge_axis = Some(DVec3::X);
+    frame.control_joints = crate::canopy::pane_joint("Hatch").into_iter().collect();
+    frame
+}
+
 pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
     let windscreen_top = fs_to_y(WINDSCREEN_TOP_FRAME_FS_IN);
     let hatch_aft = fs_to_y(HATCH_AFT_FRAME_FS_IN);
@@ -144,16 +158,12 @@ pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
     }
     arches::bridge(&mut hatch, hinge);
     let receivers = rebates::mount(&mut hatch, hinge, windscreen_top, hatch_aft);
-    let mut hatch = part(
+    let hatch = carried(
         "/P38g/Canopy/HatchFrames",
-        P38PartRole::CabinExterior,
+        hinge,
         CANOPY_FRAME_INTERIOR,
-        DMat4::from_translation(hinge.as_dvec3()),
         hatch,
     );
-    hatch.custom_hinge_axis = Some(DVec3::X);
-    // The hatch's own frame swings up with its pane.
-    hatch.control_joints = crate::canopy::pane_joint("Hatch").into_iter().collect();
     let mut prims = vec![
         fixed(
             "/P38g/Canopy/InteriorFrames",
@@ -167,6 +177,7 @@ pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
         seals(windscreen_top, hatch_aft),
     ];
 
+    prims.extend(hatch::retainers(hinge, windscreen_top, hatch_aft));
     prims.extend(rim);
     prims.extend(sashes::prims());
     prims.extend(latches::prims(windscreen_top));

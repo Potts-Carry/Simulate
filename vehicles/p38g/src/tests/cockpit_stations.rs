@@ -322,59 +322,6 @@ fn the_glazing_is_split_into_its_panes_on_the_drawn_frames() {
     );
 }
 
-/// The hatch's own frame rises with it: a prim authored about the hatch pane's hinge,
-/// with the same hinge axis, holding the rails and end members between the fixed bows.
-#[test]
-fn the_hatch_carries_its_own_frame() {
-    let prims = prims();
-    let find = |path: &str| {
-        prims
-            .iter()
-            .find(|p| p.prim_path == path)
-            .unwrap_or_else(|| panic!("no {path}"))
-    };
-    let (pane, frame) = (
-        find("/P38g/Canopy/Glazing/Hatch"),
-        find("/P38g/Canopy/HatchFrames"),
-    );
-    assert_eq!(frame.rest_to_aircraft, pane.rest_to_aircraft);
-    assert_eq!(frame.custom_hinge_axis, pane.custom_hinge_axis);
-    let members = stations(&prims, "/P38g/Canopy/HatchFrames");
-    assert!(min_by(&members, |p| p.y) > d::WINDSCREEN_TOP_FRAME_FS_IN);
-    // Only the two rotating hinge sleeves straddle the aft station.
-    let pivot = frame.rest_to_aircraft.w_axis.truncate().as_vec3();
-    for point in members.iter().filter(|v| v.y >= d::HATCH_AFT_FRAME_FS_IN) {
-        let delta = Vec3::new(0., d::fs_to_y(point.y), d::frl_to_z(point.z)) - pivot;
-        assert!(
-            (0.046..0.068).contains(&(point.x.abs() * INCH_M)) && delta.length() <= 0.0081,
-            "{point}"
-        );
-    }
-    for side in [-1., 1.] {
-        assert!(
-            members
-                .iter()
-                .any(|p| side * p.x > 0. && (p.y - d::HATCH_AFT_FRAME_FS_IN) * INCH_M > 0.0078)
-        );
-    }
-    // The fixed frame keeps both bows from sill to sill.
-    let fixed = stations(&prims, "/P38g/Canopy/InteriorFrames");
-    for bow in [d::WINDSCREEN_TOP_FRAME_FS_IN, d::HATCH_AFT_FRAME_FS_IN] {
-        let low = min_by(
-            &fixed
-                .iter()
-                .copied()
-                .filter(|p| (p.y - bow).abs() < 0.6)
-                .collect::<Vec<_>>(),
-            |p| p.z,
-        );
-        assert!(
-            low < d::SIDE_WINDOW_SILL_IN + 1.5,
-            "bow at {bow} ends at {low}"
-        );
-    }
-}
-
 /// The glare shield runs from the board's arched crown down to the windscreen base: its
 /// aft edge peaks at the outline's crown over the board, and its forward edge is at the
 /// windscreen base, under the sill line.

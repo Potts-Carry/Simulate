@@ -11,6 +11,7 @@ fn is_skin(part: &P38MeshPrim) -> bool {
     if let Some(name) = path.strip_prefix("/P38g/Canopy/") {
         return name.starts_with("Glazing/")
             || name.starts_with("Sash")
+            || name == "HatchFrames/Retainer"
             || matches!(
                 name,
                 "HatchFrames"

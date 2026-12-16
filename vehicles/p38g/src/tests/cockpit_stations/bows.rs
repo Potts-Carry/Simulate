@@ -1,7 +1,7 @@
 //! Check sections in the aircraft frame. These end profiles are
 //! estimates from the orthographic construction grid, not callouts.
 
-use super::{d, near, prims, stations};
+use super::{INCH_M, Vec3, d, min_by, near, prims, stations};
 
 #[test]
 fn the_bow_shoulders_and_sill_narrow_toward_the_tail() {
@@ -88,6 +88,66 @@ fn blister_and_mirror_fit_inside_the_drawn_envelope() {
                 && p.z > 41.25
                 && p.z < apex
                 && p.x.abs() < d::MIRROR_FAIRING_WIDTH_IN / 2.
+        );
+    }
+}
+
+/// The hatch's own frame rises with it: a prim authored about the hatch pane's hinge,
+/// with the same hinge axis, holding the rails and end members between the fixed bows.
+#[test]
+fn the_hatch_carries_its_own_frame() {
+    let prims = prims();
+    let find = |path: &str| {
+        prims
+            .iter()
+            .find(|p| p.prim_path == path)
+            .unwrap_or_else(|| panic!("no {path}"))
+    };
+    let (pane, frame) = (
+        find("/P38g/Canopy/Glazing/Hatch"),
+        find("/P38g/Canopy/HatchFrames"),
+    );
+    for moving in [
+        frame,
+        find("/P38g/Canopy/HatchFrames/Retainer"),
+        find("/P38g/Canopy/HatchFrames/Heads"),
+    ] {
+        assert_eq!(moving.rest_to_aircraft, pane.rest_to_aircraft);
+        assert_eq!(moving.custom_hinge_axis, pane.custom_hinge_axis);
+        assert_eq!(moving.control_joints, pane.control_joints);
+    }
+    let members = stations(&prims, "/P38g/Canopy/HatchFrames");
+    assert!(min_by(&members, |p| p.y) > d::WINDSCREEN_TOP_FRAME_FS_IN);
+    // Only the two rotating hinge sleeves straddle the aft station.
+    let pivot = frame.rest_to_aircraft.w_axis.truncate().as_vec3();
+    for point in members.iter().filter(|v| v.y >= d::HATCH_AFT_FRAME_FS_IN) {
+        let delta = Vec3::new(0., d::fs_to_y(point.y), d::frl_to_z(point.z)) - pivot;
+        assert!(
+            (0.046..0.068).contains(&(point.x.abs() * INCH_M)) && delta.length() <= 0.0081,
+            "{point}"
+        );
+    }
+    for side in [-1., 1.] {
+        assert!(
+            members
+                .iter()
+                .any(|p| side * p.x > 0. && (p.y - d::HATCH_AFT_FRAME_FS_IN) * INCH_M > 0.0078)
+        );
+    }
+    // The fixed frame keeps both bows from sill to sill.
+    let fixed = stations(&prims, "/P38g/Canopy/InteriorFrames");
+    for bow in [d::WINDSCREEN_TOP_FRAME_FS_IN, d::HATCH_AFT_FRAME_FS_IN] {
+        let low = min_by(
+            &fixed
+                .iter()
+                .copied()
+                .filter(|p| (p.y - bow).abs() < 0.6)
+                .collect::<Vec<_>>(),
+            |p| p.z,
+        );
+        assert!(
+            low < d::SIDE_WINDOW_SILL_IN + 1.5,
+            "bow at {bow} ends at {low}"
         );
     }
 }
