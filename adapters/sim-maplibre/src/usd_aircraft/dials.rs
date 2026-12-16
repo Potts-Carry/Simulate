@@ -335,6 +335,10 @@ fn pointer_part(
             .map(|&[x, y]| Vec2::new(x * scale, -y * scale))
             .collect();
         solid.prism(&outline, 0.0, -NEEDLE_THICKNESS_MM * m);
+        if slot.dial.has_opposed_blades(hand) {
+            let opposite = outline.iter().map(|v| -*v).collect::<Vec<_>>();
+            solid.prism(&opposite, 0.0, -NEEDLE_THICKNESS_MM * m);
+        }
     }
     let paint = pointer.paint;
     UsdMeshPart {
@@ -390,6 +394,11 @@ fn needle_parts(face: &UsdMeshPart, slot: &SlotDial) -> Vec<UsdMeshPart> {
         let needle = pointer_part(face, slot, hand, pointer, rest, m);
         if slot.dial.pressure_sector().is_some() {
             out.push(needle::carrier(&needle, pressure::carrier(hand, radius_m)));
+        } else if slot.dial.has_opposed_blades(hand) {
+            if let Some(blade) = slot.dial.raised_blade(hand) {
+                let web = needle::bridge(blade, radius_m, pointer.hub_radius_mm * m);
+                out.push(needle::carrier(&needle, web));
+            }
         } else if let (Some(profile), Some(blade)) =
             (slot.dial.counterweight(hand), slot.dial.raised_blade(hand))
         {

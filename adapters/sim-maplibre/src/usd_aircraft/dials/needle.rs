@@ -230,6 +230,31 @@ pub(super) fn carrier(part: &UsdMeshPart, solid: Solid) -> UsdMeshPart {
     }
 }
 
+// The opposing patches of luminous paint are carried on a single
+// blackened strip. Its half-sections meet on the centreline and stop
+// at the journal so the fixed cap can pass through the moving strip.
+pub(super) fn bridge(blade: &[[f32; 2]], radius: f32, journal: f32) -> Solid {
+    let Some(&[x, y]) = blade.first() else {
+        return Solid::default();
+    };
+    let w = x.abs() * radius;
+    let extent = -y * radius;
+    let bore = journal + 0.00006;
+    let shoulder = vec![
+        Vec2::Y * extent,
+        Vec2::new(w, extent),
+        Vec2::new(w * 0.83, extent * 0.58),
+        Vec2::new(w * 1.07, extent * 0.32),
+        Vec2::new(w * 1.22, 0.),
+        Vec2::new(w * 1.07, -extent * 0.32),
+        Vec2::new(w * 0.83, -extent * 0.58),
+        Vec2::new(w, -extent),
+        Vec2::NEG_Y * extent,
+        Vec2::NEG_Y * bore,
+    ];
+    collar(shoulder, bore, radius)
+}
+
 // Use the two chord lengths where the enamel and balance meet the
 // collar. Its outer edge is the circle through those four corners.
 // Each half section runs up the bore and out to the side of the blade.
@@ -240,9 +265,8 @@ pub(super) fn counterweight(
     radius: f32,
     journal: f32,
 ) -> Solid {
-    let mut solid = Solid::default();
     let (Some(&[arm, top]), Some(&[neck, tail])) = (blade.first(), profile.first()) else {
-        return solid;
+        return Solid::default();
     };
     let a = Vec2::new(arm.abs(), -top) * radius;
     let b = Vec2::new(neck.abs(), -tail) * radius;
@@ -264,6 +288,11 @@ pub(super) fn counterweight(
     }
     let tip = profile.iter().map(|&[_, z]| z).fold(tail, f32::max);
     half.extend([Vec2::NEG_Y * (tip * radius), Vec2::NEG_Y * bore]);
+    collar(half, bore, radius)
+}
+
+fn collar(mut half: Vec<Vec2>, bore: f32, radius: f32) -> Solid {
+    let mut solid = Solid::default();
     for i in 1..24 {
         let (s, t) = (std::f32::consts::PI * i as f32 / 24.).sin_cos();
         half.push(Vec2::new(s, -t) * bore);

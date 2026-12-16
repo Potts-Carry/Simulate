@@ -192,3 +192,45 @@ fn dual_electric_hands_clear_each_other_even_when_parked_together() {
         assert_bearing(&asset, unit, 0);
     }
 }
+
+// Every hand turns through a full circle. Its radial and axial
+// bounds are invariant, including at coincident clock readings.
+#[test]
+fn clock_hands_and_synchroscope_share_their_hubs_without_intersection() {
+    let asset = p38();
+    for (suffix, tips) in [
+        ("clock/clock", &[14.64, 21.14, 22.11][..]),
+        ("synchroscope/synchroscope", &[14.52][..]),
+    ] {
+        let hub = part(&asset, &format!("/{suffix}/Hub"));
+        let radius = relative_to(hub, hub)
+            .map(|p| p.x.hypot(p.z))
+            .fold(0., f64::max);
+        let mut top = 0.;
+        for (i, tip) in tips.iter().enumerate() {
+            let name = format!("/{suffix}/Pointer{i}");
+            let blade = part(&asset, &name);
+            let sleeve = part(&asset, &format!("{name}/Carrier"));
+            assert!(blade.needle_channel.is_some());
+            assert_eq!(blade.needle_channel, sleeve.needle_channel);
+            assert_eq!(blade.rest_to_aircraft, sleeve.rest_to_aircraft);
+            let mut depth = top;
+            let mut ends = [0f64; 2];
+            for p in relative_to(blade, hub) {
+                ends[0] = ends[0].max(p.z);
+                ends[1] = ends[1].max(-p.z);
+            }
+            assert!((ends[0] - tip).abs() < 0.06);
+            if tips.len() == 1 {
+                assert!((ends[1] - tip).abs() < 0.06);
+            }
+            for p in relative_to(blade, hub).chain(relative_to(sleeve, hub)) {
+                assert!(p.x.hypot(p.z) > radius + 0.048 && p.x.hypot(p.z) < 22.3);
+                assert!(-p.y > top + 0.3, "{name} {p} overlaps {top}");
+                depth = depth.max(-p.y);
+            }
+            top = depth;
+        }
+        assert!(top < 3. && top > 1.7);
+    }
+}

@@ -132,7 +132,12 @@ choice made where the sources are silent.
   compass, synchroscope and clock use Indicate flight-state inputs
   (pack kind `Direct`) without modelled gyro or compass error. The SLOW/FAST
   dial is read as a synchroscope and the small top-right dial as a clock.
-  Neither identification is verified.
+  Both readings are tentative. The winding knob follows 43-2285
+  (1516,608 in the 2068 × 1394 photograph). The quarter strokes, dots,
+  minute divisions and hand lengths follow an [eight-day A-11](https://aeroantique.com/products/aircraft-clock-8-day-type-a-11-an-5743-tia-for-parts-or-repair).
+  The opposed tips and curved arrows use a [Kollsman 549N-06](https://aeroantique.com/products/synchroscope-kollsman-549n-06-pby-catalina)
+  as a visual analogue. The LH legend follows the simulated left-minus-right
+  phase convention. The exact units, lettering, colours and relief are estimates.
 - In `artwork.json`, each profile maps slots to their scale rings in pointer
   order. Numerals use radius and height. Each graduation run gives inner
   and outer ring fractions, then stroke width in face radii. The heading

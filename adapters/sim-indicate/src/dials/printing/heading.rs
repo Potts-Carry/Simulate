@@ -197,11 +197,19 @@ pub(super) enum Window {
     BoxCompass,
     FlightIndicator,
     TurnIndicator,
+    EightDay,
+    TwinSynchroscope,
 }
 
 impl Window {
     pub(super) fn dial(self, template: &'static Dial) -> Option<&'static Dial> {
         match self {
+            Self::EightDay if template.primary == super::twin::EIGHT_DAY.primary => {
+                Some(&super::twin::EIGHT_DAY)
+            }
+            Self::TwinSynchroscope if template.primary == super::twin::PAIRED.primary => {
+                Some(&super::twin::PAIRED)
+            }
             Self::DrumGyro if template.primary == DIRECTIONAL_GYRO.primary => Some(&GYRO),
             Self::BoxCompass if template.primary == MAGNETIC_COMPASS.primary => Some(&COMPASS),
             Self::TurnIndicator if template.primary == TURN_AND_BANK.primary => {

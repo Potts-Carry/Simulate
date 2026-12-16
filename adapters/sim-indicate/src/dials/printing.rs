@@ -19,6 +19,7 @@ mod heading;
 mod indices;
 pub(super) use indices::Indices;
 mod turn;
+mod twin;
 
 impl DialSource {
     /// Blackened tail behind the pivot. Uses the same coordinates and
@@ -26,6 +27,12 @@ impl DialSource {
     #[must_use]
     pub fn counterweight(&self, hand: usize) -> Option<&'static [[f32; 2]]> {
         self.blades.get(hand)?.counterweight()
+    }
+
+    /// The same painted paddle appears on both sides of the pivot.
+    #[must_use]
+    pub fn has_opposed_blades(&self, hand: usize) -> bool {
+        self.blades.get(hand) == Some(&Blade::Paddle)
     }
 
     /// Raised portion of a hand in face radii, measured from its hidden
@@ -107,10 +114,18 @@ struct Graduation {
 }
 
 impl Profile {
-    fn apply(&self, dial: &mut DialSource) -> Option<()> {
+    fn face(&self, dial: &mut DialSource) -> Option<()> {
         if let Some(window) = self.window {
             dial.builtin = Some(window.dial(dial.builtin?)?);
             dial.off_flag = dial.builtin?.off_flag;
+            match window {
+                heading::Window::EightDay => {
+                    dial.blades
+                        .extend([Blade::Hour, Blade::Minute, Blade::Sweep])
+                }
+                heading::Window::TwinSynchroscope => dial.blades.push(Blade::Paddle),
+                _ => {}
+            }
         }
         if let Some(band) = self.tube_band {
             dial.fit_inclinometer(band)?;
@@ -126,6 +141,11 @@ impl Profile {
             }
             dial.tape_emphasis = Some(pair);
         }
+        Some(())
+    }
+
+    fn apply(&self, dial: &mut DialSource) -> Option<()> {
+        self.face(dial)?;
         if let Some(at @ [x, y]) = self.flag_at {
             let flag = dial.off_flag.as_mut()?;
             if dial.builtin.is_some()
