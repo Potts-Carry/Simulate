@@ -32,7 +32,12 @@ const CLOCK: usize = 21;
 
 fn p38_gauges() -> PanelGauges {
     let pkg = builtin_p38g_package().unwrap();
-    PanelGauges::for_pack(pkg.instrument_pack(), pkg.instrument_artwork()).unwrap()
+    PanelGauges::for_pack(
+        pkg.instrument_pack(),
+        pkg.instrument_artwork(),
+        Some("p38g"),
+    )
+    .unwrap()
 }
 
 fn engine(inhg: f64, rpm: f64, oil_c: f64, oil_psi: f64) -> EngineInputs {

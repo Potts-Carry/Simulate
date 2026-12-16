@@ -57,16 +57,30 @@ fn dial_unit(kind: &InstrumentKindSpec) -> Option<DialUnit> {
 }
 
 impl PanelGauges {
+    /// Bind to the active aircraft because a reused panel does not determine tank order.
+    pub(super) fn for_flight(flight: &super::Flight) -> Result<Self, sim_indicate::ArtworkError> {
+        let aircraft = flight
+            .free_vehicle()
+            .and_then(|v| flight.vehicle_aircraft_id(v));
+        Self::for_pack(
+            flight.instrument_pack(),
+            flight.instrument_artwork(),
+            aircraft,
+        )
+    }
+
     /// The gauges of `pack`'s layout, one per pointer. A pointer whose
     /// source the aircraft does not publish keeps its mechanism at rest and
     /// its dial shows no value.
-    pub fn for_pack(
+    fn for_pack(
         pack: Option<&InstrumentPackDocument>,
         artwork: Option<&[u8]>,
+        aircraft: Option<&str>,
     ) -> Result<Self, sim_indicate::ArtworkError> {
         let Some(pack) = pack else {
             return Ok(Self::default());
         };
+        let tanks = sources::tank_order(aircraft);
         let mut gauges = Vec::new();
         for (slot, place) in pack.layout.iter().enumerate() {
             let Some(spec) = pack.instrument(&place.instrument) else {
@@ -93,14 +107,15 @@ impl PanelGauges {
                 gauges.push(Gauge {
                     slot,
                     pointer,
-                    source: SourceBinding::parse(source).map_or(Source::Unpublished, Source::of),
+                    source: SourceBinding::parse(source)
+                        .map_or(Source::Unpublished, |binding| Source::of(binding, tanks)),
                     unit,
                     mechanism,
                     shown: None,
                 });
             }
         }
-        let (dials, refused) = PanelDials::from_pack(pack, &sources::TANKS);
+        let (dials, refused) = PanelDials::from_pack(pack, tanks);
         for err in refused {
             warn!(error = %err, "instrument has no dial");
         }
