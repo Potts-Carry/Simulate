@@ -22,7 +22,7 @@ mod tape;
 
 pub use bake::{
     FaceBake, OFF_FLAG_TEXT, bake_drum_strip, bake_face, bake_off_flag, bake_placard,
-    bake_radio_alphabet,
+    bake_placard_with_colors, bake_radio_alphabet,
 };
 pub use engraving::FixedFace;
 pub use indications::{EngineGauges, GaugeIndications, GaugeState};

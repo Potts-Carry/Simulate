@@ -28,7 +28,7 @@ fn linear_table() -> [f32; 256] {
     table
 }
 
-fn to_srgb_byte(linear: f32) -> u8 {
+pub(super) fn to_srgb_byte(linear: f32) -> u8 {
     let c = linear.clamp(0.0, 1.0);
     let s = if c <= 0.003_130_8 {
         c * 12.92

@@ -200,3 +200,24 @@ fn heel_bars_and_perforations_follow_the_two_photographed_strokes() {
         aperture(&port, front, [788, 619], q, 2.3);
     }
 }
+
+#[test]
+fn the_light_box_dimmer_and_four_handles_stand_clear_of_the_lid() {
+    let mut state = AirframeArticulation::default();
+    super::super::wing_controls(&mut state, false);
+    let box_parts = Assembly::collect(&state, "Lighting");
+    let [(_, a, l), (_, b, r)] = super::wing_cameras();
+    for (uv, part) in [
+        ([545., 414.], "Button"),
+        ([498.5, 435.5], "Box/Dimmer"),
+        ([512., 455.5], "Box/Handles"),
+        ([509., 470.], "Box/Handles"),
+        ([507.5, 481.5], "Box/Handles"),
+        ([505., 492.5], "Box/Handles"),
+        ([530., 497.5], "Box/Fittings"),
+    ] {
+        assert_eq!(box_parts.first(&l, a, uv), Some(part), "{uv:?}");
+    }
+    assert_eq!(box_parts.first(&r, b, [456., 655.]), Some("Box/Dimmer"));
+    assert_eq!(box_parts.first(&r, b, [492., 668.]), Some("Button"));
+}

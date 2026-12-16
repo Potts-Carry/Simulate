@@ -11,6 +11,7 @@ use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, fixed, mat};
 use crate::stations::{COCKPIT_GREEN, PANEL_BLACK};
 
 pub(crate) mod banks;
+pub(crate) mod lighting;
 pub(crate) mod radio;
 
 struct Liners {
@@ -69,6 +70,7 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
         )
     })
     .chain(equipment)
+    .chain(lighting::prims())
     .collect()
 }
 

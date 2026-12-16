@@ -354,3 +354,18 @@ fn reading_lamp_and_flexible_cord_are_closed() {
         check(&assembly, &format!("/P38g/CockpitInterior/MapLight{name}"));
     }
 }
+
+#[test]
+fn starboard_lighting_box_has_through_bores_and_closed_switch_handles() {
+    let parts = prims();
+    for name in [
+        "Box/Case",
+        "Box/Plate",
+        "Box/Handles",
+        "Box/Dimmer",
+        "Button",
+        "Box/Fittings",
+    ] {
+        check(&parts, &format!("/P38g/CockpitInterior/Lighting{name}"));
+    }
+}

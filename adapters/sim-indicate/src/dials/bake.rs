@@ -182,17 +182,33 @@ pub fn bake_placard(
     faces: &FaceTable<'_>,
     slot: indicate_instrument_scene::FaceSlot,
 ) -> Result<FaceBake, PanelError> {
+    bake_placard_with_colors(
+        text,
+        width,
+        height,
+        faces,
+        slot,
+        [[14, 14, 14], [222, 220, 210]],
+    )
+}
+
+/// Centred text in the panel typeface. The two sRGB triples give the
+/// unlit background and ink respectively, for stencils on painted cases.
+pub fn bake_placard_with_colors(
+    text: &str,
+    width: u32,
+    height: u32,
+    faces: &FaceTable<'_>,
+    slot: indicate_instrument_scene::FaceSlot,
+    colors: [[u8; 3]; 2],
+) -> Result<FaceBake, PanelError> {
+    use indicate_instrument_scene::Rgba8;
+    let [background, lettering] = colors.map(|[r, g, b]| Rgba8::rgb(r, g, b));
     bake(width, height, faces, |mode, w| {
         let draw = |w: &mut SceneWriter<'_>| -> Result<(), SceneError> {
             let (ground, ink) = match mode {
-                FacePaint::Printed => (
-                    indicate_instrument_scene::Rgba8::rgb(14, 14, 14),
-                    indicate_instrument_scene::Rgba8::rgb(222, 220, 210),
-                ),
-                FacePaint::GlowMask => (
-                    indicate_instrument_scene::Rgba8::rgb(0, 0, 0),
-                    indicate_instrument_scene::Rgba8::rgb(0, 0, 0),
-                ),
+                FacePaint::Printed => (background, lettering),
+                FacePaint::GlowMask => (Rgba8::rgb(0, 0, 0), Rgba8::rgb(0, 0, 0)),
             };
             w.begin_layer(LayerId::Background)?;
             w.fill_color(ground)?;

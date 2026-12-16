@@ -11,12 +11,12 @@ use glam::Vec3;
 
 use crate::cockpit_controls::column::{cross_arm::notice, pitch_joint};
 use crate::cockpit_controls::left_console::legends;
-use crate::cockpit_interior::sidewalls::banks;
+use crate::cockpit_interior::sidewalls::{banks, lighting};
 use crate::drawing::{WINDSCREEN_TOP_FRAME_FS_IN, fs_to_y};
 use crate::gondola::gondola_half_width_at;
 use crate::mesh::{MeshBuilder, P38Material, P38MeshPrim, P38PartRole, PrintBend, fixed, mat};
 
-/// Data and instruction placards: black-painted plates, lettered by the renderer.
+/// Dark backing for lettering on separate data plates.
 const PLACARD_BLACK: P38Material = mat([0.03, 0.03, 0.03], 0.3, 0.5);
 /// Depth of the frame and skin a plate stands inboard of the mould line.
 const FRAME_DEPTH_M: f32 = 0.03;
@@ -99,7 +99,7 @@ pub fn p38g_placards() -> Vec<P38Placard> {
         main_switch_box(),
         notice::column_notice(),
         // Z-4972, above the vertical bank of four toggles.
-        on_wall("Lights", "LITE", banks::LIGHTS_LEGEND, [0.015, 0.0065]),
+        lighting::legend(),
         on_wall("PortLights", "LITE", banks::PORT_LEGEND, [0.016, 0.0065]),
         P38Placard {
             name: "SurfaceControlLock",
@@ -239,7 +239,7 @@ fn vacuum_labels(plates: &mut Vec<P38Placard>) {
 
 const LABEL_RADIUS_MM: f64 = 23.2;
 
-/// One black surface per placard, `uv` spanning it for the lettering.
+/// Each placard spans one surface with UVs for its lettering.
 pub(crate) fn prims() -> Vec<P38MeshPrim> {
     p38g_placards()
         .into_iter()
@@ -271,7 +271,11 @@ pub(crate) fn prims() -> Vec<P38MeshPrim> {
             let mut plate = fixed(
                 &format!("/P38g/CockpitInterior/Placards/{}", placard.name),
                 P38PartRole::DisplaySurface,
-                PLACARD_BLACK,
+                if placard.name == "Lights" {
+                    lighting::ENAMEL
+                } else {
+                    PLACARD_BLACK
+                },
                 mesh,
             );
             if placard.name == notice::TITLE {

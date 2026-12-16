@@ -4,7 +4,7 @@
 
 use glam::Vec3;
 use indicate_instrument_scene::FaceSlot;
-use sim_indicate::{FaceBake, FaceTable, bake_placard};
+use sim_indicate::{FaceBake, FaceTable, bake_placard, bake_placard_with_colors};
 use tracing::warn;
 
 use super::FACE_PX;
@@ -22,19 +22,34 @@ pub(crate) struct Placards {
     pub(crate) slot: FaceSlot,
 }
 
-/// The plate's width over its height, from its quad.
+/// Rectangular prints use their projected extents even when wrapped over
+/// a cylinder. On a sector the printed baseline is the arc midway between
+/// its two rims. The radial edges give the included angle in either winding.
 fn aspect(part: &UsdMeshPart) -> f32 {
     let corner = |i: usize| {
         part.vertices
             .get(i)
             .map_or(Vec3::ZERO, |v| Vec3::from(v.position))
     };
-    let width = corner(1).distance(corner(0));
-    let height = corner(3).distance(corner(0));
-    if height > 0.0 { width / height } else { 1.0 }
+    let [a, b, c, d] = [0, 1, 2, 3].map(corner);
+    let left = a - d;
+    let right = b - c;
+    let height = left.length();
+    if height == 0. {
+        return 1.;
+    }
+    let top = a.distance(b);
+    let bottom = c.distance(d);
+    if part.vertices.len() > 4 && (top - bottom).abs() > 0.000001 {
+        let sine = ((left - right).length() / (2. * height)).min(1.);
+        if sine > 1e-5 {
+            return (top + bottom) * 0.5 * sine.asin() / (sine * height);
+        }
+    }
+    top / height
 }
 
-/// Placards share cells with a narrow dark border on all four sides.
+/// Placards share cells with an unprinted border on all four sides.
 /// Full-size round dials keep their own cell and UV span.
 #[derive(Default)]
 pub(super) struct Sheet {
@@ -116,7 +131,17 @@ pub(super) fn bake(
                 .iter()
                 .find(|(path, _)| *path == part.prim_path)?;
             let [width, height] = dimensions(part, text);
-            match bake_placard(text, width, height, faces, placards.slot) {
+            // On a light enamel housing the lettering is applied directly.
+            // Keep the case colour at the edges of the atlas tile.
+            let backing = part.material.diffuse_rgb;
+            let [r, g, b] = backing;
+            let image = if 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 {
+                let colors = [backing.map(super::atlas::to_srgb_byte), [19, 18, 16]];
+                bake_placard_with_colors(text, width, height, faces, placards.slot, colors)
+            } else {
+                bake_placard(text, width, height, faces, placards.slot)
+            };
+            match image {
                 Ok(bake) => Some((index, bake)),
                 Err(err) => {
                     warn!(placard = %part.prim_path, error = %err, "placard did not bake");
