@@ -184,7 +184,35 @@ fn hinge_channels(row: &mut [Vec3], a: usize, b: usize, bay: Bay) {
 /// Rounded shoulders clear the unloaded wheel without raising the footwells.
 pub(crate) fn nose_well_roof(x: f32, y: f32) -> f32 {
     let arch = -0.096 - 1.96 * (y - 0.18).powi(2);
-    (arch - 3.0 * x.powi(2)).max(-0.332)
+    // The aft screws of the sloping trim stand sit over the forward
+    // quadrant of the tyre at about FS 125. The local crown follows
+    // that roll-off. Blend out at the shoulders where the runners sit.
+    let toe = ((y - 0.248) / 0.097).min((0.486 - y) / 0.107).clamp(0., 1.);
+    let crown = (1. - (x / 0.130).powi(2)).max(0.);
+    let relief = 0.0230 * toe * toe * (3. - 2. * toe) * crown * crown;
+    (arch - 3.0 * x.powi(2) - relief).max(-0.332)
+}
+
+// Sample the curved roof more closely than the door seam. Subdivide
+// the same chords on the walls and leave the door hinges untouched.
+fn vault_rows(opening: &[Vec<Vec3>], bay: Bay) -> Vec<Vec<Vec3>> {
+    if bay.centre_x != 0.0 {
+        return opening.to_vec();
+    }
+    let mut rows = Vec::new();
+    for pair in opening.windows(2) {
+        let [a, b] = pair else { continue };
+        let steps = match (a.first(), b.first()) {
+            (Some(p), Some(q)) if p.y > 0.22 && q.y < 0.49 => ((p.y - q.y) / 0.020).ceil() as usize,
+            _ => 1,
+        };
+        for i in 0..steps {
+            let t = i as f32 / steps as f32;
+            rows.push(a.iter().zip(b).map(|(&u, &v)| u.lerp(v, t)).collect());
+        }
+    }
+    rows.extend(opening.last().cloned());
+    rows
 }
 
 /// The bay's interior (walls and ceiling) and its two doors, from the opening's grid
@@ -206,8 +234,9 @@ fn bay_prims(path: &str, opening: &[Vec<Vec3>], bay: Bay) -> Vec<P38MeshPrim> {
         };
         Vec3::new(p.x, p.y, z)
     };
+    let vault = vault_rows(opening, bay);
     let edge = |pick: fn(&Vec<Vec3>) -> Option<&Vec3>| -> Vec<Vec3> {
-        opening.iter().filter_map(|r| pick(r).copied()).collect()
+        vault.iter().filter_map(|r| pick(r).copied()).collect()
     };
     let (left, right) = (edge(|r| r.first()), edge(|r| r.last()));
     let raise = |pts: &[Vec3]| pts.iter().map(|&p| up(p)).collect::<Vec<_>>();
@@ -220,7 +249,7 @@ fn bay_prims(path: &str, opening: &[Vec<Vec3>], bay: Bay) -> Vec<P38MeshPrim> {
     for wall in [&left, &right] {
         interior.loft_open(&[wall.clone(), raise(wall)], Inside::Point(centre));
     }
-    let roof: Vec<_> = opening.iter().map(|r| raise(r)).collect();
+    let roof: Vec<_> = vault.iter().map(|r| raise(r)).collect();
     interior.loft_open(&roof, Inside::Point(centre));
     for row in [opening.first(), opening.last()].into_iter().flatten() {
         let mut ring = row.clone();

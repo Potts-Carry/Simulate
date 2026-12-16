@@ -14,6 +14,8 @@ use super::{
 use crate::cockpit_controls::{GRIP_BLACK, KNOB_IVORY, turn};
 use crate::mesh::{Inside, P38Material, mat};
 
+const RAKE: f32 = 10.8_f32.to_radians();
+
 struct Parts {
     jewel: MeshBuilder,
     case: MeshBuilder,
@@ -58,52 +60,45 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     parts
 }
 
-pub(crate) fn legends(plates: &mut Vec<crate::cockpit_placards::P38Placard>) {
-    crank::legends(plates);
-}
-
 // The well is arched. A flat box would reach into the wheel bay aft
 // of the crank, where the raised cockpit floor forms the back wall.
 fn base(p: &mut Parts) {
     let deck = -0.15135;
     let tunnel = [
-        (0.372, -0.155),
-        (0.393, -0.174),
-        (0.426, -0.205),
-        (0.493, -0.268),
-        (0.5274, -0.302),
-        (0.648, -0.302),
+        (0.383, -0.182, -0.050, 0.024),
+        (0.395, -0.191, -0.057, 0.027),
+        (0.426, -0.205, -0.058, 0.0295),
+        (0.493, -0.268, -0.058, 0.0295),
+        (0.517, -0.291, -0.052, 0.0295),
+        (0.5274, -0.302, -0.048, 0.0295),
+        (0.531, -0.302, -0.048, 0.0295),
+        (0.648, -0.302, -0.048, 0.034),
     ]
-    .map(|(y, bottom)| {
-        let left = -0.048;
-        let right = 0.034;
-        let upper = deck - 0.0025;
+    .map(|(y, bottom, left, right)| {
+        let top = if y < 0.530 {
+            primer::deck_height(y) - 0.0016
+        } else {
+            deck - 0.0025
+        };
         vec![
-            Vec3::new(left, y, upper),
-            Vec3::new(right, y, upper),
+            Vec3::new(left, y, top),
+            Vec3::new(right, y, top),
             Vec3::new(right, y, bottom),
             Vec3::new(left, y, bottom),
         ]
     });
     p.case.loft(&tunnel, true, Inside::Axis);
+    cover(p);
     p.black.casting(
-        Vec3::new(-0.007, 0.510, deck - 0.0014),
+        Vec3::new(-0.007, 0.589, deck - 0.0014),
         X * 0.0425,
-        Y * 0.138,
+        Y * 0.059,
         Z * 0.0014,
-        0.006,
+        0.003,
     );
-    for s in [-1., 1.] {
-        for y in [0.381, 0.426, 0.491, 0.551] {
-            let at = Vec3::new(-0.007 + s * 0.036, y, deck);
-            p.metal.screw(at, Z, 0.0029, 12. * y + s);
-        }
-    }
-    for at in [
-        Vec3::new(-0.023, 0.518, deck),
-        Vec3::new(-0.006, 0.465, deck),
-    ] {
-        p.metal.screw(at, Z, 0.0034, 0.83);
+    for x in [-0.043, 0.029] {
+        p.metal
+            .screw(Vec3::new(x, 0.551, deck), Z, 0.0033, 6.61 + x);
     }
     let ear = Vec3::new(-0.073, 0.498, -0.198);
     p.case.casting(ear, X * 0.032, Y * 0.073, Z * 0.011, 0.012);
@@ -114,6 +109,55 @@ fn base(p: &mut Parts) {
             .screw(Vec3::new(-0.098, y, -0.186), Z, 0.003, 0.39 + y);
     }
     upright(p);
+}
+
+// Five fasteners in the wing pair give a 10.6 degree slope, close
+// to the adjacent primer flange. The aft lip follows the crown over
+// the stowed tyre. The thickness of the return is inferred.
+fn cover(p: &mut Parts) {
+    let surface = |y| primer::deck_height(y).max(crate::bays::nose_well_roof(0., y) + 0.0146);
+    let edge = [
+        (0.358, -0.054, 0.026),
+        (0.3598, -0.0572, 0.0285),
+        (0.3623, -0.0588, 0.02928),
+        (0.366, -0.059, 0.02945),
+        (0.369, -0.059, 0.02945),
+        (0.372, -0.059, 0.02945),
+        (0.382, -0.059, 0.02945),
+        (0.424, -0.059, 0.02945),
+        (0.505, -0.059, 0.02945),
+        (0.525, -0.052, 0.02945),
+        (0.529, -0.048, 0.029),
+    ]
+    .map(|(y, l, r)| {
+        let z = surface(y);
+        [
+            (l + 0.00044, z),
+            (r - 0.00044, z),
+            (r, z - 0.00048),
+            (r, z - 0.00168),
+            (l, z - 0.00168),
+            (l, z - 0.00048),
+        ]
+        .map(|(a, b)| Vec3::new(a, y, b))
+        .to_vec()
+    });
+    p.black.loft(&edge, true, Inside::Axis);
+    for (i, (x, y, r)) in [
+        (-0.021, 0.3673, 0.0036),
+        (-0.0384, 0.4001, 0.00245),
+        (-0.0541, 0.4251, 0.0021),
+        (-0.04945, 0.49386, 0.00205),
+        (-0.0228, 0.5165, 0.00356),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let slope = (surface(y + 0.001) - surface(y - 0.001)) / 0.002;
+        let n = (Z - Y * slope).normalize();
+        p.metal
+            .screw(Vec3::new(x, y, surface(y)), n, r, 0.48 + 0.51 * i as f32);
+    }
 }
 
 fn upright(p: &mut Parts) {

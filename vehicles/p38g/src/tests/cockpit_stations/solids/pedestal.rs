@@ -109,3 +109,22 @@ fn the_primer_has_a_pierced_deck_rolled_grip_and_closed_crown() {
         check(&parts, &format!("/P38g/CockpitInterior/Pedestal/{key}"));
     }
 }
+
+#[test]
+fn the_trim_window_register_dial_and_crank_are_closed() {
+    let parts = prims();
+    for key in [
+        "Pedestal",
+        "Pedestal/Hardware",
+        "Pedestal/Enamel",
+        "Pedestal/TrimRim",
+        "Pedestal/rudder_trim/print",
+        "RudderTab",
+        "RudderTab/Pointer",
+        "RudderTab/Handle",
+        "RudderTab/Dial",
+        "RudderTab/Divisions",
+    ] {
+        check(&parts, &format!("/P38g/CockpitInterior/{key}"));
+    }
+}

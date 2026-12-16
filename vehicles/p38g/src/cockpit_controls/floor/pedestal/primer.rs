@@ -10,8 +10,13 @@ use std::f32::consts::TAU;
 const ORIGIN: Vec3 = Vec3::new(0.0591, 0.48665, -0.1039);
 const LIFT: f32 = 0.04755;
 
+pub(super) fn deck_height(y: f32) -> f32 {
+    let (s, c) = super::RAKE.sin_cos();
+    ORIGIN.z + ((y - ORIGIN.y) * s - LIFT) / c
+}
+
 pub(super) fn build(p: &mut Parts) -> [P38MeshPrim; 4] {
-    let rotation = Quat::from_rotation_x(10.8_f32.to_radians());
+    let rotation = Quat::from_rotation_x(super::RAKE);
     let u = rotation * Y;
     let n = rotation * Z;
     let plate = base(p, u, n, rotation);

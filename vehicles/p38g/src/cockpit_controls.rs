@@ -25,7 +25,6 @@ mod map_light;
 pub(crate) mod right_side;
 
 pub use column::p38g_uv_flood_lamp_m;
-pub(crate) use floor::pedestal::legends as pedestal_legends;
 
 // Early K-1 and A-1 units share the same square pattern on the
 // two completed panels in Hangar Thirteen’s oxygen gauge comparison.

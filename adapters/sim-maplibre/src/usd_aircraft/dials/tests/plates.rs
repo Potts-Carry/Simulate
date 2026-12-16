@@ -187,3 +187,21 @@ fn the_primer_print_wraps_the_convex_grip_and_marks_the_fixed_ring() {
         ],
     );
 }
+
+#[test]
+fn the_rudder_plate_holds_its_heading_and_index_above_the_slot() {
+    let asset = p38();
+    ink(
+        &asset,
+        "/rudder_trim/print",
+        Vec3::X,
+        Vec3::new(0., 0.9822872, 0.1873813),
+        145,
+        &[
+            [0., -0.73, 0.21, 0.061],
+            [-0.205, -0.543, 0.11, 0.05],
+            [0.223, -0.543, 0.13, 0.05],
+            [0., -0.535, 0.019, 0.051],
+        ],
+    );
+}

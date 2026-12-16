@@ -415,8 +415,37 @@ fn the_crank_primer_and_oxygen_panel_share_one_pedestal_in_both_exposures() {
     wings(tip(-1.), [[248.3, 564.1], [395., 667.1]], 1.7);
     let crank = midpoint(&parts, "/RudderTab/Handle", |_| true);
     wings(crank, [[265., 608.5], [339.9, 697.2]], 1.4);
-    let label = midpoint(&parts, "/Placards/RudderLabel", |_| true);
-    wings(label, [[208.5, 584.], [369., 657.5]], 2.4);
+}
+
+#[test]
+fn sloping_trim_stand_registers_on_both_wings() {
+    let parts = p38g_mesh_prims();
+    let markings = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/Pedestal/rudder_trim/print"))
+        .unwrap();
+    let v = markings.vertices.first().unwrap();
+    let [u, w] = v.uv.map(f64::from);
+    let up = DVec3::new(0., 0.98228725, 0.18738131);
+    let scale = 0.0605 * 64. / 31.;
+    let delta = DVec3::X * (0.5 - u) + up * (w - 0.5 + 0.708 * 31. / 64.);
+    let label = markings
+        .rest_to_aircraft
+        .transform_point3(DVec3::from(v.position.map(f64::from)) + delta * scale);
+    wings(label, [[208.5, 584.], [369., 657.5]], 1.85);
+    for (centre, marks) in [
+        ([-21., 367., -173.], [[235., 648.25], [319.65, 716.65]]),
+        ([-38., 400., -169.], [[215.2, 636.1], [321.28, 695.4]]),
+        ([-54., 425., -164.], [[199.4, 627.4], [321.15, 678.8]]),
+        ([-49., 494., -150.], [[182.3, 593.], [345.7, 646.7]]),
+        ([-23., 517., -146.], [[190.3, 576.55], [367.5, 643.3]]),
+        ([-2., 462., -152.], [[215.95, 595.6], [362., 671.9]]),
+    ] {
+        let stud = midpoint(&parts, "/Pedestal/Hardware", |v| {
+            v.distance(DVec3::from(centre) * 0.001) < 0.00645
+        });
+        wings(stud, marks, 1.45);
+    }
 }
 
 #[test]

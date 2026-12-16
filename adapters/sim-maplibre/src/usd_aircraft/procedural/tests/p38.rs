@@ -227,3 +227,53 @@ fn fowler_rollers_follow_the_hinge_without_pitching_with_the_flap() {
         }
     }
 }
+
+#[test]
+fn the_rudder_crank_and_geared_scale_track_both_tabs() {
+    let asset = UsdAircraftAsset::p38g_shared().unwrap();
+    for t in [-1., -0.5, 0., 0.5, 1.] {
+        let art = AirframeArticulation {
+            cockpit: sim_core::CockpitControls {
+                trim_norm: [0., 0., t],
+                ..Default::default()
+            },
+            trim_tab_rad: [0., 0., t * 0.28],
+            ..Default::default()
+        };
+        for side in ["Left", "Right"] {
+            let (tab, world) = pose(
+                &asset,
+                &art,
+                &format!("/P38g/Empennage/Rudder{side}TrimTab"),
+            );
+            let hub = tab.control_joints.first().unwrap().origin;
+            let aft = hub - DVec3::Y * 0.08;
+            let dx = (world.transform_point3(aft) - tab.rest_to_aircraft.transform_point3(aft)).x;
+            assert!(
+                (dx - 0.08 * (t * 0.28).sin()).abs() < 1e-5,
+                "{side} {t} {dx}"
+            );
+        }
+        let draws = asset.evaluate_draws(&art, SlotCameraRole::CockpitInterior);
+        let up = |name: &str| {
+            draws
+                .iter()
+                .find_map(|d| {
+                    let part = asset.parts().get(d.part_index)?;
+                    part.prim_path
+                        .ends_with(name)
+                        .then(|| d.part_to_aircraft.transform_vector3(DVec3::Y))
+                })
+                .unwrap()
+        };
+        let dial = up("/RudderTab/Divisions");
+        let hand = up("/RudderTab/Handle");
+        assert!(hand.abs_diff_eq(up("/RudderTab/Pointer"), 1e-8));
+        assert!(dial.abs_diff_eq(up("/RudderTab/Dial"), 1e-8));
+        assert!(up("/rudder_trim/print").abs_diff_eq(DVec3::Y, 1e-8));
+        assert!((dial.x + 0.98228725 * (t * 0.72).sin()).abs() < 1e-6);
+        let spindle = DVec3::new(-0.221, -0.124, 1.).normalize();
+        let expected = glam::DQuat::from_axis_angle(spindle, t * 2.36) * DVec3::Y;
+        assert!(hand.abs_diff_eq(expected, 1e-6));
+    }
+}

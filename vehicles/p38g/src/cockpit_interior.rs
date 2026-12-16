@@ -97,6 +97,7 @@ fn tub_stations(contract: &CockpitInteriorContract) -> Vec<f32> {
                 .map(crate::gondola::section_y),
         )
         .chain(contract.floor_step_y_m)
+        .chain((0..=12).map(|i| 0.244 + i as f32 * 0.020))
         .collect();
     ys.sort_by(|a, b| b.total_cmp(a));
     ys.dedup_by(|a, b| (*a - *b).abs() < 0.0001);
