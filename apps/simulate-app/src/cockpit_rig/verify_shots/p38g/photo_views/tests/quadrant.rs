@@ -219,3 +219,44 @@ fn the_reading_lamp_lead_runs_from_the_ferrule_to_the_sill() {
         );
     }
 }
+
+#[test]
+fn the_ball_neck_and_flat_of_the_gear_lever_cross_both_sight_lines() {
+    let mut state = AirframeArticulation::default();
+    wing_controls(&mut state, true);
+    let [_, (_, size, wing)] = wing_cameras();
+    let rear = super::super::camera::LEFT_REAR;
+    let gear = Assembly::collect(&state, "GearLever");
+    let cap = points(&state, "/GearLever/Knob");
+    let ball = cap
+        .iter()
+        .copied()
+        .reduce(glam::DVec3::min)
+        .unwrap()
+        .midpoint(cap.into_iter().reduce(glam::DVec3::max).unwrap());
+    for (camera, size, centre, on, off) in [
+        (
+            &wing,
+            size,
+            [111., 611.],
+            [[138., 557.], [129., 575.], [124., 585.], [117., 599.]],
+            [[130., 560.], [126., 570.], [136., 575.], [112., 599.]],
+        ),
+        (
+            &rear,
+            [380, 198],
+            [279.2, 112.2],
+            [[290., 110.], [300., 108.], [309., 106.], [325., 104.]],
+            [[290., 105.], [300., 112.], [309., 102.], [325., 108.]],
+        ),
+    ] {
+        let px = project(camera, size, ball);
+        assert!(px.distance(DVec2::from(centre)) < 1.55, "ball at {px}");
+        for coord in on {
+            assert_eq!(gear.first(camera, size, coord), Some(""), "{coord:?}");
+        }
+        for coord in off {
+            assert_eq!(gear.first(camera, size, coord), None, "{coord:?}");
+        }
+    }
+}

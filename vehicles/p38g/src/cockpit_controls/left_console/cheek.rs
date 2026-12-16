@@ -42,15 +42,17 @@ pub(super) fn cheeks(h: &mut Housing) {
         let a = rear(x, BASE + 0.008);
         let b = rear(x, AFT.z);
         h.plated.tube(a, b, 0.0019, 0.0019, 12);
+        let half = if hand < 0. { 0.008 } else { 0.0097 };
         h.enamel.casting(
-            (a + b) * 0.5 + X * (0.010 * hand) + forward * 0.002,
-            X * 0.0097,
+            (a + b) * 0.5 + X * ((half + 0.0003) * hand) + forward * 0.002,
+            X * half,
             back * (a.distance(b) * 0.5),
             forward * 0.0018,
             0.004,
         );
     }
     rear_panels(h);
+    gear_slot(h);
     side_rows(h);
     shelves(h);
 }
@@ -122,5 +124,60 @@ fn shelves(h: &mut Housing) {
                 0.004,
             );
         }
+    }
+}
+
+// The exposed return ends just below the paired screw straps. Both
+// edges of the blade pass through the same opening at every setting.
+fn gear_slot(h: &mut Housing) {
+    let up = (Z + Y * SLOPE).normalize();
+    let back = X.cross(up);
+    let at = |x, z| rear(x, z) + back * 0.00035;
+    let plate = |x, z, w, r| (at(x, z) - back * 0.00165, X * w, up * r, back * 0.00165);
+    for args in [
+        plate(-0.352, 0.0609, 0.01325, 0.0458),
+        plate(-0.34525, -0.04685, 0.020, 0.0618),
+    ] {
+        let (p, u, v, n) = args;
+        h.enamel.casting(p, u, v, n, 0.0016);
+    }
+    let c = at(-0.3535, 0.054);
+    h.rubber.casting(
+        c + back * 0.00135,
+        up * 0.038,
+        X * 0.0091,
+        back * 0.00135,
+        0.0028,
+    );
+    h.plated.casting(
+        c + back * 0.0032,
+        up * 0.026,
+        X * 0.002,
+        back * 0.0005,
+        0.0016,
+    );
+    for sign in [-1., 1.] {
+        h.plated.screw(
+            c + back * 0.0027 + up * (0.0315 * sign),
+            back,
+            0.0035,
+            1.04 + sign,
+        );
+    }
+    let b = at(-0.34525, -0.059);
+    h.shell.casting(
+        b + back * 0.001,
+        up * 0.032,
+        X * 0.0195,
+        back * 0.001,
+        0.0028,
+    );
+    for sign in [-1., 1.] {
+        h.plated.screw(
+            b + back * 0.002 + X * (sign * 0.013) - up * 0.022,
+            back,
+            0.00335,
+            0.37 + sign,
+        );
     }
 }

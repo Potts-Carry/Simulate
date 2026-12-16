@@ -6,6 +6,7 @@
 
 mod adjust;
 mod cheek;
+mod gear;
 pub(crate) mod legends;
 mod oxygen;
 mod plate;
@@ -28,7 +29,6 @@ const SELECTORS: Vec3 = Vec3::new(-0.347, 0.536, 0.192);
 const TAB_PLATE: Vec3 = Vec3::new(-0.3051, 0.5343, 0.1482);
 const ALONG: Vec3 = Vec3::new(0., 0.9972, -0.07479);
 const VERTICAL: Vec3 = Vec3::new(0., 0.07479, 0.9972);
-const GEAR: Vec3 = Vec3::new(-0.348, 0.392, 0.035);
 const X: Vec3 = Vec3::X;
 const Y: Vec3 = Vec3::Y;
 const Z: Vec3 = Vec3::Z;
@@ -81,49 +81,12 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     let mut body = Housing::new();
     plate::console(&mut body);
     sector::sectors(&mut body);
+    gear::bearings(&mut body);
     let mut prims = body.prims();
     prims.extend(oxygen::indicator());
     prims.extend(stand::prims());
     prims.extend(sector::levers());
     prims.extend(tab::wheel());
-    prims.extend(gear_lever());
+    prims.extend(gear::parts());
     prims
-}
-
-// The handle leaves a slot in the aft face, below the governors.
-fn gear_lever() -> Vec<P38MeshPrim> {
-    let joint = [turn("gear_lever", GEAR, X, 1.18, 1.)];
-    let tip = GEAR + Vec3::new(0., -0.109, -0.085);
-    let radial = (tip - GEAR).normalize();
-    let mut lever = MeshBuilder::new();
-    lever.casting(
-        GEAR.lerp(tip, 0.5),
-        radial * 0.083,
-        X.cross(radial) * 0.007,
-        X * 0.0025,
-        0.004,
-    );
-    lever.tube(GEAR - X * 0.006, GEAR + X * 0.006, 0.014, 0.014, 24);
-    lever.screw(GEAR + X * 0.006, X, 0.005, 1.15);
-    lever.revolve(
-        tip,
-        -radial,
-        &[
-            [0.005, 0.003],
-            [0.005, 0.005],
-            [0.011, 0.009],
-            [0.016, 0.009],
-            [0.018, 0.006],
-            [0.018, 0.003],
-            [0.005, 0.003],
-        ],
-        20,
-    );
-    let mut knob = MeshBuilder::new();
-    knob.ellipsoid(tip, Vec3::splat(0.013), 24, 14);
-    let path = "/P38g/CockpitInterior/GearLever";
-    vec![
-        control(path, CADMIUM, lever, &joint),
-        control(&format!("{path}/Knob"), GRIP_BLACK, knob, &joint),
-    ]
 }
