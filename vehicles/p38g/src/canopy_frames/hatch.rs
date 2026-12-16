@@ -8,6 +8,8 @@ use crate::mesh::{MeshBuilder, P38MeshPrim, mat};
 use crate::stations::CANOPY_FRAME;
 use glam::Vec3;
 
+pub(super) const PIN_OFFSET: f32 = 0.057;
+
 fn strip_at(y: f32, side: f32, t: f32, rise: f32) -> (Vec3, Vec3) {
     let (p, _, n) = bow_section(y, side * (HATCH_RAIL_A + t));
     (p - n * rise, n)

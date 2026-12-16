@@ -268,3 +268,49 @@ fn the_fixed_aft_cover_bears_on_bedding_across_the_whole_arch() {
         }
     }
 }
+
+// Probe the feet separately. An inspection of the whole assembly
+// can miss an unsupported outer ear or a leaf buried in the pane.
+#[test]
+fn each_hinge_bridges_from_the_fixed_strap_to_the_reinforced_hatch() {
+    let parts = prims();
+    let surface = |name| Surface::from(&parts, name);
+    let feet = surface("AftBow/Heads");
+    let fixed = surface("Frames");
+    let rear = surface("Glazing/Rear");
+    let leaf = surface("HatchFrames/Retainer");
+    let channel = surface("HatchFrames");
+    let hatch = surface("Glazing/Hatch");
+    let pivot = crate::canopy::hatch_hinge();
+    for side in [-1., 1.] {
+        for x in [0.038, 0.044, 0.070, 0.076] {
+            let at = pivot + Vec3::new(x * side, -0.0041, -0.012 - 2. * x * x);
+            let (seat, _) = feet.span(at, Vec3::Z);
+            let (base, face) = fixed.span(at, Vec3::Z);
+            let (_, glass) = rear.span(at, Vec3::Z);
+            assert!(
+                glass < base && base < seat && seat < face,
+                "{at} {glass} {base} {seat} {face}"
+            );
+        }
+        for x in [0.012, 0.036, 0.063, 0.091] {
+            let at = pivot + Vec3::new(x * side, 0.032, -0.030 - 2. * x * x);
+            let (inside, seat) = leaf.span(at, Vec3::Z);
+            let (flange, _) = channel.span(at, Vec3::Z);
+            assert!(
+                inside < flange && (0.0..0.0006).contains(&(seat - flange)),
+                "{at} {inside} {flange} {seat}"
+            );
+        }
+        for x in [0.013, 0.045, 0.057, 0.066, 0.077, 0.103] {
+            let at = pivot + Vec3::new(x * side, 0.081, 0.010 - 2. * x * x);
+            let (inside, outside) = leaf.span(at, Vec3::Z);
+            let (_, glass) = hatch.span(at, Vec3::Z);
+            assert!(
+                (0.0022..0.0031).contains(&(outside - glass))
+                    && (0.0023..0.0034).contains(&(glass - inside)),
+                "{at} {glass} {inside} {outside}"
+            );
+        }
+    }
+}

@@ -3,6 +3,8 @@
 //! the back arc measure about 70 mm each. The plate under the rail,
 //! screw pattern and port side are inferred from the reverse views.
 
+mod hinge;
+
 use super::{HATCH_RAIL_A, MeshBuilder, Vec3, bow_section, span};
 use crate::canopy::HATCH_STEPS;
 use crate::gondola::canopy_point;
@@ -158,8 +160,6 @@ fn heads(screws: &mut MeshBuilder, path: &[Section]) {
         (122., -15., 7.38),
         (165., 1., 2.36),
         (216., 1., 2.36),
-        (267., 1., 2.36),
-        (349., 1., 2.36),
     ] {
         if let Some(k) = section(path, s) {
             let n = k
@@ -180,7 +180,8 @@ pub(super) fn build(skin: &mut MeshBuilder, screws: &mut MeshBuilder, hinge: Vec
         .map(strap)
         .collect::<Vec<_>>();
     skin.folded_channel(&rows);
-    for side in [&left, &right] {
+    for (side, sign) in [(&left, -1.), (&right, 1.)] {
+        hinge::build(skin, screws, side, sign);
         gusset(skin, side);
         lip(skin, side);
         heads(screws, side);

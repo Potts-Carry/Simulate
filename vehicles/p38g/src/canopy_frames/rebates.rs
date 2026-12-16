@@ -9,7 +9,7 @@ use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, fixed};
 use crate::stations::CANOPY_FRAME_INTERIOR;
 use glam::Vec3;
 
-pub(super) fn mount(hatch: &mut MeshBuilder, hinge: Vec3, front: f32, aft: f32) -> P38MeshPrim {
+pub(super) fn mount(front: f32, aft: f32) -> P38MeshPrim {
     let mut frame = MeshBuilder::new();
     for (y, sign, depth) in [(front, -1., HATCH_REBATES.0), (aft, 1., HATCH_REBATES.1)] {
         rebate(&mut frame, y, sign, depth);
@@ -19,9 +19,6 @@ pub(super) fn mount(hatch: &mut MeshBuilder, hinge: Vec3, front: f32, aft: f32) 
                 guide_end(&mut frame, y, side);
             }
         }
-    }
-    for side in [-1., 1.] {
-        hinge_leaf(&mut frame, hatch, hinge, side);
     }
     fixed(
         "/P38g/Canopy/Receivers",
@@ -182,48 +179,4 @@ fn guide_end(frame: &mut MeshBuilder, y: f32, side: f32) {
         })
         .collect::<Vec<_>>();
     frame.folded_channel(&rows);
-}
-
-fn hinge_leaf(frame: &mut MeshBuilder, hatch: &mut MeshBuilder, hinge: Vec3, side: f32) {
-    let pin = Vec3::X * (side * 0.057);
-    let c = hinge + pin;
-    let x = Vec3::X;
-    let y = Vec3::Y;
-    let z = Vec3::Z;
-    for sign in [-1., 1.] {
-        let root = c + x * (sign * 0.016);
-        frame.tube(root - x * 0.005, root + x * 0.005, 0.008, 0.008, 28);
-        frame.casting(
-            root - z * 0.009 - y * 0.004,
-            x * 0.005,
-            y * 0.009,
-            z * 0.009,
-            0.002,
-        );
-        frame.screw(root + x * (sign * 0.005), sign * x, 0.0038, 0.);
-    }
-    hatch.tube(pin - x * 0.010, pin + x * 0.010, 0.008, 0.008, 28);
-    let reach = y * HATCH_REBATES.1 - z * 0.009;
-    hatch.casting(
-        pin + reach * 0.52,
-        x * 0.009,
-        reach * 0.54,
-        reach.cross(x).normalize() * 0.0025,
-        0.002,
-    );
-    hatch.casting(
-        pin + reach - z * 0.002,
-        x * 0.010,
-        y * 0.009,
-        z * 0.004,
-        0.003,
-    );
-    for t in [-1., 1.] {
-        hatch.screw(
-            pin + reach + z * 0.002 + y * (t * 0.005),
-            z,
-            0.0025,
-            side * t,
-        );
-    }
 }

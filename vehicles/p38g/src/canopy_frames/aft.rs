@@ -202,6 +202,9 @@ pub(super) fn fittings() -> [P38MeshPrim; 2] {
     let mut seal = MeshBuilder::new();
     halves(&mut seal, &path, Section::weatherstrip);
     let mut heads = MeshBuilder::new();
+    for side in [-1., 1.] {
+        bearings(&mut heads, &path, side);
+    }
     for i in 0..7 {
         stud(&mut heads, &path, (1.56 + 2. * i as f32) * INCH_M, false);
     }
@@ -223,4 +226,60 @@ pub(super) fn fittings() -> [P38MeshPrim; 2] {
             heads,
         ),
     ]
+}
+
+// The hinge ears stand on a tapered cover. Refer the underside
+// of each foot to the actual chord on the cover, not to pin height.
+fn socket(path: &[Section], x: f32, d: f32) -> Option<Vec3> {
+    let [l, r] = path
+        .array_windows::<2>()
+        .find(|[l, r]| l.at(d, 2.76).x >= x && r.at(d, 2.76).x <= x)?;
+    let (p, q) = (l.at(d, 2.76), r.at(d, 2.76));
+    Some(p.lerp(q, (p.x - x) / (p.x - q.x)))
+}
+
+fn pedestal(path: &[Section], centre: Vec3, offset: f32) -> Option<Vec<Vec3>> {
+    let x = centre.x.abs() + offset * 0.001;
+    let side = Vec3::new(centre.x.signum(), 1., 1.);
+    let pin = centre + Vec3::X * (x * side.x - centre.x);
+    let end = 0.47 * (offset.abs() - 4.).max(0.);
+    let bottom = |d, h| Some(socket(path, x, d)? * side + Vec3::Z * (h * 0.001));
+    let top = |d, h| pin + Vec3::new(0., d, h) * 0.001;
+    Some(vec![
+        bottom(-10., 0.73)?,
+        bottom(-9.5, -0.34)?,
+        bottom(9.5, -0.34)?,
+        bottom(10., 0.73)?,
+        bottom(9.4, 2.52 - end)?,
+        bottom(6., 3.63 - end)?,
+        top(4.4 - end, -6.8),
+        top(3.7 - end, -3.8),
+        top(-3.7 + end, -3.8),
+        top(-4.4 + end, -6.8),
+        bottom(-6., 3.63 - end)?,
+        bottom(-9.4, 2.52 - end)?,
+    ])
+}
+
+fn bearings(mesh: &mut MeshBuilder, path: &[Section], side: f32) {
+    let axis = Vec3::X * side;
+    let centre = crate::canopy::hatch_hinge() + axis * super::hatch::PIN_OFFSET;
+    for s in [-1., 1.] {
+        let pin = centre + axis * (0.016 * s);
+        let rows = [-5., -4., 0., 4., 5.]
+            .into_iter()
+            .filter_map(|x| pedestal(path, pin, x))
+            .collect::<Vec<_>>();
+        mesh.folded_channel(&rows);
+        let end = pin + axis * s * 0.005;
+        mesh.tube(pin - axis * s * 0.005, end, 0.008, 0.008, 28);
+        mesh.tube(
+            end - axis * s * 0.00035,
+            end + axis * s * 0.0013,
+            0.0064,
+            0.00595,
+            24,
+        );
+        mesh.screw(end + axis * s * 0.00126, axis * s, 0.00442, s * 0.31);
+    }
 }

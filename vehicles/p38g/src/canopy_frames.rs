@@ -81,11 +81,22 @@ fn channel(mesh: &mut MeshBuilder, spine: &[(Vec3, Vec3)], width: f32, depth: f3
     }
 }
 
-fn bow(mesh: &mut MeshBuilder, y: f32, origin: Vec3, moving: bool) {
-    let (span, steps, width, depth) = if moving {
-        (HATCH_RAIL_A, crate::canopy::HATCH_STEPS, 0.009, 0.020)
-    } else {
-        (FRAC_PI_2, crate::canopy::FULL_BOW_STEPS, 0.015, 0.033)
+fn bow(mesh: &mut MeshBuilder, y: f32, hatch: Option<(Vec3, f32)>) {
+    let (span, steps, width, origin, depth) = match hatch {
+        Some((pivot, depth)) => (
+            HATCH_RAIL_A,
+            crate::canopy::HATCH_STEPS,
+            0.009,
+            pivot,
+            depth,
+        ),
+        None => (
+            FRAC_PI_2,
+            crate::canopy::FULL_BOW_STEPS,
+            0.015,
+            Vec3::ZERO,
+            0.033,
+        ),
     };
     let spine: Vec<_> = (0..=steps)
         .map(|i| {
@@ -93,10 +104,7 @@ fn bow(mesh: &mut MeshBuilder, y: f32, origin: Vec3, moving: bool) {
             (p - origin, n)
         })
         .collect();
-    // A shallow front channel clears the handle pins as the lower
-    // corners move forward. The outer return carries the pane.
-    let leading = moving && y > origin.y;
-    channel(mesh, &spine, width, if leading { 0.011 } else { depth });
+    channel(mesh, &spine, width, depth);
 }
 
 /// A frame member along the canopy at arc angle `a`, authored about `origin`.
@@ -143,7 +151,7 @@ pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
     // The spine stiffens the fixed glazing between the rear arcs.
     let mut frames = MeshBuilder::new();
     let rim = forward::fit(&mut frames, windscreen_top);
-    bow(&mut frames, hatch_aft, Vec3::ZERO, false);
+    bow(&mut frames, hatch_aft, None);
     rail(&mut frames, 0.0, (hatch_aft, tail), Vec3::ZERO);
     // The hatch's own frame, which rises with it: its side rails and an end member
     // inside each fixed bow, authored about the hatch pane's hinge.
@@ -156,11 +164,12 @@ pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
     for side in [-1.0_f32, 1.0] {
         rail(&mut hatch, side * HATCH_RAIL_A, ends, hinge);
     }
-    for y in [ends.0, ends.1] {
-        bow(&mut hatch, y, hinge, true);
-    }
+    // The front bow clears the handles as the lower corners move
+    // forward. The aft bow carries the inner flange of the hinges.
+    bow(&mut hatch, ends.0, Some((hinge, 0.011)));
+    bow(&mut hatch, ends.1, Some((hinge, 0.016)));
     arches::bridge(&mut hatch, hinge);
-    let receivers = rebates::mount(&mut hatch, hinge, windscreen_top, hatch_aft);
+    let receivers = rebates::mount(windscreen_top, hatch_aft);
     let hatch = carried(
         "/P38g/Canopy/HatchFrames",
         hinge,
