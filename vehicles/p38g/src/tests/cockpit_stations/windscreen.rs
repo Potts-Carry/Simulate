@@ -221,3 +221,50 @@ fn all_five_panes_reflect_from_the_outside_through_their_end_rings() {
         }
     }
 }
+
+/// The rear glass and hood section have different slopes where the
+/// flange crosses the sill. Sample the actual facets under each lip.
+#[test]
+fn the_fixed_aft_cover_bears_on_bedding_across_the_whole_arch() {
+    let parts = prims();
+    let pane = Surface::from(&parts, "Glazing/Rear");
+    let seal = Surface::from(&parts, "AftBow/Weatherstrip");
+    let cap = Surface::from(&parts, "Frames");
+    let glass = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/Glazing/Rear"))
+        .unwrap();
+    let rows = glass
+        .vertices
+        .as_chunks::<{ crate::canopy::FULL_BOW_STEPS + 1 }>()
+        .0;
+    let [first, next, ..] = rows else {
+        panic!("rear glazing has no arc");
+    };
+    for (&[a, b], &[c, d]) in first.array_windows::<2>().zip(next.array_windows::<2>()) {
+        let [l, r, p, q] = [a, b, c, d].map(|v| Vec3::from(v.position));
+        let edge = l.midpoint(r);
+        let advance = p.midpoint(q) - edge;
+        let n = (r - l).cross(Vec3::Y).normalize();
+        for behind in [0.00215, 0.0087] {
+            let probe = edge - advance * (behind / advance.y);
+            let (_, face) = pane.span(probe, n);
+            let (lower, upper) = seal.span(probe, n);
+            let (inset, outside) = cap.span(probe, n);
+            assert!(
+                lower < face && face < inset && inset < upper && upper < outside,
+                "at {probe} {lower} {face} {inset} {upper} {outside}"
+            );
+            let height = if (0.099..0.284).contains(&edge.x.abs()) {
+                0.00467 // second plate between the hinge and the side rail
+            } else {
+                0.00276
+            };
+            assert!(
+                (outside - face - height).abs() < 0.00013,
+                "at {probe} height {}",
+                outside - face
+            );
+        }
+    }
+}

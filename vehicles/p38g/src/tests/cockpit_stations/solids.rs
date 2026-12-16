@@ -139,6 +139,9 @@ fn frame_and_fitting_solids_share_each_edge_in_opposite_directions() {
     }
     for part in [
         "InteriorFrames",
+        "Frames",
+        "AftBow/Heads",
+        "AftBow/Weatherstrip",
         "Retainers",
         "Retainers/Bedding",
         "Retainers/Heads",

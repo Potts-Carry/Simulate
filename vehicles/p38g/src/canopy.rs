@@ -3,16 +3,14 @@
 
 mod mirror;
 
-use std::f32::consts::PI;
-
 use glam::{DMat4, DVec3, Vec3};
 
 use crate::cockpit_reservation::{
     AUX_SIGHT_LINE_ABOVE_FRL_IN, AUX_SIGHT_PORT_IN, BEAD_SIGHT_FS_IN, RING_SIGHT_FS_IN,
 };
 use crate::drawing::{
-    FRL_Z_M, HATCH_AFT_FRAME_FS_IN, INCH_M, WINDSCREEN_BASE_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN,
-    frl_to_z, fs_to_y,
+    HATCH_AFT_FRAME_FS_IN, INCH_M, WINDSCREEN_BASE_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN, frl_to_z,
+    fs_to_y,
 };
 use crate::gondola::{
     GONDOLA_SECTIONS, REAR_RIM_END_FS_IN, canopy_point, canopy_sill_z, section_y,
@@ -80,7 +78,6 @@ fn inner_glazing() -> P38MeshPrim {
 
 pub(crate) fn canopy_prims() -> Vec<P38MeshPrim> {
     let mut prims = Vec::new();
-    const STEPS: usize = FULL_BOW_STEPS;
     prims.extend(glazing_prims());
 
     prims.push(inner_glazing());
@@ -88,24 +85,7 @@ pub(crate) fn canopy_prims() -> Vec<P38MeshPrim> {
     // Flush canopy framing straps over the bows
     let mut frames = MeshBuilder::new();
     crate::canopy_frames::strap(&mut frames, fs_to_y(WINDSCREEN_TOP_FRAME_FS_IN));
-    let bow_fs = HATCH_AFT_FRAME_FS_IN;
-    let mut strip = Vec::with_capacity(2);
-    for dy in [-0.015_f32, 0.015] {
-        strip.push(
-            (0..=STEPS)
-                .map(|i| {
-                    let y = fs_to_y(bow_fs) + dy;
-                    let p = canopy_point(y, -0.5 * PI + PI * i as f32 / STEPS as f32);
-                    let out = (p - Vec3::new(0.0, y, canopy_sill_z(y))).normalize_or(Vec3::Z);
-                    p + out * 0.0025
-                })
-                .collect(),
-        );
-    }
-    frames.loft_open(
-        &strip,
-        Inside::Point(Vec3::new(0.0, fs_to_y(bow_fs), FRL_Z_M + 0.6)),
-    );
+    crate::canopy_frames::aft::cover(&mut frames);
     prims.push(fixed(
         "/P38g/Canopy/Frames",
         P38PartRole::CabinExterior,

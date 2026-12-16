@@ -33,6 +33,7 @@ fn outlines(camera: &AirframeCamera, size: [u32; 2], arch: Arch) -> Result<Vec<E
             Some(
                 "Frames"
                     | "InteriorFrames"
+                    | "AftBow/Weatherstrip"
                     | "Receivers"
                     | "BowSeals"
                     | "ForwardBow/Reveal"
