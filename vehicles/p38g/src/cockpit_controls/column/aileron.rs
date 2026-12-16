@@ -74,6 +74,7 @@ fn surround(
             at,
             n,
             &[
+                [-0.012, 0.],
                 [-0.012, 0.006],
                 [-0.001, 0.006],
                 [0.0026, 0.0054],
@@ -120,9 +121,9 @@ fn graduations(
     }
     for side in [-1., 1.] {
         let arc: Vec<_> = (0..=18)
-            .map(|i| FACE + n * 0.00056 + radial(side * (0.18 + i as f32 * 0.055)) * 0.031)
+            .map(|i| FACE + n * 0.000695 + radial(side * (0.18 + i as f32 * 0.055)) * 0.031)
             .collect();
-        scale.conduit(&arc, 0.00031, 8);
+        scale.conduit(&arc, 0.000365, 6);
     }
 }
 
@@ -142,6 +143,7 @@ fn hand(lever: &mut MeshBuilder, pointer: &mut MeshBuilder, n: Vec3, u: Vec3, v:
         FACE,
         n,
         &[
+            [-0.002, 0.],
             [-0.002, 0.0052],
             [0.0008, 0.0052],
             [0.0008, 0.0104],

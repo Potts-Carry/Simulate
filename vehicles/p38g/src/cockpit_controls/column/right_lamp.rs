@@ -114,6 +114,7 @@ fn guard(bezel: &mut MeshBuilder, screen: &mut MeshBuilder, filter: &mut MeshBui
             [0.0006, 0.0182],
             [0., 0.0174],
             [-0.0017, 0.0174],
+            [-0.0017, 0.024],
         ],
         64,
     );
@@ -122,7 +123,7 @@ fn guard(bezel: &mut MeshBuilder, screen: &mut MeshBuilder, filter: &mut MeshBui
         let d = u * c + v * s;
         let p = FACE + n * 0.0006 + d * 0.0218;
         let r = if i % 4 == 0 { 0.00165 } else { 0.0009 };
-        screen.slab(p, d * r, n.cross(d) * 0.00028, n * 0.00007);
+        screen.slab(p, d * r, n.cross(d) * 0.00032, n * 0.00013);
     }
     filter.tube(FACE - n * 0.0104, FACE - n * 0.006, 0.0166, 0.0166, 40);
     for i in -8..=8 {
@@ -134,6 +135,6 @@ fn guard(bezel: &mut MeshBuilder, screen: &mut MeshBuilder, filter: &mut MeshBui
     for x in [-0.008, 0., 0.008] {
         let w = (0.0176_f32.powi(2) - x * x).sqrt();
         let p = FACE - n * 0.0041 + u * x;
-        screen.tube(p - v * w, p + v * w, 0.00044, 0.00044, 8);
+        screen.tube(p - v * w, p + v * w, 0.00054, 0.00054, 8);
     }
 }

@@ -437,3 +437,30 @@ fn the_inclined_upright_and_each_layer_of_the_gaiter_are_closed() {
         );
     }
 }
+
+#[test]
+fn the_arm_castings_trim_and_lamp_guards_have_inside_returns() {
+    let parts = prims();
+    for suffix in [
+        "ControlColumn/Arm",
+        "ControlColumn/Ferrules",
+        "ControlColumn/LampHousing",
+        "ControlColumn/LeftLamp/Barrel",
+        "ControlColumn/LeftLamp/Foot",
+        "ControlColumn/LeftLamp/Cap",
+        "ControlColumn/LeftLamp/Filter",
+        "ControlColumn/RightLamp/Barrel",
+        "ControlColumn/RightLamp/Hardware",
+        "ControlColumn/RightLamp/Rim",
+        "ControlColumn/RightLamp/Screen",
+        "ControlColumn/RightLamp/Filter",
+        "AileronTab",
+        "AileronTab/Pointer",
+        "AileronTab/Bezel",
+        "AileronTab/Studs",
+        "AileronTab/Track",
+        "AileronTab/Scale",
+    ] {
+        check(&parts, &format!("/P38g/CockpitInterior/{suffix}"));
+    }
+}

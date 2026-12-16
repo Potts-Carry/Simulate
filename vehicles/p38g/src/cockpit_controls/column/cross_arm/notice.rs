@@ -88,16 +88,20 @@ pub(crate) fn column_notice() -> P38Placard {
 }
 
 pub(super) fn backing(case: &Pressing, black: &mut MeshBuilder) {
-    let depth = [-0.073, -0.032];
-    let strip = depth.map(|d| {
-        (0..=48)
-            .map(|i| {
-                let t = -1.48 + i as f32 * 1.52 / 48.;
-                offset(case, d) + radial(case, t) * (RADIUS + 0.00019)
-            })
-            .collect()
-    });
-    black.loft_open(&strip, Inside::Point(case.origin));
+    let rows = (0..=48)
+        .map(|i| {
+            let t = -1.48 + i as f32 * 1.52 / 48.;
+            let n = radial(case, t);
+            let at = |d, r| offset(case, d) + n * (RADIUS + r);
+            vec![
+                at(-0.073, -0.00015),
+                at(-0.032, -0.00015),
+                at(-0.032, 0.00019),
+                at(-0.073, 0.00019),
+            ]
+        })
+        .collect::<Vec<_>>();
+    black.folded_channel(&rows);
 }
 
 pub(crate) fn traces() -> MeshBuilder {

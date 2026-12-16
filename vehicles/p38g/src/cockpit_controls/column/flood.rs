@@ -58,6 +58,7 @@ fn barrel(metal: &mut MeshBuilder, filter: &mut MeshBuilder) {
         C,
         u,
         &[
+            [-CAP, 0.],
             [-CAP, R - 0.003],
             [-CAP + 0.002, R],
             [-0.016, R],
@@ -73,11 +74,17 @@ fn barrel(metal: &mut MeshBuilder, filter: &mut MeshBuilder) {
     let curved = (0..=16)
         .map(|i| {
             let (s, c) = ((i as f32 - 8.) * 0.067).sin_cos();
-            let p = C + (n * c + v * s) * R;
-            vec![p - u * 0.0156, p + u * 0.0176]
+            let radial = n * c + v * s;
+            let at = |x, r| C + radial * r + u * x;
+            vec![
+                at(-0.0156, R - 0.00122),
+                at(-0.0156, R),
+                at(0.0176, R),
+                at(0.0176, R - 0.00122),
+            ]
         })
         .collect::<Vec<_>>();
-    filter.loft_open(&curved, crate::mesh::Inside::Point(C));
+    filter.folded_channel(&curved);
     for k in -3..=3 {
         let a = C + u * (k as f32 * 0.0047 + 0.001);
         let centres = (0..=12)
@@ -114,6 +121,9 @@ fn socket(body: &mut MeshBuilder, metal: &mut MeshBuilder) {
             [0.006, 0.023],
             [0.007, 0.022],
             [0.007, 0.020],
+            [0.00625, 0.01942],
+            [0.0015, 0.01942],
+            [0.0015, 0.],
         ],
         48,
     );
@@ -130,6 +140,8 @@ fn socket(body: &mut MeshBuilder, metal: &mut MeshBuilder) {
             [-0.017, 0.008],
             [-0.0165, 0.010],
             [-0.0155, 0.010],
+            [-0.0155, 0.004],
+            [-0.017, 0.004],
         ],
         32,
     );
@@ -150,6 +162,10 @@ fn mount(body: &mut MeshBuilder, metal: &mut MeshBuilder) {
             [0.009, 0.021],
             [0.010, 0.017],
             [0.010, 0.011],
+            [0.006, 0.0109],
+            [0.0059, 0.01885],
+            [-0.003, 0.01885],
+            [-0.003, 0.019],
         ],
         48,
     );
