@@ -260,3 +260,98 @@ fn the_ball_neck_and_flat_of_the_gear_lever_cross_both_sight_lines() {
         }
     }
 }
+
+// The low frontal angle separates the plunger and retaining ring. From
+// the right wing the two rings are almost circular.
+#[test]
+fn mixture_ferrules_register_at_both_ends_of_the_slots() {
+    let mut state = AirframeArticulation::default();
+    let [_, (_, size, wing)] = wing_cameras();
+    for (side, right, front) in [
+        (
+            "left",
+            [
+                [196.9, 354.5],
+                [197.7, 351.],
+                [200.5, 349.3],
+                [204.2, 348.3],
+                [207.6, 349.8],
+                [209., 352.7],
+                [208.9, 355.4],
+                [206., 358.2],
+                [202., 359.],
+                [198.8, 357.7],
+            ],
+            [
+                [168.5, 319.7],
+                [171.5, 318.3],
+                [176., 318.2],
+                [178.6, 319.4],
+                [179., 321.1],
+                [177.4, 322.5],
+                [174., 323.1],
+                [171.1, 322.8],
+                [169.2, 322.1],
+            ],
+        ),
+        (
+            "right",
+            [
+                [214.7, 357.9],
+                [216., 355.1],
+                [219.5, 353.3],
+                [223., 353.3],
+                [226.6, 355.6],
+                [227.55, 358.9],
+                [226.8, 361.7],
+                [224.3, 364.],
+                [221.6, 365.2],
+                [217.5, 363.5],
+            ],
+            [
+                [191., 338.5],
+                [192.7, 337.8],
+                [199., 337.8],
+                [201.9, 339.4],
+                [201.7, 341.5],
+                [199.5, 342.8],
+                [196.7, 342.5],
+                [193.1, 341.4],
+                [191.6, 340.],
+            ],
+        ),
+    ] {
+        let path = format!("/mixture_{side}");
+        wing_controls(&mut state, true);
+        check_ferrule(&state, &path, &wing, size, &right);
+        front_controls(&mut state);
+        check_ferrule(&state, &path, &Z4986_CAMERA, [788, 619], &front);
+    }
+}
+
+fn check_ferrule(
+    state: &AirframeArticulation,
+    path: &str,
+    camera: &super::AirframeCamera,
+    pixels: [u32; 2],
+    trace: &[[f64; 2]],
+) {
+    let hub = super::fittings::limits(state, &format!("{path}/Knob"));
+    let cloud = points(state, &format!("{path}/Wear"));
+    let rim = cloud
+        .into_iter()
+        .filter(|p| (0.009..0.014).contains(&p.distance(hub)))
+        .map(|p| project(camera, pixels, p))
+        .collect::<Vec<_>>();
+    let mut sum = 0.;
+    for &xy in trace {
+        let d = rim
+            .iter()
+            .map(|&p| p.distance(DVec2::from(xy)))
+            .fold(f64::INFINITY, f64::min);
+        assert!(d < 3.35, "{path} {xy:?} missed by {d}");
+        sum += d * d;
+    }
+    let rms = (sum / trace.len() as f64).sqrt();
+    assert!(rms < 1.9, "{path} ring in {pixels:?} missed by {rms}");
+}

@@ -169,7 +169,7 @@ fn the_mouth_branch_and_ferrule_fit_the_exposed_duct_in_z4986() {
     front(landmark(|p| p.z > 0.384 && p.z < 0.420), [639., 254.], 1.8);
 }
 
-fn limits(state: &sim_core::AirframeArticulation, suffix: &str) -> DVec3 {
+pub(super) fn limits(state: &sim_core::AirframeArticulation, suffix: &str) -> DVec3 {
     let mesh = points(state, suffix);
     let (low, high) = mesh.into_iter().fold(
         (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY)),
