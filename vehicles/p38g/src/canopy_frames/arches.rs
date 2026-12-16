@@ -13,7 +13,7 @@ use crate::stations::CANOPY_GLASS;
 use glam::Vec3;
 
 const CROSSBAR: f32 = 139.16;
-const BACKLIGHT: [f32; 2] = [166.25, 178.39];
+const BACKLIGHT: [f32; 2] = [166.25, 178.24];
 
 fn on_pane(y: f32, angle: f32) -> Vec3 {
     for sections in GONDOLA_SECTIONS.windows(2) {

@@ -41,7 +41,7 @@ fn the_three_crosspieces_follow_the_observed_glazing_stations() {
     for (name, fs, top, x, z) in [
         ("HatchFrames", 139.16, 41.25, 11.78, 32.5),
         ("RearGlazingRibs", 166.25, 35.87, 15.59, 16.35),
-        ("RearGlazingRibs", 178.39, 31.41, 13.18, 16.42),
+        ("RearGlazingRibs", 178.24, 31.47, 13.40, 16.38),
     ] {
         let pts = stations(&assembly, &format!("/Canopy/{name}"));
         // Centre, half shoulder, and both ends. A pair of parallel
