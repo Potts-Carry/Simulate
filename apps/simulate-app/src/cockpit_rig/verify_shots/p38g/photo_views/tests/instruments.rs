@@ -148,3 +148,18 @@ fn the_two_small_pointer_tips_register_independently_of_their_bezels() {
         assert!(actual.distance(DVec2::from(mark)) < 1.75, "{x} at {actual}");
     }
 }
+
+#[test]
+fn the_vacuum_valve_projects_from_its_four_fasteners() {
+    let parts = p38g_mesh_prims();
+    let part = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/Ferrules"))
+        .unwrap();
+    let face = centre(part, |p| p.x > 0.311 && p.z < -0.137 && p.y < -0.0244);
+    let base = centre(part, |p| p.x > 0.311 && p.z < -0.137 && p.y > -0.01);
+    for (p, xy) in [(face, [622.15, 316.95]), (base, [620.2, 311.55])] {
+        let cam = project(&Z4986_CAMERA, [788, 619], p);
+        assert!((cam - DVec2::from(xy)).length() < 1.1, "valve {p} at {cam}");
+    }
+}

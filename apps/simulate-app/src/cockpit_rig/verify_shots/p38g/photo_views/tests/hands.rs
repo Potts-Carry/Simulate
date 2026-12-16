@@ -35,7 +35,7 @@ fn observed_hands_reach_the_scan_marks_without_changing_the_live_pose() {
         ("aux_suction", 0, [605., 275.], None),
         ("turn_and_bank", 1, [526.7, 251.5], None),
         ("aux_hydraulic_pressure", 0, [531., 311.], None),
-        ("aux_hydraulic_system_pressure", 0, [569., 309.], None),
+        ("aux_hydraulic_system_pressure", 0, [569.9, 305.3], None),
     ] {
         for (cam, wh, pose, xy, clipped) in [
             (

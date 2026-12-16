@@ -150,7 +150,8 @@ fn socket(f: &mut Finish, c: Vec3, d: f32) {
 
 // T.O. 01-75FB-1, instrument panel illustration, item 1.
 fn selector(f: &mut Finish) {
-    let c = Vec3::new(0.3314, -BOARD_HALF_M, -0.171);
+    let [x, z] = super::SELECTOR_MM.map(|a| a as f32 * 0.001);
+    let c = Vec3::new(x, -BOARD_HALF_M, z);
     f.black.tube(c, c + N * 0.0016, 0.0293, 0.029, 64);
     f.paint.revolve(
         c,
@@ -164,52 +165,66 @@ fn selector(f: &mut Finish) {
         ],
         64,
     );
-    for s in [-1., 1.] {
+    for sign in [-1., 1.] {
         f.nickel
-            .screw(c + X * 0.015 * s + N * 0.00158, N, 0.00185, s * 0.85);
-        let line = |deg: f32| {
-            let (sn, cs) = deg.to_radians().sin_cos();
-            X * (sn * s) + Z * cs
-        };
-        for (a, b) in [(35, 64), (123, 152)] {
-            let path: Vec<_> = (a..=b)
-                .map(|deg| c + line(deg as f32) * 0.0235 + N * 0.00177)
-                .collect();
-            crate::cockpit_controls::sweep(&mut f.white, &path, 0.00072, N, 6);
-        }
-    }
-    for s in [-1., 1.] {
-        let tip = c + Z * 0.0181 * s + N * 0.00179;
-        f.white.polygon(
-            &[tip - X * 0.0025, tip + Z * s * 0.004, tip + X * 0.0025],
-            N,
+            .screw(c + X * 0.0156 * sign + N * 0.00161, N, 0.00189, sign * 0.85);
+        let index = c + Z * 0.01565 * sign + N * 0.00161;
+        f.nickel
+            .tube(index, index + N * 0.00148, 0.00263, 0.00255, 24);
+        f.white.tube(
+            index + N * 0.00148,
+            index + N * 0.00163,
+            0.00218,
+            0.0021,
+            24,
         );
+        let radial = |a: f32| (X * (sign * a.sin()) + Z * a.cos()) * 0.02345;
+        let line = (0..=20)
+            .map(|i| c + radial(2.135 + i as f32 * 0.022) + N * 0.00194)
+            .collect::<Vec<_>>();
+        crate::cockpit_controls::sweep(&mut f.white, &line, 0.00085, N, 8);
+        let tail = c + radial(2.152) + N * 0.00191;
+        let tip = c + radial(1.98) + N * 0.00191;
+        let side = N.cross(tip - tail).normalize() * 0.00185;
+        f.white.polygon(&[tail + side, tip, tail - side], N);
     }
+    handle(f, c);
+}
+
+fn handle(f: &mut Finish, c: Vec3) {
+    // Z-4986 constrains the projection of the flat end relative to the
+    // mount. The detached board shows the broader skirt behind the cap.
     f.paint
-        .tube(c + N * 0.0016, c + N * 0.004, 0.013, 0.012, 12);
-    f.nickel
-        .tube(c + N * 0.004, c + N * 0.0125, 0.006, 0.00565, 24);
-    let top = c + N * 0.0285;
+        .tube(c + N * 0.0016, c + N * 0.00368, 0.01276, 0.01218, 12);
     f.nickel.revolve(
         c,
         N,
         &[
-            [0.011, 0.006],
-            [0.0121, 0.00925],
-            [0.013, 0.0098],
-            [0.0265, 0.0098],
-            [0.0279, 0.00935],
-            [0.0287, 0.00825],
-            [0.0287, 0.0076],
-            [0.0284, 0.0074],
+            [0.0036, 0.0106],
+            [0.004, 0.0118],
+            [0.005, 0.01217],
+            [0.0066, 0.01217],
+            [0.0075, 0.0114],
+            [0.008, 0.00935],
+            [0.0082, 0.0086],
+            [0.0086, 0.0085],
+            [0.0094, 0.0101],
+            [0.0103, 0.0104],
+            [0.0166, 0.0104],
+            [0.0175, 0.0101],
+            [0.0184, 0.00938],
+            [0.01875, 0.00868],
+            [0.01875, 0.0076],
+            [0.01849, 0.00745],
         ],
-        48,
+        64,
     );
-    f.nickel.tube(top - N * 0.001, top, 0.0078, 0.00752, 48);
-    for i in 0..36 {
-        let (s, co) = (std::f32::consts::TAU * i as f32 / 36.).sin_cos();
-        let at = c + (X * s + Z * co) * 0.00976;
+    f.nickel
+        .tube(c + N * 0.01748, c + N * 0.01852, 0.00762, 0.00746, 56);
+    for i in 0..54 {
+        let (s, k) = (std::f32::consts::TAU * i as f32 / 54.).sin_cos();
+        let a = c + (X * s + Z * k) * 0.0104;
         f.nickel
-            .tube(at + N * 0.014, at + N * 0.0257, 0.00035, 0.00035, 6);
+            .tube(a + N * 0.0103, a + N * 0.01652, 0.00031, 0.00031, 7);
     }
 }

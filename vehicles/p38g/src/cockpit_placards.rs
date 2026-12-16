@@ -208,19 +208,37 @@ fn panel(plates: &mut Vec<P38Placard>) {
         [-294.5, -34.3, 0.44],
         [82., 25.],
     );
-    label(
-        "PanelSuction",
-        "SUCTION\nPUMP",
-        [331.4, -148.5, 2.2],
-        [22., 9.5],
-    );
-    label(
-        "PanelNormal",
-        "NORMAL\nOPERATION",
-        [331.4, -193.6, 2.2],
-        [21., 9.4],
-    );
+    vacuum_labels(plates);
 }
+
+// The surviving plate gives the upper and lower wording. The side
+// markings follow T.O. 01-75FB-1's vacuum selector labels.
+fn vacuum_labels(plates: &mut Vec<P38Placard>) {
+    let [x, z] = crate::instrument_panel::SELECTOR_MM;
+    for (name, text, heading, width) in [
+        ("PanelSuction", "SUCTION\nPUMP", 0., 19.),
+        ("PanelPumpL", "LEFT\nON", -0.782, 14.6),
+        ("PanelPumpR", "RIGHT\nON", 0.782, 14.6),
+        ("PanelNormal", "NORMAL\nOPERATION", 0., 21.),
+    ] {
+        let r = if name == "PanelNormal" {
+            -LABEL_RADIUS_MM
+        } else {
+            LABEL_RADIUS_MM
+        };
+        let (s, k) = f64::sin_cos(heading);
+        let mut label = panel_label(name, text, [x + r * s, z + r * k, 1.81], [width, 8.55]);
+        let ex = Vec3::X;
+        let ez = Vec3::from_array(label.up_m).normalize();
+        let (s, k) = (s as f32, k as f32);
+        label.right_m = ((ex * k - ez * s) * (width as f32 * 0.0005)).to_array();
+        label.up_m = ((ex * s + ez * k) * 0.004275).to_array();
+        plates.push(label);
+    }
+}
+
+const LABEL_RADIUS_MM: f64 = 23.2;
+
 /// One black surface per placard, `uv` spanning it for the lettering.
 pub(crate) fn prims() -> Vec<P38MeshPrim> {
     p38g_placards()
@@ -234,6 +252,17 @@ pub(crate) fn prims() -> Vec<P38MeshPrim> {
                 mesh.stencil(centre, right, up, PrintBend::Along(notice::PRINT_RADIUS));
             } else if placard.name == "SurfaceControlLock" {
                 mesh.stencil(centre, right, up, PrintBend::Across(banks::LOCK_RADIUS));
+            } else if matches!(
+                placard.name,
+                "PanelSuction" | "PanelNormal" | "PanelPumpL" | "PanelPumpR"
+            ) {
+                let r = LABEL_RADIUS_MM as f32
+                    * if placard.name == "PanelNormal" {
+                        -0.001
+                    } else {
+                        0.001
+                    };
+                mesh.stencil(centre, right, up, PrintBend::Arc(r));
             } else if let Some(radius) = legends::radius(placard.name) {
                 mesh.stencil(centre, right, up, PrintBend::Along(radius));
             } else {

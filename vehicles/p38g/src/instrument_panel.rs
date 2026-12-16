@@ -40,6 +40,9 @@ mod windows;
 const INSTRUMENT_PACK_JSON: &[u8] =
     include_bytes!("../../../instruments/usaaf-1943-fighter/instruments.json");
 
+/// Centre of the vacuum selector in the measured plate plane.
+pub(crate) const SELECTOR_MM: [f64; 2] = [331.4, -170.65];
+
 /// Half the board's thickness; the front face is at `-BOARD_HALF_M` (pilot side).
 const BOARD_HALF_M: f32 = 0.006;
 /// Bezel front, in front of the board face.

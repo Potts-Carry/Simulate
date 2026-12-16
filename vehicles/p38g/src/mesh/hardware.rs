@@ -188,20 +188,28 @@ impl MeshBuilder {
 pub(crate) enum PrintBend {
     Along(f32),
     Across(f32),
+    /// In the plane of a circular plate. Negative below the centre.
+    Arc(f32),
 }
 
 impl MeshBuilder {
-    /// Subdivide in the direction that follows the cylinder. Keep the first
+    /// Subdivide in the direction of curvature. Keep the first
     /// four corners in label order so the atlas sees the entire print area.
     pub(crate) fn stencil(&mut self, centre: Vec3, half: Vec3, up: Vec3, bend: PrintBend) {
         let n = half.cross(up).normalize();
         let (radius, curve) = match bend {
             PrintBend::Across(r) => (r, up.normalize()),
-            PrintBend::Along(r) => (r, half.normalize()),
+            PrintBend::Along(r) | PrintBend::Arc(r) => (r, half.normalize()),
         };
         let corner = |u: f32, v: f32, mesh: &mut Self| {
             let flat = half * (2. * u - 1.) + up * (1. - 2. * v);
             let offset = flat.dot(curve);
+            if matches!(bend, PrintBend::Arc(_)) {
+                let y = up.normalize();
+                let (s, c) = (offset / radius).sin_cos();
+                let p = centre - y * radius + (y * c + curve * s) * (radius + flat.dot(y));
+                return mesh.push_vertex(p, n, Vec2::new(u, v));
+            }
             let h = (radius * radius - offset * offset).max(0.).sqrt();
             let outward = (curve * offset + n * h).normalize();
             mesh.push_vertex(centre + flat + n * (h - radius), outward, Vec2::new(u, v))
@@ -212,7 +220,7 @@ impl MeshBuilder {
         let d = corner(0., 1., self);
         let (mut previous, last) = match bend {
             PrintBend::Across(_) => ([a, b], [d, c]),
-            PrintBend::Along(_) => ([a, d], [b, c]),
+            PrintBend::Along(_) | PrintBend::Arc(_) => ([a, d], [b, c]),
         };
         for j in 1..=24 {
             let [p, q] = previous;
@@ -222,7 +230,9 @@ impl MeshBuilder {
             } else {
                 match bend {
                     PrintBend::Across(_) => [corner(0., t, self), corner(1., t, self)],
-                    PrintBend::Along(_) => [corner(t, 0., self), corner(t, 1., self)],
+                    PrintBend::Along(_) | PrintBend::Arc(_) => {
+                        [corner(t, 0., self), corner(t, 1., self)]
+                    }
                 }
             };
             self.push_oriented([p, q, r], n);

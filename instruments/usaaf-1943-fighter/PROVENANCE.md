@@ -39,7 +39,7 @@ choice made where the sources are silent.
 | Coolant temperature L/R | 40-160 C | - | refitted fan scales, endpoints estimated |
 | Fuel quantity FRONT, REAR | L and R pointers, US gal | - | seen; numerals unreadable |
 | Suction | 0-10 inHg | F-4 class | seen |
-| Hydraulic pressure (two) | 0-2,000 psi | - | seen; dials refitted |
+| Hydraulic pressure (two) | 0–2,000 psi | - | Z-4986 shows 10 and 20 on both scales. The ×100 legend follows the right gauge on 43-2285. |
 
 ## Choices where the sources are silent
 

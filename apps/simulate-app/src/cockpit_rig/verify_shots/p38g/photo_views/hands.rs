@@ -19,8 +19,8 @@ const OBSERVED: &[(&str, &[f64])] = &[
     ("engine_coolant_right", &[-1.]),
     ("flight_rate_of_climb", &[-89.]),
     ("aux_suction", &[-79.]),
-    ("aux_hydraulic_pressure", &[-81.5]),
-    ("aux_hydraulic_system_pressure", &[-74.]),
+    ("aux_hydraulic_pressure", &[-84.5]),
+    ("aux_hydraulic_system_pressure", &[-60.2]),
     ("fuel_front", &[-171., 171.]),
 ];
 

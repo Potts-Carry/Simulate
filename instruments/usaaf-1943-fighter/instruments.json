@@ -1066,7 +1066,7 @@
     },
     {
       "id": "hydraulic_pressure",
-      "name": "Hydraulic pressure gage (panel label HYD PRESS), 0-2,000 psi",
+      "name": "Hand pump hydraulic pressure gage, 0-2,000 psi (dial x100)",
       "bezel": "TwoAndOneQuarterInch",
       "source": "system.hydraulic.pressure",
       "needle": {
@@ -1100,12 +1100,12 @@
           {
             "from": 0,
             "to": 2000,
-            "every": 100
+            "every": 200
           },
           {
             "from": 0,
             "to": 2000,
-            "every": 500,
+            "every": 1000,
             "major": true
           }
         ],
@@ -1116,38 +1116,46 @@
           },
           {
             "value": 1000,
-            "text": "1000"
+            "text": "10"
           },
           {
             "value": 2000,
-            "text": "2000"
+            "text": "20"
           }
         ],
         "legends": [
           {
             "at": [
               0,
-              0.415
+              -0.268
             ],
-            "text": "HYD.",
-            "size": 0.116
+            "text": "HYDRAULIC",
+            "size": 0.111
           },
           {
             "at": [
               0,
-              0.547
+              0.311
             ],
-            "text": "PRESS.",
+            "text": "PRESSURE",
             "size": 0.104
+          },
+          {
+            "at": [
+              0,
+              0.468
+            ],
+            "text": "X100",
+            "size": 0.086
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Baton",
-            "length": 0.85,
-            "width": 0.103,
-            "tail": 0.155
+            "length": 0.826,
+            "width": 0.115,
+            "tail": 0.077
           }
         ]
       },
@@ -1220,35 +1228,35 @@
           {
             "at": [
               0,
-              -0.274
+              -0.268
             ],
             "text": "HYDRAULIC",
-            "size": 0.116
+            "size": 0.111
           },
           {
             "at": [
               0,
-              0.283
+              0.311
             ],
             "text": "SYSTEM PRESSURE",
-            "size": 0.103
+            "size": 0.104
           },
           {
             "at": [
               0,
-              0.432
+              0.468
             ],
             "text": "X100",
-            "size": 0.078
+            "size": 0.086
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Baton",
-            "length": 0.85,
-            "width": 0.103,
-            "tail": 0.155
+            "length": 0.826,
+            "width": 0.115,
+            "tail": 0.077
           }
         ]
       },
