@@ -11,11 +11,18 @@ const X: Vec3 = Vec3::X;
 const Z: Vec3 = Vec3::Z;
 const OUT: Vec3 = Vec3::NEG_Y;
 
-pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 4] {
-    let mut edge = MeshBuilder::new();
+#[derive(Default)]
+struct Trim {
+    edge: MeshBuilder,
+    shadow: MeshBuilder,
+    paint: MeshBuilder,
+}
+
+pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 5] {
+    let mut trim = Trim::default();
     let mut screws = MeshBuilder::new();
     let mut slots = MeshBuilder::new();
-    let mut shadow = MeshBuilder::new();
+
     for o in openings {
         super::fittings::add_relief(&mut screws, &mut slots, o);
         if o.instrument != EMPTY_INSTRUMENT {
@@ -24,19 +31,9 @@ pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 4] {
         let c = o.at(BEZEL_PROUD_M - FACE_RECESS_M);
         let r = o.dial_radius();
         match o.slot.as_str() {
-            "dual_indicator_right" | "dual_indicator_lower" => {
-                let (offset, drop) = if o.slot == "dual_indicator_lower" {
-                    (0.091, 0.012)
-                } else {
-                    (0.248, 0.48)
-                };
-                for side in [-1., 1.] {
-                    let at = c + (side * offset * X - drop * Z) * r;
-                    socket(&mut shadow, &mut edge, at, r * 0.074);
-                }
-            }
-            "ammeter" => ammeter(&mut shadow, &mut edge, c, r),
-            "carburetor_air_temperature" => thermometer(&mut shadow, &mut edge, c, r),
+            "dual_indicator_lower" | "ammeter" => fixed_meter(&mut trim, c, r),
+            "dual_indicator_right" => twin(&mut trim, c, r),
+            "carburetor_air_temperature" => thermometer(&mut trim.shadow, &mut trim.edge, c, r),
             _ => {}
         }
     }
@@ -51,8 +48,21 @@ pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 4] {
         )
     };
     [
-        detail("CaseMarkings", mat([0.24, 0.215, 0.17], 0.61, 0.42), edge),
-        detail("ScaleMasks", mat([0.021, 0.021, 0.021], 0.12, 0.66), shadow),
+        detail(
+            "CaseMarkings",
+            mat([0.24, 0.215, 0.17], 0.61, 0.42),
+            trim.edge,
+        ),
+        detail(
+            "ScaleMasks",
+            mat([0.021, 0.021, 0.021], 0.12, 0.66),
+            trim.shadow,
+        ),
+        detail(
+            "ScaleEnamel",
+            mat([0.82, 0.732, 0.52], 0.015, 0.58),
+            trim.paint,
+        ),
         detail("Screws", mat([0.096, 0.093, 0.083], 0.74, 0.3), screws),
         detail("Slots", mat([0.009, 0.009, 0.01], 0., 0.89), slots),
     ]
@@ -86,24 +96,81 @@ fn socket(black: &mut MeshBuilder, metal: &mut MeshBuilder, c: Vec3, size: f32) 
     );
 }
 
-fn ammeter(shadow: &mut MeshBuilder, edge: &mut MeshBuilder, c: Vec3, r: f32) {
-    // An eccentric mask leaves the upper segment of the scale exposed.
-    let mut lip = Vec::<Vec3>::new();
-    for i in 0..=40 {
-        let a = (i as f32 / 40. - 0.5) * 1.96;
-        let x = 0.705 * a.sin();
-        let p = c + (X * x + Z * (0.705 * a.cos() - 0.58)) * r;
-        let q = c + (X * x - Z * (0.94 - x * x).sqrt()) * r;
-        let at = p + OUT * 0.00155;
+// The same eccentric spindle, scale and shaft recur on both sides of
+// Z-4986. Their units and senders are not readable. Keep both blades
+// on the observed stops and out of the simulated gauge channels.
+fn fixed_meter(t: &mut Trim, c: Vec3, r: f32) {
+    let p = |x: f32, y: f32, h: f32| c + (X * x - Z * y) * r + OUT * h;
+    let pivot = p(-0.012, 0.612, 0.);
+    socket(&mut t.shadow, &mut t.edge, pivot, r * 0.126);
+    let mut lip = vec![];
+    for i in 0..=34 {
+        let a = (i as f32 / 34. - 0.5) * 1.94;
+        let x = 0.818 * a.sin();
+        let y = 0.612 - 0.818 * a.cos();
+        let b = p(x, y, 0.00061);
         if let Some(&last) = lip.last() {
-            let below = c + (last - c).dot(X) * X;
-            let other = below - Z * (0.94 * r * r - (below - c).length_squared()).sqrt();
-            shadow.polygon(&[last, at, q + OUT * 0.00155, other + OUT * 0.00155], OUT);
-            shadow.polygon(&[last, at, p, last - OUT * 0.00155], Z);
+            let dz = OUT * 0.00061;
+            t.shadow.polygon(&[last, b, b - dz, last - dz], Z);
         }
-        lip.push(at);
+        lip.push(b);
     }
-    edge.conduit(&lip, 0.00028, 8);
+    t.edge.conduit(&lip, 0.00024, 8);
+    let a = p(-0.132, -0.579, 0.00172);
+    let b = pivot + OUT * 0.00172;
+    let axis = (a - b).normalize();
+    let across = OUT.cross(axis);
+    t.shadow.casting(
+        a.lerp(b, 0.48),
+        axis * 0.55 * a.distance(b),
+        across * r * 0.059,
+        OUT * 0.00018,
+        0.00012,
+    );
+    t.paint.casting(
+        a.lerp(b, 0.47) + OUT * 0.00023,
+        axis * 0.49 * a.distance(b),
+        across * r * 0.046,
+        OUT * 0.000068,
+        0.00005,
+    );
+    t.paint.casting(
+        b + axis * r * 0.245 + OUT * 0.00024,
+        across * r * 0.098,
+        axis * r * 0.045,
+        OUT * 0.000072,
+        0.00005,
+    );
+    t.shadow
+        .tube(b + OUT * 0.00017, b + OUT * 0.00082, 0.00302, 0.00276, 32);
+    t.edge.screw(b + OUT * 0.000815, OUT, 0.00187, 0.32);
+}
+
+// Trace the raised details against the etched silhouette in both wing
+// and frontal views. The small centre bezel stands off its black insert.
+fn twin(t: &mut Trim, c: Vec3, r: f32) {
+    let p = |x: f32, y: f32, h: f32| c + (X * x - Z * y) * r + OUT * h;
+    let rim = (0..=48)
+        .map(|j| {
+            let (s, k) = (std::f32::consts::TAU * j as f32 / 48.).sin_cos();
+            p(-0.087 + 0.084 * s, -0.029 + 0.151 * k, 0.00069)
+        })
+        .collect::<Vec<_>>();
+    t.shadow.polygon(&rim, OUT);
+    t.edge.conduit(&rim, 0.00025, 8);
+    for sign in [-1., 1.] {
+        let base = p(-0.087 + 0.694 * sign, -0.166, 0.);
+        t.edge
+            .tube(base, base + OUT * 0.00089, 0.00142, 0.00132, 20);
+        t.paint.tube(
+            base + OUT * 0.00088,
+            base + OUT * 0.00102,
+            0.00096,
+            0.00092,
+            20,
+        );
+    }
+    socket(&mut t.shadow, &mut t.edge, p(0.117, 0.595, 0.), r * 0.052);
 }
 
 fn thermometer(shadow: &mut MeshBuilder, edge: &mut MeshBuilder, c: Vec3, r: f32) {

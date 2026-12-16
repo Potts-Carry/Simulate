@@ -31,11 +31,11 @@ pub(crate) const EMPTY_CASES: [EmptyCase; 5] = [
     case("flap_and_gear_position", [0.1334, -0.1703], 0.07938),
     // Carburetor air temperature, refitted on the surviving board.
     case("carburetor_air_temperature", [0.0864, 0.1555], 0.056),
-    // Crossed scales in the right group. The refitted face reads CYLINDER TEMP.
+    // Twin-engine outline visible in both Z-4986 and the port view.
     case("dual_indicator_right", [0.2554, -0.0342], 0.07938),
-    // Small dual L/R dial below the altimeter; legend unreadable.
+    // Small centre-zero instrument below the altimeter.
     case("dual_indicator_lower", [-0.0418, -0.0891], 0.056),
-    // Ammeter.
+    // Same scale as the lower dial. The slot name follows the donor panel.
     case("ammeter", [0.2558, -0.1069], 0.05715),
 ];
 

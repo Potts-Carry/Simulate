@@ -90,11 +90,15 @@ choice made where the sources are silent.
   and outer ring fractions, then stroke width in face radii. The heading
   windows use the corresponding case geometry. Invalid profiles fail to load.
 - Fixed drawings describe the faceplates and replaceable discs. Traces use radii from the face centre, right and down,
-  with arcs clockwise from twelve. The fan scales, crossed scales, plane
-  outline and visible letters are estimated from 43-2285. The cylinder
-  temperature text describes the replacement face. The original functions
-  of the two paired dials and their calibrations are uncertain. No pointer
-  or luminous coating is inferred.
+  with arcs clockwise from twelve.
+  The small cases below the altimeter and the pictorial dial
+  have matching centre-zero scales and shafts in [Lockheed Z-4986](https://www.airplanesandrockets.com/airplanes/images2/p-38-best-of-twins-apr-1971-aam-3.jpg).
+  The plane outline in the larger case matches the left wing exposure.
+  The 50–0–50 marks resemble the [Weston indicator in TM 1-413, Fig. 20](https://cdn.shopify.com/s/files/1/1343/9895/files/Aircraft_Instruments_1942.pdf#page=44),
+  but the legends and tick spacing are uncertain. The holes follow
+  43-2285. Its crossed temperature scale and small replacement meters differ from the installed faces.
+  The slot names alone do not establish function or calibration. The
+  two shafts are fixed and no luminous coating is assumed.
 - The landing gear and flap mask follows the plan view in
   [Fig. 4, item 24](https://img1.wsimg.com/blobby/go/9668d068-4850-4f0a-b24c-94fad410cae7/downloads/Pilots%20Flight%20Operating%20Instructions%20P-38.pdf?ver=1737924455517#page=9)
   and the [1942 A-3](https://aeroantique.com/ja/collections/artifacts-that-have-moved-on/products/wheel-and-flap-position-indicator-type-a-3-1942-air-corps-us-army).

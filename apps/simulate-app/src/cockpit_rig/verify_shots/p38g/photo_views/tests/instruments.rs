@@ -110,3 +110,41 @@ fn the_seven_shelf_bores_and_both_visible_cheeks_fit_the_windscreen_return() {
         );
     }
 }
+
+#[test]
+fn the_same_two_posts_on_the_pictorial_dial_match_the_wing_and_frontal_plates() {
+    let parts = p38g_mesh_prims();
+    let markings = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/ScaleEnamel"))
+        .unwrap();
+    for (sign, wing, front) in [
+        (-1., [229.25, 209.9], [562.06, 233.21]),
+        (1., [252.28, 205.82], [592.93, 231.77]),
+    ] {
+        let at = centre(markings, |v| v.z > -0.05 && sign * (v.x - 0.2554) > 0.);
+        left_front(at, wing, front, 1.9);
+    }
+}
+
+#[test]
+fn the_two_small_pointer_tips_register_independently_of_their_bezels() {
+    let parts = p38g_mesh_prims();
+    let markings = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/ScaleEnamel"))
+        .unwrap();
+    for (x, mark) in [(-0.0418, [387., 262.]), (0.2558, [574., 268.])] {
+        let select = |p: DVec3| (p.x - x).abs() < 0.012 && p.z < -0.05;
+        let upper = markings
+            .vertices
+            .iter()
+            .map(|v| DVec3::from(v.position.map(f64::from)))
+            .filter(|p| select(*p))
+            .map(|p| p.z)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let at = centre(markings, |p| select(p) && p.z > upper - 0.00035);
+        let actual = project(&Z4986_CAMERA, [788, 619], at);
+        assert!(actual.distance(DVec2::from(mark)) < 1.75, "{x} at {actual}");
+    }
+}
