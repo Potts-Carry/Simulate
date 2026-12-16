@@ -3,6 +3,7 @@
 //! from the wheel axis to the trim dial. The two rounded ends, cover
 //! overlap and inset fasteners all follow that same inclined plane.
 
+mod impression;
 pub(crate) mod notice;
 use std::f32::consts::{FRAC_PI_2, PI};
 
@@ -29,6 +30,7 @@ pub(super) fn build(
     let plate = Pressing::frame();
     let mut skin = MeshBuilder::new();
     plate.case(&mut skin, alloy, dark);
+    impression::emboss(&plate, &mut skin);
     plate.lid(&mut skin, alloy, dark);
     plate.shoulder(&mut skin, alloy, dark);
     plate.trim_cover(&mut skin, alloy);
