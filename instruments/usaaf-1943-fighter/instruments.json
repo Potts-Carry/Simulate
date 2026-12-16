@@ -508,6 +508,11 @@
           {
             "from": 10,
             "to": 50,
+            "every": 1
+          },
+          {
+            "from": 10,
+            "to": 50,
             "every": 5,
             "major": true
           }
@@ -554,35 +559,43 @@
           {
             "at": [
               0,
-              -0.208
+              -0.277
             ],
             "text": "MANIFOLD",
-            "size": 0.1
+            "size": 0.104
           },
           {
             "at": [
               0,
-              -0.103
+              -0.149
             ],
             "text": "PRESSURE",
-            "size": 0.067
+            "size": 0.082
           },
           {
             "at": [
               0,
-              0.366
+              0.213
             ],
-            "text": "IN. HG.",
-            "size": 0.092
+            "text": "INCHES MERCURY",
+            "size": 0.054
+          },
+          {
+            "at": [
+              0,
+              0.299
+            ],
+            "text": "ABSOLUTE",
+            "size": 0.058
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.919,
-            "width": 0.076,
-            "tail": 0.18
+            "length": 0.864,
+            "width": 0.068,
+            "tail": 0.014
           }
         ],
         "on_failure": {
@@ -638,6 +651,11 @@
           {
             "from": 10,
             "to": 50,
+            "every": 1
+          },
+          {
+            "from": 10,
+            "to": 50,
             "every": 5,
             "major": true
           }
@@ -684,35 +702,43 @@
           {
             "at": [
               0,
-              -0.208
+              -0.277
             ],
             "text": "MANIFOLD",
-            "size": 0.1
+            "size": 0.104
           },
           {
             "at": [
               0,
-              -0.103
+              -0.149
             ],
             "text": "PRESSURE",
-            "size": 0.067
+            "size": 0.082
           },
           {
             "at": [
               0,
-              0.366
+              0.213
             ],
-            "text": "IN. HG.",
-            "size": 0.092
+            "text": "INCHES MERCURY",
+            "size": 0.054
+          },
+          {
+            "at": [
+              0,
+              0.299
+            ],
+            "text": "ABSOLUTE",
+            "size": 0.058
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.919,
-            "width": 0.076,
-            "tail": 0.18
+            "length": 0.864,
+            "width": 0.068,
+            "tail": 0.014
           }
         ],
         "on_failure": {

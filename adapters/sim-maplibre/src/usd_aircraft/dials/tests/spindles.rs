@@ -1,6 +1,6 @@
 use glam::DVec3;
 
-use super::{UsdAircraftAsset, UsdMeshPart, p38};
+use super::{AirframeArticulation, SlotCameraRole, UsdAircraftAsset, UsdMeshPart, p38};
 
 fn part<'a>(asset: &'a UsdAircraftAsset, suffix: &str) -> &'a UsdMeshPart {
     asset
@@ -56,6 +56,51 @@ fn diamond_hands_clear_the_caps_through_a_full_turn() {
                 extent = extent.max(p.x.hypot(p.z));
             }
             assert!(extent >= limit && extent < limit + 5.);
+        }
+    }
+}
+
+#[test]
+fn manifold_balances_follow_their_own_shaft_at_both_stops_and_midscale() {
+    let asset = p38();
+    for (slot, unit) in [
+        (3, "engine_mp_left/manifold_pressure_0"),
+        (4, "engine_mp_right/manifold_pressure_1"),
+    ] {
+        let hub = part(&asset, &format!("/{unit}/Hub"));
+        let shaft = format!("/{unit}/Pointer0");
+        let needle = part(&asset, &shaft);
+        let balance = part(&asset, &format!("{shaft}/Carrier"));
+        let hands = relative_to(needle, hub);
+        let weight = relative_to(balance, hub);
+        assert!(hands.clone().all(|p| p.z > 2.1 && p.z < 29.5));
+        assert!(hands.clone().any(|p| p.z > 29.2));
+        assert!(weight.clone().all(|p| p.z < -2.1 && p.z > -14.9));
+        assert!(weight.clone().any(|p| p.z < -14. && p.x.abs() > 0.5));
+        let tallest = hands.chain(weight).map(|p| -p.y).fold(0., f64::max);
+        let shield = part(&asset, "/Spindles/Shields");
+        let gap = relative_to(shield, hub)
+            .filter(|p| p.x.hypot(p.z) < 4.)
+            .map(|p| -p.y - tallest)
+            .fold(f64::INFINITY, f64::min);
+        assert!((0.2..0.3).contains(&gap), "{unit} gap {gap}");
+        for angle in [-160_f64, 0., 160.] {
+            let mut state = AirframeArticulation::default();
+            state.instrument_needles.set(slot, 0, angle.to_radians());
+            let draws = asset.evaluate_draws(&state, SlotCameraRole::PilotEye);
+            for part in [needle, balance] {
+                let draw = draws
+                    .iter()
+                    .find(|d| std::ptr::eq(&asset.parts()[d.part_index], part))
+                    .unwrap();
+                let m = hub.rest_to_aircraft.inverse() * draw.part_to_aircraft;
+                let (sn, cs) = angle.to_radians().sin_cos();
+                assert!(
+                    m.transform_vector3(DVec3::Z)
+                        .distance(DVec3::new(sn, 0., cs))
+                        < 1e-6
+                );
+            }
         }
     }
 }

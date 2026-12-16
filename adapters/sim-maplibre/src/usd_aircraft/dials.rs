@@ -389,7 +389,12 @@ fn needle_parts(face: &UsdMeshPart, slot: &SlotDial) -> Vec<UsdMeshPart> {
         let rest = place(pointer.pivot_mm, pointer.stack_height_mm);
         let needle = pointer_part(face, slot, hand, pointer, rest, m);
         if slot.dial.pressure_sector().is_some() {
-            out.push(pressure::carrier(&needle, hand, radius_m));
+            out.push(needle::carrier(&needle, pressure::carrier(hand, radius_m)));
+        } else if let Some(profile) = slot.dial.counterweight(hand) {
+            out.push(needle::carrier(
+                &needle,
+                needle::counterweight(profile, radius_m),
+            ));
         }
         out.push(needle);
         let top = pointer.stack_height_mm + NEEDLE_THICKNESS_MM;

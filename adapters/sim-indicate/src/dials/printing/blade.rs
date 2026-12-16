@@ -11,9 +11,30 @@ pub(in crate::dials) enum Blade {
     Hundreds,
     Temperature,
     Pressure,
+    Manifold,
 }
 
 impl Blade {
+    pub(super) fn counterweight(self) -> Option<&'static [[f32; 2]]> {
+        match self {
+            Self::Manifold => Some(&[
+                [-0.014, 0.065],
+                [-0.01, 0.358],
+                [-0.04, 0.381],
+                [-0.042, 0.403],
+                [-0.032, 0.424],
+                [-0.017, 0.434],
+                [0.017, 0.434],
+                [0.032, 0.424],
+                [0.042, 0.403],
+                [0.04, 0.381],
+                [0.01, 0.358],
+                [0.014, 0.065],
+            ]),
+            _ => None,
+        }
+    }
+
     pub(super) fn outline(self) -> &'static [[f32; 2]] {
         match self {
             // C-12 has a luminous index on the inner edge of the
@@ -61,6 +82,17 @@ impl Blade {
                 [0.022, -0.83],
                 [0.031, -0.786],
                 [0.034, -0.083],
+            ],
+            // The D-9 enamel is straight for most of the shank.
+            // The unpainted balance runs behind the lower legends.
+            Self::Manifold => &[
+                [-0.034, -0.065],
+                [-0.032, -0.787],
+                [-0.025, -0.816],
+                [0., -0.864],
+                [0.025, -0.816],
+                [0.032, -0.787],
+                [0.034, -0.065],
             ],
             Self::Pressure => &[
                 [-0.036, -0.083],

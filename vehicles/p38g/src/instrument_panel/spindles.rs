@@ -18,6 +18,10 @@ pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 2] {
         let angle = match o.slot.as_str() {
             "engine_rpm_left" => 0.146,
             "engine_rpm_right" => -0.33,
+            "engine_mp_left" | "engine_mp_right" => {
+                manifold(&mut shields, &mut screws, centre);
+                continue;
+            }
             _ => continue,
         };
         tachometer(&mut shields, &mut screws, centre, angle);
@@ -130,4 +134,37 @@ fn crown(mesh: &mut MeshBuilder, c: Vec3, angle: f32) {
             }
         }
     }
+}
+
+// The D-9 illustration shows a round boss with a bright centre.
+// Both rolled diameters are estimated against the 68 mm scale.
+fn manifold(black: &mut MeshBuilder, metal: &mut MeshBuilder, c: Vec3) {
+    black.revolve(
+        c,
+        OUT,
+        &[
+            [0.00184, 0.],
+            [0.00184, 0.00304],
+            [0.00207, 0.0031],
+            [0.00232, 0.00294],
+            [0.00251, 0.00249],
+            [0.00251, 0.00202],
+            [0.00225, 0.0018],
+            [0.00225, 0.],
+        ],
+        18,
+    );
+    metal.revolve(
+        c,
+        OUT,
+        &[
+            [0.00221, 0.],
+            [0.00221, 0.00169],
+            [0.00255, 0.00177],
+            [0.00284, 0.00148],
+            [0.00298, 0.00108],
+            [0.00304, 0.],
+        ],
+        16,
+    );
 }

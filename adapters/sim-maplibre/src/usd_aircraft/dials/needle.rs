@@ -7,6 +7,7 @@
 
 use glam::{Vec2, Vec3};
 
+use super::{PartRole, PartSurface, SurfaceDetail, UsdMeshPart};
 use crate::UsdMeshVertex;
 
 /// Accumulates flat-shaded triangles.
@@ -201,4 +202,33 @@ fn inside([a, b, c]: [Vec2; 3], p: Vec2) -> bool {
     let d2 = (c - b).perp_dot(p - b);
     let d3 = (a - c).perp_dot(p - c);
     d1 >= 0.0 && d2 >= 0.0 && d3 >= 0.0
+}
+
+// The carrier has its own material and follows its parent hand, including
+// in stills and failure poses. Coordinates here are in the hand frame.
+pub(super) fn carrier(part: &UsdMeshPart, solid: Solid) -> UsdMeshPart {
+    UsdMeshPart {
+        prim_path: format!("{}/Carrier", part.prim_path),
+        role: PartRole::InstrumentNeedle,
+        material: super::HUB,
+        double_sided: false,
+        rest_to_aircraft: part.rest_to_aircraft,
+        custom_hinge_axis: None,
+        needle_channel: part.needle_channel,
+        control_joints: Vec::new(),
+        detail: SurfaceDetail::default(),
+        surface: PartSurface::Material,
+        vertices: solid.vertices,
+        indices: solid.indices,
+    }
+}
+
+pub(super) fn counterweight(profile: &[[f32; 2]], radius: f32) -> Solid {
+    let boundary: Vec<_> = profile
+        .iter()
+        .map(|&[x, y]| Vec2::new(x, -y) * radius)
+        .collect();
+    let mut solid = Solid::default();
+    solid.prism(&boundary, 0.002 * radius, -0.007 * radius);
+    solid
 }

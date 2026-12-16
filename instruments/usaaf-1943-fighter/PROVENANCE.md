@@ -55,8 +55,12 @@ choice made where the sources are silent.
   disc. The ears follow TM 1-413 fig. 18. Maker and depths are estimates.
 - Projecting 27.5 to 31.2 mm radii onto the rectified tachometers gives
   about 7.8 degrees per 100 rpm. The common scale spans 272.5 degrees,
-  centred at 1,750 rpm. On the manifold gauges the minor ticks are about
-  four degrees apart. The red line at 3,000 rpm is inferred.
+  centred at 1,750 rpm. The red line at 3,000 rpm is inferred.
+- The [D-9 illustration](https://cdn.shopify.com/s/files/1/1343/9895/files/3_Pressure_Manifold_Suction_Gages.pdf#page=23)
+  and TM 1-413 fig. 9 supply the hand, balance and absolute pressure legend.
+  The two 43-2285 faces have half-inch divisions at about 4° (one inch
+  in the manual). The D-9 tip and balance centre lie at about 0.86 and
+  0.40 of the face radius. Stroke weights and cap relief are estimates.
 - The [1942 B-7](https://aeroantique.com/ja/products/engine-gage-unit-for-us-army-air-force-fighters-1942)
   supplies the hand profiles, units and pressure scale spacing. The continuous
   curves follow Z-4986 and the starboard unit on the loose board. Both

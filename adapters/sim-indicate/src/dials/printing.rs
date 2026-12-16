@@ -19,6 +19,13 @@ mod heading;
 mod turn;
 
 impl DialSource {
+    /// Blackened tail behind the pivot. Uses the same coordinates and
+    /// shaft rotation as the raised paint on the opposite side.
+    #[must_use]
+    pub fn counterweight(&self, hand: usize) -> Option<&'static [[f32; 2]]> {
+        self.blades.get(hand)?.counterweight()
+    }
+
     /// Raised portion of a hand in face radii, measured from its hidden
     /// pivot with Y down. The painted tip and the printed scale share the
     /// calibration of the full pointer inside the case.

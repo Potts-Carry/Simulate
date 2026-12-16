@@ -109,7 +109,7 @@ pub(super) fn install(
 
 // Supporting arms and counterweights stay dark when the paint is
 // excited by the cockpit lamps. Give each the same channel as its tip.
-pub(super) fn carrier(part: &UsdMeshPart, hand: usize, radius: f32) -> UsdMeshPart {
+pub(super) fn carrier(hand: usize, radius: f32) -> Solid {
     let (half, end, tail, weight) = match hand {
         0 => (0.009, 0.584, 0.212, 0.031),
         1 => (0.027, 0.397, 0.27, 0.102),
@@ -132,18 +132,5 @@ pub(super) fn carrier(part: &UsdMeshPart, hand: usize, radius: f32) -> UsdMeshPa
         [weight, -tail + 0.019],
         [half, -0.07],
     ]);
-    UsdMeshPart {
-        prim_path: format!("{}/Carrier", part.prim_path),
-        role: PartRole::InstrumentNeedle,
-        material: super::HUB,
-        double_sided: false,
-        rest_to_aircraft: part.rest_to_aircraft,
-        custom_hinge_axis: None,
-        needle_channel: part.needle_channel,
-        control_joints: Vec::new(),
-        detail: SurfaceDetail::default(),
-        surface: PartSurface::Material,
-        vertices: solid.vertices,
-        indices: solid.indices,
-    }
+    solid
 }
