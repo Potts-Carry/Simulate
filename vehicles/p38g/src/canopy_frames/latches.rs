@@ -323,9 +323,11 @@ fn heater(h: &mut Hardware, y: f32) {
     let left = Vec3::new(0.341, 0.349, 0.619);
     let conduit = [
         plate - up * 0.081,
-        Vec3::new(0.384, y + 0.008, 0.395),
-        Vec3::new(0.399, y + 0.004, 0.334),
-        Vec3::new(0.411, y + 0.029, 0.301),
+        Vec3::new(0.369, y - 0.018, 0.408),
+        Vec3::new(0.386, y - 0.028, 0.354),
+        Vec3::new(0.396, y - 0.029, 0.322),
+        Vec3::new(0.411, y - 0.028, 0.293),
+        Vec3::new(0.427, y - 0.018, 0.268),
     ];
     h.cable.conduit(&fair_curve(&conduit, 5), 0.0034, 10);
     h.alloy.tube(plate + up * 0.08, left, 0.003, 0.003, 10);

@@ -2,7 +2,7 @@
 
 use std::f32::consts::{FRAC_PI_2, PI};
 
-use super::{Inside, MeshBuilder, Vec3};
+use super::{Inside, MeshBuilder, Vec2, Vec3};
 
 impl MeshBuilder {
     /// Slotted, low-domed screw. Each cheek returns to the slot floor so
@@ -181,5 +181,42 @@ impl MeshBuilder {
             })
             .collect::<Vec<_>>();
         self.loft(&rings, true, Inside::Axis);
+    }
+}
+
+impl MeshBuilder {
+    /// Cylindrical stencil. Keep the first four corners in label
+    /// order so the atlas measures the projected height of the print.
+    pub(crate) fn stencil(&mut self, centre: Vec3, half: Vec3, up: Vec3, radius: f32) {
+        let n = half.cross(up).normalize();
+        let axis = centre - n * radius;
+        let row = |v: f32, mesh: &mut Self| {
+            let z = up * (1. - 2. * v);
+            let h = (radius * radius - z.length_squared()).max(0.).sqrt();
+            let outward = (n * h + z).normalize();
+            let p = axis + outward * radius;
+            let corner = |u: f32, b: &mut Self| {
+                b.push_vertex(p + half * (2. * u - 1.), outward, Vec2::new(u, v))
+            };
+            if v == 1. {
+                let right = corner(1., mesh);
+                [corner(0., mesh), right]
+            } else {
+                [corner(0., mesh), corner(1., mesh)]
+            }
+        };
+        let mut previous = row(0., self);
+        let last = row(1., self);
+        for j in 1..=24 {
+            let [a, b] = previous;
+            let [d, c] = if j < 24 {
+                row(j as f32 / 24., self)
+            } else {
+                last
+            };
+            self.push_oriented([a, b, c], n);
+            self.push_oriented([a, c, d], n);
+            previous = [d, c];
+        }
     }
 }

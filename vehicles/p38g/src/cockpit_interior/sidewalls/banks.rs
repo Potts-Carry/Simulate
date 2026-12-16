@@ -12,8 +12,17 @@ const Y: Vec3 = Vec3::Y;
 const Z: Vec3 = Vec3::Z;
 const LIGHTS: Vec3 = Vec3::new(0.317, 0.172, 0.226);
 const PORT: Vec3 = Vec3::new(-0.319, 0.178, 0.209);
-pub(crate) const LOCK: Vec3 = Vec3::new(0.378, 0.155, 0.335);
-pub(crate) const BAR: Vec3 = Vec3::new(0., 0.98801, -0.15438);
+// Eleven letters of the surface-control lock are common to both
+// negatives. The overhanging ends and the orientation of the stencil
+// around the bar are estimates.
+pub(crate) const STENCIL: Vec3 = Vec3::new(0.3891, 0.1315, 0.3225);
+pub(crate) const BAR: Vec3 = Vec3::new(0.04984, 0.99673, -0.06369);
+pub(crate) const LOCK_RADIUS: f32 = 0.0123;
+
+pub(crate) fn crown() -> Vec3 {
+    let v = Z - X * 0.15;
+    (v - BAR * v.dot(BAR)).normalize()
+}
 pub(crate) const LIGHTS_LEGEND: Vec3 = Vec3::new(0.3164, 0.155, 0.275);
 pub(crate) const PORT_LEGEND: Vec3 = Vec3::new(-0.3184, 0.157, 0.256);
 
@@ -145,7 +154,7 @@ fn lighting(p: &mut Liners, cases: &mut MeshBuilder, ivory: &mut MeshBuilder) {
 }
 
 fn stowage(p: &mut Liners) {
-    let c = LOCK;
+    let c = STENCIL - crown() * LOCK_RADIUS + BAR * 0.024;
     p.loom.revolve(
         c,
         BAR,

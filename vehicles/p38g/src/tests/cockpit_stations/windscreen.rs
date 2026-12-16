@@ -151,3 +151,21 @@ fn both_legs_of_the_fixed_lights_land_in_the_bedding_under_the_caps() {
         }
     }
 }
+
+#[test]
+fn hood_faces_are_consistently_wound_through_the_side_folds() {
+    let parts = prims();
+    let hood = parts
+        .iter()
+        .find(|part| part.prim_path.ends_with("/InstrumentHood/Sheet"))
+        .unwrap();
+    let mut edges = std::collections::BTreeSet::new();
+    for &[a, b, c] in hood.indices.as_chunks::<3>().0 {
+        for edge in [(a, b), (b, c), (c, a)] {
+            assert!(edges.insert(edge), "hood reverses at {edge:?}");
+        }
+        let [p, q, r] = [a, b, c].map(|i| Vec3::from(hood.vertices[i as usize].position));
+        assert!((q - p).cross(r - p).length_squared() > 1e-17);
+    }
+    assert!(!edges.is_empty());
+}

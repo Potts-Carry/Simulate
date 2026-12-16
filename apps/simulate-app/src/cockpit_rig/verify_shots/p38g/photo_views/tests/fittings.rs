@@ -238,3 +238,36 @@ fn occluded_by_arm(state: &sim_core::AirframeArticulation, eye: DVec3, lamp: DVe
         x >= 0. && y >= 0. && x + y <= 1. && (0.0..1.0).contains(&t)
     })
 }
+
+#[test]
+fn opposing_wing_views_register_both_hood_edges() {
+    let parts = p38g_mesh_prims();
+    type Stud = ([f64; 3], [f64; 2]);
+    let observations: [&[Stud]; 2] = [
+        &[
+            ([217., 522., 592.], [346., 140.]),
+            ([295., 471., 519.], [405., 193.]),
+            ([361., 419., 441.], [454., 247.]),
+            ([388., 357., 355.], [485., 312.]),
+        ],
+        &[
+            ([-195., 502., 604.], [240., 194.]),
+            ([-285., 466., 520.], [179., 249.]),
+            ([-357., 417., 440.], [126., 303.]),
+            ([-386., 526., 332.], [167., 333.]),
+            ([-400., 710., 321.], [229., 293.]),
+        ],
+    ];
+    for ((name, size, camera), marks) in wing_cameras().into_iter().zip(observations) {
+        for &(xyz_mm, seen) in marks {
+            let p = midpoint(&parts, "/InstrumentHood/SnapHeads", |v| {
+                v.distance(DVec3::from(xyz_mm) * 0.001) < 0.014
+            });
+            let px = project(&camera, size, p);
+            assert!(
+                px.distance(seen.into()) < 2.2,
+                "{name} fastener {seen:?} at {px}"
+            );
+        }
+    }
+}

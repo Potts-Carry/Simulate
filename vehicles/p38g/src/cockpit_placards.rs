@@ -1,4 +1,4 @@
-//! Placards whose wording a P-38G photograph shows, each a flat plate the
+//! Placards whose wording a P-38G photograph shows, each a surface the
 //! renderer letters with the panel's own typeface: `GUN HEAT` and `COCKPIT
 //! HEAT` by their knobs on the windscreen's aft frame, `SURFACE CONTROL LOCK`
 //! along the stowed lock on the right sill, and `MAIN SWITCH BOX` on that box
@@ -101,9 +101,9 @@ pub fn p38g_placards() -> Vec<P38Placard> {
         P38Placard {
             name: "SurfaceControlLock",
             text: "SURFACE CONTROL LOCK",
-            centre_m: (banks::LOCK - Vec3::X * 0.0122).to_array(),
-            right_m: (-banks::BAR * 0.094).to_array(),
-            up_m: (Vec3::X.cross(banks::BAR) * 0.0058).to_array(),
+            centre_m: banks::STENCIL.to_array(),
+            right_m: (-banks::BAR * 0.164).to_array(),
+            up_m: (banks::crown().cross(-banks::BAR) * 0.01012).to_array(),
         },
     ];
     crate::cockpit_interior::sidewalls::radio::legends(&mut plates);
@@ -208,17 +208,20 @@ fn panel(plates: &mut Vec<P38Placard>) {
         [21., 9.4],
     );
 }
-/// One flat black plate per placard, `uv` spanning it for the lettering.
+/// One black surface per placard, `uv` spanning it for the lettering.
 pub(crate) fn prims() -> Vec<P38MeshPrim> {
     p38g_placards()
         .into_iter()
         .map(|placard| {
             let mut mesh = MeshBuilder::new();
-            mesh.label_quad(
-                Vec3::from_array(placard.centre_m),
-                Vec3::from_array(placard.right_m),
-                Vec3::from_array(placard.up_m),
-            );
+            let centre = Vec3::from_array(placard.centre_m);
+            let right = Vec3::from_array(placard.right_m);
+            let up = Vec3::from_array(placard.up_m);
+            if placard.name == "SurfaceControlLock" {
+                mesh.stencil(centre, right, up, banks::LOCK_RADIUS);
+            } else {
+                mesh.label_quad(centre, right, up);
+            }
             fixed(
                 &format!("/P38g/CockpitInterior/Placards/{}", placard.name),
                 P38PartRole::DisplaySurface,

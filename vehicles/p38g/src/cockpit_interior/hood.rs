@@ -1,36 +1,53 @@
-//! Sheet-metal return between the instrument board and the windscreen.
+//! Bound cover between the instrument board and the windscreen.
 //! The wing negatives constrain the rolled aft edge through stereo. The
 //! crown is almost parallel to the epipolar lines, so the support below
 //! the glazing and smoothness constrain its depth. Thickness, fasteners
 //! and the forward blend are estimates. The hood is a separate assembly
 //! since the top of the board is exposed in Z-4986.
 
+mod drape;
+mod eyelets;
+mod skirt;
+
 use glam::Vec3;
 
 use crate::gondola::gondola_half_width_at;
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fair_curve, fixed, mat};
 
-const LIP_MM: [[f32; 3]; 14] = [
-    [0., 477., 648.],
-    [90., 483., 645.],
-    [130., 491., 637.],
-    [155., 489., 631.],
-    [180., 483., 620.],
-    [207., 477., 608.],
-    [241., 465., 574.],
-    [275., 448., 540.],
-    [311., 429., 503.],
-    [340., 412., 474.],
-    [363., 392., 443.],
+// Radial height on each side is constrained by the binding in the
+// opposing view. Keep the small port/starboard differences in drape.
+const LIP_MM: [[f32; 3]; 27] = [
+    [-390., 332., 312.],
+    [-389., 344., 353.],
+    [-379., 368., 402.],
+    [-360., 392., 442.],
+    [-335., 412., 471.],
+    [-307., 429., 500.],
+    [-272., 448., 537.],
+    [-237., 465., 570.],
+    [-203., 477., 602.],
+    [-179., 483., 619.],
+    [-155., 489., 631.],
+    [-130., 491., 637.],
+    [-90., 483., 644.],
+    [0., 477., 646.],
+    [89., 483., 641.],
+    [129., 491., 634.],
+    [154., 489., 629.],
+    [181., 483., 621.],
+    [208., 477., 609.],
+    [244., 465., 577.],
+    [278., 448., 542.],
+    [314., 429., 505.],
+    [341., 412., 474.],
+    [364., 392., 443.],
     [379., 368., 402.],
     [389., 344., 353.],
     [390., 332., 312.],
 ];
 
 fn return_path() -> Vec<Vec3> {
-    let half = LIP_MM.map(|p| Vec3::from(p) * 0.001);
-    let left = half.iter().skip(1).rev().map(|p| Vec3::new(-p.x, p.y, p.z));
-    fair_curve(&left.chain(half.iter().copied()).collect::<Vec<_>>(), 5)
+    fair_curve(&LIP_MM.map(|p| Vec3::from(p) * 0.001), 5)
 }
 
 fn flange() -> Vec<Vec3> {
@@ -85,48 +102,43 @@ fn between(a: Vec3, b: Vec3, t: f32) -> Vec3 {
     crate::canopy_frames::under_bead(super::demister::relief(q))
 }
 
-fn sheet(mesh: &mut MeshBuilder, lip: &[Vec3], board: &[Vec3]) {
+fn sheet(
+    mesh: &mut MeshBuilder,
+    hem: &mut MeshBuilder,
+    seam: &mut MeshBuilder,
+    metal: &mut MeshBuilder,
+    lip: &[Vec3],
+    board: &[Vec3],
+) {
+    let edges = [skirt::path(false), skirt::path(true)];
     let row = |t| {
-        lip.iter()
+        let mut row: Vec<_> = lip
+            .iter()
             .enumerate()
             .map(|(i, &a)| {
                 let u = i as f32 / lip.len().saturating_sub(1) as f32;
                 between(a, sample(board, u), t)
             })
-            .collect::<Vec<_>>()
-    };
-    let skin: Vec<_> = (0..=32).map(|i| row(i as f32 / 32.)).collect();
-    mesh.loft_open(&skin, Inside::Point(Vec3::new(0., 0.62, 0.29)));
-    for side in [-1., 1.] {
-        let foot = side * Vec3::X;
-        let edge: Vec<_> = skin
-            .iter()
-            .filter_map(|row| if side < 0. { row.first() } else { row.last() })
-            .map(|&p| p - foot * 0.003)
             .collect();
-        let bottom = edge.iter().map(|&p| p - Vec3::Z * 0.012).collect();
-        mesh.loft_open(&[edge, bottom], Inside::Point(Vec3::new(0., 0.6, 0.3)));
-    }
+        skirt::adjust(&mut row, &edges, t);
+        row
+    };
+    let mut skin: Vec<_> = (0..=128).map(|i| row(i as f32 / 128.)).collect();
+    drape::fair(&mut skin);
+    drape::folds(&mut skin);
+    eyelets::tension(&mut skin);
+    mesh.loft_open(&skin, Inside::Point(Vec3::new(0., 0.62, 0.29)));
+    skirt::binding(hem, seam, &skin);
+    eyelets::set(metal, hem, seam, &skin);
 }
 
-fn attachments(metal: &mut MeshBuilder, rolled: &mut MeshBuilder, lip: &[Vec3], flange: &[Vec3]) {
+fn attachments(backing: &mut MeshBuilder, rolled: &mut MeshBuilder, lip: &[Vec3]) {
     rolled.conduit(lip, 0.0034, 16);
     let fold: Vec<_> = lip
         .iter()
         .map(|&p| p + Vec3::Y * 0.005 - rad(p) * 0.001)
         .collect();
-    metal.conduit(&fold, 0.00115, 10);
-    for side in [-1., 1.] {
-        for t in [0.169, 0.239, 0.309, 0.379, 0.45, 0.485] {
-            let u = 0.5 + side * t;
-            let a = sample(lip, u);
-            let b = sample(flange, u);
-            let p = between(a, b, 0.043);
-            let n = -rad(p);
-            metal.tube(p, p + n * 0.0015, 0.0065, 0.0058, 20);
-            metal.screw(p + n * 0.0015, n, 0.0042, side * 89. * t);
-        }
-    }
+    backing.conduit(&fold, 0.00115, 10);
 }
 
 pub(super) fn prims() -> Vec<P38MeshPrim> {
@@ -135,12 +147,16 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     let mut metal = MeshBuilder::new();
     let lip = return_path();
     let board = flange();
-    sheet(&mut cover, &lip, &board);
-    attachments(&mut metal, &mut folded, &lip, &board);
+    let mut trim = MeshBuilder::new();
+    let mut seam = MeshBuilder::new();
+    sheet(&mut cover, &mut trim, &mut seam, &mut metal, &lip, &board);
+    attachments(&mut seam, &mut folded, &lip);
     [
-        ("Sheet", mat([0.037, 0.041, 0.035], 0.16, 0.63), cover),
-        ("Hem", mat([0.34, 0.33, 0.27], 0.39, 0.39), folded),
-        ("SnapHeads", mat([0.32, 0.31, 0.28], 0.84, 0.32), metal),
+        ("Sheet", mat([0.058, 0.060, 0.049], 0.025, 0.72), cover),
+        ("Binding", mat([0.605, 0.584, 0.511], 0.06, 0.52), trim),
+        ("Seam", mat([0.021, 0.021, 0.016], 0.02, 0.81), seam),
+        ("Hem", mat([0.53, 0.51, 0.46], 0.22, 0.42), folded),
+        ("SnapHeads", mat([0.56, 0.55, 0.52], 0.77, 0.23), metal),
     ]
     .into_iter()
     .map(|(name, material, mesh)| {

@@ -173,30 +173,17 @@ fn cables(parts: &mut Liners, side: f32) {
     // Keep both lines on the lining beneath the glass and its channel.
     for dz in [0.0, 0.013] {
         let path = [
-            (0.794, 0.304),
-            (0.746, 0.331),
-            (0.69, 0.345),
-            (0.60, 0.342),
-            (0.521, 0.314),
-            (0.454, 0.285),
-            (0.392, 0.279),
-            (0.326, 0.281),
+            (0.795, 0.237),
+            (0.746, 0.237),
+            (0.692, 0.232),
+            (0.60, 0.227),
+            (0.521, 0.219),
+            (0.454, 0.212),
+            (0.392, 0.227),
+            (0.326, 0.251),
             (0.238, 0.245),
         ];
-        let anchors = path.map(|(y, z): (f32, f32)| {
-            let height = z.min(crate::gondola::canopy_sill_z(y) - 0.056);
-            let relief = if side > 0. {
-                ((0.102 - (y - 0.61).abs()) / 0.085).clamp(0., 1.)
-            } else {
-                0.
-            };
-            wall(
-                side,
-                y,
-                height + dz - 0.043 * relief,
-                0.021 - 0.013 * relief,
-            )
-        });
+        let anchors = path.map(|(y, z)| wall(side, y, z + dz, 0.010));
         parts
             .loom
             .conduit(&crate::mesh::fair_curve(&anchors, 4), 0.005, 10);
