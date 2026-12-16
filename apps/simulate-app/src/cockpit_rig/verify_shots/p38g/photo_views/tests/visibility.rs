@@ -294,3 +294,35 @@ fn flap_cheek_and_hard_line_land_on_the_starboard_liner() {
         assert_eq!(interior.first(&l, size, at), Some(part), "{at:?}");
     }
 }
+
+#[test]
+fn the_footwell_rivets_and_tube_fall_on_both_inner_cheeks() {
+    let [(_, ls, l), (_, rs, r)] = super::wing_cameras();
+    let liner = Assembly::collect(&AirframeArticulation::default(), "FootwellLiners");
+    for q in [
+        [288.5, 467.5],
+        [289.5, 453.5],
+        [289.5, 438.5],
+        [289.5, 431.5],
+        [291.5, 408.5],
+    ] {
+        assert_eq!(liner.first(&l, ls, q), Some("/Rivets"), "{q:?}");
+    }
+    for q in [
+        [294.5, 538.5],
+        [293.5, 524.5],
+        [293.5, 508.5],
+        [293.5, 500.5],
+        [293.5, 493.5],
+        [292.5, 477.5],
+        [292.5, 464.5],
+    ] {
+        assert_eq!(liner.first(&r, rs, q), Some("/Rivets"), "{q:?}");
+    }
+    for q in [[270., 411.], [281., 420.], [301., 431.], [307., 435.]] {
+        assert_eq!(liner.first(&l, ls, q), Some("/Line"), "{q:?}");
+    }
+    for q in [[294., 415.5], [288., 425.]] {
+        assert_eq!(liner.first(&l, ls, q), Some("/Clips"), "{q:?}");
+    }
+}

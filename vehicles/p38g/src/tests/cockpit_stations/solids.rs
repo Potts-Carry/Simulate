@@ -124,6 +124,12 @@ fn pressed_pedals_and_hollow_slides_are_closed() {
             &format!("/P38g/CockpitInterior/Footways{suffix}"),
         );
     }
+    for suffix in ["", "/Rivets", "/Clips", "/Line"] {
+        check(
+            &assembly,
+            &format!("/P38g/CockpitInterior/FootwellLiners{suffix}"),
+        );
+    }
     for side in ["Left", "Right"] {
         for suffix in ["", "/Carriage", "/Hinges", "/Edges", "/Rails"] {
             check(

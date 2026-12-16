@@ -5,6 +5,7 @@
 
 mod deck;
 mod fuel;
+mod liners;
 pub(super) mod pedestal;
 mod runners;
 mod tread;
@@ -29,6 +30,7 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     let mut prims = fuel::selectors();
     prims.extend(pedestal::prims());
     prims.extend(deck::prims());
+    prims.extend(liners::prims());
     for side in [-1., 1.] {
         prims.extend(pedal(side));
     }
