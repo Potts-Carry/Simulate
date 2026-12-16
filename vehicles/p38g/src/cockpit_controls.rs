@@ -22,7 +22,7 @@ pub(crate) mod column;
 mod floor;
 pub(crate) mod left_console;
 mod map_light;
-mod right_side;
+pub(crate) mod right_side;
 
 pub use column::p38g_uv_flood_lamp_m;
 pub(crate) use floor::pedestal::legends as pedestal_legends;

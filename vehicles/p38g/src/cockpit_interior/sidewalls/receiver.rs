@@ -11,6 +11,20 @@
 mod panel;
 mod support;
 
+const STAYS: [f32; 2] = [96., 121.];
+const FEET: [f32; 2] = [-32., 32.];
+
+pub(super) fn passages() -> Vec<([f32; 2], [f32; 2])> {
+    FEET.into_iter()
+        .flat_map(|x| {
+            STAYS.map(|depth| {
+                let a = at(x, 57., -depth);
+                ([-a.y, a.z + 0.0034], [0.0124, 0.0083])
+            })
+        })
+        .collect()
+}
+
 use glam::Vec3;
 
 use crate::drawing::INCH_M;

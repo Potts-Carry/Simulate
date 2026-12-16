@@ -265,3 +265,29 @@ fn radio_keys_and_selector_clear_their_apertures() {
         assert_eq!(radio.first(&l, size, p), Some("Lead"), "{p:?}");
     }
 }
+
+#[test]
+fn flap_cheek_and_hard_line_land_on_the_starboard_liner() {
+    let mut state = AirframeArticulation::default();
+    super::super::wing_controls(&mut state, false);
+    let interior = Assembly::collect(&state, "");
+    let [(_, size, l), _] = super::wing_cameras();
+    for (at, part) in [
+        ([369., 394.], "FlapGate/Cover"),
+        ([390., 407.], "FlapGate/Cover"),
+        ([408.5, 422.3], "FlapGate/Cover"),
+        ([380., 365.], "FlapGate/Cover"),
+        ([388., 390.], "FlapGate/Detents"),
+        ([366., 455.], "RightLiner/Rivets"),
+        ([388., 419.], "RightLiner/Rivets"),
+        ([446., 465.], "RightLiner/Rivets"),
+        ([374., 479.7], "RightLiner/Straps"),
+        ([382., 490.], "RightLiner/Line"),
+        ([395., 505.], "RightLiner/Line"),
+        ([409., 511.], "RightLiner/Line"),
+        ([415., 515.], "RightLiner/Straps"),
+        ([425., 525.], "RightLiner/Line"),
+    ] {
+        assert_eq!(interior.first(&l, size, at), Some(part), "{at:?}");
+    }
+}

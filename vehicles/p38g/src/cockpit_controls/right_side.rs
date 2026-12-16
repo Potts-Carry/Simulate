@@ -8,6 +8,9 @@ use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fair_curve, fix
 use crate::stations::COCKPIT_GREEN;
 use glam::Vec3;
 
+mod cover;
+pub(crate) use cover::legends;
+
 const X: Vec3 = Vec3::X;
 const Y: Vec3 = Vec3::Y;
 const Z: Vec3 = Vec3::Z;
@@ -122,11 +125,11 @@ fn flank() -> Vec<P38MeshPrim> {
     let mut cover = MeshBuilder::new();
     let mut dark = MeshBuilder::new();
     let mut cable = MeshBuilder::new();
-    enclosure(&mut body, &mut cover, &mut trim);
+    enclosure(&mut body, &mut trim);
     sector(&mut channel, &mut trim, &mut dark);
     apron(&mut cover, &mut trim, &mut dark);
     conduit(&mut cable, &mut trim);
-    rim(&mut dark, &mut trim);
+    cover::build(&mut body, &mut cover, &mut trim, &mut dark);
     [
         ("", COCKPIT_GREEN, body),
         ("/Cover", mat([0.224, 0.249, 0.196], 0.19, 0.49), cover),
@@ -143,19 +146,19 @@ fn flank() -> Vec<P38MeshPrim> {
     .collect()
 }
 
-fn enclosure(body: &mut MeshBuilder, cover: &mut MeshBuilder, trim: &mut MeshBuilder) {
+fn enclosure(body: &mut MeshBuilder, trim: &mut MeshBuilder) {
     // The moving arm passes between two cheeks. Its cross pin seats
     // between the bosses at each end of the shaft.
     for (x, width) in [(0.366, 0.0105), (0.412, 0.016)] {
         body.casting(
-            Vec3::new(x, 0.543, 0.151),
-            Y * 0.091,
+            Vec3::new(x, 0.547, 0.151),
+            Y * 0.087,
             Z * 0.067,
             X * width,
             0.008,
         );
     }
-    body.casting(PIVOT - Z * 0.064, Y * 0.080, X * 0.038, Z * 0.010, 0.005);
+    body.casting(PIVOT - Z * 0.050, Y * 0.080, X * 0.030, Z * 0.009, 0.005);
     for side in [-1., 1.] {
         trim.tube(
             PIVOT + X * side * 0.0072,
@@ -165,45 +168,6 @@ fn enclosure(body: &mut MeshBuilder, cover: &mut MeshBuilder, trim: &mut MeshBui
             24,
         );
     }
-    let plate = [
-        (0.574, 0.101),
-        (0.574, 0.251),
-        (0.570, 0.263),
-        (0.56, 0.269),
-        (0.509, 0.270),
-        (0.484, 0.265),
-        (0.462, 0.252),
-        (0.450, 0.237),
-        (0.448, 0.224),
-        (0.448, 0.102),
-        (0.454, 0.097),
-        (0.568, 0.097),
-    ];
-    let rows = [0.350, 0.357].map(|x| plate.iter().map(|&(y, z)| Vec3::new(x, y, z)).collect());
-    cover.loft(&rows, true, Inside::Axis);
-    let top = Vec3::new(0.349, 0.516, 0.246);
-    trim.casting(top, Y * 0.045, Z * 0.013, -X * 0.0014, 0.004);
-    for (y, z, r) in [
-        (0.551, 0.248, 0.0043),
-        (0.484, 0.245, 0.0043),
-        (0.566, 0.104, 0.0038),
-        (0.459, 0.11, 0.0038),
-    ] {
-        let q = Vec3::new(if z > 0.2 { 0.3476 } else { 0.350 }, y, z);
-        trim.screw(q, -X, r, y * 137.);
-    }
-    let handle = fair_curve(
-        &[
-            Vec3::new(0.35, 0.526, 0.21),
-            Vec3::new(0.342, 0.525, 0.206),
-            Vec3::new(0.34, 0.52, 0.193),
-            Vec3::new(0.34, 0.507, 0.141),
-            Vec3::new(0.343, 0.503, 0.137),
-            Vec3::new(0.35, 0.501, 0.136),
-        ],
-        4,
-    );
-    cover.conduit(&handle, 0.00235, 12);
 }
 
 fn sector(rails: &mut MeshBuilder, metal: &mut MeshBuilder, dark: &mut MeshBuilder) {
@@ -258,11 +222,11 @@ fn apron(cover: &mut MeshBuilder, trim: &mut MeshBuilder, dark: &mut MeshBuilder
         Y * 0.006,
         -X * 0.0375,
         Z * 0.0011,
-        0.001,
+        0.0023,
     );
     for (dx, w) in [(0.007, 0.007), (0.068, 0.007)] {
         let c = p + X * dx - Y * 0.019 - Z * 0.043;
-        cover.casting(c, X * w, Z * 0.044, Y * 0.0016, 0.0011);
+        cover.casting(c, X * w, Z * 0.044, Y * 0.0016, 0.0023);
         let q = c - Y * 0.0014 + Z * 0.016;
         trim.screw(q, -Y, 0.0043, 0.41);
         let end = c - Z * 0.039;
@@ -277,11 +241,11 @@ fn conduit(cable: &mut MeshBuilder, metal: &mut MeshBuilder) {
     let line = fair_curve(
         &[
             Vec3::new(0.408, 0.450, 0.192),
-            Vec3::new(0.415, 0.435, 0.244),
-            Vec3::new(0.419, 0.460, 0.273),
-            Vec3::new(0.416, 0.525, 0.276),
-            Vec3::new(0.412, 0.591, 0.277),
-            Vec3::new(0.412, 0.610, 0.268),
+            Vec3::new(0.409, 0.437, 0.244),
+            Vec3::new(0.408, 0.460, 0.273),
+            Vec3::new(0.410, 0.525, 0.276),
+            Vec3::new(0.410, 0.591, 0.277),
+            Vec3::new(0.408, 0.610, 0.268),
             Vec3::new(0.405, 0.622, 0.237),
             Vec3::new(0.405, 0.622, 0.214),
         ],
@@ -292,26 +256,5 @@ fn conduit(cable: &mut MeshBuilder, metal: &mut MeshBuilder) {
         if let Some(&p) = line.get(i) {
             metal.tube(p - Y * 0.004, p + Y * 0.004, 0.0044, 0.0044, 14);
         }
-    }
-}
-
-fn rim(dark: &mut MeshBuilder, trim: &mut MeshBuilder) {
-    let outline = [
-        (0.571, 0.251),
-        (0.564, 0.268),
-        (0.556, 0.272),
-        (0.509, 0.272),
-        (0.48, 0.266),
-        (0.46, 0.252),
-        (0.450, 0.236),
-    ];
-    let rings = outline.map(|(y, z)| {
-        let p = Vec3::new(0.354, y, z);
-        let a = p + X * 0.016;
-        vec![p, a, a - Z * 0.003, p - Z * 0.003]
-    });
-    dark.loft(&rings, true, Inside::Axis);
-    for (y, z) in [(0.557, 0.272), (0.515, 0.272), (0.47, 0.259)] {
-        trim.screw(Vec3::new(0.362, y, z), Z, 0.0023, y * 84.);
     }
 }

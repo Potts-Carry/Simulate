@@ -390,3 +390,28 @@ fn the_radio_head_has_solid_keys_slotted_deck_and_recessed_ports() {
         check(&parts, &format!("/P38g/CockpitInterior/Radio{key}"));
     }
 }
+
+#[test]
+fn flap_quadrant_folding_crank_and_slotted_liners_are_closed() {
+    let parts = prims();
+    for suffix in [
+        "FlapLever",
+        "FlapLever/Knob",
+        "FlapLever/Stem",
+        "FlapLever/Trigger",
+        "FlapLever/Wear",
+        "FlapGate",
+        "FlapGate/Cover",
+        "FlapGate/Detents",
+        "FlapGate/Sector",
+        "FlapGate/Channel",
+        "FlapGate/Sheath",
+        "RightLiner/Back",
+        "RightLiner/Step",
+        "RightLiner/Rivets",
+        "RightLiner/Line",
+        "RightLiner/Straps",
+    ] {
+        check(&parts, &format!("/P38g/CockpitInterior/{suffix}"));
+    }
+}

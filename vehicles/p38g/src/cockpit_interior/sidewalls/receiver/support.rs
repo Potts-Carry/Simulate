@@ -5,8 +5,8 @@ use super::{N, Receiver, U, V, Vec3, at, panel::PLUG};
 use crate::mesh::fair_curve;
 
 pub(super) fn build(r: &mut Receiver) {
-    for sign in [-1., 1.] {
-        saddle(r, sign * 32.);
+    for x in super::FEET {
+        saddle(r, x);
     }
     let end = radio::drop_clip();
     let start = at(PLUG.x, PLUG.y, 34.);
@@ -46,7 +46,7 @@ fn saddle(r: &mut Receiver, x: f32) {
     let start = at(x, 55.6, -109.);
     r.cradle
         .casting(start, U * 0.011, N * 0.032, V * 0.0015, 0.002);
-    for d in [96., 121.] {
+    for d in super::STAYS {
         let p = at(x, 57., -d);
         let q = wall(1., p.y, p.z, 0.002);
         let u = U * 0.009;
