@@ -1,9 +1,9 @@
-//! Positions on the two folded planes. T.O. 01-75F-1 fig. 5 gives
+//! Positions on the folded apron. T.O. 01-75F-1 fig. 5 gives
 //! functions and groupings. Wording and spacing are reconstructed where
 //! indistinct in Z-4986, using the related box in the H/J manual as a guide.
 //! <https://stephentaylorhistorian.com/wp-content/uploads/2020/04/lockheed-p-38-lightning-pilot-flight-operation.pdf#page=6>
 
-use super::{Face, X, lower, upper};
+use super::{Face, X, lower};
 use crate::cockpit_placards::P38Placard;
 
 fn label(
@@ -23,51 +23,6 @@ fn label(
 }
 
 pub(crate) fn legends(plates: &mut Vec<P38Placard>) {
-    let plane = upper();
-    for (x, name, text, w) in [
-        (0.079, "EngineStarter", "STARTER", 0.017),
-        (0.109, "Fluorescent", "FLUOR", 0.0095),
-        (0.139, "PositionLights", "POSITION LIGHTS", 0.018),
-        (0.179, "LandingLights", "LANDING LIGHTS", 0.018),
-    ] {
-        plates.push(label(&plane, name, text, [x, 0.100, 0.00084], [w, 0.0026]));
-    }
-    for (x, name, text) in [
-        (0.069, "StarterLeft", "LEFT"),
-        (0.089, "StarterRight", "RIGHT"),
-        (0.109, "InstrumentLight", "INST"),
-        (0.129, "PositionWing", "WING"),
-        (0.149, "PositionTail", "TAIL"),
-        (0.169, "LandingLeft", "LEFT"),
-        (0.189, "LandingRight", "RIGHT"),
-    ] {
-        plates.push(label(
-            &plane,
-            name,
-            text,
-            [x, 0.064, 0.00086],
-            [0.0085, 0.00275],
-        ));
-    }
-    for (x, name, text) in [
-        (0.027, "DilutionLeft", "LEFT"),
-        (0.047, "DilutionRight", "RIGHT"),
-    ] {
-        plates.push(label(
-            &plane,
-            name,
-            text,
-            [x, 0.044, 0.00188],
-            [0.0087, 0.0031],
-        ));
-    }
-    plates.push(label(
-        &plane,
-        "OilDilution",
-        "OIL DILUTION",
-        [0.037, 0.072, 0.00188],
-        [0.017, 0.0029],
-    ));
     let vertical = lower();
     for (x, name, text, w) in [
         (0.035, "Cooler", "OIL COOLER FLAPS", 0.028),

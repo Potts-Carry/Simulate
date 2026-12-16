@@ -162,3 +162,71 @@ const AMPS: &[[f64; 2]] = &[
     [614.0, 370.7],
     [609.0, 366.9],
 ];
+
+fn cap(parts: &[sim_p38g::P38MeshPrim], key: &str, x: f64, bat: bool) -> DVec3 {
+    let metal = parts.iter().find(|p| p.prim_path.ends_with(key)).unwrap();
+    let travel = if bat {
+        DVec3::new(0., 1., 1.)
+    } else {
+        DVec3::new(0., -0.0895, 1.)
+    };
+    let within = metal
+        .vertices
+        .iter()
+        .map(|v| {
+            metal
+                .rest_to_aircraft
+                .transform_point3(DVec3::from(v.position.map(f64::from)))
+        })
+        .filter(|p| (p.x - x).abs() < 0.0042 && p.y > 0.745 && p.z > 0.150);
+    let last = within
+        .clone()
+        .map(|p| p.dot(travel))
+        .fold(f64::NEG_INFINITY, f64::max);
+    let depth = if bat { 0.004 } else { 0.0013 };
+    let (sum, count) = within
+        .filter(|p| p.dot(travel) > last - depth)
+        .fold((DVec3::ZERO, 0_usize), |(s, n), p| (s + p, n + 1));
+    assert!(count > 8, "missing {key} {x}");
+    sum / count as f64
+}
+
+#[test]
+fn the_end_of_each_bat_and_each_pale_button_registers_above_the_nut() {
+    let parts = sim_p38g::p38g_mesh_prims();
+    let [(name, size, port), _] = wing_cameras();
+    let forward = |p| project(&Z4986_CAMERA, [788, 619], p);
+    for (x, uv, xy) in [
+        (0.027, [434.7, 367.6], [151.9, 352.4]),
+        (0.047, [446.8, 368.2], [162.4, 349.0]),
+        (0.109, [485.6, 356.6], [188.2, 332.6]),
+    ] {
+        let p = cap(&parts, "/SwitchBoxes/Graduations", x, false);
+        let wing = project(&port, size, p);
+        assert!(
+            forward(p).distance(DVec2::from(uv)) < 1.4,
+            "Z-4986 {} {p}",
+            forward(p)
+        );
+        assert!(wing.distance(DVec2::from(xy)) < 2.4, "{name} {wing}");
+    }
+    for (x, uv, side) in [
+        (0.069, [460.4, 351.5], Some([165.7, 334.9])),
+        (0.089, [472., 351.4], Some([175.5, 333.])),
+        (0.129, [497.7, 350.8], None),
+        (0.149, [509.5, 351.0], None),
+        (0.169, [521.6, 350.7], None),
+        (0.189, [533.7, 350.3], None),
+    ] {
+        let p = cap(&parts, "/SwitchBoxes/Toggles", x, true);
+        assert!(
+            forward(p).distance(DVec2::from(uv)) < 1.8,
+            "Z-4986 {} {p}",
+            forward(p)
+        );
+        if let Some(q) = side {
+            let wing = project(&port, size, p);
+            assert!(wing.distance(DVec2::from(q)) < 1.9, "{name} {wing}");
+        }
+    }
+}

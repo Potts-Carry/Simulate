@@ -62,8 +62,8 @@ fn main_switch_box() -> P38Placard {
         name: "MainSwitchBox",
         text: "MAIN SWITCH BOX",
         centre_m: centre.to_array(),
-        right_m: [0.045, 0.0, 0.0],
-        up_m: (up * 0.006).to_array(),
+        right_m: [0.050, 0.0, 0.0],
+        up_m: (up * 0.00755).to_array(),
     }
 }
 
