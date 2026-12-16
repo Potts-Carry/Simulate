@@ -27,6 +27,11 @@ pub(crate) mod right_side;
 pub use column::p38g_uv_flood_lamp_m;
 pub(crate) use floor::pedestal::legends as pedestal_legends;
 
+// Early K-1 and A-1 units share the same square pattern on the
+// two completed panels in Hangar Thirteen’s oxygen gauge comparison.
+// Nominal 1⅞ inch pitch estimated from the four exposed A-1 heads.
+const OXYGEN_STUD: f32 = 0.0238125;
+
 /// Black phenolic or hard-rubber grips and small knobs.
 const GRIP_BLACK: P38Material = mat([0.012, 0.011, 0.011], 0.0, 0.26);
 /// Polished steel on the upright and lever shafts in Z-4972.

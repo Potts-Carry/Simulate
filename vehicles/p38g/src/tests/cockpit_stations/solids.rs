@@ -189,7 +189,16 @@ fn quadrant_and_trim_controls_have_closed_cast_and_turned_parts() {
 #[test]
 fn pressure_gauge_has_closed_rings_and_mount() {
     let assembly = prims();
-    for suffix in ["", "/Rim", "/Mount", "/Fasteners", "/Flange"] {
+    for suffix in [
+        "",
+        "/Rim",
+        "/Mount",
+        "/Fasteners",
+        "/Flange",
+        "/CoverGlass",
+        "/Index",
+        "/oxygen_pressure/empty",
+    ] {
         check(&assembly, &format!("/P38g/CockpitInterior/Oxygen{suffix}"));
     }
 }

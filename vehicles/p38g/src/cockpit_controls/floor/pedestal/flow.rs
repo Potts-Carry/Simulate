@@ -6,6 +6,7 @@
 mod dial;
 
 use super::{CADMIUM, Inside, MeshBuilder, P38MeshPrim, P38PartRole, Parts, Vec3, X, Y, Z, fixed};
+use crate::cockpit_controls::OXYGEN_STUD as PITCH;
 use crate::instrument_panel::COVER_GLASS;
 use crate::mesh::mat;
 use crate::mesh::plate::punched_plate;
@@ -14,7 +15,6 @@ use glam::Quat;
 const C: Vec3 = Vec3::new(-0.0587, 0.59455, -0.06185);
 const UP: Vec3 = Vec3::new(0., 0.463296, 0.886204);
 const N: Vec3 = Vec3::new(0., -0.886204, 0.463296);
-const PITCH: f32 = 0.0238125;
 const LIGHT: Vec3 = Vec3::new(-0.0469, 0.5725, -0.10405);
 
 pub(super) fn build(p: &mut Parts) -> Vec<P38MeshPrim> {
