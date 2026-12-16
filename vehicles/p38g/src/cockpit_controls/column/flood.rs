@@ -1,5 +1,5 @@
 //! The port end projects below the rounded casing in Z-4972.
-//! T.O. 01-75FF-1, section I, fluorescent instrument lights, locates
+//! The H/J manual, section I, fluorescent instrument lights, locates
 //! the lighting unit on the forward side of the column. Application
 //! to this G, the hidden end and the aperture are inferred.
 

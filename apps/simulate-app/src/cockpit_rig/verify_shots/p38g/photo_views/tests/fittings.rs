@@ -162,3 +162,79 @@ fn the_mouth_branch_and_ferrule_fit_the_exposed_duct_in_z4986() {
     front(landmark(|p| p.x > 0.221 && p.x < 0.280), [604., 187.], 2.0);
     front(landmark(|p| p.z > 0.384 && p.z < 0.420), [639., 254.], 1.8);
 }
+
+fn limits(state: &sim_core::AirframeArticulation, suffix: &str) -> DVec3 {
+    let mesh = points(state, suffix);
+    let (low, high) = mesh.into_iter().fold(
+        (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY)),
+        |(low, high), p| (low.min(p), high.max(p)),
+    );
+    (low + high) * 0.5
+}
+
+#[test]
+fn selector_matches_both_exposures_and_travels_aft_along_its_gate() {
+    let mut state = sim_core::AirframeArticulation::default();
+    super::super::wing_controls(&mut state, false);
+    let [(_, size, cam), _] = wing_cameras();
+    let photo = limits(&state, "/FlapLever/Knob");
+    let left = project(&cam, size, photo);
+    assert!(left.distance(DVec2::new(385., 256.)) < 1.0, "{left}");
+    super::super::front_controls(&mut state);
+    let knob = limits(&state, "/FlapLever/Knob");
+    front(knob, [677., 343.], 1.0);
+    assert!(knob.distance(photo) < 0.00001);
+    use sim_core::FlapSelector::{Closed, Down, Maneuver, Up};
+    let [up, hold, mid, down] = [Up, Closed, Maneuver, Down].map(|command| {
+        state.cockpit.flap_selector = command;
+        limits(&state, "/FlapLever/Knob")
+    });
+    assert!(up.y > hold.y && hold.y > mid.y && mid.y > down.y);
+    assert!(hold.distance(knob) < 0.00001);
+}
+
+#[test]
+fn the_screened_lamp_moves_forward_behind_the_crossarm() {
+    let mut state = sim_core::AirframeArticulation::default();
+    super::super::wing_controls(&mut state, false);
+    let path = "/ControlColumn/RightLamp/Rim";
+    let lamp = limits(&state, path);
+    let [(_, _, cam), _] = wing_cameras();
+    let eye = DVec3::from_array(cam.eye_m);
+    assert!(occluded_by_arm(&state, eye, lamp));
+    super::super::front_controls(&mut state);
+    let aft = limits(&state, path);
+    assert!(!occluded_by_arm(
+        &state,
+        DVec3::from_array(Z4986_CAMERA.eye_m),
+        aft
+    ));
+    front(aft, [661., 453.], 1.4);
+    assert!(lamp.y > aft.y + 0.25);
+}
+
+fn occluded_by_arm(state: &sim_core::AirframeArticulation, eye: DVec3, lamp: DVec3) -> bool {
+    let asset = sim_maplibre::UsdAircraftAsset::p38g_shared().unwrap();
+    let suffix = "/ControlColumn/Arm";
+    let arm = asset
+        .parts()
+        .iter()
+        .find(|part| part.prim_path.ends_with(suffix))
+        .unwrap();
+    let vertices = points(state, suffix);
+    let ray = lamp - eye;
+    arm.indices.as_chunks::<3>().0.iter().any(|face| {
+        let [a, b, c] = face.map(|i| vertices[i as usize]);
+        let u = b - a;
+        let v = c - a;
+        let delta = eye - a;
+        let determinant = ray.dot(u.cross(v));
+        if determinant.abs() < 1e-13 {
+            return false;
+        }
+        let x = ray.dot(delta.cross(v)) / determinant;
+        let y = ray.dot(u.cross(delta)) / determinant;
+        let t = -delta.dot(u.cross(v)) / determinant;
+        x >= 0. && y >= 0. && x + y <= 1. && (0.0..1.0).contains(&t)
+    })
+}

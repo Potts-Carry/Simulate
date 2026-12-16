@@ -159,7 +159,9 @@ fn wing_controls(state: &mut sim_core::AirframeArticulation, right: bool) {
     state.cockpit.roll_norm = if right { -0.006 } else { 0.006 };
     state.cockpit.yaw_norm = 0.;
     state.cockpit.trim_norm = [0.; 3];
-    state.cockpit.flap_selector = sim_core::FlapSelector::Up;
+    // The knob and lower shaft triangulate to almost the same
+    // station in both exposures. The detent is inferred.
+    state.cockpit.flap_selector = sim_core::FlapSelector::Closed;
     // The NO STEP band is above the sill in both negatives, with more
     // exposed glass on the right. These fractions are estimates from
     // the two projected edges.

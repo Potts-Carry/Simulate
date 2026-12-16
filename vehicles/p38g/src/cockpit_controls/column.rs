@@ -8,6 +8,7 @@ mod aileron;
 mod cross_arm;
 mod flood;
 mod pedestal;
+mod right_lamp;
 
 use std::f32::consts::TAU;
 
@@ -89,6 +90,7 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     let mut prims = column_prims(pitch);
     prims.extend(wheel_prims([pitch, roll]));
     prims.extend(aileron::prims(pitch));
+    prims.extend(right_lamp::prims(pitch));
     prims
 }
 
