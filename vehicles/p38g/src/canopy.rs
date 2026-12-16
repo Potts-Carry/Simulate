@@ -20,11 +20,6 @@ use crate::gondola::{
 use crate::mesh::{Inside, MeshBuilder, P38ControlJoint, P38MeshPrim, P38PartRole, fixed, part};
 use crate::stations::{ARMOR_GLASS, CANOPY_FRAME, CANOPY_GLASS, GUNMETAL};
 
-/// Model `y` of the middle of the top hatch.
-pub(crate) fn hatch_mid_y() -> f32 {
-    fs_to_y(0.5 * (WINDSCREEN_TOP_FRAME_FS_IN + HATCH_AFT_FRAME_FS_IN))
-}
-
 /// Inner windscreen, rear face. The perforated shelf's two rear
 /// corners register in all three Lockheed plates. Its upper rail is
 /// immediately under the padded beam in the two wing views. The taper
@@ -265,11 +260,10 @@ fn glazing_prims() -> Vec<P38MeshPrim> {
             Vec3::ZERO,
         ),
     ];
-    let inside = Vec3::new(0.0, hatch_mid_y(), FRL_Z_M + 0.6);
     panes
         .into_iter()
         .map(|pane| {
-            let mut prim = pane.prim(inside);
+            let mut prim = pane.prim();
             prim.control_joints = pane_joint(pane.name).into_iter().collect();
             prim
         })
@@ -337,9 +331,28 @@ impl Pane {
         rings
     }
 
-    /// The pane's prim, lofted over the canopy sections it spans; `inside` is a point
-    /// in the cockpit.
-    fn prim(&self, inside: Vec3) -> P38MeshPrim {
+    // Each converging ring has a separate vertex for each column of
+    // the texture. Reflections at their shared point need one normal.
+    fn smooth_tip(&self, prim: &mut P38MeshPrim) {
+        let mut rings = prim.vertices.chunks_exact_mut(self.steps + 1);
+        let tip = match self.name {
+            "Windscreen" => rings.next(),
+            "Rear" => rings.next_back(),
+            _ => None,
+        };
+        if let Some(ring) = tip {
+            let Some(first) = ring.first() else { return };
+            if ring.iter().all(|v| v.position == first.position) {
+                let sum = ring.iter().map(|v| Vec3::from(v.normal)).sum::<Vec3>();
+                let n = sum.normalize_or(Vec3::Z).to_array();
+                for v in ring {
+                    v.normal = n;
+                }
+            }
+        }
+    }
+
+    fn prim(&self) -> P38MeshPrim {
         let (a_from, a_to) = self.arc;
         let rows: Vec<Vec<Vec3>> = self
             .rings()
@@ -359,7 +372,9 @@ impl Pane {
             })
             .collect();
         let mut glass = MeshBuilder::new();
-        glass.loft_open(&rows, Inside::Point(inside - self.origin));
+        // Columns run port to starboard, rows run aft. A test against
+        // one interior point can flip the concave turns near the rim.
+        glass.loft_open(&rows, Inside::ReverseWinding);
         // The pilot looks out through the back faces.
         let mut pane = part(
             &format!("/P38g/Canopy/Glazing/{}", self.name),
@@ -368,6 +383,7 @@ impl Pane {
             DMat4::from_translation(self.origin.as_dvec3()),
             glass,
         );
+        self.smooth_tip(&mut pane);
         pane.double_sided = true;
         if self.origin != Vec3::ZERO {
             pane.custom_hinge_axis = Some(DVec3::X);

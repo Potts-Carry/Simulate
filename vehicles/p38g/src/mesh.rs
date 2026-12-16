@@ -138,6 +138,8 @@ pub(crate) fn fixed(
 pub(crate) enum Inside {
     /// Rows are ordered so that column cross row points outward.
     Winding,
+    /// Rows are ordered so that row cross column points outward.
+    ReverseWinding,
     Axis,
     Point(Vec3),
 }
@@ -257,7 +259,7 @@ impl MeshBuilder {
                     ))
                     .map_or(Vec3::ZERO, |(a, b)| (a + b) * 0.5),
                 Inside::Point(p) => p,
-                Inside::Winding => Vec3::ZERO,
+                Inside::Winding | Inside::ReverseWinding => Vec3::ZERO,
             };
             for i in 0..cols_u32.saturating_sub(1) {
                 let a = base + r_u32 * cols_u32 + i;
@@ -267,12 +269,17 @@ impl MeshBuilder {
                 let quad_mid =
                     (self.position(a) + self.position(b) + self.position(c) + self.position(d))
                         * 0.25;
-                let out = if matches!(inside, Inside::Winding) {
+                let out = if matches!(inside, Inside::Winding | Inside::ReverseWinding) {
                     Vec3::ZERO
                 } else {
                     quad_mid - centroid
                 };
-                for tri in [[a, b, d], [a, d, c]] {
+                let faces = if matches!(inside, Inside::ReverseWinding) {
+                    [[a, d, b], [a, c, d]]
+                } else {
+                    [[a, b, d], [a, d, c]]
+                };
+                for tri in faces {
                     if let Some(fnrm) = self.push_oriented(tri, out) {
                         for v in tri {
                             let offset = v - base;

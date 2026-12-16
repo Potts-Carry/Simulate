@@ -190,3 +190,34 @@ fn the_stowed_stay_is_inside_the_closed_hood() {
         }
     }
 }
+
+/// A curved return can face a point inside the cockpit even though the
+/// panel is locally convex. Test each facet in sheet coordinates.
+#[test]
+fn all_five_panes_reflect_from_the_outside_through_their_end_rings() {
+    let parts = prims();
+    let mut glazing = parts
+        .iter()
+        .filter(|p| p.prim_path.contains("/Canopy/Glazing/"));
+    assert_eq!(glazing.clone().count(), 5);
+    for pane in &mut glazing {
+        let mut shared = std::collections::BTreeMap::new();
+        let path = &pane.prim_path;
+        for v in &pane.vertices {
+            let key = v.position.map(|x| (x * 1e6).round() as i32);
+            if let Some(n) = shared.insert(key, v.normal) {
+                assert_eq!(n, v.normal, "{path} split reflection at {key:?}");
+            }
+        }
+        for &tri in pane.indices.as_chunks::<3>().0 {
+            let [a, b, c] = tri.map(|i| Vec3::from(pane.vertices[i as usize].position));
+            let n = (b - a).cross(c - a).normalize();
+            assert!(n.z > 0., "{path} reversed at {a}");
+            let sum = tri
+                .into_iter()
+                .map(|i| Vec3::from(pane.vertices[i as usize].normal))
+                .sum::<Vec3>();
+            assert!(n.dot(sum) > 2.4, "{path} highlight break at {a}");
+        }
+    }
+}

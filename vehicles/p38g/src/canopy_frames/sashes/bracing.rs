@@ -131,7 +131,7 @@ pub(super) fn form(side: f32) -> Bracing {
         },
         Strap {
             slope: 0.656,
-            limits: [-0.244, 0.318],
+            limits: [-244. / 1000., 318. / 1000.],
             indices: -2..=3,
         },
     ];
