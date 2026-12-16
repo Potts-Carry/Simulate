@@ -48,7 +48,7 @@ fn engine(inhg: f64, rpm: f64, oil_c: f64, oil_psi: f64) -> EngineInputs {
 fn cruise() -> GaugeInputs {
     let qc = impact_pressure_from_cas_pa(200.0 * MPH_TO_M_S);
     let mut fuel_tanks_m3 = [None; FUEL_TANKS];
-    fuel_tanks_m3[..4].copy_from_slice(&[90.0, 45.0, 60.0, 30.0].map(|g| Some(g * US_GALLON_M3)));
+    fuel_tanks_m3[..4].copy_from_slice(&[60.0, 45.0, 40.0, 5.0].map(|g| Some(g * US_GALLON_M3)));
     GaugeInputs {
         pitot_static_pa: Some([ISA_P0_PA + qc, ISA_P0_PA]),
         altimeter_setting_hpa: Some(1_013.25),
@@ -113,9 +113,12 @@ fn the_engine_gage_unit_and_fuel_gauges_read_every_pointer() {
     assert!((hand_deg(n, GAGE_LEFT, 1) + 90.0).abs() < 0.5);
     // The fuel pressure the aircraft does not publish rests at its stop.
     assert!((hand_deg(n, GAGE_LEFT, 2).abs() - 180.).abs() < 0.5);
-    // Front tanks: 90 of 90 gal and 45 of 90, on opposite arcs.
-    assert!((hand_deg(n, FUEL_FRONT, 0) + 22.0).abs() < 0.5);
-    assert!((hand_deg(n, FUEL_FRONT, 1) - 96.5).abs() < 0.5);
+    // Each transmitter points at a different graduation. JSBSim
+    // reports the two mains first, but FRONT comes first on the board.
+    for (slot, l, r) in [(FUEL_FRONT, 70.2, 138.6), (FUEL_REAR, 47.2, 74.8)] {
+        assert!((hand_deg(n, slot, 0) + l).abs() < 0.3);
+        assert!((hand_deg(n, slot, 1) - r).abs() < 0.3);
+    }
     // Coolant temperature and suction are not published either.
     assert!((angle_deg(n, COOLANT_LEFT) + 60.0).abs() < 0.5);
     assert!((angle_deg(n, SUCTION) + 150.0).abs() < 0.5);
@@ -124,7 +127,7 @@ fn the_engine_gage_unit_and_fuel_gauges_read_every_pointer() {
 #[test]
 fn matching_quantities_read_on_opposite_halves_of_both_fuel_faces() {
     let mut gauges = p38_gauges();
-    for (fraction, front, rear) in [(0., 171., 171.), (0.5, 96.5, 101.5), (1., 22., 32.)] {
+    for (fraction, front, rear) in [(0., 165., 165.), (0.5, 89.7, 74.8), (1., 41.7, 22.1)] {
         let mut flight = cruise();
         for (tank, gallons) in flight.fuel_tanks_m3.iter_mut().zip([90., 90., 60., 60.]) {
             *tank = Some(gallons * fraction * US_GALLON_M3);

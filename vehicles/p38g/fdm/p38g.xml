@@ -156,9 +156,9 @@
     </ground_reactions>
 
     <propulsion>
-        <!-- Internal fuel 300 US gal (P-38G): 90 gal main tank forward of the front spar and
-             60 gal reserve tank aft of it, in each centre wing between gondola and boom,
-             6.0 lb/gal. Engine 0 feeds from tanks 0 and 2, engine 1 from tanks 1 and 3. -->
+        <!-- Internal fuel 300 US gal (P-38G): 90 gal main and 60 gal reserve per side at
+             6.0 lb/gal. The centroids are balance proxies, not surveyed tank stations.
+             Engine 0 feeds from tanks 0 and 2, engine 1 from tanks 1 and 3. -->
         <!-- 0: left main, 90 gal -->
         <tank type="FUEL">
             <location unit="IN">

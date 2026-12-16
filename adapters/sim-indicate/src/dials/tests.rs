@@ -211,8 +211,8 @@ fn a_dual_fuel_gauge_reads_its_two_tanks() {
     let fuel = &slot(&dials, "fuel_front").dial;
     let shown = GaugeIndications {
         tanks_m3: vec![
-            Some(90.0 * US_GALLON_M3),
-            Some(45.0 * US_GALLON_M3),
+            Some(60.0 * US_GALLON_M3),
+            Some(25.0 * US_GALLON_M3),
             None,
             None,
         ],
@@ -222,7 +222,7 @@ fn a_dual_fuel_gauge_reads_its_two_tanks() {
     let [left, right, ..] = pose.pointers.map(|p| wrapped_deg(p.angle_rad));
     // The two scales on the same face rise towards twelve on opposite sides.
     assert!(
-        (left - 338.).abs() < 0.2 && (right - 96.5).abs() < 0.2,
+        (left - 318.3).abs() < 0.2 && (right - 96.2).abs() < 0.2,
         "{left} {right}"
     );
     // The rear gauge's tanks report nothing, so its pointers park.

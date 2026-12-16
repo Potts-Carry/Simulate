@@ -29,6 +29,12 @@ pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 3] {
                 flush_head(&mut shields, centre + Vec3::X * x, right);
                 continue;
             }
+            "fuel_front" | "fuel_rear" => {
+                // The 8DJ12LAF face screws sit directly inside L and R.
+                flush_head(&mut shields, centre - Vec3::X * 0.00795, 1.93);
+                flush_head(&mut shields, centre + Vec3::X * 0.00795, -0.08);
+                continue;
+            }
             "engine_rpm_left" => 0.146,
             "engine_rpm_right" => -0.33,
             "engine_mp_left" | "engine_mp_right" => {

@@ -37,7 +37,7 @@ choice made where the sources are silent.
 | Tachometer L/R | 0-3,500 rpm, 3-1/8 in | electric | seen |
 | Engine gage unit L/R | oil 0-100 C, oil 0-200 psi, fuel 0-25 psi | B-7 pattern | seen on the G-13 board |
 | Coolant temperature L/R | 50-150 C | A-23 pattern | fan visible on 43-2285, exact type unconfirmed |
-| Fuel quantity FRONT, REAR | L and R pointers, US gal | - | seen; numerals unreadable |
+| Fuel quantity FRONT, REAR | L and R, 60 and 90 US gal scales | GE 8DJ12LAF pattern for FRONT | the loose pair appears interchanged |
 | Suction | 0-10 inHg | F-4 class | seen |
 | Hydraulic pressure (two) | 0–2,000 psi | - | Z-4986 shows 10 and 20 on both scales. The ×100 legend follows the right gauge on 43-2285. |
 
@@ -74,10 +74,15 @@ choice made where the sources are silent.
 - The upper thermometer uses the [carburetor thermometer scale](https://cdn.shopify.com/s/files/1/1343/9895/files/6_Temperature_Indicators.pdf#page=25).
   The 19 ticks span about 92°. The legend is inferred from the refitted
   gauge. The static hand follows the visible segment in Z-4986.
-- FRONT and REAR use the model's 90 and 60 gal capacities. Separate left
-  and right fan scales and the US gallon legend are visible. Endpoints,
-  intermediate values and linear spacing are estimates. The right scale
-  and its hand run counterclockwise from the lower stop.
+- [T.O. 01-75F-1, figure 15](https://img1.wsimg.com/blobby/go/9668d068-4850-4f0a-b24c-94fad410cae7/downloads/Pilots%20Flight%20Operating%20Instructions%20P-38.pdf?ver=1737924455517#page=17)
+  connects FRONT to the two reserves and REAR to the mains. The FRONT
+  legend placement in Z-4986 agrees with the [GE 8DJ12LAF](https://aeroantique.com/products/fuel-quantity-indicator-reserve-tanks-p-38-lightning-ge-8dj12laf).
+  Its two fans and [a second example](https://aeroantique.com/products/fuel-quantity-indicator-front-reserve-tanks-p-38-lightning-ge-8dj12laf-2)
+  give 11 marks per side. Use the angular pattern under FRONT on the
+  loose board for REAR. Its faint low ticks, intermediate values and
+  90 gal upper reading are estimates. The figure lists 93 gal per
+  main, while the simulation carries 90. E is distinct from the hands'
+  unpowered position. Right hands move counterclockwise as quantity rises.
 - Case centres share a projective rectification of the 2068 × 1394 board
   photograph. The large four-hole patterns set the scale using the
   [standard 2.475 in screw pitch](https://www.dynoncertified.com/downloads/documentation/general/EFIS-D10A_Installation_Maintenance_Manual_Rev_D.pdf#page=20).

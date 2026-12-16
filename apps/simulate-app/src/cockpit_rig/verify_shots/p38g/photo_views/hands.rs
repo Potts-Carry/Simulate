@@ -6,8 +6,8 @@ use crate::error::AppSimError;
 use sim_core::AirframeArticulation;
 
 // Degrees clockwise from up in the face plane. Use one mechanically
-// consistent altimeter reading for the observed hundreds hand. The front
-// pair of fuel hands almost touch at the bottom of their two arcs.
+// consistent altimeter reading for the observed hundreds hand. The fuel
+// hands hang below E with no power. Only one rear tip is visible.
 const OBSERVED: &[(&str, &[f64])] = &[
     ("engine_mp_left", &[-2.5]),
     ("engine_mp_right", &[-3.5]),
@@ -22,6 +22,7 @@ const OBSERVED: &[(&str, &[f64])] = &[
     ("aux_hydraulic_pressure", &[-84.5]),
     ("aux_hydraulic_system_pressure", &[-60.2]),
     ("fuel_front", &[-171., 171.]),
+    ("fuel_rear", &[-179., 179.]),
 ];
 
 /// The hundred-foot hand in the right wing view lies at a steeper angle

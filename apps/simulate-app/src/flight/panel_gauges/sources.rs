@@ -28,10 +28,10 @@ pub(super) enum Source {
 }
 
 /// The fuel tanks a `system.fuel.<tank>` source may name, in the flight
-/// model's tank order: the P-38G's main tanks forward of the front spar,
-/// then its reserves aft.
+/// model's tank order. The P-38G reports both mains (REAR) before
+/// either reserve (FRONT). See T.O. 01-75F-1, figure 15.
 pub(super) const TANKS: [&str; sim_core::FUEL_TANKS] =
-    ["front_left", "front_right", "rear_left", "rear_right"];
+    ["rear_left", "rear_right", "front_left", "front_right"];
 
 fn fuel_tank(path: &str) -> Option<usize> {
     let tank = path.strip_prefix("fuel.")?;

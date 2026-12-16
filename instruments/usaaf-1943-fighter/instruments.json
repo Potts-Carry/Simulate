@@ -2293,7 +2293,7 @@
     },
     {
       "id": "fuel_quantity_front",
-      "name": "Fuel quantity gage, front tanks, left and right pointers, 0-90 US gal",
+      "name": "Fuel quantity gage, front reserve tanks, left and right pointers, 0-60 US gal",
       "bezel": {
         "Custom": {
           "diameter_m": 0.056
@@ -2313,30 +2313,373 @@
               "angle_deg": 0
             },
             {
-              "value": 90,
-              "angle_deg": 149
+              "value": 5,
+              "angle_deg": 26.4
+            },
+            {
+              "value": 10,
+              "angle_deg": 39
+            },
+            {
+              "value": 15,
+              "angle_deg": 49.9
+            },
+            {
+              "value": 20,
+              "angle_deg": 60.7
+            },
+            {
+              "value": 25,
+              "angle_deg": 68.8
+            },
+            {
+              "value": 30,
+              "angle_deg": 75.3
+            },
+            {
+              "value": 35,
+              "angle_deg": 85.1
+            },
+            {
+              "value": 40,
+              "angle_deg": 94.8
+            },
+            {
+              "value": 45,
+              "angle_deg": 105
+            },
+            {
+              "value": 60,
+              "angle_deg": 123.3
             }
           ],
           "transmitter_tau_s": 4.0
         }
       },
       "dial": {
-        "reference_deg": -171,
+        "reference_deg": -165,
         "face_diameter_m": 0.048,
         "graduations": [
           {
-            "from": 15,
-            "to": 90,
+            "from": 5,
+            "to": 40,
             "every": 5
           },
           {
-            "from": 15,
+            "from": 0,
+            "to": 45,
+            "every": 15,
+            "major": true
+          },
+          {
+            "from": 60,
+            "to": 60,
+            "every": 15,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0,
+            "text": "E"
+          },
+          {
+            "value": 15,
+            "text": "15"
+          },
+          {
+            "value": 30,
+            "text": "30"
+          },
+          {
+            "value": 45,
+            "text": "45"
+          },
+          {
+            "value": 60,
+            "text": "60"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0,
+              -0.633
+            ],
+            "text": "U. S. GALS.",
+            "size": 0.092
+          },
+          {
+            "at": [
+              0,
+              -0.47
+            ],
+            "text": "FULL",
+            "size": 0.087
+          },
+          {
+            "at": [
+              -0.452,
+              0
+            ],
+            "text": "L",
+            "size": 0.182
+          },
+          {
+            "at": [
+              0.452,
+              0
+            ],
+            "text": "R",
+            "size": 0.182
+          },
+          {
+            "at": [
+              0,
+              0.276
+            ],
+            "text": "RESERVE",
+            "size": 0.096
+          },
+          {
+            "at": [
+              0,
+              0.423
+            ],
+            "text": "TANKS",
+            "size": 0.096
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.84,
+            "width": 0.096,
+            "tail": 0.435
+          }
+        ]
+      },
+      "pointers": [
+        {
+          "id": "right",
+          "source": "system.fuel.front_right",
+          "kind": {
+            "FuelQuantity": {
+              "units": "UsGallons",
+              "scale": [
+                {
+                  "value": 0,
+                  "angle_deg": 0
+                },
+                {
+                  "value": 5,
+                  "angle_deg": 26.4
+                },
+                {
+                  "value": 10,
+                  "angle_deg": 39
+                },
+                {
+                  "value": 15,
+                  "angle_deg": 49.9
+                },
+                {
+                  "value": 20,
+                  "angle_deg": 60.7
+                },
+                {
+                  "value": 25,
+                  "angle_deg": 68.8
+                },
+                {
+                  "value": 30,
+                  "angle_deg": 75.3
+                },
+                {
+                  "value": 35,
+                  "angle_deg": 85.1
+                },
+                {
+                  "value": 40,
+                  "angle_deg": 94.8
+                },
+                {
+                  "value": 45,
+                  "angle_deg": 105
+                },
+                {
+                  "value": 60,
+                  "angle_deg": 123.3
+                }
+              ],
+              "transmitter_tau_s": 4.0
+            }
+          },
+          "dial": {
+            "reference_deg": 165,
+            "pointers": [
+              {
+                "shape": "Lance",
+                "length": 0.84,
+                "width": 0.096,
+                "tail": 0.435
+              }
+            ],
+            "graduations": [
+              {
+                "from": 5,
+                "to": 40,
+                "every": 5
+              },
+              {
+                "from": 0,
+                "to": 45,
+                "every": 15,
+                "major": true
+              },
+              {
+                "from": 60,
+                "to": 60,
+                "every": 15,
+                "major": true
+              }
+            ],
+            "numerals": [
+              {
+                "value": 0,
+                "text": "E"
+              },
+              {
+                "value": 15,
+                "text": "15"
+              },
+              {
+                "value": 30,
+                "text": "30"
+              },
+              {
+                "value": 45,
+                "text": "45"
+              },
+              {
+                "value": 60,
+                "text": "60"
+              }
+            ]
+          }
+        }
+      ],
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "fuel_quantity_rear",
+      "name": "Fuel quantity gage, rear main tanks, left and right pointers, 0-90 US gal",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.056
+        }
+      },
+      "source": "system.fuel.rear_left",
+      "needle": {
+        "natural_frequency_rad_s": 6.0,
+        "damping_ratio": 0.9
+      },
+      "kind": {
+        "FuelQuantity": {
+          "units": "UsGallons",
+          "scale": [
+            {
+              "value": 0,
+              "angle_deg": 0
+            },
+            {
+              "value": 5,
+              "angle_deg": 23
+            },
+            {
+              "value": 10,
+              "angle_deg": 35
+            },
+            {
+              "value": 15,
+              "angle_deg": 46
+            },
+            {
+              "value": 20,
+              "angle_deg": 58
+            },
+            {
+              "value": 25,
+              "angle_deg": 66
+            },
+            {
+              "value": 30,
+              "angle_deg": 73
+            },
+            {
+              "value": 35,
+              "angle_deg": 79
+            },
+            {
+              "value": 40,
+              "angle_deg": 84.2
+            },
+            {
+              "value": 45,
+              "angle_deg": 90.2
+            },
+            {
+              "value": 50,
+              "angle_deg": 99.4
+            },
+            {
+              "value": 55,
+              "angle_deg": 107.4
+            },
+            {
+              "value": 60,
+              "angle_deg": 117.8
+            },
+            {
+              "value": 90,
+              "angle_deg": 142.9
+            }
+          ],
+          "transmitter_tau_s": 4.0
+        }
+      },
+      "dial": {
+        "reference_deg": -165,
+        "face_diameter_m": 0.048,
+        "graduations": [
+          {
+            "from": 5,
+            "to": 55,
+            "every": 5
+          },
+          {
+            "from": 0,
+            "to": 60,
+            "every": 15,
+            "major": true
+          },
+          {
+            "from": 90,
             "to": 90,
             "every": 15,
             "major": true
           }
         ],
         "numerals": [
+          {
+            "value": 0,
+            "text": "E"
+          },
           {
             "value": 15,
             "text": "15"
@@ -2362,42 +2705,66 @@
           {
             "at": [
               0,
-              -0.36
+              -0.397
             ],
-            "text": "U.S. GAL.",
-            "size": 0.122
+            "text": "U. S. GALS.",
+            "size": 0.092
           },
           {
             "at": [
-              -0.416,
-              0.03
+              0,
+              -0.678
+            ],
+            "text": "FULL",
+            "size": 0.087
+          },
+          {
+            "at": [
+              -0.452,
+              0
             ],
             "text": "L",
-            "size": 0.19
+            "size": 0.182
           },
           {
             "at": [
-              0.416,
-              0.03
+              0.452,
+              0
             ],
             "text": "R",
-            "size": 0.19
+            "size": 0.182
+          },
+          {
+            "at": [
+              0,
+              0.276
+            ],
+            "text": "MAIN",
+            "size": 0.096
+          },
+          {
+            "at": [
+              0,
+              0.423
+            ],
+            "text": "TANKS",
+            "size": 0.096
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.896,
-            "width": 0.067,
-            "tail": 0.07
+            "length": 0.84,
+            "width": 0.096,
+            "tail": 0.435
           }
         ]
       },
       "pointers": [
         {
           "id": "right",
-          "source": "system.fuel.front_right",
+          "source": "system.fuel.rear_right",
           "kind": {
             "FuelQuantity": {
               "units": "UsGallons",
@@ -2407,37 +2774,95 @@
                   "angle_deg": 0
                 },
                 {
+                  "value": 5,
+                  "angle_deg": 23
+                },
+                {
+                  "value": 10,
+                  "angle_deg": 35
+                },
+                {
+                  "value": 15,
+                  "angle_deg": 46
+                },
+                {
+                  "value": 20,
+                  "angle_deg": 58
+                },
+                {
+                  "value": 25,
+                  "angle_deg": 66
+                },
+                {
+                  "value": 30,
+                  "angle_deg": 73
+                },
+                {
+                  "value": 35,
+                  "angle_deg": 79
+                },
+                {
+                  "value": 40,
+                  "angle_deg": 84.2
+                },
+                {
+                  "value": 45,
+                  "angle_deg": 90.2
+                },
+                {
+                  "value": 50,
+                  "angle_deg": 99.4
+                },
+                {
+                  "value": 55,
+                  "angle_deg": 107.4
+                },
+                {
+                  "value": 60,
+                  "angle_deg": 117.8
+                },
+                {
                   "value": 90,
-                  "angle_deg": 149
+                  "angle_deg": 142.9
                 }
               ],
               "transmitter_tau_s": 4.0
             }
           },
           "dial": {
-            "reference_deg": 171,
+            "reference_deg": 165,
             "pointers": [
               {
-                "shape": "Baton",
-                "length": 0.896,
-                "width": 0.067,
-                "tail": 0.07
+                "shape": "Lance",
+                "length": 0.84,
+                "width": 0.096,
+                "tail": 0.435
               }
             ],
             "graduations": [
               {
-                "from": 15,
-                "to": 90,
+                "from": 5,
+                "to": 55,
                 "every": 5
               },
               {
-                "from": 15,
+                "from": 0,
+                "to": 60,
+                "every": 15,
+                "major": true
+              },
+              {
+                "from": 90,
                 "to": 90,
                 "every": 15,
                 "major": true
               }
             ],
             "numerals": [
+              {
+                "value": 0,
+                "text": "E"
+              },
               {
                 "value": 15,
                 "text": "15"
@@ -2457,175 +2882,6 @@
               {
                 "value": 90,
                 "text": "90"
-              }
-            ]
-          }
-        }
-      ],
-      "lettering": {
-        "numerals": {
-          "face": "us-ms33558"
-        }
-      }
-    },
-    {
-      "id": "fuel_quantity_rear",
-      "name": "Fuel quantity gage, rear tanks, left and right pointers, 0-60 US gal",
-      "bezel": {
-        "Custom": {
-          "diameter_m": 0.056
-        }
-      },
-      "source": "system.fuel.rear_left",
-      "needle": {
-        "natural_frequency_rad_s": 6.0,
-        "damping_ratio": 0.9
-      },
-      "kind": {
-        "FuelQuantity": {
-          "units": "UsGallons",
-          "scale": [
-            {
-              "value": 0,
-              "angle_deg": 0
-            },
-            {
-              "value": 60,
-              "angle_deg": 139
-            }
-          ],
-          "transmitter_tau_s": 4.0
-        }
-      },
-      "dial": {
-        "reference_deg": -171,
-        "face_diameter_m": 0.048,
-        "graduations": [
-          {
-            "from": 15,
-            "to": 60,
-            "every": 5
-          },
-          {
-            "from": 15,
-            "to": 60,
-            "every": 15,
-            "major": true
-          }
-        ],
-        "numerals": [
-          {
-            "value": 15,
-            "text": "15"
-          },
-          {
-            "value": 30,
-            "text": "30"
-          },
-          {
-            "value": 45,
-            "text": "45"
-          },
-          {
-            "value": 60,
-            "text": "60"
-          }
-        ],
-        "legends": [
-          {
-            "at": [
-              0,
-              -0.36
-            ],
-            "text": "U.S. GAL.",
-            "size": 0.122
-          },
-          {
-            "at": [
-              -0.416,
-              0.03
-            ],
-            "text": "L",
-            "size": 0.19
-          },
-          {
-            "at": [
-              0.416,
-              0.03
-            ],
-            "text": "R",
-            "size": 0.19
-          }
-        ],
-        "luminous": true,
-        "pointers": [
-          {
-            "shape": "Lance",
-            "length": 0.896,
-            "width": 0.067,
-            "tail": 0.07
-          }
-        ]
-      },
-      "pointers": [
-        {
-          "id": "right",
-          "source": "system.fuel.rear_right",
-          "kind": {
-            "FuelQuantity": {
-              "units": "UsGallons",
-              "scale": [
-                {
-                  "value": 0,
-                  "angle_deg": 0
-                },
-                {
-                  "value": 60,
-                  "angle_deg": 139
-                }
-              ],
-              "transmitter_tau_s": 4.0
-            }
-          },
-          "dial": {
-            "reference_deg": 171,
-            "pointers": [
-              {
-                "shape": "Baton",
-                "length": 0.896,
-                "width": 0.067,
-                "tail": 0.07
-              }
-            ],
-            "graduations": [
-              {
-                "from": 15,
-                "to": 60,
-                "every": 5
-              },
-              {
-                "from": 15,
-                "to": 60,
-                "every": 15,
-                "major": true
-              }
-            ],
-            "numerals": [
-              {
-                "value": 15,
-                "text": "15"
-              },
-              {
-                "value": 30,
-                "text": "30"
-              },
-              {
-                "value": 45,
-                "text": "45"
-              },
-              {
-                "value": 60,
-                "text": "60"
               }
             ]
           }
