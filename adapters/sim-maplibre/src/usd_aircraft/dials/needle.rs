@@ -80,6 +80,10 @@ impl Solid {
     /// The prism of `outline` (dial plane, `x` right, `z` up) between
     /// `y = back` and `y = front`, front toward `-Y`.
     pub(super) fn prism(&mut self, outline: &[Vec2], back: f32, front: f32) {
+        self.extrude(outline, back, front, false);
+    }
+
+    fn extrude(&mut self, outline: &[Vec2], back: f32, front: f32, half: bool) {
         let at = |p: Vec2, y: f32| Vec3::new(p.x, y, p.y);
         for [a, b, c] in ear_clip(outline) {
             self.triangle([at(a, front), at(b, front), at(c, front)], Vec3::NEG_Y);
@@ -90,6 +94,9 @@ impl Solid {
             let Some(&b) = outline.get((i + 1) % outline.len()) else {
                 continue;
             };
+            if half && a.x == 0. && b.x == 0. {
+                continue;
+            }
             let edge = b - a;
             let side = if ccw {
                 Vec3::new(edge.y, 0.0, -edge.x)
@@ -223,12 +230,50 @@ pub(super) fn carrier(part: &UsdMeshPart, solid: Solid) -> UsdMeshPart {
     }
 }
 
-pub(super) fn counterweight(profile: &[[f32; 2]], radius: f32) -> Solid {
-    let boundary: Vec<_> = profile
-        .iter()
-        .map(|&[x, y]| Vec2::new(x, -y) * radius)
-        .collect();
+// Use the two chord lengths where the enamel and balance meet the
+// collar. Its outer edge is the circle through those four corners.
+// Each half section runs up the bore and out to the side of the blade.
+// The cut on the mirror plane is internal, so it carries no triangles.
+pub(super) fn counterweight(
+    profile: &[[f32; 2]],
+    blade: &[[f32; 2]],
+    radius: f32,
+    journal: f32,
+) -> Solid {
     let mut solid = Solid::default();
-    solid.prism(&boundary, 0.002 * radius, -0.007 * radius);
+    let (Some(&[arm, top]), Some(&[neck, tail])) = (blade.first(), profile.first()) else {
+        return solid;
+    };
+    let a = Vec2::new(arm.abs(), -top) * radius;
+    let b = Vec2::new(neck.abs(), -tail) * radius;
+    let centre = (a.length_squared() - b.length_squared()) / (2. * (a.y - b.y));
+    let c = Vec2::Y * centre;
+    let circle = |v: Vec2| v.x.atan2(v.y - centre);
+    let (start, end) = (circle(a), circle(b));
+    let bore = journal + 0.00006;
+    let mut half = vec![Vec2::Y * a.y, a];
+    for i in 1..18 {
+        let (s, t) = (start + (end - start) * i as f32 / 18.).sin_cos();
+        half.push(c + a.distance(c) * Vec2::new(s, t));
+    }
+    for &[x, z] in profile {
+        if x >= 0. {
+            break;
+        }
+        half.push(Vec2::new(-x, -z) * radius);
+    }
+    let tip = profile.iter().map(|&[_, z]| z).fold(tail, f32::max);
+    half.extend([Vec2::NEG_Y * (tip * radius), Vec2::NEG_Y * bore]);
+    for i in 1..24 {
+        let (s, t) = (std::f32::consts::PI * i as f32 / 24.).sin_cos();
+        half.push(Vec2::new(s, -t) * bore);
+    }
+    half.push(Vec2::Y * bore);
+    for _ in 0..2 {
+        solid.extrude(&half, 0., -0.009 * radius, true);
+        for p in &mut half {
+            p.x = -p.x;
+        }
+    }
     solid
 }

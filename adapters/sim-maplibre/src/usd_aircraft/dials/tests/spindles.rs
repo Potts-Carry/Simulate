@@ -75,7 +75,8 @@ fn manifold_balances_follow_their_own_shaft_at_both_stops_and_midscale() {
         let weight = relative_to(balance, hub);
         assert!(hands.clone().all(|p| p.z > 2.1 && p.z < 29.5));
         assert!(hands.clone().any(|p| p.z > 29.2));
-        assert!(weight.clone().all(|p| p.z < -2.1 && p.z > -14.9));
+        assert_bearing(&asset, unit, 0);
+        assert!(weight.clone().all(|p| p.z <= 2.22 && p.z > -14.9));
         assert!(weight.clone().any(|p| p.z < -14. && p.x.abs() > 0.5));
         let tallest = hands.chain(weight).map(|p| -p.y).fold(0., f64::max);
         let shield = part(&asset, "/Spindles/Shields");
@@ -102,5 +103,89 @@ fn manifold_balances_follow_their_own_shaft_at_both_stops_and_midscale() {
                 );
             }
         }
+    }
+}
+
+// Weld positions rather than indices because each sharp edge uses
+// distinct face normals. A closed bore contributes one inward wall.
+fn assert_closed(part: &UsdMeshPart) {
+    let mut edges = std::collections::BTreeMap::new();
+    for face in part.indices.as_chunks::<3>().0 {
+        let [a, b, c] = face.map(|v| {
+            part.vertices[v as usize]
+                .position
+                .map(|x| (x * 1e6).round() as i32)
+        });
+        for (a, b) in [(a, b), (b, c), (c, a)] {
+            assert_ne!(a, b);
+            let directions = edges.entry((a.min(b), a.max(b))).or_insert(Vec::new());
+            directions.push(a < b);
+        }
+    }
+    assert!(
+        edges
+            .values()
+            .all(|v| matches!(v.as_slice(), [a, b] if a != b)),
+        "{}",
+        part.prim_path
+    );
+}
+
+fn assert_bearing(asset: &UsdAircraftAsset, unit: &str, lane: usize) -> [f64; 2] {
+    let hub = part(asset, &format!("/{unit}/Hub"));
+    let shaft = format!("/{unit}/Pointer{lane}");
+    let blade = part(asset, &shaft);
+    let metal = part(asset, &format!("{shaft}/Carrier"));
+    assert_closed(metal);
+    assert_eq!(metal.needle_channel, blade.needle_channel);
+    let r = relative_to(hub, hub)
+        .map(|v| v.x.hypot(v.z))
+        .fold(0., f64::max);
+    let plate = relative_to(metal, hub);
+    let bore = plate
+        .clone()
+        .map(|v| v.x.hypot(v.z))
+        .fold(f64::INFINITY, f64::min);
+    assert!(
+        (0.055..0.065).contains(&(bore - r)),
+        "{unit}: {} mm",
+        bore - r
+    );
+    let enamel = relative_to(blade, hub);
+    let start = enamel.clone().map(|v| v.z).fold(f64::INFINITY, f64::min);
+    for side in [-1., 1.] {
+        let corner = enamel
+            .clone()
+            .find(|v| (v.z - start).abs() < 1e-5 && side * v.x > 0.)
+            .unwrap();
+        assert!(
+            plate
+                .clone()
+                .any(|p| (p.z - corner.z).abs() < 1e-5 && (p.x - corner.x).abs() < 1e-5)
+        );
+    }
+    let extent = plate.chain(enamel).map(|p| -p.y);
+    [
+        extent.clone().fold(f64::INFINITY, f64::min),
+        extent.fold(0., f64::max),
+    ]
+}
+
+#[test]
+fn dual_electric_hands_clear_each_other_even_when_parked_together() {
+    let asset = p38();
+    for unit in [
+        "fuel_front/fuel_quantity_front",
+        "fuel_rear/fuel_quantity_rear",
+    ] {
+        let [_, top] = assert_bearing(&asset, unit, 0);
+        let [bottom, _] = assert_bearing(&asset, unit, 1);
+        assert!(bottom > top + 0.09, "{unit}: gap {}", bottom - top);
+    }
+    for unit in [
+        "flight_airspeed/airspeed",
+        "flight_rate_of_climb/rate_of_climb",
+    ] {
+        assert_bearing(&asset, unit, 0);
     }
 }
