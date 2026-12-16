@@ -14,7 +14,7 @@ impl MeshBuilder {
             .iter()
             .zip(points.iter().skip(1))
             .map(|(&a, &b)| (a - p0).cross(b - p0))
-            .find(|n| n.length_squared() >= 1e-14)
+            .find(|n| n.length_squared() >= super::MIN_NORMAL_SQUARED)
             .unwrap_or(outward);
         if normal.dot(outward) < 0.0 {
             normal = -normal;

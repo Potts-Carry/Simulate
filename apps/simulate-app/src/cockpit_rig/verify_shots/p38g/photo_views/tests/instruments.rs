@@ -163,3 +163,76 @@ fn the_vacuum_valve_projects_from_its_four_fasteners() {
         assert!((cam - DVec2::from(xy)).length() < 1.1, "valve {p} at {cam}");
     }
 }
+
+// Trace the oblique ray between the two parallel polished faces. The
+// near cheek is seen directly. The other lies beyond both interfaces.
+fn apparent(eye: DVec3, target: DVec3, pane: &P38MeshPrim) -> DVec3 {
+    let v = pane.vertices.first().unwrap();
+    let normal = -pane
+        .rest_to_aircraft
+        .transform_vector3(DVec3::from(v.normal.map(f64::from)));
+    let section = pane.vertices.iter().map(|p| {
+        let v = pane
+            .rest_to_aircraft
+            .transform_point3(DVec3::from(p.position.map(f64::from)));
+        normal.dot(v)
+    });
+    let back = section.clone().fold(f64::INFINITY, f64::min);
+    let front = section.fold(f64::NEG_INFINITY, f64::max);
+    assert!(normal.dot(eye) < back && front < normal.dot(target));
+    let mut p = target;
+    for _ in 0..6 {
+        let cosine = (p - eye).normalize().dot(normal);
+        let offset =
+            (front - back) * (1. - cosine / (1.49_f64.powi(2) - 1. + cosine * cosine).sqrt());
+        p = target - normal * offset;
+    }
+    p
+}
+
+#[test]
+fn each_upright_has_two_slots_in_front_and_a_refracted_opening_on_the_far_wing() {
+    let parts = p38g_mesh_prims();
+    let piece = |suffix: &str| {
+        parts
+            .iter()
+            .find(|p| p.prim_path.ends_with(suffix))
+            .unwrap()
+    };
+    let glass = piece("/Canopy/BulletproofWindshield");
+    let views = wing_cameras();
+    for (far, suffix, observed, upper, lower) in [
+        (
+            1,
+            "/ArmorGlassFrame/Left",
+            [250.65, 126.65],
+            [259., 118.],
+            [262., 150.],
+        ),
+        (
+            0,
+            "/ArmorGlassFrame/Right",
+            [329., 70.7],
+            [556., 112.],
+            [555., 143.],
+        ),
+    ] {
+        let cheek = piece(suffix);
+        let high = centre(cheek, |v| (v.y - 0.505).hypot(v.z - 0.723) < 0.016);
+        let low = centre(cheek, |v| (v.y - 0.502).hypot(v.z - 0.689) < 0.016);
+        for (axis, mark) in [(high, upper), (low, lower)] {
+            let xy = project(&Z4986_CAMERA, [788, 619], axis);
+            assert!(
+                xy.distance(DVec2::from(mark)) < 3.,
+                "{suffix} exposed at {xy}"
+            );
+        }
+        let (_, size, camera) = &views[far];
+        let p = apparent(DVec3::from(camera.eye_m), high, glass);
+        let xy = project(camera, *size, p);
+        assert!(
+            xy.distance(DVec2::from(observed)) < 2.5,
+            "{suffix} through glass at {xy}"
+        );
+    }
+}

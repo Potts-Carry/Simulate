@@ -1,6 +1,10 @@
 //! Inner windscreen retaining channel. The seven holes are visible in
-//! Z-4986. The wing views show the return and opening on each cheek.
+//! Z-4986 with two narrow projections on each cheek. Each wing
+//! view looks directly at the low near bore and through the pane
+//! toward the high far bore. The upper lip is partly occluded.
 //! The edges that vanish behind the padded upper rail are extrapolated.
+
+mod seat;
 
 use glam::{Quat, Vec3};
 
@@ -15,13 +19,17 @@ const Z: Vec3 = Vec3::Z;
 const BASE: Vec3 = Vec3::new(-0.002, 0.467, 0.656);
 const W: f32 = 0.157;
 const DEPTH: f32 = 0.063;
-const PORT: [f32; 2] = [0.0345, 0.0335];
+const PORT: [f32; 2] = [0.035, 0.0331];
+const UPPER: [f32; 2] = [0.039, 0.067];
+const LEAN: f32 = 0.020;
 const PORT_R: f32 = 0.01315;
 
 pub(super) fn prims() -> Vec<P38MeshPrim> {
     let mut rim = MeshBuilder::new();
     let mut alloy = MeshBuilder::new();
     let mut lining = MeshBuilder::new();
+    let mut rails = MeshBuilder::new();
+    let mut trim = MeshBuilder::new();
     let [left, right, top_right, top_left] = inner_pane();
     let bright = mat([0.39, 0.397, 0.35], 0.73, 0.31);
     let metal = mat([0.25, 0.243, 0.215], 0.55, 0.43);
@@ -42,19 +50,21 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
         cheek_lip(&mut alloy, &mut rim, side);
         let plate = cheek(side);
         prims.push(piece(name, metal, plate));
-        channel(&mut rim, &mut alloy, &mut lining, a, b, side);
+        channel(&mut rails, &mut trim, &mut lining, a, b, side);
     }
+    seat::bottom(&mut rails, &mut trim);
+    seat::rail(&mut rails);
     for (offset, r) in [(0., 0.00175), (DEPTH, 0.00235)] {
         let at = BASE + Y * offset;
-        alloy.tube(at - X * W, at + X * W, r, r, 20);
+        alloy.tube(at - X * W, at + X * W, r, r, 16);
         let stop = at + Z * 0.0024;
-        rim.casting(stop, X * W, Y * 0.0013, Z * 0.0024, 0.0012);
+        seat::fold(&mut rim, stop, 0.0013, 0.0024);
         lining.tube(
             stop - X * W + Z * 0.0024,
             stop + X * W + Z * 0.0024,
             0.0015,
             0.0015,
-            12,
+            10,
         );
     }
 
@@ -66,6 +76,8 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     prims.extend([
         piece("", metal, rim),
         piece("/Edges", bright, alloy),
+        piece("/Rails", metal, rails),
+        piece("/Beads", bright, trim),
         piece("/Bedding", mat([0.021, 0.024, 0.02], 0., 0.63), lining),
     ]);
     prims
@@ -101,15 +113,17 @@ fn sill(rim: &mut MeshBuilder, alloy: &mut MeshBuilder) {
                 [0.00198, r + 0.00041],
                 [0.00188, r + 0.00017],
                 [0.00142, r - 0.0001],
-                [0., r - 0.0001],
+                [0.0004, r - 0.0001],
+                [0.0004, r + 0.00084],
+                [0.00158, r + 0.00084],
             ],
             48,
         );
     }
     let inner = BASE + Y * (DEPTH - 0.00032);
-    rim.casting(inner + Z * 0.0059, X * W, Y * 0.00163, Z * 0.0043, 0.00079);
+    seat::fold(rim, inner + Z * 0.0059, 0.00163, 0.0043);
     let edge = inner + Z * 0.01025;
-    alloy.tube(edge - X * W, edge + X * W, 0.0008, 0.0008, 12);
+    alloy.tube(edge - X * W, edge + X * W, 0.0008, 0.0008, 8);
     // A round bend turns each end of the return up into the upright.
     for s in [-1., 1.] {
         let a = BASE + X * s * (W - 0.009);
@@ -130,47 +144,84 @@ fn cheek(side: f32) -> MeshBuilder {
         [0., 0.],
         [0.0016, 0.038],
         [0.0076, 0.084],
-        [0.009, 0.086],
-        [0.013, 0.087],
-        [0.027, 0.081],
-        [0.058, 0.060],
-        [DEPTH, 0.053],
+        [0.009, 0.105],
+        [0.011, 0.111],
+        [0.015, 0.114],
+        [0.020, 0.114],
+        [0.032, 0.108],
+        [0.045, 0.096],
+        [0.055, 0.080],
+        [DEPTH, 0.060],
         [DEPTH, 0.013],
         [0.056, 0.006],
         [0.047, 0.],
     ];
-    punched_plate(&outline, 0.0016, &[(PORT, PORT_R)]).placed(
+    punched_plate(&outline, 0.0016, &[(PORT, PORT_R), (UPPER, PORT_R)]).placed(
         BASE + X * W * side,
-        Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+        Quat::from_rotation_y(-side * LEAN) * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
     )
 }
 
 fn cheek_lip(alloy: &mut MeshBuilder, rim: &mut MeshBuilder, side: f32) {
     let a = BASE + X * W * side;
-    let centre = a + Y * PORT[0] + Z * PORT[1];
-    for normal in [X, -X] {
-        alloy.revolve(
-            centre,
-            normal,
-            &[
-                [0.00155, PORT_R + 0.00098],
-                [0.00203, PORT_R + 0.0007],
-                [0.00215, PORT_R + 0.00024],
-                [0.00185, PORT_R],
-                [0., PORT_R - 0.00014],
-            ],
-            48,
-        );
+    let tilt = Quat::from_rotation_y(-side * LEAN);
+    let up = tilt * Z;
+    let x = tilt * X * side;
+    for [y, z] in [PORT, UPPER] {
+        let centre = a + Y * y + up * z;
+        for normal in [x, -x] {
+            alloy.revolve(
+                centre,
+                normal,
+                &[
+                    [0.00155, PORT_R + 0.00098],
+                    [0.00203, PORT_R + 0.0007],
+                    [0.00215, PORT_R + 0.00024],
+                    [0.00185, PORT_R],
+                    [0.00045, PORT_R - 0.00014],
+                    [0.00045, PORT_R + 0.00098],
+                    [0.00155, PORT_R + 0.00098],
+                ],
+                48,
+            );
+        }
     }
     let line = [
-        a + Z * 0.007,
-        a + Y * 0.0016 + Z * 0.038,
-        a + Y * 0.0076 + Z * 0.084,
+        a + up * 0.007,
+        a + Y * 0.0016 + up * 0.038,
+        a + Y * 0.0076 + up * 0.084,
+        a + Y * 0.009 + up * 0.105,
     ];
     alloy.conduit(&line, 0.00212, 16);
     for t in [0.008, 0.051] {
-        let seat = a + Y * t + X * side * 0.00157 + Z * 0.009;
-        rim.screw(seat, X * side, 0.00232, 120. * t * side);
+        let seat = a + Y * t + x * 0.00157 + up * 0.009;
+        rim.screw(seat, x, 0.00295, 120. * t * side);
+    }
+    let fore = a + Y * 0.055 + up * 0.054;
+    for axis in [x, -x] {
+        rim.tube(
+            fore + axis * 0.0015,
+            fore + axis * 0.0022,
+            0.0054,
+            0.0054,
+            20,
+        );
+        alloy.screw(fore + axis * 0.0021, axis, 0.0037, 0.84 * side);
+    }
+    let at = a + Y * 0.018 + up * 0.103;
+    let lip = [
+        at + up * 0.001 - Y * 0.009,
+        at + up * 0.009 - Y * 0.008,
+        at + up * 0.014 - Y * 0.003,
+        at + up * 0.014 + Y * 0.003,
+        at + up * 0.009 + Y * 0.008,
+    ];
+    let arc = crate::mesh::fair_curve(&lip, 3);
+    alloy.conduit(&arc, 0.00235, 14);
+    for axis in [x, -x] {
+        rim.tube(at + axis * 0.0015, at + axis * 0.0038, 0.0074, 0.0074, 24);
+        alloy.tube(at + axis * 0.0037, at + axis * 0.0068, 0.0059, 0.0055, 6);
+        rim.screw(at + axis * 0.0067, axis, 0.0035, side * 0.76);
     }
 }
 
@@ -194,7 +245,7 @@ fn channel(
         let end = foot + up * ((0.852 - foot.z) / up.z);
         (start, end)
     };
-    let depth = 0.033;
+    let depth = crate::canopy::INNER_CHANNEL_M;
     let row = |s: f32| {
         let (a, b) = seat(0.);
         let (d, c) = seat(depth);
@@ -226,13 +277,13 @@ fn channel(
             width * 0.0016,
             0.0015,
         );
-        alloy.tube(start, end, 0.00185, 0.00185, 16);
+        alloy.tube(start, end, 0.00185, 0.00185, 14);
     }
     let (start, end) = seat(0.016);
     for k in 0..6 {
         let p = start.lerp(end, (k as f32 + 0.64) / 6.56);
         let foot = p + across * 0.00268;
-        rim.tube(foot, foot + across * 0.00036, 0.00391, 0.00367, 20);
+        rim.tube(foot, foot + across * 0.00036, 0.00391, 0.00367, 16);
         alloy.screw(foot + across * 0.00035, across, 0.00304, k as f32 * 1.31);
     }
     let lug = end - up * 0.012;

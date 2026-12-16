@@ -28,6 +28,59 @@ fn side(mesh: &mut MeshBuilder, rim: &[Vec2], depth: f32) {
     }
 }
 
+fn area2(plate: &[Vec2], face: [usize; 3]) -> f32 {
+    let [a, b, c] = face.map(|i| plate.get(i));
+    match (a, b, c) {
+        (Some(a), Some(b), Some(c)) => (*b - *a).perp_dot(*c - *a),
+        _ => 0.,
+    }
+}
+
+fn rotations([a, b, c]: [usize; 3]) -> [[usize; 3]; 3] {
+    [[a, b, c], [b, c, a], [c, a, b]]
+}
+
+// An ear tangent to the next hole can be too thin for the 3-D mesh.
+// Switch its diagonal only inside a convex pair, leaving all bore edges,
+// positions and triangle winding intact.
+fn triangulate(plate: &[Vec2], starts: &[usize]) -> Vec<[usize; 3]> {
+    let mut indices = Vec::new();
+    let vertices = plate.iter().map(|p| p.as_dvec2().to_array());
+    earcut::Earcut::new().earcut(vertices, starts, &mut indices);
+    let mut faces = indices.as_chunks::<3>().0.to_vec();
+    let min = super::MIN_NORMAL_SQUARED.sqrt();
+    for i in 0..faces.len() {
+        let Some((before, after)) = faces.split_at_mut_checked(i) else {
+            continue;
+        };
+        let Some((ear, tail)) = after.split_first_mut() else {
+            continue;
+        };
+        if area2(plate, *ear).abs() >= min {
+            continue;
+        }
+        'edges: for [a, b, c] in rotations(*ear) {
+            for other in before.iter_mut().chain(tail.iter_mut()) {
+                let Some([_, _, d]) = rotations(*other)
+                    .into_iter()
+                    .find(|&[x, y, _]| x == c && y == b)
+                else {
+                    continue;
+                };
+                let sign = area2(plate, *other).signum();
+                let ab = [a, b, d];
+                let ac = [a, d, c];
+                if sign * area2(plate, ab) >= min && sign * area2(plate, ac) >= min {
+                    *ear = ab;
+                    *other = ac;
+                    break 'edges;
+                }
+            }
+        }
+    }
+    faces
+}
+
 pub(crate) fn punched_plate(
     outline: &[[f32; 2]],
     half_thickness: f32,
@@ -44,10 +97,7 @@ pub(crate) fn punched_plate(
         starts.push(plate.len());
         plate.extend(rim);
     }
-    let mut indices = Vec::new();
-    let vertices = plate.iter().map(|p| p.as_dvec2().to_array());
-    earcut::Earcut::new().earcut(vertices, &starts, &mut indices);
-    for &[i, j, k] in indices.as_chunks::<3>().0 {
+    for [i, j, k] in triangulate(&plate, &starts) {
         let (Some(a), Some(b), Some(c)) = (plate.get(i), plate.get(j), plate.get(k)) else {
             continue;
         };

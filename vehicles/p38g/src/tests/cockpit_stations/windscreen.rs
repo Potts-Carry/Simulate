@@ -224,6 +224,15 @@ fn frame_and_fitting_solids_share_each_edge_in_opposite_directions() {
         "OpenBrace/Sleeve",
         "LatchLeft/Handle",
         "LatchRight/Handle",
+        "BulletproofWindshield",
+        "ArmorGlassFrame",
+        "ArmorGlassFrame/Edges",
+        "ArmorGlassFrame/Left",
+        "ArmorGlassFrame/Right",
+        "ArmorGlassFrame/Shelf",
+        "ArmorGlassFrame/Rails",
+        "ArmorGlassFrame/Beads",
+        "ArmorGlassFrame/Bedding",
     ] {
         let surface = Surface::from(&assembly, part);
         let mut seen = std::collections::BTreeSet::new();

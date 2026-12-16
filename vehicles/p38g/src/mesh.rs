@@ -13,6 +13,8 @@ mod polygon;
 mod revolution;
 mod section;
 
+const MIN_NORMAL_SQUARED: f32 = 1e-14;
+
 /// PBR `UsdPreviewSurface` material parameters.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct P38Material {
@@ -174,7 +176,7 @@ impl MeshBuilder {
     fn push_oriented(&mut self, [a, b, c]: [u32; 3], outward: Vec3) -> Option<Vec3> {
         let (pa, pb, pc) = (self.position(a), self.position(b), self.position(c));
         let normal = (pb - pa).cross(pc - pa);
-        if normal.length_squared() < 1e-14 {
+        if normal.length_squared() < MIN_NORMAL_SQUARED {
             return None;
         }
         if normal.dot(outward) < 0.0 {

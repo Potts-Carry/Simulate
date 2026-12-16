@@ -40,24 +40,55 @@ pub(crate) fn inner_pane() -> [Vec3; 4] {
     ]
 }
 
+/// Optical section estimated from the two lips of the inner channel.
+pub(crate) const INNER_CHANNEL_M: f32 = 0.033;
+
+fn inner_glazing() -> P38MeshPrim {
+    let [a, b, c, d] = inner_pane();
+    let normal = (d - a).cross(b - a).normalize();
+    // The top of the channel is mitred against the horizontal pad support.
+    let seat = |bottom: Vec3, top: Vec3, off: Vec3| {
+        bottom + off + (top - bottom) * ((0.8505 - bottom.z - off.z) / (top.z - bottom.z))
+    };
+    let face = |offset: f32| {
+        let off = normal * offset;
+        let bed = Vec3::X * 0.00115;
+        [
+            a + off + bed,
+            b + off - bed,
+            seat(b, c, off) - bed,
+            seat(a, d, off) + bed,
+        ]
+    };
+    let rear = face(0.);
+    let front = face(INNER_CHANNEL_M);
+    let mut pane = MeshBuilder::new();
+    pane.polygon(&rear, -normal);
+    pane.polygon(&front, normal);
+    for (&[from, to], &[f, g]) in rear.array_windows::<2>().zip(front.array_windows::<2>()) {
+        pane.polygon(&[from, to, g, f], normal.cross(to - from));
+    }
+    let [l, _, _, u] = rear;
+    let [x, _, _, y] = front;
+    pane.polygon(&[u, l, x, y], normal.cross(l - u));
+    // The simulator blends both faces. Each contributes half the tint.
+    fixed(
+        "/P38g/Canopy/BulletproofWindshield",
+        P38PartRole::CabinInterior,
+        crate::mesh::P38Material {
+            opacity: ARMOR_GLASS.opacity * 0.5,
+            ..ARMOR_GLASS
+        },
+        pane,
+    )
+}
+
 pub(crate) fn canopy_prims() -> Vec<P38MeshPrim> {
     let mut prims = Vec::new();
     const STEPS: usize = FULL_BOW_STEPS;
     prims.extend(glazing_prims());
 
-    // Internal flat bulletproof windshield pane behind the windscreen
-    let mut armor_pane = MeshBuilder::new();
-    let glass = inner_pane();
-    let normal = (glass[1] - glass[0]).cross(glass[3] - glass[0]).normalize();
-    armor_pane.polygon(&glass, normal);
-    let mut centre = fixed(
-        "/P38g/Canopy/BulletproofWindshield",
-        P38PartRole::CabinInterior,
-        ARMOR_GLASS,
-        armor_pane,
-    );
-    centre.double_sided = true;
-    prims.push(centre);
+    prims.push(inner_glazing());
 
     // Flush canopy framing straps over the bows
     let mut frames = MeshBuilder::new();
