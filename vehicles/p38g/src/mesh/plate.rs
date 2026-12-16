@@ -100,25 +100,32 @@ pub(crate) fn slotted_plate(
     holes: &[([f32; 2], f32)],
     slots: &[([f32; 2], [f32; 2])],
 ) -> MeshBuilder {
-    let mut mesh = MeshBuilder::new();
-    // Face outward at the perimeter and into the bores at the returns.
-    let mut plate: Vec<Vec2> = outline.iter().rev().copied().map(Vec2::from).collect();
-    let mut starts = Vec::with_capacity(holes.len() + slots.len());
-    side(&mut mesh, &plate, half_thickness);
-    for &(centre, radius) in holes {
-        let rim = bore(centre, radius);
-        side(&mut mesh, &rim, half_thickness);
-        starts.push(plate.len());
-        plate.extend(rim);
-    }
-    for &([x, y], [u, v]) in slots {
-        let rim = [
+    let circles = holes.iter().map(|&(c, r)| bore(c, r));
+    let slots = slots.iter().map(|&([x, y], [u, v])| {
+        [
             [x - u, y + v],
             [x + u, y + v],
             [x + u, y - v],
             [x - u, y - v],
         ]
-        .map(Vec2::from);
+        .map(Vec2::from)
+        .to_vec()
+    });
+    pierced_sheet(outline, half_thickness, circles.chain(slots))
+}
+
+/// Both the perimeter and the individual apertures run clockwise in XZ.
+pub(crate) fn pierced_sheet(
+    outline: &[[f32; 2]],
+    half_thickness: f32,
+    apertures: impl IntoIterator<Item = Vec<Vec2>>,
+) -> MeshBuilder {
+    let mut mesh = MeshBuilder::new();
+    // Face outward at the perimeter and into the bores at the returns.
+    let mut plate: Vec<Vec2> = outline.iter().rev().copied().map(Vec2::from).collect();
+    let mut starts = Vec::new();
+    side(&mut mesh, &plate, half_thickness);
+    for rim in apertures {
         side(&mut mesh, &rim, half_thickness);
         starts.push(plate.len());
         plate.extend(rim);
@@ -160,6 +167,18 @@ impl MeshBuilder {
         for vertex in &mut self.vertices {
             vertex.position = (centre + rotation * Vec3::from(vertex.position)).to_array();
             vertex.normal = (rotation * Vec3::from(vertex.normal)).to_array();
+        }
+        self
+    }
+}
+
+impl super::P38MeshPrim {
+    /// Print on the stock itself. Keep the bored edges and folded sides
+    /// within the tile, leaving 1/64 of its width for mip filtering.
+    pub(crate) fn printed(mut self, centre: Vec3, right: Vec3, up: Vec3, radius: f32) -> Self {
+        for vertex in &mut self.vertices {
+            let d = (Vec3::from_array(vertex.position) - centre) * (31. / 64. / radius);
+            vertex.uv = [d.dot(right), -d.dot(up)].map(|x| x + 0.5);
         }
         self
     }

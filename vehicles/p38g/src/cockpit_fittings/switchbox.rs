@@ -60,20 +60,13 @@ pub(crate) fn legend_frame() -> (Vec3, Vec3) {
 // Keep the black ground, marks and lettering together on the same
 // stock. Floating quads cast little rectangular shadows in raking light.
 fn printed(name: &str, centre: Vec3, radius: f32, mesh: MeshBuilder) -> P38MeshPrim {
-    let mut prim = fixed(
+    fixed(
         &format!("/P38g/CockpitInterior/SwitchBoxes/{name}/print"),
         P38PartRole::DisplaySurface,
         mat([0.009, 0.009, 0.008], 0.07, 0.61),
         mesh,
-    );
-    // The side of a pierced or bent sheet also samples the print.
-    // Leave 1/64 of the tile around the face for mip filtering.
-    let down = -upper().up;
-    for vertex in &mut prim.vertices {
-        let d = (Vec3::from_array(vertex.position) - centre) * (31. / 64. / radius);
-        vertex.uv = [d.x, d.dot(down)].map(|x| x + 0.5);
-    }
-    prim
+    )
+    .printed(centre, X, upper().up, radius)
 }
 
 pub(super) fn prims() -> Vec<P38MeshPrim> {

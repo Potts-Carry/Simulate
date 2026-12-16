@@ -19,6 +19,7 @@ use crate::PanelError;
 #[serde(deny_unknown_fields)]
 pub struct FixedFace {
     paper: Option<[u8; 3]>,
+    ink: Option<[u8; 3]>,
     #[serde(default)]
     arcs: Vec<GraduatedArc>,
     #[serde(default)]
@@ -108,7 +109,8 @@ impl FixedFace {
         let (paper, ink) = match mode {
             FacePaint::Printed => {
                 let [r, g, b] = self.paper.unwrap_or([23, 23, 24]);
-                (Rgba8::rgb(r, g, b), Rgba8::rgb(232, 225, 199))
+                let [ir, ig, ib] = self.ink.unwrap_or([232, 225, 199]);
+                (Rgba8::rgb(r, g, b), Rgba8::rgb(ir, ig, ib))
             }
             FacePaint::GlowMask => (Rgba8::rgb(0, 0, 0), Rgba8::rgb(0, 0, 0)),
         };

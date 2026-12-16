@@ -18,6 +18,53 @@
     {"slots": ["flight_altimeter"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.704, 0.184], "ticks": [[0.887, 0.956, 0.013], [0.85, 0.962, 0.028]]}], "pressure_scale": "C12", "blades": ["TenThousands", "Thousands", "Hundreds"]}
   ],
   "fixed": {
+    "oxygen_regulator": {
+      "paper": [12, 12, 12],
+      "ink": [103, 97, 84],
+      "paths": [
+        {"width": 0.023, "daylight": [238, 198, 95], "points": [[-0.34928, 0.65691], [-0.39426, 0.63094], [-0.43731, 0.6019], [-0.47823, 0.56993], [-0.51682, 0.53518], [-0.55289, 0.49783], [-0.58627, 0.45805], [-0.6168, 0.41603], [-0.64432, 0.372]]},
+        {"width": 0.023, "daylight": [238, 198, 95], "points": [[-0.58396, 0.41093], [-0.64432, 0.372], [-0.63577, 0.44331]]},
+        {"width": 0.012, "daylight": [135, 121, 95], "points": [[-0.49257, -0.60827], [-0.08181, -0.77841]]},
+        {"width": 0.012, "daylight": [135, 121, 95], "points": [[-0.11901, -0.73756], [-0.08181, -0.77841], [-0.137, -0.78099]]}
+      ],
+      "labels": [
+        {"at": [0.6477, -0.35903], "height": 0.092031, "text": "D", "rotation_deg": 61.0},
+        {"at": [0.68663, -0.27742], "height": 0.092031, "text": "E", "rotation_deg": 68.0},
+        {"at": [0.71532, -0.19167], "height": 0.092031, "text": "M", "rotation_deg": 75.0},
+        {"at": [0.73334, -0.10306], "height": 0.092031, "text": "A", "rotation_deg": 82.0},
+        {"at": [0.74044, -0.01292], "height": 0.092031, "text": "N", "rotation_deg": 89.0},
+        {"at": [0.73649, 0.07741], "height": 0.092031, "text": "D", "rotation_deg": 96.0},
+        {"at": [0.69589, 0.25328], "height": 0.092031, "text": "O", "rotation_deg": 110.0},
+        {"at": [0.65984, 0.3362], "height": 0.092031, "text": "X", "rotation_deg": 117.0},
+        {"at": [0.61394, 0.41411], "height": 0.092031, "text": "Y", "rotation_deg": 124.0},
+        {"at": [0.5589, 0.48584], "height": 0.092031, "text": "G", "rotation_deg": 131.0},
+        {"at": [0.49553, 0.55034], "height": 0.092031, "text": "E", "rotation_deg": 138.0},
+        {"at": [0.42476, 0.60662], "height": 0.092031, "text": "N", "rotation_deg": 145.0},
+        {"at": [0.55626, -0.19154], "height": 0.087731, "text": "R", "rotation_deg": 71.0},
+        {"at": [0.57846, -0.10721], "height": 0.087731, "text": "E", "rotation_deg": 79.5},
+        {"at": [0.58795, -0.02053], "height": 0.087731, "text": "G", "rotation_deg": 88.0},
+        {"at": [0.58453, 0.0666], "height": 0.087731, "text": "U", "rotation_deg": 96.5},
+        {"at": [0.56827, 0.15227], "height": 0.087731, "text": "L", "rotation_deg": 105.0},
+        {"at": [0.53952, 0.23459], "height": 0.087731, "text": "A", "rotation_deg": 113.5},
+        {"at": [0.49892, 0.31176], "height": 0.087731, "text": "T", "rotation_deg": 122.0},
+        {"at": [0.44736, 0.38208], "height": 0.087731, "text": "O", "rotation_deg": 130.5},
+        {"at": [0.38597, 0.444], "height": 0.087731, "text": "R", "rotation_deg": 139.0},
+        {"at": [-0.31066, 0.56044], "height": 0.051606, "text": "E", "rotation_deg": -151.0},
+        {"at": [-0.35483, 0.53356], "height": 0.051606, "text": "M", "rotation_deg": -146.375},
+        {"at": [-0.3967, 0.50321], "height": 0.051606, "text": "E", "rotation_deg": -141.75},
+        {"at": [-0.43599, 0.46959], "height": 0.051606, "text": "R", "rotation_deg": -137.125},
+        {"at": [-0.47243, 0.4329], "height": 0.051606, "text": "G", "rotation_deg": -132.5},
+        {"at": [-0.5058, 0.3934], "height": 0.051606, "text": "E", "rotation_deg": -127.875},
+        {"at": [-0.53587, 0.35133], "height": 0.051606, "text": "N", "rotation_deg": -123.25},
+        {"at": [-0.56246, 0.30698], "height": 0.051606, "text": "C", "rotation_deg": -118.625},
+        {"at": [-0.58538, 0.26063], "height": 0.051606, "text": "Y", "rotation_deg": -114.0},
+        {"at": [-0.23633, -0.57055], "height": 0.058487, "text": "AUTO-MIX", "rotation_deg": 157.5},
+        {"at": [0.04368, -0.62463], "height": 0.056767, "text": "ON", "rotation_deg": 157.5},
+        {"at": [-0.58277, -0.53401], "height": 0.056767, "text": "OFF", "rotation_deg": 157.5},
+        {"at": [-0.25071, 0.59063], "height": 0.053327, "text": "OFF", "rotation_deg": -67},
+        {"at": [-0.59718, 0.18829], "height": 0.053327, "text": "ON", "rotation_deg": -67.0}
+      ]
+    },
     "light_switches": {
       "paper": [16, 16, 15],
       "paths": [

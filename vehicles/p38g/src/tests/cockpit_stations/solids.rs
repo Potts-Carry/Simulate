@@ -7,6 +7,7 @@ use glam::DVec3;
 use std::collections::BTreeMap;
 
 mod pedals;
+mod pedestal;
 mod switchbox;
 
 type Point = [i32; 3];

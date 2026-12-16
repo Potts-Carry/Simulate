@@ -1,0 +1,63 @@
+use super::{P38MeshPrim, check, prims};
+use glam::Vec2;
+
+#[test]
+fn the_demand_regulator_has_a_closed_cover_castings_and_bent_duct() {
+    let parts = prims();
+    for key in [
+        "oxygen_regulator/print",
+        "OxygenSeal",
+        "OxygenDot",
+        "OxygenRings",
+        "Diaphragm",
+        "Regulator",
+        "RegulatorHose",
+        "Studs",
+        "Bypass",
+        "WheelCrests",
+        "Diluter",
+        "Couplings",
+    ] {
+        check(&parts, &format!("/P38g/CockpitInterior/Pedestal/{key}"));
+    }
+}
+
+// Work in printed coordinates so an incorrect alignment between the two
+// enamel marks, the cutouts and the lettering also moves the probes.
+fn obstructed(part: &P38MeshPrim, x_mm: f32, y_mm: f32) -> bool {
+    let point = Vec2::splat(0.5) + Vec2::new(x_mm, -y_mm) * (31. / 64. / 42.8);
+    part.indices.as_chunks::<3>().0.iter().any(|face| {
+        let [a, b, c] = face.map(|i| Vec2::from(part.vertices[i as usize].uv));
+        let s = (b - a).perp_dot(c - a);
+        if s.abs() < 1.0e-10 {
+            return false;
+        }
+        [(a, b), (b, c), (c, a)]
+            .into_iter()
+            .all(|(u, v)| (v - u).perp_dot(point - u) * s.signum() >= -1.0e-9)
+    })
+}
+
+#[test]
+fn the_rotated_a12_drawing_clears_the_diaphragm_and_pin_holes() {
+    let parts = prims();
+    let face = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/oxygen_regulator/print"))
+        .unwrap();
+    assert!(!obstructed(face, 0., 0.));
+    for i in 0..8 {
+        let (s, c) = (i as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+        let solid = |x, y| obstructed(face, x * c + y * s, y * c - x * s);
+        for y in [7.5, 13., 17., 20., 38.] {
+            assert!(!solid(0., y), "sector {i} blocked at {y}");
+        }
+        for y in [5., 22., 35., 40.] {
+            assert!(solid(0., y), "sector {i} missing rim at {y}");
+        }
+        for x in [-3., 3.] {
+            assert!(solid(x, 8.));
+            assert!(!solid(x, 17.));
+        }
+    }
+}

@@ -12,7 +12,7 @@ use super::{
     Y, Z, control, fixed,
 };
 use crate::cockpit_controls::{GRIP_BLACK, KNOB_IVORY, turn};
-use crate::mesh::{Inside, P38Material, fair_curve, mat};
+use crate::mesh::{Inside, P38Material, mat};
 
 struct Parts {
     jewel: MeshBuilder,

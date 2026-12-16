@@ -418,13 +418,16 @@ fn the_crank_primer_and_oxygen_panel_share_one_pedestal_in_both_exposures() {
     for (part, left, right, tolerance) in [
         ("FlowGlass", [149.8, 519.3], [369.4, 568.], 3.0),
         ("PressureLamp", [166.7, 546.], [365.5, 600.], 1.8),
-        ("Grid", [192.7, 503.], [415., 584.], 1.8),
-        ("Diluter", [224., 507.], [435.5, 613.], 2.3),
-        ("Bypass", [192., 481.], [437.5, 568.5], 3.3),
+        ("oxygen_regulator/print", [192.3, 503.], [416., 584.5], 1.1),
+        ("Diluter", [224.5, 507.8], [434.5, 610.5], 1.4),
+        ("Bypass", [190.7, 480.], [438., 567.8], 1.45),
     ] {
         let p = midpoint(&parts, &format!("/Pedestal/{part}"), |_| true);
         wings(p, [left, right], tolerance);
     }
+    let dot = |upper| midpoint(&parts, "/Pedestal/OxygenDot", |p| (p.y > 0.599) == upper);
+    wings(dot(false), [[205.8, 514.45], [412.5, 600.6]], 1.1);
+    wings(dot(true), [[197.8, 489.4], [435., 579.8]], 1.35);
     let primer = midpoint(&parts, "/Pedestal/Enamel", |p| p.x > 0.040);
     wings(primer, [[241.5, 552.7], [402.4, 653.4]], 1.2);
     let crank = midpoint(&parts, "/RudderTab/Handle", |_| true);
