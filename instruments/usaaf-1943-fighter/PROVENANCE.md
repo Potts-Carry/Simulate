@@ -36,7 +36,7 @@ choice made where the sources are silent.
 | Manifold pressure L/R | 10-50 inHg, 3-1/8 in | D-9 class | seen |
 | Tachometer L/R | 0-3,500 rpm, 3-1/8 in | electric | seen |
 | Engine gage unit L/R | oil 0-100 C, oil 0-200 psi, fuel 0-25 psi | B-7 pattern | seen on the G-13 board |
-| Coolant temperature L/R | 40-160 C | - | refitted fan scales, endpoints estimated |
+| Coolant temperature L/R | 50-150 C | A-23 pattern | fan visible on 43-2285, exact type unconfirmed |
 | Fuel quantity FRONT, REAR | L and R pointers, US gal | - | seen; numerals unreadable |
 | Suction | 0-10 inHg | F-4 class | seen |
 | Hydraulic pressure (two) | 0–2,000 psi | - | Z-4986 shows 10 and 20 on both scales. The ×100 legend follows the right gauge on 43-2285. |
@@ -65,8 +65,12 @@ choice made where the sources are silent.
   supplies the hand profiles, units and pressure scale spacing. The continuous
   curves follow Z-4986 and the starboard unit on the loose board. Both
   pressure hands point down in Z-4986. The fuel scale rises
-  counterclockwise. Pivots, endpoints and colour are estimates. The replacement
-  coolant scales inform the face shape, without inferring engine limits.
+  counterclockwise. Pivots, endpoints and colour are estimates.
+- The 21 graduation centres on the [A-23 scale](https://cdn.shopify.com/s/files/1/1343/9895/files/6_Temperature_Indicators.pdf#page=9)
+  give a sweep of about 120°, with closer spacing at both ends. The
+  shaft lies about half a dial radius below the centre. The lower mask
+  and hand lengths also use the chord and highlights in Z-4986. The
+  face pattern is a proxy and implies no engine limits.
 - FRONT and REAR use the model's 90 and 60 gal capacities. Separate left
   and right fan scales and the US gallon legend are visible. Endpoints,
   intermediate values and linear spacing are estimates. The right scale

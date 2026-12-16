@@ -1,3 +1,5 @@
+mod coolant;
+
 use std::f32::consts::TAU;
 
 use indicate_instrument_analog::Lighting;

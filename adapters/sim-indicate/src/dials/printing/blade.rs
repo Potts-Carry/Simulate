@@ -12,6 +12,7 @@ pub(in crate::dials) enum Blade {
     Temperature,
     Pressure,
     Manifold,
+    Coolant,
 }
 
 impl Blade {
@@ -93,6 +94,19 @@ impl Blade {
                 [0.025, -0.816],
                 [0.032, -0.787],
                 [0.034, -0.065],
+            ],
+            // An eccentric shaft below the chord leaves only the
+            // thickened outer section in view at either stop.
+            Self::Coolant => &[
+                [-0.024, -0.069],
+                [-0.028, -0.79],
+                [-0.037, -0.867],
+                [-0.032, -0.979],
+                [0., -1.096],
+                [0.032, -0.979],
+                [0.037, -0.867],
+                [0.028, -0.79],
+                [0.024, -0.069],
             ],
             Self::Pressure => &[
                 [-0.036, -0.083],

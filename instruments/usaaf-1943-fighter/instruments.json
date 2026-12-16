@@ -1850,7 +1850,7 @@
     },
     {
       "id": "coolant_temperature_0",
-      "name": "Coolant temperature gage, left engine, 60-150 C",
+      "name": "Coolant temperature gage, A-23 pattern, left engine, 50-150 C",
       "bezel": "TwoAndOneQuarterInch",
       "source": "engine[0].coolant_temperature",
       "needle": {
@@ -1862,38 +1862,89 @@
           "units": "DegreesCelsius",
           "scale": [
             {
-              "value": 40,
+              "value": 50,
               "angle_deg": 0
             },
             {
-              "value": 160,
-              "angle_deg": 134
+              "value": 55,
+              "angle_deg": 3
+            },
+            {
+              "value": 60,
+              "angle_deg": 7.4
+            },
+            {
+              "value": 65,
+              "angle_deg": 12.6
+            },
+            {
+              "value": 70,
+              "angle_deg": 18.9
+            },
+            {
+              "value": 80,
+              "angle_deg": 33.2
+            },
+            {
+              "value": 100,
+              "angle_deg": 60
+            },
+            {
+              "value": 120,
+              "angle_deg": 86.8
+            },
+            {
+              "value": 130,
+              "angle_deg": 101.1
+            },
+            {
+              "value": 135,
+              "angle_deg": 107.4
+            },
+            {
+              "value": 140,
+              "angle_deg": 112.6
+            },
+            {
+              "value": 145,
+              "angle_deg": 117
+            },
+            {
+              "value": 150,
+              "angle_deg": 120
             }
           ],
           "bulb_tau_s": 10.0
         }
       },
       "dial": {
-        "reference_deg": -67,
+        "reference_deg": -60,
         "face_diameter_m": 0.049,
         "graduations": [
           {
-            "from": 40,
-            "to": 160,
+            "from": 50,
+            "to": 150,
             "every": 5
           },
           {
-            "from": 40,
-            "to": 160,
+            "from": 60,
+            "to": 140,
+            "every": 10
+          },
+          {
+            "from": 80,
+            "to": 120,
             "every": 20,
+            "major": true
+          },
+          {
+            "from": 50,
+            "to": 150,
+            "every": 100,
             "major": true
           }
         ],
         "numerals": [
-          {
-            "value": 40,
-            "text": "40"
-          },
           {
             "value": 80,
             "text": "80"
@@ -1905,44 +1956,64 @@
           {
             "value": 120,
             "text": "120"
-          },
-          {
-            "value": 160,
-            "text": "160"
           }
         ],
         "legends": [
           {
             "at": [
-              0,
-              -0.201
+              -0.747,
+              0.105
             ],
-            "text": "COOLANT",
-            "size": 0.129
+            "text": "50",
+            "size": 0.125
+          },
+          {
+            "at": [
+              0.727,
+              0.105
+            ],
+            "text": "150",
+            "size": 0.125
+          },
+          {
+            "at": [
+              -0.057,
+              -0.402
+            ],
+            "text": "O",
+            "size": 0.056
+          },
+          {
+            "at": [
+              0.031,
+              -0.362
+            ],
+            "text": "C",
+            "size": 0.125
           },
           {
             "at": [
               0,
-              -0.06
+              -0.183
             ],
-            "text": "TEMP C",
-            "size": 0.123
+            "text": "COOLANT",
+            "size": 0.128
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.824,
-            "width": 0.07,
-            "tail": 0.126
+            "length": 1.096,
+            "width": 0.068,
+            "tail": 0.0
           }
         ],
         "ring_centre": [
           0,
-          0.213
+          0.47
         ],
-        "ring_radius": 0.949
+        "ring_radius": 1.0
       },
       "lettering": {
         "numerals": {
@@ -1952,7 +2023,7 @@
     },
     {
       "id": "coolant_temperature_1",
-      "name": "Coolant temperature gage, right engine, 60-150 C",
+      "name": "Coolant temperature gage, A-23 pattern, right engine, 50-150 C",
       "bezel": "TwoAndOneQuarterInch",
       "source": "engine[1].coolant_temperature",
       "needle": {
@@ -1964,38 +2035,89 @@
           "units": "DegreesCelsius",
           "scale": [
             {
-              "value": 40,
+              "value": 50,
               "angle_deg": 0
             },
             {
-              "value": 160,
-              "angle_deg": 134
+              "value": 55,
+              "angle_deg": 3
+            },
+            {
+              "value": 60,
+              "angle_deg": 7.4
+            },
+            {
+              "value": 65,
+              "angle_deg": 12.6
+            },
+            {
+              "value": 70,
+              "angle_deg": 18.9
+            },
+            {
+              "value": 80,
+              "angle_deg": 33.2
+            },
+            {
+              "value": 100,
+              "angle_deg": 60
+            },
+            {
+              "value": 120,
+              "angle_deg": 86.8
+            },
+            {
+              "value": 130,
+              "angle_deg": 101.1
+            },
+            {
+              "value": 135,
+              "angle_deg": 107.4
+            },
+            {
+              "value": 140,
+              "angle_deg": 112.6
+            },
+            {
+              "value": 145,
+              "angle_deg": 117
+            },
+            {
+              "value": 150,
+              "angle_deg": 120
             }
           ],
           "bulb_tau_s": 10.0
         }
       },
       "dial": {
-        "reference_deg": -67,
+        "reference_deg": -60,
         "face_diameter_m": 0.049,
         "graduations": [
           {
-            "from": 40,
-            "to": 160,
+            "from": 50,
+            "to": 150,
             "every": 5
           },
           {
-            "from": 40,
-            "to": 160,
+            "from": 60,
+            "to": 140,
+            "every": 10
+          },
+          {
+            "from": 80,
+            "to": 120,
             "every": 20,
+            "major": true
+          },
+          {
+            "from": 50,
+            "to": 150,
+            "every": 100,
             "major": true
           }
         ],
         "numerals": [
-          {
-            "value": 40,
-            "text": "40"
-          },
           {
             "value": 80,
             "text": "80"
@@ -2007,44 +2129,64 @@
           {
             "value": 120,
             "text": "120"
-          },
-          {
-            "value": 160,
-            "text": "160"
           }
         ],
         "legends": [
           {
             "at": [
-              0,
-              -0.201
+              -0.747,
+              0.105
             ],
-            "text": "COOLANT",
-            "size": 0.129
+            "text": "50",
+            "size": 0.125
+          },
+          {
+            "at": [
+              0.727,
+              0.105
+            ],
+            "text": "150",
+            "size": 0.125
+          },
+          {
+            "at": [
+              -0.057,
+              -0.402
+            ],
+            "text": "O",
+            "size": 0.056
+          },
+          {
+            "at": [
+              0.031,
+              -0.362
+            ],
+            "text": "C",
+            "size": 0.125
           },
           {
             "at": [
               0,
-              -0.06
+              -0.183
             ],
-            "text": "TEMP C",
-            "size": 0.123
+            "text": "COOLANT",
+            "size": 0.128
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.824,
-            "width": 0.07,
-            "tail": 0.126
+            "length": 1.096,
+            "width": 0.068,
+            "tail": 0.0
           }
         ],
         "ring_centre": [
           0,
-          0.213
+          0.47
         ],
-        "ring_radius": 0.949
+        "ring_radius": 1.0
       },
       "lettering": {
         "numerals": {

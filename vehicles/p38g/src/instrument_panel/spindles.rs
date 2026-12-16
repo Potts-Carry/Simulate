@@ -22,6 +22,10 @@ pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 2] {
                 manifold(&mut shields, &mut screws, centre);
                 continue;
             }
+            "engine_coolant_left" | "engine_coolant_right" => {
+                coolant_mask(&mut shields, &mut screws, centre, o.dial_radius());
+                continue;
+            }
             _ => continue,
         };
         tachometer(&mut shields, &mut screws, centre, angle);
@@ -166,5 +170,37 @@ fn manifold(black: &mut MeshBuilder, metal: &mut MeshBuilder, c: Vec3) {
             [0.00304, 0.],
         ],
         16,
+    );
+}
+
+// The two small windows have a straight folded edge over the arbors.
+// The height follows the lower interruption in the A-23 engraving
+// and the chord visible on the right instrument in Z-4986.
+fn coolant_mask(black: &mut MeshBuilder, edge: &mut MeshBuilder, c: Vec3, r: f32) {
+    let radius = r - 0.00029;
+    let drop = r * 0.236;
+    let arc = (drop / radius).acos();
+    let lip = |h: f32| {
+        (0..=38)
+            .map(|i| {
+                let (sn, cs) = (arc * (i as f32 / 19. - 1.)).sin_cos();
+                c + (Vec3::X * sn - Vec3::Z * cs) * radius + OUT * h
+            })
+            .collect()
+    };
+    let rings = [lip(0.00226), lip(0.00289)];
+    black.loft(&rings, false, Inside::Axis);
+    for (ring, normal) in rings.iter().zip([-OUT, OUT]) {
+        if let Some(m) = row_centroid(Some(ring)) {
+            black.cast_face(ring, m, normal);
+        }
+    }
+    let bead = c + OUT * 0.00261 - Vec3::Z * drop;
+    let span = radius * arc.sin() - 0.00021;
+    edge.revolve(
+        bead,
+        Vec3::X,
+        &[[-span, 0.], [-span, 0.00041], [span, 0.00041], [span, 0.]],
+        8,
     );
 }
