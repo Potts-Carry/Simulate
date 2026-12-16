@@ -11,6 +11,7 @@ pub(crate) use hardware::{PrintBend, fair_curve};
 pub(crate) mod plate;
 mod polygon;
 mod revolution;
+mod section;
 
 /// PBR `UsdPreviewSurface` material parameters.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -133,6 +134,8 @@ pub(crate) fn fixed(
 
 #[derive(Clone, Copy)]
 pub(crate) enum Inside {
+    /// Rows are ordered so that column cross row points outward.
+    Winding,
     Axis,
     Point(Vec3),
 }
@@ -252,6 +255,7 @@ impl MeshBuilder {
                     ))
                     .map_or(Vec3::ZERO, |(a, b)| (a + b) * 0.5),
                 Inside::Point(p) => p,
+                Inside::Winding => Vec3::ZERO,
             };
             for i in 0..cols_u32.saturating_sub(1) {
                 let a = base + r_u32 * cols_u32 + i;
@@ -261,7 +265,11 @@ impl MeshBuilder {
                 let quad_mid =
                     (self.position(a) + self.position(b) + self.position(c) + self.position(d))
                         * 0.25;
-                let out = quad_mid - centroid;
+                let out = if matches!(inside, Inside::Winding) {
+                    Vec3::ZERO
+                } else {
+                    quad_mid - centroid
+                };
                 for tri in [[a, b, d], [a, d, c]] {
                     if let Some(fnrm) = self.push_oriented(tri, out) {
                         for v in tri {

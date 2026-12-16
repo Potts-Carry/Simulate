@@ -3,13 +3,15 @@
 //! `vehicles/tools/p38g_sections.py` and the forward glazing mesh.
 //! The central pane shares this straight edge with the side light.
 
+mod shoulder;
+
 use std::f32::consts::FRAC_PI_2;
 
 use glam::Vec3;
 
 use crate::drawing::{WINDSCREEN_TOP_FRAME_FS_IN, fs_to_y};
 use crate::gondola::{POST_FOOT, canopy_point, post_angle};
-use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fixed, mat};
+use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, fixed, mat};
 use crate::stations::{CANOPY_FRAME, CANOPY_FRAME_INTERIOR};
 
 struct Frame {
@@ -36,7 +38,8 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     let mut hardware = MeshBuilder::new();
     for sign in [-1., 1.] {
         let path = spine(sign);
-        retainers(&mut channel, &mut cap, &mut bedding, &path);
+        retainers(&mut channel, &mut bedding, &path);
+        shoulder::post(&mut cap, &mut bedding, &mut screws, &path, sign);
         fasteners(&mut hardware, &mut screws, &path);
     }
     let outer = P38PartRole::CabinExterior;
@@ -78,51 +81,24 @@ fn spine(sign: f32) -> Vec<Frame> {
         })
         .collect()
 }
-fn retainers(
-    inner: &mut MeshBuilder,
-    outer: &mut MeshBuilder,
-    seal: &mut MeshBuilder,
-    path: &[Frame],
-) {
-    let sweep = |mesh: &mut MeshBuilder, profile: &[[f32; 2]]| {
-        let rows: Vec<_> = path.iter().map(|f| f.section(profile)).collect();
-        mesh.loft(&rows, true, Inside::Axis);
-    };
-    sweep(
-        outer,
-        &[
-            [-0.016, 0.0032],
-            [-0.016, 0.0047],
-            [-0.0148, 0.0061],
-            [0., 0.0065],
-            [0.0148, 0.0061],
-            [0.016, 0.0047],
-            [0.016, 0.0032],
-        ],
-    );
-    sweep(
-        seal,
-        &[
-            [-0.018, -0.003],
-            [-0.018, 0.0036],
-            [0.018, 0.0036],
-            [0.018, -0.003],
-        ],
-    );
-    sweep(
-        inner,
-        &[
-            [-0.014, -0.002],
-            [-0.013, -0.006],
-            [-0.007, -0.006],
-            [-0.007, -0.012],
-            [-0.005, -0.014],
-            [0.005, -0.014],
-            [0.007, -0.012],
-            [0.007, -0.006],
-            [0.013, -0.006],
-            [0.014, -0.002],
-        ],
+fn retainers(inner: &mut MeshBuilder, seal: &mut MeshBuilder, path: &[Frame]) {
+    let profile = &[
+        [-0.014, -0.002],
+        [-0.013, -0.006],
+        [-0.007, -0.006],
+        [-0.007, -0.012],
+        [-0.005, -0.014],
+        [0.005, -0.014],
+        [0.007, -0.012],
+        [0.007, -0.006],
+        [0.013, -0.006],
+        [0.014, -0.002],
+    ];
+    inner.folded_channel(
+        &path
+            .iter()
+            .map(|frame| frame.section(profile))
+            .collect::<Vec<_>>(),
     );
     for sign in [-1., 1.] {
         let line: Vec<_> = path.iter().map(|f| f.at(sign * 0.011, -0.006)).collect();
@@ -136,6 +112,8 @@ fn fasteners(metal: &mut MeshBuilder, heads: &mut MeshBuilder, path: &[Frame]) {
         let p = frame.at(0., -0.014);
         metal.tube(p, p - n * 0.001, 0.0042, 0.0042, 20);
         metal.tube(p - n * 0.001, p - n * 0.003, 0.0034, 0.0032, 6);
-        heads.screw(frame.at(0., 0.0064), n, 0.0036, i as f32 * 1.44);
+        if i > 9 {
+            heads.screw(frame.at(0., 0.0064), n, 0.0036, i as f32 * 1.44);
+        }
     }
 }

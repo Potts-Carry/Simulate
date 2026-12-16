@@ -190,3 +190,40 @@ fn the_stowed_stay_is_inside_the_closed_hood() {
         }
     }
 }
+
+/// A centroid can sit outside a folded profile. Check the complete solid,
+/// welding the repeated vertices on the two sides of each sharp fold.
+#[test]
+fn formed_channels_share_each_edge_in_opposite_directions() {
+    let assembly = prims();
+    for part in [
+        "InteriorFrames",
+        "HatchFrames",
+        "Receivers",
+        "RearGlazingRibs",
+        "QuarterPosts",
+        "QuarterPosts/Bedding",
+        "QuarterPosts/Channels",
+        "QuarterPosts/CapScrews",
+        "ForwardBow/Bead",
+        "ForwardBow/Reveal",
+        "ForwardBow/Heads",
+        "ForwardBow/Weatherstrip",
+    ] {
+        let surface = Surface::from(&assembly, part);
+        let mut seen = std::collections::BTreeSet::new();
+        for face in surface.0 {
+            let [a, b, c] = face.map(|p| p.to_array().map(|v| (v * 1e6).round() as i32));
+            for edge in [(a, b), (b, c), (c, a)] {
+                assert!(
+                    edge.0 != edge.1 && seen.insert(edge),
+                    "{part} doubles back on {edge:?}"
+                );
+            }
+        }
+        assert!(!seen.is_empty());
+        for &(a, b) in &seen {
+            assert!(seen.contains(&(b, a)), "{part} open at {a:?} to {b:?}");
+        }
+    }
+}

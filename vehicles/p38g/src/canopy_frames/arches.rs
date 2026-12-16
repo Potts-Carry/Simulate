@@ -8,7 +8,7 @@ use std::f32::consts::FRAC_PI_2;
 use crate::canopy::{FULL_BOW_STEPS, HATCH_RAIL_A, HATCH_STEPS};
 use crate::drawing::fs_to_y;
 use crate::gondola::{GONDOLA_SECTIONS, canopy_point, section_y};
-use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fixed};
+use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, fixed};
 use crate::stations::CANOPY_GLASS;
 use glam::Vec3;
 
@@ -47,7 +47,7 @@ fn moulding(mesh: &mut MeshBuilder, station: f32, hinge: Option<Vec3>, profile: 
             .collect();
         rows.push(row);
     }
-    mesh.loft(&rows, true, Inside::Axis);
+    mesh.folded_channel(&rows);
 }
 
 pub(super) fn bridge(mesh: &mut MeshBuilder, hinge: Vec3) {

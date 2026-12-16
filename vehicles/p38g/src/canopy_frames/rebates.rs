@@ -5,7 +5,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use super::{HATCH_RAIL_A, HATCH_REBATES, bow_section};
 use crate::canopy::{HATCH_STEPS, POST_REBATE};
-use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fixed};
+use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, fixed};
 use crate::stations::CANOPY_FRAME_INTERIOR;
 use glam::Vec3;
 
@@ -59,13 +59,16 @@ fn leading_lip(hatch: &mut MeshBuilder, hinge: Vec3, front: f32) {
             .to_vec()
         })
         .collect::<Vec<_>>();
-    hatch.loft(&rings, true, Inside::Axis);
+    hatch.folded_channel(&rings);
 }
 
 fn rebate(frame: &mut MeshBuilder, y: f32, sign: f32, depth: f32) {
+    // The aft return has to reach below the flare of the sash
+    // guide. Their projected spans overlap even at the narrow toe.
+    let overhang = if sign < 0. { 0.044 } else { 0.068 };
     let sockets = (0..=HATCH_STEPS)
         .map(|i| {
-            let a = (HATCH_RAIL_A + 0.044) * (2. * i as f32 / HATCH_STEPS as f32 - 1.);
+            let a = (HATCH_RAIL_A + overhang) * (2. * i as f32 / HATCH_STEPS as f32 - 1.);
             let corner = ((a.abs() - 0.78) / 0.22).clamp(0., 1.);
             // Opening the curved roof carries the lower ends of its bow
             // forward before it lifts clear. Recess the rebates here.
@@ -112,7 +115,7 @@ fn rebate(frame: &mut MeshBuilder, y: f32, sign: f32, depth: f32) {
             .to_vec()
         })
         .collect::<Vec<_>>();
-    frame.loft(&sockets, true, Inside::Axis);
+    frame.folded_channel(&sockets);
 }
 
 fn guide(frame: &mut MeshBuilder, y: f32, sign: f32, side: f32) {
@@ -150,7 +153,7 @@ fn guide(frame: &mut MeshBuilder, y: f32, sign: f32, side: f32) {
             .to_vec()
         })
         .collect::<Vec<_>>();
-    frame.loft(&rows, true, Inside::Axis);
+    frame.folded_channel(&rows);
 }
 
 // The stepped guide ends are visible beyond both latch pins in
@@ -179,7 +182,7 @@ fn guide_end(frame: &mut MeshBuilder, y: f32, side: f32) {
             .to_vec()
         })
         .collect::<Vec<_>>();
-    frame.loft(&rows, true, Inside::Axis);
+    frame.folded_channel(&rows);
 }
 
 fn hinge_leaf(frame: &mut MeshBuilder, hatch: &mut MeshBuilder, hinge: Vec3, side: f32) {

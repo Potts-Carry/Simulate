@@ -31,11 +31,15 @@ impl MeshBuilder {
                     })
                     .collect()
             };
-            self.loft(
-                &[half(0.18, 1.), half(0.37, 0.89), half(0.47, 0.62)],
-                true,
-                Inside::Axis,
-            );
+            let rings = [half(0.18, 1.), half(0.37, 0.89), half(0.47, 0.62)];
+            self.loft(&rings, false, Inside::Axis);
+            for (row, sign) in [(rings.first(), -1.), (rings.last(), 1.)] {
+                if let Some(rim) = row
+                    && let Some(mid) = super::row_centroid(row)
+                {
+                    self.cast_face(rim, mid, sign * normal);
+                }
+            }
         }
     }
 
@@ -69,7 +73,31 @@ impl MeshBuilder {
             boundary(d - bevel * 0.29, bevel * 0.29),
             boundary(d, bevel),
         ];
-        self.loft(&rings, true, Inside::Axis);
+        self.loft(&rings, false, Inside::Axis);
+        // A fan starting on the corner arc can make triangles too
+        // thin to survive the mesh area cutoff. Start at the centre.
+        for (row, side) in [(rings.first(), -1.), (rings.last(), 1.)] {
+            if let Some(row) = row {
+                let direction = u.cross(v).normalize_or(normal);
+                let axis = if normal.dot(direction) < 0. {
+                    -direction
+                } else {
+                    direction
+                };
+                self.cast_face(row, centre + side * w, side * axis);
+            }
+        }
+    }
+
+    fn cast_face(&mut self, row: &[Vec3], centre: Vec3, outward: Vec3) {
+        let mid = self.push_vertex(centre, outward, Vec2::ZERO);
+        let rim = row
+            .iter()
+            .map(|&v| self.push_vertex(v, outward, Vec2::ZERO))
+            .collect::<Vec<_>>();
+        for (&a, &b) in rim.iter().zip(rim.iter().cycle().skip(1)) {
+            self.push_oriented([mid, a, b], outward);
+        }
     }
 }
 
