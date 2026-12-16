@@ -167,6 +167,13 @@ pub fn gondola_section(y: f32) -> GondolaSection {
         return first;
     }
     for pair in GONDOLA_SECTIONS.windows(2) {
+        // Round-tripping a frame through metres can leave a nonzero
+        // half-width at the point where both sides have to meet.
+        if let [_, b] = pair
+            && y == section_y(b)
+        {
+            return *b;
+        }
         if let [a, b] = pair
             && fs <= b.fs_in
         {

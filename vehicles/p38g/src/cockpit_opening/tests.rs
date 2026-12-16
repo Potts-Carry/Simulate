@@ -103,3 +103,41 @@ fn the_cockpit_is_clear_of_the_wing_and_skin_down_to_the_floor() {
         assert!(hits.is_empty(), "eye to {what} blocked by {hits:?}");
     }
 }
+
+#[test]
+fn closed_sheets_share_both_edges_and_normals_at_the_glazing_ends() {
+    use crate::drawing::WINDSCREEN_BASE_FS_IN;
+    use crate::gondola::REAR_RIM_END_FS_IN;
+    let mut parts = Vec::new();
+    super::upper_gondola_skin(&mut parts);
+    let upper = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/UpperOlive"))
+        .unwrap();
+    for station in [WINDSCREEN_BASE_FS_IN, REAR_RIM_END_FS_IN] {
+        let y = crate::drawing::fs_to_y(station);
+        let mut edges = std::collections::BTreeMap::new();
+        for &[i, j, k] in upper.indices.as_chunks::<3>().0 {
+            for (a, b) in [(i, j), (j, k), (k, i)] {
+                let vertex = |index: u32| upper.vertices[index as usize];
+                let (a, b) = (vertex(a), vertex(b));
+                let [u, v] = [a, b].map(|q| Vec3::from(q.position));
+                if (u.y - y).abs() > 1e-6 || (v.y - y).abs() > 1e-6 {
+                    continue;
+                }
+                let id = |q: Vec3| (q * 1e6).round().as_ivec3().to_array();
+                edges.entry((id(u), id(v))).or_insert(a.normal);
+            }
+        }
+        assert!(!edges.is_empty());
+        for (&(a, b), normal) in &edges {
+            assert!(edges.contains_key(&(b, a)), "open edge {a:?} -> {b:?}");
+            let mut other = upper
+                .vertices
+                .iter()
+                .filter(|p| (Vec3::from(p.position) * 1e6).round().as_ivec3().to_array() == a);
+            assert!(other.clone().count() >= 2);
+            assert!(other.all(|p| p.normal == *normal), "seam at {a:?}");
+        }
+    }
+}

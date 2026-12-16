@@ -37,17 +37,46 @@ fn sections(keep: impl Fn(&GondolaSection) -> bool) -> Vec<f32> {
         .collect()
 }
 
+// Join both half-rings at the tip of the opening. Matching the
+// number of samples only over the entire closed arch leaves every
+// other vertex of the cut on an unsplit edge of the closed sheet.
+fn closed_ring(y: f32) -> Vec<Vec3> {
+    let mut ring = arc(y, 0., -UPPER_HALF_ARC);
+    ring.reverse();
+    ring.extend(arc(y, 0., UPPER_HALF_ARC).into_iter().skip(1));
+    ring
+}
+
+// The three sheets keep their independent texture charts, but the
+// skin is continuous across the two cut-out stations.
+fn fair_joins(skin: &mut P38MeshPrim) {
+    for station in [WINDSCREEN_BASE_FS_IN, REAR_RIM_END_FS_IN] {
+        let y = fs_to_y(station);
+        let mut normals = std::collections::BTreeMap::<_, Vec3>::new();
+        let key = |p: [f32; 3]| p.map(|v| if v == 0. { 0 } else { v.to_bits() });
+        for v in &skin.vertices {
+            if (Vec3::from(v.position).y - y).abs() < 1e-6 {
+                *normals.entry(key(v.position)).or_default() += Vec3::from(v.normal);
+            }
+        }
+        for v in &mut skin.vertices {
+            if let Some(n) = normals.get(&key(v.position)) {
+                v.normal = n.normalize_or(Vec3::Z).to_array();
+            }
+        }
+    }
+}
+
 /// Upper olive skin: closed ahead of the windscreen and behind the canopy, a strip
 /// either side of the cockpit up to the canopy sill, and the sill rails.
 pub(crate) fn upper_gondola_skin(prims: &mut Vec<P38MeshPrim>) {
-    let full = |y: f32| arc(y, -UPPER_HALF_ARC, UPPER_HALF_ARC);
     let fwd: Vec<Vec<Vec3>> = sections(|s| s.fs_in <= WINDSCREEN_BASE_FS_IN)
         .into_iter()
-        .map(full)
+        .map(closed_ring)
         .collect();
     let aft: Vec<Vec<Vec3>> = sections(|s| s.fs_in >= REAR_RIM_END_FS_IN)
         .into_iter()
-        .map(full)
+        .map(closed_ring)
         .collect();
     let cockpit = sections(|s| (WINDSCREEN_BASE_FS_IN..=REAR_RIM_END_FS_IN).contains(&s.fs_in));
     let mid_y = fs_to_y(0.5 * (WINDSCREEN_BASE_FS_IN + REAR_RIM_END_FS_IN));
@@ -73,17 +102,22 @@ pub(crate) fn upper_gondola_skin(prims: &mut Vec<P38MeshPrim>) {
                 aft.push(row);
             }
         }
-        skin.loft_open(&strip, Inside::Point(Vec3::new(0.0, mid_y, 0.0)));
+        // A longitudinal reference point far from the steep return can
+        // flip the last few faces. The centre of each local section
+        // stays inside the convex arc.
+        skin.loft_open(&strip, Inside::Axis);
         for rail in [front, aft] {
             sills.loft_open(&rail, Inside::Point(Vec3::new(0.0, mid_y, 0.2)));
         }
     }
-    prims.push(fixed(
+    let mut upper = fixed(
         "/P38g/Gondola/UpperOlive",
         P38PartRole::CabinExterior,
         OLIVE_DRAB,
         skin,
-    ));
+    );
+    fair_joins(&mut upper);
+    prims.push(upper);
     let mut rails = fixed(
         "/P38g/Gondola/CockpitSillRails",
         P38PartRole::CabinExterior,
