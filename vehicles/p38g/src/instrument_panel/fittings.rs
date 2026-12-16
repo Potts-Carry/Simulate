@@ -3,8 +3,8 @@
 
 use glam::Vec3;
 
-use super::{BEZEL_PROUD_M, Opening, ring};
-use crate::mesh::{Inside, MeshBuilder};
+use super::{BEZEL_PROUD_M, Opening};
+use crate::mesh::MeshBuilder;
 
 pub(super) fn add_relief(metal: &mut MeshBuilder, black: &mut MeshBuilder, o: &Opening) {
     if o.slot == super::compass::SLOT {
@@ -12,53 +12,41 @@ pub(super) fn add_relief(metal: &mut MeshBuilder, black: &mut MeshBuilder, o: &O
     }
     mounting_screws(metal, black, o);
     let centre = o.at(BEZEL_PROUD_M);
-    let lip = o.dial_radius() + 0.0016;
-    // Thin burnished retaining edge over the inset lens.
-    let rings = [
-        ring(centre, lip + 0.0005),
-        ring(centre - Vec3::Y * 0.00055, lip),
-        ring(centre, lip - 0.00045),
-    ];
-    metal.loft_open(&rings, Inside::Point(o.at(-0.05)));
-    match o.slot.as_str() {
-        "directional_gyro" => super::windows::heading_knob(black, metal, o),
-        "clock" => clock_knob(black, metal, o),
-        _ => {}
-    }
-}
-
-fn clock_knob(black: &mut MeshBuilder, metal: &mut MeshBuilder, o: &Opening) {
-    let at = o.at(0.) + Vec3::new(-0.77, 0., -0.76) * o.hole_radius();
-    let y = Vec3::NEG_Y;
-    metal.tube(at, at + y * 0.010, 0.007, 0.004, 20);
-    let top = at + y * 0.022;
-    black.tube(at + y * 0.009, top, 0.007, 0.008, 24);
-    black.tube(top, top + y * 0.001, 0.008, 0.006, 32);
-    let lip = top + y * 0.0004;
+    let lip = o.dial_radius() + 0.00163;
     metal.revolve(
-        lip,
-        y,
-        &[[0., 0.00745], [0.00044, 0.0069], [0.00061, 0.0064]],
-        32,
+        centre,
+        Vec3::NEG_Y,
+        &[
+            [-0.00009, lip + 0.00047],
+            [0.00014, lip + 0.00047],
+            [0.0004, lip + 0.00023],
+            [0.00049, lip],
+            [0.00039, lip - 0.00023],
+            [0.00009, lip - 0.00045],
+            [-0.00024, lip - 0.00045],
+            [-0.00009, lip + 0.00047],
+        ],
+        72,
     );
-    metal.screw(top + y * 0.00095, y, 0.00285, 0.77);
-    for k in 0..18 {
-        let (s, c) = (std::f32::consts::TAU * k as f32 / 18.).sin_cos();
-        let radial = Vec3::new(s, 0., c);
-        black.tube(
-            at + y * 0.010 + radial * 0.007,
-            top + radial * 0.008,
-            0.00043,
-            0.00043,
-            6,
-        );
+    if o.slot == "directional_gyro" {
+        super::windows::heading_knob(black, metal, o);
     }
 }
 
 fn mounting_screws(metal: &mut MeshBuilder, black: &mut MeshBuilder, o: &Opening) {
+    // The other diagonal is under the projecting compass bracket.
+    if o.slot == "clock" {
+        stud(
+            metal,
+            black,
+            o.at(0.) + Vec3::new(0.0247, 0., -0.0247),
+            0.00284,
+        );
+        return;
+    }
     // The gyros have no visible four-hole pattern.
     let half_pitch = match o.slot.as_str() {
-        "directional_gyro" | "gyro_horizon" | "clock" => return,
+        "directional_gyro" | "gyro_horizon" => return,
         _ if o.case_diameter_m < 0.065 => 0.02348,
         _ => 0.0314325,
     };
@@ -95,5 +83,55 @@ pub(super) fn board_hardware(metal: &mut MeshBuilder, black: &mut MeshBuilder) {
         [-0.164, 0.1364],
     ] {
         stud(metal, black, at(x, z), 0.0039);
+    }
+}
+
+// Circumferential and axial counts are in whole diamonds. Radius
+// and axial half-pitch are in millimetres.
+pub(super) fn knurl(
+    grip: &mut MeshBuilder,
+    centre: Vec3,
+    base: f32,
+    half: f32,
+    teeth: i32,
+    rows: i32,
+) {
+    use std::f32::consts::TAU;
+    const N: Vec3 = Vec3::NEG_Y;
+    const MM: f32 = 0.001;
+    let (nodes, last) = (2 * teeth, 2 * rows);
+    let out = |i: i32| {
+        let (s, c) = (TAU * i.rem_euclid(nodes) as f32 / nodes as f32).sin_cos();
+        Vec3::X * c + Vec3::Z * s
+    };
+    let node = |i, j| {
+        let crest = (i + j) % 2 == 0 && (1..last).contains(&j);
+        let radius = if crest { base + half * 0.67 } else { base };
+        centre + MM * (out(i) * radius + N * (half * j as f32))
+    };
+    // Making each facet planar keeps the two crossing rows legible at
+    // grazing incidence. Half diamonds finish the edges of the grip.
+    for i in 0..nodes {
+        for j in 0..=last {
+            if (i + j) % 2 != 0 {
+                continue;
+            }
+            let (l, t, r) = (node(i - 1, j), node(i, j), node(i + 1, j));
+            if j > 0 {
+                let p = node(i, j - 1);
+                grip.polygon(&[l, p, t], out(i));
+                grip.polygon(&[t, p, r], out(i));
+            }
+            if j < last {
+                let q = node(i, j + 1);
+                grip.polygon(&[l, t, q], out(i));
+                grip.polygon(&[t, r, q], out(i));
+            }
+        }
+    }
+    for (j, sign) in [(0, -1.), (last, 1.)] {
+        let ring = (0..nodes).map(|i| node(i, j)).collect::<Vec<_>>();
+        let cap = centre + N * (MM * (half * j as f32));
+        grip.cast_face(&ring, cap, N * sign);
     }
 }

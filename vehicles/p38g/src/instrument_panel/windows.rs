@@ -180,7 +180,7 @@ fn gyro(t: &mut Trim, o: &Opening) {
 pub(super) fn heading_knob(black: &mut MeshBuilder, metal: &mut MeshBuilder, o: &Opening) {
     // The protruding boss and shoulder below the round face are visible
     // even between the two arms of the wheel in the wing plates.
-    let at = o.at(0.) - Z * 0.0496;
+    let at = o.at(0.) - Z * 0.0515;
     let turned = |mesh: &mut MeshBuilder, row: &[[f32; 2]]| {
         let profile = row
             .iter()
@@ -190,33 +190,58 @@ pub(super) fn heading_knob(black: &mut MeshBuilder, metal: &mut MeshBuilder, o: 
     };
     turned(
         metal,
-        &[[0., 6.7], [2., 6.7], [3., 6.1], [3.3, 4.7], [12., 4.7]],
+        &[
+            [0., 0.],
+            [0., 6.8],
+            [1., 7.03],
+            [2., 6.7],
+            [3., 6.1],
+            [3.3, 4.7],
+            [6., 4.7],
+            [6., 0.],
+        ],
     );
     turned(
         black,
         &[
+            [5., 0.],
             [5., 5.1],
             [6., 7.65],
-            [8.7, 7.65],
-            [9., 7.3],
-            [9., 5.7],
-            [13., 5.7],
-            [13., 8.8],
-            [14., 10.05],
-            [28.8, 10.05],
-            [30., 9.2],
-            [30.9, 6.3],
-            [30.9, 3.3],
-            [30.1, 2.8],
-            [30.1, 0.],
+            [7.6, 7.65],
+            [7.95, 7.3],
+            [7.95, 5.7],
+            [11., 5.7],
+            [11., 8.8],
+            [12.1, 9.56],
+            [12.1, 0.],
         ],
     );
-    turned(metal, &[[29.15, 9.85], [29.65, 9.81], [30., 9.3]]);
-    for i in 0..36 {
-        let (s, c) = (std::f32::consts::TAU * i as f32 / 36.).sin_cos();
-        let edge = at + (s * X + c * Z) * 0.01003;
-        black.tube(edge + N * 0.0143, edge + N * 0.0287, 0.00043, 0.00043, 6);
-    }
+    super::fittings::knurl(black, at + N * 0.012, 9.58, 0.612, 48, 12);
+    turned(
+        metal,
+        &[
+            [26.51, 9.47],
+            [26.86, 9.79],
+            [27.36, 9.69],
+            [27.7, 9.16],
+            [27.7, 8.74],
+            [26.51, 8.74],
+            [26.51, 9.47],
+        ],
+    );
+    turned(
+        black,
+        &[
+            [26.55, 0.],
+            [26.55, 8.84],
+            [27.59, 8.84],
+            [28.13, 8.2],
+            [28.76, 6.3],
+            [28.76, 3.3],
+            [28.41, 2.8],
+            [28.27, 0.],
+        ],
+    );
 }
 
 // The ball runs below a convex clear cover. Sweep the aperture around

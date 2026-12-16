@@ -6,6 +6,7 @@ use super::{P38MeshPrim, prims};
 use glam::DVec3;
 use std::collections::BTreeMap;
 
+mod instruments;
 mod pedals;
 mod pedestal;
 mod switchbox;

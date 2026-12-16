@@ -24,6 +24,7 @@ use crate::mesh::{MeshBuilder, P38Material, P38MeshPrim, P38MeshVertex, P38PartR
 
 mod altimeter;
 mod cases;
+mod clock;
 pub(crate) mod compass;
 mod faces;
 mod fittings;
@@ -48,8 +49,11 @@ const BOARD_HALF_M: f32 = 0.006;
 pub(crate) const BEZEL_PROUD_M: f32 = 0.004;
 /// Dial face, behind the bezel front.
 pub(crate) const FACE_RECESS_M: f32 = 0.008;
-/// Cover glass, behind the bezel front.
-pub(crate) const GLASS_RECESS_M: f32 = 0.002;
+/// Rear glass seat, measured inwards from the bezel.
+pub(crate) const GLASS_RECESS_M: f32 = 0.00245;
+// Estimated thickness of the flat crystals. The dial stack and
+// retaining lip constrain both faces, including the tall tach caps.
+const CRYSTAL_M: f32 = 0.00127;
 /// Visible dial diameter as a fraction of the case (bezel size) diameter,
 /// where the pack does not print the face's own diameter.
 pub(crate) const DIAL_FRACTION: f32 = 0.86;
@@ -170,21 +174,23 @@ pub(crate) fn instrument_panel_prims() -> Vec<P38MeshPrim> {
     let mut glass = MeshBuilder::new();
     for opening in openings.iter().filter(|o| o.slot != compass::SLOT) {
         bezel(&mut bezels, opening);
-        let glass_at = opening.at(BEZEL_PROUD_M - GLASS_RECESS_M);
-        disc(&mut glass, glass_at, opening.dial_radius());
+        glazing(&mut glass, opening);
     }
-    let mut bezel_prim = part(
+    let bezel_prim = part(
         "/P38g/CockpitInterior/InstrumentPanel/Bezels",
         P38PartRole::CabinInterior,
         BEZEL_BLACK,
         frame,
         bezels,
     );
-    bezel_prim.double_sided = true;
     let mut glass_prim = part(
         "/P38g/CockpitInterior/InstrumentPanel/CoverGlass",
         P38PartRole::CabinGlass,
-        COVER_GLASS,
+        // Both interfaces contribute to the simulator's alpha blend.
+        P38Material {
+            opacity: 1. - (1. - COVER_GLASS.opacity).sqrt(),
+            ..COVER_GLASS
+        },
         frame,
         glass,
     );
@@ -256,35 +262,65 @@ fn ring(centre: Vec3, radius: f32) -> Vec<Vec3> {
         .collect()
 }
 
-/// Outer wall from the board to the bezel front, the front annulus, and the
-/// bore back to the dial face.
+/// Roll over the board edge, return under the glass and close the
+/// shell against the recessed dial. The dark reveal and the retaining
+/// groove are distinct in the frontal photograph of 43-2285.
 fn bezel(mesh: &mut MeshBuilder, o: &Opening) {
-    let outer = o.hole_radius() + FLANGE_M;
+    let hole = o.hole_radius();
+    let collar = hole + FLANGE_M;
     let inner = o.dial_radius();
-    // A rolled edge, narrow retaining groove and a return all the way
-    // to the dial. Profile normals must change sign in the bore.
-    let shoulder = outer - 0.00095;
-    let lip = inner + 0.0014;
+    let rim = match o.slot.as_str() {
+        "directional_gyro" => 0.04023,
+        "clock" | "synchroscope" => 0.02744,
+        "engine_coolant_left" | "engine_coolant_right" => 0.02761,
+        _ => hole - 0.00034,
+    };
+    let shoulder = rim - 0.00054;
+    let edge = inner + 0.00153;
+    let seat = BEZEL_PROUD_M - GLASS_RECESS_M;
+    let front = seat + CRYSTAL_M;
+    let face = BEZEL_PROUD_M - FACE_RECESS_M;
+    let foot = [0., collar - 0.00016];
     mesh.revolve(
         o.at(0.0),
         Vec3::NEG_Y,
         &[
-            [0., outer - 0.0002],
-            [0.00055, outer],
-            [0.0028, outer],
-            [0.00365, outer - 0.0003],
+            foot,
+            [0.00021, collar],
+            [0.00043, collar - 0.00028],
+            [0.00049, hole + 0.00046],
+            [0.00021, hole + 0.00018],
+            [0.00021, rim + 0.00019],
+            [0.00053, rim],
+            [0.00297, rim],
+            [0.00362, rim - 0.00016],
             [BEZEL_PROUD_M, shoulder],
-            [BEZEL_PROUD_M, shoulder - 0.0003],
-            [0.00355, shoulder - 0.00045],
-            [0.00355, shoulder - 0.00078],
-            [0.00395, shoulder - 0.00094],
-            [BEZEL_PROUD_M, lip],
-            [0.00383, inner + 0.00058],
-            [0.003, inner],
-            [BEZEL_PROUD_M - FACE_RECESS_M, inner],
+            [BEZEL_PROUD_M, shoulder - 0.00026],
+            [0.00352, shoulder - 0.00044],
+            [0.00352, shoulder - 0.00074],
+            [BEZEL_PROUD_M, shoulder - 0.00089],
+            [BEZEL_PROUD_M, edge],
+            [0.00381, inner + 0.00067],
+            [0.00307, inner],
+            [front, inner],
+            [front, inner + 0.00053],
+            [seat, inner + 0.00053],
+            [seat, inner],
+            [face + 0.00015, inner],
+            [face, inner + 0.00013],
+            [face, hole - 0.00048],
+            [face + 0.00034, hole - 0.00022],
+            [0., hole - 0.00022],
+            foot,
         ],
         72,
     );
+}
+
+fn glazing(mesh: &mut MeshBuilder, o: &Opening) {
+    let base = o.at(BEZEL_PROUD_M - GLASS_RECESS_M);
+    let radius = o.dial_radius() + 0.00032;
+    mesh.tube(base, base - Vec3::Y * CRYSTAL_M, radius, radius, 72);
 }
 
 fn disc(mesh: &mut MeshBuilder, centre: Vec3, radius: f32) {

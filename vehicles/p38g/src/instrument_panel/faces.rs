@@ -18,13 +18,17 @@ struct Trim {
     paint: MeshBuilder,
 }
 
-pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 5] {
+pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 6] {
     let mut trim = Trim::default();
     let mut screws = MeshBuilder::new();
     let mut slots = MeshBuilder::new();
+    let mut brass = MeshBuilder::new();
 
     for o in openings {
         super::fittings::add_relief(&mut screws, &mut slots, o);
+        if o.slot == "clock" {
+            super::clock::winder(&mut brass, &mut screws, &mut slots, o);
+        }
         if o.instrument != EMPTY_INSTRUMENT {
             continue;
         }
@@ -63,6 +67,7 @@ pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 5] {
             trim.paint,
         ),
         detail("Screws", mat([0.096, 0.093, 0.083], 0.74, 0.3), screws),
+        detail("Clock/Brass", mat([0.46, 0.26, 0.071], 0.8, 0.341), brass),
         detail("Slots", mat([0.009, 0.009, 0.01], 0., 0.89), slots),
     ]
 }

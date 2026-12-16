@@ -304,3 +304,51 @@ fn position_windows_uncover_only_their_own_discs() {
     }
     assert!(counts.into_iter().all(|n| n >= 32));
 }
+
+#[test]
+fn the_flat_crystals_have_two_interfaces_with_room_for_the_tach_caps() {
+    let parts = instrument_panel_prims();
+    let vertices = |name: &str| {
+        parts
+            .iter()
+            .find(|p| p.prim_path.ends_with(name))
+            .unwrap()
+            .vertices
+            .iter()
+            .map(|v| Vec3::from(v.position))
+    };
+    let crystals = vertices("/InstrumentPanel/CoverGlass");
+    for o in openings().iter().filter(|o| o.slot != super::compass::SLOT) {
+        let base = o.at(0.);
+        let radius = o.dial_radius();
+        let inside = |p: &Vec3| {
+            let offset = *p - base;
+            offset.x.hypot(offset.z) < radius + 0.0005
+        };
+        let mut low = f32::INFINITY;
+        let mut high = f32::NEG_INFINITY;
+        for p in crystals.clone().filter(inside) {
+            let depth = base.y - p.y;
+            low = low.min(depth);
+            high = high.max(depth);
+        }
+        assert!(
+            low > 0. && high < BEZEL_PROUD_M && high - low > 0.001,
+            "{}",
+            o.slot
+        );
+        for name in [
+            "/Spindles/Caps",
+            "/InstrumentPanel/Slots",
+            "/Horizon/Housing",
+        ] {
+            for p in vertices(name).filter(inside) {
+                assert!(
+                    base.y - p.y < low - 0.0003 || base.y - p.y > high + 0.0003,
+                    "{} {name} {p}",
+                    o.slot
+                );
+            }
+        }
+    }
+}
