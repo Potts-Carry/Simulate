@@ -369,3 +369,14 @@ fn starboard_lighting_box_has_through_bores_and_closed_switch_handles() {
         check(&parts, &format!("/P38g/CockpitInterior/Lighting{name}"));
     }
 }
+
+#[test]
+fn receiver_knurls_cradle_and_plug_are_closed() {
+    let parts = prims();
+    for name in ["Case", "Cover", "Bezels", "Knobs", "Dial", "Cord", "Mount"] {
+        check(
+            &parts,
+            &format!("/P38g/CockpitInterior/RangeReceiver/{name}"),
+        );
+    }
+}

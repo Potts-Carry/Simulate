@@ -221,3 +221,24 @@ fn the_light_box_dimmer_and_four_handles_stand_clear_of_the_lid() {
     assert_eq!(box_parts.first(&r, b, [456., 655.]), Some("Box/Dimmer"));
     assert_eq!(box_parts.first(&r, b, [492., 668.]), Some("Button"));
 }
+
+#[test]
+fn the_receiver_plug_and_loop_are_clear_of_the_radio_and_seat() {
+    let mut state = AirframeArticulation::default();
+    super::super::wing_controls(&mut state, false);
+    let interior = Assembly::collect(&state, "");
+    let [(_, size, l), _] = super::wing_cameras();
+    for (at, part) in [
+        ([491., 523.], "Knobs"),
+        ([494., 542.5], "Knobs"),
+        ([476.5, 533.5], "Knobs"),
+        ([455., 522.], "Bezels"),
+        ([467., 519.], "Cord"),
+        ([477.5, 504.], "Cord"),
+        ([478., 492.], "Cord"),
+        ([476., 475.], "Cord"),
+    ] {
+        let key = format!("RangeReceiver/{part}");
+        assert_eq!(interior.first(&l, size, at), Some(key.as_str()), "{at:?}");
+    }
+}

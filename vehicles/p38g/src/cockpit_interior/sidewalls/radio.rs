@@ -110,6 +110,10 @@ fn data_plates(p: &mut Liners, black: &mut MeshBuilder, centre: Vec3) {
     }
 }
 
+pub(super) fn drop_clip() -> Vec3 {
+    EDGE + ACROSS * 0.007 - FWD * 0.033 - UP * (DEPTH - 0.001)
+}
+
 fn connector(p: &mut Liners, base: Vec3) {
     let down = -UP;
     p.metal
