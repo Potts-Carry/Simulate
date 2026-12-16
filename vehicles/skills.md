@@ -209,6 +209,12 @@ JSBSim piston 以「每檔一個固定壓比 × 油門」建模增壓器，`rate
 - `source` 綁定語法封閉，打錯即載入失敗：`pitot_static.<裝置 id>`、`engine[n].<量>`、`system.<路徑>`。
 - `name` 只寫能查證的型號；查不到時寫功能與量程，不編造型號。範例：`ga-analog-six-pack`（C172）、`usaaf-1943-fighter`（P-38G）。
 
+**歷史儀表復用**。先查同時期的共用包，例如 [USAAF 儀表與固定圖稿索引](../instruments/usaaf-1943-fighter/PROVENANCE.md)。依下列順序核對。
+
+1. 每個 `instruments.json` 的 `id` 和 `artwork.json` 的 `fixed` 鍵，在隨包雜湊的 `PROVENANCE.md` 各列一次。列出名稱、圖號／頁碼或實物連結、可見特徵和適用限制。區分原裝證據、同款實物、同時期類比和推定；資料不足時保留功能名及未知項。`source` 是模擬訊號，史料另記。測試從載具實際釘住的包核對索引涵蓋率、重複鍵和來源連結。
+2. 沿 `id → layout.instrument → layout.slot → profiles[].slots` 找到刻度與圖稿。復用時一併核對字型、指針順序、旋向、樞軸、單位、量程與非線性。左右發動機或多針共用錶面時逐一驗證訊號。固定圖稿可裝在活動圓片上，應分別註明圖稿、機構和即時讀數的來源。
+3. 依目標批次重新校核孔距、安裝面、突出量、照明、色弧、校準和失訊狀態。孔位取自原板時，另用裝機照確認儀表與支架。收藏者補裝的錶面、其他批次的機構和原機的管路誤差不得直接套用。修改共用資產後，重測引用它的每個載具。
+
 ### 5.4 載具端綁定
 - `syspack.json` 的 `devices` 加 `PitotStatic`（`pitot_body_m`、`static_body_m` 為前-右-下座標，`probe`、`total_line_tau_s`/`static_line_tau_s`）。
 - 頂層 `instrument_pack: { "id", "version", "manifest_sha256" }` 釘住儀表包；`LoadedSyspack::load` 驗證 pin，並檢查每個 `pitot_static.<id>` 對應到本機裝置。
@@ -282,9 +288,9 @@ cargo test -p sim-pack --test p38g_flight_test engine_operating_points -- --igno
 ### 7.3 照片對齊（外部與座艙同一方法）
 程式在 `apps/simulate-app/src/cockpit_rig/verify_shots/photomatch`，照片資料在其中的 `photos.json`（URL、授權、尺寸、起落架狀態、太陽估計、像素地標）。
 1. **先解相機，把模型對齊照片**：使用已獨立核實、深度分散且不共面的結構地標（翼尖、垂尾頂、槳轂尖、輪軸；座艙用框接點、儀表板外框角），至少 6 個、最好 9–11 個。被修改的窗角、鼻部剖面等作為保留驗證點，不同時拿它們擬合相機再宣稱吻合。針孔模型由多個起始視點求解；有鏡頭／裁切資料時約束焦距、主點及畸變，沒有證據時不任意放開這些參數。先比對原檔尺寸、EXIF 與裁切／拼接資訊；經重採樣或拼接但投影未知的照片，不可直接用 EXIF 焦距推導像素焦長，也不能把單一針孔相機的擬合殘差全歸咎於模型。檢查左右手座標、相機高度、拍攝方向與視場。座艙照片可由設計眼點附近的頭部範圍起始（`cockpit_starts`）。記錄擬合點及保留點的逐點誤差；既有 1.6%／4% 對角線 RMS 門檻只能篩除明顯失配，不能證明風擋或剖面已達近景精度。
-2. **辨識**照片中每個儀表／部件（可讀的錶面、大小、刻度佈局、研究資料），附 id 與信心。
+2. **固定結構錨點**。記錄工程圖號、批次、站位原點、軸向、單位及圖面讀數。先用螺孔、框架交點等固定件解算，再以不同深度的保留點驗證。把孔距假設、遮擋、掃描縮放與原圖雜湊隨量測保存。拆下的儀表板可約束平面孔位，無法單獨決定裝機深度。依 §5.3 記錄每個儀表及部件的識別依據與信心。
 3. **反投影放回模型**（`backproject.rs`）：自解出的相機經特徵像素射線與平面求交（儀表板平面、對稱面）、與網格求交（貼附於表面的標記與零件），兩張以上不同方向照片則三角定位（離開表面的零件）。用正面、側面、斜視互相約束，不能為吻合單張照片移動整個機翼或引擎。更新佈局後重新檢查保留點與剖面；3D 偏移先和相機／像素取點不確定性比較，再判斷是否是形狀錯誤，不把固定 0.15 m 套到每種零件。
-4. **機械件看輪廓**：駕駛盤、操縱桿、座椅、開關盒、起落架等在對齊視角疊輪廓，逐件修到吻合並記錄尺寸來源。
+4. **機械件看輪廓**：駕駛盤、操縱桿、座椅、開關盒、起落架等在對齊視角疊輪廓，逐件核對軸心、內外緣與遮擋次序並記錄尺寸來源。用同一組安裝點分別求各照片的活動姿態。檢查端點、中間行程與相鄰控制的獨立組合。剖視與完整裝配各出圖，列明隱藏的物件；保留機構差異和未解殘差。
 5. **色調只在對齊視角比較**：以解出的相機及對應的直射／漫射照明渲染，與照片同區塊比較；曝光、白平衡、天空反射與鏡頭差異不能用來掩蓋幾何誤差。先以中性材質核對外形，再驗證材質。遇到疑似孔洞或相交的暗斑，先從實際匯出物以同視角的射線命中及材質／物件識別定位表面，再用中性材質與受控照明區分幾何缺口、材質分區及陰影／反射。
 6. 照片引用來源與授權，參考影像放在庫外；只有具備重發權的圖案或紋理才可隨資產交付。渲染應匹配照片的受載姿態、輪門位置、槳葉變距與相位，不一律強制空中／順槳。相機落入地形先核對地面基準、單位與解算結果；純形狀比對可隔離地形，但不能把這種渲染當成實際停機坪接地驗證。
 
@@ -303,9 +309,15 @@ SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-a
 SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_p38_third_person_verification_shots -- --ignored
 SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_vehicle_view_sets -- --ignored
 # P-38G 座艙開篷，左右翼斜視、座椅上方及儀表近照。左右翼各用獨立的焦距、位置和三軸姿態，按原掃描長寬比以兩倍解析度出圖，量測前換回原圖像素。
-# p38_controls.json 與 p38_instrument_pose.json 保存座艙操縱件和儀表的實際繪製矩陣。比較同一構型時，兩個視角共用一組矩陣。
+# 左翼、右翼、正面依次用 p38_controls.json、p38_right_controls.json、p38_front_controls.json。
+# 儀表原始矩陣在 p38_instrument_pose.json，照片指針另見 p38_photo_hands.json、p38_front_hands.json、p38_board_hands.json。
 # p38_motion.json 是固定槳相位、逐姿態取樣的外部繪製矩陣（欄優先，公尺），並非飛行紀錄。離線檢視時將矩陣直接套用至同名零件，收輪時隱藏該姿態未繪製的起落架零件。
 SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_p38_cockpit_references -- --ignored
+# 以同次輸出的靜態 USD 和 p38g/design/cockpit_survey.json 重算裝機、拆板及外部框架。
+uv run vehicles/tools/p38g_survey.py "$out/p38g.usda" > "$out/survey.json"
+uv run vehicles/tools/p38g_sections.py "$out/p38g.usda" > "$out/sections.json"
+cargo test --release --locked -p sim-pack --lib instruments::tests
+cargo test --release --locked -p simulate-app --bin simulate-app -- cockpit_rig::verify_shots::p38g::photo_views::tests
 # 照片對齊：解算測試；渲染並列圖、疊圖、差異圖與 solutions.json
 cargo test --release -p simulate-app photomatch
 SIMULATE_PHOTOMATCH_DIR="${images:?請指定參考照片目錄}" SIMULATE_VERIFY_OUT="$out" cargo test --release -p simulate-app --bin simulate-app render_photo_matches -- --ignored
