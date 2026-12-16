@@ -15,9 +15,9 @@ mod rim;
 
 use glam::{Quat, Vec3};
 
-use super::{CANVAS, GRIP_BLACK, GRIP_WORN, POLISHED, control, turn};
+use super::{CANVAS, GRIP_BLACK, POLISHED, control, turn};
 use crate::cockpit_reservation::p38g_cockpit_contract;
-use crate::mesh::{MeshBuilder, P38ControlJoint, P38MeshPrim};
+use crate::mesh::{MeshBuilder, P38ControlJoint, P38MeshPrim, mat};
 
 // The fixed mounting datum is independent of the shallow dish at the rim.
 const RIM_RADIUS: f32 = 0.1727;
@@ -116,6 +116,8 @@ fn column_prims(pitch: P38ControlJoint) -> Vec<P38MeshPrim> {
 /// the hub on the pitching column.
 fn wheel_prims(both: [P38ControlJoint; 2]) -> Vec<P38MeshPrim> {
     let path = "/P38g/CockpitInterior/ControlWheel";
+    // Z-4972 shows a dark polished ring and narrow specular bands on
+    // the turned boss. The flat cover scatters more light than either.
     let rim = rim::build();
     let mut spokes = MeshBuilder::new();
     let mut centre = MeshBuilder::new();
@@ -130,10 +132,10 @@ fn wheel_prims(both: [P38ControlJoint; 2]) -> Vec<P38MeshPrim> {
         switch + Vec3::new(0.016, 0.012, 0.02),
     );
     vec![
-        control(path, GRIP_WORN, rim, &both),
+        control(path, mat([0.006, 0.0055, 0.005], 0., 0.16), rim, &both),
         control(
             &format!("{path}/Boss"),
-            crate::mesh::mat([0.46, 0.447, 0.421], 0.84, 0.327),
+            mat([0.42, 0.407, 0.389], 0.95, 0.232),
             centre,
             &both,
         ),

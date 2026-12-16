@@ -35,7 +35,7 @@ pub(super) fn build(
     plate.shoulder(&mut skin, alloy, dark);
     plate.trim_cover(&mut skin, alloy);
     super::pedestal::elbow(&mut skin, alloy, dark);
-    let finish = mat([0.205, 0.198, 0.181], 0.48, 0.36);
+    let finish = mat([0.134, 0.129, 0.121], 0.55, 0.41);
     control(
         "/P38g/CockpitInterior/ControlColumn/Arm",
         finish,

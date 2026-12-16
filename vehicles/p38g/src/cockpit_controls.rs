@@ -29,7 +29,7 @@ pub(crate) use floor::pedestal::legends as pedestal_legends;
 
 /// Black phenolic or hard-rubber grips and small knobs.
 const GRIP_BLACK: P38Material = mat([0.012, 0.011, 0.011], 0.0, 0.26);
-/// The column, arm and hub boss: polished steel, as Z-4972's highlights show.
+/// Polished steel on the upright and lever shafts in Z-4972.
 const POLISHED: P38Material = mat([0.19, 0.18, 0.17], 0.88, 0.19);
 /// Hard rubber worn brown-grey and polished where the hands grip.
 const GRIP_WORN: P38Material = mat([0.012, 0.0105, 0.009], 0.0, 0.16);
