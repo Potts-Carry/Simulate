@@ -117,16 +117,9 @@ impl Lever {
     }
 
     fn shank(&self, blade: &mut MeshBuilder, collar: &mut MeshBuilder) {
-        let Self {
-            channel,
-            pivot,
-            end,
-            ..
-        } = *self;
+        let (channel, pivot, end) = (self.channel, self.pivot, self.end);
         let throttle = channel.starts_with("throttle");
-        let straight = Vec3::new(pivot.x, end.y, end.z);
-        let d = straight - pivot;
-        let axis = d.normalize();
+        let axis = (Vec3::new(pivot.x, end.y, end.z) - pivot).normalize();
         let tangent = X.cross(axis);
         // Stagger the transversal bends. The inner blade must already
         // be inboard when it passes beneath the other throttle ball.
