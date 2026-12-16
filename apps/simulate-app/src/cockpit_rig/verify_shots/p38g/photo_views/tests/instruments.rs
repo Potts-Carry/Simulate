@@ -60,3 +60,53 @@ fn the_compass_stands_out_on_its_bracket_in_both_plates() {
     let chin = centre(bracket, |p| p.y < 0.0025 && p.z < -0.054);
     left_front(chin, [228.4, 185.8], [518.8, 216.8], 2.3);
 }
+
+#[test]
+fn the_seven_shelf_bores_and_both_visible_cheeks_fit_the_windscreen_return() {
+    let parts = p38g_mesh_prims();
+    let piece = |suffix: &str| {
+        parts
+            .iter()
+            .find(|p| p.prim_path.ends_with(suffix))
+            .unwrap()
+    };
+    let shelf = piece("/ArmorGlassFrame/Shelf");
+    // Sample the two lips of each bore. The larger holes lie slightly
+    // further forward and their centres appear higher in the scan.
+    for (i, observed) in [
+        [295., 179.6],
+        [333.4, 181.],
+        [371., 180.6],
+        [408.4, 177.2],
+        [446.9, 179.3],
+        [484.5, 178.8],
+        [523., 175.5],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let x = -0.002 + (i as f64 - 3.) * 0.041;
+        let mid = centre(shelf, |v| {
+            (v.x - x).abs() < 0.019 && v.y > 0.469 && v.y < 0.523
+        });
+        let pixel = project(&Z4986_CAMERA, [788, 619], mid);
+        assert!(
+            pixel.distance(DVec2::from(observed)) < 1.2,
+            "shelf bore {i} at {pixel}"
+        );
+    }
+    let views = wing_cameras();
+    for (view, suffix, observed) in [
+        (0, "/ArmorGlassFrame/Left", [99.5, 111.85]),
+        (1, "/ArmorGlassFrame/Right", [482.97, 165.6]),
+    ] {
+        let cheek = piece(suffix);
+        let axis = centre(cheek, |v| (v.y - 0.502).hypot(v.z - 0.689) < 0.019);
+        let (_, size, camera) = &views[view];
+        let pixel = project(camera, *size, axis);
+        assert!(
+            pixel.distance(DVec2::from(observed)) < 1.2,
+            "{suffix} at {pixel}"
+        );
+    }
+}
