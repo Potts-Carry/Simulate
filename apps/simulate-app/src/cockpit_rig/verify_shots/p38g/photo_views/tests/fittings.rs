@@ -327,9 +327,9 @@ fn independent_lever_arcs_register_against_z4986() {
     super::super::wing_controls(&mut state, false);
     super::super::front_controls(&mut state);
     for (path, uv, limit) in [
-        ("/propeller_left/Knob", [135., 430.], 2.0),
+        ("/propeller_left/Knob", [135., 430.], 0.8),
         ("/propeller_right/Knob", [157., 428.], 2.3),
-        ("/throttle_left/Knob", [162., 562.], 3.6),
+        ("/throttle_left/Knob", [162., 562.], 2.9),
         ("/throttle_right/Knob", [202., 562.], 1.8),
         ("/mixture_left/Knob", [174., 322.], 3.),
         ("/mixture_right/Knob", [195., 342.], 4.),

@@ -186,7 +186,7 @@ fn wing_controls(state: &mut sim_core::AirframeArticulation, right: bool) {
         if right { 0.605 } else { 0.630 },
     ];
     // Both white handles sit higher in the wing pair than in Z-4986.
-    state.cockpit.throttle_norm = [0.052, 0.073];
+    state.cockpit.throttle_norm = [0.0515, 0.074];
     state.cockpit.prop_norm = [0.0; 2];
     state.cockpit.mixture_norm = [0.0; 2];
 }

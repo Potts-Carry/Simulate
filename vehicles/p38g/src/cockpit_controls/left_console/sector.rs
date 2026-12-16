@@ -3,12 +3,17 @@
 //! are independent of the spacing of the blades.
 
 use super::{
-    AFT, AFT_R, CADMIUM, FORE, FORE_R, GRIP_BLACK, Housing, KNOB_IVORY, MeshBuilder, P38MeshPrim,
-    Vec3, WORN_STEEL, X, Y, Z, control, turn,
+    AFT, AFT_R, CADMIUM, FORE, FORE_R, GRIP_BLACK, Housing, MeshBuilder, P38MeshPrim, Vec3,
+    WORN_STEEL, X, Y, Z, control, turn,
 };
+use crate::mesh::{P38Material, mat};
 mod guide;
 
-// The two wider lanes run under the ivory balls. The outboard pair
+// The USAAF flight-characteristics film shows the enamel continuing
+// from the bent straps onto the balls. Its shade is an estimate.
+const THROTTLE_RED: P38Material = mat([0.48, 0.039, 0.019], 0.04, 0.245);
+
+// The two wider lanes run under the red balls. The outboard pair
 // share an axle slightly aft of the centre of curvature of the guides.
 const GOVERNOR: Vec3 = Vec3::new(AFT.x, 0.394, AFT.z);
 const OFFSETS: [f32; 4] = [0.008, 0.028, 0.0435, 0.059];
@@ -34,7 +39,7 @@ pub(super) fn levers() -> Vec<P38MeshPrim> {
             "throttle_left",
             AFT,
             b,
-            [-0.293, 0.2678, 0.297],
+            [-0.2925, 0.2666, 0.29765],
             -1.58,
             0.0188,
         ),
@@ -42,7 +47,7 @@ pub(super) fn levers() -> Vec<P38MeshPrim> {
             "throttle_right",
             AFT,
             a,
-            [-0.2445, 0.2695, 0.294],
+            [-0.2439, 0.26865, 0.29375],
             -1.58,
             0.0188,
         ),
@@ -50,23 +55,23 @@ pub(super) fn levers() -> Vec<P38MeshPrim> {
             "propeller_left",
             GOVERNOR,
             d,
-            [-0.3665, 0.301, 0.2915],
-            -1.325,
+            [-0.36525, 0.3004, 0.2914],
+            -1.303,
             0.0126,
         ),
         (
             "propeller_right",
             GOVERNOR,
             c,
-            [-0.338, 0.298, 0.2935],
-            -1.325,
+            [-0.3379, 0.29765, 0.2941],
+            -1.303,
             0.0126,
         ),
         (
             "mixture_left",
             FORE,
             d,
-            [-0.362, 0.578, 0.275],
+            [-0.3621, 0.57665, 0.2759],
             -1.165,
             0.0122,
         ),
@@ -74,7 +79,7 @@ pub(super) fn levers() -> Vec<P38MeshPrim> {
             "mixture_right",
             FORE,
             c,
-            [-0.335, 0.598, 0.259],
+            [-0.33635, 0.59975, 0.25695],
             -1.19,
             0.0122,
         ),
@@ -120,13 +125,18 @@ impl Lever {
             40,
         );
         self.shank(&mut blade, &mut collar);
-        knob.ellipsoid(end, Vec3::splat(radius), 44, 26);
+        let (material, strap) = if throttle {
+            split_ball(&mut knob, end, radius);
+            (THROTTLE_RED, THROTTLE_RED)
+        } else {
+            knob.ellipsoid(end, Vec3::splat(radius), 44, 26);
+            (GRIP_BLACK, WORN_STEEL)
+        };
         let path = format!("/P38g/CockpitInterior/EngineQuadrant/{channel}");
-        let material = if throttle { KNOB_IVORY } else { GRIP_BLACK };
         [
             control(&path, CADMIUM, blade, &joint),
             control(&format!("{path}/Knob"), material, knob, &joint),
-            control(&format!("{path}/Wear"), WORN_STEEL, collar, &joint),
+            control(&format!("{path}/Wear"), strap, collar, &joint),
         ]
     }
 
@@ -165,7 +175,7 @@ impl Lever {
         );
         let length = (end - raised).length();
         if throttle {
-            blade.casting(
+            collar.casting(
                 raised.lerp(end, 0.5),
                 axis * (length * 0.5 + 0.001),
                 tangent * 0.0055,
@@ -208,6 +218,28 @@ impl Lever {
             );
         }
     }
+}
+
+// A shallow parting groove runs around the equator in the F restoration.
+// Cut it into the grip to keep the specular break at grazing angles.
+fn split_ball(mesh: &mut MeshBuilder, centre: Vec3, r: f32) {
+    let mut profile = Vec::new();
+    for i in 0..14 {
+        let angle = i as f32 * std::f32::consts::FRAC_PI_2 / 14.;
+        profile.push([-r * angle.cos(), r * angle.sin()]);
+    }
+    profile.extend([
+        [-0.00054, r],
+        [-0.00023, r - 0.00010],
+        [-0.00011, r - 0.00027],
+    ]);
+    let other = profile
+        .iter()
+        .rev()
+        .map(|&[x, y]| [-x, y])
+        .collect::<Vec<_>>();
+    profile.extend(other);
+    mesh.revolve(centre, X, &profile, 48);
 }
 
 fn radial(t: f32) -> Vec3 {

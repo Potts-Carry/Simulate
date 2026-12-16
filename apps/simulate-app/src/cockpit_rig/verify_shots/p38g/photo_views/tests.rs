@@ -45,7 +45,7 @@ fn both_wing_views_register_the_same_engine_settings() {
         (
             centre("/propeller_left/Knob"),
             [[16., 532.], [82., 425.]],
-            2.,
+            0.8,
         ),
         (
             centre("/propeller_right/Knob"),
@@ -55,12 +55,12 @@ fn both_wing_views_register_the_same_engine_settings() {
         (
             centre("/throttle_left/Knob"),
             [[82.5, 513.], [103., 435.5]],
-            3.7,
+            3.0,
         ),
         (
             centre("/throttle_right/Knob"),
             [[121., 495.5], [135., 444.]],
-            2.,
+            1.2,
         ),
     ];
     for (i, (side, size, cam)) in wing_cameras().into_iter().enumerate() {

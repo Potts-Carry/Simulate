@@ -242,3 +242,32 @@ fn pedestal_and_crank_vertices_stay_above_the_wheel_well() {
     }
     assert!(count > 0);
 }
+
+#[test]
+fn red_enamel_continues_down_the_throttle_straps_only() {
+    let prims = cockpit_control_prims();
+    for side in ["left", "right"] {
+        for channel in ["throttle", "mixture", "propeller"] {
+            let path = format!("/EngineQuadrant/{channel}_{side}");
+            let find = |part: &str| {
+                let suffix = format!("{path}{part}");
+                prims
+                    .iter()
+                    .find(|p| p.prim_path.ends_with(&suffix))
+                    .unwrap()
+            };
+            let grip = find("/Knob");
+            let strap = find("/Wear");
+            let [r, g, b] = grip.material.diffuse_rgb;
+            if channel == "throttle" {
+                assert!(r > 0.25 && r > 6. * g.max(b), "{path}");
+                assert_eq!(grip.material.diffuse_rgb, strap.material.diffuse_rgb);
+                assert!(strap.material.metallic < 0.15);
+                assert!(grip.material.roughness < 0.32);
+            } else {
+                assert!(r.max(g).max(b) < 0.04, "{path}");
+                assert!(strap.material.metallic > 0.65);
+            }
+        }
+    }
+}

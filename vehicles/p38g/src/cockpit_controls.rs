@@ -38,7 +38,7 @@ const GRIP_BLACK: P38Material = mat([0.012, 0.011, 0.011], 0.0, 0.26);
 const POLISHED: P38Material = mat([0.19, 0.18, 0.17], 0.88, 0.19);
 /// Hard rubber worn brown-grey and polished where the hands grip.
 const GRIP_WORN: P38Material = mat([0.012, 0.0105, 0.009], 0.0, 0.16);
-/// The throttles' light ball knobs; the photographs show them pale, read as ivory phenolic.
+/// Pale phenolic handles, pointer tips and scale marks.
 const KNOB_IVORY: P38Material = mat([0.62, 0.58, 0.48], 0.0, 0.35);
 /// Black enamel on the column, arm and levers, worn semi-gloss.
 const ENAMEL_BLACK: P38Material = mat([0.05, 0.05, 0.052], 0.2, 0.5);
