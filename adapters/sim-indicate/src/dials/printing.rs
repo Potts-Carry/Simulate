@@ -18,7 +18,7 @@ mod heading;
 #[derive(Default, Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PanelArtwork {
-    /// Stationary ink where the aircraft publishes no indication.
+    /// Printed plates and discs whose artwork is independent of the signal.
     #[serde(default)]
     pub fixed: BTreeMap<String, FixedFace>,
     #[serde(default)]
@@ -55,6 +55,8 @@ struct Profile {
     daylight: Option<[u8; 3]>,
     #[serde(default)]
     window: Option<heading::Window>,
+    tape_emphasis: Option<[f32; 2]>,
+    tube_band: Option<[f32; 2]>,
     #[serde(default)]
     flag_at: Option<[f32; 2]>,
     #[serde(default)]
@@ -75,6 +77,20 @@ impl Profile {
         if let Some(window) = self.window {
             dial.builtin = Some(window.dial(dial.builtin?)?);
             dial.off_flag = dial.builtin?.off_flag;
+        }
+        if let Some(band) = self.tube_band {
+            dial.fit_inclinometer(band)?;
+        }
+        if let Some(pair @ [every, size]) = self.tape_emphasis {
+            let tape = dial.builtin?.tapes.first()?;
+            if !(every > 0.
+                && every <= tape.period
+                && size > tape.numeral_size
+                && size < tape.aperture[3])
+            {
+                return None;
+            }
+            dial.tape_emphasis = Some(pair);
         }
         if let Some(at @ [x, y]) = self.flag_at {
             let flag = dial.off_flag.as_mut()?;

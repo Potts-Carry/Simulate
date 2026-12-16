@@ -318,6 +318,10 @@ fn window_and_flag(
         }
         _ => {}
     }
+    if let Some(tube) = slot.dial.inclinometer() {
+        let window = tape.map(|t| drum::aperture_m(&frame, t.aperture_mm));
+        drum::recessed_strip(face, &frame, radius_m, tube, window);
+    }
     out.extend(card::card_and_overlay_parts(face, &frame, slot));
     out.extend(flag.and_then(|flag| drum::flag_part(face, &frame, slot, flag)));
     out
@@ -340,7 +344,12 @@ fn pointer_part(
         .map(|&[x, y]| Vec2::new(x * m, -y * m))
         .collect();
     let mut solid = Solid::default();
-    solid.prism(&outline, 0.0, -NEEDLE_THICKNESS_MM * m);
+    let ball = slot.dial.inclinometer().filter(|b| b.hand == hand);
+    if let Some(b) = ball {
+        solid.ball(b.arm_mm * m, b.radius_mm * m);
+    } else {
+        solid.prism(&outline, 0.0, -NEEDLE_THICKNESS_MM * m);
+    }
     let paint = pointer.paint;
     UsdMeshPart {
         prim_path: format!("{}/Pointer{hand}", face.prim_path),
@@ -348,8 +357,8 @@ fn pointer_part(
         material: PbrMaterial {
             diffuse_rgb: linear_rgb(paint.day),
             emissive_rgb: [0.0; 3],
-            metallic: 0.0,
-            roughness: 0.45,
+            metallic: if ball.is_some() { 0.28 } else { 0. },
+            roughness: if ball.is_some() { 0.17 } else { 0.45 },
             opacity: 1.0,
         },
         double_sided: false,

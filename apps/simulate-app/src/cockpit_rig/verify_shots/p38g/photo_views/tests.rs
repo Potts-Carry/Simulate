@@ -95,7 +95,7 @@ fn both_wing_views_register_the_same_engine_settings() {
 type Observation = (&'static str, [f64; 2]);
 const LEFT: &[Observation] = &[
     ("gyro_horizon", [141., 170.]),
-    ("magnetic_compass", [146., 235.]),
+    ("directional_gyro", [146., 235.]),
     ("flight_altimeter", [84., 228.]),
     ("dual_indicator_lower", [88., 273.]),
     ("flight_rate_of_climb", [199., 205.]),
@@ -107,7 +107,7 @@ const RIGHT: &[Observation] = &[
     ("engine_rpm_left", [361., 284.]),
     ("engine_rpm_right", [404., 293.]),
     ("flight_altimeter", [454., 279.]),
-    ("magnetic_compass", [513., 314.]),
+    ("directional_gyro", [513., 314.]),
     ("flight_airspeed", [456., 231.]),
     ("engine_coolant_left", [325., 294.]),
     ("engine_coolant_right", [323., 326.]),
@@ -122,7 +122,7 @@ const FRONT: &[Observation] = &[
     ("engine_coolant_left", [233., 270.]),
     ("engine_coolant_right", [238., 304.]),
     ("flight_altimeter", [387., 225.]),
-    ("magnetic_compass", [456., 248.]),
+    ("directional_gyro", [456., 248.]),
     ("flight_rate_of_climb", [522., 225.]),
     ("turn_and_bank", [527., 270.]),
     ("aux_suction", [612., 277.]),

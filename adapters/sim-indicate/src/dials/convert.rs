@@ -137,6 +137,8 @@ impl DialSource {
             },
             off_flag: template.off_flag,
             lettering: indicate_instrument_analog::Lettering::DEFAULT,
+            inclinometer: None,
+            tape_emphasis: None,
             builtin: None,
         };
         let case_m = spec.bezel.diameter_m();
@@ -185,6 +187,8 @@ impl DialSource {
             window: None,
             off_flag: template.off_flag,
             lettering: template.lettering,
+            inclinometer: None,
+            tape_emphasis: None,
             builtin: Some(template),
         }
     }

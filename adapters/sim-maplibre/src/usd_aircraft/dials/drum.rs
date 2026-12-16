@@ -99,6 +99,47 @@ pub(super) fn cut_window(face: &mut UsdMeshPart, centre: Vec3, r: f32, [l, rt, t
     face.indices = indices;
 }
 
+// A tube lives in a recessed strip of the printed backing. Both return
+// walls terminate on that backing. Leave a separate aperture for a heading
+// drum above the strip when the two instruments share a case.
+pub(super) fn recessed_strip(
+    face: &mut UsdMeshPart,
+    frame: &FaceFrame,
+    r: f32,
+    tube: sim_indicate::Inclinometer,
+    window: Option<[f32; 4]>,
+) {
+    let m = frame.m_per_mm;
+    let [high, low] = tube.band_mm.map(|z| -z * m);
+    let d = (tube.radius_mm * 2. + 0.2) * m;
+    let (mut vertices, mut indices) = (Vec::new(), Vec::new());
+    let mut strip = |x0: f32, x1: f32, (a, y): (f32, f32), (b, z): (f32, f32), normal: Vec3| {
+        let Ok(base) = u32::try_from(vertices.len()) else {
+            return;
+        };
+        for (x, h, depth) in [(x0, a, y), (x1, a, y), (x1, b, z), (x0, b, z)] {
+            let mut v = face_vertex(Vec2::new(x, h), r, frame.centre + Vec3::Y * depth);
+            v.normal = normal.to_array();
+            vertices.push(v);
+        }
+        indices.extend([base, base + 2, base + 1, base, base + 3, base + 2]);
+    };
+    if let Some([l, rt, t, b]) = window {
+        strip(-r, r, (r, 0.), (t, 0.), Vec3::NEG_Y);
+        strip(-r, l, (t, 0.), (b, 0.), Vec3::NEG_Y);
+        strip(rt, r, (t, 0.), (b, 0.), Vec3::NEG_Y);
+        strip(-r, r, (b, 0.), (high, 0.), Vec3::NEG_Y);
+    } else {
+        strip(-r, r, (r, 0.), (high, 0.), Vec3::NEG_Y);
+    }
+    strip(-r, r, (high, 0.), (high, d), Vec3::NEG_Z);
+    strip(-r, r, (high, d), (low, d), Vec3::NEG_Y);
+    strip(-r, r, (low, d), (low, 0.), Vec3::Z);
+    strip(-r, r, (low, 0.), (-r, 0.), Vec3::NEG_Y);
+    face.vertices = vertices;
+    face.indices = indices;
+}
+
 /// One wheel: a cylinder about `+X`, `width` wide and `radius` round, its
 /// texture's `v` running round it with digit 0 facing the pilot.
 fn wheel_mesh(width: f32, radius: f32) -> (Vec<UsdMeshVertex>, Vec<u32>) {

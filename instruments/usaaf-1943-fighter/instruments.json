@@ -2366,10 +2366,10 @@
     },
     {
       "id": "directional_gyro",
-      "name": "Directional gyro, air-driven; square case drawn round",
+      "name": "Directional gyro with inclinometer, air-driven",
       "bezel": {
         "Custom": {
-          "diameter_m": 0.0915
+          "diameter_m": 0.085
         }
       },
       "source": "system.heading",
@@ -2414,10 +2414,10 @@
     },
     {
       "id": "magnetic_compass",
-      "name": "Magnetic compass, panel-mounted",
+      "name": "Panel compass, B-16 pattern",
       "bezel": {
         "Custom": {
-          "diameter_m": 0.085
+          "diameter_m": 0.0915
         }
       },
       "source": "system.magnetic_heading",
@@ -2626,8 +2626,8 @@
       "slot": "directional_gyro",
       "instrument": "directional_gyro",
       "offset_m": [
-        0.1612,
-        0.097
+        0.0642,
+        -0.0442
       ]
     },
     {
@@ -2642,8 +2642,8 @@
       "slot": "magnetic_compass",
       "instrument": "magnetic_compass",
       "offset_m": [
-        0.0642,
-        -0.0442
+        0.1612,
+        0.097
       ]
     },
     {

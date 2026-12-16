@@ -29,7 +29,7 @@ pub use indications::{EngineGauges, GaugeIndications, GaugeState};
 pub use lettering::PanelLettering;
 pub use panel::{PanelDials, SlotDial};
 pub use printing::{ArtworkError, PanelArtwork};
-pub use source::{DialSource, Lane, PointerValues};
+pub use source::{DialSource, Inclinometer, Lane, PointerValues};
 pub use tape::{TapeBake, bake_tape_strip};
 
 #[cfg(test)]

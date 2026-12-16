@@ -17,6 +17,37 @@ pub(super) struct Solid {
 }
 
 impl Solid {
+    // The flat pointer path only contains an octagon. Keep the same
+    // centre and travel. The tangent nearest the glass lies at the
+    // pointer's stack height, with the sphere extending behind it.
+    pub(super) fn ball(&mut self, arm: f32, radius: f32) {
+        const LAT: u32 = 16;
+        const LON: u32 = 32;
+        let centre = Vec3::new(0., radius, arm);
+        for j in 0..=LAT {
+            let (s, c) = (std::f32::consts::PI * j as f32 / LAT as f32).sin_cos();
+            for k in 0..LON {
+                let (u, v) = (std::f32::consts::TAU * k as f32 / LON as f32).sin_cos();
+                let n = Vec3::new(s * v, c, s * u);
+                self.vertices.push(UsdMeshVertex {
+                    position: (centre + n * radius).to_array(),
+                    normal: n.to_array(),
+                    uv: [0.; 2],
+                    occlusion: 1.,
+                    tangent: UsdMeshVertex::NO_TANGENT,
+                });
+                let a = j * LON + k;
+                let b = j * LON + (k + 1) % LON;
+                if j > 0 && j < LAT {
+                    self.indices.extend([a, b, a + LON]);
+                }
+                if j < LAT - 1 {
+                    self.indices.extend([b, b + LON, a + LON]);
+                }
+            }
+        }
+    }
+
     /// One triangle facing `outward`, wound so `(b - a) x (c - a)` points out.
     fn triangle(&mut self, [a, b, c]: [Vec3; 3], outward: Vec3) {
         let normal = (b - a).cross(c - a);

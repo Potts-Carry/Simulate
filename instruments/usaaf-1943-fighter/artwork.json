@@ -1,6 +1,6 @@
 {
   "profiles": [
-    {"slots": ["directional_gyro"], "window": "DrumGyro"},
+    {"slots": ["directional_gyro"], "window": "DrumGyro", "tape_emphasis": [30, 0.203], "tube_band": [0.315, 0.836]},
     {"slots": ["magnetic_compass"], "window": "BoxCompass"},
     {"slots": ["engine_mp_left", "engine_mp_right"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.653, 0.173], "ticks": [[0.814, 0.97, 0.022], [0.771, 0.974, 0.033]]}], "flag_at": [0, 0.75]},
     {"slots": ["engine_rpm_left", "engine_rpm_right"], "daylight": [239, 211, 167], "rings": [{"numerals": [0.638, 0.183], "ticks": [[0.789, 0.985, 0.027], [0.724, 0.989, 0.044]]}], "hub_radius": 0.125, "flag_at": [0, 0.75]},

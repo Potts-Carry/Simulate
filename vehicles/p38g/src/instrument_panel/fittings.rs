@@ -18,9 +18,9 @@ pub(super) fn add_relief(metal: &mut MeshBuilder, black: &mut MeshBuilder, o: &O
     ];
     metal.loft_open(&rings, Inside::Point(o.at(-0.05)));
     match o.slot.as_str() {
-        "directional_gyro" => gyro_flange(black, metal, o),
+        "magnetic_compass" => compass_flange(black, metal, o),
         "flight_altimeter" => knob(black, metal, o, -0.74, -0.74),
-        "magnetic_compass" => knob(black, metal, o, 0., -1.22),
+        "directional_gyro" => super::windows::heading_knob(black, metal, o),
         "gyro_horizon" => knob(black, metal, o, 0., -1.04),
         "clock" => knob(black, metal, o, -0.77, -0.76),
         _ => {}
@@ -58,7 +58,7 @@ fn knob(black: &mut MeshBuilder, metal: &mut MeshBuilder, o: &Opening, x: f32, z
 }
 
 // Form the plate around the aperture. A solid backing would cover the dial.
-fn gyro_flange(black: &mut MeshBuilder, metal: &mut MeshBuilder, o: &Opening) {
+fn compass_flange(black: &mut MeshBuilder, metal: &mut MeshBuilder, o: &Opening) {
     let r = o.hole_radius();
     let border = |depth| {
         ring(o.at(depth), 1.)
@@ -94,8 +94,8 @@ fn gyro_flange(black: &mut MeshBuilder, metal: &mut MeshBuilder, o: &Opening) {
 }
 
 fn mounting_screws(metal: &mut MeshBuilder, black: &mut MeshBuilder, o: &Opening) {
-    // The compass has no visible four-hole pattern. The plate carrying
-    // the directional gyro has its own mounting screws.
+    // The gyro has no visible four-hole pattern. The raised compass
+    // mount has its own ears above the face of the board.
     let half_pitch = match o.slot.as_str() {
         "magnetic_compass" | "directional_gyro" | "gyro_horizon" | "clock" => return,
         _ if o.case_diameter_m < 0.065 => 0.02348,

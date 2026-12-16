@@ -67,14 +67,18 @@ choice made where the sources are silent.
   one on the airspeed indicator, altimeter and rate of climb; the regular
   MS33558 forms elsewhere. Which G instruments Kollsman made is not
   established. The airspeed indicator prints full numerals, 60 to 500.
+- The two heading cases are distinguished by the inclinometer below the
+  card. See [TM 1-413, fig. 75 and §132](https://cdn.shopify.com/s/files/1/1343/9895/files/Aircraft_Instruments_1942.pdf#page=134)
+  and the [B-16 face](https://aeroantique.com/products/compass-direct-reading-magnetic-type-b-16-1818-4-a).
+  Both cards increase to the left. The lower instrument also carries a
+  ball driven by the same lateral specific force as the turn and bank.
+  Apertures and markings follow the visible patterns. Card radii, depth
+  and glass curvature are estimates.
 - The gyro horizon, directional gyro, turn and bank indicator, magnetic
-  compass, synchroscope and clock are Indicate's built-in period gauges
-  (pack kind `Direct`) with flight-state inputs and no modelled gyro or
-  compass error. The 91.5 mm and 85 mm heading instruments use windows
-  estimated from the G-13 board, keeping the Indicate card graduations
-  and rotation senses. The other direct faces are representative. The SLOW/FAST
-  dial is read as a synchroscope and the small top-right dial as a clock;
-  neither identification is verified.
+  compass, synchroscope and clock use Indicate flight-state inputs
+  (pack kind `Direct`) without modelled gyro or compass error. The SLOW/FAST
+  dial is read as a synchroscope and the small top-right dial as a clock.
+  Neither identification is verified.
 - In `artwork.json`, each profile maps slots to their scale rings in pointer
   order. Numerals use radius and height. Each graduation run gives inner
   and outer ring fractions, then stroke width in face radii. The heading

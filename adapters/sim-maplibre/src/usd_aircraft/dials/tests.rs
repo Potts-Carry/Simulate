@@ -1,3 +1,5 @@
+mod inclinometer;
+
 use glam::{DVec3, Vec2, Vec3};
 use sim_core::{AirframeArticulation, InstrumentNeedles};
 
@@ -95,9 +97,10 @@ fn every_p38_face_prints_its_dial_and_carries_its_needles() {
     }
     // One needle per single-pointer dial, three on the altimeter, each
     // engine gage unit and the clock, two on each fuel gauge and on the
-    // turn and bank (its needle and ball), one bank index on the horizon.
+    // turn and bank (its needle and ball), one bank index on the horizon,
+    // a synchroscope and an inclinometer inside the directional gyro.
     let needles = needles(&asset);
-    assert_eq!(needles.len(), 11 + 3 + 2 * 3 + 2 * 2 + 3 + 2 + 1 + 1);
+    assert_eq!(needles.len(), 11 + 3 + 2 * 3 + 2 * 2 + 3 + 2 + 1 + 1 + 1);
     let altimeter: Vec<_> = needles
         .iter()
         .filter(|(_, p)| p.prim_path.contains("/flight_altimeter/altimeter/"))

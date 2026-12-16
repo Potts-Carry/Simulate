@@ -236,9 +236,10 @@ fn the_gyro_and_compass_instruments_read_the_flight_state() {
     );
     assert!(travel > 0.0, "nose up lowers the bar: {travel}");
     let drum = |slot: usize| n.wheel(InstrumentNeedles::wheel_channel(slot, 0).unwrap()) * 36.0;
+    // Both photographed cards increase to the left of their index.
     let magnetic = 90.0 + 12.7;
     assert!(
-        (drum(DIRECTIONAL_GYRO) - magnetic).abs() < 1.5,
+        (drum(DIRECTIONAL_GYRO) + magnetic).abs() < 1.5,
         "DG {}",
         drum(DIRECTIONAL_GYRO)
     );
@@ -250,5 +251,8 @@ fn the_gyro_and_compass_instruments_read_the_flight_state() {
     assert!(n.drum_live(DIRECTIONAL_GYRO) && n.drum_live(MAGNETIC_COMPASS));
     // The needle (hand 1) deflects right for a right turn; the ball shows.
     assert!(hand_deg(n, TURN_AND_BANK, 1) > 5.0);
-    assert!(n.visible(InstrumentNeedles::channel(TURN_AND_BANK, 0).unwrap()));
+    for slot in [DIRECTIONAL_GYRO, TURN_AND_BANK] {
+        assert!(n.visible(InstrumentNeedles::channel(slot, 0).unwrap()));
+    }
+    assert!((hand_deg(n, DIRECTIONAL_GYRO, 0) - hand_deg(n, TURN_AND_BANK, 0)).abs() < 1e-4);
 }
