@@ -13,7 +13,7 @@ use glam::Vec3;
 use crate::canopy_frames::canopy_frame_prims;
 use crate::cockpit_controls::cockpit_control_prims;
 use crate::cockpit_reservation::{
-    CockpitInteriorContract, MAIN_BEAM_FS_IN, RUDDER_PEDAL_FS_IN, SEAT_ARMOUR_FS_IN,
+    CockpitInteriorContract, FORWARD_BULKHEAD_FS_IN, MAIN_BEAM_FS_IN, SEAT_ARMOUR_FS_IN,
     p38g_cockpit_contract,
 };
 use crate::drawing::{CANOPY_SILL_ABOVE_FRL_IN, WINDSCREEN_BASE_FS_IN, frl_to_z, fs_to_y};
@@ -88,12 +88,12 @@ fn tub_stations(contract: &CockpitInteriorContract) -> Vec<f32> {
     let mut ys: Vec<f32> = (0..=LENGTH_STEPS)
         .map(|i| {
             let t = i as f32 / LENGTH_STEPS as f32;
-            fs_to_y(RUDDER_PEDAL_FS_IN + (SEAT_ARMOUR_FS_IN - RUDDER_PEDAL_FS_IN) * t)
+            fs_to_y(FORWARD_BULKHEAD_FS_IN + (SEAT_ARMOUR_FS_IN - FORWARD_BULKHEAD_FS_IN) * t)
         })
         .chain(
             crate::gondola::GONDOLA_SECTIONS
                 .iter()
-                .filter(|s| (RUDDER_PEDAL_FS_IN..=SEAT_ARMOUR_FS_IN).contains(&s.fs_in))
+                .filter(|s| (FORWARD_BULKHEAD_FS_IN..=SEAT_ARMOUR_FS_IN).contains(&s.fs_in))
                 .map(crate::gondola::section_y),
         )
         .chain(contract.floor_step_y_m)
@@ -152,7 +152,7 @@ fn build_cockpit_tub(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorCon
     let deck = frl_to_z(CANOPY_SILL_ABOVE_FRL_IN - 2.0);
     section_plate(
         &mut tub,
-        contract.rudder_pedal_pivot_y_m,
+        fs_to_y(FORWARD_BULKHEAD_FS_IN),
         floor_fwd,
         deck,
         Vec3::NEG_Y,

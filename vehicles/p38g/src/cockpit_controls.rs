@@ -8,9 +8,9 @@
 //! (<https://commons.wikimedia.org/wiki/File:Lockheed_P-38G_cockpit_looking_in_from_left_wing_061019-F-1234P-004.jpg>,
 //! <https://commons.wikimedia.org/wiki/File:Lockheed_P-38G_cockpit_looking_in_from_right_wing_061019-F-1234P-003.jpg>)
 //! and the P-38H/J/L pilot's flight operating instructions
-//! (<http://www.airwar.ru/other/bibl/p-38pilot.pdf>, figures 4, 7 and 9). No source
-//! found gives a control's travel, so every travel constant is an assumption that
-//! maps the flight model's full command range (−1..1 or 0..1) onto it.
+//! (<http://www.airwar.ru/other/bibl/p-38pilot.pdf>, figures 4, 7 and 9). Travel maps
+//! flight model commands to visual positions. Where the early limits
+//! are unknown, estimates and other variants are identified at the joint.
 
 use glam::Vec3;
 

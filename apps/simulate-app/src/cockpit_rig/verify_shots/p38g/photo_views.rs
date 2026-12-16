@@ -164,8 +164,8 @@ fn wing_controls(state: &mut sim_core::AirframeArticulation, right: bool) {
     };
     state.cockpit.hatch_latch_norm = [0.; 2];
     state.cockpit.roll_norm = if right { -0.006 } else { 0.006 };
-    // Both heel bars agree with an opposed offset of 12.6 mm.
-    state.cockpit.yaw_norm = 0.168;
+    // The opposing heel pins put the hangers about 3.34 degrees off neutral.
+    state.cockpit.yaw_norm = 0.142;
     state.cockpit.trim_norm = [0.; 3];
     // The knob and lower shaft triangulate to almost the same
     // station in both exposures. The detent is inferred.
@@ -189,9 +189,9 @@ fn front_controls(state: &mut sim_core::AirframeArticulation) {
     state.cockpit.canopy.side_windows = [0.748, 0.599];
     state.cockpit.pitch_norm = 1.0;
     state.cockpit.roll_norm = -0.991;
-    // The left pedal is 30 mm nearer in Z-4986. The photographs do
+    // The left heel pin is about 37 mm nearer in Z-4986. The photographs do
     // not distinguish pedal adjustment from a rudder input.
-    state.cockpit.yaw_norm = 0.567;
+    state.cockpit.yaw_norm = 0.548;
     state.cockpit.map_light_aim_norm = 1.;
     state.cockpit.ignition = sim_core::MagnetoSwitch::Off.into();
     // The two handles project differently in Z-4986. Fig. 23 of

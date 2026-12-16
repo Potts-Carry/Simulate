@@ -2,10 +2,10 @@
 //! adjustment levers and the two lines of bright heads constrain the
 //! tread level. Their rows continue aft of each heel without a break.
 
-use super::{HEEL, Vec3, X, Y, Z};
+use super::{Vec3, X, Y, Z};
 use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, fixed, mat};
 
-pub(super) const LEVEL: f32 = HEEL.z - 0.0458;
+pub(super) const LEVEL: f32 = -0.2385;
 const INBOARD: f32 = 0.096;
 const OUTBOARD: f32 = 0.397;
 const SILL: f32 = 0.980;

@@ -20,8 +20,7 @@
 //!   gondola tail, so the sheets share a frame), and figure 367's armour arms: seat
 //!   bottom 138.0, seat back 147.5, plate behind the seat 156.0.
 //! - LeRoy Weber's P-38L-5-LO inboard profile (Superscale, 1958), a redraw read off a
-//!   scan to about `2 in`, only for what the manuals do not give: the two floor levels and
-//!   the pedal pivots on the station 95 frame.
+//!   scan to about `2 in`, for the two floor levels.
 //! - Derived here: the design eyepoint and the seat reference point (see
 //!   [`DESIGN_EYE_FS_IN`]).
 
@@ -29,9 +28,12 @@ use crate::drawing::{
     INCH_M, WINDSCREEN_BASE_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN, frl_to_z, fs_to_y,
 };
 
-/// Rudder pedal pivots: on the station 95 frame, the armament compartment's aft
-/// bulkhead (T.O. 01-75FG-2; the Weber drawing puts the pivots on it).
-pub const RUDDER_PEDAL_FS_IN: f32 = 95.0;
+/// Forward cockpit boundary in T.O. 01-75FG-2.
+pub const FORWARD_BULKHEAD_FS_IN: f32 = 95.0;
+/// Estimated hanger axis. The heel pins and the long edges in the
+/// two wing negatives place this below and just aft of the board.
+/// The aft bulkhead of the nose bay is a separate datum.
+pub const RUDDER_PEDAL_FS_IN: f32 = 107.0;
 /// Instrument panel board: station 106 (T.O. 01-75FG-2 section 11), an inch aft of
 /// the station 105 frame of AN 01-75FF-2 figure 3.
 pub const INSTRUMENT_PANEL_FS_IN: f32 = 106.0;
@@ -272,7 +274,7 @@ const P38G_PANEL_OUTLINE_M: &[[f32; 2]] = &[
 ];
 
 const P38G_BULKHEADS: &[StationBulkheadSpec] = &[
-    frame("FS 95", RUDDER_PEDAL_FS_IN, "Rudder pedal pivots"),
+    frame("FS 95", FORWARD_BULKHEAD_FS_IN, "Cockpit forward bulkhead"),
     frame(
         "FS 100",
         WINDSCREEN_BASE_FS_IN,

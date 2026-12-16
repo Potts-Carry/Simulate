@@ -145,15 +145,17 @@ fn horizontal(tube: &mut MeshBuilder, steel: &mut MeshBuilder) {
             Vec3::new(-0.296, 0.663, -0.229),
             Vec3::new(-0.303, 0.682, -0.229),
             Vec3::new(-0.320, 0.706, -0.229),
-            Vec3::new(-0.317, 0.770, -0.229),
+            Vec3::new(-0.3205, 0.770, -0.229),
         ],
         6,
     );
     tube.conduit(&run, 0.0036, 14);
-    let anchor = Vec3::new(-0.317, 0.772, FLOOR);
-    steel.casting(anchor + Z * 0.006, X * 0.014, Y * 0.006, Z * 0.006, 0.003);
+    // Set the foot toward the liner, clear of the heel latch at the
+    // bottom of the swing. The tube bends inboard into its socket.
+    let anchor = Vec3::new(-0.3205, 0.772, FLOOR);
+    steel.casting(anchor + Z * 0.006, X * 0.012, Y * 0.006, Z * 0.006, 0.003);
     steel.tube(anchor + Z * 0.006, anchor + Z * 0.016, 0.0078, 0.006, 6);
-    steel.screw(anchor + X * 0.010 + Z * 0.012, Z, 0.0026, -1.);
+    steel.screw(anchor + X * 0.00935 + Z * 0.012, Z, 0.00235, -1.);
 }
 
 fn return_lead(wire: &mut MeshBuilder, steel: &mut MeshBuilder) {

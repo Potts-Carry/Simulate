@@ -15,7 +15,7 @@ fn arch(t: f32) -> [f32; 2] {
 }
 
 pub(super) fn formed(heel: Vec3, edge: &mut MeshBuilder, bright: &mut MeshBuilder) -> MeshBuilder {
-    let face = heel + Vec3::new(0., 0.0696, 0.02365);
+    let face = heel + Vec3::new(0., 0.0676, 0.028);
     let rotation = Quat::from_rotation_x(-LEAN);
     let up = rotation * Z;
     let mut outline = vec![[-HALF_SPAN, START]];

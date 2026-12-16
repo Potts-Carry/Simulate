@@ -1,4 +1,4 @@
-//! Inner cheeks beside the sliding pedals. The floor junction and
+//! Inner cheeks beside the pedal hangers. The floor junction and
 //! the rivet rows in the two wing views put the second upright near
 //! FS 110, about 13 in off centre. The return folds, the attachment
 //! behind each console and the obscured forward ends are inferred.
@@ -115,7 +115,8 @@ fn rivets(heads: &mut MeshBuilder, s: f32) {
             } else {
                 first + j as f32 * 0.0365
             };
-            if s > 0. && j == 3 && y < 0.9 {
+            // The shaft block takes the top of the second row.
+            if (s > 0. && j == 3 && y < 0.9) || (y == 0.808 && j == 7) {
                 continue;
             }
             pin(heads, y, z, 0.0037);

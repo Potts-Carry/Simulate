@@ -120,7 +120,7 @@ fn seat_back_and_folded_web_leave_the_ring_arcs_and_cover_exposed() {
     }
 }
 
-// The guide can be seen through a perforation. Measure the opening
+// The hanger can eclipse the inboard edge. Measure the opening
 // in the pressing itself, including the small turned lip.
 fn aperture(
     pedal: &Assembly,
@@ -134,7 +134,7 @@ fn aperture(
         let blocked = |t: f64| {
             matches!(
                 pedal.first(c, size, (p + dir * t).to_array()),
-                Some("" | "/Edges")
+                Some("" | "/Edges" | "/Bead")
             )
         };
         assert!(!blocked(0.), "closed bore at {p}");
@@ -171,8 +171,14 @@ fn heel_bars_and_perforations_follow_the_two_photographed_strokes() {
     for q in [[208., 476.5], [242., 465.2]] {
         assert_eq!(starboard.first(&l, ls, q), Some("/Hinges"), "{q:?}");
     }
+    for p in [[259.5, 400.], [260.5, 415.], [268.5, 425.], [261.5, 435.]] {
+        assert_eq!(starboard.first(&l, ls, p), Some("/Links"), "{p:?}");
+    }
     super::super::wing_controls(&mut state, true);
     let port = Assembly::collect(&state, "RudderPedalLeft");
+    for [x, y] in [[318.5, 470.], [316.5, 480.], [315.5, 490.], [314.5, 500.]] {
+        assert_eq!(port.first(&r, rs, [x, y]), Some("/Outboard"), "{x},{y}");
+    }
     for q in [[325., 538.], [350., 547.5]] {
         assert_eq!(port.first(&r, rs, q), Some("/Hinges"), "{q:?}");
     }
