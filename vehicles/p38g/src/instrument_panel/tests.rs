@@ -198,13 +198,19 @@ fn both_plate_faces_cover_only_the_stock_between_the_bores() {
     for triangle in panel.indices.as_chunks::<3>().0 {
         let [a, b, c] = triangle.map(|i| &panel.vertices[i as usize]);
         if a.position[1] == b.position[1] && b.position[1] == c.position[1] {
-            let sign = a.position[1].signum();
+            let y = a.position[1];
+            let (sign, expected) = if y < -0.005 {
+                (-1., -0.006)
+            } else {
+                (1., -0.006 + 0.003175)
+            };
+            assert!((y - expected).abs() < 1e-7);
             assert!([a, b, c].iter().all(|v| v.normal[1] * sign > 0.999));
             let [u, v, w] = [a, b, c].map(|p| DVec3::from(p.position.map(f64::from)));
             area[usize::from(sign > 0.)] += 0.5 * (v - u).cross(w - u).y * f64::from(sign);
         }
     }
-    let rim = p38g_cockpit_contract().main_instrument_panel_outline_m;
+    let rim = super::binding::contour();
     let stock: f64 = rim
         .iter()
         .zip(rim.iter().cycle().skip(1))
@@ -289,7 +295,7 @@ fn position_windows_uncover_only_their_own_discs() {
         let mut found = false;
         for (i, disc) in discs.iter().enumerate() {
             let pivot = Vec3::from(disc.control_joints[0].origin_m);
-            assert!(pivot.y > back && pivot.y < super::BOARD_HALF_M);
+            assert!(pivot.y > back && pivot.y - back < 0.001);
             let r = points(disc)
                 .iter()
                 .map(|p| p.distance(pivot))

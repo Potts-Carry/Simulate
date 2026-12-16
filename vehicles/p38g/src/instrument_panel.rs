@@ -23,6 +23,7 @@ use crate::cockpit_reservation::p38g_cockpit_contract;
 use crate::mesh::{MeshBuilder, P38Material, P38MeshPrim, P38MeshVertex, P38PartRole, mat, part};
 
 mod altimeter;
+mod binding;
 mod cases;
 mod clock;
 pub(crate) mod compass;
@@ -43,8 +44,12 @@ const INSTRUMENT_PACK_JSON: &[u8] =
 /// Centre of the vacuum selector in the measured plate plane.
 pub(crate) const SELECTOR_MM: [f64; 2] = [331.4, -170.65];
 
-/// Half the board's thickness; the front face is at `-BOARD_HALF_M` (pilot side).
-const BOARD_HALF_M: f32 = 0.006;
+// Survey datum relative to the FS 106 reference plane. The stock
+// extends forward from the face. TM 1-413 §9a specifies 1/8 in
+// aluminium as the standard. No G-specific gauge is established.
+// <https://cdn.shopify.com/s/files/1/1343/9895/files/Aircraft_Instruments_1942.pdf#page=15>
+pub(crate) const FRONT_Y_M: f32 = -0.006;
+const STOCK_M: f32 = 0.125 * 0.0254;
 /// Bezel front, in front of the board face.
 pub(crate) const BEZEL_PROUD_M: f32 = 0.004;
 /// Dial face, behind the bezel front.
@@ -105,7 +110,7 @@ impl Opening {
     /// The opening's centre `depth` in front of the board face, panel-local.
     pub(crate) fn at(&self, depth: f32) -> Vec3 {
         let [x, z] = self.centre;
-        Vec3::new(x, -BOARD_HALF_M - depth, z)
+        Vec3::new(x, FRONT_Y_M - depth, z)
     }
 }
 
@@ -165,11 +170,8 @@ pub(crate) fn instrument_panel_prims() -> Vec<P38MeshPrim> {
         .map(|o| (o.centre, o.hole_radius()))
         .chain(lamps.iter().map(|l| (l.centre, 0.5 * l.diameter_m)))
         .collect();
-    let board = crate::mesh::plate::punched_plate(
-        p38g_cockpit_contract().main_instrument_panel_outline_m,
-        BOARD_HALF_M,
-        &holes,
-    );
+    let board = crate::mesh::plate::punched_plate(&binding::contour(), STOCK_M * 0.5, &holes)
+        .placed(Vec3::Y * (FRONT_Y_M + 0.5 * STOCK_M), glam::Quat::IDENTITY);
     let mut bezels = MeshBuilder::new();
     let mut glass = MeshBuilder::new();
     for opening in openings.iter().filter(|o| o.slot != compass::SLOT) {
@@ -238,8 +240,8 @@ fn warning_lamps(frame: DMat4, lamps: &[cases::WarningLamp]) -> P38MeshPrim {
         let r = 0.5 * lamp.diameter_m;
         let [x, z] = lamp.centre;
         jewels.ellipsoid(
-            Vec3::new(x, -BOARD_HALF_M - lamp.stand_off, z),
-            Vec3::new(r * 0.92, 0.39 * r, r * 0.92),
+            Vec3::new(x, FRONT_Y_M - lamp.stand_off, z),
+            Vec3::new(r * 0.905, 0.39 * r, r * 0.905),
             32,
             12,
         );

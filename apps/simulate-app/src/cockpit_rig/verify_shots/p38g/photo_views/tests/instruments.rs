@@ -341,3 +341,68 @@ fn the_fixed_air_thermometer_hand_tracks_the_exposed_stroke() {
         assert!((0.49..1.5).contains(&(hi - lo)), "{y} spans {lo}..{hi}");
     }
 }
+
+// Sample the final transition to the pale background on 43-2285.
+// These pixels are between the contour marks. A bright reflection
+// on the lower binding can extend well into the stock.
+#[test]
+fn pressed_lower_edge_leaves_both_cutaways_open() {
+    let parts = p38g_mesh_prims();
+    let camera = super::super::camera::detached();
+    let mut triangles = Vec::new();
+    for p in parts.iter().filter(|p| {
+        p.prim_path.ends_with("/InstrumentPanel/Board")
+            || p.prim_path.ends_with("/InstrumentPanel/Binding")
+    }) {
+        let points = p
+            .vertices
+            .iter()
+            .map(|v| {
+                let local = DVec3::from(v.position.map(f64::from));
+                project(
+                    &camera,
+                    [2068, 1394],
+                    p.rest_to_aircraft.transform_point3(local),
+                )
+            })
+            .collect::<Vec<_>>();
+        triangles.extend(
+            p.indices
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .map(|t| t.map(|v| points[v as usize])),
+        );
+    }
+    let covers = |q: DVec2| {
+        triangles.iter().any(|&[a, b, c]| {
+            let tests = [
+                (b - a).perp_dot(q - a),
+                (c - b).perp_dot(q - b),
+                (a - c).perp_dot(q - c),
+            ];
+            tests.iter().all(|&v| v >= 0.) || tests.iter().all(|&v| v <= 0.)
+        })
+    };
+    for (xy, normal) in [
+        ([296.6, 1203.7], [0., 1.]),
+        ([434.8, 1171.8], [0.71, 0.70]),
+        ([532.2, 1138.0], [0., 1.]),
+        ([611.4, 1170.8], [-0.72, 0.70]),
+        ([727.6, 1212.7], [0.15, 0.99]),
+        ([802.1, 1160.9], [0.86, 0.51]),
+        ([832.6, 1091.8], [0.92, 0.4]),
+        ([966., 990.2], [0., 1.]),
+        ([1038., 991.8], [0., 1.]),
+        ([1108.7, 1024.5], [-0.84, 0.55]),
+        ([1132., 1068.5], [-0.88, 0.47]),
+        ([1160.8, 1125.7], [-0.90, 0.44]),
+        ([1298.5, 1218.5], [-0.02, 1.]),
+        ([1481.2, 1219.2], [0., 1.]),
+        ([1766.7, 1216.3], [0., 1.]),
+    ] {
+        let q = DVec2::from(xy);
+        let step = DVec2::from(normal).normalize() * 3.5;
+        assert!(covers(q - step) && !covers(q + step), "{q} along {step}");
+    }
+}

@@ -195,7 +195,13 @@ fn build_glare_shield_gunsight_and_radios(
     let board_frame = crate::instrument_panel::panel_frame().as_mat4();
     let aft: Vec<Vec3> = crown
         .iter()
-        .map(|&[right, up]| board_frame.transform_point3(Vec3::new(right, -0.006, up + 0.003)))
+        .map(|&[right, up]| {
+            board_frame.transform_point3(Vec3::new(
+                right,
+                crate::instrument_panel::FRONT_Y_M,
+                up + 0.003,
+            ))
+        })
         .collect();
     let fwd: Vec<Vec3> = crown
         .iter()

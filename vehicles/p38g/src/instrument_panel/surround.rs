@@ -4,8 +4,7 @@
 
 use glam::{DMat4, Vec3};
 
-use super::{BOARD_HALF_M, Opening, cases::WARNING_LAMPS};
-use crate::cockpit_reservation::p38g_cockpit_contract;
+use super::{FRONT_Y_M, Opening, cases::WARNING_LAMPS};
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, mat, part};
 
 const N: Vec3 = Vec3::NEG_Y;
@@ -22,14 +21,14 @@ struct Finish {
 
 pub(super) fn hardware(frame: DMat4, openings: &[Opening]) -> Vec<P38MeshPrim> {
     let mut f = Finish::default();
-    rolled_edge(&mut f.paint, openings);
+    super::binding::bind(&mut f.paint, openings);
     for lamp in WARNING_LAMPS {
         let [x, z] = lamp.centre;
-        socket(&mut f, Vec3::new(x, -BOARD_HALF_M, z), lamp.stand_off);
+        socket(&mut f, Vec3::new(x, FRONT_Y_M, z), lamp.stand_off);
     }
     for z in [0.0958, 0.0849] {
         f.white.slab(
-            Vec3::new(-0.1238, -BOARD_HALF_M - 0.0004, z),
+            Vec3::new(-0.1238, FRONT_Y_M - 0.0004, z),
             X * 0.03745,
             Z * 0.00028,
             N * 0.00011,
@@ -37,7 +36,7 @@ pub(super) fn hardware(frame: DMat4, openings: &[Opening]) -> Vec<P38MeshPrim> {
     }
     selector(&mut f);
     [
-        ("Binding", mat([0.029, 0.029, 0.033], 0.28, 0.38), f.paint),
+        ("Binding", mat([0.027, 0.027, 0.029], 0.11, 0.405), f.paint),
         ("Mounts", mat([0.011, 0.011, 0.012], 0.17, 0.39), f.black),
         ("Ferrules", mat([0.48, 0.456, 0.418], 0.84, 0.26), f.nickel),
         ("SelectorIndex", mat([0.61, 0.59, 0.51], 0., 0.47), f.white),
@@ -55,77 +54,34 @@ pub(super) fn hardware(frame: DMat4, openings: &[Opening]) -> Vec<P38MeshPrim> {
     .collect()
 }
 
-// Narrow the half-round extrusion where the central scallop approaches
-// the lower dual instrument. Its bore is less than a bead width away.
-fn rolled_edge(mesh: &mut MeshBuilder, openings: &[Opening]) {
-    let outline = p38g_cockpit_contract().main_instrument_panel_outline_m;
-    let contour: Vec<_> = outline
-        .iter()
-        .map(|&[x, z]| Vec3::new(x, -BOARD_HALF_M, z))
-        .collect();
-    let sections: Vec<_> = contour
-        .iter()
-        .cycle()
-        .take(contour.len() + 3)
-        .copied()
-        .collect();
-    let mut rows = Vec::new();
-    for triple in sections.windows(3) {
-        let &[a, b, c] = triple else {
-            continue;
-        };
-        let across = |dir: Vec3| dir.normalize_or(X).cross(N);
-        let mid = (across(b - a) + across(c - b)).normalize_or(Z);
-        let miter = mid / mid.dot(across(b - a)).max(0.69);
-        let clearance = openings
-            .iter()
-            .map(|o| o.at(0.).distance(b) - o.hole_radius() - super::FLANGE_M)
-            .fold(0.0075, f32::min)
-            .clamp(0.00085, 0.0075);
-        let profile = [
-            (0.0, 0.),
-            (0.025, 0.24),
-            (0.11, 0.42),
-            (0.28, 0.57),
-            (0.5, 0.62),
-            (0.72, 0.57),
-            (0.89, 0.42),
-            (0.97, 0.22),
-            (1., 0.),
-        ];
-        rows.push(
-            profile
-                .into_iter()
-                .map(|(u, d)| b + (miter * u + N * d) * clearance)
-                .collect(),
-        );
-    }
-    mesh.loft_open(&rows, Inside::Axis);
-}
-
 fn socket(f: &mut Finish, c: Vec3, d: f32) {
     let u = (X + Z).normalize();
     let v = (Z - X).normalize();
     f.black
-        .casting(c + N * 0.001, u * 0.0122, v * 0.0122, N * 0.0011, 0.0031);
+        .casting(c + N * 0.0011, u * 0.0122, v * 0.0122, N * 0.0011, 0.0031);
     for s in [-1., 1.] {
-        let p = c + X * (s * 0.0121) + N * 0.002;
+        let p = c + X * (s * 0.0121) + N * 0.0022;
         f.nickel.screw(p, N, 0.0022, s * 0.78);
     }
-    f.black.revolve(
+    let tip = d * 1000.;
+    fluted(
+        &mut f.black,
         c,
-        N,
+        24,
         &[
-            [0.002, 0.0113],
-            [0.0031, 0.0113],
-            [0.004, 0.0105],
-            [0.004, 0.0097],
-            [0.007, 0.0094],
-            [0.008, 0.0088],
-            [d - 0.00180, 0.0088],
-            [d - 0.00030, 0.0071],
+            [2.2, 11.3, 0.],
+            [3.1, 11.3, 0.],
+            [4., 10.5, 0.],
+            [4., 9.7, 0.],
+            [7., 9.4, 0.],
+            [8., 8.8, 0.],
+            [8.45, 8.64, 0.64],
+            [tip - 3.2, 8.64, 0.64],
+            [tip - 2.8, 8.8, 0.],
+            [tip - 2.55, 8.43, 0.],
+            [tip - 2.55, 7.76, 0.],
+            [tip - 2.925, 7.43, 0.],
         ],
-        36,
     );
     f.nickel.revolve(
         c,
@@ -135,23 +91,20 @@ fn socket(f: &mut Finish, c: Vec3, d: f32) {
             [d - 0.00060, 0.00892],
             [d + 0.00050, 0.0085],
             [d + 0.00070, 0.00736],
-            [d + 0.00030, 0.00685],
-            [d - 0.00120, 0.00676],
+            [d + 0.00030, 0.00688],
+            [d - 0.00120, 0.00692],
+            [d - 0.00255, 0.00713],
+            [d - 0.00255, 0.00845],
+            [d - 0.00280, 0.00883],
         ],
         40,
     );
-    for i in 0..24 {
-        let (s, co) = (std::f32::consts::TAU * i as f32 / 24.).sin_cos();
-        let at = c + (X * s + Z * co) * 0.00882;
-        f.black
-            .tube(at + N * 0.0084, at + N * (d - 0.00260), 0.00045, 0.00048, 6);
-    }
 }
 
 // T.O. 01-75FB-1, instrument panel illustration, item 1.
 fn selector(f: &mut Finish) {
     let [x, z] = super::SELECTOR_MM.map(|a| a as f32 * 0.001);
-    let c = Vec3::new(x, -BOARD_HALF_M, z);
+    let c = Vec3::new(x, FRONT_Y_M, z);
     f.black.tube(c, c + N * 0.0016, 0.0293, 0.029, 64);
     f.paint.revolve(
         c,
@@ -162,33 +115,47 @@ fn selector(f: &mut Finish) {
             [0.0019, 0.02917],
             [0.00182, 0.0284],
             [0.0016, 0.0283],
+            [0.0016, 0.029],
+            [0.0004, 0.02929],
+            [0.0004, 0.02965],
         ],
         64,
     );
     for sign in [-1., 1.] {
         f.nickel
-            .screw(c + X * 0.0156 * sign + N * 0.00161, N, 0.00189, sign * 0.85);
-        let index = c + Z * 0.01565 * sign + N * 0.00161;
+            .screw(c + X * 0.0156 * sign + N * 0.0016, N, 0.00189, sign * 0.85);
+        let index = c + Z * 0.01565 * sign + N * 0.0016;
         f.nickel
             .tube(index, index + N * 0.00148, 0.00263, 0.00255, 24);
         f.white.tube(
             index + N * 0.00148,
-            index + N * 0.00163,
+            index + N * 0.00174,
             0.00218,
             0.0021,
             24,
         );
-        let radial = |a: f32| (X * (sign * a.sin()) + Z * a.cos()) * 0.02345;
-        let line = (0..=20)
-            .map(|i| c + radial(2.135 + i as f32 * 0.022) + N * 0.00194)
-            .collect::<Vec<_>>();
-        crate::cockpit_controls::sweep(&mut f.white, &line, 0.00085, N, 8);
-        let tail = c + radial(2.152) + N * 0.00191;
-        let tip = c + radial(1.98) + N * 0.00191;
-        let side = N.cross(tip - tail).normalize() * 0.00185;
-        f.white.polygon(&[tail + side, tip, tail - side], N);
+        arrow(&mut f.white, c, sign);
     }
     handle(f, c);
+}
+
+// The two arrows are enamel on the same flat ring as the markings.
+fn arrow(mesh: &mut MeshBuilder, c: Vec3, side: f32) {
+    let row = |angle: f32, half: f32| {
+        let (s, k) = angle.sin_cos();
+        let across = X * (side * s) + Z * k;
+        let a = c + across * (0.02345 - half);
+        let b = c + across * (0.02345 + half);
+        vec![
+            a + N * 0.0016,
+            a + N * 0.00186,
+            b + N * 0.00186,
+            b + N * 0.0016,
+        ]
+    };
+    let mut rows = vec![row(1.98, 0.00024), row(2.15, 0.00185)];
+    rows.extend((0..=12).map(|i| row(2.158 + i as f32 * 0.035, 0.00085)));
+    mesh.loft(&rows, true, Inside::Axis);
 }
 
 fn handle(f: &mut Finish, c: Vec3) {
@@ -196,35 +163,57 @@ fn handle(f: &mut Finish, c: Vec3) {
     // mount. The detached board shows the broader skirt behind the cap.
     f.paint
         .tube(c + N * 0.0016, c + N * 0.00368, 0.01276, 0.01218, 12);
-    f.nickel.revolve(
+    fluted(
+        &mut f.nickel,
         c,
-        N,
+        54,
         &[
-            [0.0036, 0.0106],
-            [0.004, 0.0118],
-            [0.005, 0.01217],
-            [0.0066, 0.01217],
-            [0.0075, 0.0114],
-            [0.008, 0.00935],
-            [0.0082, 0.0086],
-            [0.0086, 0.0085],
-            [0.0094, 0.0101],
-            [0.0103, 0.0104],
-            [0.0166, 0.0104],
-            [0.0175, 0.0101],
-            [0.0184, 0.00938],
-            [0.01875, 0.00868],
-            [0.01875, 0.0076],
-            [0.01849, 0.00745],
+            [3.68, 10.6, 0.],
+            [4., 11.8, 0.],
+            [5., 12.17, 0.],
+            [6.6, 12.17, 0.],
+            [7.5, 11.4, 0.],
+            [8., 9.35, 0.],
+            [8.2, 8.6, 0.],
+            [8.6, 8.5, 0.],
+            [9.4, 10.1, 0.],
+            [10.3, 10.4, 0.],
+            [10.8, 10.15, 0.58],
+            [16.15, 10.15, 0.58],
+            [16.6, 10.4, 0.],
+            [17.5, 10.1, 0.],
+            [18.4, 9.38, 0.],
+            [18.75, 8.68, 0.],
+            [18.75, 7.6, 0.],
+            [18.49, 7.45, 0.],
+            [18.49, 6.55, 0.],
         ],
-        64,
     );
-    f.nickel
-        .tube(c + N * 0.01748, c + N * 0.01852, 0.00762, 0.00746, 56);
-    for i in 0..54 {
-        let (s, k) = (std::f32::consts::TAU * i as f32 / 54.).sin_cos();
-        let a = c + (X * s + Z * k) * 0.0104;
-        f.nickel
-            .tube(a + N * 0.0103, a + N * 0.01652, 0.00031, 0.00031, 7);
+}
+
+// The flutes share a wall with the shoulders. Separate cylindrical
+// ribs would leave open ends or bury the cut under a second skin.
+// Each row gives axial position, root radius and tooth height, mm.
+fn fluted(mesh: &mut MeshBuilder, c: Vec3, teeth: u32, profile: &[[f32; 3]]) {
+    let slices = teeth * 2;
+    let rows = profile
+        .iter()
+        .map(|&[d, r, tooth]| {
+            (0..slices)
+                .map(|i| {
+                    let (s, k) = (std::f32::consts::TAU * i as f32 / slices as f32).sin_cos();
+                    let radius = if i % 2 == 0 { r } else { r + tooth };
+                    c + 0.001 * (N * d + (X * k + Z * s) * radius)
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
+    mesh.loft(&rows, false, Inside::Winding);
+    for (row, sign) in [(rows.first(), -1.), (rows.last(), 1.)] {
+        if let Some(rim) = row
+            && let Some(p) = rim.first()
+        {
+            mesh.cast_face(rim, c + N * (*p - c).dot(N), N * sign);
+        }
     }
 }

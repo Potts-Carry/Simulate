@@ -69,7 +69,7 @@ fn stud(metal: &mut MeshBuilder, black: &mut MeshBuilder, p: Vec3, r: f32) {
 }
 
 pub(super) fn board_hardware(metal: &mut MeshBuilder, black: &mut MeshBuilder) {
-    let at = |x, z| Vec3::new(x, -super::BOARD_HALF_M, z);
+    let at = |x, z| Vec3::new(x, super::FRONT_Y_M, z);
     for [x, z] in [
         [0.0113, -0.0071],
         [0.116, -0.0076],

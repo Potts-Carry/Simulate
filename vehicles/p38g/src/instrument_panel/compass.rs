@@ -5,7 +5,7 @@
 
 use glam::{DMat4, DVec3, Vec3};
 
-use super::{BOARD_HALF_M, COVER_GLASS, Opening, dial_face, panel_frame, ring};
+use super::{COVER_GLASS, FRONT_Y_M, Opening, dial_face, panel_frame, ring};
 use crate::cockpit_placards::P38Placard;
 use crate::cockpit_reservation::p38g_cockpit_contract;
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, mat, part};
@@ -21,11 +21,8 @@ const HALF_PITCH: f32 = 31.4325;
 // The slotted screw heads sit about 0.8 mm above this datum.
 fn mount() -> DMat4 {
     let rake = p38g_cockpit_contract().main_instrument_panel.tilt_deg;
-    DMat4::from_translation(DVec3::new(
-        0.14345,
-        -0.1434 - f64::from(BOARD_HALF_M),
-        0.1252,
-    )) * DMat4::from_rotation_x(f64::from(rake).to_radians())
+    DMat4::from_translation(DVec3::new(0.14345, f64::from(FRONT_Y_M) - 0.1434, 0.1252))
+        * DMat4::from_rotation_x(f64::from(rake).to_radians())
 }
 
 #[derive(Default)]
