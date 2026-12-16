@@ -6,12 +6,38 @@ use super::{AirframeCamera, DVec2, DVec3, project, wing_cameras};
 
 type Edge = [DVec2; 2];
 
-fn outlines(camera: &AirframeCamera, size: [u32; 2], side: f64) -> Result<Vec<Edge>, String> {
+enum Arch {
+    Front,
+    Inner(f64),
+    Rear(f64),
+}
+
+impl Arch {
+    fn spans(&self, points: &[DVec3; 3]) -> bool {
+        let front = points.iter().any(|p| p.y > 0.28) && points.iter().any(|p| p.y < 0.405);
+        match *self {
+            Self::Front => front,
+            Self::Inner(side) => front && points.iter().all(|p| p.x * side > 0.18),
+            Self::Rear(side) => points
+                .iter()
+                .all(|p| (-0.42..-0.31).contains(&p.y) && p.x * side > 0.15),
+        }
+    }
+}
+
+fn outlines(camera: &AirframeCamera, size: [u32; 2], arch: Arch) -> Result<Vec<Edge>, String> {
     use sim_p38g::{P38MeshPrim, p38g_mesh_prims};
     let structural = |p: &P38MeshPrim| {
         matches!(
             p.prim_path.strip_prefix("/P38g/Canopy/"),
-            Some("Frames" | "InteriorFrames" | "Receivers" | "BowSeals")
+            Some(
+                "Frames"
+                    | "InteriorFrames"
+                    | "Receivers"
+                    | "BowSeals"
+                    | "ForwardBow/Reveal"
+                    | "ForwardBow/Bead"
+            )
         )
     };
     let mut edges = Vec::new();
@@ -33,14 +59,7 @@ fn outlines(camera: &AirframeCamera, size: [u32; 2], side: f64) -> Result<Vec<Ed
                 return Err(format!("invalid triangle {face:?} in {}", mesh.prim_path));
             };
             let points = [a, b, c];
-            if side == 0. {
-                if !points.iter().any(|p| p.y > 0.28) || !points.iter().any(|p| p.y < 0.405) {
-                    continue;
-                }
-            } else if !points
-                .iter()
-                .all(|p| (-0.42..-0.31).contains(&p.y) && p.x * side > 0.15)
-            {
+            if !arch.spans(&points) {
                 continue;
             }
             let [x, y, z] = points.map(|p| project(camera, size, p));
@@ -102,7 +121,7 @@ fn withheld_bow_samples_register_in_each_board_camera() {
     for ((view, size, camera), limit, max) in
         [(left, 3.6, 7.5), (right, 2.25, 5.25), (front, 1.95, 5.4)]
     {
-        let edges = outlines(&camera, size, 0.).unwrap();
+        let edges = outlines(&camera, size, Arch::Front).unwrap();
         let points = observations(&format!("/{view}/bow")).unwrap();
         let half = f64::from(size[0]) * 0.5;
         let mut sum = 0.;
@@ -122,16 +141,82 @@ fn withheld_bow_samples_register_in_each_board_camera() {
     }
 }
 
+// The near side shows the painted return. The opposite wing sees the
+// rolled edge across the recess, also visible from above in Z-4986.
+// Compare the actual limits of all fixed parts including the sockets.
+#[test]
+fn both_edges_of_the_fore_bow_clear_the_window_in_three_views() {
+    let [left, right] = wing_cameras();
+    let front = ("front", [788, 619], Z4986_CAMERA);
+    let check =
+        |(name, size, camera): &(&str, [u32; 2], AirframeCamera), side, rows: &[[i32; 2]]| {
+            let edges = outlines(camera, *size, Arch::Inner(side)).unwrap();
+            let line = rows
+                .iter()
+                .map(|p| DVec2::from(p.map(f64::from)))
+                .collect::<Vec<_>>();
+            let errors = deviations(&edges, &line, -side);
+            let sum = errors.iter().map(|r| r * r).sum::<f64>();
+            let rms = (sum / line.len() as f64).sqrt();
+            assert!(
+                rms < 2.55 && errors.iter().all(|r| r.abs() < 4.4),
+                "{name} side {side} inner lip errors {errors:?} px"
+            );
+        };
+    let at_twenty = |start: i32, x: &[i32]| {
+        x.iter()
+            .copied()
+            .zip((start..).step_by(20))
+            .map(|(a, b)| [a, b])
+            .collect::<Vec<_>>()
+    };
+    check(&left, -1., &at_twenty(140, &[56, 48, 40, 33, 25, 18]));
+    check(&left, 1., &at_twenty(20, &[439, 452, 460, 467, 473]));
+    check(
+        &right,
+        -1.,
+        &at_twenty(80, &[137, 128, 119, 112, 106, 101, 96, 92, 90]),
+    );
+    check(&right, 1., &at_twenty(180, &[521, 531, 539, 546, 553, 560]));
+    check(
+        &front,
+        -1.,
+        &[
+            [130, 160],
+            [111, 200],
+            [103, 220],
+            [96, 240],
+            [90, 260],
+            [85, 280],
+            [80, 300],
+            [75, 320],
+        ],
+    );
+    check(
+        &front,
+        1.,
+        &[
+            [669, 120],
+            [677, 140],
+            [691, 160],
+            [714, 200],
+            [721, 220],
+            [729, 240],
+            [737, 260],
+        ],
+    );
+}
+
 #[test]
 fn rear_channel_follows_port_edge_and_clears_starboard_belt() {
     let [(_, size, left), (_, opposite, right)] = wing_cameras();
-    let port = outlines(&left, size, -1.).unwrap();
+    let port = outlines(&left, size, Arch::Rear(-1.)).unwrap();
     let points = observations("/aft_observations/left").unwrap();
     let gaps = deviations(&port, &points, -1.);
     for d in gaps {
         assert!(d.abs() < 15., "port aft post {d} px")
     }
-    let other = outlines(&right, opposite, 1.).unwrap();
+    let other = outlines(&right, opposite, Arch::Rear(1.)).unwrap();
     for y in [662., 710., 756.] {
         let d = signed_envelope(&other, DVec2::new(0., y), DVec2::X);
         assert!(d < 3., "aft post masks {d} px at y={y}");

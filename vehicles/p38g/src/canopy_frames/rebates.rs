@@ -71,7 +71,13 @@ fn rebate(frame: &mut MeshBuilder, y: f32, sign: f32, depth: f32) {
             } else {
                 depth - 0.013
             };
-            let bottom = 0.024 + 0.011 * corner;
+            // The front socket ends inside the painted lip. In the wing
+            // photographs that lip continues smoothly into the side post.
+            let bottom = if sign < 0. {
+                0.024 - 0.002 * corner
+            } else {
+                0.024 + 0.011 * corner
+            };
             let heel = if sign < 0. {
                 toe + 0.0003
             } else {

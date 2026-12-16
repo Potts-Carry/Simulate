@@ -7,6 +7,7 @@
 
 mod arches;
 mod brow;
+mod forward;
 mod latches;
 mod perimeter;
 mod quarters;
@@ -123,9 +124,8 @@ pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
     let tail = fs_to_y(REAR_RIM_END_FS_IN - END_MARGIN_IN);
     // The spine stiffens the fixed glazing between the rear arcs.
     let mut frames = MeshBuilder::new();
-    for y in [windscreen_top, hatch_aft] {
-        bow(&mut frames, y, Vec3::ZERO, false);
-    }
+    let rim = forward::fit(&mut frames, windscreen_top);
+    bow(&mut frames, hatch_aft, Vec3::ZERO, false);
     rail(&mut frames, 0.0, (hatch_aft, tail), Vec3::ZERO);
     // The hatch's own frame, which rises with it: its side rails and an end member
     // inside each fixed bow, authored about the hatch pane's hinge.
@@ -166,6 +166,7 @@ pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
         seals(windscreen_top, hatch_aft),
     ];
 
+    prims.extend(rim);
     prims.extend(sashes::prims());
     prims.extend(latches::prims(windscreen_top));
     prims.extend(brow::prims(windscreen_top));
