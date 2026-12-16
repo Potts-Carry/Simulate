@@ -7,7 +7,7 @@
 //! and the cover glass just behind the bezel front. The gap between dial and
 //! glass is left for needles.
 //!
-//! The dial face is a [`P38PartRole::DisplaySurface`] quad named
+//! The dial face is a [`P38PartRole::DisplaySurface`] surface named
 //! `/P38g/CockpitInterior/Instruments/<slot>/<instrument>`, whose `uv` span
 //! `0..1` across the dial (`u` right, `v` down) so a rendered dial maps straight
 //! on. Its own material is a matte black blank, which shows wherever no dial
@@ -27,6 +27,7 @@ use crate::stations::PANEL_BLACK;
 mod cases;
 mod faces;
 mod fittings;
+mod position;
 mod surround;
 #[cfg(test)]
 mod tests;
@@ -190,6 +191,9 @@ pub(crate) fn instrument_panel_prims() -> Vec<P38MeshPrim> {
         glass_prim,
     ];
     prims.extend(openings.iter().map(|o| dial_face(frame, o)));
+    if let Some(o) = openings.iter().find(|o| o.slot == position::SLOT) {
+        prims.extend(position::hardware(frame, o));
+    }
     prims.extend(faces::details(frame, &openings));
     prims.extend(windows::drums(frame, &openings));
     prims.extend(surround::hardware(frame, &openings));
@@ -295,5 +299,8 @@ fn dial_face(frame: DMat4, o: &Opening) -> P38MeshPrim {
     ];
     // Counter-clockwise seen from the pilot (`-Y`).
     prim.indices = vec![0, 2, 1, 0, 3, 2];
+    if o.slot == position::SLOT {
+        position::perforate(&mut prim, o);
+    }
     prim
 }

@@ -388,8 +388,8 @@ fn p38g_instrument_faces_are_display_surfaces_the_pilot_sees() {
         .filter(|(_, p)| p.role == PartRole::DisplaySurface)
         .map(|(i, _)| i)
         .collect();
-    // The oxygen indicator sits on the left stand outside the main board.
-    assert_eq!(faces.len(), 27 + 1 + sim_p38g::p38g_placards().len());
+    // Separate artwork for the oxygen gauge and the four position discs.
+    assert_eq!(faces.len(), 27 + 1 + 4 + sim_p38g::p38g_placards().len());
     assert!(
         p38.parts()
             .iter()

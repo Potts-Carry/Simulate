@@ -1,4 +1,4 @@
-//! Fixed ink for cases with no indication source. Coordinates are in dial
+//! Artwork fixed to a plate or a rotating disc. Coordinates are in dial
 //! radii from the centre, positive right and down. The printer deliberately
 //! has no input for a moving hand, drum position or colour of a live lamp.
 
@@ -18,6 +18,7 @@ use crate::PanelError;
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FixedFace {
+    paper: Option<[u8; 3]>,
     #[serde(default)]
     arcs: Vec<GraduatedArc>,
     #[serde(default)]
@@ -39,6 +40,8 @@ struct Label {
     at: [f32; 2],
     height: f32,
     text: String,
+    #[serde(default)]
+    rotation_deg: f32,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -103,7 +106,10 @@ impl FixedFace {
     ) -> Result<(), SceneError> {
         let r = side * 0.5;
         let (paper, ink) = match mode {
-            FacePaint::Printed => (Rgba8::rgb(23, 23, 24), Rgba8::rgb(232, 225, 199)),
+            FacePaint::Printed => {
+                let [r, g, b] = self.paper.unwrap_or([23, 23, 24]);
+                (Rgba8::rgb(r, g, b), Rgba8::rgb(232, 225, 199))
+            }
             FacePaint::GlowMask => (Rgba8::rgb(0, 0, 0), Rgba8::rgb(0, 0, 0)),
         };
         w.begin_layer(LayerId::Background)?;
@@ -129,7 +135,11 @@ impl FixedFace {
         w.fill_color(ink)?;
         for label in &self.labels {
             let [x, y] = label.at;
-            w.text(px(x), px(y), label.height * r, Anchor::CENTER, &label.text)?;
+            w.save()?;
+            w.translate(px(x), px(y))?;
+            w.rotate(label.rotation_deg.to_radians())?;
+            w.text(0., 0., label.height * r, Anchor::CENTER, &label.text)?;
+            w.restore()?;
         }
         w.end_layer(LayerId::Background)
     }

@@ -99,6 +99,7 @@ pub(super) fn bake(
             if let Some(key) = part
                 .prim_path
                 .strip_suffix("/empty")
+                .or_else(|| part.prim_path.strip_suffix("/rotor"))
                 .and_then(|s| s.rsplit('/').next())
                 && let Some(drawing) = placards.fixed.get(key)
             {

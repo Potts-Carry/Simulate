@@ -24,7 +24,6 @@ pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 4] {
         let c = o.at(BEZEL_PROUD_M - FACE_RECESS_M);
         let r = o.dial_radius();
         match o.slot.as_str() {
-            "flap_and_gear_position" => windows(&mut shadow, &mut edge, c, r),
             "dual_indicator_right" | "dual_indicator_lower" => {
                 let (offset, drop) = if o.slot == "dual_indicator_lower" {
                     (0.091, 0.012)
@@ -85,35 +84,6 @@ fn socket(black: &mut MeshBuilder, metal: &mut MeshBuilder, c: Vec3, size: f32) 
         ],
         24,
     );
-}
-
-fn windows(shadow: &mut MeshBuilder, edge: &mut MeshBuilder, c: Vec3, r: f32) {
-    for side in [-1., 1.] {
-        let well = c + (side * 0.37 * X - 0.105 * Z) * r;
-        let y = OUT * 0.0006;
-        let u = (side * 0.81 * X + 0.59 * Z) * r;
-        let v = OUT.cross(u);
-        shadow.casting(well + y, u * 0.13, v * 0.08, y, 0.0022);
-        let rim = well + y * 2.1;
-        for k in [-1., 1.] {
-            let lip = rim + v * 0.074 * k;
-            edge.tube(lip - u * 0.084, lip + u * 0.084, 0.00038, 0.00038, 8);
-        }
-        socket(shadow, edge, well + y * 2., r * 0.036);
-    }
-    socket(shadow, edge, c + Z * (0.48 * r), r * 0.079);
-    let flap = c - Z * 0.69 * r;
-    shadow.casting(
-        flap + OUT * 0.0006,
-        X * 0.28 * r,
-        Z * 0.075 * r,
-        OUT * 0.00059,
-        0.0013,
-    );
-    for k in [-1., 1.] {
-        let lip = flap + Z * (0.069 * r * k) + OUT * 0.0012;
-        edge.tube(lip - X * 0.24 * r, lip + X * 0.24 * r, 0.00037, 0.00037, 8);
-    }
 }
 
 fn ammeter(shadow: &mut MeshBuilder, edge: &mut MeshBuilder, c: Vec3, r: f32) {

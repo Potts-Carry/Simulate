@@ -3,9 +3,9 @@
 //! model is flying.
 
 use glam::{DMat4, DVec3};
-use sim_core::{CockpitControls, FlapSelector};
+use sim_core::{AirframeArticulation, CockpitControls, FlapSelector};
 
-/// The pilot's control a [`ControlJoint`] follows.
+/// The input or sensed position a [`ControlJoint`] follows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ControlChannel {
     /// Control column, −1 full forward to 1 full back.
@@ -26,6 +26,10 @@ pub enum ControlChannel {
     FlapSelector,
     /// The landing-gear lever: 0 up, 1 down.
     GearLever,
+    /// Measured tricycle gear extension, 0 stowed to 1 deployed.
+    GearPosition,
+    /// Measured flap angle in degrees, independent of the selector.
+    FlapAngle,
     /// Reading light swivel between vertical and panel settings.
     MapLightAim,
     /// Front bow latch, 0 stowed to 1 swung down, indexed from port.
@@ -62,6 +66,8 @@ impl ControlChannel {
                 _ => return None,
             }),
             Some(("flap", "selector")) => Self::FlapSelector,
+            Some(("gear", "position")) => Self::GearPosition,
+            Some(("flap", "angle")) => Self::FlapAngle,
             Some(("latch", side)) => Self::HatchLatch(side_index(side)?),
             Some(("map", "light_aim")) => Self::MapLightAim,
             Some(("gear", "lever")) => Self::GearLever,
@@ -71,7 +77,7 @@ impl ControlChannel {
         })
     }
 
-    /// The channel's value in `cockpit`.
+    /// Pilot input, or NaN for a position sensed at the airframe.
     #[must_use]
     pub fn value(self, cockpit: &CockpitControls) -> f64 {
         let pick = |values: &[f64], i: usize| values.get(i).copied().unwrap_or(0.0);
@@ -89,6 +95,7 @@ impl ControlChannel {
                 FlapSelector::Maneuver => 2.0,
                 FlapSelector::Down => 3.0,
             },
+            Self::GearPosition | Self::FlapAngle => f64::NAN,
             Self::MapLightAim => cockpit.map_light_aim_norm.clamp(0., 1.),
             Self::GearLever => f64::from(u8::from(cockpit.gear_lever_down)),
             Self::HatchLatch(i) => pick(&cockpit.hatch_latch_norm, i).clamp(0., 1.),
@@ -118,8 +125,14 @@ pub struct ControlJoint {
 }
 
 impl ControlJoint {
-    fn matrix(&self, cockpit: &CockpitControls) -> DMat4 {
-        let value = self.channel.value(cockpit);
+    fn matrix(&self, state: &AirframeArticulation) -> DMat4 {
+        // With no feedback, leave the printed OFF sector in the aperture.
+        // A lever setting does not tell us where a mechanism stopped.
+        let value = match self.channel {
+            ControlChannel::GearPosition => state.gear_pos_norm,
+            ControlChannel::FlapAngle => state.flap_deg,
+            channel => channel.value(&state.cockpit),
+        };
         let travel = if value.is_finite() {
             (value - self.rest) * self.per_unit
         } else {
@@ -138,10 +151,10 @@ impl ControlJoint {
 
 /// The part-local motion of a control on `joints`, the first joint outermost: a
 /// wheel turning on a column that itself pitches lists the column's joint first.
-pub(super) fn control_matrix(joints: &[ControlJoint], cockpit: &CockpitControls) -> DMat4 {
+pub(super) fn control_matrix(joints: &[ControlJoint], state: &AirframeArticulation) -> DMat4 {
     joints
         .iter()
-        .fold(DMat4::IDENTITY, |m, joint| m * joint.matrix(cockpit))
+        .fold(DMat4::IDENTITY, |m, joint| m * joint.matrix(state))
 }
 
 /// The renderer's joints for the P-38G's authored ones, dropping any whose channel

@@ -14,7 +14,7 @@ fn every_layout_slot_gets_one_display_surface_sized_from_its_bezel() {
     let prims = instrument_panel_prims();
     let faces: Vec<_> = prims
         .iter()
-        .filter(|p| p.role == P38PartRole::DisplaySurface)
+        .filter(|p| p.role == P38PartRole::DisplaySurface && p.prim_path.contains("/Instruments/"))
         .collect();
     assert_eq!(faces.len(), openings.len());
     for o in &openings {
@@ -152,7 +152,7 @@ fn fixed_marks_stay_between_each_unpowered_face_and_its_cover() {
         .collect::<Vec<_>>();
     for opening in openings()
         .iter()
-        .filter(|o| o.instrument == super::EMPTY_INSTRUMENT)
+        .filter(|o| o.instrument == super::EMPTY_INSTRUMENT && o.slot != super::position::SLOT)
     {
         let centre = opening.at(BEZEL_PROUD_M - FACE_RECESS_M);
         let before = points.len();
@@ -231,4 +231,53 @@ fn switch_box_clears_the_bottom_bezels() {
             );
         }
     }
+}
+
+#[test]
+fn position_windows_uncover_only_their_own_discs() {
+    let parts = instrument_panel_prims();
+    let plate = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/flap_and_gear_position/empty"))
+        .unwrap();
+    let returns = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/Position/Returns"))
+        .unwrap();
+    let discs: Vec<_> = parts
+        .iter()
+        .filter(|p| p.prim_path.ends_with("/rotor"))
+        .collect();
+    assert_eq!(discs.len(), 4);
+    let points = |p: &crate::P38MeshPrim| {
+        p.vertices
+            .iter()
+            .map(|v| Vec3::from(v.position))
+            .collect::<Vec<_>>()
+    };
+    let back = points(returns).iter().map(|p| p.y).fold(f32::MIN, f32::max);
+    let mask = points(plate);
+    let mut counts = [0_usize; 4];
+    for &[i, j, k] in plate.indices.as_chunks::<3>().0 {
+        let [a, b, c] = [i, j, k].map(|n| mask[n as usize]);
+        assert!((b - a).cross(c - a).dot(Vec3::NEG_Y) > 0.);
+    }
+    for hole in mask.iter().skip(4) {
+        let mut found = false;
+        for (i, disc) in discs.iter().enumerate() {
+            let pivot = Vec3::from(disc.control_joints[0].origin_m);
+            assert!(pivot.y > back && pivot.y < super::BOARD_HALF_M);
+            let r = points(disc)
+                .iter()
+                .map(|p| p.distance(pivot))
+                .fold(0., f32::max);
+            if hole.distance(pivot) < r {
+                assert!(!found);
+                counts[i] = counts[i].wrapping_add(1);
+                found = true;
+            }
+        }
+        assert!(found, "unbacked edge {hole:?}");
+    }
+    assert!(counts.into_iter().all(|n| n >= 32));
 }

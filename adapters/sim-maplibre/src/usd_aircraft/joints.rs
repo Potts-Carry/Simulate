@@ -77,12 +77,12 @@ pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation)
         PartRole::InstrumentPlate(link) => link
             .pose(&art.instrument_needles.analog)
             .map_or(DMat4::IDENTITY, plate_motion),
-        PartRole::CockpitControl => controls::control_matrix(&part.control_joints, &art.cockpit),
+        PartRole::CockpitControl => controls::control_matrix(&part.control_joints, art),
         // Glazing and printed placards can share the motion of their support.
         PartRole::CabinGlass | PartRole::CabinExterior | PartRole::DisplaySurface
             if !part.control_joints.is_empty() =>
         {
-            controls::control_matrix(&part.control_joints, &art.cockpit)
+            controls::control_matrix(&part.control_joints, art)
         }
         _ => articulate_auxiliary_part(part, art),
     }

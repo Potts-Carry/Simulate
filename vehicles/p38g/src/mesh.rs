@@ -63,7 +63,7 @@ pub struct P38MeshVertex {
 /// each unit its channel's value is away from `rest`, the value the mesh is modelled at.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct P38ControlJoint {
-    /// The pilot's control followed: `pitch`, `roll`, `yaw`, `throttle_left`,
+    /// The control or measured position followed: `pitch`, `roll`, `yaw`, `throttle_left`,
     /// `propeller_right`, `mixture_left`, `trim_elevator`, `flap_selector`, `gear_lever`, ...
     pub channel: &'static str,
     /// A point on the joint axis, part-local metres.

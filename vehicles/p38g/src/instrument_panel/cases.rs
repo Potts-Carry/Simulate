@@ -1,6 +1,6 @@
 //! Instrument cases the P-38G-13 board holds whose instruments the pack cannot
-//! describe yet, or whose identity is unresolved. Each is an empty case: a
-//! hole, a bezel, a face with static markings and cover glass.
+//! describe with an analog needle. These use a punched disc mask or
+//! static markings behind the cover glass.
 //!
 //! Positions and sizes are measured on the surviving board of 43-2285
 //! (<https://aeroantique.com/products/p-38g-13-lo-lightening-instrument-panel-43-2285>),

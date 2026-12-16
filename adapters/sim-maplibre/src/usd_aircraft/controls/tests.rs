@@ -1,7 +1,15 @@
 use glam::{DMat4, DVec3};
 use sim_core::{CockpitControls, FlapSelector};
 
-use super::{ControlChannel, ControlJoint, control_matrix};
+use super::{ControlChannel, ControlJoint};
+
+fn control_matrix(joints: &[ControlJoint], cockpit: &CockpitControls) -> DMat4 {
+    let state = sim_core::AirframeArticulation {
+        cockpit: *cockpit,
+        ..Default::default()
+    };
+    super::control_matrix(joints, &state)
+}
 
 fn joint(channel: ControlChannel, origin: DVec3, axis: DVec3, per_unit: f64) -> ControlJoint {
     ControlJoint {
@@ -27,6 +35,8 @@ fn every_authored_token_names_a_channel() {
         ("trim_rudder", ControlChannel::Trim(2)),
         ("flap_selector", ControlChannel::FlapSelector),
         ("gear_lever", ControlChannel::GearLever),
+        ("gear_position", ControlChannel::GearPosition),
+        ("flap_angle", ControlChannel::FlapAngle),
         ("latch_left", ControlChannel::HatchLatch(0)),
         ("latch_right", ControlChannel::HatchLatch(1)),
         ("map_light_aim", ControlChannel::MapLightAim),
@@ -179,5 +189,60 @@ fn bow_handles_rotate_independently_around_their_pins() {
         let starboard = control_matrix(&[test(1)], &controls);
         assert!(starboard.transform_point3(pin).distance(pin) < 1e-9);
         assert!(starboard.transform_vector3(DVec3::Z).distance(result) < 1e-9);
+    }
+}
+
+#[test]
+fn position_discs_follow_actual_travel_independently_of_the_levers() {
+    use crate::{PartSurface, SlotCameraRole, UsdAircraftAsset};
+    use sim_core::AirframeArticulation;
+    use std::f64::consts::FRAC_PI_2;
+
+    let asset = UsdAircraftAsset::p38g().unwrap();
+    let discs: Vec<_> = asset
+        .parts()
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.prim_path.ends_with("/rotor"))
+        .collect();
+    assert_eq!(discs.len(), 4);
+    let mut state = AirframeArticulation::default();
+    state.cockpit.gear_lever_down = true;
+    state.cockpit.flap_selector = FlapSelector::Up;
+    for f in [0., 0.25, 0.5, 0.75, 1., f64::NAN] {
+        state.gear_pos_norm = f;
+        state.flap_deg = (1. - f) * 40.;
+        let draws = asset.evaluate_draws(&state, SlotCameraRole::PilotEye);
+        for &(i, p) in &discs {
+            let draw = draws.iter().find(|d| d.part_index == i).unwrap();
+            assert!(matches!(p.surface, PartSurface::Display { .. }));
+            let pin = p.control_joints[0].origin;
+            let motion = p.rest_to_aircraft.inverse() * draw.part_to_aircraft;
+            assert!(motion.transform_point3(pin).abs_diff_eq(pin, 1e-6));
+            // Read the actual +U direction of the printing. It is the long
+            // axis of the coloured symbol, opposite the OFF legend.
+            let v = p
+                .vertices
+                .iter()
+                .max_by(|a, b| a.uv[0].total_cmp(&b.uv[0]))
+                .unwrap();
+            let ray = motion.transform_vector3(DVec3::from_array(v.position.map(f64::from)) - pin);
+            let bearing = (-ray.z).atan2(ray.x) - f64::from((v.uv[1] - 0.5).atan2(v.uv[0] - 0.5));
+            let opposite = p.prim_path.contains("/Right/") || p.prim_path.contains("/Nose/");
+            let turns = if f.is_nan() {
+                if opposite { -0.5 } else { -1.5 }
+            } else if p.prim_path.contains("/Flap/") {
+                1. - f
+            } else if opposite {
+                2. - f
+            } else {
+                f
+            };
+            assert!(
+                (bearing - turns * FRAC_PI_2).cos() > 0.999_999,
+                "{} {bearing} {turns}",
+                p.prim_path
+            );
+        }
     }
 }

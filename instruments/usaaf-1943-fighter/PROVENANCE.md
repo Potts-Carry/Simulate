@@ -79,13 +79,21 @@ choice made where the sources are silent.
   order. Numerals use radius and height. Each graduation run gives inner
   and outer ring fractions, then stroke width in face radii. The heading
   windows use the corresponding case geometry. Invalid profiles fail to load.
-- The fixed panel drawings describe ink on the five cases without a
-  simulated input. Traces use radii from the face centre, right and down,
+- Fixed drawings describe the faceplates and replaceable discs. Traces use radii from the face centre, right and down,
   with arcs clockwise from twelve. The fan scales, crossed scales, plane
   outline and visible letters are estimated from 43-2285. The cylinder
   temperature text describes the replacement face. The original functions
   of the two paired dials and their calibrations are uncertain. No pointer
   or luminous coating is inferred.
+- The landing gear and flap mask follows the plan view in
+  [Fig. 4, item 24](https://img1.wsimg.com/blobby/go/9668d068-4850-4f0a-b24c-94fad410cae7/downloads/Pilots%20Flight%20Operating%20Instructions%20P-38.pdf?ver=1737924455517#page=9)
+  and the [1942 A-3](https://aeroantique.com/ja/collections/artifacts-that-have-moved-on/products/wheel-and-flap-position-indicator-type-a-3-1942-air-corps-us-army).
+  The sector outlines and angular travel are estimates. L and R are
+  visible on 43-2285 and in the [dial indication diagrams and working example](https://bikerglen.com/blog/ww2-landing-gear-flaps-indicator/).
+  The three wheel discs share one extension signal. The flap disc
+  reads actual deflection over the model's 40 degrees of travel.
+  OFF marks a missing position input. There is no independent signal
+  for lock status or loss of electrical power.
 - The port pressure gauge and separate flow indicator follow
   [T.O. 01-75F-1, Fig. 27](https://img1.wsimg.com/blobby/go/9668d068-4850-4f0a-b24c-94fad410cae7/downloads/Pilots%20Flight%20Operating%20Instructions%20P-38.pdf?ver=1737924455517#page=70)
   and the right wing photograph. The three inscriptions below the
