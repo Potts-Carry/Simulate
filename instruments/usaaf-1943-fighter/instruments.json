@@ -1165,27 +1165,27 @@
           {
             "at": [
               0,
-              -0.28
+              -0.238
             ],
             "text": "SUCTION",
-            "size": 0.132
+            "size": 0.148
           },
           {
             "at": [
               0,
-              0.31
+              0.182
             ],
-            "text": "IN. HG.",
-            "size": 0.095
+            "text": "INCHES OF MERCURY",
+            "size": 0.062
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.88,
-            "width": 0.055,
-            "tail": 0.22
+            "length": 0.868,
+            "width": 0.098,
+            "tail": 0.327
           }
         ]
       },
@@ -1258,35 +1258,35 @@
           {
             "at": [
               0,
-              -0.268
+              -0.22
+            ],
+            "text": "100 LBS. SQ. IN.",
+            "size": 0.063
+          },
+          {
+            "at": [
+              0,
+              0.427
             ],
             "text": "HYDRAULIC",
-            "size": 0.111
+            "size": 0.101
           },
           {
             "at": [
               0,
-              0.311
+              0.585
             ],
             "text": "PRESSURE",
-            "size": 0.104
-          },
-          {
-            "at": [
-              0,
-              0.468
-            ],
-            "text": "X100",
-            "size": 0.086
+            "size": 0.101
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Baton",
-            "length": 0.826,
-            "width": 0.115,
-            "tail": 0.077
+            "length": 0.732,
+            "width": 0.084,
+            "tail": 0.332
           }
         ]
       },
@@ -1359,35 +1359,35 @@
           {
             "at": [
               0,
-              -0.268
+              -0.218
             ],
             "text": "HYDRAULIC",
-            "size": 0.111
+            "size": 0.105
           },
           {
             "at": [
               0,
-              0.311
+              0.247
             ],
             "text": "SYSTEM PRESSURE",
-            "size": 0.104
+            "size": 0.106
           },
           {
             "at": [
               0,
-              0.468
+              0.389
             ],
-            "text": "X100",
-            "size": 0.086
+            "text": "X100 LB. SQ. IN.",
+            "size": 0.065
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Baton",
-            "length": 0.826,
-            "width": 0.115,
-            "tail": 0.077
+            "length": 0.732,
+            "width": 0.084,
+            "tail": 0.332
           }
         ]
       },

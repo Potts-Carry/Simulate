@@ -35,6 +35,18 @@ pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 3] {
                 flush_head(&mut shields, centre + Vec3::X * 0.00795, -0.08);
                 continue;
             }
+            "aux_suction" => {
+                flush_head(&mut shields, centre - Vec3::X * 0.0097, 0.025);
+                flush_head(&mut shields, centre + Vec3::X * 0.0097, -0.045);
+                continue;
+            }
+            "aux_hydraulic_pressure" | "aux_hydraulic_system_pressure" => {
+                // The E-3 pattern runs the two screws along the vertical
+                // diameter between the legends and the scales.
+                flush_head(&mut shields, centre + Vec3::Z * 0.00935, -0.33);
+                flush_head(&mut shields, centre - Vec3::Z * 0.01962, 0.49);
+                continue;
+            }
             "engine_rpm_left" => 0.146,
             "engine_rpm_right" => -0.33,
             "engine_mp_left" | "engine_mp_right" => {

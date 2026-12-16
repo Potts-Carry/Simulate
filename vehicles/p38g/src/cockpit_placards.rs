@@ -163,7 +163,7 @@ fn panel(plates: &mut Vec<P38Placard>) {
     );
     label(
         "PanelHydraulicPump",
-        "HYDRAULIC\nHAND PUMP PRESSURE",
+        "HYDRAULIC\nPUMP  PRESSURE",
         [207.1, -205.2, 0.52],
         [43., 10.3],
     );

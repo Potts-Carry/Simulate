@@ -185,6 +185,9 @@ fn dual_electric_hands_clear_each_other_even_when_parked_together() {
     for unit in [
         "flight_airspeed/airspeed",
         "flight_rate_of_climb/rate_of_climb",
+        "aux_suction/suction",
+        "aux_hydraulic_pressure/hydraulic_pressure",
+        "aux_hydraulic_system_pressure/hydraulic_system_pressure",
     ] {
         assert_bearing(&asset, unit, 0);
     }

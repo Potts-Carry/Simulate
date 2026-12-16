@@ -38,8 +38,8 @@ choice made where the sources are silent.
 | Engine gage unit L/R | oil 0-100 C, oil 0-200 psi, fuel 0-25 psi | B-7 pattern | seen on the G-13 board |
 | Coolant temperature L/R | 50-150 C | A-23 pattern | fan visible on 43-2285, exact type unconfirmed |
 | Fuel quantity FRONT, REAR | L and R, 60 and 90 US gal scales | GE 8DJ12LAF pattern for FRONT | the loose pair appears interchanged |
-| Suction | 0-10 inHg | F-4 class | seen |
-| Hydraulic pressure (two) | 0–2,000 psi | - | Z-4986 shows 10 and 20 on both scales. The ×100 legend follows the right gauge on 43-2285. |
+| Suction | 0-10 inHg | F-3/F-4 pattern | 51 graduations on 43-2285 |
+| Hydraulic pressure (two) | 0–2,000 psi | E-3 pattern | Z-4986 shows 10 and 20 on both scales. |
 
 ## Choices where the sources are silent
 
@@ -74,6 +74,17 @@ choice made where the sources are silent.
 - The upper thermometer uses the [carburetor thermometer scale](https://cdn.shopify.com/s/files/1/1343/9895/files/6_Temperature_Indicators.pdf#page=25).
   The 19 ticks span about 92°. The legend is inferred from the refitted
   gauge. The static hand follows the visible segment in Z-4986.
+- The [E-3 illustration](https://cdn.shopify.com/s/files/1/1343/9895/files/3_Pressure_Manifold_Suction_Gages.pdf#page=13)
+  supplies the short hand, balance and screws. Use the right scale on
+  43-2285 and the two panel labels. The left dial legend is estimated.
+  [Figure 17](https://img1.wsimg.com/blobby/go/9668d068-4850-4f0a-b24c-94fad410cae7/downloads/Pilots%20Flight%20Operating%20Instructions%20P-38.pdf?ver=1737924455517#page=19)
+  restricts the pump pressure connection to the D. Two visible cases
+  on the G board do not establish two live pressure sources.
+- The [F-3 and AN5771-5](https://cdn.shopify.com/s/files/1/1343/9895/files/3_Pressure_Manifold_Suction_Gages.pdf#page=33)
+  show the suction hand and screw pair. Use 43-2285 for the upper
+  legend and scale. The central legend and top numeral in Z-4986 differ.
+  See [TM 1-413 §17](https://cdn.shopify.com/s/files/1/1343/9895/files/Aircraft_Instruments_1942.pdf#page=22)
+  for the 300° sweep.
 - [T.O. 01-75F-1, figure 15](https://img1.wsimg.com/blobby/go/9668d068-4850-4f0a-b24c-94fad410cae7/downloads/Pilots%20Flight%20Operating%20Instructions%20P-38.pdf?ver=1737924455517#page=17)
   connects FRONT to the two reserves and REAR to the mains. The FRONT
   legend placement in Z-4986 agrees with the [GE 8DJ12LAF](https://aeroantique.com/products/fuel-quantity-indicator-reserve-tanks-p-38-lightning-ge-8dj12laf).
