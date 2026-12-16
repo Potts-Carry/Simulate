@@ -1,4 +1,5 @@
 mod inclinometer;
+mod pressure;
 mod spindles;
 
 use glam::{DVec3, Vec2, Vec3};
@@ -100,7 +101,10 @@ fn every_p38_face_prints_its_dial_and_carries_its_needles() {
     // engine gage unit and the clock, two on each fuel gauge and on the
     // turn and bank (its needle and ball), one bank index on the horizon,
     // a synchroscope and an inclinometer inside the directional gyro.
-    let needles = needles(&asset);
+    let needles: Vec<_> = needles(&asset)
+        .into_iter()
+        .filter(|(_, p)| !p.prim_path.ends_with("/Carrier"))
+        .collect();
     assert_eq!(needles.len(), 11 + 3 + 2 * 3 + 2 * 2 + 3 + 2 + 1 + 1 + 1);
     let altimeter: Vec<_> = needles
         .iter()
@@ -161,7 +165,7 @@ fn p38_needles_stand_between_face_and_glass_and_turn_clockwise_from_the_seat() {
 
 #[test]
 fn the_kollsman_drum_turns_its_next_digit_into_the_window() {
-    let asset = p38();
+    let asset = pressure::separate_wheels();
     let face = asset
         .parts()
         .iter()

@@ -140,6 +140,7 @@ impl DialSource {
             inclinometer: None,
             tape_emphasis: None,
             blades: Vec::new(),
+            pressure_scale: None,
             builtin: None,
         };
         let case_m = spec.bezel.diameter_m();
@@ -191,6 +192,7 @@ impl DialSource {
             inclinometer: None,
             tape_emphasis: None,
             blades: Vec::new(),
+            pressure_scale: None,
             builtin: Some(template),
         }
     }

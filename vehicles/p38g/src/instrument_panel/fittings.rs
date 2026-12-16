@@ -21,15 +21,14 @@ pub(super) fn add_relief(metal: &mut MeshBuilder, black: &mut MeshBuilder, o: &O
     ];
     metal.loft_open(&rings, Inside::Point(o.at(-0.05)));
     match o.slot.as_str() {
-        "flight_altimeter" => knob(black, metal, o, -0.74, -0.74),
         "directional_gyro" => super::windows::heading_knob(black, metal, o),
-        "clock" => knob(black, metal, o, -0.77, -0.76),
+        "clock" => clock_knob(black, metal, o),
         _ => {}
     }
 }
 
-fn knob(black: &mut MeshBuilder, metal: &mut MeshBuilder, o: &Opening, x: f32, z: f32) {
-    let at = o.at(0.) + Vec3::new(x, 0., z) * o.hole_radius();
+fn clock_knob(black: &mut MeshBuilder, metal: &mut MeshBuilder, o: &Opening) {
+    let at = o.at(0.) + Vec3::new(-0.77, 0., -0.76) * o.hole_radius();
     let y = Vec3::NEG_Y;
     metal.tube(at, at + y * 0.010, 0.007, 0.004, 20);
     let top = at + y * 0.022;
@@ -42,9 +41,7 @@ fn knob(black: &mut MeshBuilder, metal: &mut MeshBuilder, o: &Opening, x: f32, z
         &[[0., 0.00745], [0.00044, 0.0069], [0.00061, 0.0064]],
         32,
     );
-    if matches!(o.slot.as_str(), "clock" | "flight_altimeter") {
-        metal.screw(top + y * 0.00095, y, 0.00285, 0.77);
-    }
+    metal.screw(top + y * 0.00095, y, 0.00285, 0.77);
     for k in 0..18 {
         let (s, c) = (std::f32::consts::TAU * k as f32 / 18.).sin_cos();
         let radial = Vec3::new(s, 0., c);

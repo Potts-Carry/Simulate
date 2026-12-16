@@ -2,9 +2,8 @@
 //!
 //! Every [`PartRole::DisplaySurface`] named `.../<slot>/<instrument>` after
 //! an instrument-pack layout slot gets that slot's dial: its face rasterised
-//! once by Indicate into a shared [`DisplayAtlas`] the face samples, and one
-//! thin solid needle per pointer extruded from Indicate's outline at its
-//! stack height above the face. A needle is a [`PartRole::InstrumentNeedle`]
+//! once by Indicate into a shared [`DisplayAtlas`] the face samples, and
+//! solid hands with their painted tips on separate levels above the face. A needle is a [`PartRole::InstrumentNeedle`]
 //! on its `(slot, pointer)` channel of [`sim_core::InstrumentNeedles`], so a
 //! frame costs one rotation per needle and nothing is drawn or decoded.
 //!
@@ -21,6 +20,7 @@ mod layered;
 pub(super) use layered::Mount;
 mod needle;
 mod placard;
+mod pressure;
 mod tape;
 #[cfg(test)]
 mod tests;
@@ -32,8 +32,7 @@ use glam::{DMat4, Vec2, Vec3};
 use indicate_instrument_scene::Rgba8;
 use sim_core::InstrumentNeedles;
 use sim_indicate::{
-    FaceBake, FaceTable, PanelDials, PointerBuild, SlotDial, Typeface, bake_drum_strip, bake_face,
-    bake_off_flag, bake_tape_strip,
+    FaceTable, PanelDials, PointerBuild, SlotDial, Typeface, bake_face, bake_off_flag,
 };
 use tracing::warn;
 
@@ -162,27 +161,6 @@ pub(super) fn attach_pack(
     )
 }
 
-fn bake_strips(
-    faces: &[(usize, &SlotDial)],
-    lettering: &FaceTable<'_>,
-) -> Vec<Option<(FaceBake, Option<u32>)>> {
-    // A drum window's digit strip, or a tape drum's card and its rows.
-    faces
-        .iter()
-        .map(|(_, slot)| {
-            let drum = bake_drum_strip(&slot.dial, FACE_PX, lettering)
-                .ok()
-                .flatten();
-            drum.map(|bake| (bake, None)).or_else(|| {
-                let tape = bake_tape_strip(&slot.dial, FACE_PX, lettering)
-                    .ok()
-                    .flatten()?;
-                Some((tape.image, Some(tape.rows)))
-            })
-        })
-        .collect()
-}
-
 fn install_radios(
     parts: &mut [UsdMeshPart],
     atlas: &mut AtlasBuilder,
@@ -229,7 +207,7 @@ fn attach(
     }
     card::bind_backings(parts, dials);
     let started = web_time::Instant::now();
-    let strips = bake_strips(&faces, lettering);
+    let strips = drum::bake_strips(&faces, lettering);
     let lettered = placard::bake(parts, placards, lettering);
     let mut layered = layered::Artwork::collect(mounts);
     let cells = usize::from(radios)
@@ -307,9 +285,13 @@ fn window_and_flag(
     let tape = build.tapes.first().copied().flatten();
     match (window, tape, strip) {
         (Some(window), _, Some((strip, None))) => {
-            let aperture = drum::aperture_m(&frame, window.aperture_mm);
-            drum::cut_window(face, centre, radius_m, aperture);
-            out.extend(drum::drum_parts(face, &frame, slot, &window, strip));
+            if let Some(sector) = slot.dial.pressure_sector() {
+                out.push(pressure::install(face, &frame, slot, strip, sector));
+            } else {
+                let aperture = drum::aperture_m(&frame, window.aperture_mm);
+                drum::cut_window(face, centre, radius_m, aperture);
+                out.extend(drum::drum_parts(face, &frame, slot, &window, strip));
+            }
         }
         (None, Some(tape), Some((strip, Some(rows)))) => {
             let aperture = drum::aperture_m(&frame, tape.aperture_mm);
@@ -405,7 +387,11 @@ fn needle_parts(face: &UsdMeshPart, slot: &SlotDial) -> Vec<UsdMeshPart> {
             continue;
         };
         let rest = place(pointer.pivot_mm, pointer.stack_height_mm);
-        out.push(pointer_part(face, slot, hand, pointer, rest, m));
+        let needle = pointer_part(face, slot, hand, pointer, rest, m);
+        if slot.dial.pressure_sector().is_some() {
+            out.push(pressure::carrier(&needle, hand, radius_m));
+        }
+        out.push(needle);
         let top = pointer.stack_height_mm + NEEDLE_THICKNESS_MM;
         if let Some((_, radius, height)) = hubs.iter_mut().find(|(p, _, _)| *p == pointer.pivot_mm)
         {

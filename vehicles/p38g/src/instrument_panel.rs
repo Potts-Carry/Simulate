@@ -22,6 +22,7 @@ use syspack::InstrumentPackDocument;
 use crate::cockpit_reservation::p38g_cockpit_contract;
 use crate::mesh::{MeshBuilder, P38Material, P38MeshPrim, P38MeshVertex, P38PartRole, mat, part};
 
+mod altimeter;
 mod cases;
 pub(crate) mod compass;
 mod faces;
@@ -211,6 +212,9 @@ pub(crate) fn instrument_panel_prims() -> Vec<P38MeshPrim> {
     }
     if let Some(o) = openings.iter().find(|o| o.slot == "gyro_horizon") {
         prims.extend(horizon::fittings(frame, o));
+    }
+    if let Some(o) = openings.iter().find(|o| o.slot == "flight_altimeter") {
+        prims.extend(altimeter::fittings(frame, o));
     }
     prims.extend(faces::details(frame, &openings));
     prims.extend(spindles::details(frame, &openings));

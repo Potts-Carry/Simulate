@@ -6,9 +6,10 @@
 
 use std::f32::consts::TAU;
 
+use super::FACE_PX;
 use glam::{DMat4, Vec2, Vec3};
 use sim_core::{DRUM_WHEELS_PER_SLOT, InstrumentNeedles};
-use sim_indicate::SlotDial;
+use sim_indicate::{FaceBake, FaceTable, SlotDial, bake_drum_strip, bake_tape_strip};
 
 use super::needle::Solid;
 use super::{FaceFrame, linear_rgb};
@@ -303,4 +304,30 @@ pub(super) fn flag_part(
         glow_rgb: [0.0; 3],
     };
     Some(part)
+}
+
+pub(super) fn bake_strips(
+    faces: &[(usize, &SlotDial)],
+    lettering: &FaceTable<'_>,
+) -> Vec<Option<(FaceBake, Option<u32>)>> {
+    // A pressure card or digit strip occupies one atlas cell. A
+    // heading tape also needs its row count to unwrap the drum.
+    faces
+        .iter()
+        .map(|(_, slot)| {
+            let drum = if slot.dial.pressure_sector().is_some() {
+                slot.dial.bake_pressure_card(FACE_PX, lettering)
+            } else {
+                bake_drum_strip(&slot.dial, FACE_PX, lettering)
+            }
+            .ok()
+            .flatten();
+            drum.map(|bake| (bake, None)).or_else(|| {
+                let tape = bake_tape_strip(&slot.dial, FACE_PX, lettering)
+                    .ok()
+                    .flatten()?;
+                Some((tape.image, Some(tape.rows)))
+            })
+        })
+        .collect()
 }

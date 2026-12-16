@@ -392,7 +392,9 @@ fn graduations_leave_a_clear_band_around_the_numerals() {
         let centre = side as f32 * 0.5 - 0.5;
         let mut ink: Vec<f32> = image
             .rgba
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .enumerate()
             .filter(|(_, px)| px[1] > 96 && px[2] > 72)
             .map(|(i, _)| {
@@ -433,5 +435,51 @@ fn the_three_connected_engine_scales_follow_their_own_pivots() {
                 assert!(image.rgba[pix + 1] > 118, "{key} gap at {degree} on {mid}");
             }
         }
+    }
+}
+
+// The setting is a separate state lane. A valid altitude cannot
+// supply a missing setting. The mechanical stops also bound the print.
+#[test]
+fn pressure_ring_stops_at_its_ends_and_is_blank_without_a_setting() {
+    let panel = dials(FIGHTER);
+    let dial = &slot(&panel, "flight_altimeter").dial;
+    let value = |window| {
+        let mut input = PointerValues {
+            window,
+            ..PointerValues::default()
+        };
+        input.pointers.fill(Some(700.));
+        dial.pose(&input).cards[0]
+    };
+    assert!(!value(None).visible);
+    assert!(!value(Some(f32::NAN)).visible);
+    for (p, degrees) in [
+        (26., 182.),
+        (28.1, 182.),
+        (29.92, 0.),
+        (31., -108.),
+        (32., -108.),
+    ] {
+        let card = value(Some(p));
+        assert!(card.visible && (card.angle_rad.to_degrees() - degrees).abs() < 0.001);
+    }
+    let image = dial
+        .bake_pressure_card(768, &FaceTable::DEFAULT)
+        .unwrap()
+        .unwrap();
+    let lit = |r: f32, phi: f32| {
+        let x = (384. * (1. + r * phi.cos())) as usize;
+        let y = (384. * (1. + r * phi.sin())) as usize;
+        let i = (y * 768 + x) * 4;
+        image.rgba[i + 1] > 105 && image.rgba[i + 3] > 75
+    };
+    for raw in (2810..=3100).step_by(2) {
+        let phi = -value(Some(raw as f32 / 100.)).angle_rad;
+        assert!(lit(0.811, phi), "missing pressure graduation at {raw}");
+        assert!(
+            !lit(0.811, phi + 1_f32.to_radians()),
+            "merged strokes at {raw}"
+        );
     }
 }

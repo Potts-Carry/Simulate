@@ -474,4 +474,11 @@ fn dial_shields_and_split_heads_are_closed() {
             &format!("/P38g/CockpitInterior/InstrumentPanel/Spindles/{piece}"),
         );
     }
+
+    for piece in ["Enamel", "Ferrule"] {
+        check(
+            &assembly,
+            &format!("/P38g/CockpitInterior/InstrumentPanel/Altimeter/{piece}"),
+        );
+    }
 }

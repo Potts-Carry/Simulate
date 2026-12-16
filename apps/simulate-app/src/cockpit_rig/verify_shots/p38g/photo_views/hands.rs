@@ -34,7 +34,7 @@ pub(super) enum Plate {
 }
 
 /// Pose only a copy of the display state. Preserve the other mechanisms,
-/// including their failure flags and the live barometric drum.
+/// including their failure flags and the live pressure scale.
 pub(super) fn exposure(
     mut state: AirframeArticulation,
     plate: Plate,

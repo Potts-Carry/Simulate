@@ -49,7 +49,7 @@ impl Solid {
     }
 
     /// One triangle facing `outward`, wound so `(b - a) x (c - a)` points out.
-    fn triangle(&mut self, [a, b, c]: [Vec3; 3], outward: Vec3) {
+    pub(super) fn triangle(&mut self, [a, b, c]: [Vec3; 3], outward: Vec3) {
         let normal = (b - a).cross(c - a);
         let (b, c) = if normal.dot(outward) < 0.0 {
             (c, b)
@@ -71,7 +71,7 @@ impl Solid {
         self.indices.extend([base, base + 1, base + 2]);
     }
 
-    fn quad(&mut self, [a, b, c, d]: [Vec3; 4], outward: Vec3) {
+    pub(super) fn quad(&mut self, [a, b, c, d]: [Vec3; 4], outward: Vec3) {
         self.triangle([a, b, c], outward);
         self.triangle([a, c, d], outward);
     }

@@ -87,39 +87,7 @@ impl UsdAircraftAsset {
         let skin = sim_p38g::P38Skin::new(&prims).map_err(|err| MapAdapterError::OpenUsd {
             detail: format!("P-38G skin: {err}"),
         })?;
-        let mut parts: Vec<UsdMeshPart> = prims
-            .into_iter()
-            .map(|prim| UsdMeshPart {
-                detail: p38_finish::detail(&prim.prim_path),
-                surface: crate::usd_aircraft::PartSurface::Material,
-                prim_path: prim.prim_path,
-                role: PartRole::from_token(prim.role.as_token()),
-                material: PbrMaterial {
-                    diffuse_rgb: prim.material.diffuse_rgb,
-                    emissive_rgb: prim.material.emissive_rgb,
-                    metallic: prim.material.metallic,
-                    roughness: prim.material.roughness,
-                    opacity: prim.material.opacity,
-                },
-                double_sided: prim.double_sided,
-                rest_to_aircraft: prim.rest_to_aircraft,
-                custom_hinge_axis: prim.custom_hinge_axis,
-                needle_channel: None,
-                control_joints: controls::from_p38(&prim.control_joints),
-                vertices: prim
-                    .vertices
-                    .into_iter()
-                    .map(|v| UsdMeshVertex {
-                        position: v.position,
-                        normal: v.normal,
-                        uv: v.uv,
-                        occlusion: 1.0,
-                        tangent: crate::UsdMeshVertex::NO_TANGENT,
-                    })
-                    .collect(),
-                indices: prim.indices,
-            })
-            .collect();
+        let mut parts: Vec<UsdMeshPart> = prims.into_iter().map(p38_part).collect();
         let atlas = p38_dials(&mut parts)?;
         let mut asset = assemble("p38g", parts)?;
         // Only the seated view adapts to the shaded panel under the glare shield.
@@ -135,6 +103,39 @@ impl UsdAircraftAsset {
     /// four landing legs with footpads (origin on the footpad contact plane).
     pub fn lunar_lander() -> Result<Self, MapAdapterError> {
         assemble("lunar_lander", lunar_lander::parts())
+    }
+}
+
+pub(super) fn p38_part(prim: sim_p38g::P38MeshPrim) -> UsdMeshPart {
+    UsdMeshPart {
+        detail: p38_finish::detail(&prim.prim_path),
+        surface: crate::usd_aircraft::PartSurface::Material,
+        prim_path: prim.prim_path,
+        role: PartRole::from_token(prim.role.as_token()),
+        material: PbrMaterial {
+            diffuse_rgb: prim.material.diffuse_rgb,
+            emissive_rgb: prim.material.emissive_rgb,
+            metallic: prim.material.metallic,
+            roughness: prim.material.roughness,
+            opacity: prim.material.opacity,
+        },
+        double_sided: prim.double_sided,
+        rest_to_aircraft: prim.rest_to_aircraft,
+        custom_hinge_axis: prim.custom_hinge_axis,
+        needle_channel: None,
+        control_joints: controls::from_p38(&prim.control_joints),
+        vertices: prim
+            .vertices
+            .into_iter()
+            .map(|v| UsdMeshVertex {
+                position: v.position,
+                normal: v.normal,
+                uv: v.uv,
+                occlusion: 1.0,
+                tangent: crate::UsdMeshVertex::NO_TANGENT,
+            })
+            .collect(),
+        indices: prim.indices,
     }
 }
 

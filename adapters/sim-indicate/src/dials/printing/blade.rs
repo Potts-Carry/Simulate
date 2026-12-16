@@ -6,6 +6,9 @@ use serde::Deserialize;
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 pub(in crate::dials) enum Blade {
     Diamond,
+    TenThousands,
+    Thousands,
+    Hundreds,
     Temperature,
     Pressure,
 }
@@ -13,6 +16,28 @@ pub(in crate::dials) enum Blade {
 impl Blade {
     pub(super) fn outline(self) -> &'static [[f32; 2]] {
         match self {
+            // C-12 has a luminous index on the inner edge of the
+            // number ring, a notched spade and a long straight hand.
+            Self::TenThousands => &[[-0.048, -0.568], [0., -0.645], [0.048, -0.568]],
+            Self::Thousands => &[
+                [-0.035, -0.086],
+                [-0.051, -0.35],
+                [-0.073, -0.35],
+                [0., -0.547],
+                [0.073, -0.35],
+                [0.051, -0.35],
+                [0.035, -0.086],
+                [0.011, -0.086],
+                [0., -0.137],
+                [-0.011, -0.086],
+            ],
+            Self::Hundreds => &[
+                [-0.036, -0.086],
+                [-0.035, -0.839],
+                [0., -0.934],
+                [0.035, -0.839],
+                [0.036, -0.086],
+            ],
             // The Weston-type luminous diamond sits just inboard of
             // the ticks. A fine index continues past the diamond.
             Self::Diamond => &[

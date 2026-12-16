@@ -256,3 +256,28 @@ fn the_gyro_and_compass_instruments_read_the_flight_state() {
     }
     assert!((hand_deg(n, DIRECTIONAL_GYRO, 0) - hand_deg(n, TURN_AND_BANK, 0)).abs() < 1e-4);
 }
+
+#[test]
+fn the_barometric_ring_follows_the_kollsman_setting_between_whole_tenths() {
+    let mut gauges = p38_gauges();
+    let channel = InstrumentNeedles::card_channel(ALTIMETER, 0).unwrap();
+    for (inches, deg) in [
+        (28.2, 172.),
+        (29.82, 10.),
+        (29.92, 0.),
+        (29.94, -2.),
+        (30.92, -100.),
+    ] {
+        let mut inputs = cruise();
+        inputs.altimeter_setting_hpa = Some(inches * IN_HG_PA / 100.);
+        gauges.settle(&inputs);
+        let state = gauges.needles();
+        assert!(state.card_visible(channel));
+        let (theta, travel) = state.card(channel);
+        assert_eq!(travel, 0.);
+        assert!(
+            (theta.to_degrees() - deg).abs() < 0.025,
+            "{inches}: {theta}"
+        );
+    }
+}

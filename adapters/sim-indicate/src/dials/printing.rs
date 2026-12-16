@@ -80,6 +80,7 @@ struct Profile {
     flag_at: Option<[f32; 2]>,
     #[serde(default)]
     hub_radius: Option<f32>,
+    pressure_scale: Option<super::altimeter::PressureScale>,
     #[serde(default)]
     blades: Vec<Blade>,
 }
@@ -123,6 +124,9 @@ impl Profile {
                 return None;
             }
             flag.at = at;
+        }
+        if let Some(scale) = self.pressure_scale {
+            scale.install(dial)?;
         }
         if !self.blades.is_empty() {
             if dial.builtin.is_some() || self.blades.len() != dial.pointers.len() {

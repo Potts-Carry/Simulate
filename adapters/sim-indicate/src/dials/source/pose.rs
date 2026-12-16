@@ -113,6 +113,14 @@ impl DialSource {
                 },
             );
             out.windows = posed.windows;
+            if let (Some(scale), Some(card), Some(v)) = (
+                self.pressure_scale,
+                out.cards.first_mut(),
+                values.window.filter(|v| v.is_finite()),
+            ) {
+                card.angle_rad = scale.turn(v);
+                card.visible = true;
+            }
             out.flag |= posed.flag;
         }
         out

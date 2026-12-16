@@ -43,6 +43,12 @@ choice made where the sources are silent.
 
 ## Choices where the sources are silent
 
+- The [C-12](https://aeroantique.com/products/altimeter-sensitive-type-c-12)
+  and a [second example](https://aeroantique.com/products/altimeter-sensitive-type-c-12-50-000-ft-air-corps-us-army-wwii)
+  show a curved pressure window, five intervals per tenth of an inch and
+  three distinct hands. The angular pitch of the scale (10° per tenth)
+  and aperture radii are estimates from the dial. The silver edge around
+  the adjusting knob follows the refitted 43-2285 instrument.
 - The [Weston 545](https://aeroantique.com/products/tachometer-type-e-4-weston-545-a-20-havoc)
   supplies a pattern for the diamond hand, zero and lower lettering. The two
   Z-4986 highlights imply a cap radius near 5–6 mm over a dark 12 mm radius

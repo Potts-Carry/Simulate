@@ -9,6 +9,7 @@
 //! and its painted scale cannot disagree. The mechanism's lag and
 //! instrument error stay with the mechanism; the law stays with Indicate.
 
+mod altimeter;
 mod bake;
 mod convert;
 mod engraving;
