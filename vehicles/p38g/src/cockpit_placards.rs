@@ -110,6 +110,7 @@ pub fn p38g_placards() -> Vec<P38Placard> {
     crate::cockpit_interior::sidewalls::radio::legends(&mut plates);
     crate::cockpit_fittings::legends(&mut plates);
     legends::plates(&mut plates);
+    crate::cockpit_controls::pedestal_legends(&mut plates);
     panel(&mut plates);
     plates
 }

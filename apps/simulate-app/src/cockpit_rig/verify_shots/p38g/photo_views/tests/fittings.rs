@@ -405,3 +405,24 @@ fn oxygen_gauge_bracket_slopes_down_inboard_below_the_white_release() {
         assert!(d < 5., "bracket corner {uv:?} missed by {d} px");
     }
 }
+
+#[test]
+fn the_crank_primer_and_oxygen_panel_share_one_pedestal_in_both_exposures() {
+    let parts = p38g_mesh_prims();
+    for (part, left, right, tolerance) in [
+        ("FlowGlass", [149.8, 519.3], [369.4, 568.], 3.0),
+        ("PressureLamp", [166.7, 546.], [365.5, 600.], 1.8),
+        ("Grid", [192.7, 503.], [415., 584.], 1.8),
+        ("Diluter", [224., 507.], [435.5, 613.], 2.3),
+        ("Bypass", [192., 481.], [437.5, 568.5], 3.3),
+    ] {
+        let p = midpoint(&parts, &format!("/Pedestal/{part}"), |_| true);
+        wings(p, [left, right], tolerance);
+    }
+    let primer = midpoint(&parts, "/Pedestal/Enamel", |p| p.x > 0.040);
+    wings(primer, [[241.5, 552.7], [402.4, 653.4]], 1.2);
+    let crank = midpoint(&parts, "/RudderTab/Handle", |_| true);
+    wings(crank, [[265., 608.5], [339.9, 697.2]], 1.4);
+    let label = midpoint(&parts, "/Placards/RudderLabel", |_| true);
+    wings(label, [[208.5, 584.], [369., 657.5]], 2.4);
+}

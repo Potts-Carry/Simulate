@@ -4,7 +4,7 @@
 //! pedal positions. T.O. 01-75FB-1 fig. 6 shows the outboard lock.
 
 mod fuel;
-mod pedestal;
+pub(super) mod pedestal;
 
 use super::{CADMIUM, ENAMEL_BLACK, GRIP_WORN, WORN_STEEL, control};
 use crate::cockpit_reservation::p38g_cockpit_contract;

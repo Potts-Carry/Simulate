@@ -25,6 +25,7 @@ mod map_light;
 mod right_side;
 
 pub use column::p38g_uv_flood_lamp_m;
+pub(crate) use floor::pedestal::legends as pedestal_legends;
 
 /// Black phenolic or hard-rubber grips and small knobs.
 const GRIP_BLACK: P38Material = mat([0.012, 0.011, 0.011], 0.0, 0.26);

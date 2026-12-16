@@ -2,6 +2,9 @@
 //! in the two wing photographs. Their positions are independent of the
 //! valve selector pair on the left wall. Hidden box depth is inferred.
 
+mod crank;
+mod flow;
+mod regulator;
 use std::f32::consts::TAU;
 
 use super::{
@@ -9,42 +12,38 @@ use super::{
     Y, Z, control, fixed,
 };
 use crate::cockpit_controls::{GRIP_BLACK, KNOB_IVORY, turn};
-use crate::mesh::{Inside, fair_curve, mat};
-
-const CRANK: Vec3 = Vec3::new(-0.005, 0.437, -0.162);
-const FACE: Vec3 = Vec3::new(-0.059, 0.600, -0.056);
-const PRIMER: Vec3 = Vec3::new(0.058, 0.519, -0.147);
+use crate::mesh::{Inside, P38Material, fair_curve, mat};
 
 struct Parts {
+    jewel: MeshBuilder,
     case: MeshBuilder,
     metal: MeshBuilder,
-    hose: MeshBuilder,
     white: MeshBuilder,
     black: MeshBuilder,
 }
 
 pub(super) fn prims() -> Vec<P38MeshPrim> {
     let mut p = Parts {
+        jewel: MeshBuilder::new(),
         case: MeshBuilder::new(),
         metal: MeshBuilder::new(),
-        hose: MeshBuilder::new(),
         white: MeshBuilder::new(),
         black: MeshBuilder::new(),
     };
     base(&mut p);
-    relief(&mut p);
-    regulator(&mut p);
-    coupling(&mut p);
+    let indicator = flow::build(&mut p);
     primer(&mut p);
-    let mut parts = crank();
+    let mut parts = crank::crank(&mut p);
+    parts.extend(indicator);
+    parts.extend(regulator::prims());
     for (name, m, b) in [
         ("Pedestal", ENAMEL_BLACK, p.case),
-        ("Pedestal/Hardware", CADMIUM, p.metal),
         (
-            "Pedestal/RegulatorHose",
-            mat([0.243, 0.208, 0.160], 0., 0.77),
-            p.hose,
+            "Pedestal/PressureLamp",
+            mat([0.245, 0.024, 0.016], 0.11, 0.145),
+            p.jewel,
         ),
+        ("Pedestal/Hardware", CADMIUM, p.metal),
         ("Pedestal/Controls", GRIP_BLACK, p.black),
         ("Pedestal/Enamel", KNOB_IVORY, p.white),
     ] {
@@ -58,335 +57,169 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     parts
 }
 
-fn base(p: &mut Parts) {
-    let c = Vec3::new(-0.005, 0.478, -0.234);
-    p.case.casting(c, X * 0.044, Y * 0.174, Z * 0.071, 0.007);
-    p.case
-        .casting(c + Z * 0.071, X * 0.045, Y * 0.175, Z * 0.002, 0.007);
-    for s in [-1., 1.] {
-        let side = c + X * s * 0.042;
-        let tray = side + X * s * 0.029 + Y * 0.046 - Z * 0.021;
-        p.case.casting(tray, X * 0.032, Y * 0.113, Z * 0.043, 0.022);
-        p.case
-            .casting(tray + Z * 0.043, X * 0.033, Y * 0.115, Z * 0.002, 0.027);
-        for y in [-0.154, -0.069, 0.041, 0.084, 0.156] {
-            p.metal.screw(
-                c + X * s * 0.035 + Y * y + Z * 0.073,
-                Z,
-                0.0033,
-                12. * y + s,
-            );
-        }
-        let rim = tray + s * X * 0.026;
-        for y in [-0.083, 0.052] {
-            p.metal
-                .screw(rim + Z * 0.045 + y * Y, Z, 0.0033, 0.35 * s - y);
-        }
-    }
-    let axle = Vec3::new(0., 0.635, -0.120);
-    p.case.casting(axle, X * 0.082, Y * 0.049, Z * 0.048, 0.006);
-    p.case.casting(
-        axle + Vec3::new(0., 0.064, 0.042),
-        X * 0.090,
-        Z * 0.123,
-        Y * 0.016,
-        0.009,
-    );
-    for s in [-1., 1.] {
-        for t in [-1., 1.] {
-            p.metal.screw(
-                axle + Vec3::new(s * 0.084, 0.048, 0.040 + t * 0.111),
-                -Y,
-                0.0028,
-                t,
-            );
-        }
-    }
+pub(crate) fn legends(plates: &mut Vec<crate::cockpit_placards::P38Placard>) {
+    flow::legends(plates);
+    crank::legends(plates);
 }
 
-fn relief(p: &mut Parts) {
-    let up = Vec3::new(0., 0.365, 0.931).normalize();
-    let n = X.cross(up);
-    let frame = [
-        (-0.076, 0.016),
-        (-0.038, 0.033),
-        (0.041, 0.033),
-        (0.047, 0.028),
-    ];
-    let rings = frame.map(|(dz, w)| {
-        let a = FACE + up * dz;
+// The well is arched. A flat box would reach into the wheel bay aft
+// of the crank, where the raised cockpit floor forms the back wall.
+fn base(p: &mut Parts) {
+    let deck = -0.15135;
+    let tunnel = [
+        (0.372, -0.155),
+        (0.393, -0.174),
+        (0.426, -0.205),
+        (0.493, -0.268),
+        (0.5274, -0.302),
+        (0.648, -0.302),
+    ]
+    .map(|(y, bottom)| {
+        let left = -0.048;
+        let right = 0.034;
+        let upper = deck - 0.0025;
         vec![
-            a - X * w,
-            a + X * w,
-            a + X * w - n * 0.002,
-            a - X * w - n * 0.002,
+            Vec3::new(left, y, upper),
+            Vec3::new(right, y, upper),
+            Vec3::new(right, y, bottom),
+            Vec3::new(left, y, bottom),
         ]
     });
-    p.metal.loft(&rings, true, Inside::Axis);
-    let edge = FACE + up * 0.047;
-    let top = Vec3::new(FACE.x, 0.695, edge.z);
-    p.case.casting(
-        top.lerp(edge, 0.5) - Z * 0.004,
-        X * 0.033,
-        Y * ((top.y - edge.y) * 0.5),
-        Z * 0.004,
-        0.002,
+    p.case.loft(&tunnel, true, Inside::Axis);
+    p.black.casting(
+        Vec3::new(-0.007, 0.510, deck - 0.0014),
+        X * 0.0425,
+        Y * 0.138,
+        Z * 0.0014,
+        0.006,
     );
     for s in [-1., 1.] {
-        let cheek = frame.map(|(dz, w)| {
-            let a = FACE + up * dz + X * w * s;
-            let b = Vec3::new(a.x, 0.695, a.z);
-            vec![a, b, b - X * 0.003 * s, a - X * 0.003 * s]
-        });
-        p.case.loft(&cheek, true, Inside::Axis);
-        p.black
-            .screw(FACE + up * 0.036 + X * s * 0.026, n, 0.0026, 0.71 * s);
-        p.black
-            .screw(FACE - up * 0.031 + X * s * 0.026, n, 0.0026, 1.42 * s);
+        for y in [0.381, 0.426, 0.491, 0.551] {
+            let at = Vec3::new(-0.007 + s * 0.036, y, deck);
+            p.metal.screw(at, Z, 0.0029, 12. * y + s);
+        }
+    }
+    for at in [
+        Vec3::new(-0.023, 0.518, deck),
+        Vec3::new(-0.006, 0.465, deck),
+    ] {
+        p.metal.screw(at, Z, 0.0034, 0.83);
+    }
+    let tray = Vec3::new(0.058, 0.503, -0.17);
+    p.case
+        .casting(tray - Z * 0.0195, X * 0.045, Y * 0.067, Z * 0.0245, 0.033);
+    p.metal
+        .casting(tray + Z * 0.005, X * 0.046, Y * 0.068, Z * 0.001, 0.035);
+    p.black
+        .casting(tray + Z * 0.0065, X * 0.0455, Y * 0.0675, Z * 0.0006, 0.034);
+    for a in [-0.026_f32, 0., 0.026] {
+        let b = tray + X * 0.040 + Y * a + Z * 0.0071;
+        p.metal.screw(b, Z, 0.0028, a * 75.);
+    }
+    let ear = Vec3::new(-0.073, 0.498, -0.198);
+    p.case.casting(ear, X * 0.032, Y * 0.073, Z * 0.011, 0.012);
+    p.black
+        .casting(ear + Z * 0.011, X * 0.033, Y * 0.074, Z * 0.001, 0.013);
+    for y in [0.442, 0.51, 0.554] {
         p.metal
-            .screw(edge + Y * 0.034 + X * s * 0.021, Z, 0.0029, 1.14 * s);
+            .screw(Vec3::new(-0.098, y, -0.186), Z, 0.003, 0.39 + y);
     }
-    p.black.revolve(
-        FACE,
-        n,
-        &[
-            [0., 0.0255],
-            [0.003, 0.025],
-            [0.004, 0.024],
-            [0.004, 0.0215],
-            [0.002, 0.021],
-        ],
-        44,
-    );
-    p.white.tube(FACE, FACE + n * 0.002, 0.022, 0.022, 40);
-    for i in -11..=11 {
-        let (s, c) = (i as f32 * 0.21).sin_cos();
-        let axis = up * c + X * s;
-        let at = FACE + n * 0.0021 + axis * 0.018;
-        p.case.slab(
-            at,
-            n.cross(axis) * 0.00045,
-            axis * if i % 3 == 0 { 0.0023 } else { 0.0013 },
-            n * 0.0002,
-        );
-    }
-    p.black
-        .tube(FACE + n * 0.002, FACE + n * 0.004, 0.002, 0.002, 14);
-    let port = FACE + X * 0.011 - up * 0.045;
-    p.metal.tube(port, port + n * 0.013, 0.010, 0.012, 16);
-    p.white
-        .tube(port + n * 0.013, port + n * 0.015, 0.010, 0.009, 22);
-    p.metal.screw(port + n * 0.015, n, 0.0044, 0.78);
+    upright(p);
 }
 
-fn regulator(p: &mut Parts) {
-    let c = Vec3::new(0.022, 0.611, -0.067);
-    p.metal.revolve(
-        c,
-        Z,
-        &[
-            [-0.051, 0.039],
-            [-0.044, 0.044],
-            [-0.033, 0.045],
-            [-0.026, 0.044],
-            [-0.024, 0.047],
-            [-0.019, 0.047],
-            [-0.018, 0.044],
-        ],
-        44,
-    );
-    p.black.revolve(
-        c,
-        Z,
-        &[
-            [-0.023, 0.045],
-            [-0.019, 0.046],
-            [-0.012, 0.046],
-            [-0.011, 0.044],
-            [-0.005, 0.043],
-            [0., 0.040],
-            [0., 0.],
-        ],
-        48,
-    );
-    let d = -Y;
-    p.metal.revolve(
-        c - Z * 0.029,
-        d,
-        &[
-            [0.032, 0.016],
-            [0.052, 0.017],
-            [0.055, 0.020],
-            [0.060, 0.020],
-            [0.064, 0.017],
-            [0.065, 0.013],
-        ],
-        28,
-    );
-    for i in 0..10 {
-        let (s, r) = (i as f32 * TAU / 10.).sin_cos();
-        let axis = X * s + Y * r;
+fn upright(p: &mut Parts) {
+    let axle = Vec3::new(0., 0.634, -0.134);
+    p.case.casting(axle, X * 0.080, Y * 0.050, Z * 0.019, 0.006);
+    let frame = Vec3::new(0., 0.699, -0.115);
+    p.case
+        .casting(frame, X * 0.096, Z * 0.089, Y * 0.017, 0.006);
+    for s in [-1., 1.] {
         p.case.casting(
-            c + axis * 0.022 + Z * 0.001,
-            axis * 0.015,
-            Z.cross(axis) * 0.002,
-            Z * 0.002,
-            0.001,
-        );
-        if i % 2 == 0 {
-            p.metal
-                .screw(c + axis * 0.040 - Z * 0.003, Z, 0.0034, s * 3.);
-        }
-    }
-    p.black.fluted(c, Z, 0.010, 0.006, 18);
-    p.metal.screw(c + Z * 0.006, Z, 0.0043, 0.);
-    let stem = c + Vec3::new(0.019, 0.037, 0.);
-    p.black
-        .tube(stem - Z * 0.019, stem + Z * 0.016, 0.015, 0.015, 24);
-    p.metal.revolve(
-        stem,
-        Z,
-        &[
-            [0.014, 0.013],
-            [0.016, 0.015],
-            [0.020, 0.015],
-            [0.026, 0.003],
-            [0.026, 0.],
-        ],
-        32,
-    );
-    let elbow = c + Vec3::new(0.032, -0.015, -0.022);
-    p.metal.tube(elbow, elbow + X * 0.022, 0.009, 0.009, 6);
-    p.metal.tube(
-        elbow + X * 0.016,
-        elbow + X * 0.029 + Z * 0.024,
-        0.003,
-        0.003,
-        10,
-    );
-    p.white.ellipsoid(
-        elbow + X * 0.029 + Z * 0.024,
-        Vec3::new(0.008, 0.004, 0.009),
-        16,
-        8,
-    );
-}
-
-fn coupling(p: &mut Parts) {
-    let tube = fair_curve(
-        &[
-            Vec3::new(0.022, 0.547, -0.096),
-            Vec3::new(0.012, 0.522, -0.133),
-            Vec3::new(0.026, 0.469, -0.150),
-            Vec3::new(0.057, 0.412, -0.153),
-            Vec3::new(0.061, 0.368, -0.165),
-            Vec3::new(0.061, 0.344, -0.185),
-        ],
-        12,
-    );
-    p.hose.conduit(&tube, 0.0135, 20);
-    for (i, pair) in tube.windows(2).enumerate() {
-        let &[a, b] = pair else { continue };
-        let n = (b - a).normalize();
-        let mid = a.lerp(b, 0.5);
-        let w = 0.50 * a.distance(b);
-        if (5..54).contains(&i) {
-            p.hose.revolve(
-                mid,
-                n,
-                &[[-w, 0.0133], [-0.0006, 0.015], [0.0006, 0.015], [w, 0.0133]],
-                20,
-            );
-        } else {
-            p.black.tube(a, b, 0.0158, 0.0158, 20);
-        }
-    }
-    for i in [4, 53] {
-        if let (Some(a), Some(b)) = (tube.get(i), tube.get(i + 1)) {
-            p.metal.tube(*a, *b, 0.0172, 0.0172, 26);
-            p.metal
-                .casting(*a + Z * 0.016, Y * 0.004, X * 0.007, Z * 0.002, 0.001);
-            p.metal.screw(*a + Z * 0.018, Z, 0.003, 0.6);
-        }
-    }
-    p.black.casting(
-        Vec3::new(0.067, 0.358, -0.231),
-        X * 0.024,
-        Y * 0.031,
-        Z * 0.048,
-        0.010,
-    );
-}
-
-fn primer(p: &mut Parts) {
-    p.metal.revolve(
-        PRIMER,
-        Z,
-        &[
-            [-0.043, 0.031],
-            [-0.039, 0.031],
-            [-0.033, 0.028],
-            [-0.033, 0.018],
-            [-0.022, 0.018],
-            [-0.019, 0.012],
-            [0.021, 0.011],
-            [0.027, 0.009],
-        ],
-        38,
-    );
-    p.black
-        .tube(PRIMER - Z * 0.024, PRIMER - Z * 0.021, 0.019, 0.019, 28);
-    let handle = PRIMER + Z * 0.030;
-    p.black
-        .ellipsoid(handle, Vec3::new(0.014, 0.029, 0.011), 24, 12);
-    let arc: Vec<_> = (0..=40)
-        .map(|i| {
-            let (s, c) = (i as f32 * TAU / 40.).sin_cos();
-            handle + Vec3::new(s * 0.010, c * 0.024, 0.005)
-        })
-        .collect();
-    p.white.conduit(&arc, 0.0009, 8);
-    for side in [-1., 1.] {
-        p.white.slab(
-            handle + Y * side * 0.010 + Z * 0.009,
+            frame + X * s * 0.084 - Z * 0.052,
             X * 0.009,
-            Y * 0.001,
-            Z * 0.0006,
+            Y * 0.014,
+            Z * 0.137,
+            0.004,
         );
+        for z in [-0.192, -0.040] {
+            let at = Vec3::new(s * 0.090, 0.682, z);
+            p.metal.screw(at, -Y, 0.003, s + z);
+        }
     }
-    p.metal.screw(handle + Z * 0.011, Z, 0.0035, 0.6);
+    for s in [-1., 1.] {
+        let leg = Vec3::new(0.023 + 0.032 * s, 0.601, -0.135);
+        p.metal.casting(leg, X * 0.011, Y * 0.040, Z * 0.020, 0.006);
+        p.metal
+            .screw(leg - Y * 0.027 + Z * 0.020, Z, 0.003, 0.5 * s);
+    }
 }
 
-fn crank() -> Vec<P38MeshPrim> {
-    let joint = [turn("trim_rudder", CRANK, -Z, 2.36, 0.)];
-    let mut spindle = MeshBuilder::new();
-    let mut paint = MeshBuilder::new();
-    let mut hand = MeshBuilder::new();
-    spindle.revolve(
-        CRANK,
+// T.O. 01-75F-1 Fig. 5 and both wing views show the tapered grip
+// and the annular shoulder on the right-hand ledge.
+fn primer(p: &mut Parts) {
+    let face = Vec3::new(0.0575, 0.4882, -0.1042);
+    p.metal.revolve(
+        face,
         Z,
         &[
-            [0., 0.014],
-            [0.005, 0.014],
-            [0.009, 0.009],
-            [0.034, 0.008],
-            [0.036, 0.010],
-            [0.044, 0.010],
-            [0.045, 0.],
+            [-0.059, 0.031],
+            [-0.056, 0.0315],
+            [-0.055, 0.030],
+            [-0.055, 0.022],
+            [-0.052, 0.020],
+            [-0.045, 0.020],
+            [-0.042, 0.018],
+            [-0.041, 0.0125],
+            [-0.036, 0.0125],
+            [-0.034, 0.011],
+            [-0.010, 0.0105],
+            [-0.010, 0.],
         ],
-        24,
+        44,
     );
-    let start = CRANK + Z * 0.042;
-    let end = Vec3::new(0.021, 0.373, -0.117);
-    paint.tube(start, end, 0.01, 0.006, 20);
-    paint.ellipsoid(start, Vec3::splat(0.010), 18, 10);
-    spindle.tube(end, end + Z * 0.005, 0.006, 0.006, 18);
-    hand.ellipsoid(end + Z * 0.010, Vec3::splat(0.008), 18, 10);
-    spindle.screw(end + Z * 0.017, Z, 0.005, 0.38);
-    let path = "/P38g/CockpitInterior/RudderTab";
-    vec![
-        control(path, WORN_STEEL, spindle, &joint),
-        control(&format!("{path}/Pointer"), GRIP_WORN, paint, &joint),
-        control(&format!("{path}/Handle"), CADMIUM, hand, &joint),
+    p.black
+        .tube(face - Z * 0.042, face - Z * 0.038, 0.0177, 0.0177, 24);
+    for d in [-X, X, -Y, Y] {
+        p.black
+            .screw(face - Z * 0.055 + d * 0.026, Z, 0.0037, 1.78 + d.x);
+    }
+    let point = |a: f32, r: f32| {
+        let (s, c) = a.sin_cos();
+        face + Vec3::new(0.016 * s * (1. - 0.21 * c * c), 0.033 * c, 0.) * r
+    };
+    let rings = [
+        (-0.019, 0.7),
+        (-0.016, 0.91),
+        (-0.012, 1.),
+        (-0.006, 1.),
+        (-0.003, 0.96),
+        (-0.001, 0.90),
+        (-0.00025, 0.84),
     ]
+    .map(|(z, r)| {
+        (0..48)
+            .map(|i| point(TAU * i as f32 / 48., r) + Z * z)
+            .collect()
+    });
+    p.black.loft(&rings, true, Inside::Axis);
+    let rim = (0..=48)
+        .map(|i| {
+            let a = i as f32 * TAU / 48.;
+            vec![point(a, 0.78), point(a, 0.875)]
+        })
+        .collect::<Vec<_>>();
+    p.white.loft_open(&rim, Inside::Point(face - Z * 0.019));
+    for s in [-1., 1.] {
+        let y = Y * s;
+        p.white
+            .slab(face + y * 0.010, X * 0.010, y * 0.0012, Z * 0.00021);
+        let tip = face + y * 0.023;
+        for side in [-1., 1.] {
+            p.white
+                .tube(tip, tip - y * 0.007 + X * side * 0.004, 0.00085, 0.00085, 8);
+        }
+        p.white
+            .slab(face + y * 0.018, X * 0.0009, y * 0.004, Z * 0.00019);
+    }
+    p.metal.screw(face, Z, 0.004, 0.65);
 }

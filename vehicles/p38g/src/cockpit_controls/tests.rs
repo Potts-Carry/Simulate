@@ -181,3 +181,41 @@ fn canvas_collar_surrounds_the_inclined_column() {
         assert!((0.03..0.032).contains(&Vec3::from_array(v.position).distance(axis)));
     }
 }
+
+/// The pedestal and the moving crank follow the rise over the nose
+/// wheel. The tub keeps 12 mm above the nominal arch at its stations.
+#[test]
+fn pedestal_and_crank_vertices_stay_above_the_wheel_well() {
+    let mut count = 0;
+    for part in cockpit_control_prims()
+        .into_iter()
+        .filter(|p| p.prim_path.contains("/Pedestal") || p.prim_path.contains("/RudderTab"))
+    {
+        let joint = part.control_joints.first();
+        let span = if joint.is_some() { 128 } else { 0 };
+        let frame = part.rest_to_aircraft.as_mat4();
+        for i in 0..=span {
+            let value = i as f32 / 64. - 1.;
+            for v in &part.vertices {
+                let mut p = Vec3::from(v.position);
+                if let Some(j) = joint {
+                    let o = Vec3::from(j.origin_m);
+                    let q = glam::Quat::from_axis_angle(
+                        Vec3::from(j.axis),
+                        (value - j.rest) * j.per_unit,
+                    );
+                    p = o + q * (p - o);
+                }
+                let v = frame.transform_point3(p);
+                let gap = v.z - crate::bays::nose_well_roof(v.x, v.y);
+                assert!(
+                    gap >= 0.012,
+                    "{} reaches {v}, clearance {gap} at {value}",
+                    part.prim_path
+                );
+            }
+        }
+        count += part.vertices.len();
+    }
+    assert!(count > 0);
+}
