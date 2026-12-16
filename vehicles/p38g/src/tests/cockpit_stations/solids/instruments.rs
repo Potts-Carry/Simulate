@@ -37,7 +37,9 @@ fn the_hood_has_a_lining_and_the_eyelets_have_a_return() {
 #[test]
 fn the_left_liner_has_two_faces_around_the_mounting_slots() {
     let parts = prims();
-    for name in ["Skin", "Fold", "Heads", "Return"] {
+    for name in [
+        "Skin", "Fold", "Heads", "Return", "Vent", "Catch", "Throat", "Arrow",
+    ] {
         check(&parts, &format!("/P38g/CockpitInterior/PortLiner/{name}"));
     }
 }

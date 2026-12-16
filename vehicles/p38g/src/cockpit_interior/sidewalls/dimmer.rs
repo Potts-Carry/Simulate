@@ -44,7 +44,7 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     let mut loom = MeshBuilder::new();
     enclosure(&mut body, &mut dark, &mut metal, q * Y, q * Z);
     dial(&mut knob, &mut metal);
-    cable(&mut metal, &mut loom);
+    cable(&mut metal, &mut loom, &mut dark);
     [
         ("LightingCases", FINISH, body),
         (
@@ -59,7 +59,7 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
         ),
         (
             "PortLamp/Lead",
-            mat([0.036, 0.032, 0.026], 0.12, 0.425),
+            mat([0.389, 0.361, 0.302], 0.72, 0.283),
             loom,
         ),
         ("SwitchCaps", mat([0.009, 0.008, 0.008], 0.03, 0.24), knob),
@@ -225,10 +225,10 @@ fn grip(knob: &mut MeshBuilder, a: Vec3) {
     }
 }
 
-const CLAMP: Vec3 = Vec3::new(-0.378, 0.149, 0.020);
-fn cable(metal: &mut MeshBuilder, loom: &mut MeshBuilder) {
+const CLAMP: Vec3 = Vec3::new(-0.377, 0.150, 0.0165);
+fn cable(metal: &mut MeshBuilder, loom: &mut MeshBuilder, dark: &mut MeshBuilder) {
     let down = orientation() * (-Z);
-    let start = FACE - X * 0.032 - orientation() * Y * 0.002 + down * RISE;
+    let start = FACE - X * 0.024 + orientation() * Y * 0.008 + down * RISE;
     metal.tube(start, start + down * 0.008, 0.012, 0.012, 6);
     metal.tube(
         start + down * 0.008,
@@ -237,34 +237,68 @@ fn cable(metal: &mut MeshBuilder, loom: &mut MeshBuilder) {
         0.0093,
         24,
     );
-    let lead = fair_curve(
+    let mut lead = fair_curve(
         &[
             start + down * 0.0135,
-            Vec3::new(-0.352, 0.173, 0.110),
-            Vec3::new(-0.367, 0.159, 0.083),
-            Vec3::new(-0.378, 0.15, 0.051),
-            Vec3::new(-0.378, 0.149, 0.034),
-            CLAMP + Z * 0.003,
+            Vec3::new(-0.345, 0.1815, 0.103),
+            Vec3::new(-0.353, 0.1715, 0.083),
+            Vec3::new(-0.365, 0.157, 0.055),
+            Vec3::new(-0.373, 0.152, 0.033),
+            CLAMP,
+            Vec3::new(-0.378, 0.145, 0.002),
+            Vec3::new(-0.3755, 0.142, -0.008),
+            Vec3::new(-0.375, 0.1375, -0.017),
         ],
         6,
     );
+    // The last elbow turns into the socket. Keep the bend radius
+    // larger than the jacket through its entire return.
+    let root = Vec3::new(-0.388, 0.1375, -0.017);
+    for step in 1..=16 {
+        let (sn, cs) = (std::f32::consts::FRAC_PI_2 * step as f32 / 16.).sin_cos();
+        lead.push(root + X * 0.013 * cs - (Z + Y * 0.5) * 0.013 * sn);
+    }
     loom.conduit(&lead, 0.008, 20);
-    metal.revolve(
-        CLAMP,
-        Z,
+    clamp(metal, dark);
+    let exit = Vec3::new(port_liner::FACE, 0.131, -0.030);
+    metal.tube(exit, exit + X * 0.0025, 0.0113, 0.0113, 20);
+    metal.tube(exit + X * 0.0025, exit + X * 0.0056, 0.01035, 0.0097, 6);
+}
+
+fn clamp(metal: &mut MeshBuilder, dark: &mut MeshBuilder) {
+    let axis = Vec3::new(0.14, 0.213, 0.967).normalize();
+    let base = CLAMP - axis * 0.008;
+    dark.revolve(
+        base,
+        axis,
         &[
             [0., 0.],
-            [0., 0.0114],
-            [0.0025, 0.0114],
-            [0.004, 0.0103],
-            [0.0065, 0.009],
-            [0.0065, 0.],
+            [0., 0.0108],
+            [0.0007, 0.01195],
+            [0.0037, 0.01195],
+            [0.0042, 0.01125],
+            [0.0118, 0.01125],
+            [0.0123, 0.01195],
+            [0.0153, 0.01195],
+            [0.016, 0.0108],
+            [0.016, 0.],
         ],
-        16,
+        32,
     );
-    let foot = Vec3::new(port_liner::FACE, CLAMP.y, CLAMP.z + 0.0018);
-    metal.casting(foot + X * 0.004, Y * 0.010, Z * 0.0018, X * 0.004, 0.0013);
-    if let Some(&[a, b]) = lead.get(17..).and_then(|q| q.first_chunk::<2>()) {
-        metal.tube(a, b, 0.0098, 0.0098, 20);
-    }
+    metal.revolve(
+        base,
+        axis,
+        &[
+            [0.004, 0.011],
+            [0.0042, 0.01186],
+            [0.0046, 0.0122],
+            [0.0114, 0.0122],
+            [0.0118, 0.01186],
+            [0.012, 0.011],
+            [0.004, 0.011],
+        ],
+        32,
+    );
+    let foot = Vec3::new(port_liner::FACE, CLAMP.y, CLAMP.z);
+    metal.casting(foot + X * 0.004, Y * 0.01, Z * 0.004, X * 0.004, 0.0025);
 }

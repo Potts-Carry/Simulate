@@ -4,7 +4,8 @@
 //! The wall offset, thickness and relief behind the quadrant are inferred.
 
 use crate::mesh::{
-    MeshBuilder, P38Material, P38MeshPrim, P38PartRole, fixed, mat, plate::slotted_plate,
+    MeshBuilder, P38Material, P38MeshPrim, P38PartRole, fixed, mat,
+    plate::{punched_plate, slotted_plate},
 };
 use glam::{Quat, Vec3};
 use std::f32::consts::FRAC_PI_2;
@@ -82,6 +83,10 @@ fn rivets(heads: &mut MeshBuilder) {
 }
 
 pub(super) fn prims() -> Vec<P38MeshPrim> {
+    let mut housing = MeshBuilder::new();
+    let mut well = MeshBuilder::new();
+    let mut edge = MeshBuilder::new();
+    inlet(&mut housing, &mut well, &mut edge);
     let plate = lining();
     let mut trim = MeshBuilder::new();
     let mut heads = MeshBuilder::new();
@@ -89,6 +94,10 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     rivets(&mut heads);
     [
         ("Skin", GREEN, plate),
+        ("Arrow", mat([0.73, 0.715, 0.65], 0.06, 0.48), arrow()),
+        ("Vent", GREEN, housing),
+        ("Throat", mat([0.011, 0.01, 0.009], 0.14, 0.58), well),
+        ("Catch", mat([0.47, 0.433, 0.35], 0.63, 0.349), edge),
         ("Fold", GREEN, trim),
         ("Heads", mat([0.356, 0.383, 0.248], 0.36, 0.37), heads),
     ]
@@ -138,5 +147,95 @@ pub(in crate::cockpit_interior) fn upper_fold(pipe: &[Vec3]) -> P38MeshPrim {
         P38PartRole::CabinInterior,
         GREEN,
         fold,
+    )
+}
+
+// T.O. 01-75FB-1 figs. 9 and 10 resolve the mouth beneath the
+// COLD AIR stencil. The stand-off and the partially covered shutter
+// are estimates. The rim needs a return inside the throat.
+const VENT: Vec3 = Vec3::new(FACE, 0.170, -0.070);
+fn inlet(paint: &mut MeshBuilder, shade: &mut MeshBuilder, trim: &mut MeshBuilder) {
+    let p = VENT;
+    shade.revolve(
+        p,
+        X,
+        &[
+            [0., 0.],
+            [0., 0.0395],
+            [0.002, 0.0395],
+            [0.003, 0.0385],
+            [0.003, 0.0348],
+            [0.004, 0.0348],
+            [0.004, 0.],
+        ],
+        64,
+    );
+    paint.revolve(
+        p,
+        X,
+        &[
+            [0.0029, 0.0385],
+            [0.004, 0.0385],
+            [0.005, 0.0374],
+            [0.0058, 0.035],
+            [0.0128, 0.03485],
+            [0.0146, 0.0357],
+            [0.016, 0.0356],
+            [0.0168, 0.0348],
+            [0.0168, 0.033],
+            [0.0157, 0.0324],
+            [0.005, 0.0324],
+            [0.004, 0.0331],
+            [0.0029, 0.0335],
+            [0.0029, 0.0385],
+        ],
+        64,
+    );
+    paint.revolve(
+        p,
+        X,
+        &[
+            [0.0039, 0.],
+            [0.0039, 0.0226],
+            [0.006, 0.0268],
+            [0.0098, 0.027],
+            [0.012, 0.0262],
+            [0.0158, 0.0228],
+            [0.019, 0.018],
+            [0.0218, 0.012],
+            [0.0223, 0.007],
+            [0.0227, 0.],
+        ],
+        56,
+    );
+    let radial = (Z + Y * 0.21).normalize();
+    let across = X.cross(radial);
+    let catch = p + radial * 0.0361 + X * 0.0158;
+    trim.casting(catch, across * 0.0125, X * 0.0057, radial * 0.0013, 0.003);
+    for sign in [-1., 1.] {
+        trim.screw(
+            catch + across * 0.008 * sign + radial * 0.0013,
+            radial,
+            0.00175,
+            1.9 * sign,
+        );
+    }
+}
+
+// The arrow is visible independently in fig. 6 and the starboard
+// exposure. Place the tail alongside the first line of the stencil.
+fn arrow() -> MeshBuilder {
+    let points = [
+        [-0.0031, 0.009],
+        [0.0031, 0.009],
+        [0.0031, -0.002],
+        [0.0061, -0.002],
+        [0., -0.009],
+        [-0.0061, -0.002],
+        [-0.0031, -0.002],
+    ];
+    punched_plate(&points, 0.00010, &[]).placed(
+        Vec3::new(FACE + 0.00010, 0.1792, 0.010),
+        Quat::from_rotation_z(FRAC_PI_2),
     )
 }

@@ -145,8 +145,8 @@ pub fn p38g_placards() -> Vec<P38Placard> {
         on_wall(
             "PortColdAir",
             "COLD\nAIR",
-            Vec3::new(port_liner::FACE + 0.00018, 0.198, 0.010),
-            [0.024, 0.018],
+            Vec3::new(port_liner::FACE + 0.00018, 0.2052, 0.011),
+            [0.0195, 0.017],
         ),
         P38Placard {
             name: "SurfaceControlLock",

@@ -128,3 +128,39 @@ fn both_tank_rims_and_the_raised_heads_follow_the_port_shelf() {
         figure_nine(cap, head, 1.9);
     }
 }
+
+#[test]
+fn the_lamp_conduit_follows_both_edges_past_the_clamp() {
+    use super::sections::{across, edges};
+    let (_, size, cam) = wing_cameras()
+        .into_iter()
+        .find(|(n, _, _)| *n == "right")
+        .unwrap();
+    let parts = p38g_mesh_prims();
+    let part = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/PortLamp/Lead"))
+        .unwrap();
+    let lines = edges(part, |p| project(&cam, size, p));
+    let marks = [
+        [54.5, 578.],
+        [52.8, 582.],
+        [49.1, 588.],
+        [46., 593.],
+        [42., 600.],
+        [40., 605.],
+        [37.8, 610.],
+        [35.7, 617.],
+        [34.8, 623.],
+        [34.4, 633.],
+        [34., 640.],
+        [33.6, 645.],
+    ];
+    for [x, y] in marks {
+        let (mid, w) = across(&lines, DVec2::new(x, y), DVec2::Y);
+        assert!(
+            mid.abs() < 1. && (9.6..15.0).contains(&w),
+            "lead at {y}: centre delta {mid}, span {w}"
+        );
+    }
+}

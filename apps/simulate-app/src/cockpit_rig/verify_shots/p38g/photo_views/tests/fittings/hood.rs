@@ -1,7 +1,8 @@
 //! Cut across the projected cord at marks on each negative. Measuring
 //! both silhouettes keeps a wide strip from covering a misplaced centre.
 
-use super::{DVec2, DVec3, p38g_mesh_prims, project, wing_cameras};
+use super::sections::{across, edges};
+use super::{DVec2, p38g_mesh_prims, project, wing_cameras};
 
 const LEFT_ARCH: &[[f64; 2]] = &[
     [30.5, 291.],
@@ -73,24 +74,6 @@ const PORT: &[[f64; 2]] = &[
     [281.5, 271.5],
 ];
 
-fn across(lines: &[[DVec2; 2]], mark: DVec2, tangent: DVec2) -> (f64, f64) {
-    let mut lo = f64::INFINITY;
-    let mut hi = f64::NEG_INFINITY;
-    for &[a, b] in lines {
-        let u = tangent.dot(a - mark);
-        let v = tangent.dot(b - mark);
-        if (u < 0.) == (v < 0.) {
-            continue;
-        }
-        let offset = tangent.perp_dot(a.lerp(b, u / (u - v)) - mark);
-        if offset.abs() < 10. {
-            lo = lo.min(offset);
-            hi = hi.max(offset);
-        }
-    }
-    ((lo + hi) * 0.5, hi - lo)
-}
-
 #[test]
 fn both_shoulders_and_both_lower_edges_follow_the_white_binding() {
     let parts = p38g_mesh_prims();
@@ -99,26 +82,7 @@ fn both_shoulders_and_both_lower_edges_follow_the_white_binding() {
         for (label, marks) in [("Hem", rim), ("Binding", hem)] {
             let path = format!("/InstrumentHood/{label}");
             let part = parts.iter().find(|p| p.prim_path.ends_with(&path)).unwrap();
-            let vertices: Vec<_> = part
-                .vertices
-                .iter()
-                .map(|v| {
-                    let world = part
-                        .rest_to_aircraft
-                        .transform_point3(DVec3::from(v.position.map(f64::from)));
-                    project(&camera, size, world)
-                })
-                .collect();
-            let lines: Vec<_> = part
-                .indices
-                .as_chunks::<3>()
-                .0
-                .iter()
-                .flat_map(|tri| {
-                    let [a, b, c] = tri.map(|ix| vertices[ix as usize]);
-                    [[a, b], [b, c], [c, a]]
-                })
-                .collect();
+            let lines = edges(part, |p| project(&camera, size, p));
             let mut sum = 0.;
             for triple in marks.windows(3) {
                 let [a, mid, b] = [triple[0], triple[1], triple[2]].map(DVec2::from);
