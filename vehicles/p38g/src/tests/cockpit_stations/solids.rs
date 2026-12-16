@@ -395,3 +395,15 @@ fn dial_shields_and_split_heads_are_closed() {
         );
     }
 }
+
+#[test]
+fn both_cranks_have_closed_castings_and_returns() {
+    let parts = prims();
+    for side in ["Left", "Right"] {
+        for key in [
+            "Liner", "Returns", "Cover", "Gasket", "Heads", "Bearing", "Pawl", "Arm", "Pin", "Grip",
+        ] {
+            check(&parts, &format!("/P38g/CockpitInterior/Window{side}/{key}"));
+        }
+    }
+}

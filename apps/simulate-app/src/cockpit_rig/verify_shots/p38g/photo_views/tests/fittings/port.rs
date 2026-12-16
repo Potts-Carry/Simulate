@@ -164,3 +164,21 @@ fn the_lamp_conduit_follows_both_edges_past_the_clamp() {
         );
     }
 }
+
+#[test]
+fn the_port_crank_reaches_the_end_of_the_handle_in_figure_nine() {
+    let parts = p38g_mesh_prims();
+    let web = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/WindowLeft/Arm"))
+        .unwrap();
+    let axis = f64::from(web.control_joints[0].origin_m[0]);
+    let hub = midpoint(&parts, "/WindowLeft/Arm", |p| p.x < -0.390);
+    let pin = midpoint(&parts, "/WindowLeft/Grip", |p| p.x < -0.3545);
+    let end = midpoint(&parts, "/WindowLeft/Grip", |p| p.x > -0.3301);
+    // The base of the spindle disappears behind the round cover.
+    // Measure the shaft centre at the arm, where it is visible.
+    figure_nine(DVec3::new(axis, hub.y, hub.z), [199.8, 39.25], 0.7);
+    figure_nine(DVec3::new(axis, pin.y, pin.z), [153., 42.5], 1.3);
+    figure_nine(end, [152.5, 71.], 0.8);
+}

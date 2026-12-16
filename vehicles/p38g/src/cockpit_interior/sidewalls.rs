@@ -74,11 +74,21 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     .collect()
 }
 
+pub(crate) fn station_frame(side: f32, fs: f32) -> [Vec3; 25] {
+    let contract = crate::cockpit_reservation::p38g_cockpit_contract();
+    let y = fs_to_y(fs);
+    let top = crate::gondola::canopy_sill_z(y) - if fs < 110. { 0.08 } else { 0.023 };
+    let bottom = super::floor_z_at(&contract, y) + 0.006;
+    std::array::from_fn(|i| {
+        let z = bottom + (top - bottom) * i as f32 / 24.;
+        wall(side, y, z, 0.004)
+    })
+}
+
 // Flanges on the station frames stay below the local window cut. The
 // translucent area above this line is part of the sliding light.
 fn frames(parts: &mut Liners, side: f32) {
     let inward = -side * Vec3::X;
-    let contract = crate::cockpit_reservation::p38g_cockpit_contract();
     for fs in [
         105.,
         115.,
@@ -87,26 +97,21 @@ fn frames(parts: &mut Liners, side: f32) {
         145.5625,
         154.3,
     ] {
-        let y = fs_to_y(fs);
-        let top = crate::gondola::canopy_sill_z(y) - if fs < 110. { 0.08 } else { 0.023 };
-        let bottom = super::floor_z_at(&contract, y) + 0.006;
-        let centre = |i| {
-            let z = bottom + (top - bottom) * i as f32 / 24.;
-            wall(side, y, z, 0.004)
-        };
+        let frame = station_frame(side, fs);
         for (width, depth, offset) in [(0.018, 0.003, 0.), (0.009, 0.004, 0.006)] {
             let u = Vec3::Y * width;
             let v = inward * depth;
-            let rings: Vec<_> = (0..=24)
-                .map(|i| {
-                    let p = centre(i) + inward * offset;
+            let rings: Vec<_> = frame
+                .iter()
+                .map(|&centre| {
+                    let p = centre + inward * offset;
                     vec![p - u - v, p + u - v, p + u + v, p - u + v]
                 })
                 .collect();
             parts.skin.loft(&rings, true, crate::mesh::Inside::Axis);
         }
-        for i in (1..24).step_by(2) {
-            let base = centre(i) + inward * 0.009;
+        for &centre in frame.iter().skip(1).step_by(2) {
+            let base = centre + inward * 0.009;
             parts
                 .metal
                 .tube(base, base + inward * 0.002, 0.0037, 0.0024, 10);

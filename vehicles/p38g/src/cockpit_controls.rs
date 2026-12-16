@@ -23,6 +23,7 @@ pub(crate) mod floor;
 pub(crate) mod left_console;
 mod map_light;
 pub(crate) mod right_side;
+mod windows;
 
 pub use column::p38g_uv_flood_lamp_m;
 
@@ -131,6 +132,7 @@ pub(crate) fn cockpit_control_prims() -> Vec<P38MeshPrim> {
     prims.extend(left_console::prims());
     prims.extend(right_side::prims());
     prims.extend(floor::prims());
+    prims.extend(windows::prims());
     prims
 }
 

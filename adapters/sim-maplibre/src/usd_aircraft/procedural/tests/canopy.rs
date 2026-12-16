@@ -188,3 +188,43 @@ fn the_hatch_stay_pivots_clear_and_returns_to_its_clip() {
         }
     }
 }
+
+#[test]
+fn each_window_crank_follows_only_its_own_glass() {
+    let asset = UsdAircraftAsset::p38g_shared().unwrap();
+    for side in ["Left", "Right"] {
+        let part = |name| {
+            let path = format!("/P38g/CockpitInterior/Window{side}/{name}");
+            asset
+                .parts()
+                .iter()
+                .position(|p| p.prim_path == path)
+                .unwrap()
+        };
+        let grip = part("Grip");
+        let bearing = part("Bearing");
+        let vertex = DVec3::from(asset.parts()[grip].vertices[0].position.map(f64::from));
+        let mut state = AirframeArticulation::default();
+        let mut positions = Vec::new();
+        for openings in [[0., 0.], [1. / 6., 0.], [1. / 6., 1. / 6.], [0., 1. / 6.]] {
+            state.cockpit.canopy.side_windows = openings;
+            let draws = asset.evaluate_draws(&state, SlotCameraRole::CockpitInterior);
+            let pose = |i| {
+                draws
+                    .iter()
+                    .find(|d| d.part_index == i)
+                    .unwrap()
+                    .part_to_aircraft
+            };
+            assert!(pose(bearing).abs_diff_eq(asset.parts()[bearing].rest_to_aircraft, 1e-9));
+            assert!(pose(grip).abs_diff_eq(pose(part("Arm")), 1e-9));
+            positions.push(pose(grip).transform_point3(vertex));
+        }
+        let [a, b, c, d]: [DVec3; 4] = positions.try_into().unwrap();
+        let (other, moved) = if side == "Left" { (d, b) } else { (b, d) };
+        assert!(other.abs_diff_eq(a, 1e-9));
+        assert!(moved.abs_diff_eq(c, 1e-9));
+        assert!((a.x - moved.x).abs() < 1e-8);
+        assert!((0.092..0.125).contains(&a.distance(moved)));
+    }
+}

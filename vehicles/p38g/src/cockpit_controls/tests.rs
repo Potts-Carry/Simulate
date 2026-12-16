@@ -29,6 +29,8 @@ fn every_commanded_control_moves() {
         "trim_aileron",
         "trim_elevator",
         "trim_rudder",
+        "window_left",
+        "window_right",
         "yaw",
     ];
     assert_eq!(channels, expected.into_iter().collect());
