@@ -8,12 +8,15 @@
 mod arches;
 mod brow;
 mod latches;
+mod perimeter;
 mod quarters;
 mod rebates;
+pub(crate) mod retainers;
 mod sashes;
 mod windscreen;
 
 pub(crate) use latches::HEAT;
+pub(crate) use perimeter::under_bead;
 
 use std::f32::consts::FRAC_PI_2;
 
@@ -21,9 +24,7 @@ use glam::{DMat4, DVec3, Vec3};
 
 use crate::canopy::HATCH_RAIL_A;
 use crate::canopy::{HATCH_REBATES, hatch_hinge, span};
-use crate::drawing::{
-    HATCH_AFT_FRAME_FS_IN, WINDSCREEN_BASE_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN, fs_to_y,
-};
+use crate::drawing::{HATCH_AFT_FRAME_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN, fs_to_y};
 use crate::gondola::{REAR_RIM_END_FS_IN, canopy_point, canopy_sill_z};
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fixed, part};
 use crate::stations::CANOPY_FRAME_INTERIOR;
@@ -119,18 +120,11 @@ fn rail(mesh: &mut MeshBuilder, a: f32, (y_from, y_to): (f32, f32), origin: Vec3
 pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
     let windscreen_top = fs_to_y(WINDSCREEN_TOP_FRAME_FS_IN);
     let hatch_aft = fs_to_y(HATCH_AFT_FRAME_FS_IN);
-    let front = fs_to_y(WINDSCREEN_BASE_FS_IN + END_MARGIN_IN);
     let tail = fs_to_y(REAR_RIM_END_FS_IN - END_MARGIN_IN);
-    // Fixed structure: the two bows, the sills and the
-    // rear glazing's spine.
+    // The spine stiffens the fixed glazing between the rear arcs.
     let mut frames = MeshBuilder::new();
     for y in [windscreen_top, hatch_aft] {
         bow(&mut frames, y, Vec3::ZERO, false);
-    }
-    for side in [-1.0_f32, 1.0] {
-        for ends in [(front, windscreen_top), (hatch_aft, tail)] {
-            rail(&mut frames, side * FRAC_PI_2, ends, Vec3::ZERO);
-        }
     }
     rail(&mut frames, 0.0, (hatch_aft, tail), Vec3::ZERO);
     // The hatch's own frame, which rises with it: its side rails and an end member
@@ -178,6 +172,7 @@ pub(crate) fn canopy_frame_prims() -> Vec<P38MeshPrim> {
 
     prims.extend(windscreen::prims());
     prims.extend(quarters::prims());
+    prims.extend(perimeter::prims());
     prims
 }
 

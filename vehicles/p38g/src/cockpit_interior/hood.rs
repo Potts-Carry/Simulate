@@ -82,7 +82,7 @@ fn between(a: Vec3, b: Vec3, t: f32) -> Vec3 {
     let fade = (t * 13.).min(1.).min((1. - t) * 4.);
     q.x += q.x.signum() * 0.030 * low * fade;
     q.x = q.x.clamp(-x, x);
-    super::demister::relief(q)
+    crate::canopy_frames::under_bead(super::demister::relief(q))
 }
 
 fn sheet(mesh: &mut MeshBuilder, lip: &[Vec3], board: &[Vec3]) {

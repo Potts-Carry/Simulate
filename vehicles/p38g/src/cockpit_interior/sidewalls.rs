@@ -11,7 +11,6 @@ use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, fixed, mat};
 use crate::stations::{COCKPIT_GREEN, PANEL_BLACK};
 
 pub(crate) mod banks;
-mod consoles;
 pub(crate) mod radio;
 
 struct Liners {
@@ -42,7 +41,6 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
 
     let equipment = banks::populate(&mut parts);
     footwell(&mut parts);
-    consoles::populate(&mut parts);
     [
         ("WallFrames", COCKPIT_GREEN, parts.skin),
         ("ElectricalEnclosures", PANEL_BLACK, parts.enamel),
@@ -172,6 +170,7 @@ fn bow_foot(parts: &mut Liners, side: f32) {
 }
 
 fn cables(parts: &mut Liners, side: f32) {
+    // Keep both lines on the lining beneath the glass and its channel.
     for dz in [0.0, 0.013] {
         let path = [
             (0.794, 0.304),
@@ -184,7 +183,20 @@ fn cables(parts: &mut Liners, side: f32) {
             (0.326, 0.281),
             (0.238, 0.245),
         ];
-        let anchors = path.map(|(y, z)| wall(side, y, z + dz, 0.023));
+        let anchors = path.map(|(y, z): (f32, f32)| {
+            let height = z.min(crate::gondola::canopy_sill_z(y) - 0.056);
+            let relief = if side > 0. {
+                ((0.102 - (y - 0.61).abs()) / 0.085).clamp(0., 1.)
+            } else {
+                0.
+            };
+            wall(
+                side,
+                y,
+                height + dz - 0.043 * relief,
+                0.021 - 0.013 * relief,
+            )
+        });
         parts
             .loom
             .conduit(&crate::mesh::fair_curve(&anchors, 4), 0.005, 10);

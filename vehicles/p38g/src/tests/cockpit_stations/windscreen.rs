@@ -28,6 +28,7 @@ impl Surface {
         )
     }
 
+    #[track_caller]
     fn span(&self, origin: Vec3, normal: Vec3) -> (f32, f32) {
         let mut near = f32::INFINITY;
         let mut far = f32::NEG_INFINITY;
@@ -43,6 +44,10 @@ impl Surface {
             let y = normal.dot(u.cross(d)) / determinant;
             if x >= -1e-5 && y >= -1e-5 && x + y <= 1.00001 {
                 let t = -d.dot(u.cross(v)) / determinant;
+                // A line through the rim can also hit the opposite side.
+                if t.abs() > 0.018 {
+                    continue;
+                }
                 near = near.min(t);
                 far = far.max(t);
             }
@@ -78,6 +83,70 @@ fn quarter_lights_meet_the_straight_posts_between_the_retainers() {
                     g.abs() < 0.0032 && a < g && b > g && d < g && c > g,
                     "{at} {a} {d} {g} {c} {b}"
                 );
+            }
+        }
+    }
+}
+
+#[test]
+fn both_legs_of_the_fixed_lights_land_in_the_bedding_under_the_caps() {
+    let built = prims();
+    let seal = Surface::from(&built, "Retainers/Bedding");
+    let cap = Surface::from(&built, "Retainers");
+    for name in ["Windscreen", "Rear"] {
+        let panel = format!("Glazing/{name}");
+        let shell = Surface::from(&built, &panel);
+        let part = built
+            .iter()
+            .find(|part| part.prim_path.ends_with(&panel))
+            .unwrap();
+        let rings = part
+            .vertices
+            .as_chunks::<{ crate::canopy::FULL_BOW_STEPS + 1 }>()
+            .0
+            .iter();
+        let point = |v: &crate::mesh::P38MeshVertex| {
+            part.rest_to_aircraft
+                .transform_point3(Vec3::from(v.position).as_dvec3())
+                .as_vec3()
+        };
+        for side in [-1., 1.] {
+            let mut row: Vec<_> = rings
+                .clone()
+                .map(|ring| {
+                    let mut iter = ring.iter().map(point);
+                    if side < 0. {
+                        (iter.next().unwrap(), iter.nth(1).unwrap())
+                    } else {
+                        (iter.next_back().unwrap(), iter.nth_back(1).unwrap())
+                    }
+                })
+                .collect();
+            if name == "Rear" {
+                row.reverse();
+            }
+            let sign = if name == "Rear" { -side } else { side };
+            for pair in row.windows(2).skip(1) {
+                let &[(a, b), (c, d)] = pair else {
+                    continue;
+                };
+                let path = (c - a).normalize();
+                let normal = (b - a + d - c).cross(path).normalize() * sign;
+                let into = path.cross(normal) * sign;
+                for t in [0.25, 0.75] {
+                    // Start just inside the pane. A ray exactly on its cut
+                    // can fall on either side of the triangle boundary.
+                    for step in [0.0015, 0.006, 0.010] {
+                        let p = a.lerp(c, t) + into * step;
+                        let (_, surface) = shell.span(p, normal);
+                        let (inside, lip) = seal.span(p, normal);
+                        let (base, top) = cap.span(p, normal);
+                        assert!(
+                            inside <= surface && surface < base && base <= lip && lip < top,
+                            "{panel} {p} bedding {inside}..{lip}, cap {base}..{top}, glass {surface}"
+                        );
+                    }
+                }
             }
         }
     }
