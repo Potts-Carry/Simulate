@@ -40,7 +40,6 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     }
 
     let equipment = banks::populate(&mut parts);
-    footwell(&mut parts);
     [
         ("WallFrames", COCKPIT_GREEN, parts.skin),
         ("ElectricalEnclosures", PANEL_BLACK, parts.enamel),
@@ -213,34 +212,4 @@ fn cables(parts: &mut Liners, side: f32) {
         0.009,
         12,
     );
-}
-
-/// Low covers, tread strips and screw heads on the narrow footways either
-/// side of the selector box. They sit directly on the forward floor.
-fn footwell(parts: &mut Liners) {
-    let contract = crate::cockpit_reservation::p38g_cockpit_contract();
-    let floor = contract.floor_z_m[0];
-    for (x, half) in [(-0.256, 0.022), (0.107, 0.071)] {
-        let centre = Vec3::new(x, 0.596, floor + 0.002);
-        parts
-            .enamel
-            .slab(centre, Vec3::X * half, Vec3::Y * 0.272, Vec3::Z * 0.002);
-        for side in [-1.0, 1.0] {
-            let edge = centre + Vec3::X * (half - 0.008) * side + Vec3::Z * 0.002;
-            for dy in [-0.26, -0.12, 0.12, 0.26] {
-                parts
-                    .metal
-                    .ellipsoid(edge + Vec3::Y * dy, Vec3::new(0.004, 0.004, 0.002), 8, 4);
-            }
-        }
-        for i in 0..11 {
-            let at = centre + Vec3::new(0.0, 0.054 + i as f32 * 0.018, 0.003);
-            parts.fittings.slab(
-                at,
-                Vec3::X * (half - 0.014),
-                Vec3::Y * 0.004,
-                Vec3::Z * 0.0015,
-            );
-        }
-    }
 }

@@ -148,7 +148,15 @@ impl MeshBuilder {
                     .collect(),
             );
         }
-        self.loft(&rings, true, Inside::Axis);
+        self.loft(&rings, false, Inside::Axis);
+        // At the ends of a horseshoe the chord points across the caps.
+        // Only the two local tangents give the outward directions.
+        if let ([start, next, ..], [.., prev, end], Some(first), Some(last)) =
+            (points, points, rings.first(), rings.last())
+        {
+            self.polygon(first, *start - *next);
+            self.polygon(last, *end - *prev);
+        }
     }
 }
 impl MeshBuilder {

@@ -113,6 +113,67 @@ fn seat_feet_clear_the_arched_roof_of_the_nose_well() {
     assert_eq!(feet, [[true; 2]; 2]);
 }
 
+#[test]
+fn pressed_pedals_and_hollow_slides_are_closed() {
+    let assembly = prims();
+    for suffix in ["", "/Channels", "/Rivets"] {
+        check(
+            &assembly,
+            &format!("/P38g/CockpitInterior/Footways{suffix}"),
+        );
+    }
+    for side in ["Left", "Right"] {
+        for suffix in ["", "/Carriage", "/Hinges", "/Edges", "/Rails"] {
+            check(
+                &assembly,
+                &format!("/P38g/CockpitInterior/RudderPedal{side}{suffix}"),
+            );
+        }
+    }
+}
+
+/// Translation along Y makes the minimum Z independent of stroke.
+#[test]
+fn moving_shoes_stay_above_the_rivets_for_the_entire_rudder_stroke() {
+    let assembly = prims();
+    let height = |p: &P38MeshPrim| {
+        p.vertices
+            .iter()
+            .map(|v| {
+                p.rest_to_aircraft
+                    .transform_point3(DVec3::from(v.position.map(f64::from)))
+                    .z
+            })
+            .collect::<Vec<_>>()
+    };
+    let deck = assembly
+        .iter()
+        .filter(|p| p.prim_path.contains("/Footways"))
+        .flat_map(height)
+        .reduce(f64::max)
+        .unwrap();
+    let mut seen = [false; 2];
+    for p in assembly
+        .iter()
+        .filter(|p| p.prim_path.contains("/RudderPedal"))
+    {
+        if p.prim_path.ends_with("/Rails") {
+            continue;
+        }
+        assert_eq!(p.control_joints.len(), 1);
+        let joint = p.control_joints.first().unwrap();
+        assert!(joint.channel == "yaw" && joint.slides);
+        let axis = p
+            .rest_to_aircraft
+            .transform_vector3(DVec3::from(joint.axis.map(f64::from)));
+        assert!(axis.z.abs() < 1e-8);
+        seen[usize::from(joint.per_unit > 0.)] = true;
+        let gap = height(p).into_iter().reduce(f64::min).unwrap() - deck;
+        assert!(gap > 0.0015, "{} gap {gap}", p.prim_path);
+    }
+    assert_eq!(seen, [true, true]);
+}
+
 /// A centroid can sit outside a folded profile. Check the complete solid,
 /// welding the repeated vertices on the two sides of each sharp fold.
 #[test]

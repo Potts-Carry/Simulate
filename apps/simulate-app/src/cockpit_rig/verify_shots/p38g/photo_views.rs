@@ -158,7 +158,8 @@ fn wing_controls(state: &mut sim_core::AirframeArticulation, right: bool) {
     state.cockpit.map_light_aim_norm = 0.;
     state.cockpit.hatch_latch_norm = [0.; 2];
     state.cockpit.roll_norm = if right { -0.006 } else { 0.006 };
-    state.cockpit.yaw_norm = 0.;
+    // Both heel bars agree with an opposed offset of 12.6 mm.
+    state.cockpit.yaw_norm = 0.168;
     state.cockpit.trim_norm = [0.; 3];
     // The knob and lower shaft triangulate to almost the same
     // station in both exposures. The detent is inferred.
@@ -178,9 +179,9 @@ fn wing_controls(state: &mut sim_core::AirframeArticulation, right: bool) {
 fn front_controls(state: &mut sim_core::AirframeArticulation) {
     state.cockpit.pitch_norm = 1.0;
     state.cockpit.roll_norm = -0.991;
-    // The left pedal is 67 mm nearer in Z-4986. The photographs do
+    // The left pedal is 30 mm nearer in Z-4986. The photographs do
     // not distinguish pedal adjustment from a rudder input.
-    state.cockpit.yaw_norm = 0.89;
+    state.cockpit.yaw_norm = 0.567;
     state.cockpit.map_light_aim_norm = 1.;
     // The two handles project differently in Z-4986. Fig. 23 of
     // T.O. 01-75F-1 also shows the handles at unequal angles.

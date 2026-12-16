@@ -116,3 +116,87 @@ fn seat_back_and_folded_web_leave_the_ring_arcs_and_cover_exposed() {
         );
     }
 }
+
+// The guide can be seen through a perforation. Measure the opening
+// in the pressing itself, including the small turned lip.
+fn aperture(
+    pedal: &Assembly,
+    c: &AirframeCamera,
+    size: [u32; 2],
+    expected: [f64; 2],
+    tolerance: f64,
+) {
+    let p = DVec2::from(expected);
+    let radius = |dir: DVec2| {
+        let blocked = |t: f64| {
+            matches!(
+                pedal.first(c, size, (p + dir * t).to_array()),
+                Some("" | "/Edges")
+            )
+        };
+        assert!(!blocked(0.), "closed bore at {p}");
+        assert!(blocked(9.), "missing rim at {p} along {dir}");
+        let (mut lo, mut hi) = (0., 9.);
+        for _ in 0..8 {
+            let mid = (lo + hi) * 0.5;
+            if blocked(mid) {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        hi
+    };
+    let mut offset = DVec2::ZERO;
+    for dir in [DVec2::X, DVec2::Y] {
+        let (a, b) = (radius(dir), radius(-dir));
+        assert!((9.3..15.8).contains(&(a + b)), "diameter {} at {p}", a + b);
+        offset += dir * ((a - b) * 0.5);
+    }
+    assert!(
+        offset.length() <= tolerance,
+        "bore at {p} displaced by {offset}"
+    );
+}
+
+#[test]
+fn heel_bars_and_perforations_follow_the_two_photographed_strokes() {
+    let [(_, ls, l), (_, rs, r)] = super::wing_cameras();
+    let mut state = AirframeArticulation::default();
+    super::super::wing_controls(&mut state, false);
+    let starboard = Assembly::collect(&state, "RudderPedalRight");
+    for q in [[208., 476.5], [242., 465.2]] {
+        assert_eq!(starboard.first(&l, ls, q), Some("/Hinges"), "{q:?}");
+    }
+    super::super::wing_controls(&mut state, true);
+    let port = Assembly::collect(&state, "RudderPedalLeft");
+    for q in [[325., 538.], [350., 547.5]] {
+        assert_eq!(port.first(&r, rs, q), Some("/Hinges"), "{q:?}");
+    }
+    for q in [
+        [349.35, 510.25],
+        [365.94, 515.84],
+        [383., 521.7],
+        [352.15, 491.69],
+        [368.6, 497.65],
+        [386.85, 502.6],
+    ] {
+        aperture(&port, &r, rs, q, 1.8);
+    }
+    super::super::front_controls(&mut state);
+    let port = Assembly::collect(&state, "RudderPedalLeft");
+    let front = &super::super::Z4986_CAMERA;
+    for q in [[275., 525.3], [306., 524.8]] {
+        assert_eq!(port.first(front, [788, 619], q), Some("/Hinges"), "{q:?}");
+    }
+    for q in [
+        [288.06, 488.36],
+        [309.74, 487.7],
+        [329.95, 486.71],
+        [287.6, 466.8],
+        [308., 466.],
+        [328., 465.2],
+    ] {
+        aperture(&port, front, [788, 619], q, 2.3);
+    }
+}
