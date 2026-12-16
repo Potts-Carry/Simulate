@@ -1,3 +1,4 @@
+mod air_data;
 mod coolant;
 
 use std::f32::consts::TAU;
@@ -78,8 +79,8 @@ fn the_fighter_airspeed_needle_sits_on_the_packs_scale_point() {
         "{values:?}"
     );
     let pose = asi.pose(&values);
-    // The pack engraves 200 mph at 206 degrees from twelve o'clock.
-    assert!((wrapped_deg(pose.pointers[0].angle_rad) - 206.0).abs() < 0.1);
+    // The pack engraves 200 mph at 207.8 degrees from twelve o'clock.
+    assert!((wrapped_deg(pose.pointers[0].angle_rad) - 207.8).abs() < 0.1);
     assert!(pose.pointers[0].live && !pose.flag);
 }
 

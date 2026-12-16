@@ -150,6 +150,7 @@ pub struct DialSource {
     pub(super) inclinometer: Option<Inclinometer>,
     /// Interval in tape units and size in face radii of the taller numerals.
     pub(super) tape_emphasis: Option<[f32; 2]>,
+    pub(super) indices: Option<super::printing::Indices>,
     pub(super) pressure_scale: Option<super::altimeter::PressureScale>,
     /// Relief between the face and the cover glass, in pointer order.
     pub(super) blades: Vec<super::printing::Blade>,
@@ -259,7 +260,7 @@ impl DialSource {
         let arc_legends = self.altimeter_units(mode);
         f(&AnalogDialSpec {
             arc_legends: &arc_legends,
-            marks: &self.altimeter_indices(mode),
+            marks: &self.dial_indices(mode),
             rings: &rings,
             legends: &legends,
             pointers: &pointers,

@@ -17,6 +17,18 @@ pub(super) fn details(frame: DMat4, openings: &[Opening]) -> [P38MeshPrim; 3] {
     for o in openings {
         let centre = o.at(BEZEL_PROUD_M - FACE_RECESS_M);
         let angle = match o.slot.as_str() {
+            "flight_airspeed" | "flight_rate_of_climb" => {
+                // The paired screw slots sit across the horizontal
+                // diameter on the 586K-028 and the 1636-6A-A1.
+                let (x, left, right) = if o.slot == "flight_airspeed" {
+                    (0.00938, 1.24, 0.31)
+                } else {
+                    (0.01485, 0.63, -0.05)
+                };
+                flush_head(&mut shields, centre - Vec3::X * x, left);
+                flush_head(&mut shields, centre + Vec3::X * x, right);
+                continue;
+            }
             "engine_rpm_left" => 0.146,
             "engine_rpm_right" => -0.33,
             "engine_mp_left" | "engine_mp_right" => {
@@ -254,4 +266,34 @@ fn carburetor(white: &mut MeshBuilder, black: &mut MeshBuilder, c: Vec3, r: f32)
         ],
         18,
     );
+}
+
+// The heads are nearly flush. A full-height panel screw would cross
+// the balances and the lowest hand in a compound dial.
+pub(super) fn flush_head(mesh: &mut MeshBuilder, centre: Vec3, angle: f32) {
+    let (s, c) = angle.sin_cos();
+    let u = Vec3::new(c, 0., s);
+    let v = OUT.cross(u);
+    mesh.revolve(
+        centre,
+        OUT,
+        &[[0., 0.], [0., 0.00146], [0.00017, 0.00151], [0.00017, 0.]],
+        12,
+    );
+    for sign in [-1., 1.] {
+        let row = |z: f32, radius: f32| {
+            (0..=6)
+                .map(|i| {
+                    let step = (0.000168 / radius).asin();
+                    let (s, c) = (step + (PI - 2. * step) * i as f32 / 6.).sin_cos();
+                    centre + OUT * z + (u * c + v * s * sign) * radius
+                })
+                .collect()
+        };
+        mesh.loft(
+            &[row(0.00017, 0.00149), row(0.000366, 0.00121)],
+            true,
+            Inside::Axis,
+        );
+    }
 }

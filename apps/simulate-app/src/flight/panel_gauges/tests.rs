@@ -85,10 +85,10 @@ fn every_p38_gauge_reads_its_own_source_on_its_dial_scale() {
     assert_eq!(gauges.gauges.len(), 22);
     gauges.settle(&cruise());
     let n = gauges.needles();
-    // 200 mph is engraved at 206 deg; the pack's bench error reads 2 mph high
-    // where the scale spaces 0.37 deg per mph.
+    // At 200 mph the bench bias places the hand 2 mph into the
+    // 17.3-degree interval from the 207.8-degree mark to 250 mph.
     let asi = angle_deg(n, AIRSPEED) + 360.0 * f64::from(angle_deg(n, AIRSPEED) < 0.0);
-    assert!((asi - 206.7).abs() < 0.3, "ASI {asi}");
+    assert!((asi - 208.49).abs() < 0.3, "ASI {asi}");
     assert!(angle_deg(n, ALTIMETER).abs() < 1.0, "sea-level altimeter");
     assert!(
         (angle_deg(n, RATE_OF_CLIMB) + 90.0).abs() < 1.0,

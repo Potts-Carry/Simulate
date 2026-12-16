@@ -140,6 +140,7 @@ impl DialSource {
             inclinometer: None,
             tape_emphasis: None,
             blades: Vec::new(),
+            indices: None,
             pressure_scale: None,
             builtin: None,
         };
@@ -192,6 +193,7 @@ impl DialSource {
             inclinometer: None,
             tape_emphasis: None,
             blades: Vec::new(),
+            indices: None,
             pressure_scale: None,
             builtin: Some(template),
         }

@@ -2,7 +2,7 @@
 //! The 43-2285 board constrains the projecting end of the knob. Its
 //! depth and the details behind the split rim are estimates.
 
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
 
 use glam::{DMat4, Vec3};
 
@@ -17,7 +17,7 @@ pub(super) fn fittings(frame: DMat4, o: &Opening) -> [P38MeshPrim; 2] {
     let c = o.at(BEZEL_PROUD_M - FACE_RECESS_M);
     recess(&mut black, c);
     for (x, angle) in [(-0.00955, 1.405), (0.00955, 0.368)] {
-        head(&mut black, c + Vec3::X * x, angle);
+        super::spindles::flush_head(&mut black, c + Vec3::X * x, angle);
     }
     knob(
         &mut black,
@@ -66,36 +66,6 @@ fn recess(mesh: &mut MeshBuilder, c: Vec3) {
         ],
         80,
     );
-}
-
-// The heads are nearly flush. A full-height panel screw would cross
-// both the ten-thousands hand and its counterweight.
-fn head(mesh: &mut MeshBuilder, centre: Vec3, angle: f32) {
-    let (s, c) = angle.sin_cos();
-    let u = Vec3::new(c, 0., s);
-    let v = OUT.cross(u);
-    mesh.revolve(
-        centre,
-        OUT,
-        &[[0., 0.], [0., 0.00146], [0.00017, 0.00151], [0.00017, 0.]],
-        12,
-    );
-    for sign in [-1., 1.] {
-        let row = |z: f32, radius: f32| {
-            (0..=6)
-                .map(|i| {
-                    let step = (0.000168 / radius).asin();
-                    let (s, c) = (step + (PI - 2. * step) * i as f32 / 6.).sin_cos();
-                    centre + OUT * z + (u * c + v * s * sign) * radius
-                })
-                .collect()
-        };
-        mesh.loft(
-            &[row(0.00017, 0.00149), row(0.000366, 0.00121)],
-            true,
-            Inside::Axis,
-        );
-    }
 }
 
 fn knob(black: &mut MeshBuilder, edge: &mut MeshBuilder, p: Vec3) {

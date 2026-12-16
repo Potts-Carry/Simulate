@@ -16,6 +16,8 @@ mod blade;
 pub(super) use blade::Blade;
 mod flight;
 mod heading;
+mod indices;
+pub(super) use indices::Indices;
 mod turn;
 
 impl DialSource {
@@ -90,6 +92,7 @@ struct Profile {
     pressure_scale: Option<super::altimeter::PressureScale>,
     #[serde(default)]
     blades: Vec<Blade>,
+    indices: Option<Indices>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -134,6 +137,12 @@ impl Profile {
         }
         if let Some(scale) = self.pressure_scale {
             scale.install(dial)?;
+        }
+        if let Some(indices) = self.indices {
+            if !indices.fits(dial) || self.pressure_scale.is_some() {
+                return None;
+            }
+            dial.indices = Some(indices);
         }
         if !self.blades.is_empty() {
             if dial.builtin.is_some() || self.blades.len() != dial.pointers.len() {

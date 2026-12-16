@@ -90,6 +90,15 @@ choice made where the sources are silent.
   one on the airspeed indicator, altimeter and rate of climb; the regular
   MS33558 forms elsewhere. Which G instruments Kollsman made is not
   established. The airspeed indicator prints full numerals, 60 to 500.
+- The D-7 scale follows the single sweep on 43-2285. Use its tick
+  positions for the scale law. The [Kollsman 586K-028](https://aeroantique.com/products/airspeed-indicator-500mph-army-type-d-7-us-army-air-corps-wwii-1)
+  supplies the balance, zero index and front screws. Its angular spacing
+  differs. The ungraduated interval below 50 mph connects to the zero
+  index by interpolation. Readings below 50 mph are estimates.
+- The [Bendix 1636-6A-A1](https://aeroantique.com/products/rate-of-climb-vertical-speed-indicator-6000-ft-min-type-c-2-us-army-air-corps)
+  and the [AN5825-1 plate](https://cdn.shopify.com/s/files/1/1343/9895/products/Spec_sheet_c-2_2f88a8e9-0bc8-42c0-8eab-4f656fab9430_1024x1024.jpg?v=1520313487)
+  show the C-2 hand, arrows and common 6. The two scale ends span that
+  number. The two sweeps use symmetric angles estimated from 43-2285.
 - The two heading cases are distinguished by the inclinometer below the
   card. See [TM 1-413, fig. 75 and §132](https://cdn.shopify.com/s/files/1/1343/9895/files/Aircraft_Instruments_1942.pdf#page=134)
   and the [B-16 face](https://aeroantique.com/products/compass-direct-reading-magnetic-type-b-16-1818-4-a).
