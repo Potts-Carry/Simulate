@@ -17,8 +17,18 @@ pub(super) fn channels(h: &mut Housing, origin: Vec3, r: f32, range: f32) {
             origin
         };
         let base = slot(pivot, x);
+        // Leave the keeper clear of the lever eye on both faces.
         h.rubber
-            .tube(base - X * HALF_SLOT, base + X * HALF_SLOT, 0.014, 0.014, 28);
+            .tube(base - X * 0.0045, base + X * 0.0045, 0.0056, 0.0056, 32);
+        for hand in [-1., 1.] {
+            h.rubber.tube(
+                base + X * (0.00325 * hand),
+                base + X * (0.00455 * hand),
+                0.012,
+                0.0135,
+                36,
+            );
+        }
     }
     band(h, origin, start, WIDTH, r, range);
     for s in [-1., 1.] {
@@ -69,7 +79,7 @@ fn band(h: &mut Housing, origin: Vec3, start: f32, end: f32, r: f32, range: f32)
             c + X * (w - 0.00135 - len) + n * (r + 0.00006),
             X * len,
             n.cross(X) * 0.00034,
-            n * 0.000065,
+            n * 0.000090,
         );
     }
 }

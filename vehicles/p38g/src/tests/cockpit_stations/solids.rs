@@ -220,3 +220,19 @@ fn frame_and_fitting_solids_share_each_edge_in_opposite_directions() {
         check(&assembly, &format!("/P38g/Canopy/{part}"));
     }
 }
+
+#[test]
+fn quadrant_and_trim_controls_have_closed_cast_and_turned_parts() {
+    let assembly = prims();
+    for (name, count) in [
+        ("EngineQuadrant", 23),
+        ("ElevatorTabWheel", 4),
+        ("GearLever", 2),
+        ("FeatherSwitches", 1),
+    ] {
+        let root = format!("/P38g/CockpitInterior/{name}");
+        let group = assembly.iter().filter(|p| p.prim_path.starts_with(&root));
+        assert_eq!(group.clone().count(), count, "{name}");
+        group.for_each(outward);
+    }
+}

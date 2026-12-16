@@ -105,6 +105,20 @@ impl Lever {
         let mut collar = MeshBuilder::new();
         let mut knob = MeshBuilder::new();
         let throttle = channel.starts_with("throttle");
+        blade.revolve(
+            pivot,
+            X,
+            &[
+                [-0.00265, 0.0062],
+                [-0.00265, 0.0126],
+                [-0.002, 0.014],
+                [0.002, 0.014],
+                [0.00265, 0.0126],
+                [0.00265, 0.0062],
+                [-0.00265, 0.0062],
+            ],
+            40,
+        );
         self.shank(&mut blade, &mut collar);
         knob.ellipsoid(end, Vec3::splat(radius), 44, 26);
         let path = format!("/P38g/CockpitInterior/EngineQuadrant/{channel}");
@@ -123,16 +137,16 @@ impl Lever {
         let tangent = X.cross(axis);
         // Stagger the transversal bends. The inner blade must already
         // be inboard when it passes beneath the other throttle ball.
-        let bend = match channel {
-            "throttle_right" => 0.077,
-            "throttle_left" => 0.094,
-            "mixture_left" | "mixture_right" => 0.074,
-            _ => 0.115,
+        let (bend, rise) = match channel {
+            "throttle_right" => (0.081, 0.063),
+            "throttle_left" => (0.102, 0.036),
+            "mixture_left" | "mixture_right" => (0.074, 0.008),
+            _ => (0.115, 0.008),
         };
         let lower = pivot + axis * 0.014;
         let elbow = pivot + axis * bend;
         let offset = X * (end.x - pivot.x);
-        let raised = elbow + offset + axis * 0.008;
+        let raised = elbow + offset + axis * rise;
         blade.casting(
             lower.lerp(elbow, 0.5),
             axis * (0.5 * (bend - 0.014) + 0.0015),
@@ -163,6 +177,7 @@ impl Lever {
                 end,
                 -axis,
                 &[
+                    [0.015, 0.0024],
                     [0.015, 0.0086],
                     [0.0187, 0.0086],
                     [0.0202, 0.0078],
@@ -170,6 +185,7 @@ impl Lever {
                     [0.024, 0.0065],
                     [0.025, 0.0057],
                     [0.025, 0.0024],
+                    [0.015, 0.0024],
                 ],
                 28,
             );
@@ -179,12 +195,14 @@ impl Lever {
                 end,
                 -axis,
                 &[
+                    [0.008, 0.003],
                     [0.008, 0.0082],
                     [0.012, 0.007],
                     [0.014, 0.0055],
                     [0.029, 0.0049],
                     [0.030, 0.0044],
                     [0.030, 0.003],
+                    [0.008, 0.003],
                 ],
                 28,
             );

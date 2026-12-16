@@ -187,6 +187,7 @@ impl MeshBuilder {
             16,
         );
         let section = [
+            [0., 0.],
             [0., 0.0017],
             [0.008, 0.0017],
             [0.013, 0.0026],
@@ -216,7 +217,13 @@ impl MeshBuilder {
                     .collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();
-        self.loft(&rings, true, Inside::Axis);
+        // The knurled outline is concave. The hub can see the entire rim,
+        // whereas a fan from any tooth cuts through neighbouring teeth.
+        self.loft(&rings, false, Inside::Axis);
+        if let (Some(back), Some(front)) = (rings.first(), rings.last()) {
+            self.cast_face(back, base, -n);
+            self.cast_face(front, base + n * depth, n);
+        }
     }
 }
 

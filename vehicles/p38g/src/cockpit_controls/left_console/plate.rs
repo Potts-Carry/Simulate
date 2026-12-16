@@ -6,7 +6,8 @@ use super::{AFT, FORE, Housing, SELECTORS, TAB_PLATE, TRIM, Vec3, X, Y, Z};
 pub(super) fn console(h: &mut Housing) {
     cheeks(h);
     ribs(h);
-    friction(h);
+    super::adjust::controls(h);
+    front_boss(h);
     selectors(h);
     guards(h);
     indicator_lamps(h);
@@ -107,13 +108,6 @@ fn ribs(h: &mut Housing) {
             h.plated.screw(p, X, 0.00345, 3.7 * i as f32 + y);
         }
     }
-    let bar = Vec3::new(-0.305, 0.404, 0.066);
-    h.enamel
-        .casting(bar, Y * 0.041, Z * 0.010, X * 0.0016, 0.004);
-    for s in [-1., 1.] {
-        h.plated
-            .screw(bar + Y * (s * 0.034) + X * 0.0016, X, 0.003, 0.44 * s);
-    }
     let centre = TAB_PLATE;
     h.rubber
         .casting(centre, Y * 0.039, Z * 0.012, X * 0.0016, 0.002);
@@ -126,6 +120,7 @@ fn ribs(h: &mut Housing) {
         hub,
         X,
         &[
+            [0., 0.],
             [0., 0.047],
             [0.0025, 0.047],
             [0.0045, 0.045],
@@ -150,69 +145,13 @@ fn ribs(h: &mut Housing) {
     }
 }
 
-fn friction(h: &mut Housing) {
-    let axis = AFT + X * 0.0025 - Y * 0.003 + Z * 0.002;
-    h.enamel.revolve(
-        axis,
-        X,
-        &[
-            [0., 0.041],
-            [0.003, 0.043],
-            [0.005, 0.041],
-            [0.006, 0.034],
-            [0.011, 0.033],
-            [0.011, 0.023],
-            [0.016, 0.021],
-        ],
-        48,
-    );
-    h.plated.revolve(
-        axis,
-        X,
-        &[
-            [0.005, 0.041],
-            [0.007, 0.039],
-            [0.007, 0.035],
-            [0.006, 0.034],
-            [0.008, 0.027],
-            [0.014, 0.026],
-        ],
-        48,
-    );
-    h.rubber.fluted(axis + X * 0.012, X, 0.031, 0.015, 60);
-    h.plated.revolve(
-        axis,
-        X,
-        &[
-            [0.025, 0.029],
-            [0.028, 0.0285],
-            [0.029, 0.027],
-            [0.029, 0.025],
-        ],
-        56,
-    );
-    h.shell
-        .tube(axis + X * 0.026, axis + X * 0.0295, 0.0255, 0.0255, 48);
-    let p = Vec3::new(-0.307, 0.411, 0.125);
-    h.enamel.tube(p, p + X * 0.005, 0.023, 0.022, 36);
-    h.plated.revolve(
-        p,
-        X,
-        &[
-            [0.005, 0.016],
-            [0.008, 0.012],
-            [0.008, 0.006],
-            [0.027, 0.006],
-        ],
-        28,
-    );
-    h.rubber.fluted(p + X * 0.020, X, 0.016, 0.015, 30);
-    h.shell.tube(p + X * 0.034, p + X * 0.036, 0.014, 0.013, 28);
+fn front_boss(h: &mut Housing) {
     let p = FORE + X * 0.002;
     h.enamel.revolve(
         p,
         X,
         &[
+            [0., 0.],
             [0., 0.041],
             [0.006, 0.041],
             [0.009, 0.036],
@@ -238,7 +177,13 @@ fn selectors(h: &mut Housing) {
         h.plated.revolve(
             switch,
             Z,
-            &[[0., 0.010], [0.0007, 0.0096], [0.0007, 0.007]],
+            &[
+                [0., 0.010],
+                [0.0007, 0.0096],
+                [0.0007, 0.007],
+                [0., 0.007],
+                [0., 0.010],
+            ],
             28,
         );
         h.plated.toggle(switch, Z, -Y * 0.17 + X * 0.21, 1.0);
@@ -290,23 +235,6 @@ fn guards(h: &mut Housing) {
 }
 
 fn indicator_lamps(h: &mut Housing) {
-    let p = Vec3::new(-0.307, 0.372, 0.024);
-    h.enamel.tube(p, p + X * 0.006, 0.022, 0.020, 32);
-    h.plated
-        .tube(p + X * 0.006, p + X * 0.017, 0.008, 0.008, 18);
-    h.ivory.revolve(
-        p,
-        X,
-        &[
-            [0.013, 0.008],
-            [0.014, 0.015],
-            [0.016, 0.017],
-            [0.020, 0.017],
-            [0.022, 0.016],
-            [0.022, 0.],
-        ],
-        40,
-    );
     for (y, r) in [(0.464, 0.008), (0.576, 0.006)] {
         let p = Vec3::new(-0.307, y, 0.150);
         h.plated.tube(p, p + X * 0.006, r + 0.003, r + 0.003, 6);

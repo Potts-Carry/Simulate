@@ -320,12 +320,16 @@ impl MeshBuilder {
     pub(crate) fn ellipsoid(&mut self, centre: Vec3, radii: Vec3, slices: u32, stacks: u32) {
         let slices = slices.max(4);
         let stacks = stacks.max(3);
-        let eps = 0.02_f32;
+        let start = self.vertices.len();
         let rings: Vec<Vec<Vec3>> = (0..=stacks)
             .map(|st| {
-                let t = eps + (1.0 - 2.0 * eps) * (st as f32 / stacks as f32);
+                let t = st as f32 / stacks as f32;
                 let phi = std::f32::consts::PI * (t - 0.5);
-                let (sin_p, cos_p) = phi.sin_cos();
+                let (sin_p, cos_p) = if st == 0 || st == stacks {
+                    (phi.signum(), 0.)
+                } else {
+                    phi.sin_cos()
+                };
                 (0..slices)
                     .map(|sl| {
                         let theta = TAU * sl as f32 / slices as f32;
@@ -335,7 +339,13 @@ impl MeshBuilder {
                     .collect()
             })
             .collect();
-        self.loft(&rings, true, Inside::Point(centre));
+        // Coincident vertices at either pole share the same normal, even
+        // though each meridian has its own texture coordinate there.
+        self.loft(&rings, false, Inside::Point(centre));
+        for v in self.vertices.iter_mut().skip(start) {
+            let local = Vec3::from_array(v.position) - centre;
+            v.normal = (local / (radii * radii)).normalize_or(Vec3::Z).to_array();
+        }
     }
 
     pub(crate) fn cuboid(&mut self, min: Vec3, max: Vec3) {

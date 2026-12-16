@@ -4,6 +4,7 @@
 //! centres come from the two wing views. Travel between the photographed
 //! settings and the shape of the hidden mechanism are estimates.
 
+mod adjust;
 pub(crate) mod legends;
 mod oxygen;
 mod plate;
@@ -103,10 +104,13 @@ fn gear_lever() -> Vec<P38MeshPrim> {
         tip,
         -radial,
         &[
+            [0.005, 0.003],
             [0.005, 0.005],
             [0.011, 0.009],
             [0.016, 0.009],
             [0.018, 0.006],
+            [0.018, 0.003],
+            [0.005, 0.003],
         ],
         20,
     );

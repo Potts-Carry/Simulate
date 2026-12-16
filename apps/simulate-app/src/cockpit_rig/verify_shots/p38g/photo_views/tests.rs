@@ -214,6 +214,7 @@ fn gauges_project_to_their_own_openings_in_all_three_scans() {
 
 // The forward and aft edges have different silhouettes in oblique views.
 // Reserve every second native measurement on all three scans.
+mod quadrant;
 mod registration;
 mod visibility;
 

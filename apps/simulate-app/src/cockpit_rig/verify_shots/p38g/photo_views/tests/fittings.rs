@@ -72,7 +72,7 @@ fn both_electrical_meters_ears_and_lower_box_register_in_place() {
     front(title, [496., 386.], 1.8);
 }
 
-fn points(state: &sim_core::AirframeArticulation, suffix: &str) -> Vec<DVec3> {
+pub(super) fn points(state: &sim_core::AirframeArticulation, suffix: &str) -> Vec<DVec3> {
     let asset = sim_maplibre::UsdAircraftAsset::p38g_shared().unwrap();
     let draws = asset.evaluate_draws(state, sim_maplibre::SlotCameraRole::PilotEye);
     let draw = draws

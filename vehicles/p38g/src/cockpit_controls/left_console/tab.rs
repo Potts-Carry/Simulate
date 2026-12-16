@@ -29,13 +29,14 @@ pub(super) fn wheel() -> Vec<P38MeshPrim> {
         TRIM,
         X,
         &[
-            [-0.009, 0.008],
+            [-0.00845, 0.],
+            [-0.00845, 0.008],
             [-0.005, 0.011],
             [0.004, 0.011],
             [0.006, 0.009],
             [0.006, 0.007],
             [0.008, 0.006],
-            [0.008, 0.001],
+            [0.008, 0.],
         ],
         36,
     );
@@ -44,10 +45,12 @@ pub(super) fn wheel() -> Vec<P38MeshPrim> {
         TRIM,
         X,
         &[
+            [0.004, 0.0085],
             [0.004, 0.010],
             [0.005, 0.0105],
             [0.006, 0.0095],
             [0.006, 0.0085],
+            [0.004, 0.0085],
         ],
         48,
     );
@@ -113,12 +116,13 @@ fn web(rim: &mut MeshBuilder, spokes: &mut MeshBuilder, radial: Vec3) {
     });
     spokes.loft(&rings, true, Inside::Axis);
     for s in [-1., 1.] {
-        rim.casting(
-            TRIM + radial * 0.029 + X * 0.00394 + side * (s * 0.00265),
-            radial * 0.019,
-            side * 0.00078,
-            X * 0.00075,
-            0.00066,
+        let mid = TRIM + X * 0.00394 + side * (s * 0.00265);
+        rim.tube(
+            mid + radial * 0.010,
+            mid + radial * 0.048,
+            0.0008,
+            0.0008,
+            8,
         );
     }
 }
@@ -129,6 +133,7 @@ fn crank(rim: &mut MeshBuilder, handle: &mut MeshBuilder) {
         pin,
         X,
         &[
+            [-0.002, 0.],
             [-0.002, 0.006],
             [0.005, 0.0073],
             [0.008, 0.0066],
@@ -136,6 +141,8 @@ fn crank(rim: &mut MeshBuilder, handle: &mut MeshBuilder) {
             [0.014, 0.0033],
             [0.017, 0.004],
             [0.027, 0.0035],
+            [0.0345, 0.0033],
+            [0.0345, 0.],
         ],
         32,
     );
@@ -143,7 +150,7 @@ fn crank(rim: &mut MeshBuilder, handle: &mut MeshBuilder) {
         pin,
         X,
         &[
-            [0.013, 0.0033],
+            [0.013, 0.00345],
             [0.014, 0.0058],
             [0.017, 0.0064],
             [0.023, 0.0054],
@@ -151,6 +158,8 @@ fn crank(rim: &mut MeshBuilder, handle: &mut MeshBuilder) {
             [0.032, 0.0072],
             [0.035, 0.0063],
             [0.036, 0.0042],
+            [0.036, 0.00345],
+            [0.013, 0.00345],
         ],
         32,
     );
@@ -158,10 +167,11 @@ fn crank(rim: &mut MeshBuilder, handle: &mut MeshBuilder) {
         pin,
         X,
         &[
+            [0.034, 0.],
             [0.034, 0.0058],
             [0.036, 0.005],
             [0.037, 0.004],
-            [0.037, 0.0006],
+            [0.037, 0.],
         ],
         28,
     );
