@@ -79,10 +79,28 @@ fn p38g_canopy_hatch_swings_up_and_side_windows_wind_down() {
 fn lowered_glass_stays_in_the_window_pockets_on_both_sides() {
     let asset = UsdAircraftAsset::p38g_shared().unwrap();
     let mut state = AirframeArticulation::default();
+    let mut expected = std::collections::BTreeSet::new();
+    for side in ["Left", "Right"] {
+        expected.insert(format!("/P38g/Canopy/Glazing/SideWindow{side}"));
+        for name in [
+            "Cap",
+            "Liner",
+            "Bead",
+            "Bedding",
+            "Fasteners",
+            "Field",
+            "Stencil",
+            "CrossStraps",
+            "CrossLiners",
+            "CrossHeads",
+        ] {
+            expected.insert(format!("/P38g/Canopy/Sash{side}/{name}"));
+        }
+    }
     for step in 1..=40 {
         state.cockpit.canopy.side_windows = [step as f64 / 40.0; 2];
         let draws = asset.evaluate_draws(&state, SlotCameraRole::External);
-        let mut count = 0_usize;
+        let mut remaining = expected.clone();
         for draw in draws {
             let part = &asset.parts()[draw.part_index];
             if !part
@@ -92,7 +110,11 @@ fn lowered_glass_stays_in_the_window_pockets_on_both_sides() {
             {
                 continue;
             }
-            count = count.wrapping_add(1);
+            assert!(
+                remaining.remove(part.prim_path.as_str()),
+                "unexpected part {}",
+                part.prim_path
+            );
             for v in &part.vertices {
                 let p = draw
                     .part_to_aircraft
@@ -111,6 +133,9 @@ fn lowered_glass_stays_in_the_window_pockets_on_both_sides() {
                 }
             }
         }
-        assert_eq!(count, 8);
+        assert!(
+            remaining.is_empty(),
+            "missing parts at step {step} {remaining:?}"
+        );
     }
 }
