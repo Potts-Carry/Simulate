@@ -374,15 +374,23 @@ impl MeshBuilder {
     /// A box at `centre` with half-extent vectors `u`, `v`, `w` along its own
     /// (orthogonal) edges, for plates set at an angle.
     pub(crate) fn slab(&mut self, centre: Vec3, u: Vec3, v: Vec3, w: Vec3) {
-        for (axis, sides) in [(u, [v, w]), (v, [w, u]), (w, [u, v])] {
-            let [a, b] = sides;
-            for sign in [-1.0_f32, 1.0] {
-                let face = centre + axis * sign;
-                self.polygon(
-                    &[face - a - b, face + a - b, face + a + b, face - a + b],
-                    axis * sign,
-                );
-            }
+        // Compute each corner in one order. Rotating the additions with
+        // each face can split a shared corner at the welding tolerance.
+        let square = |half| {
+            let base = centre + half;
+            [base - u - v, base + u - v, base + u + v, base - u + v]
+        };
+        let [a, b, c, d] = square(-w);
+        let [e, f, g, h] = square(w);
+        for (axis, face) in [
+            (-u, [a, d, h, e]),
+            (u, [b, c, g, f]),
+            (-v, [a, e, f, b]),
+            (v, [d, h, g, c]),
+            (-w, [a, b, c, d]),
+            (w, [e, f, g, h]),
+        ] {
+            self.polygon(&face, axis);
         }
     }
 
