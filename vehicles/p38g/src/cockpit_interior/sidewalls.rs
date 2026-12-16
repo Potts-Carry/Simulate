@@ -8,9 +8,10 @@ use super::inner_half_width;
 use crate::cockpit_controls::polyline;
 use crate::drawing::{WINDSCREEN_TOP_FRAME_FS_IN, fs_to_y};
 use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, fixed, mat};
-use crate::stations::{COCKPIT_GREEN, PANEL_BLACK};
+use crate::stations::COCKPIT_GREEN;
 
 pub(crate) mod banks;
+pub(crate) mod dimmer;
 pub(crate) mod lighting;
 mod lining;
 pub(crate) mod port_liner;
@@ -21,10 +22,8 @@ const BACKING_X: f32 = 0.384;
 
 struct Liners {
     skin: MeshBuilder,
-    enamel: MeshBuilder,
     metal: MeshBuilder,
     loom: MeshBuilder,
-    fittings: MeshBuilder,
 }
 
 fn wall(side: f32, y: f32, z: f32, depth: f32) -> Vec3 {
@@ -34,10 +33,8 @@ fn wall(side: f32, y: f32, z: f32, depth: f32) -> Vec3 {
 pub(super) fn prims() -> Vec<P38MeshPrim> {
     let mut parts = Liners {
         skin: MeshBuilder::new(),
-        enamel: MeshBuilder::new(),
         metal: MeshBuilder::new(),
         loom: MeshBuilder::new(),
-        fittings: MeshBuilder::new(),
     };
     for side in [-1.0, 1.0] {
         frames(&mut parts, side);
@@ -45,10 +42,9 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
         cables(&mut parts, side);
     }
 
-    let equipment = banks::populate(&mut parts);
+    banks::populate(&mut parts);
     [
         ("WallFrames", COCKPIT_GREEN, parts.skin),
-        ("ElectricalEnclosures", PANEL_BLACK, parts.enamel),
         (
             "WallFasteners",
             mat([0.42, 0.4, 0.34], 0.78, 0.39),
@@ -58,11 +54,6 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
             "WallHarness",
             mat([0.027, 0.024, 0.02], 0.0, 0.64),
             parts.loom,
-        ),
-        (
-            "SwitchCaps",
-            mat([0.055, 0.049, 0.038], 0.06, 0.27),
-            parts.fittings,
         ),
     ]
     .into_iter()
@@ -74,7 +65,7 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
             b,
         )
     })
-    .chain(equipment)
+    .chain(dimmer::prims())
     .chain(lighting::prims())
     .chain(lining::prims())
     .chain(port_liner::prims())

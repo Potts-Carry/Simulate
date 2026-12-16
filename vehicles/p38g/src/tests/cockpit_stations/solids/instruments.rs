@@ -41,3 +41,17 @@ fn the_left_liner_has_two_faces_around_the_mounting_slots() {
         check(&parts, &format!("/P38g/CockpitInterior/PortLiner/{name}"));
     }
 }
+
+#[test]
+fn the_port_lighting_box_and_its_cable_are_closed_solids() {
+    let parts = prims();
+    for name in [
+        "LightingCases",
+        "SwitchCaps",
+        "ElectricalEnclosures",
+        "PortLamp/Trim",
+        "PortLamp/Lead",
+    ] {
+        check(&parts, &format!("/P38g/CockpitInterior/{name}"));
+    }
+}

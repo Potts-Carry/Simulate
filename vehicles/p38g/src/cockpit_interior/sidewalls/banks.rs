@@ -1,14 +1,12 @@
 //! Enclosures and stowage along the cockpit walls.
 
 use super::{Liners, wall};
-use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, fair_curve, fixed, mat};
+use crate::mesh::fair_curve;
 use glam::Vec3;
 
 const X: Vec3 = Vec3::X;
 const Y: Vec3 = Vec3::Y;
 const Z: Vec3 = Vec3::Z;
-pub(crate) const CASE_FINISH: crate::mesh::P38Material = mat([0.236, 0.239, 0.181], 0.24, 0.41);
-const PORT: Vec3 = Vec3::new(-0.319, 0.178, 0.209);
 // Eleven letters of the surface-control lock are common to both
 // negatives. The overhanging ends and the orientation of the stencil
 // around the bar are estimates.
@@ -20,98 +18,10 @@ pub(crate) fn crown() -> Vec3 {
     let v = Z - X * 0.15;
     (v - BAR * v.dot(BAR)).normalize()
 }
-pub(crate) const PORT_LEGEND: Vec3 = Vec3::new(-0.3184, 0.157, 0.256);
 
-pub(super) fn populate(p: &mut Liners) -> Vec<P38MeshPrim> {
-    let mut housings = MeshBuilder::new();
-    lighting(p, &mut housings);
+pub(super) fn populate(p: &mut Liners) {
     stowage(p);
     connections(p);
-    vec![fixed(
-        "/P38g/CockpitInterior/LightingCases",
-        P38PartRole::CabinInterior,
-        CASE_FINISH,
-        housings,
-    )]
-}
-
-fn dimmer(p: &mut Liners, base: Vec3, n: Vec3) {
-    p.metal.tube(base, base + n * 0.003, 0.015, 0.015, 8);
-    p.enamel.revolve(
-        base,
-        n,
-        &[
-            [0.003, 0.014],
-            [0.007, 0.013],
-            [0.008, 0.009],
-            [0.014, 0.009],
-            [0.016, 0.014],
-            [0.020, 0.014],
-        ],
-        32,
-    );
-    p.fittings.fluted(base + n * 0.016, n, 0.015, 0.011, 35);
-    p.metal.revolve(
-        base,
-        n,
-        &[
-            [0.025, 0.014],
-            [0.027, 0.014],
-            [0.029, 0.012],
-            [0.029, 0.010],
-            [0.030, 0.010],
-            [0.032, 0.008],
-            [0.032, 0.],
-        ],
-        36,
-    );
-    p.fittings
-        .tube(base + n * 0.031, base + n * 0.033, 0.008, 0.007, 32);
-}
-
-fn lighting(p: &mut Liners, cases: &mut MeshBuilder) {
-    let (face, n) = (PORT, X);
-    let body = face - n * 0.042;
-    cases.casting(body, Y * 0.043, Z * 0.071, n * 0.042, 0.004);
-    cases.casting(face - n * 0.004, Y * 0.044, Z * 0.072, n * 0.003, 0.003);
-    let plate = face - Z * 0.018;
-    p.enamel
-        .casting(plate, Y * 0.039, Z * 0.044, n * 0.001, 0.003);
-    for s in [-1., 1.] {
-        for t in [-1., 1.] {
-            p.metal.screw(
-                plate + n * 0.001 + Y * s * 0.034 + Z * t * 0.039,
-                n,
-                0.0027,
-                s * 0.72 + t,
-            );
-        }
-        let top = body + Z * 0.071 + Y * s * 0.023;
-        p.metal.screw(top, Z, 0.0028, 0.3 * s);
-        let foot = wall(-n.x, body.y + s * 0.026, body.z, 0.008);
-        let depth = (foot.x - body.x).abs() - 0.04;
-        cases.casting(
-            foot + n * depth * 0.5,
-            Z * 0.056,
-            Y * 0.012,
-            n * depth * 0.5,
-            0.004,
-        );
-    }
-    dimmer(p, face + Vec3::new(0., 0.021, 0.042), n);
-    let port = PORT - X * 0.043 - Y * 0.043;
-    p.enamel
-        .casting(port, X * 0.037, Z * 0.065, Y * 0.001, 0.003);
-    for s in [-1., 1.] {
-        for t in [-1., 1.] {
-            p.metal.screw(
-                port + X * s * 0.032 + Z * t * 0.059 - Y * 0.001,
-                -Y,
-                0.0026,
-                s + t * 0.6,
-            );
-        }
-    }
 }
 
 fn stowage(p: &mut Liners) {
@@ -170,7 +80,6 @@ fn stowage(p: &mut Liners) {
 }
 
 fn connections(p: &mut Liners) {
-    port_lead(p);
     let (exit, down) = super::lighting::outlet();
     let side = 1.;
     p.metal.tube(exit, exit + down * 0.013, 0.012, 0.010, 6);
@@ -190,40 +99,5 @@ fn connections(p: &mut Liners) {
         if let (Some(a), Some(b)) = (points.get(i - 1), points.get(i)) {
             p.metal.tube(*a, *b, 0.0095, 0.0095, 14);
         }
-    }
-}
-
-fn port_lead(p: &mut Liners) {
-    let start = PORT + Vec3::new(-0.032, -0.002, -0.071);
-    p.metal.tube(start, start - Z * 0.013, 0.012, 0.01, 6);
-    let lead = fair_curve(
-        &[
-            start - Z * 0.013,
-            Vec3::new(-0.352, 0.174, 0.110),
-            Vec3::new(-0.367, 0.159, 0.083),
-            Vec3::new(-0.378, 0.15, 0.051),
-            Vec3::new(-0.378, 0.149, 0.034),
-            Vec3::new(-0.378, 0.149, 0.024),
-        ],
-        6,
-    );
-    p.loom.conduit(&lead, 0.008, 14);
-    let socket = Vec3::new(-0.378, 0.149, 0.02);
-    p.metal.revolve(
-        socket,
-        Z,
-        &[
-            [0., 0.],
-            [0., 0.0114],
-            [0.0025, 0.0114],
-            [0.004, 0.0103],
-            [0.0065, 0.009],
-            [0.0065, 0.],
-        ],
-        12,
-    );
-    if let Some(pair) = lead.get(17..).and_then(|q| q.first_chunk::<2>()) {
-        let &[a, b] = pair;
-        p.metal.tube(a, b, 0.0098, 0.0098, 16);
     }
 }

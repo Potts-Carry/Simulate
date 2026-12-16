@@ -226,6 +226,11 @@ fn the_cockpit_interior_stays_inside_the_mould_line() {
         ) {
             continue;
         }
+        assert!(
+            !prim.indices.is_empty(),
+            "empty cockpit part {}",
+            prim.prim_path
+        );
         let worst = prim
             .vertices
             .iter()

@@ -85,6 +85,14 @@ fn render_p38_cockpit_references() -> Result<(), AppSimError> {
         camera.capture(&mut h, size, sun, &dir.join(format!("p38_from_{name}.png")))?;
         h.gpu.check_device()?;
     }
+    {
+        let camera = camera::LEFT_REAR;
+        let size = [380, 198];
+        let mut h = inspection_harness(camera.target(size), true)?;
+        let sun = super::sun_relative_to_nose(&h, 2.5, 1.38);
+        camera.capture(&mut h, size, sun, &dir.join("p38_left_rear.png"))?;
+        h.gpu.check_device()?;
+    }
     let size = [788, 619];
     let mut h = inspection_harness(Z4986_CAMERA.target(size), false)?;
     let sun = super::sun_relative_to_nose(&h, 2.5, 1.35);

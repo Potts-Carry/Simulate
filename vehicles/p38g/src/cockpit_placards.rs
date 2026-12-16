@@ -11,7 +11,7 @@ use glam::Vec3;
 
 use crate::cockpit_controls::column::{cross_arm::notice, pitch_joint};
 use crate::cockpit_controls::left_console::legends;
-use crate::cockpit_interior::sidewalls::{banks, lighting, port_liner};
+use crate::cockpit_interior::sidewalls::{banks, dimmer, lighting, port_liner};
 use crate::drawing::{WINDSCREEN_TOP_FRAME_FS_IN, fs_to_y};
 use crate::gondola::gondola_half_width_at;
 use crate::instrument_panel::{compass, surround};
@@ -47,7 +47,7 @@ impl P38Placard {
         let ivory = [222, 220, 210];
         Some(match self.name {
             "Lights" => (lighting::ENAMEL, carbon),
-            "PortLights" => (banks::CASE_FINISH, carbon),
+            "PortLights" => (dimmer::FINISH, carbon),
             "PortWalkLimit" => (port_liner::GREEN, carbon),
             "PortColdAir" => (port_liner::GREEN, ivory),
             "PanelSuction" | "PanelNormal" | "PanelPumpL" | "PanelPumpR" => {
@@ -128,7 +128,7 @@ pub fn p38g_placards() -> Vec<P38Placard> {
         notice::column_notice(),
         // Z-4972, above the vertical bank of four toggles.
         lighting::legend(),
-        on_wall("PortLights", "LITE", banks::PORT_LEGEND, [0.016, 0.0065]),
+        dimmer::legend(),
         P38Placard {
             name: "PortWalkLimit",
             text: "NO STEP",

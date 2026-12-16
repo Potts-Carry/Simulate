@@ -34,6 +34,18 @@ pub(super) const Z4986_CAMERA: AirframeCamera = AirframeCamera {
     shift_2x_px: [56, 53],
 };
 
+/// T.O. 01-75FB-1 fig. 9. The crop starts at (71, 61) on PDF page
+/// 13 at 72 dpi. The lamp case, fasteners and oxygen gauge constrain
+/// the view independently of the tank selector discs.
+pub(super) const LEFT_REAR: AirframeCamera = AirframeCamera {
+    eye_m: [-0.20250580, -0.14291725, 0.76864223],
+    yaw_deg: -28.92095566,
+    pitch_deg: -70.80275519,
+    roll_deg: -60.25831852,
+    fov_y_deg: 21.32478192,
+    shift_2x_px: [-1, 7],
+};
+
 impl AirframeCamera {
     pub(super) fn axes(&self) -> (DVec3, DVec3, DVec3) {
         let (yaw, pitch) = (self.yaw_deg.to_radians(), self.pitch_deg.to_radians());
