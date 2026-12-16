@@ -4,6 +4,7 @@
 //! are inferred. The full band travels with its pane.
 
 mod band;
+mod bracing;
 
 use std::f32::consts::FRAC_PI_2;
 
@@ -85,8 +86,20 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
         let mut screws = MeshBuilder::new();
         band::form(side, &mut paint, &mut metal, &mut inside, &mut screws);
         band::stencil(&mut letters, side);
+        let cross = bracing::form(side);
         for (suffix, material, mesh) in [
             ("Cap", CANOPY_FRAME, paint),
+            ("CrossStraps", CANOPY_FRAME, cross.straps),
+            (
+                "CrossLiners",
+                mat([0.197, 0.179, 0.139], 0.64, 0.468),
+                cross.liners,
+            ),
+            (
+                "CrossHeads",
+                mat([0.111, 0.094, 0.069], 0.66, 0.375),
+                cross.heads,
+            ),
             (
                 "Bedding",
                 mat([0.034, 0.029, 0.023], 0.04, 0.58),

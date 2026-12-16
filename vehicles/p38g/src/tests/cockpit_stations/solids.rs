@@ -123,7 +123,17 @@ fn seat_feet_clear_the_arched_roof_of_the_nose_well() {
 fn frame_and_fitting_solids_share_each_edge_in_opposite_directions() {
     let assembly = prims();
     for side in ["Left", "Right"] {
-        for piece in ["Cap", "Liner", "Bedding", "Field", "Bead", "Fasteners"] {
+        for piece in [
+            "Cap",
+            "Liner",
+            "Bedding",
+            "Field",
+            "Bead",
+            "Fasteners",
+            "CrossStraps",
+            "CrossHeads",
+            "CrossLiners",
+        ] {
             check(&assembly, &format!("/P38g/Canopy/Sash{side}/{piece}"));
         }
     }

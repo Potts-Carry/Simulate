@@ -151,3 +151,54 @@ fn the_hatch_carries_its_own_frame() {
         );
     }
 }
+
+/// Positions in mm from the two Youngerman window views, using a
+/// common pitch on both legs. The H side view constrains the slopes.
+/// The envelope includes the inside tails as well as the heads.
+#[test]
+fn both_diagonals_and_their_fasteners_follow_the_winding_light() {
+    let parts = prims();
+    let find = |path: &str| parts.iter().find(|p| p.prim_path == path).unwrap();
+    for (name, side) in [("Left", -1.), ("Right", 1.)] {
+        let glass = find(&format!("/P38g/Canopy/Glazing/SideWindow{name}"));
+        let base = format!("/P38g/Canopy/Sash{name}");
+        for end in ["CrossHeads", "CrossStraps", "CrossLiners"] {
+            let mesh = find(&format!("{base}/{end}"));
+            assert_eq!(mesh.control_joints, glass.control_joints);
+            assert_eq!(mesh.rest_to_aircraft, glass.rest_to_aircraft);
+        }
+        let heads = find(&format!("{base}/CrossHeads"));
+        let mut covered = vec![false; heads.vertices.len()];
+        for (pitch, width, height) in [
+            (-3., 330., 646.),
+            (-2., 362., 589.),
+            (-1., 390., 531.),
+            (0., 414., 472.),
+            (1., 432., 413.),
+            (2., 447., 352.),
+            (-2., 431., 367.),
+            (-1., 424., 420.),
+            (1., 399., 524.),
+            (2., 382., 575.),
+            (3., 362., 625.),
+        ] {
+            let y = d::fs_to_y(140. - 3.25 * pitch) * 1000.;
+            let target = Vec3::new(side * width, y, height);
+            let mut min = Vec3::splat(f32::INFINITY);
+            let mut max = -min;
+            for (v, hit) in heads.vertices.iter().zip(&mut covered) {
+                let p = Vec3::from(v.position) * 1000.;
+                if p.distance(target) < 7. {
+                    min = min.min(p);
+                    max = max.max(p);
+                    *hit = true;
+                }
+            }
+            let centre = (min + max) * 0.5;
+            let size = max - min;
+            assert!(centre.distance(target) < 2.5, "{name} {target} at {centre}");
+            assert!((centre.y - y).abs() < 0.1 && (6.0..8.1).contains(&size.y));
+        }
+        assert!(covered.into_iter().all(|hit| hit));
+    }
+}

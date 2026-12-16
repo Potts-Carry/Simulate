@@ -289,7 +289,10 @@ fn projected_geometry(
                 .transform_point3(DVec3::from(v.position.map(f64::from)))
         });
         let foreground = part.prim_path.ends_with(sash);
-        if foreground || part.prim_path.contains(opposite) {
+        // These samples follow the upper channel of the far window.
+        // Both diagonals continue below its lower lip into the sill.
+        let header = part.prim_path.contains(opposite) && !part.prim_path.contains("/Cross");
+        if foreground || header {
             let edges = if foreground { &mut near } else { &mut far };
             let uv: Vec<_> = vertices.map(|p| project(camera, size, p)).collect();
             for face in part.indices.as_chunks::<3>().0 {

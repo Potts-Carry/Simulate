@@ -193,7 +193,7 @@ pub(crate) fn span(from: f32, to: f32) -> impl Iterator<Item = f32> {
 
 // Each 3-inch grid interval occupies ten spans on each half of the roof.
 pub(crate) const HATCH_STEPS: usize = 80;
-const SIDE_STEPS: usize = HATCH_STEPS / 4;
+pub(crate) const SIDE_STEPS: usize = HATCH_STEPS / 4;
 pub(crate) const FULL_BOW_STEPS: usize = HATCH_STEPS + 2 * SIDE_STEPS;
 
 /// The raised roof in the Goxhill side view of 41-7631 stands approximately
@@ -308,6 +308,13 @@ pub(crate) fn pane_joint(name: &str) -> Option<P38ControlJoint> {
     })
 }
 
+// Use the same rebated surface on the X straps as on the glazing.
+// The bottom edge sits inside the slot between the two sill rails.
+pub(crate) fn side_light(y: f32, angle: f32) -> Vec3 {
+    let t = (angle.abs() - SASH_EDGE) / (std::f32::consts::FRAC_PI_2 - SASH_EDGE);
+    canopy_point(y, angle) - Vec3::X * (0.006 * t * t * angle.signum())
+}
+
 impl Pane {
     fn rings(&self) -> Vec<f32> {
         let (from, to) = self.stations;
@@ -341,16 +348,12 @@ impl Pane {
                 (0..=self.steps)
                     .map(|i| {
                         let a = a_from + (a_to - a_from) * i as f32 / self.steps as f32;
-                        let p = canopy_point(y, a);
-                        // The foot enters the slot inside the outer skin.
-                        let rebate = if self.name.starts_with("SideWindow") {
-                            let t =
-                                (a.abs() - SASH_EDGE) / (std::f32::consts::FRAC_PI_2 - SASH_EDGE);
-                            0.006 * t * t * a.signum()
+                        let p = if self.name.starts_with("SideWindow") {
+                            side_light(y, a)
                         } else {
-                            0.
+                            canopy_point(y, a)
                         };
-                        p - Vec3::X * rebate - self.origin
+                        p - self.origin
                     })
                     .collect()
             })
