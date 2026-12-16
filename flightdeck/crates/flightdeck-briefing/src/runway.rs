@@ -3,7 +3,9 @@
 mod assess;
 mod parser;
 
-use crate::models::{BriefingAttentionItem, BriefingGeoLookup, BriefingHazardCategory, BriefingProjectedItem};
+use crate::models::{
+    BriefingAttentionItem, BriefingGeoLookup, BriefingHazardCategory, BriefingProjectedItem,
+};
 use crate::ngb::notam::same_airport;
 use serde::{Deserialize, Serialize};
 
@@ -220,5 +222,9 @@ pub fn assess_airport_runway_adequacy_with_requirements(
     if info.runway_segments.is_empty() {
         return None;
     }
-    Some(assess::evaluate_airport_adequacy(&info, items, requirements))
+    Some(assess::evaluate_airport_adequacy(
+        &info,
+        items,
+        requirements,
+    ))
 }
