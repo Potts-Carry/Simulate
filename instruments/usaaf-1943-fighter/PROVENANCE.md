@@ -117,3 +117,7 @@ choice made where the sources are silent.
   [C-5 flight indicator](https://aeroantique.com/collections/artifacts-that-have-moved-on/products/gyro-horizon).
   The lower right knob and mounting ears follow 43-2285. The exact
   indicator type, case depth and state behind the hood are uncertain.
+- The turn indicator follows [TM 1-413, Fig. 71](https://cdn.shopify.com/s/files/1/1343/9895/files/Aircraft_Instruments_1942.pdf#page=127).
+  The flat-ended blade, indexes and curved opening are proportioned
+  from 43-2285 and Z-4986. The pivot is hidden. The blade retains the
+  full tip travel of the library instrument.

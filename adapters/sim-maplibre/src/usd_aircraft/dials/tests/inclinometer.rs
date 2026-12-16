@@ -63,7 +63,8 @@ fn sweep(asset: &UsdAircraftAsset, slot: usize, name: &str) {
 }
 
 #[test]
-fn the_gyro_ball_sweeps_between_its_stops_clear_of_the_return_walls() {
+fn both_balls_sweep_between_their_stops_clear_of_the_return_walls() {
     let asset = p38();
     sweep(&asset, 17, "directional_gyro");
+    sweep(&asset, 18, "turn_and_bank");
 }

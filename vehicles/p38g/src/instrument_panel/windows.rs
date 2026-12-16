@@ -1,4 +1,4 @@
-//! Faceplate and bubble glass of the directional gyro. The centre of each case
+//! Faceplates and curved glass of the two inclinometers. The centre of each case
 //! is the origin of the dimensions below, in millimetres. Apertures come
 //! from the rectified board of 43-2285. Relief and finishes are estimates.
 
@@ -27,6 +27,8 @@ pub(super) fn drums(frame: DMat4, openings: &[Opening]) -> Vec<P38MeshPrim> {
         if o.slot == "directional_gyro" {
             throat(&mut trim, o);
             gyro(&mut trim, o);
+        } else if o.slot == "turn_and_bank" {
+            turn(&mut trim, o);
         }
     }
     [
@@ -98,13 +100,17 @@ fn throat(t: &mut Trim, o: &Opening) {
         t.recess
             .loft_open(&[top, aperture(-1., 0.), aperture(back, 0.07)], inside);
     }
+    face(&mut t.enamel, vertices, &holes);
+}
+
+fn face(mesh: &mut MeshBuilder, vertices: Vec<Vec3>, holes: &[usize]) {
     let mut indices = Vec::new();
     let input = vertices.iter().map(|v| [f64::from(v.x), f64::from(v.z)]);
-    earcut::Earcut::new().earcut(input, &holes, &mut indices);
+    earcut::Earcut::new().earcut(input, holes, &mut indices);
     for &[i, j, k] in indices.as_chunks::<3>().0 {
         if let (Some(&a), Some(&b), Some(&c)) = (vertices.get(i), vertices.get(j), vertices.get(k))
         {
-            t.enamel.polygon(&[a, b, c], N);
+            mesh.polygon(&[a, b, c], N);
         }
     }
 }
@@ -211,4 +217,82 @@ pub(super) fn heading_knob(black: &mut MeshBuilder, metal: &mut MeshBuilder, o: 
         let edge = at + (s * X + c * Z) * 0.01003;
         black.tube(edge + N * 0.0143, edge + N * 0.0287, 0.00043, 0.00043, 6);
     }
+}
+
+// The ball runs below a convex clear cover. Sweep the aperture around
+// the same centre as the ball so its edges remain parallel in projection.
+fn turn(t: &mut Trim, o: &Opening) {
+    let r = o.dial_radius();
+    let c = o.at(-0.004);
+    let p = |x: f32, z: f32, d: f32| {
+        let lift = 2. - (4. - x * x).sqrt();
+        c + r * (X * x + Z * (z - 0.227 + lift)) + d * MM * N
+    };
+    let frame = |d: f32, pad: f32| {
+        ring(Vec3::ZERO, 1.)
+            .into_iter()
+            .map(|v| {
+                let k = (v.x.powi(12) + v.z.powi(12)).powf(-1. / 12.);
+                p((0.819 + pad) * v.x * k, (0.177 + pad) * v.z * k, d)
+            })
+            .collect::<Vec<_>>()
+    };
+    let inside = Inside::Point(o.at(-0.1));
+    mask(t, o, frame(0.58, -0.002));
+    let inner = frame(2.29, 0.);
+    let bead = frame(2.82, 0.015);
+    let rolled = frame(2.64, 0.063);
+    t.recess
+        .loft_open(&[frame(0.58, -0.002), inner.clone()], inside);
+    t.enamel.loft_open(
+        &[
+            inner,
+            bead.clone(),
+            frame(2.91, 0.028),
+            rolled,
+            frame(1., 0.074),
+        ],
+        inside,
+    );
+    t.bright.conduit(&bead, 0.00013, 6);
+    for sign in [-1., 1.] {
+        t.enamel.casting(
+            p(sign * 0.881, 0., 1.78),
+            X * 0.00207,
+            Z * 0.0047,
+            N * 0.0014,
+            0.00063,
+        );
+        t.bright
+            .screw(p(sign * 0.897, 0., 3.13), N, 0.00154, sign * 0.84);
+    }
+    let rows = (0..=20)
+        .map(|i| {
+            let a = (i as f32 - 10.) * 0.142;
+            (0..=50)
+                .map(|j| {
+                    let x = (j as f32 - 25.) * 0.0332;
+                    p(x, 0.184 * a.sin(), 1.18 + 1.91 * a.cos())
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
+    t.glass.loft_open(&rows, inside);
+}
+
+// Punch a single slot in the dark mask. The luminous liquid sits on a
+// recessed backing so that the ball can travel behind the dial plane.
+fn mask(t: &mut Trim, o: &Opening, aperture: Vec<Vec3>) {
+    let centre = o.at(-0.00342);
+    let r = o.dial_radius();
+    let flank = |i: i32| {
+        let sign = if i <= 24 { 1. } else { -1. };
+        let j = if i <= 24 { i } else { 49 - i };
+        let z = -0.503 + 0.654 * j as f32 / 24.;
+        centre + r * (X * (sign * (1. - z * z).sqrt()) + Z * z)
+    };
+    let mut vertices: Vec<_> = (0..50).map(flank).collect();
+    let holes = [vertices.len()];
+    vertices.extend(aperture.iter().take(64).copied());
+    face(&mut t.recess, vertices, &holes);
 }

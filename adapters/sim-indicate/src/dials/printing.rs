@@ -14,6 +14,19 @@ use super::{DialSource, FixedFace, PanelDials};
 
 mod flight;
 mod heading;
+mod turn;
+
+impl DialSource {
+    /// Raised portion of a hand in face radii, measured from its hidden
+    /// pivot with Y down. The painted tip and the printed scale share the
+    /// calibration of the full pointer inside the case.
+    #[must_use]
+    pub fn raised_blade(&self, hand: usize) -> Option<&'static [[f32; 2]]> {
+        let spec = self.builtin?;
+        (hand == 1 && spec.primary == turn::TURN.primary && self.inclinometer().is_some())
+            .then_some(turn::BLADE)
+    }
+}
 
 /// Artwork carried alongside an instrument pack's mechanism document.
 #[derive(Default, Clone, Debug, Deserialize)]

@@ -33,6 +33,7 @@ fn observed_hands_reach_the_scan_marks_without_changing_the_live_pose() {
         ("flight_altimeter", 2, [369., 233.], Some([444., 287.])),
         ("flight_rate_of_climb", 0, [506., 223.], None),
         ("aux_suction", 0, [605., 275.], None),
+        ("turn_and_bank", 1, [526.7, 251.5], None),
         ("aux_hydraulic_pressure", 0, [531., 311.], None),
         ("aux_hydraulic_system_pressure", 0, [569., 309.], None),
     ] {

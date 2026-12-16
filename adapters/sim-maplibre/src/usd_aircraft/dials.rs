@@ -337,17 +337,21 @@ fn pointer_part(
     rest: DMat4,
     m: f32,
 ) -> UsdMeshPart {
-    let outline: Vec<Vec2> = pointer
-        .outline_mm
-        .points()
-        .iter()
-        .map(|&[x, y]| Vec2::new(x * m, -y * m))
-        .collect();
     let mut solid = Solid::default();
     let ball = slot.dial.inclinometer().filter(|b| b.hand == hand);
     if let Some(b) = ball {
         solid.ball(b.arm_mm * m, b.radius_mm * m);
     } else {
+        let (path, scale) = slot
+            .dial
+            .raised_blade(hand)
+            .map_or((pointer.outline_mm.points(), m), |blade| {
+                (blade, m * slot.dial.face_radius_mm())
+            });
+        let outline: Vec<_> = path
+            .iter()
+            .map(|&[x, y]| Vec2::new(x * scale, -y * scale))
+            .collect();
         solid.prism(&outline, 0.0, -NEEDLE_THICKNESS_MM * m);
     }
     let paint = pointer.paint;

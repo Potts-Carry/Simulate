@@ -196,6 +196,7 @@ pub(super) enum Window {
     DrumGyro,
     BoxCompass,
     FlightIndicator,
+    TurnIndicator,
 }
 
 impl Window {
@@ -203,6 +204,9 @@ impl Window {
         match self {
             Self::DrumGyro if template.primary == DIRECTIONAL_GYRO.primary => Some(&GYRO),
             Self::BoxCompass if template.primary == MAGNETIC_COMPASS.primary => Some(&COMPASS),
+            Self::TurnIndicator if template.primary == TURN_AND_BANK.primary => {
+                Some(&super::turn::TURN)
+            }
             Self::FlightIndicator if template.primary == super::flight::HORIZON.primary => {
                 Some(&super::flight::HORIZON)
             }

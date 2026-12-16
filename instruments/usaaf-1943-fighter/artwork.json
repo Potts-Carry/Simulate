@@ -1,5 +1,6 @@
 {
   "profiles": [
+    {"slots": ["turn_and_bank"], "window": "TurnIndicator", "tube_band": [-0.145, 0.484]},
     {"slots": ["gyro_horizon"], "window": "FlightIndicator"},
     {"slots": ["directional_gyro"], "window": "DrumGyro", "tape_emphasis": [30, 0.203], "tube_band": [0.315, 0.836]},
     {"slots": ["magnetic_compass"], "window": "BoxCompass"},
