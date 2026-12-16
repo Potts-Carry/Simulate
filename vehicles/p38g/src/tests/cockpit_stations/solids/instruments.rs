@@ -55,3 +55,24 @@ fn the_port_lighting_box_and_its_cable_are_closed_solids() {
         check(&parts, &format!("/P38g/CockpitInterior/{name}"));
     }
 }
+
+#[test]
+fn both_tank_selectors_have_enclosed_castings_on_their_shelf() {
+    let parts = prims();
+    for suffix in [
+        "",
+        "/Plates",
+        "/Scales",
+        "/Pointers",
+        "/Collars",
+        "/Fasteners",
+        "/Boost",
+        "/Hoses",
+        "/Returns",
+    ] {
+        check(
+            &parts,
+            &format!("/P38g/CockpitInterior/FuelSelectors{suffix}"),
+        );
+    }
+}

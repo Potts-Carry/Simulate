@@ -6,7 +6,7 @@
 //! proxies. The travel stops of the G are not established here.
 
 mod deck;
-mod fuel;
+pub(crate) mod fuel;
 mod hangers;
 mod liners;
 pub(super) mod pedestal;

@@ -10,6 +10,7 @@
 use glam::Vec3;
 
 use crate::cockpit_controls::column::{cross_arm::notice, pitch_joint};
+use crate::cockpit_controls::floor::fuel;
 use crate::cockpit_controls::left_console::legends;
 use crate::cockpit_interior::sidewalls::{banks, dimmer, lighting, port_liner};
 use crate::drawing::{WINDSCREEN_TOP_FRAME_FS_IN, fs_to_y};
@@ -52,6 +53,11 @@ impl P38Placard {
             "PortColdAir" => (port_liner::GREEN, ivory),
             "PanelSuction" | "PanelNormal" | "PanelPumpL" | "PanelPumpR" => {
                 (surround::RING_FINISH, ivory)
+            }
+            "LeftTankFront" | "RightTankFront" | "LeftTankRear" | "RightTankRear"
+            | "LeftTankSelector" | "RightTankSelector" | "LeftMain" | "RightMain"
+            | "LeftReserve" | "RightReserve" | "LeftTankOff" | "RightTankOff" => {
+                (fuel::BLACK, ivory)
             }
             "PanelCompassType" => (compass::PLATE_FINISH, ivory),
             "PanelCompassNS" | "PanelCompassEW" => (compass::RIM_FINISH, ivory),
@@ -154,6 +160,7 @@ pub fn p38g_placards() -> Vec<P38Placard> {
     crate::cockpit_fittings::legends(&mut plates);
     legends::plates(&mut plates);
     crate::cockpit_controls::right_side::legends(&mut plates);
+    fuel::legends(&mut plates);
     panel(&mut plates);
     crate::instrument_panel::compass::legends(&mut plates);
     plates

@@ -49,3 +49,82 @@ fn the_port_dimmer_and_fastenings_align_in_both_views() {
         figure_nine(screw, uv, 1.1);
     }
 }
+
+// Points on the unobscured dark/light transitions, in scan coordinates.
+// Neither disc participates in the solution for LEFT_REAR.
+const RIMS: [[[f64; 2]; 11]; 2] = [
+    [
+        [199.7, 138.9],
+        [199.3, 145.2],
+        [188.5, 161.1],
+        [162.8, 157.4],
+        [158.9, 152.2],
+        [156.1, 146.6],
+        [155.1, 132.4],
+        [157., 126.2],
+        [160.5, 120.3],
+        [167.1, 116.1],
+        [193.1, 121.9],
+    ],
+    [
+        [263., 141.9],
+        [262.2, 148.1],
+        [254.4, 159.9],
+        [238.6, 161.2],
+        [232.5, 158.9],
+        [223.3, 148.1],
+        [225., 124.1],
+        [229.5, 119.9],
+        [237.1, 116.1],
+        [243.4, 116.],
+        [259.1, 126.4],
+    ],
+];
+
+#[test]
+fn both_tank_rims_and_the_raised_heads_follow_the_port_shelf() {
+    let parts = p38g_mesh_prims();
+    let name = "/FuelSelectors/Plates";
+    let plate = parts.iter().find(|p| p.prim_path.ends_with(name)).unwrap();
+    for (marks, (fore, head)) in RIMS
+        .into_iter()
+        .zip([(false, [187.5, 135.5]), (true, [253.7, 135.3])])
+    {
+        let on_face = |p: DVec3| p.z > -0.1155 && p.y > 0.05 && (p.y > 0.16) == fore;
+        let centre = midpoint(&parts, name, on_face);
+        let mut rim = plate
+            .vertices
+            .iter()
+            .map(|v| {
+                plate
+                    .rest_to_aircraft
+                    .transform_point3(DVec3::from(v.position.map(f64::from)))
+            })
+            .filter(|&v| on_face(v) && v.distance(centre) > 0.041)
+            .map(|p| project(&LEFT_REAR, [380, 198], p))
+            .collect::<Vec<_>>();
+        let axis = project(&LEFT_REAR, [380, 198], centre);
+        rim.sort_unstable_by(|a, b| (*a - axis).to_angle().total_cmp(&(*b - axis).to_angle()));
+        rim.dedup_by(|a, b| a.distance(*b) < 1e-6);
+        rim.push(*rim.first().unwrap());
+        let mut squares = 0.;
+        for mark in marks {
+            let d = rim
+                .array_windows::<2>()
+                .map(|&[a, b]| {
+                    let p = DVec2::from(mark);
+                    let edge = b - a;
+                    let k = (p - a).dot(edge) / edge.length_squared();
+                    p.distance(a + k.clamp(0., 1.) * edge)
+                })
+                .fold(f64::INFINITY, f64::min);
+            assert!(d < 2.4, "rim misses {mark:?} by {d} px");
+            squares += d * d;
+        }
+        assert!((squares / marks.len() as f64).sqrt() < 1.3);
+        let cap = midpoint(&parts, "/FuelSelectors/Fasteners", |p| {
+            p.z > -0.082 && p.x > -0.315 && p.y > 0.065 && (p.y > 0.16) == fore
+        });
+        figure_nine(cap, head, 1.9);
+    }
+}

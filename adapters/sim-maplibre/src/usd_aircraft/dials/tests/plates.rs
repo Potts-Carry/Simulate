@@ -220,6 +220,16 @@ fn painted_legends_keep_the_finish_of_their_support() {
     };
     for (host, legends) in [
         ("PortLiner/Fold", &["PortWalkLimit"][..]),
+        ("LightingCases", &["PortLights"]),
+        (
+            "FuelSelectors/Plates",
+            &[
+                "LeftMain",
+                "RightTankSelector",
+                "RightTankRear",
+                "LeftTankOff",
+            ],
+        ),
         ("PortLiner/Skin", &["PortColdAir"]),
         (
             "InstrumentPanel/Mounts",
