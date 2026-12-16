@@ -169,3 +169,24 @@ fn hood_faces_are_consistently_wound_through_the_side_folds() {
     }
     assert!(!edges.is_empty());
 }
+
+#[test]
+fn the_stowed_stay_is_inside_the_closed_hood() {
+    let parts = prims();
+    for path in ["OpenBrace/Sleeve", "OpenBrace/Link"] {
+        let arm = parts
+            .iter()
+            .find(|part| part.prim_path.ends_with(path))
+            .unwrap();
+        for v in &arm.vertices {
+            let p = arm
+                .rest_to_aircraft
+                .transform_point3(Vec3::from(v.position).as_dvec3())
+                .as_vec3();
+            assert!(
+                p.x <= crate::gondola_half_width_at(p.y, p.z),
+                "{path} at {p}"
+            );
+        }
+    }
+}

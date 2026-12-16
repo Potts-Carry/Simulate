@@ -83,16 +83,16 @@ pub fn p38g_placards() -> Vec<P38Placard> {
         P38Placard {
             name: "CockpitHeat",
             text: "COCKPIT",
-            centre_m: (crate::canopy_frames::HEAT - Vec3::Y * 0.0004 + Vec3::Z * 0.0034).to_array(),
-            right_m: [0.013, -0.0013, 0.],
-            up_m: [0., 0., 0.0032],
+            centre_m: (crate::canopy_frames::HEAT - Vec3::Y * 0.0004 + Vec3::Z * 0.0037).to_array(),
+            right_m: [0.0134, -0.00134, 0.],
+            up_m: [0., 0., 0.0036],
         },
         P38Placard {
             name: "CockpitHeatLower",
             text: "HEAT",
-            centre_m: (crate::canopy_frames::HEAT - Vec3::Y * 0.0004 - Vec3::Z * 0.0034).to_array(),
-            right_m: [0.009, -0.0009, 0.],
-            up_m: [0., 0., 0.0032],
+            centre_m: (crate::canopy_frames::HEAT - Vec3::Y * 0.0004 - Vec3::Z * 0.0037).to_array(),
+            right_m: [0.0094, -0.00094, 0.],
+            up_m: [0., 0., 0.0036],
         },
         main_switch_box(),
         // Z-4972, above the vertical bank of four toggles.

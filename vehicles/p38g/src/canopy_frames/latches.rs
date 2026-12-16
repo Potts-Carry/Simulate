@@ -2,7 +2,11 @@
 //! the washers below the brow pad and the heat control. Sections hidden
 //! against the extrusion and the positions of individual screws are inferred.
 
+mod brace;
+mod heater;
+
 use glam::Vec3;
+pub(crate) use heater::HEAT;
 
 use super::bow_section;
 use crate::cockpit_controls::turn;
@@ -32,7 +36,8 @@ pub(super) fn prims(y: f32) -> Vec<P38MeshPrim> {
         striker(&mut parts, y, side);
         crown(&mut parts, y, side);
     }
-    heater(&mut parts, y);
+    heater::build(&mut parts);
+    moving.extend(brace::prims(&mut parts));
     [
         (
             "BowHardware",
@@ -40,6 +45,11 @@ pub(super) fn prims(y: f32) -> Vec<P38MeshPrim> {
             parts.alloy,
         ),
         ("Castings", CANOPY_FRAME_INTERIOR, parts.cast),
+        (
+            "HeaterLegend",
+            crate::stations::INSIGNIA_WHITE,
+            heater::legend(),
+        ),
         ("Linkage", mat([0.25, 0.24, 0.22], 0.86, 0.28), parts.steel),
         (
             "Grommets",
@@ -277,65 +287,4 @@ fn crown(h: &mut Hardware, y: f32, side: f32) {
         Vec3::new(side * 0.161, y - 0.023, 0.875),
     ];
     h.steel.conduit(&fair_curve(&line, 4), 0.003, 10);
-}
-
-/// Location of the face carrying the two-line legend.
-pub(crate) const HEAT: Vec3 = Vec3::new(0.328, 0.309, 0.557);
-const HEAT_NORMAL: Vec3 = Vec3::new(-0.10, -0.9949874, 0.);
-
-fn heater(h: &mut Hardware, y: f32) {
-    let n = HEAT_NORMAL;
-    let knob = HEAT;
-    let p = knob - n * 0.012;
-    h.rubber.revolve(
-        p,
-        n,
-        &[
-            [-0.008, 0.007],
-            [-0.006, 0.014],
-            [-0.003, 0.016],
-            [0.008, 0.0165],
-            [0.011, 0.0158],
-            [0.012, 0.014],
-            [0.012, 0.001],
-        ],
-        32,
-    );
-    h.alloy.tube(p - n * 0.025, p - n * 0.008, 0.004, 0.004, 16);
-    let up = Vec3::new(-0.208, 0., 0.978).normalize();
-    let right = Vec3::Y.cross(up);
-    let plate = Vec3::new(0.338, y - 0.005, 0.531);
-    h.cast
-        .casting(plate, right * 0.015, up * 0.084, Vec3::Y * 0.004, 0.009);
-    h.rubber.casting(
-        plate - Vec3::Y * 0.004,
-        right * 0.005,
-        up * 0.070,
-        Vec3::Y * 0.0005,
-        0.004,
-    );
-    for k in [-1., 1.] {
-        let a = plate + up * (k * 0.076);
-        h.alloy.screw(a - Vec3::Y * 0.004, Vec3::NEG_Y, 0.0036, k);
-        let b = bow_section(y, 1.326 - k * 0.101).0 - Vec3::X * 0.021;
-        h.cast.tube(a, b, 0.006, 0.007, 12);
-    }
-    let left = Vec3::new(0.341, 0.349, 0.619);
-    let conduit = [
-        plate - up * 0.081,
-        Vec3::new(0.369, y - 0.018, 0.408),
-        Vec3::new(0.386, y - 0.028, 0.354),
-        Vec3::new(0.396, y - 0.029, 0.322),
-        Vec3::new(0.411, y - 0.028, 0.293),
-        Vec3::new(0.427, y - 0.018, 0.268),
-    ];
-    h.cable.conduit(&fair_curve(&conduit, 5), 0.0034, 10);
-    h.alloy.tube(plate + up * 0.08, left, 0.003, 0.003, 10);
-    let cord = [
-        Vec3::new(0.2747, 0.307, 0.7615),
-        Vec3::new(0.277, 0.308, 0.767),
-        Vec3::new(0.2845, 0.309, 0.765),
-        Vec3::new(0.286, 0.315, 0.764),
-    ];
-    h.cable.conduit(&fair_curve(&cord, 5), 0.0016, 10);
 }

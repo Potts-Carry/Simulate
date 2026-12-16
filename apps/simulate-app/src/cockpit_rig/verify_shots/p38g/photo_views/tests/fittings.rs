@@ -271,3 +271,30 @@ fn opposing_wing_views_register_both_hood_edges() {
         }
     }
 }
+
+#[test]
+fn right_bow_heat_slot_and_swinging_stay_register_with_the_hatch_open() {
+    let parts = p38g_mesh_prims();
+    let on = midpoint(&parts, "/Canopy/HeaterLegend", |_| true);
+    let upper = midpoint(&parts, "/Placards/CockpitHeat", |_| true);
+    let lower = midpoint(&parts, "/Placards/CockpitHeatLower", |_| true);
+    let knob = upper.midpoint(lower);
+    wings(on, [[485., 157.], [561., 302.]], 3.);
+    wings(knob, [[499., 211.], [558., 379.]], 3.6);
+    front(knob, [744., 355.], 2.);
+    let mut state = sim_core::AirframeArticulation::default();
+    let sleeve = |state: &sim_core::AirframeArticulation| points(state, "/OpenBrace/Sleeve");
+    let stowed = sleeve(&state);
+    state.cockpit.canopy.hatch = 1.;
+    let clear = sleeve(&state);
+    assert!(centre(stowed.into_iter()).x < 0.278);
+    let crest = centre(clear.iter().copied().filter(|p| p.z > 0.788));
+    // The end of the curved sleeve leaves the field in Z-4986.
+    front(crest, [759., 125.], 6.);
+    wings(crest, [[500., 25.], [574., 129.]], 6.);
+    assert!(
+        clear
+            .iter()
+            .any(|p| project(&Z4986_CAMERA, [788, 619], *p).x > 788.)
+    );
+}
