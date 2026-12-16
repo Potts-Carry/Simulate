@@ -195,6 +195,7 @@ const GYRO: Dial = Dial {
 pub(super) enum Window {
     DrumGyro,
     BoxCompass,
+    FlightIndicator,
 }
 
 impl Window {
@@ -202,6 +203,9 @@ impl Window {
         match self {
             Self::DrumGyro if template.primary == DIRECTIONAL_GYRO.primary => Some(&GYRO),
             Self::BoxCompass if template.primary == MAGNETIC_COMPASS.primary => Some(&COMPASS),
+            Self::FlightIndicator if template.primary == super::flight::HORIZON.primary => {
+                Some(&super::flight::HORIZON)
+            }
             _ => None,
         }
     }

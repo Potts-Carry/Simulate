@@ -112,3 +112,8 @@ choice made where the sources are silent.
   The [five-hundred-pound scale with intervening hundreds](https://ddaymilitaria.fr/produit/manometre-oxygene-usaaf-1943-us-wwii/)
   has a different pattern. The exact gauge model is uncertain.
   There is no simulated pressure or flow input.
+- The horizon bar, bank index and fixed miniature follow
+  [TM 1-413, Fig. 80](https://cdn.shopify.com/s/files/1/1343/9895/files/Aircraft_Instruments_1942.pdf#page=143) and the
+  [C-5 flight indicator](https://aeroantique.com/collections/artifacts-that-have-moved-on/products/gyro-horizon).
+  The lower right knob and mounting ears follow 43-2285. The exact
+  indicator type, case depth and state behind the hood are uncertain.

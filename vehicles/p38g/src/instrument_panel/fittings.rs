@@ -23,7 +23,6 @@ pub(super) fn add_relief(metal: &mut MeshBuilder, black: &mut MeshBuilder, o: &O
     match o.slot.as_str() {
         "flight_altimeter" => knob(black, metal, o, -0.74, -0.74),
         "directional_gyro" => super::windows::heading_knob(black, metal, o),
-        "gyro_horizon" => knob(black, metal, o, 0., -1.04),
         "clock" => knob(black, metal, o, -0.77, -0.76),
         _ => {}
     }

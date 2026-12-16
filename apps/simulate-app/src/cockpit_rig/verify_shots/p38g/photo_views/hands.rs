@@ -65,5 +65,17 @@ pub(super) fn exposure(
         }
         needles.set_slot_state(slot, needles.drum_live(slot), false);
     }
+    // The left wing scan shows a tilted bar. Rotation and slide are
+    // measured in the dial plane, before the oblique camera projection.
+    if matches!(plate, Plate::Wing) {
+        let slot = layout
+            .iter()
+            .position(|entry| entry.slot == "gyro_horizon")
+            .ok_or_else(|| failure("missing flight indicator".into()))?;
+        let turn = 29.37_f64.to_radians();
+        needles.set_card(slot, 0, turn, 0.00864, true);
+        needles.set(slot, 0, turn);
+        needles.set_slot_state(slot, false, false);
+    }
     Ok(state)
 }

@@ -29,6 +29,7 @@ mod cases;
 pub(crate) mod compass;
 mod faces;
 mod fittings;
+mod horizon;
 mod position;
 mod surround;
 #[cfg(test)]
@@ -202,6 +203,9 @@ pub(crate) fn instrument_panel_prims() -> Vec<P38MeshPrim> {
     }
     if let Some(o) = openings.iter().find(|o| o.slot == position::SLOT) {
         prims.extend(position::hardware(frame, o));
+    }
+    if let Some(o) = openings.iter().find(|o| o.slot == "gyro_horizon") {
+        prims.extend(horizon::fittings(frame, o));
     }
     prims.extend(faces::details(frame, &openings));
     prims.extend(windows::drums(frame, &openings));

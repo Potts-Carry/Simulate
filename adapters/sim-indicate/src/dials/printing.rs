@@ -12,6 +12,7 @@ use thiserror::Error;
 use super::source::{Law, LawKind};
 use super::{DialSource, FixedFace, PanelDials};
 
+mod flight;
 mod heading;
 
 /// Artwork carried alongside an instrument pack's mechanism document.

@@ -1,5 +1,6 @@
 {
   "profiles": [
+    {"slots": ["gyro_horizon"], "window": "FlightIndicator"},
     {"slots": ["directional_gyro"], "window": "DrumGyro", "tape_emphasis": [30, 0.203], "tube_band": [0.315, 0.836]},
     {"slots": ["magnetic_compass"], "window": "BoxCompass"},
     {"slots": ["engine_mp_left", "engine_mp_right"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.653, 0.173], "ticks": [[0.814, 0.97, 0.022], [0.771, 0.974, 0.033]]}], "flag_at": [0, 0.75]},

@@ -8,7 +8,7 @@ use std::f32::consts::TAU;
 use glam::{DMat4, Vec2, Vec3};
 use indicate_instrument_scene::Rgba8;
 use sim_core::InstrumentNeedles;
-use sim_indicate::{Mark, PanelDials, Shape, SlotDial};
+use sim_indicate::{Mark, Paint, PanelDials, Shape, SlotDial};
 
 use super::needle::Solid;
 use super::{FaceFrame, linear_rgb};
@@ -70,10 +70,10 @@ pub(super) fn outline(shape: &Shape<'_>) -> Vec<Vec2> {
 
 /// `marks`' plates, `m` metres per face unit, one solid per paint so each
 /// part has one material.
-fn plates(marks: &[Mark<'_>], m: f32, thickness_m: f32) -> Vec<(Rgba8, Solid)> {
-    let mut out: Vec<(Rgba8, Solid)> = Vec::new();
+fn plates(marks: &[Mark<'_>], m: f32, thickness_m: f32) -> Vec<(Paint, Solid)> {
+    let mut out: Vec<(Paint, Solid)> = Vec::new();
     for mark in marks {
-        let colour = mark.paint.day;
+        let colour = mark.paint;
         let points: Vec<Vec2> = outline(&mark.shape).into_iter().map(|p| p * m).collect();
         let index = match out.iter().position(|(c, _)| *c == colour) {
             Some(index) => index,
@@ -87,6 +87,18 @@ fn plates(marks: &[Mark<'_>], m: f32, thickness_m: f32) -> Vec<(Rgba8, Solid)> {
         }
     }
     out
+}
+
+// A fixed miniature, a luminous stripe and its black carrier can share
+// a mechanism. Each colour has its own daylight and night response.
+fn painted(path: String, role: PartRole, paint: Paint, solid: Solid, rest: DMat4) -> UsdMeshPart {
+    let mut part = plate_part(path, role, paint.day, solid, rest);
+    if let Some(glow) = paint.luminous {
+        part.surface = PartSurface::Luminous {
+            glow_rgb: linear_rgb(glow),
+        };
+    }
+    part
 }
 
 pub(super) fn plate_part(
@@ -148,7 +160,7 @@ pub(super) fn card_and_overlay_parts(
             .into_iter()
             .enumerate()
         {
-            let mut part = plate_part(
+            let mut part = painted(
                 format!("{}/Card{index}/{k}", face.prim_path),
                 PartRole::InstrumentCard,
                 colour,
@@ -165,7 +177,7 @@ pub(super) fn card_and_overlay_parts(
             .into_iter()
             .enumerate()
         {
-            out.push(plate_part(
+            out.push(painted(
                 format!("{}/Overlay{index}/{k}", face.prim_path),
                 PartRole::CabinInterior,
                 colour,

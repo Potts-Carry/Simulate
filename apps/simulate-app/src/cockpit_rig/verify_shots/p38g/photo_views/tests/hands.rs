@@ -96,3 +96,46 @@ fn endpoints(
             .map(|p| draw.part_to_aircraft.transform_point3(p)),
     )
 }
+
+#[test]
+fn the_two_wing_horizon_bar_tips_reproject_to_the_oblique_scan() {
+    let asset = UsdAircraftAsset::p38g_shared().unwrap();
+    let live = sim_core::AirframeArticulation::default();
+    let over_wing = hands::exposure(live, Plate::Wing).unwrap();
+    let [(_, wh, left), _] = wing_cameras();
+    let index = asset
+        .parts()
+        .iter()
+        .position(|p| p.prim_path.ends_with("/gyro_horizon/gyro_horizon/Card0/0"))
+        .unwrap();
+    let vertices = &asset.parts()[index].vertices;
+    let edge = vertices
+        .iter()
+        .map(|v| v.position[0])
+        .fold(f32::NEG_INFINITY, f32::max);
+    for (sign, mark) in [(-1., [124., 169.9]), (1., [155.1, 182.5])] {
+        let mut bounds = [DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY)];
+        for v in vertices
+            .iter()
+            .filter(|v| v.position[0] * sign > edge - 1e-6)
+        {
+            let p = DVec3::from(v.position.map(f64::from));
+            bounds = [bounds[0].min(p), bounds[1].max(p)];
+        }
+        let tip = |pose: &sim_core::AirframeArticulation| {
+            let draws = asset.evaluate_draws(pose, SlotCameraRole::PilotEye);
+            draws
+                .iter()
+                .find(|d| d.part_index == index)
+                .unwrap()
+                .part_to_aircraft
+                .transform_point3((bounds[0] + bounds[1]) * 0.5)
+        };
+        let delta = project(&left, wh, tip(&over_wing)) - DVec2::from_array(mark);
+        assert!(delta.length() < 1.2, "{sign} {delta}");
+        assert_eq!(
+            tip(&hands::exposure(live, Plate::Front).unwrap()),
+            tip(&live)
+        );
+    }
+}

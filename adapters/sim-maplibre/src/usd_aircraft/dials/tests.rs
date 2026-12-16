@@ -251,7 +251,13 @@ fn cards_tapes_and_overlays_stand_in_front_of_their_faces() {
             .find(|(_, p)| p.prim_path.contains(path))
             .unwrap()
     };
-    let (bar_index, bar) = card("/gyro_horizon/gyro_horizon/Card0/");
+    let (bar_index, bar) = card("/gyro_horizon/gyro_horizon/Card0/0");
+    let (_, rim) = card("/gyro_horizon/gyro_horizon/Card0/1");
+    assert_eq!(rim.needle_channel, bar.needle_channel);
+    assert!(matches!(bar.surface, PartSurface::Luminous { .. }));
+    assert!(matches!(rim.surface, PartSurface::Material));
+    let (_, miniature) = card("/gyro_horizon/gyro_horizon/Overlay1/0");
+    assert!(matches!(miniature.surface, PartSurface::Luminous { .. }));
     assert_eq!(bar.role, PartRole::InstrumentCard);
     let channel = bar.needle_channel.unwrap();
     let (slot, _) = (
