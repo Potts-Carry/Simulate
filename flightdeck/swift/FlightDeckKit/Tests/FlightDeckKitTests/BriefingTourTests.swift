@@ -505,6 +505,62 @@ struct BriefingTourTests {
         #expect(tafReport.fields.contains { $0.label == "From 15/06:00Z" && $0.value.contains("Mist") })
         #expect(tafReport.fields.contains { $0.label.hasPrefix("Tempo 15/06Z") && $0.value.contains("Fog") })
     }
+
+    @Test("Kalaeloa PHJR A0752/26 enforces per-end declared distances through FFI and decodes split TO/LDG fields")
+    func kalaeloaA0752DeclaredDistancesViaFFI() throws {
+        let a0752 = BriefingAttentionItem(
+            id: "JRF A0752/26",
+            category: .closedUnsafeNotam,
+            severity: .warning,
+            code: "PHJR",
+            title: "JRF A0752/26",
+            summary: "RWY 11/29 E 1090FT CLSD, RWY 11 TORA 4910 LDA 3910, RWY 29 TORA 3910 LDA 0",
+            encodedText: "!JRF A0752/26 PHJR RWY 11/29 E 1090FT CLSD DECLARED DIST: RWY 11 TORA 4910FT TODA 4910FT ASDA 4910FT LDA 3910FT. RWY 29 TORA 3910FT TODA 3910FT ASDA 3910FT LDA 0FT.",
+            notamKeyword: "RWY",
+            sections: ["ddntm"]
+        )
+        let bundle = try #require(
+            BriefingRustBridge.planTourBundle(
+                briefingId: "phjr-ffi",
+                title: "PHJR",
+                items: [a0752],
+                route: [],
+                keyAirports: ["PHJR"],
+                cruiseAltitudeFt: nil,
+                requiredRunwayFt: 6_000,
+                sessionPtr: nil
+            )
+        )
+        #expect(bundle.promptBundle.fallbackTour.stops.contains { $0.itemIds.contains("JRF A0752/26") })
+
+        let adeqJson = """
+        {
+          "airport": "PHJR",
+          "openRunwayCount": 1,
+          "closedRunwayCount": 0,
+          "longestOpenRunwayFt": 4910,
+          "longestTakeoffFt": 4910,
+          "longestLandingFt": 3910,
+          "closedRunwayLabels": ["11/29 (E 1090 ft CLSD)"],
+          "restrictions": ["RWY 29 LDA 0 ft"],
+          "meetsRequiredLength": false,
+          "meetsTakeoffLength": false,
+          "meetsLandingLength": false,
+          "runwayEnds": [
+            {"runwayLabel":"11/29","end":"11","effectiveTakeoffFt":4910,"effectiveLandingFt":3910,"toraFt":4910,"todaFt":4910,"asdaFt":4910,"ldaFt":3910,"maxWingspanFt":null,"wingspanBlocked":false,"meetsTakeoff":false,"meetsLanding":false},
+            {"runwayLabel":"11/29","end":"29","effectiveTakeoffFt":3910,"effectiveLandingFt":0,"toraFt":3910,"todaFt":3910,"asdaFt":3910,"ldaFt":0,"maxWingspanFt":null,"wingspanBlocked":false,"meetsTakeoff":false,"meetsLanding":false}
+          ],
+          "summary": "PHJR: 1/1 RWYs usable, max TO 4910 / LDG 3910 ft (closed: 11/29 (E 1090 ft CLSD); RWY 29 LDA 0 ft)"
+        }
+        """
+        let decoded = try JSONDecoder().decode(BriefingRunwayAdequacy.self, from: Data(adeqJson.utf8))
+        #expect(decoded.longestTakeoffFt == 4910)
+        #expect(decoded.longestLandingFt == 3910)
+        #expect(decoded.meetsTakeoffLength == false)
+        #expect(decoded.meetsLandingLength == false)
+        #expect(decoded.runwayEnds.count == 2)
+        #expect(decoded.runwayEnds.first { $0.end == "29" }?.effectiveLandingFt == 0)
+    }
 }
 
 private struct MockTourBackend: BriefingLLMBackend {

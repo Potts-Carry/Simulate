@@ -248,7 +248,10 @@ fn make_runway_closure_stop(
         .find(|a| same_airport(&a.airport, &p.item.code));
     let mut takeaway = truncated(&p.item.summary, 150);
     if let Some(a) = adeq {
-        badges.push(format!("OPEN MAX {} FT", a.longest_open_runway_ft));
+        badges.push(format_open_max_badge(a));
+        if !a.restrictions.is_empty() {
+            badges.push("RWY RESTRICTION".to_owned());
+        }
         takeaway = truncated(&format!("{takeaway}. {}", a.summary), 220);
     }
     let anch = p.anchor.as_ref();
@@ -269,6 +272,17 @@ fn make_runway_closure_stop(
         focus_bounds: None,
         force_north_up: false,
         sub_highlight_labels: Vec::new(),
+    }
+}
+
+fn format_open_max_badge(a: &BriefingRunwayAdequacy) -> String {
+    match (a.longest_takeoff_ft, a.longest_landing_ft) {
+        (Some(0), Some(0)) => "ALL RWYS CLSD".to_owned(),
+        (Some(to), Some(ldg)) if to == ldg => format!("OPEN MAX {to} FT"),
+        (Some(to), Some(ldg)) => format!("OPEN MAX TO {to} / LDG {ldg} FT"),
+        (Some(to), None) => format!("OPEN MAX TO {to} / LDG UNK"),
+        (None, Some(ldg)) => format!("OPEN MAX TO UNK / LDG {ldg}"),
+        (None, None) => "OPEN MAX UNK".to_owned(),
     }
 }
 

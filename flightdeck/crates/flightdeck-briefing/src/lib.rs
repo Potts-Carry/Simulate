@@ -36,7 +36,8 @@ pub use ngb::{
     same_airport, summarize_deterministic,
 };
 pub use runway::{
-    BriefingRunwayAdequacy, ParsedClosureExtent, assess_airport_runway_adequacy,
+    BriefingRunwayAdequacy, ParsedClosureExtent, RunwayEndAdequacy, RunwayOperationRequirements,
+    assess_airport_runway_adequacy, assess_airport_runway_adequacy_with_requirements,
     is_special_security_airspace, parse_runway_closure_extent,
 };
 pub use tools::BriefingToolExecutor;
