@@ -1,8 +1,29 @@
 //! Turned profiles with returns, such as an inlet lip or a recessed wheel face.
 
-use super::{MeshBuilder, TAU, Vec2, Vec3};
+use super::{Inside, MeshBuilder, TAU, Vec2, Vec3};
 
 impl MeshBuilder {
+    pub(crate) fn tube(&mut self, start: Vec3, end: Vec3, r_start: f32, r_end: f32, sides: u32) {
+        let axis = end - start;
+        let Some(dir) = axis.try_normalize() else {
+            return;
+        };
+        let (u, v) = orthonormal_basis(dir);
+        let ring = |centre: Vec3, radius: f32| -> Vec<Vec3> {
+            (0..sides.max(3))
+                .map(|i| {
+                    let a = TAU * i as f32 / sides.max(3) as f32;
+                    centre + (u * a.cos() + v * a.sin()) * radius
+                })
+                .collect()
+        };
+        self.loft(
+            &[ring(start, r_start), ring(end, r_end)],
+            true,
+            Inside::Axis,
+        );
+    }
+
     /// Sweep (axial distance, radius) pairs. The profile runs toward the
     /// positive axis on the outside, then back along any inside wall.
     /// A radial test against the axis would invert the return's winding.
@@ -48,4 +69,11 @@ impl MeshBuilder {
             previous = Some(start);
         }
     }
+}
+
+fn orthonormal_basis(axis: Vec3) -> (Vec3, Vec3) {
+    let seed = if axis.z.abs() < 0.9 { Vec3::Z } else { Vec3::X };
+    let u = axis.cross(seed).normalize_or(Vec3::X);
+    let v = axis.cross(u).normalize_or(Vec3::Y);
+    (u, v)
 }

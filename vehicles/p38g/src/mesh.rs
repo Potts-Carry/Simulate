@@ -296,27 +296,6 @@ impl MeshBuilder {
         }
     }
 
-    pub(crate) fn tube(&mut self, start: Vec3, end: Vec3, r_start: f32, r_end: f32, sides: u32) {
-        let axis = end - start;
-        let Some(dir) = axis.try_normalize() else {
-            return;
-        };
-        let (u, v) = orthonormal_basis(dir);
-        let ring = |centre: Vec3, radius: f32| -> Vec<Vec3> {
-            (0..sides.max(3))
-                .map(|i| {
-                    let a = TAU * i as f32 / sides.max(3) as f32;
-                    centre + (u * a.cos() + v * a.sin()) * radius
-                })
-                .collect()
-        };
-        self.loft(
-            &[ring(start, r_start), ring(end, r_end)],
-            true,
-            Inside::Axis,
-        );
-    }
-
     pub(crate) fn ellipsoid(&mut self, centre: Vec3, radii: Vec3, slices: u32, stacks: u32) {
         let slices = slices.max(4);
         let stacks = stacks.max(3);
@@ -494,11 +473,4 @@ pub(crate) fn row_centroid(ring: Option<&Vec<Vec3>>) -> Option<Vec3> {
         return None;
     }
     Some(ring.iter().copied().sum::<Vec3>() / ring.len() as f32)
-}
-
-fn orthonormal_basis(axis: Vec3) -> (Vec3, Vec3) {
-    let seed = if axis.z.abs() < 0.9 { Vec3::Z } else { Vec3::X };
-    let u = axis.cross(seed).normalize_or(Vec3::X);
-    let v = axis.cross(u).normalize_or(Vec3::Y);
-    (u, v)
 }
