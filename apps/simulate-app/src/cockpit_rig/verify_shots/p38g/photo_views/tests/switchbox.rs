@@ -230,3 +230,70 @@ fn the_end_of_each_bat_and_each_pale_button_registers_above_the_nut() {
         }
     }
 }
+
+#[test]
+fn the_lower_cover_matches_the_four_edges_in_each_wing_image() {
+    let parts = sim_p38g::p38g_mesh_prims();
+    let part = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/SwitchBoxes/Plated"))
+        .unwrap();
+    let rim: Vec<_> = part
+        .vertices
+        .iter()
+        .map(|v| {
+            part.rest_to_aircraft
+                .transform_point3(DVec3::from(v.position.map(f64::from)))
+        })
+        .filter(|v| v.z < 0.065 && (0.036..0.126).contains(&v.x) && v.y < 0.661)
+        .collect();
+    let [(_, ls, l), (_, rs, r)] = wing_cameras();
+    check_contour(
+        &rim,
+        &l,
+        ls,
+        &[
+            [192.2, 425.1],
+            [204.3, 421.3],
+            [211.5, 419.1],
+            [223.5, 415.1],
+            [228.2, 417.4],
+            [228.9, 425.5],
+            [228.9, 430.3],
+            [229.8, 438.4],
+            [225.3, 442.9],
+            [213.3, 446.2],
+            [206.3, 448.9],
+            [194.3, 452.1],
+            [189.8, 451.2],
+            [189.2, 443.],
+            [188.8, 438.1],
+            [188.1, 429.9],
+        ],
+        0.98,
+    );
+    check_contour(
+        &rim,
+        &r,
+        rs,
+        &[
+            [448.4, 511.9],
+            [461.5, 516.3],
+            [469.2, 519.2],
+            [482.5, 522.9],
+            [487.1, 528.4],
+            [486.9, 537.7],
+            [486.2, 543.3],
+            [485.8, 552.5],
+            [480.8, 554.8],
+            [468., 549.9],
+            [462.9, 548.1],
+            [450.1, 543.2],
+            [443.2, 535.1],
+            [443.2, 531.5],
+            [443.2, 526.9],
+            [444.2, 518.8],
+        ],
+        0.98,
+    );
+}

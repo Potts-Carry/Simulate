@@ -160,6 +160,10 @@ fn both_pedals_clear_the_centre_tunnel_console_stand_and_pressure_line() {
         ("/PortStand/Tube", 0.003),
         ("/PortStand", 0.003),
         ("/Pedestal", 0.003),
+        ("/Pedestal/Web", 0.003),
+        ("/Pedestal/Controls", 0.003),
+        ("/Pedestal/Regulator", 0.003),
+        ("/Pedestal/Studs", 0.003),
         ("/PortStand/Hardware", 0.003),
     ] {
         let obstacle = parts
@@ -180,5 +184,5 @@ fn both_pedals_clear_the_centre_tunnel_console_stand_and_pressure_line() {
             checked = checked.wrapping_add(1);
         }
     }
-    assert_eq!(checked, 56);
+    assert_eq!(checked, 112);
 }

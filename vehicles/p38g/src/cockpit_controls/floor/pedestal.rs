@@ -2,6 +2,7 @@
 //! in the two wing photographs. Their positions are independent of the
 //! valve selector pair on the left wall. Hidden box depth is inferred.
 
+mod bracket;
 mod crank;
 mod flow;
 mod primer;
@@ -36,6 +37,7 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     let indicator = flow::build(&mut p);
     let pump = primer::build(&mut p);
     let mut parts = crank::crank(&mut p);
+    parts.push(bracket::build(&mut p));
     parts.extend(indicator);
     parts.extend(pump);
     parts.extend(regulator::prims());
@@ -108,7 +110,6 @@ fn base(p: &mut Parts) {
         p.metal
             .screw(Vec3::new(-0.098, y, -0.186), Z, 0.003, 0.39 + y);
     }
-    upright(p);
 }
 
 // Five fasteners in the wing pair give a 10.6 degree slope, close
@@ -157,32 +158,5 @@ fn cover(p: &mut Parts) {
         let n = (Z - Y * slope).normalize();
         p.metal
             .screw(Vec3::new(x, y, surface(y)), n, r, 0.48 + 0.51 * i as f32);
-    }
-}
-
-fn upright(p: &mut Parts) {
-    let axle = Vec3::new(0., 0.634, -0.134);
-    p.case.casting(axle, X * 0.080, Y * 0.050, Z * 0.019, 0.006);
-    let frame = Vec3::new(0., 0.699, -0.115);
-    p.case
-        .casting(frame, X * 0.096, Z * 0.089, Y * 0.017, 0.006);
-    for s in [-1., 1.] {
-        p.case.casting(
-            frame + X * s * 0.084 - Z * 0.052,
-            X * 0.009,
-            Y * 0.014,
-            Z * 0.137,
-            0.004,
-        );
-        for z in [-0.192, -0.040] {
-            let at = Vec3::new(s * 0.090, 0.682, z);
-            p.metal.screw(at, -Y, 0.003, s + z);
-        }
-    }
-    for s in [-1., 1.] {
-        let leg = Vec3::new(0.023 + 0.032 * s, 0.601, -0.135);
-        p.metal.casting(leg, X * 0.011, Y * 0.040, Z * 0.020, 0.006);
-        p.metal
-            .screw(leg - Y * 0.027 + Z * 0.020, Z, 0.003, 0.5 * s);
     }
 }

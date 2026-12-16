@@ -64,6 +64,7 @@ fn part(name: &str, finish: P38Material, b: MeshBuilder) -> P38MeshPrim {
 
 fn housing(shell: &mut MeshBuilder, cast: &mut MeshBuilder) {
     let n = orientation() * Z;
+    skirt(cast, n);
     cast.revolve(
         CAP,
         n,
@@ -164,4 +165,48 @@ fn diluter(cast: &mut MeshBuilder, screws: &mut MeshBuilder) -> MeshBuilder {
     });
     tab.loft(&rows, true, Inside::Axis);
     tab
+}
+
+// The casting sits at the rake of the cap. A straight skirt under
+// the sloping flange leaves a flat seat on the transverse ledge.
+fn skirt(cast: &mut MeshBuilder, n: Vec3) {
+    let centre = CAP - n * 0.052;
+    let up = n.cross(X).normalize();
+    let right = up.cross(n);
+    cast.revolve(
+        centre,
+        n,
+        &[
+            [-0.0036, 0.0265],
+            [-0.0036, 0.0348],
+            [-0.003, 0.0353],
+            [-0.0007, 0.0353],
+            [0., 0.0347],
+            [0., 0.0265],
+            [-0.0036, 0.0265],
+        ],
+        56,
+    );
+    let rows = [
+        (0.027, 0.),
+        (0.027, -0.0048),
+        (0.024, -0.006),
+        (0.0245, -0.008),
+        (0.0245, -0.133),
+    ]
+    .map(|(r, d)| {
+        (0..48)
+            .map(|i| {
+                let (s, c) = (i as f32 * std::f32::consts::TAU / 48.).sin_cos();
+                let mut p = centre + (right * c + up * s) * r;
+                if d < -0.1 {
+                    p.z = d;
+                    p
+                } else {
+                    p + n * d
+                }
+            })
+            .collect()
+    });
+    cast.loft(&rows, true, Inside::Axis);
 }

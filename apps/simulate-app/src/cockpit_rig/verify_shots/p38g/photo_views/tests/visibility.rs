@@ -332,3 +332,34 @@ fn the_footwell_rivets_and_tube_fall_on_both_inner_cheeks() {
         assert_eq!(liner.first(&l, ls, q), Some("/Clips"), "{q:?}");
     }
 }
+
+#[test]
+fn both_wings_look_through_the_web_and_past_the_lower_cover() {
+    let mut state = AirframeArticulation::default();
+    for (i, (_, size, cam)) in super::wing_cameras().into_iter().enumerate() {
+        super::super::wing_controls(&mut state, i == 1);
+        let interior = Assembly::collect(&state, "");
+        let rays = if i == 0 {
+            [
+                ([162.31, 453.98], "Footways"),
+                ([166., 454.], "Pedestal/Web"),
+                ([173., 443.], "Pedestal/Web"),
+                ([189., 455.], "RudderPedalRight/Edges"),
+                ([199., 431.], "SwitchBoxes/Plated"),
+                ([215., 455.], "RudderPedalRight"),
+            ]
+        } else {
+            [
+                ([438.82, 529.56], "Footways"),
+                ([435., 529.], "Pedestal/Web"),
+                ([437., 525.6], "Pedestal/Web"),
+                ([461., 531.], "SwitchBoxes/Plated"),
+                ([465., 569.], "Pedestal/Studs"),
+                ([475., 563.], "Pedestal/Studs"),
+            ]
+        };
+        for (at, part) in rays {
+            assert_eq!(interior.first(&cam, size, at), Some(part), "{i} at {at:?}");
+        }
+    }
+}

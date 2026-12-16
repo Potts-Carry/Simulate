@@ -143,3 +143,69 @@ pub(super) fn feed(hose: &mut MeshBuilder, duct: &mut MeshBuilder, screws: &mut 
     );
     screws.screw(end + X * 0.024 - Z * 0.012 - Y * 0.003, Z, 0.003, 1.66);
 }
+
+// The brighter sleeve is seen nearly end on from the port wing. The
+// other photograph resolves both ferrules. The bend behind the sleeve
+// is hidden and stays inboard of the moving pedal links.
+pub(super) fn inlet(line: &mut MeshBuilder, metal: &mut MeshBuilder, mount: Vec3) {
+    let axis = Vec3::new(0.367, 0.928, 0.069).normalize();
+    let at = |s| mount + axis * s;
+    line.revolve(
+        mount,
+        axis,
+        &[
+            [0.006, 0.],
+            [0.006, 0.0072],
+            [0.012, 0.0072],
+            [0.014, 0.0056],
+            [0.035, 0.0056],
+            [0.036, 0.0062],
+            [0.0405, 0.0062],
+            [0.0405, 0.],
+        ],
+        24,
+    );
+    metal.revolve(
+        mount,
+        axis,
+        &[
+            [0.0401, 0.],
+            [0.0401, 0.0063],
+            [0.041, 0.0072],
+            [0.0448, 0.0072],
+            [0.0454, 0.0065],
+            [0.046, 0.0065],
+            [0.0466, 0.0072],
+            [0.05, 0.0072],
+            [0.05, 0.006],
+            [0.058, 0.006],
+            [0.058, 0.008],
+            [0.0602, 0.008],
+            [0.0614, 0.006],
+            [0.062, 0.0055],
+            [0.063, 0.004],
+            [0.090, 0.004],
+            [0.090, 0.],
+        ],
+        32,
+    );
+    metal.tube(at(0.04996), at(0.05814), 0.0087, 0.0087, 6);
+    let joint = at(0.0898);
+    let drop = joint + axis * 0.014 - Z * 0.023;
+    let elbow = Vec3::new(0.076, 0.742, -0.158);
+    let side = Vec3::new(0.0354, 0.699, -0.185);
+    let mut samples = curve(joint, drop, axis * 0.010, -Z * 0.014, 10);
+    samples.extend(
+        curve(drop, elbow, -Z * 0.023, -Z * 0.014 - Y * 0.009, 10)
+            .into_iter()
+            .skip(1),
+    );
+    samples.extend(
+        curve(elbow, side, -Z * 0.025 - Y * 0.016, -X * 0.024, 14)
+            .into_iter()
+            .skip(1),
+    );
+    let path = samples.iter().map(|v| v.0).collect::<Vec<_>>();
+    line.conduit(&path, 0.00425, 16);
+    line.tube(side - X * 0.00025, side + X * 0.0075, 0.008, 0.0062, 16);
+}

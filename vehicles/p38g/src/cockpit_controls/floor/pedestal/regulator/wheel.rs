@@ -23,6 +23,7 @@ fn mast(body: &mut MeshBuilder, metal: &mut MeshBuilder, out: Vec3, n: Vec3, hub
         ],
         36,
     );
+    super::hose::inlet(body, metal, t - n * 0.041);
     let joint = CAP - n * 0.030;
     body.tube(joint + out * 0.035, joint + out * 0.054, 0.013, 0.012, 24);
 

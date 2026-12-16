@@ -205,25 +205,65 @@ fn paddles(p: &mut BoxParts) {
     }
 }
 
+// The exposed plate is about 3 by 2¼ inches. The short sides are
+// foreshortened differently in the two wing views. Preserve the small
+// skew and leave the hole in the adjacent support exposed from both.
 fn lower_cover(p: &mut BoxParts) {
-    let face = Vec3::new(0.081, 0.654, 0.032);
-    p.black
-        .casting(face + Y * 0.035, X * 0.049, Z * 0.032, Y * 0.035, 0.008);
-    p.tin
-        .casting(face - Y * 0.001, X * 0.037, Z * 0.026, Y * 0.0014, 0.003);
-    for s in [-1., 1.] {
-        for t in [-1., 1.] {
+    let face = Vec3::new(0.0822, 0.64928, 0.0308);
+    let r = glam::Quat::from_rotation_x(-0.08926)
+        * glam::Quat::from_rotation_y(-0.039)
+        * glam::Quat::from_rotation_z(-0.06074);
+    let [x, y, z] = [X, Y, Z].map(|v| r * v);
+    p.tin.casting(
+        face + y * 0.00123,
+        x * 0.0381,
+        z * 0.028575,
+        y * 0.00123,
+        0.00485,
+    );
+    for dx in [-0.026, 0.026] {
+        for dz in [-0.0184, 0.0184] {
             p.metal.screw(
-                face + Vec3::new(s * 0.031, -0.0024, t * 0.020),
-                -Y,
-                0.003,
-                s + 0.47 * t,
+                face + x * dx + z * dz,
+                -y,
+                0.00327,
+                0.67 + dx * 87. + dz * 13.,
             );
         }
     }
-    let edge = face + X * 0.049 + Y * 0.028;
+    p.black.casting(
+        face + y * 0.0074,
+        x * 0.04083,
+        z * 0.0325,
+        y * 0.00504,
+        0.00625,
+    );
+    p.black.casting(
+        face + y * 0.04041,
+        x * 0.04025,
+        z * 0.03245,
+        y * 0.028,
+        0.006,
+    );
+    // A folded plate takes the top of the case to the tray. Keep the
+    // return behind the lip so the joint reads even under the glare.
+    p.black.casting(
+        face + y * 0.01268,
+        x * 0.0408,
+        z * 0.03294,
+        y * 0.00085,
+        0.0064,
+    );
+    p.black.casting(
+        Vec3::new(0.085, 0.705, 0.063),
+        X * 0.033,
+        Y * 0.012,
+        Z * 0.006,
+        0.0027,
+    );
+    let edge = face + x * 0.04025 + y * 0.028;
     p.rubber
-        .casting(edge - Y * 0.021, Z * 0.030, Y * 0.007, X * 0.004, 0.004);
+        .casting(edge - y * 0.009, z * 0.026, y * 0.006, x * 0.0035, 0.004);
     p.tin
-        .tube(edge - X * 0.005, edge + X * 0.006, 0.007, 0.007, 6);
+        .tube(edge - x * 0.0002, edge + x * 0.006, 0.007, 0.007, 6);
 }

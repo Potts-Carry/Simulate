@@ -116,6 +116,8 @@ fn the_trim_window_register_dial_and_crank_are_closed() {
     for key in [
         "Pedestal",
         "Pedestal/Hardware",
+        "Pedestal/Controls",
+        "Pedestal/Web",
         "Pedestal/Enamel",
         "Pedestal/TrimRim",
         "Pedestal/rudder_trim/print",

@@ -65,9 +65,9 @@ fn both_electrical_meters_ears_and_lower_box_register_in_place() {
         wings(pin, pins, 3.6);
     }
     let cover = midpoint(&parts, "/SwitchBoxes/Plated", |v| {
-        v.z < 0.060 && v.x > 0. && v.y < 0.655
+        v.z < 0.065 && v.x > 0.036 && v.x < 0.126 && v.y < 0.661
     });
-    wings(cover, [[209., 434.], [464., 529.]], 2.5);
+    wings(cover, [[209., 434.], [464.8, 533.1]], 1.35);
     let title = midpoint(&parts, "/Placards/MainSwitchBox", |_| true);
     front(title, [496., 386.], 1.8);
     let [(_, size, cam), _] = wing_cameras();
