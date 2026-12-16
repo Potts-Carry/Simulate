@@ -380,3 +380,13 @@ fn receiver_knurls_cradle_and_plug_are_closed() {
         );
     }
 }
+
+#[test]
+fn the_radio_head_has_solid_keys_slotted_deck_and_recessed_ports() {
+    let parts = prims();
+    for key in [
+        "Remote", "Deck", "Shade", "Keys", "Metal", "Tabs", "Grip", "Lenses", "Lead", "Brackets",
+    ] {
+        check(&parts, &format!("/P38g/CockpitInterior/Radio{key}"));
+    }
+}

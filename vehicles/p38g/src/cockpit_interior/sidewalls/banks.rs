@@ -1,9 +1,6 @@
-//! The five push buttons, top selector and two rectangular inserts on the
-//! SCR-522 box are visible in T.O. 01-75FB-1 fig. 8 and Z-4972. The right
-//! wing view shows the order, spacing and height of the buttons from above.
-//! The boxes share neither a face nor a switch shaft.
+//! Enclosures and stowage along the cockpit walls.
 
-use super::{Liners, radio, wall};
+use super::{Liners, wall};
 use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, fair_curve, fixed, mat};
 use glam::Vec3;
 
@@ -25,32 +22,16 @@ pub(crate) fn crown() -> Vec3 {
 pub(crate) const PORT_LEGEND: Vec3 = Vec3::new(-0.3184, 0.157, 0.256);
 
 pub(super) fn populate(p: &mut Liners) -> Vec<P38MeshPrim> {
-    let mut radio = MeshBuilder::new();
-    let mut keys = MeshBuilder::new();
     let mut housings = MeshBuilder::new();
-    radio::populate(p, &mut radio, &mut keys);
     lighting(p, &mut housings);
     stowage(p);
     connections(p);
-    [
-        ("RadioRemote", mat([0.016, 0.016, 0.018], 0.12, 0.58), radio),
-        ("RadioKeys", mat([0.19, 0.012, 0.021], 0.05, 0.255), keys),
-        (
-            "LightingCases",
-            mat([0.236, 0.239, 0.181], 0.24, 0.41),
-            housings,
-        ),
-    ]
-    .into_iter()
-    .map(|(name, m, b)| {
-        fixed(
-            &format!("/P38g/CockpitInterior/{name}"),
-            P38PartRole::CabinInterior,
-            m,
-            b,
-        )
-    })
-    .collect()
+    vec![fixed(
+        "/P38g/CockpitInterior/LightingCases",
+        P38PartRole::CabinInterior,
+        mat([0.236, 0.239, 0.181], 0.24, 0.41),
+        housings,
+    )]
 }
 
 fn dimmer(p: &mut Liners, base: Vec3, n: Vec3) {

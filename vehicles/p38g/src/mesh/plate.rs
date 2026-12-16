@@ -11,9 +11,12 @@ const HOLE_SEGMENTS: usize = 64;
 
 /// Rim of a circular opening, clockwise from twelve o'clock in the pilot view.
 fn bore([x, z]: [f32; 2], radius: f32) -> Vec<Vec2> {
-    (0..HOLE_SEGMENTS)
+    // Small bores in a row can leave a chain of sub-threshold ears
+    // along a tangent. Keep the chord above about half a millimetre.
+    let count = if radius < 0.0045 { 32 } else { HOLE_SEGMENTS };
+    (0..count)
         .map(|i| {
-            let (s, c) = (TAU * i as f32 / HOLE_SEGMENTS as f32).sin_cos();
+            let (s, c) = (TAU * i as f32 / count as f32).sin_cos();
             Vec2::new(x + radius * s, z + radius * c)
         })
         .collect()
@@ -86,13 +89,36 @@ pub(crate) fn punched_plate(
     half_thickness: f32,
     holes: &[([f32; 2], f32)],
 ) -> MeshBuilder {
+    slotted_plate(outline, half_thickness, holes, &[])
+}
+
+/// Switch plates have both round bores and rectangular slots. The
+/// slot arguments are centre and half extents in the local XZ plane.
+pub(crate) fn slotted_plate(
+    outline: &[[f32; 2]],
+    half_thickness: f32,
+    holes: &[([f32; 2], f32)],
+    slots: &[([f32; 2], [f32; 2])],
+) -> MeshBuilder {
     let mut mesh = MeshBuilder::new();
     // Face outward at the perimeter and into the bores at the returns.
     let mut plate: Vec<Vec2> = outline.iter().rev().copied().map(Vec2::from).collect();
-    let mut starts = Vec::with_capacity(holes.len());
+    let mut starts = Vec::with_capacity(holes.len() + slots.len());
     side(&mut mesh, &plate, half_thickness);
     for &(centre, radius) in holes {
         let rim = bore(centre, radius);
+        side(&mut mesh, &rim, half_thickness);
+        starts.push(plate.len());
+        plate.extend(rim);
+    }
+    for &([x, y], [u, v]) in slots {
+        let rim = [
+            [x - u, y + v],
+            [x + u, y + v],
+            [x + u, y - v],
+            [x - u, y - v],
+        ]
+        .map(Vec2::from);
         side(&mut mesh, &rim, half_thickness);
         starts.push(plate.len());
         plate.extend(rim);

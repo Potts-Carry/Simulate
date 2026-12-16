@@ -242,3 +242,26 @@ fn the_receiver_plug_and_loop_are_clear_of_the_radio_and_seat() {
         assert_eq!(interior.first(&l, size, at), Some(key.as_str()), "{at:?}");
     }
 }
+
+#[test]
+fn radio_keys_and_selector_clear_their_apertures() {
+    let mut state = AirframeArticulation::default();
+    super::super::wing_controls(&mut state, false);
+    let radio = Assembly::collect(&state, "Radio");
+    let [(_, size, l), _] = super::wing_cameras();
+    for p in [
+        [450.3, 365.7],
+        [458.8, 368.3],
+        [466.9, 373.4],
+        [475.4, 379.],
+        [484., 384.3],
+    ] {
+        assert_eq!(radio.first(&l, size, p), Some("Keys"), "{p:?}");
+    }
+    for p in [[511., 381.], [506., 389.]] {
+        assert_eq!(radio.first(&l, size, p), Some("Grip"), "{p:?}");
+    }
+    for p in [[493., 496.], [510., 513.], [536., 530.]] {
+        assert_eq!(radio.first(&l, size, p), Some("Lead"), "{p:?}");
+    }
+}

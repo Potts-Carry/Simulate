@@ -15,6 +15,8 @@ pub(crate) mod lighting;
 pub(crate) mod radio;
 mod receiver;
 
+const BACKING_X: f32 = 0.384;
+
 struct Liners {
     skin: MeshBuilder,
     enamel: MeshBuilder,
@@ -72,6 +74,7 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     })
     .chain(equipment)
     .chain(lighting::prims())
+    .chain(radio::prims())
     .chain(receiver::prims())
     .collect()
 }

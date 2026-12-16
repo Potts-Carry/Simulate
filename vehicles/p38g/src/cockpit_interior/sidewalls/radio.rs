@@ -7,10 +7,13 @@
 
 use glam::Vec3;
 
-use super::{Liners, wall};
+mod deck;
+use super::{BACKING_X, wall};
 use crate::cockpit_placards::P38Placard;
 use crate::drawing::INCH_M;
 use crate::mesh::{MeshBuilder, fair_curve};
+use crate::mesh::{P38MeshPrim, P38PartRole, fixed, mat};
+use crate::stations::COCKPIT_GREEN;
 
 // The five crowns and the four inboard corners set the installed attitude.
 // Origin at the middle of the inboard edge of the button face.
@@ -30,22 +33,66 @@ fn row(i: usize) -> f32 {
     LENGTH * 0.5 - (i + 1) as f32 * 0.75 * INCH_M
 }
 
-pub(super) fn populate(p: &mut Liners, black: &mut MeshBuilder, resin: &mut MeshBuilder) {
+#[derive(Default)]
+struct Radio {
+    black: MeshBuilder,
+    deck: MeshBuilder,
+    strip: MeshBuilder,
+    resin: MeshBuilder,
+    metal: MeshBuilder,
+    brass: MeshBuilder,
+    grip: MeshBuilder,
+    lenses: MeshBuilder,
+    lead: MeshBuilder,
+    cradle: MeshBuilder,
+}
+
+pub(super) fn prims() -> Vec<P38MeshPrim> {
+    let mut p = Radio::default();
+    enclosure(&mut p);
+    deck::build(&mut p);
+    let lacquer = mat([0.016, 0.016, 0.018], 0.12, 0.58);
+    [
+        ("Remote", lacquer, p.black),
+        ("Deck", lacquer, p.deck),
+        ("Shade", lacquer, p.strip),
+        ("Keys", mat([0.19, 0.012, 0.021], 0.05, 0.248), p.resin),
+        ("Metal", mat([0.475, 0.454, 0.411], 0.77, 0.317), p.metal),
+        ("Tabs", mat([0.496, 0.388, 0.227], 0.715, 0.365), p.brass),
+        ("Grip", mat([0.017, 0.015, 0.014], 0.02, 0.233), p.grip),
+        ("Lenses", mat([0.078, 0.075, 0.069], 0.024, 0.274), p.lenses),
+        ("Lead", mat([0.39, 0.356, 0.275], 0.11, 0.474), p.lead),
+        ("Brackets", COCKPIT_GREEN, p.cradle),
+    ]
+    .into_iter()
+    .map(|(key, m, b)| {
+        fixed(
+            &format!("/P38g/CockpitInterior/Radio{key}"),
+            P38PartRole::CabinInterior,
+            m,
+            b,
+        )
+    })
+    .collect()
+}
+
+fn enclosure(p: &mut Radio) {
     let half = ACROSS * (WIDTH * 0.5);
     let body = EDGE + half - UP * (DEPTH * 0.5);
-    black.casting(
-        body,
+    let headroom = 0.0042;
+    p.black.casting(
+        body - UP * (headroom * 0.5),
         half - ACROSS * 0.001,
         FWD * (LENGTH * 0.5),
-        UP * (DEPTH * 0.5),
+        UP * ((DEPTH - headroom) * 0.5),
         0.003,
     );
     for side in [-1., 1.] {
         let rim = body + (half - ACROSS * 0.00085) * side;
-        black.casting(
-            rim,
+        p.black.casting(
+            rim - UP * 0.001,
             FWD * (LENGTH * 0.5),
-            UP * (DEPTH * 0.5),
+            UP * (DEPTH * 0.5 - 0.001),
             ACROSS * 0.00085,
             0.002,
         );
@@ -57,52 +104,58 @@ pub(super) fn populate(p: &mut Liners, black: &mut MeshBuilder, resin: &mut Mesh
         }
     }
     supports(p, body + half);
-    data_plates(p, black, body - half);
+    data_plates(p, body - half);
     connector(p, body - UP * (DEPTH * 0.5));
-    buttons(p, black, resin);
-    indicators(p, black);
-    selector(p, black);
 }
 
-fn supports(p: &mut Liners, back: Vec3) {
+// Bridge to the riveted liner behind the control head. A full-depth
+// slab would pass through the frame and the duct at the bow foot.
+fn supports(p: &mut Radio, back: Vec3) {
     for sign in [-1., 1.] {
         let foot = back + FWD * (sign * 1.49 * INCH_M);
-        let end = wall(1., foot.y, foot.z, 0.008);
-        let bridge = end - foot;
-        p.skin.casting(
-            foot + bridge * 0.5,
-            FWD * 0.007,
-            UP * 0.030,
-            bridge * 0.5,
-            0.0025,
-        );
-        for t in [-1., 1.] {
-            let a = foot + UP * (t * 0.835 * INCH_M);
-            p.metal.tube(a, a + ACROSS * 0.003, 0.0043, 0.0043, 6);
+        let face = Vec3::new(BACKING_X - 0.0013, foot.y, foot.z);
+        p.cradle
+            .casting(face, Vec3::Y * 0.012, UP * 0.0305, Vec3::X * 0.0014, 0.0024);
+        let offset = face - foot;
+        p.cradle
+            .slab(foot + offset * 0.5, FWD * 0.0011, UP * 0.025, offset * 0.5);
+        p.cradle
+            .casting(foot, FWD * 0.007, UP * 0.029, ACROSS * 0.0014, 0.0024);
+        for side in [-1., 1.] {
+            let a = foot + UP * (side * 0.835 * INCH_M);
+            p.metal.tube(a, a + ACROSS * 0.004, 0.0043, 0.0043, 6);
+            for b in [-1., 1.] {
+                let seat = face + UP * (side * 0.021) + Vec3::Y * (b * 0.006) - Vec3::X * 0.0014;
+                p.metal.screw(seat, -Vec3::X, 0.0034, b * side);
+            }
         }
     }
 }
 
-fn data_plates(p: &mut Liners, black: &mut MeshBuilder, centre: Vec3) {
-    for (dz, h) in [(0.016, 0.0135), (-0.014, 0.012)] {
-        let plate = centre + UP * dz - FWD * 0.005;
+fn data_plates(p: &mut Radio, centre: Vec3) {
+    // The side plates project nearly symmetrically about the case
+    // centre in Z-4972 and fig. 8. Neither serial is recoverable.
+    for (dz, h) in [(0.016, 0.0133), (-0.0145, 0.01335)] {
+        let plate = centre + UP * dz;
         p.metal
-            .casting(plate, FWD * 0.034, UP * h, ACROSS * 0.0009, 0.0015);
+            .casting(plate, FWD * 0.03334, UP * h, ACROSS * 0.0009, 0.0026);
         if dz < 0. {
-            black.casting(
-                plate - ACROSS * 0.001,
+            p.black.casting(
+                plate - ACROSS * 0.00095,
                 FWD * 0.032,
                 UP * (h - 0.0015),
-                ACROSS * 0.0004,
-                0.001,
+                ACROSS * 0.00068,
+                0.0023,
             );
         }
         for sign in [-1., 1.] {
             for v in [-1., 1.] {
                 p.metal.screw(
-                    plate - ACROSS * 0.0014 + FWD * (sign * 0.029) + UP * ((h - 0.003) * v),
+                    plate - ACROSS * (if dz < 0. { 0.00155 } else { 0.00086 })
+                        + FWD * (sign * 0.029)
+                        + UP * ((h - 0.003) * v),
                     -ACROSS,
-                    0.00125,
+                    0.00169,
                     sign * 1.19,
                 );
             }
@@ -114,7 +167,7 @@ pub(super) fn drop_clip() -> Vec3 {
     EDGE + ACROSS * 0.007 - FWD * 0.033 - UP * (DEPTH - 0.001)
 }
 
-fn connector(p: &mut Liners, base: Vec3) {
+fn connector(p: &mut Radio, base: Vec3) {
     let down = -UP;
     p.metal
         .casting(base, ACROSS * 0.021, FWD * 0.024, down * 0.001, 0.003);
@@ -132,153 +185,76 @@ fn connector(p: &mut Liners, base: Vec3) {
         base,
         down,
         &[
-            [0.001, 0.019],
+            [0.0009, 0.],
+            [0.0009, 0.019],
             [0.003, 0.019],
             [0.004, 0.017],
             [0.016, 0.017],
+            [0.016, 0.],
         ],
         36,
     );
     p.metal.fluted(base + down * 0.007, down, 0.0185, 0.014, 32);
-    p.fittings.revolve(
+    p.grip.revolve(
         base,
         down,
         &[
+            [0.019, 0.],
             [0.019, 0.016],
             [0.024, 0.016],
             [0.027, 0.014],
             [0.032, 0.008],
             [0.038, 0.007],
+            [0.038, 0.],
         ],
         24,
     );
+    fairlead(p, base + down * 0.035, down);
+}
+
+fn fairlead(p: &mut Radio, start: Vec3, down: Vec3) {
+    // The light-coloured arc passes above the aft edge of the tilted
+    // receiver in Z-4972. Its far end is hidden beneath the coaming.
+    let end = wall(1., 0.072, 0.094, 0.035);
     let path = fair_curve(
         &[
-            base + down * 0.035,
-            base + down * 0.059,
-            Vec3::new(0.354, 0.276, 0.107),
-            Vec3::new(0.393, 0.217, 0.089),
-            wall(1., 0.072, 0.058, 0.035),
+            start,
+            start + down * 0.011 - ACROSS * 0.0016 + FWD * 0.002,
+            Vec3::new(0.3425, 0.291, 0.120),
+            Vec3::new(0.342, 0.288, 0.110),
+            Vec3::new(0.345, 0.278, 0.105),
+            Vec3::new(0.351, 0.255, 0.103),
+            Vec3::new(0.350, 0.232, 0.101),
+            Vec3::new(0.345, 0.201, 0.102),
+            Vec3::new(0.343, 0.185, 0.105),
+            Vec3::new(0.344, 0.155, 0.109),
+            Vec3::new(0.348, 0.133, 0.111),
+            Vec3::new(0.353, 0.099, 0.113),
+            Vec3::new(0.366, 0.075, 0.111),
+            Vec3::new(0.385, 0.066, 0.102),
+            end,
         ],
         6,
     );
-    p.loom.conduit(&path, 0.0053, 12);
-}
-
-fn buttons(p: &mut Liners, black: &mut MeshBuilder, resin: &mut MeshBuilder) {
-    for i in 0..5 {
-        let a = EDGE + ACROSS * BUTTON + FWD * row(i);
-        black.revolve(
-            a,
-            UP,
-            &[
-                [0., 0.0065],
-                [0.0008, 0.0063],
-                [0.001, 0.0056],
-                [0.0002, 0.005],
-            ],
-            28,
-        );
-        // Only the forward button is recessed on the two wing negatives.
-        let end = if i == 0 { 0.009 } else { 0.0138 };
-        resin.revolve(
-            a,
-            UP,
-            &[
-                [0., 0.0049],
-                [end - 0.001, 0.0049],
-                [end - 0.00042, 0.0048],
-                [end, 0.00425],
-                [end, 0.0039],
-                [end - 0.0004, 0.0035],
-                [end - 0.0005, 0.0031],
-                [end - 0.0005, 0.],
-            ],
-            32,
-        );
+    p.lead.conduit(&path, 0.0065, 16);
+    for i in [4, 65, 80] {
+        if let (Some(&a), Some(&b)) = (path.get(i), path.get(i + 2)) {
+            p.metal.tube(a, b, 0.00742, 0.00742, 20);
+        }
     }
-    for along in [0.063, -0.042] {
-        p.metal
-            .screw(EDGE + FWD * along + ACROSS * 0.025, UP, 0.0029, along * 25.);
-    }
-    for pair in [0, 3] {
-        let a = EDGE + ACROSS * BUTTON + FWD * ((row(pair) + row(pair + 1)) * 0.5);
-        p.fittings.tube(a, a + UP * 0.0007, 0.0027, 0.0026, 24);
-    }
-}
-
-fn indicators(p: &mut Liners, black: &mut MeshBuilder) {
-    let a = EDGE + ACROSS * STRIP;
-    let h = INCH_M * 5. / 16.;
-    black.casting(
-        a + UP * (h * 0.5),
-        ACROSS * (INCH_M * 11. / 32.),
-        FWD * 0.067,
-        UP * (h * 0.5),
-        0.0022,
+    p.grip.tube(
+        end - Vec3::X * 0.006,
+        end + Vec3::X * 0.032,
+        0.009,
+        0.01,
+        20,
     );
-    for y in [row(1), row(2), row(3), row(4), -0.053] {
-        let base = a + FWD * y + UP * h;
-        p.fittings.revolve(
-            base,
-            UP,
-            &[
-                [0., 0.0046],
-                [0.0008, 0.0043],
-                [0.0009, 0.0041],
-                [0.0001, 0.0037],
-            ],
-            24,
-        );
-        p.loom.revolve(
-            base,
-            UP,
-            &[
-                [0., 0.0038],
-                [0.0003, 0.0033],
-                [0.0005, 0.002],
-                [0.0005, 0.],
-            ],
-            24,
-        );
-    }
-    for side in [-1., 1.] {
-        let pin = a + FWD * (side * 0.0645) + UP * h;
-        p.metal.screw(pin, UP, 0.0016, side * 0.41);
-    }
-    for (x, y, z) in [(STRIP, row(0), h), (0.009, -0.041, 0.)] {
-        let pivot = EDGE + ACROSS * x + FWD * y + UP * z;
-        p.loom
-            .casting(pivot, ACROSS * 0.0009, FWD * 0.008, UP * 0.00025, 0.0004);
-        p.metal.casting(
-            pivot + UP * 0.0022,
-            ACROSS * 0.00065,
-            FWD * 0.0033,
-            UP * 0.0023,
-            0.0008,
-        );
-    }
-}
-
-fn selector(p: &mut Liners, black: &mut MeshBuilder) {
-    let a = EDGE + FWD * LEVER + ACROSS * BUTTON;
-    black.casting(a, ACROSS * 0.011, FWD * 0.0028, UP * 0.0009, 0.0011);
-    let dir = (UP * 0.79335 + ACROSS * 0.60876).normalize();
-    p.metal.casting(
-        a + UP * 0.002,
-        ACROSS * 0.008,
-        FWD * 0.0023,
-        UP * 0.002,
-        0.001,
-    );
-    p.metal.tube(a, a + dir * 0.010, 0.0027, 0.0027, 16);
-    let r = INCH_M * 3. / 16.;
-    p.fittings.fluted(a + dir * 0.007, dir, r, 0.028, 28);
-    p.fittings.revolve(
-        a,
-        dir,
-        &[[0.034, r], [0.037, r], [0.0381, 0.0038], [0.0381, 0.]],
-        26,
+    p.metal.tube(
+        end + Vec3::X * 0.029,
+        end + Vec3::X * 0.035,
+        0.014,
+        0.014,
+        6,
     );
 }
 
@@ -306,12 +282,12 @@ pub(crate) fn legends(plates: &mut Vec<P38Placard>) {
     {
         face(id, legend, 0.007, row(i + 1), 0.0027);
     }
-    face("RadioMode", "T  REM", 0.016, LEVER + 0.006, 0.010);
-    face("RadioReceive", "R", 0.018, LEVER - 0.0057, 0.0026);
+    face("RadioMode", "T  REM", 0.0165, LEVER + 0.0061, 0.010);
+    face("RadioReceive", "R", 0.018, LEVER - 0.006, 0.0026);
     plates.push(P38Placard {
         name: "RadioData",
         text: "SIGNAL CORPS\nRADIO CONTROL BOX BC-602",
-        centre_m: (EDGE - UP * (DEPTH * 0.5 + 0.014) - FWD * 0.005 - ACROSS * 0.0016).to_array(),
+        centre_m: (EDGE - UP * (DEPTH * 0.5 + 0.0145) - ACROSS * 0.00189).to_array(),
         right_m: (-FWD * 0.027).to_array(),
         up_m: (UP * 0.005).to_array(),
     });
