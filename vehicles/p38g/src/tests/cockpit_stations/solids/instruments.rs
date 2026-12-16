@@ -22,3 +22,14 @@ fn the_glass_and_rolled_rims_close_around_each_dial() {
         );
     }
 }
+
+#[test]
+fn the_hood_has_a_lining_and_the_eyelets_have_a_return() {
+    let parts = prims();
+    for name in ["Sheet", "Hem", "Binding", "Seam", "SnapHeads"] {
+        check(
+            &parts,
+            &format!("/P38g/CockpitInterior/InstrumentHood/{name}"),
+        );
+    }
+}

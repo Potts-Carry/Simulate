@@ -5,6 +5,7 @@
 //! and the forward blend are estimates. The hood is a separate assembly
 //! since the top of the board is exposed in Z-4986.
 
+mod canvas;
 mod drape;
 mod eyelets;
 mod skirt;
@@ -18,31 +19,31 @@ use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fair_curve, fix
 // opposing view. Keep the small port/starboard differences in drape.
 const LIP_MM: [[f32; 3]; 27] = [
     [-390., 332., 312.],
-    [-389., 344., 353.],
-    [-379., 368., 402.],
-    [-360., 392., 442.],
-    [-335., 412., 471.],
-    [-307., 429., 500.],
-    [-272., 448., 537.],
-    [-237., 465., 570.],
-    [-203., 477., 602.],
-    [-179., 483., 619.],
-    [-155., 489., 631.],
-    [-130., 491., 637.],
-    [-90., 483., 644.],
-    [0., 477., 646.],
-    [89., 483., 641.],
-    [129., 491., 634.],
-    [154., 489., 629.],
-    [181., 483., 621.],
-    [208., 477., 609.],
-    [244., 465., 577.],
-    [278., 448., 542.],
-    [314., 429., 505.],
-    [341., 412., 474.],
-    [364., 392., 443.],
-    [379., 368., 402.],
-    [389., 344., 353.],
+    [-388.1, 345.9, 351.7],
+    [-377.4, 370.3, 399.6],
+    [-358.7, 391.6, 439.9],
+    [-334.2, 407.2, 469.5],
+    [-305.8, 418.4, 498.],
+    [-269.7, 429.5, 533.7],
+    [-234., 440.1, 566.6],
+    [-199.7, 449., 599.1],
+    [-176.3, 455., 618.7],
+    [-153., 462.1, 633.3],
+    [-128.8, 469.3, 641.2],
+    [-89.6, 467., 648.2],
+    [0., 462.7, 649.1],
+    [88.8, 469., 645.6],
+    [128.5, 472.9, 638.2],
+    [153.3, 466.5, 633.5],
+    [179.9, 458.8, 624.3],
+    [205.9, 453.5, 608.4],
+    [242., 445., 574.8],
+    [276.9, 433.1, 540.4],
+    [313.4, 419.4, 503.6],
+    [340.7, 406.3, 472.9],
+    [364.1, 388.4, 442.4],
+    [380.3, 363.9, 403.1],
+    [390.1, 341.1, 354.2],
     [390., 332., 312.],
 ];
 
@@ -58,8 +59,15 @@ fn flange() -> Vec<Vec3> {
         .iter()
         .filter(|p| p[1] >= -0.064)
         .map(|&[x, h]| {
-            let offset = Vec3::new(x, 0., h).normalize_or(Vec3::Z) * 0.003;
-            frame.transform_point3(Vec3::new(x, -0.006, h) + offset)
+            // The lower cords turn outside the board. At the shoulders
+            // the windscreen channel instead pinches the cloth over
+            // the raised lip. Draw it just aft of the roll there.
+            let foot = ((-h - 0.022) / 0.034).clamp(0., 1.);
+            let width = 0.003 + foot * 0.005;
+            let offset = Vec3::new(x, 0., h).normalize_or(Vec3::Z) * width;
+            let shoulder = ((0.070 - (x.abs() - 0.25).abs()) / 0.034).clamp(0., 1.);
+            let depth = crate::instrument_panel::FRONT_Y_M - 0.0038 * shoulder;
+            frame.transform_point3(Vec3::new(x, depth, h) + offset)
         })
         .collect()
 }
@@ -127,7 +135,7 @@ fn sheet(
     drape::fair(&mut skin);
     drape::folds(&mut skin);
     eyelets::tension(&mut skin);
-    mesh.loft_open(&skin, Inside::Point(Vec3::new(0., 0.62, 0.29)));
+    canvas::cover(mesh, &skin);
     skirt::binding(hem, seam, &skin);
     eyelets::set(metal, hem, seam, &skin);
 }
@@ -152,22 +160,20 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     sheet(&mut cover, &mut trim, &mut seam, &mut metal, &lip, &board);
     attachments(&mut seam, &mut folded, &lip);
     [
-        ("Sheet", mat([0.058, 0.060, 0.049], 0.025, 0.72), cover),
-        ("Binding", mat([0.605, 0.584, 0.511], 0.06, 0.52), trim),
+        ("Sheet", mat([0.026, 0.026, 0.022], 0.05, 0.79), cover),
+        ("Binding", mat([0.794, 0.767, 0.681], 0.06, 0.52), trim),
         ("Seam", mat([0.021, 0.021, 0.016], 0.02, 0.81), seam),
-        ("Hem", mat([0.53, 0.51, 0.46], 0.22, 0.42), folded),
+        ("Hem", mat([0.714, 0.695, 0.623], 0.12, 0.46), folded),
         ("SnapHeads", mat([0.56, 0.55, 0.52], 0.77, 0.23), metal),
     ]
     .into_iter()
     .map(|(name, material, mesh)| {
-        let mut prim = fixed(
+        fixed(
             &format!("/P38g/CockpitInterior/InstrumentHood/{name}"),
             P38PartRole::CabinInterior,
             material,
             mesh,
-        );
-        prim.double_sided = true;
-        prim
+        )
     })
     .collect()
 }

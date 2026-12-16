@@ -246,22 +246,22 @@ fn occluded_by_arm(state: &sim_core::AirframeArticulation, eye: DVec3, lamp: DVe
 }
 
 #[test]
-fn opposing_wing_views_register_both_hood_edges() {
+fn opposing_wing_views_register_nine_hood_snaps() {
     let parts = p38g_mesh_prims();
     type Stud = ([f64; 3], [f64; 2]);
     let observations: [&[Stud]; 2] = [
         &[
-            ([217., 522., 592.], [346., 140.]),
-            ([295., 471., 519.], [405., 193.]),
-            ([361., 419., 441.], [454., 247.]),
-            ([388., 357., 355.], [485., 312.]),
+            ([195., 494., 605.], [346., 140.]),
+            ([281., 456., 527.], [405., 193.]),
+            ([356., 415., 444.], [454., 247.]),
+            ([387., 357., 355.], [485., 312.]),
         ],
         &[
-            ([-195., 502., 604.], [240., 194.]),
-            ([-285., 466., 520.], [179., 249.]),
-            ([-357., 417., 440.], [126., 303.]),
-            ([-386., 526., 332.], [167., 333.]),
-            ([-400., 710., 321.], [229., 293.]),
+            ([-172., 474., 616.], [240., 194.]),
+            ([-267., 447., 530.], [179., 249.]),
+            ([-350., 411., 443.], [126., 303.]),
+            ([-393., 533., 327.], [167., 333.]),
+            ([-398., 708., 322.], [229., 293.]),
         ],
     ];
     for ((name, size, camera), marks) in wing_cameras().into_iter().zip(observations) {
@@ -271,7 +271,7 @@ fn opposing_wing_views_register_both_hood_edges() {
             });
             let px = project(&camera, size, p);
             assert!(
-                px.distance(seen.into()) < 2.2,
+                px.distance(seen.into()) < 1.1,
                 "{name} fastener {seen:?} at {px}"
             );
         }
@@ -480,5 +480,6 @@ fn the_curved_title_stays_with_the_lamp_and_clears_the_pedal_in_z4986() {
 }
 
 mod canopy;
+mod hood;
 mod ignition;
 mod oxygen;

@@ -55,47 +55,83 @@ fn snap(metal: &mut MeshBuilder, seam: &mut MeshBuilder, bed: Bed, turn: f32) {
             [0.0022, 0.0056],
             [0.0021, 0.0048],
             [0.001, 0.0046],
+            [0.00045, 0.0049],
+            [0.0004, 0.0066],
         ],
         28,
     );
     metal.screw(at + n * 0.00115, n, 0.0035, turn);
 }
 
-fn port_return(hem: &mut MeshBuilder, rows: &[Vec<Vec3>]) {
-    // The binding hooks up along the board on the port side.
-    let stations = [
-        (1., 0.),
-        (0.954, 0.039),
-        (0.918, 0.085),
-        (0.919, 0.119),
-        (0.945, 0.133),
-        (0.978, 0.157),
-        (0.983, 0.174),
-        (0.944, 0.212),
-    ];
-    let anchors = stations.map(|(t, u)| Vec3::new(t, u, 0.));
+fn bound_edge(
+    trim: &mut MeshBuilder,
+    rows: &[Vec<Vec3>],
+    stations: &[(f32, f32)],
+    lift: f32,
+    radius: f32,
+) {
+    let anchors = stations
+        .iter()
+        .map(|&(t, u)| Vec3::new(t, u, 0.))
+        .collect::<Vec<_>>();
     let edge: Vec<_> = fair_curve(&anchors, 9)
         .into_iter()
         .filter_map(|q| patch(rows, q.x, q.y))
-        .map(|bed| bed.at + bed.normal * 0.0017)
+        .map(|bed| bed.at + bed.normal * lift)
         .collect();
-    hem.conduit(&edge, 0.0039, 16);
+    trim.conduit(&edge, radius, 16);
+}
+
+fn returns(hem: &mut MeshBuilder, seam: &mut MeshBuilder, rows: &[Vec<Vec3>]) {
+    let port = [
+        (1., 0.),
+        (0.9642, 0.0455),
+        (0.8984, 0.0876),
+        (0.9015, 0.1165),
+        (0.9488, 0.1363),
+        (0.9781, 0.1535),
+        (0.986, 0.1702),
+        (0.949, 0.215),
+    ];
+    bound_edge(hem, rows, &port, 0.0017, 0.0039);
+    // Two white ridges against a dark fold in the left-wing view.
+    // Their depth and the hidden length at the board are estimates.
+    let outer = [
+        (0.936, 0.823),
+        (0.945, 0.839),
+        (0.959, 0.862),
+        (0.977, 0.884),
+        (0.98, 0.9),
+        (0.969, 0.919),
+        (0.978, 0.94),
+        (0.966, 0.954),
+    ];
+    let inner = [
+        (0.924, 0.829),
+        (0.92, 0.85),
+        (0.938, 0.875),
+        (0.958, 0.888),
+        (0.98, 0.9),
+    ];
+    bound_edge(seam, rows, &outer, 0.00085, 0.00445);
+    bound_edge(hem, rows, &outer, 0.0045, 0.00268);
+    bound_edge(hem, rows, &inner, 0.00165, 0.00245);
 }
 
 // The wing negatives expose four studs on the right and five
 // on the left. The two near the crown are obscured.
 const MARKS: [(f32, f32); 11] = [
-    (0.0268, 0.9635),
-    (0.0568, 0.8833),
-    (0.0785, 0.7902),
-    (0.1222, 0.7042),
+    (0.03269, 0.96367),
+    (0.05311, 0.8787),
+    (0.06714, 0.7797),
+    (0.10048, 0.68365),
     (0.0625, 0.596),
     (0.0625, 0.404),
-    (0.0604, 0.3185),
-    (0.0596, 0.2155),
-    (0.0533, 0.1164),
-    (0.3723, 0.0416),
-    (0.7266, 0.03),
+    (0.05028, 0.34654),
+    (0.04715, 0.22909),
+    (0.03973, 0.1222),
+    (0.37117, 0.04283),
+    (0.72532, 0.02687),
 ];
 
 // Tension around each stud draws a shallow hollow toward the
@@ -132,7 +168,7 @@ pub(super) fn set(
     seam: &mut MeshBuilder,
     rows: &[Vec<Vec3>],
 ) {
-    port_return(hem, rows);
+    returns(hem, seam, rows);
     let bead: Vec<_> = (0..=220)
         .filter_map(|i| patch(rows, 0.029, i as f32 / 220.))
         .map(|bed| bed.at + bed.normal * 0.0003)
