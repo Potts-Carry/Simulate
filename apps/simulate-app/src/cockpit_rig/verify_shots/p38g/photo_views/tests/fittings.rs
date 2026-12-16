@@ -153,3 +153,12 @@ fn trim_follows_the_column_but_rotates_inside_its_own_cover() {
         assert!(rotated[0].distance(aft[0]) < 0.0015);
     }
 }
+
+#[test]
+fn the_mouth_branch_and_ferrule_fit_the_exposed_duct_in_z4986() {
+    let parts = p38g_mesh_prims();
+    let landmark = |select: fn(DVec3) -> bool| midpoint(&parts, "/Demister/Rims", select);
+    front(landmark(|p| p.x < 0.100), [469., 86.], 1.8);
+    front(landmark(|p| p.x > 0.221 && p.x < 0.280), [604., 187.], 2.0);
+    front(landmark(|p| p.z > 0.384 && p.z < 0.420), [639., 254.], 1.8);
+}

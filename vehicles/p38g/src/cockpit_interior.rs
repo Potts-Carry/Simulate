@@ -3,6 +3,7 @@
 //! glare shield, gunsight and radio boxes, the seat-back armour, the seat and the pilot
 //! figure.
 
+mod demister;
 mod hood;
 mod seat;
 pub(crate) mod sidewalls;
@@ -38,6 +39,7 @@ pub(crate) fn cockpit_interior_prims() -> Vec<P38MeshPrim> {
     build_armour(&mut prims, &contract);
     build_seat_and_pilot_bust(&mut prims, &contract);
     prims.extend(hood::prims());
+    prims.extend(demister::prims());
     prims.extend(canopy_frame_prims());
     prims.extend(instrument_panel_prims());
     prims.extend(cockpit_control_prims());

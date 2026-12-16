@@ -82,7 +82,7 @@ fn between(a: Vec3, b: Vec3, t: f32) -> Vec3 {
     let fade = (t * 13.).min(1.).min((1. - t) * 4.);
     q.x += q.x.signum() * 0.030 * low * fade;
     q.x = q.x.clamp(-x, x);
-    q
+    super::demister::relief(q)
 }
 
 fn sheet(mesh: &mut MeshBuilder, lip: &[Vec3], board: &[Vec3]) {
@@ -95,7 +95,7 @@ fn sheet(mesh: &mut MeshBuilder, lip: &[Vec3], board: &[Vec3]) {
             })
             .collect::<Vec<_>>()
     };
-    let skin: Vec<_> = (0..=16).map(|i| row(i as f32 / 16.)).collect();
+    let skin: Vec<_> = (0..=32).map(|i| row(i as f32 / 32.)).collect();
     mesh.loft_open(&skin, Inside::Point(Vec3::new(0., 0.62, 0.29)));
     for side in [-1., 1.] {
         let foot = side * Vec3::X;
