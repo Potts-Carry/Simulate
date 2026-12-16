@@ -334,3 +334,23 @@ fn pressure_line_clears_the_entire_port_pedal_stroke() {
     }
     assert_eq!(checked, 4);
 }
+
+#[test]
+fn reading_lamp_and_flexible_cord_are_closed() {
+    let assembly = prims();
+    for name in [
+        "",
+        "/Clamp",
+        "/Rim",
+        "/Fittings",
+        "/Reflector",
+        "/Lens",
+        "/Gland",
+        "/Cable",
+        "/Return",
+        "/Tail",
+        "/Loop",
+    ] {
+        check(&assembly, &format!("/P38g/CockpitInterior/MapLight{name}"));
+    }
+}

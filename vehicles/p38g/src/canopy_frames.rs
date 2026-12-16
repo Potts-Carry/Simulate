@@ -20,6 +20,7 @@ mod windscreen;
 pub(crate) use forward::strap;
 pub(crate) use latches::HEAT;
 pub(crate) use perimeter::under_bead;
+pub(crate) use sashes::inner_sill_face;
 
 use std::f32::consts::FRAC_PI_2;
 

@@ -1,6 +1,8 @@
-//! The lamp end swings about the ball. Let the drop twist about its
-//! own chord and the short return turn at the eye. Both pieces meet
-//! at the moving ferrule plus DROP. The bottom eye stays on the sill.
+//! The ferrule and three free spans follow the lamp. Twisting
+//! each span about its chord leaves both ends on the main arc, so the
+//! cable meets the return even between the photographed orientations.
+//! The drop follows the silhouettes in -003 and Z-4986. The bend below
+//! the quadrant and the concealed return to the eye are estimates.
 
 #[cfg(test)]
 mod tests;
@@ -10,16 +12,18 @@ use super::{
 };
 use crate::mesh::{MeshBuilder, fair_curve};
 
-const DROP: Vec3 = Vec3::new(-0.08576, -0.05742, -0.13846);
+const DROP: Vec3 = Vec3::new(-0.10666, -0.05727, -0.14423);
+const ELBOW: Vec3 = Vec3::new(-0.01934, -0.00023, -0.11494);
+const TURN: Vec3 = Vec3::new(-0.06714, -0.07237, -0.15815);
 
 fn return_path(anchor: Vec3, bend: Vec3) -> Vec<Vec3> {
     fair_curve(
         &[
             bend,
-            bend + Vec3::new(-0.0056, -0.0048, 0.0009),
-            bend + Vec3::new(-0.0096, -0.0075, 0.0066),
-            anchor - Vec3::new(0.0104, 0.013, 0.0135),
-            anchor - Vec3::new(0.0042, 0.006, 0.0059),
+            bend + Vec3::new(-0.00370, -0.00204, 0.00623),
+            bend + Vec3::new(-0.00452, -0.00219, 0.01372),
+            anchor + Vec3::new(-0.01098, -0.00731, -0.00627),
+            anchor + Vec3::new(-0.00619, -0.00402, -0.00148),
             anchor,
         ],
         7,
@@ -27,17 +31,22 @@ fn return_path(anchor: Vec3, bend: Vec3) -> Vec<Vec3> {
 }
 
 fn eye() -> Vec3 {
-    PIVOT - SWING.normalize() * 0.054 + DROP
+    PIVOT - SWING.normalize() * 0.0590 + DROP
 }
 
 fn terminal(l: &mut Lamp, anchor: Vec3) {
-    let base = Vec3::new(-0.407, 0.281, 0.312);
+    let foot =
+        crate::canopy_frames::inner_sill_face(0.287, -1.) - Vec3::Z * 0.006 - Vec3::X * 0.0002;
+    let base = foot + Vec3::X * 0.004;
+    l.seat.tube(foot, base, 0.006, 0.006, 24);
+    l.seat.ellipsoid(base, Vec3::splat(0.0054), 18, 10);
     let axis = (anchor - base).normalize();
-    l.seat.tube(anchor, base, 0.005, 0.008, 18);
+    l.seat.tube(anchor, base, 0.0045, 0.005, 18);
     l.seat.revolve(
         anchor,
         axis,
         &[
+            [-0.006, 0.],
             [-0.006, 0.006],
             [-0.004, 0.0077],
             [0., 0.0077],
@@ -49,13 +58,69 @@ fn terminal(l: &mut Lamp, anchor: Vec3) {
     l.seat.ellipsoid(anchor, Vec3::splat(0.005), 16, 10);
 }
 
-pub(super) fn prims(l: &mut Lamp) -> [P38MeshPrim; 3] {
+fn spans(ferrule: Vec3) -> [P38MeshPrim; 3] {
+    let elbow = ferrule + ELBOW;
+    let corner = ferrule + TURN;
+    let bend = ferrule + DROP;
+    let upper = [
+        ferrule,
+        ferrule + Vec3::new(0.00203, 0.00883, -0.02660),
+        ferrule + Vec3::new(0.00074, 0.00601, -0.04366),
+        ferrule + Vec3::new(-0.00361, 0.00131, -0.05884),
+        ferrule + Vec3::new(-0.00901, -0.00106, -0.07496),
+        ferrule + Vec3::new(-0.01349, -0.00114, -0.09306),
+        elbow,
+    ];
+    let lower = [
+        elbow,
+        ferrule + Vec3::new(-0.01989, -0.00660, -0.14396),
+        ferrule + Vec3::new(-0.01595, -0.01477, -0.16496),
+        ferrule + Vec3::new(-0.02438, -0.02753, -0.17417),
+        ferrule + Vec3::new(-0.04106, -0.04747, -0.16554),
+        ferrule + Vec3::new(-0.05785, -0.06552, -0.15374),
+        corner,
+    ];
+    let tail = [
+        corner,
+        ferrule + Vec3::new(-0.07983, -0.07435, -0.15970),
+        bend,
+    ];
+    let lengths = [
+        ("Cable", upper.as_slice(), ferrule, elbow, -0.151888),
+        ("Return", lower.as_slice(), elbow, corner, -1.82753),
+        ("Tail", tail.as_slice(), corner, bend, 0.602949),
+    ];
+    lengths.map(|(name, points, a, b, twist)| {
+        let mut wire = MeshBuilder::new();
+        wire.conduit(&fair_curve(points, 6), 0.00355, 16);
+        wire.ellipsoid(b, Vec3::splat(0.00357), 16, 10);
+        let about =
+            |a: Vec3, b: Vec3, angle| turn("map_light_aim", a, (b - a).normalize(), angle, 0.);
+        let mut joints = vec![
+            joint(PIVOT, 1.),
+            joint(ferrule, -1.),
+            about(ferrule, bend, -0.358144),
+        ];
+        if a != ferrule {
+            joints.push(about(elbow, bend, 1.423186));
+        }
+        joints.push(about(a, b, twist));
+        control(&format!("{PATH}/{name}"), jacket(), wire, &joints)
+    })
+}
+
+fn jacket() -> crate::mesh::P38Material {
+    mat([0.031, 0.029, 0.026], 0.03, 0.31)
+}
+
+pub(super) fn prims(l: &mut Lamp) -> [P38MeshPrim; 5] {
     let ferrule = END - l.axis * 0.012;
     let mut neck = MeshBuilder::new();
     neck.revolve(
         END,
         -l.axis,
         &[
+            [0.004, 0.],
             [0.004, 0.0045],
             [0.005, 0.0047],
             [0.010, 0.0041],
@@ -65,19 +130,7 @@ pub(super) fn prims(l: &mut Lamp) -> [P38MeshPrim; 3] {
         20,
     );
     neck.ellipsoid(ferrule, Vec3::splat(0.0038), 16, 10);
-    let drop = [
-        ferrule,
-        ferrule + Vec3::new(0.00142, 0.00480, -0.02379),
-        ferrule + Vec3::new(-0.00131, 0.00476, -0.05038),
-        ferrule + Vec3::new(-0.00906, 0.00135, -0.07791),
-        ferrule + Vec3::new(-0.01960, -0.00257, -0.10345),
-        ferrule + Vec3::new(-0.02854, -0.00896, -0.12473),
-        ferrule + Vec3::new(-0.04364, -0.02266, -0.13412),
-        ferrule + Vec3::new(-0.06388, -0.03895, -0.13755),
-        ferrule + DROP,
-    ];
-    let mut wire = MeshBuilder::new();
-    wire.conduit(&fair_curve(&drop, 6), 0.00355, 16);
+    let [upper, lower, tail] = spans(ferrule);
     // Translating the swing axis by the same vector as the drop
     // gives a rigid link between the two ends of the loop.
     let anchor = eye();
@@ -85,13 +138,11 @@ pub(super) fn prims(l: &mut Lamp) -> [P38MeshPrim; 3] {
     let bend = ferrule + DROP;
     let mut coil = MeshBuilder::new();
     coil.conduit(&return_path(anchor, bend), 0.00355, 16);
-    coil.ellipsoid(bend, Vec3::splat(0.00357), 16, 10);
-    let cord = mat([0.34, 0.293, 0.219], 0., 0.61);
     let twist = turn(
         "map_light_aim",
         anchor,
         (bend - anchor).normalize(),
-        1.31,
+        3.83097,
         0.,
     );
     [
@@ -101,19 +152,12 @@ pub(super) fn prims(l: &mut Lamp) -> [P38MeshPrim; 3] {
             neck,
             &[joint(PIVOT, 1.)],
         ),
-        control(
-            &format!("{PATH}/Cable"),
-            cord,
-            wire,
-            &[
-                joint(PIVOT, 1.),
-                joint(ferrule, -1.),
-                turn("map_light_aim", ferrule, DROP.normalize(), -0.352934, 0.),
-            ],
-        ),
+        upper,
+        lower,
+        tail,
         control(
             &format!("{PATH}/Loop"),
-            cord,
+            jacket(),
             coil,
             &[joint(anchor, 1.), twist],
         ),

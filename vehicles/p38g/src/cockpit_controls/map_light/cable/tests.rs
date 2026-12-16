@@ -1,9 +1,9 @@
-//! The two hanging spans have different joint chains. Check the
-//! mesh at the three shared centres and follow the chains in order.
+//! The hanging spans have different joint chains. Check the
+//! mesh at the shared centres and follow the chains in order.
 
 use glam::{Mat4, Vec3};
 
-use super::{DROP, END};
+use super::{DROP, ELBOW, END, TURN};
 use crate::cockpit_controls::map_light::{MOUTH, prims};
 use crate::mesh::P38MeshPrim;
 
@@ -26,7 +26,9 @@ fn the_socket_cord_bend_and_fixed_eye_stay_connected() {
     let eye = super::eye();
     for (a, b, p) in [
         (get("/Gland"), get("/Cable"), tail),
-        (get("/Cable"), get("/Loop"), tail + DROP),
+        (get("/Cable"), get("/Return"), tail + ELBOW),
+        (get("/Return"), get("/Tail"), tail + TURN),
+        (get("/Tail"), get("/Loop"), tail + DROP),
         (get("/Loop"), get("/Clamp"), eye),
     ] {
         for part in [a, b] {
@@ -70,7 +72,7 @@ fn the_cord_misses_the_quadrant_knobs_through_independent_travel() {
         .collect();
     assert_eq!(knobs.len(), 6);
     let lamp = prims();
-    for suffix in ["/Cable", "/Loop"] {
+    for suffix in ["/Cable", "/Return", "/Tail", "/Loop"] {
         let part = lamp.iter().find(|p| p.prim_path.ends_with(suffix)).unwrap();
         for k in 0..=48 {
             let frame = pose(part, k as f32 / 48.);

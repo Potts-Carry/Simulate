@@ -170,3 +170,52 @@ fn pipe_elbows_and_stand_fasteners_follow_the_wing_and_front_views() {
         );
     }
 }
+
+#[test]
+fn the_reading_lamp_lead_runs_from_the_ferrule_to_the_sill() {
+    let mut state = AirframeArticulation::default();
+    wing_controls(&mut state, true);
+    let leads = Assembly::collect(&state, "MapLight/");
+    let [(_, left, l), (_, right, r)] = wing_cameras();
+    assert_eq!(leads.first(&l, left, [55., 390.]), Some("Gland"));
+    assert_eq!(leads.first(&l, left, [57., 410.]), Some("Cable"));
+    for (pixel, name) in [
+        ([108., 329.], "Gland"),
+        ([113., 335.], "Cable"),
+        ([116., 343.], "Cable"),
+        ([116., 350.], "Cable"),
+        ([113., 360.], "Cable"),
+        ([110., 370.], "Cable"),
+        ([109., 380.], "Cable"),
+        ([108., 390.], "Cable"),
+        ([108., 400.], "Return"),
+        ([109., 411.], "Return"),
+        ([109., 418.], "Return"),
+        ([109., 422.5], "Return"),
+    ] {
+        assert_eq!(leads.first(&r, right, pixel), Some(name), "{pixel:?}");
+    }
+    front_controls(&mut state);
+    let leads = Assembly::collect(&state, "MapLight/");
+    for (uv, name) in [
+        ([164., 414.], "Cable"),
+        ([165., 421.], "Cable"),
+        ([163., 435.], "Cable"),
+        ([157., 453.], "Cable"),
+        ([148., 474.], "Return"),
+        ([134., 498.], "Return"),
+        ([121., 512.], "Return"),
+        ([107., 525.], "Return"),
+        ([98., 531.], "Return"),
+        ([89., 534.], "Tail"),
+        ([78., 537.], "Tail"),
+        ([69., 538.], "Loop"),
+        ([58., 538.], "Clamp"),
+    ] {
+        assert_eq!(
+            leads.first(&Z4986_CAMERA, [788, 619], uv),
+            Some(name),
+            "{uv:?}"
+        );
+    }
+}

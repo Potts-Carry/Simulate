@@ -125,9 +125,16 @@ fn sill_stations() -> impl Iterator<Item = f32> {
     )
 }
 
+const CHANNEL_INSET: f32 = 0.031;
+const CHANNEL_HALF: f32 = 0.007;
+
+pub(crate) fn inner_sill_face(y: f32, side: f32) -> Vec3 {
+    canopy_point(y, side * FRAC_PI_2) - Vec3::X * side * (CHANNEL_INSET + CHANNEL_HALF)
+}
+
 fn sill(channel: &mut MeshBuilder, seal: &mut MeshBuilder, side: f32) {
     let outward = Vec3::X * side;
-    for (x, half) in [(-0.031, 0.007), (0.003, 0.003)] {
+    for (x, half) in [(-CHANNEL_INSET, CHANNEL_HALF), (0.003, 0.003)] {
         let rings: Vec<_> = sill_stations()
             .map(|y| {
                 let p = canopy_point(y, side * FRAC_PI_2) + outward * x;
@@ -151,7 +158,7 @@ fn sill(channel: &mut MeshBuilder, seal: &mut MeshBuilder, side: f32) {
     }
     for i in 0..=12 {
         let y = fs_to_y(127.1 + 2.17 * i as f32);
-        let anchor = canopy_point(y, side * FRAC_PI_2) - outward * 0.038 - Vec3::Z * 0.005;
+        let anchor = inner_sill_face(y, side) - Vec3::Z * 0.005;
         channel.screw(anchor, -outward, 0.0032, 62. * y);
     }
 }
