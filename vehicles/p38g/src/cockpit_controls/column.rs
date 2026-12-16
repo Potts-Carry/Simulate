@@ -212,6 +212,10 @@ fn hub_stack(metal: &mut MeshBuilder, enamel: &mut MeshBuilder) {
         n * 0.00065,
         0.00095,
     );
+    hub_ring(metal, p, n);
+}
+
+fn hub_ring(metal: &mut MeshBuilder, p: Vec3, n: Vec3) {
     metal.revolve(
         p,
         n,
@@ -233,29 +237,7 @@ fn hub_stack(metal: &mut MeshBuilder, enamel: &mut MeshBuilder) {
 /// the hub on the pitching column.
 fn wheel_prims(both: [P38ControlJoint; 2]) -> Vec<P38MeshPrim> {
     let path = "/P38g/CockpitInterior/ControlWheel";
-    let mut rim = MeshBuilder::new();
-    sweep(
-        &mut rim,
-        &rim_arc(RIM_START, RIM_END),
-        RIM_TUBE_RADIUS,
-        axle(),
-        14,
-    );
-    for end in [RIM_START, RIM_END] {
-        rim.ellipsoid(rim_point(end, 0.0), Vec3::splat(RIM_TUBE_RADIUS), 12, 6);
-    }
-    // Finger grips moulded into the inside of the ring where each hand holds it.
-    for (from, to) in GRIPS {
-        for k in 0..GRIP_RIDGES {
-            let angle = from + (to - from) * (k as f32 + 0.5) / GRIP_RIDGES as f32;
-            rim.ellipsoid(
-                rim_point(angle, RIM_TUBE_RADIUS * 0.55),
-                Vec3::splat(RIM_TUBE_RADIUS * 0.75),
-                10,
-                6,
-            );
-        }
-    }
+    let rim = wheel_rim();
     let mut spokes = MeshBuilder::new();
     let mut centre = MeshBuilder::new();
     hub_stack(&mut centre, &mut spokes);
@@ -311,4 +293,31 @@ fn wheel_prims(both: [P38ControlJoint; 2]) -> Vec<P38MeshPrim> {
         control(&format!("{path}/Spokes"), GRIP_BLACK, spokes, &both),
         control(&format!("{path}/GripWear"), GRIP_WORN, grip_wear, &both),
     ]
+}
+
+fn wheel_rim() -> MeshBuilder {
+    let mut rim = MeshBuilder::new();
+    sweep(
+        &mut rim,
+        &rim_arc(RIM_START, RIM_END),
+        RIM_TUBE_RADIUS,
+        axle(),
+        14,
+    );
+    for end in [RIM_START, RIM_END] {
+        rim.ellipsoid(rim_point(end, 0.0), Vec3::splat(RIM_TUBE_RADIUS), 12, 6);
+    }
+    // Finger grips moulded into the inside of the ring where each hand holds it.
+    for (from, to) in GRIPS {
+        for k in 0..GRIP_RIDGES {
+            let angle = from + (to - from) * (k as f32 + 0.5) / GRIP_RIDGES as f32;
+            rim.ellipsoid(
+                rim_point(angle, RIM_TUBE_RADIUS * 0.55),
+                Vec3::splat(RIM_TUBE_RADIUS * 0.75),
+                10,
+                6,
+            );
+        }
+    }
+    rim
 }

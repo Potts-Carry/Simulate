@@ -118,26 +118,33 @@ pub fn p38g_placards() -> Vec<P38Placard> {
     plates
 }
 
+fn panel_label(
+    name: &'static str,
+    text: &'static str,
+    [x, z, d]: [f64; 3],
+    [w, h]: [f64; 2],
+) -> P38Placard {
+    let board = crate::instrument_panel::panel_frame();
+    P38Placard {
+        name,
+        text,
+        centre_m: board
+            .transform_point3(glam::DVec3::new(x, -6. - d, z) * 0.001)
+            .as_vec3()
+            .to_array(),
+        right_m: [(w * 0.0005) as f32, 0., 0.],
+        up_m: board
+            .transform_vector3(glam::DVec3::Z * (h * 0.0005))
+            .as_vec3()
+            .to_array(),
+    }
+}
+
 // Plate positions and spans in mm, rectified on the fasteners of 43-2285.
 // These legends reproduce the surviving hardware, with no flight-model
 // limits or signals inferred from a refitted airframe.
 fn panel(plates: &mut Vec<P38Placard>) {
-    let board = crate::instrument_panel::panel_frame();
-    let mut label = |name, text, [x, z, d]: [f64; 3], [w, h]: [f64; 2]| {
-        plates.push(P38Placard {
-            name,
-            text,
-            centre_m: board
-                .transform_point3(glam::DVec3::new(x, -6. - d, z) * 0.001)
-                .as_vec3()
-                .to_array(),
-            right_m: [(w * 0.0005) as f32, 0., 0.],
-            up_m: board
-                .transform_vector3(glam::DVec3::Z * (h * 0.0005))
-                .as_vec3()
-                .to_array(),
-        });
-    };
+    let mut label = |name, text, at, size| plates.push(panel_label(name, text, at, size));
     label("FrontFuel", "FRONT", [-99.2, 175., 0.43], [34., 10.]);
     label("RearFuel", "REAR", [-37.5, 182., 0.43], [34., 10.]);
     label("PanelCoolantLeft", "LEFT", [-339., -97.4, 2.45], [12., 5.5]);

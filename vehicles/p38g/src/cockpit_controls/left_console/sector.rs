@@ -105,6 +105,25 @@ impl Lever {
         let mut collar = MeshBuilder::new();
         let mut knob = MeshBuilder::new();
         let throttle = channel.starts_with("throttle");
+        self.shank(&mut blade, &mut collar);
+        knob.ellipsoid(end, Vec3::splat(radius), 44, 26);
+        let path = format!("/P38g/CockpitInterior/EngineQuadrant/{channel}");
+        let material = if throttle { KNOB_IVORY } else { GRIP_BLACK };
+        [
+            control(&path, CADMIUM, blade, &joint),
+            control(&format!("{path}/Knob"), material, knob, &joint),
+            control(&format!("{path}/Wear"), WORN_STEEL, collar, &joint),
+        ]
+    }
+
+    fn shank(&self, blade: &mut MeshBuilder, collar: &mut MeshBuilder) {
+        let Self {
+            channel,
+            pivot,
+            end,
+            ..
+        } = *self;
+        let throttle = channel.starts_with("throttle");
         let straight = Vec3::new(pivot.x, end.y, end.z);
         let d = straight - pivot;
         let axis = d.normalize();
@@ -177,14 +196,6 @@ impl Lever {
                 28,
             );
         }
-        knob.ellipsoid(end, Vec3::splat(radius), 44, 26);
-        let path = format!("/P38g/CockpitInterior/EngineQuadrant/{channel}");
-        let material = if throttle { KNOB_IVORY } else { GRIP_BLACK };
-        [
-            control(&path, CADMIUM, blade, &joint),
-            control(&format!("{path}/Knob"), material, knob, &joint),
-            control(&format!("{path}/Wear"), WORN_STEEL, collar, &joint),
-        ]
     }
 }
 

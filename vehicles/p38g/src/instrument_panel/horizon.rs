@@ -191,7 +191,11 @@ fn knob(c: &mut Case, p: Vec3) {
         let top = p + offset(s * 15.16, k * 15.16, 15.12);
         c.rubber.tube(top, top + N * 0.00685, 0.00039, 0.00039, 7);
     }
-    // The legends follow the spindle rather than the sloping quadrant.
+    knob_legend(c, p);
+}
+
+// All three lines turn with the spindle. The arrow stays on the fixed quadrant.
+fn knob_legend(c: &mut Case, p: Vec3) {
     inscription(&mut c.paint, p + N * 0.02371, b"PULL", 0., 7.1, 0.47, 3.36);
     inscription(&mut c.paint, p + N * 0.02371, b"TO", 0., 0., 0., 3.36);
     inscription(

@@ -137,6 +137,10 @@ fn stand(t: &mut Finish, o: &Opening) {
         ],
         inside,
     );
+    stand_hardware(t, o);
+}
+
+fn stand_hardware(t: &mut Finish, o: &Opening) {
     for s in [-1., 1.] {
         for z in [-HALF_PITCH, HALF_PITCH] {
             let at = p(s * HALF_PITCH, z, -1.38);

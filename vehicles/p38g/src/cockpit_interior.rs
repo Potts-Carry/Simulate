@@ -78,11 +78,8 @@ fn section_plate(mesh: &mut MeshBuilder, y: f32, z_lo: f32, z_hi: f32, facing: V
     mesh.polygon(&outline, facing);
 }
 
-fn build_cockpit_tub(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorContract) {
-    const WALL_STEPS: usize = 16;
+fn tub_stations(contract: &CockpitInteriorContract) -> Vec<f32> {
     const LENGTH_STEPS: usize = 12;
-    let sill = frl_to_z(CANOPY_SILL_ABOVE_FRL_IN);
-    let [eye_x, eye_y, _] = contract.design_eyepoint_m;
     let mut ys: Vec<f32> = (0..=LENGTH_STEPS)
         .map(|i| {
             let t = i as f32 / LENGTH_STEPS as f32;
@@ -98,6 +95,14 @@ fn build_cockpit_tub(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorCon
         .collect();
     ys.sort_by(|a, b| b.total_cmp(a));
     ys.dedup_by(|a, b| (*a - *b).abs() < 0.0001);
+    ys
+}
+
+fn build_cockpit_tub(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorContract) {
+    const WALL_STEPS: usize = 16;
+    let sill = frl_to_z(CANOPY_SILL_ABOVE_FRL_IN);
+    let [eye_x, eye_y, _] = contract.design_eyepoint_m;
+    let ys = tub_stations(contract);
     let mut tub = MeshBuilder::new();
     // Floor and side walls up to the sill, inside the skin.
     let floor: Vec<Vec<Vec3>> = ys
