@@ -28,6 +28,8 @@ fn every_authored_token_names_a_channel() {
         ("pitch", ControlChannel::Pitch),
         ("roll", ControlChannel::Roll),
         ("yaw", ControlChannel::Yaw),
+        ("magnetos", ControlChannel::Magnetos),
+        ("ignition_master", ControlChannel::IgnitionMaster),
         ("throttle_right", ControlChannel::Throttle(1)),
         ("propeller_left", ControlChannel::Propeller(0)),
         ("mixture_right", ControlChannel::Mixture(1)),
@@ -242,6 +244,41 @@ fn position_discs_follow_actual_travel_independently_of_the_levers() {
                 (bearing - turns * FRAC_PI_2).cos() > 0.999_999,
                 "{} {bearing} {turns}",
                 p.prim_path
+            );
+        }
+    }
+}
+
+#[test]
+fn the_two_b5_selectors_turn_towards_the_same_both_index() {
+    use crate::usd_aircraft::{SlotCameraRole, UsdAircraftAsset};
+    use sim_core::{AirframeArticulation, MagnetoSwitch};
+    let asset = UsdAircraftAsset::p38g_shared().unwrap();
+    let mut state = AirframeArticulation::default();
+    for (switch, degrees) in [
+        (MagnetoSwitch::Off, 0_f64),
+        (MagnetoSwitch::Left, 30.),
+        (MagnetoSwitch::Right, 60.),
+        (MagnetoSwitch::Both, 90.),
+        (MagnetoSwitch::Start, 90.),
+    ] {
+        state.cockpit.ignition = switch.into();
+        let draws = asset.evaluate_draws(&state, SlotCameraRole::PilotEye);
+        for (key, sign) in [("/MagnetoLeft", -1.), ("/MagnetoRight", 1.)] {
+            let d = draws
+                .iter()
+                .find(|d| asset.parts()[d.part_index].prim_path.ends_with(key))
+                .unwrap();
+            let p = &asset.parts()[d.part_index];
+            let mt = p.rest_to_aircraft.inverse() * d.part_to_aircraft;
+            let pin = p.control_joints[0].origin;
+            assert!(mt.transform_point3(pin).distance(pin) < 1e-6);
+            let up = DVec3::new(0., 1., 0.0895).normalize();
+            let (s, c) = (degrees * sign).to_radians().sin_cos();
+            let index = mt.transform_vector3(up);
+            assert!(
+                index.distance(up * c - DVec3::X * s) < 1e-6,
+                "{key} {switch:?} {index}"
             );
         }
     }

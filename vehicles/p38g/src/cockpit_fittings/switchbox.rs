@@ -3,6 +3,7 @@
 //! lid. The fold lies about 57 mm aft of the ignition centre. Treat
 //! the inferred 20 by 5 inch lid and the lower rake as estimates.
 
+mod ignition;
 mod lettering;
 mod meters;
 mod mount;
@@ -55,6 +56,23 @@ pub(crate) fn legend_frame() -> (Vec3, Vec3) {
     (face.at(0.125, 0.0265) + face.normal * 0.0004, face.up)
 }
 
+// Keep the black ground, marks and lettering together on the same
+// stock. Floating quads cast little rectangular shadows in raking light.
+fn printed(name: &str, centre: Vec3, radius: f32, mesh: MeshBuilder) -> P38MeshPrim {
+    let mut prim = fixed(
+        &format!("/P38g/CockpitInterior/SwitchBoxes/{name}/print"),
+        P38PartRole::DisplaySurface,
+        mat([0.009, 0.009, 0.008], 0.07, 0.61),
+        mesh,
+    );
+    let down = -upper().up;
+    for vertex in &mut prim.vertices {
+        let d = (Vec3::from_array(vertex.position) - centre) / (2. * radius);
+        vertex.uv = [d.x, d.dot(down)].map(|x| (x + 0.5).clamp(0., 1.));
+    }
+    prim
+}
+
 pub(super) fn prims() -> Vec<P38MeshPrim> {
     let mut parts = BoxParts {
         black: MeshBuilder::new(),
@@ -65,7 +83,7 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
         rims: MeshBuilder::new(),
     };
     let shell = tray::prims(&mut parts);
-    ignition(&mut parts);
+    let switches = ignition::build(&mut parts);
     upper_switches(&mut parts);
     let glass = meters::build(&mut parts);
     lower_switches(&mut parts);
@@ -97,91 +115,10 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
         )
     })
     .chain(shell)
+    .chain(switches)
     .chain([glass])
     .chain(mount::prims())
     .collect()
-}
-
-fn ignition(p: &mut BoxParts) {
-    let plane = upper();
-    let [x, h] = tray::IGNITION;
-    let a = plane.at(x, h);
-    let n = plane.normal;
-    let v = plane.up;
-    p.rims.revolve(
-        a,
-        n,
-        &[
-            [0.00269, 0.03995],
-            [0.00283, 0.04017],
-            [0.00310, 0.04016],
-            [0.00334, 0.03996],
-            [0.00341, 0.03910],
-            [0.00324, 0.03881],
-            [0.00279, 0.03864],
-            [0.00269, 0.03995],
-        ],
-        64,
-    );
-    p.black.revolve(
-        a,
-        n,
-        &[
-            [0., 0.041],
-            [0.002, 0.041],
-            [0.00268, 0.040],
-            [0.00268, 0.0386],
-            [0.0012, 0.0384],
-            [0.0012, 0.0347],
-            [-0.005, 0.0347],
-            [-0.005, 0.03515],
-            [0., 0.03515],
-            [0., 0.041],
-        ],
-        56,
-    );
-    p.rubber
-        .tube(a + n * 0.0012, a + n * 0.0016, 0.03834, 0.03834, 56);
-    p.lettering.casting(
-        a + v * 0.017 + n * 0.0018,
-        X * 0.005,
-        v * 0.010,
-        n * 0.0004,
-        0.001,
-    );
-    for side in [-1., 1.] {
-        let c = a + X * side * 0.018 - v * 0.010 + n * 0.0016;
-        p.tin.tube(c, c + n * 0.006, 0.010, 0.009, 6);
-        p.metal.revolve(
-            c,
-            n,
-            &[
-                [0.006, 0.],
-                [0.006, 0.006],
-                [0.011, 0.006],
-                [0.013, 0.005],
-                [0.017, 0.005],
-                [0.017, 0.],
-            ],
-            20,
-        );
-        p.metal.casting(
-            c + n * 0.015 - v * 0.006,
-            X * 0.0045,
-            v * 0.013,
-            n * 0.004,
-            0.004,
-        );
-        p.rubber.screw(c + n * 0.019, n, 0.0026, 1.02);
-        for k in -3..=3 {
-            let t = k as f32 * 0.44;
-            let d = X * t.sin() + v * t.cos();
-            p.lettering
-                .slab(c + d * 0.014, d * 0.001, n.cross(d) * 0.0006, n * 0.00026);
-        }
-        p.tin
-            .screw(a + X * side * 0.031 - v * 0.027, n, 0.0033, 0.7 * side);
-    }
 }
 
 fn upper_switches(p: &mut BoxParts) {

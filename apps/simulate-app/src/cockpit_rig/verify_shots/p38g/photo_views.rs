@@ -156,6 +156,12 @@ fn wing_controls(state: &mut sim_core::AirframeArticulation, right: bool) {
     state.cockpit.pitch_norm = if right { -0.785 } else { -0.895 };
     state.cockpit.gear_lever_down = true;
     state.cockpit.map_light_aim_norm = 0.;
+    // The wing view exposes the full length of the master paddle.
+    // The two smaller levers hang straight down in all three views.
+    state.cockpit.ignition = sim_core::IgnitionControls {
+        magnetos: sim_core::MagnetoSwitch::Off,
+        master_on: true,
+    };
     state.cockpit.hatch_latch_norm = [0.; 2];
     state.cockpit.roll_norm = if right { -0.006 } else { 0.006 };
     // Both heel bars agree with an opposed offset of 12.6 mm.
@@ -187,6 +193,7 @@ fn front_controls(state: &mut sim_core::AirframeArticulation) {
     // not distinguish pedal adjustment from a rudder input.
     state.cockpit.yaw_norm = 0.567;
     state.cockpit.map_light_aim_norm = 1.;
+    state.cockpit.ignition = sim_core::MagnetoSwitch::Off.into();
     // The two handles project differently in Z-4986. Fig. 23 of
     // T.O. 01-75F-1 also shows the handles at unequal angles.
     state.cockpit.hatch_latch_norm = [1., 0.56];

@@ -20,6 +20,10 @@ pub enum ControlChannel {
     Propeller(usize),
     /// An engine's mixture lever, 0 idle cut-off to 1 full rich.
     Mixture(usize),
+    /// Magneto detent (off, left, right, both).
+    Magnetos,
+    /// Master ignition paddle, 0 down and 1 up.
+    IgnitionMaster,
     /// A trim control, −1 to 1 (`0` aileron, `1` elevator, `2` rudder).
     Trim(usize),
     /// The flap selector's detent: 0 `UP`, 1 `CLOSED`, 2 `MANEUVER`, 3 `DOWN`.
@@ -54,8 +58,10 @@ impl ControlChannel {
                 "pitch" => Self::Pitch,
                 "roll" => Self::Roll,
                 "yaw" => Self::Yaw,
+                "magnetos" => Self::Magnetos,
                 _ => return None,
             },
+            Some(("ignition", "master")) => Self::IgnitionMaster,
             Some(("throttle", side)) => Self::Throttle(side_index(side)?),
             Some(("propeller", side)) => Self::Propeller(side_index(side)?),
             Some(("mixture", side)) => Self::Mixture(side_index(side)?),
@@ -88,6 +94,13 @@ impl ControlChannel {
             Self::Throttle(i) => pick(&cockpit.throttle_norm, i),
             Self::Propeller(i) => pick(&cockpit.prop_norm, i),
             Self::Mixture(i) => pick(&cockpit.mixture_norm, i),
+            Self::Magnetos => match cockpit.ignition.magnetos {
+                sim_core::MagnetoSwitch::Off => 0.0,
+                sim_core::MagnetoSwitch::Left => 1.0,
+                sim_core::MagnetoSwitch::Right => 2.0,
+                sim_core::MagnetoSwitch::Both | sim_core::MagnetoSwitch::Start => 3.0,
+            },
+            Self::IgnitionMaster => f64::from(u8::from(cockpit.ignition.master_on)),
             Self::Trim(i) => pick(&cockpit.trim_norm, i),
             Self::FlapSelector => match cockpit.flap_selector {
                 FlapSelector::Up => 0.0,

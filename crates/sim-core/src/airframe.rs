@@ -85,6 +85,27 @@ pub struct CanopyOpening {
     pub side_windows: [f64; 2],
 }
 
+/// Ignition controls as seen by the pilot. A separate master can be
+/// raised while both engine selectors still point to OFF.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IgnitionControls {
+    /// Magneto selector position, shared between engines.
+    pub magnetos: crate::MagnetoSwitch,
+    /// Position of the master paddle where fitted.
+    pub master_on: bool,
+}
+
+impl From<crate::MagnetoSwitch> for IgnitionControls {
+    fn from(magnetos: crate::MagnetoSwitch) -> Self {
+        // The flight model has one combined command. Infer the master
+        // for live flight and retain independent poses for inspections.
+        Self {
+            magnetos,
+            master_on: magnetos != crate::MagnetoSwitch::Off,
+        }
+    }
+}
+
 /// The positions of the cockpit's controls as the pilot has set them, which the
 /// cockpit's levers, wheel and pedals are drawn at. These are the commands, not
 /// the surfaces: a stick-force-limited aileron lags the wheel that commands it.
@@ -104,6 +125,8 @@ pub struct CockpitControls {
     pub mixture_norm: [f64; 2],
     /// Trim controls `[aileron, elevator, rudder]`, −1 to 1.
     pub trim_norm: [f64; 3],
+    /// Ignition switches on piston aircraft.
+    pub ignition: IgnitionControls,
     /// The flap selector's detent.
     pub flap_selector: FlapSelector,
     /// Whether the landing-gear lever is down.
@@ -126,6 +149,7 @@ impl Default for CockpitControls {
             prop_norm: [1.0; 2],
             mixture_norm: [1.0; 2],
             trim_norm: [0.0; 3],
+            ignition: crate::MagnetoSwitch::Off.into(),
             flap_selector: FlapSelector::Up,
             gear_lever_down: true,
             map_light_aim_norm: 0.,

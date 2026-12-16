@@ -48,3 +48,24 @@ fn an_untrimmable_condition_is_reported_and_leaves_a_finite_state() {
     ));
     assert!(block.output().position_ecef.is_finite());
 }
+
+#[test]
+fn the_rendered_ignition_follows_the_combined_command() {
+    let mut block = c172(0.0);
+    for magnetos in [
+        MagnetoSwitch::Left,
+        MagnetoSwitch::Right,
+        MagnetoSwitch::Both,
+        MagnetoSwitch::Off,
+        MagnetoSwitch::Start,
+    ] {
+        block.set_system_controls(SystemControls {
+            magnetos,
+            ..SystemControls::running_defaults()
+        });
+        run(&mut block, 2, cruise());
+        let ignition = block.articulation().cockpit.ignition;
+        assert_eq!(ignition.magnetos, magnetos);
+        assert_eq!(ignition.master_on, magnetos != MagnetoSwitch::Off);
+    }
+}

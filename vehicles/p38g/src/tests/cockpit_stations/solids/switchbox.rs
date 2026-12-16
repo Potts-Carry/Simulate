@@ -15,6 +15,10 @@ fn the_electrical_box_has_solid_sheets_handles_and_instrument_glasses() {
         "Dials",
         "Graduations",
         "Toggles",
+        "ignition_b5/print",
+        "IgnitionMaster",
+        "MagnetoLeft",
+        "MagnetoRight",
     ] {
         check(&parts, &format!("/P38g/CockpitInterior/SwitchBoxes/{item}"));
     }

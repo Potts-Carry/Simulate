@@ -110,7 +110,7 @@ pub(crate) const fn turn(
 }
 
 /// A moving control part of one material on `joints`, outermost first.
-fn control(
+pub(crate) fn control(
     path: &str,
     material: P38Material,
     mesh: MeshBuilder,
