@@ -1,6 +1,8 @@
 //! The outside overlap and side retainers move with the roof panel.
 //! The leading strip stands off the fixed post at the two corners.
 
+mod feet;
+
 use super::{HATCH_RAIL_A, HATCH_REBATES, bow_section, carried, rebates, span};
 use crate::mesh::{MeshBuilder, P38MeshPrim, mat};
 use crate::stations::CANOPY_FRAME;
@@ -55,6 +57,7 @@ fn hardware(heads: &mut MeshBuilder, hinge: Vec3, front: f32, aft: f32, side: f3
 pub(super) fn retainers(hinge: Vec3, front: f32, aft: f32) -> [P38MeshPrim; 2] {
     let mut skin = MeshBuilder::new();
     let mut screws = MeshBuilder::new();
+    feet::build(&mut skin, &mut screws, hinge, aft + HATCH_REBATES.1);
     rebates::leading_lip(&mut skin, hinge, front);
     for side in [-1., 1.] {
         band(
