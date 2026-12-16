@@ -426,3 +426,34 @@ fn the_crank_primer_and_oxygen_panel_share_one_pedestal_in_both_exposures() {
     let label = midpoint(&parts, "/Placards/RudderLabel", |_| true);
     wings(label, [[208.5, 584.], [369., 657.5]], 2.4);
 }
+
+#[test]
+fn the_curved_title_stays_with_the_lamp_and_clears_the_pedal_in_z4986() {
+    let mut state = sim_core::AirframeArticulation::default();
+    let mark = "/Placards/ColumnNotice";
+    let cap = "/ControlColumn/LeftLamp/Cap";
+    let ink = "/ControlColumn/Arm/Ink";
+    super::super::wing_controls(&mut state, false);
+    let title = centre(points(&state, mark).into_iter());
+    let barrel = limits(&state, cap);
+    let letters = centre(points(&state, ink).into_iter());
+    let [(_, size, camera), _] = wing_cameras();
+    let at = |p| project(&camera, size, p);
+    assert!(at(title).distance(DVec2::new(159.3, 250.9)) < 2.1);
+    assert!(at(barrel).distance(DVec2::new(119., 306.)) < 2.8);
+    super::super::front_controls(&mut state);
+    let tilted = centre(points(&state, mark).into_iter());
+    front(tilted, [382.2, 484.5], 2.7);
+    let other = centre(points(&state, ink).into_iter());
+    assert!((letters.distance(title) - other.distance(tilted)).abs() < 1e-6);
+    assert!((barrel.distance(title) - limits(&state, cap).distance(tilted)).abs() < 0.0013);
+    let port = points(&state, cap);
+    let rim = port
+        .iter()
+        .map(|&p| project(&Z4986_CAMERA, [788, 619], p).y)
+        .fold(f64::INFINITY, f64::min);
+    assert!(
+        (516.0..523.0).contains(&rim),
+        "upper edge in Z-4986 at {rim}"
+    );
+}

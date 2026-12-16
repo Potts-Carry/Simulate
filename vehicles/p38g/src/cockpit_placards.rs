@@ -9,6 +9,7 @@
 
 use glam::Vec3;
 
+use crate::cockpit_controls::column::{cross_arm::notice, pitch_joint};
 use crate::cockpit_controls::left_console::legends;
 use crate::cockpit_interior::sidewalls::banks;
 use crate::drawing::{WINDSCREEN_TOP_FRAME_FS_IN, fs_to_y};
@@ -96,6 +97,7 @@ pub fn p38g_placards() -> Vec<P38Placard> {
             up_m: [0., 0., 0.0036],
         },
         main_switch_box(),
+        notice::column_notice(),
         // Z-4972, above the vertical bank of four toggles.
         on_wall("Lights", "LITE", banks::LIGHTS_LEGEND, [0.015, 0.0065]),
         on_wall("PortLights", "LITE", banks::PORT_LEGEND, [0.016, 0.0065]),
@@ -220,19 +222,25 @@ pub(crate) fn prims() -> Vec<P38MeshPrim> {
             let centre = Vec3::from_array(placard.centre_m);
             let right = Vec3::from_array(placard.right_m);
             let up = Vec3::from_array(placard.up_m);
-            if placard.name == "SurfaceControlLock" {
+            if placard.name == notice::TITLE {
+                mesh.stencil(centre, right, up, PrintBend::Along(notice::PRINT_RADIUS));
+            } else if placard.name == "SurfaceControlLock" {
                 mesh.stencil(centre, right, up, PrintBend::Across(banks::LOCK_RADIUS));
             } else if let Some(radius) = legends::radius(placard.name) {
                 mesh.stencil(centre, right, up, PrintBend::Along(radius));
             } else {
                 mesh.label_quad(centre, right, up);
             }
-            fixed(
+            let mut plate = fixed(
                 &format!("/P38g/CockpitInterior/Placards/{}", placard.name),
                 P38PartRole::DisplaySurface,
                 PLACARD_BLACK,
                 mesh,
-            )
+            );
+            if placard.name == notice::TITLE {
+                plate.control_joints.push(pitch_joint());
+            }
+            plate
         })
         .collect()
 }

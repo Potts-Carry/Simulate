@@ -3,6 +3,7 @@
 //! from the wheel axis to the trim dial. The two rounded ends, cover
 //! overlap and inset fasteners all follow that same inclined plane.
 
+pub(crate) mod notice;
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use glam::Vec3;
@@ -11,7 +12,7 @@ use super::{MeshBuilder, P38ControlJoint, P38MeshPrim, axle, control, hub};
 use crate::mesh::{Inside, mat};
 
 const LENGTH: f32 = 0.254;
-const DEPTH: f32 = 0.069;
+const DEPTH: f32 = 0.087;
 
 struct Pressing {
     origin: Vec3,
@@ -25,17 +26,11 @@ pub(super) fn build(
     alloy: &mut MeshBuilder,
     dark: &mut MeshBuilder,
 ) -> P38MeshPrim {
-    let along = Vec3::new(1., 0., -0.207).normalize();
-    let up = Vec3::new(0.207, 0.246, 1.).normalize();
-    let plate = Pressing {
-        origin: hub() + axle() * 0.059,
-        along,
-        up,
-        normal: along.cross(up),
-    };
+    let plate = Pressing::frame();
     let mut skin = MeshBuilder::new();
     plate.case(&mut skin, alloy, dark);
     plate.lid(&mut skin, alloy, dark);
+    plate.shoulder(&mut skin, alloy, dark);
     plate.trim_cover(&mut skin, alloy);
     let finish = mat([0.205, 0.198, 0.181], 0.48, 0.36);
     control(
@@ -47,6 +42,17 @@ pub(super) fn build(
 }
 
 impl Pressing {
+    fn frame() -> Self {
+        let along = Vec3::new(1., 0., -0.207).normalize();
+        let up = Vec3::new(0.207, 0.246, 1.).normalize();
+        Self {
+            origin: hub() + axle() * 0.059,
+            along,
+            up,
+            normal: along.cross(up),
+        }
+    }
+
     fn at(&self, u: f32, v: f32, d: f32) -> Vec3 {
         self.origin + self.along * u + self.up * v + self.normal * d
     }
@@ -102,45 +108,132 @@ impl Pressing {
             &[[0.008, 0.030], [0.016, 0.030], [0.017, 0.028]],
             60,
         );
-        for side in [-1., 1.] {
-            let mut seal: Vec<_> = (0..=30)
-                .map(|i| {
-                    let t = FRAC_PI_2 + PI * i as f32 / 30.;
-                    self.at(t.cos() * 0.051, t.sin() * 0.051, -0.0355 + side * 0.019)
-                })
-                .collect();
-            if let Some(tip) = seal.last().copied() {
-                seal.push(tip + self.along * 0.007);
-            }
-            dark.conduit(&seal, 0.0012, 10);
-        }
     }
 
+    // Z-4986 sees the six screws in the long plate and the separate
+    // returns at the ends of the casting. Their axes follow the top
+    // surface, pitched with the housing and independent of wheel roll.
     fn lid(&self, skin: &mut MeshBuilder, alloy: &mut MeshBuilder, dark: &mut MeshBuilder) {
         let a = self.along;
         let f = self.normal;
-        let top = self.up;
-        let c = self.at(0.146, 0.050, -0.035);
-        dark.casting(c, a * 0.055, f * 0.026, top * 0.0016, 0.005);
-        for x in [-0.050, 0.050] {
-            for y in [-0.021, 0.021] {
-                alloy.screw(c + a * x + f * y + top * 0.00155, top, 0.0024, x * 110. + y);
+        let top = (self.up + a * 0.00985).normalize();
+        let along = top.cross(f).normalize();
+        let c = self.at(0.1815, 0.0492, -0.043);
+        dark.casting(c, along * 0.0624, f * 0.0225, top * 0.00158, 0.0049);
+        for x in [-0.056, 0., 0.056] {
+            for y in [-0.0178, 0.0178] {
+                alloy.screw(
+                    c + along * x + f * y + top * 0.00158,
+                    top,
+                    0.00231,
+                    x * 55. + y * 89.,
+                );
             }
         }
-        for x in [0.028, 0.226] {
-            let at = self.at(x, 0.051 - x * 0.0098, -0.0345);
-            skin.casting(at, a * 0.018, f * 0.033, top * 0.0016, 0.0038);
-            for k in [-1., 1.] {
-                for y in [-0.021, 0., 0.021] {
-                    alloy.screw(
-                        at + a * k * 0.006 + f * y + top * 0.00165,
-                        top,
-                        0.00255,
-                        k + y * 41.,
-                    );
-                }
+        for offset in [-0.004, 0.004] {
+            let p = c + along * offset;
+            dark.slab(p + top * 0.0018, along * 0.00045, f * 0.0212, top * 0.00023);
+        }
+        let p = self.at(0.280, 0.042, -0.044);
+        skin.casting(p, along * 0.031, f * 0.042, top * 0.008, 0.0055);
+        let mut bolts = Vec::new();
+        for d in [-0.026, 0., 0.024] {
+            bolts.push(p + along * 0.018 + f * d);
+            if d == 0. {
+                bolts.push(p + along * 0.006 + f * d);
             }
         }
+        for bolt in bolts {
+            let centre = bolt + top * 0.008;
+            dark.tube(centre, centre + top * 0.00068, 0.0036, 0.0036, 24);
+            alloy.screw(centre + top * 0.00068, top, 0.0024, bolt.y * 24.);
+        }
+    }
+
+    fn shoulder(&self, skin: &mut MeshBuilder, alloy: &mut MeshBuilder, dark: &mut MeshBuilder) {
+        let u = self.along;
+        let v = self.up;
+        let rings = [
+            (-0.095, 0.051),
+            (-0.093, 0.054),
+            (-0.090, notice::RADIUS),
+            (-0.013, notice::RADIUS),
+            (-0.011, 0.0542),
+            (-0.009, 0.053),
+            (-0.009, 0.050),
+        ]
+        .map(|(depth, r)| {
+            let at = notice::offset(self, depth);
+            let mut row: Vec<_> = (0..=40)
+                .map(|k| {
+                    let a = k as f32 * PI / 40.;
+                    at + (v * a.cos() - u * a.sin()) * r
+                })
+                .collect();
+            row.push(at + u * 0.029 - v * r);
+            row.push(at + u * 0.033 - v * (r - 0.003));
+            row.push(at + u * 0.033 + v * (r - 0.003));
+            row.push(at + u * 0.029 + v * r);
+            row
+        });
+        skin.loft(&rings, true, Inside::Axis);
+        for (x, d) in [
+            (0.022, -0.055),
+            (0.029, -0.055),
+            (0.0255, -0.0695),
+            (0.0255, -0.039),
+        ] {
+            let c = self.at(x, 0.05623, d);
+            dark.revolve(
+                c,
+                v,
+                &[
+                    [0., 0.004],
+                    [0.00055, 0.00375],
+                    [0.00055, 0.00275],
+                    [0., 0.0024],
+                ],
+                24,
+            );
+            alloy.screw(c, v, 0.0025, x * 293.);
+        }
+        notice::backing(self, dark);
+        self.forward_end(skin, alloy);
+    }
+
+    // The top curve is foreshortened in the two wing views. Its
+    // forward rim is exposed when the wheel comes aft in Z-4986.
+    fn forward_end(&self, skin: &mut MeshBuilder, alloy: &mut MeshBuilder) {
+        let shaft = self.at(0.001, 0.003, -0.093);
+        let dir = -self.normal;
+        skin.revolve(
+            shaft,
+            dir,
+            &[
+                [0., 0.038],
+                [0.005, 0.0375],
+                [0.006, 0.036],
+                [0.041, 0.036],
+                [0.044, 0.0355],
+                [0.047, 0.032],
+                [0.050, 0.026],
+                [0.051, 0.018],
+                [0.051, 0.],
+            ],
+            56,
+        );
+        alloy.revolve(
+            shaft,
+            dir,
+            &[
+                [0.001, 0.038],
+                [0.0018, 0.0395],
+                [0.004, 0.0395],
+                [0.005, 0.037],
+            ],
+            48,
+        );
+        alloy.screw(shaft + self.up * 0.036 + dir * 0.025, self.up, 0.0032, 0.96);
     }
 
     fn trim_cover(&self, skin: &mut MeshBuilder, alloy: &mut MeshBuilder) {

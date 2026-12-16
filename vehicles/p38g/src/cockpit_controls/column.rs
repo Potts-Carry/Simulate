@@ -5,7 +5,7 @@
 //! The pose difference constrains travel, not absolute mechanical stops.
 
 mod aileron;
-mod cross_arm;
+pub(crate) mod cross_arm;
 mod flood;
 mod pedestal;
 mod right_lamp;
@@ -84,13 +84,18 @@ fn rim_arc(from: f32, to: f32) -> Vec<Vec3> {
         .collect()
 }
 
+pub(crate) fn pitch_joint() -> P38ControlJoint {
+    turn("pitch", pivot(), Vec3::X, PITCH_PER_UNIT, WING_PITCH)
+}
+
 pub(super) fn prims() -> Vec<P38MeshPrim> {
-    let pitch = turn("pitch", pivot(), Vec3::X, PITCH_PER_UNIT, WING_PITCH);
+    let pitch = pitch_joint();
     let roll = turn("roll", hub(), axle(), ROLL_PER_UNIT, 0.0);
     let mut prims = column_prims(pitch);
     prims.extend(wheel_prims([pitch, roll]));
     prims.extend(aileron::prims(pitch));
     prims.extend(right_lamp::prims(pitch));
+    prims.extend(flood::prims(pitch));
     prims
 }
 
@@ -110,10 +115,15 @@ fn column_prims(pitch: P38ControlJoint) -> Vec<P38MeshPrim> {
         0.030,
         40,
     );
-    flood::build(&mut metal, &mut black);
     vec![
         control(path, POLISHED, column, &[pitch]),
         arm,
+        control(
+            &format!("{path}/Arm/Ink"),
+            super::KNOB_IVORY,
+            cross_arm::notice::traces(),
+            &[pitch],
+        ),
         control(&format!("{path}/Ferrules"), super::CADMIUM, metal, &[pitch]),
         control(&format!("{path}/LampHousing"), GRIP_BLACK, black, &[pitch]),
         control(

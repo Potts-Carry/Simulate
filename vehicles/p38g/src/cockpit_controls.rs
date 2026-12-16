@@ -18,7 +18,7 @@ use crate::mesh::{
     Inside, MeshBuilder, P38ControlJoint, P38Material, P38MeshPrim, P38PartRole, fixed, mat,
 };
 
-mod column;
+pub(crate) mod column;
 mod floor;
 pub(crate) mod left_console;
 mod map_light;
