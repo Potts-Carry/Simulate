@@ -7,6 +7,9 @@ use super::{BEZEL_PROUD_M, Opening, ring};
 use crate::mesh::{Inside, MeshBuilder};
 
 pub(super) fn add_relief(metal: &mut MeshBuilder, black: &mut MeshBuilder, o: &Opening) {
+    if o.slot == super::compass::SLOT {
+        return;
+    }
     mounting_screws(metal, black, o);
     let centre = o.at(BEZEL_PROUD_M);
     let lip = o.dial_radius() + 0.0016;
@@ -18,7 +21,6 @@ pub(super) fn add_relief(metal: &mut MeshBuilder, black: &mut MeshBuilder, o: &O
     ];
     metal.loft_open(&rings, Inside::Point(o.at(-0.05)));
     match o.slot.as_str() {
-        "magnetic_compass" => compass_flange(black, metal, o),
         "flight_altimeter" => knob(black, metal, o, -0.74, -0.74),
         "directional_gyro" => super::windows::heading_knob(black, metal, o),
         "gyro_horizon" => knob(black, metal, o, 0., -1.04),
@@ -57,47 +59,10 @@ fn knob(black: &mut MeshBuilder, metal: &mut MeshBuilder, o: &Opening, x: f32, z
     }
 }
 
-// Form the plate around the aperture. A solid backing would cover the dial.
-fn compass_flange(black: &mut MeshBuilder, metal: &mut MeshBuilder, o: &Opening) {
-    let r = o.hole_radius();
-    let border = |depth| {
-        ring(o.at(depth), 1.)
-            .into_iter()
-            .map(|v| {
-                let d = v - o.at(depth);
-                let t = 1. / (d.x.abs().powi(10) + d.z.abs().powi(10)).powf(0.1);
-                let v = d * t;
-                let camber = v.z.signum() * (1. - v.x * v.x) * v.z.abs().powi(8);
-                o.at(depth) + v * (r + 0.006) + Vec3::Z * camber * 0.006
-            })
-            .collect()
-    };
-    black.loft_open(
-        &[border(0.), border(0.003), ring(o.at(0.003), r + 0.002)],
-        Inside::Point(o.at(-0.04)),
-    );
-    for x in [-1., 1.] {
-        let foot = o.at(0.00125) + Vec3::X * (x * 0.032) - Vec3::Z * 0.056;
-        black.casting(
-            foot,
-            Vec3::X * 0.0105,
-            Vec3::Z * 0.006,
-            Vec3::Y * 0.0014,
-            0.0017,
-        );
-        metal.screw(foot - Vec3::Y * 0.0015, Vec3::NEG_Y, 0.00285, x * 0.77);
-        for z in [-1., 1.] {
-            let at = o.at(0.003) + Vec3::new(x, 0., z) * (r - 0.0098);
-            metal.screw(at, Vec3::NEG_Y, 0.003, x + z * 0.3);
-        }
-    }
-}
-
 fn mounting_screws(metal: &mut MeshBuilder, black: &mut MeshBuilder, o: &Opening) {
-    // The gyro has no visible four-hole pattern. The raised compass
-    // mount has its own ears above the face of the board.
+    // The gyros have no visible four-hole pattern.
     let half_pitch = match o.slot.as_str() {
-        "magnetic_compass" | "directional_gyro" | "gyro_horizon" | "clock" => return,
+        "directional_gyro" | "gyro_horizon" | "clock" => return,
         _ if o.case_diameter_m < 0.065 => 0.02348,
         _ => 0.0314325,
     };

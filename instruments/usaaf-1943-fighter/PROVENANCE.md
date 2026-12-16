@@ -70,6 +70,12 @@ choice made where the sources are silent.
 - The two heading cases are distinguished by the inclinometer below the
   card. See [TM 1-413, fig. 75 and §132](https://cdn.shopify.com/s/files/1/1343/9895/files/Aircraft_Instruments_1942.pdf#page=134)
   and the [B-16 face](https://aeroantique.com/products/compass-direct-reading-magnetic-type-b-16-1818-4-a).
+  The [Army-Navy catalogue, AN5733-1](https://manuals.plus/m/94e398807b1afd384561a1221ffc5c6742ef976fe3df5e5c552c6d13718e469d.pdf#page=11)
+  gives the approximate B-16 envelope and aperture. The upper layout
+  offset is the bracket seat. The mounted compass projects towards the
+  pilot. Its lower screws are located by the left wing view and Z-4986.
+  The detached panel cannot establish this stand-off. The support shape
+  and tilt are inferred. The legend follows the type, without a serial.
   Both cards increase to the left. The lower instrument also carries a
   ball driven by the same lateral specific force as the turn and bank.
   Apertures and markings follow the visible patterns. Card radii, depth

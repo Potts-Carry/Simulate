@@ -120,7 +120,27 @@ def stage_marks(path, board):
         pts = vertices(face)
         p = (pts.max(axis=0) + pts.min(axis=0)) * 0.5
         relative = (p - plane[3, :3]) @ np.linalg.inv(plane[:3, :3])
-        if np.linalg.norm(relative[[0, 2]] * 1000 - xy) > 0.16:
+        if slot == "magnetic_compass":
+            # The compass is clear of the plate. Locate its feet in the plane
+            # and measure the stand-off on the actual installed fasteners.
+            root = CABIN + "InstrumentPanel/Compass/"
+            base = vertices(meshes[root + "Bracket"])
+            local = (base - plane[3, :3]) @ np.linalg.inv(plane[:3, :3]) * 1000
+            rim = local[(abs(local[:, 1] + 6.) < 0.02) & (local[:, 2] > xy[1] - 35.)]
+            if len(rim) < 32 or relative[1] > -0.1:
+                raise ValueError("Missing compass stand")
+            if abs(0.5 * (rim[:, 0].min() + rim[:, 0].max()) - xy[0]) > 0.16:
+                raise ValueError("Off-centre compass bracket")
+            screws = meshes[root + "Screws"]
+            q = np.asarray(UsdGeom.Mesh(screws).GetPointsAttr().Get())
+            for side in (-1, 1):
+                ring = q[(q[:, 0] * side > 0.028) & (q[:, 2] < -0.028) & (abs(q[:, 1]) < 0.002)]
+                if len(ring) < 14:
+                    raise ValueError("Missing compass mounting head")
+                centre = 0.5 * (ring.min(axis=0) + ring.max(axis=0))
+                m = transform(screws)
+                heads[f"compass_{side}"] = centre @ m[:3, :3] + m[3, :3]
+        elif np.linalg.norm(relative[[0, 2]] * 1000 - xy) > 0.16:
             raise ValueError(f"Dial {slot} misses its pattern")
         dials[slot] = p
     # Lamp centres refer to the seats on the board. Read the lens centres
@@ -320,6 +340,16 @@ def solve(source, heads, dials, framing):
         points, errors = triangulate(cams[:n], sizes[:n], np.array(list(source[name].values())))
         output[name] = {key: {"metres": p, "offsets_px": e}
                         for key, p, e in zip(source[name], points, errors)}
+    # Two views see the lower heads beneath the windshield frame. These
+    # points do not contribute to the camera fit.
+    sel = [0, 2]
+    pixels = np.asarray(source["compass"]["lower_heads"])
+    xyz, err = triangulate(cams[sel], sizes[sel], pixels)
+    mount = np.array([heads[f"compass_{side}"] for side in (-1, 1)])
+    hits = np.stack([project(cams[i], sizes[i], mount) for i in sel], axis=1)
+    output["compass"] = {"rays_m": xyz, "ray_delta_px": err, "installed_m": mount,
+                         "pitch_mm": np.linalg.norm(xyz[0] - xyz[1]) * 1000,
+                         "installed_delta_px": hits - pixels}
     for i, (k, c) in enumerate(zip(VIEWS, cams)):
         studs, bow = offsets(i, c)
         seen = source[k]["dials"]
@@ -385,6 +415,10 @@ def main():
     heads, dials, framing, lamps = stage_marks(args.stage, board)
     report = solve(source, heads, dials, framing)
     report["detached"] = detached_board(source["board"], heads, lamps)
+    table = report["detached"]
+    c = np.r_[table["eye_m"], table["yaw_pitch_roll_deg"], table["focal_px"], table["principal_shift_px"]]
+    centre = project(c, np.asarray(table["size"]), np.array([dials["magnetic_compass"]]))[0]
+    table["installed_compass_delta_px"] = centre - source["board"]["centres"]["magnetic_compass"]
     print(json.dumps({"board": board, **report}, indent=2, default=lambda a: a.tolist(), allow_nan=False))
 
 

@@ -192,11 +192,16 @@ fn both_plate_faces_cover_only_the_stock_between_the_bores() {
         .zip(rim.iter().cycle().skip(1))
         .map(|(&[x, z], &[u, v])| 0.5 * f64::from(z * u - x * v))
         .sum();
-    let radii = openings().into_iter().map(|o| o.hole_radius()).chain(
-        super::cases::WARNING_LAMPS
-            .into_iter()
-            .map(|l| l.diameter_m * 0.5),
-    );
+    // The compass feet bear on solid stock. The opening lies in its bracket.
+    let radii = openings()
+        .into_iter()
+        .filter(|o| o.slot != "magnetic_compass")
+        .map(|o| o.hole_radius())
+        .chain(
+            super::cases::WARNING_LAMPS
+                .into_iter()
+                .map(|l| l.diameter_m * 0.5),
+        );
     let removed: f64 = radii
         .map(|r| f64::from(r).powi(2) * 32. * (std::f64::consts::TAU / 64.).sin())
         .sum();

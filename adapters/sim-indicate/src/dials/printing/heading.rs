@@ -22,14 +22,16 @@ const fn tick(every: f32, top: f32, bottom: f32, width: f32) -> TapeTicks {
 
 const COMPASS_CARD: &[TapeSpec<'static>] = match MAGNETIC_COMPASS.tapes {
     [card] => &[TapeSpec {
-        aperture: [-0.72, -0.54, 1.44, 1.06],
-        numeral_at: 0.405,
-        numeral_size: 0.184,
-        pitch: 0.0182,
-        ticks: &[
-            tick(5., 0.563, 0.653, 0.015),
-            tick(10., 0.527, 0.653, 0.023),
-        ],
+        aperture: [-0.743, -0.544, 1.486, 1.088],
+        paint: Paint {
+            day: Rgba8::rgb(245, 177, 96),
+            ..card.paint
+        },
+        drum: Rgba8::rgb(34, 25, 20),
+        numeral_at: 0.384,
+        numeral_size: 0.21,
+        pitch: 0.0171,
+        ticks: &[tick(5., 0.557, 0.66, 0.016), tick(10., 0.511, 0.66, 0.022)],
         ..*card
     }],
     _ => &[],
@@ -46,9 +48,13 @@ const fn tens(n: usize, text: &'static str) -> Numeral<'static> {
 const GYRO_CARD: &[TapeSpec<'static>] = match DIRECTIONAL_GYRO.tapes {
     [card] => &[TapeSpec {
         aperture: [-0.68, -0.37, 1.36, 0.66],
-        pitch: 0.026,
+        pitch: 0.0192,
+        paint: Paint {
+            day: Rgba8::rgb(244, 211, 155),
+            ..card.paint
+        },
         numeral_at: 0.349,
-        numeral_size: 0.112,
+        numeral_size: 0.108,
         numerals: &[
             tens(0, "0"),
             tens(1, "1"),

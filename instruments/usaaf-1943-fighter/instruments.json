@@ -2417,7 +2417,7 @@
       "name": "Panel compass, B-16 pattern",
       "bezel": {
         "Custom": {
-          "diameter_m": 0.0915
+          "diameter_m": 0.08255
         }
       },
       "source": "system.magnetic_heading",

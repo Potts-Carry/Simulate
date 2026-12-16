@@ -216,6 +216,14 @@
       "fuel_front": [345, 134]
     }
   },
+  "compass": {
+    "envelope_source": "https://manuals.plus/m/94e398807b1afd384561a1221ffc5c6742ef976fe3df5e5c552c6d13718e469d.pdf#page=11",
+    "basis": "Lower mounting heads, left wing and Z-4986. The detached plate centre is a seating reference, not a coplanar observation of the installed dial.",
+    "lower_heads": [
+      [[209.7, 175.3], [495.4, 204.4]],
+      [[245.5, 169.5], [541.4, 204.7]]
+    ]
+  },
   "wing_ties": {
     "regulator_gauge": [[150.3, 519.9], [369.5, 568.6]],
     "regulator_lower": [[166.2, 546], [366.6, 598.6]],

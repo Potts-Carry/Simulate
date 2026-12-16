@@ -1,4 +1,4 @@
-//! Faceplates inside the two drum instruments. The centre of each case
+//! Faceplate and bubble glass of the directional gyro. The centre of each case
 //! is the origin of the dimensions below, in millimetres. Apertures come
 //! from the rectified board of 43-2285. Relief and finishes are estimates.
 
@@ -24,16 +24,9 @@ struct Trim {
 pub(super) fn drums(frame: DMat4, openings: &[Opening]) -> Vec<P38MeshPrim> {
     let mut trim = Trim::default();
     for o in openings {
-        match o.slot.as_str() {
-            "magnetic_compass" => {
-                throat(&mut trim, o, false);
-                compass(&mut trim, o);
-            }
-            "directional_gyro" => {
-                throat(&mut trim, o, true);
-                gyro(&mut trim, o);
-            }
-            _ => {}
+        if o.slot == "directional_gyro" {
+            throat(&mut trim, o);
+            gyro(&mut trim, o);
         }
     }
     [
@@ -68,25 +61,20 @@ pub(super) fn drums(frame: DMat4, openings: &[Opening]) -> Vec<P38MeshPrim> {
 
 // Form one continuous web between the openings. The inclinometer is in
 // the shallow space in front of the backing but behind the rolled lip.
-fn throat(t: &mut Trim, o: &Opening, inclinometer: bool) {
+fn throat(t: &mut Trim, o: &Opening) {
     let centre = o.at(-0.00089);
     let outer = ring(centre, o.dial_radius());
     let mut vertices: Vec<_> = outer.iter().copied().take(64).collect();
     let mut holes = vec![];
     for lower in [false, true] {
-        if lower && !inclinometer {
-            continue;
-        }
         let aperture = |depth: f32, offset: f32| {
             ring(Vec3::ZERO, 1.)
                 .into_iter()
                 .map(|v| {
                     let (a, b, z) = if lower {
                         (21.4, 5.55, -20.2)
-                    } else if inclinometer {
-                        (23.3, 10.7, 1.8)
                     } else {
-                        (26.9, 19.65, 0.4)
+                        (23.3, 10.7, 1.8)
                     };
                     let d = (v.x / (a + offset)).powi(6) + (v.z / (b + offset)).powi(6);
                     let q = v * (1. / d.powf(1. / 6.));
@@ -118,77 +106,6 @@ fn throat(t: &mut Trim, o: &Opening, inclinometer: bool) {
         {
             t.enamel.polygon(&[a, b, c], N);
         }
-    }
-}
-
-fn compass(t: &mut Trim, o: &Opening) {
-    let p = |x: f32, z: f32, d: f32| o.at(d * MM) + (X * x + Z * z) * MM;
-    // Bridge, raised circular blank and paired screws above the drum.
-    let top = p(0., 32., -0.9);
-    t.recess.revolve(
-        top,
-        N,
-        &[
-            [0., 0.0068],
-            [0.001, 0.0067],
-            [0.00135, 0.0062],
-            [0.00135, 0.0057],
-            [0., 0.0051],
-        ],
-        36,
-    );
-    t.enamel.tube(top, top + N * 0.00065, 0.0052, 0.0052, 32);
-    t.bright.casting(
-        p(0., 21.1, -0.16),
-        X * 0.023,
-        Z * 0.00097,
-        N * 0.00062,
-        0.00048,
-    );
-    for s in [-1., 1.] {
-        for (x, z) in [(15.6, 29.1), (13.3, 23.9)] {
-            t.bright.screw(
-                p(x * s, z, -0.84),
-                N,
-                if z > 28. { 0.0025 } else { 0.00115 },
-                s * 0.67,
-            );
-        }
-        for z in [-10.9, 13.2] {
-            t.recess.screw(p(s * 34.2, z, -0.83), N, 0.0021, s * z);
-        }
-    }
-    // The lower data plate ends in an arc following the cast case.
-    let arc = |d, radius: f32| {
-        (0..=32)
-            .map(|i| {
-                let x = (i as f32 - 16.) * 1.19;
-                p(x, -(radius * radius - x * x).sqrt(), d)
-            })
-            .collect()
-    };
-    let upper = |d| {
-        (0..=32)
-            .map(|i| p((i as f32 - 16.) * 1.19, -20.7, d))
-            .collect()
-    };
-    let inner = Inside::Point(o.at(-0.06));
-    t.enamel.loft_open(
-        &[upper(-0.88), upper(0.), arc(0., 38.1), arc(-0.88, 38.1)],
-        inner,
-    );
-    t.bright
-        .loft_open(&[arc(0., 37.2), arc(0.24, 37.7), arc(0., 38.4)], inner);
-    for side in [-1., 1.] {
-        t.bright.tube(
-            p(side * 19., -20.7, 0.),
-            p(side * 19., -33., 0.),
-            0.0004,
-            0.0004,
-            8,
-        );
-        t.recess
-            .screw(p(side * 15.3, -27., 0.), N, 0.0024, side * 0.85);
     }
 }
 

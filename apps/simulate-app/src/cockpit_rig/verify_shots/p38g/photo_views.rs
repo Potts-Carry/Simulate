@@ -7,6 +7,7 @@ use glam::DVec3;
 use sim_core::ControlInputs;
 use sim_scenario::{OperatorViewportMode, SimTimeScale};
 
+#[cfg(test)]
 mod tests;
 use crate::cockpit_rig::verify_shots::VerifyHarness;
 use crate::error::AppSimError;

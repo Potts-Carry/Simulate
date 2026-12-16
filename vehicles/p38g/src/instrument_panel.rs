@@ -5,7 +5,8 @@
 //! sized from the pack's bezel: the hole in the board, the bezel ring standing
 //! proud of it and bored back to the dial, the dial face recessed in the bore,
 //! and the cover glass just behind the bezel front. The gap between dial and
-//! glass is left for needles.
+//! glass is left for needles. The B-16 projects from its own bracket.
+//! Its layout position locates the seat on the board.
 //!
 //! The dial face is a [`P38PartRole::DisplaySurface`] surface named
 //! `/P38g/CockpitInterior/Instruments/<slot>/<instrument>`, whose `uv` span
@@ -25,6 +26,7 @@ use crate::mesh::{MeshBuilder, P38Material, P38MeshPrim, P38MeshVertex, P38PartR
 use crate::stations::PANEL_BLACK;
 
 mod cases;
+pub(crate) mod compass;
 mod faces;
 mod fittings;
 mod position;
@@ -148,6 +150,7 @@ pub(crate) fn instrument_panel_prims() -> Vec<P38MeshPrim> {
     let lamps = cases::WARNING_LAMPS;
     let holes: Vec<([f32; 2], f32)> = openings
         .iter()
+        .filter(|o| o.slot != compass::SLOT)
         .map(|o| (o.centre, o.hole_radius()))
         .chain(lamps.iter().map(|l| (l.centre, 0.5 * l.diameter_m)))
         .collect();
@@ -158,7 +161,7 @@ pub(crate) fn instrument_panel_prims() -> Vec<P38MeshPrim> {
     );
     let mut bezels = MeshBuilder::new();
     let mut glass = MeshBuilder::new();
-    for opening in &openings {
+    for opening in openings.iter().filter(|o| o.slot != compass::SLOT) {
         bezel(&mut bezels, opening);
         let glass_at = opening.at(BEZEL_PROUD_M - GLASS_RECESS_M);
         disc(&mut glass, glass_at, opening.dial_radius());
@@ -190,7 +193,13 @@ pub(crate) fn instrument_panel_prims() -> Vec<P38MeshPrim> {
         bezel_prim,
         glass_prim,
     ];
-    prims.extend(openings.iter().map(|o| dial_face(frame, o)));
+    for opening in &openings {
+        if opening.slot == compass::SLOT {
+            prims.extend(compass::hardware(frame, opening));
+        } else {
+            prims.push(dial_face(frame, opening));
+        }
+    }
     if let Some(o) = openings.iter().find(|o| o.slot == position::SLOT) {
         prims.extend(position::hardware(frame, o));
     }
