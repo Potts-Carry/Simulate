@@ -379,3 +379,29 @@ fn trim_crank_cap_and_serrated_edge_have_their_own_landmarks() {
         assert!(delta < 2., "rim edge {pixel:?} off by {delta} px");
     }
 }
+
+#[test]
+fn oxygen_gauge_bracket_slopes_down_inboard_below_the_white_release() {
+    let state = sim_core::AirframeArticulation::default();
+    let (_, size, cam) = wing_cameras()
+        .into_iter()
+        .find(|(n, _, _)| *n == "right")
+        .unwrap();
+    let dial = limits(&state, "/Oxygen/oxygen_pressure/empty");
+    let pos = project(&cam, size, dial);
+    assert!(
+        pos.distance(DVec2::new(196., 582.)) < 1.4,
+        "regulator centre at {pos}"
+    );
+    let edges = points(&state, "/Oxygen/Mount")
+        .into_iter()
+        .map(|p| project(&cam, size, p))
+        .collect::<Vec<_>>();
+    for uv in [[188., 555.], [224., 571.], [202., 616.], [168., 600.]] {
+        let d = edges
+            .iter()
+            .map(|p| p.distance(DVec2::from(uv)))
+            .fold(f64::INFINITY, f64::min);
+        assert!(d < 5., "bracket corner {uv:?} missed by {d} px");
+    }
+}

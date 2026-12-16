@@ -28,6 +28,7 @@ pub struct FixedFace {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Stroke {
+    daylight: Option<[u8; 3]>,
     width: f32,
     points: Vec<[f32; 2]>,
 }
@@ -113,7 +114,11 @@ impl FixedFace {
         }
         let px = |v: f32| (1. + v) * r;
         for path in &self.paths {
-            w.stroke(ink, r * path.width)?;
+            let colour = match (mode, path.daylight) {
+                (FacePaint::Printed, Some([red, green, blue])) => Rgba8::rgb(red, green, blue),
+                _ => ink,
+            };
+            w.stroke(colour, r * path.width)?;
             for edge in path.points.windows(2) {
                 if let &[[x, y], [u, v]] = edge {
                     w.line(px(x), px(y), px(u), px(v))?;

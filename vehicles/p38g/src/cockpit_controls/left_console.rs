@@ -76,8 +76,8 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     let mut body = Housing::new();
     plate::console(&mut body);
     sector::sectors(&mut body);
-    oxygen::indicator(&mut body);
     let mut prims = body.prims();
+    prims.extend(oxygen::indicator());
     prims.extend(sector::levers());
     prims.extend(tab::wheel());
     prims.extend(gear_lever());

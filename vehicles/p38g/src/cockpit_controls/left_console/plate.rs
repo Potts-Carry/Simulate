@@ -290,7 +290,7 @@ fn guards(h: &mut Housing) {
 }
 
 fn indicator_lamps(h: &mut Housing) {
-    let p = Vec3::new(-0.307, 0.392, 0.031);
+    let p = Vec3::new(-0.307, 0.372, 0.024);
     h.enamel.tube(p, p + X * 0.006, 0.022, 0.020, 32);
     h.plated
         .tube(p + X * 0.006, p + X * 0.017, 0.008, 0.008, 18);

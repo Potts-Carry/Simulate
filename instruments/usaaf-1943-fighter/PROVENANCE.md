@@ -79,10 +79,16 @@ choice made where the sources are silent.
   order. Numerals use radius and height. Each graduation run gives inner
   and outer ring fractions, then stroke width in face radii. The heading
   windows use the corresponding case geometry. Invalid profiles fail to load.
-- The fixed drawings describe ink on the five cases without a
+- The fixed panel drawings describe ink on the five cases without a
   simulated input. Traces use radii from the face centre, right and down,
   with arcs clockwise from twelve. The fan scales, crossed scales, plane
   outline and visible letters are estimated from 43-2285. The cylinder
   temperature text describes the replacement face. The original functions
   of the two paired dials and their calibrations are uncertain. No pointer
   or luminous coating is inferred.
+- The port pressure gauge and separate flow indicator follow
+  [T.O. 01-75F-1, Fig. 27](https://img1.wsimg.com/blobby/go/9668d068-4850-4f0a-b24c-94fad410cae7/downloads/Pilots%20Flight%20Operating%20Instructions%20P-38.pdf?ver=1737924455517#page=70)
+  and the right wing photograph. The scale, lettering and tick colours
+  use a [1943 General Electric K-1](https://ddaymilitaria.fr/produit/manometre-oxygene-usaaf-1943-us-wwii/)
+  as a proxy. The exact gauge model is uncertain. The face has
+  no simulated pressure input.

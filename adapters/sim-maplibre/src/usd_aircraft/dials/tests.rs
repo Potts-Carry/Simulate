@@ -379,18 +379,28 @@ fn unbound_cases_carry_fixed_ink_without_light_or_live_needles() {
         };
         let mut ink = 0;
         let mut paper = 0;
+        let mut red = 0;
         for y in bounds(v, dv, h) {
             for x in bounds(u, du, w) {
                 let i = (y * w as usize + x) * 4;
                 assert_eq!(pixels[i + 3], 0);
                 ink += usize::from(pixels[i] > 160);
                 paper += usize::from(pixels[i] < 32);
+                red += usize::from(pixels[i] > 160 && pixels[i + 1] < 100 && pixels[i + 2] < 80);
             }
         }
         assert!(ink > 1500 && paper > ink, "{slot} has {ink} bright pixels");
+        if slot.ends_with("/oxygen_pressure") {
+            assert!(red > 300, "missing red graduation, only {red} red pixels");
+        }
         names.push(slot);
     }
-    assert_eq!(names.len(), 5);
+    assert_eq!(
+        names.iter().filter(|k| k.contains("/Instruments/")).count(),
+        5
+    );
+    assert!(names.iter().any(|k| k.ends_with("/Oxygen/oxygen_pressure")));
+    assert_eq!(names.len(), 6);
 }
 
 #[test]
