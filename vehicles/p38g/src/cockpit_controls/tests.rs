@@ -169,16 +169,37 @@ fn canvas_collar_surrounds_the_inclined_column() {
         .find(|p| p.prim_path.ends_with("/ControlColumn"))
         .unwrap();
     assert_eq!(boot.control_joints, column.control_joints);
-    let base = Vec3::from_array(column.control_joints[0].origin_m);
-    let end = super::column::column_top();
-    let z = boot
+    let rake = glam::Quat::from_rotation_x(0.148);
+    let axis = Vec3::new(0.26368, 0.501, 0.207);
+    let frame = |p| rake * (Vec3::from_array(p) - axis) - Vec3::Y * 0.028575;
+    let cloth = boot
         .vertices
         .iter()
-        .map(|v| v.position[2])
-        .fold(f32::MIN, f32::max);
-    let axis = base.lerp(end, (z - base.z) / (end.z - base.z));
-    for v in boot.vertices.iter().filter(|v| v.position[2] > z - 0.001) {
-        assert!((0.03..0.032).contains(&Vec3::from_array(v.position).distance(axis)));
+        .map(|v| frame(v.position))
+        .collect::<Vec<_>>();
+    let mut edge = 0;
+    for p in cloth.iter().filter(|p| p.z > -0.3319) {
+        let d = (p.truncate().abs() - glam::Vec2::splat(0.01905))
+            .max(glam::Vec2::ZERO)
+            .length();
+        assert!((0.009..0.011).contains(&d), "{p} at {d}");
+        edge += 1;
+    }
+    assert_eq!(edge, 2 * 49);
+    let rim = column
+        .vertices
+        .iter()
+        .map(|v| frame(v.position))
+        .filter(|p| (p.z + 0.3318).abs() < 1e-5)
+        .collect::<Vec<_>>();
+    assert_eq!(rim.len(), 49);
+    for p in rim {
+        let above = cloth
+            .iter()
+            .filter(|v| (v.z - p.z).abs() < 1e-5)
+            .filter(|v| v.truncate().length() > p.truncate().length())
+            .any(|v| v.distance(p) < 0.0015);
+        assert!(above, "uncovered rim point {p}");
     }
 }
 

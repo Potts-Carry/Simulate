@@ -335,6 +335,65 @@ fn check_hub_stripe(
     assert!((14.0..19.0).contains(&(hi.x - lo.x)), "{lo} {hi}");
 }
 
+// The two wing exposures have different column pitch. Track the
+// same dome tips through both draw transforms, including the
+// staggered centre head. The port wall is hidden from the right.
+#[test]
+fn the_upright_has_one_rivet_pattern_across_both_wing_poses() {
+    let mut state = sim_core::AirframeArticulation::default();
+    state.cockpit.pitch_norm = -0.84;
+    let path = "/ControlColumn/Ferrules";
+    let rest = fittings::points(&state, path);
+    let peak = |x: f64, y: f64, z: f64| {
+        let aim = DVec3::new(x, y, z) * 0.001;
+        let dir = if x < 235. {
+            -DVec3::X
+        } else {
+            DVec3::new(0., -1., 0.149)
+        };
+        let (i, p) = rest
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.distance(aim) < 0.006)
+            .max_by(|(_, a), (_, b)| a.dot(dir).total_cmp(&b.dot(dir)))
+            .unwrap();
+        assert!(p.distance(aim) < 0.001);
+        i
+    };
+    let tips = [
+        (peak(251., 498., 207.), [345.6, 366.7]),
+        (peak(276., 498., 207.), [358., 362.55]),
+        (peak(264., 493., 170.), [352.45, 386.25]),
+        (peak(251., 487., 132.), [345.8, 407.4]),
+        (peak(276., 487., 132.), [357.6, 403.7]),
+        (peak(232., 536., 202.), [323.65, 362.1]),
+        (peak(232., 517., 205.), [329.6, 366.1]),
+        (peak(232., 533., 164.), [322.55, 382.]),
+        (peak(232., 508., 167.), [330.8, 386.8]),
+        (peak(232., 524., 126.), [323.6, 402.1]),
+        (peak(232., 505., 129.), [329.55, 406.3]),
+    ];
+    let right = [[534.6, 534.9], [554., 541.3], [540.4, 563.5], [528.6, 584.]];
+    for (name, size, cam) in wing_cameras() {
+        super::wing_controls(&mut state, name == "right");
+        let metal = fittings::points(&state, path);
+        for (k, (index, left)) in tips.iter().enumerate() {
+            let seen = if name == "left" {
+                left
+            } else if let Some(r) = right.get(k) {
+                r
+            } else {
+                break;
+            };
+            let projected = project(&cam, size, metal[*index]);
+            assert!(
+                projected.distance(DVec2::from(*seen)) < 1.35,
+                "{name} {k} {projected}"
+            );
+        }
+    }
+}
+
 mod fittings;
 mod hands;
 

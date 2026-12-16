@@ -1,154 +1,157 @@
-//! Formed column, rounded cross-arm and fabric gaiter, in the same
-//! pitching assembly. The lower collar and the arm end follow the line
-//! between the two visible seams in Z-4972. The back is inferred.
+//! Off-axis upright and the curved neck beneath the trim dial.
+//! Dimensions in this frame are millimetres. The four common rivets
+//! triangulate to a 25.7 mm transverse pitch and two 38 mm steps.
+//! The side pattern and hem are visible only in the port photograph.
 
-use super::{column_top, pivot};
-use crate::mesh::{Inside, MeshBuilder, fair_curve};
+use super::MeshBuilder;
+use crate::mesh::Inside;
 use glam::Vec3;
-use std::f32::consts::TAU;
+use std::f32::consts::FRAC_PI_2;
 
-const COLLAR_RISE: f32 = 0.174;
+const RAKE: f32 = 0.148;
+const HALF: f32 = 28.575;
+const CORNER: f32 = 9.525;
+const SPLIT: f32 = 12.7;
+pub(super) const CUFF: f32 = -331.8;
 
-fn at(dz: f32) -> Vec3 {
-    let shaft = column_top() - pivot();
-    pivot() + shaft * (dz / shaft.z)
+fn forward() -> Vec3 {
+    Vec3::new(0., RAKE.cos(), -RAKE.sin())
 }
 
-// Smoothly change from a tube to a pressed rectangular head with
-// longitudinal return lips. Each section gives half breadth and depth.
-pub(super) fn upright(body: &mut MeshBuilder, metal: &mut MeshBuilder) {
-    let rings: Vec<_> = [
-        (0.020, 0.023, 0.023, 1.),
-        (0.181, 0.024, 0.026, 1.),
-        (0.206, 0.027, 0.029, 1.),
-        (0.222, 0.027, 0.029, 1.),
-        (0.371, 0.027, 0.031, 0.94),
-        (0.418, 0.027, 0.032, 0.86),
-        (0.468, 0.028, 0.033, 0.75),
-        (0.526, 0.029, 0.037, 0.56),
-        (0.556, 0.030, 0.040, 0.44),
-        (0.645, 0.031, 0.041, 0.43),
-        (0.681, 0.032, 0.042, 0.43),
-        (0.696, 0.029, 0.037, 0.56),
-    ]
-    .into_iter()
-    .map(|(dz, w, d, n)| {
-        (0..36)
-            .map(|i| {
-                let (s, c) = (TAU * i as f32 / 36.).sin_cos();
-                at(dz)
-                    + Vec3::new(
-                        c.signum() * w * c.abs().powf(n),
-                        s.signum() * d * s.abs().powf(n),
-                        0.,
-                    )
-            })
-            .collect()
-    })
-    .collect();
-    body.loft(&rings, true, Inside::Axis);
-    metal.revolve(
-        at(COLLAR_RISE),
-        Vec3::Z,
-        &[
-            [-0.006, 0.031],
-            [-0.005, 0.033],
-            [0.000, 0.033],
-            [0.002, 0.031],
-            [0.003, 0.024],
-        ],
-        36,
-    );
-    for sign in [-1., 1.] {
-        for (i, z) in [
-            0.438, 0.461, 0.483, 0.505, 0.527, 0.550, 0.580, 0.609, 0.638,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let p = at(z) + Vec3::X * sign * (0.014 + 0.004 * i as f32 / 8.);
-            let a = p - Vec3::Y * (0.028 + (z - 0.438) * 0.068).min(0.041);
-            metal.ellipsoid(a, Vec3::new(0.0031, 0.0023, 0.0031), 12, 6);
-        }
-        let path = [(0.199, 0.022), (0.404, 0.024), (0.51, 0.027), (0.64, 0.030)]
-            .map(|(z, x)| at(z) + Vec3::new(sign * x, -0.014, 0.));
-        body.conduit(&fair_curve(&path, 6), 0.0017, 10);
-    }
-    let axis = (column_top() - pivot()).normalize();
-    for z in [0.217, 0.562] {
-        let r = if z > 0.50 { 0.034 } else { 0.028 };
-        body.revolve(
-            at(z),
-            axis,
-            &[
-                [-0.004, r],
-                [-0.003, r + 0.0015],
-                [0.003, r + 0.0015],
-                [0.004, r],
-            ],
-            36,
-        );
-    }
+fn up() -> Vec3 {
+    Vec3::new(0., RAKE.sin(), RAKE.cos())
 }
 
-// Rigid joints cannot stretch cloth. A fixed welt overlaps the lower
-// lip of the pitching canvas so the hem stays on the floor at both stops.
-pub(super) fn skirt() -> MeshBuilder {
-    let mut welt = MeshBuilder::new();
-    let base = pivot();
-    welt.revolve(
-        base,
-        Vec3::Z,
-        &[
-            [0., 0.100],
-            [0.003, 0.100],
-            [0.005, 0.098],
-            [0.005, 0.094],
-            [0.023, 0.091],
-            [0.043, 0.084],
-            [0.060, 0.073],
-            [0.072, 0.066],
-            [0.079, 0.061],
-            [0.079, 0.058],
-            [0.071, 0.062],
-            [0.048, 0.066],
-            [0.014, 0.070],
-            [0., 0.072],
-        ],
-        64,
-    );
-    welt
+pub(super) fn at(x: f32, depth: f32, height: f32) -> Vec3 {
+    Vec3::new(0.26368, 0.501, 0.207) + (Vec3::X * x + forward() * depth + up() * height) * 0.001
 }
 
-pub(super) fn gaiter() -> MeshBuilder {
-    let mut canvas = MeshBuilder::new();
-    let rings: Vec<_> = (0..=24)
-        .map(|k| {
-            let t = k as f32 / 24.;
-            let z = 0.042 + t * (COLLAR_RISE - 0.042);
-            let radius = 0.031 + 0.047 * (1. - t.powf(1.8));
-            (0..72)
-                .map(|i| {
-                    let a = TAU * i as f32 / 72.;
-                    let f = 0.32 * (5. * a - t).cos()
-                        + 0.13 * (3. * a + 2. * t).sin()
-                        + 0.55 * (8. * a + 2. * t).sin();
-                    let fold = 0.010 * (1. - t) * (0.7 + 0.3 * (a + 11. * t).cos()) * f;
-                    let d = radius + fold;
-                    let hem = t * (1. - t) * (a * 3. + t * 7.).sin() * 0.007;
-                    at(z) + Vec3::new(a.cos() * d * (0.81 + 0.19 * t), a.sin() * d, hem)
-                })
-                .collect()
+pub(super) fn corners() -> impl Iterator<Item = (Vec3, Vec3)> {
+    (0..4).flat_map(|i| {
+        let x = if i == 0 || i == 3 { 1. } else { -1. };
+        let y = if i < 2 { 1. } else { -1. };
+        (0..=11).map(move |j| {
+            let (s, c) = (FRAC_PI_2 * (i as f32 + j as f32 / 11.)).sin_cos();
+            (Vec3::new(x, y, 0.), Vec3::new(c, s, 0.))
         })
-        .collect();
-    for k in [0, 16, 34, 52] {
-        let seam: Vec<_> = rings
-            .iter()
-            .take(24)
-            .filter_map(|row: &Vec<Vec3>| row.get(k).copied())
-            .collect();
-        canvas.conduit(&seam, 0.0015, 7);
+    })
+}
+
+fn section(height: f32, inset: f32, flare: f32, reach: f32) -> Vec<Vec3> {
+    corners()
+        .map(|(q, n)| {
+            let shoulder = if q.x < 0. { flare } else { 0. };
+            let depth = if q.y > 0. { reach } else { 0. };
+            let p = q * (HALF - CORNER) + n * (CORNER - inset);
+            at(p.x - shoulder, p.y + HALF + depth, height)
+        })
+        .collect()
+}
+
+fn close(mesh: &mut MeshBuilder, rows: &[Vec<Vec3>]) {
+    mesh.loft(rows, false, Inside::Winding);
+    for (end, n) in [(rows.first(), -up()), (rows.last(), up())] {
+        if let Some(ring) = end {
+            let c = ring.iter().copied().sum::<Vec3>() / ring.len() as f32;
+            mesh.cast_face(ring, c, n);
+        }
     }
-    canvas.loft(&rings, true, Inside::Axis);
-    canvas
+}
+
+pub(super) fn upright(body: &mut MeshBuilder, metal: &mut MeshBuilder) {
+    let rows = [
+        section(CUFF - 6., 1.1, 0., 0.),
+        section(CUFF, 0., 0., 0.),
+        section(SPLIT - 1.7, 0., 0., 0.),
+        section(SPLIT - 0.85, 0.29, 0., 0.),
+        section(SPLIT - 0.4, 1.05, 0., 0.),
+        section(SPLIT + 1., 1.05, 0., 0.),
+    ];
+    close(body, &rows);
+    for (row, height) in [0., -38.1, -76.2].into_iter().enumerate() {
+        let middle = row == 1;
+        if middle {
+            rivet(metal, at(0., 0., height), -forward());
+        } else {
+            for x in [-12.7, 12.7] {
+                rivet(metal, at(x, 0., height), -forward());
+            }
+        }
+        let step = if middle { 12.7 } else { 9.525 };
+        for dx in [-1., 1.] {
+            for dy in [-1., 1.] {
+                rivet(metal, at(dx * HALF, 25.4 + dy * step, height), Vec3::X * dx);
+            }
+        }
+    }
+}
+
+fn rivet(metal: &mut MeshBuilder, p: Vec3, normal: Vec3) {
+    metal.revolve(
+        p,
+        normal,
+        &[
+            [-0.00024, 0.],
+            [-0.00024, 0.00355],
+            [0.0004, 0.00357],
+            [0.00135, 0.00337],
+            [0.00215, 0.0027],
+            [0.00265, 0.0017],
+            [0.00286, 0.00078],
+            [0.0029, 0.],
+        ],
+        16,
+    );
+}
+
+// The broad fillet rolls into the underside of the cross arm. Its
+// rear face follows the riveted flat, rather than the wheel spindle.
+pub(super) fn elbow(skin: &mut MeshBuilder, metal: &mut MeshBuilder, dark: &mut MeshBuilder) {
+    let mut rings = vec![
+        section(SPLIT, 0.5, 0., 0.),
+        section(SPLIT + 0.4, -0.55, 0., 0.),
+        section(SPLIT + 1.5, -0.96, 0., 0.),
+    ];
+    for k in 1..=20 {
+        let a = FRAC_PI_2 * k as f32 / 20.;
+        let z = SPLIT + 1.5 + 88. * a.sin();
+        let u = 83. * (1. - a.cos());
+        rings.push(section(z, -0.96, u, 21.5 * a.sin()));
+    }
+    rings.push(section(119., -0.96, 83., 21.5));
+    close(skin, &rings);
+    pivot_bolt(metal, dark);
+}
+
+fn pivot_bolt(metal: &mut MeshBuilder, dark: &mut MeshBuilder) {
+    let p = at(-29., -1., 82.);
+    let normal = -forward();
+    metal.revolve(
+        p,
+        normal,
+        &[
+            [-0.0003, 0.],
+            [-0.0003, 0.009],
+            [0.002, 0.009],
+            [0.0027, 0.0086],
+            [0.0027, 0.0068],
+            [0.009, 0.0068],
+            [0.0103, 0.0063],
+            [0.0103, 0.],
+        ],
+        32,
+    );
+    dark.revolve(
+        p,
+        normal,
+        &[
+            [0.003, 0.0067],
+            [0.003, 0.00725],
+            [0.004, 0.00725],
+            [0.004, 0.0067],
+            [0.003, 0.0067],
+        ],
+        28,
+    );
+    metal.screw(p + normal * 0.0103, normal, 0.0045, 0.913);
 }

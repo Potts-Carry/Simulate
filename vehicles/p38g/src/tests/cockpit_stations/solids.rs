@@ -426,3 +426,14 @@ fn the_moulded_rim_spokes_and_hub_have_no_open_edges() {
         );
     }
 }
+
+#[test]
+fn the_inclined_upright_and_each_layer_of_the_gaiter_are_closed() {
+    let parts = prims();
+    for suffix in ["", "/Boot", "/Skirt", "/Clamps"] {
+        check(
+            &parts,
+            &format!("/P38g/CockpitInterior/ControlColumn{suffix}"),
+        );
+    }
+}

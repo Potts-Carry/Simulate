@@ -89,7 +89,8 @@ impl MeshBuilder {
         }
     }
 
-    fn cast_face(&mut self, row: &[Vec3], centre: Vec3, outward: Vec3) {
+    /// Cap a star-shaped ring around a centre visible from its whole rim.
+    pub(crate) fn cast_face(&mut self, row: &[Vec3], centre: Vec3, outward: Vec3) {
         let mid = self.push_vertex(centre, outward, Vec2::ZERO);
         let rim = row
             .iter()

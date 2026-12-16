@@ -4,7 +4,6 @@
 
 use super::{HEEL, Vec3, X, Y, Z};
 use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, fixed, mat};
-use std::f32::consts::PI;
 
 pub(super) const LEVEL: f32 = HEEL.z - 0.0458;
 const INBOARD: f32 = 0.096;
@@ -60,7 +59,7 @@ impl Walk {
     fn sheet(&mut self, s: f32) {
         let point = |x, y| Vec3::new(x * s, y, LEVEL);
         // The seam beneath the pressure gauge runs across the port
-        // footway at FS 124, aft of the cutout on the column side.
+        // footway at FS 124, aft of the straight gaiter flange on the column side.
         let back = if s < 0. { 0.394 } else { 0.480 };
         // The inboard corner passes over the arch of the nose well.
         let mut edge = vec![
@@ -74,13 +73,6 @@ impl Walk {
                 point(0.166, back + 0.002),
                 point(0.102, 0.455),
             ]);
-        }
-        if s > 0. {
-            // Leave the bellows free to follow the whole pitch stroke.
-            for i in 0..=24 {
-                let a = PI * i as f32 / 24.;
-                edge.push(point(0.260 + 0.089 * a.cos(), 0.48 + 0.114 * a.sin()));
-            }
         }
         self.cover
             .folded_channel(&[edge.iter().map(|&p| p - Z * THICK).collect(), edge]);

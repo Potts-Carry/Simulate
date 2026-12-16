@@ -8,6 +8,7 @@ mod aileron;
 mod boss;
 pub(crate) mod cross_arm;
 mod flood;
+mod gaiter;
 mod pedestal;
 mod right_lamp;
 mod rim;
@@ -28,9 +29,6 @@ fn axle() -> Vec3 {
     Vec3::new(0.0, RIM_LEAN.cos(), -RIM_LEAN.sin())
 }
 const ARM_ANGLE: f32 = 1.239;
-/// Where the arm leaves the top of the column, from the hub: forward of the
-/// ring a little below the hub, over the column's foot.
-const COLUMN_TOP_FROM_HUB: Vec3 = Vec3::new(0.0, 0.107, -0.015);
 // An estimated linkage range that contains both photographed poses.
 // Keep aerodynamic command limits independent of these visual settings.
 const WING_PITCH: f32 = -0.84;
@@ -52,11 +50,6 @@ fn hub() -> Vec3 {
 
 fn pivot() -> Vec3 {
     Vec3::from_array(p38g_cockpit_contract().control_column_base_m)
-}
-
-/// The top of the column, straight above its foot's buttock line.
-pub(super) fn column_top() -> Vec3 {
-    Vec3::new(pivot().x, hub().y, hub().z) + COLUMN_TOP_FROM_HUB
 }
 
 /// A point on the rim's centreline `angle` clockwise from twelve o'clock as the
@@ -103,17 +96,18 @@ fn column_prims(pitch: P38ControlJoint) -> Vec<P38MeshPrim> {
         ),
         control(&format!("{path}/Ferrules"), super::CADMIUM, metal, &[pitch]),
         control(&format!("{path}/LampHousing"), GRIP_BLACK, black, &[pitch]),
-        control(
-            &format!("{path}/Boot"),
-            CANVAS,
-            pedestal::gaiter(),
-            &[pitch],
-        ),
+        control(&format!("{path}/Boot"), CANVAS, gaiter::gaiter(), &[pitch]),
         super::fixed(
             &format!("{path}/Skirt"),
             super::P38PartRole::CabinInterior,
             CANVAS,
-            pedestal::skirt(),
+            gaiter::skirt(),
+        ),
+        super::fixed(
+            &format!("{path}/Clamps"),
+            super::P38PartRole::CabinInterior,
+            super::WORN_STEEL,
+            gaiter::clamps(),
         ),
     ]
 }
