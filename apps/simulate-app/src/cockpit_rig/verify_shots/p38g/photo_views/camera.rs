@@ -180,3 +180,17 @@ pub(super) const FACES: AirframeCamera = AirframeCamera {
     fov_y_deg: 107.5,
     roll_deg: 0.0,
 };
+
+// Fit to the fasteners on the surviving panel. Round the principal point
+// to the same half-pixel lattice as the other inspection cameras.
+#[cfg(test)]
+pub(super) fn detached() -> AirframeCamera {
+    AirframeCamera {
+        eye_m: [0.39236582, -1.00440383, 0.44663619],
+        yaw_deg: -11.31566278,
+        pitch_deg: -2.33382563,
+        roll_deg: 1.03743971,
+        fov_y_deg: 17.14740513,
+        shift_2x_px: [9, -51],
+    }
+}

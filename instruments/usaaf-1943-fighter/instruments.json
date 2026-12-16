@@ -185,7 +185,7 @@
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.947,
+            "length": 0.864,
             "width": 0.065,
             "tail": 0.005
           }
@@ -542,7 +542,7 @@
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.958,
+            "length": 0.909,
             "width": 0.067,
             "tail": 0.005
           }
@@ -1183,7 +1183,7 @@
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.868,
+            "length": 0.817,
             "width": 0.098,
             "tail": 0.327
           }

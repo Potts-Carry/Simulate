@@ -217,16 +217,13 @@ fn save_panel_pose(h: &VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
         .ok_or_else(|| failure("missing inspection controls".into()))?;
     save_motion_poses(&asset, state, dir)?;
     save_instruments(&asset, &state, &dir.join("p38_instrument_pose.json"))?;
-    save_instruments(
-        &asset,
-        &hands::exposure(state, Plate::Wing)?,
-        &dir.join("p38_photo_hands.json"),
-    )?;
-    save_instruments(
-        &asset,
-        &hands::exposure(state, Plate::Front)?,
-        &dir.join("p38_front_hands.json"),
-    )?;
+    for (plate, file) in [
+        (Plate::Wing, "p38_photo_hands.json"),
+        (Plate::Front, "p38_front_hands.json"),
+        (Plate::Detached, "p38_board_hands.json"),
+    ] {
+        save_instruments(&asset, &hands::exposure(state, plate)?, &dir.join(file))?;
+    }
     let mut controls = std::collections::BTreeMap::new();
     let mut canopy = std::collections::BTreeMap::new();
     for draw in asset.evaluate_draws(&state, SlotCameraRole::PilotEye) {

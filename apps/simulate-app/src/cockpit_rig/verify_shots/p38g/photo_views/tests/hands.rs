@@ -140,3 +140,39 @@ fn the_two_wing_horizon_bar_tips_reproject_to_the_oblique_scan() {
         );
     }
 }
+
+// Keep the screw fit independent of the gauges. The D-9 and
+// E-3 tips are proxies. The refit has longer hands at the left
+// manifold and pump positions, and different engine units.
+#[test]
+fn loose_board_pose_follows_the_detached_hands() {
+    let asset = UsdAircraftAsset::p38g_shared().unwrap();
+    let state =
+        hands::exposure(sim_core::AirframeArticulation::default(), Plate::Detached).unwrap();
+    let camera = super::super::camera::detached();
+    let mut sum = 0.;
+    let marks = [
+        ("engine_mp_left", 0, [416., 600.], 8.5),
+        ("engine_mp_right", 0, [687., 539.], 4.),
+        ("engine_rpm_left", 0, [441., 864.], 4.),
+        ("engine_rpm_right", 0, [636., 862.], 4.),
+        ("flight_airspeed", 0, [896., 423.], 4.),
+        ("flight_altimeter", 1, [895., 651.], 4.),
+        ("flight_altimeter", 2, [943., 640.], 4.),
+        ("flight_rate_of_climb", 0, [1319., 691.], 4.),
+        ("aux_suction", 0, [1754., 976.], 4.),
+        ("aux_hydraulic_pressure", 0, [1443., 1088.], 8.5),
+        ("aux_hydraulic_system_pressure", 0, [1600., 1093.], 4.),
+        ("clock", 0, [1594., 574.], 4.),
+        ("clock", 1, [1520., 526.], 4.),
+        ("synchroscope", 0, [1083., 297.], 4.),
+    ];
+    for (slot, n, xy, limit) in marks {
+        let [_, tip] = endpoints(&asset, &state, slot, n).unwrap();
+        let q = project(&camera, [2068, 1394], tip);
+        let err = q.distance(DVec2::from_array(xy));
+        sum += err * err;
+        assert!(err < limit, "{slot} {n} at {q}, miss {err}");
+    }
+    assert!((sum / marks.len() as f64).sqrt() < 3.6);
+}

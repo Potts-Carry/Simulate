@@ -82,7 +82,7 @@ choice made where the sources are silent.
   on the G board do not establish two live pressure sources.
 - The [F-3 and AN5771-5](https://cdn.shopify.com/s/files/1/1343/9895/files/3_Pressure_Manifold_Suction_Gages.pdf#page=33)
   show the suction hand and screw pair. Use 43-2285 for the upper
-  legend and scale. The central legend and top numeral in Z-4986 differ.
+  legend, scale and approximate 20 mm hand. The central legend and top numeral in Z-4986 differ.
   See [TM 1-413 §17](https://cdn.shopify.com/s/files/1/1343/9895/files/Aircraft_Instruments_1942.pdf#page=22)
   for the 300° sweep.
 - [T.O. 01-75F-1, figure 15](https://img1.wsimg.com/blobby/go/9668d068-4850-4f0a-b24c-94fad410cae7/downloads/Pilots%20Flight%20Operating%20Instructions%20P-38.pdf?ver=1737924455517#page=17)
@@ -107,7 +107,8 @@ choice made where the sources are silent.
   MS33558 forms elsewhere. Which G instruments Kollsman made is not
   established. The airspeed indicator prints full numerals, 60 to 500.
 - The D-7 scale follows the single sweep on 43-2285. Use its tick
-  positions for the scale law. The [Kollsman 586K-028](https://aeroantique.com/products/airspeed-indicator-500mph-army-type-d-7-us-army-air-corps-wwii-1)
+  positions for the scale law and its 29.4 mm hand for the relief.
+  The [Kollsman 586K-028](https://aeroantique.com/products/airspeed-indicator-500mph-army-type-d-7-us-army-air-corps-wwii-1)
   supplies the balance, zero index and front screws. Its angular spacing
   differs. The ungraduated interval below 50 mph connects to the zero
   index by interpolation. Readings below 50 mph are estimates.
