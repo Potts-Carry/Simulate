@@ -9,10 +9,11 @@
 
 use glam::Vec3;
 
+use crate::cockpit_controls::left_console::legends;
 use crate::cockpit_interior::sidewalls::banks;
 use crate::drawing::{WINDSCREEN_TOP_FRAME_FS_IN, fs_to_y};
 use crate::gondola::gondola_half_width_at;
-use crate::mesh::{MeshBuilder, P38Material, P38MeshPrim, P38PartRole, fixed, mat};
+use crate::mesh::{MeshBuilder, P38Material, P38MeshPrim, P38PartRole, PrintBend, fixed, mat};
 
 /// Data and instruction placards: black-painted plates, lettered by the renderer.
 const PLACARD_BLACK: P38Material = mat([0.03, 0.03, 0.03], 0.3, 0.5);
@@ -108,6 +109,7 @@ pub fn p38g_placards() -> Vec<P38Placard> {
     ];
     crate::cockpit_interior::sidewalls::radio::legends(&mut plates);
     crate::cockpit_fittings::legends(&mut plates);
+    legends::plates(&mut plates);
     panel(&mut plates);
     plates
 }
@@ -218,7 +220,9 @@ pub(crate) fn prims() -> Vec<P38MeshPrim> {
             let right = Vec3::from_array(placard.right_m);
             let up = Vec3::from_array(placard.up_m);
             if placard.name == "SurfaceControlLock" {
-                mesh.stencil(centre, right, up, banks::LOCK_RADIUS);
+                mesh.stencil(centre, right, up, PrintBend::Across(banks::LOCK_RADIUS));
+            } else if let Some(radius) = legends::radius(placard.name) {
+                mesh.stencil(centre, right, up, PrintBend::Along(radius));
             } else {
                 mesh.label_quad(centre, right, up);
             }

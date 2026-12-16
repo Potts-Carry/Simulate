@@ -314,3 +314,68 @@ fn the_reading_lamp_swings_with_its_lead_inboard_in_z4986() {
     front(glass, [82., 369.], 3.);
     front(cord, [162., 405.], 3.);
 }
+
+#[test]
+fn independent_lever_arcs_register_against_z4986() {
+    let mut state = sim_core::AirframeArticulation::default();
+    super::super::wing_controls(&mut state, false);
+    super::super::front_controls(&mut state);
+    for (path, uv, limit) in [
+        ("/propeller_left/Knob", [135., 430.], 2.0),
+        ("/propeller_right/Knob", [157., 428.], 2.3),
+        ("/throttle_left/Knob", [162., 562.], 3.6),
+        ("/throttle_right/Knob", [202., 562.], 1.8),
+        ("/mixture_left/Knob", [174., 322.], 3.),
+        ("/mixture_right/Knob", [195., 342.], 4.),
+        ("/ElevatorTabWheel/Handle", [247., 549.], 4.),
+    ] {
+        front(limits(&state, path), uv, limit);
+    }
+}
+
+#[test]
+fn trim_crank_cap_and_serrated_edge_have_their_own_landmarks() {
+    let mut state = sim_core::AirframeArticulation::default();
+    super::super::wing_controls(&mut state, true);
+    let rim = points(&state, "/ElevatorTabWheel");
+    let cap = centre(rim.iter().copied().filter(|p| p.x > -0.249));
+    let (_, size, cam) = wing_cameras()
+        .into_iter()
+        .find(|(n, _, _)| *n == "right")
+        .unwrap();
+    let uv = project(&cam, size, cap);
+    assert!(
+        uv.distance(DVec2::new(262.5, 512.5)) < 2.,
+        "crank cap at {uv}"
+    );
+    super::super::front_controls(&mut state);
+    // Pair both ends of each crest. The centre of the serrations
+    // remains distinguishable even where the side faces are dark.
+    let wheel = points(&state, "/ElevatorTabWheel");
+    let ends = |x: f64| {
+        wheel
+            .iter()
+            .copied()
+            .filter(move |p| (p.x - x).abs() < 1.0e-6)
+    };
+    let near = ends(-0.2886)
+        .zip(ends(-0.2814))
+        .map(|(a, b)| {
+            assert!((a.y - b.y).hypot(a.z - b.z) < 1.0e-6);
+            project(&Z4986_CAMERA, [788, 619], a.midpoint(b))
+        })
+        .collect::<Vec<_>>();
+    for pixel in [
+        [226., 489.],
+        [223., 503.],
+        [222., 524.],
+        [223., 548.],
+        [225., 556.],
+    ] {
+        let delta = near
+            .iter()
+            .map(|q| q.distance(DVec2::from(pixel)))
+            .fold(f64::INFINITY, f64::min);
+        assert!(delta < 2., "rim edge {pixel:?} off by {delta} px");
+    }
+}

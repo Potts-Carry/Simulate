@@ -3,15 +3,16 @@
 //! are independent of the spacing of the blades.
 
 use super::{
-    AFT, CADMIUM, FORE, GRIP_BLACK, Housing, KNOB_IVORY, MeshBuilder, P38MeshPrim, Vec3,
-    WORN_STEEL, X, Y, Z, control, turn,
+    AFT, AFT_R, CADMIUM, FORE, FORE_R, GRIP_BLACK, Housing, KNOB_IVORY, MeshBuilder, P38MeshPrim,
+    Vec3, WORN_STEEL, X, Y, Z, control, turn,
 };
-use crate::mesh::Inside;
+mod guide;
 
-const WIDTH: f32 = 0.021;
-const SLOT: f32 = 0.008;
-const AFT_R: f32 = 0.081;
-const FORE_R: f32 = 0.057;
+// The two wider lanes run under the ivory balls. The outboard pair
+// share an axle slightly aft of the centre of curvature of the guides.
+const GOVERNOR: Vec3 = Vec3::new(AFT.x, 0.394, AFT.z);
+const OFFSETS: [f32; 4] = [0.008, 0.028, 0.0435, 0.059];
+const WIDTH: f32 = 0.076;
 
 struct Lever {
     channel: &'static str,
@@ -21,65 +22,66 @@ struct Lever {
     radius: f32,
 }
 
-fn slot(origin: Vec3, index: usize) -> Vec3 {
-    origin - X * (index as f32 + 0.5) * WIDTH
+fn slot(origin: Vec3, x: f32) -> Vec3 {
+    origin - X * x
 }
 
 pub(super) fn levers() -> Vec<P38MeshPrim> {
     let mut parts = Vec::new();
-    for (channel, origin, index, centre, travel, radius) in [
+    let [a, b, c, d] = OFFSETS;
+    for (channel, origin, lane, centre, travel, radius) in [
         (
             "throttle_left",
             AFT,
-            1,
-            [-0.298, 0.276, 0.308],
-            -1.50,
+            b,
+            [-0.293, 0.2678, 0.297],
+            -1.58,
             0.0188,
         ),
         (
             "throttle_right",
             AFT,
-            0,
-            [-0.245, 0.283, 0.309],
-            -1.50,
+            a,
+            [-0.2445, 0.2695, 0.294],
+            -1.58,
             0.0188,
         ),
         (
             "propeller_left",
-            AFT,
-            3,
-            [-0.369, 0.302, 0.289],
-            -1.59,
-            0.0128,
+            GOVERNOR,
+            d,
+            [-0.3665, 0.301, 0.2915],
+            -1.325,
+            0.0126,
         ),
         (
             "propeller_right",
-            AFT,
-            2,
-            [-0.341, 0.295, 0.296],
-            -1.59,
-            0.0128,
+            GOVERNOR,
+            c,
+            [-0.338, 0.298, 0.2935],
+            -1.325,
+            0.0126,
         ),
         (
             "mixture_left",
             FORE,
-            3,
-            [-0.363, 0.580, 0.273],
-            -1.21,
-            0.0123,
+            d,
+            [-0.362, 0.578, 0.275],
+            -1.165,
+            0.0122,
         ),
         (
             "mixture_right",
             FORE,
-            2,
-            [-0.329, 0.585, 0.269],
-            -1.04,
-            0.0123,
+            c,
+            [-0.335, 0.598, 0.259],
+            -1.19,
+            0.0122,
         ),
     ] {
         let lever = Lever {
             channel,
-            pivot: slot(origin, index),
+            pivot: slot(origin, lane),
             end: Vec3::from(centre),
             travel,
             radius,
@@ -110,10 +112,10 @@ impl Lever {
         // Stagger the transversal bends. The inner blade must already
         // be inboard when it passes beneath the other throttle ball.
         let bend = match channel {
-            "throttle_right" => 0.097,
-            "throttle_left" => 0.140,
-            "mixture_left" | "mixture_right" => 0.077,
-            _ => 0.105,
+            "throttle_right" => 0.077,
+            "throttle_left" => 0.094,
+            "mixture_left" | "mixture_right" => 0.074,
+            _ => 0.115,
         };
         let lower = pivot + axis * 0.014;
         let elbow = pivot + axis * bend;
@@ -145,17 +147,37 @@ impl Lever {
                 0.002,
             );
             blade.screw(elbow - X * 0.002, -X, 0.0033, 0.89);
-            collar.tube(end - axis * (radius + 0.003), end, 0.007, 0.007, 20);
+            collar.revolve(
+                end,
+                -axis,
+                &[
+                    [0.015, 0.0086],
+                    [0.0187, 0.0086],
+                    [0.0202, 0.0078],
+                    [0.0202, 0.0065],
+                    [0.024, 0.0065],
+                    [0.025, 0.0057],
+                    [0.025, 0.0024],
+                ],
+                28,
+            );
         } else {
-            collar.tube(raised - axis * 0.002, end, 0.004, 0.0048, 20);
+            collar.tube(raised - axis * 0.002, end, 0.003, 0.0037, 24);
             blade.revolve(
                 end,
                 -axis,
-                &[[0.007, 0.008], [0.012, 0.008], [0.016, 0.0063]],
-                20,
+                &[
+                    [0.008, 0.0082],
+                    [0.012, 0.007],
+                    [0.014, 0.0055],
+                    [0.029, 0.0049],
+                    [0.030, 0.0044],
+                    [0.030, 0.003],
+                ],
+                28,
             );
         }
-        knob.ellipsoid(end, Vec3::splat(radius), 28, 16);
+        knob.ellipsoid(end, Vec3::splat(radius), 44, 26);
         let path = format!("/P38g/CockpitInterior/EngineQuadrant/{channel}");
         let material = if throttle { KNOB_IVORY } else { GRIP_BLACK };
         [
@@ -170,84 +192,34 @@ fn radial(t: f32) -> Vec3 {
     Y * t.sin() + Z * t.cos()
 }
 
-fn rib(mesh: &mut MeshBuilder, c: Vec3, r: f32, w: f32, range: f32) {
-    let rings = (0..=36)
-        .map(|i| {
-            let n = radial(range * (i as f32 / 18. - 1.));
-            let at = |x: f32, d: f32| c + X * x + n * d;
-            vec![
-                at(-w, 0.009),
-                at(-w, r - 0.0018),
-                at(-w + 0.0008, r),
-                at(w - 0.0008, r),
-                at(w, r - 0.0018),
-                at(w, 0.009),
-            ]
-        })
-        .collect::<Vec<_>>();
-    mesh.loft(&rings, true, Inside::Axis);
-}
-
-fn channels(h: &mut Housing, origin: Vec3, r: f32, range: f32) {
-    for i in 0..5 {
-        let edge: f32 = if i == 0 {
-            -1.
-        } else if i == 4 {
-            1.
-        } else {
-            0.
-        };
-        let w = (WIDTH - SLOT) * 0.5 * (1. - 0.5 * edge.abs());
-        let centre = origin - X * (i as f32 * WIDTH - edge * w);
-        rib(&mut h.enamel, centre, r, w, range);
-        let stripe = centre + X * w * 0.60;
-        let arc: Vec<_> = (0..=36)
-            .map(|k| stripe + radial(range * (k as f32 / 18. - 1.)) * r)
-            .collect();
-        h.plated.conduit(&arc, 0.00078, 6);
-        for k in [-14, -8, 0, 8, 14] {
-            let n = radial(range * k as f32 / 16.);
-            let p = centre + n * r;
-            h.plated.screw(p, n, 0.0019, k as f32 * 0.162);
-        }
-    }
-    for i in 0..4 {
-        let base = slot(origin, i);
-        h.rubber
-            .tube(base - X * 0.0041, base + X * 0.0041, 0.014, 0.014, 24);
-    }
-    for end in [-range, range] {
-        let n = radial(end);
-        let p = origin - X * (2. * WIDTH) + n * (r - 0.005);
-        h.shell
-            .casting(p, X * 0.043, n * 0.005, X.cross(n) * 0.002, 0.002);
-        for x in [-0.037, 0., 0.037] {
-            let axis = end.signum() * n.cross(X);
-            h.plated
-                .screw(p + axis * 0.002 + X * x, axis, 0.003, end * 4.);
-        }
-    }
-}
-
 fn shutter_levers(h: &mut Housing) {
+    let [a, b, _, _] = OFFSETS;
     for (i, tip, angle) in [
-        (1, Vec3::new(-0.284, 0.682, 0.269), 0.31),
-        (0, Vec3::new(-0.260, 0.642, 0.265), -0.07),
+        (b, Vec3::new(-0.285, 0.686, 0.266), 0.31),
+        (a, Vec3::new(-0.268, 0.650, 0.266), -0.07),
     ] {
         let base = slot(FORE, i);
         let n = radial(angle);
-        let bend = base + n * 0.074;
+        let bend = base + n * 0.065;
+        let step = bend + X * 0.015;
         h.plated.casting(
             base.lerp(bend, 0.5),
-            n * 0.037,
+            n * 0.0327,
             X.cross(n) * 0.005,
             X * 0.0021,
             0.003,
         );
-        h.plated.tube(bend, tip, 0.0046, 0.0046, 16);
+        h.plated.casting(
+            (bend + step) * 0.5,
+            X * 0.009,
+            n.cross(X) * 0.005,
+            n * 0.0024,
+            0.002,
+        );
+        h.plated.tube(step, tip, 0.00355, 0.0046, 24);
         h.rubber.ellipsoid(tip, Vec3::splat(0.012), 22, 14);
         h.rubber.tube(
-            tip - (tip - bend).normalize() * 0.019,
+            tip - (tip - step).normalize() * 0.019,
             tip,
             0.006,
             0.009,
@@ -257,7 +229,7 @@ fn shutter_levers(h: &mut Housing) {
 }
 
 pub(super) fn sectors(h: &mut Housing) {
-    channels(h, AFT, AFT_R, 1.012);
-    channels(h, FORE, FORE_R, 0.928);
+    guide::channels(h, AFT, AFT_R, 1.045);
+    guide::channels(h, FORE, FORE_R, 0.928);
     shutter_levers(h);
 }

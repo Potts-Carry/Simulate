@@ -184,39 +184,50 @@ impl MeshBuilder {
     }
 }
 
+/// Direction of curvature relative to the printed baseline.
+pub(crate) enum PrintBend {
+    Along(f32),
+    Across(f32),
+}
+
 impl MeshBuilder {
-    /// Cylindrical stencil. Keep the first four corners in label
-    /// order so the atlas measures the projected height of the print.
-    pub(crate) fn stencil(&mut self, centre: Vec3, half: Vec3, up: Vec3, radius: f32) {
+    /// Subdivide in the direction that follows the cylinder. Keep the first
+    /// four corners in label order so the atlas sees the entire print area.
+    pub(crate) fn stencil(&mut self, centre: Vec3, half: Vec3, up: Vec3, bend: PrintBend) {
         let n = half.cross(up).normalize();
-        let axis = centre - n * radius;
-        let row = |v: f32, mesh: &mut Self| {
-            let z = up * (1. - 2. * v);
-            let h = (radius * radius - z.length_squared()).max(0.).sqrt();
-            let outward = (n * h + z).normalize();
-            let p = axis + outward * radius;
-            let corner = |u: f32, b: &mut Self| {
-                b.push_vertex(p + half * (2. * u - 1.), outward, Vec2::new(u, v))
-            };
-            if v == 1. {
-                let right = corner(1., mesh);
-                [corner(0., mesh), right]
-            } else {
-                [corner(0., mesh), corner(1., mesh)]
-            }
+        let (radius, curve) = match bend {
+            PrintBend::Across(r) => (r, up.normalize()),
+            PrintBend::Along(r) => (r, half.normalize()),
         };
-        let mut previous = row(0., self);
-        let last = row(1., self);
+        let corner = |u: f32, v: f32, mesh: &mut Self| {
+            let flat = half * (2. * u - 1.) + up * (1. - 2. * v);
+            let offset = flat.dot(curve);
+            let h = (radius * radius - offset * offset).max(0.).sqrt();
+            let outward = (curve * offset + n * h).normalize();
+            mesh.push_vertex(centre + flat + n * (h - radius), outward, Vec2::new(u, v))
+        };
+        let a = corner(0., 0., self);
+        let b = corner(1., 0., self);
+        let c = corner(1., 1., self);
+        let d = corner(0., 1., self);
+        let (mut previous, last) = match bend {
+            PrintBend::Across(_) => ([a, b], [d, c]),
+            PrintBend::Along(_) => ([a, d], [b, c]),
+        };
         for j in 1..=24 {
-            let [a, b] = previous;
-            let [d, c] = if j < 24 {
-                row(j as f32 / 24., self)
-            } else {
+            let [p, q] = previous;
+            let t = j as f32 / 24.;
+            let [s, r] = if j == 24 {
                 last
+            } else {
+                match bend {
+                    PrintBend::Across(_) => [corner(0., t, self), corner(1., t, self)],
+                    PrintBend::Along(_) => [corner(t, 0., self), corner(t, 1., self)],
+                }
             };
-            self.push_oriented([a, b, c], n);
-            self.push_oriented([a, c, d], n);
-            previous = [d, c];
+            self.push_oriented([p, q, r], n);
+            self.push_oriented([p, r, s], n);
+            previous = [s, r];
         }
     }
 }

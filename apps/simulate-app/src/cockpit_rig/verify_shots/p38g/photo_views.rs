@@ -166,7 +166,8 @@ fn wing_controls(state: &mut sim_core::AirframeArticulation, right: bool) {
     // exposed glass on the right. These fractions are estimates from
     // the two projected edges.
     state.cockpit.canopy.side_windows = [0.758, 0.597];
-    state.cockpit.throttle_norm = [0.0; 2];
+    // Both white handles sit higher in the wing pair than in Z-4986.
+    state.cockpit.throttle_norm = [0.052, 0.073];
     state.cockpit.prop_norm = [0.0; 2];
     state.cockpit.mixture_norm = [0.0; 2];
 }
@@ -183,6 +184,9 @@ fn front_controls(state: &mut sim_core::AirframeArticulation) {
     // The two handles project differently in Z-4986. Fig. 23 of
     // T.O. 01-75F-1 also shows the handles at unequal angles.
     state.cockpit.hatch_latch_norm = [1., 0.593];
+    state.cockpit.throttle_norm = [0.; 2];
+    // The crank projects below the near edge of the wheel in this view.
+    state.cockpit.trim_norm = [0., 0.073, 0.];
     state.cockpit.prop_norm = [1.; 2];
     state.cockpit.mixture_norm = [1.; 2];
 }

@@ -20,7 +20,7 @@ use crate::mesh::{
 
 mod column;
 mod floor;
-mod left_console;
+pub(crate) mod left_console;
 mod map_light;
 mod right_side;
 

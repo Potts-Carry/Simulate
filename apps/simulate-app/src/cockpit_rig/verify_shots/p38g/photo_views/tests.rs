@@ -44,23 +44,23 @@ fn both_wing_views_register_the_same_engine_settings() {
     let targets = [
         (
             centre("/propeller_left/Knob"),
-            [[15., 534.], [82., 425.]],
-            7.,
+            [[16., 532.], [82., 425.]],
+            2.,
         ),
         (
             centre("/propeller_right/Knob"),
-            [[41., 526.], [92., 428.]],
-            8.,
+            [[42., 524.], [92., 428.]],
+            3.5,
         ),
         (
             centre("/throttle_left/Knob"),
-            [[81., 514.], [102., 437.]],
-            4.5,
+            [[82.5, 513.], [103., 435.5]],
+            3.7,
         ),
         (
             centre("/throttle_right/Knob"),
-            [[121., 496.], [134., 444.]],
-            4.5,
+            [[121., 495.5], [135., 444.]],
+            2.,
         ),
     ];
     for (i, (side, size, cam)) in wing_cameras().into_iter().enumerate() {
@@ -75,9 +75,11 @@ fn both_wing_views_register_the_same_engine_settings() {
             for (path, uv) in [
                 ("/mixture_left/Knob", [203., 354.]),
                 ("/mixture_right/Knob", [221., 360.]),
+                // Black grip between the rim and the bright end cap.
+                ("/ElevatorTabWheel/Handle", [257., 510.]),
             ] {
                 let px = project(&cam, size, centre(path));
-                assert!(px.distance(DVec2::from(uv)) < 6., "{path} at {px}");
+                assert!(px.distance(DVec2::from(uv)) < 3.2, "{path} at {px}");
             }
             let px = project(&cam, size, centre("/ElevatorTabWheel/Hub"));
             assert!(
