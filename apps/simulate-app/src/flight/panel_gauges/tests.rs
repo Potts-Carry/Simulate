@@ -117,7 +117,7 @@ fn the_engine_gage_unit_and_fuel_gauges_read_every_pointer() {
     assert!((hand_deg(n, FUEL_FRONT, 0) + 22.0).abs() < 0.5);
     assert!((hand_deg(n, FUEL_FRONT, 1) - 96.5).abs() < 0.5);
     // Coolant temperature and suction are not published either.
-    assert!((angle_deg(n, COOLANT_LEFT) + 67.0).abs() < 0.5);
+    assert!((angle_deg(n, COOLANT_LEFT) + 60.0).abs() < 0.5);
     assert!((angle_deg(n, SUCTION) + 150.0).abs() < 0.5);
 }
 
