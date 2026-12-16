@@ -236,3 +236,65 @@ fn each_upright_has_two_slots_in_front_and_a_refracted_opening_on_the_far_wing()
         );
     }
 }
+
+// The glazing can have the right silhouette and the wrong tangent.
+// Hold the camera and the board still. A centre ray reflected at the
+// polished surface must go back to the corresponding case.
+fn reflected_ray(pane: &P38MeshPrim, pixel: DVec2) -> (DVec3, DVec3) {
+    let camera = &Z4986_CAMERA;
+    let eye = DVec3::from(camera.eye_m);
+    let ray = super::visibility::scan_ray(camera, [788, 619], pixel).normalize();
+    let matrix = pane.rest_to_aircraft;
+    let (t, n) = pane
+        .indices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .filter_map(|face| {
+            let vertices = face.map(|i| &pane.vertices[i as usize]);
+            let xyz =
+                vertices.map(|v| matrix.transform_point3(DVec3::from(v.position.map(f64::from))));
+            let (t, weights) = super::visibility::intersection(eye, ray, xyz)?;
+            let normals =
+                vertices.map(|v| matrix.transform_vector3(DVec3::from(v.normal.map(f64::from))));
+            let [a, b, c] = normals;
+            let sum = glam::DMat3::from_cols(a, b, c) * weights;
+            Some((t, sum.normalize()))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .unwrap();
+    (eye + ray * t, ray - 2. * ray.dot(n) * n)
+}
+
+#[test]
+fn reflected_dials_constrain_the_slope_of_the_quarter_light() {
+    let source: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../vehicles/p38g/design/cockpit_survey.json"
+    )))
+    .unwrap();
+    let marks = source
+        .pointer("/front/quarter_light/centres")
+        .unwrap()
+        .as_object()
+        .unwrap();
+    assert_eq!(marks.len(), 4);
+    let parts = p38g_mesh_prims();
+    let pane = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/Glazing/Windscreen"))
+        .unwrap();
+    for (slot, pixel) in marks {
+        let prefix = format!("/P38g/CockpitInterior/Instruments/{slot}/");
+        let face = parts
+            .iter()
+            .find(|p| p.prim_path.starts_with(&prefix))
+            .unwrap();
+        let xy: [f64; 2] = serde_json::from_value(pixel.clone()).unwrap();
+        let (point, reflection) = reflected_ray(pane, DVec2::from(xy));
+        let target = centre(face, |_| true) - point;
+        assert!(point.x < -0.20 && target.dot(reflection) > 0.);
+        let miss = target.cross(reflection).length();
+        assert!(miss < 0.001, "{slot} ray misses the spindle by {miss} m");
+    }
+}

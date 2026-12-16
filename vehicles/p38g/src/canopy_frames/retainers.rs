@@ -82,10 +82,7 @@ fn starboard(front: bool) -> Vec<Section> {
         (HATCH_AFT_FRAME_FS_IN, REAR_RIM_END_FS_IN)
     };
     let mut ys: Vec<_> = span(fs_to_y(begin), fs_to_y(end)).collect();
-    if front {
-        ys.push(fs_to_y(POST_FOOT));
-        ys.sort_by(|a, b| b.total_cmp(a));
-    } else {
+    if !front {
         ys.reverse();
     }
     let path: Vec<_> = ys.iter().map(|&y| canopy_point(y, FRAC_PI_2)).collect();

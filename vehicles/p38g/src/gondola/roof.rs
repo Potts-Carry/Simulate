@@ -9,6 +9,8 @@
 //! <https://aviationcadtechnotes.com/wp-content/uploads/2022/06/side2.jpg>.
 //! The G post ends and the rail rise away from STA 130 are estimates.
 
+mod quarter;
+
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_3};
 
 use super::GondolaSection;
@@ -155,7 +157,7 @@ pub(super) fn section(s: GondolaSection, a: f32) -> (f32, f32) {
     let (bx, bz) = arch(bow, top + q * (FRAC_PI_2 - top));
     let f = Vec2::new((bx - u) / (1. - u), 1. - bz / v);
     let p = edge + (Vec2::X - edge) * Vec2::splat(q).lerp(f, t);
-    (p.x, p.y)
+    (p.x + quarter::offset_in(t, q) / width, p.y)
 }
 
 fn arch(s: GondolaSection, a: f32) -> (f32, f32) {

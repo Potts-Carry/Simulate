@@ -24,12 +24,19 @@ impl Press {
 }
 
 fn forward_depth(side: f32, y: f32) -> f32 {
-    // The flange narrows under the inclined post and fixed arch.
-    let room = ((0.882 - y) / 0.079).min((y - 0.35) / 0.139);
-    let depth = 0.48 + 0.52 * room.clamp(0., 1.);
-    // Leave room for the moving flap handle on the starboard side.
-    let relief = ((0.089 - (y - 0.615).abs()) / 0.062).clamp(0., 1.);
-    depth - if side > 0. { 0.27 * relief } else { 0. }
+    let aft = ((0.527 - y) / 0.179).clamp(0., 1.);
+    let nose = ((y - 0.763) / 0.125).clamp(0., 1.);
+    let depth = if side > 0. { 0.555 } else { 0.528 };
+    let duct = if side > 0. {
+        ((0.089 - (y - 0.711).abs()) / 0.06).clamp(0., 1.)
+    } else {
+        0.
+    };
+    depth + (0.47 - depth) * (aft + nose) - duct * 0.206
+}
+
+pub(crate) fn quarter_rail_width(side: f32, y: f32) -> f32 {
+    0.023 * forward_depth(side, y)
 }
 
 /// Limit the pressed hood just under the innermost roll. Below
@@ -39,7 +46,13 @@ pub(crate) fn under_bead(mut p: Vec3) -> Vec3 {
         let side = p.x.signum();
         let edge = canopy_point(p.y, FRAC_PI_2);
         let offset = 0.038 * forward_depth(side, p.y) + 0.008;
-        let away = (edge.z - p.z - 0.023).max(0.) * 1.46 + (p.z - edge.z).max(0.) * 0.43;
+        // The cord sits 4.7 mm above the bound edge. Both the cord
+        // and the rolled bead must clear before the skirt can flare.
+        // The port cover rolls under the glazing and out to the
+        // forward snap above the engine controls in the right view.
+        let span = ((0.115 - (p.y - 0.713).abs()) / 0.080).clamp(0., 1.);
+        let flare = 1.46 + if side < 0. { span * 0.654 } else { 0. };
+        let away = (edge.z - p.z - 0.028).max(0.) * flare + (p.z - edge.z).max(0.) * 0.43;
         let gap = edge.x - offset + away - p.x.abs();
         // Fillet the transition into the developed section.
         let eased = (0.012 - gap.abs()).max(0.).powi(2) / 0.048;

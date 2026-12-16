@@ -327,10 +327,6 @@ impl Pane {
             rings.push(end);
             start = end;
         }
-        if self.name == "Windscreen" {
-            rings.push(fs_to_y(crate::gondola::POST_FOOT));
-            rings.sort_by(|a, b| b.total_cmp(a));
-        }
         rings
     }
 

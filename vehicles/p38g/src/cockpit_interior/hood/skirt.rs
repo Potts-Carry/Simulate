@@ -40,8 +40,8 @@ const PORT: &[[f32; 3]] = &[
     [415., 396., 291.],
     [413., 428., 277.],
     [413., 464., 258.],
-    [417., 484., 252.],
-    [418., 502., 257.],
+    [410., 484., 249.],
+    [411., 502., 256.],
     [417., 520., 277.],
     [415., 535., 291.],
     [418., 552., 289.],
@@ -108,7 +108,8 @@ pub(super) fn adjust(row: &mut [Vec3], edges: &[Vec<Vec3>; 2], t: f32) {
                 let bow = ((0.057 - (fit.y - 0.348).abs()) / 0.037).clamp(0., 1.);
                 let rib = ((0.069 - (fit.y - 0.628).abs()) / 0.047).clamp(0., 1.);
                 let toe = ((fit.x.abs() - 0.372) / 0.041).clamp(0., 1.);
-                let tuck = toe * (bow * 0.015 + rib * 0.018) * blend;
+                let relief = if p.x < 0. { 0.031 } else { 0.018 };
+                let tuck = toe * (bow * 0.015 + rib * relief) * blend;
                 fit.x -= p.x.signum() * tuck;
                 fit.z += tuck * 0.67;
                 *q = crate::canopy_frames::under_bead(fit);

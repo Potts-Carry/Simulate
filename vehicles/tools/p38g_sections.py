@@ -204,6 +204,10 @@ def quarter_posts(source, stage, views):
         "endpoints_m": pair(x),
         "errors_px": {p["id"]: camera(pair(x)) - p["post"]
                       for p, camera in zip(observations, cameras)},
+        "lower_arc_delta_px": {
+            p["id"]: polyline_offsets(camera(lower), np.array(p["lower_arc"]))
+            for p, camera in zip(observations, cameras)
+        },
         "leave_one_out": {p["id"]: solve(i) for i, p in enumerate(observations)},
     }
 

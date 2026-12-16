@@ -405,6 +405,52 @@ def detached_board(source, heads, lamps):
     }
 
 
+def reflected_centres(path, source, fit, dials):
+    """Check tangent direction after pose fitting. The local specular
+    solution is a model of the first interface, independent of lighting.
+    Occlusion, double reflections and the shape of the rim need image review.
+    """
+    stage = Usd.Stage.Open(str(path))
+    pane, = [p for p in stage.Traverse()
+             if p.GetAttribute("sim:primPath").Get() == "/P38g/Canopy/Glazing/Windscreen"]
+    mesh = UsdGeom.Mesh(pane)
+    matrix = np.array(UsdGeom.XformCache().GetLocalToWorldTransform(pane))
+    faces = np.asarray(mesh.GetFaceVertexIndicesAttr().Get()).reshape(-1, 3)
+    pts = np.asarray(mesh.GetPointsAttr().Get()) @ matrix[:3, :3] + matrix[3, :3]
+    normals = np.asarray(mesh.GetNormalsAttr().Get()) @ np.linalg.inv(matrix[:3, :3]).T
+    camera = np.r_[fit["eye_m"], fit["yaw_pitch_roll_deg"], fit["focal_px"], fit["principal_shift_px"]]
+    eye, size = camera[:3], np.array(source["size"])
+    screen = project(camera, size, pts)[faces]
+
+    def unit(x):
+        return x / np.linalg.norm(x)
+
+    def check(key, pixel):
+        use = ((screen.min(axis=1) <= pixel + 10) & (screen.max(axis=1) >= pixel - 10)).all(axis=1)
+        indices = faces[use]
+        a, b, c = (pts[indices] - eye).transpose(1, 0, 2)
+        basis = np.linalg.inv(np.stack((a, b, c), axis=-1))
+
+        def miss(xy):
+            ray = unit(np.r_[(xy - 0.5 * size - camera[7:]) / camera[6], 1.] @ rotation(camera))
+            weights = basis @ ray
+            hit = (weights >= -1e-7).all(axis=1)
+            if not hit.any():
+                raise ValueError(f"{key} misses the windscreen at {xy}")
+            index = np.argmax(np.where(hit, weights.sum(axis=1), -np.inf))
+            origin = eye + ray / weights[index].sum()
+            n = unit(weights[index] @ normals[indices[index]])
+            bounce = ray - 2 * (ray @ n) * n
+            target = dials[key] - origin
+            return 1000 * (bounce * np.linalg.norm(target) - target)
+
+        fit = least_squares(miss, pixel, bounds=(pixel - 9, pixel + 9))
+        return {"ray_miss_mm": np.linalg.norm(miss(pixel)), "local_delta_px": fit.x - pixel,
+                "residual_mm": np.linalg.norm(fit.fun)}
+
+    return {key: check(key, np.array(xy)) for key, xy in source["quarter_light"]["centres"].items()}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", type=Path)
@@ -414,6 +460,8 @@ def main():
     board = rectify(source["board"])
     heads, dials, framing, lamps = stage_marks(args.stage, board)
     report = solve(source, heads, dials, framing)
+    if "quarter_light" in source["front"]:
+        report["reflections"] = reflected_centres(args.stage, source["front"], report["front"], dials)
     report["detached"] = detached_board(source["board"], heads, lamps)
     table = report["detached"]
     c = np.r_[table["eye_m"], table["yaw_pitch_roll_deg"], table["focal_px"], table["principal_shift_px"]]

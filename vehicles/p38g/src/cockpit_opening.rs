@@ -92,7 +92,14 @@ pub(crate) fn upper_gondola_skin(prims: &mut Vec<P38MeshPrim>) {
             let edge = opening_edge_theta(y);
             strip.push(arc(y, side * edge, side * UPPER_HALF_ARC));
             let lip = gondola_point(y, side * edge);
-            let inboard = (lip.x.abs() - SILL_RAIL_M).max(0.0);
+            let width = if y >= fs_to_y(WINDSCREEN_TOP_FRAME_FS_IN)
+                && y <= fs_to_y(crate::gondola::POST_FOOT)
+            {
+                crate::canopy_frames::quarter_rail_width(side, y)
+            } else {
+                SILL_RAIL_M
+            };
+            let inboard = (lip.x.abs() - width).max(0.0);
             // The side lights pass through the opening between these
             // two trims. Twin flanges along it leave a running slot.
             let row = vec![lip, Vec3::new(side * inboard, y, lip.z)];

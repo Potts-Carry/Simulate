@@ -96,10 +96,14 @@ pub const GONDOLA_SECTIONS: &[GondolaSection] = &[
     row(90.0, 7.5, HB, 24.3, -29.7, 24.3, 0.0),
     row(WINDSCREEN_BASE_FS_IN, 8.0, HB, DECK, -30.4, DECK, 0.0),
     row(102.0, 8.0, HB, 25.04, -30.5, 26.71, 5.3),
+    // Between the post foot and the fixed bow, the exterior photographs
+    // constrain the lower edge in elevation. Z-4986 supplies the inboard
+    // return in plan through the two bright lines just below the glass.
+    row(POST_FOOT, 8., HB, 24.25067, -30.62333, 27.73367, 8.32167),
     row(105.0, 8.0, HB, 23.76, -30.7, 28.37, 10.2),
-    row(108.6, 8.0, HB, 22.21, -30.9, 30.36, 12.68),
-    row(112.0, 8.0, HB, 20.35, -31.01, 32.24, 14.66),
-    row(119.0, 8.0, HB, 17.86, -30.6, 36.12, 16.98),
+    row(108.6, 8.0, HB, 21.39, -30.9, 30.36, 12.42),
+    row(112.0, 8.0, HB, 19.31, -31.01, 32.24, 14.24),
+    row(119.0, 8.0, HB, 17.03, -30.6, 36.12, 16.74),
     row(
         WINDSCREEN_TOP_FRAME_FS_IN,
         8.0,

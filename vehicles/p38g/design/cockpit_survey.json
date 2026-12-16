@@ -162,6 +162,15 @@
     "rights": "Lockheed Z-4986, 23 Dec 1942. Reproduction rights unknown, measurements only. Retain the caption.",
     "sha256": "2b9ecfca9456e1c982f48e74c2ca132f3c6fb6c48a85ea45937b536b41fbc9d8",
     "size": [788, 619],
+    "quarter_light": {
+      "measurement": "Reflected centres on the port side. Ellipse fits to the upper two graduation arcs and the brighter lower rim. The last small case is partly obscured. These observations constrain glass slope only and are excluded from camera registration.",
+      "centres": {
+        "engine_mp_left": [197.55, 131.75],
+        "engine_rpm_left": [156.61, 151.08],
+        "engine_coolant_left": [160.79, 228.19],
+        "engine_coolant_right": [128.8, 245.8]
+      }
+    },
     "fixings": {
       "engine_mp_left": [[249.6, 189.3], null, [255, 227.4], [294.7, 225.8]],
       "engine_mp_right": [null, null, [310.6, 225.4], [351.4, 225]],
@@ -276,13 +285,13 @@
     "aft_starboard": [[864.0, 198.0], [899.0, 222.0], [925.0, 249.0], [948.0, 279.0], [962.0, 301.0], [980.0, 333.0], [991.0, 363.0], [997.0, 382.0], [1007.0, 410.0], [1021.0, 450.0], [1032.0, 500.0], [1044.0, 547.0], [1052.0, 593.0], [1061.0, 640.0], [1066.0, 678.0]],
     "exterior_order": "Cameras from photomatch resection by photos.json id. Fore rail, rear rail, fore sill, rear sill. The H is an external shape proxy.",
     "quarter_posts": {
-      "measurement": "Original scans identified in photomatch/photos.json. Additional anchors at top bow centre and foremost point of glazing. Post endpoints at the bow and lower windscreen rim, near side. The H is a proxy.",
+      "measurement": "Original scans identified in photomatch/photos.json. Additional anchors at top bow centre and foremost point of glazing. Post endpoints at the bow and lower windscreen rim, near side. Lower arc samples follow the near cutout from the foot toward the sill. The H is a proxy.",
       "port": {"id": "p38_02_339fs-43-2239-fighter2-lfq", "camera": {"eye_mesh_m": [-9.242802491389229, 16.976840348192628, -3.084972625388917], "focal_px": 4848.353815503256, "mesh_to_optical_xyzw": [-0.1441453869794272, 0.599443458500759, -0.77008652888822, -0.16387917957474996], "principal_px": [1920.0, 1552.5], "size_px": [3840.0, 3105.0]}, "pixels": [[1689, 1751], [1764, 1791], [1714, 1849], [1784, 1861]]},
       "observations": [
-        {"id": "p38_02_339fs-43-2239-fighter2-lfq", "anchor_sigma_px": 4.5, "sigma_px": 4.0, "crown_and_nose": [[1637, 1712], [1537, 1760]], "post": [[1664, 1726], [1599, 1768]]},
-        {"id": "p38_03_p38g-42-12842-rfq-above", "anchor_sigma_px": 1.5, "sigma_px": 1.8, "crown_and_nose": [[869, 709], [922, 757]], "post": [[855, 726], [896, 767]]},
-        {"id": "p38_04_p38g10-42-13545-amchitka-rside", "anchor_sigma_px": 2.4, "sigma_px": 2.8, "crown_and_nose": [[629, 290], [672, 310]], "post": [[635, 300], [670, 314]]},
-        {"id": "p38_05_p38h5-42-67079-rfq-above", "anchor_sigma_px": 3.0, "sigma_px": 3.0, "crown_and_nose": [[1709, 653], [1824, 711]], "post": [[1692, 682], [1793, 733]]}
+        {"id": "p38_02_339fs-43-2239-fighter2-lfq", "anchor_sigma_px": 4.5, "sigma_px": 4.0, "crown_and_nose": [[1637, 1712], [1537, 1760]], "post": [[1664, 1726], [1599, 1768]], "lower_arc": [[1610, 1776], [1620, 1781], [1630, 1789], [1640, 1797], [1650, 1805], [1660, 1813], [1670, 1820], [1680, 1826], [1690, 1834], [1700, 1840], [1710, 1846]]},
+        {"id": "p38_03_p38g-42-12842-rfq-above", "anchor_sigma_px": 1.5, "sigma_px": 1.8, "crown_and_nose": [[869, 709], [922, 757]], "post": [[855, 726], [896, 767]], "lower_arc": [[892, 766], [887, 773], [880, 780], [873, 783], [862, 785], [850, 786], [839, 786]]},
+        {"id": "p38_04_p38g10-42-13545-amchitka-rside", "anchor_sigma_px": 2.4, "sigma_px": 2.8, "crown_and_nose": [[629, 290], [672, 310]], "post": [[635, 300], [670, 314]], "lower_arc": [[666, 320], [664, 323], [659, 327], [654, 330], [649, 333], [644, 335], [637, 336]]},
+        {"id": "p38_05_p38h5-42-67079-rfq-above", "anchor_sigma_px": 3.0, "sigma_px": 3.0, "crown_and_nose": [[1709, 653], [1824, 711]], "post": [[1692, 682], [1793, 733]], "lower_arc": [[1789, 742], [1780, 754], [1770, 762], [1760, 768], [1745, 775], [1730, 780], [1715, 785], [1700, 788], [1689, 791]]}
       ]
     },
     "rear_glazing": {

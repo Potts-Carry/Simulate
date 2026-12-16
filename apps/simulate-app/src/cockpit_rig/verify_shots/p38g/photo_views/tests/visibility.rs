@@ -7,7 +7,15 @@ use sim_maplibre::{SlotCameraRole, UsdAircraftAsset};
 
 pub(super) struct Assembly(Vec<(String, Vec<[DVec3; 3]>)>);
 
-fn depth(eye: DVec3, ray: DVec3, [a, b, c]: [DVec3; 3]) -> Option<f64> {
+pub(super) fn scan_ray(cam: &AirframeCamera, size: [u32; 2], pixel: DVec2) -> DVec3 {
+    let (right, up, front) = cam.axes();
+    let centre = DVec2::from(size.map(f64::from)) * 0.5;
+    let focal = centre.y / (0.5 * cam.fov_y_deg.to_radians()).tan();
+    let at = pixel - centre - DVec2::from_array(cam.shift_2x_px.map(f64::from)) * 0.5;
+    front + (right * at.x - up * at.y) / focal
+}
+
+pub(super) fn intersection(eye: DVec3, ray: DVec3, [a, b, c]: [DVec3; 3]) -> Option<(f64, DVec3)> {
     let u = b - a;
     let v = c - a;
     let delta = eye - a;
@@ -18,7 +26,7 @@ fn depth(eye: DVec3, ray: DVec3, [a, b, c]: [DVec3; 3]) -> Option<f64> {
     let x = ray.dot(delta.cross(v)) / det;
     let y = ray.dot(u.cross(delta)) / det;
     let t = -delta.dot(u.cross(v)) / det;
-    (x >= 0. && y >= 0. && x + y <= 1. && t > 0.).then_some(t)
+    (x >= 0. && y >= 0. && x + y <= 1. && t > 0.).then_some((t, DVec3::new(1. - x - y, x, y)))
 }
 
 impl Assembly {
@@ -59,19 +67,14 @@ impl Assembly {
         size: [u32; 2],
         pixel: [f64; 2],
     ) -> Option<&str> {
-        let (right, up, front) = cam.axes();
-        let centre = DVec2::from(size.map(f64::from)) * 0.5;
-        let focal = centre.y / (0.5 * cam.fov_y_deg.to_radians()).tan();
-        let at =
-            DVec2::from(pixel) - centre - DVec2::from_array(cam.shift_2x_px.map(f64::from)) * 0.5;
-        let ray = front + (right * at.x - up * at.y) / focal;
+        let ray = scan_ray(cam, size, DVec2::from(pixel));
         let eye = DVec3::from_array(cam.eye_m);
         self.0
             .iter()
             .filter_map(|(name, faces)| {
                 let d = faces
                     .iter()
-                    .filter_map(|&face| depth(eye, ray, face))
+                    .filter_map(|&face| intersection(eye, ray, face).map(|(d, _)| d))
                     .min_by(f64::total_cmp)?;
                 Some((d, name.as_str()))
             })
