@@ -12,9 +12,7 @@
 //! `/P38g/CockpitInterior/Instruments/<slot>/<instrument>`, whose `uv` span
 //! `0..1` across the dial (`u` right, `v` down) so a rendered dial maps straight
 //! on. Its own material is a matte black blank, which shows wherever no dial
-//! is drawn; an empty case's face is named `.../<slot>/empty`. The board is
-//! satin black: TM 1-413 (1942) gives instrument panels "a dull or black
-//! satin finish", and no source shows crackle on a P-38G.
+//! is drawn. An empty case's face is named `.../<slot>/empty`.
 
 use std::f32::consts::TAU;
 
@@ -23,7 +21,6 @@ use syspack::InstrumentPackDocument;
 
 use crate::cockpit_reservation::p38g_cockpit_contract;
 use crate::mesh::{MeshBuilder, P38Material, P38MeshPrim, P38MeshVertex, P38PartRole, mat, part};
-use crate::stations::PANEL_BLACK;
 
 mod cases;
 pub(crate) mod compass;
@@ -60,6 +57,10 @@ const FLANGE_M: f32 = 0.0012;
 /// A dark red glass jewel, unlit.
 const LAMP_JEWEL: P38Material = mat([0.045, 0.0055, 0.004], 0.17, 0.12);
 const DIAL_BLANK: P38Material = mat([0.03, 0.03, 0.032], 0.0, 0.92);
+// TM 1-413 §9a gives a dull or black satin finish. A broad
+// highlight moves across the board between the two wing views.
+// Reflectance and roughness are estimates for the painted board.
+const SATIN_BLACK: P38Material = mat([0.027, 0.027, 0.029], 0.02, 0.414);
 const BEZEL_BLACK: P38Material = mat([0.023, 0.023, 0.026], 0.38, 0.4);
 pub(crate) const COVER_GLASS: P38Material = P38Material {
     diffuse_rgb: [0.80, 0.84, 0.86],
@@ -190,7 +191,7 @@ pub(crate) fn instrument_panel_prims() -> Vec<P38MeshPrim> {
         part(
             "/P38g/CockpitInterior/InstrumentPanel/Board",
             P38PartRole::CabinInterior,
-            PANEL_BLACK,
+            SATIN_BLACK,
             frame,
             board,
         ),

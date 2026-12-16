@@ -7,6 +7,26 @@ use super::{
 use crate::mesh::plate::circle_inside;
 use crate::{P38PartRole, p38g_cockpit_contract};
 
+// TM 1-413 §9a distinguishes the painted face from the glass
+// over each dial. The board needs a broad highlight in the wing pair.
+#[test]
+fn the_satin_board_and_cover_glass_have_different_finishes() {
+    let parts = instrument_panel_prims();
+    let finish = |name: &str| {
+        parts
+            .iter()
+            .find(|p| p.prim_path.ends_with(name))
+            .unwrap()
+            .material
+    };
+    let board = finish("/InstrumentPanel/Board");
+    let glazing = finish("/InstrumentPanel/CoverGlass");
+    assert!((0.31..0.57).contains(&board.roughness));
+    assert!(board.metallic < 0.1 && board.opacity == 1.);
+    assert!(board.diffuse_rgb.iter().all(|x| (0.01..0.06).contains(x)));
+    assert!(glazing.opacity < 0.2 && glazing.roughness < 0.16);
+}
+
 #[test]
 fn every_layout_slot_gets_one_display_surface_sized_from_its_bezel() {
     let openings = openings();
