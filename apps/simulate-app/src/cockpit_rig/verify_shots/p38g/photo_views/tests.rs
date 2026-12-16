@@ -394,6 +394,38 @@ fn the_upright_has_one_rivet_pattern_across_both_wing_poses() {
     }
 }
 
+#[test]
+fn the_boss_below_the_trim_scale_and_the_cover_screws_move_together() {
+    let mut state = sim_core::AirframeArticulation::default();
+    state.cockpit.pitch_norm = -0.84;
+    let path = "/ControlColumn/Ferrules";
+    let raw = fittings::points(&state, path);
+    let landmarks = [
+        ([0.236, 0.5157, 0.2867], [[336.3, 322.1], [532.35, 475.15]]),
+        ([0.2079, 0.5071, 0.3162], [[326.2, 312.4], [509.8, 453.6]]),
+        ([0.1475, 0.5146, 0.373], [[293., 286.], [469.5, 401.7]]),
+    ];
+    for (side, (name, size, camera)) in wing_cameras().into_iter().enumerate() {
+        super::wing_controls(&mut state, side == 1);
+        let points = fittings::points(&state, path);
+        for (tip, obs) in landmarks {
+            let origin = DVec3::from(tip);
+            let cluster = raw
+                .iter()
+                .zip(&points)
+                .filter(|(p, _)| p.distance(origin) < 0.0047);
+            let (mut n, mut sum) = (0_usize, DVec3::ZERO);
+            for (_, p) in cluster {
+                n += 1;
+                sum += *p;
+            }
+            assert!(n > 12);
+            let q = project(&camera, size, sum / n as f64);
+            assert!(q.distance(DVec2::from(obs[side])) < 2.35, "{name} {q}");
+        }
+    }
+}
+
 mod fittings;
 mod hands;
 

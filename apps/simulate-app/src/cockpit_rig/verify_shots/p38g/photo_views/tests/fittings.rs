@@ -130,7 +130,7 @@ fn trim_follows_the_column_but_rotates_inside_its_own_cover() {
         {
             let px = project(&camera, size, marks[k]);
             assert!(
-                px.distance(obs[i].into()) < 3.7,
+                px.distance(obs[i].into()) < if k == 0 { 3.35 } else { 2.25 },
                 "{name} trim mark {k}: {px} vs {:?}",
                 obs[i]
             );

@@ -41,7 +41,12 @@ fn section(height: f32, inset: f32, flare: f32, reach: f32) -> Vec<Vec3> {
     corners()
         .map(|(q, n)| {
             let shoulder = if q.x < 0. { flare } else { 0. };
-            let depth = if q.y > 0. { reach } else { 0. };
+            let rise = ((height - SPLIT) / 64.).clamp(0., 1.);
+            let depth = if q.y > 0. {
+                reach
+            } else {
+                16.5 * rise * rise * (3. - 2. * rise)
+            };
             let p = q * (HALF - CORNER) + n * (CORNER - inset);
             at(p.x - shoulder, p.y + HALF + depth, height)
         })
@@ -124,8 +129,24 @@ pub(super) fn elbow(skin: &mut MeshBuilder, metal: &mut MeshBuilder, dark: &mut 
 }
 
 fn pivot_bolt(metal: &mut MeshBuilder, dark: &mut MeshBuilder) {
-    let p = at(-29., -1., 82.);
+    let p = at(-27.7, 14.9, 81.1);
     let normal = -forward();
+    let along = (Vec3::X + up() * 0.33).normalize();
+    let w = normal.cross(along);
+    dark.casting(
+        p + along * 0.009,
+        along * 0.0145,
+        w * 0.0057,
+        normal * 0.0018,
+        0.0056,
+    );
+    metal.casting(
+        p + along * 0.0068 + normal * 0.0013,
+        along * 0.0117,
+        w * 0.0048,
+        normal * 0.0025,
+        0.0045,
+    );
     metal.revolve(
         p,
         normal,
@@ -135,8 +156,9 @@ fn pivot_bolt(metal: &mut MeshBuilder, dark: &mut MeshBuilder) {
             [0.002, 0.009],
             [0.0027, 0.0086],
             [0.0027, 0.0068],
-            [0.009, 0.0068],
-            [0.0103, 0.0063],
+            [0.008, 0.0068],
+            [0.00925, 0.0062],
+            [0.0103, 0.0052],
             [0.0103, 0.],
         ],
         32,
