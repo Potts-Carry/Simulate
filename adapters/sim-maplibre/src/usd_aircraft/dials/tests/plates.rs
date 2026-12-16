@@ -1,10 +1,21 @@
-//! Read the baked symbols through their surface mapping. The two small
-//! OFF words must be directly above the shafts and BOTH on the line
-//! between them.
+//! Sample the simulator atlas through the printed metalwork. Plate
+//! axes and measured offsets are independent of the UV generator.
 
 use super::{PartSurface, UsdAircraftAsset, Vec3, p38};
 
 fn white(asset: &UsdAircraftAsset, suffix: &str, spots: &[[f32; 4]]) {
+    let up = Vec3::new(0., 1., 0.0895).normalize();
+    ink(asset, suffix, Vec3::X, up, 145, spots);
+}
+
+fn ink(
+    asset: &UsdAircraftAsset,
+    suffix: &str,
+    right: Vec3,
+    up: Vec3,
+    threshold: u8,
+    spots: &[[f32; 4]],
+) {
     let part = asset
         .parts()
         .iter()
@@ -25,7 +36,6 @@ fn white(asset: &UsdAircraftAsset, suffix: &str, spots: &[[f32; 4]]) {
     let top = (v * height as f32).round() as usize;
     let side = (du * width as f32).round() as usize;
     assert_eq!(side, (dv * height as f32).round() as usize);
-    let up = Vec3::new(0., 1., 0.0895).normalize();
     let origin = part.vertices.first().unwrap();
     for p in &part.vertices {
         assert!(
@@ -33,7 +43,7 @@ fn white(asset: &UsdAircraftAsset, suffix: &str, spots: &[[f32; 4]]) {
             "{suffix} samples the atlas edge"
         );
         let d = Vec3::from(p.position) - Vec3::from(origin.position);
-        let [dx, dy] = [d.x, -d.dot(up)];
+        let [dx, dy] = [d.dot(right), -d.dot(up)];
         let [a, b] = [p.uv[0] - origin.uv[0], p.uv[1] - origin.uv[1]];
         assert!((dx * b - dy * a).abs() < 1e-6 && dx * a + dy * b >= -1e-8);
     }
@@ -44,7 +54,7 @@ fn white(asset: &UsdAircraftAsset, suffix: &str, spots: &[[f32; 4]]) {
             for col in coord(cx - w)..coord(cx + w) {
                 let i = 4 * ((top + row) * width as usize + low + col);
                 assert_eq!(rgba[i + 3], 0);
-                count = count.wrapping_add(usize::from(rgba[i] > 145));
+                count = count.wrapping_add(usize::from(rgba[i] > threshold));
             }
         }
         assert!(count > 35, "{suffix} ({cx},{cy}) has {count} ink pixels");
@@ -97,5 +107,51 @@ fn the_contact_plates_have_both_engine_names_and_the_later_split_starter() {
             [-0.58, 0.274, 0.09, 0.035],
             [0.72, -0.316, 0.22, 0.041],
         ],
+    );
+}
+
+#[test]
+fn the_oxygen_drawings_register_on_both_split_masks_and_the_demand_cover() {
+    let asset = p38();
+    ink(
+        &asset,
+        "/flow_a1/print",
+        Vec3::X,
+        Vec3::new(0., 0.463296, 0.886204),
+        145,
+        &[
+            [0., -0.889, 0.24, 0.037],
+            [0., -0.774, 0.19, 0.047],
+            [0., 0.751, 0.44, 0.043],
+            [0., 0.88, 0.26, 0.036],
+        ],
+    );
+    let q = glam::Quat::from_euler(
+        glam::EulerRot::YXZ,
+        2.1_f32.to_radians(),
+        11.2_f32.to_radians(),
+        -157_f32.to_radians(),
+    );
+    let right = q * Vec3::X;
+    let up = q * Vec3::Y;
+    ink(
+        &asset,
+        "/oxygen_regulator/print",
+        right,
+        up,
+        69,
+        &[
+            [0.754, 0., 0.042, 0.20],
+            [0.604, 0.0, 0.040, 0.15],
+            [-0.24, -0.595, 0.10, 0.06],
+        ],
+    );
+    ink(
+        &asset,
+        "/oxygen_regulator/print",
+        right,
+        up,
+        160,
+        &[[-0.578, 0.496, 0.071, 0.073], [-0.352, 0.671, 0.071, 0.073]],
     );
 }

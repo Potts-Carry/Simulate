@@ -18,6 +18,15 @@
     {"slots": ["flight_altimeter"], "daylight": [236, 220, 188], "rings": [{"numerals": [0.704, 0.184], "ticks": [[0.887, 0.956, 0.013], [0.85, 0.962, 0.028]]}], "pressure_scale": "C12", "blades": ["TenThousands", "Thousands", "Hundreds"]}
   ],
   "fixed": {
+    "flow_a1": {
+      "paper": [18, 17, 16],
+      "labels": [
+        {"at": [0.0, -0.858285], "height": 0.071524, "text": "TYPE"},
+        {"at": [0.0, -0.751], "height": 0.101325, "text": "A-1"},
+        {"at": [0.0, 0.731132], "height": 0.091789, "text": "OXYGEN FLOW"},
+        {"at": [0.0, 0.848352], "height": 0.074305, "text": "INDICATOR"}
+      ]
+    },
     "oxygen_regulator": {
       "paper": [12, 12, 12],
       "ink": [103, 97, 84],

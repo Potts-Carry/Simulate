@@ -416,8 +416,8 @@ fn oxygen_gauge_bracket_slopes_down_inboard_below_the_white_release() {
 fn the_crank_primer_and_oxygen_panel_share_one_pedestal_in_both_exposures() {
     let parts = p38g_mesh_prims();
     for (part, left, right, tolerance) in [
-        ("FlowGlass", [149.8, 519.3], [369.4, 568.], 3.0),
-        ("PressureLamp", [166.7, 546.], [365.5, 600.], 1.8),
+        ("FlowGlass", [149.8, 519.3], [369.4, 568.], 1.4),
+        ("PressureLamp", [166.7, 546.], [365.5, 600.], 1.2),
         ("oxygen_regulator/print", [192.3, 503.], [416., 584.5], 1.1),
         ("Diluter", [224.5, 507.8], [434.5, 610.5], 1.4),
         ("Bypass", [190.7, 480.], [438., 567.8], 1.45),

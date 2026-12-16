@@ -58,7 +58,6 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
 }
 
 pub(crate) fn legends(plates: &mut Vec<crate::cockpit_placards::P38Placard>) {
-    flow::legends(plates);
     crank::legends(plates);
 }
 

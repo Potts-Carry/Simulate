@@ -61,3 +61,38 @@ fn the_rotated_a12_drawing_clears_the_diaphragm_and_pin_holes() {
         }
     }
 }
+
+#[test]
+fn the_flow_capsule_and_warning_lamp_are_closed() {
+    let parts = prims();
+    for key in [
+        "FlowGlass",
+        "flow_a1/print",
+        "FlowFloat",
+        "FlowTube",
+        "FlowBands",
+        "FlowBezel",
+        "FlowMount",
+        "FlowScreen",
+        "PressureLamp",
+        "Controls",
+    ] {
+        check(&parts, &format!("/P38g/CockpitInterior/Pedestal/{key}"));
+    }
+    let glass = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/FlowGlass"))
+        .unwrap();
+    let axis = glam::Vec3::new(0., -0.8862, 0.4633);
+    let centre = glam::Vec3::new(-0.0587, 0.59455, -0.06185);
+    let mut planar = 0_usize;
+    for v in &glass.vertices {
+        let d = glam::Vec3::from(v.position) - centre;
+        if d.cross(axis).length() < 0.0241 {
+            let n = glam::Vec3::from(v.normal);
+            assert!(n.dot(axis).abs() > 0.9999, "curved front {n:?}");
+            planar = planar.wrapping_add(1);
+        }
+    }
+    assert!(planar > 100);
+}
