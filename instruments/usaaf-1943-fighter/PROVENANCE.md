@@ -88,7 +88,9 @@ choice made where the sources are silent.
   or luminous coating is inferred.
 - The port pressure gauge and separate flow indicator follow
   [T.O. 01-75F-1, Fig. 27](https://img1.wsimg.com/blobby/go/9668d068-4850-4f0a-b24c-94fad410cae7/downloads/Pilots%20Flight%20Operating%20Instructions%20P-38.pdf?ver=1737924455517#page=70)
-  and the right wing photograph. The scale, lettering and tick colours
-  use a [1943 General Electric K-1](https://ddaymilitaria.fr/produit/manometre-oxygene-usaaf-1943-us-wwii/)
-  as a proxy. The exact gauge model is uncertain. The face has
-  no simulated pressure input.
+  and the right wing photograph. The three inscriptions below the
+  spindle and the isolated number at twelve agree with the early
+  [K-1 and A-1 panel](https://hangarthirteen.org/odds-ends-14/).
+  The [five-hundred-pound scale with intervening hundreds](https://ddaymilitaria.fr/produit/manometre-oxygene-usaaf-1943-us-wwii/)
+  has a different pattern. The exact gauge model is uncertain.
+  There is no simulated pressure or flow input.
