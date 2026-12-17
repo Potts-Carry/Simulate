@@ -5,7 +5,7 @@
 //! re-checking a few seconds later could refuse a plan Leidos has already filed — crossing a
 //! cutoff or the departure time while the request was in flight — and lose its identifier.)
 
-use super::{FilingCommand, WireResponse, leidos_fields};
+use super::{CodedRelayMessage, FilingCommand, WireResponse, leidos_fields};
 use crate::error::FplError;
 use crate::lifecycle::{FiledPlanMeta, FilingState, FilingStatus, install_filed};
 use crate::plan::FlightPlanRecord;
@@ -35,6 +35,7 @@ pub fn apply_wire_response(
                 sent_to_atc_at_unix,
                 status,
                 version_stamp,
+                coded_messages,
             },
         ) => {
             if !matches!(record.filing, FilingState::Draft) {
@@ -47,9 +48,8 @@ pub fn apply_wire_response(
                 if let Some(ver) = server_version {
                     meta.server_version = ver;
                 }
-                if sent_to_atc_at_unix.is_some() {
-                    meta.sent_to_atc_at_unix = sent_to_atc_at_unix;
-                }
+                meta.sent_to_atc_at_unix = sent_to_atc_at_unix;
+                meta.last_coded_messages = format_coded_messages(coded_messages);
             }
             Ok(next)
         }
@@ -82,6 +82,7 @@ fn apply_transition(
         remote_plan,
         version_stamp,
         beacon_code,
+        coded_messages,
     } = reply
     else {
         return Err(mismatch());
@@ -129,6 +130,7 @@ fn apply_transition(
     if let Some(remote) = remote_plan {
         m.last_synced_snapshot = remote;
     }
+    m.last_coded_messages = format_coded_messages(coded_messages);
     next.filing = FilingState::Filed(m);
     next.updated_at_unix = now_unix;
     Ok(next)
@@ -196,4 +198,20 @@ fn apply_fetched(
         FilingState::Draft => None,
     };
     Ok(record.reconcile_external_amendment(remote, meta, now_unix))
+}
+
+fn format_coded_messages(msgs: Vec<CodedRelayMessage>) -> Vec<String> {
+    msgs.into_iter()
+        .filter_map(|m| {
+            let text = m.message.trim().to_owned();
+            if text.is_empty() {
+                return None;
+            }
+            let formatted = match m.code.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+                Some(code) => format!("[{code}] {text}"),
+                None => text,
+            };
+            Some(formatted)
+        })
+        .collect()
 }

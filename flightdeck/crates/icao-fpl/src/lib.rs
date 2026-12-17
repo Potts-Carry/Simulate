@@ -39,7 +39,8 @@ pub use mock::MockFilingService;
 pub use plan::{DepartureSchedule, FlightPlanRecord, IcaoFlightPlan, PlanId};
 pub use policy::{FaaFssPolicy, FilingPolicy};
 pub use protocol::{
-    FilingCommand, HttpMethod, WireRequest, WireResponse, apply_wire_response, prepare_wire_request,
+    CodedRelayMessage, FilingCommand, HttpMethod, WireRequest, WireResponse, apply_wire_response,
+    prepare_wire_request,
 };
 #[cfg(feature = "fs-store")]
 pub use store::JsonDirStore;

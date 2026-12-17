@@ -77,6 +77,7 @@ impl FlightPlanFormState {
     /// Initializes a form view state from `record`, `auth_gate`, and `now_unix`.
     #[must_use]
     pub fn new(record: FlightPlanRecord, auth_gate: AuthSessionGate, now_unix: i64) -> Self {
+        let record = crate::lifecycle::apply_clock_tick(&record, now_unix);
         let mut state = Self {
             record,
             auth_gate,

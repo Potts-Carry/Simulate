@@ -515,4 +515,196 @@ struct FplFilingTests {
         #expect(synced.plan.routeRaw == "SBJ V3 MXE")
         #expect(synced.plan.supplementary.personsOnBoard == "3")
     }
+
+    @Test("FiledPlanMeta decodes codedMessages, FlightPlanAlert decodes all 12 kinds, and FormState enforces clock ticks & cutoffs")
+    func codedMessagesAlertsAndFormCapabilities() throws {
+        let now: Int64 = 1_780_000_000
+        let pilot = PilotProfile(
+            userId: "pilot-cap",
+            contact: PilotContact(fullName: "Cap Pilot", phone: "555-9999", homeBase: "KORD")
+        )
+        var vehicle = UserVehicle(
+            id: "v-cap",
+            ownerUserId: "pilot-cap",
+            displayName: "SR22",
+            isDefault: true,
+            identity: VehicleIdentity(registration: "N22SR"),
+            sar: SurvivalAndAppearance(colorAndMarkings: "WHITE:BLACK")
+        )
+        vehicle.performance.defaultFlightRules = .ifr
+
+        var ifrDraft = try FplBridge.draftFromProfile(
+            planId: "cap-ifr",
+            userId: "pilot-cap",
+            vehicle: vehicle,
+            pilot: pilot,
+            nowUnix: now
+        )
+        ifrDraft.plan.departure = .airportIdentifier("KORD")
+        ifrDraft.plan.destination = .airportIdentifier("KATL")
+        ifrDraft.plan.departureSchedule = DepartureSchedule(departureUtcUnix: now + 40 * 60, tzOffsetMinutes: 0, tzLabel: "UTC")
+        ifrDraft.plan.routeRaw = "DCT"
+        ifrDraft.plan.totalEet = DurationHm(totalMinutes: 120)
+        ifrDraft.plan.supplementary.fuelEndurance = DurationHm(totalMinutes: 300)
+        ifrDraft.plan.supplementary.personsOnBoard = "2"
+
+        let authGate = AuthSessionGate.authenticated(userId: "pilot-cap", expiresAtUnix: now + 7200)
+
+        // Verify setLocalDeparture encodes correctly through FFI (> 24h offset).
+        var form = try FplBridge.planFormInit(record: ifrDraft, authGate: authGate, nowUnix: now)
+        form = try FplBridge.planFormReduce(
+            form,
+            action: .setLocalDeparture(dateMmddyyyy: "12/31/2026", hhmm: "1530", tzOffsetMinutes: -300, tzLabel: "America/New_York"),
+            nowUnix: now
+        )
+        #expect(form.localDeparturePreview == "12/31/2026 1530 America/New_York")
+        #expect(form.zuluDeparturePreview?.hasPrefix("2030Z") == true)
+
+        // Reset to 40 min lead and file via wire response with codedMessages + sentToAtcAtUnix: null.
+        let fileCmd = FilingCommand.file(record: ifrDraft)
+        let filedJson = Data(#"{"kind":"filed","flightIdentifier":"IFR-40","status":"PROPOSED","codedMessages":[{"code":"WARN","message":"Route adjusted"},{"message":"Accepted"}]}"#.utf8)
+        let filedIfr = try FplBridge.applyWireResponse(record: ifrDraft, command: fileCmd, responseData: filedJson, nowUnix: now)
+        if case let .filed(meta) = filedIfr.filing {
+            #expect(meta.sentToAtcAtUnix == nil)
+            #expect(meta.lastCodedMessages == ["[WARN] Route adjusted", "Accepted"])
+        } else {
+            Issue.record("Expected filed IFR state")
+        }
+
+        // Standard ARTCC (KORD): 40 min lead -> inside 46 min amend cutoff, outside 30 min cancel cutoff.
+        let ifrForm = try FplBridge.planFormInit(record: filedIfr, authGate: authGate, nowUnix: now)
+        let amendCap = try #require(ifrForm.capability(for: "amend"))
+        #expect(!amendCap.enabled)
+        #expect(amendCap.disabledReason?.contains("40 min remaining, 46 min required") == true)
+        let cancelCap = try #require(ifrForm.capability(for: "cancel"))
+        #expect(cancelCap.enabled)
+
+        // Decode all 12 FlightPlanAlertKind variants from Rust snake_case alert payloads.
+        for kind in FlightPlanAlertKind.allCases {
+            let alertJson = Data("""
+            {"alert_id":"a-\(kind.rawValue)","provider_plan_id":"IFR-40","kind":"\(kind.rawValue)","received_at_unix":\(now),"summary":"Alert \(kind.displayName)"}
+            """.utf8)
+            let decodedAlert = try JSONDecoder().decode(FlightPlanAlert.self, from: alertJson)
+            #expect(decodedAlert.kind == kind)
+            #expect(decodedAlert.alertId == "a-\(kind.rawValue)")
+        }
+
+        // VFR active plan whose ETA+30m elapsed reflects OVERDUE in planFormInit.
+        vehicle.performance.defaultFlightRules = .vfr
+        var vfrDraft = try FplBridge.draftFromProfile(
+            planId: "cap-vfr",
+            userId: "pilot-cap",
+            vehicle: vehicle,
+            pilot: pilot,
+            nowUnix: now
+        )
+        vfrDraft.plan.departure = .airportIdentifier("N51")
+        vfrDraft.plan.destination = .airportIdentifier("KDOV")
+        vfrDraft.plan.departureSchedule = DepartureSchedule(departureUtcUnix: now + 900, tzOffsetMinutes: 0, tzLabel: "UTC")
+        vfrDraft.plan.routeRaw = "DCT"
+        vfrDraft.plan.totalEet = DurationHm(totalMinutes: 60)
+        vfrDraft.plan.supplementary.fuelEndurance = DurationHm(totalMinutes: 240)
+        vfrDraft.plan.supplementary.personsOnBoard = "1"
+
+        let vfrProposed = try FplBridge.applyLifecycle(record: vfrDraft, action: .file(providerPlanId: "VFR-1", beaconCode: "1201"), nowUnix: now)
+        let vfrActive = try FplBridge.applyLifecycle(record: vfrProposed, action: .activate(departureUtcUnix: now), nowUnix: now)
+        let overdueForm = try FplBridge.planFormInit(record: vfrActive, authGate: authGate, nowUnix: now + 3600 + 1800)
+        if case let .filed(meta) = overdueForm.record.filing {
+            #expect(meta.status == .overdue)
+            #expect(meta.sarActive)
+        } else {
+            Issue.record("Expected overdue VFR state")
+        }
+        #expect(overdueForm.capability(for: "close")?.enabled == true)
+        #expect(overdueForm.capability(for: "amend")?.enabled == false)
+    }
+
+    @Test("D-03, B-04, B-06, A-05/A-16/G-02 end-to-end FFI bridge actions")
+    func demoGapUiBindingsThroughFplBridge() throws {
+        let now: Int64 = 1_780_000_000
+        let uid = "pilot-demo"
+        let pilot = PilotProfile(
+            userId: uid,
+            contact: PilotContact(fullName: "Demo Pilot", phone: "555-0199", homeBase: "KLAX")
+        )
+        var vehicle = UserVehicle(
+            id: "v-demo",
+            ownerUserId: uid,
+            displayName: "Demo",
+            isDefault: true,
+            identity: VehicleIdentity(
+                registration: "N172SP",
+                aircraftType: .icao("C172"),
+                wakeTurbulence: .light
+            ),
+            sar: SurvivalAndAppearance(colorAndMarkings: "WHITE:BLUE")
+        )
+
+        // D-03 in VehicleEditor: emergency radios, survival gear, jackets, dinghies.
+        var vehState = try FplBridge.vehicleEditorInit(vehicle)
+        vehState = try FplBridge.vehicleEditorReduce(vehState, action: .setEmergencyRadios(vhf: true, uhf: true, elba: true))
+        vehState = try FplBridge.vehicleEditorReduce(vehState, action: .setSurvivalEquipment(polar: true, desert: true, maritime: false, jungle: false))
+        vehState = try FplBridge.vehicleEditorReduce(vehState, action: .setJackets(light: true, fluorescent: false, uhf: true, vhf: true))
+        vehState = try FplBridge.vehicleEditorReduce(vehState, action: .setDinghies(Dinghies(count: 2, capacity: 8, covered: true, color: "ORANGE")))
+        vehicle = vehState.vehicle
+        #expect(vehicle.sar.emergencyRadios.vhf && vehicle.sar.emergencyRadios.uhf && vehicle.sar.emergencyRadios.elba)
+        #expect(vehicle.sar.survivalEquipment.polar && vehicle.sar.survivalEquipment.desert)
+        #expect(vehicle.sar.jackets.light && vehicle.sar.jackets.uhf && vehicle.sar.jackets.vhf)
+        #expect(vehicle.sar.dinghies == Dinghies(count: 2, capacity: 8, covered: true, color: "ORANGE"))
+
+        var draft = try FplBridge.draftFromProfile(planId: "demo-gaps", userId: uid, vehicle: vehicle, pilot: pilot, nowUnix: now)
+        draft.plan.departure = .airportIdentifier("KLAX")
+        draft.plan.destination = .airportIdentifier("KSFO")
+        draft.plan.departureSchedule = DepartureSchedule(departureUtcUnix: now + 7200, tzOffsetMinutes: 0, tzLabel: "UTC")
+        draft.plan.routeRaw = "DCT"
+        draft.plan.totalEet = DurationHm(totalMinutes: 120)
+        draft.plan.supplementary.fuelEndurance = DurationHm(totalMinutes: 300)
+        draft.plan.supplementary.personsOnBoard = "2"
+
+        let authGate = AuthSessionGate.authenticated(userId: uid, expiresAtUnix: now + 86400)
+        var form = try FplBridge.planFormInit(record: draft, authGate: authGate, nowUnix: now)
+
+        // A-05: all 6 FlightType values and nil round-trip.
+        for ft in FlightType.allCases {
+            form = try FplBridge.planFormReduce(form, action: .setFlightType(ft), nowUnix: now)
+            #expect(form.record.plan.flightType == ft)
+        }
+        form = try FplBridge.planFormReduce(form, action: .setFlightType(nil), nowUnix: now)
+        #expect(form.record.plan.flightType == nil)
+
+        // B-04: Callsign requires REG/; clearing REG/ blocks filing cleanly.
+        form = try FplBridge.planFormReduce(form, action: .setAircraftId(.callsign(callsign: "SOK172", registration: nil)), nowUnix: now)
+        #expect(form.requiresRegField18)
+        #expect(form.issues.contains { $0.code == "missing_reg_for_callsign" })
+        #expect(form.capability(for: "file")?.enabled == false)
+
+        form = try FplBridge.planFormReduce(form, action: .setField18Subfield(tag: "REG/", value: "N172SP"), nowUnix: now)
+        #expect(!form.issues.contains { $0.code == "missing_reg_for_callsign" })
+        #expect(form.encodedField18.contains("REG/N172SP"))
+        #expect(form.capability(for: "file")?.enabled == true)
+
+        form = try FplBridge.planFormReduce(form, action: .setField18Subfield(tag: "REG/", value: ""), nowUnix: now)
+        #expect(form.issues.contains { $0.code == "missing_reg_for_callsign" })
+        #expect(form.capability(for: "file")?.enabled == false)
+        form = try FplBridge.planFormReduce(form, action: .setField18Subfield(tag: "REG/", value: "N172SP"), nowUnix: now)
+
+        // B-06: Departure in America/Los_Angeles (UTC-8) converts 0900 local -> 1700Z.
+        form = try FplBridge.planFormReduce(
+            form,
+            action: .setLocalDeparture(dateMmddyyyy: "12/20/2026", hhmm: "0900", tzOffsetMinutes: -480, tzLabel: "America/Los_Angeles"),
+            nowUnix: now
+        )
+        #expect(form.localDeparturePreview == "12/20/2026 0900 America/Los_Angeles")
+        #expect(form.zuluDeparturePreview?.hasPrefix("1700Z") == true)
+
+        // A-16 & G-02: multiple Field 18 entries entered out of order emit canonically with RMK/.
+        form = try FplBridge.planFormReduce(form, action: .setField18Subfield(tag: "RMK/", value: "SAR CHECK"), nowUnix: now)
+        form = try FplBridge.planFormReduce(form, action: .setField18Subfield(tag: "OPR/", value: "SOKOLY"), nowUnix: now)
+        form = try FplBridge.planFormReduce(form, action: .setField18Subfield(tag: "STS/", value: "MEDEVAC"), nowUnix: now)
+        form = try FplBridge.planFormReduce(form, action: .setField18Subfield(tag: "PER/", value: "A"), nowUnix: now)
+        #expect(form.encodedField18.contains("STS/MEDEVAC"))
+        #expect(form.encodedField18.contains("REG/N172SP"))
+        #expect(form.encodedField18.contains("OPR/SOKOLY PER/A"))
+        #expect(form.encodedField18.hasSuffix("RMK/SAR CHECK"))
+    }
 }

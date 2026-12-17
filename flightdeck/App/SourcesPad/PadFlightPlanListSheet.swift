@@ -8,10 +8,30 @@ struct PadFlightPlanListSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var errorMessage: String?
+    @State private var syncStatusMessage: String?
+    @State private var isSyncing: Bool = false
 
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        HStack {
+                            Label("UTC (Zulu)", systemImage: "clock")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text(Self.formatUtcDateTime(context.date))
+                                .font(.subheadline.weight(.semibold).monospacedDigit())
+                        }
+                    }
+                    if let syncStatusMessage {
+                        Text(syncStatusMessage)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 if controller.flightPlanListView.items.isEmpty {
                     ContentUnavailableView(
                         "No Saved Flight Plans",
@@ -26,10 +46,19 @@ struct PadFlightPlanListSheet: View {
                             }
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
-                                HStack {
+                                HStack(spacing: 6) {
                                     Text(item.routeTitle)
                                         .font(.headline.monospaced())
                                     Spacer()
+                                    if item.statusBadge == .overdue {
+                                        Text("SAR ACTIVE")
+                                            .font(.caption2.weight(.bold))
+                                            .padding(.horizontal, 7)
+                                            .padding(.vertical, 3)
+                                            .background(Color.red)
+                                            .foregroundStyle(.white)
+                                            .clipShape(Capsule())
+                                    }
                                     Text(item.statusBadge.rawValue)
                                         .font(.caption.weight(.bold))
                                         .padding(.horizontal, 8)
@@ -42,21 +71,37 @@ struct PadFlightPlanListSheet: View {
                                     Text("\(item.aircraftId) · \(item.flightRules.rawValue)")
                                         .font(.caption.monospaced())
                                         .foregroundStyle(.secondary)
+                                    if let providerPlanId = item.providerPlanId, !providerPlanId.isEmpty {
+                                        Text("ID \(providerPlanId)")
+                                            .font(.caption.monospaced())
+                                            .foregroundStyle(.secondary)
+                                    }
                                     if let beacon = item.beaconCode, !beacon.isEmpty {
                                         Text("SQK \(beacon)")
                                             .font(.caption.weight(.semibold).monospaced())
                                             .foregroundStyle(.cyan)
                                     }
-                                    if item.requiresArrivalLocationOnClose {
-                                        Text("Arrival location needed to close")
-                                            .font(.caption2)
-                                            .foregroundStyle(.red)
-                                    }
+                                }
+                                if item.requiresArrivalLocationOnClose {
+                                    Text("Arrival location needed to close")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(.red)
                                 }
                                 ForEach(item.alerts) { alert in
-                                    Label(alert.summary, systemImage: "bell.badge.fill")
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: "bell.badge.fill")
+                                            Text(alert.kind.displayName)
+                                                .fontWeight(.semibold)
+                                            Spacer()
+                                            Text(Self.formatUtcUnix(alert.receivedAtUnix))
+                                                .monospacedDigit()
+                                        }
                                         .font(.caption2)
-                                        .foregroundStyle(.orange)
+                                        Text(alert.summary)
+                                            .font(.caption2)
+                                    }
+                                    .foregroundStyle(alert.kind.isHighPriority ? .red : .orange)
                                 }
                             }
                         }
@@ -83,13 +128,29 @@ struct PadFlightPlanListSheet: View {
                     }
                 }
             }
+            .refreshable {
+                await runManualSync()
+            }
             .navigationTitle("Flight Plans (\(controller.activeUserId))")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
                 }
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        Task { @MainActor in
+                            await runManualSync()
+                        }
+                    } label: {
+                        if isSyncing {
+                            ProgressView()
+                        } else {
+                            Label("Sync", systemImage: "arrow.clockwise")
+                        }
+                    }
+                    .disabled(isSyncing)
+
                     Button {
                         if let draft = try? controller.createFlightPlanDraftFromActiveRoute() {
                             onOpenFiling(draft)
@@ -102,6 +163,44 @@ struct PadFlightPlanListSheet: View {
             .onAppear {
                 controller.refreshFlightPlanListView()
             }
+            .task {
+                controller.refreshFlightPlanListView()
+                if controller.filingAuthStatus.isAuthenticated {
+                    await runSync(includeTerminal: true)
+                }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(30))
+                    if Task.isCancelled { break }
+                    controller.refreshFlightPlanListView()
+                    if controller.filingAuthStatus.isAuthenticated {
+                        await runSync(includeTerminal: false)
+                    }
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private func runManualSync() async {
+        await runSync(includeTerminal: true)
+    }
+
+    @MainActor
+    private func runSync(includeTerminal: Bool) async {
+        guard !isSyncing else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+        let errors = includeTerminal
+            ? await controller.syncAllFiledFlightPlansFromRelay()
+            : await controller.syncNonTerminalFlightPlansFromRelay()
+        if errors.isEmpty {
+            errorMessage = nil
+            if controller.filingAuthStatus.isAuthenticated {
+                syncStatusMessage = "Synced \(Self.formatUtcDateTime(Date()))"
+            }
+        } else {
+            errorMessage = errors.joined(separator: "\n")
+            syncStatusMessage = "Sync completed with warnings at \(Self.formatUtcDateTime(Date()))"
         }
     }
 
@@ -114,5 +213,17 @@ struct PadFlightPlanListSheet: View {
         case .closed: return .teal
         case .cancelled: return .gray
         }
+    }
+
+    private static func formatUtcDateTime(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(secondsFromGMT: 0)
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss 'Z'"
+        return f.string(from: date)
+    }
+
+    private static func formatUtcUnix(_ unix: Int64) -> String {
+        formatUtcDateTime(Date(timeIntervalSince1970: TimeInterval(unix)))
     }
 }

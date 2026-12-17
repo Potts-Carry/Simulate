@@ -269,6 +269,52 @@ extension FlightDeckController {
         return updated
     }
 
+    /// Fetches remote state for every `.filed` record in `flightPlanRecords`, returning non-fatal error descriptions without aborting remaining plans.
+    @discardableResult
+    public func syncAllFiledFlightPlansFromRelay(
+        nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
+    ) async -> [String] {
+        await syncFiledFlightPlansFromRelay(includeTerminal: true, nowUnix: nowUnix)
+    }
+
+    /// Fetches remote state for `.proposed`, `.active`, and `.overdue` filed plans, returning non-fatal error descriptions.
+    @discardableResult
+    public func syncNonTerminalFlightPlansFromRelay(
+        nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
+    ) async -> [String] {
+        await syncFiledFlightPlansFromRelay(includeTerminal: false, nowUnix: nowUnix)
+    }
+
+    private func syncFiledFlightPlansFromRelay(
+        includeTerminal: Bool,
+        nowUnix: Int64
+    ) async -> [String] {
+        guard case .authenticated = authSessionGate else {
+            refreshFlightPlanListView(nowUnix: nowUnix)
+            return []
+        }
+        let targets = flightPlanRecords.filter { rec in
+            guard case let .filed(meta) = rec.filing else { return false }
+            if includeTerminal { return true }
+            return meta.status == .proposed || meta.status == .active || meta.status == .overdue
+        }
+        guard !targets.isEmpty else {
+            refreshFlightPlanListView(nowUnix: nowUnix)
+            return []
+        }
+        var errors: [String] = []
+        for record in targets {
+            do {
+                _ = try await syncFlightPlanFromRelay(record: record, nowUnix: nowUnix)
+            } catch {
+                let label = record.plan.departure?.icaoString ?? record.id
+                errors.append("\(label): \(error.localizedDescription)")
+            }
+        }
+        refreshFlightPlanListView(nowUnix: nowUnix)
+        return errors
+    }
+
     private func syncLegacyFleetFromVehicles() {
         guard !userVehicles.isEmpty else { return }
         let legacy = userVehicles.map { $0.toLegacyAircraftProfile() }

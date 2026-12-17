@@ -264,17 +264,25 @@ struct PadVehicleEditorSheet: View {
                         .textInputAutocapitalization(.characters)
                         .keyboardType(.asciiCapable)
                         .autocorrectionDisabled(true)
-                        Toggle("ELT / ELBA Emergency Beacon", isOn: Binding(
-                            get: { vm.vehicle.sar.emergencyRadios.elba },
-                            set: { v in
-                                let r = vm.vehicle.sar.emergencyRadios
-                                dispatch(.setEmergencyRadios(vhf: r.vhf, uhf: r.uhf, elba: v))
+                        PadSurvivalEquipmentFields(
+                            sar: vm.vehicle.sar,
+                            onEmergencyRadios: { vhf, uhf, elba in
+                                dispatch(.setEmergencyRadios(vhf: vhf, uhf: uhf, elba: elba))
+                            },
+                            onSurvivalEquipment: { polar, desert, maritime, jungle in
+                                dispatch(.setSurvivalEquipment(polar: polar, desert: desert, maritime: maritime, jungle: jungle))
+                            },
+                            onLifeJackets: { light, fluorescent, uhf, vhf in
+                                dispatch(.setJackets(light: light, fluorescent: fluorescent, uhf: uhf, vhf: vhf))
+                            },
+                            onDinghies: { dinghies in
+                                dispatch(.setDinghies(dinghies))
                             }
-                        ))
+                        )
                     } header: {
-                        Text("Appearance & Survival Equipment (Item 19 / H-04)")
+                        Text("Appearance & Survival Equipment (Item 19 / D-03 / H-04)")
                     } footer: {
-                        Text("A/ exterior color & markings (separate colors with ':', e.g. WHITE:BLUE). ELBA enables R/E in Item 19 when a 406/121.5 MHz beacon is carried.")
+                        Text("A/ exterior color & markings (separate colors with ':', e.g. WHITE:BLUE). Emergency Radios, Survival Equipment, Life Jackets, and Dinghies populate Item 19 SAR fields and carry over into filed plans.")
                     }
 
                     if !vm.issues.isEmpty {

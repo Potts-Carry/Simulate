@@ -10,13 +10,22 @@ struct PadFlightPlanFilingSheet: View {
     @State private var vm: FlightPlanFormState?
     @State private var arrivalCloseLocation: String = ""
     @State private var isSubmitting: Bool = false
+    @State private var isSyncing: Bool = false
     @State private var errorMessage: String?
+    @State private var lastActionNotice: String?
     @State private var isAccountSheetPresented: Bool = false
+    @State private var useZuluTime: Bool = true
+    @State private var departureTzIdentifier: String = TimeZone.current.identifier
+    @State private var savedRegistrationForToggle: String = ""
+    @State private var fallbackDepartureDate: Date = Date().addingTimeInterval(3600)
+    @State private var activationDepartureDate: Date = Date()
 
     var body: some View {
         NavigationStack {
             Form {
                 if let vm {
+                    statusHeaderSection(vm: vm)
+
                     if let blocked = vm.authBlockedReason {
                         let statusMessage: String = switch controller.filingAuthStatus {
                         case let .emailUnverified(_, _, _, reason), let .signInRequired(reason), let .oidcNotConfigured(reason):
@@ -59,11 +68,75 @@ struct PadFlightPlanFilingSheet: View {
                         .pickerStyle(.segmented)
                         .disabled(!vm.canEditFlightRules)
 
-                        TextField("Item 7 Aircraft ID", text: Binding(
-                            get: { vm.record.plan.aircraftId.item7Code },
-                            set: { dispatch(.setAircraftId(.registration($0))) }
-                        ))
+                        Picker("Flight Type (Item 8)", selection: Binding(
+                            get: { vm.record.plan.flightType },
+                            set: { dispatch(.setFlightType($0)) }
+                        )) {
+                            Text("None (Optional)").tag(FlightType?.none)
+                            Text("S — Scheduled air service").tag(FlightType?.some(.S))
+                            Text("N — Non-scheduled air transport").tag(FlightType?.some(.N))
+                            Text("G — General Aviation").tag(FlightType?.some(.G))
+                            Text("M — Military").tag(FlightType?.some(.M))
+                            Text("D — DVFR").tag(FlightType?.some(.D))
+                            Text("X — Other").tag(FlightType?.some(.X))
+                        }
+
+                        Picker("Item 7 Mode", selection: Binding(
+                            get: { vm.record.plan.aircraftId.isCallsign },
+                            set: { useCallsign in
+                                if useCallsign {
+                                    if case let .registration(reg) = vm.record.plan.aircraftId {
+                                        let cleaned = reg.trimmingCharacters(in: .whitespacesAndNewlines)
+                                        if !cleaned.isEmpty {
+                                            savedRegistrationForToggle = cleaned
+                                        }
+                                    }
+                                    let defaultCs = controller.selectedUserVehicle.identity.defaultCallsign?
+                                        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                                    let regFor18 = vm.record.plan.field18.reg?
+                                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                                    dispatch(.setAircraftId(.callsign(
+                                        callsign: defaultCs,
+                                        registration: (regFor18?.isEmpty == false) ? regFor18 : nil
+                                    )))
+                                } else {
+                                    let reg = (vm.record.plan.field18.reg?.trimmingCharacters(in: .whitespacesAndNewlines))
+                                        .flatMap { $0.isEmpty ? nil : $0 }
+                                        ?? (savedRegistrationForToggle.isEmpty ? vm.record.plan.aircraftId.item7Code : savedRegistrationForToggle)
+                                    dispatch(.setAircraftId(.registration(reg)))
+                                }
+                            }
+                        )) {
+                            Text("Registration").tag(false)
+                            Text("Callsign").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+
+                        TextField(
+                            vm.record.plan.aircraftId.isCallsign
+                                ? "Item 7 Callsign (e.g. SOK172)"
+                                : "Item 7 Aircraft Registration (e.g. N172SP)",
+                            text: Binding(
+                                get: { vm.record.plan.aircraftId.item7Code },
+                                set: { next in
+                                    if vm.record.plan.aircraftId.isCallsign {
+                                        dispatch(.setAircraftId(.callsign(
+                                            callsign: next,
+                                            registration: vm.record.plan.field18.reg
+                                        )))
+                                    } else {
+                                        let trimmed = next.trimmingCharacters(in: .whitespacesAndNewlines)
+                                        if !trimmed.isEmpty {
+                                            savedRegistrationForToggle = trimmed
+                                        }
+                                        dispatch(.setAircraftId(.registration(next)))
+                                    }
+                                }
+                            )
+                        )
                         .textInputAutocapitalization(.characters)
+                        .keyboardType(.asciiCapable)
+                        .autocorrectionDisabled(true)
 
                         LabeledContent("Encoded 10a / 10b") {
                             Text("\(vm.encoded10a) / \(vm.encoded10b)")
@@ -73,8 +146,23 @@ struct PadFlightPlanFilingSheet: View {
                             TextField("TYP/ Aircraft Description (ZZZZ)", text: field18Binding("TYP/", vm.record.plan.field18.typ))
                         }
                         if vm.requiresRegField18 {
-                            TextField("REG/ Aircraft Registration", text: field18Binding("REG/", vm.record.plan.field18.reg))
-                                .textInputAutocapitalization(.characters)
+                            HStack(spacing: 8) {
+                                TextField("REG/ Aircraft Tail Number (Required)", text: field18Binding("REG/", vm.record.plan.field18.reg))
+                                    .textInputAutocapitalization(.characters)
+                                    .keyboardType(.asciiCapable)
+                                    .autocorrectionDisabled(true)
+                                let fallbackTail = savedRegistrationForToggle.isEmpty
+                                    ? controller.selectedUserVehicle.identity.registration
+                                    : savedRegistrationForToggle
+                                if !fallbackTail.isEmpty,
+                                   (vm.record.plan.field18.reg ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    Button("Use \(fallbackTail)") {
+                                        dispatch(.setField18Subfield(tag: "REG/", value: fallbackTail))
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                }
+                            }
                         }
                     }
 
@@ -97,24 +185,7 @@ struct PadFlightPlanFilingSheet: View {
                             TextField("DEST/ Non-standard Destination Detail", text: field18Binding("DEST/", vm.record.plan.field18.dest))
                         }
 
-                        HStack {
-                            Text("Departure")
-                            Spacer()
-                            Button("+30m") {
-                                let p = controller.pilotProfile
-                                dispatch(.applyMinutesFromNow(minutes: 30, tzOffsetMinutes: p.preferredTzOffsetMinutes, tzLabel: p.preferredTzLabel))
-                            }
-                            Button("+60m") {
-                                let p = controller.pilotProfile
-                                dispatch(.applyMinutesFromNow(minutes: 60, tzOffsetMinutes: p.preferredTzOffsetMinutes, tzLabel: p.preferredTzLabel))
-                            }
-                        }
-                        if let zulu = vm.zuluDeparturePreview {
-                            LabeledContent("Zulu / Local ETD") {
-                                Text("\(zulu) (\(vm.localDeparturePreview ?? "—"))")
-                                    .font(.caption.monospaced())
-                            }
-                        }
+                        departureScheduleControls(vm: vm)
 
                         TextField("Speed (e.g. N0115 or M084)", text: Binding(
                             get: { vm.record.plan.cruisingSpeed.icaoString },
@@ -147,17 +218,28 @@ struct PadFlightPlanFilingSheet: View {
                             set: { dispatch(.setAlternate1($0)) }
                         ))
                         .textInputAutocapitalization(.characters)
+                        TextField("Alternate 2 (Optional)", text: Binding(
+                            get: { vm.record.plan.alternate2?.icaoString ?? "" },
+                            set: { dispatch(.setAlternate2($0)) }
+                        ))
+                        .textInputAutocapitalization(.characters)
                         if vm.requiresAltnField18 {
                             TextField("ALTN/ Alternate Detail", text: field18Binding("ALTN/", vm.record.plan.field18.altn))
                         }
                     }
 
-                    Section("Other & Supplementary (Items 18-19 / G-01)") {
-                        TextField("Field 18 RMK/ (Sent to ATC)", text: field18Binding("RMK/", vm.record.plan.field18.rmk))
-                        Text(vm.field18RmkHint).font(.caption2).foregroundStyle(.secondary)
-                        LabeledContent("Canonical Field 18") {
-                            Text(vm.encodedField18).font(.caption.monospaced()).foregroundStyle(.secondary)
-                        }
+                    Section("Field 18 Other Information (A-16 / G-02)") {
+                        PadField18EditorSection(
+                            field18: vm.record.plan.field18,
+                            encodedField18: vm.encodedField18,
+                            rmkHint: vm.field18RmkHint,
+                            onSetSubfield: { tag, value in
+                                dispatch(.setField18Subfield(tag: tag, value: value))
+                            }
+                        )
+                    }
+
+                    Section("Supplementary Info (Item 19 / H-04 / G-01)") {
                         TextField("Fuel Endurance (HHMM)", text: Binding(
                             get: { vm.record.plan.supplementary.fuelEndurance?.hhmmString ?? "" },
                             set: { dispatch(.setFuelEndurance($0)) }
@@ -176,6 +258,53 @@ struct PadFlightPlanFilingSheet: View {
                             set: { dispatch(.setSupplementalRemarks($0)) }
                         ))
                         Text(vm.supplementalRmkHint).font(.caption2).foregroundStyle(.secondary)
+                    }
+
+                    Section("Item 19 Survival Equipment (D-03)") {
+                        PadSurvivalEquipmentFields(
+                            sar: vm.record.plan.supplementary.sar,
+                            onEmergencyRadios: { vhf, uhf, elba in
+                                dispatch(.setEmergencyRadios(vhf: vhf, uhf: uhf, elba: elba))
+                            },
+                            onSurvivalEquipment: { polar, desert, maritime, jungle in
+                                dispatch(.setSurvivalEquipment(polar: polar, desert: desert, maritime: maritime, jungle: jungle))
+                            },
+                            onLifeJackets: { light, fluorescent, uhf, vhf in
+                                dispatch(.setLifeJackets(light: light, fluorescent: fluorescent, uhf: uhf, vhf: vhf))
+                            },
+                            onDinghies: { dinghies in
+                                dispatch(.setDinghies(dinghies))
+                            }
+                        )
+                    }
+
+                    if case let .filed(meta) = vm.record.filing,
+                       meta.status == .proposed,
+                       vm.record.plan.flightRules == .vfr {
+                        Section("VFR Activation Departure Time (C-05A / C-06A)") {
+                            DatePicker(
+                                "Activation Departure Time",
+                                selection: $activationDepartureDate,
+                                displayedComponents: [.date, .hourAndMinute]
+                            )
+                            .environment(\.timeZone, TimeZone(secondsFromGMT: 0) ?? .gmt)
+
+                            HStack(spacing: 12) {
+                                Button("Now") {
+                                    activationDepartureDate = Date()
+                                }
+                                .buttonStyle(.bordered)
+                                if let plannedUnix = vm.record.plan.departureSchedule.departureUtcUnix {
+                                    Button("Planned ETD") {
+                                        activationDepartureDate = Date(timeIntervalSince1970: TimeInterval(plannedUnix))
+                                    }
+                                    .buttonStyle(.bordered)
+                                }
+                            }
+                            Text("Activation UTC: \(Self.formatUtcDateTime(activationDepartureDate))")
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
                     }
 
                     if case let .filed(meta) = vm.record.filing, meta.status == .overdue {
@@ -240,7 +369,21 @@ struct PadFlightPlanFilingSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItemGroup(placement: .confirmationAction) {
+                    if isFiledRecord {
+                        Button {
+                            Task { @MainActor in
+                                await syncFromRelay()
+                            }
+                        } label: {
+                            if isSyncing {
+                                ProgressView()
+                            } else {
+                                Label("Sync", systemImage: "arrow.clockwise")
+                            }
+                        }
+                        .disabled(isSyncing || isSubmitting)
+                    }
                     Button("Save Draft") {
                         guard let rec = vm?.record else { return }
                         do {
@@ -253,10 +396,12 @@ struct PadFlightPlanFilingSheet: View {
                 }
             }
             .onAppear {
-                vm = try? FplBridge.planFormInit(
-                    record: initialRecord,
-                    authGate: controller.authSessionGate
-                )
+                initializeFormState(from: initialRecord)
+            }
+            .task {
+                if case .filed = initialRecord.filing, controller.filingAuthStatus.isAuthenticated {
+                    await syncFromRelay()
+                }
             }
             .onReceive(NotificationCenter.default.publisher(for: .oidcSessionDidChange)) { _ in
                 refreshAuthAndForm()
@@ -271,6 +416,288 @@ struct PadFlightPlanFilingSheet: View {
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
             }
+        }
+    }
+
+    private var isFiledRecord: Bool {
+        if let vm {
+            if case .filed = vm.record.filing { return true }
+            return false
+        }
+        if case .filed = initialRecord.filing { return true }
+        return false
+    }
+
+    @ViewBuilder
+    private func statusHeaderSection(vm: FlightPlanFormState) -> some View {
+        Section("Status & Flight Service Header") {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                LabeledContent("UTC (Zulu)") {
+                    Text(Self.formatUtcDateTime(context.date))
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                }
+            }
+
+            switch vm.record.filing {
+            case .draft:
+                LabeledContent("Status") {
+                    statusPill("DRAFT", color: .secondary)
+                }
+            case let .filed(meta):
+                LabeledContent("Status") {
+                    HStack(spacing: 8) {
+                        if let beacon = meta.beaconCode, !beacon.isEmpty {
+                            Text("SQK \(beacon)")
+                                .font(.caption.weight(.bold).monospaced())
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(Color.cyan.opacity(0.18))
+                                .foregroundStyle(.cyan)
+                                .clipShape(Capsule())
+                        }
+                        statusPill(meta.status.rawValue, color: statusColor(meta.status))
+                    }
+                }
+                if !meta.providerPlanId.isEmpty {
+                    LabeledContent("Flight Plan ID") {
+                        Text(meta.providerPlanId)
+                            .font(.caption.monospaced())
+                    }
+                }
+                if meta.atcControlled {
+                    LabeledContent("ATC Status") {
+                        Label("ATC Controlled (Locked)", systemImage: "lock.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.orange)
+                    }
+                } else if let sentAt = meta.sentToAtcAtUnix {
+                    LabeledContent("ATC Status") {
+                        Text("Sent to ATC: \(Self.formatUtcUnix(sentAt))")
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if meta.sarActive {
+                    Label("Search & Rescue ACTIVE — close with actual landing location", systemImage: "exclamationmark.octagon.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.red)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                } else if meta.status == .closed {
+                    Label("CLOSED — Search & Rescue stood down", systemImage: "checkmark.seal.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.green)
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.green.opacity(0.15))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                if !meta.lastCodedMessages.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Flight Service Messages")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        ForEach(Array(meta.lastCodedMessages.enumerated()), id: \.offset) { _, msg in
+                            Text(msg)
+                                .font(.caption.monospaced())
+                        }
+                    }
+                }
+            }
+
+            if let lastActionNotice {
+                Label(lastActionNotice, systemImage: "checkmark.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.green)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func departureScheduleControls(vm: FlightPlanFormState) -> some View {
+        let currentDepDate: Date = {
+            if let unix = vm.record.plan.departureSchedule.departureUtcUnix {
+                return Date(timeIntervalSince1970: TimeInterval(unix))
+            }
+            return fallbackDepartureDate
+        }()
+
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Departure Quick Presets")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Picker("Time Zone Mode", selection: $useZuluTime) {
+                    Text("Zulu (UTC)").tag(true)
+                    Text("Airport Local").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 220)
+                .onChange(of: useZuluTime) { _, _ in
+                    applyDepartureDate(currentDepDate)
+                }
+            }
+
+            if !useZuluTime {
+                let tzOptions = availableTimezoneOptions(at: currentDepDate)
+                Picker("Departure Time Zone (B-06)", selection: $departureTzIdentifier) {
+                    ForEach(tzOptions) { opt in
+                        Text("\(opt.label) (\(Self.formatUtcOffset(opt.timeZone, at: currentDepDate)))")
+                            .tag(opt.identifier)
+                    }
+                }
+                .onChange(of: departureTzIdentifier) { _, _ in
+                    applyDepartureDate(currentDepDate)
+                }
+                if selectedTimeZone.secondsFromGMT(for: currentDepDate) != TimeZone.current.secondsFromGMT(for: currentDepDate) {
+                    Text("Device TZ: \(TimeZone.current.identifier) (\(Self.formatUtcOffset(.current, at: currentDepDate))) · Converting \(selectedTimeZone.identifier) -> Zulu")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach([
+                        ("+5m", 5),
+                        ("+30m", 30),
+                        ("+60m", 60),
+                        ("+65m", 65),
+                        ("+75m", 75),
+                        ("+80m", 80),
+                        ("+24h", 24 * 60),
+                    ], id: \.0) { label, mins in
+                        Button(label) {
+                            let target = Date().addingTimeInterval(TimeInterval(mins * 60))
+                            fallbackDepartureDate = target
+                            applyDepartureDate(target)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                }
+            }
+
+            DatePicker(
+                "Departure Date & Time",
+                selection: Binding(
+                    get: { currentDepDate },
+                    set: { newDate in
+                        fallbackDepartureDate = newDate
+                        applyDepartureDate(newDate)
+                    }
+                ),
+                displayedComponents: [.date, .hourAndMinute]
+            )
+            .environment(\.timeZone, selectedTimeZone)
+
+            if let zulu = vm.zuluDeparturePreview {
+                LabeledContent("Zulu / Local ETD") {
+                    Text("\(zulu) (\(vm.localDeparturePreview ?? "—"))")
+                        .font(.caption.monospaced())
+                }
+            } else {
+                Text("Select a departure time above.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var selectedTimeZone: TimeZone {
+        if useZuluTime {
+            return TimeZone(secondsFromGMT: 0) ?? .gmt
+        }
+        return TimeZone(identifier: departureTzIdentifier) ?? .current
+    }
+
+    private func applyDepartureDate(_ date: Date) {
+        let tz = selectedTimeZone
+        let offsetMinutes = Int32(tz.secondsFromGMT(for: date) / 60)
+        let tzLabel = useZuluTime ? "UTC" : tz.identifier
+
+        let dateFmt = DateFormatter()
+        dateFmt.locale = Locale(identifier: "en_US_POSIX")
+        dateFmt.timeZone = tz
+        dateFmt.dateFormat = "MM/dd/yyyy"
+
+        let timeFmt = DateFormatter()
+        timeFmt.locale = Locale(identifier: "en_US_POSIX")
+        timeFmt.timeZone = tz
+        timeFmt.dateFormat = "HHmm"
+
+        dispatch(.setLocalDeparture(
+            dateMmddyyyy: dateFmt.string(from: date),
+            hhmm: timeFmt.string(from: date),
+            tzOffsetMinutes: offsetMinutes,
+            tzLabel: tzLabel
+        ))
+    }
+
+    private func initializeFormState(from record: FlightPlanRecord) {
+        let now = Int64(Date().timeIntervalSince1970)
+        let initialized = try? FplBridge.planFormInit(
+            record: record,
+            authGate: controller.authSessionGate,
+            nowUnix: now
+        )
+        vm = initialized
+        let activeRec = initialized?.record ?? record
+        syncScheduleUiState(from: activeRec)
+        savedRegistrationForToggle = controller.selectedUserVehicle.identity.registration
+    }
+
+    private func syncScheduleUiState(from activeRec: FlightPlanRecord) {
+        let sched = activeRec.plan.departureSchedule
+        let labelUpper = sched.tzLabel.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        useZuluTime = sched.tzOffsetMinutes == 0
+            && (labelUpper.isEmpty || labelUpper == "UTC" || labelUpper == "Z" || labelUpper == "GMT")
+        if !useZuluTime {
+            if let tz = TimeZone(identifier: sched.tzLabel) {
+                departureTzIdentifier = tz.identifier
+            } else if let matched = Self.standardTimezonePresets.first(where: {
+                let tz = TimeZone(identifier: $0.identifier)
+                let refDate = sched.departureUtcUnix.map { Date(timeIntervalSince1970: TimeInterval($0)) } ?? Date()
+                return tz.map { Int32($0.secondsFromGMT(for: refDate) / 60) == sched.tzOffsetMinutes } ?? false
+            }) {
+                departureTzIdentifier = matched.identifier
+            } else if let fixed = TimeZone(secondsFromGMT: Int(sched.tzOffsetMinutes) * 60) {
+                departureTzIdentifier = fixed.identifier
+            }
+        }
+        if let depUnix = sched.departureUtcUnix {
+            let depDate = Date(timeIntervalSince1970: TimeInterval(depUnix))
+            fallbackDepartureDate = depDate
+            activationDepartureDate = depDate
+        } else {
+            fallbackDepartureDate = Date().addingTimeInterval(3600)
+            activationDepartureDate = Date()
+        }
+    }
+
+    @MainActor
+    private func syncFromRelay() async {
+        guard !isSyncing else { return }
+        let targetRecord = vm?.record ?? initialRecord
+        guard case .filed = targetRecord.filing else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+        let now = Int64(Date().timeIntervalSince1970)
+        do {
+            let updated = try await controller.syncFlightPlanFromRelay(record: targetRecord, nowUnix: now)
+            vm = try FplBridge.planFormInit(
+                record: updated,
+                authGate: controller.authSessionGate,
+                nowUnix: now
+            )
+            syncScheduleUiState(from: updated)
+            errorMessage = nil
+            lastActionNotice = "Synced with Flight Service at \(Self.formatUtcDateTime(Date(timeIntervalSince1970: TimeInterval(now))))"
+        } catch {
+            errorMessage = "Sync failed: \(error.localizedDescription)"
         }
     }
 
@@ -309,12 +736,13 @@ struct PadFlightPlanFilingSheet: View {
             return
         }
         let now = Int64(Date().timeIntervalSince1970)
+        let trimmedCloseLoc = arrivalCloseLocation.trimmingCharacters(in: .whitespacesAndNewlines)
         let action: FilingAction? = switch capAction {
         case "file": .file(providerPlanId: "", beaconCode: nil)
         case "amend": .amend(proposedPlan: rec.plan)
-        case "activate": .activate(departureUtcUnix: rec.plan.departureSchedule.departureUtcUnix ?? now)
+        case "activate": .activate(departureUtcUnix: Int64(activationDepartureDate.timeIntervalSince1970))
         case "cancel": .cancel
-        case "close": .close(arrivalLocation: arrivalCloseLocation.isEmpty ? nil : arrivalCloseLocation)
+        case "close": .close(arrivalLocation: trimmedCloseLoc.isEmpty ? nil : trimmedCloseLoc)
         default: nil
         }
         guard let action else { return }
@@ -329,9 +757,116 @@ struct PadFlightPlanFilingSheet: View {
                     authGate: controller.authSessionGate,
                     nowUnix: now
                 )
+                lastActionNotice = actionConfirmationMessage(for: capAction, updated: updated)
             } catch {
                 errorMessage = error.localizedDescription
             }
         }
+    }
+
+    private func actionConfirmationMessage(for capAction: String, updated: FlightPlanRecord) -> String {
+        switch capAction {
+        case "file":
+            if case let .filed(meta) = updated.filing, !meta.providerPlanId.isEmpty {
+                return "Filed with Flight Service (ID \(meta.providerPlanId))."
+            }
+            return "Filed with Flight Service."
+        case "amend":
+            return "Flight plan amendment accepted by Flight Service."
+        case "activate":
+            return "VFR flight plan activated."
+        case "cancel":
+            return "Flight plan cancelled."
+        case "close":
+            return "Flight plan closed — Search & Rescue stood down."
+        default:
+            return "Flight Service action completed."
+        }
+    }
+
+    private func statusPill(_ title: String, color: Color) -> some View {
+        Text(title)
+            .font(.caption.weight(.bold))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(color.opacity(0.2))
+            .foregroundStyle(color)
+            .clipShape(Capsule())
+    }
+
+    private func statusColor(_ status: FilingStatus) -> Color {
+        switch status {
+        case .proposed: return .blue
+        case .active: return .green
+        case .overdue: return .red
+        case .closed: return .teal
+        case .cancelled: return .gray
+        }
+    }
+
+    private static func formatUtcDateTime(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(secondsFromGMT: 0)
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss 'Z'"
+        return f.string(from: date)
+    }
+
+    private static func formatUtcUnix(_ unix: Int64) -> String {
+        formatUtcDateTime(Date(timeIntervalSince1970: TimeInterval(unix)))
+    }
+
+    private struct DepartureTimezoneOption: Identifiable, Hashable {
+        let identifier: String
+        let label: String
+        var id: String { identifier }
+        var timeZone: TimeZone { TimeZone(identifier: identifier) ?? .gmt }
+    }
+
+    private static let standardTimezonePresets: [DepartureTimezoneOption] = [
+        DepartureTimezoneOption(identifier: "America/New_York", label: "Eastern — New York"),
+        DepartureTimezoneOption(identifier: "America/Chicago", label: "Central — Chicago"),
+        DepartureTimezoneOption(identifier: "America/Denver", label: "Mountain — Denver"),
+        DepartureTimezoneOption(identifier: "America/Phoenix", label: "Arizona — Phoenix"),
+        DepartureTimezoneOption(identifier: "America/Los_Angeles", label: "Pacific — Los Angeles"),
+        DepartureTimezoneOption(identifier: "America/Anchorage", label: "Alaska — Anchorage"),
+        DepartureTimezoneOption(identifier: "Pacific/Honolulu", label: "Hawaii — Honolulu"),
+        DepartureTimezoneOption(identifier: "America/Puerto_Rico", label: "Atlantic — San Juan"),
+        DepartureTimezoneOption(identifier: "Pacific/Guam", label: "Chamorro — Guam"),
+        DepartureTimezoneOption(identifier: "America/Halifax", label: "Atlantic — Halifax"),
+        DepartureTimezoneOption(identifier: "Europe/London", label: "UK — London"),
+        DepartureTimezoneOption(identifier: "Europe/Berlin", label: "Central Europe — Berlin"),
+        DepartureTimezoneOption(identifier: "Asia/Tokyo", label: "Japan — Tokyo"),
+    ]
+
+    private func availableTimezoneOptions(at date: Date) -> [DepartureTimezoneOption] {
+        var options = Self.standardTimezonePresets
+        let deviceId = TimeZone.current.identifier
+        if !options.contains(where: { $0.identifier == deviceId }) {
+            options.insert(
+                DepartureTimezoneOption(identifier: deviceId, label: "Device Local — \(deviceId)"),
+                at: 0
+            )
+        }
+        if !departureTzIdentifier.isEmpty,
+           !options.contains(where: { $0.identifier == departureTzIdentifier }),
+           TimeZone(identifier: departureTzIdentifier) != nil {
+            options.append(
+                DepartureTimezoneOption(
+                    identifier: departureTzIdentifier,
+                    label: departureTzIdentifier
+                )
+            )
+        }
+        return options
+    }
+
+    private static func formatUtcOffset(_ tz: TimeZone, at date: Date) -> String {
+        let mins = tz.secondsFromGMT(for: date) / 60
+        let sign = mins >= 0 ? "+" : "-"
+        let absMins = abs(mins)
+        let h = absMins / 60
+        let m = absMins % 60
+        return m == 0 ? "UTC\(sign)\(h)" : String(format: "UTC%@%d:%02d", sign, h, m)
     }
 }

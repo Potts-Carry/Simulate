@@ -103,6 +103,25 @@ fn amend_capability(
         disabled_reason: auth_blocked.clone().or_else(|| {
             if atc_locked {
                 Some("Locked by ATC.".to_owned())
+            } else if status.is_none() {
+                Some("File the draft before amending.".to_owned())
+            } else if status.is_some_and(FilingStatus::is_terminal) {
+                Some("Closed or cancelled plans cannot be amended.".to_owned())
+            } else if is_vfr && status == Some(FilingStatus::Overdue) {
+                Some(
+                    "An OVERDUE VFR plan cannot be amended; close it with arrival location."
+                        .to_owned(),
+                )
+            } else if !is_vfr
+                && status == Some(FilingStatus::Proposed)
+                && lead < artcc.amend_cutoff_secs()
+            {
+                Some(format!(
+                    "Inside {} amend cutoff ({} min remaining, {} min required).",
+                    artcc.display_name(),
+                    lead / 60,
+                    artcc.amend_cutoff_secs() / 60
+                ))
             } else {
                 first_err
             }
@@ -146,8 +165,19 @@ fn vfr_ifr_transition_caps(
             label: "Cancel".to_owned(),
             enabled: can_cancel,
             disabled_reason: auth_blocked.clone().or_else(|| {
-                (status != Some(FilingStatus::Proposed))
-                    .then(|| "Only PROPOSED plans can be cancelled.".to_owned())
+                if atc_locked {
+                    Some("Locked by ATC.".to_owned())
+                } else if status != Some(FilingStatus::Proposed) {
+                    Some("Only PROPOSED plans can be cancelled.".to_owned())
+                } else if !is_vfr && lead <= artcc.cancel_cutoff_secs() {
+                    Some(format!(
+                        "Inside {} cancel cutoff ({} min remaining).",
+                        artcc.display_name(),
+                        lead / 60
+                    ))
+                } else {
+                    None
+                }
             }),
         },
         ActionCapability {

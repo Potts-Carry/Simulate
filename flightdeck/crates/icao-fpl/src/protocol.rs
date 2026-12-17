@@ -86,6 +86,17 @@ pub struct WireRequest {
     pub body: Option<Value>,
 }
 
+/// Coded status or warning message returned by the Flight Service relay (`C-03`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodedRelayMessage {
+    /// Optional machine-readable status or warning code from Flight Service.
+    #[serde(default)]
+    pub code: Option<String>,
+    /// Human-readable message text.
+    pub message: String,
+}
+
 /// Canonical JSON response returned by the Flight Service relay.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -114,6 +125,9 @@ pub enum WireResponse {
         /// Flight Service `versionStamp` for the next amend/activate.
         #[serde(default, alias = "versionStamp")]
         version_stamp: Option<String>,
+        /// Coded status or warning messages returned by the Flight Service relay (C-03).
+        #[serde(default, alias = "codedMessages")]
+        coded_messages: Vec<CodedRelayMessage>,
     },
     /// Response from `POST v1/fpl/amend|activate|cancel|close`.
     Transitioned {
@@ -134,6 +148,9 @@ pub enum WireResponse {
         /// Beacon code, when one was assigned or changed (E-01).
         #[serde(default, alias = "beaconCode")]
         beacon_code: Option<String>,
+        /// Coded status or warning messages returned by the Flight Service relay (C-03).
+        #[serde(default, alias = "codedMessages")]
+        coded_messages: Vec<CodedRelayMessage>,
     },
     /// Response from `GET v1/fpl/plans/{providerPlanId}`.
     Fetched {

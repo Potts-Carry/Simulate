@@ -50,6 +50,7 @@ impl FilingStatus {
 /// or a `Filed` plan carrying remote metadata.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "meta", rename_all = "snake_case")]
+#[allow(clippy::large_enum_variant)]
 pub enum FilingState {
     /// Unfiled local draft (has no remote status; VFR<->IFR switching permitted per C-18).
     #[default]
@@ -113,6 +114,9 @@ pub struct FiledPlanMeta {
     pub last_synced_snapshot: Box<IcaoFlightPlan>,
     /// Active weather/TFR/runway webhook alerts received for this plan (I-01).
     pub active_alerts: Vec<FlightPlanAlert>,
+    /// Coded status or warning messages from the latest Flight Service relay reply (C-03).
+    #[serde(default)]
+    pub last_coded_messages: Vec<String>,
 }
 
 /// Action executed against a [`FlightPlanRecord`] through the lifecycle state machine.
@@ -185,6 +189,10 @@ pub fn apply_lifecycle_action(
     }
 }
 
+fn refused<T>(msg: impl Into<String>) -> Result<T, FplError> {
+    Err(FplError::TransitionRefused(msg.into()))
+}
+
 fn handle_file(
     record: &FlightPlanRecord,
     provider_plan_id: String,
@@ -193,10 +201,9 @@ fn handle_file(
     now_unix: i64,
 ) -> Result<FlightPlanRecord, FplError> {
     if !matches!(record.filing, FilingState::Draft) {
-        return Err(FplError::TransitionRefused(
-            "Only a draft flight plan can be filed; use Amend to update an existing filed plan."
-                .to_owned(),
-        ));
+        return refused(
+            "Only a draft flight plan can be filed; use Amend to update an existing filed plan.",
+        );
     }
     policy.ensure_valid(&record.plan, now_unix)?;
     Ok(install_filed(
@@ -208,9 +215,8 @@ fn handle_file(
     ))
 }
 
-/// Records `record` as filed under `provider_plan_id`, without re-checking it: used once Flight
-/// Service has accepted the plan (its answer is authoritative; a local re-check a few seconds later
-/// could refuse a plan that is in fact filed and lose its identifier).
+/// Records `record` as filed under `provider_plan_id` without re-checking local policy,
+/// because Flight Service's acceptance is authoritative.
 #[must_use]
 pub fn install_filed(
     record: &FlightPlanRecord,
@@ -249,6 +255,7 @@ pub fn install_filed(
         version_stamp: None,
         last_synced_snapshot: Box::new(record.plan.clone()),
         active_alerts: Vec::new(),
+        last_coded_messages: Vec::new(),
     });
     next.updated_at_unix = now_unix;
     next
@@ -282,10 +289,9 @@ fn handle_amend(
     }
     if meta.filed_rules == FlightRules::Ifr {
         if meta.atc_controlled || meta.status != FilingStatus::Proposed {
-            return Err(FplError::TransitionRefused(
-                "This IFR flight plan has already been taken over by ATC and can no longer be amended."
-                    .to_owned(),
-            ));
+            return refused(
+                "This IFR flight plan has already been taken over by ATC and can no longer be amended.",
+            );
         }
         let dep_utc = record
             .plan
@@ -326,26 +332,21 @@ fn handle_activate(
     now_unix: i64,
 ) -> Result<FlightPlanRecord, FplError> {
     let FilingState::Filed(meta) = &record.filing else {
-        return Err(FplError::TransitionRefused(
-            "File the flight plan before activating it.".to_owned(),
-        ));
+        return refused("File the flight plan before activating it.");
     };
     if meta.filed_rules == FlightRules::Ifr {
-        return Err(FplError::TransitionRefused(
-            "Only Air Traffic Control can activate an IFR flight plan (C-09B).".to_owned(),
-        ));
+        return refused("Only Air Traffic Control can activate an IFR flight plan (C-09B).");
     }
     if meta.status != FilingStatus::Proposed {
-        return Err(FplError::TransitionRefused(format!(
+        return refused(format!(
             "Only a PROPOSED VFR flight plan can be activated; current status is {}.",
             status_label(meta.status)
-        )));
+        ));
     }
     if departure_utc_unix < now_unix.saturating_sub(30 * 60) {
-        return Err(FplError::TransitionRefused(
-            "VFR activation departure time cannot be more than 30 minutes in the past (C-05A)."
-                .to_owned(),
-        ));
+        return refused(
+            "VFR activation departure time cannot be more than 30 minutes in the past (C-05A).",
+        );
     }
     let mut next = record.clone();
     let mut next_meta = meta.clone();
@@ -466,14 +467,10 @@ fn handle_atc_takeover(
     now_unix: i64,
 ) -> Result<FlightPlanRecord, FplError> {
     let FilingState::Filed(meta) = &record.filing else {
-        return Err(FplError::TransitionRefused(
-            "Cannot mark a draft plan as ATC-controlled.".to_owned(),
-        ));
+        return refused("Cannot mark a draft plan as ATC-controlled.");
     };
     if meta.filed_rules != FlightRules::Ifr {
-        return Err(FplError::TransitionRefused(
-            "Only IFR flight plans transition to ATC control.".to_owned(),
-        ));
+        return refused("Only IFR flight plans transition to ATC control.");
     }
     let mut next = record.clone();
     let mut next_meta = meta.clone();

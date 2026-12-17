@@ -328,7 +328,13 @@ fn apply_route_and_schedule(
 fn apply_field18_and_supp(plan: &mut IcaoFlightPlan, action: FlightPlanFormAction) {
     match action {
         FlightPlanFormAction::SetField18Subfield { tag, value } => {
-            set_f18_tag(&mut plan.field18, &tag, &value)
+            set_f18_tag(&mut plan.field18, &tag, &value);
+            if tag.trim().trim_end_matches('/').eq_ignore_ascii_case("REG")
+                && let crate::icao::Item7AircraftId::Callsign { registration, .. } =
+                    &mut plan.aircraft_id
+            {
+                *registration = plan.field18.reg.clone();
+            }
         }
         FlightPlanFormAction::AppendField18Rmk { value } => plan.field18.append_rmk(&value),
         FlightPlanFormAction::SetFuelEndurance { hhmm } => {

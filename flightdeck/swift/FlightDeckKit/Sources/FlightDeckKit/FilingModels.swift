@@ -870,6 +870,55 @@ public struct IcaoFlightPlan: Codable, Sendable, Equatable {
     public var field18: Field18
     public var supplementary: SupplementaryInfo
     public var pilotData: PilotContact
+    public var artccCutoffOverride: ArtccCutoffGroup?
+
+    public init(
+        aircraftId: Item7AircraftId,
+        flightRules: FlightRules,
+        flightType: FlightType? = nil,
+        aircraftCount: UInt8 = 1,
+        aircraftType: AircraftTypeDesignator,
+        wakeTurbulence: WakeTurbulenceCategory,
+        equipment10a: ComNavEquipment,
+        surveillance10b: SurveillanceEquipment,
+        departure: AerodromeLocation? = nil,
+        departureSchedule: DepartureSchedule = DepartureSchedule(),
+        cruisingSpeed: CruisingSpeed,
+        cruisingLevel: CruisingLevel,
+        routeRaw: String,
+        destination: AerodromeLocation? = nil,
+        totalEet: DurationHm? = nil,
+        etaUtcUnix: Int64? = nil,
+        alternate1: AerodromeLocation? = nil,
+        alternate2: AerodromeLocation? = nil,
+        field18: Field18 = Field18(),
+        supplementary: SupplementaryInfo = SupplementaryInfo(),
+        pilotData: PilotContact = PilotContact(),
+        artccCutoffOverride: ArtccCutoffGroup? = nil
+    ) {
+        self.aircraftId = aircraftId
+        self.flightRules = flightRules
+        self.flightType = flightType
+        self.aircraftCount = aircraftCount
+        self.aircraftType = aircraftType
+        self.wakeTurbulence = wakeTurbulence
+        self.equipment10a = equipment10a
+        self.surveillance10b = surveillance10b
+        self.departure = departure
+        self.departureSchedule = departureSchedule
+        self.cruisingSpeed = cruisingSpeed
+        self.cruisingLevel = cruisingLevel
+        self.routeRaw = routeRaw
+        self.destination = destination
+        self.totalEet = totalEet
+        self.etaUtcUnix = etaUtcUnix
+        self.alternate1 = alternate1
+        self.alternate2 = alternate2
+        self.field18 = field18
+        self.supplementary = supplementary
+        self.pilotData = pilotData
+        self.artccCutoffOverride = artccCutoffOverride
+    }
 
     enum CodingKeys: String, CodingKey {
         case aircraftId = "aircraft_id"
@@ -893,6 +942,7 @@ public struct IcaoFlightPlan: Codable, Sendable, Equatable {
         case field18
         case supplementary
         case pilotData = "pilot_data"
+        case artccCutoffOverride = "artcc_cutoff_override"
     }
 }
 
@@ -925,6 +975,33 @@ public enum FlightPlanAlertKind: String, Codable, Sendable, Equatable, CaseItera
     case urgentAirep = "UrgentAirep"
     case urgentPirepAirep = "UrgentPirepAirep"
     case uas = "Uas"
+
+    public var displayName: String {
+        switch self {
+        case .tfr: return "TFR"
+        case .airportRunwayRestriction: return "Airport / Runway"
+        case .convectiveSigmet: return "Convective SIGMET"
+        case .sigmet: return "SIGMET"
+        case .weatherWatch: return "Weather Watch"
+        case .centerWeatherAdvisory: return "Center Weather Advisory"
+        case .airmet: return "AIRMET"
+        case .aviationWeatherWatch: return "Aviation Weather Watch"
+        case .urgentPirep: return "Urgent PIREP"
+        case .urgentAirep: return "Urgent AIREP"
+        case .urgentPirepAirep: return "Urgent PIREP/AIREP"
+        case .uas: return "UAS"
+        }
+    }
+
+    public var isHighPriority: Bool {
+        switch self {
+        case .tfr, .airportRunwayRestriction, .convectiveSigmet, .sigmet,
+             .urgentPirep, .urgentAirep, .urgentPirepAirep:
+            return true
+        case .weatherWatch, .centerWeatherAdvisory, .airmet, .aviationWeatherWatch, .uas:
+            return false
+        }
+    }
 }
 
 public struct FlightPlanAlert: Codable, Sendable, Equatable, Identifiable {
@@ -964,6 +1041,63 @@ public struct FiledPlanMeta: Codable, Sendable, Equatable {
     public var versionStamp: String?
     public var lastSyncedSnapshot: IcaoFlightPlan
     public var activeAlerts: [FlightPlanAlert]
+    public var lastCodedMessages: [String]
+
+    public init(
+        providerPlanId: String,
+        status: FilingStatus,
+        filedRules: FlightRules,
+        artccGroup: ArtccCutoffGroup,
+        atcControlled: Bool,
+        beaconCode: String? = nil,
+        actualDepartureUtc: Int64? = nil,
+        closeArrivalLocation: String? = nil,
+        sarActive: Bool,
+        filedAtUnix: Int64,
+        sentToAtcAtUnix: Int64? = nil,
+        serverVersion: UInt64,
+        versionStamp: String? = nil,
+        lastSyncedSnapshot: IcaoFlightPlan,
+        activeAlerts: [FlightPlanAlert] = [],
+        lastCodedMessages: [String] = []
+    ) {
+        self.providerPlanId = providerPlanId
+        self.status = status
+        self.filedRules = filedRules
+        self.artccGroup = artccGroup
+        self.atcControlled = atcControlled
+        self.beaconCode = beaconCode
+        self.actualDepartureUtc = actualDepartureUtc
+        self.closeArrivalLocation = closeArrivalLocation
+        self.sarActive = sarActive
+        self.filedAtUnix = filedAtUnix
+        self.sentToAtcAtUnix = sentToAtcAtUnix
+        self.serverVersion = serverVersion
+        self.versionStamp = versionStamp
+        self.lastSyncedSnapshot = lastSyncedSnapshot
+        self.activeAlerts = activeAlerts
+        self.lastCodedMessages = lastCodedMessages
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.providerPlanId = try c.decode(String.self, forKey: .providerPlanId)
+        self.status = try c.decode(FilingStatus.self, forKey: .status)
+        self.filedRules = try c.decode(FlightRules.self, forKey: .filedRules)
+        self.artccGroup = try c.decode(ArtccCutoffGroup.self, forKey: .artccGroup)
+        self.atcControlled = try c.decode(Bool.self, forKey: .atcControlled)
+        self.beaconCode = try c.decodeIfPresent(String.self, forKey: .beaconCode)
+        self.actualDepartureUtc = try c.decodeIfPresent(Int64.self, forKey: .actualDepartureUtc)
+        self.closeArrivalLocation = try c.decodeIfPresent(String.self, forKey: .closeArrivalLocation)
+        self.sarActive = try c.decode(Bool.self, forKey: .sarActive)
+        self.filedAtUnix = try c.decode(Int64.self, forKey: .filedAtUnix)
+        self.sentToAtcAtUnix = try c.decodeIfPresent(Int64.self, forKey: .sentToAtcAtUnix)
+        self.serverVersion = try c.decode(UInt64.self, forKey: .serverVersion)
+        self.versionStamp = try c.decodeIfPresent(String.self, forKey: .versionStamp)
+        self.lastSyncedSnapshot = try c.decode(IcaoFlightPlan.self, forKey: .lastSyncedSnapshot)
+        self.activeAlerts = try c.decodeIfPresent([FlightPlanAlert].self, forKey: .activeAlerts) ?? []
+        self.lastCodedMessages = try c.decodeIfPresent([String].self, forKey: .lastCodedMessages) ?? []
+    }
 
     enum CodingKeys: String, CodingKey {
         case providerPlanId = "provider_plan_id"
@@ -981,6 +1115,7 @@ public struct FiledPlanMeta: Codable, Sendable, Equatable {
         case versionStamp = "version_stamp"
         case lastSyncedSnapshot = "last_synced_snapshot"
         case activeAlerts = "active_alerts"
+        case lastCodedMessages = "last_coded_messages"
     }
 }
 
@@ -1366,6 +1501,10 @@ public struct FlightPlanFormState: Codable, Sendable, Equatable {
     public var supplementalRmkHint: String
     public var capabilities: [ActionCapability]
     public var issues: [ValidationIssue]
+
+    public func capability(for action: String) -> ActionCapability? {
+        capabilities.first { $0.action == action }
+    }
 }
 
 public enum FlightPlanFormAction: Encodable, Sendable {
@@ -1386,17 +1525,24 @@ public enum FlightPlanFormAction: Encodable, Sendable {
     case setCruisingLevel(String)
     case setRoute(String)
     case setTotalEet(String)
+    case setEta(Int64?)
+    case setArtccGroup(ArtccCutoffGroup?)
     case setField18Subfield(tag: String, value: String)
     case appendField18Rmk(String)
     case setFuelEndurance(String)
     case setPersonsOnBoard(String)
     case setAircraftColor(String)
     case setSupplementalRemarks(String)
+    case setPilotInCommand(String)
+    case setEmergencyRadios(vhf: Bool, uhf: Bool, elba: Bool)
+    case setSurvivalEquipment(polar: Bool, desert: Bool, maritime: Bool, jungle: Bool)
+    case setLifeJackets(light: Bool, fluorescent: Bool, uhf: Bool, vhf: Bool)
     case setDinghies(Dinghies?)
     case setPilotContact(fullName: String, phone: String, homeBase: String, homeBasePhone: String?)
 
     private enum CodingKeys: String, CodingKey {
-        case action, rules, count, code, wake, value, hhmm, minutes, tag, dinghies, phone
+        case action, rules, count, code, wake, value, hhmm, minutes, tag, dinghies, phone, group
+        case vhf, uhf, elba, polar, desert, maritime, jungle, light, fluorescent
         case authGate = "auth_gate"
         case aircraftId = "aircraft_id"
         case flightType = "flight_type"
@@ -1404,6 +1550,7 @@ public enum FlightPlanFormAction: Encodable, Sendable {
         case dateMmddyyyy = "date_mmddyyyy"
         case tzOffsetMinutes = "tz_offset_minutes"
         case tzLabel = "tz_label"
+        case etaUtcUnix = "eta_utc_unix"
         case fullName = "full_name"
         case homeBase = "home_base"
         case homeBasePhone = "home_base_phone"
@@ -1451,6 +1598,10 @@ public enum FlightPlanFormAction: Encodable, Sendable {
             try c.encode("setRoute", forKey: .action); try c.encode(v, forKey: .value)
         case let .setTotalEet(hhmm):
             try c.encode("setTotalEet", forKey: .action); try c.encode(hhmm, forKey: .hhmm)
+        case let .setEta(etaUtcUnix):
+            try c.encode("setEta", forKey: .action); try c.encode(etaUtcUnix, forKey: .etaUtcUnix)
+        case let .setArtccGroup(group):
+            try c.encode("setArtccGroup", forKey: .action); try c.encode(group, forKey: .group)
         case let .setField18Subfield(tag, v):
             try c.encode("setField18Subfield", forKey: .action)
             try c.encode(tag, forKey: .tag); try c.encode(v, forKey: .value)
@@ -1464,6 +1615,19 @@ public enum FlightPlanFormAction: Encodable, Sendable {
             try c.encode("setAircraftColor", forKey: .action); try c.encode(v, forKey: .value)
         case let .setSupplementalRemarks(v):
             try c.encode("setSupplementalRemarks", forKey: .action); try c.encode(v, forKey: .value)
+        case let .setPilotInCommand(v):
+            try c.encode("setPilotInCommand", forKey: .action); try c.encode(v, forKey: .value)
+        case let .setEmergencyRadios(vhf, uhf, elba):
+            try c.encode("setEmergencyRadios", forKey: .action)
+            try c.encode(vhf, forKey: .vhf); try c.encode(uhf, forKey: .uhf); try c.encode(elba, forKey: .elba)
+        case let .setSurvivalEquipment(polar, desert, maritime, jungle):
+            try c.encode("setSurvivalEquipment", forKey: .action)
+            try c.encode(polar, forKey: .polar); try c.encode(desert, forKey: .desert)
+            try c.encode(maritime, forKey: .maritime); try c.encode(jungle, forKey: .jungle)
+        case let .setLifeJackets(light, fluorescent, uhf, vhf):
+            try c.encode("setLifeJackets", forKey: .action)
+            try c.encode(light, forKey: .light); try c.encode(fluorescent, forKey: .fluorescent)
+            try c.encode(uhf, forKey: .uhf); try c.encode(vhf, forKey: .vhf)
         case let .setDinghies(d):
             try c.encode("setDinghies", forKey: .action); try c.encode(d, forKey: .dinghies)
         case let .setPilotContact(fullName, phone, homeBase, homeBasePhone):
