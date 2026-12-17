@@ -199,7 +199,10 @@ struct ParsedVolumeTags {
     local_type: String,
     lower_ft: i32,
     upper_ft: i32,
+    sector_upper_ft: Option<i32>,
     display_upper_ft: Option<i32>,
+    lower_exclusive: bool,
+    upper_exclusive: bool,
     lower_datum: AltitudeDatum,
     upper_datum: AltitudeDatum,
     display_upper_datum: AltitudeDatum,
@@ -220,7 +223,10 @@ impl Default for ParsedVolumeTags {
             local_type: String::from("CLASS_E5"),
             lower_ft: 0,
             upper_ft: 5_000,
+            sector_upper_ft: None,
             display_upper_ft: None,
+            lower_exclusive: false,
+            upper_exclusive: false,
             lower_datum: AltitudeDatum::Msl,
             upper_datum: AltitudeDatum::Msl,
             display_upper_datum: AltitudeDatum::Msl,
@@ -247,6 +253,9 @@ fn parse_volume_tag_kv(st: &mut ParsedVolumeTags, key: &str, val: &MvtVal) {
         ("is_enroute_blanket", MvtVal::Bool(b)) => st.is_enroute_blanket = *b,
         ("lower_ft", MvtVal::Num(n)) => st.lower_ft = n.round() as i32,
         ("upper_ft", MvtVal::Num(n)) => st.upper_ft = n.round() as i32,
+        ("sector_upper_ft", MvtVal::Num(n)) => st.sector_upper_ft = Some(n.round() as i32),
+        ("lower_exclusive", MvtVal::Bool(b)) => st.lower_exclusive = *b,
+        ("upper_exclusive", MvtVal::Bool(b)) => st.upper_exclusive = *b,
         ("display_upper_m", MvtVal::Num(m)) if *m > 0.0 => {
             st.display_upper_ft = Some((m / 0.3048).round() as i32);
         }
@@ -277,7 +286,11 @@ fn build_volume_from_tags(
             parse_volume_tag_kv(&mut st, key, val);
         }
     }
-    let eff_upper_ft = st.display_upper_ft.unwrap_or(st.upper_ft).max(st.lower_ft);
+    let eff_upper_ft = st
+        .display_upper_ft
+        .or(st.sector_upper_ft)
+        .unwrap_or(st.upper_ft)
+        .max(st.lower_ft);
     let raw_airspace_key = st.airspace_key.clone();
     let volume = AirspaceVolume {
         airspace_key: format!(
@@ -291,10 +304,12 @@ fn build_volume_from_tags(
         lower: VerticalLimit {
             datum: st.lower_datum,
             value_ft: st.lower_ft,
+            exclusive: st.lower_exclusive,
         },
         upper: VerticalLimit {
             datum: st.upper_datum,
             value_ft: eff_upper_ft,
+            exclusive: st.upper_exclusive,
         },
         hours_of_use: st.hours,
         controlling_agency: st.agency,
@@ -442,3 +457,6 @@ fn unzigzag32(v: u64) -> i32 {
     let v32 = v as u32;
     ((v32 >> 1) as i32) ^ -((v32 & 1) as i32)
 }
+
+#[cfg(test)]
+mod tests;
