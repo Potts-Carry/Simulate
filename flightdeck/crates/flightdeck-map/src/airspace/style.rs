@@ -53,18 +53,19 @@ impl AirspaceStyle {
         let mut layers = Vec::new();
         for tier in tiers() {
             let selected = json!(["all", filter, tier.filter]);
-            let opacity = tier.fade(volume_opacity(self.chart.ifr_deemphasis, self.paper));
+            let opacity = volume_opacity(self.chart.ifr_deemphasis, self.paper);
             let shell = Shell {
                 id: &format!("airspace-volumes-vfr-{}", tier.name),
                 source,
                 tiled: true,
                 filter: selected.clone(),
                 color: volume_color(),
-                opacity,
+                interior_opacity: tier.fade(interior(&opacity)),
+                opacity: tier.fade(opacity),
             };
             layers.push(self.rim(source, &tier, &selected, "surface_floor"));
             layers.push(self.rim(source, &tier, &selected, "floor"));
-            for mut layer in shell.layers(tier.name == "tier1", true) {
+            for mut layer in shell.layers(tier.name == "tier1") {
                 if let Some(obj) = layer.as_object_mut() {
                     obj.insert("minzoom".into(), json!(tier.zoom));
                 }
@@ -242,6 +243,11 @@ impl AirspaceStyle {
                 "line-opacity":["interpolate",["linear"],["zoom"],8.0,0.0,8.9,opacity]}
         })
     }
+}
+
+fn interior(opacity: &Value) -> Value {
+    // Stacked Class B slabs must leave the chart legible through the entire shelf.
+    json!(["*", opacity, ["match", class(), "B", 0.28, "E", 0.3, 0.65]])
 }
 
 fn volume_opacity(ifr: bool, paper: bool) -> Value {

@@ -77,8 +77,9 @@ pub fn briefing_volume_layers(source: &str) -> Vec<Value> {
             ]
         ]),
         opacity: json!(["case", selected, 0.45, 0.32]),
+        interior_opacity: json!(["case", selected, 0.24, 0.18]),
     };
-    let mut layers = shell.layers(false, true);
+    let mut layers = shell.layers(false);
     for layer in &mut layers {
         if let Some(obj) = layer.as_object_mut() {
             obj.insert("layout".into(), json!({"visibility":"none"}));
@@ -130,19 +131,21 @@ fn overlay_shell(source: &str, prefix: &str, color: &Value, selected: bool) -> V
             ]
         ]
     ]);
+    let opacity = if selected {
+        json!(0.36)
+    } else {
+        super::volume_opacity(false, false)
+    };
     let shell = Shell {
         id: &format!("{prefix}-volume"),
         source,
         tiled: false,
         color: color.clone(),
         filter: filter.clone(),
-        opacity: if selected {
-            json!(0.36)
-        } else {
-            super::volume_opacity(false, false)
-        },
+        interior_opacity: super::interior(&opacity),
+        opacity,
     };
-    let mut layers = shell.layers(true, true);
+    let mut layers = shell.layers(true);
     for floor in [true, false] {
         let (role, predicate, elevation, datum, width, opacity) = if floor {
             (

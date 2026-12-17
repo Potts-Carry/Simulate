@@ -134,11 +134,17 @@ pub(super) struct Shell<'a> {
     pub(super) filter: Value,
     pub(super) color: Value,
     pub(super) opacity: Value,
+    pub(super) interior_opacity: Value,
 }
 
 impl Shell<'_> {
     fn layer(&self, suffix: &str, predicate: Value, part: Value, profile: Option<&str>) -> Value {
-        let fade = profile == Some("fade-top");
+        let fade = matches!(profile, Some("fade-top" | "open-density"));
+        let opacity = if profile == Some("density") {
+            &self.interior_opacity
+        } else {
+            &self.opacity
+        };
         let height = if fade { json!(OPEN_WALL_END_M) } else { top() };
         let datum = if fade { json!("msl") } else { top_datum() };
         let mut paint = json!({
@@ -146,7 +152,7 @@ impl Shell<'_> {
             "fill-extrusion-part":part, "fill-extrusion-base":base(), "fill-extrusion-height":height,
             "fill-extrusion-base-datum":base_datum(),"fill-extrusion-height-datum":datum,
             "fill-extrusion-base-min-agl":min_agl(false),"fill-extrusion-height-min-agl":min_agl(true),
-            "fill-extrusion-color":self.color,"fill-extrusion-opacity":self.opacity,
+            "fill-extrusion-color":self.color,"fill-extrusion-opacity":opacity,
         });
         if let Some(mode) = profile
             && let Some(obj) = paint.as_object_mut()
@@ -165,7 +171,7 @@ impl Shell<'_> {
         layer
     }
 
-    pub(super) fn layers(&self, include_b: bool, include_open: bool) -> Vec<Value> {
+    pub(super) fn layers(&self, include_b: bool) -> Vec<Value> {
         let finite = closed_top();
         let b = json!(["==", class(), "B"]);
         let floor = json!([
@@ -187,21 +193,37 @@ impl Shell<'_> {
                 Some("underside-grid"),
             ));
         }
-        if include_open {
-            let open_walls = json!([
-                "all",
-                open_top(),
-                ["match", part(), ["walls", "full"], true, false]
-            ]);
-            layers.push(self.layer("-open", open_walls, json!("walls"), Some("fade-top")));
-            let floor = json!([
-                "all",
-                open_top(),
-                floating(),
-                ["match", part(), ["floor", "full"], true, false]
-            ]);
-            layers.push(self.layer("-open-floor", floor, json!("floor"), None));
-        }
+        // Each wall slab owns the interior. Exposed terrace faces can span
+        // multiple slabs and must never contribute a second density integral.
+        let slab = json!(["match", part(), ["walls", "full"], true, false]);
+        let open_walls = json!(["all", open_top(), slab]);
+        layers.push(self.layer(
+            "-open",
+            open_walls.clone(),
+            json!("walls"),
+            Some("fade-top"),
+        ));
+        let floor = json!([
+            "all",
+            open_top(),
+            floating(),
+            ["match", part(), ["floor", "full"], true, false]
+        ]);
+        layers.push(self.layer("-open-floor", floor, json!("floor"), None));
+        // Density profiles instance the upward triangulation at interior heights.
+        // There is no physical roof or ceiling rim on an unlimited volume.
+        layers.push(self.layer(
+            "-interior",
+            json!(["all", finite, slab]),
+            json!("roof"),
+            Some("density"),
+        ));
+        layers.push(self.layer(
+            "-open-interior",
+            open_walls,
+            json!("roof"),
+            Some("open-density"),
+        ));
         layers
     }
 }
