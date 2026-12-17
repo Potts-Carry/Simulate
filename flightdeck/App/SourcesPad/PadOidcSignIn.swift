@@ -8,25 +8,34 @@ import UIKit
 /// "Account" section on the briefing credential page: sign in / out with the identity service.
 struct PadOidcAccountSection: View {
     let settings: OidcSettings
+    var relyingPartyId: String? = nil
     let oidc: OidcSession
     var showsDeviceCredentialNote = true
+    var onOpenCreateAccount: (() -> Void)? = nil
+    var onSignedOut: (() -> Void)? = nil
     var onSignInSuccess: (() -> Void)? = nil
     @State private var signedIn: Bool
     @State private var identityLabel: String?
     @State private var emailUnverified: Bool
     @State private var working = false
     @State private var message: String?
-    @State private var signIn = AuthgateWebSignIn()
+    @State private var authCoordinator = PadPasskeyAuthCoordinator()
 
     init(
         settings: OidcSettings,
+        relyingPartyId: String? = nil,
         oidc: OidcSession,
         showsDeviceCredentialNote: Bool = true,
+        onOpenCreateAccount: (() -> Void)? = nil,
+        onSignedOut: (() -> Void)? = nil,
         onSignInSuccess: (() -> Void)? = nil
     ) {
         self.settings = settings
+        self.relyingPartyId = relyingPartyId
         self.oidc = oidc
         self.showsDeviceCredentialNote = showsDeviceCredentialNote
+        self.onOpenCreateAccount = onOpenCreateAccount
+        self.onSignedOut = onSignedOut
         self.onSignInSuccess = onSignInSuccess
         _signedIn = State(initialValue: oidc.isSignedIn)
         let cached = OidcAccountIdentityStore().load(for: settings)
@@ -58,52 +67,46 @@ struct PadOidcAccountSection: View {
             if signedIn {
                 Button("Sign out", role: .destructive) {
                     Task {
+                        working = true
+                        message = nil
                         await OidcAccountIdentityStore.signOutAndClearIdentity(session: oidc, settings: settings)
                         signedIn = false
                         identityLabel = nil
                         emailUnverified = false
+                        working = false
                         NotificationCenter.default.post(name: .oidcSessionDidChange, object: nil)
+                        onSignedOut?()
                     }
                 }
+                .disabled(working)
             } else {
                 Button {
-                    Task {
-                        working = true
-                        defer { working = false }
-                        do {
-                            try await signIn.signIn(
-                                settings: settings,
-                                into: oidc,
-                                prefersEphemeralWebBrowserSession: true,
-                                prompt: "login",
-                                extraQueryItems: Self.extraAuthorizeItems(for: settings),
-                                preferNativePasskey: true
-                            )
-                            let claims = try? await OidcAccountIdentityStore.refreshAndCacheIdentity(
-                                session: oidc,
-                                settings: settings
-                            )
-                            signedIn = oidc.isSignedIn
-                            identityLabel = claims?.displayLabel
-                            emailUnverified = (claims != nil && claims?.email == nil)
-                            message = nil
-                            NotificationCenter.default.post(name: .oidcSessionDidChange, object: nil)
-                            if signedIn {
-                                onSignInSuccess?()
-                            }
-                        } catch let e as ASAuthorizationError where e.code == .canceled {
-                            message = nil
-                        } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
-                            message = nil
-                        } catch {
-                            message = error.localizedDescription
-                        }
-                    }
+                    triggerPasskeySignIn()
                 } label: {
-                    Label("Sign in with passkey", systemImage: "person.badge.key")
+                    Label("Sign in with a passkey", systemImage: "person.badge.key")
                 }
+                .disabled(working)
+
+                Button {
+                    onOpenCreateAccount?()
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("Create a new account", systemImage: "person.crop.circle.badge.plus")
+                        Text("First time here")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .disabled(working)
+
+                Button {
+                    triggerBrowserSignIn()
+                } label: {
+                    Label("Sign in on the web", systemImage: "safari")
+                }
+                .disabled(working)
             }
-            if let message {
+            if let message, !message.isEmpty {
                 Text(message).font(.footnote).foregroundStyle(.red)
             }
         } header: {
@@ -111,14 +114,11 @@ struct PadOidcAccountSection: View {
         } footer: {
             Text(showsDeviceCredentialNote
                 ? "Briefings and flight plan filing use your OIDC account once you sign in. The device credential below only covers legacy briefings."
-                : "Briefings and flight plan filing use your account. Sign in with the passkey saved in your iCloud Keychain.")
+                : "Briefings and flight plan filing use your account.")
         }
         // The session can end on its own (refresh token expired or revoked): re-read it.
         .onAppear {
-            signedIn = oidc.isSignedIn
-            let cached = OidcAccountIdentityStore().load(for: settings)
-            identityLabel = cached?.displayLabel
-            emailUnverified = (cached != nil && cached?.email == nil)
+            syncDisplayedState()
         }
         .onReceive(NotificationCenter.default.publisher(for: .briefingSignInRequired)) { _ in
             syncDisplayedState()
@@ -128,17 +128,57 @@ struct PadOidcAccountSection: View {
         }
     }
 
+    private func triggerPasskeySignIn() {
+        Task {
+            working = true
+            message = nil
+            defer { working = false }
+            do {
+                try await authCoordinator.signIn(
+                    settings: settings,
+                    relyingPartyId: relyingPartyId,
+                    into: oidc,
+                    mode: .interactive
+                )
+                syncDisplayedState()
+                if signedIn {
+                    onSignInSuccess?()
+                }
+            } catch let e as ASAuthorizationError where e.code == .canceled {
+                message = nil
+            } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
+                message = nil
+            } catch let challengeErr as AuthorizationChallengeError {
+                message = challengeErr.localizedDescription
+            } catch {
+                message = error.localizedDescription
+            }
+        }
+    }
+
+    private func triggerBrowserSignIn() {
+        Task {
+            working = true
+            message = nil
+            defer { working = false }
+            do {
+                try await authCoordinator.signInInBrowser(settings: settings, into: oidc)
+                syncDisplayedState()
+                if signedIn {
+                    onSignInSuccess?()
+                }
+            } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
+                message = nil
+            } catch {
+                message = error.localizedDescription
+            }
+        }
+    }
+
     private func syncDisplayedState() {
         signedIn = oidc.isSignedIn
         let cached = OidcAccountIdentityStore().load(for: settings)
         identityLabel = cached?.displayLabel
         emailUnverified = (cached != nil && cached?.email == nil)
-    }
-
-    private static func extraAuthorizeItems(for settings: OidcSettings) -> [URLQueryItem] {
-        if settings.issuer.host?.lowercased().hasSuffix("sokoly.systems") == true {
-            return [URLQueryItem(name: "passkey", value: "auto")]
-        }
-        return []
     }
 }

@@ -253,6 +253,14 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
         )
     }
 
+    /// Per-environment WebAuthn relying party ID (`FlightDeckOidcRpId`), defaulting to the issuer host.
+    public func oidcRelyingPartyId() -> String? {
+        if let rpId = Self.nonEmptyPlistString("FlightDeckOidcRpId", in: bundle) {
+            return rpId
+        }
+        return oidcSettings()?.issuer.host
+    }
+
     /// Whether per-device aerocred credentials may be used (`FLIGHTDECK_DEVICE_CREDENTIALS`).
     /// Off only when passkey sign-in is configured: then the passkey is the only way in.
     public var deviceCredentialsEnabled: Bool {

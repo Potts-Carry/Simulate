@@ -1,3 +1,4 @@
+import AuthgateKit
 import FlightDeckAuth
 import FlightDeckKit
 import SwiftUI
@@ -14,13 +15,31 @@ struct PadBriefingCredentialSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var label: String = UIDevice.current.name
     @State private var status: CredentialInfo? = DeviceCredentialManager().status()
-    @State private var shareItem: ShareFile?
     @State private var message: String?
     @State private var isError = false
     @State private var pasted = ""
-    @State private var isPilotSheetPresented = false
-    @State private var isVehicleSheetPresented = false
+    @State private var activeSheet: ActiveSheet?
     private let store = BriefingSettingsStore()
+
+    private enum ActiveSheet: Identifiable {
+        case share(ShareFile)
+        case pilot
+        case vehicle
+        case passkeyOnboarding(OidcSettings, String?, OidcSession, startInCreateAccount: Bool)
+
+        var id: String {
+            switch self {
+            case let .share(item):
+                return "share:\(item.url.absoluteString)"
+            case .pilot:
+                return "pilot"
+            case .vehicle:
+                return "vehicle"
+            case let .passkeyOnboarding(_, _, _, startInCreate):
+                return "passkeyOnboarding:\(startInCreate)"
+            }
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -28,8 +47,25 @@ struct PadBriefingCredentialSheet: View {
                 if let oidcSettings = store.oidcSettings(), let oidc = store.oidcSession {
                     PadOidcAccountSection(
                         settings: oidcSettings,
+                        relyingPartyId: store.oidcRelyingPartyId(),
                         oidc: oidc,
                         showsDeviceCredentialNote: store.deviceCredentialsEnabled,
+                        onOpenCreateAccount: {
+                            activeSheet = .passkeyOnboarding(
+                                oidcSettings,
+                                store.oidcRelyingPartyId(),
+                                oidc,
+                                startInCreateAccount: true
+                            )
+                        },
+                        onSignedOut: {
+                            activeSheet = .passkeyOnboarding(
+                                oidcSettings,
+                                store.oidcRelyingPartyId(),
+                                oidc,
+                                startInCreateAccount: false
+                            )
+                        },
                         onSignInSuccess: { dismiss() }
                     )
                 } else {
@@ -55,27 +91,41 @@ struct PadBriefingCredentialSheet: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .sheet(item: $shareItem) { item in
-                ShareSheet(url: item.url)
-            }
             .onReceive(NotificationCenter.default.publisher(for: .briefingCredentialInstalled)) { _ in
                 refresh()
             }
             .onReceive(NotificationCenter.default.publisher(for: .oidcSessionDidChange)) { _ in
                 controller?.reloadUserFilingStore()
             }
-            .sheet(isPresented: $isPilotSheetPresented) {
-                if let controller {
-                    PadPilotProfileSheet(controller: controller)
-                        .presentationDetents([.large])
-                        .presentationDragIndicator(.visible)
-                }
-            }
-            .sheet(isPresented: $isVehicleSheetPresented) {
-                if let controller {
-                    PadVehicleEditorSheet(controller: controller)
-                        .presentationDetents([.large])
-                        .presentationDragIndicator(.visible)
+            .sheet(item: $activeSheet) { sheet in
+                switch sheet {
+                case let .share(item):
+                    ShareSheet(url: item.url)
+                case .pilot:
+                    if let controller {
+                        PadPilotProfileSheet(controller: controller)
+                            .presentationDetents([.large])
+                            .presentationDragIndicator(.visible)
+                    }
+                case .vehicle:
+                    if let controller {
+                        PadVehicleEditorSheet(controller: controller)
+                            .presentationDetents([.large])
+                            .presentationDragIndicator(.visible)
+                    }
+                case let .passkeyOnboarding(oidcSettings, rpId, oidc, startInCreateAccount):
+                    PadPasskeyOnboardingSheet(
+                        settings: oidcSettings,
+                        relyingPartyId: rpId,
+                        oidc: oidc,
+                        startInCreateAccount: startInCreateAccount,
+                        onSignedIn: {
+                            controller?.reloadUserFilingStore()
+                            dismiss()
+                        }
+                    )
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
                 }
             }
         }
@@ -88,7 +138,7 @@ struct PadBriefingCredentialSheet: View {
             && !pic.phone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         Section("Pilot in Command (Item 19)") {
             Button {
-                isPilotSheetPresented = true
+                activeSheet = .pilot
             } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -117,7 +167,7 @@ struct PadBriefingCredentialSheet: View {
         let activeAircraft = controller.selectedUserVehicle
         Section("My Aircraft") {
             Button {
-                isVehicleSheetPresented = true
+                activeSheet = .vehicle
             } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -235,7 +285,7 @@ struct PadBriefingCredentialSheet: View {
             let request = try DeviceCredentialManager().makeRequest(label: label)
             let url = FileManager.default.temporaryDirectory.appendingPathComponent(request.fileName)
             try request.fileData().write(to: url, options: .atomic)
-            shareItem = ShareFile(url: url)
+            activeSheet = .share(ShareFile(url: url))
             show("Request file created. Send it to the operator.", error: false)
         } catch {
             show("Could not create the request: \(error.localizedDescription)", error: true)

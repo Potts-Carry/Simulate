@@ -1,3 +1,5 @@
+import AuthgateKit
+import FlightDeckAuth
 import IndicateAppleDisplay
 import SwiftUI
 import FlightDeckKit
@@ -50,6 +52,9 @@ struct PadCockpitView: View {
     @State private var isBriefingAssistantOpen = false
     @State private var isBriefingStopDetailOpen = false
     @State private var isAccountSheetPresented = false
+    @State private var passkeyOnboardingPresentation: PasskeyOnboardingPresentation?
+    @State private var hasCheckedLaunchSignIn = false
+    @State private var launchAuthCoordinator = PadPasskeyAuthCoordinator()
     @State private var liveMapOrientation = PadLiveMapOrientation()
 
     /// Conformal HUD is strictly a 1st-person cockpit (`SVS -> FPV`) boresight instrument;
@@ -61,7 +66,8 @@ struct PadCockpitView: View {
     /// Hide the collapsed bottom dock whenever an editor/receiver/downloads/plate modal sheet is presented (`Pilotage` pattern)
     /// so the planner sheet and bottom controls never overlap.
     private var isModalSheetPresented: Bool {
-        isFplSheetPresented || isReceiverSheetPresented || isDownloadsSheetPresented || isAccountSheetPresented
+        isFplSheetPresented || isReceiverSheetPresented || isDownloadsSheetPresented
+            || isAccountSheetPresented || passkeyOnboardingPresentation != nil
             || presentedPlateRequest != nil || inspectedWaypoint != nil || inspectedAirspace != nil
     }
 
@@ -769,11 +775,16 @@ struct PadCockpitView: View {
             isAccountSheetPresented = true
         }
         .onReceive(NotificationCenter.default.publisher(for: .briefingSignInRequired)) { _ in
-            isAccountSheetPresented = true
+            if passkeyOnboardingPresentation == nil {
+                isAccountSheetPresented = true
+            }
         }
         .onAppear {
             // A briefing intent can launch the app before this view exists.
             installPendingSiriBriefing()
+        }
+        .task {
+            await attemptLaunchPasskeySignInIfNeeded()
         }
         .onAppear {
             if let data = layers.toRustConfigJson(controller: controller) {
@@ -952,6 +963,22 @@ struct PadCockpitView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
+        .background(
+            Color.clear
+                .sheet(item: $passkeyOnboardingPresentation) { pres in
+                    PadPasskeyOnboardingSheet(
+                        settings: pres.settings,
+                        relyingPartyId: pres.relyingPartyId,
+                        oidc: pres.oidc,
+                        initialErrorMessage: pres.initialErrorMessage,
+                        onSignedIn: {
+                            controller.reloadUserFilingStore()
+                        }
+                    )
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+                }
+        )
         .fullScreenCover(item: $briefingPdfRequest) { req in
             if let data = controller.activeBriefing?.pdfData {
                 PadBriefingPdfViewer(pdfData: data, item: req.item) { briefingPdfRequest = nil }
@@ -1707,6 +1734,42 @@ struct PadCockpitView: View {
         .padding(.vertical, 8)
         .cockpitFloatingCapsule()
     }
+
+    private func attemptLaunchPasskeySignInIfNeeded() async {
+        guard !hasCheckedLaunchSignIn else { return }
+        hasCheckedLaunchSignIn = true
+        let store = BriefingSettingsStore()
+        guard let settings = store.oidcSettings() else { return }
+        await OidcSignOutService().retryPendingRevocation(for: settings)
+        try? await Task.sleep(for: .milliseconds(350))
+        guard !isModalSheetPresented, let oidc = store.oidcSession else { return }
+        let relyingPartyId = store.oidcRelyingPartyId()
+        let outcome = await launchAuthCoordinator.attemptLaunchSignIn(
+            settings: settings,
+            relyingPartyId: relyingPartyId,
+            into: oidc
+        )
+        guard !isModalSheetPresented else { return }
+        switch outcome {
+        case .signedIn:
+            controller.reloadUserFilingStore()
+        case let .showSignInScreen(initialError, _):
+            passkeyOnboardingPresentation = PasskeyOnboardingPresentation(
+                settings: settings,
+                relyingPartyId: relyingPartyId,
+                oidc: oidc,
+                initialErrorMessage: initialError
+            )
+        }
+    }
+}
+
+private struct PasskeyOnboardingPresentation: Identifiable {
+    let id = UUID()
+    let settings: OidcSettings
+    let relyingPartyId: String?
+    let oidc: OidcSession
+    let initialErrorMessage: String?
 }
 
 private extension View {

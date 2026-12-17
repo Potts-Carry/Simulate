@@ -162,14 +162,20 @@ public final class OidcAccountIdentityStore: @unchecked Sendable {
         }
     }
 
-    /// Signs out of the OIDC session and clears cached user claims.
+    /// Signs out of the OIDC session, revokes the refresh token, marks `signedOutByUser`, and clears cached user claims.
     public static func signOutAndClearIdentity(
         session: OidcSession,
         settings: OidcSettings,
-        store: OidcAccountIdentityStore = OidcAccountIdentityStore()
+        store: OidcAccountIdentityStore = OidcAccountIdentityStore(),
+        stateStore: OidcSignInStateStore = OidcSignInStateStore(),
+        pendingStore: any PendingRevocationStore = KeychainPendingRevocationStore()
     ) async {
-        store.clear(for: settings)
-        await session.signOut()
+        let service = OidcSignOutService(
+            pendingStore: pendingStore,
+            stateStore: stateStore,
+            identityStore: store
+        )
+        _ = await service.signOut(settings: settings, session: session)
     }
 
     static func accountKey(for settings: OidcSettings) -> String {

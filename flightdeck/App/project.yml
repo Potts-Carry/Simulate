@@ -177,6 +177,7 @@ targets:
           NSAllowsArbitraryLoads: true
         SokolyBriefingRelayURL: "$(SOKOLY_BRIEFING_RELAY_URL)"
         FlightDeckOidcIssuer: "$(FLIGHTDECK_OIDC_ISSUER)"
+        FlightDeckOidcRpId: "$(FLIGHTDECK_OIDC_RP_ID)"
         FlightDeckOidcClientId: "$(FLIGHTDECK_OIDC_CLIENT_ID)"
         FlightDeckDeviceCredentials: "$(FLIGHTDECK_DEVICE_CREDENTIALS)"
         CFBundleURLTypes:

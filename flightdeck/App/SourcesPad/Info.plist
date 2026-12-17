@@ -104,6 +104,8 @@
 	<string>$(FLIGHTDECK_OIDC_CLIENT_ID)</string>
 	<key>FlightDeckOidcIssuer</key>
 	<string>$(FLIGHTDECK_OIDC_ISSUER)</string>
+	<key>FlightDeckOidcRpId</key>
+	<string>$(FLIGHTDECK_OIDC_RP_ID)</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>foreflightmobile</string>
