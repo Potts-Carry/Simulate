@@ -100,6 +100,10 @@ cargo run -p simulate-app --release -- --weather-preset hurricane
 | `simulate-app` | `apps/simulate-app` | Interactive cockpit for desktop and browser |
 | `wargame-harness` | `apps/wargame-harness` | Pure-Rust OMS VCRM checker, hardware-fabric benchmark, and multi-branch deterministic rollout harness |
 
+The [FlightDeck C bridge](flightdeck/crates/flightdeck-ffi) uses
+[`aircraft-registry`](flightdeck/crates/aircraft-registry) to classify aircraft
+registrations offline and parse FAA registry responses.
+
 The independent [`sim-py` workspace](adapters/sim-py/README.md) exposes the same
 airspace engine and training windows to Python.
 
