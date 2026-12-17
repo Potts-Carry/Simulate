@@ -3,112 +3,19 @@
 
 use std::path::Path;
 
-use glam::{DMat3, DQuat, DVec3};
+use glam::DVec3;
 use sim_core::ControlInputs;
 use sim_scenario::{OperatorViewportMode, SimTimeScale};
 
+#[cfg(test)]
 mod tests;
-use crate::cockpit_rig::verify_shots::{VerifyHarness, poll_gpu};
+use crate::cockpit_rig::verify_shots::VerifyHarness;
 use crate::error::AppSimError;
-use crate::sky_rig::SkyFrame;
 
-/// A camera placed in the aircraft's own axes (`x` right, `y` forward, `z` up
-/// from the model's origin), looking `yaw_deg` right of the nose and
-/// `pitch_deg` up, with a vertical field `fov_y_deg`.
-struct AirframeCamera {
-    eye_m: [f64; 3],
-    yaw_deg: f64,
-    pitch_deg: f64,
-    roll_deg: f64,
-    fov_y_deg: f64,
-}
-
-/// Where the camera of Lockheed's frontal photograph Z-4986 ("P-38 #3474
-/// INSTRUMENT PANEL 12-23-42") solves to on the station 126.2 frame and the
-/// instrument board: over the seat, looking forward and down at the board.
-/// Good to about 0.15 m fore and aft and 0.05 m in height.
-const Z4986_CAMERA: AirframeCamera = AirframeCamera {
-    eye_m: [0.042700, -0.316458, 1.164701],
-    yaw_deg: -4.491743,
-    pitch_deg: -40.242481,
-    roll_deg: 2.948303,
-    fov_y_deg: 38.890216,
-};
-
-impl AirframeCamera {
-    fn axes(&self) -> (DVec3, DVec3, DVec3) {
-        let (yaw, pitch) = (self.yaw_deg.to_radians(), self.pitch_deg.to_radians());
-        let forward = DVec3::new(
-            yaw.sin() * pitch.cos(),
-            yaw.cos() * pitch.cos(),
-            pitch.sin(),
-        );
-        let right = forward.cross(DVec3::Z).normalize_or(DVec3::X);
-        let up = right.cross(forward);
-        let (s, c) = self.roll_deg.to_radians().sin_cos();
-        (right * c - up * s, up * c + right * s, forward)
-    }
-}
-
-/// Fitted pinholes for the two Lockheed wing negatives. Image centre is
-/// fixed. The camera looks through the open hatch with the windows lowered.
-fn wing_cameras() -> [(&'static str, [u32; 2], AirframeCamera); 2] {
-    [
-        (
-            "left",
-            [600, 786],
-            AirframeCamera {
-                eye_m: [-0.468993, -0.324014, 1.047609],
-                yaw_deg: 38.104632,
-                pitch_deg: -40.612912,
-                roll_deg: -7.081060,
-                fov_y_deg: 53.416169,
-            },
-        ),
-        (
-            "right",
-            [580, 758],
-            AirframeCamera {
-                eye_m: [0.458514, -0.314886, 1.090035],
-                yaw_deg: -36.929368,
-                pitch_deg: -36.435633,
-                roll_deg: 5.425934,
-                fov_y_deg: 47.968172,
-            },
-        ),
-    ]
-}
-
-/// Draws the cockpit from `camera`.
-fn draw_from_airframe(
-    h: &mut VerifyHarness,
-    camera: &AirframeCamera,
-    sun_ecef: DVec3,
-    out: &Path,
-) -> Result<(), AppSimError> {
-    let sky = SkyFrame::fixed_sun(h.flight.world().body(), sun_ecef);
-    let (right, up, forward) = camera.axes();
-    for _ in 0..35 {
-        let state = h.flight.display_vehicle_state();
-        // Model axes (x right, y forward, z up) to body FRD, then ECEF.
-        let to_ecef = |v: DVec3| state.attitude * DVec3::new(v.y, v.x, -v.z);
-        let mut cam = h.flight.display_camera(OperatorViewportMode::Cockpit)?;
-        let origin = state.position_ecef + state.attitude * h.flight.model_origin_from_cg_frd_m();
-        cam.near_m = 0.012;
-        cam.pose.position_ecef = origin + to_ecef(DVec3::from_array(camera.eye_m));
-        // Camera-local axes: x right, y up, z back.
-        let axes = DMat3::from_cols(to_ecef(right), to_ecef(up), to_ecef(-forward));
-        cam.pose.orientation = DQuat::from_mat3(&axes).normalize();
-        cam.fov_y_rad = camera.fov_y_deg.to_radians();
-        let _globe = h
-            .rig
-            .prepare_frame(&h.gpu.queue, h.size_px, &h.flight, &cam, &sky, &[])?;
-        poll_gpu(&h.gpu)?;
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-    let quads = h.rig.overlay_quads(h.flight.world());
-    h.composite_to_png(&quads, out)
-}
+mod camera;
+mod hands;
+use camera::{AirframeCamera, Z4986_CAMERA, draw_from_airframe, wing_cameras};
+use hands::Plate;
 
 /// The cockpit looked into from outside, as Lockheed's photographs look in:
 /// over the left sill with the canopy shut and open, then forward over the
@@ -158,34 +65,55 @@ fn render_p38_cockpit_references() -> Result<(), AppSimError> {
     std::fs::create_dir_all(&dir).map_err(|e| AppSimError::Screenshot {
         detail: e.to_string(),
     })?;
+    let stage = dir.join("p38g.usda");
+    let failure = |detail: String| AppSimError::Screenshot { detail };
+    let source = sim_p38g::p38g_usda().map_err(|e| failure(e.to_string()))?;
+    std::fs::write(&stage, source).map_err(|e| failure(format!("{} {e}", stage.display())))?;
     for (name, size, camera) in wing_cameras() {
-        let mut h = inspection_harness(size.map(|n| 2 * n))?;
-        let sun = super::sun_relative_to_nose(&h, camera.eye_m[0].signum() * 2.5, 1.36);
-        draw_from_airframe(
-            &mut h,
-            &camera,
-            sun,
-            &dir.join(format!("p38_from_{name}.png")),
+        let mut h = inspection_harness(camera.target(size), name == "right")?;
+        let state = hands::exposure(
+            h.rig
+                .photo_pose
+                .ok_or_else(|| failure("missing wing pose".into()))?,
+            Plate::Wing,
         )?;
+        h.rig.photo_pose = Some(state);
+        if name == "right" {
+            save_control_pose(&state, &dir, "right")?;
+        }
+        let sun = super::sun_relative_to_nose(&h, camera.eye_m[0].signum() * 2.5, 1.36);
+        camera.capture(&mut h, size, sun, &dir.join(format!("p38_from_{name}.png")))?;
         h.gpu.check_device()?;
     }
-    let mut h = inspection_harness([1576, 1238])?;
+    {
+        let camera = camera::LEFT_REAR;
+        let size = [380, 198];
+        let mut h = inspection_harness(camera.target(size), true)?;
+        let sun = super::sun_relative_to_nose(&h, 2.5, 1.38);
+        camera.capture(&mut h, size, sun, &dir.join("p38_left_rear.png"))?;
+        h.gpu.check_device()?;
+    }
+    let size = [788, 619];
+    let mut h = inspection_harness(Z4986_CAMERA.target(size), false)?;
     let sun = super::sun_relative_to_nose(&h, 2.5, 1.35);
     save_panel_pose(&h, &dir)?;
-    draw_from_airframe(&mut h, &Z4986_CAMERA, sun, &dir.join("p38_board.png"))?;
-    let face = AirframeCamera {
-        eye_m: [0.0, 0.623, 0.3497],
-        yaw_deg: 0.0,
-        pitch_deg: 0.0,
-        fov_y_deg: 111.0,
-        roll_deg: 0.0,
-    };
-    draw_from_airframe(&mut h, &face, sun, &dir.join("p38_instrument_faces.png"))?;
+    let mut front = h
+        .rig
+        .photo_pose
+        .ok_or_else(|| failure("missing inspection controls".into()))?;
+    front_controls(&mut front);
+    h.rig.photo_pose = Some(front);
+    camera::FACES.capture(&mut h, size, sun, &dir.join("p38_instrument_faces.png"))?;
+    let front = hands::exposure(front, Plate::Front)?;
+    h.rig.photo_pose = Some(front);
+    save_control_pose(&front, &dir, "front")?;
+    Z4986_CAMERA.capture(&mut h, size, sun, &dir.join("p38_board.png"))?;
+    camera::FACES.capture(&mut h, size, sun, &dir.join("p38_photographed_faces.png"))?;
     h.gpu.check_device()?;
     Ok(())
 }
 
-fn inspection_harness(size: [u32; 2]) -> Result<VerifyHarness, AppSimError> {
+fn inspection_harness(size: [u32; 2], right: bool) -> Result<VerifyHarness, AppSimError> {
     use crate::vehicles::FreeFlightVehicle;
     let Some(mut h) = VerifyHarness::with_size(size)? else {
         return Err(AppSimError::Screenshot {
@@ -221,14 +149,67 @@ fn inspection_harness(size: [u32; 2]) -> Result<VerifyHarness, AppSimError> {
     let canopy = h.flight.display_articulation().cockpit.canopy;
     assert_eq!(canopy.hatch, 1.0);
     assert_eq!(canopy.side_windows, [1.0; 2]);
-    // Match the six handles against the two views. The adjacent dark
-    // knobs are close to the idle throttles in both photographs.
     let mut state = h.flight.display_articulation();
-    state.cockpit.throttle_norm = [0.0; 2];
-    state.cockpit.prop_norm = [0.0; 2];
-    state.cockpit.mixture_norm = [0.0; 2];
+    wing_controls(&mut state, right);
     h.rig.photo_pose = Some(state);
     Ok(h)
+}
+
+fn wing_controls(state: &mut sim_core::AirframeArticulation, right: bool) {
+    // Register to airframe datums. A running-engine mount rotation would
+    // displace every saved joint relative to the unposed survey mesh.
+    state.engine_vibration_rad = [0.0; 3];
+    // With the cameras fixed, allow a small difference in column
+    // pitch and roll between exposures. Both arcs share a centre and section.
+    state.cockpit.pitch_norm = if right { -0.785 } else { -0.895 };
+    state.cockpit.gear_lever_down = true;
+    state.cockpit.map_light_aim_norm = 0.;
+    // The wing view exposes the full length of the master paddle.
+    // The two smaller levers hang straight down in all three views.
+    state.cockpit.ignition = sim_core::IgnitionControls {
+        magnetos: sim_core::MagnetoSwitch::Off,
+        master_on: true,
+    };
+    state.cockpit.hatch_latch_norm = [0.; 2];
+    state.cockpit.roll_norm = if right { -0.006 } else { 0.006 };
+    // The opposing heel pins put the hangers about 3.34 degrees off neutral.
+    state.cockpit.yaw_norm = 0.142;
+    state.cockpit.trim_norm = [0.; 3];
+    // The knob and lower shaft triangulate to almost the same
+    // station in both exposures. The detent is inferred.
+    state.cockpit.flap_selector = sim_core::FlapSelector::Closed;
+    // Measure each sash against both edges of the far-side return and
+    // the near bead. The right window differs by about 11 mm between
+    // exposures. The left window agrees to within the width of the bead.
+    state.cockpit.canopy.side_windows = [
+        if right { 0.751 } else { 0.757 },
+        if right { 0.605 } else { 0.630 },
+    ];
+    // Both white handles sit higher in the wing pair than in Z-4986.
+    state.cockpit.throttle_norm = [0.0515, 0.074];
+    state.cockpit.prop_norm = [0.0; 2];
+    state.cockpit.mixture_norm = [0.0; 2];
+}
+
+// Z-4986 shows the column drawn back and rolled left. The upper arc
+// constrains the inputs independently of the camera fit.
+fn front_controls(state: &mut sim_core::AirframeArticulation) {
+    state.cockpit.canopy.side_windows = [0.748, 0.599];
+    state.cockpit.pitch_norm = 1.0;
+    state.cockpit.roll_norm = -0.991;
+    // The left heel pin is about 37 mm nearer in Z-4986. The photographs do
+    // not distinguish pedal adjustment from a rudder input.
+    state.cockpit.yaw_norm = 0.548;
+    state.cockpit.map_light_aim_norm = 1.;
+    state.cockpit.ignition = sim_core::MagnetoSwitch::Off.into();
+    // The two handles project differently in Z-4986. Fig. 23 of
+    // T.O. 01-75F-1 also shows the handles at unequal angles.
+    state.cockpit.hatch_latch_norm = [1., 0.56];
+    state.cockpit.throttle_norm = [0.; 2];
+    // The crank projects below the near edge of the wheel in this view.
+    state.cockpit.trim_norm = [0., 0.073, 0.];
+    state.cockpit.prop_norm = [1.; 2];
+    state.cockpit.mixture_norm = [1.; 2];
 }
 
 /// The static stage has no gauge mechanisms. Preserve the visible parts and
@@ -243,8 +224,16 @@ fn save_panel_pose(h: &VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
         .photo_pose
         .ok_or_else(|| failure("missing inspection controls".into()))?;
     save_motion_poses(&asset, state, dir)?;
-    let mut poses = std::collections::BTreeMap::new();
+    save_instruments(&asset, &state, &dir.join("p38_instrument_pose.json"))?;
+    for (plate, file) in [
+        (Plate::Wing, "p38_photo_hands.json"),
+        (Plate::Front, "p38_front_hands.json"),
+        (Plate::Detached, "p38_board_hands.json"),
+    ] {
+        save_instruments(&asset, &hands::exposure(state, plate)?, &dir.join(file))?;
+    }
     let mut controls = std::collections::BTreeMap::new();
+    let mut canopy = std::collections::BTreeMap::new();
     for draw in asset.evaluate_draws(&state, SlotCameraRole::PilotEye) {
         let Some(part) = asset.parts().get(draw.part_index) else {
             return Err(failure(format!(
@@ -252,12 +241,40 @@ fn save_panel_pose(h: &VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
                 draw.part_index
             )));
         };
+        if part.prim_path.starts_with("/P38g/Canopy/") && !part.control_joints.is_empty() {
+            canopy.insert(
+                part.prim_path.as_str(),
+                draw.part_to_aircraft.to_cols_array(),
+            );
+        }
         if part.prim_path.starts_with("/P38g/CockpitInterior/") && !part.control_joints.is_empty() {
             controls.insert(
                 part.prim_path.as_str(),
                 draw.part_to_aircraft.to_cols_array(),
             );
         }
+    }
+    assert!(controls.contains_key("/P38g/CockpitInterior/ControlWheel"));
+    assert!(canopy.contains_key("/P38g/Canopy/SashRight/Stencil"));
+    let bytes = serde_json::to_vec(&canopy).map_err(|e| failure(e.to_string()))?;
+    std::fs::write(dir.join("p38_canopy.json"), bytes).map_err(|e| failure(e.to_string()))?;
+    let bytes = serde_json::to_vec(&controls).map_err(|e| failure(e.to_string()))?;
+    std::fs::write(dir.join("p38_controls.json"), bytes).map_err(|e| failure(e.to_string()))?;
+    Ok(())
+}
+
+fn save_instruments(
+    asset: &sim_maplibre::UsdAircraftAsset,
+    state: &sim_core::AirframeArticulation,
+    out: &Path,
+) -> Result<(), AppSimError> {
+    let failure = |detail| AppSimError::Screenshot { detail };
+    let mut poses = std::collections::BTreeMap::new();
+    for draw in asset.evaluate_draws(state, sim_maplibre::SlotCameraRole::PilotEye) {
+        let part = asset
+            .parts()
+            .get(draw.part_index)
+            .ok_or_else(|| failure("Missing dial part".into()))?;
         if part
             .prim_path
             .starts_with("/P38g/CockpitInterior/Instruments/")
@@ -273,11 +290,38 @@ fn save_panel_pose(h: &VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
         poses.len() > 27,
         "Expected the mechanisms as well as the faces"
     );
+    let bytes = serde_json::to_vec(&poses).map_err(|e| failure(e.to_string()))?;
+    std::fs::write(out, bytes).map_err(|e| failure(e.to_string()))
+}
+
+fn save_control_pose(
+    state: &sim_core::AirframeArticulation,
+    dir: &Path,
+    view: &str,
+) -> Result<(), AppSimError> {
+    use sim_maplibre::{SlotCameraRole, UsdAircraftAsset};
+    let failure = |detail: String| AppSimError::Screenshot { detail };
+    let asset = UsdAircraftAsset::p38g_shared().map_err(|e| failure(e.to_string()))?;
+    let mut controls = std::collections::BTreeMap::new();
+    for draw in asset.evaluate_draws(state, SlotCameraRole::PilotEye) {
+        let part = asset
+            .parts()
+            .get(draw.part_index)
+            .ok_or_else(|| failure("Missing cockpit part".into()))?;
+        if (part.prim_path.starts_with("/P38g/CockpitInterior/")
+            || part.prim_path.starts_with("/P38g/Canopy/"))
+            && !part.control_joints.is_empty()
+        {
+            controls.insert(
+                part.prim_path.as_str(),
+                draw.part_to_aircraft.to_cols_array(),
+            );
+        }
+    }
     assert!(controls.contains_key("/P38g/CockpitInterior/ControlWheel"));
     let bytes = serde_json::to_vec(&controls).map_err(|e| failure(e.to_string()))?;
-    std::fs::write(dir.join("p38_controls.json"), bytes).map_err(|e| failure(e.to_string()))?;
-    let bytes = serde_json::to_vec(&poses).map_err(|e| failure(e.to_string()))?;
-    std::fs::write(dir.join("p38_instrument_pose.json"), bytes).map_err(|e| failure(e.to_string()))
+    std::fs::write(dir.join(format!("p38_{view}_controls.json")), bytes)
+        .map_err(|e| failure(e.to_string()))
 }
 
 /// Fixed phase isolates blade pitch. The cases are independent pose samples,
@@ -289,6 +333,8 @@ fn save_motion_poses(
 ) -> Result<(), AppSimError> {
     use std::collections::BTreeMap;
     let failure = |detail: String| AppSimError::Screenshot { detail };
+    state.cockpit.canopy = sim_core::CanopyOpening::default();
+    state.cockpit.hatch_latch_norm = [0.; 2];
     state.engine_vibration_rad = [0.0; 3];
     state.propeller_rpm = 0.0;
     state.propeller_right.rpm = 0.0;

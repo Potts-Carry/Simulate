@@ -1,122 +1,260 @@
-//! The right side: the flap lever in its four-detent gate on a wall bracket, the aileron
-//! tab control below the panel by the column, and the rudder tab control low and
-//! forward on the floor.
+//! Starboard flap quadrant. The cap triangulates between
+//! Z-4972 and Z-4986. The offset at the top of the lever and the curved
+//! gate follow the oblique view. The detent spacing is an estimate.
+//! The curved trigger projects below the ball in both views.
 
+use super::{CADMIUM, ENAMEL_BLACK, GRIP_BLACK, WORN_STEEL, control, turn};
+use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fair_curve, fixed, mat};
+use crate::stations::COCKPIT_GREEN;
 use glam::Vec3;
 
-use super::left_console::CONSOLE_TOP_Z;
-use super::{CADMIUM, ENAMEL_BLACK, GRIP_BLACK, WORN_STEEL, control, turn};
-use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, fixed};
+mod cover;
+pub(crate) use cover::legends;
 
-/// The flap lever's pivot on the right console (01-75FF-1 figure 7 item 2).
-const FLAP_PIVOT: Vec3 = Vec3::new(0.400, 0.952, CONSOLE_TOP_Z + 0.02);
-/// Swing between neighbouring detents, `UP`, `CLOSED`, `MANEUVER`, `DOWN` from aft
-/// to forward, rad. The order is the placard's; the direction and spacing are
-/// assumed (no source found).
-const FLAP_DETENT: f32 = -0.30;
-
-/// The aileron tab control, on the right wall below the panel (figure 7 item 1).
-const AILERON_TAB: Vec3 = Vec3::new(0.432, 1.02, 0.10);
-/// The rudder tab control, low and forward on the right of the floor (figure 7
-/// item 17).
-const RUDDER_TAB: Vec3 = Vec3::new(0.30, 1.14, -0.207);
-/// Tab control turn per unit of trim, rad. Assumed: three-eighths of a turn either way.
-const TAB_KNOB_PER_UNIT: f32 = 2.36;
+const X: Vec3 = Vec3::X;
+const Y: Vec3 = Vec3::Y;
+const Z: Vec3 = Vec3::Z;
+const PIVOT: Vec3 = Vec3::new(0.386, 0.552, 0.159);
+const CAP: Vec3 = Vec3::new(0.341, 0.551, 0.368);
+// T.O. 01-75F-1, flap control (printed p. 24): DOWN is aft.
+const STEP: f32 = 0.174;
 
 pub(super) fn prims() -> Vec<P38MeshPrim> {
     let mut prims = flap_lever();
-    prims.extend(tab_knob("trim_aileron", AILERON_TAB, Vec3::X, "AileronTab"));
-    prims.extend(tab_knob(
-        "trim_rudder",
-        RUDDER_TAB,
-        Vec3::NEG_Z,
-        "RudderTab",
-    ));
+    prims.extend(flank());
     prims
 }
 
 fn flap_lever() -> Vec<P38MeshPrim> {
-    let joint = [turn("flap_selector", FLAP_PIVOT, Vec3::X, FLAP_DETENT, 1.0)];
-    let tip = FLAP_PIVOT + Vec3::new(0.0, 0.0, 0.12);
+    let joint = [turn("flap_selector", PIVOT, X, STEP, 1.)];
     let mut arm = MeshBuilder::new();
-    arm.tube(FLAP_PIVOT, tip, 0.006, 0.005, 8);
     let mut knob = MeshBuilder::new();
-    knob.ellipsoid(
-        tip + Vec3::new(0.0, 0.0, 0.01),
-        Vec3::new(0.014, 0.014, 0.02),
-        12,
-        8,
+    let mut lever = MeshBuilder::new();
+    let mut trigger = MeshBuilder::new();
+    let mut hardware = MeshBuilder::new();
+    let base = PIVOT + Z * 0.060;
+    arm.casting(base, Z * 0.060, Y * 0.009, X * 0.0035, 0.003);
+    arm.revolve(
+        PIVOT,
+        X,
+        &[
+            [-0.007, 0.],
+            [-0.007, 0.014],
+            [-0.006, 0.017],
+            [0.006, 0.017],
+            [0.007, 0.014],
+            [0.007, 0.],
+        ],
+        24,
     );
-    // The trigger under the knob that lifts through the notch to DOWN.
-    knob.cuboid(
-        tip - Vec3::new(0.004, 0.018, 0.03),
-        tip + Vec3::new(0.004, -0.006, -0.012),
-    );
-    let mut wear = MeshBuilder::new();
-    wear.tube(tip - Vec3::new(0.0, 0.0, 0.03), tip, 0.0062, 0.0055, 8);
-    // The gate: a slotted plate the lever stands in, its detents a step apart.
-    let mut gate = MeshBuilder::new();
-    let (y0, y1) = (FLAP_PIVOT.y - 0.07, FLAP_PIVOT.y + 0.09);
-    for x in [FLAP_PIVOT.x - 0.022, FLAP_PIVOT.x + 0.008] {
-        gate.cuboid(
-            Vec3::new(x, y0, CONSOLE_TOP_Z),
-            Vec3::new(x + 0.014, y1, CONSOLE_TOP_Z + 0.04),
-        );
-    }
-    // The gate's bracket off the wall: the right side has no console box.
-    gate.cuboid(
-        Vec3::new(FLAP_PIVOT.x - 0.03, y0, CONSOLE_TOP_Z - 0.05),
-        Vec3::new(0.44, y1, CONSOLE_TOP_Z),
-    );
-    vec![
-        control("/P38g/CockpitInterior/FlapLever", ENAMEL_BLACK, arm, &joint),
-        control(
-            "/P38g/CockpitInterior/FlapLever/Knob",
-            GRIP_BLACK,
-            knob,
-            &joint,
-        ),
-        control(
-            "/P38g/CockpitInterior/FlapLever/Wear",
-            WORN_STEEL,
-            wear,
-            &joint,
-        ),
-        fixed(
-            "/P38g/CockpitInterior/FlapGate",
-            P38PartRole::CabinInterior,
-            ENAMEL_BLACK,
-            gate,
-        ),
+    crank(&mut lever, &mut knob, &mut arm);
+    catch(&mut trigger, &mut hardware);
+    [
+        ("", ENAMEL_BLACK, arm),
+        ("/Knob", mat([0.011, 0.010, 0.008], 0.12, 0.155), knob),
+        ("/Stem", mat([0.293, 0.298, 0.268], 0.56, 0.36), lever),
+        ("/Trigger", WORN_STEEL, trigger),
+        ("/Wear", CADMIUM, hardware),
     ]
+    .into_iter()
+    .map(|(label, finish, mesh)| {
+        let path = format!("/P38g/CockpitInterior/FlapLever{label}");
+        control(&path, finish, mesh, &joint)
+    })
+    .collect()
 }
 
-/// A tab control: a knurled knob with a pointer bar, turning about `axis`, which
-/// points into the surface it is mounted on, in its cadmium bezel.
-fn tab_knob(channel: &'static str, centre: Vec3, axis: Vec3, name: &str) -> Vec<P38MeshPrim> {
-    let joint = [turn(channel, centre, axis, TAB_KNOB_PER_UNIT, 0.0)];
-    let mut knob = MeshBuilder::new();
-    knob.tube(centre, centre - axis * 0.022, 0.024, 0.022, 16);
-    let across = if axis.z.abs() > 0.5 { Vec3::Y } else { Vec3::Z };
-    let mut pointer = MeshBuilder::new();
-    pointer.tube(
-        centre - axis * 0.024 - across * 0.03,
-        centre - axis * 0.024 + across * 0.03,
-        0.006,
-        0.006,
-        8,
+fn crank(stem: &mut MeshBuilder, knob: &mut MeshBuilder, collar: &mut MeshBuilder) {
+    let path = fair_curve(
+        &[
+            Vec3::new(0.386, 0.552, 0.269),
+            Vec3::new(0.385, 0.552, 0.283),
+            Vec3::new(0.382, 0.552, 0.294),
+            Vec3::new(0.371, 0.552, 0.311),
+            Vec3::new(0.355, 0.550, 0.332),
+            Vec3::new(0.345, 0.550, 0.351),
+            CAP,
+        ],
+        6,
     );
-    let mut bezel = MeshBuilder::new();
-    bezel.tube(centre + axis * 0.012, centre, 0.034, 0.034, 18);
-    let path = format!("/P38g/CockpitInterior/{name}");
-    vec![
-        control(&path, GRIP_BLACK, knob, &joint),
-        control(&format!("{path}/Pointer"), ENAMEL_BLACK, pointer, &joint),
-        fixed(
-            &format!("{path}/Bezel"),
-            P38PartRole::CabinInterior,
-            CADMIUM,
-            bezel,
-        ),
+    stem.conduit(&path, 0.0057, 20);
+    let n = Vec3::new(-0.3, 0., 0.955).normalize();
+    stem.tube(CAP - n * 0.021, CAP - n * 0.009, 0.0056, 0.0084, 24);
+    collar.tube(CAP - n * 0.015, CAP, 0.0087, 0.009, 24);
+    knob.ellipsoid(CAP, Vec3::splat(0.0137), 36, 22);
+}
+
+// The two photos separate the flat finger pad from the release link
+// running behind the elbow. The lower attachment is hidden by the sector.
+fn catch(trigger: &mut MeshBuilder, metal: &mut MeshBuilder) {
+    let pin = Vec3::new(0.355, 0.550, 0.332);
+    let end = Vec3::new(0.331, 0.541, 0.329);
+    let pivot = pin - Y * 0.009;
+    let along = (pivot - end).normalize();
+    trigger.casting(
+        pivot.lerp(end, 0.5),
+        along * 0.014,
+        Y * 0.0048,
+        along.cross(Y) * 0.0026,
+        0.002,
+    );
+    metal.tube(pivot - Y * 0.004, pin + Y * 0.009, 0.0045, 0.0045, 18);
+    metal.screw(pivot - Y * 0.004, -Y, 0.0032, 0.47);
+    let link = fair_curve(
+        &[
+            pivot,
+            Vec3::new(0.348, 0.541, 0.323),
+            Vec3::new(0.342, 0.541, 0.308),
+            Vec3::new(0.341, 0.541, 0.298),
+            Vec3::new(0.35, 0.542, 0.293),
+            Vec3::new(0.371, 0.544, 0.292),
+            Vec3::new(0.381, 0.546, 0.268),
+        ],
+        5,
+    );
+    trigger.conduit(&link, 0.0025, 16);
+    let bolt = Vec3::new(0.378, 0.546, 0.27);
+    metal.tube(bolt - X * 0.005, bolt + X * 0.012, 0.004, 0.004, 14);
+    metal.screw(bolt - X * 0.005, -X, 0.0046, 0.96);
+}
+
+fn flank() -> Vec<P38MeshPrim> {
+    let mut body = MeshBuilder::new();
+    let mut channel = MeshBuilder::new();
+    let mut trim = MeshBuilder::new();
+    let mut cover = MeshBuilder::new();
+    let mut dark = MeshBuilder::new();
+    let mut cable = MeshBuilder::new();
+    enclosure(&mut body, &mut trim);
+    sector(&mut channel, &mut trim, &mut dark);
+    apron(&mut cover, &mut trim, &mut dark);
+    conduit(&mut cable, &mut trim);
+    cover::build(&mut body, &mut cover, &mut trim, &mut dark);
+    [
+        ("", COCKPIT_GREEN, body),
+        ("/Cover", mat([0.224, 0.249, 0.196], 0.19, 0.49), cover),
+        ("/Detents", CADMIUM, trim),
+        ("/Sector", mat([0.11, 0.12, 0.1], 0.53, 0.42), channel),
+        ("/Channel", GRIP_BLACK, dark),
+        ("/Sheath", mat([0.43, 0.40, 0.32], 0., 0.60), cable),
     ]
+    .into_iter()
+    .map(|(label, finish, mesh)| {
+        let path = format!("/P38g/CockpitInterior/FlapGate{label}");
+        fixed(&path, P38PartRole::CabinInterior, finish, mesh)
+    })
+    .collect()
+}
+
+fn enclosure(body: &mut MeshBuilder, trim: &mut MeshBuilder) {
+    // The moving arm passes between two cheeks. Its cross pin seats
+    // between the bosses at each end of the shaft.
+    for (x, width) in [(0.366, 0.0105), (0.412, 0.016)] {
+        body.casting(
+            Vec3::new(x, 0.547, 0.151),
+            Y * 0.087,
+            Z * 0.067,
+            X * width,
+            0.008,
+        );
+    }
+    body.casting(PIVOT - Z * 0.050, Y * 0.080, X * 0.030, Z * 0.009, 0.005);
+    for side in [-1., 1.] {
+        trim.tube(
+            PIVOT + X * side * 0.0072,
+            PIVOT + X * side * 0.012,
+            0.013,
+            0.015,
+            24,
+        );
+    }
+}
+
+fn sector(rails: &mut MeshBuilder, metal: &mut MeshBuilder, dark: &mut MeshBuilder) {
+    let dir = |t: f32| Vec3::new(0., t.sin(), t.cos());
+    for s in [-1., 1.] {
+        let point = |i: i32| dir(-0.754 + i as f32 * 0.031);
+        let rings = (0..=42)
+            .map(|i| {
+                let n = point(i);
+                let a = PIVOT + X * s * 0.008;
+                let b = PIVOT + X * s * 0.026;
+                vec![a + n * 0.061, a + n * 0.098, b + n * 0.098, b + n * 0.061]
+            })
+            .collect::<Vec<_>>();
+        rails.loft(&rings, true, Inside::Axis);
+        let bead: Vec<_> = (0..=42)
+            .map(|i| PIVOT + X * s * 0.011 + point(i) * 0.098)
+            .collect();
+        dark.conduit(&bead, 0.002, 10);
+        for i in [2, 39] {
+            metal.screw(
+                PIVOT + X * s * 0.019 + point(i) * 0.098,
+                point(i),
+                0.0036,
+                0.81 * i as f32,
+            );
+        }
+    }
+    for i in -1..=3 {
+        let n = dir(-STEP * (i as f32 - 0.5));
+        let c = PIVOT + X * 0.017 + n * 0.099;
+        metal.casting(c, X * 0.008, n * 0.002, X.cross(n) * 0.0025, 0.0015);
+    }
+}
+
+fn apron(cover: &mut MeshBuilder, trim: &mut MeshBuilder, dark: &mut MeshBuilder) {
+    // Folded shroud just ahead of the handle, open at the rear.
+    let p = Vec3::new(0.328, 0.612, 0.266);
+    let rings = (0..=16)
+        .map(|i| {
+            let angle = i as f32 * std::f32::consts::FRAC_PI_2 / 16.;
+            let out = Z * angle.sin() - Y * angle.cos();
+            let a = p + out * 0.018;
+            let b = a + X * 0.075;
+            vec![a, b, b + out * 0.002, a + out * 0.002]
+        })
+        .collect::<Vec<_>>();
+    cover.loft(&rings, true, Inside::Axis);
+    let top = p + Z * 0.019;
+    cover.casting(
+        top + Y * 0.005 + X * 0.0375,
+        Y * 0.006,
+        -X * 0.0375,
+        Z * 0.0011,
+        0.0023,
+    );
+    for (dx, w) in [(0.007, 0.007), (0.068, 0.007)] {
+        let c = p + X * dx - Y * 0.019 - Z * 0.043;
+        cover.casting(c, X * w, Z * 0.044, Y * 0.0016, 0.0023);
+        let q = c - Y * 0.0014 + Z * 0.016;
+        trim.screw(q, -Y, 0.0043, 0.41);
+        let end = c - Z * 0.039;
+        dark.casting(end + Y * 0.011, X * w, Y * 0.013, Z * 0.003, 0.002);
+    }
+    for x in [0.005, 0.067] {
+        trim.screw(top + X * x + Y * 0.006 + Z * 0.001, Z, 0.0031, 0.45);
+    }
+}
+
+fn conduit(cable: &mut MeshBuilder, metal: &mut MeshBuilder) {
+    let line = fair_curve(
+        &[
+            Vec3::new(0.408, 0.450, 0.192),
+            Vec3::new(0.409, 0.437, 0.244),
+            Vec3::new(0.408, 0.460, 0.273),
+            Vec3::new(0.410, 0.525, 0.276),
+            Vec3::new(0.410, 0.591, 0.277),
+            Vec3::new(0.408, 0.610, 0.268),
+            Vec3::new(0.405, 0.622, 0.237),
+            Vec3::new(0.405, 0.622, 0.214),
+        ],
+        5,
+    );
+    cable.conduit(&line, 0.0036, 12);
+    for i in [14, 20] {
+        if let Some(&p) = line.get(i) {
+            metal.tube(p - Y * 0.004, p + Y * 0.004, 0.0044, 0.0044, 14);
+        }
+    }
 }

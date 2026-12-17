@@ -59,7 +59,11 @@ pub(super) fn load_aircraft(
                 && let Ok(prim) = stage.prim(path)
             {
                 if let Ok(Some(label)) = prim.attribute("sim:placard").get::<String>() {
-                    plates.push((part.prim_path.clone(), label));
+                    plates.push(super::dials::Inscription {
+                        path: part.prim_path.clone(),
+                        text: label,
+                        stencil_srgb: None,
+                    });
                 } else if instruments.is_some()
                     && let Ok(Some(profile)) =
                         prim.attribute("sim:instrumentProfile").get::<Token>()
@@ -85,8 +89,9 @@ pub(super) fn load_aircraft(
             detail: format!("OpenUSD stage '{identifier}' contained zero UsdGeomMesh prims"),
         });
     }
-    let atlas =
-        instruments.and_then(|pack| super::dials::attach_pack(&mut parts, pack, plates, &mounts));
+    let atlas = instruments.and_then(|pack| {
+        super::dials::attach_pack(&mut parts, pack, plates, Default::default(), &mounts)
+    });
     if atlas.is_none() && !mounts.is_empty() {
         return Err(MapAdapterError::OpenUsd {
             detail: "could not assemble instrument plates".into(),

@@ -4,28 +4,30 @@
 //! What each view fixes:
 //! - side view: the nose deck and keel lines, the windscreen (a straight line from the
 //!   sill at `FS 100` to the top bow at `FS 126.2`), the canopy top to `FS 165` and the
-//!   sill line `25.6 in` above the fuselage reference line;
+//!   nose deck reference `25.6 in` above the fuselage reference line;
+//! - the actual side cut is visible in the oblique G and H photographs.
+//!   The glass passes through the general arrangement's 15.2 inch buttock
+//!   at the deck reference and continues down to the sliding window pocket;
 //! - plan view: the half-breadth ahead of the wing (`18.995 in` callout), the gondola
-//!   tail cone above the wing (`FS 156..236`) and the canopy's footprint, which closes
-//!   at `FS 100` and `FS 184.5`;
+//!   tail cone above the wing, and the front closure at `FS 100`.
+//!   The rear cut wraps down around the fuselage. Its observed
+//!   aft edge extends beyond the plan outline at `FS 184.5`.
 //! - front view: the belly section and the canopy section at its peak.
 //!
-//! The port wing hides the canopy top aft of `FS 165` and the deck behind it on the
-//! side view, so those heights continue the visible slope to the canopy tail and on to
-//! the tail tip at the wing trailing edge; the height of maximum breadth is not drawn
-//! and is assumed.
+//! The wing hides the aft sill on the side view. The G and H obliques
+//! constrain the lower rim and termination in `vehicles/tools/p38g_sections.py`.
+//! The height of maximum breadth is an estimate.
 
 mod roof;
-pub(crate) use roof::RAIL as HATCH_RAIL_A;
+pub(crate) use roof::{POST_FOOT, RAIL as HATCH_RAIL_A, post_angle};
 
 use std::f32::consts::FRAC_PI_2;
 
 use glam::Vec3;
 
 use crate::drawing::{
-    CANOPY_SILL_ABOVE_FRL_IN, CANOPY_TAIL_FS_IN, CANOPY_TOP_ABOVE_FRL_IN, FRL_Z_M,
-    GONDOLA_HALF_BREADTH_IN, HATCH_AFT_FRAME_FS_IN, INCH_M, NOSE_Y_M, WINDSCREEN_BASE_FS_IN,
-    WINDSCREEN_TOP_FRAME_FS_IN,
+    CANOPY_SILL_ABOVE_FRL_IN, CANOPY_TOP_ABOVE_FRL_IN, FRL_Z_M, GONDOLA_HALF_BREADTH_IN,
+    HATCH_AFT_FRAME_FS_IN, INCH_M, NOSE_Y_M, WINDSCREEN_BASE_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN,
 };
 
 /// One gondola cross-section in drawing inches: stations aft of the nose, heights above
@@ -69,7 +71,12 @@ const fn row(
 }
 
 const HB: f32 = GONDOLA_HALF_BREADTH_IN;
-const SILL: f32 = CANOPY_SILL_ABOVE_FRL_IN;
+const SILL: f32 = crate::drawing::SIDE_WINDOW_SILL_IN;
+const DECK: f32 = CANOPY_SILL_ABOVE_FRL_IN;
+
+/// End of the lower retaining strip on the two Gs and the H proxy.
+/// The G general arrangement's plan outline is a separate datum.
+pub(crate) const REAR_RIM_END_FS_IN: f32 = 193.;
 
 /// Gondola sections, nose to tail.
 pub const GONDOLA_SECTIONS: &[GondolaSection] = &[
@@ -87,25 +94,53 @@ pub const GONDOLA_SECTIONS: &[GondolaSection] = &[
     row(70.0, 4.0, 17.8, 23.2, -28.7, 23.2, 0.0),
     row(80.0, 6.0, 18.65, 23.8, -29.5, 23.8, 0.0),
     row(90.0, 7.5, HB, 24.3, -29.7, 24.3, 0.0),
-    row(WINDSCREEN_BASE_FS_IN, 8.0, HB, SILL, -30.4, SILL, 0.0),
-    row(102.0, 8.0, HB, SILL, -30.5, 26.72, 5.3),
-    row(105.0, 8.0, HB, SILL, -30.7, 28.4, 10.1),
-    row(108.6, 8.0, HB, SILL, -30.9, 30.42, 11.7),
-    row(112.0, 8.0, HB, SILL, -31.01, 32.33, 13.1), // deepest keel
-    row(119.0, 8.0, HB, SILL, -30.6, 36.26, 15.2),  // wing root leading edge
-    row(WINDSCREEN_TOP_FRAME_FS_IN, 8.0, HB, SILL, -29.9, 40.3, 15.2),
-    row(130.0, 8.0, HB, SILL, -29.2, CANOPY_TOP_ABOVE_FRL_IN, 15.2),
-    row(135.0, 8.0, HB, SILL, -29.1, CANOPY_TOP_ABOVE_FRL_IN, 15.2), // canopy peak
-    row(140.0, 8.0, HB, SILL, -28.4, CANOPY_TOP_ABOVE_FRL_IN, 14.9),
-    row(145.0, 8.0, HB, SILL, -28.2, 41.2, 14.6),
-    row(150.0, 8.0, 18.6, SILL, -27.3, 40.5, 14.1),
-    row(HATCH_AFT_FRAME_FS_IN, 8.0, 17.6, SILL, -26.6, 39.4, 13.9),
-    row(160.0, 8.0, 17.05, SILL, -25.6, 37.8, 13.2), // main beam
-    row(165.0, 8.0, 16.75, 26.3, -24.9, 36.3, 12.4),
-    row(170.0, 7.5, 16.25, 27.0, -23.5, 34.6, 10.8),
-    row(175.0, 7.0, 15.6, 27.7, -22.6, 32.7, 8.9),
-    row(180.0, 6.5, 15.0, 28.4, -21.0, 30.8, 5.6),
-    row(CANOPY_TAIL_FS_IN, 6.0, 14.35, 29.0, -20.0, 29.0, 0.0),
+    row(WINDSCREEN_BASE_FS_IN, 8.0, HB, DECK, -30.4, DECK, 0.0),
+    row(102.0, 8.0, HB, 25.04, -30.5, 26.71, 5.3),
+    // Between the post foot and the fixed bow, the exterior photographs
+    // constrain the lower edge in elevation. Z-4986 supplies the inboard
+    // return in plan through the two bright lines just below the glass.
+    row(POST_FOOT, 8., HB, 24.25067, -30.62333, 27.73367, 8.32167),
+    row(105.0, 8.0, HB, 23.76, -30.7, 28.37, 10.2),
+    row(108.6, 8.0, HB, 21.39, -30.9, 30.36, 12.42),
+    row(112.0, 8.0, HB, 19.31, -31.01, 32.24, 14.24),
+    row(119.0, 8.0, HB, 17.03, -30.6, 36.12, 16.74),
+    row(
+        WINDSCREEN_TOP_FRAME_FS_IN,
+        8.0,
+        HB,
+        SILL,
+        -29.9,
+        40.1,
+        17.89,
+    ),
+    row(130.0, 8.0, HB, SILL, -29.2, CANOPY_TOP_ABOVE_FRL_IN, 17.95),
+    row(135.0, 8.0, HB, SILL, -29.1, CANOPY_TOP_ABOVE_FRL_IN, 17.95),
+    row(140.0, 8.0, HB, SILL, -28.4, CANOPY_TOP_ABOVE_FRL_IN, 17.84),
+    row(145.0, 8.0, HB, SILL, -28.2, 41.0, 17.59),
+    row(150.0, 8.0, 18.6, SILL, -27.3, 40.4, 17.17),
+    row(HATCH_AFT_FRAME_FS_IN, 8.0, 17.6, SILL, -26.6, 39.25, 16.35),
+    row(160.0, 8.0, 17.05, SILL, -27.3, 37.8, 16.05),
+    row(165.0, 8.0, 16.75, SILL, -26.0, 36.3, 15.73),
+    row(170.0, 7.5, 16.25, SILL, -24.9, 34.6, 15.15),
+    // The rim turns up onto the spine. Keep the extrapolated
+    // metal crown fair as the opening shrinks to a point.
+    row(175.0, 7.0, 15.6, SILL, -22.6, 32.7, 14.2),
+    row(180.0, 6.5, 15.0, 16.39, -21.0, 30.8, 12.96),
+    row(
+        crate::drawing::CANOPY_TAIL_FS_IN,
+        6.0,
+        14.35,
+        16.88,
+        -20.0,
+        29.0,
+        11.52,
+    ),
+    row(188.0, 5.74, 13.71, 19.13, -19.51, 27.5, 10.15),
+    row(190.0, 5.59, 13.35, 21.94, -19.22, 26.6, 8.6),
+    row(191.5, 5.48, 13.08, 24.14, -19.01, 25.85, 6.27),
+    row(192.5, 5.41, 12.9, 24.83, -18.87, 25.3, 3.63),
+    row(192.9, 5.38, 12.83, 24.99, -18.82, 25.07, 1.63),
+    row(REAR_RIM_END_FS_IN, 5.37, 12.81, 25.0, -18.8, 25.0, 0.0),
     row(198.0, 5.0, 11.9, 22.0, -18.1, 22.0, 0.0),
     row(210.0, 4.0, 9.4, 15.5, -16.0, 15.5, 0.0),
     row(223.0, 3.0, 5.25, 8.5, -11.0, 8.5, 0.0),
@@ -138,6 +173,13 @@ pub fn gondola_section(y: f32) -> GondolaSection {
         return first;
     }
     for pair in GONDOLA_SECTIONS.windows(2) {
+        // Round-tripping a frame through metres can leave a nonzero
+        // half-width at the point where both sides have to meet.
+        if let [_, b] = pair
+            && y == section_y(b)
+        {
+            return *b;
+        }
         if let [a, b] = pair
             && fs <= b.fs_in
         {
@@ -223,7 +265,7 @@ pub fn gondola_point(y: f32, theta: f32) -> Vec3 {
 #[must_use]
 pub fn canopy_point(y: f32, a: f32) -> Vec3 {
     let s = gondola_section(y);
-    let (x, h) = roof::section(a.abs().min(FRAC_PI_2));
+    let (x, h) = roof::section(s, a.abs().min(FRAC_PI_2));
     let sill = z_of(s.deck_h_in);
     let rise = ((s.canopy_top_h_in - s.deck_h_in) * INCH_M).max(0.0);
     Vec3::new(
@@ -246,7 +288,7 @@ pub fn gondola_half_width_at(y: f32, z: f32) -> f32 {
         w * (1.0 - cos_t * cos_t).max(0.0).sqrt().powf(a)
     };
     if z > sill && w_canopy > 0.0 {
-        w_canopy * roof::width((z - sill) / (z_canopy - sill).max(1e-6))
+        w_canopy * roof::width(s, (z - sill) / (z_canopy - sill).max(1e-6))
     } else if z >= z_mid {
         across((z - z_mid) / (z_top - z_mid).max(1e-4), UPPER_EXP, half_w)
     } else {

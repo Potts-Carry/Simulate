@@ -149,6 +149,12 @@ impl LoadedSyspack {
         self.instrument_pack.as_ref()?.instrument_pack()
     }
 
+    /// Optional artwork verified against the pinned instrument pack.
+    #[must_use]
+    pub fn instrument_artwork(&self) -> Option<&[u8]> {
+        self.instrument_pack.as_ref()?.asset("artwork.json")
+    }
+
     /// The vehicle's pitot-static device with `id`, which instruments bound to
     /// `pitot_static.<id>` read.
     #[must_use]

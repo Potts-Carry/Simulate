@@ -30,7 +30,9 @@ mod virtual_camera;
 mod visual_harness;
 mod weather;
 
-pub use airframe::{AirframeLights, CanopyOpening, CockpitControls, FlapSelector, PropellerShaft};
+pub use airframe::{
+    AirframeLights, CanopyOpening, CockpitControls, FlapSelector, IgnitionControls, PropellerShaft,
+};
 pub use block::{Block, BlockError};
 pub use camera_sensor::{
     CAMERA_DEFAULT_PERIOD, CameraFrameCapture, CameraMount, CameraPoseEcef, CameraSensorBlock,

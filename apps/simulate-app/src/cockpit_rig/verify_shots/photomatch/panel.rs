@@ -21,7 +21,9 @@ const SEEN: [(&str, [f64; 2]); 15] = [
     ("engine_coolant_left", [516.0, 593.0]),
     ("engine_coolant_right", [524.0, 668.0]),
     ("flight_altimeter", [855.0, 497.0]),
-    ("magnetic_compass", [1001.0, 545.0]),
+    // The lower central aperture is the directional gyro. The magnetic
+    // compass projects on a bracket outside this homography's plane.
+    ("directional_gyro", [1001.0, 545.0]),
     ("flight_rate_of_climb", [1148.0, 497.0]),
     ("turn_and_bank", [1155.0, 597.0]),
     ("aux_suction", [1345.0, 607.0]),
@@ -88,10 +90,10 @@ fn the_pack_layout_lands_on_the_instruments_of_lockheeds_frontal_photograph() {
         })
         .collect();
     let rms = (errors.iter().map(|(_, e)| e * e).sum::<f64>() / errors.len() as f64).sqrt();
-    // About 1.3 px to the millimetre at the board: 5 px rms is 4 mm.
-    assert!(rms < 5.0, "rms {rms:.1} px: {errors:?}");
+    // Allow one reading error RMS and up to two at an individual mark.
+    assert!(rms < 4.0, "rms {rms:.1} px: {errors:?}");
     for (slot, error) in &errors {
-        assert!(*error < 10.0, "{slot} is {error:.1} px off: {errors:?}");
+        assert!(*error < 8.0, "{slot} is {error:.1} px off: {errors:?}");
     }
 }
 
@@ -110,9 +112,9 @@ fn each_slot_is_placed_by_the_rest_of_the_board() {
         let h = homography(&others).expect("homography");
         let [pu, pv] = project(&h, *board);
         let error = (pu - u).hypot(pv - v);
-        // 16 px is 12 mm, a seventh of a 3-1/8 in case.
+        // Use the same allowance when predicting a withheld slot.
         assert!(
-            error < 16.0,
+            error < 8.0,
             "{slot} lands {error:.1} px from its instrument"
         );
     }

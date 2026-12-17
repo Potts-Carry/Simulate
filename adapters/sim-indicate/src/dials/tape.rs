@@ -81,8 +81,13 @@ pub fn bake_tape_strip(
                     }
                 }
                 w.fill_color(ink)?;
-                let size = tape.numeral_size * px_per_unit;
                 for numeral in tape.numerals {
+                    let size = match source.tape_emphasis {
+                        Some([every, height]) if (numeral.value % every).abs() < f32::EPSILON => {
+                            height
+                        }
+                        _ => tape.numeral_size,
+                    } * px_per_unit;
                     for x in xs(numeral.value) {
                         if (-2.0 * size..side as f32 + 2.0 * size).contains(&x) {
                             let y = top + tape.numeral_at * row_h;

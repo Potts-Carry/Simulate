@@ -3,11 +3,11 @@
 //! wheel): the main switch box hanging under the board's right half, the row of
 //! switches under it, and the reflector gunsight in its frame over the coaming.
 //!
-//! Each outline is read off the photograph through the camera solved on the
-//! station 126.2 frame and the board, which places a point across and up the
-//! ship to about 3 cm once its station is known. The stations are not seen in a
-//! view from behind: the gunsight's is the manual's arm, the boxes' are assumed,
-//! and each is stated at its constant.
+//! The two faces of the switch box are registered separately on the wing
+//! scans and Z-4986. Their returns and the depth of the case are inferred.
+
+mod switchbox;
+pub(crate) use switchbox::{legend_frame, legends};
 
 use glam::Vec3;
 
@@ -18,29 +18,13 @@ use crate::mesh::{MeshBuilder, P38Material, P38MeshPrim, P38PartRole, fixed, mat
 use crate::stations::ARMOR_GLASS;
 
 /// Black wrinkle-finished electrical boxes.
-const BOX_BLACK: P38Material = mat([0.035, 0.035, 0.037], 0.05, 0.85);
+const BOX_BLACK: P38Material = mat([0.009, 0.009, 0.0094], 0.14, 0.49);
 /// Bright toggle levers and screw heads.
-const TOGGLE_BRIGHT: P38Material = mat([0.62, 0.62, 0.60], 0.9, 0.35);
+const TOGGLE_BRIGHT: P38Material = mat([0.37, 0.36, 0.342], 0.89, 0.234);
 /// The sight frame's unpainted sheet.
 const FRAME_ALUMINIUM: P38Material = mat([0.55, 0.56, 0.57], 0.85, 0.45);
 /// The sight head's black body.
 const SIGHT_BLACK: P38Material = mat([0.03, 0.03, 0.032], 0.2, 0.6);
-
-/// The main switch box: its span across the ship, and its top and bottom below
-/// the centre of the board. Its top lip clears the bottom instrument flanges.
-const SWITCH_BOX_X: (f32, f32) = (-0.155, 0.390);
-const SWITCH_BOX_BELOW_BOARD_CENTRE: (f32, f32) = (0.24, 0.378);
-/// How far the box's face stands aft of the board's plane. Assumed.
-const SWITCH_BOX_AFT_M: f32 = 0.058;
-/// The six toggles along the top of the box's right half, as photographed.
-const SWITCH_BOX_TOGGLES_X: (f32, f32) = (0.07, 0.21);
-
-/// The lower switch row: its span across the ship, and its top and bottom below
-/// the centre of the board. Its top lip clears the bottom instrument flanges.
-const SWITCH_ROW_X: (f32, f32) = (-0.134, 0.396);
-const SWITCH_ROW_BELOW_BOARD_CENTRE: (f32, f32) = (0.378, 0.44);
-/// How far the row's face stands aft of the board's plane. Assumed.
-const SWITCH_ROW_AFT_M: f32 = 0.078;
 
 /// The gunsight frame: half its width, and its bottom and top above the canopy
 /// sill, as photographed with the frame taken at the gunsight's station.
@@ -53,105 +37,11 @@ const SIGHT_BAR_HOLES: usize = 7;
 const SIGHT_RING_ABOVE_SILL_M: f32 = 0.147;
 const SIGHT_RING_RADIUS_M: f32 = 0.043;
 
-/// The middle of the main switch box's face, the side the pilot sees.
-pub(crate) fn main_switch_box_face() -> Vec3 {
-    let [_, board_y, board_z] = p38g_cockpit_contract().main_instrument_panel.center_m;
-    let (top, bottom) = SWITCH_BOX_BELOW_BOARD_CENTRE;
-    Vec3::new(
-        0.5 * (SWITCH_BOX_X.0 + SWITCH_BOX_X.1),
-        board_y - SWITCH_BOX_AFT_M,
-        board_z - 0.5 * (top + bottom),
-    )
-}
-
 pub(crate) fn fitting_prims() -> Vec<P38MeshPrim> {
     let contract = p38g_cockpit_contract();
-    let mut prims = switch_prims(&contract);
+    let mut prims = switchbox::prims();
     prims.extend(gunsight_prims(&contract));
     prims
-}
-
-/// A row of `count` toggle levers from `from` to `to`, each standing out of
-/// the face toward the pilot and a little up.
-fn toggles(mesh: &mut MeshBuilder, from: Vec3, to: Vec3, count: usize) {
-    for i in 0..count {
-        let t = if count > 1 {
-            i as f32 / (count - 1) as f32
-        } else {
-            0.5
-        };
-        let base = from + (to - from) * t;
-        let tip = base + Vec3::new(0.0, -0.022, 0.008);
-        mesh.tube(base, base - Vec3::Y * 0.003, 0.009, 0.009, 14);
-        mesh.tube(
-            base - Vec3::Y * 0.003,
-            base - Vec3::Y * 0.008,
-            0.007,
-            0.007,
-            6,
-        );
-        mesh.tube(base, tip, 0.0035, 0.0028, 8);
-        mesh.ellipsoid(tip, Vec3::splat(0.0042), 8, 6);
-    }
-}
-
-fn switch_prims(contract: &CockpitInteriorContract) -> Vec<P38MeshPrim> {
-    let [_, board_y, board_z] = contract.main_instrument_panel.center_m;
-    let mut boxes = MeshBuilder::new();
-    let mut levers = MeshBuilder::new();
-    let (box_top, box_bottom) = SWITCH_BOX_BELOW_BOARD_CENTRE;
-    let box_face = board_y - SWITCH_BOX_AFT_M;
-    boxes.cuboid(
-        Vec3::new(SWITCH_BOX_X.0, box_face, board_z - box_bottom),
-        Vec3::new(SWITCH_BOX_X.1, board_y, board_z - box_top),
-    );
-    let toggle_z = board_z - box_top - 0.030;
-    toggles(
-        &mut levers,
-        Vec3::new(SWITCH_BOX_TOGGLES_X.0, box_face, toggle_z),
-        Vec3::new(SWITCH_BOX_TOGGLES_X.1, box_face, toggle_z),
-        6,
-    );
-    let (row_top, row_bottom) = SWITCH_ROW_BELOW_BOARD_CENTRE;
-    let row_face = board_y - SWITCH_ROW_AFT_M;
-    boxes.cuboid(
-        Vec3::new(SWITCH_ROW_X.0, row_face, board_z - row_bottom),
-        Vec3::new(SWITCH_ROW_X.1, board_y, board_z - row_top),
-    );
-    let row_z = board_z - 0.5 * (row_top + row_bottom);
-    toggles(
-        &mut levers,
-        Vec3::new(SWITCH_ROW_X.0 + 0.16, row_face, row_z),
-        Vec3::new(SWITCH_ROW_X.0 + 0.36, row_face, row_z),
-        8,
-    );
-    let mut marks = MeshBuilder::new();
-    switch_hardware(
-        &mut boxes,
-        &mut levers,
-        &mut marks,
-        Vec3::new(0.0, row_face, row_z),
-    );
-    vec![
-        fixed(
-            "/P38g/CockpitInterior/SwitchBoxes/Graduations",
-            P38PartRole::CabinInterior,
-            mat([0.67, 0.60, 0.45], 0.0, 0.7),
-            marks,
-        ),
-        fixed(
-            "/P38g/CockpitInterior/SwitchBoxes",
-            P38PartRole::CabinInterior,
-            BOX_BLACK,
-            boxes,
-        ),
-        fixed(
-            "/P38g/CockpitInterior/SwitchBoxes/Toggles",
-            P38PartRole::CabinInterior,
-            TOGGLE_BRIGHT,
-            levers,
-        ),
-    ]
 }
 
 fn gunsight_prims(contract: &CockpitInteriorContract) -> Vec<P38MeshPrim> {
@@ -231,70 +121,3 @@ fn gunsight_prims(contract: &CockpitInteriorContract) -> Vec<P38MeshPrim> {
 
 #[cfg(test)]
 mod tests;
-
-/// Relief on the two switch rows visible below the main board in Z-4986.
-/// The curved scales are unnumbered where the print cannot be read.
-fn switch_hardware(
-    boxes: &mut MeshBuilder,
-    bright: &mut MeshBuilder,
-    marks: &mut MeshBuilder,
-    row: Vec3,
-) {
-    let centre = main_switch_box_face();
-    let top = Vec3::new(0.0, centre.y, centre.z);
-    let aft = Vec3::NEG_Y;
-    for (origin, left, right, half) in [
-        (top, SWITCH_BOX_X.0, SWITCH_BOX_X.1, 0.069),
-        (row, SWITCH_ROW_X.0, SWITCH_ROW_X.1, 0.031),
-    ] {
-        for sign in [-1.0, 1.0] {
-            let z = origin.z + sign * (half - 0.004);
-            boxes.tube(
-                Vec3::new(left, origin.y, z),
-                Vec3::new(right, origin.y, z),
-                0.003,
-                0.003,
-                10,
-            );
-            for x in [left + 0.011, right - 0.011] {
-                bright.ellipsoid(
-                    Vec3::new(x, origin.y, z - sign * 0.007),
-                    Vec3::new(0.0035, 0.0016, 0.0035),
-                    10,
-                    6,
-                );
-            }
-        }
-    }
-    for (x, r) in [(-0.082, 0.043), (0.27, 0.028), (0.342, 0.028)] {
-        let at = top + Vec3::X * x + Vec3::Z * 0.009;
-        bright.tube(at, at + aft * 0.004, r, r, 32);
-        boxes.tube(at + aft * 0.004, at + aft * 0.007, r - 0.002, r - 0.003, 32);
-        for i in 0..=20 {
-            let angle = (i as f32 - 10.0) * 0.122;
-            let ray = Vec3::new(angle.sin(), 0.0, angle.cos());
-            let len = if i % 5 == 0 { 0.095 } else { 0.045 };
-            marks.slab(
-                at + aft * 0.0074 + ray * (0.85 - len) * r,
-                ray * r * len,
-                ray.cross(aft) * 0.00052,
-                aft * 0.00018,
-            );
-        }
-        if x < 0.0 {
-            bright.tube(at + aft * 0.007, at + aft * 0.023, 0.014, 0.011, 16);
-            boxes.tube(at + aft * 0.018, at + aft * 0.036, 0.009, 0.011, 16);
-        }
-    }
-    for x in [-0.057, -0.006, 0.285, 0.341] {
-        let at = row + Vec3::X * x;
-        bright.tube(at, at + aft * 0.003, 0.017, 0.017, 18);
-        boxes.tube(at + aft * 0.003, at + aft * 0.021, 0.014, 0.012, 14);
-        marks.slab(
-            at + aft * 0.021,
-            Vec3::X * 0.0014,
-            Vec3::Z * 0.009,
-            aft * 0.0003,
-        );
-    }
-}

@@ -3,9 +3,9 @@
 //! model is flying.
 
 use glam::{DMat4, DVec3};
-use sim_core::{CockpitControls, FlapSelector};
+use sim_core::{AirframeArticulation, CockpitControls, FlapSelector};
 
-/// The pilot's control a [`ControlJoint`] follows.
+/// The input or sensed position a [`ControlJoint`] follows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ControlChannel {
     /// Control column, −1 full forward to 1 full back.
@@ -20,12 +20,24 @@ pub enum ControlChannel {
     Propeller(usize),
     /// An engine's mixture lever, 0 idle cut-off to 1 full rich.
     Mixture(usize),
+    /// Magneto detent (off, left, right, both).
+    Magnetos,
+    /// Master ignition paddle, 0 down and 1 up.
+    IgnitionMaster,
     /// A trim control, −1 to 1 (`0` aileron, `1` elevator, `2` rudder).
     Trim(usize),
     /// The flap selector's detent: 0 `UP`, 1 `CLOSED`, 2 `MANEUVER`, 3 `DOWN`.
     FlapSelector,
     /// The landing-gear lever: 0 up, 1 down.
     GearLever,
+    /// Measured tricycle gear extension, 0 stowed to 1 deployed.
+    GearPosition,
+    /// Measured flap angle in degrees, independent of the selector.
+    FlapAngle,
+    /// Reading light swivel between vertical and panel settings.
+    MapLightAim,
+    /// Front bow latch, 0 stowed to 1 swung down, indexed from port.
+    HatchLatch(usize),
     /// The canopy's top hatch, 0 shut to 1 fully raised.
     CanopyHatch,
     /// A canopy side window, 0 shut to 1 wound fully down (`0` left, `1` right).
@@ -36,8 +48,7 @@ impl ControlChannel {
     /// The channel named by a `sim:control*:channel` token, if any.
     #[must_use]
     pub fn from_token(token: &str) -> Option<Self> {
-        // Left and right, of an engine's lever or a side window.
-        let engine = |side: &str| match side {
+        let side_index = |side: &str| match side {
             "left" => Some(0),
             "right" => Some(1),
             _ => None,
@@ -47,11 +58,13 @@ impl ControlChannel {
                 "pitch" => Self::Pitch,
                 "roll" => Self::Roll,
                 "yaw" => Self::Yaw,
+                "magnetos" => Self::Magnetos,
                 _ => return None,
             },
-            Some(("throttle", side)) => Self::Throttle(engine(side)?),
-            Some(("propeller", side)) => Self::Propeller(engine(side)?),
-            Some(("mixture", side)) => Self::Mixture(engine(side)?),
+            Some(("ignition", "master")) => Self::IgnitionMaster,
+            Some(("throttle", side)) => Self::Throttle(side_index(side)?),
+            Some(("propeller", side)) => Self::Propeller(side_index(side)?),
+            Some(("mixture", side)) => Self::Mixture(side_index(side)?),
             Some(("trim", axis)) => Self::Trim(match axis {
                 "aileron" => 0,
                 "elevator" => 1,
@@ -59,14 +72,18 @@ impl ControlChannel {
                 _ => return None,
             }),
             Some(("flap", "selector")) => Self::FlapSelector,
+            Some(("gear", "position")) => Self::GearPosition,
+            Some(("flap", "angle")) => Self::FlapAngle,
+            Some(("latch", side)) => Self::HatchLatch(side_index(side)?),
+            Some(("map", "light_aim")) => Self::MapLightAim,
             Some(("gear", "lever")) => Self::GearLever,
             Some(("canopy", "hatch")) => Self::CanopyHatch,
-            Some(("window", side)) => Self::SideWindow(engine(side)?),
+            Some(("window", side)) => Self::SideWindow(side_index(side)?),
             Some(_) => return None,
         })
     }
 
-    /// The channel's value in `cockpit`.
+    /// Pilot input, or NaN for a position sensed at the airframe.
     #[must_use]
     pub fn value(self, cockpit: &CockpitControls) -> f64 {
         let pick = |values: &[f64], i: usize| values.get(i).copied().unwrap_or(0.0);
@@ -77,6 +94,13 @@ impl ControlChannel {
             Self::Throttle(i) => pick(&cockpit.throttle_norm, i),
             Self::Propeller(i) => pick(&cockpit.prop_norm, i),
             Self::Mixture(i) => pick(&cockpit.mixture_norm, i),
+            Self::Magnetos => match cockpit.ignition.magnetos {
+                sim_core::MagnetoSwitch::Off => 0.0,
+                sim_core::MagnetoSwitch::Left => 1.0,
+                sim_core::MagnetoSwitch::Right => 2.0,
+                sim_core::MagnetoSwitch::Both | sim_core::MagnetoSwitch::Start => 3.0,
+            },
+            Self::IgnitionMaster => f64::from(u8::from(cockpit.ignition.master_on)),
             Self::Trim(i) => pick(&cockpit.trim_norm, i),
             Self::FlapSelector => match cockpit.flap_selector {
                 FlapSelector::Up => 0.0,
@@ -84,7 +108,10 @@ impl ControlChannel {
                 FlapSelector::Maneuver => 2.0,
                 FlapSelector::Down => 3.0,
             },
+            Self::GearPosition | Self::FlapAngle => f64::NAN,
+            Self::MapLightAim => cockpit.map_light_aim_norm.clamp(0., 1.),
             Self::GearLever => f64::from(u8::from(cockpit.gear_lever_down)),
+            Self::HatchLatch(i) => pick(&cockpit.hatch_latch_norm, i).clamp(0., 1.),
             Self::CanopyHatch => cockpit.canopy.hatch,
             Self::SideWindow(i) => pick(&cockpit.canopy.side_windows, i),
         }
@@ -111,8 +138,14 @@ pub struct ControlJoint {
 }
 
 impl ControlJoint {
-    fn matrix(&self, cockpit: &CockpitControls) -> DMat4 {
-        let value = self.channel.value(cockpit);
+    fn matrix(&self, state: &AirframeArticulation) -> DMat4 {
+        // With no feedback, leave the printed OFF sector in the aperture.
+        // A lever setting does not tell us where a mechanism stopped.
+        let value = match self.channel {
+            ControlChannel::GearPosition => state.gear_pos_norm,
+            ControlChannel::FlapAngle => state.flap_deg,
+            channel => channel.value(&state.cockpit),
+        };
         let travel = if value.is_finite() {
             (value - self.rest) * self.per_unit
         } else {
@@ -131,10 +164,10 @@ impl ControlJoint {
 
 /// The part-local motion of a control on `joints`, the first joint outermost: a
 /// wheel turning on a column that itself pitches lists the column's joint first.
-pub(super) fn control_matrix(joints: &[ControlJoint], cockpit: &CockpitControls) -> DMat4 {
+pub(super) fn control_matrix(joints: &[ControlJoint], state: &AirframeArticulation) -> DMat4 {
     joints
         .iter()
-        .fold(DMat4::IDENTITY, |m, joint| m * joint.matrix(cockpit))
+        .fold(DMat4::IDENTITY, |m, joint| m * joint.matrix(state))
 }
 
 /// The renderer's joints for the P-38G's authored ones, dropping any whose channel

@@ -12,7 +12,10 @@ use crate::usd_aircraft::{ControlChannel, ControlJoint};
 pub(super) fn joints(prim: &Prim, role: PartRole) -> Result<Vec<ControlJoint>, MapAdapterError> {
     if !matches!(
         role,
-        PartRole::CockpitControl | PartRole::CabinGlass | PartRole::CabinExterior
+        PartRole::CockpitControl
+            | PartRole::CabinGlass
+            | PartRole::CabinExterior
+            | PartRole::DisplaySurface
     ) {
         return Ok(Vec::new());
     }

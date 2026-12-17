@@ -45,6 +45,9 @@ pub enum AppSimError {
     /// Indicate software rasterizer or volumetric emitter failed.
     #[error("avionics panel rendering failed")]
     Panel(#[from] PanelError),
+    /// The active aircraft carries incompatible instrument artwork.
+    #[error(transparent)]
+    InstrumentArtwork(#[from] sim_indicate::ArtworkError),
     /// Shared-GPU MapLibre truth or belief adapter failed.
     #[error("MapLibre scene or avionics underlay failed")]
     Map(#[from] MapAdapterError),

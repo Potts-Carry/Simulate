@@ -24,6 +24,7 @@ struct CachedAeroSpecs {
     envelope: Option<(AirspeedEnvelope, f64)>,
     pec: Option<PitotStaticCalibration>,
     instruments: Option<InstrumentPackDocument>,
+    artwork: Option<Vec<u8>>,
 }
 
 static C172_SPECS: OnceLock<CachedAeroSpecs> = OnceLock::new();
@@ -36,6 +37,7 @@ fn package_aero_specs(pkg: Result<LoadedSyspack, sim_pack::PackError>) -> Cached
             envelope: None,
             pec: None,
             instruments: None,
+            artwork: None,
         };
     };
     let envelope = pkg.airspeed_envelope().cloned().map(|env| {
@@ -51,6 +53,7 @@ fn package_aero_specs(pkg: Result<LoadedSyspack, sim_pack::PackError>) -> Cached
         envelope,
         pec,
         instruments,
+        artwork: pkg.instrument_artwork().map(<[u8]>::to_vec),
     }
 }
 
@@ -110,6 +113,13 @@ impl Flight {
             return self.liveries.external_meta(slot)?.instruments.as_ref();
         }
         self.active_aero_specs()?.instruments.as_ref()
+    }
+
+    pub(super) fn instrument_artwork(&self) -> Option<&[u8]> {
+        if let Some(slot) = self.free_vehicle().and_then(|v| v.external_slot()) {
+            return self.liveries.external_meta(slot)?.artwork.as_deref();
+        }
+        self.active_aero_specs()?.artwork.as_deref()
     }
 
     /// Active fixed-wing [`ResolvedAirspeedEnvelope`] scaled to live gross mass (`kg`)

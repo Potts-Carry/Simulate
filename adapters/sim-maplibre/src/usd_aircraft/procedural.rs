@@ -87,55 +87,12 @@ impl UsdAircraftAsset {
         let skin = sim_p38g::P38Skin::new(&prims).map_err(|err| MapAdapterError::OpenUsd {
             detail: format!("P-38G skin: {err}"),
         })?;
-        let mut parts: Vec<UsdMeshPart> = prims
-            .into_iter()
-            .map(|prim| UsdMeshPart {
-                detail: p38_finish::detail(&prim.prim_path),
-                surface: crate::usd_aircraft::PartSurface::Material,
-                prim_path: prim.prim_path,
-                role: PartRole::from_token(prim.role.as_token()),
-                material: PbrMaterial {
-                    diffuse_rgb: prim.material.diffuse_rgb,
-                    emissive_rgb: prim.material.emissive_rgb,
-                    metallic: prim.material.metallic,
-                    roughness: prim.material.roughness,
-                    opacity: prim.material.opacity,
-                },
-                double_sided: prim.double_sided,
-                rest_to_aircraft: prim.rest_to_aircraft,
-                custom_hinge_axis: prim.custom_hinge_axis,
-                needle_channel: None,
-                control_joints: controls::from_p38(&prim.control_joints),
-                vertices: prim
-                    .vertices
-                    .into_iter()
-                    .map(|v| UsdMeshVertex {
-                        position: v.position,
-                        normal: v.normal,
-                        uv: v.uv,
-                        occlusion: 1.0,
-                        tangent: crate::UsdMeshVertex::NO_TANGENT,
-                    })
-                    .collect(),
-                indices: prim.indices,
-            })
-            .collect();
-        let atlas = sim_p38g::p38g_instrument_pack().and_then(|pack| {
-            let plates = sim_p38g::p38g_placards()
-                .into_iter()
-                .map(|p| {
-                    (
-                        format!("/P38g/CockpitInterior/Placards/{}", p.name),
-                        p.text.to_owned(),
-                    )
-                })
-                .collect();
-            super::dials::attach_pack(&mut parts, &pack, plates, &[])
-        });
+        let mut parts: Vec<UsdMeshPart> = prims.into_iter().map(p38_part).collect();
+        let atlas = p38_dials(&mut parts)?;
         let mut asset = assemble("p38g", parts)?;
         // Only the seated view adapts to the shaded panel under the glare shield.
         asset.enclosed_cabin = true;
-        asset.display_atlas = atlas.map(Arc::new);
+        asset.display_atlas = Some(Arc::new(atlas));
         asset.uv_flood_lamp_m =
             Some(glam::Vec3::from_array(sim_p38g::p38g_uv_flood_lamp_m()).as_dvec3());
         p38_finish::finish(&mut asset, skin);
@@ -147,6 +104,73 @@ impl UsdAircraftAsset {
     pub fn lunar_lander() -> Result<Self, MapAdapterError> {
         assemble("lunar_lander", lunar_lander::parts())
     }
+}
+
+pub(super) fn p38_part(prim: sim_p38g::P38MeshPrim) -> UsdMeshPart {
+    UsdMeshPart {
+        detail: p38_finish::detail(&prim.prim_path),
+        surface: crate::usd_aircraft::PartSurface::Material,
+        prim_path: prim.prim_path,
+        role: PartRole::from_token(prim.role.as_token()),
+        material: PbrMaterial {
+            diffuse_rgb: prim.material.diffuse_rgb,
+            emissive_rgb: prim.material.emissive_rgb,
+            metallic: prim.material.metallic,
+            roughness: prim.material.roughness,
+            opacity: prim.material.opacity,
+        },
+        double_sided: prim.double_sided,
+        rest_to_aircraft: prim.rest_to_aircraft,
+        custom_hinge_axis: prim.custom_hinge_axis,
+        needle_channel: None,
+        control_joints: controls::from_p38(&prim.control_joints),
+        vertices: prim
+            .vertices
+            .into_iter()
+            .map(|v| UsdMeshVertex {
+                position: v.position,
+                normal: v.normal,
+                uv: v.uv,
+                occlusion: 1.0,
+                tangent: crate::UsdMeshVertex::NO_TANGENT,
+            })
+            .collect(),
+        indices: prim.indices,
+    }
+}
+
+// Fixed artwork and the moving dials must resolve against the same
+// package pin, including the font selected for the lettering.
+fn p38_dials(parts: &mut Vec<UsdMeshPart>) -> Result<super::dials::DisplayAtlas, MapAdapterError> {
+    let failure = |detail: String| MapAdapterError::OpenUsd {
+        detail: format!("P-38G panel {detail}"),
+    };
+    let spec: sim_pack::SyspackManifest = serde_json::from_str(sim_p38g::p38g_package_source())
+        .map_err(|e| failure(e.to_string()))?;
+    let pin = spec
+        .instrument_pack
+        .ok_or_else(|| failure("missing pack pin".into()))?;
+    let source = sim_pack::builtin_instrument_pack_source(&pin.id)
+        .ok_or_else(|| failure(format!("missing pack {}", pin.id)))?;
+    let package = sim_pack::VerifiedSyspack::load_pinned(&source, &pin)
+        .map_err(|e| failure(e.to_string()))?;
+    let pack = package
+        .instrument_pack()
+        .ok_or_else(|| failure("missing instruments".into()))?;
+    let drawing = package
+        .asset("artwork.json")
+        .ok_or_else(|| failure("missing instrument artwork".into()))?;
+    let artwork = serde_json::from_slice(drawing).map_err(|e| failure(e.to_string()))?;
+    let plates = sim_p38g::p38g_placards()
+        .into_iter()
+        .map(|p| super::dials::Inscription {
+            path: format!("/P38g/CockpitInterior/Placards/{}", p.name),
+            text: p.text.to_owned(),
+            stencil_srgb: p.stencil_ink_srgb(),
+        })
+        .collect();
+    super::dials::attach_pack(parts, pack, plates, artwork, &[])
+        .ok_or_else(|| failure("could not assemble display atlas".into()))
 }
 
 /// Rejects empty or non-finite geometry so a procedural asset fails loudly at construction.

@@ -9,23 +9,28 @@
 //! and its painted scale cannot disagree. The mechanism's lag and
 //! instrument error stay with the mechanism; the law stays with Indicate.
 
+mod altimeter;
 mod bake;
 mod convert;
+mod engraving;
 mod house;
 mod indications;
 mod lettering;
 mod panel;
+mod printing;
 mod source;
 mod tape;
 
 pub use bake::{
     FaceBake, OFF_FLAG_TEXT, bake_drum_strip, bake_face, bake_off_flag, bake_placard,
-    bake_radio_alphabet,
+    bake_placard_with_colors, bake_radio_alphabet,
 };
+pub use engraving::FixedFace;
 pub use indications::{EngineGauges, GaugeIndications, GaugeState};
 pub use lettering::PanelLettering;
 pub use panel::{PanelDials, SlotDial};
-pub use source::{DialSource, Lane, PointerValues};
+pub use printing::{ArtworkError, PanelArtwork};
+pub use source::{DialSource, Inclinometer, Lane, PointerValues};
 pub use tape::{TapeBake, bake_tape_strip};
 
 #[cfg(test)]

@@ -10,8 +10,8 @@
       "size_bytes": 1683
     },
     "fdm/p38g.xml": {
-      "sha256": "0676aa19e5badb9a5af022a38112ca52b1ee0ac7f9fbd7ef04bde6788bb6dcea",
-      "size_bytes": 85851
+      "sha256": "39ad173307bd3bce2af06fdf76a3ec750b3fbbd62b9d409e20a9bda2b073bc1b",
+      "size_bytes": 85833
     },
     "performance/airspeed_envelope.json": {
       "sha256": "7fa9f8977d7cbfff421def525558d8d228a88d5b3b25f4ce280b92a5b78b6cd7",
@@ -313,6 +313,6 @@
   "instrument_pack": {
     "id": "usaaf-1943-fighter",
     "version": "2.0.0",
-    "manifest_sha256": "f2276f43daacde5851a4ffaf179a1ddba6a83a441fd27fe8c68a247a3e952868"
+    "manifest_sha256": "3670f8b750b3e0b681f36253baddfed068b352abc79407fee79d75658831ed7b"
   }
 }

@@ -1,7 +1,7 @@
 //! Canopy glazing lofted over the gondola's canopy sections, the flush frame straps
 //! over the drawn bows, and the flat armoured glass behind the windscreen.
 
-use std::f32::consts::PI;
+mod mirror;
 
 use glam::{DMat4, DVec3, Vec3};
 
@@ -9,89 +9,90 @@ use crate::cockpit_reservation::{
     AUX_SIGHT_LINE_ABOVE_FRL_IN, AUX_SIGHT_PORT_IN, BEAD_SIGHT_FS_IN, RING_SIGHT_FS_IN,
 };
 use crate::drawing::{
-    CANOPY_TAIL_FS_IN, FRL_Z_M, HATCH_AFT_FRAME_FS_IN, INCH_M, MIRROR_FAIRING_APEX_ABOVE_FRL_IN,
-    MIRROR_FAIRING_FS_IN, MIRROR_FAIRING_WIDTH_IN, WINDSCREEN_BASE_FS_IN, WINDSCREEN_SLOPE_DEG,
-    WINDSCREEN_TOP_FRAME_FS_IN, frl_to_z, fs_to_y,
+    HATCH_AFT_FRAME_FS_IN, INCH_M, WINDSCREEN_BASE_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN, frl_to_z,
+    fs_to_y,
 };
-use crate::gondola::{GONDOLA_SECTIONS, canopy_point, canopy_sill_z, section_y};
+use crate::gondola::{
+    GONDOLA_SECTIONS, REAR_RIM_END_FS_IN, canopy_point, canopy_sill_z, section_y,
+};
 use crate::mesh::{Inside, MeshBuilder, P38ControlJoint, P38MeshPrim, P38PartRole, fixed, part};
 use crate::stations::{ARMOR_GLASS, CANOPY_FRAME, CANOPY_GLASS, GUNMETAL};
 
-/// Model `y` of the middle of the top hatch.
-pub(crate) fn hatch_mid_y() -> f32 {
-    fs_to_y(0.5 * (WINDSCREEN_TOP_FRAME_FS_IN + HATCH_AFT_FRAME_FS_IN))
+/// Inner windscreen, rear face. The perforated shelf's two rear
+/// corners register in all three Lockheed plates. Its upper rail is
+/// immediately under the padded beam in the two wing views. The taper
+/// and concealed edges are estimates. These are visual surfaces.
+pub(crate) fn inner_pane() -> [Vec3; 4] {
+    let lower = Vec3::new(-0.002, 0.467, 0.658);
+    let upper = Vec3::new(-0.002, 0.261, 0.856);
+    [
+        lower - Vec3::X * 0.155,
+        lower + Vec3::X * 0.155,
+        upper + Vec3::X * 0.116,
+        upper - Vec3::X * 0.116,
+    ]
 }
 
-/// Stations the armoured glass spans, and its gap inside the windscreen line.
-const ARMOR_GLASS_FS_IN: (f32, f32) = (108.0, 123.0);
-const ARMOR_GLASS_INSET_M: f32 = 0.045;
-/// Half-widths of the armoured glass at its lower and upper edges.
-const ARMOR_GLASS_HALF_M: (f32, f32) = (0.14, 0.09);
+/// Optical section estimated from the two lips of the inner channel.
+pub(crate) const INNER_CHANNEL_M: f32 = 0.033;
 
-/// Corners of the armoured glass (lower port, lower starboard, upper starboard, upper
-/// port): a flat pane parallel to the windscreen's centre line, just inside it.
-pub(crate) fn armor_glass_corners() -> [Vec3; 4] {
-    let slope = WINDSCREEN_SLOPE_DEG.to_radians();
-    let on_line = |fs: f32| {
-        let y = fs_to_y(fs);
-        let rise = (fs - WINDSCREEN_BASE_FS_IN) * INCH_M * slope.tan();
-        let z = canopy_sill_z(fs_to_y(WINDSCREEN_BASE_FS_IN)) + rise;
-        // Inward normal of the windscreen line: aft and down.
-        Vec3::new(0.0, y, z) + Vec3::new(0.0, -slope.sin(), -slope.cos()) * ARMOR_GLASS_INSET_M
+fn inner_glazing() -> P38MeshPrim {
+    let [a, b, c, d] = inner_pane();
+    let normal = (d - a).cross(b - a).normalize();
+    // The top of the channel is mitred against the horizontal pad support.
+    let seat = |bottom: Vec3, top: Vec3, off: Vec3| {
+        bottom + off + (top - bottom) * ((0.8505 - bottom.z - off.z) / (top.z - bottom.z))
     };
-    let (lo, hi) = (on_line(ARMOR_GLASS_FS_IN.0), on_line(ARMOR_GLASS_FS_IN.1));
-    let x = |half: f32, side: f32| Vec3::new(side * half, 0.0, 0.0);
-    [
-        lo + x(ARMOR_GLASS_HALF_M.0, -1.0),
-        lo + x(ARMOR_GLASS_HALF_M.0, 1.0),
-        hi + x(ARMOR_GLASS_HALF_M.1, 1.0),
-        hi + x(ARMOR_GLASS_HALF_M.1, -1.0),
-    ]
+    let face = |offset: f32| {
+        let off = normal * offset;
+        let bed = Vec3::X * 0.00115;
+        [
+            a + off + bed,
+            b + off - bed,
+            seat(b, c, off) - bed,
+            seat(a, d, off) + bed,
+        ]
+    };
+    let rear = face(0.);
+    let front = face(INNER_CHANNEL_M);
+    let mut pane = MeshBuilder::new();
+    pane.polygon(&rear, -normal);
+    pane.polygon(&front, normal);
+    for (&[from, to], &[f, g]) in rear.array_windows::<2>().zip(front.array_windows::<2>()) {
+        pane.polygon(&[from, to, g, f], normal.cross(to - from));
+    }
+    let [l, _, _, u] = rear;
+    let [x, _, _, y] = front;
+    pane.polygon(&[u, l, x, y], normal.cross(l - u));
+    // The simulator blends both faces. Each contributes half the tint.
+    fixed(
+        "/P38g/Canopy/BulletproofWindshield",
+        P38PartRole::CabinInterior,
+        crate::mesh::P38Material {
+            opacity: ARMOR_GLASS.opacity * 0.5,
+            ..ARMOR_GLASS
+        },
+        pane,
+    )
 }
 
 pub(crate) fn canopy_prims() -> Vec<P38MeshPrim> {
     let mut prims = Vec::new();
-    const STEPS: usize = FULL_BOW_STEPS;
     prims.extend(glazing_prims());
 
-    // Internal flat bulletproof windshield pane behind the windscreen
-    let mut armor_pane = MeshBuilder::new();
-    armor_pane.polygon(&armor_glass_corners(), Vec3::new(0.0, -0.5, 0.86));
-    prims.push(fixed(
-        "/P38g/Canopy/BulletproofWindshield",
-        P38PartRole::CabinInterior,
-        ARMOR_GLASS,
-        armor_pane,
-    ));
+    prims.push(inner_glazing());
 
     // Flush canopy framing straps over the bows
     let mut frames = MeshBuilder::new();
-    for bow_fs in [WINDSCREEN_TOP_FRAME_FS_IN, HATCH_AFT_FRAME_FS_IN] {
-        let mut strip = Vec::with_capacity(2);
-        for dy in [-0.015_f32, 0.015] {
-            strip.push(
-                (0..=STEPS)
-                    .map(|i| {
-                        let y = fs_to_y(bow_fs) + dy;
-                        let p = canopy_point(y, -0.5 * PI + PI * i as f32 / STEPS as f32);
-                        let out = (p - Vec3::new(0.0, y, canopy_sill_z(y))).normalize_or(Vec3::Z);
-                        p + out * 0.0025
-                    })
-                    .collect(),
-            );
-        }
-        frames.loft_open(
-            &strip,
-            Inside::Point(Vec3::new(0.0, fs_to_y(bow_fs), FRL_Z_M + 0.6)),
-        );
-    }
+    crate::canopy_frames::strap(&mut frames, fs_to_y(WINDSCREEN_TOP_FRAME_FS_IN));
+    crate::canopy_frames::aft::cover(&mut frames);
     prims.push(fixed(
         "/P38g/Canopy/Frames",
         P38PartRole::CabinExterior,
         CANOPY_FRAME,
         frames,
     ));
-    prims.push(mirror_fairing());
+    prims.extend(mirror::prims());
     prims.extend(auxiliary_sight());
     prims
 }
@@ -139,61 +140,42 @@ fn auxiliary_sight() -> [P38MeshPrim; 2] {
     ]
 }
 
-/// The rear-view mirror's fairing on the hatch, as the general arrangement draws it: a
-/// wedge rising aft from the canopy top to a square back, where the mirror faces the pilot.
-fn mirror_fairing() -> P38MeshPrim {
-    let hinge = canopy_point(fs_to_y(HATCH_AFT_FRAME_FS_IN), 0.0);
-    let (fwd, aft) = (
-        fs_to_y(MIRROR_FAIRING_FS_IN.0),
-        fs_to_y(MIRROR_FAIRING_FS_IN.1),
-    );
-    let half = 0.5 * MIRROR_FAIRING_WIDTH_IN * INCH_M;
-    let apex = frl_to_z(MIRROR_FAIRING_APEX_ABOVE_FRL_IN);
-    // Sunk a little into the glazing so no gap shows under the wedge.
-    let on_canopy = |y: f32, x: f32| canopy_point(y, 0.0) + Vec3::new(x, 0.0, -0.01);
-    let section = |y: f32, top: f32, half: f32| {
-        vec![
-            on_canopy(y, -half),
-            Vec3::new(-0.7 * half, y, top),
-            Vec3::new(0.7 * half, y, top),
-            on_canopy(y, half),
-        ]
-        .into_iter()
-        .map(|point| point - hinge)
-        .collect()
-    };
-    let nose = canopy_point(fwd, 0.0).z + 0.004;
-    let mut mesh = MeshBuilder::new();
-    mesh.loft(
-        &[section(fwd, nose, 0.4 * half), section(aft, apex, half)],
-        true,
-        Inside::Axis,
-    );
-    let mut fairing = part(
-        "/P38g/Canopy/MirrorFairing",
-        P38PartRole::CabinExterior,
-        GUNMETAL,
-        DMat4::from_translation(hinge.as_dvec3()),
-        mesh,
-    );
-    fairing.custom_hinge_axis = Some(DVec3::X);
-    fairing.control_joints = pane_joint("Hatch").into_iter().collect();
-    fairing
-}
-
 /// Arc angle of the hatch's side rails, where the top hatch meets the wind-down side
 /// windows. Uses the outermost buttock of the station 130 roof profile.
 pub(crate) use crate::gondola::HATCH_RAIL_A;
 
-// Full bows, straps and panes have identical vertices on their shared edges.
-// Each 3-inch grid interval occupies four spans on each half of the roof.
-pub(crate) const HATCH_STEPS: usize = 32;
-const SIDE_STEPS: usize = HATCH_STEPS / 4;
+// Stations refer to frame centrelines. The front lip must lift past
+// the catches, and the sliding lights run between the fixed posts.
+// Rebate depths and pin height are estimated, in metres.
+pub(crate) const HATCH_REBATES: (f32, f32) = (0.050, 0.030);
+pub(crate) const POST_REBATE: f32 = 0.023;
+pub(crate) const SASH_EDGE: f32 = HATCH_RAIL_A + 0.020;
+
+pub(crate) fn hatch_hinge() -> Vec3 {
+    canopy_point(fs_to_y(HATCH_AFT_FRAME_FS_IN), 0.) + Vec3::Z * 0.012
+}
+
+pub(crate) fn span(from: f32, to: f32) -> impl Iterator<Item = f32> {
+    std::iter::once(from)
+        .chain(
+            GONDOLA_SECTIONS
+                .iter()
+                .map(section_y)
+                .filter(move |y| *y < from - 0.0001 && *y > to + 0.0001),
+        )
+        .chain(std::iter::once(to))
+}
+
+// Each 3-inch grid interval occupies ten spans on each half of the roof.
+pub(crate) const HATCH_STEPS: usize = 80;
+pub(crate) const SIDE_STEPS: usize = HATCH_STEPS / 4;
 pub(crate) const FULL_BOW_STEPS: usize = HATCH_STEPS + 2 * SIDE_STEPS;
 
 /// The raised roof in the Goxhill side view of 41-7631 stands approximately
 /// upright. The F is a proxy for the G here. The exact stop angle is uncertain.
-const HATCH_OPEN_RAD: f32 = std::f32::consts::FRAC_PI_2;
+// Raised starboard rail and transverse arc in 53021AC and A-75699.
+// The spread between the two camera fits makes this a pose estimate.
+pub(crate) const HATCH_OPEN_RAD: f32 = 109_f32.to_radians();
 
 /// One pane of the glazing: the stations and arc angles it spans, the arc steps it is
 /// lofted with, and the point its prim is authored about.
@@ -212,8 +194,10 @@ struct Pane {
 fn glazing_prims() -> Vec<P38MeshPrim> {
     use std::f32::consts::FRAC_PI_2;
     let (base, bow) = (WINDSCREEN_BASE_FS_IN, WINDSCREEN_TOP_FRAME_FS_IN);
-    let (aft, tail) = (HATCH_AFT_FRAME_FS_IN, CANOPY_TAIL_FS_IN);
-    let hinge = canopy_point(fs_to_y(aft), 0.0);
+    let (aft, tail) = (HATCH_AFT_FRAME_FS_IN, REAR_RIM_END_FS_IN);
+    let hinge = hatch_hinge();
+    let between = |fwd, rear| (fs_to_y(bow) - fwd, fs_to_y(aft) + rear);
+    let windows = between(POST_REBATE, POST_REBATE);
     let pane = |name, stations, arc, steps, origin| Pane {
         name,
         stations,
@@ -224,45 +208,44 @@ fn glazing_prims() -> Vec<P38MeshPrim> {
     let panes = [
         pane(
             "Windscreen",
-            (base, bow),
+            (fs_to_y(base), fs_to_y(bow)),
             (-FRAC_PI_2, FRAC_PI_2),
             FULL_BOW_STEPS,
             Vec3::ZERO,
         ),
         pane(
             "Hatch",
-            (bow, aft),
+            between(HATCH_REBATES.0, HATCH_REBATES.1),
             (-HATCH_RAIL_A, HATCH_RAIL_A),
             HATCH_STEPS,
             hinge,
         ),
         pane(
             "SideWindowLeft",
-            (bow, aft),
-            (-FRAC_PI_2, -HATCH_RAIL_A),
+            windows,
+            (-FRAC_PI_2, -SASH_EDGE),
             SIDE_STEPS,
             Vec3::ZERO,
         ),
         pane(
             "SideWindowRight",
-            (bow, aft),
-            (HATCH_RAIL_A, FRAC_PI_2),
+            windows,
+            (SASH_EDGE, FRAC_PI_2),
             SIDE_STEPS,
             Vec3::ZERO,
         ),
         pane(
             "Rear",
-            (aft, tail),
+            (fs_to_y(aft), fs_to_y(tail)),
             (-FRAC_PI_2, FRAC_PI_2),
             FULL_BOW_STEPS,
             Vec3::ZERO,
         ),
     ];
-    let inside = Vec3::new(0.0, hatch_mid_y(), FRL_Z_M + 0.6);
     panes
         .into_iter()
         .map(|pane| {
-            let mut prim = pane.prim(inside);
+            let mut prim = pane.prim();
             prim.control_joints = pane_joint(pane.name).into_iter().collect();
             prim
         })
@@ -271,51 +254,109 @@ fn glazing_prims() -> Vec<P38MeshPrim> {
 
 /// The joint the pane named `name` opens on, if it opens: the hatch turning
 /// about its hinge (the origin its prim is authored about), a side window
-/// sliding on a guide into the curved wall below the sill. The guide slope
-/// is inferred from the wall envelope, not a measured regulator angle.
+/// travelling on a curved guide into the pocket below the sill.
 pub(crate) fn pane_joint(name: &str) -> Option<P38ControlJoint> {
-    // The upper edge is highest at the roof peak. Bury it 4 mm and limit
-    // outboard travel to leave room at the narrower aft end of the pocket.
-    let peak = fs_to_y(135.0);
-    let drop = canopy_point(peak, HATCH_RAIL_A).z - canopy_sill_z(peak) + 0.004;
-    let guide = |side: f32| Vec3::new(side * 0.061, 0.0, -drop);
-    let (channel, axis, per_unit, slides) = match name {
-        "Hatch" => ("canopy_hatch", Vec3::X, HATCH_OPEN_RAD, false),
-        "SideWindowLeft" => ("window_left", guide(-1.0), guide(-1.0).length(), true),
-        "SideWindowRight" => ("window_right", guide(1.0), guide(1.0).length(), true),
+    // A common virtual centre makes the whole pane rigid. Fitted to
+    // keep its moving edges between the liner and the outside skin
+    // along the taper. The regulator geometry is not dimensioned.
+    const GUIDE_CENTRE_M: (f32, f32) = (0.831, 0.114);
+    const TRAVEL_RAD: f32 = 0.339;
+    let window = |side: f32| {
+        (
+            Vec3::new(-side * GUIDE_CENTRE_M.0, 0., GUIDE_CENTRE_M.1),
+            side * Vec3::Y,
+            TRAVEL_RAD,
+        )
+    };
+    let (channel, (origin, axis, per_unit)) = match name {
+        "Hatch" => ("canopy_hatch", (Vec3::ZERO, Vec3::X, HATCH_OPEN_RAD)),
+        "SideWindowLeft" => ("window_left", window(-1.)),
+        "SideWindowRight" => ("window_right", window(1.)),
         _ => return None,
     };
     Some(P38ControlJoint {
         channel,
-        origin_m: [0.0; 3],
-        axis: axis.normalize_or_zero().to_array(),
+        origin_m: origin.to_array(),
+        axis: axis.to_array(),
         per_unit,
         rest: 0.0,
-        slides,
+        slides: false,
     })
 }
 
+// Use the same rebated surface on the X straps as on the glazing.
+// The bottom edge sits inside the slot between the two sill rails.
+pub(crate) fn side_light(y: f32, angle: f32) -> Vec3 {
+    let t = (angle.abs() - SASH_EDGE) / (std::f32::consts::FRAC_PI_2 - SASH_EDGE);
+    canopy_point(y, angle) - Vec3::X * (0.006 * t * t * angle.signum())
+}
+
 impl Pane {
-    /// The pane's prim, lofted over the canopy sections it spans; `inside` is a point
-    /// in the cockpit.
-    fn prim(&self, inside: Vec3) -> P38MeshPrim {
-        let (fs_from, fs_to) = self.stations;
+    fn rings(&self) -> Vec<f32> {
+        let (from, to) = self.stations;
+        let mut rings = vec![from];
+        let mut start = from;
+        for end in span(from, to).skip(1) {
+            // The rapidly shortening side panes meet the inclined
+            // retainer. Sample the transition between fuselage frames.
+            let count = if self.name == "Windscreen" {
+                ((start - end) / 0.017).ceil().max(1.) as usize
+            } else {
+                1
+            };
+            for i in 1..count {
+                rings.push(start + (end - start) * i as f32 / count as f32);
+            }
+            rings.push(end);
+            start = end;
+        }
+        rings
+    }
+
+    // Each converging ring has a separate vertex for each column of
+    // the texture. Reflections at their shared point need one normal.
+    fn smooth_tip(&self, prim: &mut P38MeshPrim) {
+        let mut rings = prim.vertices.chunks_exact_mut(self.steps + 1);
+        let tip = match self.name {
+            "Windscreen" => rings.next(),
+            "Rear" => rings.next_back(),
+            _ => None,
+        };
+        if let Some(ring) = tip {
+            let Some(first) = ring.first() else { return };
+            if ring.iter().all(|v| v.position == first.position) {
+                let sum = ring.iter().map(|v| Vec3::from(v.normal)).sum::<Vec3>();
+                let n = sum.normalize_or(Vec3::Z).to_array();
+                for v in ring {
+                    v.normal = n;
+                }
+            }
+        }
+    }
+
+    fn prim(&self) -> P38MeshPrim {
         let (a_from, a_to) = self.arc;
-        let rows: Vec<Vec<Vec3>> = GONDOLA_SECTIONS
-            .iter()
-            .filter(|s| (fs_from..=fs_to).contains(&s.fs_in))
-            .map(section_y)
+        let rows: Vec<Vec<Vec3>> = self
+            .rings()
+            .into_iter()
             .map(|y| {
                 (0..=self.steps)
                     .map(|i| {
                         let a = a_from + (a_to - a_from) * i as f32 / self.steps as f32;
-                        canopy_point(y, a) - self.origin
+                        let p = if self.name.starts_with("SideWindow") {
+                            side_light(y, a)
+                        } else {
+                            canopy_point(y, a)
+                        };
+                        p - self.origin
                     })
                     .collect()
             })
             .collect();
         let mut glass = MeshBuilder::new();
-        glass.loft_open(&rows, Inside::Point(inside - self.origin));
+        // Columns run port to starboard, rows run aft. A test against
+        // one interior point can flip the concave turns near the rim.
+        glass.loft_open(&rows, Inside::ReverseWinding);
         // The pilot looks out through the back faces.
         let mut pane = part(
             &format!("/P38g/Canopy/Glazing/{}", self.name),
@@ -324,6 +365,7 @@ impl Pane {
             DMat4::from_translation(self.origin.as_dvec3()),
             glass,
         );
+        self.smooth_tip(&mut pane);
         pane.double_sided = true;
         if self.origin != Vec3::ZERO {
             pane.custom_hinge_axis = Some(DVec3::X);

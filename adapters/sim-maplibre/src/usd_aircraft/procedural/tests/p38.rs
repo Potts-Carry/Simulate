@@ -1,7 +1,47 @@
-//! Measure actual drawn vertices in the model frame, including blade phase.
+//! Check the installed cockpit surfaces and drawn vertices in the model frame.
 use crate::{SlotCameraRole, UsdAircraftAsset, UsdMeshPart};
 use glam::{DMat4, DVec3};
 use sim_core::{AirframeArticulation, PropellerShaft};
+
+// Count installations by path. The nose and starboard discs use the
+// same drawing, and one missing print can otherwise mask a duplicate.
+pub(super) fn display_paths() -> std::collections::BTreeSet<String> {
+    let pack = sim_p38g::p38g_instrument_pack().unwrap();
+    let instruments = pack
+        .layout
+        .iter()
+        .map(|entry| format!("Instruments/{}/{}", entry.slot, entry.instrument));
+    let placards = sim_p38g::p38g_placards()
+        .into_iter()
+        .map(|plate| format!("Placards/{}", plate.name));
+    let fixed = [
+        "Instruments/flap_and_gear_position/empty",
+        "Instruments/carburetor_air_temperature/empty",
+        "Instruments/dual_indicator_right/empty",
+        "Instruments/dual_indicator_lower/empty",
+        "Instruments/ammeter/empty",
+        "InstrumentPanel/Position/Left/port_wheel_disc/rotor",
+        "InstrumentPanel/Position/Right/wheel_disc/rotor",
+        "InstrumentPanel/Position/Nose/wheel_disc/rotor",
+        "InstrumentPanel/Position/Flap/flap_disc/rotor",
+        "Oxygen/oxygen_pressure/empty",
+        "Pedestal/rudder_trim/print",
+        "Pedestal/flow_a1/print",
+        "Pedestal/primer_handle/print",
+        "Pedestal/primer_index/print",
+        "Pedestal/oxygen_regulator/print",
+        "SwitchBoxes/ignition_b5/print",
+        "SwitchBoxes/dc_volts/print",
+        "SwitchBoxes/dc_amps/print",
+        "SwitchBoxes/light_switches/print",
+        "SwitchBoxes/oil_dilution/print",
+    ];
+    instruments
+        .chain(placards)
+        .chain(fixed.map(String::from))
+        .map(|suffix| format!("/P38g/CockpitInterior/{suffix}"))
+        .collect()
+}
 
 fn pose<'a>(
     asset: &'a UsdAircraftAsset,
@@ -225,5 +265,55 @@ fn fowler_rollers_follow_the_hinge_without_pitching_with_the_flap() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn the_rudder_crank_and_geared_scale_track_both_tabs() {
+    let asset = UsdAircraftAsset::p38g_shared().unwrap();
+    for t in [-1., -0.5, 0., 0.5, 1.] {
+        let art = AirframeArticulation {
+            cockpit: sim_core::CockpitControls {
+                trim_norm: [0., 0., t],
+                ..Default::default()
+            },
+            trim_tab_rad: [0., 0., t * 0.28],
+            ..Default::default()
+        };
+        for side in ["Left", "Right"] {
+            let (tab, world) = pose(
+                &asset,
+                &art,
+                &format!("/P38g/Empennage/Rudder{side}TrimTab"),
+            );
+            let hub = tab.control_joints.first().unwrap().origin;
+            let aft = hub - DVec3::Y * 0.08;
+            let dx = (world.transform_point3(aft) - tab.rest_to_aircraft.transform_point3(aft)).x;
+            assert!(
+                (dx - 0.08 * (t * 0.28).sin()).abs() < 1e-5,
+                "{side} {t} {dx}"
+            );
+        }
+        let draws = asset.evaluate_draws(&art, SlotCameraRole::CockpitInterior);
+        let up = |name: &str| {
+            draws
+                .iter()
+                .find_map(|d| {
+                    let part = asset.parts().get(d.part_index)?;
+                    part.prim_path
+                        .ends_with(name)
+                        .then(|| d.part_to_aircraft.transform_vector3(DVec3::Y))
+                })
+                .unwrap()
+        };
+        let dial = up("/RudderTab/Divisions");
+        let hand = up("/RudderTab/Handle");
+        assert!(hand.abs_diff_eq(up("/RudderTab/Pointer"), 1e-8));
+        assert!(dial.abs_diff_eq(up("/RudderTab/Dial"), 1e-8));
+        assert!(up("/rudder_trim/print").abs_diff_eq(DVec3::Y, 1e-8));
+        assert!((dial.x + 0.98228725 * (t * 0.72).sin()).abs() < 1e-6);
+        let spindle = DVec3::new(-0.221, -0.124, 1.).normalize();
+        let expected = glam::DQuat::from_axis_angle(spindle, t * 2.36) * DVec3::Y;
+        assert!(hand.abs_diff_eq(expected, 1e-6));
     }
 }

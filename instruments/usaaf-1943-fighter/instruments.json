@@ -14,40 +14,68 @@
           "units": "MilesPerHour",
           "scale": [
             {
+              "value": 0,
+              "angle_deg": 0.0
+            },
+            {
               "value": 50,
-              "angle_deg": 25
+              "angle_deg": 22.2
             },
             {
               "value": 60,
-              "angle_deg": 36
+              "angle_deg": 33.0
             },
             {
               "value": 80,
-              "angle_deg": 58
+              "angle_deg": 58.9
+            },
+            {
+              "value": 90,
+              "angle_deg": 73.5
             },
             {
               "value": 100,
-              "angle_deg": 90
+              "angle_deg": 91.1
+            },
+            {
+              "value": 130,
+              "angle_deg": 125.4
             },
             {
               "value": 150,
-              "angle_deg": 154
+              "angle_deg": 151.6
+            },
+            {
+              "value": 180,
+              "angle_deg": 184.0
             },
             {
               "value": 200,
-              "angle_deg": 206
+              "angle_deg": 207.8
+            },
+            {
+              "value": 250,
+              "angle_deg": 225.1
             },
             {
               "value": 300,
-              "angle_deg": 243
+              "angle_deg": 246.4
+            },
+            {
+              "value": 350,
+              "angle_deg": 263.2
             },
             {
               "value": 400,
-              "angle_deg": 279
+              "angle_deg": 282.5
+            },
+            {
+              "value": 450,
+              "angle_deg": 304.3
             },
             {
               "value": 500,
-              "angle_deg": 333
+              "angle_deg": 333.3
             }
           ],
           "instrument_error": [
@@ -68,29 +96,36 @@
         "graduations": [
           {
             "from": 50,
-            "to": 100,
+            "to": 200,
             "every": 5
           },
           {
-            "from": 100,
-            "to": 200,
+            "from": 210,
+            "to": 500,
             "every": 10
-          },
-          {
-            "from": 200,
-            "to": 500,
-            "every": 20
-          },
-          {
-            "from": 100,
-            "to": 500,
-            "every": 50,
-            "major": true
           },
           {
             "from": 50,
             "to": 100,
             "every": 10,
+            "major": true
+          },
+          {
+            "from": 110,
+            "to": 140,
+            "every": 10,
+            "major": true
+          },
+          {
+            "from": 160,
+            "to": 190,
+            "every": 10,
+            "major": true
+          },
+          {
+            "from": 150,
+            "to": 500,
+            "every": 50,
             "major": true
           }
         ],
@@ -130,34 +165,34 @@
         ],
         "legends": [
           {
-            "text": "AIRSPEED",
+            "text": "A I R   S P E E D",
             "at": [
               0.0,
-              -0.3
+              -0.202
             ],
-            "size": 0.08
+            "size": 0.063
           },
           {
-            "text": "M.P.H.",
+            "text": "0",
             "at": [
               0.0,
-              0.3
+              -0.745
             ],
-            "size": 0.08
+            "size": 0.089
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.88,
-            "width": 0.055,
-            "tail": 0.22
+            "length": 0.864,
+            "width": 0.065,
+            "tail": 0.005
           }
         ],
         "on_failure": {
           "Park": {
-            "angle_deg": 25.0
+            "angle_deg": 0.0
           }
         }
       },
@@ -222,14 +257,6 @@
             "text": "1"
           },
           {
-            "value": 200,
-            "text": "2"
-          },
-          {
-            "value": 300,
-            "text": "3"
-          },
-          {
             "value": 400,
             "text": "4"
           },
@@ -256,20 +283,28 @@
         ],
         "legends": [
           {
-            "text": "ALTITUDE",
             "at": [
-              0.0,
-              -0.32
+              0,
+              -0.173
             ],
-            "size": 0.08
+            "text": "ALTITUDE",
+            "size": 0.093
           },
           {
-            "text": "100 FEET",
             "at": [
-              0.0,
-              0.3
+              0.651,
+              -0.275
             ],
-            "size": 0.07
+            "text": "2",
+            "size": 0.184
+          },
+          {
+            "at": [
+              0.651,
+              0.275
+            ],
+            "text": "3",
+            "size": 0.184
           }
         ],
         "luminous": true,
@@ -305,39 +340,63 @@
           "scale": [
             {
               "value": -6000,
-              "angle_deg": -180
+              "angle_deg": -169.6
+            },
+            {
+              "value": -5000,
+              "angle_deg": -149.2
             },
             {
               "value": -4000,
-              "angle_deg": -140
+              "angle_deg": -129.0
+            },
+            {
+              "value": -3000,
+              "angle_deg": -106.5
             },
             {
               "value": -2000,
-              "angle_deg": -82
+              "angle_deg": -79.8
             },
             {
               "value": -1000,
-              "angle_deg": -35
+              "angle_deg": -45.4
+            },
+            {
+              "value": -500,
+              "angle_deg": -23.5
             },
             {
               "value": 0,
-              "angle_deg": 0
+              "angle_deg": 0.0
+            },
+            {
+              "value": 500,
+              "angle_deg": 23.5
             },
             {
               "value": 1000,
-              "angle_deg": 35
+              "angle_deg": 45.4
             },
             {
               "value": 2000,
-              "angle_deg": 82
+              "angle_deg": 79.8
+            },
+            {
+              "value": 3000,
+              "angle_deg": 106.5
             },
             {
               "value": 4000,
-              "angle_deg": 141
+              "angle_deg": 129.0
+            },
+            {
+              "value": 5000,
+              "angle_deg": 149.2
             },
             {
               "value": 6000,
-              "angle_deg": 180
+              "angle_deg": 169.6
             }
           ],
           "leak_tau_s": 7.0
@@ -348,32 +407,50 @@
         "face_diameter_m": 0.068,
         "graduations": [
           {
+            "from": -1000,
+            "to": 1000,
+            "every": 100
+          },
+          {
             "from": -2000,
+            "to": -1200,
+            "every": 200
+          },
+          {
+            "from": 1200,
             "to": 2000,
             "every": 200
           },
           {
-            "from": -6000,
-            "to": -2000,
+            "from": -5500,
+            "to": -2500,
             "every": 500
           },
           {
-            "from": 2000,
-            "to": 6000,
+            "from": 2500,
+            "to": 5500,
             "every": 500
           },
           {
+            "from": -500,
+            "to": 500,
+            "every": 500,
+            "major": true
+          },
+          {
             "from": -6000,
+            "to": -1000,
+            "every": 1000,
+            "major": true
+          },
+          {
+            "from": 1000,
             "to": 6000,
             "every": 1000,
             "major": true
           }
         ],
         "numerals": [
-          {
-            "value": -6000,
-            "text": "6"
-          },
           {
             "value": -4000,
             "text": "4"
@@ -401,53 +478,73 @@
           {
             "value": 4000,
             "text": "4"
-          },
-          {
-            "value": 6000,
-            "text": "6"
           }
         ],
         "legends": [
           {
-            "text": "UP",
             "at": [
-              -0.36,
+              -0.551,
+              -0.225
+            ],
+            "text": "UP",
+            "size": 0.075
+          },
+          {
+            "at": [
+              -0.51,
+              0.225
+            ],
+            "text": "DOWN",
+            "size": 0.071
+          },
+          {
+            "at": [
+              0.012,
+              -0.213
+            ],
+            "text": "CLIMB",
+            "size": 0.1
+          },
+          {
+            "at": [
+              0.036,
+              -0.11
+            ],
+            "text": "THOUSAND FT. PER MIN.",
+            "size": 0.054
+          },
+          {
+            "at": [
+              -0.663,
               -0.34
             ],
-            "size": 0.08
+            "text": ".5",
+            "size": 0.087
           },
           {
-            "text": "DN",
             "at": [
-              -0.36,
+              -0.663,
               0.34
             ],
-            "size": 0.08
+            "text": ".5",
+            "size": 0.087
           },
           {
-            "text": "RATE OF CLIMB",
             "at": [
-              0.12,
-              -0.16
+              0.717,
+              0.0
             ],
-            "size": 0.06
-          },
-          {
-            "text": "1000 FT PER MIN",
-            "at": [
-              0.12,
-              0.16
-            ],
-            "size": 0.05
+            "text": "6",
+            "size": 0.166
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.88,
-            "width": 0.055,
-            "tail": 0.22
+            "length": 0.909,
+            "width": 0.067,
+            "tail": 0.005
           }
         ],
         "on_failure": {
@@ -503,6 +600,11 @@
           {
             "from": 10,
             "to": 50,
+            "every": 0.5
+          },
+          {
+            "from": 10,
+            "to": 50,
             "every": 1
           },
           {
@@ -552,29 +654,45 @@
         ],
         "legends": [
           {
-            "text": "MANIFOLD",
             "at": [
-              0.0,
-              -0.3
+              0,
+              -0.277
             ],
-            "size": 0.09
+            "text": "MANIFOLD",
+            "size": 0.104
           },
           {
-            "text": "IN.HG",
             "at": [
-              0.0,
-              0.3
+              0,
+              -0.149
             ],
-            "size": 0.1
+            "text": "PRESSURE",
+            "size": 0.082
+          },
+          {
+            "at": [
+              0,
+              0.213
+            ],
+            "text": "INCHES MERCURY",
+            "size": 0.054
+          },
+          {
+            "at": [
+              0,
+              0.299
+            ],
+            "text": "ABSOLUTE",
+            "size": 0.058
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.88,
-            "width": 0.055,
-            "tail": 0.22
+            "length": 0.864,
+            "width": 0.068,
+            "tail": 0.014
           }
         ],
         "on_failure": {
@@ -625,6 +743,11 @@
           {
             "from": 10,
             "to": 50,
+            "every": 0.5
+          },
+          {
+            "from": 10,
+            "to": 50,
             "every": 1
           },
           {
@@ -674,29 +797,45 @@
         ],
         "legends": [
           {
-            "text": "MANIFOLD",
             "at": [
-              0.0,
-              -0.3
+              0,
+              -0.277
             ],
-            "size": 0.09
+            "text": "MANIFOLD",
+            "size": 0.104
           },
           {
-            "text": "IN.HG",
             "at": [
-              0.0,
-              0.3
+              0,
+              -0.149
             ],
-            "size": 0.1
+            "text": "PRESSURE",
+            "size": 0.082
+          },
+          {
+            "at": [
+              0,
+              0.213
+            ],
+            "text": "INCHES MERCURY",
+            "size": 0.054
+          },
+          {
+            "at": [
+              0,
+              0.299
+            ],
+            "text": "ABSOLUTE",
+            "size": 0.058
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.88,
-            "width": 0.055,
-            "tail": 0.22
+            "length": 0.864,
+            "width": 0.068,
+            "tail": 0.014
           }
         ],
         "on_failure": {
@@ -738,14 +877,14 @@
             },
             {
               "value": 3500,
-              "angle_deg": 290
+              "angle_deg": 272.5
             }
           ],
           "drag_cup_tau_s": 0.4
         }
       },
       "dial": {
-        "reference_deg": -150.0,
+        "reference_deg": -136.25,
         "face_diameter_m": 0.068,
         "graduations": [
           {
@@ -796,34 +935,34 @@
         ],
         "legends": [
           {
-            "text": "RPM",
             "at": [
-              0.0,
-              -0.3
+              0,
+              0.451
             ],
-            "size": 0.1
+            "text": "R.P.M.",
+            "size": 0.143
           },
           {
-            "text": "X100",
             "at": [
-              0.0,
-              0.3
+              0,
+              0.575
             ],
-            "size": 0.1
+            "text": "HUNDREDS",
+            "size": 0.068
           }
         ],
         "luminous": true,
         "pointers": [
           {
-            "shape": "Lance",
-            "length": 0.88,
-            "width": 0.055,
-            "tail": 0.22
+            "shape": "Sword",
+            "length": 0.893,
+            "width": 0.04,
+            "tail": 0.0
           }
         ],
         "on_failure": {
           "Park": {
-            "angle_deg": -150.0
+            "angle_deg": -136.25
           }
         }
       },
@@ -860,14 +999,14 @@
             },
             {
               "value": 3500,
-              "angle_deg": 290
+              "angle_deg": 272.5
             }
           ],
           "drag_cup_tau_s": 0.4
         }
       },
       "dial": {
-        "reference_deg": -150.0,
+        "reference_deg": -136.25,
         "face_diameter_m": 0.068,
         "graduations": [
           {
@@ -918,34 +1057,34 @@
         ],
         "legends": [
           {
-            "text": "RPM",
             "at": [
-              0.0,
-              -0.3
+              0,
+              0.451
             ],
-            "size": 0.1
+            "text": "R.P.M.",
+            "size": 0.143
           },
           {
-            "text": "X100",
             "at": [
-              0.0,
-              0.3
+              0,
+              0.575
             ],
-            "size": 0.1
+            "text": "HUNDREDS",
+            "size": 0.068
           }
         ],
         "luminous": true,
         "pointers": [
           {
-            "shape": "Lance",
-            "length": 0.88,
-            "width": 0.055,
-            "tail": 0.22
+            "shape": "Sword",
+            "length": 0.893,
+            "width": 0.04,
+            "tail": 0.0
           }
         ],
         "on_failure": {
           "Park": {
-            "angle_deg": -150.0
+            "angle_deg": -136.25
           }
         }
       },
@@ -987,7 +1126,7 @@
           {
             "from": 0,
             "to": 10,
-            "every": 0.5
+            "every": 0.2
           },
           {
             "from": 0,
@@ -1024,29 +1163,29 @@
         ],
         "legends": [
           {
-            "text": "SUCTION",
             "at": [
-              0.0,
-              -0.3
+              0,
+              -0.238
             ],
-            "size": 0.1
+            "text": "SUCTION",
+            "size": 0.148
           },
           {
-            "text": "IN.HG",
             "at": [
-              0.0,
-              0.32
+              0,
+              0.182
             ],
-            "size": 0.1
+            "text": "INCHES OF MERCURY",
+            "size": 0.062
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.88,
-            "width": 0.055,
-            "tail": 0.22
+            "length": 0.817,
+            "width": 0.098,
+            "tail": 0.327
           }
         ]
       },
@@ -1058,7 +1197,7 @@
     },
     {
       "id": "hydraulic_pressure",
-      "name": "Hydraulic pressure gage (panel label HYD PRESS), 0-2,000 psi",
+      "name": "Hand pump hydraulic pressure gage, 0-2,000 psi (dial x100)",
       "bezel": "TwoAndOneQuarterInch",
       "source": "system.hydraulic.pressure",
       "needle": {
@@ -1092,12 +1231,12 @@
           {
             "from": 0,
             "to": 2000,
-            "every": 100
+            "every": 200
           },
           {
             "from": 0,
             "to": 2000,
-            "every": 500,
+            "every": 1000,
             "major": true
           }
         ],
@@ -1107,16 +1246,8 @@
             "text": "0"
           },
           {
-            "value": 500,
-            "text": "5"
-          },
-          {
             "value": 1000,
             "text": "10"
-          },
-          {
-            "value": 1500,
-            "text": "15"
           },
           {
             "value": 2000,
@@ -1125,29 +1256,37 @@
         ],
         "legends": [
           {
-            "text": "HYD PRESS",
             "at": [
-              0.0,
-              0.28
+              0,
+              -0.22
             ],
-            "size": 0.09
+            "text": "100 LBS. SQ. IN.",
+            "size": 0.063
           },
           {
-            "text": "X100",
             "at": [
-              0.0,
-              0.48
+              0,
+              0.427
             ],
-            "size": 0.09
+            "text": "HYDRAULIC",
+            "size": 0.101
+          },
+          {
+            "at": [
+              0,
+              0.585
+            ],
+            "text": "PRESSURE",
+            "size": 0.101
           }
         ],
         "luminous": true,
         "pointers": [
           {
-            "shape": "Lance",
-            "length": 0.88,
-            "width": 0.055,
-            "tail": 0.22
+            "shape": "Baton",
+            "length": 0.732,
+            "width": 0.084,
+            "tail": 0.332
           }
         ]
       },
@@ -1193,12 +1332,12 @@
           {
             "from": 0,
             "to": 2000,
-            "every": 100
+            "every": 200
           },
           {
             "from": 0,
             "to": 2000,
-            "every": 500,
+            "every": 1000,
             "major": true
           }
         ],
@@ -1208,16 +1347,8 @@
             "text": "0"
           },
           {
-            "value": 500,
-            "text": "5"
-          },
-          {
             "value": 1000,
             "text": "10"
-          },
-          {
-            "value": 1500,
-            "text": "15"
           },
           {
             "value": 2000,
@@ -1226,29 +1357,37 @@
         ],
         "legends": [
           {
-            "text": "HYD PRESS",
             "at": [
-              0.0,
-              0.28
+              0,
+              -0.218
             ],
-            "size": 0.09
+            "text": "HYDRAULIC",
+            "size": 0.105
           },
           {
-            "text": "X100",
             "at": [
-              0.0,
-              0.48
+              0,
+              0.247
             ],
-            "size": 0.09
+            "text": "SYSTEM PRESSURE",
+            "size": 0.106
+          },
+          {
+            "at": [
+              0,
+              0.389
+            ],
+            "text": "X100 LB. SQ. IN.",
+            "size": 0.065
           }
         ],
         "luminous": true,
         "pointers": [
           {
-            "shape": "Lance",
-            "length": 0.88,
-            "width": 0.055,
-            "tail": 0.22
+            "shape": "Baton",
+            "length": 0.732,
+            "width": 0.084,
+            "tail": 0.332
           }
         ]
       },
@@ -1277,24 +1416,24 @@
           "scale": [
             {
               "value": 0,
-              "angle_deg": -60
+              "angle_deg": 0
             },
             {
               "value": 100,
-              "angle_deg": 60
+              "angle_deg": 180
             }
           ],
           "bulb_tau_s": 8.0
         }
       },
       "dial": {
-        "reference_deg": 0.0,
+        "reference_deg": -90,
         "face_diameter_m": 0.065,
         "ring_centre": [
-          0.0,
-          -0.05
+          0,
+          -0.033
         ],
-        "ring_radius": 0.75,
+        "ring_radius": 0.965,
         "graduations": [
           {
             "from": 0,
@@ -1304,7 +1443,7 @@
           {
             "from": 0,
             "to": 100,
-            "every": 25,
+            "every": 10,
             "major": true
           }
         ],
@@ -1314,8 +1453,20 @@
             "text": "0"
           },
           {
-            "value": 50,
-            "text": "50"
+            "value": 20,
+            "text": "20"
+          },
+          {
+            "value": 40,
+            "text": "40"
+          },
+          {
+            "value": 60,
+            "text": "60"
+          },
+          {
+            "value": 80,
+            "text": "80"
           },
           {
             "value": 100,
@@ -1324,37 +1475,53 @@
         ],
         "legends": [
           {
-            "text": "TEMP C",
             "at": [
-              0.0,
-              0.16
+              0,
+              -0.49
             ],
-            "size": 0.08
+            "text": "TEMP. C.",
+            "size": 0.113
           },
           {
-            "text": "LBS",
             "at": [
-              -0.3,
-              0.7
+              -0.237,
+              0.156
             ],
-            "size": 0.08
+            "text": "OIL",
+            "size": 0.09
           },
           {
+            "at": [
+              0.211,
+              0.152
+            ],
             "text": "FUEL",
+            "size": 0.092
+          },
+          {
             "at": [
-              0.3,
-              0.7
+              0,
+              0.484
             ],
-            "size": 0.08
+            "text": "LBS.",
+            "size": 0.1
+          },
+          {
+            "at": [
+              0,
+              0.598
+            ],
+            "text": "SQ. IN.",
+            "size": 0.066
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.62,
-            "width": 0.05,
-            "tail": 0.1
+            "length": 0.885,
+            "width": 0.068,
+            "tail": 0.0
           }
         ]
       },
@@ -1368,23 +1535,23 @@
               "scale": [
                 {
                   "value": 0,
-                  "angle_deg": 200
+                  "angle_deg": 0
                 },
                 {
                   "value": 200,
-                  "angle_deg": 340
+                  "angle_deg": 180
                 }
               ],
               "line_tau_s": 0.3
             }
           },
           "dial": {
-            "reference_deg": 0.0,
+            "reference_deg": 180,
             "ring_centre": [
-              -0.3,
-              0.35
+              -0.201,
+              0.351
             ],
-            "ring_radius": 0.55,
+            "ring_radius": 0.556,
             "graduations": [
               {
                 "from": 0,
@@ -1400,12 +1567,16 @@
             ],
             "numerals": [
               {
-                "value": 0,
-                "text": "0"
+                "value": 50,
+                "text": "50"
               },
               {
                 "value": 100,
                 "text": "100"
+              },
+              {
+                "value": 150,
+                "text": "150"
               },
               {
                 "value": 200,
@@ -1414,10 +1585,10 @@
             ],
             "pointers": [
               {
-                "shape": "Lance",
-                "length": 0.46,
-                "width": 0.045,
-                "tail": 0.08
+                "shape": "Baton",
+                "length": 0.535,
+                "width": 0.072,
+                "tail": 0.0
               }
             ]
           }
@@ -1431,23 +1602,23 @@
               "scale": [
                 {
                   "value": 0,
-                  "angle_deg": 20
+                  "angle_deg": 0
                 },
                 {
                   "value": 25,
-                  "angle_deg": 160
+                  "angle_deg": 180
                 }
               ],
               "line_tau_s": 0.3
             }
           },
           "dial": {
-            "reference_deg": 0.0,
+            "reference_deg": 180,
             "ring_centre": [
-              0.3,
-              0.35
+              0.201,
+              0.351
             ],
-            "ring_radius": 0.55,
+            "ring_radius": 0.556,
             "graduations": [
               {
                 "from": 0,
@@ -1467,8 +1638,16 @@
                 "text": "0"
               },
               {
+                "value": 5,
+                "text": "5"
+              },
+              {
                 "value": 10,
                 "text": "10"
+              },
+              {
+                "value": 15,
+                "text": "15"
               },
               {
                 "value": 20,
@@ -1477,10 +1656,10 @@
             ],
             "pointers": [
               {
-                "shape": "Lance",
-                "length": 0.46,
-                "width": 0.045,
-                "tail": 0.08
+                "shape": "Baton",
+                "length": 0.535,
+                "width": 0.072,
+                "tail": 0.0
               }
             ]
           }
@@ -1511,24 +1690,24 @@
           "scale": [
             {
               "value": 0,
-              "angle_deg": -60
+              "angle_deg": 0
             },
             {
               "value": 100,
-              "angle_deg": 60
+              "angle_deg": 180
             }
           ],
           "bulb_tau_s": 8.0
         }
       },
       "dial": {
-        "reference_deg": 0.0,
+        "reference_deg": -90,
         "face_diameter_m": 0.065,
         "ring_centre": [
-          0.0,
-          -0.05
+          0,
+          -0.033
         ],
-        "ring_radius": 0.75,
+        "ring_radius": 0.965,
         "graduations": [
           {
             "from": 0,
@@ -1538,551 +1717,6 @@
           {
             "from": 0,
             "to": 100,
-            "every": 25,
-            "major": true
-          }
-        ],
-        "numerals": [
-          {
-            "value": 0,
-            "text": "0"
-          },
-          {
-            "value": 50,
-            "text": "50"
-          },
-          {
-            "value": 100,
-            "text": "100"
-          }
-        ],
-        "legends": [
-          {
-            "text": "TEMP C",
-            "at": [
-              0.0,
-              0.16
-            ],
-            "size": 0.08
-          },
-          {
-            "text": "LBS",
-            "at": [
-              -0.3,
-              0.7
-            ],
-            "size": 0.08
-          },
-          {
-            "text": "FUEL",
-            "at": [
-              0.3,
-              0.7
-            ],
-            "size": 0.08
-          }
-        ],
-        "luminous": true,
-        "pointers": [
-          {
-            "shape": "Lance",
-            "length": 0.62,
-            "width": 0.05,
-            "tail": 0.1
-          }
-        ]
-      },
-      "pointers": [
-        {
-          "id": "oil_pressure",
-          "source": "engine[1].oil_pressure",
-          "kind": {
-            "PressureGauge": {
-              "units": "PoundsPerSquareInch",
-              "scale": [
-                {
-                  "value": 0,
-                  "angle_deg": 200
-                },
-                {
-                  "value": 200,
-                  "angle_deg": 340
-                }
-              ],
-              "line_tau_s": 0.3
-            }
-          },
-          "dial": {
-            "reference_deg": 0.0,
-            "ring_centre": [
-              -0.3,
-              0.35
-            ],
-            "ring_radius": 0.55,
-            "graduations": [
-              {
-                "from": 0,
-                "to": 200,
-                "every": 10
-              },
-              {
-                "from": 0,
-                "to": 200,
-                "every": 50,
-                "major": true
-              }
-            ],
-            "numerals": [
-              {
-                "value": 0,
-                "text": "0"
-              },
-              {
-                "value": 100,
-                "text": "100"
-              },
-              {
-                "value": 200,
-                "text": "200"
-              }
-            ],
-            "pointers": [
-              {
-                "shape": "Lance",
-                "length": 0.46,
-                "width": 0.045,
-                "tail": 0.08
-              }
-            ]
-          }
-        },
-        {
-          "id": "fuel_pressure",
-          "source": "engine[1].fuel_pressure",
-          "kind": {
-            "PressureGauge": {
-              "units": "PoundsPerSquareInch",
-              "scale": [
-                {
-                  "value": 0,
-                  "angle_deg": 20
-                },
-                {
-                  "value": 25,
-                  "angle_deg": 160
-                }
-              ],
-              "line_tau_s": 0.3
-            }
-          },
-          "dial": {
-            "reference_deg": 0.0,
-            "ring_centre": [
-              0.3,
-              0.35
-            ],
-            "ring_radius": 0.55,
-            "graduations": [
-              {
-                "from": 0,
-                "to": 25,
-                "every": 1
-              },
-              {
-                "from": 0,
-                "to": 25,
-                "every": 5,
-                "major": true
-              }
-            ],
-            "numerals": [
-              {
-                "value": 0,
-                "text": "0"
-              },
-              {
-                "value": 10,
-                "text": "10"
-              },
-              {
-                "value": 20,
-                "text": "20"
-              }
-            ],
-            "pointers": [
-              {
-                "shape": "Lance",
-                "length": 0.46,
-                "width": 0.045,
-                "tail": 0.08
-              }
-            ]
-          }
-        }
-      ],
-      "lettering": {
-        "numerals": {
-          "face": "us-ms33558"
-        }
-      }
-    },
-    {
-      "id": "coolant_temperature_0",
-      "name": "Coolant temperature gage, left engine, 60-150 C",
-      "bezel": "TwoAndOneQuarterInch",
-      "source": "engine[0].coolant_temperature",
-      "needle": {
-        "natural_frequency_rad_s": 8.0,
-        "damping_ratio": 0.8
-      },
-      "kind": {
-        "Thermometer": {
-          "units": "DegreesCelsius",
-          "scale": [
-            {
-              "value": 60,
-              "angle_deg": 0
-            },
-            {
-              "value": 150,
-              "angle_deg": 270
-            }
-          ],
-          "bulb_tau_s": 10.0
-        }
-      },
-      "dial": {
-        "reference_deg": -135.0,
-        "face_diameter_m": 0.049,
-        "graduations": [
-          {
-            "from": 60,
-            "to": 150,
-            "every": 5
-          },
-          {
-            "from": 60,
-            "to": 150,
-            "every": 10,
-            "major": true
-          }
-        ],
-        "numerals": [
-          {
-            "value": 60,
-            "text": "60"
-          },
-          {
-            "value": 90,
-            "text": "90"
-          },
-          {
-            "value": 120,
-            "text": "120"
-          },
-          {
-            "value": 150,
-            "text": "150"
-          }
-        ],
-        "legends": [
-          {
-            "text": "COOLANT",
-            "at": [
-              0.0,
-              -0.3
-            ],
-            "size": 0.1
-          },
-          {
-            "text": "TEMP C",
-            "at": [
-              0.0,
-              0.32
-            ],
-            "size": 0.1
-          }
-        ],
-        "luminous": true,
-        "pointers": [
-          {
-            "shape": "Lance",
-            "length": 0.88,
-            "width": 0.055,
-            "tail": 0.22
-          }
-        ]
-      },
-      "lettering": {
-        "numerals": {
-          "face": "us-ms33558"
-        }
-      }
-    },
-    {
-      "id": "coolant_temperature_1",
-      "name": "Coolant temperature gage, right engine, 60-150 C",
-      "bezel": "TwoAndOneQuarterInch",
-      "source": "engine[1].coolant_temperature",
-      "needle": {
-        "natural_frequency_rad_s": 8.0,
-        "damping_ratio": 0.8
-      },
-      "kind": {
-        "Thermometer": {
-          "units": "DegreesCelsius",
-          "scale": [
-            {
-              "value": 60,
-              "angle_deg": 0
-            },
-            {
-              "value": 150,
-              "angle_deg": 270
-            }
-          ],
-          "bulb_tau_s": 10.0
-        }
-      },
-      "dial": {
-        "reference_deg": -135.0,
-        "face_diameter_m": 0.049,
-        "graduations": [
-          {
-            "from": 60,
-            "to": 150,
-            "every": 5
-          },
-          {
-            "from": 60,
-            "to": 150,
-            "every": 10,
-            "major": true
-          }
-        ],
-        "numerals": [
-          {
-            "value": 60,
-            "text": "60"
-          },
-          {
-            "value": 90,
-            "text": "90"
-          },
-          {
-            "value": 120,
-            "text": "120"
-          },
-          {
-            "value": 150,
-            "text": "150"
-          }
-        ],
-        "legends": [
-          {
-            "text": "COOLANT",
-            "at": [
-              0.0,
-              -0.3
-            ],
-            "size": 0.1
-          },
-          {
-            "text": "TEMP C",
-            "at": [
-              0.0,
-              0.32
-            ],
-            "size": 0.1
-          }
-        ],
-        "luminous": true,
-        "pointers": [
-          {
-            "shape": "Lance",
-            "length": 0.88,
-            "width": 0.055,
-            "tail": 0.22
-          }
-        ]
-      },
-      "lettering": {
-        "numerals": {
-          "face": "us-ms33558"
-        }
-      }
-    },
-    {
-      "id": "fuel_quantity_front",
-      "name": "Fuel quantity gage, front tanks, left and right pointers, 0-90 US gal",
-      "bezel": {
-        "Custom": {
-          "diameter_m": 0.056
-        }
-      },
-      "source": "system.fuel.front_left",
-      "needle": {
-        "natural_frequency_rad_s": 6.0,
-        "damping_ratio": 0.9
-      },
-      "kind": {
-        "FuelQuantity": {
-          "units": "UsGallons",
-          "scale": [
-            {
-              "value": 0,
-              "angle_deg": 0
-            },
-            {
-              "value": 90,
-              "angle_deg": 240
-            }
-          ],
-          "transmitter_tau_s": 4.0
-        }
-      },
-      "dial": {
-        "reference_deg": -120.0,
-        "face_diameter_m": 0.048,
-        "graduations": [
-          {
-            "from": 0,
-            "to": 90,
-            "every": 5
-          },
-          {
-            "from": 0,
-            "to": 90,
-            "every": 20,
-            "major": true
-          }
-        ],
-        "numerals": [
-          {
-            "value": 0,
-            "text": "0"
-          },
-          {
-            "value": 30,
-            "text": "30"
-          },
-          {
-            "value": 60,
-            "text": "60"
-          },
-          {
-            "value": 90,
-            "text": "90"
-          }
-        ],
-        "legends": [
-          {
-            "text": "FRONT",
-            "at": [
-              0.0,
-              -0.3
-            ],
-            "size": 0.12
-          },
-          {
-            "text": "U.S. GAL",
-            "at": [
-              0.0,
-              0.34
-            ],
-            "size": 0.1
-          }
-        ],
-        "luminous": true,
-        "pointers": [
-          {
-            "shape": "Lance",
-            "length": 0.85,
-            "width": 0.07,
-            "tail": 0.15
-          }
-        ]
-      },
-      "pointers": [
-        {
-          "id": "right",
-          "source": "system.fuel.front_right",
-          "kind": {
-            "FuelQuantity": {
-              "units": "UsGallons",
-              "scale": [
-                {
-                  "value": 0,
-                  "angle_deg": 0
-                },
-                {
-                  "value": 90,
-                  "angle_deg": 240
-                }
-              ],
-              "transmitter_tau_s": 4.0
-            }
-          },
-          "dial": {
-            "reference_deg": -120.0,
-            "pointers": [
-              {
-                "shape": "Baton",
-                "length": 0.7,
-                "width": 0.05,
-                "tail": 0.15
-              }
-            ]
-          }
-        }
-      ],
-      "lettering": {
-        "numerals": {
-          "face": "us-ms33558"
-        }
-      }
-    },
-    {
-      "id": "fuel_quantity_rear",
-      "name": "Fuel quantity gage, rear tanks, left and right pointers, 0-60 US gal",
-      "bezel": {
-        "Custom": {
-          "diameter_m": 0.056
-        }
-      },
-      "source": "system.fuel.rear_left",
-      "needle": {
-        "natural_frequency_rad_s": 6.0,
-        "damping_ratio": 0.9
-      },
-      "kind": {
-        "FuelQuantity": {
-          "units": "UsGallons",
-          "scale": [
-            {
-              "value": 0,
-              "angle_deg": 0
-            },
-            {
-              "value": 60,
-              "angle_deg": 240
-            }
-          ],
-          "transmitter_tau_s": 4.0
-        }
-      },
-      "dial": {
-        "reference_deg": -120.0,
-        "face_diameter_m": 0.048,
-        "graduations": [
-          {
-            "from": 0,
-            "to": 60,
-            "every": 5
-          },
-          {
-            "from": 0,
-            "to": 60,
             "every": 10,
             "major": true
           }
@@ -2103,33 +1737,1027 @@
           {
             "value": 60,
             "text": "60"
+          },
+          {
+            "value": 80,
+            "text": "80"
+          },
+          {
+            "value": 100,
+            "text": "100"
           }
         ],
         "legends": [
           {
-            "text": "REAR",
             "at": [
-              0.0,
-              -0.3
+              0,
+              -0.49
             ],
-            "size": 0.12
+            "text": "TEMP. C.",
+            "size": 0.113
           },
           {
-            "text": "U.S. GAL",
             "at": [
-              0.0,
-              0.34
+              -0.237,
+              0.156
             ],
+            "text": "OIL",
+            "size": 0.09
+          },
+          {
+            "at": [
+              0.211,
+              0.152
+            ],
+            "text": "FUEL",
+            "size": 0.092
+          },
+          {
+            "at": [
+              0,
+              0.484
+            ],
+            "text": "LBS.",
             "size": 0.1
+          },
+          {
+            "at": [
+              0,
+              0.598
+            ],
+            "text": "SQ. IN.",
+            "size": 0.066
           }
         ],
         "luminous": true,
         "pointers": [
           {
             "shape": "Lance",
-            "length": 0.85,
-            "width": 0.07,
-            "tail": 0.15
+            "length": 0.885,
+            "width": 0.068,
+            "tail": 0.0
+          }
+        ]
+      },
+      "pointers": [
+        {
+          "id": "oil_pressure",
+          "source": "engine[1].oil_pressure",
+          "kind": {
+            "PressureGauge": {
+              "units": "PoundsPerSquareInch",
+              "scale": [
+                {
+                  "value": 0,
+                  "angle_deg": 0
+                },
+                {
+                  "value": 200,
+                  "angle_deg": 180
+                }
+              ],
+              "line_tau_s": 0.3
+            }
+          },
+          "dial": {
+            "reference_deg": 180,
+            "ring_centre": [
+              -0.201,
+              0.351
+            ],
+            "ring_radius": 0.556,
+            "graduations": [
+              {
+                "from": 0,
+                "to": 200,
+                "every": 10
+              },
+              {
+                "from": 0,
+                "to": 200,
+                "every": 50,
+                "major": true
+              }
+            ],
+            "numerals": [
+              {
+                "value": 50,
+                "text": "50"
+              },
+              {
+                "value": 100,
+                "text": "100"
+              },
+              {
+                "value": 150,
+                "text": "150"
+              },
+              {
+                "value": 200,
+                "text": "200"
+              }
+            ],
+            "pointers": [
+              {
+                "shape": "Baton",
+                "length": 0.535,
+                "width": 0.072,
+                "tail": 0.0
+              }
+            ]
+          }
+        },
+        {
+          "id": "fuel_pressure",
+          "source": "engine[1].fuel_pressure",
+          "kind": {
+            "PressureGauge": {
+              "units": "PoundsPerSquareInch",
+              "scale": [
+                {
+                  "value": 0,
+                  "angle_deg": 0
+                },
+                {
+                  "value": 25,
+                  "angle_deg": 180
+                }
+              ],
+              "line_tau_s": 0.3
+            }
+          },
+          "dial": {
+            "reference_deg": 180,
+            "ring_centre": [
+              0.201,
+              0.351
+            ],
+            "ring_radius": 0.556,
+            "graduations": [
+              {
+                "from": 0,
+                "to": 25,
+                "every": 1
+              },
+              {
+                "from": 0,
+                "to": 25,
+                "every": 5,
+                "major": true
+              }
+            ],
+            "numerals": [
+              {
+                "value": 0,
+                "text": "0"
+              },
+              {
+                "value": 5,
+                "text": "5"
+              },
+              {
+                "value": 10,
+                "text": "10"
+              },
+              {
+                "value": 15,
+                "text": "15"
+              },
+              {
+                "value": 20,
+                "text": "20"
+              }
+            ],
+            "pointers": [
+              {
+                "shape": "Baton",
+                "length": 0.535,
+                "width": 0.072,
+                "tail": 0.0
+              }
+            ]
+          }
+        }
+      ],
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "coolant_temperature_0",
+      "name": "Coolant temperature gage, A-23 pattern, left engine, 50-150 C",
+      "bezel": "TwoAndOneQuarterInch",
+      "source": "engine[0].coolant_temperature",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "Thermometer": {
+          "units": "DegreesCelsius",
+          "scale": [
+            {
+              "value": 50,
+              "angle_deg": 0
+            },
+            {
+              "value": 55,
+              "angle_deg": 3
+            },
+            {
+              "value": 60,
+              "angle_deg": 7.4
+            },
+            {
+              "value": 65,
+              "angle_deg": 12.6
+            },
+            {
+              "value": 70,
+              "angle_deg": 18.9
+            },
+            {
+              "value": 80,
+              "angle_deg": 33.2
+            },
+            {
+              "value": 100,
+              "angle_deg": 60
+            },
+            {
+              "value": 120,
+              "angle_deg": 86.8
+            },
+            {
+              "value": 130,
+              "angle_deg": 101.1
+            },
+            {
+              "value": 135,
+              "angle_deg": 107.4
+            },
+            {
+              "value": 140,
+              "angle_deg": 112.6
+            },
+            {
+              "value": 145,
+              "angle_deg": 117
+            },
+            {
+              "value": 150,
+              "angle_deg": 120
+            }
+          ],
+          "bulb_tau_s": 10.0
+        }
+      },
+      "dial": {
+        "reference_deg": -60,
+        "face_diameter_m": 0.049,
+        "graduations": [
+          {
+            "from": 50,
+            "to": 150,
+            "every": 5
+          },
+          {
+            "from": 60,
+            "to": 140,
+            "every": 10
+          },
+          {
+            "from": 80,
+            "to": 120,
+            "every": 20,
+            "major": true
+          },
+          {
+            "from": 50,
+            "to": 150,
+            "every": 100,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 80,
+            "text": "80"
+          },
+          {
+            "value": 100,
+            "text": "100"
+          },
+          {
+            "value": 120,
+            "text": "120"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              -0.747,
+              0.105
+            ],
+            "text": "50",
+            "size": 0.125
+          },
+          {
+            "at": [
+              0.727,
+              0.105
+            ],
+            "text": "150",
+            "size": 0.125
+          },
+          {
+            "at": [
+              -0.057,
+              -0.402
+            ],
+            "text": "O",
+            "size": 0.056
+          },
+          {
+            "at": [
+              0.031,
+              -0.362
+            ],
+            "text": "C",
+            "size": 0.125
+          },
+          {
+            "at": [
+              0,
+              -0.183
+            ],
+            "text": "COOLANT",
+            "size": 0.128
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 1.096,
+            "width": 0.068,
+            "tail": 0.0
+          }
+        ],
+        "ring_centre": [
+          0,
+          0.47
+        ],
+        "ring_radius": 1.0
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "coolant_temperature_1",
+      "name": "Coolant temperature gage, A-23 pattern, right engine, 50-150 C",
+      "bezel": "TwoAndOneQuarterInch",
+      "source": "engine[1].coolant_temperature",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "Thermometer": {
+          "units": "DegreesCelsius",
+          "scale": [
+            {
+              "value": 50,
+              "angle_deg": 0
+            },
+            {
+              "value": 55,
+              "angle_deg": 3
+            },
+            {
+              "value": 60,
+              "angle_deg": 7.4
+            },
+            {
+              "value": 65,
+              "angle_deg": 12.6
+            },
+            {
+              "value": 70,
+              "angle_deg": 18.9
+            },
+            {
+              "value": 80,
+              "angle_deg": 33.2
+            },
+            {
+              "value": 100,
+              "angle_deg": 60
+            },
+            {
+              "value": 120,
+              "angle_deg": 86.8
+            },
+            {
+              "value": 130,
+              "angle_deg": 101.1
+            },
+            {
+              "value": 135,
+              "angle_deg": 107.4
+            },
+            {
+              "value": 140,
+              "angle_deg": 112.6
+            },
+            {
+              "value": 145,
+              "angle_deg": 117
+            },
+            {
+              "value": 150,
+              "angle_deg": 120
+            }
+          ],
+          "bulb_tau_s": 10.0
+        }
+      },
+      "dial": {
+        "reference_deg": -60,
+        "face_diameter_m": 0.049,
+        "graduations": [
+          {
+            "from": 50,
+            "to": 150,
+            "every": 5
+          },
+          {
+            "from": 60,
+            "to": 140,
+            "every": 10
+          },
+          {
+            "from": 80,
+            "to": 120,
+            "every": 20,
+            "major": true
+          },
+          {
+            "from": 50,
+            "to": 150,
+            "every": 100,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 80,
+            "text": "80"
+          },
+          {
+            "value": 100,
+            "text": "100"
+          },
+          {
+            "value": 120,
+            "text": "120"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              -0.747,
+              0.105
+            ],
+            "text": "50",
+            "size": 0.125
+          },
+          {
+            "at": [
+              0.727,
+              0.105
+            ],
+            "text": "150",
+            "size": 0.125
+          },
+          {
+            "at": [
+              -0.057,
+              -0.402
+            ],
+            "text": "O",
+            "size": 0.056
+          },
+          {
+            "at": [
+              0.031,
+              -0.362
+            ],
+            "text": "C",
+            "size": 0.125
+          },
+          {
+            "at": [
+              0,
+              -0.183
+            ],
+            "text": "COOLANT",
+            "size": 0.128
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 1.096,
+            "width": 0.068,
+            "tail": 0.0
+          }
+        ],
+        "ring_centre": [
+          0,
+          0.47
+        ],
+        "ring_radius": 1.0
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "fuel_quantity_front",
+      "name": "Fuel quantity gage, front reserve tanks, left and right pointers, 0-60 US gal",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.056
+        }
+      },
+      "source": "system.fuel.front_left",
+      "needle": {
+        "natural_frequency_rad_s": 6.0,
+        "damping_ratio": 0.9
+      },
+      "kind": {
+        "FuelQuantity": {
+          "units": "UsGallons",
+          "scale": [
+            {
+              "value": 0,
+              "angle_deg": 0
+            },
+            {
+              "value": 5,
+              "angle_deg": 26.4
+            },
+            {
+              "value": 10,
+              "angle_deg": 39
+            },
+            {
+              "value": 15,
+              "angle_deg": 49.9
+            },
+            {
+              "value": 20,
+              "angle_deg": 60.7
+            },
+            {
+              "value": 25,
+              "angle_deg": 68.8
+            },
+            {
+              "value": 30,
+              "angle_deg": 75.3
+            },
+            {
+              "value": 35,
+              "angle_deg": 85.1
+            },
+            {
+              "value": 40,
+              "angle_deg": 94.8
+            },
+            {
+              "value": 45,
+              "angle_deg": 105
+            },
+            {
+              "value": 60,
+              "angle_deg": 123.3
+            }
+          ],
+          "transmitter_tau_s": 4.0
+        }
+      },
+      "dial": {
+        "reference_deg": -165,
+        "face_diameter_m": 0.048,
+        "graduations": [
+          {
+            "from": 5,
+            "to": 40,
+            "every": 5
+          },
+          {
+            "from": 0,
+            "to": 45,
+            "every": 15,
+            "major": true
+          },
+          {
+            "from": 60,
+            "to": 60,
+            "every": 15,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0,
+            "text": "E"
+          },
+          {
+            "value": 15,
+            "text": "15"
+          },
+          {
+            "value": 30,
+            "text": "30"
+          },
+          {
+            "value": 45,
+            "text": "45"
+          },
+          {
+            "value": 60,
+            "text": "60"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0,
+              -0.633
+            ],
+            "text": "U. S. GALS.",
+            "size": 0.092
+          },
+          {
+            "at": [
+              0,
+              -0.47
+            ],
+            "text": "FULL",
+            "size": 0.087
+          },
+          {
+            "at": [
+              -0.452,
+              0
+            ],
+            "text": "L",
+            "size": 0.182
+          },
+          {
+            "at": [
+              0.452,
+              0
+            ],
+            "text": "R",
+            "size": 0.182
+          },
+          {
+            "at": [
+              0,
+              0.276
+            ],
+            "text": "RESERVE",
+            "size": 0.096
+          },
+          {
+            "at": [
+              0,
+              0.423
+            ],
+            "text": "TANKS",
+            "size": 0.096
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.84,
+            "width": 0.096,
+            "tail": 0.435
+          }
+        ]
+      },
+      "pointers": [
+        {
+          "id": "right",
+          "source": "system.fuel.front_right",
+          "kind": {
+            "FuelQuantity": {
+              "units": "UsGallons",
+              "scale": [
+                {
+                  "value": 0,
+                  "angle_deg": 0
+                },
+                {
+                  "value": 5,
+                  "angle_deg": 26.4
+                },
+                {
+                  "value": 10,
+                  "angle_deg": 39
+                },
+                {
+                  "value": 15,
+                  "angle_deg": 49.9
+                },
+                {
+                  "value": 20,
+                  "angle_deg": 60.7
+                },
+                {
+                  "value": 25,
+                  "angle_deg": 68.8
+                },
+                {
+                  "value": 30,
+                  "angle_deg": 75.3
+                },
+                {
+                  "value": 35,
+                  "angle_deg": 85.1
+                },
+                {
+                  "value": 40,
+                  "angle_deg": 94.8
+                },
+                {
+                  "value": 45,
+                  "angle_deg": 105
+                },
+                {
+                  "value": 60,
+                  "angle_deg": 123.3
+                }
+              ],
+              "transmitter_tau_s": 4.0
+            }
+          },
+          "dial": {
+            "reference_deg": 165,
+            "pointers": [
+              {
+                "shape": "Lance",
+                "length": 0.84,
+                "width": 0.096,
+                "tail": 0.435
+              }
+            ],
+            "graduations": [
+              {
+                "from": 5,
+                "to": 40,
+                "every": 5
+              },
+              {
+                "from": 0,
+                "to": 45,
+                "every": 15,
+                "major": true
+              },
+              {
+                "from": 60,
+                "to": 60,
+                "every": 15,
+                "major": true
+              }
+            ],
+            "numerals": [
+              {
+                "value": 0,
+                "text": "E"
+              },
+              {
+                "value": 15,
+                "text": "15"
+              },
+              {
+                "value": 30,
+                "text": "30"
+              },
+              {
+                "value": 45,
+                "text": "45"
+              },
+              {
+                "value": 60,
+                "text": "60"
+              }
+            ]
+          }
+        }
+      ],
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "fuel_quantity_rear",
+      "name": "Fuel quantity gage, rear main tanks, left and right pointers, 0-90 US gal",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.056
+        }
+      },
+      "source": "system.fuel.rear_left",
+      "needle": {
+        "natural_frequency_rad_s": 6.0,
+        "damping_ratio": 0.9
+      },
+      "kind": {
+        "FuelQuantity": {
+          "units": "UsGallons",
+          "scale": [
+            {
+              "value": 0,
+              "angle_deg": 0
+            },
+            {
+              "value": 5,
+              "angle_deg": 23
+            },
+            {
+              "value": 10,
+              "angle_deg": 35
+            },
+            {
+              "value": 15,
+              "angle_deg": 46
+            },
+            {
+              "value": 20,
+              "angle_deg": 58
+            },
+            {
+              "value": 25,
+              "angle_deg": 66
+            },
+            {
+              "value": 30,
+              "angle_deg": 73
+            },
+            {
+              "value": 35,
+              "angle_deg": 79
+            },
+            {
+              "value": 40,
+              "angle_deg": 84.2
+            },
+            {
+              "value": 45,
+              "angle_deg": 90.2
+            },
+            {
+              "value": 50,
+              "angle_deg": 99.4
+            },
+            {
+              "value": 55,
+              "angle_deg": 107.4
+            },
+            {
+              "value": 60,
+              "angle_deg": 117.8
+            },
+            {
+              "value": 90,
+              "angle_deg": 142.9
+            }
+          ],
+          "transmitter_tau_s": 4.0
+        }
+      },
+      "dial": {
+        "reference_deg": -165,
+        "face_diameter_m": 0.048,
+        "graduations": [
+          {
+            "from": 5,
+            "to": 55,
+            "every": 5
+          },
+          {
+            "from": 0,
+            "to": 60,
+            "every": 15,
+            "major": true
+          },
+          {
+            "from": 90,
+            "to": 90,
+            "every": 15,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0,
+            "text": "E"
+          },
+          {
+            "value": 15,
+            "text": "15"
+          },
+          {
+            "value": 30,
+            "text": "30"
+          },
+          {
+            "value": 45,
+            "text": "45"
+          },
+          {
+            "value": 60,
+            "text": "60"
+          },
+          {
+            "value": 90,
+            "text": "90"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0,
+              -0.397
+            ],
+            "text": "U. S. GALS.",
+            "size": 0.092
+          },
+          {
+            "at": [
+              0,
+              -0.678
+            ],
+            "text": "FULL",
+            "size": 0.087
+          },
+          {
+            "at": [
+              -0.452,
+              0
+            ],
+            "text": "L",
+            "size": 0.182
+          },
+          {
+            "at": [
+              0.452,
+              0
+            ],
+            "text": "R",
+            "size": 0.182
+          },
+          {
+            "at": [
+              0,
+              0.276
+            ],
+            "text": "MAIN",
+            "size": 0.096
+          },
+          {
+            "at": [
+              0,
+              0.423
+            ],
+            "text": "TANKS",
+            "size": 0.096
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.84,
+            "width": 0.096,
+            "tail": 0.435
           }
         ]
       },
@@ -2146,21 +2774,114 @@
                   "angle_deg": 0
                 },
                 {
+                  "value": 5,
+                  "angle_deg": 23
+                },
+                {
+                  "value": 10,
+                  "angle_deg": 35
+                },
+                {
+                  "value": 15,
+                  "angle_deg": 46
+                },
+                {
+                  "value": 20,
+                  "angle_deg": 58
+                },
+                {
+                  "value": 25,
+                  "angle_deg": 66
+                },
+                {
+                  "value": 30,
+                  "angle_deg": 73
+                },
+                {
+                  "value": 35,
+                  "angle_deg": 79
+                },
+                {
+                  "value": 40,
+                  "angle_deg": 84.2
+                },
+                {
+                  "value": 45,
+                  "angle_deg": 90.2
+                },
+                {
+                  "value": 50,
+                  "angle_deg": 99.4
+                },
+                {
+                  "value": 55,
+                  "angle_deg": 107.4
+                },
+                {
                   "value": 60,
-                  "angle_deg": 240
+                  "angle_deg": 117.8
+                },
+                {
+                  "value": 90,
+                  "angle_deg": 142.9
                 }
               ],
               "transmitter_tau_s": 4.0
             }
           },
           "dial": {
-            "reference_deg": -120.0,
+            "reference_deg": 165,
             "pointers": [
               {
-                "shape": "Baton",
-                "length": 0.7,
-                "width": 0.05,
-                "tail": 0.15
+                "shape": "Lance",
+                "length": 0.84,
+                "width": 0.096,
+                "tail": 0.435
+              }
+            ],
+            "graduations": [
+              {
+                "from": 5,
+                "to": 55,
+                "every": 5
+              },
+              {
+                "from": 0,
+                "to": 60,
+                "every": 15,
+                "major": true
+              },
+              {
+                "from": 90,
+                "to": 90,
+                "every": 15,
+                "major": true
+              }
+            ],
+            "numerals": [
+              {
+                "value": 0,
+                "text": "E"
+              },
+              {
+                "value": 15,
+                "text": "15"
+              },
+              {
+                "value": 30,
+                "text": "30"
+              },
+              {
+                "value": 45,
+                "text": "45"
+              },
+              {
+                "value": 60,
+                "text": "60"
+              },
+              {
+                "value": 90,
+                "text": "90"
               }
             ]
           }
@@ -2198,10 +2919,10 @@
     },
     {
       "id": "directional_gyro",
-      "name": "Directional gyro, air-driven; square case drawn round",
+      "name": "Directional gyro with inclinometer, air-driven",
       "bezel": {
         "Custom": {
-          "diameter_m": 0.105
+          "diameter_m": 0.085
         }
       },
       "source": "system.heading",
@@ -2225,7 +2946,7 @@
       "name": "Turn and bank indicator",
       "bezel": {
         "Custom": {
-          "diameter_m": 0.085
+          "diameter_m": 0.079375
         }
       },
       "source": "system.turn",
@@ -2246,10 +2967,10 @@
     },
     {
       "id": "magnetic_compass",
-      "name": "Magnetic compass, panel-mounted",
+      "name": "Panel compass, B-16 pattern",
       "bezel": {
         "Custom": {
-          "diameter_m": 0.085
+          "diameter_m": 0.08255
         }
       },
       "source": "system.magnetic_heading",
@@ -2322,176 +3043,176 @@
       "slot": "flight_airspeed",
       "instrument": "airspeed",
       "offset_m": [
-        -0.058,
-        0.083
+        -0.0424,
+        0.0739
       ]
     },
     {
       "slot": "flight_altimeter",
       "instrument": "altimeter",
       "offset_m": [
-        -0.058,
-        -0.007
+        -0.0418,
+        -0.0101
       ]
     },
     {
       "slot": "flight_rate_of_climb",
       "instrument": "rate_of_climb",
       "offset_m": [
-        0.165,
-        -0.003
+        0.1673,
+        -0.008
       ]
     },
     {
       "slot": "engine_mp_left",
       "instrument": "manifold_pressure_0",
       "offset_m": [
-        -0.238,
-        0.03
+        -0.216,
+        0.0266
       ]
     },
     {
       "slot": "engine_mp_right",
       "instrument": "manifold_pressure_1",
       "offset_m": [
-        -0.15,
-        0.031
+        -0.1301,
+        0.028
       ]
     },
     {
       "slot": "engine_rpm_left",
       "instrument": "tachometer_0",
       "offset_m": [
-        -0.238,
-        -0.058
+        -0.2154,
+        -0.0563
       ]
     },
     {
       "slot": "engine_rpm_right",
       "instrument": "tachometer_1",
       "offset_m": [
-        -0.15,
-        -0.058
+        -0.1291,
+        -0.0553
       ]
     },
     {
       "slot": "aux_suction",
       "instrument": "suction",
       "offset_m": [
-        0.334,
-        -0.115
+        0.3198,
+        -0.1072
       ]
     },
     {
       "slot": "aux_hydraulic_pressure",
       "instrument": "hydraulic_pressure",
       "offset_m": [
-        0.21,
-        -0.184
+        0.2071,
+        -0.1723
       ]
     },
     {
       "slot": "aux_hydraulic_system_pressure",
       "instrument": "hydraulic_system_pressure",
       "offset_m": [
-        0.28,
-        -0.185
+        0.2676,
+        -0.1721
       ]
     },
     {
       "slot": "engine_gage_left",
       "instrument": "engine_gage_unit_0",
       "offset_m": [
-        -0.238,
-        -0.148
+        -0.2148,
+        -0.1401
       ]
     },
     {
       "slot": "engine_gage_right",
       "instrument": "engine_gage_unit_1",
       "offset_m": [
-        -0.15,
-        -0.148
+        -0.1286,
+        -0.1399
       ]
     },
     {
       "slot": "engine_coolant_left",
       "instrument": "coolant_temperature_0",
       "offset_m": [
-        -0.315,
-        -0.088
+        -0.2891,
+        -0.082
       ]
     },
     {
       "slot": "engine_coolant_right",
       "instrument": "coolant_temperature_1",
       "offset_m": [
-        -0.315,
-        -0.155
+        -0.2885,
+        -0.1465
       ]
     },
     {
       "slot": "fuel_front",
       "instrument": "fuel_quantity_front",
       "offset_m": [
-        -0.118,
-        0.152
+        -0.0992,
+        0.1379
       ]
     },
     {
       "slot": "fuel_rear",
       "instrument": "fuel_quantity_rear",
       "offset_m": [
-        -0.055,
-        0.158
+        -0.0375,
+        0.1446
       ]
     },
     {
       "slot": "gyro_horizon",
       "instrument": "gyro_horizon",
       "offset_m": [
-        0.054,
-        0.078
+        0.0633,
+        0.0673
       ]
     },
     {
       "slot": "directional_gyro",
       "instrument": "directional_gyro",
       "offset_m": [
-        0.159,
-        0.111
+        0.0642,
+        -0.0442
       ]
     },
     {
       "slot": "turn_and_bank",
       "instrument": "turn_and_bank",
       "offset_m": [
-        0.178,
-        -0.095
+        0.1769,
+        -0.0913
       ]
     },
     {
       "slot": "magnetic_compass",
       "instrument": "magnetic_compass",
       "offset_m": [
-        0.054,
-        -0.045
+        0.1612,
+        0.097
       ]
     },
     {
       "slot": "synchroscope",
       "instrument": "synchroscope",
       "offset_m": [
-        0.012,
-        0.174
+        0.0242,
+        0.1568
       ]
     },
     {
       "slot": "clock",
       "instrument": "clock",
       "offset_m": [
-        0.24,
-        0.052
+        0.2333,
+        0.0427
       ]
     }
   ],

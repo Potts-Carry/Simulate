@@ -51,6 +51,8 @@ pub struct ExternalVehicleMeta {
     pub pec: Option<PitotStaticCalibration>,
     /// Optional instrument-pack pin.
     pub instruments: Option<InstrumentPackDocument>,
+    /// Verified physical dial markings and rotation senses.
+    pub artwork: Option<Vec<u8>>,
 }
 
 impl ExternalVehicleMeta {
@@ -105,6 +107,7 @@ impl ExternalVehicleMeta {
             envelope,
             pec: pkg.pitot_static_calibration().cloned(),
             instruments: pkg.instrument_pack().cloned(),
+            artwork: pkg.instrument_artwork().map(<[u8]>::to_vec),
         }
     }
 }

@@ -3,6 +3,8 @@
 //! glare shield, gunsight and radio boxes, the seat-back armour, the seat and the pilot
 //! figure.
 
+mod demister;
+mod hood;
 mod seat;
 pub(crate) mod sidewalls;
 
@@ -11,16 +13,14 @@ use glam::Vec3;
 use crate::canopy_frames::canopy_frame_prims;
 use crate::cockpit_controls::cockpit_control_prims;
 use crate::cockpit_reservation::{
-    CockpitInteriorContract, MAIN_BEAM_FS_IN, RUDDER_PEDAL_FS_IN, SEAT_ARMOUR_FS_IN,
+    CockpitInteriorContract, FORWARD_BULKHEAD_FS_IN, MAIN_BEAM_FS_IN, SEAT_ARMOUR_FS_IN,
     p38g_cockpit_contract,
 };
 use crate::drawing::{CANOPY_SILL_ABOVE_FRL_IN, WINDSCREEN_BASE_FS_IN, frl_to_z, fs_to_y};
 use crate::gondola::{gondola_half_width_at, gondola_section};
 use crate::instrument_panel::instrument_panel_prims;
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fixed};
-use crate::stations::{
-    COCKPIT_GREEN, GUNMETAL, INSIGNIA_RED, LIFE_VEST, PANEL_BLACK, PILOT_HELMET, PILOT_SUIT,
-};
+use crate::stations::{COCKPIT_GREEN, GUNMETAL, LIFE_VEST, PANEL_BLACK, PILOT_HELMET, PILOT_SUIT};
 
 /// Board outline points at least this far above the board's centre carry the glare
 /// shield: the arched crown, not the board's shoulders or sides.
@@ -36,8 +36,10 @@ pub(crate) fn cockpit_interior_prims() -> Vec<P38MeshPrim> {
     let mut prims = Vec::new();
     build_cockpit_tub(&mut prims, &contract);
     build_glare_shield_gunsight_and_radios(&mut prims, &contract);
-    build_armour_and_switches(&mut prims, &contract);
+    build_armour(&mut prims, &contract);
     build_seat_and_pilot_bust(&mut prims, &contract);
+    prims.extend(hood::prims());
+    prims.extend(demister::prims());
     prims.extend(canopy_frame_prims());
     prims.extend(instrument_panel_prims());
     prims.extend(cockpit_control_prims());
@@ -48,7 +50,12 @@ pub(crate) fn cockpit_interior_prims() -> Vec<P38MeshPrim> {
 
 /// Half-width available inside the skin at station `y` and height `z`.
 fn inner_half_width(y: f32, z: f32) -> f32 {
-    (gondola_half_width_at(y, z) - SKIN_GAP_M).max(0.02)
+    // The sheet lining is recessed into the cockpit beneath the aft
+    // half of each guide. The edge of the pane passes inboard of the
+    // maximum beam as the glass rolls into the pocket.
+    let taper = ((0.102 - y) / 0.224).clamp(0., 1.) * ((y + 0.395) / 0.113).clamp(0., 1.);
+    let depth = ((0.317 - z) / 0.043).clamp(0., 1.) * ((z + 0.14) / 0.1).clamp(0., 1.);
+    (gondola_half_width_at(y, z) - SKIN_GAP_M - 0.014 * taper * depth).max(0.02)
 }
 
 /// Floor height at station `y`: two levels joined by a ramp over the nose-wheel well.
@@ -56,6 +63,11 @@ fn floor_z_at(contract: &CockpitInteriorContract, y: f32) -> f32 {
     let [y0, y1] = contract.floor_step_y_m;
     let [z0, z1] = contract.floor_z_m;
     z0 + (z1 - z0) * ((y0 - y) / (y0 - y1)).clamp(0.0, 1.0)
+}
+
+/// Top of the floor panel over the curved wheel well.
+fn floor_skin(c: &CockpitInteriorContract, x: f32, y: f32) -> f32 {
+    floor_z_at(c, y).max(crate::bays::nose_well_roof(x, y) + 0.012)
 }
 
 /// A flat plate across the cabin at station `y` from `z_lo` to `z_hi`, following the
@@ -71,19 +83,32 @@ fn section_plate(mesh: &mut MeshBuilder, y: f32, z_lo: f32, z_hi: f32, facing: V
     mesh.polygon(&outline, facing);
 }
 
-fn build_cockpit_tub(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorContract) {
-    const WALL_STEPS: usize = 6;
+fn tub_stations(contract: &CockpitInteriorContract) -> Vec<f32> {
     const LENGTH_STEPS: usize = 12;
-    let sill = frl_to_z(CANOPY_SILL_ABOVE_FRL_IN);
-    let [eye_x, eye_y, _] = contract.design_eyepoint_m;
     let mut ys: Vec<f32> = (0..=LENGTH_STEPS)
         .map(|i| {
             let t = i as f32 / LENGTH_STEPS as f32;
-            fs_to_y(RUDDER_PEDAL_FS_IN + (SEAT_ARMOUR_FS_IN - RUDDER_PEDAL_FS_IN) * t)
+            fs_to_y(FORWARD_BULKHEAD_FS_IN + (SEAT_ARMOUR_FS_IN - FORWARD_BULKHEAD_FS_IN) * t)
         })
+        .chain(
+            crate::gondola::GONDOLA_SECTIONS
+                .iter()
+                .filter(|s| (FORWARD_BULKHEAD_FS_IN..=SEAT_ARMOUR_FS_IN).contains(&s.fs_in))
+                .map(crate::gondola::section_y),
+        )
         .chain(contract.floor_step_y_m)
+        .chain((0..=12).map(|i| 0.244 + i as f32 * 0.020))
         .collect();
     ys.sort_by(|a, b| b.total_cmp(a));
+    ys.dedup_by(|a, b| (*a - *b).abs() < 0.0001);
+    ys
+}
+
+fn build_cockpit_tub(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorContract) {
+    const WALL_STEPS: usize = 16;
+    let sill = frl_to_z(CANOPY_SILL_ABOVE_FRL_IN);
+    let [eye_x, eye_y, _] = contract.design_eyepoint_m;
+    let ys = tub_stations(contract);
     let mut tub = MeshBuilder::new();
     // Floor and side walls up to the sill, inside the skin.
     let floor: Vec<Vec<Vec3>> = ys
@@ -94,7 +119,7 @@ fn build_cockpit_tub(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorCon
             (0..=20)
                 .map(|i| {
                     let x = half * (i as f32 * 0.1 - 1.0);
-                    Vec3::new(x, y, z.max(crate::bays::nose_well_roof(x, y) + 0.012))
+                    Vec3::new(x, y, floor_skin(contract, x, y))
                 })
                 .collect()
         })
@@ -106,7 +131,13 @@ fn build_cockpit_tub(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorCon
             .map(|&y| {
                 let z0 = floor_z_at(contract, y);
                 // Under the closed deck ahead of the windscreen the wall stops short of it.
-                let top = sill.min(frl_to_z(gondola_section(y).deck_h_in - 2.0)) - 0.01;
+                let cut = gondola_section(y);
+                let clearance = if cut.canopy_half_in < 11. {
+                    0.064
+                } else {
+                    0.008
+                };
+                let top = sill.min(frl_to_z(cut.deck_h_in)) - clearance;
                 (0..=WALL_STEPS)
                     .map(|i| {
                         let z = z0 + (top - z0) * i as f32 / WALL_STEPS as f32;
@@ -122,7 +153,7 @@ fn build_cockpit_tub(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorCon
     let deck = frl_to_z(CANOPY_SILL_ABOVE_FRL_IN - 2.0);
     section_plate(
         &mut tub,
-        contract.rudder_pedal_pivot_y_m,
+        fs_to_y(FORWARD_BULKHEAD_FS_IN),
         floor_fwd,
         deck,
         Vec3::NEG_Y,
@@ -134,11 +165,6 @@ fn build_cockpit_tub(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorCon
         sill,
         Vec3::Y,
     );
-    // The flap gate mounts directly on the starboard wall.
-    let console = contract.left_throttle_quadrant;
-    let top = Vec3::from_array(console.center_m);
-    let half = Vec3::new(0.5 * console.width_m, 0.5 * console.height_m, 0.0);
-    tub.cuboid(top - half - Vec3::new(0.0, 0.0, 0.06), top + half);
     let mut tub = fixed(
         "/P38g/CockpitInterior/TubAndBulkheads",
         P38PartRole::CabinInterior,
@@ -166,9 +192,16 @@ fn build_glare_shield_gunsight_and_radios(
         .collect();
     let fwd_y = fs_to_y(WINDSCREEN_BASE_FS_IN + 1.0);
     let fwd_z = frl_to_z(CANOPY_SILL_ABOVE_FRL_IN - 1.5);
+    let board_frame = crate::instrument_panel::panel_frame().as_mat4();
     let aft: Vec<Vec3> = crown
         .iter()
-        .map(|&[right, up]| Vec3::new(right, panel_y - 0.02, board_z + up + 0.004))
+        .map(|&[right, up]| {
+            board_frame.transform_point3(Vec3::new(
+                right,
+                crate::instrument_panel::FRONT_Y_M,
+                up + 0.003,
+            ))
+        })
         .collect();
     let fwd: Vec<Vec3> = crown
         .iter()
@@ -199,7 +232,7 @@ fn build_glare_shield_gunsight_and_radios(
     prims.push(shield);
 }
 
-fn build_armour_and_switches(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorContract) {
+fn build_armour(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInteriorContract) {
     // Seat-back armour plate with its narrower head plate, directly behind the pilot
     let y = contract.seat_armour_y_m;
     let mut armour = MeshBuilder::new();
@@ -216,42 +249,6 @@ fn build_armour_and_switches(prims: &mut Vec<P38MeshPrim>, contract: &CockpitInt
         P38PartRole::CabinInterior,
         GUNMETAL,
         armour,
-    ));
-
-    // Red Curtiss Electric propeller feathering switch guards on the left console
-    let mut red_knobs = MeshBuilder::new();
-    let mut bezels = MeshBuilder::new();
-    let [cx, cy, cz] = contract.left_throttle_quadrant.center_m;
-    for dy in [0.30_f32, 0.26] {
-        let at = Vec3::new(cx, cy + dy, cz);
-        bezels.tube(at, at + 0.006 * Vec3::Z, 0.019, 0.018, 28);
-        bezels.tube(at + 0.006 * Vec3::Z, at + 0.019 * Vec3::Z, 0.010, 0.009, 20);
-        red_knobs.revolve(
-            at,
-            Vec3::Z,
-            &[
-                [0.013, 0.0],
-                [0.013, 0.013],
-                [0.015, 0.016],
-                [0.025, 0.016],
-                [0.028, 0.014],
-                [0.029, 0.010],
-                [0.028, 0.0],
-            ],
-            32,
-        );
-    }
-    prims.push(fixed(
-        "/P38g/CockpitInterior/FeatherBezels",
-        P38PartRole::CabinInterior,
-        GUNMETAL,
-        bezels,
-    ));
-    prims.push(fixed(
-        "/P38g/CockpitInterior/FeatherSwitches",
-        P38PartRole::CabinInterior,
-        INSIGNIA_RED,
-        red_knobs,
     ));
 }
 

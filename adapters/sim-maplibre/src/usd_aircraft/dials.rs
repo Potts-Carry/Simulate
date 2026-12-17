@@ -2,9 +2,8 @@
 //!
 //! Every [`PartRole::DisplaySurface`] named `.../<slot>/<instrument>` after
 //! an instrument-pack layout slot gets that slot's dial: its face rasterised
-//! once by Indicate into a shared [`DisplayAtlas`] the face samples, and one
-//! thin solid needle per pointer extruded from Indicate's outline at its
-//! stack height above the face. A needle is a [`PartRole::InstrumentNeedle`]
+//! once by Indicate into a shared [`DisplayAtlas`] the face samples, and
+//! solid hands with their painted tips on separate levels above the face. A needle is a [`PartRole::InstrumentNeedle`]
 //! on its `(slot, pointer)` channel of [`sim_core::InstrumentNeedles`], so a
 //! frame costs one rotation per needle and nothing is drawn or decoded.
 //!
@@ -21,6 +20,8 @@ mod layered;
 pub(super) use layered::Mount;
 mod needle;
 mod placard;
+pub(super) use placard::Inscription;
+mod pressure;
 mod tape;
 #[cfg(test)]
 mod tests;
@@ -32,8 +33,7 @@ use glam::{DMat4, Vec2, Vec3};
 use indicate_instrument_scene::Rgba8;
 use sim_core::InstrumentNeedles;
 use sim_indicate::{
-    FaceBake, FaceTable, PanelDials, PointerBuild, SlotDial, Typeface, bake_drum_strip, bake_face,
-    bake_off_flag, bake_tape_strip,
+    FaceTable, PanelDials, PointerBuild, SlotDial, Typeface, bake_face, bake_off_flag,
 };
 use tracing::warn;
 
@@ -109,7 +109,8 @@ const FLAG_PX: [u32; 2] = [260, 128];
 pub(super) fn attach_pack(
     parts: &mut Vec<UsdMeshPart>,
     pack: &sim_pack::InstrumentPackDocument,
-    plates: Vec<(String, String)>,
+    plates: Vec<Inscription>,
+    artwork: sim_indicate::PanelArtwork,
     mounts: &[Mount],
 ) -> Option<DisplayAtlas> {
     if !parts.iter().any(|part| {
@@ -124,6 +125,10 @@ pub(super) fn attach_pack(
     for err in refused {
         warn!(error = %err, "instrument has no dial");
     }
+    let dials = dials
+        .printed(&artwork)
+        .map_err(|err| warn!(error=%err, "instrument artwork"))
+        .ok()?;
     let typefaces = sim_pack::resolve_typefaces(pack).unwrap_or_else(|err| {
         warn!(error = %err, "dials fall back to the reference face");
         Vec::new()
@@ -148,30 +153,13 @@ pub(super) fn attach_pack(
         parts,
         &dials,
         &FaceTable::new(&faces),
-        &Placards { plates, slot },
+        &Placards {
+            plates,
+            slot,
+            fixed: artwork.fixed,
+        },
         mounts,
     )
-}
-
-fn bake_strips(
-    faces: &[(usize, &SlotDial)],
-    lettering: &FaceTable<'_>,
-) -> Vec<Option<(FaceBake, Option<u32>)>> {
-    // A drum window's digit strip, or a tape drum's card and its rows.
-    faces
-        .iter()
-        .map(|(_, slot)| {
-            let drum = bake_drum_strip(&slot.dial, FACE_PX, lettering)
-                .ok()
-                .flatten();
-            drum.map(|bake| (bake, None)).or_else(|| {
-                let tape = bake_tape_strip(&slot.dial, FACE_PX, lettering)
-                    .ok()
-                    .flatten()?;
-                Some((tape.image, Some(tape.rows)))
-            })
-        })
-        .collect()
 }
 
 fn install_radios(
@@ -220,7 +208,7 @@ fn attach(
     }
     card::bind_backings(parts, dials);
     let started = web_time::Instant::now();
-    let strips = bake_strips(&faces, lettering);
+    let strips = drum::bake_strips(&faces, lettering);
     let lettered = placard::bake(parts, placards, lettering);
     let mut layered = layered::Artwork::collect(mounts);
     let cells = usize::from(radios)
@@ -298,9 +286,13 @@ fn window_and_flag(
     let tape = build.tapes.first().copied().flatten();
     match (window, tape, strip) {
         (Some(window), _, Some((strip, None))) => {
-            let aperture = drum::aperture_m(&frame, window.aperture_mm);
-            drum::cut_window(face, centre, radius_m, aperture);
-            out.extend(drum::drum_parts(face, &frame, slot, &window, strip));
+            if let Some(sector) = slot.dial.pressure_sector() {
+                out.push(pressure::install(face, &frame, slot, strip, sector));
+            } else {
+                let aperture = drum::aperture_m(&frame, window.aperture_mm);
+                drum::cut_window(face, centre, radius_m, aperture);
+                out.extend(drum::drum_parts(face, &frame, slot, &window, strip));
+            }
         }
         (None, Some(tape), Some((strip, Some(rows)))) => {
             let aperture = drum::aperture_m(&frame, tape.aperture_mm);
@@ -308,6 +300,10 @@ fn window_and_flag(
             out.push(tape::tape_part(face, &frame, slot, &tape, strip, rows));
         }
         _ => {}
+    }
+    if let Some(tube) = slot.dial.inclinometer() {
+        let window = tape.map(|t| drum::aperture_m(&frame, t.aperture_mm));
+        drum::recessed_strip(face, &frame, radius_m, tube, window);
     }
     out.extend(card::card_and_overlay_parts(face, &frame, slot));
     out.extend(flag.and_then(|flag| drum::flag_part(face, &frame, slot, flag)));
@@ -324,14 +320,27 @@ fn pointer_part(
     rest: DMat4,
     m: f32,
 ) -> UsdMeshPart {
-    let outline: Vec<Vec2> = pointer
-        .outline_mm
-        .points()
-        .iter()
-        .map(|&[x, y]| Vec2::new(x * m, -y * m))
-        .collect();
     let mut solid = Solid::default();
-    solid.prism(&outline, 0.0, -NEEDLE_THICKNESS_MM * m);
+    let ball = slot.dial.inclinometer().filter(|b| b.hand == hand);
+    if let Some(b) = ball {
+        solid.ball(b.arm_mm * m, b.radius_mm * m);
+    } else {
+        let (path, scale) = slot
+            .dial
+            .raised_blade(hand)
+            .map_or((pointer.outline_mm.points(), m), |blade| {
+                (blade, m * slot.dial.face_radius_mm())
+            });
+        let outline: Vec<_> = path
+            .iter()
+            .map(|&[x, y]| Vec2::new(x * scale, -y * scale))
+            .collect();
+        solid.prism(&outline, 0.0, -NEEDLE_THICKNESS_MM * m);
+        if slot.dial.has_opposed_blades(hand) {
+            let opposite = outline.iter().map(|v| -*v).collect::<Vec<_>>();
+            solid.prism(&opposite, 0.0, -NEEDLE_THICKNESS_MM * m);
+        }
+    }
     let paint = pointer.paint;
     UsdMeshPart {
         prim_path: format!("{}/Pointer{hand}", face.prim_path),
@@ -339,8 +348,8 @@ fn pointer_part(
         material: PbrMaterial {
             diffuse_rgb: linear_rgb(paint.day),
             emissive_rgb: [0.0; 3],
-            metallic: 0.0,
-            roughness: 0.45,
+            metallic: if ball.is_some() { 0.28 } else { 0. },
+            roughness: if ball.is_some() { 0.17 } else { 0.45 },
             opacity: 1.0,
         },
         double_sided: false,
@@ -359,7 +368,7 @@ fn pointer_part(
     }
 }
 
-/// One needle part per pointer of `slot`'s dial, and a hub cap over them.
+/// One needle per hand and one cap per distinct spindle, including sub-dials.
 fn needle_parts(face: &UsdMeshPart, slot: &SlotDial) -> Vec<UsdMeshPart> {
     let Some((centre, radius_m)) = face_geometry(face) else {
         return Vec::new();
@@ -377,28 +386,51 @@ fn needle_parts(face: &UsdMeshPart, slot: &SlotDial) -> Vec<UsdMeshPart> {
         face.rest_to_aircraft * DMat4::from_translation(at.as_dvec3())
     };
     let mut out = Vec::new();
-    let (mut top_mm, mut hub_mm, mut hub_pivot) = (0.0_f32, 0.0_f32, [0.0; 2]);
+    let mut hubs: Vec<([f32; 2], f32, f32)> = Vec::new();
     for (hand, pointer) in build.pointers.iter().enumerate() {
         let Some(pointer) = pointer else {
             continue;
         };
         let rest = place(pointer.pivot_mm, pointer.stack_height_mm);
-        out.push(pointer_part(face, slot, hand, pointer, rest, m));
-        top_mm = top_mm.max(pointer.stack_height_mm + NEEDLE_THICKNESS_MM);
-        if pointer.hub_radius_mm > hub_mm {
-            (hub_mm, hub_pivot) = (pointer.hub_radius_mm, pointer.pivot_mm);
+        let needle = pointer_part(face, slot, hand, pointer, rest, m);
+        if slot.dial.pressure_sector().is_some() {
+            out.push(needle::carrier(&needle, pressure::carrier(hand, radius_m)));
+        } else if slot.dial.has_opposed_blades(hand) {
+            if let Some(blade) = slot.dial.raised_blade(hand) {
+                let web = needle::bridge(blade, radius_m, pointer.hub_radius_mm * m);
+                out.push(needle::carrier(&needle, web));
+            }
+        } else if let (Some(profile), Some(blade)) =
+            (slot.dial.counterweight(hand), slot.dial.raised_blade(hand))
+        {
+            out.push(needle::carrier(
+                &needle,
+                needle::counterweight(profile, blade, radius_m, pointer.hub_radius_mm * m),
+            ));
+        }
+        out.push(needle);
+        let top = pointer.stack_height_mm + NEEDLE_THICKNESS_MM;
+        if let Some((_, radius, height)) = hubs.iter_mut().find(|(p, _, _)| *p == pointer.pivot_mm)
+        {
+            *radius = radius.max(pointer.hub_radius_mm);
+            *height = height.max(top);
+        } else {
+            hubs.push((pointer.pivot_mm, pointer.hub_radius_mm, top));
         }
     }
-    if hub_mm > 0.0 {
+    for (i, (hub_pivot, hub_mm, top_mm)) in hubs.into_iter().enumerate() {
+        if hub_mm <= 0. {
+            continue;
+        }
         let mut solid = Solid::default();
-        solid.cap(
-            hub_mm * m,
-            0.0,
-            -(top_mm + HUB_CLEARANCE_MM) * m,
-            HUB_SEGMENTS,
-        );
+        solid.ferrule(hub_mm * m, -(top_mm + HUB_CLEARANCE_MM) * m, HUB_SEGMENTS);
+        let name = if i == 0 {
+            "Hub".to_owned()
+        } else {
+            format!("Hub{i}")
+        };
         out.push(UsdMeshPart {
-            prim_path: format!("{}/Hub", face.prim_path),
+            prim_path: format!("{}/{name}", face.prim_path),
             role: PartRole::CabinInterior,
             material: HUB,
             double_sided: false,

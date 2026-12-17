@@ -296,7 +296,8 @@ fn stowed_tyres_clear_the_closed_doors_and_the_well_roof() {
                     closest = (gap, pt);
                 }
             }
-            assert!(closest.0 > 0.001, "{wheel} vs {name} {closest:?}");
+            let limit = if bay == "NoseBay" { 0.005 } else { 0.001 };
+            assert!(closest.0 > limit, "{wheel} vs {name} {closest:?}");
         }
     }
 }
@@ -312,6 +313,36 @@ fn each_tyre_curves_continuously_from_the_bead_over_the_shoulder() {
         for tri in triangles(tyre) {
             let (lo, hi) = span(&tri, radius);
             assert!(hi - lo < outer * 0.12, "{name} jumps from {lo} to {hi} m");
+        }
+    }
+}
+
+#[test]
+fn the_nose_tread_passes_under_the_trim_stand_at_any_phase() {
+    let parts = p38g_mesh_prims();
+    let tyre = parts
+        .iter()
+        .find(|p| p.prim_path.ends_with("/NoseWheelTread"))
+        .unwrap();
+    // Sample a pitch of the blocks at the crown. The closest approach
+    // moves across the shoulder as the wheel stops at a different angle.
+    for i in 0..24 {
+        let angle = f64::from(i) * std::f64::consts::TAU / (24. * 24.);
+        let pose = crate::P38GearPose {
+            extension: 0.0,
+            compression_m: [0.; 3],
+            phase_rad: [angle, 0., 0.],
+            steer_rad: 0.,
+        };
+        let world = tyre.rest_to_aircraft * pose.delta(&tyre.prim_path).unwrap();
+        for v in &tyre.vertices {
+            let pt = world
+                .transform_point3(Vec3::from(v.position).as_dvec3())
+                .as_vec3();
+            if (0.28..0.46).contains(&pt.y) {
+                let gap = crate::bays::nose_well_roof(pt.x, pt.y) - pt.z;
+                assert!(gap > 0.005, "{angle} rad at {pt:?}, roof gap {gap}");
+            }
         }
     }
 }

@@ -72,3 +72,47 @@ fn a_pin_on_another_revision_of_the_pack_refuses_the_vehicle() {
         Err(PackError::Syspack(SyspackError::PinMismatch { .. }))
     ));
 }
+
+/// Resolve the aircraft pin so the evidence must travel with the exported pack.
+/// Artwork keys include the printed scales that have no live signal binding.
+#[test]
+fn each_fighter_instrument_and_fixed_drawing_has_a_named_source() {
+    use std::collections::BTreeSet;
+
+    let vehicle = syspack::VerifiedSyspack::load(&builtin_p38g_source()).unwrap();
+    let pack = super::resolve_pinned_pack(&vehicle).unwrap().unwrap();
+    let document = pack.instrument_pack().unwrap();
+    let art: serde_json::Value =
+        serde_json::from_slice(pack.asset("artwork.json").unwrap()).unwrap();
+    let fixed = art.get("fixed").unwrap().as_object().unwrap();
+    let mut expected = BTreeSet::new();
+    for item in &document.instruments {
+        assert!(!item.name.trim().is_empty(), "{}", item.id);
+        assert!(!item.source.trim().is_empty(), "{}", item.id);
+        assert!(expected.insert(item.id.as_str()), "duplicate {}", item.id);
+    }
+    for key in fixed.keys() {
+        assert!(expected.insert(key.as_str()), "ambiguous {key}");
+    }
+
+    let notes = std::str::from_utf8(pack.asset("PROVENANCE.md").unwrap()).unwrap();
+    let mut indexed = BTreeSet::new();
+    for row in notes
+        .lines()
+        .map(str::trim)
+        .filter(|s| s.starts_with("| `"))
+    {
+        let cells: Vec<_> = row.trim_matches('|').split('|').map(str::trim).collect();
+        let [id, name, evidence, limits] = cells.as_slice() else {
+            panic!("missing provenance column in {row}");
+        };
+        let key = id.trim_matches('`');
+        assert!(indexed.insert(key), "repeated evidence row for {key}");
+        assert!(!name.is_empty() && !limits.is_empty(), "{row}");
+        let (_, reference) = evidence.rsplit_once("][").expect(row);
+        let label = reference.strip_suffix(']').expect(row);
+        let target = format!("[{label}]: https://");
+        assert!(notes.lines().any(|line| line.starts_with(&target)), "{row}");
+    }
+    assert_eq!(indexed, expected);
+}

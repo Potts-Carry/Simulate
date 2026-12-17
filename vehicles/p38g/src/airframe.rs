@@ -25,6 +25,7 @@ pub(crate) fn airframe_prims() -> Vec<P38MeshPrim> {
     let mut prims = Vec::new();
     build_gondola_and_armament(&mut prims);
     prims.extend(canopy_prims());
+    prims.extend(crate::canopy_frames::retainers::prims(&prims));
     build_cambered_wings_and_fillets(&mut prims);
     build_twin_booms(&mut prims);
     build_empennage(&mut prims);

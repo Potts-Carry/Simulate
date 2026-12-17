@@ -1,39 +1,44 @@
 //! Flight and engine controls in reach of the seat, each moving with the control it
 //! is: the open-top control wheel on its arm from the starboard column, the left
 //! console's throttle quadrant, elevator tab wheel and gear lever, the right side's
-//! flap lever and aileron and rudder tab controls, the rudder pedals and the fuel
+//! flap lever, column-mounted aileron trim, rudder trim, pedals and the fuel
 //! selector valves on the floor.
 //!
 //! Placement and shapes follow two period Lockheed photographs of a P-38G cockpit
 //! (<https://commons.wikimedia.org/wiki/File:Lockheed_P-38G_cockpit_looking_in_from_left_wing_061019-F-1234P-004.jpg>,
 //! <https://commons.wikimedia.org/wiki/File:Lockheed_P-38G_cockpit_looking_in_from_right_wing_061019-F-1234P-003.jpg>)
 //! and the P-38H/J/L pilot's flight operating instructions
-//! (<http://www.airwar.ru/other/bibl/p-38pilot.pdf>, figures 4, 7 and 9). No source
-//! found gives a control's travel, so every travel constant is an assumption that
-//! maps the flight model's full command range (−1..1 or 0..1) onto it.
+//! (<http://www.airwar.ru/other/bibl/p-38pilot.pdf>, figures 4, 7 and 9). Travel maps
+//! flight model commands to visual positions. Where the early limits
+//! are unknown, estimates and other variants are identified at the joint.
 
-use glam::{DMat4, Vec3};
-
-use crate::cockpit_reservation::p38g_cockpit_contract;
+use glam::Vec3;
 
 use crate::mesh::{
     Inside, MeshBuilder, P38ControlJoint, P38Material, P38MeshPrim, P38PartRole, fixed, mat,
 };
 
-mod column;
-mod floor;
-mod left_console;
-mod right_side;
+pub(crate) mod column;
+pub(crate) mod floor;
+pub(crate) mod left_console;
+mod map_light;
+pub(crate) mod right_side;
+mod windows;
 
 pub use column::p38g_uv_flood_lamp_m;
 
+// Early K-1 and A-1 units share the same square pattern on the
+// two completed panels in Hangar Thirteen’s oxygen gauge comparison.
+// Nominal 1⅞ inch pitch estimated from the four exposed A-1 heads.
+const OXYGEN_STUD: f32 = 0.0238125;
+
 /// Black phenolic or hard-rubber grips and small knobs.
 const GRIP_BLACK: P38Material = mat([0.012, 0.011, 0.011], 0.0, 0.26);
-/// The column, arm and hub boss: polished steel, as Z-4972's highlights show.
+/// Polished steel on the upright and lever shafts in Z-4972.
 const POLISHED: P38Material = mat([0.19, 0.18, 0.17], 0.88, 0.19);
 /// Hard rubber worn brown-grey and polished where the hands grip.
-const GRIP_WORN: P38Material = mat([0.024, 0.019, 0.015], 0.0, 0.21);
-/// The throttles' light ball knobs; the photographs show them pale, read as ivory phenolic.
+const GRIP_WORN: P38Material = mat([0.012, 0.0105, 0.009], 0.0, 0.16);
+/// Pale phenolic handles, pointer tips and scale marks.
 const KNOB_IVORY: P38Material = mat([0.62, 0.58, 0.48], 0.0, 0.35);
 /// Black enamel on the column, arm and levers, worn semi-gloss.
 const ENAMEL_BLACK: P38Material = mat([0.05, 0.05, 0.052], 0.2, 0.5);
@@ -110,7 +115,7 @@ pub(crate) const fn turn(
 }
 
 /// A moving control part of one material on `joints`, outermost first.
-fn control(
+pub(crate) fn control(
     path: &str,
     material: P38Material,
     mesh: MeshBuilder,
@@ -121,37 +126,13 @@ fn control(
     prim
 }
 
-/// Local datums for fitting the controls to the contract. The console group
-/// references its shelf centre and the pedals reference the floor at their faces.
-const LAID_OUT_CONSOLE_TOP: Vec3 = Vec3::new(0.42, 0.72, left_console::CONSOLE_TOP_Z);
-const LAID_OUT_PEDALS: Vec3 = Vec3::new(0.0, 1.10, -0.22);
-/// The pedals' faces stand this far aft of their pivots' station.
-const PEDAL_FACE_AFT_M: f32 = 0.085;
-
-/// `prims` moved so the point they were laid out about lands on `to`, joints
-/// and all.
-fn restation(mut prims: Vec<P38MeshPrim>, laid_out: Vec3, to: Vec3) -> Vec<P38MeshPrim> {
-    let shift = DMat4::from_translation((to - laid_out).as_dvec3());
-    for prim in &mut prims {
-        prim.rest_to_aircraft = shift * prim.rest_to_aircraft;
-    }
-    prims
-}
-
 pub(crate) fn cockpit_control_prims() -> Vec<P38MeshPrim> {
-    let contract = p38g_cockpit_contract();
-    let left = Vec3::from_array(contract.left_throttle_quadrant.center_m);
-    let right = Vec3::from_array(contract.right_flap_cooling_console.center_m);
-    let pedals = Vec3::new(
-        0.0,
-        contract.rudder_pedal_pivot_y_m - PEDAL_FACE_AFT_M,
-        contract.floor_z_m[0],
-    );
-    let mirrored = LAID_OUT_CONSOLE_TOP * Vec3::new(-1.0, 1.0, 1.0);
     let mut prims = column::prims();
-    prims.extend(restation(left_console::prims(), mirrored, left));
-    prims.extend(restation(right_side::prims(), LAID_OUT_CONSOLE_TOP, right));
-    prims.extend(restation(floor::prims(), LAID_OUT_PEDALS, pedals));
+    prims.extend(map_light::prims());
+    prims.extend(left_console::prims());
+    prims.extend(right_side::prims());
+    prims.extend(floor::prims());
+    prims.extend(windows::prims());
     prims
 }
 

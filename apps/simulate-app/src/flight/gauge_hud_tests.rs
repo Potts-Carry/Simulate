@@ -197,3 +197,44 @@ fn c172_flight_drives_the_panel_and_dual_controls() -> Result<(), Box<dyn std::e
     );
     Ok(())
 }
+
+#[test]
+fn fuel_pointers_follow_the_tank_order_when_switching_aircraft()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut flight = Flight::new()?;
+    for (vehicle, panels) in [
+        (
+            FreeFlightVehicle::JsbsimP38g,
+            &["fuel_quantity_rear", "fuel_quantity_front"][..],
+        ),
+        (FreeFlightVehicle::JsbsimC172, &["fuel"][..]),
+        (FreeFlightVehicle::JsbsimC172p, &["fuel"][..]),
+    ] {
+        flight.select_vehicle(vehicle)?;
+        let art = flight.display_articulation();
+        let needles = art.instrument_needles;
+        for (pair, name) in panels.iter().enumerate() {
+            let face = flight
+                .gauges
+                .dials()
+                .slots()
+                .iter()
+                .find(|d| d.instrument == *name)
+                .ok_or("missing fuel gauge")?;
+            assert!(!needles.flagged(face.slot), "{vehicle:?} {name}");
+            for hand in 0..2 {
+                let channel = InstrumentNeedles::channel(face.slot, hand).ok_or("fuel pointer")?;
+                assert!(needles.visible(channel), "{vehicle:?} {name} {hand}");
+                let lbs = art.gauges.fuel_tanks_lbs[2 * pair + hand].ok_or("missing tank")?;
+                let expected = face.dial.pose(&primary((lbs / 6.0) as f32, None));
+                let angle = f64::from(expected.pointers[hand].angle_rad);
+                let delta = angle_diff_deg(needles.angle_rad(channel), angle);
+                assert!(
+                    delta.abs() < 0.1,
+                    "{vehicle:?} {name} {hand} off by {delta}°"
+                );
+            }
+        }
+    }
+    Ok(())
+}

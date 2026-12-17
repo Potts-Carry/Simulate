@@ -6,8 +6,14 @@ use std::f32::consts::TAU;
 use glam::{DMat4, DVec3, Vec2, Vec3};
 
 pub use crate::role::P38PartRole;
+mod hardware;
+pub(crate) use hardware::{PrintBend, fair_curve};
+pub(crate) mod plate;
 mod polygon;
 mod revolution;
+mod section;
+
+const MIN_NORMAL_SQUARED: f32 = 1e-14;
 
 /// PBR `UsdPreviewSurface` material parameters.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -60,7 +66,7 @@ pub struct P38MeshVertex {
 /// each unit its channel's value is away from `rest`, the value the mesh is modelled at.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct P38ControlJoint {
-    /// The pilot's control followed: `pitch`, `roll`, `yaw`, `throttle_left`,
+    /// The control or measured position followed: `pitch`, `roll`, `yaw`, `throttle_left`,
     /// `propeller_right`, `mixture_left`, `trim_elevator`, `flap_selector`, `gear_lever`, ...
     pub channel: &'static str,
     /// A point on the joint axis, part-local metres.
@@ -130,6 +136,10 @@ pub(crate) fn fixed(
 
 #[derive(Clone, Copy)]
 pub(crate) enum Inside {
+    /// Rows are ordered so that column cross row points outward.
+    Winding,
+    /// Rows are ordered so that row cross column points outward.
+    ReverseWinding,
     Axis,
     Point(Vec3),
 }
@@ -168,7 +178,7 @@ impl MeshBuilder {
     fn push_oriented(&mut self, [a, b, c]: [u32; 3], outward: Vec3) -> Option<Vec3> {
         let (pa, pb, pc) = (self.position(a), self.position(b), self.position(c));
         let normal = (pb - pa).cross(pc - pa);
-        if normal.length_squared() < 1e-14 {
+        if normal.length_squared() < MIN_NORMAL_SQUARED {
             return None;
         }
         if normal.dot(outward) < 0.0 {
@@ -249,6 +259,7 @@ impl MeshBuilder {
                     ))
                     .map_or(Vec3::ZERO, |(a, b)| (a + b) * 0.5),
                 Inside::Point(p) => p,
+                Inside::Winding | Inside::ReverseWinding => Vec3::ZERO,
             };
             for i in 0..cols_u32.saturating_sub(1) {
                 let a = base + r_u32 * cols_u32 + i;
@@ -258,8 +269,17 @@ impl MeshBuilder {
                 let quad_mid =
                     (self.position(a) + self.position(b) + self.position(c) + self.position(d))
                         * 0.25;
-                let out = quad_mid - centroid;
-                for tri in [[a, b, d], [a, d, c]] {
+                let out = if matches!(inside, Inside::Winding | Inside::ReverseWinding) {
+                    Vec3::ZERO
+                } else {
+                    quad_mid - centroid
+                };
+                let faces = if matches!(inside, Inside::ReverseWinding) {
+                    [[a, d, b], [a, c, d]]
+                } else {
+                    [[a, b, d], [a, d, c]]
+                };
+                for tri in faces {
                     if let Some(fnrm) = self.push_oriented(tri, out) {
                         for v in tri {
                             let offset = v - base;
@@ -283,36 +303,19 @@ impl MeshBuilder {
         }
     }
 
-    pub(crate) fn tube(&mut self, start: Vec3, end: Vec3, r_start: f32, r_end: f32, sides: u32) {
-        let axis = end - start;
-        let Some(dir) = axis.try_normalize() else {
-            return;
-        };
-        let (u, v) = orthonormal_basis(dir);
-        let ring = |centre: Vec3, radius: f32| -> Vec<Vec3> {
-            (0..sides.max(3))
-                .map(|i| {
-                    let a = TAU * i as f32 / sides.max(3) as f32;
-                    centre + (u * a.cos() + v * a.sin()) * radius
-                })
-                .collect()
-        };
-        self.loft(
-            &[ring(start, r_start), ring(end, r_end)],
-            true,
-            Inside::Axis,
-        );
-    }
-
     pub(crate) fn ellipsoid(&mut self, centre: Vec3, radii: Vec3, slices: u32, stacks: u32) {
         let slices = slices.max(4);
         let stacks = stacks.max(3);
-        let eps = 0.02_f32;
+        let start = self.vertices.len();
         let rings: Vec<Vec<Vec3>> = (0..=stacks)
             .map(|st| {
-                let t = eps + (1.0 - 2.0 * eps) * (st as f32 / stacks as f32);
+                let t = st as f32 / stacks as f32;
                 let phi = std::f32::consts::PI * (t - 0.5);
-                let (sin_p, cos_p) = phi.sin_cos();
+                let (sin_p, cos_p) = if st == 0 || st == stacks {
+                    (phi.signum(), 0.)
+                } else {
+                    phi.sin_cos()
+                };
                 (0..slices)
                     .map(|sl| {
                         let theta = TAU * sl as f32 / slices as f32;
@@ -322,7 +325,13 @@ impl MeshBuilder {
                     .collect()
             })
             .collect();
-        self.loft(&rings, true, Inside::Point(centre));
+        // Coincident vertices at either pole share the same normal, even
+        // though each meridian has its own texture coordinate there.
+        self.loft(&rings, false, Inside::Point(centre));
+        for v in self.vertices.iter_mut().skip(start) {
+            let local = Vec3::from_array(v.position) - centre;
+            v.normal = (local / (radii * radii)).normalize_or(Vec3::Z).to_array();
+        }
     }
 
     pub(crate) fn cuboid(&mut self, min: Vec3, max: Vec3) {
@@ -372,15 +381,23 @@ impl MeshBuilder {
     /// A box at `centre` with half-extent vectors `u`, `v`, `w` along its own
     /// (orthogonal) edges, for plates set at an angle.
     pub(crate) fn slab(&mut self, centre: Vec3, u: Vec3, v: Vec3, w: Vec3) {
-        for (axis, sides) in [(u, [v, w]), (v, [w, u]), (w, [u, v])] {
-            let [a, b] = sides;
-            for sign in [-1.0_f32, 1.0] {
-                let face = centre + axis * sign;
-                self.polygon(
-                    &[face - a - b, face + a - b, face + a + b, face - a + b],
-                    axis * sign,
-                );
-            }
+        // Compute each corner in one order. Rotating the additions with
+        // each face can split a shared corner at the welding tolerance.
+        let square = |half| {
+            let base = centre + half;
+            [base - u - v, base + u - v, base + u + v, base - u + v]
+        };
+        let [a, b, c, d] = square(-w);
+        let [e, f, g, h] = square(w);
+        for (axis, face) in [
+            (-u, [a, d, h, e]),
+            (u, [b, c, g, f]),
+            (-v, [a, e, f, b]),
+            (v, [d, h, g, c]),
+            (-w, [a, b, c, d]),
+            (w, [e, f, g, h]),
+        ] {
+            self.polygon(&face, axis);
         }
     }
 
@@ -465,17 +482,10 @@ fn sheet_uvs(rows: &[Vec<Vec3>]) -> Vec<Vec<Vec2>> {
         .collect()
 }
 
-fn row_centroid(ring: Option<&Vec<Vec3>>) -> Option<Vec3> {
+pub(crate) fn row_centroid(ring: Option<&Vec<Vec3>>) -> Option<Vec3> {
     let ring = ring?;
     if ring.is_empty() {
         return None;
     }
     Some(ring.iter().copied().sum::<Vec3>() / ring.len() as f32)
-}
-
-fn orthonormal_basis(axis: Vec3) -> (Vec3, Vec3) {
-    let seed = if axis.z.abs() < 0.9 { Vec3::Z } else { Vec3::X };
-    let u = axis.cross(seed).normalize_or(Vec3::X);
-    let v = axis.cross(u).normalize_or(Vec3::Y);
-    (u, v)
 }

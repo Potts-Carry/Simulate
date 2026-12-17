@@ -1,3 +1,7 @@
+mod air_data;
+mod coolant;
+mod twin;
+
 use std::f32::consts::TAU;
 
 use indicate_instrument_analog::Lighting;
@@ -24,12 +28,20 @@ const PSI_TO_PA: f64 = 6_894.757;
 const US_GALLON_M3: f64 = 0.003_785_411_784;
 
 fn dials(pack: &[u8]) -> PanelDials {
+    let fighter = pack == FIGHTER;
     let pack = InstrumentPackDocument::parse(pack).unwrap();
     let (dials, refused) = PanelDials::from_pack(
         &pack,
         &["front_left", "front_right", "rear_left", "rear_right"],
     );
     assert!(refused.is_empty(), "{refused:?}");
+    if fighter {
+        let artwork = serde_json::from_slice(include_bytes!(
+            "../../../../instruments/usaaf-1943-fighter/artwork.json"
+        ))
+        .unwrap();
+        return dials.printed(&artwork).unwrap();
+    }
     dials
 }
 
@@ -68,8 +80,8 @@ fn the_fighter_airspeed_needle_sits_on_the_packs_scale_point() {
         "{values:?}"
     );
     let pose = asi.pose(&values);
-    // The pack engraves 200 mph at 206 degrees from twelve o'clock.
-    assert!((wrapped_deg(pose.pointers[0].angle_rad) - 206.0).abs() < 0.1);
+    // The pack engraves 200 mph at 207.8 degrees from twelve o'clock.
+    assert!((wrapped_deg(pose.pointers[0].angle_rad) - 207.8).abs() < 0.1);
     assert!(pose.pointers[0].live && !pose.flag);
 }
 
@@ -169,28 +181,67 @@ fn an_engine_gage_unit_reads_three_engine_lanes_each_on_its_own_sub_dial() {
 }
 
 #[test]
+fn the_engine_pressures_start_together_and_climb_on_opposite_arcs() {
+    let panel = dials(FIGHTER);
+    let unit = &slot(&panel, "engine_gage_left").dial;
+    for fraction in [0., 0.25, 0.75, 1.] {
+        let shown = GaugeIndications {
+            engines: vec![EngineGauges {
+                oil_temperature_k: Some(293.15),
+                oil_pressure_pa: Some(fraction * 200. * PSI_TO_PA),
+                fuel_pressure_pa: Some(fraction * 25. * PSI_TO_PA),
+                ..EngineGauges::default()
+            }],
+            ..GaugeIndications::default()
+        };
+        let pose = unit.pose(&values(unit, &shown));
+        assert!(!pose.flag);
+        for (i, sign) in [(1, 1.), (2, -1.)] {
+            let theta = std::f64::consts::PI * (1. + fraction * sign);
+            let err = pose.pointers[i].angle_rad as f64 - theta;
+            assert!(err.cos() > 0.99999, "{fraction} in subdial {i}: {err} rad");
+        }
+    }
+    let tach = &slot(&panel, "engine_rpm_left").dial;
+    assert!((tach.pointers[0].style.hub_radius - 0.125).abs() < 1e-6);
+}
+
+#[test]
 fn a_dual_fuel_gauge_reads_its_two_tanks() {
     let dials = dials(FIGHTER);
     let fuel = &slot(&dials, "fuel_front").dial;
     let shown = GaugeIndications {
         tanks_m3: vec![
-            Some(90.0 * US_GALLON_M3),
-            Some(45.0 * US_GALLON_M3),
+            Some(60.0 * US_GALLON_M3),
+            Some(25.0 * US_GALLON_M3),
             None,
             None,
         ],
         ..GaugeIndications::default()
     };
     let pose = fuel.pose(&values(fuel, &shown));
-    let [left, right, ..] = pose.pointers.map(|p| p.angle_rad.to_degrees());
-    // Full is 240 degrees past the -120 degree reference, half 120 degrees.
+    let [left, right, ..] = pose.pointers.map(|p| wrapped_deg(p.angle_rad));
+    // The two scales on the same face rise towards twelve on opposite sides.
     assert!(
-        (left - 120.0).abs() < 0.2 && right.abs() < 0.2,
+        (left - 318.3).abs() < 0.2 && (right - 96.2).abs() < 0.2,
         "{left} {right}"
     );
     // The rear gauge's tanks report nothing, so its pointers park.
     let rear = &slot(&dials, "fuel_rear").dial;
     assert!(rear.pose(&values(rear, &shown)).flag);
+}
+
+#[test]
+fn decoration_rejects_unknown_cases_and_different_ring_counts() {
+    let panel = dials(SIX_PACK);
+    for slot in ["missing", "top_left"] {
+        let artwork: super::PanelArtwork = serde_json::from_value(serde_json::json!({
+            "profiles":[{"slots":[slot],"rings":[]}]
+        }))
+        .unwrap();
+        assert!(matches!(panel.clone().printed(&artwork),
+            Err(super::ArtworkError::Slot(s)) if s==slot));
+    }
 }
 
 #[test]
@@ -314,4 +365,125 @@ fn the_fighter_dials_are_lettered_in_the_faces_the_pack_pins() {
     assert!(strip.rgba.chunks(4).any(|px| px[3] > 128));
     // A face the pack names but the host does not supply is refused.
     assert!(dials.lettering().faces(&[]).is_err());
+}
+
+// The width of a three-digit legend depends on the actual typeface.
+// An empty band on the printed face checks both glyphs and round tick ends.
+#[test]
+fn graduations_leave_a_clear_band_around_the_numerals() {
+    let panel = dials(FIGHTER);
+    let face = Typeface::parse(US_MS33558).unwrap();
+    let faces = panel.lettering().faces(&[("us-ms33558", face)]).unwrap();
+    let table = FaceTable::new(&faces);
+    for name in [
+        "flight_airspeed",
+        "flight_altimeter",
+        "flight_rate_of_climb",
+        "engine_mp_left",
+        "engine_mp_right",
+        "engine_rpm_left",
+        "engine_rpm_right",
+        "aux_hydraulic_pressure",
+        "aux_hydraulic_system_pressure",
+        "aux_suction",
+        "fuel_front",
+        "fuel_rear",
+    ] {
+        let dial = &slot(&panel, name).dial;
+        let image = bake_face(dial, 768, &table).unwrap();
+        let side = image.width as usize;
+        let radius = image.width as f32 * dial.face_radius_mm() / dial.case_diameter_mm();
+        let centre = side as f32 * 0.5 - 0.5;
+        let mut ink: Vec<f32> = image
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .enumerate()
+            .filter(|(_, px)| px[1] > 96 && px[2] > 72)
+            .map(|(i, _)| {
+                let x = (i % side) as f32 - centre;
+                let y = (i / side) as f32 - centre;
+                x.hypot(y) / radius
+            })
+            .filter(|r| (0.625..0.868).contains(r))
+            .collect();
+        ink.sort_unstable_by(f32::total_cmp);
+        let gap = ink.windows(2).map(|r| r[1] - r[0]).fold(0., f32::max);
+        assert!(gap > 0.015, "{name} has only {gap} radii of clearance");
+    }
+}
+
+// Exercise the rasterizer as well as the scale law. The reversed fuel
+// indication needs the white arc on the outboard half of its circle.
+#[test]
+fn the_three_connected_engine_scales_follow_their_own_pivots() {
+    let panel = dials(FIGHTER);
+    let face = Typeface::parse(US_MS33558).unwrap();
+    let faces = panel.lettering().faces(&[("us-ms33558", face)]).unwrap();
+    for key in ["engine_gage_left", "engine_gage_right"] {
+        let dial = &slot(&panel, key).dial;
+        let image = bake_face(dial, 768, &FaceTable::new(&faces)).unwrap();
+        let side = image.width as f32;
+        let radius = side * dial.face_radius_mm() / dial.case_diameter_mm();
+        assert_eq!(dial.rings.len(), 3);
+        for (ring, mid) in dial.rings.iter().zip([0., -90., 90.]) {
+            let [cx, cy] = ring.center;
+            let line = ring.arcs.first().unwrap();
+            let arc = 0.5 * (line.inner + line.outer) * ring.radius;
+            for degree in -89..90 {
+                let (s, c) = (mid + degree as f32).to_radians().sin_cos();
+                let x = (side * 0.5 + (cx + s * arc) * radius) as usize;
+                let y = (side * 0.5 + (cy - c * arc) * radius) as usize;
+                let pix = (y * image.width as usize + x) * 4;
+                assert!(image.rgba[pix + 1] > 118, "{key} gap at {degree} on {mid}");
+            }
+        }
+    }
+}
+
+// The setting is a separate state lane. A valid altitude cannot
+// supply a missing setting. The mechanical stops also bound the print.
+#[test]
+fn pressure_ring_stops_at_its_ends_and_is_blank_without_a_setting() {
+    let panel = dials(FIGHTER);
+    let dial = &slot(&panel, "flight_altimeter").dial;
+    let value = |window| {
+        let mut input = PointerValues {
+            window,
+            ..PointerValues::default()
+        };
+        input.pointers.fill(Some(700.));
+        dial.pose(&input).cards[0]
+    };
+    assert!(!value(None).visible);
+    assert!(!value(Some(f32::NAN)).visible);
+    for (p, degrees) in [
+        (26., 182.),
+        (28.1, 182.),
+        (29.92, 0.),
+        (31., -108.),
+        (32., -108.),
+    ] {
+        let card = value(Some(p));
+        assert!(card.visible && (card.angle_rad.to_degrees() - degrees).abs() < 0.001);
+    }
+    let image = dial
+        .bake_pressure_card(768, &FaceTable::DEFAULT)
+        .unwrap()
+        .unwrap();
+    let lit = |r: f32, phi: f32| {
+        let x = (384. * (1. + r * phi.cos())) as usize;
+        let y = (384. * (1. + r * phi.sin())) as usize;
+        let i = (y * 768 + x) * 4;
+        image.rgba[i + 1] > 105 && image.rgba[i + 3] > 75
+    };
+    for raw in (2810..=3100).step_by(2) {
+        let phi = -value(Some(raw as f32 / 100.)).angle_rad;
+        assert!(lit(0.811, phi), "missing pressure graduation at {raw}");
+        assert!(
+            !lit(0.811, phi + 1_f32.to_radians()),
+            "merged strokes at {raw}"
+        );
+    }
 }

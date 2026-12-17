@@ -27,19 +27,18 @@ pub(super) enum Source {
     Unpublished,
 }
 
-/// The fuel tanks a `system.fuel.<tank>` source may name, in the flight
-/// model's tank order: the P-38G's main tanks forward of the front spar,
-/// then its reserves aft.
-pub(super) const TANKS: [&str; sim_core::FUEL_TANKS] =
-    ["front_left", "front_right", "rear_left", "rear_right"];
-
-fn fuel_tank(path: &str) -> Option<usize> {
-    let tank = path.strip_prefix("fuel.")?;
-    TANKS.iter().position(|t| *t == tank)
+/// Tank names in flight-model order for both the float mechanisms and the
+/// dial sources. The P-38G reports the two mains (REAR) before the reserves
+/// (FRONT), per T.O. 01-75F-1 figure 15. The Cessnas publish only the front pair.
+pub(super) fn tank_order(aircraft: Option<&str>) -> &'static [&'static str; sim_core::FUEL_TANKS] {
+    match aircraft {
+        Some("p38g") => &["rear_left", "rear_right", "front_left", "front_right"],
+        _ => &["front_left", "front_right", "rear_left", "rear_right"],
+    }
 }
 
 impl Source {
-    pub(super) fn of(binding: SourceBinding) -> Self {
+    pub(super) fn of(binding: SourceBinding, tanks: &[&str]) -> Self {
         match binding {
             SourceBinding::PitotStatic { .. } => Self::PitotStatic,
             SourceBinding::Engine { index, quantity } => {
@@ -53,9 +52,10 @@ impl Source {
                     _ => Self::Unpublished,
                 }
             }
-            SourceBinding::System { path } => {
-                fuel_tank(&path).map_or(Self::Unpublished, Self::FuelTank)
-            }
+            SourceBinding::System { path } => path
+                .strip_prefix("fuel.")
+                .and_then(|name| tanks.iter().position(|&tank| tank == name))
+                .map_or(Self::Unpublished, Self::FuelTank),
         }
     }
 }

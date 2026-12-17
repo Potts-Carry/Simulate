@@ -96,11 +96,13 @@ fn write_usda_prim(out: &mut String, idx: usize, prim: &P38MeshPrim) -> fmt::Res
     if let Some(axis) = prim.custom_hinge_axis {
         writeln!(
             out,
-            "        custom double3 sim:hingeAxis = ({:.5}, {:.5}, {:.5})",
+            "        custom double3 sim:hingeAxis = ({}, {}, {})",
             axis.x, axis.y, axis.z
         )?;
     }
     write_control_joints(out, &prim.control_joints)?;
+    // Keep the pose and joint inputs round-trippable. Tiny angular truncations
+    // accumulate across a compound hinge or the sweep of a dial.
     let [
         [c00, c01, c02, c03],
         [c10, c11, c12, c13],
@@ -109,7 +111,7 @@ fn write_usda_prim(out: &mut String, idx: usize, prim: &P38MeshPrim) -> fmt::Res
     ] = prim.rest_to_aircraft.to_cols_array_2d();
     writeln!(
         out,
-        "        matrix4d xformOp:transform = (( {c00:.5}, {c01:.5}, {c02:.5}, {c03:.5} ), ( {c10:.5}, {c11:.5}, {c12:.5}, {c13:.5} ), ( {c20:.5}, {c21:.5}, {c22:.5}, {c23:.5} ), ( {c30:.5}, {c31:.5}, {c32:.5}, {c33:.5} ))",
+        "        matrix4d xformOp:transform = (( {c00}, {c01}, {c02}, {c03} ), ( {c10}, {c11}, {c12}, {c13} ), ( {c20}, {c21}, {c22}, {c23} ), ( {c30}, {c31}, {c32}, {c33} ))",
     )?;
     writeln!(
         out,
@@ -145,7 +147,7 @@ fn write_geometry(out: &mut String, prim: &P38MeshPrim) -> fmt::Result {
             write!(out, ", ")?;
         }
         let [px, py, pz] = v.position;
-        write!(out, "({px:.4}, {py:.4}, {pz:.4})")?;
+        write!(out, "({px}, {py}, {pz})")?;
     }
     writeln!(out, "]")
 }
@@ -155,14 +157,14 @@ fn write_vertex_attributes(out: &mut String, prim: &P38MeshPrim) -> fmt::Result 
     for (i, vertex) in prim.vertices.iter().enumerate() {
         let [x, y, z] = vertex.normal;
         let sep = if i == 0 { "" } else { ", " };
-        write!(out, "{sep}({x:.6}, {y:.6}, {z:.6})")?;
+        write!(out, "{sep}({x}, {y}, {z})")?;
     }
     writeln!(out, r#"] (interpolation = "vertex")"#)?;
     write!(out, "        texCoord2f[] primvars:st = [")?;
     for (i, vertex) in prim.vertices.iter().enumerate() {
         let [u, v] = vertex.uv;
         let sep = if i == 0 { "" } else { ", " };
-        write!(out, "{sep}({u:.6}, {v:.6})")?;
+        write!(out, "{sep}({u}, {v})")?;
     }
     writeln!(out, r#"] (interpolation = "vertex")"#)
 }
@@ -191,8 +193,8 @@ fn write_material(out: &mut String, path: &str, idx: usize, m: P38Material) -> f
 
 fn write_control_joints(out: &mut String, joints: &[P38ControlJoint]) -> fmt::Result {
     for (i, j) in joints.iter().enumerate() {
-        let [ox, oy, oz] = j.origin_m;
-        let [ax, ay, az] = j.axis;
+        let [ox, oy, oz] = j.origin_m.map(f64::from);
+        let [ax, ay, az] = j.axis.map(f64::from);
         writeln!(
             out,
             "        custom token sim:control{i}:channel = \"{}\"",
@@ -200,21 +202,21 @@ fn write_control_joints(out: &mut String, joints: &[P38ControlJoint]) -> fmt::Re
         )?;
         writeln!(
             out,
-            "        custom double3 sim:control{i}:origin = ({ox:.5}, {oy:.5}, {oz:.5})"
+            "        custom double3 sim:control{i}:origin = ({ox}, {oy}, {oz})"
         )?;
         writeln!(
             out,
-            "        custom double3 sim:control{i}:axis = ({ax:.5}, {ay:.5}, {az:.5})"
+            "        custom double3 sim:control{i}:axis = ({ax}, {ay}, {az})"
         )?;
         writeln!(
             out,
-            "        custom double sim:control{i}:perUnit = {:.6}",
-            j.per_unit
+            "        custom double sim:control{i}:perUnit = {}",
+            f64::from(j.per_unit)
         )?;
         writeln!(
             out,
-            "        custom double sim:control{i}:rest = {:.4}",
-            j.rest
+            "        custom double sim:control{i}:rest = {}",
+            f64::from(j.rest)
         )?;
         writeln!(
             out,

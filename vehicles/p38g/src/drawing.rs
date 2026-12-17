@@ -79,9 +79,12 @@ pub const GONDOLA_BOTTOM_BELOW_FRL_IN: f32 = 31.01;
 
 /// Gondola maximum half-breadth (plan view `18.995`), inches.
 pub const GONDOLA_HALF_BREADTH_IN: f32 = 18.995;
-/// Canopy sill line above the fuselage reference line: the horizontal line under the side
-/// windows on the side view, inches.
+/// Windscreen foot on the nose deck (side-view horizontal reference), inches above FRL.
 pub const CANOPY_SILL_ABOVE_FRL_IN: f32 = 25.6;
+/// Side-window opening at the post, inches above FRL. Inferred to about
+/// one inch from the three cockpit plates and the outside views of
+/// 42-12842, 42-13545 and 42-67079. The side cut drops below the nose deck.
+pub const SIDE_WINDOW_SILL_IN: f32 = 16.35;
 /// Windscreen base station: where the side view's windscreen line meets the sill line and
 /// the plan view's canopy outline closes at the front, inches.
 pub const WINDSCREEN_BASE_FS_IN: f32 = 100.0;
@@ -91,7 +94,8 @@ pub const WINDSCREEN_SLOPE_DEG: f32 = 29.3;
 pub const WINDSCREEN_TOP_FRAME_FS_IN: f32 = 126.2;
 /// Aft frame of the top hatch (side view frame line), inches.
 pub const HATCH_AFT_FRAME_FS_IN: f32 = 154.3;
-/// Canopy tail station: where the plan view's canopy outline closes at the rear, inches.
+/// Rear point of the canopy outline on the plan view, inches.
+/// The lower rim in the G obliques extends farther aft.
 pub const CANOPY_TAIL_FS_IN: f32 = 184.5;
 
 /// Rear-view mirror fairing on the canopy top (side view): forward and aft stations and

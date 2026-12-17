@@ -22,6 +22,7 @@ const SUCTION: usize = 7;
 const GAGE_LEFT: usize = 10;
 const COOLANT_LEFT: usize = 12;
 const FUEL_FRONT: usize = 14;
+const FUEL_REAR: usize = 15;
 const GYRO_HORIZON: usize = 16;
 const DIRECTIONAL_GYRO: usize = 17;
 const TURN_AND_BANK: usize = 18;
@@ -31,7 +32,12 @@ const CLOCK: usize = 21;
 
 fn p38_gauges() -> PanelGauges {
     let pkg = builtin_p38g_package().unwrap();
-    PanelGauges::for_pack(pkg.instrument_pack())
+    PanelGauges::for_pack(
+        pkg.instrument_pack(),
+        pkg.instrument_artwork(),
+        Some("p38g"),
+    )
+    .unwrap()
 }
 
 fn engine(inhg: f64, rpm: f64, oil_c: f64, oil_psi: f64) -> EngineInputs {
@@ -47,7 +53,7 @@ fn engine(inhg: f64, rpm: f64, oil_c: f64, oil_psi: f64) -> EngineInputs {
 fn cruise() -> GaugeInputs {
     let qc = impact_pressure_from_cas_pa(200.0 * MPH_TO_M_S);
     let mut fuel_tanks_m3 = [None; FUEL_TANKS];
-    fuel_tanks_m3[..4].copy_from_slice(&[90.0, 45.0, 60.0, 30.0].map(|g| Some(g * US_GALLON_M3)));
+    fuel_tanks_m3[..4].copy_from_slice(&[60.0, 45.0, 40.0, 5.0].map(|g| Some(g * US_GALLON_M3)));
     GaugeInputs {
         pitot_static_pa: Some([ISA_P0_PA + qc, ISA_P0_PA]),
         altimeter_setting_hpa: Some(1_013.25),
@@ -84,20 +90,20 @@ fn every_p38_gauge_reads_its_own_source_on_its_dial_scale() {
     assert_eq!(gauges.gauges.len(), 22);
     gauges.settle(&cruise());
     let n = gauges.needles();
-    // 200 mph is engraved at 206 deg; the pack's bench error reads 2 mph high
-    // where the scale spaces 0.37 deg per mph.
+    // At 200 mph the bench bias places the hand 2 mph into the
+    // 17.3-degree interval from the 207.8-degree mark to 250 mph.
     let asi = angle_deg(n, AIRSPEED) + 360.0 * f64::from(angle_deg(n, AIRSPEED) < 0.0);
-    assert!((asi - 206.7).abs() < 0.3, "ASI {asi}");
+    assert!((asi - 208.49).abs() < 0.3, "ASI {asi}");
     assert!(angle_deg(n, ALTIMETER).abs() < 1.0, "sea-level altimeter");
     assert!(
         (angle_deg(n, RATE_OF_CLIMB) + 90.0).abs() < 1.0,
         "level flight ROC"
     );
-    // 10-50 inHg over 320 degrees from -160; 0-3,500 rpm over 290 from -150.
+    // 10-50 inHg over 320 degrees from -160; the opposed tachometer endpoints span 272.5 degrees.
     let mp = |inhg: f64| (inhg - 10.0) / 40.0 * 320.0 - 160.0;
     assert!((angle_deg(n, MP_LEFT) - mp(40.0)).abs() < 0.5);
     assert!((angle_deg(n, MP_RIGHT) - mp(30.0)).abs() < 0.5);
-    let rpm = |rpm: f64| rpm / 3_500.0 * 290.0 - 150.0;
+    let rpm = |rpm: f64| rpm / 3_500.0 * 272.5 - 136.25;
     assert!((angle_deg(n, RPM_LEFT) - rpm(3_000.0)).abs() < 0.5);
     assert!((angle_deg(n, RPM_RIGHT) - rpm(1_750.0)).abs() < 0.5);
 }
@@ -111,13 +117,36 @@ fn the_engine_gage_unit_and_fuel_gauges_read_every_pointer() {
     assert!(hand_deg(n, GAGE_LEFT, 0).abs() < 0.5);
     assert!((hand_deg(n, GAGE_LEFT, 1) + 90.0).abs() < 0.5);
     // The fuel pressure the aircraft does not publish rests at its stop.
-    assert!((hand_deg(n, GAGE_LEFT, 2) - 20.0).abs() < 0.5);
-    // Front tanks: 90 of 90 gal and 45 of 90, 240 degrees from -120.
-    assert!((hand_deg(n, FUEL_FRONT, 0) - 120.0).abs() < 0.5);
-    assert!(hand_deg(n, FUEL_FRONT, 1).abs() < 0.5);
+    assert!((hand_deg(n, GAGE_LEFT, 2).abs() - 180.).abs() < 0.5);
+    // Each transmitter points at a different graduation. JSBSim
+    // reports the two mains first, but FRONT comes first on the board.
+    for (slot, l, r) in [(FUEL_FRONT, 70.2, 138.6), (FUEL_REAR, 47.2, 74.8)] {
+        assert!((hand_deg(n, slot, 0) + l).abs() < 0.3);
+        assert!((hand_deg(n, slot, 1) - r).abs() < 0.3);
+    }
     // Coolant temperature and suction are not published either.
-    assert!((angle_deg(n, COOLANT_LEFT) + 135.0).abs() < 0.5);
+    assert!((angle_deg(n, COOLANT_LEFT) + 60.0).abs() < 0.5);
     assert!((angle_deg(n, SUCTION) + 150.0).abs() < 0.5);
+}
+
+#[test]
+fn matching_quantities_read_on_opposite_halves_of_both_fuel_faces() {
+    let mut gauges = p38_gauges();
+    for (fraction, front, rear) in [(0., 165., 165.), (0.5, 89.7, 74.8), (1., 41.7, 22.1)] {
+        let mut flight = cruise();
+        for (tank, gallons) in flight.fuel_tanks_m3.iter_mut().zip([90., 90., 60., 60.]) {
+            *tank = Some(gallons * fraction * US_GALLON_M3);
+        }
+        gauges.settle(&flight);
+        let n = gauges.needles();
+        for (slot, reading) in [(FUEL_FRONT, front), (FUEL_REAR, rear)] {
+            let [left, right] = [0, 1].map(|hand| hand_deg(n, slot, hand));
+            assert!(
+                (left + reading).abs() < 0.5 && (right - reading).abs() < 0.5,
+                "slot {slot}, fraction {fraction}, hands {left}, {right}"
+            );
+        }
+    }
 }
 
 /// A needle is a damped second-order system: it lags a step input and settles.
@@ -130,13 +159,13 @@ fn a_tachometer_needle_follows_a_step_with_its_pack_dynamics() {
     inputs.engines[0].rpm = 3_000.0;
     gauges.step(1.0 / 60.0, &inputs);
     let early = angle_deg(gauges.needles(), RPM_LEFT);
-    assert!(early > -150.0 && early < -50.0, "first step {early}");
+    assert!(early > -136.25 && early < -50.0, "first step {early}");
     for _ in 0..600 {
         gauges.step(1.0 / 60.0, &inputs);
     }
     let settled = angle_deg(gauges.needles(), RPM_LEFT);
     assert!(
-        (settled - (3_000.0 / 3_500.0 * 290.0 - 150.0)).abs() < 0.5,
+        (settled - (3_000.0 / 3_500.0 * 272.5 - 136.25)).abs() < 0.5,
         "settled {settled}"
     );
 }
@@ -215,9 +244,10 @@ fn the_gyro_and_compass_instruments_read_the_flight_state() {
     );
     assert!(travel > 0.0, "nose up lowers the bar: {travel}");
     let drum = |slot: usize| n.wheel(InstrumentNeedles::wheel_channel(slot, 0).unwrap()) * 36.0;
+    // Both photographed cards increase to the left of their index.
     let magnetic = 90.0 + 12.7;
     assert!(
-        (drum(DIRECTIONAL_GYRO) - magnetic).abs() < 1.5,
+        (drum(DIRECTIONAL_GYRO) + magnetic).abs() < 1.5,
         "DG {}",
         drum(DIRECTIONAL_GYRO)
     );
@@ -229,5 +259,33 @@ fn the_gyro_and_compass_instruments_read_the_flight_state() {
     assert!(n.drum_live(DIRECTIONAL_GYRO) && n.drum_live(MAGNETIC_COMPASS));
     // The needle (hand 1) deflects right for a right turn; the ball shows.
     assert!(hand_deg(n, TURN_AND_BANK, 1) > 5.0);
-    assert!(n.visible(InstrumentNeedles::channel(TURN_AND_BANK, 0).unwrap()));
+    for slot in [DIRECTIONAL_GYRO, TURN_AND_BANK] {
+        assert!(n.visible(InstrumentNeedles::channel(slot, 0).unwrap()));
+    }
+    assert!((hand_deg(n, DIRECTIONAL_GYRO, 0) - hand_deg(n, TURN_AND_BANK, 0)).abs() < 1e-4);
+}
+
+#[test]
+fn the_barometric_ring_follows_the_kollsman_setting_between_whole_tenths() {
+    let mut gauges = p38_gauges();
+    let channel = InstrumentNeedles::card_channel(ALTIMETER, 0).unwrap();
+    for (inches, deg) in [
+        (28.2, 172.),
+        (29.82, 10.),
+        (29.92, 0.),
+        (29.94, -2.),
+        (30.92, -100.),
+    ] {
+        let mut inputs = cruise();
+        inputs.altimeter_setting_hpa = Some(inches * IN_HG_PA / 100.);
+        gauges.settle(&inputs);
+        let state = gauges.needles();
+        assert!(state.card_visible(channel));
+        let (theta, travel) = state.card(channel);
+        assert_eq!(travel, 0.);
+        assert!(
+            (theta.to_degrees() - deg).abs() < 0.025,
+            "{inches}: {theta}"
+        );
+    }
 }

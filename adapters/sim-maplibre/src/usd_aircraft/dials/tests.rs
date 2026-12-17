@@ -1,3 +1,8 @@
+mod inclinometer;
+mod plates;
+mod pressure;
+mod spindles;
+
 use glam::{DVec3, Vec2, Vec3};
 use sim_core::{AirframeArticulation, InstrumentNeedles};
 
@@ -64,7 +69,7 @@ fn every_p38_face_prints_its_dial_and_carries_its_needles() {
         .iter()
         .filter(|p| p.role == PartRole::DisplaySurface && p.prim_path.contains("/Instruments/"))
         .collect();
-    // Sixteen pack dials, six of Indicate's own and five empty cases.
+    // Sixteen pack dials, six of Indicate's own and five fixed faces.
     assert_eq!(faces.len(), 27);
     let printed: Vec<_> = faces
         .iter()
@@ -72,6 +77,7 @@ fn every_p38_face_prints_its_dial_and_carries_its_needles() {
         .collect();
     assert_eq!(printed.len(), 22);
     let (atlas_px, _) = asset.display_atlas().unwrap().size();
+    let pack = sim_p38g::p38g_instrument_pack().unwrap();
     for face in printed {
         let PartSurface::Display { uv_rect, glow_rgb } = face.surface else {
             panic!("{} is not printed", face.prim_path);
@@ -84,19 +90,23 @@ fn every_p38_face_prints_its_dial_and_carries_its_needles() {
         let cell = FACE_PX as f32 / atlas_px as f32;
         let share = uv_rect[2] / cell;
         let case_m = radius_m / share * 2.0;
+        let key = face.prim_path.rsplit('/').next().unwrap();
+        let case = pack.instrument(key).unwrap().bezel.diameter_m() as f32;
         assert!(
-            [0.079_375, 0.057_15, 0.076, 0.056, 0.095, 0.105, 0.085]
-                .iter()
-                .any(|case| (case_m - case).abs() < 2e-4),
+            (case_m - case).abs() < 2e-4,
             "{} case {case_m}",
             face.prim_path
         );
     }
     // One needle per single-pointer dial, three on the altimeter, each
     // engine gage unit and the clock, two on each fuel gauge and on the
-    // turn and bank (its needle and ball), one bank index on the horizon.
-    let needles = needles(&asset);
-    assert_eq!(needles.len(), 11 + 3 + 2 * 3 + 2 * 2 + 3 + 2 + 1 + 1);
+    // turn and bank (its needle and ball), one bank index on the horizon,
+    // a synchroscope and an inclinometer inside the directional gyro.
+    let needles: Vec<_> = needles(&asset)
+        .into_iter()
+        .filter(|(_, p)| !p.prim_path.ends_with("/Carrier"))
+        .collect();
+    assert_eq!(needles.len(), 11 + 3 + 2 * 3 + 2 * 2 + 3 + 2 + 1 + 1 + 1);
     let altimeter: Vec<_> = needles
         .iter()
         .filter(|(_, p)| p.prim_path.contains("/flight_altimeter/altimeter/"))
@@ -156,7 +166,7 @@ fn p38_needles_stand_between_face_and_glass_and_turn_clockwise_from_the_seat() {
 
 #[test]
 fn the_kollsman_drum_turns_its_next_digit_into_the_window() {
-    let asset = p38();
+    let asset = pressure::separate_wheels();
     let face = asset
         .parts()
         .iter()
@@ -247,7 +257,13 @@ fn cards_tapes_and_overlays_stand_in_front_of_their_faces() {
             .find(|(_, p)| p.prim_path.contains(path))
             .unwrap()
     };
-    let (bar_index, bar) = card("/gyro_horizon/gyro_horizon/Card0/");
+    let (bar_index, bar) = card("/gyro_horizon/gyro_horizon/Card0/0");
+    let (_, rim) = card("/gyro_horizon/gyro_horizon/Card0/1");
+    assert_eq!(rim.needle_channel, bar.needle_channel);
+    assert!(matches!(bar.surface, PartSurface::Luminous { .. }));
+    assert!(matches!(rim.surface, PartSurface::Material));
+    let (_, miniature) = card("/gyro_horizon/gyro_horizon/Overlay1/0");
+    assert!(matches!(miniature.surface, PartSurface::Luminous { .. }));
     assert_eq!(bar.role, PartRole::InstrumentCard);
     let channel = bar.needle_channel.unwrap();
     let (slot, _) = (
@@ -299,17 +315,178 @@ fn cards_tapes_and_overlays_stand_in_front_of_their_faces() {
 #[test]
 fn sourced_placards_are_lettered_on_their_plates() {
     let asset = p38();
-    let placards: Vec<&UsdMeshPart> = asset
-        .parts()
-        .iter()
-        .filter(|p| p.prim_path.starts_with("/P38g/CockpitInterior/Placards/"))
-        .collect();
-    assert_eq!(placards.len(), sim_p38g::p38g_placards().len());
-    for plate in placards {
-        let PartSurface::Display { uv_rect, .. } = plate.surface else {
+    let atlas = asset.display_atlas().unwrap();
+    let (w, h) = atlas.size();
+    let pixels = atlas.levels().first().unwrap();
+    let mut used = std::collections::BTreeSet::new();
+    let plates = sim_p38g::p38g_placards();
+    for label in plates {
+        let path = format!("/P38g/CockpitInterior/Placards/{}", label.name);
+        let plate = asset.parts().iter().find(|p| p.prim_path == path).unwrap();
+        let PartSurface::Display {
+            uv_rect: [u, v, du, dv],
+            glow_rgb,
+        } = plate.surface
+        else {
             panic!("{} is not lettered", plate.prim_path);
         };
-        // A long plate keeps its proportions in the atlas.
-        assert!(uv_rect[2] > uv_rect[3], "{} {uv_rect:?}", plate.prim_path);
+        assert_eq!(glow_rgb, [0.; 3]);
+        let [x, y, dx, dy] =
+            [u * w as f32, v * h as f32, du * w as f32, dv * h as f32].map(|s| s.round() as usize);
+        let ratio = Vec3::from(label.right_m).length() / Vec3::from(label.up_m).length();
+        let difference = (ratio * dy as f32 - dx as f32).abs();
+        assert!(
+            difference <= 0.55 * ratio.max(1.),
+            "{path} {dx}x{dy} distorts {ratio}"
+        );
+        assert!(x + dx <= w as usize && y + dy <= h as usize, "{path}");
+        let dark_ink = matches!(label.name, "Lights" | "PortLights" | "PortWalkLimit");
+        let corner = 4 * (w as usize * y + x);
+        if label.stencil_ink_srgb().is_some() {
+            assert_eq!(
+                &pixels[corner..corner + 3],
+                &plate.material.diffuse_rgb.map(super::atlas::to_srgb_byte)
+            );
+        } else {
+            assert!(pixels[corner] < 40, "expected dark ground on {path}");
+        }
+        let count = label.text.lines().count();
+        let mut lines = vec![0; count];
+        for r in 0..dy {
+            for c in 0..dx {
+                let pixel = (r + y) * w as usize + c + x;
+                assert!(used.insert(pixel), "overprinted {path}");
+                assert_eq!(pixels[4 * pixel + 3], 0);
+                let ink = if dark_ink {
+                    pixels[4 * pixel] < 65
+                } else {
+                    pixels[4 * pixel] > 135
+                };
+                if ink {
+                    assert!(c > 0 && c + 1 < dx && r > 0 && r + 1 < dy, "clipped {path}");
+                    let line = &mut lines[(r * count) / dy];
+                    *line = usize::wrapping_add(*line, 1);
+                }
+            }
+        }
+        assert!(
+            lines.iter().all(|&n| n > 8),
+            "missing line on {path} {lines:?}"
+        );
+    }
+}
+
+#[test]
+fn unbound_cases_carry_fixed_ink_without_light_or_live_needles() {
+    let asset = p38();
+    let atlas = asset.display_atlas().unwrap();
+    let (w, h) = atlas.size();
+    assert!(w <= 8192 && h <= 8192);
+    let pixels = atlas.levels().first().unwrap();
+    let mut names = Vec::new();
+    for part in asset
+        .parts()
+        .iter()
+        .filter(|p| p.prim_path.ends_with("/empty"))
+    {
+        let PartSurface::Display {
+            uv_rect: [u, v, du, dv],
+            glow_rgb,
+        } = part.surface
+        else {
+            panic!("unprinted fixed face {}", part.prim_path);
+        };
+        assert_eq!(glow_rgb, [0.; 3]);
+        let slot = part.prim_path.strip_suffix("/empty").unwrap();
+        assert!(
+            !asset
+                .parts()
+                .iter()
+                .any(|p| p.prim_path.starts_with(slot) && p.needle_channel.is_some())
+        );
+        let bounds = |a: f32, d: f32, n: u32| {
+            (a * n as f32).round() as usize..((a + d) * n as f32).round() as usize
+        };
+        let mut ink = 0;
+        let mut paper = 0;
+        let mut amber = 0;
+        for y in bounds(v, dv, h) {
+            for x in bounds(u, du, w) {
+                let i = (y * w as usize + x) * 4;
+                assert_eq!(pixels[i + 3], 0);
+                ink += usize::from(pixels[i] > 160);
+                paper += usize::from(pixels[i] < 32);
+                amber += usize::from(pixels[i] > 165 && pixels[i + 1] < 145 && pixels[i + 2] < 93);
+            }
+        }
+        assert!(ink > 1500 && paper > ink, "{slot} has {ink} bright pixels");
+        if slot.ends_with("/oxygen_pressure") {
+            assert!(amber > 850, "missing low arc, only {amber} amber pixels");
+        }
+        names.push(slot);
+    }
+    assert_eq!(
+        names.iter().filter(|k| k.contains("/Instruments/")).count(),
+        5
+    );
+    assert!(names.iter().any(|k| k.ends_with("/Oxygen/oxygen_pressure")));
+    assert_eq!(names.len(), 6);
+}
+
+#[test]
+fn each_separate_spindle_has_a_cap_proud_of_all_its_own_hands() {
+    let asset = p38();
+    for (slot, expected) in [
+        ("engine_gage_left", 3),
+        ("engine_gage_right", 3),
+        ("flight_altimeter", 1),
+        ("fuel_front", 1),
+        ("fuel_rear", 1),
+    ] {
+        let prefix = format!("/P38g/CockpitInterior/Instruments/{slot}/");
+        let group: Vec<_> = asset
+            .parts()
+            .iter()
+            .filter(|p| p.prim_path.starts_with(&prefix))
+            .collect();
+        let hubs: Vec<_> = group
+            .iter()
+            .filter(|p| p.prim_path.contains("/Hub"))
+            .collect();
+        assert_eq!(hubs.len(), expected, "{slot}");
+        for hub in hubs {
+            let local = hub.rest_to_aircraft.inverse();
+            let height = hub
+                .vertices
+                .iter()
+                .map(|v| -v.position[1])
+                .fold(0., f32::max);
+            let mut stacked = 0_usize;
+            for hand in group
+                .iter()
+                .filter(|p| p.role == PartRole::InstrumentNeedle)
+            {
+                let frame = local * hand.rest_to_aircraft;
+                let pivot = frame.transform_point3(DVec3::ZERO);
+                if pivot.x.hypot(pivot.z) > 1e-6 {
+                    continue;
+                }
+                stacked = stacked.wrapping_add(1);
+                let top = hand
+                    .vertices
+                    .iter()
+                    .map(|v| {
+                        -frame
+                            .transform_point3(DVec3::from(v.position.map(f64::from)))
+                            .y
+                    })
+                    .fold(0.0, f64::max);
+                assert!(
+                    top < f64::from(height) && height < 0.006,
+                    "{slot} {height} vs {top}"
+                );
+            }
+            assert!(stacked > 0, "{slot} orphan cap");
+        }
     }
 }

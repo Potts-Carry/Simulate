@@ -87,6 +87,35 @@ fn openusd_stage_and_package_manifest_export_cleanly() -> Result<(), Box<dyn std
                 "{property}"
             );
         }
+        // Check the actual serialized data. Thin punched lips and small
+        // rotations about offset axes can vanish with rounded coordinates.
+        let attr = |name: &str| Path::new(&format!("{mesh}.{name}"));
+        let points = stage.get_field(&attr("points")?, "default")?;
+        let Value::Vec3fVec(points) = points.as_ref() else {
+            return Err(format!("missing points in {mesh}").into());
+        };
+        assert_eq!(points.len(), prim.vertices.len());
+        for (p, v) in points.iter().zip(&prim.vertices) {
+            assert_eq!([p.x, p.y, p.z], v.position, "{mesh}");
+        }
+        let transform = stage.get_field(&attr("xformOp:transform")?, "default")?;
+        assert!(
+            matches!(transform.as_ref(), Value::Matrix4d(m) if m.0 == prim.rest_to_aircraft.to_cols_array()),
+            "{mesh}"
+        );
+        for (i, j) in prim.control_joints.iter().enumerate() {
+            for (key, v) in [("origin", j.origin_m), ("axis", j.axis)] {
+                let d = stage.get_field(&attr(&format!("sim:control{i}:{key}"))?, "default")?;
+                assert!(
+                    matches!(d.as_ref(), Value::Vec3d(p) if [p.x,p.y,p.z] == v.map(f64::from)),
+                    "{mesh}"
+                );
+            }
+            for (key, input) in [("rest", j.rest), ("perUnit", j.per_unit)] {
+                let d = stage.get_field(&attr(&format!("sim:control{i}:{key}"))?, "default")?;
+                assert_eq!(d.as_ref(), &Value::Double(f64::from(input)), "{mesh}");
+            }
+        }
         let visibility = stage.try_field(&Path::new(&format!("{mesh}.visibility"))?, "default")?;
         assert_eq!(
             matches!(visibility.as_deref(), Some(Value::Token(t)) if t.as_str() == "invisible"),

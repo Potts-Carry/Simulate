@@ -1,7 +1,9 @@
 //! [`DialSource`]: a converted dial in owned storage, lent to Indicate as an
 //! [`AnalogDialSpec`] whenever something draws, builds or poses it.
 
+mod inclinometer;
 mod pose;
+pub use inclinometer::Inclinometer;
 
 pub use pose::PointerValues;
 
@@ -145,6 +147,13 @@ pub struct DialSource {
     pub(super) off_flag: Option<OffFlag<'static>>,
     /// The face slots its numerals and legends are lettered in.
     pub(super) lettering: Lettering,
+    pub(super) inclinometer: Option<Inclinometer>,
+    /// Interval in tape units and size in face radii of the taller numerals.
+    pub(super) tape_emphasis: Option<[f32; 2]>,
+    pub(super) indices: Option<super::printing::Indices>,
+    pub(super) pressure_scale: Option<super::altimeter::PressureScale>,
+    /// Relief between the face and the cover glass, in pointer order.
+    pub(super) blades: Vec<super::printing::Blade>,
     /// Indicate's built-in gauge, lent as it is, for an instrument the
     /// vehicle's state feeds directly; everything above but the case, face
     /// size and lettering then goes unused.
@@ -248,7 +257,10 @@ impl DialSource {
                 ..*window
             })
             .collect();
+        let arc_legends = self.altimeter_units(mode);
         f(&AnalogDialSpec {
+            arc_legends: &arc_legends,
+            marks: &self.dial_indices(mode),
             rings: &rings,
             legends: &legends,
             pointers: &pointers,
