@@ -374,12 +374,13 @@ struct FlightDeckKitTests {
             #expect(mappedAuthorities.contains(.faaIfrHigh))
         }
 
-        // 2. Inside 56-day chart window but outside 28-day AIRAC window:
-        //    Airspace, Waypoints, CIFP, and d-TPP are out of cycle (suppressed), while all four 56d charts remain `.valid`.
+        // Only the separately prefetched airspace edition can remain valid beyond the waypoint cycle.
+        let successor = store.prefetchedUpcomingPack(for: .faaNasrAirspace)
         store.setReferenceUtcOverride(dates.pre28dValid56dUtc)
 
-        #expect(!store.validity(for: .faaNasrAirspace).isValidForUse)
-        #expect(store.validity(for: .faaNasrAirspace).activePack == nil)
+        let expected = successor.flatMap { $0.isEffective(at: dates.pre28dValid56dUtc) ? $0 : nil }
+        #expect(store.validity(for: .faaNasrAirspace).activePack == expected)
+        #expect(store.validity(for: .faaNasrAirspace).activePack?.airacCode != dates.airacCode)
         #expect(!store.validity(for: .faaNasrWaypoints).isValidForUse)
         #expect(!store.validity(for: .faaCifp).isValidForUse)
         #expect(!controller.isEarthNavdataUsable)

@@ -100,6 +100,14 @@ targets:
         script: |
           src="${SRCROOT}/../../target/ipad-bundle-resources"
           dst="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}"
+          for f in airspace.pmtiles flightbag_nasr_manifest.json; do
+            if [ -f "${src}/nasr-next/${f}" ]; then
+              mkdir -p "${dst}/nasr-next"
+              cp -f "${src}/nasr-next/${f}" "${dst}/nasr-next/${f}"
+            else
+              rm -f "${dst}/nasr-next/${f}"
+            fi
+          done
           for f in vfr_sectional.pmtiles vfr_terminal.pmtiles ifr_low.pmtiles ifr_high.pmtiles svs_buildings_nj_nyc.pmtiles airport_surface.pmtiles airport_surface_faa_airport_surface.json chart_faa_vfr_sectional.json chart_faa_vfr_terminal.json; do
             if [ -f "${src}/${f}" ]; then
               cp -f "${src}/${f}" "${dst}/${f}"

@@ -9,6 +9,8 @@
 # Needs authenticated `gh` for releases. Use --force to download again. Archives
 # missing NASR vertical references are rebuilt from the verified same-cycle FAA
 # subscription. FLIGHTBAG_NASR_ZIP can point to a local copy of that subscription.
+# Full iPad builds also stage the following airspace edition when published.
+# FLIGHTBAG_NEXT_NASR_ZIP can supply that edition's FAA subscription offline.
 #
 # Optional (not fetched here; the app copies them if present, else downloads charts
 # at runtime from Downloads): vfr_sectional/vfr_terminal/ifr_low/ifr_high .pmtiles,
@@ -73,7 +75,38 @@ stage_airspace() {
   fi
 }
 
+stage_next_airspace() {
+  local script="${REPO_ROOT}/flightdeck/scripts/stage-airspace.py"
+  local next="${RES_DIR}/nasr-next" effective tag
+  effective="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["expires_date"])' \
+    "$RES_DIR/flightbag_nasr_manifest.json")"
+  tag="airac-$effective"
+  if [[ "$FORCE" -eq 0 && -s "$next/airspace.pmtiles" && -s "$next/flightbag_nasr_manifest.json" ]] &&
+    python3 -c 'import json,sys;sys.exit(json.load(open(sys.argv[1]))["effective_date"] != sys.argv[2])' \
+      "$next/flightbag_nasr_manifest.json" "$effective"; then
+    (unset FLIGHTBAG_NASR_ZIP; python3 "$script" "$next")
+    return
+  fi
+  if ! gh release view "$tag" -R "$FLIGHTBAG_REPO" --json tagName >/dev/null 2>&1; then
+    echo "skip   $tag airspace (upcoming release unavailable)"
+    return
+  fi
+  mkdir -p "$work/next" "$next"
+  RES_DIR="$work/next" fetch "$tag" airspace.pmtiles
+  RES_DIR="$work/next" fetch "$tag" manifest.json
+  (
+    unset FLIGHTBAG_NASR_ZIP
+    if [[ -n "${FLIGHTBAG_NEXT_NASR_ZIP:-}" ]]; then
+      export FLIGHTBAG_NASR_ZIP="$FLIGHTBAG_NEXT_NASR_ZIP"
+    fi
+    python3 "$script" "$next" "$work/next"
+  )
+}
+
 stage_airspace
+if [[ "$WITH_GENERATED" -eq 1 ]]; then
+  stage_next_airspace
+fi
 fetch "${FLIGHTBAG_TAG}" nasr_waypoints.bin
 fetch "${FLIGHTBAG_TAG}" airport_surface.pmtiles
 fetch "${FLIGHTBAG_TAG}" cifp_procedures.bin

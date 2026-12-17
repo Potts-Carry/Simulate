@@ -97,6 +97,10 @@ def stage(directory, source=None):
         verify(tile, updated["airspace_pmtiles"])
         if not preserves_datums(tile):
             raise ValueError("missing NASR vertical references in compiled archive")
+        # The iPad can recognize this exact release during sync without repeatedly
+        # downloading the same archive that discarded the altitude references.
+        updated["airspace_pmtiles"]["rebuilt_from_sha256_hex"] = manifest["airspace_pmtiles"]["sha256_hex"]
+        (output / "manifest.json").write_text(json.dumps(updated, indent=2) + "\n")
         tile.replace(airspace)
         (output / "manifest.json").replace(manifest_path)
         print(f"built  {airspace.name} from verified NASR {updated['effective_date']}")

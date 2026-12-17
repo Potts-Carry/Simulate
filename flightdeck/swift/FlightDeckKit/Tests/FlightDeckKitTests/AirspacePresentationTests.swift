@@ -153,7 +153,23 @@ struct AirspacePresentationTests {
                 #expect(matches.contains { $0.upperDatum == datum })
             }
         }
-        store.setReferenceUtcOverride(seed.effectiveUntilUtc)
+        let expiry = seed.effectiveUntilUtc
+        if let next = store.prefetchedUpcomingPack(for: .faaNasrAirspace) {
+            #expect(next.effectiveFromUtc == expiry)
+            store.setReferenceUtcOverride(expiry.addingTimeInterval(-1))
+            #expect(store.resolvedPackSet().airspace == seed)
+            store.setReferenceUtcOverride(expiry)
+            #expect(store.resolvedPackSet().airspace == next)
+            #expect(store.validity(for: .faaNasrWaypoints).activePack == nil)
+            let hits = controller.airspacesAtPoint(latitudeDeg: 28.608, longitudeDeg: -80.604)
+            if next.airacCode == "2613" {
+                #expect(hits.contains { $0.ident == "R-2933" && $0.upperDatum == "unl" && $0.lowerFt == 5000 })
+                #expect(controller.searchAirspaces("R-2934").contains { $0.upperDatum == "unl" })
+            }
+            store.setReferenceUtcOverride(next.effectiveUntilUtc)
+        } else {
+            store.setReferenceUtcOverride(expiry)
+        }
         #expect(store.resolvedPackSet().airspace == nil)
         #expect(controller.searchAirspaces("R-6604B").isEmpty)
         #expect(controller.airspacesAtPoint(latitudeDeg: 40.775, longitudeDeg: -73.999).isEmpty)
