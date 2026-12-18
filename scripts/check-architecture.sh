@@ -187,13 +187,19 @@ if "sim-mission" in id_by_name:
         if req not in mis_closure:
             errors.append(f"`sim-mission` must depend on `{req}`")
 
-# Product boundary: keep EFB (`flightdeck-*` crates under `flightdeck/crates/`) strictly
-# decoupled from all `sim-*`, `aviate-*`, `pilotage-*`, `jsbsim`, and simulator app crates so
+# Product boundary: keep every EFB (`flightdeck/crates/*`) crate strictly decoupled from
+# all `sim-*`, `aviate-*`, `pilotage-*`, `jsbsim`, and simulator app crates so
 # `flightdeck/` can be split into a standalone `SokolySystems/FlightDeck` repository cleanly.
-for efb_crate in ("flightdeck-link", "flightdeck-map", "flightdeck-core"):
-    if efb_crate not in id_by_name:
-        errors.append(f"missing required EFB crate `{efb_crate}`")
-        continue
+efb_crates = sorted(
+    pkg["name"]
+    for pkg in meta["packages"]
+    if pkg["id"] in workspace_ids
+    and "/flightdeck/crates/" in pkg["manifest_path"].replace("\\", "/")
+)
+for required_efb in ("flightdeck-link", "flightdeck-map", "flightdeck-core", "icao-fpl", "aircraft-registry"):
+    if required_efb not in efb_crates:
+        errors.append(f"missing required EFB crate `{required_efb}`")
+for efb_crate in efb_crates:
     efb_closure = runtime_closure(efb_crate)
     bad_efb = sorted(
         dep

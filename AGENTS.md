@@ -6,7 +6,7 @@ For vehicle modeling, source reconstruction, materials, articulation, or asset d
 
 ## Documentation and Code Quality Gates
 
-All code and documentation in `Simulate` must pass `./scripts/ci.sh`:
+All code and documentation in `Simulate` must pass `./scripts/ci.sh` (`--scope affected` for scoped changes, `--scope efb` or `./flightdeck/ci.sh` for EFB-only changes, and full `./scripts/ci.sh` before merging to `main` when cross-domain or shared infrastructure changed):
 
 - Write clear, concise documentation comments on all public items (`missing_docs = "deny"`).
 - Do not use `unsafe`, `unwrap`, `expect`, `panic`, `todo`, `unimplemented`, `unreachable`, `exit`, or indexing/slicing (`#forbid` / `#deny` in `Cargo.toml`).

@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       # libudev for gilrs gamepads; wayland and xkbcommon for winit; protoc for
       # maplibre's glyph protocol build script.
@@ -48,7 +50,12 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Lint, docs, and structural gates
-        run: scripts/ci.sh --phase lint
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            scripts/ci.sh --scope affected --base "origin/${{ github.base_ref }}" --phase lint
+          else
+            scripts/ci.sh --scope all --phase lint
+          fi
 
   test-native:
     runs-on: ubuntu-latest
@@ -56,6 +63,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Install system libraries
         run: |
@@ -75,7 +84,12 @@ jobs:
       # the image provides one, and return early when `HeadlessGpu::new()`
       # finds no adapter.
       - name: Workspace tests
-        run: scripts/ci.sh --phase test
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            scripts/ci.sh --scope affected --base "origin/${{ github.base_ref }}" --phase test
+          else
+            scripts/ci.sh --scope all --phase test
+          fi
 
   build-release:
     runs-on: ubuntu-latest
@@ -83,6 +97,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       # Release and wasm32 builds of the workspace and its git siblings need extra disk headroom.
       - name: Free disk space
@@ -114,4 +130,9 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Release & WASM trunk build
-        run: scripts/ci.sh --phase release
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            scripts/ci.sh --scope affected --base "origin/${{ github.base_ref }}" --phase release
+          else
+            scripts/ci.sh --scope all --phase release
+          fi
