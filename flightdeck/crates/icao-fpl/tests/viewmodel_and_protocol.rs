@@ -341,7 +341,11 @@ fn plan_form_callsign_reg_sync() -> R {
         },
         T0,
     );
-    assert!(form.issues.iter().any(|i| i.code == "missing_reg_for_callsign"));
+    assert!(
+        form.issues
+            .iter()
+            .any(|i| i.code == "missing_reg_for_callsign")
+    );
     assert!(!cap(&form, "file")?.enabled);
 
     form = form.reduce(
@@ -351,7 +355,12 @@ fn plan_form_callsign_reg_sync() -> R {
         },
         T0,
     );
-    assert!(!form.issues.iter().any(|i| i.code == "missing_reg_for_callsign"));
+    assert!(
+        !form
+            .issues
+            .iter()
+            .any(|i| i.code == "missing_reg_for_callsign")
+    );
     assert!(form.encoded_field18.contains("REG/N172SP"));
     Ok(())
 }
@@ -383,15 +392,46 @@ fn plan_form_flight_type_field18_and_sar_actions() -> R {
             T0,
         );
     }
-    assert_eq!(form.encoded_field18, "STS/MEDEVAC OPR/SOKOLY AIR RMK/DEMO CHECK");
+    assert_eq!(
+        form.encoded_field18,
+        "STS/MEDEVAC OPR/SOKOLY AIR RMK/DEMO CHECK"
+    );
 
     // D-03: Item 19 survival equipment updates propagate cleanly.
-    form = form.reduce(FlightPlanFormAction::SetEmergencyRadios { vhf: true, uhf: true, elba: true }, T0);
-    form = form.reduce(FlightPlanFormAction::SetSurvivalEquipment { polar: true, desert: false, maritime: true, jungle: false }, T0);
-    form = form.reduce(FlightPlanFormAction::SetLifeJackets { light: true, fluorescent: true, uhf: false, vhf: true }, T0);
+    form = form.reduce(
+        FlightPlanFormAction::SetEmergencyRadios {
+            vhf: true,
+            uhf: true,
+            elba: true,
+        },
+        T0,
+    );
+    form = form.reduce(
+        FlightPlanFormAction::SetSurvivalEquipment {
+            polar: true,
+            desert: false,
+            maritime: true,
+            jungle: false,
+        },
+        T0,
+    );
+    form = form.reduce(
+        FlightPlanFormAction::SetLifeJackets {
+            light: true,
+            fluorescent: true,
+            uhf: false,
+            vhf: true,
+        },
+        T0,
+    );
     form = form.reduce(
         FlightPlanFormAction::SetDinghies {
-            dinghies: Some(Dinghies { count: 2, capacity: 6, covered: true, color: "ORANGE".to_owned() }),
+            dinghies: Some(Dinghies {
+                count: 2,
+                capacity: 6,
+                covered: true,
+                color: "ORANGE".to_owned(),
+            }),
         },
         T0,
     );
