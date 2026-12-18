@@ -214,6 +214,36 @@ if "flightdeck-link" in id_by_name:
 if "flightdeck-map" in id_by_name and "flightdeck-core" in runtime_closure("flightdeck-map"):
     errors.append("`flightdeck-map` must not depend on `flightdeck-core`")
 
+forbidden_aircraft_heavy_deps = {
+    "flightbag-core",
+    "flightbag",
+    "flightbag-airports",
+    "world-core",
+    "libm",
+    "jsbsim",
+    "simulate-app",
+    "ironbird",
+}
+for lightweight_efb_crate in ("icao-fpl", "aircraft-registry"):
+    if lightweight_efb_crate not in id_by_name:
+        errors.append(f"missing required EFB crate `{lightweight_efb_crate}`")
+        continue
+    lw_closure = runtime_closure(lightweight_efb_crate)
+    if "flightbag-aircraft" not in lw_closure:
+        errors.append(
+            f"`{lightweight_efb_crate}` must depend on zero-dep `flightbag-aircraft`"
+        )
+    bad_lw = sorted(
+        dep
+        for dep in lw_closure
+        if dep in forbidden_aircraft_heavy_deps
+        or dep.startswith(("sim-", "aviate", "pilotage"))
+    )
+    if bad_lw:
+        errors.append(
+            f"`{lightweight_efb_crate}` must not pull heavy Flightbag/world/sim crates, found: {bad_lw}"
+        )
+
 ffi_toml_path = Path("flightdeck/crates/flightdeck-ffi/Cargo.toml")
 if ffi_toml_path.is_file():
     with ffi_toml_path.open("rb") as ff:

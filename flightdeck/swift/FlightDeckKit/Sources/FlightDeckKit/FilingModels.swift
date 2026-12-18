@@ -1372,6 +1372,7 @@ public struct VehicleEditorState: Codable, Sendable, Equatable {
     public var encoded10aPreview: String
     public var encoded10bPreview: String
     public var encodedField18Preview: String
+    public var wakeTurbulenceHint: String?
     public var issues: [ValidationIssue]
     public var canSave: Bool
 
@@ -1381,6 +1382,7 @@ public struct VehicleEditorState: Codable, Sendable, Equatable {
         encoded10aPreview: String,
         encoded10bPreview: String,
         encodedField18Preview: String = "",
+        wakeTurbulenceHint: String? = nil,
         issues: [ValidationIssue],
         canSave: Bool
     ) {
@@ -1389,6 +1391,7 @@ public struct VehicleEditorState: Codable, Sendable, Equatable {
         self.encoded10aPreview = encoded10aPreview
         self.encoded10bPreview = encoded10bPreview
         self.encodedField18Preview = encodedField18Preview
+        self.wakeTurbulenceHint = wakeTurbulenceHint
         self.issues = issues
         self.canSave = canSave
     }

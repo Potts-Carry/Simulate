@@ -90,60 +90,40 @@ impl WakeTurbulenceCategory {
         }
     }
 
-    /// Assigns default wake turbulence based on common ICAO type designators when unspecified.
+    /// Assigns default wake turbulence from the embedded FAA Order JO 7360.1 catalog when unspecified.
     #[must_use]
     pub fn infer_from_icao_type(icao_type: &str) -> Self {
-        let up = icao_type.trim().to_ascii_uppercase();
-        if matches!(
-            up.as_str(),
-            "A332"
-                | "A333"
-                | "A339"
-                | "A343"
-                | "A359"
-                | "A35K"
-                | "A388"
-                | "B744"
-                | "B748"
-                | "B763"
-                | "B764"
-                | "B772"
-                | "B77W"
-                | "B788"
-                | "B789"
-                | "B78X"
-                | "MD11"
-        ) {
-            return Self::Heavy;
+        let db = flightbag_aircraft::builtin();
+        match db.lookup(icao_type).map(|r| r.icao_wtc) {
+            Some(
+                flightbag_aircraft::IcaoWtc::Medium | flightbag_aircraft::IcaoWtc::MediumOrHeavy,
+            ) => Self::Medium,
+            Some(flightbag_aircraft::IcaoWtc::Heavy | flightbag_aircraft::IcaoWtc::Super) => {
+                Self::Heavy
+            }
+            _ => Self::Light,
         }
-        if matches!(
-            up.as_str(),
-            "A20N"
-                | "A319"
-                | "A320"
-                | "A321"
-                | "B737"
-                | "B738"
-                | "B739"
-                | "B38M"
-                | "B752"
-                | "C56X"
-                | "C680"
-                | "C750"
-                | "CL35"
-                | "CL60"
-                | "CRJ7"
-                | "CRJ9"
-                | "E170"
-                | "E190"
-                | "G550"
-                | "G650"
-                | "GLF5"
-                | "PC24"
-        ) {
-            return Self::Medium;
+    }
+
+    /// Returns an operator hint when `icao_type` carries a dual (`L/M`, `M/H`) or `Super` WTC in FAA Order JO 7360.1.
+    #[must_use]
+    pub fn wake_hint_for_icao_type(icao_type: &str) -> Option<String> {
+        let db = flightbag_aircraft::builtin();
+        let rec = db.lookup(icao_type)?;
+        let code = rec.designator.as_str();
+        let ed = db.metadata().edition.as_str();
+        match rec.icao_wtc {
+            flightbag_aircraft::IcaoWtc::LightOrMedium => Some(format!(
+                "{code} is listed as Light/Medium (L/M) in FAA Order {ed} — confirm MTOW (≤15,400 lb -> L, >15,400 lb -> M)."
+            )),
+            flightbag_aircraft::IcaoWtc::MediumOrHeavy => Some(format!(
+                "{code} is listed as Medium/Heavy (M/H) in FAA Order {ed} — confirm MTOW (<300,000 lb -> M, ≥300,000 lb -> H)."
+            )),
+            flightbag_aircraft::IcaoWtc::Super => Some(format!(
+                "{code} is ICAO Super (J) in FAA Order {ed}; FAA Flight Service Item 9 files Heavy (H)."
+            )),
+            _ => None,
         }
-        Self::Light
     }
 }
 
@@ -406,5 +386,83 @@ impl UserVehicle {
         }
         issues.extend(self.sar.validate_dinghies());
         issues
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WakeTurbulenceCategory;
+    use crate::identity::UserId;
+    use crate::vehicle::{
+        AircraftTypeDesignator, AvionicsEquipment, Field18Defaults, SurvivalAndAppearance,
+        UserVehicle, VehicleId, VehicleIdentity, VehiclePerformance,
+    };
+    use crate::viewmodel::{VehicleEditorAction, VehicleEditorState};
+
+    #[test]
+    fn infers_wake_and_dual_hints_from_jo7360_catalog() {
+        for (code, expected) in [
+            ("BE20", WakeTurbulenceCategory::Light),
+            ("B350", WakeTurbulenceCategory::Light),
+            ("C172", WakeTurbulenceCategory::Light),
+            ("B738", WakeTurbulenceCategory::Medium),
+            ("PC24", WakeTurbulenceCategory::Medium),
+            ("GLF6", WakeTurbulenceCategory::Medium),
+            ("C56X", WakeTurbulenceCategory::Medium),
+            ("B748", WakeTurbulenceCategory::Heavy),
+            ("A388", WakeTurbulenceCategory::Heavy),
+        ] {
+            assert_eq!(
+                WakeTurbulenceCategory::infer_from_icao_type(code),
+                expected,
+                "{code}"
+            );
+        }
+
+        let be20_hint = WakeTurbulenceCategory::wake_hint_for_icao_type("BE20").unwrap_or_default();
+        assert!(be20_hint.contains("Light/Medium (L/M)"));
+        let b350_hint = WakeTurbulenceCategory::wake_hint_for_icao_type("B350").unwrap_or_default();
+        assert!(b350_hint.contains("Light/Medium (L/M)"));
+        let a388_hint = WakeTurbulenceCategory::wake_hint_for_icao_type("A388").unwrap_or_default();
+        assert!(a388_hint.contains("Super (J)"));
+        assert_eq!(
+            WakeTurbulenceCategory::wake_hint_for_icao_type("C172"),
+            None
+        );
+
+        let uid = UserId::new("u-test").unwrap();
+        let vehicle = UserVehicle {
+            id: VehicleId::new("v-test").unwrap(),
+            owner_user_id: uid,
+            display_name: "King Air".to_owned(),
+            is_default: false,
+            identity: VehicleIdentity {
+                registration: "N200KA".to_owned(),
+                default_callsign: None,
+                aircraft_type: AircraftTypeDesignator::Icao("C172".to_owned()),
+                wake_turbulence: WakeTurbulenceCategory::Light,
+                icao24_hex: None,
+                home_base: None,
+            },
+            avionics: AvionicsEquipment::default(),
+            field18_defaults: Field18Defaults::default(),
+            sar: SurvivalAndAppearance::default(),
+            performance: VehiclePerformance::default(),
+        };
+        let state = VehicleEditorState::new(vehicle).reduce(VehicleEditorAction::SetAircraftType {
+            code: "BE20".to_owned(),
+            typ_description: None,
+            auto_wake: true,
+        });
+        assert_eq!(
+            state.vehicle.identity.wake_turbulence,
+            WakeTurbulenceCategory::Light
+        );
+        assert!(
+            state
+                .wake_turbulence_hint
+                .as_deref()
+                .is_some_and(|h| h.contains("L/M"))
+        );
     }
 }

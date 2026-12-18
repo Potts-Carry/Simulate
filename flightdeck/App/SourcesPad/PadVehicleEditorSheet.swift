@@ -136,6 +136,11 @@ struct PadVehicleEditorSheet: View {
                                     Text(wakeOptionLabel(w)).tag(w)
                                 }
                             }
+                            if let hint = vm.wakeTurbulenceHint, !hint.isEmpty {
+                                Text(hint)
+                                    .font(.caption)
+                                    .foregroundStyle(.orange)
+                            }
                             if let wakeDoc = catalog.wakeDoc(for: vm.vehicle.identity.wakeTurbulence) {
                                 Text(wakeDoc.detail)
                                     .font(.caption)

@@ -27,6 +27,9 @@ pub struct VehicleEditorState {
     /// Live canonical Field 18 defaults preview (`PBN/B2C2D2 SUR/260B CODE/A7CE50 PER/B`, `"0"` if empty).
     #[serde(default)]
     pub encoded_field18_preview: String,
+    /// Optional guidance when the selected ICAO type has a dual (`L/M`, `M/H`) or `Super` WTC.
+    #[serde(default)]
+    pub wake_turbulence_hint: Option<String>,
     /// Validation diagnostics.
     pub issues: Vec<ValidationIssue>,
     /// True when the aircraft passes filing readiness checks.
@@ -193,6 +196,7 @@ impl VehicleEditorState {
             encoded_10a_preview: String::new(),
             encoded_10b_preview: String::new(),
             encoded_field18_preview: String::new(),
+            wake_turbulence_hint: None,
             issues: Vec::new(),
             can_save: false,
         };
@@ -225,6 +229,12 @@ impl VehicleEditorState {
             self.vehicle.identity.aircraft_type,
             AircraftTypeDesignator::Zzzz { .. }
         );
+        self.wake_turbulence_hint = match &self.vehicle.identity.aircraft_type {
+            AircraftTypeDesignator::Icao(code) => {
+                WakeTurbulenceCategory::wake_hint_for_icao_type(code)
+            }
+            AircraftTypeDesignator::Zzzz { .. } => None,
+        };
         let f18 = self
             .vehicle
             .field18_defaults
