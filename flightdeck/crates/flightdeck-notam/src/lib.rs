@@ -11,6 +11,7 @@ mod model;
 mod planner;
 mod project;
 mod source;
+mod textgeo;
 mod wire;
 
 pub use coordinator::NotamCoordinator;

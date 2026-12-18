@@ -3,7 +3,8 @@
 use super::{datum_tag, excluded_fdc_ids, is_effective_at};
 use crate::key::CanonicalKey;
 use crate::model::{ClientTombstone, FusedNotam};
-use crate::wire::NmsKeyword;
+use crate::textgeo;
+use crate::wire::{NmsAltitudeDatum, NmsGeometry, NmsKeyword};
 use flightbag_core::{AltitudeDatum, VerticalLimit};
 use flightdeck_map::airspace::nms_mirror::{NmsWorldNotice, parse_world_notice_value};
 use flightdeck_map::airspace::query::InspectedAirspaceHit;
@@ -43,23 +44,39 @@ pub(crate) fn project_world_notices(
         if !is_effective_at(entry, now_utc_s) {
             continue;
         }
-        let Some(raw_notice) = &entry.world_notice else {
-            continue;
-        };
-        let Ok(parsed) = parse_world_notice_value(raw_notice) else {
-            continue;
-        };
-        match parsed {
-            NmsWorldNotice::Tfr(tfr) => {
-                if !added_tfrs.contains(&entry.wire_key) && store.upsert_tfr(tfr).is_ok() {
-                    added_tfrs.insert(entry.wire_key.clone());
+        if let Some(raw_notice) = &entry.world_notice
+            && let Ok(parsed) = parse_world_notice_value(raw_notice)
+        {
+            match parsed {
+                NmsWorldNotice::Tfr(tfr) => {
+                    if !added_tfrs.contains(&entry.wire_key)
+                        && !textgeo::is_non_active_tfr_qcode(&entry.raw_text, &entry.text)
+                        && store.upsert_tfr(tfr).is_ok()
+                    {
+                        added_tfrs.insert(entry.wire_key.clone());
+                    }
+                }
+                NmsWorldNotice::SuaActivation(sua) => {
+                    store.upsert_sua_activation(sua).ok();
+                }
+                NmsWorldNotice::SurfaceClosure(closure) => {
+                    store.upsert_surface_closure(closure).ok();
                 }
             }
-            NmsWorldNotice::SuaActivation(sua) => {
-                store.upsert_sua_activation(sua).ok();
+            continue;
+        }
+        if entry.keyword == NmsKeyword::Tfr
+            && !added_tfrs.contains(&entry.wire_key)
+            && !textgeo::is_non_active_tfr_qcode(&entry.raw_text, &entry.text)
+        {
+            let mut any_added = false;
+            for notice in synthesize_tfr_world_notices(entry) {
+                if store.upsert_tfr(notice).is_ok() {
+                    any_added = true;
+                }
             }
-            NmsWorldNotice::SurfaceClosure(closure) => {
-                store.upsert_surface_closure(closure).ok();
+            if any_added {
+                added_tfrs.insert(entry.wire_key.clone());
             }
         }
     }
@@ -99,7 +116,10 @@ pub(crate) fn project_hits_at(
     }
 
     for entry in fused.values() {
-        if entry.keyword != NmsKeyword::Tfr || !is_effective_at(entry, now_utc_s) {
+        if entry.keyword != NmsKeyword::Tfr
+            || !is_effective_at(entry, now_utc_s)
+            || textgeo::is_non_active_tfr_qcode(&entry.raw_text, &entry.text)
+        {
             continue;
         }
         if let Some(fdc) = entry.canonical_key.fdc_short_id()
@@ -221,20 +241,26 @@ fn fused_tfr_hit_at(
     lon: f64,
 ) -> Option<InspectedAirspaceHit> {
     let geom = entry.geometry.as_ref()?;
-    let rings = geom.polygon_rings_lon_lat(36);
+    let rings = geom.polygon_rings_lon_lat(72);
     if !rings.iter().any(|r| point_in_ring(r, lat, lon)) {
         return None;
     }
     let (clat, clon) = geom.representative_lat_lon().unwrap_or((lat, lon));
     let lower_ft = entry.lower_ft.unwrap_or(0);
     let upper_ft = entry.upper_ft.unwrap_or(18_000);
-    let outline_ring = rings.first()?;
+    let geometry_json = if rings.len() > 1 {
+        let polys: Vec<[Vec<[f64; 2]>; 1]> = rings.into_iter().map(|r| [r]).collect();
+        json!({ "type": "MultiPolygon", "coordinates": polys })
+    } else {
+        let outline_ring = rings.into_iter().next()?;
+        json!({ "type": "Polygon", "coordinates": [outline_ring] })
+    };
     let outline = json!({
         "type": "FeatureCollection",
         "features": [{
             "type": "Feature",
             "properties": { "class": "TFR", "ident": entry.notam_id },
-            "geometry": { "type": "Polygon", "coordinates": [outline_ring] }
+            "geometry": geometry_json
         }]
     })
     .to_string();
@@ -277,4 +303,110 @@ fn point_in_ring(ring: &[[f64; 2]], lat: f64, lon: f64) -> bool {
         }
     }
     inside
+}
+
+fn synthesize_tfr_world_notices(entry: &FusedNotam) -> Vec<TfrNotice> {
+    let Some(geom) = &entry.geometry else {
+        return Vec::new();
+    };
+    let from_s = entry.effective_start_utc_s;
+    let until_s = entry
+        .effective_end_utc_s
+        .unwrap_or_else(|| from_s.saturating_add(7 * 86_400))
+        .max(from_s.saturating_add(1));
+    let valid = ValidityWindow {
+        from: DecimalYear::from_unix_seconds(from_s),
+        until: DecimalYear::from_unix_seconds(until_s),
+    };
+    let vertical = VerticalBand {
+        floor: entry_altitude_to_notice(entry.lower_ft, entry.lower_altitude_datum, false),
+        ceiling: entry_altitude_to_notice(entry.upper_ft, entry.altitude_datum, true),
+    };
+    let kind = classify_tfr_kind(&entry.text);
+    let shapes: Vec<LateralShape> = match geom {
+        NmsGeometry::Point { .. } => Vec::new(),
+        NmsGeometry::Circle {
+            coordinates: [lon, lat],
+            circle_m,
+        } => vec![LateralShape::Circle {
+            center: GeodeticPosition::wgs84(*lat, *lon, 0.0),
+            radius_m: *circle_m,
+        }],
+        NmsGeometry::Polygon { .. } | NmsGeometry::MultiPolygon { .. } => geom
+            .polygon_rings_lon_lat(72)
+            .into_iter()
+            .filter_map(|ring| {
+                let mut vertices: Vec<GeodeticPosition> = ring
+                    .iter()
+                    .map(|&[lon, lat]| GeodeticPosition::wgs84(lat, lon, 0.0))
+                    .collect();
+                if vertices.len() > 3 && vertices.first() == vertices.last() {
+                    vertices.pop();
+                }
+                let shape = LateralShape::Polygon { vertices };
+                shape.validate().ok().map(|()| shape)
+            })
+            .collect(),
+    };
+    let count = shapes.len();
+    shapes
+        .into_iter()
+        .enumerate()
+        .filter_map(|(idx, lateral)| {
+            let suffix = (count > 1).then(|| format!("-{}", idx.saturating_add(1)));
+            let id = make_notice_id(&entry.notam_id, suffix.as_deref())?;
+            Some(TfrNotice {
+                id,
+                kind,
+                lateral,
+                vertical,
+                valid,
+                cancelled: false,
+                provenance: None,
+            })
+        })
+        .collect()
+}
+
+fn entry_altitude_to_notice(
+    ft: Option<i32>,
+    datum: Option<NmsAltitudeDatum>,
+    is_upper: bool,
+) -> NoticeAltitude {
+    match datum {
+        Some(NmsAltitudeDatum::Sfc) => {
+            if is_upper {
+                NoticeAltitude::GeometricMsl(300.0)
+            } else {
+                NoticeAltitude::Surface
+            }
+        }
+        Some(NmsAltitudeDatum::Unl) => NoticeAltitude::FlightLevel(999),
+        Some(NmsAltitudeDatum::Fl) => {
+            let fl = u16::try_from((ft.unwrap_or(18_000) / 100).clamp(1, 999)).unwrap_or(180);
+            NoticeAltitude::FlightLevel(fl)
+        }
+        _ => {
+            let val = ft.unwrap_or(if is_upper { 18_000 } else { 0 });
+            if !is_upper && val <= 0 {
+                NoticeAltitude::Surface
+            } else {
+                NoticeAltitude::GeometricMsl(f64::from(val.max(0)) * FEET_TO_METRES)
+            }
+        }
+    }
+}
+
+fn make_notice_id(raw_id: &str, suffix: Option<&str>) -> Option<NoticeId> {
+    let clean: String = raw_id
+        .trim()
+        .trim_start_matches('!')
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | ' '))
+        .collect();
+    let suf = suffix.unwrap_or("");
+    let max_prefix = 16_usize.checked_sub(suf.len())?;
+    let truncated: String = clean.chars().take(max_prefix).collect();
+    let candidate = format!("{truncated}{suf}");
+    NoticeId::parse(&candidate).ok()
 }

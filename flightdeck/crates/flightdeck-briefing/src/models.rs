@@ -354,7 +354,7 @@ impl BriefingAttentionItem {
                     || self
                         .geometry
                         .as_ref()
-                        .and_then(|g| g.closed_polygon_ring_lon_lat(36))
+                        .and_then(|g| g.closed_polygon_ring_lon_lat(72))
                         .is_some()
                 {
                     return BriefingItemFilter::Areas;

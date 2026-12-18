@@ -129,7 +129,7 @@ fn collect_selected_airports(
                     || item
                         .geometry
                         .as_ref()
-                        .and_then(|g| g.closed_polygon_ring_lon_lat(36))
+                        .and_then(|g| g.closed_polygon_ring_lon_lat(72))
                         .is_some();
                 (!has_own_shape).then(|| airport_key(&item.code))
             }
@@ -148,7 +148,7 @@ fn append_area_features(
         let Some(ring) = item
             .geometry
             .as_ref()
-            .and_then(|g| g.closed_polygon_ring_lon_lat(36))
+            .and_then(|g| g.closed_polygon_ring_lon_lat(72))
         else {
             continue;
         };
@@ -326,7 +326,7 @@ fn airport_badges_internal(
         if item
             .geometry
             .as_ref()
-            .and_then(|g| g.closed_polygon_ring_lon_lat(36))
+            .and_then(|g| g.closed_polygon_ring_lon_lat(72))
             .is_some()
             || item_lat_lon(item, anchored).is_none()
             || is_single_point(item)

@@ -24,7 +24,7 @@ pub fn bounds_for_projected(items: &[&BriefingProjectedItem]) -> Option<[f64; 4]
             .item
             .geometry
             .as_ref()
-            .and_then(|g| g.closed_polygon_ring_lon_lat(24))
+            .and_then(|g| g.closed_polygon_ring_lon_lat(72))
         {
             for &[lon, lat] in &ring {
                 min_lat = min_lat.min(lat);
