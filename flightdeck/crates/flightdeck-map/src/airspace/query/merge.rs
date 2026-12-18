@@ -34,13 +34,13 @@ type GroupKey = (
 
 /// Groups MVT manifold slabs, enforces 14 CFR § 71.9 overlying boundaries, emits volumetric
 /// highlight outlines, and enriches hours/operational remarks from raw FAA NASR fields.
-pub(super) fn merge_point_hits(
-    features: &[&DecodedAirspaceFeature],
+pub(super) fn merge_point_hits<'a>(
+    features: impl IntoIterator<Item = &'a DecodedAirspaceFeature>,
     query_pt: (f64, f64),
     comms: Option<&CommIndex>,
 ) -> Vec<InspectedAirspaceHit> {
     let mut groups: BTreeMap<GroupKey, Vec<&DecodedAirspaceFeature>> = BTreeMap::new();
-    for &feat in features {
+    for feat in features {
         let cls = feat.volume.classification;
         // Only manifold faces may be recombined. Full volumes can have coincident
         // numeric limits with different reference planes or boundary ownership.
@@ -213,6 +213,9 @@ fn build_band_outline(
         draft.lower.value_ft,
         draft.upper.value_ft,
     );
+    if highlight_polys.is_empty() {
+        return (query_pt.0, query_pt.1, String::new());
+    }
     let (clat, clon) = first_centroid(&highlight_polys).unwrap_or(query_pt);
     let outline_geojson = polygons_to_outline_geojson(
         &highlight_polys,
@@ -314,45 +317,40 @@ fn select_highlight_polygons<'a>(
     min_lower_ft: i32,
     max_upper_ft: i32,
 ) -> Vec<&'a AirspacePolygon> {
-    let full: Vec<&'a AirspacePolygon> = band
-        .iter()
-        .filter(|f| f.part == "full")
-        .flat_map(|f| f.volume.polygons.iter())
-        .collect();
-    if !full.is_empty() {
-        return full;
-    }
-    if min_lower_ft > 0 {
-        let floor_polys: Vec<&'a AirspacePolygon> = band
+    // A missing floor fragment must never turn a shelf into the larger wall
+    // footprint below or above it. Choose the face before checking completeness.
+    for part in ["full", "floor", "roof", "walls"] {
+        let mut selected = band
             .iter()
-            .filter(|f| f.part == "floor" && f.volume.lower.value_ft == min_lower_ft)
-            .flat_map(|f| f.volume.polygons.iter())
-            .collect();
-        if !floor_polys.is_empty() {
-            return floor_polys;
+            .copied()
+            .filter(|f| {
+                f.part == part
+                    && match part {
+                        "floor" => min_lower_ft > 0 && f.volume.lower.value_ft == min_lower_ft,
+                        "roof" => class_code == "D" && f.volume.upper.value_ft == max_upper_ft,
+                        "walls" => f.volume.lower.value_ft == min_lower_ft,
+                        _ => true,
+                    }
+            })
+            .peekable();
+        if selected.peek().is_some() {
+            return complete_polygons(selected);
         }
     }
-    if class_code == "D" {
-        let roof_polys: Vec<&'a AirspacePolygon> = band
-            .iter()
-            .filter(|f| f.part == "roof" && f.volume.upper.value_ft == max_upper_ft)
-            .flat_map(|f| f.volume.polygons.iter())
-            .collect();
-        if !roof_polys.is_empty() {
-            return roof_polys;
+    complete_polygons(band.first().copied().into_iter())
+}
+
+fn complete_polygons<'a>(
+    features: impl Iterator<Item = &'a DecodedAirspaceFeature>,
+) -> Vec<&'a AirspacePolygon> {
+    let mut polygons = Vec::new();
+    for feature in features {
+        if feature.volume.polygons.is_empty() {
+            return Vec::new();
         }
+        polygons.extend(&feature.volume.polygons);
     }
-    let wall_polys: Vec<&'a AirspacePolygon> = band
-        .iter()
-        .filter(|f| f.part == "walls" && f.volume.lower.value_ft == min_lower_ft)
-        .flat_map(|f| f.volume.polygons.iter())
-        .collect();
-    if !wall_polys.is_empty() {
-        return wall_polys;
-    }
-    band.first()
-        .map(|f| f.volume.polygons.iter().collect())
-        .unwrap_or_default()
+    polygons
 }
 
 fn is_higher_precedence(over_class: &str, under_class: &str) -> bool {
@@ -364,8 +362,7 @@ fn is_higher_precedence(over_class: &str, under_class: &str) -> bool {
 }
 
 fn first_centroid(polys: &[&AirspacePolygon]) -> Option<(f64, f64)> {
-    let poly = (*polys.first()?).clone();
-    polygons_centroid(std::slice::from_ref(&poly))
+    polygons_centroid(std::slice::from_ref(*polys.first()?))
 }
 
 fn part_floor_rank(part: &str) -> u8 {

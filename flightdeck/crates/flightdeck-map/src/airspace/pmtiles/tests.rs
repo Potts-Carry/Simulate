@@ -8,7 +8,7 @@ fn try_decode(tags: &[(&str, MvtVal)]) -> Option<super::DecodedAirspaceFeature> 
         ..RawLayer::default()
     };
     let indices: Vec<_> = (0..tags.len() as u64).flat_map(|i| [i, i]).collect();
-    build_volume_from_tags(&layer, &indices, (10, 300, 380), Vec::new())
+    build_volume_from_tags(&layer, &indices, (10, 300, 380), None, Vec::new())
 }
 
 fn decode(tags: &[(&str, MvtVal)]) -> super::DecodedAirspaceFeature {

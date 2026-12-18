@@ -25,6 +25,8 @@ pub use limits::{CeilingSource, TerrainLimits};
 /// Decoded MVT 2.1 `airspace` polygon feature paired with its unmangled `airspace_key` and tags.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DecodedAirspaceFeature {
+    /// Flightbag primitive ID, stable across fragments in one archive.
+    pub feature_id: Option<u64>,
     /// Extrudable 3D airspace volume with `controlling_agency` and `hours_of_use`.
     pub volume: AirspaceVolume,
     /// Raw MVT `airspace_key` without manifold `part` / tile coordinates.
@@ -205,12 +207,14 @@ fn decode_layer_volumes(
 ) -> Result<(), FlightDeckError> {
     for &feat_bytes in &layer.features {
         let mut cursor = 0usize;
+        let mut feature_id = None;
         let mut geom_type = 0u64;
         let mut tags = Vec::new();
         let mut geom_cmds = Vec::new();
         while cursor < feat_bytes.len() {
             let tag = read_varint(feat_bytes, &mut cursor)?;
             match (tag >> 3, tag & 0x07) {
+                (1, 0) => feature_id = Some(read_varint(feat_bytes, &mut cursor)?),
                 (2, 2) => tags = read_packed_varints(read_len_bytes(feat_bytes, &mut cursor)?)?,
                 (3, 0) => geom_type = read_varint(feat_bytes, &mut cursor)?,
                 (4, 2) => {
@@ -226,7 +230,9 @@ fn decode_layer_volumes(
         if polygons.is_empty() {
             continue;
         }
-        if let Some(vol) = build_volume_from_tags(layer, &tags, (zoom, tile_x, tile_y), polygons) {
+        if let Some(vol) =
+            build_volume_from_tags(layer, &tags, (zoom, tile_x, tile_y), feature_id, polygons)
+        {
             out.push(vol);
         }
     }
@@ -288,6 +294,7 @@ fn build_volume_from_tags(
     layer: &RawLayer<'_>,
     tags: &[u64],
     (zoom, tile_x, tile_y): (u8, u32, u32),
+    feature_id: Option<u64>,
     polygons: Vec<AirspacePolygon>,
 ) -> Option<DecodedAirspaceFeature> {
     let mut st = ParsedVolumeTags::default();
@@ -321,6 +328,7 @@ fn build_volume_from_tags(
         polygons,
     };
     Some(DecodedAirspaceFeature {
+        feature_id,
         volume,
         raw_airspace_key,
         part,
@@ -427,6 +435,10 @@ fn tile_px_to_geodetic(
     let n = f64::from(1u32 << zoom.min(24));
     let u = (f64::from(tile_x) + f64::from(px) / f64::from(extent)) / n;
     let v = (f64::from(tile_y) + f64::from(py) / f64::from(extent)) / n;
+    mercator_position([u, v])
+}
+
+pub(super) fn mercator_position([u, v]: [f64; 2]) -> GeodeticPosition {
     let lon_deg = (u * 360.0 - 180.0).clamp(-180.0, 180.0);
     let lat_rad = libm::atan(libm::sinh(PI * (1.0 - 2.0 * v)));
     let lat_deg = lat_rad.to_degrees().clamp(-85.051_129, 85.051_129);

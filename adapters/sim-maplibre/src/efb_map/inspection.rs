@@ -2,7 +2,10 @@
 
 use std::sync::{Arc, mpsc};
 
-use flightdeck_map::airspace::{pmtiles::decode_mvt_airspace_features, query::AirspacePoint};
+use flightdeck_map::airspace::{
+    pmtiles::{DecodedAirspaceFeature, decode_mvt_airspace_features},
+    query::AirspacePoint,
+};
 use maplibre::io::{resource_loader::SharedLoader, source_client::HttpClient};
 
 use super::{
@@ -22,33 +25,49 @@ struct Archive {
 }
 
 impl Archive {
+    async fn read_tile(
+        &self,
+        loader: &SharedLoader,
+        (z, x, y): (u8, u32, u32),
+    ) -> Option<Vec<DecodedAirspaceFeature>> {
+        let url = self
+            .template
+            .replace("{z}", &z.to_string())
+            .replace("{x}", &x.to_string())
+            .replace("{y}", &y.to_string());
+        let bytes = match loader.fetch(&url).await {
+            Ok(bytes) => bytes,
+            Err(error) if error.is_not_found() => return Some(Vec::new()),
+            Err(error) => {
+                tracing::warn!(z, x, y, ?error, "Could not fetch the NASR inspection tile");
+                return None;
+            }
+        };
+        decode_mvt_airspace_features(&bytes, z, x, y)
+            .inspect_err(|error| tracing::warn!(z,x,y,%error,"Invalid NASR inspection tile"))
+            .ok()
+    }
+
     async fn outlines(&self, loader: &SharedLoader, point: AirspacePoint) -> Vec<String> {
-        for (z, x, y) in point.tiles(self.min_zoom, self.max_zoom) {
-            let url = self
-                .template
-                .replace("{z}", &z.to_string())
-                .replace("{x}", &x.to_string())
-                .replace("{y}", &y.to_string());
-            let bytes = match loader.fetch(&url).await {
-                Ok(bytes) => bytes,
-                Err(error) if error.is_not_found() => continue,
-                Err(error) => {
-                    tracing::warn!(z, x, y, ?error, "Could not fetch the NASR inspection tile");
-                    break;
-                }
+        for tile in point.tiles(self.min_zoom, self.max_zoom) {
+            let Some(features) = self.read_tile(loader, tile).await else {
+                break;
             };
-            let features = match decode_mvt_airspace_features(&bytes, z, x, y) {
-                Ok(features) if features.is_empty() => continue,
-                Ok(features) => features,
-                Err(error) => {
-                    tracing::warn!(z, x, y, %error, "Invalid NASR inspection tile");
-                    break;
-                }
-            };
+            if features.is_empty() {
+                continue;
+            }
+            let mut tiles = point.outline_tiles(tile, features);
+            while let Some(next) = tiles.next_tile() {
+                tiles.extend(next, self.read_tile(loader, next).await.unwrap_or_default());
+            }
             return point
-                .nasr_hits(&features)
+                .selected_hits(tiles)
                 .into_iter()
-                .filter(|hit| !hit.is_enroute_blanket && hit.class_code != "G")
+                .filter(|hit| {
+                    !hit.is_enroute_blanket
+                        && hit.class_code != "G"
+                        && !hit.outline_geojson.is_empty()
+                })
                 .map(|hit| hit.outline_geojson)
                 .collect();
         }

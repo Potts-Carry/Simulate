@@ -16,6 +16,7 @@ flightbag-core = { workspace = true }
 flightdeck-link = { workspace = true }
 flate2 = { workspace = true }
 glam = { workspace = true }
+i_overlay = { workspace = true }
 indicate-instrument-hud = { workspace = true }
 indicate-instrument-state = { workspace = true }
 libm = { workspace = true }

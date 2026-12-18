@@ -1319,6 +1319,7 @@ dependencies = [
  "flightbag-core",
  "flightdeck-link",
  "glam 0.33.12",
+ "i_overlay",
  "indicate-instrument-hud",
  "indicate-instrument-state",
  "libm",

@@ -3,6 +3,7 @@
 pub(in crate::airspace) mod geom;
 mod merge;
 mod notes;
+mod outlines;
 mod point;
 pub(in crate::airspace) mod types;
 
@@ -22,6 +23,7 @@ use geom::{
     read_slice_at, zxy_to_tile_id,
 };
 use notes::enrich_operational_notes;
+pub use outlines::AirspaceOutlineTiles;
 pub use point::AirspacePoint;
 use types::{is_background_class_e, resolve_freqs};
 
@@ -119,10 +121,26 @@ impl AirspacePmTilesIndex {
         };
         let features = point
             .tiles(self.header.min_zoom, self.header.max_zoom)
-            .find_map(|(z, x, y)| self.read_tile(z, x, y).ok().filter(|tile| !tile.is_empty()))
+            .find_map(|tile @ (z, x, y)| {
+                self.read_tile(z, x, y)
+                    .ok()
+                    .filter(|t| !t.is_empty())
+                    .map(|features| point.outline_tiles(tile, features))
+            })
+            .map(|tiles| self.complete_outlines(tiles))
             .unwrap_or_default();
         let regions = super::fir_adiz::query_fir_uir_adiz(lat_deg, lon_deg, comms);
         point.merged_hits(&features, comms, regions)
+    }
+
+    fn complete_outlines(
+        &mut self,
+        mut tiles: AirspaceOutlineTiles,
+    ) -> Vec<DecodedAirspaceFeature> {
+        while let Some(tile @ (z, x, y)) = tiles.next_tile() {
+            tiles.extend(tile, self.read_tile(z, x, y).unwrap_or_default());
+        }
+        tiles.finish()
     }
 
     /// Searches airspaces by `ident` or `name` across the cached overview catalog.
@@ -296,8 +314,8 @@ impl AirspacePmTilesIndex {
         let Ok(feats) = self.read_tile(entry.tile_z, entry.tile_x, entry.tile_y) else {
             return String::new();
         };
-        let mut matching = feats
-            .iter()
+        let matching = feats
+            .into_iter()
             .filter(|f| {
                 f.raw_airspace_key == entry.airspace_key
                     && f.volume.name == entry.name
@@ -307,9 +325,15 @@ impl AirspacePmTilesIndex {
                     && f.terrain_limits == entry.terrain_limits
                     && f.sector_ceiling() == entry.upper
             })
-            .peekable();
-        let transition = matching.peek().and_then(|f| f.transition_ceiling());
-        let polygons: Vec<&AirspacePolygon> = matching.flat_map(|f| &f.volume.polygons).collect();
+            .collect();
+        let tile = (entry.tile_z, entry.tile_x, entry.tile_y);
+        let features = self.complete_outlines(AirspaceOutlineTiles::new(tile, matching));
+        if features.iter().any(|f| f.volume.polygons.is_empty()) {
+            return String::new();
+        }
+        let transition = features.first().and_then(|f| f.transition_ceiling());
+        let polygons: Vec<&AirspacePolygon> =
+            features.iter().flat_map(|f| &f.volume.polygons).collect();
         if polygons.is_empty() {
             return String::new();
         }

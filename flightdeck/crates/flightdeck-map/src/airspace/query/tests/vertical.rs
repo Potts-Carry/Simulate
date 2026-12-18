@@ -59,7 +59,7 @@ fn identical_numeric_tops_retain_distinct_aviation_references() {
     ] {
         let mut f = special_use(id, id, 0, upper);
         f.display_upper_ft = Some(18_000);
-        let hits = merge_point_hits(&[&f], (37.86, -75.49), None);
+        let hits = merge_point_hits([&f], (37.86, -75.49), None);
         assert_eq!(hits.len(), 1);
         let hit = &hits[0];
         assert_eq!(hit.altitude_summary, format!("SFC - {expected}"));
@@ -83,7 +83,7 @@ fn adjacent_named_sectors_keep_their_published_ranges() {
         2_000,
         VerticalLimit::msl_ft(10_000),
     );
-    let hits = merge_point_hits(&[&low, &high], (37.86, -75.49), None);
+    let hits = merge_point_hits([&low, &high], (37.86, -75.49), None);
     assert_eq!(hits.len(), 2);
     assert!(
         hits.iter()
@@ -114,7 +114,7 @@ fn transition_step_is_agl_while_inspector_reports_the_sector() {
     f.volume.lower = VerticalLimit::agl_ft(700);
     f.display_upper_datum = AltitudeDatum::Agl;
     f.display_upper_ft = Some(1_200);
-    let hits = merge_point_hits(&[&f], (37.86, -75.49), None);
+    let hits = merge_point_hits([&f], (37.86, -75.49), None);
     assert_eq!(hits[0].altitude_summary, "700' AGL - 18,000' MSL");
     let geo: Value = serde_json::from_str(&hits[0].outline_geojson).unwrap();
     let p = &geo["features"][0]["properties"];
@@ -129,7 +129,7 @@ fn precedence_requires_comparable_datum_and_respects_exclusive_shelf() {
     let d = d_feat("full", 0, 2700, false, 2700, poly.clone());
     let mut b = b_feat("floor", 1800, true, 7000, poly);
     let summary = |over: &DecodedAirspaceFeature| {
-        merge_point_hits(&[&d, over], (40.78, -74.35), None)
+        merge_point_hits([&d, over], (40.78, -74.35), None)
             .into_iter()
             .find(|h| h.class_code == "D")
             .unwrap()
@@ -171,7 +171,7 @@ fn non_numeric_top_never_labels_the_chart_step_as_a_ceiling() {
         ),
     ] {
         e.ceiling_source = source;
-        let hits = merge_point_hits(&[&e], (37.86, -75.49), None);
+        let hits = merge_point_hits([&e], (37.86, -75.49), None);
         assert_eq!(hits[0].altitude_summary, description);
         assert_eq!(hits[0].upper_datum, datum);
         let geo: Value = serde_json::from_str(&hits[0].outline_geojson).unwrap();
@@ -193,7 +193,7 @@ fn point_inspection_preserves_clearance_and_exact_exclusive_height() {
     special.terrain_limits.lower_min_agl_ft = Some(3000);
     let mut other = special.clone();
     other.terrain_limits.lower_min_agl_ft = Some(500);
-    let hits = merge_point_hits(&[&special, &other], (37.86, -75.49), None);
+    let hits = merge_point_hits([&special, &other], (37.86, -75.49), None);
     assert_eq!(hits.len(), 2);
     let hit = hits
         .iter()

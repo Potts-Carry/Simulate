@@ -102,11 +102,15 @@ pub(super) fn maybe_gunzip(bytes: &[u8], compression: u8) -> Result<Vec<u8>, Fli
     Ok(out)
 }
 
+pub(super) fn mercator(lon_deg: f64, lat_deg: f64) -> [f64; 2] {
+    let lat = lat_deg.clamp(-85.051_129, 85.051_129).to_radians();
+    let y = (1.0 - lat.tan().asinh() / core::f64::consts::PI) * 0.5;
+    [(lon_deg + 180.0) / 360.0, y]
+}
+
 pub(super) fn lon_lat_to_tile(lon_deg: f64, lat_deg: f64, zoom: u8) -> (u32, u32) {
     let n = f64::from(1_u32 << zoom.min(20));
-    let x_f = ((lon_deg + 180.0) / 360.0) * n;
-    let lat_r = lat_deg.clamp(-85.051_129, 85.051_129).to_radians();
-    let y_f = (1.0 - (lat_r.tan() + 1.0 / lat_r.cos()).ln() / core::f64::consts::PI) * 0.5 * n;
+    let [x_f, y_f] = mercator(lon_deg, lat_deg).map(|v| v * n);
     let max_i = (1_u32 << zoom.min(20)).saturating_sub(1);
     let tx = (x_f.floor() as i64).clamp(0, i64::from(max_i)) as u32;
     let ty = (y_f.floor() as i64).clamp(0, i64::from(max_i)) as u32;

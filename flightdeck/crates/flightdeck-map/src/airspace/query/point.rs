@@ -2,7 +2,7 @@
 
 use super::geom::{lon_lat_to_tile, point_in_polygons};
 use super::merge::merge_point_hits;
-use super::{CommIndex, DecodedAirspaceFeature, InspectedAirspaceHit};
+use super::{AirspaceOutlineTiles, CommIndex, DecodedAirspaceFeature, InspectedAirspaceHit};
 
 /// A geographic point for a NASR airspace inspection.
 #[derive(Clone, Copy, Debug)]
@@ -28,24 +28,45 @@ impl AirspacePoint {
         })
     }
 
+    /// Starts an outline request for the sectors containing this point in the source tile.
+    #[must_use]
+    pub fn outline_tiles(
+        self,
+        tile: (u8, u32, u32),
+        mut features: Vec<DecodedAirspaceFeature>,
+    ) -> AirspaceOutlineTiles {
+        features.retain(|f| self.contains(f));
+        AirspaceOutlineTiles::new(tile, features)
+    }
+
+    fn contains(self, feature: &DecodedAirspaceFeature) -> bool {
+        point_in_polygons(&feature.volume.polygons, self.lat_deg, self.lon_deg)
+    }
+
+    /// Merges the bands selected on the original tile, even if a neighbor is unavailable.
+    #[must_use]
+    pub fn selected_hits(self, tiles: AirspaceOutlineTiles) -> Vec<InspectedAirspaceHit> {
+        self.merged_hits(&tiles.finish(), None, Vec::new())
+    }
+
     /// Resolves the containing sectors from a decoded tile, without the separate regional overlays.
     #[must_use]
     pub fn nasr_hits(self, features: &[DecodedAirspaceFeature]) -> Vec<InspectedAirspaceHit> {
-        self.merged_hits(features, None, Vec::new())
+        self.merged_hits(
+            features.iter().filter(|f| self.contains(f)),
+            None,
+            Vec::new(),
+        )
     }
 
-    pub(super) fn merged_hits(
+    pub(super) fn merged_hits<'a>(
         self,
-        features: &[DecodedAirspaceFeature],
+        features: impl IntoIterator<Item = &'a DecodedAirspaceFeature>,
         comms: Option<&CommIndex>,
         regions: Vec<InspectedAirspaceHit>,
     ) -> Vec<InspectedAirspaceHit> {
         let Self { lat_deg, lon_deg } = self;
-        let containing: Vec<&DecodedAirspaceFeature> = features
-            .iter()
-            .filter(|feat| point_in_polygons(&feat.volume.polygons, lat_deg, lon_deg))
-            .collect();
-        let mut hits = merge_point_hits(&containing, (lat_deg, lon_deg), comms);
+        let mut hits = merge_point_hits(features, (lat_deg, lon_deg), comms);
         for extra in regions {
             if !hits.iter().any(|h| h.airspace_key == extra.airspace_key) {
                 hits.push(extra);
