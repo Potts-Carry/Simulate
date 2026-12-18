@@ -60,7 +60,8 @@ impl NotamCoordinator {
         }
 
         for (src, wire_key, bytes) in store.list_notam_contributions()? {
-            if let Ok(entry) = serde_json::from_slice::<StoredContribution>(&bytes) {
+            if let Ok(mut entry) = serde_json::from_slice::<StoredContribution>(&bytes) {
+                Self::refine_item_geometry(&mut entry.item);
                 coord.contributions.insert((src, wire_key), entry);
             }
         }

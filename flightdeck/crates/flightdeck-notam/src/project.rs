@@ -12,6 +12,7 @@ use crate::model::{
     BriefingArchiveEntry, ClientTombstone, FacilityNotamEntry, FacilityNotamSummary, FusedNotam,
 };
 use crate::source::{FAA_NMS, NMS_STALE_S, SourceHealth};
+use crate::textgeo;
 use crate::wire::{NmsAltitudeDatum, NmsKeyword};
 use flightdeck_briefing::{BriefingHazardCategory, BriefingSeverity};
 use flightdeck_map::airspace::tfr::{TfrCatalog, TfrOverlay};
@@ -46,7 +47,10 @@ pub(crate) fn project_tfr_overlay(
         .unwrap_or_default();
 
     for entry in fused.values() {
-        if entry.keyword != NmsKeyword::Tfr || !is_effective_at(entry, now_utc_s) {
+        if entry.keyword != NmsKeyword::Tfr
+            || !is_effective_at(entry, now_utc_s)
+            || textgeo::is_non_active_tfr_qcode(&entry.raw_text, &entry.text)
+        {
             continue;
         }
         if let CanonicalKey::Fdc(fdc) = &entry.canonical_key
@@ -54,15 +58,18 @@ pub(crate) fn project_tfr_overlay(
         {
             continue;
         }
-        let Some(ring) = entry
+        let Some(rings) = entry
             .geometry
             .as_ref()
-            .and_then(|g| g.polygon_rings_lon_lat(36).into_iter().next())
+            .map(|g| g.polygon_rings_lon_lat(36))
+            .filter(|r| !r.is_empty())
         else {
             continue;
         };
         let status = if nms_stale { "STALE" } else { "ACTIVE" };
-        features.push(non_graphic_tfr_feature(entry, ring, status));
+        for ring in rings {
+            features.push(non_graphic_tfr_feature(entry, ring, status));
+        }
         if let Some(short_fdc) = entry.canonical_key.fdc_short_id() {
             overlay.mapped_ids.push(short_fdc.to_owned());
         } else {

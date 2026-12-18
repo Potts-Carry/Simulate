@@ -5,7 +5,10 @@ use crate::error::NotamError;
 use crate::key::{CanonicalKey, parse_canonical_key};
 use crate::model::{ClientTombstone, FusedNotam, NoticeDeltaSummary, merge_briefing_severity};
 use crate::source::{FAA_GRAPHIC_TFR, LEIDOS_NGB, SourceHealth, SourcePriority};
-use crate::wire::{NmsEnvelope, NmsNotamItem, NmsTombstone, parse_rfc3339_unix_s};
+use crate::textgeo;
+use crate::wire::{
+    NmsClassification, NmsEnvelope, NmsGeometry, NmsNotamItem, NmsTombstone, parse_rfc3339_unix_s,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl NotamCoordinator {
@@ -318,6 +321,7 @@ impl NotamCoordinator {
         }
         let mut normalized_item = item.clone();
         normalized_item.canonical_key = wire_key.clone();
+        Self::refine_item_geometry(&mut normalized_item);
         self.contributions.insert(
             (source_id.to_owned(), wire_key.clone()),
             StoredContribution {
@@ -327,6 +331,39 @@ impl NotamCoordinator {
         );
         self.stage_contribution_upsert(source_id, &wire_key);
         summary.ingested = summary.ingested.wrapping_add(1);
+    }
+
+    pub(super) fn refine_item_geometry(item: &mut NmsNotamItem) {
+        let is_intl_or_mil = matches!(
+            item.classification,
+            NmsClassification::International
+                | NmsClassification::Military
+                | NmsClassification::LocalMilitary
+        );
+        let synthetic_centroid = match &item.geometry {
+            Some(NmsGeometry::Polygon { coordinates }) if coordinates.len() == 1 => coordinates
+                .first()
+                .filter(|ring| textgeo::is_synthetic_q_circle(ring, &item.raw_text, is_intl_or_mil))
+                .and_then(|ring| textgeo::ring_centroid_lon_lat(ring)),
+            _ => None,
+        };
+        let is_corridor_text = item.text.to_ascii_uppercase().contains("EITHER SIDE")
+            || item.raw_text.to_ascii_uppercase().contains("EITHER SIDE");
+        let needs_refinement = synthetic_centroid.is_some()
+            || is_corridor_text
+            || matches!(item.geometry, None | Some(NmsGeometry::Point { .. }));
+        if !needs_refinement {
+            return;
+        }
+        if let Some(extracted) = textgeo::extract_text_geometry(&item.text)
+            .or_else(|| textgeo::extract_text_geometry(&item.raw_text))
+        {
+            item.geometry = Some(extracted);
+        } else if let Some(centroid) = synthetic_centroid {
+            item.geometry = Some(NmsGeometry::Point {
+                coordinates: centroid,
+            });
+        }
     }
 
     fn retire_key(&mut self, tomb: &ClientTombstone, summary: &mut NoticeDeltaSummary) {
