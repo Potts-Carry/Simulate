@@ -134,12 +134,15 @@ pub fn render_airspace_pattern_image(name: &str) -> Option<AirspacePatternImage>
                 [sdf_u8(dist_h.min(dist_v)), 0, 0, 255]
             },
         )),
-        "airspace-pattern:square-grid" => {
-            Some(bake_tile("airspace-pattern:square-grid", 128, 128, |u, v| {
+        "airspace-pattern:square-grid" => Some(bake_tile(
+            "airspace-pattern:square-grid",
+            128,
+            128,
+            |u, v| {
                 let dist = u.min(1.0 - u).min(v.min(1.0 - v));
                 [sdf_u8(dist), 0, 0, 255]
-            }))
-        }
+            },
+        )),
         "airspace-pattern:vertical-ribs" => Some(bake_tile(
             "airspace-pattern:vertical-ribs",
             128,

@@ -236,7 +236,11 @@ impl Shell<'_> {
         ]);
         let wall_pattern = self.wall_profile.pattern_spec();
         let primary_predicate = if include_shelves {
-            json!(["all", ["any", finite.clone(), floor], ["!", shelves.clone()]])
+            json!([
+                "all",
+                ["any", finite.clone(), floor],
+                ["!", shelves.clone()]
+            ])
         } else {
             json!(["any", finite.clone(), floor])
         };
