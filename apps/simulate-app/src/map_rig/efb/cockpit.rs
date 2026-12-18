@@ -346,6 +346,7 @@ pub(in crate::map_rig) fn synthetic_collapsed_status(airport: Option<&EfbAirport
         plate_shown: false,
         plate_opacity_pct: 75,
         diagram_shown: true,
+        graphic_tfr: None,
         airport: airport.map_or_else(String::new, |a| a.0.clone()),
         plate_title: None,
         satellite: false,

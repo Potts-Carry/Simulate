@@ -6327,6 +6327,7 @@ dependencies = [
  "flightbag",
  "flightdeck-link",
  "flightdeck-map",
+ "futures-util",
  "gilrs",
  "glam 0.33.12",
  "image",

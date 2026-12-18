@@ -3,18 +3,17 @@ use serde_json::json;
 
 #[test]
 fn repeated_taps_advance_through_disjoint_shelves_and_clear() {
-    let shelves = || vec!["lower".to_owned(), "upper".to_owned()];
-    assert_eq!(next_outline(None, shelves()).as_deref(), Some("lower"));
-    assert_eq!(
-        next_outline(Some("lower"), shelves()).as_deref(),
-        Some("upper")
-    );
-    assert!(next_outline(Some("upper"), shelves()).is_none());
-    assert_eq!(
-        next_outline(Some("other"), shelves()).as_deref(),
-        Some("lower")
-    );
-    assert!(next_outline(Some("lower"), Vec::new()).is_none());
+    let shelves = ["lower".to_owned(), "upper".to_owned()];
+    let next = |current| {
+        next_outline(current, &shelves)
+            .and_then(|i| shelves.get(i))
+            .map(String::as_str)
+    };
+    assert_eq!(next(None), Some("lower"));
+    assert_eq!(next(Some("lower")), Some("upper"));
+    assert_eq!(next(Some("upper")), None);
+    assert_eq!(next(Some("other")), Some("lower"));
+    assert!(next_outline(Some("lower"), &[]).is_none());
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -33,7 +32,7 @@ fn range_loader_matches_ipad_inspection_on_the_staged_nasr_archive() {
     let mut endpoints = SceneryEndpoints::catalog(0, 0);
     let url = format!("pmtiles://file://{}/{{z}}/{{x}}/{{y}}", path.display());
     endpoints.nasr_airspace = Some(json!({"type":"vector","tiles":[url],"minzoom":2,"maxzoom":10}));
-    let state = Inspection::new(&endpoints).unwrap();
+    let archive = Archive::new(&endpoints).unwrap();
     let loader = crate::HybridTileLoader::new(None, None).into_shared_loader();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -53,7 +52,7 @@ fn range_loader_matches_ipad_inspection_on_the_staged_nasr_archive() {
         (32.83313, -110.00849),
     ] {
         let point = AirspacePoint::new(lat, lon).unwrap();
-        let outlines = runtime.block_on(state.archive.outlines(&loader, point));
+        let outlines = runtime.block_on(archive.outlines(&loader, point));
         let expected: Vec<_> = ipad
             .airspaces_at_point(lat, lon, None)
             .into_iter()

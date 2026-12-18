@@ -379,6 +379,9 @@ fn tablet_chips(status: &EfbStatus) -> Vec<(EfbCommand, String, bool)> {
             status.north_up || status.custom_bearing,
         ),
     ];
+    if let Some((label, enabled)) = &status.graphic_tfr {
+        chips.push((EfbCommand::ToggleGraphicTfr, label.clone(), *enabled));
+    }
     if status.plate_title.is_some() {
         chips.push((
             EfbCommand::TogglePlate,
@@ -425,22 +428,33 @@ fn expanded(design: [f32; 2], map: [f32; 4], status: &EfbStatus) -> EfbChrome {
         chip_count.div_ceil(2)
     };
     let chip_w = width_of(per_row);
+    // On a portrait display the two single-glyph zoom buttons can spare enough
+    // room for both the plotted count and the size of the FAA index.
+    let extra = status.graphic_tfr.as_ref().map_or(0.0, |(label, _)| {
+        let text = label.chars().count() as f32 * 9.5 * 6.0 / 7.0;
+        (text + 6.0 - chip_w).max(0.0).min(chip_w)
+    });
+    let mut left = mx;
     let buttons = chips
         .into_iter()
         .enumerate()
         .map(|(i, (command, label, active))| {
-            let column = (i % per_row) as f32;
+            if i == per_row {
+                left = mx;
+            }
+            let width = match command {
+                EfbCommand::ZoomBy(_) => chip_w - extra * 0.5,
+                EfbCommand::ToggleGraphicTfr => chip_w + extra,
+                _ => chip_w,
+            };
+            let x = left;
+            left += width + gap;
             let y = if i < per_row {
                 toolbar_y
             } else {
                 my + mh + 5.0
             };
-            EfbButton::std_btn(
-                command,
-                [mx + column * (chip_w + gap), y, chip_w, 21.0],
-                label,
-                active,
-            )
+            EfbButton::std_btn(command, [x, y, width, 21.0], label, active)
         })
         .collect();
     let below = if per_row < chip_count { 26.0 } else { 0.0 };

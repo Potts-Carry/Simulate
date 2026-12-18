@@ -167,7 +167,11 @@ fn cap_compares_only_msl_floors_and_leaves_open_areas_uncapped() {
 
 #[test]
 fn staged_efb_uses_ipad_layers_and_keeps_inspection_on_its_own_source() {
-    use super::super::style::{AIRSPACE_SOURCE, airspace_layers, efb_style, source_layers};
+    use super::super::style::{
+        AIRSPACE_SOURCE, GRAPHIC_TFR_SOURCE, INSPECTED_SOURCE, airspace_layers, efb_style,
+        source_layers,
+    };
+    use flightdeck_map::airspace::style::graphic_tfr_layers;
 
     let mut endpoints = crate::SceneryEndpoints::catalog(10, 10);
     let empty = json!({"type":"FeatureCollection","features":[]});
@@ -186,11 +190,15 @@ fn staged_efb_uses_ipad_layers_and_keeps_inspection_on_its_own_source() {
             .collect::<Vec<_>>()
     };
     let tiled = expected(AirspaceStyle::default().layers("airspace"));
-    let overlay = expected(inspected_airspace_layers(AIRSPACE_SOURCE));
+    let overlay = expected(inspected_airspace_layers(INSPECTED_SOURCE));
+    let notices = expected(graphic_tfr_layers(GRAPHIC_TFR_SOURCE));
     assert!(tiled.iter().any(|id| id == "airspace-label-class-b"));
     assert_eq!(source_layers(&style, "airspace"), tiled);
-    assert_eq!(source_layers(&style, AIRSPACE_SOURCE), overlay);
-    assert_eq!(airspace_layers(&style), [tiled, overlay].concat());
+    assert_eq!(airspace_layers(&style), tiled);
+    for map in [&bare, &style] {
+        assert_eq!(source_layers(map, INSPECTED_SOURCE), overlay);
+        assert_eq!(source_layers(map, GRAPHIC_TFR_SOURCE), notices);
+    }
 }
 
 #[test]

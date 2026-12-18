@@ -106,9 +106,8 @@ def stage(directory, source=None):
         print(f"built  {airspace.name} from verified NASR {updated['effective_date']}")
 
 
-def stage_web():
+def stage_web_archive(source):
     # The URL is content-addressed to prevent browser range caches mixing editions.
-    source = Path(__file__).resolve().parents[2] / "target/ipad-bundle-resources"
     airspace = source / "airspace.pmtiles"
     metadata = source / "flightbag_nasr_manifest.json"
     if not airspace.is_file() or not metadata.is_file():
@@ -123,6 +122,8 @@ def stage_web():
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--web"]:
-        stage_web()
+        bundle = Path(__file__).resolve().parents[2] / "target/ipad-bundle-resources"
+        stage_web_archive(bundle)
+        stage_web_archive(bundle / "nasr-next")
     else:
         stage(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None)
