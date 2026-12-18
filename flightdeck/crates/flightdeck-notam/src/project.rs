@@ -61,7 +61,7 @@ pub(crate) fn project_tfr_overlay(
         let Some(rings) = entry
             .geometry
             .as_ref()
-            .map(|g| g.polygon_rings_lon_lat(36))
+            .map(|g| g.polygon_rings_lon_lat(72))
             .filter(|r| !r.is_empty())
         else {
             continue;
@@ -278,7 +278,7 @@ fn briefing_fallback_feature(
 ) -> Option<Value> {
     let geom_val = match (&item.geometry, item.latitude_deg, item.longitude_deg) {
         (Some(g), _, _) => {
-            if let Some(ring) = g.closed_polygon_ring_lon_lat(36) {
+            if let Some(ring) = g.closed_polygon_ring_lon_lat(72) {
                 json!({ "type": "Polygon", "coordinates": [ring] })
             } else {
                 let lat = item.latitude_deg?;

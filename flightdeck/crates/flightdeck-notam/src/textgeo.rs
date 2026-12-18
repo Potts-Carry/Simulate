@@ -334,7 +334,7 @@ pub(crate) fn extract_text_geometry(text: &str) -> Option<NmsGeometry> {
             coordinates: [center.lon, center.lat],
             circle_m,
         };
-        rings.extend(circle_geom.polygon_rings_lon_lat(36));
+        rings.extend(circle_geom.polygon_rings_lon_lat(72));
     }
     if rings.len() > 1 {
         let polys = rings.into_iter().map(|r| vec![r]).collect();

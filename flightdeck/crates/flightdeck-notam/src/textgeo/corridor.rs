@@ -10,7 +10,7 @@ const METERS_PER_DEG_LAT: f64 = 111_132.954;
 const METERS_PER_DEG_LON_EQ: f64 = 111_319.491;
 const MIN_CORRIDOR_HALF_WIDTH_M: f64 = 50.0;
 const MAX_CORRIDOR_HALF_WIDTH_M: f64 = 50.0 * METERS_PER_NM;
-const ENDCAP_SEGMENTS: usize = 6;
+const ENDCAP_SEGMENTS: usize = 36;
 
 fn is_corridor_intro_word(tok: &str) -> bool {
     matches!(

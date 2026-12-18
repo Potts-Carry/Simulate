@@ -241,7 +241,7 @@ fn fused_tfr_hit_at(
     lon: f64,
 ) -> Option<InspectedAirspaceHit> {
     let geom = entry.geometry.as_ref()?;
-    let rings = geom.polygon_rings_lon_lat(36);
+    let rings = geom.polygon_rings_lon_lat(72);
     if !rings.iter().any(|r| point_in_ring(r, lat, lon)) {
         return None;
     }
@@ -333,7 +333,7 @@ fn synthesize_tfr_world_notices(entry: &FusedNotam) -> Vec<TfrNotice> {
             radius_m: *circle_m,
         }],
         NmsGeometry::Polygon { .. } | NmsGeometry::MultiPolygon { .. } => geom
-            .polygon_rings_lon_lat(36)
+            .polygon_rings_lon_lat(72)
             .into_iter()
             .filter_map(|ring| {
                 let mut vertices: Vec<GeodeticPosition> = ring
