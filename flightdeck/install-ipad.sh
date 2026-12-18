@@ -11,6 +11,8 @@
 #   BUNDLE_ID          bundle identifier (default: systems.sokoly.efb.staging for staging,
 #                      systems.sokoly.efb for production). With a free Apple ID use your own.
 #   CONFIGURATION      Debug | Staging | Release (default: Staging for staging, Release for production)
+#   CLEAN_INSTALL      Set to 1 to uninstall the existing app first (clears iOS swcd AASA cache)
+#   LAUNCH_DELAY_SECS  Seconds to wait after install before launching (default: 3)
 #   FLIGHTBAG_DIST     a local Flightbag dist/cycles/<date> directory; newer packs and
 #                      chart packs there are staged over the release downloads
 #   LINKPROBE_LOCAL_XCCONFIG  avionics-link LinkProbe Local.xcconfig holding the Garmin
@@ -134,9 +136,19 @@ if [[ "${ENVIRONMENT}" == "production" ]]; then
 fi
 
 EXIT_STATUS=0
+CLEAN_INSTALL="${CLEAN_INSTALL:-0}"
+LAUNCH_DELAY_SECS="${LAUNCH_DELAY_SECS:-3}"
 for UDID in "${DEVICE_UDIDS[@]}"; do
+  if [[ "${CLEAN_INSTALL}" == "1" ]]; then
+    echo "==> Uninstalling existing ${BUNDLE_ID} on device ${UDID} (CLEAN_INSTALL=1)..."
+    xcrun devicectl --timeout 60 device uninstall app --device "${UDID}" "${BUNDLE_ID}" || true
+  fi
   echo "==> Installing FlightDeckPad.app (${BUNDLE_ID}) onto device ${UDID}..."
   if xcrun devicectl --timeout 180 device install app --device "${UDID}" "${APP_BUNDLE}"; then
+    # Give iOS `swcd` a moment to complete its initial async AASA check before cold-start passkey assertion.
+    if [[ "${LAUNCH_DELAY_SECS}" -gt 0 ]]; then
+      sleep "${LAUNCH_DELAY_SECS}"
+    fi
     echo "==> Installed on ${UDID}. Launching ${BUNDLE_ID}..."
     xcrun devicectl --timeout 8 device process launch --terminate-existing --device "${UDID}" "${BUNDLE_ID}" \
       || echo "App installed on ${UDID}; unlock the iPad (and trust the developer once) to launch it."
