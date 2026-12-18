@@ -7,12 +7,51 @@ use crate::model::{AircraftRegistryRecord, RecordStatus, RegistryAuthority, Regi
 use crate::nnumber_hex::{format_mode_s_hex, nnumber_to_icao24, octal_mode_s_to_hex};
 
 fn decode_html_entities(raw: &str) -> String {
-    raw.replace("&amp;", "&")
+    let named = raw
+        .replace("&amp;", "&")
         .replace("&#39;", "'")
         .replace("&quot;", "\"")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
-        .replace("&nbsp;", " ")
+        .replace("&nbsp;", " ");
+    decode_numeric_entities(&named)
+}
+
+fn decode_numeric_entities(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut rest = raw;
+    while let Some(pos) = rest.find("&#") {
+        let Some((head, tail)) = rest.split_at_checked(pos) else {
+            break;
+        };
+        out.push_str(head);
+        let Some(after_prefix) = tail.get(2..) else {
+            out.push_str(tail);
+            return out;
+        };
+        if let Some(semi) = after_prefix.find(';')
+            && semi <= 6
+            && let Some(code) = after_prefix.get(..semi)
+            && let Some(ch) = parse_ascii_html_code(code)
+        {
+            out.push(ch);
+            rest = after_prefix.get(semi.saturating_add(1)..).unwrap_or("");
+            continue;
+        }
+        out.push_str("&#");
+        rest = after_prefix;
+    }
+    out.push_str(rest);
+    out
+}
+
+fn parse_ascii_html_code(code: &str) -> Option<char> {
+    let val = if let Some(hex) = code.strip_prefix('x').or_else(|| code.strip_prefix('X')) {
+        u32::from_str_radix(hex, 16).ok()?
+    } else {
+        code.parse::<u32>().ok()?
+    };
+    (0x20..=0x7E).contains(&val).then(|| char::from(val as u8))
 }
 
 fn strip_html_tags(raw: &str) -> String {
@@ -178,8 +217,13 @@ pub fn parse_faa_html(
 
     let fields = extract_data_labels(html);
     if fields.is_empty() {
-        if html.to_ascii_lowercase().contains("no record found")
-            || html.to_ascii_lowercase().contains("not found")
+        let lower = html.to_ascii_lowercase();
+        if lower.contains("is deregistered") {
+            return Ok(deregistered_record(clean_tail));
+        }
+        if lower.contains("not assigned")
+            || lower.contains("no record found")
+            || lower.contains("not found")
         {
             return Err(RegistryError::NotFound(clean_tail));
         }
@@ -226,6 +270,30 @@ pub fn parse_faa_html(
     })
 }
 
+fn deregistered_record(clean_tail: String) -> AircraftRegistryRecord {
+    let mode_s_hex = nnumber_to_icao24(&clean_tail).map(format_mode_s_hex);
+    AircraftRegistryRecord {
+        registration: clean_tail,
+        authority: RegistryAuthority::UsFaa,
+        status: RecordStatus::Deregistered,
+        suggested_display_name: None,
+        manufacturer: None,
+        model: None,
+        mfr_year: None,
+        aircraft_type_desc: None,
+        engine_type_desc: None,
+        engine_manufacturer: None,
+        engine_model: None,
+        classification: None,
+        serial_number: None,
+        mode_s_hex,
+        expiration_date: None,
+        suggested_icao_type: None,
+        suggested_wake: None,
+        suggested_typ_description: None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -270,6 +338,60 @@ mod tests {
             assert_eq!(rec.status, RecordStatus::Reserved);
             assert_eq!(rec.mode_s_hex.as_deref(), Some("A18953"));
             assert_eq!(rec.suggested_icao_type, None);
+        }
+    }
+
+    #[test]
+    fn parses_deregistered_and_unassigned_faa_pages() {
+        let dereg_html = "<div>N73700 is Deregistered</div>";
+        let rec = parse_faa_html("N73700", dereg_html).expect("deregistered status");
+        assert_eq!(rec.status, RecordStatus::Deregistered);
+        assert_eq!(rec.mode_s_hex.as_deref(), Some("A9E77D"));
+        assert_eq!(rec.suggested_icao_type, None);
+
+        let unassigned_html = "<div>N9998Q is Not Assigned/Reserved</div>";
+        let err = parse_faa_html("N9998Q", unassigned_html).expect_err("not found expected");
+        assert!(matches!(err, RegistryError::NotFound(tail) if tail == "N9998Q"));
+    }
+
+    #[test]
+    fn decodes_hex_entities_and_resolves_heavy_medium_dual_wake_airframes() {
+        let cases = [
+            ("N777UA", "BOEING", "777-222", "777-222", "B772", "H"),
+            ("N501DN", "AIRBUS SAS", "A350-941", "A350-941", "A359", "H"),
+            ("N350DN", "AIRBUS SAS", "A321-213", "A321-213", "A321", "M"),
+            (
+                "N628TS",
+                "GULFSTREAM AEROSPACE CORP",
+                "GVI (G650ER)",
+                "GVI (G650ER)",
+                "GLF6",
+                "M",
+            ),
+            ("N350KA", "BEECH", "B300", "B300", "B350", "L/M"),
+            (
+                "N135EC",
+                "EUROCOPTER DEUTSCHLAND GMBH",
+                "EC 135 T2&#x2B;",
+                "EC 135 T2+",
+                "EC35",
+                "L",
+            ),
+        ];
+        for (tail, mfr, raw_mdl, expected_mdl, expected_type, expected_wake) in cases {
+            let html = format!(
+                r#"<tr><td data-label="Status">Valid</td></tr>
+                   <tr><td data-label="Manufacturer Name">{mfr}</td><td data-label="Model">{raw_mdl}</td></tr>
+                   <tr><td data-label="Classification">Standard</td></tr>"#
+            );
+            let rec = parse_faa_html(tail, &html).expect(tail);
+            assert_eq!(rec.model.as_deref(), Some(expected_mdl), "{tail}");
+            assert_eq!(
+                rec.suggested_icao_type.as_deref(),
+                Some(expected_type),
+                "{tail}"
+            );
+            assert_eq!(rec.suggested_wake.as_deref(), Some(expected_wake), "{tail}");
         }
     }
 }

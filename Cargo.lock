@@ -1229,7 +1229,7 @@ dependencies = [
 [[package]]
 name = "flightbag"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Flightbag?rev=e18554bc30d9dc001e51789236714cdcbecf2ddd#e18554bc30d9dc001e51789236714cdcbecf2ddd"
+source = "git+https://github.com/SokolySystems/Flightbag?rev=d9b437c099a6efa747bb49ab52b145a4c646f23c#d9b437c099a6efa747bb49ab52b145a4c646f23c"
 dependencies = [
  "flightbag-core",
 ]
@@ -1237,12 +1237,12 @@ dependencies = [
 [[package]]
 name = "flightbag-aircraft"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Flightbag?rev=e18554bc30d9dc001e51789236714cdcbecf2ddd#e18554bc30d9dc001e51789236714cdcbecf2ddd"
+source = "git+https://github.com/SokolySystems/Flightbag?rev=d9b437c099a6efa747bb49ab52b145a4c646f23c#d9b437c099a6efa747bb49ab52b145a4c646f23c"
 
 [[package]]
 name = "flightbag-airports"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Flightbag?rev=e18554bc30d9dc001e51789236714cdcbecf2ddd#e18554bc30d9dc001e51789236714cdcbecf2ddd"
+source = "git+https://github.com/SokolySystems/Flightbag?rev=d9b437c099a6efa747bb49ab52b145a4c646f23c#d9b437c099a6efa747bb49ab52b145a4c646f23c"
 dependencies = [
  "flightbag-core",
 ]
@@ -1250,7 +1250,7 @@ dependencies = [
 [[package]]
 name = "flightbag-core"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Flightbag?rev=e18554bc30d9dc001e51789236714cdcbecf2ddd#e18554bc30d9dc001e51789236714cdcbecf2ddd"
+source = "git+https://github.com/SokolySystems/Flightbag?rev=d9b437c099a6efa747bb49ab52b145a4c646f23c#d9b437c099a6efa747bb49ab52b145a4c646f23c"
 dependencies = [
  "libm",
  "world-core",

@@ -478,10 +478,16 @@ struct PadVehicleEditorSheet: View {
     @ViewBuilder
     private func registryConfirmationCard(_ rec: AircraftRegistryRecord) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if rec.status == .reserved {
-                Label("Reserved N-Number (no active airframe on file)", systemImage: "bookmark")
-                    .font(.caption.bold())
-                    .foregroundStyle(.orange)
+            if rec.status == .reserved || (rec.status == .deregistered && rec.suggestedIcaoType == nil) {
+                let isDeregistered = (rec.status == .deregistered)
+                Label(
+                    isDeregistered
+                        ? "Deregistered N-Number (no active airframe on file)"
+                        : "Reserved N-Number (no active airframe on file)",
+                    systemImage: isDeregistered ? "exclamationmark.triangle" : "bookmark"
+                )
+                .font(.caption.bold())
+                .foregroundStyle(.orange)
                 HStack {
                     if let hex = rec.modeSHex {
                         Button("Apply Mode S Hex (\(hex))") {
