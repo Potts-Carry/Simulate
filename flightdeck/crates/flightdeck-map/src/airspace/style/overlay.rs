@@ -19,7 +19,9 @@ pub fn inspected_airspace_layers(source: &str) -> Vec<Value> {
         "#0ea5e9",
         "E",
         "#22c55e",
-        ["P", "R", "TFR"],
+        "TFR",
+        super::tfr::color(),
+        ["P", "R"],
         "#ef4444",
         "ADIZ",
         "#d946ef",
@@ -120,6 +122,16 @@ fn overlay_shell(source: &str, prefix: &str, color: &Value, selected: bool) -> V
     let filter = json!([
         "all",
         ["any", open_top(), [">", top(), 0]],
+        [
+            "!",
+            [
+                "match",
+                ["get", "tfr_status"],
+                ["STALE", "CHECK NOTAM"],
+                true,
+                false
+            ]
+        ],
         [
             "!",
             [

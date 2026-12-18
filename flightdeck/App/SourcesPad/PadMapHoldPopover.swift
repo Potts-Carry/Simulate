@@ -522,7 +522,7 @@ struct PadMapHoldOverlay: View {
 
     private func airspaceRow(_ air: InspectedAirspace) -> some View {
         let isSelected = (selectedAirspaceId == air.id)
-        let tint = airspaceClassTint(for: air.classCode)
+        let tint = air.graphicTfrTint ?? airspaceClassTint(for: air.classCode)
         return HStack(spacing: 8) {
             Button {
                 onSelectAirspace(isSelected ? nil : air)

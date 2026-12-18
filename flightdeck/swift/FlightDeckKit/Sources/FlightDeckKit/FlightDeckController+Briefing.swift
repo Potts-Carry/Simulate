@@ -693,7 +693,7 @@ extension FlightDeckController {
             }
         }
         return BriefingGeoJsonBuilder.buildGeoJson(
-            items: bundle.attentionItems,
+            items: briefingMapItems(bundle.attentionItems, selected: selectedIds),
             visibleGroups: effectiveGroups,
             itemFilters: briefingItemFilters,
             selectedItemIds: selectedIds,

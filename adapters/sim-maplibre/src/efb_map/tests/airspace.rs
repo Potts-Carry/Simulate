@@ -359,3 +359,46 @@ fn only_wall_slabs_contribute_density_and_preserve_bravo_transparency() {
         }
     }
 }
+
+#[test]
+fn cape_restriction_is_elevated_only_when_its_vertical_limits_and_timing_are_known() {
+    let layers = flightdeck_map::airspace::style::graphic_tfr_layers("faa");
+    let pick = inspected_airspace_layers("pick");
+    for status in ["SCHEDULED", "ACTIVE", "STALE", "CHECK NOTAM"] {
+        let p = json!({"class":"TFR","lower_ft":0,"lower_datum":"sfc",
+            "upper_ft":18000,"upper_datum":"fl","tfr_status":status});
+        let timed = matches!(status, "SCHEDULED" | "ACTIVE");
+        for stack in [&layers, &pick] {
+            let volumes = selected(stack, &p, "fill-extrusion");
+            if !timed {
+                assert!(volumes.is_empty());
+                continue;
+            }
+            assert_eq!(volumes.len(), 2);
+            for face in volumes {
+                let paint = &face["paint"];
+                let height = property(&paint["fill-extrusion-height"], &p)
+                    .as_f64()
+                    .unwrap();
+                assert!((height - 5486.4).abs() < 0.01);
+                assert_eq!(property(&paint["fill-extrusion-base-datum"], &p), "agl");
+                assert_eq!(
+                    property(&paint["fill-extrusion-color"], &p),
+                    if status == "ACTIVE" {
+                        "#ff453a"
+                    } else {
+                        "#ffb020"
+                    }
+                );
+            }
+        }
+        assert!(selected(&layers, &p, "symbol").is_empty());
+        let lines = selected(&layers, &p, "line");
+        assert_eq!(lines.len(), if timed { 2 } else { 1 });
+        assert!(
+            lines
+                .iter()
+                .all(|l| l["paint"].get("line-dasharray").is_some() == (status != "ACTIVE"))
+        );
+    }
+}

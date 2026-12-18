@@ -65,6 +65,17 @@ struct FlightDeckPadApp: App {
                 guard !args.contains("--offline") && !args.contains("--skip-background-sync") else { return }
                 await controller.dataPackStore.syncIfNeededInBackground()
             }
+            .task(id: phase == .active && layers.noticesTfrVisible && controller.primaryBody == .earth) {
+                guard phase == .active, layers.noticesTfrVisible, controller.primaryBody == .earth else { return }
+                let args = ProcessInfo.processInfo.arguments
+                let online = !args.contains("--offline") && !args.contains("--skip-background-sync")
+                await controller.monitorGraphicTfrs(online: online)
+            }
+            .task(id: controller.nextGraphicTfrChangeUtc) {
+                if let boundary = controller.nextGraphicTfrChangeUtc {
+                    await controller.advanceGraphicTfrs(at: boundary)
+                }
+            }
             .task(id: svsLookOffset.releasedAt) {
                 guard let start = svsLookOffset.releasedAt else { return }
                 do {

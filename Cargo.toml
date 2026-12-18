@@ -192,6 +192,7 @@ openusd-schemas = { version = "0.8.0", default-features = false, features = ["ge
 pollster = "0.4"
 rand_chacha = { version = "0.10", default-features = false }
 reqwest = { version = "0.12.28", default-features = false }
+roxmltree = "0.21.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sgp4 = { version = "2.4", default-features = false, features = ["alloc", "serde", "libm"] }

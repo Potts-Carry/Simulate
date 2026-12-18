@@ -25,6 +25,7 @@ pub mod planet;
 pub mod registry;
 /// Host device IMU & internal GPS/baro fusion C-ABI entry points.
 pub mod sensors;
+pub mod tfr;
 
 use core::mem::ManuallyDrop;
 use core::ptr;

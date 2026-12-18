@@ -1,7 +1,18 @@
 import SwiftUI
 import FlightDeckKit
 
-/// Modal inspector for a tapped or searched FAA NASR airspace volume, displaying
+extension InspectedAirspace {
+    var graphicTfrTint: Color? {
+        guard classCode == "TFR" else { return nil }
+        switch localType {
+        case "SCHEDULED": return .orange
+        case "ACTIVE": return .red
+        default: return .secondary
+        }
+    }
+}
+
+/// Modal inspector for a tapped or searched FAA airspace volume, displaying
 /// altitude bounds, controlling agency, hours of operation, and full VHF/UHF frequencies.
 struct PadAirspaceDetailSheet: View {
     let airspace: InspectedAirspace
@@ -10,7 +21,8 @@ struct PadAirspaceDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private var classTint: Color {
-        switch airspace.classCode.uppercased() {
+        if let tint = airspace.graphicTfrTint { return tint }
+        return switch airspace.classCode.uppercased() {
         case "B": Color.blue
         case "C": Color.purple
         case "D": Color.cyan
@@ -30,7 +42,9 @@ struct PadAirspaceDetailSheet: View {
                     if let cruiseTable = airspace.cruiseTable, !cruiseTable.bands.isEmpty {
                         cruiseTableSection(cruiseTable)
                     }
-                    frequenciesSection
+                    if airspace.classCode != "TFR" {
+                        frequenciesSection
+                    }
                 }
                 .padding(16)
             }
@@ -108,7 +122,7 @@ struct PadAirspaceDetailSheet: View {
 
             if !airspace.agency.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("CONTROLLING AGENCY")
+                    Text(airspace.classCode == "TFR" ? "ISSUING FACILITIES" : "CONTROLLING AGENCY")
                         .font(.system(size: 9, weight: .heavy, design: .monospaced))
                         .foregroundStyle(.secondary)
                     Text(airspace.agency)
@@ -131,11 +145,18 @@ struct PadAirspaceDetailSheet: View {
                             Text("•")
                                 .font(.system(size: 11, weight: .bold))
                                 .foregroundStyle(classTint)
-                            Text(line)
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                            if airspace.classCode == "TFR", line.hasPrefix("FDC "),
+                               let number = line.split(separator: " ").dropFirst().first,
+                               let url = URL(string: "https://tfr.faa.gov/tfr3/?page=detail_\(number.replacingOccurrences(of: "/", with: "_"))") {
+                                Link(line, destination: url)
+                                    .font(.system(size: 12, weight: .medium))
+                            } else {
+                                Text(line)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                            }
                         }
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -251,7 +272,12 @@ struct PadAirspaceRowLabel: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     Spacer(minLength: 0)
-                    if let frequency = airspace.primaryFrequencyLabel {
+                    if airspace.classCode == "TFR" {
+                        Text(airspace.localType)
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(tint)
+                            .fixedSize()
+                    } else if let frequency = airspace.primaryFrequencyLabel {
                         Text(frequency)
                             .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
                             .padding(.horizontal, 6)

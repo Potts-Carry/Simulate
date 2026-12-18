@@ -690,6 +690,7 @@ struct MaplibreMetalView: UIViewRepresentable {
 
         private struct SvsPresentationKey: Equatable {
             let svsActive: Bool
+            let showElevatedRims: Bool
             let svsTerrainActive: Bool
             let svsBuildingsActive: Bool
             let svsTerrainMode: SvsTerrainColorMode
@@ -3508,6 +3509,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             let plateVisible = (pinnedPlate != nil && parent.controller.pinnedPlateVisible)
             let key = SvsPresentationKey(
                 svsActive: parent.primaryMode == .svs,
+                showElevatedRims: parent.primaryMode == .svs || activeOrbit.pitchDeg >= 8,
                 svsTerrainActive: svsTerrainActive,
                 svsBuildingsActive: svsBuildingsActive,
                 svsTerrainMode: layers.svsTerrainMode,
@@ -3526,6 +3528,11 @@ struct MaplibreMetalView: UIViewRepresentable {
             if force || appliedSvsPresentationKey?.svsActive != key.svsActive {
                 for id in EarthStyleBuilder.airspaceMapOnlyLayerIds {
                     setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: !key.svsActive)
+                }
+            }
+            if force || appliedSvsPresentationKey?.showElevatedRims != key.showElevatedRims {
+                for id in EarthStyleBuilder.elevatedRimLayerIds {
+                    setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: key.showElevatedRims)
                 }
             }
             let activeChanged = force
@@ -4544,6 +4551,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 viewport: view.bounds.size
             )
 
+            let graphicTfrGeoJson = parent.controller.graphicTfrGeoJson
             let briefingRev = parent.controller.briefingOverlayRevision
             let briefingGeoJson = desiredBody.isEarthWgs84
                 ? parent.controller.briefingHazardsGeoJson()
@@ -4573,6 +4581,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     airportBeaconsGeoJson: airportBeaconsGeoJson,
                     enrouteAirwaysGeoJson: airwaysGeoJson,
                     briefingHazardsGeoJson: briefingGeoJson,
+                    graphicTfrGeoJson: graphicTfrGeoJson,
                     weatherStationsGeoJson: weatherStationsGeoJson,
                     weatherAdvisoriesGeoJson: weatherAdvisoriesGeoJson,
                     drapedSectionalManifestUrl: desiredDrapeSectionalManifestUrl,
@@ -4676,6 +4685,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             self.lastAppliedLayerVisibility.removeAll()
             if desiredBody.isEarthWgs84 {
                 self.lastUploadedGeoJsonBySource[EarthStyleBuilder.briefingHazardsSourceId] = briefingGeoJson
+                self.lastUploadedGeoJsonBySource[EarthStyleBuilder.graphicTfrSourceId] = graphicTfrGeoJson
                 self.lastUploadedGeoJsonBySource[EarthStyleBuilder.weatherStationsSourceId] = weatherStationsGeoJson
                 self.lastUploadedGeoJsonBySource[EarthStyleBuilder.weatherAdvisoriesSourceId] = weatherAdvisoriesGeoJson
             }
@@ -5329,6 +5339,11 @@ struct MaplibreMetalView: UIViewRepresentable {
             let rev = parent.controller.briefingOverlayRevision
             guard rev != configuredBriefingRevision else { return }
             configuredBriefingRevision = rev
+            updateGeoJsonSourceInPlace(
+                mapPtr: mapPtr,
+                sourceName: EarthStyleBuilder.graphicTfrSourceId,
+                geoJson: parent.controller.graphicTfrGeoJson
+            )
             updateGeoJsonSourceInPlace(
                 mapPtr: mapPtr,
                 sourceName: EarthStyleBuilder.briefingHazardsSourceId,

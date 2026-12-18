@@ -424,6 +424,11 @@ public enum FlightDeckAeroStyleLayers {
         decodeLayers(flightdeck_inspected_airspace_layers_json())
     }
 
+    /// National FAA graphic TFRs, including scheduled areas without a route briefing.
+    public static func graphicTfrs() -> [[String: Any]] {
+        decodeLayers(flightdeck_graphic_tfr_layers_json())
+    }
+
     /// Synthetic-vision volumes for structured TFR and UAS briefing limits.
     public static func briefingVolumes() -> [[String: Any]] {
         decodeLayers(flightdeck_briefing_volume_layers_json())
@@ -884,9 +889,14 @@ extension FlightDeckController {
         syncedAirspacePmTilesPath = ok ? resolvedPath : nil
     }
 
-    /// Returns all offline FAA NASR airspaces enclosing `(latitudeDeg, longitudeDeg)` sorted low-to-high.
+    /// Inspect FAA graphic notices first, then all enclosing offline NASR sectors.
     public func airspacesAtPoint(latitudeDeg: Double, longitudeDeg: Double) -> [InspectedAirspace] {
         guard primaryBody == .earth else { return [] }
+        let notices = graphicTfrHits(latitude: latitudeDeg, longitude: longitudeDeg)
+        return notices + nasrAirspacesAtPoint(latitudeDeg: latitudeDeg, longitudeDeg: longitudeDeg)
+    }
+
+    private func nasrAirspacesAtPoint(latitudeDeg: Double, longitudeDeg: Double) -> [InspectedAirspace] {
         syncAirspacePmTilesPathIfNeeded()
         guard syncedAirspacePmTilesPath != nil else { return [] }
         let buf = sessionHandle.withSession { session in

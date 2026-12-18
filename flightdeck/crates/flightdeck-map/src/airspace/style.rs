@@ -4,9 +4,11 @@ mod labels;
 mod overlay;
 #[cfg(test)]
 mod tests;
+mod tfr;
 mod volumes;
 
 pub use overlay::{airspace_geojson_layers, briefing_volume_layers, inspected_airspace_layers};
+pub use tfr::graphic_tfr_layers;
 
 use crate::navdata::{AirspaceSymbologyStyle, MapStylePresetId};
 use serde_json::{Value, json};
