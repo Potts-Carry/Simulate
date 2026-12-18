@@ -1,6 +1,6 @@
 //! Geographic shell placement shared by tiled volumes and picked GeoJSON.
 
-use super::{AirspaceUndersideProfile, AirspaceWallProfile};
+use super::{AirspaceUndersideProfile, AirspaceWallProfile, FacePatternSpec};
 use serde_json::{Value, json};
 
 /// Transparent end of an open wall, in metres. Never a sector limit or a rim.
@@ -154,6 +154,26 @@ pub(super) struct Shell<'a> {
     pub(super) wall_profile: AirspaceWallProfile,
 }
 
+fn insert_face_pattern(
+    obj: &mut serde_json::Map<String, Value>,
+    face: &str,
+    spec: FacePatternSpec,
+) {
+    obj.insert(format!("fill-extrusion-{face}-pattern"), json!(spec.image));
+    obj.insert(
+        format!("fill-extrusion-{face}-pattern-cells"),
+        json!(spec.cells),
+    );
+    obj.insert(
+        format!("fill-extrusion-{face}-pattern-lod"),
+        json!(spec.lod),
+    );
+    obj.insert(
+        format!("fill-extrusion-{face}-pattern-style"),
+        json!(spec.style),
+    );
+}
+
 impl Shell<'_> {
     fn layer(
         &self,
@@ -161,7 +181,8 @@ impl Shell<'_> {
         predicate: Value,
         part: Value,
         profile: Option<&str>,
-        wall_profile: Option<&str>,
+        floor_pattern: Option<FacePatternSpec>,
+        wall_pattern: Option<FacePatternSpec>,
     ) -> Value {
         let fade = matches!(profile, Some("fade-top" | "open-density"));
         let opacity = if profile == Some("density") {
@@ -182,8 +203,11 @@ impl Shell<'_> {
             if let Some(mode) = profile {
                 obj.insert("fill-extrusion-translucent-profile".into(), json!(mode));
             }
-            if let Some(wall) = wall_profile {
-                obj.insert("fill-extrusion-wall-profile".into(), json!(wall));
+            if let Some(spec) = floor_pattern {
+                insert_face_pattern(obj, "floor", spec);
+            }
+            if let Some(spec) = wall_pattern {
+                insert_face_pattern(obj, "wall", spec);
             }
         }
         let mut layer = json!({
@@ -206,7 +230,7 @@ impl Shell<'_> {
             floor_only(),
             ["match", part(), ["floor", "full"], true, false]
         ]);
-        let wall = self.wall_profile.as_maplibre_profile();
+        let wall_pattern = self.wall_profile.pattern_spec();
         let primary_predicate = if include_shelves {
             json!(["all", ["any", finite.clone(), floor], ["!", shelves.clone()]])
         } else {
@@ -217,15 +241,17 @@ impl Shell<'_> {
             primary_predicate,
             json!(["case", floor_only(), "floor", part()]),
             None,
-            wall,
+            None,
+            wall_pattern,
         )];
         if include_shelves {
             layers.push(self.layer(
                 "-shelves",
                 json!(["all", finite.clone(), shelves]),
                 part(),
-                self.underside_profile.as_maplibre_profile(),
-                wall,
+                None,
+                self.underside_profile.pattern_spec(),
+                wall_pattern,
             ));
         }
         // Each wall slab owns the interior. Exposed terrace faces can span
@@ -238,6 +264,7 @@ impl Shell<'_> {
             json!("walls"),
             Some("fade-top"),
             None,
+            None,
         ));
         let floor = json!([
             "all",
@@ -245,7 +272,7 @@ impl Shell<'_> {
             floating(),
             ["match", part(), ["floor", "full"], true, false]
         ]);
-        layers.push(self.layer("-open-floor", floor, json!("floor"), None, None));
+        layers.push(self.layer("-open-floor", floor, json!("floor"), None, None, None));
         // The triangulation masks a depth integral. UNL has no physical roof or ceiling rim.
         layers.push(self.layer(
             "-interior",
@@ -253,12 +280,14 @@ impl Shell<'_> {
             json!("roof"),
             Some("density"),
             None,
+            None,
         ));
         layers.push(self.layer(
             "-open-interior",
             open_walls,
             json!("roof"),
             Some("open-density"),
+            None,
             None,
         ));
         layers

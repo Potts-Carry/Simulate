@@ -100,8 +100,21 @@ fn add_airspace_layers(
     before: Option<&str>,
 ) -> Result<(), MapAdapterError> {
     use flightdeck_map::airspace::style::{
-        AirspaceStyle, airspace_geojson_layers, graphic_tfr_layers, inspected_airspace_layers,
+        AirspaceStyle, airspace_geojson_layers, default_airspace_pattern_images, graphic_tfr_layers,
+        inspected_airspace_layers,
     };
+    for pattern in default_airspace_pattern_images() {
+        style.add_image(
+            pattern.name,
+            maplibre::style::StyleImage {
+                width: pattern.width,
+                height: pattern.height,
+                data: pattern.rgba,
+                pixel_ratio: pattern.pixel_ratio,
+                sdf: pattern.sdf,
+            },
+        );
+    }
     let mut layers = if let Some(source) = &endpoints.nasr_airspace {
         let vector = serde_json::from_value(source.clone())
             .map_err(|source| MapAdapterError::StyleParse { source })?;

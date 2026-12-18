@@ -434,6 +434,36 @@ public enum FlightDeckAeroStyleLayers {
         decodeLayers(flightdeck_briefing_volume_layers_json())
     }
 
+    /// Static pattern/SDF rasters registered into MapLibre for airspace floors and side walls.
+    public static func airspacePatterns() -> [AirspacePatternBitmap] {
+        let namesBuf = flightdeck_airspace_pattern_names_json()
+        defer { flightdeck_byte_buffer_free(namesBuf) }
+        guard let ptr = namesBuf.ptr, namesBuf.len > 0 else { return [] }
+        let data = Data(bytes: ptr, count: namesBuf.len)
+        guard let names = try? JSONSerialization.jsonObject(with: data) as? [String] else {
+            return []
+        }
+        return names.compactMap { name in
+            let bytes = Array(name.utf8)
+            var isSdf = false
+            let img = bytes.withUnsafeBufferPointer { buf in
+                flightdeck_render_airspace_pattern_rgba(buf.baseAddress, buf.count, &isSdf)
+            }
+            defer { flightdeck_byte_buffer_free(img.buffer) }
+            guard img.width > 0, img.height > 0, let rgbaPtr = img.buffer.ptr, img.buffer.len > 0 else {
+                return nil
+            }
+            return AirspacePatternBitmap(
+                name: name,
+                width: Int(img.width),
+                height: Int(img.height),
+                pixelRatio: img.pixel_ratio,
+                sdf: isSdf,
+                rgba: Data(bytes: rgbaPtr, count: img.buffer.len)
+            )
+        }
+    }
+
     private static func fetchLayers(
         kind: UInt8,
         sourceName: String,
@@ -480,6 +510,16 @@ public struct AeroNavCategoryMask: OptionSet, Hashable, Sendable {
     public static let fixes = AeroNavCategoryMask(rawValue: 1 << 2)
     public static let vfrWaypoints = AeroNavCategoryMask(rawValue: 1 << 3)
     public static let all: AeroNavCategoryMask = [.airports, .navaids, .fixes, .vfrWaypoints]
+}
+
+/// Rasterized RGBA8/SDF airspace floor or wall pattern owned by `flightdeck-map`.
+public struct AirspacePatternBitmap: Sendable {
+    public let name: String
+    public let width: Int
+    public let height: Int
+    public let pixelRatio: Float
+    public let sdf: Bool
+    public let rgba: Data
 }
 
 /// Straight-alpha RGBA bitmap rasterized in Rust (`flightdeck_map::navdata::sprites`).

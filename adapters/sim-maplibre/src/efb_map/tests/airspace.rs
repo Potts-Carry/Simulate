@@ -196,6 +196,7 @@ fn staged_efb_uses_ipad_layers_and_keeps_inspection_on_its_own_source() {
     let overlay = expected(inspected_airspace_layers(INSPECTED_SOURCE));
     let notices = expected(graphic_tfr_layers(GRAPHIC_TFR_SOURCE));
     assert!(tiled.iter().any(|id| id == "airspace-label-class-b"));
+    assert!(style.images.contains_key("airspace-pattern:soft-hex"));
     assert_eq!(source_layers(&style, "airspace"), tiled);
     assert_eq!(airspace_layers(&style), tiled);
     for map in [&bare, &style] {

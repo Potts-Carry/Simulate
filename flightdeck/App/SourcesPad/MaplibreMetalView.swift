@@ -4660,6 +4660,23 @@ struct MaplibreMetalView: UIViewRepresentable {
             }
             CdtiSpriteProvider.register(on: created)
             BriefingSpriteProvider.register(on: created)
+            for pattern in FlightDeckAeroStyleLayers.airspacePatterns() {
+                pattern.name.withCString { nameCStr in
+                    pattern.rgba.withUnsafeBytes { raw in
+                        if let base = raw.bindMemory(to: UInt8.self).baseAddress {
+                            _ = maplibre_visionos_add_image(
+                                created,
+                                nameCStr,
+                                UInt32(pattern.width),
+                                UInt32(pattern.height),
+                                base,
+                                pattern.pixelRatio,
+                                pattern.sdf
+                            )
+                        }
+                    }
+                }
+            }
             maplibre_visionos_set_opaque_environment(created, false)
             let boundsW = Double(max(view.bounds.width, 320.0))
             let effectiveRatio = min(max(Double(width) / boundsW, 1.0), 3.0)

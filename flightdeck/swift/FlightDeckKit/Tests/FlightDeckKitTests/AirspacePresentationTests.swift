@@ -21,11 +21,15 @@ struct AirspacePresentationTests {
             let open = try #require(paints.first { $0["fill-extrusion-translucent-profile"] as? String == "open-density" })
             #expect(open["fill-extrusion-height"] as? Double == 100_000)
             #expect(paints.contains { $0["fill-extrusion-translucent-profile"] as? String == "density" })
-            #expect(paints.contains { $0["fill-extrusion-translucent-profile"] as? String == "underside-soft-hex" })
-            #expect(paints.contains { $0["fill-extrusion-wall-profile"] as? String == "soft-hex" })
+            #expect(paints.contains { $0["fill-extrusion-floor-pattern"] as? String == "airspace-pattern:soft-hex" })
+            #expect(paints.contains { $0["fill-extrusion-wall-pattern"] as? String == "airspace-pattern:soft-hex" })
+            #expect(paints.contains { ($0["fill-extrusion-floor-pattern-lod"] as? [Double])?.first == 95 })
             #expect(paints.contains { $0["fill-extrusion-base-min-agl"] != nil && $0["fill-extrusion-height-min-agl"] != nil })
             #expect(paints.contains { $0["line-elevation-min-agl"] != nil })
         }
+        let patterns = FlightDeckAeroStyleLayers.airspacePatterns()
+        let softHex = try #require(patterns.first { $0.name == "airspace-pattern:soft-hex" })
+        #expect(softHex.sdf && softHex.width == 256 && softHex.height == 444 && softHex.rgba.count == 256 * 444 * 4)
     }
 
     @Test("Cape Canaveral keeps continuous and intermittent NASR volumes distinct in map picks")

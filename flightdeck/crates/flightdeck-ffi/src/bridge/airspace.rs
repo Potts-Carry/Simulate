@@ -1,8 +1,11 @@
 //! Inputs from the iPad chart controls. Layer construction lives in FlightDeck Map.
 
+use super::navdata::FlightDeckSpriteImage;
 use super::FlightDeckByteBuffer;
+use core::slice;
 use flightdeck_map::airspace::style::{
-    AirspaceStyle, briefing_volume_layers, inspected_airspace_layers,
+    ALL_AIRSPACE_PATTERN_NAMES, AirspaceStyle, briefing_volume_layers, inspected_airspace_layers,
+    render_airspace_pattern_image,
 };
 use flightdeck_map::navdata::AirspaceSymbologyStyle;
 
@@ -62,6 +65,54 @@ pub extern "C" fn flightdeck_inspected_airspace_layers_json() -> FlightDeckByteB
 #[unsafe(no_mangle)]
 pub extern "C" fn flightdeck_briefing_volume_layers_json() -> FlightDeckByteBuffer {
     layers_buffer(briefing_volume_layers("briefing_hazards"))
+}
+
+/// Lists the registered `"airspace-pattern:..."` texture names used by airspace layers.
+#[unsafe(no_mangle)]
+pub extern "C" fn flightdeck_airspace_pattern_names_json() -> FlightDeckByteBuffer {
+    let json = serde_json::json!(ALL_AIRSPACE_PATTERN_NAMES);
+    FlightDeckByteBuffer::from_vec(json.to_string().into_bytes())
+}
+
+/// Rasterizes one named airspace SDF/pattern texture (`"airspace-pattern:..."`).
+///
+/// # Safety
+///
+/// When `name_len > 0`, `name_utf8` must reference `name_len` readable bytes; `out_sdf` may be
+/// null or point to a writable `bool`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_render_airspace_pattern_rgba(
+    name_utf8: *const u8,
+    name_len: usize,
+    out_sdf: *mut bool,
+) -> FlightDeckSpriteImage {
+    let name = if name_utf8.is_null() || name_len == 0 {
+        String::new()
+    } else {
+        let bytes = unsafe { slice::from_raw_parts(name_utf8, name_len) };
+        String::from_utf8_lossy(bytes).into_owned()
+    };
+    let Some(img) = render_airspace_pattern_image(name.trim()) else {
+        return FlightDeckSpriteImage {
+            width: 0,
+            height: 0,
+            pixel_ratio: 1.0,
+            anchor_x: 0.0,
+            anchor_y: 0.0,
+            buffer: FlightDeckByteBuffer::from_vec(Vec::new()),
+        };
+    };
+    if let Some(flag) = unsafe { out_sdf.as_mut() } {
+        *flag = img.sdf;
+    }
+    FlightDeckSpriteImage {
+        width: img.width,
+        height: img.height,
+        pixel_ratio: img.pixel_ratio,
+        anchor_x: 0.0,
+        anchor_y: 0.0,
+        buffer: FlightDeckByteBuffer::from_vec(img.rgba),
+    }
 }
 
 fn layers_buffer(layers: Vec<serde_json::Value>) -> FlightDeckByteBuffer {

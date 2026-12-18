@@ -395,6 +395,12 @@ FlightDeckByteBuffer flightdeck_airspace_style_layers_json(FlightDeckAirspaceSty
 FlightDeckByteBuffer flightdeck_inspected_airspace_layers_json(void);
 FlightDeckByteBuffer flightdeck_briefing_volume_layers_json(void);
 FlightDeckByteBuffer flightdeck_graphic_tfr_layers_json(void);
+FlightDeckByteBuffer flightdeck_airspace_pattern_names_json(void);
+FlightDeckSpriteImage flightdeck_render_airspace_pattern_rgba(
+    const uint8_t *name_utf8,
+    size_t name_len,
+    bool *out_sdf
+);
 FlightDeckByteBuffer flightdeck_graphic_tfr_json(
     const char *cache, const char *index, const char *details,
     int64_t checked_at, int64_t reference_utc, bool stale);

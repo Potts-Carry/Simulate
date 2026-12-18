@@ -41,16 +41,25 @@ fn airspace_passes_share_placement_and_only_open_walls_fade() {
             "floor"
         );
         let shelves = &layer(layers, &format!("{id}-shelves"))["paint"];
+        assert!(shelves["fill-extrusion-translucent-profile"].is_null());
+        assert!(shelves["fill-extrusion-wall-profile"].is_null());
         assert_eq!(
-            shelves["fill-extrusion-translucent-profile"],
-            "underside-soft-hex"
+            shelves["fill-extrusion-floor-pattern"],
+            "airspace-pattern:soft-hex"
         );
-        assert_eq!(shelves["fill-extrusion-wall-profile"], "soft-hex");
         assert_eq!(
-            layer(layers, id)["paint"]["fill-extrusion-wall-profile"],
-            "soft-hex"
+            shelves["fill-extrusion-floor-pattern-lod"],
+            json!([95.0, 3.0])
         );
-        assert!(walls["fill-extrusion-wall-profile"].is_null());
+        assert_eq!(
+            shelves["fill-extrusion-wall-pattern"],
+            "airspace-pattern:soft-hex"
+        );
+        assert_eq!(
+            layer(layers, id)["paint"]["fill-extrusion-wall-pattern"],
+            "airspace-pattern:soft-hex"
+        );
+        assert!(walls["fill-extrusion-wall-pattern"].is_null());
         for key in [
             "fill-extrusion-base",
             "fill-extrusion-height",
@@ -63,31 +72,31 @@ fn airspace_passes_share_placement_and_only_open_walls_fade() {
     }
     let tier2_shelves = &layer(&tiled, "airspace-volumes-vfr-tier2-shelves")["paint"];
     assert_eq!(
-        tier2_shelves["fill-extrusion-translucent-profile"],
-        "underside-soft-hex"
+        tier2_shelves["fill-extrusion-floor-pattern"],
+        "airspace-pattern:soft-hex"
     );
-    assert_eq!(tier2_shelves["fill-extrusion-wall-profile"], "soft-hex");
+    assert_eq!(
+        tier2_shelves["fill-extrusion-wall-pattern"],
+        "airspace-pattern:soft-hex"
+    );
 }
 
 #[test]
 fn compile_time_underside_and_wall_profiles_map_every_variant() {
-    for (underside, expected_u) in [
-        (AirspaceUndersideProfile::SoftHex, Some("underside-soft-hex")),
-        (AirspaceUndersideProfile::HexMesh, Some("underside-hex")),
-        (AirspaceUndersideProfile::StippleDots, Some("underside-dots")),
-        (
-            AirspaceUndersideProfile::CrosshairTicks,
-            Some("underside-cross"),
-        ),
-        (AirspaceUndersideProfile::SquareGrid, Some("underside-grid")),
-        (AirspaceUndersideProfile::Plain, None),
+    for underside in [
+        AirspaceUndersideProfile::SoftHex,
+        AirspaceUndersideProfile::HexMesh,
+        AirspaceUndersideProfile::StippleDots,
+        AirspaceUndersideProfile::CrosshairTicks,
+        AirspaceUndersideProfile::SquareGrid,
+        AirspaceUndersideProfile::Plain,
     ] {
-        for (wall, expected_w) in [
-            (AirspaceWallProfile::SoftHex, Some("soft-hex")),
-            (AirspaceWallProfile::VerticalRibs, Some("vertical-ribs")),
-            (AirspaceWallProfile::AltitudeTicks, Some("altitude-ticks")),
-            (AirspaceWallProfile::EdgeBand, Some("edge-band")),
-            (AirspaceWallProfile::Flat, None),
+        for wall in [
+            AirspaceWallProfile::SoftHex,
+            AirspaceWallProfile::VerticalRibs,
+            AirspaceWallProfile::AltitudeTicks,
+            AirspaceWallProfile::EdgeBand,
+            AirspaceWallProfile::Flat,
         ] {
             let layers = AirspaceStyle {
                 underside_profile: underside,
@@ -96,18 +105,41 @@ fn compile_time_underside_and_wall_profiles_map_every_variant() {
             }
             .layers("volumes");
             let shelves = &layer(&layers, "airspace-volumes-vfr-tier1-shelves")["paint"];
-            assert_eq!(
-                shelves["fill-extrusion-translucent-profile"].as_str(),
-                expected_u
-            );
-            assert_eq!(shelves["fill-extrusion-wall-profile"].as_str(), expected_w);
+            let expected_u = underside.pattern_spec().map(|s| s.image);
+            let expected_w = wall.pattern_spec().map(|s| s.image);
+            assert_eq!(shelves["fill-extrusion-floor-pattern"].as_str(), expected_u);
+            assert_eq!(shelves["fill-extrusion-wall-pattern"].as_str(), expected_w);
             assert_eq!(
                 layer(&layers, "airspace-volumes-vfr-tier1")["paint"]
-                    ["fill-extrusion-wall-profile"]
+                    ["fill-extrusion-wall-pattern"]
                     .as_str(),
                 expected_w
             );
+            assert!(
+                layer(&layers, "airspace-volumes-vfr-tier1-open")["paint"]
+                    ["fill-extrusion-wall-pattern"]
+                    .is_null()
+            );
+            let imgs = required_airspace_pattern_images(underside, wall);
+            for spec in [underside.pattern_spec(), wall.pattern_spec()]
+                .into_iter()
+                .flatten()
+            {
+                let img = imgs
+                    .iter()
+                    .find(|i| i.name == spec.image)
+                    .expect("pattern image baked");
+                assert!(img.sdf);
+                assert_eq!(
+                    img.rgba.len(),
+                    (img.width as usize) * (img.height as usize) * 4
+                );
+            }
         }
+    }
+    for name in ALL_AIRSPACE_PATTERN_NAMES {
+        let img = render_airspace_pattern_image(name).expect("named pattern renders");
+        assert!(img.sdf && img.width > 0 && img.height > 0);
     }
 }
 
