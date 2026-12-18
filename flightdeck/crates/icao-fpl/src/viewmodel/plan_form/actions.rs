@@ -419,7 +419,7 @@ fn set_f18_tag(f18: &mut crate::icao::Field18, tag: &str, value: &str) {
     let norm = key.trim_end_matches('/');
     match norm {
         "STS" => f18.sts = split_upper_words(clean),
-        "PBN" => f18.pbn = split_upper_words(clean),
+        "PBN" => f18.pbn = crate::icao::field18::split_pbn(clean),
         "NAV" => f18.nav = opt,
         "COM" => f18.com = opt,
         "DAT" => f18.dat = opt,

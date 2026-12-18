@@ -707,4 +707,53 @@ struct FplFilingTests {
         #expect(form.encodedField18.contains("OPR/SOKOLY PER/A"))
         #expect(form.encodedField18.hasSuffix("RMK/SAR CHECK"))
     }
+
+    @Test("N6017N Field 10a/10b/18 defaults and ADS-C round-trip through FplBridge")
+    func n6017nVehicleDefaultsAndAdscBridge() throws {
+        let uid = "u-n6017n"
+        var vehicle = UserVehicle(
+            id: "v-n6017n",
+            ownerUserId: uid,
+            displayName: "Cessna 172S",
+            isDefault: true,
+            identity: VehicleIdentity(
+                registration: "N6017N",
+                aircraftType: .icao("C172"),
+                wakeTurbulence: .light,
+                icao24Hex: "A7CE50"
+            ),
+            sar: SurvivalAndAppearance(colorAndMarkings: "WHITE:RED")
+        )
+        var state = try FplBridge.vehicleEditorInit(vehicle)
+        state = try FplBridge.vehicleEditorReduce(state, action: .setComNavCode(code: .B, installed: true, serviceable: true))
+        state = try FplBridge.vehicleEditorReduce(state, action: .setComNavCode(code: .Y, installed: true, serviceable: true))
+        state = try FplBridge.vehicleEditorReduce(state, action: .setTransponder(EquipmentToggle(code: .E, serviceable: true)))
+        state = try FplBridge.vehicleEditorReduce(state, action: .setAdsb1090(EquipmentToggle(code: .B2, serviceable: true)))
+        state = try FplBridge.vehicleEditorReduce(state, action: .setField18Default(tag: "SUR/", value: "260B"))
+        state = try FplBridge.vehicleEditorReduce(state, action: .setField18Default(tag: "PBN/", value: "B2C2D2"))
+        state = try FplBridge.vehicleEditorReduce(state, action: .setField18Default(tag: "PER/", value: "B"))
+
+        #expect(state.canSave)
+        #expect(state.encoded10aPreview == "SBGRY")
+        #expect(state.encoded10bPreview == "EB2")
+        #expect(state.encodedField18Preview == "PBN/B2C2D2 SUR/260B CODE/A7CE50 PER/B")
+
+        let adscState = try FplBridge.vehicleEditorReduce(
+            try FplBridge.vehicleEditorReduce(state, action: .setAdscFans(true)),
+            action: .setAdscAtn(true)
+        )
+        #expect(adscState.encoded10bPreview == "EB2D1G1")
+        let adscCatalog = FplBridge.cachedVehicleCodeCatalog
+        #expect(adscCatalog.adscDoc(for: "D1")?.code == "D1")
+        #expect(adscCatalog.adscDoc(for: "G1")?.code == "G1")
+
+        vehicle = state.vehicle
+        let pilot = PilotProfile(userId: uid, contact: PilotContact(fullName: "N6017N Pilot", phone: "555-0100", homeBase: "KLNS"))
+        let now: Int64 = 1_797_000_000
+        let draft = try FplBridge.draftFromProfile(planId: "p-n6017n", userId: uid, vehicle: vehicle, pilot: pilot, nowUnix: now)
+        let form = try FplBridge.planFormInit(record: draft, authGate: .authenticated(userId: uid, expiresAtUnix: now + 3600), nowUnix: now)
+        #expect(form.encoded10a == "SBGRY")
+        #expect(form.encoded10b == "EB2")
+        #expect(form.encodedField18 == "PBN/B2C2D2 SUR/260B CODE/A7CE50 PER/B")
+    }
 }

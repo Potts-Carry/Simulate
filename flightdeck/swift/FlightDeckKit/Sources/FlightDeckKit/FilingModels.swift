@@ -1355,6 +1355,15 @@ public struct IcaoCodeCatalog: Codable, Sendable, Equatable {
     public func adsbUatDoc(for code: AdsbUatCode) -> IcaoCodeDoc? {
         adsbUat.first { $0.code == code.rawValue }
     }
+
+    public func adsbVdl4Doc(for code: AdsbVdl4Code) -> IcaoCodeDoc? {
+        adsbVdl4.first { $0.code == code.rawValue }
+    }
+
+    public func adscDoc(for code: String) -> IcaoCodeDoc? {
+        let up = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        return adsc.first { $0.code == up }
+    }
 }
 
 public struct VehicleEditorState: Codable, Sendable, Equatable {
@@ -1362,8 +1371,27 @@ public struct VehicleEditorState: Codable, Sendable, Equatable {
     public var requiresTypDescription: Bool
     public var encoded10aPreview: String
     public var encoded10bPreview: String
+    public var encodedField18Preview: String
     public var issues: [ValidationIssue]
     public var canSave: Bool
+
+    public init(
+        vehicle: UserVehicle,
+        requiresTypDescription: Bool,
+        encoded10aPreview: String,
+        encoded10bPreview: String,
+        encodedField18Preview: String = "",
+        issues: [ValidationIssue],
+        canSave: Bool
+    ) {
+        self.vehicle = vehicle
+        self.requiresTypDescription = requiresTypDescription
+        self.encoded10aPreview = encoded10aPreview
+        self.encoded10bPreview = encoded10bPreview
+        self.encodedField18Preview = encodedField18Preview
+        self.issues = issues
+        self.canSave = canSave
+    }
 }
 
 public enum VehicleEditorAction: Encodable, Sendable {
@@ -1394,9 +1422,10 @@ public enum VehicleEditorAction: Encodable, Sendable {
         fuelFlowLph: Double,
         usableFuelL: Double?
     )
+    case setField18Default(tag: String, value: String)
 
     private enum CodingKeys: String, CodingKey {
-        case action, vehicle, value, code, wake, installed, serviceable, transponder, adsb, state
+        case action, vehicle, value, code, wake, installed, serviceable, transponder, adsb, state, tag
         case vhf, uhf, elba, polar, desert, maritime, jungle, light, fluorescent, dinghies
         case typDescription = "typ_description"
         case autoWake = "auto_wake"
@@ -1468,6 +1497,10 @@ public enum VehicleEditorAction: Encodable, Sendable {
             try c.encode(defaultRules, forKey: .defaultRules)
             try c.encode(fuelFlowLph, forKey: .fuelFlowLph)
             try c.encode(usableFuelL, forKey: .usableFuelL)
+        case let .setField18Default(tag, value):
+            try c.encode("setField18Default", forKey: .action)
+            try c.encode(tag, forKey: .tag)
+            try c.encode(value, forKey: .value)
         }
     }
 }

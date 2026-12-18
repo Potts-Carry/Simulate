@@ -387,6 +387,16 @@ impl UserVehicle {
         }
         issues.extend(self.identity.aircraft_type.validate(None));
         issues.extend(self.avionics.com_nav.validate());
+        if let Err(err_issues) =
+            SurveillanceEquipment::parse_strict(&self.avionics.surveillance.encode())
+        {
+            issues.extend(err_issues);
+        }
+        issues.extend(
+            self.field18_defaults
+                .to_field18(&self.identity)
+                .validate(None),
+        );
         if require_color && self.sar.color_and_markings.trim().is_empty() {
             issues.push(ValidationIssue::error(
                 ValidationField::AircraftColor,

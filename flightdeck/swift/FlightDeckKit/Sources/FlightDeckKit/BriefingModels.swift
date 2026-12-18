@@ -179,11 +179,13 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
                     reason: "Verify your email address in your account settings before filing flight plans."
                 )
             }
+            // `OidcSession` retains a refresh token in Keychain and silently renews short-lived
+            // access tokens via `ensureFreshOidcFilingSession()`, clearing cached claims if signed out.
             return .authenticated(
                 userId: userId,
                 displayName: displayName,
                 provider: "OIDC",
-                expiresAtUnix: claims.expiresAtUnix
+                expiresAtUnix: nil
             )
         }
         return .authenticated(

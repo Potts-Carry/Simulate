@@ -17,6 +17,8 @@ struct PadVehicleEditorSheet: View {
     @State private var appliedRegistryTail: String?
     @State private var referenceSection: PadIcaoReferenceSection?
     @State private var showExtendedComNav: Bool = false
+    @State private var showMoreField18Defaults: Bool = false
+    @State private var pbnDraft: String = ""
     @State private var inspectedCodeDoc: IcaoCodeDoc?
 
     private let catalog = FplBridge.cachedVehicleCodeCatalog
@@ -39,6 +41,7 @@ struct PadVehicleEditorSheet: View {
                             appliedRegistryTail = nil
                             lookupRecord = nil
                             lookupError = nil
+                            syncField18DefaultsUi(from: vm?.vehicle)
                             refreshClassification()
                         }
                     }
@@ -59,6 +62,7 @@ struct PadVehicleEditorSheet: View {
                             lookupRecord = nil
                             lookupError = nil
                             vm = try? FplBridge.vehicleEditorInit(fresh)
+                            syncField18DefaultsUi(from: vm?.vehicle)
                             refreshClassification()
                         }
                         Spacer()
@@ -66,6 +70,7 @@ struct PadVehicleEditorSheet: View {
                             Button("Set Default") {
                                 try? controller.setDefaultUserVehicle(id: v.id)
                                 vm = try? FplBridge.vehicleEditorInit(controller.selectedUserVehicle)
+                                syncField18DefaultsUi(from: vm?.vehicle)
                             }
                         }
                     }
@@ -225,6 +230,12 @@ struct PadVehicleEditorSheet: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
+                        if let b = vm.vehicle.avionics.surveillance.adsb1090 {
+                            Toggle("1090ES ADS-B Serviceable", isOn: Binding(
+                                get: { b.serviceable },
+                                set: { srv in dispatch(.setAdsb1090(EquipmentToggle(code: b.code, serviceable: srv))) }
+                            ))
+                        }
                         VStack(alignment: .leading, spacing: 4) {
                             Picker("UAT ADS-B", selection: Binding(
                                 get: { vm.vehicle.avionics.surveillance.adsbUat?.code },
@@ -244,11 +255,56 @@ struct PadVehicleEditorSheet: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
+                        if let u = vm.vehicle.avionics.surveillance.adsbUat {
+                            Toggle("UAT ADS-B Serviceable", isOn: Binding(
+                                get: { u.serviceable },
+                                set: { srv in dispatch(.setAdsbUat(EquipmentToggle(code: u.code, serviceable: srv))) }
+                            ))
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Picker("VDL Mode 4 ADS-B", selection: Binding(
+                                get: { vm.vehicle.avionics.surveillance.adsbVdl4?.code },
+                                set: { code in
+                                    dispatch(.setAdsbVdl4(code.map { EquipmentToggle(code: $0, serviceable: true) }))
+                                }
+                            )) {
+                                Text("None").tag(AdsbVdl4Code?.none)
+                                ForEach(AdsbVdl4Code.allCases, id: \.self) { c in
+                                    Text(adsbVdl4OptionLabel(c)).tag(AdsbVdl4Code?.some(c))
+                                }
+                            }
+                            if let v = vm.vehicle.avionics.surveillance.adsbVdl4,
+                               let doc = catalog.adsbVdl4Doc(for: v.code) {
+                                Text(doc.detail)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        if let v = vm.vehicle.avionics.surveillance.adsbVdl4 {
+                            Toggle("VDL Mode 4 ADS-B Serviceable", isOn: Binding(
+                                get: { v.serviceable },
+                                set: { srv in dispatch(.setAdsbVdl4(EquipmentToggle(code: v.code, serviceable: srv))) }
+                            ))
+                        }
+                        adscRow(
+                            code: "D1",
+                            fallbackTitle: "ADS-C FANS 1/A",
+                            state: vm.vehicle.avionics.surveillance.adscFansD1,
+                            setAction: { .setAdscFans($0) }
+                        )
+                        adscRow(
+                            code: "G1",
+                            fallbackTitle: "ADS-C ATN",
+                            state: vm.vehicle.avionics.surveillance.adscAtnG1,
+                            setAction: { .setAdscAtn($0) }
+                        )
                     } header: {
                         sectionHeader("Field 10b Surveillance & MEL (\(vm.encoded10bPreview))", section: .surveillance)
                     } footer: {
                         Text("Encoded in canonical order: Transponder + ADS-B + ADS-C, or N when none are serviceable. Filing ADS-B or ADS-C requires a transponder letter (FAA AIM TBL 5-1-5).")
                     }
+
+                    field18DefaultsSection(vm: vm)
 
                     Section {
                         TextField(
@@ -348,7 +404,15 @@ struct PadVehicleEditorSheet: View {
                 selectedId = target.id
                 appliedRegistryTail = nil
                 vm = try? FplBridge.vehicleEditorInit(target)
+                syncField18DefaultsUi(from: vm?.vehicle)
                 refreshClassification()
+            }
+            .onChange(of: vm?.vehicle.field18Defaults.pbn) { _, newPbn in
+                let wire = (newPbn ?? []).joined()
+                let normalizedDraft = pbnDraft.uppercased().filter { !$0.isWhitespace }
+                if normalizedDraft != wire {
+                    pbnDraft = wire
+                }
             }
             .onChange(of: vm?.vehicle.identity.registration) { oldReg, newReg in
                 lookupRecord = nil
@@ -635,6 +699,168 @@ struct PadVehicleEditorSheet: View {
             return "\(c.rawValue) — \(doc.title)"
         }
         return c.rawValue
+    }
+
+    private func adsbVdl4OptionLabel(_ c: AdsbVdl4Code) -> String {
+        if let doc = catalog.adsbVdl4Doc(for: c) {
+            return "\(c.rawValue) — \(doc.title)"
+        }
+        return c.rawValue
+    }
+
+    @ViewBuilder
+    private func adscRow(
+        code: String,
+        fallbackTitle: String,
+        state: Bool?,
+        setAction: @escaping (Bool?) -> VehicleEditorAction
+    ) -> some View {
+        let doc = catalog.adscDoc(for: code) ?? IcaoCodeDoc(
+            code: code,
+            title: fallbackTitle,
+            detail: "",
+            reference: "",
+            common: false
+        )
+        let installed = (state != nil)
+        let serviceable = (state ?? true)
+        HStack(alignment: .center, spacing: 10) {
+            Button {
+                inspectedCodeDoc = doc
+            } label: {
+                HStack(alignment: .top, spacing: 10) {
+                    Text(doc.code)
+                        .font(.subheadline.monospaced().bold())
+                        .frame(minWidth: 28)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(
+                            installed ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: 6)
+                        )
+                        .foregroundStyle(installed ? Color.accentColor : Color.primary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(doc.title)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                        if !doc.detail.isEmpty {
+                            Text(doc.detail)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Spacer(minLength: 6)
+            Toggle("Installed", isOn: Binding(
+                get: { installed },
+                set: { on in dispatch(setAction(on ? serviceable : nil)) }
+            ))
+            .labelsHidden()
+            if installed {
+                Toggle(serviceable ? "OK" : "INOP", isOn: Binding(
+                    get: { serviceable },
+                    set: { srv in dispatch(setAction(srv)) }
+                ))
+                .toggleStyle(.button)
+                .tint(serviceable ? .green : .orange)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func field18DefaultsSection(vm: VehicleEditorState) -> some View {
+        let f18 = vm.vehicle.field18Defaults
+        Section {
+            LabeledContent("Encoded Field 18") {
+                Text(vm.encodedField18Preview)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing)
+            }
+            TextField(
+                "PBN/ RNAV/RNP Codes (e.g. B2C2D2 — auto-adds R)",
+                text: Binding(
+                    get: { pbnDraft },
+                    set: { next in
+                        let upper = next.uppercased()
+                        pbnDraft = upper
+                        dispatch(.setField18Default(tag: "PBN/", value: upper))
+                    }
+                )
+            )
+            .textInputAutocapitalization(.characters)
+            .keyboardType(.asciiCapable)
+            .autocorrectionDisabled(true)
+
+            TextField(
+                "SUR/ Surveillance (e.g. 260B)",
+                text: field18DefaultBinding("SUR/", value: f18.sur, uppercase: true)
+            )
+            .textInputAutocapitalization(.characters)
+            .keyboardType(.asciiCapable)
+            .autocorrectionDisabled(true)
+
+            Picker("PER/ Performance Category", selection: Binding(
+                get: { (f18.per ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased() },
+                set: { dispatch(.setField18Default(tag: "PER/", value: $0)) }
+            )) {
+                Text("None").tag("")
+                ForEach(["A", "B", "C", "D", "E", "H"], id: \.self) { code in
+                    Text(code).tag(code)
+                }
+            }
+
+            DisclosureGroup("More Field 18 Aircraft Defaults", isExpanded: $showMoreField18Defaults) {
+                TextField("NAV/ Other Navigation (auto-adds Z)", text: field18DefaultBinding("NAV/", value: f18.nav, uppercase: false))
+                    .keyboardType(.asciiCapable)
+                    .autocorrectionDisabled(true)
+                TextField("COM/ Other Comms (auto-adds Z)", text: field18DefaultBinding("COM/", value: f18.com, uppercase: false))
+                    .keyboardType(.asciiCapable)
+                    .autocorrectionDisabled(true)
+                TextField("DAT/ Data Link (auto-adds Z)", text: field18DefaultBinding("DAT/", value: f18.dat, uppercase: false))
+                    .keyboardType(.asciiCapable)
+                    .autocorrectionDisabled(true)
+                TextField("SEL/ SELCAL Code", text: field18DefaultBinding("SEL/", value: f18.sel, uppercase: true))
+                    .textInputAutocapitalization(.characters)
+                    .keyboardType(.asciiCapable)
+                    .autocorrectionDisabled(true)
+                TextField("OPR/ Operating Agency", text: field18DefaultBinding("OPR/", value: f18.opr, uppercase: false))
+                    .keyboardType(.asciiCapable)
+                    .autocorrectionDisabled(true)
+                TextField("ORGN/ 8-Letter AFTN Originator", text: field18DefaultBinding("ORGN/", value: f18.orgn, uppercase: true))
+                    .textInputAutocapitalization(.characters)
+                    .keyboardType(.asciiCapable)
+                    .autocorrectionDisabled(true)
+            }
+            .font(.subheadline)
+        } header: {
+            sectionHeader("Field 18 Aircraft Defaults", section: .general)
+        } footer: {
+            Text("CODE/ uses ICAO 24-bit Hex above. Setting PBN/ automatically adds R to Field 10a; NAV/, COM/, or DAT/ automatically add Z. Defaults populate every new flight plan.")
+        }
+    }
+
+    private func field18DefaultBinding(_ tag: String, value: String?, uppercase: Bool) -> Binding<String> {
+        Binding(
+            get: { value ?? "" },
+            set: { next in
+                dispatch(.setField18Default(tag: tag, value: uppercase ? next.uppercased() : next))
+            }
+        )
+    }
+
+    private func syncField18DefaultsUi(from vehicle: UserVehicle?) {
+        let f18 = vehicle?.field18Defaults
+        pbnDraft = (f18?.pbn ?? []).joined()
+        let hasExtra = [f18?.nav, f18?.com, f18?.dat, f18?.sel, f18?.opr, f18?.orgn]
+            .contains { !($0 ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        if hasExtra {
+            showMoreField18Defaults = true
+        }
     }
 
     private func textBinding(_ get: @escaping () -> String, _ action: @escaping (String) -> VehicleEditorAction) -> Binding<String> {

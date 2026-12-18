@@ -118,8 +118,10 @@ struct PadField18EditorSection: View {
 
     private static func normalizedDraft(_ raw: String, tag: String, uppercase: Bool) -> String {
         switch tag {
-        case "STS/", "PBN/", "EET/", "DLE/":
+        case "STS/", "EET/", "DLE/":
             return raw.uppercased().split(whereSeparator: \.isWhitespace).map(String.init).joined(separator: " ")
+        case "PBN/":
+            return raw.uppercased().filter { !$0.isWhitespace }
         default:
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             return uppercase ? trimmed.uppercased() : trimmed
@@ -129,7 +131,7 @@ struct PadField18EditorSection: View {
     private func wireValue(for tag: String, in f18: Field18) -> String {
         switch tag {
         case "STS/": return f18.sts.joined(separator: " ")
-        case "PBN/": return f18.pbn.joined(separator: " ")
+        case "PBN/": return f18.pbn.joined()
         case "NAV/": return f18.nav ?? ""
         case "COM/": return f18.com ?? ""
         case "DAT/": return f18.dat ?? ""

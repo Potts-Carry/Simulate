@@ -155,6 +155,10 @@ fn i01_all_12_webhook_alert_types_recognized() {
         assert_eq!(parsed.kind, kind);
         assert!(!kind.handling_policy().is_empty());
     }
+    assert_eq!(
+        FlightPlanAlertKind::parse("ConvectionSIGMET"),
+        Some(FlightPlanAlertKind::ConvectiveSigmet)
+    );
 }
 
 #[test]

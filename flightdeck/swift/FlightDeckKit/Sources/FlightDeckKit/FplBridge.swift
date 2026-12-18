@@ -311,6 +311,7 @@ public enum FplBridge {
             requiresTypDescription: false,
             encoded10aPreview: "",
             encoded10bPreview: "",
+            encodedField18Preview: "",
             issues: [],
             canSave: false
         )

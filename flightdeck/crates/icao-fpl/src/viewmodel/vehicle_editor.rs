@@ -24,6 +24,9 @@ pub struct VehicleEditorState {
     pub encoded_10a_preview: String,
     /// Live encoded Field 10b preview (`C`, `SB1`, `CU1`, `N`, etc., A-03).
     pub encoded_10b_preview: String,
+    /// Live canonical Field 18 defaults preview (`PBN/B2C2D2 SUR/260B CODE/A7CE50 PER/B`, `"0"` if empty).
+    #[serde(default)]
+    pub encoded_field18_preview: String,
     /// Validation diagnostics.
     pub issues: Vec<ValidationIssue>,
     /// True when the aircraft passes filing readiness checks.
@@ -171,6 +174,13 @@ pub enum VehicleEditorAction {
         /// Usable fuel capacity in litres.
         usable_fuel_l: Option<f64>,
     },
+    /// Sets one default Field 18 subfield (`PBN/`, `SUR/`, `PER/`, `NAV/`, `COM/`, `DAT/`, `SEL/`, `OPR/`, `ORGN/`).
+    SetField18Default {
+        /// Field 18 indicator tag (with or without trailing `/`).
+        tag: String,
+        /// Raw value string (empty clears).
+        value: String,
+    },
 }
 
 impl VehicleEditorState {
@@ -182,6 +192,7 @@ impl VehicleEditorState {
             requires_typ_description: false,
             encoded_10a_preview: String::new(),
             encoded_10b_preview: String::new(),
+            encoded_field18_preview: String::new(),
             issues: Vec::new(),
             can_save: false,
         };
@@ -220,6 +231,7 @@ impl VehicleEditorState {
             .to_field18(&self.vehicle.identity);
         self.encoded_10a_preview = self.vehicle.avionics.com_nav.encode(&f18);
         self.encoded_10b_preview = self.vehicle.avionics.surveillance.encode();
+        self.encoded_field18_preview = f18.format_canonical();
         self.issues = self.vehicle.validate(true);
         self.can_save = self.issues.is_empty();
     }
@@ -336,6 +348,29 @@ fn apply_equipment_or_sar_action(vehicle: &mut UserVehicle, action: VehicleEdito
             }
             vehicle.performance.usable_fuel_l = usable_fuel_l.filter(|v| v.is_finite() && *v > 0.0);
         }
+        VehicleEditorAction::SetField18Default { tag, value } => {
+            apply_field18_default(vehicle, &tag, &value);
+        }
+        _ => {}
+    }
+}
+
+fn apply_field18_default(vehicle: &mut UserVehicle, tag: &str, value: &str) {
+    let clean = value.trim();
+    let opt = (!clean.is_empty()).then(|| clean.to_owned());
+    let key = tag.trim().to_ascii_uppercase();
+    let norm = key.trim_end_matches('/');
+    let f18 = &mut vehicle.field18_defaults;
+    match norm {
+        "PBN" => f18.pbn = crate::icao::field18::split_pbn(clean),
+        "NAV" => f18.nav = opt,
+        "COM" => f18.com = opt,
+        "DAT" => f18.dat = opt,
+        "SUR" => f18.sur = opt.map(|s| s.to_ascii_uppercase()),
+        "SEL" => f18.sel = opt.map(|s| s.to_ascii_uppercase()),
+        "OPR" => f18.opr = opt,
+        "ORGN" => f18.orgn = opt.map(|s| s.to_ascii_uppercase()),
+        "PER" => f18.per = opt.map(|s| s.to_ascii_uppercase()),
         _ => {}
     }
 }
