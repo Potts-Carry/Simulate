@@ -172,6 +172,7 @@ fn overlay_shell(source: &str, prefix: &str, color: &Value, selected: bool) -> V
             ("ceiling", closed_top(), top(), top_datum(), 4.0, 0.98)
         };
         layers.push(json!({
+            "metadata":super::volumes::rim_metadata(selected && !floor),
             "id":format!("{prefix}-rim-{role}"),"type":"line","source":source,
             "filter":["all",filter,predicate],
             "layout":{"line-cap":"round","line-join":"round"},

@@ -42,6 +42,7 @@ pub fn graphic_tfr_layers(source: &str) -> Vec<Value> {
         ("upper", top(), top_datum(), closed_top()),
     ] {
         let line = json!({
+            "metadata":super::volumes::rim_metadata(role == "upper"),
             "id":format!("graphic-tfr-{role}"),"type":"line","source":source,
             "filter":["all",polygon,active,limit],
             "paint":{"line-width":3.0,"line-color":ACTIVE,"line-elevation":altitude,
@@ -49,6 +50,7 @@ pub fn graphic_tfr_layers(source: &str) -> Vec<Value> {
         });
         layers.push(line);
         layers.push(json!({
+            "metadata":super::volumes::rim_metadata(role == "upper"),
             "id":format!("graphic-tfr-{role}-scheduled"),"type":"line","source":source,
             "filter":["all",polygon,scheduled,limit],
             "paint":{"line-width":2.5,"line-color":SCHEDULED,"line-dasharray":[3,2],

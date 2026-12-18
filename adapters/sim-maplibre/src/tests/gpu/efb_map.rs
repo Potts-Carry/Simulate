@@ -271,7 +271,7 @@ fn cape_tfr_uses_the_same_render_and_pick_windows_without_a_nasr_pack() {
     assert!(surface.poll_airspace_inspection().unwrap());
     assert!(!surface.poll_airspace_inspection().unwrap());
     surface.pitch_by(45.);
-    assert!(surface.poll_airspace_inspection().unwrap());
+    assert!(!surface.poll_airspace_inspection().unwrap());
     let live = surface
         .set_graphic_tfrs(catalog.clone(), start, false)
         .unwrap();

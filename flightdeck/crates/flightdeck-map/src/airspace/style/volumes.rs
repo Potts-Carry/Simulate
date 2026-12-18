@@ -127,6 +127,16 @@ pub(super) fn part() -> Value {
     json!(["coalesce", ["get", "part"], "full"])
 }
 
+// Perspective separates top and bottom rims even in plan view. Only the
+// elevated rim waits for tilt. External SVS views always show both.
+pub(super) fn rim_metadata(elevated: bool) -> Value {
+    if elevated {
+        json!({"maplibre-rs:min-pitch": 8.0})
+    } else {
+        json!({})
+    }
+}
+
 pub(super) struct Shell<'a> {
     pub(super) id: &'a str,
     pub(super) source: &'a str,
@@ -210,8 +220,7 @@ impl Shell<'_> {
             ["match", part(), ["floor", "full"], true, false]
         ]);
         layers.push(self.layer("-open-floor", floor, json!("floor"), None));
-        // Density profiles instance the upward triangulation at interior heights.
-        // There is no physical roof or ceiling rim on an unlimited volume.
+        // The triangulation masks a depth integral. UNL has no physical roof or ceiling rim.
         layers.push(self.layer(
             "-interior",
             json!(["all", finite, slab]),

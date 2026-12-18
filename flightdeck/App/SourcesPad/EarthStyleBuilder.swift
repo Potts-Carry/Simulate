@@ -41,10 +41,6 @@ enum EarthStyleBuilder {
     /// GeoJSON source carrying `BriefingGeoJsonBuilder` output (Leidos briefing hazards).
     static let briefingHazardsSourceId = "briefing_hazards"
     static let graphicTfrSourceId = "graphic_tfr"
-    /// Perspective separates the two rims even in plan view. Keep the footprint unambiguous.
-    static let elevatedRimLayerIds = [
-        "graphic-tfr-upper", "graphic-tfr-upper-scheduled", "inspected-airspace-rim-ceiling",
-    ]
     /// GeoJSON source highlighting a tapped or searched airspace polygon boundary.
     static let inspectedAirspaceSourceId = "inspected_airspace_highlight"
     /// Chart callouts and footprint strokes are ground-anchored. SVS uses the elevated rims and faces.

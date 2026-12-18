@@ -85,7 +85,6 @@ pub(super) struct Inspection {
     displayed: Option<Arc<str>>,
     graphic_selected: bool,
     graphics: Option<Graphics>,
-    elevated_rims: Option<bool>,
 }
 
 impl Archive {
@@ -114,7 +113,6 @@ impl Inspection {
             displayed: None,
             graphic_selected: false,
             graphics: None,
-            elevated_rims: None,
         }
     }
 
@@ -230,25 +228,10 @@ impl EfbMapSurface {
         self.runtime.spawn_detached(read);
     }
 
-    /// Applies completed chart queries and the iPad's plan-view rim policy.
+    /// Applies completed chart queries to the selected airspace source.
     pub fn poll_airspace_inspection(&mut self) -> Result<bool, MapAdapterError> {
-        let elevated = self.camera().spec().pitch_deg >= 8.;
-        let changed = self.inspection.elevated_rims != Some(elevated);
-        if changed {
-            for layer in [
-                "graphic-tfr-upper",
-                "graphic-tfr-upper-scheduled",
-                "inspected-airspace-rim-ceiling",
-            ] {
-                let visibility = if elevated { "visible" } else { "none" };
-                self.mutate(layer, |style| {
-                    style.set_layout_property(layer, "visibility", serde_json::json!(visibility))
-                })?;
-            }
-            self.inspection.elevated_rims = Some(elevated);
-        }
         let Some(geojson) = self.inspection.poll() else {
-            return Ok(changed);
+            return Ok(false);
         };
         self.set_geojson(INSPECTED_SOURCE, &geojson)?;
         Ok(true)
