@@ -92,6 +92,7 @@ run_lint() {
         --target-dir "$repo_root/target/flightdeck-ffi" \
         --all-targets -- -D warnings
     gate "$repo_root/flightdeck/scripts/check-swift-perf-guards.sh" "$repo_root"
+    gate "$repo_root/flightdeck/scripts/check-release-env-gate.sh" "$repo_root"
 }
 
 run_test() {

@@ -9,6 +9,10 @@ description = "C-ABI staticlib bridge exposing flightdeck crates to Swift, iPadO
 [lib]
 crate-type = ["staticlib", "lib"]
 
+[features]
+default = []
+staging-env = ["flightdeck-notam/staging-env"]
+
 [dependencies]
 aircraft-registry = { path = "../aircraft-registry" }
 flightdeck-briefing = { path = "../flightdeck-briefing" }

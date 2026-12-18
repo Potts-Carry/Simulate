@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Build FlightDeckPad and install it on connected iPads.
 #
-#   flightdeck/install-ipad.sh                       # every connected iPad, project.yml signing
+#   flightdeck/install-ipad.sh                       # staging (default), every connected iPad
+#   ENVIRONMENT=production flightdeck/install-ipad.sh # production build (systems.sokoly.efb)
 #   flightdeck/install-ipad.sh <udid> [<udid> ...]   # these devices only
 #
 # Environment (all optional):
+#   ENVIRONMENT        staging | production (default: staging)
 #   DEVELOPMENT_TEAM   signing team ID (default: the team in project.yml)
-#   BUNDLE_ID          bundle identifier (default: the one in project.yml). With a free
-#                      Apple ID use your own, e.g. com.<you>.flightdeck.dev.
-#   CONFIGURATION      Debug | Release (default: Release)
+#   BUNDLE_ID          bundle identifier (default: systems.sokoly.efb.staging for staging,
+#                      systems.sokoly.efb for production). With a free Apple ID use your own.
+#   CONFIGURATION      Debug | Staging | Release (default: Staging for staging, Release for production)
 #   FLIGHTBAG_DIST     a local Flightbag dist/cycles/<date> directory; newer packs and
 #                      chart packs there are staged over the release downloads
 #   LINKPROBE_LOCAL_XCCONFIG  avionics-link LinkProbe Local.xcconfig holding the Garmin
@@ -17,10 +19,27 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RES_DIR="${REPO_ROOT}/target/ipad-bundle-resources"
-CONFIGURATION="${CONFIGURATION:-Release}"
+ENVIRONMENT="${ENVIRONMENT:-staging}"
+
+case "${ENVIRONMENT}" in
+  staging)
+    CONFIGURATION="${CONFIGURATION:-Staging}"
+    PROJECT_BUNDLE_ID="systems.sokoly.efb.staging"
+    SCHEME="FlightDeckPad-Staging"
+    ;;
+  production)
+    CONFIGURATION="${CONFIGURATION:-Release}"
+    PROJECT_BUNDLE_ID="systems.sokoly.efb"
+    SCHEME="FlightDeckPad-Production"
+    ;;
+  *)
+    echo "Invalid ENVIRONMENT='${ENVIRONMENT}' (expected staging or production)." >&2
+    exit 2
+    ;;
+esac
+
 DERIVED="${REPO_ROOT}/target/ipad-derived"
 APP_BUNDLE="${DERIVED}/Build/Products/${CONFIGURATION}-iphoneos/FlightDeckPad.app"
-PROJECT_BUNDLE_ID="systems.sokoly.efb"
 BUNDLE_ID="${BUNDLE_ID:-${PROJECT_BUNDLE_ID}}"
 LINKPROBE_LOCAL_XCCONFIG="${LINKPROBE_LOCAL_XCCONFIG:-${REPO_ROOT}/../avionics-link/app/LinkProbe/Config/Local.xcconfig}"
 PAD_LOCAL_XCCONFIG="${REPO_ROOT}/flightdeck/App/Config/Local.xcconfig"
@@ -43,8 +62,8 @@ fi
 # flightdeck/), so an up-to-date build is a ~5 s no-op. Building only when the xcframework
 # was missing let a stale library link against newer Swift and fail with undefined
 # flightdeck_* symbols.
-echo "==> Building FlightDeckFFI.xcframework (incremental)..."
-"${REPO_ROOT}/flightdeck/build-xcframework.sh"
+echo "==> Building FlightDeckFFI.xcframework (${ENVIRONMENT}, incremental)..."
+FLIGHTDECK_ENV="${ENVIRONMENT}" "${REPO_ROOT}/flightdeck/build-xcframework.sh"
 
 if [[ -f "${LINKPROBE_LOCAL_XCCONFIG}" ]] && ! grep -q '^ACCESSORY_' "${PAD_LOCAL_XCCONFIG}" 2>/dev/null; then
   mkdir -p "$(dirname "${PAD_LOCAL_XCCONFIG}")"
@@ -85,13 +104,13 @@ SIGNING=()
 [[ -n "${DEVELOPMENT_TEAM:-}" ]] && SIGNING+=("DEVELOPMENT_TEAM=${DEVELOPMENT_TEAM}")
 [[ "${BUNDLE_ID}" != "${PROJECT_BUNDLE_ID}" ]] && SIGNING+=("PRODUCT_BUNDLE_IDENTIFIER=${BUNDLE_ID}")
 
-echo "==> Building signed ${CONFIGURATION} FlightDeckPad.app (bundle ${BUNDLE_ID})..."
+echo "==> Building signed ${ENVIRONMENT} (${CONFIGURATION}) FlightDeckPad.app (bundle ${BUNDLE_ID})..."
 (
   cd "${REPO_ROOT}/flightdeck/App"
   xcodegen generate
   xcodebuild \
     -project FlightDeck.xcodeproj \
-    -scheme FlightDeckPad \
+    -scheme "${SCHEME}" \
     -configuration "${CONFIGURATION}" \
     -destination "platform=iOS,id=${DEVICE_UDIDS[0]}" \
     -derivedDataPath "${DERIVED}" \
@@ -100,9 +119,23 @@ echo "==> Building signed ${CONFIGURATION} FlightDeckPad.app (bundle ${BUNDLE_ID
     build
 )
 
+if [[ "${ENVIRONMENT}" == "production" ]]; then
+  PLIST="${APP_BUNDLE}/Info.plist"
+  BUILT_ENV="$(/usr/libexec/PlistBuddy -c 'Print :FlightDeckBuildEnvironment' "${PLIST}")"
+  BUILT_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${PLIST}")"
+  if [[ "${BUILT_ENV}" != "production" || "${BUILT_ID}" != "systems.sokoly.efb" ]]; then
+    echo "ERROR: production build sanity check failed (env='${BUILT_ENV}', id='${BUILT_ID}')" >&2
+    exit 1
+  fi
+  if plutil -p "${PLIST}" | grep -qE 'api-test|auth-staging'; then
+    echo "ERROR: production Info.plist contains staging host!" >&2
+    exit 1
+  fi
+fi
+
 EXIT_STATUS=0
 for UDID in "${DEVICE_UDIDS[@]}"; do
-  echo "==> Installing FlightDeckPad.app onto device ${UDID}..."
+  echo "==> Installing FlightDeckPad.app (${BUNDLE_ID}) onto device ${UDID}..."
   if xcrun devicectl --timeout 180 device install app --device "${UDID}" "${APP_BUNDLE}"; then
     echo "==> Installed on ${UDID}. Launching ${BUNDLE_ID}..."
     xcrun devicectl --timeout 8 device process launch --terminate-existing --device "${UDID}" "${BUNDLE_ID}" \

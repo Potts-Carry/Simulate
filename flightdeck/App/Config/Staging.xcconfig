@@ -1,0 +1,14 @@
+#include "Base.xcconfig"
+
+FLIGHTDECK_ENV = staging
+FLIGHTDECK_BUNDLE_ID = systems.sokoly.efb.staging
+FLIGHTDECK_DISPLAY_NAME = Sokoly EFB Dev
+CODE_SIGN_ENTITLEMENTS = SourcesPad/FlightDeckPad.Staging.entitlements
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) FLIGHTDECK_STAGING $(FLIGHTDECK_PERF_TRACE_SWIFT_FLAGS_$(FLIGHTDECK_PERF_TRACE_ENABLED))
+
+SOKOLY_BRIEFING_RELAY_URL = https:/$()/api-test.sokoly.systems
+FLIGHTDECK_OIDC_ISSUER = https:/$()/auth-staging.sokoly.systems/auth/v1/
+FLIGHTDECK_OIDC_RP_ID = auth-staging.sokoly.systems
+FLIGHTDECK_DEVICE_CREDENTIALS = YES
+
+#include? "Local.Staging.xcconfig"

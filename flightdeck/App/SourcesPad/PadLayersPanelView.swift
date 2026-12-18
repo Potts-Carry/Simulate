@@ -134,6 +134,9 @@ private struct PadLayersPanelCard: View {
     @ViewBuilder
     private var panelBodyContent: some View {
         VStack(alignment: .leading, spacing: 12) {
+            #if FLIGHTDECK_STAGING
+            PadStagingEnvironmentBanner(subtitle: "Test env · auth-staging · FQT NOTAMs enabled")
+            #endif
             if let submenu = activeSubmenu {
                 submenuContent(for: submenu)
             } else if controller.primaryBody == .earth {

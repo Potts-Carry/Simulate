@@ -1,6 +1,7 @@
 //! Persistence serialization and incremental `CacheStore` load/flush helpers for [`super::NotamCoordinator`].
 
 use super::{NotamCoordinator, StoredContribution};
+use crate::env_gate;
 use crate::error::NotamError;
 use crate::model::{BriefingArchiveEntry, ClientTombstone};
 use crate::planner::ScopeSyncState;
@@ -61,6 +62,15 @@ impl NotamCoordinator {
 
         for (src, wire_key, bytes) in store.list_notam_contributions()? {
             if let Ok(mut entry) = serde_json::from_slice::<StoredContribution>(&bytes) {
+                if !coord.allow_test_notams
+                    && env_gate::is_test_or_regression_notam(
+                        &entry.item.notam_id,
+                        &entry.item.text,
+                        &entry.item.raw_text,
+                    )
+                {
+                    continue;
+                }
                 Self::refine_item_geometry(&mut entry.item);
                 coord.contributions.insert((src, wire_key), entry);
             }

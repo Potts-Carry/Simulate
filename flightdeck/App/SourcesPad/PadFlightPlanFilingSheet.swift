@@ -23,6 +23,13 @@ struct PadFlightPlanFilingSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                #if FLIGHTDECK_STAGING
+                Section {
+                    PadStagingEnvironmentBanner(subtitle: "Leidos Lab · Not Live ATC")
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                        .listRowBackground(Color.clear)
+                }
+                #endif
                 if let vm {
                     statusHeaderSection(vm: vm)
 

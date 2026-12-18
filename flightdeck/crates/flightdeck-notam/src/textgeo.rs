@@ -68,9 +68,7 @@ fn flush_tok(cur: &mut String, out: &mut Vec<Tok>) {
 
 pub(super) fn is_ordinal_marker(tok: &str) -> bool {
     let core = tok.strip_suffix('.').unwrap_or(tok);
-    (1..=2).contains(&core.len())
-        && tok.ends_with('.')
-        && core.bytes().all(|b| b.is_ascii_digit())
+    (1..=2).contains(&core.len()) && tok.ends_with('.') && core.bytes().all(|b| b.is_ascii_digit())
 }
 
 pub(super) fn parse_pos_at(toks: &[Tok], idx: usize) -> Option<(NmsLatLon, usize, bool)> {
@@ -139,9 +137,27 @@ pub(super) fn is_excluded_before(toks: &[Tok], start_idx: usize) -> bool {
 fn has_area_context(text: &str) -> bool {
     let up = text.to_ascii_uppercase();
     [
-        "AREA", "BOUNDED", "WI ", "WITHIN", "POLYGON", "SECTOR", "ZONE", "TFR",
-        "TEMPORARY FLIGHT RESTRICTION", "RESTRICTED", "PROHIBITED", "DANGER", "AIRSPACE",
-        "UAS", "PJE", "TEMPO", "TRA ", "TSA ", "ED-R", "LATERAL", "BOUNDARY",
+        "AREA",
+        "BOUNDED",
+        "WI ",
+        "WITHIN",
+        "POLYGON",
+        "SECTOR",
+        "ZONE",
+        "TFR",
+        "TEMPORARY FLIGHT RESTRICTION",
+        "RESTRICTED",
+        "PROHIBITED",
+        "DANGER",
+        "AIRSPACE",
+        "UAS",
+        "PJE",
+        "TEMPO",
+        "TRA ",
+        "TSA ",
+        "ED-R",
+        "LATERAL",
+        "BOUNDARY",
     ]
     .iter()
     .any(|kw| up.contains(kw))

@@ -82,7 +82,9 @@ fn parse_lat_part(raw: &str) -> Option<f64> {
 fn parse_lon_part(raw: &str) -> Option<f64> {
     let cleaned = strip_dms_symbols(raw);
     let (digits, sign) = split_hemi(&cleaned, 'E', 'W')?;
-    let int_len = digits.split_once('.').map_or(digits.len(), |(i, _)| i.len());
+    let int_len = digits
+        .split_once('.')
+        .map_or(digits.len(), |(i, _)| i.len());
     let mag = parse_dms_number(digits, 3).or_else(|| {
         if int_len == 6 {
             parse_dms_number(digits, 2)

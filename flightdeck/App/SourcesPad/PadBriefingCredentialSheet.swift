@@ -44,6 +44,13 @@ struct PadBriefingCredentialSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                #if FLIGHTDECK_STAGING
+                Section {
+                    PadStagingEnvironmentBanner(subtitle: "Staging Auth & Credentials")
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                        .listRowBackground(Color.clear)
+                }
+                #endif
                 if let oidcSettings = store.oidcSettings(), let oidc = store.oidcSession {
                     PadOidcAccountSection(
                         settings: oidcSettings,

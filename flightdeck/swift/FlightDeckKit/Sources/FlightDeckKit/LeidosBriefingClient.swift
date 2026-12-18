@@ -63,20 +63,29 @@ public enum BriefingClientError: Error, LocalizedError, Equatable, Sendable {
 public struct LeidosBriefingClient: Sendable {
     private let session: URLSession
     private let summarizer: any BriefingSummaryProvider
+    private let environment: FlightDeckEnvironment
 
     public init(
         session: URLSession = .shared,
-        summarizer: any BriefingSummaryProvider = RustBriefingSummarizer()
+        summarizer: any BriefingSummaryProvider = RustBriefingSummarizer(),
+        environment: FlightDeckEnvironment? = nil
     ) {
         self.session = session
         self.summarizer = summarizer
+        self.environment = environment ?? FlightDeckBuildGate.resolveEnvironment()
+    }
+
+    private func requireValidatedBaseURL(_ settings: BriefingRelaySettings) throws -> URL {
+        guard let base = settings.normalizedBaseURL,
+              (try? FlightDeckBuildGate.validateRelayURL(base, for: environment)) != nil else {
+            throw BriefingClientError.invalidRelayURL(settings.baseURLString)
+        }
+        return base
     }
 
     /// Calls `GET /healthz` to confirm relay connectivity and upstream Leidos readiness.
     public func checkHealth(settings: BriefingRelaySettings) async throws -> RelayHealthStatus {
-        guard let base = settings.normalizedBaseURL else {
-            throw BriefingClientError.invalidRelayURL(settings.baseURLString)
-        }
+        let base = try requireValidatedBaseURL(settings)
         let url = base.appendingPathComponent("healthz")
         var req = URLRequest(url: url)
         req.httpMethod = "GET"
@@ -117,9 +126,7 @@ public struct LeidosBriefingClient: Sendable {
         draft: CurrentRouteBriefingDraft,
         settings: BriefingRelaySettings
     ) throws -> BriefingRequestPlan {
-        guard let base = settings.normalizedBaseURL else {
-            throw BriefingClientError.invalidRelayURL(settings.baseURLString)
-        }
+        let base = try requireValidatedBaseURL(settings)
         let depUnix = Int64(Date().timeIntervalSince1970) + Int64(settings.departureLeadMinutes) * 60
         let ngbSpec = try Self.routePayload(draft: draft, settings: settings, departureUnix: depUnix, includeNgbType: true)
         let pdfSpec = try Self.routePayload(draft: draft, settings: settings, departureUnix: depUnix, includeNgbType: false)
@@ -153,9 +160,7 @@ public struct LeidosBriefingClient: Sendable {
         aircraft: UserAircraftProfile,
         settings: BriefingRelaySettings
     ) throws -> BriefingRequestPlan {
-        guard let base = settings.normalizedBaseURL else {
-            throw BriefingClientError.invalidRelayURL(settings.baseURLString)
-        }
+        let base = try requireValidatedBaseURL(settings)
         let normalizedFix = AviationPhoneticParser.normalizeIdentifier(fixName)
         guard !normalizedFix.isEmpty else {
             throw BriefingClientError.serverError(
@@ -362,9 +367,7 @@ public struct LeidosBriefingClient: Sendable {
         authorizer: any RelayAuthorizationProvider,
         nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
     ) async throws -> FlightPlanRecord {
-        guard let base = settings.normalizedBaseURL else {
-            throw BriefingClientError.invalidRelayURL(settings.baseURLString)
-        }
+        let base = try requireValidatedBaseURL(settings)
         let wireReq: WireRequest
         do {
             wireReq = try FplBridge.prepareWireRequest(

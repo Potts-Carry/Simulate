@@ -902,6 +902,8 @@ FlightDeckByteBuffer flightdeck_session_sync_apply_pull_json(
     const char *pull_json_utf8
 );
 
+bool flightdeck_build_is_staging(void);
+
 #ifdef __cplusplus
 }
 #endif

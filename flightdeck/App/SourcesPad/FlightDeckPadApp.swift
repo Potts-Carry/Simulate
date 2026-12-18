@@ -58,6 +58,12 @@ struct FlightDeckPadApp: App {
             .onAppear {
                 guard !didApplyLaunchOptions else { return }
                 didApplyLaunchOptions = true
+                #if !FLIGHTDECK_STAGING
+                assert(
+                    FlightDeckBuildGate.resolveEnvironment() == .production,
+                    "Production build must never resolve to staging environment"
+                )
+                #endif
                 applyCommandLineLaunchOptionsIfPresent()
             }
             .task {
