@@ -31,8 +31,8 @@ if grep -iE 'Local\.xcconfig|Local\.Staging\.xcconfig' "${prod_xcconfig}"; then
 fi
 
 grep -q 'webcredentials:sokoly\.systems' "${prod_entitlements}" || fail "FlightDeckPad.Production.entitlements missing webcredentials:sokoly.systems"
-if grep -iE 'staging|test' "${prod_entitlements}"; then
-    fail "FlightDeckPad.Production.entitlements contains forbidden staging/test domain"
+if grep -iE 'staging|test|mode=developer' "${prod_entitlements}"; then
+    fail "FlightDeckPad.Production.entitlements contains forbidden staging/test domain or developer mode"
 fi
 
 if grep -iE 'api-test\.sokoly\.systems|auth-staging\.sokoly\.systems' "${base_xcconfig}"; then
