@@ -5,15 +5,17 @@ use icao_fpl::icao::{AerodromeLocation, CruisingLevel, CruisingSpeed, DurationHm
 use icao_fpl::identity::{PilotContact, PilotProfile, UserId};
 use icao_fpl::lifecycle::{FilingState, FilingStatus};
 use icao_fpl::plan::{DepartureSchedule, FlightPlanRecord, PlanId};
-use icao_fpl::policy::FaaFssPolicy;
+use icao_fpl::policy::{FaaFssPolicy, FilingPolicy};
 use icao_fpl::protocol::leidos_fields::{
     from_leidos_fields, leidos_instant, parse_duration, parse_instant, to_leidos_fields,
 };
 use icao_fpl::protocol::{FilingCommand, WireResponse, apply_wire_response};
 use icao_fpl::vehicle::{
-    AircraftTypeDesignator, AvionicsEquipment, Field18Defaults, SurvivalAndAppearance, UserVehicle,
-    VehicleId, VehicleIdentity, VehiclePerformance, WakeTurbulenceCategory,
+    Adsb1090Code, AircraftTypeDesignator, AvionicsEquipment, ComNavCode, EquipmentToggle,
+    Field18Defaults, SurvivalAndAppearance, TransponderCode, UserVehicle, VehicleId,
+    VehicleIdentity, VehiclePerformance, WakeTurbulenceCategory,
 };
+use icao_fpl::viewmodel::{VehicleEditorAction, VehicleEditorState};
 use serde_json::{Value, json};
 
 type R<T = ()> = Result<T, Box<dyn std::error::Error>>;
@@ -221,5 +223,107 @@ fn fetch_reads_leidos_copy_and_merges_local_edits() -> R {
         return Err("not filed".into());
     };
     assert_eq!(meta.version_stamp.as_deref(), Some("20261215121500000"));
+    Ok(())
+}
+
+fn configure_n6017n_editor() -> R<VehicleEditorState> {
+    let uid = UserId::new("u-n6017n")?;
+    let base = UserVehicle {
+        id: VehicleId::new("v-n6017n")?,
+        owner_user_id: uid,
+        display_name: "Cessna 172S".to_owned(),
+        is_default: true,
+        identity: VehicleIdentity {
+            registration: "N6017N".to_owned(),
+            default_callsign: None,
+            aircraft_type: AircraftTypeDesignator::Icao("C172".to_owned()),
+            wake_turbulence: WakeTurbulenceCategory::Light,
+            icao24_hex: Some("A7CE50".to_owned()),
+            home_base: None,
+        },
+        avionics: AvionicsEquipment::default(),
+        field18_defaults: Field18Defaults::default(),
+        sar: SurvivalAndAppearance {
+            color_and_markings: "WHITE:RED".to_owned(),
+            ..SurvivalAndAppearance::default()
+        },
+        performance: VehiclePerformance::default(),
+    };
+    let mut vm = VehicleEditorState::new(base);
+    for (code, installed) in [
+        (ComNavCode::G, false),
+        (ComNavCode::B, true),
+        (ComNavCode::G, true),
+        (ComNavCode::Y, true),
+    ] {
+        vm = vm.reduce(VehicleEditorAction::SetComNavCode {
+            code,
+            installed,
+            serviceable: true,
+        });
+    }
+    vm = vm.reduce(VehicleEditorAction::SetTransponder {
+        transponder: Some(EquipmentToggle::serviceable(TransponderCode::E)),
+    });
+    vm = vm.reduce(VehicleEditorAction::SetAdsb1090 {
+        adsb: Some(EquipmentToggle::serviceable(Adsb1090Code::B2)),
+    });
+    for (tag, value) in [("SUR/", "260B"), ("PBN/", "B2C2D2"), ("PER/", "B")] {
+        vm = vm.reduce(VehicleEditorAction::SetField18Default {
+            tag: tag.to_owned(),
+            value: value.to_owned(),
+        });
+    }
+    Ok(vm)
+}
+
+#[test]
+fn n6017n_sbgry_eb2_field18_and_adsc_wire_roundtrip() -> R {
+    let vm = configure_n6017n_editor()?;
+    assert!(vm.can_save, "unexpected validation issues: {:?}", vm.issues);
+    assert_eq!(vm.encoded_10a_preview, "SBGRY");
+    assert_eq!(vm.encoded_10b_preview, "EB2");
+    assert_eq!(
+        vm.encoded_field18_preview,
+        "PBN/B2C2D2 SUR/260B CODE/A7CE50 PER/B"
+    );
+
+    let uid = UserId::new("u-n6017n")?;
+    let mut pilot = PilotProfile::new(uid.clone());
+    pilot.contact = PilotContact {
+        full_name: "N6017N Pilot".to_owned(),
+        phone: "555-0100".to_owned(),
+        home_base: "KLNS".to_owned(),
+        home_base_phone: None,
+    };
+    let mut rec =
+        FlightPlanRecord::new_draft(PlanId::new("w-n6017n")?, uid, &vm.vehicle, &pilot, T0);
+    rec.plan.departure = Some(AerodromeLocation::parse("KLNS")?);
+    rec.plan.destination = Some(AerodromeLocation::parse("KDOV")?);
+    rec.plan.departure_schedule = DepartureSchedule::from_minutes_from_now(T0, 30, 0, "UTC");
+    rec.plan.route_raw = "DCT".to_owned();
+    rec.plan.total_eet = Some(DurationHm::from_hm(1, 0));
+    rec.plan.supplementary.persons_on_board = "1".to_owned();
+    let issues = FaaFssPolicy::default().validate(&rec.plan, T0);
+    assert!(issues.is_empty(), "policy issues: {issues:?}");
+
+    let wire = to_leidos_fields(&rec.plan, T0);
+    assert_eq!(wire["aircraftIdentifier"], "N6017N");
+    assert_eq!(wire["aircraftEquipment"], "SBGRY");
+    assert_eq!(wire["surveillanceEquipment"], "EB2");
+    assert_eq!(wire["otherInfo"], "PBN/B2C2D2 SUR/260B CODE/A7CE50 PER/B");
+
+    let roundtrip = from_leidos_fields(&Value::Object(wire), &rec.plan);
+    assert_eq!(roundtrip.field18.pbn, vec!["B2", "C2", "D2"]);
+    assert_eq!(roundtrip.field18.sur.as_deref(), Some("260B"));
+    assert_eq!(roundtrip.field18.code.as_deref(), Some("A7CE50"));
+    assert_eq!(roundtrip.field18.per.as_deref(), Some("B"));
+
+    let with_adsc = vm
+        .reduce(VehicleEditorAction::SetAdscFans { state: Some(true) })
+        .reduce(VehicleEditorAction::SetAdscAtn { state: Some(true) });
+    assert_eq!(with_adsc.encoded_10b_preview, "EB2D1G1");
+    let fans_inop = with_adsc.reduce(VehicleEditorAction::SetAdscFans { state: Some(false) });
+    assert_eq!(fans_inop.encoded_10b_preview, "EB2G1");
     Ok(())
 }

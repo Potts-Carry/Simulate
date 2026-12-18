@@ -123,7 +123,7 @@ impl FlightPlanAlertKind {
         match compact.as_str() {
             "TFR" => Some(Self::Tfr),
             "AIRPORTRUNWAYRESTRICTION" => Some(Self::AirportRunwayRestriction),
-            "CONVECTIVESIGMET" => Some(Self::ConvectiveSigmet),
+            "CONVECTIVESIGMET" | "CONVECTIONSIGMET" => Some(Self::ConvectiveSigmet),
             "SIGMET" => Some(Self::Sigmet),
             "WEATHERWATCH" => Some(Self::WeatherWatch),
             "CENTERWEATHERADVISORY" => Some(Self::CenterWeatherAdvisory),

@@ -193,8 +193,8 @@ extension FlightDeckController {
             return updated
         }
 
-        let gate = authSessionGate
-        switch gate {
+        let initialGate = authSessionGate
+        switch initialGate {
         case .signedOut:
             let reason: String = switch filingAuthStatus {
             case let .emailUnverified(_, _, _, msg), let .signInRequired(msg), let .oidcNotConfigured(msg):
@@ -205,7 +205,7 @@ extension FlightDeckController {
             NotificationCenter.default.post(name: .briefingSignInRequired, object: nil)
             throw BriefingClientError.authenticationRequired(reason)
         case let .authenticated(_, expiresAtUnix):
-            if let exp = expiresAtUnix, exp <= nowUnix {
+            if filingAuthGateOverride != nil, let exp = expiresAtUnix, exp <= nowUnix {
                 NotificationCenter.default.post(name: .briefingSignInRequired, object: nil)
                 throw BriefingClientError.authenticationRequired(
                     "Your OIDC session has expired. Sign in again to file or manage flight plans."
@@ -227,6 +227,14 @@ extension FlightDeckController {
             }
         } else {
             authorizer = try briefingSettingsStore.makeAuthorizer(for: briefingSettings)
+        }
+
+        let gate = authSessionGate
+        if case .signedOut = gate {
+            NotificationCenter.default.post(name: .briefingSignInRequired, object: nil)
+            throw BriefingClientError.authenticationRequired(
+                "Sign in with your OIDC account to file or manage flight plans."
+            )
         }
 
         let client = LeidosBriefingClient()

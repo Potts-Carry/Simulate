@@ -11,13 +11,7 @@ pub(super) fn validate_field18(
     total_eet: Option<DurationHm>,
 ) -> Vec<ValidationIssue> {
     let mut issues = Vec::new();
-    if f18.pbn.len() > 8 {
-        issues.push(ValidationIssue::error(
-            ValidationField::Field18,
-            "too_many_pbn_codes",
-            "Field 18 PBN/ accepts at most 8 capability codes.",
-        ));
-    }
+    validate_pbn_codes(&f18.pbn, &mut issues);
     validate_dof(f18.dof.as_deref(), &mut issues);
     validate_orgn(f18.orgn.as_deref(), &mut issues);
     validate_code_and_per(f18.code.as_deref(), f18.per.as_deref(), &mut issues);
@@ -45,6 +39,53 @@ pub(super) fn validate_field18(
         ));
     }
     issues
+}
+
+fn validate_pbn_codes(pbn: &[String], issues: &mut Vec<ValidationIssue>) {
+    if pbn.len() > 8 {
+        issues.push(ValidationIssue::error(
+            ValidationField::Field18,
+            "too_many_pbn_codes",
+            "Field 18 PBN/ accepts at most 8 capability codes.",
+        ));
+    }
+    for code in pbn {
+        let up = code.trim().to_ascii_uppercase();
+        if !matches!(
+            up.as_str(),
+            "A1" | "B1"
+                | "B2"
+                | "B3"
+                | "B4"
+                | "B5"
+                | "B6"
+                | "C1"
+                | "C2"
+                | "C3"
+                | "C4"
+                | "D1"
+                | "D2"
+                | "D3"
+                | "D4"
+                | "L1"
+                | "O1"
+                | "O2"
+                | "O3"
+                | "O4"
+                | "S1"
+                | "S2"
+                | "T1"
+                | "T2"
+        ) {
+            issues.push(ValidationIssue::error(
+                ValidationField::Field18,
+                "invalid_pbn_code",
+                format!(
+                    "Field 18 PBN/ code '{code}' is not a recognized ICAO Doc 4444 / FAA PBN capability code."
+                ),
+            ));
+        }
+    }
 }
 
 fn validate_code_and_per(code: Option<&str>, per: Option<&str>, issues: &mut Vec<ValidationIssue>) {

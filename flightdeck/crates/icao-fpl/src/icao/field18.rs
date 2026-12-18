@@ -98,7 +98,7 @@ impl Field18 {
     pub fn format_canonical(&self) -> String {
         let mut tokens: Vec<String> = Vec::new();
         push_joined(&mut tokens, "STS/", &self.sts);
-        push_joined(&mut tokens, "PBN/", &self.pbn);
+        push_concat(&mut tokens, "PBN/", &self.pbn);
         push_opt(&mut tokens, "NAV/", &self.nav);
         push_opt(&mut tokens, "COM/", &self.com);
         push_opt(&mut tokens, "DAT/", &self.dat);
@@ -205,23 +205,31 @@ fn push_joined(out: &mut Vec<String>, prefix: &str, vals: &[String]) {
     }
 }
 
+fn push_concat(out: &mut Vec<String>, prefix: &str, vals: &[String]) {
+    let joined: String = vals
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if !joined.is_empty() {
+        out.push(format!("{prefix}{joined}"));
+    }
+}
+
 fn split_words(val: &str) -> Vec<String> {
     val.split_whitespace().map(str::to_owned).collect()
 }
 
-fn split_pbn(val: &str) -> Vec<String> {
-    if val.contains(' ') {
-        return split_words(val);
-    }
+pub(crate) fn split_pbn(val: &str) -> Vec<String> {
     let mut out = Vec::new();
-    let chars: Vec<char> = val.chars().collect();
-    let mut idx = 0usize;
-    while idx < chars.len() {
-        let pair: String = chars.iter().skip(idx).take(2).collect();
-        if !pair.is_empty() {
-            out.push(pair);
+    for word in val.trim().to_ascii_uppercase().split_whitespace() {
+        let chars: Vec<char> = word.chars().collect();
+        for pair in chars.chunks(2) {
+            let token: String = pair.iter().collect();
+            if !token.is_empty() {
+                out.push(token);
+            }
         }
-        idx = idx.saturating_add(2);
     }
     out
 }

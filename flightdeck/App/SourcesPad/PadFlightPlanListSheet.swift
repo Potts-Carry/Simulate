@@ -1,5 +1,8 @@
 import SwiftUI
 import FlightDeckKit
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Thin SwiftUI Flight Plan List strictly driven by Rust `FlightPlanListView` (F-01..F-04, E-01, I-01).
 struct PadFlightPlanListSheet: View {
@@ -10,6 +13,7 @@ struct PadFlightPlanListSheet: View {
     @State private var errorMessage: String?
     @State private var syncStatusMessage: String?
     @State private var isSyncing: Bool = false
+    @State private var previousIdleTimerDisabled: Bool = false
 
     var body: some View {
         NavigationStack {
@@ -162,6 +166,15 @@ struct PadFlightPlanListSheet: View {
             }
             .onAppear {
                 controller.refreshFlightPlanListView()
+                #if canImport(UIKit)
+                previousIdleTimerDisabled = UIApplication.shared.isIdleTimerDisabled
+                UIApplication.shared.isIdleTimerDisabled = true
+                #endif
+            }
+            .onDisappear {
+                #if canImport(UIKit)
+                UIApplication.shared.isIdleTimerDisabled = previousIdleTimerDisabled
+                #endif
             }
             .task {
                 controller.refreshFlightPlanListView()

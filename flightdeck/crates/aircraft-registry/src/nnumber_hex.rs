@@ -149,6 +149,12 @@ mod tests {
                 .as_deref(),
             Some("A00725")
         );
+        assert_eq!(
+            nnumber_to_icao24("N6017N")
+                .map(format_mode_s_hex)
+                .as_deref(),
+            Some("A7CE50")
+        );
     }
 
     #[test]
