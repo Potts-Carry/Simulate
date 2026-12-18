@@ -1319,11 +1319,15 @@ dependencies = [
  "flightbag-core",
  "flightdeck-link",
  "glam 0.33.12",
+ "i_overlay",
  "indicate-instrument-hud",
  "indicate-instrument-state",
  "libm",
+ "roxmltree",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
+ "time",
  "world",
  "world-core",
  "world-notices",
@@ -3171,7 +3175,7 @@ dependencies = [
 [[package]]
 name = "maplibre"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=26d335c8ad4089f4231bae7e6bb9cabc7a0908da#26d335c8ad4089f4231bae7e6bb9cabc7a0908da"
+source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=8d87a19c871f951dc05b30005265b9d3482cb69f#8d87a19c871f951dc05b30005265b9d3482cb69f"
 dependencies = [
  "async-trait",
  "bytemuck",
@@ -3229,7 +3233,7 @@ dependencies = [
 [[package]]
 name = "maplibre-build-tools"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=26d335c8ad4089f4231bae7e6bb9cabc7a0908da#26d335c8ad4089f4231bae7e6bb9cabc7a0908da"
+source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=8d87a19c871f951dc05b30005265b9d3482cb69f#8d87a19c871f951dc05b30005265b9d3482cb69f"
 dependencies = [
  "flate2",
  "log",
@@ -3242,7 +3246,7 @@ dependencies = [
 [[package]]
 name = "maplibre-coords"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=26d335c8ad4089f4231bae7e6bb9cabc7a0908da#26d335c8ad4089f4231bae7e6bb9cabc7a0908da"
+source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=8d87a19c871f951dc05b30005265b9d3482cb69f#8d87a19c871f951dc05b30005265b9d3482cb69f"
 dependencies = [
  "bytemuck",
  "bytemuck_derive",
@@ -3254,7 +3258,7 @@ dependencies = [
 [[package]]
 name = "maplibre-tcs"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=26d335c8ad4089f4231bae7e6bb9cabc7a0908da#26d335c8ad4089f4231bae7e6bb9cabc7a0908da"
+source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=8d87a19c871f951dc05b30005265b9d3482cb69f#8d87a19c871f951dc05b30005265b9d3482cb69f"
 dependencies = [
  "downcast-rs 2.0.2",
  "maplibre-coords",
@@ -6324,6 +6328,7 @@ dependencies = [
  "flightbag",
  "flightdeck-link",
  "flightdeck-map",
+ "futures-util",
  "gilrs",
  "glam 0.33.12",
  "image",

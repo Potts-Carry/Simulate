@@ -22,6 +22,44 @@ struct AeroDownloadsTests {
         """
     }
 
+    @Test("Waypoint tie-breaking uses each installed file and still checks expiry and removal")
+    func waypointCommunications() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let now = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
+        let start = now.addingTimeInterval(-3600)
+        let end = now.addingTimeInterval(3600)
+        func pack(_ name: String, _ trailer: String) throws -> InstalledAeroPack {
+            let file = root.appendingPathComponent(name)
+            let data = Data(("waypoint" + trailer).utf8)
+            try data.write(to: file)
+            return InstalledAeroPack(
+                authority: .faaNasrWaypoints, airacCode: "2611",
+                effectiveDate: "2026-10-29", expiresDate: "2026-11-26",
+                effectiveFromUtc: start, effectiveUntilUtc: end,
+                sha256Hex: String(repeating: "a", count: 64), sizeBytes: Int64(data.count),
+                minZoom: 0, maxZoom: 12, bounds: [-180, -90, 180, 90],
+                filePath: file.path, isBundledSeed: false
+            )
+        }
+        let fallback = try pack("a.bin", "00000000")
+        let comms = try pack("b.bin", "FBCOMM01")
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode([fallback, comms]).write(to: root.appendingPathComponent("store_index.json"))
+        let store = AeroDataPackStore(
+            storeDirectory: root, resourceDirectoryOverride: root, subscriptionDefaults: try Self.scratchDefaults()
+        )
+        for _ in 0..<2 {
+            #expect(store.validity(for: .faaNasrWaypoints, at: now).activePack?.filePath == comms.filePath)
+        }
+        let atExpiry = store.validity(for: .faaNasrWaypoints, at: end).activePack
+        #expect(atExpiry == nil || atExpiry?.isBundledSeed == true)
+        try FileManager.default.removeItem(atPath: comms.filePath)
+        #expect(store.validity(for: .faaNasrWaypoints, at: now).activePack?.filePath == fallback.filePath)
+    }
+
     @Test("Subscriptions survive a relaunch and start out unstored")
     func subscriptionsPersist() throws {
         let defaults = try Self.scratchDefaults()

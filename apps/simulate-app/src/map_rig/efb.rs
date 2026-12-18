@@ -8,8 +8,8 @@ use std::time::Duration;
 use serde_json::Value;
 use sim_maplibre::{
     ApproachPlateOverlay, ChartAssetStore, ChartSymbologyInput, EfbBasemap, EfbDisplayMode,
-    EfbFollowMode, EfbLayerFlags, EfbMapConfig, EfbMapSurface, EfbPacer, EfbRefreshPolicy, FixPick,
-    FlightPlan, RouteProgress, SceneryEndpoints, SharedMapRuntime,
+    EfbFollowMode, EfbMapConfig, EfbMapSurface, EfbPacer, EfbRefreshPolicy, FixPick, FlightPlan,
+    RouteProgress, SceneryEndpoints, SharedMapRuntime,
 };
 use sim_scenery::{AirportRecord, AirportSceneryExt, builtin_airport_database};
 use web_time::Instant;
@@ -17,7 +17,9 @@ use web_time::Instant;
 use crate::error::AppSimError;
 
 mod cockpit;
+mod graphic;
 mod interaction;
+mod layers;
 mod page;
 #[cfg(test)]
 mod tests;
@@ -52,13 +54,15 @@ pub enum EfbCommand {
     CycleOpacity,
     /// Show or hide the airport surface diagram.
     ToggleDiagram,
+    /// Toggle the FAA Graphic TFR layer independently of NASR.
+    ToggleGraphicTfr,
     /// Follow ownship again.
     Recenter,
     /// Pan the shown view by `[dx, dy]` texture pixels and stop following ownship.
     PanPixels([f32; 2]),
-    /// Inspect NASR airspace at `[latitude, longitude]` in degrees, or clear the selection.
+    /// Inspect TFRs and NASR airspace at `[latitude, longitude]` in degrees, or clear the selection.
     InspectAirspace(Option<[f64; 2]>),
-    /// Pick a route fix or inspect a NASR sector at a point in texture pixels.
+    /// Pick a route fix or inspect airspace at a point in texture pixels.
     #[cfg(any(target_arch = "wasm32", test))]
     Pick([f32; 2]),
     /// Draw the plan over this basemap.
@@ -92,6 +96,8 @@ pub struct EfbStatus {
     pub plate_opacity_pct: u32,
     /// Whether the airport surface diagram is drawn.
     pub diagram_shown: bool,
+    /// FAA coverage label and enabled state for hosts carrying national TFR graphics.
+    pub graphic_tfr: Option<(String, bool)>,
     /// Active airport code, e.g. `KEWR`.
     pub airport: String,
     /// Title of the active approach plate, e.g. `ILS OR LOC RWY 22L`.
@@ -124,6 +130,7 @@ pub struct EfbRig {
     /// Whether the plate shows in `[compact, expanded]`.
     plate_shown: [bool; 2],
     diagram_shown: bool,
+    graphics: Option<graphic::GraphicFeed>,
     opacity_step: usize,
     pacer: EfbPacer,
     dirty: bool,
@@ -169,6 +176,7 @@ impl EfbRig {
             plate_title: None,
             plate_shown: [false, true],
             diagram_shown: true,
+            graphics: graphic::GraphicFeed::for_host(),
             opacity_step: 0,
             pacer: EfbPacer::new(EfbRefreshPolicy::default()),
             dirty: true,
@@ -211,29 +219,6 @@ impl EfbRig {
     #[must_use]
     pub fn needs_redraw(&self) -> bool {
         self.dirty || (!self.collapsed && self.surface.needs_redraw())
-    }
-
-    /// What the EFB shows.
-    #[must_use]
-    pub fn status(&self) -> EfbStatus {
-        let follow = self.surface.follow_mode();
-        EfbStatus {
-            mode: self.mode(),
-            collapsed: self.collapsed && self.mode() == EfbDisplayMode::CompactCorner,
-            zoom: self.surface.zoom(),
-            north_up: follow == EfbFollowMode::FollowNorthUp,
-            custom_bearing: self.surface.has_custom_bearing(),
-            free_pan: follow == EfbFollowMode::FreePan,
-            plate_shown: self.plate_visible(),
-            plate_opacity_pct: (self.surface.plate_opacity() * 100.0).round() as u32,
-            diagram_shown: self.diagram_shown,
-            airport: self
-                .airport
-                .as_ref()
-                .map_or_else(String::new, |a| a.0.clone()),
-            plate_title: self.plate_title.clone(),
-            satellite: self.surface.basemap() == EfbBasemap::Satellite,
-        }
     }
 
     /// Resizes the expanded EFB page to `size_px`, its on-screen physical size.
@@ -307,6 +292,11 @@ impl EfbRig {
                 self.diagram_shown = !self.diagram_shown;
                 self.apply_layers()?;
             }
+            EfbCommand::ToggleGraphicTfr => {
+                if let Some(feed) = &mut self.graphics {
+                    feed.toggle();
+                }
+            }
             EfbCommand::Recenter => self.surface.recenter_ownship(),
             EfbCommand::PanPixels([dx, dy]) => self.surface.pan_by_pixels(dx, dy),
             EfbCommand::InspectAirspace(at) => self.surface.request_airspace_inspection(at),
@@ -332,6 +322,9 @@ impl EfbRig {
         if self.collapsed && self.mode() == EfbDisplayMode::CompactCorner {
             self.dirty = false;
             return Ok(false);
+        }
+        if let Some(feed) = &mut self.graphics {
+            self.dirty |= feed.poll(&mut self.surface)?;
         }
         self.dirty |= self.surface.poll_airspace_inspection()?;
         let ready = self.surface.has_ready_work();
@@ -363,30 +356,6 @@ impl EfbRig {
         self.surface.set_display_mode(mode);
         self.view = None;
         self.apply_layers()
-    }
-
-    fn mode_index(&self) -> usize {
-        match self.mode() {
-            EfbDisplayMode::CompactCorner => 0,
-            EfbDisplayMode::ExpandedEfb => 1,
-        }
-    }
-
-    fn plate_visible(&self) -> bool {
-        self.surface.approach_plate().is_some()
-            && self.plate_shown.get(self.mode_index()).copied() == Some(true)
-    }
-
-    fn apply_layers(&mut self) -> Result<(), AppSimError> {
-        let layers = EfbLayerFlags {
-            approach_plate: self.plate_shown.get(self.mode_index()).copied() == Some(true),
-            airport_diagram: self.diagram_shown,
-            ..EfbLayerFlags::default()
-        };
-        if layers != self.surface.layers() {
-            self.surface.set_layers(layers)?;
-        }
-        Ok(())
     }
 
     /// Registers an ad-hoc or supplemental [`AirportRecord`] (`ZMRS`, `EFHF`, `ZZ01`, ...)

@@ -466,11 +466,19 @@ struct MaplibreMetalView: UIViewRepresentable {
             case standard
             case extreme
             case tacEdge = "tac_edge"
+            case airspaceTilt = "tilt"
+
+            private static let tiltDuration: Double = {
+                let env = ProcessInfo.processInfo.environment
+                let cycles = env["FLIGHTDECK_PERF_TILT_CYCLES"].flatMap(Int.init) ?? 5
+                return 8 + 2 * Double(min(max(cycles, 1), 60))
+            }()
 
             var durationSeconds: Double {
                 switch self {
                 case .standard: 15.0
                 case .extreme, .tacEdge: 18.0
+                case .airspaceTilt: Self.tiltDuration
                 }
             }
         }
@@ -508,6 +516,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                     profile = .extreme
                 case "tac_edge", "tac-edge", "tacedge":
                     profile = .tacEdge
+                case "tilt":
+                    profile = .airspaceTilt
                 default:
                     profile = .standard
                 }
@@ -576,6 +586,7 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var perfTraceFrameCounter: UInt32 = 0
         private var perfBenchMapInitMediaTime: CFTimeInterval = -1.0
         private var perfBenchSetupDone: Bool = false
+        private var perfInspectedOutline: String?
         private var perfBenchStartMediaTime: CFTimeInterval = -1.0
         private var perfBenchLastStepMediaTime: CFTimeInterval = -1.0
         private var perfBenchFinished: Bool = false
@@ -605,6 +616,9 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var perfDiagPrevCpuSec: Double = Coordinator.processCpuSeconds()
         private var perfLastExportMediaTime: CFTimeInterval = 0.0
         private var perfLastRendererReady: Bool = false
+        private var perfLastTracksChanged = false
+        private var perfLastDynamicStyleChanged = false
+        private var perfLastGeoJsonChanged = false
         private var perfLastRendererLoading: Bool = false
         private var perfLastStateOrCameraChanged: Bool = false
         private var perfLastSettleWindowActive: Bool = false
@@ -2564,6 +2578,9 @@ struct MaplibreMetalView: UIViewRepresentable {
             }
             #if FLIGHTDECK_PERF_TRACE
             perfLastRendererReady = rendererReadyToDraw
+            perfLastTracksChanged = tracksUpdatedThisTick
+            perfLastDynamicStyleChanged = skyChangedThisTick || closurePulseUpdated
+            perfLastGeoJsonChanged = appliedAsyncGeoJson
             perfLastRendererLoading = rendererStillLoading
             perfLastStateOrCameraChanged = stateOrCameraChanged
             perfLastSettleWindowActive = settleWindowActive
@@ -3806,7 +3823,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             }
             let drawTotalMs = Double(drawTotalNs) / 1_000_000.0
             let intervalMs = Double(frameIntervalNs) / 1_000_000.0
-            if perfBenchProfile == .tacEdge && perfBenchSetupDone {
+            if (perfBenchProfile == .tacEdge || perfBenchProfile == .airspaceTilt) && perfBenchSetupDone {
                 let cpuNow = Self.processCpuSeconds()
                 let cpuDeltaMs = max(cpuNow - perfDiagPrevCpuSec, 0.0) * 1000.0
                 perfDiagPrevCpuSec = cpuNow
@@ -3820,6 +3837,12 @@ struct MaplibreMetalView: UIViewRepresentable {
                     "lat": curOrbDiag.latitude,
                     "lon": curOrbDiag.longitude,
                     "style_zoom": curOrbDiag.zoom,
+                    "pitch": curOrbDiag.pitchDeg,
+                    "wait_present_ms": Double(presentWaitNs) / 1_000_000.0,
+                    "step_ms": Double(stepNs) / 1_000_000.0,
+                    "tracks_changed": perfLastTracksChanged,
+                    "dynamic_style_changed": perfLastDynamicStyleChanged,
+                    "geojson_changed": perfLastGeoJsonChanged,
                     "equatorial_zoom": curOrbDiag.equatorialZoom,
                     "has_globe_pose": curOrbDiag.globePose != nil,
                     "vfr_terminal_active": vfrTerminalActive,
@@ -3923,7 +3946,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 perfBenchSetupDone = true
                 if parent.primaryMode != .map { parent.primaryMode = .map }
                 if parent.followMode != .free { parent.followMode = .free }
-                if perfBenchProfile == .tacEdge {
+                if perfBenchProfile == .tacEdge || perfBenchProfile == .airspaceTilt {
                     if !parent.northLocked { parent.northLocked = true }
                 } else if parent.northLocked {
                     parent.northLocked = false
@@ -3937,7 +3960,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 heavy.airportSurface = true
                 heavy.flightPlanRoute = true
                 heavy.airportRunways = true
-                if parent.layers != heavy {
+                if perfBenchProfile != .airspaceTilt && parent.layers != heavy {
                     parent.layers = heavy
                 }
                 let benchSite = perfBenchSite ?? PerfBenchSite(
@@ -3949,13 +3972,19 @@ struct MaplibreMetalView: UIViewRepresentable {
                 liveOrbit = OrbitCameraState(
                     latitude: benchSite.latitude,
                     longitude: benchSite.longitude,
-                    zoom: perfBenchProfile == .tacEdge ? 8.9 : 5.0,
+                    zoom: perfBenchProfile == .airspaceTilt ? activeOrbit.zoom : (perfBenchProfile == .tacEdge ? 8.9 : 5.0),
                     pitchDeg: 0.0,
                     bearingDeg: 0.0,
                     centerElevationMeters: benchSite.elevationMeters,
                     globePose: nil
                 )
                 syncLiveOrbitToBinding(force: false, nowMedia: nowMedia)
+                if perfBenchProfile == .airspaceTilt,
+                   let ident = ProcessInfo.processInfo.environment["FLIGHTDECK_PERF_AIRSPACE"] {
+                    perfInspectedOutline = parent.controller.airspacesAtPoint(
+                        latitudeDeg: benchSite.latitude, longitudeDeg: benchSite.longitude
+                    ).first { $0.ident == ident || $0.name.hasPrefix(ident + " ") }?.outlineGeoJson
+                }
                 perfBenchStartMediaTime = nowMedia + 2.5
                 perfBenchLastStepMediaTime = 0.0
                 noteInteractiveActivity()
@@ -3983,6 +4012,19 @@ struct MaplibreMetalView: UIViewRepresentable {
             let cx = Double(max(view.bounds.width, 320.0)) * 0.5
             let cy = Double(max(view.bounds.height, 240.0)) * 0.5
             switch perfBenchProfile {
+            case .airspaceTilt:
+                // Hold the map still on each side of the gesture sequence to measure idle cost.
+                guard elapsed >= 3.0, elapsed < perfBenchProfile.durationSeconds - 5 else {
+                    if isPerfBenchGesture { isPerfBenchGesture = false }
+                    return
+                }
+                isPerfBenchGesture = true
+                let high = min(68.0, Self.maxAllowedPitch(forEquatorialZoom: activeOrbit.equatorialZoom))
+                let target = high * (0.5 - 0.5 * cos((elapsed - 3.0) * .pi))
+                var pose = MaplibreVisionOSGlobePose()
+                if maplibre_visionos_orbit_globe(mapPtr, 0, target - activeOrbit.pitchDeg, high, &pose) {
+                    applyGlobePose(pose, forceZeroBearing: true)
+                }
             case .standard:
                 isPerfBenchGesture = true
                 stepStandardPerfBench(elapsed: elapsed, dt: dt, cx: cx, cy: cy, mapPtr: mapPtr)
@@ -4544,6 +4586,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 viewport: view.bounds.size
             )
 
+            let graphicTfrGeoJson = parent.controller.graphicTfrGeoJson
             let briefingRev = parent.controller.briefingOverlayRevision
             let briefingGeoJson = desiredBody.isEarthWgs84
                 ? parent.controller.briefingHazardsGeoJson()
@@ -4573,6 +4616,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     airportBeaconsGeoJson: airportBeaconsGeoJson,
                     enrouteAirwaysGeoJson: airwaysGeoJson,
                     briefingHazardsGeoJson: briefingGeoJson,
+                    graphicTfrGeoJson: graphicTfrGeoJson,
                     weatherStationsGeoJson: weatherStationsGeoJson,
                     weatherAdvisoriesGeoJson: weatherAdvisoriesGeoJson,
                     drapedSectionalManifestUrl: desiredDrapeSectionalManifestUrl,
@@ -4676,6 +4720,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             self.lastAppliedLayerVisibility.removeAll()
             if desiredBody.isEarthWgs84 {
                 self.lastUploadedGeoJsonBySource[EarthStyleBuilder.briefingHazardsSourceId] = briefingGeoJson
+                self.lastUploadedGeoJsonBySource[EarthStyleBuilder.graphicTfrSourceId] = graphicTfrGeoJson
                 self.lastUploadedGeoJsonBySource[EarthStyleBuilder.weatherStationsSourceId] = weatherStationsGeoJson
                 self.lastUploadedGeoJsonBySource[EarthStyleBuilder.weatherAdvisoriesSourceId] = weatherAdvisoriesGeoJson
             }
@@ -4795,6 +4840,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             return (hash & 0x001F_FFFF_FFFF_FFFF) | 1
         }
 
+        private static let aeroNavSpanGrowth = 1.35
         private static let aeroNavZoomCutoffs: [Double] = [3.45, 5.0, 6.5, 8.2, 9.8, 11.5]
         private static let aeroNavBandQueryZooms: [Double] = [3.0, 4.3, 5.8, 7.4, 9.0, 10.6, 12.2]
 
@@ -5086,7 +5132,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                     centerLonDeg: refLon,
                     zoom: bboxZoom,
                     pitchDeg: curOrb.pitchDeg,
-                    viewport: viewport
+                    viewport: viewport,
+                    prefetchNavTilt: isUserGestureActive
                 )
             }
             let spanLat = max(bbox.maxLat - bbox.minLat, 0.5)
@@ -5115,7 +5162,8 @@ struct MaplibreMetalView: UIViewRepresentable {
             let enteredOverviewBand = (band == 1 || band == 2) && lastAeroNavZoomBand > 2
             let bboxExpandedPastSafety = lastAeroNavFetchSpanLat.isFinite
                 && lastAeroNavFetchSpanLon.isFinite
-                && (spanLat > lastAeroNavFetchSpanLat * 1.35 || spanLon > lastAeroNavFetchSpanLon * 1.35)
+                && (spanLat > lastAeroNavFetchSpanLat * Self.aeroNavSpanGrowth
+                    || spanLon > lastAeroNavFetchSpanLon * Self.aeroNavSpanGrowth)
             let nextBeaconTier = Self.nextBeaconSplitTier(for: zoom, previousTier: lastBeaconSplitTier)
             let crossedBeaconSplit = (nextBeaconTier != lastBeaconSplitTier)
             let configChanged = storeRev != lastAeroNavStoreRevision
@@ -5331,13 +5379,23 @@ struct MaplibreMetalView: UIViewRepresentable {
             configuredBriefingRevision = rev
             updateGeoJsonSourceInPlace(
                 mapPtr: mapPtr,
+                sourceName: EarthStyleBuilder.graphicTfrSourceId,
+                geoJson: parent.controller.graphicTfrGeoJson
+            )
+            updateGeoJsonSourceInPlace(
+                mapPtr: mapPtr,
                 sourceName: EarthStyleBuilder.briefingHazardsSourceId,
                 geoJson: parent.controller.briefingHazardsGeoJson()
             )
         }
 
         private func syncInspectedAirspaceIfNeeded(mapPtr: OpaquePointer, desiredBody: CelestialBody) {
-            let target = (desiredBody.isEarthWgs84 ? parent.inspectedAirspaceOutlineGeoJson : nil)?
+            #if FLIGHTDECK_PERF_TRACE
+            let outline = perfInspectedOutline ?? parent.inspectedAirspaceOutlineGeoJson
+            #else
+            let outline = parent.inspectedAirspaceOutlineGeoJson
+            #endif
+            let target = (desiredBody.isEarthWgs84 ? outline : nil)?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             let effective = (target?.isEmpty == false ? target : nil) ?? EarthStyleBuilder.emptyFeatureCollection
             guard effective != lastInspectedAirspaceGeoJson else { return }
@@ -5545,11 +5603,15 @@ struct MaplibreMetalView: UIViewRepresentable {
             centerLonDeg: Double,
             zoom: Double,
             pitchDeg: Double = 0.0,
-            viewport: CGSize
+            viewport: CGSize,
+            prefetchNavTilt: Bool = false
         ) -> (minLat: Double, minLon: Double, maxLat: Double, maxLon: Double) {
             let clampedZoom = min(max(zoom, 0.5), 16.0)
             let degPerPx = 360.0 / (512.0 * pow(2.0, clampedZoom))
-            let pitchStretch = 1.0 / max(cos(pitchDeg * .pi / 180.0), 0.22)
+            let stretch = 1.0 / max(cos(pitchDeg * .pi / 180.0), 0.22)
+            // Once the tilt outgrows the current query, cover a 60° view in one
+            // fetch. Each intermediate GeoJSON change forces new symbol tiles.
+            let pitchStretch = prefetchNavTilt && stretch > aeroNavSpanGrowth ? max(stretch, 2.0) : stretch
             let diagRadiusPx = hypot(max(Double(viewport.width), 640.0), max(Double(viewport.height), 480.0)) * 2.10 * pitchStretch
             let cosLat = max(cos(centerLatDeg * .pi / 180.0), 0.22)
             let spanLat = min(max(diagRadiusPx * degPerPx, 0.35), 75.0)

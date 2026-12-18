@@ -680,21 +680,28 @@ private struct PadLayersPanelCard: View {
     private var noticesTfrRow: some View {
         VStack(spacing: 6) {
             HStack(spacing: 8) {
-                Image(systemName: "exclamationmark.shield.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(layers.noticesTfrVisible ? PadTheme.accent : PadTheme.label)
-                    .frame(width: 18)
+                if let url = URL(string: "https://tfr.faa.gov/tfr3/") {
+                    Link(destination: url) {
+                        Image(systemName: "exclamationmark.shield.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(layers.noticesTfrVisible ? PadTheme.accent : PadTheme.label)
+                            .frame(width: 18)
+                    }
+                    .accessibilityLabel("View FAA Graphic TFRs")
+                }
                 VStack(alignment: .leading, spacing: 1) {
                     Text("TFRs & Security Airspace")
                         .font(.caption.weight(.bold))
+                        .minimumScaleFactor(0.82)
                         .foregroundStyle(PadTheme.value)
-                    Text("Temporary flight restrictions & DC SFRA/FRZ (stays active)")
+                    Text(layers.noticesTfrVisible ? controller.graphicTfrStatus : "FAA and briefing TFRs hidden")
                         .font(.system(size: 9))
                         .foregroundStyle(PadTheme.label)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
-                Toggle("", isOn: $layers.noticesTfrVisible)
+                Toggle("TFRs and Security Airspace", isOn: $layers.noticesTfrVisible)
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .controlSize(.mini)

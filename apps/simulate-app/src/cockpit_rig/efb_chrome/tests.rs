@@ -28,6 +28,7 @@ fn status(mode: EfbDisplayMode) -> EfbStatus {
         plate_shown: true,
         plate_opacity_pct: 75,
         diagram_shown: true,
+        graphic_tfr: None,
         airport: "KEWR".to_owned(),
         plate_title: Some("ILS OR LOC RWY 22L".to_owned()),
         satellite: false,
@@ -375,4 +376,36 @@ fn expanded_toolbar_hides_plate_and_opacity_chips_without_plate() {
             "-", "+", "TRK UP", "DIAG ON", "SAT OFF", "CENTER", "MINIMIZE"
         ]
     );
+}
+
+#[test]
+fn graphic_tfr_chip_preserves_cockpit_hit_targets_and_readability() {
+    let mut view = status(EfbDisplayMode::ExpandedEfb);
+    for size in WINDOWS {
+        for (label, enabled) in [
+            ("TFR 39/56", true),
+            ("TFR 2048/2048", true),
+            ("TFR STALE", true),
+            ("TFR OFF", false),
+        ] {
+            view.graphic_tfr = Some((label.to_owned(), enabled));
+            let chrome = EfbChrome::new(size, &view, EfbPlacement::default());
+            let chip = chrome
+                .buttons
+                .iter()
+                .find(|b| b.command == EfbCommand::ToggleGraphicTfr)
+                .unwrap();
+            assert_eq!(chip.label, label);
+            for button in &chrome.buttons {
+                let at = centre_px(&chrome, button.rect, size);
+                assert_eq!(chrome.hit(at, size), Some(EfbHit::Button(button.command)));
+                let width = button.label.chars().count() as f32 * 9.5 * 6.0 / 7.0;
+                assert!(
+                    width + 4. <= button.rect[2],
+                    "{size:?} {} clips",
+                    button.label
+                );
+            }
+        }
+    }
 }

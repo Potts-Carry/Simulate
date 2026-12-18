@@ -9,16 +9,27 @@ mod tests;
 #[cfg(target_arch = "wasm32")]
 pub(super) fn bundled_source() -> Option<Value> {
     let text = include_str!(concat!(env!("OUT_DIR"), "/airspace.json"));
+    let next = include_str!(concat!(env!("OUT_DIR"), "/airspace-next.json"));
     let base = web_sys::window()?.location().href().ok()?;
     let dir = web_sys::Url::new_with_base(".", &base).ok()?.href();
-    active_source(text, &dir, js_sys::Date::now() / 1000.0)
+    active_source(text, next, &dir, js_sys::Date::now() / 1000.0)
 }
 
-fn active_source(manifest: &str, directory: &str, now: f64) -> Option<Value> {
-    let data: Value = serde_json::from_str(manifest).ok()?;
+fn validity(data: &Value) -> Option<std::ops::Range<f64>> {
     let time = |key: &str| Some(parse_utc(data.get(key)?.as_str()?).ok()?.unix_seconds());
-    if !(time("effective_from_utc")?..time("effective_until_utc")?).contains(&now) {
-        return None;
+    let window = time("effective_from_utc")?..time("effective_until_utc")?;
+    (!window.is_empty()).then_some(window)
+}
+
+fn active_source(manifest: &str, next: &str, directory: &str, now: f64) -> Option<Value> {
+    let mut data: Value = serde_json::from_str(manifest).ok()?;
+    let current = validity(&data)?;
+    if !current.contains(&now) {
+        data = serde_json::from_str(next).ok()?;
+        let following = validity(&data)?;
+        if following.start != current.end || !following.contains(&now) {
+            return None;
+        }
     }
     let pack = data.get("airspace_pmtiles")?;
     let hash = pack.get("sha256_hex")?.as_str()?;

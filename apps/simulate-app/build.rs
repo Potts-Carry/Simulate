@@ -6,7 +6,9 @@ fn main() -> io::Result<()> {
     let mut cargo = io::stdout().lock();
     writeln!(cargo, "cargo:rerun-if-changed=build.rs")?;
     if std::env::var("TARGET").as_deref() == Ok("wasm32-unknown-unknown") {
-        copy_manifest_blocking(&mut cargo)?;
+        let root = std::path::Path::new("../../target/ipad-bundle-resources");
+        copy_manifest_blocking(&mut cargo, root, "airspace.json")?;
+        copy_manifest_blocking(&mut cargo, &root.join("nasr-next"), "airspace-next.json")?;
     }
     // In debug builds the browser startup future retains multiple copies of
     // the flight and map state across WebGPU initialization. The default 1 MiB
@@ -22,8 +24,11 @@ fn main() -> io::Result<()> {
     Ok(())
 }
 
-fn copy_manifest_blocking(cargo: &mut impl Write) -> io::Result<()> {
-    let directory = std::path::Path::new("../../target/ipad-bundle-resources");
+fn copy_manifest_blocking(
+    cargo: &mut impl Write,
+    directory: &std::path::Path,
+    name: &str,
+) -> io::Result<()> {
     let path = directory.join("flightbag_nasr_manifest.json");
     let tiles = directory.join("airspace.pmtiles");
     writeln!(cargo, "cargo:rerun-if-changed={}", path.display())?;
@@ -31,7 +36,7 @@ fn copy_manifest_blocking(cargo: &mut impl Write) -> io::Result<()> {
     let output = std::env::var_os("OUT_DIR")
         .map(std::path::PathBuf::from)
         .ok_or_else(|| io::Error::other("Cargo OUT_DIR missing"))?
-        .join("airspace.json");
+        .join(name);
     if path.is_file() && tiles.is_file() {
         std::fs::copy(path, output)?;
     } else {

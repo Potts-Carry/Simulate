@@ -323,6 +323,8 @@ public struct InstalledAeroPack: Codable, Equatable, Identifiable, Sendable {
     public var bounds: [Double]
     public var filePath: String
     public var isBundledSeed: Bool
+    /// The release archive rebuilt from its verified FAA subscription to preserve altitude references.
+    var rebuiltFromSha256Hex: String?
 
     public var id: String {
         "\(authority.rawValue):\(effectiveDate):\(airacCode)"
@@ -652,7 +654,10 @@ public final class AeroDataPackStore {
     private static let customIpfsGatewayDefaultsKey = "flightdeck.aeroData.customIpfsGateway"
 
     /// Installed offline packs across bundled seeds and downloaded cycles.
-    public private(set) var installedPacks: [InstalledAeroPack] = []
+    public private(set) var installedPacks: [InstalledAeroPack] = [] {
+        didSet { waypointTrailers.removeAll(keepingCapacity: true) }
+    }
+    @ObservationIgnored private var waypointTrailers: [String: Bool] = [:]
     @ObservationIgnored private var airspaceDatumsByDigest: [String: Bool] = [:]
     /// Authorities explicitly evicted/disabled locally by the user for testing or storage management.
     public private(set) var disabledSeedAuthorities: Set<AeroDataAuthority> = []
@@ -832,8 +837,8 @@ public final class AeroDataPackStore {
                     return a.isFullArchive
                 }
                 if authority == .faaNasrWaypoints {
-                    let aComm = Self.hasFbcomm01Trailer(atPath: a.filePath)
-                    let bComm = Self.hasFbcomm01Trailer(atPath: b.filePath)
+                    let aComm = hasWaypointCommunications(a)
+                    let bComm = hasWaypointCommunications(b)
                     if aComm != bComm {
                         return aComm
                     }
@@ -1504,7 +1509,9 @@ public final class AeroDataPackStore {
                   pack.effectiveDate == effectiveDate,
                   pack.isFullArchive,
                   !(pack.isBundledSeed && disabledSeedAuthorities.contains(authority)),
-                  pack.sha256Hex.caseInsensitiveCompare(sha256Hex) == .orderedSame,
+                  (pack.sha256Hex.caseInsensitiveCompare(sha256Hex) == .orderedSame
+                    || (authority == .faaNasrAirspace && pack.isBundledSeed
+                        && pack.rebuiltFromSha256Hex?.caseInsensitiveCompare(sha256Hex) == .orderedSame)),
                   FileManager.default.fileExists(atPath: pack.filePath) else {
                 return false
             }
@@ -1696,6 +1703,15 @@ public final class AeroDataPackStore {
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 
+    // Bundled and downloaded packs can share a cycle and source digest while
+    // carrying different trailers. Recheck when the installed files change.
+    private func hasWaypointCommunications(_ pack: InstalledAeroPack) -> Bool {
+        if let cached = waypointTrailers[pack.filePath] { return cached }
+        let present = Self.hasFbcomm01Trailer(atPath: pack.filePath)
+        waypointTrailers[pack.filePath] = present
+        return present
+    }
+
     nonisolated static func hasFbcomm01Trailer(atPath path: String) -> Bool {
         guard let handle = FileHandle(forReadingAtPath: path) else { return false }
         defer { try? handle.close() }
@@ -1811,77 +1827,10 @@ public final class AeroDataPackStore {
     private static func discoverBundledSeedPacks(resourceDirectoryOverride: URL?) -> [InstalledAeroPack] {
         var packs: [InstalledAeroPack] = []
 
-        // 1. 28-day FAA NASR (`flightbag_nasr_manifest.json` -> `airspace.pmtiles` + `nasr_waypoints.bin`)
-        if let nasrJsonUrl = locateResourceUrl(
-            name: "flightbag_nasr_manifest",
-            ext: "json",
-            overrideDir: resourceDirectoryOverride
-        ),
-           let data = try? Data(contentsOf: nasrJsonUrl),
-           let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-           let airac = obj["airac_code"] as? String,
-           let effDate = obj["effective_date"] as? String,
-           let expDate = obj["expires_date"] as? String,
-           let fromStr = obj["effective_from_utc"] as? String,
-           let untilStr = obj["effective_until_utc"] as? String,
-           let effFrom = AiracCycleGrid.parseIso8601Utc(fromStr),
-           let effUntil = AiracCycleGrid.parseIso8601Utc(untilStr) {
-            if let airDict = obj["airspace_pmtiles"] as? [String: Any],
-               let pmtilesUrl = locateResourceUrl(
-                   name: "airspace",
-                   ext: "pmtiles",
-                   overrideDir: resourceDirectoryOverride
-               ) {
-                let sha = (airDict["sha256_hex"] as? String) ?? ""
-                let bytes = (airDict["size_bytes"] as? NSNumber)?.int64Value ?? 0
-                let minZ = (airDict["min_zoom"] as? Int) ?? 2
-                let maxZ = (airDict["max_zoom"] as? Int) ?? 10
-                let bounds = (airDict["bounds"] as? [Double]) ?? [-180.0, -14.58, 180.0, 82.0]
-                packs.append(
-                    InstalledAeroPack(
-                        authority: .faaNasrAirspace,
-                        airacCode: airac,
-                        effectiveDate: effDate,
-                        expiresDate: expDate,
-                        effectiveFromUtc: effFrom,
-                        effectiveUntilUtc: effUntil,
-                        sha256Hex: sha,
-                        sizeBytes: bytes,
-                        minZoom: minZ,
-                        maxZoom: maxZ,
-                        bounds: bounds,
-                        filePath: pmtilesUrl.path,
-                        isBundledSeed: true
-                    )
-                )
-            }
-
-            if let wptUrl = locateResourceUrl(
-                name: "nasr_waypoints",
-                ext: "bin",
-                overrideDir: resourceDirectoryOverride
-            ) {
-                let attrs = try? FileManager.default.attributesOfItem(atPath: wptUrl.path)
-                let size = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
-                let upstreamSha = ((obj["upstream_nasr"] as? [String: Any])?["sha256_hex"] as? String) ?? ""
-                packs.append(
-                    InstalledAeroPack(
-                        authority: .faaNasrWaypoints,
-                        airacCode: airac,
-                        effectiveDate: effDate,
-                        expiresDate: expDate,
-                        effectiveFromUtc: effFrom,
-                        effectiveUntilUtc: effUntil,
-                        sha256Hex: upstreamSha,
-                        sizeBytes: size,
-                        minZoom: 0,
-                        maxZoom: 16,
-                        bounds: [-180.0, -14.58, 180.0, 82.0],
-                        filePath: wptUrl.path,
-                        isBundledSeed: true
-                    )
-                )
-            }
+        if let manifest = locateResourceUrl(
+            name: "flightbag_nasr_manifest", ext: "json", overrideDir: resourceDirectoryOverride
+        ) {
+            packs.append(contentsOf: bundledNasrPacks(manifestURL: manifest))
         }
 
         // 1b. 28-day FAA CIFP (`cifp_faa_cifp.json` -> `cifp_procedures.bin`)

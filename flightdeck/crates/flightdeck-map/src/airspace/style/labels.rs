@@ -1,7 +1,7 @@
 //! IAC sector callouts and SUA limits. A number alone never determines a reference.
 
 use super::AirspaceStyle;
-use super::volumes::{class, clearance_ft, part, source_datum};
+use super::volumes::{class, clearance_ft, part, source_datum, unlimited};
 use serde_json::{Value, json};
 
 fn feet(upper: bool) -> Value {
@@ -35,9 +35,8 @@ fn signed(label: Value, upper: bool, sua: bool) -> Value {
     ])
 }
 
-fn tag(upper: bool, sua: bool) -> Value {
-    let ft = feet(upper);
-    let datum = if upper {
+fn datum(upper: bool) -> Value {
+    if upper {
         json!([
             "coalesce",
             ["get", "sector_upper_datum"],
@@ -45,7 +44,51 @@ fn tag(upper: bool, sua: bool) -> Value {
         ])
     } else {
         source_datum(false)
-    };
+    }
+}
+
+fn plane(upper: bool) -> Value {
+    let ft = feet(upper);
+    let reference = datum(upper);
+    let clearance = clearance_ft(upper);
+    let metres = json!(["*", ft, 0.3048]);
+    let limit = json!([
+        "case",
+        ["==", reference, "sfc"],
+        ["elevation"],
+        ["==", reference, "agl"],
+        ["+", ["elevation"], metres],
+        metres
+    ]);
+    json!([
+        "case",
+        ["has", clearance],
+        [
+            "max",
+            limit,
+            ["+", ["elevation"], ["*", ["get", clearance], 0.3048]]
+        ],
+        limit
+    ])
+}
+
+// Anchor to the visible sector, including its full published ceiling across
+// internal wall slices. An open column has no midpoint. Its label sits 5,000 ft
+// above the visible floor, independent of the wall's transparent endpoint.
+pub(super) fn anchor_height() -> Value {
+    let floor = json!(["max", ["elevation"], plane(false)]);
+    let ceiling = plane(true);
+    json!([
+        "case",
+        unlimited(datum(true)),
+        ["+", floor, 1524.0],
+        ["min", ceiling, ["*", 0.5, ["+", floor, ceiling]]]
+    ])
+}
+
+fn tag(upper: bool, sua: bool) -> Value {
+    let ft = feet(upper);
+    let datum = datum(upper);
     let hundred = json!(["round", ["/", ft, 100]]);
     let padded = json!([
         "case",
@@ -80,18 +123,7 @@ fn tag(upper: bool, sua: bool) -> Value {
     }
     let value = signed(value, upper, sua);
     if upper {
-        json!([
-            "case",
-            [
-                "match",
-                datum,
-                ["unl", "unlimited", "unltd", "UNL", "UNLIMITED", "UNLTD"],
-                true,
-                false
-            ],
-            "UNL",
-            value
-        ])
+        json!(["case", unlimited(datum), "UNL", value])
     } else {
         json!([
             "case",
@@ -139,7 +171,8 @@ pub(super) fn layers(source: &str, filter: &Value, style: &AirspaceStyle) -> Vec
                 "source":source,"source-layer":"airspace","minzoom":zoom,
                 "filter":["all",filter,["==",class(),cls],eligible],
                 "layout":{
-                    "symbol-placement":"point",
+                    "symbol-placement":"point","symbol-spacing":240,
+                    "symbol-height-anchor":"absolute","symbol-height-offset":anchor_height(),
                     "icon-image":["concat",format!("airspace_tag:{cls}|{theme}|"),tag(true,false),"|",floor],
                     "icon-size":["interpolate",["linear"],["zoom"],zoom,0.88,11.5,1.08],
                     "icon-rotation-alignment":"viewport","icon-pitch-alignment":"viewport",
@@ -160,7 +193,8 @@ pub(super) fn layers(source: &str, filter: &Value, style: &AirspaceStyle) -> Vec
                   ["any",["match",part(),["full","floor"],true,false],
                    ["all",["==",part(),"walls"],["==",feet(false),0]]]],
         "layout":{
-            "symbol-placement":"point","text-field":["concat",["coalesce",["get","ident"],class()],
+            "symbol-height-anchor":"absolute","symbol-height-offset":anchor_height(),
+            "symbol-placement":"point","symbol-spacing":250,"text-field":["concat",["coalesce",["get","ident"],class()],
                 "\n",tag(false,true),"–",tag(true,true)],
             "text-font":["Noto Sans Bold"],"text-size":["interpolate",["linear"],["zoom"],7.4,9.5,12.0,11.5],
             "text-line-height":1.05,"text-justify":"center","text-rotation-alignment":"viewport",

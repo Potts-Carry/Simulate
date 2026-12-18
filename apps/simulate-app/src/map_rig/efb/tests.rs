@@ -36,6 +36,7 @@ fn the_plate_opacity_cycle_starts_at_three_quarters() {
         plate_shown: false,
         plate_opacity_pct: 75,
         diagram_shown: true,
+        graphic_tfr: None,
         airport: "KEWR".to_owned(),
         plate_title: None,
         satellite: false,

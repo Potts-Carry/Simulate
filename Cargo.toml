@@ -168,7 +168,7 @@ pilotage-mission = { git = "https://github.com/SokolySystems/Pilotage", rev = "0
 pilotage-mavlink = { git = "https://github.com/SokolySystems/Pilotage", rev = "0057c125d716af5337af062d2dd000f34353a4c6", default-features = false }
 pilotage-protocol = { git = "https://github.com/SokolySystems/Pilotage", rev = "0057c125d716af5337af062d2dd000f34353a4c6" }
 syspack = { git = "https://github.com/SokolySystems/mbd", rev = "fc0c7e7af6329b2f374816911f5aa7290c190bf0" }
-maplibre = { git = "https://github.com/luofang34/maplibre-rs-experimental", rev = "26d335c8ad4089f4231bae7e6bb9cabc7a0908da", default-features = false, features = ["headless", "raster", "geojson", "experimental", "webgpu"] }
+maplibre = { git = "https://github.com/luofang34/maplibre-rs-experimental", rev = "8d87a19c871f951dc05b30005265b9d3482cb69f", default-features = false, features = ["headless", "raster", "geojson", "experimental", "webgpu"] }
 
 async-trait = "0.1"
 bytemuck = "1.25"
@@ -180,6 +180,7 @@ flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 gilrs = "0.11.2"
 glam = "0.33"
+i_overlay = { version = "4.5", default-features = false }
 h3o = { version = "0.11", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 js-sys = "0.3.106"
@@ -192,6 +193,7 @@ openusd-schemas = { version = "0.8.0", default-features = false, features = ["ge
 pollster = "0.4"
 rand_chacha = { version = "0.10", default-features = false }
 reqwest = { version = "0.12.28", default-features = false }
+roxmltree = "0.21.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sgp4 = { version = "2.4", default-features = false, features = ["alloc", "serde", "libm"] }

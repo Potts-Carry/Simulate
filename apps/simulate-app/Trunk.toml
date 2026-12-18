@@ -3,6 +3,13 @@
 [[proxy]]
 backend = "https://aviationweather.gov/api/data/metar"
 
+# FAA graphic index and XNOTAM documents use the iPad's paths on the browser origin.
+[[proxy]]
+backend = "https://tfr.faa.gov/tfrapi/getTfrList"
+
+[[proxy]]
+backend = "https://tfr.faa.gov/download/"
+
 [[hooks]]
 stage = "post_build"
 command = "python3"

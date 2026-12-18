@@ -1,3 +1,5 @@
+mod placement;
+
 use flightdeck_map::{
     airspace::style::{AirspaceStyle, airspace_geojson_layers, inspected_airspace_layers},
     navdata::{AirspaceSymbologyStyle, MapStylePresetId},
@@ -60,7 +62,20 @@ fn placement_evaluates_the_same_slab_on_all_hosts() {
                 "upper_datum":"msl","source_upper_datum":reference,"display_upper_m":5486.4,
                 "display_upper_datum":"msl","boundary_role":"ceiling"});
             let faces = selected(&layers, &p, "fill-extrusion");
-            assert_eq!(faces.len(), 1, "{reference}");
+            assert_eq!(faces.len(), 2, "{reference}");
+            let interior = &faces[1]["paint"];
+            assert_eq!(
+                interior["fill-extrusion-translucent-profile"],
+                if reference == "unl" {
+                    "open-density"
+                } else {
+                    "density"
+                }
+            );
+            assert_eq!(
+                property(&interior["fill-extrusion-height"], &p).as_f64(),
+                Some(expected)
+            );
             let paint = &faces[0]["paint"];
             assert_eq!(
                 property(&paint["fill-extrusion-height"], &p).as_f64(),
@@ -148,13 +163,17 @@ fn cap_compares_only_msl_floors_and_leaves_open_areas_uncapped() {
         let no_height = json!({"class":"ADIZ"});
         assert!(selected(&layers, &no_height, "fill-extrusion").is_empty());
         let p = json!({"class":"R","source_lower_datum":"agl","lower_ft":500,"source_upper_datum":"unl"});
-        assert_eq!(selected(&layers, &p, "fill-extrusion").len(), 2);
+        assert_eq!(selected(&layers, &p, "fill-extrusion").len(), 3);
     }
 }
 
 #[test]
 fn staged_efb_uses_ipad_layers_and_keeps_inspection_on_its_own_source() {
-    use super::super::style::{AIRSPACE_SOURCE, airspace_layers, efb_style, source_layers};
+    use super::super::style::{
+        AIRSPACE_SOURCE, GRAPHIC_TFR_SOURCE, INSPECTED_SOURCE, airspace_layers, efb_style,
+        source_layers,
+    };
+    use flightdeck_map::airspace::style::graphic_tfr_layers;
 
     let mut endpoints = crate::SceneryEndpoints::catalog(10, 10);
     let empty = json!({"type":"FeatureCollection","features":[]});
@@ -173,11 +192,15 @@ fn staged_efb_uses_ipad_layers_and_keeps_inspection_on_its_own_source() {
             .collect::<Vec<_>>()
     };
     let tiled = expected(AirspaceStyle::default().layers("airspace"));
-    let overlay = expected(inspected_airspace_layers(AIRSPACE_SOURCE));
+    let overlay = expected(inspected_airspace_layers(INSPECTED_SOURCE));
+    let notices = expected(graphic_tfr_layers(GRAPHIC_TFR_SOURCE));
     assert!(tiled.iter().any(|id| id == "airspace-label-class-b"));
     assert_eq!(source_layers(&style, "airspace"), tiled);
-    assert_eq!(source_layers(&style, AIRSPACE_SOURCE), overlay);
-    assert_eq!(airspace_layers(&style), [tiled, overlay].concat());
+    assert_eq!(airspace_layers(&style), tiled);
+    for map in [&bare, &style] {
+        assert_eq!(source_layers(map, INSPECTED_SOURCE), overlay);
+        assert_eq!(source_layers(map, GRAPHIC_TFR_SOURCE), notices);
+    }
 }
 
 #[test]
@@ -305,7 +328,11 @@ fn selected_briefing_volumes_share_the_open_top_and_keep_surface_placement() {
         let p = json!({"volume":true,"severity":"warning","selected":active,"source_lower_datum":"sfc",
             "lower_m":0.0,"source_upper_datum":"unl"});
         let faces = selected(&layers, &p, "fill-extrusion");
-        assert_eq!(faces.len(), 1);
+        assert_eq!(faces.len(), 2);
+        assert_eq!(
+            faces[1]["paint"]["fill-extrusion-translucent-profile"],
+            "open-density"
+        );
         let paint = &faces[0]["paint"];
         assert_eq!(paint["fill-extrusion-translucent-profile"], "fade-top");
         assert_eq!(paint["fill-extrusion-height"], 100000.);
@@ -317,4 +344,71 @@ fn selected_briefing_volumes_share_the_open_top_and_keep_surface_placement() {
     }
     let missing = json!({"lower_m":0.,"source_lower_datum":"sfc"});
     assert!(selected(&layers, &missing, "fill-extrusion").is_empty());
+}
+
+#[test]
+fn only_wall_slabs_contribute_density_and_preserve_bravo_transparency() {
+    for layers in [
+        tiled(false),
+        inspected_airspace_layers("pick"),
+        airspace_geojson_layers("inline"),
+    ] {
+        for part in ["walls", "full", "roof", "floor"] {
+            let p = json!({"class":"B","part":part,"lower_m":396.24,"upper_m":2133.6,"source_lower_datum":"msl","source_upper_datum":"msl"});
+            let layers = selected(&layers, &p, "fill-extrusion");
+            let mask = layers
+                .iter()
+                .find(|layer| layer["paint"]["fill-extrusion-translucent-profile"] == "density");
+            assert_eq!(mask.is_some(), matches!(part, "walls" | "full"));
+            if let Some(mask) = mask {
+                let opacity = property(&mask["paint"]["fill-extrusion-opacity"], &p)
+                    .as_f64()
+                    .unwrap();
+                assert!((0.02..0.12).contains(&opacity));
+            }
+        }
+    }
+}
+
+#[test]
+fn cape_restriction_is_elevated_only_when_its_vertical_limits_and_timing_are_known() {
+    let layers = flightdeck_map::airspace::style::graphic_tfr_layers("faa");
+    let pick = inspected_airspace_layers("pick");
+    for status in ["SCHEDULED", "ACTIVE", "STALE", "CHECK NOTAM"] {
+        let p = json!({"class":"TFR","lower_ft":0,"lower_datum":"sfc",
+            "upper_ft":18000,"upper_datum":"fl","tfr_status":status});
+        let timed = matches!(status, "SCHEDULED" | "ACTIVE");
+        for stack in [&layers, &pick] {
+            let volumes = selected(stack, &p, "fill-extrusion");
+            if !timed {
+                assert!(volumes.is_empty());
+                continue;
+            }
+            assert_eq!(volumes.len(), 2);
+            for face in volumes {
+                let paint = &face["paint"];
+                let height = property(&paint["fill-extrusion-height"], &p)
+                    .as_f64()
+                    .unwrap();
+                assert!((height - 5486.4).abs() < 0.01);
+                assert_eq!(property(&paint["fill-extrusion-base-datum"], &p), "agl");
+                assert_eq!(
+                    property(&paint["fill-extrusion-color"], &p),
+                    if status == "ACTIVE" {
+                        "#ff453a"
+                    } else {
+                        "#ffb020"
+                    }
+                );
+            }
+        }
+        assert!(selected(&layers, &p, "symbol").is_empty());
+        let lines = selected(&layers, &p, "line");
+        assert_eq!(lines.len(), if timed { 2 } else { 1 });
+        assert!(
+            lines
+                .iter()
+                .all(|l| l["paint"].get("line-dasharray").is_some() == (status != "ACTIVE"))
+        );
+    }
 }

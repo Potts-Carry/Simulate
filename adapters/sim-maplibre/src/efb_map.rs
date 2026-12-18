@@ -100,7 +100,7 @@ pub struct EfbMapSurface {
     layers: EfbLayerFlags,
     aerodrome_layers: Vec<String>,
     airspace_layers: Vec<String>,
-    inspection: Option<inspection::Inspection>,
+    inspection: inspection::Inspection,
     plate: Option<ApproachPlateOverlay>,
     plate_opacity: f32,
     pixel_ratio: Option<f64>,
@@ -453,6 +453,7 @@ impl EfbMapSurface {
         let plate = self.layers.approach_plate && self.plate.is_some();
         let mut targets = vec![(PLATE_LAYER.to_owned(), plate)];
         let enabled = self.layers.airspace;
+        self.inspection.set_nasr_visibility(enabled);
         targets.extend(self.airspace_layers.iter().map(|id| (id.clone(), enabled)));
         let diagram = self.layers.airport_diagram;
         targets.extend(self.aerodrome_layers.iter().map(|id| (id.clone(), diagram)));

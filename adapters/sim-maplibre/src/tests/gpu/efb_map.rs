@@ -237,3 +237,51 @@ fn an_approach_plate_drapes_its_course_where_it_lies() {
     efb.set_approach_plate(None).expect("clear");
     assert!(efb.approach_plate().is_none());
 }
+
+#[test]
+fn cape_tfr_uses_the_same_render_and_pick_windows_without_a_nasr_pack() {
+    use flightdeck_map::airspace::tfr::TfrCatalog;
+    const XML: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../flightdeck/crates/flightdeck-map/src/airspace/tfr/tests/cape.xml"
+    ));
+    let Some(mut surface) = efb() else {
+        return;
+    };
+    let index = r#"[{"notam_id":"6/3491","facility":"ZMA","type":"SPACE OPERATIONS"}]"#;
+    let start = 1_797_670_140;
+    let end = 1_797_682_560;
+    let mut catalog = TfrCatalog::default().reconcile(index, start - 10).unwrap();
+    assert!(catalog.supply("6/3491", XML));
+    let catalog = Arc::new(catalog);
+    let at = Some([28.6, -80.58]);
+    surface
+        .set_layers(EfbLayerFlags {
+            airspace: false,
+            ..EfbLayerFlags::default()
+        })
+        .unwrap();
+    surface.poll_airspace_inspection().unwrap();
+    let first = surface
+        .set_graphic_tfrs(catalog.clone(), start - 1, false)
+        .unwrap();
+    assert!(first.geojson.contains("SCHEDULED"));
+    assert!(!surface.poll_airspace_inspection().unwrap());
+    surface.request_airspace_inspection(at);
+    assert!(surface.poll_airspace_inspection().unwrap());
+    assert!(!surface.poll_airspace_inspection().unwrap());
+    surface.pitch_by(45.);
+    assert!(!surface.poll_airspace_inspection().unwrap());
+    let live = surface
+        .set_graphic_tfrs(catalog.clone(), start, false)
+        .unwrap();
+    assert!(live.geojson.contains("ACTIVE"));
+    assert!(surface.poll_airspace_inspection().unwrap());
+    surface.request_airspace_inspection(at);
+    assert!(surface.poll_airspace_inspection().unwrap());
+    let expired = surface.set_graphic_tfrs(catalog, end, false).unwrap();
+    assert!(expired.mapped_ids.is_empty());
+    assert!(surface.poll_airspace_inspection().unwrap());
+    surface.request_airspace_inspection(at);
+    assert!(!surface.poll_airspace_inspection().unwrap());
+}

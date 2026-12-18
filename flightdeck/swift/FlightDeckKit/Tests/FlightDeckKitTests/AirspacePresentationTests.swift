@@ -18,9 +18,37 @@ struct AirspacePresentationTests {
             let unbounded = try #require(paints.first { $0["fill-extrusion-translucent-profile"] as? String == "fade-top" })
             #expect(unbounded["fill-extrusion-part"] as? String == "walls")
             #expect(unbounded["fill-extrusion-height"] as? Double == 100_000)
+            let open = try #require(paints.first { $0["fill-extrusion-translucent-profile"] as? String == "open-density" })
+            #expect(open["fill-extrusion-height"] as? Double == 100_000)
+            #expect(paints.contains { $0["fill-extrusion-translucent-profile"] as? String == "density" })
             #expect(paints.contains { $0["fill-extrusion-translucent-profile"] as? String == "underside-grid" })
             #expect(paints.contains { $0["fill-extrusion-base-min-agl"] != nil && $0["fill-extrusion-height-min-agl"] != nil })
             #expect(paints.contains { $0["line-elevation-min-agl"] != nil })
+        }
+    }
+
+    @Test("Cape Canaveral keeps continuous and intermittent NASR volumes distinct in map picks")
+    func capeSectors() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = AeroDataPackStore(storeDirectory: dir)
+        let seed = try #require(store.installedPacks.first { $0.authority == .faaNasrAirspace })
+        guard ["2612", "2613"].contains(seed.airacCode) else { return }
+        store.setReferenceUtcOverride(seed.effectiveFromUtc.addingTimeInterval(60))
+        let controller = FlightDeckController(body: .earthWgs84Egm96, dataPackStore: store)
+        let pad = controller.airspacesAtPoint(latitudeDeg: 28.608, longitudeDeg: -80.604)
+        let lower = try #require(pad.first { $0.ident == "R-2932" })
+        #expect(lower.lowerDatum == "sfc" && lower.upperDatum == "msl")
+        #expect(lower.upperFt == 5000 && lower.upperExclusive)
+        let north = controller.airspacesAtPoint(latitudeDeg: 28.765, longitudeDeg: -80.736)
+        let west = controller.airspacesAtPoint(latitudeDeg: 28.795, longitudeDeg: -80.90)
+        for (hits, ident, floor, datum) in [
+            (pad, "R-2933", 5000, "msl"), (north, "R-2934", 0, "sfc"), (west, "R-2935", 11000, "msl")
+        ] {
+            let sector = try #require(hits.first { $0.ident == ident })
+            #expect(sector.lowerFt == floor && sector.lowerDatum == datum)
+            #expect(sector.upperDatum == "unl" && sector.altitudeSummary.hasSuffix("UNL"))
+            #expect(sector.outlineGeoJson.contains("\"source_upper_datum\":\"unl\""))
         }
     }
 
@@ -125,7 +153,23 @@ struct AirspacePresentationTests {
                 #expect(matches.contains { $0.upperDatum == datum })
             }
         }
-        store.setReferenceUtcOverride(seed.effectiveUntilUtc)
+        let expiry = seed.effectiveUntilUtc
+        if let next = store.prefetchedUpcomingPack(for: .faaNasrAirspace) {
+            #expect(next.effectiveFromUtc == expiry)
+            store.setReferenceUtcOverride(expiry.addingTimeInterval(-1))
+            #expect(store.resolvedPackSet().airspace == seed)
+            store.setReferenceUtcOverride(expiry)
+            #expect(store.resolvedPackSet().airspace == next)
+            #expect(store.validity(for: .faaNasrWaypoints).activePack == nil)
+            let hits = controller.airspacesAtPoint(latitudeDeg: 28.608, longitudeDeg: -80.604)
+            if next.airacCode == "2613" {
+                #expect(hits.contains { $0.ident == "R-2933" && $0.upperDatum == "unl" && $0.lowerFt == 5000 })
+                #expect(controller.searchAirspaces("R-2934").contains { $0.upperDatum == "unl" })
+            }
+            store.setReferenceUtcOverride(next.effectiveUntilUtc)
+        } else {
+            store.setReferenceUtcOverride(expiry)
+        }
         #expect(store.resolvedPackSet().airspace == nil)
         #expect(controller.searchAirspaces("R-6604B").isEmpty)
         #expect(controller.airspacesAtPoint(latitudeDeg: 40.775, longitudeDeg: -73.999).isEmpty)

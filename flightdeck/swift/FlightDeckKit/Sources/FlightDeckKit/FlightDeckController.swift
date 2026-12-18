@@ -413,6 +413,12 @@ public final class FlightDeckController {
     public var briefingNeedsLeidosVendorAuth: Bool = false
     /// Master toggle for rendering TFRs & special security airspace independently of route briefing clutter.
     public var tfrOverlayVisible: Bool = true
+    var graphicTfrSnapshot: GraphicTfrSnapshot?
+    var graphicTfrStale = true
+    /// Triggers an update of open inspector rows and selected notices when the painted feed changes.
+    public internal(set) var graphicTfrRevision: UInt64 = 0
+    /// FAA graphic layer coverage and freshness for the iPad layer controls.
+    public internal(set) var graphicTfrStatus = "Checking FAA graphics…"
     /// Master toggle for rendering Leidos briefing NOTAMs, UAS areas, and obstacles on the live moving map.
     public var briefingOverlayVisible: Bool = true
     /// Hazard category groups visible on both the side panel and MapLibre overlay.

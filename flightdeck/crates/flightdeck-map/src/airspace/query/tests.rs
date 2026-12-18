@@ -1,3 +1,4 @@
+mod outlines;
 mod vertical;
 
 use std::path::Path;
@@ -114,6 +115,7 @@ fn synth_feat(
         AltitudeDatum::Msl
     };
     DecodedAirspaceFeature {
+        feature_id: None,
         volume: AirspaceVolume {
             airspace_key: format!("{raw_key}#{part}@{lo_ft}..{hi_ft}"),
             ident: ident.to_owned(),
@@ -202,7 +204,7 @@ fn merges_ny_class_b_shelves_and_picks_floor_polygon() {
     let f1 = b_feat("floor", 500, true, 800, floor_poly);
     let f2 = b_feat("walls", 800, false, 3000, walls_poly.clone());
     let f3 = b_feat("roof", 3000, false, 7000, walls_poly);
-    let hits = merge_point_hits(&[&f1, &f2, &f3], (40.72, -74.22), None);
+    let hits = merge_point_hits([&f1, &f2, &f3], (40.72, -74.22), None);
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].altitude_summary, ">500' MSL - 7,000' MSL");
     assert!(hits[0].outline_geojson.contains("\"class_code\":\"B\""));
@@ -231,7 +233,7 @@ fn merges_kmmu_class_d_and_annotates_overlying_class_b_exclusion() {
         2700,
         rect_poly(40.7, -74.5, 40.9, -74.35),
     );
-    let west_hits = merge_point_hits(&[&west_a, &west_b], (40.786, -74.378), None);
+    let west_hits = merge_point_hits([&west_a, &west_b], (40.786, -74.378), None);
     assert_eq!(west_hits.len(), 1);
     assert_eq!(west_hits[0].altitude_summary, "SFC - 2,700' MSL");
     assert!(west_hits[0].remarks.is_empty());
@@ -251,7 +253,7 @@ fn merges_kmmu_class_d_and_annotates_overlying_class_b_exclusion() {
         7000,
         rect_poly(40.6, -74.4, 40.9, -74.2),
     );
-    let east_hits = merge_point_hits(&[&west_a, &east_roof, &ny_b], (40.7757, -74.3362), None);
+    let east_hits = merge_point_hits([&west_a, &east_roof, &ny_b], (40.7757, -74.3362), None);
     assert_eq!(east_hits.len(), 2);
     let mmu = east_hits.iter().find(|h| h.class_code == "D");
     assert!(mmu.is_some());
@@ -303,7 +305,7 @@ fn truncates_class_d_at_overlying_class_b_boundary_even_when_boundary_slabs_over
         rect_poly(40.6, -74.4, 40.9, -74.2),
     );
     let hits = merge_point_hits(
-        &[&mmu_low, &mmu_high, &mmu_east_roof, &ny_b],
+        [&mmu_low, &mmu_high, &mmu_east_roof, &ny_b],
         (40.78, -74.35),
         None,
     );
@@ -353,7 +355,7 @@ fn preserves_vertical_gaps_and_distinguishes_class_e_subtypes() {
         None,
         p,
     );
-    let hits = merge_point_hits(&[&low, &high], (32.73, -117.18), None);
+    let hits = merge_point_hits([&low, &high], (32.73, -117.18), None);
     assert_eq!(hits.len(), 2);
 
     assert!(!is_background_class_e(AirspaceClassification::Controlled {
@@ -468,7 +470,7 @@ fn high_altitude_airspace_never_panics_on_clamp_and_produces_valid_geojson() {
         None,
         rect_poly(39.0, -76.0, 42.0, -72.0),
     );
-    let hits = merge_point_hits(&[&f], (40.5, -74.2), None);
+    let hits = merge_point_hits([&f], (40.5, -74.2), None);
     assert_eq!(hits.len(), 1);
     assert!(serde_json::from_str::<serde_json::Value>(&hits[0].outline_geojson).is_ok());
     assert!(hits[0].outline_geojson.contains("\"lower_m\":7315.20"));

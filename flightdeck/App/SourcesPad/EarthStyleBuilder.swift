@@ -40,11 +40,13 @@ enum EarthStyleBuilder {
     static let svsBuildingsSourceId = "svs_buildings"
     /// GeoJSON source carrying `BriefingGeoJsonBuilder` output (Leidos briefing hazards).
     static let briefingHazardsSourceId = "briefing_hazards"
+    static let graphicTfrSourceId = "graphic_tfr"
     /// GeoJSON source highlighting a tapped or searched airspace polygon boundary.
     static let inspectedAirspaceSourceId = "inspected_airspace_highlight"
-    /// Chart callouts and footprint strokes are ground-anchored. SVS uses the elevated rims and faces.
+    /// SVS keeps the forward view clear of chart callouts and selection footprints.
     static let airspaceMapOnlyLayerIds = [
         "airspace-label-class-b", "airspace-label-class-c", "airspace-label-class-d", "airspace-label-sua",
+        "graphic-tfr-label", "graphic-tfr-unverified",
         "inspected-airspace-fill", "inspected-airspace-outline-casing", "inspected-airspace-outline",
     ]
     /// GeoJSON source carrying fail-closed Airmass `METAR` / `SPECI` / `PIREP` station features.
@@ -101,6 +103,7 @@ enum EarthStyleBuilder {
         airportBeaconsGeoJson: String = emptyFeatureCollection,
         enrouteAirwaysGeoJson: String = emptyFeatureCollection,
         briefingHazardsGeoJson: String = emptyFeatureCollection,
+        graphicTfrGeoJson: String = emptyFeatureCollection,
         weatherStationsGeoJson: String = emptyFeatureCollection,
         weatherAdvisoriesGeoJson: String = emptyFeatureCollection,
         drapedSectionalManifestUrl: String? = nil,
@@ -130,6 +133,7 @@ enum EarthStyleBuilder {
             airportBeaconsGeoJson: airportBeaconsGeoJson,
             enrouteAirwaysGeoJson: enrouteAirwaysGeoJson,
             briefingHazardsGeoJson: briefingHazardsGeoJson,
+            graphicTfrGeoJson: graphicTfrGeoJson,
             weatherStationsGeoJson: weatherStationsGeoJson,
             weatherAdvisoriesGeoJson: weatherAdvisoriesGeoJson,
             drapedSectionalManifestUrl: drapedSectionalManifestUrl,
@@ -184,6 +188,7 @@ enum EarthStyleBuilder {
         airportBeaconsGeoJson: String,
         enrouteAirwaysGeoJson: String,
         briefingHazardsGeoJson: String,
+        graphicTfrGeoJson: String,
         weatherStationsGeoJson: String,
         weatherAdvisoriesGeoJson: String,
         drapedSectionalManifestUrl: String?,
@@ -399,6 +404,11 @@ enum EarthStyleBuilder {
             "maxzoom": 14,
             "buffer": 64,
             "data": briefingObj,
+        ]
+        sources[graphicTfrSourceId] = [
+            "type": "geojson", "maxzoom": 10, "tolerance": 0.0, "buffer": 64,
+            "data": (try? JSONSerialization.jsonObject(with: Data(graphicTfrGeoJson.utf8)))
+                ?? ["type": "FeatureCollection", "features": []],
         ]
         sources[inspectedAirspaceSourceId] = [
             "type": "geojson",
@@ -689,6 +699,7 @@ enum EarthStyleBuilder {
             sourceName: weatherStationsSourceId,
             config: config
         ))
+        out.append(contentsOf: FlightDeckAeroStyleLayers.graphicTfrs())
         out.append(contentsOf: FlightDeckAeroStyleLayers.inspectedAirspace())
 
         // 5. Detailed airport aprons/taxiways/centerlines (above paper/digital charts, below runways)

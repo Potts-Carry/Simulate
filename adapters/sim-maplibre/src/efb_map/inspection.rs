@@ -1,12 +1,19 @@
-//! Inspect the PMTiles source with the same point query as the iPad, independent of camera zoom.
+//! Inspect current FAA graphics and NASR sectors with the same geometry as the iPad.
 
 use std::sync::{Arc, mpsc};
 
-use flightdeck_map::airspace::{pmtiles::decode_mvt_airspace_features, query::AirspacePoint};
+use flightdeck_map::airspace::{
+    pmtiles::{DecodedAirspaceFeature, decode_mvt_airspace_features},
+    query::AirspacePoint,
+};
 use maplibre::io::{resource_loader::SharedLoader, source_client::HttpClient};
 
-use super::EfbMapSurface;
+use super::{
+    EfbMapSurface,
+    style::{GRAPHIC_TFR_SOURCE, INSPECTED_SOURCE},
+};
 use crate::{MapAdapterError, SceneryEndpoints};
+use flightdeck_map::airspace::tfr::{TfrCatalog, TfrOverlay};
 
 const EMPTY: &str = r#"{"type":"FeatureCollection","features":[]}"#;
 
@@ -18,33 +25,49 @@ struct Archive {
 }
 
 impl Archive {
+    async fn read_tile(
+        &self,
+        loader: &SharedLoader,
+        (z, x, y): (u8, u32, u32),
+    ) -> Option<Vec<DecodedAirspaceFeature>> {
+        let url = self
+            .template
+            .replace("{z}", &z.to_string())
+            .replace("{x}", &x.to_string())
+            .replace("{y}", &y.to_string());
+        let bytes = match loader.fetch(&url).await {
+            Ok(bytes) => bytes,
+            Err(error) if error.is_not_found() => return Some(Vec::new()),
+            Err(error) => {
+                tracing::warn!(z, x, y, ?error, "Could not fetch the NASR inspection tile");
+                return None;
+            }
+        };
+        decode_mvt_airspace_features(&bytes, z, x, y)
+            .inspect_err(|error| tracing::warn!(z,x,y,%error,"Invalid NASR inspection tile"))
+            .ok()
+    }
+
     async fn outlines(&self, loader: &SharedLoader, point: AirspacePoint) -> Vec<String> {
-        for (z, x, y) in point.tiles(self.min_zoom, self.max_zoom) {
-            let url = self
-                .template
-                .replace("{z}", &z.to_string())
-                .replace("{x}", &x.to_string())
-                .replace("{y}", &y.to_string());
-            let bytes = match loader.fetch(&url).await {
-                Ok(bytes) => bytes,
-                Err(error) if error.is_not_found() => continue,
-                Err(error) => {
-                    tracing::warn!(z, x, y, ?error, "Could not fetch the NASR inspection tile");
-                    break;
-                }
+        for tile in point.tiles(self.min_zoom, self.max_zoom) {
+            let Some(features) = self.read_tile(loader, tile).await else {
+                break;
             };
-            let features = match decode_mvt_airspace_features(&bytes, z, x, y) {
-                Ok(features) if features.is_empty() => continue,
-                Ok(features) => features,
-                Err(error) => {
-                    tracing::warn!(z, x, y, %error, "Invalid NASR inspection tile");
-                    break;
-                }
-            };
+            if features.is_empty() {
+                continue;
+            }
+            let mut tiles = point.outline_tiles(tile, features);
+            while let Some(next) = tiles.next_tile() {
+                tiles.extend(next, self.read_tile(loader, next).await.unwrap_or_default());
+            }
             return point
-                .nasr_hits(&features)
+                .selected_hits(tiles)
                 .into_iter()
-                .filter(|hit| !hit.is_enroute_blanket && hit.class_code != "G")
+                .filter(|hit| {
+                    !hit.is_enroute_blanket
+                        && hit.class_code != "G"
+                        && !hit.outline_geojson.is_empty()
+                })
                 .map(|hit| hit.outline_geojson)
                 .collect();
         }
@@ -54,17 +77,37 @@ impl Archive {
 
 enum Pending {
     Clear,
-    Reading(mpsc::Receiver<Vec<String>>),
+    Ready([f64; 2]),
+    Reading([f64; 2], mpsc::Receiver<Vec<String>>),
+}
+
+struct Graphics {
+    catalog: Arc<TfrCatalog>,
+    utc: i64,
+    stale: bool,
+    geojson: String,
+}
+
+impl Graphics {
+    fn outlines(&self, [lat, lon]: [f64; 2]) -> Vec<String> {
+        self.catalog
+            .hits_at(self.utc, self.stale, lat, lon)
+            .into_iter()
+            .map(|hit| hit.outline_geojson)
+            .collect()
+    }
 }
 
 pub(super) struct Inspection {
-    archive: Archive,
+    archive: Option<Archive>,
     pending: Option<Pending>,
     displayed: Option<Arc<str>>,
+    graphic_selected: bool,
+    graphics: Option<Graphics>,
 }
 
-impl Inspection {
-    pub(super) fn new(endpoints: &SceneryEndpoints) -> Option<Self> {
+impl Archive {
+    fn new(endpoints: &SceneryEndpoints) -> Option<Self> {
         let source = endpoints.nasr_airspace.as_ref()?;
         let template = source
             .get("tiles")?
@@ -74,27 +117,66 @@ impl Inspection {
             .to_owned();
         let zoom = |key: &str| u8::try_from(source.get(key)?.as_u64()?).ok();
         Some(Self {
-            archive: Archive {
-                template,
-                min_zoom: zoom("minzoom")?,
-                max_zoom: zoom("maxzoom")?,
-            },
+            template,
+            min_zoom: zoom("minzoom")?,
+            max_zoom: zoom("maxzoom")?,
+        })
+    }
+}
+
+impl Inspection {
+    pub(super) fn new(endpoints: &SceneryEndpoints) -> Self {
+        Self {
+            archive: Archive::new(endpoints),
             pending: None,
             displayed: None,
-        })
+            graphic_selected: false,
+            graphics: None,
+        }
+    }
+
+    pub(super) fn set_nasr_visibility(&mut self, enabled: bool) {
+        if !enabled && !self.graphic_selected {
+            self.pending = Some(Pending::Clear);
+        }
+    }
+
+    fn update(&mut self, graphics: Graphics) {
+        // Keep an unrelated selection when the national index changes. A selected
+        // notice may no longer exist or have a different status at this UTC boundary.
+        if self.graphic_selected
+            && self.pending.is_none()
+            && self
+                .graphics
+                .as_ref()
+                .is_some_and(|old| old.geojson != graphics.geojson)
+        {
+            self.pending = Some(Pending::Clear);
+        }
+        self.graphics = Some(graphics);
     }
 
     fn poll(&mut self) -> Option<Arc<str>> {
-        let outlines = match self.pending.as_ref()? {
-            Pending::Clear => Vec::new(),
-            Pending::Reading(rx) => match rx.try_recv() {
-                Ok(outlines) => outlines,
+        let (location, sectors) = match self.pending.as_ref()? {
+            Pending::Clear => (None, Vec::new()),
+            Pending::Ready(at) => (Some(*at), Vec::new()),
+            Pending::Reading(at, rx) => match rx.try_recv() {
+                Ok(outlines) => (Some(*at), outlines),
                 Err(mpsc::TryRecvError::Empty) => return None,
-                Err(mpsc::TryRecvError::Disconnected) => Vec::new(),
+                Err(mpsc::TryRecvError::Disconnected) => (Some(*at), Vec::new()),
             },
         };
         self.pending = None;
-        let picked = next_outline(self.displayed.as_deref(), outlines);
+        let mut outlines = location
+            .zip(self.graphics.as_ref())
+            .map_or_else(Vec::new, |(at, graphics)| graphics.outlines(at));
+        let graphics = outlines.len();
+        outlines.extend(sectors);
+        let picked = next_outline(self.displayed.as_deref(), &outlines);
+        self.graphic_selected = picked.is_some_and(|index| index < graphics);
+        let picked = picked
+            .and_then(|index| outlines.get(index))
+            .map(|s| Arc::<str>::from(s.as_str()));
         if self.displayed == picked {
             return None;
         }
@@ -104,31 +186,58 @@ impl Inspection {
 }
 
 // A second tap on a stacked sector advances to the next distinct band, then clears.
-fn next_outline(current: Option<&str>, outlines: Vec<String>) -> Option<Arc<str>> {
+fn next_outline(current: Option<&str>, outlines: &[String]) -> Option<usize> {
     let next = current
         .and_then(|active| outlines.iter().position(|s| s == active))
         .map_or(0, |i| i.saturating_add(1));
-    outlines.into_iter().nth(next).map(Arc::<str>::from)
+    (next < outlines.len()).then_some(next)
 }
 
 impl EfbMapSurface {
-    /// Inspects a map position in degrees. A route pick or a point off the globe clears inspection.
+    /// Resolve the FAA graphic snapshot and inspection against the same UTC instant.
+    pub fn set_graphic_tfrs(
+        &mut self,
+        catalog: Arc<TfrCatalog>,
+        utc: i64,
+        stale: bool,
+    ) -> Result<TfrOverlay, MapAdapterError> {
+        let overlay = catalog.overlay(utc, stale);
+        if self
+            .inspection
+            .graphics
+            .as_ref()
+            .is_none_or(|old| old.geojson != overlay.geojson)
+        {
+            self.set_geojson(GRAPHIC_TFR_SOURCE, &overlay.geojson)?;
+        }
+        self.inspection.update(Graphics {
+            catalog,
+            utc,
+            stale,
+            geojson: overlay.geojson.clone(),
+        });
+        Ok(overlay)
+    }
+
+    /// Inspect a chart position. Graphic TFRs remain inspectable without an offline NASR pack.
     pub fn request_airspace_inspection(&mut self, location: Option<[f64; 2]>) {
-        let point = location
-            .filter(|_| self.layers.airspace)
-            .and_then(|[lat, lon]| AirspacePoint::new(lat, lon));
-        let Some(state) = &mut self.inspection else {
-            return;
-        };
-        let (Some(point), Some(loader)) = (point, self.runtime.shared_assets().loader().cloned())
+        let state = &mut self.inspection;
+        let Some((at, point)) = location
+            .and_then(|at @ [lat, lon]| AirspacePoint::new(lat, lon).map(|point| (at, point)))
         else {
             state.pending = Some(Pending::Clear);
             return;
         };
+        let archive = state.archive.clone().filter(|_| self.layers.airspace);
+        let (Some(archive), Some(loader)) =
+            (archive, self.runtime.shared_assets().loader().cloned())
+        else {
+            state.pending = Some(Pending::Ready(at));
+            return;
+        };
         // Replacing the receiver prevents a slower request from restoring an obsolete selection.
         let (tx, rx) = mpsc::channel();
-        state.pending = Some(Pending::Reading(rx));
-        let archive = state.archive.clone();
+        state.pending = Some(Pending::Reading(at, rx));
         let read = async move {
             tx.send(archive.outlines(&loader, point).await).ok();
         };
@@ -138,12 +247,12 @@ impl EfbMapSurface {
         self.runtime.spawn_detached(read);
     }
 
-    /// Applies a completed sector query without blocking map rendering.
+    /// Applies completed chart queries to the selected airspace source.
     pub fn poll_airspace_inspection(&mut self) -> Result<bool, MapAdapterError> {
-        let Some(geojson) = self.inspection.as_mut().and_then(Inspection::poll) else {
+        let Some(geojson) = self.inspection.poll() else {
             return Ok(false);
         };
-        self.set_airspace_geojson(&geojson)?;
+        self.set_geojson(INSPECTED_SOURCE, &geojson)?;
         Ok(true)
     }
 }

@@ -31,6 +31,8 @@ pub(super) const PLATE_SOURCE: &str = "efb-plate-source";
 pub(super) const PLATE_LAYER: &str = "efb-plate-layer";
 /// Inline GeoJSON source of airspace boundaries.
 pub(super) const AIRSPACE_SOURCE: &str = "efb-airspace";
+pub(super) const GRAPHIC_TFR_SOURCE: &str = "graphic_tfr";
+pub(super) const INSPECTED_SOURCE: &str = "inspected_airspace_highlight";
 /// Flightbag's `airspace` and `airspace_boundary` layers, shared with FlightDeckPad.
 const NASR_SOURCE: &str = "airspace";
 /// Source of the airport surface diagram in the chart style.
@@ -55,7 +57,7 @@ pub(super) fn efb_style(
     }))
     .map_err(|source| MapAdapterError::StyleParse { source })?;
     let airspace_source: Source = serde_json::from_value(json!({
-        "type": "geojson",
+        "type": "geojson", "maxzoom":10, "tolerance":0.0, "buffer":64,
         "data": { "type": "FeatureCollection", "features": [] }
     }))
     .map_err(|source| MapAdapterError::StyleParse { source })?;
@@ -66,9 +68,11 @@ pub(super) fn efb_style(
     style
         .add_source(PLATE_SOURCE, plate_source)
         .map_err(mutation(PLATE_SOURCE))?;
-    style
-        .add_source(AIRSPACE_SOURCE, airspace_source)
-        .map_err(mutation(AIRSPACE_SOURCE))?;
+    for id in [AIRSPACE_SOURCE, GRAPHIC_TFR_SOURCE, INSPECTED_SOURCE] {
+        style
+            .add_source(id, airspace_source.clone())
+            .map_err(mutation(id))?;
+    }
     style
         .add_layer(
             json!({
@@ -96,9 +100,9 @@ fn add_airspace_layers(
     before: Option<&str>,
 ) -> Result<(), MapAdapterError> {
     use flightdeck_map::airspace::style::{
-        AirspaceStyle, airspace_geojson_layers, inspected_airspace_layers,
+        AirspaceStyle, airspace_geojson_layers, graphic_tfr_layers, inspected_airspace_layers,
     };
-    let layers = if let Some(source) = &endpoints.nasr_airspace {
+    let mut layers = if let Some(source) = &endpoints.nasr_airspace {
         let vector = serde_json::from_value(source.clone())
             .map_err(|source| MapAdapterError::StyleParse { source })?;
         style
@@ -107,12 +111,12 @@ fn add_airspace_layers(
                 target: NASR_SOURCE.to_owned(),
                 source,
             })?;
-        let mut layers = AirspaceStyle::default().layers(NASR_SOURCE);
-        layers.extend(inspected_airspace_layers(AIRSPACE_SOURCE));
-        layers
+        AirspaceStyle::default().layers(NASR_SOURCE)
     } else {
         airspace_geojson_layers(AIRSPACE_SOURCE)
     };
+    layers.extend(graphic_tfr_layers(GRAPHIC_TFR_SOURCE));
+    layers.extend(inspected_airspace_layers(INSPECTED_SOURCE));
     for layer in layers {
         let target = layer
             .get("id")
