@@ -223,6 +223,10 @@ impl Shell<'_> {
     }
 
     pub(super) fn layers(&self, include_shelves: bool) -> Vec<Value> {
+        self.layers_with(include_shelves, true)
+    }
+
+    pub(super) fn layers_with(&self, include_shelves: bool, include_interior: bool) -> Vec<Value> {
         let finite = closed_top();
         let shelves = json!(["match", class(), ["B", "C"], true, false]);
         let floor = json!([
@@ -273,23 +277,25 @@ impl Shell<'_> {
             ["match", part(), ["floor", "full"], true, false]
         ]);
         layers.push(self.layer("-open-floor", floor, json!("floor"), None, None, None));
-        // The triangulation masks a depth integral. UNL has no physical roof or ceiling rim.
-        layers.push(self.layer(
-            "-interior",
-            json!(["all", finite, slab]),
-            json!("roof"),
-            Some("density"),
-            None,
-            None,
-        ));
-        layers.push(self.layer(
-            "-open-interior",
-            open_walls,
-            json!("roof"),
-            Some("open-density"),
-            None,
-            None,
-        ));
+        if include_interior {
+            // The triangulation masks a depth integral. UNL has no physical roof or ceiling rim.
+            layers.push(self.layer(
+                "-interior",
+                json!(["all", finite, slab]),
+                json!("roof"),
+                Some("density"),
+                None,
+                None,
+            ));
+            layers.push(self.layer(
+                "-open-interior",
+                open_walls,
+                json!("roof"),
+                Some("open-density"),
+                None,
+                None,
+            ));
+        }
         layers
     }
 }

@@ -930,6 +930,8 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var lastBeaconSplitTier: Int = 0
         private var lastAirwaysFetchLat: Double = .nan
         private var lastAirwaysFetchLon: Double = .nan
+        private var lastAirwaysFetchSpanLat: Double = .nan
+        private var lastAirwaysFetchSpanLon: Double = .nan
         private var lastAirwaysFetchZoom: Double = .nan
         /// `FlightDeckController.briefingOverlayRevision` last pushed to the `briefing_hazards` source.
         private var configuredBriefingRevision: UInt64 = 0
@@ -5546,7 +5548,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                 centerLonDeg: refLon,
                 zoom: queryZoom,
                 pitchDeg: curOrb.pitchDeg,
-                viewport: viewport
+                viewport: viewport,
+                prefetchNavTilt: isUserGestureActive
             )
             let spanLat = max(bbox.maxLat - bbox.minLat, 0.5)
             let spanLon = max(
@@ -5555,6 +5558,10 @@ struct MaplibreMetalView: UIViewRepresentable {
                     : ((360.0 - bbox.minLon) + bbox.maxLon),
                 0.5
             )
+            let bboxExpandedPastSafety = lastAirwaysFetchSpanLat.isFinite
+                && lastAirwaysFetchSpanLon.isFinite
+                && (spanLat > lastAirwaysFetchSpanLat * Self.aeroNavSpanGrowth
+                    || spanLon > lastAirwaysFetchSpanLon * Self.aeroNavSpanGrowth)
             let dLat = abs(refLat - lastAirwaysFetchLat)
             let rawDLon = abs(refLon - lastAirwaysFetchLon)
             let dLon = min(rawDLon, abs(360.0 - rawDLon))
@@ -5574,9 +5581,9 @@ struct MaplibreMetalView: UIViewRepresentable {
                 || bands.includeHigh != lastAirwaysIncludeHigh
 
             if isUserGestureActive {
-                guard configChanged || movedPastSafety || zoomLeapt else { return }
+                guard configChanged || movedPastSafety || zoomLeapt || bboxExpandedPastSafety else { return }
             } else {
-                guard configChanged || movedSettled || zoomChanged else { return }
+                guard configChanged || movedSettled || zoomChanged || bboxExpandedPastSafety else { return }
             }
 
             lastAirwaysStoreRevision = storeRev
@@ -5584,6 +5591,8 @@ struct MaplibreMetalView: UIViewRepresentable {
             lastAirwaysIncludeHigh = bands.includeHigh
             lastAirwaysFetchLat = refLat
             lastAirwaysFetchLon = refLon
+            lastAirwaysFetchSpanLat = spanLat
+            lastAirwaysFetchSpanLon = spanLon
             lastAirwaysFetchZoom = queryZoom
 
             let emptyJson = EarthStyleBuilder.emptyFeatureCollection

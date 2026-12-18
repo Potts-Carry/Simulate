@@ -402,17 +402,18 @@ enum EarthStyleBuilder {
         sources[briefingHazardsSourceId] = [
             "type": "geojson",
             "maxzoom": 14,
+            "tolerance": 0.0,
             "buffer": 64,
             "data": briefingObj,
         ]
         sources[graphicTfrSourceId] = [
-            "type": "geojson", "maxzoom": 10, "tolerance": 0.0, "buffer": 64,
+            "type": "geojson", "maxzoom": 12, "tolerance": 0.0, "buffer": 64,
             "data": (try? JSONSerialization.jsonObject(with: Data(graphicTfrGeoJson.utf8)))
                 ?? ["type": "FeatureCollection", "features": []],
         ]
         sources[inspectedAirspaceSourceId] = [
             "type": "geojson",
-            "maxzoom": 10,
+            "maxzoom": 12,
             "tolerance": 0.0,
             "buffer": 64,
             "data": ["type": "FeatureCollection", "features": []],

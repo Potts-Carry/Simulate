@@ -53,30 +53,32 @@ fn property(expr: &Value, properties: &Value) -> Value {
 
 #[test]
 fn placement_evaluates_the_same_slab_on_all_hosts() {
-    for layers in [
-        tiled(false),
-        inspected_airspace_layers("pick"),
-        airspace_geojson_layers("inline"),
+    for (layers, has_interior) in [
+        (tiled(false), true),
+        (inspected_airspace_layers("pick"), false),
+        (airspace_geojson_layers("inline"), true),
     ] {
         for (reference, expected) in [("fl", 18_288.), ("msl", 18_288.), ("unl", 100_000.)] {
             let p = json!({"class":"R","part":"full","lower_m":0,"lower_datum":"agl","upper_ft":60000,
                 "upper_datum":"msl","source_upper_datum":reference,"display_upper_m":5486.4,
                 "display_upper_datum":"msl","boundary_role":"ceiling"});
             let faces = selected(&layers, &p, "fill-extrusion");
-            assert_eq!(faces.len(), 2, "{reference}");
-            let interior = &faces[1]["paint"];
-            assert_eq!(
-                interior["fill-extrusion-translucent-profile"],
-                if reference == "unl" {
-                    "open-density"
-                } else {
-                    "density"
-                }
-            );
-            assert_eq!(
-                property(&interior["fill-extrusion-height"], &p).as_f64(),
-                Some(expected)
-            );
+            assert_eq!(faces.len(), if has_interior { 2 } else { 1 }, "{reference}");
+            if has_interior {
+                let interior = &faces[1]["paint"];
+                assert_eq!(
+                    interior["fill-extrusion-translucent-profile"],
+                    if reference == "unl" {
+                        "open-density"
+                    } else {
+                        "density"
+                    }
+                );
+                assert_eq!(
+                    property(&interior["fill-extrusion-height"], &p).as_f64(),
+                    Some(expected)
+                );
+            }
             let paint = &faces[0]["paint"];
             assert_eq!(
                 property(&paint["fill-extrusion-height"], &p).as_f64(),
@@ -157,14 +159,17 @@ fn cap_compares_only_msl_floors_and_leaves_open_areas_uncapped() {
             assert_eq!(selected(stack, &p, "fill-extrusion").len(), 1);
         }
     }
-    for layers in [
-        inspected_airspace_layers("pick"),
-        airspace_geojson_layers("inline"),
+    for (layers, expected_open_layers) in [
+        (inspected_airspace_layers("pick"), 2),
+        (airspace_geojson_layers("inline"), 3),
     ] {
         let no_height = json!({"class":"ADIZ"});
         assert!(selected(&layers, &no_height, "fill-extrusion").is_empty());
         let p = json!({"class":"R","source_lower_datum":"agl","lower_ft":500,"source_upper_datum":"unl"});
-        assert_eq!(selected(&layers, &p, "fill-extrusion").len(), 3);
+        assert_eq!(
+            selected(&layers, &p, "fill-extrusion").len(),
+            expected_open_layers
+        );
     }
 }
 
@@ -350,10 +355,10 @@ fn selected_briefing_volumes_share_the_open_top_and_keep_surface_placement() {
 
 #[test]
 fn only_wall_slabs_contribute_density_and_preserve_bravo_transparency() {
-    for layers in [
-        tiled(false),
-        inspected_airspace_layers("pick"),
-        airspace_geojson_layers("inline"),
+    for (layers, has_interior) in [
+        (tiled(false), true),
+        (inspected_airspace_layers("pick"), false),
+        (airspace_geojson_layers("inline"), true),
     ] {
         for part in ["walls", "full", "roof", "floor"] {
             let p = json!({"class":"B","part":part,"lower_m":396.24,"upper_m":2133.6,"source_lower_datum":"msl","source_upper_datum":"msl"});
@@ -361,7 +366,10 @@ fn only_wall_slabs_contribute_density_and_preserve_bravo_transparency() {
             let mask = layers
                 .iter()
                 .find(|layer| layer["paint"]["fill-extrusion-translucent-profile"] == "density");
-            assert_eq!(mask.is_some(), matches!(part, "walls" | "full"));
+            assert_eq!(
+                mask.is_some(),
+                has_interior && matches!(part, "walls" | "full")
+            );
             if let Some(mask) = mask {
                 let opacity = property(&mask["paint"]["fill-extrusion-opacity"], &p)
                     .as_f64()
@@ -380,13 +388,13 @@ fn cape_restriction_is_elevated_only_when_its_vertical_limits_and_timing_are_kno
         let p = json!({"class":"TFR","lower_ft":0,"lower_datum":"sfc",
             "upper_ft":18000,"upper_datum":"fl","tfr_status":status});
         let timed = matches!(status, "SCHEDULED" | "ACTIVE");
-        for stack in [&layers, &pick] {
+        for (stack, expected_volumes) in [(&layers, 2), (&pick, 1)] {
             let volumes = selected(stack, &p, "fill-extrusion");
             if !timed {
                 assert!(volumes.is_empty());
                 continue;
             }
-            assert_eq!(volumes.len(), 2);
+            assert_eq!(volumes.len(), expected_volumes);
             for face in volumes {
                 let paint = &face["paint"];
                 let height = property(&paint["fill-extrusion-height"], &p)

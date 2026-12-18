@@ -26,12 +26,12 @@ fn airspace_passes_share_placement_and_only_open_walls_fade() {
     let selected = inspected_airspace_layers("pick");
     let inline = airspace_geojson_layers("overlay");
     let passes = [
-        (&tiled, "airspace-volumes-vfr-tier1"),
-        (&selected, "inspected-airspace-volume"),
-        (&inline, "efb-airspace-volume"),
+        (&tiled, "airspace-volumes-vfr-tier1", true),
+        (&selected, "inspected-airspace-volume", false),
+        (&inline, "efb-airspace-volume", true),
     ];
     let original = &layer(&tiled, passes[0].1)["paint"];
-    for (layers, id) in passes {
+    for (layers, id, patterned) in passes {
         let walls = &layer(layers, &format!("{id}-open"))["paint"];
         assert_eq!(walls["fill-extrusion-height"], 100_000.0);
         assert_eq!(walls["fill-extrusion-part"], "walls");
@@ -43,22 +43,25 @@ fn airspace_passes_share_placement_and_only_open_walls_fade() {
         let shelves = &layer(layers, &format!("{id}-shelves"))["paint"];
         assert!(shelves["fill-extrusion-translucent-profile"].is_null());
         assert!(shelves["fill-extrusion-wall-profile"].is_null());
+        let expected_pattern = patterned.then_some("airspace-pattern:soft-hex");
         assert_eq!(
-            shelves["fill-extrusion-floor-pattern"],
-            "airspace-pattern:soft-hex"
+            shelves["fill-extrusion-floor-pattern"].as_str(),
+            expected_pattern
         );
         assert_eq!(
-            shelves["fill-extrusion-floor-pattern-lod"],
-            json!([95.0, 3.0])
+            shelves["fill-extrusion-wall-pattern"].as_str(),
+            expected_pattern
         );
         assert_eq!(
-            shelves["fill-extrusion-wall-pattern"],
-            "airspace-pattern:soft-hex"
+            layer(layers, id)["paint"]["fill-extrusion-wall-pattern"].as_str(),
+            expected_pattern
         );
-        assert_eq!(
-            layer(layers, id)["paint"]["fill-extrusion-wall-pattern"],
-            "airspace-pattern:soft-hex"
-        );
+        if patterned {
+            assert_eq!(
+                shelves["fill-extrusion-floor-pattern-lod"],
+                json!([95.0, 3.0])
+            );
+        }
         assert!(walls["fill-extrusion-wall-pattern"].is_null());
         for key in [
             "fill-extrusion-base",
@@ -78,6 +81,33 @@ fn airspace_passes_share_placement_and_only_open_walls_fade() {
     assert_eq!(
         tier2_shelves["fill-extrusion-wall-pattern"],
         "airspace-pattern:soft-hex"
+    );
+}
+
+#[test]
+fn selected_airspace_suppresses_elevated_ground_fill_and_duplicate_patterns() {
+    let selected = inspected_airspace_layers("pick");
+    let fill = layer(&selected, "inspected-airspace-fill");
+    assert_eq!(fill["filter"], json!(["has", "altitude_structure"]));
+
+    for id in [
+        "inspected-airspace-outline",
+        "inspected-airspace-outline-casing",
+    ] {
+        let outline = layer(&selected, id);
+        let width = outline["paint"]["line-width"].as_array().expect("case");
+        let opacity = outline["paint"]["line-opacity"].as_array().expect("case");
+        assert_eq!(width[0], "case");
+        assert_eq!(opacity[0], "case");
+        assert!(width[2].as_f64().unwrap() > width[3].as_f64().unwrap());
+        assert!(opacity[2].as_f64().unwrap() > opacity[3].as_f64().unwrap());
+    }
+
+    assert!(
+        !selected
+            .iter()
+            .any(|l| l["id"] == "inspected-airspace-volume-interior"
+                || l["id"] == "inspected-airspace-volume-open-interior")
     );
 }
 

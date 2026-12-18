@@ -57,7 +57,7 @@ pub(super) fn efb_style(
     }))
     .map_err(|source| MapAdapterError::StyleParse { source })?;
     let airspace_source: Source = serde_json::from_value(json!({
-        "type": "geojson", "maxzoom":10, "tolerance":0.0, "buffer":64,
+        "type": "geojson", "maxzoom":12, "tolerance":0.0, "buffer":64,
         "data": { "type": "FeatureCollection", "features": [] }
     }))
     .map_err(|source| MapAdapterError::StyleParse { source })?;

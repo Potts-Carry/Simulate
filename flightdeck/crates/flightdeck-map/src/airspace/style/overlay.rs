@@ -1,6 +1,6 @@
 //! The selected sector and inline EFB overlays share the same faces and limits.
 
-use super::stroke::Stroke;
+use super::stroke::{Stroke, on_surface};
 use super::volumes::{Shell, class, closed_top, floating, open_top, top};
 use super::{AirspaceUndersideProfile, AirspaceWallProfile};
 use serde_json::{Value, json};
@@ -35,17 +35,26 @@ pub fn inspected_airspace_layers(source: &str) -> Vec<Value> {
         "#f97316",
         "#38bdf8"
     ]);
+    let regional_2d = json!(["has", "altitude_structure"]);
+    let grounded = json!(["any", on_surface(), regional_2d]);
     let mut layers = vec![
         json!({"id":"inspected-airspace-fill","type":"fill","source":source,
+            "filter":regional_2d,
             "paint":{"fill-color":color,"fill-opacity":0.16}}),
         outline(
             "inspected-airspace-outline-casing",
             source,
             &json!("#070d16"),
-            6.0,
-            0.65,
+            json!(["case", grounded, 3.8, 2.0]),
+            json!(["case", grounded, 0.38, 0.14]),
         ),
-        outline("inspected-airspace-outline", source, &color, 3.4, 0.92),
+        outline(
+            "inspected-airspace-outline",
+            source,
+            &color,
+            json!(["case", grounded, 2.3, 1.25]),
+            json!(["case", grounded, 0.80, 0.30]),
+        ),
     ];
     layers.extend(overlay_shell(source, "inspected-airspace", &color, true));
     layers
@@ -99,8 +108,8 @@ pub fn airspace_geojson_layers(source: &str) -> Vec<Value> {
         "efb-airspace-line",
         source,
         &json!("#60a5fa"),
-        1.6,
-        0.85,
+        json!(1.6),
+        json!(0.85),
     )];
     layers.extend(overlay_shell(
         source,
@@ -111,7 +120,7 @@ pub fn airspace_geojson_layers(source: &str) -> Vec<Value> {
     layers
 }
 
-fn outline(id: &str, source: &str, color: &Value, width: f64, opacity: f64) -> Value {
+fn outline(id: &str, source: &str, color: &Value, width: Value, opacity: Value) -> Value {
     Stroke::Surface.place(json!({
         "id":id,"type":"line","source":source,
         "paint":{"line-color":color,"line-width":width,"line-opacity":opacity}
@@ -144,9 +153,17 @@ fn overlay_shell(source: &str, prefix: &str, color: &Value, selected: bool) -> V
         ]
     ]);
     let opacity = if selected {
-        json!(0.36)
+        json!(0.18)
     } else {
         super::volume_opacity(false, false)
+    };
+    let (underside_profile, wall_profile) = if selected {
+        (AirspaceUndersideProfile::Plain, AirspaceWallProfile::Flat)
+    } else {
+        (
+            AirspaceUndersideProfile::DEFAULT,
+            AirspaceWallProfile::DEFAULT,
+        )
     };
     let shell = Shell {
         id: &format!("{prefix}-volume"),
@@ -156,10 +173,10 @@ fn overlay_shell(source: &str, prefix: &str, color: &Value, selected: bool) -> V
         filter: filter.clone(),
         interior_opacity: super::interior(&opacity),
         opacity,
-        underside_profile: AirspaceUndersideProfile::DEFAULT,
-        wall_profile: AirspaceWallProfile::DEFAULT,
+        underside_profile,
+        wall_profile,
     };
-    let mut layers = shell.layers(true);
+    let mut layers = shell.layers_with(true, !selected);
     for floor in [true, false] {
         let (role, predicate, stroke, width, opacity) = if floor {
             (

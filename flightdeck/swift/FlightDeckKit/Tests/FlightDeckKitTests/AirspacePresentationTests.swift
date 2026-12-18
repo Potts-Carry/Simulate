@@ -11,19 +11,28 @@ struct AirspacePresentationTests {
             paper: false, ifr: false, high: false, labels: true,
             classG: false, transition: true, restricted: true, military: true, capEnabled: true
         )
-        for stack in [layers, FlightDeckAeroStyleLayers.inspectedAirspace()] {
+        let inspected = FlightDeckAeroStyleLayers.inspectedAirspace()
+        for (idx, stack) in [layers, inspected].enumerated() {
+            let isTiled = idx == 0
             let json = try JSONSerialization.data(withJSONObject: stack)
             let parsed = try #require(JSONSerialization.jsonObject(with: json) as? [[String: Any]])
             let paints = parsed.compactMap { $0["paint"] as? [String: Any] }
             let unbounded = try #require(paints.first { $0["fill-extrusion-translucent-profile"] as? String == "fade-top" })
             #expect(unbounded["fill-extrusion-part"] as? String == "walls")
             #expect(unbounded["fill-extrusion-height"] as? Double == 100_000)
-            let open = try #require(paints.first { $0["fill-extrusion-translucent-profile"] as? String == "open-density" })
-            #expect(open["fill-extrusion-height"] as? Double == 100_000)
-            #expect(paints.contains { $0["fill-extrusion-translucent-profile"] as? String == "density" })
-            #expect(paints.contains { $0["fill-extrusion-floor-pattern"] as? String == "airspace-pattern:soft-hex" })
-            #expect(paints.contains { $0["fill-extrusion-wall-pattern"] as? String == "airspace-pattern:soft-hex" })
-            #expect(paints.contains { ($0["fill-extrusion-floor-pattern-lod"] as? [Double])?.first == 95 })
+            if isTiled {
+                let open = try #require(paints.first { $0["fill-extrusion-translucent-profile"] as? String == "open-density" })
+                #expect(open["fill-extrusion-height"] as? Double == 100_000)
+                #expect(paints.contains { $0["fill-extrusion-translucent-profile"] as? String == "density" })
+                #expect(paints.contains { $0["fill-extrusion-floor-pattern"] as? String == "airspace-pattern:soft-hex" })
+                #expect(paints.contains { $0["fill-extrusion-wall-pattern"] as? String == "airspace-pattern:soft-hex" })
+                #expect(paints.contains { ($0["fill-extrusion-floor-pattern-lod"] as? [Double])?.first == 95 })
+            } else {
+                #expect(!paints.contains { $0["fill-extrusion-translucent-profile"] as? String == "density" })
+                #expect(!paints.contains { $0["fill-extrusion-translucent-profile"] as? String == "open-density" })
+                #expect(!paints.contains { $0["fill-extrusion-floor-pattern"] != nil })
+                #expect(!paints.contains { $0["fill-extrusion-wall-pattern"] != nil })
+            }
             #expect(paints.contains { $0["fill-extrusion-base-min-agl"] != nil && $0["fill-extrusion-height-min-agl"] != nil })
             #expect(paints.contains { $0["line-elevation-min-agl"] != nil })
         }
