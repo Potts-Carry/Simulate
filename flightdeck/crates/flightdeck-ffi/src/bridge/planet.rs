@@ -2,7 +2,7 @@
 
 use super::FlightDeckByteBuffer;
 use core::ptr;
-use flightdeck_core::{CameraViewPose, PlanetaryBodyId, PlanetaryReference, FlightDeckSession};
+use flightdeck_core::{CameraViewPose, FlightDeckSession, PlanetaryBodyId, PlanetaryReference};
 
 /// Zero-allocation C-ABI descriptor of an explicitly declared planetary body and vertical datum.
 #[repr(C)]
@@ -124,7 +124,9 @@ pub unsafe extern "C" fn flightdeck_session_set_body(
 ///
 /// `session` must be `NULL` or a valid [`FlightDeckSession`] pointer.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flightdeck_session_body_info(session: *const FlightDeckSession) -> FlightDeckBodyInfo {
+pub unsafe extern "C" fn flightdeck_session_body_info(
+    session: *const FlightDeckSession,
+) -> FlightDeckBodyInfo {
     let Some(sess) = (unsafe { session.as_ref() }) else {
         return FlightDeckBodyInfo {
             body_code: u8::MAX,
@@ -148,7 +150,10 @@ pub unsafe extern "C" fn flightdeck_session_body_info(session: *const FlightDeck
 ///
 /// `session` must be `NULL` or a valid mutable [`FlightDeckSession`] pointer.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flightdeck_session_set_hud_fov(session: *mut FlightDeckSession, vertical_fov_rad: f32) {
+pub unsafe extern "C" fn flightdeck_session_set_hud_fov(
+    session: *mut FlightDeckSession,
+    vertical_fov_rad: f32,
+) {
     if let Some(sess) = unsafe { session.as_mut() } {
         sess.set_hud_vertical_fov_rad(vertical_fov_rad);
     }

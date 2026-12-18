@@ -6,7 +6,7 @@ mod schedule;
 mod tests;
 mod xml;
 
-pub use presentation::TfrOverlay;
+pub use presentation::{TfrAreaSnapshot, TfrOverlay};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use xml::Area;
@@ -61,7 +61,7 @@ pub struct TfrCatalog {
 }
 
 /// A missing or changed FAA detail document.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct TfrRequest {
     /// FDC identifier, e.g. `6/3491`.
     pub id: String,
@@ -131,5 +131,58 @@ impl TfrCatalog {
     #[must_use]
     pub fn checked_at(&self) -> i64 {
         self.checked_at
+    }
+
+    /// Returns all normalized FDC identifiers currently held in this catalog.
+    #[must_use]
+    pub fn notice_ids(&self) -> Vec<String> {
+        self.notices
+            .iter()
+            .map(|n| n.listing.notam_id.clone())
+            .collect()
+    }
+
+    /// Returns whether `fdc_id` (e.g. `"6/3491"`) is present in this catalog.
+    #[must_use]
+    pub fn has_notice(&self, fdc_id: &str) -> bool {
+        self.notices.iter().any(|n| n.listing.notam_id == fdc_id)
+    }
+
+    /// Returns raw listing + XML areas JSON string for a given FDC identifier, if cached.
+    #[must_use]
+    pub fn serialize_notice_entry(&self, fdc_id: &str) -> Option<Vec<u8>> {
+        self.notices
+            .iter()
+            .find(|n| n.listing.notam_id == fdc_id)
+            .and_then(|n| serde_json::to_vec(n).ok())
+    }
+
+    /// Replaces the catalog from cached serialized notice entries and `checked_at` UTC timestamp.
+    pub fn from_cached_entries(checked_at: i64, entries: &[Vec<u8>]) -> Self {
+        let mut notices = Vec::with_capacity(entries.len());
+        for raw in entries {
+            if let Ok(notice) = serde_json::from_slice::<Notice>(raw)
+                && notice.listing.valid()
+            {
+                notices.push(notice);
+            }
+        }
+        Self {
+            checked_at,
+            notices,
+        }
+    }
+
+    /// Serializes every cached notice entry as `(fdc_id, json_bytes)` for persistent cache storage.
+    #[must_use]
+    pub fn export_entries(&self) -> Vec<(String, Vec<u8>)> {
+        self.notices
+            .iter()
+            .filter_map(|n| {
+                serde_json::to_vec(n)
+                    .ok()
+                    .map(|bytes| (n.listing.notam_id.clone(), bytes))
+            })
+            .collect()
     }
 }

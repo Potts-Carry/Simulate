@@ -8,12 +8,39 @@ use crate::airspace::{
         geom::{format_alt_summary_exclusive, point_in_polygons},
     },
 };
-use flightbag_core::AirspacePolygon;
+use flightbag_core::{AirspacePolygon, VerticalLimit};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use time::OffsetDateTime;
 use world_core::GeodeticPosition;
+
+/// Flattened Graphic TFR area snapshot exported for cross-source fusion and 3D SVS extrusion.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TfrAreaSnapshot {
+    /// FDC identifier (`"6/3491"`).
+    pub fdc_id: String,
+    /// Issuing facility (`"ZMA"`, `"ZDC"`).
+    pub facility: String,
+    /// FAA TFR category (`"VIP"`, `"SPACE OPERATIONS"`, `"HAZARDS"`).
+    pub category: String,
+    /// Affected city / location label.
+    pub location: String,
+    /// Area label (`"Area A"`).
+    pub label: String,
+    /// Lower vertical limit.
+    pub lower: VerticalLimit,
+    /// Upper vertical limit.
+    pub upper: VerticalLimit,
+    /// Closed `[lon, lat]` outer ring vertices.
+    pub ring_lon_lat: Vec<[f64; 2]>,
+    /// Whether this area's schedule window is active at query `now`.
+    pub active_now: bool,
+    /// Active or next upcoming schedule window start (UTC Unix seconds).
+    pub window_start: Option<i64>,
+    /// Active or next upcoming schedule window end (UTC Unix seconds).
+    pub window_end: Option<i64>,
+}
 
 /// A time-resolved FAA layer, including coverage for the layer controls.
 #[derive(Debug, Serialize)]
@@ -48,11 +75,22 @@ impl TfrCatalog {
     /// Builds both the iPad and WASM rendering input. A stale feed cannot establish active status.
     #[must_use]
     pub fn overlay(&self, now: i64, stale: bool) -> TfrOverlay {
+        self.overlay_excluding(now, stale, &BTreeSet::new())
+    }
+
+    /// Builds the time-resolved FAA layer while excluding FDC IDs retired by authoritative tombstones.
+    #[must_use]
+    pub fn overlay_excluding(
+        &self,
+        now: i64,
+        stale: bool,
+        excluded_ids: &BTreeSet<String>,
+    ) -> TfrOverlay {
         let mut mapped = BTreeSet::new();
         let mut unknown = BTreeSet::new();
         let mut next_change = None;
         let mut features = Vec::new();
-        for band in self.bands(now) {
+        for band in self.bands_excluding(now, excluded_ids) {
             for time in &band.times {
                 mapped.insert(time.listing.notam_id.clone());
                 if let Some(w) = time.window {
@@ -67,16 +105,26 @@ impl TfrCatalog {
                 features.extend(band.label(now, stale));
             }
         }
+        let listed = self
+            .notices
+            .iter()
+            .filter(|n| !excluded_ids.contains(&n.listing.notam_id))
+            .count();
+        let pending = self
+            .notices
+            .iter()
+            .filter(|n| n.areas.is_none() && !excluded_ids.contains(&n.listing.notam_id))
+            .count();
         TfrOverlay {
             geojson: json!({"type":"FeatureCollection","features":features}).to_string(),
-            listed: self.notices.len(),
+            listed,
             timed_ids: if stale {
                 Vec::new()
             } else {
                 mapped.difference(&unknown).cloned().collect()
             },
             mapped_ids: mapped.into_iter().collect(),
-            pending: self.notices.iter().filter(|n| n.areas.is_none()).count(),
+            pending,
             next_change,
             checked_at: self.checked_at,
         }
@@ -85,7 +133,20 @@ impl TfrCatalog {
     /// Inspect the same footprints as the rendered layer without requiring an offline NASR pack.
     #[must_use]
     pub fn hits_at(&self, now: i64, stale: bool, lat: f64, lon: f64) -> Vec<InspectedAirspaceHit> {
-        self.bands(now)
+        self.hits_at_excluding(now, stale, lat, lon, &BTreeSet::new())
+    }
+
+    /// Inspect active or upcoming Graphic TFR footprints excluding tombstone-retired FDC IDs.
+    #[must_use]
+    pub fn hits_at_excluding(
+        &self,
+        now: i64,
+        stale: bool,
+        lat: f64,
+        lon: f64,
+        excluded_ids: &BTreeSet<String>,
+    ) -> Vec<InspectedAirspaceHit> {
+        self.bands_excluding(now, excluded_ids)
             .into_iter()
             .filter_map(|band| {
                 let polys = [band.polygon()];
@@ -98,9 +159,41 @@ impl TfrCatalog {
             .collect()
     }
 
-    fn bands(&self, now: i64) -> Vec<Band<'_>> {
+    /// Returns flattened active and upcoming XNOTAM area snapshots for 3D SVS and fusion.
+    #[must_use]
+    pub fn active_or_upcoming_areas(&self, now: i64) -> Vec<TfrAreaSnapshot> {
+        let mut out = Vec::new();
+        for band in self.bands_excluding(now, &BTreeSet::new()) {
+            let Some(primary) = band.primary(now) else {
+                continue;
+            };
+            let active_now = band
+                .times
+                .iter()
+                .any(|t| t.window.is_some_and(|w| w.active(now)));
+            out.push(TfrAreaSnapshot {
+                fdc_id: primary.listing.notam_id.clone(),
+                facility: primary.listing.facility.clone(),
+                category: primary.listing.category.clone(),
+                location: band.area.location.clone(),
+                label: band.area.label.clone(),
+                lower: band.area.lower,
+                upper: band.area.upper,
+                ring_lon_lat: band.area.ring.clone(),
+                active_now,
+                window_start: primary.window.map(|w| w.start),
+                window_end: primary.window.and_then(|w| w.end),
+            });
+        }
+        out
+    }
+
+    fn bands_excluding(&self, now: i64, excluded_ids: &BTreeSet<String>) -> Vec<Band<'_>> {
         let mut bands = Vec::<Band<'_>>::new();
         for n in &self.notices {
+            if excluded_ids.contains(&n.listing.notam_id) {
+                continue;
+            }
             for area in n.areas.iter().flatten() {
                 let times: Vec<_> = match &area.schedules {
                     Some(schedules) => schedules

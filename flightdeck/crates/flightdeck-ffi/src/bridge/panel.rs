@@ -221,7 +221,9 @@ pub unsafe extern "C" fn flightdeck_session_discovered_panels_json(
 ///
 /// `session` must be `NULL` or a valid mutable [`FlightDeckSession`] pointer.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flightdeck_session_clear_discovered_panels(session: *mut FlightDeckSession) {
+pub unsafe extern "C" fn flightdeck_session_clear_discovered_panels(
+    session: *mut FlightDeckSession,
+) {
     // SAFETY: Checked for non-null by `as_mut`.
     if let Some(sess) = unsafe { session.as_mut() } {
         sess.clear_discovered_panels();
@@ -284,10 +286,12 @@ pub unsafe extern "C" fn flightdeck_route_optimal_insertion_index(
     let coords: Vec<flightdeck_core::route_editor::RoutePointCoord> = lats
         .iter()
         .zip(lons.iter())
-        .map(|(&lat_deg, &lon_deg)| flightdeck_core::route_editor::RoutePointCoord {
-            lat_deg,
-            lon_deg,
-        })
+        .map(
+            |(&lat_deg, &lon_deg)| flightdeck_core::route_editor::RoutePointCoord {
+                lat_deg,
+                lon_deg,
+            },
+        )
         .collect();
     flightdeck_core::route_editor::optimal_insertion_index(
         &coords,

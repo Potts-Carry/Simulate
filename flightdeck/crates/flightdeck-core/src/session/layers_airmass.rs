@@ -60,21 +60,35 @@ impl FlightDeckSession {
         now_utc_s: i64,
         now_ms: u64,
     ) -> Result<u32, FlightDeckError> {
-        match kind.trim().to_ascii_lowercase().as_str() {
+        let normalized = kind.trim().to_ascii_lowercase();
+        let accepted = match normalized.as_str() {
             "metar" => self
                 .airmass
-                .ingest_awc_metars_json(bytes, now_utc_s, now_ms),
-            "taf" => self.airmass.ingest_awc_tafs_json(bytes, now_utc_s, now_ms),
+                .ingest_awc_metars_json(bytes, now_utc_s, now_ms)?,
+            "taf" => self
+                .airmass
+                .ingest_awc_tafs_json(bytes, now_utc_s, now_ms)?,
             "sigmet" => self
                 .airmass
-                .ingest_awc_sigmets_json(bytes, now_utc_s, now_ms),
+                .ingest_awc_sigmets_json(bytes, now_utc_s, now_ms)?,
             "airmet" => self
                 .airmass
-                .ingest_awc_airmets_json(bytes, now_utc_s, now_ms),
-            other => Err(FlightDeckError::Airmass {
-                reason: format!("unsupported AWC kind '{other}'"),
-            }),
+                .ingest_awc_airmets_json(bytes, now_utc_s, now_ms)?,
+            other => {
+                return Err(FlightDeckError::Airmass {
+                    reason: format!("unsupported AWC kind '{other}'"),
+                });
+            }
+        };
+        if accepted > 0 {
+            self.persist_weather_product(
+                &format!("awc:{normalized}"),
+                &normalized,
+                now_utc_s,
+                bytes,
+            );
         }
+        Ok(accepted)
     }
 
     /// Encodes all active Airmass weather products into an RFC 7946 GeoJSON `FeatureCollection`.
@@ -90,8 +104,18 @@ impl FlightDeckSession {
         now_utc_s: i64,
         now_ms: u64,
     ) -> u32 {
-        self.airmass
-            .ingest_leidos_weather_json(json_str, now_utc_s, now_ms)
+        let count = self
+            .airmass
+            .ingest_leidos_weather_json(json_str, now_utc_s, now_ms);
+        if count > 0 {
+            self.persist_weather_product(
+                "leidos:weather",
+                "leidos",
+                now_utc_s,
+                json_str.as_bytes(),
+            );
+        }
+        count
     }
 
     /// Encodes active METAR/SPECI rings and PIREP diamonds as MapLibre GeoJSON (fail-closed `"UNKNOWN"` & `stale`).
@@ -170,6 +194,7 @@ impl FlightDeckSession {
                 reason: format!("flight record JSON: {e}"),
             })?;
         self.flights.upsert_flight(record);
+        self.persist_flight_store();
         Ok(self.flights.to_json())
     }
 
@@ -183,12 +208,17 @@ impl FlightDeckSession {
             reason: format!("flight store JSON: {e}"),
         })?;
         self.flights = store;
+        self.persist_flight_store();
         Ok(())
     }
 
     /// Enforces `1:1 Flight ↔ Briefing` binding inside [`FlightStore`].
     pub fn bind_flight_briefing(&mut self, flight_id: &str, briefing_id: &str) -> bool {
-        self.flights.bind_briefing(flight_id, briefing_id)
+        let changed = self.flights.bind_briefing(flight_id, briefing_id);
+        if changed {
+            self.persist_flight_store();
+        }
+        changed
     }
 
     /// Evaluates along-track vertical weather hazards along the active route via `world-weather`.

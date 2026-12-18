@@ -69,11 +69,11 @@ struct FlightDeckPadApp: App {
                 guard phase == .active, layers.noticesTfrVisible, controller.primaryBody == .earth else { return }
                 let args = ProcessInfo.processInfo.arguments
                 let online = !args.contains("--offline") && !args.contains("--skip-background-sync")
-                await controller.monitorGraphicTfrs(online: online)
+                await controller.monitorNotices(online: online)
             }
             .task(id: controller.nextGraphicTfrChangeUtc) {
                 if let boundary = controller.nextGraphicTfrChangeUtc {
-                    await controller.advanceGraphicTfrs(at: boundary)
+                    await controller.advanceNotices(at: boundary)
                 }
             }
             .task(id: svsLookOffset.releasedAt) {

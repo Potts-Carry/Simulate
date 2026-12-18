@@ -1,0 +1,26 @@
+[package]
+name = "flightdeck-store"
+description = "Unified cross-platform ACID persistence for FlightDeck EFB caches and user data (redb on native, memory/snapshot on WASM)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+default = []
+crdt-loro = ["dep:loro", "dep:serde", "dep:serde_json"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+thiserror = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+loro = { workspace = true, optional = true }
+redb = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+tempfile = { workspace = true }

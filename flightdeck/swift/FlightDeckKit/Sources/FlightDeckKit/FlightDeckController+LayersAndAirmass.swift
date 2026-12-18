@@ -33,6 +33,11 @@ extension FlightDeckController {
         let trimmed = urlString?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         internetAdsbRelayURL = trimmed
         UserDefaults.standard.set(trimmed, forKey: Self.internetAdsbRelayUrlDefaultsKey)
+        _ = userLocalStatePut(
+            namespace: "prefs",
+            key: "internet_adsb_relay_url",
+            data: Data(trimmed.utf8)
+        )
         internetAdsbPoller?.setRelayBaseURL(trimmed.isEmpty ? nil : trimmed)
     }
 
@@ -373,22 +378,35 @@ extension FlightDeckController {
         persistFlightStoreSnapshot()
     }
 
-    /// Restores any saved `FlightStore` JSON from `UserDefaults` into Rust at controller init.
+    /// Restores any saved `FlightStore` JSON from `UserStore` (with one-time migration from `UserDefaults`).
     func restoreSavedFlightStoreIfPresent() {
-        if let savedRelay = UserDefaults.standard.string(forKey: Self.internetAdsbRelayUrlDefaultsKey),
-           !savedRelay.isEmpty {
+        if let storedRelayData = userLocalStateGet(namespace: "prefs", key: "internet_adsb_relay_url"),
+           let storedRelay = String(data: storedRelayData, encoding: .utf8),
+           !storedRelay.isEmpty {
+            internetAdsbRelayURL = storedRelay
+            internetAdsbPoller?.setRelayBaseURL(storedRelay)
+        } else if let savedRelay = UserDefaults.standard.string(forKey: Self.internetAdsbRelayUrlDefaultsKey),
+                  !savedRelay.isEmpty {
             internetAdsbRelayURL = savedRelay
             internetAdsbPoller?.setRelayBaseURL(savedRelay)
-        }
-        guard let storeData = UserDefaults.standard.data(forKey: Self.flightStoreDefaultsKey),
-              !storeData.isEmpty else { return }
-        _ = sessionHandle.withSession { session in
-            storeData.withUnsafeBytes { rawBuf in
-                let ptr = rawBuf.bindMemory(to: UInt8.self).baseAddress
-                _ = flightdeck_flights_restore_json(session, ptr, storeData.count)
-            }
+            _ = userLocalStatePut(
+                namespace: "prefs",
+                key: "internet_adsb_relay_url",
+                data: Data(savedRelay.utf8)
+            )
         }
         refreshActiveFlightFromRust()
+        if activeFlightRecord == nil,
+           let storeData = UserDefaults.standard.data(forKey: Self.flightStoreDefaultsKey),
+           !storeData.isEmpty {
+            _ = sessionHandle.withSession { session in
+                storeData.withUnsafeBytes { rawBuf in
+                    let ptr = rawBuf.bindMemory(to: UInt8.self).baseAddress
+                    _ = flightdeck_flights_restore_json(session, ptr, storeData.count)
+                }
+            }
+            refreshActiveFlightFromRust()
+        }
     }
 
     private func persistFlightStoreSnapshot() {

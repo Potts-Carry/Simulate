@@ -17,6 +17,8 @@ pub mod georef;
 pub mod layers_airmass;
 /// Cycle-gated aeronautical navdata, picking, search, and vector sprite C-ABI entry points.
 pub mod navdata;
+/// Unified stateful NOTAM, Graphic TFR, briefing archive, and `CacheStore` persistence entry points.
+pub mod notices;
 /// Multi-source surveillance, ownship ADS-B omission, and Garmin panel CXP/FPL C-ABI entry points.
 pub mod panel;
 /// Planetary reference, sky ephemeris, starfield, and conformal HUD FOV C-ABI entry points.
@@ -26,6 +28,8 @@ pub mod registry;
 /// Host device IMU & internal GPS/baro fusion C-ABI entry points.
 pub mod sensors;
 pub mod tfr;
+/// `UserStore` (`Application Support/flightdeck-user.redb`) & non-CRDT `local_only_state` entry points.
+pub mod user_store;
 
 use core::mem::ManuallyDrop;
 use core::ptr;
@@ -74,6 +78,7 @@ pub use navdata::{
     flightdeck_session_search_nav_points_json, flightdeck_session_search_nav_points_viewport_json,
     flightdeck_session_set_airspace_pmtiles_path, flightdeck_session_set_navdata_clock,
 };
+pub use notices::*;
 pub use panel::{
     flightdeck_discovery_beacon_port, flightdeck_route_optimal_insertion_index,
     flightdeck_session_clear_discovered_panels, flightdeck_session_configure_connext_auth,

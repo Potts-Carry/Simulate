@@ -16,6 +16,9 @@ flightbag-airports = { workspace = true }
 flightbag-core = { workspace = true }
 flightdeck-link = { workspace = true }
 flightdeck-map = { workspace = true }
+flightdeck-notam = { workspace = true }
+flightdeck-store = { workspace = true }
+icao-fpl = { workspace = true }
 glam = { workspace = true }
 indicate-instrument-descriptor = { workspace = true }
 indicate-instrument-glyphs = { workspace = true }
@@ -33,3 +36,9 @@ world = { workspace = true }
 world-core = { workspace = true }
 world-geomag = { workspace = true }
 world-weather = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+flightdeck-store = { workspace = true, features = ["crdt-loro"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+tempfile = { workspace = true }

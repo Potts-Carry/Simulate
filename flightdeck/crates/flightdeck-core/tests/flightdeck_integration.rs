@@ -230,9 +230,34 @@ fn sample_gdl90_stream() -> (Gdl90ParticipantReport, Vec<u8>) {
     (own, stream)
 }
 
+fn kewr_class_b_test_volume() -> Result<flightbag_core::AirspaceVolume, Box<dyn Error>> {
+    let kewr = world_core::GeodeticPosition::wgs84(40.6895, -74.1745, 0.0);
+    Ok(flightbag_core::AirspaceVolume {
+        airspace_key: "KEWR-B-SFC".to_owned(),
+        ident: "EWR".to_owned(),
+        name: "NEWARK CLASS B CORE".to_owned(),
+        sector: Some("SFC-70".to_owned()),
+        classification: flightbag_core::AirspaceClassification::Controlled {
+            class: flightbag_core::ControlledAirspaceClass::ClassB,
+            local_type: flightbag_core::ControlledLocalType::ClassB,
+        },
+        lower: flightbag_core::VerticalLimit::SURFACE,
+        upper: flightbag_core::VerticalLimit::msl_ft(7_000),
+        hours_of_use: Some("CONT".to_owned()),
+        controlling_agency: Some("NEW YORK TRACON".to_owned()),
+        polygons: vec![flightdeck_map::airspace::catalog::circle_polygon(
+            kewr, 11_112.0, 28,
+        )?],
+    })
+}
+
 #[test]
 fn gdl90_live_airspace_cpa_threats_and_hwd_compact_mode() -> Result<(), Box<dyn Error>> {
     let mut session = FlightDeckSession::new_on(PlanetaryReference::earth_wgs84_egm96())?;
+    assert!(session.airspace().volumes().is_empty());
+    session
+        .airspace_mut()
+        .extend_volumes(vec![kewr_class_b_test_volume()?])?;
     assert_eq!(session.source_mode(), TelemetrySourceMode::Gdl90Live);
     session.set_crown_turn(0.75);
 

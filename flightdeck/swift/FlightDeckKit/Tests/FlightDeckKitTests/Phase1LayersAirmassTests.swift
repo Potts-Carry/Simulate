@@ -5,6 +5,13 @@ import Testing
 @MainActor
 @Suite("Phase 1 Layers, Airmass, Surveillance & Flight FFI")
 struct Phase1LayersAirmassTests {
+    private func makeIsolatedController() -> (FlightDeckController, URL) {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = AeroDataPackStore(storeDirectory: dir)
+        store.removeOrOffloadPack(for: .faaNasrAirspace)
+        return (FlightDeckController(body: .earthWgs84Egm96, dataPackStore: store), dir)
+    }
+
     @Test("LayerConfiguration JSON sync roundtrips through Rust FlightDeckSession")
     func layerConfigSyncRoundtrip() throws {
         let controller = FlightDeckController(body: .earthWgs84Egm96)
@@ -41,7 +48,8 @@ struct Phase1LayersAirmassTests {
 
     @Test("AWC METAR JSON ingests into Rust Airmass and exports station GeoJSON")
     func awcMetarIngestAndGeoJson() throws {
-        let controller = FlightDeckController(body: .earthWgs84Egm96)
+        let (controller, tempDir) = makeIsolatedController()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
         let obsTime = Int64(Date().timeIntervalSince1970) - 300
         let sample: [[String: Any]] = [[
             "icaoId": "KEWR",
@@ -84,7 +92,8 @@ struct Phase1LayersAirmassTests {
         }
         defaults.removeObject(forKey: FlightDeckController.flightStoreDefaultsKey)
 
-        let controller = FlightDeckController(body: .earthWgs84Egm96)
+        let (controller, tempDir) = makeIsolatedController()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
         let record = FlightRecordModel(
             id: "flight-test-1",
             departure: "KEWR",
@@ -158,7 +167,8 @@ struct Phase1LayersAirmassTests {
         #expect(ifrSnap.flightCategory == "IFR")
 
         // 3) Full Airmass ingest -> map stations GeoJSON fail-closed regression
-        let controller = FlightDeckController(body: .earthWgs84Egm96)
+        let (controller, tempDir) = makeIsolatedController()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
         let nowUtcS = Int64(Date().timeIntervalSince1970)
         let sample: [[String: Any]] = [
             [
@@ -222,7 +232,8 @@ struct Phase1LayersAirmassTests {
 
     @Test("Leidos briefing weather seeds Airmass and fails closed on missing observation timestamp")
     func leidosBriefingWeatherAndUnknownAgeFailClosed() throws {
-        let controller = FlightDeckController(body: .earthWgs84Egm96)
+        let (controller, tempDir) = makeIsolatedController()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
         let prevRev = controller.airmassOverlayRevision
         let nowUtcS = Int64(Date().timeIntervalSince1970)
         let metarItem = BriefingAttentionItem(

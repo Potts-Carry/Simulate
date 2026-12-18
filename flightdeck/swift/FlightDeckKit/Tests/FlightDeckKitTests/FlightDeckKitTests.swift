@@ -145,6 +145,52 @@ struct FlightDeckKitTests {
     func realitySceneAndIndicatePanelsPaint() throws {
         let controller = FlightDeckController(body: .earthWgs84Egm96)
         controller.crownTurn = 1.0
+        let nowUtcS = Int64(Date().timeIntervalSince1970)
+        let liveTfr = Data("""
+        {
+          "as_of_utc": "2026-12-18T12:00:00Z",
+          "stale": false,
+          "cache_age_s": 0,
+          "source": "faa_nms",
+          "sources": ["faa_nms"],
+          "coverage": "complete",
+          "upstream_status": "ok",
+          "items": [{
+            "nms_id": "NMS_ID_REALITY_SCENE",
+            "notam_id": "FDC 6/9001",
+            "canonical_key": "fdc:6/9001",
+            "accountability": "ZNY",
+            "location": "ZNY",
+            "classification": "FDC",
+            "keyword": "TFR",
+            "severity": "warning",
+            "effective_start_utc": "2026-01-01T00:00:00Z",
+            "effective_end_utc": "2030-01-01T00:00:00Z",
+            "cancelled": false,
+            "lower_ft": 0,
+            "lower_altitude_datum": "sfc",
+            "upper_ft": 5000,
+            "altitude_datum": "msl",
+            "text": "TFR KEWR",
+            "raw_text": "!FDC 6/9001 ZNY TFR",
+            "plain_text": "TFR KEWR",
+            "geometry": { "type": "Point", "coordinates": [-74.1687, 40.6925], "circle_m": 15000.0 },
+            "world_notice": {
+              "tfr": {
+                "id": "FDC 6/9001",
+                "kind": "vip",
+                "lateral": { "circle": { "latitude_deg": 40.6925, "longitude_deg": -74.1687, "radius_m": 15000.0 } },
+                "vertical": { "floor": "surface", "ceiling": { "geometric_msl": 1524.0 } },
+                "valid": { "from_unix_s": 1767225600, "until_unix_s": 1893456000 },
+                "cancelled": false
+              }
+            },
+            "last_updated_utc": "2026-12-18T12:00:00Z"
+          }],
+          "tombstones": []
+        }
+        """.utf8)
+        controller.ingestNmsEnvelopeJson(scopeKey: "layers", jsonData: liveTfr, nowUtcS: nowUtcS)
         controller.seedMultiSourceSurveillanceDemo()
 
         let frame = try #require(controller.latestFrame)

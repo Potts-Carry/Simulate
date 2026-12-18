@@ -240,7 +240,10 @@ pub unsafe extern "C" fn flightdeck_profile_slice_json(
     let Some(sess) = (unsafe { session.as_ref() }) else {
         return FlightDeckByteBuffer::empty();
     };
-    FlightDeckByteBuffer::from_vec(sess.profile_slice_json(cruise_alt_ft, now_utc_s).into_bytes())
+    FlightDeckByteBuffer::from_vec(
+        sess.profile_slice_json(cruise_alt_ft, now_utc_s)
+            .into_bytes(),
+    )
 }
 
 /// Resolves canonical `ResolvedMapStyleConfig` JSON for `preset_code` (`0=vfr,1=ifr_low,2=ifr_high,3=briefing`)
@@ -279,8 +282,8 @@ pub unsafe extern "C" fn flightdeck_aero_symbol_layers_for_preset_json(
     overrides_len: usize,
 ) -> FlightDeckByteBuffer {
     let source_name = unsafe { read_utf8_arg(source_name_utf8, source_name_len) }.unwrap_or("");
-    let source_layer = unsafe { read_utf8_arg(source_layer_utf8, source_layer_len) }
-        .filter(|s| !s.is_empty());
+    let source_layer =
+        unsafe { read_utf8_arg(source_layer_utf8, source_layer_len) }.filter(|s| !s.is_empty());
     let overrides = unsafe { read_utf8_arg(overrides_utf8, overrides_len) }.unwrap_or("");
     let resolved = ResolvedMapStyleConfig::resolve_from_overrides_json(
         MapStylePresetId::from_code(preset_code),

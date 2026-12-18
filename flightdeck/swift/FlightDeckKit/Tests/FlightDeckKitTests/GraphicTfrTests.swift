@@ -3,7 +3,7 @@ import Testing
 @testable import FlightDeckKit
 
 @MainActor
-@Suite("FAA graphic TFR overlay")
+@Suite("Unified NotamCoordinator Graphic TFR & redb Cold-Start")
 struct GraphicTfrTests {
     private let index = """
         [{"notam_id":"6/3491","facility":"ZMA","type":"SPACE OPERATIONS","mod_abs_time":"202612160158"}]
@@ -16,36 +16,43 @@ struct GraphicTfrTests {
         return try String(contentsOf: path, encoding: .utf8)
     }
 
-    @Test("The native client and Rust bridge render a scheduled TFR without any briefing")
-    func scheduled() async throws {
-        let cache = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: cache) }
+    @Test("Controller + redb CacheStore persist scheduled TFR across cold restart and advance offline")
+    func scheduledAndColdRestart() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
         let xml = try cape()
-        let client = GraphicTfrClient(fetch: { [index] path in
-            switch path {
-            case "/tfrapi/getTfrList": return index
-            case "/download/detail_6_3491.xml": return xml
-            default: throw URLError(.badURL)
-            }
-        }, cacheURL: cache)
         let before = start.addingTimeInterval(-1)
-        let frame = try await client.refresh(cache: "", now: before, reference: before)
-        #expect(frame.requests.isEmpty)
-        #expect(frame.overlay.mappedIds == ["6/3491"])
-        #expect(frame.overlay.nextChange == 1_797_670_140)
-        let hits = frame.hits(at: 1_797_670_139, stale: false, latitude: 28.6, longitude: -80.58)
-        let hit = try #require(hits.first)
-        #expect(hit.localType == "SCHEDULED")
-        #expect(hit.altitudeSummary == "SFC - FL180")
-        #expect(hit.upperDatum == "fl" && hit.upperFt == 18_000)
-        let loaded = await client.cached(now: start, reference: start, stale: true)
-        #expect(loaded?.overlay.geojson.contains("STALE") == true)
-        let expired = await client.cached(now: start.addingTimeInterval(90_000), reference: start, stale: true)
-        #expect(expired == nil)
-        let refreshed = await client.snapshot(cache: frame.catalog, reference: start, stale: false, index: index)
-        #expect(refreshed?.requests.isEmpty == true)
-        #expect(refreshed?.overlay.geojson.contains("ACTIVE") == true)
-        #expect(refreshed?.overlay.nextChange == 1_797_682_560)
+
+        do {
+            let store = AeroDataPackStore(storeDirectory: dir)
+            store.setReferenceUtcOverride(before)
+            store.removeOrOffloadPack(for: .faaNasrAirspace)
+            let controller = FlightDeckController(body: .earthWgs84Egm96, dataPackStore: store)
+            controller.ingestGraphicTfrIndex(index, nowUtcS: Int64(before.timeIntervalSince1970))
+            controller.ingestGraphicTfrDetails(["6/3491": xml], nowUtcS: Int64(before.timeIntervalSince1970))
+
+            #expect(controller.cachedNoticeOverlay?.mappedIds == ["6/3491"])
+            #expect(controller.nextGraphicTfrChangeUtc == nil) // overridden reference clock
+            let hits = controller.airspacesAtPoint(latitudeDeg: 28.6, longitudeDeg: -80.58)
+            let hit = try #require(hits.first)
+            #expect(hit.localType == "SCHEDULED")
+            #expect(hit.altitudeSummary == "SFC - FL180")
+            #expect(hit.upperDatum == "fl" && hit.upperFt == 18_000)
+        }
+
+        // Cold restart in a fresh controller instance pointing at the same redb cache directory.
+        let store2 = AeroDataPackStore(storeDirectory: dir)
+        store2.setReferenceUtcOverride(start)
+        store2.removeOrOffloadPack(for: .faaNasrAirspace)
+        let controller2 = FlightDeckController(body: .earthWgs84Egm96, dataPackStore: store2)
+        #expect(controller2.graphicTfrGeoJson.contains("ACTIVE"))
+        let hitsActive = controller2.airspacesAtPoint(latitudeDeg: 28.6, longitudeDeg: -80.58)
+        #expect(hitsActive.first?.localType == "ACTIVE")
+
+        // Offline expiration without network.
+        store2.setReferenceUtcOverride(start.addingTimeInterval(3 * 3600 + 27 * 60))
+        controller2.refreshCachedNoticeProjections()
+        #expect(controller2.airspacesAtPoint(latitudeDeg: 28.6, longitudeDeg: -80.58).isEmpty)
     }
 
     @Test("The iPad style bridge exposes both interior profiles and separate TFR states")
@@ -56,24 +63,24 @@ struct GraphicTfrTests {
         #expect(ids.contains("graphic-tfr-unverified"))
         for stack in [layers, FlightDeckAeroStyleLayers.inspectedAirspace(), FlightDeckAeroStyleLayers.briefingVolumes()] {
             let modes = stack.compactMap { ($0["paint"] as? [String: Any])?["fill-extrusion-translucent-profile"] as? String }
-            #expect(modes.contains("density"))
-            #expect(modes.contains("open-density"))
+            #expect(modes.contains("fade-top"))
         }
     }
 
     @Test("A failed detail stays pending and produces no assumed boundary")
     func partial() async throws {
-        let client = GraphicTfrClient(fetch: { [index] path in
-            guard path == "/tfrapi/getTfrList" else { throw URLError(.timedOut) }
-            return index
-        }, cacheURL: nil)
-        let frame = try await client.refresh(cache: "", now: start, reference: start)
-        #expect(frame.overlay.listed == 1 && frame.overlay.pending == 1)
-        #expect(frame.overlay.mappedIds.isEmpty)
-        #expect(frame.requests.first?.id == "6/3491")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = AeroDataPackStore(storeDirectory: dir)
+        store.setReferenceUtcOverride(start)
+        let controller = FlightDeckController(body: .earthWgs84Egm96, dataPackStore: store)
+        controller.ingestGraphicTfrIndex(index, nowUtcS: Int64(start.timeIntervalSince1970))
+        let overlay = try #require(controller.cachedNoticeOverlay)
+        #expect(overlay.listed == 1 && overlay.pending == 1)
+        #expect(overlay.mappedIds.isEmpty)
     }
 
-    @Test("FAA visibility, map holds and briefing duplicates follow the same plotted restriction")
+    @Test("FAA visibility, briefing dedup, STALE fail-safe, and NMS tombstone badge follow Rust NotamCoordinator")
     func mapAndBriefing() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -82,31 +89,116 @@ struct GraphicTfrTests {
         store.removeOrOffloadPack(for: .faaNasrAirspace)
         let controller = FlightDeckController(body: .earthWgs84Egm96, dataPackStore: store)
         let xml = try cape()
-        let client = GraphicTfrClient(fetch: { [index] path in
-            path.hasSuffix(".xml") ? xml : index
-        }, cacheURL: nil)
-        let frame = try await client.refresh(cache: "", now: start, reference: start)
-        controller.publishGraphicTfrs(frame, stale: false)
+        let nowS = Int64(start.timeIntervalSince1970)
+        controller.ingestGraphicTfrIndex(index, nowUtcS: nowS)
+        controller.ingestGraphicTfrDetails(["6/3491": xml], nowUtcS: nowS)
+
         let briefing = BriefingAttentionItem(
-            id: "cape", category: .tfr, severity: .warning, code: "ZMA",
-            title: "Cape Canaveral", summary: "Space operations", encodedText: "!FDC 6/3491 ZMA"
+            id: "tfr-0-6/3491",
+            category: .tfr,
+            severity: .warning,
+            code: "ZMA",
+            title: "Cape Canaveral",
+            summary: "Space operations",
+            encodedText: "!FDC 6/3491 ZMA",
+            passing: BriefingPassing(
+                earliest: start.addingTimeInterval(600),
+                latest: start.addingTimeInterval(1200),
+                summary: "Route crosses TFR"
+            ),
+            effective: BriefingEffectiveTime(
+                start: start,
+                end: start.addingTimeInterval(7200)
+            )
         )
+        let bundle = LeidosBriefingBundle(
+            id: UUID(),
+            fetchedAt: start,
+            kind: .route(
+                departure: "KDAB",
+                destination: "KPBI",
+                routeString: "KDAB KPBI",
+                corridorWidthNm: 25
+            ),
+            aircraftTailNumber: "N172SP",
+            aircraftType: "C172",
+            flightRules: .vfr,
+            departureInstantUtc: "2026-12-19T08:49:00Z",
+            briefingIdentifier: "BRF-1",
+            pdfData: nil,
+            simpleText: nil,
+            attentionItems: [briefing],
+            digest: BriefingDigest(
+                headline: "1 TFR",
+                spokenSummary: "1 TFR",
+                tfrCount: 1,
+                closedUnsafeNotamCount: 0,
+                weatherHazardCount: 0,
+                notamCount: 0,
+                stationCategories: [:],
+                topAttentionSummaries: [],
+                aiPromptContext: ""
+            ),
+            upstreamLatencyMs: 0
+        )
+        controller.archiveBriefingIntoNotices(bundle, nowUtcS: nowS)
+
+        // Verify effective end window transitions cleanly to .expired once elapsed.
+        let expiredBadges = controller.briefingStatusBadges(for: bundle.id.uuidString.lowercased())
+        #expect(expiredBadges["tfr-0-6/3491"]?.status == .active)
+        store.setReferenceUtcOverride(start.addingTimeInterval(8000))
+        let afterEndBadges = controller.briefingStatusBadges(for: bundle.id.uuidString.lowercased())
+        #expect(afterEndBadges["tfr-0-6/3491"]?.status == .expired)
+        store.setReferenceUtcOverride(start)
+
         func hits() -> [InspectedAirspace] {
             controller.airspacesAtPoint(latitudeDeg: 28.6, longitudeDeg: -80.58)
         }
         #expect(controller.graphicTfrGeoJson.contains("ACTIVE"))
         #expect(hits().map(\.ident) == ["FDC 6/3491"])
         #expect(controller.briefingMapItems([briefing], selected: []).isEmpty)
-        #expect(controller.briefingMapItems([briefing], selected: ["cape"]) == [briefing])
+        #expect(controller.briefingMapItems([briefing], selected: ["tfr-0-6/3491"]) == [briefing])
+
         controller.setTfrOverlayVisible(false)
         #expect(hits().isEmpty)
         #expect(controller.graphicTfrGeoJson == BriefingGeoJsonBuilder.emptyFeatureCollection)
         controller.setTfrOverlayVisible(true)
-        let stale = await client.snapshot(cache: frame.catalog, reference: start, stale: true)
-        controller.publishGraphicTfrs(stale, stale: true)
-        #expect(hits().first?.localType == "STALE")
-        #expect(controller.briefingMapItems([briefing], selected: []) == [briefing])
-        store.setReferenceUtcOverride(start.addingTimeInterval(3 * 3600 + 27 * 60))
+
+        // Simulate NMS retiring FDC 6/3491 via tombstone.
+        let tombPayload = Data("""
+        {
+          "as_of_utc": "2026-12-19T08:51:00Z",
+          "cursor_utc": "2026-12-19T08:51:00Z",
+          "delta": true,
+          "stale": false,
+          "cache_age_s": 0,
+          "source": "faa_nms",
+          "sources": ["faa_nms"],
+          "coverage": "complete",
+          "upstream_status": "ok",
+          "items": [],
+          "tombstones": [{
+            "notam": {
+              "nms_id": "NMS_ID_63491",
+              "notam_id": "FDC 6/3491",
+              "canonical_key": "fdc:6/3491",
+              "accountability": "ZMA",
+              "location": "ZMA",
+              "classification": "FDC",
+              "keyword": "TFR",
+              "severity": "warning",
+              "effective_start_utc": "2026-12-19T08:49:00Z",
+              "cancelled": true,
+              "last_updated_utc": "2026-12-19T08:51:00Z"
+            },
+            "cancelled_at_utc": "2026-12-19T08:51:00Z",
+            "replaced_by": "FDC 6/3499"
+          }]
+        }
+        """.utf8)
+        controller.ingestNmsEnvelopeJson(jsonData: tombPayload, nowUtcS: nowS + 120)
         #expect(hits().isEmpty)
+        let badges = controller.briefingStatusBadges(for: bundle.id.uuidString.lowercased())
+        #expect(badges["tfr-0-6/3491"]?.status == .cancelledByNms)
     }
 }

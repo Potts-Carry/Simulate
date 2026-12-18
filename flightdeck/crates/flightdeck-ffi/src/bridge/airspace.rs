@@ -1,7 +1,7 @@
 //! Inputs from the iPad chart controls. Layer construction lives in FlightDeck Map.
 
-use super::navdata::FlightDeckSpriteImage;
 use super::FlightDeckByteBuffer;
+use super::navdata::FlightDeckSpriteImage;
 use core::slice;
 use flightdeck_map::airspace::style::{
     ALL_AIRSPACE_PATTERN_NAMES, AirspaceStyle, briefing_volume_layers, inspected_airspace_layers,

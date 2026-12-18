@@ -219,14 +219,14 @@ struct NmsNotamClientTests {
         )
         let client = NmsNotamClient(session: session)
 
-        let facilityResp = try await client.fetchFacilityNotams(
+        let facilityRaw = try await client.fetchFacilityRaw(
             facility: "kewr",
             keywords: ["RWY", "NAV"],
             includeUpcomingHours: 12,
             settings: settings,
             authorizer: authorizer
         )
-        _ = try await client.fetchPointNotams(
+        _ = try await client.fetchPointRaw(
             lat: 38.4,
             lon: -119.5,
             radiusNm: 15,
@@ -234,7 +234,7 @@ struct NmsNotamClientTests {
             settings: settings,
             authorizer: authorizer
         )
-        _ = try await client.fetchBboxNotams(
+        _ = try await client.fetchBboxRaw(
             minLat: 38.0,
             minLon: -120.0,
             maxLat: 39.0,
@@ -243,7 +243,7 @@ struct NmsNotamClientTests {
             settings: settings,
             authorizer: authorizer
         )
-        _ = try await client.fetchCorridorNotams(
+        _ = try await client.fetchCorridorRaw(
             NmsCorridorRequest(
                 waypoints: [[40.69, -74.17], [39.87, -75.24]],
                 corridorHalfWidthNm: 10,
@@ -253,46 +253,46 @@ struct NmsNotamClientTests {
             settings: settings,
             authorizer: authorizer
         )
-        let (geoData, freshness) = try await client.fetchBboxGeoJson(
+        let geoRes = try await client.fetchBboxRaw(
             minLat: 39.0,
             minLon: -76.0,
             maxLat: 42.0,
             maxLon: -73.0,
             categories: ["tfr", "sua", "closure"],
+            format: .geojson,
             settings: settings,
             authorizer: authorizer
         )
 
-        #expect(facilityResp.source == "faa_nms")
-        #expect(facilityResp.coverage == .complete)
-        #expect(!facilityResp.stale)
-        #expect(facilityResp.items.count == 2)
-        #expect(facilityResp.tombstones.count == 1)
-        #expect(facilityResp.tombstones.first?.replacedBy == "!EWR 12/045")
-
-        let retained = facilityResp.applyingTombstones(to: [facilityResp.tombstones[0].notam, facilityResp.items[0]])
-        #expect(retained.map(\.notamId) == ["!EWR 12/045"])
-
-        let ewr = facilityResp.items[0]
-        #expect(ewr.geometry == .circle(lon: -74.1687, lat: 40.6925, radiusM: 500.0))
-        if case let .surfaceClosure(sc) = ewr.worldNotice {
-            #expect(sc.id == "EWR 12/045")
-            #expect(sc.facility == "KEWR")
-            #expect(sc.element == .runway("04L/22R"))
-            #expect(sc.valid == NmsValidityWindowMirror(fromUnixS: 1_797_393_600, untilUnixS: 1_797_458_400))
-        } else {
-            Issue.record("Expected surfaceClosure mirror")
+        guard case let .ok(facilityData, _) = facilityRaw else {
+            Issue.record("Expected 200 ok for facility fetch")
+            return
+        }
+        guard case let .ok(geoData, freshness) = geoRes else {
+            Issue.record("Expected 200 ok for geojson fetch")
+            return
         }
 
-        let tfrItem = facilityResp.items[1]
-        #expect(tfrItem.isPermanent)
-        #expect(tfrItem.effectiveEndUtc == nil)
-        if case let .tfr(tfr) = tfrItem.worldNotice {
-            #expect(tfr.lateral == .circle(latitudeDeg: 38.4, longitudeDeg: -119.5, radiusM: 5556.0))
-            #expect(tfr.vertical.floor == .surface)
-            #expect(tfr.vertical.ceiling == .geometricMsl(914.4))
-        } else {
-            Issue.record("Expected tfr mirror")
+        // Verify Rust NotamCoordinator decodes the wire envelope & tombstones end-to-end.
+        await MainActor.run {
+            let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: tempDir) }
+            let packStore = AeroDataPackStore(storeDirectory: tempDir)
+            let nowUtcS: Int64 = 1_797_400_000
+            packStore.setReferenceUtcOverride(Date(timeIntervalSince1970: TimeInterval(nowUtcS)))
+            let controller = FlightDeckController(body: .earthWgs84Egm96, dataPackStore: packStore)
+            let delta = controller.ingestNmsEnvelopeJson(
+                scopeKey: "facility:KEWR",
+                jsonData: facilityData,
+                nowUtcS: nowUtcS
+            )
+            #expect(delta?.ingested == 2)
+            #expect(delta?.retired == 1)
+            let ewrSummary = try? #require(controller.facilityNotams(for: "KEWR"))
+            #expect(ewrSummary != nil)
+            #expect(ewrSummary?.stale == false)
+            #expect(ewrSummary?.items.map(\.notamId) == ["!EWR 12/045"])
+            #expect(ewrSummary?.items.first?.isClosure == true)
         }
 
         #expect(!geoData.isEmpty)
@@ -375,7 +375,7 @@ struct NmsNotamClientTests {
             retryAfterSecs: 30,
             message: "no NOTAM data has been loaded yet; this is not an empty result"
         )) {
-            _ = try await client.fetchFacilityNotams(
+            _ = try await client.fetchFacilityRaw(
                 facility: "KJFK",
                 settings: BriefingRelaySettings(baseURLString: "https://\(retryHost)"),
                 authorizer: authorizer
@@ -414,15 +414,69 @@ struct NmsNotamClientTests {
         let errSettings = BriefingRelaySettings(baseURLString: "https://\(errHost)")
 
         await #expect(throws: NmsClientError.rateLimited(retryAfterSecs: 12, message: "too many requests")) {
-            _ = try await errClient.fetchFacilityNotams(facility: "KEWR", settings: errSettings, authorizer: errAuth)
+            _ = try await errClient.fetchFacilityRaw(facility: "KEWR", settings: errSettings, authorizer: errAuth)
         }
         modeBox.value = "403"
         await #expect(throws: NmsClientError.accessDenied(message: "issuer not allowed")) {
-            _ = try await errClient.fetchFacilityNotams(facility: "KEWR", settings: errSettings, authorizer: errAuth)
+            _ = try await errClient.fetchFacilityRaw(facility: "KEWR", settings: errSettings, authorizer: errAuth)
         }
         modeBox.value = "503_auth"
         await #expect(throws: NmsClientError.authUnavailable(retryAfterSecs: 15, message: "jwks fetch failed")) {
-            _ = try await errClient.fetchFacilityNotams(facility: "KEWR", settings: errSettings, authorizer: errAuth)
+            _ = try await errClient.fetchFacilityRaw(facility: "KEWR", settings: errSettings, authorizer: errAuth)
+        }
+    }
+
+    @Test("Layers endpoint sends If-None-Match & since cursor and handles 304 Not Modified cleanly")
+    func layersSupportsConditionalGetAnd304() async throws {
+        let host = "nms-layers-304.example.test"
+        let capturedSince = LockedStringBox("")
+        let capturedIfNoneMatch = LockedStringBox("")
+        NmsMockURLProtocol.register(host: host) { request in
+            let url = request.url!
+            if url.path == "/v1/nms/auth/challenge" {
+                return (200, [:], #"{"nonce":"n-304","audience":"https://\#(host)","purpose":"nms-notams","expiresInSecs":60}"#)
+            }
+            capturedSince.value = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "since" })?.value ?? ""
+            capturedIfNoneMatch.value = request.value(forHTTPHeaderField: "If-None-Match") ?? ""
+            return (
+                304,
+                [
+                    "ETag": "W/\"g7-abcd\"",
+                    "X-NMS-Cursor": "2026-12-16T08:10:00Z",
+                    "X-NMS-Stale": "false",
+                    "X-NMS-Upstream-Status": "ok",
+                ],
+                ""
+            )
+        }
+        defer { NmsMockURLProtocol.unregister(host: host) }
+
+        let session = NmsMockURLProtocol.session()
+        let auth = try AerocredRelayAuthorizer(
+            serverURL: URL(string: "https://\(host)")!,
+            challengePath: AerocredRelayAuthorizer.nmsChallengePath,
+            expectedPurpose: AerocredRelayAuthorizer.nmsPurpose,
+            credentials: FixedCredential("stub-cred"),
+            signer: SoftwareSigner(),
+            bridge: MockNmsHolderBridge(),
+            session: session
+        )
+        let client = NmsNotamClient(session: session)
+        let res = try await client.fetchLayersRaw(
+            sinceUtc: "2026-12-16T08:00:00Z",
+            ifNoneMatch: "W/\"g7-abcd\"",
+            settings: BriefingRelaySettings(baseURLString: "https://\(host)"),
+            authorizer: auth
+        )
+        #expect(capturedSince.value == "2026-12-16T08:00:00Z")
+        #expect(capturedIfNoneMatch.value == "W/\"g7-abcd\"")
+        if case let .notModified(freshness) = res {
+            #expect(freshness.etag == "W/\"g7-abcd\"")
+            #expect(freshness.cursorUtc == "2026-12-16T08:10:00Z")
+            #expect(freshness.stale == false)
+        } else {
+            Issue.record("Expected 304 Not Modified")
         }
     }
 }

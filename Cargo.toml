@@ -10,6 +10,8 @@ members = [
     "flightdeck/crates/flightdeck-core",
     "flightdeck/crates/flightdeck-link",
     "flightdeck/crates/flightdeck-map",
+    "flightdeck/crates/flightdeck-notam",
+    "flightdeck/crates/flightdeck-store",
     "flightdeck/crates/icao-fpl",
     "adapters/sim-link-host",
     "adapters/sim-maplibre",
@@ -79,8 +81,12 @@ sim-aviate = { path = "adapters/sim-aviate" }
 sim-bodies = { path = "crates/sim-bodies" }
 sim-chain-trial = { path = "adapters/sim-chain-trial" }
 sim-flight-chain = { path = "adapters/sim-flight-chain" }
+flightdeck-briefing = { path = "flightdeck/crates/flightdeck-briefing" }
 flightdeck-link = { path = "flightdeck/crates/flightdeck-link" }
 flightdeck-map = { path = "flightdeck/crates/flightdeck-map" }
+flightdeck-notam = { path = "flightdeck/crates/flightdeck-notam" }
+flightdeck-store = { path = "flightdeck/crates/flightdeck-store" }
+icao-fpl = { path = "flightdeck/crates/icao-fpl" }
 sim-devices = { path = "crates/sim-devices" }
 sim-geo = { path = "crates/sim-geo" }
 sim-indicate = { path = "adapters/sim-indicate" }
@@ -186,6 +192,7 @@ h3o = { version = "0.11", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 js-sys = "0.3.106"
 libm = "0.2"
+loro = "1"
 memory-stats = "1.2"
 nalgebra = { version = "0.35.0", default-features = false, features = ["std"] }
 num-dual = "0.16"
@@ -193,6 +200,7 @@ openusd = { version = "0.8.0", default-features = false }
 openusd-schemas = { version = "0.8.0", default-features = false, features = ["geom", "shade", "physics", "lux"] }
 pollster = "0.4"
 rand_chacha = { version = "0.10", default-features = false }
+redb = "2"
 reqwest = { version = "0.12.28", default-features = false }
 roxmltree = "0.21.2"
 serde = { version = "1", features = ["derive"] }

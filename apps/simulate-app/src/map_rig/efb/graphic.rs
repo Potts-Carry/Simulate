@@ -1,7 +1,10 @@
-//! Refresh national FAA graphics using wall-clock UTC, independent of simulation rate.
+//! Refresh national FAA graphics and unified NOTAMs using wall-clock UTC, independent of simulation rate.
 
-use flightdeck_map::airspace::tfr::{TfrCatalog, TfrOverlay};
+use flightdeck_map::airspace::tfr::TfrOverlay;
+use flightdeck_notam::NotamCoordinator;
+use flightdeck_store::CacheStore;
 use sim_maplibre::{EfbMapSurface, MapAdapterError};
+use std::collections::BTreeMap;
 use std::sync::{Arc, mpsc};
 use web_time::{SystemTime, UNIX_EPOCH};
 
@@ -11,9 +14,17 @@ mod browser;
 const REFRESH: i64 = 300;
 const MAX_AGE: i64 = 86_400;
 
+/// Downloaded Graphic TFR payload (raw index + XML details) applied inside [`NotamCoordinator`].
+pub(super) struct DownloadedGraphicBatch {
+    pub(super) index_json: String,
+    pub(super) details: BTreeMap<String, String>,
+    pub(super) now_utc_s: i64,
+}
+
 pub(super) struct GraphicFeed {
-    catalog: Arc<TfrCatalog>,
-    download: Option<mpsc::Receiver<TfrCatalog>>,
+    coordinator: NotamCoordinator,
+    cache_store: Option<CacheStore>,
+    download: Option<mpsc::Receiver<DownloadedGraphicBatch>>,
     refresh_at: i64,
     change_at: Option<i64>,
     previous: i64,
@@ -27,7 +38,11 @@ impl GraphicFeed {
     pub(super) fn for_host() -> Option<Self> {
         #[cfg(target_arch = "wasm32")]
         {
-            Some(Self::new(browser::cached().unwrap_or_default()))
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs().cast_signed());
+            let (coordinator, cache_store) = browser::load_restored(now);
+            Some(Self::with_coordinator(coordinator, cache_store))
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -36,9 +51,10 @@ impl GraphicFeed {
     }
 
     #[cfg(any(target_arch = "wasm32", test))]
-    fn new(cache: TfrCatalog) -> Self {
+    fn with_coordinator(coordinator: NotamCoordinator, cache_store: Option<CacheStore>) -> Self {
         Self {
-            catalog: Arc::new(cache),
+            coordinator,
+            cache_store,
             download: None,
             refresh_at: 0,
             change_at: None,
@@ -66,22 +82,49 @@ impl GraphicFeed {
         self.refresh_at = 0;
     }
 
-    fn accept(&mut self, incoming: Option<TfrCatalog>, now: i64) {
+    fn accept(&mut self, incoming: Option<DownloadedGraphicBatch>, now: i64) {
         self.refresh_at = now.saturating_add(REFRESH);
         self.download = None;
         self.dirty = true;
-        self.stale = incoming.is_none();
-        if let Some(catalog) = incoming {
-            self.catalog = Arc::new(catalog);
+        let Some(batch) = incoming else {
+            self.coordinator
+                .ingest_graphic_tfr_error(0, None, "unavailable", now);
+            self.stale = true;
+            return;
+        };
+        if self
+            .coordinator
+            .ingest_graphic_tfr_index(&batch.index_json, batch.now_utc_s)
+            .is_err()
+        {
+            self.coordinator
+                .ingest_graphic_tfr_error(0, None, "invalid_index", now);
+            self.stale = true;
+            return;
         }
+        let _ = self
+            .coordinator
+            .ingest_graphic_tfr_details(&batch.details, batch.now_utc_s);
+        if let Some(store) = &self.cache_store
+            && self.coordinator.flush_to_cache(store).is_ok()
+        {
+            #[cfg(target_arch = "wasm32")]
+            if let Ok(bytes) = store.export_bytes() {
+                browser::persist_snapshot(&bytes);
+            }
+        }
+        self.stale = false;
     }
 
     fn advance(&mut self, now: i64) {
-        let checked = self.catalog.checked_at();
+        let checked = self.coordinator.tfr_catalog().checked_at();
         let age = now.saturating_sub(checked);
         // A suspended tab can resume after many refreshes or across a clock change.
         if checked != 0 && !(0..=MAX_AGE).contains(&age) {
-            self.catalog = Arc::default();
+            self.coordinator.advance_time(now);
+            if now < checked {
+                self.coordinator = NotamCoordinator::new();
+            }
             self.stale = true;
             self.dirty = true;
             self.refresh_at = 0;
@@ -113,7 +156,7 @@ impl GraphicFeed {
         }
         if let Some(rx) = &self.download {
             match rx.try_recv() {
-                Ok(catalog) => self.accept(Some(catalog), now),
+                Ok(batch) => self.accept(Some(batch), now),
                 Err(mpsc::TryRecvError::Disconnected) => self.accept(None, now),
                 Err(mpsc::TryRecvError::Empty) => {}
             }
@@ -121,12 +164,16 @@ impl GraphicFeed {
         self.advance(now);
         #[cfg(target_arch = "wasm32")]
         if self.download.is_none() && now >= self.refresh_at {
-            self.download = Some(browser::request(self.catalog.clone(), now));
+            let pending = self.coordinator.pending_tfr_details();
+            let catalog_ref = Arc::new(self.coordinator.tfr_catalog().clone());
+            let _ = pending;
+            self.download = Some(browser::request(catalog_ref, now));
         }
         if !self.dirty {
             return Ok(false);
         }
-        let overlay = surface.set_graphic_tfrs(self.catalog.clone(), now, self.stale)?;
+        let catalog = Arc::new(self.coordinator.tfr_catalog().clone());
+        let overlay = surface.set_graphic_tfrs(catalog, now, self.stale)?;
         self.publish(&overlay);
         Ok(true)
     }

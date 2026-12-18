@@ -711,11 +711,14 @@ public final class AeroDataPackStore {
             } else {
                 UserDefaults.standard.set(trimmed, forKey: Self.customIpfsGatewayDefaultsKey)
             }
+            onPersistCustomIpfsGateway?(trimmed)
             storeRevision &+= 1
         }
     }
 
+    @ObservationIgnored var onPersistCustomIpfsGateway: ((String) -> Void)?
     @ObservationIgnored private let storeRootDirectory: URL
+    @ObservationIgnored let cachesDirectoryUrl: URL
     var fplSubdirectoryPath: String {
         storeRootDirectory.appendingPathComponent("fpl", isDirectory: true).path
     }
@@ -728,16 +731,22 @@ public final class AeroDataPackStore {
         subscriptionDefaults: UserDefaults = .standard
     ) {
         let root: URL
+        let cachesUrl: URL
         if let storeDirectory {
             root = storeDirectory
+            cachesUrl = storeDirectory.appendingPathComponent("Caches", isDirectory: true)
         } else {
             let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? URL(fileURLWithPath: NSTemporaryDirectory())
             root = appSupport.appendingPathComponent("AeroDataStore", isDirectory: true)
+            cachesUrl = (FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? root)
+                .appendingPathComponent("FlightDeck", isDirectory: true)
         }
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: cachesUrl, withIntermediateDirectories: true)
         AeroChartTileProxy.markExcludedFromBackup(root)
         self.storeRootDirectory = root
+        self.cachesDirectoryUrl = cachesUrl
         self.indexFileUrl = root.appendingPathComponent("store_index.json")
         self.customIpfsGatewayBaseUrl = Self.normalizeGatewayBaseUrl(
             UserDefaults.standard.string(forKey: Self.customIpfsGatewayDefaultsKey) ?? ""

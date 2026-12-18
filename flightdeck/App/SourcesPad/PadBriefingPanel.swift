@@ -10,6 +10,7 @@ struct PadBriefingPanel: View {
     let filters: Set<BriefingItemFilter>
     let filterCounts: [BriefingItemFilter: Int]
     let selectedItemId: String?
+    var itemStatusBadges: [String: BriefingItemBadgeModel] = [:]
     let onToggleFilter: (BriefingItemFilter) -> Void
     let onSoloFilter: (BriefingItemFilter) -> Void
     /// Group to scroll to and open (a tapped airport badge).
@@ -171,6 +172,19 @@ struct PadBriefingPanel: View {
                                 .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                                 .foregroundStyle(PadTheme.label)
                         }
+                        if let badge = itemStatusBadges[item.id], let pill = badge.status.pillTitle {
+                            Text(pill)
+                                .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
+                                .background(Self.badgeTint(badge.status).opacity(0.22), in: Capsule())
+                                .foregroundStyle(Self.badgeTint(badge.status))
+                        }
+                    }
+                    if expanded, let badge = itemStatusBadges[item.id], badge.status != .active, !badge.detail.isEmpty {
+                        Text(badge.detail)
+                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(Self.badgeTint(badge.status))
                     }
                     if let passing = item.passing {
                         Text("Passing \(Self.zulu(passing.earliest))–\(Self.zulu(passing.latest))")
@@ -236,6 +250,15 @@ struct PadBriefingPanel: View {
         case .caution: PadTheme.caution
         case .advisory: Color(red: 0.55, green: 0.60, blue: 0.68)
         case .info: PadTheme.disabled
+        }
+    }
+
+    static func badgeTint(_ status: BriefingItemStatusBadgeKind) -> Color {
+        switch status {
+        case .active: PadTheme.label
+        case .updatedByNms: PadTheme.caution
+        case .cancelledByNms: PadTheme.warning
+        case .expired: PadTheme.disabled
         }
     }
 

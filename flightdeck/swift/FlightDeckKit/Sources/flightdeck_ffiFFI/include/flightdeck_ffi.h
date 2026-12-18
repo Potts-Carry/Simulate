@@ -773,6 +773,135 @@ FlightDeckByteBuffer flightdeck_aircraft_parse_lookup_json(
 );
 FlightDeckByteBuffer flightdeck_fpl_vehicle_code_catalog_json(void);
 
+bool flightdeck_session_open_cache_store(
+    FlightDeckSession *session,
+    const char *path_utf8,
+    int64_t now_utc_s
+);
+FlightDeckByteBuffer flightdeck_session_export_cache_bytes(FlightDeckSession *session);
+bool flightdeck_session_import_cache_bytes(
+    FlightDeckSession *session,
+    const uint8_t *data_ptr,
+    size_t data_len,
+    int64_t now_utc_s
+);
+bool flightdeck_session_notices_update_context_json(
+    FlightDeckSession *session,
+    const char *context_json
+);
+FlightDeckByteBuffer flightdeck_session_notices_plan_sync_json(
+    FlightDeckSession *session,
+    int64_t now_utc_s
+);
+FlightDeckByteBuffer flightdeck_session_notices_ingest_tfr_index_json(
+    FlightDeckSession *session,
+    const char *index_json,
+    int64_t now_utc_s
+);
+FlightDeckByteBuffer flightdeck_session_notices_ingest_tfr_details_json(
+    FlightDeckSession *session,
+    const char *details_json,
+    int64_t now_utc_s
+);
+void flightdeck_session_notices_ingest_tfr_error(
+    FlightDeckSession *session,
+    uint16_t status_code,
+    bool has_retry_after,
+    int64_t retry_after_s,
+    const char *reason_utf8,
+    int64_t now_utc_s
+);
+FlightDeckByteBuffer flightdeck_session_notices_ingest_nms_json(
+    FlightDeckSession *session,
+    const char *source_id,
+    const char *scope_key,
+    const char *envelope_json,
+    const char *etag_utf8,
+    int64_t now_utc_s
+);
+FlightDeckByteBuffer flightdeck_session_notices_ingest_nms_not_modified(
+    FlightDeckSession *session,
+    const char *source_id,
+    const char *scope_key,
+    const char *etag_utf8,
+    const char *cursor_utc_utf8,
+    int64_t now_utc_s
+);
+void flightdeck_session_notices_ingest_nms_error(
+    FlightDeckSession *session,
+    const char *source_id,
+    const char *scope_key,
+    uint16_t status_code,
+    bool has_retry_after,
+    int64_t retry_after_s,
+    const char *reason_utf8,
+    int64_t now_utc_s
+);
+FlightDeckByteBuffer flightdeck_session_notices_ingest_briefing_json(
+    FlightDeckSession *session,
+    const char *entry_json,
+    int64_t now_utc_s
+);
+FlightDeckByteBuffer flightdeck_session_notices_advance_time_json(
+    FlightDeckSession *session,
+    int64_t now_utc_s
+);
+FlightDeckByteBuffer flightdeck_session_notices_status_json(
+    const FlightDeckSession *session,
+    int64_t now_utc_s
+);
+FlightDeckByteBuffer flightdeck_session_notices_tfr_overlay_json(
+    const FlightDeckSession *session,
+    int64_t now_utc_s
+);
+FlightDeckByteBuffer flightdeck_session_notices_hazards_geojson(
+    const FlightDeckSession *session,
+    int64_t now_utc_s
+);
+FlightDeckByteBuffer flightdeck_session_notices_hits_json(
+    const FlightDeckSession *session,
+    int64_t now_utc_s,
+    double lat_deg,
+    double lon_deg
+);
+FlightDeckByteBuffer flightdeck_session_notices_facility_json(
+    const FlightDeckSession *session,
+    const char *facility_code_utf8,
+    int64_t now_utc_s
+);
+FlightDeckByteBuffer flightdeck_session_notices_briefing_badges_json(
+    const FlightDeckSession *session,
+    const char *briefing_id_utf8,
+    int64_t now_utc_s
+);
+
+bool flightdeck_session_open_user_store(
+    FlightDeckSession *session,
+    const char *path_utf8
+);
+FlightDeckByteBuffer flightdeck_session_user_local_state_get(
+    const FlightDeckSession *session,
+    const char *namespace_utf8,
+    const char *key_utf8
+);
+bool flightdeck_session_user_local_state_put(
+    const FlightDeckSession *session,
+    const char *namespace_utf8,
+    const char *key_utf8,
+    const uint8_t *data,
+    size_t len
+);
+FlightDeckByteBuffer flightdeck_session_sync_build_push_json(
+    const FlightDeckSession *session,
+    const char *user_id_utf8,
+    const char *doc_id_utf8
+);
+FlightDeckByteBuffer flightdeck_session_sync_apply_pull_json(
+    const FlightDeckSession *session,
+    const char *user_id_utf8,
+    const char *pull_json_utf8
+);
+
 #ifdef __cplusplus
 }
 #endif

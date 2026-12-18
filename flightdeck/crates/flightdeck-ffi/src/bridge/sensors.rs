@@ -1,9 +1,7 @@
 //! Host device IMU & internal GPS/baro C-ABI entry points (`CoreMotion`, `CoreLocation`, `ARKit`).
 
 use flightdeck_core::fusion::math::Vec3;
-use flightdeck_core::{
-    AttitudeFusionMode, DeviceGnssSample, DeviceImuSample, FlightDeckSession,
-};
+use flightdeck_core::{AttitudeFusionMode, DeviceGnssSample, DeviceImuSample, FlightDeckSession};
 
 /// Sets the active attitude fusion mode (`0 = Auto`, `1 = Panel + Gyro`, `2 = Own IMU Primary`).
 ///

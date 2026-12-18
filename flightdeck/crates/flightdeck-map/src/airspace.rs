@@ -11,7 +11,6 @@ pub mod query;
 pub mod style;
 pub mod tfr;
 
-use crate::airspace::catalog::{builtin_ny_nj_airspaces, builtin_ny_nj_notices};
 use crate::airspace::extrude::{
     VolumeExtrudeSpec, extrude_polygons_enu, extrude_tfr_enu, format_static_label, min_rim_horiz_m,
     resolve_limit_msl_m,
@@ -118,18 +117,31 @@ pub struct AirspaceCoordinator {
     cull_radius_m: f64,
 }
 
+impl Default for AirspaceCoordinator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl AirspaceCoordinator {
-    /// Creates an [`AirspaceCoordinator`] pre-populated with the NY/NJ corridor airspaces and notices.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`FlightDeckError::Airspace`] if built-in validation fails.
-    pub fn builtin_ny_nj() -> Result<Self, FlightDeckError> {
-        Ok(Self {
-            volumes: builtin_ny_nj_airspaces()?,
-            notices: builtin_ny_nj_notices()?,
+    /// Creates an empty [`AirspaceCoordinator`] populated strictly from Flightbag packs and live NOTAMs.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            volumes: Vec::new(),
+            notices: NoticesStore::default(),
             cull_radius_m: DEFAULT_CULL_RADIUS_M,
-        })
+        }
+    }
+
+    /// Clears all loaded static [`AirspaceVolume`]s (for example on dataset swap).
+    pub fn clear_volumes(&mut self) {
+        self.volumes.clear();
+    }
+
+    /// Replaces the live [`NoticesStore`] projected from `NotamCoordinator`.
+    pub fn replace_notices(&mut self, notices: NoticesStore) {
+        self.notices = notices;
     }
 
     /// Appends validated [`AirspaceVolume`]s (for example decoded from an MVT / `PMTiles` tile).

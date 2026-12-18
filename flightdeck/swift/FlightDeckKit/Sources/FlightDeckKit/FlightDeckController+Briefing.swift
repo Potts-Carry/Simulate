@@ -496,6 +496,7 @@ extension FlightDeckController {
         installBriefingTour(for: bundle, generation: briefingFetchGeneration)
         briefingOverlayRevision &+= 1
         bindBriefingToActiveFlight(briefingId: bundle.id.uuidString.lowercased())
+        archiveBriefingIntoNotices(bundle)
     }
 
     /// Builds a validated Leidos route briefing draft from the active `flightPlanWaypoints`.
@@ -589,6 +590,7 @@ extension FlightDeckController {
             briefingOverlayRevision &+= 1
             bindBriefingToActiveFlight(briefingId: bundle.id.uuidString.lowercased())
             _ = ingestLeidosBriefingWeather(bundle)
+            archiveBriefingIntoNotices(bundle)
             startBriefingPdf(plan: plan, bundleId: bundle.id, client: client, authorizer: authorizer)
             return bundle
         } catch let err as BriefingClientError {
@@ -635,7 +637,10 @@ extension FlightDeckController {
             self.briefingPdfTask = nil
             switch result {
             case .success(let data):
-                self.activeBriefing = self.activeBriefing?.withPdfData(data)
+                if let updated = self.activeBriefing?.withPdfData(data) {
+                    self.activeBriefing = updated
+                    self.archiveBriefingIntoNotices(updated)
+                }
             case .failure(let error):
                 self.briefingPdfErrorMessage = error.localizedDescription
             }

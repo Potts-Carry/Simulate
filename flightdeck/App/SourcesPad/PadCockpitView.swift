@@ -545,11 +545,15 @@ struct PadCockpitView: View {
             .floatingControlPlacement(.top)
 
             if isBriefingPanelOpen, let summary = briefingSummary, summary.state != .fetching {
+                let statusBadges = controller.activeBriefing.map {
+                    controller.briefingStatusBadges(for: $0.id.uuidString.lowercased())
+                } ?? [:]
                 PadBriefingPanel(
                     summary: summary,
                     filters: controller.briefingItemFilters,
                     filterCounts: briefingFilterCounts,
                     selectedItemId: controller.briefingSelectedItemId,
+                    itemStatusBadges: statusBadges,
                     onToggleFilter: { controller.toggleBriefingItemFilter($0) },
                     onSoloFilter: { controller.soloBriefingItemFilter($0) },
                     focusGroupId: $briefingFocusGroupId,

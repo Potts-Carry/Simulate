@@ -43,6 +43,8 @@ EFB_CRATES=(
     flightdeck-core
     flightdeck-link
     flightdeck-map
+    flightdeck-notam
+    flightdeck-store
     icao-fpl
 )
 PKG_FLAGS=()
@@ -89,6 +91,7 @@ run_lint() {
         --manifest-path flightdeck/crates/flightdeck-ffi/Cargo.toml \
         --target-dir "$repo_root/target/flightdeck-ffi" \
         --all-targets -- -D warnings
+    gate "$repo_root/flightdeck/scripts/check-swift-perf-guards.sh" "$repo_root"
 }
 
 run_test() {

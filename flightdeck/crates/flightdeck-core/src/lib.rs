@@ -9,6 +9,7 @@ pub mod kml;
 pub mod layers;
 pub mod profile;
 pub mod session;
+pub mod user_repo;
 pub mod wire;
 
 pub use flightdeck_link::{
@@ -34,6 +35,10 @@ pub use flightdeck_map::{
     nearest_route_leg_hit, optimal_insertion_index, render_aero_sprite_rgba, sanitize_route_ident,
 };
 pub use flightdeck_map::{airspace, navdata, route_editor, terrain};
+pub use flightdeck_notam::{
+    BriefingArchiveEntry, BriefingItemBadgeEntry, BriefingItemStatusBadge, FacilityNotamSummary,
+    NotamCoordinator, NotamError, NotamStatusSummary, NoticeDeltaSummary, SyncAction, SyncContext,
+};
 
 pub use blend::{
     BlendWeights, CrownBlend, DEFAULT_CROWN_TURN, MAX_VIRTUAL_OPACITY, MIN_PASSTHROUGH_FRACTION,
@@ -53,6 +58,7 @@ pub use kml::{KmlFlightTrack, KmlReplayStatus, KmlTrackPoint};
 pub use layers::LayerConfiguration;
 pub use profile::{ProfileHazardSpan, ProfileSlice, evaluate_profile_slice};
 pub use session::{FlightDeckFrameSnapshot, FlightDeckSession, TelemetrySourceMode};
+pub use user_repo::UserStoreFplRepo;
 pub use wire::{
     DecodedFrameHeader, FRAME_WIRE_MAGIC, FRAME_WIRE_VERSION, GLYPH_WIRE_MAGIC, GLYPH_WIRE_VERSION,
     decode_frame_header, encode_frame_snapshot, encode_glyph_pack,

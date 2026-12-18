@@ -5,9 +5,12 @@
 mod external_sim;
 mod layers_airmass;
 mod navdata;
+mod notices;
 mod panel;
 mod sensors;
+mod user_state;
 mod view;
+mod weather_cache;
 
 use crate::blend::{BlendWeights, CrownBlend};
 use crate::flight::FlightStore;
@@ -27,6 +30,8 @@ use flightdeck_map::airspace::query::AirspacePmTilesIndex;
 use flightdeck_map::airspace::{AirspaceAlert, AirspaceCoordinator, AirspaceRenderVolume};
 use flightdeck_map::navdata::NavdataStore;
 use flightdeck_map::terrain::{TerrainMesh, build_mesh_with_eye};
+use flightdeck_notam::NotamCoordinator;
+use flightdeck_store::{CacheStore, UserStore};
 use world::surveillance::DeliveryPath;
 use world_core::DecimalYear;
 
@@ -140,6 +145,9 @@ pub struct FlightDeckSession {
     traffic: TrafficCoordinator,
     airspace: AirspaceCoordinator,
     airspace_index: std::sync::Mutex<Option<AirspacePmTilesIndex>>,
+    notam: NotamCoordinator,
+    cache_store: Option<CacheStore>,
+    user_store: Option<UserStore>,
     instruments: InstrumentSuite,
     sky: SkyEvaluator,
     navdata: NavdataStore,
@@ -188,8 +196,11 @@ impl FlightDeckSession {
             external_sim_name: None,
             external_sim_packets: 0,
             traffic: TrafficCoordinator::new()?,
-            airspace: AirspaceCoordinator::builtin_ny_nj()?,
+            airspace: AirspaceCoordinator::new(),
             airspace_index: std::sync::Mutex::new(None),
+            notam: NotamCoordinator::new(),
+            cache_store: None,
+            user_store: None,
             instruments: InstrumentSuite::new(),
             sky: SkyEvaluator::new(),
             navdata: NavdataStore::default(),

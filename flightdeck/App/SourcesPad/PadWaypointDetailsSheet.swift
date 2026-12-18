@@ -36,6 +36,9 @@ struct PadWaypointDetailsSheet: View {
     @State private var weather: AirportWeatherSnapshot?
     @State private var isLoadingWeather: Bool = false
     @State private var didAttemptWeather: Bool = false
+    @State private var facilityNotams: FacilityNotamSummaryModel?
+    @State private var isSyncingNotams: Bool = false
+    @State private var showAllNotams: Bool = false
     @State private var userIdentDraft: String = ""
     @State private var userNameDraft: String = ""
     @State private var userSaveStatus: String?
@@ -93,7 +96,12 @@ struct PadWaypointDetailsSheet: View {
         .task {
             seedUserWaypointDrafts()
             if point.kind == .airport && controller.primaryBody == .earth {
-                await refreshAirportWeather()
+                await refreshAirportWeatherAndNotices()
+            }
+        }
+        .onDisappear {
+            if point.kind == .airport {
+                controller.setInspectedNoticeFacility(nil)
             }
         }
     }
@@ -115,6 +123,7 @@ struct PadWaypointDetailsSheet: View {
                     switch selectedTab {
                     case .overview:
                         weatherCard
+                        airportNotamsCard
                         coordinatesAndGeodesyCard
                     case .comms:
                         airportCommsCard
@@ -348,6 +357,123 @@ struct PadWaypointDetailsSheet: View {
             .foregroundStyle(tint)
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: - Live Airport NOTAMs (`NotamCoordinator`)
+
+    private var airportNotamsCard: some View {
+        let summary = facilityNotams
+        let items = summary?.items ?? []
+        let closures = items.filter(\.isClosure)
+        let displayed = showAllNotams ? items : Array(items.prefix(6))
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Label("LIVE NOTAMS", systemImage: "exclamationmark.triangle.fill")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(closures.isEmpty ? .primary : PadFplPalette.destructive)
+
+                if let summary {
+                    if summary.stale || summary.asOfUtcS == nil {
+                        Text(summary.asOfUtcS == nil ? "NO SYNC (\(summary.upstreamStatus.uppercased()))" : "STALE")
+                            .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(PadFplPalette.caution.opacity(0.22), in: Capsule())
+                            .foregroundStyle(PadFplPalette.caution)
+                    } else {
+                        Text("\(items.count) ACTIVE")
+                            .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(PadFplPalette.plannedRoute.opacity(0.18), in: Capsule())
+                            .foregroundStyle(PadFplPalette.plannedRoute)
+                    }
+                }
+
+                Spacer()
+                if isSyncingNotams {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+            }
+
+            if !closures.isEmpty {
+                Text("\(closures.count) RWY / TWY / AD CLOSURE ACTIVE")
+                    .font(.system(size: 10.5, weight: .heavy, design: .monospaced))
+                    .foregroundStyle(PadFplPalette.destructive)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(PadFplPalette.destructive.opacity(0.16), in: RoundedRectangle(cornerRadius: 6))
+            }
+
+            if items.isEmpty {
+                Text(
+                    summary?.asOfUtcS == nil
+                        ? "Live NMS feed has not synced for \(point.identifier) yet."
+                        : "No active NOTAMs reported for \(point.identifier)."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(displayed) { item in
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text(item.notamId)
+                                    .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                                    .foregroundStyle(item.isClosure ? PadFplPalette.destructive : .primary)
+                                Text(item.keyword)
+                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1.5)
+                                    .background(
+                                        (item.isClosure ? PadFplPalette.destructive : PadFplPalette.plannedRoute).opacity(0.16),
+                                        in: Capsule()
+                                    )
+                                    .foregroundStyle(item.isClosure ? PadFplPalette.destructive : PadFplPalette.plannedRoute)
+                                Spacer()
+                            }
+                            Text(item.plainText.isEmpty ? item.text : item.plainText)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(PadFplPalette.surfaceWell, in: RoundedRectangle(cornerRadius: 8))
+                    }
+
+                    if items.count > 6 {
+                        Button {
+                            showAllNotams.toggle()
+                        } label: {
+                            Text(showAllNotams ? "Show fewer NOTAMs" : "Show all \(items.count) NOTAMs")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(PadFplPalette.plannedRoute)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .padSheetSectionSurface(cornerRadius: 16)
+    }
+
+    @MainActor
+    private func refreshAirportWeatherAndNotices() async {
+        controller.setInspectedNoticeFacility(point.identifier)
+        facilityNotams = controller.facilityNotams(for: point.identifier)
+        await refreshAirportWeather()
+        let args = ProcessInfo.processInfo.arguments
+        let online = !args.contains("--offline") && !args.contains("--skip-background-sync")
+        if online {
+            isSyncingNotams = true
+            await controller.runNoticeSyncCycle(online: true)
+            isSyncingNotams = false
+            facilityNotams = controller.facilityNotams(for: point.identifier)
+        }
     }
 
     // MARK: - Aviation Weather (`METAR / TAF`) Card
