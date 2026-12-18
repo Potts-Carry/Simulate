@@ -1,5 +1,6 @@
 //! Geographic shell placement shared by tiled volumes and picked GeoJSON.
 
+use super::{AirspaceUndersideProfile, AirspaceWallProfile};
 use serde_json::{Value, json};
 
 /// Transparent end of an open wall, in metres. Never a sector limit or a rim.
@@ -149,10 +150,19 @@ pub(super) struct Shell<'a> {
     pub(super) color: Value,
     pub(super) opacity: Value,
     pub(super) interior_opacity: Value,
+    pub(super) underside_profile: AirspaceUndersideProfile,
+    pub(super) wall_profile: AirspaceWallProfile,
 }
 
 impl Shell<'_> {
-    fn layer(&self, suffix: &str, predicate: Value, part: Value, profile: Option<&str>) -> Value {
+    fn layer(
+        &self,
+        suffix: &str,
+        predicate: Value,
+        part: Value,
+        profile: Option<&str>,
+        wall_profile: Option<&str>,
+    ) -> Value {
         let fade = matches!(profile, Some("fade-top" | "open-density"));
         let opacity = if profile == Some("density") {
             &self.interior_opacity
@@ -168,10 +178,13 @@ impl Shell<'_> {
             "fill-extrusion-base-min-agl":min_agl(false),"fill-extrusion-height-min-agl":min_agl(true),
             "fill-extrusion-color":self.color,"fill-extrusion-opacity":opacity,
         });
-        if let Some(mode) = profile
-            && let Some(obj) = paint.as_object_mut()
-        {
-            obj.insert("fill-extrusion-translucent-profile".into(), json!(mode));
+        if let Some(obj) = paint.as_object_mut() {
+            if let Some(mode) = profile {
+                obj.insert("fill-extrusion-translucent-profile".into(), json!(mode));
+            }
+            if let Some(wall) = wall_profile {
+                obj.insert("fill-extrusion-wall-profile".into(), json!(wall));
+            }
         }
         let mut layer = json!({
             "id":format!("{}{suffix}",self.id),"source":self.source,"type":"fill-extrusion",
@@ -185,26 +198,34 @@ impl Shell<'_> {
         layer
     }
 
-    pub(super) fn layers(&self, include_b: bool) -> Vec<Value> {
+    pub(super) fn layers(&self, include_shelves: bool) -> Vec<Value> {
         let finite = closed_top();
-        let b = json!(["==", class(), "B"]);
+        let shelves = json!(["match", class(), ["B", "C"], true, false]);
         let floor = json!([
             "all",
             floor_only(),
             ["match", part(), ["floor", "full"], true, false]
         ]);
+        let wall = self.wall_profile.as_maplibre_profile();
+        let primary_predicate = if include_shelves {
+            json!(["all", ["any", finite.clone(), floor], ["!", shelves.clone()]])
+        } else {
+            json!(["any", finite.clone(), floor])
+        };
         let mut layers = vec![self.layer(
             "",
-            json!(["all", ["any", finite, floor], ["!", b]]),
+            primary_predicate,
             json!(["case", floor_only(), "floor", part()]),
             None,
+            wall,
         )];
-        if include_b {
+        if include_shelves {
             layers.push(self.layer(
                 "-shelves",
-                json!(["all", finite, b]),
+                json!(["all", finite.clone(), shelves]),
                 part(),
-                Some("underside-grid"),
+                self.underside_profile.as_maplibre_profile(),
+                wall,
             ));
         }
         // Each wall slab owns the interior. Exposed terrace faces can span
@@ -216,6 +237,7 @@ impl Shell<'_> {
             open_walls.clone(),
             json!("walls"),
             Some("fade-top"),
+            None,
         ));
         let floor = json!([
             "all",
@@ -223,19 +245,21 @@ impl Shell<'_> {
             floating(),
             ["match", part(), ["floor", "full"], true, false]
         ]);
-        layers.push(self.layer("-open-floor", floor, json!("floor"), None));
+        layers.push(self.layer("-open-floor", floor, json!("floor"), None, None));
         // The triangulation masks a depth integral. UNL has no physical roof or ceiling rim.
         layers.push(self.layer(
             "-interior",
             json!(["all", finite, slab]),
             json!("roof"),
             Some("density"),
+            None,
         ));
         layers.push(self.layer(
             "-open-interior",
             open_walls,
             json!("roof"),
             Some("open-density"),
+            None,
         ));
         layers
     }

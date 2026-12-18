@@ -2,6 +2,7 @@
 
 mod labels;
 mod overlay;
+mod profiles;
 mod stroke;
 #[cfg(test)]
 mod tests;
@@ -9,6 +10,7 @@ mod tfr;
 mod volumes;
 
 pub use overlay::{airspace_geojson_layers, briefing_volume_layers, inspected_airspace_layers};
+pub use profiles::{AirspaceUndersideProfile, AirspaceWallProfile};
 pub use tfr::graphic_tfr_layers;
 
 use crate::navdata::{AirspaceSymbologyStyle, MapStylePresetId};
@@ -33,6 +35,10 @@ pub struct AirspaceStyle {
     pub military: bool,
     /// Follow the live `airspace-cap-msl-ft` global style value when available.
     pub cap_enabled: bool,
+    /// Compile-time selectable pattern on exposed Class B and Class C undersides.
+    pub underside_profile: AirspaceUndersideProfile,
+    /// Compile-time selectable shading on closed-top airspace side walls.
+    pub wall_profile: AirspaceWallProfile,
 }
 
 impl Default for AirspaceStyle {
@@ -45,6 +51,8 @@ impl Default for AirspaceStyle {
             restricted: true,
             military: true,
             cap_enabled: false,
+            underside_profile: AirspaceUndersideProfile::DEFAULT,
+            wall_profile: AirspaceWallProfile::DEFAULT,
         }
     }
 }
@@ -66,13 +74,15 @@ impl AirspaceStyle {
                 color: volume_color(),
                 interior_opacity: tier.fade(interior(&opacity)),
                 opacity: tier.fade(opacity),
+                underside_profile: self.underside_profile,
+                wall_profile: self.wall_profile,
             };
             layers.push(self.rim(source, &tier, &selected, "surface_floor"));
             if tier.name != "tier3" {
                 layers.push(self.rim(source, &tier, &selected, "sua_surface"));
             }
             layers.push(self.rim(source, &tier, &selected, "floor"));
-            for mut layer in shell.layers(tier.name == "tier1") {
+            for mut layer in shell.layers(matches!(tier.name, "tier1" | "tier2")) {
                 if let Some(obj) = layer.as_object_mut() {
                     obj.insert("minzoom".into(), json!(tier.zoom));
                 }

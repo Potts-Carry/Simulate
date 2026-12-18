@@ -21,7 +21,8 @@ struct AirspacePresentationTests {
             let open = try #require(paints.first { $0["fill-extrusion-translucent-profile"] as? String == "open-density" })
             #expect(open["fill-extrusion-height"] as? Double == 100_000)
             #expect(paints.contains { $0["fill-extrusion-translucent-profile"] as? String == "density" })
-            #expect(paints.contains { $0["fill-extrusion-translucent-profile"] as? String == "underside-grid" })
+            #expect(paints.contains { $0["fill-extrusion-translucent-profile"] as? String == "underside-soft-hex" })
+            #expect(paints.contains { $0["fill-extrusion-wall-profile"] as? String == "soft-hex" })
             #expect(paints.contains { $0["fill-extrusion-base-min-agl"] != nil && $0["fill-extrusion-height-min-agl"] != nil })
             #expect(paints.contains { $0["line-elevation-min-agl"] != nil })
         }

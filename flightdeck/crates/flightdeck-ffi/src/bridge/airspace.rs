@@ -47,6 +47,7 @@ pub extern "C" fn flightdeck_airspace_style_layers_json(
         restricted: input.restricted,
         military: input.military,
         cap_enabled: input.cap_enabled,
+        ..AirspaceStyle::default()
     };
     layers_buffer(style.layers("airspace"))
 }

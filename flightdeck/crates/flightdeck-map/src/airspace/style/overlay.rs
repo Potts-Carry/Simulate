@@ -2,6 +2,7 @@
 
 use super::stroke::Stroke;
 use super::volumes::{Shell, class, closed_top, floating, open_top, top};
+use super::{AirspaceUndersideProfile, AirspaceWallProfile};
 use serde_json::{Value, json};
 
 /// Draw a selected FlightDeck sector, keeping lateral-only boundaries on the ground.
@@ -79,6 +80,8 @@ pub fn briefing_volume_layers(source: &str) -> Vec<Value> {
         ]),
         opacity: json!(["case", selected, 0.45, 0.32]),
         interior_opacity: json!(["case", selected, 0.24, 0.18]),
+        underside_profile: AirspaceUndersideProfile::DEFAULT,
+        wall_profile: AirspaceWallProfile::DEFAULT,
     };
     let mut layers = shell.layers(false);
     for layer in &mut layers {
@@ -153,6 +156,8 @@ fn overlay_shell(source: &str, prefix: &str, color: &Value, selected: bool) -> V
         filter: filter.clone(),
         interior_opacity: super::interior(&opacity),
         opacity,
+        underside_profile: AirspaceUndersideProfile::DEFAULT,
+        wall_profile: AirspaceWallProfile::DEFAULT,
     };
     let mut layers = shell.layers(true);
     for floor in [true, false] {

@@ -20,6 +20,7 @@ fn tiled(cap_enabled: bool) -> Vec<Value> {
         restricted: true,
         military: true,
         cap_enabled,
+        ..AirspaceStyle::default()
     }
     .layers("airspace")
 }

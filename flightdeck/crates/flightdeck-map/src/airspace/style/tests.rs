@@ -11,6 +11,7 @@ fn layers(preset: MapStylePresetId, cap_enabled: bool) -> Vec<Value> {
         restricted: true,
         military: true,
         cap_enabled,
+        ..AirspaceStyle::default()
     }
     .layers("volumes")
 }
@@ -42,8 +43,14 @@ fn airspace_passes_share_placement_and_only_open_walls_fade() {
         let shelves = &layer(layers, &format!("{id}-shelves"))["paint"];
         assert_eq!(
             shelves["fill-extrusion-translucent-profile"],
-            "underside-grid"
+            "underside-soft-hex"
         );
+        assert_eq!(shelves["fill-extrusion-wall-profile"], "soft-hex");
+        assert_eq!(
+            layer(layers, id)["paint"]["fill-extrusion-wall-profile"],
+            "soft-hex"
+        );
+        assert!(walls["fill-extrusion-wall-profile"].is_null());
         for key in [
             "fill-extrusion-base",
             "fill-extrusion-height",
@@ -52,6 +59,54 @@ fn airspace_passes_share_placement_and_only_open_walls_fade() {
         ] {
             assert_eq!(layer(layers, id)["paint"][key], original[key]);
             assert_eq!(shelves[key], original[key]);
+        }
+    }
+    let tier2_shelves = &layer(&tiled, "airspace-volumes-vfr-tier2-shelves")["paint"];
+    assert_eq!(
+        tier2_shelves["fill-extrusion-translucent-profile"],
+        "underside-soft-hex"
+    );
+    assert_eq!(tier2_shelves["fill-extrusion-wall-profile"], "soft-hex");
+}
+
+#[test]
+fn compile_time_underside_and_wall_profiles_map_every_variant() {
+    for (underside, expected_u) in [
+        (AirspaceUndersideProfile::SoftHex, Some("underside-soft-hex")),
+        (AirspaceUndersideProfile::HexMesh, Some("underside-hex")),
+        (AirspaceUndersideProfile::StippleDots, Some("underside-dots")),
+        (
+            AirspaceUndersideProfile::CrosshairTicks,
+            Some("underside-cross"),
+        ),
+        (AirspaceUndersideProfile::SquareGrid, Some("underside-grid")),
+        (AirspaceUndersideProfile::Plain, None),
+    ] {
+        for (wall, expected_w) in [
+            (AirspaceWallProfile::SoftHex, Some("soft-hex")),
+            (AirspaceWallProfile::VerticalRibs, Some("vertical-ribs")),
+            (AirspaceWallProfile::AltitudeTicks, Some("altitude-ticks")),
+            (AirspaceWallProfile::EdgeBand, Some("edge-band")),
+            (AirspaceWallProfile::Flat, None),
+        ] {
+            let layers = AirspaceStyle {
+                underside_profile: underside,
+                wall_profile: wall,
+                ..AirspaceStyle::default()
+            }
+            .layers("volumes");
+            let shelves = &layer(&layers, "airspace-volumes-vfr-tier1-shelves")["paint"];
+            assert_eq!(
+                shelves["fill-extrusion-translucent-profile"].as_str(),
+                expected_u
+            );
+            assert_eq!(shelves["fill-extrusion-wall-profile"].as_str(), expected_w);
+            assert_eq!(
+                layer(&layers, "airspace-volumes-vfr-tier1")["paint"]
+                    ["fill-extrusion-wall-profile"]
+                    .as_str(),
+                expected_w
+            );
         }
     }
 }

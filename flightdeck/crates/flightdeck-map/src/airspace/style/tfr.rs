@@ -2,6 +2,7 @@
 
 use super::stroke::{Stroke, on_surface};
 use super::volumes::{Shell, closed_top, rim_metadata};
+use super::{AirspaceUndersideProfile, AirspaceWallProfile};
 use serde_json::{Value, json};
 
 const ACTIVE: &str = "#ff453a";
@@ -36,6 +37,8 @@ pub fn graphic_tfr_layers(source: &str) -> Vec<Value> {
         color: color(),
         opacity: json!(["case", active, 0.25, 0.075]),
         interior_opacity: json!(["case", active, 0.18, 0.08]),
+        underside_profile: AirspaceUndersideProfile::DEFAULT,
+        wall_profile: AirspaceWallProfile::DEFAULT,
     }
     .layers(false);
     for (role, stroke, limit) in [
