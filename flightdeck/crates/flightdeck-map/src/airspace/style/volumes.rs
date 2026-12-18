@@ -19,18 +19,22 @@ pub(super) fn source_datum(upper: bool) -> Value {
     ])
 }
 
-pub(super) fn open_top() -> Value {
+pub(super) fn unlimited(datum: Value) -> Value {
     json!([
         "any",
         [
             "match",
-            source_datum(true),
+            datum,
             ["unl", "unlimited", "unltd", "UNL", "UNLIMITED", "UNLTD"],
             true,
             false
         ],
         ["==", ["get", "upper_unlimited"], true]
     ])
+}
+
+pub(super) fn open_top() -> Value {
+    unlimited(source_datum(true))
 }
 
 pub(super) fn base() -> Value {

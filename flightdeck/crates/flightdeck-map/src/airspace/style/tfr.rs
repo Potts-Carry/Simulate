@@ -1,6 +1,7 @@
 //! Graphic TFR status is independent of the NASR visibility and altitude-cap settings.
 
-use super::volumes::{Shell, base, base_datum, closed_top, top, top_datum};
+use super::stroke::{Stroke, on_surface};
+use super::volumes::{Shell, closed_top, rim_metadata};
 use serde_json::{Value, json};
 
 const ACTIVE: &str = "#ff453a";
@@ -37,35 +38,38 @@ pub fn graphic_tfr_layers(source: &str) -> Vec<Value> {
         interior_opacity: json!(["case", active, 0.18, 0.08]),
     }
     .layers(false);
-    for (role, altitude, datum, limit) in [
-        ("lower", base(), base_datum(), json!(true)),
-        ("upper", top(), top_datum(), closed_top()),
+    for (role, stroke, limit) in [
+        ("lower", Stroke::Surface, on_surface()),
+        ("floor", Stroke::Lower, json!(["!", on_surface()])),
+        ("upper", Stroke::Upper, closed_top()),
     ] {
-        let line = json!({
-            "metadata":super::volumes::rim_metadata(role == "upper"),
-            "id":format!("graphic-tfr-{role}"),"type":"line","source":source,
-            "filter":["all",polygon,active,limit],
-            "paint":{"line-width":3.0,"line-color":ACTIVE,"line-elevation":altitude,
-                "line-elevation-datum":datum}
-        });
-        layers.push(line);
-        layers.push(json!({
-            "metadata":super::volumes::rim_metadata(role == "upper"),
-            "id":format!("graphic-tfr-{role}-scheduled"),"type":"line","source":source,
-            "filter":["all",polygon,scheduled,limit],
-            "paint":{"line-width":2.5,"line-color":SCHEDULED,"line-dasharray":[3,2],
-                "line-elevation":altitude,"line-elevation-datum":datum}
-        }));
+        for (suffix, status, paint) in [
+            ("", &active, json!({"line-width":3.0,"line-color":ACTIVE})),
+            (
+                "-scheduled",
+                &scheduled,
+                json!({"line-width":2.5,"line-color":SCHEDULED,"line-dasharray":[3,2]}),
+            ),
+        ] {
+            layers.push(stroke.place(json!({
+                "metadata":rim_metadata(matches!(stroke, Stroke::Upper)),
+                "id":format!("graphic-tfr-{role}{suffix}"),"type":"line","source":source,
+                "filter":["all",polygon,status,limit],
+                "paint":paint
+            })));
+        }
     }
-    layers.push(json!({
+    layers.push(Stroke::Surface.place(json!({
         "id":"graphic-tfr-unverified","source":source,"type":"line",
         "filter":["all",polygon,["!",["any",active,scheduled]]],
         "paint":{"line-color":UNVERIFIED,"line-width":2.4,"line-dasharray":[1,2]}
-    }));
+    })));
     layers.push(json!({
         "id":"graphic-tfr-label","type":"symbol","source":source,"minzoom":6.0,
         "filter":["==",["geometry-type"],"Point"],
         "layout":{"symbol-placement":"point","text-field":["get","tfr_label"],
+            "symbol-height-anchor":"absolute",
+            "symbol-height-offset":["case",["any",active,scheduled],super::labels::anchor_height(),["elevation"]],
             "text-font":["Noto Sans Bold"],"text-size":11.5,"text-line-height":1.13,
             "text-padding":6,"text-justify":"center","text-rotation-alignment":"viewport",
             "text-pitch-alignment":"viewport","text-max-width":18},

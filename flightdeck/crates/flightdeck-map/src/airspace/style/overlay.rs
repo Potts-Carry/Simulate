@@ -1,8 +1,7 @@
 //! The selected sector and inline EFB overlays share the same faces and limits.
 
-use super::volumes::{
-    Shell, base, base_datum, class, closed_top, floating, min_agl, open_top, top, top_datum,
-};
+use super::stroke::Stroke;
+use super::volumes::{Shell, class, closed_top, floating, open_top, top};
 use serde_json::{Value, json};
 
 /// Draw a selected FlightDeck sector, keeping lateral-only boundaries on the ground.
@@ -110,12 +109,10 @@ pub fn airspace_geojson_layers(source: &str) -> Vec<Value> {
 }
 
 fn outline(id: &str, source: &str, color: &Value, width: f64, opacity: f64) -> Value {
-    json!({
+    Stroke::Surface.place(json!({
         "id":id,"type":"line","source":source,
-        "metadata":{"maplibre-rs:terrain-structure":"overlay"},
-        "layout":{"line-cap":"round","line-join":"round"},
         "paint":{"line-color":color,"line-width":width,"line-opacity":opacity}
-    })
+    }))
 }
 
 fn overlay_shell(source: &str, prefix: &str, color: &Value, selected: bool) -> Vec<Value> {
@@ -159,28 +156,24 @@ fn overlay_shell(source: &str, prefix: &str, color: &Value, selected: bool) -> V
     };
     let mut layers = shell.layers(true);
     for floor in [true, false] {
-        let (role, predicate, elevation, datum, width, opacity) = if floor {
+        let (role, predicate, stroke, width, opacity) = if floor {
             (
                 "floor",
                 json!(["coalesce", ["get", "has_floor_rim"], floating()]),
-                base(),
-                base_datum(),
+                Stroke::Lower,
                 3.6,
                 0.96,
             )
         } else {
-            ("ceiling", closed_top(), top(), top_datum(), 4.0, 0.98)
+            ("ceiling", closed_top(), Stroke::Upper, 4.0, 0.98)
         };
-        layers.push(json!({
+        layers.push(stroke.place(json!({
             "metadata":super::volumes::rim_metadata(selected && !floor),
             "id":format!("{prefix}-rim-{role}"),"type":"line","source":source,
             "filter":["all",filter,predicate],
-            "layout":{"line-cap":"round","line-join":"round"},
-            "paint":{"line-elevation":elevation,"line-elevation-datum":datum,
-                "line-elevation-min-agl":min_agl(!floor),
-                "line-color":color,"line-width":if selected {width} else {2.15},
+            "paint":{"line-color":color,"line-width":if selected {width} else {2.15},
                 "line-opacity":if selected {opacity} else {0.9}}
-        }));
+        })));
     }
     layers
 }

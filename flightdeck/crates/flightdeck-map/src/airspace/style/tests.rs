@@ -103,3 +103,43 @@ fn plan_view_keeps_footprints_without_mutating_oblique_rim_layouts() {
         assert!(rim["paint"]["line-elevation"].is_array());
     }
 }
+
+#[test]
+fn surface_strokes_share_the_route_overlay_even_for_dashed_boundaries() {
+    for (layers, ids) in [
+        (
+            layers(MapStylePresetId::Vfr, false),
+            vec![
+                "airspace-rim-surface-solid-tier1",
+                "airspace-rim-sua-surface-solid-tier1",
+                "airspace-rim-ceiling-dashed-surface",
+            ],
+        ),
+        (
+            graphic_tfr_layers("live"),
+            vec![
+                "graphic-tfr-lower",
+                "graphic-tfr-lower-scheduled",
+                "graphic-tfr-unverified",
+            ],
+        ),
+        (
+            inspected_airspace_layers("pick"),
+            vec![
+                "inspected-airspace-outline",
+                "inspected-airspace-outline-casing",
+            ],
+        ),
+        (airspace_geojson_layers("inline"), vec!["efb-airspace-line"]),
+    ] {
+        for id in ids {
+            let stroke = layer(&layers, id);
+            assert_eq!(
+                stroke["metadata"]["maplibre-rs:terrain-structure"],
+                "overlay"
+            );
+            assert!(stroke["paint"].get("line-elevation").is_none());
+            assert_eq!(stroke["layout"]["line-join"], "round");
+        }
+    }
+}

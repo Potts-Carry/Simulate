@@ -2,6 +2,7 @@
 
 mod labels;
 mod overlay;
+mod stroke;
 #[cfg(test)]
 mod tests;
 mod tfr;
@@ -12,7 +13,8 @@ pub use tfr::graphic_tfr_layers;
 
 use crate::navdata::{AirspaceSymbologyStyle, MapStylePresetId};
 use serde_json::{Value, json};
-use volumes::{Shell, class, closed_top, source_datum, top, top_datum};
+use stroke::{Stroke, on_surface};
+use volumes::{Shell, class, closed_top, source_datum};
 
 /// FlightDeck visibility controls and chart-dependent styling.
 #[derive(Clone, Copy, Debug)]
@@ -66,6 +68,9 @@ impl AirspaceStyle {
                 opacity: tier.fade(opacity),
             };
             layers.push(self.rim(source, &tier, &selected, "surface_floor"));
+            if tier.name != "tier3" {
+                layers.push(self.rim(source, &tier, &selected, "sua_surface"));
+            }
             layers.push(self.rim(source, &tier, &selected, "floor"));
             for mut layer in shell.layers(tier.name == "tier1") {
                 if let Some(obj) = layer.as_object_mut() {
@@ -76,7 +81,8 @@ impl AirspaceStyle {
             layers.push(self.rim(source, &tier, &selected, "ceiling"));
         }
         if !self.chart.high_altitude_sua_only {
-            layers.push(self.dashed_rim(source, &filter));
+            layers.push(self.dashed_rim(source, &filter, true));
+            layers.push(self.dashed_rim(source, &filter, false));
         }
         layers.extend(labels::layers(source, &filter, self));
         layers
@@ -157,8 +163,22 @@ impl AirspaceStyle {
             (2.15, 0.9, 0.88)
         };
         let mut selected = json!(["all", filter, ["==", ["get", "boundary_role"], role]]);
-        let (name, elevation, datum) = match role {
-            "surface_floor" => ("surface", json!(3.0), json!("agl")),
+        let mut source_layer = "airspace_boundary";
+        let (name, stroke) = match role {
+            // A surface warning or alert may have no lower chain in the boundary
+            // layer. An open column can also have no ceiling chain to follow.
+            "sua_surface" => {
+                selected = json!([
+                    "all",
+                    filter,
+                    ["==", volumes::part(), "full"],
+                    on_surface(),
+                    ["match", class(), ["W", "MOA", "A"], true, false]
+                ]);
+                source_layer = "airspace";
+                ("sua-surface", Stroke::Surface)
+            }
+            "surface_floor" => ("surface", Stroke::Surface),
             "ceiling" => {
                 selected = json!([
                     "all",
@@ -172,13 +192,9 @@ impl AirspaceStyle {
                         false
                     ]
                 ]);
-                ("ceiling", top(), top_datum())
+                ("ceiling", Stroke::Upper)
             }
-            _ => (
-                "floor",
-                json!(["get", "rim_m"]),
-                json!(["get", "rim_datum"]),
-            ),
+            _ => ("floor", Stroke::TileFloor),
         };
         let opacity = tier.fade(json!([
             "match",
@@ -191,22 +207,19 @@ impl AirspaceStyle {
             0.94,
             other
         ]));
-        json!({
+        stroke.place(json!({
             "id":format!("airspace-rim-{name}-solid-{}",tier.name),"type":"line",
-            "source":source,"source-layer":"airspace_boundary","minzoom":tier.zoom,"filter":selected,
-            "layout":{"line-join":"round","line-cap":"round"},
+            "source":source,"source-layer":source_layer,"minzoom":tier.zoom,"filter":selected,
             "paint":{
-                "line-elevation":elevation,"line-elevation-datum":datum,
-                "line-elevation-min-agl":volumes::min_agl(role=="ceiling"),
                 "line-color":["match",class(),"B","#004c99","C","#881d69","P","#a80f2b",
                     ["R","W"],"#223b8a",["A","MOA","NSA"],"#881d69","#004c99"],
                 "line-width":["match",class(),["B","C"],bc_width,"P",2.6,["R","W"],2.0,1.45],
                 "line-opacity":opacity,
             }
-        })
+        }))
     }
 
-    fn dashed_rim(&self, source: &str, filter: &Value) -> Value {
+    fn dashed_rim(&self, source: &str, filter: &Value, surface: bool) -> Value {
         let ifr = self.chart.ifr_deemphasis;
         let (id, classes, color, width, opacity) = if ifr {
             (
@@ -235,15 +248,20 @@ impl AirspaceStyle {
                 0.9,
             )
         };
-        json!({
+        // The archive carries the exterior dashed perimeter on the ceiling
+        // chain. Reuse its outside edges for sectors that start at the surface.
+        let (id, stroke, limits) = if surface {
+            (format!("{id}-surface"), Stroke::Surface, on_surface())
+        } else {
+            (id.to_owned(), Stroke::Upper, closed_top())
+        };
+        stroke.place(json!({
             "id":id,"source":source,"source-layer":"airspace_boundary","type":"line","minzoom":8.0,
-            "filter":["all",filter,closed_top(),["==",["get","boundary_role"],"ceiling"],classes],
-            "layout":{"line-join":"round","line-cap":"butt"},
-            "paint":{"line-elevation":top(),"line-elevation-datum":top_datum(),
-                "line-elevation-min-agl":volumes::min_agl(true),
+            "filter":["all",filter,limits,["==",["get","boundary_role"],"ceiling"],classes],
+            "paint":{
                 "line-color":color,"line-dasharray":[4,3],"line-width":width,
                 "line-opacity":["interpolate",["linear"],["zoom"],8.0,0.0,8.9,opacity]}
-        })
+        }))
     }
 }
 

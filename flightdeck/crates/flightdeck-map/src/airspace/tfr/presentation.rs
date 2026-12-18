@@ -208,20 +208,23 @@ impl Band<'_> {
             .or_else(|| self.times.first())
     }
 
-    fn feature(&self, now: i64, stale: bool) -> Option<Value> {
-        let first = self.primary(now)?;
-        let status = self.status(now, stale);
+    fn properties(&self, primary: &Occurrence<'_>, status: &str) -> Value {
         let lower = self.area.lower;
         let upper = self.area.upper;
+        json!({
+            "class":"TFR", "tfr_status":status,
+            "ident":primary.listing.notam_id, "name":self.area.location,
+            "lower_ft":lower.value_ft, "lower_datum":lower.datum.tag(),
+            "upper_ft":upper.value_ft, "upper_datum":upper.datum.tag(),
+            "lower_exclusive":lower.exclusive, "upper_exclusive":upper.exclusive,
+        })
+    }
+
+    fn feature(&self, now: i64, stale: bool) -> Option<Value> {
+        let properties = self.properties(self.primary(now)?, self.status(now, stale));
         Some(json!({
             "type":"Feature",
-            "properties":{
-                "class":"TFR", "tfr_status":status,
-                "ident":first.listing.notam_id, "name":self.area.location,
-                "lower_ft":lower.value_ft, "lower_datum":lower.datum.tag(),
-                "upper_ft":upper.value_ft, "upper_datum":upper.datum.tag(),
-                "lower_exclusive":lower.exclusive, "upper_exclusive":upper.exclusive,
-            },
+            "properties":properties,
             "geometry":{"type":"Polygon","coordinates":[self.area.ring]}
         }))
     }
@@ -235,9 +238,13 @@ impl Band<'_> {
             self.summary(),
             window_text(first.window)
         );
+        let mut properties = self.properties(first, status);
+        properties
+            .as_object_mut()?
+            .insert("tfr_label".into(), json!(label));
         Some(json!({
             "type":"Feature",
-            "properties":{"tfr_label":label, "tfr_status":status, "ident":first.listing.notam_id},
+            "properties":properties,
             "geometry":{"type":"Point","coordinates":[lon,lat]}
         }))
     }

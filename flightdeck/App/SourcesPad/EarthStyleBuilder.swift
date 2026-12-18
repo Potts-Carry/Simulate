@@ -43,7 +43,7 @@ enum EarthStyleBuilder {
     static let graphicTfrSourceId = "graphic_tfr"
     /// GeoJSON source highlighting a tapped or searched airspace polygon boundary.
     static let inspectedAirspaceSourceId = "inspected_airspace_highlight"
-    /// Chart callouts and footprint strokes are ground-anchored. SVS uses the elevated rims and faces.
+    /// SVS keeps the forward view clear of chart callouts and selection footprints.
     static let airspaceMapOnlyLayerIds = [
         "airspace-label-class-b", "airspace-label-class-c", "airspace-label-class-d", "airspace-label-sua",
         "graphic-tfr-label", "graphic-tfr-unverified",

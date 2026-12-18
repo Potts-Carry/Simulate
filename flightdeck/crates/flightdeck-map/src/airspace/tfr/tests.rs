@@ -67,10 +67,17 @@ fn repeated_issuers_and_later_dates_share_one_physical_footprint() {
     assert_eq!(plotted.len(), 2);
     assert_eq!(plotted[0]["geometry"]["type"], "Polygon");
     assert_eq!(plotted[1]["geometry"]["type"], "Point");
-    assert_eq!(
-        plotted[1]["properties"]["ident"],
-        plotted[0]["properties"]["ident"]
-    );
+    for key in [
+        "ident",
+        "lower_ft",
+        "upper_ft",
+        "lower_datum",
+        "upper_datum",
+        "tfr_status",
+    ] {
+        assert!(!plotted[0]["properties"][key].is_null());
+        assert_eq!(plotted[1]["properties"][key], plotted[0]["properties"][key]);
+    }
     let point = &plotted[1]["geometry"]["coordinates"];
     assert_eq!(
         catalog

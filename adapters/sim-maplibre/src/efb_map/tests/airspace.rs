@@ -1,3 +1,5 @@
+mod placement;
+
 use flightdeck_map::{
     airspace::style::{AirspaceStyle, airspace_geojson_layers, inspected_airspace_layers},
     navdata::{AirspaceSymbologyStyle, MapStylePresetId},
