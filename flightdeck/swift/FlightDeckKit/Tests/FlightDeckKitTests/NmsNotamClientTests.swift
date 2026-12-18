@@ -28,7 +28,7 @@ struct NmsNotamClientTests {
         }
         defer { NmsMockURLProtocol.unregister(host: host) }
 
-        let client = NmsNotamClient(session: NmsMockURLProtocol.session())
+        let client = NmsNotamClient(session: NmsMockURLProtocol.session(), environment: .staging)
         let settings = BriefingRelaySettings(baseURLString: "https://\(host)")
         let health = try await client.checkHealth(settings: settings)
 
@@ -217,7 +217,7 @@ struct NmsNotamClientTests {
             bridge: MockNmsHolderBridge(),
             session: session
         )
-        let client = NmsNotamClient(session: session)
+        let client = NmsNotamClient(session: session, environment: .staging)
 
         let facilityRaw = try await client.fetchFacilityRaw(
             facility: "kewr",
@@ -369,7 +369,7 @@ struct NmsNotamClientTests {
             bridge: MockNmsHolderBridge(),
             session: retrySession
         )
-        let client = NmsNotamClient(session: retrySession)
+        let client = NmsNotamClient(session: retrySession, environment: .staging)
 
         await #expect(throws: NmsClientError.notamsUnavailable(
             retryAfterSecs: 30,
@@ -410,7 +410,7 @@ struct NmsNotamClientTests {
             bridge: MockNmsHolderBridge(),
             session: errSession
         )
-        let errClient = NmsNotamClient(session: errSession)
+        let errClient = NmsNotamClient(session: errSession, environment: .staging)
         let errSettings = BriefingRelaySettings(baseURLString: "https://\(errHost)")
 
         await #expect(throws: NmsClientError.rateLimited(retryAfterSecs: 12, message: "too many requests")) {
@@ -462,7 +462,7 @@ struct NmsNotamClientTests {
             bridge: MockNmsHolderBridge(),
             session: session
         )
-        let client = NmsNotamClient(session: session)
+        let client = NmsNotamClient(session: session, environment: .staging)
         let res = try await client.fetchLayersRaw(
             sinceUtc: "2026-12-16T08:00:00Z",
             ifNoneMatch: "W/\"g7-abcd\"",

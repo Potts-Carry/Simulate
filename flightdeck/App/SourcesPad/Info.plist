@@ -13,7 +13,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Sokoly EFB</string>
+	<string>$(FLIGHTDECK_DISPLAY_NAME)</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -81,7 +81,7 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>systems.sokoly.efb.fpl</string>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER).fpl</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>sokolyefb</string>
@@ -89,7 +89,7 @@
 		</dict>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>systems.sokoly.efb.oauth</string>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER).oauth</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>flightdeck</string>
@@ -98,6 +98,8 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>FlightDeckBuildEnvironment</key>
+	<string>$(FLIGHTDECK_ENV)</string>
 	<key>FlightDeckDeviceCredentials</key>
 	<string>$(FLIGHTDECK_DEVICE_CREDENTIALS)</string>
 	<key>FlightDeckOidcClientId</key>

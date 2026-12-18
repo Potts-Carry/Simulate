@@ -1,6 +1,7 @@
 //! NMS / multi-source envelope ingestion, cancellation tombstones, and field-level fusion.
 
 use super::{NotamCoordinator, StoredContribution, format_err_label};
+use crate::env_gate;
 use crate::error::NotamError;
 use crate::key::{CanonicalKey, parse_canonical_key};
 use crate::model::{ClientTombstone, FusedNotam, NoticeDeltaSummary, merge_briefing_severity};
@@ -317,6 +318,11 @@ impl NotamCoordinator {
             && updated_s <= existing_tomb.withdrawn_utc_s
         {
             summary.ignored_tombstoned = summary.ignored_tombstoned.wrapping_add(1);
+            return;
+        }
+        if !self.allow_test_notams
+            && env_gate::is_test_or_regression_notam(&item.notam_id, &item.text, &item.raw_text)
+        {
             return;
         }
         let mut normalized_item = item.clone();

@@ -175,9 +175,14 @@ public enum NmsClientError: Error, LocalizedError, Equatable, Sendable {
 /// Decodes zero NOTAM schemas in Swift — raw JSON/headers flow straight into Rust `NotamCoordinator`.
 public struct NmsNotamClient: Sendable {
     private let session: URLSession
+    private let environment: FlightDeckEnvironment
 
-    public init(session: URLSession = .shared) {
+    public init(
+        session: URLSession = .shared,
+        environment: FlightDeckEnvironment? = nil
+    ) {
         self.session = session
+        self.environment = environment ?? FlightDeckBuildGate.resolveEnvironment()
     }
 
     /// Calls `GET /v1/nms/healthz`.
@@ -356,7 +361,8 @@ public struct NmsNotamClient: Sendable {
     }
 
     private func requireBaseURL(_ settings: BriefingRelaySettings) throws -> URL {
-        guard let base = settings.normalizedBaseURL else {
+        guard let base = settings.normalizedBaseURL,
+              (try? FlightDeckBuildGate.validateRelayURL(base, for: environment)) != nil else {
             throw NmsClientError.invalidRelayURL(settings.baseURLString)
         }
         return base

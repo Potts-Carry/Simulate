@@ -1,0 +1,12 @@
+#include "Base.xcconfig"
+
+FLIGHTDECK_ENV = production
+FLIGHTDECK_BUNDLE_ID = systems.sokoly.efb
+FLIGHTDECK_DISPLAY_NAME = Sokoly EFB
+CODE_SIGN_ENTITLEMENTS = SourcesPad/FlightDeckPad.Production.entitlements
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) $(FLIGHTDECK_PERF_TRACE_SWIFT_FLAGS_$(FLIGHTDECK_PERF_TRACE_ENABLED))
+
+SOKOLY_BRIEFING_RELAY_URL = https:/$()/api.sokoly.systems
+FLIGHTDECK_OIDC_ISSUER = https:/$()/auth.sokoly.systems/auth/v1/
+FLIGHTDECK_OIDC_RP_ID = sokoly.systems
+FLIGHTDECK_DEVICE_CREDENTIALS = NO

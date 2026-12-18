@@ -71,3 +71,10 @@ pub use bridge::{
 pub extern "C" fn flightdeck_glance_hold_ms() -> u32 {
     flightdeck_core::GLANCE_HOLD_MS
 }
+
+/// Returns `true` only when the Rust staticlib was compiled with `--features staging-env`.
+// SAFETY: FlightDeck owns this unique C symbol. It takes no pointers.
+#[unsafe(no_mangle)]
+pub extern "C" fn flightdeck_build_is_staging() -> bool {
+    flightdeck_notam::is_staging_build()
+}

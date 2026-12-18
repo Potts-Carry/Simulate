@@ -3296,7 +3296,7 @@ struct FlightDeckKitTests {
 
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [MockRelayURLProtocol.self]
-        let client = LeidosBriefingClient(session: URLSession(configuration: config))
+        let client = LeidosBriefingClient(session: URLSession(configuration: config), environment: .staging)
         let auth = CountingAuth()
         let settings = BriefingRelaySettings(baseURLString: "https://\(host)")
 

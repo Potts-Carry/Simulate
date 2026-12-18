@@ -4,6 +4,7 @@ mod ingest;
 mod persistence;
 mod prune;
 
+use crate::env_gate;
 use crate::error::NotamError;
 use crate::model::{
     BriefingArchiveEntry, ClientTombstone, FacilityNotamSummary, NotamStatusSummary,
@@ -41,6 +42,7 @@ pub struct NotamCoordinator {
     pub(super) pending_batch: CacheWriteBatch,
     pub(super) meta_dirty: bool,
     pub(super) tfr_dirty: bool,
+    pub(super) allow_test_notams: bool,
 }
 
 impl Default for NotamCoordinator {
@@ -70,6 +72,7 @@ impl NotamCoordinator {
             pending_batch: CacheWriteBatch::default(),
             meta_dirty: false,
             tfr_dirty: false,
+            allow_test_notams: env_gate::is_staging_build(),
         }
     }
 

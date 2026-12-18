@@ -1,8 +1,6 @@
 //! Corridor (`<DIST> <UNIT> EITHER SIDE OF ...`) extraction and exact Minkowski capsule union.
 
-use super::{
-    METERS_PER_NM, Tok, close_enough, is_ordinal_marker, parse_distance_at, parse_pos_at,
-};
+use super::{METERS_PER_NM, Tok, close_enough, is_ordinal_marker, parse_distance_at, parse_pos_at};
 use crate::NmsLatLon;
 use i_overlay::{core::fill_rule::FillRule, float::simplify::SimplifyShape};
 
@@ -49,8 +47,10 @@ fn is_corridor_intro_word(tok: &str) -> bool {
 }
 
 fn is_corridor_connector(tok: &str) -> bool {
-    matches!(tok, "-" | "–" | "—" | "," | "TO" | "AND" | "THEN" | "THENCE")
-        || is_ordinal_marker(tok)
+    matches!(
+        tok,
+        "-" | "–" | "—" | "," | "TO" | "AND" | "THEN" | "THENCE"
+    ) || is_ordinal_marker(tok)
 }
 
 fn find_either_side_width(toks: &[Tok], idx: usize) -> Option<(f64, usize)> {
@@ -123,11 +123,17 @@ fn to_local_m(pt: NmsLatLon, ref_lat: f64, ref_lon: f64, m_per_deg_lon: f64) -> 
     } else if dlon < -180.0 {
         dlon += 360.0;
     }
-    (dlon * m_per_deg_lon, (pt.lat - ref_lat) * METERS_PER_DEG_LAT)
+    (
+        dlon * m_per_deg_lon,
+        (pt.lat - ref_lat) * METERS_PER_DEG_LAT,
+    )
 }
 
 fn to_lon_lat(x: f64, y: f64, ref_lat: f64, ref_lon: f64, m_per_deg_lon: f64) -> [f64; 2] {
-    [ref_lon + x / m_per_deg_lon, ref_lat + y / METERS_PER_DEG_LAT]
+    [
+        ref_lon + x / m_per_deg_lon,
+        ref_lat + y / METERS_PER_DEG_LAT,
+    ]
 }
 
 fn unit_normal_left(a: (f64, f64), b: (f64, f64)) -> Option<(f64, f64)> {
@@ -140,8 +146,7 @@ fn unit_normal_left(a: (f64, f64), b: (f64, f64)) -> Option<(f64, f64)> {
 fn push_cw_arc(out: &mut Vec<[f64; 2]>, center: (f64, f64), start_n: (f64, f64), half_w: f64) {
     let start_angle = start_n.1.atan2(start_n.0);
     for step in 0..=ENDCAP_SEGMENTS {
-        let theta =
-            start_angle - core::f64::consts::PI * (step as f64 / ENDCAP_SEGMENTS as f64);
+        let theta = start_angle - core::f64::consts::PI * (step as f64 / ENDCAP_SEGMENTS as f64);
         out.push([
             center.0 + half_w * theta.cos(),
             center.1 + half_w * theta.sin(),

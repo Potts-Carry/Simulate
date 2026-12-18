@@ -24,7 +24,10 @@ struct BriefingFetchPlanTests {
 
     @Test("NGB and PDF requests share one departure instant and differ only in briefing type")
     func routePlanSharesDeparture() throws {
-        let plan = try LeidosBriefingClient().planRouteBriefing(draft: Self.draft, settings: BriefingRelaySettings())
+        let plan = try LeidosBriefingClient().planRouteBriefing(
+            draft: Self.draft,
+            settings: BriefingRelaySettings(baseURLString: "https://api.sokoly.systems")
+        )
         #expect(plan.ngbUrl.path.hasSuffix("/v1/leidos/briefings/route"))
         #expect(plan.pdfUrl.path.hasSuffix("/v1/leidos/briefings/route/pdf"))
         var ngb = try Self.json(plan.ngbBody)

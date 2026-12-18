@@ -12,7 +12,7 @@ public struct BriefingRelaySettings: Codable, Equatable, Sendable {
     public var departureLeadMinutes: Int
 
     public init(
-        baseURLString: String = "https://api-test.sokoly.systems",
+        baseURLString: String = "",
         webUserName: String = "",
         notABriefing: Bool = true,
         planType: BriefingPlanType = .icao,
@@ -96,6 +96,7 @@ public protocol BriefingAuthProvider: Sendable {
 
 /// Persistent store for relay settings (`UserDefaults`) and OIDC/aerocred selection.
 public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Sendable {
+    public let environment: FlightDeckEnvironment
     private let defaults: UserDefaults
     private let settingsKey: String
     private let useKeychain: Bool
@@ -106,12 +107,15 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
         defaults: UserDefaults = .standard,
         settingsKey: String = "sokoly.efb.briefingSettings.v1",
         useKeychain: Bool = true,
-        bundle: Bundle? = nil
+        bundle: Bundle? = nil,
+        environment: FlightDeckEnvironment? = nil
     ) {
+        let resolvedBundle = bundle ?? (useKeychain ? .main : nil)
         self.defaults = defaults
         self.settingsKey = settingsKey
         self.useKeychain = useKeychain
-        self.bundle = bundle ?? (useKeychain ? .main : nil)
+        self.bundle = resolvedBundle
+        self.environment = environment ?? FlightDeckBuildGate.resolveEnvironment(bundle: resolvedBundle)
         self.identityStore = OidcAccountIdentityStore(
             defaults: defaults,
             defaultsPrefix: "\(settingsKey).oidcIdentity",
@@ -120,12 +124,29 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
     }
 
     public func loadSettings() -> BriefingRelaySettings {
+        let bundledUrl = Self.validatedBundledRelayURL(in: bundle, for: environment)
         if let data = defaults.data(forKey: settingsKey),
-           let decoded = try? JSONDecoder().decode(BriefingRelaySettings.self, from: data) {
+           var decoded = try? JSONDecoder().decode(BriefingRelaySettings.self, from: data) {
+            if let url = decoded.normalizedBaseURL,
+               (try? FlightDeckBuildGate.validateRelayURL(url, for: environment)) != nil {
+                return decoded
+            }
+            decoded.baseURLString = bundledUrl
             return decoded
         }
-        let bundledUrl = Self.nonEmptyPlistString("SokolyBriefingRelayURL", in: bundle)
-        return BriefingRelaySettings(baseURLString: bundledUrl ?? "https://api-test.sokoly.systems")
+        return BriefingRelaySettings(baseURLString: bundledUrl)
+    }
+
+    private static func validatedBundledRelayURL(
+        in bundle: Bundle?,
+        for environment: FlightDeckEnvironment
+    ) -> String {
+        guard let raw = nonEmptyPlistString("SokolyBriefingRelayURL", in: bundle),
+              let url = URL(string: raw),
+              (try? FlightDeckBuildGate.validateRelayURL(url, for: environment)) != nil else {
+            return ""
+        }
+        return raw
     }
 
     public func saveSettings(_ settings: BriefingRelaySettings) {
@@ -243,10 +264,13 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
     }
 
     /// OIDC sign-in settings from the app bundle (`FlightDeckOidcIssuer`, `FlightDeckOidcClientId`),
-    /// nil when the build has no identity service configured.
+    /// nil when the build has no identity service configured or violates environment policy.
     public func oidcSettings() -> OidcSettings? {
         guard let issuer = Self.nonEmptyPlistString("FlightDeckOidcIssuer", in: bundle).flatMap(URL.init(string:)),
-              let clientId = Self.nonEmptyPlistString("FlightDeckOidcClientId", in: bundle) else { return nil }
+              let clientId = Self.nonEmptyPlistString("FlightDeckOidcClientId", in: bundle),
+              (try? FlightDeckBuildGate.validateOidcIssuer(issuer, for: environment)) != nil else {
+            return nil
+        }
         return OidcSettings(
             issuer: issuer,
             clientId: clientId,
@@ -257,18 +281,25 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
 
     /// Per-environment WebAuthn relying party ID (`FlightDeckOidcRpId`), defaulting to the issuer host.
     public func oidcRelyingPartyId() -> String? {
-        if let rpId = Self.nonEmptyPlistString("FlightDeckOidcRpId", in: bundle) {
-            return rpId
+        let candidate = Self.nonEmptyPlistString("FlightDeckOidcRpId", in: bundle)
+            ?? oidcSettings()?.issuer.host
+        guard let rpId = candidate,
+              (try? FlightDeckBuildGate.validateRelyingPartyId(rpId, for: environment)) != nil else {
+            return nil
         }
-        return oidcSettings()?.issuer.host
+        return rpId
     }
 
     /// Whether per-device aerocred credentials may be used (`FLIGHTDECK_DEVICE_CREDENTIALS`).
-    /// Off only when passkey sign-in is configured: then the passkey is the only way in.
+    /// Strictly disabled in production builds regardless of Info.plist values.
     public var deviceCredentialsEnabled: Bool {
-        guard oidcSettings() != nil else { return true }
         let raw = Self.nonEmptyPlistString("FlightDeckDeviceCredentials", in: bundle)?.uppercased()
-        return raw.map { ["YES", "1", "TRUE"].contains($0) } ?? true
+        let plistFlag = raw.map { ["YES", "1", "TRUE"].contains($0) } ?? true
+        return FlightDeckBuildGate.isDeviceCredentialsAllowed(
+            plistFlag: plistFlag,
+            hasOidc: oidcSettings() != nil,
+            for: environment
+        )
     }
 
     /// Passkey sign-in is configured and the user has not signed in (Brief should sign in first).
@@ -314,7 +345,8 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
             return OidcRelayAuthorizer(session: session)
         }
         guard deviceCredentialsEnabled else { throw BriefingClientError.signInRequired }
-        guard let url = settings.normalizedBaseURL else {
+        guard let url = settings.normalizedBaseURL,
+              (try? FlightDeckBuildGate.validateRelayURL(url, for: environment)) != nil else {
             throw BriefingClientError.invalidRelayURL(settings.baseURLString)
         }
         return try AerocredRelayAuthorizer(

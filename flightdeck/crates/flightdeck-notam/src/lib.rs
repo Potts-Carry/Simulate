@@ -5,6 +5,7 @@
 //! [`flightdeck_store::CacheStore`].
 
 mod coordinator;
+pub mod env_gate;
 mod error;
 mod key;
 mod model;
@@ -15,6 +16,10 @@ mod textgeo;
 mod wire;
 
 pub use coordinator::NotamCoordinator;
+pub use env_gate::{
+    BuildEnv, EndpointPolicyError, active_build_env, is_staging_build, is_test_or_regression_notam,
+    validate_endpoint_url_for_env, validate_rp_id_for_env,
+};
 pub use error::NotamError;
 pub use key::{
     CanonicalKey, facilities_match, normalize_condition_text, normalize_facility_code,

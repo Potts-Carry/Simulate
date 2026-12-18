@@ -1,8 +1,9 @@
 //! Circle extraction from ICAO NOTAM Item E text (`RADIUS`, `RAD`, `RDO`, `WI`).
 
 use super::{
-    Tok, close_enough, is_excluded_before, parse_distance_at, parse_pos_at,
+    Tok, close_enough,
     coords::{parse_position, parse_position_pair},
+    is_excluded_before, parse_distance_at, parse_pos_at,
 };
 use crate::NmsLatLon;
 
@@ -36,10 +37,41 @@ fn parse_distance_before_radius(toks: &[Tok], radius_idx: usize) -> Option<(f64,
 fn is_circle_link_word(tok: &str) -> bool {
     matches!(
         tok,
-        "OF" | "AT" | "ON" | "AROUND" | "FROM" | "CENTRED" | "CENTERED" | "CENTRE" | "CENTER"
-            | "CENT" | "A" | "THE" | "CIRCLE" | "RADIUS" | "RAD" | "RDO" | "WITH" | "PSN"
-            | "COORD" | "COORDS" | "COORDINATE" | "COORDINATES" | "POINT" | "POINTS" | "INTO"
-            | "IN" | "GEO" | "AREA" | "BELOW" | "BY" | "AS" | "DEFINED" | "," | ":" | "=" | "."
+        "OF" | "AT"
+            | "ON"
+            | "AROUND"
+            | "FROM"
+            | "CENTRED"
+            | "CENTERED"
+            | "CENTRE"
+            | "CENTER"
+            | "CENT"
+            | "A"
+            | "THE"
+            | "CIRCLE"
+            | "RADIUS"
+            | "RAD"
+            | "RDO"
+            | "WITH"
+            | "PSN"
+            | "COORD"
+            | "COORDS"
+            | "COORDINATE"
+            | "COORDINATES"
+            | "POINT"
+            | "POINTS"
+            | "INTO"
+            | "IN"
+            | "GEO"
+            | "AREA"
+            | "BELOW"
+            | "BY"
+            | "AS"
+            | "DEFINED"
+            | ","
+            | ":"
+            | "="
+            | "."
     )
 }
 
@@ -65,19 +97,17 @@ fn scan_pos_backward(toks: &[Tok], before: usize, limit: usize) -> Option<NmsLat
     while i > lower {
         let prev = i.saturating_sub(1);
         if prev >= 2
-            && toks.get(prev.saturating_sub(1)).is_some_and(|t| t.raw == "-")
-            && let Some(pos) = parse_position_pair(
-                &toks.get(prev.saturating_sub(2))?.raw,
-                &toks.get(prev)?.raw,
-            )
+            && toks
+                .get(prev.saturating_sub(1))
+                .is_some_and(|t| t.raw == "-")
+            && let Some(pos) =
+                parse_position_pair(&toks.get(prev.saturating_sub(2))?.raw, &toks.get(prev)?.raw)
         {
             return Some(pos);
         }
         if prev >= 1
-            && let Some(pos) = parse_position_pair(
-                &toks.get(prev.saturating_sub(1))?.raw,
-                &toks.get(prev)?.raw,
-            )
+            && let Some(pos) =
+                parse_position_pair(&toks.get(prev.saturating_sub(1))?.raw, &toks.get(prev)?.raw)
         {
             return Some(pos);
         }

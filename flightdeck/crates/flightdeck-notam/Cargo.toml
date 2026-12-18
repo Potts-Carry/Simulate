@@ -9,6 +9,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = []
+staging-env = []
+
 [dependencies]
 flightbag-core = { workspace = true }
 flightdeck-briefing = { workspace = true }
