@@ -654,7 +654,10 @@ public final class AeroDataPackStore {
     private static let customIpfsGatewayDefaultsKey = "flightdeck.aeroData.customIpfsGateway"
 
     /// Installed offline packs across bundled seeds and downloaded cycles.
-    public private(set) var installedPacks: [InstalledAeroPack] = []
+    public private(set) var installedPacks: [InstalledAeroPack] = [] {
+        didSet { waypointTrailers.removeAll(keepingCapacity: true) }
+    }
+    @ObservationIgnored private var waypointTrailers: [String: Bool] = [:]
     @ObservationIgnored private var airspaceDatumsByDigest: [String: Bool] = [:]
     /// Authorities explicitly evicted/disabled locally by the user for testing or storage management.
     public private(set) var disabledSeedAuthorities: Set<AeroDataAuthority> = []
@@ -834,8 +837,8 @@ public final class AeroDataPackStore {
                     return a.isFullArchive
                 }
                 if authority == .faaNasrWaypoints {
-                    let aComm = Self.hasFbcomm01Trailer(atPath: a.filePath)
-                    let bComm = Self.hasFbcomm01Trailer(atPath: b.filePath)
+                    let aComm = hasWaypointCommunications(a)
+                    let bComm = hasWaypointCommunications(b)
                     if aComm != bComm {
                         return aComm
                     }
@@ -1698,6 +1701,15 @@ public final class AeroDataPackStore {
         }
         let digest = hasher.finalize()
         return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    // Bundled and downloaded packs can share a cycle and source digest while
+    // carrying different trailers. Recheck when the installed files change.
+    private func hasWaypointCommunications(_ pack: InstalledAeroPack) -> Bool {
+        if let cached = waypointTrailers[pack.filePath] { return cached }
+        let present = Self.hasFbcomm01Trailer(atPath: pack.filePath)
+        waypointTrailers[pack.filePath] = present
+        return present
     }
 
     nonisolated static func hasFbcomm01Trailer(atPath path: String) -> Bool {
