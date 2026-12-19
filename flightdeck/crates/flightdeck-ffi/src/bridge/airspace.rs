@@ -8,6 +8,9 @@ use flightdeck_map::airspace::style::{
     render_airspace_pattern_image,
 };
 use flightdeck_map::navdata::AirspaceSymbologyStyle;
+use flightdeck_map::style::{
+    AirspaceLayersConfig, XrEarthStyleConfig, build_airspace_layers_json, build_xr_earth_style_json,
+};
 
 /// Host chart options for an airspace layer set.
 #[repr(C)]
@@ -53,6 +56,58 @@ pub extern "C" fn flightdeck_airspace_style_layers_json(
         ..AirspaceStyle::default()
     };
     layers_buffer(style.layers("airspace"))
+}
+
+/// Builds the canonical MapLibre v8 airspace layer array JSON from a JSON [`AirspaceLayersConfig`].
+///
+/// Falls back to [`AirspaceLayersConfig::default`] when `config_json_ptr` is null or empty.
+/// Returns an empty buffer if non-empty input is malformed JSON.
+///
+/// # Safety
+///
+/// When `config_json_len > 0`, `config_json_ptr` must reference `config_json_len` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_map_airspace_layers_json(
+    config_json_ptr: *const u8,
+    config_json_len: usize,
+) -> FlightDeckByteBuffer {
+    let config: AirspaceLayersConfig = if config_json_ptr.is_null() || config_json_len == 0 {
+        AirspaceLayersConfig::default()
+    } else {
+        // SAFETY: Caller guarantees `config_json_ptr` references `config_json_len` readable bytes.
+        let bytes = unsafe { slice::from_raw_parts(config_json_ptr, config_json_len) };
+        let Ok(parsed) = serde_json::from_slice(bytes) else {
+            return FlightDeckByteBuffer::empty();
+        };
+        parsed
+    };
+    FlightDeckByteBuffer::from_vec(build_airspace_layers_json(&config).into_bytes())
+}
+
+/// Builds the complete Vision Pro XR MapLibre v8 Earth style JSON from a JSON [`XrEarthStyleConfig`].
+///
+/// Reuses [`flightdeck_map::build_airspace_layers`] directly so XR and iPad share one source of
+/// truth for airspace boundaries, volumes, dashes, and labels. Returns an empty buffer on malformed JSON.
+///
+/// # Safety
+///
+/// When `config_json_len > 0`, `config_json_ptr` must reference `config_json_len` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_map_xr_style_json(
+    config_json_ptr: *const u8,
+    config_json_len: usize,
+) -> FlightDeckByteBuffer {
+    let config: XrEarthStyleConfig = if config_json_ptr.is_null() || config_json_len == 0 {
+        XrEarthStyleConfig::default()
+    } else {
+        // SAFETY: Caller guarantees `config_json_ptr` references `config_json_len` readable bytes.
+        let bytes = unsafe { slice::from_raw_parts(config_json_ptr, config_json_len) };
+        let Ok(parsed) = serde_json::from_slice(bytes) else {
+            return FlightDeckByteBuffer::empty();
+        };
+        parsed
+    };
+    FlightDeckByteBuffer::from_vec(build_xr_earth_style_json(&config).into_bytes())
 }
 
 /// Builds the overlay for a selected airspace from the point or catalog inspector.

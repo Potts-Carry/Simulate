@@ -4,10 +4,10 @@ use serde::{Deserialize, Serialize};
 
 /// Locked physical radius of the floating SSI bubble in cabin space (`0.175 m` -> `35 cm` diameter).
 pub const SSI_PHYSICAL_RADIUS_M: f32 = 0.175;
-/// Minimum zoom scale (`6,000` real metres per physical metre -> `~1.05 km` bubble radius).
-pub const SSI_MIN_ZOOM_M_PER_M: f64 = 6_000.0;
-/// Maximum zoom scale (`25,000,000` real metres per physical metre -> global overview).
-pub const SSI_MAX_ZOOM_M_PER_M: f64 = 25_000_000.0;
+/// Minimum zoom scale (`1,500` real metres per physical metre -> `~262.5 m` bubble radius).
+pub const SSI_MIN_ZOOM_M_PER_M: f64 = 1_500.0;
+/// Maximum zoom scale (`45,000,000` real metres per physical metre -> full Earth fits inside `35 cm`).
+pub const SSI_MAX_ZOOM_M_PER_M: f64 = 45_000_000.0;
 /// Default terminal-area zoom scale (`180,000` -> `~31.5 km` / `~17 NM` radius).
 pub const SSI_DEFAULT_ZOOM_M_PER_M: f64 = 180_000.0;
 /// Default cabin-relative placement `[right, up, -forward]` in metres.

@@ -185,4 +185,236 @@ struct XrSsiAndProjectionTests {
         #expect(deleted)
         #expect(controller.flightPlanWaypoints.count == 2)
     }
+
+    @Test("XrSsiBufferLayout enforces triple-buffered capacities and Metal 4096 B inline limit")
+    func ssiBufferLayoutHelpers() {
+        #expect(XrSsiBufferLayout.maxInlineBytes == 4096)
+        #expect(XrSsiBufferLayout.slotsInFlight == 3)
+        #expect(XrSsiBufferLayout.maxEyes == 2)
+        #expect(XrSsiBufferLayout.clampedVertexCount(-5, capacity: 128) == 0)
+        #expect(XrSsiBufferLayout.clampedVertexCount(64, capacity: 128) == 64)
+        #expect(XrSsiBufferLayout.clampedVertexCount(999, capacity: 128) == 128)
+        #expect(XrSsiBufferLayout.byteSize(vertexCount: 100, stride: 32) == 3200)
+        #expect(XrSsiBufferLayout.byteSize(vertexCount: -1, stride: 32) == 0)
+        #expect(XrSsiBufferLayout.fitsInlineMetalBytes(0))
+        #expect(XrSsiBufferLayout.fitsInlineMetalBytes(4096))
+        #expect(!XrSsiBufferLayout.fitsInlineMetalBytes(4097))
+        #expect(!XrSsiBufferLayout.fitsInlineMetalBytes(-1))
+    }
+
+    @Test("XrVrPlanningCamera follows SSI pan/zoom/orbit independently of ownship and round-trips raycasts")
+    func vrPlanningCameraAndRaycastRoundTrip() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("fd-vr-cam-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let controller = try Self.makeTempController(root: root, suite: "vr-cam")
+
+        #expect(controller.applySsiIntent(.setMode(.vrPlanning)))
+        #expect(controller.applySsiIntent(.panGeo(deltaEastM: 4_500.0, deltaNorthM: -2_200.0)))
+        #expect(controller.applySsiIntent(.pinchZoom(factor: 0.4)))
+        #expect(controller.applySsiIntent(.orbitDrag(deltaYawDeg: 25.0, deltaTiltDeg: -10.0)))
+        let ssi = try #require(controller.stepAndFetchSsiFrame(dtSec: 0.5, nowMs: 2_000))
+
+        let headOrigin = SIMD3<Float>(0.2, 1.5, -0.3)
+        let qBoresight = simd_quatf(angle: -0.3, axis: SIMD3<Float>(0, 1, 0))
+        let placement = XrVrPlanningCamera.compute(
+            headOrigin: headOrigin,
+            qBoresight: qBoresight,
+            ssiFrame: ssi
+        )
+        #expect(abs(placement.anchorLatDeg - ssi.centerLatDeg) < 1e-9)
+        #expect(abs(placement.anchorLonDeg - ssi.centerLonDeg) < 1e-9)
+        #expect(placement.vrCameraHeightM >= 1_200.0)
+        #expect(placement.sceneScale > 0.0 && placement.sceneScale <= 1.0)
+
+        // Ray straight toward the placed anchor point must hit (anchorLatDeg, anchorLonDeg) within 0.001°.
+        let anchorWorld4 = placement.worldFromSceneEnu * SIMD4<Float>(0, 0, 0, 1)
+        let anchorWorld = SIMD3<Float>(anchorWorld4.x, anchorWorld4.y, anchorWorld4.z)
+        let hit = XrVrPlanningCamera.raycastGroundLatLon(
+            rayOriginWorld: headOrigin,
+            rayDirWorld: simd_normalize(anchorWorld - headOrigin),
+            placement: placement
+        )
+        let h = try #require(hit)
+        #expect(abs(h.latDeg - ssi.centerLatDeg) < 0.001)
+        #expect(abs(h.lonDeg - ssi.centerLonDeg) < 0.001)
+    }
+
+    @Test("XrSpatialMenuGate blocks hand cooldown, stray taps, SSI/VR taps, and allows empty-space double-tap")
+    func spatialMenuGateEdgeCases() {
+        var gate = XrSpatialMenuGate()
+
+        // 1. Hand interaction cooldown (< 0.45 s) blocks taps.
+        gate.noteHandInteraction(nowTime: 10.0)
+        let blockedByCooldown = gate.shouldOpenPreflight(
+            nowTime: 10.2,
+            rayHitsSsi: false,
+            isVrPlanning: false
+        )
+        #expect(!blockedByCooldown)
+
+        // 2. Single stray empty-space tap returns false; second within 0.40 s opens Preflight.
+        let firstStray = gate.shouldOpenPreflight(
+            nowTime: 12.0,
+            rayHitsSsi: false,
+            isVrPlanning: false
+        )
+        #expect(!firstStray)
+        let secondDouble = gate.shouldOpenPreflight(
+            nowTime: 12.3,
+            rayHitsSsi: false,
+            isVrPlanning: false
+        )
+        #expect(secondDouble)
+
+        // 3. Taps hitting SSI or inside VR Planning never open Preflight via double-tap.
+        let ssiTap1 = gate.shouldOpenPreflight(nowTime: 14.0, rayHitsSsi: true, isVrPlanning: false)
+        let ssiTap2 = gate.shouldOpenPreflight(nowTime: 14.1, rayHitsSsi: true, isVrPlanning: false)
+        let vrTap1 = gate.shouldOpenPreflight(nowTime: 15.0, rayHitsSsi: false, isVrPlanning: true)
+        let vrTap2 = gate.shouldOpenPreflight(nowTime: 15.1, rayHitsSsi: false, isVrPlanning: true)
+        #expect(!ssiTap1 && !ssiTap2 && !vrTap1 && !vrTap2)
+    }
+
+    @Test("XrSsiSubfrustumBuilder computes tight HD stereo bounds and exact reversed-Z UV/depth round-trip")
+    func ssiSubfrustumBoundsAndDepthRoundTrip() throws {
+        let sphereCenter = SIMD3<Float>(0.44, -0.20, -0.68)
+        let sphereRadius: Float = XrSsiMath.defaultSsiRadiusM
+        var leftEye = matrix_identity_float4x4
+        leftEye.columns.3 = SIMD4<Float>(-0.032, 0.0, 0.0, 1.0)
+        var rightEye = matrix_identity_float4x4
+        rightEye.columns.3 = SIMD4<Float>(0.032, 0.0, 0.0, 1.0)
+
+        let leftSub = try #require(
+            XrSsiSubfrustumBuilder.compute(
+                worldFromEye: leftEye,
+                sphereCenterWorld: sphereCenter,
+                sphereRadiusM: sphereRadius,
+                paddingFactor: 1.15
+            )
+        )
+        let rightSub = try #require(
+            XrSsiSubfrustumBuilder.compute(
+                worldFromEye: rightEye,
+                sphereCenterWorld: sphereCenter,
+                sphereRadiusM: sphereRadius,
+                paddingFactor: 1.15
+            )
+        )
+
+        // All four tangents must be positive and equal (symmetric tight sub-frustum).
+        #expect(leftSub.subTangents.x > 0.0)
+        #expect(leftSub.subTangents.x == leftSub.subTangents.y)
+        #expect(leftSub.subTangents.y == leftSub.subTangents.z)
+        #expect(leftSub.subTangents.z == leftSub.subTangents.w)
+        // Half-angle must be much tighter than a wide ~100° stereo eye FOV (< 25° at ~0.86 m).
+        let halfAngleDeg = atan(leftSub.tanHalf) * (180.0 / Float.pi)
+        #expect(halfAngleDeg > 10.0 && halfAngleDeg < 25.0)
+        // Stereo eyes stay distinct (zero-parallax alignment for each eye's exact origin).
+        let leftEyePos = SIMD3<Float>(leftSub.worldFromSubEye.columns.3.x, leftSub.worldFromSubEye.columns.3.y, leftSub.worldFromSubEye.columns.3.z)
+        let rightEyePos = SIMD3<Float>(rightSub.worldFromSubEye.columns.3.x, rightSub.worldFromSubEye.columns.3.y, rightSub.worldFromSubEye.columns.3.z)
+        #expect(abs(simd_length(rightEyePos - leftEyePos) - 0.064) < 1e-5)
+
+        // Exact UV/depth round-trip through subProjection * subViewFromWorld and simd_inverse.
+        let subVp = leftSub.subProjection * leftSub.subViewFromWorld
+        let invSubVp = simd_inverse(subVp)
+        let forwardDir = simd_normalize(sphereCenter - leftEyePos)
+        let samplePoints: [SIMD3<Float>] = [
+            sphereCenter - forwardDir * sphereRadius,
+            sphereCenter,
+            sphereCenter + forwardDir * sphereRadius,
+            sphereCenter + SIMD3<Float>(0.09, -0.06, 0.04),
+        ]
+        for pt in samplePoints {
+            let clip = subVp * SIMD4<Float>(pt, 1.0)
+            #expect(clip.w > 0.0)
+            let ndc = SIMD3<Float>(clip.x / clip.w, clip.y / clip.w, clip.z / clip.w)
+            #expect(abs(ndc.x) < 1.0 && abs(ndc.y) < 1.0)
+            #expect(ndc.z > 0.0 && ndc.z < 1.0)
+            let uv = SIMD2<Float>((ndc.x + 1.0) * 0.5, (1.0 - ndc.y) * 0.5)
+            let reconstructedNdc = SIMD2<Float>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0)
+            let localH = invSubVp * SIMD4<Float>(reconstructedNdc.x, reconstructedNdc.y, ndc.z, 1.0)
+            let reconstructed = SIMD3<Float>(localH.x / localH.w, localH.y / localH.w, localH.z / localH.w)
+            #expect(simd_length(reconstructed - pt) < 1e-4)
+        }
+        // Reversed-Z ordering: front of sphere has greater depth than center, which is greater than back.
+        let cFront = subVp * SIMD4<Float>(samplePoints[0], 1.0)
+        let cMid = subVp * SIMD4<Float>(samplePoints[1], 1.0)
+        let cBack = subVp * SIMD4<Float>(samplePoints[2], 1.0)
+        #expect((cFront.z / cFront.w) > (cMid.z / cMid.w))
+        #expect((cMid.z / cMid.w) > (cBack.z / cBack.w))
+    }
+
+    @Test("XrSsiSubfrustumBuilder frames full Earth inside 0.175 m shell and locks local slice anchor")
+    func ssiGlobePlacementWholeEarthAndLocal() {
+        let ssiCenter = SIMD3<Float>(0.44, -0.20, -0.68)
+        let qSsi = simd_quatf(angle: 0.35, axis: simd_normalize(SIMD3<Float>(0.1, 1.0, 0.0)))
+        let radius = XrSsiMath.defaultSsiRadiusM
+
+        // Local slice (180_000 m/m): surface anchor sits nearly dead-center with undistorted scale.
+        let local = XrSsiSubfrustumBuilder.ssiGlobePlacement(
+            ssiCenterWorld: ssiCenter,
+            qSsiWorld: qSsi,
+            sphereRadiusM: radius,
+            zoomScaleMPerM: XrSsiSubfrustumBuilder.localPresetZoomMPerM
+        )
+        #expect(local.surfaceOffsetM > 0.0 && local.surfaceOffsetM < 0.002)
+        #expect(simd_length(local.anchorWorld - ssiCenter) < 0.002)
+        #expect(abs(local.effectiveScale - Float(1.0 / XrSsiSubfrustumBuilder.localPresetZoomMPerM)) < 1e-10)
+
+        // Whole-Earth globe (40_000_000 m/m): fits strictly inside 0.175 m with Earth center == ssiCenter.
+        let world = XrSsiSubfrustumBuilder.ssiGlobePlacement(
+            ssiCenterWorld: ssiCenter,
+            qSsiWorld: qSsi,
+            sphereRadiusM: radius,
+            zoomScaleMPerM: XrSsiSubfrustumBuilder.worldPresetZoomMPerM
+        )
+        #expect(abs(world.surfaceOffsetM - XrSsiSubfrustumBuilder.earthRadiusMeters * world.effectiveScale) < 1e-5)
+        let scaledEarthR = XrSsiSubfrustumBuilder.earthRadiusMeters * world.effectiveScale
+        #expect(scaledEarthR < radius && scaledEarthR > 0.15)
+        // ENU origin of Earth's center is (0, 0, -R_earth).
+        let earthCenterWorld4 = world.worldFromSceneEnu * SIMD4<Float>(0.0, 0.0, -XrSsiSubfrustumBuilder.earthRadiusMeters, 1.0)
+        let earthCenterWorld = SIMD3<Float>(earthCenterWorld4.x, earthCenterWorld4.y, earthCenterWorld4.z)
+        #expect(simd_length(earthCenterWorld - ssiCenter) < 1e-4)
+    }
+
+    @Test("XrSsiSubfrustumBuilder zoom sweep (50 log-spaced steps 1,500..45,000,000) is strictly monotonic and C0 continuous")
+    func ssiGlobePlacementContinuousZoomSweep() {
+        let ssiCenter = SIMD3<Float>(0.44, -0.20, -0.68)
+        let qSsi = simd_quatf(angle: -0.2, axis: simd_normalize(SIMD3<Float>(0.2, 1.0, 0.0)))
+        let radius = XrSsiMath.defaultSsiRadiusM
+        let minZoom = 1_500.0
+        let maxZoom = 45_000_000.0
+        let steps = 50
+        let logMin = log(minZoom)
+        let logMax = log(maxZoom)
+
+        var prev: XrSsiGlobePlacement?
+        for i in 0..<steps {
+            let t = Double(i) / Double(steps - 1)
+            let zoom = exp(logMin + (logMax - logMin) * t)
+            let p = XrSsiSubfrustumBuilder.ssiGlobePlacement(
+                ssiCenterWorld: ssiCenter,
+                qSsiWorld: qSsi,
+                sphereRadiusM: radius,
+                zoomScaleMPerM: zoom
+            )
+            // Pure undistorted scale everywhere (no clamp/dead zone).
+            #expect(abs(p.effectiveScale - Float(1.0 / zoom)) < max(Float(1.0 / zoom) * 1e-5, 1e-10))
+            // Anchor ALWAYS remains inside the 0.175 m glass shell.
+            #expect(p.surfaceOffsetM > 0.0 && p.surfaceOffsetM <= radius + 1e-5)
+            #expect(simd_length(p.anchorWorld - ssiCenter) <= radius + 1e-4)
+            if let prev {
+                #expect(p.effectiveScale < prev.effectiveScale)
+                // Bounded smooth anchor step between adjacent log-spaced zoom values (zero jump!).
+                #expect(simd_length(p.anchorWorld - prev.anchorWorld) < 0.05)
+            }
+            prev = p
+        }
+
+        // Exact C0 continuity right across the whole-Earth fit threshold.
+        let fit = XrSsiSubfrustumBuilder.wholeEarthFitZoomMPerM
+        let justIn = XrSsiSubfrustumBuilder.ssiGlobePlacement(ssiCenterWorld: ssiCenter, qSsiWorld: qSsi, sphereRadiusM: radius, zoomScaleMPerM: fit * 0.999)
+        let justOut = XrSsiSubfrustumBuilder.ssiGlobePlacement(ssiCenterWorld: ssiCenter, qSsiWorld: qSsi, sphereRadiusM: radius, zoomScaleMPerM: fit * 1.001)
+        #expect(abs(justIn.surfaceOffsetM - justOut.surfaceOffsetM) < 0.001)
+    }
 }

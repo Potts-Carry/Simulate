@@ -5,6 +5,7 @@ import FlightDeckKit
 import Foundation
 import Metal
 import QuartzCore
+import Spatial
 import SwiftUI
 import os
 import simd
@@ -13,43 +14,139 @@ import simd
 private final class XrParkedMapStore: @unchecked Sendable {
     static let shared = XrParkedMapStore()
     private let lock = NSLock()
-    private var entry: (map: OpaquePointer, width: Int, height: Int)?
+    private var primaryEntry: (map: OpaquePointer, width: Int, height: Int)?
+    private var ssiEntry: (map: OpaquePointer, width: Int, height: Int)?
 
-    func park(map: OpaquePointer, width: Int, height: Int) {
+    func park(map: OpaquePointer, width: Int, height: Int, isSsi: Bool = false) {
         lock.withLock {
-            entry = (map, width, height)
+            if isSsi {
+                ssiEntry = (map, width, height)
+            } else {
+                primaryEntry = (map, width, height)
+            }
         }
     }
 
-    func take(width: Int, height: Int) -> OpaquePointer? {
+    func take(width: Int, height: Int, isSsi: Bool = false) -> OpaquePointer? {
         lock.withLock {
-            guard let existing = entry, existing.width == width, existing.height == height else {
+            let current = isSsi ? ssiEntry : primaryEntry
+            guard let existing = current, existing.width == width, existing.height == height else {
                 return nil
             }
-            entry = nil
+            if isSsi {
+                ssiEntry = nil
+            } else {
+                primaryEntry = nil
+            }
             return existing.map
         }
     }
 }
 
-/// Compositor configuration matching `maplibre_visionos` and Pass 2/3 stereo Metal rendering.
+/// Thread-safe state backing `XrSpatialMenuGate` between `onSpatialEvent` and the 90 Hz render thread.
+private final class XrMenuGateHolder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var gate = XrSpatialMenuGate()
+    private var headMatrix: simd_float4x4 = matrix_identity_float4x4
+    private var ssiCenterWorld: SIMD3<Float> = .zero
+    private var ssiRadiusM: Float = XrSsiMath.defaultSsiRadiusM
+    private var ssiMode: XrSsiMode = .hidden
+
+    func updateContext(
+        headMatrix: simd_float4x4,
+        ssiCenterWorld: SIMD3<Float>,
+        ssiRadiusM: Float,
+        ssiMode: XrSsiMode
+    ) {
+        lock.withLock {
+            self.headMatrix = headMatrix
+            self.ssiCenterWorld = ssiCenterWorld
+            self.ssiRadiusM = ssiRadiusM
+            self.ssiMode = ssiMode
+        }
+    }
+
+    func noteHandInteraction(nowTime: TimeInterval) {
+        lock.withLock {
+            gate.noteHandInteraction(nowTime: nowTime)
+        }
+    }
+
+    func handleSpatialTap(rayOrigin: SIMD3<Float>, rayDir: SIMD3<Float>, nowTime: TimeInterval) -> Bool {
+        lock.withLock {
+            let hitsSsi = (ssiMode == .floatingGlobe)
+                && XrSsiMath.rayIntersectSsiSphere(
+                    rayOrigin: rayOrigin,
+                    rayDir: rayDir,
+                    center: ssiCenterWorld,
+                    radius: ssiRadiusM + 0.04
+                ) != nil
+            return gate.shouldOpenPreflight(
+                nowTime: nowTime,
+                rayHitsSsi: hitsSsi,
+                isVrPlanning: (ssiMode == .vrPlanning)
+            )
+        }
+    }
+}
+
+/// Compositor configuration dynamically negotiating supported format, depth, and layout
+/// with `LayerRenderer.Capabilities` for both physical Vision Pro and visionOS Simulator.
 struct XrCompositorConfiguration: CompositorLayerConfiguration {
+    private static let logger = Logger(subsystem: "systems.sokoly.efb", category: "XrCompositor")
+
     func makeConfiguration(
         capabilities: LayerRenderer.Capabilities,
         configuration: inout LayerRenderer.Configuration
     ) {
-        configuration.colorFormat = .bgra8Unorm_srgb
-        configuration.depthFormat = .depth32Float
-        configuration.layout = .dedicated
+        let colorFormats = capabilities.supportedColorFormats
+        let depthFormats = capabilities.supportedDepthFormats
+        let layouts = capabilities.supportedLayouts(options: [])
+
+        if colorFormats.contains(.bgra8Unorm_srgb) {
+            configuration.colorFormat = .bgra8Unorm_srgb
+        } else if colorFormats.contains(.rgba16Float) {
+            configuration.colorFormat = .rgba16Float
+        } else if let first = colorFormats.first {
+            configuration.colorFormat = first
+        }
+
+        if depthFormats.contains(.depth32Float) {
+            configuration.depthFormat = .depth32Float
+        } else if let first = depthFormats.first {
+            configuration.depthFormat = first
+        }
+
+        if layouts.contains(.dedicated) {
+            configuration.layout = .dedicated
+        } else if layouts.contains(.layered) {
+            configuration.layout = .layered
+        } else if layouts.contains(.shared) {
+            configuration.layout = .shared
+        } else if let first = layouts.first {
+            configuration.layout = first
+        }
+
         configuration.isFoveationEnabled = false
+
+        let chosenColor = configuration.colorFormat.rawValue
+        let chosenDepth = configuration.depthFormat.rawValue
+        let chosenLayout = String(describing: configuration.layout)
+        let chosenFoveation = configuration.isFoveationEnabled
+        let layoutDesc = layouts.map { String(describing: $0) }.joined(separator: ",")
+        let colorDesc = colorFormats.map { String(describing: $0.rawValue) }.joined(separator: ",")
+        let depthDesc = depthFormats.map { String(describing: $0.rawValue) }.joined(separator: ",")
+        Self.logger.info(
+            "XrCompositorConfiguration chosen color=\(chosenColor) depth=\(chosenDepth) layout=\(chosenLayout) foveation=\(chosenFoveation) | supported layouts=[\(layoutDesc)] colors=[\(colorDesc)] depths=[\(depthDesc)]"
+        )
     }
 }
 
 /// Dedicated 90 Hz stereo Metal render loop for `FlightDeckXR`:
 /// - Pass 1: `maplibre_visionos_render_frame` composited with `safeVirtualOpacity` (`<= 0.85` XR, `1.0` VR Planning).
-/// - Pass 2: `XrSsiMetalRenderer` (floating 3D `SSI` globe/slice + clipped d-TPP + pure-Rust overlays).
+/// - Pass 2: `XrSsiMetalRenderer` (floating 3D `SSI` real clipped Earth slice + d-TPP + AA capsule overlays).
 /// - Pass 3: `XrHwdMetalRenderer` (optical-infinity `Indicate` 2D HUD, `hwd3dStrokesEnu`, `-W-`,
-///   runways/HITS, Panel-priority traffic, `PANEL_GLYPHS` labels, status & VR Planning cues).
+///   runways/HITS, Panel-priority traffic, `PANEL_GLYPHS` labels, status cues).
 final class XrCompositorRenderer: @unchecked Sendable {
     private static let logger = Logger(subsystem: "systems.sokoly.efb", category: "XrCompositor")
     private static let maxFramesInFlight = 2
@@ -65,15 +162,26 @@ final class XrCompositorRenderer: @unchecked Sendable {
     private let arSession = ARKitSession()
     private let worldTracking = WorldTrackingProvider()
     private let handTracker = XrHandTracker()
+    private let menuGate = XrMenuGateHolder()
     private let eyeTargets = XrEyeTargets()
+    private let ssiEyeTargets = XrEyeTargets()
     private let framesInFlight = DispatchSemaphore(value: XrCompositorRenderer.maxFramesInFlight)
     private let hwdRenderer: XrHwdMetalRenderer?
     private let ssiRenderer: XrSsiMetalRenderer?
+
+    private static let ssiRenderSize: (width: Int, height: Int) = (1024, 1024)
 
     private var map: OpaquePointer?
     private var mapSize: (width: Int, height: Int) = (0, 0)
     private var mapQueue: MTLCommandQueue?
     private var lastMapOpaque: Bool = false
+    private var ssiMap: OpaquePointer?
+    private var ssiMapSize: (width: Int, height: Int) = (0, 0)
+    private var ssiMapQueue: MTLCommandQueue?
+    private var ssiMapCreateFailed: Bool = false
+    private let ssiSyncEvent: MTLSharedEvent?
+    private var ssiSyncEventValue: UInt64 = 0
+    private var lastStyleRevision: UInt64 = 0
     private var trackingGuard = XrTrackingGuard()
     private var lastResetSequence: UInt64 = 0
     private var lastDegradedReported: Bool = false
@@ -84,6 +192,7 @@ final class XrCompositorRenderer: @unchecked Sendable {
     private var ssiAnchorOriginWorld: SIMD3<Float>?
     private var skippedFrames: Int = 0
     private var mapCreateFailed: Bool = false
+    private let testHeadYawRad: Float?
 
     init(
         layerRenderer: LayerRenderer,
@@ -98,15 +207,28 @@ final class XrCompositorRenderer: @unchecked Sendable {
         self.initialStyleJson = initialStyleJson
         self.device = layerRenderer.device
         self.recoveryQueue = layerRenderer.device.makeCommandQueue()
+        self.ssiSyncEvent = layerRenderer.device.makeSharedEvent()
         self.lastResetSequence = bridge.trackingResetSequence
+        self.lastStyleRevision = bridge.styleRevision
+        self.testHeadYawRad = Self.parseTestHeadYawRad()
+        let colorFormat = layerRenderer.configuration.colorFormat
+        let depthFormat = layerRenderer.configuration.depthFormat
         do {
-            self.hwdRenderer = try XrHwdMetalRenderer(device: layerRenderer.device, glyphAtlas: glyphAtlas)
+            self.hwdRenderer = try XrHwdMetalRenderer(
+                device: layerRenderer.device,
+                glyphAtlas: glyphAtlas,
+                colorFormat: colorFormat
+            )
         } catch {
             Self.logger.error("Failed to initialize XrHwdMetalRenderer: \(error.localizedDescription)")
             self.hwdRenderer = nil
         }
         do {
-            self.ssiRenderer = try XrSsiMetalRenderer(device: layerRenderer.device)
+            self.ssiRenderer = try XrSsiMetalRenderer(
+                device: layerRenderer.device,
+                colorFormat: colorFormat,
+                depthFormat: depthFormat
+            )
         } catch {
             Self.logger.error("Failed to initialize XrSsiMetalRenderer: \(error.localizedDescription)")
             self.ssiRenderer = nil
@@ -114,11 +236,24 @@ final class XrCompositorRenderer: @unchecked Sendable {
     }
 
     func start() {
-        layerRenderer.onSpatialEvent = { [weak bridge] events in
-            let hasEndedTap = events.contains { $0.phase == .ended }
-            guard hasEndedTap, let bridge else { return }
-            Task { @MainActor in
-                bridge.showPreflightRequest &+= 1
+        // Only open Preflight on empty-space double-tap away from SSI outside VR Planning
+        // (single taps / SSI hand gestures never dismiss XR).
+        layerRenderer.onSpatialEvent = { [weak bridge, weak menuGate] events in
+            guard let bridge, let menuGate else { return }
+            let now = CACurrentMediaTime()
+            for event in events where event.phase == .ended {
+                guard let ray = event.selectionRay else { continue }
+                let origin = SIMD3<Float>(Float(ray.origin.x), Float(ray.origin.y), Float(ray.origin.z))
+                let dirRaw = SIMD3<Float>(Float(ray.direction.x), Float(ray.direction.y), Float(ray.direction.z))
+                let len = simd_length(dirRaw)
+                guard len > 1e-5 else { continue }
+                let dir = dirRaw / len
+                if menuGate.handleSpatialTap(rayOrigin: origin, rayDir: dir, nowTime: now) {
+                    Task { @MainActor in
+                        bridge.showPreflightRequest &+= 1
+                    }
+                    break
+                }
             }
         }
         Task {
@@ -126,14 +261,14 @@ final class XrCompositorRenderer: @unchecked Sendable {
             if WorldTrackingProvider.isSupported {
                 providers.append(worldTracking)
             }
-            if let hand = handTracker.provider {
+            if let hand = handTracker.provider,
+               Bundle.main.object(forInfoDictionaryKey: "NSHandsTrackingUsageDescription") != nil {
                 providers.append(hand)
             }
             guard !providers.isEmpty else { return }
             do {
                 try await arSession.run(providers)
             } catch {
-                // Retry world tracking alone if hand tracking authorization was denied.
                 if WorldTrackingProvider.isSupported {
                     try? await arSession.run([worldTracking])
                 }
@@ -160,11 +295,17 @@ final class XrCompositorRenderer: @unchecked Sendable {
             switch state {
             case .invalidated:
                 if let map {
-                    XrParkedMapStore.shared.park(map: map, width: mapSize.width, height: mapSize.height)
-                    maplibre_visionos_note("FlightDeckXR layer invalidated: map parked")
+                    XrParkedMapStore.shared.park(map: map, width: mapSize.width, height: mapSize.height, isSsi: false)
+                    maplibre_visionos_note("FlightDeckXR layer invalidated: primary map parked")
+                }
+                if let ssiMap {
+                    XrParkedMapStore.shared.park(map: ssiMap, width: ssiMapSize.width, height: ssiMapSize.height, isSsi: true)
+                    maplibre_visionos_note("FlightDeckXR layer invalidated: SSI map parked")
                 }
                 self.map = nil
                 self.mapQueue = nil
+                self.ssiMap = nil
+                self.ssiMapQueue = nil
                 return
             case .paused:
                 layerRenderer.waitUntilRunning()
@@ -176,28 +317,33 @@ final class XrCompositorRenderer: @unchecked Sendable {
         }
     }
 
+    private func activeStyleJson() -> String {
+        bridge.readStyleJson() ?? initialStyleJson
+    }
+
     private func ensureMap(width: Int, height: Int) -> OpaquePointer? {
         if let map { return map }
         if mapCreateFailed { return nil }
 
-        if let taken = XrParkedMapStore.shared.take(width: width, height: height) {
+        if let taken = XrParkedMapStore.shared.take(width: width, height: height, isSsi: false) {
             self.map = taken
             self.mapSize = (width, height)
             if let raw = maplibre_visionos_command_queue(taken) {
                 self.mapQueue = Unmanaged<AnyObject>.fromOpaque(raw).takeUnretainedValue() as? MTLCommandQueue
             }
-            maplibre_visionos_note("FlightDeckXR reused parked map")
+            maplibre_visionos_note("FlightDeckXR reused parked primary map")
             return taken
         }
 
         let cacheDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
             .first?.appendingPathComponent("maplibre-xr-tiles").path
-        let created = maplibre_visionos_create(initialStyleJson, UInt32(width), UInt32(height), cacheDir)
+        let created = maplibre_visionos_create(activeStyleJson(), UInt32(width), UInt32(height), cacheDir)
         guard let created else {
             mapCreateFailed = true
             Self.logger.error("maplibre_visionos_create returned nil; continuing with Pass 2/3 only")
             return nil
         }
+        Self.registerAirspacePatterns(on: created)
         maplibre_visionos_set_opaque_environment(created, false)
         lastMapOpaque = false
         self.map = created
@@ -206,6 +352,58 @@ final class XrCompositorRenderer: @unchecked Sendable {
             self.mapQueue = Unmanaged<AnyObject>.fromOpaque(raw).takeUnretainedValue() as? MTLCommandQueue
         }
         return created
+    }
+
+    private func ensureSsiMap(width: Int, height: Int) -> OpaquePointer? {
+        if let ssiMap { return ssiMap }
+        if ssiMapCreateFailed { return nil }
+
+        if let taken = XrParkedMapStore.shared.take(width: width, height: height, isSsi: true) {
+            self.ssiMap = taken
+            self.ssiMapSize = (width, height)
+            if let raw = maplibre_visionos_command_queue(taken) {
+                self.ssiMapQueue = Unmanaged<AnyObject>.fromOpaque(raw).takeUnretainedValue() as? MTLCommandQueue
+            }
+            maplibre_visionos_note("FlightDeckXR reused parked SSI map")
+            return taken
+        }
+
+        let cacheDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
+            .first?.appendingPathComponent("maplibre-xr-ssi-tiles").path
+        let created = maplibre_visionos_create(activeStyleJson(), UInt32(width), UInt32(height), cacheDir)
+        guard let created else {
+            ssiMapCreateFailed = true
+            Self.logger.error("SSI maplibre_visionos_create returned nil; using procedural globe fallback")
+            return nil
+        }
+        Self.registerAirspacePatterns(on: created)
+        maplibre_visionos_set_opaque_environment(created, false)
+        self.ssiMap = created
+        self.ssiMapSize = (width, height)
+        if let raw = maplibre_visionos_command_queue(created) {
+            self.ssiMapQueue = Unmanaged<AnyObject>.fromOpaque(raw).takeUnretainedValue() as? MTLCommandQueue
+        }
+        return created
+    }
+
+    private static func registerAirspacePatterns(on map: OpaquePointer) {
+        for pattern in FlightDeckAeroStyleLayers.airspacePatterns() {
+            pattern.name.withCString { nameCStr in
+                pattern.rgba.withUnsafeBytes { raw in
+                    if let base = raw.bindMemory(to: UInt8.self).baseAddress {
+                        _ = maplibre_visionos_add_image(
+                            map,
+                            nameCStr,
+                            UInt32(pattern.width),
+                            UInt32(pattern.height),
+                            base,
+                            pattern.pixelRatio,
+                            pattern.sdf
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private func renderFrame() {
@@ -257,7 +455,6 @@ final class XrCompositorRenderer: @unchecked Sendable {
         let headInv3x3 = simd_transpose(headRot3x3)
         let headForwardWorld = simd_normalize(-headRot3x3.columns.2)
 
-        // Handle explicit Align Cabin tracking guard reset & SSI anchor recentering.
         let resetSeq = bridge.trackingResetSequence
         if resetSeq != lastResetSequence {
             lastResetSequence = resetSeq
@@ -279,7 +476,6 @@ final class XrCompositorRenderer: @unchecked Sendable {
             ssiAnchorOriginWorld = headOrigin
         }
 
-        // Publish raw head transform to @MainActor infrequently for Align Cabin requests.
         if let anchor = deviceAnchor, (nowMedia - lastHeadPublishTime) >= 0.08 {
             lastHeadPublishTime = nowMedia
             let m = anchor.originFromAnchorTransform
@@ -293,8 +489,10 @@ final class XrCompositorRenderer: @unchecked Sendable {
         let xrFrameMode = snapshot?.xrReferenceFrameMode ?? .cabinWindshield
         let crownTurn = snapshot?.crownTurn ?? 0.16
 
-        // Compute cabin-relative head pose and step Rust session directly on render thread (nonisolated).
-        let headPose = Self.cabinRelativeHeadPose(originFromHead: headMatrix, qBoresight: qBoresight)
+        let baseHeadPose = Self.cabinRelativeHeadPose(originFromHead: headMatrix, qBoresight: qBoresight)
+        let headPose = testHeadYawRad.map {
+            PilotHeadPose(yawRad: baseHeadPose.yawRad + $0, pitchRad: baseHeadPose.pitchRad, rollRad: baseHeadPose.rollRad)
+        } ?? baseHeadPose
         let nowMs = UInt64(max(nowMedia * 1000.0, 0))
         let flightFrame = controller.stepXrFrame(nowMs: nowMs, headPose: headPose) ?? snapshot?.frame
 
@@ -309,7 +507,6 @@ final class XrCompositorRenderer: @unchecked Sendable {
             }
         }
 
-        // Compute world-space SSI anchor & poll HandTracking gestures.
         let ssiOffset: SIMD3<Float> = {
             guard let ssiFrame, ssiFrame.anchorOffsetCabinM.count >= 3 else {
                 return SIMD3<Float>(0.44, -0.20, -0.68)
@@ -321,6 +518,21 @@ final class XrCompositorRenderer: @unchecked Sendable {
             )
         }()
         let ssiCenterWorld = (ssiAnchorOriginWorld ?? headOrigin) + qBoresight.act(ssiOffset)
+        let ssiRadius = ssiFrame?.physicalRadiusM ?? XrSsiMath.defaultSsiRadiusM
+
+        menuGate.updateContext(
+            headMatrix: headMatrix,
+            ssiCenterWorld: ssiCenterWorld,
+            ssiRadiusM: ssiRadius,
+            ssiMode: ssiMode
+        )
+
+        // Fix #4: compute exact VrPlanning camera placement strictly from SSI center/zoom/orbit.
+        let vrPlacement: XrVrPlanningPlacement? = {
+            guard let ssiFrame, (ssiMode == .vrPlanning || ssiOpaque) else { return nil }
+            return XrVrPlanningCamera.compute(headOrigin: headOrigin, qBoresight: qBoresight, ssiFrame: ssiFrame)
+        }()
+
         if let ssiFrame, ssiFrame.mode != .hidden && !trackingDegraded {
             handleHandGestures(
                 nowTime: nowMedia,
@@ -328,17 +540,14 @@ final class XrCompositorRenderer: @unchecked Sendable {
                 ssiCenterWorld: ssiCenterWorld,
                 headOrigin: headOrigin,
                 headForwardWorld: headForwardWorld,
-                qBoresight: qBoresight,
-                flightFrame: flightFrame
+                vrPlacement: vrPlacement
             )
         }
 
-        // Sync pinned d-TPP plate image into Pass 2 renderer whenever updated.
         let plateRev = bridge.plateImageRevision
         if plateRev != lastPlateRevision, let ssiRenderer {
             lastPlateRevision = plateRev
-            let plateImage = bridge.readPinnedPlateImage()
-            ssiRenderer.updatePinnedPlateImage(plateImage)
+            ssiRenderer.updatePinnedPlateImage(bridge.readPinnedPlateImage())
         }
 
         let qArkitFromScene = Self.computeWorldFromSceneQuat(
@@ -352,13 +561,42 @@ final class XrCompositorRenderer: @unchecked Sendable {
             : min(max(crownTurn, 0.0), SvsBlendWeights.maxVirtualOpacity)
 
         let firstTex = drawable.colorTextures[0]
+        let firstViewport = drawable.views.first?.textureMap.viewport
+        let mapWidth = max(Int(firstViewport?.width ?? Double(firstTex.width)), 1)
+        let mapHeight = max(Int(firstViewport?.height ?? Double(firstTex.height)), 1)
         let wantsTerrainPass1 = !trackingDegraded
             && (safeVirtualOpacity > 0.01 || ssiOpaque)
-            && (flightFrame?.ownship.gnssValid == true || ssiOpaque)
-            && (flightFrame?.ownship.latitudeDeg?.isFinite == true || ssiFrame != nil)
+            && (vrPlacement != nil || (flightFrame?.ownship.gnssValid == true && flightFrame?.ownship.latitudeDeg?.isFinite == true))
+        let wantsSsiGlobePass2 = ssiMode == .floatingGlobe
+            && !ssiOpaque
+            && ssiFrame != nil
 
-        let activeMap = wantsTerrainPass1 ? ensureMap(width: firstTex.width, height: firstTex.height) : nil
-        guard let queue = (wantsTerrainPass1 ? mapQueue : nil) ?? mapQueue ?? recoveryQueue,
+        // Recreate map instances if style/terrain DEM packs updated after launch so TerrainPlugin registers.
+        let styleRev = bridge.styleRevision
+        if styleRev != lastStyleRevision {
+            lastStyleRevision = styleRev
+            if let old = map {
+                maplibre_visionos_destroy(old)
+                map = nil
+                mapQueue = nil
+                mapCreateFailed = false
+            }
+            if let oldSsi = ssiMap {
+                maplibre_visionos_destroy(oldSsi)
+                ssiMap = nil
+                ssiMapQueue = nil
+                ssiMapCreateFailed = false
+            }
+            eyeTargets.invalidatePresented()
+            ssiEyeTargets.invalidatePresented()
+        }
+
+        let activeMap = wantsTerrainPass1 ? ensureMap(width: mapWidth, height: mapHeight) : nil
+        let activeSsiMap = wantsSsiGlobePass2
+            ? ensureSsiMap(width: Self.ssiRenderSize.width, height: Self.ssiRenderSize.height)
+            : nil
+        let needsMapLibre = (activeMap != nil) || (activeSsiMap != nil)
+        guard let queue = (needsMapLibre ? (mapQueue ?? ssiMapQueue) : nil) ?? mapQueue ?? ssiMapQueue ?? recoveryQueue,
               let commandBuffer = queue.makeCommandBuffer()
         else {
             return
@@ -368,22 +606,37 @@ final class XrCompositorRenderer: @unchecked Sendable {
         }
         completionOwnsPermit = true
 
-        // Pass 1: MapLibre VisionOS Stereo Terrain/Airspace (opaque in VrPlanning, <= 85% in XR).
+        // Pass 1: MapLibre VisionOS Stereo Terrain/Airspace (Fix #4: VrPlanning camera when opaque).
         var renderedPass1 = false
-        if let activeMap {
+        if wantsTerrainPass1, let activeMap {
             if ssiOpaque != lastMapOpaque {
                 maplibre_visionos_set_opaque_environment(activeMap, ssiOpaque)
                 lastMapOpaque = ssiOpaque
             }
-            let anchorLat = flightFrame?.ownship.latitudeDeg ?? ssiFrame?.centerLatDeg ?? 0.0
-            let anchorLon = flightFrame?.ownship.longitudeDeg ?? ssiFrame?.centerLonDeg ?? 0.0
-            let anchorAltM = flightFrame?.ownship.cameraHeightM ?? ssiFrame?.centerAltM ?? 0.0
             maplibre_visionos_set_available_memory(activeMap, UInt64(os_proc_available_memory()))
-            renderedPass1 = encodePass1MapLibre(
+            let anchorLat: Double
+            let anchorLon: Double
+            let anchorAltM: Double
+            let worldFromScene: simd_float4x4
+            if let vrPlacement {
+                anchorLat = vrPlacement.anchorLatDeg
+                anchorLon = vrPlacement.anchorLonDeg
+                anchorAltM = vrPlacement.anchorAltM
+                worldFromScene = vrPlacement.worldFromSceneEnu
+            } else {
+                anchorLat = flightFrame?.ownship.latitudeDeg ?? 0.0
+                anchorLon = flightFrame?.ownship.longitudeDeg ?? 0.0
+                anchorAltM = flightFrame?.ownship.cameraHeightM ?? 0.0
+                var translate = matrix_identity_float4x4
+                translate.columns.3 = SIMD4<Float>(headOrigin.x, headOrigin.y, headOrigin.z, 1.0)
+                worldFromScene = translate * simd_float4x4(qArkitFromScene) * XrVrPlanningCamera.sceneFromEnuMatrix
+            }
+            renderedPass1 = encodeMapLibrePass(
                 map: activeMap,
+                targets: eyeTargets,
                 drawable: drawable,
                 headMatrix: headMatrix,
-                qArkitFromScene: qArkitFromScene,
+                worldFromScene: worldFromScene,
                 anchorLat: anchorLat,
                 anchorLon: anchorLon,
                 anchorAltM: anchorAltM,
@@ -400,6 +653,7 @@ final class XrCompositorRenderer: @unchecked Sendable {
                 to: drawable,
                 commandBuffer: commandBuffer,
                 device: device,
+                colorFormat: layerRenderer.configuration.colorFormat,
                 safeVirtualOpacity: safeVirtualOpacity,
                 opaqueClear: ssiOpaque
             )
@@ -408,9 +662,74 @@ final class XrCompositorRenderer: @unchecked Sendable {
             eyeTargets.clear(drawable, commandBuffer: commandBuffer, opaque: ssiOpaque)
         }
 
-        // Pass 2: Floating 3D SSI (spherical/cylindrical fragment clip, d-TPP plate, pure-Rust overlays).
-        if let ssiRenderer, let ssiFrame, ssiFrame.mode != .hidden && !trackingDegraded {
+        // Compute continuous zero-jump Pass 2 globe placement once per frame so MapLibre and
+        // Metal overlays/d-TPP plates share the exact same scale & surfaceOffsetM.
+        var renderedSsiGlobe = false
+        var ssiSubfrustums: [XrSsiSubfrustum] = []
+        let ssiGlobePlacement: XrSsiGlobePlacement? = {
+            guard ssiMode == .floatingGlobe, !ssiOpaque, let ssiFrame else { return nil }
+            let qYaw = simd_quatf(angle: -ssiFrame.yawOffsetDeg * (.pi / 180.0), axis: SIMD3<Float>(0, 1, 0))
+            let qTilt = simd_quatf(angle: ssiFrame.tiltDeg * (.pi / 180.0), axis: SIMD3<Float>(1, 0, 0))
+            let qSsiWorld = qBoresight * qTilt * qYaw
+            return XrSsiSubfrustumBuilder.ssiGlobePlacement(
+                ssiCenterWorld: ssiCenterWorld,
+                qSsiWorld: qSsiWorld,
+                sphereRadiusM: ssiRadius,
+                zoomScaleMPerM: ssiFrame.zoomScaleMPerM
+            )
+        }()
+        if wantsSsiGlobePass2, let activeSsiMap, let ssiFrame, let placement = ssiGlobePlacement {
+            maplibre_visionos_set_available_memory(activeSsiMap, UInt64(os_proc_available_memory()))
+
+            ssiSubfrustums.reserveCapacity(drawable.views.count)
+            for view in drawable.views {
+                let worldFromEye = headMatrix * view.transform
+                if let sub = XrSsiSubfrustumBuilder.compute(
+                    worldFromEye: worldFromEye,
+                    sphereCenterWorld: ssiCenterWorld,
+                    sphereRadiusM: ssiRadius,
+                    paddingFactor: 1.08
+                ) {
+                    ssiSubfrustums.append(sub)
+                }
+            }
+
+            if ssiSubfrustums.count == drawable.views.count {
+                renderedSsiGlobe = encodeMapLibrePass(
+                    map: activeSsiMap,
+                    targets: ssiEyeTargets,
+                    drawable: drawable,
+                    headMatrix: headMatrix,
+                    worldFromScene: placement.worldFromSceneEnu,
+                    anchorLat: ssiFrame.centerLatDeg,
+                    anchorLon: ssiFrame.centerLonDeg,
+                    anchorAltM: ssiFrame.centerAltM,
+                    presentationSec: presentationSec,
+                    fixedTargetSize: Self.ssiRenderSize,
+                    subfrustums: ssiSubfrustums
+                )
+            }
+            if renderedSsiGlobe {
+                ssiEyeTargets.publish()
+                if let ssiSyncEvent, let ssiMapQueue, ssiMapQueue !== queue,
+                   let fence = ssiMapQueue.makeCommandBuffer() {
+                    ssiSyncEventValue &+= 1
+                    fence.encodeSignalEvent(ssiSyncEvent, value: ssiSyncEventValue)
+                    fence.commit()
+                    commandBuffer.encodeWaitForEvent(ssiSyncEvent, value: ssiSyncEventValue)
+                }
+            }
+        } else {
+            ssiEyeTargets.invalidatePresented()
+        }
+
+        // Pass 2: Floating 3D SSI (cabin-relative; remains usable even while tracking recovers).
+        if let ssiRenderer, let ssiFrame, ssiFrame.mode != .hidden && (!trackingDegraded || ssiMode == .floatingGlobe) {
+            ssiRenderer.beginFrame()
             for index in drawable.views.indices {
+                let globeColor = ssiEyeTargets.publishedColorTexture(index: index)
+                let globeDepth = ssiEyeTargets.publishedDepthTexture(index: index)
+                let sub = (index < ssiSubfrustums.count) ? ssiSubfrustums[index] : nil
                 ssiRenderer.encodeEye(
                     index: index,
                     drawable: drawable,
@@ -418,14 +737,21 @@ final class XrCompositorRenderer: @unchecked Sendable {
                     ssiCenterWorld: ssiCenterWorld,
                     qArkitFromCabin: qBoresight,
                     frame: ssiFrame,
+                    globeColorTexture: globeColor,
+                    globeDepthTexture: globeDepth,
+                    globeSubfrustum: sub,
+                    globePlacement: ssiGlobePlacement,
+                    vrWorldFromSceneEnu: vrPlacement?.worldFromSceneEnu,
                     commandBuffer: commandBuffer
                 )
             }
         }
 
-        // Pass 3: Stereo Metal HWD + Conformal 3D Lines + PANEL_GLYPHS Traffic Labels.
+        // Pass 3: Stereo Metal HWD + Conformal 3D Lines + PANEL_GLYPHS labels.
         if let hwdRenderer {
-            let compact = flightFrame?.instruments.hwdCompactMode ?? false
+            let hasAttitude = (flightFrame?.ownship.pitchDeg?.isFinite == true)
+                && (flightFrame?.ownship.rollDeg?.isFinite == true)
+            let compact = hasAttitude && (flightFrame?.instruments.hwdCompactMode ?? false)
             hwdRenderer.advanceFrame(deltaTime: deltaTime, compactMode: compact)
 
             let statusTuple = Self.resolveStatusCaption(
@@ -466,6 +792,7 @@ final class XrCompositorRenderer: @unchecked Sendable {
                     showCoAltitudeStems: options.stems,
                     showOffAxisCues: options.offAxis,
                     declutterMode: options.declutter,
+                    pass1MapActive: wantsTerrainPass1 && (renderedPass1 || eyeTargets.hasPresentedFrame),
                     encoder: encoder
                 )
                 encoder.endEncoding()
@@ -483,11 +810,10 @@ final class XrCompositorRenderer: @unchecked Sendable {
         ssiCenterWorld: SIMD3<Float>,
         headOrigin: SIMD3<Float>,
         headForwardWorld: SIMD3<Float>,
-        qBoresight: simd_quatf,
-        flightFrame: FlightDeckFrame?
+        vrPlacement: XrVrPlanningPlacement?
     ) {
         let isVr = (ssiFrame.mode == .vrPlanning)
-        let events = handTracker.poll(
+        let (events, hasActiveHand) = handTracker.poll(
             nowTime: nowTime,
             ssiCenterWorld: ssiCenterWorld,
             ssiRadiusM: ssiFrame.physicalRadiusM,
@@ -496,6 +822,9 @@ final class XrCompositorRenderer: @unchecked Sendable {
             headForwardWorld: headForwardWorld,
             headPositionWorld: headOrigin
         )
+        if hasActiveHand || !events.isEmpty {
+            menuGate.noteHandInteraction(nowTime: nowTime)
+        }
         for ev in events {
             switch ev {
             case let .orbitDrag(dYaw, dTilt):
@@ -507,48 +836,41 @@ final class XrCompositorRenderer: @unchecked Sendable {
             case .toggleVrPlanning:
                 _ = controller.applySsiIntent(.toggleVrPlanning)
             case let .tapWorld(rayOrigin, rayDir):
-                guard isVr else { continue }
-                let altM = flightFrame?.ownship.cameraHeightM ?? max(ssiFrame.centerAltM, 3_000.0)
-                let originEcef = XrSsiMath.geodeticToEcef(
-                    latDeg: ssiFrame.centerLatDeg,
-                    lonDeg: ssiFrame.centerLonDeg,
-                    heightM: altM
-                )
-                let dirLocal = qBoresight.inverse.act(rayDir)
-                let dirEnu = SIMD3<Double>(Double(dirLocal.x), Double(-dirLocal.z), Double(dirLocal.y))
-                if let hit = XrSsiMath.rayIntersectWgs84Ellipsoid(
-                    rayOriginEcef: originEcef,
-                    rayDirEcef: Self.enuDirToEcef(dirEnu, latDeg: ssiFrame.centerLatDeg, lonDeg: ssiFrame.centerLonDeg)
+                // Fix #4: 1:1 ground raycast bound directly to the active VrPlanning placement matrix.
+                guard isVr, let vrPlacement else { continue }
+                if let hit = XrVrPlanningCamera.raycastGroundLatLon(
+                    rayOriginWorld: rayOrigin,
+                    rayDirWorld: rayDir,
+                    placement: vrPlacement
                 ) {
                     Task { @MainActor [weak controller] in
                         _ = controller?.applyVrPlanningWaypointEdit(latDeg: hit.latDeg, lonDeg: hit.lonDeg)
                     }
                 }
-                _ = rayOrigin
             }
         }
     }
 
-    private func encodePass1MapLibre(
+    private func encodeMapLibrePass(
         map: OpaquePointer,
+        targets: XrEyeTargets,
         drawable: LayerRenderer.Drawable,
         headMatrix: simd_float4x4,
-        qArkitFromScene: simd_quatf,
+        worldFromScene: simd_float4x4,
         anchorLat: Double,
         anchorLon: Double,
         anchorAltM: Double,
-        presentationSec: TimeInterval
+        presentationSec: TimeInterval,
+        fixedTargetSize: (width: Int, height: Int)? = nil,
+        subfrustums: [XrSsiSubfrustum]? = nil
     ) -> Bool {
-        guard let colors = eyeTargets.colors(for: drawable, device: device) else { return false }
-        let depths = eyeTargets.depths()
-        let eyePos = SIMD3<Float>(headMatrix.columns.3.x, headMatrix.columns.3.y, headMatrix.columns.3.z)
-        var translate = matrix_identity_float4x4
-        translate.columns.3 = SIMD4<Float>(eyePos.x, eyePos.y, eyePos.z, 1.0)
-        var worldFromScene = translate * simd_float4x4(qArkitFromScene) * Self.sceneFromEnuMatrix
+        guard let colors = targets.colors(for: drawable, device: device, fixedSize: fixedTargetSize) else { return false }
+        let depths = targets.depths()
+        var sceneMatrix = worldFromScene
 
         let depthRange = drawable.depthRange
-        let near = depthRange.y
-        let far = (depthRange.x.isFinite && depthRange.x > near) ? depthRange.x : Float.infinity
+        let defaultNear = depthRange.y
+        let defaultFar = (depthRange.x.isFinite && depthRange.x > defaultNear) ? depthRange.x : Float.infinity
 
         var matrices: [Float] = []
         var tangents: [Float] = []
@@ -556,20 +878,30 @@ final class XrCompositorRenderer: @unchecked Sendable {
         tangents.reserveCapacity(drawable.views.count * 4)
 
         for (index, view) in drawable.views.enumerated() {
-            let worldFromEye = headMatrix * view.transform
-            for col in [worldFromEye.columns.0, worldFromEye.columns.1, worldFromEye.columns.2, worldFromEye.columns.3] {
-                matrices.append(contentsOf: [col.x, col.y, col.z, col.w])
+            if let subfrustums, index < subfrustums.count {
+                let sub = subfrustums[index]
+                let m = sub.worldFromSubEye
+                for col in [m.columns.0, m.columns.1, m.columns.2, m.columns.3] {
+                    matrices.append(contentsOf: [col.x, col.y, col.z, col.w])
+                }
+                let t = sub.subTangents
+                tangents.append(contentsOf: [t.x, t.y, t.z, t.w])
+            } else {
+                let worldFromEye = headMatrix * view.transform
+                for col in [worldFromEye.columns.0, worldFromEye.columns.1, worldFromEye.columns.2, worldFromEye.columns.3] {
+                    matrices.append(contentsOf: [col.x, col.y, col.z, col.w])
+                }
+                let proj = drawable.computeProjection(viewIndex: index)
+                tangents.append(contentsOf: [
+                    (1 - proj.columns.2.x) / proj.columns.0.x,
+                    (1 + proj.columns.2.x) / proj.columns.0.x,
+                    (1 + proj.columns.2.y) / proj.columns.1.y,
+                    (1 - proj.columns.2.y) / proj.columns.1.y,
+                ])
             }
-            let proj = drawable.computeProjection(viewIndex: index)
-            tangents.append(contentsOf: [
-                (1 - proj.columns.2.x) / proj.columns.0.x,
-                (1 + proj.columns.2.x) / proj.columns.0.x,
-                (1 + proj.columns.2.y) / proj.columns.1.y,
-                (1 - proj.columns.2.y) / proj.columns.1.y,
-            ])
         }
 
-        let result: UnsafeRawPointer? = withUnsafePointer(to: &worldFromScene) { scenePtr in
+        let result: UnsafeRawPointer? = withUnsafePointer(to: &sceneMatrix) { scenePtr in
             scenePtr.withMemoryRebound(to: Float.self, capacity: 16) { sceneFloats in
                 matrices.withUnsafeBufferPointer { matBuf in
                     tangents.withUnsafeBufferPointer { tanBuf in
@@ -583,11 +915,14 @@ final class XrCompositorRenderer: @unchecked Sendable {
                         var eyes = drawable.views.indices.map { index -> MaplibreVisionOSEye in
                             let colorTex = colors[index]
                             let depthTex = depths[index]
+                            let sub = (subfrustums.flatMap { index < $0.count ? $0[index] : nil })
+                            let eyeNear = sub?.near ?? defaultNear
+                            let eyeFar = sub?.far ?? defaultFar
                             return MaplibreVisionOSEye(
                                 world_from_eye: matBase + 16 * index,
                                 tangents: tanBase + 4 * index,
-                                near: near,
-                                far: far,
+                                near: eyeNear,
+                                far: eyeFar,
                                 color_texture: UnsafeRawPointer(Unmanaged.passUnretained(colorTex as AnyObject).toOpaque()),
                                 depth_texture: depthTex.map { UnsafeRawPointer(Unmanaged.passUnretained($0 as AnyObject).toOpaque()) }
                             )
@@ -621,7 +956,7 @@ final class XrCompositorRenderer: @unchecked Sendable {
             return (trackingReason ?? XrTrackingGuard.degradedAlertMessage, true)
         }
         if ssiMode == .vrPlanning {
-            return ("VR PLANNING — PINCH TO EDIT ROUTE · RETURN IN PILL", false)
+            return ("VR PLANNING — PINCH TO EDIT ROUTE", false)
         }
         let connected = snapshot?.isConnected ?? false
         if !connected || frame == nil {
@@ -637,19 +972,6 @@ final class XrCompositorRenderer: @unchecked Sendable {
         return (nil, false)
     }
 
-    private static func enuDirToEcef(_ enu: SIMD3<Double>, latDeg: Double, lonDeg: Double) -> SIMD3<Double> {
-        let lat = latDeg * (.pi / 180.0)
-        let lon = lonDeg * (.pi / 180.0)
-        let sinLat = sin(lat), cosLat = cos(lat)
-        let sinLon = sin(lon), cosLon = cos(lon)
-        let east = SIMD3<Double>(-sinLon, cosLon, 0.0)
-        let north = SIMD3<Double>(-sinLat * cosLon, -sinLat * sinLon, cosLat)
-        let up = SIMD3<Double>(cosLat * cosLon, cosLat * sinLon, sinLat)
-        let v = east * enu.x + north * enu.y + up * enu.z
-        let len = simd_length(v)
-        return len > 1e-9 ? (v / len) : -up
-    }
-
     private static func computeWorldFromSceneQuat(
         ownship: OwnshipSnapshot?,
         xrFrameMode: XrReferenceFrameMode,
@@ -660,13 +982,32 @@ final class XrCompositorRenderer: @unchecked Sendable {
         let rollRad = Float(ownship?.rollDeg ?? 0.0) * (.pi / 180.0)
         let qYaw = simd_quatf(angle: headingRad, axis: SIMD3<Float>(0, 1, 0))
         switch xrFrameMode {
-        case .cabinWindshield:
+        case .gravityHorizon:
+            // Simulator mode: user sits level in a room, so the outside world (horizon, 3D pitch
+            // ladder, terrain, airspace, runways, traffic) pitches, rolls, and yaws with the aircraft.
             let qPitch = simd_quatf(angle: -pitchRad, axis: SIMD3<Float>(1, 0, 0))
             let qRoll = simd_quatf(angle: rollRad, axis: SIMD3<Float>(0, 0, 1))
             return qBoresight * qRoll * qPitch * qYaw
-        case .gravityHorizon:
+        case .cabinWindshield:
+            // Live Cockpit mode: the real airplane pitches/rolls physically with the pilot.
             return qBoresight * qYaw
         }
+    }
+
+    private static func parseTestHeadYawRad() -> Float? {
+        let args = ProcessInfo.processInfo.arguments
+        let prefix = "--test-head-yaw-deg="
+        for (idx, arg) in args.enumerated() {
+            if arg == "--test-head-yaw-deg", idx + 1 < args.count,
+               let deg = Float(args[idx + 1]), deg.isFinite {
+                return deg * (.pi / 180.0)
+            }
+            if arg.hasPrefix(prefix),
+               let deg = Float(arg.dropFirst(prefix.count)), deg.isFinite {
+                return deg * (.pi / 180.0)
+            }
+        }
+        return nil
     }
 
     private static func cabinRelativeHeadPose(
@@ -693,13 +1034,6 @@ final class XrCompositorRenderer: @unchecked Sendable {
             ? simd_quatf(vector: q.vector / len)
             : simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
     }
-
-    private static let sceneFromEnuMatrix = simd_float4x4(columns: (
-        SIMD4<Float>(1, 0, 0, 0),
-        SIMD4<Float>(0, 0, -1, 0),
-        SIMD4<Float>(0, 1, 0, 0),
-        SIMD4<Float>(0, 0, 0, 1)
-    ))
 
     private static func seconds(_ duration: Duration) -> TimeInterval {
         let parts = duration.components

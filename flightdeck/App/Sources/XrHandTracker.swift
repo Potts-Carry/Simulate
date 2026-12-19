@@ -33,12 +33,14 @@ final class XrHandTracker: @unchecked Sendable {
     private var left = HandPinchState()
     private var right = HandPinchState()
     private var lastTwoHandDistance: Float?
+    private var smoothedZoomRatio: Float = 1.0
     private var lastTwoHandAngle: Float?
     private var lastSingleHandPos: SIMD3<Float>?
 
     let provider: HandTrackingProvider? = HandTrackingProvider.isSupported ? HandTrackingProvider() : nil
 
-    /// Polls latest hand anchors from `HandTrackingProvider` and emits semantic gestures.
+    /// Polls latest hand anchors from `HandTrackingProvider` and emits semantic gestures plus
+    /// whether either hand is currently actively pinching/manipulating.
     func poll(
         nowTime: CFTimeInterval,
         ssiCenterWorld: SIMD3<Float>,
@@ -47,8 +49,8 @@ final class XrHandTracker: @unchecked Sendable {
         metersPerWorldMeter: Double,
         headForwardWorld: SIMD3<Float>,
         headPositionWorld: SIMD3<Float>
-    ) -> [XrHandGestureEvent] {
-        guard let provider, provider.state == .running else { return [] }
+    ) -> (events: [XrHandGestureEvent], hasActiveHandInteraction: Bool) {
+        guard let provider, provider.state == .running else { return ([], false) }
         let latest = provider.latestAnchors
         return lock.withLock {
             var events: [XrHandGestureEvent] = []
@@ -59,15 +61,20 @@ final class XrHandTracker: @unchecked Sendable {
             updateHand(&right, anchor: latest.rightHand, nowTime: nowTime)
 
             let bothPinching = left.isPinching && right.isPinching
+            let anyPinching = left.isPinching || right.isPinching
             if bothPinching {
                 let delta = right.position - left.position
                 let dist = simd_length(delta)
                 let angle = atan2f(delta.z, delta.x)
                 if let prevDist = lastTwoHandDistance, prevDist > 0.03, dist > 0.03 {
-                    let ratio = min(max(dist / prevDist, 0.75), 1.35)
-                    if abs(ratio - 1.0) > 0.008 {
-                        events.append(.pinchZoom(factor: ratio))
+                    let rawRatio = min(max(dist / prevDist, 0.85), 1.18)
+                    // Smooth logarithmic EMA dampening for butter-smooth d-TPP <-> whole-Earth pinch zoom.
+                    smoothedZoomRatio = smoothedZoomRatio * 0.55 + powf(rawRatio, 1.15) * 0.45
+                    if abs(smoothedZoomRatio - 1.0) > 0.005 {
+                        events.append(.pinchZoom(factor: smoothedZoomRatio))
                     }
+                } else {
+                    smoothedZoomRatio = 1.0
                 }
                 if let prevAngle = lastTwoHandAngle {
                     var dAngle = angle - prevAngle
@@ -80,9 +87,10 @@ final class XrHandTracker: @unchecked Sendable {
                 lastTwoHandDistance = dist
                 lastTwoHandAngle = angle
                 lastSingleHandPos = nil
-                return events
+                return (events, true)
             }
             lastTwoHandDistance = nil
+            smoothedZoomRatio = 1.0
             lastTwoHandAngle = nil
 
             let activeHand: HandPinchState? = left.isPinching ? left : (right.isPinching ? right : nil)
@@ -129,7 +137,8 @@ final class XrHandTracker: @unchecked Sendable {
                 }
             }
 
-            return events
+            let hadRelease = (wasLeftPinch && !left.isPinching) || (wasRightPinch && !right.isPinching)
+            return (events, anyPinching || hadRelease)
         }
     }
 

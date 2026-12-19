@@ -255,6 +255,22 @@ extension FlightDeckController {
         if mode == .liveCockpit, overlayInternetAdsbInXr {
             overlayInternetAdsbInXr = false
         }
+        switch mode {
+        case .simulator:
+            if xrReferenceFrameMode != .gravityHorizon {
+                xrReferenceFrameMode = .gravityHorizon
+            }
+            if abs(crownTurn - 0.85) > 0.001 {
+                crownTurn = 0.85
+            }
+        case .liveCockpit:
+            if xrReferenceFrameMode != .cabinWindshield {
+                xrReferenceFrameMode = .cabinWindshield
+            }
+            if abs(crownTurn - 0.16) > 0.001 {
+                crownTurn = 0.16
+            }
+        }
         syncSuppressInternetAdsbInXr()
         syncXrModeTransports(for: mode)
         publishXrRenderSnapshot()
@@ -2027,6 +2043,9 @@ extension FlightDeckController {
 
     /// Connects Connext TCP + GDL-90/X-Plane UDP to a discovered LAN simulator endpoint cleanly.
     public func connectDiscoveredSimulator(_ sim: DiscoveredSimulatorPanel) {
+        if xrOperatingMode != .simulator {
+            xrOperatingMode = .simulator
+        }
         let nowMedia = CACurrentMediaTime()
         userManuallyDisconnectedSimulator = false
         lastAutoConnectAttemptMediaTime = nowMedia

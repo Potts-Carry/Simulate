@@ -39,6 +39,22 @@ fn ssi_ffi_intent_step_and_frame_json_round_trip() {
         assert!(initial.contains(r#""kind":"cylindrical""#));
         assert!(initial.contains(r#""opaque_environment":false"#));
 
+        let zoom_out = CString::new(r#"{"type":"pinch_zoom","factor":0.001}"#).unwrap();
+        assert!(flightdeck_session_ssi_apply_intent_json(
+            sess,
+            zoom_out.as_ptr()
+        ));
+        let globe = take_string(flightdeck_session_ssi_frame_json(sess, 1_050));
+        assert!(globe.contains(r#""zoom_scale_m_per_m":45000000.0"#));
+
+        let zoom_in = CString::new(r#"{"type":"pinch_zoom","factor":100000.0}"#).unwrap();
+        assert!(flightdeck_session_ssi_apply_intent_json(
+            sess,
+            zoom_in.as_ptr()
+        ));
+        let local = take_string(flightdeck_session_ssi_frame_json(sess, 1_060));
+        assert!(local.contains(r#""zoom_scale_m_per_m":1500.0"#));
+
         let toggle = CString::new(r#"{"type":"toggle_vr_planning"}"#).unwrap();
         assert!(flightdeck_session_ssi_apply_intent_json(
             sess,

@@ -166,11 +166,15 @@ struct XrBoresightAndPoolingTests {
         #expect(controller.overlayInternetAdsbInXr == false)
 
         controller.xrOperatingMode = .simulator
+        #expect(controller.xrReferenceFrameMode == .gravityHorizon)
+        #expect(controller.crownTurn >= 0.85)
         controller.overlayInternetAdsbInXr = true
         #expect(controller.overlayInternetAdsbInXr == true)
 
         controller.xrOperatingMode = .liveCockpit
         #expect(controller.overlayInternetAdsbInXr == false)
+        #expect(controller.xrReferenceFrameMode == .cabinWindshield)
+        #expect(controller.crownTurn <= 0.20)
     }
 
     @Test("SvsRealityScene pools traffic entities across frames and removes expired trackIds")

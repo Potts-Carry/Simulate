@@ -120,7 +120,7 @@ private final class XrGlyphAtlasTexture {
             for ry in 0..<min(glyphRows.count, cellHeight) {
                 let bits = glyphRows[ry]
                 for rx in 0..<cellWidth {
-                    let on = (bits & (1 << rx)) != 0
+                    let on = (bits & (1 << (cellWidth - 1 - rx))) != 0
                     if on {
                         pixels[(oy + ry) * texW + (ox + rx)] = 255
                     }
@@ -197,7 +197,9 @@ final class XrHwdMetalRenderer {
     }
 
     private static let forwardBounds = HudQuadBounds(left: -1.18, right: 1.18, bottom: -0.59, top: 0.59, depth: -2.0)
-    private static let compactBounds = HudQuadBounds(left: 0.28, right: 1.16, bottom: 0.16, top: 0.60, depth: -1.85)
+    // Centered 2:1 side-window canvas matching Rust `compact_hwd` (top-center NOSE cue + lower-band
+    // glance strip leaving central side-window traffic completely unobstructed).
+    private static let compactBounds = HudQuadBounds(left: -0.95, right: 0.95, bottom: -0.48, top: 0.48, depth: -1.85)
     private static let maxLineVertices = 8_192 * 6
     private static let maxGlyphVertices = 4_096 * 6
     private static let hudMinRefreshInterval: CFTimeInterval = 1.0 / 30.0
@@ -328,7 +330,11 @@ final class XrHwdMetalRenderer {
     }
     """
 
-    init(device: MTLDevice, glyphAtlas: InstrumentGlyphAtlas) throws {
+    init(
+        device: MTLDevice,
+        glyphAtlas: InstrumentGlyphAtlas,
+        colorFormat: MTLPixelFormat = .bgra8Unorm_srgb
+    ) throws {
         enum SetupError: Error { case bufferAllocation }
         let library = try device.makeLibrary(source: Self.shaderSource, options: nil)
         self.device = device
@@ -341,7 +347,7 @@ final class XrHwdMetalRenderer {
             desc.vertexFunction = library.makeFunction(name: vertex)
             desc.fragmentFunction = library.makeFunction(name: fragment)
             let color = desc.colorAttachments[0]
-            color?.pixelFormat = .bgra8Unorm_srgb
+            color?.pixelFormat = colorFormat
             color?.isBlendingEnabled = true
             color?.sourceRGBBlendFactor = .one
             color?.destinationRGBBlendFactor = .oneMinusSourceAlpha
@@ -456,13 +462,19 @@ final class XrHwdMetalRenderer {
         showCoAltitudeStems: Bool,
         showOffAxisCues: Bool,
         declutterMode: TrafficXrDeclutterMode,
+        pass1MapActive: Bool = false,
         encoder: MTLRenderCommandEncoder
     ) {
         guard index < 2 else { return }
         let view = drawable.views[index]
         let map = view.textureMap
         let tex = drawable.colorTextures[map.textureIndex]
-        let viewport = SIMD2<Float>(Float(tex.width), Float(tex.height))
+        let vpW = map.viewport.width > 0 ? Float(map.viewport.width) : Float(tex.width)
+        let vpH = map.viewport.height > 0 ? Float(map.viewport.height) : Float(tex.height)
+        let viewport = SIMD2<Float>(vpW, vpH)
+        if map.viewport.width > 0 && map.viewport.height > 0 {
+            encoder.setViewport(map.viewport)
+        }
         let projection = drawable.computeProjection(viewIndex: index)
         let viewFromWorld = simd_inverse(head * view.transform)
         let vpWorld = projection * viewFromWorld
@@ -473,11 +485,16 @@ final class XrHwdMetalRenderer {
         let opacity = frame?.blend.symbologyOpacity ?? 0.9
         let green = Self.rgb(AvionicsColorSystem.active, alpha: min(max(opacity * 0.92, 0.35), 0.98))
 
-        // 1. Cabin-fixed green `-W-` nose waterline (always shown when aligned/tracking or degraded).
+        // 1. Degraded-tracking / no-strokes fallback `-W-` nose waterline only.
+        // Live flight frames already draw the single `-W-` inside `hwd3dStrokesEnu`, and compact
+        // off-axis mode intentionally suppresses the forward waterline.
         let cabinOrigin = SIMD3<Float>(head.columns.3.x, head.columns.3.y, head.columns.3.z)
         let cabinMat = Self.translationMatrix(cabinOrigin) * simd_float4x4(qArkitFromCabin)
         let vpCabin = vpWorld * cabinMat
-        appendCabinWaterline(vpCabin: vpCabin, viewport: viewport, color: green)
+        let isCompact = frame?.instruments.hwdCompactMode ?? false
+        if !isCompact && (trackingDegraded || (frame?.instruments.hwd3dStrokesEnu.isEmpty ?? true)) {
+            appendCabinWaterline(vpCabin: vpCabin, viewport: viewport, color: green)
+        }
 
         // 2. Outside conformal 3D elements (ONLY when tracking is healthy & live frame exists).
         if !trackingDegraded, let frame {
@@ -497,6 +514,11 @@ final class XrHwdMetalRenderer {
 
             // 2b. 3D runway outlines, centerlines, and 3° HITS approach gates
             appendRunways(frame.terrain.runways, vp: vpEnuAtEye, viewport: viewport, opacity: opacity)
+
+            // 2b-2. Conformal 3D airspace rim fallback (only when Pass 1 MapLibre airspace is inactive).
+            if !pass1MapActive {
+                appendAirspaceVolumes(frame.airspaces, vp: vpEnuAtEye, viewport: viewport, opacity: opacity)
+            }
 
             // 2c. Conformal 3D ADS-B traffic targets (Panel ADS-B priority) + off-boresight arrows
             appendTraffic(
@@ -584,6 +606,51 @@ final class XrHwdMetalRenderer {
             ca.z = 0.0
             cb.z = 0.0
             appendSegment(ca, cb, width: 3.2, color: color, viewport: viewport)
+        }
+    }
+
+    private func appendAirspaceVolumes(
+        _ airspaces: [AirspaceVolumeMesh],
+        vp: simd_float4x4,
+        viewport: SIMD2<Float>,
+        opacity: Float
+    ) {
+        guard !airspaces.isEmpty else { return }
+        let ordered = airspaces.sorted { lhs, rhs in
+            if lhs.ownshipInside != rhs.ownshipInside { return lhs.ownshipInside }
+            if lhs.active != rhs.active { return lhs.active }
+            return simd_length_squared(lhs.labelAnchorEnuM) < simd_length_squared(rhs.labelAnchorEnuM)
+        }
+        var emittedSegments = 0
+        let maxSegments = 1_200
+        var emittedLabels = 0
+        let maxLabels = 8
+
+        for vol in ordered {
+            guard emittedSegments < maxSegments else { break }
+            let alpha = min(max(opacity * (vol.ownshipInside ? 0.92 : (vol.active ? 0.62 : 0.34)), 0.18), 0.96)
+            let lineWidth: Float = vol.ownshipInside ? 2.6 : 1.8
+            let color = SIMD4<Float>(vol.rgb.x, vol.rgb.y, vol.rgb.z, alpha)
+            for (a, b) in vol.rimSegmentsEnuM {
+                guard emittedSegments < maxSegments else { break }
+                let ca = vp * SIMD4<Float>(a, 1.0)
+                let cb = vp * SIMD4<Float>(b, 1.0)
+                appendSegment(ca, cb, width: lineWidth, color: color, viewport: viewport)
+                emittedSegments += 1
+            }
+
+            if emittedLabels < maxLabels && !vol.label.isEmpty {
+                let clip = vp * SIMD4<Float>(vol.labelAnchorEnuM, 1.0)
+                if clip.w > 1.0 {
+                    let ndc = SIMD2<Float>(clip.x / clip.w, clip.y / clip.w)
+                    if abs(ndc.x) <= 0.92 && abs(ndc.y) <= 0.92 {
+                        let scale: Float = vol.ownshipInside ? 1.8 : 1.5
+                        let labelColor = SIMD4<Float>(vol.rgb.x, vol.rgb.y, vol.rgb.z, min(alpha + 0.15, 0.98))
+                        appendGlyphString(vol.label, startNdc: ndc, pixelScale: scale, color: labelColor, viewport: viewport)
+                        emittedLabels += 1
+                    }
+                }
+            }
         }
     }
 
@@ -844,22 +911,26 @@ final class XrHwdMetalRenderer {
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
         let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
         let x = max((CGFloat(XrHudSurface.width) - width) * 0.5, 24.0)
-        let y: CGFloat = isAlert ? 290.0 : 542.0
+        let y: CGFloat = isAlert ? 290.0 : 576.0
 
-        if isAlert {
-            let padX: CGFloat = 18
-            let padY: CGFloat = 10
-            let box = CGRect(x: x - padX, y: y - 26 - padY, width: width + padX * 2, height: 34 + padY * 2)
-            context.saveGState()
-            context.setShadow(offset: .zero, blur: 0, color: nil)
-            context.setFillColor(CGColor(red: 0.08, green: 0.05, blue: 0.0, alpha: 0.78))
-            context.setStrokeColor(color)
-            context.setLineWidth(2.0)
-            let path = CGPath(roundedRect: box, cornerWidth: 10, cornerHeight: 10, transform: nil)
-            context.addPath(path)
-            context.drawPath(using: .fillStroke)
-            context.restoreGState()
-        }
+        let padX: CGFloat = isAlert ? 18 : 14
+        let padY: CGFloat = isAlert ? 10 : 6
+        let boxH: CGFloat = isAlert ? 34 : 22
+        let boxY: CGFloat = isAlert ? (y - 26 - padY) : (y - 17 - padY)
+        let box = CGRect(x: x - padX, y: boxY, width: width + padX * 2, height: boxH + padY * 2)
+        context.saveGState()
+        context.setShadow(offset: .zero, blur: 0, color: nil)
+        context.setFillColor(
+            isAlert
+                ? CGColor(red: 0.08, green: 0.05, blue: 0.0, alpha: 0.78)
+                : CGColor(red: 0.02, green: 0.06, blue: 0.04, alpha: 0.72)
+        )
+        context.setStrokeColor(color)
+        context.setLineWidth(isAlert ? 2.0 : 1.0)
+        let path = CGPath(roundedRect: box, cornerWidth: isAlert ? 10 : 8, cornerHeight: isAlert ? 10 : 8, transform: nil)
+        context.addPath(path)
+        context.drawPath(using: .fillStroke)
+        context.restoreGState()
 
         context.saveGState()
         context.translateBy(x: x, y: y)

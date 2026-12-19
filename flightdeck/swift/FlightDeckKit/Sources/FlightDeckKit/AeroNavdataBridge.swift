@@ -912,7 +912,8 @@ extension FlightDeckController {
     /// Synchronizes the active offline `airspace.pmtiles` path into Rust for point/catalog queries.
     public func syncAirspacePmTilesPathIfNeeded() {
         let resolvedPath: String? = primaryBody == .earth
-            ? dataPackStore.validity(for: .faaNasrAirspace).activePack?.filePath
+            ? (dataPackStore.validity(for: .faaNasrAirspace).activePack?.filePath
+                ?? Bundle.main.path(forResource: "airspace", ofType: "pmtiles"))
             : nil
         if syncedAirspacePmTilesPath == resolvedPath {
             return

@@ -1,6 +1,7 @@
 //! Unit & integration tests for pure-Rust `flightdeck_core::ssi`.
 
 use flightdeck_core::gdl90::{Gdl90ParticipantReport, encode_participant_frame};
+use flightdeck_core::ssi::{SSI_MAX_ZOOM_M_PER_M, SSI_MIN_ZOOM_M_PER_M, SSI_PHYSICAL_RADIUS_M};
 use flightdeck_core::{
     FlightDeckSession, PlanetaryReference, SsiClipShape, SsiClipVolume, SsiMode,
     TelemetrySourceMode,
@@ -25,11 +26,11 @@ fn ssi_clip_invariants_hold_across_full_zoom_and_shape_switch() -> R {
             )) || !factor.is_finite()
         );
         let f = sess.ssi_render_frame(1_000);
-        assert!((f.physical_radius_m - 0.175).abs() < 1e-6);
-        assert!((6_000.0..=25_000_000.0).contains(&f.zoom_scale_m_per_m));
+        assert!((f.physical_radius_m - SSI_PHYSICAL_RADIUS_M).abs() < 1e-6);
+        assert!((SSI_MIN_ZOOM_M_PER_M..=SSI_MAX_ZOOM_M_PER_M).contains(&f.zoom_scale_m_per_m));
         assert!((f.meters_per_world_meter - 1.0 / f.zoom_scale_m_per_m).abs() < 1e-12);
         assert!(
-            matches!(f.clip_volume, SsiClipVolume::Spherical { radius_m } if (radius_m - 0.175).abs() < 1e-6)
+            matches!(f.clip_volume, SsiClipVolume::Spherical { radius_m } if (radius_m - SSI_PHYSICAL_RADIUS_M).abs() < 1e-6)
         );
     }
     assert!(sess.ssi_apply_intent_json(r#"{"type":"set_clip_shape","shape":"cylinder"}"#));
@@ -43,6 +44,32 @@ fn ssi_clip_invariants_hold_across_full_zoom_and_shape_switch() -> R {
     assert_eq!(cyl.mode, SsiMode::FloatingGlobe);
     assert!(!sess.ssi_apply_intent_json(r#"{"type":"unknown_intent"}"#));
     assert!(matches!(SsiClipShape::Cylinder, SsiClipShape::Cylinder));
+    Ok(())
+}
+
+#[test]
+fn ssi_zoom_reaches_whole_earth_and_local_runway_with_locked_bubble() -> R {
+    const EARTH_MEAN_RADIUS_M: f64 = 6_371_008.8;
+    let whole_earth_scale = EARTH_MEAN_RADIUS_M / f64::from(SSI_PHYSICAL_RADIUS_M);
+    let mut sess = FlightDeckSession::new_on(PlanetaryReference::earth_wgs84_egm96())?;
+
+    // Pinch-out zoom reaches beyond whole-Earth scale (~36.4M m/m) and clamps at 45M m/m.
+    for _ in 0..4 {
+        assert!(sess.ssi_apply_intent_json(r#"{"type":"pinch_zoom","factor":0.25}"#));
+    }
+    let globe = sess.ssi_render_frame(1_000);
+    assert!((globe.physical_radius_m - SSI_PHYSICAL_RADIUS_M).abs() < 1e-6);
+    assert!(globe.zoom_scale_m_per_m >= whole_earth_scale);
+    assert!((globe.zoom_scale_m_per_m - SSI_MAX_ZOOM_M_PER_M).abs() < 1e-6);
+    assert!(globe.zoom_scale_m_per_m * f64::from(SSI_PHYSICAL_RADIUS_M) > EARTH_MEAN_RADIUS_M);
+
+    // Pinch-in reaches local runway/d-TPP scale (1,500 m/m -> 262.5 m bubble radius).
+    assert!(sess.ssi_apply_intent_json(r#"{"type":"pinch_zoom","factor":100000.0}"#));
+    let local = sess.ssi_render_frame(1_010);
+    assert!((local.physical_radius_m - SSI_PHYSICAL_RADIUS_M).abs() < 1e-6);
+    assert!((local.zoom_scale_m_per_m - SSI_MIN_ZOOM_M_PER_M).abs() < 1e-6);
+    assert!((local.zoom_scale_m_per_m - 1_500.0).abs() < 1e-6);
+    assert!((local.meters_per_world_meter - 1.0 / 1_500.0).abs() < 1e-12);
     Ok(())
 }
 
