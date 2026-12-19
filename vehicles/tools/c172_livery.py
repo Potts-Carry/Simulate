@@ -1,14 +1,24 @@
 #!/usr/bin/env python3
 """Generates a C172 per-tail USD livery layer (*_livery.usda) as thin meshes projected
-4 mm proud of the generic c172.usdc skin.
+proud of the composed airframe skin (generic c172.usdc plus optional detail/airframe layers).
 
 Usage:
-    c172_livery.py <spec.json> <c172.usdc_or_usda> <out_livery.usda>
+    c172_livery.py <spec.json> <base_usd> [extra_usd ...] <out_livery.usda>
 
-Supports both photo-anchored specs (with `photo.anchors_px_to_model_m`, `crop_px`, and
-`registration.box_px`) and direct model-coordinate specs (`upper_yz`/`lower_yz`,
-`fin_flash`, `registration.center_yz`, optional `materials` and `skin_overrides`), with a
-built-in stroke-centreline glyph table covering A-Z, 0-9, and '-'.
+When two or more USD layer paths are provided (strongest first, e.g.
+`c172s_airframe.usda c172.usdc`), the layers are flattened with `usdcat --flatten` so
+stripes project onto rebuilt cowling/skin geometry (including NoseBowl forward of Y=1.754 m).
+
+Supports:
+- Centripetal Catmull-Rom smooth spline resampling (`smooth: true` default for >= 3 points)
+  and 2D width+length subdivision so curved cowls hug tightly at ~1.2 mm standoff.
+- Clean swept rudder-hinge clipping (`hinge_gap_m`, per-stripe `rudder: true/false`) so fin
+  and rudder markings split crisply across the hinge gap with zero bridging or jagged drops.
+- Per-element `standoff_offset_m` (registration defaults +0.5 mm proud of stripes so letters
+  painted over stripes never z-fight).
+- Crisp vector glyph sets (`font_style: "us_cessna"` or `"din1451"`) and `slant_direction`
+  (`"aft"` swept toward tail on both sides, or `"right"` leaning right left-to-right).
+- Optional `underwing_registration` projected onto the lower surface of `HighWingTrim`.
 """
 import json
 import math
@@ -18,12 +28,16 @@ import subprocess
 import sys
 import tempfile
 
-STANDOFF_M = 0.004
+STANDOFF_M = 0.0012
+REG_STANDOFF_OFFSET_M = 0.0008
+FIN_FLASH_STANDOFF_OFFSET_M = 0.0002
+HINGE_GAP_M = 0.002
 # Skin farther out than this is a wing strut crossing the stripes, not the fuselage side.
 FUSELAGE_HALF_WIDTH_M = 0.6
-MAX_EDGE_M = 0.05
+MAX_EDGE_M = 0.025
+REG_MAX_EDGE_M = 0.015
 
-SKIN = (
+SKIN_NAMES = {
     "CabinWhite",
     "CabinStripe",
     "CabinTrim",
@@ -32,169 +46,548 @@ SKIN = (
     "NoseCowlingStripe",
     "NoseCowlingIntake",
     "GearStruts",
-)
-RUDDER = "Rudder"
+}
+NOSE_BOWL_PATHS = ("/C172/Airframe/NoseBowl/WhitePaint",)
+RUDDER_PATH = "/C172/ControlSurfaces/Rudder/Surface"
+WING_PATH = "/C172/Airframe/HighWingTrim"
 
-# Project-drawn block/square-italic stroke centrelines in glyph-width (0..1) x cap-height (0..1)
-# coordinates. Each glyph is a list of polyline strokes (or a single `stroke` polyline) with optional
-# interior corner fillet `radius` in cap-height units. Not derived from any external font.
-DEFAULT_GLYPHS = {
-    "-": {"radius": 0.0, "strokes": [[[0.15, 0.50], [0.85, 0.50]]]},
-    "0": {"radius": 0.12, "strokes": [[[0.125, 0.083], [0.125, 0.917], [0.875, 0.917], [0.875, 0.083], [0.125, 0.083]]]},
-    "1": {"radius": 0.0, "strokes": [[[0.28, 0.78], [0.52, 0.917], [0.52, 0.083]], [[0.25, 0.083], [0.78, 0.083]]]},
-    "2": {"radius": 0.12, "strokes": [[[0.125, 0.917], [0.875, 0.917], [0.875, 0.5], [0.125, 0.5], [0.125, 0.083], [0.875, 0.083]]]},
-    "3": {"radius": 0.12, "strokes": [[[0.125, 0.917], [0.875, 0.917], [0.875, 0.083], [0.125, 0.083]], [[0.25, 0.5], [0.875, 0.5]]]},
-    "4": {"radius": 0.0, "strokes": [[[0.72, 0.083], [0.72, 0.917], [0.125, 0.36], [0.92, 0.36]]]},
-    "5": {"radius": 0.12, "strokes": [[[0.875, 0.917], [0.125, 0.917], [0.125, 0.52], [0.875, 0.52], [0.875, 0.083], [0.125, 0.083]]]},
-    "6": {"radius": 0.12, "strokes": [[[0.875, 0.917], [0.125, 0.917], [0.125, 0.083], [0.875, 0.083], [0.875, 0.5], [0.125, 0.5]]]},
-    "7": {"radius": 0.04, "strokes": [[[0.125, 0.917], [0.875, 0.917], [0.38, 0.083]]]},
-    "8": {"radius": 0.12, "strokes": [[[0.125, 0.083], [0.125, 0.917], [0.875, 0.917], [0.875, 0.083], [0.125, 0.083]], [[0.125, 0.5], [0.875, 0.5]]]},
-    "9": {"radius": 0.12, "strokes": [[[0.125, 0.083], [0.875, 0.083], [0.875, 0.917], [0.125, 0.917], [0.125, 0.5], [0.875, 0.5]]]},
-    "A": {"radius": 0.04, "strokes": [[[0.125, 0.083], [0.5, 0.917], [0.875, 0.083]], [[0.26, 0.38], [0.74, 0.38]]]},
-    "B": {"radius": 0.10, "strokes": [[[0.125, 0.083], [0.125, 0.917], [0.82, 0.917], [0.82, 0.52], [0.125, 0.52]], [[0.82, 0.52], [0.875, 0.48], [0.875, 0.083], [0.125, 0.083]]]},
-    "C": {"radius": 0.12, "strokes": [[[0.875, 0.84], [0.875, 0.917], [0.125, 0.917], [0.125, 0.083], [0.875, 0.083], [0.875, 0.16]]]},
-    "D": {"radius": 0.14, "strokes": [[[0.125, 0.083], [0.125, 0.917], [0.85, 0.917], [0.875, 0.5], [0.85, 0.083], [0.125, 0.083]]]},
-    "E": {"radius": 0.0, "strokes": [[[0.875, 0.917], [0.125, 0.917], [0.125, 0.083], [0.875, 0.083]], [[0.125, 0.5], [0.76, 0.5]]]},
-    "F": {"radius": 0.0, "strokes": [[[0.125, 0.083], [0.125, 0.917], [0.875, 0.917]], [[0.125, 0.5], [0.76, 0.5]]]},
-    "G": {"radius": 0.12, "strokes": [[[0.875, 0.85], [0.875, 0.917], [0.125, 0.917], [0.125, 0.083], [0.875, 0.083], [0.875, 0.48], [0.52, 0.48]]]},
-    "H": {"radius": 0.0, "strokes": [[[0.125, 0.083], [0.125, 0.917]], [[0.875, 0.083], [0.875, 0.917]], [[0.125, 0.5], [0.875, 0.5]]]},
-    "I": {"radius": 0.0, "strokes": [[[0.5, 0.083], [0.5, 0.917]], [[0.25, 0.917], [0.75, 0.917]], [[0.25, 0.083], [0.75, 0.083]]]},
-    "J": {"radius": 0.12, "strokes": [[[0.82, 0.917], [0.82, 0.083], [0.15, 0.083], [0.15, 0.30]]]},
-    "K": {"radius": 0.0, "strokes": [[[0.125, 0.083], [0.125, 0.917]], [[0.875, 0.917], [0.18, 0.48], [0.875, 0.083]]]},
-    "L": {"radius": 0.0, "strokes": [[[0.125, 0.917], [0.125, 0.083], [0.875, 0.083]]]},
-    "M": {"radius": 0.0, "strokes": [[[0.125, 0.083], [0.125, 0.917], [0.5, 0.35], [0.875, 0.917], [0.875, 0.083]]]},
-    "N": {"radius": 0.0, "strokes": [[[0.125, 0.083], [0.125, 0.917], [0.875, 0.083], [0.875, 0.917]]]},
-    "O": {"radius": 0.12, "strokes": [[[0.125, 0.083], [0.125, 0.917], [0.875, 0.917], [0.875, 0.083], [0.125, 0.083]]]},
-    "P": {"radius": 0.12, "strokes": [[[0.125, 0.083], [0.125, 0.917], [0.875, 0.917], [0.875, 0.45], [0.125, 0.45]]]},
-    "Q": {"radius": 0.12, "strokes": [[[0.125, 0.083], [0.125, 0.917], [0.875, 0.917], [0.875, 0.083], [0.125, 0.083]], [[0.58, 0.28], [0.92, 0.04]]]},
-    "R": {"radius": 0.10, "strokes": [[[0.125, 0.083], [0.125, 0.917], [0.875, 0.917], [0.875, 0.48], [0.125, 0.48]], [[0.52, 0.48], [0.875, 0.083]]]},
-    "S": {"radius": 0.12, "strokes": [[[0.875, 0.917], [0.125, 0.917], [0.125, 0.5], [0.875, 0.5], [0.875, 0.083], [0.125, 0.083]]]},
-    "T": {"radius": 0.0, "strokes": [[[0.125, 0.917], [0.875, 0.917]], [[0.5, 0.917], [0.5, 0.083]]]},
-    "U": {"radius": 0.12, "strokes": [[[0.125, 0.917], [0.125, 0.083], [0.875, 0.083], [0.875, 0.917]]]},
-    "V": {"radius": 0.02, "strokes": [[[0.125, 0.917], [0.5, 0.083], [0.875, 0.917]]]},
-    "W": {"radius": 0.0, "strokes": [[[0.10, 0.917], [0.28, 0.083], [0.5, 0.62], [0.72, 0.083], [0.90, 0.917]]]},
-    "X": {"radius": 0.0, "strokes": [[[0.125, 0.083], [0.875, 0.917]], [[0.125, 0.917], [0.875, 0.083]]]},
-    "Y": {"radius": 0.0, "strokes": [[[0.125, 0.917], [0.5, 0.48], [0.875, 0.917]], [[0.5, 0.48], [0.5, 0.083]]]},
-    "Z": {"radius": 0.0, "strokes": [[[0.125, 0.917], [0.875, 0.917], [0.125, 0.083], [0.875, 0.083]]]},
+
+def _arc(cx, cy, rx, ry, a0_deg, a1_deg, steps=8):
+    """Sample an elliptical arc in glyph-width (0..1) x cap-height (0..1) coordinates."""
+    out = []
+    for k in range(steps + 1):
+        a = math.radians(a0_deg + (a1_deg - a0_deg) * k / steps)
+        out.append([round(cx + rx * math.cos(a), 4), round(cy + ry * math.sin(a), 4)])
+    return out
+
+
+def _build_us_cessna_glyphs():
+    """14 CFR 45.29 / Cessna 172S aviation block capitals (square-rounded, crisp distinct digits)."""
+    return {
+        "-": {"radius": 0.0, "strokes": [[[0.14, 0.50], [0.86, 0.50]]]},
+        "0": {
+            "radius": 0.0,
+            "strokes": [
+                [[0.14, 0.28], [0.14, 0.72]]
+                + _arc(0.50, 0.72, 0.36, 0.197, 180, 0, 8)
+                + [[0.86, 0.28]]
+                + _arc(0.50, 0.28, 0.36, 0.197, 0, -180, 8)
+            ],
+        },
+        "1": {
+            "radius": 0.0,
+            "strokes": [[[0.26, 0.76], [0.54, 0.917], [0.54, 0.083]], [[0.24, 0.083], [0.82, 0.083]]],
+        },
+        "2": {
+            "radius": 0.0,
+            "strokes": [
+                _arc(0.50, 0.73, 0.35, 0.187, 168, -18, 9) + [[0.82, 0.62], [0.16, 0.10]],
+                [[0.12, 0.083], [0.88, 0.083]],
+            ],
+        },
+        "3": {
+            "radius": 0.0,
+            "strokes": [
+                _arc(0.49, 0.73, 0.34, 0.187, 155, -90, 9) + [[0.38, 0.543]],
+                [[0.38, 0.543]] + _arc(0.49, 0.313, 0.36, 0.230, 90, -155, 9),
+            ],
+        },
+        "4": {
+            "radius": 0.0,
+            "strokes": [
+                [[0.70, 0.083], [0.70, 0.917]],
+                [[0.70, 0.917], [0.15, 0.32]],
+                [[0.12, 0.32], [0.90, 0.32]],
+            ],
+        },
+        "5": {
+            "radius": 0.0,
+            "strokes": [
+                [[0.84, 0.917], [0.18, 0.917], [0.16, 0.55], [0.52, 0.55]]
+                + _arc(0.52, 0.316, 0.35, 0.233, 90, -150, 9)
+            ],
+        },
+        "6": {
+            "radius": 0.0,
+            "strokes": [
+                _arc(0.52, 0.70, 0.35, 0.217, 32, 180, 7) + [[0.14, 0.30]],
+                _arc(0.50, 0.30, 0.36, 0.217, 0, 360, 16),
+            ],
+        },
+        "7": {
+            "radius": 0.0,
+            "strokes": [[[0.13, 0.917], [0.87, 0.917]], [[0.85, 0.90], [0.36, 0.083]]],
+        },
+        "8": {
+            "radius": 0.0,
+            "strokes": [
+                _arc(0.50, 0.72, 0.32, 0.197, -90, 270, 14),
+                _arc(0.50, 0.30, 0.37, 0.217, 90, -270, 14),
+            ],
+        },
+        "9": {
+            "radius": 0.0,
+            "strokes": [
+                _arc(0.50, 0.70, 0.36, 0.217, 0, 360, 16),
+                [[0.86, 0.70]] + _arc(0.49, 0.30, 0.37, 0.217, 0, -148, 8),
+            ],
+        },
+        "A": {
+            "radius": 0.0,
+            "strokes": [
+                [[0.12, 0.083], [0.49, 0.917]],
+                [[0.51, 0.917], [0.88, 0.083]],
+                [[0.25, 0.34], [0.75, 0.34]],
+            ],
+        },
+        "B": {
+            "radius": 0.0,
+            "strokes": [
+                [[0.14, 0.083], [0.14, 0.917], [0.54, 0.917]]
+                + _arc(0.54, 0.72, 0.28, 0.197, 90, -90, 7)
+                + [[0.14, 0.523]],
+                [[0.56, 0.523]]
+                + _arc(0.56, 0.303, 0.31, 0.220, 90, -90, 7)
+                + [[0.14, 0.083]],
+            ],
+        },
+        "C": {
+            "radius": 0.0,
+            "strokes": [
+                _arc(0.52, 0.72, 0.35, 0.197, 25, 180, 6)
+                + [[0.14, 0.28]]
+                + _arc(0.52, 0.28, 0.35, 0.197, 180, 335, 6)
+            ],
+        },
+        "D": {
+            "radius": 0.0,
+            "strokes": [
+                [[0.14, 0.083], [0.14, 0.917], [0.46, 0.917]]
+                + _arc(0.46, 0.67, 0.41, 0.247, 90, 0, 6)
+                + [[0.87, 0.33]]
+                + _arc(0.46, 0.33, 0.41, 0.247, 0, -90, 6)
+                + [[0.14, 0.083]]
+            ],
+        },
+        "E": {
+            "radius": 0.0,
+            "strokes": [[[0.86, 0.917], [0.14, 0.917], [0.14, 0.083], [0.86, 0.083]], [[0.14, 0.51], [0.74, 0.51]]],
+        },
+        "F": {
+            "radius": 0.0,
+            "strokes": [[[0.14, 0.083], [0.14, 0.917], [0.86, 0.917]], [[0.14, 0.51], [0.74, 0.51]]],
+        },
+        "G": {
+            "radius": 0.0,
+            "strokes": [
+                _arc(0.52, 0.72, 0.35, 0.197, 25, 180, 6)
+                + [[0.14, 0.28]]
+                + _arc(0.52, 0.28, 0.35, 0.197, 180, 360, 7)
+                + [[0.87, 0.47], [0.54, 0.47]]
+            ],
+        },
+        "H": {
+            "radius": 0.0,
+            "strokes": [[[0.14, 0.083], [0.14, 0.917]], [[0.86, 0.083], [0.86, 0.917]], [[0.14, 0.51], [0.86, 0.51]]],
+        },
+        "I": {
+            "radius": 0.0,
+            "strokes": [[[0.50, 0.083], [0.50, 0.917]], [[0.24, 0.917], [0.76, 0.917]], [[0.24, 0.083], [0.76, 0.083]]],
+        },
+        "J": {
+            "radius": 0.0,
+            "strokes": [[[0.80, 0.917], [0.80, 0.30]] + _arc(0.47, 0.30, 0.33, 0.217, 0, -165, 8)],
+        },
+        "K": {
+            "radius": 0.0,
+            "strokes": [[[0.14, 0.083], [0.14, 0.917]], [[0.86, 0.917], [0.16, 0.46]], [[0.38, 0.60], [0.88, 0.083]]],
+        },
+        "L": {"radius": 0.0, "strokes": [[[0.14, 0.917], [0.14, 0.083], [0.86, 0.083]]]},
+        "M": {
+            "radius": 0.0,
+            "strokes": [
+                [[0.12, 0.083], [0.12, 0.917]],
+                [[0.13, 0.90], [0.50, 0.30], [0.87, 0.90]],
+                [[0.88, 0.083], [0.88, 0.917]],
+            ],
+        },
+        "N": {
+            "radius": 0.0,
+            "strokes": [
+                [[0.14, 0.083], [0.14, 0.917]],
+                [[0.16, 0.90], [0.84, 0.10]],
+                [[0.86, 0.083], [0.86, 0.917]],
+            ],
+        },
+        "O": {
+            "radius": 0.0,
+            "strokes": [
+                [[0.14, 0.28], [0.14, 0.72]]
+                + _arc(0.50, 0.72, 0.36, 0.197, 180, 0, 8)
+                + [[0.86, 0.28]]
+                + _arc(0.50, 0.28, 0.36, 0.197, 0, -180, 8)
+            ],
+        },
+        "P": {
+            "radius": 0.0,
+            "strokes": [
+                [[0.14, 0.083], [0.14, 0.917], [0.56, 0.917]]
+                + _arc(0.56, 0.685, 0.31, 0.232, 90, -90, 8)
+                + [[0.14, 0.453]]
+            ],
+        },
+        "Q": {
+            "radius": 0.0,
+            "strokes": [
+                [[0.14, 0.28], [0.14, 0.72]]
+                + _arc(0.50, 0.72, 0.36, 0.197, 180, 0, 8)
+                + [[0.86, 0.28]]
+                + _arc(0.50, 0.28, 0.36, 0.197, 0, -180, 8),
+                [[0.58, 0.28], [0.90, 0.06]],
+            ],
+        },
+        "R": {
+            "radius": 0.0,
+            "strokes": [
+                [[0.14, 0.083], [0.14, 0.917], [0.55, 0.917]]
+                + _arc(0.55, 0.695, 0.31, 0.222, 90, -90, 8)
+                + [[0.14, 0.473]],
+                [[0.54, 0.473], [0.87, 0.083]],
+            ],
+        },
+        "S": {
+            "radius": 0.0,
+            "strokes": [
+                _arc(0.50, 0.725, 0.34, 0.192, 22, 265, 10)
+                + [[0.50, 0.525]]
+                + _arc(0.50, 0.305, 0.36, 0.222, 95, -158, 10)
+            ],
+        },
+        "T": {
+            "radius": 0.0,
+            "strokes": [[[0.12, 0.917], [0.88, 0.917]], [[0.50, 0.917], [0.50, 0.083]]],
+        },
+        "U": {
+            "radius": 0.0,
+            "strokes": [
+                [[0.14, 0.917], [0.14, 0.32]]
+                + _arc(0.50, 0.32, 0.36, 0.237, 180, 360, 8)
+                + [[0.86, 0.917]]
+            ],
+        },
+        "V": {
+            "radius": 0.0,
+            "strokes": [[[0.12, 0.917], [0.49, 0.083]], [[0.51, 0.083], [0.88, 0.917]]],
+        },
+        "W": {
+            "radius": 0.0,
+            "strokes": [
+                [[0.09, 0.917], [0.28, 0.083]],
+                [[0.29, 0.10], [0.50, 0.62], [0.71, 0.10]],
+                [[0.72, 0.083], [0.91, 0.917]],
+            ],
+        },
+        "X": {
+            "radius": 0.0,
+            "strokes": [[[0.14, 0.083], [0.86, 0.917]], [[0.14, 0.917], [0.86, 0.083]]],
+        },
+        "Y": {
+            "radius": 0.0,
+            "strokes": [[[0.13, 0.917], [0.50, 0.48], [0.87, 0.917]], [[0.50, 0.48], [0.50, 0.083]]],
+        },
+        "Z": {
+            "radius": 0.0,
+            "strokes": [
+                [[0.14, 0.917], [0.86, 0.917]],
+                [[0.84, 0.90], [0.16, 0.10]],
+                [[0.14, 0.083], [0.86, 0.083]],
+            ],
+        },
+    }
+
+
+def _build_din1451_glyphs():
+    """German upright DIN 1451 / LuftVZO Anlage 1 block capitals with crisp geometric arcs."""
+    g = _build_us_cessna_glyphs()
+    # DIN 1451 specifics: crisp geometric semicircular bowls, clean serifless I/1, sharp B waist.
+    g["-"] = {"radius": 0.0, "strokes": [[[0.16, 0.50], [0.84, 0.50]]]}
+    g["1"] = {"radius": 0.0, "strokes": [[[0.26, 0.72], [0.58, 0.917], [0.58, 0.083]]]}
+    g["I"] = {"radius": 0.0, "strokes": [[[0.50, 0.083], [0.50, 0.917]]]}
+    g["B"] = {
+        "radius": 0.0,
+        "strokes": [
+            [[0.14, 0.083], [0.14, 0.917], [0.56, 0.917]]
+            + _arc(0.56, 0.725, 0.27, 0.192, 90, -90, 8)
+            + [[0.14, 0.533]],
+            [[0.56, 0.533]]
+            + _arc(0.56, 0.308, 0.31, 0.225, 90, -90, 8)
+            + [[0.14, 0.083]],
+        ],
+    }
+    g["C"] = {
+        "radius": 0.0,
+        "strokes": [
+            _arc(0.51, 0.69, 0.36, 0.227, 22, 180, 7)
+            + [[0.15, 0.31]]
+            + _arc(0.51, 0.31, 0.36, 0.227, 180, 338, 7)
+        ],
+    }
+    g["D"] = {
+        "radius": 0.0,
+        "strokes": [
+            [[0.14, 0.083], [0.14, 0.917], [0.48, 0.917]]
+            + _arc(0.48, 0.66, 0.38, 0.257, 90, 0, 7)
+            + [[0.86, 0.34]]
+            + _arc(0.48, 0.34, 0.38, 0.257, 0, -90, 7)
+            + [[0.14, 0.083]]
+        ],
+    }
+    g["E"] = {
+        "radius": 0.0,
+        "strokes": [[[0.86, 0.917], [0.14, 0.917], [0.14, 0.083], [0.86, 0.083]], [[0.14, 0.52], [0.76, 0.52]]],
+    }
+    g["J"] = {
+        "radius": 0.0,
+        "strokes": [[[0.82, 0.917], [0.82, 0.31]] + _arc(0.48, 0.31, 0.34, 0.227, 0, -165, 8)],
+    }
+    return g
+
+
+GLYPH_STYLES = {
+    "us_cessna": _build_us_cessna_glyphs(),
+    "din1451": _build_din1451_glyphs(),
+}
+DEFAULT_GLYPHS = GLYPH_STYLES["us_cessna"]
+
+DEFAULT_WIDTH_SCALE = {
+    "us_cessna": {"-": 0.58, "I": 0.45, "1": 0.68},
+    "din1451": {"-": 0.52, "I": 0.35, "1": 0.62},
 }
 
 
-def fit(anchors):
+def fit(anchors, photo_side="port"):
+    """Least-squares 2D similarity mapping photo (u, v) px to model (y, z) metres."""
+    sign_y = 1.0 if photo_side == "starboard" else -1.0
     p = [complex(a["px"][0], -a["px"][1]) for a in anchors]
-    q = [complex(-a["model_yz"][0], a["model_yz"][1]) for a in anchors]
+    q = [complex(sign_y * a["model_yz"][0], a["model_yz"][1]) for a in anchors]
     pm, qm = sum(p) / len(p), sum(q) / len(q)
     a = sum((qq - qm) * (pp - pm).conjugate() for pp, qq in zip(p, q)) / sum(
         abs(pp - pm) ** 2 for pp in p
     )
     b = qm - a * pm
-    return lambda u, v: ((lambda r: (-r.real, r.imag))(a * complex(u, -v) + b)), abs(a)
+    return lambda u, v: ((lambda r: (sign_y * r.real, r.imag))(a * complex(u, -v) + b)), abs(a)
 
 
-def load_usda_text(path):
-    if path.endswith(".usdc"):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            usda_path = os.path.join(tmpdir, "base.usda")
-            subprocess.run(["/usr/bin/usdcat", path, "-o", usda_path], check=True)
-            with open(usda_path) as handle:
-                return handle.read()
-    with open(path) as handle:
-        return handle.read()
+def load_composed_usda_text(usd_paths):
+    """Flatten one or more USD layers (strongest first) via usdcat --flatten."""
+    if len(usd_paths) == 1 and usd_paths[0].endswith(".usda"):
+        with open(usd_paths[0]) as handle:
+            raw = handle.read()
+        if "subLayers" not in raw:
+            return raw
+    with tempfile.TemporaryDirectory() as tmpdir:
+        if len(usd_paths) == 1:
+            src = os.path.abspath(usd_paths[0])
+        else:
+            src = os.path.join(tmpdir, "composed.usda")
+            layers = ", ".join(f"@{os.path.abspath(p)}@" for p in usd_paths)
+            with open(src, "w") as handle:
+                handle.write(f'#usda 1.0\n(\n    subLayers = [{layers}]\n)\n')
+        flat = os.path.join(tmpdir, "flat.usda")
+        subprocess.run(["/usr/bin/usdcat", "--flatten", src, "-o", flat], check=True)
+        with open(flat) as handle:
+            return handle.read()
 
 
-def parse_meshes(path):
-    """Meshes of a usdcat text dump: name -> (points, normals, triangles, translate)."""
-    text = load_usda_text(path)
-    tup = r"\(([-\de.]+), ([-\de.]+), ([-\de.]+)\)"
+def _extract_array_block(body, prefix):
+    m = re.search(prefix + r"\s*=\s*\[(.*?)\]", body, re.S)
+    return m.group(1) if m else None
+
+
+def parse_meshes(usd_paths):
+    """Parse all active Mesh prims from flattened USD into path -> (pts, nrm, tris, translate)."""
+    text = load_composed_usda_text(usd_paths)
+    tup_re = re.compile(r"\(([-\de.+]+),\s*([-\de.+]+),\s*([-\de.+]+)\)")
+    int_re = re.compile(r"-?\d+")
+    tr_re = re.compile(r"double3\s+xformOp:translate\s*=\s*" + tup_re.pattern)
+    def_re = re.compile(r'def\s+(?:(\w+)\s+)?"([^"]+)"')
+
+    # Brace-balanced scan tracking prim path and cumulative translation.
     out = {}
-    for m in re.finditer(r'def (Xform|Mesh) "(\w+)"', text):
-        if m.group(1) != "Mesh":
-            continue
-        seg = text[m.end() : text.find("def ", m.end() + 1)]
-        pre = text[: m.start()]
-        xf = pre.rfind('def Xform "')
-        parent = pre[xf:].split('"')[1]
-        tr = re.search(r"double3 xformOp:translate = " + tup, pre[xf:])
-        t = (
-            tuple(map(float, tr.groups()))
-            if tr and parent not in ("C172", "Airframe")
-            else (0.0, 0.0, 0.0)
-        )
-        pts = [
-            tuple(map(float, x))
-            for x in re.findall(
-                tup, re.search(r"point3f\[\] points = \[(.*?)\]\n", seg, re.S).group(1)
-            )
-        ]
-        nm = re.search(r"normal3f\[\] normals = \[(.*?)\] \(", seg, re.S)
-        nrm = [tuple(map(float, x)) for x in re.findall(tup, nm.group(1))] if nm else []
-        cnt = list(
-            map(
-                int,
-                re.findall(
-                    r"-?\d+",
-                    re.search(r"int\[\] faceVertexCounts = \[(.*?)\]", seg, re.S).group(1),
-                ),
-            )
-        )
-        idx = list(
-            map(
-                int,
-                re.findall(
-                    r"-?\d+",
-                    re.search(r"int\[\] faceVertexIndices = \[(.*?)\]", seg, re.S).group(1),
-                ),
-            )
-        )
-        tris, c = [], 0
-        for n in cnt:
-            f = idx[c : c + n]
-            c += n
-            tris += [(f[0], f[i], f[i + 1]) for i in range(1, n - 1)]
-        name = parent if m.group(2) == "Surface" else m.group(2)
-        out[name] = ([tuple(a + b for a, b in zip(p, t)) for p in pts], nrm, tris, t)
+    pos, n = 0, len(text)
+    stack = []  # (path, translate_tuple, active)
+
+    while pos < n:
+        m = def_re.search(text, pos)
+        if not m:
+            break
+        # Close any prims whose closing brace appeared before m.start().
+        seg_before = text[pos : m.start()]
+        for ch in seg_before:
+            if ch == "}":
+                if stack:
+                    stack.pop()
+        kind, name = m.group(1) or "", m.group(2)
+        # Find opening brace of this prim body, checking metadata parens for active = false.
+        brace = text.find("{", m.end())
+        if brace < 0:
+            break
+        header = text[m.end() : brace]
+        is_active = "active = false" not in header and (not stack or stack[-1][2])
+        parent_path = stack[-1][0] if stack else ""
+        parent_t = stack[-1][1] if stack else (0.0, 0.0, 0.0)
+        full_path = f"{parent_path}/{name}"
+
+        # Find matching closing brace for this prim if Mesh, or push onto stack.
+        depth, i = 1, brace + 1
+        while i < n and depth > 0:
+            c = text[i]
+            if c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+            i += 1
+        body = text[brace + 1 : i - 1]
+
+        # Only look at this prim's own local translate (before first nested `def `).
+        first_child = body.find("def ")
+        own_body = body if first_child < 0 else body[:first_child]
+        tr = tr_re.search(own_body)
+        if tr and name not in ("C172", "Airframe", "ControlSurfaces"):
+            lt = tuple(map(float, tr.groups()))
+            cur_t = tuple(a + b for a, b in zip(parent_t, lt))
+        else:
+            cur_t = parent_t
+
+        if kind == "Mesh":
+            if is_active and not name.startswith("Livery"):
+                pts_raw = _extract_array_block(own_body, r"point3f\[\]\s+points")
+                cnt_raw = _extract_array_block(own_body, r"int\[\]\s+faceVertexCounts")
+                idx_raw = _extract_array_block(own_body, r"int\[\]\s+faceVertexIndices")
+                if pts_raw and cnt_raw and idx_raw:
+                    pts = [tuple(map(float, x)) for x in tup_re.findall(pts_raw)]
+                    nrm_raw = _extract_array_block(own_body, r"normal3f\[\]\s+normals")
+                    nrm = [tuple(map(float, x)) for x in tup_re.findall(nrm_raw)] if nrm_raw else []
+                    cnt = [int(x) for x in int_re.findall(cnt_raw)]
+                    idx = [int(x) for x in int_re.findall(idx_raw)]
+                    tris, c = [], 0
+                    for nv in cnt:
+                        f = idx[c : c + nv]
+                        c += nv
+                        tris += [(f[0], f[j], f[j + 1]) for j in range(1, nv - 1)]
+                    world_pts = [tuple(a + b for a, b in zip(p, cur_t)) for p in pts]
+                    out[full_path] = (world_pts, nrm, tris, cur_t)
+            pos = i
+        else:
+            stack.append((full_path, cur_t, is_active))
+            pos = brace + 1
     return out
 
 
+def _is_airframe_skin(path):
+    if path in NOSE_BOWL_PATHS:
+        return True
+    if path.startswith("/C172/Airframe/"):
+        tail = path[len("/C172/Airframe/") :]
+        if tail in SKIN_NAMES:
+            return True
+    return False
+
+
+class RudderHinge:
+    """Exact piecewise-linear rudder leading-edge silhouette y_hinge(z) from Rudder triangles."""
+
+    def __init__(self, rudder_mesh, samples=80):
+        pts, _, tris, _ = rudder_mesh
+        self.z_min = min(p[2] for p in pts)
+        self.z_max = max(p[2] for p in pts)
+        edges = []
+        for a, b, c in tris:
+            for u, v in ((a, b), (b, c), (c, a)):
+                pu, pv = pts[u], pts[v]
+                if pu[2] != pv[2]:
+                    edges.append((pu, pv) if pu[2] < pv[2] else (pv, pu))
+        self.zs = []
+        self.ys = []
+        for k in range(samples + 1):
+            z = self.z_min + (self.z_max - self.z_min) * k / samples
+            best_y = None
+            for p0, p1 in edges:
+                if p0[2] <= z <= p1[2]:
+                    t = (z - p0[2]) / (p1[2] - p0[2])
+                    y = p0[1] + t * (p1[1] - p0[1])
+                    if best_y is None or y > best_y:
+                        best_y = y
+            if best_y is not None:
+                self.zs.append(z)
+                self.ys.append(best_y)
+
+    def y_hinge(self, z):
+        if not self.zs:
+            return -5.20
+        if z <= self.zs[0]:
+            return self.ys[0]
+        if z >= self.zs[-1]:
+            return self.ys[-1]
+        # Binary search in sorted self.zs
+        lo, hi = 0, len(self.zs) - 1
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            if self.zs[mid] <= z:
+                lo = mid
+            else:
+                hi = mid
+        t = (z - self.zs[lo]) / (self.zs[hi] - self.zs[lo] or 1.0)
+        return self.ys[lo] + t * (self.ys[hi] - self.ys[lo])
+
+
 class Caster:
-    """Rays along +x or -x against the skin, binned on a (y, z) grid."""
+    """Rays along +x or -x against airframe and rudder skin, binned on a (y, z) grid."""
 
     def __init__(self, meshes):
         self.cell = 0.05
-        self.grid = {}
-        for name in SKIN + (RUDDER,):
-            pts, nrm, tris, _ = meshes[name]
+        self.airframe_grid = {}
+        self.rudder_grid = {}
+        for path, (pts, nrm, tris, _) in meshes.items():
+            if path == RUDDER_PATH:
+                grid = self.rudder_grid
+            elif _is_airframe_skin(path):
+                grid = self.airframe_grid
+            else:
+                continue
             for tri in tris:
                 ys = [pts[i][1] for i in tri]
                 zs = [pts[i][2] for i in tri]
-                for gy in range(
-                    math.floor(min(ys) / self.cell), math.floor(max(ys) / self.cell) + 1
-                ):
-                    for gz in range(
-                        math.floor(min(zs) / self.cell), math.floor(max(zs) / self.cell) + 1
-                    ):
-                        self.grid.setdefault((gy, gz), []).append((name, pts, nrm, tri))
+                for gy in range(math.floor(min(ys) / self.cell), math.floor(max(ys) / self.cell) + 1):
+                    for gz in range(math.floor(min(zs) / self.cell), math.floor(max(zs) / self.cell) + 1):
+                        grid.setdefault((gy, gz), []).append((path, pts, nrm, tri))
 
-    def cast(self, y, z, side):
-        """Outermost skin point at (y, z) on `side` (-1 port, +1 starboard), with normal."""
+    def _cast_grid(self, grid, y, z, side, min_x_signed):
         best = None
-        for name, pts, nrm, tri in self.grid.get(
-            (math.floor(y / self.cell), math.floor(z / self.cell)), []
-        ):
+        for path, pts, nrm, tri in grid.get((math.floor(y / self.cell), math.floor(z / self.cell)), []):
             (ay, az), (by, bz), (cy, cz) = [(pts[i][1], pts[i][2]) for i in tri]
             det = (by - ay) * (cz - az) - (cy - ay) * (bz - az)
             if abs(det) < 1e-14:
                 continue
             l1 = ((y - ay) * (cz - az) - (cy - ay) * (z - az)) / det
             l2 = ((by - ay) * (z - az) - (y - ay) * (bz - az)) / det
-            l0 = 1 - l1 - l2
-            if min(l0, l1, l2) < -1e-9:
+            l0 = 1.0 - l1 - l2
+            if min(l0, l1, l2) < -1e-7:
                 continue
             x = l0 * pts[tri[0]][0] + l1 * pts[tri[1]][0] + l2 * pts[tri[2]][0]
-            if (
-                x * side <= 0
-                or abs(x) > FUSELAGE_HALF_WIDTH_M
-                or (best and x * side <= best[0] * side)
-            ):
+            if x * side < min_x_signed or abs(x) > FUSELAGE_HALF_WIDTH_M:
+                continue
+            e1 = [pts[tri[1]][k] - pts[tri[0]][k] for k in range(3)]
+            e2 = [pts[tri[2]][k] - pts[tri[0]][k] for k in range(3)]
+            gn = [
+                e1[1] * e2[2] - e1[2] * e2[1],
+                e1[2] * e2[0] - e1[0] * e2[2],
+                e1[0] * e2[1] - e1[1] * e2[0],
+            ]
+            # Prefer outward-facing triangles when double-sided coplanar twins exist.
+            outward = gn[0] * side >= -1e-9
+            score = (x * side, 1 if outward else 0)
+            if best is not None and score <= best[3]:
                 continue
             if nrm:
                 n = [
@@ -202,23 +595,130 @@ class Caster:
                     for k in range(3)
                 ]
             else:
-                e1 = [pts[tri[1]][k] - pts[tri[0]][k] for k in range(3)]
-                e2 = [pts[tri[2]][k] - pts[tri[0]][k] for k in range(3)]
-                n = [
-                    e1[1] * e2[2] - e1[2] * e2[1],
-                    e1[2] * e2[0] - e1[0] * e2[2],
-                    e1[0] * e2[1] - e1[1] * e2[0],
-                ]
+                n = gn
             ln = math.sqrt(sum(c * c for c in n)) or 1.0
             n = [c / ln for c in n]
             if n[0] * side < 0:
                 n = [-c for c in n]
-            best = (x, n, name)
-        return best
+            best = (x, n, path, score)
+        return best[:3] if best is not None else None
+
+    def cast(self, y, z, side, target="airframe"):
+        """Outermost skin hit at (y, z) on `side` (-1 port, +1 starboard)."""
+        # Fin/rudder in c172.usdc sits ~11 mm to port (trailing edge x ~ -0.014 m), so allow
+        # x*side >= -0.035 in the empennage while keeping x*side > 0.02 on the wider fuselage.
+        min_x = -0.035 if (y < -4.2 and z > 0.0) or target == "rudder" else 0.0
+        if target == "rudder":
+            return self._cast_grid(self.rudder_grid, y, z, side, min_x)
+        return self._cast_grid(self.airframe_grid, y, z, side, min_x)
+
+
+class WingCaster:
+    """Vertical rays (+Z from below) against HighWingTrim for underwing registrations."""
+
+    def __init__(self, meshes):
+        self.cell = 0.08
+        self.grid = {}
+        if WING_PATH not in meshes:
+            return
+        pts, nrm, tris, _ = meshes[WING_PATH]
+        for tri in tris:
+            xs = [pts[i][0] for i in tri]
+            ys = [pts[i][1] for i in tri]
+            for gx in range(math.floor(min(xs) / self.cell), math.floor(max(xs) / self.cell) + 1):
+                for gy in range(math.floor(min(ys) / self.cell), math.floor(max(ys) / self.cell) + 1):
+                    self.grid.setdefault((gx, gy), []).append((pts, nrm, tri))
+
+    def cast_under(self, x, y):
+        """Lowest (outermost underside) hit on HighWingTrim at (x, y), with downward normal."""
+        best = None
+        for pts, nrm, tri in self.grid.get((math.floor(x / self.cell), math.floor(y / self.cell)), []):
+            (ax, ay), (bx, by), (cx, cy) = [(pts[i][0], pts[i][1]) for i in tri]
+            det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+            if abs(det) < 1e-14:
+                continue
+            l1 = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / det
+            l2 = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / det
+            l0 = 1.0 - l1 - l2
+            if min(l0, l1, l2) < -1e-7:
+                continue
+            z = l0 * pts[tri[0]][2] + l1 * pts[tri[1]][2] + l2 * pts[tri[2]][2]
+            e1 = [pts[tri[1]][k] - pts[tri[0]][k] for k in range(3)]
+            e2 = [pts[tri[2]][k] - pts[tri[0]][k] for k in range(3)]
+            gn = [
+                e1[1] * e2[2] - e1[2] * e2[1],
+                e1[2] * e2[0] - e1[0] * e2[2],
+                e1[0] * e2[1] - e1[1] * e2[0],
+            ]
+            downward = gn[2] < -1e-9
+            score = (-z, 1 if downward else 0)
+            if best is not None and score <= best[2]:
+                continue
+            if nrm:
+                n = [
+                    l0 * nrm[tri[0]][k] + l1 * nrm[tri[1]][k] + l2 * nrm[tri[2]][k]
+                    for k in range(3)
+                ]
+            else:
+                n = gn
+            ln = math.sqrt(sum(c * c for c in n)) or 1.0
+            n = [c / ln for c in n]
+            if n[2] > 0:
+                n = [-c for c in n]
+            best = (z, n, score)
+        return best[:2] if best is not None else None
+
+
+def catmull_rom_2d(knots, samples_per_seg=10, alpha=0.5):
+    """Centripetal Catmull-Rom spline (alpha=0.5) avoiding overshoot on uneven 2D knots."""
+    pts = [tuple(p) for p in knots]
+    m = len(pts)
+    if m < 3:
+        return pts
+    p_start = (2.0 * pts[0][0] - pts[1][0], 2.0 * pts[0][1] - pts[1][1])
+    p_end = (2.0 * pts[-1][0] - pts[-2][0], 2.0 * pts[-1][1] - pts[-2][1])
+    ext = [p_start] + pts + [p_end]
+    out = []
+    for i in range(m - 1):
+        p0, p1, p2, p3 = ext[i], ext[i + 1], ext[i + 2], ext[i + 3]
+        t0 = 0.0
+        t1 = t0 + max(math.dist(p1, p0), 1e-9) ** alpha
+        t2 = t1 + max(math.dist(p2, p1), 1e-9) ** alpha
+        t3 = t2 + max(math.dist(p3, p2), 1e-9) ** alpha
+        for s in range(samples_per_seg):
+            t = t1 + (t2 - t1) * s / samples_per_seg
+            a1 = (
+                (t1 - t) / (t1 - t0) * p0[0] + (t - t0) / (t1 - t0) * p1[0],
+                (t1 - t) / (t1 - t0) * p0[1] + (t - t0) / (t1 - t0) * p1[1],
+            )
+            a2 = (
+                (t2 - t) / (t2 - t1) * p1[0] + (t - t1) / (t2 - t1) * p2[0],
+                (t2 - t) / (t2 - t1) * p1[1] + (t - t1) / (t2 - t1) * p2[1],
+            )
+            a3 = (
+                (t3 - t) / (t3 - t2) * p2[0] + (t - t2) / (t3 - t2) * p3[0],
+                (t3 - t) / (t3 - t2) * p2[1] + (t - t2) / (t3 - t2) * p3[1],
+            )
+            b1 = (
+                (t2 - t) / (t2 - t0) * a1[0] + (t - t0) / (t2 - t0) * a2[0],
+                (t2 - t) / (t2 - t0) * a1[1] + (t - t0) / (t2 - t0) * a2[1],
+            )
+            b2 = (
+                (t3 - t) / (t3 - t1) * a2[0] + (t - t1) / (t3 - t1) * a3[0],
+                (t3 - t) / (t3 - t1) * a2[1] + (t - t1) / (t3 - t1) * a3[1],
+            )
+            out.append(
+                (
+                    (t2 - t) / (t2 - t1) * b1[0] + (t - t1) / (t2 - t1) * b2[0],
+                    (t2 - t) / (t2 - t1) * b1[1] + (t - t1) / (t2 - t1) * b2[1],
+                )
+            )
+    out.append(pts[-1])
+    return out
 
 
 def resample(line, n):
-    """`n` points spaced evenly by arc length along a polyline."""
+    """`n` points spaced evenly by arc length along a 2D polyline."""
     acc = [0.0]
     for p, q in zip(line, line[1:]):
         acc.append(acc[-1] + math.dist(p, q))
@@ -229,23 +729,35 @@ def resample(line, n):
             j += 1
         span = acc[j + 1] - acc[j] or 1.0
         t = (target - acc[j]) / span
-        out.append(tuple(line[j][c] + (line[j + 1][c] - line[j][c]) * t for c in range(2)))
+        out.append((line[j][0] + (line[j + 1][0] - line[j][0]) * t, line[j][1] + (line[j + 1][1] - line[j][1]) * t))
     return out
 
 
-def strip(upper, lower):
-    """Triangles of the band between two polylines, split every MAX_EDGE_M along it."""
+def strip(upper, lower, max_edge=MAX_EDGE_M, smooth=True):
+    """2D triangles of the band between two boundaries, smoothed and subdivided along & across."""
+    if smooth:
+        if len(upper) >= 3:
+            upper = catmull_rom_2d(upper)
+        if len(lower) >= 3:
+            lower = catmull_rom_2d(lower)
     length = max(sum(math.dist(p, q) for p, q in zip(e, e[1:])) for e in (upper, lower))
-    n = max(2, math.ceil(length / MAX_EDGE_M) + 1)
-    up, lo = resample(upper, n), resample(lower, n)
+    n_along = max(2, math.ceil(length / max_edge) + 1)
+    up, lo = resample(upper, n_along), resample(lower, n_along)
+    max_w = max(math.dist(u, l) for u, l in zip(up, lo))
+    n_across = max(1, math.ceil(max_w / max_edge))
+    rows = []
+    for r in range(n_across + 1):
+        v = r / n_across
+        rows.append([(u[0] + (l[0] - u[0]) * v, u[1] + (l[1] - u[1]) * v) for u, l in zip(up, lo)])
     tris = []
-    for a, b, c, d in zip(up, up[1:], lo[1:], lo):
-        for tri in ((a, b, c), (a, c, d)):
-            area = (tri[1][0] - tri[0][0]) * (tri[2][1] - tri[0][1]) - (
-                tri[2][0] - tri[0][0]
-            ) * (tri[1][1] - tri[0][1])
-            if abs(area) > 1e-10:
-                tris.append(tri)
+    for r0, r1 in zip(rows, rows[1:]):
+        for a, b, c, d in zip(r0, r0[1:], r1[1:], r1):
+            for tri in ((a, b, c), (a, c, d)):
+                area = (tri[1][0] - tri[0][0]) * (tri[2][1] - tri[0][1]) - (
+                    tri[2][0] - tri[0][0]
+                ) * (tri[1][1] - tri[0][1])
+                if abs(area) > 1e-10:
+                    tris.append(tri)
     return tris
 
 
@@ -257,6 +769,8 @@ def fillet(points, radius):
         u = (a[0] - b[0], a[1] - b[1])
         v = (c[0] - b[0], c[1] - b[1])
         lu, lv = math.hypot(*u), math.hypot(*v)
+        if lu < 1e-9 or lv < 1e-9:
+            continue
         d = min(radius, lu / 2, lv / 2)
         p0 = (b[0] + u[0] / lu * d, b[1] + u[1] / lu * d)
         p2 = (b[0] + v[0] / lv * d, b[1] + v[1] / lv * d)
@@ -278,97 +792,268 @@ def glyph_strokes(glyph):
     return [glyph["stroke"]]
 
 
-def glyph_quads(ch, reg, glyphs):
-    """Stroke quads of one glyph in cap-height units (x right, y up), unslanted."""
-    entry = glyphs[ch]
-    width = reg["glyph_width_h"]
-    radius = entry.get("radius", 0.0)
-    stroke = reg["stroke_h"]
-    quads = []
+def _stroke_ribbon(pts, half_w):
+    """Continuous mitered ribbon (upper_pts, lower_pts) along a polyline, avoiding corner gaps."""
+    clean = [pts[0]]
+    for p in pts[1:]:
+        if math.dist(p, clean[-1]) > 1e-6:
+            clean.append(p)
+    if len(clean) < 2:
+        return []
+    closed = math.dist(clean[0], clean[-1]) < 1e-4 and len(clean) >= 4
+    if closed:
+        clean = clean[:-1]
+    n = len(clean)
+    segs = []
+    for i in range(n if closed else n - 1):
+        a, b = clean[i], clean[(i + 1) % n]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        ln = math.hypot(dx, dy)
+        if ln > 1e-9:
+            segs.append((dx / ln, dy / ln))
+    if not segs:
+        return []
+    left_pts, right_pts = [], []
+    count = n + 1 if closed else n
+    for idx in range(count):
+        i = idx % n
+        p = clean[i]
+        if not closed and i == 0:
+            ux, uy = segs[0]
+            nx, ny = -uy * half_w, ux * half_w
+            p_ext = (p[0] - ux * half_w * 0.85, p[1] - uy * half_w * 0.85)
+            left_pts.append((p_ext[0] + nx, p_ext[1] + ny))
+            right_pts.append((p_ext[0] - nx, p_ext[1] - ny))
+        elif not closed and i == n - 1:
+            ux, uy = segs[-1]
+            nx, ny = -uy * half_w, ux * half_w
+            p_ext = (p[0] + ux * half_w * 0.85, p[1] + uy * half_w * 0.85)
+            left_pts.append((p_ext[0] + nx, p_ext[1] + ny))
+            right_pts.append((p_ext[0] - nx, p_ext[1] - ny))
+        else:
+            u0x, u0y = segs[(i - 1) % len(segs)]
+            u1x, u1y = segs[i % len(segs)]
+            n0x, n0y = -u0y, u0x
+            n1x, n1y = -u1y, u1x
+            bx, by = n0x + n1x, n0y + n1y
+            bl = math.hypot(bx, by)
+            if bl < 1e-4:
+                mx, my = n0x * half_w, n0y * half_w
+            else:
+                bx, by = bx / bl, by / bl
+                denom = max(bx * n0x + by * n0y, 0.45)
+                scale = min(half_w / denom, half_w * 1.8)
+                mx, my = bx * scale, by * scale
+            left_pts.append((p[0] + mx, p[1] + my))
+            right_pts.append((p[0] - mx, p[1] - my))
     cap = lambda x, y: (x, min(1.0, max(0.0, y)))
+    return [([cap(*p) for p in left_pts], [cap(*p) for p in right_pts])]
+
+
+def glyph_ribbons(ch, width_h, stroke_h, glyphs):
+    """Stroke ribbons of one glyph in cap-height units (x right, y up), unslanted."""
+    entry = glyphs[ch]
+    radius = entry.get("radius", 0.0)
+    out = []
     for raw_stroke in glyph_strokes(entry):
-        line = [(x * width, y) for x, y in raw_stroke]
+        line = [(x * width_h, y) for x, y in raw_stroke]
         pts = fillet(line, radius)
-        for a, b in zip(pts, pts[1:]):
-            dx, dy = b[0] - a[0], b[1] - a[1]
-            ln = math.hypot(dx, dy)
-            if ln < 1e-9:
-                continue
-            ux, uy = dx / ln, dy / ln
-            nx, ny = -uy * stroke / 2, ux * stroke / 2
-            ext = stroke / 2
-            a2 = (a[0] - ux * ext, a[1] - uy * ext)
-            b2 = (b[0] + ux * ext, b[1] + uy * ext)
-            quads.append(
-                (
-                    [cap(a2[0] + nx, a2[1] + ny), cap(b2[0] + nx, b2[1] + ny)],
-                    [cap(a2[0] - nx, a2[1] - ny), cap(b2[0] - nx, b2[1] - ny)],
-                )
-            )
-    return quads
+        out.extend(_stroke_ribbon(pts, stroke_h / 2.0))
+    return out
 
 
-def registration(to_model, side, reg, glyphs):
-    """Glyph strokes as (upper, lower) edges in model (y, z), reading left to right as seen."""
+def _char_layout(reg, style_name):
+    text = reg["text"]
+    base_w = reg["glyph_width_h"]
+    gap = reg["gap_h"]
+    overrides = reg.get("char_width_overrides", {})
+    scales = DEFAULT_WIDTH_SCALE.get(style_name, {})
+    widths = []
+    for ch in text:
+        if ch in overrides:
+            widths.append(overrides[ch])
+        elif ch in scales:
+            widths.append(base_w * scales[ch])
+        else:
+            widths.append(base_w)
+    xs, cur = [], 0.0
+    for w in widths:
+        xs.append(cur)
+        cur += w + gap
+    total_w = cur - gap if widths else 0.0
+    return xs, widths, total_w
+
+
+def _resolve_glyphs(spec, reg):
+    style = reg.get("font_style", "us_cessna")
+    glyphs = dict(GLYPH_STYLES.get(style, DEFAULT_GLYPHS))
+    # Only apply spec["glyphs"] overrides if they match or font_style wasn't explicitly changed
+    # away from custom traces; specs can still override any individual glyph explicitly.
+    for key, val in spec.get("glyphs", {}).items():
+        if isinstance(val, dict) and ("stroke" in val or "strokes" in val):
+            glyphs[key] = val
+    return style, glyphs
+
+
+def registration(to_model, side, reg, spec):
+    """Glyph ribbons as (upper, lower) edges in model (y, z), reading left to right as seen."""
     if "center_yz" in reg:
         yc, zc = reg["center_yz"]
     else:
         box = reg["box_px"]
         (y0, z0), (y1, z1) = to_model(box[0], box[1]), to_model(box[2], box[3])
-        yc, zc = (y0 + y1) / 2, (z0 + z1) / 2
-    h, slant, text = reg["cap_height_m"], reg.get("slant", 0.0), reg["text"]
-    pitch = reg["glyph_width_h"] + reg["gap_h"]
-    width = (pitch * (len(text) - 1) + reg["glyph_width_h"] + slant) * h
+        yc, zc = (y0 + y1) / 2.0, (z0 + z1) / 2.0
+    h = reg["cap_height_m"]
+    slant = reg.get("slant", 0.0)
+    slant_dir = reg.get("slant_direction", "aft")
+    style, glyphs = _resolve_glyphs(spec, reg)
+    xs, widths, total_w = _char_layout(reg, style)
     polys = []
 
-    def place(gx, gy, k):
-        s = (k * pitch + gx + gy * slant) * h - width / 2
-        return (yc - s if side < 0 else yc + s, zc + (gy - 0.5) * h)
+    def place(gx, gy, x0):
+        x_centered = (x0 + gx) - total_w / 2.0
+        # "aft": top leans toward -Y (tail) on BOTH sides (standard Cessna factory slant).
+        # "right": top leans right when read left-to-right on either side.
+        shear_y = -(gy - 0.5) * slant * h if slant_dir == "aft" else side * (gy - 0.5) * slant * h
+        return (yc + side * x_centered * h + shear_y, zc + (gy - 0.5) * h)
 
-    for k, ch in enumerate(text):
-        for upper, lower in glyph_quads(ch, reg, glyphs):
-            polys.append(
-                ([place(x, y, k) for x, y in upper], [place(x, y, k) for x, y in lower])
-            )
+    for ch, x0, w in zip(reg["text"], xs, widths):
+        for upper, lower in glyph_ribbons(ch, w, reg["stroke_h"], glyphs):
+            polys.append(([place(x, y, x0) for x, y in upper], [place(x, y, x0) for x, y in lower]))
     return polys
 
 
-def outline(spec, to_model):
-    if "upper_yz" in spec and "lower_yz" in spec:
-        return ([tuple(p) for p in spec["upper_yz"]], [tuple(p) for p in spec["lower_yz"]])
-    u0, v0, k = spec["crop_px"]
-    return tuple([to_model(u0 + x * k, v0 + y * k) for x, y in spec[e]] for e in ("upper", "lower"))
+def underwing_registration_polys(uwing, wing_side, spec):
+    """Glyph ribbons in model (x, y) on the lower wing surface (port=-1 or starboard=+1)."""
+    xc, yc = uwing["center_xy"]
+    h = uwing["cap_height_m"]
+    slant = uwing.get("slant", 0.0)
+    top_dir = 1.0 if uwing.get("top_towards", "leading_edge") == "leading_edge" else -1.0
+    # Viewing from below (+Z) with leading edge (+Y) at top: left-to-right runs toward -X!
+    # On port wing (-X): inboard -> outboard runs toward -X (step_x = -1).
+    # On starboard wing (+X): outboard -> inboard runs toward -X (step_x = -1).
+    default_dir = "inboard_to_outboard" if wing_side < 0 else "outboard_to_inboard"
+    read_dir = uwing.get("reading_direction", default_dir)
+    if read_dir == "inboard_to_outboard":
+        step_x = float(wing_side)
+    else:
+        step_x = float(-wing_side)
+    style, glyphs = _resolve_glyphs(spec, uwing)
+    xs, widths, total_w = _char_layout(uwing, style)
+    polys = []
+
+    def place(gx, gy, x0):
+        s = (x0 + gx + (gy - 0.5) * slant) - total_w / 2.0
+        return (xc + step_x * s * h, yc + top_dir * (gy - 0.5) * h)
+
+    for ch, x0, w in zip(uwing["text"], xs, widths):
+        for upper, lower in glyph_ribbons(ch, w, uwing["stroke_h"], glyphs):
+            polys.append(([place(x, y, x0) for x, y in upper], [place(x, y, x0) for x, y in lower]))
+    return polys
 
 
-def project(polys, caster, side):
-    """Triangles of `polys`, projected onto the skin, grouped by owner (airframe or rudder)."""
+def outline(item, to_model):
+    if "upper_yz" in item and "lower_yz" in item:
+        return ([tuple(p) for p in item["upper_yz"]], [tuple(p) for p in item["lower_yz"]])
+    u0, v0, k = item["crop_px"]
+    return tuple([to_model(u0 + x * k, v0 + y * k) for x, y in item[e]] for e in ("upper", "lower"))
+
+
+def _clip_poly_2d(poly, fn):
+    """Sutherland-Hodgman clip of a 2D polygon keeping vertices with fn(p) >= 0."""
+    if len(poly) < 3:
+        return []
+    out = []
+    n = len(poly)
+    for i in range(n):
+        a = poly[i]
+        b = poly[(i + 1) % n]
+        fa, fb = fn(a), fn(b)
+        if fa >= 0.0:
+            out.append(a)
+            if fb < 0.0:
+                t = fa / (fa - fb)
+                out.append((a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+        elif fb >= 0.0:
+            t = fa / (fa - fb)
+            out.append((a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+    return out
+
+
+def _fan_2d(poly):
+    if len(poly) < 3:
+        return []
+    clean = [poly[0]]
+    for p in poly[1:]:
+        if math.dist(p, clean[-1]) > 1e-6:
+            clean.append(p)
+    if len(clean) > 1 and math.dist(clean[0], clean[-1]) <= 1e-6:
+        clean.pop()
+    if len(clean) < 3:
+        return []
+    tris = []
+    for i in range(1, len(clean) - 1):
+        a, b, c = clean[0], clean[i], clean[i + 1]
+        area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+        if abs(area) > 1e-10:
+            tris.append((a, b, c))
+    return tris
+
+
+def project(polys, caster, hinge, side, standoff, hinge_gap, max_edge, smooth, allow_rudder):
+    """Project 2D (y, z) ribbons onto airframe and rudder skin with exact hinge-line clipping."""
     groups = {}
+
+    def emit_tri(tri, target):
+        hits = [caster.cast(y, z, side, target=target) for y, z in tri]
+        if any(h is None for h in hits):
+            return
+        verts = []
+        for (y, z), (x, n, _) in zip(tri, hits):
+            verts.append(
+                ((x + n[0] * standoff, y + n[1] * standoff, z + n[2] * standoff), n)
+            )
+        (p0, _), (p1, _), (p2, _) = verts
+        cross_x = (p1[1] - p0[1]) * (p2[2] - p0[2]) - (p1[2] - p0[2]) * (p2[1] - p0[1])
+        if cross_x * side < 0:
+            verts = [verts[0], verts[2], verts[1]]
+        owner = "Rudder" if target == "rudder" else "Airframe"
+        groups.setdefault(owner, []).append(verts)
+
     for upper, lower in polys:
-        for tri in strip(upper, lower):
-            hits = [caster.cast(y, z, side) for y, z in tri]
+        for tri in strip(upper, lower, max_edge=max_edge, smooth=smooth):
+            near_hinge = any(y < -4.2 and z > 0.05 for y, z in tri)
+            if not near_hinge or hinge is None:
+                emit_tri(tri, "airframe")
+                continue
+            # Split cleanly across the swept rudder hinge line with +/- hinge_gap clearance.
+            fin_poly = _clip_poly_2d(tri, lambda p: p[0] - (hinge.y_hinge(p[1]) + hinge_gap))
+            for ft in _fan_2d(fin_poly):
+                emit_tri(ft, "airframe")
+            if allow_rudder:
+                rud_poly = _clip_poly_2d(tri, lambda p: (hinge.y_hinge(p[1]) - hinge_gap) - p[0])
+                for rt in _fan_2d(rud_poly):
+                    emit_tri(rt, "rudder")
+    return groups
+
+
+def project_underwing(polys, wing_caster, standoff, max_edge):
+    """Project 2D (x, y) ribbons onto the underside of HighWingTrim."""
+    tris_out = []
+    for upper, lower in polys:
+        for tri in strip(upper, lower, max_edge=max_edge, smooth=False):
+            hits = [wing_caster.cast_under(x, y) for x, y in tri]
             if any(h is None for h in hits):
                 continue
-            owner = RUDDER if all(h[2] == RUDDER for h in hits) else "Airframe"
-            if owner == "Airframe" and any(h[2] == RUDDER for h in hits):
-                continue
             verts = []
-            for (y, z), (x, n, _) in zip(tri, hits):
-                verts.append(
-                    (
-                        (
-                            x + n[0] * STANDOFF_M,
-                            y + n[1] * STANDOFF_M,
-                            z + n[2] * STANDOFF_M,
-                        ),
-                        n,
-                    )
-                )
+            for (x, y), (z, n) in zip(tri, hits):
+                verts.append(((x + n[0] * standoff, y + n[1] * standoff, z + n[2] * standoff), n))
             (p0, _), (p1, _), (p2, _) = verts
-            cross_x = (p1[1] - p0[1]) * (p2[2] - p0[2]) - (p1[2] - p0[2]) * (p2[1] - p0[1])
-            if cross_x * side < 0:
+            cross_z = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0])
+            if cross_z > 0:
                 verts = [verts[0], verts[2], verts[1]]
-            groups.setdefault(owner, []).append(verts)
-    return groups
+            tris_out.append(verts)
+    return tris_out
 
 
 def mesh_text(name, tris, material, role, offset, indent):
@@ -376,10 +1061,11 @@ def mesh_text(name, tris, material, role, offset, indent):
     pts, nrm, index, faces = [], [], {}, []
     for tri in tris:
         for p, n in tri:
-            key = f(tuple(p[k] - offset[k] for k in range(3)))
+            rel = tuple(p[k] - offset[k] for k in range(3))
+            key = f(rel)
             if key not in index:
                 index[key] = len(pts)
-                pts.append(tuple(p[k] - offset[k] for k in range(3)))
+                pts.append(rel)
                 nrm.append(n)
             faces.append(index[key])
     i = indent
@@ -398,7 +1084,7 @@ def mesh_text(name, tris, material, role, offset, indent):
 def material_text(name, mat, indent):
     rgb = mat["diffuse"]
     metallic = mat.get("metallic", 0.0)
-    roughness = mat.get("roughness", 0.3)
+    roughness = mat.get("roughness", 0.22)
     i = indent
     return (
         f'{i}def Material "{name}"\n{i}{{\n'
@@ -414,21 +1100,29 @@ def material_text(name, mat, indent):
 
 
 def main():
-    with open(sys.argv[1]) as handle:
+    if len(sys.argv) < 4:
+        sys.exit("Usage: c172_livery.py <spec.json> <base_usd> [extra_usd ...] <out_livery.usda>")
+    spec_path = sys.argv[1]
+    usd_paths = sys.argv[2:-1]
+    out_path = sys.argv[-1]
+
+    with open(spec_path) as handle:
         spec = json.load(handle)
-    meshes = parse_meshes(sys.argv[2])
+    meshes = parse_meshes(usd_paths)
     caster = Caster(meshes)
+    hinge = RudderHinge(meshes[RUDDER_PATH]) if RUDDER_PATH in meshes else None
+    rudder_t = meshes[RUDDER_PATH][3] if RUDDER_PATH in meshes else (0.0, 0.0, 0.0)
+
+    photo = spec.get("photo", {})
     to_model = (
-        fit(spec["photo"]["anchors_px_to_model_m"])[0]
-        if "photo" in spec and "anchors_px_to_model_m" in spec["photo"]
+        fit(photo["anchors_px_to_model_m"], photo.get("side", "port"))[0]
+        if "anchors_px_to_model_m" in photo
         else None
     )
-    glyphs = dict(DEFAULT_GLYPHS)
-    for key, val in spec.get("glyphs", {}).items():
-        if isinstance(val, dict) and ("stroke" in val or "strokes" in val):
-            glyphs[key] = val
+    base_standoff = spec.get("standoff_m", STANDOFF_M)
+    hinge_gap = spec.get("hinge_gap_m", HINGE_GAP_M)
     reg = spec["registration"]
-    rudder_t = meshes[RUDDER][3]
+
     airframe, rudder = [], []
     for prim_name, mat_name in spec.get("skin_overrides", {}).items():
         airframe.append(
@@ -436,17 +1130,53 @@ def main():
             f"            rel material:binding = </C172/Materials/{mat_name}>\n"
             f"        }}\n\n"
         )
-    for side, tag in ((-1, "Port"), (1, "Starboard")):
-        items = [
-            (s["name"], s["material"], [outline(s, to_model)])
-            for s in spec.get("stripes", [])
-        ]
+
+    for side, tag, side_name in ((-1, "Port", "port"), (1, "Starboard", "starboard")):
+        items = []
+        for s in spec.get("stripes", []):
+            if side_name not in s.get("sides", ["port", "starboard"]):
+                continue
+            items.append(
+                (
+                    s["name"],
+                    s["material"],
+                    [outline(s, to_model)],
+                    base_standoff + s.get("standoff_offset_m", 0.0),
+                    s.get("max_edge_m", MAX_EDGE_M),
+                    s.get("smooth", True),
+                    s.get("rudder", True),
+                )
+            )
         for band in spec.get("fin_flash", []):
-            items.append((band["name"], band["material"], [outline(band, to_model)]))
-        items.append(("Registration", reg["material"], registration(to_model, side, reg, glyphs)))
-        for name, material, polys in items:
-            for owner, tris in project(polys, caster, side).items():
-                if owner == RUDDER:
+            if side_name not in band.get("sides", ["port", "starboard"]):
+                continue
+            items.append(
+                (
+                    band["name"],
+                    band["material"],
+                    [outline(band, to_model)],
+                    base_standoff + band.get("standoff_offset_m", FIN_FLASH_STANDOFF_OFFSET_M),
+                    band.get("max_edge_m", MAX_EDGE_M),
+                    band.get("smooth", False),
+                    band.get("rudder", False),
+                )
+            )
+        items.append(
+            (
+                "Registration",
+                reg["material"],
+                registration(to_model, side, reg, spec),
+                base_standoff + reg.get("standoff_offset_m", REG_STANDOFF_OFFSET_M),
+                reg.get("max_edge_m", REG_MAX_EDGE_M),
+                False,
+                False,
+            )
+        )
+        for name, material, polys, standoff, max_edge, smooth, allow_rudder in items:
+            for owner, tris in project(
+                polys, caster, hinge, side, standoff, hinge_gap, max_edge, smooth, allow_rudder
+            ).items():
+                if owner == "Rudder":
                     rudder.append(
                         mesh_text(f"Livery{name}{tag}", tris, material, "rudder", rudder_t, " " * 12)
                     )
@@ -461,6 +1191,29 @@ def main():
                             " " * 8,
                         )
                     )
+
+    uwing = spec.get("underwing_registration")
+    if uwing:
+        wing_caster = WingCaster(meshes)
+        wing_sel = uwing.get("wing", "port")
+        wings = [(-1, "Port")] if wing_sel == "port" else [(1, "Starboard")] if wing_sel == "starboard" else [(-1, "Port"), (1, "Starboard")]
+        u_standoff = base_standoff + uwing.get("standoff_offset_m", 0.0)
+        u_edge = uwing.get("max_edge_m", MAX_EDGE_M)
+        for w_side, w_tag in wings:
+            u_polys = underwing_registration_polys(uwing, w_side, spec)
+            u_tris = project_underwing(u_polys, wing_caster, u_standoff, u_edge)
+            if u_tris:
+                airframe.append(
+                    mesh_text(
+                        f"LiveryUnderwingRegistration{w_tag}",
+                        u_tris,
+                        uwing["material"],
+                        "wing_hardware",
+                        (0, 0, 0),
+                        " " * 8,
+                    )
+                )
+
     out = [
         '#usda 1.0\n(\n    defaultPrim = "C172"\n'
         '    doc = "Generated by vehicles/tools/c172_livery.py; do not edit."\n'
@@ -478,7 +1231,7 @@ def main():
             + "\n        }\n    }\n"
         )
     out.append("}\n")
-    with open(sys.argv[3], "w") as handle:
+    with open(out_path, "w") as handle:
         handle.write("".join(out))
 
 

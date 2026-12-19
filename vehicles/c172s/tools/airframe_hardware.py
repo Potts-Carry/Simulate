@@ -34,16 +34,17 @@ def wingtip_lights(assembly, base):
         nav_c = np.array([nav_x, 0.270, 0.800])
         strobe_c = np.array([nav_x, 0.200, 0.800])
         tip_in = wing_x.point((0.235, 0.800), side)[0] - side * 0.012
-        # Aerodynamic teardrop wingtip light pod housing bridging nav + strobe bays.
+        # Painted white aerodynamic teardrop wingtip light fairing bridging nav + strobe bays
+        # (real C172S fiberglass tips are painted white; only the recessed lens bezels are dark/chrome).
         pod_loops = []
         for dy, w_out, h_z in (
-            (0.068, 0.008, 0.014),
-            (0.052, 0.022, 0.024),
-            (0.028, 0.030, 0.029),
-            (-0.010, 0.032, 0.030),
-            (-0.058, 0.030, 0.028),
-            (-0.095, 0.022, 0.023),
-            (-0.125, 0.010, 0.014),
+            (0.062, 0.007, 0.013),
+            (0.048, 0.018, 0.021),
+            (0.026, 0.025, 0.025),
+            (-0.010, 0.027, 0.026),
+            (-0.054, 0.025, 0.024),
+            (-0.088, 0.018, 0.020),
+            (-0.115, 0.008, 0.012),
         ):
             sec = rounded(w_out, h_z * 2.0, min(w_out, h_z) * 0.45, 4)
             cx = tip_in + side * (w_out * 0.5)
@@ -51,7 +52,7 @@ def wingtip_lights(assembly, base):
             if side < 0:
                 ring = ring[::-1]
             pod_loops.append(ring)
-        housing("AnodizedBlack").loft(pod_loops)
+        housing("WhitePaint").loft(pod_loops)
         # Bezel retaining screws on top & bottom of the wingtip light pod.
         for sy in (0.285, 0.175):
             for sz in (-0.022, 0.022):
