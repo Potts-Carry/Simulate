@@ -19,6 +19,27 @@ over "C172"
 
     over "Materials"
     {
+        over "MatWhitePaint"
+        {
+            over "PreviewSurface"
+            {
+                color3f inputs:diffuseColor = (0.89, 0.9, 0.91)
+                float inputs:metallic = 0.02
+                float inputs:roughness = 0.19
+            }
+        }
+
+        over "MatCabinGlass"
+        {
+            over "PreviewSurface"
+            {
+                color3f inputs:diffuseColor = (0.12, 0.16, 0.19)
+                float inputs:metallic = 0
+                float inputs:opacity = 0.24
+                float inputs:roughness = 0.05
+            }
+        }
+
         def Material "MatPropBladeSatinBlack"
         {
             token outputs:surface.connect = </C172/Materials/MatPropBladeSatinBlack/PreviewSurface.outputs:surface>
@@ -26,9 +47,9 @@ over "C172"
             def Shader "PreviewSurface"
             {
                 uniform token info:id = "UsdPreviewSurface"
-                color3f inputs:diffuseColor = (0.035, 0.035, 0.04)
-                float inputs:metallic = 0.05
-                float inputs:roughness = 0.5
+                color3f inputs:diffuseColor = (0.03, 0.032, 0.036)
+                float inputs:metallic = 0.12
+                float inputs:roughness = 0.34
                 token outputs:surface
             }
         }
@@ -40,9 +61,9 @@ over "C172"
             def Shader "PreviewSurface"
             {
                 uniform token info:id = "UsdPreviewSurface"
-                color3f inputs:diffuseColor = (0.88, 0.88, 0.86)
-                float inputs:metallic = 0
-                float inputs:roughness = 0.4
+                color3f inputs:diffuseColor = (0.89, 0.9, 0.89)
+                float inputs:metallic = 0.02
+                float inputs:roughness = 0.24
                 token outputs:surface
             }
         }
@@ -54,9 +75,9 @@ over "C172"
             def Shader "PreviewSurface"
             {
                 uniform token info:id = "UsdPreviewSurface"
-                color3f inputs:diffuseColor = (0.36, 0.33, 0.31)
-                float inputs:metallic = 0.6
-                float inputs:roughness = 0.5
+                color3f inputs:diffuseColor = (0.34, 0.25, 0.19)
+                float inputs:metallic = 0.82
+                float inputs:roughness = 0.38
                 token outputs:surface
             }
         }
@@ -68,9 +89,9 @@ over "C172"
             def Shader "PreviewSurface"
             {
                 uniform token info:id = "UsdPreviewSurface"
-                color3f inputs:diffuseColor = (0.86, 0.83, 0.71)
+                color3f inputs:diffuseColor = (0.84, 0.8, 0.68)
                 float inputs:metallic = 0
-                float inputs:roughness = 0.45
+                float inputs:roughness = 0.32
                 token outputs:surface
             }
         }
@@ -83,8 +104,8 @@ over "C172"
             {
                 uniform token info:id = "UsdPreviewSurface"
                 color3f inputs:diffuseColor = (0.88, 0.89, 0.9)
-                float inputs:metallic = 0
-                float inputs:roughness = 0.35
+                float inputs:metallic = 0.02
+                float inputs:roughness = 0.22
                 token outputs:surface
             }
         }
@@ -170,9 +191,9 @@ over "C172"
             def Shader "PreviewSurface"
             {
                 uniform token info:id = "UsdPreviewSurface"
-                color3f inputs:diffuseColor = (0.55, 0.56, 0.57)
-                float inputs:metallic = 0.7
-                float inputs:roughness = 0.45
+                color3f inputs:diffuseColor = (0.64, 0.66, 0.68)
+                float inputs:metallic = 0.85
+                float inputs:roughness = 0.3
                 token outputs:surface
             }
         }
@@ -184,9 +205,9 @@ over "C172"
             def Shader "PreviewSurface"
             {
                 uniform token info:id = "UsdPreviewSurface"
-                color3f inputs:diffuseColor = (0.3, 0.29, 0.28)
-                float inputs:metallic = 0.8
-                float inputs:roughness = 0.55
+                color3f inputs:diffuseColor = (0.42, 0.43, 0.44)
+                float inputs:metallic = 0.88
+                float inputs:roughness = 0.34
                 token outputs:surface
             }
         }
@@ -216,7 +237,7 @@ over "C172"
 
         over "WingStruts"
         {
-            rel material:binding = </C172/Materials/MatExhaustSteel>
+            rel material:binding = </C172/Materials/MatWhitePaint>
         }
 
         over "RoofAntennaLeft" (

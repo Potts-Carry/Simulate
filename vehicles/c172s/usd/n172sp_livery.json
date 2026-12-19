@@ -1,80 +1,93 @@
 {
   "tail": "N172SP",
+  "standoff_m": 0.0012,
+  "hinge_gap_m": 0.002,
   "materials": {
-    "MatLiverySapphire": { "diffuse": [0.045, 0.145, 0.42], "metallic": 0.12, "roughness": 0.28 },
-    "MatLiverySilver": { "diffuse": [0.56, 0.58, 0.61], "metallic": 0.65, "roughness": 0.30 },
-    "MatLiveryRuby": { "diffuse": [0.48, 0.05, 0.09], "metallic": 0.05, "roughness": 0.28 }
+    "MatLiverySapphire": { "diffuse": [0.018, 0.048, 0.175], "metallic": 0.16, "roughness": 0.19 },
+    "MatLiverySilver": { "diffuse": [0.52, 0.54, 0.57], "metallic": 0.68, "roughness": 0.24 },
+    "MatLiveryRuby": { "diffuse": [0.42, 0.032, 0.048], "metallic": 0.10, "roughness": 0.20 }
+  },
+  "photo": {
+    "source": "Wikimedia Commons 2001 Cessna 172S Skyhawk SP N5147J (s/n 172S9021, 1633x1196 starboard profile, https://commons.wikimedia.org/wiki/File:2001_CESSNA_172S_SkyHawk_SP_N5147J_(172S9021)_(5056422764).jpg), cross-checked against N436SP port (https://commons.wikimedia.org/wiki/File:N436SP_(40049600225).jpg) and G-JMKE starboard (https://commons.wikimedia.org/wiki/File:Cessna_172S_Skyhawk_%E2%80%98G-JMKE%E2%80%99_(45077563364).jpg). Note: demonstrator registration N172SP represents this real Cessna 172S factory Sapphire/Pewter-Silver/Ruby scheme (real FAA N172SP is a 1977 R172K; s/n 172S8001 was originally N798TC); reference only, not redistributed.",
+    "side": "starboard",
+    "anchors_px_to_model_m": [
+      { "what": "spinner tip", "px": [1403, 569], "model_yz": [2.335, 0.055] },
+      { "what": "beacon top", "px": [251, 388], "model_yz": [-5.30, 1.464] },
+      { "what": "rudder top-aft corner", "px": [165, 405], "model_yz": [-5.977, 1.309] }
+    ],
+    "fit": "least-squares similarity (starboard profile); 0.00670 m/px, residuals 0.004, 0.058, 0.054 m"
   },
   "stripes": [
     {
       "name": "SwooshSapphire",
-      "what": "Cessna 172S Skyhawk SP factory sapphire swoosh from nose cowl arching aft to tailcone",
+      "what": "Cessna 172S Skyhawk SP factory Midnight Sapphire Blue primary cheatline sweeping from mid-cowl to aft-slanted bevel ahead of registration",
       "material": "MatLiverySapphire",
-      "upper_yz": [
-        [1.72, 0.03], [1.20, -0.09], [0.60, -0.17], [0.00, -0.14],
-        [-0.70, -0.07], [-1.45, -0.04], [-2.35, -0.09]
-      ],
-      "lower_yz": [
-        [1.72, 0.03], [1.20, -0.16], [0.60, -0.26], [0.00, -0.23],
-        [-0.70, -0.15], [-1.45, -0.11], [-2.35, -0.14]
-      ]
+      "crop_px": [0, 0, 1.0],
+      "upper": [[1165, 623], [1080, 618], [1000, 613], [920, 608], [840, 604], [760, 602], [688, 601]],
+      "lower": [[1165, 623], [1080, 621], [1000, 619], [920, 619], [840, 620], [760, 621], [701, 624]]
+    },
+    {
+      "name": "LowerSapphire",
+      "what": "secondary Midnight Sapphire Blue lower door/cowl spear beneath the primary sapphire cheatline",
+      "material": "MatLiverySapphire",
+      "crop_px": [0, 0, 1.0],
+      "upper": [[1245, 628], [1160, 627], [1080, 625], [1000, 623], [925, 622], [848, 621]],
+      "lower": [[1245, 628], [1160, 628], [1080, 628], [1000, 629], [925, 632], [858, 635]]
     },
     {
       "name": "SwooshSilver",
-      "what": "Metallic pewter-silver accent wave beneath the primary sapphire swoosh",
+      "what": "metallic Pewter Silver upper cabin accent wedge tucked above the primary sapphire stripe below the door handle",
       "material": "MatLiverySilver",
-      "upper_yz": [
-        [1.50, -0.15], [0.95, -0.25], [0.30, -0.30], [-0.45, -0.25],
-        [-1.30, -0.20], [-2.35, -0.22]
-      ],
-      "lower_yz": [
-        [1.50, -0.15], [0.95, -0.32], [0.30, -0.38], [-0.45, -0.32],
-        [-1.30, -0.26], [-2.35, -0.27]
-      ]
+      "crop_px": [0, 0, 1.0],
+      "upper": [[1075, 611], [1015, 604], [955, 598], [902, 594]],
+      "lower": [[1075, 611], [1015, 608], [955, 605], [908, 602]]
     },
     {
       "name": "AccentRuby",
-      "what": "Thin ruby-crimson pinstripe trailing aft below the cabin windows",
+      "what": "metallic Ruby/Crimson lower cabin door dagger beneath the secondary sapphire spear",
       "material": "MatLiveryRuby",
-      "upper_yz": [
-        [0.40, -0.06], [-0.40, -0.01], [-1.30, 0.01], [-2.32, -0.03]
-      ],
-      "lower_yz": [
-        [0.40, -0.085], [-0.40, -0.035], [-1.30, -0.015], [-2.32, -0.055]
-      ]
+      "crop_px": [0, 0, 1.0],
+      "upper": [[1115, 631], [1040, 633], [960, 635], [882, 638]],
+      "lower": [[1115, 631], [1040, 637], [960, 643], [890, 648]]
     },
     {
       "name": "FinSwooshSapphire",
-      "what": "Sapphire crescent swoosh across the vertical stabilizer",
+      "what": "Midnight Sapphire Blue vertical stabilizer stripe sweeping cleanly across the rudder hinge onto the rudder",
       "material": "MatLiverySapphire",
-      "upper_yz": [
-        [-4.68, 0.46], [-4.95, 0.54], [-5.22, 0.62], [-5.44, 0.70]
-      ],
-      "lower_yz": [
-        [-4.68, 0.42], [-4.95, 0.47], [-5.22, 0.54], [-5.44, 0.65]
-      ]
+      "crop_px": [0, 0, 1.0],
+      "upper": [[510, 581], [435, 578], [360, 575], [295, 572], [246, 569]],
+      "lower": [[510, 581], [435, 582], [360, 583], [295, 584], [254, 585]]
     },
     {
       "name": "FinSwooshSilver",
-      "what": "Metallic silver accent arc under the vertical stabilizer sapphire swoosh",
+      "what": "metallic Pewter Silver lower fin accent spear beneath the sapphire tail stripe",
       "material": "MatLiverySilver",
-      "upper_yz": [
-        [-4.72, 0.39], [-5.00, 0.44], [-5.28, 0.51]
-      ],
-      "lower_yz": [
-        [-4.72, 0.36], [-5.00, 0.39], [-5.28, 0.47]
-      ]
+      "rudder": false,
+      "crop_px": [0, 0, 1.0],
+      "upper": [[445, 586], [380, 587], [315, 588]],
+      "lower": [[445, 586], [380, 591], [320, 596]]
+    },
+    {
+      "name": "FinSwooshSilverUpper",
+      "what": "metallic Pewter Silver upper fin accent spear above the sapphire tail stripe",
+      "material": "MatLiverySilver",
+      "rudder": false,
+      "crop_px": [0, 0, 1.0],
+      "upper": [[435, 574], [365, 567], [296, 560]],
+      "lower": [[435, 574], [365, 570], [300, 567]]
     }
   ],
   "registration": {
     "text": "N172SP",
     "material": "MatLiverySapphire",
-    "center_yz": [-3.20, -0.17],
-    "regulation": "14 CFR 45.29: fixed-wing marks 12 in (0.3048 m) high; width 2/3 of height; stroke 1/6 of height; spacing >= 1/4 of character width",
+    "font_style": "us_cessna",
+    "slant_direction": "aft",
+    "box_px": [455, 606, 686, 656],
+    "regulation": "14 CFR 45.29: fixed-wing marks 12 in (0.3048 m) high; width 2/3 of height; stroke 1/6 of height; spacing >= 1/4 of character width; aft-slanted per Cessna 172S factory finish",
     "cap_height_m": 0.3048,
     "glyph_width_h": 0.6667,
     "stroke_h": 0.1667,
     "gap_h": 0.19,
-    "slant": 0.57
+    "slant": 0.35
   }
 }

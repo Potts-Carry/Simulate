@@ -1,12 +1,15 @@
 {
   "tail": "N642SP",
+  "standoff_m": 0.0012,
+  "hinge_gap_m": 0.002,
   "materials": {
-    "MatLiveryRed": { "diffuse": [0.4, 0.03, 0.05], "metallic": 0.0, "roughness": 0.3 },
-    "MatLiveryMaroon": { "diffuse": [0.22, 0.02, 0.04], "metallic": 0.0, "roughness": 0.3 },
-    "MatLiveryNavy": { "diffuse": [0.018, 0.022, 0.075], "metallic": 0.0, "roughness": 0.3 }
+    "MatLiveryRed": { "diffuse": [0.42, 0.032, 0.042], "metallic": 0.04, "roughness": 0.20 },
+    "MatLiveryMaroon": { "diffuse": [0.16, 0.015, 0.025], "metallic": 0.05, "roughness": 0.20 },
+    "MatLiveryNavy": { "diffuse": [0.016, 0.022, 0.072], "metallic": 0.04, "roughness": 0.20 }
   },
   "photo": {
-    "source": "airport-data.com photo 000820598, Todd Royer, KOSH 2012-07-25, left side in flight, 1920 px wide; reference only, not redistributed",
+    "source": "airport-data.com photo 000820598 (https://image.airport-data.com/aircraft/820598.jpg), Todd Royer, KOSH 2012-07-25, port profile 1920x1120; starboard cross-checked against FDK 2006-06-03 (https://image.airport-data.com/aircraft/24252.jpg) and BSAA in-flight (https://www.blueskyaa.com/wp-content/uploads/2021/02/IMG_1014-e1685987888459.jpg); reference only, not redistributed",
+    "side": "port",
     "anchors_px_to_model_m": [
       { "what": "spinner tip", "px": [248, 568], "model_yz": [2.335, 0.055] },
       { "what": "beacon top", "px": [1610, 343], "model_yz": [-5.30, 1.464] },
@@ -17,73 +20,60 @@
   "stripes": [
     {
       "name": "SwooshRed",
-      "what": "upper red swoosh from the cowl, running aft as the red pinstripe to the registration",
+      "what": "upper Damask Red cowl swoosh tapering to a feather point above the maroon arch beneath the cabin door handle",
       "material": "MatLiveryRed",
-      "crop_px": [340, 540, 0.5],
-      "upper": [[85, 78], [170, 107], [260, 131], [330, 141], [420, 129], [500, 112], [580, 99], [660, 91], [760, 90], [900, 95], [1100, 110], [1300, 125], [1508, 139]],
-      "lower": [[85, 78], [170, 118], [250, 147], [330, 160], [420, 146], [500, 129], [580, 116], [660, 107], [760, 104], [900, 108], [1100, 123], [1300, 138], [1497, 152]]
+      "crop_px": [0, 0, 1.0],
+      "upper": [[380, 576], [420, 593], [460, 603], [500, 606], [540, 603], [580, 595], [620, 586], [660, 580], [700, 579], [735, 582]],
+      "lower": [[380, 576], [420, 599], [460, 613], [500, 619], [540, 616], [580, 605], [620, 594], [660, 585], [700, 582], [735, 582]]
     },
     {
       "name": "SwooshMaroon",
-      "what": "broad maroon swoosh below it, merging into the pinstripe under the door",
+      "what": "broad Burgundy/Maroon wave beneath the red swoosh, arching up under the door and continuing aft as the upper fuselage pinstripe to N642SP",
       "material": "MatLiveryMaroon",
-      "crop_px": [340, 540, 0.5],
-      "upper": [[125, 128], [220, 160], [330, 180], [450, 170], [550, 152], [640, 128], [720, 111], [800, 104], [880, 106]],
-      "lower": [[125, 128], [220, 178], [320, 200], [430, 207], [530, 198], [610, 180], [690, 152], [770, 128], [840, 114], [880, 106]]
+      "crop_px": [0, 0, 1.0],
+      "upper": [[402, 603], [440, 618], [480, 626], [520, 626], [560, 618], [600, 607], [640, 596], [680, 589], [720, 585], [760, 585], [820, 588], [900, 595], [980, 602], [1088, 611]],
+      "lower": [[402, 603], [440, 625], [480, 637], [520, 642], [560, 642], [600, 637], [640, 627], [680, 614], [720, 601], [760, 595], [820, 597], [900, 603], [980, 610], [1085, 619]]
     },
     {
       "name": "SwooshNavy",
-      "what": "navy stripe from under the strut aft to the registration",
+      "what": "Midnight Navy lower stripe sweeping from under the rear cabin door parallel beneath the maroon pinstripe to N642SP",
       "material": "MatLiveryNavy",
-      "crop_px": [340, 540, 0.5],
-      "upper": [[650, 193], [720, 172], [800, 155], [900, 142], [1000, 139], [1200, 150], [1488, 166]],
-      "lower": [[650, 193], [720, 184], [800, 167], [900, 154], [1000, 151], [1200, 162], [1480, 180]]
+      "crop_px": [0, 0, 1.0],
+      "upper": [[660, 636], [700, 620], [740, 608], [780, 603], [840, 605], [920, 612], [1000, 619], [1082, 626]],
+      "lower": [[660, 636], [700, 628], [740, 617], [780, 612], [840, 614], [920, 620], [1000, 627], [1079, 634]]
     },
     {
       "name": "FinSwooshRed",
-      "what": "red stroke of the fin swoosh under the Skyhawk SP logo",
-      "material": "MatLiveryRed",
-      "crop_px": [1470, 470, 0.25],
-      "upper": [[80, 160], [200, 185], [320, 190], [440, 170], [560, 150]],
-      "lower": [[80, 160], [200, 195], [320, 202], [440, 183], [560, 150]]
+      "what": "upper Burgundy/Red crescent under the Skyhawk SP tail emblem, splitting cleanly across the rudder hinge",
+      "material": "MatLiveryMaroon",
+      "crop_px": [0, 0, 1.0],
+      "upper": [[1485, 509], [1510, 516], [1535, 519], [1560, 514], [1585, 506], [1612, 504]],
+      "lower": [[1485, 509], [1510, 520], [1535, 524], [1560, 520], [1585, 511], [1612, 504]]
     },
     {
       "name": "FinSwooshNavy",
-      "what": "navy crescent of the fin swoosh",
+      "what": "lower Midnight Navy crescent under the Skyhawk SP tail emblem, splitting cleanly across the rudder hinge onto the rudder",
       "material": "MatLiveryNavy",
-      "crop_px": [1470, 470, 0.25],
-      "upper": [[110, 190], [250, 225], [380, 232], [500, 210], [600, 190], [700, 175]],
-      "lower": [[110, 190], [250, 250], [380, 262], [500, 245], [600, 215], [700, 175]]
+      "crop_px": [0, 0, 1.0],
+      "upper": [[1490, 518], [1515, 526], [1545, 530], [1575, 524], [1605, 514], [1648, 511]],
+      "lower": [[1490, 518], [1515, 530], [1545, 538], [1575, 536], [1605, 522], [1648, 511]]
     }
   ],
   "registration": {
     "text": "N642SP",
     "material": "MatLiveryNavy",
-    "box_px": [1082, 596, 1368, 652],
+    "font_style": "us_cessna",
+    "slant_direction": "aft",
+    "box_px": [1088, 598, 1368, 650],
     "measured_px": {
-      "method": "navy pixels (B < 120, R+G+B < 300) in the box, deslanted by the shear that best separates glyphs",
-      "height": 59,
-      "glyph_width": [36, 37],
-      "gap": 11,
-      "stroke": [9, 10],
-      "slant": [0.55, 0.60]
+      "method": "direct left-edge vertical stem measurement on 820598.jpg (top 1108.4,600.0 to bottom 1091.0,646.0 -> dx/dy = 0.379) and starboard aft-slant confirmation on 24252.jpg and BSAA IMG_1014",
+      "slant": 0.379
     },
-    "regulation": "14 CFR 45.29 (current text via LII, fetched 2026-11-09): fixed-wing marks at least 12 in high (b); width 2/3 of height (c); stroke 1/6 of height (d); spacing at least 1/4 of width (e); same on both sides (g)",
-    "confidence": "medium: the photo gives 12.4-13.1 in tall and 0.61 H wide, within blur and perspective of 12 in x 8 in; the regulation proportions are used",
+    "regulation": "14 CFR 45.29: fixed-wing marks at least 12 in (0.3048 m) high; width 2/3 of height; stroke 1/6 of height; spacing >= 1/4 of character width; aft-slanted on both sides per Cessna 172S factory finish",
     "cap_height_m": 0.3048,
     "glyph_width_h": 0.6667,
     "stroke_h": 0.1667,
     "gap_h": 0.19,
-    "slant": 0.57
-  },
-  "glyphs": {
-    "units": "cap height; x right from the glyph's left edge (0 to 1 = glyph width), y up from the baseline; stroke centrelines, filleted at interior corners by radius (cap height units)",
-    "style": "project-drawn square italic capitals traced to the photo; not derived from any font",
-    "N": { "radius": 0.0, "stroke": [[0.125, 0.083], [0.125, 0.917], [0.875, 0.083], [0.875, 0.917]] },
-    "6": { "radius": 0.12, "stroke": [[0.875, 0.917], [0.125, 0.917], [0.125, 0.083], [0.875, 0.083], [0.875, 0.5], [0.125, 0.5]] },
-    "4": { "radius": 0.0, "stroke": [[0.72, 0.083], [0.72, 0.917], [0.125, 0.36], [0.92, 0.36]] },
-    "2": { "radius": 0.12, "stroke": [[0.125, 0.917], [0.875, 0.917], [0.875, 0.5], [0.125, 0.5], [0.125, 0.083], [0.875, 0.083]] },
-    "S": { "radius": 0.12, "stroke": [[0.875, 0.917], [0.125, 0.917], [0.125, 0.5], [0.875, 0.5], [0.875, 0.083], [0.125, 0.083]] },
-    "P": { "radius": 0.12, "stroke": [[0.125, 0.083], [0.125, 0.917], [0.875, 0.917], [0.875, 0.45], [0.125, 0.45]] }
+    "slant": 0.38
   }
 }

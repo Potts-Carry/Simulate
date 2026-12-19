@@ -13,11 +13,11 @@
         <pilot type="string">Civil Part 91</pilot>
         <upper_surface_ana type="string">Matterhorn White</upper_surface_ana>
         <lower_surface_ana type="string">Matterhorn White / Pewter Silver</lower_surface_ana>
-        <upper_rgb type="string">0.900, 0.905, 0.910</upper_rgb>
-        <lower_rgb type="string">0.560, 0.580, 0.610</lower_rgb>
-        <accent_rgb type="string">0.045, 0.145, 0.420</accent_rgb>
-        <metallic type="double">0.08</metallic>
-        <roughness type="double">0.28</roughness>
+        <upper_rgb type="string">0.890, 0.900, 0.910</upper_rgb>
+        <lower_rgb type="string">0.520, 0.540, 0.570</lower_rgb>
+        <accent_rgb type="string">0.018, 0.048, 0.175</accent_rgb>
+        <metallic type="double">0.02</metallic>
+        <roughness type="double">0.19</roughness>
       </livery>
     </model>
   </sim>

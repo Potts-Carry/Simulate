@@ -31,6 +31,21 @@ def wheel(assembly, name, role, side):
     group = assembly.group("LandingGear/" + name, role)
     radius, width, bead = (NOSE_RADIUS, 0.127, 0.066) if nose else (MAIN_RADIUS, 0.160, 0.079)
     tire(group("Tread", "Tire"), radius, width, bead)
+    # Slightly smoother satin-matte rubber cheek bands on both tire sidewalls (within outer radius).
+    for facing in (-1, 1):
+        sw_profile = [
+            (facing * 0.72 * width / 2, bead + 0.004),
+            (facing * 0.86 * width / 2, bead + 0.010),
+            (facing * 0.968 * width / 2, 0.635 * radius),
+            (facing * 1.006 * width / 2, 0.745 * radius),
+            (facing * 0.968 * width / 2, 0.840 * radius),
+            (facing * 0.895 * width / 2, 0.895 * radius),
+            (facing * 0.845 * width / 2, 0.895 * radius),
+            (facing * 0.935 * width / 2, 0.745 * radius),
+        ]
+        if facing > 0:
+            sw_profile = list(reversed(sw_profile))
+        group("Sidewall", "TireSidewall").revolve(np.zeros(3), X, sw_profile, 48, True)
     half = 0.052 if nose else 0.065
     # An annular hub with its axle bore and dished, turned lip.
     group("Forging", "Hubcap").revolve(
