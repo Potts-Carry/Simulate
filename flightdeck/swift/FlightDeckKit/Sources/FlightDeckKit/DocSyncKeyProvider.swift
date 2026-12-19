@@ -14,13 +14,25 @@ public protocol DocSyncKeyProvider: Sendable {
 
 /// iCloud Keychain implementation (`kSecAttrSynchronizable = true`, `account = "smk:<user_sub>"`).
 ///
-/// Isolating by `userId` prevents cross-account key contamination on shared flight-school iPads
-/// or when switching between staging and production accounts.
+/// Uses the shared `FlightDeckSyncKeychainGroup` when entitled (falling back gracefully to the
+/// default app group or local keychain in unentitled simulator/test hosts).
 public struct ICloudKeychainDocSyncKeyProvider: DocSyncKeyProvider, Sendable {
     public static let service = "systems.sokoly.flightdeck.doc-sync.smk.v1"
     public static let keyLength = 32
+    public let accessGroup: String?
 
-    public init() {}
+    public init(accessGroup: String? = Self.configuredAccessGroup()) {
+        self.accessGroup = accessGroup
+    }
+
+    public static func configuredAccessGroup(in bundle: Bundle = .main) -> String? {
+        guard let raw = bundle.object(forInfoDictionaryKey: "FlightDeckSyncKeychainGroup") as? String else {
+            return nil
+        }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains("$(") else { return nil }
+        return trimmed
+    }
 
     public static func accountKey(for userId: String) -> String {
         "smk:\(userId.trimmingCharacters(in: .whitespacesAndNewlines))"
@@ -28,8 +40,12 @@ public struct ICloudKeychainDocSyncKeyProvider: DocSyncKeyProvider, Sendable {
 
     public func loadKey(for userId: String) -> Data? {
         let account = Self.accountKey(for: userId)
-        return readItem(account: account, synchronizable: true)
-            ?? readItem(account: account, synchronizable: false)
+        for (sync, group) in searchPlan() {
+            if let found = readItem(account: account, synchronizable: sync, accessGroup: group) {
+                return found
+            }
+        }
+        return nil
     }
 
     public func createAndStoreNewKey(for userId: String) -> Data? {
@@ -41,20 +57,17 @@ public struct ICloudKeychainDocSyncKeyProvider: DocSyncKeyProvider, Sendable {
         guard rc == errSecSuccess else { return nil }
 
         let account = Self.accountKey(for: userId)
-        let status = addItem(raw, account: account, synchronizable: true)
-        if status == errSecSuccess {
-            return raw
-        }
-        if status == errSecDuplicateItem {
-            // Another device synced a key concurrently; adopt it instead of splitting keys.
-            return readItem(account: account, synchronizable: true)
-        }
-        if status == errSecMissingEntitlement {
-            // Unentitled simulator/test fallback only.
-            let localStatus = addItem(raw, account: account, synchronizable: false)
-            if localStatus == errSecSuccess { return raw }
-            if localStatus == errSecDuplicateItem {
-                return readItem(account: account, synchronizable: false)
+        for (sync, group) in writePlan() {
+            let status = addItem(raw, account: account, synchronizable: sync, accessGroup: group)
+            if status == errSecSuccess {
+                return raw
+            }
+            if status == errSecDuplicateItem {
+                // Another device synced a key concurrently; adopt it instead of splitting keys.
+                return readItem(account: account, synchronizable: sync, accessGroup: group)
+            }
+            if status != errSecMissingEntitlement {
+                return nil
             }
         }
         return nil
@@ -64,18 +77,31 @@ public struct ICloudKeychainDocSyncKeyProvider: DocSyncKeyProvider, Sendable {
     public func importKey(_ key: Data, for userId: String) -> Bool {
         guard key.count == Self.keyLength else { return false }
         let account = Self.accountKey(for: userId)
-        deleteItem(account: account, synchronizable: true)
-        let status = addItem(key, account: account, synchronizable: true)
-        if status == errSecSuccess { return true }
-        if status == errSecMissingEntitlement {
-            deleteItem(account: account, synchronizable: false)
-            return addItem(key, account: account, synchronizable: false) == errSecSuccess
+        for (sync, group) in writePlan() {
+            deleteItem(account: account, synchronizable: sync, accessGroup: group)
+            let status = addItem(key, account: account, synchronizable: sync, accessGroup: group)
+            if status == errSecSuccess { return true }
+            if status != errSecMissingEntitlement { return false }
         }
         return false
     }
 
-    private func readItem(account: String, synchronizable: Bool) -> Data? {
-        let query: [String: Any] = [
+    private func searchPlan() -> [(Bool, String?)] {
+        if let accessGroup {
+            return [(true, accessGroup), (true, nil), (false, accessGroup), (false, nil)]
+        }
+        return [(true, nil), (false, nil)]
+    }
+
+    private func writePlan() -> [(Bool, String?)] {
+        if let accessGroup {
+            return [(true, accessGroup), (true, nil), (false, nil)]
+        }
+        return [(true, nil), (false, nil)]
+    }
+
+    private func readItem(account: String, synchronizable: Bool, accessGroup: String?) -> Data? {
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.service,
             kSecAttrAccount as String: account,
@@ -83,6 +109,7 @@ public struct ICloudKeychainDocSyncKeyProvider: DocSyncKeyProvider, Sendable {
             kSecReturnData as String: kCFBooleanTrue!,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
+        if let accessGroup { query[kSecAttrAccessGroup as String] = accessGroup }
         var result: AnyObject?
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
               let data = result as? Data,
@@ -92,8 +119,8 @@ public struct ICloudKeychainDocSyncKeyProvider: DocSyncKeyProvider, Sendable {
         return data
     }
 
-    private func addItem(_ key: Data, account: String, synchronizable: Bool) -> OSStatus {
-        let item: [String: Any] = [
+    private func addItem(_ key: Data, account: String, synchronizable: Bool, accessGroup: String?) -> OSStatus {
+        var item: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.service,
             kSecAttrAccount as String: account,
@@ -101,16 +128,18 @@ public struct ICloudKeychainDocSyncKeyProvider: DocSyncKeyProvider, Sendable {
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
             kSecValueData as String: key,
         ]
+        if let accessGroup { item[kSecAttrAccessGroup as String] = accessGroup }
         return SecItemAdd(item as CFDictionary, nil)
     }
 
-    private func deleteItem(account: String, synchronizable: Bool) {
-        let query: [String: Any] = [
+    private func deleteItem(account: String, synchronizable: Bool, accessGroup: String?) {
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.service,
             kSecAttrAccount as String: account,
             kSecAttrSynchronizable as String: synchronizable ? kCFBooleanTrue! : kCFBooleanFalse!,
         ]
+        if let accessGroup { query[kSecAttrAccessGroup as String] = accessGroup }
         SecItemDelete(query as CFDictionary)
     }
 }

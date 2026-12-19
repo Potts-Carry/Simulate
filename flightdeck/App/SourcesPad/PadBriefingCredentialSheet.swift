@@ -1,36 +1,27 @@
+import AuthenticationServices
 import AuthgateKit
 import FlightDeckAuth
 import FlightDeckKit
 import SwiftUI
-import UIKit
 
-/// Briefing credential page (sokoly-cloud design-aerocred-client §7.1):
-/// 1. "Request credential" writes `<label>.fdreq` (this iPad's public key + a label) and opens the
-///    share sheet to AirDrop it to the operator.
-/// 2. The operator runs `flightdeck-issuer issue --request <file> --out <label>.fdcred` and sends
-///    the file back; opening it installs it (`FlightDeckPadApp.handleIncomingUrl`). Pasting the
-///    credential text here works too.
+/// Account hub presenting OIDC/Passkey sign-in, automatic end-to-end encrypted cloud sync status,
+/// pilot profile (Item 19), and aircraft fleet management with zero manual key management UI.
 struct PadBriefingCredentialSheet: View {
     var controller: FlightDeckController? = nil
     @Environment(\.dismiss) private var dismiss
-    @State private var label: String = UIDevice.current.name
-    @State private var status: CredentialInfo? = DeviceCredentialManager().status()
-    @State private var message: String?
-    @State private var isError = false
-    @State private var pasted = ""
     @State private var activeSheet: ActiveSheet?
+    @State private var isUnlockingSync = false
+    @State private var syncUnlockError: String?
+    @State private var unlockCoordinator = PadPasskeyAuthCoordinator()
     private let store = BriefingSettingsStore()
 
     private enum ActiveSheet: Identifiable {
-        case share(ShareFile)
         case pilot
         case vehicle
         case passkeyOnboarding(OidcSettings, String?, OidcSession, startInCreateAccount: Bool)
 
         var id: String {
             switch self {
-            case let .share(item):
-                return "share:\(item.url.absoluteString)"
             case .pilot:
                 return "pilot"
             case .vehicle:
@@ -46,7 +37,7 @@ struct PadBriefingCredentialSheet: View {
             Form {
                 #if FLIGHTDECK_STAGING
                 Section {
-                    PadStagingEnvironmentBanner(subtitle: "Staging Auth & Credentials")
+                    PadStagingEnvironmentBanner(subtitle: "Staging Auth & Cloud Sync")
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                         .listRowBackground(Color.clear)
                 }
@@ -56,7 +47,6 @@ struct PadBriefingCredentialSheet: View {
                         settings: oidcSettings,
                         relyingPartyId: store.oidcRelyingPartyId(),
                         oidc: oidc,
-                        showsDeviceCredentialNote: store.deviceCredentialsEnabled,
                         onOpenCreateAccount: {
                             activeSheet = .passkeyOnboarding(
                                 oidcSettings,
@@ -79,35 +69,25 @@ struct PadBriefingCredentialSheet: View {
                     Section("Account") {
                         Label("OIDC Sign-In Not Configured", systemImage: "person.crop.circle.badge.exclamationmark")
                             .foregroundStyle(.secondary)
-                        Text("Set FLIGHTDECK_OIDC_ISSUER in Local.xcconfig to enable Passkey / OIDC sign-in for ICAO flight plan filing.")
+                        Text("Set FLIGHTDECK_OIDC_ISSUER in Local.xcconfig to enable Passkey / OIDC sign-in for briefings, flight plans, and cloud sync.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
-                if store.deviceCredentialsEnabled {
-                    deviceCredentialSections
-                }
                 if let controller {
+                    cloudSyncSection(controller: controller)
                     pilotAndAircraftHubSections(controller: controller)
                 }
             }
-            .navigationTitle(store.deviceCredentialsEnabled ? "Briefing credential" : "Account")
+            .navigationTitle("Account")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: .briefingCredentialInstalled)) { _ in
-                refresh()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .oidcSessionDidChange)) { _ in
-                controller?.reloadUserFilingStore()
-            }
             .sheet(item: $activeSheet) { sheet in
                 switch sheet {
-                case let .share(item):
-                    ShareSheet(url: item.url)
                 case .pilot:
                     if let controller {
                         PadPilotProfileSheet(controller: controller)
@@ -127,13 +107,117 @@ struct PadBriefingCredentialSheet: View {
                         oidc: oidc,
                         startInCreateAccount: startInCreateAccount,
                         onSignedIn: {
-                            controller?.reloadUserFilingStore()
                             dismiss()
                         }
                     )
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
                 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func cloudSyncSection(controller: FlightDeckController) -> some View {
+        Section {
+            HStack(spacing: 10) {
+                syncStatusIcon(for: controller.docSyncUiState)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("End-to-End Encrypted")
+                        .foregroundStyle(.primary)
+                    Text(syncStatusText(for: controller.docSyncUiState))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if controller.docSyncUiState == .syncing || isUnlockingSync {
+                    ProgressView()
+                }
+            }
+            if controller.docSyncUiState == .needsPasskeyUnlock,
+               let oidcSettings = store.oidcSettings(),
+               let oidc = store.oidcSession {
+                Button {
+                    triggerPasskeyUnlock(
+                        controller: controller,
+                        settings: oidcSettings,
+                        relyingPartyId: store.oidcRelyingPartyId(),
+                        oidc: oidc
+                    )
+                } label: {
+                    Label("Unlock Sync with Passkey", systemImage: "person.badge.key.fill")
+                }
+                .disabled(isUnlockingSync)
+            }
+            if let syncUnlockError, !syncUnlockError.isEmpty {
+                Text(syncUnlockError)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+        } header: {
+            Text("Cloud Sync")
+        } footer: {
+            Text("Pilot profile, aircraft, and flight plan drafts sync automatically across your devices with end-to-end encryption.")
+        }
+    }
+
+    @ViewBuilder
+    private func syncStatusIcon(for state: DocSyncUiState) -> some View {
+        switch state {
+        case .synced:
+            Image(systemName: "checkmark.icloud.fill")
+                .foregroundStyle(.green)
+        case .syncing:
+            Image(systemName: "arrow.triangle.2.circlepath.icloud")
+                .foregroundStyle(.blue)
+        case .offline:
+            Image(systemName: "icloud.slash")
+                .foregroundStyle(.orange)
+        case .needsPasskeyUnlock:
+            Image(systemName: "lock.icloud.fill")
+                .foregroundStyle(.orange)
+        case .signedOut:
+            Image(systemName: "icloud")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func syncStatusText(for state: DocSyncUiState) -> String {
+        switch state {
+        case let .synced(date):
+            return "Up to date · \(date.formatted(date: .omitted, time: .shortened))"
+        case .syncing:
+            return "Syncing…"
+        case .offline:
+            return "Offline — pending changes will sync when connected"
+        case .needsPasskeyUnlock:
+            return "Passkey confirmation required to unlock sync on this device"
+        case .signedOut:
+            return "Sign in to sync across devices"
+        }
+    }
+
+    private func triggerPasskeyUnlock(
+        controller: FlightDeckController,
+        settings: OidcSettings,
+        relyingPartyId: String?,
+        oidc: OidcSession
+    ) {
+        Task {
+            isUnlockingSync = true
+            syncUnlockError = nil
+            defer { isUnlockingSync = false }
+            do {
+                try await unlockCoordinator.unlockSyncWithPasskey(
+                    settings: settings,
+                    relyingPartyId: relyingPartyId,
+                    into: oidc
+                )
+                await controller.runDocSyncCycle(online: true)
+            } catch let e as ASAuthorizationError where e.code == .canceled {
+                syncUnlockError = nil
+            } catch {
+                syncUnlockError = error.localizedDescription
             }
         }
     }
@@ -197,134 +281,12 @@ struct PadBriefingCredentialSheet: View {
             .buttonStyle(.plain)
         }
     }
-
-    /// The aerocred device-credential flow (request file, install, remove); hidden when passkey
-    /// sign-in is the only way in.
-    @ViewBuilder
-    private var deviceCredentialSections: some View {
-        Section("Status") {
-            statusRow
-        }
-
-        Section {
-            TextField("Label", text: $label)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            Button {
-                requestCredential()
-            } label: {
-                Label("Request credential", systemImage: "square.and.arrow.up")
-            }
-        } header: {
-            Text("1 · Request")
-        } footer: {
-            Text("Creates a request file with this iPad's public key and the label, then opens the share sheet. AirDrop it to the operator. Nothing secret is in it.")
-        }
-
-        Section {
-            TextField("Paste credential", text: $pasted, axis: .vertical)
-                .lineLimit(2...4)
-                .font(.system(.footnote, design: .monospaced))
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            Button {
-                install(pasted)
-            } label: {
-                Label("Install pasted credential", systemImage: "checkmark.seal")
-            }
-            .disabled(pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        } header: {
-            Text("2 · Install")
-        } footer: {
-            Text("Usually you just open the .fdcred file the operator sends back; it installs here. Pasting is the fallback.")
-        }
-
-        if let message {
-            Section {
-                Text(message)
-                    .foregroundStyle(isError ? PadTheme.warning : PadTheme.active)
-            }
-        }
-
-        if status != nil {
-            Section {
-                Button(role: .destructive) {
-                    DeviceCredentialManager().removeCredential()
-                    refresh()
-                    show("Credential removed from this iPad.", error: false)
-                } label: {
-                    Label("Remove credential", systemImage: "trash")
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var statusRow: some View {
-        if let status {
-            let until = status.expiresAt.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "no expiry"
-            let expired = status.expiresAt.map { $0 <= Date() } ?? false
-            let bound = status.boundToDevice == true
-            Label {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(expired ? "Expired \(until)" : "Valid until \(until)")
-                    Text(bound ? "Bound to this iPad" : "Not bound to this iPad's key")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            } icon: {
-                Image(systemName: expired || !bound ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
-                    .foregroundStyle(expired || !bound ? PadTheme.warning : PadTheme.active)
-            }
-            if let exp = status.expiresAt, !expired, exp.timeIntervalSinceNow < 7 * 86_400 {
-                Text("Expires within 7 days: request a new one.")
-                    .font(.footnote)
-                    .foregroundStyle(PadTheme.caution)
-            }
-        } else {
-            Label("No credential on this iPad", systemImage: "xmark.seal")
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private func requestCredential() {
-        do {
-            let request = try DeviceCredentialManager().makeRequest(label: label)
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent(request.fileName)
-            try request.fileData().write(to: url, options: .atomic)
-            activeSheet = .share(ShareFile(url: url))
-            show("Request file created. Send it to the operator.", error: false)
-        } catch {
-            show("Could not create the request: \(error.localizedDescription)", error: true)
-        }
-    }
-
-    private func install(_ text: String) {
-        do {
-            let info = try DeviceCredentialManager().install(text)
-            pasted = ""
-            refresh()
-            let until = info.expiresAt.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "no expiry"
-            show("Credential installed, valid until \(until).", error: false)
-        } catch {
-            show(error.localizedDescription, error: true)
-        }
-    }
-
-    private func refresh() {
-        status = DeviceCredentialManager().status()
-    }
-
-    private func show(_ text: String, error: Bool) {
-        message = text
-        isError = error
-    }
 }
 
 extension Notification.Name {
-    /// Posted after a `.fdcred` file was installed from outside the credential page.
+    /// Posted after a `.fdcred` file was installed from outside the account page.
     static let briefingCredentialInstalled = Notification.Name("briefingCredentialInstalled")
-    /// Opens the credential page (launch flag `--open-credential`, for device checks).
+    /// Opens the account page (launch flag `--open-credential`, for device checks).
     static let openBriefingCredentialPage = Notification.Name("openBriefingCredentialPage")
     /// Opens the briefing panel (launch flag `--open-briefing-panel`, for device checks).
     static let openBriefingPanel = Notification.Name("openBriefingPanel")
@@ -334,19 +296,4 @@ extension Notification.Name {
     static let openBriefingPdfFirstItem = Notification.Name("openBriefingPdfFirstItem")
     /// Taps the first SVS briefing badge (launch flag `--tap-first-svs-badge`).
     static let tapFirstSvsBriefingBadge = Notification.Name("tapFirstSvsBriefingBadge")
-}
-
-private struct ShareFile: Identifiable {
-    let url: URL
-    var id: URL { url }
-}
-
-private struct ShareSheet: UIViewControllerRepresentable {
-    let url: URL
-
-    func makeUIViewController(context _: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [url], applicationActivities: nil)
-    }
-
-    func updateUIViewController(_: UIActivityViewController, context _: Context) {}
 }

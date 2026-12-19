@@ -296,12 +296,17 @@ fn decode_loro_object<T: DeserializeOwned>(raw: &Map<String, JsonValue>) -> Opti
         if k == "_deleted" {
             continue;
         }
-        clean.insert(k.clone(), revive_json_value(v));
+        clean.insert(k.clone(), v.clone());
     }
-    serde_json::from_value(JsonValue::Object(clean)).ok()
+    if let Ok(decoded) = serde_json::from_value(JsonValue::Object(clean.clone())) {
+        return Some(decoded);
+    }
+    // Backward compatibility only for legacy snapshots written before arrays used native LoroList.
+    let legacy = revive_legacy_json_value(&JsonValue::Object(clean));
+    serde_json::from_value(legacy).ok()
 }
 
-fn revive_json_value(val: &JsonValue) -> JsonValue {
+fn revive_legacy_json_value(val: &JsonValue) -> JsonValue {
     match val {
         JsonValue::String(s) => {
             let t = s.trim();
@@ -315,7 +320,7 @@ fn revive_json_value(val: &JsonValue) -> JsonValue {
         JsonValue::Object(obj) => {
             let mut m = Map::with_capacity(obj.len());
             for (k, v) in obj {
-                m.insert(k.clone(), revive_json_value(v));
+                m.insert(k.clone(), revive_legacy_json_value(v));
             }
             JsonValue::Object(m)
         }

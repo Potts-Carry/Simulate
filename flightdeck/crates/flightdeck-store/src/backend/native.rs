@@ -1,6 +1,6 @@
 //! Native `redb` ACID storage backend (iOS / visionOS / macOS / Linux).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
@@ -14,7 +14,12 @@ pub(crate) struct NativeRedb {
     db: Arc<Database>,
 }
 
-static OPEN_DATABASES: OnceLock<Mutex<BTreeMap<PathBuf, Weak<Database>>>> = OnceLock::new();
+struct OpenDbEntry {
+    db: Weak<Database>,
+    tables: BTreeSet<&'static str>,
+}
+
+static OPEN_DATABASES: OnceLock<Mutex<BTreeMap<PathBuf, OpenDbEntry>>> = OnceLock::new();
 
 fn table_def(name: &'static str) -> TableDefinition<'static, &'static [u8], &'static [u8]> {
     TableDefinition::new(name)
@@ -24,7 +29,10 @@ fn map_redb<E: core::fmt::Display>(err: E) -> StoreError {
     StoreError::Backend(err.to_string())
 }
 
-fn open_shared_database(path: &Path) -> Result<Arc<Database>, StoreError> {
+fn open_shared_database(
+    path: &Path,
+    tables: &[&'static str],
+) -> Result<(Arc<Database>, bool), StoreError> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -35,24 +43,48 @@ fn open_shared_database(path: &Path) -> Result<Arc<Database>, StoreError> {
     let mut guard = registry
         .lock()
         .map_err(|e| StoreError::Backend(e.to_string()))?;
-    guard.retain(|_, weak| weak.strong_count() > 0);
-    if let Some(existing) = guard.get(&canonical).and_then(Weak::upgrade) {
-        return Ok(existing);
+    guard.retain(|_, entry| entry.db.strong_count() > 0);
+    if let Some(entry) = guard.get(&canonical)
+        && let Some(existing) = entry.db.upgrade()
+    {
+        let missing_table = tables.iter().any(|name| !entry.tables.contains(name));
+        return Ok((existing, missing_table));
     }
     let db = Arc::new(Database::create(path).map_err(map_redb)?);
     let canonical_after = fs::canonicalize(path).unwrap_or(canonical);
-    guard.insert(canonical_after, Arc::downgrade(&db));
-    Ok(db)
+    guard.insert(
+        canonical_after,
+        OpenDbEntry {
+            db: Arc::downgrade(&db),
+            tables: BTreeSet::new(),
+        },
+    );
+    Ok((db, true))
+}
+
+fn record_initialized_tables(path: &Path, tables: &[&'static str]) -> Result<(), StoreError> {
+    let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let registry = OPEN_DATABASES.get_or_init(|| Mutex::new(BTreeMap::new()));
+    let mut guard = registry
+        .lock()
+        .map_err(|e| StoreError::Backend(e.to_string()))?;
+    if let Some(entry) = guard.get_mut(&canonical) {
+        entry.tables.extend(tables.iter().copied());
+    }
+    Ok(())
 }
 
 impl NativeRedb {
     pub(crate) fn open(path: &Path, tables: &[&'static str]) -> Result<Self, StoreError> {
-        let db = open_shared_database(path)?;
-        let write_txn = db.begin_write().map_err(map_redb)?;
-        for &name in tables {
-            let _ = write_txn.open_table(table_def(name)).map_err(map_redb)?;
+        let (db, needs_init) = open_shared_database(path, tables)?;
+        if needs_init {
+            let write_txn = db.begin_write().map_err(map_redb)?;
+            for &name in tables {
+                let _ = write_txn.open_table(table_def(name)).map_err(map_redb)?;
+            }
+            write_txn.commit().map_err(map_redb)?;
+            record_initialized_tables(path, tables)?;
         }
-        write_txn.commit().map_err(map_redb)?;
         Ok(Self { db })
     }
 

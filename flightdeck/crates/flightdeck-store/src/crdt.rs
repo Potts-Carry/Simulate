@@ -346,7 +346,7 @@ fn insert_json_into_map(map: &LoroMap, key: &str, val: &JsonValue) -> Result<(),
             }
             Ok(())
         }
-        JsonValue::Array(_) => map.insert(key, val.to_string()),
+        JsonValue::Array(_) => map.insert(key, LoroValue::from(val.clone())),
     }
     .map_err(|err| StoreError::Encode(format!("loro insert `{key}`: {err}")))
 }

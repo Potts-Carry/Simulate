@@ -3,7 +3,8 @@
 use std::ffi::CString;
 
 use flightdeck_ffi::{
-    FlightDeckByteBuffer, flightdeck_byte_buffer_free,
+    FlightDeckByteBuffer, flightdeck_byte_buffer_free, flightdeck_doc_sync_prf_salt,
+    flightdeck_doc_sync_unwrap_smk, flightdeck_doc_sync_wrap_smk_json,
     flightdeck_session_doc_sync_apply_response_json, flightdeck_session_doc_sync_build_push_json,
     flightdeck_session_doc_sync_clear_key, flightdeck_session_doc_sync_mark_dirty,
     flightdeck_session_doc_sync_notify_foreground, flightdeck_session_doc_sync_plan_json,
@@ -126,4 +127,114 @@ fn doc_sync_ffi_bootstrap_probe_and_key_gate() -> R {
     }
     let _ = std::fs::remove_dir_all(&dir);
     Ok(())
+}
+
+#[test]
+fn doc_sync_ffi_prf_salt_wrap_and_unwrap() -> R {
+    let uid = CString::new("pilot-ffi-sub")?;
+    let other_uid = CString::new("pilot-other")?;
+    let cred_id = CString::new("cred_ffi_01")?;
+    let other_cred = CString::new("cred_ffi_02")?;
+    let smk = [0xA9_u8; 32];
+    let prf_secret = [0x44_u8; 32];
+    let wrong_secret = [0x45_u8; 32];
+    let mut global_salt = [0_u8; 32];
+    let mut user_salt = [0_u8; 32];
+
+    unsafe {
+        assert!(flightdeck_doc_sync_prf_salt(
+            std::ptr::null(),
+            global_salt.as_mut_ptr()
+        ));
+        assert!(flightdeck_doc_sync_prf_salt(
+            uid.as_ptr(),
+            user_salt.as_mut_ptr()
+        ));
+        assert_ne!(global_salt, user_salt);
+
+        let wrapped_str = take_utf8(flightdeck_doc_sync_wrap_smk_json(
+            smk.as_ptr(),
+            smk.len(),
+            prf_secret.as_ptr(),
+            prf_secret.len(),
+            global_salt.as_ptr(),
+            global_salt.len(),
+            uid.as_ptr(),
+            cred_id.as_ptr(),
+        ));
+        let wrapped: Value = serde_json::from_str(&wrapped_str)?;
+        assert_eq!(wrapped["kdf_version"], 1);
+        let key_id = CString::new(wrapped["key_id"].as_str().ok_or("missing key_id")?)?;
+        let b64 = CString::new(
+            wrapped["wrapped_smk_b64"]
+                .as_str()
+                .ok_or("missing wrapped_smk_b64")?,
+        )?;
+
+        let mut recovered = [0_u8; 32];
+        assert!(flightdeck_doc_sync_unwrap_smk(
+            b64.as_ptr(),
+            prf_secret.as_ptr(),
+            prf_secret.len(),
+            uid.as_ptr(),
+            cred_id.as_ptr(),
+            key_id.as_ptr(),
+            recovered.as_mut_ptr(),
+        ));
+        assert_eq!(recovered, smk);
+        assert_unwrap_rejections(
+            &b64,
+            &prf_secret,
+            &wrong_secret,
+            &uid,
+            &other_uid,
+            &cred_id,
+            &other_cred,
+            &key_id,
+        );
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn assert_unwrap_rejections(
+    b64: &CString,
+    prf_secret: &[u8; 32],
+    wrong_secret: &[u8; 32],
+    uid: &CString,
+    other_uid: &CString,
+    cred_id: &CString,
+    other_cred: &CString,
+    key_id: &CString,
+) {
+    let mut recovered = [0_u8; 32];
+    unsafe {
+        assert!(!flightdeck_doc_sync_unwrap_smk(
+            b64.as_ptr(),
+            wrong_secret.as_ptr(),
+            wrong_secret.len(),
+            uid.as_ptr(),
+            cred_id.as_ptr(),
+            key_id.as_ptr(),
+            recovered.as_mut_ptr(),
+        ));
+        assert!(!flightdeck_doc_sync_unwrap_smk(
+            b64.as_ptr(),
+            prf_secret.as_ptr(),
+            prf_secret.len(),
+            other_uid.as_ptr(),
+            cred_id.as_ptr(),
+            key_id.as_ptr(),
+            recovered.as_mut_ptr(),
+        ));
+        assert!(!flightdeck_doc_sync_unwrap_smk(
+            b64.as_ptr(),
+            prf_secret.as_ptr(),
+            prf_secret.len(),
+            uid.as_ptr(),
+            other_cred.as_ptr(),
+            key_id.as_ptr(),
+            recovered.as_mut_ptr(),
+        ));
+    }
 }

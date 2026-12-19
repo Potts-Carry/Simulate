@@ -942,6 +942,29 @@ FlightDeckByteBuffer flightdeck_session_doc_sync_apply_response_json(
 FlightDeckByteBuffer flightdeck_session_doc_sync_status_json(
     const FlightDeckSession *session
 );
+bool flightdeck_doc_sync_prf_salt(
+    const char *user_id_utf8,
+    uint8_t *out_32_bytes
+);
+FlightDeckByteBuffer flightdeck_doc_sync_wrap_smk_json(
+    const uint8_t *smk_ptr,
+    size_t smk_len,
+    const uint8_t *prf_secret_ptr,
+    size_t prf_secret_len,
+    const uint8_t *prf_salt_ptr,
+    size_t prf_salt_len,
+    const char *user_id_utf8,
+    const char *credential_id_utf8
+);
+bool flightdeck_doc_sync_unwrap_smk(
+    const char *wrapped_smk_b64_utf8,
+    const uint8_t *prf_secret_ptr,
+    size_t prf_secret_len,
+    const char *user_id_utf8,
+    const char *credential_id_utf8,
+    const char *expected_key_id_utf8,
+    uint8_t *out_32_bytes
+);
 
 bool flightdeck_build_is_staging(void);
 
