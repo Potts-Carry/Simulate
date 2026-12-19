@@ -391,6 +391,7 @@ impl MapLibreRig {
                     body,
                     input.active_vehicle,
                     &input.estimated_vehicle,
+                    input.model_origin_from_cg_frd_m,
                     surface.size(),
                     undulation_m,
                 )?;

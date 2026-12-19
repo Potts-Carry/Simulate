@@ -13,7 +13,11 @@ pub const EXTERNAL_FOV_Y_DEG: f64 = 55.0;
 /// Vertical field of view of the optical sensor gimbal aperture, degrees.
 pub const SENSOR_FOV_Y_DEG: f64 = 45.0;
 /// Vertical field of view of the PFD `ConformalSvs3D` underlay, degrees.
-pub const SVS_FOV_Y_DEG: f64 = 50.0;
+///
+/// Matches `Indicate`'s `480×360` PFD pitch scale (`7.2 px/deg`, i.e. focal length
+/// `f = 7.2 * 180 / π ≈ 412.53 px`, `2 * atan(180 / f) ≈ 47.1464°`), keeping the 3D SVS
+/// horizon aligned with the PFD horizon line across normal approach/climb pitch angles.
+pub const SVS_FOV_Y_DEG: f64 = 47.146_397_119_402_195;
 
 /// Look-offset limits and full-deflection rate: wide enough to see over a
 /// shoulder, short of flipping the view upside down.

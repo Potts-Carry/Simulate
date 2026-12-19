@@ -30,12 +30,14 @@ pub fn geoid_undulation_m(datum: Option<CatalogVerticalDatum>, lat_rad: f64, lon
 }
 
 /// The centerline cockpit-height SVS camera's stamp on the navigation solution `vehicle`
-/// over `body`.
+/// over `body`, its structural eye offset measured from the drawn airframe's origin
+/// `model_origin_from_cg_frd_m` ahead of the centre of gravity.
 pub fn svs_stamp(
     timestamp: SimInstant,
     body: BodyEllipsoid,
     active_vehicle: Option<FreeFlightVehicle>,
     vehicle: &VehicleState,
+    model_origin_from_cg_frd_m: DVec3,
     [w, h]: [u32; 2],
     undulation_m: f64,
 ) -> Result<ConformalFrameStamp, AppSimError> {
@@ -52,7 +54,7 @@ pub fn svs_stamp(
         default_render_body(body),
         vehicle,
         &svs_mount_for(active_vehicle),
-        DVec3::ZERO,
+        -model_origin_from_cg_frd_m,
         frustum,
         undulation_m,
     )?)
@@ -113,5 +115,39 @@ pub(crate) fn effective_near_m(near_m: f64) -> f64 {
         near_m.clamp(COCKPIT_NEAR_M, DEFAULT_FAR_CLIP_M - 1.0)
     } else {
         DEFAULT_NEAR_CLIP_M
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::camera_view::pilot_eye_mount;
+    use sim_geo::Geodetic;
+
+    #[test]
+    fn svs_stamp_applies_model_origin_from_cg_lever_arm() -> Result<(), AppSimError> {
+        let vehicle =
+            VehicleState::level_flight(&Geodetic::from_degrees(39.13, -75.47, 100.0), 0.2, 55.0);
+        let model_origin_from_cg = DVec3::new(0.45, 0.0, -0.35);
+        let undulation_m = -34.0;
+        let stamp = svs_stamp(
+            SimInstant::START,
+            BodyEllipsoid::WGS84,
+            Some(FreeFlightVehicle::JsbsimC172),
+            &vehicle,
+            model_origin_from_cg,
+            [480, 360],
+            undulation_m,
+        )?;
+        let pilot = pilot_eye_mount().pose(&vehicle, -model_origin_from_cg);
+        let pilot_geo = BodyEllipsoid::WGS84.fixed_to_geodetic(pilot.position_ecef);
+        let pilot_msl_m = pilot_geo.height_m - undulation_m;
+        assert!(
+            (stamp.anchor.altitude_msl_m - pilot_msl_m).abs() < 1e-6,
+            "SVS eye MSL {:.6} m must match pilot eye MSL {:.6} m",
+            stamp.anchor.altitude_msl_m,
+            pilot_msl_m
+        );
+        Ok(())
     }
 }

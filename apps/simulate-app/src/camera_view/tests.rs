@@ -168,3 +168,26 @@ fn the_c172_eye_is_one_point_for_the_cameras_and_the_fdm() {
     let svs_body = body(svs.position_ecef);
     assert!((svs_body.x - eye_frd.x).abs() < 1e-6 && (svs_body.z - eye_frd.z).abs() < 1e-6);
 }
+
+#[test]
+fn svs_fov_matches_indicate_pfd_pitch_scale_and_horizon() {
+    const PFD_HALF_H_PX: f64 = 180.0;
+    const PFD_PX_PER_DEG: f64 = 7.2;
+    let focal_px = PFD_PX_PER_DEG * 180.0 / std::f64::consts::PI;
+    let expected_fov_deg = 2.0 * (PFD_HALF_H_PX / focal_px).atan().to_degrees();
+    assert!(
+        (super::SVS_FOV_Y_DEG - expected_fov_deg).abs() < 1e-12,
+        "SVS_FOV_Y_DEG ({}) must match Indicate PFD 7.2 px/deg ({expected_fov_deg})",
+        super::SVS_FOV_Y_DEG
+    );
+    let svs_focal_px = PFD_HALF_H_PX / (0.5 * super::SVS_FOV_Y_DEG.to_radians()).tan();
+    for pitch_deg in [-10.0_f64, -5.0, 0.0, 5.0, 10.0] {
+        let pfd_horizon_y = pitch_deg * PFD_PX_PER_DEG;
+        let svs_horizon_y = svs_focal_px * pitch_deg.to_radians().tan();
+        let err_px = (pfd_horizon_y - svs_horizon_y).abs();
+        assert!(
+            err_px < 0.75,
+            "pitch {pitch_deg}°: PFD horizon {pfd_horizon_y:.2} px vs SVS {svs_horizon_y:.2} px (err {err_px:.2} px)"
+        );
+    }
+}

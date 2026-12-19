@@ -289,7 +289,7 @@ pub(crate) fn hud_runway_for_vehicle(
         unpaved: rwy.surface.is_unpaved(),
         course_rad,
         length_m,
-        width_m: rwy.width_m as f32,
+        width_m: (rwy.width_m * scale) as f32,
         far_down_offset_m: (far_ned.z - thr_ned.z) as f32,
         glide_path_rad: rwy.glidepath_rad as f32,
         status: SignalStatus::Valid,
