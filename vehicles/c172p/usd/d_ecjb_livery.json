@@ -1,84 +1,162 @@
 {
   "tail": "D-ECJB",
+  "standoff_m": 0.0022,
+  "photo": {
+    "source": "Primary: Wikimedia Commons File:Reims-Cessna_F172P_Skyhawk_Private,_Berlin,_Technik_Museum,_Germany_PP1311945829.jpg (1200x800, 2011-07-27, GFDL 1.2, starboard profile at Deutsches Technikmuseum Berlin). Cross-checked: File:Cessna_F172P_Skyhawk_II_(cn_2087,_D-ECJB)_2012-01-26_Andre_Gerwing_Collection_ID_005527.jpg (3872x2592, 2012-01-26, CC BY-SA 4.0, port underside + underwing D-ECJB), File:Mathias_Rust_Cessna_172_(33792333050).jpg & (34019399252).jpg & (34136330796)_(2).jpg (5472x3648, 2017-04-18, CC BY 2.0), File:Cessna_172_D-ECJB_of_Mathias_Rust.jpg (3456x2304, 2010-12-30, CC BY 2.0). Reference only, not redistributed.",
+    "aircraft": "1985 Reims/Cessna F172P Skyhawk II, c/n F17202087, Aero-Club Hamburg e.V. (Uetersen EDHE); flown by Mathias Rust to Moscow on 28 May 1987, preserved in original paint at Deutsches Technikmuseum Berlin.",
+    "side": "starboard",
+    "anchors_px_to_model_m": [
+      { "what": "spinner tip (PP1311945829.jpg 1200x800)", "px": [1165, 456], "model_yz": [2.394, 0.055] },
+      { "what": "beacon top (PP1311945829.jpg 1200x800)", "px": [180, 207], "model_yz": [-5.304, 1.464] },
+      { "what": "rudder top-aft corner (PP1311945829.jpg 1200x800)", "px": [126, 224], "model_yz": [-5.977, 1.309] },
+      { "what": "windscreen base centre (PP1311945829.jpg 1200x800)", "px": [870, 382], "model_yz": [0.914, 0.348] }
+    ],
+    "color_notes": "All six Deutsches Technikmuseum Berlin photographs confirm D-ECJB is Vestal White (Cessna CES1054-C53) with a wide glossy Midnight Navy / Jet-Black lower fuselage band, a narrow warm Harvest Gold / Metallic Ochre upper accent stripe framing a white upper cowl cheek panel, glossy Midnight Navy spinner and dorsal fin leading edge, upright Vestal White DIN 1451 D-ECJB registration inside the wide aft dark band, upright black LuftVZO D-ECJB under the lower port wing, and a horizontal West German Bundesflagge strictly forward of the rudder hinge."
+  },
   "materials": {
-    "MatLiverySignalRed": { "diffuse": [0.74, 0.055, 0.055], "metallic": 0.02, "roughness": 0.28 },
-    "MatLiveryCrimson": { "diffuse": [0.34, 0.025, 0.04], "metallic": 0.02, "roughness": 0.30 },
-    "MatLiveryBlack": { "diffuse": [0.035, 0.035, 0.04], "metallic": 0.0, "roughness": 0.32 },
-    "MatFlagBlack": { "diffuse": [0.025, 0.025, 0.03], "metallic": 0.0, "roughness": 0.30 },
-    "MatFlagRed": { "diffuse": [0.78, 0.04, 0.04], "metallic": 0.0, "roughness": 0.30 },
-    "MatFlagGold": { "diffuse": [0.92, 0.68, 0.04], "metallic": 0.02, "roughness": 0.30 }
+    "MatLiveryMidnightNavy": { "diffuse": [0.014, 0.018, 0.028], "metallic": 0.03, "roughness": 0.19 },
+    "MatLiveryHarvestGold": { "diffuse": [0.48, 0.31, 0.10], "metallic": 0.18, "roughness": 0.24 },
+    "MatLiveryRegWhite": { "diffuse": [0.91, 0.91, 0.895], "metallic": 0.0, "roughness": 0.20 },
+    "MatLiveryBlack": { "diffuse": [0.018, 0.019, 0.022], "metallic": 0.0, "roughness": 0.26 },
+    "MatFlagBlack": { "diffuse": [0.018, 0.018, 0.020], "metallic": 0.0, "roughness": 0.22 },
+    "MatFlagRed": { "diffuse": [0.62, 0.025, 0.020], "metallic": 0.0, "roughness": 0.22 },
+    "MatFlagGold": { "diffuse": [0.86, 0.56, 0.020], "metallic": 0.0, "roughness": 0.22 }
   },
   "stripes": [
     {
-      "name": "CheatlineRed",
-      "what": "1980s Reims/Cessna F172P Skyhawk II bright-red upper fuselage cheatline from nose cowl aft under registration to tailcone",
-      "material": "MatLiverySignalRed",
+      "name": "CheatlineMidnightNavy",
+      "what": "Wide glossy Midnight Navy / Jet-Black fuselage cheatline starting cleanly on the curved nose bowl cheek, widening across the aft tailcone behind white D-ECJB, and tapering cleanly beneath the horizontal stabilizer",
+      "material": "MatLiveryMidnightNavy",
+      "rudder": false,
       "upper_yz": [
-        [1.88, -0.04], [1.20, -0.10], [0.40, -0.18], [-0.60, -0.22],
-        [-1.80, -0.24], [-3.00, -0.25], [-4.20, -0.24]
+        [1.84, 0.02], [1.65, -0.005], [1.15, -0.02], [0.35, -0.045],
+        [-0.65, -0.055], [-1.65, -0.045], [-2.35, -0.035],
+        [-3.10, -0.045], [-3.78, -0.065], [-4.15, -0.175],
+        [-4.50, -0.255], [-4.82, -0.265]
       ],
       "lower_yz": [
-        [1.88, -0.08], [1.20, -0.175], [0.40, -0.26], [-0.60, -0.30],
-        [-1.80, -0.315], [-3.00, -0.32], [-4.20, -0.295]
+        [1.84, -0.175], [1.65, -0.185], [1.15, -0.205], [0.35, -0.245],
+        [-0.65, -0.295], [-1.65, -0.355], [-2.35, -0.385],
+        [-3.10, -0.39], [-3.78, -0.39], [-4.15, -0.395],
+        [-4.50, -0.405], [-4.82, -0.41]
       ]
     },
     {
-      "name": "CheatlineCrimson",
-      "what": "Dark-crimson lower companion accent stripe beneath the Skyhawk II red cheatline",
-      "material": "MatLiveryCrimson",
+      "name": "CheatlineHarvestGold",
+      "what": "Warm metallic Harvest Gold upper accent stripe separated from the wide Midnight Navy band by a crisp white pinstripe, terminating cleanly ahead of the aft D-ECJB registration",
+      "material": "MatLiveryHarvestGold",
+      "rudder": false,
       "upper_yz": [
-        [1.72, -0.12], [1.10, -0.205], [0.35, -0.29], [-0.60, -0.33],
-        [-1.80, -0.345], [-3.00, -0.35], [-4.15, -0.32]
+        [1.68, 0.065], [1.15, 0.048], [0.35, 0.025],
+        [-0.65, 0.015], [-1.65, 0.025], [-2.22, 0.035]
       ],
       "lower_yz": [
-        [1.72, -0.145], [1.10, -0.25], [0.35, -0.34], [-0.60, -0.38],
-        [-1.80, -0.39], [-3.00, -0.39], [-4.15, -0.355]
+        [1.66, 0.020], [1.15, 0.004], [0.35, -0.020],
+        [-0.65, -0.030], [-1.65, -0.020], [-2.18, -0.010]
       ]
     },
     {
-      "name": "FinLeadingRed",
-      "what": "Diagonal Skyhawk II red fin band sweeping up the vertical stabilizer dorsal leading edge below the Bundesflagge",
-      "material": "MatLiverySignalRed",
+      "name": "CowlGoldDiagonal",
+      "what": "Forward-angled Harvest Gold cowl accent rising cleanly across the side-facing cowl cheek to frame the white upper nose panel",
+      "material": "MatLiveryHarvestGold",
+      "standoff_offset_m": 0.0001,
+      "rudder": false,
+      "smooth": false,
       "upper_yz": [
-        [-4.45, 0.42], [-4.72, 0.56], [-4.96, 0.70]
+        [1.76, 0.165], [1.68, 0.055]
       ],
       "lower_yz": [
-        [-4.55, 0.36], [-4.84, 0.50], [-5.10, 0.64]
+        [1.72, 0.165], [1.64, 0.055]
+      ]
+    },
+    {
+      "name": "CowlTopGoldTrim",
+      "what": "Narrow Harvest Gold upper cowl cheek trim running aft from the forward diagonal toward the windscreen corner",
+      "material": "MatLiveryHarvestGold",
+      "standoff_offset_m": 0.0001,
+      "rudder": false,
+      "upper_yz": [
+        [1.76, 0.172], [1.45, 0.195], [1.15, 0.212], [0.98, 0.218]
+      ],
+      "lower_yz": [
+        [1.76, 0.148], [1.45, 0.172], [1.15, 0.190], [0.98, 0.196]
+      ]
+    },
+    {
+      "name": "CowlShoulderMidnightNavy",
+      "what": "Glossy Midnight Navy upper cowl cheek accent directly above CowlTopGoldTrim, staying strictly on clean side-facing cowl skin",
+      "material": "MatLiveryMidnightNavy",
+      "rudder": false,
+      "upper_yz": [
+        [1.76, 0.215], [1.45, 0.242], [1.15, 0.258], [0.98, 0.262]
+      ],
+      "lower_yz": [
+        [1.76, 0.172], [1.45, 0.195], [1.15, 0.212], [0.98, 0.218]
+      ]
+    },
+    {
+      "name": "FinLeadingNavy",
+      "what": "Midnight Navy dorsal fin spine and vertical stabilizer leading-edge accent seated cleanly inside the fin side skin strictly forward of the Bundesflagge",
+      "material": "MatLiveryMidnightNavy",
+      "rudder": false,
+      "upper_yz": [
+        [-3.95, 0.25], [-4.28, 0.36], [-4.52, 0.52], [-4.76, 0.80],
+        [-5.00, 1.06], [-5.21, 1.32]
+      ],
+      "lower_yz": [
+        [-4.02, 0.20], [-4.36, 0.31], [-4.61, 0.48], [-4.85, 0.76],
+        [-5.08, 1.02], [-5.28, 1.30]
       ]
     }
   ],
   "fin_flash": [
     {
       "name": "FinFlagBlack",
-      "what": "West German Bundesflagge top black band on vertical stabilizer (LuftVZO Anlage 1)",
+      "what": "West German Bundesflagge top black band on fixed vertical stabilizer (LuftVZO Anlage 1, 5:3 ratio, strictly forward of rudder hinge)",
       "material": "MatFlagBlack",
-      "upper_yz": [[-4.98, 1.05], [-5.38, 1.05]],
-      "lower_yz": [[-4.91, 0.96], [-5.31, 0.96]]
+      "upper_yz": [[-5.14, 1.15], [-5.39, 1.15]],
+      "lower_yz": [[-5.14, 1.10], [-5.39, 1.10]]
     },
     {
       "name": "FinFlagRed",
-      "what": "West German Bundesflagge middle red band on vertical stabilizer (LuftVZO Anlage 1)",
+      "what": "West German Bundesflagge middle red band on fixed vertical stabilizer (LuftVZO Anlage 1)",
       "material": "MatFlagRed",
-      "upper_yz": [[-4.91, 0.96], [-5.31, 0.96]],
-      "lower_yz": [[-4.84, 0.87], [-5.24, 0.87]]
+      "upper_yz": [[-5.14, 1.10], [-5.39, 1.10]],
+      "lower_yz": [[-5.14, 1.05], [-5.39, 1.05]]
     },
     {
       "name": "FinFlagGold",
-      "what": "West German Bundesflagge bottom gold band on vertical stabilizer (LuftVZO Anlage 1)",
+      "what": "West German Bundesflagge bottom gold band on fixed vertical stabilizer (LuftVZO Anlage 1)",
       "material": "MatFlagGold",
-      "upper_yz": [[-4.84, 0.87], [-5.24, 0.87]],
-      "lower_yz": [[-4.77, 0.78], [-5.17, 0.78]]
+      "upper_yz": [[-5.14, 1.05], [-5.39, 1.05]],
+      "lower_yz": [[-5.14, 1.00], [-5.39, 1.00]]
     }
   ],
   "registration": {
     "text": "D-ECJB",
-    "material": "MatLiveryBlack",
-    "center_yz": [-3.15, -0.05],
-    "regulation": "ICAO Annex 7 §4.2.2 & LuftVZO Anlage 1 (Abschnitt II): fuselage registration at least 30 cm (0.30 m) high, upright Roman block capitals, width 2/3 height, stroke 1/6 height, hyphen between nationality mark D and 4-letter registration ECJB",
+    "material": "MatLiveryRegWhite",
+    "font_style": "din1451",
+    "center_yz": [-3.05, -0.22],
+    "regulation": "ICAO Annex 7 §4.2.2 & LuftVZO Anlage 1 (Abschnitt II): 30 cm upright Vestal White DIN 1451 block capitals inside the wide aft Midnight Navy band, width 2/3 height, stroke 1/6 height",
     "cap_height_m": 0.30,
     "glyph_width_h": 0.6667,
     "stroke_h": 0.1667,
     "gap_h": 0.20,
     "slant": 0.0
+  },
+  "underwing_registration": {
+    "text": "D-ECJB",
+    "material": "MatLiveryBlack",
+    "font_style": "din1451",
+    "wing": "port",
+    "center_xy": [-3.85, -0.10],
+    "regulation": "LuftVZO Anlage 1 (Abschnitt II): 50 cm upright black DIN 1451 block capitals on lower port wing outboard of lift strut, tops toward leading edge, reading inboard to outboard (confirmed by ID_005527.jpg and 33792333050.jpg)",
+    "cap_height_m": 0.50,
+    "glyph_width_h": 0.6667,
+    "stroke_h": 0.1667,
+    "gap_h": 0.22,
+    "slant": 0.0,
+    "top_towards": "leading_edge",
+    "reading_direction": "inboard_to_outboard"
   }
 }

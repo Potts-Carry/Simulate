@@ -1,7 +1,7 @@
 #usda 1.0
 (
     defaultPrim = "C172"
-    doc = """D-ECJB (1987 Reims/Cessna F172P Skyhawk II, c/n F17202087, Aero-Club Hamburg e.V.,
+    doc = """D-ECJB (1985 Reims/Cessna F172P Skyhawk II, c/n F17202087, Aero-Club Hamburg e.V.,
 Uetersen EDHE; Mathias Rust's Helsinki-Malmi -> Moscow flight of 28 May 1987) composed
 over c172p_airframe.usda and the generic BSD-3-Clause c172.usdc airframe."""
     metersPerUnit = 1
@@ -12,6 +12,17 @@ over c172p_airframe.usda and the generic BSD-3-Clause c172.usdc airframe."""
 over "C172"
 {
     string sim:tail = "D-ECJB"
+
+    over "Powerplant"
+    {
+        over "PropellerHub"
+        {
+            over "Spinner"
+            {
+                rel material:binding = </C172/Materials/MatLiveryMidnightNavy>
+            }
+        }
+    }
 
     over "Cabin"
     {

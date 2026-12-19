@@ -1,60 +1,116 @@
 {
   "tail": "N53295",
+  "standoff_m": 0.0022,
+  "photo": {
+    "source": "Primary: Wikimedia Commons File:Cessna_172P_Skyhawk_II,_Aeroview_AN1326638.jpg (PH-SEL, 1600x1112, 2008-02-03, GFDL 1.2, level starboard profile). Cross-checked: File:Cessna_172P_Skyhawk_II_(OH-CMP)_01.jpg (c/n 17274422, 1981 C172P Skyhawk II, 3600x2700, 2021-03-10, CC BY-SA 4.0) & File:Cessna_172P_Skyhawk_P_II_(N5459K,_cn_17274125)_(4-20-2023).jpg (3042x2028, 2023-04-20, CC BY-SA 4.0). Reference only, not redistributed.",
+    "provenance_note": "FAA registry audit found N53295 historically belonged to a 1979 Cessna 152 (c/n 15283529) while 1982 Cessna 172P s/n 17274810 originally flew as N53732 (later RP-C2035). The simulator retains tail identifier N53295 for compatibility and anchors the Vestal White / Royal Blue / Sky Blue scheme geometry and white-balanced colours directly to photographed Cessna 172P Skyhawk II PH-SEL (Aeroview_AN1326638.jpg).",
+    "side": "starboard",
+    "anchors_px_to_model_m": [
+      { "what": "spinner tip (Aeroview_AN1326638.jpg 1280x890)", "px": [1140, 406], "model_yz": [2.394, 0.055] },
+      { "what": "beacon top (Aeroview_AN1326638.jpg 1280x890)", "px": [149, 234], "model_yz": [-5.304, 1.464] },
+      { "what": "rudder top-aft corner (Aeroview_AN1326638.jpg 1280x890)", "px": [75, 248], "model_yz": [-5.977, 1.309] },
+      { "what": "windscreen base centre (Aeroview_AN1326638.jpg 1280x890)", "px": [902, 360], "model_yz": [0.914, 0.348] }
+    ],
+    "fit": "least-squares similarity on PH-SEL level starboard profile; 0.00798 m/px, -0.34 deg rotation, 0.156 m RMS across full 8.37 m length"
+  },
   "materials": {
-    "MatLiveryRoyalBlue": { "diffuse": [0.055, 0.175, 0.52], "metallic": 0.04, "roughness": 0.28 },
-    "MatLiverySkyBlue": { "diffuse": [0.20, 0.46, 0.78], "metallic": 0.04, "roughness": 0.28 }
+    "MatLiveryRoyalBlue": { "diffuse": [0.018, 0.052, 0.175], "metallic": 0.04, "roughness": 0.20 },
+    "MatLiverySkyBlue": { "diffuse": [0.055, 0.220, 0.490], "metallic": 0.04, "roughness": 0.20 },
+    "MatLiveryRegWhite": { "diffuse": [0.91, 0.91, 0.895], "metallic": 0.0, "roughness": 0.20 }
   },
   "stripes": [
     {
       "name": "CheatlineRoyalBlue",
-      "what": "1982 Cessna 172P Skyhawk II factory royal-blue upper fuselage cheatline",
+      "what": "Photo-anchored Royal Blue fuselage cheatline sweeping smoothly from curved nose cheek beneath cabin windows, widening across the aft tailcone behind white N53295, and tapering cleanly beneath the horizontal stabilizer",
       "material": "MatLiveryRoyalBlue",
+      "rudder": false,
       "upper_yz": [
-        [1.86, -0.03], [1.15, -0.10], [0.35, -0.17], [-0.65, -0.21],
-        [-1.85, -0.23], [-3.05, -0.25], [-4.20, -0.24]
+        [1.84, 0.00], [1.45, -0.015], [0.75, -0.04], [-0.30, -0.06],
+        [-1.40, -0.055], [-2.20, -0.04], [-3.05, -0.045], [-3.78, -0.065],
+        [-4.15, -0.175], [-4.50, -0.255], [-4.82, -0.265]
       ],
       "lower_yz": [
-        [1.86, -0.075], [1.15, -0.17], [0.35, -0.25], [-0.65, -0.29],
-        [-1.85, -0.305], [-3.05, -0.315], [-4.20, -0.295]
+        [1.84, -0.115], [1.45, -0.14], [0.75, -0.19], [-0.30, -0.26],
+        [-1.40, -0.34], [-2.20, -0.375], [-3.05, -0.385], [-3.78, -0.385],
+        [-4.15, -0.392], [-4.50, -0.402], [-4.82, -0.408]
+      ]
+    },
+    {
+      "name": "CheatlineRoyalPin",
+      "what": "Parallel narrow lower Royal Blue pinstripe beneath the main cheatline from nose cowl to aft tailcone",
+      "material": "MatLiveryRoyalBlue",
+      "rudder": false,
+      "upper_yz": [
+        [1.82, -0.145], [1.35, -0.175], [0.65, -0.23], [-0.35, -0.30],
+        [-1.45, -0.38], [-2.40, -0.415], [-3.40, -0.42], [-4.15, -0.425]
+      ],
+      "lower_yz": [
+        [1.82, -0.165], [1.35, -0.198], [0.65, -0.255], [-0.35, -0.328],
+        [-1.45, -0.408], [-2.40, -0.442], [-3.40, -0.445], [-4.15, -0.445]
       ]
     },
     {
       "name": "CheatlineSkyBlue",
-      "what": "1982 Cessna 172P Skyhawk II sky-blue lower fuselage accent stripe",
+      "what": "Sleek Sky Blue upper companion accent stripe running parallel above the Royal Blue cheatline from the nose cowl cheek beneath the cabin windows to the rear cabin",
       "material": "MatLiverySkyBlue",
+      "rudder": false,
       "upper_yz": [
-        [1.70, -0.115], [1.05, -0.20], [0.30, -0.28], [-0.65, -0.32],
-        [-1.85, -0.335], [-3.05, -0.345], [-4.15, -0.32]
+        [1.82, 0.055], [1.35, 0.042], [0.65, 0.015], [-0.35, -0.005],
+        [-1.45, 0.002], [-2.18, 0.015]
       ],
       "lower_yz": [
-        [1.70, -0.145], [1.05, -0.25], [0.30, -0.335], [-0.65, -0.375],
-        [-1.85, -0.385], [-3.05, -0.39], [-4.15, -0.36]
+        [1.82, 0.025], [1.35, 0.012], [0.65, -0.015], [-0.35, -0.035],
+        [-1.45, -0.028], [-2.14, -0.015]
       ]
     },
     {
-      "name": "FinStripeRoyalBlue",
-      "what": "Diagonal royal-blue vertical stabilizer band",
-      "material": "MatLiveryRoyalBlue",
-      "upper_yz": [[-4.55, 0.44], [-4.88, 0.72], [-5.16, 0.98]],
-      "lower_yz": [[-4.68, 0.38], [-5.01, 0.66], [-5.29, 0.92]]
+      "name": "CowlAccentSkyBlue",
+      "what": "Glossy Sky Blue upper nose cowling cheek accent seated cleanly on side-facing cowl skin below the top ridge",
+      "material": "MatLiverySkyBlue",
+      "rudder": false,
+      "upper_yz": [
+        [1.80, 0.165], [1.50, 0.198], [1.20, 0.220], [0.98, 0.228]
+      ],
+      "lower_yz": [
+        [1.80, 0.095], [1.50, 0.125], [1.20, 0.145], [0.98, 0.155]
+      ]
     },
     {
-      "name": "FinStripeSkyBlue",
-      "what": "Companion sky-blue vertical stabilizer band",
+      "name": "FinSweepRoyalBlue",
+      "what": "Photo-anchored Royal Blue horizontal-sweeping vertical stabilizer band curving smoothly from the dorsal fin leading edge across the fixed fin and cleanly across the rudder hinge seam to the rudder trailing edge",
+      "material": "MatLiveryRoyalBlue",
+      "rudder": true,
+      "upper_yz": [
+        [-4.34, 0.34], [-4.72, 0.40], [-5.15, 0.46], [-5.44, 0.51], [-5.64, 0.55]
+      ],
+      "lower_yz": [
+        [-4.20, 0.20], [-4.65, 0.245], [-5.12, 0.30], [-5.40, 0.34], [-5.57, 0.37]
+      ]
+    },
+    {
+      "name": "FinSweepSkyBlue",
+      "what": "Companion Sky Blue upper fin accent sweeping smoothly parallel to FinSweepRoyalBlue cleanly across the fin/rudder seam",
       "material": "MatLiverySkyBlue",
-      "upper_yz": [[-4.72, 0.36], [-5.05, 0.64], [-5.33, 0.90]],
-      "lower_yz": [[-4.82, 0.31], [-5.15, 0.59], [-5.42, 0.85]]
+      "rudder": true,
+      "upper_yz": [
+        [-4.39, 0.41], [-4.76, 0.47], [-5.18, 0.54], [-5.47, 0.59], [-5.67, 0.63]
+      ],
+      "lower_yz": [
+        [-4.36, 0.37], [-4.73, 0.43], [-5.15, 0.50], [-5.44, 0.55], [-5.65, 0.59]
+      ]
     }
   ],
   "registration": {
     "text": "N53295",
-    "material": "MatLiveryRoyalBlue",
-    "center_yz": [-3.18, -0.05],
-    "regulation": "14 CFR 45.29: 12-inch (0.3048 m) fixed-wing registration markings",
+    "material": "MatLiveryRegWhite",
+    "font_style": "us_cessna",
+    "slant_direction": "aft",
+    "center_yz": [-3.02, -0.21],
+    "regulation": "14 CFR 45.29: 12-inch (0.3048 m) slanted fixed-wing registration markings with aft slant on both port and starboard sides, seated inside the wide aft Royal Blue band",
     "cap_height_m": 0.3048,
     "glyph_width_h": 0.6667,
     "stroke_h": 0.1667,
     "gap_h": 0.19,
-    "slant": 0.25
+    "slant": 0.22
   }
 }

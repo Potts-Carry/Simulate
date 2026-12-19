@@ -5,14 +5,28 @@
 Both 172P liveries share the same 1982–1987 Cessna 172P Skyhawk II / Reims F172P
 bare-wheel airframe.
 
-- Default tail: **D-ECJB**, 1987 Reims/Cessna F172P Skyhawk II, c/n `F17202087`,
-  Aero-Club Hamburg e.V. (Uetersen EDHE), preserved at Deutsches Technikmuseum
-  Berlin. Vestal White base coat with Signal Red and Crimson Skyhawk II
-  cheatlines, West German Bundesflagge fin flash, and 30 cm LuftVZO / ICAO
-  Annex 7 upright black registration.
-- Second tail: **N53295**, 1982 Cessna 172P Skyhawk II, s/n `17274810`, factory
-  Vestal White with Royal Blue and Sky Blue cheatlines and 12-inch slanted
-  FAA registration.
+- Default tail: **D-ECJB**, 1985 Reims/Cessna F172P Skyhawk II, c/n `F17202087`,
+  Aero-Club Hamburg e.V. (Uetersen EDHE), flown by Mathias Rust to Moscow on
+  28 May 1987 and preserved in its original paint at Deutsches Technikmuseum
+  Berlin. Glossy **Vestal White** (`CES1054-C53`) base coat with wide
+  **Midnight Navy** lower fuselage cheatline, dark cowl anti-glare top,
+  matching glossy Midnight Navy spinner, narrow warm metallic **Harvest Gold**
+  upper accent stripe framing a white upper cowl panel, Midnight Navy dorsal
+  fin leading-edge sweep, horizontal West German **Bundesflagge** (`5:3`,
+  strictly forward of the rudder hinge), 30 cm upright Vestal White DIN 1451 /
+  LuftVZO `D-ECJB` registration inside the wide aft Midnight Navy band, and
+  50 cm upright black DIN 1451 `D-ECJB` underwing registration on the lower
+  port wing outboard of the lift strut.
+- Second tail: **N53295**, 1982 Cessna 172P Skyhawk II scheme in glossy
+  **Vestal White** with **Royal Blue** and **Sky Blue** cheatlines, sweeping
+  Royal Blue & Sky Blue tail curves cleanly crossing the fin/rudder hinge seam,
+  glossy Sky Blue spinner, and 12-inch (`0.3048 m`) aft-slanted FAA
+  registration (`14 CFR 45.29`). *(Provenance note: FAA registry audit found
+  `N53295` historically belonged to a 1979 Cessna 152 c/n `15283529`, while
+  1982 Cessna 172P s/n `17274810` originally flew as `N53732` / `RP-C2035`.
+  The simulator retains tail ID `n53295` for compatibility and anchors the
+  stripe geometry and white-balanced Royal/Sky Blue palette directly to
+  photographed Cessna 172P Skyhawk II `PH-SEL`.)*
 - The generic BSD-3-Clause `usd/c172.usdc` stays shared with traffic and the
   172S and is never modified. The 172P variant mounts `usd/c172p_detail.usdc`
   as a sublayer of `usd/c172p_airframe.usda`; each tail root (`d_ecjb.usda`
@@ -87,10 +101,22 @@ sculpted geometry in `usd/c172p_detail.usdc`:
   port-side beveled stainless O-320 exhaust stack with recessed heat shroud
   (distinct from the later IO-360 C172S starboard exhaust).
 - **McCauley 1C160/DTM7557 75×57 propeller and spinner**: Mounted at POH
-  station FS −38.4 (`Y = 2.08264 m`, `Z = 0.055 m`), 64-segment parabolic white
-  spinner with dark backing plate and 10 screws, two twisted satin-black blades
-  with white safety tips on a 57-inch constant-pitch helix, and scaled 75-inch
-  (`0.9525 m` radius) spinning disc.
+  station FS −38.4 (`Y = 2.08264 m`, `Z = 0.055 m`), 64-segment parabolic
+  spinner (glossy Midnight Navy on `D-ECJB`, glossy Sky Blue on `N53295`, white
+  on the bare airframe layer) with dark backing plate and 10 screws, two
+  twisted satin-black blades with white safety tips on a 57-inch constant-pitch
+  helix, and scaled 75-inch (`0.9525 m` radius) spinning disc.
+- **Exterior PBR finish calibration (`c172p_airframe.usda`, `surfaces.py`)**:
+  Overrides `MatWhitePaint` to glossy Vestal White aircraft polyurethane
+  (linear `(0.89, 0.89, 0.875)`, `metallic = 0.02`, `roughness = 0.19`), binds
+  `WingStruts` and `CabinDark` to `MatWhitePaint` (removing stale `c172.usdc`
+  exhaust-steel and dark-slate fin artifacts), refines `MatCabinGlass`
+  (`roughness = 0.045`, `opacity = 0.22`, `metallic = 0.0`), calibrates
+  O-320 heat-tinted stainless `MatExhaustSteel` (`metallic = 0.84`,
+  `roughness = 0.38`), and tunes bare 6.00-6/5.00-5 vulcanized `Tread`, cast
+  magnesium-alloy `Forging`/`MatWheelAlloy`, mirror-chrome hydraulic oleo rod
+  `Chrome` (`metallic = 0.96`, `roughness = 0.08`), and swept steel
+  `MatBrakeSteel` rotors. `usd/c172.usdc` remains bit-for-bit untouched.
 - **Bare 6.00-6 main and 5.00-5 nose landing gear**: Placed at exact POH
   stations (`FS -6.8` and `FS 58.2`, 65.0 in wheelbase, 50.25 in half-track,
   unloaded tire bottoms at `Z = -1.245 m` matching `fdm/c172p.xml` BOGEY
@@ -124,8 +150,8 @@ photographs, traced logos, or photo textures enter the package.
 | Cessna 172P Skyhawk Information Manual (`D1220-13PH`, 1982), Fig. 1-1, Sec. 6 Equipment List, Sec. 7 Fig. 7-1 | 65.0 in wheelbase (nose FS −6.8, main FS 58.2), LEMAC FS 25.90, McCauley 75×57 prop arm FS −38.4, 160 BHP O-320-D2J, 30° max flap selector, carb heat left of throttle, manual primer beside ignition, standard Skyhawk II panel zones and placards. |
 | FAA TCDS `3A12` (Model 172P) & EASA/DGAC TCDS `A4EU` (Reims F172P) | 2,400 lb MTOW, Lycoming O-320-D2J (2,700 RPM max), McCauley 1C160/DTM7557 75 in diameter / 57 in pitch, static RPM 2,280–2,400 RPM. |
 | Lycoming O-320 Operator's Manual (`60297-30`) | 160 BHP sea-level full-throttle rating at 2,700 RPM, carbureted MA-4SPA induction, primer and carb-heat operating notes. |
-| Deutsches Technikmuseum Berlin archival documentation of `D-ECJB` (`F17202087`, 1987) | Vestal White / Signal Red / Crimson Skyhawk II cheatlines, Bundesflagge fin flash, bare 6.00-6 main and 5.00-5 nose wheels, period twin swept VHF roof whips, dark-charcoal 1980s Skyhawk II cockpit trim. |
-| 1982–1986 Cessna 172P Skyhawk II cockpit & exterior reference photographs (`N53295` factory scheme, contemporary F172P trainers) | Continuous curved vinyl glare shield with rolled front lip, recessed Royalite six-pack overlay, vintage Cessna/King avionics stack proportions, carb-heat/throttle/mixture row, slotted 0–30° flap lever, ram's-horn control yokes, oatmeal headliner and door reveals, wraparound curved windscreen and eyeball post vents. |
+| `D-ECJB` archival museum photos (Deutsches Technikmuseum Berlin): [`PP1311945829.jpg`](https://commons.wikimedia.org/wiki/File:Reims-Cessna_F172P_Skyhawk_Private,_Berlin,_Technik_Museum,_Germany_PP1311945829.jpg) (2011-07-27, GFDL 1.2), [`ID_005527.jpg`](https://commons.wikimedia.org/wiki/File:Cessna_F172P_Skyhawk_II_(cn_2087,_D-ECJB)_2012-01-26_Andre_Gerwing_Collection_ID_005527.jpg) & [`ID_005528.jpg`](https://commons.wikimedia.org/wiki/File:Cessna_F172P_Skyhawk_II_(c-n_2087,_D-ECJB)_2012-01-26_Andre_Gerwing_Collection_ID_005528.jpg) (2012-01-26, CC BY-SA 4.0), [`33792333050.jpg`](https://commons.wikimedia.org/wiki/File:Mathias_Rust_Cessna_172_(33792333050).jpg) / [`34019399252.jpg`](https://commons.wikimedia.org/wiki/File:Mathias_Rust_Cessna_172_(34019399252).jpg) / [`34136330796.jpg`](https://commons.wikimedia.org/wiki/File:Mathias_Rust_Cessna_172_(34136330796)_(2).jpg) (2017-04-18, CC BY 2.0), [`Cessna_172_D-ECJB_of_Mathias_Rust.jpg`](https://commons.wikimedia.org/wiki/File:Cessna_172_D-ECJB_of_Mathias_Rust.jpg) (2010-12-30, CC BY 2.0) | Verified `D-ECJB` (`F17202087`, built 1985) Vestal White (`CES1054-C53`) + glossy Midnight Navy (WB linear approx. `0.014, 0.018, 0.028`) + metallic Harvest Gold (WB linear approx. `0.48, 0.31, 0.10`) scheme; 4 pixel anchors on `PP1311945829.jpg` (`1200×800`: spinner `(1165,456)`, beacon `(180,207)`, rudder top-aft `(126,224)`, windscreen base `(870,382)`); white upright DIN 1451 `D-ECJB` inside wide aft Midnight Navy band; black 50 cm underwing `D-ECJB` on lower port wing; horizontal `5:3` Bundesflagge forward of rudder hinge; glossy Midnight Navy spinner; white lift struts & gear legs; bare 6.00-6/5.00-5 tires; white prop tips. *(Scope note: `D-ECJB` carries twin nose-cowl landing lights, while the shared 172P exterior detail mesh models the 1985+ left-wing leading-edge light bay; the peeled Aero-Club Hamburg circular tail decal and Cessna soaring-hawk graphic are omitted per no-traced-logos policy.)* |
+| 1982 Cessna 172P Skyhawk II Royal/Sky Blue photo anchors: [`Aeroview_AN1326638.jpg`](https://commons.wikimedia.org/wiki/File:Cessna_172P_Skyhawk_II,_Aeroview_AN1326638.jpg) (`PH-SEL`, 2008-02-03, GFDL 1.2, `1280×890` profile); cross-checked with [`OH-CMP_01.jpg`](https://commons.wikimedia.org/wiki/File:Cessna_172P_Skyhawk_II_(OH-CMP)_01.jpg) (c/n `17274422`, 2021-03-10, CC BY-SA 4.0) & [`N5459K.jpg`](https://commons.wikimedia.org/wiki/File:Cessna_172P_Skyhawk_P_II_(N5459K,_cn_17274125)_(4-20-2023).jpg) (2023-04-20, CC BY-SA 4.0) | Anchored `N53295` Royal Blue (WB linear approx. `0.018, 0.052, 0.175`) and Sky Blue (WB linear approx. `0.055, 0.220, 0.490`) fuselage cheatlines, Sky Blue upper cowl/spinner, and sweeping Royal/Sky Blue fin curves cleanly crossing the fin/rudder hinge seam; 4 pixel anchors on `Aeroview_AN1326638.jpg` (`1280×890`: spinner `(1140,406)`, beacon `(149,234)`, rudder top-aft `(75,248)`, windscreen base `(902,360)`, similarity fit `0.00798 m/px`, `−0.34°`, `0.156 m` RMS). Cockpit details cross-checked against 1982–1986 Skyhawk II reference interiors. |
 
 ## Datums and checks
 

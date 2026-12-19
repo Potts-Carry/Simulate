@@ -12,6 +12,17 @@ over "C172"
 {
     string sim:tail = "N53295"
 
+    over "Powerplant"
+    {
+        over "PropellerHub"
+        {
+            over "Spinner"
+            {
+                rel material:binding = </C172/Materials/MatLiverySkyBlue>
+            }
+        }
+    }
+
     over "Cabin"
     {
         over "InstrumentPanel"
