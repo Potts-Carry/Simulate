@@ -52,12 +52,12 @@ pub fn parse_startup_args<I: IntoIterator<Item = String>>(
     let mut cfg: Option<StartupWeatherConfig> = None;
     let mut live = false;
     while let Some(arg) = it.next() {
+        if skip_external_app_flag(arg.as_str(), &mut it) {
+            continue;
+        }
         match arg.as_str() {
             "--list-icing-cases" | "--list-weather-showcases" => {
                 return Ok(StartupCliAction::ListCases(icing_cases_help()));
-            }
-            "--render-gallery" | "--render-weather-showcase" => {
-                let _ = it.next();
             }
             "--icing-case" => {
                 let name = it.next().ok_or("--icing-case requires a case name")?;
@@ -123,6 +123,24 @@ pub fn parse_startup_args<I: IntoIterator<Item = String>>(
             .live_wx = true;
     }
     Ok(StartupCliAction::Run(cfg.map(Box::new)))
+}
+
+fn skip_external_app_flag(arg: &str, it: &mut impl Iterator<Item = String>) -> bool {
+    match arg {
+        "--render-gallery"
+        | "--render-weather-showcase"
+        | "--demo"
+        | "--sky"
+        | "--panel-tcp"
+        | "--gdl90-target"
+        | "--panel-auth-seed-hex"
+        | "--panel-key-slot" => {
+            let _ = it.next();
+            true
+        }
+        "--panel-bridge" | "--no-panel-bridge" | "--panel-auto-ap" => true,
+        _ => arg.starts_with("--demo=") || arg.starts_with("--sky="),
+    }
 }
 
 fn set_preset(target: &mut StartupWeatherConfig, preset: WeatherPreset) {
@@ -244,5 +262,25 @@ fn parse_weather_preset(raw: &str) -> Result<WeatherPreset, String> {
         "live-synthetic-feed" | "synthetic" => Ok(WeatherPreset::LiveSyntheticFeed),
         "custom" => Ok(WeatherPreset::Custom),
         _ => Err(format!("unknown weather preset '{raw}'")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{StartupCliAction, parse_startup_args};
+
+    #[test]
+    fn skips_demo_and_panel_bridge_flags() {
+        let args = [
+            "--demo=hudson",
+            "--panel-bridge",
+            "--sky",
+            "noon",
+            "--panel-tcp",
+            "0.0.0.0:4500",
+        ]
+        .into_iter()
+        .map(str::to_owned);
+        assert_eq!(parse_startup_args(args), Ok(StartupCliAction::Run(None)));
     }
 }
