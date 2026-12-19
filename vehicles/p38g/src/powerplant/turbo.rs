@@ -39,7 +39,11 @@ pub(super) fn build_ge_b13_turbosuperchargers(prims: &mut Vec<P38MeshPrim>) {
         ("/P38g/Powerplant/TurboHousings", OLIVE_DRAB, housings),
         ("/P38g/Powerplant/TurboShroudCollars", TURBO_STEEL, collars),
         ("/P38g/Powerplant/TurboWells", PANEL_BLACK, wells),
-        ("/P38g/Powerplant/TurboNozzleBoxes", TURBO_NOZZLE_INCONEL, boxes),
+        (
+            "/P38g/Powerplant/TurboNozzleBoxes",
+            TURBO_NOZZLE_INCONEL,
+            boxes,
+        ),
         ("/P38g/Powerplant/TurboWastegates", GUNMETAL, wastegates),
         ("/P38g/Powerplant/TurboBucketWheels", TURBO_STEEL, wheels),
     ] {

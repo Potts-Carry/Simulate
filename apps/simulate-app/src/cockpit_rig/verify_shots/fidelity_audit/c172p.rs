@@ -56,7 +56,12 @@ const CLOSE: &[Shot] = &[
     shot("underwing", [-3.50, -0.15, 0.68], [0.60, -2.35, -1.65], 48.),
     shot("quarter", [0., -0.774, 0.121], [6.82, 6.58, -0.082], 38.),
     shot("profile", [0., -1.73, 0.078], [-12., 0., 0.36], 24.),
-    shot("profile_starboard", [0., -1.73, 0.078], [12., 0., 0.36], 24.),
+    shot(
+        "profile_starboard",
+        [0., -1.73, 0.078],
+        [12., 0., 0.36],
+        24.,
+    ),
 ];
 
 fn candidate() -> Result<Arc<UsdAircraftAsset>, AppSimError> {

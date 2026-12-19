@@ -57,12 +57,7 @@ const MACRO_SHOTS: &[Shot] = &[
         [-1.35, -2.15, -0.65],
         42.0,
     ),
-    shot(
-        "tail_fin",
-        [-2.44, -7.25, 0.96],
-        [-2.35, 0.35, 0.10],
-        38.0,
-    ),
+    shot("tail_fin", [-2.44, -7.25, 0.96], [-2.35, 0.35, 0.10], 38.0),
 ];
 
 const LIVERY_SHOTS: &[Shot] = &[
@@ -85,12 +80,7 @@ const LIVERY_SHOTS: &[Shot] = &[
         [-1.95, 0.65, 0.35],
         38.0,
     ),
-    shot(
-        "tail_fin",
-        [-2.44, -7.25, 0.96],
-        [-2.35, 0.35, 0.10],
-        38.0,
-    ),
+    shot("tail_fin", [-2.44, -7.25, 0.96], [-2.35, 0.35, 0.10], 38.0),
 ];
 
 fn install_asset(h: &mut VerifyHarness, asset: Arc<UsdAircraftAsset>) -> Result<(), AppSimError> {
