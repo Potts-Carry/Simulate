@@ -158,11 +158,9 @@ fn crepuscular_god_rays(uv: vec2<f32>, rd: vec3<f32>, sun_dir: vec3<f32>, sun_tr
         let suv = uv + delta * t;
         if (all(suv >= vec2<f32>(0.0)) && all(suv <= vec2<f32>(1.0))) {
             let dt = textureSampleLevel(terrain_depth_tex, depth_sampler, suv, 0.0).r;
-            // The scene binding aliases terrain depth when no cloud pass ran.
-            var depth = dt;
+            let depth = max(dt, textureSampleLevel(scene_depth_tex, depth_sampler, suv, 0.0).r);
             var cloud_tr = 1.0;
             if (has_clouds) {
-                depth = max(dt, textureSampleLevel(scene_depth_tex, depth_sampler, suv, 0.0).r);
                 let tr = textureSampleLevel(clouds_tex, clamp_sampler, suv, 0.0).a;
                 cloud_tr = select(tr, 0.0, tr > 1.0);
             }
@@ -277,20 +275,26 @@ fn combine(in: FullscreenOut) -> vec4<f32> {
     let pre_blit = pre_water / (vec3<f32>(1.0) + max(pre_water - vec3<f32>(0.85), vec3<f32>(0.0)) * 0.45);
     let dt_px = exact_coord(in.clip.xy, textureDimensions(terrain_depth_tex));
     let dt = textureLoad(terrain_depth_tex, dt_px, 0).r;
+    let ds_px = exact_coord(in.clip.xy, textureDimensions(scene_depth_tex));
+    let ds = textureLoad(scene_depth_tex, ds_px, 0).r;
     let has_clouds = u_atmo.field.up.w > 0.5;
-    var ds = dt;
-    if (has_clouds) {
-        let ds_px = exact_coord(in.clip.xy, textureDimensions(scene_depth_tex));
-        ds = textureLoad(scene_depth_tex, ds_px, 0).r;
-    }
-    // Only restore unclipped highlights where the blit is still visible.
-    // A binary colour comparison erased low-contrast waves and lake shadows.
-    let error = length(linear - clamp(pre_blit, vec3<f32>(0.0), vec3<f32>(1.0)));
-    let untouched = 1.0 - smoothstep(0.006, 0.02, error);
+    // Only restore unclipped highlights where the blit is still visible and no
+    // closer foreground geometry (cockpit, aircraft, 3D tiles) wrote depth.
+    // Scale the colour tolerance by local luminance so dark night cockpits
+    // never match dark night terrain behind them.
+    let foreground = ds > dt * 1.001 + 1e-6;
+    let pre_clamped = clamp(pre_blit, vec3<f32>(0.0), vec3<f32>(1.0));
+    let error = length(linear - pre_clamped);
+    let ref_lum = max(
+        max(pre_clamped.r, max(pre_clamped.g, pre_clamped.b)),
+        max(linear.r, max(linear.g, linear.b)),
+    );
+    let tol = clamp(ref_lum * 0.12, 0.0005, 0.006);
+    let untouched = select(1.0 - smoothstep(tol, tol * 3.0, error), 0.0, foreground);
     let lum = dot(linear, vec3<f32>(0.2126, 0.7152, 0.0722));
     let downstream_hdr = linear * (1.0 + 0.55 * smoothstep(0.75, 1.0, lum));
     var color = mix(downstream_hdr, pre_water, untouched);
-    let d_full = select(dt, max(dt, ds), has_clouds);
+    let d_full = max(dt, ds);
 
     if (has_clouds && ds > 1.2 * dt) {
         color = foreground_shadow(color, world_from_uv_depth(in.uv, ds));

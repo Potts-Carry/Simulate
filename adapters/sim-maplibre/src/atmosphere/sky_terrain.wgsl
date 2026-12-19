@@ -250,20 +250,26 @@ fn remote_ocean(ground: vec3<f32>, albedo: vec3<f32>, p: vec3<f32>, sun: vec3<f3
     return mix(ground, water, weight);
 }
 
-// Undo MapLibre's sRGB twilight/night scaling so physical atmosphere lighting
-// owns both day and night terrain without double-darkening the ground to black.
-fn recover_terrain_albedo(raw_rgb: vec3<f32>, raw_linear: vec3<f32>, sun_z: f32) -> vec3<f32> {
+// Undo MapLibre's sRGB twilight/night scaling on terrain pixels (alpha = 1)
+// while leaving raw-albedo landscape foliage/outcrops (alpha = 0) untouched.
+fn recover_terrain_albedo(raw: vec4<f32>, raw_linear: vec3<f32>, sun_z: f32) -> vec3<f32> {
     let tw = u_atmo.maplibre_twilight;
-    if (tw.w < 0.5) {
+    if (tw.w < 0.5 || raw.a <= 0.0) {
         return raw_linear;
     }
     let w_day = smoothstep(tw.x, tw.y, sun_z) * pow(clamp(u_atmo.sun_dir_and_vis.w, 0.0, 1.0), 1.0 / 2.2);
     let night_scale = vec3<f32>(0.85, 0.93, 1.1) * max(tw.z, 0.05);
-    let scale_srgb = mix(night_scale, vec3<f32>(1.0), w_day);
+    let terrain_scale = mix(night_scale, vec3<f32>(1.0), w_day);
+    let terrain_cov = clamp(raw.a, 0.0, 1.0);
     if (TARGET_ENCODES) {
-        return clamp(raw_linear / pow(scale_srgb, vec3<f32>(2.2)), vec3<f32>(0.0), vec3<f32>(1.0));
+        // Linear MSAA resolve averages (1 - a) * foliage + a * k * terrain, so
+        // weighting in linear space keeps edge pixels a strict convex blend.
+        let terrain_linear = pow(terrain_scale, vec3<f32>(2.2));
+        let scale_linear = mix(vec3<f32>(1.0), terrain_linear, terrain_cov);
+        return clamp(raw_linear / scale_linear, vec3<f32>(0.0), vec3<f32>(1.0));
     }
-    return srgb_to_linear(clamp(raw_rgb / scale_srgb, vec3<f32>(0.0), vec3<f32>(1.0)));
+    let scale_srgb = mix(vec3<f32>(1.0), terrain_scale, terrain_cov);
+    return srgb_to_linear(clamp(raw.rgb / scale_srgb, vec3<f32>(0.0), vec3<f32>(1.0)));
 }
 
 @fragment
@@ -291,7 +297,7 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let world_enu = world_from_uv_depth(in.uv, depth);
     let dist_m = length(world_enu);
     let rd = world_enu / max(dist_m, 1e-4);
-    let albedo_raw = recover_terrain_albedo(raw.rgb, raw_linear, sun_dir.z);
+    let albedo_raw = recover_terrain_albedo(raw, raw_linear, sun_dir.z);
     let surface = terrain_from_depth(depth_px, world_enu);
     let slope = terrain_tangent(in.uv, world_enu, surface);
     let nearby = local_visibility(world_enu, sun_dir);

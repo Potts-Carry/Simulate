@@ -84,7 +84,7 @@ fn fs_distant(in: Branch) -> @location(0) vec4<f32> {
     let light = (0.26 + 1.02 * in.grade.x) * (0.83 + 0.39 * in.shape.y + 0.25 * in.shape.z);
     let color = green * clamp(0.76 + 1.55 * clump, 0.28, 1.88) * light;
     let srgb = 1.055 * pow(color, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055);
-    return vec4<f32>(select(srgb, color, TARGET_ENCODES), 1.0);
+    return vec4<f32>(select(srgb, color, TARGET_ENCODES), 0.0);
 }
 
 @fragment
@@ -105,7 +105,7 @@ fn fs_tree(in: Branch) -> @location(0) vec4<f32> {
         let brightness = (0.61 + 0.42 * in.grade.x) * (0.89 + 0.34 * in.shape.z);
         let stone = hue * max(0.45,1.14 + 1.36 * clump + 1.12 * leaf) * max(0.26,brightness);
         let albedo = 1.055 * pow(stone, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055);
-        return vec4<f32>(select(albedo, stone, TARGET_ENCODES), 1.0);
+        return vec4<f32>(select(albedo, stone, TARGET_ENCODES), 0.0);
     }
     let edge = max(0.0, in.shape.x - 0.65);
     var coverage = 0.26 + clump + leaf * 0.79 - edge * 0.69 + 0.10 * (1.0 - detail);
@@ -123,5 +123,5 @@ fn fs_tree(in: Branch) -> @location(0) vec4<f32> {
     let wood = vec3<f32>(0.084,0.056,0.034) * (0.7 + 0.25 * in.shape.z);
     let color = select(wood,green * flecks * light,leaves);
     let srgb = 1.055 * pow(color, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055);
-    return vec4<f32>(select(srgb, color, TARGET_ENCODES), 1.0);
+    return vec4<f32>(select(srgb, color, TARGET_ENCODES), 0.0);
 }

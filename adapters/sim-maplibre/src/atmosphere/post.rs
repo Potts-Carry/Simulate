@@ -18,6 +18,7 @@ use maplibre::{
 use super::{
     WEATHER_POST_PASS,
     gpu::{AtmosphereGpu, AtmosphereState, SlotAtmosphereTargets, UNIFORM_BYTES},
+    sky_pass::SkyPassState,
 };
 
 mod dials;
@@ -85,14 +86,34 @@ impl Node for WeatherPostNode {
         let Some(target) = gpu.slots.get(&slot).filter(|t| t.active) else {
             return;
         };
-        let (Initialized(render_target), Initialized(multisampling_texture)) =
-            (&state.render_target, &state.multisampling_texture)
+        let (
+            Initialized(render_target),
+            Initialized(multisampling_texture),
+            Initialized(depth_texture),
+        ) = (
+            &state.render_target,
+            &state.multisampling_texture,
+            &state.depth_texture,
+        )
         else {
             return;
         };
 
         let device = render_context.device;
         let encoder = &mut render_context.command_encoder;
+        if !target.has_clouds()
+            && let Some(sky_pipes) = world
+                .resources
+                .get::<SkyPassState>()
+                .and_then(|s| s.pipelines.as_ref())
+        {
+            sky_pipes.resolve_depth(
+                device,
+                encoder,
+                depth_texture.texture(),
+                &target.scene_depth_view,
+            );
+        }
         let combine_bg =
             create_combine_bg(&pipes.combine_layout, device, gpu, target, render_target);
         run_clear_pass(
@@ -272,13 +293,7 @@ fn create_combine_bg(
     target: &SlotAtmosphereTargets,
     render_target: &wgpu::TextureView,
 ) -> wgpu::BindGroup {
-    // No cloud pass means no scene-depth resolve this frame. Never use
-    // the last cloudy frame's cockpit silhouette for shafts or rain.
-    let scene_depth = if target.has_clouds() {
-        &target.scene_depth_view
-    } else {
-        &target.terrain_depth_view
-    };
+    let scene_depth = &target.scene_depth_view;
     let [_, cloud_view] = target.cloud_history();
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("atmo combine bg"),
