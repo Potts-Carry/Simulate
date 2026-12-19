@@ -1,7 +1,6 @@
 //! `Indicate` HWD (`indicate-instrument-hmd`), conformal HUD (`indicate-instrument-hud`),
 //! PFD/HSI (`indicate-instrument-panels`), and 3D Volume (`indicate-instrument-volumes`) emitter.
 
-mod compact_hwd;
 mod screen;
 mod state;
 use indicate_instrument_hmd::ScreenView;
@@ -22,7 +21,7 @@ use indicate_instrument_panels::{BUILTIN_FRAME, PfdConfig, draw_hsi, draw_pfd};
 use indicate_instrument_scene::volume::{
     MAX_VOLUME_SCENE_BYTES, VolumeSceneWriter, validate_volume_bands,
 };
-use indicate_instrument_scene::{MAX_SCENE_BYTES, SceneWriter};
+use indicate_instrument_scene::{Anchor, LayerId, MAX_SCENE_BYTES, Rgba8, SceneWriter};
 use indicate_instrument_state::{FreshnessPolicy, PanelData, Quat, Sig, SignalStatus, resolve};
 use indicate_instrument_volumes::{CANONICAL_EXTENT, TERRAIN_VOLUME_DESCRIPTOR};
 use indicate_interaction::ViewPose3D;
@@ -336,12 +335,11 @@ impl InstrumentSuite {
             all.unwrap_or(&[]).iter().map(|st| [st.a, st.b]).collect()
         };
         let hwd_overlay_scene = self.write_2d_scene("hwd", |writer| {
-            if compact {
-                compact_hwd::draw_compact_hwd(&true_data, head_pose.yaw_rad, writer)
-            } else {
-                draw_hwd(&true_data, DisplayContext::default(), false, None, writer)
-                    .map_err(|e| format!("{e:?}"))
+            if compact && head_pose.yaw_rad.abs() > 0.05 {
+                draw_nose_return_cue(writer, head_pose.yaw_rad)?;
             }
+            draw_hwd(&true_data, DisplayContext::default(), compact, None, writer)
+                .map_err(|e| format!("{e:?}"))
         })?;
         let _ = targets;
         let body_from_view =
@@ -472,4 +470,21 @@ fn inst_err(panel: &'static str, err: impl core::fmt::Debug) -> FlightDeckError 
         panel,
         reason: format!("{err:?}"),
     }
+}
+
+fn draw_nose_return_cue(writer: &mut SceneWriter<'_>, yaw_rad: f32) -> Result<(), String> {
+    let green = Rgba8::rgba(90, 255, 130, 255);
+    let e = |err: indicate_instrument_scene::SceneError| format!("{err:?}");
+    let (cy, dir) = (156.0_f32, if yaw_rad > 0.0 { -1.0_f32 } else { 1.0_f32 });
+    let (tx, bx) = (600.0 + dir * 68.0, 600.0 + dir * 48.0);
+    writer.begin_layer(LayerId::Background).map_err(e)?;
+    writer.fill_color(green).map_err(e)?;
+    writer.stroke(green, 2.2).map_err(e)?;
+    writer.line(tx, cy, bx, cy).map_err(e)?;
+    writer.line(tx, cy, tx - dir * 10.0, cy - 8.0).map_err(e)?;
+    writer.line(tx, cy, tx - dir * 10.0, cy + 8.0).map_err(e)?;
+    writer
+        .text(600.0, cy, 18.0, Anchor::CENTER, "NOSE")
+        .map_err(e)?;
+    writer.end_layer(LayerId::Background).map_err(e)
 }

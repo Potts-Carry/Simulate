@@ -197,9 +197,9 @@ final class XrHwdMetalRenderer {
     }
 
     private static let forwardBounds = HudQuadBounds(left: -1.18, right: 1.18, bottom: -0.59, top: 0.59, depth: -2.0)
-    // Centered 2:1 side-window canvas matching Rust `compact_hwd` (top-center NOSE cue + lower-band
-    // glance strip leaving central side-window traffic completely unobstructed).
-    private static let compactBounds = HudQuadBounds(left: -0.95, right: 0.95, bottom: -0.48, top: 0.48, depth: -1.85)
+    // Full-screen canvas matching the original `indicate-instrument-hmd` compact HWD (with miniature
+    // attitude indicator) so it renders crisp and legible instead of tiny in the upper-right corner.
+    private static let compactBounds = XrHwdMetalRenderer.forwardBounds
     private static let maxLineVertices = 8_192 * 6
     private static let maxGlyphVertices = 4_096 * 6
     private static let hudMinRefreshInterval: CFTimeInterval = 1.0 / 30.0

@@ -192,7 +192,9 @@ final class XrCompositorRenderer: @unchecked Sendable {
     private var ssiAnchorOriginWorld: SIMD3<Float>?
     private var skippedFrames: Int = 0
     private var mapCreateFailed: Bool = false
+    private var didLogPass1Diag: Bool = false
     private let testHeadYawRad: Float?
+    private let testHeadPitchRad: Float?
 
     init(
         layerRenderer: LayerRenderer,
@@ -210,7 +212,8 @@ final class XrCompositorRenderer: @unchecked Sendable {
         self.ssiSyncEvent = layerRenderer.device.makeSharedEvent()
         self.lastResetSequence = bridge.trackingResetSequence
         self.lastStyleRevision = bridge.styleRevision
-        self.testHeadYawRad = Self.parseTestHeadYawRad()
+        self.testHeadYawRad = Self.parseTestAngleRad(named: "--test-head-yaw-deg")
+        self.testHeadPitchRad = Self.parseTestAngleRad(named: "--test-head-pitch-deg")
         let colorFormat = layerRenderer.configuration.colorFormat
         let depthFormat = layerRenderer.configuration.depthFormat
         do {
@@ -445,7 +448,13 @@ final class XrCompositorRenderer: @unchecked Sendable {
             : nil
         drawable.deviceAnchor = deviceAnchor
 
-        let headMatrix = deviceAnchor?.originFromAnchorTransform ?? matrix_identity_float4x4
+        let rawHeadMatrix = deviceAnchor?.originFromAnchorTransform ?? matrix_identity_float4x4
+        // Optional simulator test pitch override: tilts the camera itself (Pass 1/2/3) so we can
+        // inspect overhead / above-horizon airspace rendering directly.
+        let headMatrix: simd_float4x4 = {
+            guard let pitchRad = testHeadPitchRad else { return rawHeadMatrix }
+            return rawHeadMatrix * simd_float4x4(simd_quatf(angle: pitchRad, axis: SIMD3<Float>(1, 0, 0)))
+        }()
         let headOrigin = SIMD3<Float>(headMatrix.columns.3.x, headMatrix.columns.3.y, headMatrix.columns.3.z)
         let headRot3x3 = simd_float3x3(columns: (
             simd_normalize(SIMD3<Float>(headMatrix.columns.0.x, headMatrix.columns.0.y, headMatrix.columns.0.z)),
@@ -892,12 +901,18 @@ final class XrCompositorRenderer: @unchecked Sendable {
                     matrices.append(contentsOf: [col.x, col.y, col.z, col.w])
                 }
                 let proj = drawable.computeProjection(viewIndex: index)
-                tangents.append(contentsOf: [
-                    (1 - proj.columns.2.x) / proj.columns.0.x,
-                    (1 + proj.columns.2.x) / proj.columns.0.x,
-                    (1 + proj.columns.2.y) / proj.columns.1.y,
-                    (1 - proj.columns.2.y) / proj.columns.1.y,
-                ])
+                let tL = (1 - proj.columns.2.x) / proj.columns.0.x
+                let tR = (1 + proj.columns.2.x) / proj.columns.0.x
+                let tT = (1 + proj.columns.2.y) / proj.columns.1.y
+                let tB = (1 - proj.columns.2.y) / proj.columns.1.y
+                tangents.append(contentsOf: [tL, tR, tT, tB])
+                if !didLogPass1Diag && fixedTargetSize == nil && index == 0 {
+                    didLogPass1Diag = true
+                    let vp = view.textureMap.viewport
+                    Self.logger.info(
+                        "Pass1Diag vp=(\(Int(vp.originX)),\(Int(vp.originY)),\(Int(vp.width))x\(Int(vp.height))) tex=\(colors[index].width)x\(colors[index].height) tan=[\(tL),\(tR),\(tT),\(tB)] projC2=(\(proj.columns.2.x),\(proj.columns.2.y)) near=\(defaultNear) far=\(defaultFar) altM=\(anchorAltM)"
+                    )
+                }
             }
         }
 
@@ -994,11 +1009,11 @@ final class XrCompositorRenderer: @unchecked Sendable {
         }
     }
 
-    private static func parseTestHeadYawRad() -> Float? {
+    private static func parseTestAngleRad(named flag: String) -> Float? {
         let args = ProcessInfo.processInfo.arguments
-        let prefix = "--test-head-yaw-deg="
+        let prefix = "\(flag)="
         for (idx, arg) in args.enumerated() {
-            if arg == "--test-head-yaw-deg", idx + 1 < args.count,
+            if arg == flag, idx + 1 < args.count,
                let deg = Float(args[idx + 1]), deg.isFinite {
                 return deg * (.pi / 180.0)
             }
