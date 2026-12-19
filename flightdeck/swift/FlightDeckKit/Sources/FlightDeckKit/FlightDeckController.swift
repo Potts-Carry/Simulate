@@ -784,7 +784,7 @@ public final class FlightDeckController {
         syncNavdataPackToRust()
         openNoticeCacheStore()
         openUserStore()
-        reloadUserFilingStore()
+        reloadUserFilingStore(allowLegacyFleetMigration: true)
         oidcSessionObserver = DocSyncObserverToken(
             NotificationCenter.default.addObserver(
                 forName: .oidcSessionDidChange,

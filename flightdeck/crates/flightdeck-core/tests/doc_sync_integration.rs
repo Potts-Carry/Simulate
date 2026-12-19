@@ -352,3 +352,55 @@ fn crdt_sync_preserves_bracket_and_brace_strings_and_arrays() -> R {
     assert_eq!(loaded_vehicle.field18_defaults.pbn, vec!["A1", "B2"]);
     Ok(())
 }
+
+#[test]
+fn e2ee_delete_all_vehicles_converges_to_empty_without_resurrection() -> R {
+    let (dir_a, dir_b) = (TempDir::new()?, TempDir::new()?);
+    let mut server = MockDocSyncServer::default();
+    let uid = UserId::new(USER)?;
+    let smk = [0x3C_u8; 32];
+
+    let mut dev_a = FlightDeckSession::new_on(PlanetaryReference::earth_wgs84_egm96())?;
+    dev_a.open_user_store(dir_a.path().join("flightdeck-user.redb"))?;
+    dev_a.set_doc_sync_master_key(smk);
+    let mut dev_b = FlightDeckSession::new_on(PlanetaryReference::earth_wgs84_egm96())?;
+    dev_b.open_user_store(dir_b.path().join("flightdeck-user.redb"))?;
+    dev_b.set_doc_sync_master_key(smk);
+
+    let mut v1 = sample_vehicle(&uid, "N172SP", 9.0)?;
+    v1.id = VehicleId::new("v-n172sp")?;
+    let mut v2 = sample_vehicle(&uid, "N918SK", 9.2)?;
+    v2.id = VehicleId::new("v-n918sk")?;
+    v2.is_default = false;
+    let repo_a = UserStoreFplRepo::open_in_dir(dir_a.path())?;
+    repo_a.upsert_vehicle(v1.clone())?;
+    repo_a.upsert_vehicle(v2.clone())?;
+    let _ = exchange_one(&mut dev_a, &mut server, "fleet", "sync", T0)?;
+    let _ = exchange_one(&mut dev_b, &mut server, "fleet", "sync", T0 + 1)?;
+    let repo_b = UserStoreFplRepo::open_in_dir(dir_b.path())?;
+    assert_eq!(repo_b.list_vehicles(&uid)?.len(), 2);
+
+    repo_a.delete_vehicle(&uid, &v1.id)?;
+    repo_a.delete_vehicle(&uid, &v2.id)?;
+    assert!(repo_a.list_vehicles(&uid)?.is_empty());
+    let _ = exchange_one(&mut dev_a, &mut server, "fleet", "sync", T0 + 2)?;
+    let pull_b = exchange_one(&mut dev_b, &mut server, "fleet", "sync", T0 + 3)?;
+    assert_eq!(pull_b.get("changed").and_then(Value::as_bool), Some(true));
+    assert!(repo_b.list_vehicles(&uid)?.is_empty());
+
+    // Reopen repos and run another round-trip to confirm tombstones prevent resurrection.
+    drop((repo_a, repo_b));
+    let _ = exchange_one(&mut dev_a, &mut server, "fleet", "sync", T0 + 4)?;
+    let _ = exchange_one(&mut dev_b, &mut server, "fleet", "sync", T0 + 5)?;
+    assert!(
+        UserStoreFplRepo::open_in_dir(dir_a.path())?
+            .list_vehicles(&uid)?
+            .is_empty()
+    );
+    assert!(
+        UserStoreFplRepo::open_in_dir(dir_b.path())?
+            .list_vehicles(&uid)?
+            .is_empty()
+    );
+    Ok(())
+}

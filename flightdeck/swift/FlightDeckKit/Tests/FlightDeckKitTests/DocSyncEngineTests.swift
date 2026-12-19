@@ -245,4 +245,88 @@ struct DocSyncEngineTests {
         #expect(smk.count == 32)
         #expect(!dev.isDocSyncCycleInFlight)
     }
+
+    @Test("Remote delete-all converges to empty and never resurrects from legacy UserDefaults fleet")
+    func remoteDeleteAllVehiclesDoesNotResurrectFromLegacyFleetStore() async throws {
+        let fm = FileManager.default
+        let rootA = fm.temporaryDirectory.appendingPathComponent("fd-del-a-\(UUID().uuidString)", isDirectory: true)
+        let rootB = fm.temporaryDirectory.appendingPathComponent("fd-del-b-\(UUID().uuidString)", isDirectory: true)
+        let suiteB = "sync-del-b-\(UUID().uuidString)"
+        let defaultsB = try #require(UserDefaults(suiteName: suiteB))
+        defer {
+            defaultsB.removePersistentDomain(forName: suiteB)
+            try? fm.removeItem(at: rootA)
+            try? fm.removeItem(at: rootB)
+        }
+
+        let server = InMemoryDocSyncServer()
+        let (transport, wrapTransport) = Self.makeTransports(server: server)
+        let devA = try Self.makeController(root: rootA, suitePrefix: "sync-del-a")
+        let packStoreB = AeroDataPackStore(storeDirectory: rootB.appendingPathComponent("packs"), subscriptionDefaults: defaultsB)
+        let brfB = BriefingSettingsStore(defaults: defaultsB, settingsKey: "brf", useKeychain: false, environment: .staging)
+        brfB.saveSettings(BriefingRelaySettings(baseURLString: "https://api-test.sokoly.systems"))
+        let fleetStoreB = AircraftFleetStore(defaults: defaultsB, storageKey: "fleet")
+        let devB = FlightDeckController(
+            body: .earthWgs84Egm96,
+            dataPackStore: packStoreB,
+            fleetStore: fleetStoreB,
+            briefingSettingsStore: brfB,
+            fplStoreBaseDir: rootB.appendingPathComponent("fpl").path
+        )
+        let auth = StubOidcAuthorizer()
+        let keysA = InMemoryDocSyncKeyProvider()
+        let keysB = InMemoryDocSyncKeyProvider()
+        let prf = PasskeyPrfAssertionMaterial(
+            credentialId: "passkey_cred_del_01",
+            prfSecret: Data(repeating: 0x33, count: 32),
+            prfSalt: DocSyncCrypto.globalPrfSalt()
+        )
+        let nowS = Int64(Date().timeIntervalSince1970)
+
+        _ = await devA.runDocSyncCycle(online: true, transport: transport, keyWrapTransport: wrapTransport, keyProvider: keysA, authorizerOverride: auth, prfMaterialOverride: prf, nowUtcS: nowS)
+        var vehicle = devA.selectedUserVehicle
+        vehicle.id = "veh-del-1"
+        vehicle.identity.registration = "N918SK"
+        vehicle.identity.aircraftType = .icao("C172")
+        vehicle.displayName = "Skyhawk DeleteTest"
+        try devA.upsertUserVehicle(vehicle)
+        #expect(devA.userVehicles.count == 1)
+        let pushNow = max(nowS, Int64(Date().timeIntervalSince1970))
+        _ = await devA.runDocSyncCycle(online: true, transport: transport, keyWrapTransport: wrapTransport, keyProvider: keysA, authorizerOverride: auth, nowUtcS: pushNow + 10)
+
+        let pullB1 = await devB.runDocSyncCycle(online: true, transport: transport, keyWrapTransport: wrapTransport, keyProvider: keysB, authorizerOverride: auth, prfMaterialOverride: prf, nowUtcS: pushNow + 20)
+        #expect(pullB1)
+        #expect(devB.userVehicles.count == 1)
+        #expect(fleetStoreB.load().count == 1)
+
+        try devA.deleteUserVehicle(id: vehicle.id)
+        #expect(devA.userVehicles.isEmpty)
+        let delNow = max(pushNow + 20, Int64(Date().timeIntervalSince1970))
+        _ = await devA.runDocSyncCycle(online: true, transport: transport, keyWrapTransport: wrapTransport, keyProvider: keysA, authorizerOverride: auth, nowUtcS: delNow + 10)
+
+        devB.notifyDocSyncForeground()
+        _ = await devB.runDocSyncCycle(online: true, transport: transport, keyWrapTransport: wrapTransport, keyProvider: keysB, authorizerOverride: auth, nowUtcS: delNow + 20)
+        #expect(devB.userVehicles.isEmpty)
+        #expect(fleetStoreB.load().isEmpty)
+
+        // Confirm another round-trip on both devices stays empty.
+        devB.notifyDocSyncForeground()
+        _ = await devB.runDocSyncCycle(online: true, transport: transport, keyWrapTransport: wrapTransport, keyProvider: keysB, authorizerOverride: auth, nowUtcS: delNow + 30)
+        devA.notifyDocSyncForeground()
+        _ = await devA.runDocSyncCycle(online: true, transport: transport, keyWrapTransport: wrapTransport, keyProvider: keysA, authorizerOverride: auth, nowUtcS: delNow + 40)
+        #expect(devA.userVehicles.isEmpty)
+        #expect(devB.userVehicles.isEmpty)
+
+        // Even with stale legacy data written back to UserDefaults, reopening devB must NOT resurrect it.
+        fleetStoreB.save([UserAircraftProfile(tailNumber: "N172SP", icaoType: "C172", displayName: "Stale Legacy", isDefault: true)])
+        let reopenedB = FlightDeckController(
+            body: .earthWgs84Egm96,
+            dataPackStore: packStoreB,
+            fleetStore: fleetStoreB,
+            briefingSettingsStore: brfB,
+            fplStoreBaseDir: rootB.appendingPathComponent("fpl").path
+        )
+        #expect(reopenedB.userVehicles.isEmpty)
+        #expect(fleetStoreB.load().isEmpty)
+    }
 }

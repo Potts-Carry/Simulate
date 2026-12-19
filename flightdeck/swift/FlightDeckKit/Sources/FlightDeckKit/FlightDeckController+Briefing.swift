@@ -52,8 +52,9 @@ extension FlightDeckController {
         )
     }
 
-    /// Loads (or migrates legacy fleet into) the user-partitioned Rust `JsonDirStore`.
-    public func reloadUserFilingStore() {
+    /// Loads (and, on initial boot only, performs one-time migration of legacy fleet into)
+    /// the user-partitioned Rust `UserStoreFplRepo`.
+    public func reloadUserFilingStore(allowLegacyFleetMigration: Bool = false) {
         let uid = activeUserId
         try? FileManager.default.createDirectory(
             atPath: fplStoreBaseDir,
@@ -66,13 +67,20 @@ extension FlightDeckController {
         }
 
         var loadedVehicles = (try? FplBridge.listVehicles(baseDir: fplStoreBaseDir, userId: uid)) ?? []
-        if loadedVehicles.isEmpty {
+        if !loadedVehicles.isEmpty {
+            markLegacyFleetMigrated(userId: uid)
+        } else if allowLegacyFleetMigration, !isLegacyFleetMigrated(userId: uid) {
             let legacy = fleetStore.load()
+            var importedCount = 0
             for item in legacy {
                 let mapped = item.toUserVehicle(ownerUserId: uid)
                 if let updated = try? FplBridge.upsertVehicle(baseDir: fplStoreBaseDir, vehicle: mapped) {
                     loadedVehicles = updated
+                    importedCount += 1
                 }
+            }
+            if importedCount > 0 {
+                markLegacyFleetMigrated(userId: uid)
             }
         }
         userVehicles = loadedVehicles
@@ -81,6 +89,22 @@ extension FlightDeckController {
         flightPlanRecords = (try? FplBridge.listPlans(baseDir: fplStoreBaseDir, userId: uid)) ?? []
         refreshFlightPlanListView()
         syncOwnshipIcaoFromSelectedVehicle()
+    }
+
+    func isLegacyFleetMigrated(userId: String) -> Bool {
+        guard let data = userLocalStateGet(namespace: "migration", key: "legacy_fleet_v1:\(userId)") else {
+            return false
+        }
+        return !data.isEmpty
+    }
+
+    func markLegacyFleetMigrated(userId: String) {
+        guard !isLegacyFleetMigrated(userId: userId) else { return }
+        _ = userLocalStatePut(
+            namespace: "migration",
+            key: "legacy_fleet_v1:\(userId)",
+            data: Data("1".utf8)
+        )
     }
 
     /// Recomputes `flightPlanListView` via Rust `icao-fpl` (`F-01..F-04`, `E-01`, `I-01`).
@@ -100,6 +124,7 @@ extension FlightDeckController {
     /// Upserts a `UserVehicle` in Rust `JsonDirStore` and keeps legacy fleet + ADS-B ICAO24 synced.
     public func upsertUserVehicle(_ vehicle: UserVehicle) throws {
         userVehicles = try FplBridge.upsertVehicle(baseDir: fplStoreBaseDir, vehicle: vehicle)
+        markLegacyFleetMigrated(userId: activeUserId)
         syncLegacyFleetFromVehicles()
         if let uuid = UUID(uuidString: vehicle.id) {
             selectedAircraftId = uuid
@@ -122,6 +147,7 @@ extension FlightDeckController {
     /// Deletes a `UserVehicle` from Rust `JsonDirStore` and preserves valid selection.
     public func deleteUserVehicle(id vehicleId: String) throws {
         userVehicles = try FplBridge.deleteVehicle(baseDir: fplStoreBaseDir, userId: activeUserId, vehicleId: vehicleId)
+        markLegacyFleetMigrated(userId: activeUserId)
         syncLegacyFleetFromVehicles()
         syncOwnshipIcaoFromSelectedVehicle()
         markDocSyncDirty("fleet")

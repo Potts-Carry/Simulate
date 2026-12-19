@@ -777,6 +777,19 @@ struct FlightDeckPadApp: App {
     }
 
     @MainActor
+    private func awaitDocSyncSettled() async {
+        for _ in 0..<20 {
+            if case .syncing = controller.docSyncUiState {
+                try? await Task.sleep(for: .milliseconds(250))
+            } else {
+                break
+            }
+        }
+        controller.notifyDocSyncForeground()
+        _ = await controller.runDocSyncCycle(online: true)
+    }
+
+    @MainActor
     private func runStagingSyncTestAdd(spec: String) async {
         try? await Task.sleep(for: .seconds(1))
         let parts = spec.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
@@ -797,24 +810,21 @@ struct FlightDeckPadApp: App {
             try? controller.savePilotProfile(profile)
         }
         try? await Task.sleep(for: .seconds(3))
-        controller.notifyDocSyncForeground()
-        _ = await controller.runDocSyncCycle(online: true)
+        await awaitDocSyncSettled()
         logDocSyncTestLine("add-done")
     }
 
     @MainActor
     private func runStagingSyncTestCheck() async {
         try? await Task.sleep(for: .seconds(1))
-        controller.notifyDocSyncForeground()
-        _ = await controller.runDocSyncCycle(online: true)
+        await awaitDocSyncSettled()
         logDocSyncTestLine("check-done")
     }
 
     @MainActor
     private func runStagingSyncTestClean() async {
         try? await Task.sleep(for: .seconds(1))
-        controller.notifyDocSyncForeground()
-        _ = await controller.runDocSyncCycle(online: true)
+        await awaitDocSyncSettled()
         for v in controller.userVehicles {
             try? controller.deleteUserVehicle(id: v.id)
         }
@@ -822,8 +832,7 @@ struct FlightDeckPadApp: App {
         profile.contact.fullName = ""
         try? controller.savePilotProfile(profile)
         try? await Task.sleep(for: .seconds(3))
-        controller.notifyDocSyncForeground()
-        _ = await controller.runDocSyncCycle(online: true)
+        await awaitDocSyncSettled()
         logDocSyncTestLine("clean-done")
     }
     #endif

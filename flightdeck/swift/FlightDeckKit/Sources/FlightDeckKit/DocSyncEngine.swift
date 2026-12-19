@@ -194,7 +194,7 @@ extension FlightDeckController {
             flightdeck_session_doc_sync_clear_key(session)
         }
         docSyncUiState = signedIn ? .syncing : .signedOut
-        reloadUserFilingStore()
+        reloadUserFilingStore(allowLegacyFleetMigration: false)
     }
 
     /// Marks a CRDT document dirty in Rust and schedules a debounced background sync pass.
@@ -371,7 +371,7 @@ extension FlightDeckController {
             hadNetworkFailure = hadNetworkFailure || pass2.hadNetworkFailure
         }
         if anyChanged {
-            reloadUserFilingStore()
+            reloadUserFilingStore(allowLegacyFleetMigration: false)
         }
         if docSyncNeedsKeyImport {
             docSyncUiState = .needsPasskeyUnlock
@@ -508,6 +508,9 @@ extension FlightDeckController {
                 continue
             }
             if outcome.changed { changed = true }
+            if action.docId == "fleet", (outcome.status == "synced" || outcome.changed) {
+                markLegacyFleetMigrated(userId: userId)
+            }
             if outcome.actionRequired == "create_smk" {
                 if let newKey = keyProvider.createAndStoreNewKey(for: userId), syncDocSyncKeyToRust(keyProvider: keyProvider), !newKey.isEmpty {
                     createdKey = true
