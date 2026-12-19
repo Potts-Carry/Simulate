@@ -1,0 +1,19 @@
+//! Pure-Rust Floating 3D Spatial Situation Instrument (`SSI`) and `VR Planning` state machine.
+//!
+//! Contains zero Apple SDK, Metal, or MapLibre dependencies so it can be upstreamed directly into
+//! `~/Indicate` as `indicate-instrument-ssi`.
+
+mod frame;
+mod intent;
+mod state;
+
+pub use frame::{
+    SsiAirspaceRing, SsiFrameInput, SsiOwnshipMarker, SsiRenderFrame, SsiTrafficMarker,
+    SsiWaypointMarker, build_ssi_frame,
+};
+pub use intent::SsiIntent;
+pub use state::{
+    SSI_CYLINDER_HALF_HEIGHT_RATIO, SSI_DEFAULT_ANCHOR_CABIN_M, SSI_DEFAULT_ZOOM_M_PER_M,
+    SSI_MAX_ZOOM_M_PER_M, SSI_MIN_ZOOM_M_PER_M, SSI_PHYSICAL_RADIUS_M, SSI_TRANSITION_DURATION_S,
+    SsiClipShape, SsiClipVolume, SsiMode, SsiState,
+};

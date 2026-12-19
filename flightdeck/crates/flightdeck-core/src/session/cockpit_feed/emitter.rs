@@ -17,7 +17,8 @@ use flightdeck_link::cockpit_feed::{
     TrafficBatchPayload, encode_state_frame, encode_traffic_batch_frame,
 };
 use flightdeck_link::telemetry::{FEET_TO_METRES, OwnshipState, TelemetryGroup};
-use flightdeck_link::traffic::TrafficDisplayTarget;
+use flightdeck_link::traffic::{SOURCE_MASK_PANEL, TrafficDisplayTarget};
+use std::collections::BTreeMap;
 
 fn is_fresh(stamp: Option<u64>, now_ms: u64, window_ms: u64) -> bool {
     stamp.is_some_and(|t| now_ms.saturating_sub(t) <= window_ms)
@@ -238,7 +239,13 @@ pub(super) fn encode_traffic(sess: &mut FlightDeckSession, now_mono_us: u64) -> 
     }
     let key = *sess.cockpit_feed.active_key()?;
     let now_ms = sess.cockpit_feed.last_panel_rx_ms.max(sess.last_render_ms);
+    let now_us = now_ms.saturating_mul(1_000);
     let extra_ids = sess.active_ownship_identities();
+    let ownship_icao24 = sess
+        .panel_ownship
+        .as_ref()
+        .or(sess.gdl90_ownship.as_ref())
+        .map_or(0, |id| id.mode_s_code & 0x00FF_FFFF);
     let (mut list, _pic) = sess.traffic.snapshot(
         &sess.ownship,
         &extra_ids,
@@ -247,10 +254,34 @@ pub(super) fn encode_traffic(sess: &mut FlightDeckSession, now_mono_us: u64) -> 
         sess.designated_track_id,
         now_ms,
     );
-    list.sort_by(|a, b| a.slant_range_nm.total_cmp(&b.slant_range_nm));
+    list.retain(|t| !t.ownship_shadow);
+    sess.filter_xr_traffic(&mut list);
+    list.sort_by(|a, b| {
+        b.threat
+            .cmp(&a.threat)
+            .then_with(|| {
+                ((b.source_mask & SOURCE_MASK_PANEL) != 0)
+                    .cmp(&((a.source_mask & SOURCE_MASK_PANEL) != 0))
+            })
+            .then_with(|| a.slant_range_nm.total_cmp(&b.slant_range_nm))
+            .then_with(|| a.track_id.cmp(&b.track_id))
+    });
+    let obs_times: BTreeMap<u64, u64> = sess
+        .traffic
+        .engine()
+        .snapshots()
+        .map(|h| {
+            let snap = h.snapshot();
+            (snap.id.get(), snap.last_observed_at_micros)
+        })
+        .collect();
     let mut targets = Vec::with_capacity(list.len().min(MAX_TRAFFIC_BATCH_TARGETS));
     for t in list.into_iter().take(MAX_TRAFFIC_BATCH_TARGETS) {
-        targets.push(pack_traffic_entry(&t));
+        let obs_age_ms = obs_times
+            .get(&t.track_id)
+            .map_or(0, |&obs_us| now_us.saturating_sub(obs_us) / 1_000)
+            .min(u16::MAX as u64) as u16;
+        targets.push(pack_traffic_entry(&t, obs_age_ms));
     }
     if targets.is_empty() {
         return None;
@@ -268,6 +299,7 @@ pub(super) fn encode_traffic(sess: &mut FlightDeckSession, now_mono_us: u64) -> 
     };
     let batch = TrafficBatchPayload {
         tx_mono_us: now_mono_us,
+        ownship_icao24,
         targets,
     };
     let bytes = encode_traffic_batch_frame(&key, &hdr, &batch).ok()?;
@@ -276,7 +308,7 @@ pub(super) fn encode_traffic(sess: &mut FlightDeckSession, now_mono_us: u64) -> 
     Some(bytes)
 }
 
-fn pack_traffic_entry(t: &TrafficDisplayTarget) -> TrafficBatchEntry {
+fn pack_traffic_entry(t: &TrafficDisplayTarget, obs_age_ms: u16) -> TrafficBatchEntry {
     let icao24 = u32::from_str_radix(&t.address_hex, 16).unwrap_or(0) & 0x00FF_FFFF;
     let mut callsign = [0_u8; 8];
     let bytes = t.callsign.as_bytes();
@@ -303,6 +335,6 @@ fn pack_traffic_entry(t: &TrafficDisplayTarget) -> TrafficBatchEntry {
         callsign,
         source_mask: t.source_mask,
         flags,
-        reserved: [0, 0],
+        obs_age_ms,
     }
 }

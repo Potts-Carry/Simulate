@@ -26,9 +26,34 @@ targets:
     platform: visionOS
     sources:
       - path: Sources
+        excludes:
+          - FlightDeckXR-Bridging-Header.h
+          - FlightDeckXR.Staging.entitlements
+          - FlightDeckXR.Production.entitlements
+          - Info.plist
+    postCompileScripts:
+      - name: Copy optional lightweight XR resources
+        basedOnDependencyAnalysis: false
+        script: |
+          src="${SRCROOT}/../../target/ipad-bundle-resources"
+          dst="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}"
+          mkdir -p "${dst}"
+          for f in airspace.pmtiles nasr_waypoints.bin cifp_procedures.bin; do
+            if [ -f "${src}/${f}" ]; then
+              cp -f "${src}/${f}" "${dst}/${f}"
+              echo "bundled optional XR ${f}"
+            else
+              echo "skipped optional XR ${f} (not staged)"
+            fi
+          done
     dependencies:
       - package: FlightDeckKit
         product: FlightDeckKit
+      - sdk: CompositorServices.framework
+      - sdk: Metal.framework
+      - sdk: ARKit.framework
+      - sdk: QuartzCore.framework
+      - sdk: Security.framework
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "$(FLIGHTDECK_BUNDLE_ID)"
@@ -38,7 +63,27 @@ targets:
         CURRENT_PROJECT_VERSION: "2"
         DEVELOPMENT_TEAM: 8GN86XC96A
         CODE_SIGN_STYLE: Automatic
+        ENABLE_USER_SCRIPT_SANDBOXING: "NO"
         EXCLUDED_ARCHS: "x86_64"
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/FlightDeckXR-Bridging-Header.h
+        HEADER_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(MAPLIBRE_VISIONOS_DIR)"
+        OTHER_LDFLAGS[sdk=xros*]:
+          - "$(inherited)"
+          - "$(MAPLIBRE_VISIONOS_DIR)/target/aarch64-apple-visionos/release/libmaplibre_visionos.a"
+          - "-lc++"
+        OTHER_LDFLAGS[sdk=xrsimulator*]:
+          - "$(inherited)"
+          - "$(MAPLIBRE_VISIONOS_DIR)/target/aarch64-apple-visionos-sim/release/libmaplibre_visionos.a"
+          - "-lc++"
+      configs:
+        Debug:
+          CODE_SIGN_ENTITLEMENTS: Sources/FlightDeckXR.Staging.entitlements
+        Staging:
+          CODE_SIGN_ENTITLEMENTS: Sources/FlightDeckXR.Staging.entitlements
+        Release:
+          CODE_SIGN_ENTITLEMENTS: Sources/FlightDeckXR.Production.entitlements
     info:
       path: Sources/Info.plist
       properties:
@@ -55,7 +100,7 @@ targets:
         NSBonjourServices:
           - "_sokoly-feed._udp"
         NSWorldSensingUsageDescription: "Tracks pilot head orientation for conformal Synthetic Vision and off-axis HWD symbology."
-        NSMotionUsageDescription: "Reads headset gyroscope and accelerometer at 60 Hz for Synthetic Vision attitude and Garmin GNSS sensor fusion."
+        NSMotionUsageDescription: "Reads device motion only when needed; airframe attitude is sourced from CockpitFeed, Garmin Panel, or simulator telemetry."
         AccessoryProtocolIdentifier: "$(ACCESSORY_PROTOCOL_IDENTIFIER)"
         AccessoryKeySlot: "$(ACCESSORY_KEY_SLOT)"
         AccessoryDigestSeedHex: "$(ACCESSORY_DIGEST_SEED_HEX)"

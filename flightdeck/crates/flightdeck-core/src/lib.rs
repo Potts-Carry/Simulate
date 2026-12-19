@@ -9,6 +9,7 @@ pub mod kml;
 pub mod layers;
 pub mod profile;
 pub mod session;
+pub mod ssi;
 pub mod user_repo;
 pub mod wire;
 
@@ -58,6 +59,10 @@ pub use kml::{KmlFlightTrack, KmlReplayStatus, KmlTrackPoint};
 pub use layers::LayerConfiguration;
 pub use profile::{ProfileHazardSpan, ProfileSlice, evaluate_profile_slice};
 pub use session::{FlightDeckFrameSnapshot, FlightDeckSession, TelemetrySourceMode};
+pub use ssi::{
+    SsiAirspaceRing, SsiClipShape, SsiClipVolume, SsiIntent, SsiMode, SsiOwnshipMarker,
+    SsiRenderFrame, SsiState, SsiTrafficMarker, SsiWaypointMarker,
+};
 pub use user_repo::UserStoreFplRepo;
 pub use wire::{
     DecodedFrameHeader, FRAME_WIRE_MAGIC, FRAME_WIRE_VERSION, GLYPH_WIRE_MAGIC, GLYPH_WIRE_VERSION,

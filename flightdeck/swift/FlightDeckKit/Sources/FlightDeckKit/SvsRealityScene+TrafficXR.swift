@@ -29,7 +29,6 @@ extension SvsRealityScene {
         showAltitudeStems: Bool,
         opacity: Float
     ) {
-        trafficGroup.children.removeAll()
         let filtered = targets.filter { target in
             let isDesignated = designatedTrackId == target.trackId
             switch declutterMode {
@@ -45,7 +44,9 @@ extension SvsRealityScene {
             }
         }
 
+        var activeIds = Set<UInt64>()
         for target in filtered.prefix(28) {
+            activeIds.insert(target.trackId)
             let pos = enuToScene(target.offsetEnuM)
             let dist = max(simd_length(pos), 3.0)
             // Range-scaled angular subtense per MIL-STD-1787D / RTCA DO-315B (`~1.2°–1.6°` symbol, `~9 mrad` characters).
@@ -54,34 +55,61 @@ extension SvsRealityScene {
             let symbolHeightM = min(max(baseSubtense, 0.42), 24.0)
             let isDesignated = designatedTrackId == target.trackId
             let rgb = trafficColorRgb(target: target)
+            let symOpacity = target.ownshipShadow ? opacity * 0.55 : opacity
+            let altLine = formatRelAltitude(target.relAltitudeHundredsFt) + verticalSenseArrow(target.verticalTrend)
+            let showCallsign = (isDesignated || target.threat >= .proximate)
+                && !target.callsign.isEmpty
+                && (isDesignated || target.callsign != target.addressHex)
+            let callsignLine = showCallsign ? target.callsign : ""
+            let placeAbove = target.relAltitudeHundredsFt > 0
+            let billboardKey = "tcas|\(target.threat.rawValue)|\(target.ownshipShadow ? 1 : 0)|\(isDesignated ? 1 : 0)|\(placeAbove ? 1 : 0)|\(altLine)|\(callsignLine)|\(Int((symOpacity * 100).rounded()))"
 
-            let container = Entity()
-            container.name = "svs.traffic.\(target.callsign)"
-            container.position = pos
-            container.components.set(
-                SvsTrafficHitComponent(trackId: target.trackId, callsign: target.callsign)
-            )
-            #if os(visionOS)
-            container.components.set(InputTargetComponent())
-            #endif
-            container.components.set(
-                CollisionComponent(shapes: [.generateSphere(radius: symbolHeightM * 0.85)])
-            )
+            var node: TrafficEntityNode
+            if let existing = trafficNodes[target.trackId] {
+                node = existing
+            } else {
+                node = makePooledTrafficNode(for: target, initialRadius: symbolHeightM * 0.85)
+                trafficGroup.addChild(node.container)
+            }
 
-            // 1. Unboxed TCAS II / SVS symbol + haloed relative-altitude/callsign reticle centered at `(0, 0, 0)`,
-            //    explicitly oriented upright toward the eye `(0, 0, 0)` so symbols are never flat to the surface.
-            let reticle = makeSvsTcasSymbolEntity(
-                target: target,
-                isDesignated: isDesignated,
-                worldAlignedPos: pos,
-                heightMeters: symbolHeightM,
-                rgb: rgb,
-                opacity: target.ownshipShadow ? opacity * 0.55 : opacity
-            )
-            reticle.name = "svs.traffic.symbol"
-            container.addChild(reticle)
+            // 1. Update pooled container position, hit metadata, and collision sphere only on meaningful change.
+            if node.lastCallsign != target.callsign {
+                node.lastCallsign = target.callsign
+                node.container.name = "svs.traffic.\(target.callsign)"
+                node.container.components.set(
+                    SvsTrafficHitComponent(trackId: target.trackId, callsign: target.callsign)
+                )
+            }
+            node.container.position = pos
+            let hitRadius = symbolHeightM * 0.85
+            if abs(hitRadius - node.lastCollisionRadius) > max(node.lastCollisionRadius * 0.12, 0.05) {
+                node.lastCollisionRadius = hitRadius
+                node.container.components.set(
+                    CollisionComponent(shapes: [.generateSphere(radius: hitRadius)])
+                )
+            }
 
-            // 2. Subtle 3D ground/flight-path velocity trend vector (`45 s` for threats/designated, `30 s` for proximate).
+            // 2. Orient pooled billboard upright toward the eye and regenerate texture only when key changes.
+            node.symbolHolder.orientation = uprightBillboardOrientation(forWorldAlignedPos: pos)
+            node.symbolCard.scale = SIMD3<Float>(symbolHeightM * (256.0 / 224.0), symbolHeightM, 1.0)
+            if node.billboardKey != billboardKey {
+                node.billboardKey = billboardKey
+                node.symbolCard.model?.materials = [
+                    cachedTcasReticleMaterial(
+                        key: billboardKey,
+                        threat: target.threat,
+                        isDesignated: isDesignated,
+                        ownshipShadow: target.ownshipShadow,
+                        placeAltitudeAbove: placeAbove,
+                        altText: altLine,
+                        callsignText: callsignLine,
+                        rgb: rgb,
+                        opacity: symOpacity
+                    ),
+                ]
+            }
+
+            // 3. Update pooled 3D velocity trend vector in-place (`45 s` threats/designated, `30 s` proximate).
             if target.threat >= .proximate || isDesignated {
                 let lookaheadSec: Float = target.threat >= .trafficAdvisory ? 45.0 : 30.0
                 let velScene = SIMD3<Float>(
@@ -89,41 +117,98 @@ extension SvsRealityScene {
                     target.velocityEnuMps.z,
                     -target.velocityEnuMps.y
                 ) * (collimationScale * lookaheadSec)
-                let vecLen = simd_length(velScene)
-                if vecLen > symbolHeightM * 0.45,
-                   let leader = makeBarSegment(
-                       from: .zero,
-                       to: velScene,
-                       thickness: max(symbolHeightM * 0.038, 0.008),
-                       rgba: SIMD4<Float>(rgb.x, rgb.y, rgb.z, opacity * 0.72)
-                   ) {
-                    leader.name = "svs.traffic.velocityLeader"
-                    container.addChild(leader)
+                if simd_length(velScene) > symbolHeightM * 0.45 {
+                    _ = updateBarSegment(
+                        node.velocityLeader,
+                        from: .zero,
+                        to: velScene,
+                        thickness: max(symbolHeightM * 0.038, 0.008),
+                        rgba: SIMD4<Float>(rgb.x, rgb.y, rgb.z, opacity * 0.72),
+                        cachedColorKey: &node.velocityColorKey
+                    )
+                } else {
+                    node.velocityLeader.isEnabled = false
                 }
+            } else {
+                node.velocityLeader.isEnabled = false
             }
 
-            // 3. Optional gossamer-thin co-altitude reference stem for proximate/threat/designated targets
-            //    with meaningful vertical separation (`abs(pos.y) >= 0.20 * symbolHeightM`).
+            // 4. Update pooled co-altitude reference stem in-place.
             if showAltitudeStems,
                !target.ownshipShadow,
                (target.threat >= .proximate || isDesignated),
                target.slantRangeNm <= 8.0,
                abs(pos.y) >= symbolHeightM * 0.20 {
-                addCoAltitudeStem(
-                    to: container,
-                    localYToOwnshipPlane: -pos.y,
-                    symbolHeightM: symbolHeightM,
-                    rgb: rgb,
-                    opacity: opacity
+                let clearance = copysign(symbolHeightM * 0.19, -pos.y)
+                _ = updateBarSegment(
+                    node.altitudeStem,
+                    from: SIMD3<Float>(0, clearance, 0),
+                    to: SIMD3<Float>(0, -pos.y, 0),
+                    thickness: max(symbolHeightM * 0.020, 0.005),
+                    rgba: SIMD4<Float>(rgb.x, rgb.y, rgb.z, opacity * 0.24),
+                    cachedColorKey: &node.stemColorKey
                 )
+            } else {
+                node.altitudeStem.isEnabled = false
             }
 
-            trafficGroup.addChild(container)
+            trafficNodes[target.trackId] = node
         }
+
+        // Remove expired tracks no longer in the filtered set.
+        let expiredIds = trafficNodes.keys.filter { !activeIds.contains($0) }
+        for id in expiredIds {
+            trafficNodes[id]?.container.removeFromParent()
+            trafficNodes.removeValue(forKey: id)
+        }
+    }
+
+    private func makePooledTrafficNode(for target: TrafficTarget, initialRadius: Float) -> TrafficEntityNode {
+        let container = Entity()
+        container.name = "svs.traffic.\(target.callsign)"
+        container.components.set(
+            SvsTrafficHitComponent(trackId: target.trackId, callsign: target.callsign)
+        )
+        #if os(visionOS)
+        container.components.set(InputTargetComponent())
+        #endif
+        container.components.set(
+            CollisionComponent(shapes: [.generateSphere(radius: initialRadius)])
+        )
+
+        let symbolHolder = Entity()
+        symbolHolder.name = "svs.traffic.symbol"
+        let symbolCard = ModelEntity(mesh: unitPlane, materials: [UnlitMaterial()])
+        symbolHolder.addChild(symbolCard)
+        container.addChild(symbolHolder)
+
+        let velocityLeader = ModelEntity(mesh: unitBox, materials: [UnlitMaterial()])
+        velocityLeader.name = "svs.traffic.velocityLeader"
+        velocityLeader.isEnabled = false
+        container.addChild(velocityLeader)
+
+        let altitudeStem = ModelEntity(mesh: unitBox, materials: [UnlitMaterial()])
+        altitudeStem.name = "svs.traffic.altitudeStem"
+        altitudeStem.isEnabled = false
+        container.addChild(altitudeStem)
+
+        return TrafficEntityNode(
+            container: container,
+            symbolHolder: symbolHolder,
+            symbolCard: symbolCard,
+            velocityLeader: velocityLeader,
+            altitudeStem: altitudeStem,
+            billboardKey: "",
+            velocityColorKey: "",
+            stemColorKey: "",
+            lastCollisionRadius: initialRadius,
+            lastCallsign: target.callsign
+        )
     }
 
     /// Renders unboxed HUD/HMD off-boresight target edge cues on the `2.4 m` FoV rim whenever
     /// any `RA`, `TA`, or `designated` target lies `> 28°` outside the pilot's instantaneous head gaze.
+    /// Pools up to 3 reusable cue slots inside `offAxisGroup`.
     func rebuildOffBoresightCues(
         _ targets: [TrafficTarget],
         designatedTrackId: UInt64?,
@@ -132,8 +217,13 @@ extension SvsRealityScene {
         enabled: Bool,
         opacity: Float
     ) {
-        offAxisGroup.children.removeAll()
-        guard enabled else { return }
+        ensureOffAxisPool()
+        guard enabled else {
+            for slot in offAxisNodes {
+                slot.holder.isEnabled = false
+            }
+            return
+        }
 
         let qYaw = simd_quatf(angle: -headPose.yawRad, axis: SIMD3<Float>(0, 1, 0))
         let qPitch = simd_quatf(angle: headPose.pitchRad, axis: SIMD3<Float>(1, 0, 0))
@@ -152,8 +242,9 @@ extension SvsRealityScene {
         let hwdRadius: Float = 2.4
         let rimR = hwdRadius * sin(coneHalfAngleRad)
         let rimZ = -hwdRadius * cos(coneHalfAngleRad)
+        var usedSlots = 0
 
-        for target in priorityTargets.prefix(3) {
+        for target in priorityTargets where usedSlots < 3 {
             let posWorldAligned = enuToScene(target.offsetEnuM)
             let posCockpit = worldAlignedRoot.orientation.act(posWorldAligned)
             let len = simd_length(posCockpit)
@@ -174,10 +265,10 @@ extension SvsRealityScene {
             let rgb = trafficColorRgb(target: target)
             let rgba = SIMD4<Float>(rgb.x, rgb.y, rgb.z, opacity * 0.92)
 
-            let cueHolder = Entity()
-            cueHolder.name = "svs.hwd.offAxis.\(target.callsign)"
+            var slot = offAxisNodes[usedSlots]
+            slot.holder.isEnabled = true
+            slot.holder.name = "svs.hwd.offAxis.\(target.callsign)"
 
-            // Clean unboxed HUD edge-pointer chevron (`>` pointing outward along target azimuth/elevation).
             let armBack: Float = 0.072
             let armHalfSpan: Float = 0.046
             let wingA = tipPos
@@ -186,50 +277,64 @@ extension SvsRealityScene {
             let wingB = tipPos
                 - SIMD3<Float>(radial2D.x * armBack, radial2D.y * armBack, 0)
                 - SIMD3<Float>(ortho2D.x * armHalfSpan, ortho2D.y * armHalfSpan, 0)
-            if let segA = makeBarSegment(from: wingA, to: tipPos, thickness: 0.0068, rgba: rgba) {
-                cueHolder.addChild(segA)
-            }
-            if let segB = makeBarSegment(from: wingB, to: tipPos, thickness: 0.0068, rgba: rgba) {
-                cueHolder.addChild(segB)
-            }
+            var segKeyA = slot.segColorKey
+            _ = updateBarSegment(slot.segA, from: wingA, to: tipPos, thickness: 0.0068, rgba: rgba, cachedColorKey: &segKeyA)
+            var segKeyB = slot.segColorKey
+            _ = updateBarSegment(slot.segB, from: wingB, to: tipPos, thickness: 0.0068, rgba: rgba, cachedColorKey: &segKeyB)
+            slot.segColorKey = segKeyA
 
-            // Unboxed TCAS relative-altitude tag tucked cleanly inside the FoV rim chevron (`+01↑` / `1.3NM`).
             let arrow = verticalSenseArrow(target.verticalTrend)
             let altTag = formatRelAltitude(target.relAltitudeHundredsFt) + arrow
             let subTag = isDesignated ? target.callsign : String(format: "%.1fNM", target.slantRangeNm)
             let tagPos = tipPos - SIMD3<Float>(radial2D.x * 0.175, radial2D.y * 0.110, 0)
-            let label = makeUnboxedTextEntity(
-                primaryLine: altTag,
-                secondaryLine: subTag,
-                position: tagPos,
-                heightMeters: 0.092,
-                rgb: rgb,
-                inWorldAlignedSpace: false
-            )
-            cueHolder.addChild(label)
-            offAxisGroup.addChild(cueHolder)
+            slot.labelHolder.position = tagPos
+            let maxChars = max(altTag.count, subTag.count, 3)
+            let heightMeters: Float = 0.092
+            let widthMeters = max(heightMeters * Float(maxChars) * 0.34, heightMeters * 1.4)
+            slot.labelCard.scale = SIMD3<Float>(widthMeters, heightMeters, 1.0)
+
+            let labelKey = "txt|\(altTag)\n\(subTag)|\(Int((rgb.x * 255).rounded()))|\(Int((rgb.y * 255).rounded()))|\(Int((rgb.z * 255).rounded()))"
+            if slot.labelKey != labelKey {
+                slot.labelKey = labelKey
+                slot.labelCard.model?.materials = [
+                    cachedHaloTextMaterial(key: labelKey, primaryLine: altTag, secondaryLine: subTag, rgb: rgb),
+                ]
+            }
+
+            offAxisNodes[usedSlots] = slot
+            usedSlots += 1
+        }
+        for idx in usedSlots..<offAxisNodes.count {
+            offAxisNodes[idx].holder.isEnabled = false
         }
     }
 
-    private func addCoAltitudeStem(
-        to container: Entity,
-        localYToOwnshipPlane: Float,
-        symbolHeightM: Float,
-        rgb: SIMD3<Float>,
-        opacity: Float
-    ) {
-        let clearance = copysign(symbolHeightM * 0.19, localYToOwnshipPlane)
-        let startPoint = SIMD3<Float>(0, clearance, 0)
-        let basePoint = SIMD3<Float>(0, localYToOwnshipPlane, 0)
-        let stemRgba = SIMD4<Float>(rgb.x, rgb.y, rgb.z, opacity * 0.24)
-        if let stem = makeBarSegment(
-            from: startPoint,
-            to: basePoint,
-            thickness: max(symbolHeightM * 0.020, 0.005),
-            rgba: stemRgba
-        ) {
-            stem.name = "svs.traffic.altitudeStem"
-            container.addChild(stem)
+    private func ensureOffAxisPool() {
+        guard offAxisNodes.isEmpty else { return }
+        for idx in 0..<3 {
+            let holder = Entity()
+            holder.name = "svs.hwd.offAxis.slot\(idx)"
+            holder.isEnabled = false
+            let segA = ModelEntity(mesh: unitBox, materials: [UnlitMaterial()])
+            let segB = ModelEntity(mesh: unitBox, materials: [UnlitMaterial()])
+            let labelHolder = Entity()
+            let labelCard = ModelEntity(mesh: unitPlane, materials: [UnlitMaterial()])
+            labelHolder.addChild(labelCard)
+            holder.addChild(segA)
+            holder.addChild(segB)
+            holder.addChild(labelHolder)
+            offAxisGroup.addChild(holder)
+            offAxisNodes.append(
+                OffAxisCueNode(
+                    holder: holder,
+                    segA: segA,
+                    segB: segB,
+                    labelHolder: labelHolder,
+                    labelCard: labelCard,
+                    segColorKey: "",
+                    labelKey: ""
+                )
+            )
         }
     }
 
@@ -280,55 +385,56 @@ extension SvsRealityScene {
         return worldAlignedRoot.orientation.inverse * eyeBasis
     }
 
-    /// Creates an upright eye-facing quad with a `100%` transparent background carrying the standard
-    /// TCAS II / SVS symbol (`■` / `●` / `◆` / `◇` + optional `⌜⌝` reticle) at `(0, 0, 0)` and
-    /// unboxed stroke-haloed relative altitude (`+04↑` above when above ownship, `-05↓` below when below).
-    private func makeSvsTcasSymbolEntity(
-        target: TrafficTarget,
+    private func cachedTcasReticleMaterial(
+        key: String,
+        threat: TrafficThreatLevel,
         isDesignated: Bool,
-        worldAlignedPos: SIMD3<Float>,
-        heightMeters: Float,
+        ownshipShadow: Bool,
+        placeAltitudeAbove: Bool,
+        altText: String,
+        callsignText: String,
         rgb: SIMD3<Float>,
         opacity: Float
-    ) -> Entity {
-        let holder = Entity()
-        holder.orientation = uprightBillboardOrientation(forWorldAlignedPos: worldAlignedPos)
-
-        let altLine = formatRelAltitude(target.relAltitudeHundredsFt) + verticalSenseArrow(target.verticalTrend)
-        let showCallsign = (isDesignated || target.threat >= .proximate)
-            && !target.callsign.isEmpty
-            && (isDesignated || target.callsign != target.addressHex)
-        let callsignLine = showCallsign ? target.callsign : ""
-        let placeAbove = target.relAltitudeHundredsFt > 0
-
-        let cacheKey = "tcas|\(target.threat.rawValue)|\(isDesignated ? 1 : 0)|\(placeAbove ? 1 : 0)|\(altLine)|\(callsignLine)|\(Int((opacity * 100).rounded()))"
-        let mat: UnlitMaterial
-        if let cached = placardMaterialCache[cacheKey] {
-            mat = cached
-        } else {
-            let built = Self.buildTcasReticleMaterial(
-                threat: target.threat,
-                isDesignated: isDesignated,
-                ownshipShadow: target.ownshipShadow,
-                placeAltitudeAbove: placeAbove,
-                altText: altLine,
-                callsignText: callsignLine,
-                rgb: rgb,
-                opacity: opacity
-            )
-            if placardMaterialCache.count > 256 {
-                placardMaterialCache.removeAll(keepingCapacity: true)
-            }
-            placardMaterialCache[cacheKey] = built
-            mat = built
+    ) -> UnlitMaterial {
+        if let cached = placardMaterialCache[key] {
+            return cached
         }
+        let built = Self.buildTcasReticleMaterial(
+            threat: threat,
+            isDesignated: isDesignated,
+            ownshipShadow: ownshipShadow,
+            placeAltitudeAbove: placeAltitudeAbove,
+            altText: altText,
+            callsignText: callsignText,
+            rgb: rgb,
+            opacity: opacity
+        )
+        if placardMaterialCache.count > 256 {
+            placardMaterialCache.removeAll(keepingCapacity: true)
+        }
+        placardMaterialCache[key] = built
+        return built
+    }
 
-        let card = ModelEntity(mesh: unitPlane, materials: [mat])
-        // `256 x 224` canvas aspect (`1.143 : 1`) centered symmetrically at `(0, 0, 0)` so the TCAS symbol
-        // sits on the exact conformal 3D line-of-sight!
-        card.scale = SIMD3<Float>(heightMeters * (256.0 / 224.0), heightMeters, 1.0)
-        holder.addChild(card)
-        return holder
+    private func cachedHaloTextMaterial(
+        key: String,
+        primaryLine: String,
+        secondaryLine: String?,
+        rgb: SIMD3<Float>
+    ) -> UnlitMaterial {
+        if let cached = placardMaterialCache[key] {
+            return cached
+        }
+        let built = Self.buildUnboxedHaloTextMaterial(
+            primaryLine: primaryLine,
+            secondaryLine: secondaryLine,
+            rgb: rgb
+        )
+        if placardMaterialCache.count > 256 {
+            placardMaterialCache.removeAll(keepingCapacity: true)
+        }
+        placardMaterialCache[key] = built
+        return built
     }
 
     /// Creates an unboxed, stroke-haloed aviation text entity (zero background card/pill) for runways,
@@ -351,21 +457,7 @@ extension SvsRealityScene {
         let lineAspect: Float = (secondaryLine != nil) ? 0.34 : 0.60
         let widthMeters = max(heightMeters * Float(maxChars) * lineAspect, heightMeters * 1.4)
         let cacheKey = "txt|\(primaryLine)\n\(secondaryLine ?? "")|\(Int((rgb.x * 255).rounded()))|\(Int((rgb.y * 255).rounded()))|\(Int((rgb.z * 255).rounded()))"
-        let mat: UnlitMaterial
-        if let cached = placardMaterialCache[cacheKey] {
-            mat = cached
-        } else {
-            let built = Self.buildUnboxedHaloTextMaterial(
-                primaryLine: primaryLine,
-                secondaryLine: secondaryLine,
-                rgb: rgb
-            )
-            if placardMaterialCache.count > 256 {
-                placardMaterialCache.removeAll(keepingCapacity: true)
-            }
-            placardMaterialCache[cacheKey] = built
-            mat = built
-        }
+        let mat = cachedHaloTextMaterial(key: cacheKey, primaryLine: primaryLine, secondaryLine: secondaryLine, rgb: rgb)
 
         let card = ModelEntity(mesh: unitPlane, materials: [mat])
         card.scale = SIMD3<Float>(widthMeters, heightMeters, 1.0)

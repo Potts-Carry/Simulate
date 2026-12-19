@@ -50,7 +50,7 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Discovers and receives encrypted cockpit avionics telemetry feeds from your iPhone or iPad (_sokoly-feed._udp), GDL-90 receivers (UDP :4000), Connext TCP bridges, and X-Plane / MSFS bridges (UDP :49002).</string>
 	<key>NSMotionUsageDescription</key>
-	<string>Reads headset gyroscope and accelerometer at 60 Hz for Synthetic Vision attitude and Garmin GNSS sensor fusion.</string>
+	<string>Reads device motion only when needed; airframe attitude is sourced from CockpitFeed, Garmin Panel, or simulator telemetry.</string>
 	<key>NSWorldSensingUsageDescription</key>
 	<string>Tracks pilot head orientation for conformal Synthetic Vision and off-axis HWD symbology.</string>
 	<key>SokolyBriefingRelayURL</key>

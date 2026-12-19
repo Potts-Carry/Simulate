@@ -286,8 +286,8 @@ const fn origin_precedence(origin: ObservationOrigin) -> u8 {
 
 const fn delivery_precedence(delivery: DeliveryPath) -> u8 {
     match delivery {
-        DeliveryPath::LocalReceiver => 4,
-        DeliveryPath::InstalledAvionics => 3,
+        DeliveryPath::InstalledAvionics => 4,
+        DeliveryPath::LocalReceiver => 3,
         DeliveryPath::NetworkProvider => 2,
         DeliveryPath::Replay | DeliveryPath::Simulator => 1,
         _ => 0,
@@ -405,3 +405,6 @@ fn merge_ghost_into_primary(primary: &mut ProjectedCandidate, ghost: &ProjectedC
         );
     }
 }
+
+#[cfg(test)]
+mod tests;

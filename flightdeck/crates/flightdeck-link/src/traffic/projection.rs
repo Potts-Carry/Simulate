@@ -104,8 +104,8 @@ pub(super) fn build_ownship_reference(
 ) -> (Ownship, Ned, bool) {
     let has_live_own_gnss = ownship.valid_earth_wgs84_position(planet).is_some();
     let own_geo = if let Some(mut pos) = ownship.valid_earth_wgs84_position(planet) {
-        if let Some(best_alt_m) = ownship.best_altitude_m() {
-            pos.ellipsoidal_height_m = best_alt_m;
+        if let Some(alt_m) = ownship.camera_height_m() {
+            pos.ellipsoidal_height_m = alt_m;
         }
         pos
     } else if let Some((lat, lon, alt_m)) = fallback_earth_anchor {
@@ -410,4 +410,31 @@ pub(super) fn sanitize_callsign(raw: &str) -> Option<Callsign> {
         .take(8)
         .collect();
     (!cleaned.is_empty()).then(|| Callsign::new(cleaned))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ownship_reference_uses_geometric_altitude_before_baro() {
+        let planet = PlanetaryReference::earth_wgs84_egm96();
+        let mut own = OwnshipState {
+            latitude_deg: Some(40.6895),
+            longitude_deg: Some(-74.1745),
+            gnss_valid: true,
+            pressure_altitude_ft: Some(5_000.0), // 1524.0 m
+            ..OwnshipState::default()
+        };
+        own.set_geometric_altitude(Some(1_600.0), 1_000);
+        let (ref_geo, _, has_gnss) = build_ownship_reference(&own, None, &planet);
+        assert!(has_gnss);
+        assert!((ref_geo.position.ellipsoidal_height_m - 1_600.0).abs() < 1e-6);
+        assert_eq!(ref_geo.pressure_altitude_ft, Some(5_000.0));
+
+        // Falls back to pressure altitude only when geometric altitude is unavailable.
+        own.gnss_altitude_m = None;
+        let (ref_fb, _, _) = build_ownship_reference(&own, None, &planet);
+        assert!((ref_fb.position.ellipsoidal_height_m - 5_000.0 * FEET_TO_METRES).abs() < 1e-6);
+    }
 }

@@ -57,17 +57,60 @@ public final class SvsRealityScene {
     let unitSphere: MeshResource
     let unitPlane: MeshResource
 
+    /// Pooled 3D ADS-B traffic entity bundle reused in-place across 90 Hz frames.
+    struct TrafficEntityNode {
+        let container: Entity
+        let symbolHolder: Entity
+        let symbolCard: ModelEntity
+        let velocityLeader: ModelEntity
+        let altitudeStem: ModelEntity
+        var billboardKey: String
+        var velocityColorKey: String
+        var stemColorKey: String
+        var lastCollisionRadius: Float
+        var lastCallsign: String
+    }
+
+    /// Pooled off-boresight HWD perimeter cue bundle (up to 3 slots).
+    struct OffAxisCueNode {
+        let holder: Entity
+        let segA: ModelEntity
+        let segB: ModelEntity
+        let labelHolder: Entity
+        let labelCard: ModelEntity
+        var segColorKey: String
+        var labelKey: String
+    }
+
     var placardMaterialCache: [String: UnlitMaterial] = [:]
     var solidMaterialCache: [String: UnlitMaterial] = [:]
-    private var lastGeometryRefreshGeneration: UInt32 = 0
+    var trafficNodes: [UInt64: TrafficEntityNode] = [:]
+    var offAxisNodes: [OffAxisCueNode] = []
+    var hwdStrokeNodes: [ModelEntity] = []
+    private var lastHwdSignature: Int = 0
+    private var lastHwdColorKey: String = ""
+    private var lastHeavyOwnshipLatDeg: Double?
+    private var lastHeavyOwnshipLonDeg: Double?
+    private var lastHeavyOwnshipAltM: Double?
+    private var lastTerrainVertexCount: Int = -1
+    private var lastRunwaySignature: Int = 0
+    private var lastAirspaceSignature: Int = 0
+    private var lastRunwayOpacity: Float = -1.0
     private var lastTerrainOpacity: Float = -1.0
     private var lastAirspaceFillOpacity: Float = -1.0
+    private var lastAirspaceRimOpacity: Float = -1.0
     private var lastWaterlineOpacity: Float = -1.0
+    private var hasBuiltHeavyGeometry: Bool = false
 
     /// Active 3D traffic containers rendered in `trafficGroup`.
     public var trafficEntityCount: Int { trafficGroup.children.count }
     /// Active off-boresight HWD gaze-perimeter cues rendered in `offAxisGroup`.
-    public var offAxisCueCount: Int { offAxisGroup.children.count }
+    public var offAxisCueCount: Int { offAxisNodes.filter(\.holder.isEnabled).count }
+
+    /// Returns the pooled traffic container's `ObjectIdentifier` for `trackId`, if currently active.
+    public func trafficEntityIdentifier(for trackId: UInt64) -> ObjectIdentifier? {
+        trafficNodes[trackId].map { ObjectIdentifier($0.container) }
+    }
 
     public init() {
         Self.registerComponentsIfNeeded()
@@ -116,13 +159,14 @@ public final class SvsRealityScene {
         return nil
     }
 
-    /// Updates the 3D XR scene from `frame`, strictly enforcing `virtualTerrainOpacity <= 0.85`.
+    /// Updates the 3D XR scene from `frame` using a full 3-DoF `boresightQuat` (`qArkitFromCabin`),
+    /// strictly enforcing `virtualTerrainOpacity <= 0.85`.
     ///
     /// In `.cabinWindshield` mode (the aviation see-through default), `worldAlignedRoot` applies full
-    /// 3-axis conformal aircraft attitude (`heading`, `pitch`, `roll`) relative to the calibrated cockpit
-    /// boresight (`boresightYawRad`) so outside terrain, runways, Class B rims, HWD horizon, and TCAS
-    /// targets bank and pitch `1:1` with the real Earth seen through the windshield while `cabinBoresightGroup`
-    /// holds the green `-W-` aircraft nose waterline fixed on the airframe nose.
+    /// 3-axis conformal aircraft attitude (`heading`, `pitch`, `roll`) relative to `boresightQuat`
+    /// so outside terrain, runways, Class B rims, HWD horizon, and TCAS targets bank and pitch `1:1`
+    /// with the real Earth seen through the windshield while `cabinBoresightGroup` holds the green
+    /// `-W-` aircraft nose waterline fixed on the airframe nose.
     public func update(
         with frame: FlightDeckFrame,
         designatedTrackId: UInt64?,
@@ -131,7 +175,7 @@ public final class SvsRealityScene {
         showAltitudeStems: Bool = true,
         showOffAxisCues: Bool = true,
         xrFrameMode: XrReferenceFrameMode = .cabinWindshield,
-        boresightYawRad: Float = 0.0
+        boresightQuat: simd_quatf
     ) {
         let headingDeg = Float(frame.ownship.trueHeadingDeg ?? frame.ownship.groundTrackTrueDeg ?? 0.0)
         let pitchDeg = Float(frame.ownship.pitchDeg ?? 0.0)
@@ -144,7 +188,10 @@ public final class SvsRealityScene {
         // so the 2.4 m HWD horizon (`0°`) and all conformal 3D traffic lines-of-sight have zero parallax error.
         rootEntity.position = cockpitEyePositionM ?? SIMD3<Float>(0, cockpitEyeHeightM, 0)
 
-        let qBoresight = simd_quatf(angle: -boresightYawRad, axis: SIMD3<Float>(0, 1, 0))
+        let qBoresightLen = simd_length(boresightQuat.vector)
+        let qBoresight = (qBoresightLen.isFinite && qBoresightLen > 1e-6)
+            ? simd_quatf(vector: boresightQuat.vector / qBoresightLen)
+            : simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
         cabinBoresightGroup.orientation = qBoresight
         rebuildCabinWaterlineIfNeeded(opacity: frame.blend.symbologyOpacity)
 
@@ -173,32 +220,11 @@ public final class SvsRealityScene {
             usesEntityOpacity = false
         }
 
-        let terrainOpacityDelta = abs(safeTerrainOpacity - lastTerrainOpacity)
-        let airspaceOpacityDelta = abs(frame.blend.airspaceFillOpacity - lastAirspaceFillOpacity)
-        let blendChanged = (!usesEntityOpacity && terrainOpacityDelta > 0.005)
-            || (lastTerrainOpacity <= 0.005 && safeTerrainOpacity > 0.005)
-            || airspaceOpacityDelta > 0.01
-
-        let shouldRebuildHeavy = lastGeometryRefreshGeneration == 0
-            || frame.generation &- lastGeometryRefreshGeneration >= 3
-            || blendChanged
-        if shouldRebuildHeavy {
-            lastGeometryRefreshGeneration = frame.generation
-            lastTerrainOpacity = safeTerrainOpacity
-            lastAirspaceFillOpacity = frame.blend.airspaceFillOpacity
-            rebuildTerrain(
-                frame.terrain,
-                safeTerrainOpacity: safeTerrainOpacity,
-                usesEntityOpacity: usesEntityOpacity
-            )
-            rebuildRunways(frame.terrain.runways, symbologyOpacity: frame.blend.symbologyOpacity)
-            rebuildAirspaces(
-                frame.airspaces,
-                safeTerrainOpacity: safeTerrainOpacity,
-                fillOpacity: frame.blend.airspaceFillOpacity,
-                rimOpacity: frame.blend.airspaceRimOpacity
-            )
-        }
+        updateHeavyGeometryIfNeeded(
+            frame: frame,
+            safeTerrainOpacity: safeTerrainOpacity,
+            usesEntityOpacity: usesEntityOpacity
+        )
 
         rebuildTrafficXr(
             frame.traffic,
@@ -219,6 +245,107 @@ public final class SvsRealityScene {
             frame.instruments.hwd3dStrokesEnu,
             opacity: frame.blend.symbologyOpacity
         )
+    }
+
+    /// Backwards-compatible overload accepting a horizontal `boresightYawRad` offset.
+    public func update(
+        with frame: FlightDeckFrame,
+        designatedTrackId: UInt64?,
+        headPose: PilotHeadPose = PilotHeadPose(),
+        declutterMode: TrafficXrDeclutterMode = .all,
+        showAltitudeStems: Bool = true,
+        showOffAxisCues: Bool = true,
+        xrFrameMode: XrReferenceFrameMode = .cabinWindshield,
+        boresightYawRad: Float = 0.0
+    ) {
+        update(
+            with: frame,
+            designatedTrackId: designatedTrackId,
+            headPose: headPose,
+            declutterMode: declutterMode,
+            showAltitudeStems: showAltitudeStems,
+            showOffAxisCues: showOffAxisCues,
+            xrFrameMode: xrFrameMode,
+            boresightQuat: simd_quatf(angle: -boresightYawRad, axis: SIMD3<Float>(0, 1, 0))
+        )
+    }
+
+    private func updateHeavyGeometryIfNeeded(
+        frame: FlightDeckFrame,
+        safeTerrainOpacity: Float,
+        usesEntityOpacity: Bool
+    ) {
+        let curLat = frame.ownship.latitudeDeg
+        let curLon = frame.ownship.longitudeDeg
+        let curAlt = frame.ownship.altitudeMslM
+        var movedFar = false
+        if let lat1 = lastHeavyOwnshipLatDeg, let lon1 = lastHeavyOwnshipLonDeg,
+           let lat2 = curLat, let lon2 = curLon {
+            let dM = Self.approxDistanceMeters(
+                lat1: lat1, lon1: lon1, alt1: lastHeavyOwnshipAltM ?? 0.0,
+                lat2: lat2, lon2: lon2, alt2: curAlt ?? 0.0
+            )
+            movedFar = dM > 120.0
+        } else if (curLat != nil) != (lastHeavyOwnshipLatDeg != nil) {
+            movedFar = true
+        }
+
+        let terrainVerts = frame.terrain.positionsEnuM.count
+        let rwySig = Self.computeRunwaySignature(frame.terrain.runways)
+        let aspSig = Self.computeAirspaceSignature(frame.airspaces)
+        let terrainOpacityDelta = abs(safeTerrainOpacity - lastTerrainOpacity)
+        let crossedWireThreshold = (lastTerrainOpacity <= 0.28) != (safeTerrainOpacity <= 0.28)
+        let crossedSeeThrough = (lastTerrainOpacity <= 0.35) != (safeTerrainOpacity <= 0.35)
+        let terrainToggled = (lastTerrainOpacity <= 0.005) != (safeTerrainOpacity <= 0.005)
+        let terrainChanged = !hasBuiltHeavyGeometry
+            || movedFar
+            || terrainVerts != lastTerrainVertexCount
+            || terrainToggled
+            || crossedWireThreshold
+            || (!usesEntityOpacity && terrainOpacityDelta > 0.005)
+        let runwaysChanged = !hasBuiltHeavyGeometry
+            || movedFar
+            || rwySig != lastRunwaySignature
+            || abs(frame.blend.symbologyOpacity - lastRunwayOpacity) > 0.02
+        let airspacesChanged = !hasBuiltHeavyGeometry
+            || movedFar
+            || aspSig != lastAirspaceSignature
+            || crossedSeeThrough
+            || abs(frame.blend.airspaceFillOpacity - lastAirspaceFillOpacity) > 0.01
+            || abs(frame.blend.airspaceRimOpacity - lastAirspaceRimOpacity) > 0.01
+
+        guard terrainChanged || runwaysChanged || airspacesChanged else { return }
+
+        hasBuiltHeavyGeometry = true
+        lastHeavyOwnshipLatDeg = curLat
+        lastHeavyOwnshipLonDeg = curLon
+        lastHeavyOwnshipAltM = curAlt
+
+        if terrainChanged {
+            lastTerrainVertexCount = terrainVerts
+            lastTerrainOpacity = safeTerrainOpacity
+            rebuildTerrain(
+                frame.terrain,
+                safeTerrainOpacity: safeTerrainOpacity,
+                usesEntityOpacity: usesEntityOpacity
+            )
+        }
+        if runwaysChanged {
+            lastRunwaySignature = rwySig
+            lastRunwayOpacity = frame.blend.symbologyOpacity
+            rebuildRunways(frame.terrain.runways, symbologyOpacity: frame.blend.symbologyOpacity)
+        }
+        if airspacesChanged {
+            lastAirspaceSignature = aspSig
+            lastAirspaceFillOpacity = frame.blend.airspaceFillOpacity
+            lastAirspaceRimOpacity = frame.blend.airspaceRimOpacity
+            rebuildAirspaces(
+                frame.airspaces,
+                safeTerrainOpacity: safeTerrainOpacity,
+                fillOpacity: frame.blend.airspaceFillOpacity,
+                rimOpacity: frame.blend.airspaceRimOpacity
+            )
+        }
     }
 
     /// Renders a crisp unboxed HUD green aircraft nose waterline (`—v—` `-W-`) fixed at `2.4 m`
@@ -450,18 +577,124 @@ public final class SvsRealityScene {
         _ strokesEnu: [(SIMD3<Float>, SIMD3<Float>)],
         opacity: Float
     ) {
-        hwdSphereGroup.children.removeAll()
-        guard !strokesEnu.isEmpty else { return }
-        let radius: Float = 2.4
         let actRgb = Self.rgbFloat(AvionicsColorSystem.active)
         let hudGreen = SIMD4<Float>(actRgb.x, actRgb.y, actRgb.z, opacity * 0.80)
+        let colorKey = Self.solidColorKey(rgb: actRgb, alpha: hudGreen.w)
+        var hasher = Hasher()
+        hasher.combine(strokesEnu.count)
+        for (a, b) in strokesEnu {
+            hasher.combine(Int((a.x * 1_000.0).rounded()))
+            hasher.combine(Int((a.y * 1_000.0).rounded()))
+            hasher.combine(Int((a.z * 1_000.0).rounded()))
+            hasher.combine(Int((b.x * 1_000.0).rounded()))
+            hasher.combine(Int((b.y * 1_000.0).rounded()))
+            hasher.combine(Int((b.z * 1_000.0).rounded()))
+        }
+        let sig = hasher.finalize()
+        if sig == lastHwdSignature && colorKey == lastHwdColorKey {
+            return
+        }
+        lastHwdSignature = sig
+        lastHwdColorKey = colorKey
+
+        let radius: Float = 2.4
+        let mat = makeSolidMaterial(rgb: actRgb, alpha: hudGreen.w)
+        var used = 0
         for (aEnu, bEnu) in strokesEnu {
             let p0 = SIMD3<Float>(aEnu.x, aEnu.z, -aEnu.y) * radius
             let p1 = SIMD3<Float>(bEnu.x, bEnu.z, -bEnu.y) * radius
-            if let stroke = makeBarSegment(from: p0, to: p1, thickness: 0.0028, rgba: hudGreen) {
-                hwdSphereGroup.addChild(stroke)
+            let delta = p1 - p0
+            let len = simd_length(delta)
+            guard len > 1e-4, len.isFinite else { continue }
+            let bar: ModelEntity
+            if used < hwdStrokeNodes.count {
+                bar = hwdStrokeNodes[used]
+            } else {
+                bar = ModelEntity(mesh: unitBox, materials: [mat])
+                hwdStrokeNodes.append(bar)
+                hwdSphereGroup.addChild(bar)
             }
+            bar.isEnabled = true
+            let rot = simd_quatf(from: SIMD3<Float>(0, 1, 0), to: delta / len)
+            bar.transform = Transform(
+                scale: SIMD3<Float>(0.0028, len, 0.0028),
+                rotation: rot,
+                translation: 0.5 * (p0 + p1)
+            )
+            bar.model?.materials = [mat]
+            used += 1
         }
+        for idx in used..<hwdStrokeNodes.count {
+            hwdStrokeNodes[idx].isEnabled = false
+        }
+    }
+
+    func updateBarSegment(
+        _ bar: ModelEntity,
+        from a: SIMD3<Float>,
+        to b: SIMD3<Float>,
+        thickness: Float,
+        rgba: SIMD4<Float>,
+        cachedColorKey: inout String
+    ) -> Bool {
+        let delta = b - a
+        let len = simd_length(delta)
+        guard len > 1e-4, len.isFinite else {
+            bar.isEnabled = false
+            return false
+        }
+        bar.isEnabled = true
+        let rot = simd_quatf(from: SIMD3<Float>(0, 1, 0), to: delta / len)
+        bar.transform = Transform(
+            scale: SIMD3<Float>(thickness, len, thickness),
+            rotation: rot,
+            translation: 0.5 * (a + b)
+        )
+        let rgb = SIMD3<Float>(rgba.x, rgba.y, rgba.z)
+        let newKey = Self.solidColorKey(rgb: rgb, alpha: rgba.w)
+        if cachedColorKey != newKey {
+            cachedColorKey = newKey
+            bar.model?.materials = [makeSolidMaterial(rgb: rgb, alpha: rgba.w)]
+        }
+        return true
+    }
+
+    static func solidColorKey(rgb: SIMD3<Float>, alpha: Float) -> String {
+        let clampedAlpha = min(max(alpha, 0.02), 1.0)
+        return "\(Int((rgb.x * 255).rounded()))|\(Int((rgb.y * 255).rounded()))|\(Int((rgb.z * 255).rounded()))|\(Int((clampedAlpha * 100).rounded()))"
+    }
+
+    private static func approxDistanceMeters(
+        lat1: Double, lon1: Double, alt1: Double,
+        lat2: Double, lon2: Double, alt2: Double
+    ) -> Double {
+        let degToRad = Double.pi / 180.0
+        let meanLat = 0.5 * (lat1 + lat2) * degToRad
+        let dx = (lon2 - lon1) * degToRad * cos(meanLat) * 6_371_008.8
+        let dy = (lat2 - lat1) * degToRad * 6_371_008.8
+        let dz = alt2 - alt1
+        return (dx * dx + dy * dy + dz * dz).squareRoot()
+    }
+
+    private static func computeRunwaySignature(_ runways: [RunwayOverlay3D]) -> Int {
+        var hasher = Hasher()
+        hasher.combine(runways.count)
+        for r in runways {
+            hasher.combine(r.label)
+            hasher.combine(r.glideslopeGatesEnuM.count)
+        }
+        return hasher.finalize()
+    }
+
+    private static func computeAirspaceSignature(_ volumes: [AirspaceVolumeMesh]) -> Int {
+        var hasher = Hasher()
+        hasher.combine(volumes.count)
+        for v in volumes {
+            hasher.combine(v.airspaceKey)
+            hasher.combine(v.active)
+            hasher.combine(v.ownshipInside)
+        }
+        return hasher.finalize()
     }
 
     func makeBarSegment(

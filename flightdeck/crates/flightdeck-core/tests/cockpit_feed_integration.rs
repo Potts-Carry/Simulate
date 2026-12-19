@@ -294,3 +294,158 @@ fn panel_ahrs_is_never_polluted_by_violent_uncaged_device_imu() -> R {
     assert!((snap.ownship.pitch_deg.unwrap_or(99.0) - 2.0).abs() < 0.5);
     Ok(())
 }
+
+fn make_traffic_batch_frame(
+    key: &[u8; 32],
+    ownship_icao24: u32,
+) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    use flightdeck_link::cockpit_feed::{
+        TrafficBatchEntry, TrafficBatchPayload, encode_traffic_batch_frame,
+    };
+    use flightdeck_link::traffic::SOURCE_MASK_PANEL;
+    let payload = TrafficBatchPayload {
+        tx_mono_us: 10_000_000,
+        ownship_icao24,
+        targets: vec![
+            TrafficBatchEntry {
+                icao24: 0x00AD_99B0,
+                lat_deg: 40.6895,
+                lon_deg: -74.1745,
+                alt_ft: 3_280.0,
+                track_deg: 90.0,
+                gs_kt: 120.0,
+                vs_fpm: 0,
+                callsign: *b"N9758H\0\0",
+                source_mask: SOURCE_MASK_PANEL,
+                flags: 0x01,
+                obs_age_ms: 0,
+            },
+            TrafficBatchEntry {
+                icao24: 0x00A1_2345,
+                lat_deg: 40.7000,
+                lon_deg: -74.1700,
+                alt_ft: 3_500.0,
+                track_deg: 0.0,
+                gs_kt: 194.384, // ~100 m/s north
+                vs_fpm: 0,
+                callsign: *b"UAL100\0\0",
+                source_mask: SOURCE_MASK_PANEL,
+                flags: 0x01,
+                obs_age_ms: 400,
+            },
+        ],
+    };
+    let hdr = CockpitFrameHeader {
+        version: COCKPIT_FEED_VERSION,
+        msg_type: CockpitMsgType::TrafficBatch,
+        source_priority: PRIO_CONNEXT_AHRS_GNSS,
+        flags: 0,
+        sender_id: 77,
+        seq: 2,
+        nonce_epoch: 1,
+    };
+    Ok(encode_traffic_batch_frame(key, &hdr, &payload)?)
+}
+
+#[test]
+fn traffic_batch_ownship_shadow_omission_and_obs_age_extrapolation() -> R {
+    use flightdeck_link::cockpit_feed::{DecodedCockpitFrame, ReplayTracker, decode_frame};
+    let key = [0x88_u8; 32];
+    let mut rx = FlightDeckSession::new_on(PlanetaryReference::earth_wgs84_egm96())?;
+    rx.set_cockpit_feed_key(key);
+    let q = Quat64::from_aviation_euler(90.0, 0.0, 0.0);
+    send_state(
+        &mut rx,
+        &key,
+        77,
+        1,
+        PRIO_CONNEXT_AHRS_GNSS,
+        SRC_CONNEXT_AHRS | SRC_CONNEXT_GNSS,
+        10_000_000,
+        q,
+    );
+    let frame = make_traffic_batch_frame(&key, 0x00AD_99B0)?;
+    let mut replay = ReplayTracker::new();
+    assert!(matches!(
+        decode_frame(&key, &frame, &mut replay)?,
+        DecodedCockpitFrame::Traffic { payload: p, .. } if p.ownship_icao24 == 0x00AD_99B0
+    ));
+    assert_eq!(
+        rx.ingest_cockpit_feed_datagram(&frame, 10_000_000, 10_000),
+        2
+    );
+    rx.set_cockpit_feed_render_mono_us(10_000_000);
+    let snap0 = rx.render_frame(10_000)?;
+    assert!(snap0.traffic.iter().all(|t| t.address_hex != "AD99B0"));
+    let lat0 = snap0
+        .traffic
+        .iter()
+        .find(|t| t.address_hex == "A12345")
+        .map(|t| t.latitude_deg)
+        .ok_or("missing UAL100 at t0")?;
+    assert!(
+        lat0 > 40.7002,
+        "expected extrapolated lat0 > 40.7002, got {lat0}"
+    );
+    let snap1 = rx.render_frame(10_100)?;
+    let lat1 = snap1
+        .traffic
+        .iter()
+        .find(|t| t.address_hex == "A12345")
+        .map(|t| t.latitude_deg)
+        .ok_or("missing UAL100 at t1")?;
+    assert!(
+        lat1 > lat0,
+        "expected smooth forward extrapolation: lat0={lat0} lat1={lat1}"
+    );
+    Ok(())
+}
+
+#[test]
+fn suppress_internet_adsb_in_xr_filters_internet_only_tracks() -> R {
+    use flightdeck_link::traffic::SOURCE_MASK_INTERNET;
+    let key = [0x89_u8; 32];
+    let mut rx = FlightDeckSession::new_on(PlanetaryReference::earth_wgs84_egm96())?;
+    rx.set_cockpit_feed_key(key);
+    let q = Quat64::from_aviation_euler(90.0, 0.0, 0.0);
+    send_state(
+        &mut rx,
+        &key,
+        77,
+        1,
+        PRIO_CONNEXT_AHRS_GNSS,
+        SRC_CONNEXT_AHRS | SRC_CONNEXT_GNSS,
+        10_000_000,
+        q,
+    );
+    let frame = make_traffic_batch_frame(&key, 0x00AD_99B0)?;
+    assert_eq!(
+        rx.ingest_cockpit_feed_datagram(&frame, 10_000_000, 10_000),
+        2
+    );
+    let inet = br#"{"ac":[{"hex":"f00123","flight":"NET999  ","lat":40.71,"lon":-74.16,"alt_baro":4000,"gs":200.0,"track":90.0,"type":"adsb_icao","nic":8,"nac_p":9,"seen_pos":0.5}]}"#;
+    assert_eq!(rx.ingest_internet_adsb_json(inet, 10_010), 1);
+    let snap_all = rx.render_frame(10_020)?;
+    assert!(
+        snap_all
+            .traffic
+            .iter()
+            .any(|t| (t.source_mask & SOURCE_MASK_INTERNET) != 0)
+    );
+    rx.set_suppress_internet_adsb_in_xr(true);
+    assert!(rx.suppress_internet_adsb_in_xr());
+    let snap_suppressed = rx.render_frame(10_030)?;
+    assert!(
+        snap_suppressed
+            .traffic
+            .iter()
+            .all(|t| t.address_hex != "F00123")
+    );
+    assert!(
+        snap_suppressed
+            .traffic
+            .iter()
+            .any(|t| t.address_hex == "A12345")
+    );
+    Ok(())
+}

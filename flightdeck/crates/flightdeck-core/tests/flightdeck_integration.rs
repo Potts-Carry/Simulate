@@ -279,24 +279,15 @@ fn gdl90_live_airspace_cpa_threats_and_hwd_compact_mode() -> Result<(), Box<dyn 
     );
     assert!(!snap.instruments.hwd_3d_strokes_enu.is_empty());
     assert!(!snap.instruments.hwd_compact_mode);
+    assert!(
+        indicate_instrument_scene::validate_layers(&snap.instruments.hwd_overlay_scene).is_ok()
+    );
     assert!(!snap.instruments.hud_scene.is_empty());
     assert!(!snap.instruments.pfd_scene.is_empty());
     assert!(!snap.instruments.hsi_scene.is_empty());
     assert!(!snap.instruments.terrain_volume_scene.is_empty());
 
-    for (yaw_deg, expect_compact, ts) in [
-        (45.0_f32, true, 2_100),
-        (31.0, true, 2_200),
-        (10.0, false, 2_300),
-    ] {
-        session.set_head_pose(HeadPose {
-            yaw_rad: yaw_deg.to_radians(),
-            pitch_rad: 0.0,
-            roll_rad: 0.0,
-        });
-        let frame = session.render_frame(ts)?;
-        assert_eq!(frame.instruments.hwd_compact_mode, expect_compact);
-    }
+    assert_hwd_hysteresis(&mut session, snap.instruments.hwd_3d_strokes_enu.len())?;
 
     // Approach inside KEWR Class B triggers InsideControlled alert.
     let kewr_own = Gdl90ParticipantReport {
@@ -317,6 +308,41 @@ fn gdl90_live_airspace_cpa_threats_and_hwd_compact_mode() -> Result<(), Box<dyn 
 
     let glyph_bytes = encode_glyph_pack(&verified_glyph_pack());
     assert_eq!(glyph_bytes.get(0..4), Some(b"FDKG".as_slice()));
+    Ok(())
+}
+
+fn assert_hwd_hysteresis(
+    session: &mut FlightDeckSession,
+    fwd_stroke_count: usize,
+) -> Result<(), Box<dyn Error>> {
+    for (yaw_deg, expect_compact, ts) in [
+        (34.0_f32, false, 2_050),
+        (36.0, true, 2_100),
+        (29.0, true, 2_150),
+        (27.0, false, 2_200),
+        (-36.0, true, 2_250),
+        (10.0, false, 2_300),
+    ] {
+        session.set_head_pose(HeadPose {
+            yaw_rad: yaw_deg.to_radians(),
+            pitch_rad: 0.0,
+            roll_rad: 0.0,
+        });
+        let frame = session.render_frame(ts)?;
+        assert_eq!(frame.instruments.hwd_compact_mode, expect_compact);
+        assert!(
+            indicate_instrument_scene::validate_layers(&frame.instruments.hwd_overlay_scene)
+                .is_ok(),
+            "hwd_overlay_scene must satisfy Indicate layer invariants"
+        );
+        if expect_compact {
+            assert!(frame.instruments.hwd_3d_strokes_enu.len() < fwd_stroke_count);
+            assert!(
+                String::from_utf8_lossy(&frame.instruments.hwd_overlay_scene).contains("NOSE"),
+                "compact off-axis HWD must emit NOSE return cue"
+            );
+        }
+    }
     Ok(())
 }
 

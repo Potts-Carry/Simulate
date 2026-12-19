@@ -195,7 +195,115 @@ impl FlightDeckSession {
         emitter::encode_state(self, now_mono_us, out_buf)
     }
 
-    /// Encodes and encrypts a throttled (`<= 2 Hz`) `TrafficBatch` UDP datagram (`<= 820 B`).
+    /// Enables or disables suppressing Internet ADS-B-only targets in conformal XR frames.
+    pub fn set_suppress_internet_adsb_in_xr(&mut self, suppress: bool) {
+        self.suppress_internet_adsb_in_conformal_xr = suppress;
+    }
+
+    /// Returns whether Internet ADS-B-only targets are suppressed in conformal XR frames.
+    #[must_use]
+    pub const fn suppress_internet_adsb_in_xr(&self) -> bool {
+        self.suppress_internet_adsb_in_conformal_xr
+    }
+
+    pub(super) fn filter_xr_traffic(
+        &self,
+        list: &mut Vec<flightdeck_link::traffic::TrafficDisplayTarget>,
+    ) {
+        if self.suppress_internet_adsb_in_conformal_xr {
+            list.retain(|t| {
+                let hw_bits = flightdeck_link::traffic::SOURCE_MASK_PANEL
+                    | flightdeck_link::traffic::SOURCE_MASK_GDL90
+                    | flightdeck_link::traffic::SOURCE_MASK_REPLAY_SIM;
+                t.delivery_code != 3 && (t.source_mask & hw_bits) != 0
+            });
+        }
+    }
+
+    pub(super) fn snapshot_frame_traffic(
+        &mut self,
+        fused_own: &OwnshipState,
+        extra_ids: &[flightdeck_link::telemetry::OwnshipIdentity],
+        agl_ft: Option<f64>,
+        approach: Option<&flightdeck_map::terrain::runways::ApproachRunwaySelection>,
+        now_ms: u64,
+    ) -> (
+        Vec<flightdeck_link::traffic::TrafficDisplayTarget>,
+        indicate_instrument_hud::TargetPicture,
+    ) {
+        let traffic_ctx = self.build_traffic_context(approach);
+        let (mut list, hud_targets) = self.traffic.snapshot_with_context(
+            fused_own,
+            extra_ids,
+            self.fallback_earth_anchor,
+            &self.planet,
+            self.designated_track_id,
+            agl_ft,
+            &traffic_ctx,
+            now_ms,
+        );
+        self.filter_xr_traffic(&mut list);
+        (list, hud_targets)
+    }
+
+    /// Applies a JSON-encoded [`crate::ssi::SsiIntent`] to this session's `SSI` state.
+    pub fn ssi_apply_intent_json(&mut self, intent_json_utf8: &str) -> bool {
+        self.ssi.apply_intent_json(intent_json_utf8)
+    }
+
+    /// Advances the `FloatingGlobe <-> VrPlanning` animation smoothly by `dt_s` seconds.
+    pub fn ssi_step(&mut self, dt_s: f32) {
+        self.ssi.step(dt_s);
+    }
+
+    /// Builds the current [`crate::ssi::SsiRenderFrame`] anchored to this session's live state.
+    #[must_use]
+    pub fn ssi_render_frame(&mut self, now_ms: u64) -> crate::ssi::SsiRenderFrame {
+        let fused_own = self.last_fused_ownship.clone().unwrap_or_else(|| {
+            self.fusion.resolve_ownship(
+                &self.ownship,
+                self.source_mode,
+                self.epoch,
+                &self.planet,
+                now_ms,
+            )
+        });
+        if fused_own.gnss_valid
+            && let (Some(lat), Some(lon)) = (fused_own.latitude_deg, fused_own.longitude_deg)
+        {
+            self.ssi
+                .sync_ownship_center(lat, lon, fused_own.camera_height_m().unwrap_or(0.0));
+        }
+        let extra_ids = self.active_ownship_identities();
+        let (traffic, _hud) =
+            self.snapshot_frame_traffic(&fused_own, &extra_ids, None, None, now_ms);
+        let ground_m = self.onboard_dem_datum_m.unwrap_or(0.0);
+        let (airspaces, _alert) =
+            self.airspace
+                .snapshot(&fused_own, &self.planet, ground_m, self.epoch);
+        let route_wps = if !self.panel_route.waypoints.is_empty() {
+            &self.panel_route.waypoints
+        } else {
+            &self.ownship.route.waypoints
+        };
+        crate::ssi::build_ssi_frame(&crate::ssi::SsiFrameInput {
+            state: &self.ssi,
+            planet: &self.planet,
+            ownship: &fused_own,
+            route_waypoints: route_wps,
+            traffic: &traffic,
+            airspaces: &airspaces,
+        })
+    }
+
+    /// Serializes [`Self::ssi_render_frame`] to UTF-8 JSON.
+    #[must_use]
+    pub fn ssi_frame_json(&mut self, now_ms: u64) -> String {
+        let frame = self.ssi_render_frame(now_ms);
+        serde_json::to_string(&frame).unwrap_or_else(|_| "{}".to_owned())
+    }
+
+    /// Encodes and encrypts a throttled (`<= 2 Hz`) `TrafficBatch` UDP datagram (`<= 824 B`).
     #[must_use]
     pub fn encode_cockpit_feed_traffic(&mut self, now_mono_us: u64) -> Option<Vec<u8>> {
         emitter::encode_traffic(self, now_mono_us)

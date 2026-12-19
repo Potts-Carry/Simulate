@@ -156,6 +156,8 @@ pub struct FlightDeckSession {
     #[cfg(not(target_arch = "wasm32"))]
     doc_sync_key: Option<E2eeKeyMaterial>,
     cockpit_feed: cockpit_feed::CockpitFeedState,
+    suppress_internet_adsb_in_conformal_xr: bool,
+    pub(crate) ssi: crate::ssi::SsiState,
     instruments: InstrumentSuite,
     sky: SkyEvaluator,
     navdata: NavdataStore,
@@ -213,6 +215,8 @@ impl FlightDeckSession {
             #[cfg(not(target_arch = "wasm32"))]
             doc_sync_key: None,
             cockpit_feed: cockpit_feed::CockpitFeedState::new(),
+            suppress_internet_adsb_in_conformal_xr: false,
+            ssi: crate::ssi::SsiState::new(),
             instruments: InstrumentSuite::new(),
             sky: SkyEvaluator::new(),
             navdata: NavdataStore::default(),
@@ -443,15 +447,11 @@ impl FlightDeckSession {
             eye_override,
             route_label.as_deref(),
         );
-        let traffic_ctx = self.build_traffic_context(approach_sel.as_ref());
-        let (traffic_list, hud_targets) = self.traffic.snapshot_with_context(
+        let (traffic_list, hud_targets) = self.snapshot_frame_traffic(
             &fused_own,
             &extra_ids,
-            self.fallback_earth_anchor,
-            &self.planet,
-            self.designated_track_id,
             terrain_mesh.agl_ft,
-            &traffic_ctx,
+            approach_sel.as_ref(),
             now_ms,
         );
         let ownship_phase = self.traffic.last_counts().ownship_phase;

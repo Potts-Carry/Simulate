@@ -1,0 +1,153 @@
+//! Unit & integration tests for pure-Rust `flightdeck_core::ssi`.
+
+use flightdeck_core::gdl90::{Gdl90ParticipantReport, encode_participant_frame};
+use flightdeck_core::{
+    FlightDeckSession, PlanetaryReference, SsiClipShape, SsiClipVolume, SsiMode,
+    TelemetrySourceMode,
+};
+use flightdeck_map::airspace::catalog;
+use world::surveillance::{AddressNamespace, EmitterCategory};
+
+type R = Result<(), Box<dyn std::error::Error>>;
+
+#[test]
+fn ssi_clip_invariants_hold_across_full_zoom_and_shape_switch() -> R {
+    let mut sess = FlightDeckSession::new_on(PlanetaryReference::earth_wgs84_egm96())?;
+    for factor in [100.0, 0.0001, 2.0, f64::NAN, -5.0] {
+        assert!(
+            sess.ssi_apply_intent_json(&format!(
+                r#"{{"type":"pinch_zoom","factor":{}}}"#,
+                if factor.is_finite() {
+                    factor.to_string()
+                } else {
+                    "null".to_owned()
+                }
+            )) || !factor.is_finite()
+        );
+        let f = sess.ssi_render_frame(1_000);
+        assert!((f.physical_radius_m - 0.175).abs() < 1e-6);
+        assert!((6_000.0..=25_000_000.0).contains(&f.zoom_scale_m_per_m));
+        assert!((f.meters_per_world_meter - 1.0 / f.zoom_scale_m_per_m).abs() < 1e-12);
+        assert!(
+            matches!(f.clip_volume, SsiClipVolume::Spherical { radius_m } if (radius_m - 0.175).abs() < 1e-6)
+        );
+    }
+    assert!(sess.ssi_apply_intent_json(r#"{"type":"set_clip_shape","shape":"cylinder"}"#));
+    let cyl = sess.ssi_render_frame(1_000);
+    assert!(matches!(
+        cyl.clip_volume,
+        SsiClipVolume::Cylindrical { radius_m, half_height_m }
+            if (radius_m - 0.175).abs() < 1e-6 && half_height_m > 0.0 && half_height_m < radius_m
+    ));
+    assert!(!cyl.opaque_environment);
+    assert_eq!(cyl.mode, SsiMode::FloatingGlobe);
+    assert!(!sess.ssi_apply_intent_json(r#"{"type":"unknown_intent"}"#));
+    assert!(matches!(SsiClipShape::Cylinder, SsiClipShape::Cylinder));
+    Ok(())
+}
+
+#[test]
+fn ssi_transitions_smoothly_between_floating_globe_and_vr_planning() -> R {
+    let mut sess = FlightDeckSession::new_on(PlanetaryReference::earth_wgs84_egm96())?;
+    assert!(sess.ssi_apply_intent_json(r#"{"type":"toggle_vr_planning"}"#));
+    sess.ssi_step(0.15);
+    let mid_low = sess.ssi_render_frame(1_000);
+    assert!(mid_low.transition_t > 0.0 && mid_low.transition_t < 0.5);
+    assert!(!mid_low.opaque_environment);
+    assert!(!matches!(mid_low.clip_volume, SsiClipVolume::Unbounded));
+
+    sess.ssi_step(0.15);
+    let mid_high = sess.ssi_render_frame(1_150);
+    assert!(mid_high.transition_t >= 0.5 && mid_high.transition_t < 1.0);
+    assert!(mid_high.opaque_environment);
+
+    sess.ssi_step(0.25);
+    let vr = sess.ssi_render_frame(1_400);
+    assert_eq!(vr.mode, SsiMode::VrPlanning);
+    assert_eq!(vr.transition_t, 1.0);
+    assert!(vr.opaque_environment);
+    assert_eq!(vr.clip_volume, SsiClipVolume::Unbounded);
+
+    assert!(sess.ssi_apply_intent_json(r#"{"type":"toggle_vr_planning"}"#));
+    for _ in 0..4 {
+        sess.ssi_step(0.2);
+    }
+    let back = sess.ssi_render_frame(2_200);
+    assert_eq!(back.mode, SsiMode::FloatingGlobe);
+    assert_eq!(back.transition_t, 0.0);
+    assert!(!back.opaque_environment);
+    assert!(matches!(back.clip_volume, SsiClipVolume::Spherical { .. }));
+    Ok(())
+}
+
+#[test]
+fn ssi_projects_panel_traffic_route_airspace_plate_quad_and_suppresses_internet() -> R {
+    let mut sess = FlightDeckSession::new_on(PlanetaryReference::earth_wgs84_egm96())?;
+    sess.set_source_mode(TelemetrySourceMode::Gdl90Live);
+    let own = Gdl90ParticipantReport {
+        namespace: AddressNamespace::Icao,
+        address: 0x00AD_99B0,
+        latitude_deg: 40.6895,
+        longitude_deg: -74.1745,
+        pressure_altitude_ft: Some(3_000),
+        track_or_heading_deg: Some(90.0),
+        horizontal_speed_kt: Some(115.0),
+        vertical_speed_fpm: Some(0.0),
+        airborne: true,
+        nic: 9,
+        nac_p: 9,
+        emitter_category: Some(EmitterCategory::LightAircraft),
+        callsign: Some("N9758H".to_owned()),
+        traffic_alert: false,
+    };
+    sess.ingest_gdl90_bytes(&encode_participant_frame(0x0A, &own), 1_000);
+    let gdl_tgt = Gdl90ParticipantReport {
+        address: 0x00A1_2345,
+        latitude_deg: 40.7050,
+        longitude_deg: -74.1500,
+        pressure_altitude_ft: Some(3_500),
+        callsign: Some("GDL123".to_owned()),
+        ..own
+    };
+    sess.ingest_gdl90_bytes(&encode_participant_frame(0x14, &gdl_tgt), 1_010);
+    let inet = br#"{"ac":[{"hex":"f00123","flight":"NET999  ","lat":40.71,"lon":-74.16,"alt_baro":4000,"gs":200.0,"track":90.0,"type":"adsb_icao","nic":8,"nac_p":9,"seen_pos":0.5}]}"#;
+    assert_eq!(sess.ingest_internet_adsb_json(inet, 1_020), 1);
+    let json = r#"{"type":"set_pinned_plate_quad","corners":[[40.69,-74.18],[40.69,-74.16],[40.67,-74.16],[40.67,-74.18]]}"#;
+    assert!(sess.ssi_apply_intent_json(json));
+    sess.set_suppress_internet_adsb_in_xr(true);
+    sess.airspace_mut().extend_volumes(vec![test_class_d()?])?;
+    assert!(
+        sess.ssi_apply_intent_json(
+            r#"{"type":"pan_geo","delta_east_m":500.0,"delta_north_m":0.0}"#
+        )
+    );
+    let f = sess.ssi_render_frame(1_050);
+    assert!(!f.follow_ownship);
+    assert!(f.ownship_marker.is_some());
+    assert!(f.traffic_markers.iter().all(|t| t.address_hex != "F00123"));
+    assert!(f.traffic_markers.iter().any(|t| t.address_hex == "A12345"));
+    assert!(!f.airspace_rings.is_empty());
+    assert!(f.plate_quad_enu_m.is_some());
+    assert!(sess.ssi_apply_intent_json(r#"{"type":"recenter_ownship"}"#));
+    assert!(sess.ssi_render_frame(1_060).follow_ownship);
+    Ok(())
+}
+
+fn test_class_d() -> Result<flightbag_core::AirspaceVolume, Box<dyn std::error::Error>> {
+    let kewr = world_core::GeodeticPosition::wgs84(40.6895, -74.1745, 0.0);
+    Ok(flightbag_core::AirspaceVolume {
+        airspace_key: "TEST-KEWR-D".to_owned(),
+        ident: "KEWR".to_owned(),
+        name: "TEST CLASS D".to_owned(),
+        sector: None,
+        classification: flightbag_core::AirspaceClassification::Controlled {
+            class: flightbag_core::ControlledAirspaceClass::ClassD,
+            local_type: flightbag_core::ControlledLocalType::ClassD,
+        },
+        lower: flightbag_core::VerticalLimit::SURFACE,
+        upper: flightbag_core::VerticalLimit::msl_ft(2_500),
+        hours_of_use: None,
+        controlling_agency: None,
+        polygons: vec![catalog::circle_polygon(kewr, 5_000.0, 20)?],
+    })
+}

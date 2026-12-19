@@ -9,8 +9,9 @@ use flightdeck_ffi::{
     flightdeck_session_cockpit_feed_ingest_datagram, flightdeck_session_cockpit_feed_note_panel_rx,
     flightdeck_session_cockpit_feed_set_key, flightdeck_session_cockpit_feed_set_render_mono_us,
     flightdeck_session_cockpit_feed_status_json, flightdeck_session_free,
-    flightdeck_session_ingest_xplane_udp, flightdeck_session_new_on,
-    flightdeck_session_render_frame,
+    flightdeck_session_ingest_internet_adsb_json, flightdeck_session_ingest_xplane_udp,
+    flightdeck_session_new_on, flightdeck_session_render_frame,
+    flightdeck_session_set_suppress_internet_adsb_in_xr,
 };
 
 fn take_buf(buf: FlightDeckByteBuffer) -> Vec<u8> {
@@ -89,6 +90,17 @@ fn cockpit_feed_ffi_end_to_end_state_traffic_and_fdkf_frame() {
         .unwrap();
         assert!(status.contains("\"active_sender_id\":101"));
         assert!(status.contains("\"rx_packets\":2"));
+
+        let inet = br#"{"ac":[{"hex":"f00123","flight":"NET999  ","lat":40.71,"lon":-74.16,"alt_baro":4000,"gs":200.0,"track":90.0,"type":"adsb_icao","nic":8,"nac_p":9,"seen_pos":0.5}]}"#;
+        assert_eq!(
+            flightdeck_session_ingest_internet_adsb_json(rx, inet.as_ptr(), inet.len(), 1_110),
+            1
+        );
+        flightdeck_session_set_suppress_internet_adsb_in_xr(rx, true);
+        let suppressed_frame = take_buf(flightdeck_session_render_frame(rx, 1_115));
+        assert!(suppressed_frame.starts_with(b"FDKF"));
+        assert!(!suppressed_frame.windows(6).any(|w| w == b"NET999"));
+        assert!(suppressed_frame.windows(6).any(|w| w == b"N918SK"));
         flightdeck_session_free(tx);
         flightdeck_session_free(rx);
     }

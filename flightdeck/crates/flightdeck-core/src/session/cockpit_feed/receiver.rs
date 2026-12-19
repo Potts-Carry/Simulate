@@ -13,7 +13,9 @@ use flightdeck_link::cockpit_feed::{
     SRC_CAGED_DEVICE_IMU, SRC_CONNEXT_AHRS, SRC_CONNEXT_GNSS, SRC_DEVICE_GNSS, SRC_GDL90_AHRS,
     SRC_GDL90_GNSS, TrafficBatchEntry, decode_frame,
 };
-use flightdeck_link::telemetry::{FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState, TelemetryGroup};
+use flightdeck_link::telemetry::{
+    FPM_TO_MPS, KNOTS_TO_MPS, OwnshipIdentity, OwnshipState, TelemetryGroup,
+};
 use flightdeck_link::traffic::{
     HARDWARE_GDL90_SOURCE_ID, PANEL_CONNEXT_SOURCE_ID, SOURCE_MASK_PANEL,
 };
@@ -85,6 +87,18 @@ pub(super) fn ingest_datagram(
         }
         DecodedCockpitFrame::Traffic { payload, .. } => {
             sess.cockpit_feed.rx_packets = sess.cockpit_feed.rx_packets.wrapping_add(1);
+            let own_code = payload.ownship_icao24 & 0x00FF_FFFF;
+            if own_code != 0
+                && !sess
+                    .panel_ownship
+                    .as_ref()
+                    .is_some_and(|p| (p.mode_s_code & 0x00FF_FFFF) == own_code)
+            {
+                sess.panel_ownship = Some(OwnshipIdentity {
+                    mode_s_code: own_code,
+                    callsign: None,
+                });
+            }
             if sess.planet.is_earth_wgs84() {
                 for entry in &payload.targets {
                     ingest_traffic_entry(sess, entry, now_ms);
@@ -394,13 +408,20 @@ fn ingest_traffic_entry(sess: &mut FlightDeckSession, entry: &TrafficBatchEntry,
         )
     };
     let now_us = now_ms.saturating_mul(1_000);
-    let key = TrackKey::new(AddressNamespace::Icao, entry.icao24 & 0x00FF_FFFF);
-    let mut obs = TrafficObservation::new(
+    let age_us = u64::from(entry.obs_age_ms).saturating_mul(1_000);
+    let observed_at_micros = now_us.saturating_sub(age_us);
+    let obs_time = if entry.obs_age_ms > 0 {
+        ObservationTime::mapped(now_us, observed_at_micros, 50_000)
+    } else {
         ObservationTime {
             received_at_micros: now_us,
             observed_at_micros: now_us,
             basis: TimeBasis::LocalIngress,
-        },
+        }
+    };
+    let key = TrackKey::new(AddressNamespace::Icao, entry.icao24 & 0x00FF_FFFF);
+    let mut obs = TrafficObservation::new(
+        obs_time,
         SourceRef::new(source_id, 0, delivery),
         origin,
         key,

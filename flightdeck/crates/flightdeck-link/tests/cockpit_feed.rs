@@ -152,11 +152,12 @@ fn traffic_batch_round_trips_for_0_1_and_16_targets_under_mtu() {
                 callsign: *b"N918SK\0\0",
                 source_mask: 0x03,
                 flags: 0x01,
-                reserved: [0, 0],
+                obs_age_ms: (idx * 250) as u16,
             });
         }
         let payload = TrafficBatchPayload {
             tx_mono_us: 99_000_000,
+            ownship_icao24: 0x00AD_99B0,
             targets,
         };
         let hdr = CockpitFrameHeader {
@@ -167,6 +168,7 @@ fn traffic_batch_round_trips_for_0_1_and_16_targets_under_mtu() {
         assert!(frame.is_ok());
         if let Ok(bytes) = frame {
             assert!(bytes.len() <= TRAFFIC_BATCH_MAX_FRAME_LEN);
+            assert_eq!(TRAFFIC_BATCH_MAX_FRAME_LEN, 824);
             assert!(bytes.len() <= 1_100);
             let mut replay = ReplayTracker::new();
             let decoded = decode_frame(&key, &bytes, &mut replay);

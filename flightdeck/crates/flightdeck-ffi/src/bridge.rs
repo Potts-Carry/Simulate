@@ -29,6 +29,8 @@ pub mod planet;
 pub mod registry;
 /// Host device IMU & internal GPS/baro fusion C-ABI entry points.
 pub mod sensors;
+/// Pure-Rust Floating 3D Spatial Situation Instrument (`SSI`) and `VR Planning` C-ABI entry points.
+pub mod ssi;
 pub mod tfr;
 /// `UserStore` (`Application Support/flightdeck-user.redb`) & non-CRDT `local_only_state` entry points.
 pub mod user_store;
@@ -102,6 +104,7 @@ pub use sensors::{
     flightdeck_session_ingest_device_imu, flightdeck_session_reset_attitude_cage,
     flightdeck_session_set_allow_device_gnss, flightdeck_session_set_attitude_fusion_mode,
 };
+pub use ssi::*;
 
 /// Owned Rust byte buffer transferred across the C ABI and freed via [`flightdeck_byte_buffer_free`].
 #[repr(C)]

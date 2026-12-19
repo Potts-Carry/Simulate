@@ -21,7 +21,7 @@ use indicate_instrument_panels::{BUILTIN_FRAME, PfdConfig, draw_hsi, draw_pfd};
 use indicate_instrument_scene::volume::{
     MAX_VOLUME_SCENE_BYTES, VolumeSceneWriter, validate_volume_bands,
 };
-use indicate_instrument_scene::{MAX_SCENE_BYTES, SceneWriter};
+use indicate_instrument_scene::{Anchor, LayerId, MAX_SCENE_BYTES, Rgba8, SceneWriter};
 use indicate_instrument_state::{FreshnessPolicy, PanelData, Quat, Sig, SignalStatus, resolve};
 use indicate_instrument_volumes::{CANONICAL_EXTENT, TERRAIN_VOLUME_DESCRIPTOR};
 use indicate_interaction::ViewPose3D;
@@ -265,12 +265,7 @@ impl InstrumentSuite {
     ) {
         self.fpv_look_offset_deg =
             offset_deg.filter(|(yaw, pitch)| yaw.is_finite() && pitch.is_finite());
-        let Some(ctx) = &mut self.last_hud_ctx else {
-            return;
-        };
-        ctx.projection.value.body_from_view =
-            screen::compute_body_from_view_or_fpv(ownship, camera_view, self.fpv_look_offset_deg);
-        ctx.projection.value.vertical_fov_rad = self.hud_vertical_fov_rad;
+        self.update_hud_camera_view(ownship, camera_view, None);
     }
 
     /// Emits HWD (3D unit-sphere + 2D overlay), HUD, PFD, HSI, and Terrain Volume scenes on `planet`.
@@ -322,29 +317,29 @@ impl InstrumentSuite {
         now_ms: u64,
     ) -> Result<InstrumentScenes, FlightDeckError> {
         let policy = FreshnessPolicy::default();
-        let panel_data = resolve(
-            &build_aircraft_state_with_approach(ownship, now_ms, planet, false, approach_sel),
-            &policy,
+        let make = |t| build_aircraft_state_with_approach(ownship, now_ms, planet, t, approach_sel);
+        let (panel_data, true_data) = (
+            resolve(&make(false), &policy),
+            resolve(&make(true), &policy),
         );
-        let true_data = resolve(
-            &build_aircraft_state_with_approach(ownship, now_ms, planet, true, approach_sel),
-            &policy,
-        );
-
         let compact = use_compact(&true_data, head_pose.alignment_cosine(), self.was_compact);
         self.was_compact = compact;
 
         let angular = directions(&true_data);
-        let stroke_len = (angular.length as usize).min(angular.strokes.len());
-        let hwd_3d_strokes_enu = angular
+        let all = angular
             .strokes
-            .get(..stroke_len)
+            .get(..(angular.length as usize).min(angular.strokes.len()));
+        let hwd_3d_strokes_enu = all
             .unwrap_or(&[])
             .iter()
+            .filter(|st| !compact || (st.a[2].abs() < 0.08 && st.b[2].abs() < 0.08))
+            .take(if compact { 24 } else { usize::MAX })
             .map(|st| [st.a, st.b])
             .collect();
-
         let hwd_overlay_scene = self.write_2d_scene("hwd", |writer| {
+            if compact && head_pose.yaw_rad.abs() > 0.05 {
+                draw_nose_return_cue(writer, head_pose.yaw_rad)?;
+            }
             draw_hwd(&true_data, DisplayContext::default(), compact, None, writer)
                 .map_err(|e| format!("{e:?}"))
         })?;
@@ -391,12 +386,8 @@ impl InstrumentSuite {
         &mut self,
         true_data: &indicate_instrument_state::PanelData,
     ) -> Result<Vec<u8>, FlightDeckError> {
-        let mut writer = VolumeSceneWriter::new(&mut self.scratch_volume).map_err(|e| {
-            FlightDeckError::Instrument {
-                panel: "terrain-volume",
-                reason: format!("{e:?}"),
-            }
-        })?;
+        let mut writer = VolumeSceneWriter::new(&mut self.scratch_volume)
+            .map_err(|e| inst_err("terrain-volume", e))?;
         let ctx = DrawContext::new(true_data).with_view(self.volume_pose);
         (TERRAIN_VOLUME_DESCRIPTOR.draw)(
             &ctx,
@@ -405,16 +396,10 @@ impl InstrumentSuite {
                 writer: &mut writer,
             },
         )
-        .map_err(|e| FlightDeckError::Instrument {
-            panel: "terrain-volume",
-            reason: format!("{e:?}"),
-        })?;
+        .map_err(|e| inst_err("terrain-volume", e))?;
         let scene_bytes = writer.finish();
         let written = self.scratch_volume.get(..scene_bytes).unwrap_or(&[]);
-        validate_volume_bands(written).map_err(|e| FlightDeckError::Instrument {
-            panel: "terrain-volume",
-            reason: format!("{e:?}"),
-        })?;
+        validate_volume_bands(written).map_err(|e| inst_err("terrain-volume", e))?;
         Ok(written.to_vec())
     }
 
@@ -481,3 +466,27 @@ pub const HWD_OVERLAY_DIMS: (f32, f32) = (HMD_FRAME.width, HMD_FRAME.height);
 pub const HUD_FRAME_DIMS: (f32, f32) = (HUD_DESIGN.width, HUD_DESIGN.height);
 /// Design frame dimensions `(width, height)` of the PFD and HSI panels.
 pub const PANEL_FRAME_DIMS: (f32, f32) = (BUILTIN_FRAME.width, BUILTIN_FRAME.height);
+
+fn inst_err(panel: &'static str, err: impl core::fmt::Debug) -> FlightDeckError {
+    FlightDeckError::Instrument {
+        panel,
+        reason: format!("{err:?}"),
+    }
+}
+
+fn draw_nose_return_cue(writer: &mut SceneWriter<'_>, yaw_rad: f32) -> Result<(), String> {
+    let green = Rgba8::rgba(90, 255, 130, 255);
+    let e = |err: indicate_instrument_scene::SceneError| format!("{err:?}");
+    let (cy, dir) = (156.0_f32, if yaw_rad > 0.0 { -1.0_f32 } else { 1.0_f32 });
+    let (tx, bx) = (600.0 + dir * 68.0, 600.0 + dir * 48.0);
+    writer.begin_layer(LayerId::Background).map_err(e)?;
+    writer.fill_color(green).map_err(e)?;
+    writer.stroke(green, 2.2).map_err(e)?;
+    writer.line(tx, cy, bx, cy).map_err(e)?;
+    writer.line(tx, cy, tx - dir * 10.0, cy - 8.0).map_err(e)?;
+    writer.line(tx, cy, tx - dir * 10.0, cy + 8.0).map_err(e)?;
+    writer
+        .text(600.0, cy, 18.0, Anchor::CENTER, "NOSE")
+        .map_err(e)?;
+    writer.end_layer(LayerId::Background).map_err(e)
+}

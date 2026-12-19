@@ -1,4 +1,4 @@
-//! Compact binary `TrafficBatch` codec (`msg_type = 2`, max 16 targets, `<= 820 B` total UDP).
+//! Compact binary `TrafficBatch` codec (`msg_type = 2`, max 16 targets, `<= 824 B` total UDP).
 
 use super::codec::{encode_header, get_f32, get_f64, get_i32, get_u32, put_bytes};
 use super::crypto::{build_nonce, seal_in_place};
@@ -11,9 +11,9 @@ use super::{
 pub const MAX_TRAFFIC_BATCH_TARGETS: usize = 16;
 /// Fixed encoded size of one [`TrafficBatchEntry`] (`48` bytes).
 pub const TRAFFIC_ENTRY_LEN: usize = 48;
-/// Fixed batch header size (`tx_mono_us: u64`, `count: u8`, `reserved: [u8; 3]`).
-const TRAFFIC_BATCH_HEADER_LEN: usize = 12;
-/// Maximum wire size of a `TrafficBatch` frame (`24 + 12 + 16*48 + 16 = 820 <= 1100` bytes).
+/// Fixed batch header size (`tx_mono_us: u64`, `count: u8`, `reserved: [u8; 3]`, `ownship_icao24: u32`).
+const TRAFFIC_BATCH_HEADER_LEN: usize = 16;
+/// Maximum wire size of a `TrafficBatch` frame (`24 + 16 + 16*48 + 16 = 824 <= 1100` bytes).
 pub const TRAFFIC_BATCH_MAX_FRAME_LEN: usize =
     HEADER_LEN + TRAFFIC_BATCH_HEADER_LEN + MAX_TRAFFIC_BATCH_TARGETS * TRAFFIC_ENTRY_LEN + TAG_LEN;
 
@@ -40,8 +40,8 @@ pub struct TrafficBatchEntry {
     pub source_mask: u8,
     /// Flags (`bit 0 = airborne`, `bit 1 = traffic_alert`).
     pub flags: u8,
-    /// Reserved alignment bytes.
-    pub reserved: [u8; 2],
+    /// Age of the target's position observation relative to batch `tx_mono_us` in milliseconds.
+    pub obs_age_ms: u16,
 }
 
 /// Low-frequency fused ADS-B/panel traffic snapshot (`msg_type = 2`).
@@ -49,6 +49,8 @@ pub struct TrafficBatchEntry {
 pub struct TrafficBatchPayload {
     /// Sender monotonic timestamp in microseconds.
     pub tx_mono_us: u64,
+    /// Ownship 24-bit ICAO Mode-S address (`0` if unknown) for ADS-B shadow omission.
+    pub ownship_icao24: u32,
     /// Up to [`MAX_TRAFFIC_BATCH_TARGETS`] nearby targets.
     pub targets: Vec<TrafficBatchEntry>,
 }
@@ -71,6 +73,7 @@ pub fn encode_traffic_batch_payload(
     if let Some(b) = out.get_mut(8) {
         *b = payload.targets.len() as u8;
     }
+    put_bytes(&mut out, 12, &payload.ownship_icao24.to_le_bytes());
     for (idx, entry) in payload.targets.iter().enumerate() {
         let base = TRAFFIC_BATCH_HEADER_LEN.saturating_add(idx.saturating_mul(TRAFFIC_ENTRY_LEN));
         put_bytes(&mut out, base, &entry.icao24.to_le_bytes());
@@ -87,7 +90,7 @@ pub fn encode_traffic_batch_payload(
         if let Some(b) = out.get_mut(base + 45) {
             *b = entry.flags;
         }
-        put_bytes(&mut out, base + 46, &entry.reserved);
+        put_bytes(&mut out, base + 46, &entry.obs_age_ms.to_le_bytes());
     }
     Ok(out)
 }
@@ -110,6 +113,7 @@ pub fn decode_traffic_batch_payload(raw: &[u8]) -> Result<TrafficBatchPayload, C
         u64::from_le_bytes(bytes)
     };
     let count = usize::from(*raw.get(8).ok_or(CockpitFeedError::InvalidLength)?);
+    let ownship_icao24 = get_u32(raw, 12)?;
     if count > MAX_TRAFFIC_BATCH_TARGETS {
         return Err(CockpitFeedError::BatchOverflow);
     }
@@ -125,7 +129,7 @@ pub fn decode_traffic_batch_payload(raw: &[u8]) -> Result<TrafficBatchPayload, C
             .ok_or(CockpitFeedError::InvalidLength)?
             .try_into()
             .map_err(|_| CockpitFeedError::InvalidLength)?;
-        let reserved: [u8; 2] = raw
+        let obs_age_bytes: [u8; 2] = raw
             .get(base + 46..base + 48)
             .ok_or(CockpitFeedError::InvalidLength)?
             .try_into()
@@ -141,16 +145,17 @@ pub fn decode_traffic_batch_payload(raw: &[u8]) -> Result<TrafficBatchPayload, C
             callsign,
             source_mask: *raw.get(base + 44).ok_or(CockpitFeedError::InvalidLength)?,
             flags: *raw.get(base + 45).ok_or(CockpitFeedError::InvalidLength)?,
-            reserved,
+            obs_age_ms: u16::from_le_bytes(obs_age_bytes),
         });
     }
     Ok(TrafficBatchPayload {
         tx_mono_us,
+        ownship_icao24,
         targets,
     })
 }
 
-/// Encodes and encrypts a `TrafficBatch` UDP datagram (`<= 820 B`).
+/// Encodes and encrypts a `TrafficBatch` UDP datagram (`<= 824 B`).
 ///
 /// # Errors
 ///

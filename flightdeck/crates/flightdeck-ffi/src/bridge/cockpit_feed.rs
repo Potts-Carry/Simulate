@@ -209,6 +209,21 @@ pub unsafe extern "C" fn flightdeck_session_cockpit_feed_status_json(
     FlightDeckByteBuffer::from_vec(sess.cockpit_feed_status_json(now_ms).into_bytes())
 }
 
+/// Enables or disables suppressing high-latency Internet ADS-B targets in conformal XR frames.
+///
+/// # Safety
+///
+/// `session` must be valid (or null).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_session_set_suppress_internet_adsb_in_xr(
+    session: *mut FlightDeckSession,
+    suppress: bool,
+) {
+    if let Some(sess) = unsafe { session.as_mut() } {
+        sess.set_suppress_internet_adsb_in_xr(suppress);
+    }
+}
+
 /// Computes the 8-char lowercase hex Bonjour `uid_hash` for `user_id_utf8` (zero PII).
 ///
 /// # Safety

@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import QuartzCore
+import simd
 import flightdeck_ffiFFI
 
 extension FlightDeckController {
@@ -54,10 +55,17 @@ extension FlightDeckController {
     /// Automatically enables or stops onboard `CMMotionManager` / `CMAltimeter` / `CLLocationManager`
     /// based on active live telemetry mode and `attitudeFusionMode`.
     public func syncDeviceSensorsActivation() {
+        #if os(visionOS)
+        // Headset CMMotionManager tracks the pilot's head rather than the airframe.
+        // Never feed headset IMU samples into OwnshipSensorFusion as an airframe-fixed IMU.
+        deviceSensors.stop()
+        #else
         let externalAhrsActive = attitudeFusionMode == .autoPanelThenImu
             && (panelStatus.panelAhrsRxCount > 0
                 || panelStatus.attitudeSource == "GARMIN AHRS"
-                || panelStatus.attitudeSource == "GDL-90 AHRS")
+                || panelStatus.attitudeSource == "GDL-90 AHRS"
+                || panelStatus.attitudeSource == "COCKPIT LINK AHRS"
+                || panelStatus.attitudeSource == "COCKPIT LINK IMU")
         let needsLiveSensors = !externalAhrsActive && (
             sourceMode == .connextLiveTcp
                 || sourceMode == .gdl90LiveUdp
@@ -69,6 +77,7 @@ extension FlightDeckController {
         } else {
             deviceSensors.stop()
         }
+        #endif
     }
 
     /// Feeds a `60–100 Hz` onboard device IMU sample (`screen` frame: `+X` right, `+Y` top, `+Z` out of screen)
@@ -146,10 +155,198 @@ extension FlightDeckController {
         refreshPanelAndSurveillanceStatus()
     }
 
-    /// Calibrates the Vision Pro cockpit nose boresight to the pilot's current forward head yaw (`Align Nose`).
+    /// Calibrates the full 3-DoF Vision Pro cockpit boresight (`qArkitFromCabin`) from `originFromHead`.
+    ///
+    /// In `.liveCockpit` mode with `.cabinWindshield` and live panel AHRS attitude, factors out the
+    /// aircraft pitch/roll relative to Earth gravity so a horizon-level calibration locks the virtual
+    /// horizon cleanly onto the outside horizon. In `.simulator` mode (or without AHRS), aligns cabin
+    /// forward directly to `originFromHead`.
+    public func alignXrBoresightToHeadTransform(_ originFromHead: simd_float4x4) {
+        rawHeadTransform = originFromHead
+        let qArkitFromHead = Self.extractNormalizedQuat(from: originFromHead)
+        let isLiveAhrs = panelStatus.attitudeSource == "GARMIN AHRS"
+            || panelStatus.attitudeSource == "GDL-90 AHRS"
+            || panelStatus.attitudeSource == "COCKPIT LINK AHRS"
+        if xrOperatingMode == .liveCockpit,
+           xrReferenceFrameMode == .cabinWindshield,
+           isLiveAhrs,
+           let pitchDeg = latestFrame?.ownship.pitchDeg,
+           let rollDeg = latestFrame?.ownship.rollDeg,
+           pitchDeg.isFinite,
+           rollDeg.isFinite {
+            let degToRad = Float.pi / 180.0
+            let qPitch = simd_quatf(angle: -Float(pitchDeg) * degToRad, axis: SIMD3<Float>(1, 0, 0))
+            let qRoll = simd_quatf(angle: Float(rollDeg) * degToRad, axis: SIMD3<Float>(0, 0, 1))
+            let qCabinFromHorizon = Self.safeNormalizedQuat(qRoll * qPitch)
+            baseBoresightQuat = Self.safeNormalizedQuat(qArkitFromHead * qCabinFromHorizon.inverse)
+        } else {
+            baseBoresightQuat = qArkitFromHead
+        }
+        recomputeCockpitBoresightQuat()
+        let rel = computeCabinRelativeHeadPose(from: originFromHead)
+        updateHeadPose(yawRad: rel.yawRad, pitchRad: rel.pitchRad, rollRad: rel.rollRad)
+        publishXrRenderSnapshot()
+    }
+
+    /// Calibrates the Vision Pro cockpit nose boresight to the pilot's current forward head pose (`Align Nose`).
     public func alignXrBoresightToCurrentHead() {
-        cockpitBoresightYawRad = rawHeadYawRad
-        updateHeadPose(yawRad: 0.0, pitchRad: headPose.pitchRad, rollRad: headPose.rollRad)
+        if let m = rawHeadTransform {
+            alignXrBoresightToHeadTransform(m)
+        } else {
+            baseBoresightQuat = simd_quatf(angle: -rawHeadYawRad, axis: SIMD3<Float>(0, 1, 0))
+            recomputeCockpitBoresightQuat()
+            updateHeadPose(yawRad: 0.0, pitchRad: headPose.pitchRad, rollRad: headPose.rollRad)
+        }
+    }
+
+    /// Applies incremental manual optical trim offsets (`degrees`) on top of the calibrated boresight
+    /// and persists them in `UserDefaults`.
+    public func adjustXrBoresightTrim(dYawDeg: Float, dPitchDeg: Float, dRollDeg: Float = 0.0) {
+        let clamp: (Float) -> Float = { min(max($0, -15.0), 15.0) }
+        if dYawDeg.isFinite {
+            boresightTrimYawDeg = clamp(boresightTrimYawDeg + dYawDeg)
+        }
+        if dPitchDeg.isFinite {
+            boresightTrimPitchDeg = clamp(boresightTrimPitchDeg + dPitchDeg)
+        }
+        if dRollDeg.isFinite {
+            boresightTrimRollDeg = clamp(boresightTrimRollDeg + dRollDeg)
+        }
+        persistBoresightTrim()
+        recomputeCockpitBoresightQuat()
+        if let m = rawHeadTransform {
+            let rel = computeCabinRelativeHeadPose(from: m)
+            updateHeadPose(yawRad: rel.yawRad, pitchRad: rel.pitchRad, rollRad: rel.rollRad)
+        }
+        publishXrRenderSnapshot()
+    }
+
+    /// Clears persisted manual XR optical boresight trim offsets back to zero.
+    public func resetXrBoresightTrim() {
+        boresightTrimYawDeg = 0.0
+        boresightTrimPitchDeg = 0.0
+        boresightTrimRollDeg = 0.0
+        persistBoresightTrim()
+        recomputeCockpitBoresightQuat()
+        if let m = rawHeadTransform {
+            let rel = computeCabinRelativeHeadPose(from: m)
+            updateHeadPose(yawRad: rel.yawRad, pitchRad: rel.pitchRad, rollRad: rel.rollRad)
+        }
+        publishXrRenderSnapshot()
+    }
+
+    /// Computes cabin-relative pilot head Euler angles `(yawRad, pitchRad, rollRad)` from `originFromHead`
+    /// using `qCabinFromHead = cockpitBoresightQuat.inverse * qArkitFromHead`.
+    public func computeCabinRelativeHeadPose(
+        from originFromHead: simd_float4x4
+    ) -> (yawRad: Float, pitchRad: Float, rollRad: Float) {
+        let qArkitFromHead = Self.extractNormalizedQuat(from: originFromHead)
+        let qCabinFromHead = Self.safeNormalizedQuat(cockpitBoresightQuat.inverse * qArkitFromHead)
+        let forward = qCabinFromHead.act(SIMD3<Float>(0, 0, -1))
+        let right = qCabinFromHead.act(SIMD3<Float>(1, 0, 0))
+        let up = qCabinFromHead.act(SIMD3<Float>(0, 1, 0))
+        let yaw = atan2(forward.x, -forward.z)
+        let pitch = asin(min(max(forward.y, -1.0), 1.0))
+        let roll = atan2(-right.y, up.y)
+        return (yaw, pitch, roll)
+    }
+
+    func applyXrOperatingMode(_ mode: XrOperatingMode) {
+        if mode == .liveCockpit, overlayInternetAdsbInXr {
+            overlayInternetAdsbInXr = false
+        }
+        syncSuppressInternetAdsbInXr()
+        syncXrModeTransports(for: mode)
+        publishXrRenderSnapshot()
+    }
+
+    /// Starts LAN simulator discovery (`:63093` beacon receiver, `:49002` X-Plane/MSFS UDP listener,
+    /// ForeFlight presence broadcast, and GDL-90 `:4000` fallback listener).
+    public func startSimulatorDiscovery() {
+        if !isGdl90Listening {
+            gdl90Listener?.start(port: gdl90Port)
+        }
+        simulatorBeaconReceiver?.start(port: flightdeck_discovery_beacon_port())
+        xplaneUdpListener?.start(port: xplaneUdpPort)
+        foreflightPresenceBroadcaster?.start(gdl90Port: gdl90Port)
+        publishXrRenderSnapshot()
+    }
+
+    /// Stops LAN simulator discovery and `:49002` listeners while keeping live cockpit GDL-90 active.
+    public func stopSimulatorDiscovery() {
+        simulatorBeaconReceiver?.stop()
+        xplaneUdpListener?.stop()
+        foreflightPresenceBroadcaster?.stop()
+        isXPlaneUdpListening = false
+        if !discoveredSimulators.isEmpty {
+            discoveredSimulators = []
+        }
+        publishXrRenderSnapshot()
+    }
+
+    func syncXrModeTransports(for mode: XrOperatingMode) {
+        switch mode {
+        case .liveCockpit:
+            stopSimulatorDiscovery()
+            if !isGdl90Listening {
+                gdl90Listener?.start(port: gdl90Port)
+            }
+        case .simulator:
+            startSimulatorDiscovery()
+        }
+    }
+
+    func syncSuppressInternetAdsbInXr() {
+        let suppress = !overlayInternetAdsbInXr
+        _ = sessionHandle.withSession { session in
+            flightdeck_session_set_suppress_internet_adsb_in_xr(session, suppress)
+        }
+    }
+
+    func loadPersistedBoresightTrim() {
+        let defaults = UserDefaults.standard
+        let clamp: (Float) -> Float = { $0.isFinite ? min(max($0, -15.0), 15.0) : 0.0 }
+        boresightTrimYawDeg = clamp(defaults.float(forKey: Self.boresightTrimYawDegDefaultsKey))
+        boresightTrimPitchDeg = clamp(defaults.float(forKey: Self.boresightTrimPitchDegDefaultsKey))
+        boresightTrimRollDeg = clamp(defaults.float(forKey: Self.boresightTrimRollDegDefaultsKey))
+        recomputeCockpitBoresightQuat()
+    }
+
+    private func persistBoresightTrim() {
+        let defaults = UserDefaults.standard
+        defaults.set(boresightTrimYawDeg, forKey: Self.boresightTrimYawDegDefaultsKey)
+        defaults.set(boresightTrimPitchDeg, forKey: Self.boresightTrimPitchDegDefaultsKey)
+        defaults.set(boresightTrimRollDeg, forKey: Self.boresightTrimRollDegDefaultsKey)
+    }
+
+    func boresightTrimQuat() -> simd_quatf {
+        let degToRad = Float.pi / 180.0
+        let qYaw = simd_quatf(angle: -boresightTrimYawDeg * degToRad, axis: SIMD3<Float>(0, 1, 0))
+        let qPitch = simd_quatf(angle: boresightTrimPitchDeg * degToRad, axis: SIMD3<Float>(1, 0, 0))
+        let qRoll = simd_quatf(angle: -boresightTrimRollDeg * degToRad, axis: SIMD3<Float>(0, 0, 1))
+        return Self.safeNormalizedQuat(qYaw * qPitch * qRoll)
+    }
+
+    func recomputeCockpitBoresightQuat() {
+        isUpdatingBoresight = true
+        cockpitBoresightQuat = Self.safeNormalizedQuat(baseBoresightQuat * boresightTrimQuat())
+        isUpdatingBoresight = false
+    }
+
+    static func extractNormalizedQuat(from m: simd_float4x4) -> simd_quatf {
+        let r0 = simd_normalize(SIMD3<Float>(m.columns.0.x, m.columns.0.y, m.columns.0.z))
+        let r1 = simd_normalize(SIMD3<Float>(m.columns.1.x, m.columns.1.y, m.columns.1.z))
+        let r2 = simd_normalize(SIMD3<Float>(m.columns.2.x, m.columns.2.y, m.columns.2.z))
+        let rot = simd_float3x3(columns: (r0, r1, r2))
+        return safeNormalizedQuat(simd_quatf(rot))
+    }
+
+    static func safeNormalizedQuat(_ q: simd_quatf) -> simd_quatf {
+        let len = simd_length(q.vector)
+        guard len.isFinite, len > 1e-6 else {
+            return simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+        }
+        return simd_quatf(vector: q.vector / len)
     }
 
     /// Seeds a deterministic **Garmin `GPS 175` (GNSS-only, no panel AHRS) + Own IMU** flight state
@@ -1807,7 +2004,12 @@ extension FlightDeckController {
             discoveredSimulators = decoded
         }
         let nowMedia = CACurrentMediaTime()
-        if autoConnectSimulator,
+        #if os(visionOS)
+        let allowAutoConnect = autoConnectSimulator && xrOperatingMode == .simulator
+        #else
+        let allowAutoConnect = autoConnectSimulator
+        #endif
+        if allowAutoConnect,
            !isConnextConnected,
            !isConnextConnecting,
            !isGarminAccessoryConnected,

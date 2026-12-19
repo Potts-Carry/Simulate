@@ -267,6 +267,44 @@ final class FfiSessionHandle: @unchecked Sendable {
         let bytes = Array(UnsafeBufferPointer(start: base, count: buf.len))
         return SceneFrame(bytes: bytes, generation: max(generation, fallback.generation))
     }
+
+    func stepXrFrame(nowMs: UInt64, headPose: PilotHeadPose?) -> FlightDeckFrame? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let ptr else { return nil }
+        if let headPose {
+            flightdeck_session_set_head_pose(ptr, headPose.yawRad, headPose.pitchRad, headPose.rollRad)
+        }
+        generation &+= 1
+        let gen = max(generation, 1)
+        let renderMonoUs = cockpitFeedNowMonoUs()
+        flightdeck_session_cockpit_feed_set_render_mono_us(ptr, renderMonoUs)
+        let buf = flightdeck_session_render_frame(ptr, nowMs)
+        defer { flightdeck_byte_buffer_free(buf) }
+        guard let outPtr = buf.ptr, buf.len > 0 else { return nil }
+        return try? decodeFlightDeckFrame(
+            UnsafeBufferPointer(start: outPtr, count: buf.len),
+            generation: gen
+        )
+    }
+}
+
+/// Operating mode for the Vision Pro spatial flight-deck display.
+public enum XrOperatingMode: String, CaseIterable, Identifiable, Sendable {
+    /// Live aircraft cockpit backed by encrypted `CockpitFeed` (Panel / GDL-90 fallback).
+    case liveCockpit
+    /// Desktop / immersive simulator link (`Simulate`, X-Plane, MSFS via UDP discovery & `:49002` / GDL-90).
+    case simulator
+
+    public var id: String { rawValue }
+
+    /// Concise pilot-facing display title for the operating mode picker.
+    public var title: String {
+        switch self {
+        case .liveCockpit: "Live Cockpit"
+        case .simulator: "Simulator"
+        }
+    }
 }
 
 /// Main-actor observable state & FFI session coordinator for the iPadOS EFB/GCS & Vision Pro flight-deck apps.
@@ -301,6 +339,7 @@ public final class FlightDeckController {
                 return
             }
             _ = sessionHandle.withSession { flightdeck_session_set_crown_turn($0, clamped) }
+            publishXrRenderSnapshot()
         }
     }
 
@@ -312,6 +351,7 @@ public final class FlightDeckController {
             _ = sessionHandle.withSession {
                 flightdeck_session_set_designated_track($0, hasTrack, trackVal)
             }
+            publishXrRenderSnapshot()
         }
     }
 
@@ -331,7 +371,7 @@ public final class FlightDeckController {
     /// Whether the GDL-90 UDP listener is active.
     public private(set) var isGdl90Listening: Bool = false
     /// Whether the X-Plane / MSFS ForeFlight UDP (`:49002`) listener is active.
-    public private(set) var isXPlaneUdpListening: Bool = false
+    public internal(set) var isXPlaneUdpListening: Bool = false
     /// Simulator label advertised by incoming UDP `:49002` telemetry (e.g. `"X-Plane 12"`, `"MSFS"`).
     public private(set) var externalSimLabel: String? = nil
     /// Count of decoded messages received on UDP `:49002`.
@@ -420,12 +460,84 @@ public final class FlightDeckController {
             refreshPanelAndSurveillanceStatus()
         }
     }
+    /// Vision Pro operating mode (`.liveCockpit` suppresses Internet ADS-B in XR and stops sim discovery on visionOS).
+    public var xrOperatingMode: XrOperatingMode = .liveCockpit {
+        didSet {
+            guard xrOperatingMode != oldValue else { return }
+            applyXrOperatingMode(xrOperatingMode)
+        }
+    }
+    /// Whether high-latency community Internet ADS-B tracks may overlay conformal XR symbology.
+    /// Defaults to `false` in `.liveCockpit`.
+    public var overlayInternetAdsbInXr: Bool = false {
+        didSet {
+            guard overlayInternetAdsbInXr != oldValue else { return }
+            syncSuppressInternetAdsbInXr()
+            publishXrRenderSnapshot()
+        }
+    }
+    /// UserDefaults key persisting the horizontal XR boresight yaw trim offset (`degrees`).
+    public static let boresightTrimYawDegDefaultsKey = "sokoly.flightdeck.xr.boresightTrimYawDeg"
+    /// UserDefaults key persisting the vertical XR boresight pitch trim offset (`degrees`).
+    public static let boresightTrimPitchDegDefaultsKey = "sokoly.flightdeck.xr.boresightTrimPitchDeg"
+    /// UserDefaults key persisting the XR boresight roll trim offset (`degrees`).
+    public static let boresightTrimRollDegDefaultsKey = "sokoly.flightdeck.xr.boresightTrimRollDeg"
+    /// Maximum magnitude (`degrees`) allowed for manual XR optical boresight trim offsets.
+    private static let maxBoresightTrimDeg: Float = 15.0
+
     /// Vision Pro optical see-through reference-frame alignment (`Cabin Windshield` vs. `Gravity Horizon`).
-    public var xrReferenceFrameMode: XrReferenceFrameMode = .cabinWindshield
-    /// Calibrated cockpit nose yaw offset (`radians`) in `ImmersiveSpace` coordinates (`Align Nose`).
-    public var cockpitBoresightYawRad: Float = 0.0
+    public var xrReferenceFrameMode: XrReferenceFrameMode = .cabinWindshield {
+        didSet {
+            guard xrReferenceFrameMode != oldValue else { return }
+            publishXrRenderSnapshot()
+        }
+    }
+    /// Calibrated 3-DoF cockpit boresight (`qArkitFromCabin`, including persisted trim offsets).
+    public var cockpitBoresightQuat: simd_quatf = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1) {
+        didSet {
+            guard !isUpdatingBoresight else { return }
+            let normalized = Self.safeNormalizedQuat(cockpitBoresightQuat)
+            if simd_length(normalized.vector - cockpitBoresightQuat.vector) > 1e-5 {
+                isUpdatingBoresight = true
+                cockpitBoresightQuat = normalized
+                isUpdatingBoresight = false
+            }
+            baseBoresightQuat = Self.safeNormalizedQuat(cockpitBoresightQuat * boresightTrimQuat().inverse)
+        }
+    }
+    /// Persisted yaw trim offset (`degrees`) composed on top of the aligned XR boresight.
+    public var boresightTrimYawDeg: Float = 0.0
+    /// Persisted pitch trim offset (`degrees`) composed on top of the aligned XR boresight.
+    public var boresightTrimPitchDeg: Float = 0.0
+    /// Persisted roll trim offset (`degrees`) composed on top of the aligned XR boresight.
+    public var boresightTrimRollDeg: Float = 0.0
+    /// Backwards-compatible horizontal yaw angle (`radians`) derived from ``cockpitBoresightQuat``.
+    public var cockpitBoresightYawRad: Float {
+        get {
+            let forward = cockpitBoresightQuat.act(SIMD3<Float>(0, 0, -1))
+            return atan2(forward.x, -forward.z)
+        }
+        set {
+            guard newValue.isFinite else { return }
+            baseBoresightQuat = simd_quatf(angle: -newValue, axis: SIMD3<Float>(0, 1, 0))
+            recomputeCockpitBoresightQuat()
+        }
+    }
+    /// Latest raw headset transform (`originFromHead`) in `ImmersiveSpace` coordinates.
+    public var rawHeadTransform: simd_float4x4? {
+        didSet {
+            if let m = rawHeadTransform {
+                let forward = simd_normalize(SIMD3<Float>(-m.columns.2.x, -m.columns.2.y, -m.columns.2.z))
+                if forward.x.isFinite, forward.z.isFinite {
+                    rawHeadYawRad = atan2(forward.x, -forward.z)
+                }
+            }
+        }
+    }
     /// Latest raw headset yaw (`radians`) in `ImmersiveSpace` coordinates before subtracting `cockpitBoresightYawRad`.
     public var rawHeadYawRad: Float = 0.0
+    @ObservationIgnored var baseBoresightQuat: simd_quatf = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+    @ObservationIgnored var isUpdatingBoresight: Bool = false
     /// Live onboard `CMMotionManager` (`60 Hz` gyro + specific force), `CMAltimeter` pressure altitude, and `CLLocationManager` fallback bridge.
     @ObservationIgnored public let deviceSensors = DeviceSensorBridge()
 
@@ -599,7 +711,13 @@ public final class FlightDeckController {
     /// Multi-provider terminal procedure & chart service registry (`FAA AeroNav` active + `Jeppesen`/`Lido`/`EUROCONTROL`/`Navigraph` stubs).
     public var chartProviders: ChartProviderRegistry = ChartProviderRegistry()
     /// Active georeferenced procedure plate draped onto the 2D/3D moving map (`nil` when none pinned).
-    public var pinnedMapPlate: PinnedMapPlate?
+    public var pinnedMapPlate: PinnedMapPlate? {
+        didSet {
+            if pinnedMapPlate != oldValue {
+                syncPinnedPlateQuadToSsi()
+            }
+        }
+    }
     /// Whether `pinnedMapPlate` is currently visible on the moving map.
     public var pinnedPlateVisible: Bool = true {
         didSet {
@@ -674,6 +792,10 @@ public final class FlightDeckController {
 
     /// Verified `Indicate` bitmap font atlas shared across all 2D displays.
     public let glyphAtlas: InstrumentGlyphAtlas
+    /// Alias exposing the verified Rust `PANEL_GLYPHS` atlas for the visionOS Metal Pass 3 renderer.
+    public var instrumentGlyphAtlas: InstrumentGlyphAtlas { glyphAtlas }
+    /// Lock-protected mailbox providing the latest ``XrRenderInputSnapshot`` to the 90 Hz render thread.
+    @ObservationIgnored public let xrRenderSnapshotBox = XrRenderSnapshotBox()
     /// Persistent `IndicateAppleDisplay` Primary Flight Display (`480 x 360`).
     public let pfdDisplay: PanelDisplay
     /// Persistent `IndicateAppleDisplay` Horizontal Situation Indicator (`480 x 360`).
@@ -866,6 +988,7 @@ public final class FlightDeckController {
         let initCrown = crownTurn
         let initFusionMode = attitudeFusionMode.rawValue
         let initAllowGnss = allowDeviceGnssFallback
+        loadPersistedBoresightTrim()
         _ = handle.withSession { session in
             flightdeck_session_set_source_mode(session, initMode)
             flightdeck_session_set_crown_turn(session, initCrown)
@@ -873,6 +996,10 @@ public final class FlightDeckController {
             flightdeck_session_set_allow_device_gnss(session, initAllowGnss)
         }
         setupTransports()
+        #if os(visionOS)
+        syncXrModeTransports(for: xrOperatingMode)
+        syncSuppressInternetAdsbInXr()
+        #endif
         syncNavdataPackToRust()
         openNoticeCacheStore()
         openUserStore()
@@ -1018,6 +1145,129 @@ public final class FlightDeckController {
         _ = sessionHandle.withSession { session in
             flightdeck_session_set_fpv_look_offset(session, active, yawDeg, pitchDeg)
         }
+    }
+
+    /// Publishes the latest `@MainActor` controller state into ``xrRenderSnapshotBox`` for 90 Hz reads.
+    public func publishXrRenderSnapshot(frameOverride: FlightDeckFrame? = nil) {
+        let connected = isLiveTelemetryActive
+            || (cockpitFeedRole == .receiving && cockpitFeedSummary.rxPackets > 0)
+        xrRenderSnapshotBox.publish(
+            XrRenderInputSnapshot(
+                frame: frameOverride ?? liveRenderFrame ?? latestFrame,
+                cockpitBoresightQuat: cockpitBoresightQuat,
+                xrReferenceFrameMode: xrReferenceFrameMode,
+                crownTurn: crownTurn,
+                designatedTrackId: designatedTrackId,
+                xrOperatingMode: xrOperatingMode,
+                overlayInternetAdsbInXr: overlayInternetAdsbInXr,
+                isConnected: connected,
+                transportStatus: transportStatus
+            )
+        )
+    }
+
+    /// Reads the latest ``XrRenderInputSnapshot`` without blocking on `@MainActor`.
+    nonisolated public func latestXrRenderSnapshot() -> XrRenderInputSnapshot? {
+        xrRenderSnapshotBox.load()
+    }
+
+    /// Thread-safe 90 Hz frame step callable from the `CompositorServices` render thread.
+    ///
+    /// Optionally updates the session's cabin-relative `headPose`, renders a fresh `FDKF` snapshot
+    /// under `FfiSessionHandle`'s lock, and updates ``xrRenderSnapshotBox`` in place without blocking
+    /// on `@MainActor`.
+    @discardableResult
+    nonisolated public func stepXrFrame(
+        nowMs: UInt64,
+        headPose: PilotHeadPose? = nil
+    ) -> FlightDeckFrame? {
+        guard let decoded = sessionHandle.stepXrFrame(nowMs: nowMs, headPose: headPose) else {
+            return nil
+        }
+        xrRenderSnapshotBox.updateFrame(decoded)
+        return decoded
+    }
+
+    /// Builds an offline-capable MapLibre v8 style JSON for the visionOS Pass 1 stereo renderer.
+    ///
+    /// Uses a fully transparent background (`alpha = 0`) so optical passthrough stays clear whenever
+    /// no terrain tiles are available, and references installed/bundled `airspace.pmtiles` and local
+    /// loopback Terrarium DEM packs when present (never referencing unreachable URLs while offline).
+    public func buildXrMapLibreStyleJson() -> String {
+        let terrainPaths = dataPackStore.installedTerrainPaths()
+        if !terrainPaths.isEmpty {
+            AeroChartTileProxy.shared.terrainTiles.configure(paths: terrainPaths)
+        }
+        var sources: [String: Any] = [:]
+        var layers: [[String: Any]] = [
+            [
+                "id": "background",
+                "type": "background",
+                "paint": [
+                    "background-color": "rgba(0, 0, 0, 0)",
+                    "background-opacity": 0.0,
+                ],
+            ],
+        ]
+        var root: [String: Any] = [
+            "version": 8,
+            "name": "FlightDeckXR",
+        ]
+
+        let hasLocalTerrain = !terrainPaths.isEmpty || !AeroChartTileProxy.shared.terrainTiles.isEmpty
+        if (hasLocalTerrain || AeroChartTileProxy.shared.isNetworkReachable),
+           let template = AeroChartTileProxy.shared.terrainTileTemplateUrl() {
+            let maxZoom = max(AeroChartTileProxy.shared.terrainMaxZoom(), 0)
+            sources["terrainSource"] = [
+                "type": "raster-dem",
+                "tiles": [template],
+                "encoding": "terrarium",
+                "tileSize": 256,
+                "maxzoom": maxZoom,
+            ]
+            root["terrain"] = [
+                "source": "terrainSource",
+                "exaggeration": 1.0,
+            ]
+        }
+
+        let airspacePath = dataPackStore.validity(for: .faaNasrAirspace).activePack?.filePath
+            ?? Bundle.main.path(forResource: "airspace", ofType: "pmtiles")
+        if let airspacePath, FileManager.default.fileExists(atPath: airspacePath) {
+            sources["airspace"] = [
+                "type": "vector",
+                "url": "pmtiles://file://\(airspacePath)",
+            ]
+            layers.append([
+                "id": "airspace-fill",
+                "type": "fill",
+                "source": "airspace",
+                "source-layer": "airspace",
+                "paint": [
+                    "fill-color": "#38bdf8",
+                    "fill-opacity": 0.08,
+                ],
+            ])
+            layers.append([
+                "id": "airspace-outline",
+                "type": "line",
+                "source": "airspace",
+                "source-layer": "airspace",
+                "paint": [
+                    "line-color": "#38bdf8",
+                    "line-width": 1.5,
+                    "line-opacity": 0.45,
+                ],
+            ])
+        }
+
+        root["sources"] = sources
+        root["layers"] = layers
+        if let data = try? JSONSerialization.data(withJSONObject: root, options: [.sortedKeys]),
+           let json = String(data: data, encoding: .utf8) {
+            return json
+        }
+        return #"{"layers":[{"id":"background","paint":{"background-color":"rgba(0, 0, 0, 0)","background-opacity":0},"type":"background"}],"name":"FlightDeckXR","sources":{},"version":8}"#
     }
 
     /// Returns a `@Sendable` closure that queries surveyed airport runway GeoJSON off the main actor.
@@ -1366,6 +1616,7 @@ public final class FlightDeckController {
         mailbox.publish(scenes: decoded.instruments, generation: gen)
         liveRenderFrame = decoded
         latestFrame = decoded
+        publishXrRenderSnapshot(frameOverride: decoded)
         updateOwnshipAirborneState(ownship: decoded.ownship)
         lastUiFramePublishMediaTime = CACurrentMediaTime()
         let sig = Self.computeTrafficSignature(decoded.traffic)
@@ -1711,6 +1962,7 @@ public final class FlightDeckController {
         foreflightPresenceBroadcaster = ForeFlightPresenceBroadcaster()
         foreflightPresenceBroadcaster?.start(gdl90Port: gdl90Port)
         loadBundledConnextAuthIfPresent()
+        #if !os(visionOS)
         deviceSensors.onImuSample = Self.makeImuSampleHandler(handle: sessionHandle)
         deviceSensors.onGnssSample = { [weak self] lat, lon, altM, paFt, gsKt, trkDeg, vsiFpm, nowMs in
             self?.ingestDeviceGnss(
@@ -1724,6 +1976,10 @@ public final class FlightDeckController {
                 nowMs: nowMs
             )
         }
+        #else
+        deviceSensors.onImuSample = nil
+        deviceSensors.onGnssSample = nil
+        #endif
         syncDeviceSensorsActivation()
         #if os(iOS)
         if garminAccessoryEnabled {

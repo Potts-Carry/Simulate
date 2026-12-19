@@ -31,6 +31,11 @@ fi
 echo "==> Building FlightDeckFFI.xcframework (${ENVIRONMENT}, incremental)..."
 FLIGHTDECK_ENV="${ENVIRONMENT}" "${REPO_ROOT}/flightdeck/build-xcframework.sh"
 
+if [[ "${SKIP_MAPLIBRE_VISIONOS:-0}" != "1" ]]; then
+  echo "==> Building visionOS MapLibre renderer (incremental)..."
+  "${REPO_ROOT}/flightdeck/scripts/build-visionos-renderer.sh"
+fi
+
 echo "==> Generating Xcode project & building signed ${SCHEME} (${CONFIGURATION})..."
 cd "${REPO_ROOT}/flightdeck/App"
 xcodegen generate

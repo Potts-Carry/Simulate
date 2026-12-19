@@ -1001,8 +1001,25 @@ FlightDeckByteBuffer flightdeck_session_cockpit_feed_status_json(
     const FlightDeckSession *session,
     uint64_t now_ms
 );
+void flightdeck_session_set_suppress_internet_adsb_in_xr(
+    FlightDeckSession *session,
+    bool suppress
+);
 FlightDeckByteBuffer flightdeck_cockpit_feed_uid_hash_hex(
     const char *user_id_utf8
+);
+
+bool flightdeck_session_ssi_apply_intent_json(
+    FlightDeckSession *session,
+    const char *intent_json_utf8
+);
+void flightdeck_session_ssi_step(
+    FlightDeckSession *session,
+    float dt_s
+);
+FlightDeckByteBuffer flightdeck_session_ssi_frame_json(
+    FlightDeckSession *session,
+    uint64_t now_ms
 );
 
 bool flightdeck_build_is_staging(void);
