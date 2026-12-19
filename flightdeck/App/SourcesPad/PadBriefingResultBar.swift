@@ -13,24 +13,32 @@ struct PadBriefingResultBar: View {
     let onOpen: () -> Void
     let onRebrief: () -> Void
 
+    @Environment(\.padLayoutContext) private var layoutContext
+
     var body: some View {
+        let isCompact = layoutContext.isCompact
         Button(action: onOpen) {
-            HStack(spacing: 10) {
+            HStack(spacing: isCompact ? 7 : 10) {
                 Image(systemName: icon)
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(iconColor)
+                    .fixedSize()
                 Text(summary.title)
-                    .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                    .font(.system(size: isCompact ? 11.5 : 12, weight: .heavy, design: .monospaced))
                     .foregroundStyle(PadTheme.value)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
                 content
                 if !isPdfLoading, let pdfError, let onRetryPdf, summary.state == .normal {
                     Button(action: onRetryPdf) {
                         HStack(spacing: 4) {
                             Image(systemName: "arrow.clockwise")
-                            Text("PDF failed · Retry")
+                            Text(isCompact ? "Retry PDF" : "PDF failed · Retry")
+                                .lineLimit(1)
                         }
                         .font(.system(size: 10.5, weight: .bold))
                         .foregroundStyle(PadTheme.caution)
+                        .fixedSize()
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("The official PDF did not download: \(pdfError). Tries again.")
@@ -41,17 +49,22 @@ struct PadBriefingResultBar: View {
                         Text("PDF")
                             .font(.system(size: 10, weight: .bold, design: .monospaced))
                             .foregroundStyle(PadTheme.label)
+                            .lineLimit(1)
                     }
+                    .fixedSize()
                 }
                 Image(systemName: "chevron.right")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(PadTheme.label)
+                    .fixedSize()
             }
-            .padding(.horizontal, 14)
+            .lineLimit(1)
+            .padding(.horizontal, isCompact ? 10 : 14)
             .padding(.vertical, 7)
         }
         .buttonStyle(.plain)
         .cockpitFloatingCapsule(borderTint: borderTint)
+        .frame(maxWidth: max(240, layoutContext.availableWidth - 28))
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens the briefing panel")
     }
@@ -60,9 +73,10 @@ struct PadBriefingResultBar: View {
     private var content: some View {
         switch summary.state {
         case .fetching:
-            Text("Getting briefing…")
+            Text(layoutContext.isCompact ? "Briefing…" : "Getting briefing…")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(PadTheme.label)
+                .lineLimit(1)
         case let .failed(message):
             Text(message)
                 .font(.system(size: 11, weight: .semibold))
@@ -70,18 +84,22 @@ struct PadBriefingResultBar: View {
                 .lineLimit(1)
         case .normal:
             counts(dimmed: false)
-            if let fetched = summary.fetchedAt {
-                Text("· \(Self.zulu(fetched))")
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(PadTheme.label)
+            if !layoutContext.isCompact {
+                if let fetched = summary.fetchedAt {
+                    Text("· \(Self.zulu(fetched))")
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(PadTheme.label)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+                if layoutContext.tier == .regular, let line = summary.closureLine, summary.closedUnsafeCount == 0 {
+                    Text("· \(line)")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(PadTheme.label)
+                        .lineLimit(1)
+                }
+                weatherChips
             }
-            if let line = summary.closureLine, summary.closedUnsafeCount == 0 {
-                Text("· \(line)")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(PadTheme.label)
-                    .lineLimit(1)
-            }
-            weatherChips
         case let .stale(minutes):
             counts(dimmed: true)
             staleTag("\(minutes) min old")
@@ -92,22 +110,31 @@ struct PadBriefingResultBar: View {
     }
 
     private func counts(dimmed: Bool) -> some View {
-        HStack(spacing: 8) {
-            countChip("Warning", summary.warningCount, PadTheme.warning, dimmed: dimmed)
-            countChip("Caution", summary.cautionCount, PadTheme.caution, dimmed: dimmed)
-            countChip("Info", summary.advisoryCount, PadTheme.label, dimmed: dimmed)
+        HStack(spacing: layoutContext.isCompact ? 6 : 8) {
+            if layoutContext.isCompact {
+                countChip("W", summary.warningCount, PadTheme.warning, dimmed: dimmed)
+                countChip("C", summary.cautionCount, PadTheme.caution, dimmed: dimmed)
+            } else {
+                countChip("Warning", summary.warningCount, PadTheme.warning, dimmed: dimmed)
+                countChip("Caution", summary.cautionCount, PadTheme.caution, dimmed: dimmed)
+                countChip("Info", summary.advisoryCount, PadTheme.label, dimmed: dimmed)
+            }
         }
+        .fixedSize()
     }
 
     private func countChip(_ label: String, _ n: Int, _ color: Color, dimmed: Bool) -> some View {
-        HStack(spacing: 3) {
+        HStack(spacing: layoutContext.isCompact ? 2 : 3) {
             Text("\(n)")
                 .font(.system(size: 12, weight: .heavy, design: .monospaced))
                 .foregroundStyle(dimmed || n == 0 ? PadTheme.disabled : color)
+                .lineLimit(1)
             Text(label)
                 .font(.system(size: 10.5, weight: .semibold))
                 .foregroundStyle(dimmed ? PadTheme.disabled : PadTheme.label)
+                .lineLimit(1)
         }
+        .fixedSize()
     }
 
     @ViewBuilder
@@ -119,6 +146,7 @@ struct PadBriefingResultBar: View {
                 Text("→").font(.system(size: 10)).foregroundStyle(PadTheme.label)
                 categoryChip(summary.destinationCategory)
             }
+            .fixedSize()
         }
     }
 
@@ -126,16 +154,20 @@ struct PadBriefingResultBar: View {
         Text(cat ?? "—")
             .font(.system(size: 10.5, weight: .heavy, design: .monospaced))
             .foregroundStyle(Self.categoryColor(cat))
+            .lineLimit(1)
+            .fixedSize()
     }
 
     private func staleTag(_ text: String) -> some View {
         Button(action: onRebrief) {
             HStack(spacing: 4) {
                 Image(systemName: "arrow.clockwise")
-                Text("\(text) · Re-brief")
+                Text(layoutContext.isCompact ? "Re-brief" : "\(text) · Re-brief")
+                    .lineLimit(1)
             }
             .font(.system(size: 10.5, weight: .bold))
             .foregroundStyle(PadTheme.caution)
+            .fixedSize()
         }
         .buttonStyle(.plain)
     }

@@ -11,9 +11,11 @@ struct PadBottomFplGcsBar: View {
     @Binding var isFplSheetPresented: Bool
     @Binding var isReceiverSheetPresented: Bool
 
+    @Environment(\.padLayoutContext) private var layoutContext
+
     var body: some View {
-        PadGlassContainer(spacing: 10) {
-            VStack(spacing: 8) {
+        PadGlassContainer(spacing: layoutContext.isCompact ? 6 : 10) {
+            VStack(spacing: layoutContext.isCompact ? 6 : 8) {
                 if controller.isPreviewingTrack {
                     kmlScrubberStrip
                 }
@@ -25,10 +27,12 @@ struct PadBottomFplGcsBar: View {
 
     // MARK: - Main Bottom Bar Row (Receiver Link | Route Progression & Metrics | Live Telemetry)
 
+    @ViewBuilder
     private var mainDockRow: some View {
         let own = controller.latestFrame?.ownship
         let summary = controller.compactFlightPlanSummary(from: own)
         let datumTag = controller.celestialBody.altitudeDatumTag
+        let gsText = own?.groundSpeedKt.map { String(format: "%.0f KT", $0) } ?? "---"
         let altText: String = {
             guard let altM = own?.altitudeMslM else { return "----" }
             if controller.primaryBody == .earth {
@@ -37,123 +41,111 @@ struct PadBottomFplGcsBar: View {
                 return String(format: "%.0f M", altM)
             }
         }()
+        let trkText = (own?.groundTrackTrueDeg ?? own?.trueHeadingDeg)
+            .map { String(format: "%03.0f°", $0) } ?? "---°"
 
-        return HStack(spacing: 10) {
-            Button {
-                isReceiverSheetPresented = true
-            } label: {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(linkStatusColor)
-                        .frame(width: 7, height: 7)
+        if layoutContext.isCompact {
+            VStack(spacing: 6) {
+                HStack(spacing: 6) {
+                    receiverLinkButton(compact: true)
+                    Spacer(minLength: 6)
+                    compactTelemetryPill(gsText: gsText, altText: altText, trkText: trkText)
+                }
+
+                Button {
+                    isFplSheetPresented = true
+                } label: {
+                    minimizedFplStripContent(summary: summary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                }
+                .padGlassPillButtonStyle()
+                .accessibilityLabel("Open Flight Plan Drawer")
+            }
+        } else {
+            let isMedium = layoutContext.tier == .medium
+            HStack(spacing: isMedium ? 8 : 10) {
+                receiverLinkButton(compact: isMedium)
+
+                Button {
+                    isFplSheetPresented = true
+                } label: {
+                    minimizedFplStripContent(summary: summary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                }
+                .padGlassPillButtonStyle()
+                .accessibilityLabel("Open Flight Plan Drawer")
+
+                HStack(spacing: isMedium ? 9 : 12) {
+                    telemetryItem(label: "GS", value: gsText)
+                    telemetryItem(label: isMedium ? "ALT" : "ALT (\(datumTag))", value: altText)
+                    telemetryItem(label: "TRK", value: trkText)
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, isMedium ? 10 : 14)
+                .padding(.vertical, 7)
+                .padLiquidGlassCapsule(interactive: false)
+            }
+        }
+    }
+
+    private func receiverLinkButton(compact: Bool) -> some View {
+        Button {
+            isReceiverSheetPresented = true
+        } label: {
+            HStack(spacing: compact ? 4 : 5) {
+                Circle()
+                    .fill(linkStatusColor)
+                    .frame(width: 7, height: 7)
+                if !compact {
                     Image(systemName: linkStatusSymbol)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                    Text(linkStatusLabel)
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .foregroundStyle(.primary)
                 }
-                .padding(.horizontal, 4)
-                .padding(.vertical, 2)
+                Text(compact ? compactLinkStatusLabel : linkStatusLabel)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
-            .padGlassPillButtonStyle()
-            .accessibilityLabel("Avionics Receiver and Sensor Link")
-
-            Button {
-                isFplSheetPresented = true
-            } label: {
-                minimizedFplStripContent(summary: summary)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1)
-            }
-            .padGlassPillButtonStyle()
-            .accessibilityLabel("Open Flight Plan Drawer")
-
-            HStack(spacing: 12) {
-                telemetryItem(
-                    label: "GS",
-                    value: own?.groundSpeedKt.map { String(format: "%.0f KT", $0) } ?? "---"
-                )
-                telemetryItem(
-                    label: "ALT (\(datumTag))",
-                    value: altText
-                )
-                telemetryItem(
-                    label: "TRK",
-                    value: (own?.groundTrackTrueDeg ?? own?.trueHeadingDeg)
-                        .map { String(format: "%03.0f°", $0) } ?? "---°"
-                )
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 7)
-            .padLiquidGlassCapsule(interactive: false)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, compact ? 2 : 4)
+            .padding(.vertical, 2)
         }
+        .padGlassPillButtonStyle()
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityLabel("Avionics Receiver and Sensor Link")
+    }
+
+    private func compactTelemetryPill(gsText: String, altText: String, trkText: String) -> some View {
+        Text("\(gsText) · \(altText) · \(trkText)")
+            .font(.system(size: 11, weight: .bold, design: .monospaced))
+            .monospacedDigit()
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .padLiquidGlassCapsule(interactive: false)
     }
 
     @ViewBuilder
     private func minimizedFplStripContent(summary: CompactFlightPlanSummary) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: layoutContext.isCompact ? 6 : 8) {
             if controller.isPreviewingTrack, !controller.kmlPlayback.route.isEmpty {
                 Text(controller.kmlPlayback.route)
                     .font(.system(size: 12.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
             } else if summary.hasRoute, let current = summary.currentIdent {
-                HStack(spacing: 5) {
-                    if let orig = summary.originIdent {
-                        Text(orig)
-                            .font(.system(size: 12, weight: .bold, design: .monospaced))
-                            .foregroundStyle(summary.hasSequencedGapAfterOrigin ? .secondary : .primary)
-                        Text(summary.hasSequencedGapAfterOrigin ? "⋯" : "▸")
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                            .foregroundStyle(summary.hasSequencedGapAfterOrigin ? Color.secondary : PadFplPalette.activeLeg)
-                    }
-
-                    // Active GPS `TO` waypoint in vivid FAA Avionics Magenta with crisp white ink.
-                    HStack(spacing: 3) {
-                        if summary.originIdent == nil || summary.hasSequencedGapAfterOrigin {
-                            Text("▸")
-                                .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
-                        }
-                        Text(current)
-                            .font(.system(size: 12, weight: .heavy, design: .monospaced))
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2.5)
-                    .background(Color(.sRGB, red: 0.72, green: 0.12, blue: 0.74, opacity: 1.0), in: Capsule())
-                    .overlay(Capsule().strokeBorder(PadFplPalette.activeLeg, lineWidth: 1))
-                    .foregroundStyle(.white)
-
-                    if let next = summary.nextIdent {
-                        Text("→")
-                            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                        Text(next)
-                            .font(.system(size: 12, weight: .bold, design: .monospaced))
-                            .foregroundStyle(PadTheme.value)
-                    }
-
-                    if let dest = summary.destinationIdent {
-                        Text("⋯")
-                            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                        Text(dest)
-                            .font(.system(size: 12, weight: .bold, design: .monospaced))
-                            .foregroundStyle(PadTheme.value)
-                    }
-
-                    if let rwy = summary.runwayBadge {
-                        Text("RW\(rwy)")
-                            .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(PadTheme.control, in: Capsule())
-                            .overlay(Capsule().strokeBorder(PadFplPalette.plannedRoute.opacity(0.65), lineWidth: 0.8))
-                            .foregroundStyle(PadFplPalette.plannedRoute)
-                    }
+                ViewThatFits(in: .horizontal) {
+                    waypointChainFull(summary: summary, current: current)
+                    waypointChainCompact(summary: summary, current: current)
+                    activeWaypointPill(current: current, showLeadingArrow: true)
                 }
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
             } else {
                 HStack(spacing: 5) {
                     Image(systemName: "point.bottomleft.forward.to.arrow.triangle.scurvepath.fill")
@@ -162,44 +154,26 @@ struct PadBottomFplGcsBar: View {
                     Text("Plan Route")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
 
             Spacer(minLength: 4)
 
             if summary.hasRoute {
-                HStack(spacing: 9) {
-                    if let brg = summary.bearingTrueDeg {
-                        fplMiniMetric(
-                            label: summary.usesLiveGroundSpeed ? "BRG" : "CRS",
-                            value: String(format: "%03.0f°", brg),
-                            tint: PadFplPalette.activeLeg
-                        )
-                    }
-                    if let legNm = summary.legDistanceNm {
-                        let distStr: String = {
-                            if summary.hasRemainingLegsBeyondCurrent, let remNm = summary.remainingDistanceNm {
-                                return "\(Self.formatCompactNm(legNm))/\(Self.formatCompactNm(remNm)) NM"
-                            }
-                            return "\(Self.formatCompactNm(legNm)) NM"
-                        }()
-                        fplMiniMetric(label: "DIST", value: distStr, tint: .primary)
-                    }
-                    if let ete = summary.eteFormatted {
-                        fplMiniMetric(label: "ETE", value: ete, tint: .primary)
-                    }
-                    if let fuel = summary.fuelRequiredGal {
-                        let fuelStr = fuel < 10.0
-                            ? String(format: "%.1fG", fuel)
-                            : String(format: "%.0fG", fuel)
-                        fplMiniMetric(label: "FUEL", value: fuelStr, tint: .primary)
-                    }
+                ViewThatFits(in: .horizontal) {
+                    fplMetricsAll(summary: summary)
+                    fplMetricsCore(summary: summary)
+                    EmptyView()
                 }
             }
 
             if let badge = compactFplStatusBadge(summary: summary) {
                 Text(badge.label)
                     .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(badge.tint.opacity(0.20), in: Capsule())
@@ -209,7 +183,157 @@ struct PadBottomFplGcsBar: View {
             Image(systemName: "chevron.up")
                 .font(.system(size: 9.5, weight: .bold))
                 .foregroundStyle(.secondary)
+                .fixedSize()
         }
+    }
+
+    private func activeWaypointPill(current: String, showLeadingArrow: Bool) -> some View {
+        HStack(spacing: 3) {
+            if showLeadingArrow {
+                Text("▸")
+                    .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                    .lineLimit(1)
+            }
+            Text(current)
+                .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                .lineLimit(1)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 2.5)
+        .background(Color(.sRGB, red: 0.72, green: 0.12, blue: 0.74, opacity: 1.0), in: Capsule())
+        .overlay(Capsule().strokeBorder(PadFplPalette.activeLeg, lineWidth: 1))
+        .foregroundStyle(.white)
+    }
+
+    private func runwayBadgePill(_ rwy: String) -> some View {
+        Text("RW\(rwy)")
+            .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(PadTheme.control, in: Capsule())
+            .overlay(Capsule().strokeBorder(PadFplPalette.plannedRoute.opacity(0.65), lineWidth: 0.8))
+            .foregroundStyle(PadFplPalette.plannedRoute)
+    }
+
+    private func waypointChainFull(summary: CompactFlightPlanSummary, current: String) -> some View {
+        HStack(spacing: 5) {
+            if let orig = summary.originIdent {
+                Text(orig)
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundStyle(summary.hasSequencedGapAfterOrigin ? .secondary : .primary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                Text(summary.hasSequencedGapAfterOrigin ? "⋯" : "▸")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundStyle(summary.hasSequencedGapAfterOrigin ? Color.secondary : PadFplPalette.activeLeg)
+                    .fixedSize()
+            }
+
+            activeWaypointPill(
+                current: current,
+                showLeadingArrow: summary.originIdent == nil || summary.hasSequencedGapAfterOrigin
+            )
+
+            if let next = summary.nextIdent {
+                Text("→")
+                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                Text(next)
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundStyle(PadTheme.value)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+
+            if let dest = summary.destinationIdent {
+                Text("⋯")
+                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                Text(dest)
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundStyle(PadTheme.value)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+
+            if let rwy = summary.runwayBadge {
+                runwayBadgePill(rwy)
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func waypointChainCompact(summary: CompactFlightPlanSummary, current: String) -> some View {
+        HStack(spacing: 5) {
+            activeWaypointPill(current: current, showLeadingArrow: true)
+
+            if let dest = summary.destinationIdent ?? summary.nextIdent {
+                Text(summary.destinationIdent != nil && summary.nextIdent != nil ? "⋯" : "→")
+                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                Text(dest)
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundStyle(PadTheme.value)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+
+            if let rwy = summary.runwayBadge {
+                runwayBadgePill(rwy)
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func fplDistanceString(summary: CompactFlightPlanSummary) -> String? {
+        guard let legNm = summary.legDistanceNm else { return nil }
+        if summary.hasRemainingLegsBeyondCurrent, let remNm = summary.remainingDistanceNm {
+            return "\(Self.formatCompactNm(legNm))/\(Self.formatCompactNm(remNm)) NM"
+        }
+        return "\(Self.formatCompactNm(legNm)) NM"
+    }
+
+    private func fplMetricsAll(summary: CompactFlightPlanSummary) -> some View {
+        HStack(spacing: 9) {
+            if let brg = summary.bearingTrueDeg {
+                fplMiniMetric(
+                    label: summary.usesLiveGroundSpeed ? "BRG" : "CRS",
+                    value: String(format: "%03.0f°", brg),
+                    tint: PadFplPalette.activeLeg
+                )
+            }
+            if let distStr = fplDistanceString(summary: summary) {
+                fplMiniMetric(label: "DIST", value: distStr, tint: .primary)
+            }
+            if let ete = summary.eteFormatted {
+                fplMiniMetric(label: "ETE", value: ete, tint: .primary)
+            }
+            if let fuel = summary.fuelRequiredGal {
+                let fuelStr = fuel < 10.0
+                    ? String(format: "%.1fG", fuel)
+                    : String(format: "%.0fG", fuel)
+                fplMiniMetric(label: "FUEL", value: fuelStr, tint: .primary)
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func fplMetricsCore(summary: CompactFlightPlanSummary) -> some View {
+        HStack(spacing: 8) {
+            if let distStr = fplDistanceString(summary: summary) {
+                fplMiniMetric(label: "DIST", value: distStr, tint: .primary)
+            }
+            if let ete = summary.eteFormatted {
+                fplMiniMetric(label: "ETE", value: ete, tint: .primary)
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func fplMiniMetric(label: String, value: String, tint: Color) -> some View {
@@ -217,11 +341,15 @@ struct PadBottomFplGcsBar: View {
             Text(label)
                 .font(.system(size: 7.5, weight: .bold, design: .monospaced))
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             Text(value)
                 .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                 .foregroundStyle(tint)
                 .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private static func formatCompactNm(_ nm: Double) -> String {
@@ -233,15 +361,23 @@ struct PadBottomFplGcsBar: View {
 
     // MARK: - Integrated KML / GPX Preview Scrubber Row
 
+    private static let kmlSpeedOptions: [Float] = [1, 2, 5, 10, 20]
+
     private var kmlScrubberStrip: some View {
         let kml = controller.kmlPlayback
-        return HStack(spacing: 10) {
-            Text("PREVIEW")
-                .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(PadFplPalette.plannedRoute.opacity(0.18), in: Capsule())
-                .foregroundStyle(PadFplPalette.plannedRoute)
+        let isRegular = layoutContext.tier == .regular
+        let isCompact = layoutContext.isCompact
+        return HStack(spacing: isCompact ? 6 : 10) {
+            if !isCompact {
+                Text("PREVIEW")
+                    .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(PadFplPalette.plannedRoute.opacity(0.18), in: Capsule())
+                    .foregroundStyle(PadFplPalette.plannedRoute)
+            }
 
             Button {
                 controller.setKmlPlayback(
@@ -267,19 +403,46 @@ struct PadBottomFplGcsBar: View {
             .tint(PadFplPalette.plannedRoute)
 
             Text("\(formatDuration(kml.elapsedSeconds))/\(formatDuration(kml.durationSeconds))")
-                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                .font(.system(size: isCompact ? 10 : 10.5, weight: .medium, design: .monospaced))
+                .monospacedDigit()
                 .foregroundStyle(.primary)
-                .frame(width: 82, alignment: .trailing)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
 
-            ForEach([Float(1), Float(2), Float(5), Float(10), Float(20)], id: \.self) { spd in
-                let selected = abs(kml.speedMultiplier - spd) < 0.1
-                Button("\(Int(spd))×") {
-                    controller.setKmlPlayback(paused: kml.paused, speedMultiplier: spd)
+            if isRegular {
+                ForEach(Self.kmlSpeedOptions, id: \.self) { spd in
+                    let selected = abs(kml.speedMultiplier - spd) < 0.1
+                    Button("\(Int(spd))×") {
+                        controller.setKmlPlayback(paused: kml.paused, speedMultiplier: spd)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .tint(selected ? PadFplPalette.plannedRoute : .secondary)
+                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                    .fixedSize()
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.mini)
-                .tint(selected ? PadFplPalette.plannedRoute : .secondary)
-                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+            } else {
+                Menu {
+                    ForEach(Self.kmlSpeedOptions, id: \.self) { spd in
+                        Button {
+                            controller.setKmlPlayback(paused: kml.paused, speedMultiplier: spd)
+                        } label: {
+                            let selected = abs(kml.speedMultiplier - spd) < 0.1
+                            Label("\(Int(spd))×", systemImage: selected ? "checkmark" : "gauge.medium")
+                        }
+                    }
+                } label: {
+                    Text("\(Int(max(kml.speedMultiplier, 1).rounded()))×")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(PadFplPalette.plannedRoute.opacity(0.20), in: Capsule())
+                        .foregroundStyle(PadFplPalette.plannedRoute)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Playback Speed")
             }
 
             Button {
@@ -293,8 +456,8 @@ struct PadBottomFplGcsBar: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Close Track Preview")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.horizontal, isCompact ? 10 : 14)
+        .padding(.vertical, isCompact ? 6 : 8)
         .padLiquidGlassCapsule(interactive: true)
     }
 
@@ -320,6 +483,27 @@ struct PadBottomFplGcsBar: View {
             return "network"
         }
         return controller.gcsState.receiverFamily.symbolName
+    }
+
+    private var compactLinkStatusLabel: String {
+        let st = controller.panelStatus
+        let primaryTag: String? = if controller.isGarminAccessoryConnected || controller.isConnextConnected || st.panelTracks > 0 {
+            "PNL"
+        } else if controller.isGdl90Listening || st.hardwareAdsbTracks > 0 {
+            "GDL"
+        } else if controller.internetAdsbEnabled || st.internetAdsbTracks > 0 {
+            "NET"
+        } else {
+            nil
+        }
+        if let primaryTag {
+            let shownCount = max(st.totalTracks - st.omittedOwnshipTracks, 0)
+            let countBadge = (st.visibleTracks > 0 && st.visibleTracks < shownCount)
+                ? "\(st.visibleTracks)/\(shownCount)"
+                : "\(shownCount)"
+            return "\(primaryTag) \(countBadge)"
+        }
+        return controller.gcsState.receiverFamily.badgeLabel
     }
 
     private var linkStatusLabel: String {
@@ -373,10 +557,16 @@ struct PadBottomFplGcsBar: View {
             Text(label)
                 .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             Text(value)
                 .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .monospacedDigit()
                 .foregroundStyle(.primary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func formatDuration(_ sec: Double) -> String {
@@ -404,7 +594,13 @@ struct PadFplAndGcsSheet: View {
     var onInspectWaypointDetails: ((NavigationPoint) -> Void)? = nil
     var onFocusProfileFix: ((VerticalProfileFixPoint, [VerticalProfileFixPoint]) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.padLayoutContext) private var layoutContext
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var selectedTab: PadFplSheetTab = .route
+
+    private var isCompactSheet: Bool {
+        layoutContext.isCompact || horizontalSizeClass == .compact
+    }
     @State private var profileSlice: CorridorProfileSlice = CorridorProfileSlice()
     @State private var editedNavLogWaypointItem: EditedRouteWaypointItem?
     @State private var focusedProcedureAirport: String?
@@ -596,7 +792,11 @@ struct PadFplAndGcsSheet: View {
                     .font(.system(size: 10, weight: .heavy, design: .monospaced))
                     .foregroundStyle(.secondary)
 
-                HStack(spacing: 8) {
+                let layerColumns = Array(
+                    repeating: GridItem(.flexible(), spacing: 8),
+                    count: isCompactSheet ? 2 : 4
+                )
+                LazyVGrid(columns: layerColumns, spacing: 8) {
                     profileLayerChip(
                         title: "Terrain",
                         detail: controller.verticalProfileTerrainSamples.isEmpty ? "DEM Idle" : "\(controller.verticalProfileTerrainSamples.count) pts",
@@ -669,61 +869,132 @@ struct PadFplAndGcsSheet: View {
             ? "FL\(controller.plannedCruiseAltitudeFt / 100)"
             : "\(controller.plannedCruiseAltitudeFt) FT"
 
-        return HStack(spacing: 12) {
-            Label("Cruise Plan", systemImage: "gauge.with.dots.needle.33percent")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.secondary)
-
-            Spacer()
-
-            HStack(spacing: 6) {
-                Text("ALT")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                Label("Cruise Plan", systemImage: "gauge.with.dots.needle.33percent")
+                    .font(.caption.weight(.bold))
                     .foregroundStyle(.secondary)
-                Stepper(
-                    altDisplay,
-                    value: $controller.plannedCruiseAltitudeFt,
-                    in: 500...45_000,
-                    step: 500
-                )
-                .font(.system(size: 11.5, weight: .bold, design: .monospaced))
-                .foregroundStyle(PadFplPalette.plannedRoute)
-                .fixedSize()
+                    .lineLimit(1)
+                    .fixedSize()
+
+                Spacer(minLength: 8)
+
+                cruiseAltitudeStepper(altDisplay: altDisplay)
+                cruiseKtasStepper
+                cruiseFuelFlowStepper
             }
 
-            HStack(spacing: 6) {
-                Text("KTAS")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Cruise Plan", systemImage: "gauge.with.dots.needle.33percent")
+                    .font(.caption.weight(.bold))
                     .foregroundStyle(.secondary)
-                Stepper(
-                    String(format: "%.0f KT", controller.plannedCruiseKtas),
-                    value: $controller.plannedCruiseKtas,
-                    in: 45...480,
-                    step: 5
-                )
-                .font(.system(size: 11.5, weight: .bold, design: .monospaced))
-                .foregroundStyle(.primary)
-                .fixedSize()
-            }
 
-            HStack(spacing: 6) {
-                Text("FLOW")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                Stepper(
-                    String(format: "%.1f GPH", controller.plannedFuelFlowGph),
-                    value: $controller.plannedFuelFlowGph,
-                    in: 2.0...180.0,
-                    step: 0.5
-                )
-                .font(.system(size: 11.5, weight: .bold, design: .monospaced))
-                .foregroundStyle(.primary)
-                .fixedSize()
+                HStack {
+                    Text("ALT")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Stepper(
+                        altDisplay,
+                        value: $controller.plannedCruiseAltitudeFt,
+                        in: 500...45_000,
+                        step: 500
+                    )
+                    .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(PadFplPalette.plannedRoute)
+                    .fixedSize()
+                }
+
+                HStack {
+                    Text("KTAS")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Stepper(
+                        String(format: "%.0f KT", controller.plannedCruiseKtas),
+                        value: $controller.plannedCruiseKtas,
+                        in: 45...480,
+                        step: 5
+                    )
+                    .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.primary)
+                    .fixedSize()
+                }
+
+                HStack {
+                    Text("FLOW")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Stepper(
+                        String(format: "%.1f GPH", controller.plannedFuelFlowGph),
+                        value: $controller.plannedFuelFlowGph,
+                        in: 2.0...180.0,
+                        step: 0.5
+                    )
+                    .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.primary)
+                    .fixedSize()
+                }
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .padSheetSectionSurface(cornerRadius: 16)
+    }
+
+    private func cruiseAltitudeStepper(altDisplay: String) -> some View {
+        HStack(spacing: 6) {
+            Text("ALT")
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .fixedSize()
+            Stepper(
+                altDisplay,
+                value: $controller.plannedCruiseAltitudeFt,
+                in: 500...45_000,
+                step: 500
+            )
+            .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+            .foregroundStyle(PadFplPalette.plannedRoute)
+            .fixedSize()
+        }
+    }
+
+    private var cruiseKtasStepper: some View {
+        HStack(spacing: 6) {
+            Text("KTAS")
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .fixedSize()
+            Stepper(
+                String(format: "%.0f KT", controller.plannedCruiseKtas),
+                value: $controller.plannedCruiseKtas,
+                in: 45...480,
+                step: 5
+            )
+            .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+            .foregroundStyle(.primary)
+            .fixedSize()
+        }
+    }
+
+    private var cruiseFuelFlowStepper: some View {
+        HStack(spacing: 6) {
+            Text("FLOW")
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .fixedSize()
+            Stepper(
+                String(format: "%.1f GPH", controller.plannedFuelFlowGph),
+                value: $controller.plannedFuelFlowGph,
+                in: 2.0...180.0,
+                step: 0.5
+            )
+            .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+            .foregroundStyle(.primary)
+            .fixedSize()
+        }
     }
 
     private func focusCameraOnPinnedPlate(_ pinned: PinnedMapPlate) {
@@ -840,89 +1111,202 @@ struct PadFplAndGcsSheet: View {
                 let turnLabel = wp.turnBadgeText
                 let hasPilotEdit = wp.altitudeConstraint.isAssigned || wp.turnType != .flyBy || wp.turnDirection != .auto
 
-                HStack(spacing: 8) {
-                    Text(isActive ? "▸\(String(format: "%02d", idx + 1))" : String(format: "%02d", idx + 1))
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundStyle(isActive ? PadFplPalette.activeLeg : .secondary)
-                        .frame(width: 26, alignment: .trailing)
+                Group {
+                    if isCompactSheet {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 6) {
+                                Text(isActive ? "▸\(String(format: "%02d", idx + 1))" : String(format: "%02d", idx + 1))
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(isActive ? PadFplPalette.activeLeg : .secondary)
+                                    .frame(width: 24, alignment: .trailing)
 
-                    if wp.kind == .airport {
-                        Image(systemName: "airplane.circle.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(isActive ? PadFplPalette.activeLeg : (isPast ? Color.secondary : PadFplPalette.plannedRoute))
-                            .frame(width: 52)
-                    } else {
-                        Text(wp.kind.badge)
-                            .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
-                            .frame(width: 52)
-                            .padding(.vertical, 3)
-                            .background(badgeFg.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                            .foregroundStyle(badgeFg)
-                    }
+                                if wp.kind == .airport {
+                                    Image(systemName: "airplane.circle.fill")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(isActive ? PadFplPalette.activeLeg : (isPast ? Color.secondary : PadFplPalette.plannedRoute))
+                                        .frame(width: 22)
+                                } else {
+                                    Text(wp.kind.badge)
+                                        .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                                        .lineLimit(1)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 2.5)
+                                        .background(badgeFg.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                        .foregroundStyle(badgeFg)
+                                        .fixedSize()
+                                }
 
-                    Text(wp.ident)
-                        .font(.system(size: 13, weight: .bold, design: .monospaced))
-                        .foregroundStyle(identColor)
-                        .frame(minWidth: 54, alignment: .leading)
+                                Text(wp.ident)
+                                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(identColor)
+                                    .lineLimit(1)
+                                    .fixedSize()
 
-                    if !wp.airwayOrProcedureTag.isEmpty {
-                        Text(wp.airwayOrProcedureTag)
-                            .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(PadFplPalette.surfaceWell, in: Capsule())
-                            .foregroundStyle(.secondary)
-                    }
+                                Spacer(minLength: 4)
 
-                    Button {
-                        editedNavLogWaypointItem = EditedRouteWaypointItem(waypointId: wp.id)
-                    } label: {
-                        HStack(spacing: 4) {
-                            if !altLabel.isEmpty {
-                                Text(altLabel)
+                                if let leg {
+                                    Text(String(format: "%03.0f°T · %.1f NM", leg.initialBearingTrueDeg, leg.distanceNauticalMiles))
+                                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                        .foregroundStyle(isActive ? PadFplPalette.activeLeg : (isPast ? .secondary : .primary))
+                                        .lineLimit(1)
+                                        .fixedSize()
+                                } else {
+                                    Text("ORIGIN")
+                                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize()
+                                }
+
+                                Button(isActive ? "ACTIVE" : "DTO") {
+                                    controller.activateDirectTo(waypointId: wp.id)
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+                                .tint(isActive ? PadFplPalette.activeLeg : PadFplPalette.plannedRoute)
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                .fixedSize()
                             }
-                            if !turnLabel.isEmpty {
-                                Text(turnLabel)
-                                    .foregroundStyle(PadFplPalette.activeLeg)
+
+                            HStack(spacing: 6) {
+                                if !wp.airwayOrProcedureTag.isEmpty {
+                                    Text(wp.airwayOrProcedureTag)
+                                        .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                                        .lineLimit(1)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(PadFplPalette.surfaceWell, in: Capsule())
+                                        .foregroundStyle(.secondary)
+                                }
+
+                                Button {
+                                    editedNavLogWaypointItem = EditedRouteWaypointItem(waypointId: wp.id)
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        if !altLabel.isEmpty {
+                                            Text(altLabel)
+                                        }
+                                        if !turnLabel.isEmpty {
+                                            Text(turnLabel)
+                                                .foregroundStyle(PadFplPalette.activeLeg)
+                                        }
+                                        if altLabel.isEmpty && turnLabel.isEmpty {
+                                            Text("+ ALT/TURN")
+                                        }
+                                    }
+                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2.5)
+                                    .background(
+                                        hasPilotEdit ? PadFplPalette.confirmed.opacity(0.16) : PadFplPalette.surfaceWell,
+                                        in: Capsule()
+                                    )
+                                    .foregroundStyle(
+                                        hasPilotEdit
+                                            ? PadFplPalette.confirmed
+                                            : (altLabel.isEmpty && turnLabel.isEmpty ? .secondary : .primary)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+
+                                Spacer(minLength: 0)
                             }
-                            if altLabel.isEmpty && turnLabel.isEmpty {
-                                Text("+ ALT/TURN")
-                            }
+                            .padding(.leading, 30)
                         }
-                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2.5)
-                        .background(
-                            hasPilotEdit ? PadFplPalette.confirmed.opacity(0.16) : PadFplPalette.surfaceWell,
-                            in: Capsule()
-                        )
-                        .foregroundStyle(
-                            hasPilotEdit
-                                ? PadFplPalette.confirmed
-                                : (altLabel.isEmpty && turnLabel.isEmpty ? .secondary : .primary)
-                        )
-                    }
-                    .buttonStyle(.plain)
-
-                    Spacer(minLength: 4)
-
-                    if let leg {
-                        Text(String(format: "%03.0f°T · %.1f NM", leg.initialBearingTrueDeg, leg.distanceNauticalMiles))
-                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(isActive ? PadFplPalette.activeLeg : (isPast ? .secondary : .primary))
                     } else {
-                        Text("ORIGIN")
-                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                    }
+                        HStack(spacing: 8) {
+                            Text(isActive ? "▸\(String(format: "%02d", idx + 1))" : String(format: "%02d", idx + 1))
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .foregroundStyle(isActive ? PadFplPalette.activeLeg : .secondary)
+                                .frame(width: 26, alignment: .trailing)
 
-                    Button(isActive ? "ACTIVE" : "DTO") {
-                        controller.activateDirectTo(waypointId: wp.id)
+                            if wp.kind == .airport {
+                                Image(systemName: "airplane.circle.fill")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(isActive ? PadFplPalette.activeLeg : (isPast ? Color.secondary : PadFplPalette.plannedRoute))
+                                    .frame(width: 52)
+                            } else {
+                                Text(wp.kind.badge)
+                                    .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                                    .lineLimit(1)
+                                    .frame(width: 52)
+                                    .padding(.vertical, 3)
+                                    .background(badgeFg.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    .foregroundStyle(badgeFg)
+                            }
+
+                            Text(wp.ident)
+                                .font(.system(size: 13, weight: .bold, design: .monospaced))
+                                .foregroundStyle(identColor)
+                                .lineLimit(1)
+                                .frame(minWidth: 54, alignment: .leading)
+
+                            if !wp.airwayOrProcedureTag.isEmpty {
+                                Text(wp.airwayOrProcedureTag)
+                                    .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(PadFplPalette.surfaceWell, in: Capsule())
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            Button {
+                                editedNavLogWaypointItem = EditedRouteWaypointItem(waypointId: wp.id)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    if !altLabel.isEmpty {
+                                        Text(altLabel)
+                                    }
+                                    if !turnLabel.isEmpty {
+                                        Text(turnLabel)
+                                            .foregroundStyle(PadFplPalette.activeLeg)
+                                    }
+                                    if altLabel.isEmpty && turnLabel.isEmpty {
+                                        Text("+ ALT/TURN")
+                                    }
+                                }
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                .lineLimit(1)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2.5)
+                                .background(
+                                    hasPilotEdit ? PadFplPalette.confirmed.opacity(0.16) : PadFplPalette.surfaceWell,
+                                    in: Capsule()
+                                )
+                                .foregroundStyle(
+                                    hasPilotEdit
+                                        ? PadFplPalette.confirmed
+                                        : (altLabel.isEmpty && turnLabel.isEmpty ? .secondary : .primary)
+                                )
+                            }
+                            .buttonStyle(.plain)
+
+                            Spacer(minLength: 4)
+
+                            if let leg {
+                                Text(String(format: "%03.0f°T · %.1f NM", leg.initialBearingTrueDeg, leg.distanceNauticalMiles))
+                                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(isActive ? PadFplPalette.activeLeg : (isPast ? .secondary : .primary))
+                                    .lineLimit(1)
+                                    .fixedSize()
+                            } else {
+                                Text("ORIGIN")
+                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize()
+                            }
+
+                            Button(isActive ? "ACTIVE" : "DTO") {
+                                controller.activateDirectTo(waypointId: wp.id)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                            .tint(isActive ? PadFplPalette.activeLeg : PadFplPalette.plannedRoute)
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .fixedSize()
+                        }
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
-                    .tint(isActive ? PadFplPalette.activeLeg : PadFplPalette.plannedRoute)
-                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
@@ -1077,119 +1461,146 @@ struct PadFplAndGcsSheet: View {
             return ("DRAFT", .secondary)
         }()
 
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Menu {
-                    ForEach(controller.userVehicles) { v in
-                        Button {
-                            if let uuid = UUID(uuidString: v.id) {
-                                controller.selectAircraft(id: uuid)
-                            }
-                        } label: {
-                            Label(
-                                "\(v.identity.registration) · \(v.identity.aircraftType.displayCode)",
-                                systemImage: v.id == vehicle.id ? "checkmark" : "airplane"
-                            )
-                        }
-                    }
-                    Divider()
+        let aircraftAndBadge = HStack(spacing: 8) {
+            Menu {
+                ForEach(controller.userVehicles) { v in
                     Button {
-                        isVehicleSheetPresented = true
+                        if let uuid = UUID(uuidString: v.id) {
+                            controller.selectAircraft(id: uuid)
+                        }
                     } label: {
-                        Label("Manage Aircraft…", systemImage: "slider.horizontal.3")
+                        Label(
+                            "\(v.identity.registration) · \(v.identity.aircraftType.displayCode)",
+                            systemImage: v.id == vehicle.id ? "checkmark" : "airplane"
+                        )
+                    }
+                }
+                Divider()
+                Button {
+                    isVehicleSheetPresented = true
+                } label: {
+                    Label("Manage Aircraft…", systemImage: "slider.horizontal.3")
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "airplane")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("\(vehicle.identity.registration) · \(vehicle.identity.aircraftType.displayCode)")
+                        .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.secondary)
+                }
+                .fixedSize()
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(PadFplPalette.surfaceWell, in: Capsule())
+            }
+            .buttonStyle(.plain)
+
+            if hasRoute {
+                Text(statusBadge.label)
+                    .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(statusBadge.tint.opacity(0.18), in: Capsule())
+                    .foregroundStyle(statusBadge.tint)
+            }
+        }
+
+        let routeActionButtons = HStack(spacing: 6) {
+            Button {
+                if BriefingSettingsStore().needsSignIn {
+                    isAccountSheetPresented = true
+                    return
+                }
+                Task { @MainActor in
+                    if let bundle = await controller.requestCurrentRouteBriefing() {
+                        onBriefingLoaded(bundle)
+                        dismiss()
+                    }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    if controller.isFetchingBriefing {
+                        ProgressView().controlSize(.mini)
+                    } else {
+                        Image(systemName: controller.activeBriefing == nil ? "doc.text" : "doc.text.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    Text(controller.activeBriefing == nil ? "Brief" : "Re-brief")
+                        .font(.caption.bold())
+                        .lineLimit(1)
+                }
+                .fixedSize()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(controller.isFetchingBriefing)
+
+            if controller.activeBriefing != nil {
+                Menu {
+                    Button {
+                        controller.setBriefingOverlayVisible(!controller.briefingOverlayVisible)
+                    } label: {
+                        Label(
+                            controller.briefingOverlayVisible ? "Hide Briefing on Map" : "Show Briefing on Map",
+                            systemImage: controller.briefingOverlayVisible ? "eye.slash" : "eye"
+                        )
+                    }
+                    Button(role: .destructive) {
+                        controller.clearActiveBriefing()
+                    } label: {
+                        Label("Clear Briefing", systemImage: "xmark.circle")
                     }
                 } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "airplane")
-                            .font(.system(size: 11, weight: .semibold))
-                        Text("\(vehicle.identity.registration) · \(vehicle.identity.aircraftType.displayCode)")
-                            .font(.system(size: 11.5, weight: .bold, design: .monospaced))
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.secondary)
+                    Image(systemName: "ellipsis.circle")
+                        .font(.subheadline)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+
+            Button {
+                if let existing = matchingRecord {
+                    filingDraftRecord = existing
+                } else if let draft = try? controller.createFlightPlanDraftFromActiveRoute() {
+                    filingDraftRecord = draft
+                }
+            } label: {
+                Label(matchingRecord == nil ? "File" : "Manage", systemImage: "paperplane")
+                    .font(.caption.bold())
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+            .tint(PadFplPalette.plannedRoute)
+        }
+
+        VStack(alignment: .leading, spacing: 10) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    aircraftAndBadge
+                    Spacer(minLength: 4)
+                    if hasRoute {
+                        routeActionButtons
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(PadFplPalette.surfaceWell, in: Capsule())
-                }
-                .buttonStyle(.plain)
-
-                if hasRoute {
-                    Text(statusBadge.label)
-                        .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(statusBadge.tint.opacity(0.18), in: Capsule())
-                        .foregroundStyle(statusBadge.tint)
                 }
 
-                Spacer(minLength: 4)
-
-                if hasRoute {
-                    HStack(spacing: 6) {
-                        Button {
-                            if BriefingSettingsStore().needsSignIn {
-                                isAccountSheetPresented = true
-                                return
-                            }
-                            Task { @MainActor in
-                                if let bundle = await controller.requestCurrentRouteBriefing() {
-                                    onBriefingLoaded(bundle)
-                                    dismiss()
-                                }
-                            }
-                        } label: {
-                            HStack(spacing: 4) {
-                                if controller.isFetchingBriefing {
-                                    ProgressView().controlSize(.mini)
-                                } else {
-                                    Image(systemName: controller.activeBriefing == nil ? "doc.text" : "doc.text.fill")
-                                        .font(.system(size: 11, weight: .semibold))
-                                }
-                                Text(controller.activeBriefing == nil ? "Brief" : "Re-brief")
-                                    .font(.caption.bold())
-                            }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        aircraftAndBadge
+                        Spacer(minLength: 0)
+                    }
+                    if hasRoute {
+                        HStack(spacing: 6) {
+                            routeActionButtons
+                            Spacer(minLength: 0)
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(controller.isFetchingBriefing)
-
-                        if controller.activeBriefing != nil {
-                            Menu {
-                                Button {
-                                    controller.setBriefingOverlayVisible(!controller.briefingOverlayVisible)
-                                } label: {
-                                    Label(
-                                        controller.briefingOverlayVisible ? "Hide Briefing on Map" : "Show Briefing on Map",
-                                        systemImage: controller.briefingOverlayVisible ? "eye.slash" : "eye"
-                                    )
-                                }
-                                Button(role: .destructive) {
-                                    controller.clearActiveBriefing()
-                                } label: {
-                                    Label("Clear Briefing", systemImage: "xmark.circle")
-                                }
-                            } label: {
-                                Image(systemName: "ellipsis.circle")
-                                    .font(.subheadline)
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                        }
-
-                        Button {
-                            if let existing = matchingRecord {
-                                filingDraftRecord = existing
-                            } else if let draft = try? controller.createFlightPlanDraftFromActiveRoute() {
-                                filingDraftRecord = draft
-                            }
-                        } label: {
-                            Label(matchingRecord == nil ? "File" : "Manage", systemImage: "paperplane")
-                                .font(.caption.bold())
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                        .tint(PadFplPalette.plannedRoute)
                     }
                 }
             }

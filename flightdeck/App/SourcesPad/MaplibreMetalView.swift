@@ -346,6 +346,63 @@ struct RouteLegDragHudState: Equatable {
     var piercedAirspaceAltSummary: String?
 }
 
+/// `MTKView` subclass that prevents CoreAnimation aspect-ratio stretching during live iPadOS
+/// windowing / Split View / orientation resizes and triggers an immediate synchronous Metal
+/// redraw inside UIKit's active resize `CATransaction`.
+final class PadSyncResizeMTKView: MTKView {
+    /// Invoked synchronously from `layoutSubviews()` / `didMoveToWindow()` whenever logical
+    /// bounds or display backing scale changes to a valid non-zero size.
+    var onLiveBoundsChange: ((PadSyncResizeMTKView, CGSize) -> Void)?
+
+    private var lastLayoutBoundsSize: CGSize = .zero
+    private var lastLayoutDisplayScale: CGFloat = 0.0
+
+    override init(frame frameRect: CGRect, device: (any MTLDevice)?) {
+        super.init(frame: frameRect, device: device)
+        configureResizeSafeLayer()
+    }
+
+    @available(*, unavailable)
+    required init(coder: NSCoder) {
+        super.init(coder: coder)
+        configureResizeSafeLayer()
+    }
+
+    private func configureResizeSafeLayer() {
+        contentMode = .center
+        if let metalLayer = layer as? CAMetalLayer {
+            metalLayer.contentsGravity = .center
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        notifyBoundsIfNeeded()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil else { return }
+        notifyBoundsIfNeeded()
+    }
+
+    private func notifyBoundsIfNeeded() {
+        let size = bounds.size
+        guard size.width > 1.0, size.height > 1.0 else { return }
+        let rawScale = window?.windowScene?.screen.scale
+            ?? window?.screen.scale
+            ?? traitCollection.displayScale
+        let scale = rawScale > 0 ? rawScale : 2.0
+        let sizeChanged = abs(size.width - lastLayoutBoundsSize.width) > 0.25
+            || abs(size.height - lastLayoutBoundsSize.height) > 0.25
+        let scaleChanged = abs(scale - lastLayoutDisplayScale) > 0.01
+        guard sizeChanged || scaleChanged else { return }
+        lastLayoutBoundsSize = size
+        lastLayoutDisplayScale = scale
+        onLiveBoundsChange?(self, size)
+    }
+}
+
 /// Full-screen 120 Hz Metal globe, terrain, chart, and 3D airspace viewport backed by `libmaplibre_visionos.a`.
 struct MaplibreMetalView: UIViewRepresentable {
     let controller: FlightDeckController
@@ -379,30 +436,35 @@ struct MaplibreMetalView: UIViewRepresentable {
         Coordinator(parent: self)
     }
 
-    func makeUIView(context: Context) -> MTKView {
-        let view = MTKView(frame: CGRect(x: 0, y: 0, width: 2048, height: 1536))
+    func makeUIView(context: Context) -> PadSyncResizeMTKView {
+        let view = PadSyncResizeMTKView(frame: .zero, device: nil)
         view.colorPixelFormat = .bgra8Unorm
         view.framebufferOnly = false
         view.autoResizeDrawable = false
-        view.drawableSize = CGSize(width: 2048, height: 1536)
+        view.contentMode = .center
         view.preferredFramesPerSecond = 120
         view.isPaused = false
         view.enableSetNeedsDisplay = false
         view.isOpaque = true
         view.clearColor = MTLClearColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 1.0)
         if let metalLayer = view.layer as? CAMetalLayer {
+            metalLayer.contentsGravity = .center
             metalLayer.presentsWithTransaction = true
         }
         let trafficOverlay = PadTrafficOverlayUIView(frame: view.bounds)
         trafficOverlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(trafficOverlay)
-        context.coordinator.metalView = view
-        context.coordinator.trafficOverlayView = trafficOverlay
-        context.coordinator.attach(to: view)
+        let coordinator = context.coordinator
+        coordinator.metalView = view
+        coordinator.trafficOverlayView = trafficOverlay
+        view.onLiveBoundsChange = { [weak coordinator] mtkView, _ in
+            coordinator?.handleLiveBoundsChange(in: mtkView)
+        }
+        coordinator.attach(to: view)
         return view
     }
 
-    func updateUIView(_ uiView: MTKView, context: Context) {
+    func updateUIView(_ uiView: PadSyncResizeMTKView, context: Context) {
         context.coordinator.parent = self
         context.coordinator.metalView = uiView
         #if FLIGHTDECK_PERF_TRACE
@@ -640,6 +702,10 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var commandQueue: MTLCommandQueue?
         private var mapPixelWidth: UInt32 = 0
         private var mapPixelHeight: UInt32 = 0
+        private var mapPixelRatio: Double = 0.0
+        private var lastRenderedPixelRatio: Double = 0.0
+        private var lastResizeMediaTime: CFTimeInterval = -100.0
+        private var isHandlingLiveResize: Bool = false
         private var startMediaTime: CFTimeInterval = CACurrentMediaTime()
         private var lastReportedZoom: Double = -1.0
         private var lastSkySyncMediaTime: CFTimeInterval = -100.0
@@ -686,6 +752,8 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var lastOverlayKmlPreviewing: Bool = false
         private var lastOverlayKmlPointCount: Int = -1
         private var lastOverlayVtfKey: String = ""
+        private var lastOverlayViewportSize: CGSize = .zero
+        private var lastOverlayScaleProfile: MapSymbologyScaleProfile?
         private var lastProfileSampleRevision: UInt64 = .max
         private var lastProfileSampleMediaTime: CFTimeInterval = -100.0
 
@@ -1153,8 +1221,9 @@ struct MaplibreMetalView: UIViewRepresentable {
 
         func attach(to view: MTKView) {
             view.delegate = self
-            let (pxW, pxH) = Self.targetDrawableDimensions(for: view)
-            ensureMapConfigured(width: pxW, height: pxH, for: view)
+            if let (pxW, pxH) = Self.targetDrawableDimensions(for: view) {
+                ensureMapConfigured(width: pxW, height: pxH, for: view)
+            }
 
             let pan = UIPanGestureRecognizer(target: self, action: #selector(handleSinglePan(_:)))
             pan.minimumNumberOfTouches = 1
@@ -2194,12 +2263,38 @@ struct MaplibreMetalView: UIViewRepresentable {
             return v
         }
 
+        func handleLiveBoundsChange(in view: PadSyncResizeMTKView) {
+            guard !isHandlingLiveResize else { return }
+            guard let (targetW, targetH) = Self.targetDrawableDimensions(for: view) else { return }
+            isHandlingLiveResize = true
+            defer { isHandlingLiveResize = false }
+
+            let nowMedia = CACurrentMediaTime()
+            lastResizeMediaTime = nowMedia
+            noteInteractiveActivity()
+
+            Self.syncBackingScaleAndDrawable(width: targetW, height: targetH, for: view)
+            if let metalLayer = view.layer as? CAMetalLayer {
+                metalLayer.contentsGravity = .center
+                if !metalLayer.presentsWithTransaction {
+                    metalLayer.presentsWithTransaction = true
+                }
+            }
+            trafficOverlayView?.setLiveResizing(true)
+            ensureMapConfigured(width: targetW, height: targetH, for: view)
+            guard mapPtr != nil, view.device != nil else { return }
+            view.draw()
+        }
+
         // MARK: - Adaptive 60 Hz -> Idle Metal & Overlay Render Loop
 
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
         func draw(in view: MTKView) {
             let nowMedia = CACurrentMediaTime()
+            guard let (targetW, targetH) = Self.targetDrawableDimensions(for: view) else {
+                return
+            }
             #if FLIGHTDECK_PERF_TRACE
             thermalDrawTicks += 1
             let drawSignpostId = OSSignpostID(log: Self.perfSignpostLog)
@@ -2225,11 +2320,8 @@ struct MaplibreMetalView: UIViewRepresentable {
             var perfOverlayNs: UInt64 = 0
             #endif
 
-            let (targetW, targetH) = Self.targetDrawableDimensions(for: view)
-            let desiredDrawable = CGSize(width: CGFloat(targetW), height: CGFloat(targetH))
-            if abs(view.drawableSize.width - desiredDrawable.width) > 1.0
-                || abs(view.drawableSize.height - desiredDrawable.height) > 1.0 {
-                view.drawableSize = desiredDrawable
+            if Self.syncBackingScaleAndDrawable(width: targetW, height: targetH, for: view) {
+                lastResizeMediaTime = nowMedia
                 noteInteractiveActivity()
             }
             #if FLIGHTDECK_PERF_TRACE
@@ -2539,13 +2631,15 @@ struct MaplibreMetalView: UIViewRepresentable {
             let tracksUpdatedThisTick = syncTracksIfNeeded(mapPtr: mapPtr)
             let rendererReadyToDraw = maplibre_visionos_has_ready_work(mapPtr)
             let rendererStillLoading = rendererReadyToDraw || maplibre_visionos_needs_redraw(mapPtr)
+            let isResizingNow = isHandlingLiveResize || (nowMedia - lastResizeMediaTime) < 0.35
             let stateOrCameraChanged = lastRenderedMapPtr != mapPtr
                 || lastRenderedPrimaryMode != parent.primaryMode
                 || lastRenderedBody != parent.controller.celestialBody
                 || lastRenderedLayers != configuredLayers
                 || !Self.sameCameraPose(lastRenderedOrbit, orbitToRender)
-                || abs(lastRenderedDrawableSize.width - view.drawableSize.width) > 1.0
-                || abs(lastRenderedDrawableSize.height - view.drawableSize.height) > 1.0
+                || abs(lastRenderedDrawableSize.width - view.drawableSize.width) > 0.5
+                || abs(lastRenderedDrawableSize.height - view.drawableSize.height) > 0.5
+                || abs(lastRenderedPixelRatio - mapPixelRatio) > 0.005
             let settleWindowActive = (nowMedia - lastActiveInteractionMediaTime) < 0.35
 
             if parent.primaryMode == .map {
@@ -2686,7 +2780,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     )
                 }
                 blit.endEncoding()
-                let useSyncTransaction = (parent.primaryMode == .map)
+                let useSyncTransaction = (parent.primaryMode == .map) || isResizingNow
                 if let metalLayer = view.layer as? CAMetalLayer,
                    metalLayer.presentsWithTransaction != useSyncTransaction {
                     metalLayer.presentsWithTransaction = useSyncTransaction
@@ -2723,9 +2817,11 @@ struct MaplibreMetalView: UIViewRepresentable {
                 lastRenderedLayers = configuredLayers
                 lastRenderedMapPtr = mapPtr
                 lastRenderedDrawableSize = view.drawableSize
+                lastRenderedPixelRatio = mapPixelRatio
             }
 
             if let overlayView = trafficOverlayView, let activeFrame {
+                overlayView.setLiveResizing(isResizingNow)
                 let currentLegPreview = activeLegDragPreview ?? parent.pinnedLegDropPreview
                 let activeIdx = parent.controller.activeWaypointIndex
                 let routeRev = parent.controller.routeOverlayRevision
@@ -2737,6 +2833,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 let isPreviewing = parent.layers.flightPlanRoute && parent.controller.isPreviewingTrack
                 let kmlCount = isPreviewing ? parent.controller.kmlPlayback.coordinates.count : 0
                 let telemetryKey = QuantizedOverlayTelemetryKey(frame: activeFrame)
+                let overlayViewportSize = overlayView.bounds.size
 
                 let overlayChanged = parent.primaryMode == .svs
                     || lastOverlayPrimaryMode != parent.primaryMode
@@ -2752,6 +2849,9 @@ struct MaplibreMetalView: UIViewRepresentable {
                     || lastOverlayKmlPreviewing != isPreviewing
                     || lastOverlayKmlPointCount != kmlCount
                     || lastOverlayVtfKey != vtfKey
+                    || abs(lastOverlayViewportSize.width - overlayViewportSize.width) > 0.25
+                    || abs(lastOverlayViewportSize.height - overlayViewportSize.height) > 0.25
+                    || lastOverlayScaleProfile != currentSymbologyProfile
 
                 if overlayChanged {
                     let overlayMode: PadTrafficRenderMode? = switch parent.primaryMode {
@@ -2843,10 +2943,10 @@ struct MaplibreMetalView: UIViewRepresentable {
                             if overlayView.hasDrawnContent {
                                 #if FLIGHTDECK_PERF_TRACE
                                 let tOverlayStart = CACurrentMediaTime()
-                                overlayView.renderSynchronously(snapshot: nil)
+                                overlayView.renderSynchronously(snapshot: nil, forceImmediateDisplay: isResizingNow)
                                 perfOverlayNs = UInt64(max((CACurrentMediaTime() - tOverlayStart) * 1_000_000_000.0, 0.0))
                                 #else
-                                overlayView.renderSynchronously(snapshot: nil)
+                                overlayView.renderSynchronously(snapshot: nil, forceImmediateDisplay: isResizingNow)
                                 #endif
                             }
                         } else {
@@ -2875,20 +2975,20 @@ struct MaplibreMetalView: UIViewRepresentable {
                             )
                             #if FLIGHTDECK_PERF_TRACE
                             let tOverlayStart = CACurrentMediaTime()
-                            overlayView.renderSynchronously(snapshot: snapshot)
+                            overlayView.renderSynchronously(snapshot: snapshot, forceImmediateDisplay: isResizingNow)
                             perfOverlayNs = UInt64(max((CACurrentMediaTime() - tOverlayStart) * 1_000_000_000.0, 0.0))
                             thermalOverlayFrames += 1
                             #else
-                            overlayView.renderSynchronously(snapshot: snapshot)
+                            overlayView.renderSynchronously(snapshot: snapshot, forceImmediateDisplay: isResizingNow)
                             #endif
                         }
                     } else {
                         #if FLIGHTDECK_PERF_TRACE
                         let tOverlayStart = CACurrentMediaTime()
-                        overlayView.renderSynchronously(snapshot: nil)
+                        overlayView.renderSynchronously(snapshot: nil, forceImmediateDisplay: isResizingNow)
                         perfOverlayNs = UInt64(max((CACurrentMediaTime() - tOverlayStart) * 1_000_000_000.0, 0.0))
                         #else
-                        overlayView.renderSynchronously(snapshot: nil)
+                        overlayView.renderSynchronously(snapshot: nil, forceImmediateDisplay: isResizingNow)
                         #endif
                     }
                     lastOverlayTelemetryKey = telemetryKey
@@ -2904,6 +3004,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                     lastOverlayKmlPreviewing = isPreviewing
                     lastOverlayKmlPointCount = kmlCount
                     lastOverlayVtfKey = vtfKey
+                    lastOverlayViewportSize = overlayViewportSize
+                    lastOverlayScaleProfile = currentSymbologyProfile
                 }
             }
 
@@ -3271,20 +3373,49 @@ struct MaplibreMetalView: UIViewRepresentable {
 
         // MARK: - Native 1:1 Retina Drawable & Map Lifecycle
 
-        private static func targetDrawableDimensions(for view: MTKView) -> (UInt32, UInt32) {
+        private static func targetDrawableDimensions(for view: MTKView) -> (UInt32, UInt32)? {
             let bounds = view.bounds.size
-            guard bounds.width > 64, bounds.height > 64 else {
-                return (2420, 1668)
+            guard bounds.width > 1.0, bounds.height > 1.0 else {
+                return nil
             }
-            let rawScale = view.window?.screen.scale ?? view.traitCollection.displayScale
+            let rawScale = view.window?.windowScene?.screen.scale
+                ?? view.window?.screen.scale
+                ?? view.traitCollection.displayScale
             let scale = min(max(rawScale > 0 ? rawScale : 2.0, 1.0), 2.0)
             let rawW = bounds.width * scale
             let rawH = bounds.height * scale
             let maxEdge: CGFloat = 2752.0
             let factor = min(maxEdge / max(rawW, rawH), 1.0)
-            let w = UInt32(max((rawW * factor).rounded(), 320))
-            let h = UInt32(max((rawH * factor).rounded(), 240))
+            let w = UInt32(max((rawW * factor).rounded(), 1))
+            let h = UInt32(max((rawH * factor).rounded(), 1))
             return (w, h)
+        }
+
+        @discardableResult
+        private static func syncBackingScaleAndDrawable(
+            width: UInt32,
+            height: UInt32,
+            for view: MTKView
+        ) -> Bool {
+            let boundsW = Double(max(view.bounds.width, 1.0))
+            let desiredContentScale = CGFloat(min(max(Double(width) / boundsW, 0.5), 3.0))
+            var changed = false
+            if abs(view.contentScaleFactor - desiredContentScale) > 0.005 {
+                view.contentScaleFactor = desiredContentScale
+                changed = true
+            }
+            if let metalLayer = view.layer as? CAMetalLayer,
+               abs(metalLayer.contentsScale - desiredContentScale) > 0.005 {
+                metalLayer.contentsScale = desiredContentScale
+                changed = true
+            }
+            let desiredDrawable = CGSize(width: CGFloat(width), height: CGFloat(height))
+            if abs(view.drawableSize.width - desiredDrawable.width) > 0.5
+                || abs(view.drawableSize.height - desiredDrawable.height) > 0.5 {
+                view.drawableSize = desiredDrawable
+                changed = true
+            }
+            return changed
         }
 
         private func currentResolvedPacks() -> ResolvedAeroPackSet {
@@ -4282,10 +4413,11 @@ struct MaplibreMetalView: UIViewRepresentable {
             for view: MTKView,
             layers: PadLayerConfiguration
         ) -> MapSymbologyScaleProfile {
-            let bounds = view.bounds.size
-            let w = Double(bounds.width > 64 ? bounds.width : 1210.0)
-            let h = Double(bounds.height > 64 ? bounds.height : 834.0)
-            let rawScale = view.window?.screen.scale ?? view.traitCollection.displayScale
+            let screen = view.window?.windowScene?.screen ?? view.window?.screen ?? UIScreen.main
+            let screenBounds = screen.bounds.size
+            let w = Double(screenBounds.width > 64 ? screenBounds.width : 1210.0)
+            let h = Double(screenBounds.height > 64 ? screenBounds.height : 834.0)
+            let rawScale = screen.scale > 0 ? screen.scale : view.traitCollection.displayScale
             let backing = min(max(Double(rawScale > 0 ? rawScale : 2.0), 1.0), 3.0)
             let ppi = Self.estimatedPixelsPerInch(for: view)
             return MapSymbologyScaleProfile.compute(
@@ -4343,7 +4475,28 @@ struct MaplibreMetalView: UIViewRepresentable {
             return cachedDrapeManifestUrl
         }
 
+        private func resizeExistingMapInPlace(
+            _ existing: OpaquePointer,
+            width: UInt32,
+            height: UInt32,
+            effectiveRatio: Double,
+            for view: MTKView
+        ) -> Bool {
+            guard maplibre_visionos_resize(existing, width, height, Float(effectiveRatio)) else {
+                return false
+            }
+            self.mapPixelWidth = width
+            self.mapPixelHeight = height
+            self.mapPixelRatio = effectiveRatio
+            Self.syncBackingScaleAndDrawable(width: width, height: height, for: view)
+            noteInteractiveActivity()
+            return true
+        }
+
         private func ensureMapConfigured(width: UInt32, height: UInt32, for view: MTKView) {
+            guard width > 0, height > 0, view.bounds.width > 1.0, view.bounds.height > 1.0 else {
+                return
+            }
             let desiredBody = parent.controller.celestialBody
             let refUtc = parent.controller.dataPackStore.referenceUtcOverride ?? Date()
             // Keep terrain continuously enabled across 0° nadir through 82° oblique so tiling and
@@ -4369,7 +4522,11 @@ struct MaplibreMetalView: UIViewRepresentable {
                 &+ (parent.controller.dataPackStore.chartSetRevisions[.terrainRegions] ?? 0)
             let scaleProfile = currentSymbologyScale(for: view, layers: desiredLayers)
             currentSymbologyProfile = scaleProfile
-            let sizeChanged = abs(Int(width) - Int(mapPixelWidth)) > 16 || abs(Int(height) - Int(mapPixelHeight)) > 16
+            let boundsW = Double(max(view.bounds.width, 1.0))
+            let effectiveRatio = min(max(Double(width) / boundsW, 0.5), 3.0)
+            let needsInPlaceResize = (width != mapPixelWidth)
+                || (height != mapPixelHeight)
+                || abs(effectiveRatio - mapPixelRatio) > 0.005
             let scaleChanged = configuredSymbologyScale.map {
                 abs($0.adaptiveScale - scaleProfile.adaptiveScale) > 0.02
             } ?? true
@@ -4383,8 +4540,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                configuredTerrainRevision == desiredTerrainRevision,
                configuredDrapeSectionalManifestUrl == desiredDrapeSectionalManifestUrl,
                !scaleChanged,
-               !sizeChanged,
-               canApplyLayerChangeInPlace(from: previousLayers, to: desiredLayers) {
+               canApplyLayerChangeInPlace(from: previousLayers, to: desiredLayers),
+               (!needsInPlaceResize || resizeExistingMapInPlace(existing, width: width, height: height, effectiveRatio: effectiveRatio, for: view)) {
                 let svsTerrainActive = isSvsTerrainActive(layers: desiredLayers)
                 let targetOpacity = (svsTerrainActive || desiredLayers.aeroChart == .none)
                     ? 0.0
@@ -4467,7 +4624,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                configuredTerrainRevision == desiredTerrainRevision,
                configuredDrapeSectionalManifestUrl == desiredDrapeSectionalManifestUrl,
                !scaleChanged,
-               !sizeChanged {
+               (!needsInPlaceResize || resizeExistingMapInPlace(existing, width: width, height: height, effectiveRatio: effectiveRatio, for: view)) {
                 // Live in-place GeoJSON, ImageSource, and native GPU track updates (<0.2 ms) — NEVER destroy or reload map tiles!
                 _ = syncTracksIfNeeded(mapPtr: existing)
                 configuredRouteRevision = desiredRouteRev
@@ -4551,6 +4708,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                 appliedSvsPresentationKey = nil
                 lastSvsRampUpdateMediaTime = -100.0
                 lastOverlayTelemetryKey = nil
+                lastOverlayViewportSize = .zero
+                lastOverlayScaleProfile = nil
                 lastBeaconSplitTier = 0
                 _ = AeroChartTileProxy.shared.recycleListener()
             }
@@ -4686,8 +4845,6 @@ struct MaplibreMetalView: UIViewRepresentable {
                 }
             }
             maplibre_visionos_set_opaque_environment(created, false)
-            let boundsW = Double(max(view.bounds.width, 320.0))
-            let effectiveRatio = min(max(Double(width) / boundsW, 1.0), 3.0)
             maplibre_visionos_set_pixel_ratio(created, effectiveRatio)
 
             let bodyParams = parent.controller.bodyParameters
@@ -4793,6 +4950,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             #endif
             self.mapPixelWidth = width
             self.mapPixelHeight = height
+            self.mapPixelRatio = effectiveRatio
             self.needsInitialStarUpload = true
             self.lastQuantizedSkyKey = nil
             self.lastSkySyncMediaTime = -100.0
@@ -4805,9 +4963,10 @@ struct MaplibreMetalView: UIViewRepresentable {
                 self.commandQueue = mtlQueue
                 view.device = mtlQueue.device
                 if let metalLayer = view.layer as? CAMetalLayer {
+                    metalLayer.contentsGravity = .center
                     metalLayer.presentsWithTransaction = true
                 }
-                view.drawableSize = CGSize(width: Int(width), height: Int(height))
+                Self.syncBackingScaleAndDrawable(width: width, height: height, for: view)
             }
             let hasAero =
                 parent.layers.hasActiveAeroChart

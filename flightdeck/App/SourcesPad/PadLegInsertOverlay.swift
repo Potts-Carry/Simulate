@@ -20,6 +20,7 @@ struct LegInsertSelection: Identifiable, Equatable {
 /// ForeFlight-parity **"Insert into Route"** modal card shown after dragging a route leg (`A -> B`)
 /// onto a custom map point or near an airport, VOR/ILS navaid, RNAV fix, or saved user waypoint.
 struct PadLegInsertOverlay: View {
+    @Environment(\.padLayoutContext) private var layoutContext
     @Bindable var controller: FlightDeckController
     let selection: LegInsertSelection
     let viewportSize: CGSize
@@ -45,20 +46,49 @@ struct PadLegInsertOverlay: View {
     }
 
     var body: some View {
-        let cardWidth: CGFloat = 382
-        let cardMaxHeight: CGFloat = min(max(viewportSize.height - 170, 320), 530)
-        let placeOnLeft = selection.screenPoint.x > viewportSize.width * 0.52
-        let rawCardCenterX = placeOnLeft
-            ? (selection.screenPoint.x - cardWidth * 0.5 - 30)
-            : (selection.screenPoint.x + cardWidth * 0.5 + 30)
-        let cardCenterX = min(
-            max(rawCardCenterX, cardWidth * 0.5 + 16),
-            max(viewportSize.width - cardWidth * 0.5 - 16, cardWidth * 0.5 + 16)
+        let safeLeading = layoutContext.safeAreaInsets.leading
+        let safeTrailing = layoutContext.safeAreaInsets.trailing
+        let safeTop = layoutContext.safeAreaInsets.top
+        let safeBottom = layoutContext.safeAreaInsets.bottom
+        let usableWidth = max(viewportSize.width - safeLeading - safeTrailing, min(viewportSize.width, 280))
+        let cardWidth: CGFloat = min(382, max(260, min(viewportSize.width, usableWidth) - 28))
+
+        let topMargin = max(
+            safeTop + (layoutContext.isShortHeight ? 52 : 62),
+            layoutContext.isShortHeight ? 56 : 70
         )
-        let cardCenterY = min(
-            max(selection.screenPoint.y, cardMaxHeight * 0.5 + 70),
-            max(viewportSize.height - cardMaxHeight * 0.5 - 88, cardMaxHeight * 0.5 + 70)
+        let bottomMargin = max(
+            safeBottom + (layoutContext.isShortHeight ? 62 : (layoutContext.isCompact ? 96 : 76)),
+            layoutContext.isShortHeight ? 66 : 88
         )
+        let availableHeight = max(viewportSize.height - topMargin - bottomMargin, 160)
+        let cardMaxHeight: CGFloat = min(530, availableHeight)
+
+        let minCenterX = safeLeading + 14 + cardWidth * 0.5
+        let maxCenterX = max(viewportSize.width - safeTrailing - 14 - cardWidth * 0.5, minCenterX)
+        let minCenterY = topMargin + cardMaxHeight * 0.5
+        let maxCenterY = max(viewportSize.height - bottomMargin - cardMaxHeight * 0.5, minCenterY)
+
+        let placeVertically = usableWidth < cardWidth + 100
+        let (cardCenterX, cardCenterY): (CGFloat, CGFloat) = {
+            if placeVertically {
+                let cx = min(max(viewportSize.width * 0.5, minCenterX), maxCenterX)
+                let placeAbove = selection.screenPoint.y > viewportSize.height * 0.52
+                let rawCardCenterY = placeAbove
+                    ? (selection.screenPoint.y - cardMaxHeight * 0.5 - 28)
+                    : (selection.screenPoint.y + cardMaxHeight * 0.5 + 28)
+                let cy = min(max(rawCardCenterY, minCenterY), maxCenterY)
+                return (cx, cy)
+            } else {
+                let placeOnLeft = selection.screenPoint.x > viewportSize.width * 0.52
+                let rawCardCenterX = placeOnLeft
+                    ? (selection.screenPoint.x - cardWidth * 0.5 - 30)
+                    : (selection.screenPoint.x + cardWidth * 0.5 + 30)
+                let cx = min(max(rawCardCenterX, minCenterX), maxCenterX)
+                let cy = min(max(selection.screenPoint.y, minCenterY), maxCenterY)
+                return (cx, cy)
+            }
+        }()
 
         ZStack {
             Color.black.opacity(0.001)
@@ -82,9 +112,13 @@ struct PadLegInsertOverlay: View {
                         Text("Insert into Route")
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                         Text("Between \(selection.fromIdent) and \(selection.toIdent)")
                             .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                             .foregroundStyle(PadFplPalette.plannedRoute)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                     }
                     Spacer(minLength: 0)
                 }
@@ -113,33 +147,36 @@ struct PadLegInsertOverlay: View {
                 .padding(.vertical, 7)
                 .background(PadFplPalette.surfaceWell, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-                HStack(spacing: 5) {
-                    ForEach(NearbyNavigationCategory.allCases) { cat in
-                        let count = cat == .all
-                            ? selection.candidates.count
-                            : selection.candidates.filter { $0.category == cat }.count
-                        let isSelected = (selectedCategory == cat)
-                        Button {
-                            selectedCategory = cat
-                        } label: {
-                            HStack(spacing: 4) {
-                                Text(cat.rawValue)
-                                    .font(.system(size: 10.5, weight: .bold))
-                                Text("\(count)")
-                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(isSelected ? PadFplPalette.plannedRoute : .secondary)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 5) {
+                        ForEach(NearbyNavigationCategory.allCases) { cat in
+                            let count = cat == .all
+                                ? selection.candidates.count
+                                : selection.candidates.filter { $0.category == cat }.count
+                            let isSelected = (selectedCategory == cat)
+                            Button {
+                                selectedCategory = cat
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(cat.rawValue)
+                                        .font(.system(size: 10.5, weight: .bold))
+                                    Text("\(count)")
+                                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(isSelected ? PadFplPalette.plannedRoute : .secondary)
+                                }
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4.5)
+                                .background(
+                                    isSelected ? PadFplPalette.plannedRoute.opacity(0.18) : PadFplPalette.surfaceWell,
+                                    in: Capsule()
+                                )
+                                .foregroundStyle(isSelected ? PadFplPalette.plannedRoute : .primary)
                             }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4.5)
-                            .background(
-                                isSelected ? PadFplPalette.plannedRoute.opacity(0.18) : PadFplPalette.surfaceWell,
-                                in: Capsule()
-                            )
-                            .foregroundStyle(isSelected ? PadFplPalette.plannedRoute : .primary)
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
-                    Spacer(minLength: 0)
                 }
 
                 ScrollView {

@@ -79,39 +79,76 @@ struct PadProcedurePlateViewerSheet: View {
             }
 
             if isChromeVisible {
-                topLeadingBinderPill
-                    .floatingControlPlacement(.topLeading)
-                    .transition(.opacity)
+                GeometryReader { proxy in
+                    let safe = proxy.safeAreaInsets
+                    let fullSize = CGSize(
+                        width: proxy.size.width + safe.leading + safe.trailing,
+                        height: proxy.size.height + safe.top + safe.bottom
+                    )
+                    let isWindowed = PadLayoutContext.detectWindowed(fullSize: fullSize)
+                    let ctx = PadLayoutContext(size: fullSize, safeAreaInsets: safe, isWindowed: isWindowed)
+                    let leadingPad = ctx.leadingChromePadding + ctx.topRowLeadingExtraPadding
+                    let trailingPad = ctx.trailingChromePadding
+                    let rowBudget = ctx.availableWidth - leadingPad - trailingPad
+                    let isNarrow = rowBudget < 430
+                    let showCenterTitle = rowBudget >= 520
 
-                if let err = pinErrorMessage {
-                    HStack(spacing: 6) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(PadTheme.warning)
-                        Text(err)
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(PadTheme.value)
+                    VStack(spacing: 8) {
+                        HStack(alignment: .center, spacing: isNarrow ? 6 : 8) {
+                            topLeadingBinderPill(isNarrow: isNarrow)
+
+                            Spacer(minLength: 4)
+
+                            if showCenterTitle {
+                                Text(activeRequest.descriptor.title)
+                                    .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(PadTheme.value)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .cockpitFloatingCapsule()
+                                    .layoutPriority(-1)
+
+                                Spacer(minLength: 4)
+                            }
+
+                            topTrailingActionPill(isNarrow: isNarrow)
+                        }
+                        .padding(.leading, leadingPad)
+                        .padding(.trailing, trailingPad)
+
+                        if let err = pinErrorMessage {
+                            HStack(spacing: 6) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(PadTheme.warning)
+                                Text(err)
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(PadTheme.value)
+                                    .lineLimit(2)
+                                    .truncationMode(.tail)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .cockpitFloatingCapsule(borderTint: PadTheme.warning.opacity(0.65))
+                            .padding(.horizontal, ctx.leadingChromePadding)
+                        }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .cockpitFloatingCapsule(borderTint: PadTheme.warning.opacity(0.65))
-                    .floatingControlPlacement(.top)
-                    .transition(.opacity)
+                    .padding(.top, ctx.topChromePadding)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
-
-                topTrailingActionPill
-                    .floatingControlPlacement(.topTrailing)
-                    .transition(.opacity)
+                .transition(.opacity)
             }
         }
         .statusBarHidden(!isChromeVisible)
         .preferredColorScheme(nightInvert ? .dark : .light)
     }
 
-    // MARK: - Minimal Non-Occluding Corner Pills (ForeFlight Plates Style)
+    // MARK: - Coordinated Single Top Bar Pills (ForeFlight Plates Style)
 
-    private var topLeadingBinderPill: some View {
-        HStack(spacing: 8) {
+    private func topLeadingBinderPill(isNarrow: Bool) -> some View {
+        HStack(spacing: isNarrow ? 6 : 8) {
             Button {
                 dismiss()
             } label: {
@@ -120,6 +157,8 @@ struct PadProcedurePlateViewerSheet: View {
                         .font(.system(size: 12, weight: .bold))
                     Text("Map")
                         .font(.system(size: 12.5, weight: .bold))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 .foregroundStyle(PadTheme.commanded)
                 .padding(.vertical, 3)
@@ -163,6 +202,8 @@ struct PadProcedurePlateViewerSheet: View {
                         Text(activeRequest.descriptor.airportIdent)
                             .font(.system(size: 11.5, weight: .heavy, design: .monospaced))
                             .foregroundStyle(PadTheme.value)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                         Image(systemName: "chevron.down")
                             .font(.system(size: 9.5, weight: .bold))
                             .foregroundStyle(PadTheme.label)
@@ -171,20 +212,21 @@ struct PadProcedurePlateViewerSheet: View {
                 }
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, isNarrow ? 10 : 12)
         .padding(.vertical, 7)
         .cockpitFloatingCapsule()
+        .fixedSize(horizontal: true, vertical: false)
     }
 
-    private var topTrailingActionPill: some View {
-        HStack(spacing: 10) {
+    private func topTrailingActionPill(isNarrow: Bool) -> some View {
+        HStack(spacing: isNarrow ? 7 : 10) {
             Button {
                 nightInvert.toggle()
             } label: {
                 Image(systemName: nightInvert ? "sun.max.fill" : "moon.stars.fill")
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(nightInvert ? PadTheme.commanded : PadTheme.value)
-                    .frame(width: 26, height: 24)
+                    .frame(width: 24, height: 24)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(nightInvert ? "Day Paper Colors" : "Night Invert Colors")
@@ -212,17 +254,19 @@ struct PadProcedurePlateViewerSheet: View {
                 } label: {
                     let buttonTitle: String = {
                         if controller.pinnedMapPlate?.descriptor.id == activeRequest.descriptor.id {
-                            return "Show on Map"
+                            return isNarrow ? "On Map" : "Show on Map"
                         } else if controller.pinnedMapPlate != nil {
-                            return "Replace Pin"
+                            return isNarrow ? "Re-Pin" : "Replace Pin"
                         }
-                        return "Send to Map"
+                        return isNarrow ? "Pin" : "Send to Map"
                     }()
                     HStack(spacing: 4) {
                         Image(systemName: "map.fill")
                             .font(.system(size: 11, weight: .semibold))
                         Text(buttonTitle)
                             .font(.system(size: 11.5, weight: .bold))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                     .foregroundStyle(PadTheme.commanded)
                     .padding(.vertical, 2)
@@ -248,6 +292,8 @@ struct PadProcedurePlateViewerSheet: View {
                             .font(.system(size: 11.5, weight: .semibold))
                         Text("Route")
                             .font(.system(size: 11.5, weight: .bold))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                     .foregroundStyle(PadTheme.plan)
                     .padding(.vertical, 2)
@@ -255,9 +301,10 @@ struct PadProcedurePlateViewerSheet: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, isNarrow ? 10 : 12)
         .padding(.vertical, 7)
         .cockpitFloatingCapsule()
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private var binderAirportCodes: [String] {

@@ -3634,7 +3634,7 @@ dependencies = [
 [[package]]
 name = "maplibre"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=d5be476a225090802ad97cfea563034dda0d4e7a#d5be476a225090802ad97cfea563034dda0d4e7a"
+source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=2ffc49091ef1444b247430098781bf4faa2b707b#2ffc49091ef1444b247430098781bf4faa2b707b"
 dependencies = [
  "async-trait",
  "bytemuck",
@@ -3692,7 +3692,7 @@ dependencies = [
 [[package]]
 name = "maplibre-build-tools"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=d5be476a225090802ad97cfea563034dda0d4e7a#d5be476a225090802ad97cfea563034dda0d4e7a"
+source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=2ffc49091ef1444b247430098781bf4faa2b707b#2ffc49091ef1444b247430098781bf4faa2b707b"
 dependencies = [
  "flate2",
  "log",
@@ -3705,7 +3705,7 @@ dependencies = [
 [[package]]
 name = "maplibre-coords"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=d5be476a225090802ad97cfea563034dda0d4e7a#d5be476a225090802ad97cfea563034dda0d4e7a"
+source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=2ffc49091ef1444b247430098781bf4faa2b707b#2ffc49091ef1444b247430098781bf4faa2b707b"
 dependencies = [
  "bytemuck",
  "bytemuck_derive",
@@ -3717,7 +3717,7 @@ dependencies = [
 [[package]]
 name = "maplibre-tcs"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=d5be476a225090802ad97cfea563034dda0d4e7a#d5be476a225090802ad97cfea563034dda0d4e7a"
+source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=2ffc49091ef1444b247430098781bf4faa2b707b#2ffc49091ef1444b247430098781bf4faa2b707b"
 dependencies = [
  "downcast-rs 2.0.2",
  "maplibre-coords",

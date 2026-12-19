@@ -42,7 +42,10 @@ struct PadCockpitView: View {
     @State private var selectedHoldAirspaceId: String?
     @State private var highlightedAirspace: InspectedAirspace?
     @State private var keepAirspaceHighlightOnDismiss: Bool = false
-    @State private var lastViewportSize: CGSize = CGSize(width: 1194, height: 834)
+    /// Non-reactive live canvas size box so resize never invalidates `PadCockpitView.body` per pixel.
+    @State private var viewportSizeBox = PadViewportSizeBox()
+    /// Quantized responsive layout context injected into HUD chrome and floating panels.
+    @State private var layoutContext = PadLayoutContext()
     @State private var inspectedHotspot: (icao: String, label: String, csText: String)?
     @State private var isBriefingPanelOpen = false
     @State private var briefingFocusGroupId: String?
@@ -69,6 +72,37 @@ struct PadCockpitView: View {
         isFplSheetPresented || isReceiverSheetPresented || isDownloadsSheetPresented
             || isAccountSheetPresented || passkeyOnboardingPresentation != nil
             || presentedPlateRequest != nil || inspectedWaypoint != nil || inspectedAirspace != nil
+            || (isLayersPanelExpanded && layoutContext.isCompact)
+            || (isBriefingPanelOpen && layoutContext.isCompact)
+    }
+
+    private var compactLayersSheetBinding: Binding<Bool> {
+        Binding(
+            get: { isLayersPanelExpanded && layoutContext.isCompact },
+            set: { presented in
+                if !presented {
+                    isLayersPanelExpanded = false
+                    layersSubmenu = nil
+                }
+            }
+        )
+    }
+
+    private var compactBriefingSheetBinding: Binding<Bool> {
+        Binding(
+            get: {
+                isBriefingPanelOpen
+                    && layoutContext.isCompact
+                    && briefingSummary != nil
+                    && briefingSummary?.state != .fetching
+            },
+            set: { presented in
+                if !presented {
+                    controller.selectBriefingItem(nil)
+                    isBriefingPanelOpen = false
+                }
+            }
+        )
     }
 
     private var isBriefingTourKeyboardActive: Bool {
@@ -154,6 +188,7 @@ struct PadCockpitView: View {
 
     var body: some View {
         withModalSheets(cockpitWithEvents)
+            .environment(\.padLayoutContext, layoutContext)
             .onChange(of: controller.graphicTfrRevision) { _, _ in refreshGraphicTfrSelection() }
     }
 
@@ -437,155 +472,20 @@ struct PadCockpitView: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .onAppear { lastViewportSize = fullGeo.size }
-                .onChange(of: fullGeo.size) { _, newSize in lastViewportSize = newSize }
+                .onAppear { viewportSizeBox.size = fullGeo.size }
+                .onChange(of: fullGeo.size) { _, newSize in viewportSizeBox.size = newSize }
             }
             .ignoresSafeArea()
 
-            // Top-leading: Icon-only Layers button + Apple Maps iOS 26 Liquid Glass Search Bar + compact `Plates on Maps` chip.
-            HStack(alignment: .top, spacing: 8) {
-                PadLayersControlCluster(
-                    controller: controller,
-                    layers: $layers,
-                    isExpanded: $isLayersPanelExpanded,
-                    activeSubmenu: $layersSubmenu,
-                    effectiveZoom: effectiveZoom,
-                    onSelectPrimaryBody: { selectedBody in
-                        controller.setPrimaryBody(selectedBody)
-                        primaryMode = .map
-                        followMode = .free
-                        northLocked = true
-                        layersSubmenu = nil
-                        switch selectedBody {
-                        case .earth:
-                            orbit = .wholeGlobeDefault
-                        case .moon:
-                            orbit = .lunarWholeGlobeDefault
-                        case .mars:
-                            orbit = .martianWholeGlobeDefault
-                        }
-                    },
-                    onOpenDownloads: {
-                        isDownloadsSheetPresented = true
-                    }
-                )
-
-                if primaryMode == .map {
-                    PadMapSearchBar(
-                        controller: controller,
-                        isExpanded: $isMapSearchExpanded,
-                        viewportBbox: {
-                            MaplibreMetalView.Coordinator.viewportBbox(
-                                centerLatDeg: orbit.latitude,
-                                centerLonDeg: orbit.longitude,
-                                zoom: orbit.zoom,
-                                pitchDeg: orbit.pitchDeg,
-                                viewport: lastViewportSize
-                            )
-                        },
-                        onFocusPoint: { pt in
-                            focusSearchNavigationPoint(pt)
-                        },
-                        onInspectAirspace: { air in
-                            inspectSearchedAirspace(air)
-                        },
-                        onLoadRouteTokens: { tokens in
-                            controller.setFlightPlanCodes(tokens)
-                            showQuickBanner("Loaded route: \(tokens.joined(separator: " → "))")
-                        },
-                        onOpenAccount: {
-                            NotificationCenter.default.post(name: .openBriefingCredentialPage, object: nil)
-                        }
-                    )
-                }
-
-                if primaryMode == .map, let pinned = controller.pinnedMapPlate {
-                    compactMapPlateChip(pinned)
-                } else if primaryMode == .svs {
-                    PadSvsStatusChips(
-                        controller: controller,
-                        isReceiverSheetPresented: $isReceiverSheetPresented,
-                        onBanner: { showQuickBanner($0) }
-                    )
-                }
+            // Right-side floating map circles (`Location`, `2D/3D`, `Compass`) or SVS perspective stack.
+            // In `.compact`, these stack cleanly below Row 2 inside the unified top chrome so banners
+            // never overlap the top-right Location button.
+            if !layoutContext.isCompact {
+                trailingMapOrSvsControls
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(.top, layoutContext.topChromePadding + PadMetrics.buttonSize + 10)
+                    .padding(.trailing, layoutContext.trailingChromePadding)
             }
-            .floatingControlPlacement(.topLeading)
-
-            // Top-center: Operational invalidation alert or transient event toast only (zero permanent plate banners).
-            VStack(spacing: 6) {
-                if let summary = briefingSummary, controller.primaryBody == .earth {
-                    PadBriefingResultBar(
-                        summary: summary,
-                        isPdfLoading: controller.isFetchingBriefingPdf,
-                        pdfError: controller.briefingPdfErrorMessage,
-                        onRetryPdf: { controller.retryBriefingPdf() },
-                        onOpen: { openBriefingPanel(airport: nil) },
-                        onRebrief: {
-                            Task { @MainActor in
-                                if let bundle = await controller.requestCurrentRouteBriefing() {
-                                    showBriefingOnMap(bundle)
-                                }
-                            }
-                        }
-                    )
-                }
-                if let alert = activePackInvalidationAlert {
-                    packInvalidationPill(message: alert.message, isExpired: alert.isExpired)
-                }
-                if let banner = bannerText {
-                    statusToast(banner)
-                }
-                if let hs = inspectedHotspot {
-                    hotspotCalloutCard(icao: hs.icao, label: hs.label, csText: hs.csText)
-                }
-            }
-            .floatingControlPlacement(.top)
-
-            if isBriefingPanelOpen, let summary = briefingSummary, summary.state != .fetching {
-                let statusBadges = controller.activeBriefing.map {
-                    controller.briefingStatusBadges(for: $0.id.uuidString.lowercased())
-                } ?? [:]
-                PadBriefingPanel(
-                    summary: summary,
-                    filters: controller.briefingItemFilters,
-                    filterCounts: briefingFilterCounts,
-                    selectedItemId: controller.briefingSelectedItemId,
-                    itemStatusBadges: statusBadges,
-                    onToggleFilter: { controller.toggleBriefingItemFilter($0) },
-                    onSoloFilter: { controller.soloBriefingItemFilter($0) },
-                    focusGroupId: $briefingFocusGroupId,
-                    onSelect: { item in selectBriefingItem(item) },
-                    onOpenPdf: controller.activeBriefing?.pdfData == nil ? nil : { item in
-                        briefingPdfRequest = BriefingPdfRequest(item: item)
-                    },
-                    isPdfLoading: controller.isFetchingBriefingPdf,
-                    onClose: {
-                        controller.selectBriefingItem(nil)
-                        withAnimation(.easeOut(duration: 0.18)) { isBriefingPanelOpen = false }
-                    }
-                )
-                .padding(.top, 64)
-                .padding(.bottom, 70)
-                .floatingControlPlacement(.leading)
-                .transition(.move(edge: .leading).combined(with: .opacity))
-            }
-
-            // Top-trailing: `Map | SVS` switcher + context-specific controls.
-            PadViewControlsCluster(
-                controller: controller,
-                primaryMode: $primaryMode,
-                svsSubMode: $svsSubMode,
-                svsLookOffset: $svsLookOffset,
-                followMode: $followMode,
-                preferredFollowOrientation: $preferredFollowOrientation,
-                northLocked: $northLocked,
-                orbit: $orbit,
-                liveOrientation: liveMapOrientation,
-                showHudOverlay: $showHudOverlay,
-                layers: layers,
-                effectiveZoom: effectiveZoom
-            )
-            .floatingControlPlacement(.topTrailing)
 
             // Bottom-center: Collapsed EFB `FPL` & `Sokoly` GCS bar (+ optional briefing tour strip).
             // Vertical Profile now lives inside the Flight Plan sheet (`Route & NavLog | Profile`).
@@ -639,6 +539,7 @@ struct PadCockpitView: View {
                             Text("Briefing Tour · \(controller.briefingTourStopIndex + 1)/\(tour.stops.count)")
                                 .font(.system(size: 11, weight: .bold, design: .monospaced))
                                 .foregroundStyle(.white)
+                                .lineLimit(1)
                             Image(systemName: "chevron.up")
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(.secondary)
@@ -658,10 +559,122 @@ struct PadCockpitView: View {
                     isReceiverSheetPresented: $isReceiverSheetPresented
                 )
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .padding(.leading, layoutContext.leadingChromePadding)
+            .padding(.trailing, layoutContext.bottomTrailingChromePadding)
+            .padding(.bottom, layoutContext.bottomChromePadding)
             .opacity(isModalSheetPresented ? 0.0 : 1.0)
             .allowsHitTesting(!isModalSheetPresented)
             .animation(.easeOut(duration: 0.16), value: isModalSheetPresented)
-            .floatingControlPlacement(.bottom)
+
+            // Floating Briefing sidebar (non-compact); `.compact` uses a native `.sheet`.
+            if isBriefingPanelOpen, !layoutContext.isCompact, let summary = briefingSummary, summary.state != .fetching {
+                let statusBadges = controller.activeBriefing.map {
+                    controller.briefingStatusBadges(for: $0.id.uuidString.lowercased())
+                } ?? [:]
+                PadBriefingPanel(
+                    summary: summary,
+                    filters: controller.briefingItemFilters,
+                    filterCounts: briefingFilterCounts,
+                    selectedItemId: controller.briefingSelectedItemId,
+                    itemStatusBadges: statusBadges,
+                    onToggleFilter: { controller.toggleBriefingItemFilter($0) },
+                    onSoloFilter: { controller.soloBriefingItemFilter($0) },
+                    focusGroupId: $briefingFocusGroupId,
+                    onSelect: { item in selectBriefingItem(item) },
+                    onOpenPdf: controller.activeBriefing?.pdfData == nil ? nil : { item in
+                        briefingPdfRequest = BriefingPdfRequest(item: item)
+                    },
+                    isPdfLoading: controller.isFetchingBriefingPdf,
+                    onClose: {
+                        controller.selectBriefingItem(nil)
+                        withAnimation(.easeOut(duration: 0.18)) { isBriefingPanelOpen = false }
+                    },
+                    isPresentedInSheet: false
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .padding(.top, layoutContext.topChromePadding + PadMetrics.buttonSize + 12)
+                .padding(.bottom, layoutContext.bottomChromePadding + 74)
+                .padding(.leading, layoutContext.leadingChromePadding)
+                .padding(.trailing, layoutContext.trailingChromePadding)
+                .transition(.move(edge: .leading).combined(with: .opacity))
+            }
+
+            // Floating Layers card (non-compact); `.compact` uses a native `.sheet`.
+            if isLayersPanelExpanded && !layoutContext.isCompact {
+                PadLayersPanelCard(
+                    controller: controller,
+                    layers: $layers,
+                    activeSubmenu: $layersSubmenu,
+                    effectiveZoom: effectiveZoom,
+                    isPresentedInSheet: false,
+                    onSelectPrimaryBody: selectPrimaryBodyFromLayers,
+                    onOpenDownloads: {
+                        isLayersPanelExpanded = false
+                        layersSubmenu = nil
+                        isDownloadsSheetPresented = true
+                    },
+                    onClose: {
+                        isLayersPanelExpanded = false
+                        layersSubmenu = nil
+                    }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .padding(.top, layoutContext.topChromePadding + PadMetrics.buttonSize + 8)
+                .padding(.leading, layoutContext.leadingChromePadding + layoutContext.topRowLeadingExtraPadding)
+                .padding(.trailing, layoutContext.trailingChromePadding)
+                .transition(.scale(scale: 0.92, anchor: .topLeading).combined(with: .opacity))
+            }
+
+            // Unified Top Chrome: Row 1 (`Layers` + `Search` + optional chip + `Map | SVS`)
+            // and Row 2 (Briefing bar, pack invalidation, toasts, hotspot callout) cleanly stacked below Row 1.
+            // In `.compact`, the trailing map/SVS controls flow directly beneath Row 2 so wide banners
+            // never overlap the top-right Location circle.
+            ZStack(alignment: .top) {
+                VStack(spacing: 8) {
+                    if hasTopSecondaryChrome {
+                        topSecondaryChrome
+                            .padding(.horizontal, layoutContext.isCompact ? 0 : (PadMetrics.buttonSize + 16))
+                            .opacity((isMapSearchExpanded || (isLayersPanelExpanded && !layoutContext.isCompact)) ? 0.0 : 1.0)
+                            .allowsHitTesting(!(isMapSearchExpanded || (isLayersPanelExpanded && !layoutContext.isCompact)))
+                    }
+
+                    if layoutContext.isCompact {
+                        HStack {
+                            Spacer(minLength: 0)
+                            trailingMapOrSvsControls
+                        }
+                        .opacity(isMapSearchExpanded ? 0.0 : 1.0)
+                        .allowsHitTesting(!isMapSearchExpanded)
+                    }
+                }
+                .padding(.top, PadMetrics.buttonSize + 8)
+                .padding(.leading, layoutContext.leadingChromePadding)
+                .padding(.trailing, layoutContext.trailingChromePadding)
+
+                topPrimaryRow
+                    .padding(.leading, layoutContext.leadingChromePadding + layoutContext.topRowLeadingExtraPadding)
+                    .padding(.trailing, layoutContext.trailingChromePadding)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .padding(.top, layoutContext.topChromePadding)
+            .animation(.spring(response: 0.28, dampingFraction: 0.86), value: isMapSearchExpanded)
+            .animation(.spring(response: 0.30, dampingFraction: 0.84), value: isLayersPanelExpanded)
+        }
+        .background {
+            // Non-ignoring GeometryReader strictly for reading real reactive SwiftUI safeAreaInsets & window size.
+            GeometryReader { safeProxy in
+                Color.clear
+                    .onAppear {
+                        updateLayoutContext(safeSize: safeProxy.size, safeInsets: safeProxy.safeAreaInsets)
+                    }
+                    .onChange(of: safeProxy.size) { _, newSize in
+                        updateLayoutContext(safeSize: newSize, safeInsets: safeProxy.safeAreaInsets)
+                    }
+                    .onChange(of: safeProxy.safeAreaInsets) { _, newInsets in
+                        updateLayoutContext(safeSize: safeProxy.size, safeInsets: newInsets)
+                    }
+            }
         }
         .background {
             // Hardware keyboard shortcuts for route Undo / Redo (`Ctrl-Z` / `Cmd-Z` & `Ctrl-Shift-Z` / `Cmd-Shift-Z` / `Ctrl-Y`).
@@ -753,6 +766,187 @@ struct PadCockpitView: View {
         .preferredColorScheme(.dark)
     }
 
+    // MARK: - Coordinated Top Chrome (Row 1 + Row 2)
+
+    @ViewBuilder
+    private var topPrimaryRow: some View {
+        let hideLayersForCompactSearch = layoutContext.isCompact && isMapSearchExpanded
+        let hideModeSwitcherForSearch = isMapSearchExpanded
+            && (layoutContext.isCompact || layoutContext.availableWidth < 720)
+        let showChipsInPrimaryRow = layoutContext.tier == .regular && !isMapSearchExpanded
+
+        HStack(alignment: .top, spacing: 8) {
+            if !hideLayersForCompactSearch {
+                PadLayersButton(
+                    controller: controller,
+                    layers: layers,
+                    isExpanded: $isLayersPanelExpanded
+                )
+            }
+
+            if primaryMode == .map {
+                PadMapSearchBar(
+                    controller: controller,
+                    isExpanded: $isMapSearchExpanded,
+                    viewportBbox: {
+                        MaplibreMetalView.Coordinator.viewportBbox(
+                            centerLatDeg: orbit.latitude,
+                            centerLonDeg: orbit.longitude,
+                            zoom: orbit.zoom,
+                            pitchDeg: orbit.pitchDeg,
+                            viewport: viewportSizeBox.size
+                        )
+                    },
+                    onFocusPoint: { pt in
+                        focusSearchNavigationPoint(pt)
+                    },
+                    onInspectAirspace: { air in
+                        inspectSearchedAirspace(air)
+                    },
+                    onLoadRouteTokens: { tokens in
+                        controller.setFlightPlanCodes(tokens)
+                        showQuickBanner("Loaded route: \(tokens.joined(separator: " → "))")
+                    },
+                    onOpenAccount: {
+                        NotificationCenter.default.post(name: .openBriefingCredentialPage, object: nil)
+                    }
+                )
+            }
+
+            if showChipsInPrimaryRow {
+                if primaryMode == .map, let pinned = controller.pinnedMapPlate {
+                    compactMapPlateChip(pinned)
+                } else if primaryMode == .svs {
+                    PadSvsStatusChips(
+                        controller: controller,
+                        isReceiverSheetPresented: $isReceiverSheetPresented,
+                        onBanner: { showQuickBanner($0) }
+                    )
+                }
+            }
+
+            if !hideLayersForCompactSearch {
+                Spacer(minLength: 4)
+            }
+
+            if !hideModeSwitcherForSearch {
+                PadPrimaryModeSwitcher(
+                    controller: controller,
+                    primaryMode: $primaryMode,
+                    svsLookOffset: $svsLookOffset,
+                    northLocked: $northLocked,
+                    orbit: $orbit,
+                    liveOrientation: liveMapOrientation
+                )
+            }
+        }
+    }
+
+    private var trailingMapOrSvsControls: some View {
+        PadViewControlsCluster(
+            controller: controller,
+            primaryMode: $primaryMode,
+            svsSubMode: $svsSubMode,
+            svsLookOffset: $svsLookOffset,
+            followMode: $followMode,
+            preferredFollowOrientation: $preferredFollowOrientation,
+            northLocked: $northLocked,
+            orbit: $orbit,
+            liveOrientation: liveMapOrientation,
+            showHudOverlay: $showHudOverlay,
+            layers: layers,
+            effectiveZoom: effectiveZoom,
+            includePrimaryModeSwitcher: false
+        )
+    }
+
+    private var hasTopSecondaryChrome: Bool {
+        let hasNonRegularChip = layoutContext.tier != .regular
+            && ((primaryMode == .map && controller.pinnedMapPlate != nil) || primaryMode == .svs)
+        let hasBriefingBar = briefingSummary != nil && controller.primaryBody == .earth
+        return hasNonRegularChip
+            || hasBriefingBar
+            || activePackInvalidationAlert != nil
+            || bannerText != nil
+            || inspectedHotspot != nil
+    }
+
+    @ViewBuilder
+    private var topSecondaryChrome: some View {
+        VStack(spacing: 6) {
+            if layoutContext.tier != .regular {
+                if primaryMode == .map, let pinned = controller.pinnedMapPlate {
+                    compactMapPlateChip(pinned)
+                } else if primaryMode == .svs {
+                    PadSvsStatusChips(
+                        controller: controller,
+                        isReceiverSheetPresented: $isReceiverSheetPresented,
+                        onBanner: { showQuickBanner($0) }
+                    )
+                }
+            }
+            if let summary = briefingSummary, controller.primaryBody == .earth {
+                PadBriefingResultBar(
+                    summary: summary,
+                    isPdfLoading: controller.isFetchingBriefingPdf,
+                    pdfError: controller.briefingPdfErrorMessage,
+                    onRetryPdf: { controller.retryBriefingPdf() },
+                    onOpen: { openBriefingPanel(airport: nil) },
+                    onRebrief: {
+                        Task { @MainActor in
+                            if let bundle = await controller.requestCurrentRouteBriefing() {
+                                showBriefingOnMap(bundle)
+                            }
+                        }
+                    }
+                )
+            }
+            if let alert = activePackInvalidationAlert {
+                packInvalidationPill(message: alert.message, isExpired: alert.isExpired)
+            }
+            if let banner = bannerText {
+                statusToast(banner)
+            }
+            if let hs = inspectedHotspot {
+                hotspotCalloutCard(icao: hs.icao, label: hs.label, csText: hs.csText)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+    }
+
+    private func updateLayoutContext(safeSize: CGSize, safeInsets: EdgeInsets) {
+        let fullSize = CGSize(
+            width: safeSize.width + safeInsets.leading + safeInsets.trailing,
+            height: safeSize.height + safeInsets.top + safeInsets.bottom
+        )
+        guard fullSize.width > 0, fullSize.height > 0 else { return }
+        let isWindowed = PadLayoutContext.detectWindowed(fullSize: fullSize)
+        let next = PadLayoutContext(
+            size: fullSize,
+            safeAreaInsets: safeInsets,
+            isWindowed: isWindowed
+        ).quantized(step: 8)
+        if next != layoutContext {
+            layoutContext = next
+        }
+    }
+
+    private func selectPrimaryBodyFromLayers(_ selectedBody: PrimaryCelestialBody) {
+        controller.setPrimaryBody(selectedBody)
+        primaryMode = .map
+        followMode = .free
+        northLocked = true
+        layersSubmenu = nil
+        switch selectedBody {
+        case .earth:
+            orbit = .wholeGlobeDefault
+        case .moon:
+            orbit = .lunarWholeGlobeDefault
+        case .mars:
+            orbit = .martianWholeGlobeDefault
+        }
+    }
+
     private var cockpitWithBriefingEvents: some View {
         coreCockpitBase
         .onChange(of: BriefingIntentCoordinator.shared.deliveryRevision) { _, _ in
@@ -836,9 +1030,16 @@ struct PadCockpitView: View {
             }
         }
         .onChange(of: isLayersPanelExpanded) { _, expanded in
-            if expanded && isMapSearchExpanded {
-                withAnimation(.spring(response: 0.25, dampingFraction: 0.88)) {
-                    isMapSearchExpanded = false
+            if expanded {
+                if isMapSearchExpanded {
+                    withAnimation(.spring(response: 0.25, dampingFraction: 0.88)) {
+                        isMapSearchExpanded = false
+                    }
+                }
+                if isBriefingPanelOpen {
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        isBriefingPanelOpen = false
+                    }
                 }
             }
         }
@@ -877,6 +1078,60 @@ struct PadCockpitView: View {
     @ViewBuilder
     private func withModalSheets<Content: View>(_ base: Content) -> some View {
         base
+        .sheet(isPresented: compactLayersSheetBinding) {
+            PadLayersPanelCard(
+                controller: controller,
+                layers: $layers,
+                activeSubmenu: $layersSubmenu,
+                effectiveZoom: effectiveZoom,
+                isPresentedInSheet: true,
+                onSelectPrimaryBody: selectPrimaryBodyFromLayers,
+                onOpenDownloads: {
+                    isLayersPanelExpanded = false
+                    layersSubmenu = nil
+                    isDownloadsSheetPresented = true
+                },
+                onClose: {
+                    isLayersPanelExpanded = false
+                    layersSubmenu = nil
+                }
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(PadTheme.background.opacity(0.95))
+            .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: compactBriefingSheetBinding) {
+            if let summary = briefingSummary, summary.state != .fetching {
+                let statusBadges = controller.activeBriefing.map {
+                    controller.briefingStatusBadges(for: $0.id.uuidString.lowercased())
+                } ?? [:]
+                PadBriefingPanel(
+                    summary: summary,
+                    filters: controller.briefingItemFilters,
+                    filterCounts: briefingFilterCounts,
+                    selectedItemId: controller.briefingSelectedItemId,
+                    itemStatusBadges: statusBadges,
+                    onToggleFilter: { controller.toggleBriefingItemFilter($0) },
+                    onSoloFilter: { controller.soloBriefingItemFilter($0) },
+                    focusGroupId: $briefingFocusGroupId,
+                    onSelect: { item in selectBriefingItem(item) },
+                    onOpenPdf: controller.activeBriefing?.pdfData == nil ? nil : { item in
+                        briefingPdfRequest = BriefingPdfRequest(item: item)
+                    },
+                    isPdfLoading: controller.isFetchingBriefingPdf,
+                    onClose: {
+                        controller.selectBriefingItem(nil)
+                        isBriefingPanelOpen = false
+                    },
+                    isPresentedInSheet: true
+                )
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(PadTheme.background.opacity(0.95))
+                .preferredColorScheme(.dark)
+            }
+        }
         .sheet(isPresented: $isBriefingStopDetailOpen) {
             if let stop = controller.activeBriefingTourStop {
                 PadBriefingStopDetailSheet(
@@ -1100,7 +1355,8 @@ struct PadCockpitView: View {
             bearingDeg: orbit.bearingDeg
         )
         if pt.kind == .coordinate {
-            let screenCenter = CGPoint(x: max(lastViewportSize.width * 0.5, 240), y: max(lastViewportSize.height * 0.5, 240))
+            let liveSize = viewportSizeBox.size
+            let screenCenter = CGPoint(x: max(liveSize.width * 0.5, 240), y: max(liveSize.height * 0.5, 240))
             let nearby = controller.nearbyNavigationCandidates(latitudeDeg: pt.latitudeDeg, longitudeDeg: pt.longitudeDeg)
             let airspaces = controller.airspacesAtPoint(latitudeDeg: pt.latitudeDeg, longitudeDeg: pt.longitudeDeg)
             let hazards = activeBriefingHazardsNear(latitudeDeg: pt.latitudeDeg, longitudeDeg: pt.longitudeDeg)
@@ -1256,24 +1512,32 @@ struct PadCockpitView: View {
             Text(message)
                 .font(.system(size: 11, weight: .heavy, design: .monospaced))
                 .foregroundStyle(tint)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             Button {
                 isDownloadsSheetPresented = true
             } label: {
                 Text("Downloads")
                     .foregroundStyle(isExpired ? PadTheme.value : PadTheme.background)
+                    .lineLimit(1)
             }
             .buttonStyle(.borderedProminent)
             .tint(tint)
             .controlSize(.mini)
             .font(.system(size: 10, weight: .bold, design: .monospaced))
+            .fixedSize()
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
         .cockpitFloatingCapsule(borderTint: tint.opacity(0.75))
+        .frame(maxWidth: max(240, layoutContext.availableWidth - 28))
     }
 
     private func compactMapPlateChip(_ pinned: PinnedMapPlate) -> some View {
-        HStack(spacing: 7) {
+        let titleMaxW: CGFloat = layoutContext.isCompact
+            ? max(110, layoutContext.availableWidth - 130)
+            : 196
+        return HStack(spacing: 7) {
             Button {
                 isPlateOptionsPopoverPresented.toggle()
             } label: {
@@ -1285,7 +1549,7 @@ struct PadCockpitView: View {
                         .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .foregroundStyle(PadTheme.value)
                         .lineLimit(1)
-                        .frame(maxWidth: 196)
+                        .frame(maxWidth: titleMaxW)
                     Image(systemName: "chevron.down")
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(PadTheme.label)
@@ -1670,7 +1934,7 @@ struct PadCockpitView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
-        .frame(maxWidth: 420)
+        .frame(maxWidth: min(420, max(240, layoutContext.availableWidth - 28)))
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.orange.opacity(0.65), lineWidth: 1.2))
         .shadow(radius: 8)
@@ -1683,6 +1947,8 @@ struct PadCockpitView: View {
             Text(message)
                 .font(.caption.monospaced().weight(.semibold))
                 .foregroundStyle(PadTheme.value)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             Button {
                 bannerText = nil
             } label: {
@@ -1694,6 +1960,7 @@ struct PadCockpitView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .cockpitFloatingCapsule()
+        .frame(maxWidth: max(240, layoutContext.availableWidth - 28))
     }
 
     private func attemptLaunchPasskeySignInIfNeeded() async {
@@ -1723,6 +1990,12 @@ struct PadCockpitView: View {
             )
         }
     }
+}
+
+/// Non-reactive box for live full-screen canvas dimensions read on demand by search bbox / focus
+/// without invalidating `PadCockpitView.body` on every pixel during interactive window resize.
+private final class PadViewportSizeBox {
+    var size: CGSize = CGSize(width: 1194, height: 834)
 }
 
 private struct PasskeyOnboardingPresentation: Identifiable {
@@ -1805,6 +2078,8 @@ private struct PadSvsStatusChips: View {
                     Text("Cage 0°")
                         .font(.system(size: 10, weight: .heavy, design: .monospaced))
                         .foregroundStyle(PadTheme.commanded)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 .buttonStyle(.plain)
             }

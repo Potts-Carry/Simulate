@@ -7,6 +7,7 @@ import UIKit
 
 /// Collapsible dark cockpit / Liquid Glass guided tour card above the bottom FPL & GCS bar.
 struct PadBriefingTourStrip: View {
+    @Environment(\.padLayoutContext) private var layoutContext
     @Bindable var controller: FlightDeckController
     let isAirborne: Bool
     let isMapMode: Bool
@@ -19,6 +20,8 @@ struct PadBriefingTourStrip: View {
     @State private var narrator = BriefingSpeechNarrator()
 
     var body: some View {
+        let maxCardWidth = min(740, max(260, layoutContext.availableWidth - 24))
+
         if let tour = controller.activeBriefingTour,
            !tour.stops.isEmpty,
            let stop = controller.activeBriefingTourStop {
@@ -28,7 +31,7 @@ struct PadBriefingTourStrip: View {
                 Text(stop.pilotTakeaway)
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(.white.opacity(0.94))
-                    .lineLimit(2)
+                    .lineLimit(layoutContext.isShortHeight ? 1 : 2)
                     .fixedSize(horizontal: false, vertical: true)
 
                 if stop.itemIds.count > 1 {
@@ -39,9 +42,9 @@ struct PadBriefingTourStrip: View {
 
                 controlsRow(tourCount: tour.stops.count, stop: stop)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .frame(maxWidth: 740)
+            .padding(.horizontal, layoutContext.isCompact ? 11 : 14)
+            .padding(.vertical, layoutContext.isShortHeight ? 8 : 10)
+            .frame(maxWidth: maxCardWidth)
             .background(Color.black.opacity(0.84), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -88,6 +91,8 @@ struct PadBriefingTourStrip: View {
                                     .frame(width: 5, height: 5)
                                 Text(label)
                                     .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                             }
                             .foregroundStyle(isPulsed ? .black : .white.opacity(0.92))
                             .padding(.horizontal, 8)
@@ -118,6 +123,8 @@ struct PadBriefingTourStrip: View {
                 ForEach(badges, id: \.self) { badge in
                     Text(badge)
                         .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(.white.opacity(0.88))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -128,9 +135,11 @@ struct PadBriefingTourStrip: View {
     }
 
     private func headerRow(stop: BriefingTourStop, tour: BriefingFlightTour) -> some View {
-        HStack(spacing: 7) {
+        HStack(spacing: layoutContext.isCompact ? 5 : 7) {
             Text(stop.phase.shortTag)
                 .font(.system(size: 10, weight: .black, design: .monospaced))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .foregroundStyle(.black)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
@@ -138,6 +147,8 @@ struct PadBriefingTourStrip: View {
 
             Text(stop.maxSeverity.rawValue.uppercased())
                 .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .foregroundStyle(severityColor(stop.maxSeverity))
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
@@ -147,6 +158,8 @@ struct PadBriefingTourStrip: View {
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(.white)
                 .lineLimit(1)
+                .truncationMode(.tail)
+                .layoutPriority(1)
 
             Spacer(minLength: 4)
 
@@ -156,15 +169,21 @@ struct PadBriefingTourStrip: View {
                     .tint(PadTheme.accent)
             }
 
-            Text(tour.provenance.displayBadge)
-                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(Color.white.opacity(0.08), in: Capsule())
+            if !layoutContext.isCompact {
+                Text(tour.provenance.displayBadge)
+                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.white.opacity(0.08), in: Capsule())
+            }
 
             Text("\(controller.briefingTourStopIndex + 1)/\(tour.stops.count)")
                 .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .foregroundStyle(.white.opacity(0.82))
 
             Button(action: {
@@ -182,136 +201,180 @@ struct PadBriefingTourStrip: View {
         }
     }
 
+    @ViewBuilder
     private func controlsRow(tourCount: Int, stop: BriefingTourStop) -> some View {
-        HStack(spacing: 6) {
-            Button {
-                controller.isBriefingTourAutoPlaying = false
-                controller.advanceBriefingTour(delta: -1)
-                if let next = controller.activeBriefingTourStop {
-                    onFocusStop(next)
-                }
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "arrow.left")
-                    Text("Prev")
-                }
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
+        if layoutContext.tier == .regular {
+            HStack(spacing: 6) {
+                tourPlaybackControls(tourCount: tourCount)
+                Spacer(minLength: 4)
+                tourActionControls(stop: stop)
             }
-            .buttonStyle(.bordered)
-            .tint(.white.opacity(0.85))
-            .controlSize(.mini)
-            .disabled(tourCount <= 1)
-
-            Button {
-                guard !isAirborne && isMapMode else {
-                    controller.isBriefingTourAutoPlaying = false
-                    return
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        tourPlaybackControls(tourCount: tourCount)
+                        Spacer(minLength: 0)
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            tourPlaybackControls(tourCount: tourCount)
+                        }
+                    }
                 }
-                controller.isBriefingTourAutoPlaying.toggle()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: controller.isBriefingTourAutoPlaying ? "pause.fill" : "play.fill")
-                    Text(controller.isBriefingTourAutoPlaying ? "Pause" : "Auto")
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        tourActionControls(stop: stop)
+                        Spacer(minLength: 0)
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            tourActionControls(stop: stop)
+                        }
+                    }
                 }
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(controller.isBriefingTourAutoPlaying ? PadTheme.accent : .gray.opacity(0.35))
-            .controlSize(.mini)
-            .disabled(isAirborne || !isMapMode || tourCount <= 1)
-
-            Button {
-                controller.isBriefingTourSpeechEnabled.toggle()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: controller.isBriefingTourSpeechEnabled ? "speaker.wave.2.fill" : "speaker.slash")
-                    Text("Speak")
-                }
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-            }
-            .buttonStyle(.bordered)
-            .tint(controller.isBriefingTourSpeechEnabled ? PadTheme.accent : .white.opacity(0.7))
-            .controlSize(.mini)
-            .disabled(isAirborne || !isMapMode)
-
-            Button {
-                controller.isBriefingTourAutoPlaying = false
-                controller.advanceBriefingTour(delta: 1)
-                if let next = controller.activeBriefingTourStop {
-                    onFocusStop(next)
-                }
-            } label: {
-                HStack(spacing: 4) {
-                    Text("Next")
-                    Image(systemName: "arrow.right")
-                }
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-            }
-            .buttonStyle(.bordered)
-            .tint(.white.opacity(0.85))
-            .controlSize(.mini)
-            .disabled(tourCount <= 1)
-
-            Spacer(minLength: 4)
-
-            Button {
-                onFocusStop(stop)
-            } label: {
-                Image(systemName: "scope")
-                    .font(.system(size: 11.5, weight: .bold))
-            }
-            .buttonStyle(.bordered)
-            .tint(.white.opacity(0.8))
-            .controlSize(.mini)
-            .accessibilityLabel("Re-center on current briefing stop")
-
-            Button(action: onOpenDetail) {
-                HStack(spacing: 4) {
-                    Image(systemName: "doc.text.magnifyingglass")
-                    Text("Detail")
-                }
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(PadTheme.accent.opacity(0.85))
-            .controlSize(.mini)
-
-            Button(action: onOpenAssistant) {
-                HStack(spacing: 4) {
-                    Image(systemName: "sparkles")
-                    Text("Ask")
-                }
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-            }
-            .buttonStyle(.bordered)
-            .tint(.white.opacity(0.85))
-            .controlSize(.mini)
-
-            Button(action: onOpenRawPanel) {
-                HStack(spacing: 4) {
-                    Image(systemName: "doc.plaintext")
-                    Text("Raw/PDF")
-                }
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-            }
-            .buttonStyle(.bordered)
-            .tint(.white.opacity(0.8))
-            .controlSize(.mini)
         }
+    }
+
+    @ViewBuilder
+    private func tourPlaybackControls(tourCount: Int) -> some View {
+        Button {
+            controller.isBriefingTourAutoPlaying = false
+            controller.advanceBriefingTour(delta: -1)
+            if let next = controller.activeBriefingTourStop {
+                onFocusStop(next)
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.left")
+                Text("Prev")
+            }
+            .font(.system(size: 11, weight: .bold, design: .monospaced))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .buttonStyle(.bordered)
+        .tint(.white.opacity(0.85))
+        .controlSize(.mini)
+        .fixedSize(horizontal: true, vertical: false)
+        .disabled(tourCount <= 1)
+
+        Button {
+            guard !isAirborne && isMapMode else {
+                controller.isBriefingTourAutoPlaying = false
+                return
+            }
+            controller.isBriefingTourAutoPlaying.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: controller.isBriefingTourAutoPlaying ? "pause.fill" : "play.fill")
+                Text(controller.isBriefingTourAutoPlaying ? "Pause" : "Auto")
+            }
+            .font(.system(size: 11, weight: .bold, design: .monospaced))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(controller.isBriefingTourAutoPlaying ? PadTheme.accent : .gray.opacity(0.35))
+        .controlSize(.mini)
+        .fixedSize(horizontal: true, vertical: false)
+        .disabled(isAirborne || !isMapMode || tourCount <= 1)
+
+        Button {
+            controller.isBriefingTourSpeechEnabled.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: controller.isBriefingTourSpeechEnabled ? "speaker.wave.2.fill" : "speaker.slash")
+                Text("Speak")
+            }
+            .font(.system(size: 11, weight: .bold, design: .monospaced))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .buttonStyle(.bordered)
+        .tint(controller.isBriefingTourSpeechEnabled ? PadTheme.accent : .white.opacity(0.7))
+        .controlSize(.mini)
+        .fixedSize(horizontal: true, vertical: false)
+        .disabled(isAirborne || !isMapMode)
+
+        Button {
+            controller.isBriefingTourAutoPlaying = false
+            controller.advanceBriefingTour(delta: 1)
+            if let next = controller.activeBriefingTourStop {
+                onFocusStop(next)
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text("Next")
+                Image(systemName: "arrow.right")
+            }
+            .font(.system(size: 11, weight: .bold, design: .monospaced))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .buttonStyle(.bordered)
+        .tint(.white.opacity(0.85))
+        .controlSize(.mini)
+        .fixedSize(horizontal: true, vertical: false)
+        .disabled(tourCount <= 1)
+    }
+
+    @ViewBuilder
+    private func tourActionControls(stop: BriefingTourStop) -> some View {
+        Button {
+            onFocusStop(stop)
+        } label: {
+            Image(systemName: "scope")
+                .font(.system(size: 11.5, weight: .bold))
+        }
+        .buttonStyle(.bordered)
+        .tint(.white.opacity(0.8))
+        .controlSize(.mini)
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityLabel("Re-center on current briefing stop")
+
+        Button(action: onOpenDetail) {
+            HStack(spacing: 4) {
+                Image(systemName: "doc.text.magnifyingglass")
+                Text("Detail")
+            }
+            .font(.system(size: 11, weight: .bold, design: .monospaced))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(PadTheme.accent.opacity(0.85))
+        .controlSize(.mini)
+        .fixedSize(horizontal: true, vertical: false)
+
+        Button(action: onOpenAssistant) {
+            HStack(spacing: 4) {
+                Image(systemName: "sparkles")
+                Text("Ask")
+            }
+            .font(.system(size: 11, weight: .bold, design: .monospaced))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .buttonStyle(.bordered)
+        .tint(.white.opacity(0.85))
+        .controlSize(.mini)
+        .fixedSize(horizontal: true, vertical: false)
+
+        Button(action: onOpenRawPanel) {
+            HStack(spacing: 4) {
+                Image(systemName: "doc.plaintext")
+                Text("Raw/PDF")
+            }
+            .font(.system(size: 11, weight: .bold, design: .monospaced))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .buttonStyle(.bordered)
+        .tint(.white.opacity(0.8))
+        .controlSize(.mini)
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func runAutoPlayLoop() async {

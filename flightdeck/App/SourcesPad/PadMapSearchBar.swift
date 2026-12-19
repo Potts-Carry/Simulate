@@ -17,6 +17,7 @@ struct PadMapSearchBar: View {
     let onLoadRouteTokens: ([String]) -> Void
     let onOpenAccount: () -> Void
 
+    @Environment(\.padLayoutContext) private var layoutContext
     @State private var queryText: String = ""
     @State private var navResults: [NavigationPoint] = []
     @State private var airspaceResults: [InspectedAirspace] = []
@@ -32,14 +33,29 @@ struct PadMapSearchBar: View {
         return words
     }
 
+    private var expandedCardWidth: CGFloat {
+        let horizontalAllowance: CGFloat = layoutContext.isCompact
+            ? (layoutContext.leadingChromePadding + layoutContext.trailingChromePadding)
+            : 28
+        let usable = max(240, layoutContext.availableWidth - horizontalAllowance)
+        return min(404, usable)
+    }
+
+    private var expandedCardMaxHeight: CGFloat {
+        min(420, max(180, layoutContext.availableHeight - 150))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            searchBarChrome
-                .frame(width: isExpanded ? 404 : 336)
+            if layoutContext.isCompact && !isExpanded {
+                compactCollapsedButton
+            } else {
+                responsiveSearchChrome
+            }
 
             if isExpanded {
                 expandedResultsCard
-                    .frame(width: 404)
+                    .frame(maxWidth: layoutContext.isCompact ? .infinity : expandedCardWidth, alignment: .leading)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
@@ -68,6 +84,54 @@ struct PadMapSearchBar: View {
 
     // MARK: - iOS 26 Apple Maps Smoked Liquid Glass Chrome
 
+    @ViewBuilder
+    private var responsiveSearchChrome: some View {
+        switch layoutContext.tier {
+        case .compact:
+            searchBarChrome
+                .frame(maxWidth: .infinity)
+        case .medium:
+            if isExpanded {
+                searchBarChrome
+                    .frame(maxWidth: expandedCardWidth)
+            } else {
+                searchBarChrome
+                    .frame(minWidth: 150, idealWidth: 232, maxWidth: 260)
+            }
+        case .regular:
+            if isExpanded {
+                searchBarChrome
+                    .frame(maxWidth: expandedCardWidth)
+            } else {
+                searchBarChrome
+                    .frame(minWidth: 200, idealWidth: 336, maxWidth: 336)
+            }
+        }
+    }
+
+    private var compactCollapsedButton: some View {
+        Button {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                isExpanded = true
+            }
+        } label: {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(PadTheme.value)
+                .frame(width: PadMetrics.buttonSize, height: PadMetrics.buttonSize)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .padClearGlassCircle()
+        .accessibilityLabel("Search airports, navaids, airspace, and coordinates")
+    }
+
+    private var collapsedPlaceholderText: String {
+        layoutContext.tier == .regular
+            ? "Search airports, navaids, coords…"
+            : "Search…"
+    }
+
     private var searchBarChrome: some View {
         HStack(spacing: 6) {
             HStack(spacing: 7) {
@@ -76,7 +140,10 @@ struct PadMapSearchBar: View {
                     .foregroundStyle(.white.opacity(0.76))
 
                 if isExpanded {
-                    TextField("Search airports, navaids, airspace, coords…", text: $queryText)
+                    TextField(
+                        layoutContext.isCompact ? "Search airports, coords…" : "Search airports, navaids, airspace, coords…",
+                        text: $queryText
+                    )
                         .focused($isSearchFocused)
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
@@ -87,7 +154,7 @@ struct PadMapSearchBar: View {
                             commitPrimaryResultOrRoute()
                         }
                 } else {
-                    Text("Search airports, navaids, coords…")
+                    Text(collapsedPlaceholderText)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.white.opacity(0.68))
                         .lineLimit(1)
@@ -103,14 +170,15 @@ struct PadMapSearchBar: View {
                             .foregroundStyle(.white.opacity(0.60))
                     }
                     .buttonStyle(.plain)
-                } else if !isExpanded {
+                } else if !isExpanded && layoutContext.tier == .regular {
                     Text("⌘K")
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundStyle(.white.opacity(0.45))
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
                         .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                } else {
+                        .fixedSize()
+                } else if isExpanded {
                     Button {
                         withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
                             isExpanded = false
@@ -234,7 +302,7 @@ struct PadMapSearchBar: View {
             }
             .padding(12)
         }
-        .frame(maxHeight: 420)
+        .frame(maxHeight: expandedCardMaxHeight)
         .padClearGlassRounded(cornerRadius: 22, interactive: true)
     }
 

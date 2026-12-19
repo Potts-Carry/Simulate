@@ -149,6 +149,8 @@ final class PadTrafficOverlayUIView: UIView {
     private var textSizeCache: [TextSizeKey: CGSize] = [:]
     private var labelSpriteCache: [LabelSpriteKey: CachedLabelSprite] = [:]
     private var cachedSpriteScale: CGFloat = 0.0
+    private var isLiveResizing = false
+    private var lastLayoutBoundsSize: CGSize = .zero
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -165,9 +167,30 @@ final class PadTrafficOverlayUIView: UIView {
         nil
     }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let size = bounds.size
+        if abs(size.width - lastLayoutBoundsSize.width) > 0.25
+            || abs(size.height - lastLayoutBoundsSize.height) > 0.25 {
+            lastLayoutBoundsSize = size
+            setLiveResizing(true)
+            if snapshot != nil || hadDrawnContent {
+                setNeedsDisplay()
+            }
+        }
+    }
+
+    /// Disables off-thread CoreAnimation backing rasterization during active window/orientation
+    /// resizes so vector traffic, labels, and route overlays stay locked to the Metal transaction.
+    func setLiveResizing(_ active: Bool) {
+        guard isLiveResizing != active else { return }
+        isLiveResizing = active
+        layer.drawsAsynchronously = !active
+    }
+
     var hasDrawnContent: Bool { hadDrawnContent }
 
-    func renderSynchronously(snapshot: PadTrafficRenderSnapshot?) {
+    func renderSynchronously(snapshot: PadTrafficRenderSnapshot?, forceImmediateDisplay: Bool = false) {
         if snapshot == nil, !hadDrawnContent {
             self.snapshot = nil
             return
@@ -175,6 +198,9 @@ final class PadTrafficOverlayUIView: UIView {
         self.snapshot = snapshot
         hadDrawnContent = (snapshot != nil)
         setNeedsDisplay()
+        if forceImmediateDisplay || isLiveResizing {
+            layer.displayIfNeeded()
+        }
     }
 
     override func draw(_ rect: CGRect) {
