@@ -104,84 +104,310 @@ def wingtip_lights(assembly, base):
         )
 
 
+def _clip_polygon_vn(poly, fn):
+    """Sutherland-Hodgman clip of a 6D (pos, normal) polygon keeping vertices with fn(v) >= 0."""
+    if len(poly) < 3:
+        return []
+    out = []
+    n = len(poly)
+    for i in range(n):
+        a = poly[i]
+        b = poly[(i + 1) % n]
+        fa, fb = fn(a), fn(b)
+        if fa >= 0.0:
+            out.append(a)
+            if fb < 0.0:
+                t = fa / (fa - fb)
+                out.append(a + t * (b - a))
+        elif fb >= 0.0:
+            t = fa / (fa - fb)
+            out.append(a + t * (b - a))
+    return out
+
+
+def _fan_polygon_vn(poly, mesh):
+    """Triangulate a convex 6D (pos, normal) polygon while preserving smooth vertex normals."""
+    if len(poly) < 3:
+        return
+    arr = np.asarray(poly, dtype=float)
+    keep = [0]
+    for i in range(1, len(arr)):
+        if np.linalg.norm(arr[i, :3] - arr[keep[-1], :3]) > 1e-6:
+            keep.append(i)
+    if len(keep) > 1 and np.linalg.norm(arr[keep[0], :3] - arr[keep[-1], :3]) <= 1e-6:
+        keep.pop()
+    if len(keep) < 3:
+        return
+    arr = arr[keep]
+    pts = arr[:, :3]
+    norms = arr[:, 3:]
+    nlen = np.linalg.norm(norms, axis=1, keepdims=True)
+    norms = np.where(nlen > 1e-9, norms / np.maximum(nlen, 1e-9), np.array([0.0, 0.0, 1.0]))
+    valid = []
+    for i in range(1, len(pts) - 1):
+        if np.linalg.norm(np.cross(pts[i] - pts[0], pts[i + 1] - pts[0])) > 1e-9:
+            valid.append((0, i, i + 1))
+    if valid:
+        mesh.add(pts, valid, norms)
+
+
 def landing_lights(assembly, base):
-    """Recessed left-wing leading-edge dual PAR-36 landing/taxi light housing and clear cover."""
-    wing_y = Skin(base, ["HighWingTrim"], 1)
+    """Cut a real leading-edge recess in HighWingTrim and build dual PAR-36 lights + flush lens."""
+    bay_x0, bay_x1 = -3.225, -2.895
+    bay_depth = 0.052
+
+    def y_apex(x):
+        return 0.4416 + 0.0575 * (x + 3.06)
+
+    def y_cut(x):
+        return y_apex(x) - bay_depth
+
+    # 1. Cut the exact leading-edge light bay out of HighWingTrim (outside the [0.6, 2.5] m LEMAC zone),
+    #    preserving exact original vertex normals everywhere on the wing.
+    wing_prim = UsdGeom.Mesh(base.GetPrimAtPath("/C172/Airframe/HighWingTrim"))
+    w_pts = np.asarray(wing_prim.GetPointsAttr().Get(), dtype=float)
+    w_nrm = np.asarray(wing_prim.GetNormalsAttr().Get(), dtype=float)
+    w_faces = np.asarray(wing_prim.GetFaceVertexIndicesAttr().Get()).reshape(-1, 3)
+    w_vn = np.hstack((w_pts, w_nrm))
+    cut_wing = assembly.group("Airframe", "wing_structure")("WhitePaint", "HighWingTrim")
+    for f in w_faces:
+        tri = [w_vn[f[0]], w_vn[f[1]], w_vn[f[2]]]
+        if (
+            max(v[0] for v in tri) <= bay_x0 + 1e-6
+            or min(v[0] for v in tri) >= bay_x1 - 1e-6
+            or max(v[1] - y_cut(v[0]) for v in tri) <= 1e-6
+        ):
+            cut_wing.add(w_pts[f], [(0, 1, 2)], w_nrm[f])
+            continue
+        left = _clip_polygon_vn(tri, lambda v: bay_x0 - v[0])
+        mid_right = _clip_polygon_vn(tri, lambda v: v[0] - bay_x0)
+        right = _clip_polygon_vn(mid_right, lambda v: v[0] - bay_x1)
+        mid = _clip_polygon_vn(mid_right, lambda v: bay_x1 - v[0])
+        aft = _clip_polygon_vn(mid, lambda v: y_cut(v[0]) - v[1])
+        for poly in (left, right, aft):
+            _fan_polygon_vn(poly, cut_wing)
+
+    # Exact airfoil Z bounds at any (x, y) sampled from the original HighWingTrim skin.
+    wing_z = Skin(base, ["HighWingTrim"], 2)
+
+    def z_bounds(x, y):
+        zb = float(wing_z.point((x, y), -1)[2])
+        zt = float(wing_z.point((x, y), 1)[2])
+        return zb, zt
+
+    def nose_point(x, theta, radial_offset=0.0):
+        """Smooth NACA 2412 leading-edge nose point from lower cutout (-pi/2) to upper cutout (+pi/2)."""
+        yc = y_cut(x)
+        ya = y_apex(x) + 0.0008
+        zb, zt = z_bounds(x, yc)
+        h = zt - zb
+        z_le = zb + 0.56 * h
+        c = max(float(np.cos(theta)), 0.0)
+        s = float(np.sin(theta))
+        py = yc + (ya - yc) * (c ** 0.85)
+        if s >= 0.0:
+            pz = z_le + (zt - z_le) * s
+        else:
+            pz = z_le + (z_le - zb) * s
+        if radial_offset != 0.0:
+            # Outward airfoil nose normal in YZ plane.
+            ny = max(c, 0.0)
+            nz = s * (ya - yc) / max(0.5 * h, 1e-4)
+            n = np.array([0.0, ny, nz])
+            n /= max(float(np.linalg.norm(n)), 1e-9)
+            return np.array([x, py, pz]) + radial_offset * n
+        return np.array([x, py, pz])
+
+    def nose_normal(x, theta):
+        p0 = nose_point(x, theta, 0.0)
+        p1 = nose_point(x, theta, 0.01)
+        return unit(p1 - p0)
+
     housing = assembly.group("Airframe/WingLights", "wing_hardware")
     lights = assembly.group("Airframe", "landing_light")
     cover = assembly.group("Airframe/WingLights", "cabin_glass")
 
-    p_land = wing_y.point((0.735, -2.95), 1)
-    p_taxi = wing_y.point((0.735, -3.17), 1)
-    center = 0.5 * (p_land + p_taxi)
-    span_vec = unit(p_land - p_taxi)
+    xs_grid = np.linspace(bay_x0, bay_x1, 17)
+    thetas = np.linspace(-0.5 * np.pi, 0.5 * np.pi, 25)
+    span_vec = unit(np.array([bay_x1 - bay_x0, y_apex(bay_x1) - y_apex(bay_x0), 0.0]))
     fwd = unit(np.cross(Z, span_vec))
     up = np.cross(span_vec, fwd)
 
-    # Compact leading-edge surround bezel nestled cleanly inside the wing airfoil thickness.
-    housing("AnodizedBlack").box(
-        center - 0.017 * fwd, (0.336, 0.016, 0.066), 0.018, 5, (span_vec, fwd, up), bevel=0.003
-    )
-    housing("HardRubber").box(
-        center - 0.021 * fwd, (0.312, 0.012, 0.052), 0.014, 4, (span_vec, fwd, up)
-    )
-    # 8 perimeter stainless bezel screws.
-    for dx in (-0.152, -0.052, 0.052, 0.152):
-        for dz in (-0.028, 0.028):
-            sp = center + dx * span_vec + dz * up - 0.008 * fwd
-            housing("Fasteners").bar(sp - 0.004 * fwd, sp + 0.0018 * fwd, 0.0022, 8)
+    # 2. Recessed dark anodized light bay enclosure (back bulkhead, ceiling, floor, end cheeks, divider).
+    bay = housing("AnodizedBlack")
+    back_off = 0.008
 
-    # Dual parabolic chrome reflector bowls + PAR-36 landing & taxi glass bulbs.
-    for name, pt in (("LandingLight", p_land), ("TaxiLight", p_taxi)):
-        bowl = pt - 0.016 * fwd
+    def add_quad(p0, p1, p2, p3, hint):
+        n = np.cross(p1 - p0, p2 - p0)
+        if np.dot(n, hint) < 0:
+            p1, p3 = p3, p1
+        fan_polygon([p0, p1, p2, p3], bay)
+
+    for i in range(len(xs_grid) - 1):
+        x0, x1 = float(xs_grid[i]), float(xs_grid[i + 1])
+        yc0, yc1 = y_cut(x0), y_cut(x1)
+        yb0, yb1 = yc0 - back_off, yc1 - back_off
+        zb0, zt0 = z_bounds(x0, yc0)
+        zb1, zt1 = z_bounds(x1, yc1)
+        # Back bulkhead facing forward (+fwd).
+        add_quad(
+            np.array([x0, yb0, zb0 - 0.001]),
+            np.array([x1, yb1, zb1 - 0.001]),
+            np.array([x1, yb1, zt1 + 0.001]),
+            np.array([x0, yb0, zt0 + 0.001]),
+            fwd,
+        )
+        # Upper bay ceiling facing down (-Z).
+        add_quad(
+            np.array([x0, yb0, zt0 - 0.0005]),
+            np.array([x1, yb1, zt1 - 0.0005]),
+            np.array([x1, yc1 + 0.002, zt1 - 0.0005]),
+            np.array([x0, yc0 + 0.002, zt0 - 0.0005]),
+            -Z,
+        )
+        # Lower bay floor facing up (+Z).
+        add_quad(
+            np.array([x0, yb0, zb0 + 0.0005]),
+            np.array([x1, yb1, zb1 + 0.0005]),
+            np.array([x1, yc1 + 0.002, zb1 + 0.0005]),
+            np.array([x0, yc0 + 0.002, zb0 + 0.0005]),
+            Z,
+        )
+
+    # Sealed left & right bay end-cheeks matching the exact airfoil nose curve.
+    for x_end, inward in ((bay_x0, X), (bay_x1, -X)):
+        yc = y_cut(x_end)
+        yb = yc - back_off
+        zb, zt = z_bounds(x_end, yc)
+        hub = np.array([x_end, yb, 0.5 * (zb + zt)])
+        curve = [nose_point(x_end, th, 0.0004) for th in thetas]
+        ring = [np.array([x_end, yb, zb + 0.0005])] + curve + [np.array([x_end, yb, zt - 0.0005])]
+        for a, b in zip(ring[:-1], ring[1:]):
+            n = np.cross(a - hub, b - hub)
+            pts_tri = [hub, a, b] if np.dot(n, inward) >= 0 else [hub, b, a]
+            fan_polygon(pts_tri, bay)
+
+    # Internal center divider baffle separating LandingLight and TaxiLight bays.
+    x_mid = 0.5 * (bay_x0 + bay_x1)
+    yc_m = y_cut(x_mid)
+    zb_m, zt_m = z_bounds(x_mid, yc_m)
+    bay.box(
+        np.array([x_mid, yc_m + 0.012, 0.5 * (zb_m + zt_m)]),
+        (0.003, 0.036, (zt_m - zb_m) - 0.008),
+        0.001,
+        1,
+        (span_vec, fwd, up),
+    )
+
+    # 3. Contoured wraparound black anodized lens retainer frame (upper/lower flanges + curved end straps).
+    def build_curved_strap(x_center, half_w, thickness):
+        rings = []
+        for th in thetas:
+            p0 = nose_point(x_center - half_w, th, -0.0005)
+            p1 = nose_point(x_center + half_w, th, -0.0005)
+            p2 = nose_point(x_center + half_w, th, thickness)
+            p3 = nose_point(x_center - half_w, th, thickness)
+            rings.append(np.array([p0, p1, p2, p3]))
+        bay.loft(rings)
+
+    build_curved_strap(bay_x0, 0.007, 0.0022)
+    build_curved_strap(bay_x1, 0.007, 0.0022)
+
+    # Upper & lower horizontal retainer flange strips along the cutout rim.
+    for sign, z_idx in ((1.0, 1), (-1.0, 0)):
+        rings = []
+        for xq in np.linspace(bay_x0 - 0.007, bay_x1 + 0.007, 17):
+            yc = y_cut(xq)
+            zb, zt = z_bounds(xq, yc)
+            z_edge = zt if z_idx == 1 else zb
+            za_b, za_t = z_bounds(xq, yc - 0.012)
+            z_aft = za_t if z_idx == 1 else za_b
+            p_aft_in = np.array([xq, yc - 0.012, z_aft - sign * 0.0006])
+            p_fwd_in = np.array([xq, yc + 0.004, z_edge - sign * 0.0006])
+            p_fwd_out = np.array([xq, yc + 0.004, z_edge + sign * 0.0020])
+            p_aft_out = np.array([xq, yc - 0.012, z_aft + sign * 0.0020])
+            ring = [p_aft_in, p_fwd_in, p_fwd_out, p_aft_out]
+            if sign < 0:
+                ring = ring[::-1]
+            rings.append(np.array(ring))
+        bay.loft(rings)
+
+    # 12 perimeter stainless retainer screws (4 upper flange, 4 lower flange, 2 left strap, 2 right strap).
+    for xq in (-3.195, -3.105, -3.015, -2.925):
+        yc = y_cut(xq) - 0.0055
+        zb, zt = z_bounds(xq, yc)
+        housing("Fasteners").bar(
+            np.array([xq, yc, zt + 0.0005]), np.array([xq, yc, zt + 0.0032]), 0.0022, 8
+        )
+        housing("Fasteners").bar(
+            np.array([xq, yc, zb - 0.0005]), np.array([xq, yc, zb - 0.0032]), 0.0022, 8
+        )
+    for x_end in (bay_x0, bay_x1):
+        for th in (-0.52, 0.52):
+            sp = nose_point(x_end, th, 0.0018)
+            sn = nose_normal(x_end, th)
+            housing("Fasteners").bar(sp - 0.0015 * sn, sp + 0.0016 * sn, 0.0022, 8)
+
+    # 4. Dual unobstructed circular PAR-36 lamps inside the recessed bay.
+    for name, lx in (("LandingLight", -2.950), ("TaxiLight", -3.170)):
+        yc = y_cut(lx)
+        zb, zt = z_bounds(lx, yc)
+        z_mid = 0.5 * (zb + zt)
+        bowl = np.array([lx, yc - 0.005, z_mid])
         housing("Chrome").revolve(
             bowl,
             fwd,
             [
-                (0.0, 0.008),
-                (0.004, 0.018),
-                (0.009, 0.024),
-                (0.014, 0.027),
-                (0.016, 0.027),
-                (0.016, 0.0245),
-                (0.009, 0.022),
-                (0.004, 0.015),
+                (0.000, 0.007),
+                (0.004, 0.016),
+                (0.010, 0.0225),
+                (0.016, 0.0255),
+                (0.019, 0.0255),
+                (0.019, 0.0230),
+                (0.010, 0.0205),
+                (0.004, 0.0135),
             ],
             32,
             True,
         )
-        # Retaining clamp ring around each PAR-36 lamp.
+        # Turned brushed retaining clamp ring around each PAR-36 lamp + 3 aiming screws.
         housing("Brushed").revolve(
-            bowl + 0.014 * fwd,
+            bowl + 0.0175 * fwd,
             fwd,
-            [(0.0025, 0.0245), (0.0, 0.0245), (0.0, 0.0285), (0.0025, 0.0285)],
+            [(0.0035, 0.0225), (0.0, 0.0225), (0.0, 0.0268), (0.0035, 0.0268)],
             32,
             True,
         )
+        for ang_deg in (90.0, 210.0, 330.0):
+            rad = np.deg2rad(ang_deg)
+            sp = (
+                bowl
+                + 0.0205 * fwd
+                + 0.0248 * (np.cos(rad) * span_vec + np.sin(rad) * up)
+            )
+            housing("Fasteners").bar(sp - 0.002 * fwd, sp + 0.0018 * fwd, 0.0018, 8)
         lights("LandingLens", name).revolve(
-            bowl + 0.007 * fwd,
+            bowl + 0.010 * fwd,
             fwd,
             [
-                (0.0, 0.022),
-                (0.005, 0.024),
-                (0.009, 0.022),
-                (0.012, 0.016),
-                (0.0135, 0.007),
-                (0.014, 0.002),
+                (0.000, 0.0215),
+                (0.005, 0.0232),
+                (0.009, 0.0215),
+                (0.0125, 0.0155),
+                (0.0145, 0.0070),
+                (0.0152, 0.0018),
             ],
             32,
         )
 
-    # Curved clear acrylic leading-edge cover seated flush in front of the lamps.
-    cover_x = np.linspace(-0.154, 0.154, 17)
-    cover_z = np.linspace(-0.026, 0.026, 9)
-    grid = np.empty((len(cover_z), len(cover_x), 3))
-    for iz, dz in enumerate(cover_z):
-        bulge = 0.006 * (1.0 - (dz / 0.026) ** 2)
-        for ix, dx in enumerate(cover_x):
-            grid[iz, ix] = center + dx * span_vec + dz * up + (0.001 + bulge) * fwd
+    # 5. Flush curved clear acrylic leading-edge cover following the exact NACA 2412 nose contour.
+    grid = np.empty((len(thetas), len(xs_grid), 3))
+    for iz, th in enumerate(thetas):
+        for ix, xq in enumerate(xs_grid):
+            grid[iz, ix] = nose_point(float(xq), float(th), 0.0006)
     idx = np.arange(grid.size // 3).reshape(grid.shape[:2])
-    faces = triangles(idx[:-1, :-1], idx[:-1, 1:], idx[1:, 1:], idx[1:, :-1])
+    # Outward winding: +iz goes bottom->top along nose, +ix goes outboard->inboard (+X); +Z x +X = +Y (outward).
+    faces = triangles(idx[:-1, :-1], idx[1:, :-1], idx[1:, 1:], idx[:-1, 1:])
     cover("CoverGlass", "LandingLightCover").add(grid, faces)
 
 
