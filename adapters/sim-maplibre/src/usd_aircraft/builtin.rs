@@ -80,6 +80,7 @@ impl BuiltinAirframe {
                 vec![
                     ("c172.usdc", EMBEDDED_C172_USDC),
                     ("c172p_airframe.usda", layer::C172P_AIRFRAME_USDA),
+                    ("c172p_detail.usdc", layer::C172P_DETAIL_USDC),
                     ("d_ecjb.usda", layer::D_ECJB_USDA),
                     ("d_ecjb_livery.usda", layer::D_ECJB_LIVERY_USDA),
                 ],
@@ -110,7 +111,11 @@ impl BuiltinAirframe {
         for (name, bytes) in layers {
             resolver.insert(name, AssetBuffer::from(bytes));
         }
-        let package = (self == Self::N642sp).then(c172s).transpose()?;
+        let package = match self {
+            Self::N642sp => Some(c172s()?),
+            Self::DEcjb => Some(c172p()?),
+            Self::C172 | Self::Raketa => None,
+        };
         let instruments = package
             .as_ref()
             .and_then(sim_pack::LoadedSyspack::instrument_pack);
@@ -132,6 +137,12 @@ impl BuiltinAirframe {
 fn c172s() -> Result<sim_pack::LoadedSyspack, MapAdapterError> {
     sim_pack::builtin_c172s_package().map_err(|error| MapAdapterError::OpenUsd {
         detail: format!("C172S package failed verification: {error}"),
+    })
+}
+
+fn c172p() -> Result<sim_pack::LoadedSyspack, MapAdapterError> {
+    sim_pack::builtin_c172p_package().map_err(|error| MapAdapterError::OpenUsd {
+        detail: format!("C172P package failed verification: {error}"),
     })
 }
 
@@ -175,15 +186,7 @@ impl UsdAircraftAsset {
 
     /// Composes `N53295`, the selectable 1982 Cessna 172P Skyhawk II per-tail stage.
     pub fn embedded_c172p_n53295() -> Result<Self, MapAdapterError> {
-        Self::from_usd_layers(
-            "n53295.usda",
-            [
-                ("c172.usdc", EMBEDDED_C172_USDC.into()),
-                ("c172p_airframe.usda", layer::C172P_AIRFRAME_USDA.into()),
-                ("n53295.usda", layer::N53295_USDA.into()),
-                ("n53295_livery.usda", layer::N53295_LIVERY_USDA.into()),
-            ],
-        )
+        Self::from_syspack_livery(&c172p()?, "n53295")
     }
 
     /// A copy of the embedded `Raketa` (`retro_rocket_v4.usd`) OpenUSD stage.

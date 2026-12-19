@@ -107,6 +107,7 @@ static C172P_ASSETS: &[(&str, &[u8])] = &[
     ),
     ("usd/c172.usdc", usd_layers::C172_USDC),
     ("usd/c172p_airframe.usda", usd_layers::C172P_AIRFRAME_USDA),
+    ("usd/c172p_detail.usdc", usd_layers::C172P_DETAIL_USDC),
     ("usd/d_ecjb.usda", usd_layers::D_ECJB_USDA),
     (
         "usd/d_ecjb_livery.json",

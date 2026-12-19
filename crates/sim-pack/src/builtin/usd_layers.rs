@@ -23,6 +23,9 @@ pub static N172SP_LIVERY_USDA: &[u8] =
 /// (`usd/c172p_airframe.usda`).
 pub static C172P_AIRFRAME_USDA: &[u8] =
     include_bytes!("../../../../vehicles/c172p/usd/c172p_airframe.usda");
+/// Generated 172P analog instrument panel, dual controls, cabin interior, and curved glazing.
+pub static C172P_DETAIL_USDC: &[u8] =
+    include_bytes!("../../../../vehicles/c172p/usd/c172p_detail.usdc");
 /// The `D-ECJB` root layer (`usd/d_ecjb.usda`).
 pub static D_ECJB_USDA: &[u8] = include_bytes!("../../../../vehicles/c172p/usd/d_ecjb.usda");
 /// The `D-ECJB` livery layer (`usd/d_ecjb_livery.usda`).

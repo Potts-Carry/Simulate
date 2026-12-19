@@ -2,18 +2,23 @@
 (
     defaultPrim = "C172"
     doc = """Cessna 172P Skyhawk II / Reims F172P variant airframe layer over the generic
-BSD-3-Clause c172.usdc mesh: 65.0-in POH wheelbase (Cessna 172P Information Manual
-Fig. 1-1 Note 2 & Fig. 6-7), bare 6.00-6 main and 5.00-5 nose gear, brake discs and
-calipers, cabin headliner, 1980s Cessna 172P VHF roof whips, VOR fin dipole, dorsal
-ELT whip, belly transponder & marker-beacon antennas, left-wing landing/taxi lamps,
-wingtip nav/strobe lights, pitot mast & tube, right-elevator trim tab, static wicks,
-and overall white base coat."""
+BSD-3-Clause c172.usdc mesh. The generated c172p_detail.usdc supplies the 1980s
+analog instrument panel, dual controls, sculpted cabin interior, headliner, and
+curved windscreen. This layer configures the 65.0-in POH wheelbase (Cessna 172P
+Information Manual Fig. 1-1 Note 2 & Fig. 6-7), bare 6.00-6 main and 5.00-5 nose
+gear, brake discs and calipers, 1980s VHF roof whips, VOR fin dipole, dorsal ELT
+whip, belly transponder & marker-beacon antennas, left-wing landing/taxi lamps,
+wingtip nav/strobe lights, pitot mast & tube, right-elevator trim tab, static
+wicks, and overall white base coat."""
     metersPerUnit = 1
+    subLayers = [@c172p_detail.usdc@]
     upAxis = "Z"
 )
 
 over "C172"
 {
+    custom bool sim:enclosedCabin = true
+
     over "Materials"
     {
         def Material "MatPropBladeSatinBlack"
@@ -160,20 +165,6 @@ over "C172"
             }
         }
 
-        def Material "MatHeadliner"
-        {
-            token outputs:surface.connect = </C172/Materials/MatHeadliner/PreviewSurface.outputs:surface>
-
-            def Shader "PreviewSurface"
-            {
-                uniform token info:id = "UsdPreviewSurface"
-                color3f inputs:diffuseColor = (0.62, 0.59, 0.53)
-                float inputs:metallic = 0
-                float inputs:roughness = 0.9
-                token outputs:surface
-            }
-        }
-
         def Material "MatWheelAlloy"
         {
             token outputs:surface.connect = </C172/Materials/MatWheelAlloy/PreviewSurface.outputs:surface>
@@ -300,19 +291,6 @@ over "C172"
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
             rel material:binding = </C172/Materials/MatBrakeSteel>
             custom token sim:partRole = "gear_struts"
-        }
-
-        def Cube "Headliner" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
-        {
-            double size = 1
-            double3 xformOp:translate = (0, -0.3, 0.6955)
-            float xformOp:rotateX = 6.56
-            float3 xformOp:scale = (0.94, 1.3, 0.01)
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX", "xformOp:scale"]
-            rel material:binding = </C172/Materials/MatHeadliner>
-            custom token sim:partRole = "cabin_interior"
         }
 
         # 1980s Cessna 172P / Reims F172P twin swept-back VHF roof whips.

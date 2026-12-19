@@ -72,19 +72,19 @@ pub(super) fn check_panel(asset: &UsdAircraftAsset) {
 
 #[test]
 fn only_the_enclosed_cabin_receives_daytime_adaptation() -> Result<(), TestError> {
-    let asset = UsdAircraftAsset::builtin(BuiltinAirframe::N642sp)?;
-    check_panel(&asset);
     let part = PartRole::CabinInterior;
     let eye = SlotCameraRole::PilotEye;
-    assert_eq!(asset.cabin_daylight(part, eye, 0.8), 0.8);
-    assert_eq!(asset.cabin_daylight(part, eye, 0.), 0.);
-    assert_eq!(asset.cabin_daylight(PartRole::NoseCowling, eye, 1.), 0.);
-    assert_eq!(asset.cabin_daylight(part, SlotCameraRole::External, 1.), 0.);
-    for other in [BuiltinAirframe::C172, BuiltinAirframe::DEcjb] {
-        let open = UsdAircraftAsset::builtin(other)?;
-        assert_eq!(open.cabin_daylight(part, eye, 1.), 0.);
-        assert!(open.display_atlas().is_none());
+    for enclosed in [BuiltinAirframe::N642sp, BuiltinAirframe::DEcjb] {
+        let asset = UsdAircraftAsset::builtin(enclosed)?;
+        check_panel(&asset);
+        assert_eq!(asset.cabin_daylight(part, eye, 0.8), 0.8);
+        assert_eq!(asset.cabin_daylight(part, eye, 0.), 0.);
+        assert_eq!(asset.cabin_daylight(PartRole::NoseCowling, eye, 1.), 0.);
+        assert_eq!(asset.cabin_daylight(part, SlotCameraRole::External, 1.), 0.);
     }
+    let open = UsdAircraftAsset::builtin(BuiltinAirframe::C172)?;
+    assert_eq!(open.cabin_daylight(part, eye, 1.), 0.);
+    assert!(open.display_atlas().is_none());
     Ok(())
 }
 

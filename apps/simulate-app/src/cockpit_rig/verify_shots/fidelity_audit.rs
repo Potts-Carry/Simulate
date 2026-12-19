@@ -24,6 +24,7 @@ use crate::hangar::load_model;
 use crate::sky_rig::SkyFrame;
 use crate::vehicles::FreeFlightVehicle;
 
+mod c172p;
 mod c172s;
 mod ortho;
 mod shots;

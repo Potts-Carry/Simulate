@@ -15,14 +15,15 @@
     "performance/pitot_static_calibration.json": { "sha256": "071b541ec04d765664ec4384eb946bb2dde1017ab6047ac8c2b2dbf3e79818fe", "size_bytes": 1789 },
     "performance/poh_benchmarks.json": { "sha256": "d9134efc8f4410d97e6fda597af73dc201399f1b57a4f3971dbdcd2b48b4878b", "size_bytes": 7349 },
     "usd/c172.usdc": { "sha256": "f5904a4344cc7db3154861c291656384f277644c807c91535f703ea485a32b68", "size_bytes": 295715 },
-    "usd/c172p_airframe.usda": { "sha256": "9a57eb6e9e255e387bb02defd0c4e6ac053549a81abb6aa78d06ec0565b0e5f1", "size_bytes": 31305 },
-    "usd/d_ecjb.usda": { "sha256": "25ba981a456e531ca79757171bdc7ba5cf0c863cb0664e252b7faa79cc6c56b4", "size_bytes": 461 },
+    "usd/c172p_airframe.usda": { "sha256": "4339022de212ef6dcf47d6974c320eeb8e78ad672f00e6fc98a56b8003b9d0a3", "size_bytes": 30528 },
+    "usd/c172p_detail.usdc": { "sha256": "6f16a54c8969aa65f225a6b5379b85b099537d8ad57a891c56f970cf5f87e58c", "size_bytes": 2319475 },
+    "usd/d_ecjb.usda": { "sha256": "3e818aea8c245f1e7ca09fb034e334cf85db58951bc23778a0872a3362ebad3b", "size_bytes": 720 },
     "usd/d_ecjb_livery.json": { "sha256": "751b7bb357cc27ebb087a97bd588a0dfdf8cc42dda1569652c0cafd46ab64041", "size_bytes": 3356 },
     "usd/d_ecjb_livery.usda": { "sha256": "870b9a4aea8ae818bd964372bec9c80d1be3abea7fb9f7de821066de2c3d5285", "size_bytes": 186665 },
-    "usd/n53295.usda": { "sha256": "9e0226a10377db06d9e2c8b74a1c34c3aa8e3a520dafa92a4ca948bc60827c86", "size_bytes": 374 },
+    "usd/n53295.usda": { "sha256": "fbb92205cce079704c024587876aa8c8e096b72133d7250e984dfb7fa6d4d972", "size_bytes": 633 },
     "usd/n53295_livery.json": { "sha256": "ca5749d921414f7d0846f354c6f47c238eba78505b2e877a8b7a5e70cec80f95", "size_bytes": 2104 },
     "usd/n53295_livery.usda": { "sha256": "9cc51c27c9c0c2b94ef33f7dd067a32617b7c4a3e923e77d55e031dc9b589cda", "size_bytes": 196861 },
-    "views/cameras.json": { "sha256": "ee266d85c366b379bcc1cb28b869521fbbc7f5fac5dab430cc76cc906fb50347", "size_bytes": 2575 }
+    "views/cameras.json": { "sha256": "42452d53d35301ebbc1860054c573729dda49520627d3f70cb897dbd30877207", "size_bytes": 3672 }
   },
   "components": [
     {

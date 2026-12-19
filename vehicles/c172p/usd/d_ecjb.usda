@@ -12,4 +12,18 @@ over c172p_airframe.usda and the generic BSD-3-Clause c172.usdc airframe."""
 over "C172"
 {
     string sim:tail = "D-ECJB"
+
+    over "Cabin"
+    {
+        over "InstrumentPanel"
+        {
+            over "Placards"
+            {
+                over "Registration"
+                {
+                    string sim:placard = "D-ECJB"
+                }
+            }
+        }
+    }
 }
