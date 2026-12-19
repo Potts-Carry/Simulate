@@ -178,7 +178,7 @@ def dorsal_elt(parts, hardware, spine):
     """Dorsal 406/121.5 MHz ELT teardrop mounting fairing and swept airfoil blade."""
     conformal_blade(
         spine,
-        parts("AntennaBeige", "EltAntenna"),
+        parts("AntennaBeige", "EltAntennaBlade"),
         hardware,
         x0=0.0,
         y0=-1.95,

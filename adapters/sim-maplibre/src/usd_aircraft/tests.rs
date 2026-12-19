@@ -379,7 +379,10 @@ fn n642sp_carries_its_antennas_lights_and_flight_control_details() {
     assert_eq!(role_of("/LandingLight"), Some(PartRole::LandingLight));
     assert_eq!(role_of("/StrobeLeft"), Some(PartRole::BeaconLight));
     assert_eq!(role_of("/Rudder/TailLight"), Some(PartRole::Rudder));
-    assert_eq!(role_of("/Elevator/TrimTab"), Some(PartRole::Elevator));
+    assert_eq!(
+        role_of("/Elevator/TrimTab/Surface"),
+        Some(PartRole::Elevator)
+    );
     assert_eq!(
         role_of("/AileronLeft/StaticWickOuter"),
         Some(PartRole::AileronLeft)

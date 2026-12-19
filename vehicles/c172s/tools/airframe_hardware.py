@@ -420,7 +420,7 @@ def stall_warning(assembly, base):
     span = unit(p_r - p_l)
     fwd = unit(np.cross(Z, span))
     up = np.cross(span, fwd)
-    hw = assembly.group("Airframe/WingHardware", "wing_hardware")
+    hw = assembly.group("Airframe/WingHardware", "cabin_exterior")
     hw("Brushed").box(p + 0.001 * fwd, (0.062, 0.005, 0.024), 0.006, 3, (span, fwd, up), bevel=0.0012)
     hw("InletDark", "StallWarningInlet").box(
         p + 0.0028 * fwd, (0.036, 0.003, 0.011), 0.0025, 2, (span, fwd, up)
@@ -434,7 +434,7 @@ def stall_warning(assembly, base):
 def pitot_probe(assembly, base):
     """Sculpted heated Cessna L-shaped pitot mast, conformal base and chamfered tube."""
     wing_z = Skin(base, ["HighWingTrim"], 2)
-    hw = assembly.group("Airframe/WingHardware", "wing_hardware")
+    hw = assembly.group("Airframe/WingHardware", "cabin_exterior")
     x0, y0 = -2.40, 0.285
     root = wing_z.point((x0, y0), -1)
 
@@ -666,8 +666,8 @@ def rudder_tail_light(assembly, base):
     rud = assembly.group("ControlSurfaces/Rudder", "rudder")
     # Rudder trailing edge at z = 0.125 sits at (-0.015, -0.604, 0.125) in Rudder local frame.
     c = np.array([-0.015, -0.604, 0.125])
-    # Streamlined white fairing straddling the rudder trailing edge.
-    rud("WhitePaint", "TailLightFairing").revolve(
+    # Streamlined white shroud straddling the rudder trailing edge.
+    rud("WhitePaint", "TailLightShroud").revolve(
         c + 0.030 * Y,
         -Y,
         [
