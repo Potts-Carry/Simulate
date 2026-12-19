@@ -2,8 +2,8 @@
 
 import numpy as np
 from cowling import apron
-from panel import GLARE_STATIONS, SHAPE
-from surfaces import X, Y, Z, retaining_screw, triangles, unit
+from panel import GLARE_STATIONS, glare_height
+from surfaces import X, Y, Z, catmull_rom, retaining_screw, triangles, unit
 
 # Measured anchors on c172.usdc with a fair curve through the wraparound
 # corners. Each half runs from the centre plane to the A-pillar. Adjacent
@@ -153,11 +153,8 @@ def retaining_strip(outer, contact, edge, up, normal):
 
 
 def panel_edge(y, x):
-    """Upper or side contour of the existing glare shield at the requested station."""
-    stations, scales, heights = np.asarray(GLARE_STATIONS).T
-    width = np.interp(y, stations, scales)
-    rise = np.interp(y, stations, heights)
-    return np.interp(-np.abs(x) / width, *np.asarray(SHAPE).T) + rise
+    """Upper or side contour of the smooth glare shield at the requested station."""
+    return glare_height(y, x)
 
 
 def sill(inside, edge, up, normal):
@@ -203,22 +200,31 @@ def sill(inside, edge, up, normal):
     )
     # Return the ends of the brow into the door ledge. Keep the inboard edge
     # outboard of the panel markings. The side patches overlap the sill.
-    for side in (-1, 1):
-        rings = []
-        for y, low, high in (
+    side_knots = np.array(
+        [
             (0.532, 0.155, 0.164),
             (0.543, 0.148, 0.173),
-            (0.552, 0.143, 0.18),
-            (0.56, 0.141, 0.182),
+            (0.552, 0.143, 0.180),
+            (0.560, 0.141, 0.182),
             (0.605, 0.132, 0.185),
-            (0.646, 0.12, 0.18),
-        ):
+            (0.646, 0.120, 0.180),
+        ],
+        dtype=float,
+    )
+    smooth_side = catmull_rom(side_knots, samples_per_seg=4)
+    for side in (-1, 1):
+        rings = []
+        for y, low, high in smooth_side:
+            h = high - low
             profile = [
                 (0.501, low),
-                (0.477, low),
-                (0.471, low + 0.003),
-                (0.470, high - 0.005),
-                (0.474, high),
+                (0.478, low),
+                (0.4725, low + 0.0022),
+                (0.4702, low + 0.0065),
+                (0.4698, low + 0.50 * h),
+                (0.4704, high - 0.0055),
+                (0.4730, high - 0.0018),
+                (0.4765, high),
                 (0.493, high),
                 (0.501, high - 0.004),
             ]
@@ -258,7 +264,7 @@ def header(inside, edge, up, normal):
 
 def windscreen(assembly, glass, aperture):
     """Build one continuous curved pane. The side posts share its two end rails."""
-    samples = 3
+    samples = 4
     grid = fair([fair(mirror(row), samples) for row in SECTIONS], 3)
     u, v = np.gradient(grid, axis=(0, 1))
     normal = unit(np.cross(u, v))
@@ -307,32 +313,70 @@ def windscreen(assembly, glass, aperture):
 
 
 def outlet(part, center, facing):
-    """Recessed dark eyeball outlet in a tapered molded surround."""
+    """Recessed directional eyeball air vent in a tapered molded surround."""
     axis = unit(facing)
     right = unit(np.cross(Z, axis))
     up = np.cross(axis, right)
     part("DoorTrim").revolve(
         center,
         axis,
-        [(-0.051, 0.036), (-0.019, 0.039), (-0.004, 0.034), (0, 0.030)],
-        16,
+        [
+            (-0.051, 0.0365),
+            (-0.028, 0.0395),
+            (-0.014, 0.0380),
+            (-0.004, 0.0338),
+            (0.0, 0.0302),
+        ],
+        28,
     )
-    part("Yoke").revolve(
+    # Turned satin-black retaining bezel with stepped inner groove.
+    part("AnodizedBlack").revolve(
         center,
         axis,
-        [(-0.002, 0.029), (0.004, 0.029), (0.007, 0.027), (0.007, 0.022), (0.002, 0.020)],
-        20,
+        [
+            (-0.002, 0.0295),
+            (0.003, 0.0298),
+            (0.0065, 0.0285),
+            (0.0075, 0.0260),
+            (0.0072, 0.0235),
+            (0.0052, 0.0222),
+            (0.0010, 0.0218),
+            (-0.002, 0.0230),
+        ],
+        32,
         True,
     )
-    part("HardRubber").bar(center - 0.002 * axis, center + 0.002 * axis, 0.022, 16)
-    for height in (-0.007, 0.003):
+    # Recessed dark duct throat + spherical rotating eyeball shell.
+    part("HardRubber").bar(center - 0.005 * axis, center - 0.001 * axis, 0.0218, 24)
+    ball_r = 0.0205
+    ball_profile = [
+        (0.001 + ball_r * np.cos(a) * 0.42, ball_r * np.sin(a))
+        for a in np.linspace(0.56 * np.pi, 0.24 * np.pi, 7)
+    ]
+    ball_profile += [
+        (0.0060, 0.0155),
+        (0.0045, 0.0138),
+        (0.0005, 0.0138),
+    ]
+    part("Yoke").revolve(center, axis, ball_profile, 28, True)
+    # Directional louver vanes and central thumb tab.
+    for height in (-0.009, -0.003, 0.003, 0.009):
+        span = 2.0 * np.sqrt(max(0.0136**2 - height**2, 1e-6))
         part("Charcoal").box(
-            center + 0.004 * axis + height * up,
-            (0.037, 0.004, 0.002),
-            0.001,
+            center + 0.0045 * axis + height * up,
+            (span, 0.005, 0.0014),
+            0.0006,
             2,
             (right, axis, -up),
         )
+    part("Charcoal").box(
+        center + 0.0068 * axis,
+        (0.0028, 0.0065, 0.024),
+        0.0010,
+        2,
+        (right, axis, -up),
+    )
+    part("Chrome").bar(center + 0.005 * axis, center + 0.0102 * axis, 0.0024, 12)
 
 
 def post(inside, outer, edge, normal, up, side, aperture):
@@ -360,7 +404,7 @@ def post(inside, outer, edge, normal, up, side, aperture):
             [[side * 0.519, 0.331, 0.641], [side * 0.504, 0.313, 0.672]],
         )
     )
-    profile = np.array(
+    profile = catmull_rom(
         [
             (0, 0.002),
             (0.009, 0.005),
@@ -373,7 +417,9 @@ def post(inside, outer, edge, normal, up, side, aperture):
             (0.035, -0.077),
             (0.011, -0.076),
             (0, -0.068),
-        ]
+        ],
+        samples_per_seg=2,
+        closed=True,
     )
     toward = -side * X
     loops = [p + np.outer(profile[:, 0], toward) + np.outer(profile[:, 1], Y) for p in path]

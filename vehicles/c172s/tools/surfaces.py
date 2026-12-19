@@ -50,6 +50,16 @@ FINISHES = {
     "Tread": ((0.018, 0.019, 0.021), 0.0, 0.89),
     "Forging": ((0.427, 0.423, 0.408), 0.62, 0.39),
     "Oxide": ((0.066, 0.056, 0.047), 0.52, 0.58),
+    "AnodizedBlack": ((0.022, 0.024, 0.028), 0.32, 0.36),
+    "Chrome": ((0.76, 0.77, 0.78), 0.92, 0.16),
+    "Brass": ((0.64, 0.50, 0.24), 0.85, 0.30),
+    "AmberJewel": ((0.22, 0.11, 0.012), 0.12, 0.10),
+    "BlueJewel": ((0.015, 0.055, 0.18), 0.12, 0.10),
+    "RedJewel": ((0.18, 0.015, 0.012), 0.12, 0.10),
+    "WhiteJewel": ((0.55, 0.54, 0.50), 0.08, 0.14),
+    # Translucent finishes: (diffuse_rgb, metallic, roughness, opacity).
+    "CoverGlass": ((0.80, 0.84, 0.86), 0.0, 0.05, 0.085),
+    "VisorTint": ((0.06, 0.09, 0.07), 0.0, 0.08, 0.44),
 }
 
 
@@ -69,15 +79,135 @@ def circle(n):
     return np.cos(t), np.sin(t)
 
 
-def retaining_screw(part, p, normal=-Y):
-    """Bevelled retaining screw on a vertical panel or side post, facing the crew."""
-    part("Charcoal").bar(p - 0.009 * normal, p + 0.002 * normal, 0.0036, 12)
-    part("Fasteners").bar(p + 0.002 * normal, p + 0.0027 * normal, 0.0031, 12, tip=0.00265)
-    right = np.cross(Z, normal)
+def catmull_rom(knots, samples_per_seg=8, alpha=0.5, closed=False):
+    """Centripetal Catmull-Rom spline (alpha=0.5) avoiding overshoot on uneven knots."""
+    pts = np.asarray(knots, dtype=float)
+    m = len(pts)
+    if m < 2:
+        return pts.copy()
+    if closed:
+        ext = np.vstack((pts[-1:], pts, pts[:2]))
+        seg_count = m
+    else:
+        ext = np.vstack((2.0 * pts[0] - pts[1], pts, 2.0 * pts[-1] - pts[-2]))
+        seg_count = m - 1
+    out = []
+    for i in range(seg_count):
+        p0, p1, p2, p3 = ext[i], ext[i + 1], ext[i + 2], ext[i + 3]
+        t0 = 0.0
+        t1 = t0 + max(float(np.linalg.norm(p1 - p0)), 1e-9) ** alpha
+        t2 = t1 + max(float(np.linalg.norm(p2 - p1)), 1e-9) ** alpha
+        t3 = t2 + max(float(np.linalg.norm(p3 - p2)), 1e-9) ** alpha
+        t = np.linspace(t1, t2, samples_per_seg, endpoint=False)[:, None]
+        a1 = (t1 - t) / (t1 - t0) * p0 + (t - t0) / (t1 - t0) * p1
+        a2 = (t2 - t) / (t2 - t1) * p1 + (t - t1) / (t2 - t1) * p2
+        a3 = (t3 - t) / (t3 - t2) * p2 + (t - t2) / (t3 - t2) * p3
+        b1 = (t2 - t) / (t2 - t0) * a1 + (t - t0) / (t2 - t0) * a2
+        b2 = (t3 - t) / (t3 - t1) * a2 + (t - t1) / (t3 - t1) * a3
+        c = (t2 - t) / (t2 - t1) * b1 + (t - t1) / (t2 - t1) * b2
+        out.append(c)
+    if not closed:
+        out.append(pts[-1:])
+    return np.vstack(out)
+
+
+def resample_polyline(points, count):
+    """Arc-length-uniform resampling of an open polyline to `count` points."""
+    pts = np.asarray(points, dtype=float)
+    seg = np.linalg.norm(np.diff(pts, axis=0), axis=1)
+    s = np.concatenate(([0.0], np.cumsum(seg)))
+    targets = np.linspace(0.0, s[-1], count)
+    return np.stack([np.interp(targets, s, pts[:, k]) for k in range(pts.shape[1])], axis=1)
+
+
+def smooth_curve(knots, count, samples_per_seg=12, alpha=0.5):
+    """Centripetal Catmull-Rom curve resampled to `count` uniform arc-length points."""
+    return resample_polyline(catmull_rom(knots, samples_per_seg, alpha, closed=False), count)
+
+
+def retaining_screw(part, p, normal=-Y, radius=0.0032):
+    """Bevelled pan-head retaining screw with grommet collar and recessed cross slot."""
+    n = unit(np.asarray(normal, dtype=float))
+    p = np.asarray(p, dtype=float)
+    part("Charcoal").revolve(
+        p,
+        n,
+        [(-0.008, radius * 1.12), (0.0005, radius * 1.18), (0.0014, radius * 1.05)],
+        16,
+    )
+    part("Fasteners").revolve(
+        p,
+        n,
+        [
+            (0.0012, radius * 0.98),
+            (0.0018, radius * 0.98),
+            (0.0023, radius * 0.85),
+            (0.00265, radius * 0.55),
+            (0.00275, radius * 0.12),
+        ],
+        16,
+    )
+    right = unit(np.cross(Z, n) if abs(n[2]) < 0.9 else np.cross(X, n))
+    up = np.cross(n, right)
     angle = (p[0] * 143.0 + p[2] * 87.0) % (np.pi * 0.5)
-    end = p + 0.00275 * normal
-    for axis in (np.cos(angle) * right + np.sin(angle) * Z, np.cos(angle) * Z - np.sin(angle) * right):
-        part("HardRubber").bar(end - 0.0019 * axis, end + 0.0019 * axis, 0.00048, 5)
+    end = p + 0.00278 * n
+    slot = radius * 0.62
+    for axis in (np.cos(angle) * right + np.sin(angle) * up, np.cos(angle) * up - np.sin(angle) * right):
+        part("HardRubber").bar(end - slot * axis, end + slot * axis, radius * 0.145, 5)
+
+
+def knurl_grip(mesh, center, axis, radius, length, teeth=22, rows=4, depth=0.00042):
+    """Faceted diamond-knurled cylindrical barrel with flat end caps."""
+    u, v, w = frame(axis)
+    center = np.asarray(center, dtype=float)
+    nodes = 2 * teeth
+    last = 2 * rows
+    half = length / last
+    angles = np.arange(nodes) * (2 * np.pi / nodes)
+    radial = np.outer(np.cos(angles), u) + np.outer(np.sin(angles), v)
+    pts = []
+    faces = []
+    normals = []
+
+    def node(i, j):
+        ii = i % nodes
+        crest = ((ii + j) % 2 == 0) and (0 < j < last)
+        r = radius + (depth if crest else 0.0)
+        return center + radial[ii] * r + w * (half * j)
+
+    def add_tri(a, b, c, out_hint):
+        n = np.cross(b - a, c - a)
+        norm = float(np.linalg.norm(n))
+        if norm < 1e-12:
+            return
+        n /= norm
+        if np.dot(n, out_hint) < 0.0:
+            b, c = c, b
+            n = -n
+        base = len(pts)
+        pts.extend((a, b, c))
+        faces.append((base, base + 1, base + 2))
+        normals.extend((n, n, n))
+
+    for i in range(nodes):
+        out_dir = radial[i]
+        for j in range(last + 1):
+            if (i + j) % 2 != 0:
+                continue
+            l_pt, t_pt, r_pt = node(i - 1, j), node(i, j), node(i + 1, j)
+            if j > 0:
+                p_pt = node(i, j - 1)
+                add_tri(l_pt, p_pt, t_pt, out_dir)
+                add_tri(t_pt, p_pt, r_pt, out_dir)
+            if j < last:
+                q_pt = node(i, j + 1)
+                add_tri(l_pt, t_pt, q_pt, out_dir)
+                add_tri(t_pt, r_pt, q_pt, out_dir)
+    mesh.add(pts, faces, normals)
+    start_ring = np.array([node(i, 0) for i in range(nodes)])
+    end_ring = np.array([node(i, last) for i in range(nodes)])
+    mesh.cap(start_ring[::-1])
+    mesh.cap(end_ring)
 
 
 def rounded(width, height, radius, segments):
@@ -238,6 +368,14 @@ class Mesh:
         self.cap(rim)
         return np.vstack((rim, center))
 
+    def disc(self, center, radius, normal=-Y, n=64):
+        """Flat circular disc facing `normal` (e.g. instrument cover crystal)."""
+        u, v, _ = frame(normal)
+        c, s = circle(n)
+        rim = np.asarray(center, dtype=float) + radius * (np.outer(c, u) + np.outer(s, v))
+        self.cap(rim)
+        return rim
+
     def insert(self, center, radius, perimeter):
         """Fascia pierced for a horizon drum. Keep the outer bevel off its printed scale."""
         # Add stations on long edges so the circular aperture stays round.
@@ -292,15 +430,20 @@ def finish(stage, name):
     """Bind an existing finish or create its linear UsdPreviewSurface once."""
     path = "/C172/Materials/Mat" + name
     if not stage.GetPrimAtPath(path) and name in FINISHES:
-        rgb, metal, rough = FINISHES[name]
+        spec = FINISHES[name]
+        rgb, metal, rough = spec[:3]
+        opacity = spec[3] if len(spec) > 3 else None
         material = UsdShade.Material.Define(stage, path)
         shader = UsdShade.Shader.Define(stage, path + "/PreviewSurface")
         shader.CreateIdAttr("UsdPreviewSurface")
-        for key, ty, value in (
+        inputs = [
             ("diffuseColor", Sdf.ValueTypeNames.Color3f, Gf.Vec3f(*rgb)),
             ("metallic", Sdf.ValueTypeNames.Float, metal),
             ("roughness", Sdf.ValueTypeNames.Float, rough),
-        ):
+        ]
+        if opacity is not None:
+            inputs.append(("opacity", Sdf.ValueTypeNames.Float, opacity))
+        for key, ty, value in inputs:
             shader.CreateInput(key, ty).Set(value)
         material.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), "surface")
     return Sdf.Path(path)
@@ -385,3 +528,6 @@ class Assembly:
                 UsdGeom.XformCommonAPI(prim).SetTranslate(Gf.Vec3d(*self.origins[name]))
             controls(prim, joints)
             source.write(mesh)
+            spec = FINISHES.get(material)
+            if role == "cabin_glass" or (spec is not None and len(spec) > 3 and spec[3] < 1.0):
+                mesh.CreateDoubleSidedAttr(True)

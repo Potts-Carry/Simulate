@@ -112,15 +112,24 @@ def verify_stage(path):
     check(stage.GetDefaultPrim().GetAttribute("sim:enclosedCabin").Get(), "missing cabin")
     registration = stage.GetPrimAtPath("/C172/Cabin/InstrumentPanel/Placards/Registration")
     check(registration.GetAttribute("sim:placard").Get() == path.stem.upper(), "wrong registration")
-    triangles, labels, panels, tires, wing = [], [], {}, {}, []
+    triangles, labels, dial_triangles, dial_labels, panels, tires, wing = [], [], [], [], {}, {}, []
     disc = None
     for prim in stage.Traverse():
         if not prim.IsA(UsdGeom.Mesh):
             continue
         points, faces = verify_mesh(prim)
         name = str(prim.GetPath())
-        triangles.append(points[faces])
+        tri = points[faces]
+        triangles.append(tri)
         labels.extend([name] * len(faces))
+        if prim.GetName() == "CoverGlass":
+            mat = UsdShade.MaterialBindingAPI(prim).ComputeBoundMaterial()[0]
+            shader = mat.GetPrim().GetChild("PreviewSurface")
+            opacity = shader.GetAttribute("inputs:opacity").Get() if shader else None
+            check(opacity is not None and 0 < opacity < 0.25, f"{name} must be transparent glass")
+        else:
+            dial_triangles.append(tri)
+            dial_labels.extend([name] * len(faces))
         if "/Instruments/" in name and prim.GetAttribute("sim:partRole").Get() == "display_surface":
             panels[name] = points.mean(axis=0)
         if prim.GetName() == "Tire":
@@ -133,12 +142,13 @@ def verify_stage(path):
     verify_stations(path.parents[1], tires, np.vstack(wing), disc)
     check(len(panels) == 14, f"{path} wrong count of instrument surfaces")
     triangles = np.vstack(triangles)
+    dial_triangles = np.vstack(dial_triangles)
     check(
         first_hit(triangles, labels, np.array([0, 1, 0])) == "/C172/Airframe/CabinGlass",
         "pilot horizon obstructed",
     )
     for target, center in panels.items():
-        hit = first_hit(triangles, labels, center - EYE)
+        hit = first_hit(dial_triangles, dial_labels, center - EYE)
         visible = (
             hit.startswith(target + "/Well/") if target.endswith("/attitude") else hit == target
         )
