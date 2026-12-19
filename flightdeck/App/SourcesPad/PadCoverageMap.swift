@@ -170,32 +170,38 @@ private struct MaplibreCoverageMetalView: UIViewRepresentable {
         Coordinator(parent: self)
     }
 
-    func makeUIView(context: Context) -> MTKView {
-        let view = MTKView(frame: CGRect(x: 0, y: 0, width: 800, height: 380))
+    func makeUIView(context: Context) -> PadSyncResizeMTKView {
+        let view = PadSyncResizeMTKView(frame: .zero, device: nil)
         view.colorPixelFormat = .bgra8Unorm
         view.framebufferOnly = false
         view.autoResizeDrawable = false
-        view.drawableSize = CGSize(width: 1600, height: 760)
+        view.contentMode = .center
         view.preferredFramesPerSecond = 60
         view.isPaused = false
         view.enableSetNeedsDisplay = false
         view.isOpaque = true
         view.clearColor = MTLClearColor(red: 0.03, green: 0.06, blue: 0.10, alpha: 1.0)
         if let metalLayer = view.layer as? CAMetalLayer {
-            metalLayer.presentsWithTransaction = false
+            metalLayer.contentsGravity = .center
+            metalLayer.presentsWithTransaction = true
         }
-        context.coordinator.metalView = view
-        context.coordinator.attach(to: view)
+        let coordinator = context.coordinator
+        coordinator.metalView = view
+        view.onLiveBoundsChange = { [weak coordinator] mtkView, _ in
+            coordinator?.handleLiveBoundsChange(in: mtkView)
+        }
+        coordinator.attach(to: view)
         return view
     }
 
-    func updateUIView(_ uiView: MTKView, context: Context) {
+    func updateUIView(_ uiView: PadSyncResizeMTKView, context: Context) {
         context.coordinator.parent = self
         context.coordinator.metalView = uiView
         context.coordinator.syncHostState()
     }
 
-    static func dismantleUIView(_ uiView: MTKView, coordinator: Coordinator) {
+    static func dismantleUIView(_ uiView: PadSyncResizeMTKView, coordinator: Coordinator) {
+        uiView.onLiveBoundsChange = nil
         uiView.delegate = nil
         uiView.isPaused = true
         coordinator.destroyMap()
@@ -210,12 +216,16 @@ private struct MaplibreCoverageMetalView: UIViewRepresentable {
         private var commandQueue: MTLCommandQueue?
         private var mapPixelWidth: UInt32 = 0
         private var mapPixelHeight: UInt32 = 0
+        private var mapPixelRatio: Double = 0.0
         private var lastGeoJson: String = ""
         private var lastRenderedCamera: OrbitCameraState?
         private var lastRenderedGeoJson: String = ""
         private var lastRenderedMapPtr: OpaquePointer?
+        private var lastRenderedDrawableSize: CGSize = .zero
+        private var lastRenderedPixelRatio: Double = 0.0
         private var lastInteractionMediaTime: CFTimeInterval = CACurrentMediaTime()
         private let startMediaTime: CFTimeInterval = CACurrentMediaTime()
+        private var isHandlingLiveResize = false
 
         private var hasPanAnchor = false
         private var panStartedOnGlobe = false
@@ -261,7 +271,30 @@ private struct MaplibreCoverageMetalView: UIViewRepresentable {
             tap.delegate = self
             view.addGestureRecognizer(tap)
 
+            if view.bounds.width > 1.0, view.bounds.height > 1.0 {
+                ensureMapConfigured(for: view)
+            }
+        }
+
+        func handleLiveBoundsChange(in view: PadSyncResizeMTKView) {
+            guard !isHandlingLiveResize else { return }
+            guard view.bounds.width > 1.0, view.bounds.height > 1.0 else { return }
+            isHandlingLiveResize = true
+            defer { isHandlingLiveResize = false }
+
+            lastInteractionMediaTime = CACurrentMediaTime()
+            if view.preferredFramesPerSecond < 60 {
+                view.preferredFramesPerSecond = 60
+            }
+            if let metalLayer = view.layer as? CAMetalLayer {
+                metalLayer.contentsGravity = .center
+                if !metalLayer.presentsWithTransaction {
+                    metalLayer.presentsWithTransaction = true
+                }
+            }
             ensureMapConfigured(for: view)
+            guard mapPtr != nil, view.device != nil else { return }
+            view.draw()
         }
 
         func syncHostState() {
@@ -412,6 +445,7 @@ private struct MaplibreCoverageMetalView: UIViewRepresentable {
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
         func draw(in view: MTKView) {
+            guard view.bounds.width > 1.0, view.bounds.height > 1.0 else { return }
             ensureMapConfigured(for: view)
             guard let mapPtr else { return }
             let nowMedia = CACurrentMediaTime()
@@ -420,9 +454,12 @@ private struct MaplibreCoverageMetalView: UIViewRepresentable {
             let stateChanged = lastRenderedMapPtr != mapPtr
                 || lastRenderedCamera != parent.camera
                 || lastRenderedGeoJson != lastGeoJson
+                || abs(lastRenderedDrawableSize.width - view.drawableSize.width) > 0.5
+                || abs(lastRenderedDrawableSize.height - view.drawableSize.height) > 0.5
+                || abs(lastRenderedPixelRatio - mapPixelRatio) > 0.005
             let settleWindow = (nowMedia - lastInteractionMediaTime) < 0.35
 
-            let shouldRender = isGesturing || stateChanged || hasReadyWork || settleWindow
+            let shouldRender = isHandlingLiveResize || isGesturing || stateChanged || hasReadyWork || settleWindow
             let desiredFps = shouldRender ? 60 : (stillLoading ? 12 : 2)
             if view.preferredFramesPerSecond != desiredFps {
                 view.preferredFramesPerSecond = desiredFps
@@ -472,27 +509,58 @@ private struct MaplibreCoverageMetalView: UIViewRepresentable {
                 )
             }
             blit.endEncoding()
-            cmdBuf.present(drawable)
-            cmdBuf.commit()
+            let useSyncTransaction = (view.layer as? CAMetalLayer)?.presentsWithTransaction ?? false
+            if useSyncTransaction {
+                cmdBuf.commit()
+                cmdBuf.waitUntilScheduled()
+                drawable.present()
+            } else {
+                cmdBuf.present(drawable)
+                cmdBuf.commit()
+            }
 
             lastRenderedMapPtr = mapPtr
             lastRenderedCamera = parent.camera
             lastRenderedGeoJson = lastGeoJson
+            lastRenderedDrawableSize = view.drawableSize
+            lastRenderedPixelRatio = mapPixelRatio
         }
 
         private func ensureMapConfigured(for view: MTKView) {
             let bounds = view.bounds.size
-            let rawScale = view.window?.screen.scale ?? view.traitCollection.displayScale
+            guard bounds.width > 1.0, bounds.height > 1.0 else { return }
+            let rawScale = view.window?.windowScene?.screen.scale
+                ?? view.window?.screen.scale
+                ?? view.traitCollection.displayScale
             let scale = min(max(rawScale > 0 ? rawScale : 2.0, 1.0), 2.0)
-            let w = UInt32(max(((bounds.width > 32 ? bounds.width : 640.0) * scale).rounded(), 240))
-            let h = UInt32(max(((bounds.height > 32 ? bounds.height : 380.0) * scale).rounded(), 160))
+            let w = UInt32(max((bounds.width * scale).rounded(), 1))
+            let h = UInt32(max((bounds.height * scale).rounded(), 1))
+            let effectiveRatio = min(max(Double(w) / Double(max(bounds.width, 1.0)), 0.5), 3.0)
 
-            if let existing = mapPtr,
-               abs(Int(w) - Int(mapPixelWidth)) <= 16,
-               abs(Int(h) - Int(mapPixelHeight)) <= 16 {
+            let desiredContentScale = CGFloat(effectiveRatio)
+            if abs(view.contentScaleFactor - desiredContentScale) > 0.005 {
+                view.contentScaleFactor = desiredContentScale
+            }
+            if let metalLayer = view.layer as? CAMetalLayer,
+               abs(metalLayer.contentsScale - desiredContentScale) > 0.005 {
+                metalLayer.contentsScale = desiredContentScale
+            }
+            let desiredDrawable = CGSize(width: Int(w), height: Int(h))
+            if abs(view.drawableSize.width - desiredDrawable.width) > 0.5
+                || abs(view.drawableSize.height - desiredDrawable.height) > 0.5 {
+                view.drawableSize = desiredDrawable
+            }
+
+            if let existing = mapPtr {
+                if w != mapPixelWidth || h != mapPixelHeight || abs(effectiveRatio - mapPixelRatio) > 0.005 {
+                    if maplibre_visionos_resize(existing, w, h, Float(effectiveRatio)) {
+                        self.mapPixelWidth = w
+                        self.mapPixelHeight = h
+                        self.mapPixelRatio = effectiveRatio
+                        self.lastInteractionMediaTime = CACurrentMediaTime()
+                    }
+                }
                 syncHostState()
-                let boundsW = Double(max(bounds.width, 240.0))
-                maplibre_visionos_set_pixel_ratio(existing, min(max(Double(w) / boundsW, 1.0), 3.0))
                 return
             }
 
@@ -520,21 +588,28 @@ private struct MaplibreCoverageMetalView: UIViewRepresentable {
                 return
             }
             maplibre_visionos_set_opaque_environment(created, true)
-            let boundsW = Double(max(bounds.width, 240.0))
-            maplibre_visionos_set_pixel_ratio(created, min(max(Double(w) / boundsW, 1.0), 3.0))
+            maplibre_visionos_set_pixel_ratio(created, effectiveRatio)
 
             if let rawQueue = maplibre_visionos_command_queue(created),
                let mtlQueue = Unmanaged<AnyObject>.fromOpaque(rawQueue).takeUnretainedValue() as? MTLCommandQueue {
                 self.commandQueue = mtlQueue
                 view.device = mtlQueue.device
-                view.drawableSize = CGSize(width: Int(w), height: Int(h))
+                if let metalLayer = view.layer as? CAMetalLayer {
+                    metalLayer.contentsGravity = .center
+                    metalLayer.contentsScale = desiredContentScale
+                    metalLayer.presentsWithTransaction = true
+                }
+                view.drawableSize = desiredDrawable
             }
             self.mapPtr = created
             self.mapPixelWidth = w
             self.mapPixelHeight = h
+            self.mapPixelRatio = effectiveRatio
             self.lastGeoJson = geoJson
             self.lastRenderedGeoJson = ""
             self.lastRenderedMapPtr = nil
+            self.lastRenderedDrawableSize = .zero
+            self.lastRenderedPixelRatio = 0.0
             self.lastInteractionMediaTime = CACurrentMediaTime()
         }
     }
