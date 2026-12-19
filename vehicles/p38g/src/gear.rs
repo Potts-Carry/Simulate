@@ -156,7 +156,7 @@ fn append_wheel_and_hub(
         prims.push(part(
             &format!("{path}Tread"),
             role,
-            crate::mesh::mat([0.078, 0.073, 0.064], 0.0, 0.84),
+            crate::mesh::mat([0.072, 0.068, 0.060], 0.0, 0.92),
             rest,
             tread,
         ));

@@ -12,13 +12,13 @@
         <tactical_number type="string">23</tactical_number>
         <unit type="string">USAAF Factory Bare-Metal Delivery Finish</unit>
         <pilot type="string">Lockheed Burbank Flight Test</pilot>
-        <upper_surface_ana type="string">Alclad 24S-T Natural Aluminum + Olive Drab Anti-Glare</upper_surface_ana>
+        <upper_surface_ana type="string">Alclad 24S-T Natural Aluminum + OD 41 Anti-Glare + Brushed Stainless Turbo Shield</upper_surface_ana>
         <lower_surface_ana type="string">Alclad 24S-T Natural Aluminum</lower_surface_ana>
-        <upper_rgb type="string">0.760, 0.780, 0.810</upper_rgb>
-        <lower_rgb type="string">0.740, 0.760, 0.790</lower_rgb>
+        <upper_rgb type="string">0.770, 0.790, 0.830</upper_rgb>
+        <lower_rgb type="string">0.760, 0.780, 0.820</lower_rgb>
         <accent_rgb type="string">0.840, 0.140, 0.110</accent_rgb>
-        <metallic type="double">0.86</metallic>
-        <roughness type="double">0.22</roughness>
+        <metallic type="double">0.82</metallic>
+        <roughness type="double">0.28</roughness>
       </livery>
     </model>
   </sim>

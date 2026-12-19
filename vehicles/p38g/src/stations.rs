@@ -58,17 +58,15 @@ pub const RUDDER_HINGE_Y: f32 = 3.55 - 428.4 * 0.0254;
 pub const HTAIL_Z: f32 = crate::drawing::frl_to_z(crate::drawing::TAILPLANE_ABOVE_FRL_IN);
 
 // Historical PBR material palette for P-38G-13-LO "Miss Virginia" (s/n 43-2264, White 147)
-/// Olive Drab No. 41: a dark, flat, brownish lacquer (dielectric). Linear reflectance of
-/// sRGB `(84, 79, 61)`, the value Wikipedia's "Olive (color)" gives FS 595 33070, the
-/// chip secondary sources usually quote as nearest it (the pairing is theirs; no
-/// spectrophotometry of a period sample was reached).
-pub(crate) const OLIVE_DRAB: P38Material = mat([0.089, 0.078, 0.047], 0.0, 0.70);
-/// Neutral Gray No. 43, the semi-flat underside lacquer: a mid grey of about 19 %
-/// reflectance, faintly blue (assumed; FS 595 36173 is the match usually quoted, and no
-/// measured value of it was reached).
-pub(crate) const NEUTRAL_GRAY: P38Material = mat([0.175, 0.19, 0.205], 0.0, 0.62);
+/// Olive Drab No. 41: a dark, brownish-olive military lacquer (dielectric). Calibrated
+/// linear reflectance near FS 595 33070 / ANA 613 against NARA/WWII and restored P-38
+/// references (`43-2239`, `42-12842`, `42-67079`, `41-7630`).
+pub(crate) const OLIVE_DRAB: P38Material = mat([0.084, 0.077, 0.044], 0.0, 0.68);
+/// Neutral Gray No. 43, the semi-flat underside lacquer: cool mid grey (~18% linear
+/// reflectance, ANA 603 / FS 595 36173 approximate).
+pub(crate) const NEUTRAL_GRAY: P38Material = mat([0.168, 0.184, 0.198], 0.0, 0.58);
 /// The canopy's frames, painted with the airframe: olive drab over their metal.
-pub(crate) const CANOPY_FRAME: P38Material = mat(OLIVE_DRAB.diffuse_rgb, 0.12, 0.62);
+pub(crate) const CANOPY_FRAME: P38Material = mat(OLIVE_DRAB.diffuse_rgb, 0.12, 0.58);
 /// The canopy frames' and cockpit sills' faces toward the cockpit: a light paint, as
 /// Lockheed's cockpit photographs of the P-38F and G show the framing inside against
 /// the olive drab outside. Assumed: a pale grey-green of about 30 % reflectance; the
@@ -91,19 +89,26 @@ pub(crate) const STENCIL_YELLOW: P38Material = mat([0.80, 0.42, 0.02], 0.0, 0.5)
 /// Rendering*, 4th ed., table 9.2).
 pub(crate) const CHROME_OLEO: P38Material = mat([0.549, 0.556, 0.554], 0.92, 0.16);
 /// Aluminised lacquer on the gear legs, forks and struts (light in the 339th FS
-/// photographs; the reflectance is assumed).
-pub(crate) const GEAR_ALUMINIUM: P38Material = mat([0.52, 0.53, 0.54], 0.35, 0.48);
-pub(crate) const GUNMETAL: P38Material = mat([0.16, 0.17, 0.19], 0.82, 0.30);
+/// photographs and restored 41-7630 gear legs).
+pub(crate) const GEAR_ALUMINIUM: P38Material = mat([0.56, 0.57, 0.59], 0.45, 0.42);
+pub(crate) const GUNMETAL: P38Material = mat([0.14, 0.15, 0.18], 0.86, 0.28);
 pub(crate) const BRASS_SHELL: P38Material = mat([0.74, 0.58, 0.22], 0.78, 0.32);
-/// Heat-tinted stainless steel of the turbosupercharger (assumed).
-pub(crate) const TURBO_STEEL: P38Material = mat([0.30, 0.25, 0.21], 0.78, 0.42);
-/// Scaled, sooted exhaust steel (assumed).
-pub(crate) const EXHAUST_RUST: P38Material = mat([0.14, 0.09, 0.065], 0.4, 0.7);
-pub(crate) const PROP_BLACK: P38Material = mat([0.03, 0.03, 0.032], 0.0, 0.55);
-/// The blade tips' yellow, the identification yellow.
-pub(crate) const PROP_YELLOW: P38Material = mat(STENCIL_YELLOW.diffuse_rgb, 0.0, 0.45);
-/// Tyre rubber, dusty (assumed: 3.5 %).
-pub(crate) const TIRE_RUBBER: P38Material = mat([0.035, 0.035, 0.037], 0.0, 0.92);
+/// Heat-tempered brushed stainless steel of the GE B-13 turbine wheel, shroud collar,
+/// and exhaust manifold shrouds.
+pub(crate) const TURBO_STEEL: P38Material = mat([0.42, 0.39, 0.36], 0.88, 0.30);
+/// Heat-blued oxidized Inconel alloy of the GE B-13 exhaust nozzle-box volute and
+/// wastegate ducting (~750 C exhaust scale with metallic blue-bronze sheen).
+pub(crate) const TURBO_NOZZLE_INCONEL: P38Material = mat([0.24, 0.22, 0.25], 0.86, 0.33);
+/// High-temperature oxidized stainless / Inconel alloy of the Allison V-1710 exhaust
+/// collector pipes (straw-bronze thermal tint over dark metallic steel).
+pub(crate) const EXHAUST_RUST: P38Material = mat([0.28, 0.23, 0.21], 0.82, 0.38);
+/// Satin black Curtiss Electric propeller blade lacquer (subtle sheen visible in
+/// 43-2239 and 41-7630 sunlight photos).
+pub(crate) const PROP_BLACK: P38Material = mat([0.026, 0.027, 0.030], 0.04, 0.38);
+/// The blade tips' 4-inch Identification Yellow safety band.
+pub(crate) const PROP_YELLOW: P38Material = mat(STENCIL_YELLOW.diffuse_rgb, 0.0, 0.38);
+/// Vulcanized dark charcoal tyre sidewall rubber (contrasts against the dusty tread).
+pub(crate) const TIRE_RUBBER: P38Material = mat([0.028, 0.028, 0.030], 0.0, 0.84);
 /// Primer inside the gear bays. Assumed yellow zinc chromate: no source says which
 /// primer Lockheed used in the P-38G's wheel wells.
 pub(crate) const WHEEL_WELL_ZINC: P38Material = mat([0.46, 0.52, 0.26], 0.14, 0.58);

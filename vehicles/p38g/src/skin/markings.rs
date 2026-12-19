@@ -17,8 +17,9 @@ use crate::stations::{INSIGNIA_BLUE, INSIGNIA_RED, INSIGNIA_WHITE, STENCIL_YELLO
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Art {
     /// White five-pointed star in a blue disc, its points on the disc's
-    /// rim, one point up (sides) or forward (wings).
-    Insignia { diameter_in: f32 },
+    /// rim, one point up (sides) or forward (wings), optionally with the
+    /// pre-May 1942 Spec 24102-K red centre disc (`red_centre: true`).
+    Insignia { diameter_in: f32, red_centre: bool },
     /// Numerals `text`, `height_in` tall, stroked at `stroke` of the height.
     Numerals {
         text: &'static str,
@@ -247,15 +248,23 @@ impl Art {
     fn paint(&self, at: Vec2, footprint_in: f32) -> Option<Paint> {
         let aa = footprint_in.max(0.02);
         match *self {
-            Art::Insignia { diameter_in } => {
+            Art::Insignia {
+                diameter_in,
+                red_centre,
+            } => {
                 let r = diameter_in * 0.5;
                 let disc = 1.0 - smooth(r - 0.5 * aa, r + 0.5 * aa, at.length());
                 if disc <= 0.0 {
                     return None;
                 }
                 let star = 1.0 - smooth(-0.5 * aa, 0.5 * aa, star_distance(at / r) * r);
-                let colour = Vec3::from(INSIGNIA_BLUE.diffuse_rgb)
+                let mut colour = Vec3::from(INSIGNIA_BLUE.diffuse_rgb)
                     .lerp(Vec3::from(INSIGNIA_WHITE.diffuse_rgb), star);
+                if red_centre {
+                    let red_r = r * (18.0_f32.to_radians().sin() / 54.0_f32.to_radians().sin());
+                    let red = 1.0 - smooth(red_r - 0.5 * aa, red_r + 0.5 * aa, at.length());
+                    colour = colour.lerp(Vec3::from(INSIGNIA_RED.diffuse_rgb), red);
+                }
                 Some(Paint {
                     colour,
                     cover: disc,

@@ -10,7 +10,7 @@ use glam::Vec3;
 use crate::drawing::{INCH_M, fs_to_y};
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fixed};
 use crate::stations::{
-    BOOM_X, EXHAUST_RUST, GUNMETAL, OLIVE_DRAB, PANEL_BLACK, TURBO_STEEL, boom_point,
+    BOOM_X, GUNMETAL, OLIVE_DRAB, PANEL_BLACK, TURBO_NOZZLE_INCONEL, TURBO_STEEL, boom_point,
 };
 
 const TURBO_HOUSING_FS: (f32, f32) = (182.0, 231.0);
@@ -39,7 +39,7 @@ pub(super) fn build_ge_b13_turbosuperchargers(prims: &mut Vec<P38MeshPrim>) {
         ("/P38g/Powerplant/TurboHousings", OLIVE_DRAB, housings),
         ("/P38g/Powerplant/TurboShroudCollars", TURBO_STEEL, collars),
         ("/P38g/Powerplant/TurboWells", PANEL_BLACK, wells),
-        ("/P38g/Powerplant/TurboNozzleBoxes", EXHAUST_RUST, boxes),
+        ("/P38g/Powerplant/TurboNozzleBoxes", TURBO_NOZZLE_INCONEL, boxes),
         ("/P38g/Powerplant/TurboWastegates", GUNMETAL, wastegates),
         ("/P38g/Powerplant/TurboBucketWheels", TURBO_STEEL, wheels),
     ] {

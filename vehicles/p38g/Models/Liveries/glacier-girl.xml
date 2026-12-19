@@ -9,16 +9,16 @@
         <variant type="string">P-38F-1-LO / P-38G</variant>
         <serial_number type="string">41-7630</serial_number>
         <tail_code type="string">17630</tail_code>
-        <tactical_number type="string">94</tactical_number>
-        <unit type="string">94th Fighter Squadron, 1st Fighter Group, 8th Air Force</unit>
+        <tactical_number type="string">5757</tactical_number>
+        <unit type="string">94th Fighter Squadron, 1st Fighter Group, 8th Air Force (Restored NX17630)</unit>
         <pilot type="string">Lt. Harry L. Smith (Greenland Ice Cap, July 15, 1942)</pilot>
-        <upper_surface_ana type="string">ANA 613 Olive Drab No. 41</upper_surface_ana>
-        <lower_surface_ana type="string">ANA 603 Neutral Gray No. 43</lower_surface_ana>
-        <upper_rgb type="string">0.245, 0.255, 0.180</upper_rgb>
-        <lower_rgb type="string">0.470, 0.490, 0.510</lower_rgb>
+        <upper_surface_ana type="string">ANA 613 Olive Drab No. 41 (Restored Satin)</upper_surface_ana>
+        <lower_surface_ana type="string">ANA 603 Neutral Gray No. 43 (Restored Satin)</lower_surface_ana>
+        <upper_rgb type="string">0.230, 0.248, 0.162</upper_rgb>
+        <lower_rgb type="string">0.450, 0.475, 0.498</lower_rgb>
         <accent_rgb type="string">0.940, 0.760, 0.120</accent_rgb>
-        <metallic type="double">0.16</metallic>
-        <roughness type="double">0.58</roughness>
+        <metallic type="double">0.04</metallic>
+        <roughness type="double">0.44</roughness>
       </livery>
     </model>
   </sim>

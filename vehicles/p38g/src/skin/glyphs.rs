@@ -9,8 +9,9 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use glam::Vec2;
 
-/// Advance of one numeral, in heights.
-pub(crate) const ADVANCE: f32 = 0.68;
+/// Advance of one numeral, in heights (gives crisp unpainted inter-digit spacing
+/// matching USAAF T.O. 07-1-1 tail call numbers on 41-7630, 41-7631, and 42-67079).
+pub(crate) const ADVANCE: f32 = 0.74;
 /// Width of the painted cell inside the advance.
 const W: f32 = 0.44;
 

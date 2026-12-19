@@ -14,11 +14,11 @@
         <pilot type="string">1st Lt. Rex T. Barber (Operation Vengeance, April 18, 1943)</pilot>
         <upper_surface_ana type="string">ANA 613 Olive Drab No. 41</upper_surface_ana>
         <lower_surface_ana type="string">ANA 603 Neutral Gray No. 43</lower_surface_ana>
-        <upper_rgb type="string">0.235, 0.245, 0.175</upper_rgb>
-        <lower_rgb type="string">0.460, 0.480, 0.500</lower_rgb>
+        <upper_rgb type="string">0.235, 0.242, 0.168</upper_rgb>
+        <lower_rgb type="string">0.455, 0.478, 0.495</lower_rgb>
         <accent_rgb type="string">0.840, 0.140, 0.110</accent_rgb>
-        <metallic type="double">0.14</metallic>
-        <roughness type="double">0.62</roughness>
+        <metallic type="double">0.04</metallic>
+        <roughness type="double">0.64</roughness>
       </livery>
     </model>
   </sim>

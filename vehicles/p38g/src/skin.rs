@@ -5,6 +5,7 @@
 //! the airframe's own meshes, so a re-shaped airframe re-bakes in place.
 
 mod anchors;
+mod bare_metal;
 mod glyphs;
 mod livery;
 mod markings;
@@ -21,11 +22,10 @@ mod weathering;
 use glam::Vec3;
 
 use crate::mesh::P38MeshPrim;
-use crate::stations::{BOOM_X, OLIVE_DRAB};
 use anchors::{Anchors, M_PER_IN};
 pub use markings::{MarkingKind, MarkingSite};
 use seams::Seams;
-use weathering::Exposure;
+use weathering::{Exposure, WearProfile};
 
 /// Catalog livery variants supported by [`P38Skin`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -35,7 +35,7 @@ pub enum P38Livery {
     MissVirginia,
     /// Natural Alclad 24S-T bare aluminum heritage delivery finish (`s/n 42-67060`, `23`).
     BareMetal,
-    /// P-38F/G `"Glacier Girl"` (`s/n 41-7630`, 94th FS Operation Bolero, yellow `94`).
+    /// P-38F/G `"Glacier Girl"` (`s/n 41-7630` / `NX17630`, 94th FS restored livery).
     GlacierGirl,
 }
 
@@ -145,10 +145,9 @@ impl P38Skin {
     }
 
     /// Whether the part at `path` is painted by the skin: the stressed skin
-    /// of the gondola, booms, wing and tail, their moving surfaces, the
-    /// radiator and oil-cooler housings faired into them, and the
-    /// spinners (painted, not bare, on the 339th's G-13s: USMC
-    /// 127-GR-8-72001).
+    /// of the gondola, booms, wing and tail, their moving surfaces, exterior
+    /// canopy frames, turbo shroud housings, radiator and oil-cooler housings,
+    /// cooling flaps, and spinners.
     #[must_use]
     pub fn paints(path: &str) -> bool {
         let Some(path) = path.strip_prefix("/P38g/") else {
@@ -158,7 +157,8 @@ impl P38Skin {
             || path.ends_with("/BayStructure")
             || path.ends_with("/BayHardware")
             || path.ends_with("/BayHydraulicLines")
-            || (path.contains("/GearDoor") && path.ends_with("Liner"))
+            || path.ends_with("Liner")
+            || path.ends_with("Actuator")
             || path.starts_with("Wing/FowlerRail")
             || path.ends_with("Hardware")
             || matches!(
@@ -176,11 +176,27 @@ impl P38Skin {
         }
         matches!(
             path,
-            "Gondola/UpperOlive" | "Gondola/LowerGray" | "Gondola/NoseUpperDeck"
+            "Gondola/UpperOlive"
+                | "Gondola/LowerGray"
+                | "Gondola/NoseUpperDeck"
+                | "Gondola/AerialMasts"
+                | "Gondola/ShellChuteLips"
+                | "Powerplant/TurboHousings"
+                | "Powerplant/IntercoolerLouvers"
+                | "Powerplant/IntercoolerVanes"
+                | "Canopy/Frames"
+                | "Canopy/Retainers"
+                | "Canopy/QuarterPosts"
+                | "Canopy/HatchFrames/Retainer"
+                | "Canopy/SashLeft/Cap"
+                | "Canopy/SashRight/Cap"
+                | "Canopy/SashLeft/CrossStraps"
+                | "Canopy/SashRight/CrossStraps"
         ) || path.starts_with("Gondola/NoseBay/GearDoor")
             || path.starts_with("Booms/")
             || path.starts_with("Powerplant/RadiatorScoops")
             || path.starts_with("Powerplant/ChinOilCooler")
+            || path.starts_with("Cooling/")
             || path.starts_with("Wing/")
             || path.starts_with("Empennage/")
             || path.ends_with("/SpinnerBase")
@@ -206,10 +222,16 @@ impl P38Skin {
             .seams
             .relief(&self.anchors, query.part, query.position, n, footprint_in);
         if self.livery == P38Livery::BareMetal {
-            return self.sample_bare_metal(query, relief, footprint_in);
+            return bare_metal::sample(
+                &self.anchors,
+                self.livery.markings(),
+                query,
+                relief,
+                footprint_in,
+            );
         }
-        let coat = scheme::coat(query.part, n);
-        let (mut albedo, roughness) = scheme::base(coat);
+        let gray_blend = scheme::gray_blend(&self.anchors, query.part, query.position, n);
+        let (mut albedo, roughness) = scheme::base(self.livery, gray_blend);
         for marking in self.livery.markings() {
             if let Some(paint) =
                 marking.paint(&self.anchors, query.part, query.position, n, footprint_in)
@@ -217,89 +239,45 @@ impl P38Skin {
                 albedo = albedo.lerp(paint.colour, paint.cover);
             }
         }
+        let profile = match self.livery {
+            P38Livery::GlacierGirl => WearProfile::Restored,
+            P38Livery::MissVirginia | P38Livery::BareMetal => WearProfile::Field,
+        };
         let exposure = Exposure {
             position: query.position,
             normal: n,
             sky: query.sky,
-            coat,
+            gray_blend,
             touch_up: relief.touch_up,
+            sheet_tone: relief.sheet_tone,
             on_nacelle: query.part.starts_with("/P38g/Booms/")
+                || query.part == "/P38g/Powerplant/TurboHousings"
                 || query.part.contains("ChinOilCooler"),
+            on_nose: matches!(
+                query.part,
+                "/P38g/Gondola/UpperOlive"
+                    | "/P38g/Gondola/LowerGray"
+                    | "/P38g/Gondola/NoseUpperDeck"
+            ),
             seam_in: relief.distance_in,
             on_wing: matches!(
                 query.part,
                 "/P38g/Wing/UpperOlive" | "/P38g/Wing/FuelBayPanels" | "/P38g/Wing/KarmanFillets"
             ),
+            profile,
         };
         let worn = weathering::wear(&self.anchors, &exposure, albedo, roughness);
-        let dirt = 1.0 - 0.7 * relief.seam - 0.27 * relief.rivet;
+        let (seam_dark, rivet_dark) = if profile == WearProfile::Restored {
+            (0.50, 0.16)
+        } else {
+            (0.68, 0.25)
+        };
+        let dirt = 1.0 - seam_dark * relief.seam - rivet_dark * relief.rivet;
         SkinPaint {
             albedo: (worn.albedo * dirt).clamp(Vec3::ZERO, Vec3::ONE),
-            roughness: (worn.roughness + 0.15 * relief.seam - 0.09 * relief.rivet).min(1.0),
+            roughness: (worn.roughness + 0.15 * relief.seam - 0.08 * relief.rivet).min(1.0),
             metallic: worn.metallic * (1.0 - relief.seam),
-            occlusion: 1.0 - 0.6 * relief.seam - 0.2 * relief.rivet,
-            normal: (n - relief.gradient).normalize_or(n),
-        }
-    }
-
-    fn sample_bare_metal(
-        &self,
-        query: &SkinQuery<'_>,
-        relief: seams::Relief,
-        footprint_in: f32,
-    ) -> SkinPaint {
-        let p = query.position;
-        let n = query.normal;
-        // Per-panel Alclad 24S-T clad aluminum tone & satin brushed grain variation.
-        let grain = noise::fractal(p * Vec3::new(1.0, 2.5, 1.0), 18.0) - 0.5;
-        let panel_shift = (relief.touch_up - 0.5) * 0.14;
-        let mut albedo = Vec3::new(0.66, 0.68, 0.71) * (1.0 + panel_shift + 0.06 * grain);
-        let mut roughness = (0.25 - 0.06 * relief.touch_up + 0.05 * grain).clamp(0.18, 0.42);
-        let mut metallic = 0.88_f32;
-
-        // Smooth anti-aliased Olive Drab anti-glare panel ahead of the windscreen and
-        // on the inboard faces of the engine nacelles (identical mask on NoseUpperDeck
-        // and UpperOlive so their shared overlap has zero colour boundary artifacts).
-        let nose_glare = if matches!(
-            query.part,
-            "/P38g/Gondola/NoseUpperDeck" | "/P38g/Gondola/UpperOlive"
-        ) {
-            weathering::smooth(0.28, 0.23, p.x.abs())
-                * weathering::smooth(0.72, 0.86, p.y)
-                * weathering::smooth(0.46, 0.58, n.z)
-        } else {
-            0.0
-        };
-        let cowl_glare = if query.part == "/P38g/Booms/UpperOlive" {
-            weathering::smooth(-0.22, -0.10, p.y)
-                * weathering::smooth(1.70, 1.58, p.y)
-                * weathering::smooth(BOOM_X + 0.08, BOOM_X - 0.04, p.x.abs())
-                * weathering::smooth(-0.10, -0.26, p.x.signum() * n.x)
-                * weathering::smooth(0.02, 0.14, n.z)
-        } else {
-            0.0
-        };
-        let glare = nose_glare.max(cowl_glare);
-        if glare > 0.0 {
-            let od = Vec3::from(OLIVE_DRAB.diffuse_rgb) * (0.94 + 0.10 * grain);
-            albedo = albedo.lerp(od, glare);
-            roughness += (0.72 - roughness) * glare;
-            metallic *= 1.0 - glare;
-        }
-
-        for marking in self.livery.markings() {
-            if let Some(paint) = marking.paint(&self.anchors, query.part, p, n, footprint_in) {
-                albedo = albedo.lerp(paint.colour, paint.cover);
-                roughness = roughness + (0.46 - roughness) * paint.cover;
-                metallic *= 1.0 - paint.cover;
-            }
-        }
-        let dirt = 1.0 - 0.65 * relief.seam - 0.22 * relief.rivet;
-        SkinPaint {
-            albedo: (albedo * dirt).clamp(Vec3::ZERO, Vec3::ONE),
-            roughness: (roughness + 0.22 * relief.seam - 0.06 * relief.rivet).clamp(0.14, 1.0),
-            metallic: metallic * (1.0 - relief.seam),
-            occlusion: 1.0 - 0.6 * relief.seam - 0.2 * relief.rivet,
+            occlusion: 1.0 - 0.58 * relief.seam - 0.18 * relief.rivet,
             normal: (n - relief.gradient).normalize_or(n),
         }
     }

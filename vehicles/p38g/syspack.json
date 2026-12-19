@@ -30,20 +30,20 @@
       "size_bytes": 651
     },
     "Liveries/catalog.json": {
-      "sha256": "38a31b3fc400bc191b856d016cfec962a29263aeb2ccf06eb52c06dac704b5e1",
-      "size_bytes": 2444
+      "sha256": "c8c700dd870c03e98e7b709b71ab18d47144eee4dd762671529dd7e7a314534b",
+      "size_bytes": 2527
     },
     "Models/Liveries/miss-virginia.xml": {
-      "sha256": "5fc09d52a74552fe9e508cf28b1a8eb1740eb93a06ca2f45007e188da3647f53",
+      "sha256": "c4492b857debfc0bf26099c48cae74ddf83a9621c715e59e90bcc18ae79f5cf4",
       "size_bytes": 1234
     },
     "Models/Liveries/bare-metal.xml": {
-      "sha256": "bd53c3f536e19b992f995cead79472895332519d28a86fc5a0079c0b4a4e42c9",
-      "size_bytes": 1202
+      "sha256": "ff456126a99eca88a54d2e587af36d5bf78a4b1244e3ff7c18bfdf6ed81d4ea1",
+      "size_bytes": 1230
     },
     "Models/Liveries/glacier-girl.xml": {
-      "sha256": "8ebdcf4773b5cf4f64cda3f2c3a1bf2e5986900e93562e72c841f2b8ce39063f",
-      "size_bytes": 1237
+      "sha256": "5ea272a6331c6af86f8e5d2e367b213debad6ee1538fc3a0b3115debdb8a8503",
+      "size_bytes": 1292
     },
     "views/cameras.json": {
       "sha256": "47ec6796b135b67fff86ce3b1f857e08241dea5bfb4f2205437da744f8833785",

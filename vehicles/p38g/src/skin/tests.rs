@@ -349,3 +349,151 @@ fn flush_rivet_shoulders_catch_light_on_opposite_sides_of_the_head() {
         assert!(slope(0.0, 0.1, 1.0).length() < 0.005);
     }
 }
+
+#[test]
+fn fin_call_numbers_clear_the_rudder_hinge_on_all_liveries() {
+    use super::{MarkingKind, P38Livery, P38Skin, SkinQuery};
+    let prims = crate::p38g_mesh_prims();
+    for (livery, digits, is_ink) in [
+        (
+            P38Livery::MissVirginia,
+            5_u32,
+            (|c: Vec3| c.x > 0.35) as fn(Vec3) -> bool,
+        ),
+        (P38Livery::GlacierGirl, 5, |c| c.x > 0.35),
+        (P38Livery::BareMetal, 6, |c| c.max_element() < 0.15),
+    ] {
+        let skin = P38Skin::for_livery(&prims, livery).unwrap();
+        for site in skin
+            .marking_sites()
+            .into_iter()
+            .filter(|s| s.kind == MarkingKind::CallNumber)
+        {
+            let mut runs = 0_u32;
+            let mut painted = false;
+            for i in -160..=160 {
+                let p = site.on_axis + Vec3::Y * (i as f32 * 0.004 * site.facing.x);
+                let hit = (-36..=36).any(|row| {
+                    let s = skin.sample(&SkinQuery {
+                        part: "/P38g/Empennage/VerticalFins",
+                        position: p + Vec3::Z * (row as f32 * 0.004),
+                        normal: site.facing,
+                        tangent: Vec3::Y,
+                        bitangent: Vec3::Z,
+                        sky: 1.0,
+                        footprint_m: 0.004,
+                    });
+                    is_ink(s.albedo)
+                });
+                if hit && !painted {
+                    runs = runs.wrapping_add(1);
+                }
+                painted = hit;
+            }
+            assert_eq!(runs, digits, "{livery:?} fin digit count");
+            // The rudder hinge at RUDDER_HINGE_Y must fall in an unpainted inter-digit gap.
+            let hinge_ink = (-36..=36).any(|row| {
+                let p = Vec3::new(
+                    site.on_axis.x,
+                    crate::stations::RUDDER_HINGE_Y,
+                    site.on_axis.z + row as f32 * 0.004,
+                );
+                let s = skin.sample(&SkinQuery {
+                    part: "/P38g/Empennage/VerticalFins",
+                    position: p,
+                    normal: site.facing,
+                    tangent: Vec3::Y,
+                    bitangent: Vec3::Z,
+                    sky: 1.0,
+                    footprint_m: 0.004,
+                });
+                is_ink(s.albedo)
+            });
+            assert!(!hinge_ink, "{livery:?} numeral crosses rudder hinge");
+        }
+    }
+}
+
+#[test]
+fn bare_metal_paints_canopy_fillets_flanks_alclad_and_turbo_shield_stainless() {
+    use super::{P38Livery, P38Skin, SkinQuery};
+    let prims = crate::p38g_mesh_prims();
+    let bm = P38Skin::for_livery(&prims, P38Livery::BareMetal).unwrap();
+    let q = |part, position, normal| {
+        bm.sample(&SkinQuery {
+            part,
+            position,
+            normal,
+            tangent: Vec3::Y,
+            bitangent: Vec3::Z,
+            sky: 1.0,
+            footprint_m: 0.004,
+        })
+    };
+    assert!(P38Skin::paints("/P38g/Canopy/Frames"));
+    assert!(P38Skin::paints("/P38g/Powerplant/TurboHousings"));
+    let canopy = q("/P38g/Canopy/Frames", Vec3::new(0.32, 0.50, 0.72), Vec3::X);
+    let fillet = q(
+        "/P38g/Wing/KarmanFillets",
+        Vec3::new(0.55, -0.40, 0.12),
+        Vec3::Z,
+    );
+    let flank = q(
+        "/P38g/Gondola/UpperOlive",
+        Vec3::new(-0.42, 2.33, 0.05),
+        Vec3::NEG_X,
+    );
+    let shield = q(
+        "/P38g/Powerplant/TurboHousings",
+        Vec3::new(-2.24, -1.52, 0.54),
+        Vec3::Z,
+    );
+    for (label, s) in [
+        ("canopy", canopy),
+        ("fillet", fillet),
+        ("flank", flank),
+        ("shield", shield),
+    ] {
+        assert!(s.metallic > 0.72, "{label} not metallic: {s:?}");
+    }
+    assert!(
+        shield.albedo.y < flank.albedo.y - 0.12,
+        "stainless shield should read darker than Alclad flank: shield={shield:?}, flank={flank:?}"
+    );
+}
+
+#[test]
+fn glacier_girl_uses_red_centre_insignia_and_restored_satin_sheen() {
+    use super::{MarkingKind, P38Livery, P38Skin, SkinQuery};
+    let prims = crate::p38g_mesh_prims();
+    let mv = P38Skin::for_livery(&prims, P38Livery::MissVirginia).unwrap();
+    let gg = P38Skin::for_livery(&prims, P38Livery::GlacierGirl).unwrap();
+    let boom_star = gg
+        .marking_sites()
+        .into_iter()
+        .find(|s| s.kind == MarkingKind::BoomInsignia && s.on_axis.x < 0.0)
+        .unwrap();
+    let centre = gg.sample(&SkinQuery {
+        part: "/P38g/Booms/UpperOlive",
+        position: boom_star.on_axis,
+        normal: boom_star.facing,
+        tangent: Vec3::NEG_Y,
+        bitangent: Vec3::Z,
+        sky: 1.0,
+        footprint_m: 0.004,
+    });
+    assert!(
+        centre.albedo.x > 0.20 && centre.albedo.x > centre.albedo.z * 3.0,
+        "expected red centre disc on Glacier Girl insignia: {centre:?}"
+    );
+    let wing_q = SkinQuery {
+        part: "/P38g/Wing/UpperOlive",
+        position: Vec3::new(3.8, -0.4, 0.35),
+        normal: Vec3::Z,
+        tangent: Vec3::X,
+        bitangent: Vec3::Y,
+        sky: 1.0,
+        footprint_m: 0.004,
+    };
+    assert!(gg.sample(&wing_q).roughness < mv.sample(&wing_q).roughness - 0.10);
+}

@@ -46,6 +46,9 @@ pub(crate) struct Relief {
     /// repainted, darker than the faded skin round it, as on 43-2239's nose
     /// (USMC 127-GR-8-72001).
     pub(crate) touch_up: f32,
+    /// Deterministic per-panel Alclad sheet reflectance index in `0..1`,
+    /// varying cleanly from panel to panel across traced seams and sheet grids.
+    pub(crate) sheet_tone: f32,
 }
 
 impl Relief {
@@ -55,6 +58,7 @@ impl Relief {
         gradient: Vec3::ZERO,
         distance_in: f32::INFINITY,
         touch_up: 0.0,
+        sheet_tone: 0.5,
     };
 }
 
@@ -148,13 +152,18 @@ impl Seams {
         footprint_in: f32,
     ) -> Relief {
         let Some(at) = self.locate(anchors, path, p, n) else {
-            return Relief::NONE;
+            return Relief {
+                sheet_tone: grid_sheet_tone(p),
+                ..Relief::NONE
+            };
         };
-        at.set.nearest(at.at).map_or(Relief::NONE, |hit| {
-            let mut relief = shape(hit, at.u_axis, at.v_axis, n, footprint_in);
-            relief.touch_up = repainted(&at);
-            relief
-        })
+        let mut relief = at.set.nearest(at.at).map_or(Relief::NONE, |hit| {
+            shape(hit, at.u_axis, at.v_axis, n, footprint_in)
+        });
+        let (touch_up, sheet_tone) = panel_variation(&at, p);
+        relief.touch_up = touch_up;
+        relief.sheet_tone = sheet_tone;
+        relief
     }
 }
 
@@ -173,26 +182,36 @@ const REPAINTED: f32 = 0.3;
 /// Grid cells searched for a panel's bounding breaks.
 const PANEL_REACH_CELLS: i32 = 10;
 
-/// Whether the panel holding `at` was repainted: a panel is the region the
-/// nearest breaks on its four sides enclose, so fresh paint fills it to its
-/// seams and no further. Regions the traced lines leave open are not panels
-/// and are never repainted.
-fn repainted(at: &Located<'_>) -> f32 {
+/// Deterministic per-panel `(touch_up, sheet_tone)`: closed panels enclosed by
+/// four traced breaks share one constant tone to their seams; open regions fall
+/// back to a coarse riveted-sheet grid so Alclad panels still vary across skin
+/// sheets without inventing fake repaint patches on camouflaged airframes.
+fn panel_variation(at: &Located<'_>, p: Vec3) -> (f32, f32) {
     let bounds = [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y]
         .map(|dir| at.set.bound(at.at, dir, PANEL_REACH_CELLS));
     let [Some(a), Some(b), Some(c), Some(d)] = bounds else {
-        return 0.0;
+        return (0.0, grid_sheet_tone(p));
     };
     let key = Vec3::new(
         a.wrapping_mul(31).wrapping_add(b) as f32 * 0.731,
         c.wrapping_mul(17).wrapping_add(d) as f32 * 0.593,
         (at.salt[0] * 7 + at.salt[1]) as f32 * 1.37,
     );
-    if noise::value(key + Vec3::splat(0.5)) < REPAINTED {
-        1.0
-    } else {
-        0.0
-    }
+    let h = noise::value(key + Vec3::splat(0.5));
+    let touch_up = if h < REPAINTED { 1.0 } else { 0.0 };
+    let sheet_tone = noise::value(key * 1.91 + Vec3::new(11.3, 5.7, 2.9));
+    (touch_up, sheet_tone)
+}
+
+/// Coarse sheet-panel hash (~0.75 m x 0.65 m skin sheets) for surfaces outside
+/// closed traced panel boundaries.
+fn grid_sheet_tone(p: Vec3) -> f32 {
+    let cell = Vec3::new(
+        (p.x / 0.75).floor(),
+        (p.y / 0.65).floor(),
+        (p.z / 0.55).floor(),
+    );
+    noise::value(cell * 1.37 + Vec3::splat(0.5))
 }
 
 /// The seam and rivets of `hit`, the table's axes lying along `u_axis` and
@@ -230,6 +249,7 @@ fn shape(hit: Hit, u_axis: Vec3, v_axis: Vec3, n: Vec3, footprint_in: f32) -> Re
         gradient: uphill * slope + gradient - n * n.dot(gradient),
         distance_in: d,
         touch_up: 0.0,
+        sheet_tone: 0.5,
     }
 }
 
