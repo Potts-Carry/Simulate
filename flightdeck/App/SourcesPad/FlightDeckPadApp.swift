@@ -762,7 +762,8 @@ struct FlightDeckPadApp: App {
     #if FLIGHTDECK_STAGING
     @MainActor
     private func logDocSyncTestLine(_ tag: String) {
-        let signedIn = controller.briefingSettingsStore.makeDocSyncAuthorizer(for: controller.briefingSettings) != nil
+        let store = BriefingSettingsStore()
+        let signedIn = store.makeDocSyncAuthorizer(for: controller.briefingSettings) != nil
         let userPrefix = String(controller.activeUserId.prefix(12))
         let regs = controller.userVehicles.map(\.identity.registration).sorted().joined(separator: ",")
         let pilot = controller.pilotProfile.contact.fullName
