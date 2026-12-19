@@ -559,11 +559,11 @@ def lower_panel(assembly, part):
     part("Selector").box((0.379, 0.580, 0.216), (0.012, 0.003, 0.013), 0.003)
     assembly.display(FASCIA + "/Placards/ELT", (0.379, 0.605, 0.246), 0.032, 0.011, "ELT")
 
-    # Right-side glove/map box door with recessed outline and brushed push-latch.
-    part("Charcoal").box((0.335, 0.604, 0.088), (0.172, 0.006, 0.094), 0.006)
-    part("Panel").box((0.335, 0.601, 0.088), (0.166, 0.005, 0.088), 0.005, bevel=0.0015)
-    part("Brushed").bar((0.335, 0.599, 0.116), (0.335, 0.594, 0.116), 0.0075, 16)
-    part("Fasteners").bar((0.335, 0.594, 0.116), (0.335, 0.592, 0.116), 0.0050, 16)
+    # Right-side glove/map box door clear of copilot yoke collar (x >= 0.301, z >= 0.080).
+    part("Charcoal").box((0.356, 0.604, 0.114), (0.110, 0.006, 0.068), 0.006)
+    part("Panel").box((0.356, 0.601, 0.114), (0.104, 0.005, 0.062), 0.005, bevel=0.0015)
+    part("Brushed").bar((0.356, 0.599, 0.132), (0.356, 0.594, 0.132), 0.0068, 16)
+    part("Fasteners").bar((0.356, 0.594, 0.132), (0.356, 0.592, 0.132), 0.0046, 16)
 
     # Cabin Air & Cabin Heat push-pull knobs on lower-right subpanel.
     for x in (0.278, 0.342):
