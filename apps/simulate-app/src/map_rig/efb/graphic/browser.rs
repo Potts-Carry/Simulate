@@ -39,7 +39,7 @@ pub(super) fn load_restored(now_utc_s: i64) -> (NotamCoordinator, Option<CacheSt
         && let Ok(legacy) = serde_json::from_str::<TfrCatalog>(&json)
     {
         let mut coord = NotamCoordinator::new();
-        let _ = coord.ingest_graphic_tfr_index("[]", legacy.checked_at());
+        let _empty = coord.ingest_graphic_tfr_index("[]", legacy.checked_at());
         for (id, bytes) in legacy.export_entries() {
             if let Ok(xml_or_entry) = std::str::from_utf8(&bytes) {
                 let mut map = BTreeMap::new();
@@ -132,7 +132,7 @@ fn encode_hex(bytes: &[u8]) -> String {
 
 fn decode_hex(raw: &str) -> Option<Vec<u8>> {
     let bytes = raw.as_bytes();
-    if bytes.len() % 2 != 0 {
+    if !bytes.len().is_multiple_of(2) {
         return None;
     }
     let mut out = Vec::with_capacity(bytes.len() / 2);

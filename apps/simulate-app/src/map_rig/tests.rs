@@ -190,3 +190,25 @@ fn the_maps_ownship_is_where_the_steered_navigator_puts_it_heading_as_the_instru
         chart_ownship(&instruments).true_heading_deg
     );
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn tile_cache_dir_rejects_unwritable_paths_and_accepts_temp_dirs() -> Result<(), std::io::Error> {
+    let valid = std::env::temp_dir().join(format!("sim-cache-test-{}", std::process::id()));
+    let _cleaned = std::fs::remove_dir_all(&valid);
+    assert_eq!(
+        super::scenery::ensure_writable_cache_dir(valid.clone()),
+        Some(valid.clone())
+    );
+    std::fs::remove_dir_all(&valid)?;
+
+    let file_blocker =
+        std::env::temp_dir().join(format!("sim-cache-file-blocker-{}", std::process::id()));
+    std::fs::write(&file_blocker, b"blocker")?;
+    assert_eq!(
+        super::scenery::ensure_writable_cache_dir(file_blocker.join("nested")),
+        None
+    );
+    std::fs::remove_file(&file_blocker)?;
+    Ok(())
+}

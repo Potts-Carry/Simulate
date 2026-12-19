@@ -1,6 +1,6 @@
 // Copies a single-sample reversed-Z depth texture into an R32Float texture.
 
-@group(0) @binding(0) var src_depth: texture_2d<f32>;
+@group(0) @binding(0) var src_depth: texture_depth_2d;
 
 struct FullscreenOut {
     @builtin(position) clip: vec4<f32>,
@@ -17,5 +17,5 @@ fn vs_main(@builtin(vertex_index) idx: u32) -> FullscreenOut {
 @fragment
 fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
     let coord = vec2<i32>(pos.xy);
-    return textureLoad(src_depth, coord, 0).r;
+    return textureLoad(src_depth, coord, 0);
 }

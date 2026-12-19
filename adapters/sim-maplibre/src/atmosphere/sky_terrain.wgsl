@@ -235,13 +235,35 @@ fn remote_ocean(ground: vec3<f32>, albedo: vec3<f32>, p: vec3<f32>, sun: vec3<f3
     let fresnel = 0.0204 + 0.9796 * pow(1.0 - max(dot(n, v), 0.65 * sigma), 5.0);
     let day = u_atmo.observer_and_time.w;
     let direct = day * u_atmo.sun_dir_and_vis.w * shadow;
+    let night = 1.0 - smoothstep(-0.06, 0.08, sun.z);
+    let moon_v = u_atmo.moon_dir_and_vis.w * night;
     let light = mix(vec3<f32>(1.0, 0.44, 0.16), vec3<f32>(1.0, 0.96, 0.9), smoothstep(0.0, 0.32, sun.z)) * direct;
     let rough = cloud_noise(cloud_world(p) / 4096.0).gb - vec2<f32>(0.46);
     let resolved = 1.0 - smoothstep(42.0, 160.0, dist / u_atmo.viewport_and_flags.y);
     let glint_n = normalize(n + vec3<f32>(rough * (0.085 * resolved), 0.0));
-    let body = vec3<f32>(0.005, 0.024, 0.057) * (0.36 * day + 0.64 * direct);
-    let water = mix(body, sky, fresnel) + solar_glitter(glint_n, v, sun, sigma, light);
+    let body = vec3<f32>(0.005, 0.024, 0.057) * (0.36 * day + 0.64 * direct + 0.10 * night + 0.22 * moon_v);
+    var water = mix(body, sky, fresnel) + solar_glitter(glint_n, v, sun, sigma, light);
+    if (moon_v > 0.005) {
+        let lunar = glint(glint_n, v, normalize(u_atmo.moon_dir_and_vis.xyz), sigma);
+        water += vec3<f32>(0.24, 0.38, 0.58) * (1.0 - exp(-0.03 * moon_v * lunar));
+    }
     return mix(ground, water, weight);
+}
+
+// Undo MapLibre's sRGB twilight/night scaling so physical atmosphere lighting
+// owns both day and night terrain without double-darkening the ground to black.
+fn recover_terrain_albedo(raw_rgb: vec3<f32>, raw_linear: vec3<f32>, sun_z: f32) -> vec3<f32> {
+    let tw = u_atmo.maplibre_twilight;
+    if (tw.w < 0.5) {
+        return raw_linear;
+    }
+    let w_day = smoothstep(tw.x, tw.y, sun_z) * pow(clamp(u_atmo.sun_dir_and_vis.w, 0.0, 1.0), 1.0 / 2.2);
+    let night_scale = vec3<f32>(0.85, 0.93, 1.1) * max(tw.z, 0.05);
+    let scale_srgb = mix(night_scale, vec3<f32>(1.0), w_day);
+    if (TARGET_ENCODES) {
+        return clamp(raw_linear / pow(scale_srgb, vec3<f32>(2.2)), vec3<f32>(0.0), vec3<f32>(1.0));
+    }
+    return srgb_to_linear(clamp(raw_rgb / scale_srgb, vec3<f32>(0.0), vec3<f32>(1.0)));
 }
 
 @fragment
@@ -269,8 +291,7 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let world_enu = world_from_uv_depth(in.uv, depth);
     let dist_m = length(world_enu);
     let rd = world_enu / max(dist_m, 1e-4);
-    let maplibre_day = mix(0.06, 1.0, smoothstep(-0.18, 0.12, sun_dir.z));
-    let albedo_raw = mix(raw_linear, raw_linear / max(maplibre_day, 0.10), smoothstep(-0.14, 0.02, sun_dir.z));
+    let albedo_raw = recover_terrain_albedo(raw.rgb, raw_linear, sun_dir.z);
     let surface = terrain_from_depth(depth_px, world_enu);
     let slope = terrain_tangent(in.uv, world_enu, surface);
     let nearby = local_visibility(world_enu, sun_dir);
@@ -289,12 +310,20 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let wrap_ndl = mix(0.22, 1.0, n_dot_l);
     let direct_light = sun_tr * (1.28 * sun_vis * wrap_ndl * self_sh * cloud_sh * global_cloud_dim);
 
+    let night_weight = 1.0 - smoothstep(-0.06, 0.08, sun_dir.z);
+    let moon_dir = normalize(u_atmo.moon_dir_and_vis.xyz);
+    let moon_vis = u_atmo.moon_dir_and_vis.w * night_weight;
+    let moon_ndl = mix(0.28, 1.0, max(dot(n, moon_dir), 0.0));
+    let moon_light = vec3<f32>(0.024, 0.034, 0.056) * (moon_vis * moon_ndl * cloud_sh * global_cloud_dim);
+
     let sky_zenith = sample_skyview(vec3<f32>(0.0, 0.0, 1.0), sun_dir, h_km, rg_km);
     let sky_slope = sample_skyview(normalize(vec3<f32>(n.xy * 0.6, max(n.z, 0.25))), sun_dir, h_km, rg_km);
     let diffuse = mix(vec3<f32>(0.13, 0.173, 0.255), vec3<f32>(0.24, 0.30, 0.42), cloud_cover);
     let day = u_atmo.observer_and_time.w * u_atmo.sun_dir_and_vis.w;
     let fill = diffuse * day * (0.62 + 0.38 * max(n.z, 0.0));
-    let sky_fill = (sky_zenith * 0.55 + sky_slope * 0.45) * 0.34 + fill + vec3<f32>(0.004, 0.006, 0.012);
+    let night_sky = (vec3<f32>(0.015, 0.022, 0.036) * (1.0 - 0.30 * cloud_cover)
+        + vec3<f32>(0.014, 0.020, 0.034) * moon_vis) * night_weight;
+    let sky_fill = (sky_zenith * 0.55 + sky_slope * 0.45) * 0.34 + fill + night_sky + vec3<f32>(0.004, 0.006, 0.012);
 
     // Recover raw satellite albedo, apply wetness & wet-sheen under precip, and mist forward glow.
     let wetness = smoothstep(0.08, 0.75, clamp(u_atmo.weather_params.w, 0.0, 1.0));
@@ -304,7 +333,7 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let film = wetness * smoothstep(0.33, 0.86, n.z) * (1.0 - 0.94 * foliage);
     let wet_fres = pow(max(1.0 - abs(dot(n, -rd)), 0.0), 4.0) * film;
     let albedo = ground.albedo * mix(1.0, 0.76, wetness);
-    var land = albedo * (direct_light + sky_fill * (0.72 + 0.28 * nearby)) + sky_fill * (0.65 * wet_fres);
+    var land = albedo * (direct_light + moon_light + sky_fill * (0.72 + 0.28 * nearby)) + sky_fill * (0.65 * wet_fres);
     if (ground.damp > 0.0) {
         let reflection = sample_skyview(reflect(rd, n), sun_dir, h_km, rg_km);
         let weight = 0.038 + pow(1.0 - max(0.0, dot(n,-rd)), 4.0);

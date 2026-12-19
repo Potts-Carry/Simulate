@@ -155,7 +155,7 @@ fn build_depth_resolve(
             binding: 0,
             visibility: wgpu::ShaderStages::FRAGMENT,
             ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                sample_type: wgpu::TextureSampleType::Depth,
                 view_dimension: wgpu::TextureViewDimension::D2,
                 multisampled,
             },
@@ -344,6 +344,8 @@ pub(in super::super) fn fullscreen_entry<const N: usize>(
 
 #[test]
 fn sky_terrain_shader_validates() -> Result<(), String> {
+    crate::tests::validate_shader(DEPTH_RESOLVE_1X_SHADER)?;
+    crate::tests::validate_shader(DEPTH_RESOLVE_MS_SHADER)?;
     for encoded in [false, true] {
         let source = format!("const TARGET_ENCODES: bool = {encoded};\n{SKY_TERRAIN_SHADER}");
         crate::tests::validate_shader(&source)?;

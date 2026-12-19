@@ -9,7 +9,7 @@ const CAPE: &str = include_str!(concat!(
 
 fn cape_coordinator(now: i64) -> NotamCoordinator {
     let mut coord = NotamCoordinator::new();
-    let _ = coord.ingest_graphic_tfr_index(INDEX, now);
+    let _ingested = coord.ingest_graphic_tfr_index(INDEX, now);
     let mut details = BTreeMap::new();
     details.insert("6/3491".to_owned(), CAPE.to_owned());
     let _ = coord.ingest_graphic_tfr_details(&details, now);

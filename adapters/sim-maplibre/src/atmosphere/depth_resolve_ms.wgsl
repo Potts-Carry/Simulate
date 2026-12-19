@@ -1,6 +1,6 @@
 // Resolves a multisampled reversed-Z depth texture into a 1x R32Float texture (max depth).
 
-@group(0) @binding(0) var ms_depth: texture_multisampled_2d<f32>;
+@group(0) @binding(0) var ms_depth: texture_depth_multisampled_2d;
 
 struct FullscreenOut {
     @builtin(position) clip: vec4<f32>,
@@ -20,7 +20,7 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
     let samples = textureNumSamples(ms_depth);
     var max_d = 0.0;
     for (var s = 0u; s < samples; s++) {
-        max_d = max(max_d, textureLoad(ms_depth, coord, i32(s)).r);
+        max_d = max(max_d, textureLoad(ms_depth, coord, i32(s)));
     }
     return max_d;
 }

@@ -70,9 +70,89 @@ impl HybridTileLoader {
             .ok()?
             .ok()?;
         #[cfg(target_arch = "wasm32")]
-        let bytes = fetch.await.ok()?;
+        let bytes = wasm_timeout(1200, fetch).await?.ok()?;
         ocean_mask(&bytes, tile, zoom, dem.width() as usize)
     }
+}
+
+#[cfg(target_arch = "wasm32")]
+struct WasmTimerState {
+    fired: bool,
+    waker: Option<std::task::Waker>,
+}
+
+#[cfg(target_arch = "wasm32")]
+struct WasmTimeout<F> {
+    fut: std::pin::Pin<Box<F>>,
+    state: std::rc::Rc<std::cell::RefCell<WasmTimerState>>,
+    handle: Option<i32>,
+    _callback: Option<wasm_bindgen::closure::Closure<dyn FnMut()>>,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl<F> Drop for WasmTimeout<F> {
+    fn drop(&mut self) {
+        if let (Some(handle), Some(win)) = (self.handle.take(), web_sys::window()) {
+            win.clear_timeout_with_handle(handle);
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl<F: std::future::Future> std::future::Future for WasmTimeout<F> {
+    type Output = Option<F::Output>;
+
+    fn poll(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Self::Output> {
+        let this = self.get_mut();
+        if let std::task::Poll::Ready(out) = this.fut.as_mut().poll(cx) {
+            return std::task::Poll::Ready(Some(out));
+        }
+        if let Ok(mut state) = this.state.try_borrow_mut() {
+            if state.fired {
+                return std::task::Poll::Ready(None);
+            }
+            state.waker = Some(cx.waker().clone());
+        }
+        std::task::Poll::Pending
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+async fn wasm_timeout<F: std::future::Future>(ms: i32, fut: F) -> Option<F::Output> {
+    use std::{cell::RefCell, rc::Rc};
+    use wasm_bindgen::{JsCast, closure::Closure};
+
+    let state = Rc::new(RefCell::new(WasmTimerState {
+        fired: false,
+        waker: None,
+    }));
+    let (handle, callback) = if let Some(win) = web_sys::window() {
+        let cb_state = Rc::clone(&state);
+        let cb = Closure::once(move || {
+            if let Ok(mut st) = cb_state.try_borrow_mut() {
+                st.fired = true;
+                if let Some(waker) = st.waker.take() {
+                    waker.wake();
+                }
+            }
+        });
+        let id = win
+            .set_timeout_with_callback_and_timeout_and_arguments_0(cb.as_ref().unchecked_ref(), ms)
+            .ok();
+        (id, Some(cb))
+    } else {
+        (None, None)
+    };
+    WasmTimeout {
+        fut: Box::pin(fut),
+        state,
+        handle,
+        _callback: callback,
+    }
+    .await
 }
 
 // Skip high ground, coarse ancestors, and entirely deep-ocean tiles.

@@ -20,7 +20,7 @@ use super::{
 };
 use crate::clip_from_anchor_enu;
 
-pub(crate) const UNIFORM_BYTES: usize = 672;
+pub(crate) const UNIFORM_BYTES: usize = 688;
 const BLOOM_LEVELS: usize = 5;
 /// Cloud depth in kilometres and short-lived emission, one half float each.
 pub(super) const CLOUD_DEPTH_FLASH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
@@ -41,6 +41,7 @@ pub(crate) struct AtmosphereUniformGpu {
     pub(crate) cam_vel_and_quality: [f32; 4],
     pub(super) field: CloudFieldGpu,
     pub(super) surface_grid: [f32; 4],
+    pub(super) maplibre_twilight: [f32; 4],
 }
 
 const _: () = assert!(std::mem::size_of::<AtmosphereUniformGpu>() == UNIFORM_BYTES);
@@ -334,6 +335,8 @@ pub(crate) fn prepare(
     super::sky_pass::ensure_pipelines(&mut ctx.world, device, format, samples);
     super::clouds::ensure_pipelines(&mut ctx.world, device);
     super::post::ensure_pipelines(&mut ctx.world, device, format, samples);
+    let [sun_u, tw_u] = maplibre::celestial::lighting(&ctx.world).daylight_uniforms();
+    let maplibre_twilight = [tw_u[0], tw_u[1], tw_u[2], sun_u[3]];
     let Some(state) = ctx.world.resources.get_mut::<AtmosphereState>() else {
         return;
     };
@@ -376,7 +379,7 @@ pub(crate) fn prepare(
         target.has_casters = false;
         target.atmosphere_enabled = frame.atmosphere_enabled;
         target.weather = frame.weather.sanitized();
-        let uniform = pack_uniform(&frame, size, regional_opt, field);
+        let uniform = pack_uniform(&frame, size, regional_opt, field, maplibre_twilight);
         target.sky_inputs = (&uniform).into();
         queue.write_buffer(&target.uniform_buffer, 0, bytemuck::bytes_of(&uniform));
     }
@@ -387,6 +390,7 @@ fn pack_uniform(
     [w, h]: [u32; 2],
     regional: Option<&RegionalWeatherMap>,
     field: CloudFieldGpu,
+    maplibre_twilight: [f32; 4],
 ) -> AtmosphereUniformGpu {
     let clip_from_enu = clip_from_anchor_enu(&frame.stamp);
     let inv_clip = clip_from_enu.inverse();
@@ -398,18 +402,14 @@ fn pack_uniform(
         .normalize_or(glam::DVec3::NEG_Z);
     let moon_vis = frame.moon_enu.map_or(0.0, |m| {
         let el = ((m.z as f32 + 0.02) / 0.20).clamp(0.0, 1.0);
-        let smooth = el * el * (3.0 - 2.0 * el);
-        smooth * (1.0 - 0.65 * frame.daylight)
+        el * el * (3.0 - 2.0 * el) * (1.0 - 0.65 * frame.daylight)
     });
-
     let r_earth = frame.stamp.render_body.radius_meters;
-    let (origin_x, origin_y, domain_m) = weather_origin_and_domain(
-        regional,
-        frame.stamp.anchor.lat_deg,
-        frame.stamp.anchor.lon_deg,
-        r_earth,
-    );
+    let anchor = frame.stamp.anchor;
+    let (ox, oy, domain_m) =
+        weather_origin_and_domain(regional, anchor.lat_deg, anchor.lon_deg, r_earth);
     let qual = f32::from(weather.quality == AtmosphereQuality::High);
+    let in_storm = frame.flight.storm_count > 0 || frame.flight.hurricane.active;
 
     AtmosphereUniformGpu {
         curr_clip_from_enu: clip_from_enu.as_mat4().to_cols_array_2d(),
@@ -423,7 +423,7 @@ fn pack_uniform(
         ],
         moon_dir_and_vis: [moon.x as f32, moon.y as f32, moon.z as f32, moon_vis],
         observer_and_time: [
-            frame.stamp.anchor.altitude_msl_m as f32,
+            anchor.altitude_msl_m as f32,
             r_earth as f32,
             frame.elapsed_s,
             frame.daylight,
@@ -432,7 +432,7 @@ fn pack_uniform(
             weather.cloud_cover,
             weather.cloud_base_m,
             weather.cloud_top_m,
-            if frame.flight.storm_count > 0 || frame.flight.hurricane.active {
+            if in_storm {
                 frame.flight.in_cloud_fraction
             } else {
                 0.0
@@ -453,12 +453,13 @@ fn pack_uniform(
         viewport_and_flags: [
             w as f32,
             h as f32,
-            if weather.precip_is_snow { 1.0 } else { 0.0 },
-            if frame.atmosphere_enabled { 1.0 } else { 0.0 },
+            f32::from(weather.precip_is_snow),
+            f32::from(frame.atmosphere_enabled),
         ],
-        cam_vel_and_quality: [origin_x, origin_y, domain_m, qual],
+        cam_vel_and_quality: [ox, oy, domain_m, qual],
         field,
         surface_grid: crate::landcover::atlas::projection(&frame.stamp),
+        maplibre_twilight,
     }
 }
 

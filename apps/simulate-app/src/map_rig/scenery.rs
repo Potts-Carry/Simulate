@@ -61,20 +61,14 @@ impl ScenerySource {
         }
     }
 
-    /// Real-world tiles, cached under `$SIMULATE_TILE_CACHE_DIR` or the workspace's
-    /// `target/simulate-tile-cache`.
+    /// Real-world tiles, cached under `$SIMULATE_TILE_CACHE_DIR`, the workspace's
+    /// `target/simulate-tile-cache`, or a writable OS cache directory fallback.
     #[must_use]
     pub fn real_world_from_environment() -> Self {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let cache_dir = std::env::var_os(TILE_CACHE_ENV)
-                .map(PathBuf::from)
-                .unwrap_or_else(|| {
-                    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                        .join("../../target/simulate-tile-cache")
-                });
             Self::RealWorld {
-                cache_dir: Some(cache_dir),
+                cache_dir: resolve_tile_cache_dir(),
             }
         }
         #[cfg(target_arch = "wasm32")]
@@ -129,6 +123,73 @@ impl ScenerySource {
 #[cfg(not(target_arch = "wasm32"))]
 fn catalog_transport(scenery: Arc<CatalogScenery>) -> HybridTileLoader {
     HybridTileLoader::new(Some(scenery), None)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn resolve_tile_cache_dir() -> Option<PathBuf> {
+    if let Some(explicit) = std::env::var_os(TILE_CACHE_ENV) {
+        if explicit.is_empty() {
+            return None;
+        }
+        return ensure_writable_cache_dir(PathBuf::from(explicit));
+    }
+    let workspace_target = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target");
+    if workspace_target.is_dir()
+        && let Some(dir) = ensure_writable_cache_dir(workspace_target.join("simulate-tile-cache"))
+    {
+        return Some(dir);
+    }
+    for candidate in fallback_cache_candidates() {
+        if let Some(dir) = ensure_writable_cache_dir(candidate) {
+            return Some(dir);
+        }
+    }
+    tracing::warn!("no writable tile cache directory available; running without disk tile cache");
+    None
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn fallback_cache_candidates() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(xdg) = std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
+        dirs.push(PathBuf::from(xdg).join("simulate-tile-cache"));
+    }
+    if let Some(local) = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) {
+        dirs.push(PathBuf::from(local).join("Simulate").join("tile-cache"));
+    }
+    if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+        let home = PathBuf::from(home);
+        #[cfg(target_os = "macos")]
+        dirs.push(home.join("Library/Caches/Simulate/tile-cache"));
+        #[cfg(not(target_os = "macos"))]
+        dirs.push(home.join(".cache/simulate-tile-cache"));
+    }
+    dirs.push(std::env::temp_dir().join("simulate-tile-cache"));
+    dirs
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn ensure_writable_cache_dir(dir: PathBuf) -> Option<PathBuf> {
+    if let Err(error) = std::fs::create_dir_all(&dir) {
+        tracing::warn!(path = %dir.display(), %error, "tile cache directory unavailable");
+        return None;
+    }
+    let probe = dir.join(format!(".sim-cache-probe-{}", std::process::id()));
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&probe)
+    {
+        Ok(_) => {
+            let _removed = std::fs::remove_file(&probe);
+            Some(dir)
+        }
+        Err(error) => {
+            tracing::warn!(path = %dir.display(), %error, "tile cache directory is not writable");
+            None
+        }
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
