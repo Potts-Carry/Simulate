@@ -18,6 +18,8 @@
 
 use glam::{DMat4, DVec3, Vec3};
 
+pub(crate) mod structure;
+
 use crate::drawing::fs_to_y;
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, part};
 use crate::stations::{NEUTRAL_GRAY, WHEEL_WELL_ZINC};
@@ -215,25 +217,15 @@ fn vault_rows(opening: &[Vec<Vec3>], bay: Bay) -> Vec<Vec<Vec3>> {
     rows
 }
 
-/// The bay's interior (walls and ceiling) and its two doors, from the opening's grid
-/// (rows forward to aft, columns across).
+/// The bay's interior (walls and ceiling), structural ribs/bulkheads/lines, and
+/// its two doors, from the opening's grid (rows forward to aft, columns across).
 fn bay_prims(path: &str, opening: &[Vec<Vec3>], bay: Bay) -> Vec<P38MeshPrim> {
     let lowest = opening
         .iter()
         .flatten()
         .map(|p| p.z)
         .fold(f32::INFINITY, f32::min);
-    let up = |p: Vec3| {
-        let z = if bay.centre_x == 0.0 {
-            nose_well_roof(p.x, p.y)
-        } else {
-            // Nest the main tyre crown inside the rounded top of the boom.
-            let x = (p.x - bay.centre_x).abs();
-            let arch = (0.519 - 1.05 * (p.y + 2.30).powi(2)).max(0.10);
-            (arch - 1.4 * x.powi(2)).max(0.063)
-        };
-        Vec3::new(p.x, p.y, z)
-    };
+    let up = |p: Vec3| Vec3::new(p.x, p.y, structure::bay_roof_z(bay, p.x, p.y));
     let vault = vault_rows(opening, bay);
     let edge = |pick: fn(&Vec<Vec3>) -> Option<&Vec3>| -> Vec<Vec3> {
         vault.iter().filter_map(|r| pick(r).copied()).collect()
@@ -246,25 +238,37 @@ fn bay_prims(path: &str, opening: &[Vec<Vec3>], bay: Bay) -> Vec<P38MeshPrim> {
         0.5 * (fs_to_y(bay.fs.0) + fs_to_y(bay.fs.1)),
         lowest,
     );
-    for wall in [&left, &right] {
-        interior.loft_open(&[wall.clone(), raise(wall)], Inside::Point(centre));
-    }
+    // Single-sided inward-facing bay liner walls, roof, and end bulkheads.
+    let left_sign = left
+        .first()
+        .zip(right.first())
+        .map_or(-1.0_f32, |(l, r)| (l.x - r.x).signum());
+    interior.loft_open(
+        &[left.clone(), raise(&left)],
+        Inside::Point(centre + Vec3::X * (left_sign * 10.0)),
+    );
+    interior.loft_open(
+        &[right.clone(), raise(&right)],
+        Inside::Point(centre - Vec3::X * (left_sign * 10.0)),
+    );
     let roof: Vec<_> = vault.iter().map(|r| raise(r)).collect();
-    interior.loft_open(&roof, Inside::Point(centre));
-    for row in [opening.first(), opening.last()].into_iter().flatten() {
-        let mut ring = row.clone();
-        ring.extend(row.iter().rev().map(|&p| up(p)));
-        interior.polygon(&ring, Vec3::Z);
+    interior.loft_open(&roof, Inside::Point(centre + Vec3::Z * 10.0));
+    for (row, inward_y) in [(opening.first(), Vec3::NEG_Y), (opening.last(), Vec3::Y)] {
+        if let Some(row) = row {
+            let mut ring = row.clone();
+            ring.extend(row.iter().rev().map(|&p| up(p)));
+            interior.polygon(&ring, inward_y);
+        }
     }
-    let mut interior = part(
+    let interior = part(
         &format!("{path}/BayInterior"),
         P38PartRole::CabinExterior,
         WHEEL_WELL_ZINC,
         DMat4::IDENTITY,
         interior,
     );
-    interior.double_sided = true;
     let mut prims = vec![interior];
+    prims.extend(structure::build_bay_details(path, opening, bay));
     let columns = opening.first().map_or(0, Vec::len);
     let mid = columns / 2;
     for (name, from, to) in [("A", 0, mid), ("B", mid, columns.saturating_sub(1))] {
@@ -274,6 +278,7 @@ fn bay_prims(path: &str, opening: &[Vec<Vec3>], bay: Bay) -> Vec<P38MeshPrim> {
             from,
             to,
             from == 0,
+            bay.centre_x == 0.0,
         ));
     }
     prims
@@ -287,6 +292,7 @@ fn door(
     from: usize,
     to: usize,
     hinge_first: bool,
+    is_nose: bool,
 ) -> [P38MeshPrim; 2] {
     let hinge_col = if hinge_first { from } else { to };
     let free_col = if hinge_first { to } else { from };
@@ -325,12 +331,14 @@ fn door(
         .map_or(DVec3::Y, |p| (*p - pivot).as_dvec3().normalize_or(DVec3::Y));
     let axis = rail * f64::from(sign * hang);
     prim.custom_hinge_axis = Some(axis);
+    let mut liner_mesh = door_liner(&local);
+    structure::append_door_hardware(&mut liner_mesh, &local, hinge_first, is_nose);
     let mut liner = part(
         &format!("{path}Liner"),
         P38PartRole::CabinExterior,
         WHEEL_WELL_ZINC,
         rest,
-        door_liner(&local),
+        liner_mesh,
     );
     liner.custom_hinge_axis = Some(axis);
     [prim, liner]

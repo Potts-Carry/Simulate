@@ -83,14 +83,25 @@ impl UsdAircraftAsset {
     /// standalone `sim-p38g` vehicle crate (`vehicles/p38g`), its instrument panel faced with
     /// Indicate's dials of the pack the panel is built for.
     pub fn p38g() -> Result<Self, MapAdapterError> {
+        Self::p38g_livery("miss-virginia")
+    }
+
+    /// Builds a Lockheed P-38G Lightning dressed in catalog livery `livery_id`
+    /// (`"miss-virginia"`, `"bare-metal"`, or `"glacier-girl"`).
+    pub fn p38g_livery(livery_id: &str) -> Result<Self, MapAdapterError> {
+        let livery = sim_p38g::P38Livery::from_id(livery_id).unwrap_or_default();
         let prims = sim_p38g::p38g_mesh_prims();
-        let skin = sim_p38g::P38Skin::new(&prims).map_err(|err| MapAdapterError::OpenUsd {
-            detail: format!("P-38G skin: {err}"),
+        let skin = sim_p38g::P38Skin::for_livery(&prims, livery).map_err(|err| {
+            MapAdapterError::OpenUsd {
+                detail: format!("P-38G skin: {err}"),
+            }
         })?;
         let mut parts: Vec<UsdMeshPart> = prims.into_iter().map(p38_part).collect();
+        if livery == sim_p38g::P38Livery::BareMetal {
+            apply_p38_bare_metal_unskinned(&mut parts);
+        }
         let atlas = p38_dials(&mut parts)?;
         let mut asset = assemble("p38g", parts)?;
-        // Only the seated view adapts to the shaded panel under the glare shield.
         asset.enclosed_cabin = true;
         asset.display_atlas = Some(Arc::new(atlas));
         asset.uv_flood_lamp_m =
@@ -99,10 +110,57 @@ impl UsdAircraftAsset {
         Ok(asset)
     }
 
+    /// Builds the P-38G geometry in uniform neutral matte clay (no skin bake) for
+    /// silhouette, bevel, and surface-continuity visual inspection.
+    pub fn p38g_clay() -> Result<Self, MapAdapterError> {
+        let prims = sim_p38g::p38g_mesh_prims();
+        let mut parts: Vec<UsdMeshPart> = prims.into_iter().map(p38_part).collect();
+        for part in &mut parts {
+            if matches!(part.role, PartRole::CabinGlass | PartRole::PropellerDisc) {
+                continue;
+            }
+            part.material = PbrMaterial {
+                diffuse_rgb: [0.52, 0.52, 0.52],
+                emissive_rgb: [0.0; 3],
+                metallic: 0.0,
+                roughness: 0.78,
+                opacity: 1.0,
+            };
+            part.detail = SurfaceDetail::default();
+        }
+        let mut asset = assemble("p38g_clay", parts)?;
+        asset.enclosed_cabin = true;
+        Ok(asset)
+    }
+
     /// Builds a crewed lunar lander: faceted gold-kapton descent stage, ascent cabin, and
     /// four landing legs with footpads (origin on the footpad contact plane).
     pub fn lunar_lander() -> Result<Self, MapAdapterError> {
         assemble("lunar_lander", lunar_lander::parts())
+    }
+}
+
+fn apply_p38_bare_metal_unskinned(parts: &mut [UsdMeshPart]) {
+    let alclad = PbrMaterial {
+        diffuse_rgb: [0.66, 0.68, 0.71],
+        emissive_rgb: [0.0; 3],
+        metallic: 0.88,
+        roughness: 0.25,
+        opacity: 1.0,
+    };
+    for part in parts {
+        let p = part.prim_path.as_str();
+        let bare = p == "/P38g/Powerplant/TurboHousings"
+            || p == "/P38g/Powerplant/IntercoolerLouvers"
+            || p == "/P38g/Powerplant/IntercoolerVanes"
+            || p == "/P38g/Gondola/AerialMasts"
+            || p == "/P38g/Gondola/ShellChuteLips"
+            || (p.starts_with("/P38g/Cooling/")
+                && !p.ends_with("Liner")
+                && !p.ends_with("Actuator"));
+        if bare {
+            part.material = alclad;
+        }
     }
 }
 

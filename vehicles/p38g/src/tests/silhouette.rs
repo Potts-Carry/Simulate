@@ -71,9 +71,20 @@ impl View {
             "/Gear/",
             "NoseArmament",
             "GunBlastTroughs",
+            "GunBayFasteners",
+            "AerialMast",
             "PitotMast",
+            "PitotFlange",
             "BeadSight",
             "InnerPylons",
+            "InnerPylonShackles",
+            "FowlerCanoes",
+            "AileronHinges",
+            "AileronLeftHardware",
+            "AileronRightHardware",
+            "ControlHinges",
+            "NavLight",
+            "LandingLight",
         ]
         .iter()
         .any(|s| path.contains(s));

@@ -235,3 +235,72 @@ fn tread_follows_the_axle_inside_the_drawn_diameter() {
     assert!((crown(tread) - 13.5 * crate::drawing::INCH_M).abs() < 0.0001);
     assert!((0.004..0.006).contains(&(crown(tread) - crown(wheel))));
 }
+
+#[test]
+fn retractable_landing_light_sits_behind_wing_leading_edge() {
+    use glam::Vec3;
+    let prims = p38g_mesh_prims();
+    for path in [
+        "/P38g/Wing/LandingLightWell",
+        "/P38g/Lights/LandingLightHousing",
+        "/P38g/Lights/LandingLight",
+    ] {
+        let part = prims.iter().find(|p| p.prim_path == path).expect(path);
+        assert!(!part.vertices.is_empty(), "{path}");
+        for v in &part.vertices {
+            let p = part
+                .rest_to_aircraft
+                .transform_point3(Vec3::from(v.position).as_dvec3())
+                .as_vec3();
+            let (le, te, ..) = wing_station(p.x);
+            assert!(
+                p.y < le - 0.05 && p.y > te,
+                "{path} vertex {p:?} outside wing chord ({te:.3}..{le:.3})"
+            );
+        }
+    }
+}
+
+#[test]
+fn multi_livery_skins_produce_distinct_pbr_finishes() {
+    use glam::Vec3;
+    let prims = p38g_mesh_prims();
+    let mv = crate::P38Skin::for_livery(&prims, crate::P38Livery::MissVirginia).unwrap();
+    let bm = crate::P38Skin::for_livery(&prims, crate::P38Livery::BareMetal).unwrap();
+    let gg = crate::P38Skin::for_livery(&prims, crate::P38Livery::GlacierGirl).unwrap();
+    assert_eq!(
+        crate::P38Livery::from_id("bare-metal"),
+        Some(crate::P38Livery::BareMetal)
+    );
+    assert_eq!(
+        crate::P38Livery::from_id("glacier-girl"),
+        Some(crate::P38Livery::GlacierGirl)
+    );
+    let wing_q = crate::SkinQuery {
+        part: "/P38g/Wing/UpperOlive",
+        position: Vec3::new(3.8, -0.4, 0.35),
+        normal: Vec3::Z,
+        tangent: Vec3::X,
+        bitangent: Vec3::Y,
+        sky: 1.0,
+        footprint_m: 0.004,
+    };
+    let nose_q = crate::SkinQuery {
+        part: "/P38g/Gondola/NoseUpperDeck",
+        position: Vec3::new(0.0, 2.2, 0.42),
+        normal: Vec3::Z,
+        tangent: Vec3::X,
+        bitangent: Vec3::Y,
+        sky: 1.0,
+        footprint_m: 0.004,
+    };
+    let s_mv = mv.sample(&wing_q);
+    let s_bm = bm.sample(&wing_q);
+    let s_gg = gg.sample(&wing_q);
+    assert!(s_bm.metallic > 0.7 && s_bm.roughness < 0.42, "{s_bm:?}");
+    assert!(s_mv.metallic < 0.2 && s_gg.metallic < 0.2);
+    // Bare-metal retains matte Olive Drab anti-glare ahead of the windscreen.
+    let glare = bm.sample(&nose_q);
+    assert!(glare.metallic < 0.05 && glare.roughness > 0.60, "{glare:?}");
+    assert!(mv.marking_sites().len() > gg.marking_sites().len());
+}

@@ -438,3 +438,57 @@ fn p38g_door_liners_follow_the_exterior_through_the_rendered_cycle() {
         assert_eq!(pairs, 6);
     }
 }
+
+#[test]
+fn p38g_control_hardware_and_cooling_flaps_follow_their_parent_surfaces() {
+    let asset = UsdAircraftAsset::p38g_shared().unwrap();
+    let art = AirframeArticulation {
+        elevator_rad: 0.20,
+        rudder_rad: -0.25,
+        left_aileron_rad: 0.16,
+        right_aileron_rad: -0.16,
+        coolant_flap_norm: [0.8, 0.4],
+        oil_shutter_norm: [0.7, 0.3],
+        ..AirframeArticulation::default()
+    };
+    for (parent, child) in [
+        ("/P38g/Wing/AileronLeft", "/P38g/Wing/AileronLeftHardware"),
+        ("/P38g/Wing/AileronRight", "/P38g/Wing/AileronRightHardware"),
+        (
+            "/P38g/Empennage/Elevator",
+            "/P38g/Empennage/ElevatorHardware",
+        ),
+        (
+            "/P38g/Empennage/RudderLeft",
+            "/P38g/Empennage/RudderLeftHardware",
+        ),
+        (
+            "/P38g/Empennage/RudderRight",
+            "/P38g/Empennage/RudderRightHardware",
+        ),
+        (
+            "/P38g/Cooling/CoolantFlapLeftOut",
+            "/P38g/Cooling/CoolantFlapLeftOutUnderside",
+        ),
+        (
+            "/P38g/Cooling/CoolantFlapLeftOut",
+            "/P38g/Cooling/CoolantFlapLeftOutLiner",
+        ),
+        (
+            "/P38g/Cooling/CoolantFlapLeftOut",
+            "/P38g/Cooling/CoolantFlapLeftOutActuator",
+        ),
+        (
+            "/P38g/Cooling/OilShutterLeft",
+            "/P38g/Cooling/OilShutterLeftLiner",
+        ),
+        (
+            "/P38g/Cooling/OilShutterLeft",
+            "/P38g/Cooling/OilShutterLeftActuator",
+        ),
+    ] {
+        let (_, p_mat) = pose(&asset, &art, parent);
+        let (_, c_mat) = pose(&asset, &art, child);
+        assert!(p_mat.abs_diff_eq(c_mat, 1e-8), "{parent} vs {child}");
+    }
+}

@@ -41,12 +41,12 @@ pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation)
                 .normalize_or_zero();
             DMat4::from_axis_angle(axis, -art.rudder_rad)
         }
-        PartRole::GearStruts if retract > 1e-4 => {
-            DMat4::from_translation(DVec3::new(0.0, -retract * 0.45, retract * 1.15))
-        }
-        PartRole::LandingLight if retract > 1e-4 => {
+        PartRole::LandingLight | PartRole::GearStruts if is_retracting_lamp(part, retract) => {
             DMat4::from_translation(DVec3::new(0.0, 0.0, retract * 0.08))
                 * DMat4::from_rotation_x(-retract * 1.35)
+        }
+        PartRole::GearStruts if retract > 1e-4 => {
+            DMat4::from_translation(DVec3::new(0.0, -retract * 0.45, retract * 1.15))
         }
         PartRole::SpringLeft => spring_leg(part, comp_left),
         PartRole::SpringRight => spring_leg(part, comp_right),
@@ -86,6 +86,12 @@ pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation)
         }
         _ => articulate_auxiliary_part(part, art),
     }
+}
+
+fn is_retracting_lamp(part: &UsdMeshPart, retract: f64) -> bool {
+    retract > 1e-4
+        && (part.role == PartRole::LandingLight
+            || part.prim_path == "/P38g/Lights/LandingLightHousing")
 }
 
 fn plate_motion(p: sim_indicate::analog::Pose) -> DMat4 {

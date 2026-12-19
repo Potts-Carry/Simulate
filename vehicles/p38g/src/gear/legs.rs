@@ -2,7 +2,7 @@
 //! Diameters, collars and link profiles estimated from USMC 127-GR-8-72001.
 use super::{NOSE_TYRE_HALF_WIDTH_M, motion::Leg, nose_fork};
 use crate::mesh::{MeshBuilder, P38MeshPrim, P38PartRole, part};
-use crate::stations::{CHROME_OLEO, GEAR_ALUMINIUM};
+use crate::stations::{CHROME_OLEO, GEAR_ALUMINIUM, PANEL_BLACK};
 use glam::{DMat4, Vec3};
 
 pub(super) fn build(prims: &mut Vec<P38MeshPrim>, leg: Leg) {
@@ -33,21 +33,7 @@ pub(super) fn build(prims: &mut Vec<P38MeshPrim>, leg: Leg) {
     }
     cylinder.tube(end, a, 0.030, 0.022, 20);
     cylinder.tube(-Vec3::X * 0.085, Vec3::X * 0.085, radius, radius, 24);
-    if nose {
-        // Transverse damper and the projecting piston.
-        let at = end + Vec3::new(0.0, 0.066, 0.034);
-        cylinder.tube(at - Vec3::X * 0.045, at + Vec3::X * 0.099, 0.026, 0.026, 24);
-        cylinder.tube(at + Vec3::X * 0.099, at + Vec3::X * 0.161, 0.012, 0.012, 16);
-        cylinder.tube(at + Vec3::X * 0.159, at + Vec3::X * 0.172, 0.018, 0.018, 12);
-    } else {
-        cylinder.tube(
-            -Vec3::X * leg.side * 0.092,
-            0.40 * leg.axis(),
-            0.024,
-            0.024,
-            16,
-        );
-    }
+    add_cylinder_fittings(&mut cylinder, leg, end, dir, radius, nose);
     let mut piston = MeshBuilder::new();
     piston.tube(end - dir * 0.025, shoe, stem, stem, 32);
     let mut truck = MeshBuilder::new();
@@ -69,6 +55,10 @@ pub(super) fn build(prims: &mut Vec<P38MeshPrim>, leg: Leg) {
         let brake = axle - x * 0.139;
         truck.tube(brake - x * 0.027, brake + x * 0.008, 0.105, 0.118, 40);
         truck.tube(brake - x * 0.038, brake - x * 0.027, 0.069, 0.080, 32);
+        // Hydraulic brake inlet manifold fitting on the aft face of the backing plate.
+        let port = brake - x * 0.035 - Vec3::Y * 0.075 + Vec3::Z * 0.045;
+        truck.tube(port - x * 0.014, port + x * 0.012, 0.011, 0.011, 10);
+        truck.tube(port - x * 0.014, port - x * 0.026, 0.008, 0.008, 6);
     }
     let (barrel, rod) = drag(leg);
     add("Strut", cylinder, GEAR_ALUMINIUM);
@@ -78,6 +68,79 @@ pub(super) fn build(prims: &mut Vec<P38MeshPrim>, leg: Leg) {
     add("LowerLink", link(b, k, false), GEAR_ALUMINIUM);
     add("DragBarrel", barrel, GEAR_ALUMINIUM);
     add("DragRod", rod, CHROME_OLEO);
+    if !nose {
+        add("BrakeLine", brake_hose(leg, a, k, b, axle), PANEL_BLACK);
+    }
+}
+
+fn add_cylinder_fittings(
+    cylinder: &mut MeshBuilder,
+    leg: Leg,
+    end: Vec3,
+    dir: Vec3,
+    radius: f32,
+    nose: bool,
+) {
+    if nose {
+        // Transverse shimmy damper, projecting piston, and mounting boss.
+        let at = end + Vec3::new(0.0, 0.066, 0.034);
+        cylinder.tube(at - Vec3::X * 0.045, at + Vec3::X * 0.099, 0.026, 0.026, 24);
+        cylinder.tube(at + Vec3::X * 0.099, at + Vec3::X * 0.161, 0.012, 0.012, 16);
+        cylinder.tube(at + Vec3::X * 0.159, at + Vec3::X * 0.172, 0.018, 0.018, 12);
+        cylinder.tube(end + Vec3::new(0.0, 0.042, 0.034), at, 0.016, 0.016, 12);
+        // Steering linkage rod down to the collar lug.
+        cylinder.tube(
+            at + Vec3::X * 0.155,
+            end + Vec3::new(0.062, 0.018, -0.020),
+            0.007,
+            0.007,
+            10,
+        );
+    } else {
+        cylinder.tube(
+            -Vec3::X * leg.side * 0.092,
+            0.40 * leg.axis(),
+            0.024,
+            0.024,
+            16,
+        );
+        // Hydraulic brake-line clamp bands along the main oleo barrel.
+        for frac in [0.18_f32, 0.42, 0.56] {
+            let p = leg.axis() * frac;
+            cylinder.tube(
+                p - dir * 0.008,
+                p + dir * 0.008,
+                radius * 1.08,
+                radius * 1.08,
+                20,
+            );
+        }
+        // Jacking pad lug boss at the lower end of the main oleo cylinder.
+        let lug = end - dir * 0.06 + Vec3::Y * 0.065;
+        cylinder.tube(end - dir * 0.06, lug, 0.020, 0.016, 12);
+        cylinder.tube(
+            lug - Vec3::Z * 0.014,
+            lug + Vec3::Z * 0.014,
+            0.014,
+            0.014,
+            12,
+        );
+    }
+}
+
+fn brake_hose(leg: Leg, a: Vec3, k: Vec3, b: Vec3, axle: Vec3) -> MeshBuilder {
+    let mut hose = MeshBuilder::new();
+    let x = Vec3::X * leg.side;
+    let path = [
+        -x * 0.052 - Vec3::Y * 0.048,
+        leg.axis() * 0.28 - x * 0.050 - Vec3::Y * 0.056,
+        a - x * 0.036 - Vec3::Y * 0.014,
+        k - x * 0.040 - Vec3::Y * 0.018,
+        b - x * 0.036 - Vec3::Y * 0.012,
+        axle - x * 0.178 - Vec3::Y * 0.075 + Vec3::Z * 0.045,
+    ];
+    crate::cockpit_controls::sweep(&mut hose, &path, 0.0065, Vec3::Y, 10);
+    hose
 }
 
 fn link(at: Vec3, knee: Vec3, outer: bool) -> MeshBuilder {

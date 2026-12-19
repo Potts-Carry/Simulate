@@ -1,6 +1,7 @@
 //! Cut the wing and trailing surfaces from the same sections. Tab edges
 //! terminate on their own hinge line, in the parent surface frame.
 pub(crate) mod fowler;
+mod hardware;
 use crate::drawing::{INCH_M, y_to_fs};
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, part};
 use crate::stations::{
@@ -382,6 +383,7 @@ pub(super) fn build(prims: &mut Vec<P38MeshPrim>) {
     }
     elevator(prims);
     rudders(prims);
+    hardware::build(prims);
 }
 
 fn elevator(prims: &mut Vec<P38MeshPrim>) {

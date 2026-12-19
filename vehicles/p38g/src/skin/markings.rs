@@ -40,6 +40,7 @@ pub(crate) enum Art {
 pub(crate) enum Colour {
     White,
     Yellow,
+    Black,
 }
 
 /// Where a marking is painted. `side` is the sign of `x` of the half of
@@ -286,6 +287,7 @@ impl Art {
                     colour: match colour {
                         Colour::White => Vec3::from(INSIGNIA_WHITE.diffuse_rgb),
                         Colour::Yellow => Vec3::from(STENCIL_YELLOW.diffuse_rgb),
+                        Colour::Black => Vec3::new(0.032, 0.032, 0.036),
                     },
                     cover,
                 })

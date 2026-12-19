@@ -27,6 +27,7 @@ use crate::vehicles::FreeFlightVehicle;
 mod c172p;
 mod c172s;
 mod ortho;
+mod p38g;
 mod shots;
 
 use shots::{C172_GROUND, P38G_GROUND};

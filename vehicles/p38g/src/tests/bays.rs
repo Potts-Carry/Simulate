@@ -378,3 +378,53 @@ fn each_door_has_a_liner_sharing_its_hinge_but_not_its_paint() {
         }
     }
 }
+
+#[test]
+fn bay_interiors_are_single_sided_structural_and_stay_inside_boom_skin() {
+    let prims = p38g_mesh_prims();
+    for path in [
+        "/P38g/Gondola/NoseBay",
+        "/P38g/Booms/MainBayLeft",
+        "/P38g/Booms/MainBayRight",
+    ] {
+        let interior = prims
+            .iter()
+            .find(|p| p.prim_path == format!("{path}/BayInterior"))
+            .expect("bay interior");
+        assert!(!interior.double_sided, "{path}/BayInterior double_sided");
+        for part_name in ["BayStructure", "BayHardware", "BayHydraulicLines"] {
+            let p = prims
+                .iter()
+                .find(|p| p.prim_path == format!("{path}/{part_name}"))
+                .unwrap_or_else(|| panic!("missing {path}/{part_name}"));
+            assert!(!p.vertices.is_empty(), "empty {path}/{part_name}");
+            assert!(!p.double_sided, "{path}/{part_name} double_sided");
+            assert!(!crate::P38Skin::paints(&p.prim_path), "{}", p.prim_path);
+        }
+        if path.contains("MainBay") {
+            let side = if path.ends_with("Left") {
+                -1.0_f32
+            } else {
+                1.0
+            };
+            for suffix in [
+                "BayInterior",
+                "BayStructure",
+                "BayHardware",
+                "BayHydraulicLines",
+            ] {
+                let p = prims
+                    .iter()
+                    .find(|p| p.prim_path == format!("{path}/{suffix}"))
+                    .expect("main bay part");
+                for pt in points(p) {
+                    let skin_z = crate::bays::structure::boom_upper_skin_z(side, pt.x, pt.y);
+                    assert!(
+                        pt.z <= skin_z - 0.005,
+                        "{path}/{suffix} pokes through boom skin at {pt:?} (skin z {skin_z:.4})"
+                    );
+                }
+            }
+        }
+    }
+}

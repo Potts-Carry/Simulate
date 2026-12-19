@@ -72,7 +72,7 @@ const VICTORIES: Art = Art::Victories {
     height_in: 3.0,
 };
 
-/// Every marking, in painting order.
+/// Every marking of `"Miss Virginia"` (43-2264, White 147), in painting order.
 pub(crate) const MARKINGS: &[Marking] = &[
     Marking {
         art: WING_STAR,
@@ -153,6 +153,194 @@ pub(crate) const MARKINGS: &[Marking] = &[
     },
     Marking {
         art: CALL_NUMBER,
+        place: Place::Fin {
+            side: STARBOARD,
+            outboard: true,
+            fs_in: 425.0,
+            wl_in: 42.0,
+        },
+    },
+];
+
+/// Factory delivery bare-metal markings (`s/n 42-67060`, tactical `23`).
+pub(crate) const BARE_METAL_MARKINGS: &[Marking] = &[
+    Marking {
+        art: WING_STAR,
+        place: Place::Wing {
+            side: PORT,
+            upper: true,
+            ws_in: 266.0,
+            chord: 0.45,
+        },
+    },
+    Marking {
+        art: WING_STAR,
+        place: Place::Wing {
+            side: STARBOARD,
+            upper: false,
+            ws_in: 266.0,
+            chord: 0.45,
+        },
+    },
+    Marking {
+        art: BOOM_STAR,
+        place: Place::Boom {
+            side: PORT,
+            outboard: true,
+            aft_of_te_in: 24.0,
+            wl_in: 8.5,
+        },
+    },
+    Marking {
+        art: BOOM_STAR,
+        place: Place::Boom {
+            side: STARBOARD,
+            outboard: true,
+            aft_of_te_in: 24.0,
+            wl_in: 8.5,
+        },
+    },
+    Marking {
+        art: Art::Numerals {
+            text: "23",
+            height_in: 11.0,
+            stroke: 0.15,
+            colour: Colour::Black,
+        },
+        place: Place::Nose {
+            side: PORT,
+            fs_in: 48.0,
+            wl_in: 5.0,
+        },
+    },
+    Marking {
+        art: Art::Numerals {
+            text: "23",
+            height_in: 11.0,
+            stroke: 0.15,
+            colour: Colour::Black,
+        },
+        place: Place::Nose {
+            side: STARBOARD,
+            fs_in: 48.0,
+            wl_in: 5.0,
+        },
+    },
+    Marking {
+        art: Art::Numerals {
+            text: "267060",
+            height_in: 10.5,
+            stroke: 0.125,
+            colour: Colour::Black,
+        },
+        place: Place::Fin {
+            side: PORT,
+            outboard: true,
+            fs_in: 425.0,
+            wl_in: 42.0,
+        },
+    },
+    Marking {
+        art: Art::Numerals {
+            text: "267060",
+            height_in: 10.5,
+            stroke: 0.125,
+            colour: Colour::Black,
+        },
+        place: Place::Fin {
+            side: STARBOARD,
+            outboard: true,
+            fs_in: 425.0,
+            wl_in: 42.0,
+        },
+    },
+];
+
+/// `"Glacier Girl"` (`s/n 41-7630`, 94th FS Operation Bolero, yellow `94` / `17630`).
+pub(crate) const GLACIER_GIRL_MARKINGS: &[Marking] = &[
+    Marking {
+        art: WING_STAR,
+        place: Place::Wing {
+            side: PORT,
+            upper: true,
+            ws_in: 266.0,
+            chord: 0.45,
+        },
+    },
+    Marking {
+        art: WING_STAR,
+        place: Place::Wing {
+            side: STARBOARD,
+            upper: false,
+            ws_in: 266.0,
+            chord: 0.45,
+        },
+    },
+    Marking {
+        art: BOOM_STAR,
+        place: Place::Boom {
+            side: PORT,
+            outboard: true,
+            aft_of_te_in: 24.0,
+            wl_in: 8.5,
+        },
+    },
+    Marking {
+        art: BOOM_STAR,
+        place: Place::Boom {
+            side: STARBOARD,
+            outboard: true,
+            aft_of_te_in: 24.0,
+            wl_in: 8.5,
+        },
+    },
+    Marking {
+        art: Art::Numerals {
+            text: "94",
+            height_in: 11.0,
+            stroke: 0.15,
+            colour: Colour::Yellow,
+        },
+        place: Place::Nose {
+            side: PORT,
+            fs_in: 48.0,
+            wl_in: 5.0,
+        },
+    },
+    Marking {
+        art: Art::Numerals {
+            text: "94",
+            height_in: 11.0,
+            stroke: 0.15,
+            colour: Colour::Yellow,
+        },
+        place: Place::Nose {
+            side: STARBOARD,
+            fs_in: 48.0,
+            wl_in: 5.0,
+        },
+    },
+    Marking {
+        art: Art::Numerals {
+            text: "17630",
+            height_in: 12.0,
+            stroke: 0.125,
+            colour: Colour::Yellow,
+        },
+        place: Place::Fin {
+            side: PORT,
+            outboard: true,
+            fs_in: 425.0,
+            wl_in: 42.0,
+        },
+    },
+    Marking {
+        art: Art::Numerals {
+            text: "17630",
+            height_in: 12.0,
+            stroke: 0.125,
+            colour: Colour::Yellow,
+        },
         place: Place::Fin {
             side: STARBOARD,
             outboard: true,

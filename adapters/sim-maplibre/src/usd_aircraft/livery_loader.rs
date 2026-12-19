@@ -27,7 +27,7 @@ impl UsdAircraftAsset {
             })?;
         let Some(root) = entry.usd_root_layer.as_deref() else {
             if pack.manifest().id == "p38g" {
-                return Self::p38g();
+                return Self::p38g_livery(livery_id);
             }
             return Err(MapAdapterError::OpenUsd {
                 detail: format!("livery '{livery_id}' declares no usd_root_layer"),

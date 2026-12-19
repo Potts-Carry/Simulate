@@ -6,6 +6,9 @@ use std::f32::consts::PI;
 
 use glam::{DMat4, Vec3};
 
+mod armament;
+mod wing_hardware;
+
 use crate::articulated::push_two_tone;
 use crate::bays::{NOSE_BAY, main_bay, skin_with_bay};
 use crate::canopy::canopy_prims;
@@ -16,9 +19,9 @@ use crate::fillets::fillet_prims;
 use crate::gondola::{GONDOLA_SECTIONS, gondola_point, section_y};
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, aerofoil, fixed};
 use crate::stations::{
-    BOOM_STATIONS, BOOM_X, BRASS_SHELL, CHROME_OLEO, ELEVATOR_HINGE_Y, FIN_PROFILE, GUNMETAL,
-    HTAIL_Z, NEUTRAL_GRAY, OLIVE_DRAB, PANEL_BLACK, RUDDER_HINGE_Y, TAILPLANE_SECTIONS_BL,
-    boom_point, tailplane_planform_fs, wing_station, wing_surface_point,
+    BOOM_STATIONS, BOOM_X, ELEVATOR_HINGE_Y, FIN_PROFILE, HTAIL_Z, NEUTRAL_GRAY, OLIVE_DRAB,
+    RUDDER_HINGE_Y, TAILPLANE_SECTIONS_BL, boom_point, tailplane_planform_fs, wing_station,
+    wing_surface_point,
 };
 
 pub(crate) fn airframe_prims() -> Vec<P38MeshPrim> {
@@ -77,64 +80,7 @@ fn build_gondola_and_armament(prims: &mut Vec<P38MeshPrim>) {
         nose_deck,
     ));
 
-    build_nose_armament(prims);
-}
-
-/// Muzzles of the nose guns `(x, y, z)`, placed by back-projecting them from two
-/// photographs through cameras resected on the airframe: the 339th FS's 43-2239 on
-/// Guadalcanal (port front quarter; the muzzles' stations) and the head-on view of the
-/// restored P-38F 41-7630 (the guns' lateral and vertical layout). The pairs are set
-/// symmetric about the centreline; each ray passes within `5 cm` of its muzzle.
-/// Inner .50s, starboard then port: staggered, standing above the nose cap.
-const INNER_MG_MUZZLES: [Vec3; 2] = [Vec3::new(0.116, 3.42, 0.21), Vec3::new(-0.116, 3.28, 0.21)];
-/// Outer .50s: recessed in their blast ports in the nose's upper sides.
-const OUTER_MG_MUZZLES: [Vec3; 2] = [
-    Vec3::new(0.2475, 2.89, 0.108),
-    Vec3::new(-0.2475, 2.89, 0.108),
-];
-/// The 20 mm cannon, on the centreline below the inner pair.
-const CANNON_MUZZLE: Vec3 = Vec3::new(0.0, 3.52, 0.036);
-
-fn build_nose_armament(prims: &mut Vec<P38MeshPrim>) {
-    let mut guns = MeshBuilder::new();
-    let mut troughs = MeshBuilder::new();
-    let aft = |tip: Vec3, by: f32| tip - Vec3::new(0.0, by, 0.0);
-    // 20 mm Hispano AN-M2: barrel and muzzle collar
-    guns.tube(aft(CANNON_MUZZLE, 0.70), CANNON_MUZZLE, 0.025, 0.021, 14);
-    guns.tube(aft(CANNON_MUZZLE, 0.07), CANNON_MUZZLE, 0.028, 0.024, 14);
-    troughs.tube(
-        aft(CANNON_MUZZLE, 0.50),
-        aft(CANNON_MUZZLE, 0.24),
-        0.036,
-        0.032,
-        12,
-    );
-    // .50 cal AN/M2 Brownings: perforated cooling jackets to the muzzles
-    for tip in INNER_MG_MUZZLES.into_iter().chain(OUTER_MG_MUZZLES) {
-        guns.tube(aft(tip, 0.75), tip, 0.021, 0.019, 12);
-        troughs.tube(aft(tip, 0.52), aft(tip, 0.30), 0.029, 0.026, 10);
-    }
-    // Antenna mast under the nose
-    guns.tube(
-        Vec3::new(0.0, 2.72, -0.36),
-        Vec3::new(0.0, 2.58, -0.68),
-        0.010,
-        0.005,
-        8,
-    );
-    prims.push(fixed(
-        "/P38g/Gondola/NoseArmament",
-        P38PartRole::CabinExterior,
-        GUNMETAL,
-        guns,
-    ));
-    prims.push(fixed(
-        "/P38g/Gondola/GunBlastTroughs",
-        P38PartRole::CabinExterior,
-        PANEL_BLACK,
-        troughs,
-    ));
-    build_shell_chutes(prims);
+    armament::build_nose_armament(prims);
 }
 
 /// Height of the gondola's lower skin at lateral offset `x` and station `y`.
@@ -143,29 +89,6 @@ pub(crate) fn keel_z_at(x: f32, y: f32) -> f32 {
         .map(|i| gondola_point(y, PI * (0.5 + 0.5 * i as f32 / 64.0)))
         .min_by(|a, b| (a.x - x).abs().total_cmp(&(b.x - x).abs()))
         .map_or(0.0, |p| p.z)
-}
-
-fn build_shell_chutes(prims: &mut Vec<P38MeshPrim>) {
-    let mut chutes = MeshBuilder::new();
-    for (cx, cy) in [
-        (-0.18_f32, 2.48_f32),
-        (-0.09, 2.42),
-        (0.0, 2.36),
-        (0.09, 2.42),
-        (0.18, 2.48),
-    ] {
-        let z = keel_z_at(cx, cy);
-        chutes.cuboid(
-            Vec3::new(cx - 0.016, cy - 0.06, z - 0.03),
-            Vec3::new(cx + 0.016, cy + 0.06, z + 0.03),
-        );
-    }
-    prims.push(fixed(
-        "/P38g/Gondola/ShellEjectionChutes",
-        P38PartRole::CabinExterior,
-        BRASS_SHELL,
-        chutes,
-    ));
 }
 
 /// Chordwise rows of the wing loft (cosine spaced, dense at the nose and tail).
@@ -221,46 +144,7 @@ fn build_cambered_wings_and_fillets(prims: &mut Vec<P38MeshPrim>) {
 
 fn build_wing_fillets_and_pylons(prims: &mut Vec<P38MeshPrim>) {
     prims.extend(fillet_prims());
-
-    // Under-wing 150-gal drop-tank shackles & L-shaped pitot static mast
-    let mut pylons = MeshBuilder::new();
-    for side in [-1.0_f32, 1.0] {
-        let px = side * 1.46;
-        let p_lo = wing_surface_point(px, 0.36, false);
-        pylons.cuboid(
-            Vec3::new(px - 0.032, p_lo.y - 0.32, p_lo.z - 0.15),
-            Vec3::new(px + 0.032, p_lo.y + 0.24, p_lo.z + 0.02),
-        );
-    }
-    prims.push(fixed(
-        "/P38g/Wing/InnerPylons",
-        P38PartRole::WingStrut,
-        NEUTRAL_GRAY,
-        pylons,
-    ));
-
-    let mut pitot = MeshBuilder::new();
-    let p_tip = wing_surface_point(-6.35, 0.20, false);
-    pitot.tube(
-        p_tip + Vec3::new(0.0, 0.0, 0.01),
-        p_tip + Vec3::new(0.0, 0.0, -0.22),
-        0.012,
-        0.009,
-        8,
-    );
-    pitot.tube(
-        p_tip + Vec3::new(0.0, -0.02, -0.21),
-        p_tip + Vec3::new(0.0, 0.36, -0.21),
-        0.008,
-        0.004,
-        8,
-    );
-    prims.push(fixed(
-        "/P38g/Wing/PitotMast",
-        P38PartRole::WingStrut,
-        CHROME_OLEO,
-        pitot,
-    ));
+    wing_hardware::build_wing_hardware(prims);
 }
 
 fn build_twin_booms(prims: &mut Vec<P38MeshPrim>) {
