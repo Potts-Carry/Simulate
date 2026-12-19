@@ -722,6 +722,18 @@ struct FlightDeckPadApp: App {
                         )
                     }
                 }
+            #if FLIGHTDECK_STAGING
+            case "--sync-test-add" where idx + 1 < args.count:
+                let spec = args[idx + 1]
+                idx += 1
+                Task { @MainActor in
+                    await runStagingSyncTestAdd(spec: spec)
+                }
+            case "--sync-test-check":
+                Task { @MainActor in
+                    await runStagingSyncTestCheck()
+                }
+            #endif
             default:
                 break
             }
@@ -746,4 +758,49 @@ struct FlightDeckPadApp: App {
             }
         }
     }
+
+    #if FLIGHTDECK_STAGING
+    @MainActor
+    private func logDocSyncTestLine(_ tag: String) {
+        let signedIn = controller.briefingSettingsStore.makeDocSyncAuthorizer(for: controller.briefingSettings) != nil
+        let userPrefix = String(controller.activeUserId.prefix(12))
+        let regs = controller.userVehicles.map(\.identity.registration).sorted().joined(separator: ",")
+        let pilot = controller.pilotProfile.contact.fullName
+        let line = "[DocSyncTest] \(tag) signedIn=\(signedIn) user=\(userPrefix) uiState=\(controller.docSyncUiState) needsKeyImport=\(controller.docSyncNeedsKeyImport) vehicles=\(controller.userVehicles.count) regs=\(regs) pilot=\(pilot)"
+        print(line)
+        fflush(stdout)
+    }
+
+    @MainActor
+    private func runStagingSyncTestAdd(spec: String) async {
+        try? await Task.sleep(for: .seconds(1))
+        let parts = spec.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+        let reg = String(parts.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let pilotName = parts.count > 1 ? String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        if !reg.isEmpty {
+            var vehicle = controller.selectedUserVehicle
+            vehicle.id = "sync-test-\(reg.lowercased())"
+            vehicle.identity.registration = reg
+            vehicle.displayName = "Sync Verify \(reg)"
+            try? controller.upsertUserVehicle(vehicle)
+        }
+        if !pilotName.isEmpty {
+            var profile = controller.pilotProfile
+            profile.contact.fullName = pilotName
+            try? controller.savePilotProfile(profile)
+        }
+        try? await Task.sleep(for: .seconds(3))
+        controller.notifyDocSyncForeground()
+        _ = await controller.runDocSyncCycle(online: true)
+        logDocSyncTestLine("add-done")
+    }
+
+    @MainActor
+    private func runStagingSyncTestCheck() async {
+        try? await Task.sleep(for: .seconds(1))
+        controller.notifyDocSyncForeground()
+        _ = await controller.runDocSyncCycle(online: true)
+        logDocSyncTestLine("check-done")
+    }
+    #endif
 }

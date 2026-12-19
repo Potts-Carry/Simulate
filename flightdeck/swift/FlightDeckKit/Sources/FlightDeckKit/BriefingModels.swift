@@ -294,7 +294,7 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
     /// Strictly disabled in production builds regardless of Info.plist values.
     public var deviceCredentialsEnabled: Bool {
         let raw = Self.nonEmptyPlistString("FlightDeckDeviceCredentials", in: bundle)?.uppercased()
-        let plistFlag = raw.map { ["YES", "1", "TRUE"].contains($0) } ?? true
+        let plistFlag = raw.map { ["YES", "1", "TRUE"].contains($0) } ?? false
         return FlightDeckBuildGate.isDeviceCredentialsAllowed(
             plistFlag: plistFlag,
             hasOidc: oidcSettings() != nil,

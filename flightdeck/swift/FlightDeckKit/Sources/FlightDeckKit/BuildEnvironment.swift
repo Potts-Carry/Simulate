@@ -106,8 +106,9 @@ public enum FlightDeckBuildGate {
         hasOidc: Bool,
         for environment: FlightDeckEnvironment
     ) -> Bool {
+        _ = hasOidc
         guard environment == .staging else { return false }
-        return !hasOidc || plistFlag
+        return plistFlag
     }
 
     private static func validateHTTPSURL(_ url: URL, for environment: FlightDeckEnvironment) throws {

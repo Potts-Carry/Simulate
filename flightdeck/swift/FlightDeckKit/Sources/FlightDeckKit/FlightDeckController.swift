@@ -427,7 +427,14 @@ public final class FlightDeckController {
     public internal(set) var docSyncNeedsKeyImport: Bool = false
     /// Public 8-byte hex `key_id` fingerprint advertised by the cloud when import is required.
     public internal(set) var docSyncRemoteKeyId: String?
+    /// Concise user-facing cloud sync status rendered on the Account page.
+    public internal(set) var docSyncUiState: DocSyncUiState = .signedOut
     @ObservationIgnored var docSyncDebounceTask: Task<Void, Never>?
+    @ObservationIgnored var isDocSyncCycleInFlight: Bool = false
+    @ObservationIgnored var docSyncNeedsTrailingRun: Bool = false
+    @ObservationIgnored var docSyncLoadedUserId: String?
+    @ObservationIgnored var docSyncLoadedKeyData: Data?
+    @ObservationIgnored var oidcSessionObserver: DocSyncObserverToken?
     /// Master toggle for rendering Leidos briefing NOTAMs, UAS areas, and obstacles on the live moving map.
     public var briefingOverlayVisible: Bool = true
     /// Hazard category groups visible on both the side panel and MapLibre overlay.
@@ -775,6 +782,17 @@ public final class FlightDeckController {
         openNoticeCacheStore()
         openUserStore()
         reloadUserFilingStore()
+        oidcSessionObserver = DocSyncObserverToken(
+            NotificationCenter.default.addObserver(
+                forName: .oidcSessionDidChange,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.handleOidcSessionChanged()
+                }
+            }
+        )
         if body.isEarthWgs84 {
             setFlightPlanCodes(["KEWR", "N51"], destinationRunway: "22")
         }

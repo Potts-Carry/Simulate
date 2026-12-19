@@ -207,3 +207,30 @@ fn native_redb_user_store_persists_loro_and_refuses_silent_wipe_on_mismatch() {
         }
     );
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn native_redb_repeated_open_reuses_handle_without_blocking_or_data_loss() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Application Support/shared-user.redb");
+
+    let h1 = UserStore::open(&path).unwrap();
+    h1.put_local_state("prefs", "theme", b"dark".to_vec())
+        .unwrap();
+
+    for _ in 0..8 {
+        let h_next = UserStore::open(&path).unwrap();
+        assert_eq!(
+            h_next.get_local_state("prefs", "theme").unwrap(),
+            Some(b"dark".to_vec())
+        );
+    }
+
+    h1.put_local_state("prefs", "units", b"kt".to_vec())
+        .unwrap();
+    let h_final = UserStore::open(&path).unwrap();
+    assert_eq!(
+        h_final.get_local_state("prefs", "units").unwrap(),
+        Some(b"kt".to_vec())
+    );
+}

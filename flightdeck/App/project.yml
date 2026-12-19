@@ -196,6 +196,7 @@ targets:
         FlightDeckOidcRpId: "$(FLIGHTDECK_OIDC_RP_ID)"
         FlightDeckOidcClientId: "$(FLIGHTDECK_OIDC_CLIENT_ID)"
         FlightDeckDeviceCredentials: "$(FLIGHTDECK_DEVICE_CREDENTIALS)"
+        FlightDeckSyncKeychainGroup: "$(DEVELOPMENT_TEAM).systems.sokoly.efb.sync"
         CFBundleURLTypes:
           - CFBundleURLName: "$(PRODUCT_BUNDLE_IDENTIFIER).fpl"
             CFBundleURLSchemes:

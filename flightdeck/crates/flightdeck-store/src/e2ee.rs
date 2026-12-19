@@ -15,6 +15,14 @@ use zeroize::Zeroizing;
 
 use crate::error::StoreError;
 
+mod keywrap;
+pub use keywrap::{
+    PRF_KDF_VERSION, PRF_SALT_LEN, PRF_SECRET_LEN, WRAPPED_SMK_LEN, WrappedSmk, derive_prf_salt,
+    global_prf_eval_salt, unwrap_smk_with_prf, wrap_smk_with_prf_and_nonce,
+};
+#[cfg(not(target_arch = "wasm32"))]
+pub use keywrap::{wrap_smk_with_prf, wrap_smk_with_prf_salt};
+
 /// Current binary E2EE envelope version.
 pub const E2EE_VERSION: u8 = 1;
 /// Required length of a Sync Master Key (SMK) in bytes.
@@ -306,13 +314,13 @@ pub fn random_uuid_v4() -> Result<String, StoreError> {
     Ok(format!("{p1}-{p2}-{p3}-{p4}-{p5}"))
 }
 
-fn push_len_prefixed(out: &mut Vec<u8>, bytes: &[u8]) {
+pub(crate) fn push_len_prefixed(out: &mut Vec<u8>, bytes: &[u8]) {
     let len = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
     out.extend_from_slice(&len.to_be_bytes());
     out.extend_from_slice(bytes);
 }
 
-fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
+pub(crate) fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
     let mut key_block = Zeroizing::new([0_u8; SHA256_BLOCK_LEN]);
     if key.len() > SHA256_BLOCK_LEN {
         let hashed = Sha256::digest(key);

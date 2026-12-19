@@ -10,7 +10,6 @@ struct PadOidcAccountSection: View {
     let settings: OidcSettings
     var relyingPartyId: String? = nil
     let oidc: OidcSession
-    var showsDeviceCredentialNote = true
     var onOpenCreateAccount: (() -> Void)? = nil
     var onSignedOut: (() -> Void)? = nil
     var onSignInSuccess: (() -> Void)? = nil
@@ -25,7 +24,6 @@ struct PadOidcAccountSection: View {
         settings: OidcSettings,
         relyingPartyId: String? = nil,
         oidc: OidcSession,
-        showsDeviceCredentialNote: Bool = true,
         onOpenCreateAccount: (() -> Void)? = nil,
         onSignedOut: (() -> Void)? = nil,
         onSignInSuccess: (() -> Void)? = nil
@@ -33,7 +31,6 @@ struct PadOidcAccountSection: View {
         self.settings = settings
         self.relyingPartyId = relyingPartyId
         self.oidc = oidc
-        self.showsDeviceCredentialNote = showsDeviceCredentialNote
         self.onOpenCreateAccount = onOpenCreateAccount
         self.onSignedOut = onSignedOut
         self.onSignInSuccess = onSignInSuccess
@@ -112,9 +109,7 @@ struct PadOidcAccountSection: View {
         } header: {
             Text("Account")
         } footer: {
-            Text(showsDeviceCredentialNote
-                ? "Briefings and flight plan filing use your OIDC account once you sign in. The device credential below only covers legacy briefings."
-                : "Briefings and flight plan filing use your account.")
+            Text("Sign in with your account for briefings, flight plan filing, and automatic end-to-end encrypted sync across your devices.")
         }
         // The session can end on its own (refresh token expired or revoked): re-read it.
         .onAppear {

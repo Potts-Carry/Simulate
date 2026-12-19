@@ -11,6 +11,8 @@ private final class StubOidcAuthorizer: RelayAuthorizationProvider, @unchecked S
 private actor InMemoryDocSyncServer {
     private var ops: [String: [[String: Any]]] = [:]
     private var seqs: [String: Int] = [:]
+    private var keyWraps: [String: DocSyncKeyWrapRecord] = [:]
+    private(set) var probeCount = 0
 
     func post(docId: String, body: Data) -> DocSyncHttpResult {
         guard let req = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] else {
@@ -18,6 +20,9 @@ private actor InMemoryDocSyncServer {
         }
         let sinceSeq = (req["since_seq"] as? Int) ?? 0
         let incoming = (req["ops"] as? [[String: Any]]) ?? []
+        if sinceSeq == 0 && incoming.isEmpty {
+            probeCount += 1
+        }
         var list = ops[docId] ?? []
         var head = seqs[docId] ?? 0
         for item in incoming {
@@ -45,13 +50,59 @@ private actor InMemoryDocSyncServer {
             etag: etag
         )
     }
+
+    func listWraps() -> DocSyncHttpResult {
+        let wraps = Array(keyWraps.values)
+        let payload = ["wraps": wraps]
+        let data = (try? JSONEncoder().encode(payload)) ?? Data()
+        return DocSyncHttpResult(statusCode: 200, body: String(data: data, encoding: .utf8) ?? "{\"wraps\":[]}")
+    }
+
+    func putWrap(credentialId: String, body: Data) -> DocSyncHttpResult {
+        guard let upload = try? JSONDecoder().decode(DocSyncKeyWrapUpload.self, from: body) else {
+            return DocSyncHttpResult(statusCode: 400, body: "{}")
+        }
+        keyWraps[credentialId] = DocSyncKeyWrapRecord(
+            credentialId: credentialId,
+            keyId: upload.keyId,
+            prfSaltB64: upload.prfSaltB64,
+            wrappedSmkB64: upload.wrappedSmkB64,
+            kdfVersion: upload.kdfVersion,
+            updatedUtc: "2026-12-19T00:00:00Z"
+        )
+        return DocSyncHttpResult(statusCode: 200, body: "{\"status\":\"ok\"}")
+    }
 }
 
 @MainActor
 @Suite("DocSyncEngine E2EE end-to-end")
 struct DocSyncEngineTests {
-    @Test("Bootstrap probes empty cloud, creates SMK, encrypts fleet, and blocks split-brain device")
-    func bootstrapSyncAndSplitBrainProtection() async throws {
+    private static func makeController(root: URL, suitePrefix: String) throws -> FlightDeckController {
+        let defaults = try #require(UserDefaults(suiteName: "\(suitePrefix)-\(UUID().uuidString)"))
+        let store = AeroDataPackStore(storeDirectory: root.appendingPathComponent("packs"), subscriptionDefaults: defaults)
+        let brf = BriefingSettingsStore(defaults: defaults, settingsKey: "brf", useKeychain: false, environment: .staging)
+        brf.saveSettings(BriefingRelaySettings(baseURLString: "https://api-test.sokoly.systems"))
+        return FlightDeckController(
+            body: .earthWgs84Egm96,
+            dataPackStore: store,
+            briefingSettingsStore: brf,
+            fplStoreBaseDir: root.appendingPathComponent("fpl").path
+        )
+    }
+
+    private static func makeTransports(server: InMemoryDocSyncServer) -> (DocSyncTransport, DocSyncKeyWrapTransport) {
+        let syncTransport = DocSyncTransport { _, docId, body, _, _ in
+            await server.post(docId: docId, body: body)
+        }
+        let wrapTransport = DocSyncKeyWrapTransport(
+            listHandler: { _, _ in await server.listWraps() },
+            putHandler: { _, credId, body, _ in await server.putWrap(credentialId: credId, body: body) }
+        )
+        return (syncTransport, wrapTransport)
+    }
+
+    @Test("Zero-manual-key Passkey PRF wrap syncs profile/fleet/plans and blocks split-brain loop")
+    func prfKeyWrapCrossDeviceAndNoProbeLoop() async throws {
         let fm = FileManager.default
         let rootA = fm.temporaryDirectory.appendingPathComponent("fd-sync-a-\(UUID().uuidString)", isDirectory: true)
         let rootB = fm.temporaryDirectory.appendingPathComponent("fd-sync-b-\(UUID().uuidString)", isDirectory: true)
@@ -63,74 +114,131 @@ struct DocSyncEngineTests {
         }
 
         let server = InMemoryDocSyncServer()
-        let transport = DocSyncTransport { _, docId, body, _, _ in
-            await server.post(docId: docId, body: body)
-        }
-        let defaultsA = try #require(UserDefaults(suiteName: "sync-a-\(UUID().uuidString)"))
-        let defaultsB = try #require(UserDefaults(suiteName: "sync-b-\(UUID().uuidString)"))
-        let defaultsC = try #require(UserDefaults(suiteName: "sync-c-\(UUID().uuidString)"))
-        let storeA = AeroDataPackStore(storeDirectory: rootA.appendingPathComponent("packs"), subscriptionDefaults: defaultsA)
-        let storeB = AeroDataPackStore(storeDirectory: rootB.appendingPathComponent("packs"), subscriptionDefaults: defaultsB)
-        let storeC = AeroDataPackStore(storeDirectory: rootC.appendingPathComponent("packs"), subscriptionDefaults: defaultsC)
-
-        let brfA = BriefingSettingsStore(defaults: defaultsA, settingsKey: "brf", useKeychain: false, environment: .staging)
-        let brfB = BriefingSettingsStore(defaults: defaultsB, settingsKey: "brf", useKeychain: false, environment: .staging)
-        let brfC = BriefingSettingsStore(defaults: defaultsC, settingsKey: "brf", useKeychain: false, environment: .staging)
-        let relay = BriefingRelaySettings(baseURLString: "https://api-test.sokoly.systems")
-        brfA.saveSettings(relay)
-        brfB.saveSettings(relay)
-        brfC.saveSettings(relay)
-
-        let devA = FlightDeckController(
-            body: .earthWgs84Egm96,
-            dataPackStore: storeA,
-            briefingSettingsStore: brfA,
-            fplStoreBaseDir: rootA.appendingPathComponent("fpl").path
-        )
-        let devB = FlightDeckController(
-            body: .earthWgs84Egm96,
-            dataPackStore: storeB,
-            briefingSettingsStore: brfB,
-            fplStoreBaseDir: rootB.appendingPathComponent("fpl").path
-        )
-        let devC = FlightDeckController(
-            body: .earthWgs84Egm96,
-            dataPackStore: storeC,
-            briefingSettingsStore: brfC,
-            fplStoreBaseDir: rootC.appendingPathComponent("fpl").path
-        )
-
+        let (transport, wrapTransport) = Self.makeTransports(server: server)
+        let devA = try Self.makeController(root: rootA, suitePrefix: "sync-a")
+        let devB = try Self.makeController(root: rootB, suitePrefix: "sync-b")
+        let devC = try Self.makeController(root: rootC, suitePrefix: "sync-c")
         let auth = StubOidcAuthorizer()
         let keysA = InMemoryDocSyncKeyProvider()
         let uid = devA.activeUserId
+        let prfSalt = DocSyncCrypto.globalPrfSalt()
+        let prfSecret = Data(repeating: 0x5A, count: 32)
+        let credId = "passkey_cred_alpha_01"
 
-        // 1. Device A probes empty cloud -> creates SMK automatically.
+        // 1. Device A logs in with Passkey PRF, probes empty cloud, creates SMK, and uploads keywrap.
         let baseNow = Int64(Date().timeIntervalSince1970)
-        _ = await devA.runDocSyncCycle(online: true, transport: transport, keyProvider: keysA, authorizerOverride: auth, nowUtcS: baseNow)
-        let smk = try #require(keysA.loadKey(for: uid))
-        #expect(smk.count == 32)
+        _ = await devA.runDocSyncCycle(
+            online: true,
+            transport: transport,
+            keyWrapTransport: wrapTransport,
+            keyProvider: keysA,
+            authorizerOverride: auth,
+            prfMaterialOverride: PasskeyPrfAssertionMaterial(credentialId: credId, prfSecret: prfSecret, prfSalt: prfSalt),
+            nowUtcS: baseNow
+        )
+        let smkA = try #require(keysA.loadKey(for: uid))
+        #expect(smkA.count == 32)
         #expect(!devA.docSyncNeedsKeyImport)
+        if case .synced = devA.docSyncUiState {} else {
+            Issue.record("Expected synced state on Device A, got \(devA.docSyncUiState)")
+        }
 
-        // 2. Device A adds a vehicle and syncs encrypted payload after debounce.
+        // 2. Device A mutates profile, fleet, and plan draft, then syncs encrypted payload.
+        var pilot = devA.pilotProfile
+        pilot.contact.fullName = "Ada Lovelace"
+        pilot.contact.homeBase = "KCDW"
+        try devA.savePilotProfile(pilot)
         var vehicle = devA.selectedUserVehicle
         vehicle.id = "veh-e2ee-1"
         vehicle.identity.registration = "N738EC"
         vehicle.displayName = "Skyhawk E2EE"
         try devA.upsertUserVehicle(vehicle)
+        let plan = try FplBridge.draftFromProfile(
+            planId: "pln-e2ee-1",
+            userId: uid,
+            vehicle: vehicle,
+            pilot: pilot,
+            nowUnix: baseNow
+        )
+        try devA.saveFlightPlanRecord(plan)
         let pushNow = max(baseNow, Int64(Date().timeIntervalSince1970))
-        _ = await devA.runDocSyncCycle(online: true, transport: transport, keyProvider: keysA, authorizerOverride: auth, nowUtcS: pushNow + 10)
+        _ = await devA.runDocSyncCycle(
+            online: true,
+            transport: transport,
+            keyWrapTransport: wrapTransport,
+            keyProvider: keysA,
+            authorizerOverride: auth,
+            nowUtcS: pushNow + 10
+        )
 
-        // 3. Device B with same SMK pulls and populates `userVehicles`.
-        let keysB = InMemoryDocSyncKeyProvider(initialKeys: [uid: smk])
-        let changedB = await devB.runDocSyncCycle(online: true, transport: transport, keyProvider: keysB, authorizerOverride: auth, nowUtcS: pushNow + 20)
+        // 3. Device B starts with EMPTY iCloud Keychain and same Passkey PRF -> auto-unwraps SMK & syncs.
+        let keysB = InMemoryDocSyncKeyProvider()
+        let changedB = await devB.runDocSyncCycle(
+            online: true,
+            transport: transport,
+            keyWrapTransport: wrapTransport,
+            keyProvider: keysB,
+            authorizerOverride: auth,
+            prfMaterialOverride: PasskeyPrfAssertionMaterial(credentialId: credId, prfSecret: prfSecret, prfSalt: prfSalt),
+            nowUtcS: pushNow + 20
+        )
         #expect(changedB)
+        #expect(keysB.loadKey(for: uid) == smkA)
+        #expect(devB.pilotProfile.contact.fullName == "Ada Lovelace")
         #expect(devB.userVehicles.contains(where: { $0.identity.registration == "N738EC" }))
+        #expect(devB.flightPlanRecords.contains(where: { $0.id == "pln-e2ee-1" }))
 
-        // 4. Device C without SMK probes non-empty cloud -> MUST refuse to generate a split-brain key.
+        // 4. Device C lacks both iCloud Keychain and PRF -> enters needsPasskeyUnlock and NEVER loops probes.
         let keysC = InMemoryDocSyncKeyProvider()
-        _ = await devC.runDocSyncCycle(online: true, transport: transport, keyProvider: keysC, authorizerOverride: auth, nowUtcS: pushNow + 30)
+        _ = await devC.runDocSyncCycle(
+            online: true,
+            transport: transport,
+            keyWrapTransport: wrapTransport,
+            keyProvider: keysC,
+            authorizerOverride: auth,
+            nowUtcS: pushNow + 30
+        )
         #expect(devC.docSyncNeedsKeyImport)
+        #expect(devC.docSyncUiState == .needsPasskeyUnlock)
         #expect(devC.docSyncRemoteKeyId?.count == 16)
         #expect(keysC.loadKey(for: uid) == nil)
+        let probesAfterFirst = await server.probeCount
+        _ = await devC.runDocSyncCycle(
+            online: true,
+            transport: transport,
+            keyWrapTransport: wrapTransport,
+            keyProvider: keysC,
+            authorizerOverride: auth,
+            nowUtcS: pushNow + 45
+        )
+        #expect(await server.probeCount == probesAfterFirst)
+
+        // 5. Sign-out cleanup clears volatile SMK state and resets UI status.
+        devB.handleOidcSessionChanged()
+        #expect(!devB.docSyncNeedsKeyImport)
+        #expect(devB.docSyncRemoteKeyId == nil)
+        #expect(devB.docSyncUiState == .signedOut)
+    }
+
+    @Test("Single-flight guard prevents concurrent runDocSyncCycle races")
+    func concurrentSyncCyclesAreSerialized() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("fd-sync-race-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+
+        let server = InMemoryDocSyncServer()
+        let (transport, wrapTransport) = Self.makeTransports(server: server)
+        let dev = try Self.makeController(root: root, suitePrefix: "sync-race")
+        let auth = StubOidcAuthorizer()
+        let keys = InMemoryDocSyncKeyProvider()
+        let nowS = Int64(Date().timeIntervalSince1970)
+
+        async let first = dev.runDocSyncCycle(online: true, transport: transport, keyWrapTransport: wrapTransport, keyProvider: keys, authorizerOverride: auth, nowUtcS: nowS)
+        async let second = dev.runDocSyncCycle(online: true, transport: transport, keyWrapTransport: wrapTransport, keyProvider: keys, authorizerOverride: auth, nowUtcS: nowS)
+        _ = await (first, second)
+
+        let smk = try #require(keys.loadKey(for: dev.activeUserId))
+        #expect(smk.count == 32)
+        #expect(!dev.isDocSyncCycleInFlight)
     }
 }

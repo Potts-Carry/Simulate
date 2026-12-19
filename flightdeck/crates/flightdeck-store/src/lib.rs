@@ -18,7 +18,8 @@ pub use crdt::{
 };
 pub use e2ee::{
     E2EE_VERSION, E2eeKeyMaterial, EnvelopeKind, HEADER_LEN, KEY_ID_LEN, MIN_ENVELOPE_LEN,
-    NONCE_LEN, SMK_LEN, TAG_LEN,
+    NONCE_LEN, PRF_KDF_VERSION, PRF_SALT_LEN, PRF_SECRET_LEN, SMK_LEN, TAG_LEN, WRAPPED_SMK_LEN,
+    WrappedSmk,
 };
 pub use error::StoreError;
 pub use schema::{
