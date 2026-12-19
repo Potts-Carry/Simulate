@@ -255,22 +255,35 @@ struct PadBriefingCredentialSheet: View {
             .buttonStyle(.plain)
         }
 
-        let activeAircraft = controller.selectedUserVehicle
         Section("My Aircraft") {
             Button {
                 activeSheet = .vehicle
             } label: {
                 HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(activeAircraft.identity.registration) · \(activeAircraft.identity.aircraftType.displayCode)")
-                            .font(.body.monospaced().bold())
-                            .foregroundStyle(.primary)
-                        let subtitle = activeAircraft.displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            ? "\(controller.userVehicles.count) saved"
-                            : "\(activeAircraft.displayName) · \(controller.userVehicles.count) saved"
-                        Text(subtitle)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                    if controller.userVehicles.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Add Aircraft")
+                                .foregroundStyle(.primary)
+                            Text("No aircraft saved — tap to add")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } else {
+                        let activeAircraft = controller.selectedUserVehicle
+                        VStack(alignment: .leading, spacing: 2) {
+                            let typeSuffix = activeAircraft.identity.aircraftType.displayCode.isEmpty
+                                ? ""
+                                : " · \(activeAircraft.identity.aircraftType.displayCode)"
+                            Text("\(activeAircraft.identity.registration)\(typeSuffix)")
+                                .font(.body.monospaced().bold())
+                                .foregroundStyle(.primary)
+                            let subtitle = activeAircraft.displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                ? "\(controller.userVehicles.count) saved"
+                                : "\(activeAircraft.displayName) · \(controller.userVehicles.count) saved"
+                            Text(subtitle)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     Spacer()
                     Image(systemName: "chevron.right")

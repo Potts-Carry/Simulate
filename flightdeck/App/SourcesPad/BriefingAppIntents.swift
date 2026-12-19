@@ -28,7 +28,9 @@ struct AreaBriefingIntent: AppIntent {
 
         let fleetStore = AircraftFleetStore()
         let settingsStore = BriefingSettingsStore()
-        let aircraft = fleetStore.defaultAircraft()
+        guard let aircraft = fleetStore.defaultAircraft() else {
+            return .result(dialog: "No aircraft is saved yet. Open Sokoly EFB and add one under Account → My Aircraft first.")
+        }
         let settings = settingsStore.loadSettings()
 
         do {
@@ -69,7 +71,9 @@ struct CurrentRouteBriefingIntent: AppIntent {
 
         let fleetStore = AircraftFleetStore()
         let settingsStore = BriefingSettingsStore()
-        let aircraft = fleetStore.defaultAircraft()
+        guard let aircraft = fleetStore.defaultAircraft() else {
+            return .result(dialog: "No aircraft is saved yet. Open Sokoly EFB and add one under Account → My Aircraft first.")
+        }
         let settings = settingsStore.loadSettings()
         let speedKt = max(Int(aircraft.cruiseKtas.rounded()), 45)
 

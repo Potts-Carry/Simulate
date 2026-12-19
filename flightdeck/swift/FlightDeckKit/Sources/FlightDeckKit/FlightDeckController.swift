@@ -661,12 +661,15 @@ public final class FlightDeckController {
         self.fplStoreBaseDir = fplStoreBaseDir ?? resolvedPackStore.fplSubdirectoryPath
 
         let loadedFleet = fleetStore.load()
-        let defaultAc = loadedFleet.first(where: { $0.isDefault }) ?? loadedFleet[0]
         self.aircraftFleet = loadedFleet
-        self.selectedAircraftId = defaultAc.id
-        self.plannedCruiseKtas = defaultAc.cruiseKtas
-        self.plannedFuelFlowGph = defaultAc.fuelFlowGph
-        self.plannedCruiseAltitudeFt = defaultAc.defaultCruiseAltitudeFt
+        if let defaultAc = loadedFleet.first(where: { $0.isDefault }) ?? loadedFleet.first {
+            self.selectedAircraftId = defaultAc.id
+            self.plannedCruiseKtas = defaultAc.cruiseKtas
+            self.plannedFuelFlowGph = defaultAc.fuelFlowGph
+            self.plannedCruiseAltitudeFt = defaultAc.defaultCruiseAltitudeFt
+        } else {
+            self.selectedAircraftId = nil
+        }
         self.briefingSettings = briefingSettingsStore.loadSettings()
 
         let pack = Self.loadVerifiedGlyphPack()

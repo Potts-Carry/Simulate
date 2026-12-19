@@ -27,22 +27,28 @@ struct PadVehicleEditorSheet: View {
         NavigationStack {
             Form {
                 Section("Saved Aircraft") {
-                    Picker("Aircraft", selection: $selectedId) {
-                        ForEach(controller.userVehicles) { v in
-                            let tailLabel = v.identity.registration.isEmpty ? "New Aircraft" : v.identity.registration
-                            let typeLabel = v.identity.aircraftType.displayCode.isEmpty ? "—" : v.identity.aircraftType.displayCode
-                            Text("\(tailLabel) · \(typeLabel)\(v.isDefault ? " ★" : "")")
-                                .tag(v.id)
+                    if controller.userVehicles.isEmpty {
+                        Text("No saved aircraft yet")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Picker("Aircraft", selection: $selectedId) {
+                            ForEach(controller.userVehicles) { v in
+                                let tailLabel = v.identity.registration.isEmpty ? "New Aircraft" : v.identity.registration
+                                let typeLabel = v.identity.aircraftType.displayCode.isEmpty ? "—" : v.identity.aircraftType.displayCode
+                                Text("\(tailLabel) · \(typeLabel)\(v.isDefault ? " ★" : "")")
+                                    .tag(v.id)
+                            }
                         }
-                    }
-                    .onChange(of: selectedId) { _, newId in
-                        if let found = controller.userVehicles.first(where: { $0.id == newId }) {
-                            vm = try? FplBridge.vehicleEditorInit(found)
-                            appliedRegistryTail = nil
-                            lookupRecord = nil
-                            lookupError = nil
-                            syncField18DefaultsUi(from: vm?.vehicle)
-                            refreshClassification()
+                        .onChange(of: selectedId) { _, newId in
+                            if let found = controller.userVehicles.first(where: { $0.id == newId }) {
+                                vm = try? FplBridge.vehicleEditorInit(found)
+                                appliedRegistryTail = nil
+                                lookupRecord = nil
+                                lookupError = nil
+                                syncField18DefaultsUi(from: vm?.vehicle)
+                                refreshClassification()
+                            }
                         }
                     }
                     HStack {

@@ -255,6 +255,25 @@ struct FplFilingTests {
         let settingsStore = BriefingSettingsStore(defaults: defaults, settingsKey: "test.settings", useKeychain: false)
         let snapStore = RouteSnapshotStore(defaults: defaults, storageKey: "test.snap")
 
+        let emptyController = FlightDeckController(
+            body: .earthWgs84Egm96,
+            fleetStore: fleetStore,
+            briefingSettingsStore: settingsStore,
+            routeSnapshotStore: snapStore,
+            fplStoreBaseDir: dir.path
+        )
+        #expect(emptyController.userVehicles.isEmpty)
+
+        _ = fleetStore.upsert(UserAircraftProfile(
+            tailNumber: "N172SP",
+            icaoType: "C172",
+            displayName: "Skyhawk 172SP",
+            cruiseKtas: 118.0,
+            fuelFlowGph: 9.2,
+            defaultCruiseAltitudeFt: 5500,
+            defaultFlightRules: .vfr,
+            isDefault: true
+        ))
         let controller = FlightDeckController(
             body: .earthWgs84Egm96,
             fleetStore: fleetStore,
@@ -263,7 +282,7 @@ struct FplFilingTests {
             fplStoreBaseDir: dir.path
         )
 
-        #expect(!controller.userVehicles.isEmpty)
+        #expect(controller.userVehicles.count == 1)
         #expect(controller.userVehicles.contains { $0.identity.registration == "N172SP" })
 
         let encoded = try FplBridge.connextEncodeFpn(

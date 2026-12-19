@@ -85,6 +85,7 @@ struct DocSyncEngineTests {
         return FlightDeckController(
             body: .earthWgs84Egm96,
             dataPackStore: store,
+            fleetStore: AircraftFleetStore(defaults: defaults, storageKey: "fleet"),
             briefingSettingsStore: brf,
             fplStoreBaseDir: root.appendingPathComponent("fpl").path
         )
@@ -143,7 +144,8 @@ struct DocSyncEngineTests {
             Issue.record("Expected synced state on Device A, got \(devA.docSyncUiState)")
         }
 
-        // 2. Device A mutates profile, fleet, and plan draft, then syncs encrypted payload.
+        // 2. Device A starts empty (no default fleet), adds profile/aircraft/plan draft, and syncs.
+        #expect(devA.userVehicles.isEmpty)
         var pilot = devA.pilotProfile
         pilot.contact.fullName = "Ada Lovelace"
         pilot.contact.homeBase = "KCDW"
@@ -151,6 +153,7 @@ struct DocSyncEngineTests {
         var vehicle = devA.selectedUserVehicle
         vehicle.id = "veh-e2ee-1"
         vehicle.identity.registration = "N738EC"
+        vehicle.identity.aircraftType = .icao("C172")
         vehicle.displayName = "Skyhawk E2EE"
         try devA.upsertUserVehicle(vehicle)
         let plan = try FplBridge.draftFromProfile(
@@ -185,6 +188,7 @@ struct DocSyncEngineTests {
         #expect(changedB)
         #expect(keysB.loadKey(for: uid) == smkA)
         #expect(devB.pilotProfile.contact.fullName == "Ada Lovelace")
+        #expect(devB.userVehicles.count == 1)
         #expect(devB.userVehicles.contains(where: { $0.identity.registration == "N738EC" }))
         #expect(devB.flightPlanRecords.contains(where: { $0.id == "pln-e2ee-1" }))
 

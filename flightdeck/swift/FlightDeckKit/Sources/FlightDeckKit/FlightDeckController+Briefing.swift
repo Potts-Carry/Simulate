@@ -43,7 +43,13 @@ extension FlightDeckController {
         if let def = userVehicles.first(where: { $0.isDefault }) ?? userVehicles.first {
             return def
         }
-        return selectedAircraft.toUserVehicle(ownerUserId: activeUserId)
+        return UserVehicle(
+            id: UUID().uuidString,
+            ownerUserId: activeUserId,
+            displayName: "",
+            isDefault: true,
+            identity: VehicleIdentity(registration: "", aircraftType: .icao(""))
+        )
     }
 
     /// Loads (or migrates legacy fleet into) the user-partitioned Rust `JsonDirStore`.
@@ -332,7 +338,12 @@ extension FlightDeckController {
     }
 
     private func syncLegacyFleetFromVehicles() {
-        guard !userVehicles.isEmpty else { return }
+        guard !userVehicles.isEmpty else {
+            aircraftFleet = []
+            selectedAircraftId = nil
+            fleetStore.save([])
+            return
+        }
         let legacy = userVehicles.map { $0.toLegacyAircraftProfile() }
         aircraftFleet = legacy
         fleetStore.save(legacy)
@@ -366,7 +377,7 @@ extension FlightDeckController {
         }
         return aircraftFleet.first(where: { $0.isDefault })
             ?? aircraftFleet.first
-            ?? UserAircraftProfile.starterFleet[0]
+            ?? UserAircraftProfile.blankTemplate
     }
 
     /// Selects an aircraft for route planning & briefing requests and syncs cruise performance.
@@ -393,9 +404,13 @@ extension FlightDeckController {
         selectAircraft(id: id)
     }
 
-    /// Deletes a non-last aircraft profile and keeps selection valid.
+    /// Deletes an aircraft profile and keeps selection valid (or clears it when the fleet is empty).
     public func deleteAircraftProfile(id: UUID) {
         aircraftFleet = fleetStore.delete(id: id)
+        if aircraftFleet.isEmpty {
+            selectedAircraftId = nil
+            return
+        }
         if !aircraftFleet.contains(where: { $0.id == selectedAircraftId }) {
             let def = selectedAircraft
             selectedAircraftId = def.id

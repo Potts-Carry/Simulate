@@ -114,29 +114,17 @@ public struct UserAircraftProfile: Codable, Equatable, Identifiable, Sendable {
         )
     }
 
-    /// Starter fleet seeded on first launch so pilots can brief immediately or customize their own tails.
-    public static let starterFleet: [UserAircraftProfile] = [
-        UserAircraftProfile(
-            tailNumber: "N172SP",
-            icaoType: "C172",
-            displayName: "Skyhawk 172SP",
-            cruiseKtas: 118.0,
-            fuelFlowGph: 9.2,
-            defaultCruiseAltitudeFt: 5500,
-            defaultFlightRules: .vfr,
-            isDefault: true
-        ),
-        UserAircraftProfile(
-            tailNumber: "N22SR",
-            icaoType: "SR22",
-            displayName: "Cirrus SR22",
-            cruiseKtas: 175.0,
-            fuelFlowGph: 14.5,
-            defaultCruiseAltitudeFt: 9500,
-            defaultFlightRules: .ifr,
-            isDefault: false
-        ),
-    ]
+    /// Non-persisted blank template used only when no aircraft has been created yet.
+    public static let blankTemplate = UserAircraftProfile(
+        tailNumber: "",
+        icaoType: "",
+        displayName: "",
+        cruiseKtas: 120.0,
+        fuelFlowGph: 9.0,
+        defaultCruiseAltitudeFt: 5500,
+        defaultFlightRules: .vfr,
+        isDefault: true
+    )
 }
 
 /// Persistent `UserDefaults`-backed fleet store shared by the EFB UI and Siri App Intents.
@@ -156,9 +144,7 @@ public final class AircraftFleetStore: @unchecked Sendable {
         guard let data = defaults.data(forKey: storageKey),
               let decoded = try? JSONDecoder().decode([UserAircraftProfile].self, from: data),
               !decoded.isEmpty else {
-            let seed = UserAircraftProfile.starterFleet
-            save(seed)
-            return seed
+            return []
         }
         return normalizeDefaultInvariant(decoded)
     }
@@ -169,9 +155,9 @@ public final class AircraftFleetStore: @unchecked Sendable {
         defaults.set(data, forKey: storageKey)
     }
 
-    public func defaultAircraft() -> UserAircraftProfile {
+    public func defaultAircraft() -> UserAircraftProfile? {
         let fleet = load()
-        return fleet.first(where: { $0.isDefault }) ?? fleet[0]
+        return fleet.first(where: { $0.isDefault }) ?? fleet.first
     }
 
     public func upsert(_ profile: UserAircraftProfile) -> [UserAircraftProfile] {
@@ -200,9 +186,6 @@ public final class AircraftFleetStore: @unchecked Sendable {
 
     public func delete(id: UUID) -> [UserAircraftProfile] {
         var fleet = load()
-        guard fleet.count > 1 else {
-            return fleet
-        }
         fleet.removeAll { $0.id == id }
         let normalized = normalizeDefaultInvariant(fleet)
         save(normalized)
@@ -222,7 +205,7 @@ public final class AircraftFleetStore: @unchecked Sendable {
     }
 
     private func normalizeDefaultInvariant(_ fleet: [UserAircraftProfile]) -> [UserAircraftProfile] {
-        guard !fleet.isEmpty else { return UserAircraftProfile.starterFleet }
+        guard !fleet.isEmpty else { return [] }
         var out = fleet
         if !out.contains(where: { $0.isDefault }) {
             out[0].isDefault = true

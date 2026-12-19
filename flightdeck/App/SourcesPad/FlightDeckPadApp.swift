@@ -733,6 +733,10 @@ struct FlightDeckPadApp: App {
                 Task { @MainActor in
                     await runStagingSyncTestCheck()
                 }
+            case "--sync-test-clean":
+                Task { @MainActor in
+                    await runStagingSyncTestClean()
+                }
             #endif
             default:
                 break
@@ -781,8 +785,10 @@ struct FlightDeckPadApp: App {
         if !reg.isEmpty {
             var vehicle = controller.selectedUserVehicle
             vehicle.id = "sync-test-\(reg.lowercased())"
+            vehicle.isDefault = true
             vehicle.identity.registration = reg
-            vehicle.displayName = "Sync Verify \(reg)"
+            vehicle.identity.aircraftType = .icao("C172")
+            vehicle.displayName = "Skyhawk 172SP"
             try? controller.upsertUserVehicle(vehicle)
         }
         if !pilotName.isEmpty {
@@ -802,6 +808,23 @@ struct FlightDeckPadApp: App {
         controller.notifyDocSyncForeground()
         _ = await controller.runDocSyncCycle(online: true)
         logDocSyncTestLine("check-done")
+    }
+
+    @MainActor
+    private func runStagingSyncTestClean() async {
+        try? await Task.sleep(for: .seconds(1))
+        controller.notifyDocSyncForeground()
+        _ = await controller.runDocSyncCycle(online: true)
+        for v in controller.userVehicles {
+            try? controller.deleteUserVehicle(id: v.id)
+        }
+        var profile = controller.pilotProfile
+        profile.contact.fullName = ""
+        try? controller.savePilotProfile(profile)
+        try? await Task.sleep(for: .seconds(3))
+        controller.notifyDocSyncForeground()
+        _ = await controller.runDocSyncCycle(online: true)
+        logDocSyncTestLine("clean-done")
     }
     #endif
 }
