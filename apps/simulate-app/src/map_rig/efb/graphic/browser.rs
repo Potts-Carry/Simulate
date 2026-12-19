@@ -58,10 +58,7 @@ pub(super) fn persist_snapshot(bytes: &[u8]) {
     }
 }
 
-pub(super) fn request(
-    cache: Arc<TfrCatalog>,
-    now: i64,
-) -> mpsc::Receiver<DownloadedGraphicBatch> {
+pub(super) fn request(cache: Arc<TfrCatalog>, now: i64) -> mpsc::Receiver<DownloadedGraphicBatch> {
     let (tx, rx) = mpsc::channel();
     wasm_bindgen_futures::spawn_local(async move {
         let Some(batch) = download(&cache, now).await else {

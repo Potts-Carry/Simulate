@@ -53,10 +53,8 @@ fn browser_never_promotes_an_offline_snapshot_and_expires_it_with_the_ipad() {
 
 #[test]
 fn hiding_and_resuming_cannot_restore_an_unverified_active_polygon() {
-    let mut feed = GraphicFeed::with_coordinator(
-        NotamCoordinator::new(),
-        CacheStore::in_memory().ok(),
-    );
+    let mut feed =
+        GraphicFeed::with_coordinator(NotamCoordinator::new(), CacheStore::in_memory().ok());
     feed.accept(Some(cape_batch(START)), START);
     assert!(render(&mut feed, START).contains("ACTIVE"));
     feed.toggle();

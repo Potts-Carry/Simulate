@@ -502,14 +502,11 @@ struct PadCockpitView: View {
                 if primaryMode == .map, let pinned = controller.pinnedMapPlate {
                     compactMapPlateChip(pinned)
                 } else if primaryMode == .svs {
-                    // The viewpoint chip goes under the sensor chip: next to it, the centered
-                    // data-pack banner covers it.
-                    VStack(alignment: .leading, spacing: 6) {
-                        compactSvsSensorChip
-                        if let label = controller.svsViewpoint?.fallbackLabel {
-                            svsViewpointChip(label)
-                        }
-                    }
+                    PadSvsStatusChips(
+                        controller: controller,
+                        isReceiverSheetPresented: $isReceiverSheetPresented,
+                        onBanner: { showQuickBanner($0) }
+                    )
                 }
             }
             .floatingControlPlacement(.topLeading)
@@ -762,7 +759,9 @@ struct PadCockpitView: View {
             installPendingSiriBriefing()
         }
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { now in
-            briefingClock = now
+            if controller.activeBriefing != nil {
+                briefingClock = now
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .openBriefingPanel)) { _ in
             openBriefingPanel(airport: nil)
@@ -1320,70 +1319,6 @@ struct PadCockpitView: View {
         .cockpitFloatingCapsule(borderTint: PadTheme.commanded.opacity(0.55))
     }
 
-    private var compactSvsSensorChip: some View {
-        let st = controller.panelStatus
-        let isImuOrLive = st.imuActive
-            || controller.sourceMode == .connextLiveTcp
-            || controller.sourceMode == .gdl90LiveUdp
-            || controller.attitudeFusionMode != .autoPanelThenImu
-
-        return HStack(spacing: 7) {
-            Button {
-                isReceiverSheetPresented = true
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: st.imuActive ? "gyroscope" : "dot.radiowaves.left.and.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(isImuOrLive ? PadTheme.active : PadTheme.commanded)
-                    Text(st.svsSensorBadgeText)
-                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                        .foregroundStyle(PadTheme.value)
-                        .lineLimit(1)
-                }
-                .padding(.vertical, 2)
-            }
-            .buttonStyle(.plain)
-
-            if isImuOrLive {
-                Rectangle()
-                    .fill(PadTheme.separator)
-                    .frame(width: 1, height: 14)
-
-                Button {
-                    if controller.cageAttitudeZero() {
-                        showQuickBanner("Caged 0° Pitch & Roll · \(controller.panelStatus.svsSensorBadgeText)")
-                    }
-                } label: {
-                    Text("Cage 0°")
-                        .font(.system(size: 10, weight: .heavy, design: .monospaced))
-                        .foregroundStyle(PadTheme.commanded)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .frame(height: PadMetrics.buttonSize)
-        .padding(.horizontal, 11)
-        .cockpitFloatingCapsule(borderTint: (isImuOrLive ? PadTheme.active : PadTheme.separator).opacity(0.55))
-    }
-
-    /// Without a GNSS fix the SVS still renders (from the last position or the map center);
-    /// this says so, so a pilot never mistakes it for the aircraft's view.
-    private func svsViewpointChip(_ label: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: "location.slash")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(PadTheme.caution)
-            Text(label)
-                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                .foregroundStyle(PadTheme.value)
-                .lineLimit(1)
-        }
-        .frame(height: PadMetrics.buttonSize)
-        .padding(.horizontal, 11)
-        .cockpitFloatingCapsule(borderTint: PadTheme.caution.opacity(0.55))
-        .accessibilityElement(children: .combine)
-    }
-
     private func mapPlatePopoverContent(_ pinned: PinnedMapPlate) -> some View {
         let pct = Int((controller.pinnedPlateOpacity * 100.0).rounded())
         let siblingPlates = controller.availablePlates(forAirport: pinned.descriptor.airportIdent)
@@ -1701,10 +1636,7 @@ struct PadCockpitView: View {
     /// Ownship is flying (valid GNSS ground vector above taxi speed). In flight a briefing must not
     /// take the map away from ownship (design-briefing-map §5.3).
     private var isOwnshipAirborne: Bool {
-        guard let own = controller.latestFrame?.ownship,
-              own.groundVectorValid,
-              let gs = own.groundSpeedKt else { return false }
-        return gs > 40.0
+        controller.isOwnshipAirborne
     }
 
     private func showQuickBanner(_ message: String) {
@@ -1816,4 +1748,87 @@ private extension View {
 struct BriefingPdfRequest: Identifiable {
     let id = UUID()
     let item: BriefingAttentionItem?
+}
+
+/// Isolated SVS sensor & viewpoint chips so `panelStatus` and `svsViewpoint` updates never
+/// invalidate root `PadCockpitView.body`.
+private struct PadSvsStatusChips: View {
+    let controller: FlightDeckController
+    @Binding var isReceiverSheetPresented: Bool
+    let onBanner: (String) -> Void
+
+    var body: some View {
+        // The viewpoint chip goes under the sensor chip: next to it, the centered
+        // data-pack banner covers it.
+        VStack(alignment: .leading, spacing: 6) {
+            compactSvsSensorChip
+            if let label = controller.svsViewpoint?.fallbackLabel {
+                svsViewpointChip(label)
+            }
+        }
+    }
+
+    private var compactSvsSensorChip: some View {
+        let st = controller.panelStatus
+        let isImuOrLive = st.imuActive
+            || controller.sourceMode == .connextLiveTcp
+            || controller.sourceMode == .gdl90LiveUdp
+            || controller.attitudeFusionMode != .autoPanelThenImu
+
+        return HStack(spacing: 7) {
+            Button {
+                isReceiverSheetPresented = true
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: st.imuActive ? "gyroscope" : "dot.radiowaves.left.and.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(isImuOrLive ? PadTheme.active : PadTheme.commanded)
+                    Text(st.svsSensorBadgeText)
+                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(PadTheme.value)
+                        .lineLimit(1)
+                }
+                .padding(.vertical, 2)
+            }
+            .buttonStyle(.plain)
+
+            if isImuOrLive {
+                Rectangle()
+                    .fill(PadTheme.separator)
+                    .frame(width: 1, height: 14)
+
+                Button {
+                    if controller.cageAttitudeZero() {
+                        onBanner("Caged 0° Pitch & Roll · \(controller.panelStatus.svsSensorBadgeText)")
+                    }
+                } label: {
+                    Text("Cage 0°")
+                        .font(.system(size: 10, weight: .heavy, design: .monospaced))
+                        .foregroundStyle(PadTheme.commanded)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(height: PadMetrics.buttonSize)
+        .padding(.horizontal, 11)
+        .cockpitFloatingCapsule(borderTint: (isImuOrLive ? PadTheme.active : PadTheme.separator).opacity(0.55))
+    }
+
+    /// Without a GNSS fix the SVS still renders (from the last position or the map center);
+    /// this says so, so a pilot never mistakes it for the aircraft's view.
+    private func svsViewpointChip(_ label: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: "location.slash")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(PadTheme.caution)
+            Text(label)
+                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                .foregroundStyle(PadTheme.value)
+                .lineLimit(1)
+        }
+        .frame(height: PadMetrics.buttonSize)
+        .padding(.horizontal, 11)
+        .cockpitFloatingCapsule(borderTint: PadTheme.caution.opacity(0.55))
+        .accessibilityElement(children: .combine)
+    }
 }

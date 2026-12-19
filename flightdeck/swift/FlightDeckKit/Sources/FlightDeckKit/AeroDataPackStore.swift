@@ -698,6 +698,20 @@ public final class AeroDataPackStore {
     public var additionalPlateSources: [any PlateSource] = []
     /// Opened plate packs by path, so each catalog is decoded once.
     @ObservationIgnored var plateArchiveCache: [String: DtppPlateArchive] = [:]
+    struct ChartSetSnapshotKey: Hashable {
+        let set: ChartSet
+        let rootPath: String
+    }
+    struct CachedChartSetSnapshot {
+        let storeRevision: UInt64
+        let diskMutationRevision: UInt64
+        let entries: [ChartSheets.InstalledEntry]
+    }
+    /// In-memory snapshots of installed chart-set entries keyed by `(set, rootPath)`, preventing
+    /// repeated synchronous `FileManager` directory scans inside SwiftUI `body` evaluations.
+    @ObservationIgnored var chartSetSnapshotCache: [ChartSetSnapshotKey: CachedChartSetSnapshot] = [:]
+    /// Per-store count of `chartSetSnapshotCache` misses (disk scans), used by regression tests.
+    @ObservationIgnored internal var chartSetCacheMissCount: UInt64 = 0
     /// Optional user-configured IPFS HTTP gateway base (for example `"http://192.0.2.10:8080/ipfs"`).
     public var customIpfsGatewayBaseUrl: String {
         didSet {

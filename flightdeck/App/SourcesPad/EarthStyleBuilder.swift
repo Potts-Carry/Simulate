@@ -11,16 +11,14 @@ enum EarthStyleBuilder {
         config: PadLayerConfiguration,
         resolvedPacks: ResolvedAeroPackSet,
         drapedSectionalManifestUrl: String? = nil,
-        hasNativeSectional: Bool? = nil
+        hasNativeSectional: Bool = false
     ) -> Bool {
         switch config.aeroChart {
         case .none:
             return false
         case .usVfr:
-            let nativeAvailable = hasNativeSectional
-                ?? !nativeSectionalPaths(config: config, referenceUtc: Date()).isEmpty
             return resolvedPacks.vfrSectional != nil || resolvedPacks.vfrTerminal != nil
-                || nativeAvailable
+                || hasNativeSectional
                 || drapedSectionalManifestUrl != nil
         case .ifrLow:
             return resolvedPacks.ifrLow != nil
@@ -79,13 +77,6 @@ enum EarthStyleBuilder {
     static let svsBuildingsSkylineLayerId = "svs-buildings-skyline"
     static let svsBuildingsMidriseLayerId = "svs-buildings-midrise"
 
-    /// The installed Sectional sheets to draw on the GPU as one chart set, when the US VFR chart
-    /// is shown without the 3D terrain drape (which keeps the PMTiles raster); empty for none.
-    static func nativeSectionalPaths(config: PadLayerConfiguration, referenceUtc: Date) -> [String] {
-        guard config.aeroChart == .usVfr, !config.terrain3D else { return [] }
-        return SectionalChartpack.installedPaths(at: referenceUtc)
-    }
-
     static let defaultPlateCornersFlat: [Double] = [
         0.0, 0.01,
         0.01, 0.01,
@@ -93,10 +84,41 @@ enum EarthStyleBuilder {
         0.0, 0.0,
     ]
 
+    /// Exact initial `layout.visibility` map for layers toggled by `syncSvsPresentationIfNeeded`.
+    /// Compiled directly into `buildEarthStyleJson` and used to pre-seed `lastAppliedLayerVisibility`
+    /// so cold start and style rebuilds avoid redundant `Style::resolve_global_state` passes.
+    static func initialSvsLayerVisibility(
+        config: PadLayerConfiguration,
+        primaryMode: PadPrimaryViewMode
+    ) -> [String: Bool] {
+        let svsActive = (primaryMode == .svs)
+        let svsTerrainActive = (svsActive && config.svsTerrainMode != .mapChart)
+        let svsBuildingsActive = (svsActive && config.svsBuildings3D)
+        let showStations = !svsTerrainActive && config.weatherMasterStub && config.flightCategoryMetarStub
+        let showAdvisories = !svsTerrainActive && config.weatherMasterStub && config.airmetSigmetStub
+
+        var vis: [String: Bool] = [:]
+        for id in airspaceMapOnlyLayerIds { vis[id] = !svsActive }
+        for id in [svsTerrainReliefLayerId, svsTerrainHillshadeLayerId, svsWaterLayerId, svsWaterwayLayerId] {
+            vis[id] = svsTerrainActive
+        }
+        vis["hills"] = !svsTerrainActive
+        for id in airportSurfaceChartOnlyLayerIds { vis[id] = !svsTerrainActive }
+        for id in briefingMapOnlyLayerIds { vis[id] = !svsTerrainActive }
+        for id in briefingSvsOnlyLayerIds { vis[id] = svsTerrainActive }
+        for id in weatherStationLayerIds { vis[id] = showStations }
+        for id in weatherAdvisoryLayerIds { vis[id] = showAdvisories }
+        for id in [svsBuildingsSkylineLayerId, svsBuildingsMidriseLayerId] { vis[id] = svsBuildingsActive }
+        return vis
+    }
+
     static func buildEarthStyleJson(
         config: PadLayerConfiguration,
         resolvedPacks: ResolvedAeroPackSet,
         referenceUtcOverride: Date? = nil,
+        installedSectionalPaths: [String] = [],
+        installedTerrainPaths: [String] = [],
+        initialPrimaryMode: PadPrimaryViewMode = .map,
         runwaysGeoJson: String,
         trafficGeoJson: String = emptyFeatureCollection,
         aeroNavGeoJson: String = emptyFeatureCollection,
@@ -122,11 +144,15 @@ enum EarthStyleBuilder {
             return fallbackEmptyStyle
         }
 
+        let nativeSectional = config.aeroChart == .usVfr && !config.terrain3D && !installedSectionalPaths.isEmpty
+
         configureSources(
             &sources,
             config: config,
             resolvedPacks: resolvedPacks,
             referenceUtcOverride: referenceUtcOverride,
+            nativeSectional: nativeSectional,
+            installedTerrainPaths: installedTerrainPaths,
             runwaysGeoJson: runwaysGeoJson,
             trafficGeoJson: trafficGeoJson,
             aeroNavGeoJson: aeroNavGeoJson,
@@ -155,8 +181,7 @@ enum EarthStyleBuilder {
         let initialPlateAlpha = (pinnedPlate != nil && pinnedPlateVisible)
             ? min(max(pinnedPlateOpacity, 0.25), 1.0)
             : 0.0
-        let nativeSectional = !nativeSectionalPaths(config: config, referenceUtc: referenceUtcOverride ?? Date()).isEmpty
-        root["layers"] = buildEarthLayers(
+        var builtLayers = buildEarthLayers(
             from: baseLayers,
             config: config,
             resolvedPacks: resolvedPacks,
@@ -166,6 +191,15 @@ enum EarthStyleBuilder {
             scaleProfile: scaleProfile,
             briefingReportActive: briefingReportActive
         )
+        let initialVis = initialSvsLayerVisibility(config: config, primaryMode: initialPrimaryMode)
+        for idx in builtLayers.indices {
+            guard let id = builtLayers[idx]["id"] as? String,
+                  let visible = initialVis[id] else { continue }
+            var layout = (builtLayers[idx]["layout"] as? [String: Any]) ?? [:]
+            layout["visibility"] = visible ? "visible" : "none"
+            builtLayers[idx]["layout"] = layout
+        }
+        root["layers"] = builtLayers
         root = MapStylePolicy.applyDefaultStylePolicy(root)
 
         guard let outData = try? JSONSerialization.data(withJSONObject: root),
@@ -182,6 +216,8 @@ enum EarthStyleBuilder {
         config: PadLayerConfiguration,
         resolvedPacks: ResolvedAeroPackSet,
         referenceUtcOverride: Date?,
+        nativeSectional: Bool,
+        installedTerrainPaths: [String],
         runwaysGeoJson: String,
         trafficGeoJson: String,
         aeroNavGeoJson: String,
@@ -205,7 +241,8 @@ enum EarthStyleBuilder {
         let chartRendered = hasValidAeroChart(
             config: config,
             resolvedPacks: resolvedPacks,
-            drapedSectionalManifestUrl: drapedSectionalManifestUrl
+            drapedSectionalManifestUrl: drapedSectionalManifestUrl,
+            hasNativeSectional: nativeSectional
         )
         let opaquePaperChart = chartRendered && config.chartOpacity >= 0.92
         let skipDemForOpaque2D = !config.terrain3D && opaquePaperChart
@@ -224,9 +261,7 @@ enum EarthStyleBuilder {
             // online for tiles no pack holds. Offline, the zoom stops at the most detailed pack's
             // so the map overzooms instead of asking for tiles nothing can serve.
             let proxy = AeroChartTileProxy.shared
-            proxy.terrainTiles.configure(paths: [ChartSet.terrainRegions, .terrainGlobal].flatMap {
-                ChartSheets.installedPaths(at: referenceUtcOverride ?? Date(), set: $0)
-            })
+            proxy.terrainTiles.configure(paths: installedTerrainPaths)
             let demMaxZoom = min(opaquePaperChart ? 11 : 12, proxy.terrainMaxZoom())
             let mapterhornDem: [String: Any] = [
                 "type": "raster-dem",
@@ -309,7 +344,6 @@ enum EarthStyleBuilder {
         case .none:
             break
         case .usVfr:
-            let nativeSectional = !nativeSectionalPaths(config: config, referenceUtc: referenceUtcOverride ?? Date()).isEmpty
             if let secPack = resolvedPacks.vfrSectional, !nativeSectional {
                 sources["vfr_sectional"] = chartRasterSourceConfig(for: secPack, terrain3D: config.terrain3D)
             } else if !nativeSectional, let manifestUrl = drapedSectionalManifestUrl {
@@ -549,7 +583,8 @@ enum EarthStyleBuilder {
         let chartRendered = hasValidAeroChart(
             config: config,
             resolvedPacks: resolvedPacks,
-            drapedSectionalManifestUrl: hasDrapedSectional ? "chartset://active" : nil
+            drapedSectionalManifestUrl: hasDrapedSectional ? "chartset://active" : nil,
+            hasNativeSectional: nativeSectional
         )
         let opaquePaperChart = chartRendered && config.chartOpacity >= 0.92
 

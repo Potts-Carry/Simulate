@@ -628,6 +628,7 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var lastViewportRefSyncMediaTime: CFTimeInterval = -100.0
         private var lastCheckedStoreRevision: UInt64 = 0
         private var lastPackCheckMediaTime: CFTimeInterval = -100.0
+        private var cachedEarthNavdataUsable: Bool = true
         private var cachedPackSet = ResolvedAeroPackSet(
             airspace: nil,
             waypoints: nil,
@@ -2860,7 +2861,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                                 hideDistantOrGround: false,
                                 showRouteWaypoints: showWaypoints,
                                 showAirportLabels: showAirports,
-                                suppressCoalescedAirportLabels: isEarth && parent.layers.aeroNavOverlay && parent.controller.isEarthNavdataUsable,
+                                suppressCoalescedAirportLabels: isEarth && parent.layers.aeroNavOverlay && cachedEarthNavdataUsable,
                                 activeWaypointIndex: activeIdx,
                                 waypoints: showWaypoints ? cachedOverlayWaypoints : [],
                                 kmlTrackCoords: cachedKmlCoords,
@@ -3289,10 +3290,11 @@ struct MaplibreMetalView: UIViewRepresentable {
         private func currentResolvedPacks() -> ResolvedAeroPackSet {
             let nowMedia = CACurrentMediaTime()
             let storeRev = parent.controller.dataPackStore.storeRevision
-            if storeRev != lastCheckedStoreRevision || (nowMedia - lastPackCheckMediaTime) >= 1.0 {
+            if storeRev != lastCheckedStoreRevision || (nowMedia - lastPackCheckMediaTime) >= 60.0 {
                 lastCheckedStoreRevision = storeRev
                 lastPackCheckMediaTime = nowMedia
                 cachedPackSet = parent.controller.dataPackStore.resolvedPackSet()
+                cachedEarthNavdataUsable = parent.controller.isEarthNavdataUsable
             }
             return cachedPackSet
         }
@@ -4324,7 +4326,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             if cachedSectionalRev != storeRev || cachedSectionalDayKey != dayKey {
                 cachedSectionalRev = storeRev
                 cachedSectionalDayKey = dayKey
-                cachedInstalledSectionalPaths = ChartSheets.installedPaths(at: referenceUtc, set: .sectional)
+                cachedInstalledSectionalPaths = parent.controller.dataPackStore.installedSectionalSheetPaths(at: referenceUtc)
                 cachedDrapeManifestUrl = ChartsetManifestWriter.manifestUrl(forPaths: cachedInstalledSectionalPaths)
             }
             return cachedInstalledSectionalPaths
@@ -4414,7 +4416,10 @@ struct MaplibreMetalView: UIViewRepresentable {
                     _ = maplibre_visionos_set_chartpack_opacity(existing, layerCStr, Float(targetOpacity))
                 }
                 configuredLayers = desiredLayers
-                syncSvsPresentationIfNeeded(
+                self.lastAppliedLayerVisibility = desiredBody.isEarthWgs84
+                ? EarthStyleBuilder.initialSvsLayerVisibility(config: desiredLayers, primaryMode: parent.primaryMode)
+                : [:]
+            syncSvsPresentationIfNeeded(
                     mapPtr: existing,
                     desiredBody: desiredBody,
                     layers: desiredLayers,
@@ -4564,9 +4569,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     radiusKm: 130.0
                 )
                 : EarthStyleBuilder.emptyFeatureCollection
-            cachedAirportLabels = desiredBody.isEarthWgs84
-                ? Self.extractAirportLabels(from: runwaysGeoJson)
-                : []
+            cachedAirportLabels = []
             lastRunwayFetchLat = centerLat
             lastRunwayFetchLon = centerLon
             let trafficGeoJson = EarthStyleBuilder.emptyFeatureCollection
@@ -4612,6 +4615,9 @@ struct MaplibreMetalView: UIViewRepresentable {
                     config: desiredLayers,
                     resolvedPacks: desiredPacks ?? currentResolvedPacks(),
                     referenceUtcOverride: parent.controller.dataPackStore.referenceUtcOverride,
+                    installedSectionalPaths: refreshCachedSectionalPathsIfNeeded(referenceUtc: refUtc),
+                    installedTerrainPaths: parent.controller.dataPackStore.installedTerrainPaths(at: refUtc),
+                    initialPrimaryMode: parent.primaryMode,
                     runwaysGeoJson: runwaysGeoJson,
                     trafficGeoJson: trafficGeoJson,
                     aeroNavGeoJson: aeroNavGeoJson,
@@ -4710,6 +4716,9 @@ struct MaplibreMetalView: UIViewRepresentable {
                 layers: desiredLayers,
                 packs: desiredPacks
             )
+            self.lastAppliedLayerVisibility = desiredBody.isEarthWgs84
+                ? EarthStyleBuilder.initialSvsLayerVisibility(config: desiredLayers, primaryMode: parent.primaryMode)
+                : [:]
             syncSvsPresentationIfNeeded(
                 mapPtr: created,
                 desiredBody: desiredBody,
@@ -4736,7 +4745,6 @@ struct MaplibreMetalView: UIViewRepresentable {
                 "airport_beacons": airportBeaconsGeoJson,
                 "enroute_airways": airwaysGeoJson,
             ]
-            self.lastAppliedLayerVisibility.removeAll()
             if desiredBody.isEarthWgs84 {
                 self.lastUploadedGeoJsonBySource[EarthStyleBuilder.briefingHazardsSourceId] = briefingGeoJson
                 self.lastUploadedGeoJsonBySource[EarthStyleBuilder.graphicTfrSourceId] = graphicTfrGeoJson
@@ -4746,6 +4754,25 @@ struct MaplibreMetalView: UIViewRepresentable {
             self.configuredBriefingRevision = briefingRev
             self.configuredAirmassRevision = airmassRev
             self.currentMapGeneration &+= 1
+            if desiredBody.isEarthWgs84,
+               desiredLayers.airportSurface,
+               desiredLayers.airportRunways,
+               runwaysGeoJson != EarthStyleBuilder.emptyFeatureCollection {
+                let labelGen = self.currentMapGeneration
+                let labelJson = runwaysGeoJson
+                Task.detached(priority: .userInitiated) { [weak self] in
+                    let labels = Self.extractAirportLabels(from: labelJson)
+                    await MainActor.run {
+                        guard let self,
+                              self.currentMapGeneration == labelGen,
+                              self.lastUploadedGeoJsonBySource["airport_runways"] == labelJson else {
+                            return
+                        }
+                        self.cachedAirportLabels = labels
+                        self.noteInteractiveActivity()
+                    }
+                }
+            }
             self.geoJsonPipeline.reset(
                 generation: self.currentMapGeneration,
                 initialJsonBySource: self.lastUploadedGeoJsonBySource

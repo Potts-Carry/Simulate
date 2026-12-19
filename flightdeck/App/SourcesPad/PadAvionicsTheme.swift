@@ -80,11 +80,10 @@ extension View {
     /// Applies high-contrast dark cockpit floating chrome (`#0B0D11` @ `94%` over white paper charts & dark globe).
     func cockpitFloatingChrome(cornerRadius: CGFloat, borderTint: Color = PadTheme.separator) -> some View {
         self
-            .background {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(PadTheme.background.opacity(0.94))
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            }
+            .background(
+                PadTheme.background.opacity(0.94),
+                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(borderTint, lineWidth: 1)
@@ -96,11 +95,7 @@ extension View {
     /// Applies high-contrast dark cockpit capsule chrome (`#0B0D11` @ `94%`).
     func cockpitFloatingCapsule(borderTint: Color = PadTheme.separator) -> some View {
         self
-            .background {
-                Capsule()
-                    .fill(PadTheme.background.opacity(0.94))
-                    .background(.ultraThinMaterial, in: Capsule())
-            }
+            .background(PadTheme.background.opacity(0.94), in: Capsule())
             .overlay(Capsule().strokeBorder(borderTint, lineWidth: 1))
             .shadow(color: .black.opacity(0.36), radius: 10, y: 4)
             .environment(\.colorScheme, .dark)

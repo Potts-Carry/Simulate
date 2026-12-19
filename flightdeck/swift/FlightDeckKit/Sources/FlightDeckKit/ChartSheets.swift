@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// The VFR Sectional's sheets, under the name the map's chart layer uses.
 public typealias SectionalChartpack = ChartSheets
@@ -139,8 +140,48 @@ public enum ChartSheets {
         return byId.values.sorted { $0.title < $1.title }
     }
 
+    /// One verified installed member entry cached in memory by ``AeroDataPackStore``.
+    internal struct InstalledEntry: Sendable, Equatable {
+        let file: URL
+        let id: String
+        let sha256Hex: String
+        let effectiveFromUtc: Date
+        let effectiveUntilUtc: Date
+        let sourceHost: String?
+    }
+
+    private struct DiskState: Sendable {
+        var mutationRevisions: [ChartSet: UInt64] = [:]
+        var scanCount: UInt64 = 0
+    }
+
+    private static let diskState = OSAllocatedUnfairLock(initialState: DiskState())
+
+    /// Monotonic counter incremented whenever `ChartSheets` adds or removes files for `set` on disk.
+    internal static func diskMutationRevision(for set: ChartSet) -> UInt64 {
+        diskState.withLock { $0.mutationRevisions[set] ?? 0 }
+    }
+
+    /// Process-wide count of synchronous `ChartSheets` disk scans and direct `isInstalled` disk checks.
+    internal static var diskScanCount: UInt64 {
+        diskState.withLock { $0.scanCount }
+    }
+
+    private static func recordDiskMutation(for set: ChartSet) {
+        diskState.withLock { state in
+            state.mutationRevisions[set, default: 0] &+= 1
+        }
+    }
+
+    private static func recordDiskScan() {
+        diskState.withLock { state in
+            state.scanCount &+= 1
+        }
+    }
+
     /// Install records of every member file of `set` under `root`, with their files.
     private static func installed(set: ChartSet, root: URL?) -> [(file: URL, record: InstallRecord)] {
+        recordDiskScan()
         let fm = FileManager.default
         let base = root ?? set.defaultRootDirectory
         guard let cycles = try? fm.contentsOfDirectory(at: base, includingPropertiesForKeys: nil) else { return [] }
@@ -154,13 +195,33 @@ public enum ChartSheets {
         return found
     }
 
+    /// Scans `root` once and returns verified installed entries for in-memory snapshot caching.
+    internal static func installedRecords(set: ChartSet, root: URL? = nil) -> [InstalledEntry] {
+        installed(set: set, root: root).map { file, record in
+            InstalledEntry(
+                file: file,
+                id: record.id,
+                sha256Hex: record.sha256Hex,
+                effectiveFromUtc: record.effectiveFromUtc,
+                effectiveUntilUtc: record.effectiveUntilUtc,
+                sourceHost: record.sourceHost
+            )
+        }
+    }
+
     /// Slugs of every installed member of `set`, of any edition.
     public static func installedSheetIds(set: ChartSet = .sectional, root: URL? = nil) -> Set<String> {
         Set(installed(set: set, root: root).map(\.record.id))
     }
 
+    /// Slugs of every installed member in `entries`.
+    internal static func installedSheetIds(in entries: [InstalledEntry]) -> Set<String> {
+        Set(entries.map(\.id))
+    }
+
     /// Removes every installed edition of member `id` of `set`.
     public static func removeAllEditions(of id: String, set: ChartSet = .sectional, root: URL? = nil) throws {
+        defer { recordDiskMutation(for: set) }
         let fm = FileManager.default
         let base = root ?? set.defaultRootDirectory
         guard let cycles = try? fm.contentsOfDirectory(at: base, includingPropertiesForKeys: nil) else { return }
@@ -179,9 +240,18 @@ public enum ChartSheets {
 
     /// Whether `sheet` is installed and verified.
     public static func isInstalled(_ sheet: Sheet, root: URL? = nil) -> Bool {
+        recordDiskScan()
         let file = fileUrl(for: sheet, root: root)
         guard let record = readRecord(forPack: file) else { return false }
         return record.sha256Hex == sheet.sha256Hex && FileManager.default.fileExists(atPath: file.path)
+    }
+
+    /// Whether `sheet` is present in a previously scanned `[InstalledEntry]` snapshot (zero disk I/O).
+    internal static func isInstalled(_ sheet: Sheet, in entries: [InstalledEntry], root: URL? = nil) -> Bool {
+        let expectedPath = fileUrl(for: sheet, root: root).standardizedFileURL.path
+        return entries.contains {
+            $0.file.standardizedFileURL.path == expectedPath && $0.sha256Hex == sheet.sha256Hex
+        }
     }
 
     /// Aggregate validity counts across distinct member IDs installed for a ``ChartSet``.
@@ -209,9 +279,14 @@ public enum ChartSheets {
 
     /// Summarizes distinct installed member IDs of `set` at `date`.
     public static func installSummary(at date: Date, set: ChartSet = .sectional, root: URL? = nil) -> SetInstallSummary {
-        var byId: [String: [InstallRecord]] = [:]
-        for (_, record) in installed(set: set, root: root) {
-            byId[record.id, default: []].append(record)
+        installSummary(from: installedRecords(set: set, root: root), at: date)
+    }
+
+    /// Summarizes distinct installed member IDs from pre-scanned `entries` at `date` (zero disk I/O).
+    internal static func installSummary(from entries: [InstalledEntry], at date: Date) -> SetInstallSummary {
+        var byId: [String: [InstalledEntry]] = [:]
+        for entry in entries {
+            byId[entry.id, default: []].append(entry)
         }
         var validCount = 0
         var expiredCount = 0
@@ -252,17 +327,27 @@ public enum ChartSheets {
 
     /// Paths of every verified installed member of `set` whose edition is in effect at `date`, sorted.
     public static func installedPaths(at date: Date, set: ChartSet = .sectional, root: URL? = nil) -> [String] {
-        installed(set: set, root: root)
-            .filter { $0.record.effectiveFromUtc <= date && date < $0.record.effectiveUntilUtc }
+        installedPaths(from: installedRecords(set: set, root: root), at: date)
+    }
+
+    /// Paths of every verified installed member in `entries` whose edition is in effect at `date`, sorted.
+    internal static func installedPaths(from entries: [InstalledEntry], at date: Date) -> [String] {
+        entries
+            .filter { $0.effectiveFromUtc <= date && date < $0.effectiveUntilUtc }
             .map(\.file.path)
             .sorted()
     }
 
     /// `(id, path)` pairs of every verified installed member of `set` whose edition is in effect at `date`, sorted by `id`.
     public static func installedEntries(at date: Date, set: ChartSet = .sectional, root: URL? = nil) -> [(id: String, path: String)] {
-        installed(set: set, root: root)
-            .filter { $0.record.effectiveFromUtc <= date && date < $0.record.effectiveUntilUtc }
-            .map { (id: $0.record.id, path: $0.file.path) }
+        installedEntries(from: installedRecords(set: set, root: root), at: date)
+    }
+
+    /// `(id, path)` pairs of every verified installed member in `entries` whose edition is in effect at `date`, sorted by `id`.
+    internal static func installedEntries(from entries: [InstalledEntry], at date: Date) -> [(id: String, path: String)] {
+        entries
+            .filter { $0.effectiveFromUtc <= date && date < $0.effectiveUntilUtc }
+            .map { (id: $0.id, path: $0.file.path) }
             .sorted { $0.id < $1.id }
     }
 
@@ -301,6 +386,7 @@ public enum ChartSheets {
                 do {
                     try await download(url, sheet: sheet, to: destination, onProgress: onProgress)
                     try writeRecord(for: sheet, at: destination, sourceHost: url.host)
+                    recordDiskMutation(for: sheet.chartSet)
                     return destination.path
                 } catch {
                     lastError = error
@@ -333,6 +419,7 @@ public enum ChartSheets {
     /// taken effect stay, so the one in use is never removed early.
     public static func removeSupersededEditions(by sheet: Sheet, at date: Date, root: URL? = nil) throws {
         guard sheet.isEffective(at: date), isInstalled(sheet, root: root) else { return }
+        defer { recordDiskMutation(for: sheet.chartSet) }
         let fm = FileManager.default
         for (file, record) in installed(set: sheet.chartSet, root: root)
         where record.id == sheet.id && record.effectiveFromUtc < sheet.effectiveFromUtc {
@@ -344,6 +431,7 @@ public enum ChartSheets {
 
     /// Removes one installed edition of a member.
     public static func remove(_ sheet: Sheet, root: URL? = nil) throws {
+        defer { recordDiskMutation(for: sheet.chartSet) }
         let file = fileUrl(for: sheet, root: root)
         let fm = FileManager.default
         for url in [markerUrl(forPack: file), file] where fm.fileExists(atPath: url.path) {
