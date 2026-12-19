@@ -129,6 +129,7 @@ pub struct OwnshipSensorFusion {
     imu_quat_enu_from_body: Quat64,
     imu_initialized: bool,
     last_imu_ms: Option<u64>,
+    last_body_gyro_rps: Option<Vec3>,
     last_device_mag_hdg_deg: Option<f64>,
     device_gnss: OwnshipState,
     last_device_gnss_ms: Option<u64>,
@@ -161,6 +162,7 @@ impl OwnshipSensorFusion {
             imu_quat_enu_from_body: Quat64::default(),
             imu_initialized: false,
             last_imu_ms: None,
+            last_body_gyro_rps: None,
             last_device_mag_hdg_deg: None,
             device_gnss: OwnshipState::default(),
             last_device_gnss_ms: None,
@@ -230,6 +232,44 @@ impl OwnshipSensorFusion {
             mount_caged: self.mount_caged,
             imu_active,
             allow_device_gnss_fallback: self.allow_device_gnss_fallback,
+        }
+    }
+
+    /// Returns `true` when the pilot has explicitly caged (`Zero Pitch & Roll`) the mount matrix.
+    #[must_use]
+    pub const fn mount_caged(&self) -> bool {
+        self.mount_caged
+    }
+
+    /// Returns the mount-caged device body quaternion ONLY when `mount_caged == true` and fresh.
+    #[must_use]
+    pub fn caged_imu_body_quat(&self, now_ms: u64) -> Option<Quat64> {
+        let fresh = self
+            .last_imu_ms
+            .is_some_and(|t| now_ms.saturating_sub(t) <= 600);
+        if self.mount_caged && self.imu_initialized && fresh {
+            Some(self.imu_quat_enu_from_body)
+        } else {
+            None
+        }
+    }
+
+    /// Latest body-frame gyro rate (`rad/s`) transformed through the active [`MountMatrix`].
+    #[must_use]
+    pub const fn last_body_gyro_rps(&self) -> Option<Vec3> {
+        self.last_body_gyro_rps
+    }
+
+    /// Returns the fallback device GNSS/baro snapshot when fresh (`<= 30 s`) and allowed.
+    #[must_use]
+    pub fn device_gnss_snapshot(&self, now_ms: u64) -> Option<&OwnshipState> {
+        let fresh = self
+            .last_device_gnss_ms
+            .is_some_and(|t| now_ms.saturating_sub(t) <= 30_000);
+        if self.allow_device_gnss_fallback && self.device_gnss.gnss_valid && fresh {
+            Some(&self.device_gnss)
+        } else {
+            None
         }
     }
 
@@ -326,6 +366,7 @@ impl OwnshipSensorFusion {
 
         let gyro_body = self.mount.apply(sample.gyro_screen_rps);
         let f_body_g = self.mount.apply(sample.specific_force_screen_g);
+        self.last_body_gyro_rps = Some(gyro_body);
         let use_dev_ref = !ref_ownship.gnss_valid && self.device_gnss.gnss_valid;
         let dev_copy;
         let effective_ref = if use_dev_ref {

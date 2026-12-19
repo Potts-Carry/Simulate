@@ -154,6 +154,36 @@ struct XrMultiSourceSurveillanceCard: View {
             )
             .font(.caption)
 
+            let cf = controller.cockpitFeedSummary
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Image(systemName: cf.activeSenderId != 0 ? "lock.shield.fill" : "antenna.radiowaves.left.and.right")
+                        .font(.caption2)
+                        .foregroundStyle(xrSwiftColor(cf.activeSenderId != 0 ? AvionicsColorSystem.active : AvionicsColorSystem.label))
+                    Text("Cockpit Feed (iPhone / iPad)")
+                        .font(.caption.bold())
+                    Spacer()
+                    if cf.activeSenderId != 0 {
+                        Text(String(format: "%.1f Hz · %.1f ms", cf.rxRateHz, cf.estimatedLatencyMs))
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(xrSwiftColor(AvionicsColorSystem.active))
+                    } else {
+                        Text("Listening")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(xrSwiftColor(AvionicsColorSystem.label))
+                    }
+                }
+                Text(
+                    cf.activeSenderId != 0
+                        ? "\(cf.activeSourceLabel) · ChaCha20-Poly1305\(cf.mountCagedFallback ? " · Caged IMU" : "")"
+                        : "Waiting for same-account iPhone or iPad over AWDL / Wi-Fi"
+                )
+                .font(.caption2.monospaced())
+                .foregroundStyle(xrSwiftColor(AvionicsColorSystem.label))
+            }
+            .padding(8)
+            .background(xrSwiftColor(AvionicsColorSystem.background).opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
+
             Toggle(
                 "Internet ADS-B (\(controller.internetAdsbRadiusNm) NM)",
                 isOn: Binding(

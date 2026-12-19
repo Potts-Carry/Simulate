@@ -120,6 +120,11 @@ impl E2eeKeyMaterial {
         let derived = hmac_sha256(&prk, &okm_input);
         Zeroizing::new(derived)
     }
+
+    /// Borrows the raw 32-byte SMK strictly within closure scope for domain-separated key derivation.
+    pub fn with_smk_bytes<R>(&self, f: impl FnOnce(&[u8; SMK_LEN]) -> R) -> R {
+        f(&self.smk)
+    }
 }
 
 /// Encodes `bytes` as lowercase hexadecimal.

@@ -70,6 +70,55 @@ final class FfiSessionHandle: @unchecked Sendable {
     private var lastXPlaneNotifyMediaTime: CFTimeInterval = -100.0
     private var lastXPlaneAcceptedSeen: Bool = false
     private var lastLiveUdpPacketMediaTime: CFTimeInterval = -100.0
+    private var cockpitFeedEmitter: CockpitFeedUdpEmitter?
+
+    func setCockpitFeedEmitter(_ emitter: CockpitFeedUdpEmitter?) {
+        lock.lock()
+        cockpitFeedEmitter = emitter
+        lock.unlock()
+    }
+
+    func emitCockpitFeedStateIfActive(nowMonoUs: UInt64) {
+        let out: (Data, CockpitFeedUdpEmitter)? = {
+            lock.lock()
+            defer { lock.unlock() }
+            guard let ptr, let emitter = cockpitFeedEmitter else { return nil }
+            var buf = [UInt8](repeating: 0, count: 128)
+            let written = buf.withUnsafeMutableBufferPointer { raw in
+                flightdeck_session_cockpit_feed_encode_state(ptr, nowMonoUs, raw.baseAddress, raw.count)
+            }
+            guard written > 0 else { return nil }
+            return (Data(buf.prefix(written)), emitter)
+        }()
+        if let (data, emitter) = out {
+            emitter.sendDatagram(data)
+        }
+    }
+
+    func emitCockpitFeedTrafficIfActive(nowMonoUs: UInt64) {
+        let out: (Data, CockpitFeedUdpEmitter)? = {
+            lock.lock()
+            defer { lock.unlock() }
+            guard let ptr, let emitter = cockpitFeedEmitter else { return nil }
+            let buf = flightdeck_session_cockpit_feed_encode_traffic(ptr, nowMonoUs)
+            defer { flightdeck_byte_buffer_free(buf) }
+            guard let outPtr = buf.ptr, buf.len > 0 else { return nil }
+            return (Data(bytes: outPtr, count: buf.len), emitter)
+        }()
+        if let (data, emitter) = out {
+            emitter.sendDatagram(data)
+        }
+    }
+
+    func ingestCockpitFeedDatagram(_ data: Data, nowMonoUs: UInt64, nowMs: UInt64) -> UInt8 {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let ptr, !data.isEmpty else { return 0 }
+        return data.withUnsafeBytes { rawBuf in
+            let base = rawBuf.bindMemory(to: UInt8.self).baseAddress
+            return flightdeck_session_cockpit_feed_ingest_datagram(ptr, base, data.count, nowMonoUs, nowMs)
+        }
+    }
 
     init(ptr: OpaquePointer?) {
         self.ptr = ptr
@@ -103,6 +152,8 @@ final class FfiSessionHandle: @unchecked Sendable {
         defer { lock.unlock() }
         guard let ptr else { return ([], false) }
         telemetrySeq &+= 1
+        let rxMonoUs = cockpitFeedNowMonoUs()
+        flightdeck_session_cockpit_feed_note_panel_rx(ptr, rxMonoUs)
         let writes: [[UInt8]] = data.withUnsafeBytes { rawBuf in
             let base = rawBuf.bindMemory(to: UInt8.self).baseAddress
             let outBuf = flightdeck_session_ingest_connext(ptr, base, data.count, nowMs)
@@ -110,9 +161,23 @@ final class FfiSessionHandle: @unchecked Sendable {
             guard let outPtr = outBuf.ptr, outBuf.len > 0 else { return [] }
             return decodeWriteBatch(UnsafeBufferPointer(start: outPtr, count: outBuf.len))
         }
+        var feedPayload: (Data, CockpitFeedUdpEmitter)?
+        if let emitter = cockpitFeedEmitter {
+            var buf = [UInt8](repeating: 0, count: 128)
+            let txMonoUs = cockpitFeedNowMonoUs()
+            let written = buf.withUnsafeMutableBufferPointer { raw in
+                flightdeck_session_cockpit_feed_encode_state(ptr, txMonoUs, raw.baseAddress, raw.count)
+            }
+            if written > 0 {
+                feedPayload = (Data(buf.prefix(written)), emitter)
+            }
+        }
         let shouldRefresh = !writes.isEmpty || (nowMedia - lastBgStatusDispatchMediaTime) >= 0.50
         if shouldRefresh {
             lastBgStatusDispatchMediaTime = nowMedia
+        }
+        if let (payload, emitter) = feedPayload {
+            emitter.sendDatagram(payload)
         }
         return (writes, shouldRefresh)
     }
@@ -123,9 +188,21 @@ final class FfiSessionHandle: @unchecked Sendable {
         guard let ptr else { return false }
         telemetrySeq &+= 1
         let nowUtcS = Int64(Date().timeIntervalSince1970)
+        let rxMonoUs = cockpitFeedNowMonoUs()
+        flightdeck_session_cockpit_feed_note_panel_rx(ptr, rxMonoUs)
         data.withUnsafeBytes { rawBuf in
             let base = rawBuf.bindMemory(to: UInt8.self).baseAddress
             flightdeck_session_ingest_gdl90_at(ptr, base, data.count, nowUtcS, nowMs)
+        }
+        if let emitter = cockpitFeedEmitter {
+            var buf = [UInt8](repeating: 0, count: 128)
+            let txMonoUs = cockpitFeedNowMonoUs()
+            let written = buf.withUnsafeMutableBufferPointer { raw in
+                flightdeck_session_cockpit_feed_encode_state(ptr, txMonoUs, raw.baseAddress, raw.count)
+            }
+            if written > 0 {
+                emitter.sendDatagram(Data(buf.prefix(written)))
+            }
         }
         guard data.count >= 6 && data.contains(0x7E) else { return false }
         lastLiveUdpPacketMediaTime = nowMedia
@@ -416,6 +493,16 @@ public final class FlightDeckController {
     public var briefingNeedsLeidosVendorAuth: Bool = false
     /// Master toggle for rendering TFRs & special security airspace independently of route briefing clutter.
     public var tfrOverlayVisible: Bool = true
+    /// Current `CockpitFeed` operating role (`.off`, `.emitting` on iOS, `.receiving` on visionOS).
+    public var cockpitFeedRole: CockpitFeedRole = .off
+    /// Latest decoded `CockpitFeed` link status (source label, packet rate Hz, latency ms, rejections).
+    public var cockpitFeedSummary: CockpitFeedSummary = .empty
+    /// Count of active peer-to-peer Vision Pro / direct UDP receivers connected to the emitter.
+    public var cockpitFeedPeerCount: Int = 0
+    /// Pilot toggle enabling automatic encrypted `CockpitFeed` streaming to Vision Pro on iPhone/iPad.
+    public var cockpitFeedStreamEnabled: Bool = true
+    /// `UserDefaults` key storing the `CockpitFeed` emitter toggle.
+    public static let cockpitFeedEnabledDefaultsKey = "sokoly.efb.cockpitFeed.enabled.v1"
     var cachedNoticeOverlay: NoticeTfrOverlay?
     var cachedNoticeStatus: NoticeStatusSummary?
     var inspectedNoticeFacility: String?
@@ -632,6 +719,9 @@ public final class FlightDeckController {
     @ObservationIgnored nonisolated(unsafe) var internetAdsbPoller: InternetAdsbPoller?
     @ObservationIgnored nonisolated(unsafe) var simulatorBeaconReceiver: SimulatorBeaconReceiver?
     @ObservationIgnored nonisolated(unsafe) var foreflightPresenceBroadcaster: ForeFlightPresenceBroadcaster?
+    @ObservationIgnored nonisolated(unsafe) var cockpitFeedEmitter: CockpitFeedUdpEmitter?
+    @ObservationIgnored nonisolated(unsafe) var cockpitFeedListener: CockpitFeedUdpListener?
+    @ObservationIgnored var cockpitFeedHeartbeatTask: Task<Void, Never>?
     @ObservationIgnored var userManuallyDisconnectedSimulator: Bool = false
     @ObservationIgnored var isConnextConnecting: Bool = false
     @ObservationIgnored var lastAutoConnectAttemptMediaTime: CFTimeInterval = -100.0
@@ -799,11 +889,25 @@ public final class FlightDeckController {
         if body.isEarthWgs84 {
             setFlightPlanCodes(["KEWR", "N51"], destinationRunway: "22")
         }
+        if let savedFeed = UserDefaults.standard.object(forKey: Self.cockpitFeedEnabledDefaultsKey) as? Bool {
+            cockpitFeedStreamEnabled = savedFeed
+        } else {
+            cockpitFeedStreamEnabled = true
+        }
+        configureCockpitFeedSession()
+        #if os(iOS)
+        if cockpitFeedStreamEnabled, !ProcessInfo.processInfo.arguments.contains("--offline") {
+            startCockpitFeedEmitter()
+        }
+        #endif
         _ = stepFrame(nowMs: UInt64(max(nowMs, 0)))
     }
 
     deinit {
         demoSurveillanceTask?.cancel()
+        cockpitFeedHeartbeatTask?.cancel()
+        cockpitFeedEmitter?.stop()
+        cockpitFeedListener?.stop()
         connextClient?.disconnect()
         gdl90Listener?.stop()
         xplaneUdpListener?.stop()
@@ -1057,8 +1161,10 @@ public final class FlightDeckController {
     /// Ingests raw Connext bytes directly (used by ExternalAccessory, TCP relay, and tests), returning outbound writes.
     @discardableResult
     public func ingestConnextBytes(_ data: Data, nowMs: UInt64) -> [[UInt8]] {
+        let rxMonoUs = cockpitFeedNowMonoUs()
         let writes: [[UInt8]] = sessionHandle.withSession { session in
-            data.withUnsafeBytes { rawBuf in
+            flightdeck_session_cockpit_feed_note_panel_rx(session, rxMonoUs)
+            return data.withUnsafeBytes { rawBuf in
                 let ptr = rawBuf.bindMemory(to: UInt8.self).baseAddress
                 let outBuf = flightdeck_session_ingest_connext(session, ptr, data.count, nowMs)
                 defer { flightdeck_byte_buffer_free(outBuf) }
@@ -1066,6 +1172,7 @@ public final class FlightDeckController {
                 return decodeWriteBatch(UnsafeBufferPointer(start: outPtr, count: outBuf.len))
             }
         } ?? []
+        sessionHandle.emitCockpitFeedStateIfActive(nowMonoUs: cockpitFeedNowMonoUs())
         dispatchConnextWrites(writes)
         let nowMedia = CACurrentMediaTime()
         if !writes.isEmpty
@@ -1239,7 +1346,9 @@ public final class FlightDeckController {
 
         frameGeneration &+= 1
         let gen = max(frameGeneration, 1)
+        let renderMonoUs = cockpitFeedNowMonoUs()
         guard let decoded: FlightDeckFrame = sessionHandle.withSession({ session -> FlightDeckFrame? in
+            flightdeck_session_cockpit_feed_set_render_mono_us(session, renderMonoUs)
             let buf = flightdeck_session_render_frame(session, timestampMs)
             defer { flightdeck_byte_buffer_free(buf) }
             guard let ptr = buf.ptr, buf.len > 0 else { return nil }
@@ -1265,6 +1374,7 @@ public final class FlightDeckController {
         if timestampMs >= lastPanelStatusPollMs + 500 || pendingPanelImportBaselineRx != nil || lastPanelStatusPollMs == 0 {
             lastPanelStatusPollMs = max(timestampMs, 1)
             refreshPanelAndSurveillanceStatus()
+            refreshCockpitFeedStatus(nowMs: timestampMs)
         }
         if internetAdsbEnabled {
             syncInternetAdsbQueryCenterIfEnabled(ownshipOverride: decoded.ownship)
@@ -1301,7 +1411,9 @@ public final class FlightDeckController {
 
         frameGeneration &+= 1
         let gen = max(frameGeneration, 1)
+        let renderMonoUs = cockpitFeedNowMonoUs()
         guard let decoded: FlightDeckFrame = sessionHandle.withSession({ session -> FlightDeckFrame? in
+            flightdeck_session_cockpit_feed_set_render_mono_us(session, renderMonoUs)
             let buf = flightdeck_session_render_pad_frame(session, timestampMs)
             defer { flightdeck_byte_buffer_free(buf) }
             guard let ptr = buf.ptr, buf.len > 0 else { return nil }
@@ -1336,6 +1448,7 @@ public final class FlightDeckController {
         if timestampMs >= lastPanelStatusPollMs + 500 || pendingPanelImportBaselineRx != nil || lastPanelStatusPollMs == 0 {
             lastPanelStatusPollMs = max(timestampMs, 1)
             refreshPanelAndSurveillanceStatus()
+            refreshCockpitFeedStatus(nowMs: timestampMs)
         }
         return decoded
     }

@@ -155,6 +155,7 @@ extension FlightDeckController {
                 docSyncLoadedKeyData = existing
                 docSyncNeedsKeyImport = false
                 docSyncRemoteKeyId = nil
+                configureCockpitFeedSession()
             }
             return installed
         }
@@ -194,6 +195,7 @@ extension FlightDeckController {
             flightdeck_session_doc_sync_clear_key(session)
         }
         docSyncUiState = signedIn ? .syncing : .signedOut
+        configureCockpitFeedSession()
         reloadUserFilingStore(allowLegacyFleetMigration: false)
     }
 

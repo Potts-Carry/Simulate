@@ -966,6 +966,55 @@ bool flightdeck_doc_sync_unwrap_smk(
     uint8_t *out_32_bytes
 );
 
+bool flightdeck_session_cockpit_feed_configure(
+    FlightDeckSession *session,
+    uint64_t sender_id,
+    const char *user_id_utf8,
+    bool enabled
+);
+void flightdeck_session_cockpit_feed_set_nonce_epoch(
+    FlightDeckSession *session,
+    uint32_t epoch
+);
+bool flightdeck_session_cockpit_feed_set_key(
+    FlightDeckSession *session,
+    const uint8_t *key_ptr,
+    size_t key_len
+);
+void flightdeck_session_cockpit_feed_clear_key(FlightDeckSession *session);
+void flightdeck_session_cockpit_feed_note_panel_rx(
+    FlightDeckSession *session,
+    uint64_t now_mono_us
+);
+void flightdeck_session_cockpit_feed_set_render_mono_us(
+    FlightDeckSession *session,
+    uint64_t now_mono_us
+);
+size_t flightdeck_session_cockpit_feed_encode_state(
+    FlightDeckSession *session,
+    uint64_t now_mono_us,
+    uint8_t *out_buf,
+    size_t out_cap
+);
+FlightDeckByteBuffer flightdeck_session_cockpit_feed_encode_traffic(
+    FlightDeckSession *session,
+    uint64_t now_mono_us
+);
+uint8_t flightdeck_session_cockpit_feed_ingest_datagram(
+    FlightDeckSession *session,
+    const uint8_t *data_ptr,
+    size_t data_len,
+    uint64_t now_mono_us,
+    uint64_t now_ms
+);
+FlightDeckByteBuffer flightdeck_session_cockpit_feed_status_json(
+    const FlightDeckSession *session,
+    uint64_t now_ms
+);
+FlightDeckByteBuffer flightdeck_cockpit_feed_uid_hash_hex(
+    const char *user_id_utf8
+);
+
 bool flightdeck_build_is_staging(void);
 
 #ifdef __cplusplus

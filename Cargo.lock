@@ -1456,6 +1456,7 @@ dependencies = [
  "world-core",
  "world-geomag",
  "world-weather",
+ "zeroize",
 ]
 
 [[package]]
@@ -1465,6 +1466,7 @@ dependencies = [
  "airmass-awc",
  "airmass-core",
  "airmass-geojson",
+ "chacha20poly1305",
  "flightbag",
  "flightbag-core",
  "glam 0.33.12",
@@ -1473,10 +1475,12 @@ dependencies = [
  "libm",
  "navigate-celestial",
  "serde_json",
+ "sha2 0.11.1",
  "thiserror 2.0.21",
  "world",
  "world-core",
  "world-geomag",
+ "zeroize",
 ]
 
 [[package]]

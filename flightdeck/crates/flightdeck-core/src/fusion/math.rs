@@ -283,4 +283,28 @@ impl Quat64 {
         let dq = Self::from_axis_angle(axis, mag * dt_s);
         self.mul(dq).normalized()
     }
+
+    /// Estimates shortest-arc body-frame angular velocity (`rad/s`) rotating `prev` to `curr`
+    /// over `dt_s`, clamped to `|ω| <= max_rate_rps`.
+    #[must_use]
+    pub fn body_rate_between(prev: Self, curr: Self, dt_s: f64, max_rate_rps: f64) -> Vec3 {
+        if !dt_s.is_finite() || dt_s <= 1e-6 || !max_rate_rps.is_finite() || max_rate_rps <= 0.0 {
+            return Vec3::default();
+        }
+        let mut dq = prev.normalized().conjugate().mul(curr.normalized());
+        if dq.w < 0.0 {
+            dq.w = -dq.w;
+            dq.x = -dq.x;
+            dq.y = -dq.y;
+            dq.z = -dq.z;
+        }
+        let vec_norm = (dq.x * dq.x + dq.y * dq.y + dq.z * dq.z).sqrt();
+        if !vec_norm.is_finite() || vec_norm < 1e-9 {
+            return Vec3::default();
+        }
+        let angle_rad = 2.0 * vec_norm.atan2(dq.w.clamp(0.0, 1.0));
+        let omega_mag = (angle_rad / dt_s).min(max_rate_rps);
+        let scale = omega_mag / vec_norm;
+        Vec3::new(dq.x * scale, dq.y * scale, dq.z * scale)
+    }
 }

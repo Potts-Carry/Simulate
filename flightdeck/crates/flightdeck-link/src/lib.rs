@@ -2,6 +2,7 @@
 //! `world-surveillance` multi-source traffic deduplication.
 
 pub mod airmass;
+pub mod cockpit_feed;
 pub mod connext;
 pub mod error;
 pub mod fisb;
@@ -15,6 +16,13 @@ pub mod traffic;
 pub mod xplane_udp;
 
 pub use airmass::{AirmassCoordinator, AirmassSummary};
+pub use cockpit_feed::{
+    COCKPIT_FEED_KEY_LEN, CockpitFeedError, CockpitFrameHeader, CockpitMsgType,
+    CockpitStatePayload, DecodedCockpitFrame, MAX_TRAFFIC_BATCH_TARGETS, ReplayTracker,
+    STATE_FRAME_LEN, TRAFFIC_BATCH_MAX_FRAME_LEN, TrafficBatchEntry, TrafficBatchPayload,
+    decode_frame, derive_cockpit_feed_key, encode_state_frame, encode_traffic_batch_frame,
+    uid_hash_hex,
+};
 
 pub use connext::{ConnextBatch, ConnextEvent, ConnextIngestor};
 pub use error::FlightDeckError;

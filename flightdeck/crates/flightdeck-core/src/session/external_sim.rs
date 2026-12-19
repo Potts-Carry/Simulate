@@ -75,6 +75,7 @@ impl FlightDeckSession {
         }
         if drive_ownship {
             self.ownship.refresh_geomag_on(self.epoch, &self.planet);
+            self.cockpit_feed.note_gdl90_update(&self.ownship, now_ms);
             self.fusion
                 .observe_external_kinematics(&self.ownship, &self.planet, now_ms);
         }
@@ -130,6 +131,7 @@ impl FlightDeckSession {
         }
         if drive_ownship {
             self.ownship.refresh_geomag_on(self.epoch, &self.planet);
+            self.cockpit_feed.note_gdl90_update(&self.ownship, now_ms);
             self.fusion
                 .observe_external_kinematics(&self.ownship, &self.planet, now_ms);
         }

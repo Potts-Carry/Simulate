@@ -21,6 +21,7 @@ impl FlightDeckSession {
     /// Installs a 32-byte Sync Master Key (SMK) in volatile memory and marks planner key-ready.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn set_doc_sync_master_key(&mut self, smk: [u8; 32]) {
+        self.cockpit_feed.derive_key_from_smk(&smk);
         self.doc_sync_key = Some(E2eeKeyMaterial::from_smk(smk));
         self.doc_sync.set_key_ready(true);
     }
@@ -28,6 +29,7 @@ impl FlightDeckSession {
     /// Drops (zeroizes) the active SMK from volatile memory and re-arms bootstrap probing.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn clear_doc_sync_master_key(&mut self) {
+        self.cockpit_feed.clear_derived_key();
         self.doc_sync_key = None;
         self.doc_sync.set_key_ready(false);
     }

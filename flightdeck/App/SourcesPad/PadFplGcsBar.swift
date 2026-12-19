@@ -1696,6 +1696,23 @@ struct PadReceiverAndDatumSheet: View {
 
                         Toggle(
                             isOn: Binding(
+                                get: { controller.cockpitFeedStreamEnabled },
+                                set: { controller.setCockpitFeedStreamEnabled($0) }
+                            )
+                        ) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Stream to Vision Pro (Cockpit Feed)")
+                                    .font(.subheadline.weight(.semibold))
+                                let feedText = cockpitFeedEmitterBadgeText
+                                Text(feedText)
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(controller.cockpitFeedPeerCount > 0 ? PadTheme.active : PadTheme.label)
+                            }
+                        }
+                        .tint(PadTheme.active)
+
+                        Toggle(
+                            isOn: Binding(
                                 get: { controller.internetAdsbEnabled },
                                 set: { controller.setInternetAdsbEnabled($0, persist: true) }
                             )
@@ -2055,14 +2072,32 @@ struct PadReceiverAndDatumSheet: View {
         }
     }
 
+    private var cockpitFeedEmitterBadgeText: String {
+        if !controller.cockpitFeedStreamEnabled {
+            return "Off"
+        }
+        let cf = controller.cockpitFeedSummary
+        let peers = controller.cockpitFeedPeerCount
+        if peers > 0 {
+            return "Streaming to \(peers) Vision Pro · \(cf.txPackets) pkts · ChaCha20-Poly1305"
+        }
+        if !cf.hasKey {
+            return "Sign in to derive automatic E2EE feed key"
+        }
+        return "Searching for same-account Vision Pro (_sokoly-feed._udp)…"
+    }
+
     private func sourceCountBadge(label: String, count: Int, active: Bool) -> some View {
         VStack(spacing: 2) {
             Text(label)
                 .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                 .foregroundStyle(active ? PadTheme.active : PadTheme.label)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
             Text("\(count)")
                 .font(.system(size: 13, weight: .heavy, design: .monospaced))
                 .foregroundStyle(active ? PadTheme.value : PadTheme.disabled)
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 6)

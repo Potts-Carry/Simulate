@@ -13,6 +13,7 @@ workspace = true
 airmass-awc = { workspace = true }
 airmass-core = { workspace = true }
 airmass-geojson = { workspace = true }
+chacha20poly1305 = { workspace = true }
 flightbag = { workspace = true }
 flightbag-core = { workspace = true }
 glam = { workspace = true }
@@ -21,7 +22,9 @@ indicate-instrument-state = { workspace = true }
 libm = { workspace = true }
 navigate-celestial = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 thiserror = { workspace = true }
 world = { workspace = true }
 world-core = { workspace = true }
 world-geomag = { workspace = true }
+zeroize = { workspace = true }

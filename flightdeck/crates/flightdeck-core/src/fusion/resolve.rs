@@ -28,6 +28,24 @@ fn fresh_external_state(primary: &OwnshipState, now_ms: u64) -> OwnshipState {
 }
 
 impl OwnshipSensorFusion {
+    /// Applies a forward-predicted remote `CockpitFeed` state directly without adding
+    /// `LiveKinematicSmoother` phase lag on top of quaternion lead prediction.
+    #[must_use]
+    pub fn resolve_cockpit_feed_ownship(
+        &mut self,
+        predicted: &OwnshipState,
+        nav_label: &'static str,
+        att_label: &'static str,
+        epoch: DecimalYear,
+        planet: &PlanetaryReference,
+    ) -> OwnshipState {
+        self.last_nav_source = nav_label;
+        self.last_att_source = att_label;
+        let mut out = predicted.clone();
+        out.refresh_geomag_on(epoch, planet);
+        out
+    }
+
     /// Produces the fused, `60–90 Hz`-interpolated [`OwnshipState`] for rendering at `now_ms`.
     #[must_use]
     pub fn resolve_ownship(

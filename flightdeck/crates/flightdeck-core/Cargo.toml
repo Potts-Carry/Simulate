@@ -36,6 +36,7 @@ world = { workspace = true }
 world-core = { workspace = true }
 world-geomag = { workspace = true }
 world-weather = { workspace = true }
+zeroize = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 flightdeck-store = { workspace = true, features = ["crdt-loro"] }

@@ -13,6 +13,8 @@ struct FlightDeckXRApp: App {
         let c = FlightDeckController(body: .earthWgs84Egm96)
         // Default to Natural See-Through (`14%` subtle terrain contour grid, `86%` pure outside passthrough).
         c.crownTurn = 0.16
+        _ = c.syncDocSyncKeyToRust()
+        c.startCockpitFeedReceiver()
         return c
     }()
     @State private var isImmersiveOpen = false

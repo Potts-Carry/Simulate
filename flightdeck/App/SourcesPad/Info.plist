@@ -124,8 +124,16 @@
 	</dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Connects to installed Garmin Connext avionics panels (Flight Stream 210, GPS 175, GTN Xi, GTX 345) for GNSS, ADS-B traffic, and flight-plan sync.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_sokoly-feed._udp</string>
+	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Connects to cockpit avionics-link Connext TCP bridge, GDL-90 receivers (UDP :4000), and X-Plane / MSFS bridges (UDP :49002).</string>
+	<string>Connects to cockpit avionics-link Connext TCP bridge, GDL-90 receivers (UDP :4000), X-Plane / MSFS bridges (UDP :49002), and streams encrypted cockpit telemetry to Vision Pro (_sokoly-feed._udp).</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>external-accessory</string>
+	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Provides backup GPS position, ground track, and heading for Synthetic Vision and moving map when external Garmin or ADS-B GNSS is disconnected.</string>
 	<key>NSMotionUsageDescription</key>

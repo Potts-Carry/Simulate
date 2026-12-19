@@ -36,7 +36,8 @@ targets:
         SWIFT_VERSION: "6.0"
         MARKETING_VERSION: "0.2.0"
         CURRENT_PROJECT_VERSION: "2"
-        CODE_SIGNING_ALLOWED: "NO"
+        DEVELOPMENT_TEAM: 8GN86XC96A
+        CODE_SIGN_STYLE: Automatic
         EXCLUDED_ARCHS: "x86_64"
     info:
       path: Sources/Info.plist
@@ -50,7 +51,9 @@ targets:
               - UISceneConfigurationName: Default Configuration
             UISceneSessionRoleImmersiveSpaceApplication:
               - UISceneConfigurationName: Immersive Space Configuration
-        NSLocalNetworkUsageDescription: "Connects to cockpit avionics-link Connext TCP bridge, GDL-90 receivers (UDP :4000), and X-Plane / MSFS bridges (UDP :49002)."
+        NSLocalNetworkUsageDescription: "Discovers and receives encrypted cockpit avionics telemetry feeds from your iPhone or iPad (_sokoly-feed._udp), GDL-90 receivers (UDP :4000), Connext TCP bridges, and X-Plane / MSFS bridges (UDP :49002)."
+        NSBonjourServices:
+          - "_sokoly-feed._udp"
         NSWorldSensingUsageDescription: "Tracks pilot head orientation for conformal Synthetic Vision and off-axis HWD symbology."
         NSMotionUsageDescription: "Reads headset gyroscope and accelerometer at 60 Hz for Synthetic Vision attitude and Garmin GNSS sensor fusion."
         AccessoryProtocolIdentifier: "$(ACCESSORY_PROTOCOL_IDENTIFIER)"
@@ -59,6 +62,10 @@ targets:
         AccessoryAuthorizationBlobHex: "$(ACCESSORY_AUTHORIZATION_BLOB_HEX)"
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+        FlightDeckSyncKeychainGroup: "$(DEVELOPMENT_TEAM).systems.sokoly.efb.sync"
+        FlightDeckOidcIssuer: "$(FLIGHTDECK_OIDC_ISSUER)"
+        FlightDeckOidcRpId: "$(FLIGHTDECK_OIDC_RP_ID)"
+        FlightDeckOidcClientId: "$(FLIGHTDECK_OIDC_CLIENT_ID)"
         SokolyBriefingRelayURL: "$(SOKOLY_BRIEFING_RELAY_URL)"
 
   FlightDeckPad:
@@ -179,7 +186,11 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        NSLocalNetworkUsageDescription: "Connects to cockpit avionics-link Connext TCP bridge, GDL-90 receivers (UDP :4000), and X-Plane / MSFS bridges (UDP :49002)."
+        NSLocalNetworkUsageDescription: "Connects to cockpit avionics-link Connext TCP bridge, GDL-90 receivers (UDP :4000), X-Plane / MSFS bridges (UDP :49002), and streams encrypted cockpit telemetry to Vision Pro (_sokoly-feed._udp)."
+        NSBonjourServices:
+          - "_sokoly-feed._udp"
+        UIBackgroundModes:
+          - external-accessory
         NSBluetoothAlwaysUsageDescription: "Connects to installed Garmin Connext avionics panels (Flight Stream 210, GPS 175, GTN Xi, GTX 345) for GNSS, ADS-B traffic, and flight-plan sync."
         NSMotionUsageDescription: "Reads onboard gyroscope, accelerometer, and barometer at 60 Hz for Synthetic Vision attitude and Garmin GNSS backup PFD fusion."
         NSLocationWhenInUseUsageDescription: "Provides backup GPS position, ground track, and heading for Synthetic Vision and moving map when external Garmin or ADS-B GNSS is disconnected."
@@ -191,6 +202,10 @@ targets:
         AccessoryAuthorizationBlobHex: "$(ACCESSORY_AUTHORIZATION_BLOB_HEX)"
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+        FlightDeckSyncKeychainGroup: "$(DEVELOPMENT_TEAM).systems.sokoly.efb.sync"
+        FlightDeckOidcIssuer: "$(FLIGHTDECK_OIDC_ISSUER)"
+        FlightDeckOidcRpId: "$(FLIGHTDECK_OIDC_RP_ID)"
+        FlightDeckOidcClientId: "$(FLIGHTDECK_OIDC_CLIENT_ID)"
         SokolyBriefingRelayURL: "$(SOKOLY_BRIEFING_RELAY_URL)"
         FlightDeckOidcIssuer: "$(FLIGHTDECK_OIDC_ISSUER)"
         FlightDeckOidcRpId: "$(FLIGHTDECK_OIDC_RP_ID)"
@@ -287,6 +302,20 @@ targets:
                 - application/gpx+xml
 
 schemes:
+  FlightDeckXR-Staging:
+    build:
+      targets:
+        FlightDeckXR: all
+    run:
+      config: Staging
+    test:
+      config: Staging
+    profile:
+      config: Staging
+    analyze:
+      config: Staging
+    archive:
+      config: Staging
   FlightDeckPad:
     build:
       targets:

@@ -2,6 +2,7 @@
 //! telemetry links (`Garmin Connext` + `GDL-90` + `Internet ADS-B`), Digital Crown passthrough blend,
 //! 3D terrain, 3D airspace, `world-surveillance` traffic fusion, and `Indicate` instruments.
 
+mod cockpit_feed;
 mod doc_sync;
 mod external_sim;
 mod layers_airmass;
@@ -154,6 +155,7 @@ pub struct FlightDeckSession {
     doc_sync: DocSyncPlanner,
     #[cfg(not(target_arch = "wasm32"))]
     doc_sync_key: Option<E2eeKeyMaterial>,
+    cockpit_feed: cockpit_feed::CockpitFeedState,
     instruments: InstrumentSuite,
     sky: SkyEvaluator,
     navdata: NavdataStore,
@@ -210,6 +212,7 @@ impl FlightDeckSession {
             doc_sync: DocSyncPlanner::new(),
             #[cfg(not(target_arch = "wasm32"))]
             doc_sync_key: None,
+            cockpit_feed: cockpit_feed::CockpitFeedState::new(),
             instruments: InstrumentSuite::new(),
             sky: SkyEvaluator::new(),
             navdata: NavdataStore::default(),
@@ -391,6 +394,7 @@ impl FlightDeckSession {
         }
         if drive_ownship {
             self.ownship.refresh_geomag_on(self.epoch, &self.planet);
+            self.cockpit_feed.note_connext_update(&self.ownship, now_ms);
             self.fusion
                 .observe_external_kinematics(&self.ownship, &self.planet, now_ms);
         }
@@ -418,13 +422,17 @@ impl FlightDeckSession {
         if self.ownship.identity.is_none() {
             self.ownship.identity = self.resolved_ownship_identity().0;
         }
-        let fused_own = self.fusion.resolve_ownship(
-            &self.ownship,
-            self.source_mode,
-            self.epoch,
-            &self.planet,
-            now_ms,
-        );
+        let fused_own = self
+            .resolve_cockpit_feed_if_fresh(now_ms)
+            .unwrap_or_else(|| {
+                self.fusion.resolve_ownship(
+                    &self.ownship,
+                    self.source_mode,
+                    self.epoch,
+                    &self.planet,
+                    now_ms,
+                )
+            });
 
         let extra_ids = self.active_ownship_identities();
         let route_label = self.effective_route_label();
