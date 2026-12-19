@@ -88,6 +88,7 @@ extension FlightDeckController {
     public func savePilotProfile(_ profile: PilotProfile) throws {
         try FplBridge.savePilotProfile(baseDir: fplStoreBaseDir, profile: profile)
         pilotProfile = profile
+        markDocSyncDirty("profile")
     }
 
     /// Upserts a `UserVehicle` in Rust `JsonDirStore` and keeps legacy fleet + ADS-B ICAO24 synced.
@@ -98,6 +99,7 @@ extension FlightDeckController {
             selectedAircraftId = uuid
         }
         syncOwnshipIcaoFromSelectedVehicle()
+        markDocSyncDirty("fleet")
     }
 
     /// Marks `vehicleId` as the default aircraft in Rust `JsonDirStore`.
@@ -108,6 +110,7 @@ extension FlightDeckController {
             selectedAircraftId = uuid
         }
         syncOwnshipIcaoFromSelectedVehicle()
+        markDocSyncDirty("fleet")
     }
 
     /// Deletes a `UserVehicle` from Rust `JsonDirStore` and preserves valid selection.
@@ -115,6 +118,7 @@ extension FlightDeckController {
         userVehicles = try FplBridge.deleteVehicle(baseDir: fplStoreBaseDir, userId: activeUserId, vehicleId: vehicleId)
         syncLegacyFleetFromVehicles()
         syncOwnshipIcaoFromSelectedVehicle()
+        markDocSyncDirty("fleet")
     }
 
     /// Creates a new `Draft` `FlightPlanRecord` sourced strictly from `selectedUserVehicle` and `pilotProfile` (A-15),
@@ -147,6 +151,7 @@ extension FlightDeckController {
         try FplBridge.upsertPlan(baseDir: fplStoreBaseDir, record: record)
         flightPlanRecords = try FplBridge.listPlans(baseDir: fplStoreBaseDir, userId: activeUserId)
         refreshFlightPlanListView()
+        markDocSyncDirty("plans")
     }
 
     /// Removes a `FlightPlanRecord` from Rust `JsonDirStore`, enforcing `F-03`/`F-04` deletion guards.
@@ -155,6 +160,9 @@ extension FlightDeckController {
         let removed = try FplBridge.removePlanGuarded(baseDir: fplStoreBaseDir, userId: activeUserId, planId: planId)
         flightPlanRecords = try FplBridge.listPlans(baseDir: fplStoreBaseDir, userId: activeUserId)
         refreshFlightPlanListView()
+        if removed {
+            markDocSyncDirty("plans")
+        }
         return removed
     }
 

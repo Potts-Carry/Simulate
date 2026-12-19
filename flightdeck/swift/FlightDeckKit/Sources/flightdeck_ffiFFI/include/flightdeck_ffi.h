@@ -902,6 +902,47 @@ FlightDeckByteBuffer flightdeck_session_sync_apply_pull_json(
     const char *pull_json_utf8
 );
 
+bool flightdeck_session_doc_sync_set_key(
+    FlightDeckSession *session,
+    const uint8_t *key_ptr,
+    size_t key_len
+);
+void flightdeck_session_doc_sync_clear_key(FlightDeckSession *session);
+void flightdeck_session_doc_sync_mark_dirty(
+    FlightDeckSession *session,
+    const char *doc_id_utf8,
+    int64_t now_utc_s
+);
+void flightdeck_session_doc_sync_notify_foreground(FlightDeckSession *session);
+FlightDeckByteBuffer flightdeck_session_doc_sync_plan_json(
+    FlightDeckSession *session,
+    const char *user_id_utf8,
+    int64_t now_utc_s,
+    bool auth_ok,
+    bool online
+);
+FlightDeckByteBuffer flightdeck_session_doc_sync_build_push_json(
+    const FlightDeckSession *session,
+    const char *user_id_utf8,
+    const char *doc_id_utf8,
+    const char *mode_utf8,
+    bool include_compact_snapshot
+);
+FlightDeckByteBuffer flightdeck_session_doc_sync_apply_response_json(
+    FlightDeckSession *session,
+    const char *user_id_utf8,
+    const char *doc_id_utf8,
+    const char *mode_utf8,
+    uint16_t http_status,
+    const char *body_utf8,
+    const char *etag_utf8,
+    int64_t retry_after_s,
+    int64_t now_utc_s
+);
+FlightDeckByteBuffer flightdeck_session_doc_sync_status_json(
+    const FlightDeckSession *session
+);
+
 bool flightdeck_build_is_staging(void);
 
 #ifdef __cplusplus

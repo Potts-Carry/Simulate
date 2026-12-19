@@ -5,6 +5,8 @@ use loro::{ExportMode, LoroDoc, LoroMap, LoroValue};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 
+mod wire;
+
 use crate::error::StoreError;
 use crate::schema::{UserWriteBatch, encode_op_key, encode_pair_key};
 use crate::user_store::UserStore;
@@ -297,7 +299,11 @@ impl UserStore {
         self.get_local_state(NS_ATC_FILING, &format!("{user_id}:{plan_id}"))
     }
 
-    fn load_cursor_struct(&self, user_id: &str, doc_id: &str) -> Result<SyncCursor, StoreError> {
+    pub(super) fn load_cursor_struct(
+        &self,
+        user_id: &str,
+        doc_id: &str,
+    ) -> Result<SyncCursor, StoreError> {
         match self.get_loro_sync_cursor(user_id, doc_id)? {
             Some(bytes) => serde_json::from_slice(&bytes)
                 .map_err(|err| StoreError::CorruptSnapshot(err.to_string())),

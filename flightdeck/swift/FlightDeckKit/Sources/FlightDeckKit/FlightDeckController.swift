@@ -354,6 +354,9 @@ public final class FlightDeckController {
 
     /// Latest decoded `FDKF` frame snapshot (throttled to ~15 Hz for SwiftUI readouts).
     public private(set) var latestFrame: FlightDeckFrame?
+    /// Deduplicated airborne flag (`groundVectorValid && groundSpeedKt > 40 kt`), updated only on
+    /// state transitions so root SwiftUI views do not subscribe to 15 Hz `latestFrame` ticks.
+    public private(set) var isOwnshipAirborne: Bool = false
     /// Unthrottled latest frame snapshot used by the `60-120 Hz` Metal & SVS overlay render loop.
     @ObservationIgnored public private(set) var liveRenderFrame: FlightDeckFrame?
     /// Whether live external panel, GDL-90, or simulator telemetry is actively streaming.
@@ -420,6 +423,11 @@ public final class FlightDeckController {
     public internal(set) var graphicTfrRevision: UInt64 = 0
     /// Unified FAA TFR + NMS freshness status for the iPad layer controls.
     public internal(set) var graphicTfrStatus = "Checking notices…"
+    /// True when cloud `doc-sync` holds encrypted data under a key not present on this device.
+    public internal(set) var docSyncNeedsKeyImport: Bool = false
+    /// Public 8-byte hex `key_id` fingerprint advertised by the cloud when import is required.
+    public internal(set) var docSyncRemoteKeyId: String?
+    @ObservationIgnored var docSyncDebounceTask: Task<Void, Never>?
     /// Master toggle for rendering Leidos briefing NOTAMs, UAS areas, and obstacles on the live moving map.
     public var briefingOverlayVisible: Bool = true
     /// Hazard category groups visible on both the side panel and MapLibre overlay.
@@ -1226,6 +1234,7 @@ public final class FlightDeckController {
         mailbox.publish(scenes: decoded.instruments, generation: gen)
         liveRenderFrame = decoded
         latestFrame = decoded
+        updateOwnshipAirborneState(ownship: decoded.ownship)
         lastUiFramePublishMediaTime = CACurrentMediaTime()
         let sig = Self.computeTrafficSignature(decoded.traffic)
         if sig != lastTrafficSignature {
@@ -1288,6 +1297,7 @@ public final class FlightDeckController {
         if forcePublishUi || latestFrame == nil || (nowMedia - lastUiFramePublishMediaTime) >= (1.0 / 15.0) {
             lastUiFramePublishMediaTime = nowMedia
             latestFrame = decoded
+            updateOwnshipAirborneState(ownship: decoded.ownship)
             let sig = Self.computeTrafficSignature(decoded.traffic)
             if sig != lastTrafficSignature {
                 lastTrafficSignature = sig
@@ -1323,6 +1333,13 @@ public final class FlightDeckController {
 
     func bumpPlateOverlayRevision() {
         plateOverlayRevision &+= 1
+    }
+
+    private func updateOwnshipAirborneState(ownship: OwnshipSnapshot) {
+        let airborne = ownship.groundVectorValid && (ownship.groundSpeedKt ?? 0.0) > 40.0
+        if airborne != isOwnshipAirborne {
+            isOwnshipAirborne = airborne
+        }
     }
 
     private func resetDisplays() {

@@ -25,4 +25,18 @@ pub enum StoreError {
     /// JSON or binary key/value serialization error.
     #[error("store encoding error: {0}")]
     Encode(String),
+    /// E2EE encryption, decryption, or envelope validation error.
+    #[error("sync crypto error: {0}")]
+    Crypto(String),
+    /// Cloud ciphertext carries a different SMK fingerprint than the local key.
+    #[error("sync key mismatch: local={expected_key_id}, remote={remote_key_id}")]
+    KeyMismatch {
+        /// Local SMK 8-byte hex fingerprint.
+        expected_key_id: String,
+        /// Remote envelope 8-byte hex fingerprint.
+        remote_key_id: String,
+    },
+    /// Attempted an encrypted sync push or pull without a loaded SMK.
+    #[error("sync master key is not loaded")]
+    MissingSyncKey,
 }

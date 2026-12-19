@@ -631,7 +631,7 @@ extension FlightDeckController {
         return "TFR \(overlay.mappedIds.count)/\(overlay.listed) · \(utc)Z\(missing)\(nmsPart)"
     }
 
-    private func takeSessionData(_ call: (OpaquePointer) -> FlightDeckByteBuffer) -> Data? {
+    func takeSessionData(_ call: (OpaquePointer) -> FlightDeckByteBuffer) -> Data? {
         sessionHandle.withSession { session in
             takeFfiDataAndFree(call(session))
         } ?? nil

@@ -2,6 +2,7 @@
 //! telemetry links (`Garmin Connext` + `GDL-90` + `Internet ADS-B`), Digital Crown passthrough blend,
 //! 3D terrain, 3D airspace, `world-surveillance` traffic fusion, and `Indicate` instruments.
 
+mod doc_sync;
 mod external_sim;
 mod layers_airmass;
 mod navdata;
@@ -31,7 +32,9 @@ use flightdeck_map::airspace::{AirspaceAlert, AirspaceCoordinator, AirspaceRende
 use flightdeck_map::navdata::NavdataStore;
 use flightdeck_map::terrain::{TerrainMesh, build_mesh_with_eye};
 use flightdeck_notam::NotamCoordinator;
-use flightdeck_store::{CacheStore, UserStore};
+#[cfg(not(target_arch = "wasm32"))]
+use flightdeck_store::E2eeKeyMaterial;
+use flightdeck_store::{CacheStore, DocSyncPlanner, UserStore};
 use world::surveillance::DeliveryPath;
 use world_core::DecimalYear;
 
@@ -148,6 +151,9 @@ pub struct FlightDeckSession {
     notam: NotamCoordinator,
     cache_store: Option<CacheStore>,
     user_store: Option<UserStore>,
+    doc_sync: DocSyncPlanner,
+    #[cfg(not(target_arch = "wasm32"))]
+    doc_sync_key: Option<E2eeKeyMaterial>,
     instruments: InstrumentSuite,
     sky: SkyEvaluator,
     navdata: NavdataStore,
@@ -201,6 +207,9 @@ impl FlightDeckSession {
             notam: NotamCoordinator::new(),
             cache_store: None,
             user_store: None,
+            doc_sync: DocSyncPlanner::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            doc_sync_key: None,
             instruments: InstrumentSuite::new(),
             sky: SkyEvaluator::new(),
             navdata: NavdataStore::default(),

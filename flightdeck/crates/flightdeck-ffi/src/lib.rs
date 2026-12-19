@@ -7,6 +7,7 @@ pub mod bridge;
 
 pub use bridge::airspace::*;
 pub use bridge::cifp::*;
+pub use bridge::doc_sync::*;
 pub use bridge::flight_plan::*;
 pub use bridge::fpl::*;
 pub use bridge::georef::*;

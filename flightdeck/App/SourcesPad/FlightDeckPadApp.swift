@@ -82,6 +82,13 @@ struct FlightDeckPadApp: App {
                     await controller.advanceNotices(at: boundary)
                 }
             }
+            .task(id: "\(phase == .active):\(controller.activeUserId)") {
+                guard phase == .active else { return }
+                let args = ProcessInfo.processInfo.arguments
+                let online = !args.contains("--offline") && !args.contains("--skip-background-sync")
+                controller.notifyDocSyncForeground()
+                await controller.monitorDocSync(online: online)
+            }
             .task(id: svsLookOffset.releasedAt) {
                 guard let start = svsLookOffset.releasedAt else { return }
                 do {

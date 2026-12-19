@@ -7,6 +7,8 @@ pub mod airspace;
 pub mod briefing;
 /// `FBCIFP01` airway/procedure lookup, assembly, GeoJSON, and route splicing C-ABI entry points.
 pub mod cifp;
+/// E2EE multi-device `doc-sync` (`DocSyncPlanner` + `XChaCha20-Poly1305` + Loro) C-ABI entry points.
+pub mod doc_sync;
 /// Flight-plan reducer, spherical leg metrics, constraint parsing, and GeoJSON C-ABI entry points.
 pub mod flight_plan;
 /// ICAO flight plan filing, user-bound pilot/vehicle store, ViewModels, `.fpl`/`.gpx` exchange, and Connext FPN.
@@ -55,6 +57,7 @@ pub use briefing::{
     flightdeck_briefing_validate_tour_json,
 };
 pub use cifp::*;
+pub use doc_sync::*;
 pub use flight_plan::*;
 pub use fpl::*;
 pub use georef::*;

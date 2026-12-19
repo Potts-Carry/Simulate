@@ -1,0 +1,151 @@
+import Foundation
+import Security
+
+/// Abstraction storing the 32-byte E2EE Sync Master Key (SMK) strictly isolated per OIDC `sub`.
+///
+/// The SMK never leaves client-trusted storage and is never sent to `sokoly-cloud`.
+/// Future Passkey PRF unwrap and Recovery Key import plug directly into `importKey(_:for:)`.
+public protocol DocSyncKeyProvider: Sendable {
+    func loadKey(for userId: String) -> Data?
+    func createAndStoreNewKey(for userId: String) -> Data?
+    @discardableResult
+    func importKey(_ key: Data, for userId: String) -> Bool
+}
+
+/// iCloud Keychain implementation (`kSecAttrSynchronizable = true`, `account = "smk:<user_sub>"`).
+///
+/// Isolating by `userId` prevents cross-account key contamination on shared flight-school iPads
+/// or when switching between staging and production accounts.
+public struct ICloudKeychainDocSyncKeyProvider: DocSyncKeyProvider, Sendable {
+    public static let service = "systems.sokoly.flightdeck.doc-sync.smk.v1"
+    public static let keyLength = 32
+
+    public init() {}
+
+    public static func accountKey(for userId: String) -> String {
+        "smk:\(userId.trimmingCharacters(in: .whitespacesAndNewlines))"
+    }
+
+    public func loadKey(for userId: String) -> Data? {
+        let account = Self.accountKey(for: userId)
+        return readItem(account: account, synchronizable: true)
+            ?? readItem(account: account, synchronizable: false)
+    }
+
+    public func createAndStoreNewKey(for userId: String) -> Data? {
+        var raw = Data(count: Self.keyLength)
+        let rc = raw.withUnsafeMutableBytes { buf -> Int32 in
+            guard let ptr = buf.baseAddress else { return errSecAllocate }
+            return SecRandomCopyBytes(kSecRandomDefault, Self.keyLength, ptr)
+        }
+        guard rc == errSecSuccess else { return nil }
+
+        let account = Self.accountKey(for: userId)
+        let status = addItem(raw, account: account, synchronizable: true)
+        if status == errSecSuccess {
+            return raw
+        }
+        if status == errSecDuplicateItem {
+            // Another device synced a key concurrently; adopt it instead of splitting keys.
+            return readItem(account: account, synchronizable: true)
+        }
+        if status == errSecMissingEntitlement {
+            // Unentitled simulator/test fallback only.
+            let localStatus = addItem(raw, account: account, synchronizable: false)
+            if localStatus == errSecSuccess { return raw }
+            if localStatus == errSecDuplicateItem {
+                return readItem(account: account, synchronizable: false)
+            }
+        }
+        return nil
+    }
+
+    @discardableResult
+    public func importKey(_ key: Data, for userId: String) -> Bool {
+        guard key.count == Self.keyLength else { return false }
+        let account = Self.accountKey(for: userId)
+        deleteItem(account: account, synchronizable: true)
+        let status = addItem(key, account: account, synchronizable: true)
+        if status == errSecSuccess { return true }
+        if status == errSecMissingEntitlement {
+            deleteItem(account: account, synchronizable: false)
+            return addItem(key, account: account, synchronizable: false) == errSecSuccess
+        }
+        return false
+    }
+
+    private func readItem(account: String, synchronizable: Bool) -> Data? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Self.service,
+            kSecAttrAccount as String: account,
+            kSecAttrSynchronizable as String: synchronizable ? kCFBooleanTrue! : kCFBooleanFalse!,
+            kSecReturnData as String: kCFBooleanTrue!,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data,
+              data.count == Self.keyLength else {
+            return nil
+        }
+        return data
+    }
+
+    private func addItem(_ key: Data, account: String, synchronizable: Bool) -> OSStatus {
+        let item: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Self.service,
+            kSecAttrAccount as String: account,
+            kSecAttrSynchronizable as String: synchronizable ? kCFBooleanTrue! : kCFBooleanFalse!,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+            kSecValueData as String: key,
+        ]
+        return SecItemAdd(item as CFDictionary, nil)
+    }
+
+    private func deleteItem(account: String, synchronizable: Bool) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Self.service,
+            kSecAttrAccount as String: account,
+            kSecAttrSynchronizable as String: synchronizable ? kCFBooleanTrue! : kCFBooleanFalse!,
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
+}
+
+/// Deterministic in-memory SMK provider used in automated tests (zero Keychain side effects).
+public final class InMemoryDocSyncKeyProvider: DocSyncKeyProvider, @unchecked Sendable {
+    private let lock = NSLock()
+    private var keys: [String: Data] = [:]
+
+    public init(initialKeys: [String: Data] = [:]) {
+        self.keys = initialKeys
+    }
+
+    public func loadKey(for userId: String) -> Data? {
+        lock.withLock { keys[userId] }
+    }
+
+    public func createAndStoreNewKey(for userId: String) -> Data? {
+        lock.withLock {
+            if let existing = keys[userId] { return existing }
+            var raw = Data(count: ICloudKeychainDocSyncKeyProvider.keyLength)
+            let rc = raw.withUnsafeMutableBytes { buf -> Int32 in
+                guard let ptr = buf.baseAddress else { return errSecAllocate }
+                return SecRandomCopyBytes(kSecRandomDefault, ICloudKeychainDocSyncKeyProvider.keyLength, ptr)
+            }
+            guard rc == errSecSuccess else { return nil }
+            keys[userId] = raw
+            return raw
+        }
+    }
+
+    @discardableResult
+    public func importKey(_ key: Data, for userId: String) -> Bool {
+        guard key.count == ICloudKeychainDocSyncKeyProvider.keyLength else { return false }
+        lock.withLock { keys[userId] = key }
+        return true
+    }
+}

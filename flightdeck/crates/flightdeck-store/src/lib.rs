@@ -1,17 +1,24 @@
-//! Unified cross-platform ACID persistence for FlightDeck EFB caches and user state.
+//! Unified cross-platform ACID persistence, E2EE (`XChaCha20-Poly1305`), and `DocSyncPlanner`.
 
 mod backend;
 mod cache_store;
 #[cfg(all(feature = "crdt-loro", not(target_arch = "wasm32")))]
 pub mod crdt;
+pub mod e2ee;
 mod error;
 mod schema;
+pub mod sync_planner;
+pub mod sync_wire;
 mod user_store;
 
 pub use cache_store::CacheStore;
 #[cfg(all(feature = "crdt-loro", not(target_arch = "wasm32")))]
 pub use crdt::{
     ServerSyncOp, SyncCursor, SyncDocKind, SyncOpEnvelope, SyncPullResponse, SyncPushRequest,
+};
+pub use e2ee::{
+    E2EE_VERSION, E2eeKeyMaterial, EnvelopeKind, HEADER_LEN, KEY_ID_LEN, MIN_ENVELOPE_LEN,
+    NONCE_LEN, SMK_LEN, TAG_LEN,
 };
 pub use error::StoreError;
 pub use schema::{
@@ -20,5 +27,14 @@ pub use schema::{
     TABLE_META, TABLE_NOTAM_CONTRIB, TABLE_NOTAM_TOMBSTONES, TABLE_WEATHER_PRODUCTS,
     USER_SCHEMA_VERSION, UserWriteBatch, decode_op_key, decode_pair_key, encode_op_key,
     encode_pair_key,
+};
+pub use sync_planner::{
+    DEFAULT_SYNC_DOCS, DOC_SYNC_COMPACT_OP_THRESHOLD, DOC_SYNC_DEBOUNCE_SECS,
+    DOC_SYNC_PULL_INTERVAL_SECS, DocSyncAction, DocSyncActionMode, DocSyncKeyState, DocSyncPlanner,
+    DocSyncStatusSummary,
+};
+pub use sync_wire::{
+    DocSyncWireOp, DocSyncWirePull, DocSyncWirePush, DocSyncWireServerOp, decode_base64,
+    encode_base64,
 };
 pub use user_store::UserStore;

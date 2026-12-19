@@ -334,6 +334,12 @@ public final class BriefingSettingsStore: BriefingAuthProvider, @unchecked Senda
         )
     }
 
+    /// Authorizer targeting `sokoly-cloud` `doc-sync` (OIDC sign-in only; returns `nil` when signed out).
+    public func makeDocSyncAuthorizer(for settings: BriefingRelaySettings) -> (any RelayAuthorizationProvider)? {
+        guard let session = oidcSession, session.isSignedIn else { return nil }
+        return OidcRelayAuthorizer(session: session)
+    }
+
     private func makeAuthorizer(
         for settings: BriefingRelaySettings,
         challengePath: String,

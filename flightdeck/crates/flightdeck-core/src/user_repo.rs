@@ -4,6 +4,9 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod crdt_sync;
+
 use std::path::PathBuf;
 
 use flightdeck_store::{StoreError, UserStore, UserWriteBatch};
@@ -21,7 +24,7 @@ const NS_MIGRATION: &str = "migration";
 const USER_STORE_FILENAME: &str = "flightdeck-user.redb";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-struct FlightPlanDraftRecord {
+pub(super) struct FlightPlanDraftRecord {
     id: PlanId,
     owner_user_id: UserId,
     aircraft_id: VehicleId,
@@ -202,7 +205,10 @@ impl PilotProfileStore for UserStoreFplRepo {
         let bytes = serde_json::to_vec(profile)?;
         self.store
             .put_local_state(NS_FPL_DRAFTS, &profile_key(&profile.user_id), bytes)
-            .map_err(map_store_err)
+            .map_err(map_store_err)?;
+        #[cfg(not(target_arch = "wasm32"))]
+        crdt_sync::record_profile(&self.store, profile);
+        Ok(())
     }
 }
 
@@ -238,6 +244,8 @@ impl AircraftStore for UserStoreFplRepo {
         self.store
             .put_local_state(NS_FPL_DRAFTS, &vehicles_key(&vehicle.owner_user_id), bytes)
             .map_err(map_store_err)?;
+        #[cfg(not(target_arch = "wasm32"))]
+        crdt_sync::record_vehicle_upsert(&self.store, &vehicle);
         Ok(list)
     }
 
@@ -257,6 +265,8 @@ impl AircraftStore for UserStoreFplRepo {
         self.store
             .put_local_state(NS_FPL_DRAFTS, &vehicles_key(user_id), bytes)
             .map_err(map_store_err)?;
+        #[cfg(not(target_arch = "wasm32"))]
+        crdt_sync::record_fleet_defaults(&self.store, user_id, &list);
         Ok(list)
     }
 
@@ -272,6 +282,8 @@ impl AircraftStore for UserStoreFplRepo {
         self.store
             .put_local_state(NS_FPL_DRAFTS, &vehicles_key(user_id), bytes)
             .map_err(map_store_err)?;
+        #[cfg(not(target_arch = "wasm32"))]
+        crdt_sync::record_vehicle_delete(&self.store, user_id, vehicle_id.as_str());
         Ok(list)
     }
 }
@@ -326,7 +338,10 @@ impl FlightPlanStore for UserStoreFplRepo {
             &atc_filing_key(&record.owner_user_id, &record.id),
             filing_bytes,
         );
-        self.store.apply_batch(&batch).map_err(map_store_err)
+        self.store.apply_batch(&batch).map_err(map_store_err)?;
+        #[cfg(not(target_arch = "wasm32"))]
+        crdt_sync::record_plan_draft(&self.store, &record);
+        Ok(())
     }
 
     fn delete_plan_raw(&self, user_id: &UserId, plan_id: &PlanId) -> Result<bool, Self::Error> {
@@ -345,6 +360,8 @@ impl FlightPlanStore for UserStoreFplRepo {
             &atc_filing_key(user_id, plan_id),
         );
         self.store.apply_batch(&batch).map_err(map_store_err)?;
+        #[cfg(not(target_arch = "wasm32"))]
+        crdt_sync::record_plan_delete(&self.store, user_id, plan_id.as_str());
         Ok(true)
     }
 }
@@ -389,15 +406,15 @@ fn normalize_default_vehicle(list: &mut [UserVehicle]) {
     }
 }
 
-fn profile_key(user_id: &UserId) -> String {
+pub(super) fn profile_key(user_id: &UserId) -> String {
     format!("{}:profile", user_id.storage_slug())
 }
 
-fn vehicles_key(user_id: &UserId) -> String {
+pub(super) fn vehicles_key(user_id: &UserId) -> String {
     format!("{}:vehicles", user_id.storage_slug())
 }
 
-fn plans_key(user_id: &UserId) -> String {
+pub(super) fn plans_key(user_id: &UserId) -> String {
     format!("{}:plans", user_id.storage_slug())
 }
 
