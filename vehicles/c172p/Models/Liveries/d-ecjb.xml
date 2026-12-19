@@ -12,12 +12,12 @@
         <unit type="string">Aero-Club Hamburg e.V. (Uetersen EDHE)</unit>
         <pilot type="string">Mathias Rust (Helsinki-Malmi to Moscow, 28 May 1987)</pilot>
         <upper_surface_ana type="string">Vestal White</upper_surface_ana>
-        <lower_surface_ana type="string">Vestal White / Signal Red and Crimson Cheatline</lower_surface_ana>
-        <upper_rgb type="string">0.910, 0.910, 0.905</upper_rgb>
-        <lower_rgb type="string">0.900, 0.900, 0.895</lower_rgb>
-        <accent_rgb type="string">0.740, 0.055, 0.055</accent_rgb>
-        <metallic type="double">0.05</metallic>
-        <roughness type="double">0.28</roughness>
+        <lower_surface_ana type="string">Vestal White / Midnight Navy and Harvest Gold Cheatline</lower_surface_ana>
+        <upper_rgb type="string">0.890, 0.890, 0.875</upper_rgb>
+        <lower_rgb type="string">0.014, 0.018, 0.028</lower_rgb>
+        <accent_rgb type="string">0.480, 0.310, 0.100</accent_rgb>
+        <metallic type="double">0.03</metallic>
+        <roughness type="double">0.19</roughness>
       </livery>
     </model>
   </sim>

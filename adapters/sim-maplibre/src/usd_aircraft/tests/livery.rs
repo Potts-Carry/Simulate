@@ -78,8 +78,9 @@ fn c172p_default_d_ecjb_wears_cheatlines_german_fin_flash_and_30cm_registration(
         assert!(((hi - lo) - 0.30).abs() < 0.015, "{suffix}: {}", hi - lo);
     }
     for stripe in [
-        "/LiveryCheatlineRedPort",
-        "/LiveryCheatlineCrimsonStarboard",
+        "/LiveryCheatlineMidnightNavyPort",
+        "/LiveryCheatlineHarvestGoldStarboard",
+        "/LiveryUnderwingRegistrationPort",
     ] {
         assert!(part(stripe).indices.len() >= 3 * 50, "{stripe}");
     }

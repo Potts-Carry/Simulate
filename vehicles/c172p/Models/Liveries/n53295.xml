@@ -12,12 +12,12 @@
         <unit type="string">Factory 1982 Skyhawk II Scheme</unit>
         <pilot type="string">Civil Part 91</pilot>
         <upper_surface_ana type="string">Vestal White</upper_surface_ana>
-        <lower_surface_ana type="string">Vestal White / Royal and Sky Blue Cheatline</lower_surface_ana>
-        <upper_rgb type="string">0.910, 0.910, 0.905</upper_rgb>
-        <lower_rgb type="string">0.200, 0.460, 0.780</lower_rgb>
-        <accent_rgb type="string">0.055, 0.175, 0.520</accent_rgb>
-        <metallic type="double">0.05</metallic>
-        <roughness type="double">0.28</roughness>
+        <lower_surface_ana type="string">Vestal White / Royal Blue and Sky Blue Cheatline</lower_surface_ana>
+        <upper_rgb type="string">0.890, 0.890, 0.875</upper_rgb>
+        <lower_rgb type="string">0.055, 0.220, 0.490</lower_rgb>
+        <accent_rgb type="string">0.018, 0.052, 0.175</accent_rgb>
+        <metallic type="double">0.04</metallic>
+        <roughness type="double">0.20</roughness>
       </livery>
     </model>
   </sim>
