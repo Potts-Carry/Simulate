@@ -1,6 +1,7 @@
 """172P structural landmarks in the generic USD frame (+Y forward, +Z up), metres."""
 
 import numpy as np
+from pxr import Gf, Sdf
 
 # Inherited unswept wing at LEMAC, matching ../geometry/landmarks.json (172P POH D1220-13PH).
 INCH = 0.0254
@@ -36,3 +37,16 @@ def apron(points):
     adjusted[corner, 1] -= 0.014
     adjusted[corner, 2] -= 0.024
     return adjusted
+
+
+def place(stage):
+    """Translate the powerplant and gear mounts to exact POH D1220-13PH stations."""
+    for path, xyz in (
+        ("Powerplant/PropellerHub", (0.0, DISC_Y - 0.050, THRUST_Z)),
+        ("Powerplant/PropellerDiscMount", (0.0, DISC_Y, THRUST_Z)),
+        ("LandingGear/NoseWheel", NOSE_AXLE),
+        ("LandingGear/WheelLeft", main_axle(-1)),
+        ("LandingGear/WheelRight", main_axle(1)),
+    ):
+        mount = stage.OverridePrim("/C172/" + path)
+        mount.CreateAttribute("xformOp:translate", Sdf.ValueTypeNames.Double3).Set(Gf.Vec3d(*xyz))

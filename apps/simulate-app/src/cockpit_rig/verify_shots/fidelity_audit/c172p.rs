@@ -37,8 +37,23 @@ const CLOSE: &[Shot] = &[
     shot("footwell", [-0.13, 0.614, -0.213], [0.11, -0.5, 0.23], 55.),
     shot("rear_bench", [0., -1., -0.115], [0., 0.616, 0.456], 61.),
     shot("door_trim", [-0.491, -0.14, 0.003], [0.81, 0.32, 0.38], 65.),
+    shot("nose_fork", [0., 1.28, -0.92], [-0.82, 0.34, 0.02], 44.),
+    shot(
+        "main_gear",
+        [-1.276, -0.371, -0.95],
+        [-0.90, -0.29, 0.02],
+        43.,
+    ),
+    shot("cowling", [0., 1.66, -0.11], [-1.45, 1.91, 0.14], 42.),
+    shot("nose", [0., 1.98, 0.], [0.10, 1.52, 0.07], 42.),
+    shot("doors", [0., -0.40, 0.], [-3.92, -0.97, 0.22], 32.),
     shot("windscreen", [0., 0.689, 0.492], [-0.926, 1.48, 0.619], 34.),
+    shot("comm", [0., -0.68, 0.92], [1.21, -1.26, 0.63], 33.),
+    shot("vor", [0., -5.33, 1.32], [-0.73, -1.23, 0.72], 32.),
+    shot("tail_trim", [0.38, -5.32, -0.20], [0.95, -1.35, 0.42], 34.),
+    shot("left_wing", [-2.75, 0.15, 0.70], [-0.95, 1.65, -0.25], 38.),
     shot("quarter", [0., -0.774, 0.121], [6.82, 6.58, -0.082], 38.),
+    shot("profile", [0., -1.73, 0.078], [-12., 0., 0.36], 24.),
 ];
 
 fn candidate() -> Result<Arc<UsdAircraftAsset>, AppSimError> {
@@ -116,8 +131,15 @@ fn render_c172p_detail() -> Result<(), AppSimError> {
         .set_ownship_livery_asset(Arc::clone(&model))?;
     for s in CLOSE {
         let mode = match s.name {
-            "windscreen" | "quarter" => OperatorViewportMode::Chase,
-            _ => OperatorViewportMode::Cockpit,
+            "dual_panel"
+            | "six_pack"
+            | "instruments_oblique"
+            | "radios"
+            | "lower_controls"
+            | "footwell"
+            | "rear_bench"
+            | "door_trim" => OperatorViewportMode::Cockpit,
+            _ => OperatorViewportMode::Chase,
         };
         h.rig.supervisor_mut().set_viewport_mode(mode);
         draw(&mut h, s, &dir)?;

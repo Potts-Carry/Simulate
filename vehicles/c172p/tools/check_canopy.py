@@ -2,7 +2,7 @@
 # requires-python = ">=3.12,<3.13"
 # dependencies = ["numpy==2.5.5", "usd-core==26.11"]
 # ///
-"""Independent watertightness, apron clearance, and glare-shield smoothness checks for C172P."""
+"""Independent watertightness, apron/roof clearance, handle, antenna, and smoothness checks for C172P."""
 
 import argparse
 from pathlib import Path
@@ -13,6 +13,7 @@ from pxr import Usd, UsdGeom
 
 AIRFRAME = "/C172/Airframe/"
 CABIN = "/C172/Cabin/"
+FIREWALL = 0.44942 + 25.90 * 0.0254
 
 
 def geometry(stage, path):
@@ -125,26 +126,114 @@ def check_apron(stage):
     return f"{count} exterior apron rays"
 
 
-def check_glare_smoothness(stage):
-    """Verify the glare-shield arch uses >= 48 spanwise segments with smooth curvature."""
-    pts, _ = geometry(stage, CABIN + "InstrumentPanel/Shroud")
-    # Sample the front upper brow arch vertices near Y = 0.552 m.
-    front = pts[(np.abs(pts[:, 1] - 0.552) < 0.001) & (pts[:, 2] > 0.16)]
-    # Retain upper edge by keeping the highest Z within each X bucket.
-    xs = np.round(front[:, 0], 4)
-    upper = []
-    for ux in np.unique(xs):
-        band = front[xs == ux]
-        upper.append(band[np.argmax(band[:, 2])])
-    upper = np.array(upper)
-    upper = upper[np.argsort(upper[:, 0])]
-    segments = len(upper) - 1
-    check(segments >= 48, f"coarse glare shield arch: only {segments} spanwise segments")
-    chord = np.diff(upper[:, [0, 2]], axis=0)
-    dirs = chord / np.linalg.norm(chord, axis=1, keepdims=True)
-    bends = np.rad2deg(np.arccos(np.clip((dirs[:-1] * dirs[1:]).sum(axis=1), -1.0, 1.0)))
-    check(bends.max() < 8.0, f"faceted glare shield arch: max bend {bends.max():.2f} deg")
-    return f"brow {segments} spanwise segs, max bend {bends.max():.2f} deg"
+def check_handles(stage):
+    """Verify both feet of both cowl grab handles penetrate into the reshaped cowling skin."""
+    shell = combine(stage, AIRFRAME + "NoseCowlingWhite")
+    handles = combine(stage, AIRFRAME + "CowlHardware/WhitePaint")
+    up = np.array([0.0, 0.0, 1.0])
+    for x in (-0.429, 0.429):
+        for y in (0.950, 1.062):
+            foot = np.array([x, y, 0.0])
+            skin = intersections(foot, up, shell)
+            grip = intersections(foot, up, handles)
+            check(
+                skin.size and grip.size and grip.min() < skin.max() < grip.max(),
+                f"grab handle detached at {foot}",
+            )
+
+
+def under_foot(surface, gasket, fairing, foot, normal, mount):
+    """Verify substrate, rubber gasket, and antenna fairing overlap continuously at `foot`."""
+    substrate = intersections(foot, normal, surface)
+    check(substrate.size, f"{mount} misses supporting skin at {foot}")
+    skin = substrate.max()
+    pad = intersections(foot, normal, gasket)
+    pad = pad[np.abs(pad - skin) < 0.008]
+    body = intersections(foot, normal, fairing)
+    check(len(pad) >= 2 and pad.min() < skin < pad.max(), f"floating gasket on {mount}")
+    check(
+        len(body) >= 2 and body.min() <= pad.max() and body.max() > pad.max(),
+        f"{mount} misses gasket",
+    )
+    return foot + normal * skin
+
+
+def check_mount(stage, surface, foot, normal, mount, dx, dy):
+    """Check centre and four quadrants of a seated antenna base."""
+    gasket = combine(stage, AIRFRAME + "AntennaHardware/DoorSeal")
+    fairing = combine(stage, AIRFRAME + mount)
+    for u in (-1, 1):
+        for v in (-1, 1):
+            offset = np.multiply(dx, u) + np.multiply(dy, v)
+            under_foot(surface, gasket, fairing, foot + offset, normal, mount)
+    return under_foot(surface, gasket, fairing, foot, normal, mount)
+
+
+def check_joint(stage, rod, path):
+    """Test antenna rod overlap into its boot or ferrule along the shaft's SVD principal axis."""
+    centre = rod.mean(axis=0)
+    _, _, axes = np.linalg.svd(rod - centre, full_matrices=False)
+    axis = axes[0]
+    distance = (rod - centre) @ axis
+    stops = intersections(centre, axis, combine(stage, AIRFRAME + path))
+    check(len(stops) >= 2, f"rod misses {path}")
+    overlap = min(stops.max(), distance.max()) - max(stops.min(), distance.min())
+    check(overlap > 0.001, f"rod detached from {path}")
+    ends = centre + np.outer([distance.min(), distance.max()], axis)
+    return ends[np.argsort(ends[:, 2])]
+
+
+def check_antennas(stage):
+    """Verify all 7 sculpted 1980s C172P antennas seat flush with continuous joints."""
+    roof = combine(stage, AIRFRAME + "CabinTrim", AIRFRAME + "HighWingTrim")
+    fin = combine(stage, AIRFRAME + "CabinWhite", AIRFRAME + "CabinTrim")
+    fuselage = combine(
+        stage,
+        AIRFRAME + "CabinWhite",
+        AIRFRAME + "CabinStripe",
+        AIRFRAME + "CabinTrim",
+        AIRFRAME + "GearStruts",
+    )
+
+    for side, comm, label in ((1, "Com1Whip", "Right"), (-1, "Com2Whip", "Left")):
+        base = np.array([0.440 * side, FIREWALL - 61.2 * 0.0254, 0.0])
+        root = check_mount(
+            stage, roof, base, np.array([0.0, 0.0, 1.0]), comm + "Base", [0.015, 0, 0], [0, 0.027, 0]
+        )
+        rod, _ = geometry(stage, AIRFRAME + comm)
+        _, tip = check_joint(stage, rod, comm + "Base")
+        check(tip[1] < root[1] - 0.35 and tip[2] > root[2] + 0.25, f"bad rake on {comm}")
+
+        foot = np.array([0.0, FIREWALL - 253.4 * 0.0254, 1.315])
+        anchor = check_mount(
+            stage, fin, foot, np.array([side, 0.0, 0.0]), "VorMount" + label, [0, 0.024, 0], [0, 0, 0.008]
+        )
+        whisker, _ = geometry(stage, AIRFRAME + "VorElement" + label)
+        check_joint(stage, whisker, "AntennaHardware/Fasteners")
+        spread = (whisker - anchor) * np.array([side, -1.0, 1.0])
+        check(
+            spread[:, 0].max() > 0.46 and spread[:, 1].max() > 0.26, f"reversed NAV element {label}"
+        )
+        check(np.abs(spread[:, 2]).max() < 0.005, f"sagging NAV element {label}")
+
+    # Dorsal ELT whip base + chrome ferrule overlap.
+    check_mount(
+        stage, fuselage, np.array([0.0, -1.92, 0.0]), np.array([0.0, 0.0, 1.0]), "EltWhipBase",
+        [0.008, 0, 0], [0, 0.018, 0],
+    )
+    elt_rod, _ = geometry(stage, AIRFRAME + "EltWhip")
+    check_joint(stage, elt_rod, "AntennaHardware/Chrome")
+
+    # Belly transponder blade and marker-beacon canoe mounts.
+    check_mount(
+        stage, fuselage, np.array([0.0, 0.55, 0.0]), np.array([0.0, 0.0, -1.0]),
+        "TransponderAntenna", [0.006, 0, 0], [0, 0.014, 0],
+    )
+    check_mount(
+        stage, fuselage, np.array([0.0, -1.60, 0.0]), np.array([0.0, 0.0, -1.0]),
+        "MarkerBeaconAntenna", [0.016, 0, 0], [0, 0.055, 0],
+    )
+    return "7 seated antenna mounts + 5 whip/rod joints"
 
 
 def check_roof_clearance(stage):
@@ -168,15 +257,37 @@ def check_roof_clearance(stage):
     return f"{count} roof clearance rays"
 
 
+def check_glare_smoothness(stage):
+    """Verify the glare-shield arch uses >= 48 spanwise segments with smooth curvature."""
+    pts, _ = geometry(stage, CABIN + "InstrumentPanel/Shroud")
+    front = pts[(np.abs(pts[:, 1] - 0.552) < 0.001) & (pts[:, 2] > 0.16)]
+    xs = np.round(front[:, 0], 4)
+    upper = []
+    for ux in np.unique(xs):
+        band = front[xs == ux]
+        upper.append(band[np.argmax(band[:, 2])])
+    upper = np.array(upper)
+    upper = upper[np.argsort(upper[:, 0])]
+    segments = len(upper) - 1
+    check(segments >= 48, f"coarse glare shield arch: only {segments} spanwise segments")
+    chord = np.diff(upper[:, [0, 2]], axis=0)
+    dirs = chord / np.linalg.norm(chord, axis=1, keepdims=True)
+    bends = np.rad2deg(np.arccos(np.clip((dirs[:-1] * dirs[1:]).sum(axis=1), -1.0, 1.0)))
+    check(bends.max() < 8.0, f"faceted glare shield arch: max bend {bends.max():.2f} deg")
+    return f"brow {segments} spanwise segs, max bend {bends.max():.2f} deg"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path)
     args = parser.parse_args()
     for stem, _ in TAILS:
         stage = Usd.Stage.Open(str(args.package.resolve() / f"usd/{stem}.usda"))
+        check_handles(stage)
         print(
             f"{stem}: {check_glazing(stage)}, {check_apron(stage)}, "
-            f"{check_roof_clearance(stage)}, {check_glare_smoothness(stage)}"
+            f"{check_roof_clearance(stage)}, {check_antennas(stage)}, "
+            f"{check_glare_smoothness(stage)}"
         )
 
 

@@ -3,9 +3,9 @@ use sim_pack::{builtin_c172p_package, builtin_c172s_package, builtin_p38g_packag
 use super::StructuralDatum;
 use crate::UsdAircraftAsset;
 
-/// The P model retains the generic propeller and gear positions. On the S
-/// model the wing leading edge anchors all three POH axle and disc stations.
-const C172P_RESIDUAL_BOUND_IN: f64 = 4.0;
+/// Both C172S and C172P anchor all three POH axle and propeller-disc stations
+/// directly from the wing leading edge datum.
+const C172P_RESIDUAL_BOUND_IN: f64 = 0.001;
 const C172S_RESIDUAL_BOUND_IN: f64 = 0.001;
 
 fn fit_c172s() -> StructuralDatum {
@@ -29,7 +29,7 @@ fn the_c172_is_placed_by_its_poh_landmarks_within_bounds() {
     let s_origin = 78.8787 + 25.90 + 0.44942 / 0.0254;
     for (label, datum, target_x, tolerance) in [
         ("C172S", fit_c172s(), s_origin, C172S_RESIDUAL_BOUND_IN),
-        ("C172P", fit_c172p(), 122.25, C172P_RESIDUAL_BOUND_IN),
+        ("C172P", fit_c172p(), s_origin, C172P_RESIDUAL_BOUND_IN),
     ] {
         let residuals = datum.residuals_aft_in();
         assert_eq!(residuals.len(), 4);

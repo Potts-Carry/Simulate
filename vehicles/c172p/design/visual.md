@@ -72,6 +72,48 @@ cockpit rather than a later fuel-injected 172S:
   scale while the 172P JSBSim FDM carries standard 21.5-gallon tanks (20.0 gal
   usable each).
 
+## 1982–1987 C172P photorealistic exterior assemblies
+
+All former raw `Cube` / `Cylinder` / `Cone` / `Sphere` primitives have been
+eliminated from `usd/c172p_airframe.usda` and replaced by photo-referenced
+sculpted geometry in `usd/c172p_detail.usdc`:
+
+- **Lycoming O-320-D2J cowling, carb-air scoop, and port exhaust**: Rounded
+  cowl shoulders joining seamlessly at `Y = 1.754 m` (hugging both `D-ECJB`
+  and `N53295` nose cheatlines), twin rolled D-shaped cooling ducts with shaded
+  baffle walls and cylinder fins, centered chin carburetor-air induction scoop
+  with dark filter louvre mesh, starboard upper-cowl oil-dipstick access door,
+  upper/lower cowl seams and Camloc fasteners, cowl grab handles, and a
+  port-side beveled stainless O-320 exhaust stack with recessed heat shroud
+  (distinct from the later IO-360 C172S starboard exhaust).
+- **McCauley 1C160/DTM7557 75×57 propeller and spinner**: Mounted at POH
+  station FS −38.4 (`Y = 2.08264 m`, `Z = 0.055 m`), 64-segment parabolic white
+  spinner with dark backing plate and 10 screws, two twisted satin-black blades
+  with white safety tips on a 57-inch constant-pitch helix, and scaled 75-inch
+  (`0.9525 m` radius) spinning disc.
+- **Bare 6.00-6 main and 5.00-5 nose landing gear**: Placed at exact POH
+  stations (`FS -6.8` and `FS 58.2`, 65.0 in wheelbase, 50.25 in half-track,
+  unloaded tire bottoms at `Z = -1.245 m` matching `fdm/c172p.xml` BOGEY
+  contacts). Includes ribbed bare tires, dished split alloy wheel hubs with
+  radial ventilation webs, flexing tubular main spring legs (`spring_left` /
+  `spring_right`), rotating steel brake discs, non-spinning Cleveland hydraulic
+  brake calipers with pistons, bleeders and fittings (`brake_left` /
+  `brake_right`), telescoping white nose oleo barrel with wiper seal, chrome
+  piston, cast-alloy nose fork (`nose_fork`), upper/lower scissor torque links,
+  and horizontal hydraulic shimmy damper.
+- **1980s antennas, lights, probes, and control-surface hardware**: Skin-fitted
+  twin swept VHF roof whips with flared bases and 4 flange screws, dorsal
+  stainless ELT whip on contoured teardrop base, fixed-fin VOR V-dipole with
+  side boots and ferrules, sculpted belly transponder airfoil blade and
+  streamlined marker-beacon canoe, aerodynamic wingtip nav/strobe housings and
+  lenses, recessed left-wing landing/taxi light bay with twin chrome parabolic
+  reflectors and clear acrylic cover, stall-warning inlet and vane, heated
+  L-shaped pitot mast and stepped chrome probe, streamlined lift struts with
+  flared cuffs, wing panel seams/inspection covers/fuel caps/tie-down eyes,
+  chordwise flap/aileron pressings, sculpted static discharger wicks seated on
+  trailing edges, rudder tail-light fairing, and articulated right-elevator
+  `ElevatorTrimTab` with hinge knuckles and actuator horn/pushrod.
+
 ## References and provenance
 
 Reference documents and archival photographs are external references only; no

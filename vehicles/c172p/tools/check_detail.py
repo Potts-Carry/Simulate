@@ -2,12 +2,13 @@
 # requires-python = ">=3.12,<3.13"
 # dependencies = ["numpy==2.5.5", "usd-core==26.11"]
 # ///
-"""Check both composed 172P tails (D-ECJB, N53295) and optionally stage neutral clay."""
+"""Check both composed 172P tails (D-ECJB, N53295), POH stations, BOGEY contacts, and stage clay."""
 
 import argparse
 import hashlib
 import json
 import shutil
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +17,7 @@ from pxr import Gf, Usd, UsdGeom, UsdShade
 # Pilot eye in the shared C172-family contract, expressed in USD model metres.
 EYE = np.array([-0.26, 0.10, 0.53])
 TAILS = (("d_ecjb", "D-ECJB"), ("n53295", "N53295"))
+PRIMITIVE_TYPES = (UsdGeom.Cube, UsdGeom.Cylinder, UsdGeom.Cone, UsdGeom.Sphere)
 
 
 def check(ok, description):
@@ -40,6 +42,49 @@ def first_hit(triangles, labels, direction):
     hit = valid & (u >= 0) & (v >= 0) & (u + v <= 1) & (depth > 0)
     check(hit.any(), f"empty ray from pilot eye along {direction}")
     return labels[int(np.argmin(np.where(hit, depth, np.inf)))]
+
+
+def verify_stations(package, tires, wing, disc):
+    """Independent check against packed POH D1220-13PH landmarks and JSBSim BOGEY contacts."""
+    geometry = json.loads((package / "geometry/landmarks.json").read_text())
+    stations = {item["name"]: item["station_in"] for item in geometry["landmarks"]}
+    model = ET.parse(package / "fdm/c172p.xml")
+    x = np.abs(wing[:, 0])
+    edges = []
+    for n in range(6, 25):
+        band = wing[(x >= n * 0.1) & (x < (n + 1) * 0.1), 1]
+        if len(band):
+            edges.append(float(band.max()))
+    datum = sorted(edges)[len(edges) // 2] + stations["wing leading edge"] * 0.0254
+    centre = (disc.max(axis=0) + disc.min(axis=0)) * 0.5
+    check(
+        abs(centre[1] - datum + stations["propeller disc"] * 0.0254) < 1e-5,
+        "propeller disc off POH station",
+    )
+    # 75-inch McCauley 1C160/DTM7557 radius = 37.5 in.
+    check(
+        abs(np.linalg.norm(disc - centre, axis=1).max() - 37.5 * 0.0254) < 1e-5,
+        "wrong 75-in propeller disc radius",
+    )
+    for wheel, contact in (
+        ("NoseWheel", "NOSE"),
+        ("WheelLeft", "LEFT_MAIN"),
+        ("WheelRight", "RIGHT_MAIN"),
+    ):
+        points = tires[wheel]
+        axle = (points.max(axis=0) + points.min(axis=0)) * 0.5
+        arm = stations["nose axle" if contact == "NOSE" else "main axles"]
+        check(abs(axle[1] - datum + arm * 0.0254) < 1e-5, f"{wheel} off POH station")
+        node = model.find(f'.//contact[@name="{contact}"]/location')
+        check(node is not None and node.get("unit") == "IN", f"invalid FDM contact {contact}")
+        aft, lateral, up = [float(node.findtext(axis)) * 0.0254 for axis in "xyz"]
+        y = datum + geometry["source_station_offset_in"] * 0.0254 - aft
+        actual = (axle[0], axle[1], points[:, 2].min())
+        target = (lateral, y, centre[2] + up)
+        check(
+            np.linalg.norm(np.subtract(actual, target)) < 0.000127,
+            f"{wheel} contact {actual} off FDM target {target}",
+        )
 
 
 def verify_mesh(prim):
@@ -73,8 +118,11 @@ def verify_stage(path, expected_reg):
         registration and registration.GetAttribute("sim:placard").Get() == expected_reg,
         f"wrong registration placard on {path.name}",
     )
-    triangles, labels, opaque_tris, opaque_labels, panels, tires = [], [], [], [], {}, {}
+    triangles, labels, opaque_tris, opaque_labels, panels, tires, wing = [], [], [], [], {}, {}, []
+    disc = None
     for prim in stage.Traverse():
+        for prim_type in PRIMITIVE_TYPES:
+            check(not prim.IsA(prim_type), f"raw primitive remains in composed stage: {prim.GetPath()}")
         if not prim.IsA(UsdGeom.Mesh):
             continue
         points, faces = verify_mesh(prim)
@@ -90,13 +138,13 @@ def verify_stage(path, expected_reg):
             panels[name] = points.mean(axis=0)
         if prim.GetName() == "Tire":
             tires[prim.GetParent().GetName()] = points
+        if role == "wing_structure":
+            wing.append(points)
+        if prim.GetName() == "PropellerDisc":
+            disc = points
 
-    # Confirm 65.0 in POH wheelbase is preserved across both tails.
-    nose_y = 0.5 * (tires["NoseWheel"][:, 1].max() + tires["NoseWheel"][:, 1].min())
-    main_y = 0.5 * (tires["WheelLeft"][:, 1].max() + tires["WheelLeft"][:, 1].min())
-    wheelbase_in = (nose_y - main_y) / 0.0254
-    check(abs(wheelbase_in - 65.0) < 0.1, f"wheelbase {wheelbase_in:.2f} in != 65.0 in")
-
+    check(disc is not None, "missing propeller disc")
+    verify_stations(path.parents[1], tires, np.vstack(wing), disc)
     check(len(panels) == 14, f"{path.name}: expected 14 instrument surfaces, found {len(panels)}")
     triangles = np.vstack(triangles)
     opaque_tris = np.vstack(opaque_tris)
@@ -111,8 +159,8 @@ def verify_stage(path, expected_reg):
         )
         check(visible, f"{hit} masks {target}")
     print(
-        f"{path.name}: {len(triangles):,} mesh triangles, 65.0 in wheelbase ({wheelbase_in:.2f} in), "
-        f"14 dial centres and forward ray clear"
+        f"{path.name}: {len(triangles):,} mesh triangles, 0 raw primitives, "
+        f"3 POH axle/contact + 75-in prop checks, 14 dial centres & forward ray clear"
     )
 
 
