@@ -204,11 +204,16 @@ def inlet(group, boundary, side):
     bottom = lip - 0.092 * Y - 0.125 * ray
     group("DisplayOff").loft([throat, bottom], caps=False)
     group("HardRubber").cap(bottom)
-    for h in np.arange(-0.065, 0.066, 0.013):
-        group("Oxide").box(centre - 0.073 * Y + h * Z, (0.086, 0.006, 0.004), 0.001)
+    # Silicone perimeter baffle seal + stacked IO-360 cylinder head cooling fins.
+    group("DoorSeal").box(centre - 0.056 * Y + 0.072 * Z, (0.105, 0.022, 0.012), 0.004)
+    group("DoorSeal").box(centre - 0.056 * Y - 0.072 * Z, (0.105, 0.022, 0.012), 0.004)
+    for i, h in enumerate(np.arange(-0.068, 0.069, 0.0095)):
+        mat = "Forging" if i % 2 == 0 else "Oxide"
+        group(mat).box(centre - 0.070 * Y + h * Z, (0.092, 0.009, 0.0036), 0.001)
+    group("Brushed").bar(centre - 0.076 * Y - 0.055 * Z, centre - 0.076 * Y + 0.055 * Z, 0.018, 16)
     for dz in (-0.056, 0.056):
         p = centre - side * 0.099 * X + dz * Z
-        group("Fasteners").bar(p - 0.012 * Y, p + 0.0025 * Y, 0.0055, 8)
+        group("Fasteners").bar(p - 0.012 * Y, p + 0.0025 * Y, 0.0055, 10)
 
 
 def induction(group):
@@ -237,17 +242,39 @@ def induction(group):
 
 
 def exhaust(group):
-    # The rim and visible bore follow the starboard branch shown in FDK and BSAA.
+    # The rim and visible bore follow the starboard branch shown in FDK and BSAA,
+    # with mounting clamp collar and adjacent crankcase breather stub.
     p = np.array([0.249, 1.654, -0.473])
     n = unit(0.265 * X - 0.127 * Y - Z)
     group("ExhaustSteel").revolve(
         p,
         n,
-        [(-0.06, 0.035), (0.145, 0.035), (0.149, 0.033), (0.149, 0.030), (-0.06, 0.030)],
+        [
+            (-0.06, 0.035),
+            (0.142, 0.035),
+            (0.149, 0.0335),
+            (0.149, 0.030),
+            (0.140, 0.0295),
+            (-0.06, 0.030),
+        ],
+        32,
+        True,
+    )
+    # Welded stainless clamp collar near cowl exit.
+    group("Fasteners").revolve(
+        p + 0.048 * n,
+        n,
+        [(-0.008, 0.035), (-0.008, 0.039), (0.008, 0.039), (0.008, 0.035)],
         24,
         True,
     )
-    group("HardRubber").bar(p + 0.091 * n, p + 0.092 * n, 0.0305, 24)
+    group("HardRubber").bar(p + 0.091 * n, p + 0.093 * n, 0.0298, 28)
+    # Smaller crankcase breather stub beside exhaust exit.
+    br = np.array([0.182, 1.620, -0.492])
+    group("Oxide").revolve(
+        br, n, [(-0.04, 0.011), (0.072, 0.011), (0.075, 0.009), (-0.04, 0.009)], 16, True
+    )
+    group("HardRubber").bar(br + 0.050 * n, br + 0.052 * n, 0.0088, 12)
 
 
 def propeller(assembly, base):

@@ -2,7 +2,7 @@
 
 import numpy as np
 from stations import MAIN_RADIUS, NOSE_AXLE, NOSE_RADIUS, main_axle
-from surfaces import X, Y, Z, rounded
+from surfaces import X, Y, Z, catmull_rom, rounded
 
 
 def tire(mesh, radius, width, bead):
@@ -90,6 +90,10 @@ def wheel(assembly, name, role, side):
             32,
             True,
         )
+        # Brass tire inflation valve stem with black rubber cap.
+        vp = axis * (half + 0.001) + (bead - 0.014) * Z
+        group("Brass").bar(vp - 0.004 * axis, vp + 0.009 * axis, 0.0032, 10)
+        group("HardRubber").bar(vp + 0.008 * axis, vp + 0.0125 * axis, 0.0036, 10)
 
 
 def fork(assembly):
@@ -115,11 +119,23 @@ def fork(assembly):
         fork("Oxide").bar((side * 0.094, 0, 0), (side * 0.098, 0, 0), 0.011, 6)
         fork("Forging").bar((side * 0.07, -0.022, 0.203), (side * 0.101, -0.022, 0.203), 0.008, 6)
     fork("Brushed").bar((-0.090, 0, 0), (0.090, 0, 0), 0.0135, 20)
-    fork("Brushed").revolve(
-        np.zeros(3), Z, [(0.213, 0.035), (0.233, 0.035), (0.236, 0.024), (0.371, 0.024)], 24
+    fork("Chrome").revolve(
+        np.zeros(3), Z, [(0.213, 0.035), (0.233, 0.035), (0.236, 0.024), (0.371, 0.024)], 28
     )
+    # Nose oleo scissor torque links (both halves travel with fork so apex bolt stays mated).
+    fork("WhitePaint").box((0.0, -0.044, 0.224), (0.034, 0.028, 0.018), 0.005, 2)
+    fork("WhitePaint").revolve(
+        np.zeros(3), Z, [(0.286, 0.025), (0.286, 0.037), (0.304, 0.037), (0.304, 0.025)], 24, True
+    )
+    fork("WhitePaint").box((0.0, -0.044, 0.295), (0.034, 0.028, 0.018), 0.005, 2)
+    for sx in (-0.013, 0.013):
+        fork("WhitePaint").bar((sx, -0.048, 0.224), (sx * 0.72, -0.102, 0.260), 0.0070, 10)
+        fork("WhitePaint").bar((sx, -0.048, 0.295), (sx * 0.72, -0.102, 0.260), 0.0070, 10)
+    fork("Chrome").bar((-0.019, -0.102, 0.260), (0.019, -0.102, 0.260), 0.0060, 12)
+    fork("Oxide").bar((-0.023, -0.102, 0.260), (-0.019, -0.102, 0.260), 0.0082, 6)
+    fork("Oxide").bar((0.019, -0.102, 0.260), (0.023, -0.102, 0.260), 0.0082, 6)
     fixed = assembly.group("Airframe/NoseStrut", "gear_struts")
-    # A hollow housing telescopes over the polished piston.
+    # A hollow housing telescopes over the polished piston, with shimmy dampener clear of cowl.
     center = np.array(NOSE_AXLE)
     fixed("WhitePaint").revolve(
         center,
@@ -132,11 +148,17 @@ def fork(assembly):
             (0.463, 0.033),
             (0.463, 0.0248),
         ],
-        24,
+        28,
         True,
     )
     fixed("Oxide").revolve(
         center, Z, [(0.297, 0.0248), (0.297, 0.033), (0.303, 0.033), (0.303, 0.0248)], 24, True
+    )
+    fixed("AnodizedBlack").bar(
+        center + (-0.062, -0.036, 0.316), center + (0.042, -0.036, 0.316), 0.011, 18
+    )
+    fixed("Chrome").bar(
+        center + (0.042, -0.036, 0.316), center + (0.074, -0.036, 0.316), 0.0048, 12
     )
 
 
@@ -169,6 +191,22 @@ def spring_leg(assembly, side):
             (end - root) * (t - 1) + np.outer(shape[:, 0], Y) + np.outer(shape[:, 1], side * Z)
         )
     leg.loft(rings)
+    # Flexible hydraulic brake line running cleanly along the aft trailing edge of each spring leg.
+    # Start at t = -0.054 (matching leg span) so joints.rs::spring_leg flexes them in exact lockstep.
+    leg_group = assembly.group("Airframe/" + "MainGearLeg" + hand + "Hardware", role)
+    assembly.origins["Airframe/MainGearLeg" + hand + "Hardware/HardRubber"] = end
+    assembly.origins["Airframe/MainGearLeg" + hand + "Hardware/Chrome"] = end
+    hose_pts = catmull_rom(
+        [
+            (end - root) * (t - 1) + np.array([0.0, -0.068 + 0.014 * max(t, 0.0), 0.006])
+            for t in (-0.054, 0.22, 0.55, 0.85, 0.99)
+        ],
+        samples_per_seg=4,
+    )
+    leg_group("HardRubber").sweep(hose_pts, 0.0048, X, 10)
+    for idx in (0, 5, 10, 14):
+        cp = hose_pts[idx]
+        leg_group("Chrome").box(cp + 0.004 * Y, (0.012, 0.016, 0.012), 0.002, 2)
     # A short axle boss and the inboard nut on the moving bracket.
     wheel = "Wheel" + hand
     carrier = assembly.group("LandingGear/" + wheel + "/Carrier", "brake_" + hand.lower())
@@ -203,6 +241,20 @@ def brakes(assembly, side):
     for z in (-0.019, 0.019):
         pt = np.array([-side * 0.105, -0.077, z])
         fixed("Brushed").bar(pt, pt - side * 0.01 * X, 0.006, 6)
+    # Hydraulic caliper banjo fitting, braided flex whip and brass bleeder screw.
+    banjo = np.array([-side * 0.095, -0.106, 0.032])
+    fixed("Brass").bar(banjo, banjo + 0.014 * Z, 0.0065, 10)
+    fixed("Chrome").bar(banjo - 0.004 * Y, banjo - 0.018 * Y + 0.008 * Z, 0.0038, 8)
+    fixed("HardRubber").sweep(
+        [
+            banjo + 0.010 * Z,
+            banjo + np.array([-side * 0.020, 0.022, 0.036]),
+            np.array([-side * 0.132, -0.056, 0.008]),
+        ],
+        0.0046,
+        X,
+        10,
+    )
 
 
 def build(assembly):

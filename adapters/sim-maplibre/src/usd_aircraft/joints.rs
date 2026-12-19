@@ -30,7 +30,7 @@ pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation)
         }
         PartRole::AileronLeft => DMat4::from_rotation_x(art.left_aileron_rad),
         PartRole::AileronRight => DMat4::from_rotation_x(art.right_aileron_rad),
-        PartRole::Elevator => DMat4::from_rotation_x(art.elevator_rad),
+        PartRole::Elevator => elevator_joint_matrix(part, art),
         PartRole::RuddervatorLeft => DMat4::from_rotation_x(art.elevator_rad - art.rudder_rad),
         PartRole::RuddervatorRight => DMat4::from_rotation_x(art.elevator_rad + art.rudder_rad),
         PartRole::Rudder => {
@@ -92,6 +92,21 @@ fn is_retracting_lamp(part: &UsdMeshPart, retract: f64) -> bool {
     retract > 1e-4
         && (part.role == PartRole::LandingLight
             || part.prim_path == "/P38g/Lights/LandingLightHousing")
+}
+
+fn elevator_joint_matrix(part: &UsdMeshPart, art: &AirframeArticulation) -> DMat4 {
+    let parent = DMat4::from_rotation_x(art.elevator_rad);
+    let Some(t) = part.control_joints.first() else {
+        return parent;
+    };
+    if t.channel != controls::ControlChannel::Trim(1) {
+        return parent;
+    }
+    let delta = art.trim_tab_rad[1] * t.per_unit.signum();
+    parent
+        * DMat4::from_translation(t.origin)
+        * DMat4::from_axis_angle(t.axis.normalize_or_zero(), delta)
+        * DMat4::from_translation(-t.origin)
 }
 
 fn plate_motion(p: sim_indicate::analog::Pose) -> DMat4 {

@@ -83,11 +83,212 @@ def navigation(parts, hardware, fin, side, label):
     rod.bar(origin + 0.556 * axis, origin + 0.562 * axis, 0.0039, 8, 0.003)
 
 
+def conformal_oval(skin, x0, y0, side, rx, ry, offset, n=24, aft=0.0):
+    """Project an oval ring directly onto the fuselage skin at normal offset."""
+    u, v = circle(n)
+    ring = np.array(
+        [skin.point((x0 + rx * a, y0 + ry * b - aft), side, offset) for a, b in zip(u, v)]
+    )
+    return ring[::-1] if side < 0 else ring
+
+
+def conformal_blade(skin, mesh, hardware, x0, y0, side, chord, height, sweep, thick, mat_name):
+    """Conformal teardrop base flange + gasket + screws + airfoil-section swept blade."""
+    # Rubber perimeter gasket + painted mounting flange conformed to fuselage skin.
+    hardware("DoorSeal").loft(
+        [conformal_oval(skin, x0, y0, side, thick * 2.2, chord * 0.72, h, 20) for h in (-0.002, 0.0022)]
+    )
+    mesh.loft(
+        [
+            conformal_oval(skin, x0, y0, side, thick * 2.0, chord * 0.68, 0.001, 20),
+            conformal_oval(skin, x0, y0, side, thick * 1.9, chord * 0.65, 0.005, 20),
+            conformal_oval(skin, x0, y0, side, thick * 1.3, chord * 0.56, 0.009, 20),
+        ]
+    )
+    screw = [(0, 0.0032), (0.0018, 0.0032), (0.0028, 0.0024)]
+    for dy in (-chord * 0.45, chord * 0.45):
+        foot = skin.point((x0, y0 + dy), side, 0.005)
+        hardware("Fasteners").revolve(foot, side * Z, screw, 8)
+    # Airfoil-section swept blade extending smoothly from the base flange.
+    root = skin.point((x0, y0), side, 0.004)
+    u, v = circle(20)
+    # Symmetrical NACA-like foil: thick near leading edge (+Y), sharp trailing edge (-Y).
+    foil_y = 0.5 * v
+    foil_x = 0.5 * u * (0.72 + 0.36 * v)
+    rings = []
+    for t in (0.0, 0.14, 0.45, 0.80, 0.94, 1.0):
+        c_t = chord * (1.0 - 0.36 * t)
+        th_t = thick * (1.0 - 0.32 * t)
+        if t == 1.0:
+            c_t *= 0.82
+            th_t *= 0.55
+        centre = root + side * (height * t) * Z - (sweep * t) * Y
+        ring = centre + np.outer(foil_x * th_t, X) + np.outer(foil_y * c_t, Y)
+        if side < 0:
+            ring = ring[::-1]
+        rings.append(ring)
+    mesh.loft(rings)
+
+
+def gps_and_oat(parts, hardware, roof):
+    """Low-profile roof WAAS/GPS teardrop dome puck and radiation-shielded OAT probe."""
+    # WAAS/GPS antenna puck at (0.15, -0.20) with gasket, flange, dome and 4 corner screws.
+    gx, gy = 0.15, -0.20
+    hardware("DoorSeal").loft(
+        [conformal_oval(roof, gx, gy, 1, 0.048, 0.062, h, 28) for h in (-0.002, 0.0025)]
+    )
+    gps = parts("AntennaBeige", "GpsAntenna")
+    gps.loft(
+        [
+            conformal_oval(roof, gx, gy, 1, 0.046, 0.060, 0.001, 28),
+            conformal_oval(roof, gx, gy, 1, 0.046, 0.060, 0.006, 28),
+            conformal_oval(roof, gx, gy, 1, 0.042, 0.055, 0.013, 28),
+            conformal_oval(roof, gx, gy, 1, 0.032, 0.042, 0.019, 28),
+            conformal_oval(roof, gx, gy, 1, 0.015, 0.020, 0.022, 28),
+        ]
+    )
+    screw = [(0, 0.0032), (0.0018, 0.0032), (0.0026, 0.0022)]
+    for sx in (-0.032, 0.032):
+        for sy in (-0.036, 0.036):
+            foot = roof.point((gx + sx, gy + sy), 1, 0.006)
+            hardware("Fasteners").revolve(foot, Z, screw, 8)
+
+    # Davtron-style stainless outside-air-temperature probe at (0.05, -0.15).
+    op = roof.point((0.05, -0.15), 1)
+    hardware("DoorSeal").bar(op - 0.002 * Z, op + 0.003 * Z, 0.0115, 16)
+    hardware("Brushed").revolve(op + 0.002 * Z, Z, [(0, 0.0095), (0.0055, 0.0095), (0.007, 0.008)], 6)
+    oat = parts("Chrome", "OatProbe")
+    oat.revolve(
+        op + 0.008 * Z,
+        Z,
+        [
+            (0.0, 0.0055),
+            (0.014, 0.0052),
+            (0.016, 0.0072),
+            (0.040, 0.0072),
+            (0.044, 0.0058),
+            (0.046, 0.0028),
+        ],
+        20,
+    )
+    hardware("HardRubber").bar(op + 0.026 * Z, op + 0.036 * Z, 0.0074, 16)
+
+
+def dorsal_elt(parts, hardware, spine):
+    """Dorsal 406/121.5 MHz ELT teardrop mounting fairing and swept airfoil blade."""
+    conformal_blade(
+        spine,
+        parts("AntennaBeige", "EltAntenna"),
+        hardware,
+        x0=0.0,
+        y0=-1.95,
+        side=1,
+        chord=0.115,
+        height=0.125,
+        sweep=0.048,
+        thick=0.014,
+        mat_name="AntennaBeige",
+    )
+
+
+def belly_antennas(parts, hardware, belly):
+    """Conformal belly transponder rod, KA 44B ADF canoe, traffic, marker and ADS-B blades."""
+    # CI-105 belly transponder ball-and-rod stub at (0.0, 0.55).
+    xp = belly.point((0.0, 0.55), -1)
+    hardware("DoorSeal").loft(
+        [conformal_oval(belly, 0.0, 0.55, -1, 0.018, 0.030, h, 18) for h in (-0.002, 0.002)]
+    )
+    xpdr = parts("AntennaBeige", "TransponderAntenna")
+    xpdr.loft(
+        [
+            conformal_oval(belly, 0.0, 0.55, -1, 0.016, 0.027, 0.001, 18),
+            conformal_oval(belly, 0.0, 0.55, -1, 0.015, 0.025, 0.006, 18),
+            conformal_oval(belly, 0.0, 0.55, -1, 0.009, 0.014, 0.012, 18),
+        ]
+    )
+    hardware("Chrome").bar(xp - 0.010 * Z, xp - 0.082 * Z, 0.0032, 14, tip=0.0024)
+    hardware("Chrome").revolve(
+        xp - 0.082 * Z,
+        -Z,
+        [(0, 0.0024), (0.0025, 0.0055), (0.0065, 0.0055), (0.009, 0.0022)],
+        16,
+    )
+
+    # Bendix/King KA 44B belly ADF loop/sense canoe fairing at (0.0, 0.05).
+    hardware("DoorSeal").loft(
+        [conformal_oval(belly, 0.0, 0.05, -1, 0.105, 0.275, h, 32) for h in (-0.002, 0.0025)]
+    )
+    adf = parts("AntennaBeige", "AdfAntenna")
+    adf.loft(
+        [
+            conformal_oval(belly, 0.0, 0.05, -1, 0.100, 0.268, 0.001, 32),
+            conformal_oval(belly, 0.0, 0.05, -1, 0.096, 0.258, 0.010, 32),
+            conformal_oval(belly, 0.0, 0.05, -1, 0.082, 0.232, 0.023, 32),
+            conformal_oval(belly, 0.0, 0.05, -1, 0.052, 0.180, 0.034, 32),
+            conformal_oval(belly, 0.0, 0.05, -1, 0.018, 0.100, 0.038, 32),
+        ]
+    )
+    screw = [(0, 0.0032), (0.0018, 0.0032), (0.0026, 0.0022)]
+    for sx in (-0.078, 0.078):
+        for sy in (-0.15, 0.05, 0.25):
+            foot = belly.point((sx, sy), -1, 0.006)
+            hardware("Fasteners").revolve(foot, -Z, screw, 8)
+
+    # Belly L-band traffic shark-fin blade at (-0.15, -0.85).
+    conformal_blade(
+        belly,
+        parts("AntennaWhite", "TrafficAntenna"),
+        hardware,
+        x0=-0.15,
+        y0=-0.85,
+        side=-1,
+        chord=0.068,
+        height=0.072,
+        sweep=0.026,
+        thick=0.010,
+        mat_name="AntennaWhite",
+    )
+
+    # Low-profile boat-shaped belly marker beacon fairing at (0.0, -2.30).
+    hardware("DoorSeal").loft(
+        [conformal_oval(belly, 0.0, -2.30, -1, 0.036, 0.140, h, 28) for h in (-0.002, 0.0025)]
+    )
+    marker = parts("AntennaBeige", "MarkerBeaconAntenna")
+    marker.loft(
+        [
+            conformal_oval(belly, 0.0, -2.30, -1, 0.034, 0.134, 0.001, 28),
+            conformal_oval(belly, 0.0, -2.30, -1, 0.031, 0.125, 0.008, 28),
+            conformal_oval(belly, 0.0, -2.30, -1, 0.023, 0.104, 0.018, 28),
+            conformal_oval(belly, 0.0, -2.30, -1, 0.010, 0.064, 0.024, 28),
+        ]
+    )
+
+    # Aft belly UAT/ADS-B swept shark-fin blade at (0.0, -3.50), flush with aft belly skin.
+    conformal_blade(
+        belly,
+        parts("AntennaWhite", "AdsbAntenna"),
+        hardware,
+        x0=0.0,
+        y0=-3.50,
+        side=-1,
+        chord=0.072,
+        height=0.078,
+        sweep=0.028,
+        thick=0.010,
+        mat_name="AntennaWhite",
+    )
+
+
 def build(assembly, base):
     parts = assembly.group("Airframe", "cabin_exterior")
     hardware = assembly.group("Airframe/AntennaHardware", "cabin_exterior")
     roof = Skin(base, ["CabinTrim", "HighWingTrim"], 2)
+    spine = Skin(base, ["CabinTrim", "HighWingTrim", "CabinWhite"], 2)
+    belly = Skin(base, ["GearStruts", "CabinWhite", "CabinTrim"], 2)
     fin = Skin(base, ["CabinWhite", "CabinTrim"], 0)
     for side, name, label in ((1, "Com1Whip", "Right"), (-1, "Com2Whip", "Left")):
         communication(parts, hardware, roof, side, name)
         navigation(parts, hardware, fin, side, label)
+    gps_and_oat(parts, hardware, spine)
+    dorsal_elt(parts, hardware, spine)
+    belly_antennas(parts, hardware, belly)

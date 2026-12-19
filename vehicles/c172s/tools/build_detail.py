@@ -8,6 +8,7 @@ import argparse
 import json
 from pathlib import Path
 
+import airframe_hardware
 import antennas
 import cabin
 import cowling
@@ -111,6 +112,7 @@ def build(output):
     cabin.build(assembly, base)
     undercarriage.build(assembly)
     antennas.build(assembly, base)
+    airframe_hardware.build(assembly, base)
     exterior.build(assembly, base)
     wings.build(assembly, base)
     cowling.build(assembly, base, islands)

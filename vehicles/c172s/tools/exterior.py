@@ -3,7 +3,7 @@
 import numpy as np
 from cowling import round_shoulders
 from pxr import UsdGeom
-from surfaces import X, Y, Z, rounded, unit
+from surfaces import X, Y, Z, circle, rounded, unit
 
 
 class Skin:
@@ -68,7 +68,10 @@ class Skin:
 
 def build(assembly, base):
     shell = Skin(base, ["CabinWhite", "CabinStripe", "NoseCowlingWhite", "NoseCowlingStripe"], 0)
+    cowl_top = Skin(base, ["NoseCowlingWhite", "NoseCowlingStripe"], 2)
+    belly = Skin(base, ["GearStruts", "CabinWhite", "CabinTrim"], 2)
     outer = assembly.group("Airframe/Doors", "cabin_exterior")
+    ext_hw = assembly.group("Airframe/ExteriorHardware", "cabin_exterior")
     for side in (-1, 1):
         normal = side * X
         # Thin joint around the door up to the exposed border of the high wing.
@@ -87,18 +90,34 @@ def build(assembly, base):
             (-0.612, 0.434),
         ]
         shell.trace(outer("DoorSeal"), door, side, 0.0046, 0.005)
+        # Keep /Doors/Brushed strictly for the cabin door handle (reference.rs lever check).
         p = shell.point((-0.386, 0.034), side, 0.007)
-        outer("DoorSeal").box(p, (0.011, 0.125, 0.028), 0.004, 2, bevel=0.002)
-        outer("Brushed").box(p + 0.007 * normal, (0.009, 0.107, 0.016), 0.004, 3, bevel=0.002)
-        outer("Brushed").bar(p + 0.039 * Y, p + 0.039 * Y + 0.015 * normal, 0.014, 12)
+        outer("DoorSeal").box(p, (0.011, 0.128, 0.030), 0.005, 3, bevel=0.002)
+        outer("Brushed").box(p + 0.007 * normal, (0.009, 0.107, 0.016), 0.004, 3, bevel=0.0025)
+        outer("Brushed").bar(p + 0.039 * Y, p + 0.039 * Y + 0.015 * normal, 0.014, 16)
         lock = shell.point((-0.293, 0.034), side, 0.001)
-        outer("Fasteners").bar(lock, lock + 0.006 * normal, 0.009, 12)
-        outer("Oxide").bar(lock + 0.006 * normal, lock + 0.007 * normal, 0.004, 8)
+        outer("Fasteners").bar(lock, lock + 0.006 * normal, 0.009, 16)
+        outer("Oxide").bar(lock + 0.006 * normal, lock + 0.0072 * normal, 0.0038, 10)
+        outer("HardRubber").box(lock + 0.0074 * normal, (0.001, 0.0014, 0.0065), 0.0003)
+        # Multi-knuckle cabin door hinges with strap plates and chrome hinge pins.
         for z in (0.045, -0.416):
             hinge = shell.point((0.378 if z > 0 else 0.400, z), side, 0.003)
-            outer("WhitePaint").bar(hinge - 0.031 * Z, hinge + 0.031 * Z, 0.011, 10)
-            outer("Fasteners").bar(hinge - 0.003 * Z, hinge + 0.003 * Z, 0.0114, 10)
-        # Upper/lower cowl split and the stepped firewall joint.
+            outer("WhitePaint").box(hinge - 0.002 * normal, (0.008, 0.034, 0.044), 0.003, 2)
+            outer("WhitePaint").bar(hinge - 0.031 * Z, hinge + 0.031 * Z, 0.011, 14)
+            outer("Chrome").bar(hinge - 0.033 * Z, hinge + 0.033 * Z, 0.0042, 10)
+            for dz in (-0.012, 0.012):
+                outer("Fasteners").bar(hinge + (dz - 0.002) * Z, hinge + (dz + 0.002) * Z, 0.0115, 12)
+        # Cabin boarding step emerging cleanly from under the lower fuselage sill.
+        sill_edge = shell.point((0.120, -0.540), side, 0.0)
+        step_root = sill_edge - side * 0.065 * X - 0.065 * Z
+        step_bend = sill_edge + side * 0.068 * X - 0.145 * Z
+        step_tip = step_bend + side * 0.085 * X
+        ext_hw("WhitePaint").sweep([step_root, step_bend, step_tip], 0.0105, Y, 14)
+        pad_c = 0.5 * (step_bend + step_tip) + 0.008 * Z
+        ext_hw("HardRubber").box(pad_c, (0.088, 0.044, 0.008), 0.003, 2, bevel=0.0015)
+        for dy in (-0.014, 0.0, 0.014):
+            ext_hw("Charcoal").box(pad_c + dy * Y + 0.005 * Z, (0.078, 0.004, 0.0022), 0.0005)
+        # Upper/lower cowl split and the stepped firewall joint with slotted Camloc fasteners.
         cowl = assembly.group("Airframe/CowlHardware", "nose_cowling")
         split = [(0.971, 0.069), (1.42, 0.074), (1.72, 0.081), (1.75, 0.082)]
         shell.trace(cowl("Seam"), split, side, 0.004, 0.0025)
@@ -111,23 +130,56 @@ def build(assembly, base):
         )
         for y, z in (
             (1.01, 0.069),
+            (1.115, 0.070),
             (1.221, 0.071),
+            (1.330, 0.073),
             (1.437, 0.075),
+            (1.540, 0.0765),
             (1.64, 0.078),
             (0.977, 0.140),
+            (1.025, -0.025),
             (1.087, -0.198),
             (1.091, -0.414),
         ):
             p = round_shoulders(shell.point((y, z), side, 0.003)[None, :])[0]
-            cowl("Fasteners").bar(p - 0.004 * normal, p + 0.004 * normal, 0.007, 8)
-            cowl("DoorSeal").bar(p + 0.004 * normal, p + 0.005 * normal, 0.003, 6)
-    # Only the port wall has the rear baggage door.
-    door = rounded(0.443, 0.477, 0.049, 4) + [-1.503, -0.270]
+            cowl("DoorSeal").bar(p - 0.004 * normal, p + 0.0035 * normal, 0.0082, 12)
+            cowl("Fasteners").bar(p + 0.002 * normal, p + 0.0048 * normal, 0.0068, 12)
+            cowl("HardRubber").box(p + 0.0050 * normal, (0.0012, 0.0085, 0.0016), 0.0003)
+
+    # Starboard upper cowling oil-filler access door + hinge seam + recessed Camloc latch.
+    oil_loop = rounded(0.145, 0.140, 0.016, 4) + [0.275, 1.360]
+    cowl_hw = assembly.group("Airframe/CowlHardware", "nose_cowling")
+    cowl_top.trace(cowl_hw("Seam"), oil_loop, 1, 0.0035, 0.0022, True)
+    oil_latch = round_shoulders(cowl_top.point((0.325, 1.360), 1, 0.0028)[None, :])[0]
+    cowl_hw("Fasteners").bar(oil_latch - 0.002 * Z, oil_latch + 0.0025 * Z, 0.0075, 14)
+    cowl_hw("HardRubber").box(oil_latch + 0.0028 * Z, (0.009, 0.0018, 0.001), 0.0003)
+
+    # Port forward fuselage static pressure port button.
+    sp = shell.point((0.82, -0.12), -1, 0.0015)
+    ext_hw("Brushed").bar(sp + 0.002 * X, sp - 0.0025 * X, 0.011, 20)
+    ext_hw("HardRubber").bar(sp - 0.0022 * X, sp - 0.0030 * X, 0.0024, 12)
+
+    # Aft belly tail tie-down eye ring.
+    td = belly.point((0.0, -4.45), -1)
+    ext_hw("Forging").bar(td + 0.006 * Z, td - 0.014 * Z, 0.016, 16)
+    a, b = circle(20)
+    ring = td - 0.036 * Z + 0.025 * (np.outer(a, Y) + np.outer(b, Z))
+    ext_hw("Brushed").sweep(ring, 0.0055, X, 10, True)
+
+    # Only the port wall has the rear baggage door (flush latch, lock & dual aft hinges).
+    door = rounded(0.443, 0.477, 0.049, 5) + [-1.503, -0.270]
     shell.trace(outer("DoorSeal"), door, -1, 0.004, 0.005, True)
+    bh = shell.point((-1.658, -0.335), -1, 0.004)
+    ext_hw("DoorSeal").box(bh, (0.009, 0.078, 0.026), 0.004, 2)
+    ext_hw("Chrome").box(bh - 0.004 * X, (0.006, 0.062, 0.014), 0.003, 2, bevel=0.0015)
     for y in (-1.636, -1.681):
         p = shell.point((y, -0.335), -1, 0.004)
-        outer("Brushed").bar(p + X * 0.009, p - 0.003 * X, 0.011, 10)
-        outer("Oxide").bar(p - 0.003 * X, p - 0.005 * X, 0.005, 8)
+        outer("Brushed").bar(p + X * 0.009, p - 0.003 * X, 0.011, 12)
+        outer("Oxide").bar(p - 0.003 * X, p - 0.005 * X, 0.005, 10)
+    for hz in (-0.12, -0.40):
+        hp = shell.point((-1.292, hz), -1, 0.003)
+        ext_hw("WhitePaint").bar(hp - 0.024 * Z, hp + 0.024 * Z, 0.0075, 10)
+        ext_hw("Chrome").bar(hp - 0.026 * Z, hp + 0.026 * Z, 0.0032, 8)
 
 
 def grab_handles(assembly):

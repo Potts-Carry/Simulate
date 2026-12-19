@@ -16,6 +16,7 @@ pub(super) fn joints(prim: &Prim, role: PartRole) -> Result<Vec<ControlJoint>, M
             | PartRole::CabinGlass
             | PartRole::CabinExterior
             | PartRole::DisplaySurface
+            | PartRole::Elevator
     ) {
         return Ok(Vec::new());
     }
