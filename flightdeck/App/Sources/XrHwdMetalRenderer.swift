@@ -211,6 +211,7 @@ final class XrHwdMetalRenderer {
     private let hudPipeline: MTLRenderPipelineState
     private let linePipeline: MTLRenderPipelineState
     private let glyphPipeline: MTLRenderPipelineState
+    private let depthWriteAlwaysState: MTLDepthStencilState
     private var hudSlots: [XrHudSurface]
     private var hudSlot = 0
     private var lineBuffers: [[MTLBuffer]] = []
@@ -333,9 +334,10 @@ final class XrHwdMetalRenderer {
     init(
         device: MTLDevice,
         glyphAtlas: InstrumentGlyphAtlas,
-        colorFormat: MTLPixelFormat = .bgra8Unorm_srgb
+        colorFormat: MTLPixelFormat = .bgra8Unorm_srgb,
+        depthFormat: MTLPixelFormat = .depth32Float
     ) throws {
-        enum SetupError: Error { case bufferAllocation }
+        enum SetupError: Error { case bufferAllocation, depthState }
         let library = try device.makeLibrary(source: Self.shaderSource, options: nil)
         self.device = device
         self.glyphAtlas = glyphAtlas
@@ -346,6 +348,7 @@ final class XrHwdMetalRenderer {
             let desc = MTLRenderPipelineDescriptor()
             desc.vertexFunction = library.makeFunction(name: vertex)
             desc.fragmentFunction = library.makeFunction(name: fragment)
+            desc.depthAttachmentPixelFormat = depthFormat
             let color = desc.colorAttachments[0]
             color?.pixelFormat = colorFormat
             color?.isBlendingEnabled = true
@@ -355,6 +358,14 @@ final class XrHwdMetalRenderer {
             color?.destinationAlphaBlendFactor = .oneMinusSourceAlpha
             return try device.makeRenderPipelineState(descriptor: desc)
         }
+
+        let depthDesc = MTLDepthStencilDescriptor()
+        depthDesc.depthCompareFunction = .always
+        depthDesc.isDepthWriteEnabled = true
+        guard let depthState = device.makeDepthStencilState(descriptor: depthDesc) else {
+            throw SetupError.depthState
+        }
+        self.depthWriteAlwaysState = depthState
 
         self.hudPipeline = try makePremultipliedPipeline(vertex: "xrHudVertex", fragment: "xrHudFragment")
         self.linePipeline = try makePremultipliedPipeline(vertex: "xrLineVertex", fragment: "xrLineFragment")
@@ -504,11 +515,12 @@ final class XrHwdMetalRenderer {
             let vpEnuAtEye = vpWorld * Self.translationMatrix(cabinOrigin) * sceneMat * sceneFromEnu
 
             // 2a. Collimated HWD 3D unit-sphere strokes (horizon line, pitch ladder, flight path cues)
+            // Keep finite non-zero reversed-Z depth (`0.001 * w` ≈ 100 m) for hardware depth-tile retention.
             for (a, b) in frame.instruments.hwd3dStrokesEnu {
                 var ca = vpEnuCollimated * SIMD4<Float>(a, 0.0)
                 var cb = vpEnuCollimated * SIMD4<Float>(b, 0.0)
-                ca.z = 0.0
-                cb.z = 0.0
+                ca.z = 0.001 * max(ca.w, 0.0)
+                cb.z = 0.001 * max(cb.w, 0.0)
                 appendSegment(ca, cb, width: 2.8, color: green, viewport: viewport)
             }
 
@@ -537,7 +549,9 @@ final class XrHwdMetalRenderer {
             )
         }
 
-        // Encode capsule lines (halo pass 0, then core pass 1 so joined strokes never darken each other).
+        // Encode capsule lines with finite non-zero reversed-Z depth write so Vision Pro hardware
+        // depth-tile culling never drops above-horizon symbology.
+        encoder.setDepthStencilState(depthWriteAlwaysState)
         if !lineVertices.isEmpty && lineVertices.count <= Self.maxLineVertices {
             let buf = lineBuffers[frameSlot][index]
             lineVertices.withUnsafeBytes { raw in
@@ -579,7 +593,11 @@ final class XrHwdMetalRenderer {
             (SIMD4<Float>(b.left, b.bottom, b.depth, 0), SIMD2<Float>(0, 1)),
             (SIMD4<Float>(b.right, b.bottom, b.depth, 0), SIMD2<Float>(1, 1)),
         ]
-        let hudVerts = corners.map { HudVertex(position: vpHud * $0.0, uv: $0.1) }
+        let hudVerts = corners.map { corner -> HudVertex in
+            var pos = vpHud * corner.0
+            pos.z = 0.001 * max(pos.w, 0.0)
+            return HudVertex(position: pos, uv: corner.1)
+        }
         encoder.setRenderPipelineState(hudPipeline)
         hudVerts.withUnsafeBytes { raw in
             if let base = raw.baseAddress {
@@ -603,8 +621,8 @@ final class XrHwdMetalRenderer {
         for (a, b) in segs {
             var ca = vpCabin * SIMD4<Float>(a, 0.0)
             var cb = vpCabin * SIMD4<Float>(b, 0.0)
-            ca.z = 0.0
-            cb.z = 0.0
+            ca.z = 0.001 * max(ca.w, 0.0)
+            cb.z = 0.001 * max(cb.w, 0.0)
             appendSegment(ca, cb, width: 3.2, color: color, viewport: viewport)
         }
     }
@@ -799,10 +817,10 @@ final class XrHwdMetalRenderer {
                 let tip = dir * 0.56
                 let tail = dir * 0.44
                 let perp = SIMD2<Float>(-dir.y, dir.x) * 0.045
-                let tipClip = SIMD4<Float>(tip.x, tip.y, 0.0, 1.0)
-                let tailClip = SIMD4<Float>(tail.x, tail.y, 0.0, 1.0)
-                let wingL = SIMD4<Float>(tail.x + perp.x, tail.y + perp.y, 0.0, 1.0)
-                let wingR = SIMD4<Float>(tail.x - perp.x, tail.y - perp.y, 0.0, 1.0)
+                let tipClip = SIMD4<Float>(tip.x, tip.y, 0.001, 1.0)
+                let tailClip = SIMD4<Float>(tail.x, tail.y, 0.001, 1.0)
+                let wingL = SIMD4<Float>(tail.x + perp.x, tail.y + perp.y, 0.001, 1.0)
+                let wingR = SIMD4<Float>(tail.x - perp.x, tail.y - perp.y, 0.001, 1.0)
                 appendSegment(tailClip, tipClip, width: 3.0, color: cue.color, viewport: viewport)
                 appendSegment(wingL, tipClip, width: 2.6, color: cue.color, viewport: viewport)
                 appendSegment(wingR, tipClip, width: 2.6, color: cue.color, viewport: viewport)
@@ -814,10 +832,10 @@ final class XrHwdMetalRenderer {
     private func appendNdcDiamond(centerNdc: SIMD2<Float>, halfSizePx: Float, color: SIMD4<Float>, viewport: SIMD2<Float>) {
         let dx = halfSizePx * 2.0 / viewport.x
         let dy = halfSizePx * 2.0 / viewport.y
-        let n = SIMD4<Float>(centerNdc.x, centerNdc.y + dy, 0.0, 1.0)
-        let e = SIMD4<Float>(centerNdc.x + dx, centerNdc.y, 0.0, 1.0)
-        let s = SIMD4<Float>(centerNdc.x, centerNdc.y - dy, 0.0, 1.0)
-        let w = SIMD4<Float>(centerNdc.x - dx, centerNdc.y, 0.0, 1.0)
+        let n = SIMD4<Float>(centerNdc.x, centerNdc.y + dy, 0.001, 1.0)
+        let e = SIMD4<Float>(centerNdc.x + dx, centerNdc.y, 0.001, 1.0)
+        let s = SIMD4<Float>(centerNdc.x, centerNdc.y - dy, 0.001, 1.0)
+        let w = SIMD4<Float>(centerNdc.x - dx, centerNdc.y, 0.001, 1.0)
         appendSegment(n, e, width: 2.8, color: color, viewport: viewport)
         appendSegment(e, s, width: 2.8, color: color, viewport: viewport)
         appendSegment(s, w, width: 2.8, color: color, viewport: viewport)
@@ -846,12 +864,12 @@ final class XrHwdMetalRenderer {
             let x1 = cursorX + gw
             let y1 = startNdc.y + gh * 0.5
             let y0 = startNdc.y - gh * 0.5
-            glyphVertices.append(GlyphVertex(position: SIMD4(x0, y1, 0, 1), uv: SIMD2(entry.u0, entry.v0), color: color))
-            glyphVertices.append(GlyphVertex(position: SIMD4(x0, y0, 0, 1), uv: SIMD2(entry.u0, entry.v1), color: color))
-            glyphVertices.append(GlyphVertex(position: SIMD4(x1, y1, 0, 1), uv: SIMD2(entry.u1, entry.v0), color: color))
-            glyphVertices.append(GlyphVertex(position: SIMD4(x1, y1, 0, 1), uv: SIMD2(entry.u1, entry.v0), color: color))
-            glyphVertices.append(GlyphVertex(position: SIMD4(x0, y0, 0, 1), uv: SIMD2(entry.u0, entry.v1), color: color))
-            glyphVertices.append(GlyphVertex(position: SIMD4(x1, y0, 0, 1), uv: SIMD2(entry.u1, entry.v1), color: color))
+            glyphVertices.append(GlyphVertex(position: SIMD4(x0, y1, 0.001, 1), uv: SIMD2(entry.u0, entry.v0), color: color))
+            glyphVertices.append(GlyphVertex(position: SIMD4(x0, y0, 0.001, 1), uv: SIMD2(entry.u0, entry.v1), color: color))
+            glyphVertices.append(GlyphVertex(position: SIMD4(x1, y1, 0.001, 1), uv: SIMD2(entry.u1, entry.v0), color: color))
+            glyphVertices.append(GlyphVertex(position: SIMD4(x1, y1, 0.001, 1), uv: SIMD2(entry.u1, entry.v0), color: color))
+            glyphVertices.append(GlyphVertex(position: SIMD4(x0, y0, 0.001, 1), uv: SIMD2(entry.u0, entry.v1), color: color))
+            glyphVertices.append(GlyphVertex(position: SIMD4(x1, y0, 0.001, 1), uv: SIMD2(entry.u1, entry.v1), color: color))
             cursorX += adv
         }
     }
@@ -890,7 +908,10 @@ final class XrHwdMetalRenderer {
             let isEnd = index == 1 || index == 4 || index == 5
             let isAbove = index == 2 || index == 3 || index == 5
             let p = SIMD2(isEnd ? length + extent : -extent, isAbove ? extent : -extent)
-            let base = p.x < 0 ? a : b
+            var base = p.x < 0 ? a : b
+            // Enforce finite non-zero reversed-Z depth (`>= 0.001 * w`) so distant segments keep
+            // Vision Pro hardware depth-tiles alive.
+            base.z = max(base.z, 0.001 * base.w)
             let offset = (tangent * (p.x < 0 ? p.x : p.x - length) + normal * p.y) * 2.0 / viewport
             lineVertices.append(
                 LineVertex(

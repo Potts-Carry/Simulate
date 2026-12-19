@@ -116,7 +116,12 @@ fn build_dark_basemap_fills() -> Vec<Value> {
             "type": "fill",
             "source": "openmaptiles",
             "source-layer": "water",
-            "paint": { "fill-color": "#080e18" },
+            "paint": {
+                "fill-color": "#080e18",
+                "fill-outline-color": "#080e18",
+                "fill-antialias": false,
+                "fill-opacity": 1.0,
+            },
         }),
         json!({
             "id": "aero-dark-buildings",

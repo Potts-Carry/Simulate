@@ -186,6 +186,9 @@ final class XrCompositorRenderer: @unchecked Sendable {
     private var lastResetSequence: UInt64 = 0
     private var lastDegradedReported: Bool = false
     private var lastSsiModeReported: XrSsiMode = .hidden
+    private var lastSsiOrientationReported: XrSsiOrientationMode = .headingUp
+    private var lastFocusSent: (focused: Bool, gestureActive: Bool)?
+    private var lastFocusSendTime: CFTimeInterval = -100.0
     private var lastHeadPublishTime: CFTimeInterval = -100.0
     private var lastPlateRevision: UInt64 = UInt64.max
     private var lastFrameTime: CFTimeInterval = CACurrentMediaTime()
@@ -220,7 +223,8 @@ final class XrCompositorRenderer: @unchecked Sendable {
             self.hwdRenderer = try XrHwdMetalRenderer(
                 device: layerRenderer.device,
                 glyphAtlas: glyphAtlas,
-                colorFormat: colorFormat
+                colorFormat: colorFormat,
+                depthFormat: depthFormat
             )
         } catch {
             Self.logger.error("Failed to initialize XrHwdMetalRenderer: \(error.localizedDescription)")
@@ -515,10 +519,16 @@ final class XrCompositorRenderer: @unchecked Sendable {
                 bridge?.currentSsiMode = ssiMode
             }
         }
+        if let ssiOrientationMode = ssiFrame?.orientationMode, ssiOrientationMode != lastSsiOrientationReported {
+            lastSsiOrientationReported = ssiOrientationMode
+            Task { @MainActor [weak bridge] in
+                bridge?.ssiOrientationMode = ssiOrientationMode
+            }
+        }
 
         let ssiOffset: SIMD3<Float> = {
             guard let ssiFrame, ssiFrame.anchorOffsetCabinM.count >= 3 else {
-                return SIMD3<Float>(0.44, -0.20, -0.68)
+                return SIMD3<Float>(0.50, -0.28, -0.68)
             }
             return SIMD3<Float>(
                 ssiFrame.anchorOffsetCabinM[0],
@@ -528,6 +538,14 @@ final class XrCompositorRenderer: @unchecked Sendable {
         }()
         let ssiCenterWorld = (ssiAnchorOriginWorld ?? headOrigin) + qBoresight.act(ssiOffset)
         let ssiRadius = ssiFrame?.physicalRadiusM ?? XrSsiMath.defaultSsiRadiusM
+        let headUpWorld = simd_normalize(headRot3x3.columns.1)
+        let ssiOrientation: simd_quatf = XrSsiSubfrustumBuilder.headFacingRotation(
+            headOriginWorld: headOrigin,
+            ssiCenterWorld: ssiCenterWorld,
+            referenceUpWorld: headUpWorld,
+            bearingDeg: ssiFrame?.effectiveMapBearingDeg ?? 0.0
+        )
+        let edgeFadeActive = (ssiMode == .floatingGlobe) && (ssiFrame?.edgeFadeActive ?? true)
 
         menuGate.updateContext(
             headMatrix: headMatrix,
@@ -547,6 +565,7 @@ final class XrCompositorRenderer: @unchecked Sendable {
                 nowTime: nowMedia,
                 ssiFrame: ssiFrame,
                 ssiCenterWorld: ssiCenterWorld,
+                ssiOrientation: ssiOrientation,
                 headOrigin: headOrigin,
                 headForwardWorld: headForwardWorld,
                 vrPlacement: vrPlacement
@@ -663,6 +682,7 @@ final class XrCompositorRenderer: @unchecked Sendable {
                 commandBuffer: commandBuffer,
                 device: device,
                 colorFormat: layerRenderer.configuration.colorFormat,
+                depthFormat: layerRenderer.configuration.depthFormat,
                 safeVirtualOpacity: safeVirtualOpacity,
                 opaqueClear: ssiOpaque
             )
@@ -677,12 +697,9 @@ final class XrCompositorRenderer: @unchecked Sendable {
         var ssiSubfrustums: [XrSsiSubfrustum] = []
         let ssiGlobePlacement: XrSsiGlobePlacement? = {
             guard ssiMode == .floatingGlobe, !ssiOpaque, let ssiFrame else { return nil }
-            let qYaw = simd_quatf(angle: -ssiFrame.yawOffsetDeg * (.pi / 180.0), axis: SIMD3<Float>(0, 1, 0))
-            let qTilt = simd_quatf(angle: ssiFrame.tiltDeg * (.pi / 180.0), axis: SIMD3<Float>(1, 0, 0))
-            let qSsiWorld = qBoresight * qTilt * qYaw
             return XrSsiSubfrustumBuilder.ssiGlobePlacement(
                 ssiCenterWorld: ssiCenterWorld,
-                qSsiWorld: qSsiWorld,
+                qSsiWorld: ssiOrientation,
                 sphereRadiusM: ssiRadius,
                 zoomScaleMPerM: ssiFrame.zoomScaleMPerM
             )
@@ -750,6 +767,8 @@ final class XrCompositorRenderer: @unchecked Sendable {
                     globeDepthTexture: globeDepth,
                     globeSubfrustum: sub,
                     globePlacement: ssiGlobePlacement,
+                    ssiOrientation: ssiOrientation,
+                    edgeFadeActive: edgeFadeActive,
                     vrWorldFromSceneEnu: vrPlacement?.worldFromSceneEnu,
                     commandBuffer: commandBuffer
                 )
@@ -786,6 +805,12 @@ final class XrCompositorRenderer: @unchecked Sendable {
                 pass.colorAttachments[0].slice = mapInfo.sliceIndex
                 pass.colorAttachments[0].loadAction = .load
                 pass.colorAttachments[0].storeAction = .store
+                if mapInfo.textureIndex < drawable.depthTextures.count {
+                    pass.depthAttachment.texture = drawable.depthTextures[mapInfo.textureIndex]
+                    pass.depthAttachment.slice = mapInfo.sliceIndex
+                    pass.depthAttachment.loadAction = .load
+                    pass.depthAttachment.storeAction = .store
+                }
                 guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { continue }
                 encoder.label = "XR Pass3 HWD Eye \(index)"
                 hwdRenderer.encodeEye(
@@ -817,6 +842,7 @@ final class XrCompositorRenderer: @unchecked Sendable {
         nowTime: CFTimeInterval,
         ssiFrame: XrSsiRenderFrame,
         ssiCenterWorld: SIMD3<Float>,
+        ssiOrientation: simd_quatf,
         headOrigin: SIMD3<Float>,
         headForwardWorld: SIMD3<Float>,
         vrPlacement: XrVrPlanningPlacement?
@@ -826,6 +852,7 @@ final class XrCompositorRenderer: @unchecked Sendable {
             nowTime: nowTime,
             ssiCenterWorld: ssiCenterWorld,
             ssiRadiusM: ssiFrame.physicalRadiusM,
+            ssiOrientation: ssiOrientation,
             isVrPlanning: isVr,
             metersPerWorldMeter: ssiFrame.zoomScaleMPerM,
             headForwardWorld: headForwardWorld,
@@ -834,10 +861,15 @@ final class XrCompositorRenderer: @unchecked Sendable {
         if hasActiveHand || !events.isEmpty {
             menuGate.noteHandInteraction(nowTime: nowTime)
         }
+        // Dispatch gesture events (especially `.endRotateGesture`) BEFORE updating
+        // `setInteractionFocus(..., gestureActive: false)` so Rust evaluates `rotation_unlocked`
+        // before clearing the active-gesture state on release frames.
         for ev in events {
             switch ev {
-            case let .orbitDrag(dYaw, dTilt):
-                _ = controller.applySsiIntent(.orbitDrag(deltaYawDeg: dYaw, deltaTiltDeg: dTilt))
+            case let .twoHandRotate(dYaw):
+                _ = controller.applySsiIntent(.twoHandRotate(deltaYawDeg: dYaw))
+            case .endRotateGesture:
+                _ = controller.applySsiIntent(.endRotateGesture)
             case let .pinchZoom(factor):
                 _ = controller.applySsiIntent(.pinchZoom(factor: Double(factor)))
             case let .panGeo(dEast, dNorth):
@@ -857,6 +889,16 @@ final class XrCompositorRenderer: @unchecked Sendable {
                     }
                 }
             }
+        }
+        let toSsi = ssiCenterWorld - headOrigin
+        let toSsiLen = simd_length(toSsi)
+        let gazeFocused = (toSsiLen > 1e-4) && (simd_dot(headForwardWorld, toSsi / toSsiLen) >= cosf(22.0 * .pi / 180.0))
+        let focusState = (focused: gazeFocused, gestureActive: hasActiveHand)
+        let focusChanged = (lastFocusSent?.focused != focusState.focused) || (lastFocusSent?.gestureActive != focusState.gestureActive)
+        if focusChanged || (nowTime - lastFocusSendTime) >= 0.12 {
+            lastFocusSent = focusState
+            lastFocusSendTime = nowTime
+            _ = controller.applySsiIntent(.setInteractionFocus(focused: focusState.focused, gestureActive: focusState.gestureActive))
         }
     }
 

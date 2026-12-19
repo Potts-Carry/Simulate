@@ -46,6 +46,7 @@ fn ssi_ffi_intent_step_and_frame_json_round_trip() {
         ));
         let globe = take_string(flightdeck_session_ssi_frame_json(sess, 1_050));
         assert!(globe.contains(r#""zoom_scale_m_per_m":45000000.0"#));
+        assert!(globe.contains(r#""edge_fade_active":false"#));
 
         let zoom_in = CString::new(r#"{"type":"pinch_zoom","factor":100000.0}"#).unwrap();
         assert!(flightdeck_session_ssi_apply_intent_json(
@@ -54,6 +55,17 @@ fn ssi_ffi_intent_step_and_frame_json_round_trip() {
         ));
         let local = take_string(flightdeck_session_ssi_frame_json(sess, 1_060));
         assert!(local.contains(r#""zoom_scale_m_per_m":1500.0"#));
+        assert!(local.contains(r#""edge_fade_active":true"#));
+        assert!(local.contains(r#""orientation_mode":"heading_up""#));
+
+        let toggle_north = CString::new(r#"{"type":"toggle_orientation_mode"}"#).unwrap();
+        assert!(flightdeck_session_ssi_apply_intent_json(
+            sess,
+            toggle_north.as_ptr()
+        ));
+        let north = take_string(flightdeck_session_ssi_frame_json(sess, 1_070));
+        assert!(north.contains(r#""orientation_mode":"north_up""#));
+        assert!(north.contains(r#""effective_map_bearing_deg":0.0"#));
 
         let toggle = CString::new(r#"{"type":"toggle_vr_planning"}"#).unwrap();
         assert!(flightdeck_session_ssi_apply_intent_json(

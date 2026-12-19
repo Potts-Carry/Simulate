@@ -417,4 +417,56 @@ struct XrSsiAndProjectionTests {
         let justOut = XrSsiSubfrustumBuilder.ssiGlobePlacement(ssiCenterWorld: ssiCenter, qSsiWorld: qSsi, sphereRadiusM: radius, zoomScaleMPerM: fit * 1.001)
         #expect(abs(justIn.surfaceOffsetM - justOut.surfaceOffsetM) < 0.001)
     }
+
+    @Test("XrSsiSubfrustumBuilder headFacingRotation aims surface normal at head and rotates bearing cleanly")
+    func ssiHeadFacingRotationAndEdgeFade() {
+        let head = SIMD3<Float>(0.1, 1.4, 0.2)
+        let center = SIMD3<Float>(0.60, 1.12, -0.48)
+        let expectedNormal = simd_normalize(head - center)
+
+        // Normal (+Y local) must point straight toward the pilot's head regardless of bearing.
+        for bearing: Float in [0.0, 45.0, 90.0, 180.0, 270.0] {
+            let q = XrSsiSubfrustumBuilder.headFacingRotation(
+                headOriginWorld: head,
+                ssiCenterWorld: center,
+                referenceUpWorld: SIMD3<Float>(0, 1, 0),
+                bearingDeg: bearing
+            )
+            let actualNormal = q.act(SIMD3<Float>(0, 1, 0))
+            #expect(simd_length(actualNormal - expectedNormal) < 1e-4)
+        }
+
+        // At bearing == 90° (Heading-Up East), East (+X local) aligns with face-up (-Z at 0°).
+        let q0 = XrSsiSubfrustumBuilder.headFacingRotation(headOriginWorld: SIMD3(0, 0, 0), ssiCenterWorld: SIMD3(0, 0, -1), referenceUpWorld: SIMD3(0, 1, 0), bearingDeg: 0)
+        let q90 = XrSsiSubfrustumBuilder.headFacingRotation(headOriginWorld: SIMD3(0, 0, 0), ssiCenterWorld: SIMD3(0, 0, -1), referenceUpWorld: SIMD3(0, 1, 0), bearingDeg: 90)
+        #expect(simd_length(q0.act(SIMD3(0, 0, -1)) - SIMD3(0, 1, 0)) < 1e-4)
+        #expect(simd_length(q90.act(SIMD3(1, 0, 0)) - SIMD3(0, 1, 0)) < 1e-4)
+
+        // Radial edge fade: crisp limb for whole-Earth (active == false), soft feather for slice.
+        #expect(XrSsiSubfrustumBuilder.radialEdgeFade(distanceM: 0.175, radiusM: 0.175, edgeFadeActive: false) == 1.0)
+        #expect(XrSsiSubfrustumBuilder.radialEdgeFade(distanceM: 0.0, radiusM: 0.175, edgeFadeActive: true) == 1.0)
+        #expect(XrSsiSubfrustumBuilder.radialEdgeFade(distanceM: 0.130, radiusM: 0.175, edgeFadeActive: true) == 1.0)
+        let mid = XrSsiSubfrustumBuilder.radialEdgeFade(distanceM: 0.155, radiusM: 0.175, edgeFadeActive: true)
+        #expect(mid > 0.0 && mid < 1.0)
+        #expect(XrSsiSubfrustumBuilder.radialEdgeFade(distanceM: 0.175, radiusM: 0.175, edgeFadeActive: true) == 0.0)
+    }
+
+    @Test("XrSsiIntent encodes orientation mode, two-hand rotate, end gesture, and interaction focus")
+    func ssiOrientationAndGestureIntentRoundTrip() throws {
+        let intents: [XrSsiIntent] = [
+            .setOrientationMode(.northUp),
+            .setOrientationMode(.headingUp),
+            .toggleOrientationMode,
+            .twoHandRotate(deltaYawDeg: 18.0),
+            .endRotateGesture,
+            .setInteractionFocus(focused: true, gestureActive: false),
+        ]
+        let encoder = JSONEncoder()
+        let decoder = JSONDecoder()
+        for intent in intents {
+            let data = try encoder.encode(intent)
+            let decoded = try decoder.decode(XrSsiIntent.self, from: data)
+            #expect(decoded == intent)
+        }
+    }
 }

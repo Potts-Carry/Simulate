@@ -1,6 +1,9 @@
 //! Pure-Rust ENU scene frame builder for the Floating 3D `SSI` and `VR Planning` world.
 
-use super::state::{SSI_PHYSICAL_RADIUS_M, SsiClipVolume, SsiMode, SsiState};
+use super::state::{
+    SSI_PHYSICAL_RADIUS_M, SSI_WHOLE_EARTH_ZOOM_M_PER_M, SsiClipVolume, SsiMode,
+    SsiOrientationMode, SsiState,
+};
 use flightdeck_link::planet::PlanetaryReference;
 use flightdeck_link::telemetry::{OwnshipState, RouteWaypoint};
 use flightdeck_link::traffic::{SOURCE_MASK_PANEL, TrafficDisplayTarget};
@@ -111,7 +114,15 @@ pub struct SsiRenderFrame {
     pub center_alt_m: f64,
     /// Whether focus follows ownship automatically.
     pub follow_ownship: bool,
-    /// User orbit yaw offset in degrees.
+    /// Independent `NorthUp` / `HeadingUp` base orientation mode.
+    pub orientation_mode: SsiOrientationMode,
+    /// Combined map bearing in degrees `[0, 360)`.
+    pub effective_map_bearing_deg: f32,
+    /// True when temporary manual rotation offset is non-zero (`|manual_yaw_offset_deg| > 0.1`).
+    pub is_manually_rotated: bool,
+    /// True when zoomed inside whole-Earth fit (`zoom_scale_m_per_m < 36_405_764.6`) for soft radial feather.
+    pub edge_fade_active: bool,
+    /// User orbit/manual yaw offset in degrees.
     pub yaw_offset_deg: f32,
     /// User orbit tilt in degrees.
     pub tilt_deg: f32,
@@ -165,6 +176,13 @@ pub fn build_ssi_frame(input: &SsiFrameInput<'_>) -> SsiRenderFrame {
         .pinned_plate_corners_wgs84
         .and_then(|corners| project_plate_quad(corners, st.center_alt_m, plane.as_ref()));
 
+    let ownship_hdg_deg = ownship_marker.as_ref().map_or(0.0, |m| m.heading_true_deg);
+    let base_bearing = match st.orientation_mode {
+        SsiOrientationMode::HeadingUp => ownship_hdg_deg,
+        SsiOrientationMode::NorthUp => 0.0,
+    };
+    let effective_map_bearing_deg = (base_bearing + st.manual_yaw_offset_deg).rem_euclid(360.0);
+
     SsiRenderFrame {
         mode: st.mode,
         target_mode: st.target_mode,
@@ -179,6 +197,10 @@ pub fn build_ssi_frame(input: &SsiFrameInput<'_>) -> SsiRenderFrame {
         center_lon_deg: st.center_lon_deg,
         center_alt_m: st.center_alt_m,
         follow_ownship: st.follow_ownship,
+        orientation_mode: st.orientation_mode,
+        effective_map_bearing_deg,
+        is_manually_rotated: st.manual_yaw_offset_deg.abs() > 0.1,
+        edge_fade_active: st.zoom_scale_m_per_m < SSI_WHOLE_EARTH_ZOOM_M_PER_M,
         yaw_offset_deg: st.yaw_offset_deg,
         tilt_deg: st.tilt_deg,
         selected_track_id: st.selected_track_id,

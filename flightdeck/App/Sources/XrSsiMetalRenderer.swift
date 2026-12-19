@@ -40,7 +40,7 @@ final class XrSsiMetalRenderer {
         var mode: UInt32          // 0 = unbounded, 1 = spherical, 2 = cylindrical
         var radius: Float
         var halfHeight: Float
-        var padding: Float = 0.0
+        var edgeFade: Float = 0.0 // 1.0 = smooth radial edge fade (local/regional slice), 0.0 = crisp limb (whole-Earth)
     }
 
     private struct GlobeClipVertex {
@@ -62,7 +62,7 @@ final class XrSsiMetalRenderer {
         uint mode;
         float radius;
         float halfHeight;
-        float padding;
+        float edgeFade;
     };
 
     struct GlobeClipUniforms {
@@ -79,6 +79,15 @@ final class XrSsiMetalRenderer {
             return length(localPos.xz) > clip.radius || abs(localPos.y) > clip.halfHeight;
         }
         return false;
+    }
+
+    inline float radialEdgeFade(float3 localPos, ClipUniforms clip) {
+        if (clip.mode == 0u || clip.edgeFade < 0.5f) {
+            return 1.0f;
+        }
+        const float dist = (clip.mode == 2u) ? length(localPos.xz) : length(localPos);
+        const float t = clamp(dist / max(clip.radius, 0.05f), 0.0f, 1.0f);
+        return 1.0f - smoothstep(0.76f, 1.0f, t);
     }
 
     struct GlobeClipVertexIn {
@@ -125,13 +134,18 @@ final class XrSsiMetalRenderer {
         if (isClipped(localPos, u.clip)) {
             discard_fragment();
         }
+        const float fade = radialEdgeFade(localPos, u.clip);
+        if (fade < 0.004f) {
+            discard_fragment();
+        }
         const float4 c = colorTex.sample(linearSampler, in.uv);
-        if (c.a < 0.002f) {
+        const float alpha = c.a * fade;
+        if (alpha < 0.002f) {
             discard_fragment();
         }
         const float4 mainClip = u.mainVpFromSsi * float4(localPos, 1.0f);
-        const float outDepth = (mainClip.w > 1e-6f) ? clamp(mainClip.z / mainClip.w, 0.0f, 1.0f) : 0.0f;
-        return { float4(c.rgb * c.a, c.a), outDepth };
+        const float outDepth = (mainClip.w > 1e-6f) ? clamp(max(mainClip.z / mainClip.w, 0.0005f), 0.0005f, 1.0f) : 0.0005f;
+        return { float4(c.rgb * alpha, alpha), outDepth };
     }
 
     struct CapsuleVertexIn {
@@ -164,27 +178,17 @@ final class XrSsiMetalRenderer {
         if (isClipped(in.localPos, clip)) {
             discard_fragment();
         }
-        const float2 delta = float2(
-            in.capsule.x - clamp(in.capsule.x, 0.0f, in.capsule.z),
-            in.capsule.y
-        );
-        const float dist = length(delta) - in.capsule.w;
-        const float coverage = 1.0f - smoothstep(-0.75f, 0.75f, dist);
-        const float alpha = in.color.a * coverage;
-        if (alpha < 0.002f) {
+        const float fade = radialEdgeFade(in.localPos, clip);
+        if (fade < 0.004f) {
             discard_fragment();
         }
-        return float4(in.color.rgb * alpha, alpha);
-    }
-
-    fragment float4 ssiRimCapsuleFragment(CapsuleFragIn in [[stage_in]]) {
         const float2 delta = float2(
             in.capsule.x - clamp(in.capsule.x, 0.0f, in.capsule.z),
             in.capsule.y
         );
         const float dist = length(delta) - in.capsule.w;
         const float coverage = 1.0f - smoothstep(-0.75f, 0.75f, dist);
-        const float alpha = in.color.a * coverage;
+        const float alpha = in.color.a * coverage * fade;
         if (alpha < 0.002f) {
             discard_fragment();
         }
@@ -219,7 +223,12 @@ final class XrSsiMetalRenderer {
         if (isClipped(in.localPos, clip)) {
             discard_fragment();
         }
-        return float4(in.color.rgb * in.color.a, in.color.a);
+        const float fade = radialEdgeFade(in.localPos, clip);
+        if (fade < 0.004f) {
+            discard_fragment();
+        }
+        const float alpha = in.color.a * fade;
+        return float4(in.color.rgb * alpha, alpha);
     }
 
     struct TexVertexIn {
@@ -251,12 +260,17 @@ final class XrSsiMetalRenderer {
         if (isClipped(in.localPos, clip)) {
             discard_fragment();
         }
-        constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
-        const float4 c = plateTex.sample(linearSampler, in.uv);
-        if (c.a < 0.01f) {
+        const float fade = radialEdgeFade(in.localPos, clip);
+        if (fade < 0.004f) {
             discard_fragment();
         }
-        return float4(c.rgb * c.a * 0.92f, c.a * 0.92f);
+        constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
+        const float4 c = plateTex.sample(linearSampler, in.uv);
+        const float alpha = c.a * 0.92f * fade;
+        if (alpha < 0.01f) {
+            discard_fragment();
+        }
+        return float4(c.rgb * alpha, alpha);
     }
     """
 
@@ -264,7 +278,6 @@ final class XrSsiMetalRenderer {
     private let depthFormat: MTLPixelFormat
     private let globeClipPipeline: MTLRenderPipelineState
     private let capsulePipeline: MTLRenderPipelineState
-    private let rimPipeline: MTLRenderPipelineState
     private let fillPipeline: MTLRenderPipelineState
     private let texPipeline: MTLRenderPipelineState
     private let depthWriteEnabledState: MTLDepthStencilState
@@ -272,7 +285,6 @@ final class XrSsiMetalRenderer {
 
     private var capsuleBuffers: [[MTLBuffer]] = []
     private var fillBuffers: [[MTLBuffer]] = []
-    private var rimBuffers: [[MTLBuffer]] = []
     private var texBuffers: [[MTLBuffer]] = []
     private var subQuadBuffers: [[MTLBuffer]] = []
     private var slotIndex: Int = 0
@@ -280,7 +292,6 @@ final class XrSsiMetalRenderer {
     private var depthTextures: [MTLTexture] = []
     private var capsuleVerts: [SsiCapsuleVertex] = []
     private var fillVerts: [SsiFillVertex] = []
-    private var rimVerts: [SsiCapsuleVertex] = []
     private var texVerts: [SsiTexVertex] = []
     private var plateTexture: MTLTexture?
     private var plateImageObjectId: ObjectIdentifier?
@@ -312,7 +323,6 @@ final class XrSsiMetalRenderer {
 
         self.globeClipPipeline = try makePipeline(vertex: "ssiGlobeClipVertex", fragment: "ssiGlobeClipFragment")
         self.capsulePipeline = try makePipeline(vertex: "ssiCapsuleVertex", fragment: "ssiCapsuleFragment")
-        self.rimPipeline = try makePipeline(vertex: "ssiCapsuleVertex", fragment: "ssiRimCapsuleFragment")
         self.fillPipeline = try makePipeline(vertex: "ssiFillVertex", fragment: "ssiFillFragment")
         self.texPipeline = try makePipeline(vertex: "ssiTexVertex", fragment: "ssiTexFragment")
 
@@ -355,11 +365,6 @@ final class XrSsiMetalRenderer {
             stride: MemoryLayout<SsiFillVertex>.stride,
             label: "SSI Fill"
         )
-        self.rimBuffers = try makePool(
-            capacity: XrSsiBufferLayout.maxRimVertices,
-            stride: MemoryLayout<SsiCapsuleVertex>.stride,
-            label: "SSI Rim"
-        )
         self.texBuffers = try makePool(
             capacity: XrSsiBufferLayout.maxTexVertices,
             stride: MemoryLayout<SsiTexVertex>.stride,
@@ -373,7 +378,6 @@ final class XrSsiMetalRenderer {
 
         self.capsuleVerts.reserveCapacity(2_048)
         self.fillVerts.reserveCapacity(512)
-        self.rimVerts.reserveCapacity(1_024)
         self.texVerts.reserveCapacity(16)
     }
 
@@ -441,6 +445,8 @@ final class XrSsiMetalRenderer {
         globeDepthTexture: MTLTexture?,
         globeSubfrustum: XrSsiSubfrustum?,
         globePlacement: XrSsiGlobePlacement?,
+        ssiOrientation: simd_quatf,
+        edgeFadeActive: Bool,
         vrWorldFromSceneEnu: simd_float4x4?,
         commandBuffer: MTLCommandBuffer
     ) {
@@ -451,18 +457,27 @@ final class XrSsiMetalRenderer {
         let vpW = map.viewport.width > 0 ? Float(map.viewport.width) : Float(colorTex.width)
         let vpH = map.viewport.height > 0 ? Float(map.viewport.height) : Float(colorTex.height)
         let viewport = SIMD2<Float>(vpW, vpH)
-        ensureDepthTextures(matching: drawable)
-        guard index < depthTextures.count else { return }
 
+        // Write Pass 2 color AND finite reversed-Z depth directly to `drawable.depthTextures` so
+        // Vision Pro hardware depth-tile culling retains every floating SSI pixel above the horizon.
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = colorTex
         pass.colorAttachments[0].slice = map.sliceIndex
         pass.colorAttachments[0].loadAction = .load
         pass.colorAttachments[0].storeAction = .store
-        pass.depthAttachment.texture = depthTextures[index]
-        pass.depthAttachment.loadAction = .clear
-        pass.depthAttachment.storeAction = .dontCare
-        pass.depthAttachment.clearDepth = 0.0 // Reversed-Z far
+        if map.textureIndex < drawable.depthTextures.count {
+            pass.depthAttachment.texture = drawable.depthTextures[map.textureIndex]
+            pass.depthAttachment.slice = map.sliceIndex
+            pass.depthAttachment.loadAction = .load
+            pass.depthAttachment.storeAction = .store
+        } else {
+            ensureDepthTextures(matching: drawable)
+            guard index < depthTextures.count else { return }
+            pass.depthAttachment.texture = depthTextures[index]
+            pass.depthAttachment.loadAction = .clear
+            pass.depthAttachment.storeAction = .dontCare
+            pass.depthAttachment.clearDepth = 0.0
+        }
 
         guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
         encoder.label = "XR Pass2 SSI Eye \(index)"
@@ -483,10 +498,7 @@ final class XrSsiMetalRenderer {
             scale = 1.0
             surfaceOffsetM = 0.0
         } else {
-            let qYaw = simd_quatf(angle: -frame.yawOffsetDeg * (.pi / 180.0), axis: SIMD3<Float>(0, 1, 0))
-            let qTilt = simd_quatf(angle: frame.tiltDeg * (.pi / 180.0), axis: SIMD3<Float>(1, 0, 0))
-            let qSsiWorld = qArkitFromCabin * qTilt * qYaw
-            var m = simd_float4x4(qSsiWorld)
+            var m = simd_float4x4(ssiOrientation)
             m.columns.3 = SIMD4<Float>(ssiCenterWorld.x, ssiCenterWorld.y, ssiCenterWorld.z, 1.0)
             worldFromSsi = m
             scale = globePlacement?.effectiveScale ?? Float(max(frame.metersPerWorldMeter, 1e-9))
@@ -494,13 +506,12 @@ final class XrSsiMetalRenderer {
         }
         let vpSsi = vpWorld * worldFromSsi
 
-        var clip = makeClipUniforms(frame.clipVolume)
+        var clip = makeClipUniforms(frame.clipVolume, edgeFadeActive: edgeFadeActive)
         let isUnbounded = (clip.mode == 0)
         let isVrPlanning = (frame.mode == .vrPlanning)
 
         capsuleVerts.removeAll(keepingCapacity: true)
         fillVerts.removeAll(keepingCapacity: true)
-        rimVerts.removeAll(keepingCapacity: true)
         texVerts.removeAll(keepingCapacity: true)
 
         // 1. Real 3D Clipped Globe / Terrain Slice projected via tight HD sub-frustum quad!
@@ -548,11 +559,6 @@ final class XrSsiMetalRenderer {
         // 2. Pure-Rust SSI route segments, waypoints, ownship chevron, traffic, and airspace rings.
         buildOverlays(frame: frame, scale: scale, surfaceOffsetM: surfaceOffsetM, vpSsi: vpSsi, viewport: viewport, isVrPlanning: isVrPlanning)
 
-        // 3. Glass rim around spherical / cylindrical clip volume (only when bounded).
-        if !isUnbounded {
-            buildClipRim(vpSsi: vpSsi, clip: clip, viewport: viewport)
-        }
-
         // Draw translucent fallback fill (depth write OFF).
         if !fillVerts.isEmpty {
             let buf = fillBuffers[slotIndex][index]
@@ -573,7 +579,9 @@ final class XrSsiMetalRenderer {
                 SIMD2(0, 0), SIMD2(1, 1), SIMD2(0, 1),
             ]
             for (idx, lp) in [p[0], p[1], p[2], p[0], p[2], p[3]].enumerated() {
-                texVerts.append(SsiTexVertex(position: vpSsi * SIMD4<Float>(lp, 1.0), localPos: lp, uv: uvs[idx]))
+                var pos = vpSsi * SIMD4<Float>(lp, 1.0)
+                pos.z = max(pos.z, 0.0005 * max(pos.w, 0.0))
+                texVerts.append(SsiTexVertex(position: pos, localPos: lp, uv: uvs[idx]))
             }
             let buf = texBuffers[slotIndex][index]
             let count = XrSsiBufferLayout.clampedVertexCount(texVerts.count, capacity: XrSsiBufferLayout.maxTexVertices)
@@ -595,17 +603,6 @@ final class XrSsiMetalRenderer {
             encoder.setRenderPipelineState(capsulePipeline)
             encoder.setVertexBuffer(buf, offset: 0, index: 0)
             encoder.setFragmentBytes(&clip, length: MemoryLayout<ClipUniforms>.size, index: 0)
-            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: count)
-        }
-
-        // Draw unclipped translucent glass clip rim AA capsules (depth write OFF).
-        if !rimVerts.isEmpty {
-            let buf = rimBuffers[slotIndex][index]
-            let count = XrSsiBufferLayout.clampedVertexCount(rimVerts.count, capacity: XrSsiBufferLayout.maxRimVertices)
-            copyIntoBuffer(rimVerts, count: count, buffer: buf)
-            encoder.setDepthStencilState(depthWriteDisabledState)
-            encoder.setRenderPipelineState(rimPipeline)
-            encoder.setVertexBuffer(buf, offset: 0, index: 0)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: count)
         }
 
@@ -714,27 +711,6 @@ final class XrSsiMetalRenderer {
             if !isVrPlanning && t.enuM.count >= 3 && abs(t.enuM[2] * scale) > 0.005 {
                 let ground = enuToLocal([t.enuM[0], t.enuM[1], 0.0], scale: scale, surfaceOffsetM: surfaceOffsetM, isVrPlanning: false)
                 appendCapsule(p, ground, widthPx: 1.5, vp: vpSsi, viewport: viewport, color: SIMD4(col.x, col.y, col.z, col.w * 0.45), into: &capsuleVerts, capacity: cap)
-            }
-        }
-    }
-
-    private func buildClipRim(vpSsi: simd_float4x4, clip: ClipUniforms, viewport: SIMD2<Float>) {
-        let rimColor = SIMD4<Float>(0.55, 0.85, 1.0, 0.44)
-        let r = clip.radius
-        let cap = XrSsiBufferLayout.maxRimVertices
-        if clip.mode == 1 {
-            appendHorizontalCircle(radius: r, y: 0, segs: 64, widthPx: 2.4, vp: vpSsi, viewport: viewport, color: rimColor, into: &rimVerts, capacity: cap)
-            appendVerticalRing(radius: r, segs: 64, rotateY: 0, widthPx: 1.8, vp: vpSsi, viewport: viewport, color: rimColor * SIMD4(1, 1, 1, 0.6), into: &rimVerts, capacity: cap)
-            appendVerticalRing(radius: r, segs: 64, rotateY: .pi * 0.5, widthPx: 1.8, vp: vpSsi, viewport: viewport, color: rimColor * SIMD4(1, 1, 1, 0.6), into: &rimVerts, capacity: cap)
-        } else if clip.mode == 2 {
-            let hh = clip.halfHeight
-            appendHorizontalCircle(radius: r, y: hh, segs: 64, widthPx: 2.4, vp: vpSsi, viewport: viewport, color: rimColor, into: &rimVerts, capacity: cap)
-            appendHorizontalCircle(radius: r, y: -hh, segs: 64, widthPx: 2.4, vp: vpSsi, viewport: viewport, color: rimColor, into: &rimVerts, capacity: cap)
-            for k in 0..<4 {
-                let a = Float(k) * (.pi * 0.5)
-                let x = cosf(a) * r
-                let z = sinf(a) * r
-                appendCapsule(SIMD3(x, -hh, z), SIMD3(x, hh, z), widthPx: 1.8, vp: vpSsi, viewport: viewport, color: rimColor * SIMD4(1, 1, 1, 0.6), into: &rimVerts, capacity: cap)
             }
         }
     }
@@ -871,7 +847,8 @@ final class XrSsiMetalRenderer {
             let isEnd = index == 1 || index == 4 || index == 5
             let isAbove = index == 2 || index == 3 || index == 5
             let p = SIMD2(isEnd ? length + extent : -extent, isAbove ? extent : -extent)
-            let baseClip = p.x < 0 ? aClip : bClip
+            var baseClip = p.x < 0 ? aClip : bClip
+            baseClip.z = max(baseClip.z, 0.0005 * max(baseClip.w, 0.0))
             let baseLocal = p.x < 0 ? la : lb
             let offset = (tangent * (p.x < 0 ? p.x : p.x - length) + normal * p.y) * 2.0 / viewport
             target.append(
@@ -893,9 +870,11 @@ final class XrSsiMetalRenderer {
         color: SIMD4<Float>
     ) {
         guard fillVerts.count + 3 <= XrSsiBufferLayout.maxFillVertices else { return }
-        fillVerts.append(SsiFillVertex(position: vp * SIMD4<Float>(a, 1.0), localPos: a, color: color))
-        fillVerts.append(SsiFillVertex(position: vp * SIMD4<Float>(b, 1.0), localPos: b, color: color))
-        fillVerts.append(SsiFillVertex(position: vp * SIMD4<Float>(c, 1.0), localPos: c, color: color))
+        for pt in [a, b, c] {
+            var pos = vp * SIMD4<Float>(pt, 1.0)
+            pos.z = max(pos.z, 0.0005 * max(pos.w, 0.0))
+            fillVerts.append(SsiFillVertex(position: pos, localPos: pt, color: color))
+        }
     }
 
     private func copyIntoBuffer<T>(_ array: [T], count: Int, buffer: MTLBuffer) {
@@ -909,14 +888,15 @@ final class XrSsiMetalRenderer {
         }
     }
 
-    private func makeClipUniforms(_ volume: XrSsiClipVolume) -> ClipUniforms {
+    private func makeClipUniforms(_ volume: XrSsiClipVolume, edgeFadeActive: Bool) -> ClipUniforms {
+        let fade: Float = edgeFadeActive ? 1.0 : 0.0
         switch volume {
         case .unbounded:
-            ClipUniforms(mode: 0, radius: 1_000.0, halfHeight: 1_000.0)
+            return ClipUniforms(mode: 0, radius: 1_000.0, halfHeight: 1_000.0, edgeFade: 0.0)
         case let .spherical(radiusM):
-            ClipUniforms(mode: 1, radius: max(radiusM, 0.05), halfHeight: max(radiusM, 0.05))
+            return ClipUniforms(mode: 1, radius: max(radiusM, 0.05), halfHeight: max(radiusM, 0.05), edgeFade: fade)
         case let .cylindrical(radiusM, halfHeightM):
-            ClipUniforms(mode: 2, radius: max(radiusM, 0.05), halfHeight: max(halfHeightM, 0.03))
+            return ClipUniforms(mode: 2, radius: max(radiusM, 0.05), halfHeight: max(halfHeightM, 0.03), edgeFade: fade)
         }
     }
 

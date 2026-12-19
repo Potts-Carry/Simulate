@@ -29,19 +29,30 @@ final class XrEyeTargets {
         return { float4(positions[id], 0.0f, 1.0f), uvs[id] };
     }
 
-    fragment float4 xrPass1CompositeFragment(
+    struct CompositeFragOut {
+        float4 color [[color(0)]];
+        float depth [[depth(any)]];
+    };
+
+    fragment CompositeFragOut xrPass1CompositeFragment(
         CompositeOut in [[stage_in]],
         texture2d<float> srcColor [[texture(0)]],
+        depth2d<float> srcDepth [[texture(1)]],
         constant float &opacity [[buffer(0)]]
     ) {
         constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
+        constexpr sampler depthSampler(filter::nearest, address::clamp_to_edge);
         const float4 c = srcColor.sample(linearSampler, in.uv);
         const float outA = clamp(c.a * opacity, 0.0f, 1.0f);
         if (outA < 0.001f) {
             discard_fragment();
         }
+        // Write finite non-zero reversed-Z depth (~200 m minimum) for ALL visible pixels including
+        // above-horizon translucent airspace so Vision Pro hardware depth-tile culling never drops them.
+        const float d = srcDepth.sample(depthSampler, in.uv);
+        const float outDepth = clamp(max(d, 0.0005f), 0.0005f, 1.0f);
         // Premultiplied alpha output matching `.bgra8Unorm_srgb` compositor blending.
-        return float4(c.rgb * opacity, outA);
+        return { float4(c.rgb * opacity, outA), outDepth };
     }
     """
 
@@ -50,8 +61,10 @@ final class XrEyeTargets {
     private var presentedColors: [MTLTexture] = []
     private var presentedDepths: [MTLTexture] = []
     private var compositePipeline: MTLRenderPipelineState?
+    private var compositeDepthState: MTLDepthStencilState?
     private var pipelineDevice: MTLDevice?
     private var pipelineColorFormat: MTLPixelFormat?
+    private var pipelineDepthFormat: MTLPixelFormat?
 
     var hasPresentedFrame: Bool { !presentedColors.isEmpty }
 
@@ -111,18 +124,23 @@ final class XrEyeTargets {
     }
 
     /// Composites Pass 1 stereo textures into `drawable` applying `safeVirtualOpacity` via a
-    /// full-screen Metal quad pass, and copies depth cleanly into `drawable.depthTextures`.
+    /// full-screen Metal quad pass that also writes finite non-zero reversed-Z depth (`>= 0.0005`)
+    /// directly into `drawable.depthTextures` so Vision Pro hardware depth-tile culling never drops
+    /// above-horizon translucent airspace.
     func copy(
         to drawable: LayerRenderer.Drawable,
         commandBuffer: MTLCommandBuffer,
         device: MTLDevice,
         colorFormat: MTLPixelFormat,
+        depthFormat: MTLPixelFormat,
         safeVirtualOpacity: Float,
         opaqueClear: Bool = false
     ) {
-        ensureCompositePipeline(device: device, colorFormat: colorFormat)
+        ensureCompositePipeline(device: device, colorFormat: colorFormat, depthFormat: depthFormat)
         guard presentedColors.count == drawable.views.count,
-              let pipeline = compositePipeline
+              presentedDepths.count == drawable.views.count,
+              let pipeline = compositePipeline,
+              let depthState = compositeDepthState
         else {
             clear(drawable, commandBuffer: commandBuffer, opaque: opaqueClear)
             return
@@ -144,56 +162,27 @@ final class XrEyeTargets {
             pass.colorAttachments[0].clearColor = opaqueClear
                 ? MTLClearColor(red: 0.02, green: 0.03, blue: 0.05, alpha: 1.0)
                 : MTLClearColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0)
+            if map.textureIndex < drawable.depthTextures.count {
+                pass.depthAttachment.texture = drawable.depthTextures[map.textureIndex]
+                pass.depthAttachment.slice = map.sliceIndex
+                pass.depthAttachment.loadAction = shouldClear ? .clear : .load
+                pass.depthAttachment.storeAction = .store
+                pass.depthAttachment.clearDepth = opaqueClear ? 1e-8 : 0.0
+            }
             guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { continue }
             encoder.label = "XR Pass1 composite eye \(index)"
             if map.viewport.width > 0 && map.viewport.height > 0 {
                 encoder.setViewport(map.viewport)
             }
             if opacity > 0.001 {
+                encoder.setDepthStencilState(depthState)
                 encoder.setRenderPipelineState(pipeline)
                 encoder.setFragmentTexture(presentedColors[index], index: 0)
+                encoder.setFragmentTexture(presentedDepths[index], index: 1)
                 encoder.setFragmentBytes(&opacity, length: MemoryLayout<Float>.size, index: 0)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             }
             encoder.endEncoding()
-        }
-
-        // Blit depth textures for compositor reprojection (and clear if needed).
-        if opacity > 0.001, let blit = commandBuffer.makeBlitCommandEncoder() {
-            blit.label = "XR Pass1 depth copy"
-            for (index, view) in drawable.views.enumerated() {
-                let map = view.textureMap
-                if map.textureIndex < drawable.depthTextures.count {
-                    let origin = MTLOrigin(
-                        x: max(Int(map.viewport.originX), 0),
-                        y: max(Int(map.viewport.originY), 0),
-                        z: 0
-                    )
-                    copyTexture(
-                        presentedDepths[index],
-                        to: drawable.depthTextures[map.textureIndex],
-                        slice: map.sliceIndex,
-                        origin: origin,
-                        blit: blit
-                    )
-                }
-            }
-            blit.endEncoding()
-        } else {
-            var clearedDepthTargets = Set<Int>()
-            for view in drawable.views {
-                let map = view.textureMap
-                guard map.textureIndex < drawable.depthTextures.count else { continue }
-                let key = map.textureIndex * 1024 + map.sliceIndex
-                guard clearedDepthTargets.insert(key).inserted else { continue }
-                let pass = MTLRenderPassDescriptor()
-                pass.depthAttachment.texture = drawable.depthTextures[map.textureIndex]
-                pass.depthAttachment.slice = map.sliceIndex
-                pass.depthAttachment.loadAction = .clear
-                pass.depthAttachment.storeAction = .store
-                pass.depthAttachment.clearDepth = opaqueClear ? 1e-8 : 0.0
-                commandBuffer.makeRenderCommandEncoder(descriptor: pass)?.endEncoding()
-            }
         }
     }
 
@@ -226,8 +215,15 @@ final class XrEyeTargets {
         }
     }
 
-    private func ensureCompositePipeline(device: MTLDevice, colorFormat: MTLPixelFormat) {
-        if compositePipeline != nil && pipelineDevice === device && pipelineColorFormat == colorFormat {
+    private func ensureCompositePipeline(
+        device: MTLDevice,
+        colorFormat: MTLPixelFormat,
+        depthFormat: MTLPixelFormat
+    ) {
+        if compositePipeline != nil && compositeDepthState != nil
+            && pipelineDevice === device
+            && pipelineColorFormat == colorFormat
+            && pipelineDepthFormat == depthFormat {
             return
         }
         guard let library = try? device.makeLibrary(source: Self.compositeShaderSource, options: nil) else {
@@ -236,6 +232,7 @@ final class XrEyeTargets {
         let desc = MTLRenderPipelineDescriptor()
         desc.vertexFunction = library.makeFunction(name: "xrPass1CompositeVertex")
         desc.fragmentFunction = library.makeFunction(name: "xrPass1CompositeFragment")
+        desc.depthAttachmentPixelFormat = depthFormat
         let color = desc.colorAttachments[0]
         color?.pixelFormat = colorFormat
         color?.isBlendingEnabled = true
@@ -243,10 +240,18 @@ final class XrEyeTargets {
         color?.destinationRGBBlendFactor = .oneMinusSourceAlpha
         color?.sourceAlphaBlendFactor = .one
         color?.destinationAlphaBlendFactor = .oneMinusSourceAlpha
-        if let state = try? device.makeRenderPipelineState(descriptor: desc) {
+
+        let depthDesc = MTLDepthStencilDescriptor()
+        depthDesc.depthCompareFunction = .always
+        depthDesc.isDepthWriteEnabled = true
+
+        if let state = try? device.makeRenderPipelineState(descriptor: desc),
+           let depthState = device.makeDepthStencilState(descriptor: depthDesc) {
             compositePipeline = state
+            compositeDepthState = depthState
             pipelineDevice = device
             pipelineColorFormat = colorFormat
+            pipelineDepthFormat = depthFormat
         }
     }
 

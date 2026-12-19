@@ -13,6 +13,7 @@ final class XrCompositorBridge: @unchecked Sendable {
     var trackingAlertMessage: String?
     var showPreflightRequest: UInt64 = 0
     var currentSsiMode: XrSsiMode = .hidden
+    var ssiOrientationMode: XrSsiOrientationMode = .headingUp
 
     @ObservationIgnored private let lock = NSLock()
     @ObservationIgnored private var _trackingResetSequence: UInt64 = 0
@@ -377,6 +378,9 @@ struct CockpitControlView: View {
                             setSsiZoom(targetZoomMPerM: XrSsiSubfrustumBuilder.localPresetZoomMPerM)
                             _ = controller.applySsiIntent(.recenterOwnship)
                         }
+                        Button(compositorBridge.ssiOrientationMode.shortLabel) {
+                            _ = controller.applySsiIntent(.toggleOrientationMode)
+                        }
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
@@ -485,6 +489,19 @@ struct CockpitControlView: View {
                 }
                 .buttonStyle(.bordered)
                 .tint(compositorBridge.currentSsiMode == .hidden ? .secondary : xrSwiftColor(AvionicsColorSystem.active))
+
+                if compositorBridge.currentSsiMode != .hidden {
+                    Button {
+                        _ = controller.applySsiIntent(.toggleOrientationMode)
+                    } label: {
+                        Text(compositorBridge.ssiOrientationMode.shortLabel)
+                            .font(.caption.monospaced().bold())
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(xrSwiftColor(AvionicsColorSystem.commanded))
+                }
 
                 Button {
                     alignCabinBoresight()

@@ -16,8 +16,8 @@ use serde_json::{Map, Value, json};
 
 /// Default source ID for Flightbag airspace vector tiles.
 pub const DEFAULT_AIRSPACE_SOURCE_ID: &str = "airspace";
-/// Default terrain exaggeration for Vision Pro XR 3D relief.
-pub const DEFAULT_XR_TERRAIN_EXAGGERATION: f64 = 1.2;
+/// Default terrain exaggeration for Vision Pro XR 3D relief (matches iPad `1.0` to prevent water/coastline cracks).
+pub const DEFAULT_XR_TERRAIN_EXAGGERATION: f64 = 1.0;
 
 /// Configuration for [`build_airspace_layers_json`], unifying iPad and Vision Pro airspace styling.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

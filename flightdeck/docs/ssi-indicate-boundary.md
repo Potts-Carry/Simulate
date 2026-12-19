@@ -42,8 +42,13 @@ FlightDeckByteBuffer flightdeck_session_ssi_frame_json(
 
 - `{"type":"set_mode","mode":"hidden"|"floating_globe"|"vr_planning"}`
 - `{"type":"toggle_vr_planning"}`
+- `{"type":"set_orientation_mode","mode":"north_up"|"heading_up"}`
+- `{"type":"toggle_orientation_mode"}`
 - `{"type":"pinch_zoom","factor":2.0}`
 - `{"type":"orbit_drag","delta_yaw_deg":15.0,"delta_tilt_deg":-5.0}`
+- `{"type":"two_hand_rotate","delta_yaw_deg":18.0}` (`12.0°` anti-misrotation deadzone)
+- `{"type":"end_rotate_gesture"}` (snaps back to `0°` if deadzone was not broken)
+- `{"type":"set_interaction_focus","focused":true,"gesture_active":false}` (`3.0 s` auto-return when unfocused & idle)
 - `{"type":"pan_geo","delta_east_m":1500.0,"delta_north_m":-500.0}`
 - `{"type":"recenter_ownship"}`
 - `{"type":"set_clip_shape","shape":"sphere"|"cylinder"}`

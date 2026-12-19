@@ -1,7 +1,10 @@
 //! Unit & integration tests for pure-Rust `flightdeck_core::ssi`.
 
 use flightdeck_core::gdl90::{Gdl90ParticipantReport, encode_participant_frame};
-use flightdeck_core::ssi::{SSI_MAX_ZOOM_M_PER_M, SSI_MIN_ZOOM_M_PER_M, SSI_PHYSICAL_RADIUS_M};
+use flightdeck_core::ssi::{
+    SSI_DEFAULT_ANCHOR_CABIN_M, SSI_MAX_ZOOM_M_PER_M, SSI_MIN_ZOOM_M_PER_M, SSI_PHYSICAL_RADIUS_M,
+    SsiOrientationMode,
+};
 use flightdeck_core::{
     FlightDeckSession, PlanetaryReference, SsiClipShape, SsiClipVolume, SsiMode,
     TelemetrySourceMode,
@@ -70,6 +73,69 @@ fn ssi_zoom_reaches_whole_earth_and_local_runway_with_locked_bubble() -> R {
     assert!((local.zoom_scale_m_per_m - SSI_MIN_ZOOM_M_PER_M).abs() < 1e-6);
     assert!((local.zoom_scale_m_per_m - 1_500.0).abs() < 1e-6);
     assert!((local.meters_per_world_meter - 1.0 / 1_500.0).abs() < 1e-12);
+    assert!(local.edge_fade_active);
+    assert!(!globe.edge_fade_active);
+    Ok(())
+}
+
+#[test]
+fn ssi_anchor_orientation_deadzone_and_3s_focus_return() -> R {
+    let mut sess = FlightDeckSession::new_on(PlanetaryReference::earth_wgs84_egm96())?;
+    sess.set_source_mode(TelemetrySourceMode::Gdl90Live);
+    let own = Gdl90ParticipantReport {
+        namespace: AddressNamespace::Icao,
+        address: 0x00AD_99B0,
+        latitude_deg: 40.6895,
+        longitude_deg: -74.1745,
+        pressure_altitude_ft: Some(3_000),
+        track_or_heading_deg: Some(90.0),
+        horizontal_speed_kt: Some(115.0),
+        vertical_speed_fpm: Some(0.0),
+        airborne: true,
+        nic: 9,
+        nac_p: 9,
+        emitter_category: Some(EmitterCategory::LightAircraft),
+        callsign: Some("N9758H".to_owned()),
+        traffic_alert: false,
+    };
+    sess.ingest_gdl90_bytes(&encode_participant_frame(0x0A, &own), 1_000);
+    let initial = sess.ssi_render_frame(1_010);
+    assert_eq!(initial.anchor_offset_cabin_m, SSI_DEFAULT_ANCHOR_CABIN_M);
+    assert_eq!(initial.anchor_offset_cabin_m, [0.50, -0.28, -0.68]);
+    assert_eq!(initial.orientation_mode, SsiOrientationMode::HeadingUp);
+    assert!((initial.effective_map_bearing_deg - 90.0).abs() < 0.5);
+    assert!(!initial.is_manually_rotated);
+
+    assert!(sess.ssi_apply_intent_json(r#"{"type":"two_hand_rotate","delta_yaw_deg":8.0}"#));
+    assert!(!sess.ssi_render_frame(1_020).is_manually_rotated);
+    assert!(sess.ssi_apply_intent_json(r#"{"type":"end_rotate_gesture"}"#));
+    assert!(sess.ssi_apply_intent_json(r#"{"type":"two_hand_rotate","delta_yaw_deg":32.0}"#));
+    let rot = sess.ssi_render_frame(1_030);
+    assert!(rot.is_manually_rotated && (rot.effective_map_bearing_deg - 110.0).abs() < 0.5);
+    assert!(sess.ssi_apply_intent_json(r#"{"type":"end_rotate_gesture"}"#));
+    assert!(
+        sess.ssi_apply_intent_json(
+            r#"{"type":"pan_geo","delta_east_m":500.0,"delta_north_m":0.0}"#
+        )
+    );
+    assert!(sess.ssi_apply_intent_json(
+        r#"{"type":"set_interaction_focus","focused":false,"gesture_active":false}"#
+    ));
+    for _ in 0..10 {
+        sess.ssi_step(0.2);
+    }
+    assert!(sess.ssi_render_frame(3_030).is_manually_rotated);
+    for _ in 0..16 {
+        sess.ssi_step(0.25);
+    }
+    sess.ingest_gdl90_bytes(&encode_participant_frame(0x0A, &own), 7_020);
+    let back = sess.ssi_render_frame(7_030);
+    assert!(!back.is_manually_rotated && back.follow_ownship);
+    assert!((back.effective_map_bearing_deg - 90.0).abs() < 0.5);
+    assert!(sess.ssi_apply_intent_json(r#"{"type":"toggle_orientation_mode"}"#));
+    let north = sess.ssi_render_frame(7_040);
+    assert_eq!(north.orientation_mode, SsiOrientationMode::NorthUp);
+    assert!(north.effective_map_bearing_deg.abs() < 0.5);
     Ok(())
 }
 

@@ -331,6 +331,51 @@ public enum XrSsiSubfrustumBuilder {
         )
     }
 
+    /// Computes the SSI surface-normal-to-head rotation so local `+Y` (surface normal out of the
+    /// Earth/map face at `ssiCenterWorld`) ALWAYS points straight toward `headOriginWorld`, with
+    /// `bearingDeg` (`NorthUp` = `0°`, `HeadingUp` = `ownshipHeading`, plus any manual twist)
+    /// rotating cleanly around that surface normal.
+    public static func headFacingRotation(
+        headOriginWorld: SIMD3<Float>,
+        ssiCenterWorld: SIMD3<Float>,
+        referenceUpWorld: SIMD3<Float>,
+        bearingDeg: Float
+    ) -> simd_quatf {
+        let toHead = headOriginWorld - ssiCenterWorld
+        let dist = simd_length(toHead)
+        let yAxis = (dist.isFinite && dist > 1e-4) ? (toHead / dist) : SIMD3<Float>(0, 0, 1)
+        let upLen = simd_length(referenceUpWorld)
+        let upSeed = (upLen.isFinite && upLen > 1e-4) ? (referenceUpWorld / upLen) : SIMD3<Float>(0, 1, 0)
+        // Project reference up orthogonal to face normal; fall back if looking straight down/up.
+        var projUp = upSeed - yAxis * simd_dot(upSeed, yAxis)
+        if simd_length_squared(projUp) < 1e-5 {
+            let fallback = abs(yAxis.z) < 0.9 ? SIMD3<Float>(0, 0, -1) : SIMD3<Float>(1, 0, 0)
+            projUp = fallback - yAxis * simd_dot(fallback, yAxis)
+        }
+        let faceUp = simd_normalize(projUp)
+        // Right-handed basis: +X = East (right), +Y = Out of map toward head, +Z = South (down on map).
+        let zAxis = -faceUp
+        let xAxis = simd_normalize(simd_cross(yAxis, zAxis))
+        let qFace = simd_normalize(simd_quatf(simd_float3x3(columns: (xAxis, yAxis, zAxis))))
+        let bearingRad = bearingDeg * (Float.pi / 180.0)
+        let qBearing = simd_quatf(angle: bearingRad, axis: SIMD3<Float>(0, 1, 0))
+        return simd_normalize(qFace * qBearing)
+    }
+
+    /// Smooth radial feather (`1.0` inside `0.76 * radius` fading to `0.0` at `radius`) used
+    /// when displaying a local/regional curved slice (`edgeFadeActive == true`) with no cage.
+    public static func radialEdgeFade(
+        distanceM: Float,
+        radiusM: Float,
+        edgeFadeActive: Bool
+    ) -> Float {
+        guard edgeFadeActive else { return 1.0 }
+        let t = min(max(distanceM / max(radiusM, 0.05), 0.0), 1.0)
+        let u = min(max((t - 0.76) / (1.0 - 0.76), 0.0), 1.0)
+        let smooth = u * u * (3.0 - 2.0 * u)
+        return 1.0 - smooth
+    }
+
     /// Computes Pass 2 `world_from_scene` with exact zero-jump continuous `vertical-perspective`
     /// globe math across the entire zoom range (`1_500..=45_000_000 m/m`):
     /// - `effectiveScale` is always pure undistorted `1.0 / zoomScaleMPerM` (no clamp, no dead zone).
