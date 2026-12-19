@@ -171,7 +171,12 @@ private struct MaplibreCoverageMetalView: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> PadMapHostView {
-        let hostView = PadMapHostView(frame: .zero, overscanBucketPt: 128.0, settleDelaySeconds: 0.35)
+        let hostView = PadMapHostView(
+            frame: .zero,
+            overscanBucketPt: 128.0,
+            expandToScreenOnDrag: false,
+            settleDelaySeconds: 0.50
+        )
         hostView.backgroundColor = UIColor(red: 0.03, green: 0.06, blue: 0.10, alpha: 1.0)
         let view = hostView.metalView
         view.colorPixelFormat = .bgra8Unorm
@@ -302,7 +307,7 @@ private struct MaplibreCoverageMetalView: UIViewRepresentable {
             CATransaction.setDisableActions(true)
             if let metalLayer = view.layer as? CAMetalLayer {
                 metalLayer.contentsGravity = .center
-                metalLayer.removeAnimation(forKey: "bounds")
+                PadSyncResizeMTKView.removeBoundsAnimations(from: metalLayer)
                 if !metalLayer.presentsWithTransaction {
                     metalLayer.presentsWithTransaction = true
                 }
@@ -483,8 +488,13 @@ private struct MaplibreCoverageMetalView: UIViewRepresentable {
                 || abs(lastRenderedPixelRatio - mapPixelRatio) > 0.005
             let settleWindow = (nowMedia - lastInteractionMediaTime) < 0.35
 
-            let shouldRender = isPerformingSyncDraw || isGesturing || stateChanged || hasReadyWork || settleWindow
-            let desiredFps = shouldRender ? 60 : (stillLoading ? 12 : 2)
+            let hostActivelyResizing = (hostView?.isLiveResizingOrAnimating == true)
+            let shouldRender: Bool = if hostActivelyResizing && !isPerformingSyncDraw && !isGesturing && !stateChanged {
+                false
+            } else {
+                isPerformingSyncDraw || isGesturing || stateChanged || hasReadyWork
+            }
+            let desiredFps = (shouldRender || settleWindow) ? 60 : (stillLoading ? 12 : 2)
             if view.preferredFramesPerSecond != desiredFps {
                 view.preferredFramesPerSecond = desiredFps
             }

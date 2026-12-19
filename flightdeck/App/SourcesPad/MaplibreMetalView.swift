@@ -368,12 +368,21 @@ final class PadSyncResizeMTKView: MTKView {
         }
     }
 
+    /// Removes every CoreAnimation bounds/size/transform animation (including `"bounds.size"`
+    /// added by SwiftUI/UIKit layout transitions) from `targetLayer`.
+    static func removeBoundsAnimations(from targetLayer: CALayer) {
+        guard let keys = targetLayer.animationKeys() else { return }
+        for key in keys where key.contains("bounds") || key.contains("size") || key.contains("transform") {
+            targetLayer.removeAnimation(forKey: key)
+        }
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         UIView.performWithoutAnimation {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            layer.removeAnimation(forKey: "bounds")
+            Self.removeBoundsAnimations(from: layer)
             if let metalLayer = layer as? CAMetalLayer {
                 metalLayer.contentsGravity = .center
             }
@@ -381,7 +390,7 @@ final class PadSyncResizeMTKView: MTKView {
                 if subview.frame != bounds {
                     subview.frame = bounds
                 }
-                subview.layer.removeAnimation(forKey: "bounds")
+                Self.removeBoundsAnimations(from: subview.layer)
                 subview.layer.removeAnimation(forKey: "position")
             }
             CATransaction.commit()
@@ -419,16 +428,22 @@ final class PadMapHostView: UIView {
     private var settleWorkItem: DispatchWorkItem?
     private var isOverscanActive: Bool = false
 
+    /// Whether outward interactive drags jump straight to the current screen's safe extent
+    /// (zero mid-drag bucket crossings and zero extra RAM over full-screen) instead of stepping
+    /// in `overscanBucketPt` increments.
+    private let expandToScreenOnDrag: Bool
     private let overscanBucketPt: CGFloat
     private let settleDelaySeconds: TimeInterval
 
     init(
         frame: CGRect = .zero,
         overscanBucketPt: CGFloat = 256.0,
-        settleDelaySeconds: TimeInterval = 0.35
+        expandToScreenOnDrag: Bool = true,
+        settleDelaySeconds: TimeInterval = 0.65
     ) {
         self.metalView = PadSyncResizeMTKView(frame: .zero, device: nil)
         self.overscanBucketPt = overscanBucketPt
+        self.expandToScreenOnDrag = expandToScreenOnDrag
         self.settleDelaySeconds = settleDelaySeconds
         super.init(frame: frame)
         clipsToBounds = true
@@ -441,7 +456,8 @@ final class PadMapHostView: UIView {
     required init?(coder: NSCoder) {
         self.metalView = PadSyncResizeMTKView(frame: .zero, device: nil)
         self.overscanBucketPt = 256.0
-        self.settleDelaySeconds = 0.35
+        self.expandToScreenOnDrag = true
+        self.settleDelaySeconds = 0.65
         super.init(coder: coder)
         clipsToBounds = true
         isOpaque = true
@@ -552,6 +568,9 @@ final class PadMapHostView: UIView {
         let layerBoundsAnim = findActiveBoundsAnimation()
         let isAnimated = inheritedAnim || (layerBoundsAnim != nil)
         let maxExtent = maxLogicalOverscanExtent(for: scale)
+        let screenBounds = (window?.windowScene?.screen ?? window?.screen ?? UIScreen.main).bounds.size
+        let safeScreenW = min(max(screenBounds.width, hostSize.width), max(hostSize.width, maxExtent))
+        let safeScreenH = min(max(screenBounds.height, hostSize.height), max(hostSize.height, maxExtent))
 
         let targetCanvas: CGSize
         if isAnimated {
@@ -559,6 +578,10 @@ final class PadMapHostView: UIView {
             let reqH = max(previousHostSize.height, hostSize.height)
             if activeCanvasSize.width >= reqW - 0.5 && activeCanvasSize.height >= reqH - 0.5 {
                 targetCanvas = activeCanvasSize
+            } else if expandToScreenOnDrag {
+                let growW = max(reqW, min(max(reqW, safeScreenW), max(reqW, maxExtent)))
+                let growH = max(reqH, min(max(reqH, safeScreenH), max(reqH, maxExtent)))
+                targetCanvas = CGSize(width: growW, height: growH)
             } else {
                 let growW = max(reqW, min(Self.ceilToBucket(reqW, bucket: overscanBucketPt), max(reqW, maxExtent)))
                 let growH = max(reqH, min(Self.ceilToBucket(reqH, bucket: overscanBucketPt), max(reqH, maxExtent)))
@@ -569,6 +592,13 @@ final class PadMapHostView: UIView {
             let needGrowH = hostSize.height > activeCanvasSize.height + 0.5
             if !needGrowW && !needGrowH {
                 targetCanvas = activeCanvasSize
+            } else if expandToScreenOnDrag {
+                // Jump directly to the current orientation's safe screen bounds in ONE reallocation
+                // so the entire outward/diagonal drag has zero further GPU stalls and zero extra RAM
+                // compared to full-screen.
+                let nextW = max(activeCanvasSize.width, safeScreenW)
+                let nextH = max(activeCanvasSize.height, safeScreenH)
+                targetCanvas = CGSize(width: nextW, height: nextH)
             } else {
                 let pad = overscanBucketPt * 0.5
                 let nextW: CGFloat = needGrowW
@@ -593,7 +623,7 @@ final class PadMapHostView: UIView {
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
                 metalView.bounds = CGRect(origin: .zero, size: targetCanvas)
-                metalView.layer.removeAnimation(forKey: "bounds")
+                PadSyncResizeMTKView.removeBoundsAnimations(from: metalView.layer)
                 CATransaction.commit()
             }
         }
@@ -610,12 +640,15 @@ final class PadMapHostView: UIView {
                 metalView.center = newCenter
                 CATransaction.commit()
             }
-            let posAnim = CABasicAnimation(keyPath: "position")
+            // Clone `boundsAnim` (preserving `CASpringAnimation` damping/stiffness/mass when present).
+            let posAnim = (boundsAnim.copy() as? CABasicAnimation) ?? CABasicAnimation(keyPath: "position")
+            posAnim.keyPath = "position"
             posAnim.fromValue = NSValue(cgPoint: oldCenter)
             posAnim.toValue = NSValue(cgPoint: newCenter)
-            posAnim.duration = boundsAnim.duration > 0 ? boundsAnim.duration : 0.25
-            posAnim.timingFunction = boundsAnim.timingFunction
-            posAnim.fillMode = boundsAnim.fillMode
+            posAnim.byValue = nil
+            if posAnim.duration <= 0 {
+                posAnim.duration = 0.25
+            }
             metalView.layer.add(posAnim, forKey: "position")
         } else {
             UIView.performWithoutAnimation {
@@ -676,7 +709,7 @@ final class PadMapHostView: UIView {
             CATransaction.setDisableActions(true)
             metalView.bounds = CGRect(origin: .zero, size: hostSize)
             metalView.center = targetCenter
-            metalView.layer.removeAnimation(forKey: "bounds")
+            PadSyncResizeMTKView.removeBoundsAnimations(from: metalView.layer)
             metalView.layer.removeAnimation(forKey: "position")
             if needsShrink {
                 onCanvasResize?(self, metalView, true)
@@ -720,7 +753,12 @@ struct MaplibreMetalView: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> PadMapHostView {
-        let hostView = PadMapHostView(frame: .zero, overscanBucketPt: 256.0, settleDelaySeconds: 0.35)
+        let hostView = PadMapHostView(
+            frame: .zero,
+            overscanBucketPt: 256.0,
+            expandToScreenOnDrag: true,
+            settleDelaySeconds: 0.65
+        )
         let view = hostView.metalView
         view.colorPixelFormat = .bgra8Unorm
         view.framebufferOnly = false
@@ -2592,7 +2630,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             Self.syncBackingScaleAndDrawable(width: targetW, height: targetH, for: view)
             if let metalLayer = view.layer as? CAMetalLayer {
                 metalLayer.contentsGravity = .center
-                metalLayer.removeAnimation(forKey: "bounds")
+                PadSyncResizeMTKView.removeBoundsAnimations(from: metalLayer)
                 if !metalLayer.presentsWithTransaction {
                     metalLayer.presentsWithTransaction = true
                 }
@@ -2987,23 +3025,40 @@ struct MaplibreMetalView: UIViewRepresentable {
                 || abs(lastRenderedPixelRatio - mapPixelRatio) > 0.005
             let settleWindowActive = (nowMedia - lastActiveInteractionMediaTime) < 0.35
 
+            let hostActivelyResizing = (hostView?.isLiveResizingOrAnimating == true)
             if parent.primaryMode == .map {
-                mapNeedsRender = isUserGestureActive
-                    || pitchRampStartTime != nil
-                    || bearingRampStartTime != nil
-                    || stateOrCameraChanged
-                    || tracksUpdatedThisTick
-                    || appliedAsyncGeoJson
-                    || skyChangedThisTick
-                    || closurePulseUpdated
-                    || rendererReadyToDraw
-                    || settleWindowActive
+                // Only render when camera, style, tracks, GeoJSON, viewport, or arrived tiles actually
+                // changed (or during an active gesture / ramp / synchronous resize). Never force
+                // redundant Metal draws during `settleWindowActive`, and while `hostView` is actively
+                // resizing/animating with an already-sufficient overscan canvas, defer background
+                // tile/label-fade draws so `CAMetalLayer.nextDrawable()` never blocks the main thread
+                // during an iPadOS window drag!
+                if hostActivelyResizing && !isPerformingSyncDraw && !isUserGestureActive && !stateOrCameraChanged {
+                    mapNeedsRender = false
+                } else {
+                    mapNeedsRender = isPerformingSyncDraw
+                        || isUserGestureActive
+                        || pitchRampStartTime != nil
+                        || bearingRampStartTime != nil
+                        || stateOrCameraChanged
+                        || tracksUpdatedThisTick
+                        || appliedAsyncGeoJson
+                        || skyChangedThisTick
+                        || closurePulseUpdated
+                        || rendererReadyToDraw
+                }
             }
 
             let overlayTrafficChanged = lastOverlayTrafficRev != parent.controller.trafficOverlayRevision
             let desiredFps: Int
             if mapNeedsRender {
-                desiredFps = maxInteractiveFps(for: view)
+                desiredFps = isResizingNow
+                    ? min(maxInteractiveFps(for: view), 60)
+                    : maxInteractiveFps(for: view)
+            } else if settleWindowActive {
+                // Keep CADisplayLink polling fast during the 350 ms settle window with zero GPU draws
+                // so newly arriving tiles render on the immediate next VSync without stalling the swapchain.
+                desiredFps = min(maxInteractiveFps(for: view), 60)
             } else if liveMoving || parent.followMode != .free || parent.controller.isPreviewingTrack {
                 desiredFps = (parent.primaryMode == .svs || parent.followMode != .free || parent.controller.isPreviewingTrack) ? 60 : 30
             } else if geoJsonPipeline.hasActiveOrReadyWork {
