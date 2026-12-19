@@ -1,42 +1,198 @@
 import SwiftUI
 import UIKit
 
-/// Shared layout metrics and safe-area-aware floating control placement for iPadOS.
-///
-/// Follows the `Pilotage` layout rule: floating controls sit over an `ignoresSafeArea()` map
-/// canvas and apply `max(edgeInset, safe.<edge>)` through a single shared helper — never summing
-/// fixed padding on top of system safe-area insets.
+/// Shared layout metrics, reactive windowing context, and safe-area-aware floating control placement
+/// for iPadOS / iOS (including iPadOS 26 resizable windows and iPhone compact widths).
 enum PadMetrics {
     static let edgeInset: CGFloat = 14
+    static let compactEdgeInset: CGFloat = 10
     static let buttonSize: CGFloat = 44
     static let cornerRadius: CGFloat = 14
     static let pillCornerRadius: CGFloat = 22
     static let controlSpacing: CGFloat = 8
-    static let windowControlsClearance: CGFloat = 78
+    /// Horizontal clearance for iPadOS 26 top-leading window traffic-light controls.
+    static let windowControlsClearance: CGFloat = 88
+    /// Vertical clearance below iPadOS 26 window traffic-light controls when narrow/compact windowed.
+    static let windowControlsTopClearance: CGFloat = 38
+    /// Bottom clearance so bottom dock pills stay well clear of the iPadOS window resize grabber.
+    static let windowBottomClearance: CGFloat = 22
+    /// Bottom-trailing clearance so bottom-right pills stay clear of the curved window resize corner.
+    static let windowBottomTrailingClearance: CGFloat = 24
 }
 
+/// Responsive horizontal layout tier derived from window width.
+enum PadLayoutTier: Equatable, Sendable {
+    /// Width `< 580` pt (iPhone portrait, Slide Over, narrow iPadOS windows).
+    case compact
+    /// Width `580..<880` pt (iPad Split View, portrait iPad, iPhone landscape, medium windows).
+    case medium
+    /// Width `>= 880` pt (full-screen landscape iPad, wide iPadOS windows).
+    case regular
+}
+
+/// Reactive layout metrics injected from `PadCockpitView` into all HUD chrome and floating panels.
+struct PadLayoutContext: Equatable, Sendable {
+    var size: CGSize = CGSize(width: 1194, height: 834)
+    var safeAreaInsets: EdgeInsets = EdgeInsets()
+    var isWindowed: Bool = false
+
+    var tier: PadLayoutTier {
+        if size.width < 580 {
+            return .compact
+        } else if size.width < 880 {
+            return .medium
+        } else {
+            return .regular
+        }
+    }
+
+    var isCompact: Bool { tier == .compact }
+    var isShortHeight: Bool { size.height < 520 }
+    var availableWidth: CGFloat { max(size.width - safeAreaInsets.leading - safeAreaInsets.trailing, 280) }
+    var availableHeight: CGFloat { max(size.height - safeAreaInsets.top - safeAreaInsets.bottom, 320) }
+
+    /// Top inset to apply inside a safe-area-respecting container (never double-adds `safeAreaInsets.top`).
+    var topChromePadding: CGFloat {
+        if isWindowed, isCompact, safeAreaInsets.top < PadMetrics.windowControlsTopClearance {
+            return max(PadMetrics.windowControlsTopClearance - safeAreaInsets.top, 6)
+        }
+        if safeAreaInsets.top > 0 {
+            return isCompact ? 4 : 6
+        }
+        return isCompact ? PadMetrics.compactEdgeInset : PadMetrics.edgeInset
+    }
+
+    /// Extra leading padding on Row 1 to clear iPadOS 26 window traffic lights on medium/regular windows.
+    var topRowLeadingExtraPadding: CGFloat {
+        guard isWindowed, !isCompact, safeAreaInsets.top < PadMetrics.windowControlsTopClearance else {
+            return 0
+        }
+        return max(0, PadMetrics.windowControlsClearance - (safeAreaInsets.leading + leadingChromePadding))
+    }
+
+    /// Leading inset to apply inside a safe-area-respecting container.
+    var leadingChromePadding: CGFloat {
+        if safeAreaInsets.leading > 20 {
+            return 8
+        }
+        return isCompact ? PadMetrics.compactEdgeInset : PadMetrics.edgeInset
+    }
+
+    /// Trailing inset to apply inside a safe-area-respecting container.
+    var trailingChromePadding: CGFloat {
+        if safeAreaInsets.trailing > 20 {
+            return 8
+        }
+        return isCompact ? PadMetrics.compactEdgeInset : PadMetrics.edgeInset
+    }
+
+    /// Bottom inset to apply inside a safe-area-respecting container (clears home indicator & window resize grabber).
+    var bottomChromePadding: CGFloat {
+        let base: CGFloat = safeAreaInsets.bottom > 0
+            ? (isCompact ? 4 : 6)
+            : (isCompact ? PadMetrics.compactEdgeInset : PadMetrics.edgeInset)
+        if isWindowed {
+            return max(base, max(PadMetrics.windowBottomClearance - safeAreaInsets.bottom, 8))
+        }
+        return base
+    }
+
+    /// Bottom-trailing inset so bottom pills never touch the iPadOS bottom-right window resize grabber.
+    var bottomTrailingChromePadding: CGFloat {
+        if isWindowed {
+            return max(
+                trailingChromePadding,
+                max(PadMetrics.windowBottomTrailingClearance - safeAreaInsets.trailing, 12)
+            )
+        }
+        return trailingChromePadding
+    }
+
+    /// Quantizes `size` downwards to `step` pt (default 8 pt) while preserving exact `tier` and
+    /// `isShortHeight` thresholds so interactive window resizing avoids per-pixel SwiftUI diff storms.
+    func quantized(step: CGFloat = 8) -> PadLayoutContext {
+        guard step > 1 else { return self }
+        let flooredW = floor(size.width / step) * step
+        let flooredH = floor(size.height / step) * step
+        let safeW: CGFloat = if size.width < 580 {
+            min(flooredW, 576)
+        } else if size.width < 880 {
+            min(max(flooredW, 580), 872)
+        } else {
+            max(flooredW, 880)
+        }
+        let safeH: CGFloat = size.height < 520 ? min(flooredH, 512) : max(flooredH, 520)
+        return PadLayoutContext(
+            size: CGSize(width: safeW, height: safeH),
+            safeAreaInsets: EdgeInsets(
+                top: safeAreaInsets.top.rounded(),
+                leading: safeAreaInsets.leading.rounded(),
+                bottom: safeAreaInsets.bottom.rounded(),
+                trailing: safeAreaInsets.trailing.rounded()
+            ),
+            isWindowed: isWindowed
+        )
+    }
+
+    /// Detects whether the current window is running in iPadOS windowed mode (Stage Manager, Split View,
+    /// Slide Over, or iPadOS 26 freeform resizable window) rather than full-screen.
+    @MainActor
+    static func detectWindowed(fullSize: CGSize) -> Bool {
+        guard UIDevice.current.userInterfaceIdiom == .pad,
+              fullSize.width > 0, fullSize.height > 0 else {
+            return false
+        }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
+        guard let screenBounds = scene?.screen.bounds else {
+            return false
+        }
+        let screenMax = max(screenBounds.width, screenBounds.height)
+        let screenMin = min(screenBounds.width, screenBounds.height)
+        let winMax = max(fullSize.width, fullSize.height)
+        let winMin = min(fullSize.width, fullSize.height)
+        return (winMax + 24 < screenMax) || (winMin + 24 < screenMin)
+    }
+}
+
+private struct PadLayoutContextKey: EnvironmentKey {
+    static let defaultValue = PadLayoutContext()
+}
+
+extension EnvironmentValues {
+    /// Reactive cockpit layout metrics injected by `PadCockpitView`.
+    var padLayoutContext: PadLayoutContext {
+        get { self[PadLayoutContextKey.self] }
+        set { self[PadLayoutContextKey.self] = newValue }
+    }
+}
+
+/// Safe-area-respecting floating control placement helper.
+///
+/// Never wraps `GeometryReader` in `.ignoresSafeArea()`, so `proxy.safeAreaInsets` always reports
+/// real reactive SwiftUI safe-area insets and never double-adds safe areas.
 private struct FloatingControlPlacementModifier: ViewModifier {
     let alignment: Alignment
 
     func body(content: Content) -> some View {
         GeometryReader { proxy in
             let safe = proxy.safeAreaInsets
-            let winSafe = Self.windowSafeAreaInsets
-            let barHeight = Self.systemStatusBarHeight
-            let isWindowed = Self.isStageManagerWindowed(width: proxy.size.width)
-            let reservedTop = max(barHeight, max(safe.top, winSafe.top))
-            let topPad = reservedTop > 0
-                ? max(PadMetrics.edgeInset, reservedTop + 6)
-                : PadMetrics.edgeInset
-            let reservedBottom = max(safe.bottom, winSafe.bottom)
-            let bottomPad = reservedBottom > 0
-                ? max(PadMetrics.edgeInset, reservedBottom + 4)
-                : PadMetrics.edgeInset
-            let trailingPad = max(PadMetrics.edgeInset, max(safe.trailing, winSafe.right))
-            let baseLeading = max(PadMetrics.edgeInset, max(safe.leading, winSafe.left))
-            let leadingPad = (alignment == .topLeading && isWindowed)
-                ? max(baseLeading, PadMetrics.windowControlsClearance)
+            let fullSize = CGSize(
+                width: proxy.size.width + safe.leading + safe.trailing,
+                height: proxy.size.height + safe.top + safe.bottom
+            )
+            let isWindowed = PadLayoutContext.detectWindowed(fullSize: fullSize)
+            let ctx = PadLayoutContext(size: fullSize, safeAreaInsets: safe, isWindowed: isWindowed)
+
+            let topPad = ctx.topChromePadding
+            let bottomPad = ctx.bottomChromePadding
+            let baseLeading = ctx.leadingChromePadding
+            let leadingPad = (alignment == .topLeading)
+                ? baseLeading + ctx.topRowLeadingExtraPadding
                 : baseLeading
+            let trailingPad = (alignment == .bottom || alignment == .bottomTrailing)
+                ? ctx.bottomTrailingChromePadding
+                : ctx.trailingChromePadding
 
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
@@ -45,33 +201,11 @@ private struct FloatingControlPlacementModifier: ViewModifier {
                 .padding(.leading, leadingPad)
                 .padding(.trailing, trailingPad)
         }
-        .ignoresSafeArea()
-    }
-
-    private static var activeWindowScene: UIWindowScene? {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first
-    }
-
-    private static var systemStatusBarHeight: CGFloat {
-        activeWindowScene?.statusBarManager?.statusBarFrame.height ?? 0
-    }
-
-    private static var windowSafeAreaInsets: UIEdgeInsets {
-        activeWindowScene?.keyWindow?.safeAreaInsets ?? .zero
-    }
-
-    private static func isStageManagerWindowed(width: CGFloat) -> Bool {
-        guard let scene = activeWindowScene else {
-            return false
-        }
-        return width + 24.0 < scene.screen.bounds.width
     }
 }
 
 extension View {
-    /// Places a floating control cluster at `alignment` using `max(PadMetrics.edgeInset, safeArea)`.
+    /// Places a floating control cluster at `alignment` inside safe areas with iPadOS window clearance.
     func floatingControlPlacement(_ alignment: Alignment) -> some View {
         modifier(FloatingControlPlacementModifier(alignment: alignment))
     }

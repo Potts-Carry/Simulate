@@ -1,18 +1,13 @@
 import SwiftUI
 import FlightDeckKit
 
-/// Top-leading icon-only Layers button (`square.3.layers.3d`, zero text on the button)
-/// and its adaptive 2-column Liquid Glass Surface + Chart + Airmass Weather + Phase Traffic popover.
-struct PadLayersControlCluster: View {
+/// Top-leading icon-only Layers button (`square.3.layers.3d`, zero text on the button).
+/// Always maintains a fixed `PadMetrics.buttonSize` footprint so sibling top-bar items
+/// (such as `PadMapSearchBar`) are never pushed off-screen when the panel opens.
+struct PadLayersButton: View {
     @Bindable var controller: FlightDeckController
-    @Binding var layers: PadLayerConfiguration
+    let layers: PadLayerConfiguration
     @Binding var isExpanded: Bool
-    @Binding var activeSubmenu: LayersSubmenuPage?
-    let effectiveZoom: Double
-    let onSelectPrimaryBody: (PrimaryCelestialBody) -> Void
-    let onOpenDownloads: () -> Void
-
-    @Namespace private var layersNamespace
 
     private var hasSuppressedLayerAlert: Bool {
         guard controller.primaryBody == .earth else { return false }
@@ -39,96 +34,168 @@ struct PadLayersControlCluster: View {
     }
 
     var body: some View {
-        PadGlassContainer(spacing: 10) {
-            VStack(alignment: .leading, spacing: 10) {
-                if !isExpanded {
-                    Button {
-                        isExpanded = true
-                    } label: {
-                        ZStack(alignment: .topTrailing) {
-                            Image(systemName: controller.primaryBody == .earth ? "square.3.layers.3d" : controller.primaryBody.symbolName)
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(PadTheme.value)
-                                .frame(width: PadMetrics.buttonSize, height: PadMetrics.buttonSize)
-                                .contentShape(Circle())
+        Button {
+            isExpanded.toggle()
+        } label: {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: controller.primaryBody == .earth ? "square.3.layers.3d" : controller.primaryBody.symbolName)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(isExpanded ? PadTheme.accent : PadTheme.value)
+                    .frame(width: PadMetrics.buttonSize, height: PadMetrics.buttonSize)
+                    .contentShape(Circle())
 
-                            if hasSuppressedLayerAlert {
-                                Circle()
-                                    .fill(PadTheme.warning)
-                                    .frame(width: 10, height: 10)
-                                    .offset(x: -1, y: 1)
-                            } else if controller.primaryBody != .earth {
-                                Circle()
-                                    .fill(PadTheme.caution)
-                                    .frame(width: 9, height: 9)
-                                    .offset(x: -2, y: 2)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .padClearGlassCircle()
-                    .padGlassEffectID("flightdeck.layers.button", in: layersNamespace)
-                    .transition(.scale(scale: 0.9, anchor: .topLeading).combined(with: .opacity))
-                    .accessibilityLabel("Map Layers and Reference Body")
-                } else {
-                    PadLayersPanelCard(
-                        controller: controller,
-                        layers: $layers,
-                        activeSubmenu: $activeSubmenu,
-                        effectiveZoom: effectiveZoom,
-                        onSelectPrimaryBody: onSelectPrimaryBody,
-                        onOpenDownloads: {
-                            isExpanded = false
-                            activeSubmenu = nil
-                            onOpenDownloads()
-                        },
-                        onClose: {
-                            isExpanded = false
-                            activeSubmenu = nil
-                        }
-                    )
-                    .padGlassEffectID("flightdeck.layers.card", in: layersNamespace)
-                    .padGlassMatchedGeometryTransition()
-                    .transition(.scale(scale: 0.18, anchor: .topLeading).combined(with: .opacity))
+                if hasSuppressedLayerAlert {
+                    Circle()
+                        .fill(PadTheme.warning)
+                        .frame(width: 10, height: 10)
+                        .offset(x: -1, y: 1)
+                } else if controller.primaryBody != .earth {
+                    Circle()
+                        .fill(PadTheme.caution)
+                        .frame(width: 9, height: 9)
+                        .offset(x: -2, y: 2)
                 }
             }
         }
-        .animation(.spring(response: 0.34, dampingFraction: 0.82), value: isExpanded)
+        .buttonStyle(.plain)
+        .padClearGlassCircle()
+        .accessibilityLabel("Map Layers and Reference Body")
     }
 }
 
-/// Adaptive 2-column (landscape/regular) or stacked (compact) Liquid Glass Layers popover.
-private struct PadLayersPanelCard: View {
-    @Environment(\.horizontalSizeClass) private var sizeClass
+/// Top-leading icon-only Layers button (`square.3.layers.3d`) paired with non-displacing
+/// presentation of `PadLayersPanelCard` (`.sheet` in `.compact`, floating overlay in `.medium`/`.regular`).
+struct PadLayersControlCluster: View {
+    @Environment(\.padLayoutContext) private var layoutContext
+    @Bindable var controller: FlightDeckController
+    @Binding var layers: PadLayerConfiguration
+    @Binding var isExpanded: Bool
+    @Binding var activeSubmenu: LayersSubmenuPage?
+    let effectiveZoom: Double
+    let onSelectPrimaryBody: (PrimaryCelestialBody) -> Void
+    let onOpenDownloads: () -> Void
+
+    private var compactSheetBinding: Binding<Bool> {
+        Binding(
+            get: { isExpanded && layoutContext.isCompact },
+            set: { presented in
+                if !presented {
+                    isExpanded = false
+                    activeSubmenu = nil
+                }
+            }
+        )
+    }
+
+    var body: some View {
+        PadLayersButton(
+            controller: controller,
+            layers: layers,
+            isExpanded: $isExpanded
+        )
+        .overlay(alignment: .topLeading) {
+            if isExpanded && !layoutContext.isCompact {
+                PadLayersPanelCard(
+                    controller: controller,
+                    layers: $layers,
+                    activeSubmenu: $activeSubmenu,
+                    effectiveZoom: effectiveZoom,
+                    isPresentedInSheet: false,
+                    onSelectPrimaryBody: onSelectPrimaryBody,
+                    onOpenDownloads: {
+                        isExpanded = false
+                        activeSubmenu = nil
+                        onOpenDownloads()
+                    },
+                    onClose: {
+                        isExpanded = false
+                        activeSubmenu = nil
+                    }
+                )
+                .padding(.top, PadMetrics.buttonSize + 8)
+                .transition(.scale(scale: 0.92, anchor: .topLeading).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.30, dampingFraction: 0.84), value: isExpanded)
+        .sheet(isPresented: compactSheetBinding) {
+            PadLayersPanelCard(
+                controller: controller,
+                layers: $layers,
+                activeSubmenu: $activeSubmenu,
+                effectiveZoom: effectiveZoom,
+                isPresentedInSheet: true,
+                onSelectPrimaryBody: onSelectPrimaryBody,
+                onOpenDownloads: {
+                    isExpanded = false
+                    activeSubmenu = nil
+                    onOpenDownloads()
+                },
+                onClose: {
+                    isExpanded = false
+                    activeSubmenu = nil
+                }
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(PadTheme.background.opacity(0.95))
+            .preferredColorScheme(.dark)
+        }
+    }
+}
+
+/// Adaptive 2-column (`.regular`) or single-column (`.medium`/`.compact`/sheet) Liquid Glass Layers panel.
+struct PadLayersPanelCard: View {
+    @Environment(\.padLayoutContext) private var layoutContext
     @Bindable var controller: FlightDeckController
     @Binding var layers: PadLayerConfiguration
     @Binding var activeSubmenu: LayersSubmenuPage?
     let effectiveZoom: Double
+    var isPresentedInSheet: Bool = false
     let onSelectPrimaryBody: (PrimaryCelestialBody) -> Void
     let onOpenDownloads: () -> Void
     let onClose: () -> Void
 
     private var useTwoColumns: Bool {
-        sizeClass == .regular && activeSubmenu == nil && controller.primaryBody == .earth
+        layoutContext.tier == .regular && !isPresentedInSheet && activeSubmenu == nil && controller.primaryBody == .earth
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            headerBar
-                .padding(.horizontal, 14)
-                .padding(.top, 11)
-                .padding(.bottom, 9)
+        let targetWidth: CGFloat = useTwoColumns ? 572 : 356
+        let dynamicWidth = min(targetWidth, max(252, layoutContext.availableWidth - 28))
+        let dynamicMaxHeight = min(540, max(240, layoutContext.availableHeight - 160))
 
-            Divider().overlay(Color.white.opacity(0.10))
+        if isPresentedInSheet {
+            VStack(alignment: .leading, spacing: 0) {
+                headerBar
+                    .padding(.horizontal, 16)
+                    .padding(.top, 14)
+                    .padding(.bottom, 10)
 
-            ScrollView(.vertical, showsIndicators: true) {
-                panelBodyContent
+                Divider().overlay(Color.white.opacity(0.10))
+
+                ScrollView(.vertical, showsIndicators: true) {
+                    panelBodyContent
+                }
             }
-            .frame(maxHeight: 540)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                headerBar
+                    .padding(.horizontal, 14)
+                    .padding(.top, 11)
+                    .padding(.bottom, 9)
+
+                Divider().overlay(Color.white.opacity(0.10))
+
+                ScrollView(.vertical, showsIndicators: true) {
+                    panelBodyContent
+                }
+                .frame(maxHeight: dynamicMaxHeight)
+            }
+            .frame(width: dynamicWidth)
+            .fixedSize(horizontal: false, vertical: true)
+            .padGlassPanelSurface(cornerRadius: 18)
         }
-        .frame(width: useTwoColumns ? 572 : 356)
-        .fixedSize(horizontal: false, vertical: true)
-        .padGlassPanelSurface(cornerRadius: 18)
     }
 
     @ViewBuilder
@@ -237,6 +304,8 @@ private struct PadLayersPanelCard: View {
                 Text(titleText)
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
             .foregroundStyle(tint)
             .padding(.horizontal, 8)
@@ -450,6 +519,7 @@ private struct PadLayersPanelCard: View {
                                 .font(.caption2.weight(.bold))
                                 .foregroundStyle(selected ? PadTheme.value : PadTheme.value.opacity(0.86))
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.82)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 7)
@@ -517,6 +587,8 @@ private struct PadLayersPanelCard: View {
                     .foregroundStyle(PadTheme.value)
                 Text("\(st.visibleTracks)/\(total) · \(st.ownshipPhase)")
                     .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1.5)
                     .background(Color.white.opacity(0.09), in: Capsule())
@@ -647,6 +719,8 @@ private struct PadLayersPanelCard: View {
                     Text("Altitude Cap")
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(PadTheme.label)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
                     if layers.airspaceAltitudeCapEnabled {
                         ForEach([2_000, 3_000, 5_000], id: \.self) { stepFt in
                             let sel = layers.airspaceAltitudeCapAboveFt == stepFt
@@ -655,6 +729,8 @@ private struct PadLayersPanelCard: View {
                             }
                             .buttonStyle(.plain)
                             .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(sel ? PadTheme.accent.opacity(0.24) : Color.white.opacity(0.06), in: Capsule())

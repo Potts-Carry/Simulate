@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 import FlightDeckAuth
 import FlightDeckKit
 
@@ -56,6 +57,7 @@ struct FlightDeckPadApp: App {
                 fplInitialTab: $fplInitialTab
             )
             .onAppear {
+                applyWindowSizeRestrictions()
                 guard !didApplyLaunchOptions else { return }
                 didApplyLaunchOptions = true
                 #if !FLIGHTDECK_STAGING
@@ -99,6 +101,9 @@ struct FlightDeckPadApp: App {
                 svsLookOffset.returnIfCurrent(start)
             }
             .onChange(of: phase) { _, next in
+                if next == .active {
+                    applyWindowSizeRestrictions()
+                }
                 if next != .active && svsSubMode == .fpv && svsLookOffset.automaticReturn {
                     svsLookOffset.reset()
                 }
@@ -749,6 +754,15 @@ struct FlightDeckPadApp: App {
             if defaultEnabled {
                 controller.setInternetAdsbEnabled(true)
             }
+        }
+    }
+
+    @MainActor
+    private func applyWindowSizeRestrictions() {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            windowScene.sizeRestrictions?.minimumSize = CGSize(width: 375, height: 500)
         }
     }
 

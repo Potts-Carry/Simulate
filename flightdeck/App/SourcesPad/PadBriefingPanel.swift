@@ -6,6 +6,7 @@ import SwiftUI
 /// info items fold into one line per group until opened. Tapping an item expands its text and,
 /// on the ground, flies the map to it.
 struct PadBriefingPanel: View {
+    @Environment(\.padLayoutContext) private var layoutContext
     let summary: BriefingSummary
     let filters: Set<BriefingItemFilter>
     let filterCounts: [BriefingItemFilter: Int]
@@ -22,12 +23,13 @@ struct PadBriefingPanel: View {
     let onOpenPdf: ((BriefingAttentionItem?) -> Void)?
     let isPdfLoading: Bool
     let onClose: () -> Void
+    var isPresentedInSheet: Bool = false
 
     @State private var openFolds: Set<String> = []
     @State private var expandedItem: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let panelContent = VStack(alignment: .leading, spacing: 0) {
             header
             filterChips
             Divider().overlay(PadTheme.separator)
@@ -44,9 +46,18 @@ struct PadBriefingPanel: View {
                 .onChange(of: focusGroupId) { _, _ in scroll(proxy) }
             }
         }
-        .frame(width: 380)
-        .frame(maxHeight: .infinity)
-        .cockpitFloatingChrome(cornerRadius: 16)
+
+        if isPresentedInSheet {
+            panelContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(PadTheme.background.opacity(0.95).ignoresSafeArea())
+        } else {
+            let panelWidth = min(380, max(260, layoutContext.availableWidth - 28))
+            panelContent
+                .frame(width: panelWidth)
+                .frame(maxHeight: .infinity)
+                .cockpitFloatingChrome(cornerRadius: 16)
+        }
     }
 
     private func scroll(_ proxy: ScrollViewProxy) {
@@ -64,12 +75,17 @@ struct PadBriefingPanel: View {
                 Text("Briefing · \(summary.title)")
                     .font(.system(size: 14, weight: .heavy))
                     .foregroundStyle(PadTheme.value)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .minimumScaleFactor(0.85)
                 HStack(spacing: 8) {
                     Text("\(summary.warningCount) warning").foregroundStyle(summary.warningCount > 0 ? PadTheme.warning : PadTheme.label)
                     Text("\(summary.cautionCount) caution").foregroundStyle(summary.cautionCount > 0 ? PadTheme.caution : PadTheme.label)
                     Text("\(summary.advisoryCount) info").foregroundStyle(PadTheme.label)
                 }
                 .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
                 if let line = summary.closureLine {
                     Text(line).font(.system(size: 11)).foregroundStyle(PadTheme.label)
                 }
@@ -96,6 +112,8 @@ struct PadBriefingPanel: View {
                     let n = filterCounts[filter] ?? 0
                     Text("\(filter.rawValue) \(n)")
                         .font(.system(size: 11, weight: .bold))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(on ? PadTheme.background : (n == 0 ? PadTheme.disabled : PadTheme.label))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
@@ -230,6 +248,8 @@ struct PadBriefingPanel: View {
             Button { onOpenPdf(item) } label: {
                 Label(item == nil ? "PDF" : "View in PDF", systemImage: "doc.richtext")
                     .font(.system(size: 11.5, weight: .bold))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     .foregroundStyle(PadTheme.commanded)
             }
             .buttonStyle(.plain)

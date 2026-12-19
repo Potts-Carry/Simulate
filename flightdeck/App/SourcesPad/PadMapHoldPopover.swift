@@ -22,6 +22,7 @@ struct MapHoldSelection: Identifiable, Equatable {
 ///    - **Airspace at Point** (low-to-high with controlling agency & primary VHF freq; blankets collapsed)
 ///    - Categorized Nearby (`All | Airports | Nav | Waypoints`)
 struct PadMapHoldOverlay: View {
+    @Environment(\.padLayoutContext) private var layoutContext
     @Bindable var controller: FlightDeckController
     let selection: MapHoldSelection
     let viewportSize: CGSize
@@ -50,20 +51,49 @@ struct PadMapHoldOverlay: View {
     }
 
     var body: some View {
-        let cardWidth: CGFloat = 376
-        let cardMaxHeight: CGFloat = min(max(viewportSize.height - 188, 300), 500)
-        let placeOnLeft = selection.screenPoint.x > viewportSize.width * 0.52
-        let rawCardCenterX = placeOnLeft
-            ? (selection.screenPoint.x - cardWidth * 0.5 - 32)
-            : (selection.screenPoint.x + cardWidth * 0.5 + 32)
-        let cardCenterX = min(
-            max(rawCardCenterX, cardWidth * 0.5 + 16),
-            max(viewportSize.width - cardWidth * 0.5 - 16, cardWidth * 0.5 + 16)
+        let safeLeading = layoutContext.safeAreaInsets.leading
+        let safeTrailing = layoutContext.safeAreaInsets.trailing
+        let safeTop = layoutContext.safeAreaInsets.top
+        let safeBottom = layoutContext.safeAreaInsets.bottom
+        let usableWidth = max(viewportSize.width - safeLeading - safeTrailing, min(viewportSize.width, 280))
+        let cardWidth: CGFloat = min(376, max(260, min(viewportSize.width, usableWidth) - 28))
+
+        let topMargin = max(
+            safeTop + (layoutContext.isShortHeight ? 52 : 62),
+            layoutContext.isShortHeight ? 56 : 74
         )
-        let cardCenterY = min(
-            max(selection.screenPoint.y, cardMaxHeight * 0.5 + 74),
-            max(viewportSize.height - cardMaxHeight * 0.5 - 88, cardMaxHeight * 0.5 + 74)
+        let bottomMargin = max(
+            safeBottom + (layoutContext.isShortHeight ? 62 : (layoutContext.isCompact ? 96 : 76)),
+            layoutContext.isShortHeight ? 66 : 88
         )
+        let availableHeight = max(viewportSize.height - topMargin - bottomMargin, 160)
+        let cardMaxHeight: CGFloat = min(500, availableHeight)
+
+        let minCenterX = safeLeading + 14 + cardWidth * 0.5
+        let maxCenterX = max(viewportSize.width - safeTrailing - 14 - cardWidth * 0.5, minCenterX)
+        let minCenterY = topMargin + cardMaxHeight * 0.5
+        let maxCenterY = max(viewportSize.height - bottomMargin - cardMaxHeight * 0.5, minCenterY)
+
+        let placeVertically = usableWidth < cardWidth + 100
+        let (cardCenterX, cardCenterY): (CGFloat, CGFloat) = {
+            if placeVertically {
+                let cx = min(max(viewportSize.width * 0.5, minCenterX), maxCenterX)
+                let placeAbove = selection.screenPoint.y > viewportSize.height * 0.52
+                let rawCardCenterY = placeAbove
+                    ? (selection.screenPoint.y - cardMaxHeight * 0.5 - 28)
+                    : (selection.screenPoint.y + cardMaxHeight * 0.5 + 28)
+                let cy = min(max(rawCardCenterY, minCenterY), maxCenterY)
+                return (cx, cy)
+            } else {
+                let placeOnLeft = selection.screenPoint.x > viewportSize.width * 0.52
+                let rawCardCenterX = placeOnLeft
+                    ? (selection.screenPoint.x - cardWidth * 0.5 - 32)
+                    : (selection.screenPoint.x + cardWidth * 0.5 + 32)
+                let cx = min(max(rawCardCenterX, minCenterX), maxCenterX)
+                let cy = min(max(selection.screenPoint.y, minCenterY), maxCenterY)
+                return (cx, cy)
+            }
+        }()
 
         ZStack {
             // Crisp aviation crosshair reticle (`⊕`) anchored at the held screen point.
@@ -166,6 +196,8 @@ struct PadMapHoldOverlay: View {
                     Text(dms)
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
                         .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                     HStack(spacing: 6) {
                         Text(String(format: "%.4f°, %.4f°", selection.latitudeDeg, selection.longitudeDeg))
                         Text("·")
@@ -179,6 +211,7 @@ struct PadMapHoldOverlay: View {
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.82)
                 }
 
                 Spacer(minLength: 4)
@@ -194,87 +227,110 @@ struct PadMapHoldOverlay: View {
                 .accessibilityLabel("Close Touch Planning Popover")
             }
 
-            HStack(spacing: 6) {
-                Button {
-                    _ = controller.appendFlightPlanPoint(selection.heldPoint)
-                    onBanner("Appended \(selection.heldPoint.identifier) to route")
-                    onDismiss()
-                } label: {
-                    Label("+ Route", systemImage: "plus")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 6)
-                        .background(PadFplPalette.plannedRoute.opacity(0.18), in: Capsule())
-                        .foregroundStyle(PadFplPalette.plannedRoute)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    holdPrimaryActionButtons
+                    Spacer(minLength: 0)
+                    holdInspectButton
                 }
-                .buttonStyle(.plain)
-
-                Button {
-                    let note = controller.directToNavigationPoint(selection.heldPoint)
-                    onBanner(note)
-                    onDismiss()
-                } label: {
-                    Text("Ð Direct")
-                        .font(.system(size: 11, weight: .heavy, design: .monospaced))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 6)
-                        .background(PadFplPalette.activeLeg.opacity(0.18), in: Capsule())
-                        .foregroundStyle(PadFplPalette.activeLeg)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    withAnimation(.easeOut(duration: 0.14)) {
-                        if !isSavingUserWaypoint && customIdentDraft.isEmpty {
-                            let existingCount = UserWaypointStore.shared.waypoints(for: controller.primaryBody).count + 1
-                            customIdentDraft = String(format: "VP%03d", existingCount)
-                        }
-                        isSavingUserWaypoint.toggle()
-                        saveErrorText = nil
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        holdPrimaryActionButtons
+                        holdInspectButton
                     }
-                } label: {
-                    let tint = isSavingUserWaypoint ? PadFplPalette.confirmed : PadFplPalette.waypoint
-                    Label("Save", systemImage: "mappin.and.ellipse")
-                        .font(.system(size: 10.5, weight: .bold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .background(tint.opacity(0.16), in: Capsule())
-                        .foregroundStyle(tint)
                 }
-                .buttonStyle(.plain)
-
-                Button {
-                    let lat = selection.latitudeDeg
-                    let lon = selection.longitudeDeg
-                    onDismiss()
-                    onFocus3D(lat, lon)
-                } label: {
-                    Text("3D")
-                        .font(.system(size: 10.5, weight: .heavy, design: .monospaced))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .background(PadFplPalette.surfaceWell, in: Capsule())
-                        .foregroundStyle(.primary)
-                }
-                .buttonStyle(.plain)
-
-                Spacer(minLength: 0)
-
-                Button {
-                    let pt = selection.heldPoint
-                    onDismiss()
-                    onInspectDetails(pt)
-                } label: {
-                    Image(systemName: "info.circle")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(PadFplPalette.plannedRoute)
-                        .frame(width: 28, height: 28)
-                        .background(PadFplPalette.surfaceWell, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Inspect Coordinate Details")
             }
         }
+    }
+
+    @ViewBuilder
+    private var holdPrimaryActionButtons: some View {
+        Button {
+            _ = controller.appendFlightPlanPoint(selection.heldPoint)
+            onBanner("Appended \(selection.heldPoint.identifier) to route")
+            onDismiss()
+        } label: {
+            Label("+ Route", systemImage: "plus")
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(PadFplPalette.plannedRoute.opacity(0.18), in: Capsule())
+                .foregroundStyle(PadFplPalette.plannedRoute)
+        }
+        .buttonStyle(.plain)
+
+        Button {
+            let note = controller.directToNavigationPoint(selection.heldPoint)
+            onBanner(note)
+            onDismiss()
+        } label: {
+            Text("Ð Direct")
+                .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(PadFplPalette.activeLeg.opacity(0.18), in: Capsule())
+                .foregroundStyle(PadFplPalette.activeLeg)
+        }
+        .buttonStyle(.plain)
+
+        Button {
+            withAnimation(.easeOut(duration: 0.14)) {
+                if !isSavingUserWaypoint && customIdentDraft.isEmpty {
+                    let existingCount = UserWaypointStore.shared.waypoints(for: controller.primaryBody).count + 1
+                    customIdentDraft = String(format: "VP%03d", existingCount)
+                }
+                isSavingUserWaypoint.toggle()
+                saveErrorText = nil
+            }
+        } label: {
+            let tint = isSavingUserWaypoint ? PadFplPalette.confirmed : PadFplPalette.waypoint
+            Label("Save", systemImage: "mappin.and.ellipse")
+                .font(.system(size: 10.5, weight: .bold))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(tint.opacity(0.16), in: Capsule())
+                .foregroundStyle(tint)
+        }
+        .buttonStyle(.plain)
+
+        Button {
+            let lat = selection.latitudeDeg
+            let lon = selection.longitudeDeg
+            onDismiss()
+            onFocus3D(lat, lon)
+        } label: {
+            Text("3D")
+                .font(.system(size: 10.5, weight: .heavy, design: .monospaced))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(PadFplPalette.surfaceWell, in: Capsule())
+                .foregroundStyle(.primary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var holdInspectButton: some View {
+        Button {
+            let pt = selection.heldPoint
+            onDismiss()
+            onInspectDetails(pt)
+        } label: {
+            Image(systemName: "info.circle")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(PadFplPalette.plannedRoute)
+                .frame(width: 28, height: 28)
+                .background(PadFplPalette.surfaceWell, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Inspect Coordinate Details")
     }
 
     // MARK: - Inline Save User Waypoint Editor (`ForeFlight` User Waypoint Popover)
@@ -364,33 +420,36 @@ struct PadMapHoldOverlay: View {
     // MARK: - Category Filter & Nearby List
 
     private var categoryFilterBar: some View {
-        HStack(spacing: 5) {
-            ForEach(NearbyNavigationCategory.allCases) { cat in
-                let count = cat == .all
-                    ? selection.candidates.count
-                    : selection.candidates.filter { $0.category == cat }.count
-                let isSelected = (selectedCategory == cat)
-                Button {
-                    selectedCategory = cat
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(cat.rawValue)
-                            .font(.system(size: 10.5, weight: .bold))
-                        Text("\(count)")
-                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                            .foregroundStyle(isSelected ? PadFplPalette.plannedRoute : .secondary)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 5) {
+                ForEach(NearbyNavigationCategory.allCases) { cat in
+                    let count = cat == .all
+                        ? selection.candidates.count
+                        : selection.candidates.filter { $0.category == cat }.count
+                    let isSelected = (selectedCategory == cat)
+                    Button {
+                        selectedCategory = cat
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(cat.rawValue)
+                                .font(.system(size: 10.5, weight: .bold))
+                            Text("\(count)")
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(isSelected ? PadFplPalette.plannedRoute : .secondary)
+                        }
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4.5)
+                        .background(
+                            isSelected ? PadFplPalette.plannedRoute.opacity(0.18) : PadFplPalette.surfaceWell,
+                            in: Capsule()
+                        )
+                        .foregroundStyle(isSelected ? PadFplPalette.plannedRoute : .primary)
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4.5)
-                    .background(
-                        isSelected ? PadFplPalette.plannedRoute.opacity(0.18) : PadFplPalette.surfaceWell,
-                        in: Capsule()
-                    )
-                    .foregroundStyle(isSelected ? PadFplPalette.plannedRoute : .primary)
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
-            Spacer(minLength: 0)
         }
     }
 

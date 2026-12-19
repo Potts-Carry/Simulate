@@ -1,6 +1,89 @@
 import SwiftUI
 import FlightDeckKit
 
+/// Standalone `Map | SVS` primary view-mode capsule for placement in the coordinated top chrome row.
+struct PadPrimaryModeSwitcher: View {
+    @Bindable var controller: FlightDeckController
+    @Binding var primaryMode: PadPrimaryViewMode
+    @Binding var svsLookOffset: SvsLookOffset
+    @Binding var northLocked: Bool
+    @Binding var orbit: OrbitCameraState
+    let liveOrientation: PadLiveMapOrientation
+
+    @Environment(\.padLayoutContext) private var layoutContext
+    @Namespace private var switcherNamespace
+
+    var body: some View {
+        let horizontalPad: CGFloat = layoutContext.isCompact ? 9 : 12
+        let verticalPad: CGFloat = layoutContext.isCompact ? 6.5 : 7
+        let innerSpacing: CGFloat = layoutContext.isCompact ? 4 : 5
+
+        HStack(spacing: 3) {
+            ForEach(PadPrimaryViewMode.allCases) { mode in
+                let active = (primaryMode == mode)
+                Button {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
+                        switchPrimaryMode(to: mode)
+                    }
+                } label: {
+                    HStack(spacing: innerSpacing) {
+                        Image(systemName: mode == .map ? "map" : "viewfinder")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(active ? PadTheme.accent : PadTheme.label)
+                        Text(mode.rawValue)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(active ? PadTheme.value : PadTheme.label)
+                            .lineLimit(1)
+                    }
+                    .fixedSize()
+                    .padding(.horizontal, horizontalPad)
+                    .padding(.vertical, verticalPad)
+                    .background(
+                        active ? PadTheme.accent.opacity(0.20) : Color.clear,
+                        in: Capsule()
+                    )
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(active ? PadTheme.accent.opacity(0.65) : Color.clear, lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .padClearGlassCapsule()
+        .padGlassEffectID("flightdeck.view.switcher", in: switcherNamespace)
+        .fixedSize()
+    }
+
+    private func switchPrimaryMode(to next: PadPrimaryViewMode) {
+        guard next != primaryMode else { return }
+        if next == .svs {
+            svsLookOffset.reset()
+            primaryMode = .svs
+        } else {
+            let dev = controller.deviceSensors.latestDeviceHeading
+            if let own = controller.latestFrame?.ownship,
+               let lat = own.latitudeDeg,
+               let lon = own.longitudeDeg {
+                orbit.latitude = lat
+                orbit.longitude = lon
+                orbit.zoom = max(orbit.zoom, 9.2)
+                orbit.pitchDeg = 0.0
+                orbit.bearingDeg = northLocked
+                    ? 0.0
+                    : (OwnshipHeadingPolicy.headingForMapRotation(
+                        ownship: own,
+                        deviceHeadingDeg: dev?.degrees,
+                        deviceHeadingIsTrue: dev?.isTrue ?? true
+                    )?.degrees ?? 0.0)
+            }
+            liveOrientation.update(bearingDeg: orbit.bearingDeg, pitchDeg: orbit.pitchDeg)
+            primaryMode = .map
+        }
+    }
+}
+
 /// Top-trailing view-mode switcher (`Map | SVS`) and context-specific perspective / orientation stack.
 ///
 /// Design rationale:
@@ -22,8 +105,12 @@ struct PadViewControlsCluster: View {
     @Binding var showHudOverlay: Bool
     let layers: PadLayerConfiguration
     let effectiveZoom: Double
+    /// When `false`, renders only the floating Map circles / SVS perspective stack so the
+    /// `Map | SVS` capsule can sit cleanly inside `PadCockpitView`'s coordinated Row 1.
+    var includePrimaryModeSwitcher: Bool = true
 
-    private static let mapCircleSize: CGFloat = 48
+    @Environment(\.padLayoutContext) private var layoutContext
+    private var mapCircleSize: CGFloat { layoutContext.isCompact ? 44 : 48 }
     private static let mapCircleSpacing: CGFloat = 8
 
     @Namespace private var controlsNamespace
@@ -38,7 +125,16 @@ struct PadViewControlsCluster: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 12) {
-            primaryModeCapsule
+            if includePrimaryModeSwitcher {
+                PadPrimaryModeSwitcher(
+                    controller: controller,
+                    primaryMode: $primaryMode,
+                    svsLookOffset: $svsLookOffset,
+                    northLocked: $northLocked,
+                    orbit: $orbit,
+                    liveOrientation: liveOrientation
+                )
+            }
 
             if primaryMode == .map {
                 mapControlsGroup
@@ -66,44 +162,6 @@ struct PadViewControlsCluster: View {
         }
     }
 
-    // MARK: - Top `Map | SVS` Switcher
-
-    private var primaryModeCapsule: some View {
-        HStack(spacing: 3) {
-            ForEach(PadPrimaryViewMode.allCases) { mode in
-                let active = (primaryMode == mode)
-                Button {
-                    withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
-                        switchPrimaryMode(to: mode)
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: mode == .map ? "map" : "viewfinder")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(active ? PadTheme.accent : PadTheme.label)
-                        Text(mode.rawValue)
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(active ? PadTheme.value : PadTheme.label)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(
-                        active ? PadTheme.accent.opacity(0.20) : Color.clear,
-                        in: Capsule()
-                    )
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(active ? PadTheme.accent.opacity(0.65) : Color.clear, lineWidth: 1)
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(3)
-        .padClearGlassCapsule()
-        .padGlassEffectID("flightdeck.view.switcher", in: controlsNamespace)
-    }
-
     // MARK: - `Map` Controls (Apple Maps iOS 26: isolated Liquid Glass circles + animated emergence)
 
     private var mapControlsScheme: ColorScheme {
@@ -117,6 +175,7 @@ struct PadViewControlsCluster: View {
         let isRotated = abs(PadLiveMapOrientation.shortestSignedAngleToNorth(liveOrientation.bearingDeg)) > 0.5
             || followMode == .trackUp
         let scheme = mapControlsScheme
+        let circleSize = mapCircleSize
 
         return PadGlassContainer(spacing: 4) {
             VStack(spacing: Self.mapCircleSpacing) {
@@ -124,10 +183,10 @@ struct PadViewControlsCluster: View {
                     handleFollowOrHomeTap()
                 } label: {
                     Image(systemName: followMode.symbolName)
-                        .font(.system(size: 19, weight: .medium))
+                        .font(.system(size: layoutContext.isCompact ? 17.5 : 19, weight: .medium))
                         .foregroundStyle(followMode == .free ? AnyShapeStyle(.primary) : AnyShapeStyle(Color.blue))
                         .contentTransition(.symbolEffect(.replace.downUp))
-                        .frame(width: Self.mapCircleSize, height: Self.mapCircleSize)
+                        .frame(width: circleSize, height: circleSize)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -147,7 +206,7 @@ struct PadViewControlsCluster: View {
                                 axis: (x: 0, y: 1, z: 0),
                                 perspective: 0.45
                             )
-                            .frame(width: Self.mapCircleSize, height: Self.mapCircleSize)
+                            .frame(width: circleSize, height: circleSize)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
@@ -162,9 +221,9 @@ struct PadViewControlsCluster: View {
                     } label: {
                         CompassRose(
                             headingDegrees: liveOrientation.bearingDeg,
-                            diameter: Self.mapCircleSize
+                            diameter: circleSize
                         )
-                        .frame(width: Self.mapCircleSize, height: Self.mapCircleSize)
+                        .frame(width: circleSize, height: circleSize)
                         .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
@@ -243,9 +302,11 @@ struct PadViewControlsCluster: View {
                             .font(.system(size: 12, weight: .semibold))
                         Text(sub.rawValue)
                             .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .lineLimit(1)
+                            .fixedSize()
                     }
                     .foregroundStyle(selected ? PadTheme.commanded : PadTheme.label)
-                    .frame(width: 54, height: 40)
+                    .frame(width: 54, height: layoutContext.isShortHeight ? 34 : 40)
                     .background(
                         selected ? PadTheme.commanded.opacity(0.18) : Color.clear,
                         in: RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -290,6 +351,8 @@ struct PadViewControlsCluster: View {
                                 .font(.system(size: 11, weight: .semibold))
                             Text(controller.panelStatus.mountCaged ? "CAGED" : "CAGE 0°")
                                 .font(.system(size: 8.5, weight: .heavy, design: .monospaced))
+                                .lineLimit(1)
+                                .fixedSize()
                         }
                         .foregroundStyle(controller.panelStatus.mountCaged ? PadTheme.active : PadTheme.commanded)
                         .frame(width: 54, height: 36)
@@ -309,7 +372,10 @@ struct PadViewControlsCluster: View {
                 } label: {
                     VStack(spacing: 1) {
                         Image(systemName: "arrow.uturn.backward.circle")
-                        Text("GLANCE").font(.system(size: 9, weight: .bold, design: .monospaced))
+                        Text("GLANCE")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .lineLimit(1)
+                            .fixedSize()
                     }
                     .foregroundStyle(svsLookOffset.automaticReturn ? PadTheme.active : PadTheme.label)
                     .frame(width: 54, height: 40)
@@ -356,33 +422,6 @@ struct PadViewControlsCluster: View {
         case .free: "Center Map on Ownship (North Up)"
         case .northUp: "Lock Map Orientation to Track Up"
         case .trackUp: "Switch Map Orientation to North Up"
-        }
-    }
-
-    private func switchPrimaryMode(to next: PadPrimaryViewMode) {
-        guard next != primaryMode else { return }
-        if next == .svs {
-            svsLookOffset.reset()
-            primaryMode = .svs
-        } else {
-            let dev = controller.deviceSensors.latestDeviceHeading
-            if let own = controller.latestFrame?.ownship,
-               let lat = own.latitudeDeg,
-               let lon = own.longitudeDeg {
-                orbit.latitude = lat
-                orbit.longitude = lon
-                orbit.zoom = max(orbit.zoom, 9.2)
-                orbit.pitchDeg = 0.0
-                orbit.bearingDeg = northLocked
-                    ? 0.0
-                    : (OwnshipHeadingPolicy.headingForMapRotation(
-                        ownship: own,
-                        deviceHeadingDeg: dev?.degrees,
-                        deviceHeadingIsTrue: dev?.isTrue ?? true
-                    )?.degrees ?? 0.0)
-            }
-            liveOrientation.update(bearingDeg: orbit.bearingDeg, pitchDeg: orbit.pitchDeg)
-            primaryMode = .map
         }
     }
 
