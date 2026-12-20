@@ -26,13 +26,13 @@
       "rudder": false,
       "upper_yz": [
         [1.84, 0.00], [1.45, -0.015], [0.75, -0.04], [-0.30, -0.06],
-        [-1.40, -0.055], [-2.20, -0.04], [-3.05, -0.045], [-3.78, -0.065],
-        [-4.15, -0.175], [-4.50, -0.255], [-4.82, -0.265]
+        [-1.40, -0.055], [-2.20, -0.04], [-3.05, -0.045], [-3.76, -0.075],
+        [-4.08, -0.220], [-4.40, -0.278], [-4.76, -0.325]
       ],
       "lower_yz": [
         [1.84, -0.115], [1.45, -0.14], [0.75, -0.19], [-0.30, -0.26],
-        [-1.40, -0.34], [-2.20, -0.375], [-3.05, -0.385], [-3.78, -0.385],
-        [-4.15, -0.392], [-4.50, -0.402], [-4.82, -0.408]
+        [-1.40, -0.34], [-2.20, -0.375], [-3.05, -0.385], [-3.76, -0.382],
+        [-4.08, -0.380], [-4.40, -0.376], [-4.76, -0.365]
       ]
     },
     {
@@ -77,26 +77,26 @@
     },
     {
       "name": "FinSweepRoyalBlue",
-      "what": "Photo-anchored Royal Blue horizontal-sweeping vertical stabilizer band curving smoothly from the dorsal fin leading edge across the fixed fin and cleanly across the rudder hinge seam to the rudder trailing edge",
+      "what": "Photo-anchored Royal Blue horizontal-sweeping vertical stabilizer band starting flush on the dorsal fin leading edge and curving smoothly across the fixed fin and rudder hinge seam",
       "material": "MatLiveryRoyalBlue",
       "rudder": true,
       "upper_yz": [
-        [-4.34, 0.34], [-4.72, 0.40], [-5.15, 0.46], [-5.44, 0.51], [-5.64, 0.55]
+        [-4.24, 0.388], [-4.65, 0.425], [-5.12, 0.475], [-5.44, 0.515], [-5.64, 0.545]
       ],
       "lower_yz": [
-        [-4.20, 0.20], [-4.65, 0.245], [-5.12, 0.30], [-5.40, 0.34], [-5.57, 0.37]
+        [-4.06, 0.265], [-4.55, 0.270], [-5.10, 0.315], [-5.40, 0.348], [-5.58, 0.372]
       ]
     },
     {
       "name": "FinSweepSkyBlue",
-      "what": "Companion Sky Blue upper fin accent sweeping smoothly parallel to FinSweepRoyalBlue cleanly across the fin/rudder seam",
+      "what": "Companion Sky Blue upper fin accent starting flush on the dorsal fin leading edge and sweeping smoothly parallel to FinSweepRoyalBlue cleanly across the fin/rudder seam",
       "material": "MatLiverySkyBlue",
       "rudder": true,
       "upper_yz": [
-        [-4.39, 0.41], [-4.76, 0.47], [-5.18, 0.54], [-5.47, 0.59], [-5.67, 0.63]
+        [-4.36, 0.445], [-4.74, 0.492], [-5.18, 0.550], [-5.48, 0.592], [-5.68, 0.625]
       ],
       "lower_yz": [
-        [-4.36, 0.37], [-4.73, 0.43], [-5.15, 0.50], [-5.44, 0.55], [-5.65, 0.59]
+        [-4.30, 0.415], [-4.70, 0.455], [-5.15, 0.512], [-5.45, 0.552], [-5.65, 0.585]
       ]
     }
   ],

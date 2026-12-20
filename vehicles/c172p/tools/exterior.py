@@ -132,12 +132,19 @@ def doors_and_cowl(assembly, base):
         outer("Brushed").bar(p + 0.009 * X, p - 0.003 * X, 0.011, 10)
         outer("Oxide").bar(p - 0.003 * X, p - 0.005 * X, 0.005, 8)
 
-    # Starboard upper cowl oil-dipstick access door seam and flush push latch.
-    oil_door = rounded(0.118, 0.092, 0.018, 3) + [1.340, 0.210]
-    shell.trace(cowl("Seam"), oil_door, 1, 0.0035, 0.003, True)
-    latch = round_shoulders(shell.point((1.340, 0.178), 1, 0.003)[None, :])[0]
-    cowl("Brushed").bar(latch - 0.004 * X, latch + 0.004 * X, 0.008, 12)
-    cowl("DoorSeal").bar(latch + 0.004 * X, latch + 0.005 * X, 0.004, 8)
+    # Port forward fuselage static pressure port button (matching syspack static_body_m).
+    ext_hw = assembly.group("Airframe/ExteriorHardware", "cabin_exterior")
+    sp = shell.point((0.82, -0.12), -1, 0.0015)
+    ext_hw("Brushed").bar(sp + 0.002 * X, sp - 0.0025 * X, 0.011, 20)
+    ext_hw("InletDark").bar(sp - 0.0022 * X, sp - 0.0030 * X, 0.0026, 12)
+
+    # Aft tailcone belly tie-down ring (x = 0.0, y = -4.48).
+    belly = Skin(base, ["CabinWhite", "CabinStripe", "CabinTrim"], 2)
+    td = belly.point((0.0, -4.48), -1)
+    ext_hw("Forging").bar(td + 0.008 * Z, td - 0.013 * Z, 0.016, 16)
+    a_t, b_t = circle(20)
+    ring = td - 0.036 * Z + 0.025 * (np.outer(a_t, Y) + np.outer(b_t, Z))
+    ext_hw("Brushed").sweep(ring, 0.0055, X, 10, True)
 
 
 def wing_lights_and_probes(assembly, base):
@@ -230,19 +237,41 @@ def wing_lights_and_probes(assembly, base):
     hw("InletDark").box(stall + 0.001 * Y, (0.044, 0.008, 0.014), 0.002, 2)
     hw("Chrome").box(stall + 0.007 * Y - 0.002 * Z, (0.026, 0.010, 0.003), 0.001)
 
-    # Heated L-shaped pitot mast and stepped chrome probe under left wing.
-    pitot_root = wing.point((-2.400, 0.300), -1)
-    u, v = circle(16)
-    plate = [
-        np.array([wing.point((-2.400 + 0.020 * a, 0.300 + 0.044 * b), -1, d) for a, b in zip(u, v)])
-        for d in (-0.002, 0.004)
-    ]
-    hw("DoorSeal").loft(plate[::-1])
-    # Airfoil-section swept white mast blade descending 96 mm beneath the wing.
-    c, s = circle(16)
-    sec = np.column_stack((0.0075 * s * (1.0 + 0.3 * c), 0.026 * c))
+    # Heated L-shaped pitot mast and stepped chrome probe cleanly outboard of left lift-strut cuff.
+    # Left strut cuff spans x = [-2.521, -2.253]; wing tie-down eye sits at x = -2.575, y = 0.137;
+    # D-ECJB underwing registration sits aft of y = 0.150. Place pitot at x = -2.685, y = 0.305.
+    px0, py0 = -2.685, 0.305
+    pitot_root = wing.point((px0, py0), -1)
+    u, v = circle(20)
+
+    def plate_ring(rx, ry, off):
+        return np.array(
+            [wing.point((px0 + rx * a, py0 + ry * b), -1, off) for a, b in zip(u, v)]
+        )[::-1]
+
+    hw("DoorSeal").loft([plate_ring(0.022, 0.044, d) for d in (-0.002, 0.0028)])
+    hw("WhitePaint").loft(
+        [
+            plate_ring(0.020, 0.041, 0.001),
+            plate_ring(0.019, 0.039, 0.005),
+            plate_ring(0.014, 0.032, 0.009),
+        ]
+    )
+    for sx in (-0.011, 0.011):
+        for sy in (-0.026, 0.026):
+            fp = wing.point((px0 + sx, py0 + sy), -1, 0.005)
+            hw("Fasteners").bar(fp + 0.002 * Z, fp - 0.0025 * Z, 0.0024, 8)
+    # Airfoil-section swept white mast blade descending 96 mm beneath the wing to chrome elbow.
+    c, s = circle(18)
+    sec = np.column_stack((0.0075 * s * (1.0 + 0.32 * c), 0.026 * c))
     mast_loops = []
-    for dz, dy, sc in ((0.0, 0.0, 1.05), (0.032, 0.004, 0.96), (0.072, 0.010, 0.88), (0.096, 0.014, 0.78)):
+    for dz, dy, sc in (
+        (0.003, 0.0, 1.04),
+        (0.025, 0.002, 0.98),
+        (0.052, 0.006, 0.91),
+        (0.076, 0.010, 0.84),
+        (0.095, 0.012, 0.78),
+    ):
         mast_loops.append(
             pitot_root
             - dz * Z
@@ -250,24 +279,50 @@ def wing_lights_and_probes(assembly, base):
             + np.outer(sec[:, 0] * sc, X)
             + np.outer(sec[:, 1] * sc, Y)
         )
-    hw("WhitePaint", "PitotMast").loft(mast_loops)
-    # Stepped heated chrome pitot probe with dark recessed total-pressure bore.
-    probe = pitot_root + np.array([0.0, 0.012, -0.094])
+    hw("WhitePaint", "PitotMast").loft(mast_loops[:4])
+    hw("Chrome").loft(mast_loops[3:])
+    # Stepped heated chrome pitot probe with chamfered ram-air orifice, dark bore & drain hole.
+    probe = pitot_root + np.array([0.0, 0.012, -0.095])
     hw("Chrome", "PitotTube").revolve(
         probe,
         Y,
         [
-            (-0.042, 0.0045),
-            (-0.036, 0.0082),
-            (0.032, 0.0082),
-            (0.044, 0.0068),
-            (0.172, 0.0068),
-            (0.184, 0.0056),
-            (0.186, 0.0044),
+            (-0.038, 0.0055),
+            (-0.032, 0.0084),
+            (0.034, 0.0084),
+            (0.044, 0.0070),
+            (0.168, 0.0070),
+            (0.180, 0.0058),
+            (0.186, 0.0046),
+            (0.186, 0.0032),
+            (0.172, 0.0032),
+            (0.172, 0.0005),
         ],
-        20,
+        24,
     )
-    hw("InletDark").bar(probe + 0.182 * Y, probe + 0.187 * Y, 0.0038, 14)
+    hw("InletDark").bar(probe + 0.174 * Y, probe + 0.185 * Y, 0.0031, 16)
+    hw("InletDark").bar(probe + 0.072 * Y - 0.0055 * Z, probe + 0.072 * Y - 0.0078 * Z, 0.0014, 8)
+
+    # Curved left-wing fuel tank vent tube tucked cleanly behind the left lift-strut upper cuff.
+    # Strut cuff aft edge is y = 0.048; vent exits at x = -2.375, y = -0.015 (63 mm cleanly aft).
+    vx, vy = -2.375, -0.015
+    vroot = wing.point((vx, vy), -1)
+    hw("DoorSeal").bar(vroot + 0.003 * Z, vroot - 0.003 * Z, 0.012, 16)
+    hw("Brushed").bar(vroot - 0.0015 * Z, vroot - 0.0055 * Z, 0.009, 16)
+    for sx in (-0.008, 0.008):
+        hw("Fasteners").bar(vroot + sx * X + 0.001 * Z, vroot + sx * X - 0.005 * Z, 0.0016, 8)
+    vent_path = [
+        vroot + 0.002 * Z,
+        vroot - 0.018 * Z,
+        vroot - 0.034 * Z + 0.004 * Y,
+        vroot - 0.046 * Z + 0.016 * Y,
+        vroot - 0.052 * Z + 0.032 * Y,
+        vroot - 0.055 * Z + 0.046 * Y,
+    ]
+    hw("Brushed", "FuelVentTube").sweep(vent_path, 0.0038, X, 12)
+    v_tip = vent_path[-1]
+    v_dir = unit(vent_path[-1] - vent_path[-2])
+    hw("InletDark").bar(v_tip - 0.003 * v_dir, v_tip + 0.0012 * v_dir, 0.0026, 10)
 
 
 def static_wick(group, base_pt):
@@ -294,34 +349,6 @@ def control_surface_hardware(assembly):
     for sx in (-1.0, 1.0):
         static_wick(elev, np.array([sx * 1.28, -0.412, 0.0125]))
 
-    # Articulated right-elevator trim tab (joints.rs matches path.contains("ElevatorTrimTab")).
-    tab = assembly.group("ControlSurfaces/Elevator/ElevatorTrimTab", "cabin_exterior")
-    # Swept airfoil wedge hugging the right elevator trailing edge (x = 0.20 .. 0.64 m).
-    loops = []
-    for x in (0.20, 0.34, 0.50, 0.64):
-        y_te = -0.5576 + 0.1360 * (x - 0.211)
-        y_h = y_te + 0.064
-        y_aft = y_te - 0.016
-        ring = np.array(
-            [
-                (x, y_h, 0.0125 + 0.0080),
-                (x, y_te, 0.0125 + 0.0042),
-                (x, y_aft, 0.0125 + 0.0016),
-                (x, y_aft, 0.0125 - 0.0016),
-                (x, y_te, 0.0125 - 0.0042),
-                (x, y_h, 0.0125 - 0.0080),
-            ]
-        )
-        loops.append(ring)
-    tab("WhitePaint", "TabSkin").loft(loops)
-    # Recessed hinge-line knuckle bosses and underside actuator horn + pushrod.
-    for x in (0.24, 0.42, 0.60):
-        y_h = -0.5576 + 0.1360 * (x - 0.211) + 0.064
-        tab("Fasteners").bar((x - 0.014, y_h, 0.0125), (x + 0.014, y_h, 0.0125), 0.0042, 10)
-    horn_y = -0.5576 + 0.1360 * (0.31 - 0.211) + 0.052
-    tab("Forging").box((0.31, horn_y, -0.006), (0.007, 0.026, 0.028), 0.003, 2)
-    tab("Chrome").bar((0.31, horn_y + 0.008, -0.016), (0.31, horn_y + 0.095, -0.004), 0.0032, 8)
-
     # Rudder sculpted tail-light fairing + clear dome + upper trailing-edge static wick.
     rud = assembly.group("ControlSurfaces/Rudder/Hardware", "rudder")
     tl = np.array([-0.015, -0.602, 0.126])
@@ -337,14 +364,17 @@ def control_surface_hardware(assembly):
     static_wick(rud, np.array([-0.014, -1.060, 1.615]))
 
 
-def grab_handles(assembly):
-    """Set the two cowl grab handles cleanly into the reshaped metal ahead of the windscreen."""
-    shell = Skin(assembly.stage, ["NoseCowlingWhite"], 2)
+def post_cowling_hardware(assembly):
+    """Grab handles, starboard oil-dipstick door, gascolator drain, and O-320 oil breather."""
+    cowl_z = Skin(assembly.stage, ["NoseCowlingWhite", "NoseCowlingStripe"], 2)
+    belly = Skin(assembly.stage, ["GearStruts", "NoseCowlingWhite"], 2)
     part = assembly.group("Airframe/CowlHardware", "nose_cowling")
+
+    # Two cowl grab handles set cleanly into the reshaped upper cowl ahead of the windscreen.
     for side in (-1, 1):
         normal = unit(side * 0.55 * X + Z)
-        a = shell.point((side * 0.429, 0.950), 1)
-        b = shell.point((side * 0.429, 1.062), 1)
+        a = cowl_z.point((side * 0.429, 0.950), 1)
+        b = cowl_z.point((side * 0.429, 1.062), 1)
         delta = b - a
         for foot in (a, b):
             part("WhitePaint").bar(foot - 0.004 * normal, foot + 0.002 * normal, 0.008, 12)
@@ -364,6 +394,74 @@ def grab_handles(assembly):
             )
         ]
         part("WhitePaint").sweep(curve, 0.0046, X, 12)
+
+    # Starboard upper-cowl oil-dipstick access door (1982-1987 C172P / F172P station):
+    # Seated flush on the smoothly curved upper-starboard cowl deck ABOVE the side livery stripe,
+    # with continuous 3D recessed perimeter groove, bevelled flush bezel, inboard piano hinge
+    # barrel, and outboard recessed Camloc latch pocket.
+    ox, oy = 0.282, 1.320
+    ow, ol = 0.132, 0.136
+    door_path = rounded(ow, ol, 0.016, 5) + [ox, oy]
+    bevel_path = rounded(ow - 0.006, ol - 0.006, 0.013, 5) + [ox, oy]
+
+    def sample_loop(loop, z_off):
+        pts_out = []
+        for a_pt, b_pt in zip(loop, np.roll(loop, -1, axis=0)):
+            steps = max(1, int(np.ceil(np.linalg.norm(b_pt - a_pt) / 0.010)))
+            for t_s in np.linspace(0.0, 1.0, steps, endpoint=False):
+                xy = a_pt + t_s * (b_pt - a_pt)
+                pts_out.append(cowl_z.point(xy, 1, z_off))
+        return np.array(pts_out)
+
+    # Project directly onto already-rounded cowl_z (never double-applying round_shoulders!).
+    part("DoorSeal", "OilDoorGroove").sweep(sample_loop(door_path, 0.0006), 0.0020, Z, 8, True)
+    part("WhitePaint", "OilDoorBevel").sweep(sample_loop(bevel_path, 0.0014), 0.0018, Z, 8, True)
+
+    # Multi-knuckle piano hinge barrel along the inboard edge of the oil door (x = ox - ow/2).
+    hx = ox - 0.5 * ow
+    h_pts = [cowl_z.point((hx, y_h), 1, 0.0028) for y_h in np.linspace(oy - 0.048, oy + 0.048, 7)]
+    part("Chrome").sweep(h_pts, 0.0019, X, 10)
+    for k in range(len(h_pts) - 1):
+        a_h = h_pts[k] + 0.12 * (h_pts[k + 1] - h_pts[k])
+        b_h = h_pts[k] + 0.88 * (h_pts[k + 1] - h_pts[k])
+        part("Brushed").bar(a_h, b_h, 0.0033, 12)
+
+    # Recessed Camloc / Hartwell latch pocket near the outboard center edge of the oil door.
+    lx = ox + 0.5 * ow - 0.020
+    lp = cowl_z.point((lx, oy), 1)
+    lp_x = cowl_z.point((lx + 0.02, oy), 1) - lp
+    lp_y = cowl_z.point((lx, oy + 0.02), 1) - lp
+    ln = unit(np.cross(lp_x, lp_y))
+    if ln[2] < 0:
+        ln = -ln
+    l_fwd = unit(lp_y - np.dot(lp_y, ln) * ln)
+    l_right = unit(np.cross(l_fwd, ln))
+    part("DoorSeal").revolve(
+        lp, ln, [(-0.0015, 0.0125), (0.0024, 0.0125), (0.0032, 0.0105)], 20
+    )
+    part("InletDark").bar(lp + 0.0012 * ln, lp + 0.0030 * ln, 0.0095, 18)
+    part("Brushed").bar(lp + 0.0018 * ln, lp + 0.0038 * ln, 0.0074, 16)
+    part("HardRubber").box(
+        lp + 0.0040 * ln, (0.0092, 0.0018, 0.0014), 0.0003, axes=(l_right, l_fwd, ln)
+    )
+
+    # 3rd fuel drain: nose-belly fuel-strainer (gascolator) quick-drain forward of firewall (port).
+    gp = belly.point((-0.115, 1.135), -1)
+    part("Brushed").bar(gp + 0.004 * Z, gp - 0.003 * Z, 0.013, 18)
+    part("Brass").bar(gp - 0.002 * Z, gp - 0.011 * Z, 0.0075, 6)
+    part("Chrome").bar(gp - 0.010 * Z, gp - 0.028 * Z, 0.0038, 12)
+    part("InletDark").bar(gp - 0.0265 * Z, gp - 0.0290 * Z, 0.0024, 10)
+
+    # O-320 lower-cowl crankcase breather stub (slanted cut) + compact brass oil quick-drain boss.
+    bp = belly.point((0.115, 1.155), -1)
+    b_dir = unit(-0.38 * Y - Z)
+    part("Brushed").bar(bp + 0.004 * Z, bp - 0.003 * Z, 0.013, 16)
+    part("Oxide").bar(bp - 0.001 * Z, bp + 0.052 * b_dir, 0.0068, 14)
+    part("InletDark").bar(bp + 0.048 * b_dir, bp + 0.0535 * b_dir, 0.0050, 12)
+    od = belly.point((0.065, 1.215), -1)
+    part("Brushed").bar(od + 0.003 * Z, od - 0.0025 * Z, 0.011, 14)
+    part("Brass").bar(od - 0.002 * Z, od - 0.014 * Z, 0.0055, 6)
+    part("InletDark").bar(od - 0.013 * Z, od - 0.0148 * Z, 0.0024, 8)
 
 
 def build(assembly, base):
