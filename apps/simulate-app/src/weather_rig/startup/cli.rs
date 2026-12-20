@@ -130,6 +130,7 @@ fn skip_external_app_flag(arg: &str, it: &mut impl Iterator<Item = String>) -> b
         "--render-gallery"
         | "--render-weather-showcase"
         | "--demo"
+        | "--scenario"
         | "--sky"
         | "--panel-tcp"
         | "--gdl90-target"
@@ -139,7 +140,11 @@ fn skip_external_app_flag(arg: &str, it: &mut impl Iterator<Item = String>) -> b
             true
         }
         "--panel-bridge" | "--no-panel-bridge" | "--panel-auto-ap" => true,
-        _ => arg.starts_with("--demo=") || arg.starts_with("--sky="),
+        _ => {
+            arg.starts_with("--demo=")
+                || arg.starts_with("--scenario=")
+                || arg.starts_with("--sky=")
+        }
     }
 }
 
@@ -273,6 +278,7 @@ mod tests {
     fn skips_demo_and_panel_bridge_flags() {
         let args = [
             "--demo=hudson",
+            "--scenario=ny-class-b",
             "--panel-bridge",
             "--sky",
             "noon",

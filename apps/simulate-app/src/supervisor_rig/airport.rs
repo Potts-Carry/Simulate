@@ -202,9 +202,9 @@ impl SupervisorRig {
             Some(ScenarioProfile::Airport47NUncontrolledPattern) => {
                 self.graphs.featured(AerodromeId::CentralJersey47N)
             }
-            Some(ScenarioProfile::AirportKewrToweredPattern) => {
-                self.graphs.featured(AerodromeId::NewarkKewr)
-            }
+            Some(
+                ScenarioProfile::AirportKewrToweredPattern | ScenarioProfile::NyClassBExclusion,
+            ) => self.graphs.featured(AerodromeId::NewarkKewr),
             Some(
                 ScenarioProfile::CorridorNominalCruise
                 | ScenarioProfile::CorridorOffSeedAcquisition

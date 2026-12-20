@@ -214,7 +214,8 @@ pub const fn ownship_visual(
         (
             Some(
                 ScenarioProfile::Airport47NUncontrolledPattern
-                | ScenarioProfile::AirportKewrToweredPattern,
+                | ScenarioProfile::AirportKewrToweredPattern
+                | ScenarioProfile::NyClassBExclusion,
             ),
             _,
         )

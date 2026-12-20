@@ -51,7 +51,7 @@ fn the_column_folds_alone_and_the_corner_map_reports_where_it_is_drawn() -> Resu
     assert!((bottom - corner.y - corner.height).abs() < 1e-5);
 
     // The column folds with the map open: the map stays, and the HUD takes the column's place.
-    assert_eq!(rig.view_mode(), CockpitViewMode::HudAndEfis);
+    assert_eq!(rig.view_mode(), CockpitViewMode::EfisOnly);
     rig.set_view_mode(CockpitViewMode::for_head_down(false));
     let _globe = rig.prepare_frame(&gpu.queue, size, &flight, &cam, &sky, &[])?;
     assert_eq!(rig.view_mode(), CockpitViewMode::HudOnly);

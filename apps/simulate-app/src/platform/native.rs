@@ -246,11 +246,13 @@ impl LaunchDemo {
 pub struct LaunchOptions {
     /// Airborne NY demo spawn location requested via `--demo`.
     pub demo: Option<LaunchDemo>,
+    /// Built-in scenario profile requested via `--scenario`.
+    pub scenario: Option<sim_scenario::ScenarioProfile>,
     /// Sky lighting mode override requested via `--sky`.
     pub sky: Option<sim_navigate::SkyTimeMode>,
 }
 
-/// Parses `--demo` and `--sky` CLI arguments from the current process invocation.
+/// Parses `--demo`, `--scenario`, and `--sky` CLI arguments from the current process invocation.
 #[must_use]
 pub fn launch_options() -> LaunchOptions {
     parse_launch_options(std::env::args().skip(1))
@@ -269,6 +271,12 @@ where
             && let Some(val) = iter.next()
         {
             apply_demo_arg(&mut out, &val);
+        } else if let Some(val) = arg.strip_prefix("--scenario=") {
+            apply_scenario_arg(&mut out, val);
+        } else if arg == "--scenario"
+            && let Some(val) = iter.next()
+        {
+            apply_scenario_arg(&mut out, &val);
         } else if let Some(val) = arg.strip_prefix("--sky=") {
             out.sky = parse_sky_mode(val);
         } else if arg == "--sky"
@@ -287,6 +295,31 @@ fn apply_demo_arg(out: &mut LaunchOptions, raw: &str) {
             demo = raw,
             "unknown --demo value; expected ny-vz or ny-liberty"
         ),
+    }
+}
+
+fn apply_scenario_arg(out: &mut LaunchOptions, raw: &str) {
+    match parse_scenario_profile(raw) {
+        Some(profile) => out.scenario = Some(profile),
+        None => warn!(
+            scenario = raw,
+            "unknown --scenario value; expected ny-class-b, 47n, kewr, delaware, apollo-lunar, or apollo-reentry"
+        ),
+    }
+}
+
+fn parse_scenario_profile(raw: &str) -> Option<sim_scenario::ScenarioProfile> {
+    use sim_scenario::ScenarioProfile;
+    match raw.trim().to_ascii_lowercase().replace('_', "-").as_str() {
+        "ny-class-b" | "ny-class-b-exclusion" | "hudson-exclusion" | "hudson-sfra" | "sfra" => {
+            Some(ScenarioProfile::NyClassBExclusion)
+        }
+        "47n" => Some(ScenarioProfile::Airport47NUncontrolledPattern),
+        "kewr" => Some(ScenarioProfile::AirportKewrToweredPattern),
+        "delaware" => Some(ScenarioProfile::CorridorNominalCruise),
+        "apollo-lunar" => Some(ScenarioProfile::Apollo11LunarLanding),
+        "apollo-reentry" => Some(ScenarioProfile::Apollo11CapsuleReentry),
+        _ => None,
     }
 }
 
@@ -310,6 +343,7 @@ fn parse_sky_mode(raw: &str) -> Option<sim_navigate::SkyTimeMode> {
 mod tests {
     use super::{LaunchDemo, LaunchOptions, parse_launch_options};
     use sim_navigate::SkyTimeMode;
+    use sim_scenario::ScenarioProfile;
 
     #[test]
     fn parses_ny_demo_and_sky_flags() {
@@ -318,6 +352,7 @@ mod tests {
             vz,
             LaunchOptions {
                 demo: Some(LaunchDemo::NyVzBridge),
+                scenario: None,
                 sky: None,
             }
         );
@@ -330,7 +365,30 @@ mod tests {
             liberty,
             LaunchOptions {
                 demo: Some(LaunchDemo::NyLiberty),
+                scenario: None,
                 sky: Some(SkyTimeMode::Dusk),
+            }
+        );
+        let sfra = parse_launch_options(["--scenario=ny-class-b".to_owned()]);
+        assert_eq!(
+            sfra,
+            LaunchOptions {
+                demo: None,
+                scenario: Some(ScenarioProfile::NyClassBExclusion),
+                sky: None,
+            }
+        );
+        let sfra_space = parse_launch_options([
+            "--scenario".to_owned(),
+            "hudson-sfra".to_owned(),
+            "--sky=noon".to_owned(),
+        ]);
+        assert_eq!(
+            sfra_space,
+            LaunchOptions {
+                demo: None,
+                scenario: Some(ScenarioProfile::NyClassBExclusion),
+                sky: Some(SkyTimeMode::Noon),
             }
         );
     }

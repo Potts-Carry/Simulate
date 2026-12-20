@@ -35,7 +35,8 @@ pub fn scenario_virtual_cameras(
             | ScenarioProfile::CorridorAggressiveBank
             | ScenarioProfile::CorridorSameCellLoiter
             | ScenarioProfile::Airport47NUncontrolledPattern
-            | ScenarioProfile::AirportKewrToweredPattern,
+            | ScenarioProfile::AirportKewrToweredPattern
+            | ScenarioProfile::NyClassBExclusion,
         )
         | None => (
             BodyEllipsoid::WGS84,

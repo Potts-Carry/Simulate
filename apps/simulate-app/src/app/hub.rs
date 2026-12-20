@@ -443,7 +443,11 @@ impl FlightApp {
             AvionicsLayout::HudOnly => (None, false),
         };
         rig.set_show_instruments(instruments);
-        rig.set_show_conformal_hud(true);
+        rig.set_show_conformal_hud(
+            matches!(layout, AvionicsLayout::HudOnly)
+                || rig.supervisor().viewport_mode()
+                    == sim_scenario::OperatorViewportMode::HudForward,
+        );
         if let Some(preset) = preset
             && let Err(err) = rig.set_avionics_preset(preset)
         {

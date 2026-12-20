@@ -90,6 +90,20 @@ impl ScenarioDescriptor {
                 "A closed-loop left-hand circuit inside Class B airspace.",
                 &["pattern", "towered", "class-b", "new-jersey"],
             ),
+            ScenarioProfile::NyClassBExclusion => (
+                ScenarioCategory::VisualCorridor,
+                "Cessna 172",
+                None,
+                "C172 northbound and turnaround inside the NY Class B Hudson River SFRA exclusion (1,100 ft MSL).",
+                &[
+                    "new-york",
+                    "hudson",
+                    "class-b",
+                    "sfra",
+                    "exclusion",
+                    "corridor",
+                ],
+            ),
         };
         Self {
             id: format!("profile/{profile:?}"),

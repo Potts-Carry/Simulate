@@ -16,7 +16,7 @@ fn every_profile_and_builtin_aerodrome_is_listed_once() {
     }
     assert_eq!(
         registry.in_category(ScenarioCategory::VisualCorridor).len(),
-        4
+        5
     );
     assert_eq!(registry.in_category(ScenarioCategory::FreeFlight).len(), 3);
     assert!(
@@ -39,6 +39,11 @@ fn search_reaches_tags_and_aerodromes_and_runtime_entries_join() {
     assert_eq!(
         ids(&registry, "kewr"),
         vec!["free-flight/KEWR", "profile/AirportKewrToweredPattern"]
+    );
+    assert_eq!(ids(&registry, "hudson"), vec!["profile/NyClassBExclusion"]);
+    assert_eq!(
+        ids(&registry, "exclusion"),
+        vec!["profile/NyClassBExclusion"]
     );
     assert_eq!(ids(&registry, "APOLLO").len(), 2);
 

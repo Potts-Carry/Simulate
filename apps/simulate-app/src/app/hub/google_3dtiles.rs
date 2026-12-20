@@ -214,7 +214,16 @@ impl FlightApp {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let opts = platform::launch_options();
-            if let Some(demo) = opts.demo {
+            if let Some(profile) = opts.scenario {
+                self.flight.select(Some(profile))?;
+                self.hub.scenery = SceneryMode::Online;
+                let default_sky = if profile == sim_scenario::ScenarioProfile::NyClassBExclusion {
+                    sim_navigate::SkyTimeMode::Noon
+                } else {
+                    sim_navigate::SkyTimeMode::Auto
+                };
+                self.sky.set_mode(opts.sky.unwrap_or(default_sky));
+            } else if let Some(demo) = opts.demo {
                 let (lat_deg, lon_deg, alt_msl_m, heading_deg) = demo.airborne_pose();
                 self.flight
                     .spawn_airborne_at(lat_deg, lon_deg, alt_msl_m, heading_deg)?;

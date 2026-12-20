@@ -246,6 +246,7 @@ impl Flight {
     /// A new flight began: fresh clocks and history, one checkpoint at its start.
     fn begin_flight(&mut self) -> Result<(), AppSimError> {
         self.epoch = self.mode.sim_epoch();
+        self.sync_scenario_npcs(self.profile())?;
         self.sensors = OnboardSensorBus::new(self.sensors.realism());
         self.gauges = PanelGauges::for_flight(self)?;
         self.history.clear();
