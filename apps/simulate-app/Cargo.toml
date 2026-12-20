@@ -32,6 +32,7 @@ flightdeck-map = { workspace = true }
 flightdeck-notam = { workspace = true }
 flightdeck-store = { workspace = true }
 sim-core = { workspace = true }
+sim-flock = { workspace = true }
 sim-geo = { workspace = true }
 sim-spacetime = { workspace = true }
 sim-universe = { workspace = true }

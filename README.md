@@ -46,6 +46,8 @@ or one of the [weather showcases](book/src/weather-system.md).
 cargo run -p simulate-app --release -- --live-wx
 cargo run -p simulate-app --release -- --weather-showcase hurricane-eye
 cargo run -p simulate-app --release -- --weather-preset hurricane
+cargo run -p simulate-app --release -- --flock-demo
+cargo run -p simulate-app --release -- --render-flock-videos videos
 ```
 
 ## Workspace
@@ -67,6 +69,7 @@ cargo run -p simulate-app --release -- --weather-preset hurricane
 | `sim-bodies` | `crates/sim-bodies` | Body catalog and the gravity and magnetic truth fields every tier reads |
 | `sim-core` | `crates/sim-core` | Master clock, the `Block` contract, vehicle state, rigid-body and JSBSim dynamics, XIL bridges |
 | `sim-devices` | `crates/sim-devices` | Sensor and bus models (IMU, barometer, ARINC 429) |
+| `sim-flock` | `crates/sim-flock` | Deterministic bio-inspired bird flocking and fish schooling models (StarDisplay, ISM, Couzin 3-zone, predator evasion, hydrodynamic burst-and-coast) |
 | `sim-xil` | `crates/sim-xil` | External SITL/HITL wire protocols: MAVLink v2 HIL and Betaflight SITL |
 | `sim-pack` | `crates/sim-pack` | Binds verified vehicle packages to the simulator; calibration and performance estimation |
 | `sim-input` | `crates/sim-input` | Gamepad, joystick, and yoke mapping |

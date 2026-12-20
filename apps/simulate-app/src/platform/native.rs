@@ -7,6 +7,9 @@ use winit::event_loop::{EventLoop, EventLoopProxy};
 use winit::window::{Window, WindowAttributes};
 
 use crate::app::{AppEvent, FlightApp, GpuReady};
+use crate::flock_demo;
+use crate::flock_showcase;
+use crate::flock_videos;
 use crate::gallery;
 use crate::weather_rig::{StartupCliAction, parse_startup_args};
 use crate::weather_showcase;
@@ -26,29 +29,8 @@ pub fn run() -> ExitCode {
             }),
         )
         .init();
-    if let Some(dir) = parse_flag_path("--render-gallery") {
-        return match gallery::render_gallery(&dir) {
-            Ok(count) => {
-                info!(count, dir = %dir.display(), "rendered headless screenshot gallery");
-                ExitCode::SUCCESS
-            }
-            Err(err) => {
-                error!(error = %err, source = ?std::error::Error::source(&err), "gallery render failed");
-                ExitCode::FAILURE
-            }
-        };
-    }
-    if let Some(dir) = parse_flag_path("--render-weather-showcase") {
-        return match weather_showcase::render_weather_showcase(&dir) {
-            Ok(count) => {
-                info!(count, dir = %dir.display(), "rendered headless weather showcase");
-                ExitCode::SUCCESS
-            }
-            Err(err) => {
-                error!(error = %err, source = ?std::error::Error::source(&err), "weather showcase render failed");
-                ExitCode::FAILURE
-            }
-        };
+    if let Some(code) = run_special_mode() {
+        return code;
     }
     let startup_weather = match parse_startup_args(std::env::args().skip(1)) {
         Ok(StartupCliAction::ListCases(help)) => {
@@ -90,6 +72,67 @@ pub fn run() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn run_special_mode() -> Option<ExitCode> {
+    if let Some(dir) = parse_flag_path("--render-gallery") {
+        return Some(match gallery::render_gallery(&dir) {
+            Ok(count) => {
+                info!(count, dir = %dir.display(), "rendered headless screenshot gallery");
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                error!(error = %err, source = ?std::error::Error::source(&err), "gallery render failed");
+                ExitCode::FAILURE
+            }
+        });
+    }
+    if let Some(dir) = parse_flag_path("--render-weather-showcase") {
+        return Some(match weather_showcase::render_weather_showcase(&dir) {
+            Ok(count) => {
+                info!(count, dir = %dir.display(), "rendered headless weather showcase");
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                error!(error = %err, source = ?std::error::Error::source(&err), "weather showcase render failed");
+                ExitCode::FAILURE
+            }
+        });
+    }
+    if let Some(dir) = parse_flag_path("--render-flock-showcase") {
+        return Some(match flock_showcase::render_flock_showcase(&dir) {
+            Ok(count) => {
+                info!(count, dir = %dir.display(), "rendered headless flock showcase");
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                error!(error = %err, source = ?std::error::Error::source(&err), "flock showcase render failed");
+                ExitCode::FAILURE
+            }
+        });
+    }
+    if let Some(dir) = parse_flag_path("--render-flock-videos") {
+        return Some(match flock_videos::render_flock_videos(&dir) {
+            Ok(count) => {
+                info!(count, dir = %dir.display(), "rendered headless flock videos");
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                error!(error = %err, source = ?std::error::Error::source(&err), "flock video render failed");
+                ExitCode::FAILURE
+            }
+        });
+    }
+    if let Some(preset) = parse_flock_demo_flag() {
+        return Some(match flock_demo::run_flock_demo(preset) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                error!(error = %err, source = ?std::error::Error::source(&err), "flock demo failed");
+                ExitCode::FAILURE
+            }
+        });
+    }
+    None
 }
 
 /// Where the app is shown: on desktop, always its own window.
@@ -161,6 +204,28 @@ fn parse_flag_path(flag: &str) -> Option<PathBuf> {
     while let Some(arg) = args.next() {
         if arg == flag {
             return args.next().map(PathBuf::from);
+        }
+    }
+    None
+}
+
+fn parse_flock_demo_flag() -> Option<sim_flock::FlockPreset> {
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if let Some(raw) = arg.strip_prefix("--flock-demo=") {
+            return Some(
+                sim_flock::FlockPreset::from_id(raw)
+                    .unwrap_or(sim_flock::FlockPreset::StarlingMurmurationRibbon),
+            );
+        }
+        if arg == "--flock-demo" {
+            let next = args.next();
+            let preset = next
+                .as_deref()
+                .filter(|s| !s.starts_with("--"))
+                .and_then(sim_flock::FlockPreset::from_id)
+                .unwrap_or(sim_flock::FlockPreset::StarlingMurmurationRibbon);
+            return Some(preset);
         }
     }
     None

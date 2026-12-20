@@ -17,6 +17,12 @@ mod error;
 mod esc_menu;
 mod flight;
 #[cfg(not(target_arch = "wasm32"))]
+mod flock_demo;
+#[cfg(not(target_arch = "wasm32"))]
+mod flock_showcase;
+#[cfg(not(target_arch = "wasm32"))]
+mod flock_videos;
+#[cfg(not(target_arch = "wasm32"))]
 mod gallery;
 mod gamepad;
 mod hangar;

@@ -17,6 +17,7 @@ mod camera;
 mod compositor;
 mod environment;
 mod error;
+mod flock;
 mod frame;
 mod globe;
 mod gpu;
@@ -50,6 +51,10 @@ pub use environment::{
     WindshieldEquipment, WindshieldOpticsFrame, WindshieldPropulsionLayout, WindshieldWiperMode,
 };
 pub use error::{FrameOutcome, RenderError};
+pub use flock::{
+    FLOCK_COLOUR_FORMAT, FlockBackdropMode, FlockBodyKind, FlockCameraBasis, FlockFrameParams,
+    FlockInstance, FlockPass, FlockTarget, FlockTrailVertex, build_camera_basis,
+};
 pub use globe::{GlobeMesh, GlobeVertex, MAX_PATCHES, TerrainRegion, TerrainSources};
 pub use gpu::HeadlessGpu;
 pub use multiscale::{

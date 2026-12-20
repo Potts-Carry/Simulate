@@ -6422,6 +6422,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim-flock"
+version = "0.1.0"
+dependencies = [
+ "glam 0.33.12",
+ "rand_chacha 0.10.0",
+ "serde",
+ "sim-core",
+ "sim-geo",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "sim-geo"
 version = "0.1.0"
 dependencies = [
@@ -6959,6 +6972,7 @@ dependencies = [
  "sim-chain-trial",
  "sim-core",
  "sim-flight-chain",
+ "sim-flock",
  "sim-geo",
  "sim-indicate",
  "sim-input",

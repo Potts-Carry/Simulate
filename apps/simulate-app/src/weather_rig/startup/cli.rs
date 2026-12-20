@@ -129,6 +129,8 @@ fn skip_external_app_flag(arg: &str, it: &mut impl Iterator<Item = String>) -> b
     match arg {
         "--render-gallery"
         | "--render-weather-showcase"
+        | "--render-flock-showcase"
+        | "--render-flock-videos"
         | "--demo"
         | "--scenario"
         | "--sky"
@@ -139,11 +141,12 @@ fn skip_external_app_flag(arg: &str, it: &mut impl Iterator<Item = String>) -> b
             let _ = it.next();
             true
         }
-        "--panel-bridge" | "--no-panel-bridge" | "--panel-auto-ap" => true,
+        "--panel-bridge" | "--no-panel-bridge" | "--panel-auto-ap" | "--flock-demo" => true,
         _ => {
             arg.starts_with("--demo=")
                 || arg.starts_with("--scenario=")
                 || arg.starts_with("--sky=")
+                || arg.starts_with("--flock-demo=")
         }
     }
 }
