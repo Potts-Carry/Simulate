@@ -1,11 +1,13 @@
 import CompositorServices
 import Metal
+import os
 import simd
 
 /// Double-buffered private stereo color & depth targets for Pass 1 (`maplibre_visionos_render_frame`),
 /// composited into the drawable with a full-screen premultiplied-alpha Metal quad so `safeVirtualOpacity`
 /// (`<= 0.85` in XR, `1.0` in opaque `VrPlanning`) is enforced cleanly on the GPU.
 final class XrEyeTargets {
+    private static let logger = Logger(subsystem: "systems.sokoly.efb", category: "XrEyeTargets")
     private static let compositeShaderSource = """
     #include <metal_stdlib>
     using namespace metal;
@@ -226,7 +228,11 @@ final class XrEyeTargets {
             && pipelineDepthFormat == depthFormat {
             return
         }
-        guard let library = try? device.makeLibrary(source: Self.compositeShaderSource, options: nil) else {
+        let library: MTLLibrary
+        do {
+            library = try device.makeLibrary(source: Self.compositeShaderSource, options: nil)
+        } catch {
+            Self.logger.error("Failed to compile XR Pass1 composite shader library: \(error.localizedDescription)")
             return
         }
         let desc = MTLRenderPipelineDescriptor()
@@ -245,13 +251,19 @@ final class XrEyeTargets {
         depthDesc.depthCompareFunction = .always
         depthDesc.isDepthWriteEnabled = true
 
-        if let state = try? device.makeRenderPipelineState(descriptor: desc),
-           let depthState = device.makeDepthStencilState(descriptor: depthDesc) {
+        do {
+            let state = try device.makeRenderPipelineState(descriptor: desc)
+            guard let depthState = device.makeDepthStencilState(descriptor: depthDesc) else {
+                Self.logger.error("Failed to create XR Pass1 composite depth stencil state")
+                return
+            }
             compositePipeline = state
             compositeDepthState = depthState
             pipelineDevice = device
             pipelineColorFormat = colorFormat
             pipelineDepthFormat = depthFormat
+        } catch {
+            Self.logger.error("Failed to create XR Pass1 composite pipeline state: \(error.localizedDescription)")
         }
     }
 

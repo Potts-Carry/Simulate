@@ -7,6 +7,8 @@ enum XrHandGestureEvent: Sendable {
     case pinchZoom(factor: Float)
     case twoHandRotate(deltaYawDeg: Float)
     case endRotateGesture
+    case twoHandTilt(deltaTiltDeg: Float)
+    case endTiltGesture
     case panGeo(deltaEastM: Float, deltaNorthM: Float)
     case tapWorld(originWorld: SIMD3<Float>, directionWorld: SIMD3<Float>)
     case toggleVrPlanning
@@ -36,6 +38,7 @@ final class XrHandTracker: @unchecked Sendable {
     private var lastTwoHandDistance: Float?
     private var smoothedZoomRatio: Float = 1.0
     private var lastTwoHandAngle: Float?
+    private var lastTwoHandMidpoint: SIMD3<Float>?
     private var wasBothPinching: Bool = false
     private var lastSingleHandPos: SIMD3<Float>?
 
@@ -48,6 +51,7 @@ final class XrHandTracker: @unchecked Sendable {
         ssiCenterWorld: SIMD3<Float>,
         ssiRadiusM: Float,
         ssiOrientation: simd_quatf,
+        qSsiFaceUnrotated: simd_quatf,
         isVrPlanning: Bool,
         metersPerWorldMeter: Double,
         headForwardWorld: SIMD3<Float>,
@@ -90,19 +94,32 @@ final class XrHandTracker: @unchecked Sendable {
                         events.append(.twoHandRotate(deltaYawDeg: dAngle * (180.0 / .pi)))
                     }
                 }
+                let mid = (left.position + right.position) * 0.5
+                if let prevMid = lastTwoHandMidpoint {
+                    let dpMid = mid - prevMid
+                    let localDpMid = qSsiFaceUnrotated.inverse.act(dpMid)
+                    let deltaFaceUpM = -localDpMid.z
+                    let deltaTiltDeg = deltaFaceUpM * 260.0
+                    if abs(deltaTiltDeg) > 0.25 {
+                        events.append(.twoHandTilt(deltaTiltDeg: deltaTiltDeg))
+                    }
+                }
                 wasBothPinching = true
                 lastTwoHandDistance = dist
                 lastTwoHandAngle = angle
+                lastTwoHandMidpoint = mid
                 lastSingleHandPos = nil
                 return (events, true)
             }
             if wasBothPinching {
                 events.append(.endRotateGesture)
+                events.append(.endTiltGesture)
                 wasBothPinching = false
             }
             lastTwoHandDistance = nil
             smoothedZoomRatio = 1.0
             lastTwoHandAngle = nil
+            lastTwoHandMidpoint = nil
 
             let activeHand: HandPinchState? = left.isPinching ? left : (right.isPinching ? right : nil)
             if let hand = activeHand {

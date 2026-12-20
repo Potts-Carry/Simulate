@@ -19,11 +19,12 @@ final class XrCompositorBridge: @unchecked Sendable {
     @ObservationIgnored private var _trackingResetSequence: UInt64 = 0
     @ObservationIgnored private var _showCoAltitudeStems: Bool = false
     @ObservationIgnored private var _showOffAxisCues: Bool = true
-    @ObservationIgnored private var _declutterMode: TrafficXrDeclutterMode = .all
+    @ObservationIgnored private var _declutterMode: TrafficXrDeclutterMode = .relevant
     @ObservationIgnored private var _plateImage: CGImage?
     @ObservationIgnored private var _plateImageRevision: UInt64 = 0
     @ObservationIgnored private var _styleJson: String?
     @ObservationIgnored private var _styleRevision: UInt64 = 0
+    @ObservationIgnored private var _hwdConfig: XrHwdCockpitConfig = XrHwdCockpitConfig()
 
     var trackingResetSequence: UInt64 {
         lock.withLock { _trackingResetSequence }
@@ -50,6 +51,14 @@ final class XrCompositorBridge: @unchecked Sendable {
 
     func readStyleJson() -> String? {
         lock.withLock { _styleJson }
+    }
+
+    func publishHwdConfig(_ config: XrHwdCockpitConfig) {
+        lock.withLock { _hwdConfig = config }
+    }
+
+    func readHwdConfig() -> XrHwdCockpitConfig {
+        lock.withLock { _hwdConfig }
     }
 
     func publishPinnedPlateImage(_ image: CGImage?) {
@@ -143,6 +152,7 @@ struct CockpitControlView: View {
         }
         .task {
             syncSymbology()
+            compositorBridge.publishHwdConfig(controller.hwdCockpitConfig())
             refreshMapStyleIfPacksChanged()
             compositorBridge.publishPinnedPlateImage(controller.pinnedPlateRgbaImage())
             controller.publishXrRenderSnapshot()
@@ -463,44 +473,12 @@ struct CockpitControlView: View {
                     .fill(statusDotColor)
                     .frame(width: 9, height: 9)
 
-                Text(compositorBridge.isTrackingDegraded ? "TRACKING LOST" : controller.xrOperatingMode.title.uppercased())
-                    .font(.caption.monospaced().bold())
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .foregroundStyle(compositorBridge.isTrackingDegraded ? xrSwiftColor(AvionicsColorSystem.caution) : .primary)
-
-                Button {
-                    if compositorBridge.currentSsiMode == .hidden {
-                        _ = controller.applySsiIntent(.setClipShape(.sphere))
-                        _ = controller.applySsiIntent(.setMode(.floatingGlobe))
-                    } else if compositorBridge.currentSsiMode == .floatingGlobe {
-                        _ = controller.applySsiIntent(.setMode(.hidden))
-                    } else {
-                        _ = controller.applySsiIntent(.toggleVrPlanning)
-                    }
-                } label: {
-                    Label(
-                        compositorBridge.currentSsiMode == .vrPlanning ? "Flight" : "Globe",
-                        systemImage: "globe.americas.fill"
-                    )
-                    .font(.caption.bold())
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                }
-                .buttonStyle(.bordered)
-                .tint(compositorBridge.currentSsiMode == .hidden ? .secondary : xrSwiftColor(AvionicsColorSystem.active))
-
-                if compositorBridge.currentSsiMode != .hidden {
-                    Button {
-                        _ = controller.applySsiIntent(.toggleOrientationMode)
-                    } label: {
-                        Text(compositorBridge.ssiOrientationMode.shortLabel)
-                            .font(.caption.monospaced().bold())
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(xrSwiftColor(AvionicsColorSystem.commanded))
+                if compositorBridge.isTrackingDegraded {
+                    Text("TRACKING LOST")
+                        .font(.caption.monospaced().bold())
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .foregroundStyle(xrSwiftColor(AvionicsColorSystem.caution))
                 }
 
                 Button {
@@ -525,29 +503,18 @@ struct CockpitControlView: View {
                 .buttonStyle(.bordered)
 
                 Button {
-                    isCompactGlareShield = false
-                } label: {
-                    Label("Preflight", systemImage: "rectangle.expand.vertical")
-                        .font(.caption.bold())
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-                .buttonStyle(.bordered)
-
-                Button {
                     Task {
                         await dismissImmersiveSpace()
                         isImmersiveOpen = false
                         isCompactGlareShield = false
                     }
                 } label: {
-                    Label("Exit XR", systemImage: "xmark.circle.fill")
+                    Label("Settings", systemImage: "gearshape.fill")
                         .font(.caption.bold())
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(xrSwiftColor(AvionicsColorSystem.caution))
+                .buttonStyle(.bordered)
             }
 
             if showOpticalTrimRow {

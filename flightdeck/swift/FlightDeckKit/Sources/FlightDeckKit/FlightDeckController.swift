@@ -431,8 +431,8 @@ public final class FlightDeckController {
     public var lastAutoSyncedBanner: String?
     /// Monotonic counter incremented when `lastAutoSyncedBanner` refreshes.
     public var lastAutoSyncedBannerGeneration: UInt64 = 0
-    /// Clutter-control filter for 3D XR / Synthetic Vision traffic targets.
-    public var xrDeclutterMode: TrafficXrDeclutterMode = .all
+    /// Clutter-control filter for 3D XR / Synthetic Vision traffic targets (AC 25-11B default `.relevant`).
+    public var xrDeclutterMode: TrafficXrDeclutterMode = .relevant
     /// Whether 3D XR traffic targets render vertical co-altitude reference stems to ownship's flight level.
     public var showCoAltitudeStems: Bool = false
     /// Whether off-boresight (`> 28°` off head gaze) `TA`/`RA`/designated targets show 3D HWD perimeter locators.
@@ -1218,14 +1218,14 @@ public final class FlightDeckController {
         let hasBasemap = hasBundledBasemap
         var config: [String: Any] = [
             "name": "FlightDeckXR",
-            "terrain_exaggeration": 1.2,
+            "terrain_exaggeration": 1.0,
             "include_land_background": hasBasemap,
             "airspace_style": [
                 "source_id": "airspace",
                 "paper": false,
                 "ifr_deemphasis": false,
                 "high_altitude_sua_only": false,
-                "include_labels": false,
+                "include_labels": true,
                 "class_g": false,
                 "transition": false,
                 "restricted": true,
@@ -1306,6 +1306,20 @@ public final class FlightDeckController {
             return String(bytes: UnsafeBufferPointer(start: outPtr, count: buf.len), encoding: .utf8)
         }
         return result ?? fallback
+    }
+
+    /// Returns the shared HWD/SSI placement, declutter limits, off-axis cue specs, and ownship
+    /// silhouette from Rust `flightdeck_session_hwd_config_json` (falling back to safe defaults).
+    nonisolated public func hwdCockpitConfig() -> XrHwdCockpitConfig {
+        guard let data: Data = sessionHandle.withSession({ session in
+            let buf = flightdeck_session_hwd_config_json(session)
+            defer { flightdeck_byte_buffer_free(buf) }
+            guard let ptr = buf.ptr, buf.len > 0 else { return nil }
+            return Data(bytes: ptr, count: buf.len)
+        }) ?? nil else {
+            return XrHwdCockpitConfig()
+        }
+        return (try? JSONDecoder().decode(XrHwdCockpitConfig.self, from: data)) ?? XrHwdCockpitConfig()
     }
 
     /// Returns a `@Sendable` closure that queries surveyed airport runway GeoJSON off the main actor.

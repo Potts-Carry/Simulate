@@ -1,6 +1,7 @@
 import ARKit
 import CompositorServices
 import CoreGraphics
+import Darwin
 import FlightDeckKit
 import Foundation
 import Metal
@@ -51,18 +52,38 @@ private final class XrMenuGateHolder: @unchecked Sendable {
     private var ssiCenterWorld: SIMD3<Float> = .zero
     private var ssiRadiusM: Float = XrSsiMath.defaultSsiRadiusM
     private var ssiMode: XrSsiMode = .hidden
+    private var orientationButton: XrSsiOrientationButtonGeometry?
+    private var orientationButtonAlpha: Float = 0.0
 
     func updateContext(
         headMatrix: simd_float4x4,
         ssiCenterWorld: SIMD3<Float>,
         ssiRadiusM: Float,
-        ssiMode: XrSsiMode
+        ssiMode: XrSsiMode,
+        orientationButton: XrSsiOrientationButtonGeometry?,
+        orientationButtonAlpha: Float
     ) {
         lock.withLock {
             self.headMatrix = headMatrix
             self.ssiCenterWorld = ssiCenterWorld
             self.ssiRadiusM = ssiRadiusM
             self.ssiMode = ssiMode
+            self.orientationButton = orientationButton
+            self.orientationButtonAlpha = orientationButtonAlpha
+        }
+    }
+
+    func handleOrientationButtonTap(rayOrigin: SIMD3<Float>, rayDir: SIMD3<Float>, nowTime: TimeInterval) -> Bool {
+        lock.withLock {
+            guard ssiMode == .floatingGlobe,
+                  orientationButtonAlpha > 0.15,
+                  let button = orientationButton,
+                  button.intersect(rayOriginWorld: rayOrigin, rayDirWorld: rayDir)
+            else {
+                return false
+            }
+            gate.noteHandInteraction(nowTime: nowTime)
+            return true
         }
     }
 
@@ -193,6 +214,7 @@ final class XrCompositorRenderer: @unchecked Sendable {
     private var lastPlateRevision: UInt64 = UInt64.max
     private var lastFrameTime: CFTimeInterval = CACurrentMediaTime()
     private var ssiAnchorOriginWorld: SIMD3<Float>?
+    private var orientationButtonFade = XrSsiOrientationButtonFade()
     private var skippedFrames: Int = 0
     private var mapCreateFailed: Bool = false
     private var didLogPass1Diag: Bool = false
@@ -245,7 +267,7 @@ final class XrCompositorRenderer: @unchecked Sendable {
     func start() {
         // Only open Preflight on empty-space double-tap away from SSI outside VR Planning
         // (single taps / SSI hand gestures never dismiss XR).
-        layerRenderer.onSpatialEvent = { [weak bridge, weak menuGate] events in
+        layerRenderer.onSpatialEvent = { [weak bridge, weak menuGate, weak controller] events in
             guard let bridge, let menuGate else { return }
             let now = CACurrentMediaTime()
             for event in events where event.phase == .ended {
@@ -255,6 +277,12 @@ final class XrCompositorRenderer: @unchecked Sendable {
                 let len = simd_length(dirRaw)
                 guard len > 1e-5 else { continue }
                 let dir = dirRaw / len
+                if menuGate.handleOrientationButtonTap(rayOrigin: origin, rayDir: dir, nowTime: now) {
+                    Task { @MainActor [weak controller] in
+                        _ = controller?.applySsiIntent(.toggleOrientationMode)
+                    }
+                    break
+                }
                 if menuGate.handleSpatialTap(rayOrigin: origin, rayDir: dir, nowTime: now) {
                     Task { @MainActor in
                         bridge.showPreflightRequest &+= 1
@@ -344,6 +372,9 @@ final class XrCompositorRenderer: @unchecked Sendable {
 
         let cacheDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
             .first?.appendingPathComponent("maplibre-xr-tiles").path
+        if let cacheDir {
+            try? FileManager.default.createDirectory(atPath: cacheDir, withIntermediateDirectories: true)
+        }
         let created = maplibre_visionos_create(activeStyleJson(), UInt32(width), UInt32(height), cacheDir)
         guard let created else {
             mapCreateFailed = true
@@ -351,6 +382,7 @@ final class XrCompositorRenderer: @unchecked Sendable {
             return nil
         }
         Self.registerAirspacePatterns(on: created)
+        XrCdtiSpriteAdapter.register(on: created)
         maplibre_visionos_set_opaque_environment(created, false)
         lastMapOpaque = false
         self.map = created
@@ -377,13 +409,18 @@ final class XrCompositorRenderer: @unchecked Sendable {
 
         let cacheDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
             .first?.appendingPathComponent("maplibre-xr-ssi-tiles").path
+        if let cacheDir {
+            try? FileManager.default.createDirectory(atPath: cacheDir, withIntermediateDirectories: true)
+        }
         let created = maplibre_visionos_create(activeStyleJson(), UInt32(width), UInt32(height), cacheDir)
         guard let created else {
             ssiMapCreateFailed = true
             Self.logger.error("SSI maplibre_visionos_create returned nil; using procedural globe fallback")
             return nil
         }
+        maplibre_visionos_set_pixel_ratio(created, 2.0)
         Self.registerAirspacePatterns(on: created)
+        XrCdtiSpriteAdapter.register(on: created)
         maplibre_visionos_set_opaque_environment(created, false)
         self.ssiMap = created
         self.ssiMapSize = (width, height)
@@ -526,9 +563,10 @@ final class XrCompositorRenderer: @unchecked Sendable {
             }
         }
 
+        let hwdConfig = bridge.readHwdConfig()
         let ssiOffset: SIMD3<Float> = {
             guard let ssiFrame, ssiFrame.anchorOffsetCabinM.count >= 3 else {
-                return SIMD3<Float>(0.50, -0.28, -0.68)
+                return hwdConfig.ssiAnchorOffsetCabinM()
             }
             return SIMD3<Float>(
                 ssiFrame.anchorOffsetCabinM[0],
@@ -536,14 +574,37 @@ final class XrCompositorRenderer: @unchecked Sendable {
                 ssiFrame.anchorOffsetCabinM[2]
             )
         }()
-        let ssiCenterWorld = (ssiAnchorOriginWorld ?? headOrigin) + qBoresight.act(ssiOffset)
-        let ssiRadius = ssiFrame?.physicalRadiusM ?? XrSsiMath.defaultSsiRadiusM
-        let headUpWorld = simd_normalize(headRot3x3.columns.1)
-        let ssiOrientation: simd_quatf = XrSsiSubfrustumBuilder.headFacingRotation(
-            headOriginWorld: headOrigin,
+        // Cabin-fixed SSI: BOTH position AND surface normal lock strictly to the cabin design-eye
+        // (`ssiAnchorOriginWorld`, `qBoresight`) — head rotation or tilt NEVER moves or tilts SSI.
+        let cabinOriginWorld = ssiAnchorOriginWorld ?? headOrigin
+        let cabinUpWorld = simd_normalize(qBoresight.act(SIMD3<Float>(0, 1, 0)))
+        let ssiCenterWorld = cabinOriginWorld + qBoresight.act(ssiOffset)
+        let ssiRadius = ssiFrame?.physicalRadiusM ?? hwdConfig.ssiRadiusM
+        let qSsiFaceUnrotated = XrSsiSubfrustumBuilder.cabinFixedRotation(
+            cabinOriginWorld: cabinOriginWorld,
             ssiCenterWorld: ssiCenterWorld,
-            referenceUpWorld: headUpWorld,
-            bearingDeg: ssiFrame?.effectiveMapBearingDeg ?? 0.0
+            cabinUpWorld: cabinUpWorld,
+            bearingDeg: 0.0
+        )
+        let ssiOrientation: simd_quatf = XrSsiSubfrustumBuilder.cabinFixedRotation(
+            cabinOriginWorld: cabinOriginWorld,
+            ssiCenterWorld: ssiCenterWorld,
+            cabinUpWorld: cabinUpWorld,
+            bearingDeg: ssiFrame?.effectiveMapBearingDeg ?? 0.0,
+            tiltDeg: ssiFrame?.manualTiltOffsetDeg ?? 0.0
+        )
+        let orientationButton = XrSsiOrientationButtonGeometry(
+            ssiCenterWorld: ssiCenterWorld,
+            qSsiFaceUnrotated: qSsiFaceUnrotated,
+            ssiRadiusM: ssiRadius
+        )
+        let toSsiWorld = ssiCenterWorld - headOrigin
+        let toSsiLen = simd_length(toSsiWorld)
+        let ssiSphereGazed = (toSsiLen > 1e-4) && (simd_dot(headForwardWorld, toSsiWorld / toSsiLen) >= cosf(22.0 * .pi / 180.0))
+        let buttonGazed = orientationButton.intersect(rayOriginWorld: headOrigin, rayDirWorld: headForwardWorld, paddingM: 0.015)
+        let orientationButtonAlpha = orientationButtonFade.update(
+            dtSec: deltaTime,
+            isGazed: (ssiMode == .floatingGlobe) && (ssiSphereGazed || buttonGazed)
         )
         let edgeFadeActive = (ssiMode == .floatingGlobe) && (ssiFrame?.edgeFadeActive ?? true)
 
@@ -551,7 +612,9 @@ final class XrCompositorRenderer: @unchecked Sendable {
             headMatrix: headMatrix,
             ssiCenterWorld: ssiCenterWorld,
             ssiRadiusM: ssiRadius,
-            ssiMode: ssiMode
+            ssiMode: ssiMode,
+            orientationButton: orientationButton,
+            orientationButtonAlpha: orientationButtonAlpha
         )
 
         // Fix #4: compute exact VrPlanning camera placement strictly from SSI center/zoom/orbit.
@@ -566,6 +629,7 @@ final class XrCompositorRenderer: @unchecked Sendable {
                 ssiFrame: ssiFrame,
                 ssiCenterWorld: ssiCenterWorld,
                 ssiOrientation: ssiOrientation,
+                qSsiFaceUnrotated: qSsiFaceUnrotated,
                 headOrigin: headOrigin,
                 headForwardWorld: headForwardWorld,
                 vrPlacement: vrPlacement
@@ -769,6 +833,9 @@ final class XrCompositorRenderer: @unchecked Sendable {
                     globePlacement: ssiGlobePlacement,
                     ssiOrientation: ssiOrientation,
                     edgeFadeActive: edgeFadeActive,
+                    orientationButton: orientationButton,
+                    orientationButtonAlpha: orientationButtonAlpha,
+                    orientationButtonGazed: buttonGazed,
                     vrWorldFromSceneEnu: vrPlacement?.worldFromSceneEnu,
                     commandBuffer: commandBuffer
                 )
@@ -797,6 +864,18 @@ final class XrCompositorRenderer: @unchecked Sendable {
                 nowTime: nowMedia
             )
 
+            let limits = XrHwdMetalRenderer.SymbologyLimits(
+                airspaceMainMaxRangeNm: hwdConfig.airspaceMainMaxRangeNm,
+                airspaceMainMaxVerticalFt: hwdConfig.airspaceMainMaxVerticalFt,
+                trafficMainMaxRangeNm: hwdConfig.trafficMainMaxRangeNm,
+                trafficMainMaxVerticalFt: hwdConfig.trafficMainMaxVerticalFt,
+                trafficMainMaxCount: hwdConfig.trafficMainMaxCount,
+                runwayMaxCount: hwdConfig.runwayMaxCount,
+                offAxisCueMinThreat: Int(hwdConfig.offAxisCueMinThreat),
+                offAxisCueRingNdcRadius: hwdConfig.offAxisCueRingNdcRadius,
+                offAxisCueSizePx: hwdConfig.offAxisCueSizePx,
+                offAxisCueMaxCount: hwdConfig.offAxisCueMaxCount
+            )
             let options = bridge.readSymbologyOptions()
             for index in drawable.views.indices {
                 let mapInfo = drawable.views[index].textureMap
@@ -827,6 +906,7 @@ final class XrCompositorRenderer: @unchecked Sendable {
                     showOffAxisCues: options.offAxis,
                     declutterMode: options.declutter,
                     pass1MapActive: wantsTerrainPass1 && (renderedPass1 || eyeTargets.hasPresentedFrame),
+                    limits: limits,
                     encoder: encoder
                 )
                 encoder.endEncoding()
@@ -843,6 +923,7 @@ final class XrCompositorRenderer: @unchecked Sendable {
         ssiFrame: XrSsiRenderFrame,
         ssiCenterWorld: SIMD3<Float>,
         ssiOrientation: simd_quatf,
+        qSsiFaceUnrotated: simd_quatf,
         headOrigin: SIMD3<Float>,
         headForwardWorld: SIMD3<Float>,
         vrPlacement: XrVrPlanningPlacement?
@@ -853,6 +934,7 @@ final class XrCompositorRenderer: @unchecked Sendable {
             ssiCenterWorld: ssiCenterWorld,
             ssiRadiusM: ssiFrame.physicalRadiusM,
             ssiOrientation: ssiOrientation,
+            qSsiFaceUnrotated: qSsiFaceUnrotated,
             isVrPlanning: isVr,
             metersPerWorldMeter: ssiFrame.zoomScaleMPerM,
             headForwardWorld: headForwardWorld,
@@ -861,8 +943,8 @@ final class XrCompositorRenderer: @unchecked Sendable {
         if hasActiveHand || !events.isEmpty {
             menuGate.noteHandInteraction(nowTime: nowTime)
         }
-        // Dispatch gesture events (especially `.endRotateGesture`) BEFORE updating
-        // `setInteractionFocus(..., gestureActive: false)` so Rust evaluates `rotation_unlocked`
+        // Dispatch gesture events (especially `.endRotateGesture` / `.endTiltGesture`) BEFORE updating
+        // `setInteractionFocus(..., gestureActive: false)` so Rust evaluates unlock state
         // before clearing the active-gesture state on release frames.
         for ev in events {
             switch ev {
@@ -870,6 +952,10 @@ final class XrCompositorRenderer: @unchecked Sendable {
                 _ = controller.applySsiIntent(.twoHandRotate(deltaYawDeg: dYaw))
             case .endRotateGesture:
                 _ = controller.applySsiIntent(.endRotateGesture)
+            case let .twoHandTilt(dTilt):
+                _ = controller.applySsiIntent(.twoHandTilt(deltaTiltDeg: dTilt))
+            case .endTiltGesture:
+                _ = controller.applySsiIntent(.endTiltGesture)
             case let .pinchZoom(factor):
                 _ = controller.applySsiIntent(.pinchZoom(factor: Double(factor)))
             case let .panGeo(dEast, dNorth):
@@ -1096,4 +1182,79 @@ final class XrCompositorRenderer: @unchecked Sendable {
         let parts = duration.components
         return TimeInterval(parts.seconds) + TimeInterval(parts.attoseconds) / 1e18
     }
+}
+
+/// Thin Vision Pro C-ABI adapter registering the shared `FlightDeckKit.CdtiSpriteProvider`
+/// namespaces (`cdti`, `cdti_tag`, `aero`, `aero_tag`, `airspace_tag`) onto both
+/// Pass 1 Main View and Pass 2 SSI `maplibre_visionos` maps so altitude blocks match iPad 1:1.
+private enum XrCdtiSpriteAdapter {
+    static func register(on mapPtr: OpaquePointer) {
+        let pairs: [(String, MaplibreVisionOSImageCallback)] = [
+            ("cdti", xrCdtiIconCb),
+            ("cdti_tag", xrCdtiTagCb),
+            ("aero", xrAeroIconCb),
+            ("aero_tag", xrAeroTagCb),
+            ("airspace_tag", xrAirspaceTagCb),
+        ]
+        for (ns, cb) in pairs {
+            _ = ns.withCString { nsPtr in
+                "v1".withCString { genPtr in
+                    maplibre_visionos_register_image_provider(mapPtr, nsPtr, genPtr, cb, nil)
+                }
+            }
+        }
+    }
+
+    fileprivate static func dispatch(
+        namespace: String,
+        idPtr: UnsafePointer<CChar>?,
+        rawRatio: Float,
+        outPtr: UnsafeMutablePointer<MaplibreVisionOSImage>?
+    ) -> Int32 {
+        guard let idPtr, let outPtr else { return MAPLIBRE_VISIONOS_IMAGE_FAILED }
+        guard let sprite = FlightDeckKit.CdtiSpriteProvider.renderSprite(
+            namespace: namespace,
+            spec: String(cString: idPtr),
+            pixelRatio: rawRatio
+        ) else {
+            return MAPLIBRE_VISIONOS_IMAGE_ABSENT
+        }
+        guard !sprite.rgba.isEmpty, let rawOut = malloc(sprite.rgba.count) else {
+            return MAPLIBRE_VISIONOS_IMAGE_FAILED
+        }
+        sprite.rgba.withUnsafeBytes { rawBuf in
+            if let base = rawBuf.baseAddress {
+                memcpy(rawOut, base, sprite.rgba.count)
+            }
+        }
+        outPtr.pointee.width = UInt32(sprite.width)
+        outPtr.pointee.height = UInt32(sprite.height)
+        outPtr.pointee.rgba = UnsafePointer(rawOut.assumingMemoryBound(to: UInt8.self))
+        outPtr.pointee.release_context = rawOut
+        outPtr.pointee.release = xrSpriteFreeBuffer
+        outPtr.pointee.pixel_ratio = sprite.pixelRatio
+        outPtr.pointee.has_anchor = sprite.hasAnchor
+        outPtr.pointee.anchor_x = sprite.anchorX
+        outPtr.pointee.anchor_y = sprite.anchorY
+        return MAPLIBRE_VISIONOS_IMAGE_READY
+    }
+}
+
+private let xrSpriteFreeBuffer: @convention(c) (UnsafeMutableRawPointer?) -> Void = { ptr in
+    if let ptr { free(ptr) }
+}
+private let xrCdtiIconCb: MaplibreVisionOSImageCallback = { _, id, ratio, out in
+    XrCdtiSpriteAdapter.dispatch(namespace: "cdti", idPtr: id, rawRatio: ratio, outPtr: out)
+}
+private let xrCdtiTagCb: MaplibreVisionOSImageCallback = { _, id, ratio, out in
+    XrCdtiSpriteAdapter.dispatch(namespace: "cdti_tag", idPtr: id, rawRatio: ratio, outPtr: out)
+}
+private let xrAeroIconCb: MaplibreVisionOSImageCallback = { _, id, ratio, out in
+    XrCdtiSpriteAdapter.dispatch(namespace: "aero", idPtr: id, rawRatio: ratio, outPtr: out)
+}
+private let xrAeroTagCb: MaplibreVisionOSImageCallback = { _, id, ratio, out in
+    XrCdtiSpriteAdapter.dispatch(namespace: "aero_tag", idPtr: id, rawRatio: ratio, outPtr: out)
+}
+private let xrAirspaceTagCb: MaplibreVisionOSImageCallback = { _, id, ratio, out in
+    XrCdtiSpriteAdapter.dispatch(namespace: "airspace_tag", idPtr: id, rawRatio: ratio, outPtr: out)
 }

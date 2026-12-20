@@ -83,6 +83,8 @@ public enum XrSsiIntent: Codable, Equatable, Sendable {
     case orbitDrag(deltaYawDeg: Float, deltaTiltDeg: Float)
     case twoHandRotate(deltaYawDeg: Float)
     case endRotateGesture
+    case twoHandTilt(deltaTiltDeg: Float)
+    case endTiltGesture
     case setOrientationMode(XrSsiOrientationMode)
     case toggleOrientationMode
     case setInteractionFocus(focused: Bool, gestureActive: Bool)
@@ -129,6 +131,10 @@ public enum XrSsiIntent: Codable, Equatable, Sendable {
             self = .twoHandRotate(deltaYawDeg: try c.decode(Float.self, forKey: .deltaYawDeg))
         case "end_rotate_gesture":
             self = .endRotateGesture
+        case "two_hand_tilt":
+            self = .twoHandTilt(deltaTiltDeg: try c.decode(Float.self, forKey: .deltaTiltDeg))
+        case "end_tilt_gesture":
+            self = .endTiltGesture
         case "set_orientation_mode":
             self = .setOrientationMode(try c.decode(XrSsiOrientationMode.self, forKey: .mode))
         case "toggle_orientation_mode":
@@ -178,6 +184,11 @@ public enum XrSsiIntent: Codable, Equatable, Sendable {
             try c.encode(dYaw, forKey: .deltaYawDeg)
         case .endRotateGesture:
             try c.encode("end_rotate_gesture", forKey: .type)
+        case .twoHandTilt(let dTilt):
+            try c.encode("two_hand_tilt", forKey: .type)
+            try c.encode(dTilt, forKey: .deltaTiltDeg)
+        case .endTiltGesture:
+            try c.encode("end_tilt_gesture", forKey: .type)
         case .setOrientationMode(let mode):
             try c.encode("set_orientation_mode", forKey: .type)
             try c.encode(mode, forKey: .mode)
@@ -311,6 +322,7 @@ public struct XrSsiRenderFrame: Codable, Equatable, Sendable {
     public let isManuallyRotated: Bool
     public let edgeFadeActive: Bool
     public let yawOffsetDeg: Float
+    public let manualTiltOffsetDeg: Float
     public let tiltDeg: Float
     public let selectedTrackId: UInt64?
     public let selectedWaypointIndex: Int?
@@ -340,6 +352,7 @@ public struct XrSsiRenderFrame: Codable, Equatable, Sendable {
         case isManuallyRotated = "is_manually_rotated"
         case edgeFadeActive = "edge_fade_active"
         case yawOffsetDeg = "yaw_offset_deg"
+        case manualTiltOffsetDeg = "manual_tilt_offset_deg"
         case tiltDeg = "tilt_deg"
         case selectedTrackId = "selected_track_id"
         case selectedWaypointIndex = "selected_waypoint_index"
@@ -372,6 +385,7 @@ public struct XrSsiRenderFrame: Codable, Equatable, Sendable {
         edgeFadeActive = try c.decodeIfPresent(Bool.self, forKey: .edgeFadeActive)
             ?? (zoomScaleMPerM < XrSsiSubfrustumBuilder.wholeEarthFitZoomMPerM)
         yawOffsetDeg = try c.decode(Float.self, forKey: .yawOffsetDeg)
+        manualTiltOffsetDeg = try c.decodeIfPresent(Float.self, forKey: .manualTiltOffsetDeg) ?? 0.0
         tiltDeg = try c.decode(Float.self, forKey: .tiltDeg)
         selectedTrackId = try c.decodeIfPresent(UInt64.self, forKey: .selectedTrackId)
         selectedWaypointIndex = try c.decodeIfPresent(Int.self, forKey: .selectedWaypointIndex)

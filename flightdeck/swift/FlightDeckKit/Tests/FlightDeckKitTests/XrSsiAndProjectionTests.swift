@@ -469,4 +469,248 @@ struct XrSsiAndProjectionTests {
             #expect(decoded == intent)
         }
     }
+
+    @Test("XrSsiSubfrustumBuilder cabinFixedRotation is invariant to head motion and rotates cleanly with cabin boresight")
+    func ssiCabinFixedRotationInvariance() {
+        let cabinOrigin = SIMD3<Float>(0.0, 1.45, 0.0)
+        let qBoresight = simd_quatf(angle: -0.35, axis: SIMD3<Float>(0, 1, 0))
+            * simd_quatf(angle: 0.08, axis: SIMD3<Float>(1, 0, 0))
+        let cabinUp = qBoresight.act(SIMD3<Float>(0, 1, 0))
+        let ssiCenter = cabinOrigin + qBoresight.act(SIMD3<Float>(0.299, -0.330, -0.641))
+
+        let qBaseline = XrSsiSubfrustumBuilder.cabinFixedRotation(
+            cabinOriginWorld: cabinOrigin,
+            ssiCenterWorld: ssiCenter,
+            cabinUpWorld: cabinUp,
+            bearingDeg: 15.0
+        )
+        // Normal (+Y local) must point strictly from SSI center to cabin design-eye.
+        let expectedNormal = simd_normalize(cabinOrigin - ssiCenter)
+        #expect(simd_length(qBaseline.act(SIMD3<Float>(0, 1, 0)) - expectedNormal) < 1e-4)
+
+        // Repeating the call with unchanged cabin inputs produces bit-identical output regardless of any head pose.
+        let qRepeated = XrSsiSubfrustumBuilder.cabinFixedRotation(
+            cabinOriginWorld: cabinOrigin,
+            ssiCenterWorld: ssiCenter,
+            cabinUpWorld: cabinUp,
+            bearingDeg: 15.0
+        )
+        #expect(abs(simd_dot(qBaseline.vector, qRepeated.vector)) > 0.999999)
+    }
+
+    @Test("XrSsiOrientationButtonGeometry ray-hits pill accurately and fades with 0.15s / 0.60s / 0.25s timing")
+    func ssiOrientationButtonHitAndFade() {
+        let cabinOrigin = SIMD3<Float>(0.0, 1.45, 0.0)
+        let ssiCenter = SIMD3<Float>(0.30, 1.12, -0.64)
+        let qFace = XrSsiSubfrustumBuilder.cabinFixedRotation(
+            cabinOriginWorld: cabinOrigin,
+            ssiCenterWorld: ssiCenter,
+            cabinUpWorld: SIMD3<Float>(0, 1, 0),
+            bearingDeg: 0.0
+        )
+        let btn = XrSsiOrientationButtonGeometry(
+            ssiCenterWorld: ssiCenter,
+            qSsiFaceUnrotated: qFace,
+            ssiRadiusM: 0.175
+        )
+        #expect(btn.cornersWorld.count == 4)
+
+        // Ray straight into pill center must hit.
+        let hitDir = simd_normalize(btn.centerWorld - cabinOrigin)
+        #expect(btn.intersect(rayOriginWorld: cabinOrigin, rayDirWorld: hitDir))
+
+        // Ray aiming at SSI center or far off to the left must miss.
+        let ssiDir = simd_normalize(ssiCenter - cabinOrigin)
+        #expect(!btn.intersect(rayOriginWorld: cabinOrigin, rayDirWorld: ssiDir))
+        let missLeft = simd_normalize(btn.centerWorld - btn.rightWorld * 0.25 - cabinOrigin)
+        #expect(!btn.intersect(rayOriginWorld: cabinOrigin, rayDirWorld: missLeft))
+
+        // Verify fade timing: 0 -> 1 in 0.15 s, holds 0.60 s, 1 -> 0 in 0.25 s.
+        var fade = XrSsiOrientationButtonFade()
+        #expect(fade.alpha == 0.0)
+        let halfIn = fade.update(dtSec: 0.075, isGazed: true)
+        #expect(halfIn > 0.45 && halfIn < 0.55)
+        let fullIn = fade.update(dtSec: 0.10, isGazed: true)
+        #expect(fullIn == 1.0)
+        // Hold stays opaque at 0.50 s after gaze leaves.
+        let holding = fade.update(dtSec: 0.50, isGazed: false)
+        #expect(holding == 1.0)
+        // After remaining 0.10 s hold expires, next 0.125 s fades halfway out.
+        _ = fade.update(dtSec: 0.10, isGazed: false)
+        let halfOut = fade.update(dtSec: 0.125, isGazed: false)
+        #expect(halfOut > 0.45 && halfOut < 0.55)
+        let fullOut = fade.update(dtSec: 0.20, isGazed: false)
+        #expect(fullOut == 0.0)
+    }
+
+    @Test("CdtiSpriteProvider exports symmetric 18-vertex ownship silhouette and renders airspace altitude tags")
+    func cdtiSpriteProviderSilhouetteAndAirspaceTag() {
+        let pts = CdtiSpriteProvider.ownshipSilhouetteNormalized
+        #expect(pts.count == 18)
+        // Nose at index 0 must point straight forward (0, -1).
+        #expect(abs(pts[0].0) < 1e-5)
+        #expect(abs(pts[0].1 - (-1.0)) < 1e-5)
+        // Every coordinate finite and within [-1, 1].
+        for (x, y) in pts {
+            #expect(x.isFinite && y.isFinite)
+            #expect(abs(x) <= 1.0001 && abs(y) <= 1.0001)
+        }
+        // Bilateral symmetry: vertex i mirrors vertex 18 - i for i = 1..8.
+        for i in 1...8 {
+            #expect(abs(pts[i].0 + pts[18 - i].0) < 1e-5)
+            #expect(abs(pts[i].1 - pts[18 - i].1) < 1e-5)
+        }
+        // Airspace tag sprite renders valid straight-alpha RGBA buffer offline.
+        let tag = CdtiSpriteProvider.renderAirspaceTag(spec: "B|dark|70|15", pixelRatio: 2.0)
+        #expect(tag != nil)
+        if let tag {
+            #expect(tag.width > 0 && tag.height > 0)
+            #expect(tag.rgba.count == tag.width * tag.height * 4)
+        }
+    }
+
+    @Test("XrHwdCockpitConfig decodes Rust snake_case JSON and computes exact 30° yaw cabin SSI anchor")
+    func hwdCockpitConfigDecodingAndAnchor() throws {
+        let json = """
+        {
+            "ssi_pitch_deg": -25.0,
+            "ssi_yaw_deg": 30.0,
+            "ssi_distance_m": 0.78,
+            "ssi_radius_m": 0.175,
+            "airspace_main_max_range_nm": 15.0,
+            "airspace_main_max_vertical_ft": 5000.0,
+            "airspace_ssi_max_range_nm": 35.0,
+            "traffic_main_max_range_nm": 10.0,
+            "traffic_main_max_vertical_ft": 3000.0,
+            "traffic_main_max_count": 12,
+            "traffic_ssi_max_range_nm": 25.0,
+            "traffic_ssi_max_count": 16,
+            "runway_max_range_m": 24000.0,
+            "runway_max_count": 8,
+            "off_axis_cue_min_threat": 1,
+            "off_axis_cue_ring_ndc_radius": 0.78,
+            "off_axis_cue_size_px": 14.0,
+            "off_axis_cue_max_count": 3
+        }
+        """.data(using: .utf8)!
+        let cfg = try JSONDecoder().decode(XrHwdCockpitConfig.self, from: json)
+        #expect(cfg.ssiPitchDeg == -25.0)
+        #expect(cfg.ssiYawDeg == 30.0)
+        #expect(XrHwdCockpitConfig().ssiYawDeg == 30.0)
+        #expect(cfg.trafficMainMaxCount == 12)
+        #expect(cfg.offAxisCueMaxCount == 3)
+        #expect(cfg.ownshipSilhouetteNorm.count == 18)
+
+        let anchor = cfg.ssiAnchorOffsetCabinM()
+        #expect(abs(anchor.x - 0.35346004) < 1e-5)
+        #expect(abs(anchor.y - (-0.32964224)) < 1e-5)
+        #expect(abs(anchor.z - (-0.61221075)) < 1e-5)
+        #expect(abs(simd_length(anchor) - 0.78) < 1e-5)
+    }
+
+    @Test("XrSsiIntent twoHandTilt / endTiltGesture round-trips and cabinFixedRotation tilts top edge away")
+    func ssiTiltIntentAndRotation() throws {
+        let intents: [XrSsiIntent] = [
+            .twoHandTilt(deltaTiltDeg: 14.5),
+            .endTiltGesture,
+        ]
+        for intent in intents {
+            let encoded = try JSONEncoder().encode(intent)
+            let decoded = try JSONDecoder().decode(XrSsiIntent.self, from: encoded)
+            #expect(decoded == intent)
+        }
+
+        let cabinOrigin = SIMD3<Float>(0, 0, 0)
+        let ssiCenter = SIMD3<Float>(0, 0, -0.78)
+        let cabinUp = SIMD3<Float>(0, 1, 0)
+        let qFlat = XrSsiSubfrustumBuilder.cabinFixedRotation(
+            cabinOriginWorld: cabinOrigin,
+            ssiCenterWorld: ssiCenter,
+            cabinUpWorld: cabinUp,
+            bearingDeg: 0.0,
+            tiltDeg: 0.0
+        )
+        let qTilted = XrSsiSubfrustumBuilder.cabinFixedRotation(
+            cabinOriginWorld: cabinOrigin,
+            ssiCenterWorld: ssiCenter,
+            cabinUpWorld: cabinUp,
+            bearingDeg: 0.0,
+            tiltDeg: 30.0
+        )
+        // Top edge of map is local -Z. Positive tiltDeg must pitch top edge away (more negative world Z).
+        let topFlat = qFlat.act(SIMD3<Float>(0, 0, -1))
+        let topTilted = qTilted.act(SIMD3<Float>(0, 0, -1))
+        #expect(topTilted.z < topFlat.z - 0.4)
+        #expect(abs(topTilted.y - cosf(30.0 * .pi / 180.0)) < 1e-4)
+    }
+
+    @Test("XrTrafficLabelLayout prevents off-axis chevron tag overlap across 360°")
+    func offAxisChevronTagNeverOverlapsChevron() {
+        let ringR: Float = 600.0
+        let lenPx: Float = 14.0
+        let halfWingPx = lenPx * 0.64
+        let tagW: Float = 54.0
+        let tagH: Float = 18.0
+        for step in 0..<16 {
+            let angle = Float(step) * (2.0 * .pi / 16.0)
+            let dir = SIMD2<Float>(cosf(angle), sinf(angle))
+            let perp = SIMD2<Float>(-dir.y, dir.x)
+            let tipPx = dir * ringR
+            let wingL = tipPx - dir * lenPx + perp * halfWingPx
+            let wingR = tipPx - dir * lenPx - perp * halfWingPx
+            let chevMinX = min(tipPx.x, wingL.x, wingR.x)
+            let chevMaxX = max(tipPx.x, wingL.x, wingR.x)
+            let chevMinY = min(tipPx.y, wingL.y, wingR.y)
+            let chevMaxY = max(tipPx.y, wingL.y, wingR.y)
+
+            let origin = XrTrafficLabelLayout.offAxisChevronTagOriginPx(
+                tipPx: tipPx,
+                dir: dir,
+                chevronLenPx: lenPx,
+                tagWidthPx: tagW,
+                tagHeightPx: tagH
+            )
+            let tagMinX = origin.x
+            let tagMaxX = origin.x + tagW
+            let tagMinY = origin.y - tagH * 0.5
+            let tagMaxY = origin.y + tagH * 0.5
+
+            let overlaps = tagMaxX > chevMinX && tagMinX < chevMaxX && tagMaxY > chevMinY && tagMinY < chevMaxY
+            #expect(!overlaps, "Tag overlapped chevron at step \(step)")
+        }
+    }
+
+    @Test("XrTrafficLabelLayout keeps in-FOV tags outside clear reticle and avoids velocity vector")
+    func inFovTagClearsReticleAndAvoidsVelocityVector() {
+        let center = SIMD2<Float>(100.0, 50.0)
+        let r: Float = 14.0
+        let rightUp = XrTrafficLabelLayout.inFovTagPlacement(
+            centerPx: center,
+            clearRadiusPx: r,
+            velDirScreen: simd_normalize(SIMD2<Float>(1.0, 0.5)),
+            line1WidthPx: 72.0,
+            line2WidthPx: 48.0,
+            lineHeightPx: 18.0,
+            lineSpacingPx: 6.0
+        )
+        #expect(rightUp.quadrant != 0)
+        let distToReticle = { (box: SIMD4<Float>) -> Float in
+            let cx = max(box.x, min(center.x, box.z))
+            let cy = max(box.y, min(center.y, box.w))
+            return simd_length(SIMD2<Float>(cx, cy) - center)
+        }
+        #expect(distToReticle(rightUp.boxPx) >= r + 10.0)
+
+        let clear = XrTrafficLabelLayout.inFovTagPlacement(
+            centerPx: center,
+            clearRadiusPx: r,
+            velDirScreen: simd_normalize(SIMD2<Float>(-1.0, -0.5)),
+            line1WidthPx: 72.0,
+            line2WidthPx: 48.0,
+            lineHeightPx: 18.0,
+            lineSpacingPx: 6.0
+        )
+        #expect(clear.quadrant == 0)
+        #expect(distToReticle(clear.boxPx) >= r + 10.0)
+    }
 }

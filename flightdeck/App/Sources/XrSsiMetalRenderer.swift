@@ -1,5 +1,6 @@
 import CompositorServices
 import CoreGraphics
+import CoreText
 import FlightDeckKit
 import Foundation
 import Metal
@@ -272,6 +273,20 @@ final class XrSsiMetalRenderer {
         }
         return float4(c.rgb * alpha, alpha);
     }
+
+    fragment float4 ssiPillFragment(
+        TexFragIn in [[stage_in]],
+        texture2d<float> pillTex [[texture(0)]],
+        constant float &alphaMul [[buffer(0)]]
+    ) {
+        constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
+        const float4 c = pillTex.sample(linearSampler, in.uv);
+        const float alpha = c.a * alphaMul;
+        if (alpha < 0.01f) {
+            discard_fragment();
+        }
+        return float4(c.rgb * alphaMul, alpha);
+    }
     """
 
     private let device: MTLDevice
@@ -280,21 +295,26 @@ final class XrSsiMetalRenderer {
     private let capsulePipeline: MTLRenderPipelineState
     private let fillPipeline: MTLRenderPipelineState
     private let texPipeline: MTLRenderPipelineState
+    private let pillPipeline: MTLRenderPipelineState
     private let depthWriteEnabledState: MTLDepthStencilState
     private let depthWriteDisabledState: MTLDepthStencilState
 
     private var capsuleBuffers: [[MTLBuffer]] = []
     private var fillBuffers: [[MTLBuffer]] = []
+    private var symbolFillBuffers: [[MTLBuffer]] = []
     private var texBuffers: [[MTLBuffer]] = []
+    private var pillBuffers: [[MTLBuffer]] = []
     private var subQuadBuffers: [[MTLBuffer]] = []
     private var slotIndex: Int = 0
 
     private var depthTextures: [MTLTexture] = []
     private var capsuleVerts: [SsiCapsuleVertex] = []
     private var fillVerts: [SsiFillVertex] = []
+    private var symbolFillVerts: [SsiFillVertex] = []
     private var texVerts: [SsiTexVertex] = []
     private var plateTexture: MTLTexture?
     private var plateImageObjectId: ObjectIdentifier?
+    private var pillTextures: [String: MTLTexture] = [:]
 
     init(
         device: MTLDevice,
@@ -325,6 +345,7 @@ final class XrSsiMetalRenderer {
         self.capsulePipeline = try makePipeline(vertex: "ssiCapsuleVertex", fragment: "ssiCapsuleFragment")
         self.fillPipeline = try makePipeline(vertex: "ssiFillVertex", fragment: "ssiFillFragment")
         self.texPipeline = try makePipeline(vertex: "ssiTexVertex", fragment: "ssiTexFragment")
+        self.pillPipeline = try makePipeline(vertex: "ssiTexVertex", fragment: "ssiPillFragment")
 
         let writeOn = MTLDepthStencilDescriptor()
         writeOn.depthCompareFunction = .greaterEqual // Reversed-Z
@@ -365,10 +386,20 @@ final class XrSsiMetalRenderer {
             stride: MemoryLayout<SsiFillVertex>.stride,
             label: "SSI Fill"
         )
+        self.symbolFillBuffers = try makePool(
+            capacity: XrSsiBufferLayout.maxFillVertices,
+            stride: MemoryLayout<SsiFillVertex>.stride,
+            label: "SSI Symbol Fill"
+        )
         self.texBuffers = try makePool(
             capacity: XrSsiBufferLayout.maxTexVertices,
             stride: MemoryLayout<SsiTexVertex>.stride,
             label: "SSI d-TPP"
+        )
+        self.pillBuffers = try makePool(
+            capacity: 6,
+            stride: MemoryLayout<SsiTexVertex>.stride,
+            label: "SSI Mode Pill"
         )
         self.subQuadBuffers = try makePool(
             capacity: 6,
@@ -378,6 +409,7 @@ final class XrSsiMetalRenderer {
 
         self.capsuleVerts.reserveCapacity(2_048)
         self.fillVerts.reserveCapacity(512)
+        self.symbolFillVerts.reserveCapacity(1_024)
         self.texVerts.reserveCapacity(16)
     }
 
@@ -447,6 +479,9 @@ final class XrSsiMetalRenderer {
         globePlacement: XrSsiGlobePlacement?,
         ssiOrientation: simd_quatf,
         edgeFadeActive: Bool,
+        orientationButton: XrSsiOrientationButtonGeometry? = nil,
+        orientationButtonAlpha: Float = 0.0,
+        orientationButtonGazed: Bool = false,
         vrWorldFromSceneEnu: simd_float4x4?,
         commandBuffer: MTLCommandBuffer
     ) {
@@ -512,6 +547,7 @@ final class XrSsiMetalRenderer {
 
         capsuleVerts.removeAll(keepingCapacity: true)
         fillVerts.removeAll(keepingCapacity: true)
+        symbolFillVerts.removeAll(keepingCapacity: true)
         texVerts.removeAll(keepingCapacity: true)
 
         // 1. Real 3D Clipped Globe / Terrain Slice projected via tight HD sub-frustum quad!
@@ -594,6 +630,18 @@ final class XrSsiMetalRenderer {
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: count)
         }
 
+        // Draw clipped solid ownship/traffic symbol fills (depth write ON).
+        if !symbolFillVerts.isEmpty {
+            let buf = symbolFillBuffers[slotIndex][index]
+            let count = XrSsiBufferLayout.clampedVertexCount(symbolFillVerts.count, capacity: XrSsiBufferLayout.maxFillVertices)
+            copyIntoBuffer(symbolFillVerts, count: count, buffer: buf)
+            encoder.setDepthStencilState(depthWriteEnabledState)
+            encoder.setRenderPipelineState(fillPipeline)
+            encoder.setVertexBuffer(buf, offset: 0, index: 0)
+            encoder.setFragmentBytes(&clip, length: MemoryLayout<ClipUniforms>.size, index: 0)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: count)
+        }
+
         // Draw clipped AA capsule overlays (depth write ON).
         if !capsuleVerts.isEmpty {
             let buf = capsuleBuffers[slotIndex][index]
@@ -604,6 +652,38 @@ final class XrSsiMetalRenderer {
             encoder.setVertexBuffer(buf, offset: 0, index: 0)
             encoder.setFragmentBytes(&clip, length: MemoryLayout<ClipUniforms>.size, index: 0)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: count)
+        }
+
+        // Contextual native frosted-glass N-UP / HDG-UP pill beside SSI upper-right edge.
+        if !isVrPlanning,
+           orientationButtonAlpha > 0.01,
+           let button = orientationButton,
+           let pillTex = ensurePillTexture(label: frame.orientationMode.shortLabel, gazed: orientationButtonGazed) {
+            let corners = button.cornersWorld
+            if corners.count == 4 {
+                let ordered: [(SIMD3<Float>, SIMD2<Float>)] = [
+                    (corners[0], SIMD2(0, 0)),
+                    (corners[3], SIMD2(0, 1)),
+                    (corners[1], SIMD2(1, 0)),
+                    (corners[1], SIMD2(1, 0)),
+                    (corners[3], SIMD2(0, 1)),
+                    (corners[2], SIMD2(1, 1)),
+                ]
+                let pillVerts = ordered.map { pt, uv -> SsiTexVertex in
+                    var pos = vpWorld * SIMD4<Float>(pt, 1.0)
+                    pos.z = max(pos.z, 0.0005 * max(pos.w, 0.0))
+                    return SsiTexVertex(position: pos, localPos: .zero, uv: uv)
+                }
+                let buf = pillBuffers[slotIndex][index]
+                copyIntoBuffer(pillVerts, count: pillVerts.count, buffer: buf)
+                var alphaMul = min(max(orientationButtonAlpha, 0.0), 1.0)
+                encoder.setDepthStencilState(depthWriteEnabledState)
+                encoder.setRenderPipelineState(pillPipeline)
+                encoder.setVertexBuffer(buf, offset: 0, index: 0)
+                encoder.setFragmentTexture(pillTex, index: 0)
+                encoder.setFragmentBytes(&alphaMul, length: MemoryLayout<Float>.size, index: 0)
+                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: pillVerts.count)
+            }
         }
 
         encoder.endEncoding()
@@ -669,9 +749,9 @@ final class XrSsiMetalRenderer {
             let base = isVrPlanning ? SIMD3(p.x, p.y, p.z) : enuToLocal([wp.enuM[0], wp.enuM[1], 0.0], scale: scale, surfaceOffsetM: surfaceOffsetM, isVrPlanning: false)
             let col = wp.selected ? green : magenta
             let stem = 0.014 * markerScale
-            let diam = (wp.selected ? 0.010 : 0.007) * markerScale
-            appendCapsule(base, p + SIMD3(0, stem, 0), widthPx: 2.4, vp: vpSsi, viewport: viewport, color: col, into: &capsuleVerts, capacity: cap)
-            appendMarkerDiamond(center: p + SIMD3(0, stem, 0), size: diam, widthPx: 2.4, vp: vpSsi, viewport: viewport, color: col)
+            let diam = (wp.selected ? 0.0085 : 0.006) * markerScale
+            appendCapsule(base, p + SIMD3(0, stem, 0), widthPx: 2.2, vp: vpSsi, viewport: viewport, color: col, into: &capsuleVerts, capacity: cap)
+            appendFlatDiamondSymbol(center: p + SIMD3(0, stem, 0), halfSize: diam, vp: vpSsi, color: col, isVrPlanning: isVrPlanning)
         }
 
         for ring in frame.airspaceRings {
@@ -685,32 +765,51 @@ final class XrSsiMetalRenderer {
             }
         }
 
+        // Unified iPad / SAE ARP5289A swept airplane silhouette (filled #ECF0F3 white + cyan outline).
         if let own = frame.ownshipMarker {
             let p = enuToLocal(own.enuM, scale: scale, surfaceOffsetM: surfaceOffsetM, isVrPlanning: isVrPlanning)
-            let hdgRad = own.headingTrueDeg * (.pi / 180.0)
-            let fwd = isVrPlanning ? SIMD3<Float>(sinf(hdgRad), cosf(hdgRad), 0) : SIMD3<Float>(sinf(hdgRad), 0, -cosf(hdgRad))
-            let right = isVrPlanning ? SIMD3<Float>(cosf(hdgRad), -sinf(hdgRad), 0) : SIMD3<Float>(cosf(hdgRad), 0, sinf(hdgRad))
-            let nose = p + fwd * (0.018 * markerScale)
-            let tailL = p - fwd * (0.012 * markerScale) - right * (0.012 * markerScale)
-            let tailR = p - fwd * (0.012 * markerScale) + right * (0.012 * markerScale)
-            appendCapsule(nose, tailL, widthPx: 3.0, vp: vpSsi, viewport: viewport, color: green, into: &capsuleVerts, capacity: cap)
-            appendCapsule(nose, tailR, widthPx: 3.0, vp: vpSsi, viewport: viewport, color: green, into: &capsuleVerts, capacity: cap)
-            appendCapsule(tailL, tailR, widthPx: 2.6, vp: vpSsi, viewport: viewport, color: green, into: &capsuleVerts, capacity: cap)
+            appendOwnshipSilhouette(
+                center: p,
+                headingDeg: own.headingTrueDeg,
+                radius: 0.015 * markerScale,
+                vp: vpSsi,
+                viewport: viewport,
+                isVrPlanning: isVrPlanning
+            )
         }
 
+        // Standard RTCA DO-317B traffic symbols (filled directional chevron, amber TA circle, red RA square, muted surface diamond).
         for t in frame.trafficMarkers {
             let p = enuToLocal(t.enuM, scale: scale, surfaceOffsetM: surfaceOffsetM, isVrPlanning: isVrPlanning)
             let col = trafficColor(threat: t.threat, selected: t.selected, panel: t.panelSourced)
-            appendMarkerDiamond(center: p, size: (t.selected ? 0.010 : 0.0065) * markerScale, widthPx: 2.4, vp: vpSsi, viewport: viewport, color: col)
-            if t.velocityEnuMps.count >= 3 {
+            let baseSize: Float = (t.selected ? 0.011 : 0.008) * markerScale
+            let trackDeg: Float = {
+                if let hdg = t.headingTrueDeg, hdg.isFinite { return hdg }
+                if t.velocityEnuMps.count >= 2 && hypotf(t.velocityEnuMps[0], t.velocityEnuMps[1]) > 2.0 {
+                    return atan2f(t.velocityEnuMps[0], t.velocityEnuMps[1]) * (180.0 / .pi)
+                }
+                return 0.0
+            }()
+            appendDo317bSsiTrafficSymbol(
+                center: p,
+                size: baseSize,
+                threat: t.threat,
+                onGround: t.onGround,
+                headingDeg: trackDeg,
+                color: col,
+                vp: vpSsi,
+                viewport: viewport,
+                isVrPlanning: isVrPlanning
+            )
+            if t.velocityEnuMps.count >= 3 && !t.onGround {
                 let vel = isVrPlanning
                     ? SIMD3<Float>(t.velocityEnuMps[0], t.velocityEnuMps[1], t.velocityEnuMps[2]) * 20.0
                     : SIMD3<Float>(t.velocityEnuMps[0], t.velocityEnuMps[2], -t.velocityEnuMps[1]) * (20.0 * scale)
-                appendCapsule(p, p + vel, widthPx: 2.0, vp: vpSsi, viewport: viewport, color: col, into: &capsuleVerts, capacity: cap)
+                appendCapsule(p, p + vel, widthPx: 1.8, vp: vpSsi, viewport: viewport, color: col, into: &capsuleVerts, capacity: cap)
             }
             if !isVrPlanning && t.enuM.count >= 3 && abs(t.enuM[2] * scale) > 0.005 {
                 let ground = enuToLocal([t.enuM[0], t.enuM[1], 0.0], scale: scale, surfaceOffsetM: surfaceOffsetM, isVrPlanning: false)
-                appendCapsule(p, ground, widthPx: 1.5, vp: vpSsi, viewport: viewport, color: SIMD4(col.x, col.y, col.z, col.w * 0.45), into: &capsuleVerts, capacity: cap)
+                appendCapsule(p, ground, widthPx: 1.4, vp: vpSsi, viewport: viewport, color: SIMD4(col.x, col.y, col.z, col.w * 0.45), into: &capsuleVerts, capacity: cap)
             }
         }
     }
@@ -775,29 +874,171 @@ final class XrSsiMetalRenderer {
         }
     }
 
-    private func appendMarkerDiamond(
+    private func mapLocalPoint(center: SIMD3<Float>, sx: Float, sy: Float, headingRad: Float, scale: Float, isVrPlanning: Bool) -> SIMD3<Float> {
+        let ch = cosf(headingRad)
+        let sh = sinf(headingRad)
+        // Input `(sx, sy)` uses sprite coords: `+sx` right, `-sy` nose forward.
+        let rx = (sx * ch + sy * sh) * scale
+        let ry = (sx * sh - sy * ch) * scale
+        if isVrPlanning {
+            return center + SIMD3<Float>(rx, ry, 0.0)
+        }
+        return center + SIMD3<Float>(rx, 0.0012, -ry)
+    }
+
+    private func appendSymbolFillTri(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ c: SIMD3<Float>, vp: simd_float4x4, color: SIMD4<Float>) {
+        guard symbolFillVerts.count + 3 <= XrSsiBufferLayout.maxFillVertices else { return }
+        for pt in [a, b, c] {
+            var pos = vp * SIMD4<Float>(pt, 1.0)
+            pos.z = max(pos.z, 0.0005 * max(pos.w, 0.0))
+            symbolFillVerts.append(SsiFillVertex(position: pos, localPos: pt, color: color))
+        }
+    }
+
+    private func appendOwnshipSilhouette(
         center: SIMD3<Float>,
-        size: Float,
-        widthPx: Float,
+        headingDeg: Float,
+        radius: Float,
         vp: simd_float4x4,
         viewport: SIMD2<Float>,
-        color: SIMD4<Float>
+        isVrPlanning: Bool
     ) {
-        let n = center + SIMD3(0, 0, -size)
-        let s = center + SIMD3(0, 0, size)
-        let e = center + SIMD3(size, 0, 0)
-        let w = center + SIMD3(-size, 0, 0)
-        let u = center + SIMD3(0, size, 0)
-        let d = center + SIMD3(0, -size, 0)
+        let raw = CdtiSpriteProvider.ownshipSilhouetteNormalized
+        guard raw.count >= 3 else { return }
+        let hdgRad = headingDeg * (.pi / 180.0)
+        let pts = raw.map { mapLocalPoint(center: center, sx: $0.0, sy: $0.1, headingRad: hdgRad, scale: radius, isVrPlanning: isVrPlanning) }
+        let white = SIMD4<Float>(0.925, 0.941, 0.953, 1.0) // #ECF0F3
+        let cyan = SIMD4<Float>(0.0, 1.0, 1.0, 0.98)       // #00FFFF
         let cap = XrSsiBufferLayout.maxCapsuleVertices
-        appendCapsule(n, e, widthPx: widthPx, vp: vp, viewport: viewport, color: color, into: &capsuleVerts, capacity: cap)
-        appendCapsule(e, s, widthPx: widthPx, vp: vp, viewport: viewport, color: color, into: &capsuleVerts, capacity: cap)
-        appendCapsule(s, w, widthPx: widthPx, vp: vp, viewport: viewport, color: color, into: &capsuleVerts, capacity: cap)
-        appendCapsule(w, n, widthPx: widthPx, vp: vp, viewport: viewport, color: color, into: &capsuleVerts, capacity: cap)
-        appendCapsule(u, n, widthPx: widthPx, vp: vp, viewport: viewport, color: color, into: &capsuleVerts, capacity: cap)
-        appendCapsule(u, s, widthPx: widthPx, vp: vp, viewport: viewport, color: color, into: &capsuleVerts, capacity: cap)
-        appendCapsule(d, n, widthPx: widthPx, vp: vp, viewport: viewport, color: color, into: &capsuleVerts, capacity: cap)
-        appendCapsule(d, s, widthPx: widthPx, vp: vp, viewport: viewport, color: color, into: &capsuleVerts, capacity: cap)
+        let cRaised = isVrPlanning ? center : (center + SIMD3<Float>(0.0, 0.0012, 0.0))
+        for i in 0..<pts.count {
+            let a = pts[i]
+            let b = pts[(i + 1) % pts.count]
+            appendSymbolFillTri(cRaised, a, b, vp: vp, color: white)
+            appendCapsule(a, b, widthPx: 1.8, vp: vp, viewport: viewport, color: cyan, into: &capsuleVerts, capacity: cap)
+        }
+    }
+
+    private func appendFlatDiamondSymbol(center: SIMD3<Float>, halfSize: Float, vp: simd_float4x4, color: SIMD4<Float>, isVrPlanning: Bool) {
+        let pts = [(0, -1), (1, 0), (0, 1), (-1, 0)].map {
+            mapLocalPoint(center: center, sx: Float($0.0), sy: Float($0.1), headingRad: 0, scale: halfSize, isVrPlanning: isVrPlanning)
+        }
+        appendSymbolFillTri(pts[0], pts[1], pts[2], vp: vp, color: color)
+        appendSymbolFillTri(pts[0], pts[2], pts[3], vp: vp, color: color)
+    }
+
+    private func appendDo317bSsiTrafficSymbol(
+        center: SIMD3<Float>,
+        size: Float,
+        threat: UInt8,
+        onGround: Bool,
+        headingDeg: Float,
+        color: SIMD4<Float>,
+        vp: simd_float4x4,
+        viewport: SIMD2<Float>,
+        isVrPlanning: Bool
+    ) {
+        let cap = XrSsiBufferLayout.maxCapsuleVertices
+        let halo = SIMD4<Float>(0.02, 0.04, 0.06, 0.72 * color.w)
+        if threat >= 3 {
+            // RA: filled red square + halo outline.
+            let pts = [(-1, -1), (1, -1), (1, 1), (-1, 1)].map {
+                mapLocalPoint(center: center, sx: Float($0.0), sy: Float($0.1), headingRad: 0, scale: size, isVrPlanning: isVrPlanning)
+            }
+            appendSymbolFillTri(pts[0], pts[1], pts[2], vp: vp, color: color)
+            appendSymbolFillTri(pts[0], pts[2], pts[3], vp: vp, color: color)
+            for i in 0..<4 {
+                appendCapsule(pts[i], pts[(i + 1) % 4], widthPx: 1.8, vp: vp, viewport: viewport, color: halo, into: &capsuleVerts, capacity: cap)
+            }
+        } else if threat == 2 {
+            // TA: filled amber circle (14 segments).
+            let segs = 14
+            let cRaised = isVrPlanning ? center : (center + SIMD3<Float>(0.0, 0.0012, 0.0))
+            for i in 0..<segs {
+                let a0 = Float(i) / Float(segs) * 2.0 * .pi
+                let a1 = Float(i + 1) / Float(segs) * 2.0 * .pi
+                let p0 = mapLocalPoint(center: center, sx: cosf(a0), sy: sinf(a0), headingRad: 0, scale: size, isVrPlanning: isVrPlanning)
+                let p1 = mapLocalPoint(center: center, sx: cosf(a1), sy: sinf(a1), headingRad: 0, scale: size, isVrPlanning: isVrPlanning)
+                appendSymbolFillTri(cRaised, p0, p1, vp: vp, color: color)
+            }
+        } else if onGround {
+            // Surface target: muted flat diamond.
+            let muted = SIMD4<Float>(color.x * 0.8, color.y * 0.8, color.z * 0.8, min(color.w, 0.72))
+            appendFlatDiamondSymbol(center: center, halfSize: size * 0.85, vp: vp, color: muted, isVrPlanning: isVrPlanning)
+        } else {
+            // Airborne Other / Proximate: directional filled chevron rotated by heading/track.
+            let hdgRad = headingDeg * (.pi / 180.0)
+            let shape: [(Float, Float)] = [(0.0, -1.05), (0.85, 0.85), (0.0, 0.35), (-0.85, 0.85)]
+            let pts = shape.map { mapLocalPoint(center: center, sx: $0.0, sy: $0.1, headingRad: hdgRad, scale: size, isVrPlanning: isVrPlanning) }
+            let cRaised = mapLocalPoint(center: center, sx: 0, sy: 0.05, headingRad: hdgRad, scale: size, isVrPlanning: isVrPlanning)
+            for i in 0..<pts.count {
+                let a = pts[i]
+                let b = pts[(i + 1) % pts.count]
+                appendSymbolFillTri(cRaised, a, b, vp: vp, color: color)
+                appendCapsule(a, b, widthPx: 1.4, vp: vp, viewport: viewport, color: halo, into: &capsuleVerts, capacity: cap)
+            }
+        }
+    }
+
+    private func ensurePillTexture(label: String, gazed: Bool) -> MTLTexture? {
+        let key = "\(label)|\(gazed ? "1" : "0")"
+        if let cached = pillTextures[key] { return cached }
+        let width = 256
+        let height = 96
+        let bytesPerRow = width * 4
+        var rgba = [UInt8](repeating: 0, count: bytesPerRow * height)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: &rgba,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        ) else { return nil }
+        ctx.clear(CGRect(x: 0, y: 0, width: width, height: height))
+
+        let pillRect = CGRect(x: 4, y: 4, width: width - 8, height: height - 8)
+        let path = CGPath(roundedRect: pillRect, cornerWidth: 44, cornerHeight: 44, transform: nil)
+        ctx.addPath(path)
+        ctx.setFillColor(red: gazed ? 0.14 : 0.07, green: gazed ? 0.24 : 0.11, blue: gazed ? 0.34 : 0.17, alpha: gazed ? 0.88 : 0.78)
+        ctx.fillPath()
+        ctx.addPath(path)
+        ctx.setStrokeColor(red: gazed ? 0.35 : 0.65, green: gazed ? 0.88 : 0.82, blue: gazed ? 1.0 : 0.96, alpha: gazed ? 0.96 : 0.65)
+        ctx.setLineWidth(gazed ? 5.0 : 3.0)
+        ctx.strokePath()
+
+        let font = CTFontCreateWithName("Menlo-Bold" as CFString, 38, nil)
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: CGColor(red: 0.94, green: 0.97, blue: 1.0, alpha: 0.98),
+        ]
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: label, attributes: attrs))
+        let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        ctx.textPosition = CGPoint(
+            x: (CGFloat(width) - bounds.width) * 0.5 - bounds.origin.x,
+            y: (CGFloat(height) - bounds.height) * 0.5 - bounds.origin.y
+        )
+        CTLineDraw(line, ctx)
+
+        let desc = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm_srgb,
+            width: width,
+            height: height,
+            mipmapped: false
+        )
+        desc.storageMode = .shared
+        desc.usage = .shaderRead
+        guard let tex = device.makeTexture(descriptor: desc) else { return nil }
+        tex.label = "XR SSI Mode Pill \(key)"
+        rgba.withUnsafeBytes { raw in
+            if let base = raw.baseAddress {
+                tex.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: base, bytesPerRow: bytesPerRow)
+            }
+        }
+        pillTextures[key] = tex
+        return tex
     }
 
     private func appendCapsule(

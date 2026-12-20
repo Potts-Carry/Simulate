@@ -331,35 +331,56 @@ public enum XrSsiSubfrustumBuilder {
         )
     }
 
-    /// Computes the SSI surface-normal-to-head rotation so local `+Y` (surface normal out of the
-    /// Earth/map face at `ssiCenterWorld`) ALWAYS points straight toward `headOriginWorld`, with
-    /// `bearingDeg` (`NorthUp` = `0°`, `HeadingUp` = `ownshipHeading`, plus any manual twist)
-    /// rotating cleanly around that surface normal.
-    public static func headFacingRotation(
-        headOriginWorld: SIMD3<Float>,
+    /// Computes a cabin-fixed SSI orientation so local `+Y` (surface normal out of the Earth/map face
+    /// at `ssiCenterWorld`) ALWAYS points from `ssiCenterWorld` to the cabin design-eye
+    /// (`cabinOriginWorld`) using `cabinUpWorld = qBoresight.act(SIMD3(0, 1, 0))`, making the SSI
+    /// completely invariant to head rotation or tilt. Positive `tiltDeg` pitches the top edge away
+    /// into a 3D oblique perspective while keeping map text upright.
+    public static func cabinFixedRotation(
+        cabinOriginWorld: SIMD3<Float>,
         ssiCenterWorld: SIMD3<Float>,
-        referenceUpWorld: SIMD3<Float>,
-        bearingDeg: Float
+        cabinUpWorld: SIMD3<Float>,
+        bearingDeg: Float,
+        tiltDeg: Float = 0.0
     ) -> simd_quatf {
-        let toHead = headOriginWorld - ssiCenterWorld
-        let dist = simd_length(toHead)
-        let yAxis = (dist.isFinite && dist > 1e-4) ? (toHead / dist) : SIMD3<Float>(0, 0, 1)
-        let upLen = simd_length(referenceUpWorld)
-        let upSeed = (upLen.isFinite && upLen > 1e-4) ? (referenceUpWorld / upLen) : SIMD3<Float>(0, 1, 0)
-        // Project reference up orthogonal to face normal; fall back if looking straight down/up.
+        let toEye = cabinOriginWorld - ssiCenterWorld
+        let dist = simd_length(toEye)
+        let yAxis = (dist.isFinite && dist > 1e-4) ? (toEye / dist) : SIMD3<Float>(0, 0, 1)
+        let upLen = simd_length(cabinUpWorld)
+        let upSeed = (upLen.isFinite && upLen > 1e-4) ? (cabinUpWorld / upLen) : SIMD3<Float>(0, 1, 0)
+        // Project cabin up orthogonal to face normal; fall back if looking straight down/up.
         var projUp = upSeed - yAxis * simd_dot(upSeed, yAxis)
         if simd_length_squared(projUp) < 1e-5 {
             let fallback = abs(yAxis.z) < 0.9 ? SIMD3<Float>(0, 0, -1) : SIMD3<Float>(1, 0, 0)
             projUp = fallback - yAxis * simd_dot(fallback, yAxis)
         }
         let faceUp = simd_normalize(projUp)
-        // Right-handed basis: +X = East (right), +Y = Out of map toward head, +Z = South (down on map).
+        // Right-handed basis: +X = East (right), +Y = Out of map toward cabin eye, +Z = South (down on map).
         let zAxis = -faceUp
         let xAxis = simd_normalize(simd_cross(yAxis, zAxis))
         let qFace = simd_normalize(simd_quatf(simd_float3x3(columns: (xAxis, yAxis, zAxis))))
+        let tiltRad = tiltDeg * (Float.pi / 180.0)
+        // Right-hand rule about +X (right): negative angle tilts local -Z (top edge) away from eye.
+        let qTilt = simd_quatf(angle: -tiltRad, axis: SIMD3<Float>(1, 0, 0))
         let bearingRad = bearingDeg * (Float.pi / 180.0)
         let qBearing = simd_quatf(angle: bearingRad, axis: SIMD3<Float>(0, 1, 0))
-        return simd_normalize(qFace * qBearing)
+        return simd_normalize(qFace * qTilt * qBearing)
+    }
+
+    /// Legacy alias forwarding to ``cabinFixedRotation(cabinOriginWorld:ssiCenterWorld:cabinUpWorld:bearingDeg:)``.
+    @available(*, deprecated, renamed: "cabinFixedRotation(cabinOriginWorld:ssiCenterWorld:cabinUpWorld:bearingDeg:)")
+    public static func headFacingRotation(
+        headOriginWorld: SIMD3<Float>,
+        ssiCenterWorld: SIMD3<Float>,
+        referenceUpWorld: SIMD3<Float>,
+        bearingDeg: Float
+    ) -> simd_quatf {
+        cabinFixedRotation(
+            cabinOriginWorld: headOriginWorld,
+            ssiCenterWorld: ssiCenterWorld,
+            cabinUpWorld: referenceUpWorld,
+            bearingDeg: bearingDeg
+        )
     }
 
     /// Smooth radial feather (`1.0` inside `0.76 * radius` fading to `0.0` at `radius`) used
@@ -414,6 +435,266 @@ public enum XrSsiSubfrustumBuilder {
             surfaceOffsetM: surfaceOffsetM,
             centerBlend: centerBlend,
             worldFromSceneEnu: worldFromSceneEnu
+        )
+    }
+}
+
+/// Cabin-fixed contextual `N-UP / HDG-UP` frosted glass pill geometry positioned right beside the
+/// SSI's upper-right edge, with ray-quad hit testing and smooth gaze-triggered fade timing.
+public struct XrSsiOrientationButtonGeometry: Sendable {
+    /// Pill width in world metres (`~8.2 cm`).
+    public static let defaultWidthM: Float = 0.082
+    /// Pill height in world metres (`~3.0 cm`).
+    public static let defaultHeightM: Float = 0.030
+    /// Fade-in duration (`seconds`) when gaze enters SSI or button.
+    public static let fadeInDurationSec: Float = 0.15
+    /// Hold duration (`seconds`) after gaze leaves before fading out.
+    public static let holdDurationSec: Float = 0.60
+    /// Fade-out duration (`seconds`) after hold expires.
+    public static let fadeOutDurationSec: Float = 0.25
+
+    /// World-space center of the button quad.
+    public let centerWorld: SIMD3<Float>
+    /// Unit right axis (`+X`) of the button quad in world space.
+    public let rightWorld: SIMD3<Float>
+    /// Unit up axis (`+Y`) of the button quad in world space.
+    public let upWorld: SIMD3<Float>
+    /// Unit outward face normal (`+Z`) pointing toward the cabin design-eye.
+    public let normalWorld: SIMD3<Float>
+    /// Width of the quad in metres.
+    public let widthM: Float
+    /// Height of the quad in metres.
+    public let heightM: Float
+
+    /// Creates a button quad right beside the SSI's upper-right edge in the **unrotated** cabin-facing
+    /// SSI frame (`qFace` computed with `bearingDeg: 0`), so twisting the map never spins the button.
+    public init(
+        ssiCenterWorld: SIMD3<Float>,
+        qSsiFaceUnrotated: simd_quatf,
+        ssiRadiusM: Float = XrSsiMath.defaultSsiRadiusM,
+        widthM: Float = defaultWidthM,
+        heightM: Float = defaultHeightM
+    ) {
+        let right = simd_normalize(qSsiFaceUnrotated.act(SIMD3<Float>(1, 0, 0)))
+        // In cabinFixedRotation, local +Y is face normal (toward cabin eye) and local -Z is face up.
+        let up = simd_normalize(qSsiFaceUnrotated.act(SIMD3<Float>(0, 0, -1)))
+        let normal = simd_normalize(qSsiFaceUnrotated.act(SIMD3<Float>(0, 1, 0)))
+        let offset = right * (ssiRadiusM + 0.048) + up * (ssiRadiusM * 0.58)
+        self.centerWorld = ssiCenterWorld + offset
+        self.rightWorld = right
+        self.upWorld = up
+        self.normalWorld = normal
+        self.widthM = max(widthM, 0.02)
+        self.heightM = max(heightM, 0.01)
+    }
+
+    /// World-space corners `[topLeft, topRight, bottomRight, bottomLeft]` for Metal quad rendering.
+    public var cornersWorld: [SIMD3<Float>] {
+        let hw = widthM * 0.5
+        let hh = heightM * 0.5
+        return [
+            centerWorld - rightWorld * hw + upWorld * hh,
+            centerWorld + rightWorld * hw + upWorld * hh,
+            centerWorld + rightWorld * hw - upWorld * hh,
+            centerWorld - rightWorld * hw - upWorld * hh,
+        ]
+    }
+
+    /// Tests whether a world-space ray intersects this button quad (with optional padding in metres).
+    public func intersect(
+        rayOriginWorld: SIMD3<Float>,
+        rayDirWorld: SIMD3<Float>,
+        paddingM: Float = 0.008
+    ) -> Bool {
+        let dirLen = simd_length(rayDirWorld)
+        guard dirLen.isFinite, dirLen > 1e-6 else { return false }
+        let d = rayDirWorld / dirLen
+        let denom = simd_dot(d, normalWorld)
+        guard abs(denom) > 1e-5 else { return false }
+        let t = simd_dot(centerWorld - rayOriginWorld, normalWorld) / denom
+        guard t >= 0.0 else { return false }
+        let hit = rayOriginWorld + d * t
+        let local = hit - centerWorld
+        let u = simd_dot(local, rightWorld)
+        let v = simd_dot(local, upWorld)
+        return abs(u) <= (widthM * 0.5 + paddingM) && abs(v) <= (heightM * 0.5 + paddingM)
+    }
+}
+
+/// Smooth gaze-triggered visibility state for the contextual `N-UP / HDG-UP` pill (`0.15 s` fade-in,
+/// `0.60 s` hold after gaze leaves, `0.25 s` fade-out).
+public struct XrSsiOrientationButtonFade: Equatable, Sendable {
+    /// Current opacity in `[0, 1]`.
+    public private(set) var alpha: Float = 0.0
+    /// Remaining hold timer (`seconds`) after gaze leaves SSI/button.
+    public private(set) var holdRemainingSec: Float = 0.0
+
+    /// Creates a hidden fade controller.
+    public init() {}
+
+    /// Advances visibility by `dtSec` given whether the pilot is gazing at SSI or the button.
+    @discardableResult
+    public mutating func update(dtSec: Float, isGazed: Bool) -> Float {
+        let dt = max(dtSec.isFinite ? dtSec : 0.0, 0.0)
+        if isGazed {
+            holdRemainingSec = XrSsiOrientationButtonGeometry.holdDurationSec
+            alpha = min(alpha + dt / XrSsiOrientationButtonGeometry.fadeInDurationSec, 1.0)
+        } else {
+            var remaining = dt
+            if holdRemainingSec > 0.0 {
+                let consumed = min(holdRemainingSec, remaining)
+                holdRemainingSec -= consumed
+                remaining -= consumed
+            }
+            if remaining > 0.0 {
+                alpha = max(alpha - remaining / XrSsiOrientationButtonGeometry.fadeOutDurationSec, 0.0)
+            }
+        }
+        return alpha
+    }
+}
+
+/// Shared HWD/SSI placement, declutter limits, off-axis traffic cue specs, and ownship silhouette
+/// decoded from Rust `flightdeck_session_hwd_config_json`.
+public struct XrHwdCockpitConfig: Codable, Equatable, Sendable {
+    /// Cabin-relative elevation angle of the SSI center (`deg`, negative = below eye line).
+    public var ssiPitchDeg: Float
+    /// Cabin-relative azimuth angle of the SSI center (`deg`, positive = right of nose).
+    public var ssiYawDeg: Float
+    /// Distance from cabin eye reference origin to SSI center (`m`).
+    public var ssiDistanceM: Float
+    /// Physical radius of the floating SSI bubble (`m`).
+    public var ssiRadiusM: Float
+    /// Horizontal range limit for airspace volumes in the main conformal XR window (`NM`).
+    public var airspaceMainMaxRangeNm: Float
+    /// Vertical separation limit for airspace volumes in the main conformal XR window (`ft`).
+    public var airspaceMainMaxVerticalFt: Float
+    /// Horizontal range limit for airspace rings rendered inside the floating SSI (`NM`).
+    public var airspaceSsiMaxRangeNm: Float
+    /// Horizontal range limit for traffic targets in the main conformal XR window (`NM`).
+    public var trafficMainMaxRangeNm: Float
+    /// Vertical separation limit for traffic targets in the main conformal XR window (`ft`).
+    public var trafficMainMaxVerticalFt: Float
+    /// Maximum number of traffic targets displayed in the main conformal XR window.
+    public var trafficMainMaxCount: Int
+    /// Horizontal range limit for traffic markers inside the floating SSI (`NM`).
+    public var trafficSsiMaxRangeNm: Float
+    /// Maximum number of traffic markers displayed inside the floating SSI.
+    public var trafficSsiMaxCount: Int
+    /// Horizontal distance limit for deduplicated 3D runway overlays (`m`).
+    public var runwayMaxRangeM: Float
+    /// Maximum number of deduplicated 3D runway overlays emitted per frame.
+    public var runwayMaxCount: Int
+    /// Minimum numeric threat tier (`0=Other, 1=Proximate, 2=TA, 3=RA`) for off-axis chevrons.
+    public var offAxisCueMinThreat: UInt8
+    /// Normalized screen-space ring radius (`NDC`) for peripheral off-axis traffic chevrons.
+    public var offAxisCueRingNdcRadius: Float
+    /// Peripheral off-axis chevron glyph size (`px`).
+    public var offAxisCueSizePx: Float
+    /// Maximum number of simultaneous peripheral off-axis traffic chevrons.
+    public var offAxisCueMaxCount: Int
+    /// 18-vertex swept aircraft silhouette normalized to `[-1, 1]`, nose at `(0, -1)`.
+    public var ownshipSilhouetteNorm: [[Float]]
+
+    /// Creates a config with default HWD/SSI placement and AC 25-11B declutter limits.
+    public init(
+        ssiPitchDeg: Float = -25.0,
+        ssiYawDeg: Float = 30.0,
+        ssiDistanceM: Float = 0.78,
+        ssiRadiusM: Float = 0.175,
+        airspaceMainMaxRangeNm: Float = 15.0,
+        airspaceMainMaxVerticalFt: Float = 5_000.0,
+        airspaceSsiMaxRangeNm: Float = 35.0,
+        trafficMainMaxRangeNm: Float = 10.0,
+        trafficMainMaxVerticalFt: Float = 3_000.0,
+        trafficMainMaxCount: Int = 12,
+        trafficSsiMaxRangeNm: Float = 25.0,
+        trafficSsiMaxCount: Int = 16,
+        runwayMaxRangeM: Float = 24_000.0,
+        runwayMaxCount: Int = 8,
+        offAxisCueMinThreat: UInt8 = 1,
+        offAxisCueRingNdcRadius: Float = 0.78,
+        offAxisCueSizePx: Float = 14.0,
+        offAxisCueMaxCount: Int = 3,
+        ownshipSilhouetteNorm: [[Float]] = CdtiSpriteProvider.ownshipSilhouetteNormalized.map { [$0.0, $0.1] }
+    ) {
+        self.ssiPitchDeg = ssiPitchDeg
+        self.ssiYawDeg = ssiYawDeg
+        self.ssiDistanceM = ssiDistanceM
+        self.ssiRadiusM = ssiRadiusM
+        self.airspaceMainMaxRangeNm = airspaceMainMaxRangeNm
+        self.airspaceMainMaxVerticalFt = airspaceMainMaxVerticalFt
+        self.airspaceSsiMaxRangeNm = airspaceSsiMaxRangeNm
+        self.trafficMainMaxRangeNm = trafficMainMaxRangeNm
+        self.trafficMainMaxVerticalFt = trafficMainMaxVerticalFt
+        self.trafficMainMaxCount = trafficMainMaxCount
+        self.trafficSsiMaxRangeNm = trafficSsiMaxRangeNm
+        self.trafficSsiMaxCount = trafficSsiMaxCount
+        self.runwayMaxRangeM = runwayMaxRangeM
+        self.runwayMaxCount = runwayMaxCount
+        self.offAxisCueMinThreat = offAxisCueMinThreat
+        self.offAxisCueRingNdcRadius = offAxisCueRingNdcRadius
+        self.offAxisCueSizePx = offAxisCueSizePx
+        self.offAxisCueMaxCount = offAxisCueMaxCount
+        self.ownshipSilhouetteNorm = ownshipSilhouetteNorm
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case ssiPitchDeg = "ssi_pitch_deg"
+        case ssiYawDeg = "ssi_yaw_deg"
+        case ssiDistanceM = "ssi_distance_m"
+        case ssiRadiusM = "ssi_radius_m"
+        case airspaceMainMaxRangeNm = "airspace_main_max_range_nm"
+        case airspaceMainMaxVerticalFt = "airspace_main_max_vertical_ft"
+        case airspaceSsiMaxRangeNm = "airspace_ssi_max_range_nm"
+        case trafficMainMaxRangeNm = "traffic_main_max_range_nm"
+        case trafficMainMaxVerticalFt = "traffic_main_max_vertical_ft"
+        case trafficMainMaxCount = "traffic_main_max_count"
+        case trafficSsiMaxRangeNm = "traffic_ssi_max_range_nm"
+        case trafficSsiMaxCount = "traffic_ssi_max_count"
+        case runwayMaxRangeM = "runway_max_range_m"
+        case runwayMaxCount = "runway_max_count"
+        case offAxisCueMinThreat = "off_axis_cue_min_threat"
+        case offAxisCueRingNdcRadius = "off_axis_cue_ring_ndc_radius"
+        case offAxisCueSizePx = "off_axis_cue_size_px"
+        case offAxisCueMaxCount = "off_axis_cue_max_count"
+        case ownshipSilhouetteNorm = "ownship_silhouette_norm"
+    }
+
+    /// Decodes from Rust `snake_case` JSON, falling back to safe defaults for any omitted field.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = XrHwdCockpitConfig()
+        ssiPitchDeg = try c.decodeIfPresent(Float.self, forKey: .ssiPitchDeg) ?? d.ssiPitchDeg
+        ssiYawDeg = try c.decodeIfPresent(Float.self, forKey: .ssiYawDeg) ?? d.ssiYawDeg
+        ssiDistanceM = try c.decodeIfPresent(Float.self, forKey: .ssiDistanceM) ?? d.ssiDistanceM
+        ssiRadiusM = try c.decodeIfPresent(Float.self, forKey: .ssiRadiusM) ?? d.ssiRadiusM
+        airspaceMainMaxRangeNm = try c.decodeIfPresent(Float.self, forKey: .airspaceMainMaxRangeNm) ?? d.airspaceMainMaxRangeNm
+        airspaceMainMaxVerticalFt = try c.decodeIfPresent(Float.self, forKey: .airspaceMainMaxVerticalFt) ?? d.airspaceMainMaxVerticalFt
+        airspaceSsiMaxRangeNm = try c.decodeIfPresent(Float.self, forKey: .airspaceSsiMaxRangeNm) ?? d.airspaceSsiMaxRangeNm
+        trafficMainMaxRangeNm = try c.decodeIfPresent(Float.self, forKey: .trafficMainMaxRangeNm) ?? d.trafficMainMaxRangeNm
+        trafficMainMaxVerticalFt = try c.decodeIfPresent(Float.self, forKey: .trafficMainMaxVerticalFt) ?? d.trafficMainMaxVerticalFt
+        trafficMainMaxCount = try c.decodeIfPresent(Int.self, forKey: .trafficMainMaxCount) ?? d.trafficMainMaxCount
+        trafficSsiMaxRangeNm = try c.decodeIfPresent(Float.self, forKey: .trafficSsiMaxRangeNm) ?? d.trafficSsiMaxRangeNm
+        trafficSsiMaxCount = try c.decodeIfPresent(Int.self, forKey: .trafficSsiMaxCount) ?? d.trafficSsiMaxCount
+        runwayMaxRangeM = try c.decodeIfPresent(Float.self, forKey: .runwayMaxRangeM) ?? d.runwayMaxRangeM
+        runwayMaxCount = try c.decodeIfPresent(Int.self, forKey: .runwayMaxCount) ?? d.runwayMaxCount
+        offAxisCueMinThreat = try c.decodeIfPresent(UInt8.self, forKey: .offAxisCueMinThreat) ?? d.offAxisCueMinThreat
+        offAxisCueRingNdcRadius = try c.decodeIfPresent(Float.self, forKey: .offAxisCueRingNdcRadius) ?? d.offAxisCueRingNdcRadius
+        offAxisCueSizePx = try c.decodeIfPresent(Float.self, forKey: .offAxisCueSizePx) ?? d.offAxisCueSizePx
+        offAxisCueMaxCount = try c.decodeIfPresent(Int.self, forKey: .offAxisCueMaxCount) ?? d.offAxisCueMaxCount
+        ownshipSilhouetteNorm = try c.decodeIfPresent([[Float]].self, forKey: .ownshipSilhouetteNorm) ?? d.ownshipSilhouetteNorm
+    }
+
+    /// Computes the cabin-relative SSI anchor offset `[right, up, -forward]` in metres.
+    public func ssiAnchorOffsetCabinM() -> SIMD3<Float> {
+        let p = ssiPitchDeg * (.pi / 180.0)
+        let y = ssiYawDeg * (.pi / 180.0)
+        let cosP = cosf(p)
+        return SIMD3<Float>(
+            ssiDistanceM * cosP * sinf(y),
+            ssiDistanceM * sinf(p),
+            -ssiDistanceM * cosP * cosf(y)
         )
     }
 }
