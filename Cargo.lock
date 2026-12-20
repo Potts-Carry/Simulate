@@ -438,6 +438,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
+name = "base64ct"
+version = "1.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
+
+[[package]]
 name = "bincode"
 version = "1.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -804,6 +810,12 @@ dependencies = [
 
 [[package]]
 name = "const-oid"
+version = "0.9.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2459377285ad874054d797f3ccebf984978aa39129f6eafde5cdc8315b612f8"
+
+[[package]]
+name = "const-oid"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6ef517f0926dd24a1582492c791b6a4818a4d94e789a334894aa15b0d12f55c"
@@ -951,6 +963,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
+name = "curve25519-dalek"
+version = "4.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "97fb8b7c4503de7d6ae7b42ab72a5a59857b4c937ec27a3d4539dba95b5ab2be"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.2.17",
+ "curve25519-dalek-derive",
+ "digest 0.10.7",
+ "fiat-crypto",
+ "rustc_version",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
+name = "curve25519-dalek-derive"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f46882e17999c6cc590af592290432be3bce0428cb0d5f8b6715e4dc7b383eb3"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "darling"
 version = "0.20.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1051,6 +1090,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "der"
+version = "0.7.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e7c1832837b905bbfb5101e07cc24c8deddf52f93225eee6ead5f4d63d53ddcb"
+dependencies = [
+ "const-oid 0.9.6",
+ "zeroize",
+]
+
+[[package]]
 name = "deranged"
 version = "0.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1108,7 +1157,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
 dependencies = [
  "block-buffer 0.12.1",
- "const-oid",
+ "const-oid 0.10.2",
  "crypto-common 0.2.2",
 ]
 
@@ -1203,6 +1252,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "88459a2a8e3a514b6e6de38cf3aaa9250a894cb098f74a932db77fcc8341b6d0"
 dependencies = [
  "num-traits",
+]
+
+[[package]]
+name = "ed25519"
+version = "2.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "115531babc129696a58c64a4fef0a8bf9e9698629fb97e9e40767d235cfbcd53"
+dependencies = [
+ "pkcs8",
+ "signature",
+]
+
+[[package]]
+name = "ed25519-dalek"
+version = "2.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "70e796c081cee67dc755e1a36a0a172b897fab85fc3f6bc48307991f64e4eca9"
+dependencies = [
+ "curve25519-dalek",
+ "ed25519",
+ "serde",
+ "sha2 0.10.9",
+ "subtle",
+ "zeroize",
 ]
 
 [[package]]
@@ -1345,6 +1418,12 @@ checksum = "1e6853b52649d4ac5c0bd02320cddc5ba956bdb407c4b75a2c6b75bf51500f8c"
 dependencies = [
  "simd-adler32",
 ]
+
+[[package]]
+name = "fiat-crypto"
+version = "0.2.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
 
 [[package]]
 name = "find-msvc-tools"
@@ -4877,7 +4956,7 @@ dependencies = [
 [[package]]
 name = "pilotage-adapter-api"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=0ad3b0d34842b26de1c8a87d003b664634cd33f5#0ad3b0d34842b26de1c8a87d003b664634cd33f5"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=cbbc7ec86731263464a43def062776ff8a48ade6#cbbc7ec86731263464a43def062776ff8a48ade6"
 dependencies = [
  "pilotage-calibration-id",
  "pilotage-camera-calibration",
@@ -4893,7 +4972,7 @@ dependencies = [
 [[package]]
 name = "pilotage-adapter-aviate"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=0ad3b0d34842b26de1c8a87d003b664634cd33f5#0ad3b0d34842b26de1c8a87d003b664634cd33f5"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=cbbc7ec86731263464a43def062776ff8a48ade6#cbbc7ec86731263464a43def062776ff8a48ade6"
 dependencies = [
  "pilotage-adapter-api",
  "pilotage-control-feel",
@@ -4910,7 +4989,7 @@ dependencies = [
 [[package]]
 name = "pilotage-aircraft"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=0ad3b0d34842b26de1c8a87d003b664634cd33f5#0ad3b0d34842b26de1c8a87d003b664634cd33f5"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=cbbc7ec86731263464a43def062776ff8a48ade6#cbbc7ec86731263464a43def062776ff8a48ade6"
 dependencies = [
  "serde",
  "serde_json",
@@ -4921,22 +5000,25 @@ dependencies = [
 [[package]]
 name = "pilotage-authority"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=0ad3b0d34842b26de1c8a87d003b664634cd33f5#0ad3b0d34842b26de1c8a87d003b664634cd33f5"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=cbbc7ec86731263464a43def062776ff8a48ade6#cbbc7ec86731263464a43def062776ff8a48ade6"
 dependencies = [
  "pilotage-protocol",
  "pilotage-timing",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "pilotage-calibration-id"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=0ad3b0d34842b26de1c8a87d003b664634cd33f5#0ad3b0d34842b26de1c8a87d003b664634cd33f5"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=cbbc7ec86731263464a43def062776ff8a48ade6#cbbc7ec86731263464a43def062776ff8a48ade6"
 
 [[package]]
 name = "pilotage-camera-calibration"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=0ad3b0d34842b26de1c8a87d003b664634cd33f5#0ad3b0d34842b26de1c8a87d003b664634cd33f5"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=cbbc7ec86731263464a43def062776ff8a48ade6#cbbc7ec86731263464a43def062776ff8a48ade6"
 dependencies = [
  "libm",
  "pilotage-calibration-id",
@@ -4947,7 +5029,7 @@ dependencies = [
 [[package]]
 name = "pilotage-client-session"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=0ad3b0d34842b26de1c8a87d003b664634cd33f5#0ad3b0d34842b26de1c8a87d003b664634cd33f5"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=cbbc7ec86731263464a43def062776ff8a48ade6#cbbc7ec86731263464a43def062776ff8a48ade6"
 dependencies = [
  "pilotage-input",
  "pilotage-protocol",
@@ -4960,7 +5042,7 @@ dependencies = [
 [[package]]
 name = "pilotage-control-feel"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=0ad3b0d34842b26de1c8a87d003b664634cd33f5#0ad3b0d34842b26de1c8a87d003b664634cd33f5"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=cbbc7ec86731263464a43def062776ff8a48ade6#cbbc7ec86731263464a43def062776ff8a48ade6"
 dependencies = [
  "serde",
  "serde_json",
@@ -4971,7 +5053,7 @@ dependencies = [
 [[package]]
 name = "pilotage-flight-uplink"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=0ad3b0d34842b26de1c8a87d003b664634cd33f5#0ad3b0d34842b26de1c8a87d003b664634cd33f5"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=cbbc7ec86731263464a43def062776ff8a48ade6#cbbc7ec86731263464a43def062776ff8a48ade6"
 dependencies = [
  "pilotage-control-feel",
  "pilotage-mavlink",
@@ -4981,7 +5063,7 @@ dependencies = [
 [[package]]
 name = "pilotage-geo"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=0ad3b0d34842b26de1c8a87d003b664634cd33f5#0ad3b0d34842b26de1c8a87d003b664634cd33f5"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=cbbc7ec86731263464a43def062776ff8a48ade6#cbbc7ec86731263464a43def062776ff8a48ade6"
 dependencies = [
  "libm",
  "thiserror 2.0.21",
@@ -4990,7 +5072,7 @@ dependencies = [
 [[package]]
 name = "pilotage-host-core"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=0ad3b0d34842b26de1c8a87d003b664634cd33f5#0ad3b0d34842b26de1c8a87d003b664634cd33f5"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=cbbc7ec86731263464a43def062776ff8a48ade6#cbbc7ec86731263464a43def062776ff8a48ade6"
 dependencies = [
  "aerocontext-core",
  "navigate-contract",
@@ -5013,12 +5095,12 @@ dependencies = [
 [[package]]
 name = "pilotage-ingress"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=0ad3b0d34842b26de1c8a87d003b664634cd33f5#0ad3b0d34842b26de1c8a87d003b664634cd33f5"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=cbbc7ec86731263464a43def062776ff8a48ade6#cbbc7ec86731263464a43def062776ff8a48ade6"
 
 [[package]]
 name = "pilotage-input"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=0ad3b0d34842b26de1c8a87d003b664634cd33f5#0ad3b0d34842b26de1c8a87d003b664634cd33f5"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=cbbc7ec86731263464a43def062776ff8a48ade6#cbbc7ec86731263464a43def062776ff8a48ade6"
 dependencies = [
  "pilotage-protocol",
  "pilotage-timing",
@@ -5031,7 +5113,7 @@ dependencies = [
 [[package]]
 name = "pilotage-mavlink"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=0ad3b0d34842b26de1c8a87d003b664634cd33f5#0ad3b0d34842b26de1c8a87d003b664634cd33f5"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=cbbc7ec86731263464a43def062776ff8a48ade6#cbbc7ec86731263464a43def062776ff8a48ade6"
 dependencies = [
  "pilotage-adapter-api",
  "pilotage-geo",
@@ -5048,12 +5130,12 @@ dependencies = [
 [[package]]
 name = "pilotage-mavlink-framing"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=0ad3b0d34842b26de1c8a87d003b664634cd33f5#0ad3b0d34842b26de1c8a87d003b664634cd33f5"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=cbbc7ec86731263464a43def062776ff8a48ade6#cbbc7ec86731263464a43def062776ff8a48ade6"
 
 [[package]]
 name = "pilotage-mission"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=0ad3b0d34842b26de1c8a87d003b664634cd33f5#0ad3b0d34842b26de1c8a87d003b664634cd33f5"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=cbbc7ec86731263464a43def062776ff8a48ade6#cbbc7ec86731263464a43def062776ff8a48ade6"
 dependencies = [
  "aerocontext-core",
  "aerocontext-navdata",
@@ -5077,7 +5159,7 @@ dependencies = [
 [[package]]
 name = "pilotage-mission-core"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=0ad3b0d34842b26de1c8a87d003b664634cd33f5#0ad3b0d34842b26de1c8a87d003b664634cd33f5"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=cbbc7ec86731263464a43def062776ff8a48ade6#cbbc7ec86731263464a43def062776ff8a48ade6"
 dependencies = [
  "serde",
  "serde_json",
@@ -5088,11 +5170,15 @@ dependencies = [
 [[package]]
 name = "pilotage-protocol"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=0ad3b0d34842b26de1c8a87d003b664634cd33f5#0ad3b0d34842b26de1c8a87d003b664634cd33f5"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=cbbc7ec86731263464a43def062776ff8a48ade6#cbbc7ec86731263464a43def062776ff8a48ade6"
 dependencies = [
+ "base64 0.22.1",
+ "ed25519-dalek",
  "pilotage-timing",
  "prost",
  "prost-build",
+ "serde",
+ "serde_json",
  "sha2 0.10.9",
  "subtle",
  "thiserror 2.0.21",
@@ -5101,7 +5187,7 @@ dependencies = [
 [[package]]
 name = "pilotage-session"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=0ad3b0d34842b26de1c8a87d003b664634cd33f5#0ad3b0d34842b26de1c8a87d003b664634cd33f5"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=cbbc7ec86731263464a43def062776ff8a48ade6#cbbc7ec86731263464a43def062776ff8a48ade6"
 dependencies = [
  "pilotage-adapter-api",
  "pilotage-authority",
@@ -5112,7 +5198,7 @@ dependencies = [
 [[package]]
 name = "pilotage-timing"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Pilotage?rev=0ad3b0d34842b26de1c8a87d003b664634cd33f5#0ad3b0d34842b26de1c8a87d003b664634cd33f5"
+source = "git+https://github.com/SokolySystems/Pilotage?rev=cbbc7ec86731263464a43def062776ff8a48ade6#cbbc7ec86731263464a43def062776ff8a48ade6"
 
 [[package]]
 name = "pin-project"
@@ -5139,6 +5225,16 @@ name = "pin-project-lite"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+
+[[package]]
+name = "pkcs8"
+version = "0.10.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f950b2377845cebe5cf8b5165cb3cc1a5e0fa5cfa3e1f7f55707d8fd82e0a7b7"
+dependencies = [
+ "der",
+ "spki",
+]
 
 [[package]]
 name = "pkg-config"
@@ -6264,6 +6360,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d7f45b8998ced5134fb1d75732c77842a3e888f19c1ff98481822e8fbfbf930b"
 
 [[package]]
+name = "signature"
+version = "2.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
+
+[[package]]
 name = "sim-airspace"
 version = "0.1.0"
 dependencies = [
@@ -7218,6 +7320,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d9571ea910ebd84c86af4b3ed27f9dbdc6ad06f17c5f96146b2b671e2976744f"
 dependencies = [
  "bitflags 2.13.2",
+]
+
+[[package]]
+name = "spki"
+version = "0.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d91ed6c858b01f942cd56b37a94b3e0a1798290327d1236e4d9cf4eaca44d29d"
+dependencies = [
+ "base64ct",
+ "der",
 ]
 
 [[package]]

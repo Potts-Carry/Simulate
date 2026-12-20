@@ -129,6 +129,6 @@ mod tests {
         let report = run_default_vcrm_check();
         assert!(report.passed);
         assert_eq!(report.effective_tier, Some(ComplianceTier::Tier1));
-        assert_eq!(report.checks.len(), 7);
+        assert_eq!(report.checks.len(), 8);
     }
 }

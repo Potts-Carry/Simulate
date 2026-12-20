@@ -170,17 +170,17 @@ navigate-onboard = { git = "https://github.com/SokolySystems/Navigate", rev = "9
 navigate-route = { git = "https://github.com/SokolySystems/Navigate", rev = "926442f7309679b9e148fdc4143215376cc8e9a4" }
 navigate-startrack = { git = "https://github.com/SokolySystems/Navigate", rev = "926442f7309679b9e148fdc4143215376cc8e9a4" }
 navigate-visual = { git = "https://github.com/SokolySystems/Navigate", rev = "926442f7309679b9e148fdc4143215376cc8e9a4" }
-pilotage-adapter-api = { git = "https://github.com/SokolySystems/Pilotage", rev = "0ad3b0d34842b26de1c8a87d003b664634cd33f5" }
-pilotage-adapter-aviate = { git = "https://github.com/SokolySystems/Pilotage", rev = "0ad3b0d34842b26de1c8a87d003b664634cd33f5", default-features = false }
-pilotage-control-feel = { git = "https://github.com/SokolySystems/Pilotage", rev = "0ad3b0d34842b26de1c8a87d003b664634cd33f5" }
-pilotage-host-core = { git = "https://github.com/SokolySystems/Pilotage", rev = "0ad3b0d34842b26de1c8a87d003b664634cd33f5" }
-pilotage-aircraft = { git = "https://github.com/SokolySystems/Pilotage", rev = "0ad3b0d34842b26de1c8a87d003b664634cd33f5" }
-pilotage-calibration-id = { git = "https://github.com/SokolySystems/Pilotage", rev = "0ad3b0d34842b26de1c8a87d003b664634cd33f5" }
-pilotage-camera-calibration = { git = "https://github.com/SokolySystems/Pilotage", rev = "0ad3b0d34842b26de1c8a87d003b664634cd33f5" }
-pilotage-client-session = { git = "https://github.com/SokolySystems/Pilotage", rev = "0ad3b0d34842b26de1c8a87d003b664634cd33f5" }
-pilotage-mission = { git = "https://github.com/SokolySystems/Pilotage", rev = "0ad3b0d34842b26de1c8a87d003b664634cd33f5" }
-pilotage-mavlink = { git = "https://github.com/SokolySystems/Pilotage", rev = "0ad3b0d34842b26de1c8a87d003b664634cd33f5", default-features = false }
-pilotage-protocol = { git = "https://github.com/SokolySystems/Pilotage", rev = "0ad3b0d34842b26de1c8a87d003b664634cd33f5" }
+pilotage-adapter-api = { git = "https://github.com/SokolySystems/Pilotage", rev = "cbbc7ec86731263464a43def062776ff8a48ade6" }
+pilotage-adapter-aviate = { git = "https://github.com/SokolySystems/Pilotage", rev = "cbbc7ec86731263464a43def062776ff8a48ade6", default-features = false }
+pilotage-control-feel = { git = "https://github.com/SokolySystems/Pilotage", rev = "cbbc7ec86731263464a43def062776ff8a48ade6" }
+pilotage-host-core = { git = "https://github.com/SokolySystems/Pilotage", rev = "cbbc7ec86731263464a43def062776ff8a48ade6" }
+pilotage-aircraft = { git = "https://github.com/SokolySystems/Pilotage", rev = "cbbc7ec86731263464a43def062776ff8a48ade6" }
+pilotage-calibration-id = { git = "https://github.com/SokolySystems/Pilotage", rev = "cbbc7ec86731263464a43def062776ff8a48ade6" }
+pilotage-camera-calibration = { git = "https://github.com/SokolySystems/Pilotage", rev = "cbbc7ec86731263464a43def062776ff8a48ade6" }
+pilotage-client-session = { git = "https://github.com/SokolySystems/Pilotage", rev = "cbbc7ec86731263464a43def062776ff8a48ade6" }
+pilotage-mission = { git = "https://github.com/SokolySystems/Pilotage", rev = "cbbc7ec86731263464a43def062776ff8a48ade6" }
+pilotage-mavlink = { git = "https://github.com/SokolySystems/Pilotage", rev = "cbbc7ec86731263464a43def062776ff8a48ade6", default-features = false }
+pilotage-protocol = { git = "https://github.com/SokolySystems/Pilotage", rev = "cbbc7ec86731263464a43def062776ff8a48ade6" }
 syspack = { git = "https://github.com/SokolySystems/mbd", rev = "fc0c7e7af6329b2f374816911f5aa7290c190bf0" }
 maplibre = { git = "https://github.com/luofang34/maplibre-rs-experimental", rev = "e9efebc55c4bcc6d723c9a209df07c1883c12a2f", default-features = false, features = ["headless", "raster", "geojson", "experimental", "webgpu"] }
 
