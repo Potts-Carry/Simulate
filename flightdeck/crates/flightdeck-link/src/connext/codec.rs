@@ -7,7 +7,7 @@ use super::plan::decode_fpn_route;
 use super::{CONTROL_HEADER, CONTROL_KIND, ConnextEvent, DATA_HEADER, DATA_KIND, MARKER};
 use crate::connext::nmea::ConnextTrafficTarget;
 use crate::error::FlightDeckError;
-use crate::telemetry::{OwnshipState, TelemetryGroup};
+use crate::telemetry::{FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState, TelemetryGroup};
 
 /// Live packet, CXP, and flight-plan diagnostic counters tracked by [`super::ConnextIngestor`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -88,6 +88,7 @@ pub fn apply_connext_event(
                 ownship.clock.mark(TelemetryGroup::GroundVector, now_ms);
             }
         }
+        ConnextEvent::Velocity3d(vel) => apply_velocity3d(ownship, vel, now_ms),
         ConnextEvent::Attitude(att) => {
             ownship.raw_ahrs_axes_456 = Some(att.raw_axes_456);
             if let (Some(hdg), Some(pitch), Some(roll)) =
@@ -140,6 +141,25 @@ pub fn apply_connext_event(
         ownship.vertical_speed_fpm = None;
     }
     Vec::new()
+}
+
+fn apply_velocity3d(
+    ownship: &mut OwnshipState,
+    vel: &crate::connext::nmea::ConnextVelocity3d,
+    now_ms: u64,
+) {
+    let gs_mps = libm::hypot(vel.east_mps, vel.north_mps);
+    ownship.ground_speed_kt = Some(gs_mps / KNOTS_TO_MPS);
+    if gs_mps >= 0.5 {
+        let trk = libm::atan2(vel.east_mps, vel.north_mps)
+            .to_degrees()
+            .rem_euclid(360.0);
+        ownship.ground_track_true_deg = Some(trk);
+    }
+    ownship.ground_vector_valid = true;
+    ownship.vertical_speed_fpm = Some(vel.up_mps / FPM_TO_MPS);
+    ownship.clock.mark(TelemetryGroup::GroundVector, now_ms);
+    ownship.clock.mark(TelemetryGroup::VerticalSpeed, now_ms);
 }
 
 fn apply_position_fix(

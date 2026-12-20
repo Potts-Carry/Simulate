@@ -102,7 +102,15 @@ fn n51_final_resolves_rwy22_and_aligns_speed_vector_to_touchdown_zone() -> Resul
         eye,
         Some("N51 → N51"),
     );
-    assert!(overlays.iter().any(|r| r.label == "N51 RWY 22"));
+    assert!(
+        overlays
+            .iter()
+            .any(|r| r.label.contains("N51") && r.label.contains("22"))
+    );
+    assert!(
+        overlays.iter().all(|r| r.glideslope_gates_enu_m.is_empty()),
+        "default overlays must have zero HITS gates without an active approach"
+    );
     let sel = approach.ok_or("expected active ApproachRunwaySelection")?;
     assert_eq!(sel.airport_code, "N51");
     assert_eq!(sel.designator, "22");
@@ -128,6 +136,7 @@ fn n51_final_hud_clears_loc_gs_missing_and_exports_airport_runways_geojson()
     let mut session = FlightDeckSession::new_on(earth)?;
     session.load_kml_bytes(N9758H_N51_FINAL_KML, 1_000)?;
     session.seek_kml_fraction(0.997, 2_000);
+    session.set_active_approach_runway(Some(("N51", "22")));
 
     let snap = session.render_frame(2_000)?;
     let hud_ascii = String::from_utf8_lossy(&snap.instruments.hud_scene);

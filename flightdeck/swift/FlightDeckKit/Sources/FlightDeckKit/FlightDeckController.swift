@@ -338,6 +338,7 @@ public final class FlightDeckController {
                 crownTurn = clamped
                 return
             }
+            guard abs(clamped - oldValue) > 1e-5 else { return }
             _ = sessionHandle.withSession { flightdeck_session_set_crown_turn($0, clamped) }
             publishXrRenderSnapshot()
         }
@@ -430,8 +431,8 @@ public final class FlightDeckController {
     public var lastAutoSyncedBanner: String?
     /// Monotonic counter incremented when `lastAutoSyncedBanner` refreshes.
     public var lastAutoSyncedBannerGeneration: UInt64 = 0
-    /// Clutter-control filter for 3D XR / Synthetic Vision traffic targets.
-    public var xrDeclutterMode: TrafficXrDeclutterMode = .all
+    /// Clutter-control filter for 3D XR / Synthetic Vision traffic targets (AC 25-11B default `.relevant`).
+    public var xrDeclutterMode: TrafficXrDeclutterMode = .relevant
     /// Whether 3D XR traffic targets render vertical co-altitude reference stems to ownship's flight level.
     public var showCoAltitudeStems: Bool = false
     /// Whether off-boresight (`> 28°` off head gaze) `TA`/`RA`/designated targets show 3D HWD perimeter locators.
@@ -583,6 +584,46 @@ public final class FlightDeckController {
     public internal(set) var flightPlanRecords: [FlightPlanRecord] = []
     /// Pre-computed Flight Plan List ViewModel projection from Rust `icao-fpl` (F-01..F-04).
     public internal(set) var flightPlanListView: FlightPlanListView = FlightPlanListView(items: [])
+    /// Single authoritative `FlightPlanRecord` driving the active Earth route, standby slot, alternates, and ICAO form.
+    public internal(set) var authoritativePlanRecord: FlightPlanRecord?
+    /// ID of the `FlightPlanRecord` currently bound to the active Earth route (`nil` when unbound).
+    public var activeFlightPlanRecordId: String?
+    /// Pure compiled multi-slot projection derived from `authoritativePlanRecord`.
+    public internal(set) var compiledFlightPlan: CompiledFlightPlan?
+    /// Active editing slot selected inside the unified flight-plan drawer.
+    public var activeFplEditingSlot: PlanSlotId = .active
+    /// Derived preview waypoints for the active record's `standby` slot.
+    public var standbyPreviewWaypoints: [FlightPlanWaypoint] = []
+    /// Unresolved route tokens from the standby plan.
+    public var standbyUnresolvedTokens: [String] = []
+    /// Unresolved route tokens from the active plan.
+    public var activeRouteUnresolvedTokens: [String] = []
+    /// Toggle for overlaying `compiledFlightPlan.standby` on the moving map.
+    public var showStandbyOnMap: Bool = true
+    /// Toggle for overlaying `compiledFlightPlan.alternate1` and `.alternate2` on the moving map.
+    public var showAlternatesOnMap: Bool = true
+    /// Alias kept for callers checking standby map preview visibility.
+    public var isPreviewingStandbySlot: Bool {
+        get { showStandbyOnMap }
+        set { showStandbyOnMap = newValue }
+    }
+    /// Unified Earth undo/redo history stacks over `FlightPlanRecord`.
+    @ObservationIgnored internal var authoritativeUndoStack: [FlightPlanRecord] = []
+    @ObservationIgnored internal var authoritativeRedoStack: [FlightPlanRecord] = []
+    /// Re-entrancy guard preventing `commitAuthoritativePlan` from recursing through `applyFlightPlanAction`.
+    @ObservationIgnored internal var isApplyingAuthoritativeCommit: Bool = false
+
+    /// Active `FlightPlanRecord` bound to the map route, falling back to `activeMatchingFlightPlanRecord()`.
+    public var activeFlightPlanRecord: FlightPlanRecord? {
+        if let auth = authoritativePlanRecord {
+            return auth
+        }
+        if let id = activeFlightPlanRecordId,
+           let match = flightPlanRecords.first(where: { $0.id == id }) {
+            return match
+        }
+        return activeMatchingFlightPlanRecord()
+    }
     /// Root filesystem directory for per-user Rust `JsonDirStore` persistence.
     @ObservationIgnored public let fplStoreBaseDir: String
     /// Test hook overriding live OIDC `authSessionGate` in deterministic unit tests.
@@ -768,11 +809,17 @@ public final class FlightDeckController {
     @ObservationIgnored internal var isApplyingFlightPlanUndoRedo: Bool = false
 
     public var canUndoFlightPlan: Bool {
-        !flightPlanUndoStack.isEmpty
+        if primaryBody == .earth, !authoritativeUndoStack.isEmpty {
+            return true
+        }
+        return !flightPlanUndoStack.isEmpty
     }
 
     public var canRedoFlightPlan: Bool {
-        !flightPlanRedoStack.isEmpty
+        if primaryBody == .earth, !authoritativeRedoStack.isEmpty {
+            return true
+        }
+        return !flightPlanRedoStack.isEmpty
     }
 
     /// Primary celestial body (`Earth`, `Moon`, `Mars`) without duplicating vertical datums.
@@ -1188,86 +1235,137 @@ public final class FlightDeckController {
         return decoded
     }
 
-    /// Builds an offline-capable MapLibre v8 style JSON for the visionOS Pass 1 stereo renderer.
+    /// Builds an offline-first MapLibre v8 style JSON for the visionOS Pass 1 SVS & Pass 2 SSI renderers.
     ///
-    /// Uses a fully transparent background (`alpha = 0`) so optical passthrough stays clear whenever
-    /// no terrain tiles are available, and references installed/bundled `airspace.pmtiles` and local
-    /// loopback Terrarium DEM packs when present (never referencing unreachable URLs while offline).
+    /// Mirrors `EarthStyleBuilder.swift`'s working `AeroChartTileProxy` setup:
+    /// Builds the Vision Pro XR MapLibre v8 Earth style JSON by delegating all basemap,
+    /// Mapterhorn 512px Terrarium DEM, airport surface, and canonical Flightbag airspace layer
+    /// generation directly to Rust (`flightdeck_map_xr_style_json`) so XR matches iPad 1:1.
     public func buildXrMapLibreStyleJson() -> String {
+        let proxy = AeroChartTileProxy.shared
+        proxy.startIfNeeded()
+        let resolvedPacks = dataPackStore.resolvedPackSet()
+        proxy.configureActivePacks(resolvedPacks)
         let terrainPaths = dataPackStore.installedTerrainPaths()
         if !terrainPaths.isEmpty {
-            AeroChartTileProxy.shared.terrainTiles.configure(paths: terrainPaths)
+            proxy.terrainTiles.configure(paths: terrainPaths)
         }
-        var sources: [String: Any] = [:]
-        var layers: [[String: Any]] = [
-            [
-                "id": "background",
-                "type": "background",
-                "paint": [
-                    "background-color": "rgba(0, 0, 0, 0)",
-                    "background-opacity": 0.0,
-                ],
+        let basemapPath = Bundle.main.path(forResource: "world_basemap", ofType: "pmtiles")
+        let hasBundledBasemap = basemapPath.map { FileManager.default.fileExists(atPath: $0) } ?? false
+        if let basemapPath, hasBundledBasemap {
+            proxy.configureBasemapArchive(filePath: basemapPath)
+        }
+        let bundledFontsUrl = Bundle.main.resourceURL?.appendingPathComponent("fonts", isDirectory: true)
+        let hasBundledFonts = bundledFontsUrl.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+        if let bundledFontsUrl, hasBundledFonts {
+            proxy.configureBundledFontsDirectory(bundledFontsUrl)
+        }
+
+        let hasBasemap = hasBundledBasemap
+        var config: [String: Any] = [
+            "name": "FlightDeckXR",
+            "terrain_exaggeration": 1.0,
+            "include_land_background": hasBasemap,
+            "airspace_style": [
+                "source_id": "airspace",
+                "paper": false,
+                "ifr_deemphasis": false,
+                "high_altitude_sua_only": false,
+                "include_labels": true,
+                "class_g": false,
+                "transition": false,
+                "restricted": true,
+                "military": true,
+                "cap_enabled": false,
+                "opacity_scale": 1.0,
             ],
         ]
-        var root: [String: Any] = [
-            "version": 8,
-            "name": "FlightDeckXR",
-        ]
-
-        let hasLocalTerrain = !terrainPaths.isEmpty || !AeroChartTileProxy.shared.terrainTiles.isEmpty
-        if (hasLocalTerrain || AeroChartTileProxy.shared.isNetworkReachable),
-           let template = AeroChartTileProxy.shared.terrainTileTemplateUrl() {
-            let maxZoom = max(AeroChartTileProxy.shared.terrainMaxZoom(), 0)
-            sources["terrainSource"] = [
-                "type": "raster-dem",
-                "tiles": [template],
-                "encoding": "terrarium",
-                "tileSize": 256,
-                "maxzoom": maxZoom,
-            ]
-            root["terrain"] = [
-                "source": "terrainSource",
-                "exaggeration": 1.0,
+        if let glyphsUrl = hasBundledFonts ? proxy.glyphsTemplateUrl() : nil {
+            config["glyphs_url"] = glyphsUrl
+        }
+        let hasLocalTerrain = !terrainPaths.isEmpty || !proxy.terrainTiles.isEmpty
+        if (hasLocalTerrain || proxy.isNetworkReachable),
+           let template = proxy.terrainTileTemplateUrl() {
+            let maxZoom = min(12, max(proxy.terrainMaxZoom(), 0))
+            config["terrain"] = [
+                "url": template,
+                "is_tile_template": true,
+                "min_zoom": 0,
+                "max_zoom": maxZoom,
             ]
         }
-
-        let airspacePath = dataPackStore.validity(for: .faaNasrAirspace).activePack?.filePath
+        if hasBasemap {
+            let omtMaxZoom = proxy.isNetworkReachable
+                ? 12
+                : max(proxy.maxAvailableOfflineBasemapZoom(), 5)
+            if let offlineBasemapUrl = proxy.basemapTileTemplateUrl() {
+                config["basemap"] = [
+                    "url": offlineBasemapUrl,
+                    "is_tile_template": true,
+                    "min_zoom": 0,
+                    "max_zoom": omtMaxZoom,
+                    "bounds": [-180.0, -85.051129, 180.0, 85.051129],
+                ]
+            } else if let basemapPath {
+                config["basemap"] = [
+                    "url": "pmtiles://file://\(basemapPath)",
+                    "is_tile_template": false,
+                    "min_zoom": 0,
+                    "max_zoom": 5,
+                ]
+            }
+        }
+        let airspacePack = resolvedPacks.airspace
+        let airspacePath = airspacePack?.filePath
             ?? Bundle.main.path(forResource: "airspace", ofType: "pmtiles")
         if let airspacePath, FileManager.default.fileExists(atPath: airspacePath) {
-            sources["airspace"] = [
-                "type": "vector",
+            var airSrc: [String: Any] = [
                 "url": "pmtiles://file://\(airspacePath)",
+                "is_tile_template": false,
+                "min_zoom": airspacePack?.minZoom ?? 2,
+                "max_zoom": airspacePack?.maxZoom ?? 10,
             ]
-            layers.append([
-                "id": "airspace-fill",
-                "type": "fill",
-                "source": "airspace",
-                "source-layer": "airspace",
-                "paint": [
-                    "fill-color": "#38bdf8",
-                    "fill-opacity": 0.08,
-                ],
-            ])
-            layers.append([
-                "id": "airspace-outline",
-                "type": "line",
-                "source": "airspace",
-                "source-layer": "airspace",
-                "paint": [
-                    "line-color": "#38bdf8",
-                    "line-width": 1.5,
-                    "line-opacity": 0.45,
-                ],
-            ])
+            if let bounds = airspacePack?.bounds, bounds.count == 4 {
+                airSrc["bounds"] = bounds
+            }
+            config["airspace"] = airSrc
+        }
+        if let surfPack = resolvedPacks.airportSurface,
+           FileManager.default.fileExists(atPath: surfPack.filePath) {
+            config["airport_surface"] = [
+                "url": "pmtiles://file://\(surfPack.filePath)",
+                "is_tile_template": false,
+                "min_zoom": surfPack.minZoom,
+                "max_zoom": surfPack.maxZoom,
+            ]
         }
 
-        root["sources"] = sources
-        root["layers"] = layers
-        if let data = try? JSONSerialization.data(withJSONObject: root, options: [.sortedKeys]),
-           let json = String(data: data, encoding: .utf8) {
-            return json
+        let fallback = #"{"layers":[{"id":"background","paint":{"background-color":"rgba(0, 0, 0, 0)","background-opacity":0},"type":"background"}],"name":"FlightDeckXR","sources":{},"version":8}"#
+        guard let configData = try? JSONSerialization.data(withJSONObject: config, options: []) else {
+            return fallback
         }
-        return #"{"layers":[{"id":"background","paint":{"background-color":"rgba(0, 0, 0, 0)","background-opacity":0},"type":"background"}],"name":"FlightDeckXR","sources":{},"version":8}"#
+        let result: String? = configData.withUnsafeBytes { raw in
+            let ptr = raw.bindMemory(to: UInt8.self).baseAddress
+            let buf = flightdeck_map_xr_style_json(ptr, raw.count)
+            defer { flightdeck_byte_buffer_free(buf) }
+            guard let outPtr = buf.ptr, buf.len > 0 else { return nil }
+            return String(bytes: UnsafeBufferPointer(start: outPtr, count: buf.len), encoding: .utf8)
+        }
+        return result ?? fallback
+    }
+
+    /// Returns the shared HWD/SSI placement, declutter limits, off-axis cue specs, and ownship
+    /// silhouette from Rust `flightdeck_session_hwd_config_json` (falling back to safe defaults).
+    nonisolated public func hwdCockpitConfig() -> XrHwdCockpitConfig {
+        guard let data: Data = sessionHandle.withSession({ session in
+            let buf = flightdeck_session_hwd_config_json(session)
+            defer { flightdeck_byte_buffer_free(buf) }
+            guard let ptr = buf.ptr, buf.len > 0 else { return nil }
+            return Data(bytes: ptr, count: buf.len)
+        }) ?? nil else {
+            return XrHwdCockpitConfig()
+        }
+        return (try? JSONDecoder().decode(XrHwdCockpitConfig.self, from: data)) ?? XrHwdCockpitConfig()
     }
 
     /// Returns a `@Sendable` closure that queries surveyed airport runway GeoJSON off the main actor.

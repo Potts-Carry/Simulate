@@ -66,12 +66,28 @@ public enum XrSsiClipVolume: Codable, Equatable, Sendable {
     }
 }
 
+/// Independent orientation mode for the floating 3D `SSI`.
+public enum XrSsiOrientationMode: String, Codable, CaseIterable, Identifiable, Sendable {
+    case northUp = "north_up"
+    case headingUp = "heading_up"
+
+    public var id: String { rawValue }
+    public var shortLabel: String { self == .northUp ? "N-UP" : "HDG-UP" }
+}
+
 /// Operator intent dispatched into the pure-Rust `flightdeck-core::ssi` reducer.
 public enum XrSsiIntent: Codable, Equatable, Sendable {
     case setMode(XrSsiMode)
     case toggleVrPlanning
     case pinchZoom(factor: Double)
     case orbitDrag(deltaYawDeg: Float, deltaTiltDeg: Float)
+    case twoHandRotate(deltaYawDeg: Float)
+    case endRotateGesture
+    case twoHandTilt(deltaTiltDeg: Float)
+    case endTiltGesture
+    case setOrientationMode(XrSsiOrientationMode)
+    case toggleOrientationMode
+    case setInteractionFocus(focused: Bool, gestureActive: Bool)
     case panGeo(deltaEastM: Double, deltaNorthM: Double)
     case recenterOwnship
     case setClipShape(XrSsiClipShape)
@@ -88,6 +104,8 @@ public enum XrSsiIntent: Codable, Equatable, Sendable {
         case deltaTiltDeg = "delta_tilt_deg"
         case deltaEastM = "delta_east_m"
         case deltaNorthM = "delta_north_m"
+        case focused
+        case gestureActive = "gesture_active"
         case shape
         case trackId = "track_id"
         case index
@@ -108,6 +126,23 @@ public enum XrSsiIntent: Codable, Equatable, Sendable {
             self = .orbitDrag(
                 deltaYawDeg: try c.decode(Float.self, forKey: .deltaYawDeg),
                 deltaTiltDeg: try c.decode(Float.self, forKey: .deltaTiltDeg)
+            )
+        case "two_hand_rotate":
+            self = .twoHandRotate(deltaYawDeg: try c.decode(Float.self, forKey: .deltaYawDeg))
+        case "end_rotate_gesture":
+            self = .endRotateGesture
+        case "two_hand_tilt":
+            self = .twoHandTilt(deltaTiltDeg: try c.decode(Float.self, forKey: .deltaTiltDeg))
+        case "end_tilt_gesture":
+            self = .endTiltGesture
+        case "set_orientation_mode":
+            self = .setOrientationMode(try c.decode(XrSsiOrientationMode.self, forKey: .mode))
+        case "toggle_orientation_mode":
+            self = .toggleOrientationMode
+        case "set_interaction_focus":
+            self = .setInteractionFocus(
+                focused: try c.decode(Bool.self, forKey: .focused),
+                gestureActive: try c.decode(Bool.self, forKey: .gestureActive)
             )
         case "pan_geo":
             self = .panGeo(
@@ -144,6 +179,25 @@ public enum XrSsiIntent: Codable, Equatable, Sendable {
             try c.encode("orbit_drag", forKey: .type)
             try c.encode(dYaw, forKey: .deltaYawDeg)
             try c.encode(dTilt, forKey: .deltaTiltDeg)
+        case .twoHandRotate(let dYaw):
+            try c.encode("two_hand_rotate", forKey: .type)
+            try c.encode(dYaw, forKey: .deltaYawDeg)
+        case .endRotateGesture:
+            try c.encode("end_rotate_gesture", forKey: .type)
+        case .twoHandTilt(let dTilt):
+            try c.encode("two_hand_tilt", forKey: .type)
+            try c.encode(dTilt, forKey: .deltaTiltDeg)
+        case .endTiltGesture:
+            try c.encode("end_tilt_gesture", forKey: .type)
+        case .setOrientationMode(let mode):
+            try c.encode("set_orientation_mode", forKey: .type)
+            try c.encode(mode, forKey: .mode)
+        case .toggleOrientationMode:
+            try c.encode("toggle_orientation_mode", forKey: .type)
+        case .setInteractionFocus(let focused, let gestureActive):
+            try c.encode("set_interaction_focus", forKey: .type)
+            try c.encode(focused, forKey: .focused)
+            try c.encode(gestureActive, forKey: .gestureActive)
         case .panGeo(let dEast, let dNorth):
             try c.encode("pan_geo", forKey: .type)
             try c.encode(dEast, forKey: .deltaEastM)
@@ -263,7 +317,12 @@ public struct XrSsiRenderFrame: Codable, Equatable, Sendable {
     public let centerLonDeg: Double
     public let centerAltM: Double
     public let followOwnship: Bool
+    public let orientationMode: XrSsiOrientationMode
+    public let effectiveMapBearingDeg: Float
+    public let isManuallyRotated: Bool
+    public let edgeFadeActive: Bool
     public let yawOffsetDeg: Float
+    public let manualTiltOffsetDeg: Float
     public let tiltDeg: Float
     public let selectedTrackId: UInt64?
     public let selectedWaypointIndex: Int?
@@ -288,7 +347,12 @@ public struct XrSsiRenderFrame: Codable, Equatable, Sendable {
         case centerLonDeg = "center_lon_deg"
         case centerAltM = "center_alt_m"
         case followOwnship = "follow_ownship"
+        case orientationMode = "orientation_mode"
+        case effectiveMapBearingDeg = "effective_map_bearing_deg"
+        case isManuallyRotated = "is_manually_rotated"
+        case edgeFadeActive = "edge_fade_active"
         case yawOffsetDeg = "yaw_offset_deg"
+        case manualTiltOffsetDeg = "manual_tilt_offset_deg"
         case tiltDeg = "tilt_deg"
         case selectedTrackId = "selected_track_id"
         case selectedWaypointIndex = "selected_waypoint_index"
@@ -298,6 +362,39 @@ public struct XrSsiRenderFrame: Codable, Equatable, Sendable {
         case trafficMarkers = "traffic_markers"
         case airspaceRings = "airspace_rings"
         case plateQuadEnuM = "plate_quad_enu_m"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        mode = try c.decode(XrSsiMode.self, forKey: .mode)
+        targetMode = try c.decode(XrSsiMode.self, forKey: .targetMode)
+        transitionT = try c.decode(Float.self, forKey: .transitionT)
+        opaqueEnvironment = try c.decode(Bool.self, forKey: .opaqueEnvironment)
+        clipVolume = try c.decode(XrSsiClipVolume.self, forKey: .clipVolume)
+        anchorOffsetCabinM = try c.decode([Float].self, forKey: .anchorOffsetCabinM)
+        physicalRadiusM = try c.decode(Float.self, forKey: .physicalRadiusM)
+        zoomScaleMPerM = try c.decode(Double.self, forKey: .zoomScaleMPerM)
+        metersPerWorldMeter = try c.decode(Double.self, forKey: .metersPerWorldMeter)
+        centerLatDeg = try c.decode(Double.self, forKey: .centerLatDeg)
+        centerLonDeg = try c.decode(Double.self, forKey: .centerLonDeg)
+        centerAltM = try c.decode(Double.self, forKey: .centerAltM)
+        followOwnship = try c.decode(Bool.self, forKey: .followOwnship)
+        orientationMode = try c.decodeIfPresent(XrSsiOrientationMode.self, forKey: .orientationMode) ?? .northUp
+        effectiveMapBearingDeg = try c.decodeIfPresent(Float.self, forKey: .effectiveMapBearingDeg) ?? 0.0
+        isManuallyRotated = try c.decodeIfPresent(Bool.self, forKey: .isManuallyRotated) ?? false
+        edgeFadeActive = try c.decodeIfPresent(Bool.self, forKey: .edgeFadeActive)
+            ?? (zoomScaleMPerM < XrSsiSubfrustumBuilder.wholeEarthFitZoomMPerM)
+        yawOffsetDeg = try c.decode(Float.self, forKey: .yawOffsetDeg)
+        manualTiltOffsetDeg = try c.decodeIfPresent(Float.self, forKey: .manualTiltOffsetDeg) ?? 0.0
+        tiltDeg = try c.decode(Float.self, forKey: .tiltDeg)
+        selectedTrackId = try c.decodeIfPresent(UInt64.self, forKey: .selectedTrackId)
+        selectedWaypointIndex = try c.decodeIfPresent(Int.self, forKey: .selectedWaypointIndex)
+        routeSegmentsEnuM = try c.decode([[[Float]]].self, forKey: .routeSegmentsEnuM)
+        waypointMarkers = try c.decode([XrSsiWaypointMarker].self, forKey: .waypointMarkers)
+        ownshipMarker = try c.decodeIfPresent(XrSsiOwnshipMarker.self, forKey: .ownshipMarker)
+        trafficMarkers = try c.decode([XrSsiTrafficMarker].self, forKey: .trafficMarkers)
+        airspaceRings = try c.decode([XrSsiAirspaceRing].self, forKey: .airspaceRings)
+        plateQuadEnuM = try c.decodeIfPresent([[Float]].self, forKey: .plateQuadEnuM)
     }
 }
 

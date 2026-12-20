@@ -44,6 +44,9 @@ pub fn to_leidos_fields(plan: &IcaoFlightPlan, now_unix: i64) -> Map<String, Val
     }
     match plan.cruising_speed {
         CruisingSpeed::Knots(kt) => put("speedKnots", kt.to_string()),
+        CruisingSpeed::KilometersPerHour(_) => {
+            put("speedKnots", plan.cruising_speed.approx_knots().to_string());
+        }
         CruisingSpeed::Mach(m100) => put("speedMach", format!("{}.{:02}", m100 / 100, m100 % 100)),
     }
     let (alt_key, alt_val) = match plan.cruising_level {

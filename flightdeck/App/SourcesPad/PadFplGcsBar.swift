@@ -169,6 +169,18 @@ struct PadBottomFplGcsBar: View {
                 }
             }
 
+            if controller.primaryBody == .earth, controller.activeFlightPlanRecord?.standby != nil {
+                Text("STBY")
+                    .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color(red: 0.96, green: 0.69, blue: 0.25).opacity(0.22), in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color(red: 0.96, green: 0.69, blue: 0.25).opacity(0.55), lineWidth: 0.8))
+                    .foregroundStyle(Color(red: 0.96, green: 0.69, blue: 0.25))
+            }
+
             if let badge = compactFplStatusBadge(summary: summary) {
                 Text(badge.label)
                     .font(.system(size: 9, weight: .heavy, design: .monospaced))
@@ -577,6 +589,7 @@ struct PadBottomFplGcsBar: View {
 
 enum PadFplSheetTab: String, CaseIterable, Identifiable {
     case route = "Route & NavLog"
+    case icaoForm = "ICAO Form"
     case profile = "Profile"
     var id: String { rawValue }
 }
@@ -610,77 +623,113 @@ struct PadFplAndGcsSheet: View {
     @State private var isPlanListSheetPresented = false
     @State private var filingDraftRecord: FlightPlanRecord?
     @State private var isAccountSheetPresented = false
+    @State private var slotNotice: String?
+
+    private static let standbyAmber = Color(red: 0.96, green: 0.69, blue: 0.25)
+    private static let alternateBlue = Color(red: 0.49, green: 0.77, blue: 0.98)
+
+    private var editingSlot: PlanSlotId {
+        controller.primaryBody == .earth ? controller.activeFplEditingSlot : .active
+    }
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { scrollProxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Picker("Flight Plan View", selection: $selectedTab) {
-                            ForEach(PadFplSheetTab.allCases) { tab in
-                                Text(tab.rawValue).tag(tab)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-
-                        if selectedTab == .profile {
-                            embeddedProfileSection
-                        } else {
-                            PadRouteFlowEditor(
-                                controller: controller,
-                                primaryMode: $primaryMode,
-                                orbit: $orbit,
-                                initialDraftQuery: initialDraftQuery,
-                                onInspectPlate: onInspectPlate,
-                                onPinnedPlateToMap: { pinned in
-                                    focusCameraOnPinnedPlate(pinned)
-                                    dismiss()
-                                },
-                                onInspectWaypointDetails: { pt in
-                                    inlineDetailsWaypoint = pt
-                                },
-                                onFocusAirportProcedures: { airportCode in
-                                    focusedProcedureAirport = airportCode
-                                    withAnimation(.easeInOut(duration: 0.22)) {
-                                        scrollProxy.scrollTo("proceduresPickerAnchor", anchor: .top)
-                                    }
-                                }
-                            )
-
-                            if controller.primaryBody == .earth {
-                                flightLifecycleAndAircraftStrip
-                                cruisePerformanceStrip
-                                PadProcedurePickerCard(
-                                    controller: controller,
-                                    focusedAirportCode: $focusedProcedureAirport,
-                                    onInspectPlate: onInspectPlate,
-                                    onPinnedPlateToMap: { pinned in
-                                        focusCameraOnPinnedPlate(pinned)
-                                        dismiss()
-                                    }
-                                )
-                                .id("proceduresPickerAnchor")
-                            }
-
-                            if !controller.flightPlanWaypoints.isEmpty {
-                                routeNavLogSection
-                            }
-
-                            if controller.primaryBody == .earth {
-                                destinationRunwaySection
-                            }
-
-                            corridorBookmarksSection
+            VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Picker("Flight Plan View", selection: $selectedTab) {
+                        ForEach(PadFplSheetTab.allCases) { tab in
+                            Text(tab.rawValue).tag(tab)
                         }
                     }
-                    .padding(16)
+                    .pickerStyle(.segmented)
+
+                    if controller.primaryBody == .earth && selectedTab != .profile {
+                        unifiedSlotBar
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, selectedTab == .icaoForm ? 8 : 4)
+
+                if selectedTab == .icaoForm {
+                    PadIcaoFlightPlanFormContent(
+                        controller: controller,
+                        recordOverride: nil,
+                        onNotice: { slotNotice = $0 }
+                    )
+                } else {
+                    ScrollViewReader { scrollProxy in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 16) {
+                                if selectedTab == .profile {
+                                    embeddedProfileSection
+                                } else {
+                                    PadRouteFlowEditor(
+                                        controller: controller,
+                                        primaryMode: $primaryMode,
+                                        orbit: $orbit,
+                                        initialDraftQuery: initialDraftQuery,
+                                        onInspectPlate: onInspectPlate,
+                                        onPinnedPlateToMap: { pinned in
+                                            focusCameraOnPinnedPlate(pinned)
+                                            dismiss()
+                                        },
+                                        onInspectWaypointDetails: { pt in
+                                            inlineDetailsWaypoint = pt
+                                        },
+                                        onFocusAirportProcedures: { airportCode in
+                                            focusedProcedureAirport = airportCode
+                                            withAnimation(.easeInOut(duration: 0.22)) {
+                                                scrollProxy.scrollTo("proceduresPickerAnchor", anchor: .top)
+                                            }
+                                        }
+                                    )
+
+                                    if controller.primaryBody == .earth {
+                                        flightLifecycleAndAircraftStrip
+                                        cruisePerformanceStrip
+                                        if editingSlot == .active {
+                                            PadProcedurePickerCard(
+                                                controller: controller,
+                                                focusedAirportCode: $focusedProcedureAirport,
+                                                onInspectPlate: onInspectPlate,
+                                                onPinnedPlateToMap: { pinned in
+                                                    focusCameraOnPinnedPlate(pinned)
+                                                    dismiss()
+                                                }
+                                            )
+                                            .id("proceduresPickerAnchor")
+                                        }
+                                    }
+
+                                    if !controller.waypoints(for: editingSlot).isEmpty || !controller.flightPlanWaypoints.isEmpty {
+                                        routeNavLogSection
+                                    }
+
+                                    if controller.primaryBody == .earth {
+                                        destinationRunwaySection
+                                    }
+
+                                    corridorBookmarksSection
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                        }
+                    }
                 }
             }
             .onAppear {
                 selectedTab = initialTab
+                if controller.primaryBody == .earth && initialTab == .icaoForm {
+                    _ = try? controller.ensureActiveFlightPlanRecord()
+                }
                 profileSlice = controller.corridorProfileSlice(cruiseAltitudeFt: controller.plannedCruiseAltitudeFt)
             }
             .onChange(of: selectedTab) { _, tab in
+                if tab == .icaoForm && controller.primaryBody == .earth {
+                    _ = try? controller.ensureActiveFlightPlanRecord()
+                }
                 if tab == .profile {
                     profileSlice = controller.corridorProfileSlice(cruiseAltitudeFt: controller.plannedCruiseAltitudeFt)
                 }
@@ -755,6 +804,267 @@ struct PadFplAndGcsSheet: View {
                     embeddedInParentStack: true
                 )
             }
+        }
+    }
+
+    // MARK: - Unified Slot Bar (Active | Standby | Alt 1 | Alt 2)
+
+    private var unifiedSlotBar: some View {
+        let record = controller.authoritativePlanRecord
+        let hasStandby = record?.standby != nil
+        let hasAlt1 = record?.plan.alternate1 != nil || record?.alternate1Route != nil
+        let hasAlt2 = record?.plan.alternate2 != nil || record?.alternate2Route != nil
+
+        return VStack(alignment: .leading, spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    slotBarButton(.active, title: "Active", tint: PadFplPalette.activeLeg)
+                    if hasStandby || editingSlot == .standby {
+                        slotBarButton(.standby, title: "Standby", tint: Self.standbyAmber)
+                    }
+                    if hasAlt1 {
+                        slotBarButton(.alternate1, title: "Alt 1", tint: Self.alternateBlue)
+                    }
+                    if hasAlt2 {
+                        slotBarButton(.alternate2, title: "Alt 2", tint: Self.alternateBlue)
+                    }
+
+                    if !hasStandby {
+                        Menu {
+                            Button {
+                                controller.duplicateActiveToStandby(label: "Standby Route")
+                                controller.activeFplEditingSlot = .standby
+                                slotNotice = "Duplicated Active into Standby slot."
+                            } label: {
+                                Label("Duplicate Active → Standby", systemImage: "doc.on.doc")
+                            }
+                            Button {
+                                let clip = (UIPasteboard.general.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard !clip.isEmpty else {
+                                    slotNotice = "Clipboard is empty — copy an ATC amended route first."
+                                    return
+                                }
+                                controller.stageStandbyRoute(
+                                    departure: record?.plan.departure?.icaoString,
+                                    routeRaw: clip,
+                                    destination: record?.plan.destination?.icaoString,
+                                    source: .atcAmendment,
+                                    label: "ATC Amended Route",
+                                    note: "Pasted from clipboard"
+                                )
+                                controller.activeFplEditingSlot = .standby
+                                slotNotice = "Staged ATC amendment in Standby slot."
+                            } label: {
+                                Label("Paste ATC Amendment → Standby", systemImage: "doc.on.clipboard")
+                            }
+                        } label: {
+                            Label("+ Standby", systemImage: "arrow.triangle.branch")
+                                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .background(Self.standbyAmber.opacity(0.16), in: Capsule())
+                                .overlay(Capsule().strokeBorder(Self.standbyAmber.opacity(0.45), lineWidth: 1))
+                                .foregroundStyle(Self.standbyAmber)
+                        }
+                    }
+
+                    Spacer(minLength: 4)
+
+                    if hasStandby {
+                        Button {
+                            controller.showStandbyOnMap.toggle()
+                        } label: {
+                            Label("Standby", systemImage: controller.showStandbyOnMap ? "eye.fill" : "eye.slash")
+                                .font(.system(size: 10, weight: .bold))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 4)
+                                .background(
+                                    controller.showStandbyOnMap ? Self.standbyAmber.opacity(0.20) : PadFplPalette.surfaceWell,
+                                    in: Capsule()
+                                )
+                                .foregroundStyle(controller.showStandbyOnMap ? Self.standbyAmber : .secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if hasAlt1 || hasAlt2 {
+                        Button {
+                            controller.showAlternatesOnMap.toggle()
+                        } label: {
+                            Label("Alternates", systemImage: controller.showAlternatesOnMap ? "eye.fill" : "eye.slash")
+                                .font(.system(size: 10, weight: .bold))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 4)
+                                .background(
+                                    controller.showAlternatesOnMap ? Self.alternateBlue.opacity(0.20) : PadFplPalette.surfaceWell,
+                                    in: Capsule()
+                                )
+                                .foregroundStyle(controller.showAlternatesOnMap ? Self.alternateBlue : .secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            if let standby = record?.standby {
+                standbyActionStrip(record: record, standby: standby)
+            } else if editingSlot == .alternate1 || editingSlot == .alternate2 {
+                alternateSlotSummaryStrip(slot: editingSlot)
+            }
+
+            if let slotNotice, !slotNotice.isEmpty {
+                HStack(spacing: 5) {
+                    Image(systemName: "info.circle.fill")
+                        .font(.caption2)
+                        .foregroundStyle(Self.standbyAmber)
+                    Text(slotNotice)
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer()
+                    Button {
+                        self.slotNotice = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .padSheetSectionSurface(cornerRadius: 14)
+    }
+
+    private func slotBarButton(_ slot: PlanSlotId, title: String, tint: Color) -> some View {
+        let selected = editingSlot == slot
+        return Button {
+            controller.activeFplEditingSlot = slot
+        } label: {
+            Text(title)
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(selected ? tint.opacity(0.24) : PadFplPalette.surfaceWell, in: Capsule())
+                .overlay(Capsule().strokeBorder(selected ? tint : Color.clear, lineWidth: 1.2))
+                .foregroundStyle(selected ? tint : .secondary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func standbyActionStrip(record: FlightPlanRecord?, standby: StandbyPlanSlot) -> some View {
+        let isAtc = standby.source == .atcAmendment
+        let badgeTint: Color = isAtc ? Self.standbyAmber : Color.cyan
+        let diffLines: [String] = {
+            if let rec = record,
+               let st = try? FplBridge.planFormInit(record: rec, authGate: controller.authSessionGate),
+               !st.standbyDiffSummary.isEmpty {
+                return st.standbyDiffSummary
+            }
+            let activeNm = controller.compiledRoute(for: .active)?.totalDistanceNm ?? controller.totalFlightPlanDistanceNm
+            let standbyNm = controller.compiledRoute(for: .standby)?.totalDistanceNm ?? 0.0
+            let delta = standbyNm - activeNm
+            return [String(format: "Δ Dist: %+.1f NM (STBY %.1f vs ACT %.1f)", delta, standbyNm, activeNm)]
+        }()
+
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text(isAtc ? "ATC AMEND" : "STANDBY")
+                    .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2.5)
+                    .background(badgeTint.opacity(0.20), in: Capsule())
+                    .foregroundStyle(badgeTint)
+
+                Text(standby.label.isEmpty ? "Standby Route" : standby.label)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+
+                Spacer(minLength: 4)
+
+                Button("Activate") {
+                    controller.promoteStandbyToActive()
+                    slotNotice = "Promoted Standby to Active route."
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.mini)
+                .tint(Self.standbyAmber)
+                .font(.system(size: 10, weight: .bold))
+
+                Button("Swap") {
+                    controller.swapActiveAndStandby()
+                    slotNotice = "Swapped Active and Standby routes."
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .font(.system(size: 10, weight: .semibold))
+
+                Button("Discard", role: .destructive) {
+                    controller.discardStandby()
+                    slotNotice = "Discarded Standby route."
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .font(.system(size: 10, weight: .semibold))
+            }
+
+            if !diffLines.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(diffLines, id: \.self) { line in
+                            Text(line)
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(PadFplPalette.surfaceWell, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func alternateSlotSummaryStrip(slot: PlanSlotId) -> some View {
+        let compiled = controller.compiledRoute(for: slot)
+        let distStr = compiled.map { String(format: "%.1f NM", $0.totalDistanceNm) } ?? "—"
+        let eteStr: String = {
+            guard let mins = compiled?.estimatedEteMinutes else { return "—" }
+            return String(format: "%02d:%02d", mins / 60, mins % 60)
+        }()
+        let fuelStr = compiled?.estimatedFuelGal.map { String(format: "%.1f gal", $0) } ?? "—"
+
+        HStack(spacing: 8) {
+            Text(slot.displayName.uppercased())
+                .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2.5)
+                .background(Self.alternateBlue.opacity(0.20), in: Capsule())
+                .foregroundStyle(Self.alternateBlue)
+
+            Text("\(distStr) · ETE \(eteStr) · Fuel \(fuelStr)")
+                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+
+            Spacer(minLength: 4)
+
+            Button {
+                controller.divertToAlternate(slot)
+                controller.activeFplEditingSlot = .standby
+                slotNotice = "Staged diversion to \(slot.displayName) in Standby."
+            } label: {
+                Label("Divert → Standby", systemImage: "arrow.uturn.right")
+                    .font(.system(size: 10, weight: .bold))
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.mini)
+            .tint(Self.alternateBlue)
         }
     }
 
@@ -864,6 +1174,28 @@ struct PadFplAndGcsSheet: View {
         )
     }
 
+    private var cruiseAltitudeBinding: Binding<Int> {
+        Binding(
+            get: { controller.plannedCruiseAltitudeFt },
+            set: { newVal in
+                guard newVal != controller.plannedCruiseAltitudeFt else { return }
+                controller.plannedCruiseAltitudeFt = newVal
+                controller.syncCruisePerformanceToActiveRecord()
+            }
+        )
+    }
+
+    private var cruiseKtasBinding: Binding<Double> {
+        Binding(
+            get: { controller.plannedCruiseKtas },
+            set: { newVal in
+                guard newVal != controller.plannedCruiseKtas else { return }
+                controller.plannedCruiseKtas = newVal
+                controller.syncCruisePerformanceToActiveRecord()
+            }
+        )
+    }
+
     private var cruisePerformanceStrip: some View {
         let altDisplay = controller.plannedCruiseAltitudeFt >= 18_000 && controller.plannedCruiseAltitudeFt % 100 == 0
             ? "FL\(controller.plannedCruiseAltitudeFt / 100)"
@@ -896,7 +1228,7 @@ struct PadFplAndGcsSheet: View {
                     Spacer()
                     Stepper(
                         altDisplay,
-                        value: $controller.plannedCruiseAltitudeFt,
+                        value: cruiseAltitudeBinding,
                         in: 500...45_000,
                         step: 500
                     )
@@ -912,7 +1244,7 @@ struct PadFplAndGcsSheet: View {
                     Spacer()
                     Stepper(
                         String(format: "%.0f KT", controller.plannedCruiseKtas),
-                        value: $controller.plannedCruiseKtas,
+                        value: cruiseKtasBinding,
                         in: 45...480,
                         step: 5
                     )
@@ -951,7 +1283,7 @@ struct PadFplAndGcsSheet: View {
                 .fixedSize()
             Stepper(
                 altDisplay,
-                value: $controller.plannedCruiseAltitudeFt,
+                value: cruiseAltitudeBinding,
                 in: 500...45_000,
                 step: 500
             )
@@ -969,7 +1301,7 @@ struct PadFplAndGcsSheet: View {
                 .fixedSize()
             Stepper(
                 String(format: "%.0f KT", controller.plannedCruiseKtas),
-                value: $controller.plannedCruiseKtas,
+                value: cruiseKtasBinding,
                 in: 45...480,
                 step: 5
             )
@@ -1023,13 +1355,25 @@ struct PadFplAndGcsSheet: View {
         let leg: RouteLegMetrics?
     }
 
+    private static func icaoDefinitionBadge(for wp: FlightPlanWaypoint) -> String? {
+        guard let def = wp.icaoDefinition, !def.isEmpty else { return nil }
+        if def.contains("/") || def.contains("*") {
+            return "XRAD"
+        }
+        if def.count >= 8 && def.suffix(6).allSatisfy({ $0.isASCII && $0.isNumber }) {
+            return "FRD"
+        }
+        return nil
+    }
+
     private var routeNavLogSection: some View {
         let bodyR = controller.bodyParameters.renderRadiusMeters
-        let waypoints = controller.flightPlanWaypoints
-        let activeIdx = controller.activeWaypointIndex
-        let clampedActiveIdx = waypoints.count >= 2
+        let isActiveSlot = (editingSlot == .active)
+        let waypoints = isActiveSlot ? controller.flightPlanWaypoints : controller.waypoints(for: editingSlot)
+        let activeIdx = isActiveSlot ? controller.activeWaypointIndex : -1
+        let clampedActiveIdx = (isActiveSlot && waypoints.count >= 2)
             ? min(max(activeIdx, 1), waypoints.count - 1)
-            : max(activeIdx, 0)
+            : 0
         let rows: [PadNavLogRow] = waypoints.enumerated().map { idx, wp in
             let leg: RouteLegMetrics? = if idx > 0 {
                 RouteLegMetrics.between(
@@ -1046,27 +1390,50 @@ struct PadFplAndGcsSheet: View {
                 id: wp.id,
                 index: idx,
                 waypoint: wp,
-                isActive: idx == activeIdx,
-                isPast: waypoints.count >= 2 && idx + 1 < clampedActiveIdx && idx != activeIdx,
+                isActive: isActiveSlot && idx == activeIdx,
+                isPast: isActiveSlot && waypoints.count >= 2 && idx + 1 < clampedActiveIdx && idx != activeIdx,
                 leg: leg
             )
         }
 
-        let loadedProcedures = [
+        let loadedProcedures = isActiveSlot ? [
             controller.activeDepartureProcedure,
             controller.activeArrivalProcedure,
             controller.activeApproachProcedure,
-        ].compactMap { $0 }
+        ].compactMap { $0 } : []
+
+        let slotTint: Color = switch editingSlot {
+        case .standby: Self.standbyAmber
+        case .alternate1, .alternate2: Self.alternateBlue
+        case .active: PadFplPalette.activeLeg
+        }
 
         return VStack(alignment: .leading, spacing: 6) {
+            if !isActiveSlot {
+                HStack(spacing: 6) {
+                    Image(systemName: editingSlot == .standby ? "arrow.triangle.branch" : "arrow.uturn.right.circle")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(slotTint)
+                    Text("\(editingSlot.displayName.uppercased()) NAVLOG PREVIEW — Active route unchanged")
+                        .font(.system(size: 10, weight: .heavy, design: .monospaced))
+                        .foregroundStyle(slotTint)
+                    Spacer()
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(slotTint.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+
             HStack {
                 Text("WAYPOINT NAVLOG (ALT · TURN · LEG DISTANCE)")
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text("Tap ALT/TURN to edit")
-                    .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(.tertiary)
+                if isActiveSlot {
+                    Text("Tap ALT/TURN to edit")
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(.tertiary)
+                }
             }
 
             if !loadedProcedures.isEmpty {
@@ -1110,6 +1477,11 @@ struct PadFplAndGcsSheet: View {
                 let altLabel = wp.effectiveAltitudeDisplayTag
                 let turnLabel = wp.turnBadgeText
                 let hasPilotEdit = wp.altitudeConstraint.isAssigned || wp.turnType != .flyBy || wp.turnDirection != .auto
+                let primaryIdent = wp.icaoDefinition ?? wp.ident
+                let defBadge = Self.icaoDefinitionBadge(for: wp)
+                let coordSubtitle: String? = wp.icaoDefinition != nil
+                    ? String(format: "%.4f°, %.4f°", wp.latitudeDeg, wp.longitudeDeg)
+                    : nil
 
                 Group {
                     if isCompactSheet {
@@ -1126,7 +1498,7 @@ struct PadFplAndGcsSheet: View {
                                         .foregroundStyle(isActive ? PadFplPalette.activeLeg : (isPast ? Color.secondary : PadFplPalette.plannedRoute))
                                         .frame(width: 22)
                                 } else {
-                                    Text(wp.kind.badge)
+                                    Text(defBadge ?? wp.kind.badge)
                                         .font(.system(size: 9, weight: .heavy, design: .monospaced))
                                         .lineLimit(1)
                                         .padding(.horizontal, 5)
@@ -1136,11 +1508,17 @@ struct PadFplAndGcsSheet: View {
                                         .fixedSize()
                                 }
 
-                                Text(wp.ident)
-                                    .font(.system(size: 13, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(identColor)
-                                    .lineLimit(1)
-                                    .fixedSize()
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(primaryIdent)
+                                        .font(.system(size: 13, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(identColor)
+                                        .lineLimit(1)
+                                    if let coordSubtitle {
+                                        Text(coordSubtitle)
+                                            .font(.system(size: 9, design: .monospaced))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
 
                                 Spacer(minLength: 4)
 
@@ -1157,14 +1535,16 @@ struct PadFplAndGcsSheet: View {
                                         .fixedSize()
                                 }
 
-                                Button(isActive ? "ACTIVE" : "DTO") {
-                                    controller.activateDirectTo(waypointId: wp.id)
+                                if isActiveSlot {
+                                    Button(isActive ? "ACTIVE" : "DTO") {
+                                        controller.activateDirectTo(waypointId: wp.id)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.mini)
+                                    .tint(isActive ? PadFplPalette.activeLeg : PadFplPalette.plannedRoute)
+                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                    .fixedSize()
                                 }
-                                .buttonStyle(.bordered)
-                                .controlSize(.mini)
-                                .tint(isActive ? PadFplPalette.activeLeg : PadFplPalette.plannedRoute)
-                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                .fixedSize()
                             }
 
                             HStack(spacing: 6) {
@@ -1178,6 +1558,129 @@ struct PadFplAndGcsSheet: View {
                                         .foregroundStyle(.secondary)
                                 }
 
+                                if let mod = wp.routeModifier, !mod.isEmpty {
+                                    Text(mod)
+                                        .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                                        .lineLimit(1)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Color.cyan.opacity(0.16), in: Capsule())
+                                        .foregroundStyle(Color.cyan)
+                                }
+
+                                if let slc = wp.speedLevelChange, !slc.isEmpty {
+                                    Text(slc)
+                                        .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                                        .lineLimit(1)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Self.standbyAmber.opacity(0.18), in: Capsule())
+                                        .foregroundStyle(Self.standbyAmber)
+                                }
+
+                                if isActiveSlot {
+                                    Button {
+                                        editedNavLogWaypointItem = EditedRouteWaypointItem(waypointId: wp.id)
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            if !altLabel.isEmpty {
+                                                Text(altLabel)
+                                            }
+                                            if !turnLabel.isEmpty {
+                                                Text(turnLabel)
+                                                    .foregroundStyle(PadFplPalette.activeLeg)
+                                            }
+                                            if altLabel.isEmpty && turnLabel.isEmpty {
+                                                Text("+ ALT/TURN")
+                                            }
+                                        }
+                                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                        .lineLimit(1)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2.5)
+                                        .background(
+                                            hasPilotEdit ? PadFplPalette.confirmed.opacity(0.16) : PadFplPalette.surfaceWell,
+                                            in: Capsule()
+                                        )
+                                        .foregroundStyle(
+                                            hasPilotEdit
+                                                ? PadFplPalette.confirmed
+                                                : (altLabel.isEmpty && turnLabel.isEmpty ? .secondary : .primary)
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.leading, 30)
+                        }
+                    } else {
+                        HStack(spacing: 8) {
+                            Text(isActive ? "▸\(String(format: "%02d", idx + 1))" : String(format: "%02d", idx + 1))
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .foregroundStyle(isActive ? PadFplPalette.activeLeg : .secondary)
+                                .frame(width: 26, alignment: .trailing)
+
+                            if wp.kind == .airport {
+                                Image(systemName: "airplane.circle.fill")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(isActive ? PadFplPalette.activeLeg : (isPast ? Color.secondary : PadFplPalette.plannedRoute))
+                                    .frame(width: 52)
+                            } else {
+                                Text(defBadge ?? wp.kind.badge)
+                                    .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                                    .lineLimit(1)
+                                    .frame(width: 52)
+                                    .padding(.vertical, 3)
+                                    .background(badgeFg.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    .foregroundStyle(badgeFg)
+                            }
+
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(primaryIdent)
+                                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(identColor)
+                                    .lineLimit(1)
+                                if let coordSubtitle {
+                                    Text(coordSubtitle)
+                                        .font(.system(size: 9, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .frame(minWidth: 54, alignment: .leading)
+
+                            if !wp.airwayOrProcedureTag.isEmpty {
+                                Text(wp.airwayOrProcedureTag)
+                                    .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(PadFplPalette.surfaceWell, in: Capsule())
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            if let mod = wp.routeModifier, !mod.isEmpty {
+                                Text(mod)
+                                    .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Color.cyan.opacity(0.16), in: Capsule())
+                                    .foregroundStyle(Color.cyan)
+                            }
+
+                            if let slc = wp.speedLevelChange, !slc.isEmpty {
+                                Text(slc)
+                                    .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Self.standbyAmber.opacity(0.18), in: Capsule())
+                                    .foregroundStyle(Self.standbyAmber)
+                            }
+
+                            if isActiveSlot {
                                 Button {
                                     editedNavLogWaypointItem = EditedRouteWaypointItem(waypointId: wp.id)
                                 } label: {
@@ -1208,79 +1711,7 @@ struct PadFplAndGcsSheet: View {
                                     )
                                 }
                                 .buttonStyle(.plain)
-
-                                Spacer(minLength: 0)
                             }
-                            .padding(.leading, 30)
-                        }
-                    } else {
-                        HStack(spacing: 8) {
-                            Text(isActive ? "▸\(String(format: "%02d", idx + 1))" : String(format: "%02d", idx + 1))
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                .foregroundStyle(isActive ? PadFplPalette.activeLeg : .secondary)
-                                .frame(width: 26, alignment: .trailing)
-
-                            if wp.kind == .airport {
-                                Image(systemName: "airplane.circle.fill")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(isActive ? PadFplPalette.activeLeg : (isPast ? Color.secondary : PadFplPalette.plannedRoute))
-                                    .frame(width: 52)
-                            } else {
-                                Text(wp.kind.badge)
-                                    .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
-                                    .lineLimit(1)
-                                    .frame(width: 52)
-                                    .padding(.vertical, 3)
-                                    .background(badgeFg.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                    .foregroundStyle(badgeFg)
-                            }
-
-                            Text(wp.ident)
-                                .font(.system(size: 13, weight: .bold, design: .monospaced))
-                                .foregroundStyle(identColor)
-                                .lineLimit(1)
-                                .frame(minWidth: 54, alignment: .leading)
-
-                            if !wp.airwayOrProcedureTag.isEmpty {
-                                Text(wp.airwayOrProcedureTag)
-                                    .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
-                                    .lineLimit(1)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(PadFplPalette.surfaceWell, in: Capsule())
-                                    .foregroundStyle(.secondary)
-                            }
-
-                            Button {
-                                editedNavLogWaypointItem = EditedRouteWaypointItem(waypointId: wp.id)
-                            } label: {
-                                HStack(spacing: 4) {
-                                    if !altLabel.isEmpty {
-                                        Text(altLabel)
-                                    }
-                                    if !turnLabel.isEmpty {
-                                        Text(turnLabel)
-                                            .foregroundStyle(PadFplPalette.activeLeg)
-                                    }
-                                    if altLabel.isEmpty && turnLabel.isEmpty {
-                                        Text("+ ALT/TURN")
-                                    }
-                                }
-                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                .lineLimit(1)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2.5)
-                                .background(
-                                    hasPilotEdit ? PadFplPalette.confirmed.opacity(0.16) : PadFplPalette.surfaceWell,
-                                    in: Capsule()
-                                )
-                                .foregroundStyle(
-                                    hasPilotEdit
-                                        ? PadFplPalette.confirmed
-                                        : (altLabel.isEmpty && turnLabel.isEmpty ? .secondary : .primary)
-                                )
-                            }
-                            .buttonStyle(.plain)
 
                             Spacer(minLength: 4)
 
@@ -1297,14 +1728,16 @@ struct PadFplAndGcsSheet: View {
                                     .fixedSize()
                             }
 
-                            Button(isActive ? "ACTIVE" : "DTO") {
-                                controller.activateDirectTo(waypointId: wp.id)
+                            if isActiveSlot {
+                                Button(isActive ? "ACTIVE" : "DTO") {
+                                    controller.activateDirectTo(waypointId: wp.id)
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+                                .tint(isActive ? PadFplPalette.activeLeg : PadFplPalette.plannedRoute)
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                .fixedSize()
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.mini)
-                            .tint(isActive ? PadFplPalette.activeLeg : PadFplPalette.plannedRoute)
-                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                            .fixedSize()
                         }
                     }
                 }

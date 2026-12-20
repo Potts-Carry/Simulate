@@ -175,11 +175,13 @@ fn encode_runway(out: &mut Vec<u8>, rwy: &RunwayOverlay3D) {
         push_f32(out, n);
         push_f32(out, u);
     }
+    push_u32(out, rwy.centerline_enu_m.len() as u32);
     for &[e, n, u] in &rwy.centerline_enu_m {
         push_f32(out, e);
         push_f32(out, n);
         push_f32(out, u);
     }
+    out.push(u8::from(rwy.is_active_approach));
     push_u32(out, rwy.glideslope_gates_enu_m.len() as u32);
     for gate in &rwy.glideslope_gates_enu_m {
         for &[e, n, u] in gate {
@@ -213,6 +215,7 @@ fn encode_airspace_section(
         push_f32(out, le);
         push_f32(out, ln);
         push_f32(out, lu);
+        push_f32(out, vol.barrier_proximity);
         push_u32(out, vol.wall_positions_enu_m.len() as u32);
         for &[e, n, u] in &vol.wall_positions_enu_m {
             push_f32(out, e);

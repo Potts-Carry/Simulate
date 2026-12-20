@@ -38,7 +38,7 @@ targets:
           src="${SRCROOT}/../../target/ipad-bundle-resources"
           dst="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}"
           mkdir -p "${dst}"
-          for f in airspace.pmtiles nasr_waypoints.bin cifp_procedures.bin; do
+          for f in airspace.pmtiles flightbag_nasr_manifest.json world_basemap.pmtiles nasr_waypoints.bin cifp_procedures.bin cifp_faa_cifp.json airport_surface.pmtiles airport_surface_faa_airport_surface.json; do
             if [ -f "${src}/${f}" ]; then
               cp -f "${src}/${f}" "${dst}/${f}"
               echo "bundled optional XR ${f}"
@@ -46,6 +46,20 @@ targets:
               echo "skipped optional XR ${f} (not staged)"
             fi
           done
+          for f in airspace.pmtiles flightbag_nasr_manifest.json; do
+            if [ -f "${src}/nasr-next/${f}" ]; then
+              mkdir -p "${dst}/nasr-next"
+              cp -f "${src}/nasr-next/${f}" "${dst}/nasr-next/${f}"
+              echo "bundled optional XR nasr-next/${f}"
+            else
+              rm -f "${dst}/nasr-next/${f}"
+            fi
+          done
+          if [ -d "${src}/fonts" ]; then
+            rm -rf "${dst}/fonts"
+            cp -R "${src}/fonts" "${dst}/fonts"
+            echo "bundled optional XR fonts/"
+          fi
     dependencies:
       - package: FlightDeckKit
         product: FlightDeckKit
@@ -91,15 +105,12 @@ targets:
         FlightDeckBuildEnvironment: "$(FLIGHTDECK_ENV)"
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
-          UISceneConfigurations:
-            UIWindowSceneSessionRoleApplication:
-              - UISceneConfigurationName: Default Configuration
-            UISceneSessionRoleImmersiveSpaceApplication:
-              - UISceneConfigurationName: Immersive Space Configuration
+          UIApplicationPreferredDefaultSceneSessionRole: UIWindowSceneSessionRoleApplication
         NSLocalNetworkUsageDescription: "Discovers and receives encrypted cockpit avionics telemetry feeds from your iPhone or iPad (_sokoly-feed._udp), GDL-90 receivers (UDP :4000), Connext TCP bridges, and X-Plane / MSFS bridges (UDP :49002)."
         NSBonjourServices:
           - "_sokoly-feed._udp"
         NSWorldSensingUsageDescription: "Tracks pilot head orientation for conformal Synthetic Vision and off-axis HWD symbology."
+        NSHandsTrackingUsageDescription: "Tracks hand pinches to zoom, orbit, and plan routes on the floating 3D SSI globe."
         NSMotionUsageDescription: "Reads device motion only when needed; airframe attitude is sourced from CockpitFeed, Garmin Panel, or simulator telemetry."
         AccessoryProtocolIdentifier: "$(ACCESSORY_PROTOCOL_IDENTIFIER)"
         AccessoryKeySlot: "$(ACCESSORY_KEY_SLOT)"

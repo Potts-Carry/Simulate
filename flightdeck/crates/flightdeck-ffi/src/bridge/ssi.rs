@@ -57,3 +57,33 @@ pub unsafe extern "C" fn flightdeck_session_ssi_frame_json(
     };
     FlightDeckByteBuffer::from_vec(sess.ssi_frame_json(now_ms).into_bytes())
 }
+
+/// Serializes centralized [`flightdeck_core::HwdCockpitConfig`] defaults as UTF-8 JSON.
+///
+/// # Safety
+///
+/// `session` must be valid (or null; returns default config JSON when valid).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_session_hwd_config_json(
+    session: *const FlightDeckSession,
+) -> FlightDeckByteBuffer {
+    let Some(sess) = (unsafe { session.as_ref() }) else {
+        return FlightDeckByteBuffer::empty();
+    };
+    FlightDeckByteBuffer::from_vec(sess.hwd_config_json().into_bytes())
+}
+
+/// Serializes the current soft air-wall MapLibre shader global-state JSON (`"null"` if unavailable).
+///
+/// # Safety
+///
+/// `session` must be valid (or null).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_session_airspace_barrier_json(
+    session: *const FlightDeckSession,
+) -> FlightDeckByteBuffer {
+    let Some(sess) = (unsafe { session.as_ref() }) else {
+        return FlightDeckByteBuffer::empty();
+    };
+    FlightDeckByteBuffer::from_vec(sess.airspace_barrier_json().into_bytes())
+}

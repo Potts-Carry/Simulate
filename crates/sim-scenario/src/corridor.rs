@@ -20,6 +20,7 @@ mod autopilot;
 pub(crate) mod dynamics;
 mod image_mode;
 mod navigation;
+mod ny_class_b;
 mod report;
 pub(crate) mod snapshot;
 mod visual;
@@ -75,9 +76,17 @@ const LOITER_RADIUS_M: f64 = 200.0;
 /// as autopilot positions are.
 const LOITER_CENTRE_M: DVec2 = DVec2::new(3_250.0, 2_250.0);
 
-/// The anchor of the corridor's local frame.
+/// The anchor of the Delaware corridor's local frame.
 fn anchor_position() -> Geodetic {
     SyntheticCorridorSpec::delaware().south_west
+}
+
+/// The anchor of `profile`'s local ENU frame.
+fn anchor_position_of(profile: ScenarioProfile) -> Geodetic {
+    match profile {
+        ScenarioProfile::NyClassBExclusion => ny_class_b::anchor(),
+        _ => anchor_position(),
+    }
 }
 
 /// The WGS84 point `north_east_m` from the anchor, at `height_m`.
@@ -99,6 +108,7 @@ fn track_point(along_m: f64, right_m: f64) -> DVec2 {
 /// How a profile begins.
 fn start_of(profile: ScenarioProfile, dynamics: FlightDynamics) -> CorridorStart {
     match profile {
+        ScenarioProfile::NyClassBExclusion => ny_class_b::start(),
         ScenarioProfile::CorridorOffSeedAcquisition => CorridorStart {
             position: local_position(
                 track_point(0.0, OFF_SEED_LATERAL_M),
@@ -131,6 +141,7 @@ fn start_of(profile: ScenarioProfile, dynamics: FlightDynamics) -> CorridorStart
 /// How long a profile's script lasts, seconds.
 fn duration_s(profile: ScenarioProfile) -> f64 {
     match profile {
+        ScenarioProfile::NyClassBExclusion => ny_class_b::DURATION_S,
         ScenarioProfile::CorridorOffSeedAcquisition => 150.0,
         ScenarioProfile::CorridorAggressiveBank => 60.0,
         _ => 120.0,
@@ -181,6 +192,7 @@ fn guidance_of(profile: ScenarioProfile, dynamics: FlightDynamics, elapsed_s: f6
         bearing_rad: TRACK_BEARING_RAD,
     };
     match profile {
+        ScenarioProfile::NyClassBExclusion => ny_class_b::guidance(elapsed_s),
         ScenarioProfile::CorridorOffSeedAcquisition => Guidance {
             steering: line,
             height_m: CRUISE_HEIGHT_M,
@@ -252,7 +264,7 @@ impl CorridorRun {
         harness: TwoTierConfig,
         visual: VisualSource,
     ) -> Result<Self, ScenarioError> {
-        let anchor = anchor_position();
+        let anchor = anchor_position_of(profile);
         let camera = CameraSensorBlock::new(CameraSensorConfig {
             mount,
             intrinsics,
@@ -306,9 +318,19 @@ impl CorridorRun {
         self.panel.snapshot()
     }
 
-    /// The view from the nose camera at [`Self::now`].
+    /// The pilot eye pose for C172-based scenarios (`NyClassBExclusion`), or nose camera for UAV corridors.
     pub fn eye_pose(&self) -> CameraPoseEcef {
-        CameraMount::forward_nose(CAMERA_OFFSET_BODY_M).pose(&self.source.output(), DVec3::ZERO)
+        let mount = if self.profile == ScenarioProfile::NyClassBExclusion {
+            CameraMount::oblique(
+                crate::C172_PILOT_EYE_BODY_M,
+                0.0,
+                -3.0_f64.to_radians(),
+                0.0,
+            )
+        } else {
+            CameraMount::forward_nose(CAMERA_OFFSET_BODY_M)
+        };
+        mount.pose(&self.source.output(), DVec3::ZERO)
     }
 
     /// The most recent exposure.
@@ -427,7 +449,12 @@ impl CorridorRun {
         let offset =
             DVec2::new(reading.position_enu_m.y, reading.position_enu_m.x) - TRACK_ORIGIN_M;
         report.cross_track_m = offset.y * cos - offset.x * sin;
-        report.height_error_m = reading.height_m - CRUISE_HEIGHT_M;
+        let target_height_m = if self.profile == ScenarioProfile::NyClassBExclusion {
+            ny_class_b::CRUISE_HEIGHT_M
+        } else {
+            CRUISE_HEIGHT_M
+        };
+        report.height_error_m = reading.height_m - target_height_m;
     }
 
     fn collect_fixes(&mut self) -> Vec<VisualFix> {

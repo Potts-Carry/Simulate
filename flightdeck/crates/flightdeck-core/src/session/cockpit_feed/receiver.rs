@@ -247,7 +247,8 @@ pub(super) fn resolve_predicted_ownship(
         .clamp(0.0, MAX_PREDICT_LEAD_S);
 
     let mut out = sess.ownship.clone();
-    apply_predicted_attitude(&mut out, slot.flags, &p, total_lead_s, now_ms);
+    let (d_hdg_deg, d_pitch_deg) =
+        apply_predicted_attitude(&mut out, slot.flags, &p, total_lead_s, now_ms);
     apply_predicted_position(
         &mut out,
         slot.flags,
@@ -257,6 +258,7 @@ pub(super) fn resolve_predicted_ownship(
         now_ms,
     );
     apply_airdata(&mut out, slot.flags, &p, total_lead_s, now_ms);
+    apply_predicted_velocity_lead(&mut out, d_hdg_deg, d_pitch_deg, now_ms);
 
     let nav_label = if (p.source_mask & (SRC_CONNEXT_GNSS | SRC_GDL90_GNSS | SRC_DEVICE_GNSS)) != 0
     {
@@ -286,9 +288,9 @@ fn apply_predicted_attitude(
     p: &CockpitStatePayload,
     lead_s: f64,
     now_ms: u64,
-) {
+) -> (f64, f64) {
     if (flags & FLAG_HAS_ATTITUDE) == 0 {
-        return;
+        return (0.0, 0.0);
     }
     let q_rx = Quat64 {
         w: f64::from(p.att_quat_body_to_enu[0]),
@@ -307,6 +309,7 @@ fn apply_predicted_attitude(
         Vec3::default()
     };
     let q_pred = q_rx.integrate_body_rate(omega, lead_s);
+    let (rx_hdg, rx_pitch, _) = q_rx.to_aviation_euler();
     let (true_hdg, pitch_deg, roll_deg) = q_pred.to_aviation_euler();
     out.true_heading_deg = Some(true_hdg);
     out.pitch_deg = Some(pitch_deg.clamp(-89.0, 89.0));
@@ -315,6 +318,32 @@ fn apply_predicted_attitude(
         out.magnetic_heading_deg = Some(f64::from(p.heading_mag_deg));
     }
     out.clock.mark(TelemetryGroup::Attitude, now_ms);
+    let d_hdg = ((true_hdg - rx_hdg) + 540.0).rem_euclid(360.0) - 180.0;
+    (d_hdg, pitch_deg - rx_pitch)
+}
+
+fn apply_predicted_velocity_lead(
+    out: &mut OwnshipState,
+    d_hdg_deg: f64,
+    d_pitch_deg: f64,
+    now_ms: u64,
+) {
+    let Some(gs_kt) = out
+        .ground_speed_kt
+        .filter(|&g| out.ground_vector_valid && g >= 25.0)
+    else {
+        return;
+    };
+    if let Some(trk) = out.ground_track_true_deg {
+        out.ground_track_true_deg = Some((trk + d_hdg_deg).rem_euclid(360.0));
+    }
+    if let Some(vsi_fpm) = out.vertical_speed_fpm {
+        let gs_mps = gs_kt * KNOTS_TO_MPS;
+        let fpa_deg = libm::atan2(vsi_fpm * FPM_TO_MPS, gs_mps).to_degrees();
+        let fpa_pred = (fpa_deg + 0.85 * d_pitch_deg.clamp(-25.0, 25.0)).clamp(-35.0, 35.0);
+        out.vertical_speed_fpm = Some((gs_mps * libm::tan(fpa_pred.to_radians())) / FPM_TO_MPS);
+        out.clock.mark(TelemetryGroup::VerticalSpeed, now_ms);
+    }
 }
 
 fn apply_predicted_position(
@@ -396,7 +425,9 @@ fn ingest_traffic_entry(sess: &mut FlightDeckSession, entry: &TrafficBatchEntry,
         (
             PANEL_CONNEXT_SOURCE_ID,
             DeliveryPath::InstalledAvionics,
-            ObservationOrigin::PanelFused,
+            ObservationOrigin::AdsbDirect {
+                band: Band::Adsb1090,
+            },
         )
     } else {
         (

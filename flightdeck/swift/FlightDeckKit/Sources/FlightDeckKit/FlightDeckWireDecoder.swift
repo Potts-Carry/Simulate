@@ -178,7 +178,13 @@ private func decodeTerrain(_ r: inout WireReader) throws -> TerrainSurfaceMesh {
     for _ in 0..<rwyCount {
         let label = try r.readString()
         let corners = [try r.readVec3(), try r.readVec3(), try r.readVec3(), try r.readVec3()]
-        let centerline = [try r.readVec3(), try r.readVec3()]
+        let clCount = Int(try r.readU32())
+        var centerline: [SIMD3<Float>] = []
+        centerline.reserveCapacity(clCount)
+        for _ in 0..<clCount {
+            centerline.append(try r.readVec3())
+        }
+        let isActiveApproach = (try r.readU8()) != 0
         let gateCount = Int(try r.readU32())
         var gates: [[SIMD3<Float>]] = []
         gates.reserveCapacity(gateCount)
@@ -190,6 +196,7 @@ private func decodeTerrain(_ r: inout WireReader) throws -> TerrainSurfaceMesh {
                 label: label,
                 cornersEnuM: corners,
                 centerlineEnuM: centerline,
+                isActiveApproach: isActiveApproach,
                 glideslopeGatesEnuM: gates
             )
         )
@@ -219,6 +226,7 @@ private func decodeAirspaces(
         let inside = (try r.readU8()) != 0
         let rgb = try r.readVec3()
         let anchor = try r.readVec3()
+        let barrierProximity = try r.readF32()
         let wpCount = Int(try r.readU32())
         var wallPos: [SIMD3<Float>] = []
         wallPos.reserveCapacity(wpCount)
@@ -246,6 +254,7 @@ private func decodeAirspaces(
                 ownshipInside: inside,
                 rgb: rgb,
                 labelAnchorEnuM: anchor,
+                barrierProximity: barrierProximity,
                 wallPositionsEnuM: wallPos,
                 wallIndices: wallIdx,
                 rimSegmentsEnuM: rims

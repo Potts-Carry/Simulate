@@ -187,7 +187,9 @@ impl SupervisorRig {
     pub const fn effective_aerodrome(&self, profile: Option<ScenarioProfile>) -> AerodromeId {
         match profile {
             Some(ScenarioProfile::Airport47NUncontrolledPattern) => AerodromeId::CentralJersey47N,
-            Some(ScenarioProfile::AirportKewrToweredPattern) => AerodromeId::NewarkKewr,
+            Some(
+                ScenarioProfile::AirportKewrToweredPattern | ScenarioProfile::NyClassBExclusion,
+            ) => AerodromeId::NewarkKewr,
             Some(
                 ScenarioProfile::CorridorNominalCruise
                 | ScenarioProfile::CorridorOffSeedAcquisition

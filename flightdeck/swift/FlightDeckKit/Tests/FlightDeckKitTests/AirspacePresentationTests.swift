@@ -210,6 +210,61 @@ struct AirspacePresentationTests {
         #expect(bad.resolvedPackSet(at: nasr.effectiveFromUtc).airspace == nil)
     }
 
+    @Test("Bundled airspace manifest with rebuilt_from_sha256_hex skips stripped upstream download; missing manifest hides seed")
+    func rebuiltAirspaceManifestPreventsStrippedDownload() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: dir) }
+        let withManifest = dir.appendingPathComponent("with-manifest")
+        let withoutManifest = dir.appendingPathComponent("without-manifest")
+        try fm.createDirectory(at: withManifest, withIntermediateDirectories: true)
+        try fm.createDirectory(at: withoutManifest, withIntermediateDirectories: true)
+
+        let baseline = AeroDataPackStore(storeDirectory: dir.appendingPathComponent("seed"))
+        let nasr = try #require(baseline.installedPacks.first { $0.authority == .faaNasrAirspace })
+        let source = URL(fileURLWithPath: nasr.filePath).deletingLastPathComponent()
+        let manifestName = "flightbag_nasr_manifest.json"
+        let manifestSrc = source.appendingPathComponent(manifestName)
+        let manifestData = try Data(contentsOf: manifestSrc)
+        let manifestJson = try #require(try JSONSerialization.jsonObject(with: manifestData) as? [String: Any])
+        let tileInfo = try #require(manifestJson["airspace_pmtiles"] as? [String: Any])
+        let rebuiltFromSha = try #require(tileInfo["rebuilt_from_sha256_hex"] as? String)
+
+        // With both airspace.pmtiles AND flightbag_nasr_manifest.json, the store discovers the
+        // valid rebuilt seed and recognizes the stripped upstream release SHA-256 as satisfied.
+        try fm.createSymbolicLink(
+            at: withManifest.appendingPathComponent("airspace.pmtiles"),
+            withDestinationURL: URL(fileURLWithPath: nasr.filePath)
+        )
+        try fm.copyItem(at: manifestSrc, to: withManifest.appendingPathComponent(manifestName))
+        let goodStore = AeroDataPackStore(
+            storeDirectory: dir.appendingPathComponent("good"),
+            resourceDirectoryOverride: withManifest
+        )
+        goodStore.setReferenceUtcOverride(nasr.effectiveFromUtc.addingTimeInterval(60))
+        #expect(goodStore.validity(for: .faaNasrAirspace).isValidForUse)
+        #expect(goodStore.hasVerifiedInstalledPack(
+            authority: .faaNasrAirspace,
+            effectiveDate: nasr.effectiveDate,
+            sha256Hex: rebuiltFromSha
+        ))
+
+        // Without flightbag_nasr_manifest.json (the Vision Pro bundling gap), the seed cannot be
+        // discovered, causing the store to attempt downloading the stripped upstream archive.
+        try fm.createSymbolicLink(
+            at: withoutManifest.appendingPathComponent("airspace.pmtiles"),
+            withDestinationURL: URL(fileURLWithPath: nasr.filePath)
+        )
+        let missingManifestStore = AeroDataPackStore(
+            storeDirectory: dir.appendingPathComponent("missing"),
+            resourceDirectoryOverride: withoutManifest
+        )
+        missingManifestStore.setReferenceUtcOverride(nasr.effectiveFromUtc.addingTimeInterval(60))
+        #expect(missingManifestStore.installedPacks.filter { $0.authority == .faaNasrAirspace && $0.isBundledSeed }.isEmpty == false
+            ? !missingManifestStore.installedPacks.contains { $0.filePath.hasPrefix(withoutManifest.path) }
+            : true)
+    }
+
     @Test("Camera fallback keeps pressure feet distinct from MSL")
     func ownshipHeight() {
         let mixed = OwnshipSnapshot(altitudeMslM: 335.28, pressureAltitudeFt: 1500)

@@ -392,6 +392,14 @@ typedef struct FlightDeckAirspaceStyle {
 } FlightDeckAirspaceStyle;
 
 FlightDeckByteBuffer flightdeck_airspace_style_layers_json(FlightDeckAirspaceStyle input);
+FlightDeckByteBuffer flightdeck_map_airspace_layers_json(
+    const uint8_t *config_json_ptr,
+    size_t config_json_len
+);
+FlightDeckByteBuffer flightdeck_map_xr_style_json(
+    const uint8_t *config_json_ptr,
+    size_t config_json_len
+);
 FlightDeckByteBuffer flightdeck_inspected_airspace_layers_json(void);
 FlightDeckByteBuffer flightdeck_briefing_volume_layers_json(void);
 FlightDeckByteBuffer flightdeck_graphic_tfr_layers_json(void);
@@ -620,6 +628,15 @@ FlightDeckByteBuffer flightdeck_fpl_reconcile_external_json(const char *record_j
                                                             const char *remote_plan_json,
                                                             const char *remote_meta_json,
                                                             int64_t now_unix);
+FlightDeckByteBuffer flightdeck_fpl_stage_external_amendment_standby_json(
+    const char *record_json,
+    const char *remote_plan_json,
+    const char *remote_meta_json,
+    const char *label_utf8,
+    const char *note_utf8,
+    int64_t now_unix
+);
+FlightDeckByteBuffer flightdeck_fpl_parse_route_json(const char *raw_route_utf8);
 FlightDeckByteBuffer flightdeck_fpl_parse_alert_json(const char *alert_json,
                                                      int64_t now_unix);
 FlightDeckByteBuffer flightdeck_fpl_prepare_wire_request_json(const char *command_json,
@@ -701,6 +718,7 @@ FlightDeckByteBuffer flightdeck_flight_plan_reduce_json(
 );
 FlightDeckByteBuffer flightdeck_flight_plan_normalize_json(const char *state_json);
 FlightDeckByteBuffer flightdeck_flight_plan_geojson(const char *input_json);
+FlightDeckByteBuffer flightdeck_flight_plan_format_icao_route_json(const char *input_json);
 FlightDeckByteBuffer flightdeck_along_track_samples_json(const char *input_json);
 FlightDeckByteBuffer flightdeck_build_vertical_profile_snapshot_json(const char *input_json);
 
@@ -720,6 +738,14 @@ FlightDeckByteBuffer flightdeck_cifp_expand_airway_json(
     const char *entry_ident,
     const char *exit_ident,
     bool include_entry
+);
+FlightDeckByteBuffer flightdeck_cifp_find_airway_junction_json(
+    const FlightDeckCifpDb *handle,
+    const char *airway_a,
+    const char *airway_b,
+    bool has_near,
+    double near_lat_deg,
+    double near_lon_deg
 );
 FlightDeckByteBuffer flightdeck_cifp_airways_geojson(
     const FlightDeckCifpDb *handle,
@@ -1020,6 +1046,12 @@ void flightdeck_session_ssi_step(
 FlightDeckByteBuffer flightdeck_session_ssi_frame_json(
     FlightDeckSession *session,
     uint64_t now_ms
+);
+FlightDeckByteBuffer flightdeck_session_hwd_config_json(
+    const FlightDeckSession *session
+);
+FlightDeckByteBuffer flightdeck_session_airspace_barrier_json(
+    const FlightDeckSession *session
 );
 
 bool flightdeck_build_is_staging(void);

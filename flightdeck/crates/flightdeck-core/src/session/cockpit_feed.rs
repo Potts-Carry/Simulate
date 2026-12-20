@@ -303,6 +303,13 @@ impl FlightDeckSession {
         serde_json::to_string(&frame).unwrap_or_else(|_| "{}".to_owned())
     }
 
+    /// Serializes centralized [`crate::HwdCockpitConfig`] defaults to UTF-8 JSON.
+    #[must_use]
+    pub fn hwd_config_json(&self) -> String {
+        serde_json::to_string(&crate::HwdCockpitConfig::default())
+            .unwrap_or_else(|_| "{}".to_owned())
+    }
+
     /// Encodes and encrypts a throttled (`<= 2 Hz`) `TrafficBatch` UDP datagram (`<= 824 B`).
     #[must_use]
     pub fn encode_cockpit_feed_traffic(&mut self, now_mono_us: u64) -> Option<Vec<u8>> {

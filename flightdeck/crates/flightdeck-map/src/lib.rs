@@ -8,6 +8,7 @@ pub mod flight_plan;
 pub mod georef;
 pub mod navdata;
 pub mod route_editor;
+pub mod style;
 pub mod terrain;
 
 pub use airac::{Chart56DayCycle, airac_code_at_unix, chart_56day_cycle_at_unix};
@@ -27,5 +28,9 @@ pub use navdata::{
 pub use route_editor::{
     OptimalInsertDisposition, RouteLegHit, RoutePointCoord, format_coordinate_ident,
     great_circle_distance_m, nearest_route_leg_hit, optimal_insertion_index, sanitize_route_ident,
+};
+pub use style::{
+    AirspaceLayersConfig, StyleSourceSpec, XrEarthStyleConfig, build_airspace_layers,
+    build_airspace_layers_json, build_xr_earth_style_json,
 };
 pub use terrain::{RunwayOverlay3D, TerrainMesh};

@@ -706,6 +706,12 @@ public struct FlightPlanWaypoint: Equatable, Identifiable, Sendable {
     public var procedureRoleTag: String
     /// Whether this leg belongs to the missed-approach segment (`after` destination airport).
     public var isMissedApproach: Bool
+    /// Original canonical ICAO Item 15 definition (`"JFK180020"`, `"JFK180/DPK270"`, `"4030N07415W"`).
+    public var icaoDefinition: String?
+    /// Optional speed/level change (`"N0120A055"`) or cruise-climb envelope (`"C/M082F290F350"`).
+    public var speedLevelChange: String?
+    /// Optional preceding route modifier (`"DCT"`, `"VFR"`, `"IFR"`, `"STAY1/0030"`, etc.).
+    public var routeModifier: String?
 
     public var effectiveAltitudeDisplayTag: String {
         let label = altitudeConstraint.conciseLabel
@@ -754,7 +760,10 @@ public struct FlightPlanWaypoint: Equatable, Identifiable, Sendable {
         turnType: WaypointTurnType = .flyBy,
         turnDirection: WaypointTurnDirection = .auto,
         procedureRoleTag: String = "",
-        isMissedApproach: Bool = false
+        isMissedApproach: Bool = false,
+        icaoDefinition: String? = nil,
+        speedLevelChange: String? = nil,
+        routeModifier: String? = nil
     ) {
         self.id = id
         self.pointKey = pointKey ?? "\(kind.rawValue):\(ident)"
@@ -773,6 +782,9 @@ public struct FlightPlanWaypoint: Equatable, Identifiable, Sendable {
         self.turnDirection = turnDirection
         self.procedureRoleTag = procedureRoleTag
         self.isMissedApproach = isMissedApproach
+        self.icaoDefinition = icaoDefinition
+        self.speedLevelChange = speedLevelChange
+        self.routeModifier = routeModifier
     }
 
     public init(
@@ -784,7 +796,10 @@ public struct FlightPlanWaypoint: Equatable, Identifiable, Sendable {
         turnType: WaypointTurnType = .flyBy,
         turnDirection: WaypointTurnDirection = .auto,
         procedureRoleTag: String = "",
-        isMissedApproach: Bool = false
+        isMissedApproach: Bool = false,
+        icaoDefinition: String? = nil,
+        speedLevelChange: String? = nil,
+        routeModifier: String? = nil
     ) {
         self.id = id
         self.pointKey = point.key
@@ -803,6 +818,79 @@ public struct FlightPlanWaypoint: Equatable, Identifiable, Sendable {
         self.turnDirection = turnDirection
         self.procedureRoleTag = procedureRoleTag
         self.isMissedApproach = isMissedApproach
+        self.icaoDefinition = icaoDefinition
+        self.speedLevelChange = speedLevelChange
+        self.routeModifier = routeModifier
+    }
+}
+
+/// Pure read-only compiled route derived from one `PlanSlotId` inside `FlightPlanRecord`.
+public struct CompiledRoute: Equatable, Sendable {
+    public let slot: PlanSlotId
+    public let waypoints: [FlightPlanWaypoint]
+    public let unresolvedTokens: [String]
+    public let expandedNote: String?
+    public let totalDistanceNm: Double
+    public let estimatedEteMinutes: Int?
+    public let estimatedFuelGal: Double?
+    public let departureProcedure: LoadedProcedureSelection?
+    public let arrivalProcedure: LoadedProcedureSelection?
+    public let approachProcedure: LoadedProcedureSelection?
+
+    public init(
+        slot: PlanSlotId,
+        waypoints: [FlightPlanWaypoint],
+        unresolvedTokens: [String] = [],
+        expandedNote: String? = nil,
+        totalDistanceNm: Double = 0.0,
+        estimatedEteMinutes: Int? = nil,
+        estimatedFuelGal: Double? = nil,
+        departureProcedure: LoadedProcedureSelection? = nil,
+        arrivalProcedure: LoadedProcedureSelection? = nil,
+        approachProcedure: LoadedProcedureSelection? = nil
+    ) {
+        self.slot = slot
+        self.waypoints = waypoints
+        self.unresolvedTokens = unresolvedTokens
+        self.expandedNote = expandedNote
+        self.totalDistanceNm = totalDistanceNm
+        self.estimatedEteMinutes = estimatedEteMinutes
+        self.estimatedFuelGal = estimatedFuelGal
+        self.departureProcedure = departureProcedure
+        self.arrivalProcedure = arrivalProcedure
+        self.approachProcedure = approachProcedure
+    }
+}
+
+/// Complete compiled multi-slot projection derived purely from one authoritative `FlightPlanRecord`.
+public struct CompiledFlightPlan: Equatable, Sendable {
+    public let recordId: String
+    public let active: CompiledRoute
+    public let standby: CompiledRoute?
+    public let alternate1: CompiledRoute?
+    public let alternate2: CompiledRoute?
+
+    public init(
+        recordId: String,
+        active: CompiledRoute,
+        standby: CompiledRoute? = nil,
+        alternate1: CompiledRoute? = nil,
+        alternate2: CompiledRoute? = nil
+    ) {
+        self.recordId = recordId
+        self.active = active
+        self.standby = standby
+        self.alternate1 = alternate1
+        self.alternate2 = alternate2
+    }
+
+    public func route(for slot: PlanSlotId) -> CompiledRoute? {
+        switch slot {
+        case .active: return active
+        case .standby: return standby
+        case .alternate1: return alternate1
+        case .alternate2: return alternate2
+        }
     }
 }
 

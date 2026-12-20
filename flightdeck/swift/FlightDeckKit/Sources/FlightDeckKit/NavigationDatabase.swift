@@ -133,14 +133,14 @@ public struct NavigationPoint: Equatable, Hashable, Identifiable, Sendable {
 
 /// Strict ASCII-only flight-plan input sanitizer and coordinate parser (`Pilotage` `RouteIdentifierInput` rules).
 public enum RouteAsciiInput {
-    /// Normalizes `raw` to uppercase ASCII route tokens (`A-Z`, `0-9`, space, `./+-`, `@`, `'`, `<`, `>` for `LAT/LON` and `@alt` constraints).
+    /// Normalizes `raw` to uppercase ASCII route tokens (`A-Z`, `0-9`, space, `./+-*`, `@`, `'`, `<`, `>` for `LAT/LON`, crossing radials, and `@alt` constraints).
     /// Returns `nil` if `raw` contains any unsupported character or non-ASCII text.
     public static func normalized(_ raw: String) -> String? {
         var output = ""
         output.reserveCapacity(raw.utf8.count)
         for scalar in raw.unicodeScalars {
             switch scalar.value {
-            case 65...90, 48...57, 43, 44, 45, 46, 47, 64, 34, 39, 60, 61, 62:
+            case 65...90, 48...57, 42, 43, 44, 45, 46, 47, 64, 34, 39, 60, 61, 62:
                 output.unicodeScalars.append(scalar)
             case 0x00B0, 0x00BA: // ° º
                 output.append("°")
@@ -192,11 +192,18 @@ public enum RouteAsciiInput {
             .filter { !$0.isEmpty && $0 != "DCT" }
     }
 
-    /// Parses decimal slash/comma pairs (`40.58/-74.70`, `38.39, -119.55`), ICAO compact
-    /// (`3851N07702W`), and spaced DM/DMS (`N38 23.4 W119 33.0`, `38°23'24"N 119°33'00"W`).
+    /// Parses decimal slash/comma pairs (`40.58/-74.70`, `38.39, -119.55`), ICAO compact formats
+    /// (`40N074W`, `4030S074E`, `40N07415E`, `4030N07415W`, `4030N/07415W`, `4030/07415`, `403823N0734644W`),
+    /// ARINC 5-char oceanic fixes (`5030N`, `50N30`, `5030E`, `50E30`, `5030S`, `5030W`, `50S30`, `50W30`),
+    /// and spaced DM/DMS (`N38 23.4 W119 33.0`, `38°23'24"N 119°33'00"W`).
+    /// Preserves canonical ICAO/ARINC tokens as `identifier` (with `region: "COORD"`).
     public static func parseCoordinate(_ rawToken: String) -> NavigationPoint? {
         let token = rawToken.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard !token.isEmpty else { return nil }
+
+        if let icaoPt = parseCanonicalIcaoOrArincCoordinate(token) {
+            return icaoPt
+        }
 
         for sep in ["/", ","] {
             if token.contains(sep) {
@@ -205,26 +212,6 @@ public enum RouteAsciiInput {
                 if parts.count == 2,
                    let lat = parseSignedAngle(parts[0], isLatitude: true),
                    let lon = parseSignedAngle(parts[1], isLatitude: false) {
-                    return makeCoordinatePoint(lat: lat, lon: lon)
-                }
-            }
-        }
-
-        // ICAO compact `DDMM[N|S]DDDMM[E|W]` (e.g. `3851N07702W`).
-        if token.count == 11 {
-            let chars = Array(token)
-            let latHem = chars[4]
-            let lonHem = chars[10]
-            if (latHem == "N" || latHem == "S"),
-               (lonHem == "E" || lonHem == "W"),
-               let dLat = Double(String(chars[0...1])),
-               let mLat = Double(String(chars[2...3])),
-               let dLon = Double(String(chars[5...7])),
-               let mLon = Double(String(chars[8...9])),
-               mLat < 60.0, mLon < 60.0 {
-                let lat = (dLat + mLat / 60.0) * (latHem == "S" ? -1.0 : 1.0)
-                let lon = (dLon + mLon / 60.0) * (lonHem == "W" ? -1.0 : 1.0)
-                if (-90.0...90.0).contains(lat), (-180.0...180.0).contains(lon) {
                     return makeCoordinatePoint(lat: lat, lon: lon)
                 }
             }
@@ -243,6 +230,125 @@ public enum RouteAsciiInput {
             }
         }
         return nil
+    }
+
+    private static func parseCanonicalIcaoOrArincCoordinate(_ token: String) -> NavigationPoint? {
+        let chars = Array(token)
+        // Slash degree-minute forms: `4030N/07415W` or `4030/07415` (N/W default).
+        if let slashIdx = token.firstIndex(of: "/") {
+            let lhs = String(token[..<slashIdx]).trimmingCharacters(in: .whitespaces)
+            let rhs = String(token[token.index(after: slashIdx)...]).trimmingCharacters(in: .whitespaces)
+            if !rhs.contains("/") {
+                if lhs.count == 5, rhs.count == 6,
+                   let latH = lhs.last, let lonH = rhs.last,
+                   (latH == "N" || latH == "S"), (lonH == "E" || lonH == "W"),
+                   let lat = parseDegMin(String(lhs.prefix(2)), String(lhs.dropFirst(2).prefix(2)), isNeg: latH == "S", limit: 90.0),
+                   let lon = parseDegMin(String(rhs.prefix(3)), String(rhs.dropFirst(3).prefix(2)), isNeg: lonH == "W", limit: 180.0) {
+                    return makeCanonicalCoordinatePoint(ident: "\(lhs)/\(rhs)", lat: lat, lon: lon)
+                }
+                if lhs.count == 4, rhs.count == 5,
+                   lhs.allSatisfy(\.isASCII), lhs.allSatisfy(\.isNumber),
+                   rhs.allSatisfy(\.isASCII), rhs.allSatisfy(\.isNumber),
+                   let lat = parseDegMin(String(lhs.prefix(2)), String(lhs.suffix(2)), isNeg: false, limit: 90.0),
+                   let lon = parseDegMin(String(rhs.prefix(3)), String(rhs.suffix(2)), isNeg: true, limit: 180.0) {
+                    return makeCanonicalCoordinatePoint(ident: "\(lhs)/\(rhs)", lat: lat, lon: lon)
+                }
+            }
+        }
+        // ARINC 5-char oceanic forms (`5030N`, `50N30`, `5030E`, `50E30`, `5030S`, `5030W`, `50S30`, `50W30`).
+        if chars.count == 5, let arinc = parseArinc5Coord(chars) {
+            return makeCanonicalCoordinatePoint(ident: token, lat: arinc.lat, lon: arinc.lon)
+        }
+        // 7-char `DD[N|S]DDD[E|W]` (`40N074W`).
+        if chars.count == 7,
+           (chars[2] == "N" || chars[2] == "S"), (chars[6] == "E" || chars[6] == "W"),
+           let lat = parseDegMin(String(chars[0...1]), "00", isNeg: chars[2] == "S", limit: 90.0),
+           let lon = parseDegMin(String(chars[3...5]), "00", isNeg: chars[6] == "W", limit: 180.0) {
+            return makeCanonicalCoordinatePoint(ident: token, lat: lat, lon: lon)
+        }
+        // 9-char `DDMM[N|S]DDD[E|W]` (`4030S074E`) or `DD[N|S]DDDMM[E|W]` (`40N07415E`).
+        if chars.count == 9 {
+            if (chars[4] == "N" || chars[4] == "S"), (chars[8] == "E" || chars[8] == "W"),
+               let lat = parseDegMin(String(chars[0...1]), String(chars[2...3]), isNeg: chars[4] == "S", limit: 90.0),
+               let lon = parseDegMin(String(chars[5...7]), "00", isNeg: chars[8] == "W", limit: 180.0) {
+                return makeCanonicalCoordinatePoint(ident: token, lat: lat, lon: lon)
+            }
+            if (chars[2] == "N" || chars[2] == "S"), (chars[8] == "E" || chars[8] == "W"),
+               let lat = parseDegMin(String(chars[0...1]), "00", isNeg: chars[2] == "S", limit: 90.0),
+               let lon = parseDegMin(String(chars[3...5]), String(chars[6...7]), isNeg: chars[8] == "W", limit: 180.0) {
+                return makeCanonicalCoordinatePoint(ident: token, lat: lat, lon: lon)
+            }
+        }
+        // 11-char `DDMM[N|S]DDDMM[E|W]` (`4030N07415W`).
+        if chars.count == 11,
+           (chars[4] == "N" || chars[4] == "S"), (chars[10] == "E" || chars[10] == "W"),
+           let lat = parseDegMin(String(chars[0...1]), String(chars[2...3]), isNeg: chars[4] == "S", limit: 90.0),
+           let lon = parseDegMin(String(chars[5...7]), String(chars[8...9]), isNeg: chars[10] == "W", limit: 180.0) {
+            return makeCanonicalCoordinatePoint(ident: token, lat: lat, lon: lon)
+        }
+        // 15-char DMS `DDMMSS[N|S]DDDMMSS[E|W]` (`403823N0734644W`).
+        if chars.count == 15,
+           (chars[6] == "N" || chars[6] == "S"), (chars[14] == "E" || chars[14] == "W"),
+           let dLat = Double(String(chars[0...1])), let mLat = Double(String(chars[2...3])), let sLat = Double(String(chars[4...5])),
+           let dLon = Double(String(chars[7...9])), let mLon = Double(String(chars[10...11])), let sLon = Double(String(chars[12...13])),
+           String(chars[0...5]).allSatisfy(\.isNumber), String(chars[7...13]).allSatisfy(\.isNumber),
+           mLat < 60.0, sLat < 60.0, mLon < 60.0, sLon < 60.0 {
+            let lat = (dLat + mLat / 60.0 + sLat / 3600.0) * (chars[6] == "S" ? -1.0 : 1.0)
+            let lon = (dLon + mLon / 60.0 + sLon / 3600.0) * (chars[14] == "W" ? -1.0 : 1.0)
+            if (-90.0...90.0).contains(lat), (-180.0...180.0).contains(lon) {
+                return makeCanonicalCoordinatePoint(ident: token, lat: lat, lon: lon)
+            }
+        }
+        return nil
+    }
+
+    private static func parseArinc5Coord(_ chars: [Character]) -> (lat: Double, lon: Double)? {
+        func twoDigits(_ a: Character, _ b: Character) -> Double? {
+            guard a.isASCII, a.isNumber, b.isASCII, b.isNumber else { return nil }
+            return Double(String([a, b]))
+        }
+        let letterAt2 = chars[2]
+        let letterAt4 = chars[4]
+        if ["N", "E", "S", "W"].contains(letterAt4),
+           let latAbs = twoDigits(chars[0], chars[1]),
+           let lonAbs = twoDigits(chars[2], chars[3]),
+           latAbs <= 90.0, lonAbs <= 99.0 {
+            let latSign: Double = (letterAt4 == "N" || letterAt4 == "E") ? 1.0 : -1.0
+            let lonSign: Double = (letterAt4 == "E" || letterAt4 == "S") ? 1.0 : -1.0
+            return (latAbs * latSign, lonAbs * lonSign)
+        }
+        if ["N", "E", "S", "W"].contains(letterAt2),
+           let latAbs = twoDigits(chars[0], chars[1]),
+           let lonRem = twoDigits(chars[3], chars[4]),
+           latAbs <= 90.0, (100.0 + lonRem) <= 180.0 {
+            let latSign: Double = (letterAt2 == "N" || letterAt2 == "E") ? 1.0 : -1.0
+            let lonSign: Double = (letterAt2 == "E" || letterAt2 == "S") ? 1.0 : -1.0
+            return (latAbs * latSign, (100.0 + lonRem) * lonSign)
+        }
+        return nil
+    }
+
+    private static func parseDegMin(_ degStr: String, _ minStr: String, isNeg: Bool, limit: Double) -> Double? {
+        guard degStr.allSatisfy(\.isASCII), degStr.allSatisfy(\.isNumber),
+              minStr.allSatisfy(\.isASCII), minStr.allSatisfy(\.isNumber),
+              let deg = Double(degStr), let min = Double(minStr), min < 60.0 else {
+            return nil
+        }
+        let val = (deg + min / 60.0) * (isNeg ? -1.0 : 1.0)
+        return (-limit...limit).contains(val) ? val : nil
+    }
+
+    private static func makeCanonicalCoordinatePoint(ident: String, lat: Double, lon: Double) -> NavigationPoint {
+        NavigationPoint(
+            key: "coord:\(ident)",
+            identifier: ident,
+            kind: .coordinate,
+            name: String(format: "%.4f, %.4f", lat, lon),
+            region: "COORD",
+            latitudeDeg: lat,
+            longitudeDeg: lon,
+            elevationDatumM: 0.0
+        )
     }
 
     private static func parseSignedAngle(_ part: String, isLatitude: Bool) -> Double? {
@@ -405,6 +511,12 @@ public final class NavigationDatabaseIndex: Sendable {
 
         if let coordPt = RouteAsciiInput.parseCoordinate(query) {
             appendUnique(coordPt)
+        } else if primaryBody == .earth, allowEarthDatabase {
+            if let xrad = resolveFallbackCrossingRadials(query, airportLookup: airportLookup) {
+                appendUnique(xrad)
+            } else if let frd = resolveFallbackFrd(query, radiusMeters: radiusMeters, airportLookup: airportLookup) {
+                appendUnique(frd)
+            }
         }
 
         // Saved custom User Waypoints on the active primary body (`ForeFlight` User Waypoints parity).
@@ -660,6 +772,14 @@ public final class NavigationDatabaseIndex: Sendable {
     // MARK: - Headless Fallback & Planetary Gazetteers
 
     static let fallbackEarthPoints: [NavigationPoint] = [
+        NavigationPoint(
+            key: "vor_dme:JFK:NY", identifier: "JFK", kind: .vorDme,
+            name: "Kennedy (115.90 MHz)", region: "NY", latitudeDeg: 40.63288, longitudeDeg: -73.77139
+        ),
+        NavigationPoint(
+            key: "vor_dme:DPK:NY", identifier: "DPK", kind: .vorDme,
+            name: "Deer Park (117.70 MHz)", region: "NY", latitudeDeg: 40.79175, longitudeDeg: -73.30364
+        ),
         NavigationPoint(
             key: "vor_dme:SBJ:NJ", identifier: "SBJ", kind: .vorDme,
             name: "Solberg (112.90 MHz)", region: "NJ", latitudeDeg: 40.58304, longitudeDeg: -74.74180

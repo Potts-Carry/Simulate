@@ -2,6 +2,7 @@
 //! and viewport-aware effective-distance ranking.
 
 mod coords;
+mod radials;
 
 use flightbag::{AirportDatabase, AirportRecord};
 use flightdeck_link::planet::PlanetaryReference;
@@ -41,7 +42,7 @@ pub fn search_nav_candidates(
     let mut results: Vec<ClassifiedNavFeature> = Vec::new();
     let mut is_name_match: Vec<bool> = Vec::new();
 
-    if let Some(coord_feat) = parse_coordinate_or_pbd(&query, Some(index), db, planet) {
+    if let Some(coord_feat) = parse_coordinate_or_pbd(&query, Some(index), db, planet, near) {
         results.push(coord_feat);
         is_name_match.push(false);
     }
@@ -227,7 +228,10 @@ fn rank_key(
     near: Option<(f64, f64)>,
     viewport_bbox: Option<(f64, f64, f64, f64)>,
 ) -> RankKey {
-    let tier = if feat.ident.contains('/') || feat.tag_palette == "coord" {
+    let tier = if feat.ident.contains('/')
+        || feat.tag_palette == "coord"
+        || matches!(feat.region.as_str(), "COORD" | "FRD" | "XRAD")
+    {
         0
     } else if feat.ident == query {
         1

@@ -42,6 +42,15 @@ pub struct FlightPlanGeoJsonInput {
     /// All preview waypoints (primary raw + missed) for point symbol emission.
     #[serde(default)]
     pub preview_points: Vec<FlightPlanWaypoint>,
+    /// Optional standby (draft/inactive) flight-plan waypoints rendered with distinct style.
+    #[serde(default)]
+    pub standby_waypoints: Vec<FlightPlanWaypoint>,
+    /// Optional primary alternate (`ALTN 1`) waypoints rendered as dashed alternate overlay.
+    #[serde(default)]
+    pub alternate1_waypoints: Vec<FlightPlanWaypoint>,
+    /// Optional secondary alternate (`ALTN 2`) waypoints rendered as dashed alternate overlay.
+    #[serde(default)]
+    pub alternate2_waypoints: Vec<FlightPlanWaypoint>,
     /// Optional 3D approach corridor extrusion payload.
     #[serde(default)]
     pub corridor: Option<CorridorGeoInput>,
@@ -65,6 +74,23 @@ pub fn build_flight_plan_geojson(input: &FlightPlanGeoJsonInput) -> String {
     append_kml_track(&mut features, &input.kml_coords);
     append_route_legs(&mut features, input);
     append_route_waypoints(&mut features, input);
+    append_standby_features(
+        &mut features,
+        &input.standby_waypoints,
+        input.body_radius_meters,
+    );
+    append_alternate_features(
+        &mut features,
+        &input.alternate1_waypoints,
+        1,
+        input.body_radius_meters,
+    );
+    append_alternate_features(
+        &mut features,
+        &input.alternate2_waypoints,
+        2,
+        input.body_radius_meters,
+    );
     append_preview_features(
         &mut features,
         &input.preview_primary,
@@ -238,6 +264,118 @@ fn append_preview_features(
                 "ident": wp.ident,
                 "label": wp.ident,
                 "is_missed": wp.is_missed_approach,
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [wp.longitude_deg, wp.latitude_deg],
+            },
+        }));
+    }
+}
+
+fn append_alternate_features(
+    features: &mut Vec<Value>,
+    waypoints: &[FlightPlanWaypoint],
+    alternate_index: u8,
+    body_radius_meters: f64,
+) {
+    let prefix = format!("alt{alternate_index}");
+    for idx in 1..waypoints.len() {
+        let Some(a) = waypoints.get(idx - 1) else {
+            continue;
+        };
+        let Some(b) = waypoints.get(idx) else {
+            continue;
+        };
+        let coords: Vec<[f64; 2]> = great_circle_samples(
+            a.latitude_deg,
+            a.longitude_deg,
+            b.latitude_deg,
+            b.longitude_deg,
+            body_radius_meters,
+            15.0,
+            1,
+            128,
+        )
+        .into_iter()
+        .map(|[lat, lon]| [lon, lat])
+        .collect();
+        let id_key = format!("{prefix}_leg:{idx}:{}:{}", a.ident, b.ident);
+        features.push(json!({
+            "type": "Feature",
+            "id": stable_feature_id(&id_key),
+            "properties": {
+                "kind": "alternate_leg",
+                "alternate_index": alternate_index,
+            },
+            "geometry": { "type": "LineString", "coordinates": coords },
+        }));
+    }
+    for (idx, wp) in waypoints.iter().enumerate() {
+        let lat_e6 = (wp.latitude_deg * 1_000_000.0).round() as i64;
+        let lon_e6 = (wp.longitude_deg * 1_000_000.0).round() as i64;
+        let id_key = format!("{prefix}_wp:{idx}:{}:{lat_e6}:{lon_e6}", wp.ident);
+        features.push(json!({
+            "type": "Feature",
+            "id": stable_feature_id(&id_key),
+            "properties": {
+                "kind": "alternate_waypoint",
+                "alternate_index": alternate_index,
+                "ident": wp.ident,
+                "label": wp.ident,
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [wp.longitude_deg, wp.latitude_deg],
+            },
+        }));
+    }
+}
+
+fn append_standby_features(
+    features: &mut Vec<Value>,
+    waypoints: &[FlightPlanWaypoint],
+    body_radius_meters: f64,
+) {
+    for idx in 1..waypoints.len() {
+        let Some(a) = waypoints.get(idx - 1) else {
+            continue;
+        };
+        let Some(b) = waypoints.get(idx) else {
+            continue;
+        };
+        let coords: Vec<[f64; 2]> = great_circle_samples(
+            a.latitude_deg,
+            a.longitude_deg,
+            b.latitude_deg,
+            b.longitude_deg,
+            body_radius_meters,
+            15.0,
+            1,
+            128,
+        )
+        .into_iter()
+        .map(|[lat, lon]| [lon, lat])
+        .collect();
+        let id_key = format!("standby_leg:{idx}:{}:{}", a.ident, b.ident);
+        features.push(json!({
+            "type": "Feature",
+            "id": stable_feature_id(&id_key),
+            "properties": { "kind": "standby_leg" },
+            "geometry": { "type": "LineString", "coordinates": coords },
+        }));
+    }
+    for (idx, wp) in waypoints.iter().enumerate() {
+        let lat_e6 = (wp.latitude_deg * 1_000_000.0).round() as i64;
+        let lon_e6 = (wp.longitude_deg * 1_000_000.0).round() as i64;
+        let id_key = format!("standby_wp:{idx}:{}:{lat_e6}:{lon_e6}", wp.ident);
+        features.push(json!({
+            "type": "Feature",
+            "id": stable_feature_id(&id_key),
+            "properties": {
+                "kind": "standby_waypoint",
+                "ident": wp.ident,
+                "label": wp.ident,
             },
             "geometry": {
                 "type": "Point",

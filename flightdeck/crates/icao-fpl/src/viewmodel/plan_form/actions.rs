@@ -8,7 +8,10 @@ use crate::icao::{
 };
 use crate::identity::AuthSessionGate;
 use crate::lifecycle::{ArtccCutoffGroup, FilingState};
-use crate::plan::{DepartureSchedule, FlightPlanRecord, IcaoFlightPlan};
+use crate::plan::{
+    AlternateRoutePlan, DepartureSchedule, FlightPlanRecord, IcaoFlightPlan, PlanSlotId,
+    StandbySlotSource,
+};
 use crate::vehicle::{AircraftTypeDesignator, Dinghies, WakeTurbulenceCategory};
 
 /// Actions dispatched by thin UIs to edit or transition [`super::FlightPlanFormState`].
@@ -206,6 +209,73 @@ pub enum FlightPlanFormAction {
         /// Optional base phone.
         home_base_phone: Option<String>,
     },
+    /// Stages a plan in the standby slot.
+    StageStandby {
+        /// Plan to stage.
+        plan: Box<IcaoFlightPlan>,
+        /// Origin of the staged plan.
+        source: StandbySlotSource,
+        /// Display label.
+        label: String,
+        /// Optional note.
+        note: Option<String>,
+    },
+    /// Copies the active plan into the standby slot.
+    DuplicateActiveToStandby {
+        /// Optional display label.
+        label: Option<String>,
+    },
+    /// Sets standby departure location.
+    SetStandbyDeparture {
+        /// Location string (empty clears).
+        value: String,
+    },
+    /// Sets standby destination location.
+    SetStandbyDestination {
+        /// Location string (empty clears).
+        value: String,
+    },
+    /// Sets standby Item 15 route text.
+    SetStandbyRoute {
+        /// Route text.
+        value: String,
+    },
+    /// Sets standby cruising speed.
+    SetStandbyCruisingSpeed {
+        /// Speed string.
+        value: String,
+    },
+    /// Sets standby cruising level.
+    SetStandbyCruisingLevel {
+        /// Level string.
+        value: String,
+    },
+    /// Sets standby total EET (`HHMM`).
+    SetStandbyTotalEet {
+        /// 4-digit `HHMM`.
+        hhmm: String,
+    },
+    /// Promotes standby into active and clears standby.
+    PromoteStandbyToActive,
+    /// Swaps active and standby plans.
+    SwapActiveAndStandby,
+    /// Discards the standby plan.
+    DiscardStandby,
+    /// Sets Item 16 Alternate 1 route text.
+    SetAlternate1Route {
+        /// Route text.
+        value: String,
+    },
+    /// Sets Item 16 Alternate 2 route text.
+    SetAlternate2Route {
+        /// Route text.
+        value: String,
+    },
+    /// Stages a diversion to Alternate 1 or 2 in the standby slot.
+    DivertToAlternate {
+        /// Target alternate slot (`alternate1` or `alternate2`).
+        slot: PlanSlotId,
+    },
 }
 
 pub(super) fn apply_form_action(
@@ -238,7 +308,23 @@ pub(super) fn apply_form_action(
         | FlightPlanFormAction::SetArtccGroup { .. } => {
             apply_route_and_schedule(&mut record.plan, action, now_unix);
         }
-        other => apply_field18_and_supp(&mut record.plan, other),
+        FlightPlanFormAction::StageStandby { .. }
+        | FlightPlanFormAction::DuplicateActiveToStandby { .. }
+        | FlightPlanFormAction::SetStandbyDeparture { .. }
+        | FlightPlanFormAction::SetStandbyDestination { .. }
+        | FlightPlanFormAction::SetStandbyRoute { .. }
+        | FlightPlanFormAction::SetStandbyCruisingSpeed { .. }
+        | FlightPlanFormAction::SetStandbyCruisingLevel { .. }
+        | FlightPlanFormAction::SetStandbyTotalEet { .. }
+        | FlightPlanFormAction::PromoteStandbyToActive
+        | FlightPlanFormAction::SwapActiveAndStandby
+        | FlightPlanFormAction::DiscardStandby
+        | FlightPlanFormAction::SetAlternate1Route { .. }
+        | FlightPlanFormAction::SetAlternate2Route { .. }
+        | FlightPlanFormAction::DivertToAlternate { .. } => {
+            super::standby::apply_standby_action(record, action, now_unix);
+        }
+        other => super::field18_actions::apply_field18_and_supp(&mut record.plan, other),
     }
     record.updated_at_unix = now_unix;
 }
@@ -266,10 +352,14 @@ fn apply_header_and_loc(record: &mut FlightPlanRecord, action: FlightPlanFormAct
             plan.destination = parse_optional_loc(&value)
         }
         FlightPlanFormAction::SetAlternate1 { value } => {
-            plan.alternate_1 = parse_optional_loc(&value)
+            let loc = parse_optional_loc(&value);
+            plan.alternate_1 = loc.clone();
+            sync_alternate_route(&mut record.alternate_1_route, loc);
         }
         FlightPlanFormAction::SetAlternate2 { value } => {
-            plan.alternate_2 = parse_optional_loc(&value)
+            let loc = parse_optional_loc(&value);
+            plan.alternate_2 = loc.clone();
+            sync_alternate_route(&mut record.alternate_2_route, loc);
         }
         _ => {}
     }
@@ -325,84 +415,6 @@ fn apply_route_and_schedule(
     }
 }
 
-fn apply_field18_and_supp(plan: &mut IcaoFlightPlan, action: FlightPlanFormAction) {
-    match action {
-        FlightPlanFormAction::SetField18Subfield { tag, value } => {
-            set_f18_tag(&mut plan.field18, &tag, &value);
-            if tag.trim().trim_end_matches('/').eq_ignore_ascii_case("REG")
-                && let crate::icao::Item7AircraftId::Callsign { registration, .. } =
-                    &mut plan.aircraft_id
-            {
-                *registration = plan.field18.reg.clone();
-            }
-        }
-        FlightPlanFormAction::AppendField18Rmk { value } => plan.field18.append_rmk(&value),
-        FlightPlanFormAction::SetFuelEndurance { hhmm } => {
-            plan.supplementary.fuel_endurance = DurationHm::parse_hhmm(&hhmm)
-        }
-        FlightPlanFormAction::SetPersonsOnBoard { value } => {
-            plan.supplementary.persons_on_board = value
-        }
-        FlightPlanFormAction::SetAircraftColor { value } => {
-            plan.supplementary.color_and_markings = value.clone();
-            plan.supplementary.sar.color_and_markings = value;
-        }
-        FlightPlanFormAction::SetSupplementalRemarks { value } => {
-            let clean = value.trim().to_owned();
-            plan.supplementary.supplemental_remarks = (!clean.is_empty()).then_some(clean);
-        }
-        FlightPlanFormAction::SetPilotInCommand { value } => {
-            let clean = value.trim().to_owned();
-            plan.supplementary.pilot_in_command = (!clean.is_empty()).then_some(clean);
-        }
-        FlightPlanFormAction::SetEmergencyRadios { vhf, uhf, elba } => {
-            plan.supplementary.sar.emergency_radios.vhf = vhf;
-            plan.supplementary.sar.emergency_radios.uhf = uhf;
-            plan.supplementary.sar.emergency_radios.elba = elba;
-        }
-        FlightPlanFormAction::SetSurvivalEquipment {
-            polar,
-            desert,
-            maritime,
-            jungle,
-        } => {
-            let gear = &mut plan.supplementary.sar.survival_equipment;
-            gear.polar = polar;
-            gear.desert = desert;
-            gear.maritime = maritime;
-            gear.jungle = jungle;
-        }
-        FlightPlanFormAction::SetLifeJackets {
-            light,
-            fluorescent,
-            uhf,
-            vhf,
-        } => {
-            let j = &mut plan.supplementary.sar.jackets;
-            j.light = light;
-            j.fluorescent = fluorescent;
-            j.uhf = uhf;
-            j.vhf = vhf;
-        }
-        FlightPlanFormAction::SetDinghies { dinghies } => {
-            plan.supplementary.sar.dinghies = dinghies
-        }
-        FlightPlanFormAction::SetPilotContact {
-            full_name,
-            phone,
-            home_base,
-            home_base_phone,
-        } => {
-            plan.pilot_data.full_name = full_name;
-            plan.pilot_data.phone = phone;
-            plan.pilot_data.home_base = home_base.trim().to_ascii_uppercase();
-            plan.pilot_data.home_base_phone = home_base_phone.filter(|s| !s.trim().is_empty());
-            plan.supplementary.pilot_in_command = plan.pilot_data.format_pic();
-        }
-        _ => {}
-    }
-}
-
 fn parse_optional_loc(raw: &str) -> Option<AerodromeLocation> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -412,42 +424,23 @@ fn parse_optional_loc(raw: &str) -> Option<AerodromeLocation> {
     }
 }
 
-fn set_f18_tag(f18: &mut crate::icao::Field18, tag: &str, value: &str) {
-    let clean = value.trim();
-    let opt = (!clean.is_empty()).then(|| clean.to_owned());
-    let key = tag.trim().to_ascii_uppercase();
-    let norm = key.trim_end_matches('/');
-    match norm {
-        "STS" => f18.sts = split_upper_words(clean),
-        "PBN" => f18.pbn = crate::icao::field18::split_pbn(clean),
-        "NAV" => f18.nav = opt,
-        "COM" => f18.com = opt,
-        "DAT" => f18.dat = opt,
-        "SUR" => f18.sur = opt,
-        "DEP" => f18.dep = opt.map(|s| s.to_ascii_uppercase()),
-        "DEST" => f18.dest = opt.map(|s| s.to_ascii_uppercase()),
-        "DOF" => f18.dof = opt,
-        "REG" => f18.reg = opt.map(|s| s.to_ascii_uppercase()),
-        "EET" => f18.eet = split_upper_words(clean),
-        "SEL" => f18.sel = opt.map(|s| s.to_ascii_uppercase()),
-        "TYP" => f18.typ = opt,
-        "CODE" => f18.code = opt.map(|s| s.to_ascii_uppercase()),
-        "DLE" => f18.dle = split_upper_words(clean),
-        "OPR" => f18.opr = opt,
-        "ORGN" => f18.orgn = opt.map(|s| s.to_ascii_uppercase()),
-        "PER" => f18.per = opt.map(|s| s.to_ascii_uppercase()),
-        "ALTN" => f18.altn = opt.map(|s| s.to_ascii_uppercase()),
-        "RALT" => f18.ralt = opt.map(|s| s.to_ascii_uppercase()),
-        "TALT" => f18.talt = opt.map(|s| s.to_ascii_uppercase()),
-        "RIF" => f18.rif = opt.map(|s| s.to_ascii_uppercase()),
-        "RMK" => f18.rmk = opt,
-        _ => {}
+fn sync_alternate_route(
+    route_slot: &mut Option<AlternateRoutePlan>,
+    loc: Option<AerodromeLocation>,
+) {
+    match loc {
+        Some(destination) => {
+            if let Some(existing) = route_slot.as_mut() {
+                existing.destination = destination;
+            } else {
+                *route_slot = Some(AlternateRoutePlan {
+                    destination,
+                    route_raw: String::new(),
+                    cruising_level: None,
+                    cruising_speed: None,
+                });
+            }
+        }
+        None => *route_slot = None,
     }
-}
-
-fn split_upper_words(clean: &str) -> Vec<String> {
-    clean
-        .split_whitespace()
-        .map(|s| s.to_ascii_uppercase())
-        .collect()
 }

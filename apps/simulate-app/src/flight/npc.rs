@@ -1,11 +1,28 @@
 //! Non-player aircraft spawns attached to [`super::Flight`].
 
 use sim_geo::Geodetic;
+use sim_scenario::ScenarioProfile;
 
 use crate::error::AppSimError;
 use crate::npc_fleet::EvaluatedNpc;
+use crate::npc_fleet::ny_class_b::NY_CLASS_B_EXCLUSION_TRAFFIC_JSON;
 
 impl super::Flight {
+    /// Syncs built-in scenario traffic without clobbering user/scripted fleets.
+    pub(super) fn sync_scenario_npcs(
+        &mut self,
+        profile: Option<ScenarioProfile>,
+    ) -> Result<(), AppSimError> {
+        if profile == Some(ScenarioProfile::NyClassBExclusion) {
+            let _ = self
+                .npc_fleet
+                .load_scenario_json_bytes(&mut self.liveries, NY_CLASS_B_EXCLUSION_TRAFFIC_JSON)?;
+        } else {
+            self.npc_fleet.clear_if_scenario_managed();
+        }
+        Ok(())
+    }
+
     /// Active non-player aircraft count (ground ramp + scripted flying targets).
     #[must_use]
     pub fn npc_count(&self) -> usize {

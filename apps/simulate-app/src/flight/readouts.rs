@@ -88,7 +88,8 @@ impl Flight {
                 | ScenarioProfile::CorridorNominalCruise
                 | ScenarioProfile::CorridorOffSeedAcquisition
                 | ScenarioProfile::CorridorAggressiveBank
-                | ScenarioProfile::CorridorSameCellLoiter => Some(cached_c172_specs()),
+                | ScenarioProfile::CorridorSameCellLoiter
+                | ScenarioProfile::NyClassBExclusion => Some(cached_c172_specs()),
                 ScenarioProfile::Apollo11LunarLanding | ScenarioProfile::Apollo11CapsuleReentry => {
                     None
                 }

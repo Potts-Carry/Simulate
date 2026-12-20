@@ -6,6 +6,7 @@ mod dedup;
 pub mod ownship_icao;
 pub mod phase;
 mod projection;
+mod smoothing;
 mod target;
 
 use crate::connext::nmea::ConnextTrafficTarget;
@@ -148,6 +149,7 @@ pub struct TrafficCoordinator {
     producer_seq: u64,
     omit_ownship_adsb: bool,
     source_ledger: SourceLedger,
+    smoother: smoothing::TrafficKinematicSmoother,
     last_counts: SurveillanceSourceCounts,
 }
 
@@ -169,6 +171,7 @@ impl TrafficCoordinator {
             producer_seq,
             omit_ownship_adsb: true,
             source_ledger: SourceLedger::default(),
+            smoother: smoothing::TrafficKinematicSmoother::default(),
             last_counts: SurveillanceSourceCounts::default(),
         })
     }
@@ -182,6 +185,7 @@ impl TrafficCoordinator {
             self.producer_seq = next_seq;
             self.engine = fresh;
             self.source_ledger.clear();
+            self.smoother.clear();
             self.last_counts = SurveillanceSourceCounts::default();
         }
     }
@@ -264,8 +268,6 @@ impl TrafficCoordinator {
                 ObservationOrigin::Tisb {
                     band: Band::Adsb1090,
                 }
-            } else if delivery == DeliveryPath::InstalledAvionics {
-                ObservationOrigin::PanelFused
             } else {
                 ObservationOrigin::AdsbDirect {
                     band: Band::Adsb1090,
@@ -357,10 +359,14 @@ impl TrafficCoordinator {
     /// # Errors
     ///
     /// Returns [`FlightDeckError::Surveillance`] if rejected by [`SurveillanceEngine`].
-    pub fn ingest_observation(&mut self, obs: TrafficObservation) -> Result<(), FlightDeckError> {
+    pub fn ingest_observation(
+        &mut self,
+        mut obs: TrafficObservation,
+    ) -> Result<(), FlightDeckError> {
         let key = obs.key;
         let delivery = obs.source.delivery;
         let received_us = obs.time.received_at_micros;
+        smoothing::guard_incoming_position(self.engine.snapshot(key).as_deref(), &mut obs);
         self.engine
             .ingest(obs, |_| {})
             .map(|_| {
@@ -436,12 +442,14 @@ impl TrafficCoordinator {
         let mut survivors =
             deduplicate_candidates(raw_candidates, &mut self.source_ledger, now_us, &mut counts);
         counts.visible_tracks = projection::apply_phase_tiering(&mut survivors, own_phase, ctx);
-        let (display_targets, picture) = build_hud_and_display_lists(
+        let (mut display_targets, picture) = build_hud_and_display_lists(
             survivors,
             &own_vel_ned,
             has_live_own_gnss,
             designated_track_id,
         );
+        self.smoother
+            .smooth_targets(&mut display_targets, &own_world, now_ms);
         self.last_counts = counts;
         (display_targets, picture)
     }

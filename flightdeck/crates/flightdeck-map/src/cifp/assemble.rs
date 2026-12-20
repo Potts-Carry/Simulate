@@ -180,6 +180,9 @@ fn push_or_merge_leg_waypoint(
         turn_direction: WaypointTurnDirection::Auto,
         procedure_role_tag: role_badge,
         is_missed_approach: leg.is_missed_approach,
+        icao_definition: None,
+        speed_level_change: None,
+        route_modifier: None,
     });
 }
 

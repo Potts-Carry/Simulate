@@ -51,6 +51,9 @@ fn wp(
         turn_direction: WaypointTurnDirection::Auto,
         procedure_role_tag: String::new(),
         is_missed_approach: false,
+        icao_definition: None,
+        speed_level_change: None,
+        route_modifier: None,
     }
 }
 
@@ -285,6 +288,9 @@ fn metrics_geojson_and_corridor_build() {
         preview_primary: vec![iaf.clone(), apt.clone()],
         preview_missed: vec![faf.clone()],
         preview_points: vec![iaf.clone(), apt.clone(), faf.clone()],
+        standby_waypoints: Vec::new(),
+        alternate1_waypoints: Vec::new(),
+        alternate2_waypoints: Vec::new(),
         corridor: Some(CorridorGeoInput {
             airport_elev_ft: 105.0,
             waypoints: vec![iaf, faf, apt],

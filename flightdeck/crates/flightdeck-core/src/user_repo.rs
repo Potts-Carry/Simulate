@@ -11,9 +11,9 @@ use std::path::PathBuf;
 
 use flightdeck_store::{StoreError, UserStore, UserWriteBatch};
 use icao_fpl::{
-    AircraftStore, FilingState, FlightPlanRecord, FlightPlanStore, IcaoFlightPlan, JsonDirStore,
-    PilotProfile, PilotProfileStore, PlanId, StoreError as FplStoreError, UserId, UserVehicle,
-    VehicleId,
+    AircraftStore, AlternateRoutePlan, FilingState, FlightPlanRecord, FlightPlanStore,
+    IcaoFlightPlan, JsonDirStore, PilotProfile, PilotProfileStore, PlanId, PlanNavExtensions,
+    StandbyPlanSlot, StoreError as FplStoreError, UserId, UserVehicle, VehicleId,
 };
 use serde::{Deserialize, Serialize};
 
@@ -30,6 +30,14 @@ pub(super) struct FlightPlanDraftRecord {
     aircraft_id: VehicleId,
     linked_nav_route_id: Option<String>,
     plan: IcaoFlightPlan,
+    #[serde(default)]
+    standby: Option<StandbyPlanSlot>,
+    #[serde(default)]
+    alternate_1_route: Option<AlternateRoutePlan>,
+    #[serde(default)]
+    alternate_2_route: Option<AlternateRoutePlan>,
+    #[serde(default)]
+    nav_extensions: PlanNavExtensions,
     created_at_unix: i64,
     updated_at_unix: i64,
 }
@@ -42,6 +50,10 @@ impl FlightPlanDraftRecord {
             aircraft_id: record.aircraft_id.clone(),
             linked_nav_route_id: record.linked_nav_route_id.clone(),
             plan: record.plan.clone(),
+            standby: record.standby.clone(),
+            alternate_1_route: record.alternate_1_route.clone(),
+            alternate_2_route: record.alternate_2_route.clone(),
+            nav_extensions: record.nav_extensions.clone(),
             created_at_unix: record.created_at_unix,
             updated_at_unix: record.updated_at_unix,
         }
@@ -54,6 +66,10 @@ impl FlightPlanDraftRecord {
             aircraft_id: self.aircraft_id,
             linked_nav_route_id: self.linked_nav_route_id,
             plan: self.plan,
+            standby: self.standby,
+            alternate_1_route: self.alternate_1_route,
+            alternate_2_route: self.alternate_2_route,
+            nav_extensions: self.nav_extensions,
             filing,
             created_at_unix: self.created_at_unix,
             updated_at_unix: self.updated_at_unix,

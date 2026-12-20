@@ -168,6 +168,9 @@ public enum FlightPlanRustBridge {
         let previewPrimary: [WireWaypoint]
         let previewMissed: [WireWaypoint]
         let previewPoints: [WireWaypoint]
+        let standbyWaypoints: [WireWaypoint]
+        let alternate1Waypoints: [WireWaypoint]
+        let alternate2Waypoints: [WireWaypoint]
         let corridor: WireCorridorGeoInput?
     }
 
@@ -179,6 +182,9 @@ public enum FlightPlanRustBridge {
         previewPrimary: [FlightPlanWaypoint],
         previewMissed: [FlightPlanWaypoint],
         previewPoints: [FlightPlanWaypoint],
+        standbyWaypoints: [FlightPlanWaypoint] = [],
+        alternate1Waypoints: [FlightPlanWaypoint] = [],
+        alternate2Waypoints: [FlightPlanWaypoint] = [],
         corridor: CorridorGeoInput?
     ) -> String {
         let payload = WireGeoJsonInput(
@@ -189,6 +195,9 @@ public enum FlightPlanRustBridge {
             previewPrimary: previewPrimary.map(WireWaypoint.init),
             previewMissed: previewMissed.map(WireWaypoint.init),
             previewPoints: previewPoints.map(WireWaypoint.init),
+            standbyWaypoints: standbyWaypoints.map(WireWaypoint.init),
+            alternate1Waypoints: alternate1Waypoints.map(WireWaypoint.init),
+            alternate2Waypoints: alternate2Waypoints.map(WireWaypoint.init),
             corridor: corridor.map {
                 WireCorridorGeoInput(
                     airportElevFt: $0.airportElevFt,
@@ -204,6 +213,42 @@ public enum FlightPlanRustBridge {
             takeBuffer(flightdeck_flight_plan_geojson(ptr))
         }
         return String(data: data, encoding: .utf8) ?? "{\"type\":\"FeatureCollection\",\"features\":[]}"
+    }
+
+    // MARK: - Canonical ICAO Field 15 Formatting
+
+    private struct FormatIcaoRouteInputDto: Encodable {
+        let waypoints: [WireWaypoint]
+        let departureProcedure: WireProcedureSelection?
+        let arrivalProcedure: WireProcedureSelection?
+    }
+
+    private struct FormattedIcaoRouteDto: Decodable {
+        let departure: String?
+        let destination: String?
+        let routeRaw: String
+    }
+
+    public static func formatIcaoRoute(
+        waypoints: [FlightPlanWaypoint],
+        depProc: LoadedProcedureSelection? = nil,
+        arrProc: LoadedProcedureSelection? = nil
+    ) -> (departure: String?, destination: String?, routeRaw: String) {
+        let input = FormatIcaoRouteInputDto(
+            waypoints: waypoints.map(WireWaypoint.init),
+            departureProcedure: depProc.map(WireProcedureSelection.init),
+            arrivalProcedure: arrProc.map(WireProcedureSelection.init)
+        )
+        guard let jsonStr = encodeUtf8(input) else {
+            return (nil, nil, "DCT")
+        }
+        let data = jsonStr.withCString { ptr in
+            takeBuffer(flightdeck_flight_plan_format_icao_route_json(ptr))
+        }
+        guard let decoded = try? decoder.decode(FormattedIcaoRouteDto.self, from: data) else {
+            return (nil, nil, "DCT")
+        }
+        return (decoded.departure, decoded.destination, decoded.routeRaw)
     }
 
     // MARK: - Along-Track Terrain Samples & 2D Vertical Profile Snapshot
@@ -515,6 +560,9 @@ public enum FlightPlanRustBridge {
         let turnDirection: String
         let procedureRoleTag: String
         let isMissedApproach: Bool
+        let icaoDefinition: String?
+        let speedLevelChange: String?
+        let routeModifier: String?
 
         init(_ wp: FlightPlanWaypoint) {
             id = wp.id.uuidString
@@ -534,6 +582,9 @@ public enum FlightPlanRustBridge {
             turnDirection = wp.turnDirection.rawValue
             procedureRoleTag = wp.procedureRoleTag
             isMissedApproach = wp.isMissedApproach
+            icaoDefinition = wp.icaoDefinition
+            speedLevelChange = wp.speedLevelChange
+            routeModifier = wp.routeModifier
         }
 
         func toSwift() -> FlightPlanWaypoint {
@@ -554,7 +605,10 @@ public enum FlightPlanRustBridge {
                 turnType: WaypointTurnType(rawValue: turnType) ?? .flyBy,
                 turnDirection: WaypointTurnDirection(rawValue: turnDirection) ?? .auto,
                 procedureRoleTag: procedureRoleTag,
-                isMissedApproach: isMissedApproach
+                isMissedApproach: isMissedApproach,
+                icaoDefinition: icaoDefinition,
+                speedLevelChange: speedLevelChange,
+                routeModifier: routeModifier
             )
         }
 

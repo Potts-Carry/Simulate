@@ -138,7 +138,10 @@ enum PadTrackSceneBuilder {
         kmlCoordinates: [SIMD3<Double>],
         kmlHasAltitudeProfile: Bool,
         bodyRadiusMeters: Double,
-        scaleProfile: MapSymbologyScaleProfile
+        scaleProfile: MapSymbologyScaleProfile,
+        standbyWaypoints: [FlightPlanWaypoint] = [],
+        alternate1Waypoints: [FlightPlanWaypoint] = [],
+        alternate2Waypoints: [FlightPlanWaypoint] = []
     ) -> PadTrackScene {
         guard showRoute else {
             return PadTrackScene(polylines: [], markers: [])
@@ -222,6 +225,56 @@ enum PadTrackSceneBuilder {
                 )
             )
         }
+
+        // 2b. Optional Standby (ATC amended preview) and Alternate 1/2 routes, clamped to ground.
+        appendSecondaryRoute(
+            standbyWaypoints,
+            keyPrefix: "standby",
+            colorRgba: [0.96, 0.69, 0.25, 0.95],
+            casingRgba: casingRgba,
+            lineZOrder: 18,
+            markerZOrder: 48,
+            widthPx: 3.4 * adapt,
+            casingWidthPx: 5.8 * adapt,
+            dashPx: 8.0 * adapt,
+            gapPx: 5.0 * adapt,
+            markerRadiusPx: 5.4 * adapt,
+            markerStrokePx: 2.0 * adapt,
+            into: &polylines,
+            markers: &markers
+        )
+        appendSecondaryRoute(
+            alternate1Waypoints,
+            keyPrefix: "alt1",
+            colorRgba: [0.49, 0.77, 0.98, 0.90],
+            casingRgba: casingRgba,
+            lineZOrder: 16,
+            markerZOrder: 46,
+            widthPx: 3.0 * adapt,
+            casingWidthPx: 5.2 * adapt,
+            dashPx: 7.0 * adapt,
+            gapPx: 5.0 * adapt,
+            markerRadiusPx: 5.0 * adapt,
+            markerStrokePx: 1.9 * adapt,
+            into: &polylines,
+            markers: &markers
+        )
+        appendSecondaryRoute(
+            alternate2Waypoints,
+            keyPrefix: "alt2",
+            colorRgba: [0.49, 0.77, 0.98, 0.90],
+            casingRgba: casingRgba,
+            lineZOrder: 16,
+            markerZOrder: 46,
+            widthPx: 3.0 * adapt,
+            casingWidthPx: 5.2 * adapt,
+            dashPx: 7.0 * adapt,
+            gapPx: 5.0 * adapt,
+            markerRadiusPx: 5.0 * adapt,
+            markerStrokePx: 1.9 * adapt,
+            into: &polylines,
+            markers: &markers
+        )
 
         // 3. Authoritative Flight Plan legs (`past`, `active`, `planned`, `missedApproach`).
         for leg in flightPlan.legs {
@@ -400,6 +453,67 @@ enum PadTrackSceneBuilder {
         }
 
         return PadTrackScene(polylines: polylines, markers: markers)
+    }
+
+    private static func appendSecondaryRoute(
+        _ waypoints: [FlightPlanWaypoint],
+        keyPrefix: String,
+        colorRgba: [Float],
+        casingRgba: [Float],
+        lineZOrder: Int32,
+        markerZOrder: Int32,
+        widthPx: Float,
+        casingWidthPx: Float,
+        dashPx: Float,
+        gapPx: Float,
+        markerRadiusPx: Float,
+        markerStrokePx: Float,
+        into polylines: inout [PadTrackScene.PolylineSpec],
+        markers: inout [PadTrackScene.MarkerSpec]
+    ) {
+        guard waypoints.count >= 2 else { return }
+        let hollowFill: [Float] = [casingRgba[0], casingRgba[1], casingRgba[2], 0.26]
+        for idx in 1..<waypoints.count {
+            let a = waypoints[idx - 1]
+            let b = waypoints[idx]
+            polylines.append(
+                PadTrackScene.PolylineSpec(
+                    id: stableId("\(keyPrefix):leg:\(idx):\(a.id.uuidString)->\(b.id.uuidString)"),
+                    packedPoints: [
+                        a.latitudeDeg, a.longitudeDeg, 0.0,
+                        b.latitudeDeg, b.longitudeDeg, 0.0,
+                    ],
+                    pointCount: 2,
+                    altitudeMode: altClampToGround,
+                    interpolation: interpGeodesic,
+                    color: colorRgba,
+                    casingColor: casingRgba,
+                    widthPx: widthPx,
+                    casingWidthPx: casingWidthPx,
+                    dashPx: dashPx,
+                    gapPx: gapPx,
+                    dashPhasePx: 0.0,
+                    zOrder: lineZOrder
+                )
+            )
+        }
+        for (idx, wp) in waypoints.enumerated() {
+            markers.append(
+                PadTrackScene.MarkerSpec(
+                    id: stableId("\(keyPrefix):wp:\(idx):\(wp.id.uuidString)"),
+                    latitude: wp.latitudeDeg,
+                    longitude: wp.longitudeDeg,
+                    altitudeMeters: 0.0,
+                    altitudeMode: (abs(wp.latitudeDeg) > 85.0) ? altClampToDatum : altClampToGround,
+                    radiusPx: markerRadiusPx,
+                    fillColor: hollowFill,
+                    strokeColor: colorRgba,
+                    strokeWidthPx: markerStrokePx,
+                    outerRingRadiusPx: 0.0,
+                    zOrder: markerZOrder
+                )
+            )
+        }
     }
 
     private static func stableId(_ key: String) -> UInt64 {

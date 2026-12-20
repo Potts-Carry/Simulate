@@ -76,6 +76,7 @@ const fn category_of(profile: ScenarioProfile) -> ScenarioCategory {
         }
         ScenarioProfile::Airport47NUncontrolledPattern
         | ScenarioProfile::AirportKewrToweredPattern => ScenarioCategory::TrafficPattern,
+        ScenarioProfile::NyClassBExclusion => ScenarioCategory::Corridor,
     }
 }
 
@@ -102,6 +103,9 @@ const fn briefing_of(profile: ScenarioProfile) -> &'static str {
         }
         ScenarioProfile::AirportKewrToweredPattern => {
             "C172 left-hand pattern at KEWR Class B - tower 118.300 - runway 22L."
+        }
+        ScenarioProfile::NyClassBExclusion => {
+            "C172 inside the NY Class B Hudson River Exclusion (1,100 ft MSL) with live corridor traffic."
         }
     }
 }

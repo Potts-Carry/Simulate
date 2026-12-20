@@ -15,6 +15,7 @@ use crate::livery_session::LiverySession;
 use crate::world_surface::WorldSurfaceHandle;
 
 mod kinematics;
+pub mod ny_class_b;
 pub mod script;
 
 #[cfg(not(any(target_arch = "wasm32", test)))]
@@ -57,6 +58,7 @@ pub struct NpcFleet {
     spawns: Vec<NpcSpawnSpec>,
     cached_assets: HashMap<(String, String), Arc<UsdAircraftAsset>>,
     next_apron_seq: u32,
+    scenario_managed: bool,
 }
 
 impl NpcFleet {
@@ -89,6 +91,28 @@ impl NpcFleet {
     pub fn clear(&mut self) {
         self.spawns.clear();
         self.next_apron_seq = 0;
+        self.scenario_managed = false;
+    }
+
+    /// Loads `bytes` as scenario-managed traffic when no user/script fleet is active.
+    pub fn load_scenario_json_bytes(
+        &mut self,
+        liveries: &mut LiverySession,
+        bytes: &[u8],
+    ) -> Result<usize, AppSimError> {
+        if !self.spawns.is_empty() && !self.scenario_managed {
+            return Ok(self.spawns.len());
+        }
+        let count = self.load_json_bytes(liveries, bytes)?;
+        self.scenario_managed = true;
+        Ok(count)
+    }
+
+    /// Clears NPCs only if they were injected by a scenario preset.
+    pub fn clear_if_scenario_managed(&mut self) {
+        if self.scenario_managed {
+            self.clear();
+        }
     }
 
     /// Spawns one aircraft on the next unoccupied apron stand south of the active runway.
@@ -152,6 +176,7 @@ impl NpcFleet {
         let count = next_spawns.len();
         self.spawns = next_spawns;
         self.next_apron_seq = 0;
+        self.scenario_managed = false;
         Ok(count)
     }
 

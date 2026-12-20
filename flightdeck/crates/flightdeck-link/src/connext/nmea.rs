@@ -38,6 +38,17 @@ pub struct ConnextGroundVector {
     pub fix_valid: bool,
 }
 
+/// 3D ENU velocity vector parsed from a Garmin `$PGRMV` sentence (`m/s`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ConnextVelocity3d {
+    /// Eastward velocity in metres per second.
+    pub east_mps: f64,
+    /// Northward velocity in metres per second.
+    pub north_mps: f64,
+    /// Upward velocity in metres per second.
+    pub up_mps: f64,
+}
+
 /// Confirmed Flight Stream 210 / Connext AHRS attitude sample (`0x103f6403`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ConnextAttitude {
@@ -122,6 +133,37 @@ pub fn decode_nmea_ground_vector(sentence_bytes: &[u8]) -> Option<ConnextGroundV
         speed_kt: speed_opt.unwrap_or(0.0).max(0.0),
         magnetic_variation_deg_east: mag_var,
         fix_valid: vector_complete,
+    })
+}
+
+/// Decodes a Garmin 3D ENU velocity vector from a `$PGRMV,<east>,<north>,<up>*CS` sentence.
+#[must_use]
+pub fn decode_nmea_velocity3d(sentence_bytes: &[u8]) -> Option<ConnextVelocity3d> {
+    let text = core::str::from_utf8(sentence_bytes).ok()?;
+    let trimmed = strip_nmea_checksum(trim_nmea(text));
+    let mut fields = trimmed.split(',');
+    if fields.next()? != "$PGRMV" {
+        return None;
+    }
+    let east_mps = fields
+        .next()?
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite())?;
+    let north_mps = fields
+        .next()?
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite())?;
+    let up_mps = fields
+        .next()?
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite())?;
+    Some(ConnextVelocity3d {
+        east_mps,
+        north_mps,
+        up_mps,
     })
 }
 

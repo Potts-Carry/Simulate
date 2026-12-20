@@ -5,11 +5,6 @@ import UIKit
 
 @main
 struct FlightDeckXRApp: App {
-    private static let crownProgressiveStyle = ProgressiveImmersionStyle(
-        immersion: 0.10...Double(SvsBlendWeights.maxVirtualOpacity),
-        initialAmount: 0.55
-    )
-
     @Environment(\.scenePhase) private var scenePhase
     @State private var controller: FlightDeckController = {
         let c = FlightDeckController(body: .earthWgs84Egm96)
@@ -17,6 +12,7 @@ struct FlightDeckXRApp: App {
         c.crownTurn = 0.16
         c.openUserStore()
         c.openNoticeCacheStore()
+        c.syncAirspacePmTilesPathIfNeeded()
         c.reloadUserFilingStore()
         _ = c.syncDocSyncKeyToRust()
         c.startCockpitFeedReceiver()
@@ -25,10 +21,16 @@ struct FlightDeckXRApp: App {
     }()
     @State private var compositorBridge = XrCompositorBridge()
     @State private var isImmersiveOpen = false
-    /// Default `.mixed` keeps 100% undimmed camera passthrough of the real cockpit & sky;
-    /// `ProgressiveImmersionStyle` is opt-in only when the pilot wants simulated IMC environment dimming.
-    @State private var useProgressiveCrownStyle = false
-    @State private var immersionStyle: ImmersionStyle = .mixed
+    /// Default `.mixed` (visionOS 26+) keeps 100% undimmed camera passthrough of the real cockpit
+    /// & sky; opt-in `useFullImmersion` switches to `.full` backdrop without `ProgressiveImmersionStyle`
+    /// (which restricts `CompositorLayer` capabilities and causes `Layer configuration not supported`).
+    @State private var useFullImmersion = false
+    @State private var immersionStyle: ImmersionStyle = {
+        if #available(visionOS 26.0, *) {
+            return .mixed
+        }
+        return .full
+    }()
 
     var body: some Scene {
         WindowGroup("Sokoly XR", id: "cockpit-deck") {
@@ -36,10 +38,16 @@ struct FlightDeckXRApp: App {
                 controller: controller,
                 compositorBridge: compositorBridge,
                 isImmersiveOpen: $isImmersiveOpen,
-                useProgressiveCrownStyle: $useProgressiveCrownStyle
+                useFullImmersion: $useFullImmersion
             )
-            .onChange(of: useProgressiveCrownStyle) { _, progressive in
-                immersionStyle = progressive ? Self.crownProgressiveStyle : .mixed
+            .onChange(of: useFullImmersion) { _, full in
+                if full {
+                    immersionStyle = .full
+                } else if #available(visionOS 26.0, *) {
+                    immersionStyle = .mixed
+                } else {
+                    immersionStyle = .full
+                }
             }
             .task {
                 // Sweep any persisted volumetric scene sessions from older builds.
@@ -88,11 +96,18 @@ struct FlightDeckXRApp: App {
                 ).start()
             }
         }
-        .immersionStyle(
-            selection: $immersionStyle,
-            in: .mixed,
-            Self.crownProgressiveStyle
-        )
+        .immersionStyle(selection: $immersionStyle, in: .mixed, .full)
+
+        WindowGroup("SSI Controls", id: "ssi-controls") {
+            XrSsiControlsWindow(
+                controller: controller,
+                compositorBridge: compositorBridge
+            )
+        }
+        .windowResizability(.contentSize)
+        .defaultWindowPlacement { _, _ in
+            WindowPlacement(.utilityPanel)
+        }
 
         // Upgrade-safe shim: dismisses any persisted `terrain-volume` session restored by visionOS
         // from older builds instead of trapping on missing `UIWindowSceneSessionRoleVolumetricApplication`.

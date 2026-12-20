@@ -22,6 +22,50 @@ impl FlightDeckSession {
             .map(str::to_owned);
     }
 
+    /// Explicitly activates or clears an approach runway end (`("KEWR", "22L")`) for HITS gates
+    /// and HUD CDI/VDEV approach guidance. Defaults to `None` (flat extended centerlines only).
+    pub fn set_active_approach_runway(&mut self, approach: Option<(&str, &str)>) {
+        self.active_approach_runway = approach.and_then(|(apt, desig)| {
+            let a = apt.trim().to_ascii_uppercase();
+            let d = desig.trim().to_ascii_uppercase();
+            (!a.is_empty() && !d.is_empty()).then_some((a, d))
+        });
+    }
+
+    /// Currently active explicit approach runway end (`(airport_code, designator)`), if any.
+    #[must_use]
+    pub fn active_approach_runway(&self) -> Option<(&str, &str)> {
+        self.active_approach_runway
+            .as_ref()
+            .map(|(a, d)| (a.as_str(), d.as_str()))
+    }
+
+    pub(super) fn effective_active_approach(&self) -> Option<(&str, &str)> {
+        self.active_approach_runway()
+    }
+
+    pub(super) fn active_guidance_selection<'a>(
+        &self,
+        sel: Option<&'a flightdeck_map::terrain::runways::ApproachRunwaySelection>,
+        own: &OwnshipState,
+    ) -> Option<&'a flightdeck_map::terrain::runways::ApproachRunwaySelection> {
+        sel.filter(|_| self.has_active_approach(own))
+    }
+
+    pub(super) fn has_active_approach(&self, own: &OwnshipState) -> bool {
+        self.active_approach_runway.is_some()
+            || own
+                .route
+                .approach_tag
+                .as_deref()
+                .is_some_and(|t| !t.trim().is_empty())
+            || self
+                .panel_route
+                .approach_tag
+                .as_deref()
+                .is_some_and(|t| !t.trim().is_empty())
+    }
+
     /// Resolves an airport identifier (`"KHSV"`, `"KMEM"`, `"N51"`, `"KEWR"`) on `self.planet`.
     #[must_use]
     pub fn lookup_airport(&self, code: &str) -> String {
@@ -226,6 +270,50 @@ impl FlightDeckSession {
         self.kml_player
             .as_ref()
             .map_or_else(|| "{}".to_owned(), KmlReplayPlayer::summary_json)
+    }
+
+    /// Serializes the current unified soft air-wall [`flightdeck_map::airspace::barrier::BarrierShaderGlobalState`]
+    /// as UTF-8 JSON (`"null"` when ownship lacks a valid Earth WGS-84 position).
+    #[must_use]
+    pub fn airspace_barrier_json(&self) -> String {
+        use flightdeck_map::airspace::barrier::{
+            BarrierShaderGlobalState, FixedWingBarrierParams, OwnshipBarrierState,
+        };
+        let own = self.last_fused_ownship.as_ref().unwrap_or(&self.ownship);
+        let Some(own_geo) = own.valid_earth_wgs84_position(&self.planet) else {
+            return "null".to_owned();
+        };
+        let alt_m = own
+            .camera_height_m()
+            .unwrap_or(own_geo.ellipsoidal_height_m);
+        let gs_mps = own
+            .ground_speed_kt
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(0.0)
+            * 0.514_444_444;
+        let track_rad = own
+            .ground_track_true_deg
+            .or(own.true_heading_deg)
+            .filter(|v| v.is_finite())
+            .unwrap_or(0.0)
+            .to_radians();
+        let vz_mps = own
+            .vertical_speed_fpm
+            .filter(|v| v.is_finite())
+            .unwrap_or(0.0)
+            * 0.005_08;
+        let state = BarrierShaderGlobalState::from_ownship(
+            OwnshipBarrierState {
+                lat_deg: own_geo.latitude_deg,
+                lon_deg: own_geo.longitude_deg,
+                alt_m,
+                vel_east_mps: gs_mps * libm::sin(track_rad),
+                vel_north_mps: gs_mps * libm::cos(track_rad),
+                vel_up_mps: vz_mps,
+            },
+            FixedWingBarrierParams::default(),
+        );
+        serde_json::to_string(&state).unwrap_or_else(|_| "null".to_owned())
     }
 
     pub(super) fn advance_primary_source(

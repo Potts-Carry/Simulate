@@ -279,3 +279,89 @@ fn autopilot_throttle_regulates_pitot_airspeed_rather_than_ground_speed() {
     );
     assert!((cmd_pitot.throttle - 0.35).abs() < 0.01);
 }
+
+#[test]
+fn ny_class_b_exclusion_stays_in_hudson_corridor_and_reverses_direction() {
+    for dynamics in EACH_DYNAMICS {
+        let mut run = CorridorRun::new(ScenarioProfile::NyClassBExclusion, dynamics).unwrap();
+        let start_geo = ecef_to_geodetic(run.vehicle().position_ecef);
+        assert!(
+            (start_geo.lat_deg() - ny_class_b::ANCHOR_LAT_DEG).abs() < 0.002,
+            "{dynamics:?}: start lat {}",
+            start_geo.lat_deg()
+        );
+        assert!(
+            (start_geo.lon_deg() - ny_class_b::ANCHOR_LON_DEG).abs() < 0.002,
+            "{dynamics:?}: start lon {}",
+            start_geo.lon_deg()
+        );
+        assert!(
+            (start_geo.height_m - ny_class_b::CRUISE_HEIGHT_M).abs() < 5.0,
+            "{dynamics:?}: start height {}",
+            start_geo.height_m
+        );
+
+        let mut max_height_m = start_geo.height_m;
+        let mut saw_northbound = false;
+        let mut saw_southbound = false;
+        while !run.finished() {
+            run.step().unwrap();
+            let geo = ecef_to_geodetic(run.vehicle().position_ecef);
+            max_height_m = max_height_m.max(geo.height_m);
+            assert!(
+                (40.64..=40.82).contains(&geo.lat_deg())
+                    && (-74.12..=-73.94).contains(&geo.lon_deg()),
+                "{dynamics:?}: out of Hudson corridor bounds at ({:.5}, {:.5})",
+                geo.lat_deg(),
+                geo.lon_deg()
+            );
+            let frame = LocalFrame::at(&geo);
+            let vn = run.vehicle().velocity_ecef.dot(frame.north());
+            if vn > 15.0 {
+                saw_northbound = true;
+            }
+            if vn < -15.0 {
+                saw_southbound = true;
+            }
+        }
+        assert!(
+            max_height_m < 420.0,
+            "{dynamics:?}: max height {max_height_m:.1} m exceeded Class B exclusion buffer"
+        );
+        assert!(
+            saw_northbound && saw_southbound,
+            "{dynamics:?}: {saw_northbound} / {saw_southbound}"
+        );
+    }
+
+    let [mut one, mut two] = [(); 2].map(|()| {
+        CorridorRun::new(ScenarioProfile::NyClassBExclusion, FlightDynamics::Jsbsim).unwrap()
+    });
+    for _ in 0..1_200 {
+        one.step().unwrap();
+        two.step().unwrap();
+    }
+    assert_eq!(bits(&one.vehicle()), bits(&two.vehicle()));
+}
+
+#[test]
+fn ny_class_b_uses_c172_cabin_pilot_eye_not_nose_cowling() {
+    let run = CorridorRun::new(ScenarioProfile::NyClassBExclusion, FlightDynamics::Jsbsim).unwrap();
+    let expected = CameraMount::oblique(
+        crate::C172_PILOT_EYE_BODY_M,
+        0.0,
+        -3.0_f64.to_radians(),
+        0.0,
+    )
+    .pose(&run.vehicle(), glam::DVec3::ZERO);
+    let actual = run.eye_pose();
+    assert!((actual.position_ecef - expected.position_ecef).length() < 1e-9);
+    assert!(actual.orientation.dot(expected.orientation).abs() > 1.0 - 1e-9);
+
+    let nose =
+        CameraMount::forward_nose(CAMERA_OFFSET_BODY_M).pose(&run.vehicle(), glam::DVec3::ZERO);
+    assert!(
+        (actual.position_ecef - nose.position_ecef).length() > 1.0,
+        "NY Class B pilot eye must sit inside the cabin, not at the nose camera"
+    );
+}

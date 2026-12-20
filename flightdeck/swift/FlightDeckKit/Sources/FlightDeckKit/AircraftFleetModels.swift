@@ -231,6 +231,7 @@ public extension UserVehicle {
         let stableUuid = UUID(uuidString: id) ?? UUID()
         let ktas: Double = switch performance.cruiseSpeed {
         case let .knots(k): Double(k)
+        case let .kilometersPerHour(kph): Double(kph) / 1.852
         case let .mach(m): Double(m) * 5.76
         }
         let altFt: Int = switch performance.defaultLevel {

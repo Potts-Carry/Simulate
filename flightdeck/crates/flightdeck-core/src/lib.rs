@@ -4,6 +4,7 @@
 pub mod blend;
 pub mod flight;
 pub mod fusion;
+pub mod hwd_config;
 pub mod instruments;
 pub mod kml;
 pub mod layers;
@@ -49,6 +50,7 @@ pub use fusion::{
     AttitudeFusionMode, DeviceGnssSample, DeviceImuSample, FusionTelemetrySummary,
     OwnshipSensorFusion,
 };
+pub use hwd_config::{DEFAULT_SSI_ANCHOR_CABIN_M, HwdCockpitConfig};
 pub use indicate_instrument_hmd::GLANCE_HOLD_MS;
 pub use instruments::{
     CameraViewPose, HUD_FRAME_DIMS, HWD_OVERLAY_DIMS, HeadPose, InstrumentScenes, InstrumentSuite,

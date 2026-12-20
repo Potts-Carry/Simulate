@@ -4,8 +4,11 @@ import simd
 
 /// Interpreted hand-tracking gesture emitted once per frame for `SSI` & `VR Planning`.
 enum XrHandGestureEvent: Sendable {
-    case orbitDrag(deltaYawDeg: Float, deltaTiltDeg: Float)
     case pinchZoom(factor: Float)
+    case twoHandRotate(deltaYawDeg: Float)
+    case endRotateGesture
+    case twoHandTilt(deltaTiltDeg: Float)
+    case endTiltGesture
     case panGeo(deltaEastM: Float, deltaNorthM: Float)
     case tapWorld(originWorld: SIMD3<Float>, directionWorld: SIMD3<Float>)
     case toggleVrPlanning
@@ -33,22 +36,28 @@ final class XrHandTracker: @unchecked Sendable {
     private var left = HandPinchState()
     private var right = HandPinchState()
     private var lastTwoHandDistance: Float?
+    private var smoothedZoomRatio: Float = 1.0
     private var lastTwoHandAngle: Float?
+    private var lastTwoHandMidpoint: SIMD3<Float>?
+    private var wasBothPinching: Bool = false
     private var lastSingleHandPos: SIMD3<Float>?
 
     let provider: HandTrackingProvider? = HandTrackingProvider.isSupported ? HandTrackingProvider() : nil
 
-    /// Polls latest hand anchors from `HandTrackingProvider` and emits semantic gestures.
+    /// Polls latest hand anchors from `HandTrackingProvider` and emits semantic gestures plus
+    /// whether either hand is currently actively pinching/manipulating.
     func poll(
         nowTime: CFTimeInterval,
         ssiCenterWorld: SIMD3<Float>,
         ssiRadiusM: Float,
+        ssiOrientation: simd_quatf,
+        qSsiFaceUnrotated: simd_quatf,
         isVrPlanning: Bool,
         metersPerWorldMeter: Double,
         headForwardWorld: SIMD3<Float>,
         headPositionWorld: SIMD3<Float>
-    ) -> [XrHandGestureEvent] {
-        guard let provider, provider.state == .running else { return [] }
+    ) -> (events: [XrHandGestureEvent], hasActiveHandInteraction: Bool) {
+        guard let provider, provider.state == .running else { return ([], false) }
         let latest = provider.latestAnchors
         return lock.withLock {
             var events: [XrHandGestureEvent] = []
@@ -59,41 +68,67 @@ final class XrHandTracker: @unchecked Sendable {
             updateHand(&right, anchor: latest.rightHand, nowTime: nowTime)
 
             let bothPinching = left.isPinching && right.isPinching
+            let anyPinching = left.isPinching || right.isPinching
+            let worldToSsiLocal = ssiOrientation.inverse
             if bothPinching {
                 let delta = right.position - left.position
                 let dist = simd_length(delta)
-                let angle = atan2f(delta.z, delta.x)
+                // Project two-hand twist onto the SSI face normal plane (+X East, +Z South).
+                let localDelta = worldToSsiLocal.act(delta)
+                let angle = atan2f(-localDelta.z, localDelta.x)
                 if let prevDist = lastTwoHandDistance, prevDist > 0.03, dist > 0.03 {
-                    let ratio = min(max(dist / prevDist, 0.75), 1.35)
-                    if abs(ratio - 1.0) > 0.008 {
-                        events.append(.pinchZoom(factor: ratio))
+                    let rawRatio = min(max(dist / prevDist, 0.85), 1.18)
+                    // Smooth logarithmic EMA dampening for butter-smooth d-TPP <-> whole-Earth pinch zoom.
+                    smoothedZoomRatio = smoothedZoomRatio * 0.55 + powf(rawRatio, 1.15) * 0.45
+                    if abs(smoothedZoomRatio - 1.0) > 0.005 {
+                        events.append(.pinchZoom(factor: smoothedZoomRatio))
                     }
+                } else {
+                    smoothedZoomRatio = 1.0
                 }
                 if let prevAngle = lastTwoHandAngle {
                     var dAngle = angle - prevAngle
                     if dAngle > .pi { dAngle -= 2.0 * .pi }
                     if dAngle < -.pi { dAngle += 2.0 * .pi }
                     if abs(dAngle) > 0.005 {
-                        events.append(.orbitDrag(deltaYawDeg: dAngle * (180.0 / .pi), deltaTiltDeg: 0))
+                        events.append(.twoHandRotate(deltaYawDeg: dAngle * (180.0 / .pi)))
                     }
                 }
+                let mid = (left.position + right.position) * 0.5
+                if let prevMid = lastTwoHandMidpoint {
+                    let dpMid = mid - prevMid
+                    let localDpMid = qSsiFaceUnrotated.inverse.act(dpMid)
+                    let deltaFaceUpM = -localDpMid.z
+                    let deltaTiltDeg = deltaFaceUpM * 260.0
+                    if abs(deltaTiltDeg) > 0.25 {
+                        events.append(.twoHandTilt(deltaTiltDeg: deltaTiltDeg))
+                    }
+                }
+                wasBothPinching = true
                 lastTwoHandDistance = dist
                 lastTwoHandAngle = angle
+                lastTwoHandMidpoint = mid
                 lastSingleHandPos = nil
-                return events
+                return (events, true)
+            }
+            if wasBothPinching {
+                events.append(.endRotateGesture)
+                events.append(.endTiltGesture)
+                wasBothPinching = false
             }
             lastTwoHandDistance = nil
+            smoothedZoomRatio = 1.0
             lastTwoHandAngle = nil
+            lastTwoHandMidpoint = nil
 
             let activeHand: HandPinchState? = left.isPinching ? left : (right.isPinching ? right : nil)
             if let hand = activeHand {
                 if let prev = lastSingleHandPos {
                     let dp = hand.position - prev
-                    if isVrPlanning {
-                        let scale = Float(max(metersPerWorldMeter, 1.0))
-                        events.append(.panGeo(deltaEastM: -dp.x * scale, deltaNorthM: dp.z * scale))
-                    } else if simd_length(hand.pinchStartPos - ssiCenterWorld) <= (ssiRadiusM + 0.16) {
-                        events.append(.orbitDrag(deltaYawDeg: dp.x * 240.0, deltaTiltDeg: -dp.y * 200.0))
+                    let localDp = worldToSsiLocal.act(dp)
+                    let scale = Float(max(metersPerWorldMeter, 1.0))
+                    if isVrPlanning || simd_length(hand.pinchStartPos - ssiCenterWorld) <= (ssiRadiusM + 0.18) {
+                        events.append(.panGeo(deltaEastM: -localDp.x * scale, deltaNorthM: localDp.z * scale))
                     }
                 }
                 lastSingleHandPos = hand.position
@@ -129,7 +164,8 @@ final class XrHandTracker: @unchecked Sendable {
                 }
             }
 
-            return events
+            let hadRelease = (wasLeftPinch && !left.isPinching) || (wasRightPinch && !right.isPinching)
+            return (events, anyPinching || hadRelease)
         }
     }
 

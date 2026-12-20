@@ -455,3 +455,22 @@ fn scripted_scenario_runs_inside_a_universe_on_one_clock() {
         flight.vehicle_state()
     );
 }
+
+#[test]
+fn ny_class_b_exclusion_loads_and_clears_builtin_hudson_traffic() {
+    let mut flight = Flight::new().expect("flight");
+    flight
+        .select(Some(ScenarioProfile::NyClassBExclusion))
+        .expect("ny class b exclusion");
+    assert_eq!(flight.profile(), Some(ScenarioProfile::NyClassBExclusion));
+    assert_eq!(flight.npc_count(), 4);
+    let anchor = sim_geo::ecef_to_geodetic(flight.vehicle_state().position_ecef);
+    assert!((anchor.lat_deg() - 40.6845).abs() < 0.01);
+    assert!((anchor.lon_deg() + 74.0365).abs() < 0.01);
+    let npcs = flight.evaluate_npcs(anchor);
+    assert_eq!(npcs.len(), 4);
+    assert!(npcs.iter().all(|npc| npc.transponder));
+
+    flight.select(None).expect("return to free flight");
+    assert_eq!(flight.npc_count(), 0);
+}

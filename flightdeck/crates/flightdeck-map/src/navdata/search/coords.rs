@@ -1,100 +1,57 @@
-//! Coordinate and Place-Bearing-Distance (`PBD`) parsing helpers for aeronautical search.
-
-use core::f64::consts::PI;
+//! Coordinate, FRD (`JFK180020`), and crossing-radial (`JFK180/DPK270`) parsing helpers for search.
 
 use flightbag::AirportDatabase;
 use flightdeck_link::planet::PlanetaryReference;
 
-use super::super::simwpt::{NavPointKind, NavPointRecord, SimWptIndex};
-use super::super::symbology::{ClassifiedNavFeature, is_legacy_vot_record};
+use super::super::simwpt::{NavPointKind, SimWptIndex};
+use super::super::symbology::ClassifiedNavFeature;
+use super::radials::{parse_crossing_radials, parse_frd};
 
-const METRES_PER_NM: f64 = 1_852.0;
-
-/// Parses an explicit coordinate string or Place-Bearing-Distance (`SBJ090015`) into a synthetic feature.
+/// Parses an explicit ICAO/decimal/DMS coordinate, crossing radial (`JFK180/DPK270`, `JFK180*DPK270`),
+/// or Place-Bearing-Distance / FRD (`JFK180020`) token into a synthetic feature.
 #[must_use]
 pub fn parse_coordinate_or_pbd(
     raw_query: &str,
     index: Option<&SimWptIndex>,
     db: &AirportDatabase,
     planet: &PlanetaryReference,
+    near: Option<(f64, f64)>,
 ) -> Option<ClassifiedNavFeature> {
     let trimmed = raw_query.trim().to_ascii_uppercase();
     if trimmed.is_empty() {
         return None;
     }
     if let Some((lat, lon, label)) = parse_coord_formats(&trimmed) {
-        return Some(make_coord_feature(lat, lon, label));
+        let name = format!("{lat:.4}, {lon:.4}");
+        return Some(make_coord_feature(lat, lon, label, "COORD", name));
     }
-    if planet.is_earth_wgs84()
-        && let Some((lat, lon, label)) = parse_pbd(&trimmed, index, db, planet.render_radius_m)
-    {
-        return Some(make_coord_feature(lat, lon, label));
+    if planet.is_earth_wgs84() {
+        if let Some(res) = parse_crossing_radials(&trimmed, index, db, near) {
+            return Some(make_coord_feature(
+                res.lat_deg,
+                res.lon_deg,
+                res.ident,
+                res.region,
+                res.display_name,
+            ));
+        }
+        if let Some(res) = parse_frd(&trimmed, index, db, planet.render_radius_m, near) {
+            return Some(make_coord_feature(
+                res.lat_deg,
+                res.lon_deg,
+                res.ident,
+                res.region,
+                res.display_name,
+            ));
+        }
     }
     None
 }
 
-fn parse_pbd(
-    token: &str,
-    index: Option<&SimWptIndex>,
-    db: &AirportDatabase,
-    radius_m: f64,
-) -> Option<(f64, f64, String)> {
-    let bytes = token.as_bytes();
-    if bytes.len() < 8 || bytes.len() > 12 {
-        return None;
-    }
-    let split = bytes.len() - 6;
-    let (anchor_ident, radial_dist) = token.split_at(split);
-    if !anchor_ident.bytes().all(|b| b.is_ascii_alphanumeric())
-        || !radial_dist.bytes().all(|b| b.is_ascii_digit())
-    {
-        return None;
-    }
-    let bearing_deg: f64 = radial_dist.get(0..3)?.parse().ok()?;
-    let dist_nm: f64 = radial_dist.get(3..6)?.parse().ok()?;
-    if bearing_deg > 360.0 || dist_nm <= 0.0 || dist_nm > 999.0 {
-        return None;
-    }
-
-    let (lat0, lon0, magvar) = resolve_anchor(anchor_ident, index, db)?;
-    let true_brg_deg = (bearing_deg + magvar).rem_euclid(360.0);
-    let (lat1, lon1) = project_radial(radius_m, lat0, lon0, true_brg_deg, dist_nm * METRES_PER_NM);
-    Some((lat1, lon1, format!("{anchor_ident}{radial_dist}")))
-}
-
-fn resolve_anchor(
-    ident: &str,
-    index: Option<&SimWptIndex>,
-    db: &AirportDatabase,
-) -> Option<(f64, f64, f64)> {
-    if let Some(idx) = index {
-        let mut best: Option<&NavPointRecord> = None;
-        for rec in idx.search_prefix(ident, 16) {
-            if rec.ident != ident || is_legacy_vot_record(rec) {
-                continue;
-            }
-            if best.is_none_or(|b| rec.kind.prominence_rank() < b.kind.prominence_rank()) {
-                best = Some(rec);
-            }
-        }
-        if let Some(rec) = best {
-            return Some((
-                rec.lat_deg,
-                rec.lon_deg,
-                rec.navaid_mag_var_deg().unwrap_or(0.0),
-            ));
-        }
-    }
-    db.by_code(ident)
-        .or_else(|| {
-            (ident.len() == 3)
-                .then(|| format!("K{ident}"))
-                .and_then(|k| db.by_code(&k))
-        })
-        .map(|(_, apt)| (apt.lat_deg, apt.lon_deg, 0.0))
-}
-
 fn parse_coord_formats(raw: &str) -> Option<(f64, f64, String)> {
+    if let Some(hit) = parse_slash_deg_min(raw) {
+        return Some(hit);
+    }
     for sep in ['/', ','] {
         if raw.contains(sep) {
             let parts: Vec<&str> = raw.split(sep).map(str::trim).collect();
@@ -106,28 +63,198 @@ fn parse_coord_formats(raw: &str) -> Option<(f64, f64, String)> {
             }
         }
     }
+    if let Some(hit) = parse_compact_icao_coord(raw) {
+        return Some(hit);
+    }
+    parse_spaced_dms_pair(raw)
+}
 
-    if raw.len() == 11 {
-        let b = raw.as_bytes();
-        if let (Some(&lat_h), Some(&lon_h)) = (b.get(4), b.get(10))
-            && matches!(lat_h, b'N' | b'S')
-            && matches!(lon_h, b'E' | b'W')
-        {
-            let d_lat: f64 = raw.get(0..2)?.parse().ok()?;
-            let m_lat: f64 = raw.get(2..4)?.parse().ok()?;
-            let d_lon: f64 = raw.get(5..8)?.parse().ok()?;
-            let m_lon: f64 = raw.get(8..10)?.parse().ok()?;
-            if m_lat < 60.0 && m_lon < 60.0 {
-                let lat = (d_lat + m_lat / 60.0) * if lat_h == b'S' { -1.0 } else { 1.0 };
-                let lon = (d_lon + m_lon / 60.0) * if lon_h == b'W' { -1.0 } else { 1.0 };
-                if (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon) {
-                    return Some((lat, lon, raw.to_owned()));
-                }
-            }
+fn parse_slash_deg_min(raw: &str) -> Option<(f64, f64, String)> {
+    let (lhs, rhs) = raw.split_once('/')?;
+    if rhs.contains('/') {
+        return None;
+    }
+    let lhs = lhs.trim();
+    let rhs = rhs.trim();
+    // 4030N/07415W
+    if lhs.len() == 5 && rhs.len() == 6 {
+        let lb = lhs.as_bytes();
+        let rb = rhs.as_bytes();
+        let lat_h = *lb.get(4)?;
+        let lon_h = *rb.get(5)?;
+        if matches!(lat_h, b'N' | b'S') && matches!(lon_h, b'E' | b'W') {
+            let lat = parse_dm(lhs.get(0..2)?, lhs.get(2..4)?, lat_h == b'S', 90.0)?;
+            let lon = parse_dm(rhs.get(0..3)?, rhs.get(3..5)?, lon_h == b'W', 180.0)?;
+            return Some((lat, lon, format!("{lhs}/{rhs}")));
         }
     }
+    // 4030/07415 (N/W defaults)
+    if lhs.len() == 4
+        && rhs.len() == 5
+        && lhs.bytes().all(|b| b.is_ascii_digit())
+        && rhs.bytes().all(|b| b.is_ascii_digit())
+    {
+        let lat = parse_dm(lhs.get(0..2)?, lhs.get(2..4)?, false, 90.0)?;
+        let lon = parse_dm(rhs.get(0..3)?, rhs.get(3..5)?, true, 180.0)?;
+        return Some((lat, lon, format!("{lhs}/{rhs}")));
+    }
+    None
+}
 
-    parse_spaced_dms_pair(raw)
+fn parse_compact_icao_coord(raw: &str) -> Option<(f64, f64, String)> {
+    if !raw.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return None;
+    }
+    match raw.len() {
+        15 => parse_icao_dms_15(raw),
+        11 => parse_icao_dm_11(raw),
+        9 => parse_icao_mixed_9(raw),
+        7 => parse_icao_deg_7(raw),
+        5 => parse_arinc_oceanic_5(raw),
+        _ => None,
+    }
+}
+
+fn parse_icao_dms_15(raw: &str) -> Option<(f64, f64, String)> {
+    let b = raw.as_bytes();
+    let lat_h = *b.get(6)?;
+    let lon_h = *b.get(14)?;
+    if !matches!(lat_h, b'N' | b'S') || !matches!(lon_h, b'E' | b'W') {
+        return None;
+    }
+    let lat = parse_dms(
+        raw.get(0..2)?,
+        raw.get(2..4)?,
+        raw.get(4..6)?,
+        lat_h == b'S',
+        90.0,
+    )?;
+    let lon = parse_dms(
+        raw.get(7..10)?,
+        raw.get(10..12)?,
+        raw.get(12..14)?,
+        lon_h == b'W',
+        180.0,
+    )?;
+    Some((lat, lon, raw.to_owned()))
+}
+
+fn parse_icao_dm_11(raw: &str) -> Option<(f64, f64, String)> {
+    let b = raw.as_bytes();
+    let lat_h = *b.get(4)?;
+    let lon_h = *b.get(10)?;
+    if !matches!(lat_h, b'N' | b'S') || !matches!(lon_h, b'E' | b'W') {
+        return None;
+    }
+    let lat = parse_dm(raw.get(0..2)?, raw.get(2..4)?, lat_h == b'S', 90.0)?;
+    let lon = parse_dm(raw.get(5..8)?, raw.get(8..10)?, lon_h == b'W', 180.0)?;
+    Some((lat, lon, raw.to_owned()))
+}
+
+fn parse_icao_mixed_9(raw: &str) -> Option<(f64, f64, String)> {
+    let b = raw.as_bytes();
+    // DDMM[N|S]DDD[E|W] (e.g. 4030S074E)
+    if let (Some(&lat_h), Some(&lon_h)) = (b.get(4), b.get(8))
+        && matches!(lat_h, b'N' | b'S')
+        && matches!(lon_h, b'E' | b'W')
+    {
+        let lat = parse_dm(raw.get(0..2)?, raw.get(2..4)?, lat_h == b'S', 90.0)?;
+        let lon = parse_deg(raw.get(5..8)?, lon_h == b'W', 180.0)?;
+        return Some((lat, lon, raw.to_owned()));
+    }
+    // DD[N|S]DDDMM[E|W] (e.g. 40N07415E)
+    if let (Some(&lat_h), Some(&lon_h)) = (b.get(2), b.get(8))
+        && matches!(lat_h, b'N' | b'S')
+        && matches!(lon_h, b'E' | b'W')
+    {
+        let lat = parse_deg(raw.get(0..2)?, lat_h == b'S', 90.0)?;
+        let lon = parse_dm(raw.get(3..6)?, raw.get(6..8)?, lon_h == b'W', 180.0)?;
+        return Some((lat, lon, raw.to_owned()));
+    }
+    None
+}
+
+fn parse_icao_deg_7(raw: &str) -> Option<(f64, f64, String)> {
+    let b = raw.as_bytes();
+    let lat_h = *b.get(2)?;
+    let lon_h = *b.get(6)?;
+    if !matches!(lat_h, b'N' | b'S') || !matches!(lon_h, b'E' | b'W') {
+        return None;
+    }
+    let lat = parse_deg(raw.get(0..2)?, lat_h == b'S', 90.0)?;
+    let lon = parse_deg(raw.get(3..6)?, lon_h == b'W', 180.0)?;
+    Some((lat, lon, raw.to_owned()))
+}
+
+/// Parses 5-char ARINC 424 oceanic shorthand (`5030N`, `50N30`, `5030E`, `50E30`, `5030S`, `5030W`, `50S30`, `50W30`).
+fn parse_arinc_oceanic_5(raw: &str) -> Option<(f64, f64, String)> {
+    let b = raw.as_bytes();
+    let (lat_s, lon_s, hem, lon_offset) = if matches!(b.get(4), Some(b'N' | b'S' | b'E' | b'W'))
+        && raw.get(0..4)?.bytes().all(|c| c.is_ascii_digit())
+    {
+        (raw.get(0..2)?, raw.get(2..4)?, *b.get(4)?, 0.0)
+    } else if matches!(b.get(2), Some(b'N' | b'S' | b'E' | b'W'))
+        && raw.get(0..2)?.bytes().all(|c| c.is_ascii_digit())
+        && raw.get(3..5)?.bytes().all(|c| c.is_ascii_digit())
+    {
+        (raw.get(0..2)?, raw.get(3..5)?, *b.get(2)?, 100.0)
+    } else {
+        return None;
+    };
+    let lat_abs: f64 = lat_s.parse().ok()?;
+    let lon_abs: f64 = lon_s.parse::<f64>().ok()? + lon_offset;
+    let (lat_sign, lon_sign) = match hem {
+        b'N' => (1.0, -1.0),
+        b'E' => (1.0, 1.0),
+        b'S' => (-1.0, 1.0),
+        b'W' => (-1.0, -1.0),
+        _ => return None,
+    };
+    let lat = lat_abs * lat_sign;
+    let lon = lon_abs * lon_sign;
+    ((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon)).then_some((
+        lat,
+        lon,
+        raw.to_owned(),
+    ))
+}
+
+fn parse_deg(deg_s: &str, neg: bool, bound: f64) -> Option<f64> {
+    if !deg_s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let val = deg_s.parse::<f64>().ok()? * if neg { -1.0 } else { 1.0 };
+    (-bound..=bound).contains(&val).then_some(val)
+}
+
+fn parse_dm(deg_s: &str, min_s: &str, neg: bool, bound: f64) -> Option<f64> {
+    if !deg_s.bytes().all(|b| b.is_ascii_digit()) || !min_s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let deg: f64 = deg_s.parse().ok()?;
+    let min: f64 = min_s.parse().ok()?;
+    if min >= 60.0 {
+        return None;
+    }
+    let val = (deg + min / 60.0) * if neg { -1.0 } else { 1.0 };
+    (-bound..=bound).contains(&val).then_some(val)
+}
+
+fn parse_dms(deg_s: &str, min_s: &str, sec_s: &str, neg: bool, bound: f64) -> Option<f64> {
+    if !deg_s.bytes().all(|b| b.is_ascii_digit())
+        || !min_s.bytes().all(|b| b.is_ascii_digit())
+        || !sec_s.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let deg: f64 = deg_s.parse().ok()?;
+    let min: f64 = min_s.parse().ok()?;
+    let sec: f64 = sec_s.parse().ok()?;
+    if min >= 60.0 || sec >= 60.0 {
+        return None;
+    }
+    let val = (deg + min / 60.0 + sec / 3_600.0) * if neg { -1.0 } else { 1.0 };
+    (-bound..=bound).contains(&val).then_some(val)
 }
 
 fn parse_spaced_dms_pair(raw: &str) -> Option<(f64, f64, String)> {
@@ -205,13 +332,18 @@ fn format_compact_lat_lon(lat: f64, lon: f64) -> String {
     format!("{:.2}{lat_h}/{:.2}{lon_h}", lat.abs(), lon.abs())
 }
 
-fn make_coord_feature(lat_deg: f64, lon_deg: f64, ident: String) -> ClassifiedNavFeature {
-    let name = format!("{lat_deg:.4}, {lon_deg:.4}");
+fn make_coord_feature(
+    lat_deg: f64,
+    lon_deg: f64,
+    ident: String,
+    region: &str,
+    name: String,
+) -> ClassifiedNavFeature {
     ClassifiedNavFeature {
         ident: ident.clone(),
         kind: NavPointKind::Fix,
         name,
-        region: "COORD".to_owned(),
+        region: region.to_owned(),
         lat_deg,
         lon_deg,
         elev_ft: 0,
@@ -241,23 +373,4 @@ fn make_coord_feature(lat_deg: f64, lon_deg: f64, ident: String) -> ClassifiedNa
         detail_symbol_id: None,
         colocated_vor: false,
     }
-}
-
-fn project_radial(
-    radius_m: f64,
-    lat_deg: f64,
-    lon_deg: f64,
-    true_brg_deg: f64,
-    dist_m: f64,
-) -> (f64, f64) {
-    let angular = dist_m / radius_m.max(1_000.0);
-    let lat1 = lat_deg.to_radians();
-    let lon1 = lon_deg.to_radians();
-    let brg = true_brg_deg.to_radians();
-    let sin_lat2 = lat1.sin() * angular.cos() + lat1.cos() * angular.sin() * brg.cos();
-    let lat2 = sin_lat2.clamp(-1.0, 1.0).asin();
-    let y = brg.sin() * angular.sin() * lat1.cos();
-    let x = angular.cos() - lat1.sin() * lat2.sin();
-    let lon2 = ((lon1 + y.atan2(x) + PI).rem_euclid(2.0 * PI)) - PI;
-    (lat2.to_degrees(), lon2.to_degrees())
 }

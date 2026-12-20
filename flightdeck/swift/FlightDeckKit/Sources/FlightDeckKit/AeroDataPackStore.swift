@@ -1522,7 +1522,7 @@ public final class AeroDataPackStore {
         return false
     }
 
-    private func hasVerifiedInstalledPack(
+    func hasVerifiedInstalledPack(
         authority: AeroDataAuthority,
         effectiveDate: String,
         sha256Hex: String

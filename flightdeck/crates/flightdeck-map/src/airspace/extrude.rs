@@ -2,30 +2,18 @@
 //! volumes and TFRs (supporting `Flightbag` manifold `full` / `walls` / `floor` / `roof` primitives
 //! and suppressing Web Mercator MVT tile-boundary seam edges).
 
-use core::f64::consts::PI;
+mod seam;
 
+use crate::airspace::barrier::{
+    FixedWingBarrierParams, OwnshipBarrierState, evaluate_prism_barrier,
+};
 use crate::airspace::catalog::circle_polygon;
 use crate::airspace::{AirspaceClassStyle, AirspaceRenderVolume};
 use flightbag_core::{AirspacePolygon, AirspaceVolume, AltitudeDatum, VerticalLimit};
 use flightdeck_link::telemetry::FEET_TO_METRES;
+use seam::{ExtrudePart, TileSeamBounds, is_on_tile_seam, parse_mvt_sector_tag};
 use world_core::{DecimalYear, GeodeticPosition, LocalTangentPlane};
 use world_notices::{LateralShape, NoticeAltitude, TfrNotice};
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ExtrudePart {
-    Full,
-    Walls,
-    Floor,
-    Roof,
-}
-
-#[derive(Clone, Copy)]
-struct TileSeamBounds {
-    west_lon: f64,
-    south_lat: f64,
-    east_lon: f64,
-    north_lat: f64,
-}
 
 pub(super) struct VolumeExtrudeSpec<'a> {
     pub airspace_key: &'a str,
@@ -39,6 +27,8 @@ pub(super) struct VolumeExtrudeSpec<'a> {
     pub floor_msl_m: f64,
     pub ceil_msl_m: f64,
     pub own_alt_msl_m: f64,
+    pub barrier_state: OwnshipBarrierState,
+    pub barrier_params: FixedWingBarrierParams,
 }
 
 struct CurtainGeometry {
@@ -138,19 +128,22 @@ pub(super) fn extrude_polygons_enu(
     let z_hi = (spec.ceil_msl_m.max(spec.floor_msl_m + 30.0) - spec.own_alt_msl_m) as f32;
     let mut geom = CurtainGeometry::new(z_hi);
     let mut ownship_inside_lateral = false;
+    let mut max_proximity = 0.0_f32;
 
+    let (eval_state, eval_params) = (spec.barrier_state, spec.barrier_params);
     for poly in spec.polygons {
-        if append_polygon_primitive(
+        let (inside, proximity) = append_polygon_primitive(
             poly,
             plane,
             cull_radius_m,
             (z_lo, z_hi),
             (part, spec.is_sfc_floor, spec.has_floating_floor),
             seam,
+            (eval_state, eval_params),
             &mut geom,
-        ) {
-            ownship_inside_lateral = true;
-        }
+        );
+        ownship_inside_lateral |= inside;
+        max_proximity = max_proximity.max(proximity);
     }
 
     if geom.wall_positions.is_empty() && geom.rim_segments.is_empty() {
@@ -173,9 +166,11 @@ pub(super) fn extrude_polygons_enu(
         wall_indices: geom.wall_indices,
         rim_segments_enu_m: geom.rim_segments,
         label_anchor_enu_m: geom.best_anchor,
+        barrier_proximity: if ownship_inside { 1.0 } else { max_proximity },
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn append_polygon_primitive(
     poly: &AirspacePolygon,
     plane: &LocalTangentPlane,
@@ -183,18 +178,19 @@ fn append_polygon_primitive(
     (z_lo, z_hi): (f32, f32),
     (part, is_sfc_floor, has_floating_floor): (ExtrudePart, bool, bool),
     seam: Option<TileSeamBounds>,
+    (barrier_state, barrier_params): (OwnshipBarrierState, FixedWingBarrierParams),
     geom: &mut CurtainGeometry,
-) -> bool {
+) -> (bool, f32) {
     let ext_en = project_ring_en(&poly.exterior, plane);
     if ext_en.len() < 3 {
-        return false;
+        return (false, 0.0);
     }
     let min_d = ext_en
         .iter()
         .fold(f64::INFINITY, |acc, &(e, n)| acc.min(libm::hypot(e, n)));
     let inside_ext = origin_in_ring_en(&ext_en);
     if !inside_ext && min_d > cull_radius_m {
-        return false;
+        return (false, 0.0);
     }
     let in_hole = poly
         .interiors
@@ -227,15 +223,25 @@ fn append_polygon_primitive(
             ExtrudePart::Walls => {}
         }
     }
-    inside_ext && !in_hole
+    let eval = evaluate_prism_barrier(
+        barrier_state,
+        &ext_en,
+        f64::from(z_lo),
+        f64::from(z_hi),
+        barrier_params,
+    );
+    (inside_ext && !in_hole, eval.proximity)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn extrude_tfr_enu(
     tfr: &TfrNotice,
     own_geo: GeodeticPosition,
     own_alt_msl_m: f64,
     ground_elev_msl_m: f64,
     epoch: DecimalYear,
+    barrier_state: OwnshipBarrierState,
+    barrier_params: FixedWingBarrierParams,
     plane: &LocalTangentPlane,
     cull_radius_m: f64,
 ) -> Option<AirspaceRenderVolume> {
@@ -273,65 +279,14 @@ pub(super) fn extrude_tfr_enu(
             floor_msl_m: floor_m,
             ceil_msl_m: ceil_m,
             own_alt_msl_m,
+            barrier_state,
+            barrier_params,
         },
         plane,
         cull_radius_m,
     )?;
     rendered.ownship_inside = tfr.contains(own_geo, own_alt_msl_m, epoch);
     Some(rendered)
-}
-
-fn parse_mvt_sector_tag(sector: Option<&str>) -> (ExtrudePart, Option<TileSeamBounds>) {
-    let Some(raw) = sector else {
-        return (ExtrudePart::Full, None);
-    };
-    let mut it = raw.split(':');
-    if it.next() != Some("mvt") {
-        return (ExtrudePart::Full, None);
-    }
-    let part = match it.next() {
-        Some("walls") => ExtrudePart::Walls,
-        Some("floor") => ExtrudePart::Floor,
-        Some("roof") => ExtrudePart::Roof,
-        _ => ExtrudePart::Full,
-    };
-    let seam = match (
-        it.next().and_then(|s| s.parse::<u8>().ok()),
-        it.next().and_then(|s| s.parse::<u32>().ok()),
-        it.next().and_then(|s| s.parse::<u32>().ok()),
-    ) {
-        (Some(z), Some(tx), Some(ty)) => Some(tile_seam_bounds(z, tx, ty)),
-        _ => None,
-    };
-    (part, seam)
-}
-
-fn tile_seam_bounds(zoom: u8, tile_x: u32, tile_y: u32) -> TileSeamBounds {
-    let n = f64::from(1u32 << zoom.min(24));
-    let lon_of = |x: u32| (f64::from(x) / n) * 360.0 - 180.0;
-    let lat_of = |y: u32| {
-        let v = f64::from(y) / n;
-        libm::atan(libm::sinh(PI * (1.0 - 2.0 * v))).to_degrees()
-    };
-    TileSeamBounds {
-        west_lon: lon_of(tile_x),
-        east_lon: lon_of(tile_x.saturating_add(1)),
-        north_lat: lat_of(tile_y),
-        south_lat: lat_of(tile_y.saturating_add(1)),
-    }
-}
-
-fn is_on_tile_seam(a: GeodeticPosition, b: GeodeticPosition, s: TileSeamBounds) -> bool {
-    let tol = 2.0e-5;
-    let on_west =
-        (a.longitude_deg - s.west_lon).abs() <= tol && (b.longitude_deg - s.west_lon).abs() <= tol;
-    let on_east =
-        (a.longitude_deg - s.east_lon).abs() <= tol && (b.longitude_deg - s.east_lon).abs() <= tol;
-    let on_north =
-        (a.latitude_deg - s.north_lat).abs() <= tol && (b.latitude_deg - s.north_lat).abs() <= tol;
-    let on_south =
-        (a.latitude_deg - s.south_lat).abs() <= tol && (b.latitude_deg - s.south_lat).abs() <= tol;
-    on_west || on_east || on_north || on_south
 }
 
 fn ear_clip_ring(pts: &[(f64, f64)]) -> Vec<(u32, u32, u32)> {

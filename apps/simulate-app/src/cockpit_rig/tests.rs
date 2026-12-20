@@ -67,7 +67,7 @@ fn the_efb_draws_top_right_then_expands_over_the_dock() -> Result<(), AppSimErro
     let quads = rig.overlay_quads(flight.world());
     let corner = efb_map_rect(size, EfbDisplayMode::CompactCorner, EfbPlacement::default());
     assert_eq!(quads.last().map(|q| q.rect), Some(corner));
-    assert_eq!(quads.len(), 5, "scene, HUD, PFD, HSI, EFB");
+    assert_eq!(quads.len(), 4, "scene, PFD, HSI, EFB");
 
     rig.efb_command(EfbCommand::SetMode(EfbDisplayMode::ExpandedEfb))?;
     let _globe = rig.prepare_frame(&gpu.queue, size, &flight, &cam, &sky, &[])?;
@@ -85,7 +85,11 @@ fn the_efb_draws_top_right_then_expands_over_the_dock() -> Result<(), AppSimErro
     rig.set_avionics_preset(AvionicsPreset::NoMapGauges)?;
     let _globe = rig.prepare_frame(&gpu.queue, size, &flight, &cam, &sky, &[])?;
     assert!(rig.efb_chrome(flight.world()).is_none());
-    assert_eq!(rig.overlay_quads(flight.world()).len(), 4);
+    assert_eq!(
+        rig.overlay_quads(flight.world()).len(),
+        3,
+        "scene, PFD, HSI"
+    );
     gpu.check_device()?;
     Ok(())
 }
@@ -108,11 +112,11 @@ fn hud_forward_second_view_defaults_to_hud_only_and_cockpit_toggles_pfd_hsi()
     assert!(
         rig.shows_pfd()
             && rig.shows_hsi()
-            && rig.shows_conformal_hud()
+            && !rig.shows_conformal_hud()
             && rig.shows_cockpit_interior()
     );
 
-    // Toggle PFD off independently in Cockpit while keeping HSI + HUD on.
+    // Toggle PFD off independently in Cockpit while keeping HSI on and HUD off.
     assert!(!rig.toggle_pfd());
     assert!(!rig.shows_pfd() && rig.shows_hsi() && rig.shows_instruments());
     assert!(!rig.toggle_cockpit_interior());
@@ -123,14 +127,14 @@ fn hud_forward_second_view_defaults_to_hud_only_and_cockpit_toggles_pfd_hsi()
     rig.on_viewport_mode_changed(OperatorViewportMode::Cockpit, next);
     assert!(!rig.shows_pfd() && !rig.shows_hsi() && rig.shows_conformal_hud());
 
-    // Switching back to Cockpit restores the user's cockpit [pfd=false, hsi=true, hud=true] state.
+    // Switching back to Cockpit restores the user's cockpit [pfd=false, hsi=true, hud=false] state.
     rig.supervisor_mut()
         .set_viewport_mode(OperatorViewportMode::Cockpit);
     rig.on_viewport_mode_changed(
         OperatorViewportMode::HudForward,
         OperatorViewportMode::Cockpit,
     );
-    assert!(!rig.shows_pfd() && rig.shows_hsi() && rig.shows_conformal_hud());
+    assert!(!rig.shows_pfd() && rig.shows_hsi() && !rig.shows_conformal_hud());
     Ok(())
 }
 
@@ -208,15 +212,15 @@ fn panels_drawn_apart_leave_the_window_view_to_the_world_and_hud() -> Result<(),
     let _globe = rig.prepare_frame(&gpu.queue, size, &flight, &cam, &sky, &[])?;
     assert_eq!(
         rig.overlay_quads(flight.world()).len(),
-        4,
-        "scene, HUD, PFD, HSI"
+        3,
+        "scene, PFD, HSI"
     );
     assert!(rig.apart_panel_quads(flight.world()).is_none(), "docked");
 
     rig.set_panels_apart(Some([640, 480]));
     let _globe = rig.prepare_frame(&gpu.queue, size, &flight, &cam, &sky, &[])?;
     let window = rig.overlay_quads(flight.world());
-    assert_eq!(window.len(), 2, "scene and HUD only");
+    assert_eq!(window.len(), 1, "scene only");
     assert!(window.iter().all(|q| q.rect == ViewportRect::FULL));
     let [pfd, hsi] = rig
         .apart_panel_quads(flight.world())

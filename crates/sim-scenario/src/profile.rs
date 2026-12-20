@@ -28,11 +28,14 @@ pub enum ScenarioProfile {
     /// C172 flying a closed-loop left-hand traffic pattern at `KEWR` (Newark Liberty
     /// Class B towered `118.300 MHz`, Runway `22L`).
     AirportKewrToweredPattern,
+    /// C172 flying inside the FAA New York Class B Airspace Hudson River Exclusion
+    /// (14 CFR §93.350–§93.353) at `1,100 ft MSL` (`335 m`) below the `1,300 ft` Class B shelf.
+    NyClassBExclusion,
 }
 
 impl ScenarioProfile {
     /// Every profile, in key order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::CorridorNominalCruise,
         Self::CorridorOffSeedAcquisition,
         Self::CorridorAggressiveBank,
@@ -41,9 +44,10 @@ impl ScenarioProfile {
         Self::Apollo11CapsuleReentry,
         Self::Airport47NUncontrolledPattern,
         Self::AirportKewrToweredPattern,
+        Self::NyClassBExclusion,
     ];
 
-    /// The profile on number key `digit`, `1` to `8`.
+    /// The profile on number key `digit`, `1` to `9`.
     pub const fn from_digit(digit: u8) -> Option<Self> {
         match digit {
             1 => Some(Self::CorridorNominalCruise),
@@ -54,6 +58,7 @@ impl ScenarioProfile {
             6 => Some(Self::Apollo11CapsuleReentry),
             7 => Some(Self::Airport47NUncontrolledPattern),
             8 => Some(Self::AirportKewrToweredPattern),
+            9 => Some(Self::NyClassBExclusion),
             _ => None,
         }
     }
@@ -69,6 +74,7 @@ impl ScenarioProfile {
             Self::Apollo11CapsuleReentry => "Apollo 11 CM Reentry",
             Self::Airport47NUncontrolledPattern => "47N C172 Pattern (CTAF)",
             Self::AirportKewrToweredPattern => "KEWR C172 Pattern (Tower)",
+            Self::NyClassBExclusion => "NY Class B Exclusion (Hudson)",
         }
     }
 
@@ -83,7 +89,8 @@ impl ScenarioProfile {
             | Self::CorridorAggressiveBank
             | Self::CorridorSameCellLoiter
             | Self::Airport47NUncontrolledPattern
-            | Self::AirportKewrToweredPattern => 1_782_864_000.0,
+            | Self::AirportKewrToweredPattern
+            | Self::NyClassBExclusion => 1_782_864_000.0,
             // 1969-07-20T20:14:57Z, so the approach's own touchdown, 163 s
             // later, falls on Eagle's contact light at 20:17:40Z.
             Self::Apollo11LunarLanding => -14_183_103.0,
@@ -109,7 +116,7 @@ impl ScenarioProfile {
             Self::Apollo11LunarLanding => ScenarioWorld::LunarTranquility,
             Self::Apollo11CapsuleReentry => ScenarioWorld::EarthGlobe,
             Self::Airport47NUncontrolledPattern => ScenarioWorld::CentralJersey47N,
-            Self::AirportKewrToweredPattern => ScenarioWorld::NewarkKewr,
+            Self::AirportKewrToweredPattern | Self::NyClassBExclusion => ScenarioWorld::NewarkKewr,
         }
     }
 }

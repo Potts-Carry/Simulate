@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::alerts::FlightPlanAlert;
 use crate::icao::FlightRules;
 use crate::lifecycle::{FilingState, FilingStatus, apply_clock_tick};
-use crate::plan::FlightPlanRecord;
+use crate::plan::{FlightPlanRecord, StandbySlotSource};
 
 /// Visual badge classification rendered by thin UIs (`F-01`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,6 +49,15 @@ pub struct FlightPlanListItemView {
     pub requires_arrival_location_on_close: bool,
     /// Active webhook push alerts (`I-01`).
     pub alerts: Vec<FlightPlanAlert>,
+    /// True when this record has a staged standby / preview plan slot.
+    #[serde(default)]
+    pub has_standby: bool,
+    /// Display label of the staged standby plan, if present.
+    #[serde(default)]
+    pub standby_label: Option<String>,
+    /// True when the staged standby plan originated from an ATC amendment.
+    #[serde(default)]
+    pub standby_is_atc_amendment: bool,
     /// Last updated UNIX timestamp.
     pub updated_at_unix: i64,
 }
@@ -92,6 +101,12 @@ impl FlightPlanListView {
                         )
                     }
                 };
+                let has_standby = rec.standby.is_some();
+                let standby_label = rec.standby.as_ref().map(|s| s.label.clone());
+                let standby_is_atc_amendment = rec
+                    .standby
+                    .as_ref()
+                    .is_some_and(|s| s.source == StandbySlotSource::AtcAmendment);
                 FlightPlanListItemView {
                     plan_id: rec.id.as_str().to_owned(),
                     provider_plan_id: provider_id,
@@ -103,6 +118,9 @@ impl FlightPlanListView {
                     can_remove: rec.can_remove_from_list(),
                     requires_arrival_location_on_close: requires_loc,
                     alerts,
+                    has_standby,
+                    standby_label,
+                    standby_is_atc_amendment,
                     updated_at_unix: rec.updated_at_unix,
                 }
             })

@@ -261,7 +261,7 @@ impl NavdataStore {
         let db = flightbag_airports::builtin();
         if !planet.is_earth_wgs84() {
             let mut matches: Vec<ClassifiedNavFeature> = Vec::new();
-            if let Some(coord) = search::parse_coordinate_or_pbd(&query, None, db, planet) {
+            if let Some(coord) = search::parse_coordinate_or_pbd(&query, None, db, planet, near) {
                 matches.push(coord);
             }
             for s in planetary_sites(planet) {
