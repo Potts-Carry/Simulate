@@ -79,6 +79,9 @@ cargo run -p simulate-app --release -- --render-flock-videos videos
 | `sim-scenario` | `crates/sim-scenario` | Deterministic scripted scenarios and the simulation supervisor |
 | `sim-airspace` | `crates/sim-airspace` | [Forkable multi-aircraft research testbed](book/src/airspace.md) with shared pads, policy rollouts and replay |
 | `sim-oms` | `crates/sim-oms` | [OMS Standard v2.5 state machines, UCI contracts, CAL bus, VCRM, and hardware-resource fabric](book/src/oms-and-hardware-fabric.md) |
+| `sim-emso` | `crates/sim-emso` | Sans-IO radar, ESM, jamming, SAIF aperture arbitration, and GNSS impairment hooks |
+| `sim-effects` | `crates/sim-effects` | Deterministic engagement kinematics, subsystem damage mapped to OMS state machines, and BDA reports |
+| `sim-logistics` | `crates/sim-logistics` | Sans-IO fuel, battery, ordnance, electrical power, and thermal-budget resource ledger |
 | `sim-apollo` | `vehicles/apollo-11` | Apollo 11 LM and CSM packages and their sensors |
 | `sim-hst` | `vehicles/hst` | Post-SM4 Hubble Space Telescope package and Soft Capture Mechanism (`SCM`) |
 | `sim-p38g` | `vehicles/p38g` | Lockheed P-38G Lightning package |
