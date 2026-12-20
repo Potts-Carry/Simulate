@@ -131,7 +131,7 @@ fn stream_and_profile(truth: &mut TruthSceneMap, shot: &Shot, out_dir: &Path, re
         frame_ms.push(render_once(truth, step, last_stamp).as_secs_f64() * 1_000.0);
     }
     let _ = render_once(truth, step.wrapping_add(1), last_stamp);
-    let rgba = truth.read_slot_rgba(truth.otw_slot()).unwrap();
+    let rgba = truth.read_slot_rgba_for_test(truth.otw_slot()).unwrap();
     save_shot_png(
         &out_dir.join(format!("{}.png", shot.name)),
         1280,
@@ -183,7 +183,7 @@ fn capture_lighting_variants(truth: &mut TruthSceneMap, out_dir: &Path) {
         7.5, 210.0, 0.2,
     ));
     let _ = render_once(truth, 900, stamp);
-    let dusk_rgba = truth.read_slot_rgba(truth.otw_slot()).unwrap();
+    let dusk_rgba = truth.read_slot_rgba_for_test(truth.otw_slot()).unwrap();
     save_shot_png(&out_dir.join("ny_demo_vz_dusk.png"), 1280, 720, &dusk_rgba);
 
     // Night sky with full moon reflection on the Narrows
@@ -213,7 +213,7 @@ fn capture_lighting_variants(truth: &mut TruthSceneMap, out_dir: &Path) {
         5.0, 225.0, 0.1,
     ));
     let _ = render_once(truth, 901, stamp);
-    let night_rgba = truth.read_slot_rgba(truth.otw_slot()).unwrap();
+    let night_rgba = truth.read_slot_rgba_for_test(truth.otw_slot()).unwrap();
     save_shot_png(
         &out_dir.join("ny_demo_vz_night.png"),
         1280,

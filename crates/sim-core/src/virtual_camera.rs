@@ -12,12 +12,18 @@ use crate::{
 };
 
 mod placement;
+mod replay;
 #[cfg(test)]
 mod tests;
 
 pub use placement::FlybyTracker;
 use placement::{
     AutoZoom, chase_pose, flyby_pose, range_from, world_auto_track_pose, world_fixed_pose,
+};
+pub use replay::{
+    CameraCaptureEvent, MOCK_CAMERA_REPLAY_SCHEMA_VERSION, MockCameraIntrinsicsMeta,
+    MockCameraPoseMeta, MockCameraReplayManifest, MockCameraReplayRecord,
+    REPLAY_MODE_METADATA_ONLY, SemanticObjectObservation, SolarLightingHint,
 };
 
 const BLOCK: &str = "virtual_camera_rig";

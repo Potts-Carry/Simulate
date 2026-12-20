@@ -1,7 +1,5 @@
-//! Simulation core: integer master clock (`TICKS_PER_SECOND`), deterministic
-//! [`Block`] contract, multi-rate scheduling, rigid-body & JSBSim dynamics,
-//! Dryden turbulence, HITL bridges, mounted cameras, and visual-navigation
-//! evaluation harness hosted inline or threaded.
+//! Simulation core: integer master clock, [`Block`] contract, multi-rate scheduling, dynamics,
+//! Dryden turbulence, HITL bridges, mounted cameras, and visual-navigation evaluation harness.
 
 mod airframe;
 pub mod analog;
@@ -88,8 +86,10 @@ pub use turbulence::{
     TurbulenceBlock, TurbulenceConfig, TurbulenceInput, TurbulenceOutput, TurbulenceSnapshot,
 };
 pub use virtual_camera::{
-    AirframeVisibility, FlybyTracker, VirtualCameraPlacement, VirtualCameraRigBlock,
-    VirtualCameraRigSnapshot, VirtualCameraSpec,
+    AirframeVisibility, CameraCaptureEvent, FlybyTracker, MOCK_CAMERA_REPLAY_SCHEMA_VERSION,
+    MockCameraIntrinsicsMeta, MockCameraPoseMeta, MockCameraReplayManifest, MockCameraReplayRecord,
+    REPLAY_MODE_METADATA_ONLY, SemanticObjectObservation, SolarLightingHint,
+    VirtualCameraPlacement, VirtualCameraRigBlock, VirtualCameraRigSnapshot, VirtualCameraSpec,
 };
 pub use visual_harness::{
     FusionEligibility, MapCell, NeesSummary, TwoTierConfig, TwoTierVisualHarness, VisualEstimate,

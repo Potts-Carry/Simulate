@@ -201,12 +201,20 @@ for required_efb in ("flightdeck-link", "flightdeck-map", "flightdeck-core", "ic
         errors.append(f"missing required EFB crate `{required_efb}`")
 for efb_crate in efb_crates:
     efb_closure = runtime_closure(efb_crate)
-    bad_efb = sorted(
-        dep
-        for dep in efb_closure
-        if dep.startswith(("sim-", "aviate", "pilotage"))
-        or dep in {"jsbsim", "simulate-app", "ironbird"}
-    )
+    if efb_crate == "flightdeck-pilotage":
+        bad_efb = sorted(
+            dep
+            for dep in efb_closure
+            if dep.startswith(("sim-", "aviate"))
+            or dep in {"jsbsim", "simulate-app", "ironbird", "flightdeck-core"}
+        )
+    else:
+        bad_efb = sorted(
+            dep
+            for dep in efb_closure
+            if dep.startswith(("sim-", "aviate", "pilotage"))
+            or dep in {"jsbsim", "simulate-app", "ironbird"}
+        )
     if bad_efb:
         errors.append(
             f"`{efb_crate}` must remain decoupled from simulator/FC crates, found: {bad_efb}"
@@ -272,7 +280,9 @@ with Path("Cargo.toml").open("rb") as f:
     cargo_toml = tomllib.load(f)
 
 # Core crates under `crates/*` stay FC/GCS/EFB-independent; Aviate, Pilotage, and FlightDeck
-# belong outside `crates/*`.
+# belong outside `crates/*`. Core crates and headless apps must also never reach `sim-maplibre`
+# or any `*-visual-*` display-only provider crate.
+headless_apps = ("wargame-harness", "nav-trial", "ironbird", "link-replay")
 for member in cargo_toml.get("workspace", {}).get("members", []):
     if not member.startswith("crates/"):
         continue
@@ -280,15 +290,40 @@ for member in cargo_toml.get("workspace", {}).get("members", []):
         mt = tomllib.load(mf)
     crate_name = mt["package"]["name"]
     if crate_name in id_by_name:
+        closure = runtime_closure(crate_name)
         bad_fc = sorted(
             dep
-            for dep in runtime_closure(crate_name)
+            for dep in closure
             if dep.startswith(("aviate", "pilotage", "flightdeck"))
         )
         if bad_fc:
             errors.append(
                 f"core crate `{crate_name}` must stay FC/GCS/EFB-independent, found: {bad_fc}"
             )
+        bad_visual = sorted(
+            dep
+            for dep in closure
+            if dep == "sim-maplibre"
+            or ("-visual-" in dep and not dep.startswith("navigate-"))
+        )
+        if bad_visual:
+            errors.append(
+                f"core crate `{crate_name}` must not depend on display-only visual crate(s): {bad_visual}"
+            )
+for app_name in headless_apps:
+    if app_name not in id_by_name:
+        continue
+    app_closure = runtime_closure(app_name)
+    bad_visual = sorted(
+        dep
+        for dep in app_closure
+        if dep == "sim-maplibre"
+        or ("-visual-" in dep and not dep.startswith("navigate-"))
+    )
+    if bad_visual:
+        errors.append(
+            f"headless app `{app_name}` must not depend on display-only visual crate(s): {bad_visual}"
+        )
 
 required_forbid_clippy = (
     "unwrap_used",
@@ -372,6 +407,34 @@ while IFS= read -r src_file; do
         fail "$src_file: forbidden legacy/misleading public symbol name (Gmat / HaloSeed / target_l2_halo_orbit)"
     fi
 done < <(find crates adapters vehicles -name '*.rs' -type f | sort)
+
+# 6. GPU texture readback / COPY_SRC / map_async allowlist (display-only pixel leakage guard)
+allowed_readback_paths=(
+    "crates/sim-render/src/vector_pass/target.rs"
+    "crates/sim-render/src/aperture/target.rs"
+    "crates/sim-render/src/flock/target.rs"
+    "adapters/sim-maplibre/src/hangar_preview/gpu.rs"
+    "adapters/sim-maplibre/src/water/shoreline.rs"
+    "adapters/sim-maplibre/src/weather_pass/node.rs"
+    "adapters/sim-maplibre/src/weather_pass/gpu.rs"
+    "adapters/sim-maplibre/src/runtime/readback.rs"
+    "apps/simulate-app/src/gallery.rs"
+)
+while IFS= read -r src_file; do
+    if grep -nE 'copy_texture_to_buffer|TextureUsages::COPY_SRC|\.map_async\(' "$src_file" >/dev/null; then
+        allowed=0
+        for ok_path in "${allowed_readback_paths[@]}"; do
+            if [ "$src_file" = "$ok_path" ]; then
+                allowed=1
+                break
+            fi
+        done
+        if [ "$allowed" -eq 0 ]; then
+            fail "$src_file: unaudited GPU readback/COPY_SRC/map_async usage (display-only boundary)"
+        fi
+    fi
+done < <(find crates adapters apps vehicles flightdeck -path '*/src/*.rs' -type f \
+    -not -name 'tests.rs' -not -name '*_tests.rs' -not -path '*/tests/*' | sort)
 
 if [ "$failures" -gt 0 ]; then
     echo "check-architecture: $failures violation(s)" >&2

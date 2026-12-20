@@ -50,7 +50,7 @@ pub fn tessellate_flight_chrome(
         paint_banner(&mut w, text, dw)?;
     }
     if let Some(text) = attribution {
-        paint_attribution(&mut w, text)?;
+        paint_attribution(&mut w, text, dw)?;
     }
     if let Some(report) = performance {
         paint_performance(&mut w, report, dw, banner.is_some())?;
@@ -113,17 +113,75 @@ fn paint_performance(
     Ok(())
 }
 
-fn paint_attribution(w: &mut SceneWriter<'_>, attribution: &str) -> SceneResult {
-    let label = glyph_safe(attribution, 56);
-    if label.is_empty() {
+/// Renders the required Google 3D Tiles attribution caption at the top-left without
+/// harsh truncation, wrapping cleanly across lines if longer than the available width.
+pub(super) fn paint_attribution(
+    w: &mut SceneWriter<'_>,
+    attribution: &str,
+    design_w: f32,
+) -> SceneResult {
+    let lines = wrap_attribution_lines(attribution, design_w);
+    if lines.is_empty() {
         return Ok(());
     }
     let top_left = Anchor {
         h: HAlign::Left,
         v: VAlign::Top,
     };
-    w.fill_color(Rgba8::rgba(226, 236, 248, 170))?;
-    w.text(10.0, 4.0, 7.5, top_left, &label)
+    w.fill_color(Rgba8::rgba(226, 236, 248, 210))?;
+    for (idx, line) in lines.iter().enumerate() {
+        w.text(10.0, 4.0 + (idx as f32) * 10.0, 7.5, top_left, line)?;
+    }
+    Ok(())
+}
+
+/// Overlays Google 3D Tiles attribution on top of an already-tessellated Hub scene so the
+/// required copyright line remains visible even when the `EscMenu` Hub is open.
+pub(super) fn tessellate_attribution_overlay(
+    attribution: &str,
+    surface_px: [u32; 2],
+) -> Result<Vec<VectorVertex>, AppSimError> {
+    let design = flight_chrome_design(None, surface_px);
+    let mut buf = vec![0_u8; 32 * 1024];
+    let mut w = SceneWriter::new(&mut buf)?;
+    w.begin_layer(LayerId::Background)?;
+    paint_attribution(&mut w, attribution, design[0])?;
+    w.end_layer(LayerId::Background)?;
+    let len = w.finish();
+    tessellate(buf.get(..len).unwrap_or_default(), design, surface_px)
+}
+
+fn wrap_attribution_lines(attribution: &str, design_w: f32) -> Vec<String> {
+    let max_chars = ((design_w - 20.0) / (7.5 * super::view::ADVANCE_PER_SIZE))
+        .floor()
+        .clamp(48.0, 220.0) as usize;
+    let clean = glyph_safe(attribution, 512);
+    if clean.is_empty() {
+        return Vec::new();
+    }
+    let mut lines = Vec::new();
+    let mut current = String::new();
+    for word in clean.split_whitespace() {
+        let candidate_len = if current.is_empty() {
+            word.len()
+        } else {
+            current.len().saturating_add(1).saturating_add(word.len())
+        };
+        if !current.is_empty() && candidate_len > max_chars {
+            lines.push(std::mem::take(&mut current));
+            if lines.len() >= 3 {
+                return lines;
+            }
+        }
+        if !current.is_empty() {
+            current.push(' ');
+        }
+        current.push_str(word);
+    }
+    if !current.is_empty() {
+        lines.push(current);
+    }
+    lines
 }
 
 fn paint_space_chrome(
@@ -401,6 +459,13 @@ mod tests {
             let [x, y] = v.pos_px;
             x < 400.0 && y < 24.0
         }));
+
+        let long_attr = "Map data Google, Airbus, Maxar Technologies, CNES, Vexcel Imaging, USGS, NOAA, Sanborn, Bluesky";
+        let wrapped = super::wrap_attribution_lines(long_attr, 360.0);
+        assert!(wrapped.len() >= 2);
+        let rejoined = wrapped.join(" ");
+        assert!(rejoined.contains("VEXCEL"));
+        assert!(rejoined.contains("BLUESKY"));
         Ok(())
     }
 }

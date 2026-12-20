@@ -5,13 +5,23 @@ use loro::{ExportMode, LoroDoc, LoroMap, LoroValue};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 
+#[cfg(not(target_arch = "wasm32"))]
 mod wire;
 
 use crate::error::StoreError;
 use crate::schema::{UserWriteBatch, encode_op_key, encode_pair_key};
 use crate::user_store::UserStore;
 
-const NS_ATC_FILING: &str = "atc_filing_status";
+/// Local-only namespace holding authoritative ATC filing status (never stored in CRDT).
+pub const NS_ATC_FILING: &str = "atc_filing_status";
+/// Canonical document ID for shared mission drafts/plans.
+pub const DOC_MISSIONS: &str = "missions";
+
+/// Formats the canonical CRDT document identifier for a shared operation (`"op:<op_id>"`).
+#[must_use]
+pub fn operation_doc_id(op_id: &str) -> String {
+    format!("op:{op_id}")
+}
 
 /// Partitioned Tier-2 CRDT document families supported by `UserStore`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,6 +32,8 @@ pub enum SyncDocKind {
     Fleet,
     /// Editable ICAO flight plan drafts (`FlightPlanDraftRecord` map, zero ATC filing status).
     Plans,
+    /// Shared mission packages (`"missions"`, never authoritative ATC filing or live leases).
+    Missions,
     /// Year-partitioned digital pilot logbook (`"logbook:<year>"`).
     Logbook(u16),
 }
@@ -34,6 +46,7 @@ impl SyncDocKind {
             Self::Profile => "profile".to_owned(),
             Self::Fleet => "fleet".to_owned(),
             Self::Plans => "plans".to_owned(),
+            Self::Missions => DOC_MISSIONS.to_owned(),
             Self::Logbook(year) => format!("logbook:{year}"),
         }
     }

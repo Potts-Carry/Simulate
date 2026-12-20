@@ -220,6 +220,10 @@ impl Google3dTilesManager {
                 || self.pending_gpu_clear)
     }
 
+    pub(crate) fn has_resident_or_drawn_tiles(&self) -> bool {
+        self.resident_count() > 0 || !self.drawn.is_empty()
+    }
+
     pub(crate) fn status(&self) -> GoogleTilesStatus {
         let Some(_cfg) = &self.config else {
             return GoogleTilesStatus::Disabled;

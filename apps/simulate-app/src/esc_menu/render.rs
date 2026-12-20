@@ -2,7 +2,9 @@
 
 use sim_render::{VectorScenePass, VectorTarget};
 
-use super::flight_chrome::{LoadingChrome, tessellate_flight_chrome};
+use super::flight_chrome::{
+    LoadingChrome, tessellate_attribution_overlay, tessellate_flight_chrome,
+};
 use super::scene::{Highlights, tessellate_banner, tessellate_hub};
 use super::view::HubView;
 use crate::cockpit_rig::Performance;
@@ -21,6 +23,15 @@ pub enum OverlayContent<'a> {
         view: &'a HubView,
         /// Focus and hover.
         highlights: Highlights,
+    },
+    /// The open hub with required Google 3D Tiles attribution kept visible above the overlay.
+    HubWithAttribution {
+        /// The laid-out hub.
+        view: &'a HubView,
+        /// Focus and hover.
+        highlights: Highlights,
+        /// Active provider copyright attribution.
+        attribution: Option<&'a str>,
     },
     /// A one-line banner over the flight.
     Banner(&'a str),
@@ -159,6 +170,17 @@ impl MenuOverlay {
         let vertices = match content {
             OverlayContent::Hidden | OverlayContent::FlightChrome { .. } => return Ok(()),
             OverlayContent::Hub { view, highlights } => tessellate_hub(view, highlights, [w, h])?,
+            OverlayContent::HubWithAttribution {
+                view,
+                highlights,
+                attribution,
+            } => {
+                let mut verts = tessellate_hub(view, highlights, [w, h])?;
+                if let Some(attr) = attribution {
+                    verts.extend(tessellate_attribution_overlay(attr, [w, h])?);
+                }
+                verts
+            }
             OverlayContent::Banner(text) => tessellate_banner(text, [w, h])?,
         };
         self.encode_target(device, queue, [w, h], &vertices)

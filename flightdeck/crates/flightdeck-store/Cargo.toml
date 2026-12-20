@@ -15,6 +15,7 @@ crdt-loro = ["dep:loro", "dep:serde_json"]
 
 [dependencies]
 chacha20poly1305 = { workspace = true }
+loro = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true, optional = true }
 sha2 = { workspace = true }
@@ -23,7 +24,6 @@ zeroize = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 getrandom = { workspace = true }
-loro = { workspace = true, optional = true }
 redb = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]

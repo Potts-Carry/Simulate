@@ -7,6 +7,20 @@ use serde::{Deserialize, Serialize};
 
 /// Default Tier-2 CRDT documents synchronized for every signed-in user.
 pub const DEFAULT_SYNC_DOCS: [&str; 3] = ["profile", "fleet", "plans"];
+/// Reserved local-only namespace for authoritative ATC filing status (never synced via CRDT).
+pub const RESERVED_LOCAL_ATC_FILING_NS: &str = "atc_filing_status";
+/// Reserved local-only namespace prefix for live vehicle control leases (never synced via CRDT).
+pub const RESERVED_LOCAL_CONTROL_LEASE_PREFIX: &str = "control_lease";
+
+/// Returns `true` when `doc_id` is a permitted CRDT document identifier (non-empty and never
+/// colliding with authoritative ATC filing or live vehicle control lease local-only state).
+#[must_use]
+pub fn is_valid_sync_doc_id(doc_id: &str) -> bool {
+    let trimmed = doc_id.trim();
+    !trimmed.is_empty()
+        && trimmed != RESERVED_LOCAL_ATC_FILING_NS
+        && !trimmed.starts_with(RESERVED_LOCAL_CONTROL_LEASE_PREFIX)
+}
 /// Local-edit debounce interval before pushing to `doc-sync` (`seconds`).
 pub const DOC_SYNC_DEBOUNCE_SECS: i64 = 2;
 /// Background pull cadence when no local edits are pending (`seconds`).
@@ -117,6 +131,28 @@ impl DocSyncPlanner {
             probed_empty: BTreeSet::new(),
             states,
         }
+    }
+
+    /// Registered document IDs tracked by this planner (including dynamic `"missions"` / `"op:<id>"`).
+    #[must_use]
+    pub fn docs(&self) -> &[String] {
+        &self.docs
+    }
+
+    /// Dynamically registers `doc_id` (e.g., `"missions"`, `"op:<id>"`) for sync planning.
+    ///
+    /// Returns `false` if `doc_id` is rejected as invalid/local-only (e.g. `atc_filing_status` or
+    /// `control_lease*`) or was already registered.
+    pub fn register_doc(&mut self, doc_id: &str) -> bool {
+        if !is_valid_sync_doc_id(doc_id) || self.docs.iter().any(|d| d == doc_id) {
+            return false;
+        }
+        self.docs.push(doc_id.to_owned());
+        self.states.entry(doc_id.to_owned()).or_default();
+        if self.key_state == DocSyncKeyState::CanCreateNewKey {
+            self.key_state = DocSyncKeyState::NeedsBootstrapProbe;
+        }
+        true
     }
 
     /// Current anti-split-brain key lifecycle state.

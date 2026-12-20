@@ -18,5 +18,7 @@ mbd-multibody = { workspace = true }
 mbd-systems = { workspace = true }
 glam = { workspace = true }
 jsbsim = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }

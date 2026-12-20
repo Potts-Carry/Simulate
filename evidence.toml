@@ -15,10 +15,11 @@ in_scope = [
     "sim-geo", "sim-link", "sim-spacetime", "sim-atmosphere", "sim-core", "sim-analysis-contract",
     "sim-scenery", "sim-orbital", "sim-analysis", "sim-devices", "sim-xil", "sim-input",
     "sim-render", "sim-mission", "sim-universe", "sim-pack", "sim-scenario",
+    "sim-oms", "sim-airspace", "sim-weather", "sim-rpo", "sim-flock",
     "sim-apollo", "sim-hst", "sim-raketa", "sim-p38g",
     "sim-aviate", "sim-navdata", "sim-indicate", "sim-pilotage", "sim-navigate",
-    "sim-flight-chain", "flightdeck-link", "flightdeck-map", "flightdeck-core", "sim-maplibre", "sim-chain-trial", "sim-link-host",
-    "ironbird", "link-replay", "nav-trial", "simulate-app",
+    "sim-flight-chain", "flightdeck-link", "flightdeck-map", "flightdeck-core", "flightdeck-pilotage", "sim-maplibre", "sim-chain-trial", "sim-link-host",
+    "ironbird", "link-replay", "nav-trial", "wargame-harness", "simulate-app",
 ]
 no_out_of_scope_deps = false
 forbidden_external_transitive = false
@@ -52,7 +53,7 @@ allow_same_layer = false
 
 [[architecture.layers]]
 name = "orbital_devices_render"
-crates = ["sim-orbital", "sim-analysis", "sim-devices", "sim-xil", "sim-input", "sim-render"]
+crates = ["sim-orbital", "sim-analysis", "sim-devices", "sim-xil", "sim-input", "sim-render", "sim-oms", "sim-airspace", "sim-weather", "sim-rpo", "sim-flock"]
 allow_same_layer = false
 
 [[architecture.layers]]
@@ -87,7 +88,7 @@ allow_same_layer = false
 
 [[architecture.layers]]
 name = "adapter_composites"
-crates = ["sim-flight-chain", "flightdeck-core", "sim-maplibre"]
+crates = ["sim-flight-chain", "flightdeck-core", "flightdeck-pilotage", "sim-maplibre"]
 allow_same_layer = false
 
 [[architecture.layers]]
@@ -102,7 +103,7 @@ allow_same_layer = false
 
 [[architecture.layers]]
 name = "apps"
-crates = ["ironbird", "link-replay", "nav-trial", "simulate-app"]
+crates = ["ironbird", "link-replay", "nav-trial", "wargame-harness", "simulate-app"]
 allow_same_layer = false
 
 [[architecture.dep_closures]]

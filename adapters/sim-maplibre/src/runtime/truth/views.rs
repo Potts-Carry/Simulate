@@ -130,9 +130,36 @@ impl TruthSceneMap {
         self.map.view_slot_has_readback_buffer(slot)
     }
 
-    /// Lazily copies `slot`'s color attachment into tight RGBA8 bytes (`width * height * 4`).
+    /// Whether `slot` is cleared for CPU pixel readback and depth-probe extraction.
+    #[must_use]
+    pub fn slot_allows_readback(&self, slot: ViewSlotId) -> bool {
+        if slot != self.otw_slot && Some(slot) != self.otw_right_slot {
+            return true;
+        }
+        self.tiles3d_manager.try_borrow().is_ok_and(|mgr| {
+            mgr.status().policy().allows_readback() && !mgr.has_resident_or_drawn_tiles()
+        })
+    }
+
+    fn ensure_slot_readback_allowed(&self, slot: ViewSlotId) -> Result<(), MapAdapterError> {
+        if self.slot_allows_readback(slot) {
+            return Ok(());
+        }
+        Err(MapAdapterError::DisplayOnlyReadbackForbidden {
+            slot: format!("{slot:?}"),
+            reason: "Google Photorealistic 3D Tiles are active on this OTW slot",
+        })
+    }
+
+    /// Lazily copies `slot` into tight RGBA8 bytes; fails closed on display-only Google OTW slots.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn read_slot_rgba(&self, slot: ViewSlotId) -> Result<Vec<u8>, MapAdapterError> {
+        self.ensure_slot_readback_allowed(slot)?;
+        self.read_slot_rgba_raw(slot)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn read_slot_rgba_raw(&self, slot: ViewSlotId) -> Result<Vec<u8>, MapAdapterError> {
         let texture =
             self.map
                 .view_slot_color_texture(slot)
@@ -141,6 +168,15 @@ impl TruthSceneMap {
                 })?;
         let gpu = self.runtime.host_gpu();
         super::super::readback::read_texture_rgba_blocking(&gpu.device, &gpu.queue, texture)
+    }
+
+    /// Test-only helper allowing unit tests to inspect OTW pixels.
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn read_slot_rgba_for_test(
+        &self,
+        slot: ViewSlotId,
+    ) -> Result<Vec<u8>, MapAdapterError> {
+        self.read_slot_rgba_raw(slot)
     }
 
     /// Zero-copy [`wgpu::TextureView`] of the cockpit OTW color attachment.
@@ -359,10 +395,14 @@ impl TruthSceneMap {
     }
 
     /// Takes the latest completed [`ProbeResults`] for any registered `slot`, if ready.
+    ///
+    /// Fails closed with [`MapAdapterError::DisplayOnlyReadbackForbidden`] when Google 3D Tiles
+    /// are active on `slot`.
     pub fn take_slot_probe_results(
         &mut self,
         slot: ViewSlotId,
     ) -> Result<Option<ProbeResults>, MapAdapterError> {
+        self.ensure_slot_readback_allowed(slot)?;
         self.map
             .take_view_slot_depth_probe_results(slot)
             .map_err(|source| MapAdapterError::MultiView { source })

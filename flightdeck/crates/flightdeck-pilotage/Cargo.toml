@@ -1,0 +1,16 @@
+[package]
+name = "flightdeck-pilotage"
+description = "Thin EFB-to-Pilotage GCS adapter for multi-vehicle monitoring and fenced single-vehicle control leases"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+pilotage-client-session = { workspace = true }
+pilotage-protocol = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }

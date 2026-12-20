@@ -81,6 +81,7 @@ pub fn run_vcrm_audit(input: &VcrmAuditInput) -> VcrmReport {
         check_tier_rollup(&input.package, effective_tier),
         check_position_rates(&input.position_rates_milli_hz),
         check_saif_arbitration(&input.aperture_catalog, &input.aperture_requests),
+        check_display_only_visual_isolation(&input.package),
     ];
     let passed = checks
         .iter()
@@ -340,6 +341,31 @@ fn check_saif_arbitration(
             passed: false,
             severity: VcrmSeverity::Mandatory,
             detail: err.to_string(),
+        },
+    }
+}
+
+fn check_display_only_visual_isolation(pkg: &MissionPackageWorksheet) -> VcrmCheckItem {
+    let violations = pkg.cal_bus_restricted_visual_violations();
+    let passed = violations.is_empty();
+    let isolators = pkg.display_only_isolators.len();
+    VcrmCheckItem {
+        requirement_id: String::from("OMS-DISPLAY-VISUAL-ISOLATION"),
+        section: String::from("6.0/ISOLATOR"),
+        description: String::from(
+            "No Service/Subsystem on DeterministicCalBus declares a RestrictedDisplayOnly visual product origin",
+        ),
+        passed,
+        severity: VcrmSeverity::Mandatory,
+        detail: if passed {
+            format!(
+                "Verified CAL bus visual isolation ({isolators} display-only isolator(s) registered)"
+            )
+        } else {
+            format!(
+                "RestrictedDisplayOnly visual product on DeterministicCalBus element(s): {}",
+                violations.join(", ")
+            )
         },
     }
 }
