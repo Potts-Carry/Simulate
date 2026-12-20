@@ -110,6 +110,12 @@ def nose_gear(assembly):
         fork("WhitePaint").loft(loops)
         fork("Brushed").bar((side * 0.083, 0.0, 0.0), (side * 0.094, 0.0, 0.0), 0.018, 16)
         fork("Oxide").bar((side * 0.094, 0.0, 0.0), (side * 0.098, 0.0, 0.0), 0.011, 6)
+        # Machined steel Cessna tow-bar attachment lugs + flanged collar + hollow pin bore.
+        lug = np.array([side * 0.085, 0.018, 0.026])
+        fork("WhitePaint").bar(lug - side * 0.008 * X, lug + side * 0.008 * X, 0.013, 14)
+        fork("Brushed").bar(lug + side * 0.006 * X, lug + side * 0.014 * X, 0.0125, 16)
+        fork("Chrome").bar(lug + side * 0.013 * X, lug + side * 0.030 * X, 0.0078, 16)
+        fork("InletDark").bar(lug + side * 0.028 * X, lug + side * 0.031 * X, 0.0048, 12)
         fork("Forging").bar(
             (side * 0.070, -0.022, 0.203), (side * 0.101, -0.022, 0.203), 0.008, 6
         )
@@ -158,6 +164,29 @@ def nose_gear(assembly):
         center, Z, [(0.297, 0.0248), (0.297, 0.033), (0.303, 0.033), (0.303, 0.0248)], 28, True
     )
     fixed("WhitePaint").box(center + (0.0, -0.030, 0.326), (0.034, 0.028, 0.020), 0.005, 2)
+
+    # Pleated black rubber nose-gear firewall boot + aluminum retaining flange ring sealing cowl belly.
+    # Lower cowl belly at (0, NOSE_Y=1.280) curves around z = -0.715 -> z_rel = 0.350..0.362.
+    fixed("HardRubber", "FirewallBoot").revolve(
+        center,
+        Z,
+        [
+            (0.326, 0.033),
+            (0.333, 0.044),
+            (0.341, 0.038),
+            (0.350, 0.052),
+            (0.358, 0.046),
+            (0.368, 0.064),
+            (0.382, 0.068),
+        ],
+        28,
+    )
+    fixed("Brushed", "FirewallBootFlange").revolve(
+        center, Z, [(0.350, 0.050), (0.350, 0.070), (0.357, 0.070), (0.357, 0.050)], 28, True
+    )
+    for ang in np.linspace(0.0, 2.0 * np.pi, 6, endpoint=False):
+        fp = center + np.array([0.061 * np.cos(ang), 0.061 * np.sin(ang), 0.351])
+        fixed("Fasteners").bar(fp + 0.004 * Z, fp - 0.003 * Z, 0.0024, 8)
 
     # Horizontal hydraulic shimmy damper mounted on starboard side of the nose strut barrel.
     damper = center + np.array([0.044, -0.026, 0.342])

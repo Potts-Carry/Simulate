@@ -11,6 +11,7 @@ from pathlib import Path
 import antennas
 import cabin
 import cowling
+import empennage
 import exterior
 import numpy as np
 import panel
@@ -116,9 +117,10 @@ def build(output):
     undercarriage.build(assembly)
     antennas.build(assembly, base)
     exterior.build(assembly, base)
+    empennage.build(assembly, base)
     wings.build(assembly, base)
     cowling.build(assembly, base, islands)
-    exterior.grab_handles(assembly)
+    exterior.post_cowling_hardware(assembly)
     assembly.write()
     if not stage.GetRootLayer().Export(str(output)):
         raise ValueError(f"failed to export {output}")

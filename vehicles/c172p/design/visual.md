@@ -96,8 +96,11 @@ sculpted geometry in `usd/c172p_detail.usdc`:
   cowl shoulders joining seamlessly at `Y = 1.754 m` (hugging both `D-ECJB`
   and `N53295` nose cheatlines), twin rolled D-shaped cooling ducts with shaded
   baffle walls and cylinder fins, centered chin carburetor-air induction scoop
-  with dark filter louvre mesh, starboard upper-cowl oil-dipstick access door,
-  upper/lower cowl seams and Camloc fasteners, cowl grab handles, and a
+  with dark filter louvre mesh, flush starboard upper-cowl oil-dipstick access
+  door (3D recessed perimeter groove, bevelled bezel, inboard multi-knuckle
+  piano hinge barrel, and recessed Camloc latch pocket), upper/lower cowl seams
+  and Camloc fasteners, cowl grab handles, nose-belly fuel-strainer (gascolator)
+  drain, O-320 crankcase breather stub and oil quick-drain boss, and a
   port-side beveled stainless O-320 exhaust stack with recessed heat shroud
   (distinct from the later IO-360 C172S starboard exhaust).
 - **McCauley 1C160/DTM7557 75×57 propeller and spinner**: Mounted at POH
@@ -124,21 +127,35 @@ sculpted geometry in `usd/c172p_detail.usdc`:
   radial ventilation webs, flexing tubular main spring legs (`spring_left` /
   `spring_right`), rotating steel brake discs, non-spinning Cleveland hydraulic
   brake calipers with pistons, bleeders and fittings (`brake_left` /
-  `brake_right`), telescoping white nose oleo barrel with wiper seal, chrome
-  piston, cast-alloy nose fork (`nose_fork`), upper/lower scissor torque links,
-  and horizontal hydraulic shimmy damper.
-- **1980s antennas, lights, probes, and control-surface hardware**: Skin-fitted
-  twin swept VHF roof whips with flared bases and 4 flange screws, dorsal
-  stainless ELT whip on contoured teardrop base, fixed-fin VOR V-dipole with
-  side boots and ferrules, sculpted belly transponder airfoil blade and
+  `brake_right`), telescoping white nose oleo barrel with pleated rubber
+  firewall boot and retaining flange, wiper seal, chrome piston, cast-alloy
+  nose fork (`nose_fork`) with machined steel tow-bar lugs, upper/lower scissor
+  torque links, and horizontal hydraulic shimmy damper.
+- **1980s antennas, lights, probes, fuel hardware, and control surfaces**:
+  Skin-fitted twin swept VHF roof whips with flared bases and 4 flange screws,
+  dorsal stainless ELT whip on contoured teardrop base, fixed-fin VOR V-dipole
+  with side boots and ferrules, sculpted belly transponder airfoil blade and
   streamlined marker-beacon canoe, aerodynamic wingtip nav/strobe housings and
   lenses, recessed left-wing landing/taxi light bay with twin chrome parabolic
-  reflectors and clear acrylic cover, stall-warning inlet and vane, heated
-  L-shaped pitot mast and stepped chrome probe, streamlined lift struts with
-  flared cuffs, wing panel seams/inspection covers/fuel caps/tie-down eyes,
-  chordwise flap/aileron pressings, sculpted static discharger wicks seated on
-  trailing edges, rudder tail-light fairing, and articulated right-elevator
-  `ElevatorTrimTab` with hinge knuckles and actuator horn/pushrod.
+  reflectors and clear acrylic cover, left & right wing-root fresh-air intake
+  scoops, stall-warning inlet and vane, heated L-shaped pitot mast and stepped
+  chrome probe mounted cleanly outboard of the left lift-strut cuff
+  (`x = -2.685 m`, aligned with `syspack.json` `pitot_body_m`), curved
+  brushed-aluminum left-wing fuel tank vent tube tucked behind the left
+  lift-strut cuff, historically authentic 3-point carbureted C172P fuel drains
+  (wing-root quick-drain sump under each wing + nose-belly gascolator drain),
+  unpainted aluminum 1980s Cessna umbrella vented fuel caps (`C156003-0101`)
+  with grounding jack holes, streamlined lift struts with flared cuffs and
+  outboard bolted tie-down eyes, aft tailcone belly tie-down ring, exposed
+  slotted-flap track rails and roller carriages (2 per flap), aileron/elevator/
+  rudder hinge brackets and horns, elevator & rudder mass-balance horns,
+  lower-rudder ground-adjustable trim tab, horizontal-stabilizer root fairing
+  fillets, wing panel seams/inspection covers, chordwise flap/aileron pressings,
+  sculpted static discharger wicks seated on trailing edges, rudder tail-light
+  fairing, and a genuine cut-out trapezoidal bay in `Elevator/Surface` housing
+  an articulated sculpted right-elevator `TrimTab` (`2.5 mm` gap, pressed ribs,
+  swept piano hinge, underside horn/clevis/pushrod, driven via `sim:control0`
+  `trim_elevator`).
 
 ## References and provenance
 
