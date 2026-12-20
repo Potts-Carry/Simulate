@@ -8,9 +8,13 @@ use std::f32::consts::PI;
 use glam::Vec3;
 
 use crate::airframe::WING_CHORD_STEPS;
+use crate::drawing::{STAB_CHORD_IN, STAB_LE_FS_IN, fs_to_y};
 use crate::gondola::gondola_point;
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fixed};
-use crate::stations::{BOOM_X, OLIVE_DRAB, boom_point, wing_surface_point};
+use crate::stations::{
+    BOOM_X, HTAIL_Z, NEUTRAL_GRAY, OLIVE_DRAB, RUDDER_HINGE_Y, boom_point, interpolate_fin,
+    wing_surface_point,
+};
 
 /// Chordwise sections per fillet (the wing loft's own cosine spacing, so the fillet's
 /// wing edge runs along the wing mesh's chord lines) and points per section.
@@ -112,4 +116,138 @@ fn build_fillet(mesh: &mut MeshBuilder, body: &Body, dir: f32, guess_x: f32) {
     }
     let n = rows.len().max(1) as f32;
     mesh.loft_open(&rows, Inside::Point(inside / n));
+}
+
+/// Concave aerodynamic root fillets where the horizontal stabiliser meets each tail boom
+/// and vertical fin (both upper olive and lower gray faces, inboard and outboard of both
+/// booms), plus narrow dorsal/ventral fin-to-boom leading-edge root fairings.
+pub(crate) fn tail_fillet_prims() -> Vec<P38MeshPrim> {
+    let mut upper = MeshBuilder::new();
+    let mut lower = MeshBuilder::new();
+    for side in [-1.0_f32, 1.0] {
+        for dir in [-1.0_f32, 1.0] {
+            build_tailplane_fillet(&mut upper, side, dir, 1.0);
+            build_tailplane_fillet(&mut lower, side, dir, -1.0);
+        }
+        // Both dorsal and ventral fin-root fairings belong to the upper (OD 41 / Alclad)
+        // fin scheme so the ventral fin shows no horizontal Neutral Gray stripe at its root.
+        build_fin_boom_root(&mut upper, side, 1.0);
+        build_fin_boom_root(&mut upper, side, -1.0);
+    }
+    vec![
+        fixed(
+            "/P38g/Empennage/TailFillets",
+            P38PartRole::CabinExterior,
+            OLIVE_DRAB,
+            upper,
+        ),
+        fixed(
+            "/P38g/Empennage/TailFilletsUnderside",
+            P38PartRole::CabinExterior,
+            NEUTRAL_GRAY,
+            lower,
+        ),
+    ]
+}
+
+fn naca_thickness(u: f32) -> f32 {
+    let u = u.clamp(0.0, 1.0);
+    5.0 * (0.2969 * u.sqrt() - 0.1260 * u - 0.3516 * u * u + 0.2843 * u.powi(3)
+        - 0.1015 * u.powi(4))
+}
+
+fn fin_half_width(y: f32, z: f32) -> f32 {
+    let (ly, ty, half_t) = interpolate_fin(z);
+    let aft = ty.max(RUDDER_HINGE_Y);
+    let chord = (ly - aft).max(0.02);
+    let u = ((ly - y) / chord).clamp(0.0, 1.0);
+    half_t * naca_thickness(u)
+}
+
+fn tail_wall_half_width(side: f32, dir: f32, y: f32, z: f32) -> f32 {
+    let boom = Body::Boom(side).half_width(dir, y, z);
+    let fin = fin_half_width(y, z);
+    boom.max(fin)
+}
+
+fn build_tailplane_fillet(mesh: &mut MeshBuilder, side: f32, dir: f32, z_sign: f32) {
+    const STEPS: usize = 16;
+    let centre_x = side * BOOM_X;
+    let mut rows = Vec::with_capacity(STEPS + 1);
+    let mut inside = Vec3::ZERO;
+    for i in 0..=STEPS {
+        // Stay strictly within the fixed stabiliser chord ahead of the elevator hinge.
+        let u = (0.5 * (1.0 - (PI * i as f32 / STEPS as f32).cos())).clamp(0.02, 0.96);
+        let y = fs_to_y(STAB_LE_FS_IN + u * STAB_CHORD_IN);
+        let z_stab = HTAIL_Z + z_sign * 0.066 * naca_thickness(u);
+        let le_taper = ((u - 0.02) / 0.24).clamp(0.0, 1.0);
+        let r_base = if z_sign > 0.0 {
+            0.030 + 0.024 * u
+        } else {
+            (0.008 + 0.030 * le_taper) * (0.82 + 0.18 * u)
+        };
+        let wall_c = tail_wall_half_width(side, dir, y, z_stab);
+        let z_wall = z_stab + z_sign * r_base;
+        let wall_w = tail_wall_half_width(side, dir, y, z_wall);
+        let wall_eps = if z_sign > 0.0 { 0.0018 } else { 0.0008 };
+        let on_wall = Vec3::new(centre_x + dir * (wall_w + wall_eps), y, z_wall);
+        let control = Vec3::new(centre_x + dir * wall_c, y, z_stab);
+        let on_stab = Vec3::new(
+            centre_x + dir * (wall_c + r_base),
+            y,
+            z_stab + z_sign * 0.0018,
+        );
+        rows.push(
+            (0..=CURVE_STEPS)
+                .map(|k| {
+                    let t = k as f32 / CURVE_STEPS as f32;
+                    on_wall * (1.0 - t) * (1.0 - t)
+                        + control * 2.0 * t * (1.0 - t)
+                        + on_stab * t * t
+                })
+                .collect::<Vec<_>>(),
+        );
+        inside += control - Vec3::new(dir * 0.04, 0.0, z_sign * 0.04);
+    }
+    let n = rows.len().max(1) as f32;
+    mesh.loft_open(&rows, Inside::Point(inside / n));
+}
+
+fn build_fin_boom_root(mesh: &mut MeshBuilder, side: f32, z_sign: f32) {
+    const STEPS: usize = 10;
+    let centre_x = side * BOOM_X;
+    let (fs0, fs1) = if z_sign > 0.0 {
+        (398.5_f32, 421.0_f32)
+    } else {
+        (402.0_f32, 421.0_f32)
+    };
+    for dir in [-1.0_f32, 1.0] {
+        let mut rows = Vec::with_capacity(STEPS + 1);
+        let mut inside = Vec3::ZERO;
+        for i in 0..=STEPS {
+            let s = i as f32 / STEPS as f32;
+            let y = fs_to_y(fs0 + (fs1 - fs0) * s);
+            let theta_crown = if z_sign > 0.0 { 0.0 } else { PI };
+            let z_boom = boom_point(side, y, theta_crown).z;
+            let r = 0.022 + 0.012 * (1.0 - (2.0 * s - 1.0).powi(2)).max(0.0);
+            let fin_hw = fin_half_width(y, z_boom + z_sign * r).max(0.016);
+            let boom_pt = boom_point(side, y, theta_crown + dir * z_sign * 0.42);
+            let on_fin = Vec3::new(centre_x + dir * (fin_hw + 0.002), y, z_boom + z_sign * r);
+            let control = Vec3::new(centre_x + dir * fin_hw, y, z_boom);
+            let on_boom = boom_pt + Vec3::new(dir * 0.002, 0.0, z_sign * 0.002);
+            rows.push(
+                (0..=CURVE_STEPS)
+                    .map(|k| {
+                        let t = k as f32 / CURVE_STEPS as f32;
+                        on_fin * (1.0 - t) * (1.0 - t)
+                            + control * 2.0 * t * (1.0 - t)
+                            + on_boom * t * t
+                    })
+                    .collect::<Vec<_>>(),
+            );
+            inside += control - Vec3::new(dir * 0.03, 0.0, z_sign * 0.03);
+        }
+        let n = rows.len().max(1) as f32;
+        mesh.loft_open(&rows, Inside::Point(inside / n));
+    }
 }

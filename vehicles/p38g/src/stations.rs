@@ -118,6 +118,12 @@ pub(crate) const WHEEL_WELL_ZINC: P38Material = mat([0.46, 0.52, 0.26], 0.14, 0.
 pub(crate) const COCKPIT_GREEN: P38Material = mat([0.085, 0.12, 0.07], 0.05, 0.7);
 /// Low-sheen black for recesses, seals and non-reflecting housings.
 pub(crate) const PANEL_BLACK: P38Material = mat([0.035, 0.035, 0.037], 0.05, 0.85);
+/// Sanded non-skid black wing-walk coating flanking the central gondola.
+pub(crate) const WALKWAY_BLACK: P38Material = mat([0.024, 0.025, 0.027], 0.0, 0.92);
+/// USAAF red fuel-filler identification lacquer (Spec AN-F-28 / T.O. 07-1-1, approximate).
+pub(crate) const FUEL_CAP_RED: P38Material = mat([0.42, 0.045, 0.035], 0.04, 0.44);
+/// Dull cadmium-plated steel for mooring rings, jacking pads, and external service fittings.
+pub(crate) const CADMIUM_PLATE: P38Material = mat([0.46, 0.46, 0.44], 0.78, 0.36);
 /// The pilot's khaki cotton flying suit (assumed: a 25 % khaki, matte cloth).
 pub(crate) const PILOT_SUIT: P38Material = mat([0.30, 0.24, 0.13], 0.0, 0.9);
 /// His leather flying helmet (assumed: dark russet leather, worn satin).

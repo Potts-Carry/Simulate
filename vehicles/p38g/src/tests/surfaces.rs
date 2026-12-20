@@ -304,3 +304,133 @@ fn multi_livery_skins_produce_distinct_pbr_finishes() {
     assert!(glare.metallic < 0.05 && glare.roughness > 0.60, "{glare:?}");
     assert!(mv.marking_sites().len() > gg.marking_sites().len());
 }
+
+/// The Kollsman Type D-2 pitot-static mast mesh matches `syspack.json` and AAF
+/// `FS-M-19-1492-A` (`WS 225 = -5.715 m`, static holes `28 in` aft of LE, `14-1/4 in`
+/// below the lower wing skin).
+#[test]
+fn pitot_mesh_station_matches_syspack_and_fs_m_19_1492_a() {
+    use crate::airframe::{
+        PITOT_DROP_BELOW_SKIN_M, PITOT_STATIC_AFT_LE_M, PITOT_WS_M, pitot_and_static_model_m,
+    };
+    let manifest: serde_json::Value =
+        serde_json::from_str(crate::p38g_package_source()).expect("syspack.json");
+    let device = manifest["devices"]
+        .as_array()
+        .expect("devices")
+        .iter()
+        .find(|d| d["id"] == "pitot_static")
+        .expect("pitot_static device");
+    let read_vec = |key: &str| {
+        let a = device["kind"]["PitotStatic"][key].as_array().expect(key);
+        [
+            a[0].as_f64().expect("x") as f32,
+            a[1].as_f64().expect("y") as f32,
+            a[2].as_f64().expect("z") as f32,
+        ]
+    };
+    let pitot_frd = read_vec("pitot_body_m");
+    let static_frd = read_vec("static_body_m");
+    let (pitot_model, static_model) = pitot_and_static_model_m();
+    // Model (+X right, +Y fwd, +Z up) -> FRD (+X fwd, +Y right, +Z down).
+    let to_frd = |v: glam::Vec3| [v.y, v.x, -v.z];
+    for (label, got, expected) in [
+        ("pitot_body_m", pitot_frd, to_frd(pitot_model)),
+        ("static_body_m", static_frd, to_frd(static_model)),
+    ] {
+        for i in 0..3 {
+            assert!(
+                (got[i] - expected[i]).abs() < 0.002,
+                "{label}[{i}]: syspack {:.4} vs model {:.4}",
+                got[i],
+                expected[i]
+            );
+        }
+    }
+    assert!((pitot_frd[1] - PITOT_WS_M).abs() < 1e-4);
+    let (lead_y, trail_y, ..) = wing_station(PITOT_WS_M);
+    assert!(((lead_y - static_model.y) - PITOT_STATIC_AFT_LE_M).abs() < 1e-4);
+    let u_static = (lead_y - static_model.y) / (lead_y - trail_y);
+    let skin_z = wing_surface_point(PITOT_WS_M, u_static, false).z;
+    assert!(((skin_z - static_model.z) - PITOT_DROP_BELOW_SKIN_M).abs() < 1e-4);
+
+    // Check actual built PitotMast vertices hit the WS 225 station and forward tip.
+    let prims = p38g_mesh_prims();
+    let mast = prims
+        .iter()
+        .find(|p| p.prim_path == "/P38g/Wing/PitotMast")
+        .expect("PitotMast");
+    let (mut min_x, mut max_x, mut max_y, mut min_z) = (
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        f32::NEG_INFINITY,
+        f32::INFINITY,
+    );
+    for v in &mast.vertices {
+        min_x = min_x.min(v.position[0]);
+        max_x = max_x.max(v.position[0]);
+        max_y = max_y.max(v.position[1]);
+        min_z = min_z.min(v.position[2]);
+    }
+    let mid_x = 0.5 * (min_x + max_x);
+    assert!((mid_x - PITOT_WS_M).abs() < 0.002, "mast mid_x={mid_x:.4}");
+    assert!(
+        (max_y - pitot_model.y).abs() < 0.002,
+        "mast tip_y={max_y:.4} vs {:.4}",
+        pitot_model.y
+    );
+    assert!(
+        (min_z - (pitot_model.z - 0.012)).abs() < 0.004,
+        "mast min_z={min_z:.4} vs {:.4}",
+        pitot_model.z
+    );
+}
+
+#[test]
+fn service_hardware_and_tail_fillets_are_built_and_properly_classified() {
+    let prims = p38g_mesh_prims();
+    for (path, painted) in [
+        ("/P38g/Wing/FuelCaps", false),
+        ("/P38g/Wing/FuelCapCollars", false),
+        ("/P38g/Wing/WalkwayStrips", false),
+        ("/P38g/Wing/ServiceDrains", false),
+        ("/P38g/Wing/JackingPads", false),
+        ("/P38g/Wing/TieDowns", false),
+        ("/P38g/Wing/CoveSeals", true),
+        ("/P38g/Booms/OilAccessDoors", true),
+        ("/P38g/Booms/CoolantFillerCaps", false),
+        ("/P38g/Booms/ServiceHardware", false),
+        ("/P38g/Booms/ServiceDrains", false),
+        ("/P38g/Powerplant/IntercoolerExitFlaps", true),
+        ("/P38g/Powerplant/IntercoolerExitLouvers", false),
+        ("/P38g/Gondola/GunCameraBezel", false),
+        ("/P38g/Gondola/GunCameraLens", false),
+        ("/P38g/Empennage/TailFillets", true),
+        ("/P38g/Empennage/TailFilletsUnderside", true),
+    ] {
+        let prim = prims
+            .iter()
+            .find(|p| p.prim_path == path)
+            .unwrap_or_else(|| panic!("missing prim {path}"));
+        assert!(!prim.vertices.is_empty(), "empty prim {path}");
+        assert_eq!(
+            crate::P38Skin::paints(path),
+            painted,
+            "P38Skin::paints mismatch for {path}"
+        );
+    }
+    // Tail fillets must stay strictly ahead of the elevator hinge line.
+    for path in [
+        "/P38g/Empennage/TailFillets",
+        "/P38g/Empennage/TailFilletsUnderside",
+    ] {
+        let prim = prims.iter().find(|p| p.prim_path == path).expect(path);
+        for v in &prim.vertices {
+            assert!(
+                v.position[1] >= crate::ELEVATOR_HINGE_Y + 0.005,
+                "{path} intrudes past elevator hinge at {:?}",
+                v.position
+            );
+        }
+    }
+}

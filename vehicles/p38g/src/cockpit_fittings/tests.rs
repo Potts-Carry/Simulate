@@ -46,8 +46,9 @@ fn the_switch_boxes_hang_under_the_right_of_the_board() {
     assert!(hi.y < board_y - 0.016);
 }
 
-/// The sight's frame stands at the gunsight's station, across the centreline,
-/// above the sill and the board's crown, with the reflector over its bar.
+/// The N-3B gunsight cradle stands cleanly on top of the inner armor-glass shelf at the
+/// sight's station, clearing both the instrument hood hem and the board's crown, while the
+/// rounded combiner glass sits tilted ~45 deg inside the yoke above the cradle.
 #[test]
 fn the_gunsight_frame_stands_at_the_sights_station_over_the_coaming() {
     let contract = p38g_cockpit_contract();
@@ -55,14 +56,49 @@ fn the_gunsight_frame_stands_at_the_sights_station_over_the_coaming() {
     let prims = fitting_prims();
     let (lo, hi) = bounds(&prims, "/P38g/CockpitInterior/GunsightFrame");
     assert!((0.5 * (lo.y + hi.y) - mount.center_m[1]).abs() < 0.02);
-    assert!((lo.x + hi.x).abs() < 1e-3 && hi.x - lo.x > 0.3);
+    assert!((lo.x + hi.x).abs() < 1e-3);
+    assert!(
+        hi.x - lo.x < 0.15,
+        "compact N-3B cradle should not span the windscreen ({:.3} m)",
+        hi.x - lo.x
+    );
     let board = contract.main_instrument_panel;
     let crown = board.center_m[2] + 0.5 * board.height_m;
     assert!(
-        lo.z > crown,
-        "frame foot {} m under the crown {crown} m",
+        lo.z > crown + 0.05,
+        "cradle foot {:.4} m too close to panel crown {crown:.4} m",
+        lo.z
+    );
+    // Must stay strictly above InstrumentHood/Hem crown (`z = 0.6525 m`).
+    assert!(
+        lo.z > 0.654,
+        "cradle foot {:.4} m intersects InstrumentHood/Hem",
         lo.z
     );
     let (glass_lo, glass_hi) = bounds(&prims, mount.prim_path);
-    assert!(glass_lo.z > lo.z && glass_hi.z < hi.z + 0.08);
+    assert!(glass_lo.z > lo.z && glass_hi.z > hi.z + 0.06);
+    // Combiner plate tilted ~45 deg spans nearly equal depth (`dy`) and height (`dz`).
+    let combiner_span_y = glass_hi.y - glass_lo.y;
+    let combiner_span_z = glass_hi.z - glass_lo.z;
+    assert!(
+        combiner_span_y > 0.055 && combiner_span_z > 0.055,
+        "combiner glass should be tilted ~45 deg, got dy={combiner_span_y:.4} dz={combiner_span_z:.4}"
+    );
+    for extra in [
+        "/P38g/CockpitInterior/GunsightFittings",
+        "/P38g/CockpitInterior/GunsightCondenser",
+    ] {
+        assert!(
+            prims
+                .iter()
+                .any(|p| p.prim_path == extra && !p.vertices.is_empty()),
+            "missing {extra}"
+        );
+    }
+    // Combiner glass must not include the horizontal condenser lens (`z >= 0.736`).
+    assert!(
+        glass_lo.z >= 0.736,
+        "combiner glass should exclude lower condenser lens (lo.z={:.4})",
+        glass_lo.z
+    );
 }

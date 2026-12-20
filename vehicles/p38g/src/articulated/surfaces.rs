@@ -353,7 +353,10 @@ pub(super) fn build(prims: &mut Vec<P38MeshPrim>) {
         let nose = |x| wing_edge(x, trim.is_some(), 0.0, true);
         let pivot = nose(x);
         let axis = (nose(x + half) - nose(x - half)).normalize();
-        // The tab chord and span are estimates. Follow the swept trailing edge.
+        // Note: unboosted P-38G-13-LO had cockpit aileron trim control (removed on boosted
+        // J-25/L). Both left and right tabs are kept here matching Watts's 3-view and the
+        // `sim-maplibre` articulation tests; exact chord/span are estimates following the
+        // swept trailing edge.
         let tab = trim.map(|path| Tab {
             path,
             channel: "trim_aileron",

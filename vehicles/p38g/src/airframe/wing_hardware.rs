@@ -7,13 +7,42 @@
 
 use glam::{DMat4, Vec3};
 
+use crate::drawing::INCH_M;
 use crate::mesh::{
     Inside, MeshBuilder, P38Material, P38MeshPrim, P38PartRole, aerofoil, fixed, glowing, part,
 };
 use crate::stations::{
     BOOM_X, CHROME_OLEO, GEAR_ALUMINIUM, GUNMETAL, NEUTRAL_GRAY, PANEL_BLACK, WHEEL_WELL_ZINC,
-    wing_surface_point,
+    wing_station, wing_surface_point,
 };
+
+/// Exact span station of the Kollsman Type D-2 pitot-static head from AAF Materiel Center
+/// Memorandum Report `FS-M-19-1492-A` (P-38G `42-12690`, 22 Oct 1942): `87 in` inboard of
+/// the `312 in` left wingtip (`WS 225 in = -5.715 m`).
+pub(crate) const PITOT_WS_M: f32 = -225.0 * INCH_M;
+/// Static-port aft offset from the local wing leading edge at `WS 225` (`28 in`, `FS-M-19-1492-A`).
+pub(crate) const PITOT_STATIC_AFT_LE_M: f32 = 28.0 * INCH_M;
+/// Vertical drop of the Type D-2 probe axis below the lower wing skin (`14-1/4 in`, `FS-M-19-1492-A`).
+pub(crate) const PITOT_DROP_BELOW_SKIN_M: f32 = 14.25 * INCH_M;
+/// Total-pressure tip offset ahead of the static holes on the Kollsman Type D-2 head (`4.5 in`, estimate).
+const PITOT_TIP_AHEAD_STATIC_M: f32 = 4.5 * INCH_M;
+/// Streamlined mast vertical axis aft of the static holes (`3.5 in`, estimate).
+const PITOT_MAST_AFT_STATIC_M: f32 = 3.5 * INCH_M;
+
+/// Returns `(pitot_tip_model_m, static_ports_model_m)` in aircraft model coordinates
+/// (`+X` right, `+Y` forward, `+Z` up) per `FS-M-19-1492-A`.
+pub(crate) fn pitot_and_static_model_m() -> (Vec3, Vec3) {
+    let (lead_y, trail_y, ..) = wing_station(PITOT_WS_M);
+    let chord = (lead_y - trail_y).max(0.05);
+    let static_y = lead_y - PITOT_STATIC_AFT_LE_M;
+    let u_static = ((lead_y - static_y) / chord).clamp(0.05, 0.90);
+    let skin = wing_surface_point(PITOT_WS_M, u_static, false);
+    let head_z = skin.z - PITOT_DROP_BELOW_SKIN_M;
+    (
+        Vec3::new(PITOT_WS_M, static_y + PITOT_TIP_AHEAD_STATIC_M, head_z),
+        Vec3::new(PITOT_WS_M, static_y, head_z),
+    )
+}
 
 pub(super) fn build_wing_hardware(prims: &mut Vec<P38MeshPrim>) {
     build_drop_tank_pylons(prims);
@@ -92,68 +121,39 @@ fn build_drop_tank_pylons(prims: &mut Vec<P38MeshPrim>) {
 fn build_kollsman_pitot_mast(prims: &mut Vec<P38MeshPrim>) {
     let mut mast = MeshBuilder::new();
     let mut flange = MeshBuilder::new();
-    let p_tip = wing_surface_point(-6.35, 0.22, false);
+    let (pitot_tip, static_pos) = pitot_and_static_model_m();
+    let (lead_y, trail_y, ..) = wing_station(PITOT_WS_M);
+    let chord = (lead_y - trail_y).max(0.05);
+    let mast_y = static_pos.y - PITOT_MAST_AFT_STATIC_M;
+    let u_mast = ((lead_y - mast_y) / chord).clamp(0.05, 0.90);
+    let p_root = wing_surface_point(PITOT_WS_M, u_mast, false);
+    let head_z = pitot_tip.z;
+    let drop = (p_root.z - head_z).max(0.15);
 
-    // Oval riveted wing mounting flange plate flush to the port lower wing skin.
+    // Oval riveted mounting flange plate seated flush on the port lower wing skin at WS 225.
     flange.ellipsoid(
-        p_tip + Vec3::new(0.0, -0.012, -0.002),
-        Vec3::new(0.026, 0.062, 0.007),
-        14,
+        p_root + Vec3::new(0.0, 0.0, -0.002),
+        Vec3::new(0.028, 0.068, 0.007),
+        16,
         6,
     );
-    // Streamlined airfoil-section vertical mast dropping 21 cm under the port outer wing.
+    // Streamlined flat-sided Kollsman Type D-2 vertical mast dropping 14-1/4 in below skin.
     let sections: Vec<Vec<Vec3>> = [
-        (0.010_f32, 0.072_f32, 0.011_f32),
-        (-0.100, 0.058, 0.0085),
-        (-0.210, 0.046, 0.0068),
+        (0.010_f32, 0.078_f32, 0.011_f32),
+        (-0.45 * drop, 0.064, 0.0088),
+        (-drop + 0.004, 0.050, 0.0072),
     ]
     .into_iter()
-    .map(|(dz, chord, half_t)| {
+    .map(|(dz, chord_m, half_t)| {
         aerofoil(
-            Vec3::new(p_tip.x, p_tip.y + 0.022, p_tip.z + dz),
-            Vec3::new(0.0, -chord, 0.0),
+            Vec3::new(PITOT_WS_M, mast_y + 0.42 * chord_m, p_root.z + dz),
+            Vec3::new(0.0, -chord_m, 0.0),
             Vec3::new(half_t, 0.0, 0.0),
         )
     })
     .collect();
     mast.loft(&sections, true, Inside::Axis);
-
-    // Streamlined elbow bullet fairing and stepped Kollsman heated pitot-static head.
-    let head_z = p_tip.z - 0.212;
-    let axis = Vec3::new(p_tip.x, 0.0, head_z);
-    mast.revolve(
-        axis,
-        Vec3::Y,
-        &[
-            [p_tip.y - 0.048, 0.0],
-            [p_tip.y - 0.040, 0.0075],
-            [p_tip.y - 0.020, 0.0115],
-            [p_tip.y + 0.024, 0.0115],
-            [p_tip.y + 0.032, 0.0085],
-            [p_tip.y + 0.220, 0.0082],
-            [p_tip.y + 0.232, 0.0068],
-            [p_tip.y + 0.355, 0.0056],
-            [p_tip.y + 0.362, 0.0044],
-            [p_tip.y + 0.362, 0.0022],
-            [p_tip.y + 0.340, 0.0022],
-        ],
-        18,
-    );
-    // Static port collar ring & rear heater-cable gland.
-    flange.tube(
-        Vec3::new(p_tip.x, p_tip.y + 0.160, head_z),
-        Vec3::new(p_tip.x, p_tip.y + 0.172, head_z),
-        0.0088,
-        0.0088,
-        14,
-    );
-    flange.tube(
-        Vec3::new(p_tip.x, p_tip.y - 0.056, head_z),
-        Vec3::new(p_tip.x, p_tip.y - 0.044, head_z),
-        0.0045,
-        0.0055,
-        10,
-    );
+    add_pitot_head_and_ports(&mut mast, &mut flange, pitot_tip, static_pos, mast_y);
 
     prims.push(fixed(
         "/P38g/Wing/PitotMast",
@@ -167,6 +167,53 @@ fn build_kollsman_pitot_mast(prims: &mut Vec<P38MeshPrim>) {
         GUNMETAL,
         flange,
     ));
+}
+
+fn add_pitot_head_and_ports(
+    mast: &mut MeshBuilder,
+    flange: &mut MeshBuilder,
+    pitot_tip: Vec3,
+    static_pos: Vec3,
+    mast_y: f32,
+) {
+    let head_z = pitot_tip.z;
+    let axis = Vec3::new(PITOT_WS_M, 0.0, head_z);
+    let tip_y = pitot_tip.y;
+    // Streamlined elbow bullet fairing and stepped Kollsman Type D-2 heated pitot-static head.
+    mast.revolve(
+        axis,
+        Vec3::Y,
+        &[
+            [mast_y - 0.052, 0.0],
+            [mast_y - 0.044, 0.0075],
+            [mast_y - 0.022, 0.0115],
+            [mast_y + 0.026, 0.0115],
+            [mast_y + 0.036, 0.0088],
+            [static_pos.y + 0.020, 0.0082],
+            [static_pos.y + 0.036, 0.0068],
+            [tip_y - 0.007, 0.0058],
+            [tip_y, 0.0046],
+            [tip_y, 0.0022],
+            [tip_y - 0.024, 0.0022],
+        ],
+        18,
+    );
+    // Static-port collar ring centred at exact `FS-M-19-1492-A` static station (`28 in` aft of LE).
+    flange.tube(
+        Vec3::new(PITOT_WS_M, static_pos.y - 0.007, head_z),
+        Vec3::new(PITOT_WS_M, static_pos.y + 0.007, head_z),
+        0.0088,
+        0.0088,
+        14,
+    );
+    // Rear heater-cable gland behind the streamlined elbow.
+    flange.tube(
+        Vec3::new(PITOT_WS_M, mast_y - 0.062, head_z),
+        Vec3::new(PITOT_WS_M, mast_y - 0.048, head_z),
+        0.0045,
+        0.0055,
+        10,
+    );
 }
 
 fn build_wingtip_and_formation_lights(prims: &mut Vec<P38MeshPrim>) {

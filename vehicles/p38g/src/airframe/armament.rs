@@ -53,7 +53,79 @@ pub(super) fn build_nose_armament(prims: &mut Vec<P38MeshPrim>) {
         fasteners,
     ));
     build_shell_chutes(prims);
+    build_nose_gun_camera(prims);
     build_aerial_masts(prims);
+}
+
+/// 16 mm G.S.A.P. nose gun-camera aperture below the 20 mm Hispano AN-M2 cannon.
+/// Early P-38F and P-38G-13-LO aircraft carried the gun camera in the lower central nose
+/// cap before later blocks relocated it to the left wing pylon to escape cannon recoil;
+/// exact bezel diameter and vertical station below the cannon bore are visual estimates.
+fn build_nose_gun_camera(prims: &mut Vec<P38MeshPrim>) {
+    // Seated cleanly flush on the curved forward nose cap directly below the 20 mm Hispano
+    // cannon (`CANNON_MUZZLE.z = +0.036`), extending back into the nose skin so the entire
+    // machined bezel ring and coated optical lens sit proud of the nose loft with zero gap.
+    let axis = Vec3::new(0.0, 0.0, -0.105);
+    let y_front = 3.532_f32;
+    let mut bezel = MeshBuilder::new();
+    let mut bore = MeshBuilder::new();
+    let mut lens = MeshBuilder::new();
+
+    bezel.revolve(
+        axis,
+        Vec3::Y,
+        &[
+            [y_front - 0.055, 0.028],
+            [y_front - 0.004, 0.027],
+            [y_front + 0.004, 0.025],
+            [y_front + 0.005, 0.019],
+            [y_front - 0.004, 0.018],
+            [y_front - 0.030, 0.017],
+        ],
+        22,
+    );
+    bore.revolve(
+        axis,
+        Vec3::Y,
+        &[[y_front - 0.028, 0.017], [y_front - 0.028, 0.0]],
+        16,
+    );
+    lens.revolve(
+        axis,
+        Vec3::Y,
+        &[
+            [y_front - 0.004, 0.018],
+            [y_front, 0.013],
+            [y_front + 0.002, 0.0],
+        ],
+        18,
+    );
+
+    let lens_mat = crate::mesh::P38Material {
+        diffuse_rgb: [0.18, 0.28, 0.34],
+        emissive_rgb: [0.01, 0.02, 0.03],
+        metallic: 0.14,
+        roughness: 0.05,
+        opacity: 0.72,
+    };
+    prims.push(fixed(
+        "/P38g/Gondola/GunCameraBezel",
+        P38PartRole::CabinExterior,
+        GUNMETAL,
+        bezel,
+    ));
+    prims.push(fixed(
+        "/P38g/Gondola/GunCameraBore",
+        P38PartRole::CabinExterior,
+        PANEL_BLACK,
+        bore,
+    ));
+    prims.push(fixed(
+        "/P38g/Gondola/GunCameraLens",
+        P38PartRole::CabinExterior,
+        lens_mat,
+        lens,
+    ));
 }
 
 fn build_hispano_cannon(guns: &mut MeshBuilder, troughs: &mut MeshBuilder) {

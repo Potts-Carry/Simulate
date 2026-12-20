@@ -94,6 +94,17 @@ pub(super) fn detail(prim_path: &str) -> SurfaceDetail {
             grain_pitch_m: 0.0025,
             ..SurfaceDetail::default()
         },
+        // Optical glass, smooth machined gunsight mounts/fittings, and bright
+        // fasteners must not receive coarse cockpit paint grain or weathering.
+        p if p.starts_with("CockpitInterior/Gunsight")
+            || p.contains("/CoverGlass")
+            || p.ends_with("Glass")
+            || p.ends_with("Lens")
+            || p.ends_with("/SnapHeads")
+            || p.ends_with("/Toggles") =>
+        {
+            SurfaceDetail::default()
+        }
         // Every other painted cockpit part keeps its paint's handled, uneven
         // look; the instruments' printed faces and moving parts do not.
         p if p.starts_with("CockpitInterior/") && !p.starts_with("CockpitInterior/Instruments") => {

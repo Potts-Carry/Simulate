@@ -63,6 +63,8 @@ pub(crate) const DRAW_BYTES: usize = 256;
 const KIND_DISPLAY: f32 = 4.0;
 /// Draw kind of a part painted by the asset's baked skin.
 pub(crate) const KIND_SKIN: f32 = 5.0;
+/// Draw kind of an infinity-collimated reflector gunsight combiner glass.
+const KIND_GUNSIGHT: f32 = 7.0;
 /// Radiance of luminous paint under the cockpit's ultraviolet flood lamp at
 /// full night, at the lamp's reference distance: enough to read a dial by,
 /// far below a sunlit face.
@@ -336,7 +338,11 @@ fn material_kind(part: &crate::UsdMeshPart, disc: bool, translucent: bool, radio
             2.0
         }
     } else if translucent {
-        1.0
+        if part.prim_path.ends_with("/GunsightReflector") {
+            KIND_GUNSIGHT
+        } else {
+            1.0
+        }
     } else if radio {
         6.0
     } else if part.surface == PartSurface::Skin {
