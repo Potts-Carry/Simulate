@@ -100,6 +100,7 @@ impl OwnshipSensorFusion {
         if self.last_att_source == "GARMIN AHRS" || self.last_att_source == "GDL-90 AHRS" {
             self.smoother.smooth_attitude(&mut out, now_ms);
         }
+        self.smoother.smooth_velocity(&mut out, now_ms);
         out
     }
 

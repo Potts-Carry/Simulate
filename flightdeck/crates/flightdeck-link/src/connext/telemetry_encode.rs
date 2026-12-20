@@ -63,6 +63,21 @@ pub fn encode_nmea_rmc_record(
     encode_data_record(DATA_KIND, 0x00, 0x20, 0x0000, sentence.as_bytes())
 }
 
+/// Encodes a Garmin `$PGRMV` 3D ENU velocity sentence into a Connext `svc 0x20` record.
+#[must_use]
+pub fn encode_nmea_pgrmv_record(east_mps: f64, north_mps: f64, up_mps: f64) -> Vec<u8> {
+    let e = if east_mps.is_finite() { east_mps } else { 0.0 };
+    let n = if north_mps.is_finite() {
+        north_mps
+    } else {
+        0.0
+    };
+    let u = if up_mps.is_finite() { up_mps } else { 0.0 };
+    let core = format!("PGRMV,{e:.2},{n:.2},{u:.2}");
+    let sentence = format_nmea_sentence(&core);
+    encode_data_record(DATA_KIND, 0x00, 0x20, 0x0000, sentence.as_bytes())
+}
+
 /// Encodes a barometric pressure altitude record (`svc 0x22`, `sub 0x0000`) in feet.
 #[must_use]
 pub fn encode_pressure_altitude_record(pressure_altitude_ft: f32) -> Vec<u8> {

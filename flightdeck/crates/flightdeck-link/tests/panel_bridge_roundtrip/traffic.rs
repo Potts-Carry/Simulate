@@ -219,8 +219,8 @@ fn panel_bridge_60hz_jitter_never_aliases_and_throttles_duplicate_connext_gdl90(
         "expected Connext client duplicate GDL-90 AHRS throttled to <=12 Hz: {connext_udp_ahrs}"
     );
     assert!(
-        (8..=12).contains(&ff_udp_ahrs) && (4..=7).contains(&ff_udp_ownship),
-        "expected ForeFlight spec 10 Hz AHRS ({ff_udp_ahrs}) and 5 Hz ownship ({ff_udp_ownship})"
+        (8..=12).contains(&ff_udp_ahrs) && (14..=24).contains(&ff_udp_ownship),
+        "expected ForeFlight spec 10 Hz AHRS ({ff_udp_ahrs}) and 20 Hz ownship ({ff_udp_ownship})"
     );
     Ok(())
 }

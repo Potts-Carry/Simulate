@@ -14,7 +14,8 @@ use std::time::Duration;
 use flightdeck_link::connext::auth::ConnextAuthConfig;
 use flightdeck_link::connext::device::{ConnextDeviceSession, DeviceAuthMode, DevicePhase};
 use flightdeck_link::connext::telemetry_encode::{
-    encode_nmea_gga_record, encode_nmea_rmc_record, encode_pressure_altitude_record,
+    encode_nmea_gga_record, encode_nmea_pgrmv_record, encode_nmea_rmc_record,
+    encode_pressure_altitude_record,
 };
 use flightdeck_link::connext::{
     ConnextEvent, ConnextIngestor, apply_connext_event, encode_ahrs_record,
@@ -27,7 +28,7 @@ use flightdeck_link::gdl90::{
 use flightdeck_link::panel_bridge::{
     PanelBridgeConfig, PanelBridgeServer, PanelTelemetryFrame, parse_discovery_beacon,
 };
-use flightdeck_link::{OwnshipState, RouteWaypoint};
+use flightdeck_link::{FPM_TO_MPS, KNOTS_TO_MPS, OwnshipState, RouteWaypoint, TelemetryGroup};
 use world::surveillance::{AddressNamespace, EmitterCategory};
 
 fn sample_route() -> Vec<RouteWaypoint> {
@@ -145,6 +146,14 @@ fn connext_open_simulator_telemetry_and_route_roundtrip() -> Result<(), Box<dyn 
     telemetry.extend_from_slice(&encode_nmea_rmc_record(
         39.1300, -75.4660, 118.5, 42.0, -11.8, 43_215,
     ));
+    let gs_mps = 120.0 * KNOTS_TO_MPS;
+    let trk_rad = 45.0_f64.to_radians();
+    let up_mps = 550.0 * FPM_TO_MPS;
+    telemetry.extend_from_slice(&encode_nmea_pgrmv_record(
+        gs_mps * trk_rad.sin(),
+        gs_mps * trk_rad.cos(),
+        up_mps,
+    ));
     telemetry.extend_from_slice(&encode_pressure_altitude_record(2_480.0));
     telemetry.extend_from_slice(&encode_ahrs_record(53.8, 2.5, -14.0));
 
@@ -156,7 +165,17 @@ fn connext_open_simulator_telemetry_and_route_roundtrip() -> Result<(), Box<dyn 
     assert!((ownship.latitude_deg.unwrap_or(0.0) - 39.1300).abs() < 1e-3);
     assert!((ownship.longitude_deg.unwrap_or(0.0) + 75.4660).abs() < 1e-3);
     assert!((ownship.pressure_altitude_ft.unwrap_or(0.0) - 2_480.0).abs() < 0.1);
-    assert!((ownship.ground_speed_kt.unwrap_or(0.0) - 118.5).abs() < 0.2);
+    assert!((ownship.ground_speed_kt.unwrap_or(0.0) - 120.0).abs() < 0.2);
+    assert!((ownship.ground_track_true_deg.unwrap_or(0.0) - 45.0).abs() < 0.2);
+    assert!((ownship.vertical_speed_fpm.unwrap_or(0.0) - 550.0).abs() < 5.0);
+    assert_eq!(
+        ownship.clock.timestamp_ms(TelemetryGroup::GroundVector),
+        Some(500)
+    );
+    assert_eq!(
+        ownship.clock.timestamp_ms(TelemetryGroup::VerticalSpeed),
+        Some(500)
+    );
     assert!((ownship.pitch_deg.unwrap_or(0.0) - 2.5).abs() < 0.05);
     assert!((ownship.roll_deg.unwrap_or(0.0) + 14.0).abs() < 0.05);
 

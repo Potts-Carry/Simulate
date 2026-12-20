@@ -284,7 +284,7 @@ const fn origin_precedence(origin: ObservationOrigin) -> u8 {
     }
 }
 
-const fn delivery_precedence(delivery: DeliveryPath) -> u8 {
+pub(super) const fn delivery_precedence(delivery: DeliveryPath) -> u8 {
     match delivery {
         DeliveryPath::InstalledAvionics => 4,
         DeliveryPath::LocalReceiver => 3,

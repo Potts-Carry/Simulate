@@ -240,49 +240,12 @@ pub(super) fn encode_traffic(sess: &mut FlightDeckSession, now_mono_us: u64) -> 
     let key = *sess.cockpit_feed.active_key()?;
     let now_ms = sess.cockpit_feed.last_panel_rx_ms.max(sess.last_render_ms);
     let now_us = now_ms.saturating_mul(1_000);
-    let extra_ids = sess.active_ownship_identities();
     let ownship_icao24 = sess
         .panel_ownship
         .as_ref()
         .or(sess.gdl90_ownship.as_ref())
         .map_or(0, |id| id.mode_s_code & 0x00FF_FFFF);
-    let (mut list, _pic) = sess.traffic.snapshot(
-        &sess.ownship,
-        &extra_ids,
-        sess.fallback_earth_anchor,
-        &sess.planet,
-        sess.designated_track_id,
-        now_ms,
-    );
-    list.retain(|t| !t.ownship_shadow);
-    sess.filter_xr_traffic(&mut list);
-    list.sort_by(|a, b| {
-        b.threat
-            .cmp(&a.threat)
-            .then_with(|| {
-                ((b.source_mask & SOURCE_MASK_PANEL) != 0)
-                    .cmp(&((a.source_mask & SOURCE_MASK_PANEL) != 0))
-            })
-            .then_with(|| a.slant_range_nm.total_cmp(&b.slant_range_nm))
-            .then_with(|| a.track_id.cmp(&b.track_id))
-    });
-    let obs_times: BTreeMap<u64, u64> = sess
-        .traffic
-        .engine()
-        .snapshots()
-        .map(|h| {
-            let snap = h.snapshot();
-            (snap.id.get(), snap.last_observed_at_micros)
-        })
-        .collect();
-    let mut targets = Vec::with_capacity(list.len().min(MAX_TRAFFIC_BATCH_TARGETS));
-    for t in list.into_iter().take(MAX_TRAFFIC_BATCH_TARGETS) {
-        let obs_age_ms = obs_times
-            .get(&t.track_id)
-            .map_or(0, |&obs_us| now_us.saturating_sub(obs_us) / 1_000)
-            .min(u16::MAX as u64) as u16;
-        targets.push(pack_traffic_entry(&t, obs_age_ms));
-    }
+    let targets = collect_traffic_batch_entries(sess, now_ms, now_us);
     if targets.is_empty() {
         return None;
     }
@@ -306,6 +269,65 @@ pub(super) fn encode_traffic(sess: &mut FlightDeckSession, now_mono_us: u64) -> 
     sess.cockpit_feed.last_traffic_tx_mono_us = Some(now_mono_us);
     sess.cockpit_feed.tx_packets = sess.cockpit_feed.tx_packets.wrapping_add(1);
     Some(bytes)
+}
+
+fn collect_traffic_batch_entries(
+    sess: &mut FlightDeckSession,
+    now_ms: u64,
+    now_us: u64,
+) -> Vec<TrafficBatchEntry> {
+    let extra_ids = sess.active_ownship_identities();
+    let (mut list, _pic) = sess.traffic.snapshot(
+        &sess.ownship,
+        &extra_ids,
+        sess.fallback_earth_anchor,
+        &sess.planet,
+        sess.designated_track_id,
+        now_ms,
+    );
+    list.retain(|t| !t.ownship_shadow);
+    sess.filter_xr_traffic(&mut list);
+    list.sort_by(|a, b| {
+        b.threat
+            .cmp(&a.threat)
+            .then_with(|| {
+                ((b.source_mask & SOURCE_MASK_PANEL) != 0)
+                    .cmp(&((a.source_mask & SOURCE_MASK_PANEL) != 0))
+            })
+            .then_with(|| a.slant_range_nm.total_cmp(&b.slant_range_nm))
+            .then_with(|| a.track_id.cmp(&b.track_id))
+    });
+    let raw_positions: BTreeMap<u64, (u64, f64, f64)> = sess
+        .traffic
+        .engine()
+        .snapshots()
+        .filter_map(|h| {
+            let snap = h.snapshot();
+            let pos = snap.position.as_ref()?;
+            Some((
+                snap.id.get(),
+                (
+                    pos.time.observed_at_micros,
+                    pos.value.latitude_deg,
+                    pos.value.longitude_deg,
+                ),
+            ))
+        })
+        .collect();
+    let mut targets = Vec::with_capacity(list.len().min(MAX_TRAFFIC_BATCH_TARGETS));
+    for mut t in list.into_iter().take(MAX_TRAFFIC_BATCH_TARGETS) {
+        // Pack the unextrapolated raw fix alongside its observation age so the receiver
+        // extrapolates exactly once instead of double-extrapolating and snapping back.
+        let obs_age_ms = if let Some(&(obs_us, raw_lat, raw_lon)) = raw_positions.get(&t.track_id) {
+            t.latitude_deg = raw_lat;
+            t.longitude_deg = raw_lon;
+            (now_us.saturating_sub(obs_us) / 1_000).min(u16::MAX as u64) as u16
+        } else {
+            0
+        };
+        targets.push(pack_traffic_entry(&t, obs_age_ms));
+    }
+    targets
 }
 
 fn pack_traffic_entry(t: &TrafficDisplayTarget, obs_age_ms: u16) -> TrafficBatchEntry {

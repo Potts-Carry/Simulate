@@ -11,6 +11,23 @@ const MAX_ATT_RATE_DPS: f64 = 120.0;
 const MAX_SNAP_ANGLE_DEG: f64 = 45.0;
 const MAX_SNAP_POS_M: f64 = 250.0;
 const MAX_SNAP_ALT_M: f64 = 100.0;
+const VEL_LEAD_MAX_AGE_S: f64 = 0.35;
+const VEL_LEAD_MIN_GS_KT: f64 = 25.0;
+const VEL_RESIDUAL_TAU_S: f64 = 0.030;
+const VEL_FPA_DECAY_TAU_S: f64 = 0.120;
+const VEL_FPA_LEAD_GAIN: f64 = 0.85;
+const VEL_PITCH_CLAMP_DEG: f64 = 25.0;
+
+#[derive(Clone, Copy, Debug)]
+struct VelocityRefSample {
+    true_hdg_deg: f64,
+    pitch_deg: f64,
+    roll_deg: f64,
+    gs_kt: f64,
+    trk_deg: f64,
+    vsi_fpm: f64,
+    timestamp_ms: u64,
+}
 
 #[derive(Clone, Copy, Debug)]
 struct AttitudeSample {
@@ -40,6 +57,9 @@ pub struct LiveKinematicSmoother {
     att_residual_deg: (f64, f64, f64),
     last_pos: Option<PositionSample>,
     pos_residual: (f64, f64, f64, f64),
+    last_vel: Option<VelocityRefSample>,
+    vel_track_residual_deg: f64,
+    vel_fpa_residual_deg: f64,
 }
 
 impl LiveKinematicSmoother {
@@ -50,6 +70,9 @@ impl LiveKinematicSmoother {
         self.att_residual_deg = (0.0, 0.0, 0.0);
         self.last_pos = None;
         self.pos_residual = (0.0, 0.0, 0.0, 0.0);
+        self.last_vel = None;
+        self.vel_track_residual_deg = 0.0;
+        self.vel_fpa_residual_deg = 0.0;
     }
 
     /// Records newly arrived external GNSS position and/or AHRS attitude samples.
@@ -62,6 +85,7 @@ impl LiveKinematicSmoother {
     ) {
         self.observe_attitude(own, now_ms);
         self.observe_position(own, planet, derived_vsi_fpm, now_ms);
+        self.observe_velocity(own, derived_vsi_fpm);
     }
 
     fn observe_attitude(&mut self, own: &OwnshipState, now_ms: u64) {
@@ -261,6 +285,110 @@ impl LiveKinematicSmoother {
         if let Some(pa_ft) = own.pressure_altitude_ft {
             own.pressure_altitude_ft = Some(pa_ft + self.pos_residual.3 * decay);
         }
+    }
+
+    fn observe_velocity(&mut self, own: &OwnshipState, derived_vsi_fpm: Option<f64>) {
+        if !own.ground_vector_valid {
+            return;
+        }
+        let gv_ms = own.clock.timestamp_ms(TelemetryGroup::GroundVector);
+        let vs_ms = own.clock.timestamp_ms(TelemetryGroup::VerticalSpeed);
+        let Some(vel_ms) = gv_ms.into_iter().chain(vs_ms).max() else {
+            return;
+        };
+        let (Some(gs_kt), Some(trk_deg)) = (own.ground_speed_kt, own.ground_track_true_deg) else {
+            return;
+        };
+        let vsi_fpm = own.vertical_speed_fpm.or(derived_vsi_fpm).unwrap_or(0.0);
+        let true_hdg_deg = own
+            .true_heading_deg
+            .or_else(|| self.last_att.map(|a| a.mag_hdg_deg))
+            .unwrap_or(trk_deg);
+        let pitch_deg = own
+            .pitch_deg
+            .or_else(|| self.last_att.map(|a| a.pitch_deg))
+            .unwrap_or(0.0);
+        let roll_deg = own
+            .roll_deg
+            .or_else(|| self.last_att.map(|a| a.roll_deg))
+            .unwrap_or(0.0);
+        let sample = VelocityRefSample {
+            true_hdg_deg,
+            pitch_deg,
+            roll_deg,
+            gs_kt,
+            trk_deg,
+            vsi_fpm,
+            timestamp_ms: vel_ms,
+        };
+        if let Some(prev) = self.last_vel {
+            if prev.timestamp_ms == vel_ms {
+                return;
+            }
+            let dt_s = (vel_ms.saturating_sub(prev.timestamp_ms) as f64) * 0.001;
+            if (0.001..=VEL_LEAD_MAX_AGE_S).contains(&dt_s) && gs_kt >= VEL_LEAD_MIN_GS_KT {
+                let (pred_trk, pred_fpa) = self.predict_velocity(&prev, &sample, dt_s);
+                let new_fpa = libm::atan2(vsi_fpm * FPM_TO_MPS, gs_kt * KNOTS_TO_MPS).to_degrees();
+                self.vel_track_residual_deg =
+                    shortest_deg_delta(pred_trk, trk_deg).clamp(-20.0, 20.0);
+                self.vel_fpa_residual_deg = (pred_fpa - new_fpa).clamp(-15.0, 15.0);
+            } else {
+                self.vel_track_residual_deg = 0.0;
+                self.vel_fpa_residual_deg = 0.0;
+            }
+        }
+        self.last_vel = Some(sample);
+    }
+
+    fn predict_velocity(
+        &self,
+        vel: &VelocityRefSample,
+        cur: &VelocityRefSample,
+        age_s: f64,
+    ) -> (f64, f64) {
+        let res_decay = libm::exp(-age_s / VEL_RESIDUAL_TAU_S);
+        let d_hdg = shortest_deg_delta(cur.true_hdg_deg, vel.true_hdg_deg);
+        let trk_pred =
+            (vel.trk_deg + d_hdg + self.vel_track_residual_deg * res_decay).rem_euclid(360.0);
+        let gs_mps = (cur.gs_kt * KNOTS_TO_MPS).max(1.0);
+        let fpa_ref_deg =
+            libm::atan2(vel.vsi_fpm * FPM_TO_MPS, vel.gs_kt * KNOTS_TO_MPS).to_degrees();
+        let d_pitch =
+            (cur.pitch_deg - vel.pitch_deg).clamp(-VEL_PITCH_CLAMP_DEG, VEL_PITCH_CLAMP_DEG);
+        let fpa_lead = VEL_FPA_LEAD_GAIN * d_pitch * libm::exp(-age_s / VEL_FPA_DECAY_TAU_S);
+        let fpa_pred =
+            (fpa_ref_deg + fpa_lead + self.vel_fpa_residual_deg * res_decay).clamp(-35.0, 35.0);
+        let _ = (gs_mps, cur.roll_deg);
+        (trk_pred, fpa_pred)
+    }
+
+    /// Applies attitude-aided flight-path velocity lead between GNSS/VSI packets (AC 25-11B §5.9)
+    /// while preserving steady-state crosswind crab angle.
+    pub fn smooth_velocity(&self, own: &mut OwnshipState, now_ms: u64) {
+        let Some(vel) = self.last_vel else {
+            return;
+        };
+        if !own.ground_vector_valid || own.ground_speed_kt.unwrap_or(0.0) < VEL_LEAD_MIN_GS_KT {
+            return;
+        }
+        let age_s = (now_ms.saturating_sub(vel.timestamp_ms) as f64) * 0.001;
+        if !(0.0..=VEL_LEAD_MAX_AGE_S).contains(&age_s) {
+            return;
+        }
+        let cur = VelocityRefSample {
+            true_hdg_deg: own.true_heading_deg.unwrap_or(vel.true_hdg_deg),
+            pitch_deg: own.pitch_deg.unwrap_or(vel.pitch_deg),
+            roll_deg: own.roll_deg.unwrap_or(vel.roll_deg),
+            gs_kt: own.ground_speed_kt.unwrap_or(vel.gs_kt),
+            trk_deg: own.ground_track_true_deg.unwrap_or(vel.trk_deg),
+            vsi_fpm: own.vertical_speed_fpm.unwrap_or(vel.vsi_fpm),
+            timestamp_ms: now_ms,
+        };
+        let (trk_pred, fpa_pred_deg) = self.predict_velocity(&vel, &cur, age_s);
+        let gs_mps = cur.gs_kt * KNOTS_TO_MPS;
+        own.ground_track_true_deg = Some(trk_pred);
+        own.vertical_speed_fpm = Some((gs_mps * libm::tan(fpa_pred_deg.to_radians())) / FPM_TO_MPS);
+        own.clock.mark(TelemetryGroup::VerticalSpeed, now_ms);
     }
 }
 

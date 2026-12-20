@@ -24,16 +24,16 @@ use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
 use crate::connext::device::ConnextDeviceSession;
 use crate::connext::encode_ahrs_record;
 use crate::connext::telemetry_encode::{
-    encode_nmea_gga_record, encode_nmea_rmc_record, encode_pressure_altitude_record,
-    encode_traffic_record,
+    encode_nmea_gga_record, encode_nmea_pgrmv_record, encode_nmea_rmc_record,
+    encode_pressure_altitude_record, encode_traffic_record,
 };
-use crate::telemetry::RouteWaypoint;
+use crate::telemetry::{FPM_TO_MPS, KNOTS_TO_MPS, RouteWaypoint};
 
 const TELEMETRY_INTERVAL_MS: u64 = 14;
 const CONNEXT_CLIENT_GDL90_SUPPLEMENT_INTERVAL_MS: u64 = 100;
 const TRAFFIC_INTERVAL_MS: u64 = 100;
 const GDL90_AHRS_INTERVAL_MS: u64 = 100;
-const GDL90_OWNSHIP_INTERVAL_MS: u64 = 200;
+const GDL90_OWNSHIP_INTERVAL_MS: u64 = 50;
 const GDL90_TRAFFIC_INTERVAL_MS: u64 = 500;
 const HEARTBEAT_INTERVAL_MS: u64 = 1_000;
 const DISCOVERY_INTERVAL_MS: u64 = 1_000;
@@ -420,6 +420,13 @@ impl PanelBridgeServer {
                 frame.ground_track_true_deg,
                 frame.mag_var_east_deg,
                 frame.utc_seconds,
+            ));
+            let gs_mps = frame.ground_speed_kt * KNOTS_TO_MPS;
+            let trk_rad = frame.ground_track_true_deg.to_radians();
+            pkt.extend_from_slice(&encode_nmea_pgrmv_record(
+                gs_mps * trk_rad.sin(),
+                gs_mps * trk_rad.cos(),
+                frame.vertical_speed_fpm * FPM_TO_MPS,
             ));
             pkt.extend_from_slice(&encode_pressure_altitude_record(
                 frame.pressure_altitude_ft as f32,

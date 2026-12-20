@@ -284,18 +284,19 @@ impl OwnshipSensorFusion {
         if let Some(alt_m) = own.best_altitude_m() {
             if let Some((prev_alt, prev_ms)) = self.prev_alt_sample {
                 let dt_s = (now_ms.saturating_sub(prev_ms) as f64) * 0.001;
-                if (0.15..=4.0).contains(&dt_s) {
+                if (0.04..=4.0).contains(&dt_s) {
                     let raw_fpm = ((alt_m - prev_alt) / dt_s) / FPM_TO_MPS;
                     let clamped_fpm = raw_fpm.clamp(-6_000.0, 6_000.0);
+                    let alpha = 1.0 - libm::exp(-dt_s / 0.08);
                     self.derived_vsi_fpm = Some(match self.derived_vsi_fpm {
-                        Some(prev_vsi) => prev_vsi * 0.58 + clamped_fpm * 0.42,
+                        Some(prev_vsi) => prev_vsi * (1.0 - alpha) + clamped_fpm * alpha,
                         None => clamped_fpm,
                     });
                 }
             }
             if self
                 .prev_alt_sample
-                .is_none_or(|(_, t)| now_ms.saturating_sub(t) >= 180)
+                .is_none_or(|(_, t)| now_ms.saturating_sub(t) >= 50)
             {
                 self.prev_alt_sample = Some((alt_m, now_ms));
             }

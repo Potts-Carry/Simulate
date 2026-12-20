@@ -26,8 +26,9 @@ use auth::{
 };
 use codec::{handle_fpl_service_payload, parse_device_fields};
 use nmea::{
-    ConnextAttitude, ConnextGroundVector, ConnextPositionFix, ConnextTrafficTarget, decode_ahrs,
-    decode_nmea_ground_vector, decode_nmea_position, decode_traffic_payload,
+    ConnextAttitude, ConnextGroundVector, ConnextPositionFix, ConnextTrafficTarget,
+    ConnextVelocity3d, decode_ahrs, decode_nmea_ground_vector, decode_nmea_position,
+    decode_nmea_velocity3d, decode_traffic_payload,
 };
 pub(crate) const MARKER: u8 = 0x01;
 pub(crate) const CONTROL_KIND: u8 = 0x02;
@@ -55,6 +56,8 @@ pub enum ConnextEvent {
     Position(ConnextPositionFix),
     /// GNSS ground track, ground speed, and variation (`service 0x20` `RMC`).
     GroundVector(ConnextGroundVector),
+    /// Garmin `$PGRMV` 3D ENU velocity vector (`service 0x20`).
+    Velocity3d(ConnextVelocity3d),
     /// AHRS attitude sample (`service 0x21`, `source 0`).
     Attitude(ConnextAttitude),
     /// Barometric pressure altitude in feet (`service 0x22`, `subtype 0`).
@@ -449,6 +452,9 @@ impl ConnextIngestor {
                 }
                 if let Some(vec) = decode_nmea_ground_vector(body) {
                     events.push(ConnextEvent::GroundVector(vec));
+                }
+                if let Some(vel) = decode_nmea_velocity3d(body) {
+                    events.push(ConnextEvent::Velocity3d(vel));
                 }
             }
             (0x21, _) => {
