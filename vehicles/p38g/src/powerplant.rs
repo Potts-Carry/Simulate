@@ -7,6 +7,7 @@ use std::f32::consts::PI;
 
 use glam::{DMat4, DVec3, Vec3};
 
+mod service;
 mod turbo;
 
 use crate::mesh::{Inside, MeshBuilder, P38MeshPrim, P38PartRole, fixed, part};
@@ -24,6 +25,7 @@ pub(crate) fn powerplant_prims() -> Vec<P38MeshPrim> {
     build_intercooler_louvers(&mut prims);
     build_chin_oil_coolers(&mut prims);
     build_oil_shutters(&mut prims);
+    service::build_powerplant_service(&mut prims);
     prims.extend(radiator_prims());
     prims
 }

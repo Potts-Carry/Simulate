@@ -7,7 +7,14 @@ use std::f32::consts::PI;
 use glam::{DMat4, Vec3};
 
 mod armament;
+mod service_hardware;
 mod wing_hardware;
+
+pub(crate) use service_hardware::wing_frame;
+#[cfg(test)]
+pub(crate) use wing_hardware::{
+    PITOT_DROP_BELOW_SKIN_M, PITOT_STATIC_AFT_LE_M, PITOT_WS_M, pitot_and_static_model_m,
+};
 
 use crate::articulated::push_two_tone;
 use crate::bays::{NOSE_BAY, main_bay, skin_with_bay};
@@ -145,6 +152,7 @@ fn build_cambered_wings_and_fillets(prims: &mut Vec<P38MeshPrim>) {
 fn build_wing_fillets_and_pylons(prims: &mut Vec<P38MeshPrim>) {
     prims.extend(fillet_prims());
     wing_hardware::build_wing_hardware(prims);
+    service_hardware::build_service_hardware(prims);
 }
 
 fn build_twin_booms(prims: &mut Vec<P38MeshPrim>) {
@@ -240,4 +248,5 @@ fn build_empennage(prims: &mut Vec<P38MeshPrim>) {
         &h_sections,
         None,
     );
+    prims.extend(crate::fillets::tail_fillet_prims());
 }

@@ -88,6 +88,11 @@ pub(crate) fn gray_blend(anchors: &Anchors, path: &str, p: Vec3, normal: Vec3) -
         let tail_fade = smooth(404.0, 386.0, fs);
         return (side_blend * tail_fade).clamp(0.0, 1.0);
     }
+    // Tailplane lower root fillets blend smoothly from Neutral Gray under the stabiliser
+    // into Olive Drab as the fillet curves onto the vertical fin wall.
+    if path == "/P38g/Empennage/TailFilletsUnderside" {
+        return smooth(0.18, -0.35, normal.z + spray_mist * 0.08).clamp(0.0, 1.0);
+    }
     // Wing, flaps, ailerons, horizontal tail, elevator: soft leading-edge wrap.
     if path.ends_with("LowerGray") || path.ends_with("Underside") {
         let wrap = smooth(0.32, -0.08, normal.z + spray_mist * 0.10);
@@ -105,6 +110,8 @@ fn is_always_olive(path: &str) -> bool {
         || path == "/P38g/Powerplant/IntercoolerLouvers"
         || path == "/P38g/Gondola/AerialMasts"
         || path == "/P38g/Wing/KarmanFillets"
+        || path == "/P38g/Wing/CoveSeals"
+        || path == "/P38g/Empennage/TailFillets"
 }
 
 fn is_always_gray(path: &str) -> bool {
@@ -113,6 +120,7 @@ fn is_always_gray(path: &str) -> bool {
         || path == "/P38g/Wing/InnerPylons"
         || path == "/P38g/Wing/FowlerCanoes"
         || path == "/P38g/Powerplant/IntercoolerVanes"
+        || path == "/P38g/Powerplant/IntercoolerExitFlaps"
         || path.starts_with("/P38g/Cooling/OilShutter")
 }
 

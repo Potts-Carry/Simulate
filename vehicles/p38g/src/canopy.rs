@@ -99,31 +99,15 @@ pub(crate) fn canopy_prims() -> Vec<P38MeshPrim> {
 
 /// The auxiliary ring-and-bead sight of T.O. 01-75FG-2 (Lightning I; taken for the G,
 /// whose 339th FS photographs show the bead post at the left of the windscreen base):
-/// the bead on a post on the nose deck and the ring on the windscreen's top frame, on
-/// a line three inches to port.
+/// the bead on a tapered steel post with nose-deck flange, and a continuous torus ring
+/// with inner aiming circle, spider crosshairs, and machined mounting bracket bolted to
+/// the port inner armor-glass frame upright on the `3 in` port sight line (`WL 34.2`).
 fn auxiliary_sight() -> [P38MeshPrim; 2] {
     let x = -AUX_SIGHT_PORT_IN * INCH_M;
     let line_z = frl_to_z(AUX_SIGHT_LINE_ABOVE_FRL_IN);
     let bead_y = fs_to_y(BEAD_SIGHT_FS_IN);
-    let mut bead = MeshBuilder::new();
-    // The post starts just under the deck skin so no gap shows at its foot.
-    let foot = Vec3::new(x, bead_y, canopy_sill_z(bead_y) - 0.04);
-    let tip = Vec3::new(x, bead_y, line_z);
-    bead.tube(foot, tip, 0.004, 0.003, 8);
-    bead.ellipsoid(tip, Vec3::splat(0.006), 8, 4);
-    let mut ring = MeshBuilder::new();
-    let ring_y = fs_to_y(RING_SIGHT_FS_IN) + 0.02;
-    let rim: Vec<Vec3> = (0..=16)
-        .map(|i| {
-            let (s, c) = (std::f32::consts::TAU * i as f32 / 16.0).sin_cos();
-            Vec3::new(x + 0.028 * c, ring_y, line_z + 0.028 * s)
-        })
-        .collect();
-    for pair in rim.windows(2) {
-        if let [a, b] = pair {
-            ring.tube(*a, *b, 0.003, 0.003, 6);
-        }
-    }
+    let bead = build_bead_sight(x, bead_y, line_z);
+    let ring = build_ring_sight(x, line_z);
     [
         fixed(
             "/P38g/Gondola/BeadSight",
@@ -138,6 +122,134 @@ fn auxiliary_sight() -> [P38MeshPrim; 2] {
             ring,
         ),
     ]
+}
+
+fn build_bead_sight(x: f32, bead_y: f32, line_z: f32) -> MeshBuilder {
+    let mut bead = MeshBuilder::new();
+    let deck_z = canopy_sill_z(bead_y) - 0.008;
+    // The post starts just under the deck skin so no gap shows at its foot and
+    // `photomatch` `deck_mast_base` preserves its exact lower anchor.
+    let foot = Vec3::new(x, bead_y, canopy_sill_z(bead_y) - 0.04);
+    let tip = Vec3::new(x, bead_y, line_z);
+    // Smooth 24-sided tapered steel post + machined bevelled nose-deck mounting flange.
+    bead.tube(foot, tip - Vec3::Z * 0.005, 0.0042, 0.0024, 24);
+    bead.revolve(
+        Vec3::new(x, bead_y, deck_z),
+        Vec3::Z,
+        &[
+            [-0.006, 0.013],
+            [0.002, 0.013],
+            [0.005, 0.0095],
+            [0.011, 0.0072],
+            [0.012, 0.0044],
+        ],
+        24,
+    );
+    // Smooth high-resolution 24x16 spherical aiming bead + tapered neck transition.
+    bead.tube(
+        tip - Vec3::Z * 0.010,
+        tip - Vec3::Z * 0.003,
+        0.0024,
+        0.0034,
+        20,
+    );
+    bead.ellipsoid(tip, Vec3::splat(0.0058), 24, 16);
+    bead
+}
+
+fn build_ring_sight(x: f32, line_z: f32) -> MeshBuilder {
+    let mut ring = MeshBuilder::new();
+    // Place the auxiliary ring cleanly on the pilot side of BulletproofWindshield
+    // (`y_rear = 0.340 m` at `z = 0.780 m`), anchored by a machined bracket directly onto
+    // the port ArmorGlassFrame upright channel (`x = -0.133, y = 0.340, z = 0.780`).
+    let ring_y = fs_to_y(RING_SIGHT_FS_IN) - 0.044;
+    let centre = Vec3::new(x, ring_y, line_z);
+    let outer_r = 0.028_f32;
+    let inner_r = 0.0105_f32;
+
+    add_closed_torus(&mut ring, centre, outer_r, 0.0021, 48, 16);
+    add_closed_torus(&mut ring, centre, inner_r, 0.0008, 36, 12);
+
+    // Four thin crosshair spider wires spanning from outer ring through inner ring.
+    for dir in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
+        ring.tube(
+            centre + dir * 0.0018,
+            centre + dir * outer_r,
+            0.00065,
+            0.00065,
+            8,
+        );
+    }
+    ring.ellipsoid(centre, Vec3::splat(0.0018), 12, 8);
+
+    // Machined mounting stem and L-bracket bolted to the port ArmorGlassFrame upright rail.
+    let [left, _, _, top_left] = inner_pane();
+    let rail_t = ((line_z - left.z) / (top_left.z - left.z)).clamp(0.05, 0.95);
+    let rail_pt = left.lerp(top_left, rail_t);
+    let rail_up = (top_left - left).normalize();
+    let port_rim = centre - Vec3::X * outer_r;
+    ring.tube(
+        port_rim - Vec3::X * 0.004,
+        port_rim + Vec3::X * 0.001,
+        0.0038,
+        0.0036,
+        16,
+    );
+    let arm_pts = [
+        port_rim - Vec3::X * 0.003,
+        port_rim + Vec3::new(-0.014, 0.006, 0.0),
+        Vec3::new(rail_pt.x + 0.006, rail_pt.y - 0.014, line_z),
+        Vec3::new(rail_pt.x + 0.003, rail_pt.y - 0.002, line_z),
+    ];
+    ring.conduit(&crate::mesh::fair_curve(&arm_pts, 4), 0.0026, 14);
+    // Clamping shoe hugging the port ArmorGlassFrame upright rail + twin slotted screws.
+    let shoe_n = Vec3::X;
+    let shoe_w = rail_up.cross(shoe_n).normalize();
+    ring.casting(
+        rail_pt + Vec3::new(0.001, -0.002, 0.0),
+        shoe_n * 0.0032,
+        rail_up * 0.016,
+        shoe_w * 0.0075,
+        0.0016,
+    );
+    for s in [-0.010_f32, 0.010] {
+        ring.screw(
+            rail_pt + Vec3::new(0.0042, -0.002, 0.0) + rail_up * s,
+            Vec3::X,
+            0.0028,
+            0.5,
+        );
+    }
+    ring
+}
+
+fn add_closed_torus(
+    mesh: &mut MeshBuilder,
+    centre: Vec3,
+    major_r: f32,
+    minor_r: f32,
+    major_steps: usize,
+    minor_steps: usize,
+) {
+    let mut rings: Vec<Vec<Vec3>> = (0..major_steps)
+        .map(|i| {
+            let a = std::f32::consts::TAU * i as f32 / major_steps as f32;
+            let (s, c) = a.sin_cos();
+            let radial = Vec3::new(c, 0.0, s);
+            let ring_centre = centre + radial * major_r;
+            (0..minor_steps)
+                .map(|j| {
+                    let b = std::f32::consts::TAU * j as f32 / minor_steps as f32;
+                    let (sb, cb) = b.sin_cos();
+                    ring_centre + radial * (minor_r * cb) + Vec3::Y * (minor_r * sb)
+                })
+                .collect()
+        })
+        .collect();
+    if let Some(first) = rings.first().cloned() {
+        rings.push(first);
+    }
+    mesh.loft(&rings, false, Inside::Axis);
 }
 
 /// Arc angle of the hatch's side rails, where the top hatch meets the wind-down side

@@ -162,9 +162,11 @@ pub(super) fn prims() -> Vec<P38MeshPrim> {
     attachments(&mut seam, &mut folded, &lip);
     [
         ("Sheet", mat([0.026, 0.026, 0.022], 0.05, 0.79), cover),
-        ("Binding", mat([0.794, 0.767, 0.681], 0.06, 0.52), trim),
+        // Matte unbleached cotton twill / ecru binding tape edging the glare-shield
+        // canvas: keeps Z-4986's pale contrast without reading as glossy white PVC.
+        ("Binding", mat([0.40, 0.37, 0.30], 0.0, 0.86), trim),
         ("Seam", mat([0.021, 0.021, 0.016], 0.02, 0.81), seam),
-        ("Hem", mat([0.714, 0.695, 0.623], 0.12, 0.46), folded),
+        ("Hem", mat([0.36, 0.33, 0.27], 0.0, 0.84), folded),
         ("SnapHeads", mat([0.56, 0.55, 0.52], 0.77, 0.23), metal),
     ]
     .into_iter()

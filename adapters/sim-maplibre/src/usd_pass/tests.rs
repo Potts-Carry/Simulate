@@ -433,4 +433,21 @@ fn the_aircraft_and_studio_shaders_validate() {
     }
 }
 
+#[test]
+fn gunsight_combiner_dispatches_as_optical_reticle_and_other_glass_stays_plain() {
+    let p38 = UsdAircraftAsset::p38g_shared().unwrap();
+    let find = |suffix: &str| {
+        p38.parts()
+            .iter()
+            .find(|p| p.prim_path.ends_with(suffix))
+            .unwrap_or_else(|| panic!("missing {suffix}"))
+    };
+    let reflector = find("/GunsightReflector");
+    let condenser = find("/GunsightCondenser");
+    let windscreen = find("/Canopy/Glazing/Windscreen");
+    assert_eq!(material_kind(reflector, false, true, false), KIND_GUNSIGHT);
+    assert_eq!(material_kind(condenser, false, true, false), 1.0);
+    assert_eq!(material_kind(windscreen, false, true, false), 1.0);
+}
+
 mod interior;

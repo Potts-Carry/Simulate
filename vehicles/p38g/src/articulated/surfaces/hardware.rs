@@ -14,8 +14,36 @@ use crate::stations::{
 
 pub(super) fn build(prims: &mut Vec<P38MeshPrim>) {
     build_fowler_canoes(prims);
+    build_cove_gap_seals(prims);
     build_aileron_hardware(prims);
     build_empennage_hardware(prims);
+}
+
+/// Thin upper wing-cove shroud lip along the fixed rear-spar edge ahead of the 4 Fowler
+/// flaps and 2 ailerons so macro closeups show a crisp sheet-metal cove seal.
+fn build_cove_gap_seals(prims: &mut Vec<P38MeshPrim>) {
+    let mut seals = MeshBuilder::new();
+    for side in [-1.0_f32, 1.0] {
+        for ((lo, hi), is_aileron) in [(INNER, false), (OUTER, false), (AILERON, true)] {
+            const STEPS: usize = 8;
+            let rows: Vec<Vec<Vec3>> = (0..=STEPS)
+                .map(|i| {
+                    let x = side * (lo + (hi - lo) * (i as f32 / STEPS as f32));
+                    let h = hinge(x, is_aileron);
+                    let p0 = wing_surface_point(x, (h - 0.014).max(0.55), true);
+                    let p1 = wing_surface_point(x, (h + 0.004).min(0.98), true);
+                    vec![p0 + Vec3::Z * 0.0018, p1 + Vec3::Z * 0.0012]
+                })
+                .collect();
+            seals.loft_open(&rows, Inside::Point(Vec3::new(0.0, -0.4, -4.0)));
+        }
+    }
+    prims.push(fixed(
+        "/P38g/Wing/CoveSeals",
+        P38PartRole::WingStructure,
+        crate::stations::OLIVE_DRAB,
+        seals,
+    ));
 }
 
 fn build_fowler_canoes(prims: &mut Vec<P38MeshPrim>) {
@@ -148,6 +176,18 @@ fn build_aileron_moving_hw(name: &str, x_mid: f32, half: f32) -> P38MeshPrim {
         Vec3::Y * 0.010,
         Vec3::Z * 0.012,
     );
+    // Piano hinge barrel along the swept aileron trim-tab hinge line (`x = x_mid ± 0.24`).
+    let h0 = Vec3::new(
+        -0.235,
+        wing_station(x_mid - 0.235).1 + 0.10 - pivot.y,
+        wing_edge(x_mid - 0.235, true, 0.72, false).z - pivot.z - 0.002,
+    );
+    let h1 = Vec3::new(
+        0.235,
+        wing_station(x_mid + 0.235).1 + 0.10 - pivot.y,
+        wing_edge(x_mid + 0.235, true, 0.72, false).z - pivot.z - 0.002,
+    );
+    moving.tube(h0, h1, 0.0032, 0.0032, 8);
     let mut prim = part(
         &format!("/P38g/Wing/{name}"),
         P38PartRole::CabinExterior,
@@ -187,14 +227,24 @@ fn build_empennage_hardware(prims: &mut Vec<P38MeshPrim>) {
         for hz in [0.05_f32, 0.72, 1.38] {
             let (_, _, half_t) = interpolate_fin(hz);
             let off_x = half_t * 0.35;
-            for dz in [-0.010_f32, 0.010] {
-                fixed_hinges.slab(
-                    Vec3::new(bx + side * off_x, RUDDER_HINGE_Y + 0.006, hz + dz),
-                    Vec3::X * 0.014,
-                    Vec3::Y * 0.022,
-                    Vec3::Z * 0.004,
-                );
+            for face in [-1.0_f32, 1.0] {
+                for dz in [-0.011_f32, 0.011] {
+                    fixed_hinges.slab(
+                        Vec3::new(bx + face * off_x, RUDDER_HINGE_Y + 0.006, hz + dz),
+                        Vec3::X * 0.012,
+                        Vec3::Y * 0.020,
+                        Vec3::Z * 0.004,
+                    );
+                }
             }
+            // Vertical rudder hinge pin bridging the upper and lower clevis lugs.
+            fixed_hinges.tube(
+                Vec3::new(bx, RUDDER_HINGE_Y, hz - 0.018),
+                Vec3::new(bx, RUDDER_HINGE_Y, hz + 0.018),
+                0.0045,
+                0.0045,
+                8,
+            );
         }
         prims.push(build_rudder_trim_hardware(name, side, bx));
     }
@@ -230,6 +280,14 @@ fn build_elevator_trim_hardware() -> P38MeshPrim {
             Vec3::Z * 0.011,
         );
     }
+    // Piano hinge barrel along the central 47.7-in elevator trim tab hinge line.
+    elev_hw.tube(
+        Vec3::new(-0.59, tab_y, -0.014),
+        Vec3::new(0.59, tab_y, -0.014),
+        0.0034,
+        0.0034,
+        8,
+    );
     let mut elev_prim = part(
         "/P38g/Empennage/ElevatorHardware",
         P38PartRole::CabinExterior,
@@ -262,6 +320,14 @@ fn build_rudder_trim_hardware(name: &str, side: f32, bx: f32) -> P38MeshPrim {
         Vec3::X * 0.010,
         Vec3::Y * 0.010,
         Vec3::Z * 0.004,
+    );
+    // Vertical piano hinge barrel along the rudder trim tab (`z_world = 0.22..0.62`, local `-0.18..+0.22`).
+    rud_hw.tube(
+        Vec3::new(face * 0.012, -0.48, -0.175),
+        Vec3::new(face * 0.012, -0.48, 0.215),
+        0.0032,
+        0.0032,
+        8,
     );
     let mut rud_prim = part(
         &format!("/P38g/Empennage/{name}"),

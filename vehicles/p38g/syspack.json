@@ -294,14 +294,14 @@
       "kind": {
         "PitotStatic": {
           "pitot_body_m": [
-            0.72,
+            -0.6176,
             -5.715,
-            0.44
+            -0.0577
           ],
           "static_body_m": [
-            -0.24,
+            -0.7319,
             -5.715,
-            0.44
+            -0.0577
           ],
           "probe": "kollsman_d2_pitot_static_head_left_outer_wing",
           "total_line_tau_s": 0.15,

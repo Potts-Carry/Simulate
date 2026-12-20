@@ -13,7 +13,7 @@ struct Draw {
     emissive: vec4<f32>,
     // x roughness or disc pitch (rad), y propeller phase (rad), z grain pitch (m) or disc shutter blur (rad),
     // w kind (0 opaque, 1 glass,
-    // 2 disc, 4 printed from the display atlas, 5 baked skin, 6 radio readout)
+    // 2 disc, 4 printed from the display atlas, 5 baked skin, 6 radio readout, 7 gunsight combiner)
     params: vec4<f32>,
     // xyz unit direction to the sun in ENU, w seated daylight adaptation for an enclosed cabin
     sun: vec4<f32>,
@@ -330,8 +330,48 @@ fn propeller_disc(in: VertexOut, front: bool) -> vec4<f32> {
     return vec4<f32>(rgb * alpha, alpha);
 }
 
+// True 3D infinity-collimated USAAF Type N-3A/N-3B 50-mil optical reflector gunsight.
+// Evaluates angular boresight coordinates purely from the camera ray direction in aircraft
+// space (`draw.enu_from_part`), invariant to 6-DoF head translation and stereo VR eye offset.
+fn reflector_gunsight(in: VertexOut, front: bool) -> vec4<f32> {
+    let base = glass(in, front);
+    let ray_enu = normalize(in.world);
+    let right_enu = normalize(draw.enu_from_part[0].xyz);
+    let fwd_enu = normalize(draw.enu_from_part[1].xyz);
+    let up_enu = normalize(draw.enu_from_part[2].xyz);
+    let rx = dot(ray_enu, right_enu);
+    let ry = dot(ray_enu, up_enu);
+    let rz = dot(ray_enu, fwd_enu);
+    let ang = vec2<f32>(rx, ry) / max(rz, 0.05);
+    // Compute derivatives in uniform control flow before per-face beam-splitter gating.
+    let px = max(length(fwidth(ang)), 1e-4);
+    let local_n = normalize(in.local_normal);
+    // Single-surface pilot-side beam-splitter gate (zero double-pane ghosting, zero outside bleed).
+    if (!front || rz <= 0.25 || local_n.y >= -0.5 || local_n.z >= -0.5) {
+        return base;
+    }
+    let r = length(ang);
+    let half_stroke = max(0.00075, 0.75 * px);
+    let d_pip = r - max(0.0012, 0.9 * px);
+    let d_ring = abs(r - 0.025) - half_stroke;
+    let hx = clamp(abs(ang.x), 0.006, 0.036);
+    let d_h = length(vec2<f32>(abs(ang.x) - hx, ang.y)) - half_stroke;
+    let vy = clamp(abs(ang.y), 0.006, 0.036);
+    let d_v = length(vec2<f32>(ang.x, abs(ang.y) - vy)) - half_stroke;
+    let dist = min(min(d_pip, d_ring), min(d_h, d_v));
+    let core = 1.0 - smoothstep(-0.5 * px, 0.5 * px, dist);
+    let halo = exp(-max(dist, 0.0) / 0.004) * 0.14;
+    let amber = vec3<f32>(1.0, 0.56, 0.07);
+    let reticle = display(amber * (core * 2.4 + halo * 1.4), 1.0);
+    // Purely additive premultiplied superposition: background target is never darkened.
+    return vec4<f32>(base.rgb + reticle, base.a);
+}
+
 @fragment
 fn fs_translucent(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    if (draw.params.w > 6.5) {
+        return reflector_gunsight(in, front);
+    }
     if (draw.params.w > 1.5) {
         return propeller_disc(in, front);
     }

@@ -85,6 +85,11 @@ impl View {
             "ControlHinges",
             "NavLight",
             "LandingLight",
+            "ServiceDrains",
+            "ServiceDrainBores",
+            "JackingPads",
+            "TieDowns",
+            "GunCamera",
         ]
         .iter()
         .any(|s| path.contains(s));
