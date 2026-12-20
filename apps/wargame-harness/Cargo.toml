@@ -14,7 +14,10 @@ serde.workspace = true
 serde_json.workspace = true
 sim-airspace.workspace = true
 sim-core.workspace = true
+sim-effects = { path = "../../crates/sim-effects" }
+sim-emso = { path = "../../crates/sim-emso" }
 sim-geo.workspace = true
+sim-logistics = { path = "../../crates/sim-logistics" }
 sim-oms.workspace = true
 sim-spacetime = { path = "../../crates/sim-spacetime", default-features = false }
 thiserror.workspace = true
