@@ -161,7 +161,10 @@ extension FlightDeckController {
             }
             let matchingUser = UserWaypointStore.shared.waypoints(for: primaryBody)
                 .filter { $0.identifier.hasPrefix(normalized) || $0.name.uppercased().contains(normalized) }
-            if let coordPt = RouteAsciiInput.parseCoordinate(normalized) {
+            let rustHasCanonicalCoord = rustResults.contains {
+                $0.kind == .coordinate && ($0.region == "FRD" || $0.region == "XRAD" || $0.region == "COORD")
+            }
+            if !rustHasCanonicalCoord, let coordPt = RouteAsciiInput.parseCoordinate(normalized) {
                 appendUnique(coordPt)
             }
             for usr in matchingUser where usr.identifier.uppercased() == normalized {
@@ -217,6 +220,11 @@ extension FlightDeckController {
               !normalized.isEmpty else {
             return nil
         }
+        if let canonicalCoord = matches.first(where: {
+            $0.kind == .coordinate && ($0.identifier == normalized || $0.region == "FRD" || $0.region == "XRAD" || $0.region == "COORD")
+        }) {
+            return canonicalCoord
+        }
         if let coord = RouteAsciiInput.parseCoordinate(normalized) {
             return coord
         }
@@ -253,6 +261,15 @@ extension FlightDeckController {
         }
         let result = FlightPlanReducer.reduce(flightPlanState, action: action)
         guard result.mutated else { return false }
+
+        if primaryBody == .earth,
+           !isApplyingAuthoritativeCommit,
+           !isApplyingFlightPlanUndoRedo,
+           Self.isPlanDefiningAction(action) {
+            commitPlanFromReducedState(result.state, recordUndo: recordUndo)
+            return true
+        }
+
         if recordUndo {
             captureFlightPlanUndoSnapshot()
         }
@@ -267,9 +284,30 @@ extension FlightDeckController {
         return true
     }
 
+    private static func isPlanDefiningAction(_ action: FlightPlanAction) -> Bool {
+        switch action {
+        case .activateLeg, .activateLegAtIndex, .advanceActiveWaypoint, .directTo,
+             .setBodyRadiusMeters, .restoreSnapshot:
+            return false
+        case .setWaypoints, .appendWaypoint, .insertWaypoint, .insertWaypointAtIndex,
+             .replaceWaypoint, .updateWaypointMetadata, .removeWaypoint, .removeWaypointAtIndex,
+             .reverseRoute, .applyProcedure, .clearProcedure, .selectDestinationRunway, .clearAll:
+            return true
+        }
+    }
+
     /// Reverts the most recent flight-plan edit (`Ctrl-Z` / `Cmd-Z`).
     @discardableResult
     public func undoFlightPlanEdit() -> Bool {
+        if primaryBody == .earth, let previous = authoritativeUndoStack.popLast() {
+            if let current = authoritativePlanRecord {
+                authoritativeRedoStack.append(current)
+            }
+            isApplyingFlightPlanUndoRedo = true
+            defer { isApplyingFlightPlanUndoRedo = false }
+            commitAuthoritativePlan(previous, recordUndo: false, preserveRuntimeActiveId: true)
+            return true
+        }
         guard let previous = flightPlanUndoStack.popLast() else { return false }
         flightPlanRedoStack.append(flightPlanState.undoSnapshot())
         isApplyingFlightPlanUndoRedo = true
@@ -280,6 +318,15 @@ extension FlightDeckController {
     /// Re-applies the most recently undone flight-plan edit (`Ctrl-Shift-Z` / `Cmd-Shift-Z` / `Ctrl-Y`).
     @discardableResult
     public func redoFlightPlanEdit() -> Bool {
+        if primaryBody == .earth, let next = authoritativeRedoStack.popLast() {
+            if let current = authoritativePlanRecord {
+                authoritativeUndoStack.append(current)
+            }
+            isApplyingFlightPlanUndoRedo = true
+            defer { isApplyingFlightPlanUndoRedo = false }
+            commitAuthoritativePlan(next, recordUndo: false, preserveRuntimeActiveId: true)
+            return true
+        }
         guard let next = flightPlanRedoStack.popLast() else { return false }
         flightPlanUndoStack.append(flightPlanState.undoSnapshot())
         isApplyingFlightPlanUndoRedo = true
@@ -320,57 +367,17 @@ extension FlightDeckController {
         )
     }
 
-    /// Resolves and appends an ordered token stream onto `existing`, expanding CIFP airways in both
-    /// space-separated (`SBJ V3 MXE`) and dot-separated (`SBJ.V3.MXE`) ICAO/ForeFlight syntax.
+    /// Resolves and appends an ordered token stream onto `existing`, expanding CIFP airways
+    /// (including airway-to-airway junctions), SID/STAR procedures, FRDs, crossing radials,
+    /// ICAO/ARINC coordinates, speed/level changes, cruise climbs, `DCT`, rule indicators, and `STAY`.
     public func appendRouteTokensWithCifp(
         _ rawTokens: [String],
         onto existing: [FlightPlanWaypoint]
     ) -> (updated: [FlightPlanWaypoint], unresolved: [String], expandedNote: String?) {
-        // Normalize and split dot-chained airway expressions (`SBJ.V3.MXE` -> `["SBJ", "V3", "MXE"]`) while
-        // keeping decimal coordinates (`40.58/-74.70` or `38.85N/77.04W`) intact via Rust.
-        let flatTokens = CifpRustBridge.tokenizeRouteTokens(rawTokens)
-
-        var updated = existing
-        var unresolved: [String] = []
-        var expandedSummaries: [String] = []
-        let cifpDb = activeCifpDatabase
-
-        var idx = 0
-        while idx < flatTokens.count {
-            let token = flatTokens[idx]
-
-            // Check if `token` is a CIFP airway linking `updated.last` -> `flatTokens[idx + 1]`.
-            if let db = cifpDb,
-               let entryIdent = updated.last?.ident,
-               idx + 1 < flatTokens.count,
-               db.lookupAirway(token) != nil {
-                let exitToken = flatTokens[idx + 1]
-                if let expanded = db.expandAirway(routeIdent: token, from: entryIdent, to: exitToken, includeEntry: false),
-                   !expanded.isEmpty {
-                    let enriched = expanded.map { enrichCifpWaypoint($0) }
-                    updated.append(contentsOf: enriched)
-                    expandedSummaries.append("\(token) (\(enriched.count) fixes → \(exitToken))")
-                    idx += 2
-                    continue
-                }
-            }
-
-            let ref = updated.last
-            if let pt = resolveSingleWaypointToken(token, near: ref) {
-                if updated.last?.ident != pt.ident {
-                    updated.append(pt)
-                }
-            } else {
-                unresolved.append(token)
-            }
-            idx += 1
-        }
-
-        let note = expandedSummaries.isEmpty ? nil : "Expanded " + expandedSummaries.joined(separator: ", ")
-        return (updated, unresolved, note)
+        resolveRouteTokensInternal(rawTokens, onto: existing, departureHint: nil, destinationHint: nil)
     }
 
-    private func resolveSingleWaypointToken(
+    internal func resolveSingleWaypointToken(
         _ rawToken: String,
         near reference: FlightPlanWaypoint?
     ) -> FlightPlanWaypoint? {
@@ -403,7 +410,7 @@ extension FlightDeckController {
         return resolvedWp
     }
 
-    private func enrichCifpWaypoint(_ wp: FlightPlanWaypoint) -> FlightPlanWaypoint {
+    internal func enrichCifpWaypoint(_ wp: FlightPlanWaypoint) -> FlightPlanWaypoint {
         guard isEarthNavdataUsable,
               let resolved = resolveNavigationIdentifier(wp.ident, near: wp) else {
             return wp
@@ -824,14 +831,27 @@ extension FlightDeckController {
             )
         }
 
+        let activeWps = compiledFlightPlan?.active.waypoints ?? flightPlanWaypoints
+        let standbyWps: [FlightPlanWaypoint] = showStandbyOnMap
+            ? (compiledFlightPlan?.standby?.waypoints ?? standbyPreviewWaypoints)
+            : []
+        let alt1Wps: [FlightPlanWaypoint] = showAlternatesOnMap
+            ? (compiledFlightPlan?.alternate1?.waypoints ?? [])
+            : []
+        let alt2Wps: [FlightPlanWaypoint] = showAlternatesOnMap
+            ? (compiledFlightPlan?.alternate2?.waypoints ?? [])
+            : []
         return FlightPlanRustBridge.buildFlightPlanGeoJson(
             kmlCoords: kmlCoords,
-            waypoints: flightPlanWaypoints,
+            waypoints: activeWps,
             activeWaypointIndex: activeWaypointIndex,
             bodyRadiusMeters: bodyParameters.renderRadiusMeters,
             previewPrimary: previewPrimary,
             previewMissed: previewMissed,
             previewPoints: previewPoints,
+            standbyWaypoints: standbyWps,
+            alternate1Waypoints: alt1Wps,
+            alternate2Waypoints: alt2Wps,
             corridor: corridorInput
         )
     }

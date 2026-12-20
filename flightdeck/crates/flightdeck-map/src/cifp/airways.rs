@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use crate::flight_plan::{
     FlightPlanWaypoint, WaypointAltitudeConstraint, WaypointTurnDirection, WaypointTurnType,
+    compute_leg_metrics,
 };
 
 use super::models::CifpAirwaySummary;
@@ -111,6 +112,35 @@ impl CifpDatabase {
             }
         }
         None
+    }
+
+    /// Finds a shared fix identifier between `route_a` and `route_b`
+    /// (closest to `near` if multiple intersections exist).
+    #[must_use]
+    pub fn find_airway_junction(
+        &self,
+        route_a: &str,
+        route_b: &str,
+        near: Option<(f64, f64)>,
+    ) -> Option<String> {
+        let awy_a = self.lookup_airway(route_a)?;
+        let awy_b = self.lookup_airway(route_b)?;
+        let fixes_a = self.decode_airway_fixes(&awy_a)?;
+        let fixes_b = self.decode_airway_fixes(&awy_b)?;
+        let mut best: Option<(&RawAirwayFix, f64)> = None;
+        for fx_a in &fixes_a {
+            if !fixes_b.iter().any(|fx_b| fx_b.ident == fx_a.ident) {
+                continue;
+            }
+            let dist = near.map_or(0.0, |(lat, lon)| {
+                compute_leg_metrics(lat, lon, fx_a.lat_deg, fx_a.lon_deg, 6_371_000.0)
+                    .distance_meters
+            });
+            if best.is_none_or(|(_, best_dist)| dist < best_dist) {
+                best = Some((fx_a, dist));
+            }
+        }
+        best.map(|(fx, _)| fx.ident.clone())
     }
 
     fn decode_airway_fixes(&self, airway: &CifpAirwaySummary) -> Option<Vec<RawAirwayFix>> {
@@ -329,5 +359,8 @@ fn make_airway_waypoint(route_ident: &str, fx: &RawAirwayFix) -> FlightPlanWaypo
         turn_direction: WaypointTurnDirection::Auto,
         procedure_role_tag: String::new(),
         is_missed_approach: false,
+        icao_definition: None,
+        speed_level_change: None,
+        route_modifier: None,
     }
 }

@@ -5,11 +5,12 @@ use core::ffi::c_char;
 
 use flightdeck_map::flight_plan::{
     AlongTrackSamplesInput, FlightPlanAction, FlightPlanGeoJsonInput, FlightPlanState,
-    VerticalProfileInput, along_track_sample_coordinates, build_flight_plan_geojson,
-    build_vertical_profile_snapshot, compute_leg_metrics, great_circle_samples, normalized_state,
+    FlightPlanWaypoint, LoadedProcedureSelection, VerticalProfileInput,
+    along_track_sample_coordinates, build_flight_plan_geojson, build_vertical_profile_snapshot,
+    compute_leg_metrics, format_icao_route, great_circle_samples, normalized_state,
     parse_altitude_constraint, parse_altitude_constraint_feet, reduce,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::FlightDeckByteBuffer;
 use super::fpl::{json_err, json_ok, read_str};
@@ -202,6 +203,41 @@ pub unsafe extern "C" fn flightdeck_along_track_samples_json(
         &input.waypoints,
         input.body_radius_meters,
         input.sample_count,
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FormatIcaoRouteInput {
+    #[serde(default)]
+    waypoints: Vec<FlightPlanWaypoint>,
+    #[serde(default)]
+    departure_procedure: Option<LoadedProcedureSelection>,
+    #[serde(default)]
+    arrival_procedure: Option<LoadedProcedureSelection>,
+}
+
+/// Formats flight-plan waypoints and active SID/STAR selections into canonical ICAO Field 15 strings.
+///
+/// # Safety
+///
+/// `input_json` must be null or a valid NUL-terminated UTF-8 JSON object containing
+/// `{ waypoints, departureProcedure?, arrivalProcedure? }`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_flight_plan_format_icao_route_json(
+    input_json: *const c_char,
+) -> FlightDeckByteBuffer {
+    let Some(raw_input) = (unsafe { read_str(input_json) }) else {
+        return json_err("InvalidInput", "input_json is null or invalid UTF-8");
+    };
+    let input: FormatIcaoRouteInput = match serde_json::from_str(raw_input) {
+        Ok(v) => v,
+        Err(err) => return json_err("ParseError", err),
+    };
+    json_ok(&format_icao_route(
+        &input.waypoints,
+        input.departure_procedure.as_ref(),
+        input.arrival_procedure.as_ref(),
     ))
 }
 

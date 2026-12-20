@@ -14,7 +14,7 @@ use crate::vehicle::{AircraftTypeDesignator, WakeTurbulenceCategory};
 pub use field18::Field18;
 pub use field19::{DurationHm, SupplementaryInfo};
 pub use location::{AerodromeLocation, LocationError};
-pub use route::{RouteField, RouteToken};
+pub use route::{RouteField, RouteRuleIndicator, RouteToken};
 pub use speed_level::{CruisingLevel, CruisingSpeed};
 
 /// Item 8 Flight Rules (`VFR` or `IFR`, audit A-04).

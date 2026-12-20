@@ -46,6 +46,7 @@ struct PadFlightPlanListSheet: View {
                     ForEach(controller.flightPlanListView.items) { item in
                         Button {
                             if let rec = controller.flightPlanRecords.first(where: { $0.id == item.planId }) {
+                                controller.activateFlightPlanRecord(rec)
                                 onOpenFiling(rec)
                             }
                         } label: {
@@ -54,6 +55,18 @@ struct PadFlightPlanListSheet: View {
                                     Text(item.routeTitle)
                                         .font(.headline.monospaced())
                                     Spacer()
+                                    if item.hasStandby {
+                                        let stbyColor: Color = item.standbyIsAtcAmendment
+                                            ? Color(red: 0.96, green: 0.69, blue: 0.25)
+                                            : Color.cyan
+                                        Text(item.standbyIsAtcAmendment ? "ATC STBY" : "STANDBY")
+                                            .font(.caption2.weight(.bold))
+                                            .padding(.horizontal, 7)
+                                            .padding(.vertical, 3)
+                                            .background(stbyColor.opacity(0.20))
+                                            .foregroundStyle(stbyColor)
+                                            .clipShape(Capsule())
+                                    }
                                     if item.statusBadge == .overdue {
                                         Text("SAR ACTIVE")
                                             .font(.caption2.weight(.bold))

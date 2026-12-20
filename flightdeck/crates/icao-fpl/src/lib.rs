@@ -28,7 +28,7 @@ pub use error::{
 };
 pub use icao::{
     AerodromeLocation, CruisingLevel, CruisingSpeed, DurationHm, Field18, FlightRules, FlightType,
-    Item7AircraftId, RouteField, RouteToken, SupplementaryInfo,
+    Item7AircraftId, RouteField, RouteRuleIndicator, RouteToken, SupplementaryInfo,
 };
 pub use identity::{AuthSessionGate, PilotContact, PilotProfile, UserId};
 pub use lifecycle::{
@@ -36,7 +36,11 @@ pub use lifecycle::{
     apply_lifecycle_action,
 };
 pub use mock::MockFilingService;
-pub use plan::{DepartureSchedule, FlightPlanRecord, IcaoFlightPlan, PlanId};
+pub use plan::{
+    AlternateRoutePlan, DepartureSchedule, FlightPlanRecord, IcaoFlightPlan, PlanId,
+    PlanNavExtensions, PlanSlotId, ProcedureIntent, RouteSlotSpec, StandbyPlanSlot,
+    StandbySlotSource, WaypointNavOverride,
+};
 pub use policy::{FaaFssPolicy, FilingPolicy};
 pub use protocol::{
     CodedRelayMessage, FilingCommand, HttpMethod, WireRequest, WireResponse, apply_wire_response,

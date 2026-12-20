@@ -130,6 +130,33 @@ pub unsafe extern "C" fn flightdeck_cifp_expand_airway_json(
     json_ok(&inner.db.expand_airway(route, from, to, include_entry))
 }
 
+/// Finds a shared junction fix identifier between two CIFP airways, optionally closest to `(near_lat_deg, near_lon_deg)`.
+///
+/// # Safety
+///
+/// `handle` must be valid or `NULL`; string pointers must be null or NUL-terminated UTF-8.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_cifp_find_airway_junction_json(
+    handle: *const FlightDeckCifpDb,
+    airway_a: *const c_char,
+    airway_b: *const c_char,
+    has_near: bool,
+    near_lat_deg: f64,
+    near_lon_deg: f64,
+) -> FlightDeckByteBuffer {
+    let Some(inner) = (unsafe { handle.as_ref() }) else {
+        return json_ok(&serde_json::json!({ "junction": serde_json::Value::Null }));
+    };
+    let (Some(route_a), Some(route_b)) =
+        (unsafe { read_str(airway_a) }, unsafe { read_str(airway_b) })
+    else {
+        return json_ok(&serde_json::json!({ "junction": serde_json::Value::Null }));
+    };
+    let near = has_near.then_some((near_lat_deg, near_lon_deg));
+    let junction = inner.db.find_airway_junction(route_a, route_b, near);
+    json_ok(&serde_json::json!({ "junction": junction }))
+}
+
 /// Exports CIFP enroute airways overlapping the viewport bounding box as RFC 7946 GeoJSON.
 ///
 /// # Safety

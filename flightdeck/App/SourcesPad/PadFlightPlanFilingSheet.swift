@@ -1,375 +1,25 @@
 import SwiftUI
 import FlightDeckKit
 
-/// Thin SwiftUI view strictly driven by Rust `FlightPlanFormState` & `FlightPlanFormAction` (Groups A-H).
+/// Thin SwiftUI modal wrapper around `PadIcaoFlightPlanFormContent`.
 struct PadFlightPlanFilingSheet: View {
     @Bindable var controller: FlightDeckController
     var initialRecord: FlightPlanRecord
     @Environment(\.dismiss) private var dismiss
 
-    @State private var vm: FlightPlanFormState?
-    @State private var arrivalCloseLocation: String = ""
-    @State private var isSubmitting: Bool = false
+    @State private var latestRecord: FlightPlanRecord?
     @State private var isSyncing: Bool = false
     @State private var errorMessage: String?
-    @State private var lastActionNotice: String?
-    @State private var isAccountSheetPresented: Bool = false
-    @State private var useZuluTime: Bool = true
-    @State private var departureTzIdentifier: String = TimeZone.current.identifier
-    @State private var savedRegistrationForToggle: String = ""
-    @State private var fallbackDepartureDate: Date = Date().addingTimeInterval(3600)
-    @State private var activationDepartureDate: Date = Date()
+    @State private var externalNotice: String?
 
     var body: some View {
         NavigationStack {
-            Form {
-                #if FLIGHTDECK_STAGING
-                Section {
-                    PadStagingEnvironmentBanner(subtitle: "Leidos Lab · Not Live ATC")
-                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                        .listRowBackground(Color.clear)
-                }
-                #endif
-                if let vm {
-                    statusHeaderSection(vm: vm)
-
-                    if let blocked = vm.authBlockedReason {
-                        let statusMessage: String = switch controller.filingAuthStatus {
-                        case let .emailUnverified(_, _, _, reason), let .signInRequired(reason), let .oidcNotConfigured(reason):
-                            reason
-                        case .authenticated:
-                            blocked
-                        }
-                        Section {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Label(statusMessage, systemImage: "lock.shield")
-                                    .font(.callout)
-                                    .foregroundStyle(.red)
-                                Button {
-                                    isAccountSheetPresented = true
-                                } label: {
-                                    Label(
-                                        controller.isOidcFilingConfigured
-                                            ? "Sign in with Passkey / OIDC"
-                                            : "Account & OIDC Settings…",
-                                        systemImage: controller.isOidcFilingConfigured
-                                            ? "person.badge.key"
-                                            : "person.crop.circle"
-                                    )
-                                }
-                                .buttonStyle(.borderedProminent)
-                            }
-                            .padding(.vertical, 4)
-                        }
-                    }
-
-                    Section("Aircraft & Flight Rules (Items 7-9)") {
-                        Picker("Flight Rules", selection: Binding(
-                            get: { vm.record.plan.flightRules },
-                            set: { dispatch(.setFlightRules($0)) }
-                        )) {
-                            ForEach(FlightRules.allCases, id: \.self) { r in
-                                Text(r.rawValue).tag(r)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .disabled(!vm.canEditFlightRules)
-
-                        Picker("Flight Type (Item 8)", selection: Binding(
-                            get: { vm.record.plan.flightType },
-                            set: { dispatch(.setFlightType($0)) }
-                        )) {
-                            Text("None (Optional)").tag(FlightType?.none)
-                            Text("S — Scheduled air service").tag(FlightType?.some(.S))
-                            Text("N — Non-scheduled air transport").tag(FlightType?.some(.N))
-                            Text("G — General Aviation").tag(FlightType?.some(.G))
-                            Text("M — Military").tag(FlightType?.some(.M))
-                            Text("D — DVFR").tag(FlightType?.some(.D))
-                            Text("X — Other").tag(FlightType?.some(.X))
-                        }
-
-                        Picker("Item 7 Mode", selection: Binding(
-                            get: { vm.record.plan.aircraftId.isCallsign },
-                            set: { useCallsign in
-                                if useCallsign {
-                                    if case let .registration(reg) = vm.record.plan.aircraftId {
-                                        let cleaned = reg.trimmingCharacters(in: .whitespacesAndNewlines)
-                                        if !cleaned.isEmpty {
-                                            savedRegistrationForToggle = cleaned
-                                        }
-                                    }
-                                    let defaultCs = controller.selectedUserVehicle.identity.defaultCallsign?
-                                        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                                    let regFor18 = vm.record.plan.field18.reg?
-                                        .trimmingCharacters(in: .whitespacesAndNewlines)
-                                    dispatch(.setAircraftId(.callsign(
-                                        callsign: defaultCs,
-                                        registration: (regFor18?.isEmpty == false) ? regFor18 : nil
-                                    )))
-                                } else {
-                                    let reg = (vm.record.plan.field18.reg?.trimmingCharacters(in: .whitespacesAndNewlines))
-                                        .flatMap { $0.isEmpty ? nil : $0 }
-                                        ?? (savedRegistrationForToggle.isEmpty ? vm.record.plan.aircraftId.item7Code : savedRegistrationForToggle)
-                                    dispatch(.setAircraftId(.registration(reg)))
-                                }
-                            }
-                        )) {
-                            Text("Registration").tag(false)
-                            Text("Callsign").tag(true)
-                        }
-                        .pickerStyle(.segmented)
-
-                        TextField(
-                            vm.record.plan.aircraftId.isCallsign
-                                ? "Item 7 Callsign (e.g. SOK172)"
-                                : "Item 7 Aircraft Registration (e.g. N172SP)",
-                            text: Binding(
-                                get: { vm.record.plan.aircraftId.item7Code },
-                                set: { next in
-                                    if vm.record.plan.aircraftId.isCallsign {
-                                        dispatch(.setAircraftId(.callsign(
-                                            callsign: next,
-                                            registration: vm.record.plan.field18.reg
-                                        )))
-                                    } else {
-                                        let trimmed = next.trimmingCharacters(in: .whitespacesAndNewlines)
-                                        if !trimmed.isEmpty {
-                                            savedRegistrationForToggle = trimmed
-                                        }
-                                        dispatch(.setAircraftId(.registration(next)))
-                                    }
-                                }
-                            )
-                        )
-                        .textInputAutocapitalization(.characters)
-                        .keyboardType(.asciiCapable)
-                        .autocorrectionDisabled(true)
-
-                        LabeledContent("Encoded 10a / 10b") {
-                            Text("\(vm.encoded10a) / \(vm.encoded10b)")
-                                .font(.caption.monospaced())
-                        }
-                        if vm.requiresTypField18 {
-                            TextField("TYP/ Aircraft Description (ZZZZ)", text: field18Binding("TYP/", vm.record.plan.field18.typ))
-                        }
-                        if vm.requiresRegField18 {
-                            HStack(spacing: 8) {
-                                TextField("REG/ Aircraft Tail Number (Required)", text: field18Binding("REG/", vm.record.plan.field18.reg))
-                                    .textInputAutocapitalization(.characters)
-                                    .keyboardType(.asciiCapable)
-                                    .autocorrectionDisabled(true)
-                                let fallbackTail = savedRegistrationForToggle.isEmpty
-                                    ? controller.selectedUserVehicle.identity.registration
-                                    : savedRegistrationForToggle
-                                if !fallbackTail.isEmpty,
-                                   (vm.record.plan.field18.reg ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                    Button("Use \(fallbackTail)") {
-                                        dispatch(.setField18Subfield(tag: "REG/", value: fallbackTail))
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
-                                }
-                            }
-                        }
-                    }
-
-                    Section("Route & Schedule (Items 13-16)") {
-                        TextField("Departure (ICAO / ZZZZ / AFIL)", text: Binding(
-                            get: { vm.record.plan.departure?.icaoString ?? "" },
-                            set: { dispatch(.setDeparture($0)) }
-                        ))
-                        .textInputAutocapitalization(.characters)
-                        if vm.requiresDepField18 {
-                            TextField("DEP/ Non-standard Departure Detail", text: field18Binding("DEP/", vm.record.plan.field18.dep))
-                        }
-
-                        TextField("Destination (ICAO / ZZZZ)", text: Binding(
-                            get: { vm.record.plan.destination?.icaoString ?? "" },
-                            set: { dispatch(.setDestination($0)) }
-                        ))
-                        .textInputAutocapitalization(.characters)
-                        if vm.requiresDestField18 {
-                            TextField("DEST/ Non-standard Destination Detail", text: field18Binding("DEST/", vm.record.plan.field18.dest))
-                        }
-
-                        departureScheduleControls(vm: vm)
-
-                        TextField("Speed (e.g. N0115 or M084)", text: Binding(
-                            get: { vm.record.plan.cruisingSpeed.icaoString },
-                            set: { dispatch(.setCruisingSpeed($0)) }
-                        ))
-                        .textInputAutocapitalization(.characters)
-                        TextField(
-                            vm.allowVfrNnnLevel ? "Level (A055, F240, or VFR/nnn)" : "Level (A055, F180, VFR)",
-                            text: Binding(
-                                get: { vm.record.plan.cruisingLevel.icaoString },
-                                set: { dispatch(.setCruisingLevel($0)) }
-                            )
-                        )
-                        .textInputAutocapitalization(.characters)
-
-                        TextField("Route (e.g. DCT or V3 MXE)", text: Binding(
-                            get: { vm.record.plan.routeRaw },
-                            set: { dispatch(.setRoute($0)) }
-                        ))
-                        .textInputAutocapitalization(.characters)
-
-                        TextField("Total EET (HHMM, e.g. 0115)", text: Binding(
-                            get: { vm.record.plan.totalEet?.hhmmString ?? "" },
-                            set: { dispatch(.setTotalEet($0)) }
-                        ))
-                        .textInputAutocapitalization(.characters)
-
-                        TextField("Alternate 1 (Optional)", text: Binding(
-                            get: { vm.record.plan.alternate1?.icaoString ?? "" },
-                            set: { dispatch(.setAlternate1($0)) }
-                        ))
-                        .textInputAutocapitalization(.characters)
-                        TextField("Alternate 2 (Optional)", text: Binding(
-                            get: { vm.record.plan.alternate2?.icaoString ?? "" },
-                            set: { dispatch(.setAlternate2($0)) }
-                        ))
-                        .textInputAutocapitalization(.characters)
-                        if vm.requiresAltnField18 {
-                            TextField("ALTN/ Alternate Detail", text: field18Binding("ALTN/", vm.record.plan.field18.altn))
-                        }
-                    }
-
-                    Section("Field 18 Other Information (A-16 / G-02)") {
-                        PadField18EditorSection(
-                            field18: vm.record.plan.field18,
-                            encodedField18: vm.encodedField18,
-                            rmkHint: vm.field18RmkHint,
-                            onSetSubfield: { tag, value in
-                                dispatch(.setField18Subfield(tag: tag, value: value))
-                            }
-                        )
-                    }
-
-                    Section("Supplementary Info (Item 19 / H-04 / G-01)") {
-                        TextField("Fuel Endurance (HHMM)", text: Binding(
-                            get: { vm.record.plan.supplementary.fuelEndurance?.hhmmString ?? "" },
-                            set: { dispatch(.setFuelEndurance($0)) }
-                        ))
-                        TextField("Persons on Board (POB)", text: Binding(
-                            get: { vm.record.plan.supplementary.personsOnBoard },
-                            set: { dispatch(.setPersonsOnBoard($0)) }
-                        ))
-                        TextField("Aircraft Color & Marking (H-04)", text: Binding(
-                            get: { vm.record.plan.supplementary.colorAndMarkings },
-                            set: { dispatch(.setAircraftColor($0)) }
-                        ))
-                        .textInputAutocapitalization(.characters)
-                        TextField("Supplemental Remarks (Flight Service Only)", text: Binding(
-                            get: { vm.record.plan.supplementary.supplementalRemarks ?? "" },
-                            set: { dispatch(.setSupplementalRemarks($0)) }
-                        ))
-                        Text(vm.supplementalRmkHint).font(.caption2).foregroundStyle(.secondary)
-                    }
-
-                    Section("Item 19 Survival Equipment (D-03)") {
-                        PadSurvivalEquipmentFields(
-                            sar: vm.record.plan.supplementary.sar,
-                            onEmergencyRadios: { vhf, uhf, elba in
-                                dispatch(.setEmergencyRadios(vhf: vhf, uhf: uhf, elba: elba))
-                            },
-                            onSurvivalEquipment: { polar, desert, maritime, jungle in
-                                dispatch(.setSurvivalEquipment(polar: polar, desert: desert, maritime: maritime, jungle: jungle))
-                            },
-                            onLifeJackets: { light, fluorescent, uhf, vhf in
-                                dispatch(.setLifeJackets(light: light, fluorescent: fluorescent, uhf: uhf, vhf: vhf))
-                            },
-                            onDinghies: { dinghies in
-                                dispatch(.setDinghies(dinghies))
-                            }
-                        )
-                    }
-
-                    if case let .filed(meta) = vm.record.filing,
-                       meta.status == .proposed,
-                       vm.record.plan.flightRules == .vfr {
-                        Section("VFR Activation Departure Time (C-05A / C-06A)") {
-                            DatePicker(
-                                "Activation Departure Time",
-                                selection: $activationDepartureDate,
-                                displayedComponents: [.date, .hourAndMinute]
-                            )
-                            .environment(\.timeZone, TimeZone(secondsFromGMT: 0) ?? .gmt)
-
-                            HStack(spacing: 12) {
-                                Button("Now") {
-                                    activationDepartureDate = Date()
-                                }
-                                .buttonStyle(.bordered)
-                                if let plannedUnix = vm.record.plan.departureSchedule.departureUtcUnix {
-                                    Button("Planned ETD") {
-                                        activationDepartureDate = Date(timeIntervalSince1970: TimeInterval(plannedUnix))
-                                    }
-                                    .buttonStyle(.bordered)
-                                }
-                            }
-                            Text("Activation UTC: \(Self.formatUtcDateTime(activationDepartureDate))")
-                                .font(.caption.monospaced())
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    if case let .filed(meta) = vm.record.filing, meta.status == .overdue {
-                        Section("Overdue Arrival Report (C-14A / F-02)") {
-                            TextField("Landing Location Description (Required)", text: $arrivalCloseLocation)
-                        }
-                    }
-
-                    if !vm.issues.isEmpty {
-                        Section("Validation Issues") {
-                            ForEach(vm.issues) { issue in
-                                Label(issue.message, systemImage: "exclamationmark.triangle.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(issue.severity == .error ? .red : .orange)
-                            }
-                        }
-                    }
-
-                    Section("Lifecycle Actions") {
-                        let hasValidationErrors = vm.issues.contains { $0.severity == .error }
-                        ForEach(vm.capabilities) { cap in
-                            let promptSignInOnTap = !cap.enabled
-                                && vm.authBlockedReason != nil
-                                && cap.disabledReason == vm.authBlockedReason
-                                && (!hasValidationErrors || cap.action == "brief")
-                            VStack(alignment: .leading, spacing: 2) {
-                                Button {
-                                    if promptSignInOnTap {
-                                        isAccountSheetPresented = true
-                                    } else {
-                                        executeCapability(cap.action)
-                                    }
-                                } label: {
-                                    HStack {
-                                        Text(promptSignInOnTap ? "\(cap.label) (Sign In Required)" : cap.label)
-                                        Spacer()
-                                        if promptSignInOnTap {
-                                            Image(systemName: "person.badge.key")
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                .disabled((!cap.enabled && !promptSignInOnTap) || isSubmitting)
-                                if let reason = cap.disabledReason, !cap.enabled {
-                                    Text(reason).font(.caption2).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
-
-                    if let errorMessage {
-                        Section {
-                            Text(errorMessage).font(.caption).foregroundStyle(.red)
-                        }
-                    }
-                }
-            }
+            PadIcaoFlightPlanFormContent(
+                controller: controller,
+                recordOverride: initialRecord,
+                onNotice: { externalNotice = $0 },
+                onRecordChanged: { latestRecord = $0 }
+            )
             .navigationTitle("ICAO Flight Plan")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -389,12 +39,16 @@ struct PadFlightPlanFilingSheet: View {
                                 Label("Sync", systemImage: "arrow.clockwise")
                             }
                         }
-                        .disabled(isSyncing || isSubmitting)
+                        .disabled(isSyncing)
                     }
                     Button("Save Draft") {
-                        guard let rec = vm?.record else { return }
+                        let rec = latestRecord ?? initialRecord
                         do {
-                            try controller.saveFlightPlanRecord(rec)
+                            if controller.authoritativePlanRecord?.id == rec.id {
+                                controller.commitAuthoritativePlan(rec, recordUndo: false, preserveRuntimeActiveId: true)
+                            } else {
+                                try controller.saveFlightPlanRecord(rec)
+                            }
                             dismiss()
                         } catch {
                             errorMessage = error.localizedDescription
@@ -402,37 +56,745 @@ struct PadFlightPlanFilingSheet: View {
                     }
                 }
             }
+            .alert("Flight Plan Error", isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) { errorMessage = nil }
+            } message: {
+                Text(errorMessage ?? "")
+            }
             .onAppear {
-                initializeFormState(from: initialRecord)
+                latestRecord = initialRecord
             }
-            .task {
-                if case .filed = initialRecord.filing, controller.filingAuthStatus.isAuthenticated {
-                    await syncFromRelay()
-                }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .oidcSessionDidChange)) { _ in
-                refreshAuthAndForm()
-            }
-            .onChange(of: isAccountSheetPresented) { _, presented in
-                if !presented {
-                    refreshAuthAndForm()
-                }
-            }
-            .sheet(isPresented: $isAccountSheetPresented) {
-                PadBriefingCredentialSheet(controller: controller)
-                    .presentationDetents([.large])
-                    .presentationDragIndicator(.visible)
+            .onChange(of: externalNotice) { _, _ in
+                // Handled inline inside PadIcaoFlightPlanFormContent
             }
         }
     }
 
     private var isFiledRecord: Bool {
-        if let vm {
-            if case .filed = vm.record.filing { return true }
-            return false
-        }
-        if case .filed = initialRecord.filing { return true }
+        let rec = latestRecord ?? initialRecord
+        if case .filed = rec.filing { return true }
         return false
+    }
+
+    @MainActor
+    private func syncFromRelay() async {
+        guard !isSyncing else { return }
+        let targetRecord = latestRecord ?? initialRecord
+        guard case .filed = targetRecord.filing else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+        let now = Int64(Date().timeIntervalSince1970)
+        do {
+            let updated = try await controller.syncFlightPlanFromRelay(record: targetRecord, nowUnix: now)
+            latestRecord = updated
+            if controller.authoritativePlanRecord?.id == updated.id {
+                controller.commitAuthoritativePlan(updated, recordUndo: false, preserveRuntimeActiveId: true)
+            }
+            errorMessage = nil
+        } catch {
+            errorMessage = "Sync failed: \(error.localizedDescription)"
+        }
+    }
+}
+
+/// Reusable live ICAO flight-plan form shared by `PadFlightPlanFilingSheet` and `PadFplAndGcsSheet`'s `ICAO Form` tab.
+/// Strictly driven by Rust `FlightPlanFormState` & `FlightPlanFormAction` (Groups A-H) and routed through
+/// `controller.applyFormAction(...)` when editing the authoritative active plan.
+struct PadIcaoFlightPlanFormContent: View {
+    @Bindable var controller: FlightDeckController
+    var recordOverride: FlightPlanRecord? = nil
+    var onNotice: ((String?) -> Void)? = nil
+    var onRecordChanged: ((FlightPlanRecord) -> Void)? = nil
+
+    @State private var vm: FlightPlanFormState?
+    @State private var arrivalCloseLocation: String = ""
+    @State private var isSubmitting: Bool = false
+    @State private var isSyncing: Bool = false
+    @State private var errorMessage: String?
+    @State private var lastActionNotice: String?
+    @State private var isAccountSheetPresented: Bool = false
+    @State private var useZuluTime: Bool = true
+    @State private var departureTzIdentifier: String = TimeZone.current.identifier
+    @State private var savedRegistrationForToggle: String = ""
+    @State private var fallbackDepartureDate: Date = Date().addingTimeInterval(3600)
+    @State private var activationDepartureDate: Date = Date()
+
+    private static let standbyAmber = Color(red: 0.96, green: 0.69, blue: 0.25)
+    private static let alternateBlue = Color(red: 0.49, green: 0.77, blue: 0.98)
+
+    private var isEditingAuthoritative: Bool {
+        guard let override = recordOverride else { return true }
+        return controller.authoritativePlanRecord?.id == override.id
+    }
+
+    var body: some View {
+        Form {
+            #if FLIGHTDECK_STAGING
+            Section {
+                PadStagingEnvironmentBanner(subtitle: "Leidos Lab · Not Live ATC")
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    .listRowBackground(Color.clear)
+            }
+            #endif
+            if let vm {
+                slotSwitcherAndStandbySection(vm: vm)
+
+                statusHeaderSection(vm: vm)
+
+                if let blocked = vm.authBlockedReason {
+                    let statusMessage: String = switch controller.filingAuthStatus {
+                    case let .emailUnverified(_, _, _, reason), let .signInRequired(reason), let .oidcNotConfigured(reason):
+                        reason
+                    case .authenticated:
+                        blocked
+                    }
+                    Section {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Label(statusMessage, systemImage: "lock.shield")
+                                .font(.callout)
+                                .foregroundStyle(.red)
+                            Button {
+                                isAccountSheetPresented = true
+                            } label: {
+                                Label(
+                                    controller.isOidcFilingConfigured
+                                        ? "Sign in with Passkey / OIDC"
+                                        : "Account & OIDC Settings…",
+                                    systemImage: controller.isOidcFilingConfigured
+                                        ? "person.badge.key"
+                                        : "person.crop.circle"
+                                )
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+
+                if controller.activeFplEditingSlot == .standby, let standby = vm.record.standby {
+                    standbyEditorSection(vm: vm, standby: standby)
+                }
+
+                Section("Aircraft & Flight Rules (Items 7-9)") {
+                    Picker("Flight Rules", selection: Binding(
+                        get: { vm.record.plan.flightRules },
+                        set: { dispatch(.setFlightRules($0)) }
+                    )) {
+                        ForEach(FlightRules.allCases, id: \.self) { r in
+                            Text(r.rawValue).tag(r)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(!vm.canEditFlightRules)
+
+                    Picker("Flight Type (Item 8)", selection: Binding(
+                        get: { vm.record.plan.flightType },
+                        set: { dispatch(.setFlightType($0)) }
+                    )) {
+                        Text("None (Optional)").tag(FlightType?.none)
+                        Text("S — Scheduled air service").tag(FlightType?.some(.S))
+                        Text("N — Non-scheduled air transport").tag(FlightType?.some(.N))
+                        Text("G — General Aviation").tag(FlightType?.some(.G))
+                        Text("M — Military").tag(FlightType?.some(.M))
+                        Text("D — DVFR").tag(FlightType?.some(.D))
+                        Text("X — Other").tag(FlightType?.some(.X))
+                    }
+
+                    Picker("Item 7 Mode", selection: Binding(
+                        get: { vm.record.plan.aircraftId.isCallsign },
+                        set: { useCallsign in
+                            if useCallsign {
+                                if case let .registration(reg) = vm.record.plan.aircraftId {
+                                    let cleaned = reg.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    if !cleaned.isEmpty {
+                                        savedRegistrationForToggle = cleaned
+                                    }
+                                }
+                                let defaultCs = controller.selectedUserVehicle.identity.defaultCallsign?
+                                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                                let regFor18 = vm.record.plan.field18.reg?
+                                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                                dispatch(.setAircraftId(.callsign(
+                                    callsign: defaultCs,
+                                    registration: (regFor18?.isEmpty == false) ? regFor18 : nil
+                                )))
+                            } else {
+                                let reg = (vm.record.plan.field18.reg?.trimmingCharacters(in: .whitespacesAndNewlines))
+                                    .flatMap { $0.isEmpty ? nil : $0 }
+                                    ?? (savedRegistrationForToggle.isEmpty ? vm.record.plan.aircraftId.item7Code : savedRegistrationForToggle)
+                                dispatch(.setAircraftId(.registration(reg)))
+                            }
+                        }
+                    )) {
+                        Text("Registration").tag(false)
+                        Text("Callsign").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+
+                    TextField(
+                        vm.record.plan.aircraftId.isCallsign
+                            ? "Item 7 Callsign (e.g. SOK172)"
+                            : "Item 7 Aircraft Registration (e.g. N172SP)",
+                        text: Binding(
+                            get: { vm.record.plan.aircraftId.item7Code },
+                            set: { next in
+                                if vm.record.plan.aircraftId.isCallsign {
+                                    dispatch(.setAircraftId(.callsign(
+                                        callsign: next,
+                                        registration: vm.record.plan.field18.reg
+                                    )))
+                                } else {
+                                    let trimmed = next.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    if !trimmed.isEmpty {
+                                        savedRegistrationForToggle = trimmed
+                                    }
+                                    dispatch(.setAircraftId(.registration(next)))
+                                }
+                            }
+                        )
+                    )
+                    .textInputAutocapitalization(.characters)
+                    .keyboardType(.asciiCapable)
+                    .autocorrectionDisabled(true)
+
+                    LabeledContent("Encoded 10a / 10b") {
+                        Text("\(vm.encoded10a) / \(vm.encoded10b)")
+                            .font(.caption.monospaced())
+                    }
+                    if vm.requiresTypField18 {
+                        TextField("TYP/ Aircraft Description (ZZZZ)", text: field18Binding("TYP/", vm.record.plan.field18.typ))
+                    }
+                    if vm.requiresRegField18 {
+                        HStack(spacing: 8) {
+                            TextField("REG/ Aircraft Tail Number (Required)", text: field18Binding("REG/", vm.record.plan.field18.reg))
+                                .textInputAutocapitalization(.characters)
+                                .keyboardType(.asciiCapable)
+                                .autocorrectionDisabled(true)
+                            let fallbackTail = savedRegistrationForToggle.isEmpty
+                                ? controller.selectedUserVehicle.identity.registration
+                                : savedRegistrationForToggle
+                            if !fallbackTail.isEmpty,
+                               (vm.record.plan.field18.reg ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Button("Use \(fallbackTail)") {
+                                    dispatch(.setField18Subfield(tag: "REG/", value: fallbackTail))
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                        }
+                    }
+                }
+
+                Section("Route & Schedule (Items 13-16)") {
+                    TextField("Departure (ICAO / ZZZZ / AFIL)", text: Binding(
+                        get: { vm.record.plan.departure?.icaoString ?? "" },
+                        set: { dispatch(.setDeparture($0)) }
+                    ))
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled(true)
+                    if vm.requiresDepField18 {
+                        TextField("DEP/ Non-standard Departure Detail", text: field18Binding("DEP/", vm.record.plan.field18.dep))
+                    }
+
+                    TextField("Destination (ICAO / ZZZZ)", text: Binding(
+                        get: { vm.record.plan.destination?.icaoString ?? "" },
+                        set: { dispatch(.setDestination($0)) }
+                    ))
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled(true)
+                    if vm.requiresDestField18 {
+                        TextField("DEST/ Non-standard Destination Detail", text: field18Binding("DEST/", vm.record.plan.field18.dest))
+                    }
+
+                    departureScheduleControls(vm: vm)
+
+                    TextField("Speed (e.g. N0115 or M084)", text: Binding(
+                        get: { vm.record.plan.cruisingSpeed.icaoString },
+                        set: { dispatch(.setCruisingSpeed($0)) }
+                    ))
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled(true)
+                    TextField(
+                        vm.allowVfrNnnLevel ? "Level (A055, F240, or VFR/nnn)" : "Level (A055, F180, VFR)",
+                        text: Binding(
+                            get: { vm.record.plan.cruisingLevel.icaoString },
+                            set: { dispatch(.setCruisingLevel($0)) }
+                        )
+                    )
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled(true)
+
+                    TextField("Route (e.g. DCT or V3 MXE)", text: Binding(
+                        get: { vm.record.plan.routeRaw },
+                        set: { dispatch(.setRoute($0)) }
+                    ))
+                    .textInputAutocapitalization(.characters)
+                    .keyboardType(.asciiCapable)
+                    .autocorrectionDisabled(true)
+
+                    TextField("Total EET (HHMM, e.g. 0115)", text: Binding(
+                        get: { vm.record.plan.totalEet?.hhmmString ?? "" },
+                        set: { dispatch(.setTotalEet($0)) }
+                    ))
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled(true)
+
+                    alternateFieldGroup(
+                        title: "Alternate 1",
+                        slot: .alternate1,
+                        destinationText: Binding(
+                            get: { vm.record.plan.alternate1?.icaoString ?? "" },
+                            set: { dispatch(.setAlternate1($0)) }
+                        ),
+                        routeText: Binding(
+                            get: { vm.record.alternate1Route?.routeRaw ?? "" },
+                            set: { dispatch(.setAlternate1Route($0)) }
+                        ),
+                        isSet: vm.record.plan.alternate1 != nil || vm.record.alternate1Route != nil
+                    )
+
+                    alternateFieldGroup(
+                        title: "Alternate 2",
+                        slot: .alternate2,
+                        destinationText: Binding(
+                            get: { vm.record.plan.alternate2?.icaoString ?? "" },
+                            set: { dispatch(.setAlternate2($0)) }
+                        ),
+                        routeText: Binding(
+                            get: { vm.record.alternate2Route?.routeRaw ?? "" },
+                            set: { dispatch(.setAlternate2Route($0)) }
+                        ),
+                        isSet: vm.record.plan.alternate2 != nil || vm.record.alternate2Route != nil
+                    )
+
+                    if vm.requiresAltnField18 {
+                        TextField("ALTN/ Alternate Detail", text: field18Binding("ALTN/", vm.record.plan.field18.altn))
+                    }
+                }
+
+                Section("Field 18 Other Information (A-16 / G-02)") {
+                    PadField18EditorSection(
+                        field18: vm.record.plan.field18,
+                        encodedField18: vm.encodedField18,
+                        rmkHint: vm.field18RmkHint,
+                        onSetSubfield: { tag, value in
+                            dispatch(.setField18Subfield(tag: tag, value: value))
+                        }
+                    )
+                }
+
+                Section("Supplementary Info (Item 19 / H-04 / G-01)") {
+                    TextField("Fuel Endurance (HHMM)", text: Binding(
+                        get: { vm.record.plan.supplementary.fuelEndurance?.hhmmString ?? "" },
+                        set: { dispatch(.setFuelEndurance($0)) }
+                    ))
+                    TextField("Persons on Board (POB)", text: Binding(
+                        get: { vm.record.plan.supplementary.personsOnBoard },
+                        set: { dispatch(.setPersonsOnBoard($0)) }
+                    ))
+                    TextField("Aircraft Color & Marking (H-04)", text: Binding(
+                        get: { vm.record.plan.supplementary.colorAndMarkings },
+                        set: { dispatch(.setAircraftColor($0)) }
+                    ))
+                    .textInputAutocapitalization(.characters)
+                    TextField("Supplemental Remarks (Flight Service Only)", text: Binding(
+                        get: { vm.record.plan.supplementary.supplementalRemarks ?? "" },
+                        set: { dispatch(.setSupplementalRemarks($0)) }
+                    ))
+                    Text(vm.supplementalRmkHint).font(.caption2).foregroundStyle(.secondary)
+                }
+
+                Section("Item 19 Survival Equipment (D-03)") {
+                    PadSurvivalEquipmentFields(
+                        sar: vm.record.plan.supplementary.sar,
+                        onEmergencyRadios: { vhf, uhf, elba in
+                            dispatch(.setEmergencyRadios(vhf: vhf, uhf: uhf, elba: elba))
+                        },
+                        onSurvivalEquipment: { polar, desert, maritime, jungle in
+                            dispatch(.setSurvivalEquipment(polar: polar, desert: desert, maritime: maritime, jungle: jungle))
+                        },
+                        onLifeJackets: { light, fluorescent, uhf, vhf in
+                            dispatch(.setLifeJackets(light: light, fluorescent: fluorescent, uhf: uhf, vhf: vhf))
+                        },
+                        onDinghies: { dinghies in
+                            dispatch(.setDinghies(dinghies))
+                        }
+                    )
+                }
+
+                if case let .filed(meta) = vm.record.filing,
+                   meta.status == .proposed,
+                   vm.record.plan.flightRules == .vfr {
+                    Section("VFR Activation Departure Time (C-05A / C-06A)") {
+                        DatePicker(
+                            "Activation Departure Time",
+                            selection: $activationDepartureDate,
+                            displayedComponents: [.date, .hourAndMinute]
+                        )
+                        .environment(\.timeZone, TimeZone(secondsFromGMT: 0) ?? .gmt)
+
+                        HStack(spacing: 12) {
+                            Button("Now") {
+                                activationDepartureDate = Date()
+                            }
+                            .buttonStyle(.bordered)
+                            if let plannedUnix = vm.record.plan.departureSchedule.departureUtcUnix {
+                                Button("Planned ETD") {
+                                    activationDepartureDate = Date(timeIntervalSince1970: TimeInterval(plannedUnix))
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                        Text("Activation UTC: \(Self.formatUtcDateTime(activationDepartureDate))")
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if case let .filed(meta) = vm.record.filing, meta.status == .overdue {
+                    Section("Overdue Arrival Report (C-14A / F-02)") {
+                        TextField("Landing Location Description (Required)", text: $arrivalCloseLocation)
+                    }
+                }
+
+                if !vm.issues.isEmpty {
+                    Section("Validation Issues") {
+                        ForEach(vm.issues) { issue in
+                            Label(issue.message, systemImage: "exclamationmark.triangle.fill")
+                                .font(.caption)
+                                .foregroundStyle(issue.severity == .error ? .red : .orange)
+                        }
+                    }
+                }
+
+                Section("Lifecycle Actions") {
+                    let hasValidationErrors = vm.issues.contains { $0.severity == .error }
+                    ForEach(vm.capabilities) { cap in
+                        let promptSignInOnTap = !cap.enabled
+                            && vm.authBlockedReason != nil
+                            && cap.disabledReason == vm.authBlockedReason
+                            && (!hasValidationErrors || cap.action == "brief")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Button {
+                                if promptSignInOnTap {
+                                    isAccountSheetPresented = true
+                                } else {
+                                    executeCapability(cap.action)
+                                }
+                            } label: {
+                                HStack {
+                                    Text(promptSignInOnTap ? "\(cap.label) (Sign In Required)" : cap.label)
+                                    Spacer()
+                                    if promptSignInOnTap {
+                                        Image(systemName: "person.badge.key")
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .disabled((!cap.enabled && !promptSignInOnTap) || isSubmitting)
+                            if let reason = cap.disabledReason, !cap.enabled {
+                                Text(reason).font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+
+                if let errorMessage {
+                    Section {
+                        Text(errorMessage).font(.caption).foregroundStyle(.red)
+                    }
+                }
+            }
+        }
+        .onAppear {
+            loadInitialRecord()
+        }
+        .task {
+            if let target = resolvedInitialRecord(),
+               case .filed = target.filing,
+               controller.filingAuthStatus.isAuthenticated {
+                await syncFromRelay()
+            }
+        }
+        .onChange(of: controller.authoritativePlanRecord) { _, newRec in
+            guard isEditingAuthoritative, let newRec, vm?.record != newRec else { return }
+            initializeFormState(from: newRec)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .oidcSessionDidChange)) { _ in
+            refreshAuthAndForm()
+        }
+        .onChange(of: isAccountSheetPresented) { _, presented in
+            if !presented {
+                refreshAuthAndForm()
+            }
+        }
+        .sheet(isPresented: $isAccountSheetPresented) {
+            PadBriefingCredentialSheet(controller: controller)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
+    }
+
+    @ViewBuilder
+    private func slotSwitcherAndStandbySection(vm: FlightPlanFormState) -> some View {
+        let hasAlt1 = vm.record.plan.alternate1 != nil || vm.record.alternate1Route != nil
+        let hasAlt2 = vm.record.plan.alternate2 != nil || vm.record.alternate2Route != nil
+
+        Section("Route Slots & Standby Staging") {
+            HStack(spacing: 6) {
+                slotChip(.active, label: "Active", tint: PadFplPalette.activeLeg)
+                if vm.hasStandby || controller.activeFplEditingSlot == .standby {
+                    slotChip(.standby, label: "Standby", tint: Self.standbyAmber)
+                }
+                if hasAlt1 {
+                    slotChip(.alternate1, label: "Alt 1", tint: Self.alternateBlue)
+                }
+                if hasAlt2 {
+                    slotChip(.alternate2, label: "Alt 2", tint: Self.alternateBlue)
+                }
+                Spacer(minLength: 4)
+            }
+
+            if !vm.hasStandby {
+                HStack(spacing: 8) {
+                    Button {
+                        dispatch(.duplicateActiveToStandby(label: "Standby Route"))
+                        controller.showStandbyOnMap = true
+                        controller.activeFplEditingSlot = .standby
+                    } label: {
+                        Label("Duplicate Active → Standby", systemImage: "doc.on.doc")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .tint(Self.standbyAmber)
+
+                    Button {
+                        stageAtcAmendmentFromClipboard(vm: vm)
+                    } label: {
+                        Label("Paste ATC → Standby", systemImage: "doc.on.clipboard")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            } else if let standby = vm.record.standby {
+                let isAtc = standby.source == .atcAmendment
+                let badgeTint: Color = isAtc ? Self.standbyAmber : Color.cyan
+                HStack(spacing: 8) {
+                    Text(isAtc ? "ATC AMEND" : "STANDBY")
+                        .font(.system(size: 10, weight: .heavy, design: .monospaced))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(badgeTint.opacity(0.20), in: Capsule())
+                        .foregroundStyle(badgeTint)
+                    Text(standby.label.isEmpty ? "Standby Route" : standby.label)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Spacer()
+                }
+
+                if !vm.standbyDiffSummary.isEmpty {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(vm.standbyDiffSummary, id: \.self) { line in
+                            Text("• \(line)")
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                HStack(spacing: 12) {
+                    Toggle("Map Standby", isOn: $controller.showStandbyOnMap)
+                        .font(.caption)
+                    Toggle("Map Alternates", isOn: $controller.showAlternatesOnMap)
+                        .font(.caption)
+                }
+
+                HStack(spacing: 8) {
+                    Button {
+                        controller.activeFplEditingSlot = .active
+                        dispatch(.promoteStandbyToActive)
+                    } label: {
+                        Label("Activate", systemImage: "checkmark.circle.fill")
+                            .font(.caption.weight(.bold))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .tint(Self.standbyAmber)
+
+                    Button {
+                        dispatch(.swapActiveAndStandby)
+                    } label: {
+                        Label("Swap", systemImage: "arrow.left.arrow.right")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
+                    Button(role: .destructive) {
+                        controller.activeFplEditingSlot = .active
+                        dispatch(.discardStandby)
+                    } label: {
+                        Label("Discard", systemImage: "trash")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            }
+        }
+    }
+
+    private func slotChip(_ slot: PlanSlotId, label: String, tint: Color) -> some View {
+        let selected = controller.activeFplEditingSlot == slot
+        return Button {
+            controller.activeFplEditingSlot = slot
+        } label: {
+            Text(label)
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(selected ? tint.opacity(0.24) : PadFplPalette.surfaceWell, in: Capsule())
+                .overlay(Capsule().strokeBorder(selected ? tint : Color.clear, lineWidth: 1.2))
+                .foregroundStyle(selected ? tint : .secondary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func standbyEditorSection(vm: FlightPlanFormState, standby: StandbyPlanSlot) -> some View {
+        Section("Standby Slot Route (Does Not Alter Active)") {
+            TextField("Standby Departure (ICAO)", text: Binding(
+                get: { standby.plan.departure?.icaoString ?? "" },
+                set: { dispatch(.setStandbyDeparture($0)) }
+            ))
+            .textInputAutocapitalization(.characters)
+            .autocorrectionDisabled(true)
+
+            TextField("Standby Destination (ICAO)", text: Binding(
+                get: { standby.plan.destination?.icaoString ?? "" },
+                set: { dispatch(.setStandbyDestination($0)) }
+            ))
+            .textInputAutocapitalization(.characters)
+            .autocorrectionDisabled(true)
+
+            TextField("Standby Speed (e.g. N0115)", text: Binding(
+                get: { standby.plan.cruisingSpeed.icaoString },
+                set: { dispatch(.setStandbyCruisingSpeed($0)) }
+            ))
+            .textInputAutocapitalization(.characters)
+            .autocorrectionDisabled(true)
+
+            TextField("Standby Level (e.g. A065 / F240)", text: Binding(
+                get: { standby.plan.cruisingLevel.icaoString },
+                set: { dispatch(.setStandbyCruisingLevel($0)) }
+            ))
+            .textInputAutocapitalization(.characters)
+            .autocorrectionDisabled(true)
+
+            TextField("Standby Route (e.g. DCT or JFK180020 V3)", text: Binding(
+                get: { standby.plan.routeRaw },
+                set: { dispatch(.setStandbyRoute($0)) }
+            ))
+            .textInputAutocapitalization(.characters)
+            .keyboardType(.asciiCapable)
+            .autocorrectionDisabled(true)
+
+            TextField("Standby Total EET (HHMM)", text: Binding(
+                get: { standby.plan.totalEet?.hhmmString ?? "" },
+                set: { dispatch(.setStandbyTotalEet($0)) }
+            ))
+            .textInputAutocapitalization(.characters)
+            .autocorrectionDisabled(true)
+
+            if !vm.standbyIssues.isEmpty {
+                ForEach(vm.standbyIssues) { issue in
+                    Label(issue.message, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(issue.severity == .error ? .red : .orange)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func alternateFieldGroup(
+        title: String,
+        slot: PlanSlotId,
+        destinationText: Binding<String>,
+        routeText: Binding<String>,
+        isSet: Bool
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                TextField("\(title) (Optional)", text: destinationText)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled(true)
+                if isSet {
+                    Button {
+                        dispatch(.divertToAlternate(slot))
+                        controller.showStandbyOnMap = true
+                        controller.activeFplEditingSlot = .standby
+                        setNotice("Staged diversion to \(title) in Standby slot.")
+                    } label: {
+                        Label("Divert → Standby", systemImage: "arrow.uturn.right")
+                            .font(.caption2.weight(.bold))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .tint(Self.alternateBlue)
+                }
+            }
+            if isSet {
+                TextField("\(title) Route (e.g. DCT or V3 MXE)", text: routeText)
+                    .font(.caption.monospaced())
+                    .textInputAutocapitalization(.characters)
+                    .keyboardType(.asciiCapable)
+                    .autocorrectionDisabled(true)
+            }
+        }
+    }
+
+    private func stageAtcAmendmentFromClipboard(vm: FlightPlanFormState) {
+        #if canImport(UIKit)
+        let clip = (UIPasteboard.general.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clip.isEmpty else {
+            errorMessage = "Clipboard is empty — copy an ATC amended route first."
+            return
+        }
+        var proposed = vm.record.plan
+        proposed.routeRaw = clip.uppercased()
+        dispatch(.stageStandby(plan: proposed, source: .atcAmendment, label: "ATC Amended Route", note: "Pasted from clipboard"))
+        controller.showStandbyOnMap = true
+        controller.activeFplEditingSlot = .standby
+        setNotice("Staged ATC amendment in Standby slot.")
+        #endif
+    }
+
+    private func resolvedInitialRecord() -> FlightPlanRecord? {
+        if let override = recordOverride {
+            return override
+        }
+        if let auth = controller.authoritativePlanRecord {
+            return auth
+        }
+        return try? controller.ensureActiveFlightPlanRecord()
+    }
+
+    private func loadInitialRecord() {
+        guard let record = resolvedInitialRecord() else { return }
+        initializeFormState(from: record)
+    }
+
+    private func setNotice(_ message: String?) {
+        lastActionNotice = message
+        onNotice?(message)
     }
 
     @ViewBuilder
@@ -653,6 +1015,7 @@ struct PadFlightPlanFilingSheet: View {
         )
         vm = initialized
         let activeRec = initialized?.record ?? record
+        onRecordChanged?(activeRec)
         syncScheduleUiState(from: activeRec)
         savedRegistrationForToggle = controller.selectedUserVehicle.identity.registration
     }
@@ -688,21 +1051,25 @@ struct PadFlightPlanFilingSheet: View {
     @MainActor
     private func syncFromRelay() async {
         guard !isSyncing else { return }
-        let targetRecord = vm?.record ?? initialRecord
+        guard let targetRecord = vm?.record ?? resolvedInitialRecord() else { return }
         guard case .filed = targetRecord.filing else { return }
         isSyncing = true
         defer { isSyncing = false }
         let now = Int64(Date().timeIntervalSince1970)
         do {
             let updated = try await controller.syncFlightPlanFromRelay(record: targetRecord, nowUnix: now)
+            if isEditingAuthoritative {
+                controller.commitAuthoritativePlan(updated, recordUndo: false, preserveRuntimeActiveId: true)
+            }
             vm = try FplBridge.planFormInit(
                 record: updated,
                 authGate: controller.authSessionGate,
                 nowUnix: now
             )
+            onRecordChanged?(updated)
             syncScheduleUiState(from: updated)
             errorMessage = nil
-            lastActionNotice = "Synced with Flight Service at \(Self.formatUtcDateTime(Date(timeIntervalSince1970: TimeInterval(now))))"
+            setNotice("Synced with Flight Service at \(Self.formatUtcDateTime(Date(timeIntervalSince1970: TimeInterval(now))))")
         } catch {
             errorMessage = "Sync failed: \(error.localizedDescription)"
         }
@@ -710,11 +1077,14 @@ struct PadFlightPlanFilingSheet: View {
 
     private func refreshAuthAndForm() {
         controller.reloadUserFilingStore()
-        let currentRecord = vm?.record ?? initialRecord
+        guard let currentRecord = vm?.record ?? resolvedInitialRecord() else { return }
         vm = try? FplBridge.planFormInit(
             record: currentRecord,
             authGate: controller.authSessionGate
         )
+        if let rec = vm?.record {
+            onRecordChanged?(rec)
+        }
     }
 
     private func field18Binding(_ tag: String, _ current: String?) -> Binding<String> {
@@ -725,9 +1095,19 @@ struct PadFlightPlanFilingSheet: View {
     }
 
     private func dispatch(_ action: FlightPlanFormAction) {
+        if isEditingAuthoritative {
+            if let reduced = controller.applyFormAction(action) {
+                vm = reduced
+                onRecordChanged?(reduced.record)
+                errorMessage = nil
+                return
+            }
+        }
         guard let current = vm else { return }
         do {
-            vm = try FplBridge.planFormReduce(current, action: action)
+            let reduced = try FplBridge.planFormReduce(current, action: action)
+            vm = reduced
+            onRecordChanged?(reduced.record)
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
@@ -759,12 +1139,16 @@ struct PadFlightPlanFilingSheet: View {
             defer { isSubmitting = false }
             do {
                 let updated = try await controller.applyFlightPlanLifecycle(record: rec, action: action, nowUnix: now)
+                if isEditingAuthoritative {
+                    controller.commitAuthoritativePlan(updated, recordUndo: false, preserveRuntimeActiveId: true)
+                }
                 vm = try FplBridge.planFormInit(
                     record: updated,
                     authGate: controller.authSessionGate,
                     nowUnix: now
                 )
-                lastActionNotice = actionConfirmationMessage(for: capAction, updated: updated)
+                onRecordChanged?(updated)
+                setNotice(actionConfirmationMessage(for: capAction, updated: updated))
             } catch {
                 errorMessage = error.localizedDescription
             }

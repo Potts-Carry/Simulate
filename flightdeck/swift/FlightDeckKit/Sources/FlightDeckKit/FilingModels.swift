@@ -474,6 +474,7 @@ public enum FlightType: String, Codable, Sendable, Equatable, CaseIterable {
 
 public enum CruisingSpeed: Codable, Sendable, Equatable {
     case knots(UInt16)
+    case kilometersPerHour(UInt16)
     case mach(UInt16)
 
     private enum CodingKeys: String, CodingKey { case kind, value }
@@ -481,6 +482,7 @@ public enum CruisingSpeed: Codable, Sendable, Equatable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         switch try c.decode(String.self, forKey: .kind) {
+        case "kilometers_per_hour": self = .kilometersPerHour(try c.decode(UInt16.self, forKey: .value))
         case "mach": self = .mach(try c.decode(UInt16.self, forKey: .value))
         default: self = .knots(try c.decode(UInt16.self, forKey: .value))
         }
@@ -492,6 +494,9 @@ public enum CruisingSpeed: Codable, Sendable, Equatable {
         case let .knots(v):
             try c.encode("knots", forKey: .kind)
             try c.encode(v, forKey: .value)
+        case let .kilometersPerHour(v):
+            try c.encode("kilometers_per_hour", forKey: .kind)
+            try c.encode(v, forKey: .value)
         case let .mach(v):
             try c.encode("mach", forKey: .kind)
             try c.encode(v, forKey: .value)
@@ -501,6 +506,7 @@ public enum CruisingSpeed: Codable, Sendable, Equatable {
     public var icaoString: String {
         switch self {
         case let .knots(v): return String(format: "N%04d", v)
+        case let .kilometersPerHour(v): return String(format: "K%04d", v)
         case let .mach(v): return String(format: "M%03d", v)
         }
     }
@@ -1147,6 +1153,227 @@ public enum FilingState: Codable, Sendable, Equatable {
     }
 }
 
+/// Provenance of a `StandbyPlanSlot` attached to a `FlightPlanRecord`.
+public enum StandbySlotSource: String, Codable, Sendable, Equatable {
+    case atcAmendment = "atc_amendment"
+    case pilotDraft = "pilot_draft"
+    case externalImport = "external_import"
+}
+
+/// Staged alternative ICAO flight-plan payload held alongside the active plan for review, diffing, or swap.
+public struct StandbyPlanSlot: Codable, Sendable, Equatable {
+    public var plan: IcaoFlightPlan
+    public var source: StandbySlotSource
+    public var label: String
+    public var note: String?
+    public var updatedAtUnix: Int64
+
+    public init(
+        plan: IcaoFlightPlan,
+        source: StandbySlotSource = .pilotDraft,
+        label: String = "",
+        note: String? = nil,
+        updatedAtUnix: Int64
+    ) {
+        self.plan = plan
+        self.source = source
+        self.label = label
+        self.note = note
+        self.updatedAtUnix = updatedAtUnix
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case plan
+        case source
+        case label
+        case note
+        case updatedAtUnix = "updated_at_unix"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.plan = try c.decode(IcaoFlightPlan.self, forKey: .plan)
+        self.source = try c.decodeIfPresent(StandbySlotSource.self, forKey: .source) ?? .pilotDraft
+        self.label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""
+        self.note = try c.decodeIfPresent(String.self, forKey: .note)
+        self.updatedAtUnix = try c.decode(Int64.self, forKey: .updatedAtUnix)
+    }
+}
+
+/// Identifies which route slot inside a `FlightPlanRecord` is being resolved or edited.
+public enum PlanSlotId: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
+    case active = "active"
+    case standby = "standby"
+    case alternate1 = "alternate1"
+    case alternate2 = "alternate2"
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .active: return "Active"
+        case .standby: return "Standby"
+        case .alternate1: return "Alt 1"
+        case .alternate2: return "Alt 2"
+        }
+    }
+}
+
+/// Optional route details for Item 16 Alternate 1 or Alternate 2.
+public struct AlternateRoutePlan: Codable, Sendable, Equatable {
+    public var destination: AerodromeLocation
+    public var routeRaw: String
+    public var cruisingLevel: CruisingLevel?
+    public var cruisingSpeed: CruisingSpeed?
+
+    public init(
+        destination: AerodromeLocation,
+        routeRaw: String = "",
+        cruisingLevel: CruisingLevel? = nil,
+        cruisingSpeed: CruisingSpeed? = nil
+    ) {
+        self.destination = destination
+        self.routeRaw = routeRaw
+        self.cruisingLevel = cruisingLevel
+        self.cruisingSpeed = cruisingSpeed
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case destination
+        case routeRaw = "route_raw"
+        case cruisingLevel = "cruising_level"
+        case cruisingSpeed = "cruising_speed"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.destination = try c.decode(AerodromeLocation.self, forKey: .destination)
+        self.routeRaw = try c.decodeIfPresent(String.self, forKey: .routeRaw) ?? ""
+        self.cruisingLevel = try c.decodeIfPresent(CruisingLevel.self, forKey: .cruisingLevel)
+        self.cruisingSpeed = try c.decodeIfPresent(CruisingSpeed.self, forKey: .cruisingSpeed)
+    }
+}
+
+/// Serialized procedure selection intent (SID, STAR, or Approach) stored in `PlanNavExtensions`.
+public struct ProcedureIntent: Codable, Sendable, Equatable {
+    public var airportIdent: String
+    public var procedureIdent: String
+    public var runwayTransition: String?
+    public var enrouteTransition: String?
+    public var isVectorsToFinal: Bool
+    public var includeMissedApproach: Bool
+
+    public init(
+        airportIdent: String,
+        procedureIdent: String,
+        runwayTransition: String? = nil,
+        enrouteTransition: String? = nil,
+        isVectorsToFinal: Bool = false,
+        includeMissedApproach: Bool = false
+    ) {
+        self.airportIdent = airportIdent
+        self.procedureIdent = procedureIdent
+        self.runwayTransition = runwayTransition
+        self.enrouteTransition = enrouteTransition
+        self.isVectorsToFinal = isVectorsToFinal
+        self.includeMissedApproach = includeMissedApproach
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case airportIdent = "airport_ident"
+        case procedureIdent = "procedure_ident"
+        case runwayTransition = "runway_transition"
+        case enrouteTransition = "enroute_transition"
+        case isVectorsToFinal = "is_vectors_to_final"
+        case includeMissedApproach = "include_missed_approach"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.airportIdent = try c.decode(String.self, forKey: .airportIdent)
+        self.procedureIdent = try c.decode(String.self, forKey: .procedureIdent)
+        self.runwayTransition = try c.decodeIfPresent(String.self, forKey: .runwayTransition)
+        self.enrouteTransition = try c.decodeIfPresent(String.self, forKey: .enrouteTransition)
+        self.isVectorsToFinal = try c.decodeIfPresent(Bool.self, forKey: .isVectorsToFinal) ?? false
+        self.includeMissedApproach = try c.decodeIfPresent(Bool.self, forKey: .includeMissedApproach) ?? false
+    }
+}
+
+/// Per-waypoint FMS navigation constraint override stored alongside the ICAO plan.
+public struct WaypointNavOverride: Codable, Sendable, Equatable {
+    public var ident: String
+    public var altitudeConstraintRaw: String?
+    public var flyOver: Bool
+    public var turnDirection: String?
+
+    public init(
+        ident: String,
+        altitudeConstraintRaw: String? = nil,
+        flyOver: Bool = false,
+        turnDirection: String? = nil
+    ) {
+        self.ident = ident
+        self.altitudeConstraintRaw = altitudeConstraintRaw
+        self.flyOver = flyOver
+        self.turnDirection = turnDirection
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case ident
+        case altitudeConstraintRaw = "altitude_constraint_raw"
+        case flyOver = "fly_over"
+        case turnDirection = "turn_direction"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.ident = try c.decode(String.self, forKey: .ident)
+        self.altitudeConstraintRaw = try c.decodeIfPresent(String.self, forKey: .altitudeConstraintRaw)
+        self.flyOver = try c.decodeIfPresent(Bool.self, forKey: .flyOver) ?? false
+        self.turnDirection = try c.decodeIfPresent(String.self, forKey: .turnDirection)
+    }
+}
+
+/// Non-ICAO FMS/navigation metadata persisted alongside a `FlightPlanRecord`.
+public struct PlanNavExtensions: Codable, Sendable, Equatable {
+    public var destinationRunway: String?
+    public var sid: ProcedureIntent?
+    public var star: ProcedureIntent?
+    public var approach: ProcedureIntent?
+    public var waypointOverrides: [WaypointNavOverride]
+
+    public init(
+        destinationRunway: String? = nil,
+        sid: ProcedureIntent? = nil,
+        star: ProcedureIntent? = nil,
+        approach: ProcedureIntent? = nil,
+        waypointOverrides: [WaypointNavOverride] = []
+    ) {
+        self.destinationRunway = destinationRunway
+        self.sid = sid
+        self.star = star
+        self.approach = approach
+        self.waypointOverrides = waypointOverrides
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case destinationRunway = "destination_runway"
+        case sid
+        case star
+        case approach
+        case waypointOverrides = "waypoint_overrides"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.destinationRunway = try c.decodeIfPresent(String.self, forKey: .destinationRunway)
+        self.sid = try c.decodeIfPresent(ProcedureIntent.self, forKey: .sid)
+        self.star = try c.decodeIfPresent(ProcedureIntent.self, forKey: .star)
+        self.approach = try c.decodeIfPresent(ProcedureIntent.self, forKey: .approach)
+        self.waypointOverrides = try c.decodeIfPresent([WaypointNavOverride].self, forKey: .waypointOverrides) ?? []
+    }
+}
+
 public struct FlightPlanRecord: Codable, Sendable, Equatable, Identifiable {
     public var id: String
     public var ownerUserId: String
@@ -1154,8 +1381,56 @@ public struct FlightPlanRecord: Codable, Sendable, Equatable, Identifiable {
     public var linkedNavRouteId: String?
     public var plan: IcaoFlightPlan
     public var filing: FilingState
+    public var standby: StandbyPlanSlot?
+    public var alternate1Route: AlternateRoutePlan?
+    public var alternate2Route: AlternateRoutePlan?
+    public var navExtensions: PlanNavExtensions
     public var createdAtUnix: Int64
     public var updatedAtUnix: Int64
+
+    public init(
+        id: String,
+        ownerUserId: String,
+        aircraftId: String,
+        linkedNavRouteId: String? = nil,
+        plan: IcaoFlightPlan,
+        filing: FilingState,
+        standby: StandbyPlanSlot? = nil,
+        alternate1Route: AlternateRoutePlan? = nil,
+        alternate2Route: AlternateRoutePlan? = nil,
+        navExtensions: PlanNavExtensions = PlanNavExtensions(),
+        createdAtUnix: Int64,
+        updatedAtUnix: Int64
+    ) {
+        self.id = id
+        self.ownerUserId = ownerUserId
+        self.aircraftId = aircraftId
+        self.linkedNavRouteId = linkedNavRouteId
+        self.plan = plan
+        self.filing = filing
+        self.standby = standby
+        self.alternate1Route = alternate1Route
+        self.alternate2Route = alternate2Route
+        self.navExtensions = navExtensions
+        self.createdAtUnix = createdAtUnix
+        self.updatedAtUnix = updatedAtUnix
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decode(String.self, forKey: .id)
+        self.ownerUserId = try c.decode(String.self, forKey: .ownerUserId)
+        self.aircraftId = try c.decode(String.self, forKey: .aircraftId)
+        self.linkedNavRouteId = try c.decodeIfPresent(String.self, forKey: .linkedNavRouteId)
+        self.plan = try c.decode(IcaoFlightPlan.self, forKey: .plan)
+        self.filing = try c.decode(FilingState.self, forKey: .filing)
+        self.standby = try c.decodeIfPresent(StandbyPlanSlot.self, forKey: .standby)
+        self.alternate1Route = try c.decodeIfPresent(AlternateRoutePlan.self, forKey: .alternate1Route)
+        self.alternate2Route = try c.decodeIfPresent(AlternateRoutePlan.self, forKey: .alternate2Route)
+        self.navExtensions = try c.decodeIfPresent(PlanNavExtensions.self, forKey: .navExtensions) ?? PlanNavExtensions()
+        self.createdAtUnix = try c.decode(Int64.self, forKey: .createdAtUnix)
+        self.updatedAtUnix = try c.decode(Int64.self, forKey: .updatedAtUnix)
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -1164,6 +1439,10 @@ public struct FlightPlanRecord: Codable, Sendable, Equatable, Identifiable {
         case linkedNavRouteId = "linked_nav_route_id"
         case plan
         case filing
+        case standby
+        case alternate1Route = "alternate_1_route"
+        case alternate2Route = "alternate_2_route"
+        case navExtensions = "nav_extensions"
         case createdAtUnix = "created_at_unix"
         case updatedAtUnix = "updated_at_unix"
     }
@@ -1537,6 +1816,35 @@ public struct FlightPlanFormState: Codable, Sendable, Equatable {
     public var supplementalRmkHint: String
     public var capabilities: [ActionCapability]
     public var issues: [ValidationIssue]
+    public var hasStandby: Bool
+    public var standbyIssues: [ValidationIssue]
+    public var standbyDiffSummary: [String]
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.record = try c.decode(FlightPlanRecord.self, forKey: .record)
+        self.authGate = try c.decode(AuthSessionGate.self, forKey: .authGate)
+        self.authBlockedReason = try c.decodeIfPresent(String.self, forKey: .authBlockedReason)
+        self.canEditFlightRules = try c.decode(Bool.self, forKey: .canEditFlightRules)
+        self.allowVfrNnnLevel = try c.decode(Bool.self, forKey: .allowVfrNnnLevel)
+        self.requiresDepField18 = try c.decode(Bool.self, forKey: .requiresDepField18)
+        self.requiresDestField18 = try c.decode(Bool.self, forKey: .requiresDestField18)
+        self.requiresAltnField18 = try c.decode(Bool.self, forKey: .requiresAltnField18)
+        self.requiresTypField18 = try c.decode(Bool.self, forKey: .requiresTypField18)
+        self.requiresRegField18 = try c.decode(Bool.self, forKey: .requiresRegField18)
+        self.encoded10a = try c.decode(String.self, forKey: .encoded10a)
+        self.encoded10b = try c.decode(String.self, forKey: .encoded10b)
+        self.encodedField18 = try c.decode(String.self, forKey: .encodedField18)
+        self.zuluDeparturePreview = try c.decodeIfPresent(String.self, forKey: .zuluDeparturePreview)
+        self.localDeparturePreview = try c.decodeIfPresent(String.self, forKey: .localDeparturePreview)
+        self.field18RmkHint = try c.decode(String.self, forKey: .field18RmkHint)
+        self.supplementalRmkHint = try c.decode(String.self, forKey: .supplementalRmkHint)
+        self.capabilities = try c.decode([ActionCapability].self, forKey: .capabilities)
+        self.issues = try c.decode([ValidationIssue].self, forKey: .issues)
+        self.hasStandby = try c.decodeIfPresent(Bool.self, forKey: .hasStandby) ?? false
+        self.standbyIssues = try c.decodeIfPresent([ValidationIssue].self, forKey: .standbyIssues) ?? []
+        self.standbyDiffSummary = try c.decodeIfPresent([String].self, forKey: .standbyDiffSummary) ?? []
+    }
 
     public func capability(for action: String) -> ActionCapability? {
         capabilities.first { $0.action == action }
@@ -1575,10 +1883,25 @@ public enum FlightPlanFormAction: Encodable, Sendable {
     case setLifeJackets(light: Bool, fluorescent: Bool, uhf: Bool, vhf: Bool)
     case setDinghies(Dinghies?)
     case setPilotContact(fullName: String, phone: String, homeBase: String, homeBasePhone: String?)
+    case stageStandby(plan: IcaoFlightPlan, source: StandbySlotSource, label: String, note: String?)
+    case duplicateActiveToStandby(label: String?)
+    case setStandbyDeparture(String)
+    case setStandbyDestination(String)
+    case setStandbyRoute(String)
+    case setStandbyCruisingSpeed(String)
+    case setStandbyCruisingLevel(String)
+    case setStandbyTotalEet(String)
+    case promoteStandbyToActive
+    case swapActiveAndStandby
+    case discardStandby
+    case setAlternate1Route(String)
+    case setAlternate2Route(String)
+    case divertToAlternate(PlanSlotId)
 
     private enum CodingKeys: String, CodingKey {
         case action, rules, count, code, wake, value, hhmm, minutes, tag, dinghies, phone, group
         case vhf, uhf, elba, polar, desert, maritime, jungle, light, fluorescent
+        case plan, source, label, note, slot
         case authGate = "auth_gate"
         case aircraftId = "aircraft_id"
         case flightType = "flight_type"
@@ -1672,6 +1995,39 @@ public enum FlightPlanFormAction: Encodable, Sendable {
             try c.encode(phone, forKey: .phone)
             try c.encode(homeBase, forKey: .homeBase)
             try c.encode(homeBasePhone, forKey: .homeBasePhone)
+        case let .stageStandby(plan, source, label, note):
+            try c.encode("stageStandby", forKey: .action)
+            try c.encode(plan, forKey: .plan)
+            try c.encode(source, forKey: .source)
+            try c.encode(label, forKey: .label)
+            try c.encode(note, forKey: .note)
+        case let .duplicateActiveToStandby(label):
+            try c.encode("duplicateActiveToStandby", forKey: .action)
+            try c.encode(label, forKey: .label)
+        case let .setStandbyDeparture(v):
+            try c.encode("setStandbyDeparture", forKey: .action); try c.encode(v, forKey: .value)
+        case let .setStandbyDestination(v):
+            try c.encode("setStandbyDestination", forKey: .action); try c.encode(v, forKey: .value)
+        case let .setStandbyRoute(v):
+            try c.encode("setStandbyRoute", forKey: .action); try c.encode(v, forKey: .value)
+        case let .setStandbyCruisingSpeed(v):
+            try c.encode("setStandbyCruisingSpeed", forKey: .action); try c.encode(v, forKey: .value)
+        case let .setStandbyCruisingLevel(v):
+            try c.encode("setStandbyCruisingLevel", forKey: .action); try c.encode(v, forKey: .value)
+        case let .setStandbyTotalEet(hhmm):
+            try c.encode("setStandbyTotalEet", forKey: .action); try c.encode(hhmm, forKey: .hhmm)
+        case .promoteStandbyToActive:
+            try c.encode("promoteStandbyToActive", forKey: .action)
+        case .swapActiveAndStandby:
+            try c.encode("swapActiveAndStandby", forKey: .action)
+        case .discardStandby:
+            try c.encode("discardStandby", forKey: .action)
+        case let .setAlternate1Route(v):
+            try c.encode("setAlternate1Route", forKey: .action); try c.encode(v, forKey: .value)
+        case let .setAlternate2Route(v):
+            try c.encode("setAlternate2Route", forKey: .action); try c.encode(v, forKey: .value)
+        case let .divertToAlternate(slot):
+            try c.encode("divertToAlternate", forKey: .action); try c.encode(slot, forKey: .slot)
         }
     }
 }
@@ -1696,9 +2052,30 @@ public struct FlightPlanListItemView: Codable, Sendable, Equatable, Identifiable
     public var canRemove: Bool
     public var requiresArrivalLocationOnClose: Bool
     public var alerts: [FlightPlanAlert]
+    public var hasStandby: Bool
+    public var standbyLabel: String?
+    public var standbyIsAtcAmendment: Bool
     public var updatedAtUnix: Int64
 
     public var id: String { planId }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.planId = try c.decode(String.self, forKey: .planId)
+        self.providerPlanId = try c.decodeIfPresent(String.self, forKey: .providerPlanId)
+        self.aircraftId = try c.decode(String.self, forKey: .aircraftId)
+        self.flightRules = try c.decode(FlightRules.self, forKey: .flightRules)
+        self.routeTitle = try c.decode(String.self, forKey: .routeTitle)
+        self.statusBadge = try c.decode(PlanListStatusBadge.self, forKey: .statusBadge)
+        self.beaconCode = try c.decodeIfPresent(String.self, forKey: .beaconCode)
+        self.canRemove = try c.decode(Bool.self, forKey: .canRemove)
+        self.requiresArrivalLocationOnClose = try c.decode(Bool.self, forKey: .requiresArrivalLocationOnClose)
+        self.alerts = try c.decodeIfPresent([FlightPlanAlert].self, forKey: .alerts) ?? []
+        self.hasStandby = try c.decodeIfPresent(Bool.self, forKey: .hasStandby) ?? false
+        self.standbyLabel = try c.decodeIfPresent(String.self, forKey: .standbyLabel)
+        self.standbyIsAtcAmendment = try c.decodeIfPresent(Bool.self, forKey: .standbyIsAtcAmendment) ?? false
+        self.updatedAtUnix = try c.decode(Int64.self, forKey: .updatedAtUnix)
+    }
 }
 
 public struct FlightPlanListView: Codable, Sendable, Equatable {

@@ -35,27 +35,58 @@ struct PadRouteFlowEditor: View {
     @State private var editedWaypointItem: EditedRouteWaypointItem?
     @State private var isInlineEditExpanded: Bool = false
 
+    private static let standbyAmber = Color(red: 0.96, green: 0.69, blue: 0.25)
+    private static let alternateBlue = Color(red: 0.49, green: 0.77, blue: 0.98)
+
+    private var editingSlot: PlanSlotId {
+        controller.primaryBody == .earth ? controller.activeFplEditingSlot : .active
+    }
+
+    private var slotWaypoints: [FlightPlanWaypoint] {
+        editingSlot == .active ? controller.flightPlanWaypoints : controller.waypoints(for: editingSlot)
+    }
+
+    private var slotDistanceNm: Double {
+        editingSlot == .active
+            ? controller.totalFlightPlanDistanceNm
+            : (controller.compiledRoute(for: editingSlot)?.totalDistanceNm ?? 0.0)
+    }
+
     private var effectiveInsertionIndex: Int {
-        min(max(insertionIndex, 0), controller.flightPlanWaypoints.count)
+        min(max(insertionIndex, 0), slotWaypoints.count)
+    }
+
+    private func replaceSlotWaypoints(_ updated: [FlightPlanWaypoint]) {
+        if editingSlot == .active {
+            controller.replaceFlightPlanWaypoints(updated)
+        } else {
+            controller.mutateSlot(editingSlot, waypoints: updated)
+        }
     }
 
     var body: some View {
+        let currentWaypoints = slotWaypoints
+        let currentActiveIdx = editingSlot == .active ? controller.activeWaypointIndex : -1
         VStack(alignment: .leading, spacing: 10) {
             headerRow
+
+            if editingSlot != .active {
+                slotPreviewBanner(for: editingSlot)
+            }
 
             if controller.primaryBody == .earth, !controller.isEarthNavdataUsable {
                 expiredNavdataBanner
             }
 
             PadRouteInputRepresentable(
-                waypoints: controller.flightPlanWaypoints,
-                activeWaypointIndex: controller.activeWaypointIndex,
+                waypoints: currentWaypoints,
+                activeWaypointIndex: currentActiveIdx,
                 autoFocusOnAppear: autoFocusOnAppear,
                 selectedBubbleIndex: $selectedBubbleIndex,
                 insertionIndex: $insertionIndex,
                 draftToken: $draftToken,
                 onReorder: { reordered in
-                    controller.replaceFlightPlanWaypoints(reordered)
+                    replaceSlotWaypoints(reordered)
                     selectedBubbleIndex = nil
                     if insertionIndex != Int.max {
                         insertionIndex = min(max(insertionIndex, 0), reordered.count)
@@ -66,15 +97,22 @@ struct PadRouteFlowEditor: View {
                     statusMessage = nil
                 },
                 onDeleteAt: { index in
-                    guard index >= 0, index < controller.flightPlanWaypoints.count else { return }
-                    let wpId = controller.flightPlanWaypoints[index].id
-                    controller.removeFlightPlanWaypoint(id: wpId)
+                    guard index >= 0, index < currentWaypoints.count else { return }
+                    if editingSlot == .active {
+                        let wpId = currentWaypoints[index].id
+                        controller.removeFlightPlanWaypoint(id: wpId)
+                    } else {
+                        var updated = currentWaypoints
+                        updated.remove(at: index)
+                        controller.mutateSlot(editingSlot, waypoints: updated)
+                    }
                     selectedBubbleIndex = nil
+                    let newCount = max(currentWaypoints.count - 1, 0)
                     if insertionIndex != Int.max {
                         if index < insertionIndex {
                             insertionIndex = max(0, insertionIndex - 1)
                         }
-                        if insertionIndex >= controller.flightPlanWaypoints.count {
+                        if insertionIndex >= newCount {
                             insertionIndex = Int.max
                         }
                     }
@@ -155,8 +193,8 @@ struct PadRouteFlowEditor: View {
 
             if let selIdx = selectedBubbleIndex,
                selIdx >= 0,
-               selIdx < controller.flightPlanWaypoints.count {
-                selectedBubbleInspector(index: selIdx, waypoint: controller.flightPlanWaypoints[selIdx])
+               selIdx < currentWaypoints.count {
+                selectedBubbleInspector(index: selIdx, waypoint: currentWaypoints[selIdx])
             }
 
             let matches = activeSearchMatches
@@ -177,6 +215,12 @@ struct PadRouteFlowEditor: View {
         .onChange(of: draftToken) { _, _ in
             highlightedMatchIndex = 0
             userNavigatedMatches = false
+        }
+        .onChange(of: controller.activeFplEditingSlot) { _, _ in
+            selectedBubbleIndex = nil
+            isInlineEditExpanded = false
+            insertionIndex = Int.max
+            statusMessage = nil
         }
         .fileImporter(
             isPresented: $isFplFileImporterPresented,
@@ -228,19 +272,66 @@ struct PadRouteFlowEditor: View {
         .background(PadFplPalette.destructive.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
+    private func slotPreviewBanner(for slot: PlanSlotId) -> some View {
+        let bannerText: String
+        let tint: Color
+        let icon: String
+        switch slot {
+        case .standby:
+            bannerText = "STANDBY SLOT PREVIEW — Active route unchanged"
+            tint = Self.standbyAmber
+            icon = "arrow.triangle.branch"
+        case .alternate1:
+            bannerText = "ALTERNATE 1 ROUTE — Active route unchanged"
+            tint = Self.alternateBlue
+            icon = "arrow.uturn.right.circle"
+        case .alternate2:
+            bannerText = "ALTERNATE 2 ROUTE — Active route unchanged"
+            tint = Self.alternateBlue
+            icon = "arrow.uturn.right.circle"
+        case .active:
+            bannerText = ""
+            tint = PadFplPalette.activeLeg
+            icon = "point.bottomleft.forward.to.arrow.triangle.scurvepath.fill"
+        }
+        return HStack(spacing: 7) {
+            Image(systemName: icon)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(tint)
+            Text(bannerText)
+                .font(.system(size: 10.5, weight: .heavy, design: .monospaced))
+                .foregroundStyle(tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(tint.opacity(0.45), lineWidth: 1)
+        )
+    }
+
     private var headerRow: some View {
-        let isEmpty = controller.flightPlanWaypoints.isEmpty
-        let canReverse = controller.flightPlanWaypoints.count >= 2
+        let currentWps = slotWaypoints
+        let isEmpty = currentWps.isEmpty
+        let canReverse = currentWps.count >= 2
+        let distNm = slotDistanceNm
 
         return HStack(spacing: 8) {
-            Label("Flight Plan Route", systemImage: "point.bottomleft.forward.to.arrow.triangle.scurvepath.fill")
+            Label(
+                editingSlot == .active ? "Flight Plan Route" : "\(editingSlot.displayName) Route",
+                systemImage: "point.bottomleft.forward.to.arrow.triangle.scurvepath.fill"
+            )
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(.primary)
 
             Spacer()
 
-            if controller.totalFlightPlanDistanceNm > 0.1 {
-                Text(String(format: "%.1f NM", controller.totalFlightPlanDistanceNm))
+            if distNm > 0.1 {
+                Text(String(format: "%.1f NM", distNm))
                     .font(.caption.monospaced().bold())
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
@@ -256,7 +347,7 @@ struct PadRouteFlowEditor: View {
                 selectedBubbleIndex = nil
                 isInlineEditExpanded = false
                 if controller.undoFlightPlanEdit() {
-                    if insertionIndex != Int.max && insertionIndex >= controller.flightPlanWaypoints.count {
+                    if insertionIndex != Int.max && insertionIndex >= slotWaypoints.count {
                         insertionIndex = Int.max
                     }
                     statusIsWarning = false
@@ -276,7 +367,7 @@ struct PadRouteFlowEditor: View {
                 selectedBubbleIndex = nil
                 isInlineEditExpanded = false
                 if controller.redoFlightPlanEdit() {
-                    if insertionIndex != Int.max && insertionIndex >= controller.flightPlanWaypoints.count {
+                    if insertionIndex != Int.max && insertionIndex >= slotWaypoints.count {
                         insertionIndex = Int.max
                     }
                     statusIsWarning = false
@@ -295,8 +386,12 @@ struct PadRouteFlowEditor: View {
             // Permanently mounted action buttons (`.disabled` instead of conditional removal mid-tap).
             Button("Reverse") {
                 selectedBubbleIndex = nil
-                _ = controller.reverseFlightPlanRoute()
-                if insertionIndex != Int.max && insertionIndex >= controller.flightPlanWaypoints.count {
+                if editingSlot == .active {
+                    _ = controller.reverseFlightPlanRoute()
+                } else {
+                    controller.mutateSlot(editingSlot, waypoints: Array(currentWps.reversed()))
+                }
+                if insertionIndex != Int.max && insertionIndex >= slotWaypoints.count {
                     insertionIndex = Int.max
                 }
             }
@@ -312,7 +407,11 @@ struct PadRouteFlowEditor: View {
                 draftToken = ""
                 statusIsWarning = false
                 statusMessage = nil
-                controller.clearFlightPlan()
+                if editingSlot == .active {
+                    controller.clearFlightPlan()
+                } else {
+                    controller.mutateSlot(editingSlot, waypoints: [])
+                }
             }
             .disabled(isEmpty)
             .font(.caption.weight(.semibold))
@@ -352,6 +451,31 @@ struct PadRouteFlowEditor: View {
                     statusMessage = res.message
                 } label: {
                     Label("Paste ForeFlight / Garmin Route or Link", systemImage: "doc.on.clipboard")
+                }
+
+                Button {
+                    selectedBubbleIndex = nil
+                    let clip = (UIPasteboard.general.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !clip.isEmpty else {
+                        statusIsWarning = true
+                        statusMessage = "Clipboard is empty — copy an ATC amended route first."
+                        return
+                    }
+                    let activeRec = controller.authoritativePlanRecord
+                    controller.stageStandbyRoute(
+                        departure: activeRec?.plan.departure?.icaoString,
+                        routeRaw: clip,
+                        destination: activeRec?.plan.destination?.icaoString,
+                        source: .atcAmendment,
+                        label: "ATC Amended Route",
+                        note: "Pasted from clipboard"
+                    )
+                    controller.activeFplEditingSlot = .standby
+                    insertionIndex = Int.max
+                    statusIsWarning = false
+                    statusMessage = "Staged ATC amendment in Standby slot."
+                } label: {
+                    Label("Paste ATC Amendment → Standby Slot", systemImage: "arrow.triangle.branch")
                 }
 
                 if panelConnected {
@@ -486,7 +610,7 @@ struct PadRouteFlowEditor: View {
     }
 
     private func selectedBubbleInspector(index: Int, waypoint: FlightPlanWaypoint) -> some View {
-        let isActive = (index == controller.activeWaypointIndex)
+        let isActive = (editingSlot == .active && index == controller.activeWaypointIndex)
         let roleTint: Color = isActive
             ? PadFplPalette.activeLeg
             : (waypoint.kind == .airport ? PadFplPalette.plannedRoute : PadFplPalette.waypoint)
@@ -515,42 +639,79 @@ struct PadRouteFlowEditor: View {
                         .foregroundStyle(.secondary)
                 }
 
+                if let mod = waypoint.routeModifier, !mod.isEmpty {
+                    Text(mod)
+                        .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Color.cyan.opacity(0.16), in: Capsule())
+                        .foregroundStyle(Color.cyan)
+                }
+
+                if let slc = waypoint.speedLevelChange, !slc.isEmpty {
+                    Text(slc)
+                        .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Self.standbyAmber.opacity(0.18), in: Capsule())
+                        .foregroundStyle(Self.standbyAmber)
+                }
+
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(waypoint.name == waypoint.ident ? waypoint.ident : "\(waypoint.ident) · \(waypoint.name)")
+                    let primaryTitle = waypoint.icaoDefinition ?? waypoint.ident
+                    Text(waypoint.name == primaryTitle ? primaryTitle : "\(primaryTitle) · \(waypoint.name)")
                         .font(.caption.monospaced().bold())
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text(
-                        String(
-                            format: "%.4f°, %.4f°%@%@%@",
-                            waypoint.latitudeDeg,
-                            waypoint.longitudeDeg,
-                            waypoint.region.isEmpty ? "" : " · \(waypoint.region)",
-                            waypoint.effectiveAltitudeDisplayTag.isEmpty ? "" : " · \(waypoint.effectiveAltitudeDisplayTag)",
-                            waypoint.turnBadgeText.isEmpty ? "" : " · \(waypoint.turnBadgeText)"
+                    if let def = waypoint.icaoDefinition, !def.isEmpty {
+                        Text(
+                            String(
+                                format: "Definition: %@ · Display coords: %.4f°, %.4f°%@%@%@",
+                                def,
+                                waypoint.latitudeDeg,
+                                waypoint.longitudeDeg,
+                                waypoint.region.isEmpty ? "" : " · \(waypoint.region)",
+                                waypoint.effectiveAltitudeDisplayTag.isEmpty ? "" : " · \(waypoint.effectiveAltitudeDisplayTag)",
+                                waypoint.turnBadgeText.isEmpty ? "" : " · \(waypoint.turnBadgeText)"
+                            )
                         )
-                    )
-                    .font(.system(size: 9.5, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    } else {
+                        Text(
+                            String(
+                                format: "%.4f°, %.4f°%@%@%@",
+                                waypoint.latitudeDeg,
+                                waypoint.longitudeDeg,
+                                waypoint.region.isEmpty ? "" : " · \(waypoint.region)",
+                                waypoint.effectiveAltitudeDisplayTag.isEmpty ? "" : " · \(waypoint.effectiveAltitudeDisplayTag)",
+                                waypoint.turnBadgeText.isEmpty ? "" : " · \(waypoint.turnBadgeText)"
+                            )
+                        )
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    }
                 }
 
                 Spacer(minLength: 4)
 
-                Button {
-                    withAnimation(.easeInOut(duration: 0.16)) {
-                        isInlineEditExpanded.toggle()
+                if editingSlot == .active {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            isInlineEditExpanded.toggle()
+                        }
+                    } label: {
+                        Label("Alt/Turn", systemImage: "slider.horizontal.3")
+                            .font(.system(size: 10, weight: .bold))
                     }
-                } label: {
-                    Label("Alt/Turn", systemImage: "slider.horizontal.3")
-                        .font(.system(size: 10, weight: .bold))
+                    .buttonStyle(.bordered)
+                    .tint(
+                        (isInlineEditExpanded || waypoint.altitudeConstraint.isAssigned || waypoint.turnType != .flyBy || waypoint.turnDirection != .auto)
+                            ? PadFplPalette.confirmed
+                            : PadFplPalette.plannedRoute
+                    )
+                    .controlSize(.mini)
                 }
-                .buttonStyle(.bordered)
-                .tint(
-                    (isInlineEditExpanded || waypoint.altitudeConstraint.isAssigned || waypoint.turnType != .flyBy || waypoint.turnDirection != .auto)
-                        ? PadFplPalette.confirmed
-                        : PadFplPalette.plannedRoute
-                )
-                .controlSize(.mini)
 
                 if waypoint.kind == .airport,
                    controller.primaryBody == .earth {
@@ -632,15 +793,17 @@ struct PadRouteFlowEditor: View {
                     .controlSize(.mini)
                 }
 
-                Button("Direct-To") {
-                    controller.activateDirectTo(waypointId: waypoint.id)
-                    statusIsWarning = false
-                    statusMessage = "Direct-To \(waypoint.ident)"
+                if editingSlot == .active {
+                    Button("Direct-To") {
+                        controller.activateDirectTo(waypointId: waypoint.id)
+                        statusIsWarning = false
+                        statusMessage = "Direct-To \(waypoint.ident)"
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(PadFplPalette.activeLeg)
+                    .controlSize(.mini)
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(PadFplPalette.activeLeg)
-                .controlSize(.mini)
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
 
                 Button("Map") {
                     orbit.latitude = waypoint.latitudeDeg
@@ -657,12 +820,20 @@ struct PadRouteFlowEditor: View {
                     let isRemovingSelected = (selectedBubbleIndex == index)
                     selectedBubbleIndex = nil
                     isInlineEditExpanded = false
-                    controller.removeFlightPlanWaypoint(id: waypoint.id)
+                    if editingSlot == .active {
+                        controller.removeFlightPlanWaypoint(id: waypoint.id)
+                    } else {
+                        var updated = slotWaypoints
+                        if index >= 0 && index < updated.count {
+                            updated.remove(at: index)
+                            controller.mutateSlot(editingSlot, waypoints: updated)
+                        }
+                    }
                     if isRemovingSelected || insertionIndex != Int.max {
                         if index < insertionIndex {
                             insertionIndex = max(0, insertionIndex - 1)
                         }
-                        if insertionIndex >= controller.flightPlanWaypoints.count {
+                        if insertionIndex >= slotWaypoints.count {
                             insertionIndex = Int.max
                         }
                     }
@@ -674,7 +845,7 @@ struct PadRouteFlowEditor: View {
                 .controlSize(.mini)
             }
 
-            if isInlineEditExpanded {
+            if isInlineEditExpanded && editingSlot == .active {
                 inlineAltTurnQuickStrip(index: index, waypoint: waypoint)
             }
         }
@@ -844,7 +1015,7 @@ struct PadRouteFlowEditor: View {
     }
 
     private func autocompleteMatchesList(_ matches: [NavigationPoint]) -> some View {
-        let wps = controller.flightPlanWaypoints
+        let wps = slotWaypoints
         let insIdx = effectiveInsertionIndex
         let refWp = insIdx > 0 ? wps[insIdx - 1] : wps.first
         let refLat = refWp?.latitudeDeg ?? controller.latestFrame?.ownship.latitudeDeg
@@ -1019,26 +1190,27 @@ struct PadRouteFlowEditor: View {
             newWp.altitudeConstraint = typedAlt
             newWp.altitudeConstraintTag = typedAlt.conciseLabel
         }
+        let current = slotWaypoints
         if let replaceIdx = selectedBubbleIndex,
            replaceIdx >= 0,
-           replaceIdx < controller.flightPlanWaypoints.count {
-            var updated = controller.flightPlanWaypoints
+           replaceIdx < current.count {
+            var updated = current
             updated[replaceIdx] = FlightPlanWaypoint(
                 id: updated[replaceIdx].id,
                 point: pt,
                 altitudeConstraintTag: newWp.altitudeConstraintTag,
                 altitudeConstraint: newWp.altitudeConstraint
             )
-            controller.replaceFlightPlanWaypoints(updated)
+            replaceSlotWaypoints(updated)
             selectedBubbleIndex = nil
             draftToken = ""
             statusIsWarning = false
             statusMessage = nil
         } else {
             let idx = effectiveInsertionIndex
-            var updated = controller.flightPlanWaypoints
+            var updated = current
             updated.insert(newWp, at: idx)
-            controller.replaceFlightPlanWaypoints(updated)
+            replaceSlotWaypoints(updated)
             if insertionIndex != Int.max {
                 insertionIndex = (idx + 1 >= updated.count) ? Int.max : (idx + 1)
             }
@@ -1056,6 +1228,31 @@ struct PadRouteFlowEditor: View {
                 statusMessage = "NASR database expired & invalid — download current cycle before resolving identifiers."
                 return
             }
+        }
+
+        if editingSlot != .active {
+            let prevCount = slotWaypoints.count
+            let idx = insertionIndex == Int.max ? nil : effectiveInsertionIndex
+            controller.appendTokens(tokens, to: editingSlot, at: idx)
+            let updated = slotWaypoints
+            if let idx {
+                let delta = updated.count - prevCount
+                let nextIdx = min(max(idx + delta, 0), updated.count)
+                insertionIndex = (nextIdx >= updated.count) ? Int.max : nextIdx
+            }
+            let unresolved: [String] = (editingSlot == .standby)
+                ? controller.standbyUnresolvedTokens
+                : (controller.compiledRoute(for: editingSlot)?.unresolvedTokens ?? [])
+            if unresolved.isEmpty {
+                draftToken = ""
+                statusIsWarning = false
+                statusMessage = controller.compiledRoute(for: editingSlot)?.expandedNote
+            } else {
+                draftToken = unresolved.joined(separator: " ")
+                statusIsWarning = true
+                statusMessage = "Unknown waypoint/airway: \(unresolved.joined(separator: ", "))"
+            }
+            return
         }
 
         let current = controller.flightPlanWaypoints

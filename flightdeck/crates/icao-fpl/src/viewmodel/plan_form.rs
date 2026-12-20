@@ -1,6 +1,8 @@
 //! Headless ViewModel & reducer for ICAO Flight Plan filing/amending form (Groups A–H).
 
 pub mod actions;
+mod field18_actions;
+mod standby;
 
 use serde::{Deserialize, Serialize};
 
@@ -71,6 +73,15 @@ pub struct FlightPlanFormState {
     pub capabilities: Vec<ActionCapability>,
     /// All active validation issues.
     pub issues: Vec<ValidationIssue>,
+    /// True when a standby / preview plan slot is currently staged on the record.
+    #[serde(default)]
+    pub has_standby: bool,
+    /// Active validation issues for the staged standby plan.
+    #[serde(default)]
+    pub standby_issues: Vec<ValidationIssue>,
+    /// Concise diff summary between the active and standby plans.
+    #[serde(default)]
+    pub standby_diff_summary: Vec<String>,
 }
 
 impl FlightPlanFormState {
@@ -100,6 +111,9 @@ impl FlightPlanFormState {
                 .to_owned(),
             capabilities: Vec::new(),
             issues: Vec::new(),
+            has_standby: false,
+            standby_issues: Vec::new(),
+            standby_diff_summary: Vec::new(),
         };
         state.recompute(now_unix);
         state
@@ -154,6 +168,14 @@ impl FlightPlanFormState {
             .local_mmddyyyy_hhmm()
             .map(|(d, t)| format!("{d} {t} {}", plan.departure_schedule.tz_label));
         self.issues = FaaFssPolicy::default().validate(plan, now_unix);
+        self.has_standby = self.record.standby.is_some();
+        self.standby_issues = self
+            .record
+            .standby
+            .as_ref()
+            .map(|slot| FaaFssPolicy::default().validate(&slot.plan, now_unix))
+            .unwrap_or_default();
+        self.standby_diff_summary = self.record.standby_diff_summary();
         self.capabilities = compute_capabilities(
             &self.record,
             &self.auth_blocked_reason,

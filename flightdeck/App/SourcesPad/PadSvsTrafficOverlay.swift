@@ -98,6 +98,8 @@ struct PadTrafficRenderSnapshot {
     let vtfApproachRay: PadVtfApproachRay?
     let rubberBandPreview: PadRubberBandPreview?
     let scaleProfile: MapSymbologyScaleProfile
+    /// Whether 3D DEM terrain displacement is currently active on the map/SVS surface.
+    var terrain3DEnabled: Bool = true
     /// Briefing airport badges drawn in SVS (design-briefing-map §6.2); empty elsewhere.
     var briefingBadges: [BriefingAirportBadge] = []
     /// Airport (badge key) of the item selected in the briefing panel, ringed in the SVS.
@@ -353,7 +355,7 @@ final class PadTrafficOverlayUIView: UIView {
             bodyRadiusM: snapshot.bodyRadiusM,
             globePose: effOrbit.globePose
         )
-        let groundRefM = max(effOrbit.centerElevationMeters, 0.0)
+        let groundRefM = snapshot.terrain3DEnabled ? max(effOrbit.centerElevationMeters, 0.0) : 0.0
 
         drawOrbitLabels(
             in: ctx,
@@ -506,7 +508,7 @@ final class PadTrafficOverlayUIView: UIView {
             bodyRadiusM: snapshot.bodyRadiusM,
             globePose: effOrbit.globePose
         )
-        let groundRefM = max(effOrbit.centerElevationMeters, 0.0)
+        let groundRefM = snapshot.terrain3DEnabled ? max(effOrbit.centerElevationMeters, 0.0) : 0.0
 
         drawOrbitLabels(
             in: ctx,
@@ -1182,7 +1184,7 @@ final class PadTrafficOverlayUIView: UIView {
             }
 
             for wp in snapshot.waypoints {
-                let wpElevM = wp.elevationM ?? groundRefM
+                let wpElevM = snapshot.terrain3DEnabled ? (wp.elevationM ?? 0.0) : 0.0
                 guard let pt = projector.project(
                     latDeg: wp.latDeg,
                     lonDeg: wp.lonDeg,
@@ -1288,7 +1290,9 @@ final class PadTrafficOverlayUIView: UIView {
         func relEnu(lat: Double, lon: Double, altM: Double) -> SIMD3<Float> {
             let dNorth = (lat - cam.ownLat) * (.pi / 180.0) * bodyR
             let dEast = (lon - cam.ownLon) * (.pi / 180.0) * bodyR * cosOwn
-            let dUp = altM - cam.ownAltM
+            let horizDistSq = dEast * dEast + dNorth * dNorth
+            let curvatureDropM = horizDistSq / (2.0 * bodyR)
+            let dUp = (altM - curvatureDropM) - cam.ownAltM
             return SIMD3<Float>(Float(dEast), Float(dNorth), Float(dUp)) - cam.eyeOffsetFromOwnEnu
         }
 

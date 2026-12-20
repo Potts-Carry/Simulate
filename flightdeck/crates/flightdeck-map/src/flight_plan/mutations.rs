@@ -204,7 +204,7 @@ pub(super) fn handle_update_metadata(
     {
         let trimmed = clean.trim();
         if !trimmed.is_empty() {
-            wp.ident = trimmed.chars().take(12).collect();
+            wp.ident = trimmed.chars().take(24).collect();
         }
     }
     if let Some(kind) = custom_kind {

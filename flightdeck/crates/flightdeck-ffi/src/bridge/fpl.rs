@@ -3,6 +3,7 @@
 
 pub mod phase2;
 pub mod protocol;
+pub mod standby;
 pub mod store;
 
 use core::ffi::{CStr, c_char};
@@ -27,6 +28,9 @@ pub use phase2::{
 };
 pub use protocol::{
     flightdeck_fpl_apply_wire_response_json, flightdeck_fpl_prepare_wire_request_json,
+};
+pub use standby::{
+    flightdeck_fpl_parse_route_json, flightdeck_fpl_stage_external_amendment_standby_json,
 };
 pub use store::{
     flightdeck_fpl_store_delete_vehicle_json, flightdeck_fpl_store_list_plans_json,

@@ -10,7 +10,7 @@ pub fn normalize_ascii_route_ident(raw: &str) -> Option<String> {
     for ch in raw.chars() {
         let code = ch as u32;
         match code {
-            65..=90 | 48..=57 | 43 | 44 | 45 | 46 | 47 | 64 | 34 | 39 | 60 | 61 | 62 => {
+            65..=90 | 48..=57 | 42 | 43 | 44 | 45 | 46 | 47 | 64 | 34 | 39 | 60 | 61 | 62 => {
                 output.push(ch);
             }
             0x00B0 | 0x00BA => output.push('°'),

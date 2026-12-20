@@ -306,15 +306,39 @@ extension FlightDeckController {
         let authorizer = filingAuthGateOverride == nil
             ? try briefingSettingsStore.makeOidcFilingAuthorizer()
             : try briefingSettingsStore.makeAuthorizer(for: briefingSettings)
-        let updated = try await LeidosBriefingClient().fetchFlightPlan(
+        let fetched = try await LeidosBriefingClient().fetchFlightPlan(
             record: record,
             authGate: gate,
             settings: briefingSettings,
             authorizer: authorizer,
             nowUnix: nowUnix
         )
-        try saveFlightPlanRecord(updated)
-        return updated
+        let remoteMeta: FiledPlanMeta?
+        if case let .filed(meta) = fetched.filing {
+            remoteMeta = meta
+        } else {
+            remoteMeta = nil
+        }
+        let remotePlan = remoteMeta?.lastSyncedSnapshot ?? fetched.plan
+        let staged = try FplBridge.stageExternalAmendmentInStandby(
+            record: record,
+            remotePlan: remotePlan,
+            remoteMeta: remoteMeta,
+            label: "ATC / Flight Service Amendment",
+            note: nil,
+            nowUnix: nowUnix
+        )
+        try saveFlightPlanRecord(staged)
+        if authoritativePlanRecord?.id == staged.id
+            || activeFlightPlanRecordId == staged.id
+            || activeMatchingFlightPlanRecord()?.id == staged.id {
+            commitAuthoritativePlan(staged, recordUndo: false, preserveRuntimeActiveId: true)
+            if staged.standby != nil {
+                showStandbyOnMap = true
+            }
+            bumpRouteOverlayRevision()
+        }
+        return staged
     }
 
     /// Fetches remote state for every `.filed` record in `flightPlanRecords`, returning non-fatal error descriptions without aborting remaining plans.
@@ -1044,13 +1068,13 @@ extension FlightDeckController {
               let last = flightPlanWaypoints.last else {
             return nil
         }
-        let dep = Self.normalizeBriefingFixIdent(first.ident)
-        let dest = Self.normalizeBriefingFixIdent(last.ident)
+        let dep = Self.normalizeBriefingFixIdent(first.icaoDefinition ?? first.ident)
+        let dest = Self.normalizeBriefingFixIdent(last.icaoDefinition ?? last.ident)
         guard !dep.isEmpty, !dest.isEmpty else { return nil }
         let middle = flightPlanWaypoints
             .dropFirst()
             .dropLast()
-            .map { Self.normalizeBriefingFixIdent($0.ident) }
+            .map { Self.normalizeBriefingFixIdent($0.icaoDefinition ?? $0.ident) }
             .filter { !$0.isEmpty }
         let routeStr = middle.isEmpty ? "DCT" : middle.joined(separator: " ")
         return (dep, dest, middle, routeStr)

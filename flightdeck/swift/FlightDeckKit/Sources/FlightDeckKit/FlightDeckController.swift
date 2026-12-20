@@ -584,6 +584,46 @@ public final class FlightDeckController {
     public internal(set) var flightPlanRecords: [FlightPlanRecord] = []
     /// Pre-computed Flight Plan List ViewModel projection from Rust `icao-fpl` (F-01..F-04).
     public internal(set) var flightPlanListView: FlightPlanListView = FlightPlanListView(items: [])
+    /// Single authoritative `FlightPlanRecord` driving the active Earth route, standby slot, alternates, and ICAO form.
+    public internal(set) var authoritativePlanRecord: FlightPlanRecord?
+    /// ID of the `FlightPlanRecord` currently bound to the active Earth route (`nil` when unbound).
+    public var activeFlightPlanRecordId: String?
+    /// Pure compiled multi-slot projection derived from `authoritativePlanRecord`.
+    public internal(set) var compiledFlightPlan: CompiledFlightPlan?
+    /// Active editing slot selected inside the unified flight-plan drawer.
+    public var activeFplEditingSlot: PlanSlotId = .active
+    /// Derived preview waypoints for the active record's `standby` slot.
+    public var standbyPreviewWaypoints: [FlightPlanWaypoint] = []
+    /// Unresolved route tokens from the standby plan.
+    public var standbyUnresolvedTokens: [String] = []
+    /// Unresolved route tokens from the active plan.
+    public var activeRouteUnresolvedTokens: [String] = []
+    /// Toggle for overlaying `compiledFlightPlan.standby` on the moving map.
+    public var showStandbyOnMap: Bool = true
+    /// Toggle for overlaying `compiledFlightPlan.alternate1` and `.alternate2` on the moving map.
+    public var showAlternatesOnMap: Bool = true
+    /// Alias kept for callers checking standby map preview visibility.
+    public var isPreviewingStandbySlot: Bool {
+        get { showStandbyOnMap }
+        set { showStandbyOnMap = newValue }
+    }
+    /// Unified Earth undo/redo history stacks over `FlightPlanRecord`.
+    @ObservationIgnored internal var authoritativeUndoStack: [FlightPlanRecord] = []
+    @ObservationIgnored internal var authoritativeRedoStack: [FlightPlanRecord] = []
+    /// Re-entrancy guard preventing `commitAuthoritativePlan` from recursing through `applyFlightPlanAction`.
+    @ObservationIgnored internal var isApplyingAuthoritativeCommit: Bool = false
+
+    /// Active `FlightPlanRecord` bound to the map route, falling back to `activeMatchingFlightPlanRecord()`.
+    public var activeFlightPlanRecord: FlightPlanRecord? {
+        if let auth = authoritativePlanRecord {
+            return auth
+        }
+        if let id = activeFlightPlanRecordId,
+           let match = flightPlanRecords.first(where: { $0.id == id }) {
+            return match
+        }
+        return activeMatchingFlightPlanRecord()
+    }
     /// Root filesystem directory for per-user Rust `JsonDirStore` persistence.
     @ObservationIgnored public let fplStoreBaseDir: String
     /// Test hook overriding live OIDC `authSessionGate` in deterministic unit tests.
@@ -769,11 +809,17 @@ public final class FlightDeckController {
     @ObservationIgnored internal var isApplyingFlightPlanUndoRedo: Bool = false
 
     public var canUndoFlightPlan: Bool {
-        !flightPlanUndoStack.isEmpty
+        if primaryBody == .earth, !authoritativeUndoStack.isEmpty {
+            return true
+        }
+        return !flightPlanUndoStack.isEmpty
     }
 
     public var canRedoFlightPlan: Bool {
-        !flightPlanRedoStack.isEmpty
+        if primaryBody == .earth, !authoritativeRedoStack.isEmpty {
+            return true
+        }
+        return !flightPlanRedoStack.isEmpty
     }
 
     /// Primary celestial body (`Earth`, `Moon`, `Mars`) without duplicating vertical datums.

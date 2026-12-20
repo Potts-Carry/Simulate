@@ -23,6 +23,121 @@ public struct PlanValidationResult: Codable, Sendable, Equatable {
     public var encodedField18: String
 }
 
+/// One parsed ICAO Doc 4444 Item 15 route token returned by `FplBridge.parseIcaoRoute(_:)`.
+public indirect enum ParsedIcaoRouteToken: Decodable, Sendable, Equatable {
+    case direct
+    case identifier(String)
+    case latLonDegMin(canonical: String)
+    case latLonOptMin(raw: String)
+    case latLonDms(raw: String)
+    case frd(String)
+    case crossingRadials(fix1: String, radial1: UInt16, fix2: String, radial2: UInt16, separator: String)
+    case airway(String)
+    case mtr(String)
+    case speedLevelChange(point: ParsedIcaoRouteToken, speed: CruisingSpeed, level: CruisingLevel)
+    case cruiseClimb(point: ParsedIcaoRouteToken, speed: CruisingSpeed, lowerLevel: CruisingLevel, upperLevel: CruisingLevel?)
+    case flightRuleChange(String)
+    case stay(index: UInt8, durationHhmm: String)
+
+    private struct CanonicalValue: Decodable { let canonical: String }
+    private struct RawValue: Decodable { let raw: String }
+    private struct CrossingValue: Decodable {
+        let fix1: String
+        let radial1: UInt16
+        let fix2: String
+        let radial2: UInt16
+        let separator: String
+    }
+    private struct SpeedLevelValue: Decodable {
+        let point: ParsedIcaoRouteToken
+        let speed: CruisingSpeed
+        let level: CruisingLevel
+    }
+    private struct CruiseClimbValue: Decodable {
+        let point: ParsedIcaoRouteToken
+        let speed: CruisingSpeed
+        let lower_level: CruisingLevel
+        let upper_level: CruisingLevel?
+    }
+    private struct StayValue: Decodable {
+        let index: UInt8
+        let duration_hhmm: String
+    }
+
+    private enum CodingKeys: String, CodingKey { case kind, value }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        switch try c.decode(String.self, forKey: .kind) {
+        case "direct":
+            self = .direct
+        case "identifier":
+            self = .identifier(try c.decode(String.self, forKey: .value))
+        case "lat_lon_deg_min":
+            let v = try c.decode(CanonicalValue.self, forKey: .value)
+            self = .latLonDegMin(canonical: v.canonical)
+        case "lat_lon_opt_min":
+            let v = try c.decode(RawValue.self, forKey: .value)
+            self = .latLonOptMin(raw: v.raw)
+        case "lat_lon_dms":
+            let v = try c.decode(RawValue.self, forKey: .value)
+            self = .latLonDms(raw: v.raw)
+        case "frd":
+            self = .frd(try c.decode(String.self, forKey: .value))
+        case "crossing_radials":
+            let v = try c.decode(CrossingValue.self, forKey: .value)
+            self = .crossingRadials(fix1: v.fix1, radial1: v.radial1, fix2: v.fix2, radial2: v.radial2, separator: v.separator)
+        case "airway":
+            self = .airway(try c.decode(String.self, forKey: .value))
+        case "mtr":
+            self = .mtr(try c.decode(String.self, forKey: .value))
+        case "speed_level_change":
+            let v = try c.decode(SpeedLevelValue.self, forKey: .value)
+            self = .speedLevelChange(point: v.point, speed: v.speed, level: v.level)
+        case "cruise_climb":
+            let v = try c.decode(CruiseClimbValue.self, forKey: .value)
+            self = .cruiseClimb(point: v.point, speed: v.speed, lowerLevel: v.lower_level, upperLevel: v.upper_level)
+        case "flight_rule_change":
+            self = .flightRuleChange(try c.decode(String.self, forKey: .value))
+        case "stay":
+            let v = try c.decode(StayValue.self, forKey: .value)
+            self = .stay(index: v.index, durationHhmm: v.duration_hhmm)
+        default:
+            let fallback = (try? c.decode(String.self, forKey: .value)) ?? ""
+            self = .identifier(fallback)
+        }
+    }
+
+    public var canonical: String {
+        switch self {
+        case .direct: return "DCT"
+        case let .identifier(s), let .frd(s), let .airway(s), let .mtr(s), let .flightRuleChange(s):
+            return s
+        case let .latLonDegMin(canonical):
+            return canonical
+        case let .latLonOptMin(raw), let .latLonDms(raw):
+            return raw
+        case let .crossingRadials(fix1, radial1, fix2, radial2, separator):
+            return String(format: "%@%03d%@%@%03d", fix1, radial1, separator, fix2, radial2)
+        case let .speedLevelChange(point, speed, level):
+            return "\(point.canonical)/\(speed.icaoString)\(level.icaoString)"
+        case let .cruiseClimb(point, speed, lowerLevel, upperLevel):
+            let upper = upperLevel?.icaoString ?? "PLUS"
+            return "C/\(point.canonical)/\(speed.icaoString)\(lowerLevel.icaoString)\(upper)"
+        case let .stay(index, durationHhmm):
+            return "STAY\(index)/\(durationHhmm)"
+        }
+    }
+}
+
+/// Complete ICAO Item 15 route parse result returned by `FplBridge.parseIcaoRoute(_:)`.
+public struct ParsedIcaoRouteResult: Decodable, Sendable, Equatable {
+    public let valid: Bool
+    public let tokens: [ParsedIcaoRouteToken]
+    public let issues: [ValidationIssue]
+    public let canonical: String
+}
+
 public enum WireHttpMethod: String, Decodable, Sendable, Equatable {
     case get = "GET"
     case post = "POST"
@@ -208,6 +323,51 @@ public enum FplBridge {
                         }
                     }
                     return flightdeck_fpl_reconcile_external_json(recP, rpP, nil, nowUnix)
+                }
+            }
+        }
+        return try decodeJSON(FlightPlanRecord.self, from: data)
+    }
+
+    /// Parses and validates an ICAO Doc 4444 Item 15 route string via Rust `icao_fpl::RouteField::parse`.
+    public static func parseIcaoRoute(_ raw: String) throws -> ParsedIcaoRouteResult {
+        let data = try readBuffer { raw.withCString { flightdeck_fpl_parse_route_json($0) } }
+        return try decodeJSON(ParsedIcaoRouteResult.self, from: data)
+    }
+
+    /// Updates filing metadata from an external sync snapshot while staging operational differences in `record.standby`.
+    public static func stageExternalAmendmentInStandby(
+        record: FlightPlanRecord,
+        remotePlan: IcaoFlightPlan,
+        remoteMeta: FiledPlanMeta? = nil,
+        label: String = "ATC / Flight Service Amendment",
+        note: String? = nil,
+        nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
+    ) throws -> FlightPlanRecord {
+        let recJson = try encodeString(record)
+        let rpJson = try encodeString(remotePlan)
+        let rmJson = try remoteMeta.map { try encodeString($0) }
+        let data = try readBuffer {
+            recJson.withCString { recP in
+                rpJson.withCString { rpP in
+                    label.withCString { labelP in
+                        let callWithMeta = { (rmP: UnsafePointer<CChar>?) -> FlightDeckByteBuffer in
+                            if let note {
+                                return note.withCString { noteP in
+                                    flightdeck_fpl_stage_external_amendment_standby_json(
+                                        recP, rpP, rmP, labelP, noteP, nowUnix
+                                    )
+                                }
+                            }
+                            return flightdeck_fpl_stage_external_amendment_standby_json(
+                                recP, rpP, rmP, labelP, nil, nowUnix
+                            )
+                        }
+                        if let rmJson {
+                            return rmJson.withCString { callWithMeta($0) }
+                        }
+                        return callWithMeta(nil)
+                    }
                 }
             }
         }

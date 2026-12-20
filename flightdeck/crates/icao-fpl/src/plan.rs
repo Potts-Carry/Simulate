@@ -1,6 +1,8 @@
 //! Complete ICAO flight plan model, draft provenance (A-15), and external sync reconciliation (D-01..D-03).
 
+pub mod extensions;
 pub mod merge;
+pub mod standby;
 pub mod time_util;
 
 use serde::{Deserialize, Serialize};
@@ -18,7 +20,12 @@ use crate::vehicle::{
     WakeTurbulenceCategory,
 };
 
+pub use extensions::{
+    AlternateRoutePlan, PlanNavExtensions, PlanSlotId, ProcedureIntent, RouteSlotSpec,
+    WaypointNavOverride,
+};
 use merge::merge_local_on_remote;
+pub use standby::{StandbyPlanSlot, StandbySlotSource};
 use time_util::{DOF_LEAD_THRESHOLD_SECS, parse_local_mmddyyyy_hhmm, unix_to_civil};
 
 /// Unique flight-plan record identifier.
@@ -301,6 +308,18 @@ pub struct FlightPlanRecord {
     pub linked_nav_route_id: Option<String>,
     /// Current editable/active ICAO payload.
     pub plan: IcaoFlightPlan,
+    /// Optional staged standby / preview plan awaiting review, diffing, or promotion.
+    #[serde(default)]
+    pub standby: Option<StandbyPlanSlot>,
+    /// Optional explicit route plan for Item 16 Alternate 1.
+    #[serde(default)]
+    pub alternate_1_route: Option<AlternateRoutePlan>,
+    /// Optional explicit route plan for Item 16 Alternate 2.
+    #[serde(default)]
+    pub alternate_2_route: Option<AlternateRoutePlan>,
+    /// Non-ICAO FMS/navigation metadata persisted alongside this record.
+    #[serde(default)]
+    pub nav_extensions: PlanNavExtensions,
     /// Filing lifecycle state (`Draft` or `Filed(FiledPlanMeta)`).
     pub filing: FilingState,
     /// Creation timestamp (UTC UNIX seconds).
@@ -325,6 +344,10 @@ impl FlightPlanRecord {
             aircraft_id: aircraft.vehicle_id().clone(),
             linked_nav_route_id: None,
             plan: IcaoFlightPlan::from_sources(aircraft, pilot),
+            standby: None,
+            alternate_1_route: None,
+            alternate_2_route: None,
+            nav_extensions: PlanNavExtensions::default(),
             filing: FilingState::Draft,
             created_at_unix: now_unix,
             updated_at_unix: now_unix,

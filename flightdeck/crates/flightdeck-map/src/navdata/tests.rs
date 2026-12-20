@@ -192,22 +192,22 @@ fn multi_format_coordinates_and_pbd_parse_cleanly() {
     let db = flightbag_airports::builtin();
     let planet = PlanetaryReference::earth_wgs84_egm96();
 
-    let comma = search::parse_coordinate_or_pbd("38.39, -119.55", None, db, &planet)
+    let comma = search::parse_coordinate_or_pbd("38.39, -119.55", None, db, &planet, None)
         .expect("comma lat/lon");
     assert!((comma.lat_deg - 38.39).abs() < 1e-4);
     assert!((comma.lon_deg + 119.55).abs() < 1e-4);
 
-    let dm = search::parse_coordinate_or_pbd("N38 23.4 W119 33.0", None, db, &planet)
+    let dm = search::parse_coordinate_or_pbd("N38 23.4 W119 33.0", None, db, &planet, None)
         .expect("degrees decimal minutes");
     assert!((dm.lat_deg - 38.39).abs() < 1e-3);
     assert!((dm.lon_deg + 119.55).abs() < 1e-3);
 
-    let dms = search::parse_coordinate_or_pbd("38°23'24\"N 119°33'00\"W", None, db, &planet)
+    let dms = search::parse_coordinate_or_pbd("38°23'24\"N 119°33'00\"W", None, db, &planet, None)
         .expect("DMS");
     assert!((dms.lat_deg - 38.39).abs() < 1e-3);
     assert!((dms.lon_deg + 119.55).abs() < 1e-3);
 
-    let pbd = search::parse_coordinate_or_pbd("KEWR090010", None, db, &planet)
+    let pbd = search::parse_coordinate_or_pbd("KEWR090010", None, db, &planet, None)
         .expect("PBD 10 NM east of KEWR");
     assert!(pbd.lon_deg > -74.0 && pbd.lon_deg < -73.8);
 }
@@ -216,7 +216,7 @@ fn multi_format_coordinates_and_pbd_parse_cleanly() {
 fn coordinate_candidate_outranks_airport_matches() {
     let db = flightbag_airports::builtin();
     let planet = PlanetaryReference::earth_wgs84_egm96();
-    let coord = search::parse_coordinate_or_pbd("40.58/-74.70", None, db, &planet)
+    let coord = search::parse_coordinate_or_pbd("40.58/-74.70", None, db, &planet, None)
         .expect("coordinate candidate");
     let klns = classify_record(
         &sample_record(

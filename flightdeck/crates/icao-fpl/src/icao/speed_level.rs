@@ -7,18 +7,20 @@ use serde::{Deserialize, Serialize};
 use crate::error::{ValidationField, ValidationIssue};
 use crate::icao::FlightRules;
 
-/// ICAO Item 15 Cruising Speed (TAS knots `Ndddd` or Mach `Mddd`, audit A-07).
+/// ICAO Item 15 Cruising Speed (TAS knots `Ndddd`, km/h `Kdddd`, or Mach `Mddd`, audit A-07).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 pub enum CruisingSpeed {
     /// True airspeed in knots (`1..=3700`), formatted as `N` + 4 digits (`N0350`).
     Knots(u16),
+    /// True airspeed in kilometres per hour (`1..=9999`), formatted as `K` + 4 digits (`K0450`).
+    KilometersPerHour(u16),
     /// Mach number in hundredths (`1..=500`), formatted as `M` + 3 digits (`M084`).
     Mach(u16),
 }
 
 impl CruisingSpeed {
-    /// Parses `Ndddd`, `dddd` (optional `N`), or `Mddd` (3 digits, zero disallowed).
+    /// Parses `Ndddd`, `Kdddd`, `dddd` (optional `N`), or `Mddd` (3 digits, zero disallowed).
     ///
     /// # Errors
     ///
@@ -33,22 +35,10 @@ impl CruisingSpeed {
             ));
         }
         if let Some(rest) = s.strip_prefix('M') {
-            if rest.len() != 3 || !rest.bytes().all(|b| b.is_ascii_digit()) {
-                return Err(ValidationIssue::error(
-                    ValidationField::CruisingSpeed,
-                    "invalid_mach_speed",
-                    "Mach cruising speed must be 'M' followed by exactly 3 digits (e.g. M084).",
-                ));
-            }
-            let val = rest.parse::<u16>().unwrap_or(0);
-            if val == 0 || val > 500 {
-                return Err(ValidationIssue::error(
-                    ValidationField::CruisingSpeed,
-                    "mach_speed_out_of_range",
-                    "Mach cruising speed must be between M001 and M500.",
-                ));
-            }
-            return Ok(Self::Mach(val));
+            return parse_mach_speed(rest);
+        }
+        if let Some(rest) = s.strip_prefix('K') {
+            return parse_kph_speed(rest);
         }
         let digits = s.strip_prefix('N').unwrap_or(&s);
         if digits.len() != 4 || !digits.bytes().all(|b| b.is_ascii_digit()) {
@@ -69,23 +59,65 @@ impl CruisingSpeed {
         Ok(Self::Knots(val))
     }
 
-    /// Formats the canonical ICAO Item 15 speed string (`N0350` or `M084`).
+    /// Formats the canonical ICAO Item 15 speed string (`N0350`, `K0450`, or `M084`).
     #[must_use]
     pub fn to_icao(&self) -> String {
         match self {
             Self::Knots(kt) => format!("N{kt:04}"),
+            Self::KilometersPerHour(kph) => format!("K{kph:04}"),
             Self::Mach(mach) => format!("M{mach:03}"),
         }
     }
 
-    /// Approximate knots TAS (converting Mach using standard ~600 kt/Mach reference when needed).
+    /// Approximate knots TAS (converting `km/h / 1.852` or Mach via ~576 kt/Mach reference).
     #[must_use]
     pub fn approx_knots(&self) -> u16 {
         match self {
             Self::Knots(kt) => *kt,
+            Self::KilometersPerHour(kph) => {
+                (f64::from(*kph) / 1.852).round().clamp(1.0, 3700.0) as u16
+            }
             Self::Mach(mach) => ((*mach as u32 * 576) / 100).clamp(45, 3700) as u16,
         }
     }
+}
+
+fn parse_mach_speed(rest: &str) -> Result<CruisingSpeed, ValidationIssue> {
+    if rest.len() != 3 || !rest.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(ValidationIssue::error(
+            ValidationField::CruisingSpeed,
+            "invalid_mach_speed",
+            "Mach cruising speed must be 'M' followed by exactly 3 digits (e.g. M084).",
+        ));
+    }
+    let val = rest.parse::<u16>().unwrap_or(0);
+    if val == 0 || val > 500 {
+        return Err(ValidationIssue::error(
+            ValidationField::CruisingSpeed,
+            "mach_speed_out_of_range",
+            "Mach cruising speed must be between M001 and M500.",
+        ));
+    }
+    Ok(CruisingSpeed::Mach(val))
+}
+
+fn parse_kph_speed(rest: &str) -> Result<CruisingSpeed, ValidationIssue> {
+    if rest.len() != 4 || !rest.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(ValidationIssue::error(
+            ValidationField::CruisingSpeed,
+            "invalid_kph_speed",
+            "Kilometers-per-hour cruising speed must be 'K' followed by exactly 4 digits (e.g. K0450).",
+        ));
+    }
+    let val = rest.parse::<u16>().unwrap_or(0);
+    if val == 0 || val > 9999 {
+        return Err(ValidationIssue::error(
+            ValidationField::CruisingSpeed,
+            "kph_speed_out_of_range",
+            "Kilometers-per-hour cruising speed must be between K0001 and K9999.",
+        ));
+    }
+    Ok(CruisingSpeed::KilometersPerHour(val))
 }
 
 impl fmt::Display for CruisingSpeed {

@@ -27,7 +27,11 @@ pub fn tokenize_route_tokens(raw_tokens: &[String]) -> Vec<String> {
                     .filter(|s| !s.is_empty() && *s != "DCT")
                     .map(str::to_owned)
                     .collect();
-                if parts.len() >= 3 {
+                let non_numeric_count = parts
+                    .iter()
+                    .filter(|p| p.bytes().any(|b| b.is_ascii_alphabetic()))
+                    .count();
+                if parts.len() >= 2 && non_numeric_count >= 2 {
                     flat.extend(parts);
                     continue;
                 }
