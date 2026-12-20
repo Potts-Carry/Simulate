@@ -3035,15 +3035,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "itertools"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2b192c782037fadd9cfa75548310488aabdbf3d2da73885b31bd0abd03351285"
-dependencies = [
- "either",
-]
-
-[[package]]
 name = "itoa"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3638,7 +3629,7 @@ dependencies = [
 [[package]]
 name = "maplibre"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=2ffc49091ef1444b247430098781bf4faa2b707b#2ffc49091ef1444b247430098781bf4faa2b707b"
+source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=876f2edf1d6dc62319fa1417cc292e1a0185632f#876f2edf1d6dc62319fa1417cc292e1a0185632f"
 dependencies = [
  "async-trait",
  "bytemuck",
@@ -3696,7 +3687,7 @@ dependencies = [
 [[package]]
 name = "maplibre-build-tools"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=2ffc49091ef1444b247430098781bf4faa2b707b#2ffc49091ef1444b247430098781bf4faa2b707b"
+source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=876f2edf1d6dc62319fa1417cc292e1a0185632f#876f2edf1d6dc62319fa1417cc292e1a0185632f"
 dependencies = [
  "flate2",
  "log",
@@ -3709,7 +3700,7 @@ dependencies = [
 [[package]]
 name = "maplibre-coords"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=2ffc49091ef1444b247430098781bf4faa2b707b#2ffc49091ef1444b247430098781bf4faa2b707b"
+source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=876f2edf1d6dc62319fa1417cc292e1a0185632f#876f2edf1d6dc62319fa1417cc292e1a0185632f"
 dependencies = [
  "bytemuck",
  "bytemuck_derive",
@@ -3721,7 +3712,7 @@ dependencies = [
 [[package]]
 name = "maplibre-tcs"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=2ffc49091ef1444b247430098781bf4faa2b707b#2ffc49091ef1444b247430098781bf4faa2b707b"
+source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=876f2edf1d6dc62319fa1417cc292e1a0185632f#876f2edf1d6dc62319fa1417cc292e1a0185632f"
 dependencies = [
  "downcast-rs 2.0.2",
  "maplibre-coords",
@@ -5295,8 +5286,8 @@ version = "0.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "03da047801ff44bb6a4d407d4860c05fd70bb81714e6b2f3812603d5b145b042"
 dependencies = [
- "heck 0.5.0",
- "itertools 0.14.0",
+ "heck 0.4.1",
+ "itertools 0.11.0",
  "log",
  "multimap",
  "petgraph",
@@ -5315,7 +5306,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b570b25f7617e43d59005d0990ccb79e950a423952cea19671b7a876da390adf"
 dependencies = [
  "anyhow",
- "itertools 0.14.0",
+ "itertools 0.11.0",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -7087,7 +7078,7 @@ version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "287f59010008f0d7cf5e3b03196d666c1acc46c8d3e9cf34c28a1a7157601e72"
 dependencies = [
- "heck 0.5.0",
+ "heck 0.4.1",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -7310,7 +7301,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.6",
  "windows-sys 0.61.2",
