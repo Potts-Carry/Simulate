@@ -5,14 +5,19 @@ mod reference;
 use std::path::Path;
 use std::sync::Arc;
 
-use sim_maplibre::{BuiltinAirframe, UsdAircraftAsset};
+use glam::DVec3;
+use sim_atmosphere::{WeatherPreset, WindPreset};
+use sim_maplibre::{AtmosphereQuality, BuiltinAirframe, UsdAircraftAsset};
 use sim_pack::{DirectoryPackageSource, LoadedSyspack};
+use sim_render::{Camera, CameraPose};
 use sim_scenario::OperatorViewportMode;
 
+use super::super::{SHOT_SIZE, poll_gpu};
 use super::{
     AppSimError, ControlInputs, FreeFlightVehicle, Shot, SimTimeScale, SpawnMode, VerifyHarness,
-    draw_cockpit_look, draw_shot, out_dir, settle, shot, spawn,
+    draw_cockpit_look, draw_shot, model_to_body, out_dir, settle, shot, spawn,
 };
+use crate::sky_rig::SkyFrame;
 
 /// The instrument scan, passenger seats and two wheels need greater magnification
 /// than the fleet audit's full aircraft shots. All placements are in model metres.
@@ -62,6 +67,67 @@ const CLOSE: &[Shot] = &[
     ),
     shot("wingtip_stbd", [5.20, 0.05, 0.78], [1.45, 0.75, -0.55], 34.),
     shot("overhead", [0., -1.40, 0.40], [0.0, -0.80, 12.5], 44.),
+    // Macro hardware fidelity close-ups (pitot/vent/strut, 13 drains, flap tracks, oil door, cap, tail, scoop, brakes).
+    shot(
+        "macro_pitot_vent_strut",
+        [-2.54, 0.14, 0.62],
+        [-0.85, 0.80, -0.52],
+        34.,
+    ),
+    shot(
+        "macro_wing_drains_flaps",
+        [-1.55, -0.36, 0.59],
+        [-0.85, -1.15, -0.78],
+        42.,
+    ),
+    shot(
+        "macro_belly_drains_boot",
+        [0.0, 0.88, -0.78],
+        [-0.85, 0.45, -0.45],
+        42.,
+    ),
+    shot(
+        "macro_oil_door",
+        [0.292, 1.365, 0.30],
+        [0.42, 0.20, 0.38],
+        32.,
+    ),
+    shot(
+        "macro_fuel_cap",
+        [1.47, -0.11, 0.77],
+        [0.25, 0.25, 0.42],
+        32.,
+    ),
+    shot(
+        "macro_tail_root_trim",
+        [0.15, -4.95, 0.05],
+        [1.55, -1.25, 0.35],
+        38.,
+    ),
+    shot(
+        "macro_wing_root_scoop",
+        [0.775, 0.44, 0.71],
+        [0.35, 0.65, 0.12],
+        32.,
+    ),
+    shot(
+        "macro_wheel_brake",
+        [1.20, -0.37, -0.96],
+        [-0.52, 0.38, 0.14],
+        34.,
+    ),
+    shot(
+        "macro_trim_actuator",
+        [0.36, -5.26, -0.24],
+        [0.42, -0.32, -0.22],
+        32.,
+    ),
+    shot(
+        "macro_tail_tiedown",
+        [0.0, -4.45, -0.48],
+        [0.45, 0.35, -0.25],
+        34.,
+    ),
 ];
 
 fn candidate() -> Result<Arc<UsdAircraftAsset>, AppSimError> {
@@ -96,6 +162,84 @@ fn draw(h: &mut VerifyHarness, shot: &Shot, dir: &Path) -> Result<(), AppSimErro
         ..*shot
     };
     draw_shot(h, &adjusted, dir)
+}
+
+/// Renders `shot` under an explicit model-frame sun elevation/azimuth and weather preset.
+fn draw_lit_regime(
+    h: &mut VerifyHarness,
+    shot: &Shot,
+    el_deg: f64,
+    az_deg: f64,
+    preset: WeatherPreset,
+    dir: &Path,
+) -> Result<(), AppSimError> {
+    let origin = h.flight.model_origin_from_cg_frd_m();
+    let shift = DVec3::new(origin.y, origin.x, -origin.z);
+    let target_model = DVec3::from(shot.target) + shift;
+    let eye_off = DVec3::from(shot.eye);
+    let el = el_deg.to_radians();
+    let az = az_deg.to_radians();
+    let sun_model = DVec3::new(-az.sin() * el.cos(), -az.cos() * el.cos(), el.sin());
+    let state0 = h.flight.display_vehicle_state();
+    let sun_ecef = (state0.attitude * model_to_body(sun_model)).normalize();
+    let weather = preset.default_conditions(WindPreset::Calm, 0.0);
+    let sky = SkyFrame::fixed_sun(h.flight.world().body(), sun_ecef)
+        .with_weather(weather, AtmosphereQuality::High);
+    for _ in 0..30 {
+        let state = h.flight.display_vehicle_state();
+        let to_ecef = |v: DVec3| state.attitude * model_to_body(v);
+        let target = state.position_ecef + to_ecef(target_model);
+        let eye = target + to_ecef(eye_off);
+        let cam = Camera {
+            pose: CameraPose::looking(eye, target - eye, to_ecef(DVec3::Z)),
+            fov_y_rad: shot.fov_y_deg.to_radians(),
+            near_m: 0.05,
+        };
+        h.rig.invalidate_chart();
+        let _globe = h
+            .rig
+            .prepare_frame(&h.gpu.queue, SHOT_SIZE, &h.flight, &cam, &sky, &[])?;
+        poll_gpu(&h.gpu)?;
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    let quads = h.rig.overlay_quads(h.flight.world());
+    h.composite_to_png(&quads, &dir.join(format!("{}.png", shot.name)))
+}
+
+/// Three-lighting PBR audit (`midday_sun`, `golden_hour`, `overcast_shade`) on quarter & tail views.
+fn pbr_lighting_audit(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
+    h.rig
+        .supervisor_mut()
+        .set_viewport_mode(OperatorViewportMode::Chase);
+    for (regime, el, az, preset) in [
+        ("midday_sun", 60.0, 140.0, WeatherPreset::Clear),
+        ("golden_hour", 14.0, 112.0, WeatherPreset::Clear),
+        ("overcast_shade", 45.0, 135.0, WeatherPreset::Overcast),
+    ] {
+        let q = shot(
+            match regime {
+                "midday_sun" => "pbr_midday_sun_quarter",
+                "golden_hour" => "pbr_golden_hour_quarter",
+                _ => "pbr_overcast_shade_quarter",
+            },
+            [0., -0.774, 0.121],
+            [6.82, 6.58, 0.25],
+            38.,
+        );
+        draw_lit_regime(h, &q, el, az, preset, dir)?;
+        let t = shot(
+            match regime {
+                "midday_sun" => "pbr_midday_sun_tail",
+                "golden_hour" => "pbr_golden_hour_tail",
+                _ => "pbr_overcast_shade_tail",
+            },
+            [0., -3.4, 0.28],
+            [-4.8, -3.6, 0.55],
+            36.,
+        );
+        draw_lit_regime(h, &t, el, az, preset, dir)?;
+    }
+    Ok(())
 }
 
 fn airborne(h: &mut VerifyHarness, dir: &Path) -> Result<(), AppSimError> {
@@ -266,6 +410,7 @@ fn render_c172_detail() -> Result<(), AppSimError> {
         h.rig.supervisor_mut().set_viewport_mode(mode);
         draw(&mut h, shot, &dir)?;
     }
+    pbr_lighting_audit(&mut h, &dir)?;
     h.rig
         .supervisor_mut()
         .set_viewport_mode(OperatorViewportMode::Cockpit);

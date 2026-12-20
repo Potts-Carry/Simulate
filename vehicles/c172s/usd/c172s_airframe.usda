@@ -235,6 +235,11 @@ over "C172"
             rel material:binding = </C172/Materials/MatWhitePaint>
         }
 
+        over "CabinDark"
+        {
+            rel material:binding = </C172/Materials/MatWhitePaint>
+        }
+
         over "WingStruts"
         {
             rel material:binding = </C172/Materials/MatWhitePaint>

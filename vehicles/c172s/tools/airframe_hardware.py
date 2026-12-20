@@ -3,7 +3,7 @@
 import numpy as np
 from exterior import Skin
 from pxr import UsdGeom
-from surfaces import Mesh, X, Y, Z, circle, rounded, triangles, unit
+from surfaces import Mesh, X, Y, Z, catmull_rom, circle, rounded, triangles, unit
 
 # Starboard elevator trailing edge slope from c172.usdc:
 # (0.2109, -0.5576, 0.0125) -> (1.4799, -0.3850, 0.0125).
@@ -433,10 +433,12 @@ def stall_warning(assembly, base):
 
 
 def pitot_probe(assembly, base):
-    """Sculpted heated Cessna L-shaped pitot mast, conformal base and chamfered tube."""
+    """Sculpted heated Cessna L-shaped pitot mast cleanly outboard of left wing strut cuff."""
     wing_z = Skin(base, ["HighWingTrim"], 2)
     hw = assembly.group("Airframe/WingHardware", "cabin_exterior")
-    x0, y0 = -2.40, 0.285
+    # Left strut upper cuff spans x in [-2.521, -2.253], tie-down eye at x = -2.555,
+    # landing-light bay at x in [-3.225, -2.895]. Mount heated pitot cleanly outboard at x = -2.72.
+    x0, y0 = -2.72, 0.235
     root = wing_z.point((x0, y0), -1)
 
     # Conformal oval mounting gasket + painted mounting plate + 4 screws.
@@ -454,7 +456,7 @@ def pitot_probe(assembly, base):
             hw("Fasteners").bar(fp + 0.002 * Z, fp - 0.0025 * Z, 0.0024, 8)
 
     # Streamlined airfoil swept mast blade curving smoothly down to the probe elbow.
-    elbow = np.array([x0, y0 - 0.018, 0.585])
+    elbow = np.array([x0, y0 - 0.018, 0.565])
     foil_y = 0.5 * v
     foil_x = 0.5 * u * (0.72 + 0.36 * v)
     rings = []
@@ -490,6 +492,35 @@ def pitot_probe(assembly, base):
     )
     hw("HardRubber").bar(tube_start + 0.232 * Y, tube_start + 0.243 * Y, 0.0031, 16)
     hw("HardRubber").bar(elbow + 0.08 * Y - 0.006 * Z, elbow + 0.08 * Y - 0.0082 * Z, 0.0014, 8)
+
+
+def fuel_vent_tube(assembly, base):
+    """Curved left-wing ram-air fuel tank vent tube tucked cleanly behind left strut upper cuff."""
+    wing_z = Skin(base, ["HighWingTrim"], 2)
+    hw = assembly.group("Airframe/WingHardware", "cabin_exterior")
+    # Left strut upper cuff aft edge is y = +0.048 at x = -2.394.
+    # Tuck the vent grommet cleanly aft in its wake at (-2.36, -0.025) with zero cuff collision.
+    vx, vy = -2.36, -0.025
+    root = wing_z.point((vx, vy), -1)
+    hw("DoorSeal").bar(root + 0.004 * Z, root - 0.004 * Z, 0.011, 16)
+    hw("Brushed").bar(root + 0.002 * Z, root - 0.006 * Z, 0.0075, 14)
+    for dy in (-0.011, 0.011):
+        fp = wing_z.point((vx, vy + dy), -1, 0.002)
+        hw("Fasteners").bar(fp + 0.002 * Z, fp - 0.0022 * Z, 0.0018, 6)
+    # Curved aluminum/stainless ram-air vent tube dropping ~52 mm and bending forward ~44 mm.
+    vent_path = catmull_rom(
+        [
+            root + np.array([0.0, 0.0, 0.004]),
+            root + np.array([0.0, 0.0, -0.026]),
+            root + np.array([0.0, 0.008, -0.046]),
+            root + np.array([0.0, 0.028, -0.053]),
+            root + np.array([0.0, 0.052, -0.055]),
+        ],
+        samples_per_seg=5,
+    )
+    hw("Chrome", "FuelVentTube").sweep(vent_path, 0.0043, X, 12)
+    tip = vent_path[-1]
+    hw("HardRubber").bar(tip - 0.005 * Y, tip + 0.0012 * Y, 0.0031, 12)
 
 
 def clip_polygon(poly, fn):
@@ -649,16 +680,45 @@ def elevator_trim_tab(assembly, base):
     h1 = np.array([tx1 - 0.01, elev_hinge_y(tx1 - 0.01), hinge_origin[2]])
     tab_group("Brushed", "Hinge").bar(h0, h1, 0.0032, 12)
 
-    # Under-elevator trim-tab control horn + clevis + threaded actuator pushrod.
+    # Under-elevator trim-tab control horn, riveted doubler, forked clevis & streamlined actuator fairing.
     hx = 0.36
-    hy = elev_hinge_y(hx) - 0.022
+    hy = elev_hinge_y(hx) - 0.024
     _, hzb = elev_z_bounds(hx, hy)
-    tab_group("WhitePaint", "Horn").box((hx, hy, hzb - 0.014), (0.005, 0.024, 0.028), 0.002, 2)
-    tab_group("Chrome", "Clevis").bar((hx - 0.005, hy, hzb - 0.024), (hx + 0.005, hy, hzb - 0.024), 0.0026, 8)
-    # Fixed elevator-side actuator pushrod extending forward from the horn.
+    # Riveted teardrop horn base plate + tapered white control horn on TrimTab.
+    tab_group("Fasteners", "HornBase").box((hx, hy, hzb - 0.0015), (0.018, 0.036, 0.003), 0.005, 2)
+    horn_loops = []
+    for dz, w, d in ((0.000, 0.008, 0.030), (-0.014, 0.0065, 0.022), (-0.028, 0.005, 0.013)):
+        sec = rounded(w, d, 0.002, 2)
+        horn_loops.append(np.array([hx, hy, hzb + dz]) + np.outer(sec[:, 0], X) + np.outer(sec[:, 1], Y))
+    tab_group("WhitePaint", "Horn").loft(horn_loops[::-1])
+    tab_group("Chrome", "ClevisPin").bar((hx - 0.007, hy, hzb - 0.024), (hx + 0.007, hy, hzb - 0.024), 0.0024, 10)
+    # Fixed elevator-side streamlined actuator pushrod fairing + clevis yoke + threaded pushrod.
     el_hw = assembly.group("ControlSurfaces/Elevator", "elevator")
+    _, hzb_fwd = elev_z_bounds(hx, hy + 0.165)
+    fair_loops = []
+    for y_off, w, h in (
+        (0.068, 0.016, 0.014),
+        (0.095, 0.026, 0.020),
+        (0.140, 0.024, 0.018),
+        (0.185, 0.016, 0.012),
+        (0.215, 0.007, 0.005),
+    ):
+        _, zb_s = elev_z_bounds(hx, hy + y_off)
+        sec = rounded(w, h, 0.004, 3)
+        ring = np.array([hx, hy + y_off, zb_s - 0.5 * h + 0.003]) + np.outer(sec[:, 0], X) + np.outer(sec[:, 1], Z)
+        fair_loops.append(ring[::-1])
+    el_hw("WhitePaint", "TrimActuatorShroud").loft(fair_loops)
+    el_hw("InletDark", "TrimPushrodSlot").box((hx, hy + 0.072, hzb - 0.012), (0.010, 0.016, 0.010), 0.003, 2)
+    # Forked clevis yoke straddling the horn + jam nut + stainless pushrod into fairing.
+    for dx in (-0.0045, 0.0045):
+        el_hw("Forging", "TrimClevis").box(
+            (hx + dx, hy + 0.009, hzb - 0.024), (0.0024, 0.020, 0.0075), 0.001, 1
+        )
+    el_hw("Brushed", "TrimJamNut").bar(
+        (hx, hy + 0.019, hzb - 0.023), (hx, hy + 0.027, hzb - 0.022), 0.0046, 6
+    )
     el_hw("Chrome", "TrimPushrod").bar(
-        (hx, hy + 0.004, hzb - 0.024), (hx, hy + 0.145, hzb - 0.006), 0.0026, 10
+        (hx, hy + 0.024, hzb - 0.022), (hx, hy + 0.125, hzb_fwd - 0.008), 0.0028, 10
     )
 
 
@@ -755,11 +815,151 @@ def static_wicks(assembly, base):
     static_wick(rud_grp, r_te, "StaticWick")
 
 
+def empennage_details(assembly, base):
+    """H-stab root fairings, dorsal-fin seams, rudder/elevator hinges, mass-balance horns & rudder tab."""
+    tail_hw = assembly.group("Airframe/EmpennageHardware", "cabin_exterior")
+    fus_x = Skin(base, ["CabinWhite", "CabinTrim"], 0)
+    ht_z = Skin(base, ["CabinWhite", "CabinTrim"], 2)
+
+    # 1. Sculpted horizontal-stabilizer root fairings & dorsal-fin-to-tailcone seams (both sides).
+    for side in (-1, 1):
+        # Smooth aerodynamic fillet along the horizontal-stabilizer root junction (y in [-4.80, -4.22]).
+        ys_ht = np.linspace(-4.78, -4.22, 10)
+        upper_fillet, lower_fillet = [], []
+        for yq in ys_ht:
+            x_wall = fus_x.point((yq, -0.14), side)[0] if yq < -4.55 else fus_x.point((yq, -0.30), side)[0] * 0.85
+            x_h = side * max(abs(x_wall) + 0.035, 0.18)
+            zt = ht_z.point((x_h, yq), 1)[2]
+            zb = ht_z.point((x_h, yq), -1)[2]
+            taper = np.sin(np.pi * (yq - (-4.82)) / ((-4.18) - (-4.82)))
+            r_f = 0.011 + 0.010 * max(taper, 0.0)
+            upper_fillet.append(np.array([x_wall + side * 0.006, yq, zt + 0.004]))
+            lower_fillet.append(np.array([x_wall + side * 0.006, yq, zb - 0.004]))
+            # Root fairing fastener rivets along the upper fillet flange.
+            if int(round((yq + 4.78) / 0.062)) % 2 == 0:
+                rp = np.array([x_wall + side * (0.012 + 0.006 * taper), yq, zt + 0.006])
+                tail_hw("Fasteners").bar(rp - 0.002 * Z, rp + 0.0025 * Z, 0.0018, 6)
+        tail_hw("WhitePaint").sweep(
+            upper_fillet, [0.002, 0.009, 0.013, 0.014, 0.014, 0.014, 0.013, 0.012, 0.008, 0.002], X, 10
+        )
+        tail_hw("WhitePaint").sweep(
+            lower_fillet, [0.002, 0.008, 0.012, 0.013, 0.013, 0.013, 0.012, 0.011, 0.007, 0.002], X, 10
+        )
+        tail_hw("Seam").sweep(
+            [p + np.array([side * 0.011, 0.0, 0.002]) for p in upper_fillet], 0.0018, Z, 6
+        )
+        # Dorsal-fin-to-tailcone sheet-metal junction seam on both sides (y = -4.55 to -2.75).
+        dorsal_pts = []
+        for yq, zq in (
+            (-2.78, 0.108),
+            (-3.05, 0.082),
+            (-3.35, 0.048),
+            (-3.65, 0.018),
+            (-3.95, -0.018),
+            (-4.25, -0.055),
+            (-4.52, -0.095),
+        ):
+            try:
+                p = fus_x.point((yq, zq), side, 0.0018)
+                dorsal_pts.append(p)
+            except ValueError:
+                pass
+        if len(dorsal_pts) >= 2:
+            tail_hw("Seam").sweep(dorsal_pts, 0.0022, Z, 6)
+
+    # 2. Four horizontal-stabilizer-to-elevator hinge brackets & pins (y = -4.85, z = -0.22).
+    for ex in (-1.22, -0.38, 0.38, 1.22):
+        pin = np.array([ex, -4.850, -0.222])
+        for dx in (-0.010, 0.010):
+            tail_hw("Forging").box(
+                pin + np.array([dx, 0.022, -0.010]), (0.0045, 0.044, 0.014), 0.0015, 2
+            )
+        tail_hw("Chrome").bar(pin - 0.014 * X - 0.010 * Z, pin + 0.014 * X - 0.010 * Z, 0.0034, 10)
+
+    # 3. Elevator outboard counterweight mass-balance horn details on ControlSurfaces/Elevator.
+    el_grp = assembly.group("ControlSurfaces/Elevator", "elevator")
+    for side in (-1, 1):
+        # Local elevator coords (origin = [0, -4.85, -0.22]); tip notch sits at |x| = 1.44.
+        bx = side * 1.445
+        el_grp("WhitePaint", "BalanceHorn").box((bx, -0.028, -0.006), (0.048, 0.056, 0.050), 0.012, 3)
+        for dz in (-0.026, 0.014):
+            el_grp("Fasteners", "BalanceBolts").bar(
+                (bx, -0.024, dz - 0.002), (bx, -0.024, dz + 0.003), 0.0030, 8
+            )
+
+    # 4. Three vertical-fin-to-rudder hinge brackets along the swept rudder hinge line.
+    # Rudder hinge axis runs from (0, -4.86, -0.447) with slope dy/dz = -0.261309 / 0.965255 = -0.270715.
+    rud_origin = np.array([-0.011, -4.860, -0.447])
+    rud_slope = -0.261309 / 0.965255
+    for z_loc in (0.14, 0.78, 1.46):
+        hp = rud_origin + np.array([0.0, rud_slope * z_loc, z_loc])
+        for dz in (-0.012, 0.012):
+            tail_hw("Forging").box(hp + np.array([0.0, 0.024, dz]), (0.026, 0.044, 0.005), 0.002, 2)
+        tail_hw("Chrome").bar(hp - 0.016 * Z, hp + 0.016 * Z, 0.0036, 10)
+
+    # 5. Rudder counterweight mass-balance horn + lower ground-adjustable trim tab on Rudder.
+    rud_grp = assembly.group("ControlSurfaces/Rudder", "rudder")
+    # Upper counterweight mass-balance cap plates & bolts near rudder top leading edge.
+    for side in (-1, 1):
+        rud_grp("Fasteners", "BalanceWeights").bar(
+            (-0.012 + side * 0.018, -0.60, 1.72), (-0.012 + side * 0.026, -0.60, 1.72), 0.0036, 8
+        )
+        rud_grp("Fasteners", "BalanceWeights").bar(
+            (-0.012 + side * 0.018, -0.58, 1.65), (-0.012 + side * 0.026, -0.58, 1.65), 0.0036, 8
+        )
+    # Lower rudder ground-adjustable trim tab seated flush on the exact swept rudder trailing edge
+    # (z_loc = 0.42..0.66, where the straight aft trailing edge begins cleanly above the tail light).
+    rud_mesh = UsdGeom.Mesh(base.GetPrimAtPath("/C172/ControlSurfaces/Rudder/Surface"))
+    r_pts = np.asarray(rud_mesh.GetPointsAttr().Get(), dtype=float)
+    r_faces = np.asarray(rud_mesh.GetFaceVertexIndicesAttr().Get()).reshape(-1, 3)
+    r_edges = []
+    for a, b, c in r_faces:
+        for u_i, v_i in ((a, b), (b, c), (c, a)):
+            pu, pv = r_pts[u_i], r_pts[v_i]
+            if pu[2] != pv[2]:
+                r_edges.append((pu, pv) if pu[2] < pv[2] else (pv, pu))
+
+    def rud_te(z_val):
+        best = None
+        for p0, p1 in r_edges:
+            if p0[2] <= z_val <= p1[2]:
+                t = (z_val - p0[2]) / (p1[2] - p0[2])
+                p = p0 + t * (p1 - p0)
+                if best is None or p[1] < best[1]:
+                    best = p
+        return best
+
+    p_bot = rud_te(0.42)
+    p_top = rud_te(0.66)
+    tab_up = unit(p_top - p_bot)
+    # Bend ~3.5 deg to port (-X) for cruise P-factor trim on right-turning IO-360.
+    tab_aft = unit(np.array([-0.061, -0.998, 0.0]))
+    tab_side = unit(np.cross(tab_aft, tab_up))
+    tab_aft = np.cross(tab_up, tab_side)
+    # Seat tab & riveted flange directly onto the actual trailing edge (overlapping 9 mm forward).
+    tab_len = float(np.linalg.norm(p_top - p_bot))
+    tab_c = 0.5 * (p_bot + p_top) + 0.014 * tab_aft
+    rud_grp("WhitePaint", "GroundTrimTab").box(
+        tab_c, (0.0026, 0.036, tab_len), 0.0008, 1, (tab_side, tab_aft, tab_up)
+    )
+    flange_c = 0.5 * (p_bot + p_top) - 0.006 * tab_aft
+    rud_grp("Brushed", "GroundTrimFlange").box(
+        flange_c, (0.0058, 0.016, tab_len), 0.001, 1, (tab_side, tab_aft, tab_up)
+    )
+    for t in np.linspace(0.08, 0.92, 6):
+        rp = p_bot + t * (p_top - p_bot) - 0.007 * tab_aft
+        rud_grp("Fasteners", "GroundTrimRivets").bar(
+            rp - 0.0040 * tab_side, rp + 0.0040 * tab_side, 0.0016, 6
+        )
+
+
 def build(assembly, base):
     wingtip_lights(assembly, base)
     landing_lights(assembly, base)
     stall_warning(assembly, base)
     pitot_probe(assembly, base)
+    fuel_vent_tube(assembly, base)
     elevator_trim_tab(assembly, base)
+    empennage_details(assembly, base)
     rudder_tail_light(assembly, base)
     static_wicks(assembly, base)

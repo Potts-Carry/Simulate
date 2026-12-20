@@ -105,6 +105,12 @@ def wheel(assembly, name, role, side):
             32,
             True,
         )
+        # 6 Cleveland split-rim hex tie-bolts with stainless washers around the wheel hub.
+        bolt_r = 0.047 if nose else 0.058
+        for bang in np.arange(6) * (2.0 * np.pi / 6.0) + np.pi / 6.0:
+            bp = axis * (half + 0.0005) + bolt_r * (Y * np.cos(bang) + Z * np.sin(bang))
+            group("Chrome").bar(bp - 0.001 * axis, bp + 0.0020 * axis, 0.0052, 10)
+            group("Fasteners").bar(bp + 0.0016 * axis, bp + 0.0046 * axis, 0.0038, 6)
         # Brass tire inflation valve stem with black rubber cap.
         vp = axis * (half + 0.001) + (bead - 0.014) * Z
         group("Brass").bar(vp - 0.004 * axis, vp + 0.009 * axis, 0.0032, 10)
@@ -133,6 +139,25 @@ def fork(assembly):
         fork("Brushed").bar((side * 0.083, 0, 0), (side * 0.094, 0, 0), 0.018, 16)
         fork("Oxide").bar((side * 0.094, 0, 0), (side * 0.098, 0, 0), 0.011, 6)
         fork("Forging").bar((side * 0.07, -0.022, 0.203), (side * 0.101, -0.022, 0.203), 0.008, 6)
+        # Machined Cessna nose-fork tow-bar attach lugs (grooved steel pins on forward fork ears).
+        fork("Forging").revolve(
+            (side * 0.084, 0.022, 0.028),
+            side * X,
+            [
+                (0.000, 0.013),
+                (0.008, 0.011),
+                (0.010, 0.0082),
+                (0.023, 0.0082),
+                (0.026, 0.0105),
+                (0.032, 0.0105),
+                (0.035, 0.0075),
+                (0.036, 0.0020),
+            ],
+            16,
+        )
+        fork("Chrome").bar(
+            (side * 0.094, 0.022, 0.028), (side * 0.107, 0.022, 0.028), 0.0084, 14
+        )
     fork("Brushed").bar((-0.090, 0, 0), (0.090, 0, 0), 0.0135, 20)
     fork("Chrome").revolve(
         np.zeros(3), Z, [(0.213, 0.035), (0.233, 0.035), (0.236, 0.024), (0.371, 0.024)], 28
@@ -175,6 +200,29 @@ def fork(assembly):
     fixed("Chrome").bar(
         center + (0.042, -0.036, 0.316), center + (0.074, -0.036, 0.316), 0.0048, 12
     )
+    # Pleated black molded rubber nose-gear firewall seal boot + stainless worm-drive band clamp.
+    fixed("HardRubber").revolve(
+        center,
+        Z,
+        [
+            (0.326, 0.034),
+            (0.330, 0.039),
+            (0.340, 0.038),
+            (0.348, 0.047),
+            (0.356, 0.043),
+            (0.366, 0.055),
+            (0.374, 0.051),
+            (0.386, 0.066),
+            (0.394, 0.068),
+            (0.396, 0.034),
+        ],
+        28,
+        True,
+    )
+    fixed("Chrome").revolve(
+        center, Z, [(0.331, 0.0385), (0.331, 0.0412), (0.338, 0.0412), (0.338, 0.0385)], 24, True
+    )
+    fixed("Fasteners").box(center + (0.040, 0.012, 0.3345), (0.009, 0.014, 0.009), 0.0015, 2)
 
 
 def spring_leg(assembly, side):
@@ -246,6 +294,24 @@ def brakes(assembly, side):
         32,
         True,
     )
+    # Concentric swept brake-pad wear track + heat-tinted inner hat + 6 rotor mounting bolts.
+    rotating("Forging", "BrakeWearTrack").revolve(
+        np.zeros(3),
+        -side * X,
+        [(0.0836, 0.058), (0.0836, 0.092), (0.0924, 0.092), (0.0924, 0.058)],
+        36,
+        True,
+    )
+    rotating("Oxide", "BrakeHat").revolve(
+        np.zeros(3),
+        -side * X,
+        [(0.0834, 0.039), (0.0834, 0.054), (0.0926, 0.054), (0.0926, 0.039)],
+        28,
+        True,
+    )
+    for bang in np.arange(6) * (2.0 * np.pi / 6.0):
+        rp = -side * 0.088 * X + 0.047 * (Y * np.cos(bang) + Z * np.sin(bang))
+        rotating("Fasteners", "BrakeBolts").bar(rp - side * 0.006 * X, rp + side * 0.006 * X, 0.0034, 6)
     fixed("Forging").bar(side * 0.07 * X, -side * 0.142 * X, 0.013, 20)
     fixed("Brushed").bar(side * 0.067 * X, side * 0.075 * X, 0.025, 24)
     fixed("Oxide").bar(side * 0.075 * X, side * 0.082 * X, 0.013, 6)

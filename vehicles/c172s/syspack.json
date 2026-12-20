@@ -15,8 +15,8 @@
     "performance/pitot_static_calibration.json": { "sha256": "f36ef881cf2002760f80b2868cc0c3755f3d84b3c66133f5e196fdf63faaf668", "size_bytes": 2527 },
     "performance/poh_benchmarks.json": { "sha256": "769ea9e9e99975b4c4d3cbdf6d70aa7d44c18f8c0ee408bd7da3b4d06bc746af", "size_bytes": 10836 },
     "usd/c172.usdc": { "sha256": "f5904a4344cc7db3154861c291656384f277644c807c91535f703ea485a32b68", "size_bytes": 295715 },
-    "usd/c172s_airframe.usda": { "sha256": "bff9f4040402bc417d7a260c4dcdfee7d5482a14a7482613e28ba73dbfa4df46", "size_bytes": 9092 },
-    "usd/c172s_detail.usdc": { "sha256": "01335b2c496a714efb16e7bb719e2a35abe029816d2bae4795b948d4f124690b", "size_bytes": 6706734 },
+    "usd/c172s_airframe.usda": { "sha256": "14635c91743150112bc56b401a49e999bdeb31d091204ca6f425b42fb2a63d38", "size_bytes": 9205 },
+    "usd/c172s_detail.usdc": { "sha256": "b7175b07e3bef17688297fb5417eb7334e7634daa9ae459603278b8cd52b50ab", "size_bytes": 7145830 },
     "usd/n172sp.usda": { "sha256": "9980ec26638528935121fa87d5b62f8b7a5c56d8965f92ada1eebe22150d784c", "size_bytes": 644 },
     "usd/n172sp_livery.json": { "sha256": "c5a5eee9a082ff05ad4c00d811e3f16097bfccb3d26f5b6575d528d968b61e73", "size_bytes": 4663 },
     "usd/n172sp_livery.usda": { "sha256": "127cf9205305d232f5c8a53b07e5d680dad84ec3522cad815e360486a55ef8cd", "size_bytes": 1010857 },
@@ -187,7 +187,7 @@
       "site": "airframe",
       "kind": {
         "PitotStatic": {
-          "pitot_body_m": [0.35, -2.4, -0.53],
+          "pitot_body_m": [0.42, -2.72, -0.56],
           "static_body_m": [1.25, -0.55, -0.2],
           "probe": "left_wing_pitot_left_fuselage_static",
           "total_line_tau_s": 0.1,

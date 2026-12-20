@@ -146,24 +146,88 @@ def build(assembly, base):
             cowl("Fasteners").bar(p + 0.002 * normal, p + 0.0048 * normal, 0.0068, 12)
             cowl("HardRubber").box(p + 0.0050 * normal, (0.0012, 0.0085, 0.0016), 0.0003)
 
-    # Starboard upper cowling oil-filler access door + hinge seam + recessed Camloc latch.
-    oil_loop = rounded(0.145, 0.140, 0.016, 4) + [0.275, 1.360]
+    # Starboard upper cowling oil-dipstick access door (IPC 71-10-00):
+    # bevelled flush lid, dark shadow recess, inboard piano hinge barrel & recessed push-button latch.
     cowl_hw = assembly.group("Airframe/CowlHardware", "nose_cowling")
-    cowl_top.trace(cowl_hw("Seam"), oil_loop, 1, 0.0035, 0.0022, True)
-    oil_latch = round_shoulders(cowl_top.point((0.325, 1.360), 1, 0.0028)[None, :])[0]
-    cowl_hw("Fasteners").bar(oil_latch - 0.002 * Z, oil_latch + 0.0025 * Z, 0.0075, 14)
-    cowl_hw("HardRubber").box(oil_latch + 0.0028 * Z, (0.009, 0.0018, 0.001), 0.0003)
+    od_cx, od_cy = 0.292, 1.365
+    od_w, od_h, od_r = 0.146, 0.144, 0.016
+    oil_loop = rounded(od_w, od_h, od_r, 5) + [od_cx, od_cy]
+    cowl_top.trace(cowl_hw("DoorSeal"), oil_loop, 1, 0.0046, 0.0016, True)
+    # Bevelled flush painted door lid tessellated cleanly onto the rounded starboard cowling.
+    lid_outer = rounded(od_w - 0.004, od_h - 0.004, od_r - 0.002, 5) + [od_cx, od_cy]
+    lid_inner = rounded(od_w - 0.011, od_h - 0.011, od_r - 0.005, 5) + [od_cx, od_cy]
+    p_outer = round_shoulders(np.array([cowl_top.point(pt, 1, 0.0014) for pt in lid_outer]))
+    p_inner = round_shoulders(np.array([cowl_top.point(pt, 1, 0.0032) for pt in lid_inner]))
+    p_center = round_shoulders(cowl_top.point((od_cx, od_cy), 1, 0.0034)[None, :])[0]
+    n_od = len(p_outer)
+    idx_od = np.arange(n_od)
+    nxt_od = (idx_od + 1) % n_od
+    # Bevel skirt (outer->inner) + domed top fan (inner->center), outward normal (+Z/+X).
+    bevel_faces = np.vstack(
+        (
+            np.column_stack((idx_od, nxt_od, n_od + nxt_od)),
+            np.column_stack((idx_od, n_od + nxt_od, n_od + idx_od)),
+            np.column_stack((n_od + idx_od, n_od + nxt_od, np.full(n_od, 2 * n_od))),
+        )
+    )
+    cowl_hw("WhitePaint").add(np.vstack((p_outer, p_inner, p_center[None, :])), bevel_faces)
+    # Inboard piano hinge knuckle barrel (alternating painted/brushed knuckles + chrome hinge pin).
+    hinge_x = od_cx - 0.5 * od_w + 0.002
+    hinge_ys = np.linspace(od_cy - 0.056, od_cy + 0.056, 8)
+    h_pts = round_shoulders(np.array([cowl_top.point((hinge_x, hy), 1, 0.0032) for hy in hinge_ys]))
+    for i in range(len(h_pts) - 1):
+        mat = "WhitePaint" if i % 2 == 0 else "Brushed"
+        cowl_hw(mat).bar(h_pts[i], h_pts[i + 1], 0.0028, 10)
+    cowl_hw("Chrome").bar(h_pts[0] - 0.003 * Y, h_pts[-1] + 0.003 * Y, 0.0016, 8)
+    # Outboard recessed KM610 push-button / turn-lock latch pocket.
+    lx, ly = od_cx + 0.048, od_cy
+    oil_latch = round_shoulders(cowl_top.point((lx, ly), 1, 0.0030)[None, :])[0]
+    lp_x = round_shoulders(cowl_top.point((lx + 0.015, ly), 1, 0.0030)[None, :])[0]
+    lp_y = round_shoulders(cowl_top.point((lx, ly + 0.015), 1, 0.0030)[None, :])[0]
+    l_tx = unit(lp_x - oil_latch)
+    l_ty = unit(lp_y - oil_latch)
+    l_n = unit(np.cross(l_tx, l_ty))
+    l_ty = np.cross(l_n, l_tx)
+    cowl_hw("Brushed").box(
+        oil_latch + 0.0005 * l_n, (0.022, 0.032, 0.0032), 0.006, 3, (l_tx, l_ty, l_n), bevel=0.0008
+    )
+    cowl_hw("DoorSeal").box(
+        oil_latch + 0.0015 * l_n, (0.016, 0.024, 0.0022), 0.004, 2, (l_tx, l_ty, l_n)
+    )
+    cowl_hw("Chrome").bar(oil_latch + 0.0010 * l_n, oil_latch + 0.0030 * l_n, 0.0062, 16)
+    cowl_hw("HardRubber").box(
+        oil_latch + 0.0032 * l_n, (0.0085, 0.0018, 0.0009), 0.0003, 1, (l_tx, l_ty, l_n)
+    )
+
+    # 3 nose-belly fuel quick-drain valves (gascolator/strainer, fuel reservoir, fuel selector)
+    # completing the 13-point C172S fuel sump system (+10 wing sumps in wings.py).
+    belly_full = Skin(base, ["GearStruts", "CabinWhite", "CabinTrim", "NoseCowlingWhite"], 2)
+    for dx, dy in ((-0.075, 0.98), (-0.065, 0.56), (0.00, 0.32)):
+        dp = belly_full.point((dx, dy), -1)
+        ext_hw("DoorSeal").bar(dp + 0.003 * Z, dp - 0.0014 * Z, 0.012, 18)
+        ext_hw("Brushed").bar(dp + 0.002 * Z, dp - 0.0025 * Z, 0.009, 16)
+        ext_hw("Brass").revolve(
+            dp,
+            -Z,
+            [(0.0015, 0.0065), (0.0048, 0.0065), (0.0062, 0.0050), (0.0070, 0.0044)],
+            6,
+        )
+        ext_hw("Chrome").bar(dp - 0.0060 * Z, dp - 0.0125 * Z, 0.0017, 10)
+        ext_hw("HardRubber").bar(dp - 0.0120 * Z, dp - 0.0130 * Z, 0.0009, 8)
 
     # Port forward fuselage static pressure port button.
     sp = shell.point((0.82, -0.12), -1, 0.0015)
     ext_hw("Brushed").bar(sp + 0.002 * X, sp - 0.0025 * X, 0.011, 20)
     ext_hw("HardRubber").bar(sp - 0.0022 * X, sp - 0.0030 * X, 0.0024, 12)
 
-    # Aft belly tail tie-down eye ring.
+    # Aft belly tail tie-down eye ring with bolted forged mounting flange.
     td = belly.point((0.0, -4.45), -1)
-    ext_hw("Forging").bar(td + 0.006 * Z, td - 0.014 * Z, 0.016, 16)
+    ext_hw("Forging").box(td - 0.002 * Z, (0.036, 0.056, 0.007), 0.008, 2)
+    for dy in (-0.018, 0.018):
+        ext_hw("Fasteners").bar(td + dy * Y + 0.002 * Z, td + dy * Y - 0.007 * Z, 0.0032, 6)
+    ext_hw("Forging").bar(td + 0.004 * Z, td - 0.015 * Z, 0.013, 16)
     a, b = circle(20)
-    ring = td - 0.036 * Z + 0.025 * (np.outer(a, Y) + np.outer(b, Z))
+    ring = td - 0.038 * Z + 0.024 * (np.outer(a, Y) + np.outer(b, Z))
     ext_hw("Brushed").sweep(ring, 0.0055, X, 10, True)
 
     # Only the port wall has the rear baggage door (flush latch, lock & dual aft hinges).
