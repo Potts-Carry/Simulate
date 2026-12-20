@@ -78,6 +78,10 @@ pub fn extract_route_airport_codes(
 
 /// Resolves nearby 3D [`RunwayOverlay3D`] strips and the best active [`ApproachRunwaySelection`]
 /// from `AirportDatabase::builtin()` on `WGS-84` Earth (`empty` / `None` on non-Earth bodies).
+///
+/// Physical runways are deduplicated (`04L/22R`) with flat extended centerlines off both ends.
+/// Highway-in-the-Sky glideslope gates are emitted only when `ownship.route.approach_tag` matches
+/// a runway end (use [`resolve_approach_and_overlays_with_active`] for an explicit override).
 #[must_use]
 pub fn resolve_approach_and_overlays(
     ownship: &OwnshipState,
@@ -86,6 +90,30 @@ pub fn resolve_approach_and_overlays(
     own_alt_datum_m: f64,
     eye: RunwayEyeAnchor,
     route_label: Option<&str>,
+) -> (Vec<RunwayOverlay3D>, Option<ApproachRunwaySelection>) {
+    resolve_approach_and_overlays_with_active(
+        ownship,
+        planet,
+        own_flat,
+        own_alt_datum_m,
+        eye,
+        route_label,
+        None,
+    )
+}
+
+/// Resolves deduplicated nearby 3D [`RunwayOverlay3D`] strips with flat extended centerlines and
+/// emits `3°` HITS glideslope gates **only** when `active_approach` or `ownship.route.approach_tag`
+/// explicitly selects that runway end.
+#[must_use]
+pub fn resolve_approach_and_overlays_with_active(
+    ownship: &OwnshipState,
+    planet: &PlanetaryReference,
+    own_flat: &Geodetic,
+    own_alt_datum_m: f64,
+    eye: RunwayEyeAnchor,
+    route_label: Option<&str>,
+    active_approach: Option<(&str, &str)>,
 ) -> (Vec<RunwayOverlay3D>, Option<ApproachRunwaySelection>) {
     let Some(datum) = planet.vertical_datum_earth() else {
         return (Vec::new(), None);
@@ -99,6 +127,7 @@ pub fn resolve_approach_and_overlays(
         .ground_track_true_deg
         .or(ownship.true_heading_deg)
         .map(f64::to_radians);
+    let approach_tag = ownship.route.approach_tag.as_deref();
 
     let mut overlays = Vec::new();
     let mut best: Option<(f64, ApproachRunwaySelection)> = None;
@@ -109,49 +138,138 @@ pub fn resolve_approach_and_overlays(
             if rwy_rec.surface.is_unpaved() && (airport_has_paved || !is_dest) {
                 continue;
             }
-            for end_rec in &rwy_rec.ends {
-                let Some(raw_geom) = airport.landing_runway(end_rec.designator.as_str(), datum)
-                else {
-                    continue;
-                };
-                let geom = refine_with_dem(&raw_geom, datum, eye.onboard_dem_datum_m);
-                let thr_flat = planet.geodetic_from_datum(
-                    geom.threshold.latitude_deg,
-                    geom.threshold.longitude_deg,
-                    0.0,
-                );
-                let thr_enu = planet.enu_between(own_flat, &thr_flat);
-                let horiz_d = libm::hypot(thr_enu.x, thr_enu.y);
-                if horiz_d > 34_000.0 {
-                    continue;
-                }
-                if overlays.len() < 12 && (!geom.surface.is_unpaved() || is_dest) {
-                    overlays.push(build_overlay_3d(
-                        airport,
-                        &geom,
-                        thr_enu.x,
-                        thr_enu.y,
-                        own_alt_datum_m,
-                    ));
-                }
-                if let Some((score, sel)) = score_and_build_selection(
-                    airport,
-                    &geom,
-                    is_dest,
-                    thr_enu.x,
-                    thr_enu.y,
-                    own_alt_datum_m,
-                    own_track_rad,
-                    planet,
-                    eye,
-                ) && best.as_ref().is_none_or(|(b, _)| score < *b)
-                {
-                    best = Some((score, sel));
-                }
+            let ctx = StripEvalContext {
+                airport,
+                is_dest,
+                datum,
+                planet,
+                own_flat,
+                own_alt_datum_m,
+                own_track_rad,
+                eye,
+                active_approach,
+                approach_tag,
+            };
+            if let Some(ov) = evaluate_runway_strip(rwy_rec, &ctx, &mut best)
+                && overlays.len() < 8
+            {
+                overlays.push(ov);
             }
         }
     }
     (overlays, best.map(|(_, sel)| sel))
+}
+
+struct StripEvalContext<'a> {
+    airport: &'a AirportRecord,
+    is_dest: bool,
+    datum: VerticalDatum,
+    planet: &'a PlanetaryReference,
+    own_flat: &'a Geodetic,
+    own_alt_datum_m: f64,
+    own_track_rad: Option<f64>,
+    eye: RunwayEyeAnchor,
+    active_approach: Option<(&'a str, &'a str)>,
+    approach_tag: Option<&'a str>,
+}
+
+fn evaluate_runway_strip(
+    rwy_rec: &flightbag::RunwayRecord,
+    ctx: &StripEvalContext<'_>,
+    best: &mut Option<(f64, ApproachRunwaySelection)>,
+) -> Option<RunwayOverlay3D> {
+    let mut strip_ends: Vec<(LandingRunwayGeometry, f64, f64, bool)> = Vec::new();
+    for end_rec in &rwy_rec.ends {
+        let Some(raw_geom) = ctx
+            .airport
+            .landing_runway(end_rec.designator.as_str(), ctx.datum)
+        else {
+            continue;
+        };
+        let geom = refine_with_dem(&raw_geom, ctx.datum, ctx.eye.onboard_dem_datum_m);
+        let thr_flat = ctx.planet.geodetic_from_datum(
+            geom.threshold.latitude_deg,
+            geom.threshold.longitude_deg,
+            0.0,
+        );
+        let thr_enu = ctx.planet.enu_between(ctx.own_flat, &thr_flat);
+        let horiz_d = libm::hypot(thr_enu.x, thr_enu.y);
+        if horiz_d > 34_000.0 {
+            continue;
+        }
+        let is_active = is_active_approach_end(
+            ctx.airport.ids.primary.as_str(),
+            geom.designator.as_str(),
+            ctx.active_approach,
+            ctx.approach_tag,
+        );
+        if horiz_d <= 24_000.0 && (!geom.surface.is_unpaved() || ctx.is_dest) {
+            strip_ends.push((geom, thr_enu.x, thr_enu.y, is_active));
+        }
+        if let Some((score, sel)) = score_and_build_selection(
+            ctx.airport,
+            &geom,
+            ctx.is_dest,
+            thr_enu.x,
+            thr_enu.y,
+            ctx.own_alt_datum_m,
+            ctx.own_track_rad,
+            ctx.planet,
+            ctx.eye,
+        ) && best.as_ref().is_none_or(|(b, _)| score < *b)
+        {
+            *best = Some((score, sel));
+        }
+    }
+    build_dedup_overlay(ctx.airport, &strip_ends, ctx.own_alt_datum_m)
+}
+
+fn is_active_approach_end(
+    airport_code: &str,
+    designator: &str,
+    explicit: Option<(&str, &str)>,
+    approach_tag: Option<&str>,
+) -> bool {
+    if let Some((apt, desig)) = explicit {
+        return apt.trim().eq_ignore_ascii_case(airport_code)
+            && desig.trim().eq_ignore_ascii_case(designator);
+    }
+    let Some(tag) = approach_tag.map(str::trim).filter(|s| !s.is_empty()) else {
+        return false;
+    };
+    let upper_tag = tag.to_ascii_uppercase();
+    let upper_desig = designator.to_ascii_uppercase();
+    upper_tag.contains(&upper_desig)
+}
+
+fn build_dedup_overlay(
+    airport: &AirportRecord,
+    strip_ends: &[(LandingRunwayGeometry, f64, f64, bool)],
+    own_alt_datum_m: f64,
+) -> Option<RunwayOverlay3D> {
+    let primary = strip_ends
+        .iter()
+        .find(|(_, _, _, active)| *active)
+        .or_else(|| strip_ends.first())?;
+    let (geom, thr_east_m, thr_north_m, is_active) = *primary;
+    let label = if is_active || strip_ends.len() < 2 {
+        format!("{} RWY {}", airport.ids.primary, geom.designator)
+    } else {
+        let mut names: Vec<&str> = strip_ends
+            .iter()
+            .map(|(g, _, _, _)| g.designator.as_str())
+            .collect();
+        names.sort_unstable();
+        format!("{} RWY {}", airport.ids.primary, names.join("/"))
+    };
+    Some(build_overlay_3d(
+        label,
+        &geom,
+        thr_east_m,
+        thr_north_m,
+        own_alt_datum_m,
+        is_active,
+    ))
 }
 
 fn gather_candidate_airports<'a>(
@@ -200,11 +318,12 @@ fn refine_with_dem(
 }
 
 fn build_overlay_3d(
-    airport: &AirportRecord,
+    label: String,
     geom: &LandingRunwayGeometry,
     thr_east_m: f64,
     thr_north_m: f64,
     own_alt_datum_m: f64,
+    emit_hits_gates: bool,
 ) -> RunwayOverlay3D {
     let up_m = (geom.threshold_elevation_msl_m - own_alt_datum_m) as f32 + 0.5;
     let e0 = thr_east_m as f32;
@@ -217,8 +336,14 @@ fn build_overlay_3d(
     let len = geom.landing_length_m as f32;
     let e1 = e0 + dir_e * len;
     let n1 = n0 + dir_n * len;
+    let ext_m = 4_500.0_f32;
+    let glideslope_gates_enu_m = if emit_hits_gates {
+        build_hits_gates([e0, n0, up_m], [dir_e, dir_n], [right_e, right_n])
+    } else {
+        Vec::new()
+    };
     RunwayOverlay3D {
-        label: format!("{} RWY {}", airport.ids.primary, geom.designator),
+        label,
         corners_enu_m: [
             [e0 - right_e * half_w, n0 - right_n * half_w, up_m],
             [e0 + right_e * half_w, n0 + right_n * half_w, up_m],
@@ -226,14 +351,10 @@ fn build_overlay_3d(
             [e1 - right_e * half_w, n1 - right_n * half_w, up_m],
         ],
         centerline_enu_m: [
-            [e0, n0, up_m],
-            [e0 - dir_e * 6_500.0, n0 - dir_n * 6_500.0, up_m + 340.0],
+            [e0 - dir_e * ext_m, n0 - dir_n * ext_m, up_m],
+            [e1 + dir_e * ext_m, n1 + dir_n * ext_m, up_m],
         ],
-        glideslope_gates_enu_m: build_hits_gates(
-            [e0, n0, up_m],
-            [dir_e, dir_n],
-            [right_e, right_n],
-        ),
+        glideslope_gates_enu_m,
     }
 }
 

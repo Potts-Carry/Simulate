@@ -22,6 +22,50 @@ impl FlightDeckSession {
             .map(str::to_owned);
     }
 
+    /// Explicitly activates or clears an approach runway end (`("KEWR", "22L")`) for HITS gates
+    /// and HUD CDI/VDEV approach guidance. Defaults to `None` (flat extended centerlines only).
+    pub fn set_active_approach_runway(&mut self, approach: Option<(&str, &str)>) {
+        self.active_approach_runway = approach.and_then(|(apt, desig)| {
+            let a = apt.trim().to_ascii_uppercase();
+            let d = desig.trim().to_ascii_uppercase();
+            (!a.is_empty() && !d.is_empty()).then_some((a, d))
+        });
+    }
+
+    /// Currently active explicit approach runway end (`(airport_code, designator)`), if any.
+    #[must_use]
+    pub fn active_approach_runway(&self) -> Option<(&str, &str)> {
+        self.active_approach_runway
+            .as_ref()
+            .map(|(a, d)| (a.as_str(), d.as_str()))
+    }
+
+    pub(super) fn effective_active_approach(&self) -> Option<(&str, &str)> {
+        self.active_approach_runway()
+    }
+
+    pub(super) fn active_guidance_selection<'a>(
+        &self,
+        sel: Option<&'a flightdeck_map::terrain::runways::ApproachRunwaySelection>,
+        own: &OwnshipState,
+    ) -> Option<&'a flightdeck_map::terrain::runways::ApproachRunwaySelection> {
+        sel.filter(|_| self.has_active_approach(own))
+    }
+
+    pub(super) fn has_active_approach(&self, own: &OwnshipState) -> bool {
+        self.active_approach_runway.is_some()
+            || own
+                .route
+                .approach_tag
+                .as_deref()
+                .is_some_and(|t| !t.trim().is_empty())
+            || self
+                .panel_route
+                .approach_tag
+                .as_deref()
+                .is_some_and(|t| !t.trim().is_empty())
+    }
+
     /// Resolves an airport identifier (`"KHSV"`, `"KMEM"`, `"N51"`, `"KEWR"`) on `self.planet`.
     #[must_use]
     pub fn lookup_airport(&self, code: &str) -> String {

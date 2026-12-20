@@ -260,3 +260,36 @@ fn surface_strokes_share_the_route_overlay_even_for_dashed_boundaries() {
         }
     }
 }
+
+#[test]
+fn airspace_labels_sit_in_bottom_volume_and_request_shelf_containment() {
+    let all_layers = layers(MapStylePresetId::Vfr, false);
+    for id in [
+        "airspace-label-class-b",
+        "airspace-label-class-c",
+        "airspace-label-class-d",
+        "airspace-label-sua",
+    ] {
+        let layout = &layer(&all_layers, id)["layout"];
+        assert_eq!(layout["symbol-fit-polygon"], true, "{id} missing fit flag");
+        assert!(
+            layout["symbol-volume-base"].is_array(),
+            "{id} missing volume base"
+        );
+        assert!(
+            layout["symbol-volume-top"].is_array(),
+            "{id} missing volume top"
+        );
+        let offset_str = layout["symbol-height-offset"].to_string();
+        assert!(
+            offset_str.contains("150.0")
+                && offset_str.contains("180.0")
+                && offset_str.contains("0.25"),
+            "{id} anchor height not bottom-volume: {offset_str}"
+        );
+        assert!(
+            !offset_str.contains("1524.0") && !offset_str.contains("0.5,"),
+            "{id} still uses legacy midpoint/5000ft height: {offset_str}"
+        );
+    }
+}

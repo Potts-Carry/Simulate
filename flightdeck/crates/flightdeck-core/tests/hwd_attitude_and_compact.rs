@@ -68,8 +68,8 @@ fn forward_hwd_tracks_heading_and_compact_uses_original_mini_ai_without_3d_dupli
     let side = sess.render_frame(1_120)?;
     assert!(side.instruments.hwd_compact_mode);
     assert!(
-        side.instruments.hwd_3d_strokes_enu.is_empty(),
-        "compact off-axis HWD must not emit 3D horizon/bird strokes"
+        !side.instruments.hwd_3d_strokes_enu.is_empty(),
+        "compact off-axis HWD must keep 360-degree horizon compass / direction indicator visible"
     );
     let as_ascii = String::from_utf8_lossy(&side.instruments.hwd_overlay_scene);
     assert!(as_ascii.contains("AIRCRAFT ATTITUDE"));

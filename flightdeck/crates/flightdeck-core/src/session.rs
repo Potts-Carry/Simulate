@@ -31,7 +31,7 @@ use flightdeck_link::traffic::{OwnshipFlightPhase, TrafficCoordinator, TrafficDi
 use flightdeck_map::airspace::query::AirspacePmTilesIndex;
 use flightdeck_map::airspace::{AirspaceAlert, AirspaceCoordinator, AirspaceRenderVolume};
 use flightdeck_map::navdata::NavdataStore;
-use flightdeck_map::terrain::{TerrainMesh, build_mesh_with_eye};
+use flightdeck_map::terrain::{TerrainMesh, build_mesh_with_eye_and_approach};
 use flightdeck_notam::NotamCoordinator;
 #[cfg(not(target_arch = "wasm32"))]
 use flightdeck_store::E2eeKeyMaterial;
@@ -128,6 +128,7 @@ pub struct FlightDeckSession {
     fallback_earth_anchor: Option<(f64, f64, f64)>,
     onboard_dem_datum_m: Option<f64>,
     flight_plan_label: Option<String>,
+    active_approach_runway: Option<(String, String)>,
     designated_track_id: Option<u64>,
     last_render_ms: u64,
     ownship: OwnshipState,
@@ -187,6 +188,7 @@ impl FlightDeckSession {
             fallback_earth_anchor: None,
             onboard_dem_datum_m: None,
             flight_plan_label: None,
+            active_approach_runway: None,
             designated_track_id: None,
             last_render_ms: 0,
             ownship: OwnshipState::default(),
@@ -441,21 +443,23 @@ impl FlightDeckSession {
         let extra_ids = self.active_ownship_identities();
         let route_label = self.effective_route_label();
         let eye_override = self.active_eye_override_for(&fused_own);
-        let (terrain_mesh, approach_sel) = build_mesh_with_eye(
+        let (terrain_mesh, approach_sel) = build_mesh_with_eye_and_approach(
             &fused_own,
             &self.planet,
             eye_override,
             route_label.as_deref(),
+            self.effective_active_approach(),
         );
+        let guidance_sel = self.active_guidance_selection(approach_sel.as_ref(), &fused_own);
         let (traffic_list, hud_targets) = self.snapshot_frame_traffic(
             &fused_own,
             &extra_ids,
             terrain_mesh.agl_ft,
-            approach_sel.as_ref(),
+            guidance_sel,
             now_ms,
         );
         let ownship_phase = self.traffic.last_counts().ownship_phase;
-        let hud_runway = approach_sel.as_ref().map(|a| a.hud_runway);
+        let hud_runway = guidance_sel.map(|a| a.hud_runway);
         let (airspaces, airspace_alert) = self.airspace.snapshot(
             &fused_own,
             &self.planet,
@@ -468,7 +472,7 @@ impl FlightDeckSession {
             self.head_pose,
             self.camera_view,
             hud_targets,
-            approach_sel.as_ref(),
+            guidance_sel,
             hud_runway,
             terrain_mesh.ground_elevation_msl_m,
             now_ms,

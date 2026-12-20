@@ -13,7 +13,10 @@ use flightdeck_link::planet::{PlanetaryBodyId, PlanetaryReference};
 use flightdeck_link::telemetry::{FEET_TO_METRES, OwnshipState};
 use glam::DVec3;
 use indicate_instrument_hud::Runway as HudRunway;
-use runways::{ApproachRunwaySelection, RunwayEyeAnchor, resolve_approach_and_overlays};
+use runways::{
+    ApproachRunwaySelection, RunwayEyeAnchor, resolve_approach_and_overlays,
+    resolve_approach_and_overlays_with_active,
+};
 
 const GRID_HALF_STEPS: i32 = 16; // 33 x 33 vertex grid (2,048 triangles)
 const GRID_STEP_M: f64 = 550.0; // ~17.6 km x 17.6 km terrain carpet
@@ -122,6 +125,19 @@ pub fn build_mesh_with_eye(
     eye_override: Option<RunwayEyeAnchor>,
     route_label: Option<&str>,
 ) -> (TerrainMesh, Option<ApproachRunwaySelection>) {
+    build_mesh_with_eye_and_approach(ownship, planet, eye_override, route_label, None)
+}
+
+/// Generates the ownship-centered [`TerrainMesh`] with deduplicated runways and flat extended
+/// centerlines, emitting `3°` HITS gates only when `active_approach` or `route.approach_tag` matches.
+#[must_use]
+pub fn build_mesh_with_eye_and_approach(
+    ownship: &OwnshipState,
+    planet: &PlanetaryReference,
+    eye_override: Option<RunwayEyeAnchor>,
+    route_label: Option<&str>,
+    active_approach: Option<(&str, &str)>,
+) -> (TerrainMesh, Option<ApproachRunwaySelection>) {
     let Some(own_geo) = ownship.valid_body_geodetic(planet) else {
         return (TerrainMesh::default(), None);
     };
@@ -139,31 +155,8 @@ pub fn build_mesh_with_eye(
         .map(|m| (m - center_ground_m) / FEET_TO_METRES);
 
     let flat_origin = planet.geodetic_from_datum(own_lat_deg, own_lon_deg, 0.0);
+    let (heights_datum, positions) = sample_terrain_grid(&flat_origin, own_alt_datum_m, planet);
     let side = (GRID_HALF_STEPS * 2 + 1) as usize;
-    let vert_count = side * side;
-    let mut heights_datum = Vec::with_capacity(vert_count);
-    let mut positions = Vec::with_capacity(vert_count);
-
-    for iy in -GRID_HALF_STEPS..=GRID_HALF_STEPS {
-        let north_m = f64::from(iy) * GRID_STEP_M;
-        for ix in -GRID_HALF_STEPS..=GRID_HALF_STEPS {
-            let east_m = f64::from(ix) * GRID_STEP_M;
-            let sample_geo =
-                planet.offset_geodetic_enu(&flat_origin, DVec3::new(east_m, north_m, 0.0));
-            let h_datum = ground_elevation_datum_m(
-                sample_geo.lat_rad.to_degrees(),
-                sample_geo.lon_rad.to_degrees(),
-                planet,
-            );
-            heights_datum.push(h_datum);
-            positions.push([
-                east_m as f32,
-                north_m as f32,
-                (h_datum - own_alt_datum_m) as f32,
-            ]);
-        }
-    }
-
     let normals = compute_grid_normals(&heights_datum, side, GRID_STEP_M as f32);
     let colors = compute_htaws_colors(&heights_datum, &normals, own_alt_datum_m, planet);
     let indices = build_grid_indices(side);
@@ -173,13 +166,14 @@ pub fn build_mesh_with_eye(
         altitude_datum_m: own_alt_datum_m,
         onboard_dem_datum_m: None,
     });
-    let (runways, approach) = resolve_approach_and_overlays(
+    let (runways, approach) = resolve_approach_and_overlays_with_active(
         ownship,
         planet,
         &flat_origin,
         own_alt_datum_m,
         eye,
         route_label,
+        active_approach,
     );
 
     (
@@ -194,6 +188,37 @@ pub fn build_mesh_with_eye(
         },
         approach,
     )
+}
+
+fn sample_terrain_grid(
+    flat_origin: &flightdeck_link::planet::Geodetic,
+    own_alt_datum_m: f64,
+    planet: &PlanetaryReference,
+) -> (Vec<f64>, Vec<[f32; 3]>) {
+    let side = (GRID_HALF_STEPS * 2 + 1) as usize;
+    let vert_count = side * side;
+    let mut heights_datum = Vec::with_capacity(vert_count);
+    let mut positions = Vec::with_capacity(vert_count);
+    for iy in -GRID_HALF_STEPS..=GRID_HALF_STEPS {
+        let north_m = f64::from(iy) * GRID_STEP_M;
+        for ix in -GRID_HALF_STEPS..=GRID_HALF_STEPS {
+            let east_m = f64::from(ix) * GRID_STEP_M;
+            let sample_geo =
+                planet.offset_geodetic_enu(flat_origin, DVec3::new(east_m, north_m, 0.0));
+            let h_datum = ground_elevation_datum_m(
+                sample_geo.lat_rad.to_degrees(),
+                sample_geo.lon_rad.to_degrees(),
+                planet,
+            );
+            heights_datum.push(h_datum);
+            positions.push([
+                east_m as f32,
+                north_m as f32,
+                (h_datum - own_alt_datum_m) as f32,
+            ]);
+        }
+    }
+    (heights_datum, positions)
 }
 
 pub(crate) fn build_hits_gates(

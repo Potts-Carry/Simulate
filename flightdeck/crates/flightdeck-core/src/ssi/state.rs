@@ -12,15 +12,21 @@ pub const SSI_WHOLE_EARTH_ZOOM_M_PER_M: f64 = 6_371_008.8 / 0.175;
 pub const SSI_MAX_ZOOM_M_PER_M: f64 = 45_000_000.0;
 /// Default terminal-area zoom scale (`180,000` -> `~31.5 km` / `~17 NM` radius).
 pub const SSI_DEFAULT_ZOOM_M_PER_M: f64 = 180_000.0;
-/// Default cabin-relative placement `[right, up, -forward]` in metres (slightly down-right).
-pub const SSI_DEFAULT_ANCHOR_CABIN_M: [f32; 3] = [0.50, -0.28, -0.68];
+/// Default cabin-relative placement `[right, up, -forward]` in metres (`pitch -25°`, `yaw +30°`, `0.78 m`).
+pub const SSI_DEFAULT_ANCHOR_CABIN_M: [f32; 3] = crate::hwd_config::DEFAULT_SSI_ANCHOR_CABIN_M;
 /// Duration of the smooth `FloatingGlobe <-> VrPlanning` transition in seconds.
 pub const SSI_TRANSITION_DURATION_S: f32 = 0.45;
 /// Cylinder half-height relative to [`SSI_PHYSICAL_RADIUS_M`].
 pub const SSI_CYLINDER_HALF_HEIGHT_RATIO: f32 = 0.55;
 /// Anti-misrotation deadzone (`deg`) required before two-hand twist unlocks manual rotation.
 pub const SSI_ROTATE_DEADZONE_DEG: f32 = 12.0;
-/// Unfocused/idle duration (`s`) before manual rotation and pan smoothly return home.
+/// Anti-mistilt deadzone (`deg`) required before two-hand vertical drag unlocks manual tilt.
+pub const SSI_TILT_DEADZONE_DEG: f32 = 8.0;
+/// Minimum manual tilt offset (`deg`) keeping SSI text safely upright.
+pub const SSI_MIN_TILT_DEG: f32 = -45.0;
+/// Maximum manual tilt offset (`deg`) keeping SSI below the `55°` horizon symbol threshold.
+pub const SSI_MAX_TILT_DEG: f32 = 45.0;
+/// Unfocused/idle duration (`s`) before manual rotation, tilt, and pan smoothly return home.
 pub const SSI_FOCUS_RETURN_DELAY_S: f32 = 3.0;
 
 /// Operating mode of the 3D Spatial Situation Instrument (`SSI`).
@@ -107,6 +113,12 @@ pub struct SsiState {
     pub accumulated_twist_deg: f32,
     /// Whether the current two-hand gesture passed [`SSI_ROTATE_DEADZONE_DEG`].
     pub rotation_unlocked: bool,
+    /// Temporary manual tilt offset in degrees `[SSI_MIN_TILT_DEG, SSI_MAX_TILT_DEG]`.
+    pub manual_tilt_offset_deg: f32,
+    /// Accumulated two-hand vertical drag angle (`deg`) before unlocking manual tilt.
+    pub accumulated_tilt_deg: f32,
+    /// Whether the current two-hand gesture passed [`SSI_TILT_DEADZONE_DEG`].
+    pub tilt_unlocked: bool,
     /// Whether the pilot's gaze is currently focused near the SSI.
     pub focused: bool,
     /// Whether a hand gesture is currently manipulating the SSI.
@@ -135,7 +147,7 @@ impl Default for SsiState {
 
 impl SsiState {
     /// Creates an initialized [`SsiState`] centered at `(40.6895, -74.1745, 0.0)` with
-    /// `follow_ownship = true`, `HeadingUp`, and placement `[0.50, -0.28, -0.68]`.
+    /// `follow_ownship = true`, `HeadingUp`, and cabin-fixed placement `(-25°, +30°, 0.78 m)`.
     #[must_use]
     pub const fn new() -> Self {
         Self {
@@ -152,6 +164,9 @@ impl SsiState {
             manual_yaw_offset_deg: 0.0,
             accumulated_twist_deg: 0.0,
             rotation_unlocked: false,
+            manual_tilt_offset_deg: 0.0,
+            accumulated_tilt_deg: 0.0,
+            tilt_unlocked: false,
             focused: true,
             gesture_active: false,
             focus_lost_sec: 0.0,
@@ -207,14 +222,21 @@ impl SsiState {
             self.manual_yaw_offset_deg = 0.0;
         }
         self.yaw_offset_deg = self.manual_yaw_offset_deg;
+        self.manual_tilt_offset_deg *= decay;
+        if self.manual_tilt_offset_deg.abs() < 0.15 {
+            self.manual_tilt_offset_deg = 0.0;
+        }
     }
 
-    /// Resets temporary manual rotation and deadzone state immediately.
+    /// Resets temporary manual rotation, manual tilt, and deadzone state immediately.
     pub fn reset_manual_rotation(&mut self) {
         self.manual_yaw_offset_deg = 0.0;
         self.yaw_offset_deg = 0.0;
         self.accumulated_twist_deg = 0.0;
         self.rotation_unlocked = false;
+        self.manual_tilt_offset_deg = 0.0;
+        self.accumulated_tilt_deg = 0.0;
+        self.tilt_unlocked = false;
         self.focus_lost_sec = 0.0;
     }
 

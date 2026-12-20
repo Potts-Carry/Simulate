@@ -313,7 +313,7 @@ fn gdl90_live_airspace_cpa_threats_and_hwd_compact_mode() -> Result<(), Box<dyn 
 
 fn assert_hwd_hysteresis(
     session: &mut FlightDeckSession,
-    fwd_stroke_count: usize,
+    _fwd_stroke_count: usize,
 ) -> Result<(), Box<dyn Error>> {
     for (yaw_deg, expect_compact, ts) in [
         (34.0_f32, false, 2_050),
@@ -335,8 +335,11 @@ fn assert_hwd_hysteresis(
                 .is_ok(),
             "hwd_overlay_scene must satisfy Indicate layer invariants"
         );
+        assert!(
+            !frame.instruments.hwd_3d_strokes_enu.is_empty(),
+            "360-degree horizon compass / direction indicator must stay visible in compact HWD"
+        );
         if expect_compact {
-            assert!(frame.instruments.hwd_3d_strokes_enu.len() < fwd_stroke_count);
             assert!(
                 String::from_utf8_lossy(&frame.instruments.hwd_overlay_scene).contains("NOSE"),
                 "compact off-axis HWD must emit NOSE return cue"

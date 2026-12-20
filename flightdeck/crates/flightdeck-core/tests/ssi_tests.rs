@@ -101,7 +101,10 @@ fn ssi_anchor_orientation_deadzone_and_3s_focus_return() -> R {
     sess.ingest_gdl90_bytes(&encode_participant_frame(0x0A, &own), 1_000);
     let initial = sess.ssi_render_frame(1_010);
     assert_eq!(initial.anchor_offset_cabin_m, SSI_DEFAULT_ANCHOR_CABIN_M);
-    assert_eq!(initial.anchor_offset_cabin_m, [0.50, -0.28, -0.68]);
+    let expected = flightdeck_core::HwdCockpitConfig::default().ssi_anchor_offset_cabin_m();
+    for (a, b) in initial.anchor_offset_cabin_m.iter().zip(expected.iter()) {
+        assert!((a - b).abs() < 1e-5, "anchor mismatch {a} vs {b}");
+    }
     assert_eq!(initial.orientation_mode, SsiOrientationMode::HeadingUp);
     assert!((initial.effective_map_bearing_deg - 90.0).abs() < 0.5);
     assert!(!initial.is_manually_rotated);
@@ -136,6 +139,59 @@ fn ssi_anchor_orientation_deadzone_and_3s_focus_return() -> R {
     let north = sess.ssi_render_frame(7_040);
     assert_eq!(north.orientation_mode, SsiOrientationMode::NorthUp);
     assert!(north.effective_map_bearing_deg.abs() < 0.5);
+    Ok(())
+}
+
+#[test]
+fn ssi_anchor_is_30_deg_yaw_and_two_hand_tilt_returns_after_3s() -> R {
+    let mut sess = FlightDeckSession::new_on(PlanetaryReference::earth_wgs84_egm96())?;
+    let cfg = flightdeck_core::HwdCockpitConfig::default();
+    assert!((cfg.ssi_pitch_deg - (-25.0)).abs() < 1e-5);
+    assert!((cfg.ssi_yaw_deg - 30.0).abs() < 1e-5);
+    assert!((cfg.ssi_distance_m - 0.78).abs() < 1e-5);
+    let expected = cfg.ssi_anchor_offset_cabin_m();
+    for (a, b) in SSI_DEFAULT_ANCHOR_CABIN_M.iter().zip(expected.iter()) {
+        assert!(
+            (a - b).abs() < 1e-5,
+            "30-deg yaw anchor mismatch {a} vs {b}"
+        );
+    }
+
+    // Deadzone snap-back below 8°.
+    assert!(sess.ssi_apply_intent_json(r#"{"type":"two_hand_tilt","delta_tilt_deg":6.0}"#));
+    assert!(sess.ssi_render_frame(1_000).manual_tilt_offset_deg.abs() < 1e-5);
+    assert!(sess.ssi_apply_intent_json(r#"{"type":"end_tilt_gesture"}"#));
+    assert!(sess.ssi_render_frame(1_010).manual_tilt_offset_deg.abs() < 1e-5);
+
+    // Unlock and clamp to [-45°, +45°].
+    assert!(sess.ssi_apply_intent_json(r#"{"type":"two_hand_tilt","delta_tilt_deg":20.0}"#));
+    let tilted = sess.ssi_render_frame(1_020);
+    assert!((tilted.manual_tilt_offset_deg - 12.0).abs() < 1e-4);
+    assert!(sess.ssi_apply_intent_json(r#"{"type":"two_hand_tilt","delta_tilt_deg":90.0}"#));
+    assert!((sess.ssi_render_frame(1_030).manual_tilt_offset_deg - 45.0).abs() < 1e-4);
+    assert!(sess.ssi_apply_intent_json(r#"{"type":"end_tilt_gesture"}"#));
+
+    // Focus loss for < 3s holds tilt; after 3s returns smoothly to 0°.
+    assert!(sess.ssi_apply_intent_json(
+        r#"{"type":"set_interaction_focus","focused":false,"gesture_active":false}"#
+    ));
+    for _ in 0..10 {
+        sess.ssi_step(0.2);
+    }
+    assert!((sess.ssi_render_frame(3_030).manual_tilt_offset_deg - 45.0).abs() < 1e-4);
+    for _ in 0..16 {
+        sess.ssi_step(0.25);
+    }
+    assert!(sess.ssi_render_frame(7_030).manual_tilt_offset_deg.abs() < 1e-4);
+
+    // ToggleOrientationMode and RecenterOwnship reset manual tilt immediately.
+    assert!(sess.ssi_apply_intent_json(r#"{"type":"two_hand_tilt","delta_tilt_deg":-28.0}"#));
+    assert!((sess.ssi_render_frame(7_040).manual_tilt_offset_deg - (-20.0)).abs() < 1e-4);
+    assert!(sess.ssi_apply_intent_json(r#"{"type":"toggle_orientation_mode"}"#));
+    assert!(sess.ssi_render_frame(7_050).manual_tilt_offset_deg.abs() < 1e-5);
+    assert!(sess.ssi_apply_intent_json(r#"{"type":"two_hand_tilt","delta_tilt_deg":25.0}"#));
+    assert!(sess.ssi_apply_intent_json(r#"{"type":"recenter_ownship"}"#));
+    assert!(sess.ssi_render_frame(7_060).manual_tilt_offset_deg.abs() < 1e-5);
     Ok(())
 }
 

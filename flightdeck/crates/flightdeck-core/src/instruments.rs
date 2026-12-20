@@ -325,15 +325,13 @@ impl InstrumentSuite {
         let compact = use_compact(&true_data, head_pose.alignment_cosine(), self.was_compact);
         self.was_compact = compact;
 
-        let hwd_3d_strokes_enu = if compact {
-            Vec::new()
-        } else {
-            let angular = directions(&true_data);
-            let all = angular
-                .strokes
-                .get(..(angular.length as usize).min(angular.strokes.len()));
-            all.unwrap_or(&[]).iter().map(|st| [st.a, st.b]).collect()
-        };
+        // Keep the 360° world-horizon compass and direction markers visible even when compact
+        // off-axis HWD is active; the nose waterline & pitch ladder remain anchored at heading ±10°.
+        let angular = directions(&true_data);
+        let all = angular
+            .strokes
+            .get(..(angular.length as usize).min(angular.strokes.len()));
+        let hwd_3d_strokes_enu = all.unwrap_or(&[]).iter().map(|st| [st.a, st.b]).collect();
         let hwd_overlay_scene = self.write_2d_scene("hwd", |writer| {
             if compact && head_pose.yaw_rad.abs() > 0.05 {
                 draw_nose_return_cue(writer, head_pose.yaw_rad)?;

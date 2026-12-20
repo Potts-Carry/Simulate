@@ -1,8 +1,9 @@
 //! Serializable operator intents driving [`super::SsiState`].
 
 use super::state::{
-    SSI_MAX_ZOOM_M_PER_M, SSI_MIN_ZOOM_M_PER_M, SSI_ROTATE_DEADZONE_DEG, SsiClipShape, SsiMode,
-    SsiOrientationMode, SsiState,
+    SSI_MAX_TILT_DEG, SSI_MAX_ZOOM_M_PER_M, SSI_MIN_TILT_DEG, SSI_MIN_ZOOM_M_PER_M,
+    SSI_ROTATE_DEADZONE_DEG, SSI_TILT_DEADZONE_DEG, SsiClipShape, SsiMode, SsiOrientationMode,
+    SsiState,
 };
 use serde::{Deserialize, Serialize};
 
@@ -45,6 +46,13 @@ pub enum SsiIntent {
     },
     /// Ends the active two-hand rotate gesture, snapping back to `0°` if deadzone was not broken.
     EndRotateGesture,
+    /// Applies a two-hand vertical tilt delta (`deg`) guarded by [`SSI_TILT_DEADZONE_DEG`].
+    TwoHandTilt {
+        /// Signed tilt increment in degrees (`> 0` tilts top away into 3D oblique view).
+        delta_tilt_deg: f32,
+    },
+    /// Ends the active two-hand tilt gesture, snapping back to `0°` if deadzone was not broken.
+    EndTiltGesture,
     /// Updates gaze focus and active gesture flags driving the 3.0s auto-return timer.
     SetInteractionFocus {
         /// Whether the pilot gaze cone currently intersects the SSI.
@@ -122,6 +130,8 @@ impl SsiState {
             } => self.apply_orbit_drag(delta_yaw_deg, delta_tilt_deg),
             SsiIntent::TwoHandRotate { delta_yaw_deg } => self.apply_two_hand_rotate(delta_yaw_deg),
             SsiIntent::EndRotateGesture => self.end_rotate_gesture(),
+            SsiIntent::TwoHandTilt { delta_tilt_deg } => self.apply_two_hand_tilt(delta_tilt_deg),
+            SsiIntent::EndTiltGesture => self.end_tilt_gesture(),
             SsiIntent::SetInteractionFocus {
                 focused,
                 gesture_active,
@@ -198,6 +208,37 @@ impl SsiState {
         self.rotation_unlocked = false;
     }
 
+    fn apply_two_hand_tilt(&mut self, delta_tilt_deg: f32) {
+        if !delta_tilt_deg.is_finite() {
+            return;
+        }
+        self.gesture_active = true;
+        self.focus_lost_sec = 0.0;
+        self.accumulated_tilt_deg += delta_tilt_deg;
+        if !self.tilt_unlocked {
+            if self.accumulated_tilt_deg.abs() < SSI_TILT_DEADZONE_DEG {
+                return;
+            }
+            self.tilt_unlocked = true;
+            let excess = self.accumulated_tilt_deg
+                - self.accumulated_tilt_deg.signum() * SSI_TILT_DEADZONE_DEG;
+            self.manual_tilt_offset_deg =
+                (self.manual_tilt_offset_deg + excess).clamp(SSI_MIN_TILT_DEG, SSI_MAX_TILT_DEG);
+        } else {
+            self.manual_tilt_offset_deg = (self.manual_tilt_offset_deg + delta_tilt_deg)
+                .clamp(SSI_MIN_TILT_DEG, SSI_MAX_TILT_DEG);
+        }
+    }
+
+    fn end_tilt_gesture(&mut self) {
+        self.gesture_active = false;
+        self.accumulated_tilt_deg = 0.0;
+        if !self.tilt_unlocked {
+            self.manual_tilt_offset_deg = 0.0;
+        }
+        self.tilt_unlocked = false;
+    }
+
     fn set_interaction_focus(&mut self, focused: bool, gesture_active: bool) {
         self.focused = focused;
         self.gesture_active = gesture_active;
@@ -207,6 +248,8 @@ impl SsiState {
         if !gesture_active {
             self.accumulated_twist_deg = 0.0;
             self.rotation_unlocked = false;
+            self.accumulated_tilt_deg = 0.0;
+            self.tilt_unlocked = false;
         }
     }
 

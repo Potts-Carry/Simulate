@@ -1029,6 +1029,9 @@ FlightDeckByteBuffer flightdeck_session_ssi_frame_json(
     FlightDeckSession *session,
     uint64_t now_ms
 );
+FlightDeckByteBuffer flightdeck_session_hwd_config_json(
+    const FlightDeckSession *session
+);
 
 bool flightdeck_build_is_staging(void);
 

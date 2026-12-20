@@ -3,8 +3,9 @@ use std::slice;
 
 use flightdeck_ffi::{
     FlightDeckByteBuffer, flightdeck_byte_buffer_free, flightdeck_session_free,
-    flightdeck_session_new_on, flightdeck_session_ssi_apply_intent_json,
-    flightdeck_session_ssi_frame_json, flightdeck_session_ssi_step,
+    flightdeck_session_hwd_config_json, flightdeck_session_new_on,
+    flightdeck_session_ssi_apply_intent_json, flightdeck_session_ssi_frame_json,
+    flightdeck_session_ssi_step,
 };
 
 fn take_string(buf: FlightDeckByteBuffer) -> String {
@@ -79,6 +80,15 @@ fn ssi_ffi_intent_step_and_frame_json_round_trip() {
         assert!(vr.contains(r#""mode":"vr_planning""#));
         assert!(vr.contains(r#""kind":"unbounded""#));
         assert!(vr.contains(r#""opaque_environment":true"#));
+
+        assert!(take_string(flightdeck_session_hwd_config_json(std::ptr::null())).is_empty());
+        let cfg = take_string(flightdeck_session_hwd_config_json(sess));
+        assert!(cfg.contains(r#""ssi_pitch_deg":-25.0"#));
+        assert!(cfg.contains(r#""ssi_yaw_deg":30.0"#));
+        assert!(cfg.contains(r#""ssi_distance_m":0.78"#));
+        assert!(cfg.contains(r#""runway_max_count":8"#));
+        assert!(cfg.contains(r#""traffic_ssi_max_count":16"#));
+        assert!(cfg.contains(r#""ownship_silhouette_norm""#));
         flightdeck_session_free(sess);
     }
 }

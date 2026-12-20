@@ -266,6 +266,19 @@ fn attach_airspace_and_surface(
             "minzoom": 10,
             "paint": { "fill-color": "#cbd5e1", "fill-opacity": 0.72 },
         }));
+        layers.push(json!({
+            "id": "xr-airport-surface-centerline",
+            "type": "line",
+            "source": "airport_surface",
+            "source-layer": "centerline",
+            "minzoom": 10,
+            "paint": {
+                "line-color": "#f8fafc",
+                "line-opacity": 0.65,
+                "line-width": 1.25,
+                "line-dasharray": [4.0, 4.0],
+            },
+        }));
     }
 }
 

@@ -72,17 +72,35 @@ fn plane(upper: bool) -> Value {
     ])
 }
 
-// Anchor to the visible sector, including its full published ceiling across
-// internal wall slices. An open column has no midpoint. Its label sits 5,000 ft
-// above the visible floor, independent of the wall's transparent endpoint.
+// Anchor strictly inside the bottom band of the visible shelf volume so altitude
+// callouts sit near the floor instead of floating at the midpoint or +5,000 ft.
 pub(super) fn anchor_height() -> Value {
     let floor = json!(["max", ["elevation"], plane(false)]);
     let ceiling = plane(true);
+    let thickness = json!(["max", 0.0, ["-", ceiling, floor]]);
     json!([
         "case",
         unlimited(datum(true)),
-        ["+", floor, 1524.0],
-        ["min", ceiling, ["*", 0.5, ["+", floor, ceiling]]]
+        ["+", floor, 150.0],
+        [
+            "min",
+            ceiling,
+            ["+", floor, ["min", 180.0, ["*", 0.25, thickness]]]
+        ]
+    ])
+}
+
+fn volume_base() -> Value {
+    json!(["max", ["elevation"], plane(false)])
+}
+
+fn volume_top() -> Value {
+    let floor = volume_base();
+    json!([
+        "case",
+        unlimited(datum(true)),
+        ["+", floor, 100_000.0],
+        plane(true)
     ])
 }
 
@@ -172,6 +190,8 @@ pub(super) fn layers(source: &str, filter: &Value, style: &AirspaceStyle) -> Vec
                 "filter":["all",filter,["==",class(),cls],eligible],
                 "layout":{
                     "symbol-placement":"point","symbol-spacing":240,
+                    "symbol-fit-polygon":true,
+                    "symbol-volume-base":volume_base(),"symbol-volume-top":volume_top(),
                     "symbol-height-anchor":"absolute","symbol-height-offset":anchor_height(),
                     "icon-image":["concat",format!("airspace_tag:{cls}|{theme}|"),tag(true,false),"|",floor],
                     "icon-size":["interpolate",["linear"],["zoom"],zoom,0.88,11.5,1.08],
@@ -193,6 +213,8 @@ pub(super) fn layers(source: &str, filter: &Value, style: &AirspaceStyle) -> Vec
                   ["any",["match",part(),["full","floor"],true,false],
                    ["all",["==",part(),"walls"],["==",feet(false),0]]]],
         "layout":{
+            "symbol-fit-polygon":true,
+            "symbol-volume-base":volume_base(),"symbol-volume-top":volume_top(),
             "symbol-height-anchor":"absolute","symbol-height-offset":anchor_height(),
             "symbol-placement":"point","symbol-spacing":250,"text-field":["concat",["coalesce",["get","ident"],class()],
                 "\n",tag(false,true),"–",tag(true,true)],
