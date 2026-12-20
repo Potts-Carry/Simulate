@@ -96,6 +96,14 @@ pub enum MapAdapterError {
         /// Diagnostic description.
         detail: String,
     },
+    /// CPU readback or depth-probe query rejected because the slot displays restricted imagery.
+    #[error("readback forbidden on display-only slot {slot}: {reason}")]
+    DisplayOnlyReadbackForbidden {
+        /// View slot identifier.
+        slot: String,
+        /// Licensing boundary explanation.
+        reason: &'static str,
+    },
     /// OpenUSD stage composition, schema decoding, or `.usda` export failed.
     #[error("OpenUSD asset or scene stage failed: {detail}")]
     OpenUsd {

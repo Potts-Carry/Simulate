@@ -318,8 +318,8 @@ impl CockpitRig {
             OperatorViewportMode::Cockpit
             | OperatorViewportMode::HudForward
             | OperatorViewportMode::Chase
-            | OperatorViewportMode::VolumetricScene
-            | OperatorViewportMode::SensorAperture => maps.truth().otw_color_view(),
+            | OperatorViewportMode::VolumetricScene => maps.truth().otw_color_view(),
+            OperatorViewportMode::SensorAperture => maps.truth().sensor_color_view(),
             OperatorViewportMode::ChartMap => maps
                 .instrument_view(AIRPORT_SURFACE_MAP)
                 .or_else(|| maps.instrument_view(MFD_CHART_MAP)),

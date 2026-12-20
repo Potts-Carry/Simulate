@@ -75,6 +75,25 @@ pub enum GoogleTilesStatus {
     },
 }
 
+impl GoogleTilesStatus {
+    /// Returns the runtime [`crate::DataLicensePolicy`] governing frames rendered in this state.
+    #[must_use]
+    pub const fn policy(&self) -> crate::DataLicensePolicy {
+        match self {
+            Self::Disabled => crate::DataLicensePolicy::AnalyticsLicensed,
+            Self::Connecting | Self::Active { .. } | Self::Error { .. } => {
+                crate::DataLicensePolicy::RestrictedDisplayOnly
+            }
+        }
+    }
+
+    /// Returns a required [`crate::AttributionProof`] when active with non-empty attribution text.
+    #[must_use]
+    pub fn attribution_proof(&self) -> Option<crate::AttributionProof> {
+        crate::attribution_proof_for(self)
+    }
+}
+
 /// Foreground streaming progress for startup or teleport warmup gating.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GoogleTilesProgress {

@@ -42,7 +42,8 @@ pub use messages::{
     is_valid_position_rate_mhz,
 };
 pub use package::{
-    ArchitectureElementKind, ComplianceTier, Csas, Csrc, MissionPackageWorksheet, PackageElement,
+    ArchitectureElementKind, ComplianceTier, Csas, Csrc, DISPLAY_ONLY_VISUAL_ISOLATOR_KIND,
+    DisplayOnlyVisualIsolator, MissionPackageWorksheet, PackageElement, VisualProductOrigin,
 };
 pub use state::{
     EraseStatus, ServiceState, ServiceStateMachine, StatusPeriodSec, SubsystemEraseMode,

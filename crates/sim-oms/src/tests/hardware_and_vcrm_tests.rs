@@ -160,3 +160,68 @@ fn vcrm_audit_detects_pass_and_invalid_uri_failure() {
     });
     assert!(!fail_report.passed);
 }
+
+#[test]
+fn vcrm_audit_enforces_display_only_visual_isolator_on_cal_bus() {
+    let mut pkg = MissionPackageWorksheet::new("visual-pkg", "2.5");
+    pkg.elements.push(PackageElement {
+        id: String::from("air-1"),
+        name: String::from("Platform"),
+        kind: ArchitectureElementKind::Platform,
+        tier: Some(ComplianceTier::Tier2),
+        csrc: Csrc::Moderate,
+        csas: Csas::Tier2,
+        status_period_sec: Some(5),
+    });
+    pkg.elements.push(PackageElement {
+        id: String::from("svc-eo"),
+        name: String::from("EO Analytics Service"),
+        kind: ArchitectureElementKind::Service,
+        tier: Some(ComplianceTier::Tier2),
+        csrc: Csrc::Moderate,
+        csas: Csas::Tier2,
+        status_period_sec: Some(5),
+    });
+    pkg.register_display_only_visual_isolator(crate::DisplayOnlyVisualIsolator {
+        id: String::from("iso-otw"),
+        name: String::from("OTW Display-Only Isolator"),
+        csrc: Csrc::High,
+        csas: Csas::Tier3,
+    });
+    assert!(pkg.is_display_only_visual_isolator("iso-otw"));
+    assert_eq!(pkg.effective_tier(), Some(ComplianceTier::Tier2));
+
+    pkg.declare_element_visual_origin(
+        "svc-eo",
+        crate::VisualProductOrigin::AnalyticsLicensed,
+        true,
+    );
+    let ok_report = run_vcrm_audit(&VcrmAuditInput {
+        package: pkg.clone(),
+        uris: Vec::new(),
+        position_rates_milli_hz: Vec::new(),
+        aperture_catalog: SharedApertureCatalog::new(),
+        aperture_requests: Vec::new(),
+    });
+    assert!(ok_report.passed);
+
+    pkg.declare_element_visual_origin(
+        "svc-eo",
+        crate::VisualProductOrigin::RestrictedDisplayOnly,
+        true,
+    );
+    let fail_report = run_vcrm_audit(&VcrmAuditInput {
+        package: pkg,
+        uris: Vec::new(),
+        position_rates_milli_hz: Vec::new(),
+        aperture_catalog: SharedApertureCatalog::new(),
+        aperture_requests: Vec::new(),
+    });
+    assert!(!fail_report.passed);
+    assert!(
+        fail_report
+            .checks
+            .iter()
+            .any(|c| c.requirement_id == "OMS-DISPLAY-VISUAL-ISOLATION" && !c.passed)
+    );
+}

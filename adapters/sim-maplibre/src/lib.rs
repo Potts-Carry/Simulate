@@ -16,6 +16,7 @@ mod hybrid_loader;
 mod landcover;
 mod landscape;
 mod pose;
+mod provider_policy;
 mod real_styles;
 mod runtime;
 mod scenery_loader;
@@ -59,6 +60,11 @@ pub use maplibre::{
     render::host_gpu::HostGpu,
 };
 pub use pose::*;
+pub use provider_policy::{
+    AnalyticsLicensed, AttributionProof, DataLicensePolicy, MeshQueryAllowed, ProviderPolicy,
+    ReadbackAllowed, RestrictedDisplayOnly, SensorSimAllowed, assert_mesh_query_allowed,
+    assert_readback_allowed, assert_sensor_sim_allowed, attribution_proof_for,
+};
 pub use real_styles::{
     AWS_TERRARIUM_DEM_URL_TEMPLATE, ESRI_WORLD_IMAGERY_URL_TEMPLATE,
     OPENFREEMAP_PLANET_TILEJSON_URL, SceneryEndpoints, belief_aviation_chart_style,

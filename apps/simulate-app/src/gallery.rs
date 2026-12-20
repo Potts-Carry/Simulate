@@ -9,8 +9,7 @@ use sim_core::ControlInputs;
 use sim_geo::ecef_to_geodetic;
 use sim_maplibre::HostGpu;
 use sim_render::{CompositorPass, CompositorTarget, HeadlessGpu, VectorScenePass};
-use sim_scenario::{OperatorViewportMode, PatternLeg, ScenarioProfile, SimTimeScale};
-use sim_scenery::AerodromeId;
+use sim_scenario::{OperatorViewportMode, SimTimeScale};
 use tracing::info;
 
 use crate::cockpit_rig::CockpitRig;
@@ -19,9 +18,12 @@ use crate::flight::Flight;
 use crate::map_rig::ScenerySource;
 use crate::sky_rig::SkyFrame;
 
+mod shots;
 #[cfg(test)]
 mod tests;
 mod usd_export;
+
+use shots::{GalleryShot, StageTarget, gallery_shots};
 
 const GALLERY_WIDTH_PX: u32 = 1280;
 const GALLERY_HEIGHT_PX: u32 = 720;
@@ -38,28 +40,6 @@ const SETTLE_SLEEP: Duration = Duration::from_millis(12);
 /// Shot whose live scene is also exported as an OpenUSD stage.
 const USD_EXPORT_SHOT: &str = "06_kewr_base_to_final_chase.png";
 const USD_EXPORT_FILE: &str = "06_kewr_base_to_final_scene.usda";
-
-enum StageTarget {
-    Pattern {
-        profile: ScenarioProfile,
-        leg: PatternLeg,
-        extra_s: f64,
-    },
-    FreeAirport {
-        aerodrome: AerodromeId,
-        advance_s: f64,
-    },
-}
-
-struct GalleryShot {
-    filename: &'static str,
-    caption: &'static str,
-    stage: StageTarget,
-    viewport: OperatorViewportMode,
-    virtual_camera_index: usize,
-    show_instruments: bool,
-    show_hud: bool,
-}
 
 /// Renders the multi-airport, multi-stage screenshot gallery into `out_dir` and returns
 /// the number of PNG images written.
@@ -101,6 +81,7 @@ pub fn render_gallery(out_dir: &Path) -> Result<usize, AppSimError> {
 
         let camera =
             settle_and_composite(&gpu, &compositor, &target_view, &mut rig, &flight, size)?;
+        ensure_capture_allowed(&rig)?;
         let rgba = readback_target_rgba(&gpu.device, &gpu.queue, &target)?;
         save_png(&out_dir.join(shot.filename), size, rgba)?;
         if shot.filename == USD_EXPORT_SHOT {
@@ -118,138 +99,6 @@ pub fn render_gallery(out_dir: &Path) -> Result<usize, AppSimError> {
     }
     gpu.check_device()?;
     Ok(written)
-}
-
-fn gallery_shots() -> Vec<GalleryShot> {
-    let mut shots = gallery_shots_47n();
-    shots.extend(gallery_shots_kewr_and_kdov());
-    shots
-}
-
-fn gallery_shots_47n() -> Vec<GalleryShot> {
-    vec![
-        GalleryShot {
-            filename: "01_47n_upwind_cockpit.png",
-            caption: "47N Rwy 07 — Upwind Climbout (Cockpit + Conformal HUD + SVS/Chart/HSI)",
-            stage: StageTarget::Pattern {
-                profile: ScenarioProfile::Airport47NUncontrolledPattern,
-                leg: PatternLeg::Upwind,
-                extra_s: 1.0,
-            },
-            viewport: OperatorViewportMode::Cockpit,
-            virtual_camera_index: 0,
-            show_instruments: true,
-            show_hud: true,
-        },
-        GalleryShot {
-            filename: "02_47n_downwind_left_window.png",
-            caption: "47N Rwy 07 — Midfield Left Downwind (Left Pattern Window Cam)",
-            stage: StageTarget::Pattern {
-                profile: ScenarioProfile::Airport47NUncontrolledPattern,
-                leg: PatternLeg::Downwind,
-                extra_s: 7.5,
-            },
-            viewport: OperatorViewportMode::SensorAperture,
-            virtual_camera_index: 2,
-            show_instruments: true,
-            show_hud: false,
-        },
-        GalleryShot {
-            filename: "03_47n_short_final_cockpit.png",
-            caption: "47N Rwy 07 — Stabilized 3 deg Short Final, Flaps 30 (Cockpit + HUD)",
-            stage: StageTarget::Pattern {
-                profile: ScenarioProfile::Airport47NUncontrolledPattern,
-                leg: PatternLeg::Final,
-                extra_s: 26.0,
-            },
-            viewport: OperatorViewportMode::Cockpit,
-            virtual_camera_index: 0,
-            show_instruments: true,
-            show_hud: true,
-        },
-        GalleryShot {
-            filename: "03b_47n_surface_diagram_chart.png",
-            caption: "47N Central Jersey (CTAF) — Full 2D OSM Airport Surface Diagram (ChartMap)",
-            stage: StageTarget::Pattern {
-                profile: ScenarioProfile::Airport47NUncontrolledPattern,
-                leg: PatternLeg::Upwind,
-                extra_s: 1.0,
-            },
-            viewport: OperatorViewportMode::ChartMap,
-            virtual_camera_index: 0,
-            show_instruments: false,
-            show_hud: false,
-        },
-    ]
-}
-
-fn gallery_shots_kewr_and_kdov() -> Vec<GalleryShot> {
-    vec![
-        GalleryShot {
-            filename: "04_kewr_surface_diagram_chart.png",
-            caption: "KEWR Newark Class B — Full 2D OSM Airport Surface Diagram (ChartMap)",
-            stage: StageTarget::Pattern {
-                profile: ScenarioProfile::AirportKewrToweredPattern,
-                leg: PatternLeg::Upwind,
-                extra_s: 2.0,
-            },
-            viewport: OperatorViewportMode::ChartMap,
-            virtual_camera_index: 0,
-            show_instruments: false,
-            show_hud: false,
-        },
-        GalleryShot {
-            filename: "05_kewr_final_tower_ptz.png",
-            caption: "KEWR Rwy 22L — Short Final from Newark Control Tower (Tower PTZ Auto-Track)",
-            stage: StageTarget::Pattern {
-                profile: ScenarioProfile::AirportKewrToweredPattern,
-                leg: PatternLeg::Final,
-                extra_s: 29.5,
-            },
-            viewport: OperatorViewportMode::SensorAperture,
-            virtual_camera_index: 3,
-            show_instruments: true,
-            show_hud: false,
-        },
-        GalleryShot {
-            filename: "06_kewr_base_to_final_chase.png",
-            caption: "KEWR Rwy 22L — Base-to-Final Turn (External Chase + 6-DoF Airframe + Dock)",
-            stage: StageTarget::Pattern {
-                profile: ScenarioProfile::AirportKewrToweredPattern,
-                leg: PatternLeg::Final,
-                extra_s: 3.0,
-            },
-            viewport: OperatorViewportMode::Chase,
-            virtual_camera_index: 0,
-            show_instruments: true,
-            show_hud: false,
-        },
-        GalleryShot {
-            filename: "07_kewr_short_final_cockpit.png",
-            caption: "KEWR Rwy 22L — Stabilized Short Final, Flaps 30 (Cockpit + HUD + Dock)",
-            stage: StageTarget::Pattern {
-                profile: ScenarioProfile::AirportKewrToweredPattern,
-                leg: PatternLeg::Final,
-                extra_s: 25.0,
-            },
-            viewport: OperatorViewportMode::Cockpit,
-            virtual_camera_index: 0,
-            show_instruments: true,
-            show_hud: true,
-        },
-        GalleryShot {
-            filename: "08_kdov_overhead_belly_nadir.png",
-            caption: "KDOV Dover — Overhead Runway Crossing (Belly Nadir Optical Sensor + Dock)",
-            stage: StageTarget::FreeAirport {
-                aerodrome: AerodromeId::DoverKdov,
-                advance_s: 12.0,
-            },
-            viewport: OperatorViewportMode::SensorAperture,
-            virtual_camera_index: 1,
-            show_instruments: true,
-            show_hud: false,
-        },
-    ]
 }
 
 fn advance_to_stage(
@@ -394,6 +243,16 @@ pub(crate) fn create_target_texture(device: &wgpu::Device, size: [u32; 2]) -> wg
         format: wgpu::TextureFormat::Rgba8UnormSrgb,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
+    })
+}
+
+/// Fails closed before GPU-to-CPU capture when restricted display-only tiles are active.
+pub(crate) fn ensure_capture_allowed(rig: &CockpitRig) -> Result<(), AppSimError> {
+    if rig.google_3dtiles_status().policy().allows_readback() {
+        return Ok(());
+    }
+    Err(AppSimError::Screenshot {
+        detail: "capture forbidden while Google Photorealistic 3D Tiles are active".to_owned(),
     })
 }
 

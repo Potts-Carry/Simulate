@@ -231,18 +231,44 @@ fn parse_flock_demo_flag() -> Option<sim_flock::FlockPreset> {
     None
 }
 
-/// Reads an optional BYOK Google Photorealistic 3D Tiles API key from `SIMULATE_GOOGLE_3DTILES_KEY`.
+/// Primary environment variable for a BYOK Google Photorealistic 3D Tiles API key.
+pub const GOOGLE_3DTILES_KEY_ENV: &str = "SIMULATE_GOOGLE_3DTILES_KEY";
+
+/// Fallback environment variable alias for a BYOK Google Photorealistic 3D Tiles API key.
+pub const GOOGLE_3DTILES_KEY_ALIAS_ENV: &str = "GOOGLE_MAPS_3D_TILES_API_KEY";
+
+/// Reads an optional BYOK Google Photorealistic 3D Tiles API key from
+/// `SIMULATE_GOOGLE_3DTILES_KEY` (preferred) or `GOOGLE_MAPS_3D_TILES_API_KEY` (fallback).
 ///
-/// The returned secret stays strictly in process memory, zeroized on drop, and never written to disk.
+/// The returned secret stays strictly in process memory, zeroized on drop, and never logged or
+/// written to disk.
 #[must_use]
 pub fn google_3dtiles_key_from_env() -> Option<sim_maplibre::SecretString> {
-    let raw = std::env::var("SIMULATE_GOOGLE_3DTILES_KEY").ok()?;
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        None
-    } else {
-        Some(sim_maplibre::SecretString::new(trimmed))
+    google_3dtiles_key_from_lookup(|name| std::env::var(name).ok())
+}
+
+/// Resolves a BYOK Google 3D Tiles key via `lookup` without mutating process environment state.
+#[must_use]
+pub(crate) fn google_3dtiles_key_from_lookup<F>(lookup: F) -> Option<sim_maplibre::SecretString>
+where
+    F: FnMut(&str) -> Option<String>,
+{
+    google_3dtiles_key_raw_from_lookup(lookup).map(|s| sim_maplibre::SecretString::new(&s))
+}
+
+fn google_3dtiles_key_raw_from_lookup<F>(mut lookup: F) -> Option<String>
+where
+    F: FnMut(&str) -> Option<String>,
+{
+    for name in [GOOGLE_3DTILES_KEY_ENV, GOOGLE_3DTILES_KEY_ALIAS_ENV] {
+        if let Some(raw) = lookup(name) {
+            let trimmed = raw.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_owned());
+            }
+        }
     }
+    None
 }
 
 /// Reads trimmed text from the OS clipboard into a zeroized [`sim_maplibre::SecretString`] without logging it.
@@ -405,56 +431,4 @@ fn parse_sky_mode(raw: &str) -> Option<sim_navigate::SkyTimeMode> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{LaunchDemo, LaunchOptions, parse_launch_options};
-    use sim_navigate::SkyTimeMode;
-    use sim_scenario::ScenarioProfile;
-
-    #[test]
-    fn parses_ny_demo_and_sky_flags() {
-        let vz = parse_launch_options(["--demo".to_owned(), "ny-vz".to_owned()]);
-        assert_eq!(
-            vz,
-            LaunchOptions {
-                demo: Some(LaunchDemo::NyVzBridge),
-                scenario: None,
-                sky: None,
-            }
-        );
-        let liberty = parse_launch_options([
-            "--demo=ny-liberty".to_owned(),
-            "--sky".to_owned(),
-            "dusk".to_owned(),
-        ]);
-        assert_eq!(
-            liberty,
-            LaunchOptions {
-                demo: Some(LaunchDemo::NyLiberty),
-                scenario: None,
-                sky: Some(SkyTimeMode::Dusk),
-            }
-        );
-        let sfra = parse_launch_options(["--scenario=ny-class-b".to_owned()]);
-        assert_eq!(
-            sfra,
-            LaunchOptions {
-                demo: None,
-                scenario: Some(ScenarioProfile::NyClassBExclusion),
-                sky: None,
-            }
-        );
-        let sfra_space = parse_launch_options([
-            "--scenario".to_owned(),
-            "hudson-sfra".to_owned(),
-            "--sky=noon".to_owned(),
-        ]);
-        assert_eq!(
-            sfra_space,
-            LaunchOptions {
-                demo: None,
-                scenario: Some(ScenarioProfile::NyClassBExclusion),
-                sky: Some(SkyTimeMode::Noon),
-            }
-        );
-    }
-}
+mod tests;

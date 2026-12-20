@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 #[cfg(not(target_arch = "wasm32"))]
 use flightdeck_link::error::FlightDeckError;
 #[cfg(not(target_arch = "wasm32"))]
-use flightdeck_store::{DEFAULT_SYNC_DOCS, DocSyncWirePull, E2eeKeyMaterial, StoreError};
+use flightdeck_store::{DocSyncWirePull, E2eeKeyMaterial, StoreError};
 #[cfg(not(target_arch = "wasm32"))]
 use serde_json::json;
 
@@ -32,6 +32,11 @@ impl FlightDeckSession {
         self.cockpit_feed.clear_derived_key();
         self.doc_sync_key = None;
         self.doc_sync.set_key_ready(false);
+    }
+
+    /// Dynamically registers `doc_id` (e.g., `"missions"`, `"op:<id>"`) with the sync planner.
+    pub fn register_doc_sync_doc(&mut self, doc_id: &str) -> bool {
+        self.doc_sync.register_doc(doc_id)
     }
 
     /// Marks `doc_id` locally modified at `now_utc_s` (debounced by `DocSyncPlanner`).
@@ -65,11 +70,11 @@ impl FlightDeckSession {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(store) = &self.user_store {
             let slug = crdt_sync::sync_user_key(user_id);
-            for doc_id in DEFAULT_SYNC_DOCS {
+            for doc_id in self.doc_sync.docs() {
                 let count = store.pending_op_count(&slug, doc_id).unwrap_or(0);
-                pending.insert(doc_id.to_owned(), count);
+                pending.insert(doc_id.clone(), count);
                 let tag = store.get_sync_cursor_etag(&slug, doc_id).ok().flatten();
-                etags.insert(doc_id.to_owned(), tag);
+                etags.insert(doc_id.clone(), tag);
             }
         }
         #[cfg(target_arch = "wasm32")]

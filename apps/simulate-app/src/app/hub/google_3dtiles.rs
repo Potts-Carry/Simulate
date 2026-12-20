@@ -37,6 +37,11 @@ pub(super) fn overlay_content_for_menu<'a>(
     performance: Option<crate::cockpit_rig::Performance>,
 ) -> OverlayContent<'a> {
     match (view, hint, chrome, space, attribution, loading, performance) {
+        (Some(view), .., attribution @ Some(_), _, _) => OverlayContent::HubWithAttribution {
+            view,
+            highlights: menu.highlights(),
+            attribution,
+        },
         (Some(view), ..) => OverlayContent::Hub {
             view,
             highlights: menu.highlights(),
@@ -70,17 +75,15 @@ impl FlightApp {
         )
     }
 
-    /// Top-left Google copyright caption when OTW 3D Tiles are actively enabled and streaming.
+    /// Top-left Google copyright caption when OTW 3D Tiles are actively enabled and streaming,
+    /// backed by a [`sim_maplibre::AttributionProof`] when non-empty.
     pub(super) fn google_3dtiles_attribution(&self) -> Option<String> {
         if !self.google_key_active() || self.hub.scenery != SceneryMode::Online {
             return None;
         }
-        match self.google_3dtiles_status() {
-            GoogleTilesStatus::Active { attribution, .. } if !attribution.is_empty() => {
-                Some(attribution)
-            }
-            _ => None,
-        }
+        self.google_3dtiles_status()
+            .attribution_proof()
+            .map(|proof| proof.as_str().to_owned())
     }
 
     /// Applies the active in-memory BYOK key (if any) to `cockpit_rig` under Online scenery.
@@ -241,7 +244,8 @@ impl FlightApp {
                     tracing::warn!(
                         "Google 3D Tiles API key not set; opened BYOK input in app window \
                          (paste/type key and click APPLY, press ESC to fly terrain-only, or \
-                         set SIMULATE_GOOGLE_3DTILES_KEY in your shell for development)"
+                         set SIMULATE_GOOGLE_3DTILES_KEY / GOOGLE_MAPS_3D_TILES_API_KEY in \
+                         your shell for development)"
                     );
                 }
             } else if let Some(sky) = opts.sky {

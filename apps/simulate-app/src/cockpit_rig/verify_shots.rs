@@ -1,6 +1,4 @@
-//! Headless `1280×720` visual verification shots covering the top-right compact EFB,
-//! expanded EFB approach plate, pure avionics SVS sky, KEWR runway threshold spawn, and
-//! every tab of the `Esc` Flight Hub.
+//! Headless `1280×720` visual verification shots for the EFB, SVS sky, KEWR spawn, and `Esc` Hub.
 
 use std::path::{Path, PathBuf};
 
@@ -165,6 +163,7 @@ impl VerifyHarness {
     }
 
     pub(super) fn draw_flight_overlay_rgba(&mut self) -> Result<Vec<u8>, AppSimError> {
+        crate::gallery::ensure_capture_allowed(&self.rig)?;
         self.submit_flight_overlay()?;
         readback_target_rgba(&self.gpu.device, &self.gpu.queue, &self.target)
     }

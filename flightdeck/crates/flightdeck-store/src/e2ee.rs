@@ -15,7 +15,11 @@ use zeroize::Zeroizing;
 
 use crate::error::StoreError;
 
+mod group_key;
 mod keywrap;
+pub use group_key::{
+    GROUP_KEY_WRAP_VERSION, GroupKeyWrap, OperationKeyEnvelope, WRAPPED_GROUP_KEY_LEN,
+};
 pub use keywrap::{
     PRF_KDF_VERSION, PRF_SALT_LEN, PRF_SECRET_LEN, WRAPPED_SMK_LEN, WrappedSmk, derive_prf_salt,
     global_prf_eval_salt, unwrap_smk_with_prf, wrap_smk_with_prf_and_nonce,

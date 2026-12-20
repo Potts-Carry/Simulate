@@ -68,3 +68,26 @@ Real flight recordings lack sub-metre 6-DoF ground truth and cannot test closed-
   2. **Off-seed lateral/altitude offset acquisition**: cold-start recovery `+650 m` to `+1,500 m` off the nominal track and `+200 m` altitude offset.
   3. **Aggressive bank / pitch / horizon-loss manoeuvres**: testing `AmortizedMasker` attitude sky-mask warping (`r_key * r_cur.transpose()`) between `Segformer` refreshes and `ActiveTrackSet` re-anchoring.
   4. **Same-cell loiter / orbit**: verifying that repeated anchors inside a single `MapCell` are marked `shared_map_cell` (`independent_ekf_fix = false`) and do not corrupt the EKF covariance.
+
+---
+
+## Google Photorealistic 3D Tiles (BYOK) & One-Way Data Flow
+
+### Keychain Secret Injection (macOS Development)
+
+Never print, echo, log, or commit any API key or secret. Inject the session key strictly via environment variables (both `SIMULATE_GOOGLE_3DTILES_KEY` and `GOOGLE_MAPS_3D_TILES_API_KEY` are accepted; `SIMULATE_GOOGLE_3DTILES_KEY` takes precedence when both are non-empty):
+
+```bash
+GOOGLE_MAPS_3D_TILES_API_KEY="$(security find-generic-password -a google-maps -s GOOGLE_MAPS_3D_TILES_API_KEY -w /Library/Keychains/System.keychain)" cargo run
+```
+
+Keys are held strictly in process memory inside `sim_maplibre::SecretString` (zeroized on drop, redacted in `Debug` output and error messages) and are never persisted to disk or browser storage.
+
+### One-Way Boundary & Replay-as-Data Policy
+
+- Google Photorealistic 3D Tiles are **display-only** (`sim_maplibre::RestrictedDisplayOnly` / `DataLicensePolicy::RestrictedDisplayOnly`).
+- Google 3D Tiles pixels, geometry, depth buffers, and depth-probe raycasts must **never** enter simulation, physics, analytics, coverage calculations, sensor processing, `crates/*`, or replay packages.
+- Keep fast `root.json` session reuse (`session_cache.rs`) and fast GPU-only OTW rendering untouched; fail closed on CPU readback (`TruthSceneMap::read_slot_rgba`) and depth probes (`TruthSceneMap::take_otw_probe_results` / `take_slot_probe_results`) whenever a slot may display Google 3D Tiles.
+- `OperatorViewportMode::SensorAperture` routes strictly to the isolated `sensor_slot` (never `otw_color_view()`).
+- Replays are **metadata-only** (`sim_core::MockCameraReplayManifest` / `MockCameraReplayRecord`): store camera pose, intrinsics, `SimInstant`, solar/lighting hint, capture events, and semantic observations of independently simulated objects, and re-render via the viewer's own API key.
+- Required Google attribution must remain visible whenever live 3D Tiles are displayed, including when the `EscMenu` Hub overlay is open over live 3D Tiles.

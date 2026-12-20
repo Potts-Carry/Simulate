@@ -2,7 +2,7 @@
 
 mod backend;
 mod cache_store;
-#[cfg(all(feature = "crdt-loro", not(target_arch = "wasm32")))]
+#[cfg(feature = "crdt-loro")]
 pub mod crdt;
 pub mod e2ee;
 mod error;
@@ -12,14 +12,15 @@ pub mod sync_wire;
 mod user_store;
 
 pub use cache_store::CacheStore;
-#[cfg(all(feature = "crdt-loro", not(target_arch = "wasm32")))]
+#[cfg(feature = "crdt-loro")]
 pub use crdt::{
-    ServerSyncOp, SyncCursor, SyncDocKind, SyncOpEnvelope, SyncPullResponse, SyncPushRequest,
+    DOC_MISSIONS, NS_ATC_FILING, ServerSyncOp, SyncCursor, SyncDocKind, SyncOpEnvelope,
+    SyncPullResponse, SyncPushRequest, operation_doc_id,
 };
 pub use e2ee::{
-    E2EE_VERSION, E2eeKeyMaterial, EnvelopeKind, HEADER_LEN, KEY_ID_LEN, MIN_ENVELOPE_LEN,
-    NONCE_LEN, PRF_KDF_VERSION, PRF_SALT_LEN, PRF_SECRET_LEN, SMK_LEN, TAG_LEN, WRAPPED_SMK_LEN,
-    WrappedSmk,
+    E2EE_VERSION, E2eeKeyMaterial, EnvelopeKind, GROUP_KEY_WRAP_VERSION, GroupKeyWrap, HEADER_LEN,
+    KEY_ID_LEN, MIN_ENVELOPE_LEN, NONCE_LEN, OperationKeyEnvelope, PRF_KDF_VERSION, PRF_SALT_LEN,
+    PRF_SECRET_LEN, SMK_LEN, TAG_LEN, WRAPPED_GROUP_KEY_LEN, WRAPPED_SMK_LEN, WrappedSmk,
 };
 pub use error::StoreError;
 pub use schema::{
@@ -32,7 +33,8 @@ pub use schema::{
 pub use sync_planner::{
     DEFAULT_SYNC_DOCS, DOC_SYNC_COMPACT_OP_THRESHOLD, DOC_SYNC_DEBOUNCE_SECS,
     DOC_SYNC_PULL_INTERVAL_SECS, DocSyncAction, DocSyncActionMode, DocSyncKeyState, DocSyncPlanner,
-    DocSyncStatusSummary,
+    DocSyncStatusSummary, RESERVED_LOCAL_ATC_FILING_NS, RESERVED_LOCAL_CONTROL_LEASE_PREFIX,
+    is_valid_sync_doc_id,
 };
 pub use sync_wire::{
     DocSyncWireOp, DocSyncWirePull, DocSyncWirePush, DocSyncWireServerOp, decode_base64,

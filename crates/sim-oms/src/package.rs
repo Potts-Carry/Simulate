@@ -1,8 +1,39 @@
 //! OMS Mission Package Worksheet (MPW), compliance tiers, and CSRC/CSAS cybersecurity metadata.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::{Deserialize, Serialize};
 
 use crate::state::StatusPeriodSec;
+
+/// Origin classification for visual/imagery products declared in a Mission Package Worksheet.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum VisualProductOrigin {
+    /// No visual product origin declared.
+    #[default]
+    Unspecified,
+    /// Open or self-hosted imagery/terrain cleared for simulation and deterministic CAL buses.
+    AnalyticsLicensed,
+    /// Display-only licensed imagery (e.g. Google 3D Tiles); forbidden on `DeterministicCalBus`.
+    RestrictedDisplayOnly,
+}
+
+/// Canonical isolator role tag for a display-only visual boundary isolator.
+pub const DISPLAY_ONLY_VISUAL_ISOLATOR_KIND: &str = "display_only_visual_isolator";
+
+/// Marker descriptor for an OMS §6 isolator keeping restricted display-only visual products
+/// off `DeterministicCalBus` services and subsystems.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DisplayOnlyVisualIsolator {
+    /// Stable isolator element identifier.
+    pub id: String,
+    /// Human-readable isolator label.
+    pub name: String,
+    /// Cyber Security Risk Category.
+    pub csrc: Csrc,
+    /// Cyber Security Architecture Standard tier.
+    pub csas: Csas,
+}
 
 /// OMS Architecture Compliance Tier (§7.5, lowest-tier rollup).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -78,6 +109,15 @@ pub struct MissionPackageWorksheet {
     pub oms_version: String,
     /// Registered architecture elements.
     pub elements: Vec<PackageElement>,
+    /// Optional visual-product origin declarations keyed by element identifier.
+    #[serde(default)]
+    pub visual_origins: BTreeMap<String, VisualProductOrigin>,
+    /// Element identifiers attached to a `DeterministicCalBus`.
+    #[serde(default)]
+    pub cal_bus_elements: BTreeSet<String>,
+    /// Isolator identifiers registered specifically as [`DisplayOnlyVisualIsolator`] barriers.
+    #[serde(default)]
+    pub display_only_isolators: BTreeSet<String>,
 }
 
 impl MissionPackageWorksheet {
@@ -88,7 +128,74 @@ impl MissionPackageWorksheet {
             package_id: package_id.into(),
             oms_version: oms_version.into(),
             elements: Vec::new(),
+            visual_origins: BTreeMap::new(),
+            cal_bus_elements: BTreeSet::new(),
+            display_only_isolators: BTreeSet::new(),
         }
+    }
+
+    /// Registers a [`DisplayOnlyVisualIsolator`] as an untiered `Isolator` row excluded from
+    /// compliance-tier rollup per OMS §7.5.
+    pub fn register_display_only_visual_isolator(&mut self, isolator: DisplayOnlyVisualIsolator) {
+        self.display_only_isolators.insert(isolator.id.clone());
+        self.elements.push(PackageElement {
+            id: isolator.id,
+            name: isolator.name,
+            kind: ArchitectureElementKind::Isolator,
+            tier: None,
+            csrc: isolator.csrc,
+            csas: isolator.csas,
+            status_period_sec: None,
+        });
+    }
+
+    /// Returns `true` when `element_id` is registered as a [`DisplayOnlyVisualIsolator`].
+    #[must_use]
+    pub fn is_display_only_visual_isolator(&self, element_id: &str) -> bool {
+        self.display_only_isolators.contains(element_id)
+            && self
+                .elements
+                .iter()
+                .any(|e| e.id == element_id && e.kind == ArchitectureElementKind::Isolator)
+    }
+
+    /// Declares whether `element_id` consumes a visual product origin and/or attaches to
+    /// `DeterministicCalBus`.
+    pub fn declare_element_visual_origin(
+        &mut self,
+        element_id: impl Into<String>,
+        origin: VisualProductOrigin,
+        on_deterministic_cal_bus: bool,
+    ) {
+        let id = element_id.into();
+        self.visual_origins.insert(id.clone(), origin);
+        if on_deterministic_cal_bus {
+            self.cal_bus_elements.insert(id);
+        } else {
+            self.cal_bus_elements.remove(&id);
+        }
+    }
+
+    /// Returns `Service`/`Subsystem` element IDs attached to `DeterministicCalBus` that declare
+    /// [`VisualProductOrigin::RestrictedDisplayOnly`].
+    #[must_use]
+    pub fn cal_bus_restricted_visual_violations(&self) -> Vec<String> {
+        let mut violations = Vec::new();
+        for elem in &self.elements {
+            if !matches!(
+                elem.kind,
+                ArchitectureElementKind::Service | ArchitectureElementKind::Subsystem
+            ) {
+                continue;
+            }
+            let on_cal = self.cal_bus_elements.contains(&elem.id);
+            let restricted = self.visual_origins.get(&elem.id).copied()
+                == Some(VisualProductOrigin::RestrictedDisplayOnly);
+            if on_cal && restricted {
+                violations.push(elem.id.clone());
+            }
+        }
+        violations
     }
 
     /// Computes effective mission package compliance tier per OMS §7.5

@@ -11,6 +11,7 @@ members = [
     "flightdeck/crates/flightdeck-link",
     "flightdeck/crates/flightdeck-map",
     "flightdeck/crates/flightdeck-notam",
+    "flightdeck/crates/flightdeck-pilotage",
     "flightdeck/crates/flightdeck-store",
     "flightdeck/crates/icao-fpl",
     "adapters/sim-link-host",
@@ -173,6 +174,7 @@ pilotage-host-core = { git = "https://github.com/SokolySystems/Pilotage", rev = 
 pilotage-aircraft = { git = "https://github.com/SokolySystems/Pilotage", rev = "0ad3b0d34842b26de1c8a87d003b664634cd33f5" }
 pilotage-calibration-id = { git = "https://github.com/SokolySystems/Pilotage", rev = "0ad3b0d34842b26de1c8a87d003b664634cd33f5" }
 pilotage-camera-calibration = { git = "https://github.com/SokolySystems/Pilotage", rev = "0ad3b0d34842b26de1c8a87d003b664634cd33f5" }
+pilotage-client-session = { git = "https://github.com/SokolySystems/Pilotage", rev = "0ad3b0d34842b26de1c8a87d003b664634cd33f5" }
 pilotage-mission = { git = "https://github.com/SokolySystems/Pilotage", rev = "0ad3b0d34842b26de1c8a87d003b664634cd33f5" }
 pilotage-mavlink = { git = "https://github.com/SokolySystems/Pilotage", rev = "0ad3b0d34842b26de1c8a87d003b664634cd33f5", default-features = false }
 pilotage-protocol = { git = "https://github.com/SokolySystems/Pilotage", rev = "0ad3b0d34842b26de1c8a87d003b664634cd33f5" }
