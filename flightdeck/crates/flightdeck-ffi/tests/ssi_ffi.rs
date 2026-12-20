@@ -57,16 +57,23 @@ fn ssi_ffi_intent_step_and_frame_json_round_trip() {
         let local = take_string(flightdeck_session_ssi_frame_json(sess, 1_060));
         assert!(local.contains(r#""zoom_scale_m_per_m":1500.0"#));
         assert!(local.contains(r#""edge_fade_active":true"#));
-        assert!(local.contains(r#""orientation_mode":"heading_up""#));
+        assert!(local.contains(r#""orientation_mode":"north_up""#));
+        assert!(local.contains(r#""effective_map_bearing_deg":0.0"#));
 
-        let toggle_north = CString::new(r#"{"type":"toggle_orientation_mode"}"#).unwrap();
+        let toggle_orientation = CString::new(r#"{"type":"toggle_orientation_mode"}"#).unwrap();
         assert!(flightdeck_session_ssi_apply_intent_json(
             sess,
-            toggle_north.as_ptr()
+            toggle_orientation.as_ptr()
         ));
-        let north = take_string(flightdeck_session_ssi_frame_json(sess, 1_070));
-        assert!(north.contains(r#""orientation_mode":"north_up""#));
-        assert!(north.contains(r#""effective_map_bearing_deg":0.0"#));
+        let heading = take_string(flightdeck_session_ssi_frame_json(sess, 1_070));
+        assert!(heading.contains(r#""orientation_mode":"heading_up""#));
+        assert!(flightdeck_session_ssi_apply_intent_json(
+            sess,
+            toggle_orientation.as_ptr()
+        ));
+        let back_north = take_string(flightdeck_session_ssi_frame_json(sess, 1_080));
+        assert!(back_north.contains(r#""orientation_mode":"north_up""#));
+        assert!(back_north.contains(r#""effective_map_bearing_deg":0.0"#));
 
         let toggle = CString::new(r#"{"type":"toggle_vr_planning"}"#).unwrap();
         assert!(flightdeck_session_ssi_apply_intent_json(

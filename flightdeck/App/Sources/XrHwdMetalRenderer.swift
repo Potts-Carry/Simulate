@@ -726,9 +726,14 @@ final class XrHwdMetalRenderer {
 
         for vol in ordered {
             guard emittedSegments < maxSegments else { break }
-            let alpha = min(max(opacity * (vol.ownshipInside ? 0.92 : (vol.active ? 0.62 : 0.34)), 0.18), 0.96)
-            let lineWidth: Float = vol.ownshipInside ? 2.6 : 1.8
-            let color = SIMD4<Float>(vol.rgb.x, vol.rgb.y, vol.rgb.z, alpha)
+            let prox: Float = min(max(vol.barrierProximity, 0.0), 1.0)
+            let baseAlpha: Float = vol.ownshipInside ? 0.92 : (vol.active ? 0.56 : 0.30)
+            let rawAlpha: Float = opacity * (baseAlpha + prox * 0.34)
+            let alpha: Float = min(max(rawAlpha, 0.18), 0.96)
+            let lineWidth: Float = vol.ownshipInside ? 2.8 : (1.8 + prox * 1.1)
+            let warnRgb = SIMD3<Float>(1.0, 0.68, 0.16)
+            let tinted = simd_mix(vol.rgb, warnRgb, SIMD3<Float>(repeating: prox * 0.65))
+            let color = SIMD4<Float>(tinted.x, tinted.y, tinted.z, alpha)
             for (a, b) in vol.rimSegmentsEnuM {
                 guard emittedSegments < maxSegments else { break }
                 let ca = vp * SIMD4<Float>(a, 1.0)
@@ -759,8 +764,8 @@ final class XrHwdMetalRenderer {
         opacity: Float,
         maxRunways: Int
     ) {
-        let edgeColor = Self.rgb(AvionicsColorSystem.commanded, alpha: min(max(opacity * 0.90, 0.30), 0.95))
-        let centerColor = SIMD4<Float>(1.0, 1.0, 1.0, min(max(opacity * 0.78, 0.25), 0.90))
+        let edgeColor = Self.rgb(AvionicsColorSystem.commanded, alpha: min(max(opacity * 0.88, 0.28), 0.95))
+        let centerColor = SIMD4<Float>(1.0, 1.0, 1.0, min(max(opacity * 0.66, 0.20), 0.78))
         let gateColor = Self.rgb(AvionicsColorSystem.plan, alpha: min(max(opacity * 0.78, 0.25), 0.90))
 
         for runway in runways.prefix(max(maxRunways, 0)) {
@@ -769,15 +774,39 @@ final class XrHwdMetalRenderer {
                 for i in 0..<corners.count {
                     let a = vp * SIMD4<Float>(corners[i], 1.0)
                     let b = vp * SIMD4<Float>(corners[(i + 1) % corners.count], 1.0)
-                    appendSegment(a, b, width: 2.8, color: edgeColor, viewport: viewport)
+                    appendSegment(a, b, width: runway.isActiveApproach ? 2.8 : 2.1, color: edgeColor, viewport: viewport)
                 }
             }
+            // AC 20-167B / DO-315 / Garmin SVT declutter: draw dashed extended centerline + 1 NM
+            // cross-ticks strictly for the active approach / VTF runway end.
             let cl = runway.centerlineEnuM
-            if cl.count >= 2 {
-                for i in 0..<(cl.count - 1) {
-                    let a = vp * SIMD4<Float>(cl[i], 1.0)
-                    let b = vp * SIMD4<Float>(cl[i + 1], 1.0)
-                    appendSegment(a, b, width: 2.0, color: centerColor, viewport: viewport)
+            if runway.isActiveApproach, cl.count >= 2 {
+                let pStart = cl[0]
+                let pEnd = cl[cl.count - 1]
+                let delta = pEnd - pStart
+                let totalLen = simd_length(delta)
+                if totalLen > 100.0 && totalLen.isFinite {
+                    let dir = delta / totalLen
+                    let dashM: Float = 260.0
+                    let gapM: Float = 200.0
+                    var dist: Float = 0.0
+                    while dist < totalLen {
+                        let segEnd = min(dist + dashM, totalLen)
+                        let a = vp * SIMD4<Float>(pStart + dir * dist, 1.0)
+                        let b = vp * SIMD4<Float>(pStart + dir * segEnd, 1.0)
+                        appendSegment(a, b, width: 1.8, color: centerColor, viewport: viewport)
+                        dist += dashM + gapM
+                    }
+                    // Subtle 1 NM cross-ticks along final approach course.
+                    let right = simd_normalize(SIMD3<Float>(dir.y, -dir.x, 0.0))
+                    for nm in 1...3 {
+                        let backM = Float(nm) * 1_852.0
+                        guard backM < totalLen else { break }
+                        let tickPt = pEnd - dir * backM
+                        let a = vp * SIMD4<Float>(tickPt - right * 140.0, 1.0)
+                        let b = vp * SIMD4<Float>(tickPt + right * 140.0, 1.0)
+                        appendSegment(a, b, width: 1.5, color: centerColor, viewport: viewport)
+                    }
                 }
             }
             if !runway.glideslopeGatesEnuM.isEmpty {
@@ -830,7 +859,8 @@ final class XrHwdMetalRenderer {
         }
 
         let enuToWorld = simd_float3x3(qArkitFromScene) * Self.sceneFromEnu3x3
-        var offAxisCandidates: [(dot: Float, angleRad: Float, color: SIMD4<Float>, threat: TrafficThreatLevel, altTag: String?)] = []
+        let horizonRollRad = XrProjectionMath.headHorizonRollRad(enuToWorld: enuToWorld, headInv3x3: headInv3x3)
+        var offAxisCandidates: [(dot: Float, placement: XrTrafficLabelLayout.OffAxisCuePlacement, color: SIMD4<Float>, threat: TrafficThreatLevel, altTag: String?)] = []
 
         for target in ordered.prefix(max(limits.trafficMainMaxCount, 1)) {
             let posEnu = target.offsetEnuM
@@ -849,21 +879,12 @@ final class XrHwdMetalRenderer {
             if clip.w > 0.001 {
                 let ndc = SIMD2<Float>(clip.x / clip.w, clip.y / clip.w)
                 if abs(ndc.x) <= 1.05 && abs(ndc.y) <= 1.05 {
-                    let symbolHalfPx = appendDo317bTrafficSymbol(
-                        centerNdc: ndc,
-                        threat: target.threat,
-                        color: color,
-                        viewport: viewport
-                    )
-                    if isDesignated {
-                        appendNdcDiamond(centerNdc: ndc, halfSizePx: symbolHalfPx + 5.0, width: 2.2, color: color, viewport: viewport)
-                    }
-
+                    let symbolHalfPx = Self.trafficSymbolRadiusPx(threat: target.threat)
                     let halfVp = viewport * 0.5
                     let centerPx = ndc * halfVp
                     var velDirScreen: SIMD2<Float>?
 
-                    // Velocity vector (15-second projected track) starting outside the clear aperture.
+                    // Draw velocity vector (15s) and optional co-altitude stem BEHIND the reticle icon.
                     if simd_length_squared(target.velocityEnuMps) > 4.0 {
                         let tipEnu = posEnu + target.velocityEnuMps * 15.0
                         let tipClip = vpEnuAtEye * SIMD4<Float>(tipEnu, 1.0)
@@ -882,7 +903,6 @@ final class XrHwdMetalRenderer {
                         }
                     }
 
-                    // Optional co-altitude vertical stem starting outside the clear aperture rim.
                     if showCoAltitudeStems && abs(posEnu.z) > 25.0 {
                         let groundEnu = SIMD3<Float>(posEnu.x, posEnu.y, 0.0)
                         let groundClip = vpEnuAtEye * SIMD4<Float>(groundEnu, 1.0)
@@ -903,7 +923,18 @@ final class XrHwdMetalRenderer {
                         }
                     }
 
-                    // Crisp two-line PANEL_GLYPHS label placed strictly outside reticle & velocity vector.
+                    // Hollow optical-acquisition reticle draws ON TOP of velocity bar & stem.
+                    _ = appendDo317bTrafficSymbol(
+                        centerNdc: ndc,
+                        threat: target.threat,
+                        color: color,
+                        viewport: viewport
+                    )
+                    if isDesignated {
+                        appendNdcDiamond(centerNdc: ndc, halfSizePx: symbolHalfPx + 5.0, width: 2.2, color: color, viewport: viewport)
+                    }
+
+                    // Crisp two-line PANEL_GLYPHS label kept horizon-level under head roll.
                     let line1 = target.callsign.isEmpty ? target.addressHex : target.callsign
                     let line2 = "\(altTag)\(target.verticalTrend.arrow)"
                     let scale1: Float = 2.2
@@ -929,13 +960,16 @@ final class XrHwdMetalRenderer {
                         viewport: viewport
                     )
                     let line1Ndc = SIMD2<Float>(placement.line1OriginPx.x / halfVp.x, placement.line1OriginPx.y / halfVp.y)
-                    let line2Ndc = SIMD2<Float>(placement.line1OriginPx.x / halfVp.x, (placement.line1OriginPx.y - lineH - lineGap) / halfVp.y)
-                    appendGlyphString(line1, startNdc: line1Ndc, pixelScale: scale1, color: color, viewport: viewport)
-                    appendGlyphString(line2, startNdc: line2Ndc, pixelScale: scale2, color: color, viewport: viewport)
+                    let line2Offset = SIMD2<Float>(sinf(horizonRollRad), -cosf(horizonRollRad)) * (lineH + lineGap)
+                    let line2OriginPx = placement.line1OriginPx + line2Offset
+                    let line2Ndc = SIMD2<Float>(line2OriginPx.x / halfVp.x, line2OriginPx.y / halfVp.y)
+                    appendGlyphString(line1, startNdc: line1Ndc, pixelScale: scale1, color: color, viewport: viewport, rollRad: horizonRollRad)
+                    appendGlyphString(line2, startNdc: line2Ndc, pixelScale: scale2, color: color, viewport: viewport, rollRad: horizonRollRad)
                 }
             }
 
-            // AC 25-11B / DO-317B: threat-gated compact off-axis chevrons (Proximate/TA/RA/designated only).
+            // AC 25-11B / DO-317B / DOT/FAA/AM-25/07: strictly gate off-FOV cues to TA/RA/designated
+            // or close Proximate (< 2.0 NM & ±500 ft). Never emit peripheral cues for routine Other traffic.
             let threatInt: Int = {
                 switch target.threat {
                 case .other: return 0
@@ -944,37 +978,45 @@ final class XrHwdMetalRenderer {
                 case .resolutionAdvisory: return 3
                 }
             }()
-            if showOffAxisCues && (threatInt >= limits.offAxisCueMinThreat || isDesignated) && forwardDot < cosf(28.0 * .pi / 180.0) {
-                let angleRad = XrProjectionMath.offAxisHeadAngleRad(worldDir: worldDir, headInv3x3: headInv3x3)
-                let showTag = (target.threat >= .trafficAdvisory) ? altTag : nil
-                offAxisCandidates.append((forwardDot, angleRad, color, target.threat, showTag))
+            let closeProximate = target.threat == .proximate
+                && target.slantRangeNm <= 2.0
+                && abs(target.relAltitudeHundredsFt) <= 5
+            if showOffAxisCues && (threatInt >= limits.offAxisCueMinThreat || closeProximate || isDesignated) && forwardDot < cosf(28.0 * .pi / 180.0) {
+                let cuePlacement = XrTrafficLabelLayout.offAxisHorizonCaretPlacement(
+                    worldDir: worldDir,
+                    headInv3x3: headInv3x3,
+                    ringNdcRadius: limits.offAxisCueRingNdcRadius
+                )
+                let showTag = (target.threat >= .trafficAdvisory || isDesignated)
+                    ? "\(altTag) \(cuePlacement.offBoresightDeg)°"
+                    : nil
+                offAxisCandidates.append((forwardDot, cuePlacement, color, target.threat, showTag))
             }
         }
 
-        // Compact peripheral open chevrons on outer ring (r = offAxisCueRingNdcRadius, ~14 px × 9 px).
+        // Compact horizon-anchored peripheral chevrons (11 px default) with inward non-overlapping tags.
         if showOffAxisCues && !offAxisCandidates.isEmpty {
             let topCues = offAxisCandidates.sorted {
                 if $0.threat != $1.threat { return $0.threat > $1.threat }
                 return $0.dot > $1.dot
             }.prefix(max(limits.offAxisCueMaxCount, 0))
-            let ringR = min(max(limits.offAxisCueRingNdcRadius, 0.50), 0.88)
             let lenPx = max(limits.offAxisCueSizePx, 8.0)
             let halfWingPx = lenPx * 0.64
             let halfVp = viewport * 0.5
             for cue in topCues {
-                let dir = SIMD2<Float>(cosf(cue.angleRad), sinf(cue.angleRad))
+                let dir = cue.placement.dir
                 let perp = SIMD2<Float>(-dir.y, dir.x)
-                let tipNdc = dir * ringR
+                let tipNdc = cue.placement.tipNdc
                 let tipPx = SIMD2<Float>(tipNdc.x * halfVp.x, tipNdc.y * halfVp.y)
                 let wingLPx = tipPx - dir * lenPx + perp * halfWingPx
                 let wingRPx = tipPx - dir * lenPx - perp * halfWingPx
                 let tipClip = SIMD4<Float>(tipNdc.x, tipNdc.y, 0.001, 1.0)
                 let wingLClip = SIMD4<Float>(wingLPx.x / halfVp.x, wingLPx.y / halfVp.y, 0.001, 1.0)
                 let wingRClip = SIMD4<Float>(wingRPx.x / halfVp.x, wingRPx.y / halfVp.y, 0.001, 1.0)
-                appendSegment(wingLClip, tipClip, width: 2.2, color: cue.color, viewport: viewport)
-                appendSegment(wingRClip, tipClip, width: 2.2, color: cue.color, viewport: viewport)
+                appendSegment(wingLClip, tipClip, width: 2.0, color: cue.color, viewport: viewport)
+                appendSegment(wingRClip, tipClip, width: 2.0, color: cue.color, viewport: viewport)
                 if let tag = cue.altTag {
-                    let cueScale: Float = 1.8
+                    let cueScale: Float = 1.7
                     let tagW = glyphStringWidthPx(tag, pixelScale: cueScale)
                     let tagH = Float(glyphAtlas.cellHeight) * cueScale
                     let originPx = XrTrafficLabelLayout.offAxisChevronTagOriginPx(
@@ -990,6 +1032,15 @@ final class XrHwdMetalRenderer {
             }
         }
         _ = vpCabin
+    }
+
+    private static func trafficSymbolRadiusPx(threat: TrafficThreatLevel) -> Float {
+        switch threat {
+        case .other: return 12.0
+        case .proximate: return 13.0
+        case .trafficAdvisory: return 14.0
+        case .resolutionAdvisory: return 15.0
+        }
     }
 
     /// Open/hollow optical-acquisition RTCA DO-317B / AC 25-11B reticles keeping an unobstructed
@@ -1075,30 +1126,41 @@ final class XrHwdMetalRenderer {
         startNdc: SIMD2<Float>,
         pixelScale: Float,
         color: SIMD4<Float>,
-        viewport: SIMD2<Float>
+        viewport: SIMD2<Float>,
+        rollRad: Float = 0.0
     ) {
         guard let atlasTexture else { return }
-        let gw = Float(atlasTexture.cellWidth) * pixelScale * 2.0 / viewport.x
-        let gh = Float(atlasTexture.cellHeight) * pixelScale * 2.0 / viewport.y
-        let adv = Float(atlasTexture.advance) * pixelScale * 2.0 / viewport.x
-        var cursorX = startNdc.x
+        let halfVp = viewport * 0.5
+        let gwPx = Float(atlasTexture.cellWidth) * pixelScale
+        let ghPx = Float(atlasTexture.cellHeight) * pixelScale
+        let advPx = Float(atlasTexture.advance) * pixelScale
+        let c = cosf(rollRad)
+        let s = sinf(rollRad)
+        let xAxis = SIMD2<Float>(c, s)
+        let yAxis = SIMD2<Float>(-s, c)
+        let anchorPx = startNdc * halfVp
+        var cursorX: Float = 0.0
         for scalar in text.unicodeScalars {
             guard glyphVertices.count + 6 <= Self.maxGlyphVertices else { return }
             guard let entry = atlasTexture.entry(for: scalar.value) else {
-                cursorX += adv
+                cursorX += advPx
                 continue
             }
             let x0 = cursorX
-            let x1 = cursorX + gw
-            let y1 = startNdc.y + gh * 0.5
-            let y0 = startNdc.y - gh * 0.5
-            glyphVertices.append(GlyphVertex(position: SIMD4(x0, y1, 0.001, 1), uv: SIMD2(entry.u0, entry.v0), color: color))
-            glyphVertices.append(GlyphVertex(position: SIMD4(x0, y0, 0.001, 1), uv: SIMD2(entry.u0, entry.v1), color: color))
-            glyphVertices.append(GlyphVertex(position: SIMD4(x1, y1, 0.001, 1), uv: SIMD2(entry.u1, entry.v0), color: color))
-            glyphVertices.append(GlyphVertex(position: SIMD4(x1, y1, 0.001, 1), uv: SIMD2(entry.u1, entry.v0), color: color))
-            glyphVertices.append(GlyphVertex(position: SIMD4(x0, y0, 0.001, 1), uv: SIMD2(entry.u0, entry.v1), color: color))
-            glyphVertices.append(GlyphVertex(position: SIMD4(x1, y0, 0.001, 1), uv: SIMD2(entry.u1, entry.v1), color: color))
-            cursorX += adv
+            let x1 = cursorX + gwPx
+            let y1 = ghPx * 0.5
+            let y0 = -ghPx * 0.5
+            let tl = (anchorPx + xAxis * x0 + yAxis * y1) / halfVp
+            let bl = (anchorPx + xAxis * x0 + yAxis * y0) / halfVp
+            let tr = (anchorPx + xAxis * x1 + yAxis * y1) / halfVp
+            let br = (anchorPx + xAxis * x1 + yAxis * y0) / halfVp
+            glyphVertices.append(GlyphVertex(position: SIMD4(tl.x, tl.y, 0.001, 1), uv: SIMD2(entry.u0, entry.v0), color: color))
+            glyphVertices.append(GlyphVertex(position: SIMD4(bl.x, bl.y, 0.001, 1), uv: SIMD2(entry.u0, entry.v1), color: color))
+            glyphVertices.append(GlyphVertex(position: SIMD4(tr.x, tr.y, 0.001, 1), uv: SIMD2(entry.u1, entry.v0), color: color))
+            glyphVertices.append(GlyphVertex(position: SIMD4(tr.x, tr.y, 0.001, 1), uv: SIMD2(entry.u1, entry.v0), color: color))
+            glyphVertices.append(GlyphVertex(position: SIMD4(bl.x, bl.y, 0.001, 1), uv: SIMD2(entry.u0, entry.v1), color: color))
+            glyphVertices.append(GlyphVertex(position: SIMD4(br.x, br.y, 0.001, 1), uv: SIMD2(entry.u1, entry.v1), color: color))
+            cursorX += advPx
         }
     }
 

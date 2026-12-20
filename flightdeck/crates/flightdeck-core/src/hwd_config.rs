@@ -104,9 +104,9 @@ impl Default for HwdCockpitConfig {
             traffic_ssi_max_count: 16,
             runway_max_range_m: 24_000.0,
             runway_max_count: 8,
-            off_axis_cue_min_threat: 1,
+            off_axis_cue_min_threat: 2,
             off_axis_cue_ring_ndc_radius: 0.78,
-            off_axis_cue_size_px: 14.0,
+            off_axis_cue_size_px: 11.0,
             off_axis_cue_max_count: 3,
             ownship_silhouette_norm: default_ownship_silhouette_norm(),
         }

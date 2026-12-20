@@ -52,38 +52,18 @@ private final class XrMenuGateHolder: @unchecked Sendable {
     private var ssiCenterWorld: SIMD3<Float> = .zero
     private var ssiRadiusM: Float = XrSsiMath.defaultSsiRadiusM
     private var ssiMode: XrSsiMode = .hidden
-    private var orientationButton: XrSsiOrientationButtonGeometry?
-    private var orientationButtonAlpha: Float = 0.0
 
     func updateContext(
         headMatrix: simd_float4x4,
         ssiCenterWorld: SIMD3<Float>,
         ssiRadiusM: Float,
-        ssiMode: XrSsiMode,
-        orientationButton: XrSsiOrientationButtonGeometry?,
-        orientationButtonAlpha: Float
+        ssiMode: XrSsiMode
     ) {
         lock.withLock {
             self.headMatrix = headMatrix
             self.ssiCenterWorld = ssiCenterWorld
             self.ssiRadiusM = ssiRadiusM
             self.ssiMode = ssiMode
-            self.orientationButton = orientationButton
-            self.orientationButtonAlpha = orientationButtonAlpha
-        }
-    }
-
-    func handleOrientationButtonTap(rayOrigin: SIMD3<Float>, rayDir: SIMD3<Float>, nowTime: TimeInterval) -> Bool {
-        lock.withLock {
-            guard ssiMode == .floatingGlobe,
-                  orientationButtonAlpha > 0.15,
-                  let button = orientationButton,
-                  button.intersect(rayOriginWorld: rayOrigin, rayDirWorld: rayDir)
-            else {
-                return false
-            }
-            gate.noteHandInteraction(nowTime: nowTime)
-            return true
         }
     }
 
@@ -207,14 +187,14 @@ final class XrCompositorRenderer: @unchecked Sendable {
     private var lastResetSequence: UInt64 = 0
     private var lastDegradedReported: Bool = false
     private var lastSsiModeReported: XrSsiMode = .hidden
-    private var lastSsiOrientationReported: XrSsiOrientationMode = .headingUp
+    private var lastSsiOrientationReported: XrSsiOrientationMode = .northUp
     private var lastFocusSent: (focused: Bool, gestureActive: Bool)?
     private var lastFocusSendTime: CFTimeInterval = -100.0
     private var lastHeadPublishTime: CFTimeInterval = -100.0
+    private var lastBarrierSyncTime: CFTimeInterval = -100.0
     private var lastPlateRevision: UInt64 = UInt64.max
     private var lastFrameTime: CFTimeInterval = CACurrentMediaTime()
     private var ssiAnchorOriginWorld: SIMD3<Float>?
-    private var orientationButtonFade = XrSsiOrientationButtonFade()
     private var skippedFrames: Int = 0
     private var mapCreateFailed: Bool = false
     private var didLogPass1Diag: Bool = false
@@ -277,12 +257,6 @@ final class XrCompositorRenderer: @unchecked Sendable {
                 let len = simd_length(dirRaw)
                 guard len > 1e-5 else { continue }
                 let dir = dirRaw / len
-                if menuGate.handleOrientationButtonTap(rayOrigin: origin, rayDir: dir, nowTime: now) {
-                    Task { @MainActor [weak controller] in
-                        _ = controller?.applySsiIntent(.toggleOrientationMode)
-                    }
-                    break
-                }
                 if menuGate.handleSpatialTap(rayOrigin: origin, rayDir: dir, nowTime: now) {
                     Task { @MainActor in
                         bridge.showPreflightRequest &+= 1
@@ -593,29 +567,25 @@ final class XrCompositorRenderer: @unchecked Sendable {
             bearingDeg: ssiFrame?.effectiveMapBearingDeg ?? 0.0,
             tiltDeg: ssiFrame?.manualTiltOffsetDeg ?? 0.0
         )
-        let orientationButton = XrSsiOrientationButtonGeometry(
-            ssiCenterWorld: ssiCenterWorld,
-            qSsiFaceUnrotated: qSsiFaceUnrotated,
-            ssiRadiusM: ssiRadius
-        )
-        let toSsiWorld = ssiCenterWorld - headOrigin
-        let toSsiLen = simd_length(toSsiWorld)
-        let ssiSphereGazed = (toSsiLen > 1e-4) && (simd_dot(headForwardWorld, toSsiWorld / toSsiLen) >= cosf(22.0 * .pi / 180.0))
-        let buttonGazed = orientationButton.intersect(rayOriginWorld: headOrigin, rayDirWorld: headForwardWorld, paddingM: 0.015)
-        let orientationButtonAlpha = orientationButtonFade.update(
-            dtSec: deltaTime,
-            isGazed: (ssiMode == .floatingGlobe) && (ssiSphereGazed || buttonGazed)
-        )
         let edgeFadeActive = (ssiMode == .floatingGlobe) && (ssiFrame?.edgeFadeActive ?? true)
 
         menuGate.updateContext(
             headMatrix: headMatrix,
             ssiCenterWorld: ssiCenterWorld,
             ssiRadiusM: ssiRadius,
-            ssiMode: ssiMode,
-            orientationButton: orientationButton,
-            orientationButtonAlpha: orientationButtonAlpha
+            ssiMode: ssiMode
         )
+
+        if nowMedia - lastBarrierSyncTime >= 0.25,
+           let barrier = controller.airspaceBarrierGlobalState() {
+            lastBarrierSyncTime = nowMedia
+            let entries = barrier.mapLibreGlobalStateEntries
+            for mapPtr in [map, ssiMap].compactMap({ $0 }) {
+                for (k, v) in entries {
+                    k.withCString { _ = maplibre_visionos_set_global_state_number(mapPtr, $0, v) }
+                }
+            }
+        }
 
         // Fix #4: compute exact VrPlanning camera placement strictly from SSI center/zoom/orbit.
         let vrPlacement: XrVrPlanningPlacement? = {
@@ -833,9 +803,6 @@ final class XrCompositorRenderer: @unchecked Sendable {
                     globePlacement: ssiGlobePlacement,
                     ssiOrientation: ssiOrientation,
                     edgeFadeActive: edgeFadeActive,
-                    orientationButton: orientationButton,
-                    orientationButtonAlpha: orientationButtonAlpha,
-                    orientationButtonGazed: buttonGazed,
                     vrWorldFromSceneEnu: vrPlacement?.worldFromSceneEnu,
                     commandBuffer: commandBuffer
                 )

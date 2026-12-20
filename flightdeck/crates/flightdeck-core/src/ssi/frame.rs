@@ -261,7 +261,7 @@ fn build_route_geometry(
         if !wp.has_coords {
             continue;
         }
-        let Some(enu_m) = to_enu(plane, wp.latitude_deg, wp.longitude_deg, st.center_alt_m) else {
+        let Some(enu_m) = to_enu(plane, wp.latitude_deg, wp.longitude_deg, 0.0) else {
             continue;
         };
         if let Some(p) = prev {

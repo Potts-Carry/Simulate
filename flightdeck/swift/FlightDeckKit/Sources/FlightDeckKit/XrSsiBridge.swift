@@ -379,7 +379,7 @@ public struct XrSsiRenderFrame: Codable, Equatable, Sendable {
         centerLonDeg = try c.decode(Double.self, forKey: .centerLonDeg)
         centerAltM = try c.decode(Double.self, forKey: .centerAltM)
         followOwnship = try c.decode(Bool.self, forKey: .followOwnship)
-        orientationMode = try c.decodeIfPresent(XrSsiOrientationMode.self, forKey: .orientationMode) ?? .headingUp
+        orientationMode = try c.decodeIfPresent(XrSsiOrientationMode.self, forKey: .orientationMode) ?? .northUp
         effectiveMapBearingDeg = try c.decodeIfPresent(Float.self, forKey: .effectiveMapBearingDeg) ?? 0.0
         isManuallyRotated = try c.decodeIfPresent(Bool.self, forKey: .isManuallyRotated) ?? false
         edgeFadeActive = try c.decodeIfPresent(Bool.self, forKey: .edgeFadeActive)

@@ -186,7 +186,10 @@ fn evaluate_runway_strip(
         else {
             continue;
         };
-        let geom = refine_with_dem(&raw_geom, ctx.datum, ctx.eye.onboard_dem_datum_m);
+        let geom = match ctx.eye.onboard_dem_datum_m.filter(|v| v.is_finite()) {
+            Some(dem_m) => raw_geom.with_onboard_dem(ctx.datum, |_, _| Some(dem_m)),
+            None => raw_geom,
+        };
         let thr_flat = ctx.planet.geodetic_from_datum(
             geom.threshold.latitude_deg,
             geom.threshold.longitude_deg,
@@ -306,17 +309,6 @@ fn gather_candidate_airports<'a>(
     out
 }
 
-fn refine_with_dem(
-    geom: &LandingRunwayGeometry,
-    datum: VerticalDatum,
-    dem_datum_m: Option<f64>,
-) -> LandingRunwayGeometry {
-    let Some(dem_m) = dem_datum_m.filter(|v| v.is_finite()) else {
-        return *geom;
-    };
-    geom.with_onboard_dem(datum, |_, _| Some(dem_m))
-}
-
 fn build_overlay_3d(
     label: String,
     geom: &LandingRunwayGeometry,
@@ -336,11 +328,17 @@ fn build_overlay_3d(
     let len = geom.landing_length_m as f32;
     let e1 = e0 + dir_e * len;
     let n1 = n0 + dir_n * len;
-    let ext_m = 4_500.0_f32;
-    let glideslope_gates_enu_m = if emit_hits_gates {
-        build_hits_gates([e0, n0, up_m], [dir_e, dir_n], [right_e, right_n])
+    let (centerline_enu_m, glideslope_gates_enu_m) = if emit_hits_gates {
+        let cl = vec![
+            [e0 - dir_e * 5_556.0, n0 - dir_n * 5_556.0, up_m],
+            [e0, n0, up_m],
+        ];
+        (
+            cl,
+            build_hits_gates([e0, n0, up_m], [dir_e, dir_n], [right_e, right_n]),
+        )
     } else {
-        Vec::new()
+        (Vec::new(), Vec::new())
     };
     RunwayOverlay3D {
         label,
@@ -350,10 +348,8 @@ fn build_overlay_3d(
             [e1 + right_e * half_w, n1 + right_n * half_w, up_m],
             [e1 - right_e * half_w, n1 - right_n * half_w, up_m],
         ],
-        centerline_enu_m: [
-            [e0 - dir_e * ext_m, n0 - dir_n * ext_m, up_m],
-            [e1 + dir_e * ext_m, n1 + dir_n * ext_m, up_m],
-        ],
+        centerline_enu_m,
+        is_active_approach: emit_hits_gates,
         glideslope_gates_enu_m,
     }
 }

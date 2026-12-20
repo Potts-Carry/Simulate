@@ -28,8 +28,10 @@ pub struct RunwayOverlay3D {
     pub label: String,
     /// Four corners of the paved/usable runway strip in ENU metres (`[east, north, up]`).
     pub corners_enu_m: [[f32; 3]; 4],
-    /// Extended centerline line segment (`[threshold_enu, approach_fix_enu]`).
-    pub centerline_enu_m: [[f32; 3]; 2],
+    /// Approach-end extended centerline (`empty` unless `is_active_approach == true`).
+    pub centerline_enu_m: Vec<[f32; 3]>,
+    /// True when this runway end matches the explicitly active approach / VTF procedure.
+    pub is_active_approach: bool,
     /// Highway-in-the-Sky (`HITS`) `3.0°` glideslope gate rectangles in ENU metres.
     pub glideslope_gates_enu_m: Vec<[[f32; 3]; 4]>,
 }

@@ -63,6 +63,23 @@ public enum XrProjectionMath {
         let ndcZ = clip.z / clip.w
         return ndcZ >= 0.0 && ndcZ <= 1.0
     }
+
+    /// Computes the screen-space rotation (`radians`, clamped to `±maxAbsRad`, default `±25°`)
+    /// needed so floating traffic tags stay level with the Earth horizon under head roll.
+    public static func headHorizonRollRad(
+        enuToWorld: simd_float3x3,
+        headInv3x3: simd_float3x3,
+        maxAbsRad: Float = 25.0 * .pi / 180.0
+    ) -> Float {
+        let upWorld = enuToWorld * SIMD3<Float>(0.0, 0.0, 1.0)
+        let upHead = headInv3x3 * upWorld
+        let xyLen = hypotf(upHead.x, upHead.y)
+        guard xyLen.isFinite, xyLen > 0.2 else { return 0.0 }
+        let rawRoll = atan2f(-upHead.x, upHead.y)
+        guard rawRoll.isFinite else { return 0.0 }
+        let limit = max(maxAbsRad, 0.0)
+        return min(max(rawRoll, -limit), limit)
+    }
 }
 
 /// Pure screen-space layout math for optical-clear-zone traffic reticles, non-colliding
@@ -156,6 +173,59 @@ public enum XrTrafficLabelLayout {
             leaderStartPx: leaderStart,
             leaderEndPx: chosen.leaderEnd,
             quadrant: chosen.quadrant
+        )
+    }
+
+    /// Placement output for an AC 25-11B / DO-317B / DOT/FAA/AM-25/07 off-FOV peripheral cue.
+    public struct OffAxisCuePlacement: Equatable, Sendable {
+        /// Chevron tip location in NDC space (`[-1, 1]`).
+        public var tipNdc: SIMD2<Float>
+        /// Unit direction vector in screen space pointing toward the target.
+        public var dir: SIMD2<Float>
+        /// True when anchored near the horizon on the left/right screen border.
+        public var isHorizonEdge: Bool
+        /// Unsigned off-boresight azimuth angle in whole degrees (`0...180`).
+        public var offBoresightDeg: Int
+    }
+
+    /// Computes a compact off-FOV cue placement:
+    /// - Targets within `±35°` of the horizon (or behind the pilot) clamp cleanly to the
+    ///   left/right screen border near the horizon line so rear traffic never flips vertically.
+    /// - Steeply elevated/depressed `TA`/`RA` alerts fall back to the polar outer ring.
+    public static func offAxisHorizonCaretPlacement(
+        worldDir: SIMD3<Float>,
+        headInv3x3: simd_float3x3,
+        ringNdcRadius: Float,
+        horizonElevationThresholdRad: Float = 35.0 * .pi / 180.0
+    ) -> OffAxisCuePlacement {
+        let len = simd_length(worldDir)
+        let wd = (len.isFinite && len > 1e-6) ? (worldDir / len) : SIMD3<Float>(1.0, 0.0, 0.0)
+        let dHead = headInv3x3 * wd
+        // Head space: +X right, +Y up, -Z forward.
+        let forward = -dHead.z
+        let azRad = atan2f(dHead.x, forward)
+        let offBoresightDeg = min(max(Int((abs(azRad) * 180.0 / .pi).rounded()), 0), 180)
+        let horizLen = max(hypotf(dHead.x, forward), 1e-5)
+        let elRad = atan2f(dHead.y, horizLen)
+        let r = min(max(ringNdcRadius, 0.50), 0.88)
+
+        if abs(elRad) <= horizonElevationThresholdRad || forward < 0.0 {
+            let sideSign: Float = dHead.x >= 0.0 ? 1.0 : -1.0
+            let yClamped = min(max(elRad / horizonElevationThresholdRad * 0.22, -0.22), 0.22)
+            return OffAxisCuePlacement(
+                tipNdc: SIMD2<Float>(sideSign * r, yClamped),
+                dir: SIMD2<Float>(sideSign, 0.0),
+                isHorizonEdge: true,
+                offBoresightDeg: offBoresightDeg
+            )
+        }
+        let angleRad = XrProjectionMath.offAxisHeadAngleRad(worldDir: wd, headInv3x3: headInv3x3)
+        let dir = SIMD2<Float>(cosf(angleRad), sinf(angleRad))
+        return OffAxisCuePlacement(
+            tipNdc: dir * r,
+            dir: dir,
+            isHorizonEdge: false,
+            offBoresightDeg: offBoresightDeg
         )
     }
 

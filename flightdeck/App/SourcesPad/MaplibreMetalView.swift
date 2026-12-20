@@ -838,6 +838,7 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var lastRunwayCloseZoom: Bool = false
         private var cachedOverlayRouteRevision: UInt64 = .max
         private var cachedOverlayActiveWaypointIdx: Int = -1
+        private var cachedOverlayTerrain3D: Bool = true
         private var cachedOverlayWaypoints: [PadWaypointOverlayItem] = []
         private var cachedKmlPreviewing: Bool = false
         private var cachedKmlPointCount: Int = 0
@@ -1053,6 +1054,8 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var appliedSvsPresentationKey: SvsPresentationKey?
         private var appliedAirspaceCapFt: Double?
         private var airspaceCapUpdateTime: CFTimeInterval = 0
+        private var lastBarrierSyncMediaTime: CFTimeInterval = -100.0
+        private var lastBarrierKey: (Int, Int, Int)?
         private var lastSvsRampUpdateMediaTime: CFTimeInterval = -100.0
         private var cachedCenterElevationMeters: Double = 0.0
         private var lastTrackSceneInputsKey: TrackSceneInputsKey?
@@ -1179,6 +1182,8 @@ struct MaplibreMetalView: UIViewRepresentable {
             let rubberBand: PadRubberBandPreview?
             let bodyRadiusMeters: Double
             let adaptiveScaleStep: Int
+            let standbySignature: String
+            let alternatesSignature: String
         }
 
         private static func sameCameraPose(_ a: OrbitCameraState?, _ b: OrbitCameraState?) -> Bool {
@@ -3269,13 +3274,18 @@ struct MaplibreMetalView: UIViewRepresentable {
                     }
                     if let overlayMode {
                         let isEarth = parent.controller.celestialBody.isEarthWgs84
-                        if cachedOverlayRouteRevision != routeRev || cachedOverlayActiveWaypointIdx != activeIdx {
+                        let terrain3DOn = (configuredLayers?.terrain3D == true)
+                        if cachedOverlayRouteRevision != routeRev
+                            || cachedOverlayActiveWaypointIdx != activeIdx
+                            || cachedOverlayTerrain3D != terrain3DOn {
                             let wps = parent.controller.flightPlanWaypoints
                             let clampedActive = wps.count >= 2 ? min(max(activeIdx, 1), wps.count - 1) : max(activeIdx, 0)
                             cachedOverlayWaypoints = wps.enumerated().map { idx, wp in
                                 let isActive = (idx == activeIdx)
                                 let isPast = wps.count >= 2 && idx + 1 < clampedActive && !isActive
-                                let elevM = terrainElevationMeters(latDeg: wp.latitudeDeg, lonDeg: wp.longitudeDeg)
+                                let elevM = terrain3DOn
+                                    ? terrainElevationMeters(latDeg: wp.latitudeDeg, lonDeg: wp.longitudeDeg)
+                                    : nil
                                 return PadWaypointOverlayItem(
                                     ident: wp.ident,
                                     latDeg: wp.latitudeDeg,
@@ -3292,7 +3302,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                             }
                             cachedOverlayRouteRevision = routeRev
                             cachedOverlayActiveWaypointIdx = activeIdx
-                        } else if configuredLayers?.terrain3D == true,
+                            cachedOverlayTerrain3D = terrain3DOn
+                        } else if terrain3DOn,
                                   cachedOverlayWaypoints.contains(where: { $0.elevationM == nil }) {
                             cachedOverlayWaypoints = cachedOverlayWaypoints.map { item in
                                 guard item.elevationM == nil else { return item }
@@ -3377,6 +3388,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                                 vtfApproachRay: showWaypoints ? vtfRay : nil,
                                 rubberBandPreview: showWaypoints ? currentLegPreview : nil,
                                 scaleProfile: currentSymbologyProfile,
+                                terrain3DEnabled: terrain3DOn,
                                 briefingBadges: svsBriefingBadges,
                                 briefingSelectedAirport: svsBriefingBadges.isEmpty ? nil : cachedSvsSelectedAirport
                             )
@@ -3541,6 +3553,13 @@ struct MaplibreMetalView: UIViewRepresentable {
             return skyChanged || uploadedStars
         }
 
+        private static func secondaryRouteSignature(_ waypoints: [FlightPlanWaypoint]) -> String {
+            guard waypoints.count >= 2 else { return "" }
+            return waypoints.map { wp in
+                "\(wp.ident):\(Int((wp.latitudeDeg * 10_000.0).rounded())):\(Int((wp.longitudeDeg * 10_000.0).rounded()))"
+            }.joined(separator: ",")
+        }
+
         @discardableResult
         private func syncTracksIfNeeded(mapPtr: OpaquePointer) -> Bool {
             let showRoute = parent.layers.flightPlanRoute
@@ -3569,6 +3588,17 @@ struct MaplibreMetalView: UIViewRepresentable {
             let currentRubberBand = showRoute ? (activeLegDragPreview ?? parent.pinnedLegDropPreview) : nil
             let bodyRadiusM = max(parent.controller.bodyParameters.renderRadiusMeters, 1_000.0)
             let fpState = parent.controller.flightPlanState
+            let standbyWps: [FlightPlanWaypoint] = (showRoute && parent.controller.isPreviewingStandbySlot)
+                ? (parent.controller.compiledFlightPlan?.standby?.waypoints ?? parent.controller.standbyPreviewWaypoints)
+                : []
+            let alt1Wps: [FlightPlanWaypoint] = (showRoute && parent.controller.showAlternatesOnMap)
+                ? (parent.controller.compiledFlightPlan?.alternate1?.waypoints ?? [])
+                : []
+            let alt2Wps: [FlightPlanWaypoint] = (showRoute && parent.controller.showAlternatesOnMap)
+                ? (parent.controller.compiledFlightPlan?.alternate2?.waypoints ?? [])
+                : []
+            let standbySig = Self.secondaryRouteSignature(standbyWps)
+            let alternatesSig = "\(Self.secondaryRouteSignature(alt1Wps))|\(Self.secondaryRouteSignature(alt2Wps))"
             let key = TrackSceneInputsKey(
                 mapPtrBits: Int(bitPattern: mapPtr),
                 routeRevision: fpState.routeRevision,
@@ -3580,7 +3610,9 @@ struct MaplibreMetalView: UIViewRepresentable {
                 vtfKey: vtfKey,
                 rubberBand: currentRubberBand,
                 bodyRadiusMeters: bodyRadiusM,
-                adaptiveScaleStep: Int((currentSymbologyProfile.adaptiveScale * 100.0).rounded())
+                adaptiveScaleStep: Int((currentSymbologyProfile.adaptiveScale * 100.0).rounded()),
+                standbySignature: standbySig,
+                alternatesSignature: alternatesSig
             )
             guard lastTrackSceneInputsKey != key else { return false }
             lastTrackSceneInputsKey = key
@@ -3594,7 +3626,10 @@ struct MaplibreMetalView: UIViewRepresentable {
                 kmlCoordinates: isPreviewing ? parent.controller.kmlPlayback.coordinates : [],
                 kmlHasAltitudeProfile: parent.controller.kmlPlayback.hasAltitudeProfile,
                 bodyRadiusMeters: bodyRadiusM,
-                scaleProfile: currentSymbologyProfile
+                scaleProfile: currentSymbologyProfile,
+                standbyWaypoints: standbyWps,
+                alternate1Waypoints: alt1Wps,
+                alternate2Waypoints: alt2Wps
             )
             guard lastUploadedTrackScene != scene else { return false }
             scene.apply(to: mapPtr)
@@ -4036,6 +4071,23 @@ struct MaplibreMetalView: UIViewRepresentable {
             }
         }
 
+        private func syncAirspaceBarrier(_ map: OpaquePointer, now: CFTimeInterval, force: Bool) {
+            if !force && now - lastBarrierSyncMediaTime < 0.25 { return }
+            guard let barrier = parent.controller.airspaceBarrierGlobalState() else { return }
+            let key = (
+                Int((barrier.mercX * 1_000_000.0).rounded()),
+                Int((barrier.mercY * 1_000_000.0).rounded()),
+                Int((barrier.altM / 10.0).rounded())
+            )
+            if !force, let last = lastBarrierKey, last == key { return }
+            lastBarrierKey = key
+            lastBarrierSyncMediaTime = now
+            for (name, value) in barrier.mapLibreGlobalStateEntries {
+                name.withCString { _ = maplibre_visionos_set_global_state_number(map, $0, value) }
+            }
+            parent.controller.prefetchNearbyBasemapWaterIfNeeded()
+        }
+
         private func syncSvsPresentationIfNeeded(
             mapPtr: OpaquePointer,
             desiredBody: CelestialBody,
@@ -4053,6 +4105,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             let filterEnabled = layers.airspace3D && layers.airspaceAltitudeCapEnabled && packs?.airspace != nil
             let cap = filterEnabled ? ownship?.airspaceCapFt(aboveFt: layers.airspaceAltitudeCapAboveFt) : nil
             syncAirspaceCap(mapPtr, capFt: cap, now: nowMedia, force: force)
+            syncAirspaceBarrier(mapPtr, now: nowMedia, force: force)
             let svsTerrainActive = (parent.primaryMode == .svs && layers.svsTerrainMode != .mapChart)
             let svsBuildingsActive = (parent.primaryMode == .svs && layers.svsBuildings3D)
             let svsDynamicAltitudeActive = svsTerrainActive || svsBuildingsActive

@@ -147,11 +147,9 @@ fn hud_kewr_runways_dedup_flat_centerlines_and_gate_hits_to_active_approach()
             "unexpected default HITS gates on {}",
             ov.label
         );
-        let [[_, _, z0], [_, _, z1]] = ov.centerline_enu_m;
-        let dz = (z0 - z1).abs();
         assert!(
-            dz < 0.01,
-            "extended centerline for {} must be flat, got dz={dz:.3} m",
+            !ov.is_active_approach && ov.centerline_enu_m.is_empty(),
+            "inactive runway {} must not emit extended centerline",
             ov.label
         );
     }

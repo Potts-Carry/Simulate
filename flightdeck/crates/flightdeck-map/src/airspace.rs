@@ -1,6 +1,7 @@
 //! 3D airspace volume extrusion (`Flightbag` + `world-notices`), TFR/SUA live status,
 //! and ownship containment/proximity alerts in local East-North-Up coordinates.
 
+pub mod barrier;
 pub mod catalog;
 mod extrude;
 mod fir_adiz;
@@ -107,6 +108,8 @@ pub struct AirspaceRenderVolume {
     pub rim_segments_enu_m: Vec<[[f32; 3]; 2]>,
     /// 3D anchor (`[east_m, north_m, up_m]`) on the nearest boundary edge for the floating label.
     pub label_anchor_enu_m: [f32; 3],
+    /// Normalized soft air-wall proximity (`0.0` clear .. `1.0` imminent/inside) from [`barrier`].
+    pub barrier_proximity: f32,
 }
 
 /// Coordinator combining static `Flightbag` [`AirspaceVolume`]s with live [`NoticesStore`] TFRs/SUAs.
@@ -199,6 +202,8 @@ impl AirspaceCoordinator {
 
         let mut out = Vec::new();
         let mut alert = AirspaceAlert::default();
+        let barrier_state = ownship_barrier_state(ownship, own_geo, own_alt_msl_m);
+        let barrier_params = barrier::FixedWingBarrierParams::default();
 
         for vol in &self.volumes {
             let (style, active) = self.classify_static_volume(vol, own_alt_msl_m, epoch);
@@ -220,6 +225,8 @@ impl AirspaceCoordinator {
                     floor_msl_m,
                     ceil_msl_m,
                     own_alt_msl_m,
+                    barrier_state,
+                    barrier_params,
                 },
                 &plane,
                 self.cull_radius_m,
@@ -243,6 +250,8 @@ impl AirspaceCoordinator {
             own_alt_msl_m,
             ground_elev_msl_m,
             epoch,
+            barrier_state,
+            barrier_params,
             &plane,
             &mut out,
             &mut alert,
@@ -259,6 +268,8 @@ impl AirspaceCoordinator {
         own_alt_msl_m: f64,
         ground_elev_msl_m: f64,
         epoch: DecimalYear,
+        barrier_state: barrier::OwnshipBarrierState,
+        barrier_params: barrier::FixedWingBarrierParams,
         plane: &LocalTangentPlane,
         out: &mut Vec<AirspaceRenderVolume>,
         alert: &mut AirspaceAlert,
@@ -273,6 +284,8 @@ impl AirspaceCoordinator {
                 own_alt_msl_m,
                 ground_elev_msl_m,
                 epoch,
+                barrier_state,
+                barrier_params,
                 plane,
                 self.cull_radius_m,
             ) else {
@@ -364,6 +377,37 @@ fn update_static_alert(
             AirspaceAlertLevel::Proximity,
             format!("AIRSPACE NEARBY: {}", vol.name),
         );
+    }
+}
+
+fn ownship_barrier_state(
+    ownship: &OwnshipState,
+    own_geo: GeodeticPosition,
+    own_alt_msl_m: f64,
+) -> barrier::OwnshipBarrierState {
+    let gs_mps = ownship
+        .ground_speed_kt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(0.0)
+        * 0.514_444_444;
+    let track_rad = ownship
+        .ground_track_true_deg
+        .or(ownship.true_heading_deg)
+        .filter(|v| v.is_finite())
+        .unwrap_or(0.0)
+        .to_radians();
+    let vz_mps = ownship
+        .vertical_speed_fpm
+        .filter(|v| v.is_finite())
+        .unwrap_or(0.0)
+        * 0.005_08;
+    barrier::OwnshipBarrierState {
+        lat_deg: own_geo.latitude_deg,
+        lon_deg: own_geo.longitude_deg,
+        alt_m: own_alt_msl_m,
+        vel_east_mps: gs_mps * libm::sin(track_rad),
+        vel_north_mps: gs_mps * libm::cos(track_rad),
+        vel_up_mps: vz_mps,
     }
 }
 

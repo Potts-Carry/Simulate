@@ -13,7 +13,7 @@ final class XrCompositorBridge: @unchecked Sendable {
     var trackingAlertMessage: String?
     var showPreflightRequest: UInt64 = 0
     var currentSsiMode: XrSsiMode = .hidden
-    var ssiOrientationMode: XrSsiOrientationMode = .headingUp
+    var ssiOrientationMode: XrSsiOrientationMode = .northUp
 
     @ObservationIgnored private let lock = NSLock()
     @ObservationIgnored private var _trackingResetSequence: UInt64 = 0
@@ -100,6 +100,8 @@ struct CockpitControlView: View {
 
     @Environment(\.openImmersiveSpace) private var openImmersiveSpace
     @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
 
     @State private var isCompactGlareShield: Bool = false
     @State private var showOpticalTrimRow: Bool = false
@@ -142,6 +144,17 @@ struct CockpitControlView: View {
                 isCompactGlareShield = true
             } else if !opened {
                 isCompactGlareShield = false
+                dismissWindow(id: "ssi-controls")
+            }
+            if opened, compositorBridge.currentSsiMode != .hidden {
+                openWindow(id: "ssi-controls")
+            }
+        }
+        .onChange(of: compositorBridge.currentSsiMode) { _, mode in
+            if isImmersiveOpen && mode != .hidden {
+                openWindow(id: "ssi-controls")
+            } else {
+                dismissWindow(id: "ssi-controls")
             }
         }
         .onChange(of: controller.showCoAltitudeStems) { _, _ in syncSymbology() }
@@ -168,6 +181,7 @@ struct CockpitControlView: View {
                 }
                 refreshMapStyleIfPacksChanged()
                 controller.publishXrRenderSnapshot()
+                controller.prefetchNearbyBasemapWaterIfNeeded()
                 try? await Task.sleep(nanoseconds: 50_000_000)
             }
         }

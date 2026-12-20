@@ -272,6 +272,50 @@ impl FlightDeckSession {
             .map_or_else(|| "{}".to_owned(), KmlReplayPlayer::summary_json)
     }
 
+    /// Serializes the current unified soft air-wall [`flightdeck_map::airspace::barrier::BarrierShaderGlobalState`]
+    /// as UTF-8 JSON (`"null"` when ownship lacks a valid Earth WGS-84 position).
+    #[must_use]
+    pub fn airspace_barrier_json(&self) -> String {
+        use flightdeck_map::airspace::barrier::{
+            BarrierShaderGlobalState, FixedWingBarrierParams, OwnshipBarrierState,
+        };
+        let own = self.last_fused_ownship.as_ref().unwrap_or(&self.ownship);
+        let Some(own_geo) = own.valid_earth_wgs84_position(&self.planet) else {
+            return "null".to_owned();
+        };
+        let alt_m = own
+            .camera_height_m()
+            .unwrap_or(own_geo.ellipsoidal_height_m);
+        let gs_mps = own
+            .ground_speed_kt
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(0.0)
+            * 0.514_444_444;
+        let track_rad = own
+            .ground_track_true_deg
+            .or(own.true_heading_deg)
+            .filter(|v| v.is_finite())
+            .unwrap_or(0.0)
+            .to_radians();
+        let vz_mps = own
+            .vertical_speed_fpm
+            .filter(|v| v.is_finite())
+            .unwrap_or(0.0)
+            * 0.005_08;
+        let state = BarrierShaderGlobalState::from_ownship(
+            OwnshipBarrierState {
+                lat_deg: own_geo.latitude_deg,
+                lon_deg: own_geo.longitude_deg,
+                alt_m,
+                vel_east_mps: gs_mps * libm::sin(track_rad),
+                vel_north_mps: gs_mps * libm::cos(track_rad),
+                vel_up_mps: vz_mps,
+            },
+            FixedWingBarrierParams::default(),
+        );
+        serde_json::to_string(&state).unwrap_or_else(|_| "null".to_owned())
+    }
+
     pub(super) fn advance_primary_source(
         &mut self,
         _elapsed_ms: u64,

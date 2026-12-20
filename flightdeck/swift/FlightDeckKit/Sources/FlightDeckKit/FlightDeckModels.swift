@@ -400,6 +400,7 @@ public struct RunwayOverlay3D: Equatable, Sendable {
     public let label: String
     public let cornersEnuM: [SIMD3<Float>]
     public let centerlineEnuM: [SIMD3<Float>]
+    public let isActiveApproach: Bool
     public let glideslopeGatesEnuM: [[SIMD3<Float>]]
 }
 
@@ -445,6 +446,7 @@ public struct AirspaceVolumeMesh: Equatable, Identifiable, Sendable {
     public let ownshipInside: Bool
     public let rgb: SIMD3<Float>
     public let labelAnchorEnuM: SIMD3<Float>
+    public let barrierProximity: Float
     public let wallPositionsEnuM: [SIMD3<Float>]
     public let wallIndices: [UInt32]
     public let rimSegmentsEnuM: [(SIMD3<Float>, SIMD3<Float>)]

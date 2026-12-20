@@ -105,9 +105,15 @@ fn ssi_anchor_orientation_deadzone_and_3s_focus_return() -> R {
     for (a, b) in initial.anchor_offset_cabin_m.iter().zip(expected.iter()) {
         assert!((a - b).abs() < 1e-5, "anchor mismatch {a} vs {b}");
     }
-    assert_eq!(initial.orientation_mode, SsiOrientationMode::HeadingUp);
-    assert!((initial.effective_map_bearing_deg - 90.0).abs() < 0.5);
+    assert_eq!(initial.orientation_mode, SsiOrientationMode::NorthUp);
+    assert!(initial.effective_map_bearing_deg.abs() < 0.5);
     assert!(!initial.is_manually_rotated);
+
+    // Switch to HeadingUp (`90°`) to verify deadzone, manual rotation, and 3s auto-return.
+    assert!(sess.ssi_apply_intent_json(r#"{"type":"toggle_orientation_mode"}"#));
+    let hdg_up = sess.ssi_render_frame(1_015);
+    assert_eq!(hdg_up.orientation_mode, SsiOrientationMode::HeadingUp);
+    assert!((hdg_up.effective_map_bearing_deg - 90.0).abs() < 0.5);
 
     assert!(sess.ssi_apply_intent_json(r#"{"type":"two_hand_rotate","delta_yaw_deg":8.0}"#));
     assert!(!sess.ssi_render_frame(1_020).is_manually_rotated);
@@ -299,4 +305,65 @@ fn test_class_d() -> Result<flightbag_core::AirspaceVolume, Box<dyn std::error::
         controlling_agency: None,
         polygons: vec![catalog::circle_polygon(kewr, 5_000.0, 20)?],
     })
+}
+
+#[test]
+fn ssi_anchors_route_geometry_at_ground_datum_below_airborne_ownship() -> R {
+    use flightdeck_core::ssi::{SsiFrameInput, SsiState, build_ssi_frame};
+    use flightdeck_link::telemetry::{OwnshipState, RouteWaypoint};
+
+    let own_alt_m = 3_000.0 * 0.3048;
+    let mut state = SsiState::new();
+    state.sync_ownship_center(40.6895, -74.1745, own_alt_m);
+    let own = OwnshipState {
+        latitude_deg: Some(40.6895),
+        longitude_deg: Some(-74.1745),
+        gnss_altitude_m: Some(own_alt_m),
+        gnss_valid: true,
+        ..OwnshipState::default()
+    };
+    let route = vec![
+        RouteWaypoint {
+            ident: "KEWR".to_owned(),
+            latitude_deg: 40.6895,
+            longitude_deg: -74.1745,
+            has_coords: true,
+            altitude_constraint: None,
+        },
+        RouteWaypoint {
+            ident: "SBJ".to_owned(),
+            latitude_deg: 40.5830,
+            longitude_deg: -74.7418,
+            has_coords: true,
+            altitude_constraint: None,
+        },
+    ];
+    let frame = build_ssi_frame(&SsiFrameInput {
+        state: &state,
+        planet: &PlanetaryReference::earth_wgs84_egm96(),
+        ownship: &own,
+        route_waypoints: &route,
+        traffic: &[],
+        airspaces: &[],
+    });
+    let own_marker = frame.ownship_marker.ok_or("missing ownship marker")?;
+    assert!(
+        own_marker.enu_m[2].abs() < 1.0,
+        "ownship marker should stay near local ENU origin z=0, got {}",
+        own_marker.enu_m[2]
+    );
+    assert_eq!(frame.waypoint_markers.len(), 2);
+    assert_eq!(frame.route_segments_enu_m.len(), 1);
+    for wp in &frame.waypoint_markers {
+        assert!(
+            wp.enu_m[2] < -800.0,
+            "route waypoint {} must sit at ground datum below 3000 ft ownship, got {}",
+            wp.ident,
+            wp.enu_m[2]
+        );
+    }
+    for seg in &frame.route_segments_enu_m {
+        assert!(seg[0][2] < -800.0 && seg[1][2] < -800.0);
+    }
+    Ok(())
 }

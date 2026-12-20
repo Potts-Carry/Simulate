@@ -98,6 +98,17 @@ struct FlightDeckXRApp: App {
         }
         .immersionStyle(selection: $immersionStyle, in: .mixed, .full)
 
+        WindowGroup("SSI Controls", id: "ssi-controls") {
+            XrSsiControlsWindow(
+                controller: controller,
+                compositorBridge: compositorBridge
+            )
+        }
+        .windowResizability(.contentSize)
+        .defaultWindowPlacement { _, _ in
+            WindowPlacement(.utilityPanel)
+        }
+
         // Upgrade-safe shim: dismisses any persisted `terrain-volume` session restored by visionOS
         // from older builds instead of trapping on missing `UIWindowSceneSessionRoleVolumetricApplication`.
         WindowGroup(id: "terrain-volume") {

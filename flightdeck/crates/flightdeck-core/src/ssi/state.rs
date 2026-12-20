@@ -47,9 +47,9 @@ pub enum SsiMode {
 #[serde(rename_all = "snake_case")]
 pub enum SsiOrientationMode {
     /// Geographic North points upward on the SSI face.
+    #[default]
     NorthUp,
     /// Ownship true heading/track points upward on the SSI face.
-    #[default]
     HeadingUp,
 }
 
@@ -147,7 +147,7 @@ impl Default for SsiState {
 
 impl SsiState {
     /// Creates an initialized [`SsiState`] centered at `(40.6895, -74.1745, 0.0)` with
-    /// `follow_ownship = true`, `HeadingUp`, and cabin-fixed placement `(-25°, +30°, 0.78 m)`.
+    /// `follow_ownship = true`, `NorthUp`, and cabin-fixed placement `(-25°, +30°, 0.78 m)`.
     #[must_use]
     pub const fn new() -> Self {
         Self {
@@ -158,7 +158,7 @@ impl SsiState {
             center_lon_deg: -74.1745,
             center_alt_m: 0.0,
             follow_ownship: true,
-            orientation_mode: SsiOrientationMode::HeadingUp,
+            orientation_mode: SsiOrientationMode::NorthUp,
             zoom_scale_m_per_m: SSI_DEFAULT_ZOOM_M_PER_M,
             yaw_offset_deg: 0.0,
             manual_yaw_offset_deg: 0.0,

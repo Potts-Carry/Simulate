@@ -587,9 +587,9 @@ struct XrSsiAndProjectionTests {
             "traffic_ssi_max_count": 16,
             "runway_max_range_m": 24000.0,
             "runway_max_count": 8,
-            "off_axis_cue_min_threat": 1,
+            "off_axis_cue_min_threat": 2,
             "off_axis_cue_ring_ndc_radius": 0.78,
-            "off_axis_cue_size_px": 14.0,
+            "off_axis_cue_size_px": 11.0,
             "off_axis_cue_max_count": 3
         }
         """.data(using: .utf8)!
@@ -712,5 +712,69 @@ struct XrSsiAndProjectionTests {
         )
         #expect(clear.quadrant == 0)
         #expect(distToReticle(clear.boxPx) >= r + 10.0)
+    }
+
+    @Test("XrProjectionMath headHorizonRollRad compensates moderate head roll and clamps at ±25°")
+    func headHorizonRollCompensationAndClamp() {
+        let deg = Float.pi / 180.0
+        let sceneFromEnu = simd_float3x3(columns: (
+            SIMD3<Float>(1, 0, 0),
+            SIMD3<Float>(0, 0, -1),
+            SIMD3<Float>(0, 1, 0)
+        ))
+        // Head rolled +15° CW around forward (-Z) (right ear down): world up tilts CCW (-sin, +cos)
+        // in the head frame, so screen-space glyphs rotate +15° CCW to stay level with the horizon.
+        let roll15 = simd_quatf(angle: 15.0 * deg, axis: SIMD3<Float>(0, 0, -1))
+        let compensated15 = XrProjectionMath.headHorizonRollRad(
+            enuToWorld: sceneFromEnu,
+            headInv3x3: simd_float3x3(roll15.inverse)
+        )
+        #expect(abs(compensated15 - (15.0 * deg)) < 0.01)
+
+        // Head rolled +45° CW: clamped cleanly to +25° CCW.
+        let roll45 = simd_quatf(angle: 45.0 * deg, axis: SIMD3<Float>(0, 0, -1))
+        let clamped45 = XrProjectionMath.headHorizonRollRad(
+            enuToWorld: sceneFromEnu,
+            headInv3x3: simd_float3x3(roll45.inverse)
+        )
+        #expect(abs(clamped45 - (25.0 * deg)) < 0.005)
+
+        // Opposite roll (-15° CW / left ear down): compensates -15° CW.
+        let rollLeft15 = simd_quatf(angle: -15.0 * deg, axis: SIMD3<Float>(0, 0, -1))
+        let compensatedLeft15 = XrProjectionMath.headHorizonRollRad(
+            enuToWorld: sceneFromEnu,
+            headInv3x3: simd_float3x3(rollLeft15.inverse)
+        )
+        #expect(abs(compensatedLeft15 - (-15.0 * deg)) < 0.01)
+    }
+
+    @Test("XrTrafficLabelLayout offAxisHorizonCaretPlacement keeps lateral and rear traffic on horizon edge")
+    func offAxisHorizonCaretAnchoring() {
+        let right = XrTrafficLabelLayout.offAxisHorizonCaretPlacement(
+            worldDir: simd_normalize(SIMD3<Float>(1.0, 0.05, -0.3)),
+            headInv3x3: matrix_identity_float3x3,
+            ringNdcRadius: 0.78
+        )
+        #expect(right.isHorizonEdge)
+        #expect(right.tipNdc.x > 0.75)
+        #expect(abs(right.tipNdc.y) <= 0.22)
+        #expect(right.offBoresightDeg > 60 && right.offBoresightDeg < 85)
+
+        let rearLeft = XrTrafficLabelLayout.offAxisHorizonCaretPlacement(
+            worldDir: simd_normalize(SIMD3<Float>(-0.4, 0.5, 1.0)),
+            headInv3x3: matrix_identity_float3x3,
+            ringNdcRadius: 0.78
+        )
+        #expect(rearLeft.isHorizonEdge)
+        #expect(rearLeft.tipNdc.x < -0.75)
+        #expect(rearLeft.offBoresightDeg > 130)
+
+        let overhead = XrTrafficLabelLayout.offAxisHorizonCaretPlacement(
+            worldDir: simd_normalize(SIMD3<Float>(0.0, 0.95, -0.2)),
+            headInv3x3: matrix_identity_float3x3,
+            ringNdcRadius: 0.78
+        )
+        #expect(!overhead.isHorizonEdge)
+        #expect(overhead.tipNdc.y > 0.70)
     }
 }

@@ -612,9 +612,9 @@ public struct XrHwdCockpitConfig: Codable, Equatable, Sendable {
         trafficSsiMaxCount: Int = 16,
         runwayMaxRangeM: Float = 24_000.0,
         runwayMaxCount: Int = 8,
-        offAxisCueMinThreat: UInt8 = 1,
+        offAxisCueMinThreat: UInt8 = 2,
         offAxisCueRingNdcRadius: Float = 0.78,
-        offAxisCueSizePx: Float = 14.0,
+        offAxisCueSizePx: Float = 11.0,
         offAxisCueMaxCount: Int = 3,
         ownshipSilhouetteNorm: [[Float]] = CdtiSpriteProvider.ownshipSilhouetteNormalized.map { [$0.0, $0.1] }
     ) {
