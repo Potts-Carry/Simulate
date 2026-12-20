@@ -6394,6 +6394,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim-effects"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "sim-geo",
+ "sim-oms",
+ "sim-spacetime",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sim-emso"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "sim-geo",
+ "sim-oms",
+ "sim-spacetime",
+ "thiserror 2.0.21",
+ "world-propagation",
+]
+
+[[package]]
 name = "sim-flight-chain"
 version = "0.1.0"
 dependencies = [
@@ -6531,6 +6554,16 @@ dependencies = [
  "thiserror 2.0.21",
  "world-core",
  "world-geomag",
+]
+
+[[package]]
+name = "sim-logistics"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "sim-oms",
+ "sim-spacetime",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -7905,7 +7938,10 @@ dependencies = [
  "serde_json",
  "sim-airspace",
  "sim-core",
+ "sim-effects",
+ "sim-emso",
  "sim-geo",
+ "sim-logistics",
  "sim-oms",
  "sim-spacetime",
  "thiserror 2.0.21",

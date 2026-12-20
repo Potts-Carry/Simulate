@@ -2,6 +2,8 @@
 
 mod bench_runner;
 mod cli;
+mod monte_carlo_runner;
+mod monte_carlo_setup;
 mod rollout_runner;
 mod vcrm_runner;
 
@@ -21,8 +23,16 @@ enum HarnessError {
     BenchFailed(String),
     #[error("rollout determinism check failed: {0}")]
     RolloutFailed(String),
+    #[error("monte-carlo check failed: {0}")]
+    MonteCarloFailed(String),
     #[error(transparent)]
     Oms(#[from] sim_oms::OmsError),
+    #[error(transparent)]
+    Emso(#[from] sim_emso::EmsoError),
+    #[error(transparent)]
+    Effects(#[from] sim_effects::EffectsError),
+    #[error(transparent)]
+    Logistics(#[from] sim_logistics::LogisticsError),
     #[error(transparent)]
     Bridge(#[from] sim_core::BridgeError),
     #[error(transparent)]
@@ -56,6 +66,15 @@ fn run() -> Result<bool, HarnessError> {
         }
         Command::Rollout { branches, seed } => {
             let summary = rollout_runner::run_rollout(branches, seed)?;
+            writeln!(io::stdout(), "{}", serde_json::to_string_pretty(&summary)?)?;
+            Ok(true)
+        }
+        Command::MonteCarlo {
+            branches,
+            turns,
+            seed,
+        } => {
+            let summary = monte_carlo_runner::run_monte_carlo(branches, turns, seed)?;
             writeln!(io::stdout(), "{}", serde_json::to_string_pretty(&summary)?)?;
             Ok(true)
         }

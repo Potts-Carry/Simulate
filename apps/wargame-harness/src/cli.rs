@@ -8,8 +8,19 @@ pub enum SyncChoice {
 pub enum Command {
     Help,
     VcrmCheck,
-    BenchHardware { sync: SyncChoice, steps: u32 },
-    Rollout { branches: usize, seed: u64 },
+    BenchHardware {
+        sync: SyncChoice,
+        steps: u32,
+    },
+    Rollout {
+        branches: usize,
+        seed: u64,
+    },
+    MonteCarlo {
+        branches: usize,
+        turns: u32,
+        seed: u64,
+    },
 }
 
 pub fn usage_text() -> &'static str {
@@ -17,6 +28,7 @@ pub fn usage_text() -> &'static str {
      wargame-harness vcrm-check\n  \
      wargame-harness bench-hardware [--sync lockstep|realtime] [--steps N]\n  \
      wargame-harness rollout [--branches N] [--seed N]\n  \
+     wargame-harness monte-carlo [--branches N] [--turns T] [--seed S]\n  \
      wargame-harness --help"
 }
 
@@ -41,6 +53,7 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
         }
         "bench-hardware" => parse_bench(tail),
         "rollout" => parse_rollout(tail),
+        "monte-carlo" => parse_monte_carlo(tail),
         other => Err(format!("unknown subcommand `{other}`\n{}", usage_text())),
     }
 }
@@ -111,6 +124,49 @@ fn parse_rollout(args: &[String]) -> Result<Command, String> {
     Ok(Command::Rollout { branches, seed })
 }
 
+fn parse_monte_carlo(args: &[String]) -> Result<Command, String> {
+    let mut branches = 16_usize;
+    let mut turns = 12_u32;
+    let mut seed = 42_u64;
+    let mut idx = 0_usize;
+    while idx < args.len() {
+        let flag = args.get(idx).ok_or_else(|| String::from("missing flag"))?;
+        let val = args
+            .get(idx.wrapping_add(1))
+            .ok_or_else(|| format!("flag `{flag}` requires a value"))?;
+        match flag.as_str() {
+            "--branches" => {
+                branches = val
+                    .parse::<usize>()
+                    .map_err(|_| format!("invalid --branches value `{val}`"))?;
+                if branches == 0 {
+                    return Err(String::from("--branches must be > 0"));
+                }
+            }
+            "--turns" => {
+                turns = val
+                    .parse::<u32>()
+                    .map_err(|_| format!("invalid --turns value `{val}`"))?;
+                if turns == 0 {
+                    return Err(String::from("--turns must be > 0"));
+                }
+            }
+            "--seed" => {
+                seed = val
+                    .parse::<u64>()
+                    .map_err(|_| format!("invalid --seed value `{val}`"))?;
+            }
+            other => return Err(format!("unknown monte-carlo option `{other}`")),
+        }
+        idx = idx.wrapping_add(2);
+    }
+    Ok(Command::MonteCarlo {
+        branches,
+        turns,
+        seed,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -146,6 +202,22 @@ mod tests {
             Command::Rollout {
                 branches: 6,
                 seed: 99
+            }
+        );
+        assert_eq!(
+            parse_args(&[
+                String::from("monte-carlo"),
+                String::from("--branches"),
+                String::from("8"),
+                String::from("--turns"),
+                String::from("10"),
+                String::from("--seed"),
+                String::from("7"),
+            ])?,
+            Command::MonteCarlo {
+                branches: 8,
+                turns: 10,
+                seed: 7
             }
         );
         Ok(())
