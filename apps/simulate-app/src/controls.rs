@@ -6,9 +6,12 @@
 //! `sim-input` binding model can replace [`ControlScheme`] without touching the menu.
 
 use sim_core::ControlInputs;
-use sim_input::{AxisShape, AxisSource, Control, GamepadAxis, InputRange};
+use sim_input::{AxisShape, AxisSource, Control, InputRange};
 use winit::keyboard::KeyCode;
 
+mod gimbal;
+#[cfg(test)]
+mod gimbal_tests;
 mod keys;
 mod labels;
 mod preset;
@@ -18,6 +21,10 @@ mod tests;
 pub mod touch;
 mod tuning;
 
+pub use gimbal::{
+    GIMBAL_MAX_PITCH_RATE_RPS, GIMBAL_MAX_YAW_RATE_RPS, GIMBAL_PAN_LIMIT_RAD, GIMBAL_TILT_MAX_RAD,
+    GIMBAL_TILT_MIN_RAD, GimbalState, X500CameraMode,
+};
 pub use keys::{KeyAction, KeyBindings, key_label};
 use labels::set_control;
 pub use labels::{control_index, control_title, control_value, source_label};
@@ -145,6 +152,8 @@ pub struct ControlScheme {
     preview_keys: Vec<KeyAction>,
     camera_look_axes: [f64; 2],
     look_reset: bool,
+    gimbal: GimbalState,
+    operator_activity: bool,
 }
 
 impl ControlScheme {
@@ -169,6 +178,8 @@ impl ControlScheme {
             preview_keys: Vec::new(),
             camera_look_axes: [0.0; 2],
             look_reset: false,
+            gimbal: GimbalState::new(),
+            operator_activity: false,
         }
     }
 
@@ -215,6 +226,7 @@ impl ControlScheme {
         self.rate_axis = 0.0;
         self.pad_active = [false; 4];
         self.camera_look_axes = [0.0; 2];
+        self.gimbal.neutralize_rates();
     }
 
     /// Right-stick camera look `[pan right, tilt up]` in `-1..=1`, held at zero unless
@@ -232,25 +244,6 @@ impl ControlScheme {
     /// Consumes a pending camera look reset request.
     pub fn take_look_reset(&mut self) -> bool {
         std::mem::take(&mut self.look_reset)
-    }
-
-    /// Records `raw` as camera look when `source` is a right-stick axis no flight
-    /// control is bound to under a preset that frees the right stick.
-    fn track_camera_look(&mut self, source: AxisSource, raw: f32) {
-        let slot = match source {
-            AxisSource::Gamepad(GamepadAxis::RightStickX) => 0,
-            AxisSource::Gamepad(GamepadAxis::RightStickY) => 1,
-            _ => return,
-        };
-        let free =
-            self.preset().frees_right_stick() && self.axes.iter().all(|b| b.source != source);
-        if let Some(axis) = self.camera_look_axes.get_mut(slot) {
-            *axis = if free {
-                AxisShape::STICK.apply(raw)
-            } else {
-                0.0
-            };
-        }
     }
 
     /// Rebindable flight keys.
@@ -366,6 +359,9 @@ impl ControlScheme {
             }
             return Vec::new();
         }
+        if let Some(writes) = self.handle_gimbal_quasimode_axis(source, raw) {
+            return writes;
+        }
         self.track_camera_look(source, raw);
         let binds: Vec<AxisBind> = self
             .axes
@@ -382,6 +378,11 @@ impl ControlScheme {
         for &(control, value) in &writes {
             set_control(&mut self.live, control, value);
             self.source = InputSource::Gamepad;
+            if (control != Control::Throttle && value.abs() > 0.12)
+                || (control == Control::Throttle && (value - 0.5).abs() > 0.12)
+            {
+                self.operator_activity = true;
+            }
         }
         writes
     }
@@ -427,10 +428,15 @@ impl ControlScheme {
 
     /// Records a bumper press or release.
     pub fn handle_button(&mut self, button: PadButton, pressed: bool) {
+        let was_held = self.held_buttons.contains(&button);
         self.held_buttons.retain(|b| *b != button);
         if pressed {
             self.held_buttons.push(button);
             self.source = InputSource::Gamepad;
+            if !was_held && self.preset() == ControlPreset::QuadCamDrone {
+                self.handle_quad_bumper_zoom(button);
+                self.operator_activity = true;
+            }
         }
     }
 
@@ -447,43 +453,6 @@ impl ControlScheme {
         let rate = (self.rate_axis + buttons).clamp(-1.0, 1.0);
         (rate != 0.0 && elapsed_s.is_finite())
             .then(|| (throttle + rate * THROTTLE_RATE_PER_S * elapsed_s).clamp(0.0, 1.0))
-    }
-
-    fn rebind_axis(&mut self, control: Control, source: AxisSource) {
-        let raw_device = matches!(source, AxisSource::Raw(_));
-        let template = self
-            .axes
-            .iter()
-            .find(|b| b.control == control && matches!(b.source, AxisSource::Raw(_)) == raw_device)
-            .copied();
-        self.axes.retain(|b| {
-            b.source != source
-                && !(b.control == control && matches!(b.source, AxisSource::Raw(_)) == raw_device)
-        });
-        let (kind, shape) = match template {
-            Some(AxisBind {
-                kind: BindKind::Additive(_),
-                shape,
-                ..
-            }) => (
-                BindKind::Absolute,
-                AxisShape {
-                    input: InputRange::Bipolar,
-                    ..shape
-                },
-            ),
-            Some(bind) => (bind.kind, bind.shape),
-            None if control == Control::Throttle => (BindKind::Absolute, AxisShape::LEVER),
-            None => (BindKind::Absolute, AxisShape::STICK),
-        };
-        self.axes.push(AxisBind {
-            source,
-            control,
-            kind,
-            shape,
-        });
-        self.additive.retain(|(s, _)| *s != source);
-        self.camera_look_axes = [0.0; 2];
     }
 }
 

@@ -47,6 +47,33 @@ impl PlantBlockSnapshot {
     }
 }
 
+/// Queued flight-control command forwarded onto `AviateX500Rig` at the start of the next step.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum X500Command {
+    /// Toggle armed state on the Aviate X500 FC.
+    ToggleArm,
+    /// Explicitly arm or disarm the Aviate X500 FC.
+    SetArmed(bool),
+    /// Command bounded NED velocity (`m/s`) and yaw rate (`rad/s`).
+    VelocityNed {
+        /// Velocity `[vn, ve, vd]` in `m/s`.
+        vel_ned_m_s: [f32; 3],
+        /// Yaw angular rate in `rad/s`.
+        yaw_rate_rad_s: f32,
+    },
+    /// Command safe position hold at the current position.
+    PositionHold,
+    /// Command automated takeoff to `alt_agl_m` metres AGL.
+    Takeoff {
+        /// Target climb height above ground (`m`).
+        alt_agl_m: f32,
+    },
+    /// Command controlled landing descent.
+    Land,
+    /// Clear any active remote command and neutralize to local control / hold.
+    ClearRemote,
+}
+
 /// A free-flight plant stepped by the session together with 4D weather, Dryden turbulence, and icing.
 pub struct PlantBlock {
     plant: FreeFlightPlant,
@@ -60,6 +87,8 @@ pub struct PlantBlock {
     latest_icing: Cell<IcingEffects>,
     pending_icing_seed: Cell<Option<IcingSeed>>,
     pending_system: Cell<Option<SystemControls>>,
+    pending_x500: RefCell<Vec<X500Command>>,
+    pending_gimbal: Cell<Option<[f64; 4]>>,
     page_target_cycle: Cell<Option<u64>>,
     fault: RefCell<Option<AppSimError>>,
 }
@@ -104,6 +133,8 @@ impl PlantBlock {
             latest_icing: Cell::new(IcingEffects::NONE),
             pending_icing_seed: Cell::new(None),
             pending_system: Cell::new(None),
+            pending_x500: RefCell::new(Vec::new()),
+            pending_gimbal: Cell::new(None),
             page_target_cycle: Cell::new(None),
             fault: RefCell::new(None),
         }
@@ -146,6 +177,24 @@ impl PlantBlock {
     pub fn queue_system_controls(&self, controls: SystemControls) {
         if self.plant.system_controls().is_some() {
             self.pending_system.set(Some(controls));
+        }
+    }
+
+    /// Queues an [`X500Command`] to be enacted on `AviateX500Rig` at the next physics step.
+    pub fn queue_x500_command(&self, command: X500Command) {
+        if self.plant.x500().is_some()
+            && let Ok(mut queue) = self.pending_x500.try_borrow_mut()
+        {
+            queue.push(command);
+        }
+    }
+
+    /// Queues live payload gimbal state `[pan_rad, tilt_rad, roll_rad, zoom_factor]` for
+    /// synchronization onto `AviateX500Rig` at the next physics step.
+    pub fn queue_gimbal_state(&self, pan_rad: f64, tilt_rad: f64, roll_rad: f64, zoom_factor: f64) {
+        if self.plant.x500().is_some() {
+            self.pending_gimbal
+                .set(Some([pan_rad, tilt_rad, roll_rad, zoom_factor]));
         }
     }
 
@@ -278,6 +327,28 @@ impl Block for PlantBlock {
         if let Some(system) = self.pending_system.take() {
             self.plant.set_system_controls(system);
         }
+        if let Some([pan, tilt, roll, zoom]) = self.pending_gimbal.take()
+            && let Some(rig) = self.plant.x500_mut()
+        {
+            rig.set_gimbal_state(pan, tilt, roll, zoom);
+        }
+        if let Some(rig) = self.plant.x500_mut() {
+            let queued: Vec<X500Command> = self.pending_x500.borrow_mut().drain(..).collect();
+            for cmd in queued {
+                match cmd {
+                    X500Command::ToggleArm => rig.set_armed(!rig.is_armed()),
+                    X500Command::SetArmed(armed) => rig.set_armed(armed),
+                    X500Command::VelocityNed {
+                        vel_ned_m_s,
+                        yaw_rate_rad_s,
+                    } => rig.set_remote_velocity_ned(Some(vel_ned_m_s), yaw_rate_rad_s),
+                    X500Command::PositionHold => rig.command_position_hold(),
+                    X500Command::Takeoff { alt_agl_m } => rig.command_takeoff(alt_agl_m),
+                    X500Command::Land => rig.command_land(),
+                    X500Command::ClearRemote => rig.clear_remote_command(),
+                }
+            }
+        }
         if let Some(cycle) = self.page_target_cycle.take() {
             self.plant.set_page_target_cycle(cycle);
         }
@@ -307,6 +378,8 @@ impl Block for PlantBlock {
 
     fn restore(&mut self, snapshot: &PlantBlockSnapshot) {
         self.pending_system.set(None);
+        self.pending_x500.get_mut().clear();
+        self.pending_gimbal.set(None);
         if let Err(err) = self.plant.restore(&snapshot.plant) {
             error!(error = %err, "free-flight plant refused a snapshot; it will not step");
             *self.fault.get_mut() = Some(err);

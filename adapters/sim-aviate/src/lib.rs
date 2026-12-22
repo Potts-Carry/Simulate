@@ -33,5 +33,10 @@ pub use endpoint::{
 };
 pub use error::{AviateBridgeError, DirectInitStage};
 pub use frame::{EnuWorld, ModelLanes};
-pub use rotors::{Rotor, RotorLayout, RotorSpin};
+pub use rotors::{
+    Rotor, RotorLayout, RotorSpin, SkidGroundPlane, X500_BLADE_CHORD_M, X500_BODY_CDA_M2,
+    X500_HUB_RADIUS_M, X500_PROP_RADIUS_M, X500_ROOT_PITCH_RAD, X500_SKID_BELOW_CG_M,
+    X500_SKID_HALF_LENGTH_M, X500_SKID_HALF_TRACK_M, X500_TIP_PITCH_RAD, X500AirState,
+    X500BemPlant, X500MultibodyPlant, x500_bem_params,
+};
 pub use wire::{MotorCommand, new_shared_state, validate_shared_state};

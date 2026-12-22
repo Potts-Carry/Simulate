@@ -333,7 +333,7 @@ impl LaunchDemo {
 }
 
 /// Optional CLI launch overrides parsed on native desktop runs.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LaunchOptions {
     /// Airborne NY demo spawn location requested via `--demo`.
     pub demo: Option<LaunchDemo>,
@@ -341,9 +341,14 @@ pub struct LaunchOptions {
     pub scenario: Option<sim_scenario::ScenarioProfile>,
     /// Sky lighting mode override requested via `--sky`.
     pub sky: Option<sim_navigate::SkyTimeMode>,
+    /// Optional TCP/UDP bind address for the X500 remote-control bridge (`--remote-control [addr]`).
+    pub remote_control: Option<std::net::SocketAddr>,
+    /// Optional Pilotage `sim-video` TCP sidecar address (`--pilotage-bridge <addr>`).
+    pub pilotage_bridge: Option<std::net::SocketAddr>,
 }
 
-/// Parses `--demo`, `--scenario`, and `--sky` CLI arguments from the current process invocation.
+/// Parses `--demo`, `--scenario`, `--sky`, `--remote-control`, and `--pilotage-bridge` CLI
+/// arguments from the current process invocation.
 #[must_use]
 pub fn launch_options() -> LaunchOptions {
     parse_launch_options(std::env::args().skip(1))
@@ -354,7 +359,7 @@ where
     I: IntoIterator<Item = String>,
 {
     let mut out = LaunchOptions::default();
-    let mut iter = args.into_iter();
+    let mut iter = args.into_iter().peekable();
     while let Some(arg) = iter.next() {
         if let Some(val) = arg.strip_prefix("--demo=") {
             apply_demo_arg(&mut out, val);
@@ -374,9 +379,38 @@ where
             && let Some(val) = iter.next()
         {
             out.sky = parse_sky_mode(&val);
+        } else if let Some(val) = arg.strip_prefix("--remote-control=") {
+            out.remote_control = parse_socket_addr_arg("--remote-control", val);
+        } else if arg == "--remote-control" {
+            let next_addr = iter.peek().filter(|s| !s.starts_with("--")).cloned();
+            if let Some(val) = next_addr {
+                let _ = iter.next();
+                out.remote_control = parse_socket_addr_arg("--remote-control", &val);
+            } else {
+                out.remote_control = Some(std::net::SocketAddr::from((
+                    [127, 0, 0, 1],
+                    crate::remote_control::DEFAULT_REMOTE_CONTROL_PORT,
+                )));
+            }
+        } else if let Some(val) = arg.strip_prefix("--pilotage-bridge=") {
+            out.pilotage_bridge = parse_socket_addr_arg("--pilotage-bridge", val);
+        } else if arg == "--pilotage-bridge"
+            && let Some(val) = iter.next()
+        {
+            out.pilotage_bridge = parse_socket_addr_arg("--pilotage-bridge", &val);
         }
     }
     out
+}
+
+fn parse_socket_addr_arg(flag: &str, raw: &str) -> Option<std::net::SocketAddr> {
+    match raw.trim().parse::<std::net::SocketAddr>() {
+        Ok(addr) => Some(addr),
+        Err(err) => {
+            warn!(flag, raw, %err, "ignoring invalid socket address");
+            None
+        }
+    }
 }
 
 fn apply_demo_arg(out: &mut LaunchOptions, raw: &str) {

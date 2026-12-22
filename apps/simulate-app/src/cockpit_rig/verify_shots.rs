@@ -353,6 +353,7 @@ impl VerifyHarness {
                 },
                 source: self.controls.source(),
                 controller: Some("Xbox Wireless Controller".to_owned()),
+                ..ControlsStatus::default()
             },
         }
     }

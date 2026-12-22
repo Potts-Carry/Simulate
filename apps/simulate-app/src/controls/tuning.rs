@@ -1,12 +1,12 @@
 //! Per-control invert / deadzone / expo tuning and the bindings table the hub shows.
 
-use sim_input::{AxisShape, OutputRange};
+use sim_input::{AxisShape, AxisSource, Control, GamepadAxis, InputRange, OutputRange};
 
-use super::labels::button_label;
+use super::labels::{button_label, set_control};
 use super::{
-    AxisBind, AxisRow, BindKind, CONTROLS, ControlScheme, DEADZONE_STEP, EXPO_STEP, source_label,
+    AxisBind, AxisRow, BindKind, CONTROLS, ControlPreset, ControlScheme, DEADZONE_STEP, EXPO_STEP,
+    GimbalState, InputSource, PadButton, control_index, source_label,
 };
-use sim_input::Control;
 
 impl ControlScheme {
     /// Flips the direction of every axis driving `control`. Additive inputs (a trigger
@@ -96,5 +96,182 @@ impl ControlScheme {
                 BindKind::Absolute | BindKind::Rate => None,
             });
         preset_sign.is_some_and(|s| s.signum() != sign.signum()) != bind.shape.invert
+    }
+
+    /// Gimbal state, quasimode tracker, and optical zoom detents.
+    #[must_use]
+    pub const fn gimbal(&self) -> &GimbalState {
+        &self.gimbal
+    }
+
+    /// Mutable gimbal state, quasimode tracker, and optical zoom detents.
+    pub const fn gimbal_mut(&mut self) -> &mut GimbalState {
+        &mut self.gimbal
+    }
+
+    /// Consumes whether any local Xbox axis/button activity requested operator takeover.
+    pub fn take_operator_activity(&mut self) -> bool {
+        std::mem::take(&mut self.operator_activity)
+    }
+
+    /// Marks local operator input activity (for example a discrete safety/mode press).
+    pub const fn note_operator_activity(&mut self) {
+        self.operator_activity = true;
+    }
+
+    /// Reports whether local flight sticks/triggers are currently resting neutral.
+    #[must_use]
+    pub fn sticks_neutral(&self) -> bool {
+        !self.gimbal.is_quasimode_held() && self.pad_active.iter().all(|&active| !active)
+    }
+
+    /// Handles `R3` press/release with Pilotage rising-edge gating on `QuadCamDrone`.
+    /// Returns `true` when the gimbal recentered (preserving zoom detent).
+    pub fn handle_gimbal_reset_button(&mut self, held: bool) -> bool {
+        let active = self.preset() == ControlPreset::QuadCamDrone;
+        let recentered = self.gimbal.set_reset_button(held, active);
+        if held && active {
+            self.operator_activity = true;
+        }
+        recentered
+    }
+
+    pub(super) fn handle_quad_bumper_zoom(&mut self, button: PadButton) {
+        match button {
+            PadButton::LeftBumper => {
+                let _changed = self.gimbal.zoom_out();
+            }
+            PadButton::RightBumper => {
+                let _changed = self.gimbal.zoom_in();
+            }
+        }
+    }
+
+    /// Intercepts `LT` and (while `LT` is held) `RS X`/`RS Y` on `QuadCamDrone`, returning
+    /// `Some(neutral_writes)` whenever the input is captured by the gimbal quasimode.
+    pub(super) fn handle_gimbal_quasimode_axis(
+        &mut self,
+        source: AxisSource,
+        raw: f32,
+    ) -> Option<Vec<(Control, f64)>> {
+        if self.preset() != ControlPreset::QuadCamDrone {
+            return None;
+        }
+        match source {
+            AxisSource::Gamepad(GamepadAxis::LeftTrigger) => {
+                let was_held = self.gimbal.is_quasimode_held();
+                let held = self.gimbal.set_modifier(raw);
+                self.source = InputSource::Gamepad;
+                if held && !was_held {
+                    self.operator_activity = true;
+                    return Some(self.neutralize_right_stick_flight());
+                }
+                if !held && was_held {
+                    self.gimbal.update_right_stick(0.0, 0.0);
+                }
+                Some(Vec::new())
+            }
+            AxisSource::Gamepad(GamepadAxis::RightStickX) if self.gimbal.is_quasimode_held() => {
+                self.gimbal.set_raw_rs_x(raw);
+                self.source = InputSource::Gamepad;
+                if raw.abs() > 0.12 {
+                    self.operator_activity = true;
+                }
+                Some(Vec::new())
+            }
+            AxisSource::Gamepad(GamepadAxis::RightStickY) if self.gimbal.is_quasimode_held() => {
+                self.gimbal.set_raw_rs_y(raw);
+                self.source = InputSource::Gamepad;
+                if raw.abs() > 0.12 {
+                    self.operator_activity = true;
+                }
+                Some(Vec::new())
+            }
+            _ => None,
+        }
+    }
+
+    /// Emits a single neutral write for every flight control bound to the right stick so
+    /// entering the `LT` gimbal quasimode never freezes the aircraft in a bank or pitch.
+    fn neutralize_right_stick_flight(&mut self) -> Vec<(Control, f64)> {
+        let mut writes = Vec::new();
+        for source in [
+            AxisSource::Gamepad(GamepadAxis::RightStickX),
+            AxisSource::Gamepad(GamepadAxis::RightStickY),
+        ] {
+            let controls: Vec<Control> = self
+                .axes
+                .iter()
+                .filter(|b| b.source == source)
+                .map(|b| b.control)
+                .collect();
+            for control in controls {
+                let idx = control_index(control);
+                if let Some(slot) = self.pad_active.get_mut(idx)
+                    && *slot
+                {
+                    *slot = false;
+                    set_control(&mut self.live, control, 0.0);
+                    writes.push((control, 0.0));
+                }
+            }
+        }
+        writes
+    }
+
+    /// Records `raw` as camera look when `source` is a right-stick axis no flight
+    /// control is bound to under a preset that frees the right stick.
+    pub(super) fn track_camera_look(&mut self, source: AxisSource, raw: f32) {
+        let slot = match source {
+            AxisSource::Gamepad(GamepadAxis::RightStickX) => 0,
+            AxisSource::Gamepad(GamepadAxis::RightStickY) => 1,
+            _ => return,
+        };
+        let free =
+            self.preset().frees_right_stick() && self.axes.iter().all(|b| b.source != source);
+        if let Some(axis) = self.camera_look_axes.get_mut(slot) {
+            *axis = if free {
+                AxisShape::STICK.apply(raw)
+            } else {
+                0.0
+            };
+        }
+    }
+
+    pub(super) fn rebind_axis(&mut self, control: Control, source: AxisSource) {
+        let raw_device = matches!(source, AxisSource::Raw(_));
+        let template = self
+            .axes
+            .iter()
+            .find(|b| b.control == control && matches!(b.source, AxisSource::Raw(_)) == raw_device)
+            .copied();
+        self.axes.retain(|b| {
+            b.source != source
+                && !(b.control == control && matches!(b.source, AxisSource::Raw(_)) == raw_device)
+        });
+        let (kind, shape) = match template {
+            Some(AxisBind {
+                kind: BindKind::Additive(_),
+                shape,
+                ..
+            }) => (
+                BindKind::Absolute,
+                AxisShape {
+                    input: InputRange::Bipolar,
+                    ..shape
+                },
+            ),
+            Some(bind) => (bind.kind, bind.shape),
+            None if control == Control::Throttle => (BindKind::Absolute, AxisShape::LEVER),
+            None => (BindKind::Absolute, AxisShape::STICK),
+        };
+        self.axes.push(AxisBind {
+            source,
+            control,
+            kind,
+            shape,
+        });
+        self.additive.retain(|(s, _)| *s != source);
+        self.camera_look_axes = [0.0; 2];
     }
 }

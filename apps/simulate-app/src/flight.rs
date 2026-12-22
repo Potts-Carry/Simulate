@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use sim_apollo::CockpitInstrumentSnapshot;
 use sim_core::{
-    AirframeArticulation, ControlInputs, RateAdapter, RealTimeClock, SensorExposureEvent,
-    SimInstant, TICKS_PER_SECOND, TickSpan, VehicleState,
+    ControlInputs, RateAdapter, RealTimeClock, SensorExposureEvent, SimInstant, TICKS_PER_SECOND,
+    TickSpan, VehicleState,
 };
 use sim_scenario::{AirportPatternRun, PatternLeg, ScenarioProfile, ScenarioWorld, SimTimeScale};
 use sim_spacetime::{SimEpoch, TimeScaleCatalog};
@@ -58,6 +58,7 @@ pub use manual::SpawnMode;
 use mode::{FreeSpawn, Mode};
 pub use pacing::{PacingMonitor, PacingSession, PacingStats};
 use panel_gauges::PanelGauges;
+pub use plant_block::X500Command;
 pub use readouts::ChainReadout;
 use rewind::{FlightCheckpoint, RewindHistory, seconds};
 use sensors::ScenarioSensorClock;
@@ -104,6 +105,8 @@ pub struct Flight {
     weather: WeatherRig,
     /// A link's page whose flight the C172 mission draws, when the app runs inside one.
     page: Option<crate::vehicles::PageFeed>,
+    /// Live payload gimbal articulation `[pan_rad, tilt_rad, roll_rad, zoom_factor]`.
+    gimbal_articulation: [f64; 4],
 }
 
 impl Flight {
@@ -172,6 +175,7 @@ impl Flight {
             npc_fleet,
             weather,
             page: None,
+            gimbal_articulation: [0.0, 0.0, 0.0, 1.0],
         };
         flight.begin_flight()?;
         Ok(flight)
@@ -473,18 +477,6 @@ impl Flight {
             Mode::Free { world, .. } => world.display_phase(),
             Mode::Scenario(_) | Mode::Space(_) => self.steps.phase(),
         }
-    }
-
-    /// Articulation with the propeller advanced smoothly through the current sub-tick phase.
-    #[must_use]
-    pub fn display_articulation(&self) -> AirframeArticulation {
-        let mut art = display::advance_propeller(
-            self.articulation(),
-            self.display_phase(),
-            self.mode.period().as_seconds(),
-        );
-        art.instrument_needles = self.gauges.needles();
-        art
     }
 
     /// Cockpit instrument snapshot as of the latest simulation step.

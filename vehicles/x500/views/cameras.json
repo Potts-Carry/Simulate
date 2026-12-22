@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "views": [
+    {
+      "id": "chase",
+      "title": "Chase",
+      "fov_y_deg": 55.0,
+      "airframe": "external",
+      "placement": { "kind": "chase", "back_m": 4.0, "up_m": 1.4 }
+    },
+    {
+      "id": "fpv_nose",
+      "title": "FPV Nose",
+      "fov_y_deg": 72.0,
+      "airframe": "hidden",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [0.16, 0.0, -0.02],
+        "target_frd_m": [5.16, 0.0, -0.02]
+      }
+    },
+    {
+      "id": "gimbal",
+      "title": "Stabilized Gimbal",
+      "fov_y_deg": 46.0,
+      "airframe": "hidden",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [0.132, 0.0, 0.098],
+        "target_frd_m": [5.132, 0.0, 0.098]
+      }
+    },
+    {
+      "id": "spotter",
+      "title": "Ground Spotter",
+      "fov_y_deg": 45.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "spotter",
+        "grid_step_m": 80.0,
+        "lateral_m": 15.0,
+        "height_m": 2.0,
+        "lead_time_s": 0.0,
+        "frame_span_m": 2.2
+      }
+    },
+    {
+      "id": "wingman",
+      "title": "Wingman (3/4 rear, right)",
+      "fov_y_deg": 42.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [-1.2, 0.95, -0.45],
+        "target_frd_m": [0.0, 0.0, 0.0]
+      }
+    },
+    {
+      "id": "top_down",
+      "title": "Top-Down",
+      "fov_y_deg": 40.0,
+      "airframe": "external",
+      "placement": {
+        "kind": "look_at",
+        "eye_frd_m": [0.0, 0.0, -1.8],
+        "target_frd_m": [0.0, 0.0, 0.0],
+        "up_frd": [1.0, 0.0, 0.0]
+      }
+    }
+  ]
+}

@@ -3831,7 +3831,7 @@ dependencies = [
 [[package]]
 name = "mbd-aero"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/mbd?rev=fc0c7e7af6329b2f374816911f5aa7290c190bf0#fc0c7e7af6329b2f374816911f5aa7290c190bf0"
+source = "git+https://github.com/SokolySystems/mbd?rev=1b90e113cbec0e6aa4ba8e436dcd860add59c4eb#1b90e113cbec0e6aa4ba8e436dcd860add59c4eb"
 dependencies = [
  "glam 0.33.12",
  "libm",
@@ -3842,7 +3842,7 @@ dependencies = [
 [[package]]
 name = "mbd-airdata"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/mbd?rev=fc0c7e7af6329b2f374816911f5aa7290c190bf0#fc0c7e7af6329b2f374816911f5aa7290c190bf0"
+source = "git+https://github.com/SokolySystems/mbd?rev=1b90e113cbec0e6aa4ba8e436dcd860add59c4eb#1b90e113cbec0e6aa4ba8e436dcd860add59c4eb"
 dependencies = [
  "libm",
  "thiserror 2.0.21",
@@ -3851,7 +3851,7 @@ dependencies = [
 [[package]]
 name = "mbd-core"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/mbd?rev=fc0c7e7af6329b2f374816911f5aa7290c190bf0#fc0c7e7af6329b2f374816911f5aa7290c190bf0"
+source = "git+https://github.com/SokolySystems/mbd?rev=1b90e113cbec0e6aa4ba8e436dcd860add59c4eb#1b90e113cbec0e6aa4ba8e436dcd860add59c4eb"
 dependencies = [
  "glam 0.33.12",
  "libm",
@@ -3861,7 +3861,7 @@ dependencies = [
 [[package]]
 name = "mbd-design"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/mbd?rev=fc0c7e7af6329b2f374816911f5aa7290c190bf0#fc0c7e7af6329b2f374816911f5aa7290c190bf0"
+source = "git+https://github.com/SokolySystems/mbd?rev=1b90e113cbec0e6aa4ba8e436dcd860add59c4eb#1b90e113cbec0e6aa4ba8e436dcd860add59c4eb"
 dependencies = [
  "glam 0.33.12",
  "mbd-core",
@@ -3875,7 +3875,7 @@ dependencies = [
 [[package]]
 name = "mbd-multibody"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/mbd?rev=fc0c7e7af6329b2f374816911f5aa7290c190bf0#fc0c7e7af6329b2f374816911f5aa7290c190bf0"
+source = "git+https://github.com/SokolySystems/mbd?rev=1b90e113cbec0e6aa4ba8e436dcd860add59c4eb#1b90e113cbec0e6aa4ba8e436dcd860add59c4eb"
 dependencies = [
  "glam 0.33.12",
  "libm",
@@ -3886,7 +3886,7 @@ dependencies = [
 [[package]]
 name = "mbd-provenance"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/mbd?rev=fc0c7e7af6329b2f374816911f5aa7290c190bf0#fc0c7e7af6329b2f374816911f5aa7290c190bf0"
+source = "git+https://github.com/SokolySystems/mbd?rev=1b90e113cbec0e6aa4ba8e436dcd860add59c4eb#1b90e113cbec0e6aa4ba8e436dcd860add59c4eb"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -3895,7 +3895,7 @@ dependencies = [
 [[package]]
 name = "mbd-systems"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/mbd?rev=fc0c7e7af6329b2f374816911f5aa7290c190bf0#fc0c7e7af6329b2f374816911f5aa7290c190bf0"
+source = "git+https://github.com/SokolySystems/mbd?rev=1b90e113cbec0e6aa4ba8e436dcd860add59c4eb#1b90e113cbec0e6aa4ba8e436dcd860add59c4eb"
 dependencies = [
  "glam 0.33.12",
  "libm",
@@ -6450,7 +6450,9 @@ dependencies = [
  "aviate-xil-contract",
  "aviate-xil-direct",
  "glam 0.33.12",
+ "mbd-aero",
  "mbd-core",
+ "mbd-multibody",
  "sim-atmosphere",
  "sim-bodies",
  "sim-core",
@@ -7067,6 +7069,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim-x500"
+version = "0.1.0"
+dependencies = [
+ "glam 0.33.12",
+ "openusd",
+ "openusd-schemas",
+ "serde_json",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "sim-xil"
 version = "0.1.0"
 dependencies = [
@@ -7158,6 +7172,7 @@ dependencies = [
  "sim-orbital",
  "sim-p38g",
  "sim-pack",
+ "sim-pilotage",
  "sim-raketa",
  "sim-render",
  "sim-scenario",
@@ -7477,7 +7492,7 @@ dependencies = [
 [[package]]
 name = "syspack"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/mbd?rev=fc0c7e7af6329b2f374816911f5aa7290c190bf0#fc0c7e7af6329b2f374816911f5aa7290c190bf0"
+source = "git+https://github.com/SokolySystems/mbd?rev=1b90e113cbec0e6aa4ba8e436dcd860add59c4eb#1b90e113cbec0e6aa4ba8e436dcd860add59c4eb"
 dependencies = [
  "glam 0.33.12",
  "mbd-aero",

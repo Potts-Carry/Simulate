@@ -10,11 +10,13 @@ use crate::esc_menu::Step;
 /// Pitch of the axis rows.
 const AXIS_ROW_H: f32 = 44.0;
 /// Pitch of the keyboard rows.
-const KEY_ROW_H: f32 = 36.0;
+const KEY_ROW_H: f32 = 34.0;
 /// Top of the axis column headers below the content top.
 const AXES_TOP: f32 = 82.0;
 /// Top of the keyboard header below the content top.
-const KEYS_TOP: f32 = 284.0;
+const KEYS_TOP: f32 = 280.0;
+/// Top of the Xbox gimbal & remote-control footer strip below the content top.
+const GIMBAL_ROW_Y: f32 = 478.0;
 const PRESET_AUTO_W: f32 = 176.0;
 const DEVICE_X: f32 = 620.0;
 /// Axis row column offsets: live bar, binding readout.
@@ -81,6 +83,48 @@ pub(super) fn build(view: &mut HubView, status: &MenuStatus, [x, y, w, _h]: [f32
             capturing,
         );
     }
+    gimbal_and_remote_row(view, status, [x, y + GIMBAL_ROW_Y, w]);
+}
+
+fn gimbal_and_remote_row(view: &mut HubView, status: &MenuStatus, [x, y, w]: [f32; 3]) {
+    let c = &status.controls;
+    view.text(
+        [x, y + 14.0],
+        9.0,
+        HAlign::Left,
+        Palette::HINT,
+        "XBOX QUAD  LT-RS GIMBAL  LB/RB ZOOM  R3 CTR  Y CAM  X ARM  L3 HOLD",
+    );
+    let rc_label = if c.remote_control_enabled {
+        "RC ON"
+    } else {
+        "RC OFF"
+    };
+    let release_w = 104.0;
+    let toggle_w = 96.0;
+    let rx = x + w - release_w - toggle_w - 8.0;
+    let auth_text = format!("RC {}", c.remote_control_authority);
+    view.text(
+        [rx - 14.0, y + 14.0],
+        9.5,
+        HAlign::Right,
+        Palette::READOUT,
+        &auth_text,
+    );
+    view.widget(
+        WidgetId::RemoteControlToggle,
+        [rx, y, toggle_w, 28.0],
+        rc_label,
+        WidgetStyle::Chip,
+        c.remote_control_enabled,
+    );
+    view.widget(
+        WidgetId::RemoteControlRelease,
+        [x + w - release_w, y, release_w, 28.0],
+        "Release",
+        WidgetStyle::Chip,
+        false,
+    );
 }
 
 fn preset_row(view: &mut HubView, status: &MenuStatus, [x, y, w]: [f32; 3]) {

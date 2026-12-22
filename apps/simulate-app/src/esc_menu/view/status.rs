@@ -29,6 +29,12 @@ pub struct ControlsStatus {
     pub source: InputSource,
     /// Connected controller name.
     pub controller: Option<String>,
+    /// Whether the X500 remote-control bridge listener is enabled.
+    pub remote_control_enabled: bool,
+    /// Current remote-control authority state label (`LOCAL`, `REMOTE`, `HANDOVER`, `LINK LOSS`).
+    pub remote_control_authority: String,
+    /// Bound remote-control address when enabled.
+    pub remote_control_addr: Option<String>,
 }
 
 impl Default for ControlsStatus {
@@ -42,6 +48,9 @@ impl Default for ControlsStatus {
             live: ControlInputs::default(),
             source: InputSource::Keyboard,
             controller: None,
+            remote_control_enabled: false,
+            remote_control_authority: "LOCAL".to_owned(),
+            remote_control_addr: None,
         }
     }
 }

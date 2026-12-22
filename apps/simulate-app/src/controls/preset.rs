@@ -68,7 +68,9 @@ impl ControlPreset {
     #[must_use]
     pub const fn summary(self) -> &'static str {
         match self {
-            Self::QuadCamDrone => "LS climb/yaw  RS roll/pitch",
+            Self::QuadCamDrone => {
+                "LS climb/yaw  RS roll/pitch  LT-RS gimbal  LB/RB zoom  R3 center  Y cam"
+            }
             Self::QuadFpvAcro => "LS throttle/yaw  RS roll/pitch",
             Self::FixedWingGamepad => "LS yoke  LT/RT rudder  LB/RB throttle",
             Self::FixedWingMode2 => "LS/LB/RB throttle  LS rudder  RS yoke",

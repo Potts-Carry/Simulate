@@ -117,6 +117,56 @@ fn lunar_chase_frames_the_lander_from_behind_its_windows() {
     assert!((above - 4_500.0).abs() < 1e-6);
 }
 
+#[test]
+fn x500_gimbal_camera_stabilizes_horizon_and_scales_zoom_fov() {
+    use glam::DQuat;
+    use sim_geo::LocalFrame;
+
+    use crate::controls::GimbalState;
+
+    let site = Geodetic::from_degrees(39.1, -75.5, 100.0);
+    let local = LocalFrame::at(&site);
+    // Heading North, banked 25° right.
+    let mut x500 = VehicleState::level_flight(&site, 0.0, 0.0);
+    x500.attitude = (x500.attitude * DQuat::from_rotation_x(25_f64.to_radians())).normalize();
+
+    let mut gimbal = GimbalState::new();
+    assert!(gimbal.set_pointing(std::f64::consts::FRAC_PI_2, 0.0)); // +90° East, level horizon.
+    let wide = super::x500_gimbal_camera(&x500, DVec3::ZERO, &gimbal, 16.0 / 9.0);
+    let fwd = wide.pose.orientation * DVec3::NEG_Z;
+    let up = wide.pose.orientation * DVec3::Y;
+    assert!((fwd.dot(local.east()) - 1.0).abs() < 1e-4, "fwd={fwd}");
+    assert!((up.dot(local.up()) - 1.0).abs() < 1e-4, "up={up}");
+
+    // Narrower zoom detent strictly narrows vertical FOV.
+    assert!(gimbal.set_zoom_detent(3));
+    let tele = super::x500_gimbal_camera(&x500, DVec3::ZERO, &gimbal, 16.0 / 9.0);
+    assert!(tele.fov_y_rad < wide.fov_y_rad * 0.2);
+
+    // Exact nadir (-90°) keeps camera orientation finite and looking straight down.
+    assert!(gimbal.set_pointing(0.0, -std::f64::consts::FRAC_PI_2));
+    let nadir = super::x500_gimbal_camera(&x500, DVec3::ZERO, &gimbal, 16.0 / 9.0);
+    let nadir_fwd = nadir.pose.orientation * DVec3::NEG_Z;
+    assert!(nadir_fwd.is_finite());
+    assert!((nadir_fwd.dot(-local.up()) - 1.0).abs() < 1e-5);
+}
+
+#[test]
+fn x500_camera_suite_loads_package_views_and_gimbal_entry() {
+    let suite = super::vehicle_camera_suite(crate::vehicles::FreeFlightVehicle::AviateX500Direct);
+    assert_eq!(suite.chase_back_up_m, (4.0, 1.4));
+    assert!(
+        suite.cameras.iter().any(|c| c.id == "gimbal"),
+        "expected gimbal view in x500 cameras.json: {:?}",
+        suite
+            .cameras
+            .iter()
+            .map(|c| c.id.as_ref())
+            .collect::<Vec<_>>()
+    );
+    assert!(suite.cameras.iter().any(|c| c.id == "fpv_nose"));
+}
+
 /// `(x, y, z)` inches of the FDM `<location name="{name}" ...>` element.
 fn fdm_location_in(xml: &str, name: &str) -> DVec3 {
     let start = xml

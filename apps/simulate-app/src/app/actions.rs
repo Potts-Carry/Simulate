@@ -247,6 +247,14 @@ impl FlightApp {
     }
 
     fn handle_view_action(&mut self, action: CockpitAction) {
+        if action == CockpitAction::CycleVirtualCamera
+            && self.flight.free_vehicle()
+                == Some(crate::vehicles::FreeFlightVehicle::AviateX500Direct)
+        {
+            let mode = self.controls.gimbal_mut().cycle_camera_mode();
+            self.apply_x500_camera_mode(mode);
+            return;
+        }
         let Some(rig) = self.cockpit_rig.as_mut() else {
             return;
         };

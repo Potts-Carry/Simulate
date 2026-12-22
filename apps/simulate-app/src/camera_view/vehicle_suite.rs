@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use sim_core::VirtualCameraSpec;
 use sim_pack::{
     CameraViewSet, LoadedSyspack, PackError, builtin_c172p_package, builtin_c172s_package,
-    builtin_p38g_package,
+    builtin_p38g_package, builtin_x500_package,
 };
 use tracing::warn;
 
@@ -18,6 +18,7 @@ use crate::vehicles::FreeFlightVehicle;
 /// chase for a flight with no free-flight vehicle of its own.
 pub const DEFAULT_CHASE_BACK_UP_M: (f64, f64) = (22.0, 6.5);
 /// Span of the X500 quadcopter across its rotor tips, metres.
+#[allow(dead_code)]
 const X500_SPAN_M: f64 = 0.70;
 
 /// One vehicle's chase distance and its cyclable views.
@@ -48,7 +49,7 @@ pub fn vehicle_camera_suite(vehicle: FreeFlightVehicle) -> &'static VehicleCamer
             P38_SUITE.get_or_init(|| suite(vehicle, package_views("p38g", builtin_p38g_package())))
         }
         FreeFlightVehicle::AviateX500Direct => {
-            X500_SUITE.get_or_init(|| suite(vehicle, CameraViewSet::derived(X500_SPAN_M)))
+            X500_SUITE.get_or_init(|| suite(vehicle, package_views("x500", builtin_x500_package())))
         }
         FreeFlightVehicle::External(_) => C172_SUITE
             .get_or_init(|| suite(vehicle, package_views("c172s", builtin_c172s_package()))),

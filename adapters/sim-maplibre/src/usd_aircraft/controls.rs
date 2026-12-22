@@ -42,6 +42,12 @@ pub enum ControlChannel {
     CanopyHatch,
     /// A canopy side window, 0 shut to 1 wound fully down (`0` left, `1` right).
     SideWindow(usize),
+    /// Stabilized payload gimbal pan angle (`+` right, radians).
+    GimbalPan,
+    /// Stabilized payload gimbal roll angle (`+` right-wing down, radians).
+    GimbalRoll,
+    /// Stabilized payload gimbal tilt angle (`+` up, radians).
+    GimbalTilt,
 }
 
 impl ControlChannel {
@@ -79,6 +85,9 @@ impl ControlChannel {
             Some(("gear", "lever")) => Self::GearLever,
             Some(("canopy", "hatch")) => Self::CanopyHatch,
             Some(("window", side)) => Self::SideWindow(side_index(side)?),
+            Some(("gimbal", "pan")) => Self::GimbalPan,
+            Some(("gimbal", "roll")) => Self::GimbalRoll,
+            Some(("gimbal", "tilt")) => Self::GimbalTilt,
             Some(_) => return None,
         })
     }
@@ -108,7 +117,11 @@ impl ControlChannel {
                 FlapSelector::Maneuver => 2.0,
                 FlapSelector::Down => 3.0,
             },
-            Self::GearPosition | Self::FlapAngle => f64::NAN,
+            Self::GearPosition
+            | Self::FlapAngle
+            | Self::GimbalPan
+            | Self::GimbalRoll
+            | Self::GimbalTilt => f64::NAN,
             Self::MapLightAim => cockpit.map_light_aim_norm.clamp(0., 1.),
             Self::GearLever => f64::from(u8::from(cockpit.gear_lever_down)),
             Self::HatchLatch(i) => pick(&cockpit.hatch_latch_norm, i).clamp(0., 1.),
@@ -144,6 +157,9 @@ impl ControlJoint {
         let value = match self.channel {
             ControlChannel::GearPosition => state.gear_pos_norm,
             ControlChannel::FlapAngle => state.flap_deg,
+            ControlChannel::GimbalPan => state.gimbal_pan_rad,
+            ControlChannel::GimbalRoll => state.gimbal_roll_rad,
+            ControlChannel::GimbalTilt => state.gimbal_tilt_rad,
             channel => channel.value(&state.cockpit),
         };
         let travel = if value.is_finite() {

@@ -145,6 +145,10 @@ pub enum MenuCommand {
     Expo(Control, Step),
     /// Rebind the key of an action to the next pressed key.
     RebindKey(KeyAction),
+    /// Toggle the X500 remote-control TCP/UDP bridge on or off.
+    ToggleRemoteControl,
+    /// Force-release remote-control authority back to the local operator.
+    ReleaseRemoteControl,
     /// Select a curated weather preset.
     WeatherPreset(WeatherPreset),
     /// Start or stop current nearby METAR updates.
@@ -291,6 +295,10 @@ pub enum WidgetId {
     Expo(Control, Step),
     /// Rebind an action's key.
     KeyRebind(KeyAction),
+    /// Toggle the X500 remote-control TCP/UDP bridge.
+    RemoteControlToggle,
+    /// Force-release remote-control authority to local operator.
+    RemoteControlRelease,
     /// Select a weather preset chip.
     WeatherPreset(WeatherPreset),
     /// Toggle live METAR observations.
@@ -356,6 +364,8 @@ impl WidgetId {
             Self::Deadzone(control, step) => MenuCommand::Deadzone(control, step),
             Self::Expo(control, step) => MenuCommand::Expo(control, step),
             Self::KeyRebind(action) => MenuCommand::RebindKey(action),
+            Self::RemoteControlToggle => MenuCommand::ToggleRemoteControl,
+            Self::RemoteControlRelease => MenuCommand::ReleaseRemoteControl,
             Self::WeatherPreset(preset) => MenuCommand::WeatherPreset(preset),
             Self::WeatherLive => MenuCommand::ToggleLiveWeather,
             Self::WeatherDynamic => MenuCommand::ToggleWeatherDynamic,

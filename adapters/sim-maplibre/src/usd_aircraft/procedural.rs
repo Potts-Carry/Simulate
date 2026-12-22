@@ -22,13 +22,17 @@ use crate::MapAdapterError;
 mod fixed_wing;
 mod lunar_lander;
 mod p38_finish;
-mod quadrotor;
 pub(super) mod shapes;
 #[cfg(test)]
 mod tests;
+mod x500_finish;
 
 use shapes::{Inside, MeshBuilder};
 
+/// Embedded Holybro X500 V2 OpenUSD stage (`vehicles/x500/assets/x500.usda`).
+const EMBEDDED_X500_USDA: &[u8] = include_bytes!("../../../../vehicles/x500/assets/x500.usda");
+/// Compact ambient occlusion table baked ahead of time for the Holybro X500 V2.
+const X500_OCCLUSION: &[u8] = include_bytes!("builtin/data/x500.ao");
 /// Compact ambient occlusion table baked ahead of time for the P-38G airframe.
 const P38G_OCCLUSION: &[u8] = include_bytes!("builtin/data/p38g.ao");
 
@@ -70,10 +74,14 @@ impl UsdAircraftAsset {
         shared_procedural(&SHARED_LANDER, Self::lunar_lander)
     }
 
-    /// Builds a Holybro X500-class carbon X-frame quadrotor with four counter-rotating,
-    /// articulated rotors (`PropellerSpinner` / `PropellerBlades` / `PropellerDisc`).
+    /// Builds the Holybro X500 V2 quadrotor from its composed OpenUSD stage
+    /// (`vehicles/x500/assets/x500.usda`), with four counter-rotating articulated
+    /// rotors (`/X500/Rotors/Rotor0..3`) and a 3-axis articulated EO/IR gimbal
+    /// (`/X500/Gimbal/Base -> Yaw -> Roll -> Pitch`).
     pub fn x500_quadrotor() -> Result<Self, MapAdapterError> {
-        assemble("x500_quadrotor", quadrotor::parts())
+        let mut asset = x500_quadrotor_unskinned(true)?;
+        x500_finish::finish(&mut asset);
+        Ok(asset)
     }
 
     /// Builds a twin-boom, high-aspect corridor-mapping UAV with ailerons, inverted-V
@@ -270,6 +278,18 @@ fn assemble_with_occlusion(
     ))
 }
 
+pub(super) fn x500_quadrotor_unskinned(
+    use_baked: bool,
+) -> Result<UsdAircraftAsset, MapAdapterError> {
+    let baked = use_baked.then_some(X500_OCCLUSION);
+    super::loader::load_aircraft(
+        "x500.usda",
+        super::EmbeddedUsdResolver::single("x500.usda", EMBEDDED_X500_USDA.into()),
+        baked,
+        None,
+    )
+}
+
 #[cfg(test)]
 pub(super) fn p38g_unskinned(use_baked: bool) -> Result<UsdAircraftAsset, MapAdapterError> {
     let prims = sim_p38g::p38g_mesh_prims();
@@ -424,14 +444,4 @@ fn blade(radius: f32, root: f32) -> MeshBuilder {
     let mut mesh = MeshBuilder::new();
     mesh.loft(&rings, true, Inside::Axis);
     mesh
-}
-
-/// Rest transform placing local `+Y` (the spin axis) along aircraft `+Z` or `-Z`.
-fn vertical_spin_rest(hub: Vec3, spin_up: bool) -> DMat4 {
-    let tilt = if spin_up {
-        std::f64::consts::FRAC_PI_2
-    } else {
-        -std::f64::consts::FRAC_PI_2
-    };
-    DMat4::from_translation(hub.as_dvec3()) * DMat4::from_rotation_x(tilt)
 }

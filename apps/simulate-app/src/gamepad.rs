@@ -2,8 +2,19 @@ use gilrs::{Axis, Button, EventType, GamepadId, Gilrs, MappingSource};
 use sim_input::{AxisSource, GamepadAxis, InputMapper, Layout};
 use tracing::{info, warn};
 
-use crate::controls::{ControlScheme, PadButton};
+use crate::controls::{ControlPreset, ControlScheme, PadButton};
 use crate::esc_menu::MenuInput;
+
+/// Discrete flight/camera button actions emitted by the gamepad while the hub is closed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PadAction {
+    /// Xbox `Y` (`North`): cycle X500 camera mode (`FPV` / `Gimbal` / `Chase`).
+    CycleCameraMode,
+    /// Xbox `X` (`West`): toggle arm / disarm on the X500 FC.
+    ToggleArm,
+    /// Xbox `L3` (`LeftThumb`): command position hold / hover on the X500 FC.
+    PositionHold,
+}
 
 /// Offset for gilrs `Unknown` axes so their raw codes cannot collide with the
 /// six indices assigned to gilrs's named axes.
@@ -56,59 +67,34 @@ impl Gamepads {
         }
     }
 
-    /// Drains pending controller events through `scheme`: its control writes reach
-    /// `mapper` unless the hub is open (they still drive the hub's live telemetry), and
-    /// discrete hub button presses are returned in order.
-    pub fn poll(
+    /// Drains pending controller events, returning hub inputs and (when the hub is closed)
+    /// discrete flight/camera actions (`Y` camera cycle, `X` arm/disarm, `L3` hold).
+    pub fn poll_with_actions(
         &mut self,
         scheme: &mut ControlScheme,
         mapper: &mut InputMapper,
         menu_open: bool,
-    ) -> Vec<MenuInput> {
+    ) -> (Vec<MenuInput>, Vec<PadAction>) {
         let mut menu = Vec::new();
+        let mut actions = Vec::new();
         let Some(gilrs) = self.gilrs.as_mut() else {
-            return menu;
+            return (menu, actions);
         };
         while let Some(event) = gilrs.next_event() {
-            let (vendor_id, product_id, standard) = {
-                let pad = gilrs.gamepad(event.id);
-                (
-                    pad.vendor_id(),
-                    pad.product_id(),
-                    !matches!(pad.mapping_source(), MappingSource::None),
-                )
-            };
+            let (vendor_id, product_id, standard) = pad_info(gilrs, event.id);
             let macos = cfg!(target_os = "macos");
-            match event.event {
-                EventType::Connected => {
-                    let name = connected_name(gilrs, event.id);
-                    scheme.set_controller(Some(name));
-                }
-                EventType::Disconnected => {
-                    info!("controller disconnected");
-                    scheme.set_controller(None);
-                    self.button_triggers = false;
-                }
-                EventType::ButtonPressed(raw_btn, code) => {
-                    let button = resolve_gamepad_button(
-                        raw_btn,
-                        code.into_u32(),
-                        vendor_id,
-                        product_id,
-                        standard,
-                        macos,
-                    );
-                    if let Some(input) = menu_input(button, menu_open) {
-                        menu.push(input);
-                    } else if button == Button::RightThumb && !menu_open {
-                        scheme.request_look_reset();
-                    }
-                }
-                _ => {}
-            }
+            handle_discrete_event(
+                gilrs,
+                &mut self.button_triggers,
+                event.id,
+                event.event,
+                (vendor_id, product_id, standard, macos),
+                scheme,
+                menu_open,
+                (&mut menu, &mut actions),
+            );
             if scheme.controller().is_none() && !matches!(event.event, EventType::Disconnected) {
-                let name = connected_name(gilrs, event.id);
-                scheme.set_controller(Some(name));
+                scheme.set_controller(Some(connected_name(gilrs, event.id)));
             }
             if let Some((button, pressed)) =
                 bumper_event(event.event, vendor_id, product_id, standard, macos)
@@ -126,7 +112,102 @@ impl Gamepads {
                 }
             }
         }
-        menu
+        (menu, actions)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn handle_discrete_event(
+    gilrs: &Gilrs,
+    button_triggers: &mut bool,
+    id: GamepadId,
+    event: EventType,
+    (vendor_id, product_id, standard, macos): (Option<u16>, Option<u16>, bool, bool),
+    scheme: &mut ControlScheme,
+    menu_open: bool,
+    (menu, actions): (&mut Vec<MenuInput>, &mut Vec<PadAction>),
+) {
+    match event {
+        EventType::Connected => {
+            scheme.set_controller(Some(connected_name(gilrs, id)));
+            scheme.handle_gimbal_reset_button(false);
+        }
+        EventType::Disconnected => {
+            info!("controller disconnected");
+            scheme.set_controller(None);
+            scheme.gimbal_mut().neutralize_rates();
+            scheme.handle_gimbal_reset_button(false);
+            *button_triggers = false;
+        }
+        EventType::ButtonPressed(raw_btn, code) => {
+            let button = resolve_gamepad_button(
+                raw_btn,
+                code.into_u32(),
+                vendor_id,
+                product_id,
+                standard,
+                macos,
+            );
+            if let Some(input) = menu_input(button, menu_open) {
+                if menu_open || input == MenuInput::Toggle {
+                    menu.push(input);
+                }
+            } else if !menu_open {
+                handle_closed_hub_press(button, scheme, actions);
+            }
+        }
+        EventType::ButtonReleased(raw_btn, code) => {
+            let button = resolve_gamepad_button(
+                raw_btn,
+                code.into_u32(),
+                vendor_id,
+                product_id,
+                standard,
+                macos,
+            );
+            if button == Button::RightThumb {
+                let _ = scheme.handle_gimbal_reset_button(false);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn pad_info(gilrs: &Gilrs, id: GamepadId) -> (Option<u16>, Option<u16>, bool) {
+    let pad = gilrs.gamepad(id);
+    (
+        pad.vendor_id(),
+        pad.product_id(),
+        !matches!(pad.mapping_source(), MappingSource::None),
+    )
+}
+
+fn handle_closed_hub_press(
+    button: Button,
+    scheme: &mut ControlScheme,
+    actions: &mut Vec<PadAction>,
+) {
+    match button {
+        Button::RightThumb => {
+            if scheme.preset() == ControlPreset::QuadCamDrone {
+                let _ = scheme.handle_gimbal_reset_button(true);
+            } else {
+                scheme.request_look_reset();
+            }
+        }
+        Button::North if scheme.preset() == ControlPreset::QuadCamDrone => {
+            scheme.note_operator_activity();
+            actions.push(PadAction::CycleCameraMode);
+        }
+        Button::West if scheme.preset() == ControlPreset::QuadCamDrone => {
+            scheme.note_operator_activity();
+            actions.push(PadAction::ToggleArm);
+        }
+        Button::LeftThumb if scheme.preset() == ControlPreset::QuadCamDrone => {
+            scheme.note_operator_activity();
+            actions.push(PadAction::PositionHold);
+        }
+        _ => {}
     }
 }
 

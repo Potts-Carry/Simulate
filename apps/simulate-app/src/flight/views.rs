@@ -1,6 +1,6 @@
 //! The flying vehicle's own camera views and chase distance.
 
-use sim_core::{CameraPoseEcef, VirtualCameraSpec};
+use sim_core::{AirframeArticulation, CameraPoseEcef, VirtualCameraSpec};
 use sim_geo::BodyEllipsoid;
 use sim_render::Camera;
 use sim_scenario::OperatorViewportMode;
@@ -93,5 +93,60 @@ impl Flight {
             &shown,
             aboard,
         ))
+    }
+
+    /// Stores the live payload gimbal orientation and zoom factor drawn on the airframe
+    /// and forwards it to the active `AviateX500Rig` plant when flying the X500.
+    pub fn set_gimbal_articulation(
+        &mut self,
+        pan_rad: f64,
+        tilt_rad: f64,
+        roll_rad: f64,
+        zoom_factor: f64,
+    ) {
+        let sanitized = [
+            if pan_rad.is_finite() { pan_rad } else { 0.0 },
+            if tilt_rad.is_finite() { tilt_rad } else { 0.0 },
+            if roll_rad.is_finite() { roll_rad } else { 0.0 },
+            if zoom_factor.is_finite() {
+                zoom_factor.max(1.0)
+            } else {
+                1.0
+            },
+        ];
+        self.gimbal_articulation = sanitized;
+        if let Mode::Free { world, .. } = &self.mode
+            && let Some(session) = world.session()
+        {
+            let [pan, tilt, roll, zoom] = sanitized;
+            session.block().queue_gimbal_state(pan, tilt, roll, zoom);
+        }
+    }
+
+    /// Queues a remote/Xbox flight-control command onto the active `AviateX500Rig`.
+    pub fn queue_x500_command(&self, command: super::plant_block::X500Command) {
+        if let Mode::Free { world, .. } = &self.mode
+            && let Some(session) = world.session()
+        {
+            session.block().queue_x500_command(command);
+        }
+    }
+
+    /// Articulation with the propeller advanced smoothly through the current sub-tick phase
+    /// and live gimbal orientation applied.
+    #[must_use]
+    pub fn display_articulation(&self) -> AirframeArticulation {
+        let mut art = display::advance_propeller(
+            self.articulation(),
+            self.display_phase(),
+            self.mode.period().as_seconds(),
+        );
+        art.instrument_needles = self.gauges.needles();
+        let [pan, tilt, roll, zoom] = self.gimbal_articulation;
+        art.gimbal_pan_rad = pan;
+        art.gimbal_tilt_rad = tilt;
+        art.gimbal_roll_rad = roll;
+        art.gimbal_zoom_factor = zoom;
+        art
     }
 }

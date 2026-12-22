@@ -133,6 +133,19 @@ impl FlightApp {
             }
         };
         if mode == OperatorViewportMode::SensorAperture
+            && self.flight.free_vehicle()
+                == Some(crate::vehicles::FreeFlightVehicle::AviateX500Direct)
+        {
+            let [w, h] = self.surface_size();
+            let aspect = f64::from(w.max(1)) / f64::from(h.max(1));
+            return Some(crate::camera_view::x500_gimbal_camera(
+                &self.flight.display_vehicle_state(),
+                self.flight.model_origin_from_cg_frd_m(),
+                self.controls.gimbal(),
+                aspect,
+            ));
+        }
+        if mode == OperatorViewportMode::SensorAperture
             && let Some(rig) = self.cockpit_rig.as_ref()
         {
             let (cam_body, spec) = rig
@@ -233,6 +246,7 @@ impl FlightApp {
         if !self.esc_menu.is_open() && !self.warmup.is_holding() {
             self.pilot_inputs(wall_s, viewport_mode);
         }
+        self.step_gimbal_and_remote(wall_s);
         let controls = self.step_efb_guidance(self.mapper.controls(), time_scale);
         self.flight.poll_live_weather();
         match self.flight.advance_frame(wall_s, controls, time_scale) {

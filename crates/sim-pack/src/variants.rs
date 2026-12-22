@@ -7,7 +7,7 @@ use syspack::PackageSource;
 
 use crate::{
     ExternalLiveryBundle, LiveryCatalog, LoadedSyspack, PackError, VehicleLivery,
-    builtin_c172p_package, builtin_c172s_package, builtin_p38g_package,
+    builtin_c172p_package, builtin_c172s_package, builtin_p38g_package, builtin_x500_package,
 };
 
 /// Canonical compatibility alias resolution for legacy `"c172"` / `"c172_class_reference"` ids.
@@ -106,6 +106,8 @@ fn default_family_for(id: &str, name: &str) -> (String, String) {
         ("c172".to_owned(), "Cessna 172 Skyhawk".to_owned())
     } else if id.starts_with("p38") {
         ("p38".to_owned(), "Lockheed P-38 Lightning".to_owned())
+    } else if id.starts_with("x500") {
+        ("x500".to_owned(), "Holybro X500 V2".to_owned())
     } else {
         (id.to_owned(), name.to_owned())
     }
@@ -119,7 +121,7 @@ pub struct VariantRegistry {
 }
 
 impl VariantRegistry {
-    /// Builds the registry seeded with all built-in fixed-wing variants (`c172s`, `c172p`, `p38g`).
+    /// Builds the registry seeded with all built-in vehicle variants (`c172s`, `c172p`, `p38g`, `x500`).
     pub fn builtin() -> Result<Self, PackError> {
         let mut registry = Self {
             order: Vec::new(),
@@ -129,6 +131,7 @@ impl VariantRegistry {
             builtin_c172s_package()?,
             builtin_c172p_package()?,
             builtin_p38g_package()?,
+            builtin_x500_package()?,
         ] {
             registry.insert_descriptor(VariantDescriptor::from_package(package, false));
         }

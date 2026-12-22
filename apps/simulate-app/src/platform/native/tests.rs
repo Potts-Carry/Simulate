@@ -48,6 +48,8 @@ fn parses_ny_demo_and_sky_flags() {
             demo: Some(LaunchDemo::NyVzBridge),
             scenario: None,
             sky: None,
+            remote_control: None,
+            pilotage_bridge: None,
         }
     );
     let liberty = parse_launch_options([
@@ -61,6 +63,8 @@ fn parses_ny_demo_and_sky_flags() {
             demo: Some(LaunchDemo::NyLiberty),
             scenario: None,
             sky: Some(SkyTimeMode::Dusk),
+            remote_control: None,
+            pilotage_bridge: None,
         }
     );
     let sfra = parse_launch_options(["--scenario=ny-class-b".to_owned()]);
@@ -70,6 +74,8 @@ fn parses_ny_demo_and_sky_flags() {
             demo: None,
             scenario: Some(ScenarioProfile::NyClassBExclusion),
             sky: None,
+            remote_control: None,
+            pilotage_bridge: None,
         }
     );
     let sfra_space = parse_launch_options([
@@ -83,6 +89,32 @@ fn parses_ny_demo_and_sky_flags() {
             demo: None,
             scenario: Some(ScenarioProfile::NyClassBExclusion),
             sky: Some(SkyTimeMode::Noon),
+            remote_control: None,
+            pilotage_bridge: None,
         }
+    );
+}
+
+#[test]
+fn parses_remote_control_and_pilotage_bridge_flags() {
+    let default_rc = parse_launch_options(["--remote-control".to_owned()]);
+    assert_eq!(
+        default_rc.remote_control,
+        Some("127.0.0.1:45991".parse().unwrap())
+    );
+    assert_eq!(default_rc.pilotage_bridge, None);
+
+    let custom = parse_launch_options([
+        "--remote-control".to_owned(),
+        "0.0.0.0:46000".to_owned(),
+        "--pilotage-bridge=127.0.0.1:45990".to_owned(),
+    ]);
+    assert_eq!(
+        custom.remote_control,
+        Some("0.0.0.0:46000".parse().unwrap())
+    );
+    assert_eq!(
+        custom.pilotage_bridge,
+        Some("127.0.0.1:45990".parse().unwrap())
     );
 }

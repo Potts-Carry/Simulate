@@ -34,6 +34,7 @@ mod npc_fleet;
 mod page_map;
 mod page_status;
 mod platform;
+mod remote_control;
 mod sensor_bus;
 mod sky_rig;
 mod supervisor_rig;

@@ -174,6 +174,22 @@ const P38_ASSETS: &[(&str, &[u8])] = &[
     ),
 ];
 
+const X500_MANIFEST: &[u8] = include_bytes!("../../../vehicles/x500/syspack.json");
+const X500_ASSETS: &[(&str, &[u8])] = &[
+    (
+        "assets/x500.usda",
+        include_bytes!("../../../vehicles/x500/assets/x500.usda"),
+    ),
+    (
+        "design/holybro_x500_v2.json",
+        include_bytes!("../../../vehicles/x500/design/holybro_x500_v2.json"),
+    ),
+    (
+        CAMERA_VIEWS_ASSET,
+        include_bytes!("../../../vehicles/x500/views/cameras.json"),
+    ),
+];
+
 /// The Cessna 172S Skyhawk SP (`c172s`, `N642SP` default) package files, embedded in the binary.
 #[must_use]
 pub fn builtin_c172s_source() -> MemoryPackageSource {
@@ -217,4 +233,15 @@ pub fn builtin_p38g_source() -> MemoryPackageSource {
 /// like any other package.
 pub fn builtin_p38g_package() -> Result<LoadedSyspack, PackError> {
     LoadedSyspack::load(&builtin_p38g_source())
+}
+
+/// The Holybro X500 V2 quadrotor's package files, embedded in the binary.
+#[must_use]
+pub fn builtin_x500_source() -> MemoryPackageSource {
+    MemoryPackageSource::from_embedded(X500_MANIFEST, X500_ASSETS)
+}
+
+/// The built-in Holybro X500 V2 quadrotor, loaded and SHA-256-verified.
+pub fn builtin_x500_package() -> Result<LoadedSyspack, PackError> {
+    LoadedSyspack::load(&builtin_x500_source())
 }

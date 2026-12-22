@@ -6,7 +6,12 @@ use super::FlightApp;
 use crate::controls::{CONTROLS, CaptureTarget, ControlScheme, KeyAction, key_label};
 use crate::esc_menu::{ControlsStatus, MenuCommand, Step};
 
-pub(super) fn controls_status(scheme: &ControlScheme) -> ControlsStatus {
+pub(super) fn controls_status(
+    scheme: &ControlScheme,
+    remote_enabled: bool,
+    remote_authority: &str,
+    remote_addr: Option<String>,
+) -> ControlsStatus {
     ControlsStatus {
         preset: scheme.preset(),
         automatic: scheme.is_automatic(),
@@ -19,6 +24,9 @@ pub(super) fn controls_status(scheme: &ControlScheme) -> ControlsStatus {
         live: scheme.live(),
         source: scheme.source(),
         controller: scheme.controller().map(str::to_owned),
+        remote_control_enabled: remote_enabled,
+        remote_control_authority: remote_authority.to_owned(),
+        remote_control_addr: remote_addr,
     }
 }
 
@@ -42,6 +50,8 @@ impl FlightApp {
             MenuCommand::RebindKey(action) => {
                 self.controls.begin_capture(CaptureTarget::Key(action))
             }
+            MenuCommand::ToggleRemoteControl => self.toggle_remote_control(),
+            MenuCommand::ReleaseRemoteControl => self.release_remote_control(),
             _ => {}
         }
         debug_assert!(CONTROLS.len() == 4);

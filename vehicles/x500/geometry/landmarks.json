@@ -1,0 +1,81 @@
+{
+  "source_frame": "Holybro X500 V2 modeling/OpenUSD frame (+X right, +Y forward, +Z up, metres). Origin sits at center of bottom carbon plate underside (Z = 0.0 m). See vehicles/x500/design/holybro_x500_v2.json for per-dimension provenance.",
+  "landmarks": [
+    {
+      "name": "center_plate_datum",
+      "position_m": [0.0, 0.0, 0.0],
+      "tolerance_m": 0.002,
+      "source": "Bottom carbon fiber center plate lower face (Z = 0.0 m datum)"
+    },
+    {
+      "name": "rotor_0_hub_front_right_ccw",
+      "position_m": [0.1767767, 0.1767767, 0.060],
+      "spin": "ccw",
+      "tolerance_m": 0.002,
+      "source": "500 mm diagonal wheelbase / sqrt(2) per arm, hub plane Z = 0.060 m (matches RotorLayout::x500() lane 0)"
+    },
+    {
+      "name": "rotor_1_hub_rear_left_ccw",
+      "position_m": [-0.1767767, -0.1767767, 0.060],
+      "spin": "ccw",
+      "tolerance_m": 0.002,
+      "source": "500 mm diagonal wheelbase / sqrt(2) per arm, hub plane Z = 0.060 m (matches RotorLayout::x500() lane 1)"
+    },
+    {
+      "name": "rotor_2_hub_front_left_cw",
+      "position_m": [-0.1767767, 0.1767767, 0.060],
+      "spin": "cw",
+      "tolerance_m": 0.002,
+      "source": "500 mm diagonal wheelbase / sqrt(2) per arm, hub plane Z = 0.060 m (matches RotorLayout::x500() lane 2)"
+    },
+    {
+      "name": "rotor_3_hub_rear_right_cw",
+      "position_m": [0.1767767, -0.1767767, 0.060],
+      "spin": "cw",
+      "tolerance_m": 0.002,
+      "source": "500 mm diagonal wheelbase / sqrt(2) per arm, hub plane Z = 0.060 m (matches RotorLayout::x500() lane 3)"
+    },
+    {
+      "name": "skid_contact_left_front",
+      "position_m": [-0.142, 0.115, -0.215],
+      "tolerance_m": 0.002,
+      "source": "Holybro X500 V2 215 mm landing gear height below bottom plate"
+    },
+    {
+      "name": "skid_contact_left_rear",
+      "position_m": [-0.142, -0.130, -0.215],
+      "tolerance_m": 0.002,
+      "source": "Holybro X500 V2 215 mm landing gear height below bottom plate"
+    },
+    {
+      "name": "skid_contact_right_front",
+      "position_m": [0.142, 0.115, -0.215],
+      "tolerance_m": 0.002,
+      "source": "Holybro X500 V2 215 mm landing gear height below bottom plate"
+    },
+    {
+      "name": "skid_contact_right_rear",
+      "position_m": [0.142, -0.130, -0.215],
+      "tolerance_m": 0.002,
+      "source": "Holybro X500 V2 215 mm landing gear height below bottom plate"
+    },
+    {
+      "name": "gps_mast_apex",
+      "position_m": [0.0, -0.056, 0.1835],
+      "tolerance_m": 0.003,
+      "source": "Top face of M9N V2 GPS puck (18.5 mm tall on 165 mm mast apex)"
+    },
+    {
+      "name": "gimbal_yaw_pivot",
+      "position_m": [0.0, 0.105, -0.056],
+      "tolerance_m": 0.002,
+      "source": "3-axis gimbal yaw rotation axis center under front payload rail plate"
+    },
+    {
+      "name": "gimbal_optical_center",
+      "position_m": [0.0, 0.132, -0.098],
+      "tolerance_m": 0.003,
+      "source": "EO optical lens front vertex at zero pan/roll/tilt"
+    }
+  ]
+}

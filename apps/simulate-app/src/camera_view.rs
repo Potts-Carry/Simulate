@@ -47,6 +47,49 @@ pub fn pilot_eye_mount() -> CameraMount {
     CameraMount::oblique(C172_PILOT_EYE_BODY_M, 0.0, -3.0_f64.to_radians(), 0.0)
 }
 
+/// Centerline-boresighted X500 under-belly gimbal optical center in FRD body axes (metres),
+/// matching `vehicles/x500/views/cameras.json`.
+pub const X500_GIMBAL_OFFSET_BODY_M: DVec3 = DVec3::new(0.132, 0.0, 0.098);
+
+/// Resolves the horizon-stabilized X500 payload gimbal camera matching
+/// `sim_pilotage::video_bridge::resolve_vehicle_camera_pose` (`+` pan right of nose heading,
+/// `+` tilt up, safe up vector at nadir/zenith, zoom FOV ladder from [`crate::controls::GimbalState`]).
+#[must_use]
+pub fn x500_gimbal_camera(
+    state: &VehicleState,
+    model_origin_from_cg_frd_m: DVec3,
+    gimbal: &crate::controls::GimbalState,
+    aspect: f64,
+) -> Camera {
+    let eye_ecef = state.position_ecef
+        + state.attitude * (X500_GIMBAL_OFFSET_BODY_M + model_origin_from_cg_frd_m);
+    let local = LocalFrame::at(&BodyEllipsoid::WGS84.fixed_to_geodetic(eye_ecef));
+    let fwd_ned = local.ecef_to_ned_vector(state.attitude * DVec3::X);
+    let right_ned = local.ecef_to_ned_vector(state.attitude * DVec3::Y);
+    let body_heading = if fwd_ned.x.hypot(fwd_ned.y) > 1.0e-6 {
+        fwd_ned.y.atan2(fwd_ned.x)
+    } else {
+        right_ned.y.atan2(right_ned.x) - std::f64::consts::FRAC_PI_2
+    };
+    let az = body_heading + gimbal.pan_rad();
+    let (sin_az, cos_az) = az.sin_cos();
+    let (sin_tilt, cos_tilt) = gimbal.tilt_rad().sin_cos();
+    let horiz_fwd_ecef = local.north() * cos_az + local.east() * sin_az;
+    let opt_fwd_ecef = horiz_fwd_ecef * cos_tilt + local.up() * sin_tilt;
+    let ref_up_ecef = if cos_tilt.abs() > 1.0e-5 {
+        local.up()
+    } else if sin_tilt < 0.0 {
+        horiz_fwd_ecef
+    } else {
+        -horiz_fwd_ecef
+    };
+    Camera {
+        pose: CameraPose::looking(eye_ecef, opt_fwd_ecef, ref_up_ecef),
+        fov_y_rad: gimbal.vertical_fov_rad(aspect),
+        near_m: COCKPIT_NEAR_M,
+    }
+}
+
 /// Seated cockpit or nose FPV camera mount matched to `vehicle`'s airframe geometry.
 #[must_use]
 pub fn pilot_eye_mount_for(vehicle: FreeFlightVehicle) -> CameraMount {
@@ -70,7 +113,7 @@ pub fn pilot_eye_mount_with_override(
             CameraMount::oblique(p38g_eye_frd_m(), 0.0, -2.5_f64.to_radians(), 0.0)
         }
         FreeFlightVehicle::AviateX500Direct => {
-            CameraMount::forward_nose(DVec3::new(0.18, 0.0, -0.05))
+            CameraMount::forward_nose(DVec3::new(0.16, 0.0, -0.02))
         }
         FreeFlightVehicle::External(_) => CameraMount::oblique(
             external_eye_frd_m.unwrap_or_else(|| DVec3::new(2.0, 0.0, -0.8)),

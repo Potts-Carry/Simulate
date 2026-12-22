@@ -96,6 +96,14 @@ pub struct AirframeArticulation {
     pub gross_mass_kg: f64,
     /// Where the pilot has set the cockpit's controls.
     pub cockpit: CockpitControls,
+    /// Stabilized payload gimbal pan angle relative to the airframe nose (`+` right, radians).
+    pub gimbal_pan_rad: f64,
+    /// Stabilized payload gimbal tilt angle (`+` up, radians).
+    pub gimbal_tilt_rad: f64,
+    /// Stabilized payload gimbal roll angle (`+` right-wing down, radians).
+    pub gimbal_roll_rad: f64,
+    /// Optical payload zoom magnification factor (`>= 1.0`, default `1.0`).
+    pub gimbal_zoom_factor: f64,
 }
 
 impl Default for AirframeArticulation {
@@ -130,6 +138,10 @@ impl Default for AirframeArticulation {
             lights: AirframeLights::default(),
             gross_mass_kg: 0.0,
             cockpit: CockpitControls::default(),
+            gimbal_pan_rad: 0.0,
+            gimbal_tilt_rad: 0.0,
+            gimbal_roll_rad: 0.0,
+            gimbal_zoom_factor: 1.0,
         }
     }
 }

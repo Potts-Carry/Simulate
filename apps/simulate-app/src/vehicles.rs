@@ -106,6 +106,23 @@ impl FreeFlightPlant {
         }
     }
 
+    /// Shared reference to the X500 rig when flying [`Self::AviateX500`].
+    #[must_use]
+    pub const fn x500(&self) -> Option<&AviateX500Rig> {
+        match self {
+            Self::AviateX500(rig) => Some(rig),
+            _ => None,
+        }
+    }
+
+    /// Mutable reference to the X500 rig when flying [`Self::AviateX500`].
+    pub fn x500_mut(&mut self) -> Option<&mut AviateX500Rig> {
+        match self {
+            Self::AviateX500(rig) => Some(rig),
+            _ => None,
+        }
+    }
+
     /// The JSBSim flight model of a plant that flies one in the open.
     fn jsbsim_fdm(&self) -> Option<&JsbsimFdmBlock> {
         match self {

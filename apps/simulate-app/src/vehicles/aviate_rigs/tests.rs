@@ -1,5 +1,5 @@
 use glam::DVec3;
-use sim_core::{Block, ControlInputs, VehicleState};
+use sim_core::{ControlInputs, VehicleState};
 use sim_geo::{BodyEllipsoid, Geodetic, LocalFrame, UtcTime};
 use sim_scenario::ScenarioProfile;
 
@@ -138,5 +138,76 @@ fn x500_forward_stick_accelerates_on_nose_and_stops_without_windup() {
     assert!(
         braking_dist_m < 20.0 && min_along_vel_m_s > -0.5,
         "unexpected braking rollout {braking_dist_m:.2} m or reverse snap {min_along_vel_m_s:.2} m/s"
+    );
+}
+
+#[test]
+fn x500_remote_takeoff_velocity_hold_and_land_with_skid_contact() {
+    let origin = Geodetic::from_degrees(39.1582, -75.5244, 15.0);
+    let frame = LocalFrame::at(&origin);
+    let wx = SharedWeatherField::default();
+    let mut rig = build_aviate_x500(origin, 0.0, &wx).expect("x500 rig");
+    rig.set_ground_elevation_m(12.0);
+    let neutral = ControlInputs {
+        throttle: 0.5,
+        ..ControlInputs::default()
+    };
+
+    rig.set_gimbal_state(0.35, -0.45, 0.02, 2.0);
+    assert_eq!(rig.gimbal_state(), (0.35, -0.45, 0.02, 2.0));
+
+    rig.command_takeoff(6.0);
+    for _ in 0..2_400 {
+        rig.step_with_controls(neutral).expect("takeoff step");
+    }
+    let takeoff_geo = BodyEllipsoid::WGS84.fixed_to_geodetic(rig.body.output().position_ecef);
+    let takeoff_agl = takeoff_geo.height_m - rig.ground_elevation_m();
+    assert!(
+        takeoff_agl > 4.5 && takeoff_agl < 7.5,
+        "expected climb near 6 m AGL, got {takeoff_agl:.2} m"
+    );
+
+    rig.set_remote_velocity_ned(Some([4.0, 0.0, 0.0]), 0.0);
+    for _ in 0..800 {
+        rig.step_with_controls(neutral).expect("remote vel step");
+    }
+    let vel_ned = frame.ecef_to_ned_vector(rig.body.output().velocity_ecef);
+    assert!(
+        vel_ned.x > 2.5,
+        "expected forward remote velocity response, got {vel_ned:?}"
+    );
+    rig.clear_remote_command();
+
+    rig.command_land();
+    let mut touch_ticks = 0_u32;
+    let mut min_agl = f64::INFINITY;
+    let mut max_contact = false;
+    for _ in 0..8_000 {
+        rig.step_with_controls(neutral).expect("land step");
+        touch_ticks = touch_ticks.wrapping_add(1);
+        let g = BodyEllipsoid::WGS84.fixed_to_geodetic(rig.body.output().position_ecef);
+        let agl = g.height_m - rig.ground_elevation_m();
+        min_agl = min_agl.min(agl);
+        max_contact |= rig.in_ground_contact();
+        if !rig.is_armed() {
+            break;
+        }
+    }
+    let end_geo = BodyEllipsoid::WGS84.fixed_to_geodetic(rig.body.output().position_ecef);
+    let end_agl = end_geo.height_m - rig.ground_elevation_m();
+    let end_v = frame.ecef_to_ned_vector(rig.body.output().velocity_ecef);
+    assert!(
+        !rig.is_armed(),
+        "expected automatic disarm upon landing touchdown (ticks={touch_ticks}, end_agl={end_agl:.3}m, min_agl={min_agl:.3}m, contact={max_contact}, vel_ned={end_v:?}, speeds={:?})",
+        rig.rotor_speeds_rad_s()
+    );
+    for _ in 0..400 {
+        rig.step_with_controls(neutral).expect("settle step");
+    }
+    let landed_geo = BodyEllipsoid::WGS84.fixed_to_geodetic(rig.body.output().position_ecef);
+    let landed_agl = landed_geo.height_m - rig.ground_elevation_m();
+    assert!(
+        landed_agl > 0.08 && landed_agl < 0.25,
+        "expected skids resting on ground plane, got {landed_agl:.3} m AGL"
     );
 }

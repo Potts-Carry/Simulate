@@ -188,6 +188,12 @@ fn propeller_joint_matrix(part: &UsdMeshPart, art: &AirframeArticulation) -> DMa
     } else {
         art.propeller_blade_angle_deg
     };
+    if part.prim_path.starts_with("/X500/Rotors/") {
+        let spin_sign = part
+            .custom_hinge_axis
+            .map_or(1.0, |a| if a.y >= 0.0 { 1.0 } else { -1.0 });
+        return DMat4::from_rotation_y(spin_sign * art.propeller_phase_rad);
+    }
     if part.prim_path.starts_with("/P38g/") {
         // The flight model integrates signed phase. The Curtiss blade frame
         // already sits on the pitch shaft at FS 61.875.

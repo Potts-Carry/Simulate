@@ -85,6 +85,7 @@ impl Flight {
             npc_fleet: crate::npc_fleet::NpcFleet::default(),
             weather,
             page: Some(feed),
+            gimbal_articulation: [0.0, 0.0, 0.0, 1.0],
         };
         flight.begin_flight()?;
         Ok(flight)

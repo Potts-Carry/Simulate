@@ -1,0 +1,89 @@
+{
+  "vehicle_id": "x500",
+  "name": "Holybro X500 V2",
+  "variant": "X500 V2 ARF + Pixhawk 6X/6C + M9N GPS + 3-axis EO/IR Gimbal",
+  "coordinate_frame": {
+    "modeling_usd": "+X right, +Y forward, +Z up, metres; Z=0 is underside of bottom center plate",
+    "rotor_layout": "PX4/Aviate Quad-X: Rotor0 front-right CCW, Rotor1 rear-left CCW, Rotor2 front-left CW, Rotor3 rear-right CW"
+  },
+  "frame": {
+    "wheelbase_diagonal_m": 0.500,
+    "arm_xy_m": 0.1767767,
+    "arm_tube_od_m": 0.016,
+    "arm_center_z_m": 0.016,
+    "center_plate_width_m": 0.144,
+    "center_plate_length_m": 0.144,
+    "bottom_plate_thickness_m": 0.002,
+    "top_plate_thickness_m": 0.0015,
+    "inter_plate_gap_m": 0.028,
+    "frame_mass_kg": 0.610,
+    "provenance": "sourced: Holybro X500 V2 official specifications (https://holybro.com/products/x500-v2-kits, https://docs.px4.io/main/en/frames_multicopter/holybro_x500v2_pixhawk5x.html). Note: adapters/sim-aviate/src/rotors.rs uses PX4 Gazebo arm_xy = 0.174 m (2.8 mm smaller)."
+  },
+  "landing_gear": {
+    "height_below_bottom_plate_m": 0.215,
+    "skid_contact_z_m": -0.215,
+    "leg_tube_od_m": 0.016,
+    "skid_tube_od_m": 0.010,
+    "skid_length_m": 0.260,
+    "skid_half_track_m": 0.142,
+    "foot_cap_od_m": 0.016,
+    "provenance": "sourced height (215 mm) and tube diameters (16 mm legs, 10 mm skids) from Holybro X500 V2 manual; track width and cap dimensions assumed from reference kit photography."
+  },
+  "propulsion": {
+    "motor_class": "Holybro 2216 KV920",
+    "motor_bell_od_m": 0.0278,
+    "motor_mount_patterns_mm": [16.0, 19.0],
+    "propeller_designation": "1045 (10 x 4.5 in)",
+    "propeller_diameter_m": 0.254,
+    "propeller_radius_m": 0.127,
+    "rotor_hub_z_m": 0.060,
+    "blade_count": 2,
+    "esc_module": "BLHeli-S 20A (XT30, 4S)",
+    "provenance": "sourced: Holybro X500 V2 ARF kit (2216 KV920 motors, 1045 propellers, BLHeli-S 20A ESCs); rotor_hub_z_m = 0.060 m matches adapters/sim-aviate/src/rotors.rs X500_ROTOR_HEIGHT_M."
+  },
+  "avionics": {
+    "flight_controller": {
+      "model": "Pixhawk 6X / 6C class enclosure",
+      "width_m": 0.044,
+      "length_m": 0.084,
+      "height_m": 0.018,
+      "provenance": "assumed representative envelope of Holybro Pixhawk 6X (84 x 44 x 18 mm) mounted on 4 elastomeric anti-vibration dampers."
+    },
+    "gps": {
+      "model": "Holybro M9N GPS V2",
+      "diameter_m": 0.051,
+      "height_m": 0.0185,
+      "mast_base_y_m": -0.056,
+      "mast_apex_z_m": 0.165,
+      "provenance": "sourced M9N V2 puck dimensions (51 mm dia x 18.5 mm height) from https://holybro.com/products/m9n-gps; mast height assumed to clear rotor plane by >100 mm."
+    },
+    "telemetry_radio": {
+      "model": "Holybro SiK Telemetry Radio class",
+      "length_m": 0.040,
+      "width_m": 0.022,
+      "height_m": 0.011,
+      "provenance": "assumed representative envelope for top-plate side-mounted SiK radio with SMA dipole."
+    }
+  },
+  "battery_and_rails": {
+    "rail_tube_od_m": 0.010,
+    "rail_length_m": 0.256,
+    "rail_half_spacing_m": 0.030,
+    "rail_center_z_m": -0.020,
+    "lipo_pack_m": [0.044, 0.138, 0.038],
+    "lipo_chemistry": "4S 5000 mAh LiPo, XT60",
+    "provenance": "assumed representative 4S 5000 mAh hard/soft pack envelope mounted aft on dual 10 mm carbon payload rails (rail diameter sourced from X500 V2 kit)."
+  },
+  "gimbal": {
+    "type": "3-axis stabilized EO/IR camera gimbal",
+    "hierarchy": "/X500/Gimbal/Base -> Yaw -> Roll -> Pitch",
+    "yaw_pivot_m": [0.0, 0.105, -0.056],
+    "roll_pivot_m": [0.0, 0.105, -0.098],
+    "pitch_pivot_m": [0.0, 0.105, -0.098],
+    "optical_center_m": [0.0, 0.132, -0.098],
+    "pan_range_deg": [-135.0, 135.0],
+    "tilt_range_deg": [-90.0, 30.0],
+    "roll_range_deg": [-45.0, 45.0],
+    "provenance": "assumed compact tactical EO/IR payload gimbal sized to clear X500 V2 front rails, 4S battery pack, and 215 mm landing gear skids across full sweep envelope."
+  }
+}

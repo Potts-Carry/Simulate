@@ -37,6 +37,7 @@ pub(crate) mod page_panels;
 #[cfg(not(target_arch = "wasm32"))]
 mod panel_bridge;
 mod pointer;
+mod remote_x500;
 pub(crate) mod surface_scale;
 mod touch;
 #[cfg(any(target_arch = "wasm32", test))]
@@ -110,6 +111,7 @@ pub struct FlightApp {
     cadence: cadence::FrameCadence,
     warmup: warmup::SceneryWarmup,
     google_3dtiles_key: Option<sim_maplibre::SecretString>,
+    remote: remote_x500::RemoteX500State,
 }
 
 impl FlightApp {
@@ -201,6 +203,7 @@ impl FlightApp {
             google_3dtiles_key: platform::google_3dtiles_key_from_env(),
             #[cfg(target_arch = "wasm32")]
             google_3dtiles_key: None,
+            remote: remote_x500::initial_remote_state(),
         };
         app.apply_launch_options()?;
         Ok(app)
@@ -223,13 +226,16 @@ impl FlightApp {
     // Read queued HID events as close to the flight step as possible.
     // Background and menu loops may have no display refresh to poll from.
     fn poll_gamepads(&mut self, event_loop: &ActiveEventLoop) {
-        let menu_inputs = self.gamepads.poll(
+        let (menu_inputs, pad_actions) = self.gamepads.poll_with_actions(
             &mut self.controls,
             &mut self.mapper,
             self.esc_menu.is_open(),
         );
         for input in menu_inputs {
             self.handle_menu_input(event_loop, input);
+        }
+        if !pad_actions.is_empty() {
+            self.handle_pad_actions(pad_actions);
         }
     }
 
@@ -349,6 +355,9 @@ impl FlightApp {
         if open {
             return;
         }
+        if !open && self.handle_gimbal_keyboard(event) {
+            return;
+        }
         if self.keyboard.handle(
             event,
             self.controls.keys(),
@@ -356,6 +365,7 @@ impl FlightApp {
             &mut self.flight,
         ) {
             self.controls.note_keyboard();
+            self.controls.note_operator_activity();
         } else if let Some(profile) = scenario_key(event) {
             self.select(event_loop, profile);
         } else if let Some(action) = cockpit_action(event) {

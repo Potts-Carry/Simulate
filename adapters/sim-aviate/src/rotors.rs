@@ -4,8 +4,19 @@ use sim_core::{ControlInputs, ThrusterWrench};
 
 use crate::{AviateBridgeError, FlightControllerCommand};
 
+mod bem;
+mod multibody;
 #[cfg(test)]
 mod tests;
+
+pub use bem::{
+    X500_BLADE_CHORD_M, X500_BODY_CDA_M2, X500_HUB_RADIUS_M, X500_PROP_RADIUS_M,
+    X500_ROOT_PITCH_RAD, X500_TIP_PITCH_RAD, X500AirState, X500BemPlant, x500_bem_params,
+};
+pub use multibody::{
+    SkidGroundPlane, X500_SKID_BELOW_CG_M, X500_SKID_HALF_LENGTH_M, X500_SKID_HALF_TRACK_M,
+    X500MultibodyPlant,
+};
 
 /// X500 rotor constants, from the PX4 model the Aviate SITL flies.
 const X500_ARM_M: f64 = 0.174;
@@ -56,7 +67,7 @@ impl Rotor {
         (speed_rad_s.clamp(0.0, self.max_speed_rad_s) / self.max_speed_rad_s).powi(2)
     }
 
-    fn wrench(&self, speed_rad_s: f64) -> ThrusterWrench {
+    pub(super) fn wrench(&self, speed_rad_s: f64) -> ThrusterWrench {
         let max_thrust_n = self.motor_constant * self.max_speed_rad_s.powi(2);
         let thrust_n = max_thrust_n * self.normalised_thrust(speed_rad_s);
         let reaction_nm = self.spin.reaction_sign() * self.moment_constant_m * thrust_n;

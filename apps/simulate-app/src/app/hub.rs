@@ -221,7 +221,12 @@ impl FlightApp {
             npc_count: self.flight.npc_count(),
             google_key_active: self.google_key_active(),
             google_3dtiles_status: self.google_3dtiles_status(),
-            controls: controls::controls_status(&self.controls),
+            controls: controls::controls_status(
+                &self.controls,
+                self.remote.enabled(),
+                self.remote.safety.state().hub_label(),
+                self.remote.addr_label(),
+            ),
             weather,
             airport_lighting: rig.map_or_else(
                 crate::esc_menu::view::AirportLightingUiStatus::default,
