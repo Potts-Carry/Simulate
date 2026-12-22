@@ -1,4 +1,4 @@
-use glam::{DQuat, DVec3, Mat4, Vec4};
+use glam::{DMat3, DQuat, DVec3, Mat4, Vec4};
 use maplibre::{
     coords::LatLon,
     headless::{AltitudeReference, ViewSlotMask},
@@ -448,6 +448,39 @@ fn gunsight_combiner_dispatches_as_optical_reticle_and_other_glass_stays_plain()
     assert_eq!(material_kind(reflector, false, true, false), KIND_GUNSIGHT);
     assert_eq!(material_kind(condenser, false, true, false), 1.0);
     assert_eq!(material_kind(windscreen, false, true, false), 1.0);
+}
+
+#[test]
+fn ownship_translucent_parts_draw_post_weather_while_opaque_and_traffic_stay_pre_weather() {
+    let target = Geodetic::from_degrees(40.69, -74.17, 150.0);
+    let stamp = stamp_looking_north_at(&target);
+    let asset = UsdAircraftAsset::p38g_shared().unwrap();
+    let lib = library(asset.as_ref().clone());
+    let view = AircraftSlotView {
+        stamp: &stamp,
+        sun_enu: glam::DVec3::new(0.0, 1.0, 0.8).normalize(),
+        daylight: 1.0,
+        ownship_role: SlotCameraRole::CockpitInterior,
+        slot: slot(0),
+        shutter_s: 1.0 / 60.0,
+        hide_cockpit_controls: false,
+    };
+    let ownship = pack_slot_draws(&lib, &[aircraft_at(&target, true)], None, &view);
+    assert!(
+        ownship
+            .iter()
+            .any(|d| d.post_weather && d.translucent && !d.casts_shadow),
+        "expected ownship translucent parts (gunsight/glass) in post_weather pass"
+    );
+    assert!(
+        ownship.iter().all(|d| d.post_weather == d.translucent),
+        "ownship post_weather flag must match translucent"
+    );
+    let traffic = pack_slot_draws(&lib, &[aircraft_at(&target, false)], None, &view);
+    assert!(
+        traffic.iter().all(|d| !d.post_weather),
+        "distant traffic parts must remain in pre-weather pass"
+    );
 }
 
 mod interior;

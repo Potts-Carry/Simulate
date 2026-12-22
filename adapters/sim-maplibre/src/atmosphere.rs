@@ -16,7 +16,7 @@ use maplibre::{
 
 use crate::{
     ConformalFrameStamp, GOOGLE_3DTILES_PASS, OSM_WATER_CUTOUT_PASS, OSM_WATER_SURFACE_PASS,
-    USD_AIRCRAFT_PASS,
+    USD_AIRCRAFT_PASS, usd_pass::USD_AIRCRAFT_TRANSLUCENT_PASS,
 };
 
 mod clouds;
@@ -273,7 +273,8 @@ impl Plugin<HeadlessEnvironment> for AtmospherePlugin {
         draw_graph.add_node_edge(ATMOSPHERE_SKY_PASS, USD_AIRCRAFT_PASS)?;
         draw_graph.add_node_edge(USD_AIRCRAFT_PASS, VOLUMETRIC_CLOUDS_PASS)?;
         draw_graph.add_node_edge(VOLUMETRIC_CLOUDS_PASS, WEATHER_POST_PASS)?;
-        draw_graph.add_node_edge(WEATHER_POST_PASS, OVERLAY_PASS)?;
+        draw_graph.add_node_edge(WEATHER_POST_PASS, USD_AIRCRAFT_TRANSLUCENT_PASS)?;
+        draw_graph.add_node_edge(USD_AIRCRAFT_TRANSLUCENT_PASS, OVERLAY_PASS)?;
         Ok(())
     }
 }

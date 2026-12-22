@@ -10,7 +10,7 @@
 
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
-use glam::{DMat3, DMat4, DQuat, DVec3};
+use glam::{DMat4, DVec3};
 use maplibre::{
     headless::{Placement3d, ViewSlotId, environment::HeadlessEnvironment},
     kernel::Kernel,
@@ -21,15 +21,13 @@ use maplibre::{
     tcs::world::World,
 };
 use sim_core::AirframeArticulation;
-use sim_geo::{Geodetic, LocalFrame};
 
 use crate::{
-    ConformalFrameStamp, PartRole, PartSurface, SlotCameraRole,
-    pose::{anchor_enu_from_local_enu, clip_from_anchor_enu, local_enu_from_geodetic},
+    ConformalFrameStamp, PartRole, PartSurface, SlotCameraRole, pose::clip_from_anchor_enu,
 };
 
 mod draw_block;
-pub(crate) use draw_block::{DrawBlock, PackedDraw};
+pub(crate) use draw_block::{DrawBlock, PackedDraw, enu_from_aircraft, sun_in_anchor_enu};
 mod gpu;
 mod library;
 mod node;
@@ -52,8 +50,10 @@ pub(crate) use textures::AssetTexturesGpu;
 #[cfg(test)]
 pub(crate) use textures::first_fitting_level;
 
-/// Draw-graph node label of the aircraft pass.
+/// Draw-graph node label of the aircraft pass (opaque parts + distant traffic translucents).
 pub const USD_AIRCRAFT_PASS: &str = "usd_aircraft_pass";
+/// Draw-graph node label for ownship translucent parts drawn after clouds and tonemapping.
+pub const USD_AIRCRAFT_TRANSLUCENT_PASS: &str = "usd_aircraft_translucent_pass";
 
 /// Bytes per draw in a slot's uniform buffer (the dynamic-offset alignment).
 pub(crate) const DRAW_STRIDE: u64 = 256;
@@ -140,10 +140,15 @@ impl Plugin<HeadlessEnvironment> for UsdScene3dPlugin {
         })?;
         let draw_graph = &mut renderer.render_graph;
         draw_graph.add_node(USD_AIRCRAFT_PASS, node::UsdAircraftPassNode)?;
+        draw_graph.add_node(
+            USD_AIRCRAFT_TRANSLUCENT_PASS,
+            node::UsdAircraftTranslucentPassNode,
+        )?;
         draw_graph.add_node(USD_SHADOW_PASS, node::AircraftShadowNode)?;
         draw_graph.add_node_edge(SCENE_3D_PASS, USD_SHADOW_PASS)?;
         draw_graph.add_node_edge(USD_SHADOW_PASS, USD_AIRCRAFT_PASS)?;
-        draw_graph.add_node_edge(USD_AIRCRAFT_PASS, OVERLAY_PASS)?;
+        draw_graph.add_node_edge(USD_AIRCRAFT_PASS, USD_AIRCRAFT_TRANSLUCENT_PASS)?;
+        draw_graph.add_node_edge(USD_AIRCRAFT_TRANSLUCENT_PASS, OVERLAY_PASS)?;
         Ok(())
     }
 }
@@ -316,6 +321,7 @@ fn pack_instance(
         );
         draw.casts_shadow = instance.ownship && !draw.translucent;
         draw.exterior_windshield = gpu::is_exterior_windshield(instance.ownship, part);
+        draw.post_weather = instance.ownship && draw.translucent;
         packed.push((distance, draw));
     }
 }
@@ -427,6 +433,7 @@ fn pack_part(
             dial_detail: part.role.is_dial_detail(),
             cabin_occluder: xforms.interior_shell && !translucent,
             exterior_windshield: false,
+            post_weather: false,
             uniform: block,
         },
     )
@@ -453,47 +460,4 @@ fn emissive(rgb: [f32; 3], scale: f32, glow: [f32; 3], metallic: f32) -> [f32; 4
     let [r, g, b] = rgb;
     let [gr, gg, gb] = glow;
     [r * scale + gr, g * scale + gg, b * scale + gb, metallic]
-}
-
-/// Model transform from the aircraft's USD axes into the slot's anchor ENU frame.
-pub(crate) fn enu_from_aircraft(
-    stamp: &ConformalFrameStamp,
-    placement: &Placement3d,
-) -> Option<DMat4> {
-    let geodetic = Geodetic {
-        lat_rad: placement.position.latitude.to_radians(),
-        lon_rad: placement.position.longitude.to_radians(),
-        height_m: placement.altitude_meters + stamp.geoid_undulation_m,
-    };
-    let offset = local_enu_from_geodetic(stamp, &geodetic, stamp.geoid_undulation_m)?;
-    let [x, y, z, w] = placement.orientation.enu_from_body;
-    let local_from_body = DMat3::from_quat(DQuat::from_xyzw(x, y, z, w).normalize());
-    let anchor_from_local = anchor_enu_from_local_enu(
-        stamp,
-        placement.position.latitude,
-        placement.position.longitude,
-    );
-    let rotation = anchor_from_local * local_from_body;
-    rotation.is_finite().then(|| {
-        DMat4::from_cols(
-            rotation.x_axis.extend(0.0),
-            rotation.y_axis.extend(0.0),
-            rotation.z_axis.extend(0.0),
-            offset.extend(1.0),
-        )
-    })
-}
-
-/// Direction to the sun in the slot's anchor ENU frame and a daylight factor in `[0, 1]`.
-pub(crate) fn sun_in_anchor_enu(stamp: &ConformalFrameStamp, sun_ecef: DVec3) -> (DVec3, f32) {
-    let anchor = Geodetic::from_degrees(stamp.anchor.lat_deg, stamp.anchor.lon_deg, 0.0);
-    let local = LocalFrame::at(&anchor);
-    let sun = sun_ecef.normalize_or(local.up());
-    let enu = DVec3::new(
-        sun.dot(local.east()),
-        sun.dot(local.north()),
-        sun.dot(local.up()),
-    );
-    let t = ((enu.z + 0.05) / 0.25).clamp(0.0, 1.0);
-    (enu, (t * t * (3.0 - 2.0 * t)) as f32)
 }

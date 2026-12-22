@@ -1,7 +1,13 @@
 //! Per-part uniforms shared by direct and reflected aircraft draws.
 
 use super::{AssetKey, DRAW_BYTES};
-use glam::Mat4;
+use crate::{
+    ConformalFrameStamp,
+    pose::{anchor_enu_from_local_enu, local_enu_from_geodetic},
+};
+use glam::{DMat3, DMat4, DQuat, DVec3, Mat4};
+use maplibre::headless::Placement3d;
+use sim_geo::{Geodetic, LocalFrame};
 
 /// One packed draw of one part in one slot.
 #[derive(Clone, Debug, PartialEq)]
@@ -17,6 +23,9 @@ pub(crate) struct PackedDraw {
     pub(crate) cabin_occluder: bool,
     /// Exterior cockpit/canopy glazing on ownship that receives windshield rain & ice.
     pub(crate) exterior_windshield: bool,
+    /// Ownship translucent parts drawn after weather/clouds/tonemap so clouds never paint over
+    /// the reflector gunsight reticle, canopy glazing, or spinning propeller blur.
+    pub(crate) post_weather: bool,
     pub(crate) uniform: DrawBlock,
 }
 
@@ -71,4 +80,47 @@ pub(super) fn radio_codes(line: [u8; 16]) -> [f32; 4] {
         *word = code as f32;
     }
     words
+}
+
+/// Model transform from the aircraft's USD axes into the slot's anchor ENU frame.
+pub(crate) fn enu_from_aircraft(
+    stamp: &ConformalFrameStamp,
+    placement: &Placement3d,
+) -> Option<DMat4> {
+    let geodetic = Geodetic {
+        lat_rad: placement.position.latitude.to_radians(),
+        lon_rad: placement.position.longitude.to_radians(),
+        height_m: placement.altitude_meters + stamp.geoid_undulation_m,
+    };
+    let offset = local_enu_from_geodetic(stamp, &geodetic, stamp.geoid_undulation_m)?;
+    let [x, y, z, w] = placement.orientation.enu_from_body;
+    let local_from_body = DMat3::from_quat(DQuat::from_xyzw(x, y, z, w).normalize());
+    let anchor_from_local = anchor_enu_from_local_enu(
+        stamp,
+        placement.position.latitude,
+        placement.position.longitude,
+    );
+    let rotation = anchor_from_local * local_from_body;
+    rotation.is_finite().then(|| {
+        DMat4::from_cols(
+            rotation.x_axis.extend(0.0),
+            rotation.y_axis.extend(0.0),
+            rotation.z_axis.extend(0.0),
+            offset.extend(1.0),
+        )
+    })
+}
+
+/// Direction to the sun in the slot's anchor ENU frame and a daylight factor in `[0, 1]`.
+pub(crate) fn sun_in_anchor_enu(stamp: &ConformalFrameStamp, sun_ecef: DVec3) -> (DVec3, f32) {
+    let anchor = Geodetic::from_degrees(stamp.anchor.lat_deg, stamp.anchor.lon_deg, 0.0);
+    let local = LocalFrame::at(&anchor);
+    let sun = sun_ecef.normalize_or(local.up());
+    let enu = DVec3::new(
+        sun.dot(local.east()),
+        sun.dot(local.north()),
+        sun.dot(local.up()),
+    );
+    let t = ((enu.z + 0.05) / 0.25).clamp(0.0, 1.0);
+    (enu, (t * t * (3.0 - 2.0 * t)) as f32)
 }

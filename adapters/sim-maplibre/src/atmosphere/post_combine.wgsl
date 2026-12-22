@@ -61,31 +61,35 @@ fn sample_transmittance(r_km: f32, mu: f32, rg_km: f32) -> vec3<f32> {
     return textureSampleLevel(transmittance_lut, clamp_sampler, uv, 0.0).rgb;
 }
 
-// Add this frame's emission before the depth-aware upsample. A distant
-// flash neither resets unrelated cloud history nor leaves an afterimage.
-fn lit_clouds(uv: vec2<f32>) -> vec4<f32> {
-    let clouds = textureSampleLevel(clouds_tex, clamp_sampler, uv, 0.0);
-    // A foreground hole in temporal history contributes no cloud light.
-    if (clouds.a > 1.0) { return vec4<f32>(0.0, 0.0, 0.0, 1.0); }
+// Load one low-res cloud texel without filtering foreground hole sentinels.
+fn lit_cloud_texel(coord: vec2<i32>, dims: vec2<i32>) -> vec4<f32> {
+    let c = clamp(coord, vec2<i32>(0), dims - vec2<i32>(1));
+    let clouds = textureLoad(clouds_tex, c, 0);
+    if (clouds.a > 1.0) { return clouds; }
     let local = max(u_atmo.field.cells[0].radii.w, u_atmo.field.cells[1].radii.w);
     if (max(local, u_atmo.wind_and_post.z) <= 0.0) { return clouds; }
-    let flash = textureSampleLevel(cloud_depth_flash, clamp_sampler, uv, 0.0).g;
+    let flash = textureLoad(cloud_depth_flash, c, 0).g;
     return clouds + flash * vec4<f32>(0.74, 0.78, 1.0, 0.0);
 }
 
 // A tile arriving at the horizon changes its depth even through a
 // completely opaque cloud. Keep the spatial reconstruction from the
-// same four taps so the hidden horizon cannot redraw a line in the sky.
+// same valid unblocked taps so the hidden horizon cannot redraw a line in the sky.
 struct CloudFootprint {
     spatial: vec4<f32>,
+    spatial_weight: f32,
     bilateral: vec4<f32>,
     depth_weight: f32,
     max_transmittance: f32,
 };
 
 fn add_cloud_tap(taps: ptr<function, CloudFootprint>, light: vec4<f32>, area: f32, error: f32) {
+    // Skip foreground hole sentinels (`a > 1.0`) so thin cockpit struts never
+    // inject fake clear-sky blue halos into neighbouring cloud pixels.
+    if (light.a > 1.0) { return; }
     let weight = area * (1.0 - smoothstep(0.06, 0.45, error));
     (*taps).spatial += light * area;
+    (*taps).spatial_weight += area;
     (*taps).bilateral += light * weight;
     (*taps).depth_weight += weight;
     (*taps).max_transmittance = max((*taps).max_transmittance, light.a);
@@ -93,34 +97,56 @@ fn add_cloud_tap(taps: ptr<function, CloudFootprint>, light: vec4<f32>, area: f3
 
 fn resolve_cloud_taps(taps: CloudFootprint) -> vec4<f32> {
     let visible = cloud_edge_weight(taps.max_transmittance);
-    return mix(taps.spatial, taps.bilateral / taps.depth_weight, visible);
+    let spatial = taps.spatial / max(taps.spatial_weight, 1e-5);
+    return mix(spatial, taps.bilateral / max(taps.depth_weight, 1e-5), visible);
 }
 
 fn bilateral_clouds(uv: vec2<f32>, d_full: f32) -> vec4<f32> {
-    let dims = vec2<f32>(textureDimensions(clouds_tex));
+    let dims_u = textureDimensions(clouds_tex);
+    let dims = vec2<f32>(dims_u);
+    let dims_i = vec2<i32>(dims_u);
     let grid = uv * dims - vec2<f32>(0.5);
     let base = floor(grid);
+    let base_i = vec2<i32>(base);
     let f = fract(grid);
     var taps: CloudFootprint;
     // Bilinear reconstruction with a relative reversed-Z edge test. Adjacent
     // sky and terrain samples must never bleed over the cockpit silhouette.
-    for (var y = 0u; y <= 1u; y++) {
-        for (var x = 0u; x <= 1u; x++) {
+    for (var y = 0; y <= 1; y++) {
+        for (var x = 0; x <= 1; x++) {
             let offset = vec2<f32>(f32(x), f32(y));
+            let coord = base_i + vec2<i32>(x, y);
             let suv = (base + offset + vec2<f32>(0.5)) / dims;
             let ds = textureSampleLevel(scene_depth_tex, depth_sampler, suv, 0.0).r;
             let dt = textureSampleLevel(terrain_depth_tex, depth_sampler, suv, 0.0).r;
             let dn = max(ds, dt);
             let error = abs(d_full - dn) / max(max(d_full, dn), 1e-8);
             let spatial = vec2<f32>(1.0) - abs(offset - f);
-            add_cloud_tap(&taps, lit_clouds(suv), spatial.x * spatial.y, error);
+            add_cloud_tap(&taps, lit_cloud_texel(coord, dims_i), spatial.x * spatial.y, error);
         }
     }
     if (taps.depth_weight < 0.001) {
         if (d_full > 0.0 && length(world_from_uv_depth(uv, d_full)) < 150.0) {
             return vec4<f32>(0.0, 0.0, 0.0, 1.0);
         }
-        return lit_clouds(uv);
+        // Ring-2 fallback: gather unblocked surrounding low-res texels around thin struts/sights.
+        var ring_sum = vec4<f32>(0.0);
+        var ring_w = 0.0;
+        for (var oy = -1; oy <= 2; oy++) {
+            for (var ox = -1; ox <= 2; ox++) {
+                let sample = lit_cloud_texel(base_i + vec2<i32>(ox, oy), dims_i);
+                if (sample.a <= 1.0) {
+                    let delta = vec2<f32>(f32(ox), f32(oy)) - f;
+                    let w = 1.0 / (0.25 + dot(delta, delta));
+                    ring_sum += sample * w;
+                    ring_w += w;
+                }
+            }
+        }
+        if (ring_w > 0.0) {
+            return ring_sum / ring_w;
+        }
+        return vec4<f32>(0.0, 0.0, 0.0, 1.0);
     }
     return resolve_cloud_taps(taps);
 }
@@ -299,7 +325,8 @@ fn combine(in: FullscreenOut) -> vec4<f32> {
     if (has_clouds && ds > 1.2 * dt) {
         color = foreground_shadow(color, world_from_uv_depth(in.uv, ds));
     }
-    if (has_clouds && d_full <= 0.05) {
+    let near_foreground = d_full > 0.0 && length(world_from_uv_depth(in.uv, d_full)) < 6.0;
+    if (has_clouds && !near_foreground) {
         let clouds = bilateral_clouds(in.uv, d_full);
         color = color * clouds.a + clouds.rgb;
     }

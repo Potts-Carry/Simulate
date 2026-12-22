@@ -11,9 +11,9 @@ use maplibre::{
     tcs::world::World,
 };
 
-use super::USD_AIRCRAFT_PASS;
 use super::gpu::{SlotGpu, UsdPassGpu, UsdPassState};
 use super::shadow::gpu::begin_caster_pass;
+use super::{USD_AIRCRAFT_PASS, USD_AIRCRAFT_TRANSLUCENT_PASS};
 
 pub(crate) const USD_SHADOW_PASS: &str = "usd_aircraft_shadow";
 
@@ -60,6 +60,7 @@ impl Node for UsdAircraftPassNode {
         };
         let mut pass = begin_pass(
             &mut render_context.command_encoder,
+            USD_AIRCRAFT_PASS,
             render_target,
             multisampling_texture.as_ref(),
             depth_texture,
@@ -70,29 +71,82 @@ impl Node for UsdAircraftPassNode {
             pass.set_bind_group(0, &slot_gpu.bind_group, &[0]);
             pass.draw(0..4, 0..1);
         }
-        let mut bound = None;
-        let mut bound_textures = None;
-        for command in &slot_gpu.commands {
-            let Some(Some(mesh)) = gpu
-                .meshes
-                .get(&command.asset)
-                .and_then(|meshes| meshes.get(command.part_index))
-            else {
-                continue;
-            };
-            if bound != Some(command.pipeline) {
-                pass.set_pipeline(gpu.pipeline(command.pipeline));
-                bound = Some(command.pipeline);
-            }
-            if bound_textures != Some(command.asset) {
-                pass.set_bind_group(2, gpu.textures(command.asset), &[]);
-                bound_textures = Some(command.asset);
-            }
-            pass.set_bind_group(0, &slot_gpu.bind_group, &[command.offset]);
-            pass.set_vertex_buffer(0, mesh.vertices.slice(..));
-            pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..mesh.count, 0, 0..1);
+        draw_filtered_commands(&mut pass, gpu, slot_gpu, |c| !c.post_weather);
+    }
+}
+
+/// Draws ownship translucent parts (gunsight combiner, canopy glazing, propeller discs)
+/// after clouds and tonemapping so weather never overwrites the collimated reticle.
+pub(super) struct UsdAircraftTranslucentPassNode;
+
+impl Node for UsdAircraftTranslucentPassNode {
+    fn writes_custom_scene_depth(&self) -> bool {
+        false
+    }
+
+    fn has_active_work(&self, _resources: &RenderResources, world: &World) -> bool {
+        active_slot(world).is_some_and(|(_, s)| s.commands.iter().any(|c| c.post_weather))
+    }
+
+    fn run(&self, render_context: &mut RenderContext, state: &RenderResources, world: &World) {
+        let Some((gpu, slot_gpu)) = active_slot(world) else {
+            return;
+        };
+        if !slot_gpu.commands.iter().any(|c| c.post_weather) {
+            return;
         }
+        let (
+            Initialized(render_target),
+            Initialized(multisampling_texture),
+            Initialized(depth_texture),
+        ) = (
+            &state.render_target,
+            &state.multisampling_texture,
+            &state.depth_texture,
+        )
+        else {
+            return;
+        };
+        let mut pass = begin_pass(
+            &mut render_context.command_encoder,
+            USD_AIRCRAFT_TRANSLUCENT_PASS,
+            render_target,
+            multisampling_texture.as_ref(),
+            depth_texture,
+        );
+        pass.set_bind_group(1, &slot_gpu.shadow.receiver_group, &[]);
+        draw_filtered_commands(&mut pass, gpu, slot_gpu, |c| c.post_weather);
+    }
+}
+
+fn draw_filtered_commands(
+    pass: &mut wgpu::RenderPass<'_>,
+    gpu: &UsdPassGpu,
+    slot_gpu: &SlotGpu,
+    include: impl Fn(&super::gpu::DrawCommand) -> bool,
+) {
+    let mut bound = None;
+    let mut bound_textures = None;
+    for command in slot_gpu.commands.iter().filter(|c| include(c)) {
+        let Some(Some(mesh)) = gpu
+            .meshes
+            .get(&command.asset)
+            .and_then(|meshes| meshes.get(command.part_index))
+        else {
+            continue;
+        };
+        if bound != Some(command.pipeline) {
+            pass.set_pipeline(gpu.pipeline(command.pipeline));
+            bound = Some(command.pipeline);
+        }
+        if bound_textures != Some(command.asset) {
+            pass.set_bind_group(2, gpu.textures(command.asset), &[]);
+            bound_textures = Some(command.asset);
+        }
+        pass.set_bind_group(0, &slot_gpu.bind_group, &[command.offset]);
+        pass.set_vertex_buffer(0, mesh.vertices.slice(..));
+        pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
+        pass.draw_indexed(0..mesh.count, 0, 0..1);
     }
 }
 
@@ -186,6 +240,7 @@ fn draw_opaque_ownship(
 /// Opens a pass that keeps the map's colour (resolving MSAA when enabled) and depth.
 fn begin_pass<'e>(
     encoder: &'e mut wgpu::CommandEncoder,
+    label: &'static str,
     render_target: &'e wgpu::TextureView,
     multisampling_texture: Option<&'e Texture>,
     depth_texture: &'e Texture,
@@ -201,7 +256,7 @@ fn begin_pass<'e>(
     };
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         multiview_mask: None,
-        label: Some(USD_AIRCRAFT_PASS),
+        label: Some(label),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
             depth_slice: None,
             view,

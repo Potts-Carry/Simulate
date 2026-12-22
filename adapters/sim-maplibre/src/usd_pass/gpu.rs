@@ -67,6 +67,7 @@ pub(crate) struct DrawCommand {
     pub(super) dial_detail: bool,
     pub(super) cabin_occluder: bool,
     pub(crate) exterior_windshield: bool,
+    pub(super) post_weather: bool,
 }
 
 /// Pipeline variants of the pass.
@@ -362,6 +363,7 @@ impl UsdPassGpu {
                 dial_detail: draw.dial_detail,
                 cabin_occluder: draw.cabin_occluder,
                 exterior_windshield: draw.exterior_windshield,
+                post_weather: draw.post_weather,
             });
         }
         queue.write_buffer(&slot_gpu.uniforms, 0, &slot_gpu.staging);
