@@ -66,36 +66,52 @@ fn a_shipped_occlusion_table_changes_nothing_but_stands_in_for_the_bake() {
     for (airframe, file) in BAKED {
         let baked_here = airframe.compose(None).unwrap();
         let shipped = UsdAircraftAsset::builtin(airframe).unwrap();
-        assert_eq!(baked_here.parts().len(), shipped.parts().len(), "{file}");
-        let (mut vertices, mut apart, mut worst) = (0_usize, 0_usize, 0.0_f32);
-        for (here, ship) in baked_here.parts().iter().zip(shipped.parts()) {
-            assert_eq!(here.prim_path, ship.prim_path);
-            assert_eq!(here.role, ship.role);
-            assert_eq!(here.material, ship.material);
-            assert_eq!(here.double_sided, ship.double_sided);
-            assert_eq!(here.rest_to_aircraft, ship.rest_to_aircraft);
-            assert_eq!(here.indices, ship.indices);
-            assert_eq!(here.vertices.len(), ship.vertices.len());
-            for (a, b) in here.vertices.iter().zip(&ship.vertices) {
-                assert_eq!(
-                    (a.position, a.normal, a.uv, a.tangent),
-                    (b.position, b.normal, b.uv, b.tangent)
-                );
-                let gap = (a.occlusion - b.occlusion).abs();
-                vertices += 1;
-                apart += usize::from(gap > VALUE_TOLERANCE);
-                worst = worst.max(gap);
-            }
-        }
-        assert!(vertices > 1_000, "{file}: {vertices} vertices");
-        assert!(
-            (apart as f64) <= (vertices as f64) * GRAZING_SHARE,
-            "{file}: {apart} of {vertices} vertices differ from a bake, worst {worst}; \
-             regenerate the table if the airframe or the bake changed"
-        );
-        assert_eq!(baked_here.bounding_radius_m(), shipped.bounding_radius_m());
-        assert_eq!(baked_here.lowest_point_z_m(), shipped.lowest_point_z_m());
+        assert_occlusion_matches(file, &baked_here, &shipped, true);
     }
+}
+
+fn assert_occlusion_matches(
+    file: &str,
+    baked_here: &UsdAircraftAsset,
+    shipped: &UsdAircraftAsset,
+    check_tangents: bool,
+) {
+    assert_eq!(baked_here.parts().len(), shipped.parts().len(), "{file}");
+    let (mut vertices, mut apart, mut worst) = (0_usize, 0_usize, 0.0_f32);
+    for (here, ship) in baked_here.parts().iter().zip(shipped.parts()) {
+        assert_eq!(here.prim_path, ship.prim_path);
+        assert_eq!(here.role, ship.role);
+        assert_eq!(here.material, ship.material);
+        assert_eq!(here.double_sided, ship.double_sided);
+        assert_eq!(here.rest_to_aircraft, ship.rest_to_aircraft);
+        assert_eq!(here.indices, ship.indices);
+        assert_eq!(here.vertices.len(), ship.vertices.len());
+        for (a, b) in here.vertices.iter().zip(&ship.vertices) {
+            assert_eq!((a.position, a.normal, a.uv), (b.position, b.normal, b.uv));
+            if check_tangents {
+                assert_eq!(a.tangent, b.tangent);
+            }
+            let gap = (a.occlusion - b.occlusion).abs();
+            vertices += 1;
+            apart += usize::from(gap > VALUE_TOLERANCE);
+            worst = worst.max(gap);
+        }
+    }
+    assert!(vertices > 1_000, "{file}: {vertices} vertices");
+    assert!(
+        (apart as f64) <= (vertices as f64) * GRAZING_SHARE,
+        "{file}: {apart} of {vertices} vertices differ from a bake, worst {worst}; \
+         regenerate the table if the airframe or the bake changed"
+    );
+    assert_eq!(baked_here.bounding_radius_m(), shipped.bounding_radius_m());
+    assert_eq!(baked_here.lowest_point_z_m(), shipped.lowest_point_z_m());
+}
+
+#[test]
+fn a_shipped_p38g_occlusion_table_matches_a_fresh_bake() {
+    let baked_here = crate::usd_aircraft::procedural::p38g_unskinned(false).unwrap();
+    let shipped = crate::usd_aircraft::procedural::p38g_unskinned(true).unwrap();
+    assert_occlusion_matches("p38g.ao", &baked_here, &shipped, true);
 }
 
 #[test]
@@ -116,14 +132,18 @@ fn a_table_of_another_size_is_refused_and_the_airframe_baked() {
 }
 
 #[test]
-#[ignore = "rewrites builtin/data/*.ao from a bake on this machine"]
+#[ignore = "rewrites compact builtin/data/*.ao (leaving legacy c172.ao untouched)"]
 fn regenerate_occlusion_tables() {
-    for (airframe, file) in BAKED {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/usd_aircraft/builtin/data");
+    for (airframe, file) in [
+        (BuiltinAirframe::N642sp, "n642sp.ao"),
+        (BuiltinAirframe::DEcjb, "d_ecjb.ao"),
+    ] {
         let asset = airframe.compose(None).unwrap();
-        let table = occlusion::baked_table(asset.parts());
-        let out = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("src/usd_aircraft/builtin/data")
-            .join(file);
-        std::fs::write(out, table).unwrap();
+        let table = occlusion::baked_table_compact(asset.parts());
+        std::fs::write(dir.join(file), table).unwrap();
     }
+    let p38 = crate::usd_aircraft::procedural::p38g_unskinned(false).unwrap();
+    let table = occlusion::baked_table_compact(p38.parts());
+    std::fs::write(dir.join("p38g.ao"), table).unwrap();
 }

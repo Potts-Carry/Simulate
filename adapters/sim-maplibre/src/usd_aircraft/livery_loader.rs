@@ -34,7 +34,8 @@ impl UsdAircraftAsset {
             });
         };
         let layers = collect_usd_layers(pack);
-        Self::compose_layers(root, layers, pack.instrument_pack())
+        let donor = occlusion_donor(pack);
+        Self::compose_layers_with_donor(root, layers, pack.instrument_pack(), donor.as_deref())
     }
 
     /// Composes an [`sim_pack::ExternalLiveryBundle`] (either pre-projected `.usda` text or a
@@ -66,7 +67,13 @@ impl UsdAircraftAsset {
         }
         layers.push((livery_file, AssetBuffer::from(livery_usda.into_bytes())));
         layers.push((root_file.clone(), AssetBuffer::from(root_usda.into_bytes())));
-        Self::compose_layers(&root_file, layers, pack.instrument_pack())
+        let donor = occlusion_donor(pack);
+        Self::compose_layers_with_donor(
+            &root_file,
+            layers,
+            pack.instrument_pack(),
+            donor.as_deref(),
+        )
     }
 
     /// Composes either a built-in or runtime-imported livery `livery_id` on `variant`.
@@ -79,6 +86,15 @@ impl UsdAircraftAsset {
         }
         Self::from_syspack_livery(&variant.package, livery_id)
     }
+}
+
+fn occlusion_donor(pack: &sim_pack::LoadedSyspack) -> Option<std::sync::Arc<UsdAircraftAsset>> {
+    let airframe = match pack.manifest().id.as_str() {
+        "c172s" => BuiltinAirframe::N642sp,
+        "c172p" => BuiltinAirframe::DEcjb,
+        _ => return None,
+    };
+    UsdAircraftAsset::builtin(airframe).ok()
 }
 
 fn collect_usd_layers(pack: &sim_pack::LoadedSyspack) -> Vec<(String, AssetBuffer)> {

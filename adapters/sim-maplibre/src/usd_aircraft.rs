@@ -201,21 +201,31 @@ impl UsdAircraftAsset {
 
     /// The package supplies validated instrument bindings for the stage's
     /// display surfaces. A bare stage has no authority to choose a pack.
-    fn compose_layers(
+    fn compose_layers_with_donor(
         root: &str,
         layers: impl IntoIterator<Item = (String, AssetBuffer)>,
         instruments: Option<&sim_pack::InstrumentPackDocument>,
+        donor: Option<&UsdAircraftAsset>,
     ) -> Result<Self, MapAdapterError> {
         let mut resolver = EmbeddedUsdResolver::default();
         for (name, bytes) in layers {
             resolver.insert(&name, bytes);
         }
-        loader::load_aircraft(
+        loader::load_aircraft_with_donor(
             &resolver::normalize_asset_key(root),
             resolver,
             None,
+            donor,
             instruments,
         )
+    }
+
+    fn compose_layers(
+        root: &str,
+        layers: impl IntoIterator<Item = (String, AssetBuffer)>,
+        instruments: Option<&sim_pack::InstrumentPackDocument>,
+    ) -> Result<Self, MapAdapterError> {
+        Self::compose_layers_with_donor(root, layers, instruments, None)
     }
 
     pub(crate) fn from_parts(parts: Vec<UsdMeshPart>) -> Self {
@@ -351,70 +361,103 @@ impl UsdAircraftAsset {
         shutter_s: f64,
     ) -> Vec<UsdPartDraw> {
         let mount_vib = joints::mount_vibration_matrix(articulation.engine_vibration_rad);
+        let props = (
+            articulation.propeller_visual_for_engine(0, shutter_s),
+            articulation.propeller_visual_for_engine(1, shutter_s),
+        );
         let mut draws = Vec::with_capacity(self.parts.len());
         // Keep the unpowered lens visible by reflection alone. The electrical
         // controls scale emission from zero to the existing full-power levels.
         let beacon_emissive = lamp_emission(articulation.lights.beacon_flash_norm, 2.70);
         let land_emissive = lamp_emission(articulation.lights.landing_light_norm, 3.28);
+        let gear_stowed = articulation.gear_pos_norm < 0.03;
 
         for (part_index, part) in self.parts.iter().enumerate() {
             if !role_visible_to_camera(part.role, camera_role) {
                 continue;
             }
-            if !dials::instrument_part_shown(part, &articulation.instrument_needles) {
-                continue;
-            }
-            if articulation.gear_pos_norm < 0.03
-                && matches!(
-                    part.role,
-                    PartRole::GearStruts
-                        | PartRole::SpringLeft
-                        | PartRole::SpringRight
-                        | PartRole::NoseWheel
-                        | PartRole::NoseFork
-                        | PartRole::BrakeLeft
-                        | PartRole::BrakeRight
-                        | PartRole::WheelLeft
-                        | PartRole::WheelRight
-                        | PartRole::LandingLight
-                )
+            if (part.needle_channel.is_some() || matches!(part.role, PartRole::InstrumentPlate(_)))
+                && !dials::instrument_part_shown(part, &articulation.instrument_needles)
             {
                 continue;
             }
-            let engine_idx = usize::from(
-                part.prim_path.contains("PropRight") || part.prim_path == "/P38g/PropDiscRight",
-            );
-            let prop_vis = articulation.propeller_visual_for_engine(engine_idx, shutter_s);
-            let (opacity, emissive_scale, is_prop_disc) = match part.role {
-                PartRole::PropellerBlades => (prop_vis.blade_opacity, 1.0, false),
-                PartRole::PropellerDisc => (prop_vis.disc_opacity, 1.0, true),
-                PartRole::BeaconLight => (part.material.opacity, beacon_emissive, false),
-                PartRole::LandingLight => (part.material.opacity, land_emissive, false),
-                _ => (part.material.opacity, 1.0, false),
+            if gear_stowed && is_retracting_gear(part.role) {
+                continue;
+            }
+            let (opacity, emissive_scale, is_prop_disc, prop_vis) = match part.role {
+                PartRole::PropellerBlades | PartRole::PropellerDisc => {
+                    let right = part.prim_path.contains("PropRight")
+                        || part.prim_path == "/P38g/PropDiscRight";
+                    let vis = if right { props.1 } else { props.0 };
+                    if part.role == PartRole::PropellerDisc {
+                        (vis.disc_opacity, 1.0, true, Some(vis))
+                    } else {
+                        (vis.blade_opacity, 1.0, false, Some(vis))
+                    }
+                }
+                PartRole::BeaconLight => (part.material.opacity, beacon_emissive, false, None),
+                PartRole::LandingLight => (part.material.opacity, land_emissive, false, None),
+                _ => (part.material.opacity, 1.0, false, None),
             };
             if opacity <= 0.005 {
                 continue;
             }
-            let part_to_aircraft =
-                mount_vib * part.rest_to_aircraft * joints::joint_delta_matrix(part, articulation);
+            let part_to_aircraft = if joints::part_may_articulate(part) {
+                mount_vib * part.rest_to_aircraft * joints::joint_delta_matrix(part, articulation)
+            } else {
+                mount_vib * part.rest_to_aircraft
+            };
+            let (prop_phase_rad, blade_pitch_rad, shutter_blur_rad) =
+                pack_prop_blur(part, is_prop_disc, prop_vis);
             draws.push(UsdPartDraw {
                 part_index,
                 part_to_aircraft,
                 opacity,
                 emissive_scale,
-                // Positive Y rotation moves the +X blade towards -Z in disc UV.
-                prop_phase_rad: if is_prop_disc && part.prim_path.starts_with("/P38g/") {
-                    (-prop_vis.phase_rad).rem_euclid(std::f32::consts::TAU)
-                } else {
-                    prop_vis.phase_rad
-                },
-                blade_pitch_rad: prop_vis.blade_angle_deg.to_radians(),
-                shutter_blur_rad: prop_vis.shutter_blur_angle_rad,
+                prop_phase_rad,
+                blade_pitch_rad,
+                shutter_blur_rad,
                 is_prop_disc,
             });
         }
         draws
     }
+}
+
+const fn is_retracting_gear(role: PartRole) -> bool {
+    matches!(
+        role,
+        PartRole::GearStruts
+            | PartRole::SpringLeft
+            | PartRole::SpringRight
+            | PartRole::NoseWheel
+            | PartRole::NoseFork
+            | PartRole::BrakeLeft
+            | PartRole::BrakeRight
+            | PartRole::WheelLeft
+            | PartRole::WheelRight
+            | PartRole::LandingLight
+    )
+}
+
+fn pack_prop_blur(
+    part: &UsdMeshPart,
+    is_prop_disc: bool,
+    prop_vis: Option<sim_core::PropellerVisualState>,
+) -> (f32, f32, f32) {
+    prop_vis.map_or((0.0, 0.0, 0.0), |pv| {
+        // Positive Y rotation moves the +X blade towards -Z in disc UV.
+        let phase = if is_prop_disc && part.prim_path.starts_with("/P38g/") {
+            (-pv.phase_rad).rem_euclid(std::f32::consts::TAU)
+        } else {
+            pv.phase_rad
+        };
+        (
+            phase,
+            pv.blade_angle_deg.to_radians(),
+            pv.shutter_blur_angle_rad,
+        )
+    })
 }
 
 fn lamp_emission(power: f64, peak: f32) -> f32 {

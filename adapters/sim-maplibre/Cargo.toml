@@ -14,6 +14,7 @@ bytemuck = { workspace = true }
 cgmath = { workspace = true }
 draco-core = { workspace = true }
 earcut = { workspace = true }
+flate2 = { workspace = true }
 flightbag = { workspace = true }
 glam = { workspace = true }
 image = { workspace = true }

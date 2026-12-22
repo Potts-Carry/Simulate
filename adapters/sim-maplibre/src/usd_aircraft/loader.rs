@@ -40,6 +40,18 @@ pub(super) fn load_aircraft(
     baked_occlusion: Option<&[u8]>,
     instruments: Option<&sim_pack::InstrumentPackDocument>,
 ) -> Result<UsdAircraftAsset, MapAdapterError> {
+    load_aircraft_with_donor(identifier, resolver, baked_occlusion, None, instruments)
+}
+
+/// Like [`load_aircraft`], reusing baked occlusion from matching parts of `donor` when
+/// no dedicated table is supplied so livery switches avoid re-baking the full airframe.
+pub(super) fn load_aircraft_with_donor(
+    identifier: &str,
+    resolver: EmbeddedUsdResolver,
+    baked_occlusion: Option<&[u8]>,
+    donor: Option<&UsdAircraftAsset>,
+    instruments: Option<&sim_pack::InstrumentPackDocument>,
+) -> Result<UsdAircraftAsset, MapAdapterError> {
     let stage = Stage::builder()
         .schema_registry(openusd_schemas::schema_registry())
         .resolver(resolver)
@@ -97,8 +109,7 @@ pub(super) fn load_aircraft(
             detail: "could not assemble instrument plates".into(),
         });
     }
-    let mut aircraft =
-        UsdAircraftAsset::airframe_with_occlusion(identifier, parts, baked_occlusion);
+    let mut aircraft = finalize_aircraft(identifier, parts, baked_occlusion, donor);
     aircraft.display_atlas = atlas.map(std::sync::Arc::new);
     aircraft.enclosed_cabin = stage
         .default_prim()
@@ -111,6 +122,22 @@ pub(super) fn load_aircraft(
         })
         .unwrap_or(false);
     Ok(aircraft)
+}
+
+fn finalize_aircraft(
+    identifier: &str,
+    mut parts: Vec<UsdMeshPart>,
+    baked_occlusion: Option<&[u8]>,
+    donor: Option<&UsdAircraftAsset>,
+) -> UsdAircraftAsset {
+    if let Some(donor) = donor
+        && baked_occlusion.is_none()
+        && super::occlusion::reuse_baked_by_path(&mut parts, donor)
+    {
+        UsdAircraftAsset::from_parts(parts)
+    } else {
+        UsdAircraftAsset::airframe_with_occlusion(identifier, parts, baked_occlusion)
+    }
 }
 
 fn decode_mesh_prim(

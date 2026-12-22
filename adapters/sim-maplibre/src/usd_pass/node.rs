@@ -101,7 +101,9 @@ fn draw_casters(encoder: &mut wgpu::CommandEncoder, gpu: &UsdPassGpu, slot_gpu: 
     let mut pass = begin_caster_pass(encoder, &gpu.shadow.map);
     pass.set_pipeline(&gpu.shadow.caster);
     pass.set_bind_group(1, &slot_gpu.shadow.caster_group, &[]);
-    draw_opaque_ownship(&mut pass, gpu, slot_gpu, false, |c| c.casts_shadow);
+    draw_opaque_ownship(&mut pass, gpu, slot_gpu, false, |c| {
+        c.casts_shadow && !c.dial_detail
+    });
 }
 
 /// The 192 px mirror can omit small instruments. The shadow caster
@@ -148,7 +150,9 @@ pub(crate) fn cabin_silhouette(
             occlusion_query_set: None,
         });
     pass.set_pipeline(&gpu.cabin);
-    draw_opaque_ownship(&mut pass, gpu, slot, false, |c| c.cabin_occluder);
+    draw_opaque_ownship(&mut pass, gpu, slot, false, |c| {
+        c.cabin_occluder && !c.dial_detail
+    });
     true
 }
 

@@ -29,13 +29,7 @@ fn linear_table() -> [f32; 256] {
 }
 
 pub(super) fn to_srgb_byte(linear: f32) -> u8 {
-    let c = linear.clamp(0.0, 1.0);
-    let s = if c <= 0.003_130_8 {
-        c * 12.92
-    } else {
-        1.055 * c.powf(1.0 / 2.4) - 0.055
-    };
-    (s * 255.0).round() as u8
+    crate::usd_aircraft::skin::linear_to_srgb_byte(linear)
 }
 
 /// The next coarser level of `level` (`width` x `height`): each texel the
@@ -130,7 +124,9 @@ impl AtlasBuilder {
         ]
     }
 
-    /// The atlas with its full mip chain down to one texel.
+    /// The atlas with its full mip chain down to one texel. On `wasm32` the
+    /// finest level is dropped after downsampling to cut VRAM/upload by 4x
+    /// while preserving exact normalized `uv_rect` coordinates and `SIDE == FACE_PX`.
     pub(super) fn finish(self) -> DisplayAtlas {
         let linear = linear_table();
         let (mut w, mut h) = (self.width, self.height);
@@ -143,9 +139,15 @@ impl AtlasBuilder {
             (w, h) = ((w / 2).max(1), (h / 2).max(1));
             levels.push(next);
         }
+        let (mut width, mut height) = (self.width, self.height);
+        if cfg!(target_arch = "wasm32") && levels.len() > 1 {
+            levels.remove(0);
+            width = (width / 2).max(1);
+            height = (height / 2).max(1);
+        }
         DisplayAtlas {
-            width: self.width,
-            height: self.height,
+            width,
+            height,
             levels,
         }
     }

@@ -112,15 +112,28 @@ pub(crate) fn srgb_to_linear(c: f32) -> f32 {
     }
 }
 
-/// The sRGB byte of linear light `linear`.
+/// The sRGB byte of linear light `linear`, via a 4096-entry LUT above the linear toe.
 pub(crate) fn linear_to_srgb_byte(linear: f32) -> u8 {
+    static LUT: std::sync::OnceLock<[u8; 4097]> = std::sync::OnceLock::new();
     let c = linear.clamp(0.0, 1.0);
-    let s = if c <= 0.003_130_8 {
-        c * 12.92
-    } else {
-        1.055 * c.powf(1.0 / 2.4) - 0.055
-    };
-    (s * 255.0).round() as u8
+    if c <= 0.003_130_8 {
+        return (c * (12.92 * 255.0)).round() as u8;
+    }
+    let table = LUT.get_or_init(|| {
+        let mut t = [0_u8; 4097];
+        for (i, slot) in t.iter_mut().enumerate() {
+            let x = i as f32 / 4096.0;
+            let s = if x <= 0.003_130_8 {
+                x * 12.92
+            } else {
+                1.055 * x.powf(1.0 / 2.4) - 0.055
+            };
+            *slot = (s * 255.0).round() as u8;
+        }
+        t
+    });
+    let idx = (c * 4096.0).round() as usize;
+    table.get(idx).copied().unwrap_or(255)
 }
 
 /// The byte of a value in `0..1`.

@@ -1,7 +1,7 @@
 //! The airframes embedded in the binary: their OpenUSD layers, the ambient occlusion baked
 //! for them ahead of time, and the one composed copy of each that a process shares.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use openusd::ar::AssetBuffer;
 // The Cessna layers are the packages' own bytes, so the binary carries each once.
@@ -116,9 +116,7 @@ impl BuiltinAirframe {
             Self::DEcjb => Some(c172p()?),
             Self::C172 | Self::Raketa => None,
         };
-        let instruments = package
-            .as_ref()
-            .and_then(sim_pack::LoadedSyspack::instrument_pack);
+        let instruments = package.and_then(sim_pack::LoadedSyspack::instrument_pack);
         loader::load_aircraft(root, resolver, baked, instruments)
     }
 
@@ -134,16 +132,26 @@ impl BuiltinAirframe {
     }
 }
 
-fn c172s() -> Result<sim_pack::LoadedSyspack, MapAdapterError> {
-    sim_pack::builtin_c172s_package().map_err(|error| MapAdapterError::OpenUsd {
+fn c172s() -> Result<&'static sim_pack::LoadedSyspack, MapAdapterError> {
+    static PACK: OnceLock<sim_pack::LoadedSyspack> = OnceLock::new();
+    if let Some(pack) = PACK.get() {
+        return Ok(pack);
+    }
+    let loaded = sim_pack::builtin_c172s_package().map_err(|error| MapAdapterError::OpenUsd {
         detail: format!("C172S package failed verification: {error}"),
-    })
+    })?;
+    Ok(PACK.get_or_init(|| loaded))
 }
 
-fn c172p() -> Result<sim_pack::LoadedSyspack, MapAdapterError> {
-    sim_pack::builtin_c172p_package().map_err(|error| MapAdapterError::OpenUsd {
+fn c172p() -> Result<&'static sim_pack::LoadedSyspack, MapAdapterError> {
+    static PACK: OnceLock<sim_pack::LoadedSyspack> = OnceLock::new();
+    if let Some(pack) = PACK.get() {
+        return Ok(pack);
+    }
+    let loaded = sim_pack::builtin_c172p_package().map_err(|error| MapAdapterError::OpenUsd {
         detail: format!("C172P package failed verification: {error}"),
-    })
+    })?;
+    Ok(PACK.get_or_init(|| loaded))
 }
 
 impl UsdAircraftAsset {
@@ -176,7 +184,7 @@ impl UsdAircraftAsset {
 
     /// Composes `N172SP`, the selectable Cessna 172S Skyhawk SP factory demonstrator stage.
     pub fn embedded_c172s_n172sp() -> Result<Self, MapAdapterError> {
-        Self::from_syspack_livery(&c172s()?, "n172sp")
+        Self::from_syspack_livery(c172s()?, "n172sp")
     }
 
     /// A copy of `D-ECJB`, Mathias Rust's 1987 Reims F172P default Cessna 172P ownship stage.
@@ -186,7 +194,7 @@ impl UsdAircraftAsset {
 
     /// Composes `N53295`, the selectable 1982 Cessna 172P Skyhawk II per-tail stage.
     pub fn embedded_c172p_n53295() -> Result<Self, MapAdapterError> {
-        Self::from_syspack_livery(&c172p()?, "n53295")
+        Self::from_syspack_livery(c172p()?, "n53295")
     }
 
     /// A copy of the embedded `Raketa` (`retro_rocket_v4.usd`) OpenUSD stage.

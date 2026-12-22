@@ -187,11 +187,19 @@ pub(crate) fn pack_slot_draws(
     for instance in aircraft {
         pack_instance(library, instance, clip_from_enu, view, &mut packed);
     }
-    // Opaque first; translucent back to front so blending composes correctly.
+    // Group opaque draws by pipeline/texture state; sort translucent back to front.
     packed.sort_by(|(da, a), (db, b)| {
-        a.translucent
-            .cmp(&b.translucent)
-            .then_with(|| db.total_cmp(da))
+        a.translucent.cmp(&b.translucent).then_with(|| {
+            if a.translucent {
+                db.total_cmp(da)
+            } else {
+                (a.asset, a.double_sided, a.part_index).cmp(&(
+                    b.asset,
+                    b.double_sided,
+                    b.part_index,
+                ))
+            }
+        })
     });
     packed.into_iter().map(|(_, draw)| draw).collect()
 }

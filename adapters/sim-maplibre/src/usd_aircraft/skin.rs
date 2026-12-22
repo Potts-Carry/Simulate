@@ -18,6 +18,7 @@ mod tests;
 
 use glam::{Vec2, Vec3};
 
+pub(super) use map::linear_to_srgb_byte;
 pub use map::{SkinFormat, SkinMap};
 
 use crate::{PartSurface, SurfaceDetail, UsdMeshPart, UsdMeshVertex};

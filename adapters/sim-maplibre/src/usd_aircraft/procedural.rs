@@ -29,6 +29,9 @@ mod tests;
 
 use shapes::{Inside, MeshBuilder};
 
+/// Compact ambient occlusion table baked ahead of time for the P-38G airframe.
+const P38G_OCCLUSION: &[u8] = include_bytes!("builtin/data/p38g.ao");
+
 static SHARED_X500: Mutex<Option<Arc<UsdAircraftAsset>>> = Mutex::new(None);
 static SHARED_UAV: Mutex<Option<Arc<UsdAircraftAsset>>> = Mutex::new(None);
 static SHARED_P38G: Mutex<Option<Arc<UsdAircraftAsset>>> = Mutex::new(None);
@@ -101,7 +104,7 @@ impl UsdAircraftAsset {
             apply_p38_bare_metal_unskinned(&mut parts);
         }
         let atlas = p38_dials(&mut parts)?;
-        let mut asset = assemble("p38g", parts)?;
+        let mut asset = assemble_with_occlusion("p38g", parts, Some(P38G_OCCLUSION))?;
         asset.enclosed_cabin = true;
         asset.display_atlas = Some(Arc::new(atlas));
         asset.uv_flood_lamp_m =
@@ -233,6 +236,15 @@ fn p38_dials(parts: &mut Vec<UsdMeshPart>) -> Result<super::dials::DisplayAtlas,
 
 /// Rejects empty or non-finite geometry so a procedural asset fails loudly at construction.
 fn assemble(name: &str, parts: Vec<UsdMeshPart>) -> Result<UsdAircraftAsset, MapAdapterError> {
+    assemble_with_occlusion(name, parts, None)
+}
+
+/// Like [`assemble`], optionally applying a pre-baked occlusion table.
+fn assemble_with_occlusion(
+    name: &str,
+    parts: Vec<UsdMeshPart>,
+    baked: Option<&[u8]>,
+) -> Result<UsdAircraftAsset, MapAdapterError> {
     if parts.is_empty() {
         return Err(MapAdapterError::OpenUsd {
             detail: format!("procedural vehicle '{name}' produced zero mesh parts"),
@@ -253,7 +265,18 @@ fn assemble(name: &str, parts: Vec<UsdMeshPart>) -> Result<UsdAircraftAsset, Map
             });
         }
     }
-    Ok(UsdAircraftAsset::airframe(name, parts))
+    Ok(UsdAircraftAsset::airframe_with_occlusion(
+        name, parts, baked,
+    ))
+}
+
+#[cfg(test)]
+pub(super) fn p38g_unskinned(use_baked: bool) -> Result<UsdAircraftAsset, MapAdapterError> {
+    let prims = sim_p38g::p38g_mesh_prims();
+    let mut parts: Vec<UsdMeshPart> = prims.into_iter().map(p38_part).collect();
+    let _ = p38_dials(&mut parts)?;
+    let baked = use_baked.then_some(P38G_OCCLUSION);
+    assemble_with_occlusion("p38g", parts, baked)
 }
 
 /// One single-sided part at `rest` in the aircraft frame.

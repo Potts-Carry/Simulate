@@ -11,6 +11,41 @@ pub(super) fn mount_vibration_matrix([rx, ry, rz]: [f64; 3]) -> DMat4 {
     )
 }
 
+/// False for purely static roles without control joints or moving prim names,
+/// letting `evaluate_draws_exposed` skip `joint_delta_matrix`.
+pub(super) fn part_may_articulate(part: &UsdMeshPart) -> bool {
+    if !part.control_joints.is_empty() {
+        return true;
+    }
+    let static_role = matches!(
+        part.role,
+        PartRole::CabinInterior
+            | PartRole::CabinExterior
+            | PartRole::WingStructure
+            | PartRole::NoseCowling
+            | PartRole::DisplaySurface
+            | PartRole::NavReadout(_)
+            | PartRole::CabinGlass
+            | PartRole::PilotFigure
+            | PartRole::BeaconLight
+    );
+    if !static_role {
+        return true;
+    }
+    let p = part.prim_path.as_str();
+    p.contains("CoolantFlap")
+        || p.contains("OilShutter")
+        || p.contains("TrimTab")
+        || p.contains("GearDoor")
+        || p.starts_with("/P38g/Gear/")
+        || (p.starts_with("/P38g/")
+            && (p.contains("Aileron")
+                || p.contains("Elevator")
+                || p.contains("Rudder")
+                || p.contains("Flap")
+                || p.contains("FowlerRail")))
+}
+
 pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation) -> DMat4 {
     if part.prim_path.starts_with("/P38g/")
         && let Some(delta) = p38_surface(part, art)

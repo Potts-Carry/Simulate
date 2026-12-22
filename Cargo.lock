@@ -6715,6 +6715,7 @@ dependencies = [
  "cgmath",
  "draco-core",
  "earcut",
+ "flate2",
  "flightbag",
  "flightdeck-map",
  "glam 0.33.12",

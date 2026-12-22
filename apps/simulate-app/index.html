@@ -345,7 +345,7 @@
       #touch-cockpit[data-collapsed="true"] .tc-popover { display: none; }
       @media (prefers-reduced-motion: reduce) { .bar[data-unknown] .fill { animation: none; width: 100%; opacity: 0.4; } }
     </style>
-    <link data-trunk rel="rust" data-bin="simulate-app" data-initializer="boot.mjs" />
+    <link data-trunk rel="rust" data-bin="simulate-app" data-initializer="boot.mjs" data-cargo-profile="wasm-release" data-wasm-opt="s" data-wasm-opt-params="--enable-bulk-memory-opt --enable-nontrapping-float-to-int" />
     <link data-trunk rel="copy-file" href="opfs-writer.js" />
   </head>
   <body>

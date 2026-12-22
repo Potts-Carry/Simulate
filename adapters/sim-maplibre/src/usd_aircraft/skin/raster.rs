@@ -14,6 +14,11 @@ const EDGE_REACH: f32 = 0.75;
 const EMPTY: u8 = 0;
 const EDGE: u8 = 1;
 const INSIDE: u8 = 2;
+const QUEUED: u8 = 3;
+
+const fn is_painted(cover: u8) -> bool {
+    cover == EDGE || cover == INSIDE
+}
 
 /// One corner of a triangle: where it lands in the atlas, and the surface
 /// there in the aircraft frame.
@@ -53,6 +58,13 @@ struct Band<'a> {
     normal: &'a mut [u8],
     orm: &'a mut [u8],
     coverage: &'a mut [u8],
+}
+
+struct DilateUpdate {
+    index: usize,
+    albedo: [u8; 4],
+    normal: [u8; 2],
+    orm: [u8; 4],
 }
 
 impl Canvas {
@@ -124,54 +136,145 @@ impl Canvas {
 
     /// Spreads every island's edge texels `passes` texels into its gutter,
     /// each empty texel taking the mean of its painted neighbours.
+    /// Uses a border frontier list so passes never clone or rescan the full grid.
     pub(crate) fn dilate(&mut self, passes: u32) {
+        if passes == 0 {
+            return;
+        }
         let side = self.side as usize;
+        let mut frontier = self.seed_frontier(side);
+        let mut next_frontier = Vec::new();
+        let mut updates: Vec<DilateUpdate> = Vec::new();
         for _ in 0..passes {
-            let snapshot = self.coverage.clone();
-            for (index, &cover) in snapshot.iter().enumerate() {
-                if cover != EMPTY {
-                    continue;
+            if frontier.is_empty() {
+                break;
+            }
+            updates.clear();
+            for &index in &frontier {
+                if let Some(update) = self.average_neighbours(index, side) {
+                    updates.push(update);
                 }
-                let (x, y) = (index % side, index / side);
-                let mut neighbours = [0_usize; 4];
-                let mut count = 0;
-                let candidates = [
-                    (x > 0).then(|| index - 1),
-                    (x + 1 < side).then(|| index + 1),
-                    (y > 0).then(|| index - side),
-                    (y + 1 < side).then(|| index + side),
-                ];
-                for n in candidates.into_iter().flatten() {
-                    if snapshot.get(n).is_some_and(|c| *c != EMPTY)
-                        && let Some(slot) = neighbours.get_mut(count)
-                    {
-                        *slot = n;
-                        count = count.wrapping_add(1);
-                    }
-                }
-                let Some(painted) = neighbours.get(..count).filter(|n| !n.is_empty()) else {
-                    continue;
-                };
-                for (buffer, bytes) in [
-                    (&mut self.albedo, 4),
-                    (&mut self.normal, 2),
-                    (&mut self.orm, 4),
-                ] {
-                    for channel in 0..bytes {
-                        let sum: u32 = painted
-                            .iter()
-                            .map(|n| {
-                                u32::from(buffer.get(n * bytes + channel).copied().unwrap_or(0))
-                            })
-                            .sum();
-                        if let Some(slot) = buffer.get_mut(index * bytes + channel) {
-                            *slot = u8::try_from(sum / count as u32).unwrap_or(u8::MAX);
-                        }
-                    }
-                }
+            }
+            next_frontier.clear();
+            for update in &updates {
+                self.write_dilated(update);
+            }
+            for update in &updates {
+                self.push_empty_neighbours(update.index, side, &mut next_frontier);
+            }
+            std::mem::swap(&mut frontier, &mut next_frontier);
+        }
+        for index in frontier {
+            if let Some(slot) = self.coverage.get_mut(index)
+                && *slot == QUEUED
+            {
+                *slot = EMPTY;
+            }
+        }
+    }
+
+    fn seed_frontier(&mut self, side: usize) -> Vec<usize> {
+        let mut frontier = Vec::new();
+        let len = self.coverage.len();
+        for index in 0..len {
+            if self.coverage.get(index).copied().unwrap_or(EMPTY) != EMPTY {
+                continue;
+            }
+            let (x, y) = (index % side, index / side);
+            let adj = [
+                (x > 0).then(|| index - 1),
+                (x.wrapping_add(1) < side).then(|| index.wrapping_add(1)),
+                (y > 0).then(|| index - side),
+                (y.wrapping_add(1) < side).then(|| index.wrapping_add(side)),
+            ];
+            let touches_painted = adj
+                .into_iter()
+                .flatten()
+                .any(|n| self.coverage.get(n).is_some_and(|c| is_painted(*c)));
+            if touches_painted {
                 if let Some(slot) = self.coverage.get_mut(index) {
-                    *slot = EDGE;
+                    *slot = QUEUED;
                 }
+                frontier.push(index);
+            }
+        }
+        frontier
+    }
+
+    fn average_neighbours(&self, index: usize, side: usize) -> Option<DilateUpdate> {
+        let (x, y) = (index % side, index / side);
+        let adj = [
+            (x > 0).then(|| index - 1),
+            (x.wrapping_add(1) < side).then(|| index.wrapping_add(1)),
+            (y > 0).then(|| index - side),
+            (y.wrapping_add(1) < side).then(|| index.wrapping_add(side)),
+        ];
+        let mut neighbours = [0_usize; 4];
+        let mut count = 0_usize;
+        for n in adj.into_iter().flatten() {
+            if self.coverage.get(n).is_some_and(|c| is_painted(*c))
+                && let Some(slot) = neighbours.get_mut(count)
+            {
+                *slot = n;
+                count = count.wrapping_add(1);
+            }
+        }
+        let painted = neighbours.get(..count).filter(|n| !n.is_empty())?;
+        let avg = |buf: &[u8], bytes: usize, ch: usize| -> u8 {
+            let sum: u32 = painted
+                .iter()
+                .map(|n| u32::from(buf.get(n * bytes + ch).copied().unwrap_or(0)))
+                .sum();
+            u8::try_from(sum / count as u32).unwrap_or(u8::MAX)
+        };
+        Some(DilateUpdate {
+            index,
+            albedo: [
+                avg(&self.albedo, 4, 0),
+                avg(&self.albedo, 4, 1),
+                avg(&self.albedo, 4, 2),
+                avg(&self.albedo, 4, 3),
+            ],
+            normal: [avg(&self.normal, 2, 0), avg(&self.normal, 2, 1)],
+            orm: [
+                avg(&self.orm, 4, 0),
+                avg(&self.orm, 4, 1),
+                avg(&self.orm, 4, 2),
+                avg(&self.orm, 4, 3),
+            ],
+        })
+    }
+
+    fn write_dilated(&mut self, update: &DilateUpdate) {
+        let index = update.index;
+        if let Some(px) = self.albedo.get_mut(index * 4..index * 4 + 4) {
+            px.copy_from_slice(&update.albedo);
+        }
+        if let Some(px) = self.normal.get_mut(index * 2..index * 2 + 2) {
+            px.copy_from_slice(&update.normal);
+        }
+        if let Some(px) = self.orm.get_mut(index * 4..index * 4 + 4) {
+            px.copy_from_slice(&update.orm);
+        }
+        if let Some(slot) = self.coverage.get_mut(index) {
+            *slot = EDGE;
+        }
+    }
+
+    fn push_empty_neighbours(&mut self, index: usize, side: usize, out: &mut Vec<usize>) {
+        let (x, y) = (index % side, index / side);
+        let adj = [
+            (x > 0).then(|| index - 1),
+            (x.wrapping_add(1) < side).then(|| index.wrapping_add(1)),
+            (y > 0).then(|| index - side),
+            (y.wrapping_add(1) < side).then(|| index.wrapping_add(side)),
+        ];
+        for n in adj.into_iter().flatten() {
+            if let Some(slot) = self.coverage.get_mut(n)
+                && *slot == EMPTY
+            {
+                *slot = QUEUED;
+                out.push(n);
             }
         }
     }
@@ -186,7 +289,14 @@ impl Band<'_> {
         if area.abs() < 1e-9 {
             return;
         }
-        let edges = [(c - b).length(), (a - c).length(), (b - a).length()];
+        let inv_area = 1.0 / area;
+        let abs_area = area.abs();
+        let (cb, ac, ba) = (c - b, a - c, b - a);
+        let (s0, s1, s2) = (
+            abs_area / cb.length().max(1e-6),
+            abs_area / ac.length().max(1e-6),
+            abs_area / ba.length().max(1e-6),
+        );
         let lo = a.min(b).min(c).floor() - Vec2::ONE;
         let hi = a.max(b).max(c).ceil() + Vec2::ONE;
         let max = self.side.saturating_sub(1) as f32;
@@ -197,31 +307,30 @@ impl Band<'_> {
         }
         let (x0, y0) = (lo.x.clamp(0.0, max) as u32, lo.y.clamp(top, bottom) as u32);
         let (x1, y1) = (hi.x.clamp(0.0, max) as u32, hi.y.clamp(top, bottom) as u32);
+        let side = self.side as usize;
         for y in y0..=y1 {
+            let py = y as f32 + 0.5;
+            let row_offset = (y - self.first_row) as usize * side;
             for x in x0..=x1 {
-                let p = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
-                let w = [
-                    (c - b).perp_dot(p - b) / area,
-                    (a - c).perp_dot(p - c) / area,
-                    (b - a).perp_dot(p - a) / area,
-                ];
-                let reach = w
-                    .iter()
-                    .zip(edges)
-                    .map(|(wi, e)| wi * area.abs() / e.max(1e-6))
-                    .fold(f32::INFINITY, f32::min);
-                let class = if w.iter().all(|wi| *wi >= 0.0) {
+                let p = Vec2::new(x as f32 + 0.5, py);
+                let (w0, w1, w2) = (
+                    cb.perp_dot(p - b) * inv_area,
+                    ac.perp_dot(p - c) * inv_area,
+                    ba.perp_dot(p - a) * inv_area,
+                );
+                let class = if w0 >= 0.0 && w1 >= 0.0 && w2 >= 0.0 {
                     INSIDE
-                } else if reach >= -EDGE_REACH {
+                } else if w0 * s0 >= -EDGE_REACH && w1 * s1 >= -EDGE_REACH && w2 * s2 >= -EDGE_REACH
+                {
                     EDGE
                 } else {
                     continue;
                 };
-                let index = (y - self.first_row) as usize * self.side as usize + x as usize;
+                let index = row_offset + x as usize;
                 if self.coverage.get(index).copied().unwrap_or(INSIDE) >= class {
                     continue;
                 }
-                let texel = interpolate(&corners, w, job.part, job.footprint_m);
+                let texel = interpolate(&corners, [w0, w1, w2], job.part, job.footprint_m);
                 let sample = source.sample(&texel);
                 self.write(index, &texel, &sample, class);
             }
@@ -237,8 +346,9 @@ impl Band<'_> {
         );
         let local = Vec3::new(local.x, local.y, local.z.max(0.05)).normalize();
         let albedo = sample.albedo.to_array().map(linear_to_srgb_byte);
+        let [ar, ag, ab] = albedo;
         if let Some(px) = self.albedo.get_mut(index * 4..index * 4 + 4) {
-            px.copy_from_slice(&[albedo[0], albedo[1], albedo[2], 255]);
+            px.copy_from_slice(&[ar, ag, ab, 255]);
         }
         if let Some(px) = self.normal.get_mut(index * 2..index * 2 + 2) {
             px.copy_from_slice(&[

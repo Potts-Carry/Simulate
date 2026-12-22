@@ -236,6 +236,13 @@ zeroize = "1.9.1"
 [profile.release]
 codegen-units = 1
 
+# Browser WASM builds favor binary size and download/compile time without slowing native CI.
+[profile.wasm-release]
+inherits = "release"
+opt-level = "s"
+lto = "thin"
+strip = true
+
 # Optimize third-party and sibling dependencies (nalgebra, jsbsim, navigate-*,
 # world-*, mbd-*, glam, image) in dev/test builds so numerical simulation and
 # star-tracker tests run in seconds instead of tens of minutes.

@@ -8,12 +8,15 @@ use crate::UsdMeshPart;
 use crate::usd_aircraft::finish::SurfaceDetail;
 use crate::usd_aircraft::skin::{SkinLayout, SkinSample, SkinSource, SkinTexel};
 
-/// The P-38G's bake: 4096 texels a side gives about 4 mm a texel over its
-/// skin, so a panel seam and a rivet row resolve from a few metres; the
-/// occlusion/roughness/metallic pack at half that. Albedo 64 MiB, normal
-/// 32 MiB and the pack 16 MiB, with mips about 150 MiB in all.
+/// The P-38G's bake: 4096 texels a side natively (~4 mm/texel) and 2048 on
+/// single-threaded `wasm32` (4x fewer texels and CPU/GPU bytes), with the
+/// occlusion/roughness/metallic pack at half that.
 pub(super) const SKIN_LAYOUT: SkinLayout = SkinLayout {
-    side: 4096,
+    side: if cfg!(target_arch = "wasm32") {
+        2048
+    } else {
+        4096
+    },
     gutter: 4,
     half_orm: true,
 };

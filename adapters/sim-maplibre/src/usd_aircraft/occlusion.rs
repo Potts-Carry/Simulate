@@ -5,13 +5,20 @@
 //! and environment terms) is attenuated in the shaders, so the bake darkens junctions,
 //! nacelle undersides and wheel wells without dimming direct sun.
 
+use std::collections::HashMap;
+use std::io::Read;
+
+use flate2::read::ZlibDecoder;
 use glam::{Mat3, Vec3};
 
-use super::{PartRole, UsdMeshPart};
+use super::{PartRole, UsdAircraftAsset, UsdMeshPart, UsdMeshVertex};
 
 mod bvh;
 
 use bvh::{Bvh, Triangle};
+
+/// Magic prefix of compact zlib-compressed 16-bit occlusion tables.
+const COMPACT_MAGIC: &[u8; 4] = b"AOZ2";
 
 /// Rays per vertex: enough that the fixed pattern, rotated per vertex, reads as smooth
 /// gradients across the coarse airframe tessellation.
@@ -53,15 +60,19 @@ fn bake_across(parts: &mut [UsdMeshPart], workers: usize) {
     }
 }
 
-/// Writes the occlusion of a table baked ahead of time, one little-endian `f32` per
-/// receiving vertex in [`bake`]'s order. `false`, leaving `parts` untouched, when the
-/// table is not this airframe's size.
+/// Writes the occlusion of a table baked ahead of time, supporting both the compact
+/// `AOZ2` format (4-byte magic, `u32` vertex count LE, zlib-compressed `u16` values) and
+/// legacy raw little-endian `f32` tables. Returns `false`, leaving `parts` untouched,
+/// when the table is corrupt or not this airframe's size.
 pub(super) fn apply_baked(parts: &mut [UsdMeshPart], table: &[u8]) -> bool {
     let receiving: usize = parts
         .iter()
         .filter(|part| receives(part))
         .map(|part| part.vertices.len())
         .sum();
+    if let Some(payload) = table.strip_prefix(COMPACT_MAGIC) {
+        return apply_compact(parts, receiving, payload);
+    }
     let (values, rest) = table.as_chunks::<4>();
     if !rest.is_empty() || values.len() != receiving {
         return false;
@@ -75,6 +86,60 @@ pub(super) fn apply_baked(parts: &mut [UsdMeshPart], table: &[u8]) -> bool {
     true
 }
 
+fn apply_compact(parts: &mut [UsdMeshPart], receiving: usize, payload: &[u8]) -> bool {
+    let Some((count_bytes, compressed)) = payload.split_first_chunk::<4>() else {
+        return false;
+    };
+    let count = u32::from_le_bytes(*count_bytes) as usize;
+    if count != receiving {
+        return false;
+    }
+    let expected_bytes = count.saturating_mul(2);
+    let mut raw = Vec::with_capacity(expected_bytes);
+    let mut decoder = ZlibDecoder::new(compressed);
+    if decoder.read_to_end(&mut raw).is_err() || raw.len() != expected_bytes {
+        return false;
+    }
+    let (values, rest) = raw.as_chunks::<2>();
+    if !rest.is_empty() || values.len() != receiving {
+        return false;
+    }
+    let mut values = values.iter();
+    for part in parts.iter_mut().filter(|part| receives(part)) {
+        for (vertex, value) in part.vertices.iter_mut().zip(values.by_ref()) {
+            vertex.occlusion = f32::from(u16::from_le_bytes(*value)) / 65_535.0;
+        }
+    }
+    true
+}
+
+/// Copies baked occlusion from `donor` onto matching-path, matching-vertex-count parts
+/// of `dst`. Returns `true` when at least 80% of `dst`'s receiving vertices matched so
+/// livery variants skip ray-tracing the full airframe mesh.
+pub(super) fn reuse_baked_by_path(dst: &mut [UsdMeshPart], donor: &UsdAircraftAsset) -> bool {
+    let by_path: HashMap<&str, &[UsdMeshVertex]> = donor
+        .parts()
+        .iter()
+        .filter(|part| receives(part))
+        .map(|part| (part.prim_path.as_str(), part.vertices.as_slice()))
+        .collect();
+    let (mut matched, mut total) = (0_usize, 0_usize);
+    for part in dst.iter_mut().filter(|part| receives(part)) {
+        total = total.saturating_add(part.vertices.len());
+        let Some(&src) = by_path.get(part.prim_path.as_str()) else {
+            continue;
+        };
+        if src.len() != part.vertices.len() {
+            continue;
+        }
+        for (dst_v, src_v) in part.vertices.iter_mut().zip(src) {
+            dst_v.occlusion = src_v.occlusion;
+        }
+        matched = matched.saturating_add(part.vertices.len());
+    }
+    total > 0 && matched.saturating_mul(5) >= total.saturating_mul(4)
+}
+
 /// The table [`apply_baked`] reads, from `parts` whose occlusion is already baked.
 #[cfg(test)]
 pub(super) fn baked_table(parts: &[UsdMeshPart]) -> Vec<u8> {
@@ -84,6 +149,27 @@ pub(super) fn baked_table(parts: &[UsdMeshPart]) -> Vec<u8> {
         .flat_map(|part| &part.vertices)
         .flat_map(|vertex| vertex.occlusion.to_le_bytes())
         .collect()
+}
+
+/// Compact `AOZ2` table (quantized `u16`, zlib-compressed) for [`apply_baked`].
+#[cfg(test)]
+pub(super) fn baked_table_compact(parts: &[UsdMeshPart]) -> Vec<u8> {
+    use std::io::Write;
+    let mut raw = Vec::new();
+    let mut count = 0_u32;
+    for part in parts.iter().filter(|part| receives(part)) {
+        for vertex in &part.vertices {
+            let q = (vertex.occlusion.clamp(0.0, 1.0) * 65_535.0).round() as u16;
+            raw.extend_from_slice(&q.to_le_bytes());
+            count = count.wrapping_add(1);
+        }
+    }
+    let mut out = Vec::from(*COMPACT_MAGIC);
+    out.extend_from_slice(&count.to_le_bytes());
+    let mut encoder = flate2::write::ZlibEncoder::new(&mut out, flate2::Compression::best());
+    encoder.write_all(&raw).ok();
+    encoder.finish().ok();
+    out
 }
 
 /// Largest distance of any rest-pose vertex from the aircraft origin.

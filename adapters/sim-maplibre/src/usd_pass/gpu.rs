@@ -83,6 +83,7 @@ pub(crate) struct SlotGpu {
     uniforms: wgpu::Buffer,
     capacity: u64,
     pub(crate) commands: Vec<DrawCommand>,
+    staging: Vec<u8>,
     pub(super) shadow: SlotShadow,
     /// Whether this frame's slot has a light volume, so its casters fill the map.
     pub(super) shadowed: bool,
@@ -328,11 +329,13 @@ impl UsdPassGpu {
         if draws.is_empty() {
             return;
         }
-        let mut bytes = vec![0_u8; draws.len().saturating_mul(DRAW_STRIDE as usize)];
+        let byte_len = draws.len().saturating_mul(DRAW_STRIDE as usize);
+        slot_gpu.staging.resize(byte_len, 0);
         for (index, (draw, block)) in draws
             .iter()
             .zip(
-                bytes
+                slot_gpu
+                    .staging
                     .as_chunks_mut::<{ DRAW_STRIDE as usize }>()
                     .0
                     .iter_mut(),
@@ -361,7 +364,7 @@ impl UsdPassGpu {
                 exterior_windshield: draw.exterior_windshield,
             });
         }
-        queue.write_buffer(&slot_gpu.uniforms, 0, &bytes);
+        queue.write_buffer(&slot_gpu.uniforms, 0, &slot_gpu.staging);
     }
 
     /// A slot's uniform buffer, sized for at least `needed` bytes of draws, and its groups.
@@ -373,6 +376,7 @@ impl UsdPassGpu {
             capacity,
             bind_group,
             commands: Vec::new(),
+            staging: Vec::new(),
             shadow: self.shadow.slot(device),
             shadowed: false,
             ground_shadow: false,
