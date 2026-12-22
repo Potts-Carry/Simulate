@@ -357,3 +357,57 @@ fn render_preview_rgba(
     gpu.queue.submit([enc.finish()]);
     readback_target_rgba(&gpu.device, &gpu.queue, pass.texture())
 }
+
+#[test]
+fn lazy_hangar_scan_discovers_simpack_and_hydrates_on_demand() {
+    let hangar = TempHangar::new("lazy_simpack").expect("temp hangar");
+    let src_dir = hangar.0.join("c172p_plugin");
+    let manifest_raw =
+        std::fs::read_to_string(src_dir.join("syspack.json")).expect("read manifest");
+    let manifest_text =
+        manifest_raw.replace("\"id\": \"c172p_plugin\"", "\"id\": \"ext-c172p-lazy\"");
+    let manifest = manifest_text.into_bytes();
+    let parsed: sim_pack::SyspackManifest = serde_json::from_slice(&manifest).expect("parse");
+    let mut owned: Vec<(String, Vec<u8>)> = vec![("syspack.json".to_owned(), manifest)];
+    for rel in parsed.assets.keys() {
+        owned.push((
+            rel.clone(),
+            std::fs::read(src_dir.join(rel)).expect("asset"),
+        ));
+    }
+    let refs: Vec<(&str, &[u8])> = owned
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_slice()))
+        .collect();
+    let blob = sim_pack::SimpackArchive::build(
+        "ext-c172p-lazy",
+        "External C172P Lazy Demo",
+        "c172",
+        "Cessna 172",
+        &refs,
+    )
+    .expect("build simpack");
+    let simpack_only =
+        std::env::temp_dir().join(format!("simulate_hangar_lazy_only_{}", std::process::id()));
+    drop(std::fs::remove_dir_all(&simpack_only));
+    std::fs::create_dir_all(&simpack_only).expect("mkdir");
+    std::fs::write(simpack_only.join("ext-c172p-lazy.simpack"), &blob).expect("write simpack");
+
+    let mut session = LiverySession::new().expect("session");
+    let discovered = session.scan_hangar_dir_lazy(&simpack_only);
+    assert_eq!(discovered, vec!["ext-c172p-lazy".to_owned()]);
+    assert!(session.variant("ext-c172p-lazy").is_none());
+    assert!(session.external_slot_by_id("ext-c172p-lazy").is_some());
+
+    let loaded = session
+        .ensure_external_loaded("ext-c172p-lazy")
+        .expect("hydrate");
+    assert!(loaded);
+    assert!(session.variant("ext-c172p-lazy").is_some());
+    assert!(
+        !session
+            .ensure_external_loaded("ext-c172p-lazy")
+            .expect("idempotent")
+    );
+    drop(std::fs::remove_dir_all(&simpack_only));
+}

@@ -21,11 +21,48 @@ impl FlightApp {
         index: usize,
         mode: Option<FreeFlightVehicle>,
     ) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(aircraft_id) = self
+            .catalog
+            .vehicles
+            .get(index)
+            .and_then(|v| v.aircraft_id.clone())
+            && self
+                .flight
+                .liveries_mut()
+                .ensure_external_loaded(&aircraft_id)
+                .unwrap_or(false)
+        {
+            self.catalog
+                .sync_external_vehicles(self.flight.liveries().externals());
+        }
         let Some(vehicle) = self.catalog.vehicles.get(index) else {
             return false;
         };
         let title = vehicle.title.clone();
         let launch = vehicle.launch_for(mode.or(self.flight.free_vehicle()));
+        #[cfg(target_arch = "wasm32")]
+        {
+            let pack_id = match launch {
+                Some(VehicleLaunch::Free(plant)) => {
+                    crate::platform::WebHangarLoader::pack_for_vehicle(plant)
+                }
+                Some(VehicleLaunch::Space) => {
+                    crate::platform::WebHangarLoader::pack_for_model(vehicle.model)
+                }
+                _ => None,
+            };
+            if let Some(pack_id) = pack_id
+                && self.web_hangar.ensure_pack(pack_id) != crate::platform::PackFetchState::Ready
+            {
+                self.web_hangar.set_pending_launch(index);
+                info!(
+                    vehicle = title,
+                    pack_id, "downloading lazy vehicle pack before launch"
+                );
+                return false;
+            }
+        }
         match launch {
             Some(VehicleLaunch::Free(plant)) => match self.flight.select_vehicle(plant) {
                 Ok(()) => {

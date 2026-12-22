@@ -14,3 +14,8 @@ backend = "https://tfr.faa.gov/download/"
 stage = "post_build"
 command = "python3"
 command_arguments = ["../../flightdeck/scripts/stage-airspace.py", "--web"]
+
+[[hooks]]
+stage = "post_build"
+command = "python3"
+command_arguments = ["../../scripts/stage-hangar.py", "--web"]

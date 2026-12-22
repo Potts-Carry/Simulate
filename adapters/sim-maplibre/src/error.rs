@@ -110,6 +110,12 @@ pub enum MapAdapterError {
         /// Diagnostic description.
         detail: String,
     },
+    /// A lazily-loaded vehicle `.simpack` has not been installed yet.
+    #[error("vehicle pack {pack_id:?} is not loaded yet")]
+    AssetNotLoaded {
+        /// Pack identifier (`"c172p"`, `"p38g"`, `"x500"`, `"raketa"`).
+        pack_id: String,
+    },
     /// A vehicle's structural landmark names a feature its drawn model does not have.
     #[error("the model has no feature for structural landmark {landmark:?}")]
     MissingLandmarkFeature {

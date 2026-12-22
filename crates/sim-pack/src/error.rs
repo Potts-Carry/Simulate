@@ -141,4 +141,22 @@ pub enum PackError {
         /// I/O or validation error detail.
         detail: String,
     },
+    /// Compressing or decompressing a built-in asset or `.simpack` archive failed.
+    #[error("asset compression error: {detail}")]
+    Compression {
+        /// Underlying zlib failure detail.
+        detail: String,
+    },
+    /// Parsing, verifying, or building a `.simpack` archive failed.
+    #[error("simpack archive error: {detail}")]
+    Archive {
+        /// Diagnostic detail.
+        detail: String,
+    },
+    /// A lazily-loaded vehicle pack has not been installed into the runtime store yet.
+    #[error("vehicle pack {pack_id:?} is not loaded yet")]
+    AssetNotLoaded {
+        /// Identifier of the pack that must be fetched or loaded from disk.
+        pack_id: String,
+    },
 }

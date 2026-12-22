@@ -6402,6 +6402,7 @@ dependencies = [
 name = "sim-analysis-contract"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "glam 0.33.12",
  "serde",
  "serde_json",
@@ -6611,6 +6612,7 @@ dependencies = [
 name = "sim-hst"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "glam 0.33.12",
  "libm",
  "mbd-core",
@@ -6745,6 +6747,7 @@ dependencies = [
  "sim-navdata",
  "sim-p38g",
  "sim-pack",
+ "sim-raketa",
  "sim-render",
  "sim-scenery",
  "thiserror 2.0.21",
@@ -6846,6 +6849,7 @@ name = "sim-orbital"
 version = "0.1.0"
 dependencies = [
  "ccsds-ndm",
+ "flate2",
  "glam 0.33.12",
  "libm",
  "navigate-astrodynamics",
@@ -6880,6 +6884,7 @@ dependencies = [
 name = "sim-pack"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "glam 0.33.12",
  "jsbsim",
  "mbd-airdata",
@@ -6923,6 +6928,7 @@ dependencies = [
 name = "sim-raketa"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "glam 0.33.12",
  "indicate-alerts",
  "libm",
@@ -7003,6 +7009,7 @@ dependencies = [
 name = "sim-scenery"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "flightbag",
  "flightbag-airports",
  "glam 0.33.12",

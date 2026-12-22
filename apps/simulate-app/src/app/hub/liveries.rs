@@ -28,8 +28,42 @@ impl FlightApp {
             .collect();
         let active = session.active_livery(aircraft_id);
         let active_idx = active.map(|(idx, _)| idx);
-        let active_name = active.map(|(_, liv)| format!("{} ({})", liv.tail_code, liv.name));
+        #[cfg_attr(not(target_arch = "wasm32"), allow(unused_mut))]
+        let mut active_name = active.map(|(_, liv)| format!("{} ({})", liv.tail_code, liv.name));
+        #[cfg(target_arch = "wasm32")]
+        if let Some(model) = self
+            .catalog
+            .vehicles
+            .get(self.esc_menu.vehicle())
+            .map(|v| v.model)
+            && let Some(pack_id) = crate::platform::WebHangarLoader::pack_for_model(model)
+            && !sim_pack::is_runtime_pack_installed(pack_id)
+        {
+            active_name = Some(format!("Downloading {pack_id}.simpack..."));
+        }
         (chips, active_idx, active_name)
+    }
+
+    /// Hydrates any newly downloaded `.simpack` archives and completes deferred launches.
+    #[cfg(target_arch = "wasm32")]
+    pub(in crate::app) fn poll_web_hangar(
+        &mut self,
+        event_loop: &winit::event_loop::ActiveEventLoop,
+    ) {
+        let ready = self.web_hangar.drain_ready();
+        if ready.is_empty() {
+            return;
+        }
+        for pack_id in ready {
+            if matches!(pack_id.as_str(), "c172p" | "x500")
+                && let Err(err) = self.flight.liveries_mut().hydrate_runtime_pack(&pack_id)
+            {
+                warn!(pack_id = %pack_id, error = %err, "hydrating lazy hangar pack failed");
+            }
+        }
+        if let Some(pending_idx) = self.web_hangar.take_pending_launch() {
+            let _ = self.apply_vehicle(event_loop, pending_idx, None);
+        }
     }
 
     /// Renders the Hangar turntable with any selected or imported per-tail OpenUSD livery.
@@ -42,6 +76,32 @@ impl FlightApp {
         let Some(renderer) = self.renderer.as_ref() else {
             return;
         };
+        #[cfg(target_arch = "wasm32")]
+        if let Some((_, model)) = hangar_model
+            && let Some(pack_id) = crate::platform::WebHangarLoader::pack_for_model(model)
+            && self.web_hangar.ensure_pack(pack_id) != crate::platform::PackFetchState::Ready
+        {
+            if let Some(hangar) = self.hangar.as_mut() {
+                hangar.hide();
+            }
+            return;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(id) = self
+            .catalog
+            .vehicles
+            .get(self.esc_menu.vehicle())
+            .and_then(|v| v.aircraft_id.as_deref())
+            .map(str::to_owned)
+            && self
+                .flight
+                .liveries_mut()
+                .ensure_external_loaded(&id)
+                .unwrap_or(false)
+        {
+            self.catalog
+                .sync_external_vehicles(self.flight.liveries().externals());
+        }
         let aircraft_id = self
             .catalog
             .vehicles

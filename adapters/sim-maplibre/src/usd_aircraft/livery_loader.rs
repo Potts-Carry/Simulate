@@ -3,7 +3,7 @@
 
 use openusd::ar::AssetBuffer;
 
-use super::{BuiltinAirframe, UsdAircraftAsset, builtin::EMBEDDED_C172_USDC, livery_compose};
+use super::{BuiltinAirframe, UsdAircraftAsset, builtin::embedded_c172_usdc, livery_compose};
 use crate::MapAdapterError;
 
 impl UsdAircraftAsset {
@@ -63,7 +63,7 @@ impl UsdAircraftAsset {
             livery_compose::compose_c172_root_usda(&bundle.spec, airframe_key, &livery_file);
         let mut layers = collect_usd_layers(pack);
         if !layers.iter().any(|(k, _)| k.ends_with("c172.usdc")) {
-            layers.push(("c172.usdc".to_owned(), EMBEDDED_C172_USDC.into()));
+            layers.push(("c172.usdc".to_owned(), embedded_c172_usdc().into()));
         }
         layers.push((livery_file, AssetBuffer::from(livery_usda.into_bytes())));
         layers.push((root_file.clone(), AssetBuffer::from(root_usda.into_bytes())));

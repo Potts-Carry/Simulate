@@ -6,7 +6,7 @@
       "title": "Chase",
       "fov_y_deg": 55.0,
       "airframe": "external",
-      "placement": { "kind": "chase", "back_m": 4.0, "up_m": 1.4 }
+      "placement": { "kind": "chase", "back_m": 1.6, "up_m": 0.55 }
     },
     {
       "id": "fpv_nose",
@@ -38,10 +38,10 @@
       "placement": {
         "kind": "spotter",
         "grid_step_m": 80.0,
-        "lateral_m": 15.0,
+        "lateral_m": 8.0,
         "height_m": 2.0,
         "lead_time_s": 0.0,
-        "frame_span_m": 2.2
+        "frame_span_m": 1.2
       }
     },
     {

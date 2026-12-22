@@ -29,7 +29,7 @@ fn downloaded_copy() -> tempfile::TempDir {
         dir.path().join(MANIFEST_FILE),
     )
     .unwrap();
-    for (file, _) in C172S_ASSETS {
+    for (file, _) in c172s_assets() {
         let dst = dir.path().join(file);
         if let Some(parent) = dst.parent() {
             std::fs::create_dir_all(parent).unwrap();
@@ -77,7 +77,7 @@ fn the_builtin_c172_loads_as_a_jsbsim_fixed_wing() {
     assert_eq!(manifest.kind, SystemKind::FixedWing);
     assert!(matches!(manifest.dynamics, DynamicsSpec::JsbsimXml { .. }));
     assert_eq!(package.jsbsim_model().unwrap(), ("aircraft", "c172s"));
-    let c172_fdm = C172S_ASSETS
+    let c172_fdm = c172s_assets()
         .iter()
         .find_map(|(k, v)| (*k == C172_FDM_PATH).then_some(*v))
         .unwrap();
@@ -87,7 +87,7 @@ fn the_builtin_c172_loads_as_a_jsbsim_fixed_wing() {
 #[test]
 fn the_declared_digest_is_the_digest_of_the_shipped_file() {
     let package = builtin_c172_package().unwrap();
-    let c172_fdm = C172S_ASSETS
+    let c172_fdm = c172s_assets()
         .iter()
         .find_map(|(k, v)| (*k == C172_FDM_PATH).then_some(*v))
         .unwrap();
@@ -175,7 +175,7 @@ fn one_corrupted_byte_of_the_aircraft_fails_on_disk_and_in_memory() {
         Err(PackError::Syspack(SyspackError::AssetDigestMismatch { path, .. })) if path == C172_FDM_PATH
     ));
 
-    let mut mem_assets: BTreeMap<String, Vec<u8>> = C172S_ASSETS
+    let mut mem_assets: BTreeMap<String, Vec<u8>> = c172s_assets()
         .iter()
         .map(|(k, v)| ((*k).to_owned(), v.to_vec()))
         .collect();
@@ -190,7 +190,7 @@ fn one_corrupted_byte_of_the_aircraft_fails_on_disk_and_in_memory() {
 #[test]
 fn a_changed_size_fails_even_with_the_right_bytes() {
     let manifest = std::str::from_utf8(C172S_MANIFEST).unwrap();
-    let c172_fdm = C172S_ASSETS
+    let c172_fdm = c172s_assets()
         .iter()
         .find_map(|(k, v)| (*k == C172_FDM_PATH).then_some(*v))
         .unwrap();

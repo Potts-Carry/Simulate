@@ -43,12 +43,25 @@ pub fn vehicle_camera_suite(vehicle: FreeFlightVehicle) -> &'static VehicleCamer
         | FreeFlightVehicle::C172Mission
         | FreeFlightVehicle::Kinematic => C172_SUITE
             .get_or_init(|| suite(vehicle, package_views("c172s", builtin_c172s_package()))),
-        FreeFlightVehicle::JsbsimC172p => C172P_SUITE
-            .get_or_init(|| suite(vehicle, package_views("c172p", builtin_c172p_package()))),
+        FreeFlightVehicle::JsbsimC172p => {
+            #[cfg(feature = "web-lazy-hangar")]
+            if !sim_pack::is_runtime_pack_installed("c172p") {
+                static FALLBACK: OnceLock<VehicleCameraSuite> = OnceLock::new();
+                return FALLBACK.get_or_init(|| suite(vehicle, CameraViewSet::derived(f64::NAN)));
+            }
+            C172P_SUITE
+                .get_or_init(|| suite(vehicle, package_views("c172p", builtin_c172p_package())))
+        }
         FreeFlightVehicle::JsbsimP38g => {
             P38_SUITE.get_or_init(|| suite(vehicle, package_views("p38g", builtin_p38g_package())))
         }
         FreeFlightVehicle::AviateX500Direct => {
+            #[cfg(feature = "web-lazy-hangar")]
+            if !sim_pack::is_runtime_pack_installed("x500") {
+                static FALLBACK: OnceLock<VehicleCameraSuite> = OnceLock::new();
+                return FALLBACK
+                    .get_or_init(|| suite(vehicle, CameraViewSet::derived(X500_SPAN_M)));
+            }
             X500_SUITE.get_or_init(|| suite(vehicle, package_views("x500", builtin_x500_package())))
         }
         FreeFlightVehicle::External(_) => C172_SUITE

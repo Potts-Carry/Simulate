@@ -3,10 +3,10 @@ use super::*;
 #[test]
 fn embedded_file_matches_pinned_digest_and_script_crop() {
     assert_eq!(
-        ContentHash::of_bytes(MOLA_JEZERO_BYTES).to_hex(),
+        ContentHash::of_bytes(mola_jezero_bytes()).to_hex(),
         MOLA_JEZERO_SHA256
     );
-    assert_eq!(MOLA_JEZERO_BYTES.len(), HEADER_LEN + 256 * 256 * 2);
+    assert_eq!(mola_jezero_bytes().len(), HEADER_LEN + 256 * 256 * 2);
 
     let grid = DemElevationGrid::mars_jezero_mola().expect("load");
     grid.validate().expect("valid grid");
@@ -31,8 +31,8 @@ fn rows_run_south_to_north_with_source_samples_unaltered() {
     let source_sample = |line: usize, col: usize| -> f64 {
         let at = HEADER_LEN + (line * 256 + col) * 2;
         f64::from(i16::from_be_bytes([
-            MOLA_JEZERO_BYTES[at],
-            MOLA_JEZERO_BYTES[at + 1],
+            mola_jezero_bytes()[at],
+            mola_jezero_bytes()[at + 1],
         ])) + MARS_AREOID_ABOVE_IAU_ELLIPSOID_M
     };
     assert_eq!(grid.cell_at(0, 0), Some(source_sample(255, 0)));
@@ -42,7 +42,7 @@ fn rows_run_south_to_north_with_source_samples_unaltered() {
 
 #[test]
 fn corrupt_payload_is_rejected() {
-    let mut bytes = MOLA_JEZERO_BYTES.to_vec();
+    let mut bytes = mola_jezero_bytes().to_vec();
     bytes.pop();
     assert!(matches!(
         parse_window(&bytes),

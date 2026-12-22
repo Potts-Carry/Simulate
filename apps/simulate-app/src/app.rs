@@ -109,6 +109,8 @@ pub struct FlightApp {
     /// A browser draws at most every 60 Hz refresh.
     #[cfg(target_arch = "wasm32")]
     cadence: cadence::FrameCadence,
+    #[cfg(target_arch = "wasm32")]
+    web_hangar: platform::WebHangarLoader,
     warmup: warmup::SceneryWarmup,
     google_3dtiles_key: Option<sim_maplibre::SecretString>,
     remote: remote_x500::RemoteX500State,
@@ -198,6 +200,8 @@ impl FlightApp {
             panel_bridge: panel_bridge::AppPanelBridge::from_cli_if_enabled(),
             #[cfg(target_arch = "wasm32")]
             cadence: cadence::FrameCadence::default(),
+            #[cfg(target_arch = "wasm32")]
+            web_hangar: platform::WebHangarLoader::new(),
             warmup: warmup::SceneryWarmup::default(),
             #[cfg(not(target_arch = "wasm32"))]
             google_3dtiles_key: platform::google_3dtiles_key_from_env(),

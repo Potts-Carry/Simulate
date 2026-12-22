@@ -28,8 +28,10 @@ pub use plant_snapshot::PlantSnapshot;
 pub use selection::FreeFlightVehicle;
 pub use structural::ModelOrigins;
 
-/// Height the X500 hovers over a ground spawn, metres.
-pub const X500_GROUND_HOVER_M: f64 = 3.0;
+/// Height of the X500 CG over a ground spawn (skids resting flush on the runway), metres.
+pub const X500_GROUND_HOVER_M: f64 = sim_aviate::X500_SKID_BELOW_CG_M;
+/// Default airborne hover height for the X500 above field elevation, metres.
+pub const X500_AIRBORNE_HOVER_AGL_M: f64 = 20.0;
 /// Height over a ground spawn the Aviate fixed-wing starts at instead, metres.
 pub const FBW_GROUND_FALLBACK_AGL_M: f64 = 150.0;
 /// Static height of the C172's JSBSim reference point (its CG) above level ground on

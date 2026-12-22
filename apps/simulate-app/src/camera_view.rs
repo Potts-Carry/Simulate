@@ -299,7 +299,7 @@ impl ExternalFrame {
                 orientation,
             },
             fov_y_rad: EXTERNAL_FOV_Y_DEG.to_radians(),
-            near_m: 0.5,
+            near_m: (back_m.hypot(up_m) * 0.05).clamp(0.05, 0.5),
         }
     }
 

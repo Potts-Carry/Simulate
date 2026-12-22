@@ -238,7 +238,10 @@ impl FlightApp {
 
     pub(super) fn redraw(&mut self, event_loop: &ActiveEventLoop) {
         #[cfg(target_arch = "wasm32")]
-        self.sync_touch_cockpit(event_loop);
+        {
+            self.sync_touch_cockpit(event_loop);
+            self.poll_web_hangar(event_loop);
+        }
         if !self.occluded && !self.esc_menu.is_open() {
             self.poll_gamepads(event_loop);
         }

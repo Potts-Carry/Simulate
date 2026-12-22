@@ -91,7 +91,7 @@ fn builtin_solar_package_loads_and_verifies_checksums() {
 #[test]
 fn mars_499_fails_closed_without_mars_spk_unless_barycenter_approx_declared() {
     let full =
-        SpkFile::from_bytes(BuiltinSolarSystem2026_2028::SOLAR_SPK_BYTES).expect("valid spk");
+        SpkFile::from_bytes(BuiltinSolarSystem2026_2028::solar_spk_bytes()).expect("valid spk");
     let raw_without_499 = build_de440s_only_subset();
     let de_only_file = SpkFile::from_bytes(&raw_without_499).expect("de440s subset");
     assert_eq!(full.segments().len(), de_only_file.segments().len() + 1);
@@ -157,7 +157,7 @@ fn build_de440s_only_subset() -> Vec<u8> {
         .expect("4->0");
     // Build a genuine de440s-only binary slice directly from SOLAR_SPK_BYTES by dropping segment 12 (`MAR099S_499_4`).
     let _ = s4;
-    b4_from_real.extend_from_slice(BuiltinSolarSystem2026_2028::SOLAR_SPK_BYTES);
+    b4_from_real.extend_from_slice(BuiltinSolarSystem2026_2028::solar_spk_bytes());
     // Summary record 2 stores `nsum = 12.0` at byte offset `1024 + 16`: decrement to `11.0` to omit segment 12 (`499 -> 4`)!
     b4_from_real[1024 + 16..1024 + 24].copy_from_slice(&11.0_f64.to_le_bytes());
     b4_from_real

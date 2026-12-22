@@ -51,5 +51,6 @@ pub use usd_contract::{
     EXPECTED_RAKETA_USD_SHA256, RAKETA_APAS95_PORT_POS_M, RAKETA_FIN_RUDDER_PIVOT_M,
     RAKETA_NOSE_CARRIER_PIVOT_M, RAKETA_NOSE_WRIST_PIVOT_M, RAKETA_PROPULSION_POS_M,
     RaketaArticulatedTransforms, RaketaArticulationState, RaketaUsdContractReport, RaketaUsdError,
-    raketa_package, raketa_package_source, raketa_usd_bytes, verify_raketa_usd_contract,
+    install_raketa_usd_bytes, raketa_package, raketa_package_source, raketa_usd_bytes,
+    try_raketa_usd_bytes, verify_raketa_usd_contract,
 };

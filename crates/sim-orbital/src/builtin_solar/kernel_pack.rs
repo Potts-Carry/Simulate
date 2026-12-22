@@ -3,9 +3,9 @@
 
 use crate::{
     builtin_solar::{
-        BuiltinSolarError, BuiltinSolarSystem2026_2028, EARTH_ITRF93_BPC_2026_2028_BYTES,
-        GM_DE440_TPC_BYTES, MOON_DE440_FK_BYTES, MOON_PA_BPC_2026_2028_BYTES, PCK00011_TPC_BYTES,
-        SOLAR_SPK_2026_2028_BYTES,
+        BuiltinSolarError, BuiltinSolarSystem2026_2028, earth_itrf93_bpc_2026_2028_bytes,
+        gm_de440_tpc_bytes, moon_de440_fk_bytes, moon_pa_bpc_2026_2028_bytes, pck00011_tpc_bytes,
+        solar_spk_2026_2028_bytes,
     },
     constants::GravityConstantsCatalog,
     daf::{BpcFile, SpkFile},
@@ -36,23 +36,23 @@ impl BuiltinSolarSystem2026_2028 {
         let base = Self::load_verified()?;
         let bodies = base.constants.body_catalog().clone();
         let mut spks = Vec::with_capacity(1_usize.saturating_add(pack.spk_files.len()));
-        spks.push(SpkFile::from_bytes(SOLAR_SPK_2026_2028_BYTES)?);
+        spks.push(SpkFile::from_bytes(solar_spk_2026_2028_bytes())?);
         for bytes in pack.spk_files {
             spks.push(SpkFile::from_bytes(bytes)?);
         }
         let ephemeris =
             SpkEphemerisCatalog::from_files(spks, MarsCenterApproximation::StrictRequire499);
         let constants = GravityConstantsCatalog::from_naif_gm_and_pck_bytes(
-            GM_DE440_TPC_BYTES,
-            PCK00011_TPC_BYTES,
+            gm_de440_tpc_bytes(),
+            pck00011_tpc_bytes(),
             &bodies,
         )?;
-        let iau = IauPckCatalog::from_pck_bytes(PCK00011_TPC_BYTES)?;
-        let mut earth_bpcs = vec![BpcFile::from_bytes(EARTH_ITRF93_BPC_2026_2028_BYTES)?];
+        let iau = IauPckCatalog::from_pck_bytes(pck00011_tpc_bytes())?;
+        let mut earth_bpcs = vec![BpcFile::from_bytes(earth_itrf93_bpc_2026_2028_bytes())?];
         for bytes in pack.earth_bpc_files {
             earth_bpcs.push(BpcFile::from_bytes(bytes)?);
         }
-        let mut moon_bpcs = vec![BpcFile::from_bytes(MOON_PA_BPC_2026_2028_BYTES)?];
+        let mut moon_bpcs = vec![BpcFile::from_bytes(moon_pa_bpc_2026_2028_bytes())?];
         for bytes in pack.moon_bpc_files {
             moon_bpcs.push(BpcFile::from_bytes(bytes)?);
         }
@@ -66,7 +66,7 @@ impl BuiltinSolarSystem2026_2028 {
             iau,
             earth_bpcs,
             moon_bpcs,
-            Some(MOON_DE440_FK_BYTES),
+            Some(moon_de440_fk_bytes()),
             LunarTargetFrame::MeanEarth,
             policies,
             OrientationPolicy::AllowApproximateIau,

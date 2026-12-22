@@ -22,6 +22,19 @@ impl ModelOrigins {
     /// `visual`'s origin in its flight model's structural frame (inches, `x` aft, `y`
     /// right, `z` up); `None` for a model without a structural frame or whose fit failed.
     pub fn origin_in(&self, visual: OwnshipVisualKind) -> Option<DVec3> {
+        #[cfg(feature = "web-lazy-hangar")]
+        {
+            let required_pack = match visual {
+                OwnshipVisualKind::C172p => Some("c172p"),
+                OwnshipVisualKind::P38g => Some("p38g"),
+                _ => None,
+            };
+            if let Some(pack_id) = required_pack
+                && !sim_pack::is_runtime_pack_installed(pack_id)
+            {
+                return None;
+            }
+        }
         let cell = match visual {
             OwnshipVisualKind::C172 => &self.c172,
             OwnshipVisualKind::C172p => &self.c172p,

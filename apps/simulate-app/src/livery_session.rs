@@ -51,12 +51,14 @@ pub struct LiverySession {
     selected: BTreeMap<String, String>,
     assets: HashMap<(String, String), Arc<UsdAircraftAsset>>,
     externals: Vec<ExternalVehicleMeta>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pending_externals: BTreeMap<String, hangar_scan::PendingExternalSource>,
     revision: u32,
 }
 
 impl LiverySession {
-    /// Loads the built-in aircraft family/variant registry (`c172s`, `c172p`, `p38g`) and
-    /// applies any desktop startup imports from environment variables and `$HOME/hangar`.
+    /// Loads the built-in aircraft family/variant registry (`c172s`, `c172p`, `p38g`, `x500`) and
+    /// indexes any desktop startup imports from environment variables and `$HOME/hangar`.
     pub fn new() -> Result<Self, AppSimError> {
         let registry = VariantRegistry::builtin()?;
         let mut selected = BTreeMap::new();
@@ -71,11 +73,32 @@ impl LiverySession {
             selected,
             assets: HashMap::new(),
             externals: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            pending_externals: BTreeMap::new(),
             revision: 0,
         };
         #[cfg(not(target_arch = "wasm32"))]
         session.apply_environment_imports();
         Ok(session)
+    }
+
+    /// Promotes an installed runtime `.simpack` archive into the variant registry and updates
+    /// selected livery and external metadata.
+    pub fn hydrate_runtime_pack(&mut self, pack_id: &str) -> Result<String, AppSimError> {
+        let aircraft_id = self.registry.install_runtime_pack(pack_id)?;
+        let default_id = self
+            .registry
+            .variant(&aircraft_id)
+            .and_then(|v| v.default_livery_id().map(str::to_owned));
+        if let Some(default_id) = default_id.as_deref() {
+            self.selected
+                .entry(aircraft_id.clone())
+                .or_insert_with(|| default_id.to_owned());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.register_external_meta(&aircraft_id, default_id.as_deref());
+        self.revision = self.revision.wrapping_add(1);
+        Ok(aircraft_id)
     }
 
     /// Imported external aircraft metadata in slot registration order.
@@ -111,6 +134,8 @@ impl LiverySession {
         aircraft_id: &str,
         livery_id: Option<&str>,
     ) -> Result<Option<Arc<UsdAircraftAsset>>, AppSimError> {
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = self.ensure_external_loaded(aircraft_id)?;
         let Some(variant) = self.registry.variant(aircraft_id) else {
             return Ok(None);
         };
@@ -203,6 +228,8 @@ impl LiverySession {
         aircraft_id: &str,
         livery_id: &str,
     ) -> Result<VehicleLivery, AppSimError> {
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = self.ensure_external_loaded(aircraft_id)?;
         let Some(variant) = self.registry.variant(aircraft_id) else {
             return Err(PackError::LiveryImport {
                 detail: format!("unknown aircraft variant {aircraft_id:?}"),
@@ -349,7 +376,7 @@ impl LiverySession {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn register_external_meta(&mut self, aircraft_id: &str, default_id: Option<&str>) {
-        if matches!(aircraft_id, "c172s" | "c172p" | "p38g") {
+        if matches!(aircraft_id, "c172s" | "c172p" | "p38g" | "x500") {
             return;
         }
         let Some(variant) = self.registry.variant(aircraft_id) else {

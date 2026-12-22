@@ -6,11 +6,14 @@ use sim_geo::{Geodetic, UtcTime};
 use sim_pack::{builtin_c172p_package, builtin_c172s_package, builtin_p38g_package};
 
 use super::autopilot_c172::AutopilotC172;
-use super::aviate_rigs::{build_aviate_fixed_wing, build_aviate_x500};
+use super::aviate_rigs::{
+    build_aviate_fixed_wing, build_aviate_x500, build_aviate_x500_with_ground,
+};
 use super::jsbsim::{build_jsbsim_parked, build_jsbsim_plant};
 use super::{
     FBW_GROUND_FALLBACK_AGL_M, FreeFlightPlant, FreeFlightVehicle, KINEMATIC_PARKED_HEIGHT_M,
-    P38G_STATIC_PITCH_RAD, PageFeed, X500_GROUND_HOVER_M, chain_rig, p38g_gear_height_m,
+    P38G_STATIC_PITCH_RAD, PageFeed, X500_AIRBORNE_HOVER_AGL_M, X500_GROUND_HOVER_M, chain_rig,
+    p38g_gear_height_m,
 };
 use crate::error::AppSimError;
 use crate::supervisor_rig::{DELAWARE_RUNWAY_BEARING_RAD, default_delaware_spawn};
@@ -85,7 +88,7 @@ impl FreeFlightPlant {
             }
             FreeFlightVehicle::AviateX500Direct => {
                 let hover_spawn = Geodetic {
-                    height_m: field_elev_m + 110.0,
+                    height_m: field_elev_m + X500_AIRBORNE_HOVER_AGL_M,
                     ..spawn
                 };
                 Ok(Self::AviateX500(Box::new(build_aviate_x500(
@@ -183,14 +186,10 @@ impl FreeFlightPlant {
                 )
             }
             FreeFlightVehicle::AviateX500Direct => {
-                Ok(Self::AviateX500(Box::new(build_aviate_x500(
-                    Geodetic {
-                        height_m: ground_m + X500_GROUND_HOVER_M,
-                        ..spawn
-                    },
-                    heading_rad,
-                    weather,
-                )?)))
+                let mut at = spawn;
+                at.height_m = ground_m + X500_GROUND_HOVER_M;
+                let rig = build_aviate_x500_with_ground(at, heading_rad, Some(ground_m), weather)?;
+                Ok(Self::AviateX500(Box::new(rig)))
             }
             FreeFlightVehicle::C172Mission => Self::on_first_link(),
             FreeFlightVehicle::AviateFixedWingDirect => Self::new_at_with_weather(

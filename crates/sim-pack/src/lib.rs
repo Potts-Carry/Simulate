@@ -6,6 +6,7 @@
 //! Loading fails closed: anything [`syspack`] refuses, or a device that cannot
 //! be built, is a typed [`PackError`], and nothing of the package is usable.
 
+mod archive;
 mod builtin;
 pub mod calibration;
 mod envelope;
@@ -15,10 +16,13 @@ mod landmarks;
 mod livery;
 mod loaded;
 mod pec;
+mod runtime_store;
 mod typefaces;
 mod variants;
 mod views;
 
+pub use archive::{ArchivePackageSource, SimpackArchive, SimpackEntry, SimpackHeader};
+pub use builtin::codec::inflate_zlib;
 pub use builtin::usd_layers as builtin_usd_layers;
 pub use builtin::{
     builtin_c172_package, builtin_c172_source, builtin_c172p_package, builtin_c172p_source,
@@ -56,6 +60,10 @@ pub use mbd_provenance::{Basis, SourceTable, Sourced};
 pub use pec::{
     AirspeedCalibrationPoint, PITOT_STATIC_CALIBRATION_ASSET, PitotStaticCalibration,
     PitotStaticCurve,
+};
+pub use runtime_store::{
+    install_runtime_pack, is_runtime_pack_installed, runtime_loaded_package, runtime_pack_entry,
+    runtime_package_source,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use syspack::DirectoryPackageSource;

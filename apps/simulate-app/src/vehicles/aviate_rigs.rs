@@ -85,11 +85,23 @@ pub(super) fn build_aviate_x500(
     heading_rad: f64,
     wx: &SharedWeatherField,
 ) -> Result<AviateX500Rig, AppSimError> {
+    build_aviate_x500_with_ground(origin, heading_rad, None, wx)
+}
+
+pub(super) fn build_aviate_x500_with_ground(
+    origin: Geodetic,
+    heading_rad: f64,
+    ground_m_override: Option<f64>,
+    wx: &SharedWeatherField,
+) -> Result<AviateX500Rig, AppSimError> {
     let g = normal_gravity(origin.into()).unwrap_or(9.806_65);
-    let ground_m = WorldSurfaceHandle::new()
-        .ellipsoidal_ground_m(&origin)
-        .unwrap_or(origin.height_m - 3.0)
-        .min(origin.height_m - X500_SKID_BELOW_CG_M - 0.05);
+    let ground_m = ground_m_override
+        .unwrap_or_else(|| {
+            WorldSurfaceHandle::new()
+                .ellipsoidal_ground_m(&origin)
+                .unwrap_or(origin.height_m - super::X500_AIRBORNE_HOVER_AGL_M)
+        })
+        .min(origin.height_m - X500_SKID_BELOW_CG_M);
     let earth_gravity = sim_bodies::BodyDescriptor::earth()
         .map_err(sim_scenario::ScenarioError::from)?
         .fields()

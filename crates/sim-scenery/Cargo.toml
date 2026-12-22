@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+flate2 = { workspace = true }
 flightbag = { workspace = true }
 flightbag-airports = { workspace = true }
 sim-geo = { workspace = true }
@@ -20,6 +21,9 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
+
+[build-dependencies]
+flate2 = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

@@ -1,9 +1,12 @@
 //! Embedded `retro_rocket_v4.usd` package loader, SHA-256 & OpenUSD schema verification,
 //! and parent-`Xform` articulation kinematics for `Fin_0..3/Rudder` and `Head/Conformal/{Carrier, Wrist}`.
 
+#[cfg(not(feature = "web-lazy-hangar"))]
+use std::sync::OnceLock;
 use std::{
     borrow::Cow,
     io::{self, Cursor},
+    sync::{Mutex, PoisonError},
     time::SystemTime,
 };
 
@@ -24,7 +27,37 @@ use thiserror::Error;
 
 const RAKETA_MANIFEST_BYTES: &[u8] = include_bytes!("../syspack.json");
 const RAKETA_USD_ASSET_PATH: &str = "assets/retro_rocket_v4.usd";
-const RAKETA_USD_BYTES: &[u8] = include_bytes!("../assets/retro_rocket_v4.usd");
+#[cfg(not(feature = "web-lazy-hangar"))]
+const RAKETA_USD_ZLIB: &[u8] =
+    include_bytes!(concat!(env!("OUT_DIR"), "/retro_rocket_v4.usd.zlib"));
+
+static RUNTIME_RAKETA_USD: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+
+/// Installs verified `retro_rocket_v4.usd` bytes at runtime (used under `web-lazy-hangar`).
+pub fn install_raketa_usd_bytes(bytes: Vec<u8>) {
+    let mut guard = RUNTIME_RAKETA_USD
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    *guard = Some(bytes);
+}
+
+/// Returns the inflated `assets/retro_rocket_v4.usd` bytes, or an error when not yet installed
+/// under the `web-lazy-hangar` feature.
+pub fn try_raketa_usd_bytes() -> Result<Vec<u8>, RaketaUsdError> {
+    #[cfg(not(feature = "web-lazy-hangar"))]
+    {
+        Ok(raketa_usd_bytes().to_vec())
+    }
+    #[cfg(feature = "web-lazy-hangar")]
+    {
+        let guard = RUNTIME_RAKETA_USD
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        guard.clone().ok_or_else(|| {
+            RaketaUsdError::ContractViolation("raketa USD pack has not been loaded yet".to_owned())
+        })
+    }
+}
 
 /// Expected SHA-256 hex digest of `assets/retro_rocket_v4.usd`.
 pub const EXPECTED_RAKETA_USD_SHA256: &str =
@@ -98,10 +131,11 @@ pub struct RaketaUsdContractReport {
 /// Returns the embedded [`MemoryPackageSource`] for `Raketa` (`syspack.json` + `retro_rocket_v4.usd`).
 #[must_use]
 pub fn raketa_package_source() -> MemoryPackageSource {
-    MemoryPackageSource::from_embedded(
-        RAKETA_MANIFEST_BYTES,
-        &[(RAKETA_USD_ASSET_PATH, RAKETA_USD_BYTES)],
-    )
+    let mut assets = std::collections::BTreeMap::new();
+    if let Ok(bytes) = try_raketa_usd_bytes() {
+        assets.insert(RAKETA_USD_ASSET_PATH.to_owned(), bytes);
+    }
+    MemoryPackageSource::new(RAKETA_MANIFEST_BYTES.to_vec(), assets)
 }
 
 /// Loads and SHA-256-verifies the `Raketa` [`VerifiedSyspack`].
@@ -109,16 +143,36 @@ pub fn raketa_package() -> Result<VerifiedSyspack, SyspackError> {
     VerifiedSyspack::load(&raketa_package_source())
 }
 
-/// Returns the raw embedded bytes of `assets/retro_rocket_v4.usd`.
+/// Returns the inflated embedded bytes of `assets/retro_rocket_v4.usd`.
+#[cfg(not(feature = "web-lazy-hangar"))]
 #[must_use]
-pub const fn raketa_usd_bytes() -> &'static [u8] {
-    RAKETA_USD_BYTES
+pub fn raketa_usd_bytes() -> &'static [u8] {
+    use std::io::Read;
+    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    BYTES
+        .get_or_init(|| {
+            let mut decoder = flate2::read::ZlibDecoder::new(RAKETA_USD_ZLIB);
+            let mut out = Vec::with_capacity(RAKETA_USD_ZLIB.len().saturating_mul(3));
+            if decoder.read_to_end(&mut out).is_err() {
+                out.clear();
+            }
+            out
+        })
+        .as_slice()
+}
+
+/// Returns the installed bytes of `assets/retro_rocket_v4.usd`, or an empty slice if unloaded.
+#[cfg(feature = "web-lazy-hangar")]
+#[must_use]
+pub fn raketa_usd_bytes() -> Vec<u8> {
+    try_raketa_usd_bytes().unwrap_or_default()
 }
 
 /// Loads `retro_rocket_v4.usd` in memory and verifies all geometric, pivot, and material contracts.
 pub fn verify_raketa_usd_contract() -> Result<RaketaUsdContractReport, RaketaUsdError> {
     let _pkg = raketa_package()?;
-    let digest = Sha256::digest(RAKETA_USD_BYTES);
+    let usd_bytes = try_raketa_usd_bytes()?;
+    let digest = Sha256::digest(&usd_bytes);
     let mut sha_hex = String::with_capacity(64);
     for b in digest {
         sha_hex.push_str(&format!("{b:02x}"));
@@ -132,7 +186,7 @@ pub fn verify_raketa_usd_contract() -> Result<RaketaUsdContractReport, RaketaUsd
 
     let resolver = SingleBufferUsdResolver {
         identifier: "retro_rocket_v4.usd".to_owned(),
-        bytes: AssetBuffer::from(RAKETA_USD_BYTES),
+        bytes: AssetBuffer::from(usd_bytes),
     };
     let stage = Stage::builder()
         .schema_registry(openusd_schemas::schema_registry())

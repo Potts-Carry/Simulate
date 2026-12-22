@@ -13,6 +13,7 @@ default = ["render"]
 # The GPU half: turning captures into offscreen frames and worlds into meshes.
 # Without it the crate is pure CPU, for headless batch rollouts.
 render = ["dep:sim-render", "dep:wgpu"]
+web-lazy-hangar = ["sim-hst/web-lazy-hangar"]
 
 [dependencies]
 flightbag = { workspace = true }

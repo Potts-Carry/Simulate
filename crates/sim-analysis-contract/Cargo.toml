@@ -10,12 +10,16 @@ default = ["portable-math"]
 portable-math = ["sim-spacetime/portable-math"]
 
 [dependencies]
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 glam = "0.33"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sim-geo = { path = "../sim-geo" }
 sim-spacetime = { path = "../sim-spacetime", default-features = false }
 thiserror = "2"
+
+[build-dependencies]
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 
 [lints.rust]
 unsafe_code = "forbid"

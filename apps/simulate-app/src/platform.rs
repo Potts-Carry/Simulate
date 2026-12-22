@@ -17,5 +17,6 @@ pub use native::{
 };
 #[cfg(target_arch = "wasm32")]
 pub use web::{
-    Host, TouchCockpit, is_handheld_browser, request_clipboard_paste, run, spawn_renderer,
+    Host, PackFetchState, TouchCockpit, WebHangarLoader, is_handheld_browser,
+    request_clipboard_paste, run, spawn_renderer,
 };

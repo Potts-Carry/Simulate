@@ -62,6 +62,16 @@ fn cached_c172_specs() -> &'static CachedAeroSpecs {
 }
 
 fn cached_c172p_specs() -> &'static CachedAeroSpecs {
+    #[cfg(feature = "web-lazy-hangar")]
+    if !sim_pack::is_runtime_pack_installed("c172p") {
+        static EMPTY: OnceLock<CachedAeroSpecs> = OnceLock::new();
+        return EMPTY.get_or_init(|| CachedAeroSpecs {
+            envelope: None,
+            pec: None,
+            instruments: None,
+            artwork: None,
+        });
+    }
     C172P_SPECS.get_or_init(|| package_aero_specs(builtin_c172p_package()))
 }
 

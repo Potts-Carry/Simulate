@@ -8,6 +8,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = []
+web-lazy-hangar = ["sim-pack/web-lazy-hangar", "sim-raketa/web-lazy-hangar"]
+
 [dependencies]
 async-trait = { workspace = true }
 bytemuck = { workspace = true }
@@ -38,6 +42,7 @@ sim-indicate = { workspace = true }
 sim-navdata = { workspace = true }
 sim-p38g = { workspace = true }
 sim-pack = { workspace = true }
+sim-raketa = { workspace = true }
 sim-render = { workspace = true }
 sim-scenery = { workspace = true }
 thiserror = { workspace = true }

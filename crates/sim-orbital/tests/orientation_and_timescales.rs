@@ -84,7 +84,7 @@ fn orientation_grades_policies_and_angular_velocity_derivatives_verified() {
 #[test]
 fn moon_me_vs_iau_moon_offset_within_naif_documented_bound() {
     let solar = BuiltinSolarSystem2026_2028::load_verified().expect("solar");
-    let iau = IauPckCatalog::from_pck_bytes(BuiltinSolarSystem2026_2028::PCK00011_TPC_BYTES)
+    let iau = IauPckCatalog::from_pck_bytes(BuiltinSolarSystem2026_2028::pck00011_tpc_bytes())
         .expect("iau");
     let ep = TdbEpoch::new(852_000_000, 0);
 
@@ -110,7 +110,7 @@ fn moon_me_vs_iau_moon_offset_within_naif_documented_bound() {
 #[ignore = "needs SIM_NAIF_KERNEL_DIR with NAIF de440s.bsp and moon_pa_de440_200625.bpc"]
 fn moon_me_and_pa_match_naif_spkezr_golden_vector() {
     let dir = PathBuf::from(std::env::var("SIM_NAIF_KERNEL_DIR").expect("SIM_NAIF_KERNEL_DIR"));
-    let iau = IauPckCatalog::from_pck_bytes(BuiltinSolarSystem2026_2028::PCK00011_TPC_BYTES)
+    let iau = IauPckCatalog::from_pck_bytes(BuiltinSolarSystem2026_2028::pck00011_tpc_bytes())
         .expect("iau");
     verify_naif_spkezr_golden_vector(
         &dir.join("de440s.bsp"),
@@ -133,7 +133,7 @@ fn verify_naif_spkezr_golden_vector(de440_path: &Path, moon_bpc_path: &Path, iau
         iau.clone(),
         Vec::new(),
         vec![BpcFile::from_bytes(&bpc_bytes).expect("bpc")],
-        Some(BuiltinSolarSystem2026_2028::MOON_DE440_FK_BYTES),
+        Some(BuiltinSolarSystem2026_2028::moon_de440_fk_bytes()),
         LunarTargetFrame::MeanEarth,
         BTreeMap::new(),
         OrientationPolicy::RequirePrecision,

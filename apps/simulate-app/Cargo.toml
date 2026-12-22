@@ -8,6 +8,15 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = []
+web-lazy-hangar = [
+    "sim-pack/web-lazy-hangar",
+    "sim-maplibre/web-lazy-hangar",
+    "sim-raketa/web-lazy-hangar",
+    "sim-scenario/web-lazy-hangar",
+]
+
 [dependencies]
 navigate-contract = { workspace = true }
 sim-chain-trial = { workspace = true }
@@ -109,9 +118,15 @@ web-sys = { workspace = true, features = [
     "NodeList",
     "Performance",
     "PointerEvent",
+    "Request",
+    "RequestInit",
+    "RequestMode",
+    "Response",
     "Screen",
     "ScreenOrientation",
     "Storage",
     "WheelEvent",
     "Window",
+    "Cache",
+    "CacheStorage",
 ] }

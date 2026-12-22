@@ -15,6 +15,7 @@ use crate::vehicles::PageFeed;
 
 mod chain_start;
 mod flight_run;
+pub mod hangar_fetch;
 mod host;
 mod link_start;
 mod monitor_view;
@@ -24,6 +25,7 @@ mod route_editor;
 mod section;
 mod touch_controls;
 
+pub use hangar_fetch::{PackFetchState, WebHangarLoader};
 pub use host::{Host, PageView};
 use progress_surface::ProgressSurface;
 pub use touch_controls::TouchCockpit;

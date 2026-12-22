@@ -13,6 +13,7 @@ portable-math = ["sim-spacetime/portable-math"]
 
 [dependencies]
 ccsds-ndm.workspace = true
+flate2.workspace = true
 glam.workspace = true
 libm.workspace = true
 navigate-astrodynamics.workspace = true
@@ -26,6 +27,9 @@ sim-spacetime.workspace = true
 spice-kernels = { path = "../spice-kernels" }
 thiserror.workspace = true
 world-core.workspace = true
+
+[build-dependencies]
+flate2.workspace = true
 
 [dev-dependencies]
 num-dual.workspace = true

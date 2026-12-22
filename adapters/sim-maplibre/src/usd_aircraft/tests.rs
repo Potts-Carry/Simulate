@@ -95,7 +95,7 @@ fn embedded_c172_composes_articulation_and_usda_export_roundtrips() {
     assert!(usda_text.contains("sim:engineRpm"));
     assert!(usda_text.contains("c172.usdc"));
 
-    let mut resolver = EmbeddedUsdResolver::single("c172.usdc", EMBEDDED_C172_USDC.into());
+    let mut resolver = EmbeddedUsdResolver::single("c172.usdc", embedded_c172_usdc().into());
     resolver.insert("scene.usda", usda_text.into_bytes().into());
     let composed = openusd::usd::Stage::builder()
         .schema_registry(openusd_schemas::schema_registry())
@@ -268,7 +268,7 @@ over "C172"
     let tail = UsdAircraftAsset::from_usd_layers(
         "tail.usda",
         [
-            ("c172.usdc", EMBEDDED_C172_USDC.into()),
+            ("c172.usdc", embedded_c172_usdc().into()),
             ("tail.usda", layer.as_bytes().to_vec().into()),
         ],
     )

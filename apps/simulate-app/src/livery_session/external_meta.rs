@@ -56,6 +56,35 @@ pub struct ExternalVehicleMeta {
 }
 
 impl ExternalVehicleMeta {
+    /// Lightweight metadata stub registered during lazy `~/hangar` scanning before the full
+    /// USD/FDM package is loaded on demand.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[must_use]
+    pub fn stub(slot: u16, aircraft_id: &str, title: &str, family_title: Option<String>) -> Self {
+        let pilot_eye_frd_m = DVec3::new(2.0, 0.0, -0.8);
+        Self {
+            slot,
+            aircraft_id: aircraft_id.to_owned(),
+            title: title.to_owned(),
+            family_title,
+            cruise_kt: 140.0,
+            cruise_mps: 140.0 * KNOTS_TO_MPS,
+            mass_kg: 1_200.0,
+            wingspan_m: 15.0,
+            structural_datum: None,
+            pilot_eye_frd_m,
+            parked_gear_height_m: 2.2,
+            camera_suite: VehicleCameraSuite {
+                chase_back_up_m: DEFAULT_CHASE_BACK_UP_M,
+                cameras: Vec::new(),
+            },
+            envelope: None,
+            pec: None,
+            instruments: None,
+            artwork: None,
+        }
+    }
+
     /// Builds [`ExternalVehicleMeta`] from an already verified external [`LoadedSyspack`] and
     /// its default [`UsdAircraftAsset`] (if OpenUSD layers exist).
     #[cfg(not(target_arch = "wasm32"))]

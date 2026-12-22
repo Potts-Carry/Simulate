@@ -8,7 +8,12 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = []
+web-lazy-hangar = []
+
 [dependencies]
+flate2 = { workspace = true }
 sim-atmosphere = { workspace = true }
 sim-devices = { workspace = true }
 sim-core = { workspace = true }
@@ -25,6 +30,9 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 syspack = { workspace = true }
 thiserror = { workspace = true }
+
+[build-dependencies]
+flate2 = { workspace = true }
 
 [dev-dependencies]
 mbd-airdata = { workspace = true }

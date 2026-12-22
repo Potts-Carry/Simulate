@@ -3,10 +3,26 @@
 
 use super::{Antenna, Facility, Glide, Station};
 use sim_geo::{Geodetic, LocalFrame, geodetic_to_ecef};
+use std::io::Read;
 use std::sync::OnceLock;
 
-const DATA: &[u8] = include_bytes!("../../data/radios.bin");
+use flate2::read::ZlibDecoder;
+
+const DATA_ZLIB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/radios.bin.zlib"));
 const BYTES: usize = 42;
+
+fn raw_data() -> &'static [u8] {
+    static RAW: OnceLock<Vec<u8>> = OnceLock::new();
+    RAW.get_or_init(|| {
+        let mut decoder = ZlibDecoder::new(DATA_ZLIB);
+        let mut out = Vec::with_capacity(DATA_ZLIB.len().saturating_mul(2));
+        if decoder.read_to_end(&mut out).is_err() {
+            out.clear();
+        }
+        out
+    })
+    .as_slice()
+}
 
 fn read<const N: usize>(input: &mut &[u8]) -> Option<[u8; N]> {
     let (bytes, tail) = input.split_first_chunk::<N>()?;
@@ -60,7 +76,8 @@ fn decode(mut row: &[u8]) -> Option<Station> {
 pub(super) fn stations() -> &'static [Station] {
     static STATIONS: OnceLock<Vec<Station>> = OnceLock::new();
     STATIONS.get_or_init(|| {
-        DATA.as_chunks::<BYTES>()
+        raw_data()
+            .as_chunks::<BYTES>()
             .0
             .iter()
             .filter_map(|row| decode(row))
@@ -79,7 +96,7 @@ pub(super) fn tuned(khz: u32) -> &'static [Station] {
 fn entire_snapshot_decodes_and_is_sorted() {
     let all = stations();
     assert_eq!(all.len(), 4936);
-    assert_eq!(DATA.len(), all.len() * BYTES);
+    assert_eq!(raw_data().len(), all.len() * BYTES);
     assert!(all.is_sorted_by_key(|s| s.khz));
     assert!(all.iter().all(|s| (108_000..118_000).contains(&s.khz)
         && s.site.origin.is_finite()

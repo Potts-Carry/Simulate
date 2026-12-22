@@ -8,7 +8,12 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = []
+web-lazy-hangar = []
+
 [dependencies]
+flate2 = { workspace = true }
 glam = { workspace = true }
 indicate-alerts = { workspace = true }
 libm = { workspace = true }
@@ -26,3 +31,6 @@ sim-spacetime = { workspace = true }
 sim-universe = { workspace = true }
 syspack = { workspace = true }
 thiserror = { workspace = true }
+
+[build-dependencies]
+flate2 = { workspace = true }

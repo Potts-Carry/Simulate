@@ -7,8 +7,10 @@ use syspack::PackageSource;
 
 use crate::{
     ExternalLiveryBundle, LiveryCatalog, LoadedSyspack, PackError, VehicleLivery,
-    builtin_c172p_package, builtin_c172s_package, builtin_p38g_package, builtin_x500_package,
+    builtin_c172s_package, builtin_p38g_package,
 };
+#[cfg(not(feature = "web-lazy-hangar"))]
+use crate::{builtin_c172p_package, builtin_x500_package};
 
 /// Canonical compatibility alias resolution for legacy `"c172"` / `"c172_class_reference"` ids.
 #[must_use]
@@ -122,20 +124,42 @@ pub struct VariantRegistry {
 
 impl VariantRegistry {
     /// Builds the registry seeded with all built-in vehicle variants (`c172s`, `c172p`, `p38g`, `x500`).
+    /// Under `web-lazy-hangar`, `c172p` and `x500` are registered once their `.simpack` archive is
+    /// installed into the runtime store via [`Self::install_runtime_pack`].
     pub fn builtin() -> Result<Self, PackError> {
         let mut registry = Self {
             order: Vec::new(),
             variants: BTreeMap::new(),
         };
-        for package in [
+        #[cfg(not(feature = "web-lazy-hangar"))]
+        let packages = [
             builtin_c172s_package()?,
             builtin_c172p_package()?,
             builtin_p38g_package()?,
             builtin_x500_package()?,
-        ] {
+        ];
+        #[cfg(feature = "web-lazy-hangar")]
+        let packages = [builtin_c172s_package()?, builtin_p38g_package()?];
+        for package in packages {
             registry.insert_descriptor(VariantDescriptor::from_package(package, false));
         }
+        #[cfg(feature = "web-lazy-hangar")]
+        for pack_id in ["c172p", "x500"] {
+            if let Ok(package) = crate::runtime_loaded_package(pack_id) {
+                registry.insert_descriptor(VariantDescriptor::from_package(package, false));
+            }
+        }
         Ok(registry)
+    }
+
+    /// Loads an installed runtime `.simpack` package and inserts or updates its descriptor.
+    pub fn install_runtime_pack(&mut self, pack_id: &str) -> Result<String, PackError> {
+        let package = crate::runtime_loaded_package(pack_id)?;
+        let is_external = !matches!(pack_id, "c172s" | "c172p" | "p38g" | "x500");
+        let descriptor = VariantDescriptor::from_package(package, is_external);
+        let id = descriptor.id.clone();
+        self.insert_descriptor(descriptor);
+        Ok(id)
     }
 
     fn insert_descriptor(&mut self, descriptor: VariantDescriptor) {

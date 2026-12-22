@@ -45,5 +45,5 @@ pub use usd_contract::{
     EXPECTED_HST_USD_SHA256, HST_APERTURE_HINGE_PIVOT_M, HST_SA_PORT_PIVOT_M,
     HST_SA_STARBOARD_PIVOT_M, HST_SCM_PORT_POS_M, HstArticulatedTransforms, HstArticulationState,
     HstUsdContractReport, HstUsdError, hst_loaded_package, hst_package, hst_package_source,
-    hst_usd_bytes, verify_hst_usd_contract,
+    hst_usd_bytes, install_hst_usd_bytes, try_hst_usd_bytes, verify_hst_usd_contract,
 };

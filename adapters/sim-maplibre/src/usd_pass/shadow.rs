@@ -107,7 +107,7 @@ pub(crate) fn ownship_shadow(
     if view.daylight <= 0.01 {
         return None;
     }
-    let radius = f64::from(asset.bounding_radius_m()).max(0.5);
+    let radius = f64::from(asset.bounding_radius_m()).max(0.35);
     let centre = enu_from_aircraft(view.stamp, &instance.placement)?
         .w_axis
         .truncate();
@@ -166,7 +166,8 @@ fn ground_receiver(
     };
     let up =
         anchor_enu_from_local_enu(view.stamp, position.latitude, position.longitude) * DVec3::Z;
-    let ground = local_enu_from_geodetic(view.stamp, &below, undulation)? + up * GROUND_LIFT_M;
+    let ground_lift_m = (radius * 0.008).clamp(0.004, GROUND_LIFT_M);
+    let ground = local_enu_from_geodetic(view.stamp, &below, undulation)? + up * ground_lift_m;
     let sun_sine = to_sun.dot(up);
     if sun_sine < MIN_SUN_SINE {
         return None;

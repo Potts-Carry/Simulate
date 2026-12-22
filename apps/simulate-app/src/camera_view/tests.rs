@@ -154,7 +154,7 @@ fn x500_gimbal_camera_stabilizes_horizon_and_scales_zoom_fov() {
 #[test]
 fn x500_camera_suite_loads_package_views_and_gimbal_entry() {
     let suite = super::vehicle_camera_suite(crate::vehicles::FreeFlightVehicle::AviateX500Direct);
-    assert_eq!(suite.chase_back_up_m, (4.0, 1.4));
+    assert_eq!(suite.chase_back_up_m, (1.6, 0.55));
     assert!(
         suite.cameras.iter().any(|c| c.id == "gimbal"),
         "expected gimbal view in x500 cameras.json: {:?}",
@@ -165,6 +165,21 @@ fn x500_camera_suite_loads_package_views_and_gimbal_entry() {
             .collect::<Vec<_>>()
     );
     assert!(suite.cameras.iter().any(|c| c.id == "fpv_nose"));
+    let state = VehicleState::level_flight(&Geodetic::from_degrees(40.69, -74.17, 5.215), 0.0, 0.0);
+    let frame = super::ExternalFrame::new(None, &state);
+    let x500_cam = frame.offset_camera(&state, suite.chase_back_up_m.0, suite.chase_back_up_m.1);
+    let c172_suite = super::vehicle_camera_suite(crate::vehicles::FreeFlightVehicle::JsbsimC172);
+    let c172_cam = frame.offset_camera(
+        &state,
+        c172_suite.chase_back_up_m.0,
+        c172_suite.chase_back_up_m.1,
+    );
+    assert!(
+        x500_cam.near_m < 0.15,
+        "expected tight near plane for X500 chase camera, got {}",
+        x500_cam.near_m
+    );
+    assert!((c172_cam.near_m - 0.5).abs() < 1e-9);
 }
 
 /// `(x, y, z)` inches of the FDM `<location name="{name}" ...>` element.

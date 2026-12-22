@@ -54,7 +54,7 @@ const TAKEOVER_CEILING_M: f64 = 6_000.0;
 
 /// Hover height the Aviate X500 holds above its spawn field, metres (see
 /// [`crate::vehicles::FreeFlightPlant::new_at_with_weather`]).
-const X500_HOVER_AGL_M: f64 = 110.0;
+const X500_HOVER_AGL_M: f64 = crate::vehicles::X500_AIRBORNE_HOVER_AGL_M;
 
 impl Flight {
     /// Respawns the preferred free-flight vehicle over `diagram`'s active runway; later free

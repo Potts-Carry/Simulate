@@ -14,17 +14,14 @@ use crate::MapAdapterError;
 mod tests;
 
 /// The generic Cessna 172 airframe layer, under the name this module's users compose it by.
-pub(super) use sim_pack::builtin_usd_layers::C172_USDC as EMBEDDED_C172_USDC;
-
-/// Embedded `Raketa` single-stage test rocket OpenUSD stage (`retro_rocket_v4.usd`).
-const EMBEDDED_RAKETA_USD: &[u8] =
-    include_bytes!("../../../../vehicles/raketa/assets/retro_rocket_v4.usd");
+pub(super) use sim_pack::builtin_usd_layers::c172_usdc as embedded_c172_usdc;
 
 /// Ambient occlusion of [`BuiltinAirframe::C172`], one value per vertex in bake order.
 const C172_OCCLUSION: &[u8] = include_bytes!("builtin/data/c172.ao");
 /// Ambient occlusion of [`BuiltinAirframe::N642sp`], laid out like [`C172_OCCLUSION`].
 const N642SP_OCCLUSION: &[u8] = include_bytes!("builtin/data/n642sp.ao");
 /// Ambient occlusion of [`BuiltinAirframe::DEcjb`], laid out like [`C172_OCCLUSION`].
+#[cfg(not(feature = "web-lazy-hangar"))]
 const D_ECJB_OCCLUSION: &[u8] = include_bytes!("builtin/data/d_ecjb.ao");
 
 /// An airframe the app draws straight from the OpenUSD stage embedded in the binary.
@@ -57,56 +54,90 @@ static SHARED: [Mutex<Shared>; BuiltinAirframe::ALL.len()] = [const {
     })
 }; BuiltinAirframe::ALL.len()];
 
+type BuiltinStageLayers = (&'static str, Vec<(&'static str, Vec<u8>)>);
+
 impl BuiltinAirframe {
     /// Every built-in airframe, in declaration order.
     pub const ALL: [Self; 4] = [Self::C172, Self::N642sp, Self::DEcjb, Self::Raketa];
 
     /// The stage's root layer and every layer it composes, by resolver name.
-    fn layers(self) -> (&'static str, Vec<(&'static str, &'static [u8])>) {
-        match self {
-            Self::C172 => ("c172.usdc", vec![("c172.usdc", EMBEDDED_C172_USDC)]),
+    fn layers(self) -> Result<BuiltinStageLayers, MapAdapterError> {
+        let map_pack_err = |err: sim_pack::PackError| match err {
+            sim_pack::PackError::AssetNotLoaded { pack_id } => {
+                MapAdapterError::AssetNotLoaded { pack_id }
+            }
+            other => MapAdapterError::OpenUsd {
+                detail: other.to_string(),
+            },
+        };
+        Ok(match self {
+            Self::C172 => (
+                "c172.usdc",
+                vec![("c172.usdc", embedded_c172_usdc().to_vec())],
+            ),
             Self::N642sp => (
                 "n642sp.usda",
                 vec![
-                    ("c172.usdc", EMBEDDED_C172_USDC),
-                    ("c172s_airframe.usda", layer::C172S_AIRFRAME_USDA),
-                    ("c172s_detail.usdc", layer::C172S_DETAIL_USDC),
-                    ("n642sp.usda", layer::N642SP_USDA),
-                    ("n642sp_livery.usda", layer::N642SP_LIVERY_USDA),
+                    ("c172.usdc", embedded_c172_usdc().to_vec()),
+                    ("c172s_airframe.usda", layer::c172s_airframe_usda().to_vec()),
+                    ("c172s_detail.usdc", layer::c172s_detail_usdc().to_vec()),
+                    ("n642sp.usda", layer::n642sp_usda().to_vec()),
+                    ("n642sp_livery.usda", layer::n642sp_livery_usda().to_vec()),
                 ],
             ),
             Self::DEcjb => (
                 "d_ecjb.usda",
                 vec![
-                    ("c172.usdc", EMBEDDED_C172_USDC),
-                    ("c172p_airframe.usda", layer::C172P_AIRFRAME_USDA),
-                    ("c172p_detail.usdc", layer::C172P_DETAIL_USDC),
-                    ("d_ecjb.usda", layer::D_ECJB_USDA),
-                    ("d_ecjb_livery.usda", layer::D_ECJB_LIVERY_USDA),
+                    ("c172.usdc", embedded_c172_usdc().to_vec()),
+                    (
+                        "c172p_airframe.usda",
+                        layer::c172p_airframe_usda().map_err(map_pack_err)?,
+                    ),
+                    (
+                        "c172p_detail.usdc",
+                        layer::c172p_detail_usdc().map_err(map_pack_err)?,
+                    ),
+                    ("d_ecjb.usda", layer::d_ecjb_usda().map_err(map_pack_err)?),
+                    (
+                        "d_ecjb_livery.usda",
+                        layer::d_ecjb_livery_usda().map_err(map_pack_err)?,
+                    ),
                 ],
             ),
             Self::Raketa => (
                 "retro_rocket_v4.usd",
-                vec![("retro_rocket_v4.usd", EMBEDDED_RAKETA_USD)],
+                vec![(
+                    "retro_rocket_v4.usd",
+                    super::runtime_packs::raketa_usd_bytes()?,
+                )],
             ),
-        }
+        })
     }
 
     /// The occlusion baked ahead of time, sparing a browser the bake on its only thread.
     /// The rocket's table would outweigh the three Cessnas' together, so it bakes when
     /// chosen.
-    const fn baked_occlusion(self) -> Option<&'static [u8]> {
+    fn baked_occlusion(self) -> Result<Option<Vec<u8>>, MapAdapterError> {
         match self {
-            Self::C172 => Some(C172_OCCLUSION),
-            Self::N642sp => Some(N642SP_OCCLUSION),
-            Self::DEcjb => Some(D_ECJB_OCCLUSION),
-            Self::Raketa => None,
+            Self::C172 => Ok(Some(C172_OCCLUSION.to_vec())),
+            Self::N642sp => Ok(Some(N642SP_OCCLUSION.to_vec())),
+            Self::DEcjb => {
+                #[cfg(not(feature = "web-lazy-hangar"))]
+                {
+                    Ok(Some(D_ECJB_OCCLUSION.to_vec()))
+                }
+                #[cfg(feature = "web-lazy-hangar")]
+                {
+                    super::runtime_packs::runtime_ao_bytes("c172p", "ao/d_ecjb.ao").map(Some)
+                }
+            }
+            Self::Raketa => Ok(None),
         }
     }
 
     /// Composes the stage, taking its occlusion from `baked` or, without one, baking it.
     fn compose(self, baked: Option<&[u8]>) -> Result<UsdAircraftAsset, MapAdapterError> {
-        let (root, layers) = self.layers();
+        let (root, layers) = self.layers()?;
         let mut resolver = EmbeddedUsdResolver::default();
         for (name, bytes) in layers {
             resolver.insert(name, AssetBuffer::from(bytes));
@@ -148,8 +179,13 @@ fn c172p() -> Result<&'static sim_pack::LoadedSyspack, MapAdapterError> {
     if let Some(pack) = PACK.get() {
         return Ok(pack);
     }
-    let loaded = sim_pack::builtin_c172p_package().map_err(|error| MapAdapterError::OpenUsd {
-        detail: format!("C172P package failed verification: {error}"),
+    let loaded = sim_pack::builtin_c172p_package().map_err(|error| match error {
+        sim_pack::PackError::AssetNotLoaded { pack_id } => {
+            MapAdapterError::AssetNotLoaded { pack_id }
+        }
+        other => MapAdapterError::OpenUsd {
+            detail: format!("C172P package failed verification: {other}"),
+        },
     })?;
     Ok(PACK.get_or_init(|| loaded))
 }
@@ -158,7 +194,8 @@ impl UsdAircraftAsset {
     /// The process's one composed copy of `airframe`, composed on first use.
     pub fn builtin(airframe: BuiltinAirframe) -> Result<Arc<Self>, MapAdapterError> {
         let Some(shared) = SHARED.get(airframe as usize) else {
-            return airframe.compose(airframe.baked_occlusion()).map(Arc::new);
+            let baked = airframe.baked_occlusion()?;
+            return airframe.compose(baked.as_deref()).map(Arc::new);
         };
         // Held across the composition so that a second caller waits for the first one's
         // result instead of composing its own.
@@ -166,8 +203,9 @@ impl UsdAircraftAsset {
         if let Some(asset) = &shared.asset {
             return Ok(Arc::clone(asset));
         }
+        let baked = airframe.baked_occlusion()?;
+        let asset = Arc::new(airframe.compose(baked.as_deref())?);
         shared.compositions = shared.compositions.wrapping_add(1);
-        let asset = Arc::new(airframe.compose(airframe.baked_occlusion())?);
         shared.asset = Some(Arc::clone(&asset));
         Ok(asset)
     }

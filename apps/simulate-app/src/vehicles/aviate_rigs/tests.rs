@@ -211,3 +211,38 @@ fn x500_remote_takeoff_velocity_hold_and_land_with_skid_contact() {
         "expected skids resting on ground plane, got {landed_agl:.3} m AGL"
     );
 }
+
+#[test]
+fn x500_ground_spawn_rests_flush_on_skids_without_floating() {
+    let origin = Geodetic::from_degrees(40.69, -74.17, 5.0);
+    let utc = UtcTime::from_unix_seconds(ScenarioProfile::CorridorNominalCruise.start_utc_unix_s());
+    let mut ground = FreeFlightPlant::new_on_ground(
+        FreeFlightVehicle::AviateX500Direct,
+        origin,
+        206.0_f64.to_radians(),
+        true,
+        utc,
+    )
+    .expect("ground x500");
+    let init_agl = ground.state().position_ecef.length()
+        - BodyEllipsoid::WGS84.geodetic_to_fixed(&origin).length();
+    assert!(
+        (init_agl - sim_aviate::X500_SKID_BELOW_CG_M).abs() < 0.01,
+        "expected initial CG at skid height ({:.3} m), got {init_agl:.3} m",
+        sim_aviate::X500_SKID_BELOW_CG_M
+    );
+    let surface = WorldSurfaceHandle::new();
+    let idle = ControlInputs {
+        throttle: 0.5,
+        ..ControlInputs::default()
+    };
+    for _ in 0..100 {
+        ground.step(idle, &surface).expect("ground idle step");
+    }
+    let settled_geo = BodyEllipsoid::WGS84.fixed_to_geodetic(ground.state().position_ecef);
+    let settled_agl = settled_geo.height_m - origin.height_m;
+    assert!(
+        settled_agl > 0.10 && settled_agl < 0.35,
+        "expected ground-spawned X500 to stay near runway skid height, got {settled_agl:.3} m"
+    );
+}

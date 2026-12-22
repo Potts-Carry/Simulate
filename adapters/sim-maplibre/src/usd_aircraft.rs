@@ -22,13 +22,14 @@ mod occlusion;
 mod procedural;
 mod resolver;
 mod roles;
+mod runtime_packs;
 mod skin;
 #[cfg(test)]
 mod tests;
 
 pub use builtin::BuiltinAirframe;
 #[cfg(test)]
-use builtin::EMBEDDED_C172_USDC;
+use builtin::embedded_c172_usdc;
 pub use controls::{ControlChannel, ControlJoint};
 pub use dials::DisplayAtlas;
 pub use export::{UsdCameraSample, UsdRunwaySample, UsdSceneExportInput, export_scene_usda};

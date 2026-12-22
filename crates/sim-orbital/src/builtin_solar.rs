@@ -6,8 +6,13 @@
 
 mod kernel_pack;
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    io::Read,
+    sync::{Arc, OnceLock},
+};
 
+use flate2::read::ZlibDecoder;
 use sim_bodies::{BodyCatalog, RotationSource};
 
 pub use kernel_pack::{SolarSystemKernelPack, apollo_1969_spk_bytes};
@@ -25,42 +30,99 @@ use crate::{
     time::{TdbEpoch, TimeError, TimeScaleCatalog},
 };
 
+fn inflate_kernel(cell: &'static OnceLock<Vec<u8>>, compressed: &[u8]) -> &'static [u8] {
+    cell.get_or_init(|| {
+        let mut decoder = ZlibDecoder::new(compressed);
+        let mut out = Vec::with_capacity(compressed.len().saturating_mul(2));
+        if decoder.read_to_end(&mut out).is_err() {
+            out.clear();
+        }
+        out
+    })
+    .as_slice()
+}
+
 /// Embedded `de440s + mar099s` `2026..2028` binary SPK subset (`819,200 B`).
-pub const SOLAR_SPK_2026_2028_BYTES: &[u8] =
-    include_bytes!("../data/solar_de440s_mar099s_2026_2028.bsp");
-/// Expected SHA-256 hex of [`SOLAR_SPK_2026_2028_BYTES`].
+#[must_use]
+pub fn solar_spk_2026_2028_bytes() -> &'static [u8] {
+    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    inflate_kernel(
+        &BYTES,
+        include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/solar_de440s_mar099s_2026_2028.bsp.zlib"
+        )),
+    )
+}
+/// Expected SHA-256 hex of [`solar_spk_2026_2028_bytes`].
 pub const SOLAR_SPK_2026_2028_SHA256: &str =
     "d1757d81d79a9c037d73f3e77d328008004a348205b1ec010ba71c76cab71067";
 
 /// Embedded `moon_pa_de440` `2026..2028` binary PCK subset (`27,648 B`).
-pub const MOON_PA_BPC_2026_2028_BYTES: &[u8] =
-    include_bytes!("../data/moon_pa_de440_2026_2028.bpc");
-/// Expected SHA-256 hex of [`MOON_PA_BPC_2026_2028_BYTES`].
+#[must_use]
+pub fn moon_pa_bpc_2026_2028_bytes() -> &'static [u8] {
+    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    inflate_kernel(
+        &BYTES,
+        include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/moon_pa_de440_2026_2028.bpc.zlib"
+        )),
+    )
+}
+/// Expected SHA-256 hex of [`moon_pa_bpc_2026_2028_bytes`].
 pub const MOON_PA_BPC_2026_2028_SHA256: &str =
     "a18f1e17650555c45cce902bf72dd3a3c506c1dce5f0853dc0a4535d3a5baf30";
 
 /// Embedded `earth_itrf93` `2026..2028` binary PCK subset (`384,000 B`).
-pub const EARTH_ITRF93_BPC_2026_2028_BYTES: &[u8] =
-    include_bytes!("../data/earth_itrf93_2026_2028.bpc");
-/// Expected SHA-256 hex of [`EARTH_ITRF93_BPC_2026_2028_BYTES`].
+#[must_use]
+pub fn earth_itrf93_bpc_2026_2028_bytes() -> &'static [u8] {
+    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    inflate_kernel(
+        &BYTES,
+        include_bytes!(concat!(env!("OUT_DIR"), "/earth_itrf93_2026_2028.bpc.zlib")),
+    )
+}
+/// Expected SHA-256 hex of [`earth_itrf93_bpc_2026_2028_bytes`].
 pub const EARTH_ITRF93_BPC_2026_2028_SHA256: &str =
     "008083d9c977704dacf467c05b9ff54e5c57613678ba44215822f3386a44df20";
 
 /// Embedded NASA NAIF `gm_de440.tpc` gravitational parameters (`12,406 B`).
-pub const GM_DE440_TPC_BYTES: &[u8] = include_bytes!("../data/gm_de440.tpc");
-/// Expected SHA-256 hex of [`GM_DE440_TPC_BYTES`].
+#[must_use]
+pub fn gm_de440_tpc_bytes() -> &'static [u8] {
+    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    inflate_kernel(
+        &BYTES,
+        include_bytes!(concat!(env!("OUT_DIR"), "/gm_de440.tpc.zlib")),
+    )
+}
+/// Expected SHA-256 hex of [`gm_de440_tpc_bytes`].
 pub const GM_DE440_TPC_SHA256: &str =
     "924ddf4fb9ead9fe8a1aa55780bcabde40b09d00065d58226e24b68d8092f140";
 
 /// Embedded NASA NAIF `pck00011.tpc` IAU rotational & radii constants (`131,226 B`).
-pub const PCK00011_TPC_BYTES: &[u8] = include_bytes!("../data/pck00011.tpc");
-/// Expected SHA-256 hex of [`PCK00011_TPC_BYTES`].
+#[must_use]
+pub fn pck00011_tpc_bytes() -> &'static [u8] {
+    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    inflate_kernel(
+        &BYTES,
+        include_bytes!(concat!(env!("OUT_DIR"), "/pck00011.tpc.zlib")),
+    )
+}
+/// Expected SHA-256 hex of [`pck00011_tpc_bytes`].
 pub const PCK00011_TPC_SHA256: &str =
     "3dff7b1dbeceaa01f25467767d3fa25816051c85d162d1edf04acb310ee28bb1";
 
 /// Embedded NASA NAIF `moon_de440_250416.tf` lunar PA/ME frame kernel (`19,478 B`).
-pub const MOON_DE440_FK_BYTES: &[u8] = include_bytes!("../data/moon_de440_250416.tf");
-/// Expected SHA-256 hex of [`MOON_DE440_FK_BYTES`].
+#[must_use]
+pub fn moon_de440_fk_bytes() -> &'static [u8] {
+    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    inflate_kernel(
+        &BYTES,
+        include_bytes!(concat!(env!("OUT_DIR"), "/moon_de440_250416.tf.zlib")),
+    )
+}
+/// Expected SHA-256 hex of [`moon_de440_fk_bytes`].
 pub const MOON_DE440_FK_SHA256: &str =
     "a47c71e9c9f33796bdafb2c9d69a7ee447b6016ecad80f71cd6f3e479f9cf768";
 
@@ -142,24 +204,33 @@ impl BuiltinSolarSystem2026_2028 {
     pub const START_TDB: TdbEpoch = TdbEpoch::JAN_1_2026_00Z_TDB;
     /// Inclusive upper coverage bound (`2028-01-01T00:00:00 TDB`).
     pub const END_TDB: TdbEpoch = TdbEpoch::JAN_1_2028_00Z_TDB;
-    /// Embedded `de440s + mar099s` `2026..2028` binary SPK subset (`819,200 B`).
-    pub const SOLAR_SPK_BYTES: &'static [u8] = SOLAR_SPK_2026_2028_BYTES;
-    /// Embedded NASA NAIF `pck00011.tpc` IAU rotational & radii constants (`131,226 B`).
-    pub const PCK00011_TPC_BYTES: &'static [u8] = PCK00011_TPC_BYTES;
-    /// Embedded NASA NAIF `moon_de440_250416.tf` lunar PA/ME frame kernel (`19,478 B`).
-    pub const MOON_DE440_FK_BYTES: &'static [u8] = MOON_DE440_FK_BYTES;
+    /// Inflated `de440s + mar099s` `2026..2028` binary SPK subset (`819,200 B`).
+    #[must_use]
+    pub fn solar_spk_bytes() -> &'static [u8] {
+        solar_spk_2026_2028_bytes()
+    }
+    /// Inflated NASA NAIF `pck00011.tpc` IAU rotational & radii constants (`131,226 B`).
+    #[must_use]
+    pub fn pck00011_tpc_bytes() -> &'static [u8] {
+        pck00011_tpc_bytes()
+    }
+    /// Inflated NASA NAIF `moon_de440_250416.tf` lunar PA/ME frame kernel (`19,478 B`).
+    #[must_use]
+    pub fn moon_de440_fk_bytes() -> &'static [u8] {
+        moon_de440_fk_bytes()
+    }
     /// Embedded NASA NAIF `naif0012.tls` leap-second kernel (`5,257 B`).
     pub const NAIF0012_TLS_BYTES: &'static [u8] = NAIF0012_TLS_BYTES;
 
-    /// Total embedded binary + text kernel byte footprint (`1,399,215 B` = `1.33 MiB`).
+    /// Total inflated binary + text kernel byte footprint (`1,399,215 B` = `1.33 MiB`).
     #[must_use]
-    pub const fn total_embedded_bytes() -> usize {
-        SOLAR_SPK_2026_2028_BYTES.len()
-            + MOON_PA_BPC_2026_2028_BYTES.len()
-            + EARTH_ITRF93_BPC_2026_2028_BYTES.len()
-            + GM_DE440_TPC_BYTES.len()
-            + PCK00011_TPC_BYTES.len()
-            + MOON_DE440_FK_BYTES.len()
+    pub fn total_embedded_bytes() -> usize {
+        solar_spk_2026_2028_bytes().len()
+            + moon_pa_bpc_2026_2028_bytes().len()
+            + earth_itrf93_bpc_2026_2028_bytes().len()
+            + gm_de440_tpc_bytes().len()
+            + pck00011_tpc_bytes().len()
+            + moon_de440_fk_bytes().len()
             + NAIF0012_TLS_BYTES.len()
     }
 
@@ -174,46 +245,41 @@ impl BuiltinSolarSystem2026_2028 {
     /// fields, where their orientation comes from, and everything else a tier reads of
     /// them.
     pub fn load_verified_with_bodies(bodies: Arc<BodyCatalog>) -> Result<Self, BuiltinSolarError> {
-        verify_asset(
-            "solar_spk",
-            SOLAR_SPK_2026_2028_BYTES,
-            SOLAR_SPK_2026_2028_SHA256,
-        )?;
-        verify_asset(
-            "moon_bpc",
-            MOON_PA_BPC_2026_2028_BYTES,
-            MOON_PA_BPC_2028_HEX_ALIAS,
-        )?;
+        let solar_spk = solar_spk_2026_2028_bytes();
+        let moon_bpc_bytes = moon_pa_bpc_2026_2028_bytes();
+        let earth_bpc_bytes = earth_itrf93_bpc_2026_2028_bytes();
+        let gm_tpc = gm_de440_tpc_bytes();
+        let pck_tpc = pck00011_tpc_bytes();
+        let moon_fk = moon_de440_fk_bytes();
+        verify_asset("solar_spk", solar_spk, SOLAR_SPK_2026_2028_SHA256)?;
+        verify_asset("moon_bpc", moon_bpc_bytes, MOON_PA_BPC_2028_HEX_ALIAS)?;
         verify_asset(
             "earth_bpc",
-            EARTH_ITRF93_BPC_2026_2028_BYTES,
+            earth_bpc_bytes,
             EARTH_ITRF93_BPC_2026_2028_SHA256,
         )?;
-        verify_asset("gm_de440", GM_DE440_TPC_BYTES, GM_DE440_TPC_SHA256)?;
-        verify_asset("pck00011", PCK00011_TPC_BYTES, PCK00011_TPC_SHA256)?;
-        verify_asset("moon_fk", MOON_DE440_FK_BYTES, MOON_DE440_FK_SHA256)?;
+        verify_asset("gm_de440", gm_tpc, GM_DE440_TPC_SHA256)?;
+        verify_asset("pck00011", pck_tpc, PCK00011_TPC_SHA256)?;
+        verify_asset("moon_fk", moon_fk, MOON_DE440_FK_SHA256)?;
         verify_asset("naif0012", NAIF0012_TLS_BYTES, NAIF0012_TLS_SHA256)?;
 
-        let spk_file = SpkFile::from_bytes(SOLAR_SPK_2026_2028_BYTES)?;
+        let spk_file = SpkFile::from_bytes(solar_spk)?;
         let ephemeris = SpkEphemerisCatalog::from_files(
             vec![spk_file],
             MarsCenterApproximation::StrictRequire499,
         );
-        let constants = GravityConstantsCatalog::from_naif_gm_and_pck_bytes(
-            GM_DE440_TPC_BYTES,
-            PCK00011_TPC_BYTES,
-            &bodies,
-        )?;
+        let constants =
+            GravityConstantsCatalog::from_naif_gm_and_pck_bytes(gm_tpc, pck_tpc, &bodies)?;
 
-        let iau = IauPckCatalog::from_pck_bytes(PCK00011_TPC_BYTES)?;
-        let earth_bpc = BpcFile::from_bytes(EARTH_ITRF93_BPC_2026_2028_BYTES)?;
-        let moon_bpc = BpcFile::from_bytes(MOON_PA_BPC_2026_2028_BYTES)?;
+        let iau = IauPckCatalog::from_pck_bytes(pck_tpc)?;
+        let earth_bpc = BpcFile::from_bytes(earth_bpc_bytes)?;
+        let moon_bpc = BpcFile::from_bytes(moon_bpc_bytes)?;
         let policies = orientation_policies(&bodies, OrientationPolicy::RequirePrecision);
         let orientation = StackedOrientationCatalog::build(
             iau,
             vec![earth_bpc],
             vec![moon_bpc],
-            Some(MOON_DE440_FK_BYTES),
+            Some(moon_fk),
             LunarTargetFrame::MeanEarth,
             policies,
             OrientationPolicy::AllowApproximateIau,

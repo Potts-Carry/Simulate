@@ -3,12 +3,30 @@
 //! The committed bytes are unaltered 128 pixel/degree samples of NASA PDS product
 //! `MEGT44N000HB.IMG` (see `scripts/extract_mola_jezero.py` for the source checksum and crop).
 
+use std::io::Read;
+use std::sync::OnceLock;
+
+use flate2::read::ZlibDecoder;
 use sim_geo::BodyEllipsoid;
 use thiserror::Error;
 
 use crate::{ContentHash, DemElevationGrid, HashParseError, NaifId};
 
-const MOLA_JEZERO_BYTES: &[u8] = include_bytes!("../data/mola_jezero_megt128.bin");
+const MOLA_JEZERO_ZLIB: &[u8] =
+    include_bytes!(concat!(env!("OUT_DIR"), "/mola_jezero_megt128.bin.zlib"));
+
+fn mola_jezero_bytes() -> &'static [u8] {
+    static RAW: OnceLock<Vec<u8>> = OnceLock::new();
+    RAW.get_or_init(|| {
+        let mut decoder = ZlibDecoder::new(MOLA_JEZERO_ZLIB);
+        let mut out = Vec::with_capacity(MOLA_JEZERO_ZLIB.len().saturating_mul(2));
+        if decoder.read_to_end(&mut out).is_err() {
+            out.clear();
+        }
+        out
+    })
+    .as_slice()
+}
 
 /// SHA-256 of the committed window file, checked on every load.
 pub const MOLA_JEZERO_SHA256: &str =
@@ -67,15 +85,16 @@ impl DemElevationGrid {
     ///
     /// The embedded bytes are verified against [`MOLA_JEZERO_SHA256`] before use.
     pub fn mars_jezero_mola() -> Result<Self, MolaLoadError> {
+        let raw = mola_jezero_bytes();
         let expected = ContentHash::from_hex(MOLA_JEZERO_SHA256)?;
-        let actual = ContentHash::of_bytes(MOLA_JEZERO_BYTES);
+        let actual = ContentHash::of_bytes(raw);
         if actual != expected {
             return Err(MolaLoadError::ChecksumMismatch {
                 expected: expected.to_hex(),
                 actual: actual.to_hex(),
             });
         }
-        parse_window(MOLA_JEZERO_BYTES)
+        parse_window(raw)
     }
 }
 

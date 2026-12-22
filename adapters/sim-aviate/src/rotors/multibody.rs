@@ -182,8 +182,7 @@ impl X500MultibodyPlant {
             pinned_dwell_s: 0.25,
             ..MultibodySubsystems::default()
         };
-        let clamped_ground =
-            ground_ellipsoidal_m.min(origin.height_m - X500_SKID_BELOW_CG_M - 0.02);
+        let clamped_ground = ground_ellipsoidal_m.min(origin.height_m - X500_SKID_BELOW_CG_M);
         let ground = SkidGroundPlane::new(body, clamped_ground);
         let inner = MultibodyVehicleBlock::new(
             MultibodyVehicleConfig {

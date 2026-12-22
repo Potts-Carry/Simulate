@@ -7,15 +7,13 @@
 //! - `±X`: Solar Array III (`SA3`) drive axis (`±V2`), span `18.70 m` (`±9.35 m`).
 //! - `±Z`: High-Gain Antenna (`HGA`) booms and aperture door hinge (`±V3`).
 
-use std::{
-    borrow::Cow,
-    io::{self, Cursor},
-    time::SystemTime,
-};
+#[cfg(not(feature = "web-lazy-hangar"))]
+use std::sync::OnceLock;
+use std::sync::{Mutex, PoisonError};
 
 use glam::{DMat4, DQuat, DVec3};
 use openusd::{
-    ar::{Asset, AssetBuffer, ResolvedPath, Resolver},
+    ar::AssetBuffer,
     gf, sdf,
     tf::Token,
     usd::{PrimPredicate, SchemaBase, Stage},
@@ -25,11 +23,42 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sim_pack::{LoadedSyspack, PackError};
 use syspack::{MemoryPackageSource, SyspackError, VerifiedSyspack};
+
+mod resolver;
+use resolver::SingleBufferUsdResolver;
 use thiserror::Error;
 
 const HST_MANIFEST_BYTES: &[u8] = include_bytes!("../syspack.json");
 const HST_USD_ASSET_PATH: &str = "assets/hst_sm4.usda";
-const HST_USD_BYTES: &[u8] = include_bytes!("../assets/hst_sm4.usda");
+#[cfg(not(feature = "web-lazy-hangar"))]
+const HST_USD_ZLIB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/hst_sm4.usda.zlib"));
+
+static RUNTIME_HST_USD: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+
+/// Installs verified `hst_sm4.usda` bytes at runtime (used under `web-lazy-hangar`).
+pub fn install_hst_usd_bytes(bytes: Vec<u8>) {
+    let mut guard = RUNTIME_HST_USD
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    *guard = Some(bytes);
+}
+
+/// Returns inflated `assets/hst_sm4.usda` bytes, or an error when not yet installed.
+pub fn try_hst_usd_bytes() -> Result<Vec<u8>, HstUsdError> {
+    #[cfg(not(feature = "web-lazy-hangar"))]
+    {
+        Ok(hst_usd_bytes().to_vec())
+    }
+    #[cfg(feature = "web-lazy-hangar")]
+    {
+        let guard = RUNTIME_HST_USD
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        guard.clone().ok_or_else(|| {
+            HstUsdError::ContractViolation("hst USD pack has not been loaded yet".to_owned())
+        })
+    }
+}
 
 /// Expected SHA-256 hex digest of `assets/hst_sm4.usda`.
 pub const EXPECTED_HST_USD_SHA256: &str =
@@ -137,7 +166,11 @@ pub struct HstUsdContractReport {
 /// Returns the embedded [`MemoryPackageSource`] for `HST` (`syspack.json` + `hst_sm4.usda`).
 #[must_use]
 pub fn hst_package_source() -> MemoryPackageSource {
-    MemoryPackageSource::from_embedded(HST_MANIFEST_BYTES, &[(HST_USD_ASSET_PATH, HST_USD_BYTES)])
+    let mut assets = std::collections::BTreeMap::new();
+    if let Ok(bytes) = try_hst_usd_bytes() {
+        assets.insert(HST_USD_ASSET_PATH.to_owned(), bytes);
+    }
+    MemoryPackageSource::new(HST_MANIFEST_BYTES.to_vec(), assets)
 }
 
 /// Loads and SHA-256-verifies the `HST` [`VerifiedSyspack`].
@@ -150,19 +183,39 @@ pub fn hst_loaded_package() -> Result<LoadedSyspack, PackError> {
     LoadedSyspack::load(&hst_package_source())
 }
 
-/// Returns the raw embedded bytes of `assets/hst_sm4.usda`.
+/// Returns the inflated embedded bytes of `assets/hst_sm4.usda`.
+#[cfg(not(feature = "web-lazy-hangar"))]
 #[must_use]
-pub const fn hst_usd_bytes() -> &'static [u8] {
-    HST_USD_BYTES
+pub fn hst_usd_bytes() -> &'static [u8] {
+    use std::io::Read;
+    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    BYTES
+        .get_or_init(|| {
+            let mut decoder = flate2::read::ZlibDecoder::new(HST_USD_ZLIB);
+            let mut out = Vec::with_capacity(HST_USD_ZLIB.len().saturating_mul(5));
+            if decoder.read_to_end(&mut out).is_err() {
+                out.clear();
+            }
+            out
+        })
+        .as_slice()
+}
+
+/// Returns the installed bytes of `assets/hst_sm4.usda`, or empty if unloaded.
+#[cfg(feature = "web-lazy-hangar")]
+#[must_use]
+pub fn hst_usd_bytes() -> Vec<u8> {
+    try_hst_usd_bytes().unwrap_or_default()
 }
 
 /// Loads `hst_sm4.usda` in memory and verifies all hierarchy, dimension, and pivot contracts.
 pub fn verify_hst_usd_contract() -> Result<HstUsdContractReport, HstUsdError> {
     let _pkg = hst_package()?;
-    let sha_hex = verify_usd_sha256()?;
+    let usd_bytes = try_hst_usd_bytes()?;
+    let sha_hex = verify_usd_sha256(&usd_bytes)?;
     let resolver = SingleBufferUsdResolver {
         identifier: "hst_sm4.usda".to_owned(),
-        bytes: AssetBuffer::from(HST_USD_BYTES),
+        bytes: AssetBuffer::from(usd_bytes),
     };
     let stage = Stage::builder()
         .schema_registry(openusd_schemas::schema_registry())
@@ -210,8 +263,8 @@ pub fn verify_hst_usd_contract() -> Result<HstUsdContractReport, HstUsdError> {
     })
 }
 
-fn verify_usd_sha256() -> Result<String, HstUsdError> {
-    let digest = Sha256::digest(HST_USD_BYTES);
+fn verify_usd_sha256(bytes: &[u8]) -> Result<String, HstUsdError> {
+    let digest = Sha256::digest(bytes);
     let mut sha_hex = String::with_capacity(64);
     for b in digest {
         sha_hex.push_str(&format!("{b:02x}"));
@@ -417,56 +470,4 @@ impl HstArticulationState {
 fn pivot_rotate_x_mat4(pivot_m: DVec3, angle_rad: f64) -> DMat4 {
     let q = DQuat::from_rotation_x(angle_rad);
     DMat4::from_translation(pivot_m) * DMat4::from_quat(q) * DMat4::from_translation(-pivot_m)
-}
-
-#[derive(Clone)]
-struct SingleBufferUsdResolver {
-    identifier: String,
-    bytes: AssetBuffer,
-}
-
-impl Resolver for SingleBufferUsdResolver {
-    fn create_identifier(&self, asset_path: &str, _anchor: Option<&ResolvedPath>) -> String {
-        asset_path
-            .trim_start_matches("./")
-            .trim_start_matches('/')
-            .to_owned()
-    }
-
-    fn resolve(&self, asset_path: &str) -> Option<ResolvedPath> {
-        let norm = asset_path.trim_start_matches("./").trim_start_matches('/');
-        (norm == self.identifier || asset_path.ends_with(&self.identifier))
-            .then(|| ResolvedPath::new(self.identifier.clone()))
-    }
-
-    fn resolve_for_new_asset(&self, asset_path: &str) -> Option<ResolvedPath> {
-        self.resolve(asset_path)
-    }
-
-    fn open_asset(&self, resolved_path: &ResolvedPath) -> io::Result<Box<dyn Asset>> {
-        if resolved_path.to_string_lossy() == self.identifier {
-            Ok(Box::new(Cursor::new(self.bytes.clone())))
-        } else {
-            Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                format!("missing embedded USD asset '{}'", resolved_path.display()),
-            ))
-        }
-    }
-
-    fn in_memory_identifier<'a>(&self, asset_path: &'a str) -> Cow<'a, str> {
-        Cow::Borrowed(asset_path)
-    }
-
-    fn get_modification_timestamp(
-        &self,
-        _asset_path: &str,
-        _resolved_path: &ResolvedPath,
-    ) -> Option<SystemTime> {
-        None
-    }
-
-    fn identity(&self) -> String {
-        "hst-embedded-usd".to_owned()
-    }
 }

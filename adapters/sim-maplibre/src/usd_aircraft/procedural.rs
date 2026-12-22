@@ -29,12 +29,34 @@ mod x500_finish;
 
 use shapes::{Inside, MeshBuilder};
 
-/// Embedded Holybro X500 V2 OpenUSD stage (`vehicles/x500/assets/x500.usda`).
-const EMBEDDED_X500_USDA: &[u8] = include_bytes!("../../../../vehicles/x500/assets/x500.usda");
 /// Compact ambient occlusion table baked ahead of time for the Holybro X500 V2.
+#[cfg(not(feature = "web-lazy-hangar"))]
 const X500_OCCLUSION: &[u8] = include_bytes!("builtin/data/x500.ao");
 /// Compact ambient occlusion table baked ahead of time for the P-38G airframe.
+#[cfg(not(feature = "web-lazy-hangar"))]
 const P38G_OCCLUSION: &[u8] = include_bytes!("builtin/data/p38g.ao");
+
+fn p38g_occlusion() -> Result<Vec<u8>, MapAdapterError> {
+    #[cfg(not(feature = "web-lazy-hangar"))]
+    {
+        Ok(P38G_OCCLUSION.to_vec())
+    }
+    #[cfg(feature = "web-lazy-hangar")]
+    {
+        super::runtime_packs::runtime_ao_bytes("p38g", "ao/p38g.ao")
+    }
+}
+
+fn x500_occlusion() -> Result<Vec<u8>, MapAdapterError> {
+    #[cfg(not(feature = "web-lazy-hangar"))]
+    {
+        Ok(X500_OCCLUSION.to_vec())
+    }
+    #[cfg(feature = "web-lazy-hangar")]
+    {
+        super::runtime_packs::runtime_ao_bytes("x500", "ao/x500.ao")
+    }
+}
 
 static SHARED_X500: Mutex<Option<Arc<UsdAircraftAsset>>> = Mutex::new(None);
 static SHARED_UAV: Mutex<Option<Arc<UsdAircraftAsset>>> = Mutex::new(None);
@@ -112,7 +134,8 @@ impl UsdAircraftAsset {
             apply_p38_bare_metal_unskinned(&mut parts);
         }
         let atlas = p38_dials(&mut parts)?;
-        let mut asset = assemble_with_occlusion("p38g", parts, Some(P38G_OCCLUSION))?;
+        let baked = p38g_occlusion()?;
+        let mut asset = assemble_with_occlusion("p38g", parts, Some(&baked))?;
         asset.enclosed_cabin = true;
         asset.display_atlas = Some(Arc::new(atlas));
         asset.uv_flood_lamp_m =
@@ -281,11 +304,23 @@ fn assemble_with_occlusion(
 pub(super) fn x500_quadrotor_unskinned(
     use_baked: bool,
 ) -> Result<UsdAircraftAsset, MapAdapterError> {
-    let baked = use_baked.then_some(X500_OCCLUSION);
+    let baked = if use_baked {
+        Some(x500_occlusion()?)
+    } else {
+        None
+    };
+    let x500_bytes = sim_pack::builtin_usd_layers::x500_usda().map_err(|err| match err {
+        sim_pack::PackError::AssetNotLoaded { pack_id } => {
+            MapAdapterError::AssetNotLoaded { pack_id }
+        }
+        other => MapAdapterError::OpenUsd {
+            detail: other.to_string(),
+        },
+    })?;
     super::loader::load_aircraft(
         "x500.usda",
-        super::EmbeddedUsdResolver::single("x500.usda", EMBEDDED_X500_USDA.into()),
-        baked,
+        super::EmbeddedUsdResolver::single("x500.usda", x500_bytes.into()),
+        baked.as_deref(),
         None,
     )
 }
@@ -295,8 +330,12 @@ pub(super) fn p38g_unskinned(use_baked: bool) -> Result<UsdAircraftAsset, MapAda
     let prims = sim_p38g::p38g_mesh_prims();
     let mut parts: Vec<UsdMeshPart> = prims.into_iter().map(p38_part).collect();
     let _ = p38_dials(&mut parts)?;
-    let baked = use_baked.then_some(P38G_OCCLUSION);
-    assemble_with_occlusion("p38g", parts, baked)
+    let baked = if use_baked {
+        Some(p38g_occlusion()?)
+    } else {
+        None
+    };
+    assemble_with_occlusion("p38g", parts, baked.as_deref())
 }
 
 /// One single-sided part at `rest` in the aircraft frame.
