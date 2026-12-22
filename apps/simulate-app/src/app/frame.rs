@@ -132,9 +132,10 @@ impl FlightApp {
                 return None;
             }
         };
-        if mode == OperatorViewportMode::SensorAperture
+        if mode == OperatorViewportMode::Cockpit
             && self.flight.free_vehicle()
                 == Some(crate::vehicles::FreeFlightVehicle::AviateX500Direct)
+            && self.controls.gimbal().camera_mode() == crate::controls::X500CameraMode::Gimbal
         {
             let [w, h] = self.surface_size();
             let aspect = f64::from(w.max(1)) / f64::from(h.max(1));

@@ -40,7 +40,7 @@ mod runway_lighting;
 mod size;
 mod space_chrome;
 mod vehicle_views;
-
+mod x500;
 const SHOT_SIZE: [u32; 2] = [1280, 720];
 
 struct VerifyHarness {

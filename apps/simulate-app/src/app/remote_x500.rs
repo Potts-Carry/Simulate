@@ -179,8 +179,7 @@ impl FlightApp {
             return;
         }
         let target = match mode {
-            X500CameraMode::Fpv => OperatorViewportMode::Cockpit,
-            X500CameraMode::Gimbal => OperatorViewportMode::SensorAperture,
+            X500CameraMode::Fpv | X500CameraMode::Gimbal => OperatorViewportMode::Cockpit,
             X500CameraMode::Chase => OperatorViewportMode::Chase,
         };
         if let Some(rig) = self.cockpit_rig.as_mut() {
