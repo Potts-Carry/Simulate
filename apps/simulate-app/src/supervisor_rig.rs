@@ -103,7 +103,6 @@ impl SupervisorRig {
     }
 
     /// Sets the active [`OperatorViewportMode`].
-    #[cfg(any(test, not(target_arch = "wasm32")))]
     pub fn set_viewport_mode(&mut self, mode: OperatorViewportMode) {
         self.supervisor.set_viewport_mode(mode);
     }

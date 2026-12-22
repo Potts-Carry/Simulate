@@ -312,6 +312,7 @@ impl GimbalState {
     }
 
     /// Active zoom detent index (`0..4`).
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     #[must_use]
     pub const fn zoom_detent(&self) -> usize {
         self.zoom_detent

@@ -1,12 +1,15 @@
 //! X500 gimbal articulation, Xbox/keyboard camera mode cycling, and
 //! Pilotage-style remote-control bridge integration for [`FlightApp`].
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::net::SocketAddr;
 
 use glam::DVec3;
 use sim_geo::{BodyEllipsoid, LocalFrame};
 use sim_scenario::OperatorViewportMode;
-use tracing::{info, warn};
+use tracing::info;
+#[cfg(not(target_arch = "wasm32"))]
+use tracing::warn;
 use winit::event::{ElementState, KeyEvent};
 use winit::keyboard::{KeyCode, PhysicalKey};
 
@@ -15,10 +18,10 @@ use crate::controls::X500CameraMode;
 use crate::flight::X500Command;
 use crate::gamepad::PadAction;
 use crate::remote_control::{
-    AuthorityState, DEFAULT_LINK_LOSS_TIMEOUT, RemoteActionOutput, RemoteSafety, RemoteTelemetry,
+    AuthorityState, DEFAULT_LINK_LOSS_TIMEOUT, RemoteActionOutput, RemoteSafety,
 };
 #[cfg(not(target_arch = "wasm32"))]
-use crate::remote_control::{DEFAULT_REMOTE_CONTROL_PORT, RemoteControlServer};
+use crate::remote_control::{DEFAULT_REMOTE_CONTROL_PORT, RemoteControlServer, RemoteTelemetry};
 use crate::vehicles::FreeFlightVehicle;
 #[cfg(not(target_arch = "wasm32"))]
 use sim_pilotage::video_bridge::{
