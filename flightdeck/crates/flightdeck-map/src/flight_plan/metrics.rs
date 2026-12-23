@@ -157,6 +157,24 @@ pub fn approx_magnetic_variation_deg(lat_deg: f64, lon_deg: f64) -> f64 {
     flightdeck_link::panel_bridge::earth_mag_var_east_deg(lat_deg, lon_deg, 0.0)
 }
 
+/// Converts a bearing from magnetic to true north, `0.0..360.0`, given the variation east.
+#[must_use]
+pub fn magnetic_to_true_deg(magnetic_deg: f64, variation_east_deg: f64) -> f64 {
+    wrap_bearing_deg(magnetic_deg + variation_east_deg)
+}
+
+/// Converts a bearing from true to magnetic north, `0.0..360.0`, given the variation east.
+#[must_use]
+pub fn true_to_magnetic_deg(true_deg: f64, variation_east_deg: f64) -> f64 {
+    wrap_bearing_deg(true_deg - variation_east_deg)
+}
+
+fn wrap_bearing_deg(bearing_deg: f64) -> f64 {
+    let wrapped = bearing_deg.rem_euclid(360.0);
+    // `rem_euclid` rounds up to the modulus for a tiny negative input.
+    if wrapped >= 360.0 { 0.0 } else { wrapped }
+}
+
 /// Projects `[lat_deg, lon_deg]` along a great-circle initial true bearing and distance in NM.
 #[must_use]
 pub fn destination_point_deg(

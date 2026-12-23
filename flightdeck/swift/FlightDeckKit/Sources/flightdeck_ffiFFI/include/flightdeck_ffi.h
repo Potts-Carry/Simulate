@@ -772,6 +772,67 @@ FlightDeckByteBuffer flightdeck_flight_plan_format_icao_route_json(const char *i
 FlightDeckByteBuffer flightdeck_along_track_samples_json(const char *input_json);
 FlightDeckByteBuffer flightdeck_build_vertical_profile_snapshot_json(const char *input_json);
 
+FlightDeckByteBuffer flightdeck_format_coordinate_options_json(
+    double lat_deg,
+    double lon_deg,
+    bool is_earth
+);
+FlightDeckByteBuffer flightdeck_parse_coordinate_json(const char *text_utf8);
+
+/// Sunrise, sunset and civil twilight on the solar day that contains `at_unix`, as
+/// `{ civilDawnUnix, sunriseUnix, sunsetUnix, civilDuskUnix, isNight }`.
+FlightDeckByteBuffer flightdeck_daylight_json(double lat_deg, double lon_deg, int64_t at_unix);
+
+/// The map view `{ latitudeDeg, longitudeDeg, zoom }` that shows the leg of a `LegFraming` where an
+/// overlay leaves the map free, or JSON `null` when it cannot be shown.
+FlightDeckByteBuffer flightdeck_frame_leg_json(const char *framing_json);
+FlightDeckByteBuffer flightdeck_format_icao_coordinate(double lat_deg, double lon_deg);
+double flightdeck_magnetic_to_true_deg(double magnetic_deg, double lat_deg, double lon_deg);
+double flightdeck_true_to_magnetic_deg(double true_deg, double lat_deg, double lon_deg);
+FlightDeckByteBuffer flightdeck_cross_bearing_leg_lengths_json(void);
+FlightDeckByteBuffer flightdeck_cross_bearing_leg_json(const char *request_json);
+FlightDeckByteBuffer flightdeck_solve_tot_json(const char *input_json);
+FlightDeckByteBuffer flightdeck_parse_tot_entry_json(
+    const char *entry_utf8,
+    int32_t utc_offset_s,
+    int64_t not_before_utc_s
+);
+FlightDeckByteBuffer flightdeck_format_clock(int64_t utc_s, int32_t utc_offset_s);
+FlightDeckByteBuffer flightdeck_waypoint_overrides_extract_json(const char *waypoints_json);
+FlightDeckByteBuffer flightdeck_waypoint_overrides_apply_json(
+    const char *overrides_json,
+    const char *waypoints_json
+);
+
+typedef struct FlightDeckOptionalPoint {
+    bool is_set;
+    double latitude_deg;
+    double longitude_deg;
+} FlightDeckOptionalPoint;
+
+typedef struct FlightDeckSequencingInput {
+    FlightDeckOptionalPoint ownship;
+    FlightDeckOptionalPoint leg_start;
+    FlightDeckOptionalPoint active;
+    FlightDeckOptionalPoint next;
+    double ground_speed_kt;
+    double body_radius_meters;
+    const char *role_tag_utf8;
+    bool is_fly_over;
+    bool has_time_on_target;
+    bool active_is_missed_approach;
+    bool next_is_missed_approach;
+    bool is_suspended;
+} FlightDeckSequencingInput;
+
+typedef struct FlightDeckSequencingDecision {
+    uint8_t action;
+    bool is_crossed;
+    double crossed_ago_s;
+} FlightDeckSequencingDecision;
+
+FlightDeckSequencingDecision flightdeck_decide_sequencing(FlightDeckSequencingInput input);
+
 typedef struct FlightDeckCifpDb FlightDeckCifpDb;
 
 FlightDeckCifpDb *flightdeck_cifp_open_file(const char *path_utf8);

@@ -90,17 +90,10 @@ enum PadRouteWords {
             .joined(separator: ", ")
     }
 
-    static func coordinates(_ latitude: Double, _ longitude: Double) -> String {
-        String(
-            format: "%.4f° %@, %.4f° %@",
-            abs(latitude), latitude < 0 ? "S" : "N", abs(longitude), longitude < 0 ? "W" : "E"
-        )
-    }
-
     /// Name of the point, without the leg codes that published procedures put there.
     static func name(of waypoint: FlightPlanWaypoint) -> String {
         if waypoint.pointKey.hasPrefix("cifp:") { return "" }
-        return waypoint.name == waypoint.ident ? "" : waypoint.name
+        return waypoint.routeNavigationPoint.pointName
     }
 
     /// Why downloaded data cannot be used, as the end of a sentence about it.

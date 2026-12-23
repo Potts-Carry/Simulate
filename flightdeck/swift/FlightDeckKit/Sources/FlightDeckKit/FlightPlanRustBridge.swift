@@ -6,7 +6,7 @@ import flightdeck_ffiFFI
 /// to `flightdeck-map::flight_plan` via `flightdeck_ffi`.
 public enum FlightPlanRustBridge {
     private static let encoder = JSONEncoder()
-    private static let decoder = JSONDecoder()
+    static let decoder = JSONDecoder()
 
     // MARK: - Leg Metrics & Great-Circle Sampling
 
@@ -49,11 +49,6 @@ public enum FlightPlanRustBridge {
             ownLonDeg,
             radiusMeters
         )
-    }
-
-    /// Returns WMM2025 magnetic declination in degrees (East positive, so `mag = true - variation`).
-    public static func approxMagneticVariationDeg(latDeg: Double, lonDeg: Double) -> Double {
-        flightdeck_approx_magnetic_variation_deg(latDeg, lonDeg)
     }
 
     public static func greatCircleSamples(
@@ -226,6 +221,7 @@ public enum FlightPlanRustBridge {
         let previewPrimary: [WireWaypoint]
         let previewMissed: [WireWaypoint]
         let previewPoints: [WireWaypoint]
+        let crossingPreview: CrossBearingLeg?
         let standbyWaypoints: [WireWaypoint]
         let alternate1Waypoints: [WireWaypoint]
         let alternate2Waypoints: [WireWaypoint]
@@ -244,6 +240,7 @@ public enum FlightPlanRustBridge {
         previewPrimary: [FlightPlanWaypoint],
         previewMissed: [FlightPlanWaypoint],
         previewPoints: [FlightPlanWaypoint],
+        crossingPreview: CrossBearingLeg? = nil,
         standbyWaypoints: [FlightPlanWaypoint] = [],
         alternate1Waypoints: [FlightPlanWaypoint] = [],
         alternate2Waypoints: [FlightPlanWaypoint] = [],
@@ -261,6 +258,7 @@ public enum FlightPlanRustBridge {
             previewPrimary: previewPrimary.map(WireWaypoint.init),
             previewMissed: previewMissed.map(WireWaypoint.init),
             previewPoints: previewPoints.map(WireWaypoint.init),
+            crossingPreview: crossingPreview,
             standbyWaypoints: standbyWaypoints.map(WireWaypoint.init),
             alternate1Waypoints: alternate1Waypoints.map(WireWaypoint.init),
             alternate2Waypoints: alternate2Waypoints.map(WireWaypoint.init),
@@ -633,6 +631,7 @@ public enum FlightPlanRustBridge {
         let icaoDefinition: String?
         let speedLevelChange: String?
         let routeModifier: String?
+        let totUtcS: Int64?
 
         init(_ wp: FlightPlanWaypoint) {
             id = wp.id.uuidString
@@ -655,6 +654,7 @@ public enum FlightPlanRustBridge {
             icaoDefinition = wp.icaoDefinition
             speedLevelChange = wp.speedLevelChange
             routeModifier = wp.routeModifier
+            totUtcS = wp.totUtcS
         }
 
         func toSwift() -> FlightPlanWaypoint {
@@ -678,7 +678,8 @@ public enum FlightPlanRustBridge {
                 isMissedApproach: isMissedApproach,
                 icaoDefinition: icaoDefinition,
                 speedLevelChange: speedLevelChange,
-                routeModifier: routeModifier
+                routeModifier: routeModifier,
+                totUtcS: totUtcS
             )
         }
 
@@ -819,6 +820,7 @@ public enum FlightPlanRustBridge {
             case runway
             case snapshot
             case radiusMeters
+            case totUtcS
         }
 
         func encode(to encoder: Encoder) throws {
@@ -860,6 +862,13 @@ public enum FlightPlanRustBridge {
             case let .removeWaypointAtIndex(index):
                 try c.encode("removeWaypointAtIndex", forKey: .kind)
                 try c.encode(index, forKey: .index)
+            case let .crossPointAtBearing(edit):
+                try c.encode("crossPointAtBearing", forKey: .kind)
+                try WireCrossPointEdit(edit).encode(to: encoder)
+            case let .setTimeOnTarget(id, totUtcS):
+                try c.encode("setTimeOnTarget", forKey: .kind)
+                try c.encode(id.uuidString, forKey: .id)
+                try c.encode(totUtcS, forKey: .totUtcS)
             case .reverseRoute:
                 try c.encode("reverseRoute", forKey: .kind)
             case let .activateLeg(id):
@@ -909,12 +918,12 @@ public enum FlightPlanRustBridge {
         }
     }
 
-    private static func encodeUtf8<T: Encodable>(_ value: T) -> String? {
+    static func encodeUtf8<T: Encodable>(_ value: T) -> String? {
         guard let data = try? encoder.encode(value) else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
-    private static func takeBuffer(_ buf: FlightDeckByteBuffer) -> Data {
+    static func takeBuffer(_ buf: FlightDeckByteBuffer) -> Data {
         defer { flightdeck_byte_buffer_free(buf) }
         guard let ptr = buf.ptr, buf.len > 0 else { return Data() }
         return Data(bytes: ptr, count: buf.len)

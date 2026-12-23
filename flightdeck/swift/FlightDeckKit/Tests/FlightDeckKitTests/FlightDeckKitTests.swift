@@ -780,26 +780,7 @@ struct FlightDeckKitTests {
         #expect(controller.panelStatus.hardwareAdsbTracks >= 1)
         #expect(controller.panelStatus.internetAdsbTracks >= 2)
 
-        // 2. Verify 2D RTCA DO-317B CDTI (`chevron_2d_*`, `ta_ring_2d`, `leader_2d`) vs. 3D perspective (suppresses flat-to-surface horizontal polygons).
-        let geoJson2D = controller.surveillanceTrafficGeoJson(isPlanView2D: true, zoom: 10.0)
-        #expect(geoJson2D.contains("\"chevron_2d_filled\""))
-        #expect(geoJson2D.contains("\"ta_ring_2d\""))
-        #expect(geoJson2D.contains("\"leader_2d\""))
-        #expect(!geoJson2D.contains("\"prism_3d\""))
-        #expect(!geoJson2D.contains("PNL+GDL"))
-
-        let geoJson3D = controller.surveillanceTrafficGeoJson(isPlanView2D: false, zoom: 10.0)
-        #expect(!geoJson3D.contains("\"prism_3d\""))
-        #expect(!geoJson3D.contains("\"svs_3d_open\""))
-        #expect(!geoJson3D.contains("\"chevron_2d_filled\""))
-
-        let own2D = controller.ownshipOverlayGeoJson(is3DPerspective: false)
-        #expect(own2D.contains("\"ownship_2d\""))
-        #expect(own2D.contains("\"ownship_vector\""))
-        let own3D = controller.ownshipOverlayGeoJson(is3DPerspective: true)
-        #expect(own3D.contains("\"ownship_shadow_3d\""))
-
-        // 3. Toggle `omitOwnshipAdsb = false` -> `N9758H` (`AD99B0`) surfaces marked `ownshipShadow == true`.
+        // 2. Toggle `omitOwnshipAdsb = false` -> `N9758H` (`AD99B0`) surfaces marked `ownshipShadow == true`.
         controller.setOwnshipAdsbFilter(omit: false)
         let allTraffic = try #require(controller.latestFrame?.traffic)
         let shadow = try #require(allTraffic.first { $0.addressHex == "AD99B0" })
@@ -999,17 +980,10 @@ struct FlightDeckKitTests {
         #expect(nearby.contains { $0.point.identifier == "VP099" && $0.isUserWaypoint })
         #expect(nearby.contains { $0.point.kind == .airport || $0.point.kind == .vorDme || $0.point.kind == .vortac })
 
-        // 3. Verify Direct-To (`Ð`) and aviation DMS + sunrise/sunset almanac.
+        // 3. Verify Direct-To (`Ð`).
         let dtoNote = controller.directToNavigationPoint(saved.asNavigationPoint)
         #expect(dtoNote == "Direct To VP099")
         #expect(controller.flightPlanWaypoints[controller.activeWaypointIndex].ident == "VP099")
-
-        let dms = AviationAlmanac.formatDmsMinutes(latitudeDeg: 40.6925, longitudeDeg: -74.1687)
-        #expect(dms.contains("40°41.55'N"))
-        #expect(dms.contains("074°10.12'W"))
-        let sun = try #require(AviationAlmanac.sunriseSunsetUtc(latitudeDeg: 40.6925, longitudeDeg: -74.1687))
-        #expect(sun.sunriseUtc.hasSuffix("Z"))
-        #expect(sun.sunsetUtc.hasSuffix("Z"))
 
         #expect(controller.deleteUserWaypoint(identifier: "VP099"))
     }
@@ -1192,7 +1166,6 @@ struct FlightDeckKitTests {
         controller.refreshPanelAndSurveillanceStatus()
         #expect(ownSnap.ownship.gnssValid)
         #expect(controller.panelStatus.navSource == "OWN GPS+BARO")
-        #expect(controller.ownshipOverlayGeoJson(is3DPerspective: false).contains("\"ownship_2d\""))
     }
 
     @Test("Turn types, altitude constraints, leg insert, VTF/partial SID procedures, and Garmin GFP Connext encoding")

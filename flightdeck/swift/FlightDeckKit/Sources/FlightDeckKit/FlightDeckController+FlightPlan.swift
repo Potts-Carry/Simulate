@@ -271,6 +271,13 @@ extension FlightDeckController {
             return true
         }
         switch action {
+        case .activateLeg, .activateLegAtIndex, .directTo, .restoreSnapshot:
+            // The pilot may fly to a point again that has been crossed.
+            totCrossing = nil
+        default:
+            break
+        }
+        switch action {
         case .activateLeg, .activateLegAtIndex, .advanceActiveWaypoint, .activateMissedApproach, .restoreSnapshot:
             activeDirectToWaypointId = nil
         case .directTo:
@@ -301,7 +308,7 @@ extension FlightDeckController {
             return false
         case .setWaypoints, .appendWaypoint, .insertWaypoint, .insertWaypointAtIndex,
              .replaceWaypoint, .updateWaypointMetadata, .removeWaypoint, .removeWaypointAtIndex,
-             .reverseRoute, .applyProcedure, .clearProcedure, .selectDestinationRunway, .clearAll:
+             .crossPointAtBearing, .setTimeOnTarget, .reverseRoute, .applyProcedure, .clearProcedure, .selectDestinationRunway, .clearAll:
             return true
         }
     }
@@ -723,6 +730,7 @@ extension FlightDeckController {
             bumpRunwayOverlayRevision()
         }
         persistActiveRouteSnapshot()
+        refreshTimeOnTarget(ownship: latestFrame?.ownship, isForced: true)
     }
 
     /// Last airport waypoint in the route that carries runway geometry (`nil` if route has no airports).
@@ -841,6 +849,7 @@ extension FlightDeckController {
             previewPrimary: previewPrimary,
             previewMissed: previewMissed,
             previewPoints: previewPoints,
+            crossingPreview: crossingPreview,
             standbyWaypoints: standbyWps,
             alternate1Waypoints: alt1Wps,
             alternate2Waypoints: alt2Wps,

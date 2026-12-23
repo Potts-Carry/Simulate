@@ -1,19 +1,11 @@
 import FlightDeckKit
 import SwiftUI
 
-extension FlightDeckController {
-    /// Nil where there is no magnetic north to fly by.
-    func eastVariationDeg(latitudeDeg: Double, longitudeDeg: Double) -> Double? {
-        guard primaryBody == .earth else { return nil }
-        return FlightPlanRustBridge.approxMagneticVariationDeg(latDeg: latitudeDeg, lonDeg: longitudeDeg)
-    }
-}
-
 /// Asks for the course on which to join a direct leg to a point.
 struct PadRouteInterceptView: View {
     let ident: String
     /// Without it only true courses can be typed.
-    let eastVariationDeg: Double?
+    let magneticPlace: MagneticPlace?
     @Binding var course: String
     @Binding var isMagnetic: Bool
     let onCancel: () -> Void
@@ -27,17 +19,14 @@ struct PadRouteInterceptView: View {
     }
 
     private var trueDeg: Double? {
-        typed.map { Self.normalized(isMagnetic ? $0 + (eastVariationDeg ?? 0) : $0) }
+        typed.map { degrees in
+            if isMagnetic, let magneticPlace { return magneticPlace.trueDeg(fromMagnetic: degrees) }
+            return degrees.truncatingRemainder(dividingBy: 360)
+        }
     }
 
     private var magneticDeg: Double? {
-        guard let trueDeg, let eastVariationDeg else { return nil }
-        return Self.normalized(trueDeg - eastVariationDeg)
-    }
-
-    private static func normalized(_ degrees: Double) -> Double {
-        let rest = degrees.truncatingRemainder(dividingBy: 360)
-        return rest < 0 ? rest + 360 : rest
+        trueDeg.flatMap { magneticPlace?.magneticDeg(fromTrue: $0) }
     }
 
     var body: some View {
@@ -53,7 +42,7 @@ struct PadRouteInterceptView: View {
                     .frame(minWidth: 110, minHeight: PadStyle.target)
                     .padField()
                     .accessibilityLabel("Course in degrees")
-                if eastVariationDeg == nil {
+                if magneticPlace == nil {
                     Text("true").font(.padBody)
                 } else {
                     Picker("North reference", selection: $isMagnetic) {

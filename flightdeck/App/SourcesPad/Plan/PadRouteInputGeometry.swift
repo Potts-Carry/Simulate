@@ -50,6 +50,19 @@ struct PadRouteChipMetrics {
                 )
             )
         }
+        if let utcS = waypoint.totUtcS {
+            let clock = NSTextAttachment()
+            clock.image = UIImage(systemName: "clock", withConfiguration: symbolConfiguration)?
+                .withTintColor(limitInk, renderingMode: .alwaysOriginal)
+            text.append(NSAttributedString(string: "  ", attributes: [.font: limitFont]))
+            text.append(NSAttributedString(attachment: clock))
+            text.append(
+                NSAttributedString(
+                    string: " \(FlightDeckController.clock(utcS: utcS, isLocal: false))",
+                    attributes: [.font: limitFont, .foregroundColor: limitInk]
+                )
+            )
+        }
         return text
     }
 

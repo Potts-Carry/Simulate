@@ -1325,36 +1325,56 @@ public struct ProcedureIntent: Codable, Sendable, Equatable {
 
 /// Per-waypoint FMS navigation constraint override stored alongside the ICAO plan.
 public struct WaypointNavOverride: Codable, Sendable, Equatable {
+    /// Text of the waypoint in the ICAO route.
     public var ident: String
+    /// How often that text comes earlier in the route.
+    public var occurrence: UInt32
     public var altitudeConstraintRaw: String?
     public var flyOver: Bool
     public var turnDirection: String?
+    /// Time to cross the waypoint, in Unix seconds.
+    public var totUtcS: Int64?
+    /// Position of a coordinate waypoint, which the route text rounds to a minute.
+    public var exactPosition: ExactPosition?
+    /// Identifier of a coordinate waypoint.
+    public var label: String?
+    /// Name of a coordinate waypoint.
+    public var name: String?
 
-    public init(
-        ident: String,
-        altitudeConstraintRaw: String? = nil,
-        flyOver: Bool = false,
-        turnDirection: String? = nil
-    ) {
-        self.ident = ident
-        self.altitudeConstraintRaw = altitudeConstraintRaw
-        self.flyOver = flyOver
-        self.turnDirection = turnDirection
+    /// A position in units of 1e-7 degree.
+    public struct ExactPosition: Codable, Sendable, Equatable {
+        public var latitudeE7: Int32
+        public var longitudeE7: Int32
+
+        enum CodingKeys: String, CodingKey {
+            case latitudeE7 = "latitude_e7"
+            case longitudeE7 = "longitude_e7"
+        }
     }
 
     enum CodingKeys: String, CodingKey {
         case ident
+        case occurrence
         case altitudeConstraintRaw = "altitude_constraint_raw"
         case flyOver = "fly_over"
         case turnDirection = "turn_direction"
+        case totUtcS = "tot_utc_s"
+        case exactPosition = "exact_position"
+        case label
+        case name
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.ident = try c.decode(String.self, forKey: .ident)
+        self.occurrence = try c.decodeIfPresent(UInt32.self, forKey: .occurrence) ?? 0
         self.altitudeConstraintRaw = try c.decodeIfPresent(String.self, forKey: .altitudeConstraintRaw)
         self.flyOver = try c.decodeIfPresent(Bool.self, forKey: .flyOver) ?? false
         self.turnDirection = try c.decodeIfPresent(String.self, forKey: .turnDirection)
+        self.totUtcS = try c.decodeIfPresent(Int64.self, forKey: .totUtcS)
+        self.exactPosition = try c.decodeIfPresent(ExactPosition.self, forKey: .exactPosition)
+        self.label = try c.decodeIfPresent(String.self, forKey: .label)
+        self.name = try c.decodeIfPresent(String.self, forKey: .name)
     }
 }
 

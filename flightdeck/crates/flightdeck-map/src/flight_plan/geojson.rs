@@ -4,8 +4,14 @@
 use super::corridor::append_corridor_features;
 use super::metrics::{compute_leg_metrics, destination_point_deg, great_circle_samples};
 use super::models::{ActiveHoldPattern, FlightPlanWaypoint, WaypointTurnType};
+use crate::cross_bearing::CrossBearingLeg;
+use preview::{append_crossing_preview, append_preview_features};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use times::append_time_labels;
+
+mod preview;
+mod times;
 
 /// Corridor 3D extrusion inputs resolved by the host controller.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -42,6 +48,9 @@ pub struct FlightPlanGeoJsonInput {
     /// All preview waypoints (primary raw + missed) for point symbol emission.
     #[serde(default)]
     pub preview_points: Vec<FlightPlanWaypoint>,
+    /// Inbound leg the pilot is setting up to cross a point on a bearing.
+    #[serde(default)]
+    pub crossing_preview: Option<CrossBearingLeg>,
     /// Optional standby (draft/inactive) flight-plan waypoints rendered with distinct style.
     #[serde(default)]
     pub standby_waypoints: Vec<FlightPlanWaypoint>,
@@ -87,6 +96,7 @@ pub fn build_flight_plan_geojson(input: &FlightPlanGeoJsonInput) -> String {
     append_route_legs(&mut features, input);
     append_tactical_features(&mut features, input);
     append_route_waypoints(&mut features, input);
+    append_time_labels(&mut features, &input.waypoints);
     append_standby_features(
         &mut features,
         &input.standby_waypoints,
@@ -110,6 +120,9 @@ pub fn build_flight_plan_geojson(input: &FlightPlanGeoJsonInput) -> String {
         &input.preview_missed,
         &input.preview_points,
     );
+    if let Some(leg) = &input.crossing_preview {
+        append_crossing_preview(&mut features, leg);
+    }
     if let Some(corridor) = &input.corridor {
         append_corridor_features(&mut features, corridor, input.body_radius_meters);
     }
@@ -330,70 +343,6 @@ fn append_route_waypoints(features: &mut Vec<Value>, input: &FlightPlanGeoJsonIn
                 "badge": wp.kind.badge(),
                 "ident": wp.ident,
                 "label": wp.ident,
-            },
-            "geometry": {
-                "type": "Point",
-                "coordinates": [wp.longitude_deg, wp.latitude_deg],
-            },
-        }));
-    }
-}
-
-fn append_preview_features(
-    features: &mut Vec<Value>,
-    primary: &[FlightPlanWaypoint],
-    missed: &[FlightPlanWaypoint],
-    points: &[FlightPlanWaypoint],
-) {
-    for idx in 1..primary.len() {
-        let Some(a) = primary.get(idx - 1) else {
-            continue;
-        };
-        let Some(b) = primary.get(idx) else { continue };
-        let key = format!("preview_leg:{idx}:{}:{}", a.ident, b.ident);
-        features.push(json!({
-            "type": "Feature",
-            "id": stable_feature_id(&key),
-            "properties": { "kind": "preview_leg" },
-            "geometry": {
-                "type": "LineString",
-                "coordinates": [[a.longitude_deg, a.latitude_deg], [b.longitude_deg, b.latitude_deg]],
-            },
-        }));
-    }
-    if !missed.is_empty() {
-        let mut chain: Vec<&FlightPlanWaypoint> = Vec::with_capacity(missed.len().wrapping_add(1));
-        if let Some(last_p) = primary.last() {
-            chain.push(last_p);
-        }
-        chain.extend(missed.iter());
-        for idx in 1..chain.len() {
-            let Some(a) = chain.get(idx - 1) else {
-                continue;
-            };
-            let Some(b) = chain.get(idx) else { continue };
-            let key = format!("preview_missed:{idx}:{}:{}", a.ident, b.ident);
-            features.push(json!({
-                "type": "Feature",
-                "id": stable_feature_id(&key),
-                "properties": { "kind": "preview_missed_leg" },
-                "geometry": {
-                    "type": "LineString",
-                    "coordinates": [[a.longitude_deg, a.latitude_deg], [b.longitude_deg, b.latitude_deg]],
-                },
-            }));
-        }
-    }
-    for (idx, wp) in points.iter().enumerate() {
-        let key = format!("preview_wp:{idx}:{}", wp.ident);
-        features.push(json!({
-            "type": "Feature",
-            "id": stable_feature_id(&key),
-            "properties": {
-                "kind": "preview_waypoint",
-                "ident": wp.ident,
-                "label": wp.ident,
-                "is_missed": wp.is_missed_approach,
             },
             "geometry": {
                 "type": "Point",

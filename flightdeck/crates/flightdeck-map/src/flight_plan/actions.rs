@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::cross_point::CrossPointEdit;
 use super::models::{
     ActiveHoldPattern, FlightPlanState, FlightPlanUndoSnapshot, FlightPlanWaypoint,
     LoadedProcedureSelection, WaypointAltitudeConstraint, WaypointKind, WaypointTurnDirection,
@@ -75,6 +76,18 @@ pub enum FlightPlanAction {
         /// Optional replacement waypoint kind.
         #[serde(default)]
         custom_kind: Option<WaypointKind>,
+    },
+    /// Crosses a point on a bearing: puts an inbound point on the reciprocal bearing directly
+    /// before it, adding the point when the route does not have it.
+    CrossPointAtBearing(CrossPointEdit),
+    /// Sets or clears the time to cross the waypoint matching `id`.
+    #[serde(rename_all = "camelCase")]
+    SetTimeOnTarget {
+        /// Target waypoint UUID.
+        id: String,
+        /// Seconds since the Unix epoch, or `None` to clear.
+        #[serde(default)]
+        tot_utc_s: Option<i64>,
     },
     /// Removes the waypoint matching UUID `id`.
     RemoveWaypoint {

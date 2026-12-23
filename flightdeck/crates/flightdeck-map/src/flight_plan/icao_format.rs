@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::coords::normalize_longitude_deg;
+
 use super::models::{FlightPlanWaypoint, LoadedProcedureSelection, WaypointKind};
 
 /// Formatted ICAO departure, destination, and Field 15 route string.
@@ -35,7 +37,7 @@ pub fn format_icao_route(
             route_raw: "DCT".to_owned(),
         };
     };
-    let departure = Some(format_point_base(first));
+    let departure = Some(icao_point_text(first));
     if active.len() < 2 {
         return FormattedIcaoRoute {
             departure,
@@ -43,7 +45,7 @@ pub fn format_icao_route(
             route_raw: "DCT".to_owned(),
         };
     }
-    let destination = active.last().copied().map(format_point_base);
+    let destination = active.last().copied().map(icao_point_text);
     let end_idx = active.len().saturating_sub(1);
     let interior = active.get(1..end_idx).unwrap_or(&[]);
     let tokens = format_interior_tokens(interior, dep_proc, arr_proc);
@@ -184,7 +186,7 @@ fn emit_modifier_and_point(wp: &FlightPlanWaypoint, tokens: &mut Vec<String>) {
 }
 
 fn format_point_with_slc(wp: &FlightPlanWaypoint) -> String {
-    let base = format_point_base(wp);
+    let base = icao_point_text(wp);
     let Some(slc) = wp
         .speed_level_change
         .as_deref()
@@ -200,7 +202,9 @@ fn format_point_with_slc(wp: &FlightPlanWaypoint) -> String {
     }
 }
 
-fn format_point_base(wp: &FlightPlanWaypoint) -> String {
+/// Writes one waypoint as Field 15 names it, without its speed and level.
+#[must_use]
+pub fn icao_point_text(wp: &FlightPlanWaypoint) -> String {
     if let Some(def) = wp
         .icao_definition
         .as_deref()
@@ -210,12 +214,45 @@ fn format_point_base(wp: &FlightPlanWaypoint) -> String {
         return def.to_owned();
     }
     if wp.kind == WaypointKind::Coordinate {
-        return format_icao_coord_11(wp.latitude_deg, wp.longitude_deg);
+        return format_icao_coordinate(wp.latitude_deg, wp.longitude_deg);
     }
     wp.ident.trim().to_owned()
 }
 
-fn format_icao_coord_11(lat_deg: f64, lon_deg: f64) -> String {
+/// Writes a position for Field 15 so that it differs from the text of its neighbours.
+///
+/// Field 15 has whole minutes only. Two points a mile apart can round to the same text, which
+/// reads as one point; the next closest minute keeps them apart.
+pub(super) fn distinct_icao_coordinate(
+    lat_deg: f64,
+    lon_deg: f64,
+    neighbours: &[&FlightPlanWaypoint],
+) -> String {
+    let taken: Vec<String> = neighbours.iter().map(|w| icao_point_text(w)).collect();
+    let cos_lat = lat_deg.to_radians().cos();
+    let mut cells: Vec<(f64, String)> = Vec::new();
+    for lat_step in [0.0, -1.0, 1.0] {
+        for lon_step in [0.0, -1.0, 1.0] {
+            let lat = (((lat_deg * 60.0).round() + lat_step) / 60.0).clamp(-90.0, 90.0);
+            let lon = ((lon_deg * 60.0).round() + lon_step) / 60.0;
+            let miss = (lat - lat_deg).hypot((lon - lon_deg) * cos_lat);
+            cells.push((
+                miss,
+                format_icao_coordinate(lat, normalize_longitude_deg(lon)),
+            ));
+        }
+    }
+    cells.sort_by(|a, b| a.0.total_cmp(&b.0));
+    cells
+        .into_iter()
+        .map(|(_, text)| text)
+        .find(|text| !taken.contains(text))
+        .unwrap_or_else(|| format_icao_coordinate(lat_deg, lon_deg))
+}
+
+/// Writes a position as Field 15 does, in whole minutes: `DDMM[N|S]DDDMM[E|W]`.
+#[must_use]
+pub fn format_icao_coordinate(lat_deg: f64, lon_deg: f64) -> String {
     let lat_clamped = lat_deg.clamp(-90.0, 90.0);
     let lon_clamped = lon_deg.clamp(-180.0, 180.0);
     let lat_h = if lat_clamped < 0.0 { 'S' } else { 'N' };

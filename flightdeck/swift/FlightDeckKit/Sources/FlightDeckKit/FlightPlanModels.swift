@@ -715,6 +715,8 @@ public struct FlightPlanWaypoint: Equatable, Identifiable, Sendable {
     public var speedLevelChange: String?
     /// Optional preceding route modifier (`"DCT"`, `"VFR"`, `"IFR"`, `"STAY1/0030"`, etc.).
     public var routeModifier: String?
+    /// Time to cross this point, in Unix seconds.
+    public var totUtcS: Int64?
 
     public var effectiveAltitudeDisplayTag: String {
         let label = altitudeConstraint.conciseLabel
@@ -766,7 +768,8 @@ public struct FlightPlanWaypoint: Equatable, Identifiable, Sendable {
         isMissedApproach: Bool = false,
         icaoDefinition: String? = nil,
         speedLevelChange: String? = nil,
-        routeModifier: String? = nil
+        routeModifier: String? = nil,
+        totUtcS: Int64? = nil
     ) {
         self.id = id
         self.pointKey = pointKey ?? "\(kind.rawValue):\(ident)"
@@ -788,6 +791,7 @@ public struct FlightPlanWaypoint: Equatable, Identifiable, Sendable {
         self.icaoDefinition = icaoDefinition
         self.speedLevelChange = speedLevelChange
         self.routeModifier = routeModifier
+        self.totUtcS = totUtcS
     }
 
     public init(
@@ -802,7 +806,8 @@ public struct FlightPlanWaypoint: Equatable, Identifiable, Sendable {
         isMissedApproach: Bool = false,
         icaoDefinition: String? = nil,
         speedLevelChange: String? = nil,
-        routeModifier: String? = nil
+        routeModifier: String? = nil,
+        totUtcS: Int64? = nil
     ) {
         self.id = id
         self.pointKey = point.key
@@ -824,6 +829,7 @@ public struct FlightPlanWaypoint: Equatable, Identifiable, Sendable {
         self.icaoDefinition = icaoDefinition
         self.speedLevelChange = speedLevelChange
         self.routeModifier = routeModifier
+        self.totUtcS = totUtcS
     }
 }
 
@@ -1074,8 +1080,6 @@ public struct CompactFlightPlanSummary: Equatable, Sendable {
     public let isMissedApproachAvailable: Bool
     /// True when automatic waypoint sequencing is suspended.
     public let sequencingSuspended: Bool
-    /// Local WMM2025 magnetic variation in degrees (East positive; `mag = true - variation`).
-    public let magneticVariationEastDeg: Double
 
     public init(
         hasRoute: Bool,
@@ -1101,8 +1105,7 @@ public struct CompactFlightPlanSummary: Equatable, Sendable {
         hasUnfiledLocalChanges: Bool = false,
         standbyIsAtcAmendment: Bool = false,
         isMissedApproachAvailable: Bool = false,
-        sequencingSuspended: Bool = false,
-        magneticVariationEastDeg: Double = 0.0
+        sequencingSuspended: Bool = false
     ) {
         self.hasRoute = hasRoute
         self.originIdent = originIdent
@@ -1128,7 +1131,6 @@ public struct CompactFlightPlanSummary: Equatable, Sendable {
         self.standbyIsAtcAmendment = standbyIsAtcAmendment
         self.isMissedApproachAvailable = isMissedApproachAvailable
         self.sequencingSuspended = sequencingSuspended
-        self.magneticVariationEastDeg = magneticVariationEastDeg
     }
 }
 

@@ -27,11 +27,6 @@ enum PadPointWords {
         let whole = Int(abs(metres).rounded()).formatted(.number.locale(Locale(identifier: "en_US")))
         return "\(metres <= -0.5 ? "−" : "")\(whole) m"
     }
-
-    static func degreesAndMinutes(_ latitude: Double, _ longitude: Double) -> String {
-        AviationAlmanac.formatDmsMinutes(latitudeDeg: latitude, longitudeDeg: longitude)
-            .replacingOccurrences(of: "  ", with: " ")
-    }
 }
 
 extension NavigationPoint {
@@ -43,10 +38,14 @@ extension NavigationPoint {
 
     var pointSymbol: String { isUserWaypoint ? "mappin.and.ellipse" : kind.routeSymbol }
 
-    /// Empty when the name only repeats the identifier or stands for a missing one.
+    /// Empty when the name only repeats the identifier or the position, or stands for a missing one.
     var pointName: String {
-        name == identifier || name == "User Waypoint" ? "" : name.replacingOccurrences(of: " · ", with: ", ")
+        let isMadeUp = name == identifier || name == "User Waypoint" || (kind == .coordinate && hasTypedPosition)
+        return isMadeUp ? "" : name.replacingOccurrences(of: " · ", with: ", ")
     }
+
+    /// Entered as coordinates, which are then its name too.
+    private var hasTypedPosition: Bool { region == "GPS" || region == "COORD" }
 }
 
 /// Bearing, distance and time from the aircraft to a place.
@@ -69,10 +68,10 @@ struct PadWayFromAircraft: Equatable {
             lat1Deg: latitude, lon1Deg: longitude, lat2Deg: latitudeDeg, lon2Deg: longitudeDeg,
             radiusMeters: controller.bodyParameters.renderRadiusMeters
         )
-        let variation = controller.eastVariationDeg(latitudeDeg: latitude, longitudeDeg: longitude)
-        isMagnetic = variation != nil
-        let bearing = (leg.initialBearingTrueDeg - (variation ?? 0)).truncatingRemainder(dividingBy: 360)
-        bearingDeg = bearing < 0 ? bearing + 360 : bearing
+        let trueDeg = leg.initialBearingTrueDeg
+        let place = controller.magneticPlace(latitudeDeg: latitude, longitudeDeg: longitude)
+        isMagnetic = place != nil
+        bearingDeg = place?.magneticDeg(fromTrue: trueDeg) ?? trueDeg
         distanceNm = leg.distanceNauticalMiles
         let groundspeed = aircraft.groundSpeedKt ?? 0
         isSpeedPlanned = groundspeed < 25

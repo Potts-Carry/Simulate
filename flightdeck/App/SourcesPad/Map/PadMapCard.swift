@@ -66,7 +66,8 @@ struct PadMapCardPlace {
     }
 }
 
-/// Title of a card on the map, with the button that closes it.
+/// Top of a card on the map, with the button that closes it. The title marks itself as a header,
+/// because the lines around it can hold controls.
 struct PadMapCardHeader<Content: View>: View {
     let onClose: () -> Void
     @ViewBuilder let title: Content
@@ -76,8 +77,7 @@ struct PadMapCardHeader<Content: View>: View {
             VStack(alignment: .leading, spacing: 2) { title }
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, PadStyle.Space.medium)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
+                .accessibilityElement(children: .contain)
             Spacer(minLength: 0)
             PadMapCardButton(symbol: "xmark", label: "Close", action: onClose)
         }

@@ -102,7 +102,7 @@ extension FlightDeckController {
                 }
             }
             if !ext.waypointOverrides.isEmpty {
-                wps = applyWaypointOverrides(ext.waypointOverrides, onto: wps)
+                wps = FlightPlanRustBridge.applyWaypointOverrides(ext.waypointOverrides, onto: wps)
             }
         }
 
@@ -164,7 +164,8 @@ extension FlightDeckController {
             authoritativeRedoStack.removeAll()
         }
 
-        let isSameRecord = authoritativePlanRecord?.id == updated.id
+        let previousRecord = authoritativePlanRecord
+        let isSameRecord = previousRecord?.id == updated.id
         let previousRouteSummary = flightPlanRouteSummary
 
         authoritativePlanRecord = updated
@@ -199,12 +200,6 @@ extension FlightDeckController {
         } else {
             activeRoute = compiledRaw.active
             let keepRuntime = preserveRuntimeActiveId && isSameRecord
-            let previousActiveKey: String? = (keepRuntime
-                && activeWaypointIndex >= 0
-                && activeWaypointIndex < flightPlanWaypoints.count)
-                ? (flightPlanWaypoints[activeWaypointIndex].icaoDefinition ?? flightPlanWaypoints[activeWaypointIndex].ident)
-                : nil
-
             var activeWps = activeRoute.waypoints
             let preferredIdx: Int
             let hasActiveDto = flightPlanState.directToOrigin != nil
@@ -213,7 +208,15 @@ extension FlightDeckController {
             if !keepRuntime {
                 activeDirectToWaypointId = nil
             }
-            if keepRuntime,
+            // Flying direct to a point the plan never had goes on when the plan changes. Undoing the
+            // edit that put the point into the plan takes the direct leg back with it.
+            let isDirectToUndone = keepRuntime && hasActiveDto && isApplyingFlightPlanUndoRedo
+                && previousRecord.map { hasActiveTarget(in: $0, but: activeWps) } == true
+            if isDirectToUndone {
+                activeDirectToWaypointId = nil
+            }
+            let keepDirectTo = keepRuntime && !isDirectToUndone
+            if keepDirectTo,
                hasActiveDto,
                let dtoTarget = flightPlanState.activeWaypoint {
                 let targetKey = dtoTarget.icaoDefinition ?? dtoTarget.ident
@@ -226,8 +229,7 @@ extension FlightDeckController {
                     activeWps.insert(dtoTarget, at: insertAt)
                     preferredIdx = insertAt
                 }
-            } else if let previousActiveKey,
-                      let matchedIdx = activeWps.firstIndex(where: { ($0.icaoDefinition ?? $0.ident) == previousActiveKey }) {
+            } else if let matchedIdx = firstRemainingIndex(ofPointsAheadIn: keepRuntime ? activeWps : []) {
                 preferredIdx = matchedIdx
             } else {
                 preferredIdx = activeWps.count >= 2 ? 1 : 0
@@ -239,8 +241,8 @@ extension FlightDeckController {
                 activeDepartureProcedure: activeRoute.departureProcedure,
                 activeArrivalProcedure: activeRoute.arrivalProcedure,
                 activeApproachProcedure: activeRoute.approachProcedure,
-                directToOrigin: keepRuntime ? flightPlanState.directToOrigin : nil,
-                directToInterceptDeg: keepRuntime ? flightPlanState.directToInterceptDeg : nil,
+                directToOrigin: keepDirectTo ? flightPlanState.directToOrigin : nil,
+                directToInterceptDeg: keepDirectTo ? flightPlanState.directToInterceptDeg : nil,
                 sequencingSuspended: keepRuntime ? flightPlanState.sequencingSuspended : false,
                 activeHold: keepRuntime ? flightPlanState.activeHold : nil,
                 parallelOffsetNm: keepRuntime ? flightPlanState.parallelOffsetNm : 0.0,
@@ -283,6 +285,30 @@ extension FlightDeckController {
         }
     }
 
+    /// Where the active point is in `waypoints`, or the next point after it that is still there.
+    private func firstRemainingIndex(ofPointsAheadIn waypoints: [FlightPlanWaypoint]) -> Int? {
+        guard flightPlanWaypoints.indices.contains(activeWaypointIndex) else { return nil }
+        for (index, ahead) in flightPlanWaypoints.enumerated().dropFirst(activeWaypointIndex) {
+            let visits = waypoints.indices.filter {
+                (waypoints[$0].icaoDefinition ?? waypoints[$0].ident) == (ahead.icaoDefinition ?? ahead.ident)
+            }
+            // A route may pass the same point twice.
+            if let nearest = visits.min(by: { abs($0 - index) < abs($1 - index) }) { return nearest }
+        }
+        return nil
+    }
+
+    /// Whether the plan `record` has the active point while `waypoints` does not.
+    private func hasActiveTarget(in record: FlightPlanRecord, but waypoints: [FlightPlanWaypoint]) -> Bool {
+        guard let target = flightPlanState.activeWaypoint else { return false }
+        let isTarget = { (waypoint: FlightPlanWaypoint) in
+            waypoint.id == target.id
+                || (waypoint.icaoDefinition ?? waypoint.ident) == (target.icaoDefinition ?? target.ident)
+        }
+        return !waypoints.contains(where: isTarget)
+            && compileFlightPlan(record: record).active.waypoints.contains(where: isTarget)
+    }
+
     /// Converts a reduced `FlightPlanState` from map/FPL actions into an authoritative `FlightPlanRecord` commit.
     internal func commitPlanFromReducedState(_ state: FlightPlanState, recordUndo: Bool) {
         let nowUnix = Int64(Date().timeIntervalSince1970)
@@ -302,7 +328,7 @@ extension FlightDeckController {
         record.navExtensions.sid = state.activeDepartureProcedure.map(Self.toProcedureIntent)
         record.navExtensions.star = state.activeArrivalProcedure.map(Self.toProcedureIntent)
         record.navExtensions.approach = state.activeApproachProcedure.map(Self.toProcedureIntent)
-        record.navExtensions.waypointOverrides = Self.extractWaypointOverrides(from: state.waypoints)
+        record.navExtensions.waypointOverrides = FlightPlanRustBridge.extractWaypointOverrides(from: state.waypoints)
         record.updatedAtUnix = nowUnix
 
         let shouldPreserveRuntime = state.activeWaypointIndex != (state.waypoints.count >= 2 ? 1 : 0)
@@ -340,7 +366,7 @@ extension FlightDeckController {
             record.plan.departure = Self.parseAerodromeLocation(formatted.departure)
             record.plan.destination = Self.parseAerodromeLocation(formatted.destination)
             record.plan.routeRaw = waypoints.isEmpty ? "" : formatted.routeRaw
-            record.navExtensions.waypointOverrides = Self.extractWaypointOverrides(from: waypoints)
+            record.navExtensions.waypointOverrides = FlightPlanRustBridge.extractWaypointOverrides(from: waypoints)
         case .standby:
             var slotObj = record.standby ?? StandbyPlanSlot(
                 plan: record.plan,
@@ -429,32 +455,13 @@ extension FlightDeckController {
            let lat = own.latitudeDeg,
            let lon = own.longitudeDeg,
            (isOwnshipAirborne || (own.groundSpeedKt ?? 0.0) >= 25.0) {
-            fromPpos = Self.formatIcaoPpos(latDeg: lat, lonDeg: lon)
+            fromPpos = FlightPlanRustBridge.icaoCoordinate(latDeg: lat, lonDeg: lon)
         } else {
             fromPpos = nil
         }
         _ = applyFormAction(.divertToAlternate(slot, fromPpos: fromPpos))
         showStandbyOnMap = true
         bumpRouteOverlayRevision()
-    }
-
-    /// Formats WGS-84 coordinates as compact ICAO `DDMM[N|S]DDDMM[E|W]` (e.g. `"4041N07410W"`).
-    public static func formatIcaoPpos(latDeg: Double, lonDeg: Double) -> String {
-        let clampedLat = min(max(latDeg, -90.0), 90.0)
-        let clampedLon = min(max(lonDeg, -180.0), 180.0)
-        let latHemi = clampedLat >= 0.0 ? "N" : "S"
-        let lonHemi = clampedLon >= 0.0 ? "E" : "W"
-        let latTotalMin = Int((abs(clampedLat) * 60.0).rounded())
-        let lonTotalMin = Int((abs(clampedLon) * 60.0).rounded())
-        return String(
-            format: "%02d%02d%@%03d%02d%@",
-            latTotalMin / 60,
-            latTotalMin % 60,
-            latHemi,
-            lonTotalMin / 60,
-            lonTotalMin % 60,
-            lonHemi
-        )
     }
 
     /// True when `record` is filed and carries unfiled local operational changes vs. its synced snapshot.
@@ -941,48 +948,6 @@ extension FlightDeckController {
             vtfInboundCourseTrueDeg: assembled.vtfInboundCourseTrueDeg
         )
         return (spliced.waypoints, sel)
-    }
-
-    private func applyWaypointOverrides(
-        _ overrides: [WaypointNavOverride],
-        onto waypoints: [FlightPlanWaypoint]
-    ) -> [FlightPlanWaypoint] {
-        var result = waypoints
-        for ov in overrides {
-            let key = ov.ident.uppercased()
-            guard let idx = result.firstIndex(where: { ($0.icaoDefinition ?? $0.ident).uppercased() == key }) else {
-                continue
-            }
-            if let altRaw = ov.altitudeConstraintRaw,
-               let parsed = WaypointAltitudeConstraint.parse(altRaw) {
-                result[idx].altitudeConstraint = parsed
-                if result[idx].altitudeConstraintTag.isEmpty {
-                    result[idx].altitudeConstraintTag = parsed.conciseLabel
-                }
-            }
-            if ov.flyOver {
-                result[idx].turnType = .flyOver
-            }
-            if let dirRaw = ov.turnDirection, let dir = WaypointTurnDirection(rawValue: dirRaw) {
-                result[idx].turnDirection = dir
-            }
-        }
-        return result
-    }
-
-    private static func extractWaypointOverrides(from waypoints: [FlightPlanWaypoint]) -> [WaypointNavOverride] {
-        waypoints.compactMap { wp in
-            let hasAlt = wp.altitudeConstraint.isAssigned
-            let flyOver = wp.turnType == .flyOver
-            let hasDir = wp.turnDirection != .auto
-            guard hasAlt || flyOver || hasDir else { return nil }
-            return WaypointNavOverride(
-                ident: wp.icaoDefinition ?? wp.ident,
-                altitudeConstraintRaw: hasAlt ? wp.altitudeConstraint.conciseLabel : nil,
-                flyOver: flyOver,
-                turnDirection: hasDir ? wp.turnDirection.rawValue : nil
-            )
-        }
     }
 
     private static func toProcedureIntent(_ sel: LoadedProcedureSelection) -> ProcedureIntent {

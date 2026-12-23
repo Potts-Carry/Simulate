@@ -7,6 +7,7 @@ import SwiftUI
 /// so that nothing changes the guidance without being seen.
 struct PadPlanGuidanceSection: View {
     let controller: FlightDeckController
+    @Environment(PadPointTools.self) private var tools: PadPointTools?
     @State private var isOpenedByPilot = false
     @State private var editsHold = false
 
@@ -59,6 +60,16 @@ struct PadPlanGuidanceSection: View {
             }
         }
         .padRow()
+        if let tools, let guidance = controller.timeOnTarget.guidance, guidance.wantsAttention {
+            PadDivider()
+            Toggle("Show time on target guidance", isOn: Binding {
+                !tools.isClosed(guidance)
+            } set: { isShown in
+                if isShown { tools.reopenGuidance() } else { tools.close(guidance) }
+            })
+            .font(.padBody)
+            .padRow()
+        }
         PadDivider()
         Button { editsHold = true } label: {
             PadValueRow(label: "Hold", value: state.activeHold.map { "At \($0.fixIdent)" } ?? "None", opens: true)
@@ -94,9 +105,7 @@ struct PadPlanHoldEditor: View {
         let latitudeDeg: Double
         let longitudeDeg: Double
 
-        var variationDeg: Double {
-            FlightPlanRustBridge.approxMagneticVariationDeg(latDeg: latitudeDeg, lonDeg: longitudeDeg)
-        }
+        var place: MagneticPlace { MagneticPlace(latitudeDeg: latitudeDeg, longitudeDeg: longitudeDeg) }
     }
 
     private var fix: Fix? {
@@ -177,20 +186,23 @@ struct PadPlanHoldEditor: View {
                 radiusMeters: controller.bodyParameters.renderRadiusMeters
             ).initialBearingTrueDeg
         }
-        inboundDeg = Self.normalized((inboundTrueDeg - (isMagnetic ? fix.variationDeg : 0)).rounded())
+        inboundDeg = (isMagnetic ? fix.place.magneticDeg(fromTrue: inboundTrueDeg) : inboundTrueDeg).rounded()
     }
 
     /// Keeps the hold where it is when only the way to state its course changes.
     private func convertCourse(toMagnetic: Bool) {
         guard let fix else { return }
-        inboundDeg = Self.normalized((inboundDeg + (toMagnetic ? -fix.variationDeg : fix.variationDeg)).rounded())
+        let place = fix.place
+        inboundDeg = (toMagnetic ? place.magneticDeg(fromTrue: inboundDeg) : place.trueDeg(fromMagnetic: inboundDeg))
+            .rounded()
     }
 
     private func set() {
         guard let fix else { return }
         controller.setHoldPattern(ActiveHoldPattern(
             fixId: fix.id, fixIdent: fix.ident, latitudeDeg: fix.latitudeDeg, longitudeDeg: fix.longitudeDeg,
-            inboundCourseTrueDeg: Self.normalized(inboundDeg + (isMagnetic ? fix.variationDeg : 0)),
+            inboundCourseTrueDeg: isMagnetic
+                ? fix.place.trueDeg(fromMagnetic: inboundDeg) : Self.normalized(inboundDeg),
             legLengthNm: legNm, rightTurns: turnsRight
         ))
         dismiss()

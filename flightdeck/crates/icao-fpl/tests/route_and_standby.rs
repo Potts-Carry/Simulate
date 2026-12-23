@@ -428,7 +428,8 @@ fn sample_nav_extensions() -> PlanNavExtensions {
             ident: "SBJ".to_owned(),
             altitude_constraint_raw: Some("AT 5000".to_owned()),
             fly_over: true,
-            turn_direction: Some("R".to_owned()),
+            turn_direction: Some("Right".to_owned()),
+            ..WaypointNavOverride::default()
         }],
     }
 }

@@ -725,13 +725,13 @@ extension FlightDeckController {
             return []
         }
         let hasLocalAltOrTurn = exportWps.contains {
-            $0.altitudeConstraint.isAssigned || $0.turnType != .flyBy || $0.turnDirection != .auto
+            $0.altitudeConstraint.isAssigned || $0.turnType != .flyBy || $0.turnDirection != .auto || $0.totUtcS != nil
         }
         for wp in exportWps {
             recordPanelWaypointMetadata(wp)
         }
         let hasCachedSpec = hasLocalAltOrTurn
-        let specCaveat = hasCachedSpec ? " · FPN/RI omits custom alt/turn (cached for sync)" : ""
+        let specCaveat = hasCachedSpec ? " · FPN/RI omits custom alt/turn/time (kept on this iPad)" : ""
 
         lastAutoSyncedPanelSignature = ""
         pendingPanelSendEchoUntilMediaTime = CACurrentMediaTime() + 14.0
@@ -1019,290 +1019,6 @@ extension FlightDeckController {
         return "\(wpPart)#\(legPart)"
     }
 
-    /// Generates a GeoJSON `FeatureCollection` with distinct **RTCA DO-317B 2D Plan-View CDTI** symbology
-    /// (zoom-invariant directional notched chevrons, hollow `Other` vs. filled `Proximate`, enclosing `TA` circle / `RA` square,
-    /// 60 s nose velocity vector, and unboxed above/below relative-altitude tags) versus **3D Perspective / SVS**
-    /// (`alt_m` MSL-elevated 3D markers & velocity vectors without ground-level dot duplication).
-    public func surveillanceTrafficGeoJson(
-        hideDistantOrGround: Bool = false,
-        isPlanView2D: Bool = true,
-        zoom: Double = 9.5
-    ) -> String {
-        guard celestialBody.isEarthWgs84,
-              let targets = latestFrame?.traffic,
-              !targets.isEmpty else {
-            return "{\"type\":\"FeatureCollection\",\"features\":[]}"
-        }
-        let earthR = max(bodyParameters.renderRadiusMeters, 6_371_000.0)
-        let clampedZoom = min(max(zoom, 3.5), 17.5)
-        var features: [[String: Any]] = []
-        features.reserveCapacity(targets.count * 4)
-
-        for t in targets {
-            if hideDistantOrGround, (t.onGround || abs(t.relAltitudeHundredsFt) > 35) {
-                continue
-            }
-            if isPlanView2D, t.onGround, clampedZoom < 10.5 {
-                continue
-            }
-            guard t.latitudeDeg.isFinite, t.longitudeDeg.isFinite else { continue }
-            let cosLat = max(cos(t.latitudeDeg * .pi / 180.0), 0.15)
-            let threatTag: String = if t.ownshipShadow {
-                "ownship_shadow"
-            } else if t.onGround {
-                "surface"
-            } else {
-                switch t.threat {
-                case .resolutionAdvisory: "ra"
-                case .trafficAdvisory: "ta"
-                case .proximate: "proximate"
-                case .other: "other"
-                }
-            }
-            let ve = Double(t.velocityEnuMps.x)
-            let vn = Double(t.velocityEnuMps.y)
-            let speedMps = hypot(ve, vn)
-            let hasDirection = t.trackTrueDeg != nil || speedMps >= 3.0
-            let trkDeg: Double = if let trk = t.trackTrueDeg {
-                Double(trk)
-            } else if speedMps >= 3.0 {
-                (atan2(ve, vn) * 180.0 / .pi + 360.0).truncatingRemainder(dividingBy: 360.0)
-            } else {
-                0.0
-            }
-            let trkRad = trkDeg * .pi / 180.0
-
-            func offsetLonLat(fwdM: Double, rightM: Double) -> [Double] {
-                let eastM = fwdM * sin(trkRad) + rightM * cos(trkRad)
-                let northM = fwdM * cos(trkRad) - rightM * sin(trkRad)
-                let pLat = t.latitudeDeg + (northM / earthR) * (180.0 / .pi)
-                let pLon = t.longitudeDeg + (eastM / (earthR * cosLat)) * (180.0 / .pi)
-                return [pLon, pLat]
-            }
-
-            if isPlanView2D {
-                // Zoom-invariant ground metres per screen point (`~14 pt` DO-317B chevron across all zooms).
-                let metersPerPt = (78_271.52 * cosLat) / pow(2.0, clampedZoom)
-                let symScaleM = max(metersPerPt * (t.onGround ? 6.5 : 8.5), 12.0)
-
-                let shapeRing: [[Double]] = if hasDirection {
-                    // RTCA DO-317B notched directional arrowhead (`nose`, `right wing`, `tail notch`, `left wing`).
-                    [
-                        offsetLonLat(fwdM: symScaleM * 1.15, rightM: 0.0),
-                        offsetLonLat(fwdM: -symScaleM * 0.85, rightM: symScaleM * 0.78),
-                        offsetLonLat(fwdM: -symScaleM * 0.34, rightM: 0.0),
-                        offsetLonLat(fwdM: -symScaleM * 0.85, rightM: -symScaleM * 0.78),
-                        offsetLonLat(fwdM: symScaleM * 1.15, rightM: 0.0),
-                    ]
-                } else {
-                    // Non-directional TCAS diamond when ground track is unknown.
-                    [
-                        offsetLonLat(fwdM: symScaleM * 0.95, rightM: 0.0),
-                        offsetLonLat(fwdM: 0.0, rightM: symScaleM * 0.85),
-                        offsetLonLat(fwdM: -symScaleM * 0.95, rightM: 0.0),
-                        offsetLonLat(fwdM: 0.0, rightM: -symScaleM * 0.85),
-                        offsetLonLat(fwdM: symScaleM * 0.95, rightM: 0.0),
-                    ]
-                }
-
-                let isFilledSymbol = !t.ownshipShadow && (t.threat >= .proximate || t.onGround)
-                let dirToken = hasDirection ? "dir" : "nondir"
-                let vecToken = (hasDirection && speedMps >= 8.0 && !t.onGround) ? "_vec" : ""
-                let iconId = "cdti:\(threatTag)_\(dirToken)\(vecToken)"
-
-                features.append([
-                    "type": "Feature",
-                    "properties": [
-                        "kind": "target_2d",
-                        "threat": threatTag,
-                        "icon_id": iconId,
-                        "track_deg": trkDeg,
-                    ],
-                    "geometry": ["type": "Point", "coordinates": [t.longitudeDeg, t.latitudeDeg]],
-                ])
-
-                features.append([
-                    "type": "Feature",
-                    "properties": [
-                        "kind": isFilledSymbol ? "chevron_2d_filled" : "chevron_2d_open",
-                        "threat": threatTag,
-                    ],
-                    "geometry": isFilledSymbol
-                        ? ["type": "Polygon", "coordinates": [shapeRing]]
-                        : ["type": "LineString", "coordinates": shapeRing],
-                ])
-
-                // RTCA DO-317B TCAS alert enclosures (`TA` outer circle / `RA` outer square around directional chevron).
-                if !t.ownshipShadow, t.threat == .trafficAdvisory {
-                    features.append([
-                        "type": "Feature",
-                        "properties": ["kind": "ta_ring_2d", "threat": "ta"],
-                        "geometry": ["type": "Point", "coordinates": [t.longitudeDeg, t.latitudeDeg]],
-                    ])
-                } else if !t.ownshipShadow, t.threat == .resolutionAdvisory {
-                    let sq = symScaleM * 1.38
-                    let northLat = (sq / earthR) * (180.0 / .pi)
-                    let eastLon = (sq / (earthR * cosLat)) * (180.0 / .pi)
-                    let sqRing: [[Double]] = [
-                        [t.longitudeDeg - eastLon, t.latitudeDeg + northLat],
-                        [t.longitudeDeg + eastLon, t.latitudeDeg + northLat],
-                        [t.longitudeDeg + eastLon, t.latitudeDeg - northLat],
-                        [t.longitudeDeg - eastLon, t.latitudeDeg - northLat],
-                        [t.longitudeDeg - eastLon, t.latitudeDeg + northLat],
-                    ]
-                    features.append([
-                        "type": "Feature",
-                        "properties": ["kind": "ra_square_2d", "threat": "ra"],
-                        "geometry": ["type": "LineString", "coordinates": sqRing],
-                    ])
-                }
-
-                // 60-second ground motion trend vector projecting cleanly from the chevron nose.
-                if speedMps >= 8.0, !t.onGround {
-                    let nosePt = offsetLonLat(fwdM: symScaleM * 1.18, rightM: 0.0)
-                    let endPt = offsetLonLat(fwdM: max(speedMps * 60.0, symScaleM * 1.8), rightM: 0.0)
-                    features.append([
-                        "type": "Feature",
-                        "properties": ["kind": "leader_2d", "threat": threatTag],
-                        "geometry": ["type": "LineString", "coordinates": [nosePt, endPt]],
-                    ])
-                }
-
-                // Standard DO-317B unboxed 2D data tag (above symbol when above/co-alt, below when below ownship).
-                let arrowGlyph: String = switch t.verticalTrend {
-                case .climbing: "↑"
-                case .descending: "↓"
-                case .level: ""
-                }
-                let asciiTrend: String = switch t.verticalTrend {
-                case .climbing: "^"
-                case .descending: "v"
-                case .level: ""
-                }
-                let altTagUnicode = t.relAltitudeHundredsFt == 0
-                    ? "00\(arrowGlyph)"
-                    : String(format: "%+03d%@", t.relAltitudeHundredsFt, arrowGlyph)
-                let altTagAscii = t.relAltitudeHundredsFt == 0
-                    ? "00\(asciiTrend)"
-                    : String(format: "%+03d%@", t.relAltitudeHundredsFt, asciiTrend)
-                let showCs = !t.ownshipShadow
-                    && (t.threat >= .proximate || clampedZoom >= 9.0)
-                    && t.callsign != t.addressHex
-                let labelAbove = t.relAltitudeHundredsFt >= 0
-                let label: String = if t.ownshipShadow {
-                    "\(t.callsign)"
-                } else if t.onGround {
-                    showCs ? t.callsign : ""
-                } else if showCs {
-                    labelAbove ? "\(t.callsign)\n\(altTagAscii)" : "\(altTagAscii)\n\(t.callsign)"
-                } else {
-                    altTagAscii
-                }
-                let tagSpec: String = if t.ownshipShadow {
-                    "cdti_tag:\(threatTag)|\(t.callsign)"
-                } else if t.onGround {
-                    showCs ? "cdti_tag:\(threatTag)|\(t.callsign)" : ""
-                } else if showCs {
-                    labelAbove
-                        ? "cdti_tag:\(threatTag)|\(t.callsign)|\(altTagUnicode)"
-                        : "cdti_tag:\(threatTag)|\(altTagUnicode)|\(t.callsign)"
-                } else {
-                    "cdti_tag:\(threatTag)|\(altTagUnicode)"
-                }
-                if !label.isEmpty {
-                    features.append([
-                        "type": "Feature",
-                        "properties": [
-                            "kind": labelAbove ? "label_above_2d" : "label_below_2d",
-                            "threat": threatTag,
-                            "callsign": t.callsign,
-                            "label": label,
-                            "tag_id": tagSpec,
-                        ],
-                        "geometry": ["type": "Point", "coordinates": [t.longitudeDeg, t.latitudeDeg]],
-                    ])
-                }
-            } else {
-                // 3D Perspective / SVS mode: upright TSO-C119d / DO-315B TCAS II symbols & altitude tags are rendered
-                // viewport-upright by `PadSvsTrafficOverlay` (`60 Hz`); keep GeoJSON empty of flat-to-surface polygons.
-                continue
-            }
-        }
-
-        let root: [String: Any] = [
-            "type": "FeatureCollection",
-            "features": features,
-        ]
-        guard let data = try? JSONSerialization.data(withJSONObject: root),
-              let str = String(data: data, encoding: .utf8) else {
-            return "{\"type\":\"FeatureCollection\",\"features\":[]}"
-        }
-        return str
-    }
-
-    /// Generates the live `"ownship_state"` GeoJSON `FeatureCollection` (2D swept-wing aircraft silhouette +
-    /// 60-second ground-track predictor vector, or ground reference shadow when elevated in 3D perspective).
-    public func ownshipOverlayGeoJson(is3DPerspective: Bool) -> String {
-        guard let own = latestFrame?.ownship,
-              own.gnssValid,
-              let lat = own.latitudeDeg,
-              let lon = own.longitudeDeg,
-              lat.isFinite,
-              lon.isFinite else {
-            return "{\"type\":\"FeatureCollection\",\"features\":[]}"
-        }
-        let bodyR = max(bodyParameters.renderRadiusMeters, 1_000.0)
-        let gsKt = own.groundSpeedKt ?? 0.0
-        let markHeading = OwnshipHeadingPolicy.headingForOwnshipMark(
-            ownship: own,
-            positionSource: .aircraft,
-            deviceHeadingDeg: deviceSensors.latestDeviceHeading?.degrees,
-            deviceHeadingIsTrue: deviceSensors.latestDeviceHeading?.isTrue ?? true
-        )
-
-        var features: [[String: Any]] = []
-        if is3DPerspective {
-            features.append([
-                "type": "Feature",
-                "properties": ["kind": "ownship_shadow_3d"],
-                "geometry": ["type": "Point", "coordinates": [lon, lat]],
-            ])
-        } else {
-            if gsKt >= 5.0, let trackDeg = own.groundTrackTrueDeg, trackDeg.isFinite {
-                let distM = gsKt * 0.514444 * 60.0
-                let trkRad = trackDeg * .pi / 180.0
-                let cosLat = max(cos(lat * .pi / 180.0), 0.15)
-                let tipLat = lat + (distM * cos(trkRad) / bodyR) * (180.0 / .pi)
-                let tipLon = lon + (distM * sin(trkRad) / (bodyR * cosLat)) * (180.0 / .pi)
-                features.append([
-                    "type": "Feature",
-                    "properties": ["kind": "ownship_vector"],
-                    "geometry": ["type": "LineString", "coordinates": [[lon, lat], [tipLon, tipLat]]],
-                ])
-            }
-            var ownProps: [String: Any] = [
-                "kind": "ownship_2d",
-                "heading_valid": markHeading != nil,
-            ]
-            if let markHeading {
-                ownProps["heading_deg"] = markHeading.degrees
-                ownProps["heading_source"] = markHeading.source.rawValue
-            }
-            features.append([
-                "type": "Feature",
-                "properties": ownProps,
-                "geometry": ["type": "Point", "coordinates": [lon, lat]],
-            ])
-        }
-
-        let root: [String: Any] = ["type": "FeatureCollection", "features": features]
-        guard let data = try? JSONSerialization.data(withJSONObject: root),
-              let str = String(data: data, encoding: .utf8) else {
-            return "{\"type\":\"FeatureCollection\",\"features\":[]}"
-        }
-        return str
-    }
-
     func dispatchConnextWrites(_ writes: [[UInt8]]) {
         guard !writes.isEmpty else { return }
         connextClient?.send(writes)
@@ -1389,6 +1105,7 @@ extension FlightDeckController {
                 wp.altitudeConstraintTag = parsedWireAlt.conciseLabel
             }
 
+            restoreLocalIdentity(of: &wp, from: previousWaypoints)
             // 2. Restore local EFB altitude constraints & Fly-Over / turn direction from either the
             // active route prior to sync or the persisted panel-sync metadata sidecar cache (<= 5 NM).
             let cachedMeta: (
@@ -1826,6 +1543,29 @@ extension FlightDeckController {
         let latBucket = Int((latDeg * 20.0).rounded())
         let lonBucket = Int((lonDeg * 20.0).rounded())
         return "\(ident.trimmingCharacters(in: .whitespacesAndNewlines).uppercased())@\(latBucket),\(lonBucket)"
+    }
+
+    /// The panel knows no time on target, and returns a coordinate point without its name. Takes both
+    /// from the same point of the route before the sync.
+    func restoreLocalIdentity(of waypoint: inout FlightPlanWaypoint, from previous: [FlightPlanWaypoint]) {
+        let radiusM = bodyParameters.renderRadiusMeters
+        let known = previous.first { candidate in
+            // The panel rounds to a thousandth of a minute, which is less than two metres.
+            let isSamePlace = RouteLegMetrics.between(
+                lat1Deg: candidate.latitudeDeg,
+                lon1Deg: candidate.longitudeDeg,
+                lat2Deg: waypoint.latitudeDeg,
+                lon2Deg: waypoint.longitudeDeg,
+                radiusMeters: radiusM
+            ).distanceMeters <= 10
+            return isSamePlace && (candidate.kind == .coordinate || candidate.ident == waypoint.ident)
+        }
+        guard let known else { return }
+        waypoint.totUtcS = known.totUtcS
+        guard known.kind == .coordinate, waypoint.kind == .coordinate else { return }
+        waypoint.ident = known.ident
+        waypoint.name = known.name
+        waypoint.icaoDefinition = known.icaoDefinition
     }
 
     func recordPanelWaypointMetadata(_ wp: FlightPlanWaypoint) {

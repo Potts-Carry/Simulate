@@ -294,73 +294,7 @@ extension FlightDeckController {
         return (40.5829, -74.7364)
     }
 
-    // MARK: - Automatic Leg Sequencing & Minimized `FPL` Navigation / Time / Fuel Summary
-
-    /// Advances `activeWaypointIndex` automatically with speed-scaled `Fly-By` turn anticipation
-    /// (`0.35...2.5 NM`), strict `Fly-Over` passage (`<= 0.25 NM`), and automatic MAP suspend
-    /// so missed-approach legs are never entered without explicit pilot action.
-    func advanceWaypointSequencingIfNeeded(ownship: OwnshipSnapshot) {
-        guard !flightPlanState.sequencingSuspended,
-              flightPlanWaypoints.count >= 2,
-              activeWaypointIndex >= 0,
-              activeWaypointIndex + 1 < flightPlanWaypoints.count,
-              let ownLat = ownship.latitudeDeg,
-              let ownLon = ownship.longitudeDeg,
-              let gsKt = ownship.groundSpeedKt,
-              gsKt >= 20.0 else {
-            return
-        }
-
-        let r = bodyParameters.renderRadiusMeters
-        let activeWp = flightPlanWaypoints[activeWaypointIndex]
-        let nextWp = flightPlanWaypoints[activeWaypointIndex + 1]
-        let isMapBoundary = activeWp.procedureRoleTag.uppercased().contains("MAPT")
-            || (!activeWp.isMissedApproach && nextWp.isMissedApproach)
-
-        let toActive = RouteLegMetrics.between(
-            lat1Deg: ownLat,
-            lon1Deg: ownLon,
-            lat2Deg: activeWp.latitudeDeg,
-            lon2Deg: activeWp.longitudeDeg,
-            radiusMeters: r
-        )
-        let distNm = toActive.distanceNauticalMiles
-        let shouldSequence: Bool
-        if activeWp.turnType == .flyOver {
-            shouldSequence = distNm <= 0.25
-        } else {
-            let anticipationNm = max(0.35, min(2.5, gsKt / 180.0))
-            if distNm <= 0.35 {
-                shouldSequence = true
-            } else if distNm <= anticipationNm {
-                let outbound = RouteLegMetrics.between(
-                    lat1Deg: activeWp.latitudeDeg,
-                    lon1Deg: activeWp.longitudeDeg,
-                    lat2Deg: nextWp.latitudeDeg,
-                    lon2Deg: nextWp.longitudeDeg,
-                    radiusMeters: r
-                )
-                let fromActiveToOwn = RouteLegMetrics.between(
-                    lat1Deg: activeWp.latitudeDeg,
-                    lon1Deg: activeWp.longitudeDeg,
-                    lat2Deg: ownLat,
-                    lon2Deg: ownLon,
-                    radiusMeters: r
-                )
-                let deltaRad = (fromActiveToOwn.initialBearingTrueDeg - outbound.initialBearingTrueDeg) * .pi / 180.0
-                shouldSequence = cos(deltaRad) >= -0.10
-            } else {
-                shouldSequence = false
-            }
-        }
-        guard shouldSequence else { return }
-
-        if isMapBoundary {
-            setSequencingSuspended(true)
-            return
-        }
-        _ = applyFlightPlanAction(.advanceActiveWaypoint, recordUndo: false)
-    }
+    // MARK: - Minimized `FPL` Navigation / Time / Fuel Summary
 
     /// Computes the high-priority pilot scan summary (`Origin`, `Current`, `Next`, `Dest`, `BRG`, `DIST`, `ETE`, `FUEL`)
     /// displayed in the minimized bottom `FPL` strip.
@@ -460,12 +394,9 @@ extension FlightDeckController {
 
         let magLat = ownship?.latitudeDeg ?? currentWp.latitudeDeg
         let magLon = ownship?.longitudeDeg ?? currentWp.longitudeDeg
-        let magVarEastDeg = (primaryBody == .earth)
-            ? FlightPlanRustBridge.approxMagneticVariationDeg(latDeg: magLat, lonDeg: magLon)
-            : 0.0
-        let bearingMagDeg: Double? = legMetrics.map { m in
-            let diff = (m.initialBearingTrueDeg - magVarEastDeg).truncatingRemainder(dividingBy: 360.0)
-            return diff < 0.0 ? diff + 360.0 : diff
+        let magneticPlace = magneticPlace(latitudeDeg: magLat, longitudeDeg: magLon)
+        let bearingMagDeg = legMetrics.map { leg in
+            magneticPlace?.magneticDeg(fromTrue: leg.initialBearingTrueDeg) ?? leg.initialBearingTrueDeg
         }
 
         let xtkNm: Double?
@@ -540,8 +471,7 @@ extension FlightDeckController {
             hasUnfiledLocalChanges: hasUnfiled,
             standbyIsAtcAmendment: standbyIsAtc,
             isMissedApproachAvailable: missedAvailable,
-            sequencingSuspended: flightPlanState.sequencingSuspended,
-            magneticVariationEastDeg: magVarEastDeg
+            sequencingSuspended: flightPlanState.sequencingSuspended
         )
     }
 }

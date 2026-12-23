@@ -382,8 +382,8 @@ struct FplRouteAndStandbySyncTests {
         #expect(parsed.routeRaw == "SBJ V3 MXE")
         #expect(parsed.cruisingLevel == .flightLevel(240))
 
-        #expect(FlightDeckController.formatIcaoPpos(latDeg: 40.6895, lonDeg: -74.1745) == "4041N07410W")
-        #expect(FlightDeckController.formatIcaoPpos(latDeg: -33.8688, lonDeg: 151.2093) == "3352S15113E")
+        #expect(FlightPlanRustBridge.icaoCoordinate(latDeg: 40.6895, lonDeg: -74.1745) == "4041N07410W")
+        #expect(FlightPlanRustBridge.icaoCoordinate(latDeg: -33.8688, lonDeg: 151.2093) == "3352S15113E")
     }
 
     @Test("MAP suspend, sequencing suspend, fly-over vs fly-by, hold, parallel offset, and ActivateMissedApproach")
@@ -458,7 +458,7 @@ struct FplRouteAndStandbySyncTests {
         #expect(summary.xtkNm != nil)
         #expect(summary.legEteFormatted != nil)
         #expect(summary.etaUtcDate != nil)
-        #expect(summary.magneticVariationEastDeg != 0.0)
+        #expect(summary.bearingMagDeg != summary.bearingTrueDeg)
     }
 
     @Test("Slot-aware vertical profile, unfiled local edits, and TOD calculation")

@@ -63,6 +63,7 @@ struct PadCockpitView: View {
     @State private var hasCheckedLaunchSignIn = false
     @State private var launchAuthCoordinator = PadPasskeyAuthCoordinator()
     @State private var liveMapOrientation = PadLiveMapOrientation()
+    @State private var pointTools = PadPointTools()
 
     /// Conformal HUD is strictly a 1st-person cockpit (`SVS -> FPV`) boresight instrument;
     /// exiting `SVS` or switching to `Chase` never leaves HUD symbology over the map.
@@ -198,6 +199,14 @@ struct PadCockpitView: View {
     var body: some View {
         withModalSheets(cockpitWithEvents)
             .environment(\.padLayoutContext, layoutContext)
+            .environment(pointTools)
+            .onChange(of: pointTools.crossing) { _, crossing in
+                if crossing == nil { controller.endCrossingPreview() } else { clearMapForCrossing() }
+            }
+            .onChange(of: primaryMode) { _, mode in
+                if mode != .map { pointTools.endCrossing() }
+            }
+            .onChange(of: controller.primaryBody) { _, _ in pointTools.endCrossing() }
             .onChange(of: controller.graphicTfrRevision) { _, _ in refreshGraphicTfrSelection() }
     }
 
@@ -561,6 +570,8 @@ struct PadCockpitView: View {
                     .controlSize(.large)
                 }
 
+                PadTimeOnTargetBar(controller: controller, tools: pointTools)
+
                 PadDockBar(
                     controller: controller, primaryMode: $primaryMode, orbit: $orbit,
                     isPlanPresented: $isFplSheetPresented, isReceiverPresented: $isReceiverSheetPresented
@@ -678,6 +689,21 @@ struct PadCockpitView: View {
             .padding(.top, layoutContext.topChromePadding)
             .animation(.spring(response: 0.28, dampingFraction: 0.86), value: isMapSearchExpanded)
             .animation(.spring(response: 0.30, dampingFraction: 0.84), value: isLayersPanelExpanded)
+
+            if primaryMode == .map, let crossing = pointTools.crossing {
+                PadCrossPointCard(controller: controller, target: crossing.target) { legNm, card in
+                    showCrossing(of: crossing.target, legNm: legNm, beside: card)
+                } onDone: { note in
+                    pointTools.endCrossing()
+                    if let note { showQuickBanner(note) }
+                }
+                .id(crossing.id)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .padding(.top, layoutContext.topChromePadding + PadMetrics.buttonSize + 8)
+                .padding(.leading, layoutContext.leadingChromePadding + layoutContext.topRowLeadingExtraPadding)
+                .padding(.trailing, layoutContext.trailingChromePadding)
+                .padding(.bottom, layoutContext.bottomChromePadding + PadMetrics.buttonSize + 8)
+            }
         }
         .background {
             // Non-ignoring GeometryReader strictly for reading real reactive SwiftUI safeAreaInsets & window size.
@@ -1930,6 +1956,43 @@ struct PadCockpitView: View {
     /// take the map away from ownship (design-briefing-map §5.3).
     private var isOwnshipAirborne: Bool {
         controller.isOwnshipAirborne
+    }
+
+    /// The leg is set up on the map, so nothing else may cover it.
+    private func clearMapForCrossing() {
+        isFplSheetPresented = false
+        inspectedWaypoint = nil
+        mapHoldSelection = nil
+        legInsertSelection = nil
+        pinnedLegDropPreview = nil
+        isLayersPanelExpanded = false
+        layersSubmenu = nil
+        primaryMode = .map
+    }
+
+    /// The point goes to the middle of what the card leaves free, and the leg fits there from whatever
+    /// direction it comes.
+    private func showCrossing(of target: FlightPlanWaypoint, legNm: Double, beside card: CGRect) {
+        let size = viewportSizeBox.size
+        let dockTop = size.height - layoutContext.bottomChromePadding - 2 * (PadMetrics.buttonSize + 8)
+        let below = CGRect(x: 0, y: card.maxY, width: size.width, height: max(dockTop - card.maxY, 0))
+        let right = CGRect(x: card.maxX, y: 0, width: max(size.width - card.maxX, 0), height: dockTop)
+        let free = min(below.width, below.height) > min(right.width, right.height) ? below : right
+        guard let view = controller.mapView(
+            of: target, legNm: legNm, legPoints: max(min(free.width, free.height) * 0.4, 60),
+            rightPoints: free.midX - size.width / 2, downPoints: free.midY - size.height / 2,
+            mapBearingDeg: orbit.bearingDeg
+        ) else { return }
+        followMode = .free
+        mapFlyRequest = MapFlyRequest(
+            id: (mapFlyRequest?.id ?? 0) &+ 1,
+            latitude: view.latitudeDeg,
+            longitude: view.longitudeDeg,
+            zoom: view.zoom,
+            duration: 0.75,
+            pitchDeg: 0,
+            bearingDeg: orbit.bearingDeg
+        )
     }
 
     private func showQuickBanner(_ message: String) {

@@ -58,8 +58,21 @@ struct PadWaypointRouteEditSheet: View {
 
     @ViewBuilder
     private func sections(_ waypoint: FlightPlanWaypoint, _ draft: Binding<PadRoutePointDraft>) -> some View {
-        PadSection { heading(waypoint) }
+        PadSection {
+            heading(waypoint)
+            PadCopyableCoordinate(
+                controller: controller, name: waypoint.ident,
+                latitudeDeg: waypoint.latitudeDeg, longitudeDeg: waypoint.longitudeDeg
+            )
+            .padding(.horizontal, PadStyle.Space.large)
+            .padding(.bottom, PadStyle.Space.small)
+        }
         PadRouteLimitSection(draft: draft)
+        PadSection(note: "The time stays on this iPad. The panel does not receive it.") {
+            PadTimeOnTargetRow(ident: waypoint.ident, utcS: draft.wrappedValue.totUtcS) {
+                draft.wrappedValue.totUtcS = $0
+            }
+        }
         PadSection("Turn", note: "The aircraft's panel receives the point, but not its altitude limit or turn.") {
             PadMenuRow(
                 label: "Passing the point",
@@ -157,17 +170,18 @@ struct PadWaypointRouteEditSheet: View {
             lat2Deg: waypoint.latitudeDeg, lon2Deg: waypoint.longitudeDeg,
             radiusMeters: controller.bodyParameters.renderRadiusMeters
         )
-        let degrees = leg.initialBearingTrueDeg - (variation(at: waypoint) ?? 0) + 360
+        let trueDeg = leg.initialBearingTrueDeg
+        let degrees = magneticPlace(of: waypoint)?.magneticDeg(fromTrue: trueDeg) ?? trueDeg
         return String(format: "%03d", Int(degrees.rounded()) % 360)
     }
 
-    private func variation(at waypoint: FlightPlanWaypoint) -> Double? {
-        controller.eastVariationDeg(latitudeDeg: waypoint.latitudeDeg, longitudeDeg: waypoint.longitudeDeg)
+    private func magneticPlace(of waypoint: FlightPlanWaypoint) -> MagneticPlace? {
+        controller.magneticPlace(latitudeDeg: waypoint.latitudeDeg, longitudeDeg: waypoint.longitudeDeg)
     }
 
     private func coursePopover(_ waypoint: FlightPlanWaypoint) -> some View {
         PadRouteInterceptView(
-            ident: waypoint.ident, eastVariationDeg: variation(at: waypoint), course: $course, isMagnetic: $isMagnetic,
+            ident: waypoint.ident, magneticPlace: magneticPlace(of: waypoint), course: $course, isMagnetic: $isMagnetic,
             onCancel: { asksForCourse = false },
             onGo: { trueDeg, _ in
                 save()
@@ -180,7 +194,13 @@ struct PadWaypointRouteEditSheet: View {
     }
 
     private func save() {
-        guard let waypoint, let draft, draft != original else { return }
+        guard let waypoint, let draft, let original, draft != original else { return }
+        if draft.totUtcS != original.totUtcS {
+            controller.setTimeOnTarget(waypointId: waypointId, utcS: draft.totUtcS)
+        }
+        var otherChanges = draft
+        otherChanges.totUtcS = original.totUtcS
+        guard otherChanges != original else { return }
         let canRename = Self.canRename(waypoint)
         controller.updateFlightPlanWaypoint(
             id: waypointId, altitudeConstraint: draft.constraint,

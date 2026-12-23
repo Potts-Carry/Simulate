@@ -26,8 +26,8 @@ use crate::vehicle::{
 
 pub use ats_message::AtsFlightPlanMessage;
 pub use extensions::{
-    AlternateRoutePlan, PlanNavExtensions, PlanSlotId, ProcedureIntent, RouteSlotSpec,
-    WaypointNavOverride,
+    AlternateRoutePlan, ExactPosition, PlanNavExtensions, PlanSlotId, ProcedureIntent,
+    RouteSlotSpec, WaypointNavOverride,
 };
 use merge::merge_local_on_remote;
 pub use standby::{StandbyPlanSlot, StandbySlotSource};

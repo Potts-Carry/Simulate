@@ -75,9 +75,8 @@ struct PadPointRunway: Identifiable {
     /// The number is the magnetic course in tens of degrees, and winds are reported from true north.
     private static func nominalCourse(_ ident: String, at airport: ResolvedAirport?) -> Double? {
         guard let airport, let number = Int(ident.prefix { $0.isNumber }), (1...36).contains(number) else { return nil }
-        return Double(number * 10) + FlightPlanRustBridge.approxMagneticVariationDeg(
-            latDeg: airport.latitudeDeg, lonDeg: airport.longitudeDeg
-        )
+        return MagneticPlace(latitudeDeg: airport.latitudeDeg, longitudeDeg: airport.longitudeDeg)
+            .trueDeg(fromMagnetic: Double(number * 10))
     }
 
     /// Nil when the wind has no single direction or the runway's course is not known.

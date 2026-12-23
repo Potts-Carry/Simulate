@@ -52,6 +52,7 @@ fn wp(ident: &str, lat: f64, lon: f64, kind: WaypointKind) -> FlightPlanWaypoint
         icao_definition: None,
         speed_level_change: None,
         route_modifier: None,
+        tot_utc_s: None,
     }
 }
 
@@ -444,6 +445,7 @@ fn standby_and_alternate_geojson_emit() -> Result<(), String> {
         preview_primary: Vec::new(),
         preview_missed: Vec::new(),
         preview_points: Vec::new(),
+        crossing_preview: None,
         standby_waypoints: vec![s1.clone(), s2.clone()],
         alternate1_waypoints: vec![
             s2.clone(),

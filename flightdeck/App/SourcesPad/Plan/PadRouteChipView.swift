@@ -190,6 +190,7 @@ final class PadRouteChipCell: UICollectionViewCell {
             waypoint.kind.routeTitle,
             PadRouteWords.limit(waypoint.altitudeConstraint),
             waypoint.turnType == .flyOver ? "Fly over" : "",
+            waypoint.totUtcS.map { "Time on target \(FlightDeckController.clock(utcS: $0, isLocal: false))" } ?? "",
         ].filter { !$0.isEmpty }
         spoken.append(NSAttributedString(string: ", " + details.joined(separator: ", ")))
         accessibilityAttributedLabel = spoken

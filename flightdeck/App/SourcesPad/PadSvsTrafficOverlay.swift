@@ -28,6 +28,8 @@ struct PadWaypointOverlayItem {
     let hasNavdataSymbol: Bool
     let turnBadge: String
     let altitudeTag: String
+    /// Time on target, and how early or late the aircraft will be; empty without one.
+    let timeTag: String
 }
 
 /// Vectors-to-Final (`VTF`) 5 NM extended final-approach course ray anchored at the FAF.
@@ -97,6 +99,7 @@ struct PadTrafficRenderSnapshot {
     let planetaryLabels: [PadMapLabelAnchor]
     let vtfApproachRay: PadVtfApproachRay?
     let rubberBandPreview: PadRubberBandPreview?
+    let crossingPreview: CrossBearingLeg?
     let scaleProfile: MapSymbologyScaleProfile
     /// Whether 3D DEM terrain displacement is currently active on the map/SVS surface.
     var terrain3DEnabled: Bool = true
@@ -132,6 +135,7 @@ final class PadTrafficOverlayUIView: UIView {
 
     private struct LabelSpriteKey: Hashable {
         let text: String
+        let symbol: String?
         let sizeTenths: Int
         let rgba: UInt32
     }
@@ -1047,8 +1051,26 @@ final class PadTrafficOverlayUIView: UIView {
         return UInt32(truncatingIfNeeded: color.hash)
     }
 
+    /// Text with an SF Symbol in front of it, both in one color.
+    private static func labelString(_ text: String, symbol: String?, font: UIFont, color: UIColor) -> NSAttributedString {
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+        guard let symbol,
+              let image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(font: font))
+        else {
+            return NSAttributedString(string: text, attributes: attributes)
+        }
+        let attachment = NSTextAttachment(image: image.withTintColor(color, renderingMode: .alwaysOriginal))
+        attachment.bounds = CGRect(
+            x: 0.0, y: (font.capHeight - image.size.height) * 0.5, width: image.size.width, height: image.size.height
+        )
+        let string = NSMutableAttributedString(attachment: attachment)
+        string.append(NSAttributedString(string: " " + text, attributes: attributes))
+        return string
+    }
+
     private func drawHaloLabel(
         text: String,
+        symbol: String? = nil,
         at pt: CGPoint,
         size: CGFloat,
         color: UIColor
@@ -1059,27 +1081,14 @@ final class PadTrafficOverlayUIView: UIView {
             cachedSpriteScale = scale
         }
         let (font, sizeTenths) = cachedFont(forSize: size)
-        let key = LabelSpriteKey(text: text, sizeTenths: sizeTenths, rgba: Self.rgbaKey(for: color))
+        let key = LabelSpriteKey(text: text, symbol: symbol, sizeTenths: sizeTenths, rgba: Self.rgbaKey(for: color))
         let sprite: CachedLabelSprite
         if let cached = labelSpriteCache[key] {
             sprite = cached
         } else {
-            let haloAttrs: [NSAttributedString.Key: Any] = [
-                .font: font,
-                .foregroundColor: Self.haloBgColor,
-            ]
-            let fgAttrs: [NSAttributedString.Key: Any] = [
-                .font: font,
-                .foregroundColor: color,
-            ]
-            let fgStr = NSAttributedString(string: text, attributes: fgAttrs)
-            let haloStr = NSAttributedString(string: text, attributes: haloAttrs)
+            let fgStr = Self.labelString(text, symbol: symbol, font: font, color: color)
+            let haloStr = Self.labelString(text, symbol: symbol, font: font, color: Self.haloBgColor)
             let textSize = fgStr.size()
-            let keySize = TextSizeKey(text: text, sizeTenths: sizeTenths)
-            if textSizeCache.count >= 512 {
-                textSizeCache.removeAll(keepingCapacity: true)
-            }
-            textSizeCache[keySize] = textSize
 
             let pad: CGFloat = 2.0
             let logicalSize = CGSize(
@@ -1140,6 +1149,16 @@ final class PadTrafficOverlayUIView: UIView {
     ) {
         var placedLabelRects: [CGRect] = []
         var drawnRouteIdents = Set<String>()
+
+        if let leg = snapshot.crossingPreview,
+           let start = projector.project(
+               latDeg: leg.latitudeDeg, lonDeg: leg.longitudeDeg, elevationM: groundRefM, margin: 14.0
+           ) {
+            let adapt = CGFloat(snapshot.scaleProfile.adaptiveScale)
+            let labelPt = CGPoint(x: start.x, y: start.y - 17.0 * adapt)
+            drawHaloLabel(text: leg.ident, at: labelPt, size: 12.0 * adapt, color: UIColor(PadTheme.commanded))
+            placedLabelRects.append(labelCollisionRect(text: leg.ident, at: labelPt, size: 12.0 * adapt, padX: 6.0 * adapt, padY: 4.0 * adapt))
+        }
 
         if snapshot.showRouteWaypoints {
             // Route polylines, KML trajectory, VTF dashed ray, rubber-band preview, and waypoint/fly-over
@@ -1220,6 +1239,13 @@ final class PadTrafficOverlayUIView: UIView {
                         drawHaloLabel(text: subStr, at: subPt, size: subSize, color: textColor.withAlphaComponent(0.92))
                         placedLabelRects.append(subRect)
                     }
+                }
+                if !wp.timeTag.isEmpty {
+                    let below = (wp.isFlyOver ? 17.5 : 14.5) + (subTagParts.isEmpty ? 0.0 : 12.0)
+                    let timePt = CGPoint(x: pt.x, y: pt.y + below * adapt)
+                    let timeRect = labelCollisionRect(text: wp.timeTag, at: timePt, size: 11.0 * adapt, padX: 14.0 * adapt, padY: 3.0 * adapt)
+                    drawHaloLabel(text: wp.timeTag, symbol: "clock", at: timePt, size: 11.0 * adapt, color: textColor)
+                    placedLabelRects.append(timeRect)
                 }
             }
         }
@@ -1332,6 +1358,11 @@ final class PadTrafficOverlayUIView: UIView {
                 let textColor: UIColor = wp.isActive ? UIColor(PadTheme.plan) : UIColor(PadTheme.value)
                 drawHaloLabel(text: wp.ident, at: labelPt, size: 10.8, color: textColor)
                 placedLabelRects.append(labelCollisionRect(text: wp.ident, at: labelPt, size: 10.8, padX: 6.0, padY: 4.0))
+                if !wp.timeTag.isEmpty {
+                    let timePt = CGPoint(x: pt.x, y: pt.y + 13.5)
+                    drawHaloLabel(text: wp.timeTag, symbol: "clock", at: timePt, size: 10.8, color: textColor)
+                    placedLabelRects.append(labelCollisionRect(text: wp.timeTag, at: timePt, size: 10.8, padX: 14.0, padY: 3.0))
+                }
                 drawnRouteIdents.insert(wp.ident)
             }
         }

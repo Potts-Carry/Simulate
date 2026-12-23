@@ -10,10 +10,12 @@ struct PadMapHoldActions: View {
     /// Closes the card and says what was done.
     let onDone: (String) -> Void
 
+    @Environment(PadPointTools.self) private var tools: PadPointTools?
     @State private var asksForCourse = false
     @State private var course = ""
     @State private var isMagnetic = true
     @State private var asksForName = false
+    @State private var asksForTime = false
 
     private var point: NavigationPoint { selection.heldPoint }
     private var isAirborne: Bool { (controller.latestFrame?.ownship.groundSpeedKt ?? 0) >= 35 }
@@ -27,7 +29,7 @@ struct PadMapHoldActions: View {
         .popover(isPresented: $asksForCourse) {
             PadRouteInterceptView(
                 ident: point.identifier,
-                eastVariationDeg: controller.eastVariationDeg(
+                magneticPlace: controller.magneticPlace(
                     latitudeDeg: selection.latitudeDeg, longitudeDeg: selection.longitudeDeg
                 ),
                 course: $course, isMagnetic: $isMagnetic, onCancel: { asksForCourse = false },
@@ -39,6 +41,14 @@ struct PadMapHoldActions: View {
         }
         .popover(isPresented: $asksForName) {
             PadMapSaveWaypoint(controller: controller, selection: selection, onDone: onDone)
+        }
+        .popover(isPresented: $asksForTime) {
+            let visit = controller.routeVisit(to: point)
+            PadTimeOnTargetEditor(
+                ident: point.identifier, utcS: visit?.totUtcS, isNewToRoute: visit == nil,
+                onCancel: { asksForTime = false },
+                onSet: { onDone(controller.setTimeOnTarget(at: point, utcS: $0)) }
+            )
         }
     }
 
@@ -78,6 +88,12 @@ struct PadMapHoldActions: View {
             Button("Details", systemImage: "info.circle", action: onInspectDetails)
             Button("Show in 3D", systemImage: "cube.transparent", action: onFocus3D)
             Button("Direct to on a course…", systemImage: "arrow.triangle.merge") { asksForCourse = true }
+            if let tools {
+                Button("Cross point at bearing…", systemImage: "arrow.down.forward.and.arrow.up.backward.circle") {
+                    tools.startCrossing(controller.routeVisit(to: point) ?? FlightPlanWaypoint(point: point))
+                }
+            }
+            Button("Set time on target…", systemImage: "clock") { asksForTime = true }
             Button("Add to standby route", systemImage: "square.stack", action: addToStandby)
             Button("Save as your waypoint…", systemImage: "mappin.and.ellipse") { asksForName = true }
         } label: {
@@ -93,7 +109,7 @@ struct PadMapHoldActions: View {
     /// The standby route starts as a copy of the active one, so that the spot is a change to it.
     private func addToStandby() {
         let token = point.kind == .coordinate
-            ? FlightDeckController.formatIcaoPpos(latDeg: selection.latitudeDeg, lonDeg: selection.longitudeDeg)
+            ? FlightPlanRustBridge.icaoCoordinate(latDeg: selection.latitudeDeg, lonDeg: selection.longitudeDeg)
             : point.identifier
         if controller.waypoints(for: .standby).isEmpty, !controller.flightPlanWaypoints.isEmpty {
             controller.duplicateActiveToStandby()

@@ -3,10 +3,11 @@ import SwiftUI
 
 /// Where the point is, and its daylight.
 struct PadPointPositionSection: View {
+    let controller: FlightDeckController
     let point: NavigationPoint
-    let celestialBody: PrimaryCelestialBody
 
     var body: some View {
+        let celestialBody = controller.primaryBody
         PadSection(celestialBody == .earth ? "Position" : "Position on \(celestialBody.rawValue)") {
             coordinates
             if celestialBody == .earth {
@@ -17,34 +18,18 @@ struct PadPointPositionSection: View {
     }
 
     private var daylight: String {
-        AviationAlmanac.sunriseSunsetUtc(latitudeDeg: point.latitudeDeg, longitudeDeg: point.longitudeDeg)
-            .map { "\($0.sunriseUtc), \($0.sunsetUtc)" } ?? "None"
+        let light = FlightPlanRustBridge.daylight(latDeg: point.latitudeDeg, lonDeg: point.longitudeDeg)
+        let events = [light?.sunriseUnix, light?.sunsetUnix].compactMap { $0 }.map { PadFormat.zulu($0) }
+        return events.isEmpty ? "None" : events.joined(separator: ", ")
     }
 
     private var coordinates: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: PadStyle.Space.medium) {
-                Text("Coordinates").font(.padBody).fixedSize()
-                Spacer(minLength: PadStyle.Space.medium)
-                notations(.trailing).fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Coordinates").font(.padBody)
-                notations(.leading)
-            }
+        PadControlRow(label: "Coordinates", detail: "Hold for other formats") {
+            PadCopyableCoordinate(
+                controller: controller, name: point.identifier,
+                latitudeDeg: point.latitudeDeg, longitudeDeg: point.longitudeDeg
+            )
         }
-        .padRow()
-        .accessibilityElement(children: .combine)
-    }
-
-    private func notations(_ alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 2) {
-            Text(PadPointWords.degreesAndMinutes(point.latitudeDeg, point.longitudeDeg))
-            Text(String(format: "%.5f, %.5f", point.latitudeDeg, point.longitudeDeg))
-        }
-        .font(.padCode)
-        .foregroundStyle(.secondary)
-        .textSelection(.enabled)
     }
 }
 

@@ -57,20 +57,44 @@ pub struct ProcedureIntent {
     pub include_missed_approach: bool,
 }
 
-/// Per-waypoint FMS navigation constraint override stored alongside the ICAO plan.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// A position to about a centimetre, for a point whose Item 15 text has whole minutes only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExactPosition {
+    /// Latitude in units of 1e-7 degrees.
+    pub latitude_e7: i32,
+    /// East-positive longitude in units of 1e-7 degrees.
+    pub longitude_e7: i32,
+}
+
+/// What the ICAO route text cannot say about one waypoint, stored alongside the plan.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WaypointNavOverride {
-    /// Waypoint identifier this override attaches to.
+    /// Item 15 text of the waypoint this override attaches to.
     pub ident: String,
+    /// Which waypoint of that text it is, counted from zero, when a route returns to a point.
+    #[serde(default)]
+    pub occurrence: u32,
     /// Optional raw altitude constraint string (e.g. `AT 5000`, `AT_OR_ABOVE 3000`).
     #[serde(default)]
     pub altitude_constraint_raw: Option<String>,
     /// True when the waypoint is treated as a fly-over fix.
     #[serde(default)]
     pub fly_over: bool,
-    /// Optional turn direction hint (`"L"` or `"R"`).
+    /// Optional turn direction hint (`"Left"` or `"Right"`).
     #[serde(default)]
     pub turn_direction: Option<String>,
+    /// Time the pilot wants to cross the waypoint, in seconds since the Unix epoch.
+    #[serde(default)]
+    pub tot_utc_s: Option<i64>,
+    /// Position of a coordinate waypoint before it was rounded for Item 15.
+    #[serde(default)]
+    pub exact_position: Option<ExactPosition>,
+    /// Identifier shown for a coordinate waypoint.
+    #[serde(default)]
+    pub label: Option<String>,
+    /// Description shown for a coordinate waypoint.
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 /// Non-ICAO FMS/navigation metadata persisted alongside a [`FlightPlanRecord`].
