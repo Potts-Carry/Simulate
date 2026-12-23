@@ -1,10 +1,12 @@
 //! The tail radar flown through a hurricane, its winds held against the wind
 //! that truly blows there.
 
+use std::ops::Range;
+
 use glam::DVec3;
 use sim_atmosphere::AtmosphereField;
 use sim_geo::{Geodetic, UtcTime};
-use sim_radar::{OwnMotion, RadarPlatform, TailRadar, TailRay, TailSpec};
+use sim_radar::{OwnMotion, RadarPlatform, TailRadar, TailRay, TailSpec, WindEstimate};
 use sim_rf::{BentEarth, GroundTrack, OpenSea, RfScene};
 use sim_spacetime::{SimInstant, TICKS_PER_SECOND};
 use sim_weather::{WeatherPreset, WeatherWorld};
@@ -16,11 +18,16 @@ const SPEED_M_S: f64 = 120.0;
 /// and from instruments that flew through the same air, m/s (Gamache, Marks and
 /// Roux 1995).
 const REAL_ERROR_M_S: f64 = 2.5;
+const ALL_HEIGHTS: Range<f64> = 0.0..20.0e3;
+/// Where the rain has frozen and falls slowly.
+const ICE: Range<f64> = 6.0e3..12.0e3;
 
 /// A storm and the flight north through its eye.
 struct Pass {
     air: WeatherWorld,
     from_m: f64,
+    /// Error of the wind the aircraft's own instruments read, m/s.
+    misread_m_s: DVec3,
     radar: TailRadar,
 }
 
@@ -33,6 +40,11 @@ impl Pass {
     /// Flies for `seconds` from `from_m` north of the eye, with rays and gates
     /// half as fine as the real set's.
     fn flown(from_m: f64, seconds: u32) -> Self {
+        Self::misreading(DVec3::ZERO, from_m, seconds)
+    }
+
+    /// As [`Self::flown`], with instruments whose wind is `misread_m_s` off.
+    fn misreading(misread_m_s: DVec3, from_m: f64, seconds: u32) -> Self {
         let anchor = Geodetic::from_degrees(26.0, -76.0, 0.0);
         let preset = WeatherPreset::HurricaneEyewall;
         let spec = TailSpec {
@@ -44,6 +56,7 @@ impl Pass {
         let mut pass = Self {
             air: WeatherWorld::from_preset(preset, &anchor, utc(0.0)),
             from_m,
+            misread_m_s,
             radar: TailRadar::new(spec, 5).unwrap(),
         };
         for step in 0..=seconds * 4 {
@@ -66,7 +79,7 @@ impl Pass {
         };
         let own = OwnMotion {
             velocity_ned_m_s: velocity,
-            wind_ned_m_s: self.wind(&position, seconds),
+            wind_ned_m_s: self.wind(&position, seconds) + self.misread_m_s,
         };
         let scene = RfScene {
             air: &self.air,
@@ -107,13 +120,14 @@ impl Pass {
         ray.gates.iter().enumerate().filter_map(read).collect()
     }
 
-    /// Error of one component of the wind, root mean square, and how many
-    /// winds it is over.
-    fn wind_error(&self) -> (f64, usize) {
+    /// Error of one component of the wind at `heights_m`, root mean square,
+    /// and how many winds it is over.
+    fn wind_error(&self, heights_m: Range<f64>) -> (f64, usize) {
         let mut count = 0;
         let mut sum = 0.0;
         for sheet in self.radar.winds() {
-            for wind in &sheet.winds {
+            let within = |wind: &&WindEstimate| heights_m.contains(&wind.position.height_m);
+            for wind in sheet.winds.iter().filter(within) {
                 let truth = self.wind(&wind.position, sheet.at.as_seconds());
                 sum += (wind.north_m_s - truth.x).powi(2) + (wind.east_m_s - truth.y).powi(2);
                 count += 1;
@@ -126,9 +140,12 @@ impl Pass {
 #[test]
 fn the_rain_bands_give_back_the_wind_that_blows_in_them() {
     let pass = Pass::flown(-85.0e3, 300);
-    let (error, count) = pass.wind_error();
+    let (error, count) = pass.wind_error(ALL_HEIGHTS);
     assert!(count > 2_000, "{count} winds");
     assert!(error < REAL_ERROR_M_S, "{error} m/s over {count} winds");
+    let (error, count) = pass.wind_error(ICE);
+    assert!(count > 1_000, "{count} winds in the ice");
+    assert!(error < REAL_ERROR_M_S, "{error} m/s in the ice");
     let (read, wrong) = pass.wrapped_wrongly();
     assert!(read > 15_000 && wrong == 0, "{wrong} of {read}");
 }
@@ -140,7 +157,17 @@ fn a_flight_out_of_the_eye_through_the_wall_keeps_every_speed_straight() {
     let pass = Pass::flown(-22.0e3, 300);
     let (read, wrong) = pass.wrapped_wrongly();
     assert!(read > 5_000 && wrong == 0, "{wrong} of {read}");
-    let (error, count) = pass.wind_error();
+    let (error, count) = pass.wind_error(ALL_HEIGHTS);
     assert!(count > 1_000, "{count} winds");
     assert!(error < REAL_ERROR_M_S, "{error} m/s over {count} winds");
+}
+
+/// The aircraft's own wind only tells the set which wrap to start from, so an
+/// error in it leaves every measured speed and wind as it was.
+#[test]
+fn a_misread_wind_at_the_aircraft_changes_nothing_the_radar_measures() {
+    let [right, misread] = [DVec3::ZERO, DVec3::new(4.0, -4.0, 0.0)]
+        .map(|misread| Pass::misreading(misread, -60.0e3, 60).radar);
+    assert!(right.winds().any(|sheet| !sheet.winds.is_empty()));
+    assert!(right == misread);
 }

@@ -127,10 +127,14 @@ fn the_tail_radar_reads_the_storm_the_same_however_frames_fall() {
     let speeds =
         |ray: &sim_radar::TailRay| ray.gates.iter().filter(|g| g.speed_m_s().is_some()).count();
     assert!(smooth.iter().map(speeds).sum::<usize>() > 1_000);
-    assert!(tail_rays(&stuttering).iter().all(|ray| {
-        let twin = smooth.iter().find(|other| other.at == ray.at);
-        twin.is_none_or(|twin| twin == ray)
-    }));
+    let stuttering = tail_rays(&stuttering);
+    let twins = |ray: &sim_radar::TailRay| smooth.iter().find(|other| other.at == ray.at).cloned();
+    let pairs: Vec<_> = stuttering
+        .iter()
+        .filter_map(|ray| Some((ray, twins(ray)?)))
+        .collect();
+    assert!(pairs.len() > 400, "{} pairs", pairs.len());
+    assert!(pairs.iter().all(|(ray, twin)| *ray == twin));
 }
 
 #[test]
