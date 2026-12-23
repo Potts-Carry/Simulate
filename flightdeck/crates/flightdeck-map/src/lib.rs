@@ -4,6 +4,7 @@
 pub mod airac;
 pub mod airspace;
 pub mod cifp;
+pub mod coords;
 pub mod flight_plan;
 pub mod georef;
 pub mod navdata;
@@ -20,6 +21,9 @@ pub use georef::{
 pub use airspace::{
     AirspaceAlert, AirspaceAlertLevel, AirspaceClassStyle, AirspaceCoordinator,
     AirspaceRenderVolume,
+};
+pub use coords::{
+    CoordinateFormat, CoordinateOption, format_coordinate, format_coordinate_options,
 };
 pub use navdata::{
     DisplayMetrics, MapSymbologyScale, NavdataCycleWindow, NavdataStore, RenderedAeroSprite,

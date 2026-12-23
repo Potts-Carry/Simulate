@@ -1572,6 +1572,7 @@ dependencies = [
  "flightbag-airports",
  "flightbag-core",
  "flightdeck-link",
+ "geoconvert",
  "glam 0.33.12",
  "i_overlay",
  "indicate-instrument-hud",
@@ -1890,6 +1891,18 @@ dependencies = [
  "rstar 0.9.3",
  "serde",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "geoconvert"
+version = "1.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd16cfb2aaf20ea861e7d55bea8dff83dd18257b4022badb26ae6ba03d6800c2"
+dependencies = [
+ "lazy_static",
+ "num",
+ "ryu",
+ "thiserror 1.0.69",
 ]
 
 [[package]]
