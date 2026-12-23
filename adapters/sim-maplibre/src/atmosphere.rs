@@ -209,6 +209,8 @@ pub(crate) type SharedRegionalWeather = Rc<RefCell<Option<RegionalWeatherMap>>>;
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SlotAtmosphereFrame {
     pub(crate) reset_history: bool,
+    /// Forget the adapted exposure too. It may derive from display-only tiles.
+    pub(crate) reset_exposure: bool,
     pub(crate) stamp: ConformalFrameStamp,
     pub(crate) size_px: [u32; 2],
     pub(crate) sun_enu: DVec3,

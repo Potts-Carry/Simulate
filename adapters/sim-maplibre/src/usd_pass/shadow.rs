@@ -7,6 +7,7 @@
 //! the ground receiver is a plane at the ground height the host reports under ownship.
 
 use glam::{DVec3, Mat4, Vec3};
+use maplibre::headless::ViewSlotId;
 use sim_geo::Geodetic;
 
 use super::{AircraftInstance, AircraftLibrary, AircraftSlotView, enu_from_aircraft};
@@ -96,13 +97,24 @@ impl ShadowFrame {
     }
 }
 
+/// The ownship drawn in `slot`: a slot exposed at another instant than the window's draws
+/// its own instance.
+pub(crate) fn ownship_in(
+    aircraft: &[AircraftInstance],
+    slot: ViewSlotId,
+) -> Option<&AircraftInstance> {
+    aircraft
+        .iter()
+        .find(|a| a.ownship && a.placement.view_mask.includes(slot))
+}
+
 /// The ownship shadow of one slot, when the Sun is up and ownship has an airframe.
 pub(crate) fn ownship_shadow(
     library: &AircraftLibrary,
     aircraft: &[AircraftInstance],
     view: &AircraftSlotView<'_>,
 ) -> Option<ShadowFrame> {
-    let instance = aircraft.iter().find(|a| a.ownship)?;
+    let instance = ownship_in(aircraft, view.slot)?;
     let (_, asset) = library.asset_for(true)?;
     if view.daylight <= 0.01 {
         return None;

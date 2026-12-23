@@ -165,6 +165,8 @@ pub struct WindshieldOpticsFrame {
     pub equipment: WindshieldEquipment,
     /// Liquid film and water-pooling intensity (`0..=1`).
     pub wetness: f32,
+    /// Water arriving on the glass from rain and cloud, millimetres of depth per hour.
+    pub catch_mm_h: f32,
     /// Crystalline perimeter rime frost obscuration (`0..=1`).
     pub rime_frost: f32,
     /// Glossy wavy supercooled large-droplet (`SLD`) freezing-rain glaze sheet (`0..=1`).
@@ -212,6 +214,7 @@ impl WindshieldOpticsFrame {
     pub const CLEAR: Self = Self {
         equipment: WindshieldEquipment::C172_GA,
         wetness: 0.0,
+        catch_mm_h: 0.0,
         rime_frost: 0.0,
         glaze_ice: 0.0,
         defrost_progress: 0.0,
@@ -264,6 +267,8 @@ pub struct StormCellVisual {
     pub precip_shaft_intensity: f32,
     /// Internal volumetric lightning flash glow (`0..=1`).
     pub lightning_glow: f32,
+    /// Number of the flash in progress. It fixes where in the storm the flash appears.
+    pub lightning_seed: f32,
     /// Unit horizontal downwind anvil shear direction `(east, north)`.
     pub anvil_dir_en: [f32; 2],
 }
@@ -279,6 +284,7 @@ impl StormCellVisual {
         anvil_radius_m: 0.0,
         precip_shaft_intensity: 0.0,
         lightning_glow: 0.0,
+        lightning_seed: 0.0,
         anvil_dir_en: [1.0, 0.2],
     };
 }

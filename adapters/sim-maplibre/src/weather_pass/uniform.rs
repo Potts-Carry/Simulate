@@ -146,7 +146,7 @@ fn pack_scalars(w: &WeatherRenderFrame, slot: &SlotUniformInputs) -> [[f32; 4]; 
             ws.prop_swirl_rad_s,
             ws.engine_vibration,
             ws.reset_epoch as f32,
-            0.0,
+            ws.catch_mm_h,
         ],
     ]
 }

@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use sim_apollo::CockpitInstrumentSnapshot;
 use sim_core::{
-    ControlInputs, RateAdapter, RealTimeClock, SensorExposureEvent, SimInstant, TICKS_PER_SECOND,
-    TickSpan, VehicleState,
+    ControlInputs, RateAdapter, RealTimeClock, SensorExposureEvent, SimInstant, SpectatorRig,
+    TICKS_PER_SECOND, TickSpan, VehicleState,
 };
 use sim_scenario::{AirportPatternRun, PatternLeg, ScenarioProfile, ScenarioWorld, SimTimeScale};
 use sim_spacetime::{SimEpoch, TimeScaleCatalog};
@@ -29,6 +29,8 @@ mod liveries;
 mod manual;
 mod mode;
 mod npc;
+#[cfg(test)]
+mod outside_view_tests;
 mod pacing;
 mod page;
 mod panel_gauges;
@@ -86,6 +88,8 @@ pub struct Flight {
     last_frame: Option<Instant>,
     finish_logged: bool,
     prev_vehicle: VehicleState,
+    /// Steadies the window's outside views.
+    spectator: SpectatorRig,
     history: RewindHistory,
     pacing: PacingMonitor,
     discontinuity: u32,
@@ -157,6 +161,7 @@ impl Flight {
             last_frame: None,
             finish_logged: false,
             prev_vehicle,
+            spectator: SpectatorRig::default(),
             history: RewindHistory::default(),
             pacing: PacingMonitor::default(),
             discontinuity: 0,
@@ -269,6 +274,7 @@ impl Flight {
         self.note_wall_break();
         self.finish_logged = false;
         self.prev_vehicle = self.vehicle_state();
+        self.spectator.reset();
         self.discontinuity = self.discontinuity.wrapping_add(1);
         self.last_submitted = None;
         self.scenario_sensor.rephase();
@@ -417,6 +423,7 @@ impl Flight {
             }
             self.commit_live_branch();
         }
+        self.track_outside_views();
         if steps > 0
             && self.page.is_none()
             && self.history.due(self.now())
@@ -443,39 +450,6 @@ impl Flight {
         match &mut self.mode {
             Mode::Free { world, .. } => world.submit_at(at, controls),
             Mode::Scenario(_) | Mode::Space(_) => at,
-        }
-    }
-
-    /// The vehicle as the window draws it: interpolated between the last two physics steps by
-    /// the step clock's sub-tick phase. Physics and tests read [`Self::vehicle_state`].
-    #[must_use]
-    pub fn display_vehicle_state(&self) -> VehicleState {
-        match &self.mode {
-            Mode::Free { world, .. } => world.display_state(),
-            Mode::Scenario(run) => {
-                display::interpolate(&self.prev_vehicle, &run.vehicle(), self.steps.phase())
-            }
-            Mode::Space(world) => {
-                display::interpolate(&self.prev_vehicle, &world.vehicle(), self.steps.phase())
-            }
-        }
-    }
-
-    /// Ellipsoidal height of the ground under the displayed vehicle, where the surface
-    /// knows it.
-    #[must_use]
-    pub fn display_ground_height_m(&self) -> Option<f64> {
-        let position = self.display_vehicle_state().position_ecef;
-        self.surface
-            .ellipsoidal_ground_m(&sim_geo::ecef_to_geodetic(position))
-    }
-
-    /// Sub-step display phase in `[0, 1)`: how far the master clock has run past the last
-    /// completed physics step, in plant periods.
-    fn display_phase(&self) -> f64 {
-        match &self.mode {
-            Mode::Free { world, .. } => world.display_phase(),
-            Mode::Scenario(_) | Mode::Space(_) => self.steps.phase(),
         }
     }
 

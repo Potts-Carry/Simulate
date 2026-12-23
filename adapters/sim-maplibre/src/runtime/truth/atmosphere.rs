@@ -21,6 +21,7 @@ impl TruthSceneMap {
         self.last_otw_stamp = None;
         self.panel_eye = None;
         self.prev_slot_stamps.remove(&self.otw_slot);
+        self.prev_slot_stamps.remove(&self.sensor_slot);
         if let Some(right) = self.otw_right_slot {
             self.prev_slot_stamps.remove(&right);
         }
@@ -41,6 +42,7 @@ impl TruthSceneMap {
             slot,
             SlotAtmosphereFrame {
                 reset_history: previous.is_none(),
+                reset_exposure: self.holds_display_only(slot) && !self.google_may_draw(),
                 stamp,
                 size_px: size,
                 sun_enu,

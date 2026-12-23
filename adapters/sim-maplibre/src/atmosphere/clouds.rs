@@ -24,6 +24,7 @@ const CLOUDS_RAYMARCH_SHADER: &str = concat!(
     include_str!("clouds_sampling.wgsl"),
     include_str!("clouds_lighting.wgsl"),
     include_str!("clouds_raymarch.wgsl"),
+    include_str!("lightning.wgsl"),
     include_str!("cloud_field.wgsl"),
     include_str!("surface.wgsl")
 );

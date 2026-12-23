@@ -145,6 +145,7 @@ fn build_gpu_harness(
         surface.clone(),
     )?;
     rig.set_avionics_preset(AvionicsPreset::GlassCockpit)?;
+    rig.set_show_conformal_hud(true);
     rig.supervisor_mut().set_free_airport(nzsp_idx, 0);
     flight.spawn_at_airport_record(nzsp_rec, 0, SpawnMode::ShortFinal)?;
     if let Some(maps) = rig.maps_mut() {

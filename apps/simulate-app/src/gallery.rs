@@ -80,7 +80,7 @@ pub fn render_gallery(out_dir: &Path) -> Result<usize, AppSimError> {
         rig.invalidate_chart();
 
         let camera =
-            settle_and_composite(&gpu, &compositor, &target_view, &mut rig, &flight, size)?;
+            settle_and_composite(&gpu, &compositor, &target_view, &mut rig, &mut flight, size)?;
         ensure_capture_allowed(&rig)?;
         let rgba = readback_target_rgba(&gpu.device, &gpu.queue, &target)?;
         save_png(&out_dir.join(shot.filename), size, rgba)?;
@@ -151,7 +151,7 @@ fn settle_and_composite(
     compositor: &CompositorPass,
     target_view: &wgpu::TextureView,
     rig: &mut CockpitRig,
-    flight: &Flight,
+    flight: &mut Flight,
     size: [u32; 2],
 ) -> Result<sim_render::Camera, AppSimError> {
     let mode = rig.supervisor().viewport_mode();

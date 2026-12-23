@@ -4,7 +4,13 @@
 //! Every slot shows only the physical scene: imagery on terrain and OpenUSD aircraft.
 //! Symbology belongs to instrument maps, never to what a camera sees.
 
-use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc, time::Duration};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+    sync::Arc,
+    time::Duration,
+};
 
 use glam::DVec3;
 use maplibre::{
@@ -34,7 +40,9 @@ use crate::{
 mod atmosphere;
 mod celestial;
 mod dials;
+mod display_only;
 mod ground;
+mod outside;
 mod ownship;
 mod slots;
 #[cfg(test)]
@@ -109,6 +117,7 @@ pub struct TruthSceneMap {
     sensor_slot: ViewSlotId,
     otw_size: [u32; 2],
     sensor_size: [u32; 2],
+    outside_view: outside::OutsideView,
     extra_slots: BTreeMap<ViewSlotId, [u32; 2]>,
     request_overscan: f64,
     last_otw_stamp: Option<ConformalFrameStamp>,
@@ -133,6 +142,7 @@ pub struct TruthSceneMap {
     atmosphere_enabled: bool,
     celestial_overlay: celestial::CelestialOverlayCache,
     prev_slot_stamps: BTreeMap<ViewSlotId, ConformalFrameStamp>,
+    display_only_slots: BTreeSet<ViewSlotId>,
     sun_ecef: DVec3,
     moon_ecef: Option<DVec3>,
     sun_visible_fraction: f32,
@@ -191,6 +201,7 @@ impl TruthSceneMap {
             sensor_slot,
             otw_size: config.otw_size,
             sensor_size: config.sensor_size,
+            outside_view: outside::OutsideView::hidden(config.sensor_size),
             extra_slots: BTreeMap::new(),
             request_overscan: config.request_overscan.max(1.0),
             last_otw_stamp: None,
@@ -215,6 +226,7 @@ impl TruthSceneMap {
             atmosphere_enabled: true,
             celestial_overlay: celestial::CelestialOverlayCache::default(),
             prev_slot_stamps: BTreeMap::new(),
+            display_only_slots: BTreeSet::new(),
             sun_ecef: DVec3::Z,
             moon_ecef: None,
             sun_visible_fraction: 1.0,
@@ -349,6 +361,8 @@ impl TruthSceneMap {
         if views.is_empty() {
             return Ok(());
         }
+        self.drop_display_only_history();
+        let drawn: Vec<_> = views.iter().map(|(slot, ..)| *slot).collect();
         let mut slots = Vec::with_capacity(views.len());
         let mut draws = BTreeMap::new();
         let mut w_draws = BTreeMap::new();
@@ -368,10 +382,11 @@ impl TruthSceneMap {
                     scene.sunlit_bounds(),
                 );
             }
+            self.record_outside_scenery(&mut otw_records, slot, stamp, scene.sunlit_bounds());
             draws.insert(slot, scene);
-            // The optical slot has no atmosphere. Only the OTW eyes above
-            // provide the scenery records used by foliage and water.
-            if slot != self.sensor_slot {
+            // The optical slot has no atmosphere. Only the OTW eyes and an outside
+            // view provide the scenery records used by foliage and water.
+            if !self.is_optical(slot) {
                 self.record_atmosphere_slot(&mut otw_records, slot, size, stamp);
             }
             self.prev_slot_stamps.insert(slot, stamp);
@@ -396,6 +411,7 @@ impl TruthSceneMap {
         self.runtime
             .with_runtime_context(|| self.map.run_multi_view_frame(mv))
             .map_err(|source| MapAdapterError::MultiView { source })?;
+        self.mark_display_only(&drawn);
         if plan.otw {
             self.last_otw_stamp = frame.otw_stamp;
             self.panel_eye = self.panel_eye(&frame);

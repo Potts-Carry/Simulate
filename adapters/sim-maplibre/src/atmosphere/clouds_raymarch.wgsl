@@ -95,7 +95,9 @@ fn erode(q: vec3<f32>, h: f32, width: f32) -> f32 {
             shape += (1.0 - smoothstep(3.7, 20.0, width)) * (0.116 * (c.r - 0.48) + 0.072 * (c.a - 0.5));
         }
     }
-    return shape * mix(0.62, 1.0, smoothstep(0.02, 0.24, h));
+    // Rising parcels bulge. Under the base, sinking damp air hangs in shreds, which are
+    // the same cells turned inside out.
+    return shape * mix(-0.45, 1.0, smoothstep(0.0, 0.17, h));
 }
 
 // Extinction per metre, relative height, internal light and storm fraction.
@@ -172,9 +174,12 @@ fn sample_column(p: vec3<f32>, width: f32, detail: f32, pad: f32) -> CloudProbe 
         var shape = tower.x;
         if (detail > 0.0 && shape > -0.18) {
             // Small turrets give way to a smoother glaciated cap.
-            let strength = (1.0 - smoothstep(0.59, 0.86, tower.y) * 0.76)
+            // A distant tower shows its turrets, not the tufts on them. Tufts near the
+            // size of a ray only speckle the shaded side.
+            let far = smoothstep(14.0, 62.0, width);
+            let strength = (1.0 - 0.52 * far) * (1.0 - smoothstep(0.59, 0.86, tower.y) * 0.76)
                 * smoothstep(-0.18, 0.0, shape);
-            shape += strength * detail * erode(cloud_world(p), tower.y, width);
+            shape += strength * detail * erode(cloud_world(p), tower.y, width * (1.0 + 1.1 * far));
         }
         support = max(support, refinement_support(shape, -0.05, pad));
         let shaft = max(tower.y, 0.0);
@@ -186,12 +191,16 @@ fn sample_column(p: vec3<f32>, width: f32, detail: f32, pad: f32) -> CloudProbe 
             let filaments = cloud_noise(vec3<f32>(streak, z * 0.11) / 4096.0);
             let veil = smoothstep(0.55, 0.91, filaments.g + 0.38 * filaments.r);
             let falloff = 0.49 + 0.51 * smoothstep(0.0, cell.position.z * 0.8, z);
-            let rain = (0.00015 + 0.00074 * veil) * cell.radii.z * falloff;
+            // Rain is heaviest under the core and thins to nothing at the edge of the shaft.
+            // The edge wanders, so the curtain never ends in a straight wall.
+            let reach = length(streak) / max(cell.radii.x, 1.0) + 0.55 * (filaments.b - 0.48);
+            let curtain = 1.0 - smoothstep(0.18, 1.02, reach);
+            let rain = (0.00012 + 0.00082 * veil) * cell.radii.z * falloff * curtain;
             thickness = mix(rain, thickness, smoothstep(-0.005, 0.026, tower.y));
         }
         let sigma = thickness * smoothstep(-0.05, 0.20, shape) * (1.0 - smoothstep(0.96, 1.0, shaft));
         if (sigma > volume.x) {
-            let flash = cell.radii.w * exp(-16.0 * (shaft - 0.34) * (shaft - 0.34));
+            let flash = flash_glow(p, z, cell, i);
             volume = vec4<f32>(sigma, shaft, flash, 1.0);
         }
     }
@@ -368,8 +377,7 @@ fn march(rd: vec3<f32>, span: vec2<f32>, jitter: vec2<f32>, light: Illumination,
         t = next_t;
         // Subdivide where a single step could hide the illuminated
         // face of a dense cloud. Fade the work out behind surface mist.
-        let bound = refinement_peak(p, sample_width(0.0, dist));
-        let optical_depth = step_m * bound * (1.0 - smoothstep(0.8, 2.1, haze * dist));
+        let optical_depth = step_m * refinement_peak(p, sample_width(0.0, dist), haze * dist);
         let pad = select(0.0, 0.05 + 0.10 * smoothstep(5.0, 38.0, optical_depth), optical_depth > REFINE_START);
         let probe = sample_column(p, width, 1.0, pad);
         if (probe.material.x <= 0.000002 && probe.support <= 0.0) { continue; }

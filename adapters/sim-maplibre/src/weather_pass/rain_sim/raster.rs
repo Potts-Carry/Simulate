@@ -1,10 +1,13 @@
-//! Smooth C^2 metaball height potential, Regime 1/2 continuous meandering & radial splines,
+//! Smooth C^2 metaball height potential over the draining rivulets behind running drops,
 //! wiper bead push ridges, Clear View disc clearing, and 4-channel fluid regime packing.
 
 use sim_render::WindshieldOpticsFrame;
 
-use super::physics::surface_airflow_at;
-use super::{DynamicDrop, MicroBead, RAIN_H, RAIN_W, WINDSHIELD_U_SPAN, WINDSHIELD_V_SPAN};
+use super::film::GlassFilm;
+use super::physics::{smoothstep_f32, surface_airflow_at};
+use super::{
+    DRY_DROP_MM, DynamicDrop, MicroBead, RAIN_H, RAIN_W, WINDSHIELD_U_SPAN, WINDSHIELD_V_SPAN,
+};
 
 const WIPER_PIVOT_GU: f32 = -0.40;
 const WIPER_PIVOT_GV: f32 = -0.32;
@@ -29,7 +32,7 @@ fn g_to_uv(gu: f32, gv: f32) -> (f32, f32) {
 pub(super) fn apply_wiper_arc(
     drops: &mut [DynamicDrop],
     beads: &mut [MicroBead],
-    cleared: &mut [f32],
+    film: &mut GlassFilm,
     a0: f32,
     a1: f32,
     wetness: f32,
@@ -43,11 +46,8 @@ pub(super) fn apply_wiper_arc(
             let (gu, gv) = uv_to_g(u, v);
             let r = (gu - WIPER_PIVOT_GU).hypot(gv - WIPER_PIVOT_GV);
             let ang = (gv - WIPER_PIVOT_GV).atan2(gu - WIPER_PIVOT_GU);
-            if (WIPER_INNER_G..=WIPER_ARM_LEN_G).contains(&r)
-                && (lo..=hi).contains(&ang)
-                && let Some(cell) = cleared.get_mut(y * RAIN_W + x)
-            {
-                *cell = cell.max(0.96);
+            if (WIPER_INNER_G..=WIPER_ARM_LEN_G).contains(&r) && (lo..=hi).contains(&ang) {
+                film.wipe(y * RAIN_W + x, 0.96);
             }
         }
     }
@@ -77,9 +77,6 @@ pub(super) fn apply_wiper_arc(
             d.v = nv.clamp(0.02, 0.98);
             d.d_mm = (1.1 + 1.6 * wetness * d.seed).clamp(0.8, 3.2);
             d.radius = (d.d_mm * 0.001_48).clamp(0.0012, 0.0052);
-            d.trail_u = [d.u; super::TRAIL_PTS];
-            d.trail_v = [d.v; super::TRAIL_PTS];
-            d.trail_len = 1;
             d.prev_u = d.u;
             d.prev_v = d.v;
         }
@@ -98,17 +95,15 @@ pub(super) fn apply_wiper_arc(
 pub(super) fn apply_clear_view_disc(
     drops: &mut [DynamicDrop],
     beads: &mut [MicroBead],
-    cleared: &mut [f32],
+    film: &mut GlassFilm,
 ) {
     for y in 0..RAIN_H {
         let v = (y as f32 + 0.5) / RAIN_H as f32;
         for x in 0..RAIN_W {
             let u = (x as f32 + 0.5) / RAIN_W as f32;
             let (gu, gv) = uv_to_g(u, v);
-            if (gu - CV_CENTER_GU).hypot(gv - CV_CENTER_GV) < CV_RADIUS_G
-                && let Some(cell) = cleared.get_mut(y * RAIN_W + x)
-            {
-                *cell = 1.0;
+            if (gu - CV_CENTER_GU).hypot(gv - CV_CENTER_GV) < CV_RADIUS_G {
+                film.wipe(y * RAIN_W + x, 1.0);
             }
         }
     }
@@ -117,9 +112,6 @@ pub(super) fn apply_clear_view_disc(
         if (gu - CV_CENTER_GU).hypot(gv - CV_CENTER_GV) < CV_RADIUS_G {
             d.d_mm *= 0.25;
             d.radius *= 0.25;
-            d.trail_len = 1;
-            d.trail_u = [d.u; super::TRAIL_PTS];
-            d.trail_v = [d.v; super::TRAIL_PTS];
         }
     }
     for b in beads {
@@ -130,68 +122,34 @@ pub(super) fn apply_clear_view_disc(
     }
 }
 
-/// Marks swept clear channel behind a moving droplet segment in `cleared`.
-pub(super) fn deposit_clear_segment(
-    cleared: &mut [f32],
-    u0: f32,
-    v0: f32,
-    u1: f32,
-    v1: f32,
-    rad: f32,
-) {
-    let steps = 4_u32;
-    let rx = ((rad * RAIN_W as f32).ceil() as i32).clamp(1, 4);
-    let ry = ((rad * RAIN_H as f32).ceil() as i32).clamp(1, 4);
-    for s in 0..=steps {
-        let t = s as f32 / steps as f32;
-        let cx = ((u0 + (u1 - u0) * t) * RAIN_W as f32) as i32;
-        let cy = ((v0 + (v1 - v0) * t) * RAIN_H as f32) as i32;
-        for dy in -ry..=ry {
-            let y = cy + dy;
-            if !(0..RAIN_H as i32).contains(&y) {
-                continue;
-            }
-            for dx in -rx..=rx {
-                let x = cx + dx;
-                if !(0..RAIN_W as i32).contains(&x) {
-                    continue;
-                }
-                let d2 = (dx as f32 / rx as f32).powi(2) + (dy as f32 / ry as f32).powi(2);
-                if d2 <= 1.0
-                    && let Some(cell) = cleared.get_mut(y as usize * RAIN_W + x as usize)
-                {
-                    *cell = cell.max(1.0 - d2 * 0.45);
-                }
-            }
-        }
-    }
-}
-
 /// Rasterizes additive smooth C^2 metaball potential (`R`), cleared wake (`G`),
 /// high-speed sheared liquid sheet (`B`), and speed regime (`A`) into `rgba`.
 pub(super) fn rasterize_surface(
     drops: &[DynamicDrop],
     beads: &[MicroBead],
-    cleared: &[f32],
+    film: &GlassFilm,
     optics: &WindshieldOpticsFrame,
+    phi: &mut [f32],
     rgba: &mut [u8],
 ) {
-    let mut phi = vec![0.0_f32; RAIN_W * RAIN_H];
+    for (height, water) in phi.iter_mut().zip(film.water()) {
+        *height = *water;
+    }
+    let cleared = film.cleared();
     let flow_center = surface_airflow_at(0.5, 0.5, optics);
-    let bead_fade =
-        (1.0 - super::physics::smoothstep_f32(34.0, 58.0, flow_center.v_eff_m_s)).clamp(0.08, 1.0);
+    let bead_fade = (1.0 - smoothstep_f32(34.0, 58.0, flow_center.v_eff_m_s)).clamp(0.08, 1.0);
 
     for b in beads {
         splat_metaball(
-            &mut phi,
+            phi,
             b.u,
             b.v,
             (b.radius * 1.12).max(0.0017),
             0.34 * bead_fade,
         );
     }
-    for d in drops {
-        splat_drop_and_spline(&mut phi, d);
+    for d in drops.iter().filter(|d| d.d_mm >= DRY_DROP_MM) {
+        splat_drop(phi, d);
     }
 
     const STEP: usize = 8;
@@ -229,77 +187,31 @@ pub(super) fn rasterize_surface(
     }
 }
 
-fn splat_drop_and_spline(phi: &mut [f32], d: &DynamicDrop) {
+/// Adds one drop. Slow air leaves it round. Fast air flattens it into its own rivulet.
+fn splat_drop(phi: &mut [f32], d: &DynamicDrop) {
     let speed = d.vu.hypot(d.vv);
-    let count = usize::from(d.trail_len);
-    let weber_streak = super::physics::smoothstep_f32(0.8, 12.0, d.weber);
-    let high_sheet = super::physics::smoothstep_f32(22.0, 48.0, d.weber);
-
-    // Regime 1 & 2: keep continuous rivulet/streak spline potential cleanly above iso
-    // across the active neck/tail so real-time breakaway rivulets and radial streaks stay crisp.
-    if count >= 2 && speed > 0.025 {
-        let span = if weber_streak > 0.4 { 9 } else { 6 };
-        let tail_start = count.saturating_sub(span);
-        let segs = (count - tail_start).max(1) as f32;
-        for i in tail_start..count.saturating_sub(1) {
-            let frac = (i - tail_start + 1) as f32 / segs;
-            let (Some(&u0), Some(&v0), Some(&u1), Some(&v1)) = (
-                d.trail_u.get(i),
-                d.trail_v.get(i),
-                d.trail_u.get(i + 1),
-                d.trail_v.get(i + 1),
-            ) else {
-                break;
-            };
-            let w_r = (d.radius * (0.20 + 0.30 * frac) * (1.0 - 0.35 * high_sheet)).max(0.0014);
-            let w_s =
-                (0.34 + 0.34 * frac) * (0.68 + 0.32 * weber_streak) * (1.0 - 0.35 * high_sheet);
-            splat_capsule(phi, u0, v0, u1, v1, w_r, w_s);
-        }
-        if let (Some(&lu), Some(&lv)) = (d.trail_u.get(count - 1), d.trail_v.get(count - 1)) {
-            let neck_r = (d.radius * 0.50 * (1.0 - 0.30 * high_sheet)).max(0.0016);
-            splat_capsule(
+    let flattened = smoothstep_f32(22.0, 48.0, d.weber);
+    let head_r = (d.radius * (1.10 - 0.32 * flattened)).max(0.0020);
+    let head_w = (0.64 + 0.08 * d.d_mm) * (1.0 - 0.55 * flattened);
+    splat_metaball(phi, d.u, d.v, head_r, head_w);
+    if speed > 0.035 && d.elong > 1.25 {
+        // A tapering neck joins the round head to the rivulet behind it.
+        let neck = (d.elong * 0.22).clamp(0.4, 2.2) * d.radius / speed;
+        for (back, share) in [
+            (0.3, 0.44),
+            (0.6, 0.36),
+            (0.9, 0.28),
+            (1.2, 0.20),
+            (1.5, 0.13),
+        ] {
+            splat_metaball(
                 phi,
-                lu,
-                lv,
-                d.u,
-                d.v,
-                neck_r,
-                0.58 * (1.0 - 0.30 * high_sheet),
+                d.u - d.vu * neck * back,
+                d.v - d.vv * neck * back,
+                head_r * (1.0 - 0.28 * back),
+                head_w * share,
             );
         }
-    }
-
-    // In Regime 3 (high Weber airborne heavy rain), reduce circular head weight smoothly
-    // so drops flatten/shear into streaks & film rather than round static polka dots.
-    let head_r = (d.radius * (1.10 - 0.32 * high_sheet)).max(0.0018);
-    let head_w = (0.64 + 0.08 * d.d_mm) * (1.0 - 0.62 * high_sheet);
-    splat_metaball(phi, d.u, d.v, head_r, head_w);
-
-    if speed > 0.035 && d.elong > 1.25 {
-        let dir_u = d.vu / speed;
-        let dir_v = d.vv / speed;
-        let tail_len = (d.elong * 0.22).clamp(0.4, 2.6) * d.radius;
-        splat_capsule(
-            phi,
-            d.u,
-            d.v,
-            (d.u - dir_u * tail_len).clamp(0.01, 0.99),
-            (d.v - dir_v * tail_len).clamp(0.01, 0.99),
-            (head_r * 0.64).max(0.0015),
-            head_w * 0.72,
-        );
-    }
-}
-
-fn splat_capsule(phi: &mut [f32], u0: f32, v0: f32, u1: f32, v1: f32, r: f32, weight: f32) {
-    let du = u1 - u0;
-    let dv = v1 - v0;
-    let dist = du.hypot(dv);
-    let steps = ((dist / (r * 0.60)).ceil() as u32).clamp(1, 10);
-    for s in 0..=steps {
-        let t = s as f32 / steps as f32;
-        splat_metaball(phi, u0 + du * t, v0 + dv * t, r, weight);
     }
 }
 

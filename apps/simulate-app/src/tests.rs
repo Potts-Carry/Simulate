@@ -137,8 +137,7 @@ fn headless_composite_cockpit_renders_all_viewports_and_apollo_fallback() -> Res
     let target_view = create_offscreen_srgb_target(&gpu.device, size);
 
     let mut flight = Flight::with_surface(surface.clone())?;
-    assert!(!rig.toggle_conformal_hud(), "the HUD starts shown");
-    assert!(rig.toggle_conformal_hud());
+    assert!(rig.toggle_conformal_hud(), "the HUD starts hidden");
     step_all_earth_viewports(&gpu, &compositor, &target_view, &mut rig, &mut flight, size)?;
     verify_vector_hud_and_menu_overlay(&gpu, &compositor, &target_view, &mut rig, &flight, size)?;
 

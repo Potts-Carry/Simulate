@@ -244,11 +244,22 @@ fn march_budget(span: vec2<f32>) -> f32 {
 
 // Upper ice has a longer mean free path than liquid cloud. At range,
 // fade out subdivision once the projected footprint exceeds the detail.
-fn refinement_peak(p: vec3<f32>, pixel: f32) -> f32 {
+fn refinement_peak(p: vec3<f32>, pixel: f32, air: f32) -> f32 {
     let peaks = u_atmo.field.extinction;
     let deck = max(max(peaks.x, peaks.y), max(peaks.z, peaks.w));
-    if (SINGLE_DECK) { return deck; }
-    var storm = select(0.0, CELL_EXTINCTION, u_atmo.field.north.w > 0.0);
+    let clear = 1.0 - smoothstep(0.8, 2.1, air);
+    if (SINGLE_DECK) { return deck * clear; }
+    // A coarse step ends deep inside a distant tower, where it is dark. Keep looking for its
+    // lit face until the whole tower is only a few pixels wide.
+    var tower = 0.0;
+    for (var i = 0u; i < cell_count(); i++) {
+        let cell = u_atmo.field.cells[i];
+        if (distance(p.xy, cell.position.xy) < 1.5 * cell.radii.y) {
+            tower = CELL_EXTINCTION * (1.0 - smoothstep(110.0, 320.0, pixel))
+                * (1.0 - smoothstep(1.6, 3.4, air));
+        }
+    }
+    var storm = 0.0;
     let vortex = u_atmo.field.vortex;
     if (vortex.x > 0.0) {
         let z = cloud_height(p);
@@ -260,5 +271,5 @@ fn refinement_peak(p: vec3<f32>, pixel: f32) -> f32 {
             storm = max(storm, low.w * condensate((z - low.y) / (low.z - low.y)));
         }
     }
-    return max(deck, storm * (1.0 - smoothstep(30.0, 87.0, pixel)));
+    return max(tower, clear * max(deck, storm * (1.0 - smoothstep(30.0, 87.0, pixel))));
 }

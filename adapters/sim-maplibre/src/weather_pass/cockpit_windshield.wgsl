@@ -1,6 +1,7 @@
 // Photorealistic aircraft-locked 3D cockpit windshield rain, rivulet, frost & hardware optics:
-// - Hybrid smooth C^2 metaball + 8-point spline `rain_map_tex` (640x400: R=phi, G=cleared_wake,
-//   B/A=flow) combined with 2 native-screen-pixel analytical droplet octaves (`fwidth` AA).
+// - Stateful drops and draining rivulets in `rain_map_tex` (640x400: R=phi, G=cleared_wake,
+//   B=sheet, A=speed), read through a cubic B-spline, plus 2 native-pixel droplet octaves.
+// - Rain striking the glass, and the braided film that shear drives over it at speed.
 // - True converging liquid lens Snell optics (IOR = 1.333): chromatic backdrop refraction,
 //   wide-angle inverted sky-vs-ground internal lensing, crisp ~1px dark Fresnel/TIR contact rim,
 //   pinpoint GGX specular catchlights, and crystal-clear swept rivulet/wiper tracks vs mist.
@@ -15,6 +16,8 @@ const WINDSHIELD_V_SPAN: f32 = 0.94;
 const WIPER_PIVOT_G: vec2<f32> = vec2<f32>(-0.40, -0.32);
 const WIPER_INNER_G: f32 = 0.11;
 const WIPER_ARM_LEN_G: f32 = 0.80;
+// Air parts below the cowl and fans over the glass. Matches `surface_airflow_at`.
+const FAN_ORIGIN_G: vec2<f32> = vec2<f32>(0.0, -1.04);
 const CV_CENTER_G: vec2<f32> = vec2<f32>(-0.12, 0.05);
 const CV_RADIUS_G: f32 = 0.175;
 
@@ -100,7 +103,48 @@ fn env_radiance_enu(dir_enu: vec3<f32>) -> vec3<f32> {
     return select(ground, sky, z >= 0.0);
 }
 
-// Organic native-resolution analytical sessile droplet octave: returns
+struct RainSurface {
+    map: vec4<f32>,
+    // Change of the water height over two texels, right and down.
+    slope: vec2<f32>,
+};
+
+// Cubic B-spline over 4x4 texels. A bilinear read shows the texel grid as facets along
+// every thin rivulet, because the refraction follows the slope and not the height.
+fn rain_surface(uv: vec2<f32>) -> RainSurface {
+    let dims = vec2<i32>(640, 400);
+    let p = uv * vec2<f32>(dims) - vec2<f32>(0.5);
+    let base = vec2<i32>(floor(p));
+    let f = fract(p);
+    let g = vec2<f32>(1.0) - f;
+    let f2 = f * f;
+    let g2 = g * g;
+    let w0 = g2 * g / 6.0;
+    let w3 = f2 * f / 6.0;
+    let w1 = (4.0 - 6.0 * f2 + 3.0 * f2 * f) / 6.0;
+    let wx = vec4<f32>(w0.x, w1.x, 1.0 - w0.x - w1.x - w3.x, w3.x);
+    let wy = vec4<f32>(w0.y, w1.y, 1.0 - w0.y - w1.y - w3.y, w3.y);
+    let d1 = 0.5 * (3.0 * f2 - 4.0 * f);
+    let d2 = 0.5 * (1.0 + 2.0 * f - 3.0 * f2);
+    let dx = vec4<f32>(-0.5 * g2.x, d1.x, d2.x, 0.5 * f2.x);
+    let dy = vec4<f32>(-0.5 * g2.y, d1.y, d2.y, 0.5 * f2.y);
+    var out: RainSurface;
+    out.map = vec4<f32>(0.0);
+    out.slope = vec2<f32>(0.0);
+    for (var y = 0; y < 4; y++) {
+        for (var x = 0; x < 4; x++) {
+            let at = clamp(base + vec2<i32>(x - 1, y - 1), vec2<i32>(0), dims - vec2<i32>(1));
+            let texel = textureLoad(rain_map_tex, at, 0);
+            out.map += texel * (wx[x] * wy[y]);
+            out.slope += texel.r * vec2<f32>(dx[x] * wy[y], wx[x] * dy[y]);
+        }
+    }
+    out.slope *= 2.0;
+    return out;
+}
+
+// One octave of small sessile droplets at native resolution. Each drop may sit anywhere in
+// its cell, so the four nearest cells are searched. Returns
 // (outward_slope_x, outward_slope_y, fill_mask, contact_rim_mask).
 fn analytical_drop_layer(
     p: vec2<f32>,
@@ -115,40 +159,102 @@ fn analytical_drop_layer(
     // WebGPU requires derivatives before the per-droplet early returns.
     let px_cell = clamp(length(fwidth(p)) * grid * 1.10, 0.012, 0.14);
     let sp = p * grid;
-    let id = floor(sp);
-    let lv = fract(sp) - vec2<f32>(0.5);
-    let rnd = hash22(id + vec2<f32>(grid * 0.13, grid * 0.37));
-    if (rnd.y > density * (1.0 - clear_supp * 0.98)) {
-        return vec4<f32>(0.0);
-    }
-    let jitter = vec2<f32>(
-        sin(time_s * 36.0 + rnd.x * 23.0),
-        cos(time_s * 41.0 + rnd.y * 29.0),
-    ) * (vib * 0.05);
-    // Keep drop centers and perturbed radii strictly inside [-0.43, +0.43] so no droplet ever
-    // touches a grid cell boundary, and use continuous p-space derivatives (never fract jumps).
-    let center = (rnd - vec2<f32>(0.5)) * 0.42 + jitter;
-    let d_raw = lv - center;
+    let nearest = floor(sp - vec2<f32>(0.5));
+    let kept = density * (1.0 - clear_supp * 0.98);
     let skew_mag = clamp(length(skew_dir), 0.0, 0.85);
     let skew_n = skew_dir / max(skew_mag, 1.0e-4);
-    let para = dot(d_raw, skew_n);
-    let perp = d_raw - skew_n * para;
-    let d_vec = perp + skew_n * (para / (1.0 + 0.45 * skew_mag));
+    var best = vec4<f32>(0.0);
+    for (var i = 0; i < 4; i++) {
+        let id = nearest + vec2<f32>(f32(i & 1), f32(i >> 1u));
+        let rnd = hash22(id + vec2<f32>(grid * 0.13, grid * 0.37));
+        let own = hash21(id * 1.37 + vec2<f32>(grid * 0.71, 5.3));
+        if (own > kept) {
+            continue;
+        }
+        let jitter = vec2<f32>(
+            sin(time_s * 36.0 + rnd.x * 23.0),
+            cos(time_s * 41.0 + rnd.y * 29.0),
+        ) * (vib * 0.05);
+        let d_raw = sp - (id + rnd + jitter);
+        let para = dot(d_raw, skew_n);
+        let perp = d_raw - skew_n * para;
+        let d_vec = perp + skew_n * (para / (1.0 + 0.45 * skew_mag));
+        let ang = atan2(d_vec.y, d_vec.x);
+        let organic = 1.0 + 0.09 * sin(ang * 3.0 + rnd.x * 19.0) + 0.05 * cos(ang * 2.0 - rnd.y * 13.0);
+        let sag = 1.0 - 0.07 * clamp(d_vec.y / max(rad_range.y, 0.05), -1.0, 1.0);
+        let dist = length(d_vec) / (organic * sag);
+        // Many specks for each full drop.
+        let big = fract(rnd.x * 11.3 + rnd.y * 7.7);
+        let rad = min(mix(rad_range.x, rad_range.y, big * big * big), 0.30);
+        let fill = 1.0 - smoothstep(rad - px_cell, rad + px_cell, dist);
+        if (fill <= best.z) {
+            continue;
+        }
+        let rim = smoothstep(rad * 0.68, rad * 0.92, dist) * (1.0 - smoothstep(rad - px_cell * 0.6, rad + px_cell * 1.1, dist));
+        let u = clamp(dist / max(rad, 0.04), 0.0, 1.0);
+        let slope_mag = u * (0.65 + 0.55 * u * u) * fill;
+        let n2 = d_vec / max(length(d_vec), 1.0e-4);
+        best = vec4<f32>(n2.x * slope_mag, -n2.y * slope_mag, fill, rim);
+    }
+    return best;
+}
 
-    let ang = atan2(d_vec.y, d_vec.x);
-    let organic = 1.0 + 0.09 * sin(ang * 3.0 + rnd.x * 19.0) + 0.05 * cos(ang * 2.0 - rnd.y * 13.0);
-    let sag = 1.0 - 0.07 * clamp(d_vec.y / max(rad_range.y, 0.05), -1.0, 1.0);
-    let dist = length(d_vec) / (organic * sag);
-    let rad = min(mix(rad_range.x, rad_range.y, fract(rnd.x * 11.3)), 0.175);
-    let fill = 1.0 - smoothstep(rad - px_cell, rad + px_cell, dist);
-    if (fill <= 0.002) {
+// Raindrops striking the glass. Each opens a ragged crown for an instant, drawn out along
+// the flow at speed. Same return layout as `analytical_drop_layer`.
+fn impact_layer(
+    p: vec2<f32>,
+    grid: f32,
+    share: f32,
+    flow_dir: vec2<f32>,
+    speed_regime: f32,
+    time_s: f32,
+) -> vec4<f32> {
+    let px_cell = clamp(length(fwidth(p)) * grid, 0.012, 0.10);
+    let sp = p * grid;
+    let id = floor(sp);
+    let clock = time_s / 0.17 + hash21(id + vec2<f32>(3.1, 8.7)) * 7.0;
+    let shot = id + vec2<f32>(floor(clock) * 5.37, floor(clock) * 2.91);
+    if (hash21(shot + vec2<f32>(1.7, 9.2)) > share) {
         return vec4<f32>(0.0);
     }
-    let rim = smoothstep(rad * 0.68, rad * 0.92, dist) * (1.0 - smoothstep(rad - px_cell * 0.6, rad + px_cell * 1.1, dist));
-    let u = clamp(dist / max(rad, 0.04), 0.0, 1.0);
-    let slope_mag = u * (0.65 + 0.55 * u * u) * fill;
+    let age = fract(clock);
+    let rnd = hash22(shot);
+    let d_raw = fract(sp) - (vec2<f32>(0.32) + 0.36 * rnd);
+    let along = dot(d_raw, flow_dir);
+    let across = d_raw - flow_dir * along;
+    let d_vec = across + flow_dir * (along / (1.0 + 1.3 * speed_regime));
+    let ang = atan2(d_vec.y, d_vec.x);
+    let ragged = 1.0 + 0.16 * sin(ang * 5.0 + rnd.x * 31.0) + 0.10 * sin(ang * 9.0 - rnd.y * 17.0);
+    let dist = length(d_vec) / ragged;
+    let size = mix(0.045, 0.145, rnd.x * rnd.x);
+    let rad = size * (0.35 + 0.65 * sqrt(age));
+    let crown = smoothstep(rad * 0.45, rad * 0.92, dist) * (1.0 - smoothstep(rad - px_cell, rad + px_cell, dist));
+    let core = 1.0 - smoothstep(0.0, rad * 0.75, dist);
+    let fade = (1.0 - age) * (1.0 - age);
+    let fill = (crown + core * 0.45 * (1.0 - age)) * fade;
     let n2 = d_vec / max(length(d_vec), 1.0e-4);
-    return vec4<f32>(n2.x * slope_mag, -n2.y * slope_mag, fill, rim);
+    let slope = (crown * 0.95 - core * 0.25) * fade;
+    return vec4<f32>(n2.x * slope, -n2.y * slope, clamp(fill, 0.0, 1.0), crown * fade * 0.55);
+}
+
+// Flow-aligned coordinates: x across the streamlines, y along them from the cowl.
+fn flow_coordinates(p: vec2<f32>, flow_dir: vec2<f32>, on_side: f32) -> vec2<f32> {
+    let fan_vec = p - FAN_ORIGIN_G;
+    let front = vec2<f32>(atan2(fan_vec.x, max(fan_vec.y, 0.06)), length(fan_vec));
+    let side = vec2<f32>(dot(p, vec2<f32>(-flow_dir.y, flow_dir.x)), dot(p, flow_dir));
+    return mix(front, side, on_side);
+}
+
+// Height of the film that shear drives up the glass. It gathers into braided ridges that
+// wander, merge, and part, with finer ripples riding on them.
+fn sheared_film_height(q: vec2<f32>, time_s: f32) -> f32 {
+    let wander = noise2(vec2<f32>(q.x * 9.0, q.y * 3.6 - time_s * 0.8)) - 0.5;
+    let broad = noise2(vec2<f32>(q.x * 38.0 + wander * 5.0, q.y * 4.4 - time_s * 2.3));
+    let fine = noise2(vec2<f32>(q.x * 83.0 - wander * 7.0, q.y * 8.2 - time_s * 3.7));
+    let ripple = noise2(vec2<f32>(q.x * 46.0 + wander * 4.0, q.y * 44.0 - time_s * 9.5));
+    let ridge_a = 1.0 - abs(2.0 * broad - 1.0);
+    let ridge_b = 1.0 - abs(2.0 * fine - 1.0);
+    return ridge_a * ridge_a * ridge_a * 0.72 + ridge_b * ridge_b * ridge_b * 0.30 + ripple * 0.13;
 }
 
 // High-speed streamline-aligned radial/aft teardrop streak octave (Regimes 1.5..3):
@@ -164,16 +270,11 @@ fn radial_streak_layer(
     clear_supp: f32,
     time_s: f32,
 ) -> vec4<f32> {
-    let fan_vec = p - vec2<f32>(0.0, -0.46);
-    let r_fan = length(fan_vec);
-    let theta_fan = atan2(fan_vec.x, max(fan_vec.y, 0.06));
     let flow_perp = vec2<f32>(-flow_dir.y, flow_dir.x);
-    let side_across = dot(p, flow_perp);
-    let side_along = dot(p, flow_dir);
-
-    let across_c = mix(theta_fan, side_across, on_side);
+    let q = flow_coordinates(p, flow_dir, on_side);
+    let across_c = q.x;
     let aa = clamp(max(length(fwidth(across_c)) * lanes * 6.5, 0.10), 0.10, 0.28);
-    let along_c = mix(r_fan, side_along, on_side);
+    let along_c = q.y;
     let scroll = speed_regime * 1.9;
     let sp = vec2<f32>(across_c * lanes, along_c * seg_scale - time_s * scroll);
     let id = floor(sp);
@@ -200,7 +301,8 @@ fn radial_streak_layer(
     let nx_l = (dx / rx);
     let ny_l = (dy / half_l) * 0.35;
     let slope_g = (flow_perp * nx_l + flow_dir * ny_l) * fill * 0.88;
-    return vec4<f32>(slope_g.x, -slope_g.y, fill, rim);
+    // Streaks this fine have no dark edge the eye can resolve.
+    return vec4<f32>(slope_g.x, -slope_g.y, fill * 0.72, rim * 0.30);
 }
 
 // Anisotropic wet-glass halation bloom from bright runway/approach lights through sheared film.
@@ -358,19 +460,14 @@ fn shade_windshield_glass(
     let u_wrap = abs(fract(u_raw * 0.5) * 2.0 - 1.0);
     let v_clamped = clamp(0.5 - g_uv.y / WINDSHIELD_V_SPAN, 0.01, 0.99);
     let rain_uv = vec2<f32>(u_wrap, v_clamped);
-    let texel = vec2<f32>(1.0 / 640.0, 1.0 / 400.0);
-
-    let center_tex = textureSampleLevel(rain_map_tex, backdrop_sampler, rain_uv, 0.0);
-    let phi_l = textureSampleLevel(rain_map_tex, backdrop_sampler, clamp(rain_uv - vec2<f32>(texel.x, 0.0), vec2<f32>(0.001), vec2<f32>(0.999)), 0.0).r;
-    let phi_r = textureSampleLevel(rain_map_tex, backdrop_sampler, clamp(rain_uv + vec2<f32>(texel.x, 0.0), vec2<f32>(0.001), vec2<f32>(0.999)), 0.0).r;
-    let phi_u = textureSampleLevel(rain_map_tex, backdrop_sampler, clamp(rain_uv - vec2<f32>(0.0, texel.y), vec2<f32>(0.001), vec2<f32>(0.999)), 0.0).r;
-    let phi_d = textureSampleLevel(rain_map_tex, backdrop_sampler, clamp(rain_uv + vec2<f32>(0.0, texel.y), vec2<f32>(0.001), vec2<f32>(0.999)), 0.0).r;
+    let surface = rain_surface(rain_uv);
+    let center_tex = surface.map;
 
     // Domain-warp only inside active droplets so empty clear glass never picks up contours.
     let pin_mask = smoothstep(0.12, 0.34, center_tex.r);
     let pin_warp = (fbm2(g_uv * 92.0) - 0.5) * 0.034 * pin_mask;
     let phi = clamp(center_tex.r + pin_warp, 0.0, 1.0);
-    let grad_phi = vec2<f32>(phi_r - phi_l, phi_d - phi_u);
+    let grad_phi = surface.slope;
     let clear_track = max(center_tex.g, hw.wiper_swept);
 
     // Extract speed-regime & sheared-sheet intensity packed in BA channels (`rain_sim::raster`).
@@ -384,9 +481,9 @@ fn shade_windshield_glass(
     let sheared_sheet = clamp(center_tex.b * (1.0 - hw.wiper_swept * 0.90) * smoothstep(0.02, 0.22, wetness), 0.0, 1.0);
 
     // Local 3D streamline direction: radial stagnation fan on front glass, aft-upward on side windows.
-    let fan_vec = g_uv - vec2<f32>(0.0, -0.46);
+    let fan_vec = g_uv - FAN_ORIGIN_G;
     let swirl_u = wu.windshield_prop.x * 0.045 * clamp(speed_regime, 0.0, 1.0);
-    let front_dir = normalize(vec2<f32>(fan_vec.x * 0.92 + swirl_u * (g_uv.y + 0.10), max(fan_vec.y, 0.08) * 1.15));
+    let front_dir = normalize(vec2<f32>(fan_vec.x + swirl_u * (g_uv.y + 0.10), max(fan_vec.y, 0.08)));
     let side_dir = normalize(vec2<f32>(sign(g_uv.x) * max(speed_regime, 0.15), 0.16 - 0.45 * (1.0 - smoothstep(0.05, 0.35, speed_regime))));
     let flow_dir = normalize(mix(front_dir, side_dir, on_side));
 
@@ -406,13 +503,14 @@ fn shade_windshield_glass(
     let micro_flow = mix(vec2<f32>(0.0, -0.35), flow_dir, smoothstep(0.06, 0.45, speed_regime));
     let streak_stretch = mix(0.10, 1.15, smoothstep(0.12, 0.65, speed_regime));
     let edge_pool = smoothstep(0.42, 0.76, abs(g_uv.x)) * 0.14;
+    let raining = smoothstep(0.0, 1.5, wu.precip_params.y);
     let damp_density = clamp(wetness * 0.88 + edge_pool, 0.0, 0.96);
 
     let med_layer = analytical_drop_layer(
         g_uv - micro_flow * (time_s * 0.025 * smoothstep(0.18, 0.80, speed_regime)),
-        48.0,
-        vec2<f32>(0.08, 0.21) * (0.65 + 0.45 * wetness),
-        0.52 * damp_density * bead_fade,
+        44.0,
+        vec2<f32>(0.055, 0.27) * (0.65 + 0.45 * wetness),
+        0.62 * damp_density * bead_fade * mix(0.25, 1.0, raining),
         clear_track * 0.90,
         vib,
         time_s,
@@ -420,8 +518,8 @@ fn shade_windshield_glass(
     );
     let fine_layer = analytical_drop_layer(
         g_uv + vec2<f32>(0.37, 0.19) - micro_flow * (time_s * 0.015 * smoothstep(0.25, 0.85, speed_regime)),
-        118.0,
-        vec2<f32>(0.09, 0.22) * (0.72 + 0.35 * wetness),
+        104.0,
+        vec2<f32>(0.07, 0.27) * (0.72 + 0.35 * wetness),
         0.66 * clamp(wetness * 1.18, 0.0, 0.96) * (0.30 + 0.70 * bead_fade),
         clear_track * 0.96,
         vib,
@@ -435,7 +533,7 @@ fn shade_windshield_glass(
         g_uv,
         flow_dir,
         on_side,
-        74.0,
+        128.0,
         7.8,
         clamp(wetness * 0.82 * streak_drive, 0.0, 0.84),
         speed_regime,
@@ -446,7 +544,7 @@ fn shade_windshield_glass(
         g_uv + vec2<f32>(0.11, -0.07),
         flow_dir,
         on_side,
-        114.0,
+        205.0,
         11.2,
         clamp(wetness * 0.72 * streak_drive, 0.0, 0.78),
         speed_regime * 1.15,
@@ -454,13 +552,19 @@ fn shade_windshield_glass(
         time_s,
     );
 
+    // Rain now striking the glass, by how much water arrives.
+    let struck = clamp(wu.windshield_prop.w / 150.0, 0.0, 0.62) * raining * (1.0 - 0.9 * hw.cv_hub_alpha);
+    let impact_a = impact_layer(g_uv, 13.0, struck, flow_dir, speed_regime, time_s);
+    let impact_b = impact_layer(g_uv + vec2<f32>(0.23, 0.41), 24.0, struck, flow_dir, speed_regime, time_s);
+    let impact = select(impact_b, impact_a, impact_a.z >= impact_b.z);
+
     // Combine macro metaball rivulets, native beads, and high-speed radial streaks cleanly.
     let bead_fill = max(med_layer.z, fine_layer.z * 0.85);
     let streak_fill = max(streak_a.z, streak_b.z * 0.85);
-    let drop_fill = max(macro_fill, max(bead_fill, streak_fill));
+    let drop_fill = max(max(macro_fill, impact.z), max(bead_fill, streak_fill));
     let drop_rim = max(
         macro_rim * 0.95,
-        max(max(med_layer.w, fine_layer.w * 0.72), max(streak_a.w, streak_b.w * 0.82)),
+        max(max(med_layer.w, max(fine_layer.w * 0.72, impact.w)), max(streak_a.w, streak_b.w * 0.82)),
     );
     var dome_slope = macro_slope * macro_fill;
     if (med_layer.z > macro_fill * 0.5) {
@@ -474,20 +578,21 @@ fn shade_windshield_glass(
         dome_slope = mix(dome_slope, s_slope, clamp(streak_fill * (1.0 - 0.45 * macro_fill), 0.0, 0.95));
     }
 
-    // Regime 3 continuous rippling sheared water film normals + film blur in high-speed heavy rain.
+    dome_slope += impact.xy * (1.0 - 0.5 * macro_fill);
+
+    // Regime 3 continuous sheared film: braided relief and lost sharpness in high-speed rain.
     var sheet_blur = 0.0;
+    var film_relief = 0.0;
     if (sheared_sheet > 0.03) {
-        let flow_perp = vec2<f32>(-flow_dir.y, flow_dir.x);
-        let along_s = dot(g_uv, flow_dir);
-        let across_s = dot(g_uv, flow_perp);
-        let sheet_uv_a = vec2<f32>(across_s * 36.0 + along_s * 5.0, along_s * 12.0 - time_s * 14.0);
-        let sheet_uv_b = vec2<f32>(across_s * 62.0 - along_s * 8.0, along_s * 21.0 - time_s * 22.0);
-        let sh0 = fbm2(sheet_uv_a) * 0.65 + fbm2(sheet_uv_b) * 0.35;
-        let shx = (fbm2(sheet_uv_a + vec2<f32>(0.22, 0.0)) * 0.65 + fbm2(sheet_uv_b + vec2<f32>(0.22, 0.0)) * 0.35) - sh0;
-        let shy = (fbm2(sheet_uv_a + vec2<f32>(0.0, 0.22)) * 0.65 + fbm2(sheet_uv_b + vec2<f32>(0.0, 0.22)) * 0.35) - sh0;
-        let ripple = vec2<f32>(flow_perp.x * shx + flow_dir.x * shy, -(flow_perp.y * shx + flow_dir.y * shy));
-        dome_slope += ripple * (3.2 * sheared_sheet);
-        sheet_blur = sheared_sheet * (0.011 - 0.005 * repellent);
+        let eps = 0.0022;
+        let h0 = sheared_film_height(flow_coordinates(g_uv, flow_dir, on_side), time_s);
+        let hx = sheared_film_height(flow_coordinates(g_uv + vec2<f32>(eps, 0.0), flow_dir, on_side), time_s);
+        let hy = sheared_film_height(flow_coordinates(g_uv + vec2<f32>(0.0, eps), flow_dir, on_side), time_s);
+        // The film slopes down away from each ridge, as a drop does away from its middle.
+        let relief = vec2<f32>(h0 - hx, hy - h0) / eps;
+        film_relief = clamp(h0 * 1.35, 0.0, 1.0) * sheared_sheet;
+        dome_slope += relief * (0.024 * sheared_sheet * (1.0 - 0.6 * macro_fill));
+        sheet_blur = sheared_sheet * (0.0065 - 0.003 * repellent);
     }
 
     let slope_len = length(dome_slope);
@@ -538,9 +643,10 @@ fn shade_windshield_glass(
     // Give EVERY droplet octave (macro + medium analytical + radial streaks) true 3D spherical
     // lens interior shading (upper dark ground inversion + lower bright sky caustic) so beads
     // never read as hollow wireframe outlines over overcast sky.
-    let env_weight = clamp(drop_fill * min(slope_len * 0.34, 0.38) * night_dim * (0.35 + 0.65 * clamp(bg_lum * 2.2, 0.0, 1.0)), 0.0, 0.38);
-    let bottom_caustic = smoothstep(0.22, 0.88, clamped_slope.y) * smoothstep(0.18, 0.68, drop_fill) * 0.16 * daylight * night_dim;
-    let upper_invert_shade = smoothstep(0.18, 0.85, -clamped_slope.y) * smoothstep(0.18, 0.72, drop_fill) * 0.12 * (0.35 + 0.65 * clamp(bg_lum * 2.2, 0.0, 1.0));
+    let water_fill = max(drop_fill, film_relief * 0.85);
+    let env_weight = clamp(water_fill * min(slope_len * 0.34, 0.38) * night_dim * (0.35 + 0.65 * clamp(bg_lum * 2.2, 0.0, 1.0)), 0.0, 0.38);
+    let bottom_caustic = smoothstep(0.22, 0.88, clamped_slope.y) * smoothstep(0.18, 0.68, water_fill) * 0.16 * daylight * night_dim;
+    let upper_invert_shade = smoothstep(0.18, 0.85, -clamped_slope.y) * smoothstep(0.18, 0.72, water_fill) * 0.12 * (0.35 + 0.65 * clamp(bg_lum * 2.2, 0.0, 1.0));
     let bg_refracted = mix(bg_local, lens_env, env_weight) * (1.0 - upper_invert_shade) + lens_env * bottom_caustic;
 
     // Crisp ~1px dark TIR/Fresnel grazing contact border + pinpoint GGX specular dot.
@@ -554,7 +660,7 @@ fn shade_windshield_glass(
     let zenith_lobe_g = normalize(vec3<f32>(-0.18, 0.25, 0.95));
     let spec_pinpoint = (ggx_spec(dome_n_g, sky_lobe_g, -ray_usd, 0.022)
         + ggx_spec(dome_n_g, zenith_lobe_g, -ray_usd, 0.030) * 0.55)
-        * smoothstep(0.16, 0.68, max(drop_fill, sheared_sheet * 0.4));
+        * smoothstep(0.16, 0.68, max(drop_fill, film_relief * 0.75));
 
     let halation = wet_light_halation(
         screen_uv,

@@ -11,10 +11,14 @@ fn cloud_domain_m() -> f32 {
     return max(u_atmo.cam_vel_and_quality.z, 16384.0);
 }
 
-fn sample_skyview(rd: vec3<f32>, sun_dir: vec3<f32>, h_km: f32, rg_km: f32) -> vec3<f32> {
+fn horizon_elevation(h_km: f32, rg_km: f32) -> f32 {
     let r = rg_km + clamp(h_km, 0.001, ATMO_HEIGHT_KM - 0.1);
     let horizon_sin = -sqrt(max(r * r - rg_km * rg_km, 0.0)) / r;
-    let horizon_el = asin(clamp(horizon_sin, -1.0, 0.0));
+    return asin(clamp(horizon_sin, -1.0, 0.0));
+}
+
+// Radiance of the clear sky as integrated, before any display grading.
+fn clear_sky(rd: vec3<f32>, sun_dir: vec3<f32>, horizon_el: f32) -> vec3<f32> {
     let el = asin(clamp(rd.z, -1.0, 1.0));
     var v = 0.5;
     if (el >= horizon_el) {
@@ -37,11 +41,20 @@ fn sample_skyview(rd: vec3<f32>, sun_dir: vec3<f32>, h_km: f32, rg_km: f32) -> v
     } else {
         az = atan2(rd.y, rd.x);
     }
+    // The angle has no value straight up or down.
+    if (dot(rd.xy, rd.xy) < 1e-10) { az = 0.0; }
     let u = az / (2.0 * PI) + 0.5;
-    let radiance = textureSampleLevel(skyview_lut, skyview_sampler, vec2<f32>(u, v), 0.0).rgb;
+    return textureSampleLevel(skyview_lut, skyview_sampler, vec2<f32>(u, v), 0.0).rgb;
+}
+
+fn sample_skyview(rd: vec3<f32>, sun_dir: vec3<f32>, h_km: f32, rg_km: f32) -> vec3<f32> {
+    let horizon_el = horizon_elevation(h_km, rg_km);
+    let el = asin(clamp(rd.z, -1.0, 1.0));
+    let radiance = clear_sky(rd, sun_dir, horizon_el);
     let horizon = 1.0 - smoothstep(0.005, 0.34, abs(el - horizon_el));
-    let blue = vec3<f32>(0.38, 0.87, 1.61);
-    let scattering = mix(blue, vec3<f32>(1.65, 1.56, 1.55), horizon);
+    // Deepen the zenith a little, as film does. Keep it close to the integral.
+    let blue = vec3<f32>(0.64, 1.00, 1.32);
+    let scattering = mix(blue, vec3<f32>(1.42, 1.40, 1.42), horizon);
     let lit = radiance * mix(vec3<f32>(1.0), scattering, smoothstep(-0.11, 0.14, sun_dir.z));
     // Warm forward scattering near the solar horizon also colours the
     // path to distant terrain and the reflected low sky in the sea.

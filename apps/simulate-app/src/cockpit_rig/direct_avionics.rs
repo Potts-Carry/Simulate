@@ -264,7 +264,10 @@ impl CockpitRig {
         let earth = world.body() == BodyEllipsoid::WGS84;
         let mode = self.supervisor.viewport_mode();
         if earth && let Some(full_view) = self.full_window_map_view() {
-            layers.under_quads.push(OverlayQuad::full_map(full_view));
+            layers.under_quads.push(OverlayQuad {
+                rect: self.full_window_rect(),
+                ..OverlayQuad::full_map(full_view)
+            });
         }
         if self.show_conformal_hud
             && matches!(

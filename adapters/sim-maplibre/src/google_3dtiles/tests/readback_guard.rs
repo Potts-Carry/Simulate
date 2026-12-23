@@ -24,6 +24,24 @@ pub(super) fn assert_otw_guarded_and_sensor_isolated(truth: &mut TruthSceneMap) 
     );
 }
 
+/// Switching the tiles off opens readback only once a clean frame has replaced the image
+/// and the exposure measured from it.
+pub(super) fn assert_guard_outlives_the_tiles(
+    truth: &mut TruthSceneMap,
+    draw: impl Fn(&mut TruthSceneMap),
+) {
+    // The test tile was injected without a session. Open one, so that closing it drops the
+    // tile. Nothing is fetched, because no frame is drawn in between.
+    let key = crate::SecretString::new("unused".to_owned());
+    truth.set_google_3dtiles(Some(crate::GoogleTilesConfig::byok(key)));
+    truth.set_google_3dtiles(None);
+    assert!(!truth.slot_allows_readback(truth.otw_slot()));
+    draw(truth);
+    assert!(truth.slot_allows_readback(truth.otw_slot()));
+    let green = count_green_pixels(&truth.read_slot_rgba(truth.otw_slot()).unwrap());
+    assert_eq!(green, 0, "the tile outlived its last frame");
+}
+
 fn count_green_pixels(buf: &[u8]) -> usize {
     buf.as_chunks::<4>()
         .0

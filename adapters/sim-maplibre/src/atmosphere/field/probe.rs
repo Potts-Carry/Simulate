@@ -238,10 +238,11 @@ fn check_flash(lightning: [f32; 4]) {
     );
     let height = (6_400.0_f32 - 2_400.0) / (7_800.0 - 2_400.0);
     let column = 1.0 - 0.38 * height * height * (3.0 - 2.0 * height);
-    let expected = 0.8 * (-0.00005 * 5_000.0 * column).exp();
+    let clear = 0.8 * (-0.00005 * 5_000.0 * column).exp();
+    // The thin cloud in front of the channel takes a little more.
     assert!(
-        (flash - expected).abs() < 0.001,
-        "emission {flash} vs {expected}"
+        flash < clear && flash > 0.95 * clear,
+        "emission {flash} vs {clear}"
     );
 }
 

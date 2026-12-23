@@ -63,6 +63,8 @@ pub struct MapLibreRig {
     pixel_ratio: f64,
     sensor_frames: u64,
     last_sensor_stamp: Option<ConformalFrameStamp>,
+    /// Steadies the sensor slot's outside views from one exposure to the next.
+    spectator: sim_core::SpectatorRig,
     surface: WorldSurfaceHandle,
     ownship_visual: OwnshipVisualKind,
     custom_livery_key: Option<(String, String, u32)>,
@@ -148,6 +150,7 @@ impl MapLibreRig {
             pixel_ratio: 1.0,
             sensor_frames: 0,
             last_sensor_stamp: None,
+            spectator: sim_core::SpectatorRig::default(),
             surface,
             ownship_visual: OwnshipVisualKind::default(),
             custom_livery_key: None,

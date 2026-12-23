@@ -1,5 +1,5 @@
 use sim_maplibre::HostGpu;
-use sim_render::{Renderer, VectorScenePass};
+use sim_render::{Renderer, VectorScenePass, ViewportRect};
 use sim_scenario::OperatorViewportMode;
 use tracing::warn;
 
@@ -311,6 +311,25 @@ impl CockpitRig {
         self.maps.as_ref().is_some_and(MapLibreRig::needs_redraw)
     }
 
+    /// Where the full-window view goes: a sensor's picture keeps its own proportions between
+    /// dark bars, every other view fills the window.
+    pub(super) fn full_window_rect(&self) -> ViewportRect {
+        let sensor = self
+            .maps
+            .as_ref()
+            .filter(|_| self.supervisor.viewport_mode() == OperatorViewportMode::SensorAperture);
+        sensor.map_or(ViewportRect::FULL, |maps| {
+            let truth = maps.truth();
+            truth.outside_view_height_norm().map_or_else(
+                || fitted_rect(truth.sensor_size(), self.surface_size),
+                |height| ViewportRect {
+                    height,
+                    ..ViewportRect::FULL
+                },
+            )
+        })
+    }
+
     /// Color view behind full-window viewports (world OTW or airport chart).
     pub(super) fn full_window_map_view(&self) -> Option<&wgpu::TextureView> {
         let maps = self.maps.as_ref()?;
@@ -324,5 +343,18 @@ impl CockpitRig {
                 .instrument_view(AIRPORT_SURFACE_MAP)
                 .or_else(|| maps.instrument_view(MFD_CHART_MAP)),
         }
+    }
+}
+
+/// The largest centred part of a `window` that shows a `picture` undistorted (`px`).
+fn fitted_rect(picture: [u32; 2], window: [u32; 2]) -> ViewportRect {
+    let aspect = |[w, h]: [u32; 2]| w.max(1) as f32 / h.max(1) as f32;
+    let ratio = aspect(picture) / aspect(window);
+    let (width, height) = (ratio.min(1.0), (1.0 / ratio).min(1.0));
+    ViewportRect {
+        x: 0.5 * (1.0 - width),
+        y: 0.5 * (1.0 - height),
+        width,
+        height,
     }
 }
