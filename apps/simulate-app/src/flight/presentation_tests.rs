@@ -62,6 +62,8 @@ impl Window {
         rig.supervisor_mut()
             .set_viewport_mode(OperatorViewportMode::Cockpit);
         rig.set_test_budget(false, None);
+        // The HUD starts hidden. These tests cover every avionics display.
+        rig.set_show_conformal_hud(true);
         let mut flight = Flight::with_surface(surface)?;
         flight.mode = Mode::free_at(
             FreeFlightVehicle::JsbsimC172,
