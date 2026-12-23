@@ -23,18 +23,32 @@ pub(super) fn advance_propeller(
     period_s: f64,
 ) -> AirframeArticulation {
     let dt = phase.clamp(0.0, 1.0) * period_s;
-    let adv_l = dt * articulation.propeller_rpm * TAU / 60.0;
-    if adv_l.is_finite() && !articulation.propeller_feathered[0] {
-        articulation.propeller_phase_rad = (articulation.propeller_phase_rad
-            + articulation.propeller_sense * adv_l)
-            .rem_euclid(TAU);
-    }
-    let adv_r = dt * articulation.propeller_right.rpm * TAU / 60.0;
-    if adv_r.is_finite() && !articulation.propeller_feathered[1] {
-        articulation.propeller_right.phase_rad = (articulation.propeller_right.phase_rad
-            + articulation.propeller_right.sense * adv_r)
-            .rem_euclid(TAU);
-    }
+    let step = |phase_rad: f64, rpm: f64, sense: f64, feathered: bool| {
+        let adv = dt * rpm * TAU / 60.0;
+        if adv.is_finite() && !feathered {
+            (phase_rad + sense * adv).rem_euclid(TAU)
+        } else {
+            phase_rad
+        }
+    };
+    let [f0, f1] = articulation.propeller_feathered;
+    let [f2, f3] = articulation.propeller_feathered_extra;
+    articulation.propeller_phase_rad = step(
+        articulation.propeller_phase_rad,
+        articulation.propeller_rpm,
+        articulation.propeller_sense,
+        f0,
+    );
+    articulation.propeller_right.phase_rad = step(
+        articulation.propeller_right.phase_rad,
+        articulation.propeller_right.rpm,
+        articulation.propeller_right.sense,
+        f1,
+    );
+    let [mut s2, mut s3] = articulation.propeller_extra;
+    s2.phase_rad = step(s2.phase_rad, s2.rpm, s2.sense, f2);
+    s3.phase_rad = step(s3.phase_rad, s3.rpm, s3.sense, f3);
+    articulation.propeller_extra = [s2, s3];
     articulation
 }
 

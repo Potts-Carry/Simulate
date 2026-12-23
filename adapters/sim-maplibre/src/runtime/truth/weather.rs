@@ -64,6 +64,14 @@ impl TruthSceneMap {
         }
     }
 
+    /// Whether `slot` shows a crew member's own view: a sensor labelled PilotEye still
+    /// records the physical angles.
+    fn shows_own_eye(&self, slot: ViewSlotId) -> bool {
+        slot == self.otw_slot
+            || Some(slot) == self.otw_right_slot
+            || (slot == self.sensor_slot && !self.is_optical(slot))
+    }
+
     pub(super) fn slot_weather_frame(
         &self,
         slot: ViewSlotId,
@@ -110,10 +118,7 @@ impl TruthSceneMap {
                         ambient_glow,
                     };
                     light_instances = lights;
-                    // A sensor labelled PilotEye still records the physical angles.
-                    if is_cockpit_view
-                        && (slot == self.otw_slot || Some(slot) == self.otw_right_slot)
-                    {
+                    if is_cockpit_view && self.shows_own_eye(slot) {
                         let [_, _, _, cues] = &mut light_instances.axis;
                         *cues = 1.0;
                     }

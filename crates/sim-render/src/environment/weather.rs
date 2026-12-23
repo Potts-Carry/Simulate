@@ -234,6 +234,13 @@ impl WindshieldOpticsFrame {
         glass_cutoff_m: 0.92,
     };
 
+    /// Whether the windshield overlay is drawing a wiper that sweeps, or has just stopped.
+    #[must_use]
+    pub fn wiper_sweeping(&self) -> bool {
+        self.equipment.has_wiper
+            && (self.wiper_wake_strength > 0.02 || self.wiper_sweep_norm > 0.01)
+    }
+
     /// Returns `true` when the windshield optics overlay has no active effects or hardware.
     #[must_use]
     pub fn is_clear(&self) -> bool {

@@ -229,6 +229,7 @@ impl FlightApp {
             HangarModel::C172 => "c172s",
             HangarModel::C172p => "c172p",
             HangarModel::P38g => "p38g",
+            HangarModel::Wp3d => "wp3d",
             HangarModel::X500 => "x500",
             HangarModel::LunarLander => "lunar_lander",
             HangarModel::Raketa => "raketa",

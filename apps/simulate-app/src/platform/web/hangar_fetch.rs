@@ -50,6 +50,7 @@ impl WebHangarLoader {
             match model {
                 HangarModel::C172p => Some("c172p"),
                 HangarModel::P38g => Some("p38g"),
+                HangarModel::Wp3d => Some("wp3d"),
                 HangarModel::X500 => Some("x500"),
                 HangarModel::Raketa => Some("raketa"),
                 HangarModel::C172
@@ -73,6 +74,7 @@ impl WebHangarLoader {
             match vehicle {
                 FreeFlightVehicle::JsbsimC172p => Some("c172p"),
                 FreeFlightVehicle::JsbsimP38g => Some("p38g"),
+                FreeFlightVehicle::JsbsimWp3d => Some("wp3d"),
                 FreeFlightVehicle::AviateX500Direct => Some("x500"),
                 FreeFlightVehicle::JsbsimC172
                 | FreeFlightVehicle::AviateFixedWingDirect

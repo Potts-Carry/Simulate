@@ -45,6 +45,7 @@ sim-pack = { workspace = true }
 sim-raketa = { workspace = true }
 sim-render = { workspace = true }
 sim-scenery = { workspace = true }
+sim-wp3d = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 web-time = { workspace = true }

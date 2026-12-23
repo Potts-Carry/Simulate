@@ -29,6 +29,9 @@ impl UsdAircraftAsset {
             if pack.manifest().id == "p38g" {
                 return Self::p38g_livery(livery_id);
             }
+            if pack.manifest().id == "wp3d" {
+                return Self::wp3d_livery(livery_id);
+            }
             return Err(MapAdapterError::OpenUsd {
                 detail: format!("livery '{livery_id}' declares no usd_root_layer"),
             });

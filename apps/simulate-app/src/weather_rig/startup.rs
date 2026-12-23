@@ -27,6 +27,8 @@ pub enum StartupVehicle {
     C172p,
     /// Built-in Lockheed P-38G Lightning (twin wing-boom props, no wiper).
     P38g,
+    /// Built-in Lockheed WP-3D Orion NOAA Hurricane Hunter (4 wing turboprops, heavy wipers).
+    Wp3d,
     /// External hangar Tupolev Tu-160 jet bomber (wipers + Clear View Screen, no propwash).
     Tu160,
     /// External hangar Tupolev Tu-95MS turboprop (wipers + Clear View Screen, wing props).
@@ -43,6 +45,7 @@ impl StartupVehicle {
             "c172" | "c172s" => Some(Self::C172s),
             "c172p" => Some(Self::C172p),
             "p38" | "p38g" | "p-38g" => Some(Self::P38g),
+            "wp3d" | "wp-3d" | "p3" | "p-3" | "orion" => Some(Self::Wp3d),
             "tu160" | "tu-160" => Some(Self::Tu160),
             "tu95" | "tu-95" | "tu95ms" | "tu-95ms" => Some(Self::Tu95ms),
             "x500" => Some(Self::X500),

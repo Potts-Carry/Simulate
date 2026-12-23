@@ -1,0 +1,64 @@
+{
+  "schema_version": 3,
+  "id": "wp3d-orion",
+  "name": "NOAA Lockheed WP-3D Orion flight deck and mission instrument pack",
+  "version": "1.0.0",
+  "kind": "InstrumentPack",
+  "assets": {
+    "PROVENANCE.md": {
+      "sha256": "94500173cb5100b1e29400c09c3b884d4b5b4ebe0e5be76501fb62dfc0f48eb1",
+      "size_bytes": 12035
+    },
+    "artwork.json": {
+      "sha256": "d36585e83af2699b1a13ca166413d46eb268b4b11270dd1ee443e7f96fe4e0e8",
+      "size_bytes": 65988
+    },
+    "instruments.json": {
+      "sha256": "758dfedbbfeca5b1b00448c8ab8e8f432d817f00bc1a35e188c40b05ecfd4da8",
+      "size_bytes": 78175
+    }
+  },
+  "components": [
+    {
+      "key": "panel",
+      "name": "Flight deck main instrument panel and 4-engine T56 stack",
+      "parent": null,
+      "translation_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "dry_mass_kg": 18.5,
+      "dry_inertia_body": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    }
+  ],
+  "dynamics": "None",
+  "devices": []
+}

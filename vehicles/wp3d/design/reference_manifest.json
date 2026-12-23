@@ -1,0 +1,567 @@
+{
+  "title": "WP-3D Orion Reference Photo & Engineering Document Archive Manifest",
+  "archive_policy": "All raw photographs and PDFs stay strictly outside the Simulate git repository per vehicles/skills.md Sec 7.1.",
+  "archive_directory": "outside the repository; pass its path in SIMULATE_PHOTOMATCH_DIR",
+  "photo_count": 32,
+  "engineering_documents": [
+    {
+      "filename": "nasa_p3b_548-HDBK-0001.pdf",
+      "source_url": "https://airbornescience.nasa.gov/sites/default/files/P-3B%20Experimenter%20Handbook%20548-HDBK-0001.pdf",
+      "license": "Public domain (US Government / NASA GSFC)",
+      "pages": 159,
+      "key_figures_rendered": [
+        "page_21_400dpi-021.png (Fig 2-2 Lockheed 3-view)",
+        "page_40-040.png (Fig 4-1 Layout w/ FS/WL rulers)",
+        "page_42-042.png (Fig 4-2 Fuselage cross section)",
+        "page_49-049.png (Fig 4-9 Racks cross section)",
+        "page_52-052.png (Fig 4-13 Wing pylon stations)"
+      ]
+    }
+  ],
+  "photos": [
+    {
+      "filename": "user_01_n43rf_front_port.jpg",
+      "wikimedia_title": null,
+      "source_url": "User-uploaded NOAA public domain photo",
+      "license": "Public domain (NOAA)",
+      "tail_number": "N43RF",
+      "view": "front_port_3_4_inflight",
+      "era": "classic",
+      "resolution_px": [
+        2000,
+        1244
+      ],
+      "bytes": 849165,
+      "sha256": "c40cb7d3154abd71eaf69e0480e7fc6b7be508e052676e7cceec281477ea8919",
+      "visible_features": "Full port 3/4 in flight: black nose radome, matte anti-glare, starboard nose gust probe, port wingtip probe, two-tone LF C-band radome, 4-engine T56 nacelles, port asymmetric windows, Miss Piggy door art, mission flags/hurricanes, classic cheatline & titles, HF wire antennas, dorsal SATCOM",
+      "photomatch_suitability": "primary_exterior_photomatch"
+    },
+    {
+      "filename": "user_02_n42rf_n43rf_starboard.jpg",
+      "wikimedia_title": null,
+      "source_url": "User-uploaded NOAA public domain photo",
+      "license": "Public domain (NOAA)",
+      "tail_number": "N42RF & N43RF",
+      "view": "starboard_profile_formation_inflight",
+      "era": "classic",
+      "resolution_px": [
+        800,
+        641
+      ],
+      "bytes": 64758,
+      "sha256": "95ea5a65cfae44c11206d64a5f21c0e451f0718a6b73dcbd97b6d80ff89866b2",
+      "visible_features": "Both N42RF & N43RF in formation starboard view: TDR tail cone, starboard asymmetric window layout including twin aft portholes, US flags union-forward, classic cheatline sweep into tailplane",
+      "photomatch_suitability": "primary_exterior_photomatch"
+    },
+    {
+      "filename": "ext_01_n42rf_n43rf_formation_hi.jpg",
+      "wikimedia_title": "File:NOAA WP-3D Orions.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/c5/NOAA_WP-3D_Orions.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "N42RF & N43RF",
+      "view": "starboard_profile_formation_inflight_hires",
+      "era": "classic",
+      "resolution_px": [
+        2942,
+        2357
+      ],
+      "bytes": 3421478,
+      "sha256": "3605a4af2e989ab7a61fa5a6777a9533263d352ae037fae378c5802179eac92c",
+      "visible_features": "High-res 2942x2357 master of user_02 formation photo: ultra-crisp starboard windows, twin aft portholes, TDR tail radome silhouette, nose gust probe length, prop tip bands, tail NOAA meatball & N42RF/N43RF",
+      "photomatch_suitability": "primary_exterior_photomatch"
+    },
+    {
+      "filename": "ext_02_n42rf_dryden_1987_port.jpg",
+      "wikimedia_title": "File:WP-3D Kermit at NASA Dryden Flight Research Center 1987.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/83/WP-3D_Kermit_at_NASA_Dryden_Flight_Research_Center_1987.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "N42RF",
+      "view": "front_port_3_4_parked_on_gear",
+      "era": "classic_1987",
+      "resolution_px": [
+        2000,
+        1584
+      ],
+      "bytes": 1132384,
+      "sha256": "33ace48e363cfa99d2675bdeabe82b8a337ad3cdced995eb993a6988fb1f182b",
+      "visible_features": "Parked on tricycle landing gear at NASA Dryden: ground attitude, dual nose & main gear with white hubs, open aft airstair, port outboard underwing cloud-physics pylon & canisters, black spinners + red/white/blue prop tips, nose gust probe",
+      "photomatch_suitability": "high_ground_attitude_photomatch"
+    },
+    {
+      "filename": "ext_03_n42rf_prepares_port_gear.jpg",
+      "wikimedia_title": "File:NOAA flight DVIDS1095758.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/f0/NOAA_flight_DVIDS1095758.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "N42RF",
+      "view": "port_3_4_parked_on_gear",
+      "era": "classic_2010",
+      "resolution_px": [
+        1500,
+        862
+      ],
+      "bytes": 234683,
+      "sha256": "93cef3a23abc4ae6ccd49c65300a68bb1a95b4fcd932269b0d758c434baed681",
+      "visible_features": "Clear parked port view showing nose gear clamshell door with crew names, LF radome ground clearance, 4-blade feathered/stopped props with red/white/blue tips, extended port airstair, port wingtip probe, TDR tail cone",
+      "photomatch_suitability": "high_ground_attitude_photomatch"
+    },
+    {
+      "filename": "ext_04_n43rf_washington_dca_gear.jpg",
+      "wikimedia_title": "File:NOAA WP-3D Orion aircraft at Washington National Airport.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/2/25/NOAA_WP-3D_Orion_aircraft_at_Washington_National_Airport.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "N43RF",
+      "view": "front_port_3_4_parked_on_gear",
+      "era": "classic_2001",
+      "resolution_px": [
+        2048,
+        1536
+      ],
+      "bytes": 802485,
+      "sha256": "030414a42d5156b61cec385b7e930d4365faed887cf9aea784d68d6532c47be5",
+      "visible_features": "N43RF parked on wet ramp: full 4-prop frontal-port symmetry, nose & main gear stances, LF radome, eyebrow windows, HF wires, vertical fin N43RF",
+      "photomatch_suitability": "high_ground_attitude_photomatch"
+    },
+    {
+      "filename": "ext_05_n43rf_hangar_front_port.jpg",
+      "wikimedia_title": "File:WP-3D \"Miss Piggy\" in hangar.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/2/27/WP-3D_%22Miss_Piggy%22_in_hangar.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "N43RF",
+      "view": "nose_and_gear_closeup_port",
+      "era": "classic_2004",
+      "resolution_px": [
+        2000,
+        1312
+      ],
+      "bytes": 340275,
+      "sha256": "de9fa67a46f5a84b3e6e77c4a52ba990c81e2315020112d0c1dd4de9ec2cf247",
+      "visible_features": "Razor-sharp hangar closeup: 7-pane windshield + eyebrow windows, gloss black nose radome, two-tone silver/black LF radome, nose gear strut/wheels/doors, red checkered rescue box, prop danger line, #2 prop spinner/boots/red-white-blue tips",
+      "photomatch_suitability": "high_detail_material_reference"
+    },
+    {
+      "filename": "ext_06_n42rf_senex_side_profile.jpg",
+      "wikimedia_title": "File:NOAA Lockheed WP-3D Orion \"Hurricane Hunter\" (N42RF) at SENEX Air Quality-Climate Research Study (9119691512).jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/1/11/NOAA_Lockheed_WP-3D_Orion_%22Hurricane_Hunter%22_%28N42RF%29_at_SENEX_Air_Quality-Climate_Research_Study_%289119691512%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "CC BY 2.0",
+      "tail_number": "N42RF",
+      "view": "front_head_on_symmetric",
+      "era": "classic_2013",
+      "resolution_px": [
+        1024,
+        496
+      ],
+      "bytes": 161629,
+      "sha256": "e64c9a19df4ca70bcc042a1e5b2cf02958e04ce4e6c07ece6582a609fd74d8fe",
+      "visible_features": "Dead-on frontal orthographic-like view: exact 5 deg wing dihedral, 4-prop spanwise spacing, LF radome width/height ratio (3.13), starboard-offset nose gust probe, port outboard 3-canister cloud-physics pylon, starboard inboard SFMR pod, 7-pane windshield",
+      "photomatch_suitability": "primary_front_photomatch"
+    },
+    {
+      "filename": "ext_07_n42rf_senex_nose_probe_radome.jpg",
+      "wikimedia_title": "File:Nose of NOAA Lockheed WP-3D Orion \"Hurricane Hunter\" (N42RF) at SENEX Air Quality-Climate Research Study (9119691394).jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/f3/Nose_of_NOAA_Lockheed_WP-3D_Orion_%22Hurricane_Hunter%22_%28N42RF%29_at_SENEX_Air_Quality-Climate_Research_Study_%289119691394%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "CC BY 2.0",
+      "tail_number": "N42RF",
+      "view": "nose_gust_probe_closeup_starboard",
+      "era": "classic_2013",
+      "resolution_px": [
+        1024,
+        801
+      ],
+      "bytes": 229012,
+      "sha256": "379cf0f54c55148dac23317a510c4ff9d987807fa5d012b135f6399b0bc90803",
+      "visible_features": "Macro closeup of starboard nose gust probe: white fairing root, diagonal strut to black nose radome, red/white barber-pole rings, 5-hole bare metal tip, windshield wipers, starboard SFMR pod, nose gear door",
+      "photomatch_suitability": "high_detail_sensor_reference"
+    },
+    {
+      "filename": "ext_08_n42rf_inflight_closeup.jpg",
+      "wikimedia_title": "File:Closeup of NOAA P-3 N42RF in flight; NOAA C-130 N6541C flying outboard of P-3.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/9d/Closeup_of_NOAA_P-3_N42RF_in_flight%3B_NOAA_C-130_N6541C_flying_outboard_of_P-3.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "N42RF",
+      "view": "starboard_3_4_inflight",
+      "era": "classic",
+      "resolution_px": [
+        1632,
+        1072
+      ],
+      "bytes": 957516,
+      "sha256": "ca9021541abd4c289d6b577aa896c30b8b078f4c348db1ecba7814bf7d796cab",
+      "visible_features": "Starboard in-flight profile showing forward starboard oval bubble window below US flag, nose gust probe, LF radome, starboard nacelles #3/#4, TDR tail cone, NOAA C-130 escort",
+      "photomatch_suitability": "high_starboard_reference"
+    },
+    {
+      "filename": "ext_09_n43rf_upgrade_nacelle.jpg",
+      "wikimedia_title": "File:NOAA WP-3D Orion receives upgrade.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/34/NOAA_WP-3D_Orion_receives_upgrade.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "N43RF",
+      "view": "front_port_3_4_inflight_hires",
+      "era": "classic",
+      "resolution_px": [
+        3074,
+        1913
+      ],
+      "bytes": 2293925,
+      "sha256": "278faa90f5feb114d7369084c2cc6b8c349888ced5123d76a47cd57cc3d41c69",
+      "visible_features": "3074x1913 master resolution of user_01 N43RF front-port 3/4: razor-sharp lettering, Miss Piggy door emblem, mission flags & hurricane tally, port window edges, dorsal SATCOM fairing",
+      "photomatch_suitability": "primary_exterior_photomatch"
+    },
+    {
+      "filename": "ext_10_n43rf_g4_tarmac.jpg",
+      "wikimedia_title": "File:NOAA Gulfstream IV (N49RF) and WP-3 Hurricane Hunter (N34RF).jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/d/d0/NOAA_Gulfstream_IV_%28N49RF%29_and_WP-3_Hurricane_Hunter_%28N34RF%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "N43RF",
+      "view": "port_profile_inflight_with_g4",
+      "era": "classic",
+      "resolution_px": [
+        3072,
+        2048
+      ],
+      "bytes": 583835,
+      "sha256": "1a42ffdcbd8b63d3c155a3c4688faf10a460e2416fc101b9015861635facb865",
+      "visible_features": "N43RF in flight behind NOAA G-IV N49RF: verifies classic NOAA livery consistency across fleet",
+      "photomatch_suitability": "secondary_livery_reference"
+    },
+    {
+      "filename": "ext_11_n42rf_underwing_ftf_gear.jpg",
+      "wikimedia_title": "File:Shuttle Tile Flight Test Fixture (FTF) on NOAA WP-3D Orion aircraft (EC87-0035-001).jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/44/Shuttle_Tile_Flight_Test_Fixture_%28FTF%29_on_NOAA_WP-3D_Orion_aircraft_%28EC87-0035-001%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "N42RF",
+      "view": "underwing_pylon_detail_bw",
+      "era": "classic_1987",
+      "resolution_px": [
+        3039,
+        2400
+      ],
+      "bytes": 2226116,
+      "sha256": "e4d37c6f2540a16981b1d1166f0d7fc2a8e71e2abc87d688a77689878a9260d9",
+      "visible_features": "Close-up of underwing hardpoint mounting bolts, fuel tank inspection doors, and fuselage side stencils beneath wing",
+      "photomatch_suitability": "detail_underwing_reference"
+    },
+    {
+      "filename": "ext_12_n42rf_n43rf_hangar_wide.jpg",
+      "wikimedia_title": "File:Inside NOAA AOC Hangar 5 MacDill AFB Tampa Florida.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/bd/Inside_NOAA_AOC_Hangar_5_MacDill_AFB_Tampa_Florida.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "N43RF",
+      "view": "elevated_port_side_hangar",
+      "era": "classic_2008",
+      "resolution_px": [
+        5000,
+        1392
+      ],
+      "bytes": 3498085,
+      "sha256": "4eb8cdcf0555d837eaead96f7bff0bd46d77cfdda133ee8f9d02da3412b78408",
+      "visible_features": "5000x1392 elevated port view of N43RF in Hangar 5: full upper wing walkway stripes, port wingtip gust probe, underwing cloud-physics pylon, OPEN aft cabin door + airstair, Miss Piggy emblem, mission flags",
+      "photomatch_suitability": "primary_upper_wing_and_door_reference"
+    },
+    {
+      "filename": "ext_13_n43rf_fema_ramp.jpg",
+      "wikimedia_title": "File:FEMA - 41176 - FEMA Administrator W. Craig Fugate at the NOAA Annual Hurricane.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/95/FEMA_-_41176_-_FEMA_Administrator_W._Craig_Fugate_at_the_NOAA_Annual_Hurricane.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "N43RF",
+      "view": "aft_entry_door_interior_frame",
+      "era": "classic_2009",
+      "resolution_px": [
+        4256,
+        2832
+      ],
+      "bytes": 8618812,
+      "sha256": "8296efd30143a65200a3ca16f6568c5ddfbc4cc502c98a5ba9ef53432aa3717e",
+      "visible_features": "Inside N43RF aft cabin looking forward past open yellow-trimmed plug door frame, overhead door strut, orange seat '02-040', quilted white blankets, cream cabinets",
+      "photomatch_suitability": "high_cabin_door_reference"
+    },
+    {
+      "filename": "ext_14_n42rf_an0199499_starboard.jpg",
+      "wikimedia_title": "File:Lockheed WP-3D Orion, NOAA AN0199499.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/1/13/Lockheed_WP-3D_Orion%2C_NOAA_AN0199499.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "GFDL 1.2",
+      "tail_number": "N42RF",
+      "view": "pure_port_side_profile_on_gear",
+      "era": "classic_1989",
+      "resolution_px": [
+        1024,
+        679
+      ],
+      "bytes": 235651,
+      "sha256": "e3313f4bef32d103cf3e725382332e60773b5430f17435bbc5e2d569240c8bd6",
+      "visible_features": "Dead-on pure PORT orthographic side profile on landing gear: primary photogrammetric reference for LF radome FS 318-510, TDR tail cone FS 1240-1420, exact port window stations, cheatline upsweep, HF wires",
+      "photomatch_suitability": "primary_side_profile_photomatch"
+    },
+    {
+      "filename": "cockpit_01_n42rf_flight_deck_wide.jpg",
+      "wikimedia_title": "File:Cockpit of NOAA Lockheed WP-3D Orion \"Hurricane Hunter\" (N42RF).jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/c9/Cockpit_of_NOAA_Lockheed_WP-3D_Orion_%22Hurricane_Hunter%22_%28N42RF%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "CC BY 2.0",
+      "tail_number": "N42RF",
+      "view": "cockpit_forward_wide_over_fe",
+      "era": "classic_2013",
+      "resolution_px": [
+        1024,
+        768
+      ],
+      "bytes": 251904,
+      "sha256": "dce848f4f92d498322f2040e4a15bc29d2a36084fa6f262fe2c496f0de2036ac",
+      "visible_features": "PRIMARY WP-3D FLIGHT DECK REFERENCE: 3-crew layout (Pilot, Copilot, FE), 4x4 analog Allison T56 engine block, 4 yellow/black glareshield fire E-handles, dual 4+4 tan power levers, fuel control deck, AFCS turn knob, flap lever, twin trim wheels, Hardman seats, W-yokes",
+      "photomatch_suitability": "primary_cockpit_photomatch"
+    },
+    {
+      "filename": "cockpit_02_n42rf_flight_station_ian.jpg",
+      "wikimedia_title": "File:Flight station of NOAA WP-3D NOAA42 Kermit.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/1/17/Flight_station_of_NOAA_WP-3D_NOAA42_Kermit.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "N42RF",
+      "view": "cockpit_3crew_inflight_overhead",
+      "era": "upgraded_2023",
+      "resolution_px": [
+        3025,
+        1958
+      ],
+      "bytes": 1512120,
+      "sha256": "de2748e4be60161bad9ee50ee4f9a22640787a42d76eb732a9b0c887d0e66a52",
+      "visible_features": "3-crew active flight in Hurricane Ian: full overhead electrical/start/oil-gauge panels, windshield wipers, standby compass, 3-crew seating ergonomics & eye heights (note: 2023 glass engine MFD upgrade vs classic 4x4 analog dials)",
+      "photomatch_suitability": "primary_overhead_and_ergonomics_reference"
+    },
+    {
+      "filename": "cockpit_03_n42rf_fema_2006.jpg",
+      "wikimedia_title": "File:FEMA - 24160 - Photograph by George Armstrong taken on 05-03-2006 in Alabama.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/be/FEMA_-_24160_-_Photograph_by_George_Armstrong_taken_on_05-03-2006_in_Alabama.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "N42RF",
+      "view": "cockpit_overhead_panel_closeup",
+      "era": "classic_2006",
+      "resolution_px": [
+        3008,
+        2000
+      ],
+      "bytes": 1975008,
+      "sha256": "41e107b983a98de67613586bac7b78d96eed614b1618756462a145317b64e57f",
+      "visible_features": "High-res closeup of classic-era N42RF overhead switch/breaker panels, overhead escape hatch surround, and light bar above windshield",
+      "photomatch_suitability": "high_overhead_reference"
+    },
+    {
+      "filename": "cockpit_04_p3c_panel_dn_st_86.jpg",
+      "wikimedia_title": "File:P-3C cockpit DN-ST-86-05938.JPEG",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/5d/P-3C_cockpit_DN-ST-86-05938.JPEG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "USN P-3C (baseline)",
+      "view": "cockpit_center_panel_and_fuel_pedestal",
+      "era": "classic_1986",
+      "resolution_px": [
+        2840,
+        1860
+      ],
+      "bytes": 1776681,
+      "sha256": "12869066d1a2569304b7a1c562ba06d2d08fb1d89a72cd31b43e6b3884c5f734",
+      "visible_features": "Ultra-sharp 2840x1860 close-up of identical Lockheed 4x4 Allison T56-A-14 gauge faces (SHP, TIT orange-arc, RPM %, Fuel Flow), fire E-handles, gear/flap/altimeter/ASI dials, and 5-tank fuel control deck",
+      "photomatch_suitability": "primary_instrument_dial_reference"
+    },
+    {
+      "filename": "cockpit_05_p3c_controls_pedestal.jpg",
+      "wikimedia_title": "File:P3C Cockpit 2.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/9d/P3C_Cockpit_2.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "CC BY-SA 3.0",
+      "tail_number": "USN P-3C (baseline)",
+      "view": "cockpit_center_pedestal_oblique",
+      "era": "classic",
+      "resolution_px": [
+        1944,
+        1296
+      ],
+      "bytes": 508910,
+      "sha256": "6a5ecadc52a8f4171d4a4ea0325d38e1a0d59e6b5ccff28f4bd18f7168e9516d",
+      "visible_features": "Macro closeup of dual 4+4 power levers, elevator trim wheels, fuel deck, AFCS autopilot panel & knurled turn knob, WING FLAPS T-handle lever, aft rudder/aileron trim knobs",
+      "photomatch_suitability": "primary_pedestal_reference"
+    },
+    {
+      "filename": "cockpit_06_p3c_cockpit_overview.jpg",
+      "wikimedia_title": "File:P3C Cockpit 1.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/bc/P3C_Cockpit_1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "CC BY-SA 3.0",
+      "tail_number": "USN P-3C (baseline)",
+      "view": "cockpit_wide_yokes_floor_pedestal",
+      "era": "classic",
+      "resolution_px": [
+        1944,
+        1296
+      ],
+      "bytes": 342518,
+      "sha256": "7e4dddcfa88d889da1a2b926ae0537696404a149554188fd7e38b47439855315",
+      "visible_features": "Wide unobstructed view of twin Lockheed W-yokes on floor columns, nosewheel steering tiller on port console, FE footrest plates behind pedestal, lower instrument panel & seats",
+      "photomatch_suitability": "primary_cockpit_structure_reference"
+    },
+    {
+      "filename": "cockpit_07_p3c_flight_engineer.jpg",
+      "wikimedia_title": "File:US Navy 011028-N-1523C-005 Flight Engineer aboard P-3C.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/84/US_Navy_011028-N-1523C-005_Flight_Engineer_aboard_P-3C.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "USN P-3C (baseline)",
+      "view": "cockpit_oblique_copilot_fe",
+      "era": "classic_2001",
+      "resolution_px": [
+        2000,
+        1312
+      ],
+      "bytes": 1495954,
+      "sha256": "c3f6a215639c1cfddcce5bdc5c924c1e40d48d02c00864260e43a02dd94d4575",
+      "visible_features": "Oblique flight deck view showing starboard side windshield posts, copilot & FE seating geometry, power levers & center engine block",
+      "photomatch_suitability": "secondary_cockpit_reference"
+    },
+    {
+      "filename": "cabin_01_n43rf_flight_director.jpg",
+      "wikimedia_title": "File:Flight Director Quinn Kalen at work station during flight to Hurricane Lee.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/cd/Flight_Director_Quinn_Kalen_at_work_station_during_flight_to_Hurricane_Lee.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "N43RF",
+      "view": "cabin_flight_director_console",
+      "era": "modern_2023",
+      "resolution_px": [
+        750,
+        500
+      ],
+      "bytes": 87775,
+      "sha256": "c762fe7cdc081abfb6c30a0742a61c5b5f59ad32eee0a3098b3c7b0688911681",
+      "visible_features": "Flight Director workstation next to forward oval bubble window on N43RF: desk, multi-screen storm tracking console, bulkhead porthole",
+      "photomatch_suitability": "high_cabin_workstation_reference"
+    },
+    {
+      "filename": "cabin_02_n42rf_senex_racks.jpg",
+      "wikimedia_title": "File:Air Sample Collection System on NOAA Lockheed WP-3D Orion \"Hurricane Hunter\" at Air Quality-Climate Research Study (9119691368).jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/8d/Air_Sample_Collection_System_on_NOAA_Lockheed_WP-3D_Orion_%22Hurricane_Hunter%22_at_Air_Quality-Climate_Research_Study_%289119691368%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "CC BY 2.0",
+      "tail_number": "N42RF",
+      "view": "external_chemistry_pod_interior",
+      "era": "classic_2013",
+      "resolution_px": [
+        1024,
+        768
+      ],
+      "bytes": 413146,
+      "sha256": "d38a2d3b5e8087dc140ff644c803e757e83a7850a743978c71cbe3f29c48fd4c",
+      "visible_features": "Interior detail of external air-sample canister rack pod (AWAS manifold)",
+      "photomatch_suitability": "detail_science_hardware_reference"
+    },
+    {
+      "filename": "cabin_03_wp3d_dropsonde_launch.jpg",
+      "wikimedia_title": "File:Fly01025 - Flickr - NOAA Photo Library.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/9d/Fly01025_-_Flickr_-_NOAA_Photo_Library.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "NOAA WP-3D",
+      "view": "cabin_dropsonde_axbt_launcher_1",
+      "era": "classic_2010",
+      "resolution_px": [
+        3264,
+        2448
+      ],
+      "bytes": 1462298,
+      "sha256": "4799509ff2ae65ec510ec1c6b9c0883c93ea30c3d6489530abf03f1444f4d9dd",
+      "visible_features": "PRIMARY DROPSONDE/AXBT REFERENCE: Operator loading large AXBT tube into 45-deg floor breech launcher next to white AVAPS GPS dropsonde tube, burnt-orange swivel seat '02-084', rolled window shade, cream AVAPS console rack, aluminum seat tracks",
+      "photomatch_suitability": "primary_cabin_dropsonde_reference"
+    },
+    {
+      "filename": "cabin_04_wp3d_probe_release.jpg",
+      "wikimedia_title": "File:Fly01027 - Flickr - NOAA Photo Library.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/3c/Fly01027_-_Flickr_-_NOAA_Photo_Library.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "NOAA WP-3D",
+      "view": "cabin_dropsonde_axbt_launcher_2",
+      "era": "classic_2010",
+      "resolution_px": [
+        3264,
+        2448
+      ],
+      "bytes": 1288198,
+      "sha256": "71e4491c73149ee11ad63b214b65b4111a95ec44a92afd5b74394d252dd18661",
+      "visible_features": "Operator seated in orange chair '02-084' holding sonde next to AVAPS console (dual Sony displays, switches, printer, laptop, bungee-strapped spare GPS dropsonde canisters at rack base)",
+      "photomatch_suitability": "primary_cabin_dropsonde_reference"
+    },
+    {
+      "filename": "cabin_05_n43rf_fema_tour.jpg",
+      "wikimedia_title": "File:FEMA - 41177 - FEMA Administrator W. Craig Fugate at the NOAA Annual Hurricane.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/3c/FEMA_-_41177_-_FEMA_Administrator_W._Craig_Fugate_at_the_NOAA_Annual_Hurricane.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "N43RF",
+      "view": "cabin_looking_fwd_to_cockpit_door",
+      "era": "classic_2009",
+      "resolution_px": [
+        2400,
+        3000
+      ],
+      "bytes": 1725520,
+      "sha256": "e688b3747a939a4d573a7bebf772630d28a8f7728a64c9060fe266c709bce7f1",
+      "visible_features": "Looking forward through cockpit doorway with curtains, 'FASTEN SEAT BELT' sign, WCM-2000 instrument rack on left, overhead luggage bins, flight deck overhead panel visible ahead",
+      "photomatch_suitability": "high_cabin_bulkhead_reference"
+    },
+    {
+      "filename": "cabin_06_n42rf_fema_24223.jpg",
+      "wikimedia_title": "File:FEMA - 24223 - Photograph by George Armstrong taken on 05-03-2006 in Alabama.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/44/FEMA_-_24223_-_Photograph_by_George_Armstrong_taken_on_05-03-2006_in_Alabama.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "N42RF",
+      "view": "exterior_port_wing_root_nacelle_belly",
+      "era": "classic_2006",
+      "resolution_px": [
+        3008,
+        2000
+      ],
+      "bytes": 1521723,
+      "sha256": "d0f33e102e9a3dc2140bd34bcd49cd7ce6bf57c07e01193f46334a7ce224c56c",
+      "visible_features": "Close-up underside of port wing root, #2 nacelle chin intake, red checkered rescue cutout, LF radome, nose gear",
+      "photomatch_suitability": "high_exterior_belly_reference"
+    },
+    {
+      "filename": "cabin_07_n42rf_fema_24224.jpg",
+      "wikimedia_title": "File:FEMA - 24224 - Photograph by George Armstrong taken on 05-03-2006 in Alabama.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/0/0c/FEMA_-_24224_-_Photograph_by_George_Armstrong_taken_on_05-03-2006_in_Alabama.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "N42RF",
+      "view": "cabin_full_aisle_and_dropsonde_demo",
+      "era": "classic_2006",
+      "resolution_px": [
+        3008,
+        2000
+      ],
+      "bytes": 1892242,
+      "sha256": "1947fffe0e52d0dbec74e668a8cf0e2023a87f110630fd451758c996fdcda240",
+      "visible_features": "PRIMARY MISSION CABIN AISLE VIEW: Full length of cabin looking forward — cream quilted wall/ceiling blankets, center ceiling aluminum air duct, 'FASTEN SEAT BELT' sign, dark non-skid floor & seat tracks, cream cabinets & AVAPS rack, crewman holding GPS dropsonde with parachute",
+      "photomatch_suitability": "primary_cabin_aisle_reference"
+    },
+    {
+      "filename": "cabin_08_wp3d_fema_30123.jpg",
+      "wikimedia_title": "File:FEMA - 30123 - FEMA Administrator Paulison in hurricane hunter aircraft.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/1/1c/FEMA_-_30123_-_FEMA_Administrator_Paulison_in_hurricane_hunter_aircraft.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "NOAA WP-3D",
+      "view": "cabin_mid_aft_ceiling_and_seats",
+      "era": "classic_2007",
+      "resolution_px": [
+        3000,
+        1917
+      ],
+      "bytes": 2793069,
+      "sha256": "8d320cb7324251a135c1ca7990bef470db96c9639d89796c70f3c71debca3bd9",
+      "visible_features": "Wide mid-aft cabin shot showing overhead lighting grates, ceiling duct rail, quilted wall blankets, orange observer seat back with life-vest pouch, window shade, double-bay racks",
+      "photomatch_suitability": "primary_cabin_aisle_reference"
+    },
+    {
+      "filename": "cabin_09_n43rf_idalia_cabin.jpg",
+      "wikimedia_title": "File:Flight through Tropical Storm Idalia on NOAA WP-3D Orion N43RF.jpg",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/fe/Flight_through_Tropical_Storm_Idalia_on_NOAA_WP-3D_Orion_N43RF.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "Public domain",
+      "tail_number": "N43RF",
+      "view": "overwing_nacelles_from_cabin_window",
+      "era": "modern_2023",
+      "resolution_px": [
+        4032,
+        2268
+      ],
+      "bytes": 1289093,
+      "sha256": "1eb014504f0d7e0df47710fedf2738ced3c659abf8d8e50320ea97a74bc70f70",
+      "visible_features": "4032x2268 cabin window view over port wing & engines #2/#1: exact overwing nacelle cowling latches, aft stainless exhaust pipes, upper wing fuel panels & black walkway outlines",
+      "photomatch_suitability": "primary_upper_nacelle_reference"
+    }
+  ]
+}

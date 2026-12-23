@@ -153,6 +153,7 @@ pub fn load_model_shared(model: HangarModel) -> Result<Arc<UsdAircraftAsset>, Ap
         HangarModel::C172 => UsdAircraftAsset::builtin(BuiltinAirframe::N642sp)?,
         HangarModel::C172p => UsdAircraftAsset::builtin(BuiltinAirframe::DEcjb)?,
         HangarModel::P38g => UsdAircraftAsset::p38g_shared()?,
+        HangarModel::Wp3d => UsdAircraftAsset::wp3d_shared()?,
         HangarModel::X500 => UsdAircraftAsset::x500_quadrotor_shared()?,
         HangarModel::FixedWingUav | HangarModel::External(_) => {
             UsdAircraftAsset::fixed_wing_uav_shared()?
@@ -169,6 +170,7 @@ pub fn load_model(model: HangarModel) -> Result<UsdAircraftAsset, AppSimError> {
         HangarModel::C172 => UsdAircraftAsset::embedded_n642sp()?,
         HangarModel::C172p => UsdAircraftAsset::embedded_c172p_d_ecjb()?,
         HangarModel::P38g => UsdAircraftAsset::p38g()?,
+        HangarModel::Wp3d => UsdAircraftAsset::wp3d()?,
         HangarModel::X500 => UsdAircraftAsset::x500_quadrotor()?,
         HangarModel::FixedWingUav | HangarModel::External(_) => UsdAircraftAsset::fixed_wing_uav()?,
         HangarModel::LunarLander => UsdAircraftAsset::lunar_lander()?,

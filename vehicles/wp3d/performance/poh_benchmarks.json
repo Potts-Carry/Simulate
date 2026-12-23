@@ -1,0 +1,140 @@
+{
+  "type_designator": "P3",
+  "reference_document": "NASA 548-HDBK-0001 (P-3B/Orion Airborne Laboratory Experimenter Handbook, Aug 2010: Sec 2.2-2.5, Table 2-3 stall buffet speeds at 70k/100k/133.5k lb, climb and altitude specs) and NOAA OMAO WP-3D Orion Fact Sheet (4x Allison T56-A-14 4,600 SHP each, 328 KTAS high-altitude cruise at 25,000 ft, 200-250 KIAS hurricane penetration, 4,500-6,000 pph cruise burn).",
+  "rated_bhp": 18400.0,
+  "tail_profile": {
+    "registration": "N43RF",
+    "serial_number": "5621",
+    "model_year": 1976,
+    "home_base_icao": "KLAL",
+    "powerplant_summary": "4x Allison T56-A-14 turboprop (4,600 SHP / 4,910 ESHP each) with Hamilton Standard 54H60-77 4-blade 13.5 ft propellers (13.54:1 reduction)",
+    "avionics_suite": "Classic NOAA WP-3D analog flight deck + LF C-band 5370 MHz belly radar + TDR X-band 9315 MHz tail Doppler radar + SFMR + AVAPS II dropsonde",
+    "wheel_fairings_installed": false,
+    "basic_empty_mass_kg": 32205.05,
+    "basic_empty_cg_in": 586.0,
+    "usable_fuel_kg": 28122.73
+  },
+  "fuselage_station_origin_in": 0.0,
+  "tolerances": {
+    "stall_kt": 5.0,
+    "climb_fpm": 400.0,
+    "cruise_ktas": 15.0,
+    "cruise_gph": 120.0,
+    "cruise_pct_bhp": 12.0,
+    "takeoff_pct": 15.0
+  },
+  "static_runup": null,
+  "stalls": [
+    {
+      "label": "Clean (flaps UP, gear UP), 0 deg bank, 115,000 lb (NASA 548-HDBK-0001 Table 2-3 interpolated)",
+      "flap_deg": 0.0,
+      "flap_norm": 0.0,
+      "bank_deg": 0.0,
+      "gross_mass_kg": 52163.12,
+      "target_kias": 131.0,
+      "target_kcas": 132.5
+    },
+    {
+      "label": "Landing flaps (40 deg, gear DOWN), 0 deg bank, 115,000 lb (NASA 548-HDBK-0001 Table 2-3 interpolated)",
+      "flap_deg": 40.0,
+      "flap_norm": 1.0,
+      "bank_deg": 0.0,
+      "gross_mass_kg": 52163.12,
+      "target_kias": 111.5,
+      "target_kcas": 114.2
+    },
+    {
+      "label": "Clean (flaps UP, gear UP), 0 deg bank, 133,500 lb (NASA 548-HDBK-0001 Table 2-3)",
+      "flap_deg": 0.0,
+      "flap_norm": 0.0,
+      "bank_deg": 0.0,
+      "gross_mass_kg": 60554.58,
+      "target_kias": 141.0,
+      "target_kcas": 142.3
+    },
+    {
+      "label": "Landing flaps (40 deg, gear DOWN), 0 deg bank, 133,500 lb (NASA 548-HDBK-0001 Table 2-3)",
+      "flap_deg": 40.0,
+      "flap_norm": 1.0,
+      "bank_deg": 0.0,
+      "gross_mass_kg": 60554.58,
+      "target_kias": 120.0,
+      "target_kcas": 122.5
+    }
+  ],
+  "climb_points": [
+    {
+      "pressure_alt_ft": 0.0,
+      "gross_mass_kg": 52163.12,
+      "climb_kcas": 185.0,
+      "target_kias": 185.0,
+      "lean_best_power": false,
+      "target_fpm": 2800.0,
+      "target_map_inhg": null
+    },
+    {
+      "pressure_alt_ft": 10000.0,
+      "gross_mass_kg": 52163.12,
+      "climb_kcas": 185.0,
+      "target_kias": 185.0,
+      "lean_best_power": false,
+      "target_fpm": 2050.0,
+      "target_map_inhg": null
+    },
+    {
+      "pressure_alt_ft": 20000.0,
+      "gross_mass_kg": 52163.12,
+      "climb_kcas": 180.0,
+      "target_kias": 180.0,
+      "lean_best_power": false,
+      "target_fpm": 1200.0,
+      "target_map_inhg": null
+    }
+  ],
+  "cruise_points": [
+    {
+      "pressure_alt_ft": 10000.0,
+      "gross_mass_kg": 52163.12,
+      "target_rpm": null,
+      "fixed_throttle": 0.51,
+      "target_pct_bhp": null,
+      "target_ktas": 265.0,
+      "target_gph": 150.0,
+      "target_map_inhg": null
+    },
+    {
+      "pressure_alt_ft": 25000.0,
+      "gross_mass_kg": 52163.12,
+      "target_rpm": null,
+      "fixed_throttle": 0.96,
+      "target_pct_bhp": null,
+      "target_ktas": 328.0,
+      "target_gph": 200.0,
+      "target_map_inhg": null
+    },
+    {
+      "pressure_alt_ft": 15000.0,
+      "gross_mass_kg": 52163.12,
+      "target_rpm": null,
+      "fixed_throttle": 1.0,
+      "target_pct_bhp": null,
+      "target_ktas": 385.0,
+      "target_gph": 260.0,
+      "target_map_inhg": null
+    }
+  ],
+  "takeoff_points": [
+    {
+      "label": "Normal takeoff, takeoff flaps (18 deg), 115,000 lb, SL ISA",
+      "pressure_alt_ft": 0.0,
+      "gross_mass_kg": 52163.12,
+      "flap_norm": 0.45,
+      "lift_off_kcas": 128.0,
+      "obstacle_kcas": 138.0,
+      "target_ground_roll_ft": 3450.0,
+      "target_total_50ft_ft": 4650.0,
+      "cg_fs_in": 586.0
+    }
+  ],
+  "empirical_segments": []
+}

@@ -320,7 +320,7 @@ impl CockpitRig {
             .filter(|_| self.supervisor.viewport_mode() == OperatorViewportMode::SensorAperture);
         sensor.map_or(ViewportRect::FULL, |maps| {
             let truth = maps.truth();
-            truth.outside_view_height_norm().map_or_else(
+            truth.operator_view_height_norm().map_or_else(
                 || fitted_rect(truth.sensor_size(), self.surface_size),
                 |height| ViewportRect {
                     height,

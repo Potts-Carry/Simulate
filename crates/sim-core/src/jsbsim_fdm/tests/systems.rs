@@ -69,3 +69,57 @@ fn the_rendered_ignition_follows_the_combined_command() {
         assert_eq!(ignition.master_on, magnetos != MagnetoSwitch::Off);
     }
 }
+
+#[test]
+fn four_engine_shafts_and_cockpit_accessors_report_all_engines() {
+    use crate::{AirframeArticulation, CockpitControls, PropellerShaft};
+
+    let art = AirframeArticulation {
+        propeller_rpm: 1_020.0,
+        propeller_phase_rad: 0.1,
+        propeller_right: PropellerShaft {
+            rpm: 1_010.0,
+            phase_rad: 0.2,
+            ..PropellerShaft::default()
+        },
+        propeller_extra: [
+            PropellerShaft {
+                rpm: 1_000.0,
+                phase_rad: 0.3,
+                blade_angle_deg: 35.0,
+                sense: 1.0,
+            },
+            PropellerShaft {
+                rpm: 0.0,
+                phase_rad: 0.4,
+                blade_angle_deg: 88.0,
+                sense: 1.0,
+            },
+        ],
+        propeller_feathered_extra: [false, true],
+        cockpit: CockpitControls {
+            throttle_norm: [0.60, 0.65],
+            throttle_extra: [0.70, 0.0],
+            prop_norm: [0.90, 0.91],
+            prop_extra: [0.92, 0.0],
+            mixture_norm: [1.0, 1.0],
+            mixture_extra: [0.85, 0.0],
+            ..CockpitControls::default()
+        },
+        ..AirframeArticulation::default()
+    };
+
+    assert_eq!(art.propeller_shaft(2).rpm, 1_000.0);
+    assert_eq!(art.propeller_shaft(3).blade_angle_deg, 88.0);
+    assert!(!art.propeller_is_feathered(2));
+    assert!(art.propeller_is_feathered(3));
+    let v2 = art.propeller_visual_for_engine(2, 1.0 / 60.0);
+    let v3 = art.propeller_visual_for_engine(3, 1.0 / 60.0);
+    assert!(v2.disc_opacity > 0.2 && v2.blade_opacity < 0.05);
+    assert_eq!(v3.disc_opacity, 0.0);
+    assert_eq!(v3.blade_opacity, 1.0);
+    assert_eq!(art.cockpit.throttle_for(2), 0.70);
+    assert_eq!(art.cockpit.prop_for(2), 0.92);
+    assert_eq!(art.cockpit.mixture_for(2), 0.85);
+    assert_eq!(art.cockpit.throttle_for(4), 0.0);
+}

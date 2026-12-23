@@ -21,6 +21,7 @@ impl Flight {
     ) -> WindshieldFlightInputs {
         let glass_cutoff_m = match self.free_vehicle() {
             Some(FreeFlightVehicle::JsbsimP38g) => 0.85,
+            Some(FreeFlightVehicle::JsbsimWp3d) => 1.55,
             _ => 0.92,
         };
         let articulation = is_cockpit_view.then(|| self.articulation());

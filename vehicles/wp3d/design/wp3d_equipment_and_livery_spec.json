@@ -1,0 +1,637 @@
+{
+  "title": "Lockheed WP-3D Orion Specialized Meteorological Equipment & Classic NOAA Livery Specification (N43RF Primary / N42RF Secondary)",
+  "primary_visual_references": [
+    "user_01_n43rf_front_port.jpg (N43RF classic livery, front-port 3/4 in flight)",
+    "user_02_n42rf_n43rf_starboard.jpg & ext_01_n42rf_n43rf_formation_hi.jpg (N42RF & N43RF formation, starboard profile)",
+    "ext_05_n43rf_hangar_front_port.jpg (N43RF hangar closeup: nose radome, LF radome two-tone paint, prop tips, nose gear)",
+    "ext_06_n42rf_senex_side_profile.jpg (N42RF dead-on front: symmetry, gust probe offset, LF radome width, underwing pylon, SFMR pod)",
+    "ext_07_n42rf_senex_nose_probe_radome.jpg (N42RF close-up: starboard nose gust probe fairing, strut, red/white stripes, 5-hole tip)",
+    "ext_12_n42rf_n43rf_hangar_wide.jpg (N43RF elevated port hangar view: open airstair door, Miss Piggy art, wingtip probe, underwing pylon, mission flags)",
+    "ext_14_n42rf_an0199499_starboard.jpg (N42RF pure port side profile on gear: TDR tail cone, LF radome, exact window stations)",
+    "cabin_09_n43rf_idalia_cabin.jpg (N43RF overwing nacelles #1/#2 exhaust tailpipes, walkway stripes, upper wing panels)"
+  ],
+  "wp3d_specialized_exterior_equipment": {
+    "lower_fuselage_cband_radome": {
+      "name": "Lower Fuselage (LF) C-Band Weather Surveillance Radar Radome",
+      "radar_specs": {
+        "band": "C-band",
+        "freq_mhz": 5370,
+        "wavelength_cm": 5.59,
+        "peak_power_kw": 70,
+        "beamwidth_deg": [
+          1.1,
+          4.1
+        ],
+        "rotation_rpm": 2.0
+      },
+      "envelope_factory_in": {
+        "fs_range_in": [
+          327.5,
+          472.7
+        ],
+        "length_in": 145.2,
+        "width_bl_range_in": [
+          -77.7,
+          77.7
+        ],
+        "width_in": 155.4,
+        "height_in": 52.8,
+        "bottom_wl_on_ground_in": 44.0,
+        "bottom_wl_in_flight_in": 28.0,
+        "provenance": "measured: one ellipsoid fits user_01, ext_01 and ext_08 with a 2 px median residual; the ground height is from ext_14. The 16 in difference in height is inferred from photographs only"
+      },
+      "usd_center_m": [
+        0.0,
+        4.7742,
+        -2.4282
+      ],
+      "shape": "Flattened ellipsoid carried under a belly fairing (FS 330-477) with a black equipment box behind it (FS 477-538)",
+      "two_tone_finish": {
+        "forward_erosion_cap": "Satin metallic silver-grey (#999ea3, metallic 0.35, roughness 0.35) covering forward-facing ~45% dome nose",
+        "aft_and_lower_dielectric_shell": "Gloss jet black (#111316, metallic 0.02, roughness 0.16) wrapping aft 55% sides and underside",
+        "provenance": "verified in user_01, ext_05, ext_06, ext_07"
+      }
+    },
+    "tail_doppler_radar_radome": {
+      "name": "Tail Doppler Radar (TDR) X-Band Rotating Dual-Beam Radome",
+      "radar_specs": {
+        "band": "X-band",
+        "freq_mhz": 9315,
+        "wavelength_cm": 3.22,
+        "peak_power_kw": 60,
+        "beamwidth_deg": [
+          1.35,
+          1.9
+        ],
+        "scan_mode": "F/AST fore-aft conical vertical scan"
+      },
+      "envelope_factory_in": {
+        "root_collar_fs_in": 1240.0,
+        "cylinder_end_fs_in": 1388.0,
+        "tip_fs_in": 1441.0,
+        "length_in": 201.0,
+        "center_wl_in": 177.0,
+        "provenance": "measured: ext_14 and ext_01"
+      },
+      "usd_root_m": [
+        0.0,
+        -16.5593,
+        0.6858
+      ],
+      "usd_tip_m": [
+        0.0,
+        -21.6647,
+        0.6858
+      ],
+      "shape": "Thick cylindrical fiberglass radome replacing the slender military P-3C MAD boom, terminating in a smooth blunt ogive cone",
+      "finish": "Gloss NOAA Aviation White (#f2f3f0) upper/sides, light grey shadow transition along lower seam (ext_01, ext_14)"
+    },
+    "nose_cband_radome": {
+      "name": "Nose C-Band Weather Radar Radome",
+      "envelope_factory_in": {
+        "fs_range_in": [
+          105.0,
+          162.0
+        ],
+        "length_in": 57.0,
+        "aft_diameter_in": 86.0,
+        "center_wl_in": 132.0
+      },
+      "finish": "Gloss black dielectric radome (#101215, roughness 0.15) with fine rain-erosion boot seam; crisp demarcation line around FS 162 stepping upward into matte black anti-glare strip (#1b1d20, roughness 0.72) directly ahead of windshield panes (ext_05, ext_07)"
+    },
+    "nose_gust_probe": {
+      "name": "Forward Turbulence / Air-Data Gust Probe ('Barber Pole')",
+      "mounting_critical_asymmetry": "OFFSET TO STARBOARD — NOT on aircraft centerline! Mounted on a streamlined white tubular fairing on the upper-starboard forward fuselage just right of the black nose radome (verified in ext_06, ext_07, user_01, ext_01)",
+      "envelope_factory_in": {
+        "root_fs_bl_wl_in": [
+          160.0,
+          50.0,
+          150.0
+        ],
+        "tip_fs_bl_wl_in": [
+          14.0,
+          50.0,
+          150.0
+        ],
+        "provenance": "measured: user_01, ext_08 and ext_09, uncertainty 4 in"
+      },
+      "usd_tip_m": [
+        1.27,
+        14.5811,
+        0.0
+      ],
+      "finish": "Alternating high-visibility red (#c82528) and white (#f2f3f0) barber-pole ring/helical bands (~2.5 in pitch, ~24 red rings), unpainted brushed-aluminum hemispherical 5-hole Rosemount gust sensor tip (ext_07)"
+    },
+    "port_wingtip_probe": {
+      "name": "Port Wingtip Gust / Aerosol Sampling Boom",
+      "mounting": "Forward-projecting striped boom from streamlined white wingtip pod on PORT wingtip ONLY (verified in user_01, ext_03, ext_12)",
+      "envelope_factory_in": {
+        "boom_root_fs_in": 522.0,
+        "boom_tip_fs_in": 413.0,
+        "boom_bl_in": -596.0,
+        "boom_wl_in": 145.0,
+        "provenance": "measured: user_01"
+      },
+      "usd_tip_m": [
+        -15.1384,
+        4.4465,
+        -0.127
+      ],
+      "finish": "Red-and-white barber-pole stripes matching nose gust probe, bare-metal conical sensor tip"
+    },
+    "outboard_port_underwing_cloud_physics_pylon": {
+      "name": "Underwing Cloud-Physics / PMS-DMT Spectrometer Pylon & Canisters",
+      "mounting": "Twin-strut aerodynamic pylon under PORT outboard wing outboard of Engine #1 (verified in ext_02, ext_06, ext_12; symmetric hardpoints exist on both wings per NASA Fig 4-13 STA 9-11 & 16-18)",
+      "envelope_factory_in": {
+        "bl_in": -465.0,
+        "fs_range_in": [
+          560.0,
+          628.0
+        ],
+        "wing_underside_wl_in": 127.0,
+        "canister_center_wl_in": 103.0,
+        "canister_count": 3,
+        "canister_length_in": 32.0,
+        "canister_diameter_in": 7.0
+      },
+      "finish": "White painted twin V-struts and cross-bar, brushed-aluminum / white cylindrical PMS/DMT optical array probes with forward-facing fork arms"
+    },
+    "sfmr_pod_starboard_wing_root": {
+      "name": "Stepped Frequency Microwave Radiometer (SFMR) / Inboard Wing-Root Pod",
+      "mounting": "Streamlined cylindrical-ogive white pod suspended on short pylon under STARBOARD inboard wing root between fuselage and Engine #3 (clearly visible in ext_06 & ext_07)",
+      "envelope_factory_in": {
+        "bl_in": 108.0,
+        "fs_range_in": [
+          525.0,
+          665.0
+        ],
+        "center_wl_in": 73.0,
+        "diameter_in": 22.0
+      },
+      "finish": "Gloss white with matte nadir dielectric window underneath"
+    },
+    "propellers_and_nacelles_visual_spec": {
+      "spinner": "Gloss/satin black conical-ogive spinner (#141618) with 4 circular blade-root cutouts & bare aluminum cuff rings (ext_05)",
+      "blades": "4x wide-chord paddle-tip Hamilton Standard 54H60-77 blades; inboard 42% matte black rubber de-icing boots (#1d1f22); outboard 58% light aircraft grey (#cfd2d0); classic NOAA tri-color warning tips: outer tip cap RED (#c82528, 3 in) -> WHITE band (#f2f3f0, 5 in) -> NAVY BLUE band (#183b66, 3 in) (verified in ext_02, ext_03, ext_05, ext_06)",
+      "nacelles": "Overwing Allison T56-A-14 nacelles painted Light Gull Grey (#b7bbb8); prominent rounded chin oil-cooler intake scoop under forward cowling with recessed radiator core; brushed titanium/stainless cylindrical jet exhaust tailpipe exiting straight aft over wing trailing edge with dark soot-weathered heat shroud (cabin_09)",
+      "nacelles_note": "station outline in wp3d_general_arrangement.json"
+    },
+    "antennas_and_external_fittings": [
+      {
+        "id": "hf_wire_antennas_dual",
+        "type": "twin_catenary_wires",
+        "provenance": "visible in user_01, ext_04, ext_14",
+        "fwd_mast_fs_in": 335.0,
+        "fwd_mast_top_wl_in": 227.5,
+        "aft_fin_fs_wl_in": [
+          1174.0,
+          399.0
+        ]
+      },
+      {
+        "id": "dorsal_vhf_blade_fwd",
+        "type": "swept_white_blade",
+        "fs_in": 300.0,
+        "wl_base_in": 217.5,
+        "height_in": 14.0
+      },
+      {
+        "id": "dorsal_gps_dome",
+        "type": "low_white_teardrop_dome",
+        "fs_in": 522.0,
+        "wl_base_in": 218.0,
+        "height_in": 5.0,
+        "provenance": "measured: ext_09, FS 507-540"
+      },
+      {
+        "id": "dorsal_satcom_radome",
+        "type": "low_profile_white_rectangular_fairing",
+        "fs_in": 779.5,
+        "length_in": 45.0,
+        "width_in": 22.0,
+        "height_in": 6.3,
+        "provenance": "measured: user_01 (FS 757-802)"
+      },
+      {
+        "id": "dorsal_vhf_blade_aft",
+        "type": "swept_white_blade",
+        "fs_in": 873.0,
+        "wl_base_in": 218.0,
+        "height_in": 9.5,
+        "provenance": "measured: user_01"
+      },
+      {
+        "id": "fin_cap_uhf_antenna",
+        "type": "small_tip_stub",
+        "fs_in": 1198.0,
+        "wl_base_in": 422.5,
+        "height_in": 6.62,
+        "provenance": "sourced: NASA Fig 2-2 (6.62 IN. REF)"
+      },
+      {
+        "id": "ventral_blade_aft_lf",
+        "type": "swept_black_blade",
+        "fs_in": 522.0,
+        "wl_base_in": 68.0,
+        "height_in": 29.0,
+        "provenance": "measured: user_01 and ext_14"
+      },
+      {
+        "id": "dropsonde_axbt_belly_chutes",
+        "type": "flush_aft_belly_ejector_ports",
+        "fs_range_in": [
+          815.0,
+          845.0
+        ],
+        "bl_in": 22.0,
+        "wl_in": 82.0,
+        "provenance": "verified from cabin_03/04 launch tubes"
+      },
+      {
+        "id": "apu_exhaust_door",
+        "type": "flush_starboard_louver",
+        "fs_in": 300.0,
+        "bl_in": 58.0,
+        "wl_in": 115.0,
+        "provenance": "sourced: NASA 548-HDBK-0001 Sec 3.4.3"
+      },
+      {
+        "id": "dorsal_beacon",
+        "type": "red_rotating_beacon",
+        "fs_in": 831.0,
+        "wl_base_in": 217.8,
+        "provenance": "measured: user_01"
+      },
+      {
+        "id": "pitot_static_mast_pair",
+        "type": "l_mast",
+        "fs_in": 247.0,
+        "wl_in": 146.0,
+        "provenance": "measured: user_01"
+      }
+    ]
+  },
+  "fuselage_windows_and_doors_asymmetric": {
+    "note": "Port and starboard window layouts differ. Port stations were solved jointly from user_01 and ext_14 (agreement within 6 in) and checked against ext_12; starboard stations come from ext_01 and ext_08.",
+    "port_side_left": [
+      {
+        "id": "PortEscapeOval",
+        "fs_in": 252.4,
+        "wl_in": 180.3,
+        "width_in": 10.8,
+        "height_in": 9.2,
+        "shape": "oval"
+      },
+      {
+        "id": "PortFwdBubble",
+        "fs_in": 343.5,
+        "wl_in": 165.5,
+        "width_in": 20.5,
+        "height_in": 23.5,
+        "shape": "oval",
+        "bubble_protrusion_in": 4.5
+      },
+      {
+        "id": "PortMidBubble",
+        "fs_in": 503.0,
+        "wl_in": 165.5,
+        "width_in": 20.5,
+        "height_in": 23.5,
+        "shape": "oval",
+        "bubble_protrusion_in": 4.5
+      },
+      {
+        "id": "PortCabin1",
+        "fs_in": 559.5,
+        "wl_in": 165.0,
+        "width_in": 14.5,
+        "height_in": 18.0,
+        "shape": "rounded_rectangle"
+      },
+      {
+        "id": "PortCabin2",
+        "fs_in": 644.5,
+        "wl_in": 165.5,
+        "width_in": 14.5,
+        "height_in": 18.0,
+        "shape": "rounded_rectangle"
+      },
+      {
+        "id": "PortExitLow",
+        "fs_in": 718.0,
+        "wl_in": 152.5,
+        "width_in": 14.5,
+        "height_in": 18.0,
+        "shape": "rounded_rectangle"
+      },
+      {
+        "id": "PortCabin3",
+        "fs_in": 757.0,
+        "wl_in": 162.5,
+        "width_in": 14.5,
+        "height_in": 18.0,
+        "shape": "rounded_rectangle"
+      },
+      {
+        "id": "PortAftBubble",
+        "fs_in": 887.0,
+        "wl_in": 165.5,
+        "width_in": 20.5,
+        "height_in": 23.5,
+        "shape": "oval",
+        "bubble_protrusion_in": 4.5
+      },
+      {
+        "id": "PortAftPort",
+        "fs_in": 1018.0,
+        "wl_in": 177.5,
+        "width_in": 9.5,
+        "height_in": 9.5,
+        "shape": "oval"
+      },
+      {
+        "id": "PortEntryDoor",
+        "fs_range_in": [
+          829.0,
+          857.0
+        ],
+        "wl_range_in": [
+          126.0,
+          198.0
+        ],
+        "type": "inward plug door with folding airstair",
+        "provenance": "interpolated in ext_12, uncertainty 5 in"
+      }
+    ],
+    "starboard_side_right": [
+      {
+        "id": "StbdFwdBubble",
+        "fs_in": 343.5,
+        "wl_in": 165.5,
+        "width_in": 20.5,
+        "height_in": 23.5,
+        "shape": "oval",
+        "bubble_protrusion_in": 4.5
+      },
+      {
+        "id": "StbdCabin1",
+        "fs_in": 485.5,
+        "wl_in": 165.5,
+        "width_in": 14.5,
+        "height_in": 18.0,
+        "shape": "rounded_rectangle"
+      },
+      {
+        "id": "StbdCabin2Exit",
+        "fs_in": 623.0,
+        "wl_in": 163.0,
+        "width_in": 14.5,
+        "height_in": 18.0,
+        "shape": "rounded_rectangle"
+      },
+      {
+        "id": "StbdCabin3",
+        "fs_in": 753.0,
+        "wl_in": 165.5,
+        "width_in": 14.5,
+        "height_in": 18.0,
+        "shape": "rounded_rectangle"
+      },
+      {
+        "id": "StbdAftBubble",
+        "fs_in": 884.0,
+        "wl_in": 165.5,
+        "width_in": 20.5,
+        "height_in": 23.5,
+        "shape": "oval",
+        "bubble_protrusion_in": 4.5
+      },
+      {
+        "id": "StbdAftPort1",
+        "fs_in": 965.0,
+        "wl_in": 167.5,
+        "width_in": 9.5,
+        "height_in": 9.5,
+        "shape": "oval"
+      },
+      {
+        "id": "StbdAftPort2",
+        "fs_in": 1003.0,
+        "wl_in": 167.5,
+        "width_in": 9.5,
+        "height_in": 9.5,
+        "shape": "oval"
+      }
+    ]
+  },
+  "classic_noaa_livery_spec": {
+    "era": "Classic NOAA 'UNITED STATES DEPT. OF COMMERCE' scheme (ca. 1980-2015), matching user_01 and user_02",
+    "variants": {
+      "primary": {
+        "id": "n43rf_classic",
+        "registration": "N43RF",
+        "nickname": "Miss Piggy",
+        "door_art": "Miss Piggy Hurricane Hunter circular emblem at FS 809, WL 161 (port)"
+      },
+      "secondary": {
+        "id": "n42rf_classic",
+        "registration": "N42RF",
+        "nickname": "Kermit",
+        "door_art": "Kermit the Frog Hurricane Hunter cartoon emblem (port)"
+      }
+    },
+    "color_palette_spec": {
+      "upper_fuselage_and_fin_white": {
+        "spec": "FED-STD-595 17875 Insignia Gloss White",
+        "srgb_hex": "#F2F3F0",
+        "metallic": 0.0,
+        "roughness": 0.22
+      },
+      "lower_belly_wings_nacelles_grey": {
+        "spec": "FED-STD-595 16440 Gloss Light Gull Grey",
+        "srgb_hex": "#B7BBB8",
+        "metallic": 0.05,
+        "roughness": 0.28
+      },
+      "cheatline_noaa_sky_blue": {
+        "spec": "NOAA Cerulean / Sky Blue (Pantone 2925C approx)",
+        "srgb_hex": "#4E96C4",
+        "metallic": 0.0,
+        "roughness": 0.24
+      },
+      "cheatline_noaa_navy_blue": {
+        "spec": "NOAA Deep Navy Blue (Pantone 289C approx)",
+        "srgb_hex": "#15365C",
+        "metallic": 0.0,
+        "roughness": 0.24
+      },
+      "nose_and_lf_radome_gloss_black": {
+        "spec": "Dielectric Gloss Black",
+        "srgb_hex": "#111316",
+        "metallic": 0.02,
+        "roughness": 0.16
+      },
+      "antiglare_matte_black": {
+        "spec": "FED-STD-595 37038 Matte Anti-Glare Black",
+        "srgb_hex": "#1C1E21",
+        "metallic": 0.0,
+        "roughness": 0.78
+      },
+      "lf_radome_silver_cap": {
+        "spec": "Satin Erosion-Boot Silver Grey",
+        "srgb_hex": "#999EA3",
+        "metallic": 0.35,
+        "roughness": 0.35
+      },
+      "gust_probe_and_prop_warning_red": {
+        "spec": "FED-STD-595 11136 Insignia Red",
+        "srgb_hex": "#C82528",
+        "metallic": 0.0,
+        "roughness": 0.26
+      },
+      "rescue_arrow_yellow": {
+        "spec": "FED-STD-595 13538 Orange-Yellow",
+        "srgb_hex": "#E3A724",
+        "metallic": 0.0,
+        "roughness": 0.32
+      },
+      "lettering_black": {
+        "spec": "FED-STD-595 17038 Gloss Black",
+        "srgb_hex": "#141618",
+        "metallic": 0.0,
+        "roughness": 0.25
+      },
+      "wing_walkway_outline": {
+        "spec": "Dark Charcoal Non-Skid Border",
+        "srgb_hex": "#35393C",
+        "metallic": 0.0,
+        "roughness": 0.75
+      }
+    },
+    "cheatline_geometry": {
+      "center_wl_in": 143.7,
+      "level_to_fs_in": 1000.0,
+      "rise_at_fs_1236_in": 7.4,
+      "taper": "full width to FS 1140, a quarter of it at FS 1236",
+      "point": "two arcs meeting just behind the radome joint",
+      "bands_half_height_in": {
+        "sky_blue_core": 3.35,
+        "white_gap_to": 4.4,
+        "navy_pinstripe_to": 5.5
+      },
+      "lower_grey_starts_immediately_below": "lower navy pinstripe",
+      "provenance": "measured: ext_09 close-up, user_01 and ext_08"
+    },
+    "fuselage_titles": {
+      "text": "UNITED STATES DEPT. OF COMMERCE",
+      "font_style": "Bold condensed squared-corner uppercase sans-serif (Eurostile Bold Condensed / Microgramma / US Federal Aircraft Block — flat vertical sides with tight corner fillets on U, D, S, O, C, R)",
+      "letter_height_in": 16.1,
+      "stroke_in": 2.75,
+      "reading_direction": "Left-to-right on BOTH sides (never mirrored!)",
+      "center_fs_wl_in": [
+        654.5,
+        189.0
+      ],
+      "length_in": 449.0,
+      "provenance": "measured: user_01, ext_01, ext_08 and ext_14, repeat agreement 4 in"
+    },
+    "national_flags": {
+      "rule": "50-star US Flag, blue union canton ALWAYS facing FORWARD (toward aircraft nose) on both port and starboard sides!",
+      "forward_fuselage_flag": {
+        "fs_center_in": 366.0,
+        "wl_center_in": 189.5,
+        "width_in": 40.0,
+        "height_in": 21.0,
+        "sides": [
+          "port",
+          "starboard"
+        ]
+      },
+      "vertical_fin_flag": {
+        "fs_center_in": 1182.0,
+        "wl_center_in": 311.0,
+        "width_in": 39.0,
+        "height_in": 20.5,
+        "sides": [
+          "port",
+          "starboard"
+        ]
+      }
+    },
+    "vertical_fin_noaa_emblem_and_reg": {
+      "noaa_meatball_emblem": {
+        "fs_center_in": 1182.0,
+        "wl_center_in": 276.0,
+        "diameter_in": 36.0,
+        "design": "Navy disc with white 'NOAA', a broad white gull across the middle, and light blue sea below",
+        "sides": [
+          "port",
+          "starboard"
+        ]
+      },
+      "tail_registration": {
+        "text_primary": "N43RF",
+        "text_secondary": "N42RF",
+        "fs_center_in": 1173.0,
+        "wl_center_in": 239.5,
+        "letter_height_in": 11.4,
+        "color": "lettering_black",
+        "font_style": "Same bold condensed squared-corner sans-serif as fuselage title",
+        "sides": [
+          "port",
+          "starboard"
+        ]
+      }
+    },
+    "stencils_and_mission_markings": [
+      {
+        "id": "prop_danger_stripe",
+        "fs_in": 425.0,
+        "wl_range_in": [
+          85.0,
+          128.0
+        ],
+        "description": "Thin red/white arc with 'DANGER -> PROPELLER' stencil on lower fuselage aligned with inboard prop plane (ext_05, user_01)"
+      },
+      {
+        "id": "rescue_cut_box",
+        "fs_in": 290.0,
+        "wl_in": 106.0,
+        "size_in": [
+          16.0,
+          16.0
+        ],
+        "description": "Red-and-white dashed rescue cut-in square on lower forward fuselage (ext_05, cabin_06)"
+      },
+      {
+        "id": "rescue_arrows_yellow",
+        "locations": [
+          "port FS 280 WL 176",
+          "port FS 321 WL 197",
+          "port FS 738 WL 172.5",
+          "port FS 870.5 WL 155.5",
+          "starboard FS 262.5 WL 191.5",
+          "starboard FS 649.5 WL 175"
+        ]
+      },
+      {
+        "id": "mission_flags_and_hurricane_tally_n43rf",
+        "side": "port",
+        "fs_range_in": [
+          890.0,
+          975.0
+        ],
+        "wl_range_in": [
+          105.5,
+          136.5
+        ],
+        "description": "Rows of visited-country flags above neat rows of red hurricane storm-eye penetration symbols directly below the port aft cheatline (user_01, ext_12)"
+      },
+      {
+        "id": "nose_gear_door_crew_names",
+        "side": "port_nose_gear_door",
+        "description": "Black stencil names of Flight Engineer & Crew Chief on outer port nose gear clamshell door (ext_03, ext_12)"
+      }
+    ]
+  }
+}

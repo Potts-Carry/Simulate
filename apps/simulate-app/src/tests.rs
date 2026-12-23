@@ -44,7 +44,8 @@ fn free_flight_vehicles_cycle_step_and_accept_system_controls() -> Result<(), Ap
         throttle: 0.72,
         ..ControlInputs::default()
     };
-    for _ in 0..7 {
+    // The WP-3D makes eight vehicles in the cycle.
+    for _ in 0..8 {
         flight.advance_by(0.05, cruise, SimTimeScale::RealTime)?;
         let next = flight.cycle_vehicle()?;
         if next == FreeFlightVehicle::AviateX500Direct

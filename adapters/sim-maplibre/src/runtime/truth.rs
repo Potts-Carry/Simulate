@@ -42,7 +42,7 @@ mod celestial;
 mod dials;
 mod display_only;
 mod ground;
-mod outside;
+mod operator_view;
 mod ownship;
 mod slots;
 #[cfg(test)]
@@ -117,7 +117,7 @@ pub struct TruthSceneMap {
     sensor_slot: ViewSlotId,
     otw_size: [u32; 2],
     sensor_size: [u32; 2],
-    outside_view: outside::OutsideView,
+    operator_view: operator_view::OperatorView,
     extra_slots: BTreeMap<ViewSlotId, [u32; 2]>,
     request_overscan: f64,
     last_otw_stamp: Option<ConformalFrameStamp>,
@@ -201,7 +201,7 @@ impl TruthSceneMap {
             sensor_slot,
             otw_size: config.otw_size,
             sensor_size: config.sensor_size,
-            outside_view: outside::OutsideView::hidden(config.sensor_size),
+            operator_view: operator_view::OperatorView::hidden(config.sensor_size),
             extra_slots: BTreeMap::new(),
             request_overscan: config.request_overscan.max(1.0),
             last_otw_stamp: None,
@@ -382,9 +382,9 @@ impl TruthSceneMap {
                     scene.sunlit_bounds(),
                 );
             }
-            self.record_outside_scenery(&mut otw_records, slot, stamp, scene.sunlit_bounds());
+            self.record_operator_scenery(&mut otw_records, slot, stamp, scene.sunlit_bounds());
             draws.insert(slot, scene);
-            // The optical slot has no atmosphere. Only the OTW eyes and an outside
+            // The optical slot has no atmosphere. Only the OTW eyes and an operator
             // view provide the scenery records used by foliage and water.
             if !self.is_optical(slot) {
                 self.record_atmosphere_slot(&mut otw_records, slot, size, stamp);
@@ -466,6 +466,7 @@ impl TruthSceneMap {
             slot,
             shutter_s: self.shutter_s,
             hide_cockpit_controls: self.hide_cockpit_controls,
+            wipers_on_glass: self.weather.windshield.wiper_sweeping(),
         };
         SlotScene {
             draws: pack_slot_draws(&library, frame.aircraft, polar_skiway, &view),

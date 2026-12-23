@@ -80,8 +80,10 @@ pub struct SystemControls {
     pub mixture_split: Option<[f64; 2]>,
     /// Optional independent left/right propeller governor overrides `[left, right]` in `0..=1`.
     pub prop_pitch_split: Option<[f64; 2]>,
-    /// Curtiss Electric full-feathering switches `[left_feathered, right_feathered]`.
+    /// Propeller full-feathering switches `[engine_0, engine_1]`, engines counted from port.
     pub prop_feather: [bool; 2],
+    /// Extra propeller full-feathering switches `[engine_2, engine_3]` on 3- and 4-engine aircraft.
+    pub prop_feather_extra: [bool; 2],
     /// Left and right hydraulic coolant-radiator exit flap openings `[left, right]` in `0..=1`.
     pub coolant_flap_norm: [f64; 2],
     /// Left and right electric oil-cooler shutter openings `[left, right]` in `0..=1`.
@@ -104,6 +106,17 @@ pub struct SystemControls {
 }
 
 impl SystemControls {
+    /// Feathers or unfeathers the outermost propeller on one side of an aircraft with `engines`.
+    pub const fn toggle_outer_feather(&mut self, starboard: bool, engines: usize) {
+        let ([e0, e1], [e2, e3]) = (self.prop_feather, self.prop_feather_extra);
+        match (starboard, engines) {
+            (false, _) => self.prop_feather = [!e0, e1],
+            (true, 0..=2) => self.prop_feather = [e0, !e1],
+            (true, 3) => self.prop_feather_extra = [!e2, e3],
+            (true, _) => self.prop_feather_extra = [e2, !e3],
+        }
+    }
+
     /// Everything set for flight: both magnetos, full rich, fine pitch, gear
     /// down, landing light on, brakes and flaps off, normal automatic cooling flaps.
     pub const fn running_defaults() -> Self {
@@ -120,6 +133,7 @@ impl SystemControls {
             mixture_split: None,
             prop_pitch_split: None,
             prop_feather: [false; 2],
+            prop_feather_extra: [false; 2],
             coolant_flap_norm: [0.20; 2],
             oil_shutter_norm: [0.20; 2],
             gear_down: true,
@@ -193,6 +207,7 @@ pub(super) struct SystemNodes {
     prop_pitch: Option<NodeId>,
     prop_pitch_aux: [Option<NodeId>; 3],
     feather: [Option<NodeId>; 2],
+    feather_extra: [Option<NodeId>; 2],
     coolant_flap: [Option<NodeId>; 2],
     oil_shutter: [Option<NodeId>; 2],
     trim: [Option<NodeId>; 3],
@@ -234,6 +249,10 @@ impl SystemNodes {
             feather: [
                 node("fcs/feather-left-norm")?,
                 node("fcs/feather-right-norm")?,
+            ],
+            feather_extra: [
+                node("fcs/feather-engine-2-norm")?,
+                node("fcs/feather-engine-3-norm")?,
             ],
             coolant_flap: [
                 node("fcs/coolant-flap-left-norm")?,
@@ -323,16 +342,19 @@ impl SystemNodes {
     ) -> Result<(), BlockError> {
         let [t_left, t_right] = controls.throttle_split.unwrap_or([throttle, throttle]);
         let [f_left, f_right] = controls.prop_feather;
-        let eff_left = if f_left { 0.0 } else { t_left };
-        let eff_right = if f_right { 0.0 } else { t_right };
-        if let Some(node) = self.throttle_0 {
-            fdm.write_node(node, eff_left).map_err(fdm_error)?;
-        }
-        if let Some(Some(node)) = self.throttle_aux.first() {
-            fdm.write_node(*node, eff_right).map_err(fdm_error)?;
-        }
-        for node in self.throttle_aux.into_iter().skip(1).flatten() {
-            fdm.write_node(node, throttle).map_err(fdm_error)?;
+        let [f_2, f_3] = controls.prop_feather_extra;
+        let [t1, t2, t3] = self.throttle_aux;
+        let second = self.second_engine_side([t_left, t_right]);
+        let pairs = [
+            (self.throttle_0, if f_left { 0.0 } else { t_left }),
+            (t1, if f_right { 0.0 } else { second }),
+            (t2, if f_2 { 0.0 } else { t_right }),
+            (t3, if f_3 { 0.0 } else { t_right }),
+        ];
+        for (node, value) in pairs {
+            if let Some(node) = node {
+                fdm.write_node(node, value).map_err(fdm_error)?;
+            }
         }
         Ok(())
     }
@@ -346,8 +368,8 @@ impl SystemNodes {
         } else {
             controls.mixture_norm
         };
-        let [m_left, m_right] = controls.mixture_split.unwrap_or([base_mix, base_mix]);
-        let [p_left, p_right] = controls
+        let mixtures = controls.mixture_split.unwrap_or([base_mix, base_mix]);
+        let pitches = controls
             .prop_pitch_split
             .unwrap_or([controls.prop_pitch_norm, controls.prop_pitch_norm]);
         let [f_left, f_right] = controls.prop_feather;
@@ -361,8 +383,8 @@ impl SystemNodes {
         let commands = [
             (self.magnetos, controls.magnetos.magneto_cmd()),
             (self.starter, flag(cranking)),
-            (self.mixture, if f_left { 0.0 } else { m_left }),
-            (self.prop_pitch, if f_left { 0.0 } else { p_left }),
+            (self.mixture, if f_left { 0.0 } else { mixtures[0] }),
+            (self.prop_pitch, if f_left { 0.0 } else { pitches[0] }),
             (self.cutoff, flag(controls.fuel_cutoff)),
             (
                 self.flaps.filter(|_| !controls.flap_valve_closed),
@@ -386,32 +408,48 @@ impl SystemNodes {
                 fdm.write_node(node, value).map_err(fdm_error)?;
             }
         }
-        self.write_aux_engine_controls(fdm, base_mix, m_right, p_right, f_right, controls)
+        self.write_aux_engine_controls(fdm, mixtures, pitches, controls)
+    }
+
+    /// The side's setting that engine 1 follows: the port side's inboard engine of four, or the
+    /// starboard engine of two.
+    fn second_engine_side(&self, [left, right]: [f64; 2]) -> f64 {
+        match self.throttle_aux {
+            [_, _, Some(_)] => left,
+            _ => right,
+        }
     }
 
     fn write_aux_engine_controls(
         &self,
         fdm: &mut Fdm,
-        base_mix: f64,
-        m_right: f64,
-        p_right: f64,
-        f_right: bool,
+        mixtures: [f64; 2],
+        pitches: [f64; 2],
         controls: SystemControls,
     ) -> Result<(), BlockError> {
-        if let Some(Some(node)) = self.mixture_aux.first() {
-            fdm.write_node(*node, if f_right { 0.0 } else { m_right })
-                .map_err(fdm_error)?;
-        }
-        for node in self.mixture_aux.into_iter().skip(1).flatten() {
-            fdm.write_node(node, base_mix).map_err(fdm_error)?;
-        }
-        if let Some(Some(node)) = self.prop_pitch_aux.first() {
-            fdm.write_node(*node, if f_right { 0.0 } else { p_right })
-                .map_err(fdm_error)?;
-        }
-        for node in self.prop_pitch_aux.into_iter().skip(1).flatten() {
-            fdm.write_node(node, controls.prop_pitch_norm)
-                .map_err(fdm_error)?;
+        let ([_, m_right], [_, p_right]) = (mixtures, pitches);
+        let m_second = self.second_engine_side(mixtures);
+        let p_second = self.second_engine_side(pitches);
+        let [_, f1] = controls.prop_feather;
+        let [m1, m2, m3] = self.mixture_aux;
+        let [p1, p2, p3] = self.prop_pitch_aux;
+        let [fe2, fe3] = self.feather_extra;
+        let [f2, f3] = controls.prop_feather_extra;
+        let flag = |on: bool| if on { 1.0 } else { 0.0 };
+        let cmds = [
+            (m1, if f1 { 0.0 } else { m_second }),
+            (m2, if f2 { 0.0 } else { m_right }),
+            (m3, if f3 { 0.0 } else { m_right }),
+            (p1, if f1 { 0.0 } else { p_second }),
+            (p2, if f2 { 0.0 } else { p_right }),
+            (p3, if f3 { 0.0 } else { p_right }),
+            (fe2, flag(f2)),
+            (fe3, flag(f3)),
+        ];
+        for (node, value) in cmds {
+            if let Some(node) = node {
+                fdm.write_node(node, value).map_err(fdm_error)?;
+            }
         }
         Ok(())
     }
@@ -435,3 +473,6 @@ impl SystemNodes {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;

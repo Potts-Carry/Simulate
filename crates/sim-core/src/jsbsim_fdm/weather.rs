@@ -22,7 +22,6 @@ pub(super) struct WeatherNodes {
     p_sl_psf: Option<NodeId>,
     rh_pct: Option<NodeId>,
     gust_ned_fps: [Option<NodeId>; 3],
-    turb_ned_fps: [Option<NodeId>; 3],
     turb_type: Option<NodeId>,
     static_friction: Option<NodeId>,
     rolling_friction: Option<NodeId>,
@@ -45,11 +44,6 @@ impl WeatherNodes {
                 node("atmosphere/gust-north-fps")?,
                 node("atmosphere/gust-east-fps")?,
                 node("atmosphere/gust-down-fps")?,
-            ],
-            turb_ned_fps: [
-                node("atmosphere/turb-north-fps")?,
-                node("atmosphere/turb-east-fps")?,
-                node("atmosphere/turb-down-fps")?,
             ],
             turb_type: node("atmosphere/turb-type")?,
             static_friction: node("ground/static-friction-factor")?,
@@ -96,21 +90,14 @@ impl JsbsimFdmBlock {
             return Ok(());
         }
         self.latest.weather_override_active = true;
+        // JSBSim clears `atmosphere/turb-*-fps` on every step while its own turbulence
+        // model is off, so the Dryden velocity travels with the gust, which it keeps.
+        write_opt(&mut self.fdm, self.nodes.weather.turb_type, 0.0)?;
         write_opt_vec(
             &mut self.fdm,
             self.nodes.weather.gust_ned_fps,
-            sample.weather.gust_ned_m_s / METRES_PER_FOOT,
+            (sample.weather.gust_ned_m_s + turb_ned_m_s) / METRES_PER_FOOT,
         )?;
-        write_opt_vec(
-            &mut self.fdm,
-            self.nodes.weather.turb_ned_fps,
-            turb_ned_m_s / METRES_PER_FOOT,
-        )?;
-        if turb_ned_m_s.length_squared() > 1.0e-12
-            || sample.weather.gust_ned_m_s.length_squared() > 1.0e-12
-        {
-            write_opt(&mut self.fdm, self.nodes.weather.turb_type, 0.0)?;
-        }
         write_thermo(&mut self.fdm, &self.nodes.weather, sample)?;
         write_ground_friction(&mut self.fdm, &self.nodes.weather, sample)?;
         write_icing(&mut self.fdm, &self.nodes.weather, icing)?;

@@ -1,10 +1,12 @@
 //! Quantitative collective-motion order parameters and scaling benchmark harness.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
 
+#[cfg(not(target_arch = "wasm32"))]
 use crate::preset::FlockPreset;
 use crate::world::FlockWorld;
 
@@ -87,8 +89,23 @@ pub fn compute_metrics(world: &FlockWorld) -> FlockMetrics {
 
 /// Runs a deterministic CPU physics scaling benchmark across
 /// `[1_000, 4_000, 8_000, 12_000, 16_000, 32_000]` agents.
+///
+/// Returns an empty list on `wasm32-unknown-unknown` where monotonic `std::time::Instant`
+/// is unavailable.
 #[must_use]
 pub fn run_scaling_benchmark() -> Vec<BenchmarkSample> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        Vec::new()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        run_scaling_benchmark_native()
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn run_scaling_benchmark_native() -> Vec<BenchmarkSample> {
     let sizes = [1_000usize, 4_000, 8_000, 12_000, 16_000, 32_000];
     let mut results = Vec::with_capacity(sizes.len());
 

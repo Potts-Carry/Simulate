@@ -1,0 +1,360 @@
+{
+  "schema_version": 3,
+  "id": "wp3d",
+  "name": "Lockheed WP-3D Orion (NOAA Hurricane Hunter)",
+  "version": "1.0.0",
+  "kind": "FixedWing",
+  "assets": {
+    "geometry/landmarks.json": {
+      "sha256": "0f3c3a260627a38914c4482c352004c3c23107041b23325c8b88ca8e39fafa9f",
+      "size_bytes": 2316
+    },
+    "fdm/wp3d.xml": {
+      "sha256": "d43b87e8d27fde2b89066dfb8c01d29eaf18586841ef232caf8506ea508a2104",
+      "size_bytes": 109551
+    },
+    "performance/airspeed_envelope.json": {
+      "sha256": "ac8f54c53330f1c7ef3107431ab5f19a3e683a1095d27eb74bfa08f99de15a4f",
+      "size_bytes": 750
+    },
+    "performance/pitot_static_calibration.json": {
+      "sha256": "3ca8b7b7fcdbbf3e494c4f1e27ffafa4eb2b3749c32b632e5a6fa4a0914e6d46",
+      "size_bytes": 1327
+    },
+    "performance/poh_benchmarks.json": {
+      "sha256": "e437902c9e52f47bf9c55dc67303ca7a3cc9816a9db6d5d95b6204c7cd50d655",
+      "size_bytes": 4288
+    },
+    "wp3d-set.xml": {
+      "sha256": "e6d0b0bdb94c23f29af9385339763d663b63c41b578f6c374c46861303373d29",
+      "size_bytes": 664
+    },
+    "Liveries/catalog.json": {
+      "sha256": "1f0f20a393d403e097c0250ea32ad6a72a32dc76c81c5e6838806adf69f7afe1",
+      "size_bytes": 1827
+    },
+    "Models/Liveries/n43rf.xml": {
+      "sha256": "9590b19aa0a31dbc498d8922103e23ca739d3c0642746911271022da983c8df2",
+      "size_bytes": 1226
+    },
+    "Models/Liveries/n42rf.xml": {
+      "sha256": "c126eef4795fe883a95a92cc67c05f578d8eb8edacfb56fe0008e69ae0339971",
+      "size_bytes": 1218
+    },
+    "views/cameras.json": {
+      "sha256": "a4707ef85eda4b35cdb1b5a7a7fe860bcd4f993c3abb793488df871ef446d0ef",
+      "size_bytes": 6677
+    }
+  },
+  "components": [
+    {
+      "key": "fuselage",
+      "name": "WP-3D Pressurized Fuselage, Empennage & Mission Radomes",
+      "parent": null,
+      "translation_m": [0.0, 0.0, 0.0],
+      "rotation_xyzw": [0.0, 0.0, 0.0, 1.0],
+      "dry_mass_kg": 16205.05827,
+      "dry_inertia_body": [
+        [220000.0, 0.0, 0.0],
+        [0.0, 720000.0, 0.0],
+        [0.0, 0.0, 780000.0]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "wing_center_section",
+      "name": "NACA 0014-0012 Main Wing & Lockheed-Fowler Flap Assembly",
+      "parent": "fuselage",
+      "translation_m": [0.0, 0.0, 0.79],
+      "rotation_xyzw": [0.0, 0.0, 0.0, 1.0],
+      "dry_mass_kg": 8000.0,
+      "dry_inertia_body": [
+        [360000.0, 0.0, 0.0],
+        [0.0, 120000.0, 0.0],
+        [0.0, 0.0, 440000.0]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "nacelle_engine_1",
+      "name": "Engine #1 Port Outboard Allison T56-A-14 & HS 54H60-77",
+      "parent": "wing_center_section",
+      "translation_m": [3.9385, -9.0729, 0.2184],
+      "rotation_xyzw": [0.0, 0.0, 0.0, 1.0],
+      "dry_mass_kg": 2000.0,
+      "dry_inertia_body": [
+        [1800.0, 0.0, 0.0],
+        [0.0, 4200.0, 0.0],
+        [0.0, 0.0, 4200.0]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "nacelle_engine_2",
+      "name": "Engine #2 Port Inboard Allison T56-A-14 & HS 54H60-77",
+      "parent": "wing_center_section",
+      "translation_m": [4.0909, -4.7498, 0.5893],
+      "rotation_xyzw": [0.0, 0.0, 0.0, 1.0],
+      "dry_mass_kg": 2000.0,
+      "dry_inertia_body": [
+        [1800.0, 0.0, 0.0],
+        [0.0, 4200.0, 0.0],
+        [0.0, 0.0, 4200.0]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "nacelle_engine_3",
+      "name": "Engine #3 Starboard Inboard Allison T56-A-14 & HS 54H60-77",
+      "parent": "wing_center_section",
+      "translation_m": [4.0909, 4.7498, 0.5893],
+      "rotation_xyzw": [0.0, 0.0, 0.0, 1.0],
+      "dry_mass_kg": 2000.0,
+      "dry_inertia_body": [
+        [1800.0, 0.0, 0.0],
+        [0.0, 4200.0, 0.0],
+        [0.0, 0.0, 4200.0]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "nacelle_engine_4",
+      "name": "Engine #4 Starboard Outboard Allison T56-A-14 & HS 54H60-77",
+      "parent": "wing_center_section",
+      "translation_m": [3.9385, 9.0729, 0.2184],
+      "rotation_xyzw": [0.0, 0.0, 0.0, 1.0],
+      "dry_mass_kg": 2000.0,
+      "dry_inertia_body": [
+        [1800.0, 0.0, 0.0],
+        [0.0, 4200.0, 0.0],
+        [0.0, 0.0, 4200.0]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "fuel_wing_left",
+      "name": "Port Wing Integral Fuel Tanks (Tanks 1 & 2)",
+      "parent": "wing_center_section",
+      "translation_m": [-0.10, -5.80, 0.85],
+      "rotation_xyzw": [0.0, 0.0, 0.0, 1.0],
+      "dry_mass_kg": 0.0,
+      "dry_inertia_body": [
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0]
+      ],
+      "initial_fluid_mass_kg": 6350.29318,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "fuel_wing_right",
+      "name": "Starboard Wing Integral Fuel Tanks (Tanks 3 & 4)",
+      "parent": "wing_center_section",
+      "translation_m": [-0.10, 5.80, 0.85],
+      "rotation_xyzw": [0.0, 0.0, 0.0, 1.0],
+      "dry_mass_kg": 0.0,
+      "dry_inertia_body": [
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0]
+      ],
+      "initial_fluid_mass_kg": 6350.29318,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "fuel_center_box",
+      "name": "Center Wing Box Fuel Tank (Tank 5)",
+      "parent": "wing_center_section",
+      "translation_m": [0.0, 0.0, 1.17],
+      "rotation_xyzw": [0.0, 0.0, 0.0, 1.0],
+      "dry_mass_kg": 0.0,
+      "dry_inertia_body": [
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0]
+      ],
+      "initial_fluid_mass_kg": 4535.92370,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "mission_payload_station",
+      "name": "Science Consoles, AVAPS Dropsondes & Flight/Mission Crew",
+      "parent": "fuselage",
+      "translation_m": [0.90, 0.0, 0.25],
+      "rotation_xyzw": [0.0, 0.0, 0.0, 1.0],
+      "dry_mass_kg": 0.0,
+      "dry_inertia_body": [
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 2721.55422,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "imu_mount",
+      "name": "Inertial Navigation System (INS) Mount",
+      "parent": "fuselage",
+      "translation_m": [5.80, 0.0, 0.10],
+      "rotation_xyzw": [0.0, 0.0, 0.0, 1.0],
+      "dry_mass_kg": 0.0,
+      "dry_inertia_body": [
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "baro_mount",
+      "name": "Air Data Computer Barometer Mount",
+      "parent": "fuselage",
+      "translation_m": [5.80, 0.0, 0.10],
+      "rotation_xyzw": [0.0, 0.0, 0.0, 1.0],
+      "dry_mass_kg": 0.0,
+      "dry_inertia_body": [
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    },
+    {
+      "key": "fpv_camera_mount",
+      "name": "Forward Weather Reconnaissance Nose Camera Mount",
+      "parent": "fuselage",
+      "translation_m": [10.60, 0.0, 0.35],
+      "rotation_xyzw": [0.0, 0.0, 0.0, 1.0],
+      "dry_mass_kg": 0.0,
+      "dry_inertia_body": [
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0]
+      ],
+      "initial_fluid_mass_kg": 0.0,
+      "initial_payload_mass_kg": 0.0,
+      "attached": true,
+      "thermal_capacity_j_k": 0.0,
+      "nominal_power_w": 0.0
+    }
+  ],
+  "dynamics": {
+    "JsbsimXml": {
+      "aircraft_dir": "aircraft",
+      "model_name": "wp3d",
+      "entry_asset": "fdm/wp3d.xml",
+      "virtual_path": "aircraft/wp3d/wp3d.xml",
+      "additional_assets": []
+    }
+  },
+  "controls": {
+    "has_magnetos": false,
+    "has_starter": true,
+    "has_mixture": true,
+    "has_prop_pitch": true,
+    "has_fuel_cutoff": true,
+    "has_flaps": true,
+    "has_retractable_gear": true,
+    "has_wheel_brakes": true
+  },
+  "devices": [
+    {
+      "id": "imu",
+      "site": "imu_mount",
+      "kind": {
+        "Icm42688": {
+          "seed": 4301
+        }
+      }
+    },
+    {
+      "id": "barometer",
+      "site": "baro_mount",
+      "kind": {
+        "Bmp390": {
+          "bus_id": 0,
+          "i2c_addr": 118
+        }
+      }
+    },
+    {
+      "id": "fpv_camera",
+      "site": "fpv_camera_mount",
+      "kind": {
+        "PinholeCamera": {
+          "offset_body_m": [10.60, 0.0, 0.35],
+          "body_to_camera_xyzw": [0.5, 0.5, -0.5, 0.5],
+          "width": 800,
+          "height": 600,
+          "fx": 600.0,
+          "fy": 600.0,
+          "cx": 399.5,
+          "cy": 299.5,
+          "rate_hz": 30
+        }
+      }
+    },
+    {
+      "id": "pitot_static",
+      "site": "fuselage",
+      "kind": {
+        "PitotStatic": {
+          "pitot_body_m": [10.67, -1.15, 0.25],
+          "static_body_m": [10.24, -1.25, 0.25],
+          "probe": "lockheed_wp3d_dual_heated_nose_pitot_static",
+          "total_line_tau_s": 0.12,
+          "static_line_tau_s": 0.25
+        }
+      }
+    }
+  ],
+  "instrument_pack": {
+    "id": "wp3d-orion",
+    "version": "1.0.0",
+    "manifest_sha256": "e69fff6f1d326113f1e3bbb1ead4111a93e16cbb481d8133d9a904a679f781e9"
+  }
+}

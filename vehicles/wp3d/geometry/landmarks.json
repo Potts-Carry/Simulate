@@ -1,0 +1,49 @@
+{
+  "source_station_offset_in": 0.0,
+  "source_frame": "Lockheed Model 185/285 Orion (P-3C / WP-3D) engineering coordinates from NASA 548-HDBK-0001 Fig 2-2 & Sec 2.2 (vehicles/wp3d/design/wp3d_general_arrangement.json): x = Fuselage Station (FS, inches aft of Lockheed datum ahead of nose radome apex FS 105.0), y = Butt Line (BL, inches starboard), z = Water Line (WL, inches vertically upward; fuselage barrel center WL 150.0, cabin floor WL 126.0, static ground line WL 31.35 at nose / WL 26.30 at mains).",
+  "height": {
+    "feature": {
+      "rule": "prim_box_centre",
+      "prim_path": "/Wp3d/PropDisc2"
+    },
+    "structural_up_in": 126.8,
+    "source": "NASA 548-HDBK-0001 Fig 2-2 & Sec 2.2.11: inboard engine (#2/#3) thrust line WL 126.8 in (inboard prop ground clearance 21.86 in above static ground line)"
+  },
+  "landmarks": [
+    {
+      "name": "inboard propeller disc (#2)",
+      "station_in": 427.0,
+      "source": "NASA 548-HDBK-0001 Fig 2-2 & wp3d_general_arrangement.json: port inboard Engine #2 Hamilton Standard 54H60-77 propeller disc plane at FS 427.0 in, BL -187.0 in, WL 126.8 in",
+      "feature": {
+        "rule": "prim_box_centre",
+        "prim_path": "/Wp3d/PropDisc2"
+      }
+    },
+    {
+      "name": "nose axle",
+      "station_in": 265.0,
+      "source": "NASA 548-HDBK-0001 Sec 2.2.10 & Fig 2-2: dual 28x7.7 nose wheel static axle at FS 265.0 in, BL 0.0 in, WL 43.2 in",
+      "feature": {
+        "rule": "nose_axle_centre"
+      }
+    },
+    {
+      "name": "main axles",
+      "station_in": 621.0,
+      "source": "NASA 548-HDBK-0001 Sec 2.2.10 & Fig 2-2: dual 40x14 main gear static axles at FS 621.0 in, BL +-187.0 in, WL 42.1 in (wheelbase 356.0 in, tread 374.0 in)",
+      "feature": {
+        "rule": "main_axles_centre"
+      }
+    },
+    {
+      "name": "wing leading edge inboard of nacelle #2",
+      "station_in": 540.80,
+      "source": "NASA 548-HDBK-0001 Sec 2.2.2 & wp3d_general_arrangement.json: straight tapered NACA 0014->0012 wing leading edge between fuselage skin (BL 68.0 in, LE FS 539.48 in) and inboard nacelle #2 (BL 187.0 in, LE FS 543.57 in), evaluated over span 2.30-3.10 m (mid BL 106.3 in -> LE FS 540.80 in)",
+      "feature": {
+        "rule": "wing_leading_edge",
+        "span_from_m": 2.30,
+        "span_to_m": 3.10
+      }
+    }
+  ]
+}

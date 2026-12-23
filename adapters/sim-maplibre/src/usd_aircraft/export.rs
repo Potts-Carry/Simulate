@@ -203,7 +203,7 @@ fn author_ownship_telemetry(
     set_custom_double(prim, "sim:propellerRpm", art.propeller_rpm)?;
     set_custom_double(prim, "sim:bladeAngleDeg", art.propeller_blade_angle_deg)?;
     set_custom_double(prim, "sim:thrustN", art.propeller_thrust_n)?;
-    let [engine, _] = art.gauges.engines;
+    let [engine, ..] = art.gauges.engines;
     set_custom_double(prim, "sim:manifoldPressurePa", engine.manifold_pressure_pa)?;
     set_custom_double(prim, "sim:fuelFlowGph", art.gauges.total_fuel_flow_gph())?;
     set_custom_double(prim, "sim:egtDegF", engine.egt_deg_f)?;

@@ -1,0 +1,261 @@
+//! GPU render runner for WP-3D Orion photograph matching: renders each photo's solved
+//! camera pose in the matching classic NOAA livery (`n43rf` / `n42rf`), gear/prop state,
+//! and sun angle, writing `*_pair.png`, `*_overlay.png`, `*_diff.png`, `*_model.png`,
+//! and `solutions.json` into `$SIMULATE_VERIFY_OUT`.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use glam::{DMat3, DQuat, DVec3};
+use sim_core::ControlInputs;
+use sim_geo::{LocalFrame, ecef_to_geodetic};
+use sim_maplibre::UsdAircraftAsset;
+use sim_render::{Camera, CameraPose};
+use sim_scenario::{OperatorViewportMode, SimTimeScale};
+use sim_scenery::AerodromeId;
+
+use super::super::photomatch::PinholePose;
+use super::super::vehicle_views::capture_camera_lit;
+use super::super::{SHOT_SIZE, VerifyHarness};
+use super::compose::{Framing, write_comparisons};
+use super::landmarks::wp3d_landmarks;
+use super::{PhotoCategory, Wp3dMatch, match_wp3d_photo, wp3d_photos};
+use crate::error::AppSimError;
+use crate::esc_menu::SpawnMode;
+use crate::vehicles::FreeFlightVehicle;
+
+const DEFAULT_SUN_DEG: (f64, f64) = (-35.0, 52.0);
+const PHOTO_SHUTTER_S: f64 = 1.0 / 500.0;
+const GEAR_SETTLE_STEPS: usize = 160;
+const MIN_EYE_ABOVE_WHEELS_M: f64 = 0.25;
+
+const MESH_TO_FRD: DMat3 = DMat3::from_cols(
+    DVec3::new(0.0, 1.0, 0.0),
+    DVec3::new(1.0, 0.0, 0.0),
+    DVec3::new(0.0, 0.0, -1.0),
+);
+const OPTICAL_TO_RENDER: DMat3 = DMat3::from_diagonal(DVec3::new(1.0, -1.0, -1.0));
+
+fn shot_err(e: &dyn std::fmt::Display) -> AppSimError {
+    AppSimError::Screenshot {
+        detail: e.to_string(),
+    }
+}
+
+#[test]
+#[ignore = "renders WP-3D from each resected photo camera; needs $SIMULATE_PHOTOMATCH_DIR and $SIMULATE_VERIFY_OUT"]
+fn render_wp3d_photo_matches() -> Result<(), AppSimError> {
+    let (Some(out), Some(images)) = (
+        std::env::var_os("SIMULATE_VERIFY_OUT").map(PathBuf::from),
+        std::env::var_os("SIMULATE_PHOTOMATCH_DIR").map(PathBuf::from),
+    ) else {
+        return Ok(());
+    };
+    std::fs::create_dir_all(&out).map_err(|e| shot_err(&e))?;
+    let Some(mut h) = VerifyHarness::new()? else {
+        return Ok(());
+    };
+    h.rig.set_show_instruments(false);
+    h.rig.set_show_conformal_hud(false);
+    h.rig
+        .supervisor_mut()
+        .set_free_aerodrome(AerodromeId::NewarkKewr);
+    h.flight.select_vehicle(FreeFlightVehicle::JsbsimWp3d)?;
+
+    let asset_n43 = Arc::new(UsdAircraftAsset::wp3d_livery("n43rf").map_err(|e| shot_err(&e))?);
+    let asset_n42 = Arc::new(UsdAircraftAsset::wp3d_livery("n42rf").map_err(|e| shot_err(&e))?);
+
+    let mut summary = Vec::new();
+    for photo in wp3d_photos() {
+        let Some(matched) = match_wp3d_photo(&photo) else {
+            continue;
+        };
+        let Ok(image) = image::open(images.join(&photo.file)) else {
+            continue;
+        };
+        let livery_asset = if photo.livery_id == "n43rf" {
+            Arc::clone(&asset_n43)
+        } else {
+            Arc::clone(&asset_n42)
+        };
+        let parked = pose_wp3d(&mut h, &matched)?;
+        let framing = Framing::new(&matched.solved.pose, photo.size_px, SHOT_SIZE);
+        let (shown, hidden) = capture_pair(&mut h, &matched, &framing, livery_asset)?;
+        write_comparisons(
+            &out,
+            &matched,
+            &framing,
+            &image.to_rgb8(),
+            &shown,
+            hidden.as_deref(),
+        )?;
+        summary.push(solution_json(&matched, parked));
+    }
+    let doc = serde_json::to_string_pretty(&summary).map_err(|e| shot_err(&e))?;
+    std::fs::write(out.join("solutions.json"), doc).map_err(|e| shot_err(&e))?;
+    h.gpu.check_device()?;
+    Ok(())
+}
+
+fn capture_pair(
+    h: &mut VerifyHarness,
+    matched: &Wp3dMatch,
+    framing: &Framing,
+    livery_asset: Arc<UsdAircraftAsset>,
+) -> Result<(Vec<u8>, Option<Vec<u8>>), AppSimError> {
+    let is_exterior = matched.photo.category == PhotoCategory::Exterior;
+    let main_mode = if is_exterior {
+        OperatorViewportMode::Chase
+    } else {
+        OperatorViewportMode::Cockpit
+    };
+    let near_m = if is_exterior { 0.3 } else { 0.04 };
+    let shown = capture_one(
+        h,
+        matched,
+        framing,
+        main_mode,
+        near_m,
+        Arc::clone(&livery_asset),
+    )?;
+    let hidden = if is_exterior {
+        Some(capture_one(
+            h,
+            matched,
+            framing,
+            OperatorViewportMode::SensorAperture,
+            near_m,
+            livery_asset,
+        )?)
+    } else {
+        None
+    };
+    Ok((shown, hidden))
+}
+
+fn capture_one(
+    h: &mut VerifyHarness,
+    matched: &Wp3dMatch,
+    framing: &Framing,
+    mode: OperatorViewportMode,
+    near_m: f64,
+    livery_asset: Arc<UsdAircraftAsset>,
+) -> Result<Vec<u8>, AppSimError> {
+    h.rig.supervisor_mut().set_viewport_mode(mode);
+    h.rig.supervisor_mut().set_virtual_camera_index(0);
+    if let Some(maps) = h.rig.maps_mut() {
+        maps.set_camera_shutter_s(PHOTO_SHUTTER_S);
+        maps.truth_mut().set_ownship_livery_asset(livery_asset)?;
+    }
+    let pose = matched.solved.pose;
+    let fov_y_rad = framing.render_fov_y_rad;
+    let camera = |h: &VerifyHarness| Some(photo_camera(h, &pose, fov_y_rad, near_m));
+    let sun = photo_sun(h, &pose, matched.photo.sun_deg.unwrap_or(DEFAULT_SUN_DEG));
+    let out = capture_camera_lit(h, camera, sun)?;
+    // Ensure livery override is active if maps initialized on this first capture.
+    if let Some(maps) = h.rig.maps_mut() {
+        maps.set_camera_shutter_s(PHOTO_SHUTTER_S);
+    }
+    Ok(out)
+}
+
+fn pose_wp3d(h: &mut VerifyHarness, matched: &Wp3dMatch) -> Result<bool, AppSimError> {
+    let photo = &matched.photo;
+    let parked = photo.category == PhotoCategory::Exterior
+        && !photo.airborne
+        && eye_above_wheels_m(&matched.solved.pose).is_some_and(|m| m >= MIN_EYE_ABOVE_WHEELS_M);
+    let mode = if parked {
+        SpawnMode::Threshold
+    } else {
+        SpawnMode::ShortFinal
+    };
+    if let Some(diag) = h.rig.supervisor().diagram(AerodromeId::NewarkKewr).cloned() {
+        h.flight.spawn_at_aerodrome(&diag, 0, mode)?;
+    }
+    h.flight.select_livery("wp3d", photo.livery_id)?;
+    let (gear_down, stopped) = (photo.gear_down, !photo.airborne);
+    h.flight.update_system_controls(|sys| {
+        sys.gear_down = gear_down;
+        sys.prop_feather = [false; 2];
+        sys.prop_feather_extra = [false; 2];
+        sys.mixture_split = stopped.then_some([0.0; 2]);
+    });
+    let throttle = if stopped { 0.0 } else { 0.78 };
+    for _ in 0..GEAR_SETTLE_STEPS {
+        h.flight.advance_by(
+            0.05,
+            ControlInputs {
+                throttle,
+                ..ControlInputs::default()
+            },
+            SimTimeScale::RealTime,
+        )?;
+    }
+    Ok(parked)
+}
+
+fn eye_above_wheels_m(pose: &PinholePose) -> Option<f64> {
+    let marks = wp3d_landmarks(true);
+    let wheel = |id: &str| marks.iter().find(|(m, _)| *m == id).map(|(_, p)| *p);
+    let (left, right, nose) = (wheel("wheel_l")?, wheel("wheel_r")?, wheel("nose_wheel")?);
+    let up = (right - left).cross(nose - left).try_normalize()?;
+    let up = if up.z < 0.0 { -up } else { up };
+    Some((pose.eye - left).dot(up))
+}
+
+fn photo_camera(h: &VerifyHarness, pose: &PinholePose, fov_y_rad: f64, near_m: f64) -> Camera {
+    let state = h.flight.display_vehicle_state();
+    let attitude = DMat3::from_quat(state.attitude);
+    let origin = state.position_ecef + attitude * h.flight.model_origin_from_cg_frd_m();
+    let mesh_to_ecef = attitude * MESH_TO_FRD;
+    let optical_to_mesh = DMat3::from_quat(pose.mesh_to_optical).transpose();
+    let render_to_ecef = mesh_to_ecef * optical_to_mesh * OPTICAL_TO_RENDER;
+    Camera {
+        pose: CameraPose {
+            position_ecef: origin + mesh_to_ecef * pose.eye,
+            orientation: DQuat::from_mat3(&render_to_ecef).normalize(),
+        },
+        fov_y_rad,
+        near_m,
+    }
+}
+
+fn photo_sun(h: &VerifyHarness, pose: &PinholePose, (az_deg, el_deg): (f64, f64)) -> DVec3 {
+    let state = h.flight.display_vehicle_state();
+    let up = LocalFrame::at(&ecef_to_geodetic(state.position_ecef)).up();
+    let view_mesh = pose.mesh_to_optical.inverse() * DVec3::Z;
+    let view = DMat3::from_quat(state.attitude) * MESH_TO_FRD * view_mesh;
+    let forward = (view - up * view.dot(up)).normalize_or(up.any_orthonormal_vector());
+    let right = forward.cross(up);
+    let (az, el) = (az_deg.to_radians(), el_deg.to_radians());
+    let horizontal = -forward * az.cos() + right * az.sin();
+    (horizontal * el.cos() + up * el.sin()).normalize_or(up)
+}
+
+fn solution_json(m: &Wp3dMatch, parked: bool) -> serde_json::Value {
+    let pose = m.solved.pose;
+    let diag = m.photo.size_px[0].hypot(m.photo.size_px[1]);
+    let round = |v: f64, places: f64| (v * places).round() / places;
+    let residuals: serde_json::Map<String, serde_json::Value> = m
+        .used
+        .iter()
+        .zip(&m.solved.residual_px)
+        .map(|((id, _, _), r)| (id.clone(), serde_json::json!(round(*r, 10.0))))
+        .collect();
+    serde_json::json!({
+        "id": m.photo.id,
+        "livery": m.photo.livery_id,
+        "parked": parked,
+        "airborne": m.photo.airborne,
+        "gear_down": m.photo.gear_down,
+        "range_m": round(pose.eye.length(), 10.0),
+        "focal_px": pose.focal_px.round(),
+        "fov_y_deg": round(pose.fov_y_rad(m.photo.size_px[1]).to_degrees(), 10.0),
+        "rms_px": round(m.solved.rms_px, 10.0),
+        "rms_diag_pct": round(100.0 * m.solved.rms_px / diag, 100.0),
+        "holdout_rms_px": m.holdout_rms_px.map(|r| round(r, 10.0)),
+        "holdout_diag_pct": m.holdout_rms_px.map(|r| round(100.0 * r / diag, 100.0)),
+        "holdout_count": m.holdout_count,
+        "residual_px": residuals,
+    })
+}

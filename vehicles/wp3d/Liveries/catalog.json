@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "aircraft_id": "wp3d",
+  "flightgear_set_file": "wp3d-set.xml",
+  "default_livery": "n43rf",
+  "dlc_mount_point": "dlc/liveries/wp3d",
+  "liveries": [
+    {
+      "id": "n43rf",
+      "name": "NOAA 43 Miss Piggy (Classic)",
+      "flightgear_xml": "Models/Liveries/n43rf.xml",
+      "variant": "Lockheed WP-3D Orion (Model 285)",
+      "serial_number": "5621",
+      "tail_code": "N43RF",
+      "tactical_number": "NOAA43",
+      "unit": "NOAA Aircraft Operations Center (OMAO), U.S. Dept. of Commerce (Classic Scheme)",
+      "pilot": "NOAA Corps Hurricane Hunters",
+      "upper_surface_ana": "FED-STD-595 17875 Insignia Gloss White + NOAA Cerulean/Navy Cheatlines",
+      "lower_surface_ana": "FED-STD-595 16440 Gloss Light Gull Grey + Gloss Black LF/Nose Radomes",
+      "upper_rgb": [0.949, 0.953, 0.941],
+      "lower_rgb": [0.718, 0.733, 0.722],
+      "accent_rgb": [0.306, 0.588, 0.769],
+      "metallic": 0.05,
+      "roughness": 0.24,
+      "dlc_pack": null
+    },
+    {
+      "id": "n42rf",
+      "name": "NOAA 42 Kermit (Classic)",
+      "flightgear_xml": "Models/Liveries/n42rf.xml",
+      "variant": "Lockheed WP-3D Orion (Model 285)",
+      "serial_number": "5620",
+      "tail_code": "N42RF",
+      "tactical_number": "NOAA42",
+      "unit": "NOAA Aircraft Operations Center (OMAO), U.S. Dept. of Commerce (Classic Scheme)",
+      "pilot": "NOAA Corps Hurricane Hunters",
+      "upper_surface_ana": "FED-STD-595 17875 Insignia Gloss White + NOAA Cerulean/Navy Cheatlines",
+      "lower_surface_ana": "FED-STD-595 16440 Gloss Light Gull Grey + Gloss Black LF/Nose Radomes",
+      "upper_rgb": [0.949, 0.953, 0.941],
+      "lower_rgb": [0.718, 0.733, 0.722],
+      "accent_rgb": [0.082, 0.212, 0.361],
+      "metallic": 0.05,
+      "roughness": 0.26,
+      "dlc_pack": null
+    }
+  ]
+}

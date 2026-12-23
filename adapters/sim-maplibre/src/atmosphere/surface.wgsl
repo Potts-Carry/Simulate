@@ -73,6 +73,16 @@ fn cloud_ceiling() -> f32 {
         * (1.0 - smoothstep(u_atmo.cloud_params.y, u_atmo.cloud_params.z, h));
 }
 
+// Rain falls from a cloud that is still overhead. Its extinction, taken over
+// the wet column above and below the eye, closes the sky at every angle.
+const WET_COLUMN_M: f32 = 3200.0;
+
+fn rain_veil(rd: vec3<f32>) -> f32 {
+    let falling = smoothstep(0.015, 0.09, u_atmo.weather_params.w);
+    let depth = fog_at_eye() * WET_COLUMN_M / max(abs(rd.z), 0.03);
+    return falling * (1.0 - exp(-depth));
+}
+
 fn weather_sky(rd: vec3<f32>, clear: vec3<f32>) -> vec3<f32> {
     let storm = smoothstep(0.18, 0.95, u_atmo.weather_params.w);
     let day = max(u_atmo.observer_and_time.w * u_atmo.sun_dir_and_vis.w, 0.042);
@@ -90,7 +100,7 @@ fn weather_sky(rd: vec3<f32>, clear: vec3<f32>) -> vec3<f32> {
     let fog = mist
         * (1.0 - smoothstep(0.04, 0.36, abs(rd.z)))
         * (1.0 - smoothstep(lid + 800.0, lid + 2700.0, alt));
-    let sky = mix(clear, overcast, max(fog, cloud_ceiling()));
+    let sky = mix(clear, overcast, max(max(fog, rain_veil(rd)), cloud_ceiling()));
     let imc = overcast * mix(0.89, 1.18, smoothstep(-0.65, 0.88, rd.z));
     return mix(sky, imc, in_cloud_factor(u_atmo.observer_and_time.x));
 }

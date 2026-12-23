@@ -1,6 +1,7 @@
 //! The machine-vision sensor has a slot of its own: its `800×600` picture steps only on
 //! `30 Hz` exposures at their exact truth state, and the aperture view shows that slot and
-//! never the OTW one. A camera watching from outside borrows the slot for a window view.
+//! never the OTW one. A camera outside the aircraft or at a seat borrows the slot for a window
+//! view.
 
 use sim_core::{AirframeVisibility, ControlInputs, SensorExposureEvent};
 use sim_maplibre::HostGpu;
@@ -41,33 +42,39 @@ fn frame(
     Ok(exposures)
 }
 
-/// Selects the operator's first camera that is or is not `outside` the airframe.
-fn select_camera(rig: &mut CockpitRig, flight: &Flight, outside: bool) {
+/// Selects the operator's first camera that sees the airframe as in `wanted`.
+fn select_camera(rig: &mut CockpitRig, flight: &Flight, wanted: AirframeVisibility) {
     rig.supervisor_mut()
         .set_vehicle_cameras(flight.vehicle_cameras());
-    let found = (0..12).find(|&index| {
+    let found = (0..20).find(|&index| {
         rig.supervisor_mut().set_virtual_camera_index(index);
         let spec = rig.supervisor().active_virtual_camera(None);
-        (spec.airframe == AirframeVisibility::External) == outside
+        spec.airframe == wanted
     });
-    assert!(found.is_some(), "a camera with outside == {outside}");
+    assert!(found.is_some(), "a camera with {wanted:?}");
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
-fn an_outside_view_borrows_the_sensor_slot_at_the_window_size_and_instant()
+fn an_operators_view_borrows_the_sensor_slot_at_the_window_size_and_instant()
 -> Result<(), AppSimError> {
     let Some((gpu, mut rig, mut flight, size)) = aperture_rig()? else {
         return Ok(());
     };
-    // The window and the optical sensor have both drawn before the operator steps outside.
+    // The window and the optical sensor have both drawn before the operator looks elsewhere.
     let cockpit = OperatorViewportMode::Cockpit;
     let _exposures = frame(&gpu, &mut rig, &mut flight, cockpit, 0.05, size)?;
     let _exposures = frame(&gpu, &mut rig, &mut flight, cockpit, 0.01, size)?;
     let last_otw = rig.maps().and_then(|m| m.truth().last_otw_stamp());
     let aperture = OperatorViewportMode::SensorAperture;
-    select_camera(&mut rig, &flight, true);
-    for elapsed_s in [0.01, 0.05, 0.016] {
+    // From outside, then from the pilot's seat.
+    for (seen, elapsed_s) in [
+        (AirframeVisibility::External, 0.01),
+        (AirframeVisibility::External, 0.05),
+        (AirframeVisibility::PilotEye, 0.005),
+        (AirframeVisibility::PilotEye, 0.016),
+    ] {
+        select_camera(&mut rig, &flight, seen);
         let _exposures = frame(&gpu, &mut rig, &mut flight, aperture, elapsed_s, size)?;
         let maps = rig.maps().expect("maps");
         assert_eq!(maps.truth().sensor_size(), [1280, 721]);
@@ -130,7 +137,7 @@ fn the_aperture_shows_the_isolated_sensor_which_steps_on_exposures() -> Result<(
         return Ok(());
     };
     let aperture = OperatorViewportMode::SensorAperture;
-    select_camera(&mut rig, &flight, false);
+    select_camera(&mut rig, &flight, AirframeVisibility::Hidden);
 
     // Shorter than one sensor period: the window draws, the sensor does not.
     let none = frame(&gpu, &mut rig, &mut flight, aperture, 0.01, size)?;

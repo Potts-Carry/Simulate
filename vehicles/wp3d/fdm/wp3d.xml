@@ -1,0 +1,1954 @@
+<?xml version="1.0"?>
+<fdm_config name="wp3d" version="2.0" release="PRODUCTION">
+
+    <fileheader>
+        <author>Simulate Reference Flight Dynamics</author>
+        <filecreationdate>2026-12-23</filecreationdate>
+        <version>1.0</version>
+        <description>
+            Lockheed WP-3D Orion ("Miss Piggy" N43RF / "Kermit" N42RF) NOAA Hurricane Hunter
+            4-engine turboprop meteorological research aircraft (1,300 sq ft NACA 0014-&gt;0012
+            low wing, 99.67 ft span, 14.06 ft MAC, 71,000 lb empty / 115,000 lb nominal mission /
+            135,000 lb MTOW, 4x Allison T56-A-14 4,600 SHP turboprops driving 4x Hamilton Standard
+            54H60-77 13.5 ft 4-blade constant-speed reversible/feathering propellers, 5 fuel tanks
+            totalling 62,000 lb Jet-A, Lockheed-Fowler flaps with 10/18/40 deg detents, and
+            external LF C-band belly radome + TDR X-band tail Doppler radar aerodynamics).
+        </description>
+    </fileheader>
+
+    <metrics>
+        <wingarea unit="FT2"> 1300.00 </wingarea>
+        <wingspan unit="FT"> 99.67 </wingspan>
+        <chord unit="FT"> 14.06 </chord>
+        <wing_incidence unit="DEG"> 2.00 </wing_incidence>
+        <htailarea unit="FT2"> 321.80 </htailarea>
+        <htailarm unit="FT"> 49.80 </htailarm>
+        <vtailarea unit="FT2"> 176.20 </vtailarea>
+        <vtailarm unit="FT"> 47.75 </vtailarm>
+        <location name="AERORP" unit="IN">
+            <x> 588.06 </x>
+            <y>   0.00 </y>
+            <z> 118.97 </z>
+        </location>
+        <location name="EYEPOINT" unit="IN">
+            <x> 237.00 </x>
+            <y> -24.00 </y>
+            <z> 184.00 </z>
+        </location>
+        <location name="VRP" unit="IN">
+            <x> 588.06 </x>
+            <y>   0.00 </y>
+            <z> 150.00 </z>
+        </location>
+    </metrics>
+
+    <mass_balance>
+        <!-- Lockheed WP-3D Orion operating weights (NASA 548-HDBK-0001 Sec 2.3 & NOAA OMAO):
+             Empty weight 71,000 lb + Science Payload/Dropsondes 4,400 lb + Flight & Mission Crew
+             1,600 lb = 77,000 lb ZFW (MZFW 77,200 lb). With 38,000 lb initial mission fuel across
+             the 5 tanks (62,000 lb max capacity), nominal takeoff/mission gross weight is 115,000 lb
+             (52,163 kg) with CG at FS 586.0 in (23.8% MAC). MTOW 135,000 lb, MLW 114,000 lb. -->
+        <ixx unit="SLUG*FT2"> 885000.0 </ixx>
+        <iyy unit="SLUG*FT2"> 1120000.0 </iyy>
+        <izz unit="SLUG*FT2"> 1860000.0 </izz>
+        <emptywt unit="LBS"> 71000.0 </emptywt>
+        <location name="CG" unit="IN">
+            <x> 586.0 </x>
+            <y>   0.0 </y>
+            <z> 140.0 </z>
+        </location>
+        <pointmass name="Science payload, radar racks and AVAPS dropsondes">
+            <weight unit="LBS"> 4400.0 </weight>
+            <location name="POINTMASS" unit="IN">
+                <x> 585.0 </x>
+                <y>   0.0 </y>
+                <z> 134.0 </z>
+            </location>
+        </pointmass>
+        <pointmass name="Flight deck and mission science crew">
+            <weight unit="LBS"> 1600.0 </weight>
+            <location name="POINTMASS" unit="IN">
+                <x> 450.0 </x>
+                <y>   0.0 </y>
+                <z> 152.0 </z>
+            </location>
+        </pointmass>
+    </mass_balance>
+
+    <ground_reactions>
+        <!-- Structural frame: x = FS (in aft of Lockheed datum), y = BL (in starboard), z = WL (in up).
+             BOGEY locations are unloaded tyre bottoms beneath static axles (NASA 548-HDBK-0001
+             Sec 2.2.10 & Fig 2-2):
+               Nose: FS 265.0, BL 0.0, static axle WL 43.2, 28x7.7 tyre (R=14.0 in unloaded -> WL 29.20,
+                     rolling R=11.85 in -> static contact WL 31.35 in, deflection 2.15 in = 0.1792 ft).
+               Mains: FS 621.0, BL +-187.0, static axle WL 42.1, 40x14 tyre (R=20.0 in unloaded -> WL 22.10,
+                     rolling R=15.80 in -> static contact WL 26.30 in, deflection 4.20 in = 0.3500 ft).
+             Static compression under 115,000 lb at CG FS 586.0 reproduces NASA Fig 2-2's
+             0 deg 48' 49" static ground line (nose-down 0.813 deg). -->
+        <contact type="BOGEY" name="NOSE">
+            <location unit="IN">
+                <x> 265.0 </x>
+                <y>   0.0 </y>
+                <z>  29.20 </z>
+            </location>
+            <static_friction> 0.80 </static_friction>
+            <dynamic_friction> 0.50 </dynamic_friction>
+            <rolling_friction> 0.020 </rolling_friction>
+            <spring_coeff unit="LBS/FT"> 63100.0 </spring_coeff>
+            <damping_coeff unit="LBS/FT/SEC"> 14000.0 </damping_coeff>
+            <damping_coeff_rebound unit="LBS/FT/SEC"> 28000.0 </damping_coeff_rebound>
+            <max_steer unit="DEG"> 55.0 </max_steer>
+            <brake_group> NONE </brake_group>
+            <retractable> 1 </retractable>
+        </contact>
+        <contact type="BOGEY" name="LEFT_MAIN">
+            <location unit="IN">
+                <x>  621.0 </x>
+                <y> -187.0 </y>
+                <z>   22.10 </z>
+            </location>
+            <static_friction> 0.80 </static_friction>
+            <dynamic_friction> 0.50 </dynamic_friction>
+            <rolling_friction> 0.020 </rolling_friction>
+            <spring_coeff unit="LBS/FT"> 148140.0 </spring_coeff>
+            <damping_coeff unit="LBS/FT/SEC"> 35000.0 </damping_coeff>
+            <damping_coeff_rebound unit="LBS/FT/SEC"> 70000.0 </damping_coeff_rebound>
+            <max_steer unit="DEG"> 0.0 </max_steer>
+            <brake_group> LEFT </brake_group>
+            <retractable> 1 </retractable>
+        </contact>
+        <contact type="BOGEY" name="RIGHT_MAIN">
+            <location unit="IN">
+                <x>  621.0 </x>
+                <y>  187.0 </y>
+                <z>   22.10 </z>
+            </location>
+            <static_friction> 0.80 </static_friction>
+            <dynamic_friction> 0.50 </dynamic_friction>
+            <rolling_friction> 0.020 </rolling_friction>
+            <spring_coeff unit="LBS/FT"> 148140.0 </spring_coeff>
+            <damping_coeff unit="LBS/FT/SEC"> 35000.0 </damping_coeff>
+            <damping_coeff_rebound unit="LBS/FT/SEC"> 70000.0 </damping_coeff_rebound>
+            <max_steer unit="DEG"> 0.0 </max_steer>
+            <brake_group> RIGHT </brake_group>
+            <retractable> 1 </retractable>
+        </contact>
+        <contact type="STRUCTURE" name="LF_RADOME_BELLY">
+            <location unit="IN">
+                <x> 414.0 </x>
+                <y>   0.0 </y>
+                <z>  39.0 </z>
+            </location>
+            <static_friction> 0.80 </static_friction>
+            <dynamic_friction> 0.50 </dynamic_friction>
+            <spring_coeff unit="LBS/FT"> 180000.0 </spring_coeff>
+            <damping_coeff unit="LBS/FT/SEC"> 36000.0 </damping_coeff>
+        </contact>
+        <contact type="STRUCTURE" name="AFT_TAIL_STRIKE">
+            <location unit="IN">
+                <x> 1020.0 </x>
+                <y>    0.0 </y>
+                <z>  108.0 </z>
+            </location>
+            <static_friction> 0.80 </static_friction>
+            <dynamic_friction> 0.50 </dynamic_friction>
+            <spring_coeff unit="LBS/FT"> 180000.0 </spring_coeff>
+            <damping_coeff unit="LBS/FT/SEC"> 36000.0 </damping_coeff>
+        </contact>
+        <contact type="STRUCTURE" name="LEFT_WINGTIP">
+            <location unit="IN">
+                <x>  598.0 </x>
+                <y> -598.0 </y>
+                <z>  147.6 </z>
+            </location>
+            <static_friction> 0.80 </static_friction>
+            <dynamic_friction> 0.50 </dynamic_friction>
+            <spring_coeff unit="LBS/FT"> 120000.0 </spring_coeff>
+            <damping_coeff unit="LBS/FT/SEC"> 24000.0 </damping_coeff>
+        </contact>
+        <contact type="STRUCTURE" name="RIGHT_WINGTIP">
+            <location unit="IN">
+                <x> 598.0 </x>
+                <y> 598.0 </y>
+                <z> 147.6 </z>
+            </location>
+            <static_friction> 0.80 </static_friction>
+            <dynamic_friction> 0.50 </dynamic_friction>
+            <spring_coeff unit="LBS/FT"> 120000.0 </spring_coeff>
+            <damping_coeff unit="LBS/FT/SEC"> 24000.0 </damping_coeff>
+        </contact>
+    </ground_reactions>
+
+    <propulsion>
+        <!-- WP-3D 5-tank fuel system (~9,200 US gal / 62,000 lb Jet-A max capacity; 38,000 lb
+             initial mission load -> 115,000 lb loaded gross weight):
+               0: Wing Tank 1 (port outboard)      10,600 lb cap /  6,600 lb init
+               1: Wing Tank 4 (starboard outboard) 10,600 lb cap /  6,600 lb init
+               2: Wing Tank 2 (port inboard)       11,800 lb cap /  7,400 lb init
+               3: Wing Tank 3 (starboard inboard)  11,800 lb cap /  7,400 lb init
+               4: Center Tank 5 (center wing box)  17,200 lb cap / 10,000 lb init -->
+        <tank type="FUEL">
+            <location unit="IN">
+                <x>  595.0 </x>
+                <y> -320.0 </y>
+                <z>  122.0 </z>
+            </location>
+            <capacity unit="LBS"> 10600.0 </capacity>
+            <contents unit="LBS">  6600.0 </contents>
+            <density unit="LBS/GAL"> 6.7 </density>
+        </tank>
+        <tank type="FUEL">
+            <location unit="IN">
+                <x> 595.0 </x>
+                <y> 320.0 </y>
+                <z> 122.0 </z>
+            </location>
+            <capacity unit="LBS"> 10600.0 </capacity>
+            <contents unit="LBS">  6600.0 </contents>
+            <density unit="LBS/GAL"> 6.7 </density>
+        </tank>
+        <tank type="FUEL">
+            <location unit="IN">
+                <x>  590.0 </x>
+                <y> -165.0 </y>
+                <z>  110.0 </z>
+            </location>
+            <capacity unit="LBS"> 11800.0 </capacity>
+            <contents unit="LBS">  7400.0 </contents>
+            <density unit="LBS/GAL"> 6.7 </density>
+        </tank>
+        <tank type="FUEL">
+            <location unit="IN">
+                <x> 590.0 </x>
+                <y> 165.0 </y>
+                <z> 110.0 </z>
+            </location>
+            <capacity unit="LBS"> 11800.0 </capacity>
+            <contents unit="LBS">  7400.0 </contents>
+            <density unit="LBS/GAL"> 6.7 </density>
+        </tank>
+        <tank type="FUEL">
+            <location unit="IN">
+                <x> 588.0 </x>
+                <y>   0.0 </y>
+                <z> 104.0 </z>
+            </location>
+            <capacity unit="LBS"> 17200.0 </capacity>
+            <contents unit="LBS"> 10000.0 </contents>
+            <density unit="LBS/GAL"> 6.7 </density>
+        </tank>
+
+        <!-- Engine 0 (WP-3D Eng #1: Port Outboard) -->
+        <engine>
+            <feed> 0 </feed>
+            <feed> 4 </feed>
+            <turboprop_engine name="Allison_T56-A-14_1">
+                <!-- Allison (Rolls-Royce) T56-A-14 single-shaft constant-speed turboprop:
+                     4,600 SHP / 4,910 ESHP takeoff rating at 13,820 RPM (100%), PSFC 0.501 lb/shp/hr,
+                     13.54:1 reduction gearbox driving Hamilton Standard 54H60-77 4-blade propeller.
+                     Source: NASA 548-HDBK-0001 Sec 2.2.11 & NOAA OMAO WP-3D specs. -->
+                <milthrust unit="LBS"> 750.0 </milthrust>
+                <idlen1> 72.0 </idlen1>
+                <maxn1> 100.0 </maxn1>
+                <maxpower> 4600.0 </maxpower>
+                <psfc> 0.495 </psfc>
+                <startern1> 25.0 </startern1>
+                <n1idle_max_delay> 1.5 </n1idle_max_delay>
+                <itt_delay> 0.20 </itt_delay>
+                <ielumaxtorque> -1.0 </ielumaxtorque>
+                <betarangeend> 20.0 </betarangeend>
+                <reversemaxpower> 35.0 </reversemaxpower>
+                <table name="EnginePowerRPM_N1" type="internal">
+                    <tableData>
+                                0.0     25.0     60.0     72.0     80.0     88.0     94.0    100.0
+                        0.0     0.0     40.0    180.0    300.0    920.0   1820.0   2720.0   3650.0
+                     6000.0     0.0     50.0    220.0    340.0   1080.0   2150.0   3180.0   4200.0
+                    12000.0     0.0     55.0    240.0    360.0   1180.0   2360.0   3460.0   4520.0
+                    13820.0     0.0     60.0    250.0    380.0   1220.0   2440.0   3560.0   4600.0
+                    15000.0     0.0     55.0    240.0    360.0   1180.0   2360.0   3460.0   4520.0
+                    </tableData>
+                </table>
+                <table name="ITT_N1" type="internal">
+                    <tableData>
+                                 0.0      1.0
+                        0.0     15.0     15.0
+                       25.0    220.0    320.0
+                       60.0    420.0    520.0
+                       72.0    540.0    620.0
+                       85.0    720.0    810.0
+                       95.0    880.0    977.0
+                      100.0    960.0   1045.0
+                      105.0   1020.0   1077.0
+                    </tableData>
+                </table>
+                <table name="CombustionEfficiency_N1" type="internal">
+                    <tableData>
+                       20.0    0.55
+                       60.0    0.72
+                       72.0    0.82
+                       85.0    0.94
+                       95.0    0.99
+                      100.0    1.00
+                      105.0    1.02
+                    </tableData>
+                </table>
+                <function name="EnginePowerVC">
+                    <description>Altitude density lapse (sigma^0.68) with ram pressure recovery for Allison T56-A-14</description>
+                    <product>
+                        <pow>
+                            <quotient>
+                                <property>atmosphere/rho-slugs_ft3</property>
+                                <value> 0.0023769 </value>
+                            </quotient>
+                            <value> 0.68 </value>
+                        </pow>
+                        <sum>
+                            <value> 1.0 </value>
+                            <product>
+                                <value> 0.18 </value>
+                                <property>velocities/mach</property>
+                                <property>velocities/mach</property>
+                            </product>
+                        </sum>
+                    </product>
+                </function>
+            </turboprop_engine>
+
+            <thruster>
+                <location unit="IN">
+                    <x> 433.0 </x>
+                    <y> -357.2 </y>
+                    <z> 141.4 </z>
+                </location>
+                <orient unit="DEG">
+                    <roll>  0.0 </roll>
+                    <pitch> 0.0 </pitch>
+                    <yaw>   0.0 </yaw>
+                </orient>
+                <sense> 1 </sense>
+                <propeller name="HS_54H60_77">
+                    <!-- Hamilton Standard 54H60-77 4-blade 13.5 ft (162 in) paddle propeller, 13.54:1
+                         reduction gearbox (13,820 engine RPM -> 1,020.7 prop RPM), all 4 clockwise viewed
+                         from cockpit (sense = +1). C_THRUST and C_POWER generated deterministically via
+                         vehicles/tools/propeller_bem.py from vehicles/wp3d/design/hamilton_standard_54h60_4b.json. -->
+                    <ixx> 265.0 </ixx>
+                    <diameter unit="IN"> 162.0 </diameter>
+                    <numblades> 4 </numblades>
+                    <gearratio> 13.54 </gearratio>
+                    <minpitch> 12.0 </minpitch>
+                    <maxpitch> 88.0 </maxpitch>
+                    <minrpm> 960.0 </minrpm>
+                    <maxrpm> 1021.0 </maxrpm>
+                    <constspeed> 0 </constspeed>
+                    <table name="C_THRUST" type="internal">
+                        <tableData>
+                       12       16       20       25       30       35       40       45       50       55       60       70       88
+             0.0   0.2371   0.3185   0.3975   0.4832   0.5218   0.4592   0.3348   0.3392   0.3473   0.3432   0.3263   0.2537   0.0207
+             0.2   0.1427   0.2674   0.2770   0.3649   0.4229   0.4065   0.3019   0.2406   0.2252   0.2134   0.1953   0.1415   0.0208
+             0.4   0.0972   0.1661   0.2269   0.3127   0.4039   0.4511   0.3755   0.2881   0.2425   0.2292   0.2068   0.1566   0.0247
+             0.6   0.0239   0.0937   0.1674   0.2635   0.3489   0.4308   0.4358   0.3508   0.2633   0.2326   0.2135   0.1677   0.0296
+             0.8  -0.0620   0.0116   0.0898   0.1901   0.2900   0.3863   0.4772   0.4329   0.3136   0.2460   0.2257   0.1758   0.0339
+             1.0  -0.1602  -0.0812   0.0028   0.1107   0.2184   0.3235   0.4241   0.5187   0.4158   0.2782   0.2283   0.1815   0.0366
+             1.2  -0.2697  -0.1845  -0.0936   0.0234   0.1404   0.2546   0.3640   0.4670   0.5625   0.3690   0.2477   0.1853   0.0377
+             1.4  -0.3885  -0.2976  -0.1991  -0.0717   0.0558   0.1804   0.2997   0.4122   0.5165   0.5325   0.3015   0.1883   0.0370
+             1.6  -0.4981  -0.4185  -0.3132  -0.1747  -0.0352   0.1009   0.2314   0.3543   0.4683   0.5721   0.4525   0.2001   0.0348
+             1.8  -0.5207  -0.5321  -0.4348  -0.2850  -0.1328   0.0162   0.1589   0.2933   0.4178   0.5311   0.6320   0.2036   0.0311
+             2.0  -0.5778  -0.5639  -0.5572  -0.4029  -0.2369  -0.0739   0.0821   0.2290   0.3650   0.4886   0.5991   0.2377   0.0261
+             2.2  -0.6628  -0.6164  -0.6075  -0.5277  -0.3477  -0.1694   0.0011   0.1615   0.3098   0.4444   0.5647   0.3497   0.0197
+             2.4  -0.7720  -0.6949  -0.6541  -0.6476  -0.4646  -0.2705  -0.0844   0.0906   0.2521   0.3986   0.5292   0.4954   0.0122
+             2.6  -0.8892  -0.8009  -0.7248  -0.6943  -0.5882  -0.3770  -0.1742   0.0162   0.1919   0.3510   0.4926   0.6686   0.0035
+             2.8  -1.0139  -0.9205  -0.8186  -0.7468  -0.7198  -0.4891  -0.2686  -0.0616   0.1291   0.3016   0.4548   0.6866  -0.0063
+             3.0  -1.1483  -1.0434  -0.9345  -0.8187  -0.7903  -0.6068  -0.3674  -0.1430   0.0637   0.2503   0.4158   0.6695  -0.0158
+             3.2  -1.2912  -1.1777  -1.0572  -0.9095  -0.8415  -0.7302  -0.4709  -0.2279  -0.0045   0.1971   0.3755   0.6519  -0.0141
+             3.4  -1.4424  -1.3206  -1.1889  -1.0200  -0.9083  -0.8614  -0.5789  -0.3165  -0.0753   0.1419   0.3339   0.6314  -0.0269
+             3.6  -1.6019  -1.4717  -1.3295  -1.1464  -0.9891  -0.9415  -0.6915  -0.4086  -0.1489   0.0847   0.2909   0.6104  -0.0343
+             3.8  -1.7699  -1.6309  -1.4782  -1.2753  -1.0870  -1.0058  -0.8088  -0.5045  -0.2253   0.0255   0.2465   0.5916  -0.0296
+             4.0  -1.9479  -1.7982  -1.6350  -1.4158  -1.1990  -1.0737  -0.9308  -0.6040  -0.3044  -0.0357   0.2007   0.5695   0.0039
+                        </tableData>
+                    </table>
+                    <table name="C_POWER" type="internal">
+                        <tableData>
+                       12       16       20       25       30       35       40       45       50       55       60       70       88
+             0.0   0.1103   0.1657   0.2332   0.3296   0.4289   0.5112   0.5689   0.6992   0.8421   0.9868   1.1280   1.3781   1.6166
+             0.2   0.0789   0.1469   0.1900   0.2797   0.3651   0.4268   0.4548   0.4884   0.5537   0.6198   0.6760   0.7440   0.6426
+             0.4   0.0672   0.1173   0.1733   0.2673   0.3843   0.4832   0.5214   0.5434   0.5874   0.6639   0.7234   0.8280   0.8315
+             0.6   0.0307   0.0813   0.1477   0.2523   0.3665   0.4982   0.5921   0.6126   0.6237   0.6856   0.7581   0.8953   0.9694
+             0.8  -0.0268   0.0253   0.0956   0.2064   0.3394   0.4904   0.6560   0.7131   0.6917   0.7174   0.8025   0.9539   1.0866
+             1.0  -0.1099  -0.0555   0.0197   0.1396   0.2849   0.4521   0.6379   0.8390   0.8376   0.7745   0.8249   1.0070   1.1977
+             1.2  -0.2213  -0.1646  -0.0836   0.0473   0.2069   0.3914   0.5973   0.8209   1.0589   0.9283   0.8759   1.0559   1.3080
+             1.4  -0.3598  -0.3037  -0.2170  -0.0735   0.1027   0.3071   0.5357   0.7848   1.0505   1.2311   0.9900   1.1029   1.4201
+             1.6  -0.4612  -0.4701  -0.3815  -0.2249  -0.0299   0.1968   0.4511   0.7287   1.0255   1.3373   1.3114   1.1747   1.5350
+             1.8  -0.3741  -0.5974  -0.5745  -0.4081  -0.1928   0.0590   0.3418   0.6510   0.9822   1.3307   1.6910   1.2239   1.6530
+             2.0  -0.3820  -0.5217  -0.7617  -0.6243  -0.3875  -0.1080   0.2062   0.5503   0.9193   1.3083   1.7130   1.3492   1.7741
+             2.2  -0.4205  -0.5216  -0.6975  -0.8665  -0.6152  -0.3054   0.0433   0.4255   0.8358   1.2688   1.7202   1.6862   1.8983
+             2.4  -0.5008  -0.5584  -0.6872  -1.0325  -0.8759  -0.5342  -0.1480   0.2755   0.7306   1.2115   1.7134   2.1802   2.0255
+             2.6  -0.5820  -0.6478  -0.7225  -0.9649  -1.1704  -0.7953  -0.3687   0.0996   0.6031   1.1355   1.6919   2.7185   2.1553
+             2.8  -0.6743  -0.7574  -0.8018  -0.9775  -1.4812  -1.0895  -0.6193  -0.1031   0.4523   1.0401   1.6550   2.8883   2.2877
+             3.0  -0.7761  -0.8575  -0.9231  -1.0248  -1.3594  -1.4174  -0.9006  -0.3331   0.2779   0.9249   1.6023   2.9776   2.4270
+             3.2  -0.8854  -0.9795  -1.0431  -1.1138  -1.3829  -1.7795  -1.2131  -0.5909   0.0792   0.7892   1.5332   3.0567   2.6309
+             3.4  -1.0010  -1.1107  -1.1834  -1.2427  -1.4361  -2.0645  -1.5572  -0.8770  -0.1442   0.6326   1.4473   3.1224   2.7733
+             3.6  -1.1229  -1.2503  -1.3349  -1.4075  -1.5076  -1.9679  -1.9333  -1.1917  -0.3926   0.4549   1.3442   3.1803   2.9442
+             3.8  -1.2511  -1.3975  -1.4965  -1.5571  -1.6294  -2.0072  -2.3417  -1.5355  -0.6664   0.2556   1.2237   3.2353   3.1846
+             4.0  -1.3870  -1.5522  -1.6680  -1.7399  -1.7814  -2.0762  -2.7828  -1.9085  -0.9658   0.0345   1.0855   3.2752   3.5652
+                        </tableData>
+                    </table>
+                    <table name="CT_MACH" type="internal">
+                        <tableData>
+                            0.00  1.000
+                            0.82  1.000
+                            0.90  0.975
+                            0.98  0.935
+                            1.08  0.875
+                            1.20  0.790
+                        </tableData>
+                    </table>
+                    <table name="CP_MACH" type="internal">
+                        <tableData>
+                            0.00  1.000
+                            0.82  1.000
+                            0.90  1.010
+                            0.98  1.030
+                            1.08  1.055
+                            1.20  1.090
+                        </tableData>
+                    </table>
+                </propeller>
+            </thruster>
+        </engine>
+        <!-- Engine 1 (WP-3D Eng #2: Port Inboard) -->
+        <engine>
+            <feed> 2 </feed>
+            <feed> 4 </feed>
+            <turboprop_engine name="Allison_T56-A-14_2">
+                <!-- Allison (Rolls-Royce) T56-A-14 single-shaft constant-speed turboprop:
+                     4,600 SHP / 4,910 ESHP takeoff rating at 13,820 RPM (100%), PSFC 0.501 lb/shp/hr,
+                     13.54:1 reduction gearbox driving Hamilton Standard 54H60-77 4-blade propeller.
+                     Source: NASA 548-HDBK-0001 Sec 2.2.11 & NOAA OMAO WP-3D specs. -->
+                <milthrust unit="LBS"> 750.0 </milthrust>
+                <idlen1> 72.0 </idlen1>
+                <maxn1> 100.0 </maxn1>
+                <maxpower> 4600.0 </maxpower>
+                <psfc> 0.495 </psfc>
+                <startern1> 25.0 </startern1>
+                <n1idle_max_delay> 1.5 </n1idle_max_delay>
+                <itt_delay> 0.20 </itt_delay>
+                <ielumaxtorque> -1.0 </ielumaxtorque>
+                <betarangeend> 20.0 </betarangeend>
+                <reversemaxpower> 35.0 </reversemaxpower>
+                <table name="EnginePowerRPM_N1" type="internal">
+                    <tableData>
+                                0.0     25.0     60.0     72.0     80.0     88.0     94.0    100.0
+                        0.0     0.0     40.0    180.0    300.0    920.0   1820.0   2720.0   3650.0
+                     6000.0     0.0     50.0    220.0    340.0   1080.0   2150.0   3180.0   4200.0
+                    12000.0     0.0     55.0    240.0    360.0   1180.0   2360.0   3460.0   4520.0
+                    13820.0     0.0     60.0    250.0    380.0   1220.0   2440.0   3560.0   4600.0
+                    15000.0     0.0     55.0    240.0    360.0   1180.0   2360.0   3460.0   4520.0
+                    </tableData>
+                </table>
+                <table name="ITT_N1" type="internal">
+                    <tableData>
+                                 0.0      1.0
+                        0.0     15.0     15.0
+                       25.0    220.0    320.0
+                       60.0    420.0    520.0
+                       72.0    540.0    620.0
+                       85.0    720.0    810.0
+                       95.0    880.0    977.0
+                      100.0    960.0   1045.0
+                      105.0   1020.0   1077.0
+                    </tableData>
+                </table>
+                <table name="CombustionEfficiency_N1" type="internal">
+                    <tableData>
+                       20.0    0.55
+                       60.0    0.72
+                       72.0    0.82
+                       85.0    0.94
+                       95.0    0.99
+                      100.0    1.00
+                      105.0    1.02
+                    </tableData>
+                </table>
+                <function name="EnginePowerVC">
+                    <description>Altitude density lapse (sigma^0.68) with ram pressure recovery for Allison T56-A-14</description>
+                    <product>
+                        <pow>
+                            <quotient>
+                                <property>atmosphere/rho-slugs_ft3</property>
+                                <value> 0.0023769 </value>
+                            </quotient>
+                            <value> 0.68 </value>
+                        </pow>
+                        <sum>
+                            <value> 1.0 </value>
+                            <product>
+                                <value> 0.18 </value>
+                                <property>velocities/mach</property>
+                                <property>velocities/mach</property>
+                            </product>
+                        </sum>
+                    </product>
+                </function>
+            </turboprop_engine>
+
+            <thruster>
+                <location unit="IN">
+                    <x> 427.0 </x>
+                    <y> -187.0 </y>
+                    <z> 126.8 </z>
+                </location>
+                <orient unit="DEG">
+                    <roll>  0.0 </roll>
+                    <pitch> 0.0 </pitch>
+                    <yaw>   0.0 </yaw>
+                </orient>
+                <sense> 1 </sense>
+                <propeller name="HS_54H60_77">
+                    <!-- Hamilton Standard 54H60-77 4-blade 13.5 ft (162 in) paddle propeller, 13.54:1
+                         reduction gearbox (13,820 engine RPM -> 1,020.7 prop RPM), all 4 clockwise viewed
+                         from cockpit (sense = +1). C_THRUST and C_POWER generated deterministically via
+                         vehicles/tools/propeller_bem.py from vehicles/wp3d/design/hamilton_standard_54h60_4b.json. -->
+                    <ixx> 265.0 </ixx>
+                    <diameter unit="IN"> 162.0 </diameter>
+                    <numblades> 4 </numblades>
+                    <gearratio> 13.54 </gearratio>
+                    <minpitch> 12.0 </minpitch>
+                    <maxpitch> 88.0 </maxpitch>
+                    <minrpm> 960.0 </minrpm>
+                    <maxrpm> 1021.0 </maxrpm>
+                    <constspeed> 0 </constspeed>
+                    <table name="C_THRUST" type="internal">
+                        <tableData>
+                       12       16       20       25       30       35       40       45       50       55       60       70       88
+             0.0   0.2371   0.3185   0.3975   0.4832   0.5218   0.4592   0.3348   0.3392   0.3473   0.3432   0.3263   0.2537   0.0207
+             0.2   0.1427   0.2674   0.2770   0.3649   0.4229   0.4065   0.3019   0.2406   0.2252   0.2134   0.1953   0.1415   0.0208
+             0.4   0.0972   0.1661   0.2269   0.3127   0.4039   0.4511   0.3755   0.2881   0.2425   0.2292   0.2068   0.1566   0.0247
+             0.6   0.0239   0.0937   0.1674   0.2635   0.3489   0.4308   0.4358   0.3508   0.2633   0.2326   0.2135   0.1677   0.0296
+             0.8  -0.0620   0.0116   0.0898   0.1901   0.2900   0.3863   0.4772   0.4329   0.3136   0.2460   0.2257   0.1758   0.0339
+             1.0  -0.1602  -0.0812   0.0028   0.1107   0.2184   0.3235   0.4241   0.5187   0.4158   0.2782   0.2283   0.1815   0.0366
+             1.2  -0.2697  -0.1845  -0.0936   0.0234   0.1404   0.2546   0.3640   0.4670   0.5625   0.3690   0.2477   0.1853   0.0377
+             1.4  -0.3885  -0.2976  -0.1991  -0.0717   0.0558   0.1804   0.2997   0.4122   0.5165   0.5325   0.3015   0.1883   0.0370
+             1.6  -0.4981  -0.4185  -0.3132  -0.1747  -0.0352   0.1009   0.2314   0.3543   0.4683   0.5721   0.4525   0.2001   0.0348
+             1.8  -0.5207  -0.5321  -0.4348  -0.2850  -0.1328   0.0162   0.1589   0.2933   0.4178   0.5311   0.6320   0.2036   0.0311
+             2.0  -0.5778  -0.5639  -0.5572  -0.4029  -0.2369  -0.0739   0.0821   0.2290   0.3650   0.4886   0.5991   0.2377   0.0261
+             2.2  -0.6628  -0.6164  -0.6075  -0.5277  -0.3477  -0.1694   0.0011   0.1615   0.3098   0.4444   0.5647   0.3497   0.0197
+             2.4  -0.7720  -0.6949  -0.6541  -0.6476  -0.4646  -0.2705  -0.0844   0.0906   0.2521   0.3986   0.5292   0.4954   0.0122
+             2.6  -0.8892  -0.8009  -0.7248  -0.6943  -0.5882  -0.3770  -0.1742   0.0162   0.1919   0.3510   0.4926   0.6686   0.0035
+             2.8  -1.0139  -0.9205  -0.8186  -0.7468  -0.7198  -0.4891  -0.2686  -0.0616   0.1291   0.3016   0.4548   0.6866  -0.0063
+             3.0  -1.1483  -1.0434  -0.9345  -0.8187  -0.7903  -0.6068  -0.3674  -0.1430   0.0637   0.2503   0.4158   0.6695  -0.0158
+             3.2  -1.2912  -1.1777  -1.0572  -0.9095  -0.8415  -0.7302  -0.4709  -0.2279  -0.0045   0.1971   0.3755   0.6519  -0.0141
+             3.4  -1.4424  -1.3206  -1.1889  -1.0200  -0.9083  -0.8614  -0.5789  -0.3165  -0.0753   0.1419   0.3339   0.6314  -0.0269
+             3.6  -1.6019  -1.4717  -1.3295  -1.1464  -0.9891  -0.9415  -0.6915  -0.4086  -0.1489   0.0847   0.2909   0.6104  -0.0343
+             3.8  -1.7699  -1.6309  -1.4782  -1.2753  -1.0870  -1.0058  -0.8088  -0.5045  -0.2253   0.0255   0.2465   0.5916  -0.0296
+             4.0  -1.9479  -1.7982  -1.6350  -1.4158  -1.1990  -1.0737  -0.9308  -0.6040  -0.3044  -0.0357   0.2007   0.5695   0.0039
+                        </tableData>
+                    </table>
+                    <table name="C_POWER" type="internal">
+                        <tableData>
+                       12       16       20       25       30       35       40       45       50       55       60       70       88
+             0.0   0.1103   0.1657   0.2332   0.3296   0.4289   0.5112   0.5689   0.6992   0.8421   0.9868   1.1280   1.3781   1.6166
+             0.2   0.0789   0.1469   0.1900   0.2797   0.3651   0.4268   0.4548   0.4884   0.5537   0.6198   0.6760   0.7440   0.6426
+             0.4   0.0672   0.1173   0.1733   0.2673   0.3843   0.4832   0.5214   0.5434   0.5874   0.6639   0.7234   0.8280   0.8315
+             0.6   0.0307   0.0813   0.1477   0.2523   0.3665   0.4982   0.5921   0.6126   0.6237   0.6856   0.7581   0.8953   0.9694
+             0.8  -0.0268   0.0253   0.0956   0.2064   0.3394   0.4904   0.6560   0.7131   0.6917   0.7174   0.8025   0.9539   1.0866
+             1.0  -0.1099  -0.0555   0.0197   0.1396   0.2849   0.4521   0.6379   0.8390   0.8376   0.7745   0.8249   1.0070   1.1977
+             1.2  -0.2213  -0.1646  -0.0836   0.0473   0.2069   0.3914   0.5973   0.8209   1.0589   0.9283   0.8759   1.0559   1.3080
+             1.4  -0.3598  -0.3037  -0.2170  -0.0735   0.1027   0.3071   0.5357   0.7848   1.0505   1.2311   0.9900   1.1029   1.4201
+             1.6  -0.4612  -0.4701  -0.3815  -0.2249  -0.0299   0.1968   0.4511   0.7287   1.0255   1.3373   1.3114   1.1747   1.5350
+             1.8  -0.3741  -0.5974  -0.5745  -0.4081  -0.1928   0.0590   0.3418   0.6510   0.9822   1.3307   1.6910   1.2239   1.6530
+             2.0  -0.3820  -0.5217  -0.7617  -0.6243  -0.3875  -0.1080   0.2062   0.5503   0.9193   1.3083   1.7130   1.3492   1.7741
+             2.2  -0.4205  -0.5216  -0.6975  -0.8665  -0.6152  -0.3054   0.0433   0.4255   0.8358   1.2688   1.7202   1.6862   1.8983
+             2.4  -0.5008  -0.5584  -0.6872  -1.0325  -0.8759  -0.5342  -0.1480   0.2755   0.7306   1.2115   1.7134   2.1802   2.0255
+             2.6  -0.5820  -0.6478  -0.7225  -0.9649  -1.1704  -0.7953  -0.3687   0.0996   0.6031   1.1355   1.6919   2.7185   2.1553
+             2.8  -0.6743  -0.7574  -0.8018  -0.9775  -1.4812  -1.0895  -0.6193  -0.1031   0.4523   1.0401   1.6550   2.8883   2.2877
+             3.0  -0.7761  -0.8575  -0.9231  -1.0248  -1.3594  -1.4174  -0.9006  -0.3331   0.2779   0.9249   1.6023   2.9776   2.4270
+             3.2  -0.8854  -0.9795  -1.0431  -1.1138  -1.3829  -1.7795  -1.2131  -0.5909   0.0792   0.7892   1.5332   3.0567   2.6309
+             3.4  -1.0010  -1.1107  -1.1834  -1.2427  -1.4361  -2.0645  -1.5572  -0.8770  -0.1442   0.6326   1.4473   3.1224   2.7733
+             3.6  -1.1229  -1.2503  -1.3349  -1.4075  -1.5076  -1.9679  -1.9333  -1.1917  -0.3926   0.4549   1.3442   3.1803   2.9442
+             3.8  -1.2511  -1.3975  -1.4965  -1.5571  -1.6294  -2.0072  -2.3417  -1.5355  -0.6664   0.2556   1.2237   3.2353   3.1846
+             4.0  -1.3870  -1.5522  -1.6680  -1.7399  -1.7814  -2.0762  -2.7828  -1.9085  -0.9658   0.0345   1.0855   3.2752   3.5652
+                        </tableData>
+                    </table>
+                    <table name="CT_MACH" type="internal">
+                        <tableData>
+                            0.00  1.000
+                            0.82  1.000
+                            0.90  0.975
+                            0.98  0.935
+                            1.08  0.875
+                            1.20  0.790
+                        </tableData>
+                    </table>
+                    <table name="CP_MACH" type="internal">
+                        <tableData>
+                            0.00  1.000
+                            0.82  1.000
+                            0.90  1.010
+                            0.98  1.030
+                            1.08  1.055
+                            1.20  1.090
+                        </tableData>
+                    </table>
+                </propeller>
+            </thruster>
+        </engine>
+        <!-- Engine 2 (WP-3D Eng #3: Starboard Inboard) -->
+        <engine>
+            <feed> 3 </feed>
+            <feed> 4 </feed>
+            <turboprop_engine name="Allison_T56-A-14_3">
+                <!-- Allison (Rolls-Royce) T56-A-14 single-shaft constant-speed turboprop:
+                     4,600 SHP / 4,910 ESHP takeoff rating at 13,820 RPM (100%), PSFC 0.501 lb/shp/hr,
+                     13.54:1 reduction gearbox driving Hamilton Standard 54H60-77 4-blade propeller.
+                     Source: NASA 548-HDBK-0001 Sec 2.2.11 & NOAA OMAO WP-3D specs. -->
+                <milthrust unit="LBS"> 750.0 </milthrust>
+                <idlen1> 72.0 </idlen1>
+                <maxn1> 100.0 </maxn1>
+                <maxpower> 4600.0 </maxpower>
+                <psfc> 0.495 </psfc>
+                <startern1> 25.0 </startern1>
+                <n1idle_max_delay> 1.5 </n1idle_max_delay>
+                <itt_delay> 0.20 </itt_delay>
+                <ielumaxtorque> -1.0 </ielumaxtorque>
+                <betarangeend> 20.0 </betarangeend>
+                <reversemaxpower> 35.0 </reversemaxpower>
+                <table name="EnginePowerRPM_N1" type="internal">
+                    <tableData>
+                                0.0     25.0     60.0     72.0     80.0     88.0     94.0    100.0
+                        0.0     0.0     40.0    180.0    300.0    920.0   1820.0   2720.0   3650.0
+                     6000.0     0.0     50.0    220.0    340.0   1080.0   2150.0   3180.0   4200.0
+                    12000.0     0.0     55.0    240.0    360.0   1180.0   2360.0   3460.0   4520.0
+                    13820.0     0.0     60.0    250.0    380.0   1220.0   2440.0   3560.0   4600.0
+                    15000.0     0.0     55.0    240.0    360.0   1180.0   2360.0   3460.0   4520.0
+                    </tableData>
+                </table>
+                <table name="ITT_N1" type="internal">
+                    <tableData>
+                                 0.0      1.0
+                        0.0     15.0     15.0
+                       25.0    220.0    320.0
+                       60.0    420.0    520.0
+                       72.0    540.0    620.0
+                       85.0    720.0    810.0
+                       95.0    880.0    977.0
+                      100.0    960.0   1045.0
+                      105.0   1020.0   1077.0
+                    </tableData>
+                </table>
+                <table name="CombustionEfficiency_N1" type="internal">
+                    <tableData>
+                       20.0    0.55
+                       60.0    0.72
+                       72.0    0.82
+                       85.0    0.94
+                       95.0    0.99
+                      100.0    1.00
+                      105.0    1.02
+                    </tableData>
+                </table>
+                <function name="EnginePowerVC">
+                    <description>Altitude density lapse (sigma^0.68) with ram pressure recovery for Allison T56-A-14</description>
+                    <product>
+                        <pow>
+                            <quotient>
+                                <property>atmosphere/rho-slugs_ft3</property>
+                                <value> 0.0023769 </value>
+                            </quotient>
+                            <value> 0.68 </value>
+                        </pow>
+                        <sum>
+                            <value> 1.0 </value>
+                            <product>
+                                <value> 0.18 </value>
+                                <property>velocities/mach</property>
+                                <property>velocities/mach</property>
+                            </product>
+                        </sum>
+                    </product>
+                </function>
+            </turboprop_engine>
+
+            <thruster>
+                <location unit="IN">
+                    <x> 427.0 </x>
+                    <y> 187.0 </y>
+                    <z> 126.8 </z>
+                </location>
+                <orient unit="DEG">
+                    <roll>  0.0 </roll>
+                    <pitch> 0.0 </pitch>
+                    <yaw>   0.0 </yaw>
+                </orient>
+                <sense> 1 </sense>
+                <propeller name="HS_54H60_77">
+                    <!-- Hamilton Standard 54H60-77 4-blade 13.5 ft (162 in) paddle propeller, 13.54:1
+                         reduction gearbox (13,820 engine RPM -> 1,020.7 prop RPM), all 4 clockwise viewed
+                         from cockpit (sense = +1). C_THRUST and C_POWER generated deterministically via
+                         vehicles/tools/propeller_bem.py from vehicles/wp3d/design/hamilton_standard_54h60_4b.json. -->
+                    <ixx> 265.0 </ixx>
+                    <diameter unit="IN"> 162.0 </diameter>
+                    <numblades> 4 </numblades>
+                    <gearratio> 13.54 </gearratio>
+                    <minpitch> 12.0 </minpitch>
+                    <maxpitch> 88.0 </maxpitch>
+                    <minrpm> 960.0 </minrpm>
+                    <maxrpm> 1021.0 </maxrpm>
+                    <constspeed> 0 </constspeed>
+                    <table name="C_THRUST" type="internal">
+                        <tableData>
+                       12       16       20       25       30       35       40       45       50       55       60       70       88
+             0.0   0.2371   0.3185   0.3975   0.4832   0.5218   0.4592   0.3348   0.3392   0.3473   0.3432   0.3263   0.2537   0.0207
+             0.2   0.1427   0.2674   0.2770   0.3649   0.4229   0.4065   0.3019   0.2406   0.2252   0.2134   0.1953   0.1415   0.0208
+             0.4   0.0972   0.1661   0.2269   0.3127   0.4039   0.4511   0.3755   0.2881   0.2425   0.2292   0.2068   0.1566   0.0247
+             0.6   0.0239   0.0937   0.1674   0.2635   0.3489   0.4308   0.4358   0.3508   0.2633   0.2326   0.2135   0.1677   0.0296
+             0.8  -0.0620   0.0116   0.0898   0.1901   0.2900   0.3863   0.4772   0.4329   0.3136   0.2460   0.2257   0.1758   0.0339
+             1.0  -0.1602  -0.0812   0.0028   0.1107   0.2184   0.3235   0.4241   0.5187   0.4158   0.2782   0.2283   0.1815   0.0366
+             1.2  -0.2697  -0.1845  -0.0936   0.0234   0.1404   0.2546   0.3640   0.4670   0.5625   0.3690   0.2477   0.1853   0.0377
+             1.4  -0.3885  -0.2976  -0.1991  -0.0717   0.0558   0.1804   0.2997   0.4122   0.5165   0.5325   0.3015   0.1883   0.0370
+             1.6  -0.4981  -0.4185  -0.3132  -0.1747  -0.0352   0.1009   0.2314   0.3543   0.4683   0.5721   0.4525   0.2001   0.0348
+             1.8  -0.5207  -0.5321  -0.4348  -0.2850  -0.1328   0.0162   0.1589   0.2933   0.4178   0.5311   0.6320   0.2036   0.0311
+             2.0  -0.5778  -0.5639  -0.5572  -0.4029  -0.2369  -0.0739   0.0821   0.2290   0.3650   0.4886   0.5991   0.2377   0.0261
+             2.2  -0.6628  -0.6164  -0.6075  -0.5277  -0.3477  -0.1694   0.0011   0.1615   0.3098   0.4444   0.5647   0.3497   0.0197
+             2.4  -0.7720  -0.6949  -0.6541  -0.6476  -0.4646  -0.2705  -0.0844   0.0906   0.2521   0.3986   0.5292   0.4954   0.0122
+             2.6  -0.8892  -0.8009  -0.7248  -0.6943  -0.5882  -0.3770  -0.1742   0.0162   0.1919   0.3510   0.4926   0.6686   0.0035
+             2.8  -1.0139  -0.9205  -0.8186  -0.7468  -0.7198  -0.4891  -0.2686  -0.0616   0.1291   0.3016   0.4548   0.6866  -0.0063
+             3.0  -1.1483  -1.0434  -0.9345  -0.8187  -0.7903  -0.6068  -0.3674  -0.1430   0.0637   0.2503   0.4158   0.6695  -0.0158
+             3.2  -1.2912  -1.1777  -1.0572  -0.9095  -0.8415  -0.7302  -0.4709  -0.2279  -0.0045   0.1971   0.3755   0.6519  -0.0141
+             3.4  -1.4424  -1.3206  -1.1889  -1.0200  -0.9083  -0.8614  -0.5789  -0.3165  -0.0753   0.1419   0.3339   0.6314  -0.0269
+             3.6  -1.6019  -1.4717  -1.3295  -1.1464  -0.9891  -0.9415  -0.6915  -0.4086  -0.1489   0.0847   0.2909   0.6104  -0.0343
+             3.8  -1.7699  -1.6309  -1.4782  -1.2753  -1.0870  -1.0058  -0.8088  -0.5045  -0.2253   0.0255   0.2465   0.5916  -0.0296
+             4.0  -1.9479  -1.7982  -1.6350  -1.4158  -1.1990  -1.0737  -0.9308  -0.6040  -0.3044  -0.0357   0.2007   0.5695   0.0039
+                        </tableData>
+                    </table>
+                    <table name="C_POWER" type="internal">
+                        <tableData>
+                       12       16       20       25       30       35       40       45       50       55       60       70       88
+             0.0   0.1103   0.1657   0.2332   0.3296   0.4289   0.5112   0.5689   0.6992   0.8421   0.9868   1.1280   1.3781   1.6166
+             0.2   0.0789   0.1469   0.1900   0.2797   0.3651   0.4268   0.4548   0.4884   0.5537   0.6198   0.6760   0.7440   0.6426
+             0.4   0.0672   0.1173   0.1733   0.2673   0.3843   0.4832   0.5214   0.5434   0.5874   0.6639   0.7234   0.8280   0.8315
+             0.6   0.0307   0.0813   0.1477   0.2523   0.3665   0.4982   0.5921   0.6126   0.6237   0.6856   0.7581   0.8953   0.9694
+             0.8  -0.0268   0.0253   0.0956   0.2064   0.3394   0.4904   0.6560   0.7131   0.6917   0.7174   0.8025   0.9539   1.0866
+             1.0  -0.1099  -0.0555   0.0197   0.1396   0.2849   0.4521   0.6379   0.8390   0.8376   0.7745   0.8249   1.0070   1.1977
+             1.2  -0.2213  -0.1646  -0.0836   0.0473   0.2069   0.3914   0.5973   0.8209   1.0589   0.9283   0.8759   1.0559   1.3080
+             1.4  -0.3598  -0.3037  -0.2170  -0.0735   0.1027   0.3071   0.5357   0.7848   1.0505   1.2311   0.9900   1.1029   1.4201
+             1.6  -0.4612  -0.4701  -0.3815  -0.2249  -0.0299   0.1968   0.4511   0.7287   1.0255   1.3373   1.3114   1.1747   1.5350
+             1.8  -0.3741  -0.5974  -0.5745  -0.4081  -0.1928   0.0590   0.3418   0.6510   0.9822   1.3307   1.6910   1.2239   1.6530
+             2.0  -0.3820  -0.5217  -0.7617  -0.6243  -0.3875  -0.1080   0.2062   0.5503   0.9193   1.3083   1.7130   1.3492   1.7741
+             2.2  -0.4205  -0.5216  -0.6975  -0.8665  -0.6152  -0.3054   0.0433   0.4255   0.8358   1.2688   1.7202   1.6862   1.8983
+             2.4  -0.5008  -0.5584  -0.6872  -1.0325  -0.8759  -0.5342  -0.1480   0.2755   0.7306   1.2115   1.7134   2.1802   2.0255
+             2.6  -0.5820  -0.6478  -0.7225  -0.9649  -1.1704  -0.7953  -0.3687   0.0996   0.6031   1.1355   1.6919   2.7185   2.1553
+             2.8  -0.6743  -0.7574  -0.8018  -0.9775  -1.4812  -1.0895  -0.6193  -0.1031   0.4523   1.0401   1.6550   2.8883   2.2877
+             3.0  -0.7761  -0.8575  -0.9231  -1.0248  -1.3594  -1.4174  -0.9006  -0.3331   0.2779   0.9249   1.6023   2.9776   2.4270
+             3.2  -0.8854  -0.9795  -1.0431  -1.1138  -1.3829  -1.7795  -1.2131  -0.5909   0.0792   0.7892   1.5332   3.0567   2.6309
+             3.4  -1.0010  -1.1107  -1.1834  -1.2427  -1.4361  -2.0645  -1.5572  -0.8770  -0.1442   0.6326   1.4473   3.1224   2.7733
+             3.6  -1.1229  -1.2503  -1.3349  -1.4075  -1.5076  -1.9679  -1.9333  -1.1917  -0.3926   0.4549   1.3442   3.1803   2.9442
+             3.8  -1.2511  -1.3975  -1.4965  -1.5571  -1.6294  -2.0072  -2.3417  -1.5355  -0.6664   0.2556   1.2237   3.2353   3.1846
+             4.0  -1.3870  -1.5522  -1.6680  -1.7399  -1.7814  -2.0762  -2.7828  -1.9085  -0.9658   0.0345   1.0855   3.2752   3.5652
+                        </tableData>
+                    </table>
+                    <table name="CT_MACH" type="internal">
+                        <tableData>
+                            0.00  1.000
+                            0.82  1.000
+                            0.90  0.975
+                            0.98  0.935
+                            1.08  0.875
+                            1.20  0.790
+                        </tableData>
+                    </table>
+                    <table name="CP_MACH" type="internal">
+                        <tableData>
+                            0.00  1.000
+                            0.82  1.000
+                            0.90  1.010
+                            0.98  1.030
+                            1.08  1.055
+                            1.20  1.090
+                        </tableData>
+                    </table>
+                </propeller>
+            </thruster>
+        </engine>
+        <!-- Engine 3 (WP-3D Eng #4: Starboard Outboard) -->
+        <engine>
+            <feed> 1 </feed>
+            <feed> 4 </feed>
+            <turboprop_engine name="Allison_T56-A-14_4">
+                <!-- Allison (Rolls-Royce) T56-A-14 single-shaft constant-speed turboprop:
+                     4,600 SHP / 4,910 ESHP takeoff rating at 13,820 RPM (100%), PSFC 0.501 lb/shp/hr,
+                     13.54:1 reduction gearbox driving Hamilton Standard 54H60-77 4-blade propeller.
+                     Source: NASA 548-HDBK-0001 Sec 2.2.11 & NOAA OMAO WP-3D specs. -->
+                <milthrust unit="LBS"> 750.0 </milthrust>
+                <idlen1> 72.0 </idlen1>
+                <maxn1> 100.0 </maxn1>
+                <maxpower> 4600.0 </maxpower>
+                <psfc> 0.495 </psfc>
+                <startern1> 25.0 </startern1>
+                <n1idle_max_delay> 1.5 </n1idle_max_delay>
+                <itt_delay> 0.20 </itt_delay>
+                <ielumaxtorque> -1.0 </ielumaxtorque>
+                <betarangeend> 20.0 </betarangeend>
+                <reversemaxpower> 35.0 </reversemaxpower>
+                <table name="EnginePowerRPM_N1" type="internal">
+                    <tableData>
+                                0.0     25.0     60.0     72.0     80.0     88.0     94.0    100.0
+                        0.0     0.0     40.0    180.0    300.0    920.0   1820.0   2720.0   3650.0
+                     6000.0     0.0     50.0    220.0    340.0   1080.0   2150.0   3180.0   4200.0
+                    12000.0     0.0     55.0    240.0    360.0   1180.0   2360.0   3460.0   4520.0
+                    13820.0     0.0     60.0    250.0    380.0   1220.0   2440.0   3560.0   4600.0
+                    15000.0     0.0     55.0    240.0    360.0   1180.0   2360.0   3460.0   4520.0
+                    </tableData>
+                </table>
+                <table name="ITT_N1" type="internal">
+                    <tableData>
+                                 0.0      1.0
+                        0.0     15.0     15.0
+                       25.0    220.0    320.0
+                       60.0    420.0    520.0
+                       72.0    540.0    620.0
+                       85.0    720.0    810.0
+                       95.0    880.0    977.0
+                      100.0    960.0   1045.0
+                      105.0   1020.0   1077.0
+                    </tableData>
+                </table>
+                <table name="CombustionEfficiency_N1" type="internal">
+                    <tableData>
+                       20.0    0.55
+                       60.0    0.72
+                       72.0    0.82
+                       85.0    0.94
+                       95.0    0.99
+                      100.0    1.00
+                      105.0    1.02
+                    </tableData>
+                </table>
+                <function name="EnginePowerVC">
+                    <description>Altitude density lapse (sigma^0.68) with ram pressure recovery for Allison T56-A-14</description>
+                    <product>
+                        <pow>
+                            <quotient>
+                                <property>atmosphere/rho-slugs_ft3</property>
+                                <value> 0.0023769 </value>
+                            </quotient>
+                            <value> 0.68 </value>
+                        </pow>
+                        <sum>
+                            <value> 1.0 </value>
+                            <product>
+                                <value> 0.18 </value>
+                                <property>velocities/mach</property>
+                                <property>velocities/mach</property>
+                            </product>
+                        </sum>
+                    </product>
+                </function>
+            </turboprop_engine>
+
+            <thruster>
+                <location unit="IN">
+                    <x> 433.0 </x>
+                    <y> 357.2 </y>
+                    <z> 141.4 </z>
+                </location>
+                <orient unit="DEG">
+                    <roll>  0.0 </roll>
+                    <pitch> 0.0 </pitch>
+                    <yaw>   0.0 </yaw>
+                </orient>
+                <sense> 1 </sense>
+                <propeller name="HS_54H60_77">
+                    <!-- Hamilton Standard 54H60-77 4-blade 13.5 ft (162 in) paddle propeller, 13.54:1
+                         reduction gearbox (13,820 engine RPM -> 1,020.7 prop RPM), all 4 clockwise viewed
+                         from cockpit (sense = +1). C_THRUST and C_POWER generated deterministically via
+                         vehicles/tools/propeller_bem.py from vehicles/wp3d/design/hamilton_standard_54h60_4b.json. -->
+                    <ixx> 265.0 </ixx>
+                    <diameter unit="IN"> 162.0 </diameter>
+                    <numblades> 4 </numblades>
+                    <gearratio> 13.54 </gearratio>
+                    <minpitch> 12.0 </minpitch>
+                    <maxpitch> 88.0 </maxpitch>
+                    <minrpm> 960.0 </minrpm>
+                    <maxrpm> 1021.0 </maxrpm>
+                    <constspeed> 0 </constspeed>
+                    <table name="C_THRUST" type="internal">
+                        <tableData>
+                       12       16       20       25       30       35       40       45       50       55       60       70       88
+             0.0   0.2371   0.3185   0.3975   0.4832   0.5218   0.4592   0.3348   0.3392   0.3473   0.3432   0.3263   0.2537   0.0207
+             0.2   0.1427   0.2674   0.2770   0.3649   0.4229   0.4065   0.3019   0.2406   0.2252   0.2134   0.1953   0.1415   0.0208
+             0.4   0.0972   0.1661   0.2269   0.3127   0.4039   0.4511   0.3755   0.2881   0.2425   0.2292   0.2068   0.1566   0.0247
+             0.6   0.0239   0.0937   0.1674   0.2635   0.3489   0.4308   0.4358   0.3508   0.2633   0.2326   0.2135   0.1677   0.0296
+             0.8  -0.0620   0.0116   0.0898   0.1901   0.2900   0.3863   0.4772   0.4329   0.3136   0.2460   0.2257   0.1758   0.0339
+             1.0  -0.1602  -0.0812   0.0028   0.1107   0.2184   0.3235   0.4241   0.5187   0.4158   0.2782   0.2283   0.1815   0.0366
+             1.2  -0.2697  -0.1845  -0.0936   0.0234   0.1404   0.2546   0.3640   0.4670   0.5625   0.3690   0.2477   0.1853   0.0377
+             1.4  -0.3885  -0.2976  -0.1991  -0.0717   0.0558   0.1804   0.2997   0.4122   0.5165   0.5325   0.3015   0.1883   0.0370
+             1.6  -0.4981  -0.4185  -0.3132  -0.1747  -0.0352   0.1009   0.2314   0.3543   0.4683   0.5721   0.4525   0.2001   0.0348
+             1.8  -0.5207  -0.5321  -0.4348  -0.2850  -0.1328   0.0162   0.1589   0.2933   0.4178   0.5311   0.6320   0.2036   0.0311
+             2.0  -0.5778  -0.5639  -0.5572  -0.4029  -0.2369  -0.0739   0.0821   0.2290   0.3650   0.4886   0.5991   0.2377   0.0261
+             2.2  -0.6628  -0.6164  -0.6075  -0.5277  -0.3477  -0.1694   0.0011   0.1615   0.3098   0.4444   0.5647   0.3497   0.0197
+             2.4  -0.7720  -0.6949  -0.6541  -0.6476  -0.4646  -0.2705  -0.0844   0.0906   0.2521   0.3986   0.5292   0.4954   0.0122
+             2.6  -0.8892  -0.8009  -0.7248  -0.6943  -0.5882  -0.3770  -0.1742   0.0162   0.1919   0.3510   0.4926   0.6686   0.0035
+             2.8  -1.0139  -0.9205  -0.8186  -0.7468  -0.7198  -0.4891  -0.2686  -0.0616   0.1291   0.3016   0.4548   0.6866  -0.0063
+             3.0  -1.1483  -1.0434  -0.9345  -0.8187  -0.7903  -0.6068  -0.3674  -0.1430   0.0637   0.2503   0.4158   0.6695  -0.0158
+             3.2  -1.2912  -1.1777  -1.0572  -0.9095  -0.8415  -0.7302  -0.4709  -0.2279  -0.0045   0.1971   0.3755   0.6519  -0.0141
+             3.4  -1.4424  -1.3206  -1.1889  -1.0200  -0.9083  -0.8614  -0.5789  -0.3165  -0.0753   0.1419   0.3339   0.6314  -0.0269
+             3.6  -1.6019  -1.4717  -1.3295  -1.1464  -0.9891  -0.9415  -0.6915  -0.4086  -0.1489   0.0847   0.2909   0.6104  -0.0343
+             3.8  -1.7699  -1.6309  -1.4782  -1.2753  -1.0870  -1.0058  -0.8088  -0.5045  -0.2253   0.0255   0.2465   0.5916  -0.0296
+             4.0  -1.9479  -1.7982  -1.6350  -1.4158  -1.1990  -1.0737  -0.9308  -0.6040  -0.3044  -0.0357   0.2007   0.5695   0.0039
+                        </tableData>
+                    </table>
+                    <table name="C_POWER" type="internal">
+                        <tableData>
+                       12       16       20       25       30       35       40       45       50       55       60       70       88
+             0.0   0.1103   0.1657   0.2332   0.3296   0.4289   0.5112   0.5689   0.6992   0.8421   0.9868   1.1280   1.3781   1.6166
+             0.2   0.0789   0.1469   0.1900   0.2797   0.3651   0.4268   0.4548   0.4884   0.5537   0.6198   0.6760   0.7440   0.6426
+             0.4   0.0672   0.1173   0.1733   0.2673   0.3843   0.4832   0.5214   0.5434   0.5874   0.6639   0.7234   0.8280   0.8315
+             0.6   0.0307   0.0813   0.1477   0.2523   0.3665   0.4982   0.5921   0.6126   0.6237   0.6856   0.7581   0.8953   0.9694
+             0.8  -0.0268   0.0253   0.0956   0.2064   0.3394   0.4904   0.6560   0.7131   0.6917   0.7174   0.8025   0.9539   1.0866
+             1.0  -0.1099  -0.0555   0.0197   0.1396   0.2849   0.4521   0.6379   0.8390   0.8376   0.7745   0.8249   1.0070   1.1977
+             1.2  -0.2213  -0.1646  -0.0836   0.0473   0.2069   0.3914   0.5973   0.8209   1.0589   0.9283   0.8759   1.0559   1.3080
+             1.4  -0.3598  -0.3037  -0.2170  -0.0735   0.1027   0.3071   0.5357   0.7848   1.0505   1.2311   0.9900   1.1029   1.4201
+             1.6  -0.4612  -0.4701  -0.3815  -0.2249  -0.0299   0.1968   0.4511   0.7287   1.0255   1.3373   1.3114   1.1747   1.5350
+             1.8  -0.3741  -0.5974  -0.5745  -0.4081  -0.1928   0.0590   0.3418   0.6510   0.9822   1.3307   1.6910   1.2239   1.6530
+             2.0  -0.3820  -0.5217  -0.7617  -0.6243  -0.3875  -0.1080   0.2062   0.5503   0.9193   1.3083   1.7130   1.3492   1.7741
+             2.2  -0.4205  -0.5216  -0.6975  -0.8665  -0.6152  -0.3054   0.0433   0.4255   0.8358   1.2688   1.7202   1.6862   1.8983
+             2.4  -0.5008  -0.5584  -0.6872  -1.0325  -0.8759  -0.5342  -0.1480   0.2755   0.7306   1.2115   1.7134   2.1802   2.0255
+             2.6  -0.5820  -0.6478  -0.7225  -0.9649  -1.1704  -0.7953  -0.3687   0.0996   0.6031   1.1355   1.6919   2.7185   2.1553
+             2.8  -0.6743  -0.7574  -0.8018  -0.9775  -1.4812  -1.0895  -0.6193  -0.1031   0.4523   1.0401   1.6550   2.8883   2.2877
+             3.0  -0.7761  -0.8575  -0.9231  -1.0248  -1.3594  -1.4174  -0.9006  -0.3331   0.2779   0.9249   1.6023   2.9776   2.4270
+             3.2  -0.8854  -0.9795  -1.0431  -1.1138  -1.3829  -1.7795  -1.2131  -0.5909   0.0792   0.7892   1.5332   3.0567   2.6309
+             3.4  -1.0010  -1.1107  -1.1834  -1.2427  -1.4361  -2.0645  -1.5572  -0.8770  -0.1442   0.6326   1.4473   3.1224   2.7733
+             3.6  -1.1229  -1.2503  -1.3349  -1.4075  -1.5076  -1.9679  -1.9333  -1.1917  -0.3926   0.4549   1.3442   3.1803   2.9442
+             3.8  -1.2511  -1.3975  -1.4965  -1.5571  -1.6294  -2.0072  -2.3417  -1.5355  -0.6664   0.2556   1.2237   3.2353   3.1846
+             4.0  -1.3870  -1.5522  -1.6680  -1.7399  -1.7814  -2.0762  -2.7828  -1.9085  -0.9658   0.0345   1.0855   3.2752   3.5652
+                        </tableData>
+                    </table>
+                    <table name="CT_MACH" type="internal">
+                        <tableData>
+                            0.00  1.000
+                            0.82  1.000
+                            0.90  0.975
+                            0.98  0.935
+                            1.08  0.875
+                            1.20  0.790
+                        </tableData>
+                    </table>
+                    <table name="CP_MACH" type="internal">
+                        <tableData>
+                            0.00  1.000
+                            0.82  1.000
+                            0.90  1.010
+                            0.98  1.030
+                            1.08  1.055
+                            1.20  1.090
+                        </tableData>
+                    </table>
+                </propeller>
+            </thruster>
+        </engine>
+    </propulsion>
+
+    <flight_control name="FCS: wp3d">
+        <property value="0.0"> fcs/feather-left-norm </property>
+        <property value="0.0"> fcs/feather-right-norm </property>
+        <property value="0.0"> fcs/feather-engine-2-norm </property>
+        <property value="0.0"> fcs/feather-engine-3-norm </property>
+
+        <channel name="Propulsion">
+            <!-- Hamilton Standard 54H60-77 constant-speed governor + feather actuator, Engine 0 -->
+            <fcs_function name="propulsion/engine[0]/governor-rpm-req">
+                <function>
+                    <sum>
+                        <value> 13000.0 </value>
+                        <product>
+                            <property>fcs/advance-cmd-norm[0]</property>
+                            <value> 820.0 </value>
+                        </product>
+                    </sum>
+                </function>
+            </fcs_function>
+            <fcs_function name="fcs/governor-advance-ratio-eng0">
+                <function>
+                    <quotient>
+                        <property>velocities/vt-fps</property>
+                        <product>
+                            <property>propulsion/engine[0]/governor-rpm-req</property>
+                            <value> 0.01661743 </value>
+                        </product>
+                    </quotient>
+                </function>
+            </fcs_function>
+            <fcs_function name="fcs/governor-power-coefficient-eng0">
+                <function>
+                    <quotient>
+                        <product>
+                            <max>
+                                <property>propulsion/engine[0]/power-hp</property>
+                                <value> 80.0 </value>
+                            </max>
+                            <value> 550.0 </value>
+                        </product>
+                        <product>
+                            <property>atmosphere/rho-slugs_ft3</property>
+                            <pow>
+                                <quotient>
+                                    <property>propulsion/engine[0]/governor-rpm-req</property>
+                                    <value> 812.4 </value>
+                                </quotient>
+                                <value> 3.0 </value>
+                            </pow>
+                            <value> 448403.34375 </value>
+                        </product>
+                    </quotient>
+                </function>
+            </fcs_function>
+            <fcs_function name="fcs/governor-rpm-trim-rate-eng0">
+                <function>
+                    <ifthen>
+                        <gt>
+                            <property>propulsion/engine[0]/engine-rpm</property>
+                            <value> 10000.0 </value>
+                        </gt>
+                        <product>
+                            <difference>
+                                <property>propulsion/engine[0]/engine-rpm</property>
+                                <property>propulsion/engine[0]/governor-rpm-req</property>
+                            </difference>
+                            <value> 0.0015 </value>
+                        </product>
+                        <value> 0.0 </value>
+                    </ifthen>
+                </function>
+            </fcs_function>
+            <integrator name="fcs/governor-rpm-trim-eng0">
+                <input> fcs/governor-rpm-trim-rate-eng0 </input>
+                <c1> 1.0 </c1>
+                <clipto>
+                    <min> -4.0 </min>
+                    <max>  4.0 </max>
+                </clipto>
+            </integrator>
+            <kinematic name="fcs/feather-travel-eng0">
+                <input>fcs/feather-left-norm</input>
+                <traverse>
+                    <setting>
+                        <position> 0.0 </position>
+                        <time>     0.0 </time>
+                    </setting>
+                    <setting>
+                        <position> 1.0 </position>
+                        <time>     3.5 </time>
+                    </setting>
+                </traverse>
+            </kinematic>
+            <fcs_function name="fcs/governor-blade-angle-eng0">
+                <function>
+                    <sum>
+                        <product>
+                            <difference>
+                                <value> 1.0 </value>
+                                <property>fcs/feather-travel-eng0</property>
+                            </difference>
+                            <max>
+                                <value> 14.0 </value>
+                                <min>
+                                    <value> 62.0 </value>
+                                    <sum>
+                                        <table>
+                                            <independentVar lookup="row">fcs/governor-advance-ratio-eng0</independentVar>
+                                            <independentVar lookup="column">fcs/governor-power-coefficient-eng0</independentVar>
+                                            <tableData>
+                   0.00   0.05   0.10   0.16   0.24   0.32   0.40   0.50   0.60   0.75   0.90
+             0.0  14.00  14.00  14.00  15.63  20.37  24.52  28.54  34.13  41.37  46.80  52.00
+             0.2  14.00  14.00  14.00  16.96  22.84  27.27  32.47  46.00  53.46  62.00  62.00
+             0.4  14.00  14.00  14.74  18.88  23.63  27.22  30.62  37.10  50.91  62.00  62.00
+             0.6  14.00  14.00  17.22  20.65  24.46  28.14  31.28  35.09  40.74  59.51  62.00
+             0.8  14.24  17.52  20.22  23.03  26.34  29.32  32.06  35.31  38.36  57.24  62.00
+             1.0  19.05  21.38  23.47  25.76  28.54  31.10  33.51  36.33  39.02  42.83  62.00
+             1.2  23.32  25.09  26.75  28.61  30.95  33.14  35.22  37.70  40.06  43.45  62.00
+             1.4  27.19  28.59  29.93  31.47  33.43  35.30  37.09  39.25  41.33  44.32  47.20
+             1.6  30.70  31.84  32.94  34.23  35.89  37.48  39.03  40.91  42.73  45.37  47.92
+             1.8  33.89  34.83  35.76  36.85  38.26  39.63  40.97  42.61  44.20  46.53  48.79
+             2.0  36.78  37.58  38.37  39.29  40.51  41.70  42.86  44.29  45.69  47.74  49.75
+             2.2  39.41  40.09  40.77  41.57  42.62  43.66  44.68  45.93  47.16  48.98  50.76
+             2.4  41.79  42.39  42.98  43.68  44.60  45.50  46.40  47.51  48.60  50.21  51.79
+             2.6  43.97  44.49  45.00  45.62  46.43  47.23  48.02  49.00  49.97  51.40  52.82
+             2.8  45.95  46.41  46.87  47.41  48.13  48.84  49.54  50.42  51.28  52.56  53.83
+             3.0  47.77  48.17  48.58  49.06  49.70  50.33  50.96  51.75  52.52  53.67  54.81
+             3.2  49.43  49.79  50.15  50.58  51.16  51.72  52.29  52.99  53.69  54.73  55.76
+             3.4  50.95  51.27  51.60  51.99  52.50  53.02  53.53  54.16  54.79  55.73  56.67
+             3.6  52.35  52.64  52.94  53.29  53.76  54.22  54.68  55.26  55.83  56.69  57.53
+             3.8  53.64  53.91  54.17  54.49  54.92  55.34  55.76  56.29  56.81  57.58  58.36
+             4.0  54.83  55.08  55.32  55.61  56.00  56.38  56.77  57.25  57.72  58.43  59.13
+                                            </tableData>
+                                        </table>
+                                        <property>fcs/governor-rpm-trim-eng0</property>
+                                    </sum>
+                                </min>
+                            </max>
+                        </product>
+                        <product>
+                            <property>fcs/feather-travel-eng0</property>
+                            <value> 88.0 </value>
+                        </product>
+                    </sum>
+                </function>
+                <output>propulsion/engine[0]/blade-angle</output>
+            </fcs_function>
+            <!-- Hamilton Standard 54H60-77 constant-speed governor + feather actuator, Engine 1 -->
+            <fcs_function name="propulsion/engine[1]/governor-rpm-req">
+                <function>
+                    <sum>
+                        <value> 13000.0 </value>
+                        <product>
+                            <property>fcs/advance-cmd-norm[1]</property>
+                            <value> 820.0 </value>
+                        </product>
+                    </sum>
+                </function>
+            </fcs_function>
+            <fcs_function name="fcs/governor-advance-ratio-eng1">
+                <function>
+                    <quotient>
+                        <property>velocities/vt-fps</property>
+                        <product>
+                            <property>propulsion/engine[1]/governor-rpm-req</property>
+                            <value> 0.01661743 </value>
+                        </product>
+                    </quotient>
+                </function>
+            </fcs_function>
+            <fcs_function name="fcs/governor-power-coefficient-eng1">
+                <function>
+                    <quotient>
+                        <product>
+                            <max>
+                                <property>propulsion/engine[1]/power-hp</property>
+                                <value> 80.0 </value>
+                            </max>
+                            <value> 550.0 </value>
+                        </product>
+                        <product>
+                            <property>atmosphere/rho-slugs_ft3</property>
+                            <pow>
+                                <quotient>
+                                    <property>propulsion/engine[1]/governor-rpm-req</property>
+                                    <value> 812.4 </value>
+                                </quotient>
+                                <value> 3.0 </value>
+                            </pow>
+                            <value> 448403.34375 </value>
+                        </product>
+                    </quotient>
+                </function>
+            </fcs_function>
+            <fcs_function name="fcs/governor-rpm-trim-rate-eng1">
+                <function>
+                    <ifthen>
+                        <gt>
+                            <property>propulsion/engine[1]/engine-rpm</property>
+                            <value> 10000.0 </value>
+                        </gt>
+                        <product>
+                            <difference>
+                                <property>propulsion/engine[1]/engine-rpm</property>
+                                <property>propulsion/engine[1]/governor-rpm-req</property>
+                            </difference>
+                            <value> 0.0015 </value>
+                        </product>
+                        <value> 0.0 </value>
+                    </ifthen>
+                </function>
+            </fcs_function>
+            <integrator name="fcs/governor-rpm-trim-eng1">
+                <input> fcs/governor-rpm-trim-rate-eng1 </input>
+                <c1> 1.0 </c1>
+                <clipto>
+                    <min> -4.0 </min>
+                    <max>  4.0 </max>
+                </clipto>
+            </integrator>
+            <kinematic name="fcs/feather-travel-eng1">
+                <input>fcs/feather-right-norm</input>
+                <traverse>
+                    <setting>
+                        <position> 0.0 </position>
+                        <time>     0.0 </time>
+                    </setting>
+                    <setting>
+                        <position> 1.0 </position>
+                        <time>     3.5 </time>
+                    </setting>
+                </traverse>
+            </kinematic>
+            <fcs_function name="fcs/governor-blade-angle-eng1">
+                <function>
+                    <sum>
+                        <product>
+                            <difference>
+                                <value> 1.0 </value>
+                                <property>fcs/feather-travel-eng1</property>
+                            </difference>
+                            <max>
+                                <value> 14.0 </value>
+                                <min>
+                                    <value> 62.0 </value>
+                                    <sum>
+                                        <table>
+                                            <independentVar lookup="row">fcs/governor-advance-ratio-eng1</independentVar>
+                                            <independentVar lookup="column">fcs/governor-power-coefficient-eng1</independentVar>
+                                            <tableData>
+                   0.00   0.05   0.10   0.16   0.24   0.32   0.40   0.50   0.60   0.75   0.90
+             0.0  14.00  14.00  14.00  15.63  20.37  24.52  28.54  34.13  41.37  46.80  52.00
+             0.2  14.00  14.00  14.00  16.96  22.84  27.27  32.47  46.00  53.46  62.00  62.00
+             0.4  14.00  14.00  14.74  18.88  23.63  27.22  30.62  37.10  50.91  62.00  62.00
+             0.6  14.00  14.00  17.22  20.65  24.46  28.14  31.28  35.09  40.74  59.51  62.00
+             0.8  14.24  17.52  20.22  23.03  26.34  29.32  32.06  35.31  38.36  57.24  62.00
+             1.0  19.05  21.38  23.47  25.76  28.54  31.10  33.51  36.33  39.02  42.83  62.00
+             1.2  23.32  25.09  26.75  28.61  30.95  33.14  35.22  37.70  40.06  43.45  62.00
+             1.4  27.19  28.59  29.93  31.47  33.43  35.30  37.09  39.25  41.33  44.32  47.20
+             1.6  30.70  31.84  32.94  34.23  35.89  37.48  39.03  40.91  42.73  45.37  47.92
+             1.8  33.89  34.83  35.76  36.85  38.26  39.63  40.97  42.61  44.20  46.53  48.79
+             2.0  36.78  37.58  38.37  39.29  40.51  41.70  42.86  44.29  45.69  47.74  49.75
+             2.2  39.41  40.09  40.77  41.57  42.62  43.66  44.68  45.93  47.16  48.98  50.76
+             2.4  41.79  42.39  42.98  43.68  44.60  45.50  46.40  47.51  48.60  50.21  51.79
+             2.6  43.97  44.49  45.00  45.62  46.43  47.23  48.02  49.00  49.97  51.40  52.82
+             2.8  45.95  46.41  46.87  47.41  48.13  48.84  49.54  50.42  51.28  52.56  53.83
+             3.0  47.77  48.17  48.58  49.06  49.70  50.33  50.96  51.75  52.52  53.67  54.81
+             3.2  49.43  49.79  50.15  50.58  51.16  51.72  52.29  52.99  53.69  54.73  55.76
+             3.4  50.95  51.27  51.60  51.99  52.50  53.02  53.53  54.16  54.79  55.73  56.67
+             3.6  52.35  52.64  52.94  53.29  53.76  54.22  54.68  55.26  55.83  56.69  57.53
+             3.8  53.64  53.91  54.17  54.49  54.92  55.34  55.76  56.29  56.81  57.58  58.36
+             4.0  54.83  55.08  55.32  55.61  56.00  56.38  56.77  57.25  57.72  58.43  59.13
+                                            </tableData>
+                                        </table>
+                                        <property>fcs/governor-rpm-trim-eng1</property>
+                                    </sum>
+                                </min>
+                            </max>
+                        </product>
+                        <product>
+                            <property>fcs/feather-travel-eng1</property>
+                            <value> 88.0 </value>
+                        </product>
+                    </sum>
+                </function>
+                <output>propulsion/engine[1]/blade-angle</output>
+            </fcs_function>
+            <!-- Hamilton Standard 54H60-77 constant-speed governor + feather actuator, Engine 2 -->
+            <fcs_function name="propulsion/engine[2]/governor-rpm-req">
+                <function>
+                    <sum>
+                        <value> 13000.0 </value>
+                        <product>
+                            <property>fcs/advance-cmd-norm[2]</property>
+                            <value> 820.0 </value>
+                        </product>
+                    </sum>
+                </function>
+            </fcs_function>
+            <fcs_function name="fcs/governor-advance-ratio-eng2">
+                <function>
+                    <quotient>
+                        <property>velocities/vt-fps</property>
+                        <product>
+                            <property>propulsion/engine[2]/governor-rpm-req</property>
+                            <value> 0.01661743 </value>
+                        </product>
+                    </quotient>
+                </function>
+            </fcs_function>
+            <fcs_function name="fcs/governor-power-coefficient-eng2">
+                <function>
+                    <quotient>
+                        <product>
+                            <max>
+                                <property>propulsion/engine[2]/power-hp</property>
+                                <value> 80.0 </value>
+                            </max>
+                            <value> 550.0 </value>
+                        </product>
+                        <product>
+                            <property>atmosphere/rho-slugs_ft3</property>
+                            <pow>
+                                <quotient>
+                                    <property>propulsion/engine[2]/governor-rpm-req</property>
+                                    <value> 812.4 </value>
+                                </quotient>
+                                <value> 3.0 </value>
+                            </pow>
+                            <value> 448403.34375 </value>
+                        </product>
+                    </quotient>
+                </function>
+            </fcs_function>
+            <fcs_function name="fcs/governor-rpm-trim-rate-eng2">
+                <function>
+                    <ifthen>
+                        <gt>
+                            <property>propulsion/engine[2]/engine-rpm</property>
+                            <value> 10000.0 </value>
+                        </gt>
+                        <product>
+                            <difference>
+                                <property>propulsion/engine[2]/engine-rpm</property>
+                                <property>propulsion/engine[2]/governor-rpm-req</property>
+                            </difference>
+                            <value> 0.0015 </value>
+                        </product>
+                        <value> 0.0 </value>
+                    </ifthen>
+                </function>
+            </fcs_function>
+            <integrator name="fcs/governor-rpm-trim-eng2">
+                <input> fcs/governor-rpm-trim-rate-eng2 </input>
+                <c1> 1.0 </c1>
+                <clipto>
+                    <min> -4.0 </min>
+                    <max>  4.0 </max>
+                </clipto>
+            </integrator>
+            <kinematic name="fcs/feather-travel-eng2">
+                <input>fcs/feather-engine-2-norm</input>
+                <traverse>
+                    <setting>
+                        <position> 0.0 </position>
+                        <time>     0.0 </time>
+                    </setting>
+                    <setting>
+                        <position> 1.0 </position>
+                        <time>     3.5 </time>
+                    </setting>
+                </traverse>
+            </kinematic>
+            <fcs_function name="fcs/governor-blade-angle-eng2">
+                <function>
+                    <sum>
+                        <product>
+                            <difference>
+                                <value> 1.0 </value>
+                                <property>fcs/feather-travel-eng2</property>
+                            </difference>
+                            <max>
+                                <value> 14.0 </value>
+                                <min>
+                                    <value> 62.0 </value>
+                                    <sum>
+                                        <table>
+                                            <independentVar lookup="row">fcs/governor-advance-ratio-eng2</independentVar>
+                                            <independentVar lookup="column">fcs/governor-power-coefficient-eng2</independentVar>
+                                            <tableData>
+                   0.00   0.05   0.10   0.16   0.24   0.32   0.40   0.50   0.60   0.75   0.90
+             0.0  14.00  14.00  14.00  15.63  20.37  24.52  28.54  34.13  41.37  46.80  52.00
+             0.2  14.00  14.00  14.00  16.96  22.84  27.27  32.47  46.00  53.46  62.00  62.00
+             0.4  14.00  14.00  14.74  18.88  23.63  27.22  30.62  37.10  50.91  62.00  62.00
+             0.6  14.00  14.00  17.22  20.65  24.46  28.14  31.28  35.09  40.74  59.51  62.00
+             0.8  14.24  17.52  20.22  23.03  26.34  29.32  32.06  35.31  38.36  57.24  62.00
+             1.0  19.05  21.38  23.47  25.76  28.54  31.10  33.51  36.33  39.02  42.83  62.00
+             1.2  23.32  25.09  26.75  28.61  30.95  33.14  35.22  37.70  40.06  43.45  62.00
+             1.4  27.19  28.59  29.93  31.47  33.43  35.30  37.09  39.25  41.33  44.32  47.20
+             1.6  30.70  31.84  32.94  34.23  35.89  37.48  39.03  40.91  42.73  45.37  47.92
+             1.8  33.89  34.83  35.76  36.85  38.26  39.63  40.97  42.61  44.20  46.53  48.79
+             2.0  36.78  37.58  38.37  39.29  40.51  41.70  42.86  44.29  45.69  47.74  49.75
+             2.2  39.41  40.09  40.77  41.57  42.62  43.66  44.68  45.93  47.16  48.98  50.76
+             2.4  41.79  42.39  42.98  43.68  44.60  45.50  46.40  47.51  48.60  50.21  51.79
+             2.6  43.97  44.49  45.00  45.62  46.43  47.23  48.02  49.00  49.97  51.40  52.82
+             2.8  45.95  46.41  46.87  47.41  48.13  48.84  49.54  50.42  51.28  52.56  53.83
+             3.0  47.77  48.17  48.58  49.06  49.70  50.33  50.96  51.75  52.52  53.67  54.81
+             3.2  49.43  49.79  50.15  50.58  51.16  51.72  52.29  52.99  53.69  54.73  55.76
+             3.4  50.95  51.27  51.60  51.99  52.50  53.02  53.53  54.16  54.79  55.73  56.67
+             3.6  52.35  52.64  52.94  53.29  53.76  54.22  54.68  55.26  55.83  56.69  57.53
+             3.8  53.64  53.91  54.17  54.49  54.92  55.34  55.76  56.29  56.81  57.58  58.36
+             4.0  54.83  55.08  55.32  55.61  56.00  56.38  56.77  57.25  57.72  58.43  59.13
+                                            </tableData>
+                                        </table>
+                                        <property>fcs/governor-rpm-trim-eng2</property>
+                                    </sum>
+                                </min>
+                            </max>
+                        </product>
+                        <product>
+                            <property>fcs/feather-travel-eng2</property>
+                            <value> 88.0 </value>
+                        </product>
+                    </sum>
+                </function>
+                <output>propulsion/engine[2]/blade-angle</output>
+            </fcs_function>
+            <!-- Hamilton Standard 54H60-77 constant-speed governor + feather actuator, Engine 3 -->
+            <fcs_function name="propulsion/engine[3]/governor-rpm-req">
+                <function>
+                    <sum>
+                        <value> 13000.0 </value>
+                        <product>
+                            <property>fcs/advance-cmd-norm[3]</property>
+                            <value> 820.0 </value>
+                        </product>
+                    </sum>
+                </function>
+            </fcs_function>
+            <fcs_function name="fcs/governor-advance-ratio-eng3">
+                <function>
+                    <quotient>
+                        <property>velocities/vt-fps</property>
+                        <product>
+                            <property>propulsion/engine[3]/governor-rpm-req</property>
+                            <value> 0.01661743 </value>
+                        </product>
+                    </quotient>
+                </function>
+            </fcs_function>
+            <fcs_function name="fcs/governor-power-coefficient-eng3">
+                <function>
+                    <quotient>
+                        <product>
+                            <max>
+                                <property>propulsion/engine[3]/power-hp</property>
+                                <value> 80.0 </value>
+                            </max>
+                            <value> 550.0 </value>
+                        </product>
+                        <product>
+                            <property>atmosphere/rho-slugs_ft3</property>
+                            <pow>
+                                <quotient>
+                                    <property>propulsion/engine[3]/governor-rpm-req</property>
+                                    <value> 812.4 </value>
+                                </quotient>
+                                <value> 3.0 </value>
+                            </pow>
+                            <value> 448403.34375 </value>
+                        </product>
+                    </quotient>
+                </function>
+            </fcs_function>
+            <fcs_function name="fcs/governor-rpm-trim-rate-eng3">
+                <function>
+                    <ifthen>
+                        <gt>
+                            <property>propulsion/engine[3]/engine-rpm</property>
+                            <value> 10000.0 </value>
+                        </gt>
+                        <product>
+                            <difference>
+                                <property>propulsion/engine[3]/engine-rpm</property>
+                                <property>propulsion/engine[3]/governor-rpm-req</property>
+                            </difference>
+                            <value> 0.0015 </value>
+                        </product>
+                        <value> 0.0 </value>
+                    </ifthen>
+                </function>
+            </fcs_function>
+            <integrator name="fcs/governor-rpm-trim-eng3">
+                <input> fcs/governor-rpm-trim-rate-eng3 </input>
+                <c1> 1.0 </c1>
+                <clipto>
+                    <min> -4.0 </min>
+                    <max>  4.0 </max>
+                </clipto>
+            </integrator>
+            <kinematic name="fcs/feather-travel-eng3">
+                <input>fcs/feather-engine-3-norm</input>
+                <traverse>
+                    <setting>
+                        <position> 0.0 </position>
+                        <time>     0.0 </time>
+                    </setting>
+                    <setting>
+                        <position> 1.0 </position>
+                        <time>     3.5 </time>
+                    </setting>
+                </traverse>
+            </kinematic>
+            <fcs_function name="fcs/governor-blade-angle-eng3">
+                <function>
+                    <sum>
+                        <product>
+                            <difference>
+                                <value> 1.0 </value>
+                                <property>fcs/feather-travel-eng3</property>
+                            </difference>
+                            <max>
+                                <value> 14.0 </value>
+                                <min>
+                                    <value> 62.0 </value>
+                                    <sum>
+                                        <table>
+                                            <independentVar lookup="row">fcs/governor-advance-ratio-eng3</independentVar>
+                                            <independentVar lookup="column">fcs/governor-power-coefficient-eng3</independentVar>
+                                            <tableData>
+                   0.00   0.05   0.10   0.16   0.24   0.32   0.40   0.50   0.60   0.75   0.90
+             0.0  14.00  14.00  14.00  15.63  20.37  24.52  28.54  34.13  41.37  46.80  52.00
+             0.2  14.00  14.00  14.00  16.96  22.84  27.27  32.47  46.00  53.46  62.00  62.00
+             0.4  14.00  14.00  14.74  18.88  23.63  27.22  30.62  37.10  50.91  62.00  62.00
+             0.6  14.00  14.00  17.22  20.65  24.46  28.14  31.28  35.09  40.74  59.51  62.00
+             0.8  14.24  17.52  20.22  23.03  26.34  29.32  32.06  35.31  38.36  57.24  62.00
+             1.0  19.05  21.38  23.47  25.76  28.54  31.10  33.51  36.33  39.02  42.83  62.00
+             1.2  23.32  25.09  26.75  28.61  30.95  33.14  35.22  37.70  40.06  43.45  62.00
+             1.4  27.19  28.59  29.93  31.47  33.43  35.30  37.09  39.25  41.33  44.32  47.20
+             1.6  30.70  31.84  32.94  34.23  35.89  37.48  39.03  40.91  42.73  45.37  47.92
+             1.8  33.89  34.83  35.76  36.85  38.26  39.63  40.97  42.61  44.20  46.53  48.79
+             2.0  36.78  37.58  38.37  39.29  40.51  41.70  42.86  44.29  45.69  47.74  49.75
+             2.2  39.41  40.09  40.77  41.57  42.62  43.66  44.68  45.93  47.16  48.98  50.76
+             2.4  41.79  42.39  42.98  43.68  44.60  45.50  46.40  47.51  48.60  50.21  51.79
+             2.6  43.97  44.49  45.00  45.62  46.43  47.23  48.02  49.00  49.97  51.40  52.82
+             2.8  45.95  46.41  46.87  47.41  48.13  48.84  49.54  50.42  51.28  52.56  53.83
+             3.0  47.77  48.17  48.58  49.06  49.70  50.33  50.96  51.75  52.52  53.67  54.81
+             3.2  49.43  49.79  50.15  50.58  51.16  51.72  52.29  52.99  53.69  54.73  55.76
+             3.4  50.95  51.27  51.60  51.99  52.50  53.02  53.53  54.16  54.79  55.73  56.67
+             3.6  52.35  52.64  52.94  53.29  53.76  54.22  54.68  55.26  55.83  56.69  57.53
+             3.8  53.64  53.91  54.17  54.49  54.92  55.34  55.76  56.29  56.81  57.58  58.36
+             4.0  54.83  55.08  55.32  55.61  56.00  56.38  56.77  57.25  57.72  58.43  59.13
+                                            </tableData>
+                                        </table>
+                                        <property>fcs/governor-rpm-trim-eng3</property>
+                                    </sum>
+                                </min>
+                            </max>
+                        </product>
+                        <product>
+                            <property>fcs/feather-travel-eng3</property>
+                            <value> 88.0 </value>
+                        </product>
+                    </sum>
+                </function>
+                <output>propulsion/engine[3]/blade-angle</output>
+            </fcs_function>
+        </channel>
+
+        <channel name="Pitch">
+            <summer name="fcs/pitch-sum">
+                <input>fcs/elevator-cmd-norm</input>
+                <input>fcs/pitch-trim-cmd-norm</input>
+                <clipto>
+                    <min> -1.0 </min>
+                    <max>  1.0 </max>
+                </clipto>
+            </summer>
+            <!-- WP-3D hydraulically boosted elevators (zero-centered symmetric range) -->
+            <aerosurface_scale name="fcs/elevator-control">
+                <input>fcs/pitch-sum</input>
+                <range>
+                    <min> -0.4363 </min>
+                    <max>  0.4363 </max>
+                </range>
+                <output>fcs/elevator-pos-rad</output>
+            </aerosurface_scale>
+        </channel>
+
+        <channel name="Roll">
+            <summer name="fcs/roll-sum">
+                <input>fcs/aileron-cmd-norm</input>
+                <input>fcs/roll-trim-cmd-norm</input>
+                <clipto>
+                    <min> -1.0 </min>
+                    <max>  1.0 </max>
+                </clipto>
+            </summer>
+            <!-- WP-3D hydraulically boosted differential ailerons: -23.3 deg up / +16.2 deg down -->
+            <aerosurface_scale name="fcs/left-aileron-control">
+                <input>fcs/roll-sum</input>
+                <range>
+                    <min> -0.35 </min>
+                    <max>  0.35 </max>
+                </range>
+                <output>fcs/left-aileron-pos-rad</output>
+            </aerosurface_scale>
+            <aerosurface_scale name="fcs/right-aileron-control">
+                <input>-fcs/roll-sum</input>
+                <range>
+                    <min> -0.35 </min>
+                    <max>  0.35 </max>
+                </range>
+                <output>fcs/right-aileron-pos-rad</output>
+            </aerosurface_scale>
+        </channel>
+
+        <channel name="Yaw">
+            <summer name="fcs/yaw-sum">
+                <input>fcs/rudder-cmd-norm</input>
+                <input>fcs/yaw-trim-cmd-norm</input>
+                <clipto>
+                    <min> -1.0 </min>
+                    <max>  1.0 </max>
+                </clipto>
+            </summer>
+            <!-- WP-3D hydraulically boosted rudder (zero-centered symmetric range) -->
+            <aerosurface_scale name="fcs/rudder-control">
+                <input>fcs/yaw-sum</input>
+                <range>
+                    <min> -0.4887 </min>
+                    <max>  0.4887 </max>
+                </range>
+                <output>fcs/rudder-pos-rad</output>
+            </aerosurface_scale>
+            <aerosurface_scale name="fcs/nosewheel-steering">
+                <input>fcs/rudder-cmd-norm</input>
+                <range>
+                    <min> -55.0 </min>
+                    <max>  55.0 </max>
+                </range>
+                <output>fcs/steer-pos-deg</output>
+            </aerosurface_scale>
+        </channel>
+
+        <channel name="Flaps">
+            <!-- Lockheed-Fowler flaps (NASA 548-HDBK-0001 Sec 2.2.4):
+                 UP (0 deg), MANEUVER (10 deg / 39%), TAKEOFF/APPROACH (18 deg / 78%), LAND (40 deg / 100%). -->
+            <fcs_function name="fcs/flap-detents">
+                <function>
+                    <table>
+                        <independentVar lookup="row">fcs/flap-cmd-norm</independentVar>
+                        <tableData>
+                            0.0000    0.0
+                            0.2500   10.0
+                            0.4500   18.0
+                            1.0000   40.0
+                        </tableData>
+                    </table>
+                </function>
+                <output>fcs/flap-pos-deg</output>
+            </fcs_function>
+            <aerosurface_scale name="fcs/flap-norm">
+                <input>fcs/flap-pos-deg</input>
+                <domain>
+                    <min>  0.0 </min>
+                    <max> 40.0 </max>
+                </domain>
+                <range>
+                    <min> 0.0 </min>
+                    <max> 1.0 </max>
+                </range>
+                <output>fcs/flap-pos-norm</output>
+            </aerosurface_scale>
+        </channel>
+    </flight_control>
+
+    <aerodynamics>
+        <axis name="LIFT">
+            <function name="aero/force/Lift_alpha">
+                <description>Lift due to alpha (NACA 0014-1.10 root to NACA 0012-1.10 tip, 3 deg root / 0.5 deg tip incidence, CLmax clean = 1.49 matching NASA Table 2-3 stalls)</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <table>
+                        <independentVar lookup="row">aero/alpha-rad</independentVar>
+                        <tableData>
+                            -0.3490  -1.020
+                            -0.2443  -0.940
+                            -0.1745  -0.660
+                            -0.0873  -0.180
+                            -0.0349   0.100
+                             0.0000   0.290
+                             0.0349   0.480
+                             0.0698   0.670
+                             0.1047   0.860
+                             0.1396   1.045
+                             0.1745   1.215
+                             0.2094   1.360
+                             0.2443   1.460
+                             0.2705   1.490
+                             0.2967   1.440
+                             0.3316   1.280
+                             0.4363   0.920
+                        </tableData>
+                    </table>
+                    <table>
+                        <independentVar lookup="row">velocities/mach</independentVar>
+                        <tableData>
+                            0.00   1.000
+                            0.62   1.000
+                            0.68   0.940
+                            0.74   0.820
+                            0.80   0.680
+                        </tableData>
+                    </table>
+                </product>
+            </function>
+            <function name="aero/force/Lift_flap">
+                <description>Lockheed-Fowler flap lift increment (10 deg Maneuver = 39% Fowler travel, 18 deg Takeoff/Approach = 78% Fowler area extension, 40 deg Land = 100% -> CLmax 2.00 matching NASA Table 2-3 landing stalls)</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <table>
+                        <independentVar lookup="row">fcs/flap-pos-deg</independentVar>
+                        <tableData>
+                             0.0   0.000
+                            10.0   0.260
+                            18.0   0.500
+                            40.0   0.510
+                        </tableData>
+                    </table>
+                </product>
+            </function>
+            <function name="aero/force/Lift_elevator">
+                <description>Lift due to elevator deflection</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <property>fcs/elevator-pos-rad</property>
+                    <value> 0.120 </value>
+                </product>
+            </function>
+        </axis>
+
+        <axis name="DRAG">
+            <function name="aero/force/Drag_basic">
+                <description>Parasite and induced drag polar vs alpha (CD_min = 0.0185 incl. LF belly radome, TDR tail boom, gust probes and cloud-physics pylons; AR = 7.64, e = 0.84)</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <table>
+                        <independentVar lookup="row">aero/alpha-rad</independentVar>
+                        <tableData>
+                            -0.3490   0.1900
+                            -0.1745   0.0450
+                            -0.0873   0.0201
+                            -0.0349   0.0190
+                             0.0000   0.0227
+                             0.0349   0.0299
+                             0.0698   0.0408
+                             0.1047   0.0552
+                             0.1396   0.0727
+                             0.1745   0.0917
+                             0.2094   0.1102
+                             0.2443   0.1300
+                             0.2705   0.1435
+                             0.3316   0.2150
+                        </tableData>
+                    </table>
+                </product>
+            </function>
+            <function name="aero/force/Drag_flap">
+                <description>Drag due to Lockheed-Fowler flap extension</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <table>
+                        <independentVar lookup="row">fcs/flap-pos-deg</independentVar>
+                        <tableData>
+                             0.0   0.0000
+                            10.0   0.0070
+                            18.0   0.0155
+                            40.0   0.0540
+                        </tableData>
+                    </table>
+                </product>
+            </function>
+            <function name="aero/force/Drag_gear">
+                <description>Drag due to extended dual-wheel tricycle landing gear and doors</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <property>gear/gear-pos-norm</property>
+                    <value> 0.0260 </value>
+                </product>
+            </function>
+            <function name="aero/force/Drag_mach">
+                <description>Compressibility drag rise approaching MMO = 0.68</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <table>
+                        <independentVar lookup="row">velocities/mach</independentVar>
+                        <tableData>
+                            0.00   0.0000
+                            0.60   0.0000
+                            0.65   0.0040
+                            0.68   0.0140
+                            0.72   0.0420
+                            0.78   0.1050
+                        </tableData>
+                    </table>
+                </product>
+            </function>
+            <function name="aero/force/Drag_beta">
+                <description>Drag due to sideslip</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <property>aero/mag-beta-rad</property>
+                    <value> 0.180 </value>
+                </product>
+            </function>
+        </axis>
+
+        <axis name="SIDE">
+            <function name="aero/force/Side_beta">
+                <description>Side force due to beta (long fuselage, LF radome, dorsal fin and tall vertical tail)</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <property>aero/beta-rad</property>
+                    <value> -0.740 </value>
+                </product>
+            </function>
+            <function name="aero/force/Side_rudder">
+                <description>Side force due to rudder deflection</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <property>fcs/rudder-pos-rad</property>
+                    <value> 0.220 </value>
+                </product>
+            </function>
+        </axis>
+
+        <axis name="ROLL">
+            <function name="aero/moment/Roll_beta">
+                <description>Roll moment due to beta (5 deg outboard wing dihedral)</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <property>metrics/bw-ft</property>
+                    <property>aero/beta-rad</property>
+                    <value> -0.115 </value>
+                </product>
+            </function>
+            <function name="aero/moment/Roll_damp">
+                <description>Roll damping (high-aspect-ratio 99.67 ft wing)</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <property>metrics/bw-ft</property>
+                    <property>aero/bi2vel</property>
+                    <property>velocities/p-aero-rad_sec</property>
+                    <value> -0.520 </value>
+                </product>
+            </function>
+            <function name="aero/moment/Roll_yaw">
+                <description>Roll moment due to yaw rate</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <property>metrics/bw-ft</property>
+                    <property>aero/bi2vel</property>
+                    <property>velocities/r-aero-rad_sec</property>
+                    <value> 0.140 </value>
+                </product>
+            </function>
+            <function name="aero/moment/Roll_aileron">
+                <description>Roll moment due to hydraulically boosted ailerons</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <property>metrics/bw-ft</property>
+                    <property>fcs/left-aileron-pos-rad</property>
+                    <value> 0.165 </value>
+                </product>
+            </function>
+        </axis>
+
+        <axis name="PITCH">
+            <function name="aero/moment/Pitch_zero">
+                <description>Zero-alpha pitching moment</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <property>metrics/cbarw-ft</property>
+                    <value> 0.050 </value>
+                </product>
+            </function>
+            <function name="aero/moment/Pitch_alpha">
+                <description>Pitch static stability (tail volume 0.877, strong positive static margin)</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <property>metrics/cbarw-ft</property>
+                    <property>aero/alpha-rad</property>
+                    <value> -1.150 </value>
+                </product>
+            </function>
+            <function name="aero/moment/Pitch_flap">
+                <description>Pitching moment due to Lockheed-Fowler flap extension</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <property>metrics/cbarw-ft</property>
+                    <property>fcs/flap-pos-norm</property>
+                    <value> -0.025 </value>
+                </product>
+            </function>
+            <function name="aero/moment/Pitch_elevator">
+                <description>Pitch moment due to boosted elevator with P-3 q-feel high-speed travel limiting (propwash + full -30 deg authority at takeoff/approach qbar &lt;= 75 psf, scheduled down above 120 psf)</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <property>metrics/cbarw-ft</property>
+                    <property>fcs/elevator-pos-rad</property>
+                    <value> -1.750 </value>
+                    <table>
+                        <independentVar lookup="row">aero/qbar-psf</independentVar>
+                        <tableData>
+                              0.0   1.650
+                             75.0   1.650
+                            120.0   0.850
+                            180.0   0.520
+                            260.0   0.380
+                            360.0   0.300
+                            500.0   0.250
+                        </tableData>
+                    </table>
+                </product>
+            </function>
+            <function name="aero/moment/Pitch_damp">
+                <description>Pitch damping from P-3 long tail arm (htailarm 49.8 ft, V_H = 0.877)</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <property>metrics/cbarw-ft</property>
+                    <property>aero/ci2vel</property>
+                    <property>velocities/q-aero-rad_sec</property>
+                    <value> -32.00 </value>
+                </product>
+            </function>
+            <function name="aero/moment/Pitch_alphadot">
+                <description>Downwash-lag pitch damping (Cm_alphadot from P-3 tail volume)</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <property>metrics/cbarw-ft</property>
+                    <property>aero/ci2vel</property>
+                    <property>aero/alphadot-rad_sec</property>
+                    <value> -10.00 </value>
+                </product>
+            </function>
+        </axis>
+
+        <axis name="YAW">
+            <function name="aero/moment/Yaw_beta">
+                <description>Weathercock directional stability (176.2 sq ft vertical fin + 36 sq ft dorsal fin)</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <property>metrics/bw-ft</property>
+                    <property>aero/beta-rad</property>
+                    <value> 0.165 </value>
+                </product>
+            </function>
+            <function name="aero/moment/Yaw_damp">
+                <description>Yaw damping</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <property>metrics/bw-ft</property>
+                    <property>aero/bi2vel</property>
+                    <property>velocities/r-aero-rad_sec</property>
+                    <value> -0.240 </value>
+                </product>
+            </function>
+            <function name="aero/moment/Yaw_rudder">
+                <description>Yaw moment due to boosted rudder (authority for outboard engine-out control)</description>
+                <product>
+                    <property>aero/qbar-psf</property>
+                    <property>metrics/Sw-sqft</property>
+                    <property>metrics/bw-ft</property>
+                    <property>fcs/rudder-pos-rad</property>
+                    <value> -0.145 </value>
+                </product>
+            </function>
+        </axis>
+    </aerodynamics>
+
+</fdm_config>

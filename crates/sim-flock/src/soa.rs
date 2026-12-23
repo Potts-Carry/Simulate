@@ -35,6 +35,10 @@ pub struct AgentBuffers {
     pub agitation: Vec<f32>,
     /// Burst-and-coast timer phase in `[0, 1)`.
     pub burst_timer: Vec<f32>,
+    /// Compact collective cohort identifier (`0..16`).
+    pub cohort_id: Vec<u8>,
+    /// Remaining agent battery energy in `[0.0, 100.0]`.
+    pub battery_pct: Vec<f32>,
 }
 
 impl AgentBuffers {
@@ -58,6 +62,8 @@ impl AgentBuffers {
             phase: vec![0.0; count],
             agitation: vec![0.0; count],
             burst_timer: vec![0.0; count],
+            cohort_id: vec![0; count],
+            battery_pct: vec![100.0; count],
         }
     }
 
@@ -106,6 +112,13 @@ impl AgentBuffers {
             mix(&mut h, v);
         }
         for &v in &self.agitation {
+            mix(&mut h, v);
+        }
+        for &cid in &self.cohort_id {
+            h ^= u64::from(cid);
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+        for &v in &self.battery_pct {
             mix(&mut h, v);
         }
         h

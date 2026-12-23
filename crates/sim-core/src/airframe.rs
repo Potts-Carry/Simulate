@@ -117,12 +117,18 @@ pub struct CockpitControls {
     pub roll_norm: f64,
     /// Rudder pedals, −1 (full left) to 1 (full right).
     pub yaw_norm: f64,
-    /// Throttles `[left, right]`, 0 (closed) to 1 (open).
+    /// Throttles `[left, right]` (engines 0 and 1), 0 (closed) to 1 (open).
     pub throttle_norm: [f64; 2],
-    /// Propeller levers `[left, right]`, 0 (coarse) to 1 (fine).
+    /// Extra engine throttles `[engine_2, engine_3]` on 3- and 4-engine aircraft, 0 to 1.
+    pub throttle_extra: [f64; 2],
+    /// Propeller levers `[left, right]` (engines 0 and 1), 0 (coarse) to 1 (fine).
     pub prop_norm: [f64; 2],
-    /// Mixture levers `[left, right]`, 0 (idle cut-off) to 1 (full rich).
+    /// Extra engine propeller levers `[engine_2, engine_3]` on 3- and 4-engine aircraft, 0 to 1.
+    pub prop_extra: [f64; 2],
+    /// Mixture or condition levers `[left, right]` (engines 0 and 1), 0 (cut-off) to 1 (full).
     pub mixture_norm: [f64; 2],
+    /// Extra engine mixture or condition levers `[engine_2, engine_3]`, 0 to 1.
+    pub mixture_extra: [f64; 2],
     /// Trim controls `[aileron, elevator, rudder]`, −1 to 1.
     pub trim_norm: [f64; 3],
     /// Ignition switches on piston aircraft.
@@ -139,6 +145,50 @@ pub struct CockpitControls {
     pub canopy: CanopyOpening,
 }
 
+impl CockpitControls {
+    /// Throttle lever position for `engine_index` (`0..4`), `0.0` beyond capacity.
+    #[must_use]
+    pub fn throttle_for(&self, engine_index: usize) -> f64 {
+        let [t0, t1] = self.throttle_norm;
+        let [t2, t3] = self.throttle_extra;
+        match engine_index {
+            0 => t0,
+            1 => t1,
+            2 => t2,
+            3 => t3,
+            _ => 0.0,
+        }
+    }
+
+    /// Propeller lever position for `engine_index` (`0..4`), `0.0` beyond capacity.
+    #[must_use]
+    pub fn prop_for(&self, engine_index: usize) -> f64 {
+        let [p0, p1] = self.prop_norm;
+        let [p2, p3] = self.prop_extra;
+        match engine_index {
+            0 => p0,
+            1 => p1,
+            2 => p2,
+            3 => p3,
+            _ => 0.0,
+        }
+    }
+
+    /// Mixture or condition lever position for `engine_index` (`0..4`), `0.0` beyond capacity.
+    #[must_use]
+    pub fn mixture_for(&self, engine_index: usize) -> f64 {
+        let [m0, m1] = self.mixture_norm;
+        let [m2, m3] = self.mixture_extra;
+        match engine_index {
+            0 => m0,
+            1 => m1,
+            2 => m2,
+            3 => m3,
+            _ => 0.0,
+        }
+    }
+}
+
 impl Default for CockpitControls {
     fn default() -> Self {
         Self {
@@ -146,8 +196,11 @@ impl Default for CockpitControls {
             roll_norm: 0.0,
             yaw_norm: 0.0,
             throttle_norm: [0.0; 2],
+            throttle_extra: [0.0; 2],
             prop_norm: [1.0; 2],
+            prop_extra: [1.0; 2],
             mixture_norm: [1.0; 2],
+            mixture_extra: [1.0; 2],
             trim_norm: [0.0; 3],
             ignition: crate::MagnetoSwitch::Off.into(),
             flap_selector: FlapSelector::Up,

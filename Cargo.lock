@@ -6606,6 +6606,7 @@ dependencies = [
  "glam 0.33.12",
  "rand_chacha 0.10.0",
  "serde",
+ "serde_json",
  "sim-core",
  "sim-geo",
  "thiserror 2.0.21",
@@ -6762,6 +6763,7 @@ dependencies = [
  "sim-raketa",
  "sim-render",
  "sim-scenery",
+ "sim-wp3d",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -7088,6 +7090,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim-wp3d"
+version = "0.1.0"
+dependencies = [
+ "earcut",
+ "glam 0.33.12",
+ "image",
+ "openusd",
+ "serde_json",
+ "syspack",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "sim-x500"
 version = "0.1.0"
 dependencies = [
@@ -7170,6 +7185,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "pollster 0.4.0",
  "reqwest",
+ "serde",
  "serde_json",
  "sim-analysis",
  "sim-apollo",
@@ -7199,6 +7215,7 @@ dependencies = [
  "sim-spacetime",
  "sim-universe",
  "sim-weather",
+ "sim-wp3d",
  "syspack",
  "thiserror 2.0.21",
  "tokio",

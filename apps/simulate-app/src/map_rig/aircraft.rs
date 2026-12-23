@@ -203,7 +203,7 @@ pub const fn window_camera_role(
         (OperatorViewportMode::Cockpit, OwnshipVisualKind::P38g, true) => SlotCameraRole::PilotEye,
         (
             OperatorViewportMode::Cockpit,
-            OwnshipVisualKind::C172 | OwnshipVisualKind::C172p,
+            OwnshipVisualKind::C172 | OwnshipVisualKind::C172p | OwnshipVisualKind::Wp3d,
             true,
         ) => SlotCameraRole::CockpitInterior,
         (OperatorViewportMode::Cockpit, _, true) => SlotCameraRole::HudForward,
@@ -265,6 +265,7 @@ pub const fn ownship_visual(
         (None, None) => OwnshipVisualKind::Raketa,
         (None, Some(FreeFlightVehicle::JsbsimC172p)) => OwnshipVisualKind::C172p,
         (None, Some(FreeFlightVehicle::JsbsimP38g)) => OwnshipVisualKind::P38g,
+        (None, Some(FreeFlightVehicle::JsbsimWp3d)) => OwnshipVisualKind::Wp3d,
         (None, Some(FreeFlightVehicle::Kinematic)) => OwnshipVisualKind::FixedWingUav,
         (None, Some(FreeFlightVehicle::AviateX500Direct)) => OwnshipVisualKind::QuadrotorX500,
         (None, Some(FreeFlightVehicle::External(slot))) => OwnshipVisualKind::External(slot),
