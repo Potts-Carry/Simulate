@@ -26,6 +26,7 @@ fn test_frame() -> Result<SlotAtmosphereFrame, crate::MapAdapterError> {
         atmosphere_enabled: true,
         prev_clip_from_curr_enu: crate::clip_from_anchor_enu(&stamp),
         reset_history: true,
+        reset_exposure: false,
     })
 }
 

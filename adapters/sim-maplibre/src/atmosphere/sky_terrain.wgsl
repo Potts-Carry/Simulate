@@ -346,6 +346,8 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
         land = mix(land,reflection,ground.damp * weight);
         land += solar_glitter(n,-rd,sun_dir,0.14,direct_light) * (0.19 * ground.damp);
     }
+    // A flash is brief and bright enough to colour the ground under the storm.
+    land += albedo * vec3<f32>(1.05, 1.15, 1.40) * flash_spill(world_enu, cloud_height(world_enu));
     let lit_terrain = remote_ocean(land, albedo_raw, world_enu, sun_dir, cloud_sh);
     let t_path = aerial_transmittance(dist_m, rd, u_atmo.observer_and_time.x, world_enu);
     let horizon_m = max(45000.0, sqrt(2.0 * rg_km * h_km) * 1000.0);

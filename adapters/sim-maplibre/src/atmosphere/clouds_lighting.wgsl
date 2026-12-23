@@ -57,6 +57,19 @@ fn inside_storm() -> f32 {
 
 // Diffuse light over a cloud: the open sky, and the sunlit clouds and haze around it. The
 // neighbours return white light, so shaded cloud is grey with some blue in it, not blue.
+// Share of the Rayleigh scattering that is overhead at a height, for red, green and blue.
+fn sky_share(height: f32) -> vec3<f32> {
+    return vec3<f32>(1.0) - exp(-vec3<f32>(0.09, 0.21, 0.50) * exp(-height / RAYLEIGH_SCALE_KM));
+}
+
+// The sky table holds the sky over the eye. A cloud far below has more of it overhead.
+fn sky_over_clouds(eye: f32) -> vec3<f32> {
+    let storm = max(u_atmo.field.vortex.x, max(u_atmo.field.cells[0].position.w, u_atmo.field.cells[1].position.w));
+    let cloud = max(1.4, 0.001 * max(u_atmo.cloud_params.z, 0.55 * storm));
+    if (eye <= cloud) { return vec3<f32>(1.0); }
+    return min(sky_share(cloud) / sky_share(min(eye, 60.0)), vec3<f32>(6.0));
+}
+
 fn sky_dome(sun: vec3<f32>, direct: vec3<f32>, height: f32, radius: f32) -> vec3<f32> {
     let edge = horizon_elevation(height, radius);
     let ahead = vec3<f32>(normalize(sun.xy + vec2<f32>(1e-5, 0.0)) * 0.87, 0.49);
@@ -65,7 +78,7 @@ fn sky_dome(sun: vec3<f32>, direct: vec3<f32>, height: f32, radius: f32) -> vec3
         + clear_sky(vec3<f32>(-ahead.xy, ahead.z), sun, edge);
     let open = 0.36 * clear_sky(vec3<f32>(0.0, 0.0, 1.0), sun, edge) + 0.16 * ring;
     // Three wavelengths leave the integral a little violet, so return some green to it.
-    return open * vec3<f32>(1.52, 1.78, 1.60) + direct * (0.024 + 0.060 * smoothstep(0.0, 0.6, sun.z));
+    return open * sky_over_clouds(height) * vec3<f32>(1.52, 1.78, 1.60) + direct * (0.024 + 0.060 * smoothstep(0.0, 0.6, sun.z));
 }
 
 struct Illumination {
@@ -102,7 +115,7 @@ fn lighting(rd: vec3<f32>) -> Illumination {
     // Light that reaches the depths of a storm has mixed with skylight on the way. Only
     // the outer face keeps the colour of a low sun.
     let mixed = dot(direct, vec3<f32>(0.2126, 0.7152, 0.0722)) * vec3<f32>(0.93, 1.0, 1.10);
-    let bounce = sky_dome(sun, mix(direct, mixed, 0.75), min(height, 12.0), rg);
+    let bounce = sky_dome(sun, mix(direct, mixed, 0.75), min(height, ATMO_HEIGHT_KM - 0.1), rg);
     // Sea and land return a tenth or so of the daylight that reaches them.
     let ground = vec3<f32>(0.085, 0.10, 0.11) * (direct * max(sun.z, 0.0) * 0.81 + bounce);
     let mist = mist_weight();
@@ -205,7 +218,8 @@ fn cloud_radiance(light: Illumination, tau: f32, m: vec4<f32>, p: vec3<f32>, dis
     // Suppress the leading edge of very thin samples, while retaining
     // the forward-scattered rim when looking towards the sun.
     let powder = 1.0 - exp(-m.x * 90.0);
-    let rim = smoothstep(1.1, 5.0, light.phase);
+    // A glaciated anvil is thin all through, so there is no leading edge to suppress.
+    let rim = max(smoothstep(1.1, 5.0, light.phase), m.w * smoothstep(0.62, 0.84, h));
     // At close range a single shadow probe can dominate the view.
     // Ease towards diffuse illumination in the last few extinction lengths.
     let local = 1.0 - smoothstep(26.0, 155.0, distance);
@@ -214,6 +228,11 @@ fn cloud_radiance(light: Illumination, tau: f32, m: vec4<f32>, p: vec3<f32>, dis
     let sky_access = diffuse_sky(p, m.w, distance, tau, local);
     let up = (0.20 + 0.80 * h) * sky_access;
     var ambient = light.bounce * up + light.ground * (1.0 - h) * (0.45 + 0.55 * local);
+    // Light wanders far through a tower and leaves by its shaded side, so that side stays
+    // brighter and greyer than the sky behind it.
+    if (u_atmo.field.vortex.x <= 0.0) {
+        ambient += m.w * light.daylight * (0.35 * ambient + 0.055 * light.mixed * (0.45 + 0.55 * h));
+    }
     let inside = smoothstep(1.45, 7.2, tau) * (1.0 - smoothstep(70.0, 425.0, distance));
     if (inside > 0.0) {
         // The bulk extinction saturates inside dense cores. Resolve the last
@@ -224,8 +243,17 @@ fn cloud_radiance(light: Illumination, tau: f32, m: vec4<f32>, p: vec3<f32>, dis
         let access = (0.67 + 0.81 * h) * clamp(1.0 - fill, 0.77, 1.23);
         ambient = mix(ambient, light.interior * access, inside);
     }
-    let diffuse = ambient + vec3<f32>(0.004, 0.007, 0.015) * (1.0 + 2.0 * u_atmo.moon_dir_and_vis.w);
-    let flash = m.z + 0.5 * u_atmo.wind_and_post.z;
+    let night = vec3<f32>(0.004, 0.007, 0.015) * (1.0 + 2.0 * u_atmo.moon_dir_and_vis.w);
+    let diffuse = ambient + night * mix(0.30 + 1.05 * up, 1.0, light.daylight);
+    var flash = 0.5 * u_atmo.wind_and_post.z;
+    let glow = m.z + (1.0 - m.w) * flash_spill(p, altitude);
+    if (glow > 0.0) {
+        // Cloud between here and the channel gives the lit side its shape.
+        let toward = normalize(flash_centre(p) - vec3<f32>(p.xy, altitude));
+        let step = clamp(distance * 0.012, 90.0, 420.0);
+        let near = volume_sample(p + toward * step, max(40.0, distance * 0.004), 0.4).x;
+        flash += glow * mix(0.30, 1.0, exp(-0.55 * step * near));
+    }
     let reflected = light.daylight * eye.scatter * (0.02 + 1.72 * sky_access) *
         (light.direct * vec3<f32>(0.24, 0.29, 0.35) + light.bounce * 0.15);
     let eye_sky = mix(1.0, 0.35 + 0.38 * m.w, inner);
@@ -239,7 +267,9 @@ fn cloud_radiance(light: Illumination, tau: f32, m: vec4<f32>, p: vec3<f32>, dis
     // Air scatters blue out of a long sightline first, so far clouds turn warm and pale.
     let molecules = RAYLEIGH_SCATTER_KM * distance * 0.001
         * density_column(max(u_atmo.observer_and_time.x * 0.001, 0.0), altitude * 0.001, RAYLEIGH_SCALE_KM);
-    let clarity = fade * exp(-molecules * (1.0 - 0.35 * inner));
+    // The airlight in front is graded, so grade the loss with it or far cloud turns pink.
+    let loss = mix(molecules, vec3<f32>(dot(molecules, vec3<f32>(0.25, 0.45, 0.30))), 0.55);
+    let clarity = fade * exp(-loss * (1.0 - 0.35 * inner));
     // Beyond the visibility range, cloud, water and terrain converge on
     // the same airlight. A dark shelf must not silhouette through dense rain.
     let clear = 1.0 - smoothstep(0.00032, MIST_EXTINCTION, light.haze);

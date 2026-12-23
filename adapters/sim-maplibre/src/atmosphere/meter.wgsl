@@ -2,6 +2,7 @@
 
 @group(0) @binding(0) var<uniform> u_atmo: AtmosphereUniform;
 @group(0) @binding(1) var hdr_scene: texture_2d<f32>;
+@group(0) @binding(2) var held: texture_2d<f32>;
 
 @vertex
 fn vs_main(@builtin(vertex_index) idx: u32) -> @builtin(position) vec4<f32> {
@@ -15,6 +16,17 @@ const DAY_KEY_EV: f32 = -2.6;
 // The eye follows a change in light only part of the way, so a storm still looks
 // darker than a clear day and night never turns into day.
 const FOLLOW: f32 = 0.45;
+
+// An invalid sample must not stay in the eye. Test the bits, since a compiler may assume
+// that a comparison never sees one.
+fn is_finite(x: f32) -> bool {
+    return (bitcast<u32>(x) & 0x7f800000u) != 0x7f800000u;
+}
+
+@fragment
+fn fs_hold() -> @location(0) vec4<f32> {
+    return textureLoad(held, vec2<i32>(0), 0);
+}
 
 @fragment
 fn fs_main() -> @location(0) vec4<f32> {
@@ -36,6 +48,14 @@ fn fs_main() -> @location(0) vec4<f32> {
     let level = sum.x / max(sum.y, 1.0);
     // Night stays night: the eye opens far less for it than for a dark sky by day.
     let open = mix(0.45, 1.25, clamp(u_atmo.observer_and_time.w, 0.0, 1.0));
-    let ev = clamp((DAY_KEY_EV - level) * FOLLOW, -0.85, open) * seen;
-    return vec4<f32>(ev, level, 0.0, u_atmo.eye.x);
+    let ev = clamp((DAY_KEY_EV - level) * FOLLOW, -0.85, open);
+    let last = textureLoad(held, vec2<i32>(0), 0).r;
+    if (!is_finite(ev)) { return vec4<f32>(select(0.0, last, is_finite(last)), 0.0, 0.0, 1.0); }
+    // After a cut there is nothing to adapt from. With no scenery in view, assume daylight.
+    if (u_atmo.eye.x >= 1.0 || !is_finite(last)) { return vec4<f32>(ev * seen, 0.0, 0.0, 1.0); }
+    // The eye holds while the pilot reads the panel, and a flash is over before it reacts.
+    let cells = u_atmo.field.cells;
+    let flash = max(u_atmo.wind_and_post.z, max(cells[0].radii.w, cells[1].radii.w));
+    let share = u_atmo.eye.x * seen * select(1.0, 0.06, flash > 0.0);
+    return vec4<f32>(mix(last, ev, share), 0.0, 0.0, 1.0);
 }

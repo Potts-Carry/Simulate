@@ -14,6 +14,7 @@ const SKY_TERRAIN_SHADER: &str = concat!(
     include_str!("../../water/shore_domain.wgsl"),
     include_str!("../terrain_material.wgsl"),
     include_str!("../sky_terrain.wgsl"),
+    include_str!("../lightning.wgsl"),
     include_str!("../cloud_field.wgsl")
 );
 const BLIT_SRGB_SHADER: &str = include_str!("../blit_srgb.wgsl");

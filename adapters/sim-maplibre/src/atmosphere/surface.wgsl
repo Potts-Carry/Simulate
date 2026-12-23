@@ -41,6 +41,8 @@ fn clear_sky(rd: vec3<f32>, sun_dir: vec3<f32>, horizon_el: f32) -> vec3<f32> {
     } else {
         az = atan2(rd.y, rd.x);
     }
+    // The angle has no value straight up or down.
+    if (dot(rd.xy, rd.xy) < 1e-10) { az = 0.0; }
     let u = az / (2.0 * PI) + 0.5;
     return textureSampleLevel(skyview_lut, skyview_sampler, vec2<f32>(u, v), 0.0).rgb;
 }

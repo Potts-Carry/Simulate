@@ -430,7 +430,8 @@ fn tower_shape(p: vec3<f32>, height: f32, cell: Cell) -> vec2<f32> {
     let r = length(q) / radius;
     let rise = 1.0 - smoothstep(0.05, 0.95, r);
     let overshoot = 0.80 + 0.135 * rise + 0.071 * (n.g - 0.47);
-    let girth = 0.90 - 0.27 * smoothstep(0.02, 0.45, h) + 0.45 * growth;
+    // The weather model counts most of the core radius as cloud, so stay close to it.
+    let girth = 1.03 - 0.19 * smoothstep(0.02, 0.45, h) + 0.45 * growth;
     let stem = min(1.05 * (girth - r), 0.46) - 0.90 * smoothstep(overshoot - 0.07, overshoot + 0.05, h);
     // Younger towers climb in steps on the side the outflow leaves behind.
     let side = vec2<f32>(-shear.y, shear.x);

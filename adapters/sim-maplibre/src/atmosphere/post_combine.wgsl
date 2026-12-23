@@ -289,6 +289,16 @@ fn fs_dials(in: FullscreenOut) -> @location(0) vec4<f32> {
     return vec4<f32>(combine(in).rgb, -1.0);
 }
 
+fn storm_bolt(uv: vec2<f32>, depth: f32) -> vec3<f32> {
+    let glow = max(u_atmo.field.cells[0].radii.w, u_atmo.field.cells[1].radii.w);
+    if (glow <= 0.0) { return vec3<f32>(0.0); }
+    let rd = normalize(world_from_uv_depth(uv, 0.0));
+    let step = vec2<f32>(0.0, 1.0 / max(u_atmo.viewport_and_flags.y, 1.0));
+    let pixel = max(distance(rd, normalize(world_from_uv_depth(uv + step, 0.0))), 1e-6);
+    let limit = select(1e9, length(world_from_uv_depth(uv, max(depth, 1e-9))), depth > 0.0);
+    return bolt_light(rd, pixel, limit) * vec3<f32>(0.78, 0.84, 1.0);
+}
+
 fn combine(in: FullscreenOut) -> vec4<f32> {
     let c_px = exact_coord(in.clip.xy, textureDimensions(scene_color_tex));
     let raw = textureLoad(scene_color_tex, c_px, 0).rgb;
@@ -328,7 +338,7 @@ fn combine(in: FullscreenOut) -> vec4<f32> {
     let near_foreground = d_full > 0.0 && length(world_from_uv_depth(in.uv, d_full)) < 6.0;
     if (has_clouds && !near_foreground) {
         let clouds = bilateral_clouds(in.uv, d_full);
-        color = color * clouds.a + clouds.rgb;
+        color = (color + storm_bolt(in.uv, d_full)) * clouds.a + clouds.rgb;
     }
 
     if (u_atmo.viewport_and_flags.w > 0.5) {

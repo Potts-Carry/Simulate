@@ -167,6 +167,19 @@ const TRACKS: &[Track] = &[
         pitch_delta: -3.0,
         ..FIXED
     },
+    // After dark only the storm's own lightning shows its shape.
+    Track {
+        view: View {
+            name: "storm-night",
+            location: [39.13, -75.47, 1_500.0],
+            heading_deg: 156.0,
+            depression_deg: -6.0,
+            sun_deg: [-71.0, -16.0],
+            weather: WeatherPreset::ClearIsa,
+        },
+        start_en_m: [24_500.0, 38_280.0],
+        ..FIXED
+    },
     Track {
         view: View {
             name: "twilight-bank",

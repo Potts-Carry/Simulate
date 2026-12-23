@@ -267,6 +267,8 @@ pub struct StormCellVisual {
     pub precip_shaft_intensity: f32,
     /// Internal volumetric lightning flash glow (`0..=1`).
     pub lightning_glow: f32,
+    /// Number of the flash in progress. It fixes where in the storm the flash appears.
+    pub lightning_seed: f32,
     /// Unit horizontal downwind anvil shear direction `(east, north)`.
     pub anvil_dir_en: [f32; 2],
 }
@@ -282,6 +284,7 @@ impl StormCellVisual {
         anvil_radius_m: 0.0,
         precip_shaft_intensity: 0.0,
         lightning_glow: 0.0,
+        lightning_seed: 0.0,
         anvil_dir_en: [1.0, 0.2],
     };
 }

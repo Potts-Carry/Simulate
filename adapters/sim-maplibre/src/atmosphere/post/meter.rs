@@ -2,13 +2,17 @@
 
 use std::num::NonZeroU64;
 
-use super::super::gpu::{SlotAtmosphereTargets, UNIFORM_BYTES};
+use super::super::{
+    gpu::{SlotAtmosphereTargets, UNIFORM_BYTES},
+    sky_pass::fullscreen_entry,
+};
 
 const METER_SHADER: &str = concat!(
     include_str!("../uniform.wgsl"),
     include_str!("../meter.wgsl")
 );
 
+const EXPOSURE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
 /// Longest gap in simulated time the eye adapts across, seconds. A longer one is a cut.
 const CUT_S: f32 = 1.0;
 /// Step assumed while the simulated clock stands still, so a paused view still settles.
@@ -17,8 +21,12 @@ const PAUSED_S: f32 = 1.0 / 60.0;
 const ADAPT_S: f32 = 1.1;
 
 /// The adapted exposure of one view. It follows simulated time, so a replay repeats it.
+///
+/// Full floats, because a half float is too coarse for the small steps of a fast display.
 pub(crate) struct ExposureMeter {
     texture: wgpu::Texture,
+    held: wgpu::Texture,
+    held_view: wgpu::TextureView,
     pub(crate) view: wgpu::TextureView,
     clock: AdaptClock,
 }
@@ -26,24 +34,34 @@ pub(crate) struct ExposureMeter {
 impl Drop for ExposureMeter {
     fn drop(&mut self) {
         self.texture.destroy();
+        self.held.destroy();
     }
 }
 
 impl ExposureMeter {
     pub(crate) fn new(device: &wgpu::Device) -> Self {
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("atmo exposure"),
-            size: wgpu::Extent3d::default(),
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba16Float,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        });
+        let texel = |label| {
+            device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size: wgpu::Extent3d::default(),
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: EXPOSURE_FORMAT,
+                // Drawn and sampled only, so neither texel can leave the GPU.
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+        };
+        let texture = texel("atmo exposure");
+        let held = texel("atmo exposure held");
         let view = texture.create_view(&Default::default());
+        let held_view = held.create_view(&Default::default());
         Self {
             texture,
+            held,
+            held_view,
             view,
             clock: AdaptClock::default(),
         }
@@ -79,6 +97,7 @@ impl AdaptClock {
 pub(crate) struct MeterPipeline {
     layout: wgpu::BindGroupLayout,
     pipe: wgpu::RenderPipeline,
+    hold_pipe: wgpu::RenderPipeline,
 }
 
 impl MeterPipeline {
@@ -96,16 +115,8 @@ impl MeterPipeline {
                     },
                     count: None,
                 },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
+                super::pipelines::texture_layout(1, true),
+                super::pipelines::texture_layout(2, false),
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -117,33 +128,15 @@ impl MeterPipeline {
             label: Some("atmo meter"),
             source: wgpu::ShaderSource::Wgsl(METER_SHADER.into()),
         });
-        let pipe = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("atmo meter"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("vs_main"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("fs_main"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                // The shader's alpha is the share of the way to go this frame.
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: wgpu::TextureFormat::Rgba16Float,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        });
-        Self { layout, pipe }
+        let pipe = |label, entry| {
+            let formats = [EXPOSURE_FORMAT];
+            fullscreen_entry(device, label, &pipeline_layout, &module, formats, 1, entry)
+        };
+        Self {
+            pipe: pipe("atmo meter", "fs_main"),
+            hold_pipe: pipe("atmo exposure hold", "fs_hold"),
+            layout,
+        }
     }
 
     fn bind(
@@ -151,6 +144,7 @@ impl MeterPipeline {
         device: &wgpu::Device,
         uniform: &wgpu::Buffer,
         hdr_scene: &wgpu::TextureView,
+        last: &wgpu::TextureView,
     ) -> wgpu::BindGroup {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("atmo meter bg"),
@@ -165,6 +159,7 @@ impl MeterPipeline {
                     }),
                 },
                 super::texture_entry(1, hdr_scene),
+                super::texture_entry(2, last),
             ],
         })
     }
@@ -176,26 +171,32 @@ impl MeterPipeline {
         encoder: &mut wgpu::CommandEncoder,
         target: &SlotAtmosphereTargets,
     ) {
-        let bindings = target
-            .bindings
-            .meter
-            .get_or_init(|| self.bind(device, &target.uniform_buffer, &target.hdr_scene_view));
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("atmo meter"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &target.meter.view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            ..Default::default()
-        });
-        pass.set_pipeline(&self.pipe);
-        pass.set_bind_group(0, bindings, &[]);
-        pass.draw(0..3, 0..1);
+        let (meter, scene) = (&target.meter, &target.hdr_scene_view);
+        let bind = |last| self.bind(device, &target.uniform_buffer, scene, last);
+        let hold = target.bindings.meter_hold.get_or_init(|| bind(&meter.view));
+        let main = target.bindings.meter.get_or_init(|| bind(&meter.held_view));
+        // Keep the last exposure aside, since a pass cannot read the texel it draws.
+        for (pipe, bindings, view) in [
+            (&self.hold_pipe, hold, &meter.held_view),
+            (&self.pipe, main, &meter.view),
+        ] {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("atmo meter"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(pipe);
+            pass.set_bind_group(0, bindings, &[]);
+            pass.draw(0..3, 0..1);
+        }
     }
 }
 

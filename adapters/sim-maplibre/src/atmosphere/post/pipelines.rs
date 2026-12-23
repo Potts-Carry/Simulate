@@ -10,6 +10,7 @@ use super::super::{
 const POST_COMBINE_SHADER: &str = concat!(
     include_str!("../uniform.wgsl"),
     include_str!("../post_combine.wgsl"),
+    include_str!("../lightning.wgsl"),
     include_str!("../cloud_field.wgsl")
 );
 const BLOOM_SHADER: &str = include_str!("../bloom.wgsl");
@@ -200,8 +201,9 @@ fn build_bloom_pipe(
     })
 }
 
-fn combine_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-    let tex_2d = |binding, filterable| wgpu::BindGroupLayoutEntry {
+/// One 2D float texture read by a fragment shader.
+pub(super) fn texture_layout(binding: u32, filterable: bool) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::FRAGMENT,
         ty: wgpu::BindingType::Texture {
@@ -210,7 +212,11 @@ fn combine_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
             multisampled: false,
         },
         count: None,
-    };
+    }
+}
+
+fn combine_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    let tex_2d = texture_layout;
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("atmo combine"),
         entries: &[
@@ -289,16 +295,6 @@ fn bloom_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 }
 
 fn tonemap_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-    let tex_2d = |binding| wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Texture {
-            sample_type: wgpu::TextureSampleType::Float { filterable: true },
-            view_dimension: wgpu::TextureViewDimension::D2,
-            multisampled: false,
-        },
-        count: None,
-    };
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("atmo tonemap"),
         entries: &[
@@ -312,15 +308,16 @@ fn tonemap_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 },
                 count: None,
             },
-            tex_2d(1),
-            tex_2d(2),
+            texture_layout(1, true),
+            texture_layout(2, true),
             wgpu::BindGroupLayoutEntry {
                 binding: 3,
                 visibility: wgpu::ShaderStages::FRAGMENT,
                 ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                 count: None,
             },
-            tex_2d(4),
+            // Full floats, which not every device can filter.
+            texture_layout(4, false),
         ],
     })
 }

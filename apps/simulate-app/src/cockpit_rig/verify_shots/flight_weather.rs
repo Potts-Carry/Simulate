@@ -209,7 +209,7 @@ impl View {
             "eye" | "eye-sky" | "eye-tour" | "eye-rim" | "hurricane-high" | "hurricane-orbit" => {
                 WeatherShowcaseCase::HurricaneEye.config()
             }
-            "storm" | "anvil" | "tower-profile" => {
+            "storm" | "anvil" | "tower-profile" | "storm-night" => {
                 WeatherShowcaseCase::DistantThunderstorm.config()
             }
             _ => StartupWeatherConfig {

@@ -123,7 +123,8 @@ fn tonemap(in: FullscreenOut) -> vec4<f32> {
         vec2<i32>(0),
         vec2<i32>(textureDimensions(hdr_scene)) - vec2<i32>(1),
     );
-    let hdr = textureLoad(hdr_scene, coord, 0).rgb;
+    let texel = textureLoad(hdr_scene, coord, 0);
+    let hdr = texel.rgb;
     if (u_atmo.viewport_and_flags.w < 0.5) {
         return vec4<f32>(encode_srgb(hdr), 1.0);
     }
@@ -145,7 +146,9 @@ fn tonemap(in: FullscreenOut) -> vec4<f32> {
 
     let luma = dot(mapped, vec3<f32>(0.2126, 0.7152, 0.0722));
     // In the dark the eye loses colour before it loses shape. Lamps and dials keep theirs.
-    let dark = (1.0 - daylight) * (1.0 - smoothstep(0.02, 0.16, luma));
+    let brightest = max(mapped.r, max(mapped.g, mapped.b));
+    let outside = clamp(texel.a, 0.0, 1.0);
+    let dark = outside * (1.0 - daylight) * (1.0 - smoothstep(0.03, 0.20, brightest));
     let colour = mix(vec3<f32>(luma) * vec3<f32>(0.90, 0.99, 1.18), mapped, 1.04 - 0.62 * dark);
     mapped = clamp(colour, vec3<f32>(0.0), vec3<f32>(1.0));
     let centered = in.uv - vec2<f32>(0.5);

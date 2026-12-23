@@ -2,6 +2,7 @@
 //! for the Hillaire atmosphere, volumetric clouds, and unified post-processing passes.
 
 mod bindings;
+mod resize;
 
 use std::collections::BTreeMap;
 
@@ -365,13 +366,7 @@ pub(crate) fn prepare(
     let [fw, fh] = frame.size_px;
     let size = [fw.max(1), fh.max(1)];
     let cloud_px = super::field::cloud_resolution(size, frame.weather.quality);
-    let needs_rebuild = gpu.slots.get(&slot).is_none_or(|t| {
-        t.size_px != size || [t.clouds_raw.width(), t.clouds_raw.height()] != cloud_px
-    });
-    if needs_rebuild {
-        gpu.slots
-            .insert(slot, SlotAtmosphereTargets::new(device, size, cloud_px));
-    }
+    gpu.fit_slot(device, slot, size, cloud_px);
     if let Some(target) = gpu.slots.get_mut(&slot) {
         let (field, valid) = CloudFieldGpu::prepare(&frame, &mut target.history, cloud_px);
         if valid {
@@ -383,8 +378,8 @@ pub(crate) fn prepare(
         target.atmosphere_enabled = frame.atmosphere_enabled;
         target.weather = frame.weather.sanitized();
         let mut uniform = pack_uniform(&frame, size, regional_opt, field, maplibre_twilight);
-        let adapted = target.meter.rate(frame.elapsed_s, frame.reset_history);
-        uniform.eye = [adapted, 0.0, 0.0, 0.0];
+        let [adapted, ..] = &mut uniform.eye;
+        *adapted = target.meter.rate(frame.elapsed_s, frame.reset_exposure);
         target.sky_inputs = (&uniform).into();
         queue.write_buffer(&target.uniform_buffer, 0, bytemuck::bytes_of(&uniform));
     }
@@ -465,7 +460,7 @@ fn pack_uniform(
         field,
         surface_grid: crate::landcover::atlas::projection(&frame.stamp),
         maplibre_twilight,
-        eye: [1.0, 0.0, 0.0, 0.0],
+        eye: [1.0, super::field::flash_number(frame), 0.0, 0.0],
     }
 }
 

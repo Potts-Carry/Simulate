@@ -4,7 +4,13 @@
 //! Every slot shows only the physical scene: imagery on terrain and OpenUSD aircraft.
 //! Symbology belongs to instrument maps, never to what a camera sees.
 
-use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc, time::Duration};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+    sync::Arc,
+    time::Duration,
+};
 
 use glam::DVec3;
 use maplibre::{
@@ -34,6 +40,7 @@ use crate::{
 mod atmosphere;
 mod celestial;
 mod dials;
+mod display_only;
 mod ground;
 mod outside;
 mod ownship;
@@ -135,6 +142,7 @@ pub struct TruthSceneMap {
     atmosphere_enabled: bool,
     celestial_overlay: celestial::CelestialOverlayCache,
     prev_slot_stamps: BTreeMap<ViewSlotId, ConformalFrameStamp>,
+    display_only_slots: BTreeSet<ViewSlotId>,
     sun_ecef: DVec3,
     moon_ecef: Option<DVec3>,
     sun_visible_fraction: f32,
@@ -218,6 +226,7 @@ impl TruthSceneMap {
             atmosphere_enabled: true,
             celestial_overlay: celestial::CelestialOverlayCache::default(),
             prev_slot_stamps: BTreeMap::new(),
+            display_only_slots: BTreeSet::new(),
             sun_ecef: DVec3::Z,
             moon_ecef: None,
             sun_visible_fraction: 1.0,
@@ -352,6 +361,8 @@ impl TruthSceneMap {
         if views.is_empty() {
             return Ok(());
         }
+        self.drop_display_only_history();
+        let drawn: Vec<_> = views.iter().map(|(slot, ..)| *slot).collect();
         let mut slots = Vec::with_capacity(views.len());
         let mut draws = BTreeMap::new();
         let mut w_draws = BTreeMap::new();
@@ -400,6 +411,7 @@ impl TruthSceneMap {
         self.runtime
             .with_runtime_context(|| self.map.run_multi_view_frame(mv))
             .map_err(|source| MapAdapterError::MultiView { source })?;
+        self.mark_display_only(&drawn);
         if plan.otw {
             self.last_otw_stamp = frame.otw_stamp;
             self.panel_eye = self.panel_eye(&frame);

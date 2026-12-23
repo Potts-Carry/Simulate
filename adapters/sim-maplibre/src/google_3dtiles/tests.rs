@@ -463,22 +463,23 @@ fn headless_gpu_otw_draws_and_sensor_stays_isolated() {
         0.0,
     )
     .unwrap();
-    truth
-        .render_frame_slots(
-            TruthSceneFrame {
-                timestamp: Duration::from_millis(16),
-                otw_stamp: Some(stamp),
-                stereo_right_stamp: None,
-                sensor_stamp: Some(stamp),
-                extra_camera_slots: &[],
-                entities: &[],
-                aircraft: &[],
-                ownship_camera_roles: &[],
-                polar_runway: None,
-            },
-            TruthSlotMask::BOTH,
-        )
-        .unwrap();
-
+    let draw = |truth: &mut TruthSceneMap| {
+        let frame = TruthSceneFrame {
+            timestamp: Duration::from_millis(16),
+            otw_stamp: Some(stamp),
+            stereo_right_stamp: None,
+            sensor_stamp: Some(stamp),
+            extra_camera_slots: &[],
+            entities: &[],
+            aircraft: &[],
+            ownship_camera_roles: &[],
+            polar_runway: None,
+        };
+        truth
+            .render_frame_slots(frame, TruthSlotMask::BOTH)
+            .unwrap();
+    };
+    draw(&mut truth);
     readback_guard::assert_otw_guarded_and_sensor_isolated(&mut truth);
+    readback_guard::assert_guard_outlives_the_tiles(&mut truth, draw);
 }

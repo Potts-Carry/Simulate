@@ -200,7 +200,7 @@ fn sample_column(p: vec3<f32>, width: f32, detail: f32, pad: f32) -> CloudProbe 
         }
         let sigma = thickness * smoothstep(-0.05, 0.20, shape) * (1.0 - smoothstep(0.96, 1.0, shaft));
         if (sigma > volume.x) {
-            let flash = cell.radii.w * exp(-16.0 * (shaft - 0.34) * (shaft - 0.34));
+            let flash = flash_glow(p, z, cell, i);
             volume = vec4<f32>(sigma, shaft, flash, 1.0);
         }
     }
@@ -377,8 +377,7 @@ fn march(rd: vec3<f32>, span: vec2<f32>, jitter: vec2<f32>, light: Illumination,
         t = next_t;
         // Subdivide where a single step could hide the illuminated
         // face of a dense cloud. Fade the work out behind surface mist.
-        let bound = refinement_peak(p, sample_width(0.0, dist));
-        let optical_depth = step_m * bound * (1.0 - smoothstep(1.6, 3.4, haze * dist));
+        let optical_depth = step_m * refinement_peak(p, sample_width(0.0, dist), haze * dist);
         let pad = select(0.0, 0.05 + 0.10 * smoothstep(5.0, 38.0, optical_depth), optical_depth > REFINE_START);
         let probe = sample_column(p, width, 1.0, pad);
         if (probe.material.x <= 0.000002 && probe.support <= 0.0) { continue; }

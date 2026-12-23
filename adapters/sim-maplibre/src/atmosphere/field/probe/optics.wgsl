@@ -86,7 +86,7 @@ fn probe_eyewall() {
     measured[31] = vec4<f32>(east.beam, west.beam, west.scatter - east.scatter, top.beam);
     let low = vec3<f32>(0.0, 0.0, -4700.0);
     measured[32] = vec4<f32>(eyewall_extinction(0.2), eyewall_extinction(0.94),
-        refinement_peak(low, 4.0), refinement_peak(low, 120.0));
+        refinement_peak(low, 4.0, 0.0), refinement_peak(low, 120.0, 0.0));
     measured[33] = vec4<f32>(mixing_fraction(-0.03, 1.0), mixing_fraction(0.14, 1.0),
         mixing_fraction(-0.03, 0.0), top.scatter);
     let parcel = vec4<f32>(0.013, 0.75, 0.0, 0.0);

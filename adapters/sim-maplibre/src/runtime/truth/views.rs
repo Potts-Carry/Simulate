@@ -136,9 +136,7 @@ impl TruthSceneMap {
         if slot != self.otw_slot && Some(slot) != self.otw_right_slot {
             return true;
         }
-        self.tiles3d_manager.try_borrow().is_ok_and(|mgr| {
-            mgr.status().policy().allows_readback() && !mgr.has_resident_or_drawn_tiles()
-        })
+        !self.holds_display_only(slot) && !self.google_may_draw()
     }
 
     fn ensure_slot_readback_allowed(&self, slot: ViewSlotId) -> Result<(), MapAdapterError> {

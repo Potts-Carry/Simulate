@@ -42,6 +42,7 @@ impl TruthSceneMap {
             slot,
             SlotAtmosphereFrame {
                 reset_history: previous.is_none(),
+                reset_exposure: self.holds_display_only(slot) && !self.google_may_draw(),
                 stamp,
                 size_px: size,
                 sun_enu,
