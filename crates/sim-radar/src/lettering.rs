@@ -1,8 +1,8 @@
-//! Lines, circles and stroked capitals in the scope's one ink.
+//! Lines, circles and stroked capitals in a screen's one ink.
 
 /// Where a line of text sits about its anchor point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Anchor {
+pub(crate) enum Anchor {
     Start,
     Middle,
     End,
@@ -15,20 +15,25 @@ const GLYPH_ADVANCE: f64 = 5.6;
 
 /// Draws in units of half the picture's side from its middle, `y` down, and
 /// records how much ink covers each pixel.
-pub(super) struct Pen {
+pub(crate) struct Pen {
     size_px: u32,
     cover: Vec<u8>,
 }
 
 impl Pen {
-    pub(super) fn on_square(size_px: u32) -> Self {
+    pub(crate) fn on_square(size_px: u32) -> Self {
         Self {
             size_px,
             cover: vec![0; size_px as usize * size_px as usize],
         }
     }
 
-    pub(super) fn into_cover(self) -> Vec<u8> {
+    /// Goes on inking a square picture that `cover` already lies on.
+    pub(crate) fn over(size_px: u32, cover: Vec<u8>) -> Self {
+        Self { size_px, cover }
+    }
+
+    pub(crate) fn into_cover(self) -> Vec<u8> {
         self.cover
     }
 
@@ -60,14 +65,14 @@ impl Pen {
         }
     }
 
-    pub(super) fn circle(&mut self, radius: f64, width: f64, strength: f64) {
+    pub(crate) fn circle(&mut self, radius: f64, width: f64, strength: f64) {
         let bounds = ([-radius; 2], [radius; 2]);
         self.stroke(bounds, width, strength, |x, y| {
             (libm::hypot(x, y) - radius).abs()
         });
     }
 
-    pub(super) fn line(&mut self, from: [f64; 2], to: [f64; 2], width: f64, strength: f64) {
+    pub(crate) fn line(&mut self, from: [f64; 2], to: [f64; 2], width: f64, strength: f64) {
         let [ax, ay] = from;
         let [bx, by] = to;
         let (dx, dy) = (bx - ax, by - ay);
@@ -80,7 +85,7 @@ impl Pen {
     }
 
     /// Letters `text` with capitals `height` high, centred on `at` upright.
-    pub(super) fn text(&mut self, text: &str, at: [f64; 2], height: f64, anchor: Anchor) {
+    pub(crate) fn text(&mut self, text: &str, at: [f64; 2], height: f64, anchor: Anchor) {
         let cell = height / GLYPH_HEIGHT;
         let count = text.chars().count() as f64;
         let width = (count * GLYPH_ADVANCE - (GLYPH_ADVANCE - GLYPH_WIDTH)).max(0.0) * cell;
@@ -159,4 +164,15 @@ fn strokes(letter: char) -> &'static str {
         '/' => "0640",
         _ => "",
     }
+}
+
+/// `over` laid on `under` where ink covers the pixel by `cover` of 255.
+pub(crate) fn blend(under: [u8; 3], over: [u8; 3], cover: u8) -> [u8; 3] {
+    let cover = u32::from(cover);
+    let mut mixed = under;
+    for (channel, top) in mixed.iter_mut().zip(over) {
+        let sum = u32::from(*channel) * (255 - cover) + u32::from(top) * cover;
+        *channel = (sum / 255).min(255) as u8;
+    }
+    mixed
 }

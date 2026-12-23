@@ -22,8 +22,8 @@ fn look(place: Box3, bearing_deg: f64, (north, east): (f64, f64)) -> Look {
     let (sin, cos) = bearing_deg.to_radians().sin_cos();
     Look {
         place,
-        direction: DVec3::new(cos, sin, 0.0) * 10.0,
-        speed: (cos * north + sin * east) * 10.0,
+        direction: Vec3::new(cos as f32, sin as f32, 0.0) * 10.0,
+        speed: ((cos * north + sin * east) * 10.0) as f32,
         gates: 10,
     }
 }
@@ -35,7 +35,7 @@ fn winds(log: &WindLog) -> Vec<Vec<WindEstimate>> {
 }
 
 fn reads_gale(wind: &WindEstimate) -> bool {
-    (wind.north_m_s - GALE.0).abs() < 1.0e-9 && (wind.east_m_s - GALE.1).abs() < 1.0e-9
+    (wind.north_m_s - GALE.0).abs() < 1.0e-4 && (wind.east_m_s - GALE.1).abs() < 1.0e-4
 }
 
 #[test]

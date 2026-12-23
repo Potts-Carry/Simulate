@@ -102,7 +102,7 @@ impl Pass {
             let height_m = earth.height_m(range_m, elevation);
             let at = track.point(earth.ground_distance_m(range_m, elevation), height_m);
             let truth = self.wind(&at, ray.at.as_seconds()).dot(down);
-            Some(f64::from(reading.speed_m_s?) - truth)
+            Some(f64::from(reading.speed_m_s()?) - truth)
         };
         ray.gates.iter().enumerate().filter_map(read).collect()
     }

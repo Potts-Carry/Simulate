@@ -9,7 +9,7 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use glam::DVec3;
+use glam::Vec3;
 use sim_geo::Geodetic;
 use sim_rf::{GroundTrack, ICE_FALL_M_S, from_db, rain_fall_m_s};
 use sim_spacetime::SimInstant;
@@ -23,9 +23,9 @@ mod tests;
 
 /// Side of the squares the looks are averaged over, metres. Sweeps of one beam
 /// lie some 1.3 km apart, so each square is struck by both.
-const SQUARE_M: f64 = 2_000.0;
+pub(super) const SQUARE_M: f64 = 2_000.0;
 /// Height of the layers they are averaged over, metres.
-const LAYER_M: f64 = 1_000.0;
+pub(super) const LAYER_M: f64 = 1_000.0;
 /// Mean radius of the Earth, for laying out the squares, metres.
 const EARTH_M: f64 = 6_371_000.0;
 /// Steepest ray used, as the sine of its slope: a steeper one sees more of the
@@ -83,9 +83,9 @@ impl Box3 {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Look {
     place: Box3,
-    direction: DVec3,
+    direction: Vec3,
     /// Speed of the wind along the beam, the rain's fall taken out.
-    speed: f64,
+    speed: f32,
     gates: u32,
 }
 
@@ -110,7 +110,7 @@ pub(super) fn looks_along(
     let track = GroundTrack::from_bearing(&aim.antenna, libm::atan2(aim.axis.y, aim.axis.x));
     let mut looks: Vec<Look> = Vec::new();
     for (gate, n) in gates.iter().zip(0u32..) {
-        let (Some(speed), Some(dbz)) = (gate.speed_m_s, gate.dbz) else {
+        let (Some(speed), Some(dbz)) = (gate.speed_m_s(), gate.dbz()) else {
             continue;
         };
         let range_m = (f64::from(n) + 0.5) * spec.gate_m;
@@ -123,8 +123,8 @@ pub(super) fn looks_along(
             .ground_distance_m(range_m, clearance.elevation_rad);
         let look = Look {
             place: Box3::around(&track.point(distance_m, height_m)),
-            direction: aim.axis,
-            speed: f64::from(speed) - fall_m_s(f64::from(dbz), height_m) * aim.axis.z,
+            direction: aim.axis.as_vec3(),
+            speed: speed - (fall_m_s(f64::from(dbz), height_m) * aim.axis.z) as f32,
             gates: 1,
         };
         match looks.last_mut().filter(|last| last.place == look.place) {
@@ -241,7 +241,10 @@ fn pair_off<'a>(
 fn solve(a: &Look, b: &Look) -> Option<WindEstimate> {
     let mean = |look: &Look| {
         let count = f64::from(look.gates);
-        (look.direction / count, look.speed / count)
+        (
+            look.direction.as_dvec3() / count,
+            f64::from(look.speed) / count,
+        )
     };
     let ((da, sa), (db, sb)) = (mean(a), mean(b));
     let crossing = da.x * db.y - da.y * db.x;

@@ -1,15 +1,18 @@
-//! The WP-3D's lower-fuselage weather radar, turned by the flight's own clock.
+//! The WP-3D's weather radars, turned by the flight's own clock.
 //!
-//! It is fed from the optical sensor exposures, whose instants and states do not
-//! depend on the display's frame rate, so a flight paints the same radials however
-//! its frames fall.
+//! They are fed from the optical sensor exposures, whose instants and states do not
+//! depend on the display's frame rate, so a flight paints the same rays however its
+//! frames fall.
 
 use std::sync::Arc;
 
 use glam::DVec3;
 use sim_core::{SensorExposureEvent, SimInstant, VehicleState};
 use sim_geo::{LocalFrame, ecef_to_geodetic};
-use sim_radar::{RadarControls, RadarPlatform, RadarSpec, WeatherRadar};
+use sim_radar::{
+    OwnMotion, RadarControls, RadarError, RadarPlatform, RadarSpec, TailControls, TailRadar,
+    TailSpec, WeatherRadar,
+};
 use sim_rf::{RfScene, SceneryTerrain};
 use sim_spacetime::SimEpoch;
 use sim_weather::WeatherWorld;
@@ -22,15 +25,57 @@ use crate::vehicles::FreeFlightVehicle;
 use crate::weather_rig::WeatherRig;
 use crate::world_surface::WorldSurfaceHandle;
 
+mod knobs;
 #[cfg(test)]
 mod tests;
 
+use knobs::turned;
+
 /// Fixes the receiver noise, so every run of a flight repeats it.
 const NOISE_SEED: u64 = 0x5750_3344;
-/// Range settings of the scope, nautical miles.
-const RANGES_NM: [f64; 5] = [10.0, 20.0, 40.0, 80.0, 160.0];
-const TILT_STEP_DEG: f64 = 1.0;
-const GAIN_STEP_DB: f64 = 5.0;
+/// Tells the tail set's noise from the scope's.
+const TAIL_NOISE_SALT: u64 = 0x5444_5221;
+
+/// The storm radars one aircraft carries. A clone is their snapshot.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StormRadars {
+    /// The scanning radar under the fuselage.
+    pub lower_fuselage: WeatherRadar,
+    /// The Doppler radar in the tail.
+    pub tail: TailRadar,
+}
+
+/// The panels of an aircraft's [`StormRadars`].
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct StormRadarControls {
+    /// The scanning radar's.
+    pub lower_fuselage: RadarControls,
+    /// The tail radar's.
+    pub tail: TailControls,
+}
+
+impl StormRadars {
+    fn new(controls: StormRadarControls) -> Result<Self, RadarError> {
+        let mut radars = Self {
+            lower_fuselage: WeatherRadar::new(RadarSpec::wp3d_lower_fuselage(), NOISE_SEED)?,
+            tail: TailRadar::new(TailSpec::wp3d_tail(), NOISE_SEED ^ TAIL_NOISE_SALT)?,
+        };
+        radars.set_controls(controls);
+        Ok(radars)
+    }
+
+    fn controls(&self) -> StormRadarControls {
+        StormRadarControls {
+            lower_fuselage: self.lower_fuselage.controls(),
+            tail: self.tail.controls(),
+        }
+    }
+
+    fn set_controls(&mut self, controls: StormRadarControls) {
+        self.lower_fuselage.set_controls(controls.lower_fuselage);
+        self.tail.set_controls(controls.tail);
+    }
+}
 
 /// The world the antenna looks into.
 pub(super) struct Around<'a> {
@@ -48,16 +93,21 @@ impl<'a> Around<'a> {
         }
     }
 
-    /// Paints the radials swept up to each of `exposures`.
+    /// Paints the rays swept up to each of `exposures`.
     pub(super) fn sweep(
         &self,
-        radar: &mut WeatherRadar,
+        radars: &mut StormRadars,
         exposures: &[SensorExposureEvent],
         epoch: &SimEpoch,
     ) -> Result<(), AppSimError> {
         for exposure in exposures {
             let platform = platform(exposure.exposure_at, &exposure.state);
-            self.seen(&platform, epoch, |scene| radar.advance(&platform, scene))?;
+            self.seen(&platform, epoch, |scene| {
+                radars.lower_fuselage.advance(&platform, scene)?;
+                radars
+                    .tail
+                    .advance(&platform, &own(&platform, scene)?, scene)
+            })?;
         }
         Ok(())
     }
@@ -66,7 +116,7 @@ impl<'a> Around<'a> {
         &self,
         platform: &RadarPlatform,
         epoch: &SimEpoch,
-        paint: impl FnOnce(RfScene<'_>) -> Result<u32, sim_radar::RadarError>,
+        paint: impl FnOnce(RfScene<'_>) -> Result<u32, RadarError>,
     ) -> Result<u32, AppSimError> {
         let utc = self.weather.effective_utc(epoch.utc_at(platform.at)?);
         let surface = self.surface.read();
@@ -76,6 +126,14 @@ impl<'a> Around<'a> {
             utc,
         })?)
     }
+}
+
+/// What the aircraft's instruments make of its flight. They are taken to read true.
+fn own(platform: &RadarPlatform, scene: RfScene<'_>) -> Result<OwnMotion, RadarError> {
+    Ok(OwnMotion {
+        velocity_ned_m_s: platform.velocity_ned_m_s,
+        wind_ned_m_s: scene.air_at(0.0, &platform.position)?.wind_ned_m_s,
+    })
 }
 
 fn platform(at: SimInstant, state: &VehicleState) -> RadarPlatform {
@@ -93,69 +151,45 @@ fn platform(at: SimInstant, state: &VehicleState) -> RadarPlatform {
     }
 }
 
-/// `controls` with `knob` turned one click.
-fn turned(mut controls: RadarControls, knob: RadarKnob, step: Step) -> RadarControls {
-    let sign = match step {
-        Step::Prev => -1.0,
-        Step::Next => 1.0,
-    };
-    match knob {
-        RadarKnob::Transmit => controls.transmitting = !controls.transmitting,
-        RadarKnob::Tilt => controls.tilt_deg += sign * TILT_STEP_DEG,
-        RadarKnob::Gain => controls.gain_db += sign * GAIN_STEP_DB,
-        RadarKnob::Range => {
-            let now = controls.range_nm;
-            let next = match step {
-                Step::Prev => RANGES_NM.iter().rev().find(|range| **range < now),
-                Step::Next => RANGES_NM.iter().find(|range| **range > now),
-            };
-            controls.range_nm = next.copied().unwrap_or(now);
-        }
-    }
-    controls
-}
-
 impl Flight {
-    /// The aircraft's weather radar, on a type that carries one.
+    /// The aircraft's storm radars, on a type that carries them.
     #[must_use]
-    pub fn weather_radar(&self) -> Option<&WeatherRadar> {
-        self.radar.as_ref()
+    pub fn storm_radars(&self) -> Option<&StormRadars> {
+        self.radars.as_ref()
     }
 
-    /// The radar's panel as it is set, on a type that carries one.
+    /// The radars' panels as they are set, on a type that carries them.
     #[must_use]
-    pub fn radar_controls(&self) -> Option<RadarControls> {
-        self.radar.as_ref().map(WeatherRadar::controls)
+    pub fn radar_controls(&self) -> Option<StormRadarControls> {
+        self.radars.as_ref().map(StormRadars::controls)
     }
 
-    /// Turns `knob` on the radar's panel one click.
+    /// Turns `knob` on the radars' panels one click.
     pub fn turn_radar_knob(&mut self, knob: RadarKnob, step: Step) {
-        if let Some(radar) = self.radar.as_mut() {
-            radar.set_controls(turned(radar.controls(), knob, step));
+        if let Some(radars) = self.radars.as_mut() {
+            radars.set_controls(turned(radars.controls(), knob, step));
         }
     }
 
-    /// Paints the bearings the antenna has not reached yet from where the aircraft is
-    /// now, for a picture that opens on a set already warm.
+    /// Paints the bearings the scanning radar has not reached yet from where the aircraft
+    /// is now, for a picture that opens on a set already warm.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn fill_radar_scope(&mut self) -> Result<(), AppSimError> {
         let platform = platform(self.now(), &self.vehicle_state());
-        if let Some(radar) = self.radar.as_mut() {
+        if let Some(radars) = self.radars.as_mut() {
             Around::new(&self.weather, &self.surface).seen(&platform, &self.epoch, |scene| {
-                radar.fill_scope(&platform, scene)
+                radars.lower_fuselage.fill_scope(&platform, scene)
             })?;
         }
         Ok(())
     }
 
-    /// A new flight's radar: a blank scope, its knobs where the last one's stood.
-    pub(super) fn fit_weather_radar(&mut self) -> Result<(), AppSimError> {
+    /// A new flight's radars: blank screens, their knobs where the last ones' stood.
+    pub(super) fn fit_storm_radars(&mut self) -> Result<(), AppSimError> {
         let carried = self.free_vehicle() == Some(FreeFlightVehicle::JsbsimWp3d);
-        let knobs = self.radar.take().map(|radar| radar.controls());
+        let knobs = self.radars.take().map(|radars| radars.controls());
         if carried {
-            let mut radar = WeatherRadar::new(RadarSpec::wp3d_lower_fuselage(), NOISE_SEED)?;
-            radar.set_controls(knobs.unwrap_or_default());
-            self.radar = Some(radar);
+            self.radars = Some(StormRadars::new(knobs.unwrap_or_default())?);
         }
         Ok(())
     }

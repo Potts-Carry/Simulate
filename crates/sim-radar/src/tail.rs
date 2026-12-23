@@ -17,14 +17,20 @@ use sim_spacetime::SimInstant;
 use crate::{RadarError, RadarPlatform};
 
 mod clearance;
+mod controls;
 mod estimate;
+mod gate;
 mod pencil;
+mod screen;
 mod spec;
 #[cfg(test)]
 mod tests;
 mod unfold;
 mod wind;
 
+pub use controls::TailControls;
+pub use gate::TailGate;
+pub use screen::{TailScreen, TailView};
 pub use spec::TailSpec;
 pub use wind::{WindEstimate, WindSheet};
 
@@ -69,20 +75,6 @@ pub struct OwnMotion {
     pub wind_ned_m_s: DVec3,
 }
 
-/// What the receiver made of one gate.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct TailGate {
-    /// Reflectivity inferred from the echo, dBZ, or `None` where nothing stood
-    /// clear of the noise. Loss in the rain in front stays in the figure.
-    pub dbz: Option<f32>,
-    /// Speed away from the aircraft over the ground, m/s, as it comes out of
-    /// the receiver: wrapped into the span the pulse rate can tell apart.
-    pub wrapped_m_s: Option<f32>,
-    /// The same speed unwrapped, or `None` where the wrap could not be told or
-    /// the beam passes too close to the ground.
-    pub speed_m_s: Option<f32>,
-}
-
 /// One ray of a sweep.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TailRay {
@@ -113,7 +105,7 @@ impl TailRay {
 
     /// Unwrapped speed at or next to `gate`.
     fn speed_near(&self, gate: usize) -> Option<f64> {
-        let speed = |at: usize| self.gates.get(at)?.speed_m_s.map(f64::from);
+        let speed = |at: usize| self.gates.get(at)?.speed_m_s().map(f64::from);
         (0..=EARLIER_REACH)
             .find_map(|off| speed(gate + off).or_else(|| speed(gate.checked_sub(off)?)))
     }
@@ -125,7 +117,7 @@ impl TailRay {
 pub struct TailRadar {
     spec: TailSpec,
     seed: u64,
-    transmitting: bool,
+    controls: TailControls,
     /// The newest ray in each direction, fore beam first.
     rays: Vec<Option<Arc<TailRay>>>,
     newest: Option<u128>,
@@ -139,7 +131,7 @@ impl TailRadar {
         Ok(Self {
             spec,
             seed,
-            transmitting: true,
+            controls: TailControls::default(),
             rays: vec![None; 2 * spec.rays_per_sweep as usize],
             newest: None,
             log: WindLog::default(),
@@ -152,18 +144,20 @@ impl TailRadar {
         &self.spec
     }
 
-    /// Whether the set transmits.
+    /// The operator's settings.
     #[must_use]
-    pub const fn transmitting(&self) -> bool {
-        self.transmitting
+    pub const fn controls(&self) -> TailControls {
+        self.controls
     }
 
-    /// Switches the transmitter. Off clears the picture and the winds.
-    pub fn set_transmitting(&mut self, on: bool) {
-        if self.transmitting && !on {
+    /// Changes the operator's settings, held to what the set allows. Switching
+    /// the transmitter off clears the picture and the winds.
+    pub fn set_controls(&mut self, controls: TailControls) {
+        let was_on = self.controls.transmitting;
+        self.controls = controls.held_to(&self.spec);
+        if was_on && !self.controls.transmitting {
             self.clear();
         }
-        self.transmitting = on;
     }
 
     fn clear(&mut self) {
@@ -188,6 +182,13 @@ impl TailRadar {
     /// The rays gathered last, in both beams.
     pub fn rays(&self) -> impl Iterator<Item = &TailRay> {
         self.rays.iter().filter_map(Option::as_deref)
+    }
+
+    /// The rays of `beam` gathered last.
+    fn beam_rays(&self, beam: TailBeam) -> impl Iterator<Item = &Arc<TailRay>> {
+        let count = self.spec.rays_per_sweep as usize;
+        let rays = self.rays.iter().skip(self.slot(beam, 0)).take(count);
+        rays.filter_map(Option::as_ref)
     }
 
     /// The ray painted last: where the antenna points.
@@ -229,7 +230,7 @@ impl TailRadar {
         own: &OwnMotion,
         scene: RfScene<'_>,
     ) -> Result<u32, RadarError> {
-        if !self.transmitting {
+        if !self.controls.transmitting {
             return Ok(0);
         }
         platform.require_finite()?;
@@ -263,17 +264,11 @@ impl TailRadar {
     /// Works the finished `sweep` into the winds.
     fn close_sweep(&mut self, sweep: u128, at: SimInstant) {
         let beam = TailBeam::of_sweep(sweep);
-        let from = self.slot(beam, 0);
-        let count = self.spec.rays_per_sweep as usize;
         let began = at
             .ticks_u128()
             .saturating_sub(self.spec.sweep_period.ticks_u128());
         let looks = self
-            .rays
-            .iter()
-            .skip(from)
-            .take(count)
-            .filter_map(Option::as_deref)
+            .beam_rays(beam)
             .filter(|ray| ray.at.ticks_u128() > began)
             .flat_map(|ray| ray.looks.iter().copied())
             .collect();
@@ -372,11 +367,7 @@ impl TailRadar {
             let read = bursts
                 .read_speed(raw, clear, echo.spread_m_s, speed_noise, gate)
                 .map(|raw| estimate::folded(raw + known, bursts.nyquist_m_s));
-            gates.push(TailGate {
-                dbz: Some(to_db(z) as f32),
-                wrapped_m_s: read.map(|speed| speed as f32),
-                speed_m_s: None,
-            });
+            gates.push(TailGate::heard(to_db(z), read));
             // Ground stands still. Unwrapped along with rain it would pull the
             // rain's speeds off by whole wraps.
             wrapped.push(read.filter(|_| clearance.over_ground(range_m)));
@@ -388,7 +379,7 @@ impl TailRadar {
         };
         let speeds = unwrapping.unwrap(&wrapped, |gate| others.map(|ray| ray?.speed_near(gate)));
         for (gate, speed) in gates.iter_mut().zip(speeds) {
-            gate.speed_m_s = speed.map(|speed| speed as f32);
+            *gate = gate.unwrapped(speed);
         }
         gates
     }

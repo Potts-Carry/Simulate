@@ -42,9 +42,9 @@ impl Flight {
             Mode::Free { world, panel, .. } => {
                 let steps = world.advance(ticks)?;
                 let exposures = world.take_exposures();
-                if let Some(radar) = self.radar.as_mut() {
+                if let Some(radars) = self.radars.as_mut() {
                     let around = weather_radar::Around::new(&self.weather, &self.surface);
-                    around.sweep(radar, &exposures, &self.epoch)?;
+                    around.sweep(radars, &exposures, &self.epoch)?;
                 }
                 // A page's navigation camera renders its frames apart from the maps, and
                 // nothing else in a page reads an optical exposure; handed on, they would

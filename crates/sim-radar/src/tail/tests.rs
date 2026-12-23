@@ -100,7 +100,7 @@ fn a_run_does_not_depend_on_how_time_is_sliced() {
     assert_eq!(shape(&fine), shape(&coarse));
     for (a, b) in fine.rays().zip(coarse.rays()) {
         for (a, b) in a.gates.iter().zip(&b.gates) {
-            let (a, b) = (a.speed_m_s.unwrap_or(0.0), b.speed_m_s.unwrap_or(0.0));
+            let (a, b) = (a.speed_m_s().unwrap_or(0.0), b.speed_m_s().unwrap_or(0.0));
             assert!((a - b).abs() < 1.0e-2, "{a} {b}");
         }
     }
@@ -173,7 +173,7 @@ fn clear_air_shows_nothing() {
         .unwrap();
     assert_eq!(painted, 60);
     let gates = radar.rays().flat_map(|ray| &ray.gates);
-    let false_alarms = gates.filter(|gate| gate.dbz.is_some()).count();
+    let false_alarms = gates.filter(|gate| gate.dbz().is_some()).count();
     assert!(false_alarms < 20, "{false_alarms}");
     assert_eq!(radar.winds().count(), 0);
 }
@@ -183,10 +183,14 @@ fn switching_off_clears_the_set_and_stops_it() {
     let mut radar = radar(1);
     fly(&mut radar, (0..=30).map(f64::from));
     assert!(radar.winds().count() > 0);
-    radar.set_transmitting(false);
+    let on = radar.controls();
+    radar.set_controls(TailControls {
+        transmitting: false,
+        ..on
+    });
     assert_eq!(radar.rays().count() + radar.winds().count(), 0);
     assert_eq!(fly(&mut radar, [31.0]), 0);
-    radar.set_transmitting(true);
+    radar.set_controls(on);
     assert_eq!(fly(&mut radar, [32.0]), 1);
 }
 

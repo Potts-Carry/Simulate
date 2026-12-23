@@ -13,7 +13,7 @@
 //! wind where both beams have seen the same air.
 //!
 //! Consumers read [`Radial`]s, [`TailRay`]s and [`WindSheet`]s or the picture
-//! of a [`PpiScreen`]. None carries the true weather, only what the receiver
+//! of a [`PpiScreen`] or a [`TailScreen`]. None carries the true weather, only what the receiver
 //! infers.
 //!
 //! Noise is a hash of the seed, the ray and the range gate, so a run repeats
@@ -24,6 +24,7 @@ mod beam;
 mod error;
 #[cfg(test)]
 mod fixtures;
+mod lettering;
 mod platform;
 mod ppi;
 mod scan;
@@ -37,5 +38,6 @@ pub use ppi::{PpiScreen, PpiStyle, ScopeUp};
 pub use scan::{METERS_PER_NAUTICAL_MILE, RadarControls, Radial, WeatherRadar};
 pub use spec::RadarSpec;
 pub use tail::{
-    OwnMotion, TailBeam, TailGate, TailRadar, TailRay, TailSpec, WindEstimate, WindSheet,
+    OwnMotion, TailBeam, TailControls, TailGate, TailRadar, TailRay, TailScreen, TailSpec,
+    TailView, WindEstimate, WindSheet,
 };
