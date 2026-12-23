@@ -30,6 +30,7 @@ struct PadCrossPointCard: View {
     @State private var refusal: String?
     @State private var cardFrame = CGRect.zero
     @FocusState private var focus: Field?
+    @Environment(\.padLayoutContext) private var layout
 
     private static let lengths = FlightPlanRustBridge.crossBearingLegLengths
 
@@ -72,6 +73,10 @@ struct PadCrossPointCard: View {
         }
         .onChange(of: framedLegNm, initial: true) { _, legNm in
             if let legNm { onFrame(legNm, cardFrame) }
+        }
+        // Turning the device leaves less of the map on one side, and the leg may be there.
+        .onChange(of: layout.size) { _, _ in
+            if let framedLegNm { onFrame(framedLegNm, cardFrame) }
         }
         // The number pad has no key to put it away, and covers the map.
         .onChange(of: leg) { _, leg in focus = leg == .other ? .leg : nil }

@@ -46,6 +46,7 @@ struct PadCockpitView: View {
     @State private var planSheetHeight: PresentationDetent = .padPlanShort
     /// Quantized responsive layout context injected into HUD chrome and floating panels.
     @State private var layoutContext = PadLayoutContext()
+    @State private var dockHeight = PadMetrics.buttonSize
     @State private var inspectedHotspot: (icao: String, label: String, csText: String)?
     @State private var dismissedGaps: PadChartDataGaps?
     @State private var isBriefingPanelOpen = false
@@ -199,6 +200,7 @@ struct PadCockpitView: View {
     var body: some View {
         withModalSheets(cockpitWithEvents)
             .environment(\.padLayoutContext, layoutContext)
+            .environment(\.padDockHeight, dockHeight)
             .environment(pointTools)
             .onChange(of: pointTools.crossing) { _, crossing in
                 if crossing == nil { controller.endCrossingPreview() } else { clearMapForCrossing() }
@@ -577,6 +579,7 @@ struct PadCockpitView: View {
                     isPlanPresented: $isFplSheetPresented, isReceiverPresented: $isReceiverSheetPresented
                 )
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .padding(.leading, layoutContext.leadingChromePadding)
             .padding(.trailing, layoutContext.bottomTrailingChromePadding)
@@ -664,8 +667,9 @@ struct PadCockpitView: View {
                     if hasTopSecondaryChrome {
                         topSecondaryChrome
                             .padding(.horizontal, layoutContext.isCompact ? 0 : (PadMetrics.buttonSize + 16))
-                            .opacity((isMapSearchExpanded || (isLayersPanelExpanded && !layoutContext.isCompact)) ? 0.0 : 1.0)
-                            .allowsHitTesting(!(isMapSearchExpanded || (isLayersPanelExpanded && !layoutContext.isCompact)))
+                            .opacity(isTopSecondaryChromeCovered ? 0.0 : 1.0)
+                            .allowsHitTesting(!isTopSecondaryChromeCovered)
+                            .accessibilityHidden(isTopSecondaryChromeCovered)
                     }
 
                     if layoutContext.isCompact {
@@ -702,7 +706,7 @@ struct PadCockpitView: View {
                 .padding(.top, layoutContext.topChromePadding + PadMetrics.buttonSize + 8)
                 .padding(.leading, layoutContext.leadingChromePadding + layoutContext.topRowLeadingExtraPadding)
                 .padding(.trailing, layoutContext.trailingChromePadding)
-                .padding(.bottom, layoutContext.bottomChromePadding + PadMetrics.buttonSize + 8)
+                .padding(.bottom, layoutContext.bottomChromePadding + dockHeight + 8)
             }
         }
         .background {
@@ -938,6 +942,17 @@ struct PadCockpitView: View {
             || shownChartDataGaps != nil
             || bannerText != nil
             || inspectedHotspot != nil
+    }
+
+    /// Search, the layers and the cards on the map stand where the notices are. The notices come back
+    /// when these are closed.
+    private var isTopSecondaryChromeCovered: Bool {
+        isMapSearchExpanded || (isLayersPanelExpanded && !layoutContext.isCompact) || isMapCardOpen
+    }
+
+    private var isMapCardOpen: Bool {
+        primaryMode == .map
+            && (mapHoldSelection != nil || legInsertSelection != nil || pointTools.crossing != nil)
     }
 
     @ViewBuilder
@@ -1974,7 +1989,8 @@ struct PadCockpitView: View {
     /// direction it comes.
     private func showCrossing(of target: FlightPlanWaypoint, legNm: Double, beside card: CGRect) {
         let size = viewportSizeBox.size
-        let dockTop = size.height - layoutContext.bottomChromePadding - 2 * (PadMetrics.buttonSize + 8)
+        let dockTop = size.height - layoutContext.safeAreaInsets.bottom - layoutContext.bottomChromePadding
+            - dockHeight - 8
         let below = CGRect(x: 0, y: card.maxY, width: size.width, height: max(dockTop - card.maxY, 0))
         let right = CGRect(x: card.maxX, y: 0, width: max(size.width - card.maxX, 0), height: dockTop)
         let free = min(below.width, below.height) > min(right.width, right.height) ? below : right

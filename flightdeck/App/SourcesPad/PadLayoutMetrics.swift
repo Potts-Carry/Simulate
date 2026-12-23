@@ -177,6 +177,9 @@ extension EnvironmentValues {
         get { self[PadLayoutContextKey.self] }
         set { self[PadLayoutContextKey.self] = newValue }
     }
+
+    /// Height of everything that stands at the bottom of the map, from the dock to the time guidance.
+    @Entry var padDockHeight: CGFloat = PadMetrics.buttonSize
 }
 
 /// Safe-area-respecting floating control placement helper.

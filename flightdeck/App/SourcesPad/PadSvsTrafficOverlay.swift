@@ -138,6 +138,7 @@ final class PadTrafficOverlayUIView: UIView {
         let symbol: String?
         let sizeTenths: Int
         let rgba: UInt32
+        let isOnPlate: Bool
     }
 
     private struct TextSizeKey: Hashable {
@@ -1073,7 +1074,8 @@ final class PadTrafficOverlayUIView: UIView {
         symbol: String? = nil,
         at pt: CGPoint,
         size: CGFloat,
-        color: UIColor
+        color: UIColor,
+        isOnPlate: Bool = false
     ) {
         let scale = max(window?.screen.scale ?? contentScaleFactor, 1.0)
         if abs(cachedSpriteScale - scale) > 0.01 {
@@ -1081,7 +1083,9 @@ final class PadTrafficOverlayUIView: UIView {
             cachedSpriteScale = scale
         }
         let (font, sizeTenths) = cachedFont(forSize: size)
-        let key = LabelSpriteKey(text: text, symbol: symbol, sizeTenths: sizeTenths, rgba: Self.rgbaKey(for: color))
+        let key = LabelSpriteKey(
+            text: text, symbol: symbol, sizeTenths: sizeTenths, rgba: Self.rgbaKey(for: color), isOnPlate: isOnPlate
+        )
         let sprite: CachedLabelSprite
         if let cached = labelSpriteCache[key] {
             sprite = cached
@@ -1090,19 +1094,23 @@ final class PadTrafficOverlayUIView: UIView {
             let haloStr = Self.labelString(text, symbol: symbol, font: font, color: Self.haloBgColor)
             let textSize = fgStr.size()
 
-            let pad: CGFloat = 2.0
+            let pad = CGSize(width: isOnPlate ? 6.0 : 2.0, height: 2.0)
             let logicalSize = CGSize(
-                width: ceil(textSize.width) + pad * 2.0,
-                height: ceil(textSize.height) + pad * 2.0
+                width: ceil(textSize.width) + pad.width * 2.0,
+                height: ceil(textSize.height) + pad.height * 2.0
             )
             let format = UIGraphicsImageRendererFormat.default()
             format.opaque = false
             format.scale = scale
             let rendered = UIGraphicsImageRenderer(size: logicalSize, format: format).image { _ in
-                for (dx, dy) in Self.cachedHaloOffsets {
-                    haloStr.draw(at: CGPoint(x: pad + dx, y: pad + dy))
+                if isOnPlate {
+                    Self.haloBgColor.setFill()
+                    UIBezierPath(roundedRect: CGRect(origin: .zero, size: logicalSize), cornerRadius: 5.0).fill()
                 }
-                fgStr.draw(at: CGPoint(x: pad, y: pad))
+                for (dx, dy) in Self.cachedHaloOffsets {
+                    haloStr.draw(at: CGPoint(x: pad.width + dx, y: pad.height + dy))
+                }
+                fgStr.draw(at: CGPoint(x: pad.width, y: pad.height))
             }
             sprite = CachedLabelSprite(image: rendered, logicalSize: logicalSize, textSize: textSize)
             if labelSpriteCache.count >= 256 {
@@ -1241,10 +1249,10 @@ final class PadTrafficOverlayUIView: UIView {
                     }
                 }
                 if !wp.timeTag.isEmpty {
-                    let below = (wp.isFlyOver ? 17.5 : 14.5) + (subTagParts.isEmpty ? 0.0 : 12.0)
+                    let below = (wp.isFlyOver ? 22.5 : 19.5) + (subTagParts.isEmpty ? 0.0 : 8.0)
                     let timePt = CGPoint(x: pt.x, y: pt.y + below * adapt)
                     let timeRect = labelCollisionRect(text: wp.timeTag, at: timePt, size: 11.0 * adapt, padX: 14.0 * adapt, padY: 3.0 * adapt)
-                    drawHaloLabel(text: wp.timeTag, symbol: "clock", at: timePt, size: 11.0 * adapt, color: textColor)
+                    drawHaloLabel(text: wp.timeTag, symbol: "clock", at: timePt, size: 11.0 * adapt, color: textColor, isOnPlate: true)
                     placedLabelRects.append(timeRect)
                 }
             }
@@ -1360,7 +1368,7 @@ final class PadTrafficOverlayUIView: UIView {
                 placedLabelRects.append(labelCollisionRect(text: wp.ident, at: labelPt, size: 10.8, padX: 6.0, padY: 4.0))
                 if !wp.timeTag.isEmpty {
                     let timePt = CGPoint(x: pt.x, y: pt.y + 13.5)
-                    drawHaloLabel(text: wp.timeTag, symbol: "clock", at: timePt, size: 10.8, color: textColor)
+                    drawHaloLabel(text: wp.timeTag, symbol: "clock", at: timePt, size: 10.8, color: textColor, isOnPlate: true)
                     placedLabelRects.append(labelCollisionRect(text: wp.timeTag, at: timePt, size: 10.8, padX: 14.0, padY: 3.0))
                 }
                 drawnRouteIdents.insert(wp.ident)
