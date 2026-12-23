@@ -20,14 +20,16 @@ pub struct AxisDemand {
     /// The attitude to fly, degrees: bank to the right, or the nose up.
     pub attitude_deg: f64,
     /// The servo's share of the control, from zero, released, to one, clutched in. Between
-    /// the two it pushes against the pilot's hand, which can overcome it.
+    /// the two it pushes against the pilot's hand, which can overcome it. The clutch of one
+    /// that is clutched in slips under a hand that holds the control far from its centre.
     pub share: f64,
 }
 
 /// The buttons on the yoke that are wired to the servos.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct YokeButtons {
-    /// The autopilot disconnect button is held.
+    /// The autopilot disconnect button is held, which keeps the power from the servos and
+    /// the trim motor, whatever is asked of them.
     pub disconnect: bool,
     /// Where the electric trim switch is held.
     pub trim: TrimSwitch,

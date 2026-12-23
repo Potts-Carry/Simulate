@@ -7,12 +7,17 @@ use aviate_core::types::NormalizedThrust;
 use aviate_hal_io::SystemCommand;
 use glam::{DQuat, EulerRot};
 use sim_avionics_bay::{AxisDemand, ServoDemand, ServoReport, TrimSwitch};
+use sim_core::ControlInputs;
 
 use crate::{C172Board, ServoShares, servo_controls};
 
 #[cfg(test)]
 mod tests;
 
+/// A pilot who holds a control further than this from its centre slips the servo's clutch,
+/// and with all of its travel leaves the servo no more than the least grip.
+const SLIPS_FROM: f64 = 0.35;
+const LEAST_GRIP: f64 = 0.2;
 /// The effort the pitch servo is reported at is its mean over this long, seconds.
 const EFFORT_OVER_S: f64 = 1.5;
 /// Above this effort the trim motor runs, until it is below the lower one.
@@ -38,6 +43,7 @@ impl AttitudeServos {
     /// the avionics. The pilot keeps the throttle and the rudder.
     pub fn drive(&mut self, board: &mut C172Board, asked: &ServoDemand, dt_s: f64) {
         let switch = match asked.yoke.trim {
+            _ if asked.yoke.disconnect => 0.0,
             TrimSwitch::Released => 0.0,
             TrimSwitch::NoseUp => SWITCH_PER_S,
             TrimSwitch::NoseDown => -SWITCH_PER_S,
@@ -45,7 +51,11 @@ impl AttitudeServos {
         if switch != 0.0 {
             run_trim(board, switch * dt_s);
         }
-        let shares = shares(asked);
+        let shares = if asked.yoke.disconnect {
+            ServoShares::RELEASED
+        } else {
+            shares(asked, board.airframe().pilot_controls())
+        };
         board.airframe_mut().set_servos(shares);
         if !shares.connected() {
             self.effort = 0.0;
@@ -104,13 +114,24 @@ fn run_trim(board: &mut C172Board, nose_up: f64) {
     airframe.set_system_controls(controls);
 }
 
-fn shares(asked: &ServoDemand) -> ServoShares {
-    let share = |axis: Option<AxisDemand>| axis.map_or(0.0, |axis| axis.share);
+/// What the servos have of the controls while the pilot holds them at `hands`.
+fn shares(asked: &ServoDemand, hands: ControlInputs) -> ServoShares {
+    let share = |axis: Option<AxisDemand>, hand| match axis {
+        Some(axis) if axis.share < 1.0 => axis.share,
+        Some(_) => grip(hand),
+        None => 0.0,
+    };
     ServoShares {
-        aileron: share(asked.roll),
-        elevator: share(asked.pitch),
+        aileron: share(asked.roll, hands.roll),
+        elevator: share(asked.pitch, hands.pitch),
         ..ServoShares::RELEASED
     }
+}
+
+/// What the clutch of a servo keeps of a control the pilot holds at `hand`.
+fn grip(hand: f64) -> f64 {
+    let slip = ((hand.abs() - SLIPS_FROM) / (1.0 - SLIPS_FROM)).clamp(0.0, 1.0);
+    1.0 - slip * (1.0 - LEAST_GRIP)
 }
 
 fn attitude(sequence: u32, roll_deg: f64, pitch_deg: f64, throttle: f64) -> SystemCommand {

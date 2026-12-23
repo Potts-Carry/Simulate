@@ -182,3 +182,48 @@ fn the_trim_switch_works_without_the_autopilot() {
     let moved = before - flown.elevator_trim();
     assert!((moved - 2.0 * SWITCH_PER_S).abs() < 1e-9, "{moved}");
 }
+
+#[test]
+fn a_pilot_can_overpower_a_servo_that_is_clutched_in() {
+    let mut flown = Flown::new();
+    let level = both(0.0, 2.0);
+    flown.fly(20.0, &level);
+    let ([_, before], in_trim, hands) = (flown.bank_pitch(), flown.elevator_trim(), flown.hands);
+    flown.hands.pitch = 0.75;
+    flown.fly(3.0, &level);
+    let [_, pulled] = flown.bank_pitch();
+    assert!(pulled > before + 3.0, "{before} to {pulled} degrees");
+    let shares = flown.board.airframe().servos();
+    assert!((LEAST_GRIP..0.6).contains(&shares.elevator));
+    assert!((shares.aileron - 1.0).abs() < 1e-9, "nobody holds it");
+    // The motor works against the pull.
+    assert!(flown.elevator_trim() > in_trim, "it trims nose down");
+
+    flown.hands = hands;
+    flown.fly(60.0, &level);
+    let [_, after] = flown.bank_pitch();
+    assert!((after - before).abs() < 1.5, "{before} to {after} degrees");
+}
+
+#[test]
+fn the_held_disconnect_button_takes_the_power_from_the_servos_and_the_trim() {
+    let mut flown = Flown::new();
+    flown.fly(5.0, &both(10.0, 2.0));
+    let before = flown.elevator_trim();
+    let mut asked = both(10.0, 8.0);
+    asked.yoke = YokeButtons {
+        disconnect: true,
+        trim: TrimSwitch::NoseUp,
+    };
+    flown.fly(STEP_S, &asked);
+    let shares = flown.board.airframe().servos();
+    assert_eq!(shares, ServoShares::RELEASED, "at once");
+    flown.fly(2.0, &asked);
+    let held = flown.elevator_trim();
+    assert!((held - before).abs() < 1e-12, "neither moves the trim");
+
+    asked.yoke.disconnect = false;
+    flown.fly(1.0, &asked);
+    assert!(flown.board.airframe().servos().connected());
+    assert!(flown.elevator_trim() < before, "the switch works again");
+}
