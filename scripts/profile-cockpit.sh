@@ -29,7 +29,7 @@ for mode in "${modes[@]}"; do
     export SIMULATE_VERIFY_OUT="$PWD/target/panel-cadence/$run/$mode"
     unset SIMULATE_PANEL_BASELINE
     if [[ $mode == coupled ]]; then export SIMULATE_PANEL_BASELINE=1; fi
-    cargo test --release --locked -p simulate-app --bin simulate-app \
+    cargo test --release --locked -p simulate-app --lib \
         profile_cockpit_cadence -- --ignored --nocapture
     python3 -I - "${4:-}" <<'PY'
 import csv
