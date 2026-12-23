@@ -9,7 +9,7 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use glam::Vec3;
+use glam::DVec3;
 use sim_geo::Geodetic;
 use sim_rf::{GroundTrack, ICE_FALL_M_S, from_db, rain_fall_m_s};
 use sim_spacetime::SimInstant;
@@ -83,9 +83,9 @@ impl Box3 {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Look {
     place: Box3,
-    direction: Vec3,
+    direction: DVec3,
     /// Speed of the wind along the beam, the rain's fall taken out.
-    speed: f32,
+    speed: f64,
     gates: u32,
 }
 
@@ -123,8 +123,8 @@ pub(super) fn looks_along(
             .ground_distance_m(range_m, clearance.elevation_rad);
         let look = Look {
             place: Box3::around(&track.point(distance_m, height_m)),
-            direction: aim.axis.as_vec3(),
-            speed: speed - (fall_m_s(f64::from(dbz), height_m) * aim.axis.z) as f32,
+            direction: aim.axis,
+            speed: f64::from(speed) - fall_m_s(f64::from(dbz), height_m) * aim.axis.z,
             gates: 1,
         };
         match looks.last_mut().filter(|last| last.place == look.place) {
@@ -241,10 +241,7 @@ fn pair_off<'a>(
 fn solve(a: &Look, b: &Look) -> Option<WindEstimate> {
     let mean = |look: &Look| {
         let count = f64::from(look.gates);
-        (
-            look.direction.as_dvec3() / count,
-            f64::from(look.speed) / count,
-        )
+        (look.direction / count, look.speed / count)
     };
     let ((da, sa), (db, sb)) = (mean(a), mean(b));
     let crossing = da.x * db.y - da.y * db.x;
