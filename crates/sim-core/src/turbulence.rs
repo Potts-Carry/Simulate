@@ -161,7 +161,10 @@ fn step_second_order(
     let b = (1.0 - a * a).max(0.0).sqrt();
     let n0 = a * x0 + b * noise;
     let n1 = a * x1 + (1.0 - a) * n0;
-    let val = sigma * (0.5 * n0 + 0.5 * 3.0_f64.sqrt() * (n1 - n0));
+    // Partial fractions of the (1 + sqrt(3) tau s) / (1 + tau s)^2 Dryden filter, scaled so
+    // unit noise leaves with a standard deviation of `sigma`.
+    let root3 = 3.0_f64.sqrt();
+    let val = sigma * std::f64::consts::FRAC_1_SQRT_2 * (root3 * n0 + (1.0 - root3) * n1);
     ([n0, n1], val)
 }
 
