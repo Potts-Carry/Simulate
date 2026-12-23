@@ -33,6 +33,7 @@ mod efb_input;
 mod frame;
 mod hub;
 mod occlusion;
+mod pace;
 pub(crate) mod page_panels;
 #[cfg(not(target_arch = "wasm32"))]
 mod panel_bridge;
@@ -111,6 +112,7 @@ pub struct FlightApp {
     cadence: cadence::FrameCadence,
     #[cfg(target_arch = "wasm32")]
     web_hangar: platform::WebHangarLoader,
+    pace: pace::SteadyPace,
     warmup: warmup::SceneryWarmup,
     google_3dtiles_key: Option<sim_maplibre::SecretString>,
     remote: remote_x500::RemoteX500State,
@@ -202,6 +204,7 @@ impl FlightApp {
             cadence: cadence::FrameCadence::default(),
             #[cfg(target_arch = "wasm32")]
             web_hangar: platform::WebHangarLoader::new(),
+            pace: pace::SteadyPace::default(),
             warmup: warmup::SceneryWarmup::default(),
             #[cfg(not(target_arch = "wasm32"))]
             google_3dtiles_key: platform::google_3dtiles_key_from_env(),

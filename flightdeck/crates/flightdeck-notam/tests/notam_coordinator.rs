@@ -4,6 +4,7 @@ use flightdeck_briefing::{
     BriefingAttentionItem, BriefingGeometry, BriefingHazardCategory, BriefingPassing,
     BriefingSeverity,
 };
+use flightdeck_map::airspace::query::{GeoBounds, InspectedAirspaceHit};
 use flightdeck_notam::{
     BriefingArchiveEntry, BriefingItemStatusBadge, CanonicalKey, EUROCONTROL_EAD, FAA_GRAPHIC_TFR,
     FAA_NMS, NotamCoordinator, parse_canonical_key,
@@ -233,6 +234,52 @@ fn multi_source_tfr_and_briefing_fuse_and_deduplicate_across_2d_3d_and_hits() {
     let item = &fused["fdc:6/3491"];
     assert!(item.sources.contains(&FAA_GRAPHIC_TFR.to_owned()));
     assert!(item.sources.contains(&FAA_NMS.to_owned()));
+}
+
+/// The profile of a flight asks along the route, the sheet of a place asks there.
+#[test]
+fn a_route_meets_the_restrictions_that_a_tap_there_shows() {
+    let mut coord = NotamCoordinator::new();
+    coord
+        .ingest_graphic_tfr_index(&tfr_index(&["6/3491"]), CAPE_START)
+        .unwrap();
+    let details = BTreeMap::from([("6/3491".to_owned(), CAPE_XML.to_owned())]);
+    coord.ingest_graphic_tfr_details(&details, CAPE_START);
+    let nms = cape_nms_tfr_envelope("2026-12-19T08:50:00Z", "2026-12-19T08:50:00Z", false);
+    coord
+        .ingest_nms_json(FAA_NMS, "layers", &nms, None, CAPE_START + 60)
+        .unwrap();
+
+    let now = CAPE_START + 120;
+    let positions: Vec<(f64, f64)> = (0..40)
+        .map(|step| (28.6, -81.4 + f64::from(step) * 0.05))
+        .collect();
+    let mut along = coord.route_restrictions(now, &GeoBounds::around(positions.iter().copied()));
+    let mut met = 0;
+    for &(lat, lon) in &positions {
+        let mut tapped = coord.hits_at(now, lat, lon);
+        met += tapped.len();
+        for hit in &mut tapped {
+            hit.outline_geojson = String::new();
+        }
+        assert_eq!(along.hits_at(now, lat, lon), tapped, "{lat}, {lon}");
+    }
+    assert!(met > 3 && met < positions.len(), "{met}");
+    // Reached before it starts, it is not yet in effect.
+    let status = |hits: Vec<InspectedAirspaceHit>| hits.first().map(|h| h.local_type.clone());
+    let early = CAPE_START - 3_600;
+    assert_eq!(
+        status(along.hits_at(early, 28.6, -80.58)),
+        status(coord.hits_at(early, 28.6, -80.58))
+    );
+    assert_ne!(
+        status(along.hits_at(early, 28.6, -80.58)),
+        status(along.hits_at(now, 28.6, -80.58))
+    );
+
+    let elsewhere = GeoBounds::around([(40.6, -74.7), (40.7, -73.8)]);
+    let mut away = coord.route_restrictions(now, &elsewhere);
+    assert!(away.hits_at(now, 40.6, -74.0).is_empty());
 }
 
 #[test]

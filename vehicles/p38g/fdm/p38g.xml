@@ -168,6 +168,7 @@
             </location>
             <capacity unit="LBS"> 540.0 </capacity>
             <contents unit="LBS"> 540.0 </contents>
+            <density unit="LBS/GAL"> 6.0 </density>
         </tank>
         <!-- 1: right main, 90 gal -->
         <tank type="FUEL">
@@ -178,6 +179,7 @@
             </location>
             <capacity unit="LBS"> 540.0 </capacity>
             <contents unit="LBS"> 540.0 </contents>
+            <density unit="LBS/GAL"> 6.0 </density>
         </tank>
         <!-- 2: left reserve, 60 gal -->
         <tank type="FUEL">
@@ -188,6 +190,7 @@
             </location>
             <capacity unit="LBS"> 360.0 </capacity>
             <contents unit="LBS"> 360.0 </contents>
+            <density unit="LBS/GAL"> 6.0 </density>
         </tank>
         <!-- 3: right reserve, 60 gal -->
         <tank type="FUEL">
@@ -198,6 +201,7 @@
             </location>
             <capacity unit="LBS"> 360.0 </capacity>
             <contents unit="LBS"> 360.0 </contents>
+            <density unit="LBS/GAL"> 6.0 </density>
         </tank>
         <engine>
             <feed> 0 </feed>

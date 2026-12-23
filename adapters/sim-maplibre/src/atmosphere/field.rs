@@ -328,3 +328,9 @@ mod probe;
 
 #[cfg(test)]
 mod tests;
+
+/// Number of the lightning flash in progress. The shader places each flash from it.
+pub(super) fn flash_number(frame: &SlotAtmosphereFrame) -> f32 {
+    let cells = frame.flight.storms.iter();
+    cells.map(|cell| cell.lightning_seed).fold(0.0, f32::max)
+}

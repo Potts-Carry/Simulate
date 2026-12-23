@@ -67,6 +67,7 @@ impl Flight {
             last_frame: None,
             finish_logged: false,
             prev_vehicle,
+            spectator: sim_core::SpectatorRig::default(),
             history: RewindHistory::default(),
             pacing: PacingMonitor::default(),
             discontinuity: 0,

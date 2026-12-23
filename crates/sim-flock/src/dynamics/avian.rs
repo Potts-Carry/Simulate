@@ -2,9 +2,10 @@
 
 use glam::Vec3;
 
+use crate::c2::forces::evaluate_c2_agent;
 use crate::dynamics::math::{
     clamp_vec_len, compute_banking_up, deterministic_noise_vec, elliptic_boundary_force,
-    rotate_toward_bounded,
+    rotate_toward_bounded, torus_containment_force,
 };
 use crate::dynamics::{AgentNext, StepContext};
 use crate::grid::SpatialGrid;
@@ -21,6 +22,8 @@ struct AvianSample {
     spin: Vec3,
     phase: f32,
     agitation: f32,
+    cohort_id: u8,
+    battery_pct: f32,
 }
 
 #[derive(Debug, Default)]
@@ -42,7 +45,7 @@ pub fn step_avian(
     cur: &AgentBuffers,
     grid: &SpatialGrid,
     params: &FlockParams,
-    ctx: &StepContext,
+    ctx: &StepContext<'_>,
 ) -> AgentNext {
     let s = load_avian_sample(agent_idx, cur, params.speed_cruise);
     let mut nbr_idx = [u32::MAX; 7];
@@ -54,9 +57,19 @@ pub fn step_avian(
         &mut nbr_idx,
         &mut nbr_d2,
     );
-    let acc = accumulate_topo_neighbors(s, &nbr_idx, &nbr_d2, found, cur, params);
-    let (steer, spin_next, agitation_next) = combine_avian_forces(agent_idx, s, &acc, params, ctx);
-    integrate_avian(s, steer, spin_next, agitation_next, params, ctx)
+    let cohort_scoped = ctx.c2.is_some();
+    let acc = accumulate_topo_neighbors(s, &nbr_idx, &nbr_d2, found, cur, params, cohort_scoped);
+    let (steer, spin_next, agitation_next, next_battery_pct) =
+        combine_avian_forces(agent_idx, s, &acc, params, ctx);
+    integrate_avian(
+        s,
+        steer,
+        spin_next,
+        agitation_next,
+        next_battery_pct,
+        params,
+        ctx,
+    )
 }
 
 fn load_avian_sample(i: usize, cur: &AgentBuffers, cruise: f32) -> AvianSample {
@@ -85,6 +98,8 @@ fn load_avian_sample(i: usize, cur: &AgentBuffers, cruise: f32) -> AvianSample {
         spin,
         phase: cur.phase.get(i).copied().unwrap_or(0.0),
         agitation: cur.agitation.get(i).copied().unwrap_or(0.0),
+        cohort_id: cur.cohort_id.get(i).copied().unwrap_or(0),
+        battery_pct: cur.battery_pct.get(i).copied().unwrap_or(100.0),
     }
 }
 
@@ -95,6 +110,7 @@ fn accumulate_topo_neighbors(
     found: usize,
     cur: &AgentBuffers,
     params: &FlockParams,
+    cohort_scoped: bool,
 ) -> TopoAccum {
     let mut acc = TopoAccum::default();
     let sep_r = params.sep_radius_m;
@@ -114,6 +130,10 @@ fn accumulate_topo_neighbors(
         if d2 < sep_r2 {
             let push = (sep_r - dist) / sep_r;
             acc.sep -= dir_to_n * (push * (1.0 + push * 2.0));
+        }
+
+        if cohort_scoped && cur.cohort_id.get(j).copied().unwrap_or(0) != s.cohort_id {
+            continue;
         }
 
         let nvel = Vec3::new(
@@ -143,8 +163,8 @@ fn combine_avian_forces(
     s: AvianSample,
     acc: &TopoAccum,
     params: &FlockParams,
-    ctx: &StepContext,
-) -> (Vec3, Vec3, f32) {
+    ctx: &StepContext<'_>,
+) -> (Vec3, Vec3, f32, f32) {
     let mut force = acc.sep * params.sep_weight;
     let mut torque = Vec3::ZERO;
 
@@ -159,14 +179,24 @@ fn combine_avian_forces(
         force += (acc.coh_sum * inv_c).clamp_length_max(6.0) * (params.cohesion_weight * 0.45);
     }
 
-    // Roost boundary & sculpted murmuration drift so ribbons sweep dramatically in 3D.
     force += elliptic_boundary_force(
         s.pos,
         params.boundary_center,
         params.boundary_half_extents,
         params.boundary_weight,
     );
-    if ctx.preset == FlockPreset::StarlingMurmurationRibbon {
+    if params.torus_radius_m > 0.0 {
+        // Birds mill around the flock itself, wherever its cohorts have taken it.
+        force += torus_containment_force(
+            s.pos,
+            ctx.centroid,
+            params.torus_radius_m,
+            params.torus_band_m,
+            params.torus_swirl_weight,
+            params.boundary_weight,
+        );
+    }
+    if ctx.c2.is_none() && ctx.preset == FlockPreset::StarlingMurmurationRibbon {
         let ribbon_swirl = Vec3::new(
             (ctx.time_s * 0.45).cos() * 1.8 + 0.9,
             (ctx.time_s * 0.60 + s.pos.x * 0.055).sin() * 2.4,
@@ -175,20 +205,10 @@ fn combine_avian_forces(
         force += ribbon_swirl;
     }
 
-    // Periodic localized flank turn-initiation pulse for Cavagna ISM turn-wave crest.
     if params.wave_pulse_enabled {
-        let rel_x = s.pos.x - ctx.centroid.x;
-        let pulse_period = 4.5_f32;
-        let cycle = (ctx.time_s / pulse_period).floor() as i32;
-        let sign = if cycle % 2 == 0 { 1.0_f32 } else { -1.0_f32 };
-        let pulse_phase = ctx.time_s % pulse_period;
-        if pulse_phase > 0.35 && pulse_phase < 1.15 && rel_x * sign > 10.0 {
-            let ramp = ((rel_x * sign - 10.0) / 10.0).clamp(0.0, 1.0);
-            torque += Vec3::new(0.0, 16.5 * ramp * sign, 6.5 * ramp);
-        }
+        torque += wave_pulse_torque(s.pos.x - ctx.centroid.x, ctx.time_s);
     }
 
-    // Peregrine falcon stoop evasion + contagious wave of agitation.
     let mut agitation = (s.agitation * (1.0 - ctx.dt_s * 1.15)).max(acc.max_nbr_agitation * 0.94);
     if let Some(pred_pos) = ctx.predator_pos {
         let (evade, local_agit) = falcon_evasion(s.pos, s.dir, pred_pos, ctx.predator_vel, params);
@@ -196,22 +216,48 @@ fn combine_avian_forces(
         agitation = agitation.max(local_agit);
     }
 
-    // Inertial Spin Model update: ds/dt = torque - (eta / chi) * s.
-    let spin_next = if params.ism_inertia > 1e-4 {
-        let damp = (params.ism_damping / params.ism_inertia) * ctx.dt_s;
-        let updated = s.spin + torque * ctx.dt_s - s.spin * damp.min(0.85);
-        force += updated.cross(s.vel) / (params.ism_inertia.max(0.05) * s.speed.max(1.0));
-        clamp_vec_len(updated, 14.0)
-    } else {
-        Vec3::ZERO
-    };
+    let mut next_battery_pct = s.battery_pct;
+    if let Some(c2) = ctx.c2 {
+        let contrib = evaluate_c2_agent(c2, s.pos, s.vel, s.cohort_id, s.battery_pct, ctx.dt_s);
+        force += contrib.force;
+        torque += contrib.torque;
+        agitation = agitation.max(contrib.agitation);
+        next_battery_pct = contrib.next_battery_pct;
+    }
 
+    let (turning, spin_next) = inertial_spin(&s, torque, params, ctx.dt_s);
+    force += turning;
     force += deterministic_noise_vec(agent_idx, ctx.step_index) * params.noise_strength;
     (
         clamp_vec_len(force, params.max_accel_mps2),
         spin_next,
         agitation.clamp(0.0, 1.0),
+        next_battery_pct,
     )
+}
+
+/// Turning force and next spin of an agent whose heading has inertia.
+fn inertial_spin(s: &AvianSample, torque: Vec3, params: &FlockParams, dt_s: f32) -> (Vec3, Vec3) {
+    if params.ism_inertia <= 1e-4 {
+        return (Vec3::ZERO, Vec3::ZERO);
+    }
+    let damp = (params.ism_damping / params.ism_inertia) * dt_s;
+    let updated = s.spin + torque * dt_s - s.spin * damp.min(0.85);
+    let turning = updated.cross(s.vel) / (params.ism_inertia.max(0.05) * s.speed.max(1.0));
+    (turning, clamp_vec_len(updated, 14.0))
+}
+
+fn wave_pulse_torque(rel_x: f32, time_s: f32) -> Vec3 {
+    let pulse_period = 4.5_f32;
+    let cycle = (time_s / pulse_period).floor() as i32;
+    let sign = if cycle % 2 == 0 { 1.0_f32 } else { -1.0_f32 };
+    let pulse_phase = time_s % pulse_period;
+    if pulse_phase > 0.35 && pulse_phase < 1.15 && rel_x * sign > 10.0 {
+        let ramp = ((rel_x * sign - 10.0) / 10.0).clamp(0.0, 1.0);
+        Vec3::new(0.0, 16.5 * ramp * sign, 6.5 * ramp)
+    } else {
+        Vec3::ZERO
+    }
 }
 
 fn falcon_evasion(
@@ -257,8 +303,9 @@ fn integrate_avian(
     steer: Vec3,
     spin_next: Vec3,
     agitation_next: f32,
+    next_battery_pct: f32,
     params: &FlockParams,
-    ctx: &StepContext,
+    ctx: &StepContext<'_>,
 ) -> AgentNext {
     let dt = ctx.dt_s;
     let target_vel = s.vel + steer * dt;
@@ -311,5 +358,7 @@ fn integrate_avian(
         phase: next_phase,
         agitation: agitation_next,
         burst_timer: 0.0,
+        cohort_id: s.cohort_id,
+        battery_pct: next_battery_pct,
     }
 }

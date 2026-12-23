@@ -1,5 +1,5 @@
 use super::{MeshFeature, StructuralLandmarks};
-use crate::{builtin_c172_package, builtin_p38g_package};
+use crate::{builtin_c172_package, builtin_p38g_package, builtin_wp3d_package};
 
 #[test]
 fn builtin_packages_ship_their_landmarks() {
@@ -11,6 +11,36 @@ fn builtin_packages_ship_their_landmarks() {
     assert!((landmarks.structural_station_in(propeller) - 40.4787).abs() < 1e-9);
     let p38g = builtin_p38g_package().unwrap();
     assert!(!p38g.structural_landmarks().unwrap().landmarks.is_empty());
+
+    let wp3d = builtin_wp3d_package().unwrap();
+    let wp3d_lm = wp3d.structural_landmarks().unwrap();
+    assert_eq!(wp3d_lm.landmarks.len(), 4);
+    assert_eq!(
+        wp3d_lm.height.feature,
+        MeshFeature::PrimBoxCentre {
+            prim_path: "/Wp3d/PropDisc2".to_owned()
+        }
+    );
+    assert!((wp3d_lm.height.structural_up_in - 126.8).abs() < 1e-9);
+    assert_eq!(
+        wp3d_lm.landmarks[0].feature,
+        MeshFeature::PrimBoxCentre {
+            prim_path: "/Wp3d/PropDisc2".to_owned()
+        }
+    );
+    assert!((wp3d_lm.structural_station_in(&wp3d_lm.landmarks[0]) - 427.0).abs() < 1e-9);
+    assert_eq!(wp3d_lm.landmarks[1].feature, MeshFeature::NoseAxleCentre);
+    assert!((wp3d_lm.structural_station_in(&wp3d_lm.landmarks[1]) - 265.0).abs() < 1e-9);
+    assert_eq!(wp3d_lm.landmarks[2].feature, MeshFeature::MainAxlesCentre);
+    assert!((wp3d_lm.structural_station_in(&wp3d_lm.landmarks[2]) - 621.0).abs() < 1e-9);
+    assert_eq!(
+        wp3d_lm.landmarks[3].feature,
+        MeshFeature::WingLeadingEdge {
+            span_from_m: 2.30,
+            span_to_m: 3.10,
+        }
+    );
+    assert!((wp3d_lm.structural_station_in(&wp3d_lm.landmarks[3]) - 540.80).abs() < 1e-9);
 }
 
 #[test]

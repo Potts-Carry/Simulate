@@ -30,24 +30,32 @@ extension PlanProfile.Hazard.Kind {
 }
 
 extension PlanProfile.Hazard {
-    var altitudes: String {
-        let floor = floorFt < 100 ? "surface" : PadFormat.nearest(100, floorFt)
-        return ceilingFt.map { "\(floor) to \(PadFormat.nearest(100, $0))" } ?? "\(floor) and above"
+    var place: String {
+        if onPath { return "On your path" }
+        return abeam?.words ?? "Above or below your path"
     }
+
+    /// True for one without any height, which is drawn as a line on the ground.
+    var isAtSurface: Bool { hazard == .strongSurfaceWind }
 }
 
-/// SIGMETs and G-AIRMETs on the route. Says "none" only when the sources answered.
+/// SIGMETs and G-AIRMETs in the corridor along the route. Says "none" only when what was received
+/// covers the whole flight.
 struct PadPlanAdvisoriesSection: View {
     let hazards: [PlanProfile.Hazard]
+    let coverage: AdvisoryCoverage
     let sources: [WeatherProductStatus]
 
     var body: some View {
-        PadSection("Advisories on the route") {
+        PadSection("Advisories along the route") {
             ForEach(hazards) { hazard in
                 if hazard.id != hazards.first?.id { PadDivider(inset: PadPlanFindingRow.textInset) }
                 PadPlanHazardRow(hazard: hazard)
             }
-            if hazards.isEmpty { state }
+            if hazards.isEmpty || coverage != .complete {
+                if !hazards.isEmpty { PadDivider() }
+                state
+            }
         }
     }
 
@@ -61,7 +69,20 @@ struct PadPlanAdvisoriesSection: View {
         } else if sources.contains(where: { $0.receipt == nil }) {
             PadPlaceholder(kind: .loading, title: "Loading advisories")
         } else {
-            PadPlaceholder(kind: .empty, title: "None for the time of this flight")
+            switch coverage {
+            case .complete:
+                PadPlaceholder(kind: .empty, title: "None for the time of this flight")
+            case .notIssuedYet:
+                PadPlaceholder(
+                    kind: .empty, title: "G-AIRMETs are not issued for this time yet",
+                    message: "Check again within 12 hours of departure."
+                )
+            case .noSigmets, .missingGairmets:
+                PadPlaceholder(
+                    kind: .failed, title: "Advisories are missing for this flight",
+                    message: "There may be hazards that are not shown. Refresh the weather."
+                )
+            }
         }
     }
 }
@@ -80,8 +101,8 @@ private struct PadPlanHazardRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(hazard.hazard.words).font(.padBody)
                     Text(
-                        "\(hazard.onPath ? "On your path" : "Above or below your path"), \(hazard.altitudes), "
-                            + "\(String(format: "%.0f to %.0f NM", hazard.startNm, hazard.endNm)) from departure"
+                        "\(hazard.place), \(hazard.limits), "
+                            + "\(PadPlanWords.stretch(from: hazard.startNm, to: hazard.endNm).lowercasedFirst) from departure"
                     )
                     .font(.padDetail)
                     .foregroundStyle(.secondary)
@@ -142,8 +163,8 @@ struct PadPlanAirAloftSection: View {
         let heights = evaluation.profile.freezingLevel.map { ($0.altitudeFt / 100).rounded() * 100 }
         guard let low = heights.min(), let high = heights.max() else { return "Above the forecast levels" }
         if high < 100 { return "At the surface" }
-        if high - low < 300 { return PadFormat.altitude(high) }
-        return "\(low < 100 ? "Surface" : PadFormat.altitude(low)) to \(PadFormat.altitude(high))"
+        if high - low < 300 { return PadFormat.msl(high) }
+        return "\(low < 100 ? "Surface" : PadFormat.altitude(low)) to \(PadFormat.msl(high))"
     }
 
     private var note: String? {

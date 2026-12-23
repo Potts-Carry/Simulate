@@ -1,6 +1,6 @@
 use glam::{DMat3, DQuat, DVec3};
 use sim_core::{CameraMount, CameraPoseEcef, VehicleState, VirtualCameraSpec};
-use sim_geo::{BodyEllipsoid, LocalFrame};
+use sim_geo::{BodyEllipsoid, LocalFrame, SensorIntrinsics};
 use sim_render::{Camera, CameraPose};
 use sim_scenario::{C172_PILOT_EYE_BODY_M, OperatorViewportMode, ScenarioProfile};
 
@@ -112,6 +112,9 @@ pub fn pilot_eye_mount_with_override(
         FreeFlightVehicle::JsbsimP38g => {
             CameraMount::oblique(p38g_eye_frd_m(), 0.0, -2.5_f64.to_radians(), 0.0)
         }
+        FreeFlightVehicle::JsbsimWp3d => {
+            CameraMount::oblique(wp3d_eye_frd_m(), 0.0, -2.5_f64.to_radians(), 0.0)
+        }
         FreeFlightVehicle::AviateX500Direct => {
             CameraMount::forward_nose(DVec3::new(0.16, 0.0, -0.02))
         }
@@ -128,6 +131,12 @@ pub fn pilot_eye_mount_with_override(
 /// y forward, z up)` origin is the body origin.
 fn p38g_eye_frd_m() -> DVec3 {
     let [x_right, y_fwd, z_up] = sim_p38g::p38g_cockpit_contract().design_eyepoint_m;
+    DVec3::new(f64::from(y_fwd), f64::from(x_right), -f64::from(z_up))
+}
+
+/// The WP-3D Captain design eyepoint in FRD body axes.
+fn wp3d_eye_frd_m() -> DVec3 {
+    let [x_right, y_fwd, z_up] = sim_wp3d::wp3d_cockpit_contract().design_eyepoint_m;
     DVec3::new(f64::from(y_fwd), f64::from(x_right), -f64::from(z_up))
 }
 
@@ -165,6 +174,7 @@ pub fn svs_mount_for(vehicle: Option<FreeFlightVehicle>) -> CameraMount {
         )
         | None => svs_nose_mount(),
         Some(FreeFlightVehicle::JsbsimP38g) => CameraMount::forward_nose(p38g_eye_frd_m()),
+        Some(FreeFlightVehicle::JsbsimWp3d) => CameraMount::forward_nose(wp3d_eye_frd_m()),
         Some(FreeFlightVehicle::AviateX500Direct) => {
             CameraMount::forward_nose(DVec3::new(0.18, 0.0, -0.05))
         }
@@ -186,26 +196,31 @@ pub fn scenario_camera(pose: CameraPoseEcef) -> Camera {
     }
 }
 
-/// Converts a [`VirtualCameraSpec`] evaluated against `state` over `body` into a
-/// `sim_render` [`Camera`], its body-mounted offsets measured from the drawn airframe's
-/// origin `model_origin_from_cg_frd_m` ahead of the centre of gravity.
-pub fn camera_from_virtual_spec_on(
-    body: BodyEllipsoid,
-    spec: &VirtualCameraSpec,
-    state: &VehicleState,
-    model_origin_from_cg_frd_m: DVec3,
-) -> Option<Camera> {
-    let (pose, intrinsics) = spec
-        .pose_and_intrinsics_on(&body, state, -model_origin_from_cg_frd_m)
-        .ok()?;
-    Some(Camera {
+/// The window camera of an evaluated [`VirtualCameraSpec`].
+pub fn camera_from_posed_spec((pose, intrinsics): (CameraPoseEcef, SensorIntrinsics)) -> Camera {
+    Camera {
         pose: CameraPose {
             position_ecef: pose.position_ecef,
             orientation: pose.orientation,
         },
         fov_y_rad: VirtualCameraSpec::vertical_fov_rad(&intrinsics),
         near_m: COCKPIT_NEAR_M,
-    })
+    }
+}
+
+/// Converts a [`VirtualCameraSpec`] evaluated against `state` alone over `body` into a
+/// `sim_render` [`Camera`], its body-mounted offsets measured from the drawn airframe's
+/// origin `model_origin_from_cg_frd_m` ahead of the centre of gravity.
+#[cfg(test)]
+pub fn camera_from_virtual_spec_on(
+    body: BodyEllipsoid,
+    spec: &VirtualCameraSpec,
+    state: &VehicleState,
+    model_origin_from_cg_frd_m: DVec3,
+) -> Option<Camera> {
+    spec.pose_and_intrinsics_on(&body, state, -model_origin_from_cg_frd_m)
+        .ok()
+        .map(camera_from_posed_spec)
 }
 
 /// Camera placed according to `mode` around `state` (with `aboard` used for `Cockpit`) over

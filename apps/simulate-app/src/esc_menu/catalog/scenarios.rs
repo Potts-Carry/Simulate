@@ -105,7 +105,7 @@ const fn briefing_of(profile: ScenarioProfile) -> &'static str {
             "C172 left-hand pattern at KEWR Class B - tower 118.300 - runway 22L."
         }
         ScenarioProfile::NyClassBExclusion => {
-            "C172 inside the NY Class B Hudson River Exclusion (1,100 ft MSL) with live corridor traffic."
+            "C172 inside the NY Class B Hudson River Exclusion at 1100 ft MSL with live corridor traffic."
         }
     }
 }

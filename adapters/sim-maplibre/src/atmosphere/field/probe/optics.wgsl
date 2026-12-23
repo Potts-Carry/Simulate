@@ -86,7 +86,7 @@ fn probe_eyewall() {
     measured[31] = vec4<f32>(east.beam, west.beam, west.scatter - east.scatter, top.beam);
     let low = vec3<f32>(0.0, 0.0, -4700.0);
     measured[32] = vec4<f32>(eyewall_extinction(0.2), eyewall_extinction(0.94),
-        refinement_peak(low, 4.0), refinement_peak(low, 120.0));
+        refinement_peak(low, 4.0, 0.0), refinement_peak(low, 120.0, 0.0));
     measured[33] = vec4<f32>(mixing_fraction(-0.03, 1.0), mixing_fraction(0.14, 1.0),
         mixing_fraction(-0.03, 0.0), top.scatter);
     let parcel = vec4<f32>(0.013, 0.75, 0.0, 0.0);
@@ -150,7 +150,8 @@ fn probe() {
     let wall = vec3<f32>(28000.0, 0.0, -6400.0);
     measured[2] = vec4<f32>(field_shadow(tower, sun), field_shadow(wall, sun),
         field_shadow(tower + sun * 15000.0, sun), field_shadow(wall + sun * 15000.0, sun));
-    let light = Illumination(sun, sun, vec3<f32>(0.2), sun, sun, sun, 1.0, 1.0, 0.00005);
+    let light = Illumination(sun, sun, sun, vec3<f32>(0.2), vec3<f32>(0.05), sun, sun, sun,
+        1.0, 0.8, 0.6, 0.9, 1.0, 0.00005);
     let dark = cloud_radiance(light, 1.0, vec4<f32>(0.009, 0.34, 0.0, 1.0), tower, 5000.0);
     let lit = cloud_radiance(light, 1.0, vec4<f32>(0.009, 0.34, 0.8, 1.0), tower, 5000.0);
     measured[3] = vec4<f32>(abs(lit.rgb - dark.rgb), lit.a - dark.a);

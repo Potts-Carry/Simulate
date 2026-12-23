@@ -142,7 +142,3 @@ struct PadPlanConditionsRow: View {
         ].compactMap { $0 }.joined(separator: ", ")
     }
 }
-
-private extension String {
-    var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
-}

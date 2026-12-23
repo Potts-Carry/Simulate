@@ -17,7 +17,7 @@ struct WeatherUniform {
     windshield_flags: vec4<f32>,  // x=clear_view, y=rain_repellent, z=near_m, w=night_factor
     windshield_geom: vec4<f32>,   // x=has_wiper, y=has_clear_view, z=propulsion_layout, w=tilt_rad
     windshield_forces: vec4<f32>, // xy=glass_gravity_tan, zw=glass_airflow_tan
-    windshield_prop: vec4<f32>,   // x=prop_swirl_rad_s, y=engine_vibration, z=reset_epoch, w=0
+    windshield_prop: vec4<f32>,   // x=prop_swirl_rad_s, y=engine_vibration, z=reset_epoch, w=catch_mm_h
     clouds: array<vec4<f32>, 8>,  // 4 layers * 2 vec4
     storms: array<vec4<f32>, 6>,  // 2 storm towers * 3 vec4
     hurricane_a: vec4<f32>,       // x=active, y=eye_e_m, z=eye_n_m, w=eyewall_r_m

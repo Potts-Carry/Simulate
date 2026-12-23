@@ -6,7 +6,10 @@ use std::sync::{Arc, OnceLock};
 
 use glam::DVec3;
 use sim_maplibre::{BuiltinAirframe, OwnshipVisualKind, StructuralDatum, UsdAircraftAsset};
-use sim_pack::{LoadedSyspack, builtin_c172p_package, builtin_c172s_package, builtin_p38g_package};
+use sim_pack::{
+    LoadedSyspack, builtin_c172p_package, builtin_c172s_package, builtin_p38g_package,
+    builtin_wp3d_package,
+};
 use tracing::{info, warn};
 
 /// The fitted origins of the models that have a structural frame, each fitted on first
@@ -16,6 +19,7 @@ pub struct ModelOrigins {
     c172: OnceLock<Option<DVec3>>,
     c172p: OnceLock<Option<DVec3>>,
     p38g: OnceLock<Option<DVec3>>,
+    wp3d: OnceLock<Option<DVec3>>,
 }
 
 impl ModelOrigins {
@@ -39,6 +43,7 @@ impl ModelOrigins {
             OwnshipVisualKind::C172 => &self.c172,
             OwnshipVisualKind::C172p => &self.c172p,
             OwnshipVisualKind::P38g => &self.p38g,
+            OwnshipVisualKind::Wp3d => &self.wp3d,
             OwnshipVisualKind::Hidden
             | OwnshipVisualKind::FixedWingUav
             | OwnshipVisualKind::QuadrotorX500
@@ -74,6 +79,12 @@ fn fit(visual: OwnshipVisualKind) -> Option<StructuralDatum> {
             .map_err(|error| error.to_string())
             .and_then(|p| {
                 let model = UsdAircraftAsset::p38g_shared().map_err(|e| e.to_string())?;
+                Ok((p, model))
+            }),
+        OwnshipVisualKind::Wp3d => builtin_wp3d_package()
+            .map_err(|error| error.to_string())
+            .and_then(|p| {
+                let model = UsdAircraftAsset::wp3d_shared().map_err(|e| e.to_string())?;
                 Ok((p, model))
             }),
         _ => return None,

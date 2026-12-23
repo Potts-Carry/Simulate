@@ -1,7 +1,19 @@
 //! Numbers as a pilot reads them.
 
+/// First flight level of the United States in feet.
+pub(crate) const FIRST_FLIGHT_LEVEL_FT: f64 = 18_000.0;
+
+/// `7,000 ft MSL`, or `FL250` from 18,000 ft.
+pub(crate) fn altitude_msl(value: f64) -> String {
+    if value >= FIRST_FLIGHT_LEVEL_FT {
+        format!("FL{:.0}", value / 100.0)
+    } else {
+        format!("{} MSL", feet(value))
+    }
+}
+
 /// `7,000 ft`.
-pub(super) fn feet(value: f64) -> String {
+pub(crate) fn feet(value: f64) -> String {
     let rounded = (value / 100.0).round() as i64 * 100;
     let (thousands, rest) = (rounded.abs() / 1_000, rounded.abs() % 1_000);
     let sign = if rounded < 0 { "-" } else { "" };

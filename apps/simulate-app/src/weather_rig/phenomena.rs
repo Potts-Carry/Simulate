@@ -271,6 +271,7 @@ fn cell_visual(
                 c.lightning_flash_rate_per_min,
                 flash_utc,
             ),
+            lightning_seed: WeatherWorld::lightning_seed(flash_utc),
             anvil_dir_en: anvil_dir,
         },
     ))

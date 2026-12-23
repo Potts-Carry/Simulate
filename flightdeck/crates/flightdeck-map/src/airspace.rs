@@ -5,6 +5,7 @@ pub mod barrier;
 pub mod catalog;
 mod extrude;
 mod fir_adiz;
+mod height;
 pub mod nms_mirror;
 pub mod pmtiles;
 mod pmtiles_wire;
@@ -14,8 +15,8 @@ pub mod tfr;
 
 use crate::airspace::extrude::{
     VolumeExtrudeSpec, extrude_polygons_enu, extrude_tfr_enu, format_static_label, min_rim_horiz_m,
-    resolve_limit_msl_m,
 };
+use crate::airspace::height::resolve_limit_msl_m;
 use flightbag_core::{
     AirspaceClassification, AirspaceVolume, AltitudeDatum, ControlledAirspaceClass,
 };
@@ -24,6 +25,8 @@ use flightdeck_link::planet::PlanetaryReference;
 use flightdeck_link::telemetry::OwnshipState;
 use world_core::{DecimalYear, GeodeticPosition, LocalTangentPlane};
 use world_notices::{AirspaceKey, NoticesStore};
+
+pub use height::ChartedLimit;
 
 const DEFAULT_CULL_RADIUS_M: f64 = 46_300.0; // 25 NM
 

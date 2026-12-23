@@ -151,3 +151,23 @@ fn steady_crosswind_drifts_aircraft_and_icy_runway_reduces_braking() {
         dry.output().velocity_ecef.length()
     );
 }
+
+#[test]
+fn rising_turbulent_air_lifts_the_aircraft() {
+    let [mut calm, mut lifted] = [c172(0.0), c172(0.0)];
+    let trim_ctrl = calm.trim_level_flight().unwrap();
+    let _ = lifted.trim_level_flight().unwrap();
+    let up = LocalFrame::at(&start()).up();
+    let rising = DVec3::new(0.0, 0.0, -4.0);
+    lifted
+        .apply_weather(&isa_sample(), rising, &IcingEffects::NONE)
+        .unwrap();
+    run(&mut calm, 60, trim_ctrl);
+    run(&mut lifted, 60, trim_ctrl);
+    let climb = |block: &JsbsimFdmBlock| block.output().velocity_ecef.dot(up);
+    let gained = climb(&lifted) - climb(&calm);
+    assert!(
+        gained > 0.8,
+        "4 m/s of rising turbulence changed the climb by {gained} m/s"
+    );
+}

@@ -115,6 +115,40 @@ fn a_shipped_p38g_occlusion_table_matches_a_fresh_bake() {
 }
 
 #[test]
+fn a_shipped_wp3d_occlusion_table_matches_a_fresh_bake() {
+    let mut parts = crate::usd_aircraft::procedural::wp3d::faced_parts()
+        .unwrap()
+        .0;
+    let advice = "run regenerate_wp3d_occlusion_table if the mesh or the bake changed";
+    let table = include_bytes!("data/wp3d.ao");
+    assert!(occlusion::apply_baked(&mut parts, table), "{advice}");
+    // A whole bake of this airframe takes minutes on a build server.
+    let checked = occlusion::spot_check(&parts, 97);
+    assert!(checked.len() > 10_000, "{}", checked.len());
+    let apart = checked
+        .iter()
+        .filter(|(shipped, fresh)| (shipped - fresh).abs() > VALUE_TOLERANCE)
+        .count();
+    assert!(
+        (apart as f64) <= (checked.len() as f64) * GRAZING_SHARE,
+        "{apart} of {} vertices differ; {advice}",
+        checked.len()
+    );
+}
+
+#[test]
+#[ignore = "rewrites builtin/data/wp3d.ao after a change to the WP-3D's mesh"]
+fn regenerate_wp3d_occlusion_table() {
+    let mut parts = crate::usd_aircraft::procedural::wp3d::faced_parts()
+        .unwrap()
+        .0;
+    occlusion::bake(&mut parts);
+    let table = occlusion::baked_table_compact(&parts);
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/usd_aircraft/builtin/data");
+    std::fs::write(dir.join("wp3d.ao"), table).unwrap();
+}
+
+#[test]
 fn a_table_of_another_size_is_refused_and_the_airframe_baked() {
     let short = [0_u8; 8];
     let asset = BuiltinAirframe::C172.compose(Some(&short)).unwrap();

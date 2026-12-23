@@ -3,6 +3,7 @@
 
 use glam::Vec3;
 
+use crate::c2::forces::evaluate_c2_agent;
 use crate::dynamics::math::{
     clamp_vec_len, compute_banking_up, deterministic_noise_vec, elliptic_boundary_force,
     rotate_toward_bounded, torus_containment_force,
@@ -22,6 +23,8 @@ struct AquaticSample {
     phase: f32,
     agitation: f32,
     burst_timer: f32,
+    cohort_id: u8,
+    battery_pct: f32,
 }
 
 #[derive(Debug, Default)]
@@ -44,7 +47,7 @@ pub fn step_aquatic(
     cur: &AgentBuffers,
     grid: &SpatialGrid,
     params: &FlockParams,
-    ctx: &StepContext,
+    ctx: &StepContext<'_>,
 ) -> AgentNext {
     let s = load_aquatic_sample(agent_idx, cur, params.speed_cruise);
     let mut acc = ZoneAccum::default();
@@ -74,9 +77,17 @@ pub fn step_aquatic(
         accumulate_couzin_zone(j, cur, s.dir, dir_to_n, d2, dist, zor2, zoo2, &mut acc);
     });
 
-    let (desired_dir, force, agitation_next) =
+    let (desired_dir, force, agitation_next, next_battery_pct) =
         combine_aquatic_forces(agent_idx, s, &acc, params, ctx);
-    integrate_aquatic(s, desired_dir, force, agitation_next, params, ctx)
+    integrate_aquatic(
+        s,
+        desired_dir,
+        force,
+        agitation_next,
+        next_battery_pct,
+        params,
+        ctx,
+    )
 }
 
 /// Steps a classic Reynolds (1987) fixed-radius isotropic Boids baseline agent.
@@ -86,7 +97,7 @@ pub fn step_boids(
     cur: &AgentBuffers,
     grid: &SpatialGrid,
     params: &FlockParams,
-    ctx: &StepContext,
+    ctx: &StepContext<'_>,
 ) -> AgentNext {
     let s = load_aquatic_sample(agent_idx, cur, params.speed_cruise);
     let mut accel = accumulate_boids_steering(agent_idx, s, cur, grid, params);
@@ -96,6 +107,12 @@ pub fn step_boids(
         params.boundary_half_extents,
         params.boundary_weight,
     );
+    let mut next_battery_pct = s.battery_pct;
+    if let Some(c2) = ctx.c2 {
+        let contrib = evaluate_c2_agent(c2, s.pos, s.vel, s.cohort_id, s.battery_pct, ctx.dt_s);
+        accel += contrib.force;
+        next_battery_pct = contrib.next_battery_pct;
+    }
     accel += deterministic_noise_vec(agent_idx, ctx.step_index) * params.noise_strength;
     accel = clamp_vec_len(accel, params.max_accel_mps2);
 
@@ -116,6 +133,8 @@ pub fn step_boids(
         phase: (s.phase + 14.0 * dt) % std::f32::consts::TAU,
         agitation: 0.0,
         burst_timer: 0.0,
+        cohort_id: s.cohort_id,
+        battery_pct: next_battery_pct,
     }
 }
 
@@ -202,6 +221,8 @@ fn load_aquatic_sample(i: usize, cur: &AgentBuffers, cruise: f32) -> AquaticSamp
         phase: cur.phase.get(i).copied().unwrap_or(0.0),
         agitation: cur.agitation.get(i).copied().unwrap_or(0.0),
         burst_timer: cur.burst_timer.get(i).copied().unwrap_or(0.0),
+        cohort_id: cur.cohort_id.get(i).copied().unwrap_or(0),
+        battery_pct: cur.battery_pct.get(i).copied().unwrap_or(100.0),
     }
 }
 
@@ -252,8 +273,8 @@ fn combine_aquatic_forces(
     s: AquaticSample,
     acc: &ZoneAccum,
     params: &FlockParams,
-    ctx: &StepContext,
-) -> (Vec3, Vec3, f32) {
+    ctx: &StepContext<'_>,
+) -> (Vec3, Vec3, f32, f32) {
     let mut goal = Vec3::ZERO;
     if acc.zor_n > 0 {
         goal += acc.zor.normalize_or(Vec3::ZERO) * params.sep_weight;
@@ -272,7 +293,6 @@ fn combine_aquatic_forces(
     let mut force = aquatic_boundary_force(s.pos, params, ctx);
 
     if ctx.preset == FlockPreset::FishParallelStream {
-        // Gentle sinuous pelagic migration current locked to the co-moving school frame.
         let rel_x = s.pos.x - ctx.centroid.x;
         let current_z = (rel_x * 0.075 - ctx.time_s * 0.75).cos() * 1.15;
         let current_y = (rel_x * 0.060 - ctx.time_s * 0.45).sin() * 0.25;
@@ -287,12 +307,20 @@ fn combine_aquatic_forces(
         force += evade;
         goal += evade * 0.55;
         if ctx.preset == FlockPreset::FishFountainVacuole {
-            // Preserve strong forward migration flow so twin fountain arms stay polarized (>= 0.72).
             goal += Vec3::X * 18.0;
         }
         agitation = agitation.max(local_agit);
     } else if ctx.preset == FlockPreset::FishFountainVacuole {
         goal += Vec3::X * 6.0;
+    }
+
+    let mut next_battery_pct = s.battery_pct;
+    if let Some(c2) = ctx.c2 {
+        let contrib = evaluate_c2_agent(c2, s.pos, s.vel, s.cohort_id, s.battery_pct, ctx.dt_s);
+        force += contrib.force;
+        goal += contrib.force * 0.45;
+        agitation = agitation.max(contrib.agitation);
+        next_battery_pct = contrib.next_battery_pct;
     }
 
     let combined =
@@ -306,10 +334,11 @@ fn combine_aquatic_forces(
         desired,
         clamp_vec_len(force, params.max_accel_mps2),
         agitation.clamp(0.0, 1.0),
+        next_battery_pct,
     )
 }
 
-fn aquatic_boundary_force(pos: Vec3, params: &FlockParams, ctx: &StepContext) -> Vec3 {
+fn aquatic_boundary_force(pos: Vec3, params: &FlockParams, ctx: &StepContext<'_>) -> Vec3 {
     if params.torus_radius_m > 0.0 {
         return torus_containment_force(
             pos,
@@ -387,8 +416,9 @@ fn integrate_aquatic(
     desired_dir: Vec3,
     force: Vec3,
     agitation_next: f32,
+    next_battery_pct: f32,
     params: &FlockParams,
-    ctx: &StepContext,
+    ctx: &StepContext<'_>,
 ) -> AgentNext {
     let dt = ctx.dt_s;
     let next_dir = rotate_toward_bounded(s.dir, desired_dir, params.max_turn_rate_rad_s * dt);
@@ -448,5 +478,7 @@ fn integrate_aquatic(
         phase: next_phase,
         agitation: agitation_next,
         burst_timer: next_burst,
+        cohort_id: s.cohort_id,
+        battery_pct: next_battery_pct,
     }
 }

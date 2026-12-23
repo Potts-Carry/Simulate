@@ -244,10 +244,12 @@ final class XrCompositorRenderer: @unchecked Sendable {
         }
     }
 
-    func start() {
-        // Only open Preflight on empty-space double-tap away from SSI outside VR Planning
-        // (single taps / SSI hand gestures never dismiss XR).
-        layerRenderer.onSpatialEvent = { [weak bridge, weak menuGate, weak controller] events in
+    /// Builds the handler that routes an empty-space double-tap to the in-flight controls request.
+    ///
+    /// Built outside the main actor on purpose: the handler touches no main-actor state directly,
+    /// so it must not be inferred as main-actor-isolated and checked on whichever thread calls it.
+    private func makeSpatialEventHandler() -> (SpatialEventCollection) -> Void {
+        { [weak bridge, weak menuGate] events in
             guard let bridge, let menuGate else { return }
             let now = CACurrentMediaTime()
             for event in events where event.phase == .ended {
@@ -259,12 +261,22 @@ final class XrCompositorRenderer: @unchecked Sendable {
                 let dir = dirRaw / len
                 if menuGate.handleSpatialTap(rayOrigin: origin, rayDir: dir, nowTime: now) {
                     Task { @MainActor in
-                        bridge.showPreflightRequest &+= 1
+                        bridge.controlsRequest &+= 1
                     }
                     break
                 }
             }
         }
+    }
+
+    func start() {
+        // An empty-space double-tap away from the SSI (outside VR Planning) asks for the in-flight
+        // controls; it never dismisses XR, and single taps / SSI hand gestures do nothing here.
+        bridge.noteImmersiveSpaceOpened()
+        // `start()` runs inside the `CompositorLayer` closure on the main thread, the same context
+        // in which `FlightDeckXRApp` already reads main-actor state before calling it.
+        let spatialEventHandler = makeSpatialEventHandler()
+        MainActor.assumeIsolated { layerRenderer.onSpatialEvent = spatialEventHandler }
         Task {
             var providers: [any DataProvider] = []
             if WorldTrackingProvider.isSupported {
@@ -293,6 +305,8 @@ final class XrCompositorRenderer: @unchecked Sendable {
     private func renderLoop() {
         defer {
             arSession.stop()
+            // Single source of truth for "the immersive space is gone", whatever dismissed it.
+            bridge.noteImmersiveSpaceClosed()
         }
         var lastState = layerRenderer.state
         while true {
@@ -618,9 +632,11 @@ final class XrCompositorRenderer: @unchecked Sendable {
             qBoresight: qBoresight
         )
 
+        // Outside-world side of the cut: one directive decides how much synthetic imagery is drawn.
+        let outsideWorld = bridge.readOutsideWorldDirective()
         let safeVirtualOpacity: Float = ssiOpaque
             ? 1.0
-            : min(max(crownTurn, 0.0), SvsBlendWeights.maxVirtualOpacity)
+            : outsideWorld.syntheticVisionOpacity(crownTurn: crownTurn)
 
         let firstTex = drawable.colorTextures[0]
         let firstViewport = drawable.views.first?.textureMap.viewport
@@ -821,7 +837,9 @@ final class XrCompositorRenderer: @unchecked Sendable {
                 trackingReason: trackingGuard.statusReason,
                 ssiMode: ssiMode,
                 snapshot: snapshot,
-                frame: flightFrame
+                frame: flightFrame,
+                outsideWorld: outsideWorld,
+                crownTurn: crownTurn
             )
             hwdRenderer.prepareHud(
                 sceneBytes: ssiMode == .vrPlanning ? [] : (flightFrame?.instruments.hwdOverlayScene ?? []),
@@ -1060,7 +1078,9 @@ final class XrCompositorRenderer: @unchecked Sendable {
         trackingReason: String?,
         ssiMode: XrSsiMode,
         snapshot: XrRenderInputSnapshot?,
-        frame: FlightDeckFrame?
+        frame: FlightDeckFrame?,
+        outsideWorld: XrOutsideWorldDirective,
+        crownTurn: Float
     ) -> (text: String?, isAlert: Bool) {
         if trackingDegraded {
             return (trackingReason ?? XrTrackingGuard.degradedAlertMessage, true)
@@ -1078,6 +1098,13 @@ final class XrCompositorRenderer: @unchecked Sendable {
         }
         if frame?.ownship.gnssValid != true {
             return ("NO GNSS FIX — HWD ONLY", false)
+        }
+        // Imagery state must stay obvious whether the pilot cleared it or the phase limited it.
+        if outsideWorld.imageryCleared {
+            return ("SVS IMAGE OFF", false)
+        }
+        if outsideWorld.isLimiting(crownTurn: crownTurn) {
+            return ("SVS LIMITED — \(frame?.ownshipPhase.badgeText ?? "PHASE")", false)
         }
         return (nil, false)
     }

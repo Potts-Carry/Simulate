@@ -76,7 +76,9 @@ fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) 
     let cover = clamp(layer.x + regional * 0.24, 0.0, 1.0);
     let organized = dot(system.rg - vec2<f32>(0.35, 0.48), vec2<f32>(0.46, 0.22));
     let group = dot(cluster.rg - vec2<f32>(0.35, 0.48), vec2<f32>(0.72, 0.31)) + organized;
-    let growth = dot(billow - vec4<f32>(0.35, 0.48, 0.48, 0.48), vec4<f32>(0.26, 0.44, 0.23, 0.13));
+    // Vigorous groups throw up large turrets beside others that stay small and ragged.
+    let vigour = mix(0.70, 1.30, smoothstep(0.28, 0.68, cluster.g));
+    let growth = vigour * dot(billow - vec4<f32>(0.35, 0.48, 0.48, 0.48), vec4<f32>(0.26, 0.44, 0.23, 0.13));
     let flat = layer.w < 0.5;
     let moisture = 2.2 * (cluster.g - 0.48) + 1.2 * (billow.b - 0.48);
     let local_h = column_height(h, moisture);
@@ -94,20 +96,22 @@ fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) 
         return vec2<f32>(humidity + bias - foot - cap, head);
     }
     let cap = 0.55 * pow(max(local_h - 0.235, 0.0), 1.95)
-        + 0.22 * max(0.0, local_h - 0.19) * clamp(0.09 - moisture, -0.67, 0.92);
+        + 0.29 * max(0.0, local_h - 0.19) * clamp(0.09 - moisture, -0.67, 0.92);
     // A common condensation level with scud beneath damp parcels.
-    let base = clamp(0.029 * moisture + 0.052 * (billow.a - 0.48), -0.042, 0.042);
-    let foot = 0.60 * (1.0 - smoothstep(0.013, 0.123, local_h + base));
+    let base = clamp(0.017 * moisture + 0.030 * (billow.a - 0.48), -0.026, 0.026);
+    let foot = 0.60 * (1.0 - smoothstep(0.013, 0.086, local_h + base));
     let stem = 0.022 * (1.0 - smoothstep(0.18, 0.60, local_h));
     let profile = cap + foot - stem + 0.24 * smoothstep(0.88, 1.02, local_h);
     return vec2<f32>(group + growth + bias - profile, local_h);
 }
 
 // Growing cumulus condenses across a narrower boundary than a sheet.
-// Integrating over unresolved tufts broadens both profiles.
+// Integrating over unresolved tufts broadens both profiles. Seen from
+// nearby, the face of a parcel still rising is only metres deep.
 fn density_band(width: f32, convective: bool) -> vec2<f32> {
     let spread = 0.048 * smoothstep(8.0, 104.0, width);
-    let band = select(vec2<f32>(0.004, 0.182), vec2<f32>(0.036, 0.086), convective);
+    let face = mix(0.011, 0.025, smoothstep(4.0, 40.0, width));
+    let band = select(vec2<f32>(0.004, 0.182), vec2<f32>(0.061 - face, 0.061 + face), convective);
     return band + vec2<f32>(-spread, spread);
 }
 
@@ -116,8 +120,11 @@ fn refinement_support(shape: f32, boundary: f32, margin: f32) -> f32 {
     return smoothstep(-margin, 0.0, shape - boundary);
 }
 
+// Water condenses in proportion to the climb above the base while the
+// number of droplets stays the same, so extinction grows as its two-thirds
+// power. The quick rise just above the base draws a flat, dark underside.
 fn condensate(h: f32) -> f32 {
-    return mix(0.16, 1.0, smoothstep(0.0, 0.88, h));
+    return mix(0.12, 1.0, pow(clamp(h / 0.90, 0.0, 1.0), 0.667));
 }
 
 // Detached filaments mix with drier air at the edge of a rising
@@ -418,21 +425,23 @@ fn tower_shape(p: vec3<f32>, height: f32, cell: Cell) -> vec2<f32> {
     let n = cloud_noise(warp / 8192.0);
     let lobes = cloud_noise((warp + 440.0 * n.gba) / 3072.0);
     let growth = 0.42 * (moisture.g - 0.47) + 0.30 * (moisture.r - 0.34);
-    let bumps = (n.g - 0.47) * 0.32 + (n.r - 0.31) * 0.26 + (lobes.g - 0.47) * 0.21;
+    // Lumps shape the surface of the towers. The updraft behind it stays solid.
+    let bumps = (n.g - 0.47) * 0.34 + (n.r - 0.31) * 0.20 + (lobes.g - 0.47) * 0.23;
     let r = length(q) / radius;
     let rise = 1.0 - smoothstep(0.05, 0.95, r);
-    let overshoot = 0.76 + 0.171 * rise + 0.071 * (n.g - 0.47);
-    let stem = 0.55 * (1.15 - r) + 0.63 * growth - 0.16 * smoothstep(0.22, 0.73, h)
-        - 0.68 * smoothstep(overshoot - 0.09, overshoot + 0.06, h);
-    // Lower flanking towers feed the stem. The windward face grows
-    // higher than the turrets beneath the spreading outflow.
-    let downwind = dot(q, shear) / radius;
-    let shoulder = 0.54 - 0.19 * r + 0.94 * growth - 0.16 * downwind;
-    let turret = 0.41 * (1.52 - r) + growth - 0.55 * smoothstep(shoulder, shoulder + 0.20, h);
-    let lid = smoothstep(0.905, 1.0, h);
-    let crest = 0.42 * (1.16 - length(q + 0.63 * radius * shear) / radius)
-        - 0.56 * smoothstep(0.67 + 0.37 * growth, 0.94 + 0.13 * growth, h);
-    let base = max(stem, max(turret, crest)) + bumps - 0.58 * lid;
+    let overshoot = 0.80 + 0.135 * rise + 0.071 * (n.g - 0.47);
+    // The weather model counts most of the core radius as cloud, so stay close to it.
+    let girth = 1.03 - 0.19 * smoothstep(0.02, 0.45, h) + 0.45 * growth;
+    let stem = min(1.05 * (girth - r), 0.46) - 0.90 * smoothstep(overshoot - 0.07, overshoot + 0.05, h);
+    // Younger towers climb in steps on the side the outflow leaves behind.
+    let side = vec2<f32>(-shear.y, shear.x);
+    let first = length(q + (0.86 * shear + 0.38 * side) * radius) / radius;
+    let second = length(q + (1.08 * shear - 0.46 * side) * radius) / radius;
+    let tops = vec2<f32>(0.50, 0.33) + 0.55 * growth;
+    let turret = max(1.15 * (0.62 - first) - 0.90 * smoothstep(tops.x - 0.06, tops.x + 0.07, h),
+        1.15 * (0.55 - second) - 0.90 * smoothstep(tops.y - 0.06, tops.y + 0.07, h));
+    let lid = smoothstep(0.93, 1.0, h);
+    let base = max(stem, min(turret, 0.42)) + bumps - 0.58 * lid;
     if (h < 0.36) { return vec2<f32>(base, h); }
 
     // An ice canopy spreads laterally beneath the stable tropopause. Its
@@ -442,10 +451,10 @@ fn tower_shape(p: vec3<f32>, height: f32, cell: Cell) -> vec2<f32> {
     let fan = length(offset * 1.15 - 0.19 * along * shear) / extent;
     let ice = cloud_noise(vec3<f32>(offset - 0.72 * along * shear, height * 2.0) / 8192.0);
     let level = 0.878 + 0.044 * (ice.r - 0.35) + 0.033 * (n.g - 0.48);
-    let bottom = 0.50 + 0.26 * smoothstep(0.55, 2.36, r) + 0.10 * (ice.g - 0.48) + 0.05 * (n.r - 0.35);
+    let bottom = 0.55 + 0.23 * smoothstep(0.50, 2.10, r) + 0.07 * (ice.g - 0.48) - 0.05 * (lobes.g - 0.47);
     let veil = smoothstep(bottom - 0.02, bottom + 0.10, h) * (1.0 - smoothstep(level - 0.07, level + 0.02, h));
     let spread = 1.0 - smoothstep(0.57, 1.21, fan);
-    let anvil = veil * (0.55 * spread + 0.20 * (ice.b - 0.47) + 0.34 * bumps) - 0.186;
+    let anvil = veil * (0.62 * spread + 0.13 * (ice.b - 0.47) + 0.12 * bumps) - 0.186;
     return vec2<f32>(max(base, anvil), h);
 }
 

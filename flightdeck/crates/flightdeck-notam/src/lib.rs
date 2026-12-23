@@ -15,7 +15,7 @@ mod source;
 mod textgeo;
 mod wire;
 
-pub use coordinator::NotamCoordinator;
+pub use coordinator::{NotamCoordinator, RouteRestrictions};
 pub use env_gate::{
     BuildEnv, EndpointPolicyError, active_build_env, is_staging_build, is_test_or_regression_notam,
     validate_endpoint_url_for_env, validate_rp_id_for_env,

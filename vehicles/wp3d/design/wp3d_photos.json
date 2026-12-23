@@ -1,0 +1,1090 @@
+{
+  "schema_version": 1,
+  "vehicle": "wp3d",
+  "reference_archive_dir": "outside the repository; pass its path in SIMULATE_PHOTOMATCH_DIR",
+  "datum_note": "OpenUSD model frame (+X right BL, +Y forward -FS, +Z up WL, metres) with origin at (FS 588.06 [0.25 MAC], BL 0.0, WL 150.0 [fuselage barrel centerline]) per vehicles/wp3d/src/drawing.rs.",
+  "photos": [
+    {
+      "id": "wp3d_01_n43rf_front_port_inflight",
+      "file": "user_01_n43rf_front_port.jpg",
+      "title": "user_01_n43rf_front_port",
+      "source_page_url": "User-uploaded NOAA public domain reference photograph",
+      "image_url": "User-uploaded NOAA public domain photo",
+      "licence": "Public domain (NOAA)",
+      "author": "NOAA Aircraft Operations Center (public domain)",
+      "date": "2008-07-18",
+      "sha256": "c40cb7d3154abd71eaf69e0480e7fc6b7be508e052676e7cceec281477ea8919",
+      "size_px": [
+        2000,
+        1244
+      ],
+      "category": "exterior",
+      "identity": "NOAA Lockheed WP-3D Orion N43RF ('Miss Piggy', NOAA 43), classic 'UNITED STATES DEPT. OF COMMERCE' livery",
+      "variant": "WP-3D Orion (Lockheed Model 185/285 meteorological research aircraft), classic livery with LF C-band belly radome, TDR tail cone, starboard nose gust probe, port wingtip probe, Miss Piggy door emblem & mission flags",
+      "airborne": true,
+      "gear_down": false,
+      "resection_note": "Primary user-uploaded reference #1. Front-port 3/4 air-to-air view; 6-DoF+f pinhole resection RMS=23.2px (0.98% diag), HFOV~27.8 deg, dist~54m from cam=(-35.0, +40.8, +8.9)m. High-res master also archived as ext_09_n43rf_upgrade_nacelle.jpg (3074x1913).",
+      "sun": {
+        "azimuth_from_view_deg": 45,
+        "elevation_deg": 18
+      },
+      "landmarks_px": {
+        "nose_tip": [
+          240,
+          738
+        ],
+        "gust_probe_tip": [
+          24,
+          692
+        ],
+        "spinner_4": [
+          274,
+          514
+        ],
+        "spinner_2": [
+          970,
+          788
+        ],
+        "spinner_1": [
+          1264,
+          838
+        ],
+        "wingtip_l": [
+          1994,
+          922
+        ],
+        "fin_top": [
+          1642,
+          198
+        ],
+        "tdr_tip": [
+          1768,
+          562
+        ],
+        "htail_tip_l": [
+          1972,
+          586
+        ],
+        "htail_tip_r": [
+          1292,
+          420
+        ],
+        "lf_radome_bottom": [
+          704,
+          920
+        ],
+        "lf_radome_fore": [
+          542,
+          855
+        ],
+        "lf_radome_aft": [
+          826,
+          868
+        ]
+      },
+      "features_px": {
+        "port_wingtip_probe_tip": [
+          1728,
+          974
+        ],
+        "windshield_center_top": [
+          390,
+          608
+        ],
+        "port_fwd_bubble": [
+          724,
+          684
+        ],
+        "port_aft_bubble": [
+          1384,
+          626
+        ],
+        "noaa_fin_emblem": [
+          1608,
+          420
+        ],
+        "miss_piggy_door_art": [
+          1302,
+          642
+        ]
+      }
+    },
+    {
+      "id": "wp3d_02_n42rf_n43rf_starboard_formation_hi",
+      "file": "ext_01_n42rf_n43rf_formation_hi.jpg",
+      "title": "NOAA WP-3D Orions",
+      "source_page_url": "https://commons.wikimedia.org/wiki/File:NOAA_WP-3D_Orions.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/c5/NOAA_WP-3D_Orions.jpg",
+      "licence": "Public domain",
+      "author": "NOAA Aircraft Operations Center (public domain)",
+      "date": "Classic NOAA era",
+      "sha256": "3605a4af2e989ab7a61fa5a6777a9533263d352ae037fae378c5802179eac92c",
+      "size_px": [
+        2942,
+        2357
+      ],
+      "category": "exterior",
+      "identity": "Foreground: NOAA WP-3D Orion N42RF ('Kermit'); Background: N43RF ('Miss Piggy') in formation, classic 'UNITED STATES DEPT. OF COMMERCE' livery",
+      "variant": "WP-3D Orion starboard profile showing asymmetric starboard window layout (twin aft portholes), TDR cone, starboard nose gust probe, white LF radome, and classic cheatline upsweep",
+      "airborne": true,
+      "gear_down": false,
+      "resection_note": "2942x2357 master resolution of user-uploaded reference #2. Landmarks correspond to foreground N42RF. Aft-starboard telephoto air-to-air view; 6-DoF+f pinhole resection RMS=44.9px (1.19% diag), HFOV~20.0 deg, dist~125m from cam=(+113.9, -48.9, +13.8)m.",
+      "sun": {
+        "azimuth_from_view_deg": 25,
+        "elevation_deg": 55
+      },
+      "landmarks_px": {
+        "nose_tip": [
+          2276,
+          1344
+        ],
+        "gust_probe_tip": [
+          2446,
+          1318
+        ],
+        "spinner_4": [
+          2066,
+          1396
+        ],
+        "spinner_3": [
+          1942,
+          1378
+        ],
+        "wingtip_r": [
+          1998,
+          1460
+        ],
+        "fin_top": [
+          542,
+          870
+        ],
+        "tdr_tip": [
+          102,
+          1312
+        ],
+        "htail_tip_r": [
+          696,
+          1384
+        ],
+        "htail_tip_l": [
+          420,
+          1215
+        ],
+        "lf_radome_bottom": [
+          1840,
+          1534
+        ],
+        "lf_radome_fore": [
+          1962,
+          1500
+        ],
+        "lf_radome_aft": [
+          1718,
+          1500
+        ]
+      },
+      "features_px": {
+        "windshield_center_top": [
+          2130,
+          1218
+        ],
+        "stbd_cabin_1": [
+          1750,
+          1312
+        ],
+        "stbd_cabin_2_exit": [
+          1524,
+          1320
+        ],
+        "stbd_cabin_3": [
+          1316,
+          1320
+        ],
+        "stbd_aft_bubble": [
+          1100,
+          1324
+        ],
+        "stbd_aft_port_1": [
+          962,
+          1326
+        ],
+        "stbd_aft_port_2": [
+          895,
+          1326
+        ],
+        "noaa_fin_emblem": [
+          566,
+          1134
+        ]
+      }
+    },
+    {
+      "id": "wp3d_03_n42rf_n43rf_starboard_user",
+      "file": "user_02_n42rf_n43rf_starboard.jpg",
+      "title": "user_02_n42rf_n43rf_starboard",
+      "source_page_url": "User-uploaded NOAA public domain reference photograph",
+      "image_url": "User-uploaded NOAA public domain photo",
+      "licence": "Public domain (NOAA)",
+      "author": "NOAA Aircraft Operations Center (public domain)",
+      "date": "Classic NOAA era",
+      "sha256": "95ea5a65cfae44c11206d64a5f21c0e451f0718a6b73dcbd97b6d80ff89866b2",
+      "size_px": [
+        800,
+        641
+      ],
+      "category": "exterior",
+      "identity": "Foreground: NOAA WP-3D Orion N42RF ('Kermit'); Background: N43RF ('Miss Piggy') — user-uploaded reference #2",
+      "variant": "Exact 800x641 crop-identical rescale of ext_01_n42rf_n43rf_formation_hi.jpg (same aspect ratio 1.248:1)",
+      "airborne": true,
+      "gear_down": false,
+      "resection_note": "Primary user-uploaded reference #2 (pixel landmarks scaled linearly from 2942x2357 master ext_01; RMS 1.19% diag).",
+      "sun": {
+        "azimuth_from_view_deg": 25,
+        "elevation_deg": 55
+      },
+      "landmarks_px": {
+        "nose_tip": [
+          618.9,
+          365.5
+        ],
+        "gust_probe_tip": [
+          665.1,
+          358.4
+        ],
+        "spinner_4": [
+          561.8,
+          379.7
+        ],
+        "spinner_3": [
+          528.1,
+          374.8
+        ],
+        "wingtip_r": [
+          543.3,
+          397.1
+        ],
+        "fin_top": [
+          147.4,
+          236.6
+        ],
+        "tdr_tip": [
+          27.7,
+          356.8
+        ],
+        "htail_tip_r": [
+          189.3,
+          376.4
+        ],
+        "htail_tip_l": [
+          114.2,
+          330.4
+        ],
+        "lf_radome_bottom": [
+          500.3,
+          417.2
+        ],
+        "lf_radome_fore": [
+          533.5,
+          407.9
+        ],
+        "lf_radome_aft": [
+          467.2,
+          407.9
+        ]
+      },
+      "features_px": {
+        "windshield_center_top": [
+          579.2,
+          331.2
+        ],
+        "stbd_cabin_1": [
+          475.9,
+          356.8
+        ],
+        "stbd_cabin_2_exit": [
+          414.4,
+          359.0
+        ],
+        "stbd_cabin_3": [
+          357.9,
+          359.0
+        ],
+        "stbd_aft_bubble": [
+          299.1,
+          360.1
+        ],
+        "stbd_aft_port_1": [
+          261.6,
+          360.6
+        ],
+        "stbd_aft_port_2": [
+          243.4,
+          360.6
+        ],
+        "noaa_fin_emblem": [
+          153.9,
+          308.4
+        ]
+      }
+    },
+    {
+      "id": "wp3d_04_n42rf_headon_senex",
+      "file": "ext_06_n42rf_senex_side_profile.jpg",
+      "title": "NOAA Lockheed WP-3D Orion \"Hurricane Hunter\" (N42RF) at SENEX Air Quality-Climate Research Study (9119691512)",
+      "source_page_url": "https://commons.wikimedia.org/wiki/File:NOAA_Lockheed_WP-3D_Orion_\"Hurricane_Hunter\"_(N42RF)_at_SENEX_Air_Quality-Climate_Research_Study_(9119691512).jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/11/NOAA_Lockheed_WP-3D_Orion_%22Hurricane_Hunter%22_%28N42RF%29_at_SENEX_Air_Quality-Climate_Research_Study_%289119691512%29.jpg",
+      "licence": "CC BY 2.0",
+      "author": "NOAA / SENEX Field Campaign (Wikimedia Commons CC BY 2.0)",
+      "date": "2013-06-21",
+      "sha256": "e64c9a19df4ca70bcc042a1e5b2cf02958e04ce4e6c07ece6582a609fd74d8fe",
+      "size_px": [
+        1024,
+        496
+      ],
+      "category": "exterior",
+      "identity": "NOAA Lockheed WP-3D Orion N42RF ('Kermit') parked at Smyrna Airport during SENEX 2013",
+      "variant": "WP-3D Orion classic livery; dead-on head-on view verifying 5 deg wing dihedral, 4-prop spanwise spacing, LF radome width/height ratio, SFMR starboard inboard pod, and port outboard 3-canister cloud-physics pylon",
+      "airborne": false,
+      "gear_down": true,
+      "resection_note": "Primary dead-on frontal symmetry shot; 6-DoF+f pinhole resection RMS=4.8px (0.42% diag!), HFOV~54.1 deg, dist~30.2m from cam=(+0.3, +30.2, -1.2)m. Note starboard gust probe projects slightly outward-left due to slight camera elevation/offset.",
+      "sun": {
+        "azimuth_from_view_deg": -20,
+        "elevation_deg": 68
+      },
+      "landmarks_px": {
+        "nose_tip": [
+          501,
+          270
+        ],
+        "spinner_4": [
+          146,
+          268
+        ],
+        "spinner_3": [
+          314,
+          286
+        ],
+        "spinner_2": [
+          686,
+          287
+        ],
+        "spinner_1": [
+          849,
+          268
+        ],
+        "fin_top": [
+          494,
+          138
+        ],
+        "htail_tip_r": [
+          352,
+          246
+        ],
+        "htail_tip_l": [
+          633,
+          248
+        ],
+        "nose_wheel": [
+          501,
+          405
+        ],
+        "wheel_r": [
+          338,
+          378
+        ],
+        "wheel_l": [
+          650,
+          381
+        ],
+        "lf_radome_bottom": [
+          501,
+          380
+        ]
+      },
+      "features_px": {
+        "gust_probe_tip": [
+          414,
+          257
+        ],
+        "windshield_center_top": [
+          500,
+          198
+        ],
+        "sfmr_pod_stbd": [
+          416,
+          353
+        ],
+        "port_underwing_pylon": [
+          946,
+          314
+        ]
+      }
+    },
+    {
+      "id": "wp3d_05_n42rf_port_profile_gear",
+      "file": "ext_14_n42rf_an0199499_starboard.jpg",
+      "title": "Lockheed WP-3D Orion, NOAA AN0199499",
+      "source_page_url": "https://commons.wikimedia.org/wiki/File:Lockheed_WP-3D_Orion,_NOAA_AN0199499.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/13/Lockheed_WP-3D_Orion%2C_NOAA_AN0199499.jpg",
+      "licence": "GFDL 1.2",
+      "author": "Airliners.net contributor via Wikimedia Commons (GFDL 1.2)",
+      "date": "1989-07-19",
+      "sha256": "e3313f4bef32d103cf3e725382332e60773b5430f17435bbc5e2d569240c8bd6",
+      "size_px": [
+        1024,
+        679
+      ],
+      "category": "exterior",
+      "identity": "NOAA Lockheed WP-3D Orion N42RF ('Kermit', ex Bu159773), classic NOAA livery",
+      "variant": "WP-3D Orion pure port side profile on landing gear (note filename retains upstream tag, actual view is dead-on PORT side profile)",
+      "airborne": false,
+      "gear_down": true,
+      "resection_note": "Primary orthographic-like pure port side profile on gear (long telephoto lens); 6-DoF+f pinhole resection RMS=13.5px (1.10% diag). Primary longitudinal reference for LF radome FS 318-510, TDR cone FS 1240-1420, gear wheelbase, and asymmetric port window stations.",
+      "sun": {
+        "azimuth_from_view_deg": 35,
+        "elevation_deg": 52
+      },
+      "landmarks_px": {
+        "nose_tip": [
+          12,
+          412
+        ],
+        "spinner_2": [
+          240,
+          400
+        ],
+        "fin_top": [
+          819,
+          174
+        ],
+        "tdr_tip": [
+          1002,
+          354
+        ],
+        "nose_wheel": [
+          138,
+          492
+        ],
+        "wheel_l": [
+          406,
+          488
+        ],
+        "lf_radome_bottom": [
+          238,
+          479
+        ],
+        "lf_radome_fore": [
+          186,
+          464
+        ],
+        "lf_radome_aft": [
+          296,
+          464
+        ],
+        "windshield_center_top": [
+          100,
+          366
+        ]
+      },
+      "features_px": {
+        "port_fwd_bubble": [
+          196,
+          388
+        ],
+        "port_cabin_2": [
+          420,
+          376
+        ],
+        "port_exit_low": [
+          476,
+          384
+        ],
+        "port_aft_bubble": [
+          603,
+          371
+        ],
+        "port_aft_port": [
+          697,
+          360
+        ],
+        "noaa_fin_emblem": [
+          808,
+          280
+        ]
+      }
+    },
+    {
+      "id": "wp3d_06_n43rf_front_port_dca_gear",
+      "file": "ext_04_n43rf_washington_dca_gear.jpg",
+      "title": "NOAA WP-3D Orion aircraft at Washington National Airport",
+      "source_page_url": "https://commons.wikimedia.org/wiki/File:NOAA_WP-3D_Orion_aircraft_at_Washington_National_Airport.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/25/NOAA_WP-3D_Orion_aircraft_at_Washington_National_Airport.jpg",
+      "licence": "Public domain",
+      "author": "NOAA / US Government (public domain)",
+      "date": "2001",
+      "sha256": "030414a42d5156b61cec385b7e930d4365faed887cf9aea784d68d6532c47be5",
+      "size_px": [
+        2048,
+        1536
+      ],
+      "category": "exterior",
+      "identity": "NOAA Lockheed WP-3D Orion N43RF ('Miss Piggy') parked at Washington National Airport (KDCA)",
+      "variant": "WP-3D Orion classic livery parked on tricycle landing gear; clear view of 4-blade feathered props, nose/main gear stances, LF radome ground clearance, and N43RF fin markings",
+      "airborne": false,
+      "gear_down": true,
+      "resection_note": "Clean parked front-port 3/4 view of primary airframe N43RF; 6-DoF+f pinhole resection RMS=13.4px (0.52% diag!), HFOV~49.9 deg, dist~31.3m from cam=(-13.2, +28.4, -0.7)m.",
+      "sun": null,
+      "landmarks_px": {
+        "nose_tip": [
+          500,
+          814
+        ],
+        "gust_probe_tip": [
+          260,
+          756
+        ],
+        "spinner_4": [
+          340,
+          806
+        ],
+        "spinner_2": [
+          1268,
+          812
+        ],
+        "spinner_1": [
+          1642,
+          780
+        ],
+        "fin_top": [
+          1368,
+          470
+        ],
+        "nose_wheel": [
+          742,
+          1062
+        ],
+        "wheel_l": [
+          1394,
+          1038
+        ],
+        "lf_radome_bottom": [
+          886,
+          1010
+        ]
+      },
+      "features_px": {
+        "windshield_center_top": [
+          684,
+          654
+        ],
+        "port_fwd_bubble": [
+          952,
+          744
+        ],
+        "port_mid_bubble": [
+          1096,
+          754
+        ],
+        "noaa_fin_emblem": [
+          1375,
+          656
+        ]
+      }
+    },
+    {
+      "id": "wp3d_07_n42rf_front_port_dryden_gear",
+      "file": "ext_02_n42rf_dryden_1987_port.jpg",
+      "title": "WP-3D Kermit at NASA Dryden Flight Research Center 1987",
+      "source_page_url": "https://commons.wikimedia.org/wiki/File:WP-3D_Kermit_at_NASA_Dryden_Flight_Research_Center_1987.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/83/WP-3D_Kermit_at_NASA_Dryden_Flight_Research_Center_1987.jpg",
+      "licence": "Public domain",
+      "author": "NASA Dryden Flight Research Center (public domain)",
+      "date": "1987",
+      "sha256": "33ace48e363cfa99d2675bdeabe82b8a337ad3cdced995eb993a6988fb1f182b",
+      "size_px": [
+        2000,
+        1584
+      ],
+      "category": "exterior",
+      "identity": "NOAA Lockheed WP-3D Orion N42RF ('Kermit') parked at NASA Dryden Flight Research Center",
+      "variant": "WP-3D Orion classic livery parked on gear with port outboard cloud-physics pylon & canisters, black spinners, red-white-blue prop tips, and extended aft airstair",
+      "airborne": false,
+      "gear_down": true,
+      "resection_note": "Crisp high-res parked front-port 3/4 view including full port wingtip; 6-DoF+f pinhole resection RMS~13.5px (0.53% diag!).",
+      "sun": {
+        "azimuth_from_view_deg": 40,
+        "elevation_deg": 48
+      },
+      "landmarks_px": {
+        "nose_tip": [
+          308,
+          792
+        ],
+        "gust_probe_tip": [
+          75,
+          742
+        ],
+        "spinner_2": [
+          1068,
+          804
+        ],
+        "spinner_1": [
+          1372,
+          768
+        ],
+        "wingtip_l": [
+          1982,
+          774
+        ],
+        "fin_top": [
+          1340,
+          504
+        ],
+        "htail_tip_l": [
+          1632,
+          722
+        ],
+        "nose_wheel": [
+          578,
+          1004
+        ],
+        "wheel_l": [
+          1232,
+          998
+        ],
+        "lf_radome_bottom": [
+          754,
+          968
+        ]
+      },
+      "features_px": {
+        "windshield_center_top": [
+          502,
+          668
+        ],
+        "port_fwd_bubble": [
+          778,
+          738
+        ],
+        "port_underwing_pylon": [
+          1822,
+          838
+        ],
+        "noaa_fin_emblem": [
+          1340,
+          658
+        ]
+      }
+    },
+    {
+      "id": "wp3d_08_n42rf_port_34_gear",
+      "file": "ext_03_n42rf_prepares_port_gear.jpg",
+      "title": "NOAA flight DVIDS1095758",
+      "source_page_url": "https://commons.wikimedia.org/wiki/File:NOAA_flight_DVIDS1095758.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f0/NOAA_flight_DVIDS1095758.jpg",
+      "licence": "Public domain",
+      "author": "US Navy / DVIDS 1095758 (public domain)",
+      "date": "2010-05-21",
+      "sha256": "93cef3a23abc4ae6ccd49c65300a68bb1a95b4fcd932269b0d758c434baed681",
+      "size_px": [
+        1500,
+        862
+      ],
+      "category": "exterior",
+      "identity": "NOAA Lockheed WP-3D Orion N42RF ('Kermit') on ramp preparing for Gulf of Mexico research sortie",
+      "variant": "WP-3D Orion classic livery parked on gear showing all 3 landing gear bogeys, port wingtip probe, TDR cone, feathered 4-blade props, and extended aft cabin airstair",
+      "airborne": false,
+      "gear_down": true,
+      "resection_note": "Wide-baseline parked port 3/4 view capturing nose, all 3 gear contact points, full port wingtip, and TDR tail cone; 6-DoF+f pinhole resection RMS=11.0px (0.64% diag!), HFOV~48.4 deg, dist~35.2m from cam=(-29.5, +19.2, -1.7)m.",
+      "sun": {
+        "azimuth_from_view_deg": -55,
+        "elevation_deg": 20
+      },
+      "landmarks_px": {
+        "nose_tip": [
+          165,
+          444
+        ],
+        "gust_probe_tip": [
+          28,
+          412
+        ],
+        "spinner_2": [
+          692,
+          434
+        ],
+        "spinner_1": [
+          837,
+          418
+        ],
+        "wingtip_l": [
+          1408,
+          412
+        ],
+        "fin_top": [
+          1265,
+          198
+        ],
+        "tdr_tip": [
+          1415,
+          448
+        ],
+        "htail_tip_l": [
+          1496,
+          372
+        ],
+        "nose_wheel": [
+          386,
+          588
+        ],
+        "wheel_l": [
+          932,
+          594
+        ],
+        "wheel_r": [
+          684,
+          574
+        ],
+        "lf_radome_bottom": [
+          565,
+          565
+        ]
+      },
+      "features_px": {
+        "port_wingtip_probe_tip": [
+          1148,
+          424
+        ],
+        "windshield_center_top": [
+          310,
+          344
+        ],
+        "port_fwd_bubble": [
+          518,
+          405
+        ],
+        "noaa_fin_emblem": [
+          1266,
+          336
+        ]
+      }
+    },
+    {
+      "id": "wp3d_09_n42rf_front_starboard_inflight",
+      "file": "ext_08_n42rf_inflight_closeup.jpg",
+      "title": "Closeup of NOAA P-3 N42RF in flight; NOAA C-130 N6541C flying outboard of P-3",
+      "source_page_url": "https://commons.wikimedia.org/wiki/File:Closeup_of_NOAA_P-3_N42RF_in_flight;_NOAA_C-130_N6541C_flying_outboard_of_P-3.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/9d/Closeup_of_NOAA_P-3_N42RF_in_flight%3B_NOAA_C-130_N6541C_flying_outboard_of_P-3.jpg",
+      "licence": "Public domain",
+      "author": "NOAA Aircraft Operations Center (public domain)",
+      "date": "Classic NOAA era",
+      "sha256": "ca9021541abd4c289d6b577aa896c30b8b078f4c348db1ecba7814bf7d796cab",
+      "size_px": [
+        1632,
+        1072
+      ],
+      "category": "exterior",
+      "identity": "NOAA Lockheed WP-3D Orion N42RF ('Kermit') in flight (NOAA C-130 N6541C in background)",
+      "variant": "WP-3D Orion classic livery front-starboard 3/4 air-to-air view showing starboard forward bubble window under US flag, nose gust probe, LF radome, starboard T56 nacelles #3/#4, and TDR tail cone",
+      "airborne": true,
+      "gear_down": false,
+      "resection_note": "Clean front-starboard 3/4 airborne complement to user_01 (front-port) and ext_01 (aft-starboard); 6-DoF+f pinhole resection RMS=12.4px (0.64% diag!), HFOV~29.9 deg, dist~70.1m from cam=(+50.9, +48.2, +0.9)m.",
+      "sun": {
+        "azimuth_from_view_deg": 35,
+        "elevation_deg": 55
+      },
+      "landmarks_px": {
+        "nose_tip": [
+          1274,
+          596
+        ],
+        "gust_probe_tip": [
+          1368,
+          574
+        ],
+        "spinner_4": [
+          682,
+          582
+        ],
+        "spinner_3": [
+          826,
+          598
+        ],
+        "wingtip_r": [
+          300,
+          586
+        ],
+        "fin_top": [
+          385,
+          312
+        ],
+        "tdr_tip": [
+          298,
+          534
+        ],
+        "htail_tip_r": [
+          192,
+          502
+        ],
+        "lf_radome_bottom": [
+          990,
+          704
+        ],
+        "lf_radome_fore": [
+          1076,
+          672
+        ],
+        "lf_radome_aft": [
+          908,
+          676
+        ]
+      },
+      "features_px": {
+        "windshield_center_top": [
+          1144,
+          514
+        ],
+        "stbd_fwd_bubble": [
+          996,
+          558
+        ],
+        "stbd_aft_bubble": [
+          638,
+          540
+        ],
+        "noaa_fin_emblem": [
+          396,
+          446
+        ]
+      }
+    },
+    {
+      "id": "wp3d_10_n42rf_flight_deck_wide",
+      "file": "cockpit_01_n42rf_flight_deck_wide.jpg",
+      "title": "Cockpit of NOAA Lockheed WP-3D Orion \"Hurricane Hunter\" (N42RF)",
+      "source_page_url": "https://commons.wikimedia.org/wiki/File:Cockpit_of_NOAA_Lockheed_WP-3D_Orion_\"Hurricane_Hunter\"_(N42RF).jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/c9/Cockpit_of_NOAA_Lockheed_WP-3D_Orion_%22Hurricane_Hunter%22_%28N42RF%29.jpg",
+      "licence": "CC BY 2.0",
+      "author": "NOAA / SENEX Field Campaign (Wikimedia Commons CC BY 2.0)",
+      "date": "2013-06-21",
+      "sha256": "dce848f4f92d498322f2040e4a15bc29d2a36084fa6f262fe2c496f0de2036ac",
+      "size_px": [
+        1024,
+        768
+      ],
+      "category": "interior_flight_deck",
+      "identity": "NOAA Lockheed WP-3D Orion N42RF ('Kermit') 3-crew flight deck looking forward over Flight Engineer station",
+      "variant": "Classic analog 4x4 Allison T56-A-14 center engine block, 4 glareshield fire E-handles, dual 4+4 ganged power levers, 5-tank fuel control deck, AFCS autopilot & WING FLAPS T-handle, twin Lockheed W-yokes",
+      "airborne": false,
+      "gear_down": true,
+      "resection_note": "Primary 3-crew flight-deck wide interior reference. Its landmarks lie nearly in one plane, so focal length was solved separately from the engine instrument columns (3.6 in pitch) and fire handles with the camera standing at FS 280, WL 186 (assumed, +/-8 in).",
+      "sun": null,
+      "landmarks_px": {
+        "fd_compass_mount": [
+          500,
+          122
+        ],
+        "fd_fire_handle_1": [
+          447,
+          179
+        ],
+        "fd_fire_handle_4": [
+          552,
+          179
+        ],
+        "fd_engine_block_center": [
+          534,
+          280
+        ],
+        "fd_pilot_yoke_hub": [
+          222,
+          314
+        ],
+        "fd_copilot_yoke_hub": [
+          766,
+          314
+        ],
+        "fd_power_levers_port": [
+          366,
+          360
+        ],
+        "fd_power_levers_stbd": [
+          625,
+          364
+        ],
+        "fd_flap_handle": [
+          552,
+          428
+        ],
+        "fd_afcs_turn_knob": [
+          496,
+          474
+        ],
+        "fd_rudder_trim_knob": [
+          474,
+          558
+        ]
+      },
+      "features_px": {
+        "fire_handle_2": [
+          481,
+          178
+        ],
+        "fire_handle_3": [
+          516,
+          178
+        ],
+        "t56_torque_eng1": [
+          486,
+          236
+        ],
+        "t56_torque_eng4": [
+          583,
+          236
+        ],
+        "t56_ff_eng1": [
+          486,
+          318
+        ],
+        "t56_ff_eng4": [
+          583,
+          318
+        ]
+      },
+      "focal_px": 673.0
+    },
+    {
+      "id": "wp3d_11_n42rf_flight_station_overhead",
+      "file": "cockpit_02_n42rf_flight_station_ian.jpg",
+      "title": "Flight station of NOAA WP-3D NOAA42 Kermit",
+      "source_page_url": "https://commons.wikimedia.org/wiki/File:Flight_station_of_NOAA_WP-3D_NOAA42_Kermit.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/17/Flight_station_of_NOAA_WP-3D_NOAA42_Kermit.jpg",
+      "licence": "Public domain",
+      "author": "Nick Underwood, NOAA (public domain)",
+      "date": "2023-02-13",
+      "sha256": "de2748e4be60161bad9ee50ee4f9a22640787a42d76eb732a9b0c887d0e66a52",
+      "size_px": [
+        3025,
+        1958
+      ],
+      "category": "interior_flight_deck",
+      "identity": "NOAA Lockheed WP-3D Orion N42RF ('Kermit') 3-crew flight station during Hurricane Ian sortie",
+      "variant": "Active 3-crew ergonomics, full overhead electrical/start/anti-ice & starboard 4x4 oil/hydraulic gauge panel, overhead light bar, standby compass, dual heavy-duty windshield wipers (note post-upgrade glass MFD vs classic analog main dials)",
+      "airborne": true,
+      "gear_down": false,
+      "resection_note": "Overhead panel, windshield framing, wiper, and crew eye-height reference. Fire handle picks corrected and the hidden port lever and turn knob picks removed. Focal length solved separately from the light bar, overhead panel corners, fire handles, and windshield sill posts (+/-15 %).",
+      "sun": null,
+      "landmarks_px": {
+        "fd_compass_mount": [
+          1500,
+          674
+        ],
+        "fd_overhead_light_bar": [
+          1478,
+          475
+        ],
+        "fd_fire_handle_1": [
+          1355,
+          804
+        ],
+        "fd_fire_handle_4": [
+          1610,
+          800
+        ],
+        "fd_power_levers_stbd": [
+          1811,
+          1178
+        ],
+        "fd_overhead_corner_port": [
+          875,
+          443
+        ],
+        "fd_overhead_corner_stbd": [
+          2128,
+          356
+        ]
+      },
+      "features_px": {
+        "pilot_wiper_hub": [
+          870,
+          745
+        ],
+        "copilot_wiper_hub": [
+          2225,
+          760
+        ],
+        "center_post_top": [
+          1490,
+          495
+        ],
+        "center_post_bottom": [
+          1495,
+          860
+        ]
+      },
+      "focal_px": 1700.0
+    },
+    {
+      "id": "wp3d_12_wp3d_cabin_dropsonde_avaps",
+      "file": "cabin_03_wp3d_dropsonde_launch.jpg",
+      "title": "Fly01025 - Flickr - NOAA Photo Library",
+      "source_page_url": "https://commons.wikimedia.org/wiki/File:Fly01025_-_Flickr_-_NOAA_Photo_Library.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/9d/Fly01025_-_Flickr_-_NOAA_Photo_Library.jpg",
+      "licence": "Public domain",
+      "author": "NOAA Photo Library (public domain)",
+      "date": "2010-12",
+      "sha256": "4799509ff2ae65ec510ec1c6b9c0883c93ea30c3d6489530abf03f1444f4d9dd",
+      "size_px": [
+        3264,
+        2448
+      ],
+      "category": "interior_mission_cabin",
+      "identity": "NOAA Lockheed WP-3D Orion aft-starboard AVAPS GPS dropsonde & AXBT launch station",
+      "variant": "Pressurized mission cabin showing cream 19-in AVAPS telemetry rack with dual monitors, burnt-orange swivel seat 02-084, rolled window shade, aluminum floor seat tracks, AXBT floor breech, and white 45-deg AVAPS dropsonde launch tube",
+      "airborne": true,
+      "gear_down": false,
+      "resection_note": "Primary mission-cabin AVAPS dropsonde/AXBT launch workstation interior reference (camera in aft-port aisle looking forward-starboard across FS 705..845).",
+      "sun": null,
+      "landmarks_px": {
+        "cabin_avaps_rack_top_fwd": [
+          320,
+          290
+        ],
+        "cabin_avaps_rack_top_aft": [
+          1375,
+          145
+        ],
+        "cabin_avaps_chute_breech": [
+          2340,
+          1620
+        ],
+        "cabin_avaps_chute_floor": [
+          2740,
+          2230
+        ],
+        "cabin_axbt_chute_mouth": [
+          2160,
+          2110
+        ],
+        "cabin_observer_seat_02_084": [
+          1970,
+          475
+        ],
+        "cabin_window_shade": [
+          1845,
+          130
+        ]
+      },
+      "features_px": {
+        "avaps_monitor_left": [
+          490,
+          430
+        ],
+        "avaps_monitor_right": [
+          725,
+          390
+        ]
+      }
+    }
+  ]
+}

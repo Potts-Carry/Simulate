@@ -1,33 +1,30 @@
 //! `FlockWorld`: deterministic parallel SoA simulation world and geodetic placement helper.
 
+mod error;
 mod init;
 mod step;
 
 use glam::{DVec3, Vec3};
 use sim_geo::{Geodetic, LocalFrame, geodetic_to_ecef};
-use thiserror::Error;
 
+use crate::c2::drills::build_drill;
+use crate::c2::observe::observe_world;
+use crate::c2::{
+    C2Engine, C2Event, DrillKind, FactionObservationSnapshot, Perspective, SwarmControlCommand,
+};
 use crate::dynamics::{build_step_context, compute_centroid_and_heading};
 use crate::grid::SpatialGrid;
 use crate::metrics::{FlockMetrics, compute_metrics};
 use crate::predator::PredatorState;
 use crate::preset::{FlockParams, FlockPreset, InteractionMode, PredatorMode};
 use crate::soa::AgentBuffers;
+use error::check_agent_count;
+pub use error::{FlockError, MAX_AGENT_COUNT};
 use init::initialize_preset_buffers;
 use step::step_buffers;
 
+#[cfg(not(target_arch = "wasm32"))]
 const MAX_WORKERS: usize = 8;
-
-/// Errors returned when constructing or advancing a [`FlockWorld`].
-#[derive(Debug, Error, Clone, PartialEq)]
-pub enum FlockError {
-    /// Requested agent count is zero.
-    #[error("agent count must be at least 1")]
-    EmptyFlock,
-    /// Step delta time was non-finite or non-positive.
-    #[error("invalid timestep dt_s={0}; expected finite value > 0")]
-    InvalidTimestep(f32),
-}
 
 /// Complete serializable snapshot of a [`FlockWorld`] for deterministic restore.
 #[derive(Debug, Clone)]
@@ -40,6 +37,8 @@ pub struct FlockWorldSnapshot {
     pub buffers: AgentBuffers,
     /// Optional active predator state.
     pub predator: Option<PredatorState>,
+    /// Optional active collective C2 engine state.
+    pub c2: Option<C2Engine>,
     /// Accumulated simulation time (s).
     pub time_s: f32,
     /// Deterministic step count.
@@ -98,7 +97,7 @@ impl GeodeticPlacement {
     }
 }
 
-/// Deterministic, zero-allocation-per-step bird flocking and fish schooling world.
+/// Deterministic bird flocking and fish schooling world.
 #[derive(Debug, Clone)]
 pub struct FlockWorld {
     preset: FlockPreset,
@@ -107,6 +106,7 @@ pub struct FlockWorld {
     scratch: AgentBuffers,
     grid: SpatialGrid,
     predator: Option<PredatorState>,
+    c2: Option<C2Engine>,
     time_s: f32,
     step_index: u64,
     seed: u64,
@@ -119,7 +119,8 @@ impl FlockWorld {
     /// Creates a new world for `preset` with `count` agents and runs its default warmup.
     ///
     /// # Errors
-    /// Returns [`FlockError::EmptyFlock`] if `count == 0`.
+    /// Returns [`FlockError::EmptyFlock`] if `count == 0`, and [`FlockError::TooManyAgents`] above
+    /// [`MAX_AGENT_COUNT`].
     pub fn new(preset: FlockPreset, count: usize, seed: u64) -> Result<Self, FlockError> {
         let params = preset.default_params();
         let mut world = Self::with_params(preset, params, count, seed)?;
@@ -134,16 +135,15 @@ impl FlockWorld {
     /// Creates a new world without running warmup steps (useful for custom stepping or tests).
     ///
     /// # Errors
-    /// Returns [`FlockError::EmptyFlock`] if `count == 0`.
+    /// Returns [`FlockError::EmptyFlock`] if `count == 0`, and [`FlockError::TooManyAgents`] above
+    /// [`MAX_AGENT_COUNT`].
     pub fn with_params(
         preset: FlockPreset,
         params: FlockParams,
         count: usize,
         seed: u64,
     ) -> Result<Self, FlockError> {
-        if count == 0 {
-            return Err(FlockError::EmptyFlock);
-        }
+        check_agent_count(count)?;
         let mut buffers = AgentBuffers::with_len(count);
         let scratch = AgentBuffers::with_len(count);
         initialize_preset_buffers(preset, &params, &mut buffers, seed);
@@ -151,10 +151,7 @@ impl FlockWorld {
         let predator =
             PredatorState::for_mode(params.predator_mode, params.predator_speed_mps, centroid);
         let grid = SpatialGrid::with_capacity(count, params.cell_size_m);
-        let worker_cap = std::thread::available_parallelism()
-            .map(std::num::NonZeroUsize::get)
-            .unwrap_or(1)
-            .clamp(1, MAX_WORKERS);
+        let worker_cap = default_worker_cap();
 
         Ok(Self {
             preset,
@@ -163,6 +160,7 @@ impl FlockWorld {
             scratch,
             grid,
             predator,
+            c2: None,
             time_s: 0.0,
             step_index: 0,
             seed,
@@ -170,6 +168,83 @@ impl FlockWorld {
             mean_heading,
             worker_cap,
         })
+    }
+
+    /// Creates a coupled collective-C2 drill world with cohorts, battery rotation,
+    /// spatial fields, and hero actors pre-configured.
+    ///
+    /// # Errors
+    /// Returns [`FlockError::EmptyFlock`] if `count == 0`, and [`FlockError::TooManyAgents`] above
+    /// [`MAX_AGENT_COUNT`].
+    pub fn from_drill(drill: DrillKind, count: usize, seed: u64) -> Result<Self, FlockError> {
+        check_agent_count(count)?;
+        let mut buffers = AgentBuffers::with_len(count);
+        let scratch = AgentBuffers::with_len(count);
+        let (preset, params, mut c2) = build_drill(drill, &mut buffers, seed);
+        let (centroid, mean_heading) = compute_centroid_and_heading(&buffers);
+        let grid = SpatialGrid::with_capacity(count, params.cell_size_m);
+        c2.step_actors_and_tracks(0.0, &buffers, 0);
+        Ok(Self {
+            preset,
+            params,
+            buffers,
+            scratch,
+            grid,
+            predator: None,
+            c2: Some(c2),
+            time_s: 0.0,
+            step_index: 0,
+            seed,
+            centroid,
+            mean_heading,
+            worker_cap: default_worker_cap(),
+        })
+    }
+
+    /// Attaches or replaces the collective C2 engine on this world.
+    pub fn set_c2(&mut self, engine: Option<C2Engine>) {
+        self.c2 = engine;
+    }
+
+    /// Read-only view of the attached collective C2 engine, if enabled.
+    #[must_use]
+    pub fn c2(&self) -> Option<&C2Engine> {
+        self.c2.as_ref()
+    }
+
+    /// Mutable view of the attached collective C2 engine, if enabled.
+    pub fn c2_mut(&mut self) -> Option<&mut C2Engine> {
+        self.c2.as_mut()
+    }
+
+    /// Applies a wire-compatible [`SwarmControlCommand`] deterministically to this world.
+    ///
+    /// A refused command leaves the world as it was.
+    ///
+    /// # Errors
+    /// Returns a [`FlockError`] saying what is wrong with the command.
+    pub fn apply_command(&mut self, cmd: &SwarmControlCommand) -> Result<Vec<C2Event>, FlockError> {
+        if let SwarmControlCommand::LoadDrill {
+            drill,
+            agent_count,
+            seed,
+        } = cmd
+        {
+            let kind =
+                DrillKind::from_id(drill).ok_or_else(|| FlockError::UnknownDrill(drill.clone()))?;
+            *self = Self::from_drill(kind, *agent_count, *seed)?;
+            return Ok(Vec::new());
+        }
+        let mut engine = self.c2.clone().unwrap_or_default();
+        let events = engine.apply_command(cmd, &mut self.buffers, &mut self.params, self.time_s)?;
+        self.c2 = Some(engine);
+        Ok(events)
+    }
+
+    /// Produces an honest perspective-filtered [`FactionObservationSnapshot`] for `perspective`.
+    #[must_use]
+    pub fn observe(&self, perspective: Perspective) -> FactionObservationSnapshot {
+        observe_world(self, perspective)
     }
 
     /// Active preset.
@@ -251,7 +326,8 @@ impl FlockWorld {
 
     /// Advances the entire flock deterministically by `dt_s` seconds.
     ///
-    /// Performs zero heap allocations per step after initialization.
+    /// Agent, grid, and scratch buffers are reused between steps. An attached C2 engine allocates
+    /// a little to rebuild its contact tracks.
     pub fn step(&mut self, dt_s: f32) {
         let dt = dt_s.clamp(1e-4, 0.05);
         let cell_size = self.choose_cell_size();
@@ -269,6 +345,9 @@ impl FlockWorld {
         if let Some(pred) = &mut self.predator {
             pred.step(dt, centroid, heading);
         }
+        if let Some(c2) = &mut self.c2 {
+            c2.step_actors_and_tracks(dt, &self.buffers, self.step_index);
+        }
 
         let ctx = build_step_context(
             self.preset,
@@ -277,6 +356,7 @@ impl FlockWorld {
             self.step_index,
             centroid,
             self.predator.as_ref(),
+            self.c2.as_ref(),
         );
 
         step_buffers(
@@ -290,6 +370,9 @@ impl FlockWorld {
         std::mem::swap(&mut self.buffers, &mut self.scratch);
         self.time_s += dt;
         self.step_index = self.step_index.wrapping_add(1);
+        if let Some(c2) = &mut self.c2 {
+            c2.apply_battery_rotation(&mut self.buffers, self.time_s);
+        }
     }
 
     /// Computes live collective-motion order parameters and diagnostics.
@@ -312,6 +395,7 @@ impl FlockWorld {
             params: self.params.clone(),
             buffers: self.buffers.clone(),
             predator: self.predator.clone(),
+            c2: self.c2.clone(),
             time_s: self.time_s,
             step_index: self.step_index,
             seed: self.seed,
@@ -328,6 +412,7 @@ impl FlockWorld {
             self.scratch = AgentBuffers::with_len(n);
         }
         self.predator.clone_from(&snapshot.predator);
+        self.c2.clone_from(&snapshot.c2);
         self.time_s = snapshot.time_s;
         self.step_index = snapshot.step_index;
         self.seed = snapshot.seed;
@@ -349,4 +434,17 @@ impl FlockWorld {
             }
         }
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn default_worker_cap() -> usize {
+    std::thread::available_parallelism()
+        .map(std::num::NonZeroUsize::get)
+        .unwrap_or(1)
+        .clamp(1, MAX_WORKERS)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn default_worker_cap() -> usize {
+    1
 }

@@ -3,7 +3,9 @@
 
 use sim_core::{EngineStartMode, KinematicModel, VehicleState};
 use sim_geo::{Geodetic, UtcTime};
-use sim_pack::{builtin_c172p_package, builtin_c172s_package, builtin_p38g_package};
+use sim_pack::{
+    builtin_c172p_package, builtin_c172s_package, builtin_p38g_package, builtin_wp3d_package,
+};
 
 use super::autopilot_c172::AutopilotC172;
 use super::aviate_rigs::{
@@ -12,8 +14,8 @@ use super::aviate_rigs::{
 use super::jsbsim::{build_jsbsim_parked, build_jsbsim_plant};
 use super::{
     FBW_GROUND_FALLBACK_AGL_M, FreeFlightPlant, FreeFlightVehicle, KINEMATIC_PARKED_HEIGHT_M,
-    P38G_STATIC_PITCH_RAD, PageFeed, X500_AIRBORNE_HOVER_AGL_M, X500_GROUND_HOVER_M, chain_rig,
-    p38g_gear_height_m,
+    P38G_STATIC_PITCH_RAD, PageFeed, WP3D_STATIC_PITCH_RAD, X500_AIRBORNE_HOVER_AGL_M,
+    X500_GROUND_HOVER_M, chain_rig, p38g_gear_height_m, wp3d_gear_height_m,
 };
 use crate::error::AppSimError;
 use crate::supervisor_rig::{DELAWARE_RUNWAY_BEARING_RAD, default_delaware_spawn};
@@ -85,6 +87,10 @@ impl FreeFlightPlant {
             FreeFlightVehicle::JsbsimP38g => {
                 let pkg = builtin_p38g_package().map_err(sim_scenario::ScenarioError::from)?;
                 build_jsbsim_plant(&pkg, spawn, heading_rad, 95.0, field_elev_m)
+            }
+            FreeFlightVehicle::JsbsimWp3d => {
+                let pkg = builtin_wp3d_package().map_err(sim_scenario::ScenarioError::from)?;
+                build_jsbsim_plant(&pkg, spawn, heading_rad, 115.0, field_elev_m)
             }
             FreeFlightVehicle::AviateX500Direct => {
                 let hover_spawn = Geodetic {
@@ -174,16 +180,8 @@ impl FreeFlightPlant {
                     weather,
                 )?)))
             }
-            FreeFlightVehicle::JsbsimP38g => {
-                let pkg = builtin_p38g_package().map_err(sim_scenario::ScenarioError::from)?;
-                build_jsbsim_parked(
-                    &pkg,
-                    spawn,
-                    heading_rad,
-                    engine,
-                    p38g_gear_height_m(),
-                    P38G_STATIC_PITCH_RAD,
-                )
+            FreeFlightVehicle::JsbsimP38g | FreeFlightVehicle::JsbsimWp3d => {
+                spawn_parked_warbird_or_orion(vehicle, spawn, heading_rad, engine)
             }
             FreeFlightVehicle::AviateX500Direct => {
                 let mut at = spawn;
@@ -219,4 +217,27 @@ impl FreeFlightPlant {
             .into()),
         }
     }
+}
+
+fn spawn_parked_warbird_or_orion(
+    vehicle: FreeFlightVehicle,
+    spawn: Geodetic,
+    heading_rad: f64,
+    engine: EngineStartMode,
+) -> Result<FreeFlightPlant, AppSimError> {
+    let (pkg, gear_height_m, pitch_rad) = if vehicle == FreeFlightVehicle::JsbsimWp3d {
+        (
+            builtin_wp3d_package(),
+            wp3d_gear_height_m(),
+            WP3D_STATIC_PITCH_RAD,
+        )
+    } else {
+        (
+            builtin_p38g_package(),
+            p38g_gear_height_m(),
+            P38G_STATIC_PITCH_RAD,
+        )
+    };
+    let pkg = pkg.map_err(sim_scenario::ScenarioError::from)?;
+    build_jsbsim_parked(&pkg, spawn, heading_rad, engine, gear_height_m, pitch_rad)
 }

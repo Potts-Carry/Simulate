@@ -53,8 +53,8 @@ pub use host::ThreadedHost;
 pub use host::{DisplayFrame, FrameSeq, HostError, InlineHost, ShutdownReport, SimHost};
 pub use instrument::{SourceValidity, StampedReading};
 pub use instrument_panel::{
-    CARDS_PER_SLOT, DRUM_WHEELS_PER_SLOT, EngineGauges, EngineReadout, FUEL_TANKS,
-    InstrumentNeedles, NEEDLE_HANDS_PER_SLOT, NEEDLE_SLOTS,
+    AVGAS_LB_PER_GAL, CARDS_PER_SLOT, DRUM_WHEELS_PER_SLOT, EngineGauges, EngineReadout,
+    FUEL_TANKS, InstrumentNeedles, NEEDLE_HANDS_PER_SLOT, NEEDLE_SLOTS,
 };
 pub use jsbsim_fdm::{
     AirframeArticulation, EngineStartMode, EngineStatus, JSBSIM_DEFAULT_PERIOD, JsbsimFdmBlock,
@@ -88,7 +88,7 @@ pub use turbulence::{
 pub use virtual_camera::{
     AirframeVisibility, CameraCaptureEvent, FlybyTracker, MOCK_CAMERA_REPLAY_SCHEMA_VERSION,
     MockCameraIntrinsicsMeta, MockCameraPoseMeta, MockCameraReplayManifest, MockCameraReplayRecord,
-    REPLAY_MODE_METADATA_ONLY, SemanticObjectObservation, SolarLightingHint,
+    REPLAY_MODE_METADATA_ONLY, SemanticObjectObservation, SolarLightingHint, SpectatorRig,
     VirtualCameraPlacement, VirtualCameraRigBlock, VirtualCameraRigSnapshot, VirtualCameraSpec,
 };
 pub use visual_harness::{

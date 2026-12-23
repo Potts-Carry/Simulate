@@ -64,9 +64,9 @@ pub enum CockpitAction {
     ToggleFlapHoldValve,
     /// `I`: cycle radiator coolant flaps & oil cooler shutters (`20%` → `60%` → `100%` → `0%`).
     CycleCoolingFlaps,
-    /// `Z`: toggle Curtiss Electric full feathering on the port propeller (`85°` edge-on).
+    /// `Z`: feather or unfeather the outermost port propeller (`85°` edge-on).
     ToggleFeatherLeft,
-    /// `X`: toggle Curtiss Electric full feathering on the starboard propeller (`85°` edge-on).
+    /// `X`: feather or unfeather the outermost starboard propeller (`85°` edge-on).
     ToggleFeatherRight,
     /// `,`: bug HSI heading `5°` left.
     HeadingBugLeft,
@@ -194,6 +194,7 @@ fn radio_key(code: KeyCode, repeat: bool) -> Option<crate::host_guidance::radio:
 
 /// Applies discrete aircraft [`SystemControls`](sim_core::SystemControls) actions to `flight`.
 pub fn apply_aircraft_system_action(action: CockpitAction, flight: &mut Flight) {
+    let engines = flight.articulation().gauges.engine_count;
     flight.update_system_controls(|sys| match action {
         CockpitAction::FlapsDown => sys.flaps_norm = (sys.flaps_norm + FLAP_STEP).clamp(0.0, 1.0),
         CockpitAction::FlapsUp => sys.flaps_norm = (sys.flaps_norm - FLAP_STEP).clamp(0.0, 1.0),
@@ -229,14 +230,8 @@ pub fn apply_aircraft_system_action(action: CockpitAction, flight: &mut Flight) 
             sys.coolant_flap_norm = [next; 2];
             sys.oil_shutter_norm = [next; 2];
         }
-        CockpitAction::ToggleFeatherLeft => {
-            let [fl, fr] = sys.prop_feather;
-            sys.prop_feather = [!fl, fr];
-        }
-        CockpitAction::ToggleFeatherRight => {
-            let [fl, fr] = sys.prop_feather;
-            sys.prop_feather = [fl, !fr];
-        }
+        CockpitAction::ToggleFeatherLeft => sys.toggle_outer_feather(false, engines),
+        CockpitAction::ToggleFeatherRight => sys.toggle_outer_feather(true, engines),
         CockpitAction::Radio(_)
         | CockpitAction::CycleViewport
         | CockpitAction::CycleVirtualCamera

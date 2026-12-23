@@ -352,7 +352,6 @@ extension String {
 
 private extension String {
     var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
-    var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
 
     /// The first characters, ending with a whole word.
     func beginning(_ length: Int) -> String {

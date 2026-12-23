@@ -245,25 +245,23 @@ impl Node for WeatherCockpitPassNode {
                 &gpu.dummy_depth_bind,
             ),
         };
-        let backdrop_bg = prepare_backdrop_bg(
-            &mut render_context.command_encoder,
-            render_target,
-            slot_gpu,
-            gpu,
-        );
-        let mut pass = begin_resolved_pass(
-            &mut render_context.command_encoder,
-            WEATHER_COCKPIT_PASS,
-            render_target,
-        );
-        pass.set_bind_group(0, &slot_gpu.common_bind_group, &[]);
-        pass.set_bind_group(1, backdrop_bg, &[]);
-        pass.set_bind_group(2, depth_bg, &[]);
+        let encoder = &mut render_context.command_encoder;
+        // Rain falls outside the glass. Draw it first, so wet glass refracts it too
+        // instead of painting a rainless copy of the scene over it.
         if slot_gpu.precip_instances > 0 {
+            let mut pass = begin_resolved_pass(encoder, "falling precipitation", render_target);
+            pass.set_bind_group(0, &slot_gpu.common_bind_group, &[]);
+            pass.set_bind_group(1, &gpu.dummy_backdrop_bind, &[]);
+            pass.set_bind_group(2, depth_bg, &[]);
             pass.set_pipeline(precip_pipe);
             pass.draw(0..6, 0..slot_gpu.precip_instances);
         }
         if slot_gpu.draw_windshield {
+            let backdrop_bg = prepare_backdrop_bg(encoder, render_target, slot_gpu, gpu);
+            let mut pass = begin_resolved_pass(encoder, WEATHER_COCKPIT_PASS, render_target);
+            pass.set_bind_group(0, &slot_gpu.common_bind_group, &[]);
+            pass.set_bind_group(1, backdrop_bg, &[]);
+            pass.set_bind_group(2, depth_bg, &[]);
             draw_windshield_layer(
                 &mut pass,
                 world,

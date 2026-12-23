@@ -47,6 +47,7 @@ struct PadPlanSheet: View {
     var onInspectPlate: (PresentedPlateRequest) -> Void = { _ in }
     var onPinnedPlateToMap: (PinnedMapPlate) -> Void = { _ in }
     var onFocusProfileFix: (VerticalProfileFixPoint, [VerticalProfileFixPoint]) -> Void = { _, _ in }
+    var onShowAirspace: (InspectedAirspace) -> Void = { _ in }
     var onShowRoute: () -> Void = {}
 
     @Environment(\.dismiss) private var dismiss
@@ -120,10 +121,13 @@ struct PadPlanSheet: View {
                 onBriefingLoaded: finish(with:)
             )
         case .profile:
-            PadPlanProfileTab(controller: controller, slot: slot) { fix, fixes in
+            PadPlanProfileTab(controller: controller, slot: slot, onShowAirspace: {
+                onShowAirspace($0)
+                height = .padPlanShort
+            }, onFocusFix: { fix, fixes in
                 onFocusProfileFix(fix, fixes)
                 dismiss()
-            }
+            })
         case .file:
             PadIcaoFlightPlanFormContent(
                 controller: controller, onNotice: { notice = $0 },

@@ -43,7 +43,7 @@ pub(crate) use gpu::{DialLayer, UsdPassState, create_draw_bind_group_layout};
 pub(crate) use library::{AircraftLibrary, AssetKey, SharedAircraftLibrary};
 pub use library::{OwnshipVisualKind, StructuralDatum, TrafficModelId};
 pub(crate) use node::{USD_SHADOW_PASS, cabin_silhouette, draw_reflected_ownship};
-pub(crate) use shadow::{ShadowFrame, ownship_shadow};
+pub(crate) use shadow::{ShadowFrame, ownship_in, ownship_shadow};
 pub(crate) use skiway::PolarSkiwayKey;
 pub(crate) use sky::SkyLight;
 pub(crate) use textures::AssetTexturesGpu;
@@ -164,6 +164,8 @@ pub(crate) struct AircraftSlotView<'a> {
     pub(crate) shutter_s: f64,
     /// Whether ownship 3D cockpit controls (yoke/stick/column) are hidden in interior views.
     pub(crate) hide_cockpit_controls: bool,
+    /// Whether the windshield pass is drawing the sweeping wiper itself.
+    pub(crate) wipers_on_glass: bool,
 }
 
 /// Transform pair placing a part into anchor ENU and clip space.
@@ -249,6 +251,15 @@ fn pack_polar_skiway(
     }
 }
 
+/// Whether the crew see the inner face of `part`, a skin panel round their cabin.
+fn is_shell_seen_from_inside(part: &crate::UsdMeshPart) -> bool {
+    matches!(
+        part.role,
+        PartRole::CabinInterior | PartRole::CabinExterior | PartRole::NoseCowling
+    ) && !part.prim_path.contains("Livery")
+        && !part.prim_path.contains("Stripe")
+}
+
 fn pack_instance(
     library: &AircraftLibrary,
     instance: &AircraftInstance,
@@ -288,17 +299,13 @@ fn pack_instance(
         let Some(part) = asset.parts().get(part_draw.part_index) else {
             continue;
         };
-        if hide_controls && part.role == PartRole::CockpitControl {
+        let own_cockpit = instance.ownship && role == SlotCameraRole::CockpitInterior;
+        let wiper_on_glass =
+            view.wipers_on_glass && own_cockpit && part.prim_path.contains("/Wipers/");
+        if wiper_on_glass || (hide_controls && part.role == PartRole::CockpitControl) {
             continue;
         }
-        let interior_shell = instance.ownship
-            && role == SlotCameraRole::CockpitInterior
-            && matches!(
-                part.role,
-                PartRole::CabinInterior | PartRole::CabinExterior | PartRole::NoseCowling
-            )
-            && !part.prim_path.contains("Livery")
-            && !part.prim_path.contains("Stripe");
+        let interior_shell = own_cockpit && is_shell_seen_from_inside(part);
         let (distance, mut draw) = pack_part(
             asset_key,
             part,
@@ -346,7 +353,9 @@ fn draw_params(part: &crate::UsdMeshPart, part_draw: &crate::UsdPartDraw, kind: 
 
 fn material_kind(part: &crate::UsdMeshPart, disc: bool, translucent: bool, radio: bool) -> f32 {
     if disc {
-        if part.prim_path.contains("P38") {
+        if part.prim_path.contains("Wp3d") || part.prim_path.contains("4Blade") {
+            3.8
+        } else if part.prim_path.contains("P38") {
             3.0
         } else {
             2.0

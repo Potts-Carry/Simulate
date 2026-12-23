@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use sim_core::VirtualCameraSpec;
 use sim_pack::{
     CameraViewSet, LoadedSyspack, PackError, builtin_c172p_package, builtin_c172s_package,
-    builtin_p38g_package, builtin_x500_package,
+    builtin_p38g_package, builtin_wp3d_package, builtin_x500_package,
 };
 use tracing::warn;
 
@@ -33,6 +33,7 @@ pub struct VehicleCameraSuite {
 static C172_SUITE: OnceLock<VehicleCameraSuite> = OnceLock::new();
 static C172P_SUITE: OnceLock<VehicleCameraSuite> = OnceLock::new();
 static P38_SUITE: OnceLock<VehicleCameraSuite> = OnceLock::new();
+static WP3D_SUITE: OnceLock<VehicleCameraSuite> = OnceLock::new();
 static X500_SUITE: OnceLock<VehicleCameraSuite> = OnceLock::new();
 
 /// `vehicle`'s camera suite, built once from its embedded package.
@@ -54,6 +55,9 @@ pub fn vehicle_camera_suite(vehicle: FreeFlightVehicle) -> &'static VehicleCamer
         }
         FreeFlightVehicle::JsbsimP38g => {
             P38_SUITE.get_or_init(|| suite(vehicle, package_views("p38g", builtin_p38g_package())))
+        }
+        FreeFlightVehicle::JsbsimWp3d => {
+            WP3D_SUITE.get_or_init(|| suite(vehicle, package_views("wp3d", builtin_wp3d_package())))
         }
         FreeFlightVehicle::AviateX500Direct => {
             #[cfg(feature = "web-lazy-hangar")]

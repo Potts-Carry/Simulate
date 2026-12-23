@@ -3,7 +3,7 @@ use sim_core::{AirframeVisibility, VehicleState, VirtualCameraPlacement};
 use sim_geo::Geodetic;
 
 use super::*;
-use crate::{builtin_c172_package, builtin_p38g_package};
+use crate::{builtin_c172_package, builtin_p38g_package, builtin_wp3d_package};
 
 const P38_EYE_FRD_M: DVec3 = DVec3::new(0.42, 0.0, -0.68);
 
@@ -58,6 +58,7 @@ fn every_builtin_view_resolves_to_a_usable_camera() {
         builtin_c172_package().unwrap(),
         crate::builtin_c172p_package().unwrap(),
         builtin_p38g_package().unwrap(),
+        builtin_wp3d_package().unwrap(),
     ] {
         for spec in package.camera_view_set().virtual_cameras(P38_EYE_FRD_M) {
             let (pose, intrinsics) = spec.pose_and_intrinsics(&parked(), DVec3::ZERO).unwrap();
@@ -187,6 +188,18 @@ fn jsbsim_meta_extracts_gear_height_and_eyepoint_across_units() {
         "p38 gear height {p38_gear_m}"
     );
 
+    let wp3d = builtin_wp3d_package().unwrap();
+    let wp3d_gear_m = wp3d.jsbsim_parked_gear_height_m().unwrap();
+    assert!(
+        (wp3d_gear_m - 2.995).abs() < 0.05,
+        "wp3d gear height {wp3d_gear_m}"
+    );
+    let wp3d_eye = wp3d.jsbsim_eyepoint_structural_in().map(DVec3::from);
+    assert!(
+        wp3d_eye.is_some_and(|p| p.abs_diff_eq(DVec3::new(237.0, -24.0, 184.0), 0.05)),
+        "{wp3d_eye:?}"
+    );
+
     let ft_xml = r#"<fdm_config>
       <metrics><location name="EYEPOINT" unit="FT"><x>10.0</x><y>-2.0</y><z>1.5</z></location></metrics>
       <mass_balance><location name="CG" unit="M"><x>0</x><y>0</y><z>0.2</z></location></mass_balance>
@@ -201,4 +214,62 @@ fn jsbsim_meta_extracts_gear_height_and_eyepoint_across_units() {
     assert!((ep[0] - 120.0).abs() < 1e-6);
     assert!((ep[1] + 24.0).abs() < 1e-6);
     assert!((ep[2] - 18.0).abs() < 1e-6);
+}
+
+#[test]
+fn wp3d_declares_all_22_exterior_flight_deck_and_mission_cabin_views() {
+    let wp3d = builtin_wp3d_package().unwrap();
+    let views = wp3d.camera_view_set();
+    assert_eq!(views.views.len(), 22);
+    let ids: Vec<&str> = views.views.iter().map(|v| v.id.as_str()).collect();
+    for id in [
+        "chase",
+        "wingman_stbd_rear",
+        "wingman_port_front",
+        "flyby_front",
+        "side_profile_port",
+        "top_down",
+        "belly_lf_radar",
+        "tail_tdr_radar",
+        "parked_ramp",
+        "wingtip_left_inward",
+        "wingtip_right_inward",
+        "ground_spotter",
+        "cockpit_captain",
+        "cockpit_copilot",
+        "cockpit_flight_engineer",
+        "cockpit_t56_engine_stack",
+        "cockpit_overhead_panel",
+        "cockpit_port_engines",
+        "cabin_forward_to_aft",
+        "cabin_flight_director_radar",
+        "cabin_avaps_dropsonde",
+        "cabin_port_observer_bubble",
+    ] {
+        assert!(ids.contains(&id), "WP-3D lacks view {id}: {ids:?}");
+    }
+    let span = wp3d.jsbsim_wingspan_m().unwrap();
+    assert!((span - 30.38).abs() < 0.02, "WP-3D span {span} m");
+    let (back, up) = views.chase_offsets_m().unwrap();
+    assert!(back > 40.0 && back / span > 1.4 && up > 10.0, "{back} {up}");
+
+    let wp3d_eye_frd = DVec3::new(9.04, -0.546, -0.787);
+    let state = parked();
+    for (view, spec) in views.views.iter().zip(views.virtual_cameras(wp3d_eye_frd)) {
+        let (pose, intrinsics) = spec.pose_and_intrinsics(&state, DVec3::ZERO).unwrap();
+        assert!(
+            pose.position_ecef.is_finite() && intrinsics.is_usable(),
+            "{}",
+            view.id
+        );
+        let to_body = |frd: [f64; 3]| state.position_ecef + state.attitude * DVec3::from(frd);
+        if let ViewPlacement::CockpitLook {
+            eye_shift_frd_m, ..
+        } = view.placement
+        {
+            let eye = to_body((wp3d_eye_frd + DVec3::from(eye_shift_frd_m)).to_array());
+            assert!(pose.position_ecef.distance(eye) < 1e-6, "{}", view.id);
+            assert_eq!(spec.airframe, AirframeVisibility::PilotEye, "{}", view.id);
+        }
+    }
 }

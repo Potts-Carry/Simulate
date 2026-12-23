@@ -61,3 +61,25 @@ fn nonzero_edr_scales_rms_and_preserves_snapshot_replay_and_seed_uniqueness() {
     }
     assert_eq!(light.output(), expected_end);
 }
+
+#[test]
+fn every_gust_axis_reaches_the_strength_its_dissipation_rate_implies() {
+    let mut block = TurbulenceBlock::new(TurbulenceConfig::default()).unwrap();
+    let input = TurbulenceInput {
+        airspeed_m_s: 130.0,
+        altitude_agl_m: 3_000.0,
+        ..input_with_edr(0.5)
+    };
+    let mut energy = DVec3::ZERO;
+    let steps = 400_000_u32;
+    for _ in 0..steps {
+        block.step(&input).unwrap();
+        let gust = block.output().gust_body_m_s;
+        energy += gust * gust;
+    }
+    // Above 610 m the three axes share sigma = 7 x EDR.
+    for axis in (energy / f64::from(steps)).to_array() {
+        let rms = axis.sqrt();
+        assert!((3.2..3.8).contains(&rms), "gust strength {rms} m/s");
+    }
+}

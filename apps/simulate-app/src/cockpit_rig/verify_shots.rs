@@ -40,7 +40,9 @@ mod runway_lighting;
 mod size;
 mod space_chrome;
 mod vehicle_views;
+mod wp3d_photomatch;
 mod x500;
+
 const SHOT_SIZE: [u32; 2] = [1280, 720];
 
 struct VerifyHarness {
@@ -457,7 +459,6 @@ fn render_runway_cockpit_and_hud_verification_shots() -> Result<(), AppSimError>
         .supervisor_mut()
         .set_viewport_mode(OperatorViewportMode::Cockpit);
     h.rig.set_show_conformal_hud(true);
-
     for (code, file) in [
         ("KEWR", "09_kewr_runway_cockpit_hud.png"),
         ("47N", "10_47n_runway_cockpit_hud.png"),
@@ -477,7 +478,6 @@ fn render_runway_cockpit_and_hud_verification_shots() -> Result<(), AppSimError>
             h.settle_and_draw_flight(&dir.join(file))?;
         }
     }
-
     h.rig
         .supervisor_mut()
         .set_free_aerodrome(AerodromeId::DoverKdov);

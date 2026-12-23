@@ -300,6 +300,7 @@ fn vehicle_beacon_label(vehicle: FreeFlightVehicle) -> &'static str {
         FreeFlightVehicle::JsbsimC172 => "C-172S",
         FreeFlightVehicle::JsbsimC172p => "C-172P",
         FreeFlightVehicle::JsbsimP38g => "P-38G",
+        FreeFlightVehicle::JsbsimWp3d => "WP-3D",
         FreeFlightVehicle::AviateX500Direct => "X500",
         FreeFlightVehicle::AviateFixedWingDirect | FreeFlightVehicle::C172Mission => "C-172S Chain",
         FreeFlightVehicle::Kinematic => "Kinematic",

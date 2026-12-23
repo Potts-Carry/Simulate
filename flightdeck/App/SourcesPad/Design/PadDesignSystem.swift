@@ -50,8 +50,14 @@ extension Color {
     static let padWell = PadTheme.control
     static let padLine = PadTheme.separator
     static let padGround = Color(.sRGB, red: 0.52, green: 0.44, blue: 0.36, opacity: 1)
+    /// Foot of the ground in a side view.
+    static let padGroundDeep = Color(.sRGB, red: 0.33, green: 0.30, blue: 0.28, opacity: 1)
     static let padSky = Color(.sRGB, red: 0.10, green: 0.13, blue: 0.18, opacity: 1)
     static let padFreezing = Color(.sRGB, red: 0.55, green: 0.80, blue: 1.00, opacity: 1)
+    /// Airspace has the colours that the 3D map gives it (`AirspaceClassStyle` in the core).
+    static let padClassB = Color(.sRGB, red: 0.18, green: 0.58, blue: 0.98, opacity: 1)
+    static let padClassC = Color(.sRGB, red: 0.82, green: 0.24, blue: 0.68, opacity: 1)
+    static let padClassD = Color(.sRGB, red: 0.28, green: 0.74, blue: 0.96, opacity: 1)
 }
 
 /// How serious something is. Always shown as a symbol with words, never as a colour alone.
@@ -501,6 +507,12 @@ enum PadFormat {
     /// Altitude to the nearest step, for values that are not known more closely.
     static func nearest(_ step: Double, _ feet: Double) -> String { altitude((feet / step).rounded() * step) }
 
+    /// Altitude to the nearest 100 ft with its reference, for text that also names heights above ground.
+    static func msl(_ feet: Double) -> String {
+        let nearest = nearest(100, feet)
+        return nearest.hasPrefix("FL") ? nearest : "\(nearest) MSL"
+    }
+
     /// Height that is not a flight level, such as a ceiling above the airport.
     static func feet(_ feet: Double) -> String {
         let whole = Int(abs(feet).rounded()).formatted(.number.locale(Locale(identifier: "en_US")))
@@ -535,7 +547,7 @@ enum PadFormat {
     }
 
     static func ceiling(_ conditions: StationConditions) -> String {
-        if let feet = conditions.ceilingFt { return self.feet(feet) }
+        if let feet = conditions.ceilingFt { return "\(self.feet(feet)) AGL" }
         return conditions.skyReported ? "None" : "Not reported"
     }
 
@@ -550,4 +562,9 @@ enum PadFormat {
         if minutes < 60 { return "\(minutes) min ago" }
         return "\(minutes / 60) h \(minutes % 60) min ago"
     }
+}
+
+extension String {
+    /// For a phrase that continues a sentence.
+    var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
 }

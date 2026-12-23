@@ -16,3 +16,6 @@ sim-core = { workspace = true }
 sim-geo = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

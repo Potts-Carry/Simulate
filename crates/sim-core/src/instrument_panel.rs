@@ -5,7 +5,7 @@
 /// Indicate's analog dials holds, an altimeter's three hands and a spare.
 pub const NEEDLE_HANDS_PER_SLOT: usize = 4;
 /// Instrument-pack layout slots whose needles an airframe can draw.
-pub const NEEDLE_SLOTS: usize = 24;
+pub const NEEDLE_SLOTS: usize = 32;
 
 const CHANNELS: usize = NEEDLE_SLOTS * NEEDLE_HANDS_PER_SLOT;
 /// Digit wheels of the drum window one layout slot may carry, such as a
@@ -223,7 +223,13 @@ impl InstrumentNeedles {
 }
 
 /// Fuel tanks whose contents an airframe reports.
-pub const FUEL_TANKS: usize = 4;
+pub const FUEL_TANKS: usize = 5;
+
+/// Aviation gasoline, lb per US gallon: the fuel of an airframe that names no other.
+pub const AVGAS_LB_PER_GAL: f64 = 6.0;
+
+/// Maximum engines whose gauges an airframe reports.
+pub const MAX_ENGINES: usize = 4;
 
 /// What one engine's gauges read from the plant.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -242,6 +248,14 @@ pub struct EngineReadout {
     pub oil_temp_deg_f: f64,
     /// Oil pressure, psi.
     pub oil_pressure_psi: f64,
+    /// Turbine shaft horsepower, hp (`0.0` on piston engines).
+    pub power_hp: f64,
+    /// Inter-turbine temperature, °C (`0.0` on piston engines).
+    pub itt_deg_c: f64,
+    /// Gas-generator speed, percent (`0.0` on piston engines).
+    pub n1_pct: f64,
+    /// Propeller shaft torque, lb·ft (`0.0` on piston engines).
+    pub torque_ft_lb: f64,
 }
 
 impl Default for EngineReadout {
@@ -254,22 +268,49 @@ impl Default for EngineReadout {
             cht_deg_f: 70.0,
             oil_temp_deg_f: 70.0,
             oil_pressure_psi: 0.0,
+            power_hp: 0.0,
+            itt_deg_c: 0.0,
+            n1_pct: 0.0,
+            torque_ft_lb: 0.0,
         }
     }
 }
 
-/// The engine and fuel readings a cockpit's gauges show, for up to a twin.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+/// The engine and fuel readings a cockpit's gauges show, for up to four engines.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EngineGauges {
-    /// The left, or only, engine first. A single engine's second entry
-    /// mirrors its first gauges but burns no fuel.
-    pub engines: [EngineReadout; 2],
+    /// Engine readings in flight-model order (`0..4`). A single engine's
+    /// second entry mirrors its first gauges but burns no fuel; unused
+    /// entries stay at default (`fuel_flow_gph = 0.0`).
+    pub engines: [EngineReadout; MAX_ENGINES],
+    /// Engines the airframe has; entries past this many repeat or stay at default.
+    pub engine_count: usize,
     /// Contents of each fuel tank in the flight model's order, lb; `None`
     /// past the airframe's last tank.
     pub fuel_tanks_lbs: [Option<f64>; FUEL_TANKS],
+    /// Density of the fuel aboard, lb per US gallon. Relates the tanks' weights and the engines'
+    /// volume flows.
+    pub fuel_lb_per_gal: f64,
+}
+
+impl Default for EngineGauges {
+    fn default() -> Self {
+        Self {
+            engines: [EngineReadout::default(); MAX_ENGINES],
+            engine_count: 1,
+            fuel_tanks_lbs: [None; FUEL_TANKS],
+            fuel_lb_per_gal: AVGAS_LB_PER_GAL,
+        }
+    }
 }
 
 impl EngineGauges {
+    /// Readings of engine `index` (`0..4`), or `None` beyond capacity.
+    #[must_use]
+    pub fn engine(&self, index: usize) -> Option<&EngineReadout> {
+        self.engines.get(index)
+    }
+
     /// Fuel consumption of every engine together, US gallons per hour.
     #[must_use]
     pub fn total_fuel_flow_gph(&self) -> f64 {

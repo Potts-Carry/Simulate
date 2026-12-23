@@ -29,6 +29,7 @@ mod c172s;
 mod ortho;
 mod p38g;
 mod shots;
+mod wp3d;
 
 use shots::{C172_GROUND, P38G_GROUND};
 

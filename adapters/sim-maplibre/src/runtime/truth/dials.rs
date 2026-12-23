@@ -6,7 +6,8 @@ use super::{AircraftSlotView, SlotCameraRole, TruthSceneFrame, TruthSceneMap};
 use crate::{
     atmosphere::post::redraw_dials,
     usd_pass::{
-        AircraftInstance, AssetKey, DialLayer, UsdPassState, pack_slot_draws, sun_in_anchor_enu,
+        AircraftInstance, AssetKey, DialLayer, UsdPassState, ownship_in, pack_slot_draws,
+        sun_in_anchor_enu,
     },
 };
 use sim_core::InstrumentNeedles;
@@ -34,7 +35,7 @@ impl TruthSceneMap {
         ) {
             return None;
         }
-        let aircraft = *frame.aircraft.iter().find(|a| a.ownship)?;
+        let aircraft = *ownship_in(frame.aircraft, self.otw_slot)?;
         let library = self.aircraft_library.try_borrow().ok()?;
         let (asset, _) = library.asset_for_instance(true, aircraft.model_id)?;
         let (sun, raw) = sun_in_anchor_enu(frame.otw_stamp.as_ref()?, self.sun_ecef);
@@ -76,6 +77,7 @@ impl TruthSceneMap {
             slot,
             shutter_s: self.shutter_s,
             hide_cockpit_controls: eye.hide_controls,
+            wipers_on_glass: false,
         };
         eye.aircraft.articulation.instrument_needles = needles;
         let mut draws = pack_slot_draws(&library, &[eye.aircraft], None, &view);

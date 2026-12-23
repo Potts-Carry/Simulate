@@ -12,7 +12,7 @@ use sim_scenery::{
 };
 
 use super::{TruthSceneFrame, TruthSceneMap, sun_in_anchor_enu};
-use crate::usd_pass::enu_from_aircraft;
+use crate::usd_pass::{enu_from_aircraft, ownship_in};
 use crate::weather_pass::{RunwayLights, WeatherSlotFrame, emit_runway_lights};
 use crate::{ConformalFrameStamp, SlotCameraRole};
 
@@ -64,6 +64,14 @@ impl TruthSceneMap {
         }
     }
 
+    /// Whether `slot` shows a crew member's own view: a sensor labelled PilotEye still
+    /// records the physical angles.
+    fn shows_own_eye(&self, slot: ViewSlotId) -> bool {
+        slot == self.otw_slot
+            || Some(slot) == self.otw_right_slot
+            || (slot == self.sensor_slot && !self.is_optical(slot))
+    }
+
     pub(super) fn slot_weather_frame(
         &self,
         slot: ViewSlotId,
@@ -83,7 +91,7 @@ impl TruthSceneMap {
         let (sun_enu, raw_daylight) = sun_in_anchor_enu(stamp, self.sun_ecef);
         let eff_daylight = attenuate_daylight(raw_daylight, self.weather);
         let night_factor = (1.0 - raw_daylight).clamp(0.0, 1.0);
-        let body_from_enu = ownship_body_from_enu(stamp, frame);
+        let body_from_enu = ownship_body_from_enu(slot, stamp, frame);
 
         let mut weather = self.weather;
         let mut light_instances = RunwayLights::default();
@@ -110,10 +118,7 @@ impl TruthSceneMap {
                         ambient_glow,
                     };
                     light_instances = lights;
-                    // A sensor labelled PilotEye still records the physical angles.
-                    if is_cockpit_view
-                        && (slot == self.otw_slot || Some(slot) == self.otw_right_slot)
-                    {
+                    if is_cockpit_view && self.shows_own_eye(slot) {
                         let [_, _, _, cues] = &mut light_instances.axis;
                         *cues = 1.0;
                     }
@@ -127,7 +132,7 @@ impl TruthSceneMap {
         let sigma = self.atmosphere_weather.fog_extinction_per_m;
         if !light_instances.instances.is_empty()
             && self.atmosphere_enabled
-            && slot != self.sensor_slot
+            && !self.is_optical(slot)
             && sigma > 0.0
         {
             weather.visibility_m = 3.912 / sigma;
@@ -174,8 +179,12 @@ fn default_lighting_env(
     }
 }
 
-fn ownship_body_from_enu(stamp: &ConformalFrameStamp, frame: &TruthSceneFrame<'_>) -> Mat4 {
-    let Some(ownship) = frame.aircraft.iter().find(|a| a.ownship) else {
+fn ownship_body_from_enu(
+    slot: ViewSlotId,
+    stamp: &ConformalFrameStamp,
+    frame: &TruthSceneFrame<'_>,
+) -> Mat4 {
+    let Some(ownship) = ownship_in(frame.aircraft, slot) else {
         return Mat4::IDENTITY;
     };
     let Some(enu_from_body) = enu_from_aircraft(stamp, &ownship.placement) else {

@@ -253,7 +253,8 @@ impl FlightApp {
         self.step_gimbal_and_remote(wall_s);
         let controls = self.step_efb_guidance(self.mapper.controls(), time_scale);
         self.flight.poll_live_weather();
-        match self.flight.advance_frame(wall_s, controls, time_scale) {
+        let flown_s = self.pace.advance(wall_s);
+        match self.flight.advance_frame(flown_s, controls, time_scale) {
             Ok(()) => {
                 self.update_takeover_hint(wall_s);
                 self.observe_cockpit(wall_s);

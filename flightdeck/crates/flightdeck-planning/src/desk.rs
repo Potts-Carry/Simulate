@@ -8,8 +8,10 @@ use crate::advisories::{
     Advisory, AdvisoryCoverage, HazardSpan, NearbyPilotReport, PilotReport, SNAPSHOT_HALF_S,
     hazards_along, parse_gairmets, parse_pilot_reports, parse_sigmets, reports_near,
 };
+use crate::airspace::{AirspaceAlong, CorridorAirspace, airspace_along};
 use crate::aloft::{AloftForecast, AloftSeries};
-use crate::assessment::{AirspaceAlong, Evidence, Finding, alternate_required, assess};
+use crate::assessment::{Evidence, Finding, alternate_required, assess};
+use crate::corridor::{Lane, lanes};
 use crate::cruising::FlightRules;
 use crate::daylight::Daylight;
 use crate::error::{IngestError, NavLogError};
@@ -19,9 +21,10 @@ use crate::navlog::{
 };
 use crate::outlook::AirportOutlook;
 use crate::profile::{
-    FreezingPoint, ProfileAirSample, TerrainClearance, TerrainSample, freezing_level,
+    GroundUnder, ProfileAirSample, ProfilePoint, TerrainClearance, TerrainSample, freezing_level,
     least_clearance, wind_grid,
 };
+use crate::silhouette::Ground;
 use crate::terminal::{StationForecast, StationObservation, parse_forecasts, parse_observations};
 
 #[cfg(test)]
@@ -62,6 +65,9 @@ pub struct PlanInput {
     /// Alternate airport, when planned.
     #[serde(default)]
     pub alternate: Option<RouteFix>,
+    /// Whole width of the corridor that airspace, weather and terrain are looked up in, in
+    /// nautical miles.
+    pub corridor_width_nm: f64,
     /// Terrain along the route, as far as it is loaded.
     #[serde(default)]
     pub terrain: Vec<TerrainSample>,
@@ -78,13 +84,13 @@ pub struct ProfileSlice {
     /// Wind and temperature samples.
     pub air: Vec<ProfileAirSample>,
     /// Freezing level along the route.
-    pub freezing_level: Vec<FreezingPoint>,
-    /// Where the path comes closest to the ground, absent without terrain.
+    pub freezing_level: Vec<ProfilePoint>,
+    /// Where the path is lowest over the highest ground of the corridor, absent without terrain.
     pub least_clearance: Option<TerrainClearance>,
-    /// Airspace over and under the route.
+    /// Airspace in the corridor.
     #[serde(flatten)]
     pub airspace: AirspaceAlong,
-    /// Advisories on the path.
+    /// Advisories in the corridor.
     pub hazards: Vec<HazardSpan>,
 }
 
@@ -106,6 +112,8 @@ pub struct Evaluation {
     pub arrival_daylight: Daylight,
     /// Vertical profile.
     pub profile: ProfileSlice,
+    /// Whether the advisories received cover the flight. Without that an empty list says nothing.
+    pub advisory_coverage: AdvisoryCoverage,
     /// Pilot reports near the path, nearest first.
     pub pilot_reports: Vec<NearbyPilotReport>,
     /// What to look at, most serious first.
@@ -130,6 +138,13 @@ pub enum PlanningProduct {
     PilotReports,
 }
 
+/// The G-AIRMETs of one valid time.
+#[derive(Clone, Debug, PartialEq)]
+struct GairmetSnapshot {
+    issued_unix: i64,
+    advisories: Vec<Advisory>,
+}
+
 /// Weather received for planning.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PlanningDesk {
@@ -138,7 +153,7 @@ pub struct PlanningDesk {
     forecasts: BTreeMap<String, StationForecast>,
     sigmets: Option<Vec<Advisory>>,
     /// By the time each snapshot is valid at.
-    gairmets: BTreeMap<i64, Vec<Advisory>>,
+    gairmets: BTreeMap<i64, GairmetSnapshot>,
     pilot_reports: Vec<PilotReport>,
 }
 
@@ -203,17 +218,28 @@ impl PlanningDesk {
 
     /// Adds G-AIRMET snapshots and returns how many hazard areas were read.
     ///
-    /// A snapshot is a complete list for its time, so it replaces what was held for that time.
+    /// A snapshot is a complete list for its time, so it replaces what was held for that time
+    /// unless that was issued later, as a copy kept offline may have been.
     fn ingest_gairmets(&mut self, bytes: &[u8]) -> Result<usize, IngestError> {
         let received = parse_gairmets(bytes)?;
-        for valid_unix in received.valid_unix {
-            let at_that_time = received
+        for (valid_unix, issued_unix) in received.issued_unix {
+            let held = self.gairmets.get(&valid_unix);
+            if held.is_some_and(|held| held.issued_unix > issued_unix) {
+                continue;
+            }
+            let advisories = received
                 .advisories
                 .iter()
                 .filter(|advisory| advisory.from_unix == valid_unix - SNAPSHOT_HALF_S)
                 .cloned()
                 .collect();
-            self.gairmets.insert(valid_unix, at_that_time);
+            self.gairmets.insert(
+                valid_unix,
+                GairmetSnapshot {
+                    issued_unix,
+                    advisories,
+                },
+            );
         }
         while self.gairmets.len() > MAX_GAIRMET_SNAPSHOTS {
             self.gairmets.pop_first();
@@ -232,20 +258,19 @@ impl PlanningDesk {
         self.sigmets
             .iter()
             .flatten()
-            .chain(self.gairmets.values().flatten())
+            .chain(self.gairmets.values().flat_map(|held| &held.advisories))
             .filter(|advisory| advisory.to_unix > now_unix)
             .cloned()
             .collect()
     }
 
-    fn advisory_coverage(&self) -> AdvisoryCoverage {
-        AdvisoryCoverage {
-            sigmets: self.sigmets.is_some(),
-            gairmets_until_unix: self
-                .gairmets
-                .last_key_value()
-                .map(|(valid_unix, _)| valid_unix + SNAPSHOT_HALF_S),
-        }
+    fn advisory_coverage(&self, log: &NavLog, now_unix: i64) -> AdvisoryCoverage {
+        AdvisoryCoverage::new(
+            self.sigmets.is_some(),
+            self.gairmets.keys().copied(),
+            (log.departure_unix, log.arrival_unix),
+            now_unix,
+        )
     }
 
     /// Winds aloft held.
@@ -254,7 +279,7 @@ impl PlanningDesk {
         &self.winds
     }
 
-    /// Evaluates a plan. `airspace_along` looks up the airspace over and under the flown path.
+    /// Evaluates a plan. `look_up` finds the airspace over and under each lane of the corridor.
     ///
     /// # Errors
     ///
@@ -262,18 +287,14 @@ impl PlanningDesk {
     pub fn evaluate(
         &self,
         input: &PlanInput,
-        airspace_along: impl FnOnce(&[TrackPoint]) -> AirspaceAlong,
+        look_up: impl FnOnce(&[TrackPoint], &[Lane]) -> CorridorAirspace,
     ) -> Result<Evaluation, NavLogError> {
         let (Some(from), Some(to)) = (input.fixes.first(), input.fixes.last()) else {
             return Err(NavLogError::RouteTooShort);
         };
         let nav_input = input.nav_log_input(from, to);
         let PlannedFlight { log, track } = plan_flight(&nav_input, &self.winds)?;
-        let airspace = airspace_along(&track);
-        let hazards = hazards_along(&track, &self.current_advisories(input.now_unix), |point| {
-            self.winds
-                .freezing_level_ft(point.latitude_deg, point.longitude_deg, point.at_unix)
-        });
+        let profile = self.profile(input, track, log.top_altitude_ft, look_up);
         let arrival = log.arrival_unix;
         let departure = self.outlook(
             from,
@@ -283,21 +304,7 @@ impl PlanningDesk {
         );
         let destination = self.outlook(to, input.destination_elevation_ft, arrival, input);
         let arrival_daylight = Daylight::at(to.latitude_deg, to.longitude_deg, arrival);
-        let highest_terrain = input
-            .terrain
-            .iter()
-            .map(|sample| sample.elevation_ft)
-            .fold(0.0, f64::max);
-        let top_ft = chart_top_ft(log.top_altitude_ft.max(highest_terrain));
-        let profile = ProfileSlice {
-            top_ft,
-            air: wind_grid(&track, &self.winds, top_ft),
-            freezing_level: freezing_level(&track, &self.winds),
-            least_clearance: least_clearance(&track, &input.terrain),
-            airspace,
-            hazards,
-            track,
-        };
+        let advisory_coverage = self.advisory_coverage(&log, input.now_unix);
         let findings = assess(&Evidence {
             rules: input.rules,
             log: &log,
@@ -309,14 +316,15 @@ impl PlanningDesk {
             arrival_daylight: &arrival_daylight,
             elevations_ft: (input.departure_elevation_ft, input.destination_elevation_ft),
             terrain: &input.terrain,
+            corridor_width_nm: input.corridor_width_nm,
             airspace: &profile.airspace,
             hazards: &profile.hazards,
-            advisory_coverage: self.advisory_coverage(),
+            advisory_coverage,
             freezing_level: &profile.freezing_level,
             air: &profile.air,
         });
         Ok(Evaluation {
-            altitudes: self.altitude_options(input, &nav_input, &log, highest_terrain),
+            altitudes: self.altitude_options(input, &nav_input, &log),
             alternate: input
                 .alternate
                 .as_ref()
@@ -327,8 +335,41 @@ impl PlanningDesk {
             arrival_daylight,
             pilot_reports: reports_near(&profile.track, &self.pilot_reports),
             profile,
+            advisory_coverage,
             findings,
         })
+    }
+
+    /// Everything beside, over and under the flown path.
+    fn profile(
+        &self,
+        input: &PlanInput,
+        track: Vec<TrackPoint>,
+        top_altitude_ft: f64,
+        look_up: impl FnOnce(&[TrackPoint], &[Lane]) -> CorridorAirspace,
+    ) -> ProfileSlice {
+        let lanes = lanes(&track, input.corridor_width_nm / 2.0);
+        let ground = Ground::new(
+            &input.terrain,
+            input
+                .departure_elevation_ft
+                .max(input.destination_elevation_ft),
+        );
+        let advisories = self.current_advisories(input.now_unix);
+        let top_ft =
+            chart_top_ft(top_altitude_ft.max(input.highest_terrain_ft(GroundUnder::Corridor)));
+        ProfileSlice {
+            top_ft,
+            air: wind_grid(&track, &self.winds, top_ft),
+            freezing_level: freezing_level(&track, &self.winds),
+            least_clearance: least_clearance(&track, &input.terrain, GroundUnder::Corridor),
+            airspace: airspace_along(&track, &look_up(&track, &lanes), &ground),
+            hazards: hazards_along(&track, &lanes, &advisories, &ground, |point| {
+                self.winds
+                    .freezing_level_ft(point.latitude_deg, point.longitude_deg, point.at_unix)
+            }),
+            track,
+        }
     }
 
     fn outlook(
@@ -369,7 +410,6 @@ impl PlanningDesk {
         input: &PlanInput,
         nav_input: &NavLogInput,
         log: &NavLog,
-        highest_terrain_ft: f64,
     ) -> Vec<AltitudeOption> {
         let Some(longest) = log
             .legs
@@ -378,7 +418,8 @@ impl PlanningDesk {
         else {
             return Vec::new();
         };
-        let surface = highest_terrain_ft
+        let surface = input
+            .highest_terrain_ft(GroundUnder::Path)
             .max(input.departure_elevation_ft)
             .max(input.destination_elevation_ft);
         let mut altitudes =
@@ -402,6 +443,14 @@ impl PlanningDesk {
 }
 
 impl PlanInput {
+    /// Highest loaded terrain in feet, zero when none is loaded.
+    fn highest_terrain_ft(&self, under: GroundUnder) -> f64 {
+        self.terrain
+            .iter()
+            .map(|sample| sample.under(under))
+            .fold(0.0, f64::max)
+    }
+
     fn nav_log_input(&self, from: &RouteFix, to: &RouteFix) -> NavLogInput {
         // Night is decided at both ends in still air; the few minutes the wind moves the arrival
         // are inside the uncertainty of the take-off time.

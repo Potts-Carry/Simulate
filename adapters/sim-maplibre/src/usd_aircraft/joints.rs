@@ -14,7 +14,7 @@ pub(super) fn mount_vibration_matrix([rx, ry, rz]: [f64; 3]) -> DMat4 {
 /// False for purely static roles without control joints or moving prim names,
 /// letting `evaluate_draws_exposed` skip `joint_delta_matrix`.
 pub(super) fn part_may_articulate(part: &UsdMeshPart) -> bool {
-    if !part.control_joints.is_empty() {
+    if !part.control_joints.is_empty() || part.prim_path.starts_with("/Wp3d/") {
         return true;
     }
     let static_role = matches!(
@@ -46,14 +46,34 @@ pub(super) fn part_may_articulate(part: &UsdMeshPart) -> bool {
                 || p.contains("FowlerRail")))
 }
 
-pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation) -> DMat4 {
-    if part.prim_path.starts_with("/P38g/")
-        && let Some(delta) = p38_surface(part, art)
-    {
-        return delta;
+fn vehicle_joint_override(part: &UsdMeshPart, art: &AirframeArticulation) -> Option<DMat4> {
+    if part.prim_path.starts_with("/P38g/") {
+        if let Some(delta) = p38_surface(part, art) {
+            return Some(delta);
+        }
+        if part.prim_path.starts_with("/P38g/Gear/") {
+            return Some(p38_gear(part, art));
+        }
+    } else if part.prim_path.starts_with("/Wp3d/") {
+        if let Some(delta) = wp3d_surface(part, art) {
+            return Some(delta);
+        }
+        if part.prim_path.starts_with("/Wp3d/Gear/") {
+            return Some(wp3d_gear(part, art));
+        }
+        if part.prim_path.starts_with("/Wp3d/Radome/LfBellyForwardCap")
+            || part.prim_path.starts_with("/Wp3d/Radome/LfBellyAftShell")
+        {
+            let drop = sim_wp3d::lf_radome_offset_m(art.gear_pos_norm);
+            return Some(DMat4::from_translation(DVec3::Z * drop));
+        }
     }
-    if part.prim_path.starts_with("/P38g/Gear/") {
-        return p38_gear(part, art);
+    None
+}
+
+pub(super) fn joint_delta_matrix(part: &UsdMeshPart, art: &AirframeArticulation) -> DMat4 {
+    if let Some(delta) = vehicle_joint_override(part, art) {
+        return delta;
     }
     let [comp_nose, comp_left, comp_right] = art.gear_compression_m;
     let [spin_nose, spin_left, spin_right] = art.wheel_phase_rad;
@@ -171,29 +191,38 @@ fn spring_leg(part: &UsdMeshPart, travel: f64) -> DMat4 {
     DMat4::from_translation(DVec3::Z * travel) * DMat4::from_rotation_y(angle)
 }
 
+/// Engine index (`0..4`) a propeller prim path belongs to.
+///
+/// Handles 1-based multi-engine names (`Prop1`..`Prop4`, `PropDisc1`..`PropDisc4`),
+/// 0-based names (`PropEngine0`..`PropEngine3`), and twin-engine `PropRight`/`PropDiscRight`.
+pub(super) fn engine_index_for_path(path: &str) -> usize {
+    if path.contains("Prop4") || path.contains("PropDisc4") || path.contains("PropEngine3") {
+        3
+    } else if path.contains("Prop3") || path.contains("PropDisc3") || path.contains("PropEngine2") {
+        2
+    } else if path.contains("Prop2")
+        || path.contains("PropDisc2")
+        || path.contains("PropEngine1")
+        || path.contains("PropRight")
+        || path == "/P38g/PropDiscRight"
+    {
+        1
+    } else {
+        0
+    }
+}
+
 fn propeller_joint_matrix(part: &UsdMeshPart, art: &AirframeArticulation) -> DMat4 {
-    let r = part.prim_path.contains("PropRight");
-    let s = if r {
-        art.propeller_right.sense
-    } else {
-        art.propeller_sense
-    };
-    let ph = if r {
-        art.propeller_right.phase_rad
-    } else {
-        art.propeller_phase_rad
-    };
-    let deg = if r {
-        art.propeller_right.blade_angle_deg
-    } else {
-        art.propeller_blade_angle_deg
-    };
     if part.prim_path.starts_with("/X500/Rotors/") {
         let spin_sign = part
             .custom_hinge_axis
             .map_or(1.0, |a| if a.y >= 0.0 { 1.0 } else { -1.0 });
         return DMat4::from_rotation_y(spin_sign * art.propeller_phase_rad);
     }
+    let shaft = art.propeller_shaft(engine_index_for_path(&part.prim_path));
+    let s = shaft.sense;
+    let ph = shaft.phase_rad;
+    let deg = shaft.blade_angle_deg;
     if part.prim_path.starts_with("/P38g/") {
         // The flight model integrates signed phase. The Curtiss blade frame
         // already sits on the pitch shaft at FS 61.875.
@@ -203,6 +232,20 @@ fn propeller_joint_matrix(part: &UsdMeshPart, art: &AirframeArticulation) -> DMa
                 spin * DMat4::from_axis_angle(
                     axis.normalize_or_zero(),
                     (deg - sim_p38g::P38_BLADE_REST_DEG).to_radians(),
+                )
+            }
+            _ => spin,
+        };
+    }
+    if part.prim_path.starts_with("/Wp3d/") {
+        // All four Hamilton Standard 54H60-77 propellers spin clockwise viewed
+        // from the cockpit (+Y rotation moves +X toward -Z), pitching about +X.
+        let spin = DMat4::from_rotation_y(ph);
+        return match (part.role, part.custom_hinge_axis) {
+            (PartRole::PropellerBlades, Some(axis)) => {
+                spin * DMat4::from_axis_angle(
+                    axis.normalize_or_zero(),
+                    (deg - f64::from(sim_wp3d::WP3D_BLADE_REST_DEG)).to_radians(),
                 )
             }
             _ => spin,
@@ -293,6 +336,69 @@ fn p38_surface(part: &UsdMeshPart, art: &AirframeArticulation) -> Option<DMat4> 
 
 fn p38_gear(part: &UsdMeshPart, art: &AirframeArticulation) -> DMat4 {
     sim_p38g::P38GearPose {
+        extension: art.gear_pos_norm,
+        compression_m: art.gear_compression_m,
+        phase_rad: art.wheel_phase_rad,
+        steer_rad: art.nosewheel_steer_rad,
+    }
+    .delta(&part.prim_path)
+    .unwrap_or(DMat4::IDENTITY)
+}
+
+/// WP-3D cut-out control surfaces (4-segment Lockheed-Fowler flaps + rails, ailerons,
+/// 8.5°-dihedral elevators, vertical rudder) and their parent-carried trim tabs.
+fn wp3d_surface(part: &UsdMeshPart, art: &AirframeArticulation) -> Option<DMat4> {
+    let axis = part.custom_hinge_axis?.normalize_or_zero();
+    let name = part.prim_path.rsplit('/').next()?;
+    let angle = if name.starts_with("Aileron") {
+        if name.contains("Right") {
+            art.right_aileron_rad
+        } else {
+            art.left_aileron_rad
+        }
+    } else if name.starts_with("Elevator") {
+        art.elevator_rad
+    } else if name.starts_with("Rudder") {
+        -art.rudder_rad
+    } else if name.starts_with("Flap") || name.starts_with("FowlerRail") {
+        let angle_deg = art.flap_deg.clamp(0.0, 40.0);
+        let slide = DMat4::from_translation(
+            DVec3::NEG_Y * f64::from(sim_wp3d::FOWLER_TRAVEL_M) * (angle_deg / 40.0),
+        );
+        return Some(if name.starts_with("FowlerRail") {
+            slide
+        } else {
+            slide * DMat4::from_axis_angle(axis, angle_deg.to_radians())
+        });
+    } else {
+        return None;
+    };
+    let parent = DMat4::from_axis_angle(axis, angle);
+    let Some(t) = part.control_joints.first() else {
+        return Some(parent);
+    };
+    let controls::ControlChannel::Trim(i) = t.channel else {
+        return None;
+    };
+    let delta = art.trim_tab_rad.get(i)? * t.per_unit.signum();
+    Some(
+        parent
+            * DMat4::from_translation(t.origin)
+            * DMat4::from_axis_angle(t.axis.normalize_or_zero(), delta)
+            * DMat4::from_translation(-t.origin),
+    )
+}
+
+fn wp3d_gear(part: &UsdMeshPart, art: &AirframeArticulation) -> DMat4 {
+    if part.prim_path.contains("Bay/") {
+        return DMat4::IDENTITY;
+    }
+    if part.prim_path.contains("GearDoor") || part.prim_path.starts_with("/Wp3d/Gear/Doors/") {
+        let open = part.custom_hinge_axis.unwrap_or(DVec3::Y * 1.45);
+        let fraction = sim_wp3d::Wp3dGearPose::door_fraction(art.gear_pos_norm);
+        return DMat4::from_quat(DQuat::from_scaled_axis(open * fraction));
+    }
+    sim_wp3d::Wp3dGearPose {
         extension: art.gear_pos_norm,
         compression_m: art.gear_compression_m,
         phase_rad: art.wheel_phase_rad,

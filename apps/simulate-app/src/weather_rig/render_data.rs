@@ -55,7 +55,7 @@ pub fn equipment_for_aircraft(
     }
     match aircraft_id {
         Some("p38g") => WindshieldEquipment::P38G_FIGHTER,
-        Some("tu-95ms") => WindshieldEquipment::HEAVY_WIPER_PROP,
+        Some("wp3d" | "tu-95ms") => WindshieldEquipment::HEAVY_WIPER_PROP,
         Some("tu-160") => WindshieldEquipment::HEAVY_WIPER_JET,
         _ => WindshieldEquipment::C172_GA,
     }

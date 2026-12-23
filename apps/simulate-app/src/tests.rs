@@ -44,7 +44,8 @@ fn free_flight_vehicles_cycle_step_and_accept_system_controls() -> Result<(), Ap
         throttle: 0.72,
         ..ControlInputs::default()
     };
-    for _ in 0..7 {
+    // The WP-3D makes eight vehicles in the cycle.
+    for _ in 0..8 {
         flight.advance_by(0.05, cruise, SimTimeScale::RealTime)?;
         let next = flight.cycle_vehicle()?;
         if next == FreeFlightVehicle::AviateX500Direct
@@ -137,8 +138,7 @@ fn headless_composite_cockpit_renders_all_viewports_and_apollo_fallback() -> Res
     let target_view = create_offscreen_srgb_target(&gpu.device, size);
 
     let mut flight = Flight::with_surface(surface.clone())?;
-    assert!(!rig.toggle_conformal_hud(), "the HUD starts shown");
-    assert!(rig.toggle_conformal_hud());
+    assert!(rig.toggle_conformal_hud(), "the HUD starts hidden");
     step_all_earth_viewports(&gpu, &compositor, &target_view, &mut rig, &mut flight, size)?;
     verify_vector_hud_and_menu_overlay(&gpu, &compositor, &target_view, &mut rig, &flight, size)?;
 

@@ -1,0 +1,19 @@
+{
+  "type_designator": "P3",
+  "reference_document": "NASA 548-HDBK-0001 (P-3B/Orion Airborne Laboratory Experimenter Handbook, Sec 2.3-2.5 & Tables 2-1/2-3/2-4), NOAA OMAO WP-3D Orion Fact Sheet, and Lockheed P-3C/WP-3D NATOPS flight envelope (VMO 405 KIAS / MMO 0.68; normal rough-air / low-altitude operating limit 300 KIAS; stall speeds at 115,000 lb interpolated between NASA Table 2-3 100,000 lb and 133,500 lb rows)",
+  "reference_mass_kg": 52163.12,
+  "positive_limit_g": 2.5,
+  "negative_limit_g": -1.0,
+  "vs0_kt": 112.0,
+  "vs1_kt": 131.0,
+  "vfe_kt": 180.0,
+  "vfe_takeoff_kt": 220.0,
+  "vr_kt": 128.0,
+  "vx_kt": 155.0,
+  "vy_kt": 185.0,
+  "vg_kt": 175.0,
+  "va_ref_kt": 225.0,
+  "vref_kt": 132.0,
+  "vno_kt": 300.0,
+  "vne_kt": 405.0
+}

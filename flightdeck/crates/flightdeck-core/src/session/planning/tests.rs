@@ -5,6 +5,8 @@ use flightdeck_planning::assessment::{Severity, Subject};
 /// 2026-12-23 14:00Z.
 const NOW: i64 = 1_798_034_400;
 
+mod charted;
+
 fn plan() -> PlanInput {
     serde_json::from_str(&format!(
         r#"{{"fixes":[
@@ -12,7 +14,7 @@ fn plan() -> PlanInput {
             {{"ident":"N51","latitudeDeg":40.5829,"longitudeDeg":-74.7366}}],
         "departureElevationFt":17,"destinationElevationFt":195,"cruiseAltitudeFt":2500,
         "ceilingFt":12000,"departureUnix":{NOW},"nowUnix":{NOW},"rules":"vfr",
-        "cruiseTasKt":120,"cruiseBurnGph":9}}"#
+        "cruiseTasKt":120,"cruiseBurnGph":9,"corridorWidthNm":8}}"#
     ))
     .unwrap()
 }

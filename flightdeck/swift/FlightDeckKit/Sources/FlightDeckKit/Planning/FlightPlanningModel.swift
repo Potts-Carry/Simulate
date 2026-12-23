@@ -14,6 +14,8 @@ public struct PlanRequest: Equatable, Sendable {
     public var cruiseBurnGph: Double
     public var fuelOnBoardGal: Double?
     public var alternate: PlanFix?
+    /// How far around the path is looked at, both sides together.
+    public var corridorWidthNm: Double
     /// Where airspace along the route is read from. Part of the request, so that a downloaded file
     /// has the plan checked again.
     public var airspaceFile: String?
@@ -41,6 +43,7 @@ public struct PlanRequest: Equatable, Sendable {
             cruiseBurnGph: cruiseBurnGph,
             fuelOnBoardGal: fuelOnBoardGal,
             alternate: alternate,
+            corridorWidthNm: corridorWidthNm,
             terrain: terrain
         )
     }
@@ -86,7 +89,10 @@ public final class FlightPlanningModel {
     @ObservationIgnored private let transport: FlightWeatherLoader.Transport
     @ObservationIgnored private let terrainReader: RouteTerrain
     @ObservationIgnored private var requests: [PlanSlotId: PlanRequest] = [:]
-    @ObservationIgnored private var terrainRoutes: [PlanSlotId: [PlanFix]] = [:]
+    /// What terrain was last asked for.
+    @ObservationIgnored private var terrainKeys: [PlanSlotId: TerrainKey] = [:]
+    /// Slots of which some terrain was missing. The next change of anything asks again.
+    @ObservationIgnored private var terrainGaps: Set<PlanSlotId> = []
     /// What the core holds for the present routes: address and time asked.
     @ObservationIgnored private var held: [String: Date] = [:]
     /// Products of which some part is missing from the present download. The parts that did arrive
@@ -104,6 +110,12 @@ public final class FlightPlanningModel {
         let points: [[Double]]
         let departureHour: Int64
         let arrivalHour: Int64
+    }
+
+    /// What decides which ground to read.
+    private struct TerrainKey: Equatable {
+        let fixes: [PlanFix]
+        let corridorWidthNm: Double
     }
 
     init(
@@ -133,13 +145,15 @@ public final class FlightPlanningModel {
         evaluations = evaluations.filter { requests[$0.key] != nil }
         problems = problems.filter { requests[$0.key] != nil }
         terrain = terrain.filter { requests[$0.key] != nil }
-        terrainRoutes = terrainRoutes.filter { requests[$0.key] != nil }
+        terrainKeys = terrainKeys.filter { requests[$0.key] != nil }
         guard !requests.isEmpty else {
             weatherTask?.cancel()
             weatherKey = nil
             return
         }
-        for (slot, request) in requests { loadTerrain(for: slot, along: request.fixes) }
+        for (slot, request) in requests {
+            loadTerrain(for: slot, TerrainKey(fixes: request.fixes, corridorWidthNm: request.corridorWidthNm))
+        }
         evaluate()
         loadWeather(origin: origin, authorizer: authorizer, force: forceWeather)
     }
@@ -181,58 +195,22 @@ public final class FlightPlanningModel {
 
     // MARK: - Terrain
 
-    /// Spacing of terrain points, coarser on long routes.
-    private static func terrainPoints(along fixes: [PlanFix]) -> [RouteTerrain.Point] {
-        var legs: [(from: PlanFix, to: PlanFix, lengthNm: Double)] = []
-        for (from, to) in zip(fixes, fixes.dropFirst()) {
-            legs.append((from, to, RouteLegMetrics.between(
-                lat1Deg: from.latitudeDeg, lon1Deg: from.longitudeDeg,
-                lat2Deg: to.latitudeDeg, lon2Deg: to.longitudeDeg,
-                radiusMeters: 6_371_008.8
-            ).distanceNauticalMiles))
-        }
-        let total = legs.map(\.lengthNm).reduce(0, +)
-        guard total > 0.1 else { return [] }
-        let spacing = max(total / 400, 0.25)
-        var points: [RouteTerrain.Point] = []
-        var start = 0.0
-        for leg in legs where leg.lengthNm > 0 {
-            for step in 0..<max(Int((leg.lengthNm / spacing).rounded(.up)), 1) {
-                let part = min(Double(step) * spacing / leg.lengthNm, 1)
-                points.append(Self.point(on: leg, part: part, startNm: start))
-            }
-            start += leg.lengthNm
-        }
-        if let last = legs.last(where: { $0.lengthNm > 0 }) {
-            points.append(Self.point(on: last, part: 1, startNm: start - last.lengthNm))
-        }
-        return points
-    }
-
-    /// Straight in latitude and longitude, which stays within the corridor on legs of a few
-    /// hundred miles.
-    private static func point(
-        on leg: (from: PlanFix, to: PlanFix, lengthNm: Double), part: Double, startNm: Double
-    ) -> RouteTerrain.Point {
-        RouteTerrain.Point(
-            distanceNm: startNm + leg.lengthNm * part,
-            latitudeDeg: leg.from.latitudeDeg + (leg.to.latitudeDeg - leg.from.latitudeDeg) * part,
-            longitudeDeg: leg.from.longitudeDeg + (leg.to.longitudeDeg - leg.from.longitudeDeg) * part
-        )
-    }
-
-    private func loadTerrain(for slot: PlanSlotId, along fixes: [PlanFix]) {
-        guard terrainRoutes[slot] != fixes else { return }
-        terrainRoutes[slot] = fixes
-        terrain[slot] = nil
-        let points = Self.terrainPoints(along: fixes)
+    private func loadTerrain(for slot: PlanSlotId, _ key: TerrainKey) {
+        let hadGaps = terrainGaps.remove(slot) != nil
+        guard terrainKeys[slot] != key || hadGaps else { return }
+        if terrainKeys[slot] != key { terrain[slot] = nil }
+        terrainKeys[slot] = key
+        let points = RouteTerrain.points(along: key.fixes)
         let reader = terrainReader
         Task { [weak self] in
-            let samples = await Task.detached(priority: .utility) { await reader.highest(along: points) }.value
-            guard let self, self.terrainRoutes[slot] == fixes else { return }
+            let samples = await Task.detached(priority: .utility) {
+                await reader.highest(along: points, corridorHalfWidthNm: key.corridorWidthNm / 2)
+            }.value
+            guard let self, self.terrainKeys[slot] == key else { return }
+            if samples.count < points.count { self.terrainGaps.insert(slot) }
+            guard samples != self.terrain[slot] else { return }
             self.terrain[slot] = samples
-            // Without tiles there is no terrain; the next change of anything asks again.
-            if samples.isEmpty { self.terrainRoutes[slot] = nil } else { self.evaluate() }
+            self.evaluate()
         }
     }
 
@@ -298,7 +276,7 @@ public final class FlightPlanningModel {
     }
 
     private static func stillAirSeconds(_ request: PlanRequest) -> Double {
-        let miles = terrainPoints(along: request.fixes).last?.distanceNm ?? 0
+        let miles = RouteTerrain.points(along: request.fixes).last?.distanceNm ?? 0
         return miles / max(request.cruiseTasKt, 30) * 3_600
     }
 

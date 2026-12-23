@@ -54,8 +54,12 @@ pub struct AirframeArticulation {
     pub propeller_phase_rad: f64,
     /// The starboard/right propeller of a twin (mirrors the first on a single).
     pub propeller_right: PropellerShaft,
+    /// Additional propeller shafts `[engine_2, engine_3]` on 3- and 4-engine aircraft.
+    pub propeller_extra: [PropellerShaft; 2],
     /// Whether each propeller is feathered edge-on into the airstream `[left, right]`.
     pub propeller_feathered: [bool; 2],
+    /// Feathering flags `[engine_2, engine_3]` on 3- and 4-engine aircraft.
+    pub propeller_feathered_extra: [bool; 2],
     /// Left and right hydraulic coolant-radiator exit flap openings `[left, right]` in `0..=1`.
     pub coolant_flap_norm: [f64; 2],
     /// Left and right electric oil-cooler shutter openings `[left, right]` in `0..=1`.
@@ -117,7 +121,9 @@ impl Default for AirframeArticulation {
             propeller_blade_angle_deg: DEFAULT_BLADE_ANGLE_DEG,
             propeller_phase_rad: 0.0,
             propeller_right: PropellerShaft::default(),
+            propeller_extra: [PropellerShaft::default(); 2],
             propeller_feathered: [false; 2],
+            propeller_feathered_extra: [false; 2],
             coolant_flap_norm: [0.20; 2],
             oil_shutter_norm: [0.20; 2],
             trim_tab_rad: [0.0; 3],
@@ -153,41 +159,58 @@ impl AirframeArticulation {
         self.propeller_visual_for_engine(0, shutter_exposure_s)
     }
 
-    /// Computes the optical blade vs. blurred-disc state for `engine_index` (`0` = port/single,
-    /// `1` = starboard), handling stopped, running, and full-feathered states.
+    /// Propeller shaft state for `engine_index` (`0..4`), falling back to engine `0`.
+    #[must_use]
+    pub fn propeller_shaft(&self, engine_index: usize) -> PropellerShaft {
+        let [s2, s3] = self.propeller_extra;
+        match engine_index {
+            1 => self.propeller_right,
+            2 => s2,
+            3 => s3,
+            _ => PropellerShaft {
+                rpm: self.propeller_rpm,
+                sense: self.propeller_sense,
+                blade_angle_deg: self.propeller_blade_angle_deg,
+                phase_rad: self.propeller_phase_rad,
+            },
+        }
+    }
+
+    /// Whether `engine_index` (`0..4`) is fully feathered, `false` beyond capacity.
+    #[must_use]
+    pub fn propeller_is_feathered(&self, engine_index: usize) -> bool {
+        let [f0, f1] = self.propeller_feathered;
+        let [f2, f3] = self.propeller_feathered_extra;
+        match engine_index {
+            0 => f0,
+            1 => f1,
+            2 => f2,
+            3 => f3,
+            _ => false,
+        }
+    }
+
+    /// Computes the optical blade vs. blurred-disc state for `engine_index` (`0..4`),
+    /// handling stopped, running, and full-feathered states.
     #[must_use]
     pub fn propeller_visual_for_engine(
         &self,
         engine_index: usize,
         shutter_exposure_s: f64,
     ) -> PropellerVisualState {
-        let [feath_0, feath_1] = self.propeller_feathered;
-        let (rpm, phase, blade_deg, feathered) = if engine_index == 1 {
-            (
-                self.propeller_right.rpm,
-                self.propeller_right.phase_rad,
-                self.propeller_right.blade_angle_deg,
-                feath_1,
-            )
-        } else {
-            (
-                self.propeller_rpm,
-                self.propeller_phase_rad,
-                self.propeller_blade_angle_deg,
-                feath_0,
-            )
-        };
+        let shaft = self.propeller_shaft(engine_index);
+        let feathered = self.propeller_is_feathered(engine_index);
         if feathered {
             return PropellerVisualState {
-                phase_rad: phase.rem_euclid(TAU) as f32,
-                blade_angle_deg: blade_deg as f32,
+                phase_rad: shaft.phase_rad.rem_euclid(TAU) as f32,
+                blade_angle_deg: shaft.blade_angle_deg as f32,
                 blade_opacity: 1.0,
                 disc_opacity: 0.0,
                 shutter_blur_angle_rad: 0.06,
                 blade_count: 3,
             };
         }
-        let abs_rpm = rpm.abs();
+        let abs_rpm = shaft.rpm.abs();
         // The disc fades in exactly as the solid blades fade out, so a turning
         // propeller is always drawn one way or the other.
         let blade_t = smoothstep(350.0, 900.0, abs_rpm);
@@ -195,8 +218,8 @@ impl AirframeArticulation {
         let blur = ((abs_rpm * TAU / 60.0) * shutter_exposure_s.clamp(1.0 / 2_000.0, 1.0 / 24.0))
             .clamp(0.06, PI);
         PropellerVisualState {
-            phase_rad: phase.rem_euclid(TAU) as f32,
-            blade_angle_deg: blade_deg as f32,
+            phase_rad: shaft.phase_rad.rem_euclid(TAU) as f32,
+            blade_angle_deg: shaft.blade_angle_deg as f32,
             blade_opacity: (1.0 - blade_t) as f32,
             disc_opacity: (0.34 * disc_t) as f32,
             shutter_blur_angle_rad: blur as f32,
@@ -233,6 +256,20 @@ impl AirframeArticulation {
                 phase_rad: (TAU - prop_phase).rem_euclid(TAU),
                 ..PropellerShaft::default()
             },
+            propeller_extra: [
+                PropellerShaft {
+                    rpm,
+                    sense: 1.0,
+                    phase_rad: prop_phase,
+                    ..PropellerShaft::default()
+                },
+                PropellerShaft {
+                    rpm,
+                    sense: 1.0,
+                    phase_rad: prop_phase,
+                    ..PropellerShaft::default()
+                },
+            ],
             propeller_thrust_n: throttle * 1_650.0,
             gauges: kinematic_gauges(rpm, 2.0 + throttle * 7.5),
             left_aileron_rad: aileron,
@@ -249,6 +286,7 @@ impl AirframeArticulation {
                 roll_norm: controls.clamped().roll,
                 yaw_norm: controls.clamped().yaw,
                 throttle_norm: [throttle; 2],
+                throttle_extra: [throttle; 2],
                 ..CockpitControls::default()
             },
             ..Self::default()
@@ -270,6 +308,8 @@ fn kinematic_gauges(rpm: f64, fuel_flow_gph: f64) -> EngineGauges {
                 fuel_flow_gph: 0.0,
                 ..engine
             },
+            crate::instrument_panel::EngineReadout::default(),
+            crate::instrument_panel::EngineReadout::default(),
         ],
         ..EngineGauges::default()
     }

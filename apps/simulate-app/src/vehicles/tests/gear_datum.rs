@@ -235,3 +235,72 @@ fn p38g_stands_nose_up_on_the_drawn_static_ground_line() {
         "pitch swung {worst:.2} deg off the static line"
     );
 }
+
+/// The WP-3D's dual-wheel tricycle gear, placed by its NASA 548-HDBK-0001 landmarks,
+/// stands cleanly on its flight model's BOGEY contacts after settling.
+#[test]
+fn wp3d_wheels_meet_the_fdm_gear() {
+    let asset = UsdAircraftAsset::wp3d_shared().unwrap();
+    let fdm = include_str!("../../../../../vehicles/wp3d/fdm/wp3d.xml");
+    let offsets = wheel_offsets(FreeFlightVehicle::JsbsimWp3d, fdm, &asset);
+    assert_wheels_on_the_ground("WP-3D", (&offsets.0, offsets.1));
+}
+
+/// All four WP-3D Hamilton Standard 54H60-77 propeller discs sit on the flight model's
+/// four Allison T56-A-14 thrusters (`BL ±357.2"`, `BL ±187.0"`).
+#[test]
+fn wp3d_propeller_discs_sit_on_the_fdm_thrusters() {
+    let fdm = include_str!("../../../../../vehicles/wp3d/fdm/wp3d.xml");
+    let visual =
+        crate::map_rig::aircraft::ownship_visual(None, Some(FreeFlightVehicle::JsbsimWp3d));
+    let origin = crate::vehicles::ModelOrigins::default()
+        .origin_in(visual)
+        .unwrap();
+    for (n, spec) in sim_wp3d::NACELLE_SPECS.iter().enumerate() {
+        let model_x = f64::from(sim_wp3d::drawing::bl_to_x(spec.bl_in));
+        let model_y = f64::from(sim_wp3d::drawing::fs_to_y(spec.prop_disk_fs_in));
+        let model_z = f64::from(sim_wp3d::drawing::wl_to_z(spec.thrust_wl_in));
+        let disc = DVec3::new(-model_y, model_x, model_z) / METRES_PER_INCH + origin;
+        let thruster = thruster_in(fdm, n);
+        assert!(
+            (disc - thruster).length() < 0.5,
+            "WP-3D thruster {n} at {thruster} in, drawn disc at {disc} in"
+        );
+    }
+}
+
+/// The parked WP-3D's loaded CG matches `WP3D_LOADED_CG_FS_IN` / `WP3D_LOADED_CG_WL_IN`
+/// and stands cleanly on NASA 548-HDBK-0001's `0°48'49"` nose-down static ground line.
+#[test]
+fn wp3d_parked_height_matches_loaded_cg() {
+    let parked = Geodetic::from_degrees(40.5244, -74.5984, 30.0);
+    let mut plant = FreeFlightPlant::new_on_ground(
+        FreeFlightVehicle::JsbsimWp3d,
+        parked,
+        0.0,
+        true,
+        test_utc(),
+    )
+    .unwrap();
+    let cg = plant.cg_structural_in().unwrap();
+    assert!(
+        (cg.x - crate::vehicles::WP3D_LOADED_CG_FS_IN).abs() < 0.1
+            && (cg.z - crate::vehicles::WP3D_LOADED_CG_WL_IN).abs() < 0.1,
+        "WP-3D flight model CG {cg} in"
+    );
+    let world = WorldSurfaceHandle::new();
+    let pitch_deg = |plant: &FreeFlightPlant| {
+        let state = plant.state();
+        let up = sim_geo::LocalFrame::at(&sim_geo::ecef_to_geodetic(state.position_ecef)).up();
+        (state.attitude * DVec3::X).dot(up).asin().to_degrees()
+    };
+    let drawn = -f64::from(sim_wp3d::drawing::STATIC_GROUND_ANGLE_DEG);
+    for _ in 0..((4.0 / plant.period().as_seconds()) as usize) {
+        plant.step(ControlInputs::default(), &world).unwrap();
+    }
+    let settled = pitch_deg(&plant);
+    assert!(
+        (settled - drawn).abs() < 0.25,
+        "WP-3D settled at {settled:.2} deg, drawn {drawn:.2}"
+    );
+}

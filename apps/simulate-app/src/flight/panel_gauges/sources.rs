@@ -8,8 +8,6 @@ use syspack::{InstrumentMechanism, SourceBinding};
 
 /// One pound-force per square inch, Pa.
 const PSI_PA: f64 = 6_894.757_293_168;
-/// Avgas, lb per US gallon.
-const FUEL_LB_PER_GAL: f64 = 6.0;
 /// One US gallon, m³.
 const US_GALLON_M3: f64 = 0.003_785_411_784;
 
@@ -21,6 +19,9 @@ pub(super) enum Source {
     Rpm(usize),
     OilTemperature(usize),
     OilPressure(usize),
+    Torque(usize),
+    Itt(usize),
+    FuelFlow(usize),
     FuelTank(usize),
     /// A quantity the aircraft does not publish, such as coolant
     /// temperature, fuel pressure, suction or hydraulic pressure.
@@ -30,9 +31,10 @@ pub(super) enum Source {
 /// Tank names in flight-model order for both the float mechanisms and the
 /// dial sources. The P-38G reports the two mains (REAR) before the reserves
 /// (FRONT), per T.O. 01-75F-1 figure 15. The Cessnas publish only the front pair.
-pub(super) fn tank_order(aircraft: Option<&str>) -> &'static [&'static str; sim_core::FUEL_TANKS] {
+pub(super) fn tank_order(aircraft: Option<&str>) -> &'static [&'static str] {
     match aircraft {
         Some("p38g") => &["rear_left", "rear_right", "front_left", "front_right"],
+        Some("wp3d") => &["tank_1", "tank_4", "tank_2", "tank_3", "tank_5"],
         _ => &["front_left", "front_right", "rear_left", "rear_right"],
     }
 }
@@ -48,6 +50,9 @@ impl Source {
                     "rpm" => Self::Rpm(engine),
                     "oil_temperature" => Self::OilTemperature(engine),
                     "oil_pressure" => Self::OilPressure(engine),
+                    "torque" => Self::Torque(engine),
+                    "itt" => Self::Itt(engine),
+                    "fuel_flow" => Self::FuelFlow(engine),
                     // Fuel pressure and coolant temperature are not modelled.
                     _ => Self::Unpublished,
                 }
@@ -61,7 +66,7 @@ impl Source {
 }
 
 /// One engine's readings, SI.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct EngineInputs {
     /// Manifold pressure, Pa.
     pub manifold_pressure_pa: f64,
@@ -71,18 +76,27 @@ pub struct EngineInputs {
     pub oil_temperature_k: f64,
     /// Oil pressure above ambient, Pa.
     pub oil_pressure_pa: f64,
+    /// Turbine shaft horsepower, hp.
+    pub power_hp: f64,
+    /// Inter-turbine temperature, K.
+    pub itt_k: f64,
+    /// Fuel mass flow, lb/hr.
+    pub fuel_flow_pph: f64,
     /// The propeller shaft's angle in its own direction of rotation,
     /// degrees in `[0, 360)`, for a synchroscope.
     pub shaft_angle_deg: Option<f64>,
 }
 
 impl EngineInputs {
-    fn of(readout: &EngineReadout) -> Self {
+    fn of(readout: &EngineReadout, fuel_lb_per_gal: f64) -> Self {
         Self {
             manifold_pressure_pa: readout.manifold_pressure_pa,
             rpm: readout.rpm,
             oil_temperature_k: (readout.oil_temp_deg_f - 32.0) * 5.0 / 9.0 + 273.15,
             oil_pressure_pa: readout.oil_pressure_psi * PSI_PA,
+            power_hp: readout.power_hp,
+            itt_k: readout.itt_deg_c + 273.15,
+            fuel_flow_pph: readout.fuel_flow_gph * fuel_lb_per_gal,
             shaft_angle_deg: None,
         }
     }
@@ -121,10 +135,11 @@ impl GaugeInputs {
         });
         // Each shaft's integrated phase runs with its rotation sense, so phase
         // times sense is the angle it has turned in its own direction.
-        let shafts = [
-            (art.propeller_phase_rad, art.propeller_sense),
-            (art.propeller_right.phase_rad, art.propeller_right.sense),
-        ];
+        let shafts = [0, 1, 2, 3].map(|i| {
+            let shaft = art.propeller_shaft(i);
+            (shaft.phase_rad, shaft.sense)
+        });
+        let density = art.gauges.fuel_lb_per_gal;
         let engines = art
             .gauges
             .engines
@@ -136,7 +151,7 @@ impl GaugeInputs {
                         .rem_euclid(std::f64::consts::TAU)
                         .to_degrees(),
                 ),
-                ..EngineInputs::of(readout)
+                ..EngineInputs::of(readout, density)
             })
             .collect();
         Self {
@@ -146,7 +161,7 @@ impl GaugeInputs {
             fuel_tanks_m3: art
                 .gauges
                 .fuel_tanks_lbs
-                .map(|lbs| lbs.map(|lbs| lbs / FUEL_LB_PER_GAL * US_GALLON_M3)),
+                .map(|lbs| lbs.map(|lbs| lbs / density * US_GALLON_M3)),
             flight: None,
             clock_time_of_day_s: None,
         }
@@ -160,6 +175,9 @@ impl GaugeInputs {
             Source::Rpm(e) => engine(e).map(|e| e.rpm),
             Source::OilTemperature(e) => engine(e).map(|e| e.oil_temperature_k),
             Source::OilPressure(e) => engine(e).map(|e| e.oil_pressure_pa),
+            Source::Torque(e) => engine(e).map(|e| e.power_hp * PSI_PA),
+            Source::Itt(e) => engine(e).map(|e| e.itt_k),
+            Source::FuelFlow(e) => engine(e).map(|e| e.fuel_flow_pph * PSI_PA),
             Source::FuelTank(t) => self.fuel_tanks_m3.get(t).copied().flatten(),
             Source::PitotStatic | Source::Unpublished => None,
         }

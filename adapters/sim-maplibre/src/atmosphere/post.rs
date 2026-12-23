@@ -22,8 +22,10 @@ use super::{
 };
 
 mod dials;
+mod meter;
 mod pipelines;
 pub(crate) use dials::redraw_dials;
+pub(crate) use meter::ExposureMeter;
 pub(crate) use pipelines::PostPassPipelines;
 
 #[derive(Default)]
@@ -124,6 +126,7 @@ impl Node for WeatherPostNode {
             &target.hdr_scene_view,
         );
 
+        pipes.meter.meter(device, encoder, target);
         run_bloom_chain(device, encoder, pipes, gpu, target);
 
         let Some(bloom_top) = target.bloom_views.first() else {
@@ -357,6 +360,7 @@ fn create_tonemap_bg(
                 binding: 3,
                 resource: wgpu::BindingResource::Sampler(&gpu.clamp_sampler),
             },
+            texture_entry(4, &target.meter.view),
         ],
     })
 }

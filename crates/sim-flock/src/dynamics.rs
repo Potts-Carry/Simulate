@@ -6,6 +6,7 @@ mod math;
 
 use glam::Vec3;
 
+use crate::c2::C2Engine;
 use crate::grid::SpatialGrid;
 use crate::predator::PredatorState;
 use crate::preset::{FlockParams, FlockPreset, InteractionMode};
@@ -13,7 +14,7 @@ use crate::soa::AgentBuffers;
 
 /// Read-only frame context shared across all worker threads during a step.
 #[derive(Debug, Clone, Copy)]
-pub struct StepContext {
+pub struct StepContext<'a> {
     /// Active preset identifier (for subtle preset-specific dynamics).
     pub preset: FlockPreset,
     /// Step delta time in seconds.
@@ -28,6 +29,8 @@ pub struct StepContext {
     pub predator_pos: Option<Vec3>,
     /// Active predator velocity vector, if present.
     pub predator_vel: Vec3,
+    /// Optional active collective C2 engine (cohorts, spatial fields, actors, impulses).
+    pub c2: Option<&'a C2Engine>,
 }
 
 /// Newly computed state for a single agent written to double-buffered SoA slices.
@@ -49,6 +52,10 @@ pub struct AgentNext {
     pub agitation: f32,
     /// Next burst-and-coast timer in `[0, 1)`.
     pub burst_timer: f32,
+    /// Next cohort identifier.
+    pub cohort_id: u8,
+    /// Next battery percentage `[0, 100]`.
+    pub battery_pct: f32,
 }
 
 /// Computes the next state for `agent_idx` purely from immutable `cur` buffers and `grid`.
@@ -58,7 +65,7 @@ pub fn evaluate_agent(
     cur: &AgentBuffers,
     grid: &SpatialGrid,
     params: &FlockParams,
-    ctx: &StepContext,
+    ctx: &StepContext<'_>,
 ) -> AgentNext {
     match params.interaction {
         InteractionMode::Topological { .. } => avian::step_avian(agent_idx, cur, grid, params, ctx),
@@ -110,16 +117,17 @@ pub fn compute_centroid_and_heading(buffers: &AgentBuffers) -> (Vec3, Vec3) {
     (centroid, mean_dir.normalize_or(Vec3::X))
 }
 
-/// Builds a [`StepContext`] from the current world state and optional predator.
+/// Builds a [`StepContext`] from the current world state, optional predator, and optional C2 engine.
 #[must_use]
-pub fn build_step_context(
+pub fn build_step_context<'a>(
     preset: FlockPreset,
     dt_s: f32,
     time_s: f32,
     step_index: u64,
     centroid: Vec3,
     predator: Option<&PredatorState>,
-) -> StepContext {
+    c2: Option<&'a C2Engine>,
+) -> StepContext<'a> {
     let (predator_pos, predator_vel) = match predator {
         Some(p) => (Some(p.pos), p.vel),
         None => (None, Vec3::ZERO),
@@ -132,5 +140,6 @@ pub fn build_step_context(
         centroid,
         predator_pos,
         predator_vel,
+        c2,
     }
 }

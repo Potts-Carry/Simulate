@@ -12,25 +12,69 @@ use super::{
 };
 use crate::BlockError;
 use crate::airframe::{AirframeLights, PropellerShaft};
-use crate::instrument_panel::{EngineGauges, EngineReadout, FUEL_TANKS};
+use crate::instrument_panel::{
+    AVGAS_LB_PER_GAL, EngineGauges, EngineReadout, FUEL_TANKS, MAX_ENGINES,
+};
 use crate::jsbsim_fdm::fdm_error;
 use crate::jsbsim_fdm::system::SystemControls;
+
+#[derive(Debug, Clone, Copy)]
+struct PropShaftNodes {
+    rpm: Option<NodeId>,
+    sense: Option<NodeId>,
+    blade_angle_deg: Option<NodeId>,
+    thrust_lbs: Option<NodeId>,
+}
+
+impl PropShaftNodes {
+    fn resolve(fdm: &Fdm, engine: usize) -> Result<Self, BlockError> {
+        let opt = |quantity: &str| {
+            fdm.node(&format!("propulsion/engine[{engine}]/{quantity}"))
+                .map_err(fdm_error)
+        };
+        Ok(Self {
+            rpm: opt("propeller-rpm")?,
+            sense: opt("propeller-sense")?,
+            blade_angle_deg: opt("blade-angle")?,
+            thrust_lbs: opt("thrust-lbs")?,
+        })
+    }
+
+    fn sample(
+        &self,
+        rd: &mut impl FnMut(Option<NodeId>, f64) -> Result<f64, BlockError>,
+        prev_phase: f64,
+        fallback_rpm: f64,
+        fallback_sense: f64,
+        fallback_blade_deg: f64,
+        step_dt: f64,
+    ) -> Result<PropellerShaft, BlockError> {
+        let rpm = rd(self.rpm, fallback_rpm)?;
+        let sense = if rd(self.sense, fallback_sense)? < 0.0 {
+            -1.0
+        } else {
+            1.0
+        };
+        let blade_angle_deg = rd(self.blade_angle_deg, fallback_blade_deg)?.max(16.0);
+        let phase_rad = (prev_phase + sense * (rpm * TAU / 60.0) * step_dt).rem_euclid(TAU);
+        Ok(PropellerShaft {
+            rpm,
+            sense,
+            blade_angle_deg,
+            phase_rad,
+        })
+    }
+}
 
 #[derive(Debug, Clone, Copy)]
 pub(in crate::jsbsim_fdm) struct ArticulationNodes {
     engine_running: Option<NodeId>,
     starter_norm: Option<NodeId>,
     engine_rpm: Option<NodeId>,
-    propeller_rpm: Option<NodeId>,
-    propeller_sense: Option<NodeId>,
-    blade_angle_deg: Option<NodeId>,
-    propeller_1_rpm: Option<NodeId>,
-    propeller_1_sense: Option<NodeId>,
-    blade_1_angle_deg: Option<NodeId>,
-    thrust_lbs: Option<NodeId>,
-    engine_1_thrust_lbs: Option<NodeId>,
-    gauges: [EngineGaugeNodes; 2],
+    shafts: [PropShaftNodes; MAX_ENGINES],
+    gauges: [EngineGaugeNodes; MAX_ENGINES],
     fuel_tanks_lbs: [Option<NodeId>; FUEL_TANKS],
+    fuel_lb_per_gal: Option<NodeId>,
     flap_pos_deg: Option<NodeId>,
     flap_pos_norm: Option<NodeId>,
     left_aileron_rad: Option<NodeId>,
@@ -56,24 +100,26 @@ impl ArticulationNodes {
             engine_running: opt("propulsion/engine[0]/set-running")?,
             starter_norm: opt("propulsion/engine[0]/starter-norm")?,
             engine_rpm: opt("propulsion/engine[0]/engine-rpm")?,
-            propeller_rpm: opt("propulsion/engine[0]/propeller-rpm")?,
-            propeller_sense: opt("propulsion/engine[0]/propeller-sense")?,
-            blade_angle_deg: opt("propulsion/engine[0]/blade-angle")?,
-            propeller_1_rpm: opt("propulsion/engine[1]/propeller-rpm")?,
-            propeller_1_sense: opt("propulsion/engine[1]/propeller-sense")?,
-            blade_1_angle_deg: opt("propulsion/engine[1]/blade-angle")?,
-            thrust_lbs: opt("propulsion/engine[0]/thrust-lbs")?,
-            engine_1_thrust_lbs: opt("propulsion/engine[1]/thrust-lbs")?,
+            shafts: [
+                PropShaftNodes::resolve(fdm, 0)?,
+                PropShaftNodes::resolve(fdm, 1)?,
+                PropShaftNodes::resolve(fdm, 2)?,
+                PropShaftNodes::resolve(fdm, 3)?,
+            ],
             gauges: [
                 EngineGaugeNodes::resolve(fdm, 0)?,
                 EngineGaugeNodes::resolve(fdm, 1)?,
+                EngineGaugeNodes::resolve(fdm, 2)?,
+                EngineGaugeNodes::resolve(fdm, 3)?,
             ],
             fuel_tanks_lbs: [
                 opt("propulsion/tank[0]/contents-lbs")?,
                 opt("propulsion/tank[1]/contents-lbs")?,
                 opt("propulsion/tank[2]/contents-lbs")?,
                 opt("propulsion/tank[3]/contents-lbs")?,
+                opt("propulsion/tank[4]/contents-lbs")?,
             ],
+            fuel_lb_per_gal: opt("propulsion/tank[0]/density-lbs_per_gal")?,
             flap_pos_deg: opt("fcs/flap-pos-deg")?,
             flap_pos_norm: opt("fcs/flap-pos-norm")?,
             left_aileron_rad: opt("fcs/left-aileron-pos-rad")?,
@@ -119,43 +165,38 @@ impl ArticulationNodes {
             rd(self.engine_running, 0.0)? != 0.0,
             rd(self.starter_norm, 0.0)? > 0.1,
         );
-        // A feather switch commands an actuator. The blades still rotate
-        // and pass through intermediate pitch settings during its travel.
-        let prop_rpm = rd(self.propeller_rpm, 0.0)?;
-        let prop_rpm_r = rd(self.propeller_1_rpm, prop_rpm)?;
-        let eng_rpm = rd(self.engine_rpm, prop_rpm)?;
-        let sign = |v: f64| if v < 0.0 { -1.0 } else { 1.0 };
-        let (sense, sense_r) = (
-            sign(rd(self.propeller_sense, 1.0)?),
-            sign(rd(self.propeller_1_sense, -1.0)?),
-        );
-        let raw_blade_l = rd(self.blade_angle_deg, DEFAULT_BLADE_ANGLE_DEG)?.max(16.0);
-        let raw_blade_r = rd(self.blade_1_angle_deg, raw_blade_l)?.max(16.0);
-        let step_phase =
-            |p: f64, s: f64, rpm: f64| (p + s * (rpm * TAU / 60.0) * step_dt).rem_euclid(TAU);
-        let prop_phase = step_phase(prev.propeller_phase_rad, sense, prop_rpm);
-        let prop_phase_r = step_phase(prev.propeller_right.phase_rad, sense_r, prop_rpm_r);
+        let [s0, s1, s2, s3] = self.sample_shafts(&mut rd, prev, step_dt)?;
+        let eng_rpm = rd(self.engine_rpm, s0.rpm)?;
         let beacon_phase = (prev.lights.beacon_phase_rad + 1.2 * TAU * step_dt).rem_euclid(TAU);
         out.engine_running = running;
         out.starter_engaged = starter;
         out.engine_rpm = eng_rpm;
-        out.propeller_rpm = prop_rpm;
-        out.propeller_sense = sense;
-        out.propeller_blade_angle_deg = raw_blade_l;
-        out.propeller_phase_rad = prop_phase;
-        out.propeller_right = PropellerShaft {
-            rpm: prop_rpm_r,
-            sense: sense_r,
-            blade_angle_deg: raw_blade_r,
-            phase_rad: prop_phase_r,
-        };
-        let [left, right] = controls.prop_feather;
-        out.propeller_feathered = [left && raw_blade_l >= 86.9, right && raw_blade_r >= 86.9];
+        out.propeller_rpm = s0.rpm;
+        out.propeller_sense = s0.sense;
+        out.propeller_blade_angle_deg = s0.blade_angle_deg;
+        out.propeller_phase_rad = s0.phase_rad;
+        out.propeller_right = s1;
+        out.propeller_extra = [s2, s3];
+        let [f0, f1] = controls.prop_feather;
+        let [f2, f3] = controls.prop_feather_extra;
+        out.propeller_feathered = [
+            f0 && s0.blade_angle_deg >= 86.9,
+            f1 && s1.blade_angle_deg >= 86.9,
+        ];
+        out.propeller_feathered_extra = [
+            f2 && s2.blade_angle_deg >= 86.9,
+            f3 && s3.blade_angle_deg >= 86.9,
+        ];
         out.coolant_flap_norm = controls.coolant_flap_norm;
         out.oil_shutter_norm = controls.oil_shutter_norm;
         out.trim_tab_rad = controls.trim_norm.map(|t| t * 0.28);
         self.sample_engine_readouts(&mut rd, &mut out, eng_rpm)?;
-        out.engine_vibration_rad = piston_mount_vibration(eng_rpm, prop_phase, running || starter);
+        let is_turboprop = self.gauges.first().is_some_and(|g| g.itt_deg_c.is_some());
+        out.engine_vibration_rad = if is_turboprop {
+            [0.0; 3]
+        } else {
+            piston_mount_vibration(eng_rpm, s0.phase_rad, running || starter)
+        };
         out.lights = AirframeLights {
             beacon_phase_rad: beacon_phase,
             beacon_flash_norm: beacon_pulse(beacon_phase, running || starter),
@@ -168,17 +209,64 @@ impl ArticulationNodes {
         Ok(out)
     }
 
-    /// Thrust, fuel flow, temperatures, pressures and both engines' gauges.
+    /// Samples up to four propeller shafts (RPM, sense, blade angle, and integrated phase).
+    fn sample_shafts(
+        &self,
+        rd: &mut impl FnMut(Option<NodeId>, f64) -> Result<f64, BlockError>,
+        prev: &AirframeArticulation,
+        step_dt: f64,
+    ) -> Result<[PropellerShaft; 4], BlockError> {
+        let [sh0, sh1, sh2, sh3] = &self.shafts;
+        let [prev2, prev3] = prev.propeller_extra;
+        let s0 = sh0.sample(
+            rd,
+            prev.propeller_phase_rad,
+            0.0,
+            1.0,
+            DEFAULT_BLADE_ANGLE_DEG,
+            step_dt,
+        )?;
+        let s1 = sh1.sample(
+            rd,
+            prev.propeller_right.phase_rad,
+            s0.rpm,
+            -1.0,
+            s0.blade_angle_deg,
+            step_dt,
+        )?;
+        let s2 = sh2.sample(
+            rd,
+            prev2.phase_rad,
+            0.0,
+            1.0,
+            DEFAULT_BLADE_ANGLE_DEG,
+            step_dt,
+        )?;
+        let s3 = sh3.sample(
+            rd,
+            prev3.phase_rad,
+            0.0,
+            1.0,
+            DEFAULT_BLADE_ANGLE_DEG,
+            step_dt,
+        )?;
+        Ok([s0, s1, s2, s3])
+    }
+
+    /// Thrust, fuel flow, temperatures, pressures and up to four engines' gauges.
     fn sample_engine_readouts(
         &self,
         rd: &mut impl FnMut(Option<NodeId>, f64) -> Result<f64, BlockError>,
         out: &mut AirframeArticulation,
         eng_rpm: f64,
     ) -> Result<(), BlockError> {
-        out.propeller_thrust_n = (rd(self.thrust_lbs, 0.0)? + rd(self.engine_1_thrust_lbs, 0.0)?)
-            * NEWTONS_PER_POUND_FORCE;
-        let [left, right] = &self.gauges;
-        let first = left.read(
+        let mut total_thrust_lbs = 0.0;
+        for shaft in &self.shafts {
+            total_thrust_lbs += rd(shaft.thrust_lbs, 0.0)?;
+        }
+        out.propeller_thrust_n = total_thrust_lbs * NEWTONS_PER_POUND_FORCE;
+        let [g0, g1, g2, g3] = &self.gauges;
+        let first = g0.read(
             rd,
             EngineReadout {
                 rpm: eng_rpm,
@@ -186,13 +274,15 @@ impl ArticulationNodes {
             },
         )?;
         // A single engine's second gauges mirror the first, burning no fuel.
-        let second = right.read(
+        let second = g1.read(
             rd,
             EngineReadout {
                 fuel_flow_gph: 0.0,
                 ..first
             },
         )?;
+        let third = g2.read(rd, EngineReadout::default())?;
+        let fourth = g3.read(rd, EngineReadout::default())?;
         let mut fuel_tanks_lbs = [None; FUEL_TANKS];
         for (slot, node) in fuel_tanks_lbs.iter_mut().zip(self.fuel_tanks_lbs) {
             if node.is_some() {
@@ -200,8 +290,15 @@ impl ArticulationNodes {
             }
         }
         out.gauges = EngineGauges {
-            engines: [first, second],
+            engines: [first, second, third, fourth],
+            engine_count: self
+                .gauges
+                .iter()
+                .filter(|g| g.rpm.is_some())
+                .count()
+                .max(1),
             fuel_tanks_lbs,
+            fuel_lb_per_gal: rd(self.fuel_lb_per_gal, AVGAS_LB_PER_GAL)?,
         };
         out.gross_mass_kg = rd(self.weight_lbs, 0.0)?.max(0.0) * KILOGRAMS_PER_POUND;
         Ok(())
@@ -276,6 +373,10 @@ struct EngineGaugeNodes {
     cht_deg_f: Option<NodeId>,
     oil_temp_deg_f: Option<NodeId>,
     oil_pressure_psi: Option<NodeId>,
+    power_hp: Option<NodeId>,
+    itt_deg_c: Option<NodeId>,
+    n1_pct: Option<NodeId>,
+    torque_ft_lb: Option<NodeId>,
 }
 
 impl EngineGaugeNodes {
@@ -283,6 +384,10 @@ impl EngineGaugeNodes {
         let opt = |quantity: &str| {
             fdm.node(&format!("propulsion/engine[{engine}]/{quantity}"))
                 .map_err(fdm_error)
+        };
+        let torque_ft_lb = match opt("propeller-torque-ftlb")? {
+            Some(node) => Some(node),
+            None => opt("torque-lbsft")?,
         };
         Ok(Self {
             rpm: opt("engine-rpm")?,
@@ -292,6 +397,10 @@ impl EngineGaugeNodes {
             cht_deg_f: opt("cht-degF")?,
             oil_temp_deg_f: opt("oil-temperature-degF")?,
             oil_pressure_psi: opt("oil-pressure-psi")?,
+            power_hp: opt("power-hp")?,
+            itt_deg_c: opt("itt-c")?,
+            n1_pct: opt("n1")?,
+            torque_ft_lb,
         })
     }
 
@@ -310,6 +419,10 @@ impl EngineGaugeNodes {
             cht_deg_f: rd(self.cht_deg_f, absent.cht_deg_f)?,
             oil_temp_deg_f: rd(self.oil_temp_deg_f, absent.oil_temp_deg_f)?,
             oil_pressure_psi: rd(self.oil_pressure_psi, absent.oil_pressure_psi)?,
+            power_hp: rd(self.power_hp, absent.power_hp)?,
+            itt_deg_c: rd(self.itt_deg_c, absent.itt_deg_c)?,
+            n1_pct: rd(self.n1_pct, absent.n1_pct)?,
+            torque_ft_lb: rd(self.torque_ft_lb, absent.torque_ft_lb)?,
         })
     }
 }

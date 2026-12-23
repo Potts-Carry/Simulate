@@ -1,10 +1,13 @@
 use super::*;
-use flightdeck_map::airspace::query::AirspaceCrossing;
 
+use crate::advisories::AdvisoryCoverage;
+use crate::airspace::{AirspaceArea, AirspaceShelf, Entered};
 use crate::aloft::AloftSeries;
+use crate::corridor::Abeam;
 use crate::navlog::{
     NavLogInput, PlannedFlight, PlanningPerformance, ReserveRule, RouteFix, plan_flight,
 };
+use crate::silhouette::Silhouette;
 
 const DEPARTURE: i64 = 1_798_045_200;
 
@@ -61,12 +64,10 @@ impl Case {
             arrival_daylight: &self.daylight,
             elevations_ft: (17.0, 393.0),
             terrain: &[],
+            corridor_width_nm: 8.0,
             airspace: &self.airspace,
             hazards: &[],
-            advisory_coverage: crate::advisories::AdvisoryCoverage {
-                sigmets: true,
-                gairmets_until_unix: Some(i64::MAX),
-            },
+            advisory_coverage: AdvisoryCoverage::Complete,
             freezing_level: &[],
             air: &[],
         }
@@ -78,28 +79,49 @@ fn ridge(elevation_ft: f64) -> Vec<TerrainSample> {
         .map(|nm| TerrainSample {
             distance_nm: f64::from(nm),
             elevation_ft: if nm == 30 { elevation_ft } else { 300.0 },
+            corridor_ft: if nm == 30 { elevation_ft } else { 300.0 },
         })
         .collect()
 }
 
-fn crossing(name: &str, class_code: &str, limits: (i32, i32), nm: (f64, f64)) -> AirspaceCrossing {
-    AirspaceCrossing {
+/// An airspace the path is inside of between two distances, at the altitude it has there.
+fn entered(name: &str, class_code: &str, nm: (f64, f64)) -> AirspaceArea {
+    AirspaceArea {
+        entered: Some(Entered {
+            start_nm: nm.0,
+            end_nm: nm.1,
+            altitude_ft: 2_300.0,
+        }),
+        ..passed(name, class_code, nm)
+    }
+}
+
+fn passed(name: &str, class_code: &str, nm: (f64, f64)) -> AirspaceArea {
+    AirspaceArea {
         airspace_key: name.to_owned(),
         name: name.to_owned(),
         class_code: class_code.to_owned(),
         local_type: String::new(),
         hours: String::new(),
-        altitude_summary: String::new(),
-        floor_ft: limits.0,
-        ceiling_ft: limits.1,
-        floor_is_agl: false,
         agency: String::new(),
         start_nm: nm.0,
         end_nm: nm.1,
+        abeam: None,
+        entered: None,
+        passes_by_ft: None,
+        shelves: vec![AirspaceShelf {
+            start_nm: nm.0,
+            end_nm: nm.1,
+            altitude_summary: "Surface to 1,000 ft AGL".to_owned(),
+            latitude_deg: 40.0,
+            longitude_deg: -74.0,
+            shape: Vec::new(),
+        }],
+        shape: Silhouette::default(),
     }
 }
 
-fn charted(airspaces: Vec<AirspaceCrossing>) -> AirspaceAlong {
+fn charted(airspaces: Vec<AirspaceArea>) -> AirspaceAlong {
     AirspaceAlong {
         airspace_charted: true,
         airspaces,
@@ -143,13 +165,12 @@ fn a_gap_in_the_terrain_is_never_all_clear() {
 }
 
 #[test]
-fn only_airspace_at_the_flown_altitude_is_reported() {
+fn airspace_is_reported_when_the_path_enters_it() {
     let case = Case::new(4_500.0);
     let airspace = charted(vec![
-        crossing("NEW YORK CLASS B AREA A", "B", (0, 7_000), (0.0, 8.0)),
-        crossing("NEW YORK CLASS B AREA E", "B", (3_000, 7_000), (8.0, 20.0)),
-        crossing("OVERHEAD MOA", "MOA", (8_000, 17_999), (20.0, 40.0)),
-        crossing("R-5001", "R", (0, 8_000), (25.0, 30.0)),
+        entered("NEW YORK CLASS B", "B", (0.0, 20.0)),
+        passed("OVERHEAD MOA", "MOA", (20.0, 40.0)),
+        entered("R-5001", "R", (25.0, 30.0)),
     ]);
     let evidence = Evidence {
         airspace: &airspace,
@@ -159,14 +180,108 @@ fn only_airspace_at_the_flown_altitude_is_reported() {
     let found = by_subject(&findings, Subject::Airspace);
     let titles: Vec<&str> = found.iter().map(|f| f.title.as_str()).collect();
     assert_eq!(titles, ["R-5001", "NEW YORK CLASS B"]);
-    // Both sectors are one airspace to be cleared into.
-    assert!(found[1].detail.contains("From 0 to 20 NM"), "{found:?}");
+    assert!(
+        found[1]
+            .detail
+            .contains("From 0 to 20 NM, entered at 2,300 ft"),
+        "{found:?}"
+    );
     // ATC clears an IFR flight through class B.
     let ifr = assess(&Evidence {
         rules: FlightRules::Ifr,
         ..evidence
     });
     assert_eq!(by_subject(&ifr, Subject::Airspace).len(), 1);
+}
+
+#[test]
+fn a_prohibited_area_is_named_even_when_the_path_stays_out() {
+    let case = Case::new(4_500.0);
+    let beside = |offset_nm| AirspaceArea {
+        abeam: Abeam::from_offset(offset_nm),
+        ..passed("P-75 NEW YORK, NY", "P", (35.0, 37.0))
+    };
+    let above = |gap| AirspaceArea {
+        passes_by_ft: Some(gap),
+        ..passed("P-75 NEW YORK, NY", "P", (35.0, 37.0))
+    };
+    for (area, severity, words) in [
+        (
+            beside(-7.2),
+            Severity::Note,
+            "7 NM left of the path, 35 NM out",
+        ),
+        (beside(1.5), Severity::Caution, "2 NM right of the path"),
+        (
+            above(1_900.0),
+            Severity::Note,
+            "The path is 1,900 ft above it",
+        ),
+        (
+            above(300.0),
+            Severity::Caution,
+            "The path is 300 ft above it",
+        ),
+        (
+            above(-2_000.0),
+            Severity::Note,
+            "The path is 2,000 ft below it",
+        ),
+    ] {
+        let findings = assess(&Evidence {
+            airspace: &charted(vec![area]),
+            ..case.evidence()
+        });
+        let found = by_subject(&findings, Subject::Airspace)[0];
+        assert_eq!(found.severity, severity, "{found:?}");
+        assert!(found.detail.starts_with(words), "{found:?}");
+        assert!(
+            found.detail.contains("Surface to 1,000 ft AGL"),
+            "{found:?}"
+        );
+    }
+    // Class D beside the path asks nothing of the pilot.
+    let delta = AirspaceArea {
+        abeam: Abeam::from_offset(1.0),
+        ..passed("CALDWELL CLASS D", "D", (5.0, 9.0))
+    };
+    let findings = assess(&Evidence {
+        airspace: &charted(vec![delta]),
+        ..case.evidence()
+    });
+    assert_eq!(
+        by_subject(&findings, Subject::Airspace)[0].severity,
+        Severity::Clear
+    );
+}
+
+#[test]
+fn high_ground_beside_the_path_is_not_called_ground_under_it() {
+    let case = Case::new(4_500.0);
+    let mut terrain = ridge(1_000.0);
+    for sample in &mut terrain {
+        sample.corridor_ft = if sample.distance_nm == 30.0 {
+            3_900.0
+        } else {
+            300.0
+        };
+    }
+    let evidence = Evidence {
+        terrain: &terrain,
+        ..case.evidence()
+    };
+    for (rules, severity) in [
+        (FlightRules::Ifr, Severity::Caution),
+        (FlightRules::Vfr, Severity::Note),
+    ] {
+        let findings = assess(&Evidence { rules, ..evidence });
+        let found = by_subject(&findings, Subject::Terrain);
+        let beside = found.iter().find(|f| f.title.contains("beside")).unwrap();
+        assert_eq!(beside.severity, severity);
+        assert!(beside.detail.contains("within 4 NM"), "{beside:?}");
+        let under = found.iter().find(|f| f.title.contains("Clears")).unwrap();
+        assert_eq!(under.severity, Severity::Clear, "{under:?}");
+    }
 }
 
 #[test]
@@ -187,7 +302,7 @@ fn airspace_is_called_clear_only_when_there_was_data_to_check() {
 #[test]
 fn a_restriction_in_effect_stops_the_flight() {
     let case = Case::new(4_500.0);
-    let mut tfr = crossing("BEDMINSTER", "TFR", (0, 18_000), (10.0, 20.0));
+    let mut tfr = entered("BEDMINSTER", "TFR", (10.0, 20.0));
     for (status, severity) in [
         ("ACTIVE", Severity::Stop),
         ("SCHEDULED", Severity::Caution),
@@ -223,7 +338,7 @@ fn an_altitude_against_the_hemispheric_rule_is_named() {
 #[test]
 fn icing_needs_moisture_below_freezing_near_the_path() {
     let case = Case::new(8_500.0);
-    let freezing = [FreezingPoint {
+    let freezing = [ProfilePoint {
         distance_nm: 30.0,
         altitude_ft: 6_000.0,
     }];
@@ -258,4 +373,25 @@ fn numbers_read_the_way_pilots_write_them() {
     assert_eq!(feet(340.0), "300 ft");
     assert_eq!(duration(6_000.0), "1 h 40 min");
     assert_eq!(duration(1_500.0), "25 min");
+}
+
+#[test]
+fn missing_advisories_do_not_read_as_good_weather() {
+    let case = Case::new(4_500.0);
+    let gap = |advisory_coverage| {
+        assess(&Evidence {
+            advisory_coverage,
+            ..case.evidence()
+        })
+        .into_iter()
+        .find(|finding| finding.subject == Subject::Advisory)
+        .map(|finding| finding.severity)
+    };
+    assert_eq!(gap(AdvisoryCoverage::Complete), None);
+    assert_eq!(
+        gap(AdvisoryCoverage::MissingGairmets),
+        Some(Severity::Caution)
+    );
+    assert_eq!(gap(AdvisoryCoverage::NoSigmets), Some(Severity::Caution));
+    assert_eq!(gap(AdvisoryCoverage::NotIssuedYet), Some(Severity::Note));
 }

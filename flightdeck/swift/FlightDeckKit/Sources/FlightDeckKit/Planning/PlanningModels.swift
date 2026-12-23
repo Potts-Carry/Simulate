@@ -13,14 +13,18 @@ public struct PlanFix: Codable, Equatable, Sendable {
     }
 }
 
-/// Highest ground near one point of the route.
+/// Highest ground around one point of the route.
 public struct PlanTerrainSample: Codable, Equatable, Sendable {
     public let distanceNm: Double
+    /// Highest ground under the path.
     public let elevationFt: Double
+    /// Highest ground anywhere in the corridor.
+    public let corridorFt: Double
 
-    public init(distanceNm: Double, elevationFt: Double) {
+    public init(distanceNm: Double, elevationFt: Double, corridorFt: Double) {
         self.distanceNm = distanceNm
         self.elevationFt = elevationFt
+        self.corridorFt = corridorFt
     }
 }
 
@@ -40,6 +44,8 @@ public struct PlanInput: Codable, Equatable, Sendable {
     public var cruiseBurnGph: Double
     public var fuelOnBoardGal: Double?
     public var alternate: PlanFix?
+    /// Whole width, centred on the path.
+    public var corridorWidthNm: Double
     public var terrain: [PlanTerrainSample]
 }
 
@@ -52,8 +58,14 @@ public struct PlanEvaluation: Decodable, Equatable, Sendable {
     public let alternate: AirportOutlook?
     public let arrivalDaylight: Daylight
     public let profile: PlanProfile
+    public let advisoryCoverage: AdvisoryCoverage
     public let pilotReports: [NearbyPilotReport]
     public let findings: [PlanFinding]
+}
+
+/// Whether the advisories received say anything about the whole time of a flight.
+public enum AdvisoryCoverage: String, Decodable, Sendable {
+    case complete, noSigmets, missingGairmets, notIssuedYet
 }
 
 public struct NavLog: Decodable, Equatable, Sendable {
@@ -235,9 +247,30 @@ public struct PlanProfile: Decodable, Equatable, Sendable {
         public let relativeHumidityPct: Double?
     }
 
-    public struct FreezingPoint: Decodable, Equatable, Sendable {
+    public struct Point: Decodable, Equatable, Sendable {
         public let distanceNm: Double
         public let altitudeFt: Double
+    }
+
+    /// One closed shape seen from the side. Both edges run from the departure on.
+    public struct Outline: Decodable, Equatable, Sendable {
+        public let ceiling: [Point]
+        public let floor: [Point]
+    }
+
+    /// The shape of an airspace or advisory, which never reaches below the ground.
+    public struct Silhouette: Decodable, Equatable, Sendable {
+        /// Where the path crosses its boundary.
+        public let onPath: [Outline]
+        /// Seen through the whole corridor. Empty when that shows nothing more.
+        public let inCorridor: [Outline]
+    }
+
+    /// Where something lies that the path does not cross.
+    public struct Abeam: Decodable, Equatable, Sendable {
+        public enum Side: String, Decodable, Sendable { case left, right }
+        public let side: Side
+        public let distanceNm: Double
     }
 
     public struct TerrainClearance: Decodable, Equatable, Sendable {
@@ -246,20 +279,44 @@ public struct PlanProfile: Decodable, Equatable, Sendable {
         public let distanceNm: Double
     }
 
+    /// One airspace with all its sectors.
     public struct Airspace: Decodable, Equatable, Sendable, Identifiable {
+        /// A sector with its own limits.
+        public struct Shelf: Decodable, Equatable, Sendable {
+            public let startNm: Double
+            public let endNm: Double
+            public let altitudeSummary: String
+            /// A position inside, where ``FlightDeckController/airspacesAtPoint(latitudeDeg:longitudeDeg:)``
+            /// finds the same sector.
+            public let latitudeDeg: Double
+            public let longitudeDeg: Double
+            public let shape: [Outline]
+        }
+
+        /// The stretch the planned path is inside, also in altitude.
+        public struct Entered: Decodable, Equatable, Sendable {
+            public let startNm: Double
+            public let endNm: Double
+            public let altitudeFt: Double
+        }
+
         public let airspaceKey: String
         public let name: String
         public let classCode: String
         public let localType: String
         public let hours: String
-        public let altitudeSummary: String
-        public let floorFt: Double
-        public let ceilingFt: Double
-        public let floorIsAgl: Bool
         public let agency: String
         public let startNm: Double
         public let endNm: Double
-        public var id: String { "\(airspaceKey)|\(startNm)" }
+        /// `nil` when the path crosses its boundary.
+        public let abeam: Abeam?
+        public let entered: Entered?
+        /// Feet between the path and the airspace it passes over (positive) or under (negative).
+        public let passesByFt: Double?
+        /// In the order they are met, on the path or where the airspace comes closest to it.
+        public let shelves: [Shelf]
+        public let shape: Silhouette
+        public var id: String { "\(airspaceKey)|\(classCode)" }
     }
 
     public struct Hazard: Decodable, Equatable, Sendable, Identifiable {
@@ -275,21 +332,27 @@ public struct PlanProfile: Decodable, Equatable, Sendable {
         public let endNm: Double
         public let floorFt: Double
         public let ceilingFt: Double?
+        /// Both limits in words, such as "surface to 2,000 ft AGL".
+        public let limits: String
         /// True when the planned path passes through it, not only over or under it.
         public let onPath: Bool
+        /// `nil` when the path crosses its boundary.
+        public let abeam: Abeam?
         public let toUnix: Int64
         public let text: String?
+        public let shape: Silhouette
         public var id: String { "\(name)|\(startNm)|\(floorFt)|\(toUnix)" }
     }
 
     public let topFt: Double
     public let track: [TrackPoint]
     public let air: [Air]
-    public let freezingLevel: [FreezingPoint]
-    /// Where the path comes closest to the ground, nil without terrain.
+    public let freezingLevel: [Point]
+    /// Where the path is lowest over the highest ground of the corridor, nil without terrain.
     public let leastClearance: TerrainClearance?
     /// False when no airspace data is installed. Then an empty `airspaces` says nothing.
     public let airspaceCharted: Bool
+    /// In the order they are met.
     public let airspaces: [Airspace]
     public let hazards: [Hazard]
 }

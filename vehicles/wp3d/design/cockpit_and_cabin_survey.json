@@ -1,0 +1,656 @@
+{
+  "title": "Lockheed WP-3D Orion 3-Crew Flight Deck & Scientific Mission Cabin Interior Survey",
+  "provenance": [
+    "NOAA WP-3D N42RF actual flight deck photos: cockpit_01_n42rf_flight_deck_wide.jpg (2013 analog-engine + EFIS), cockpit_02_n42rf_flight_station_ian.jpg (2023), cockpit_03_n42rf_fema_2006.jpg (overhead panel)",
+    "Lockheed P-3C classic analog flight deck (identical Lockheed structure/engine block/dual-quadrant pedestal): cockpit_04_p3c_panel_dn_st_86.jpg (1986), cockpit_05_p3c_controls_pedestal.jpg, cockpit_06_p3c_cockpit_overview.jpg, cockpit_07_p3c_flight_engineer.jpg",
+    "NOAA WP-3D N43RF & N42RF mission cabin photos: cabin_01 (Flight Director), cabin_03 & cabin_04 (AVAPS Dropsonde & AXBT floor launchers), cabin_05 (forward cockpit doorway & rack), cabin_07 & cabin_08 (full cabin aisle, cream racks, orange observer seats, ceiling duct, FASTEN SEAT BELT sign), ext_13 (port aft entry plug door interior)",
+    "NASA 548-HDBK-0001 Fig 4-1, Fig 4-2 (R65 inner lining, floor WL 126, 4 floor seat track rails at BL +-14.1 & +-45.6, wall rails WL 126 & 174), Fig 4-9 (56.5 in tall x 43.0 in wide double-bay racks, 21.0 in aisle)"
+  ],
+  "coordinate_convention": "Factory FS/BL/WL (inches) + OpenUSD modeling frame meters (origin FS 588.06, BL 0, WL 150.0)",
+  "flight_deck": {
+    "zone_fs_in": [
+      166.0,
+      295.0
+    ],
+    "floor_wl_in": 134.0,
+    "interior_width_at_pilot_shoulders_in": 106.0,
+    "ceiling_height_above_floor_in": 76.0,
+    "crew_stations": {
+      "pilot_left": {
+        "seat_ref_fs_bl_wl_in": [
+          241.0,
+          -24.0,
+          154.0
+        ],
+        "design_eye_fs_bl_wl_in": [
+          237.0,
+          -24.0,
+          184.0
+        ],
+        "design_eye_usd_m": [
+          -0.6096,
+          8.9169,
+          0.8636
+        ],
+        "seat_type": "Hardman flight crew seat, grey woven fabric upholstery with sheepskin bottom cushion, tan padded headrest, brown hinged armrests, 4-point harness, green survival pouch on seatback (cockpit_01)"
+      },
+      "copilot_right": {
+        "seat_ref_fs_bl_wl_in": [
+          241.0,
+          24.0,
+          154.0
+        ],
+        "design_eye_fs_bl_wl_in": [
+          237.0,
+          24.0,
+          184.0
+        ],
+        "design_eye_usd_m": [
+          0.6096,
+          8.9169,
+          0.8636
+        ],
+        "seat_type": "Identical Hardman crew seat mirrored to starboard (cockpit_01)"
+      },
+      "flight_engineer_center": {
+        "seat_ref_fs_bl_wl_in": [
+          254.0,
+          0.0,
+          147.0
+        ],
+        "design_eye_fs_bl_wl_in": [
+          252.0,
+          0.0,
+          178.5
+        ],
+        "design_eye_usd_m": [
+          0.0,
+          8.5359,
+          0.7239
+        ],
+        "seat_type": "Slightly elevated center seat on fore/aft floor tracks facing forward directly over center pedestal and 4-engine gauge matrix, with dual steel floor footrest plates immediately aft of pedestal (cockpit_01, cockpit_02, cockpit_06)",
+        "provenance": "inferred from cockpit_01 and cockpit_02: the backrest top stands below the pilots' headrests"
+      },
+      "eyepoint_provenance": "measured: the captain's eyes in ext_09 back-project to FS 236.5, WL 182.8; the upright eyepoint is taken an inch higher"
+    },
+    "glazing_and_wipers": {
+      "total_main_panes": 5,
+      "overhead_eyebrow_panes": 2,
+      "port_aft_escape_oval_window": 1,
+      "sill_wl_in": 180.6,
+      "header_wl_in": 192.6,
+      "panes": [
+        "ws_port_side",
+        "ws_pilot_main",
+        "ws_center",
+        "ws_copilot_main",
+        "ws_stbd_side"
+      ],
+      "eyebrow_windows": [
+        {
+          "id": "eyebrow_port",
+          "fs_range_in": [
+            219.8,
+            237.6
+          ],
+          "theta_pi_fore": [
+            0.17,
+            0.201
+          ],
+          "theta_pi_aft": [
+            0.15,
+            0.243
+          ],
+          "shape": "trapezoid, narrow end forward"
+        },
+        {
+          "id": "eyebrow_stbd",
+          "fs_range_in": [
+            219.8,
+            237.6
+          ],
+          "theta_pi_fore": [
+            0.17,
+            0.201
+          ],
+          "theta_pi_aft": [
+            0.15,
+            0.243
+          ],
+          "shape": "trapezoid, narrow end forward"
+        }
+      ],
+      "windshield_wipers": {
+        "count": 2,
+        "parked_orientation": "along the lower sill of the main windshields (ext_09)",
+        "blade_length_in": 17.5
+      },
+      "pillars_fs_in_theta_pi": [
+        {
+          "id": "aft_side",
+          "sill": [
+            240.0,
+            0.392
+          ],
+          "header": [
+            240.0,
+            0.279
+          ]
+        },
+        {
+          "id": "main",
+          "sill": [
+            201.0,
+            0.305
+          ],
+          "header": [
+            214.7,
+            0.226
+          ]
+        },
+        {
+          "id": "centre",
+          "sill": [
+            184.0,
+            0.079
+          ],
+          "header": [
+            197.0,
+            0.07
+          ]
+        }
+      ],
+      "pillars_note": "mirrored port and starboard; theta is measured from the crown, in units of pi, on the fuselage section",
+      "provenance": "measured: ext_09 (port), ext_01 and ext_08 (starboard), agreeing within 4 in and 0.02 pi; all panes are flat glass"
+    },
+    "glareshield_and_fire_handles": {
+      "fs_range_in": [
+        184.6,
+        210.4
+      ],
+      "top_wl_in": 181.2,
+      "engine_fire_e_handles": {
+        "count": 4,
+        "labels": [
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
+        "bl_positions_in": [
+          -5.55,
+          -1.85,
+          1.85,
+          5.55
+        ],
+        "fs_in": 203.7,
+        "wl_in": 178.2,
+        "appearance": "vertical_yellow_black_striped_pull_handles_with_red_fire_glow_below"
+      },
+      "aft_lip_fs_in": 204.8,
+      "provenance": "measured: cockpit_01 and cockpit_04"
+    },
+    "main_instrument_panel": {
+      "plane_fs_in": 206.0,
+      "centre_wl_in": 168.0,
+      "tilt_aft_top_deg": 8.0,
+      "panel_finish": "matte_dark_charcoal_grey_FS36118_to_black_classic_NOAA",
+      "engine_columns_bl_in": [
+        -1.8,
+        1.8,
+        5.4,
+        9.0
+      ],
+      "radar_display_bl_wl_in": [
+        -10.3,
+        170.1
+      ],
+      "landing_gear_indicator_bl_wl_in": [
+        17.2,
+        172.7
+      ],
+      "dials": [
+        {
+          "slot": "gyro_horizon",
+          "live": true,
+          "bl_in": -25.2,
+          "wl_in": 170.6
+        },
+        {
+          "slot": "directional_gyro",
+          "live": true,
+          "bl_in": -25.2,
+          "wl_in": 165.8
+        },
+        {
+          "slot": "flight_airspeed",
+          "live": true,
+          "bl_in": -29.7,
+          "wl_in": 170.9
+        },
+        {
+          "slot": "flight_altimeter",
+          "live": true,
+          "bl_in": -20.7,
+          "wl_in": 170.9
+        },
+        {
+          "slot": "turn_and_bank",
+          "live": true,
+          "bl_in": -29.7,
+          "wl_in": 166.9
+        },
+        {
+          "slot": "flight_vertical_speed",
+          "live": true,
+          "bl_in": -20.7,
+          "wl_in": 166.9
+        },
+        {
+          "slot": "clock",
+          "live": true,
+          "bl_in": -33.2,
+          "wl_in": 171.4
+        },
+        {
+          "slot": "fuel_qty_left",
+          "live": true,
+          "bl_in": -14.6,
+          "wl_in": 163.4
+        },
+        {
+          "slot": "fuel_qty_right",
+          "live": true,
+          "bl_in": -6.0,
+          "wl_in": 163.4
+        },
+        {
+          "slot": "pilot_rmi",
+          "live": false,
+          "bl_in": -29.7,
+          "wl_in": 162.9
+        },
+        {
+          "slot": "pilot_radalt",
+          "live": false,
+          "bl_in": -20.7,
+          "wl_in": 162.9
+        },
+        {
+          "slot": "pilot_aoa",
+          "live": false,
+          "bl_in": -33.2,
+          "wl_in": 168.6
+        },
+        {
+          "slot": "standby_adi",
+          "live": false,
+          "bl_in": -17.8,
+          "wl_in": 172.3
+        },
+        {
+          "slot": "standby_asi",
+          "live": false,
+          "bl_in": -17.8,
+          "wl_in": 169.6
+        },
+        {
+          "slot": "standby_alt",
+          "live": false,
+          "bl_in": -17.8,
+          "wl_in": 166.9
+        },
+        {
+          "slot": "hyd_brake_press",
+          "live": false,
+          "bl_in": 11.8,
+          "wl_in": 163.6
+        },
+        {
+          "slot": "flap_position",
+          "live": false,
+          "bl_in": 15.8,
+          "wl_in": 169.4
+        },
+        {
+          "slot": "cabin_alt_diff",
+          "live": false,
+          "bl_in": 18.7,
+          "wl_in": 168.4
+        },
+        {
+          "slot": "copilot_adi",
+          "live": false,
+          "bl_in": 26.6,
+          "wl_in": 170.6
+        },
+        {
+          "slot": "copilot_hsi",
+          "live": false,
+          "bl_in": 26.6,
+          "wl_in": 165.8
+        },
+        {
+          "slot": "copilot_asi",
+          "live": false,
+          "bl_in": 22.1,
+          "wl_in": 170.9
+        },
+        {
+          "slot": "copilot_altimeter",
+          "live": false,
+          "bl_in": 31.1,
+          "wl_in": 170.9
+        },
+        {
+          "slot": "copilot_rmi",
+          "live": false,
+          "bl_in": 22.1,
+          "wl_in": 166.9
+        },
+        {
+          "slot": "copilot_vsi",
+          "live": false,
+          "bl_in": 31.1,
+          "wl_in": 166.9
+        },
+        {
+          "slot": "copilot_turn_slip",
+          "live": false,
+          "bl_in": 31.1,
+          "wl_in": 162.9
+        },
+        {
+          "slot": "copilot_radalt",
+          "live": false,
+          "bl_in": 22.1,
+          "wl_in": 162.9
+        },
+        {
+          "slot": "copilot_clock",
+          "live": false,
+          "bl_in": 34.6,
+          "wl_in": 171.4
+        },
+        {
+          "slot": "fe_oil_monitor",
+          "live": false,
+          "bl_in": 34.6,
+          "wl_in": 168.6
+        },
+        {
+          "slot": "fe_elec_monitor",
+          "live": false,
+          "bl_in": 34.6,
+          "wl_in": 165.8
+        }
+      ],
+      "provenance": "measured: cockpit_01 scaled by its 3.6 in engine column pitch, which follows from the 3-1/8 in cases in cockpit_04",
+      "dials_note": "the 16 engine dials stand on engine_columns_bl_in; the pilot's compass is on the glareshield"
+    },
+    "center_pedestal": {
+      "fs_range_in": [
+        207.6,
+        230.6
+      ],
+      "fuel_deck_fs_wl_in": [
+        [
+          207.6,
+          162.1
+        ],
+        [
+          222.0,
+          156.4
+        ]
+      ],
+      "afcs_shelf_fs_wl_in": [
+        [
+          222.0,
+          156.4
+        ],
+        [
+          229.2,
+          153.7
+        ]
+      ],
+      "radio_deck_fs_wl_in": [
+        [
+          222.4,
+          155.4
+        ],
+        [
+          229.6,
+          150.1
+        ]
+      ],
+      "base_wl_in": 134.0,
+      "power_lever_pivot_fs_wl_in": [
+        214.5,
+        149.2
+      ],
+      "power_lever_bl_in": [
+        10.0,
+        11.2,
+        12.4,
+        13.6
+      ],
+      "distinctive_lockheed_p3_feature": "Dual mechanically-ganged 4-engine power lever quadrants (4 levers on port edge for Pilot + 4 levers on starboard edge for Copilot/FE), flanking the central Fuel Control & Autopilot deck (verified in cockpit_01, cockpit_05, cockpit_06)",
+      "provenance": "measured: cockpit_01, with panel contents from cockpit_04 and cockpit_05"
+    },
+    "flight_controls": {
+      "control_columns_and_yokes": {
+        "type": "Dual floor-mounted cylindrical steel columns with Lockheed W-shaped horns and center checklist clipboard plate",
+        "pilot_column_base_fs_bl_wl_in": [
+          211.0,
+          -24.0,
+          134.0
+        ],
+        "copilot_column_base_fs_bl_wl_in": [
+          211.0,
+          24.0,
+          134.0
+        ],
+        "yoke_width_in": 15.5,
+        "pitch_travel_in": [
+          -4.5,
+          5.5
+        ],
+        "roll_travel_deg": [
+          -70.0,
+          70.0
+        ]
+      },
+      "rudder_pedals": {
+        "fs_in": 197.0,
+        "differential_toe_brakes": true
+      }
+    },
+    "overhead_panel": {
+      "front_edge_fs_wl_in": [
+        206.0,
+        193.6
+      ],
+      "aft_edge_fs_wl_in": [
+        228.6,
+        200.1
+      ],
+      "centre_half_width_in": 26.4,
+      "wing_panel_fall_deg": 22.9,
+      "sections": [
+        {
+          "id": "fwd_light_bar",
+          "contents": "Landing/taxi lights, anti-collision strobes, windshield wipers & heat"
+        },
+        {
+          "id": "port_overhead",
+          "contents": "AC/DC electrical distribution, 3x engine-driven generators + APU generator, fuel dump/transfer"
+        },
+        {
+          "id": "center_overhead",
+          "contents": "4x Engine Start/Feather/Condition switches, APU start, prop synchrophase, wing/tail/prop anti-ice, bleed air"
+        },
+        {
+          "id": "starboard_overhead",
+          "contents": "4x4 Oil Pressure / Oil Temp / Hydraulic / Gearbox mini-gauge cluster (visible cockpit_02), pressurization & cabin ECS, lighting dimmers"
+        }
+      ],
+      "overhead_ditching_escape_hatch_fs_in": [
+        262.0,
+        286.0
+      ],
+      "provenance": "measured: cockpit_01 and cockpit_03"
+    },
+    "sidewall_consoles_and_bulkhead": {
+      "port_side_console": "Nosewheel steering tiller, oxygen regulator, intercom/UHF radio box, map case, headset hook",
+      "starboard_side_console": "CVR test panel, SELCAL, oxygen regulator, chart stowage, headset hook",
+      "aft_cockpit_bulkhead_fs_in": 295.0,
+      "doorway_bl_range_in": [
+        -13.0,
+        13.0
+      ],
+      "doorway_wl_range_in": [
+        126.0,
+        198.0
+      ],
+      "doorway_features": "Dark grey privacy curtain on rod + illuminated 'FASTEN SEAT BELT' sign mounted above lintel (cabin_05)"
+    },
+    "floor_provenance": "inferred: 50 in below the measured pilot eyepoint, a normal seated eye height; one step above the cabin floor at WL 126"
+  },
+  "mission_cabin": {
+    "pressurized_fs_range_in": [
+      295.0,
+      1117.0
+    ],
+    "length_ft": 68.5,
+    "cross_section_verified": {
+      "outer_skin_radius_in": 68.0,
+      "inner_lining_radius_in": 65.0,
+      "cylinder_center_wl_in": 150.0,
+      "floor_top_wl_in": 126.0,
+      "floor_width_usable_in": 117.8,
+      "aisle_headroom_lined_in": 83.0,
+      "min_aisle_width_in": 20.0,
+      "floor_seat_track_rails_bl_in": [
+        -45.6,
+        -14.1,
+        14.1,
+        45.6
+      ],
+      "sidewall_seat_track_rails_wl_in": [
+        126.0,
+        174.0
+      ],
+      "provenance": "sourced: NASA 548-HDBK-0001 Fig 4-2 & Sec 4.1.3"
+    },
+    "interior_finishes": {
+      "wall_and_ceiling_blankets": "Quilted cream vinyl blankets over the shoulders and ceiling, hemmed near WL 185 port and WL 189 starboard; plain cream wall panels with screwed joints below, tan dado under a ledge near WL 145 (cabin_03, cabin_07, cabin_08)",
+      "ceiling_center_spine": "Air-distribution channel with tan louvred diffusers, square fluorescent lights, a grey grab pipe, and lit 'FASTEN SEAT BELT' signs (cabin_07, cabin_08)",
+      "cabin_floor": "Dark brown-grey deck panels with visible joints and fasteners and bright aluminium seat tracks (cabin_03, cabin_07)",
+      "equipment_racks": "Cream/beige powder-coated aluminum 19-in double-bay (43 in W x 56.5 in H x 26 in D) and single-bay racks with shock-mounted rail feet (cabin_03, cabin_04, cabin_07, NASA Fig 4-9)",
+      "observer_seats": "Burnt-orange fabric high-back swivel crew seats (#c96627) with tan curved headrests, black/navy over-seat life-vest & 4-point harness, dark brown hinged armrests, numbered red ID tags e.g. '02-084' / '02-040' (cabin_03, cabin_04, cabin_07, ext_13)",
+      "window_shades": "Roll-up cream canvas blackout/glare shades strapped above each cabin window (cabin_03, cabin_04, cabin_08)"
+    },
+    "workstation_zones": [
+      {
+        "id": "flight_director_station",
+        "side": "port",
+        "rack_face_fs_in": 318.0,
+        "seat_fs_bl_in": [
+          350.0,
+          -36.0
+        ],
+        "adjacent_window": "PortFwdBubble (FS 343.5)",
+        "equipment": "Double rack with two displays, desk, laptop and headset (cabin_01)"
+      },
+      {
+        "id": "radar_station",
+        "side": "port",
+        "rack_face_fs_in": 402.0,
+        "seat_fs_bl_in": [
+          434.0,
+          -36.0
+        ],
+        "equipment": "Double rack with LF and tail Doppler displays, desk and printer",
+        "provenance": "inferred"
+      },
+      {
+        "id": "electrical_load_centre",
+        "side": "starboard",
+        "fs_range_in": [
+          374.0,
+          456.0
+        ],
+        "equipment": "Tall cabinet row with breaker and distribution panels (cabin_05)",
+        "provenance": "inferred position"
+      },
+      {
+        "id": "science_racks",
+        "side": "port_and_starboard",
+        "rack_face_fs_in": [
+          478.0,
+          548.0,
+          604.0
+        ],
+        "equipment": "Double racks with receivers, scopes and keyboards (cabin_07, cabin_08)",
+        "provenance": "inferred positions"
+      },
+      {
+        "id": "avaps_dropsonde_station",
+        "side": "starboard",
+        "rack_face_fs_in": 735.0,
+        "rack_size_in": [
+          41.0,
+          46.5,
+          27.0
+        ],
+        "operator_seat_fs_bl_in": [
+          765.0,
+          40.0
+        ],
+        "free_fall_chute_fs_bl_in": [
+          790.0,
+          31.0
+        ],
+        "sonde_launcher_fs_bl_in": [
+          799.0,
+          40.0
+        ],
+        "usd_launcher_m": [
+          1.016,
+          -5.3579,
+          -0.6096
+        ],
+        "equipment": "Two displays, four-channel receivers, laptop and printer on top, strapped dropsondes, olive free-fall chute about 5.3 in across leaning 45 deg, cream sonde launcher about 4 in across leaning 27 deg from vertical",
+        "provenance": "measured: cabin_03, uncertainty 6 in"
+      },
+      {
+        "id": "port_entry_door",
+        "side": "port",
+        "fs_range_in": [
+          829.0,
+          857.0
+        ],
+        "door_aperture_in": {
+          "width": 28.0,
+          "height": 72.0,
+          "wl_range": [
+            126.0,
+            198.0
+          ]
+        },
+        "features": "Yellow frame, stowed aluminium airstair, red latch (ext_12, ext_13)",
+        "provenance": "interpolated in ext_12, uncertainty 5 in"
+      },
+      {
+        "id": "aft_cabin",
+        "fs_range_in": [
+          860.0,
+          1117.0
+        ],
+        "equipment": "Observer seat at the aft bubble, bench, stowage, galley and lavatory ahead of the pressure bulkhead",
+        "provenance": "inferred: no photograph shows this part of the cabin"
+      }
+    ]
+  },
+  "method": "Flight deck: cockpit_01, cockpit_04 and cockpit_05 were read by casting picked pixels onto the panel, pedestal and overhead planes from cameras solved on known features; windshield corners come from ext_01, ext_08 and ext_09. Mission cabin: cabin_03 was solved against the starboard window at FS 753 and the AVAPS rack; other cabin photographs were compared by eye. Uncertainty is 2 in for the instrument board, 4 in for the windshield and 6 in for cabin furniture unless stated."
+}

@@ -287,6 +287,13 @@ impl WeatherWorld {
         (pulse(age / 0.095) + 0.52 * pulse((age - 0.132) / 0.078)) as f32
     }
 
+    /// Number of the flash that [`Self::lightning_pulse`] may show at `utc`. It stays the
+    /// same through a flash and its return stroke, and small enough for an exact `f32`.
+    #[must_use]
+    pub fn lightning_seed(utc: UtcTime) -> f32 {
+        utc.unix_seconds().floor().rem_euclid(1024.0) as f32
+    }
+
     /// Active NOTAMs within `radius_m` of `pos` at `utc`.
     #[must_use]
     pub fn active_notams_near(

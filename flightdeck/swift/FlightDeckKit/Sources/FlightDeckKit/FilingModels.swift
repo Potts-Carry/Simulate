@@ -944,6 +944,12 @@ public struct IcaoFlightPlan: Codable, Sendable, Equatable {
         self.artccCutoffOverride = artccCutoffOverride
     }
 
+    /// Whether both go the same way at the same speed and level, and so take the same time.
+    func isSameFlight(as other: IcaoFlightPlan) -> Bool {
+        departure == other.departure && destination == other.destination && routeRaw == other.routeRaw
+            && cruisingSpeed == other.cruisingSpeed && cruisingLevel == other.cruisingLevel
+    }
+
     enum CodingKeys: String, CodingKey {
         case aircraftId = "aircraft_id"
         case flightRules = "flight_rules"

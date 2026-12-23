@@ -36,20 +36,8 @@ pub(super) fn bake(parts: &mut [UsdMeshPart]) {
 /// [`bake`] with the probes shared among `workers` threads where the target has threads.
 fn bake_across(parts: &mut [UsdMeshPart], workers: usize) {
     let bvh = Bvh::new(occluders(parts));
-    let radius = bounding_radius(parts);
-    let reach = (radius * RADIUS_FRACTION).clamp(0.25, 2.5);
-    let probes: Vec<(Vec3, Vec3)> = parts
-        .iter()
-        .filter(|part| receives(part))
-        .flat_map(|part| {
-            let rest = part.rest_to_aircraft.as_mat4();
-            let normals = Mat3::from_mat4(rest);
-            part.vertices.iter().map(move |v| {
-                let normal = (normals * Vec3::from_array(v.normal)).normalize_or(Vec3::Z);
-                (rest.transform_point3(Vec3::from_array(v.position)), normal)
-            })
-        })
-        .collect();
+    let reach = reach_m(parts);
+    let probes: Vec<(Vec3, Vec3)> = probes(parts).collect();
     let mut open = vec![1.0_f32; probes.len()];
     sample_parallel(&bvh, &probes, &mut open, reach, workers);
     let mut values = open.into_iter();
@@ -58,6 +46,42 @@ fn bake_across(parts: &mut [UsdMeshPart], workers: usize) {
             vertex.occlusion = values.next().unwrap_or(1.0);
         }
     }
+}
+
+/// How far the airframe's own surfaces darken one another, metres.
+fn reach_m(parts: &[UsdMeshPart]) -> f32 {
+    (bounding_radius(parts) * RADIUS_FRACTION).clamp(0.25, 2.5)
+}
+
+/// Rest-pose position and normal of every vertex that receives occlusion.
+fn probes(parts: &[UsdMeshPart]) -> impl Iterator<Item = (Vec3, Vec3)> {
+    parts.iter().filter(|part| receives(part)).flat_map(|part| {
+        let rest = part.rest_to_aircraft.as_mat4();
+        let normals = Mat3::from_mat4(rest);
+        part.vertices.iter().map(move |v| {
+            let normal = (normals * Vec3::from_array(v.normal)).normalize_or(Vec3::Z);
+            (rest.transform_point3(Vec3::from_array(v.position)), normal)
+        })
+    })
+}
+
+/// Occlusion `parts` carry and what a bake gives, at one vertex in `every`.
+#[cfg(test)]
+pub(super) fn spot_check(parts: &[UsdMeshPart], every: usize) -> Vec<(f32, f32)> {
+    let bvh = Bvh::new(occluders(parts));
+    let reach = reach_m(parts);
+    let carried = parts
+        .iter()
+        .filter(|part| receives(part))
+        .flat_map(|part| part.vertices.iter().map(|v| v.occlusion));
+    probes(parts)
+        .zip(carried)
+        .enumerate()
+        .step_by(every)
+        .map(|(seed, ((position, normal), carried))| {
+            (carried, sky_visibility(&bvh, position, normal, reach, seed))
+        })
+        .collect()
 }
 
 /// Writes the occlusion of a table baked ahead of time, supporting both the compact

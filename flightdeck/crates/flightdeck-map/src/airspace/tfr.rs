@@ -6,6 +6,7 @@ mod schedule;
 mod tests;
 mod xml;
 
+use crate::airspace::query::GeoBounds;
 pub use presentation::{TfrAreaSnapshot, TfrOverlay};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -97,6 +98,36 @@ impl TfrCatalog {
             checked_at,
             notices,
         })
+    }
+
+    /// The notices with an area that meets the box, to look up many positions in it.
+    #[must_use]
+    pub fn near(&self, bounds: &GeoBounds) -> Self {
+        let is_near = |notice: &&Notice| {
+            notice.areas.iter().flatten().any(|area| {
+                bounds.meets(&GeoBounds::around(
+                    area.ring.iter().map(|&[lon, lat]| (lat, lon)),
+                ))
+            })
+        };
+        Self {
+            checked_at: self.checked_at,
+            notices: self.notices.iter().filter(is_near).cloned().collect(),
+        }
+    }
+
+    /// Outer rings of all areas, in longitude and latitude.
+    pub fn rings_lon_lat(&self) -> impl Iterator<Item = &[[f64; 2]]> {
+        self.notices
+            .iter()
+            .flat_map(|notice| notice.areas.iter().flatten())
+            .map(|area| area.ring.as_slice())
+    }
+
+    /// True when a notice with this FDC identifier is held.
+    #[must_use]
+    pub fn lists(&self, id: &str) -> bool {
+        self.notices.iter().any(|n| n.listing.notam_id == id)
     }
 
     /// Returns pending downloads without sending location or route data to the FAA.

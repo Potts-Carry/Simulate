@@ -1,0 +1,36 @@
+{
+  "type_designator": "P3",
+  "reference_document": "Assumed pitot-static position error calibration (PEC) for Lockheed WP-3D Orion dual fuselage-side heated pitot probes and flush static ports (FS 162-185) calibrated to P-3C/WP-3D NATOPS airspeed correction class (+/-1 to 3 kt clean, +2 to 4 kt full landing flaps); NASA 548-HDBK-0001 Table 2-3 stall buffet speeds are published in KIAS.",
+  "curves": [
+    {
+      "flap_deg": 0.0,
+      "flap_norm": 0.0,
+      "points": [
+        { "kias": 0.0, "kcas": 0.0 },
+        { "kias": 90.0, "kcas": 92.5 },
+        { "kias": 110.0, "kcas": 112.0 },
+        { "kias": 130.0, "kcas": 131.5 },
+        { "kias": 160.0, "kcas": 161.0 },
+        { "kias": 200.0, "kcas": 200.5 },
+        { "kias": 250.0, "kcas": 250.0 },
+        { "kias": 300.0, "kcas": 299.5 },
+        { "kias": 350.0, "kcas": 349.0 },
+        { "kias": 405.0, "kcas": 404.0 },
+        { "kias": 450.0, "kcas": 449.0 }
+      ]
+    },
+    {
+      "flap_deg": 40.0,
+      "flap_norm": 1.0,
+      "points": [
+        { "kias": 0.0, "kcas": 0.0 },
+        { "kias": 85.0, "kcas": 88.5 },
+        { "kias": 104.0, "kcas": 107.0 },
+        { "kias": 120.0, "kcas": 122.5 },
+        { "kias": 150.0, "kcas": 152.0 },
+        { "kias": 180.0, "kcas": 181.5 },
+        { "kias": 200.0, "kcas": 201.0 }
+      ]
+    }
+  ]
+}

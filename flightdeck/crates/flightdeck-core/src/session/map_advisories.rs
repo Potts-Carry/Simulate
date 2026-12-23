@@ -6,7 +6,7 @@ use super::FlightDeckSession;
 use flightdeck_link::airmass::{AreaAdvisory, AreaAdvisoryKind};
 use flightdeck_link::error::FlightDeckError;
 use flightdeck_planning::advisories::{
-    Advisory, AdvisoryBase, Hazard, parse_gairmets, parse_sigmets,
+    Advisory, AdvisoryBase, AdvisoryTop, Hazard, parse_gairmets, parse_sigmets,
 };
 use flightdeck_planning::error::TerminalError;
 
@@ -84,10 +84,15 @@ fn area_advisory(advisory: Advisory) -> AreaAdvisory {
         to_unix: advisory.to_unix,
         base_ft: match advisory.base {
             AdvisoryBase::Feet(feet) => feet,
-            // The freezing level is not known here; the surface can only warn too much.
-            AdvisoryBase::Surface | AdvisoryBase::FreezingLevel => 0,
+            // Where in its published range the freezing level is is not known here; the lowest can
+            // only warn too much.
+            AdvisoryBase::FreezingLevel { lowest_ft, .. } => lowest_ft,
+            AdvisoryBase::Surface => 0,
         },
-        top_ft: advisory.top_ft,
+        top_ft: match advisory.top {
+            AdvisoryTop::Feet(feet) => Some(feet),
+            AdvisoryTop::Above(_) | AdvisoryTop::Unpublished => None,
+        },
         outline: advisory.outline,
     }
 }

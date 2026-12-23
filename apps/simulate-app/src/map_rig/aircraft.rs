@@ -8,7 +8,8 @@ use sim_core::{
 use sim_geo::{LocalFrame, ecef_to_geodetic};
 use sim_maplibre::{
     AircraftInstance, AltitudeReference, DynamicEntity3D, DynamicEntityKind, LatLon,
-    OwnshipVisualKind, Placement3d, SlotCameraRole, ViewSlotMask, orientation_from_ned_body_quat,
+    OwnshipVisualKind, Placement3d, SlotCameraRole, ViewSlotId, ViewSlotMask,
+    orientation_from_ned_body_quat,
 };
 use sim_scenario::{OperatorViewportMode, ScenarioProfile};
 
@@ -17,10 +18,14 @@ use crate::vehicles::FreeFlightVehicle;
 /// Cruise propeller speed of drawn traffic, rpm.
 const TRAFFIC_PROP_RPM: f64 = 2_350.0;
 
-/// The ownship [`input`](super::MapFrameInput) draws, by [`ownship_aircraft`].
-pub(super) fn ownship_of(input: &super::MapFrameInput<'_>, undulation_m: f64) -> AircraftInstance {
+/// The ownship [`input`](super::MapFrameInput) draws at `vehicle`, by [`ownship_aircraft`].
+fn ownship_at(
+    vehicle: &VehicleState,
+    input: &super::MapFrameInput<'_>,
+    undulation_m: f64,
+) -> AircraftInstance {
     ownship_aircraft(
-        &input.vehicle,
+        vehicle,
         input.model_origin_from_cg_frd_m,
         input.articulation,
         undulation_m,
@@ -60,18 +65,48 @@ pub fn ownship_aircraft(
     }
 }
 
-/// Collects all traffic, registered NPC models, and ownship aircraft instances for `TruthSceneMap`.
+/// The ownship [`input`](super::MapFrameInput) draws in the window, by [`ownship_aircraft`].
+pub(super) fn ownship_of(input: &super::MapFrameInput<'_>, undulation_m: f64) -> AircraftInstance {
+    ownship_at(&input.vehicle, input, undulation_m)
+}
+
+/// The ownship as each slot draws it.
+///
+/// The sensor slot's camera stands on its exposure's state `exposed`, up to one sensor period
+/// from the displayed one. Its ownship is drawn there too: drawn at the display state, the
+/// airframe would slide back and forth in front of a camera flying in formation with it.
+pub(super) fn ownship_per_slot(
+    shown: AircraftInstance,
+    exposed: Option<AircraftInstance>,
+    sensor: ViewSlotId,
+) -> Vec<AircraftInstance> {
+    let Some(mut exposed) = exposed else {
+        return vec![shown];
+    };
+    let mut elsewhere = shown;
+    exposed.placement.view_mask = ViewSlotMask::only(sensor);
+    elsewhere.placement.view_mask = ViewSlotMask::ALL.without(sensor);
+    vec![elsewhere, exposed]
+}
+
+/// Collects all traffic, registered NPC models, and ownship aircraft instances for
+/// `TruthSceneMap`, the ownship at `exposed` in the sensor slot when it is drawn.
 pub(super) fn scene_aircraft(
     input: &super::MapFrameInput<'_>,
     truth_entities: &[DynamicEntity3D],
     truth: &mut sim_maplibre::TruthSceneMap,
     npc_models: &mut std::collections::HashMap<(String, String), sim_maplibre::TrafficModelId>,
+    exposed: Option<&VehicleState>,
     elapsed_s: f64,
     undulation_m: f64,
 ) -> Result<Vec<AircraftInstance>, crate::error::AppSimError> {
     let mut aircraft = traffic_aircraft_filtered(truth_entities, input.supervisor, elapsed_s);
     append_npc_instances(&mut aircraft, truth, npc_models, input)?;
-    aircraft.push(ownship_of(input, undulation_m));
+    aircraft.extend(ownship_per_slot(
+        ownship_of(input, undulation_m),
+        exposed.map(|state| ownship_at(state, input, undulation_m)),
+        truth.sensor_slot(),
+    ));
     Ok(aircraft)
 }
 
@@ -168,7 +203,7 @@ pub const fn window_camera_role(
         (OperatorViewportMode::Cockpit, OwnshipVisualKind::P38g, true) => SlotCameraRole::PilotEye,
         (
             OperatorViewportMode::Cockpit,
-            OwnshipVisualKind::C172 | OwnshipVisualKind::C172p,
+            OwnshipVisualKind::C172 | OwnshipVisualKind::C172p | OwnshipVisualKind::Wp3d,
             true,
         ) => SlotCameraRole::CockpitInterior,
         (OperatorViewportMode::Cockpit, _, true) => SlotCameraRole::HudForward,
@@ -230,6 +265,7 @@ pub const fn ownship_visual(
         (None, None) => OwnshipVisualKind::Raketa,
         (None, Some(FreeFlightVehicle::JsbsimC172p)) => OwnshipVisualKind::C172p,
         (None, Some(FreeFlightVehicle::JsbsimP38g)) => OwnshipVisualKind::P38g,
+        (None, Some(FreeFlightVehicle::JsbsimWp3d)) => OwnshipVisualKind::Wp3d,
         (None, Some(FreeFlightVehicle::Kinematic)) => OwnshipVisualKind::FixedWingUav,
         (None, Some(FreeFlightVehicle::AviateX500Direct)) => OwnshipVisualKind::QuadrotorX500,
         (None, Some(FreeFlightVehicle::External(slot))) => OwnshipVisualKind::External(slot),

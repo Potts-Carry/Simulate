@@ -145,14 +145,18 @@ def check_regeneration():
         known = sorted(record.get("known_table_steps", []))
         if sorted(steps) != known:
             failures.append(f"{pkg} table steps {sorted(steps)} differ from the recorded {known}")
-    p38g = os.path.join(ROOT, "vehicles", "p38g")
-    xml = open(os.path.join(p38g, "fdm", "p38g.xml")).read()
-    spec = os.path.join(p38g, "design", "curtiss_electric_3b.json")
-    flat = " ".join(xml.split())
-    for what in ("ct", "cp", "beta"):
-        body = " ".join(tool_output("propeller_bem.py", spec, what).split())
-        if body not in flat:
-            failures.append(f"p38g {what} table does not regenerate from {spec}")
+    for pkg, xml_rel, spec_rel in (
+        ("p38g", os.path.join("fdm", "p38g.xml"), os.path.join("design", "curtiss_electric_3b.json")),
+        ("wp3d", os.path.join("fdm", "wp3d.xml"), os.path.join("design", "hamilton_standard_54h60_4b.json")),
+    ):
+        vdir = os.path.join(ROOT, "vehicles", pkg)
+        xml = open(os.path.join(vdir, xml_rel)).read()
+        spec = os.path.join(vdir, spec_rel)
+        flat = " ".join(xml.split())
+        for what in ("ct", "cp", "beta"):
+            body = " ".join(tool_output("propeller_bem.py", spec, what).split())
+            if body not in flat:
+                failures.append(f"{pkg} {what} table does not regenerate from {spec}")
     return failures
 
 

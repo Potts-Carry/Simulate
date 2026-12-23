@@ -208,7 +208,18 @@ pub(super) fn flyby_pose(
     vehicle: &VehicleState,
     base: &SensorIntrinsics,
 ) -> (CameraPoseEcef, SensorIntrinsics) {
-    let position_ecef = flyby_observer_ecef(body, tracker, vehicle);
+    let observer_ecef = flyby_observer_ecef(body, tracker, vehicle);
+    flyby_pose_from(body, observer_ecef, tracker, vehicle, base)
+}
+
+/// Aims from a flyby observer at the led vehicle and zooms with range.
+pub(super) fn flyby_pose_from(
+    body: &BodyEllipsoid,
+    position_ecef: DVec3,
+    tracker: &FlybyTracker,
+    vehicle: &VehicleState,
+    base: &SensorIntrinsics,
+) -> (CameraPoseEcef, SensorIntrinsics) {
     let frame = frame_at(body, position_ecef);
     let (orientation, range_m) = aim_from(position_ecef, &frame, vehicle, tracker.lead_time_s);
     (
@@ -256,6 +267,24 @@ fn horizontal_track(vehicle: &VehicleState, frame: &LocalFrame) -> DVec3 {
     } else {
         horizontal_track_of_nose(vehicle, frame)
     }
+}
+
+/// The observer station half a cell ahead of the vehicle on its present track.
+pub(super) fn flyby_station_ahead(
+    body: &BodyEllipsoid,
+    tracker: &FlybyTracker,
+    vehicle: &VehicleState,
+) -> DVec3 {
+    let frame = frame_at(body, vehicle.position_ecef);
+    let track = horizontal_track(vehicle, &frame);
+    let right = track
+        .cross(frame.up())
+        .try_normalize()
+        .unwrap_or_else(|| frame.east());
+    vehicle.position_ecef
+        + track * (0.5 * tracker.grid_step_m)
+        + right * tracker.lateral_offset_m
+        + frame.up() * tracker.vertical_offset_m
 }
 
 fn flyby_observer_ecef(

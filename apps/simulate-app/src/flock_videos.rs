@@ -18,7 +18,7 @@ use crate::flock_showcase::convert::{
     FlockVisualFrame, build_frame_params_at, pack_visual_frame, preset_look, robust_flock_bounds,
 };
 
-mod encode;
+pub(crate) mod encode;
 
 const VIDEO_SIZE: [u32; 2] = [1920, 1080];
 const VIDEO_FPS: u32 = 30;

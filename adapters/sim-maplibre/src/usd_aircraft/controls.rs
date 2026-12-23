@@ -14,11 +14,11 @@ pub enum ControlChannel {
     Roll,
     /// Rudder pedals, −1 full left to 1 full right.
     Yaw,
-    /// An engine's throttle, 0 closed to 1 open (`0` left, `1` right).
+    /// An engine's throttle, 0 closed to 1 open (`0..4`).
     Throttle(usize),
-    /// An engine's propeller lever, 0 coarse to 1 fine.
+    /// An engine's propeller lever, 0 coarse to 1 fine (`0..4`).
     Propeller(usize),
-    /// An engine's mixture lever, 0 idle cut-off to 1 full rich.
+    /// An engine's mixture or condition lever, 0 idle cut-off to 1 full (`0..4`).
     Mixture(usize),
     /// Magneto detent (off, left, right, both).
     Magnetos,
@@ -59,6 +59,13 @@ impl ControlChannel {
             "right" => Some(1),
             _ => None,
         };
+        let engine_index = |engine: &str| match engine {
+            "left" | "0" => Some(0),
+            "right" | "1" => Some(1),
+            "2" => Some(2),
+            "3" => Some(3),
+            _ => None,
+        };
         Some(match token.split_once('_') {
             None => match token {
                 "pitch" => Self::Pitch,
@@ -68,9 +75,9 @@ impl ControlChannel {
                 _ => return None,
             },
             Some(("ignition", "master")) => Self::IgnitionMaster,
-            Some(("throttle", side)) => Self::Throttle(side_index(side)?),
-            Some(("propeller", side)) => Self::Propeller(side_index(side)?),
-            Some(("mixture", side)) => Self::Mixture(side_index(side)?),
+            Some(("throttle", engine)) => Self::Throttle(engine_index(engine)?),
+            Some(("propeller", engine)) => Self::Propeller(engine_index(engine)?),
+            Some(("mixture", engine)) => Self::Mixture(engine_index(engine)?),
             Some(("trim", axis)) => Self::Trim(match axis {
                 "aileron" => 0,
                 "elevator" => 1,
@@ -100,9 +107,9 @@ impl ControlChannel {
             Self::Pitch => cockpit.pitch_norm,
             Self::Roll => cockpit.roll_norm,
             Self::Yaw => cockpit.yaw_norm,
-            Self::Throttle(i) => pick(&cockpit.throttle_norm, i),
-            Self::Propeller(i) => pick(&cockpit.prop_norm, i),
-            Self::Mixture(i) => pick(&cockpit.mixture_norm, i),
+            Self::Throttle(i) => cockpit.throttle_for(i),
+            Self::Propeller(i) => cockpit.prop_for(i),
+            Self::Mixture(i) => cockpit.mixture_for(i),
             Self::Magnetos => match cockpit.ignition.magnetos {
                 sim_core::MagnetoSwitch::Off => 0.0,
                 sim_core::MagnetoSwitch::Left => 1.0,
@@ -196,6 +203,31 @@ pub(super) fn from_p38(authored: &[sim_p38g::P38ControlJoint]) -> Vec<ControlJoi
                 tracing::warn!(
                     token = joint.channel,
                     "cockpit control joint follows an unknown channel"
+                );
+                return None;
+            };
+            Some(ControlJoint {
+                channel,
+                origin: DVec3::from_array(joint.origin_m.map(f64::from)),
+                axis: DVec3::from_array(joint.axis.map(f64::from)),
+                per_unit: f64::from(joint.per_unit),
+                rest: f64::from(joint.rest),
+                slides: joint.slides,
+            })
+        })
+        .collect()
+}
+
+/// The renderer's joints for the WP-3D's authored ones, dropping any whose channel
+/// token is unknown.
+pub(super) fn from_wp3d(authored: &[sim_wp3d::Wp3dControlJoint]) -> Vec<ControlJoint> {
+    authored
+        .iter()
+        .filter_map(|joint| {
+            let Some(channel) = ControlChannel::from_token(joint.channel) else {
+                tracing::warn!(
+                    token = joint.channel,
+                    "WP-3D cockpit control joint follows an unknown channel"
                 );
                 return None;
             };

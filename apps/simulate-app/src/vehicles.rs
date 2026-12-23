@@ -50,6 +50,16 @@ pub const P38G_LOADED_CG_FS_IN: f64 = 150.73;
 pub const P38G_STATIC_PITCH_RAD: f64 =
     sim_p38g::drawing::STATIC_GROUND_ANGLE_DEG as f64 * std::f64::consts::PI / 180.0;
 pub use jsbsim::p38g_gear_height_m;
+/// Loaded centre of gravity fuselage station of the WP-3D Orion in `vehicles/wp3d/fdm/wp3d.xml`
+/// (`115,000 lb` nominal mission weight: `71,000 lb` empty + `6,000 lb` payload/crew + `38,000 lb` fuel), inches.
+pub const WP3D_LOADED_CG_FS_IN: f64 = 585.7913;
+/// Loaded centre of gravity waterline of the WP-3D Orion in `vehicles/wp3d/fdm/wp3d.xml`, inches.
+pub const WP3D_LOADED_CG_WL_IN: f64 = 130.8800;
+/// Static parked pitch of the Lockheed WP-3D Orion on its tricycle gear: NASA `548-HDBK-0001`
+/// Fig 2-2's static ground line (`0°48'49.2"` nose-down), radians.
+pub const WP3D_STATIC_PITCH_RAD: f64 =
+    -(sim_wp3d::drawing::STATIC_GROUND_ANGLE_DEG as f64) * std::f64::consts::PI / 180.0;
+pub use jsbsim::wp3d_gear_height_m;
 /// Height a parked kinematic vehicle sits above the ground, metres: the C172's, so the
 /// pilot eye is at a cockpit's height over the runway.
 pub const KINEMATIC_PARKED_HEIGHT_M: f64 = C172_GEAR_HEIGHT_M;

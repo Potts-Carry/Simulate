@@ -62,6 +62,8 @@ impl Window {
         rig.supervisor_mut()
             .set_viewport_mode(OperatorViewportMode::Cockpit);
         rig.set_test_budget(false, None);
+        // The HUD starts hidden. These tests cover every avionics display.
+        rig.set_show_conformal_hud(true);
         let mut flight = Flight::with_surface(surface)?;
         flight.mode = Mode::free_at(
             FreeFlightVehicle::JsbsimC172,
@@ -308,15 +310,15 @@ fn required_and_active_readers_render_the_same_exposures_while_idle_only_drains(
         live.maps()?.last_sensor_stamp().map(|s| s.instant),
         batch.last().map(|e| e.exposure_at)
     );
-    // The aperture displays the full-size OTW eye even while the separate
-    // machine-vision camera is active. Check the binding without a readback.
+    // The aperture displays the isolated machine-vision camera, never the OTW
+    // eye. Check the binding without a readback.
     let truth = live.maps()?.truth();
     assert_eq!(truth.otw_size(), SIZE);
     assert_eq!(truth.sensor_size(), [800, 600]);
     let layers = live.rig.overlay_quads(live.flight.world());
     let shown = layers.first().ok_or("aperture layer")?.view;
-    assert!(std::ptr::eq(shown, truth.otw_color_view().ok_or("OTW")?));
-    assert!(!std::ptr::eq(
+    assert!(!std::ptr::eq(shown, truth.otw_color_view().ok_or("OTW")?));
+    assert!(std::ptr::eq(
         shown,
         truth.sensor_color_view().ok_or("sensor")?
     ));
