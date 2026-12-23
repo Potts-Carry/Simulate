@@ -316,7 +316,10 @@ fn pack_instance(
         let own_cockpit = instance.ownship && role == SlotCameraRole::CockpitInterior;
         let wiper_on_glass =
             view.wipers_on_glass && own_cockpit && part.prim_path.contains("/Wipers/");
-        if wiper_on_glass || (hide_controls && part.role == PartRole::CockpitControl) {
+        // A checklist clipped to the yoke goes with it.
+        let on_a_control = part.role == PartRole::CockpitControl
+            || (part.role == PartRole::DisplaySurface && !part.control_joints.is_empty());
+        if wiper_on_glass || (hide_controls && on_a_control) {
             continue;
         }
         let interior_shell = own_cockpit && is_shell_seen_from_inside(part);

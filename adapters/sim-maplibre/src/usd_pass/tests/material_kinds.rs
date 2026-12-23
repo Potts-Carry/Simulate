@@ -72,6 +72,7 @@ fn the_orions_screens_light_up_in_their_own_colours_and_its_prints_do_not() {
             "avaps_dropsonde_display",
             "doppler_tdr_console",
             "flight_director_profile",
+            "laptop_chart",
             "weather_radar_ppi",
         ]
     );
@@ -79,7 +80,11 @@ fn the_orions_screens_light_up_in_their_own_colours_and_its_prints_do_not() {
         let mut parts = orion.parts().iter();
         parts.find(|part| part.prim_path.ends_with(suffix)).unwrap()
     };
-    for print in ["/flight_airspeed/airspeed", "/Placards/VmoMmoLimits"] {
+    for print in [
+        "/flight_airspeed/airspeed",
+        "/Placards/VmoMmoLimits",
+        "/flight_level_log/print",
+    ] {
         assert_eq!(
             material_kind(find(print), false, false, false),
             KIND_DISPLAY

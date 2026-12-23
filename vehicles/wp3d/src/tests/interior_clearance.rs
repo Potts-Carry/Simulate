@@ -262,3 +262,49 @@ fn zero_interior_vertices_protrude_outside_outer_fuselage_mould_line() {
     );
     assert_inside_skin(&interior);
 }
+
+#[test]
+fn loose_prints_lie_clear_of_the_lid_or_board_behind_them() {
+    let prims = wp3d_mesh_prims();
+    for drawing in ["/laptop_chart/print", "/flight_level_log/print"] {
+        let prints: Vec<_> = prims
+            .iter()
+            .filter(|p| p.prim_path.ends_with(drawing))
+            .collect();
+        assert!(!prints.is_empty(), "no {drawing} in the cabin");
+        for print in prints {
+            let itself = |p: &Wp3dMeshPrim| p.prim_path == print.prim_path;
+            let corners = world_verts(print);
+            for quad in corners.as_chunks::<4>().0 {
+                let [a, b, _, d] = *quad;
+                let out = (d - a).cross(b - a).normalize();
+                let centre = quad.iter().sum::<Vec3>() / 4.0;
+                for corner in *quad {
+                    let at = corner.lerp(centre, 0.1);
+                    let covered = first_opaque_hit(&prims, at, out, 1.0e-4, 0.01, itself);
+                    assert!(covered.is_none(), "{drawing} is covered by {covered:?}");
+                    // The lid reaches a little past its picture. A corner sunk behind the
+                    // lining has the lining between it and the aisle.
+                    let rim = corner.lerp(centre, -0.15);
+                    let aisle = Vec3::new(-rim.x.signum(), 0.0, 0.0);
+                    let sunk = first_opaque_hit(&prims, rim, aisle, 0.0, rim.x.abs(), |p| {
+                        !p.prim_path.contains("/Liner/")
+                    });
+                    assert!(
+                        sunk.is_none(),
+                        "{} at FS={:.1} BL={:.1} WL={:.1} is behind {sunk:?}",
+                        print.prim_path,
+                        y_to_fs(rim.y),
+                        x_to_bl(rim.x),
+                        z_to_wl(rim.z)
+                    );
+                    let behind = first_opaque_hit(&prims, at, -out, 0.0, 0.01, itself);
+                    assert!(
+                        behind.as_ref().is_some_and(|(_, gap)| *gap > 4.0e-4),
+                        "{drawing} floats, or flickers through its backing: {behind:?}"
+                    );
+                }
+            }
+        }
+    }
+}

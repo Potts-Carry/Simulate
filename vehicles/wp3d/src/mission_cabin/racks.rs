@@ -89,6 +89,8 @@ pub(super) struct RackKit {
     pub(super) bezel: MeshBuilder,
     pub(super) office: MeshBuilder,
     pub(super) paper: MeshBuilder,
+    /// Printed faces of the log sheets.
+    pub(super) logs: MeshBuilder,
     pub(super) yellow: MeshBuilder,
     pub(super) green: MeshBuilder,
     screens: MeshBuilder,
@@ -148,13 +150,26 @@ impl RackKit {
             ("Paper", PAPER_WHITE, self.paper),
             ("Bungees", SAFETY_YELLOW, self.yellow),
             ("GreenTraces", LED_GREEN_GLOW, self.green),
-            ("LaptopPictures", LAPTOP_SCREEN, self.screens),
         ];
         prims.extend(own.into_iter().filter(|(_, _, m)| !m.is_empty()).map(
             |(name, material, mesh)| {
                 fixed(
                     &format!("{prefix}/{name}"),
                     Wp3dPartRole::CabinInterior,
+                    material,
+                    mesh,
+                )
+            },
+        ));
+        let shown = [
+            ("laptop_chart", LAPTOP_SCREEN, self.screens),
+            ("flight_level_log", PAPER_WHITE, self.logs),
+        ];
+        prims.extend(shown.into_iter().filter(|(_, _, m)| !m.is_empty()).map(
+            |(drawing, material, mesh)| {
+                fixed(
+                    &format!("{prefix}/{drawing}/print"),
+                    Wp3dPartRole::DisplaySurface,
                     material,
                     mesh,
                 )

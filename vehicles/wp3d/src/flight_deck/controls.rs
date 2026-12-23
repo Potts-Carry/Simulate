@@ -12,7 +12,7 @@ use super::{
 };
 use crate::cabin_contract::{PILOT_BL_IN, RUDDER_PEDAL_FS_IN, wp3d_cockpit_contract};
 use crate::drawing::{INCH_M, station_to_m};
-use crate::mesh::{MeshBuilder, Wp3dMeshPrim, fair_curve};
+use crate::mesh::{MeshBuilder, Wp3dControlJoint, Wp3dMeshPrim, fair_curve};
 
 /// Column pitch sensitivity (radians per unit pitch input; +1 = pull aft).
 const PITCH_PER_UNIT_RAD: f32 = 0.24;
@@ -44,11 +44,45 @@ pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
     out
 }
 
+/// Direction of the axles both wheels turn on, forward along the shaft.
+fn yoke_axle() -> Vec3 {
+    Vec3::new(0.0, 0.985, -0.174).normalize_or(Vec3::Y)
+}
+
+/// The column's fore-and-aft swing about `base`, then the wheel's turn about `hub`.
+fn yoke_joints(base: Vec3, hub: Vec3) -> [Wp3dControlJoint; 2] {
+    [
+        turn("pitch", base, Vec3::X, PITCH_PER_UNIT_RAD, 0.0),
+        turn("roll", hub, yoke_axle(), ROLL_PER_UNIT_RAD, 0.0),
+    ]
+}
+
+/// Middle of the clipboard on the wheel at `hub`, and the direction up it.
+fn clipboard_frame(hub: Vec3) -> [Vec3; 2] {
+    let axle = yoke_axle();
+    let up = Vec3::X.cross(axle).normalize_or(Vec3::Z);
+    [hub - axle * 0.032 + up * 0.012, up]
+}
+
+/// Printed face of the sheet on the yoke of pilot `crew` (0 the captain): its middle, half
+/// width and half height, and the joints it rides on.
+pub(super) fn checklist_sheet(crew: usize) -> Option<([Vec3; 3], [Wp3dControlJoint; 2])> {
+    let contract = wp3d_cockpit_contract();
+    let base = Vec3::from_array(*contract.control_column_bases_m.get(crew)?);
+    let hub = Vec3::from_array(*contract.control_wheel_hubs_m.get(crew)?);
+    let [board, up] = clipboard_frame(hub);
+    // Below the clip, and just proud of the paper.
+    let middle = board - yoke_axle() * 0.0050 - up * 0.006;
+    Some((
+        [middle, Vec3::X * 0.050, up * 0.058],
+        yoke_joints(base, hub),
+    ))
+}
+
 fn build_column_and_yoke(label: &str, side: f32, base: Vec3, hub: Vec3) -> Vec<Wp3dMeshPrim> {
-    let axle = Vec3::new(0.0, 0.985, -0.174).normalize_or(Vec3::Y);
-    let pitch = turn("pitch", base, Vec3::X, PITCH_PER_UNIT_RAD, 0.0);
-    let roll = turn("roll", hub, axle, ROLL_PER_UNIT_RAD, 0.0);
-    let both = [pitch, roll];
+    let axle = yoke_axle();
+    let both = yoke_joints(base, hub);
+    let [pitch, _] = both;
 
     let (boot, column_tube, collar) = build_column_assembly(base, hub, axle);
     let mut yoke_rim = MeshBuilder::new();
@@ -184,8 +218,7 @@ fn build_yoke_clipboard(
     hub: Vec3,
     axle: Vec3,
 ) {
-    let up = Vec3::X.cross(axle).normalize_or(Vec3::Z);
-    let board_c = hub - axle * 0.032 + up * 0.012;
+    let [board_c, up] = clipboard_frame(hub);
     boss.slab(board_c, Vec3::X * 0.058, up * 0.072, axle * 0.003);
     paper.slab(
         board_c - axle * 0.0035,

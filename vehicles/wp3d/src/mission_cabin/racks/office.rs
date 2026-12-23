@@ -33,17 +33,14 @@ impl RackKit {
             out * inches(0.3),
             inches(0.2),
         );
-        let screen = if lit {
-            &mut self.screens
+        let (across, up) = (r * inches(6.0), lid_up * inches(4.1));
+        if lit {
+            self.screens
+                .label_quad(lid + out * inches(0.33), across, up);
         } else {
-            &mut self.shadow
-        };
-        screen.slab(
-            lid + out * inches(0.31),
-            r * inches(6.0),
-            lid_up * inches(4.1),
-            out * 0.0003,
-        );
+            self.shadow
+                .slab(lid + out * inches(0.31), across, up, out * 0.0003);
+        }
         let keys = Face::new(base + u * inches(0.46) + n * inches(0.6), r, -n);
         self.black.bank(keys, [0.0, 0.0], [11.6, 5.0], Bank::Keys);
     }

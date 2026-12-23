@@ -163,7 +163,10 @@ fn cabin_liner_and_equipment_never_occlude_any_cabin_window_or_bubble_dome() {
 #[test]
 fn all_scientific_display_screens_clear_their_backing_cabinets() {
     let prims = mission_cabin_prims();
-    // Every DisplaySurface quad must sit strictly aft (larger FS) of its vertical backing hood/rack.
+    // Every rack-mounted DisplaySurface quad must sit strictly aft (larger FS) of its vertical
+    // backing hood/rack. What lies on a laptop lid or a clipboard has a check of its own
+    // (`loose_prints_lie_clear_of_the_lid_or_board_behind_them`).
+    let loose = ["/laptop_chart/print", "/flight_level_log/print"];
     let expected_min_fs: &[(&str, f32)] = &[
         ("/FlightDirector/", 318.0),
         ("/RadarScientist/", 402.0),
@@ -172,6 +175,7 @@ fn all_scientific_display_screens_clear_their_backing_cabinets() {
     for prim in prims
         .iter()
         .filter(|p| p.role == Wp3dPartRole::DisplaySurface)
+        .filter(|p| !loose.iter().any(|end| p.prim_path.ends_with(end)))
     {
         let min_fs = expected_min_fs
             .iter()
