@@ -49,6 +49,8 @@ const COCKPIT_WINDSHIELD_WGSL: &str = include_str!("cockpit_windshield.wgsl");
 const COCKPIT_WINDSHIELD_MESH_WGSL: &str = include_str!("cockpit_windshield_mesh.wgsl");
 
 const PRECIP_STREAK_COUNT: u32 = 4_800;
+/// Raindrops are far smaller than flakes and need more of them to read as a shower.
+const RAIN_STREAK_COUNT: u32 = 15_000;
 
 /// Depth-binding mode supported by a world shader module & pipeline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -386,7 +388,12 @@ impl WeatherPassGpu {
         slot_gpu.precip_instances =
             if frame.weather.precip_kind > 0 && frame.weather.precip_rate_mm_h > 0.05 {
                 let rate = (frame.weather.precip_rate_mm_h / 32.0).clamp(0.0, 1.0);
-                (PRECIP_STREAK_COUNT as f32 * (0.25 + 0.75 * rate.sqrt())) as u32
+                let most = if matches!(frame.weather.precip_kind, 1 | 2) {
+                    RAIN_STREAK_COUNT
+                } else {
+                    PRECIP_STREAK_COUNT
+                };
+                (most as f32 * (0.25 + 0.75 * rate.sqrt())) as u32
             } else {
                 0
             };

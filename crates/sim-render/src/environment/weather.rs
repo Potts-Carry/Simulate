@@ -165,6 +165,8 @@ pub struct WindshieldOpticsFrame {
     pub equipment: WindshieldEquipment,
     /// Liquid film and water-pooling intensity (`0..=1`).
     pub wetness: f32,
+    /// Water arriving on the glass from rain and cloud, millimetres of depth per hour.
+    pub catch_mm_h: f32,
     /// Crystalline perimeter rime frost obscuration (`0..=1`).
     pub rime_frost: f32,
     /// Glossy wavy supercooled large-droplet (`SLD`) freezing-rain glaze sheet (`0..=1`).
@@ -212,6 +214,7 @@ impl WindshieldOpticsFrame {
     pub const CLEAR: Self = Self {
         equipment: WindshieldEquipment::C172_GA,
         wetness: 0.0,
+        catch_mm_h: 0.0,
         rime_frost: 0.0,
         glaze_ice: 0.0,
         defrost_progress: 0.0,

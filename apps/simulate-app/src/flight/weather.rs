@@ -18,10 +18,10 @@ use crate::supervisor_rig::{
 };
 use crate::vehicles::FreeFlightVehicle;
 use crate::weather_rig::{
-    SharedWeatherField, StartupVehicle, StartupWeatherConfig, compute_windshield_inputs,
-    equipment_for_aircraft,
+    SharedWeatherField, StartupVehicle, StartupWeatherConfig, equipment_for_aircraft,
 };
 
+mod glass;
 mod live;
 mod visual;
 
@@ -210,26 +210,7 @@ impl Flight {
             let rel_ned = sample.wind_ned_m_s + sample.weather.gust_ned_m_s;
             [rel_ned.y as f32, -rel_ned.z as f32, tas as f32]
         };
-        let glass_cutoff_m = match self.free_vehicle() {
-            Some(FreeFlightVehicle::JsbsimP38g) => 0.85,
-            _ => 0.92,
-        };
-        let eq = self.windshield_equipment();
-        let articulation = is_cockpit_view.then(|| self.articulation());
-        let force = if is_cockpit_view {
-            self.specific_force_frd_m_s2()
-        } else {
-            None
-        };
-        let glass = compute_windshield_inputs(
-            eq,
-            articulation.as_ref(),
-            state.attitude,
-            rel_air_ecef,
-            force,
-            sample.density_kg_m3,
-            glass_cutoff_m,
-        );
+        let glass = self.glass_inputs(&state, rel_air_ecef, &sample, is_cockpit_view);
         self.weather
             .build_render_frame(&pos, utc, tas, wind_cam, is_cockpit_view, glass)
     }
@@ -346,18 +327,6 @@ impl Flight {
             defrost_progress,
             snap_mid_sweep,
         );
-    }
-
-    pub(super) fn step_weather_after_physics(&mut self, dt_s: f64) {
-        self.weather
-            .set_windshield_equipment(self.windshield_equipment());
-        let state = self.vehicle_state();
-        let pos = ecef_to_geodetic(state.position_ecef);
-        let utc = self.weather.effective_utc(self.current_utc_or_epoch());
-        let sample = self.sample_weather_at(&pos, utc);
-        let tas = airspeed_m_s(&state, &sample);
-        self.sensors.observe_air_data(sample.pressure_pa, tas);
-        self.weather.step_visuals(dt_s, &sample, tas);
     }
 
     fn current_utc_or_epoch(&self) -> UtcTime {

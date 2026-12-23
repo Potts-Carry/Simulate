@@ -13,7 +13,7 @@
 
 use sim_render::{WindshieldOpticsFrame, WindshieldPropulsionLayout};
 
-use super::{DynamicDrop, MicroBead, TRAIL_PTS};
+use super::{DynamicDrop, MicroBead};
 
 /// Density of liquid water (`kg/m^3`).
 const RHO_WATER_KG_M3: f32 = 1_000.0;
@@ -57,6 +57,8 @@ pub(super) struct DropStepPhysics {
     pub(super) weber: f32,
     /// Streamwise elongation factor (`1.0` circular .. `15.0` sheared high-speed streak).
     pub(super) elong: f32,
+    /// Fastest run the film underneath allows here, windscreen heights per second.
+    pub(super) run_limit: f32,
 }
 
 #[inline]
@@ -152,6 +154,7 @@ pub(super) fn drop_forces_and_regime(
 
     let weber = (RHO_AIR_KG_M3 * flow.v_eff_m_s * flow.v_eff_m_s * d_m) / SIGMA_WATER_N_M;
     let elong = 1.0 + (weber * 0.72).clamp(0.0, 14.0);
+    let run_limit = run_limit_uv_s(flow.v_eff_m_s);
 
     if pinned {
         return DropStepPhysics {
@@ -160,6 +163,7 @@ pub(super) fn drop_forces_and_regime(
             pinned: true,
             weber,
             elong,
+            run_limit,
         };
     }
 
@@ -179,7 +183,19 @@ pub(super) fn drop_forces_and_regime(
         pinned: false,
         weber,
         elong,
+        run_limit,
     }
+}
+
+/// Water on glass is dragged at a small share of the air speed over it. Wall friction
+/// holds even a heavy drop in still air to a few hand widths a second.
+fn run_limit_uv_s(v_eff_m_s: f32) -> f32 {
+    0.24 + 0.024 * v_eff_m_s
+}
+
+/// Share of a rivulet's depth lost each second to gravity and to shear.
+pub(super) fn rivulet_drain_per_s(v_eff_m_s: f32) -> f32 {
+    0.75 + 0.045 * v_eff_m_s
 }
 
 #[inline]
@@ -254,12 +270,8 @@ pub(super) fn spawn_drop(rng: &mut u64, uniform_spread: bool) -> DynamicDrop {
     } else {
         next_f32(rng) * 0.86 + 0.05
     };
-    let tier = next_f32(rng);
-    let d_mm = if tier < 0.70 {
-        0.95 + next_f32(rng) * 1.45
-    } else {
-        2.40 + next_f32(rng) * 1.95
-    };
+    // Rain holds far more small drops than large ones, with no gap between them.
+    let d_mm = (0.9 - 1.15 * (1.0 - 0.96 * next_f32(rng)).ln()).min(4.4);
     DynamicDrop {
         u,
         v,
@@ -269,10 +281,6 @@ pub(super) fn spawn_drop(rng: &mut u64, uniform_spread: bool) -> DynamicDrop {
         radius: (d_mm * 0.001_48).clamp(0.0012, 0.0074),
         prev_u: u,
         prev_v: v,
-        trail_u: [u; TRAIL_PTS],
-        trail_v: [v; TRAIL_PTS],
-        trail_len: 1,
-        trail_accum: 0.0,
         pinned: true,
         weber: 0.0,
         elong: 1.0,

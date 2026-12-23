@@ -25,7 +25,10 @@ fn vs_precip(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32)
     let is_hail = p_kind == 4u;
     let is_dust = p_kind == 6u;
 
-    let box_size = select(24.0, 29.0, is_snow);
+    let is_rain = !(is_snow || is_hail || is_dust);
+    // Rain has depth: every third streak belongs to a farther, fainter curtain.
+    let is_curtain = is_rain && iid % 3u == 2u;
+    let box_size = select(select(17.0, 29.0, is_snow), 38.0, is_curtain);
     let t = wu.camera_alt_time.y;
     // Seed a sparse 3D field in local horizontal coordinates. Turning the
     // camera then changes the projection, not the direction of gravity.
@@ -52,8 +55,17 @@ fn vs_precip(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32)
     let across = cross(ray, select(vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(1.0, 0.0, 0.0), abs(ray.z) > 0.9));
     let axis = normalize(select(across, transverse, dot(transverse, transverse) > 0.0001));
     let side = cross(ray, axis);
-    let width = select(select(0.005, 0.017, is_snow || is_dust), 0.012, is_hail) * size;
-    let blur = min(length(transverse) * select(0.0035, 0.0009, is_snow || is_dust), 0.30);
+    let solid_width = select(0.017, 0.012, is_hail) * size;
+    // Drops are millimetres wide. Hold a soft line just over a pixel, or it breaks into
+    // dashes across the pixel grid, and let it fade instead.
+    let drop_width = 0.0019 * size;
+    let line_width = max(drop_width, d_cam * 0.00115);
+    let width = select(solid_width, line_width, is_rain);
+    // An eye or a camera gathers light for about a sixtieth of a second, and a drop draws
+    // a line as long as its flight in that time. At speed the lines grow into long needles
+    // that stream from the point the aircraft flies toward.
+    let rain_line = min(length(transverse) * 0.0085, 0.75);
+    let blur = select(min(length(transverse) * 0.0009, 0.30), rain_line, is_rain || is_hail);
     let p_enu = center + side * (quad.x * width) + axis * (quad.y * (width + blur));
 
     let rate_norm = clamp(sqrt(wu.precip_params.y / 25.0), 0.14, 1.0);
@@ -61,7 +73,10 @@ fn vs_precip(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32)
     // Keep the cabin dry and fade before a wrap at the edge of the box.
     let fade = end_fade * smoothstep(2.2, 4.5, d_cam)
         * (1.0 - smoothstep(box_size * 0.36, box_size * 0.5, d_cam));
-    let base_alpha = select(select(0.28, 0.77, is_snow), 0.48, is_hail) * size;
+    // The same water spread along a longer line covers less of what lies behind it.
+    let line_alpha = 0.50 * size / sqrt(1.0 + rain_line * 5.0);
+    let rain_alpha = select(line_alpha, line_alpha * 0.55, is_curtain);
+    let base_alpha = select(select(rain_alpha, 0.77 * size, is_snow || is_dust), 0.48 * size, is_hail);
 
     var v_out: PrecipVertexOut;
     v_out.clip = wu.clip_from_enu * vec4<f32>(p_enu, 1.0);
@@ -99,7 +114,10 @@ fn fs_precip(v_in: PrecipVertexOut) -> @location(0) vec4<f32> {
     let headlight_cone = exp(-v_in.dist_cam * 0.11) * night * 0.42;
     let dust_col = vec3<f32>(0.76, 0.61, 0.42);
     let snow_col = mix(vec3<f32>(0.88, 0.92, 0.98) * daylight, vec3<f32>(0.72, 0.78, 0.86), headlight_cone);
-    let rain_col = vec3<f32>(0.74, 0.81, 0.90) * max(daylight, 0.12 + 0.25 * headlight_cone);
+    // A drop shows a small inverted picture of the whole sky, so it takes the tone of the
+    // air around it, a little brighter.
+    let air_tone = clamp(wu.fog_color_ext.rgb, vec3<f32>(0.0), vec3<f32>(1.0));
+    let rain_col = (air_tone * 1.05 + vec3<f32>(0.10, 0.11, 0.12)) * max(sqrt(daylight), 0.12 + 0.25 * headlight_cone);
     let col = select(select(rain_col, snow_col, is_snow), dust_col * daylight, p_kind == 6u);
     return vec4<f32>(encode_target(col), v_in.alpha * soft);
 }
