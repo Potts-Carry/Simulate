@@ -70,3 +70,6 @@ fn shared(share: f64, pilot: f64, servo: f64) -> f64 {
         pilot + share * (servo - pilot)
     }
 }
+
+#[cfg(test)]
+mod tests;
