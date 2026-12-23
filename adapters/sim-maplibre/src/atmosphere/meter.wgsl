@@ -34,6 +34,8 @@ fn fs_main() -> @location(0) vec4<f32> {
     }
     let seen = smoothstep(4.0, 40.0, sum.y);
     let level = sum.x / max(sum.y, 1.0);
-    let ev = clamp((DAY_KEY_EV - level) * FOLLOW, -0.85, 1.25) * seen;
+    // Night stays night: the eye opens far less for it than for a dark sky by day.
+    let open = mix(0.45, 1.25, clamp(u_atmo.observer_and_time.w, 0.0, 1.0));
+    let ev = clamp((DAY_KEY_EV - level) * FOLLOW, -0.85, open) * seen;
     return vec4<f32>(ev, level, 0.0, u_atmo.eye.x);
 }

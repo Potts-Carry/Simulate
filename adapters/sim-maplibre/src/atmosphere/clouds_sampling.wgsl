@@ -248,7 +248,11 @@ fn refinement_peak(p: vec3<f32>, pixel: f32) -> f32 {
     let peaks = u_atmo.field.extinction;
     let deck = max(max(peaks.x, peaks.y), max(peaks.z, peaks.w));
     if (SINGLE_DECK) { return deck; }
-    var storm = select(0.0, CELL_EXTINCTION, u_atmo.field.north.w > 0.0);
+    // A coarse step ends deep inside a distant tower, where it is dark. Keep looking for its
+    // lit face until the whole tower is only a few pixels wide.
+    let tower = select(0.0, CELL_EXTINCTION, u_atmo.field.north.w > 0.0)
+        * (1.0 - smoothstep(110.0, 320.0, pixel));
+    var storm = 0.0;
     let vortex = u_atmo.field.vortex;
     if (vortex.x > 0.0) {
         let z = cloud_height(p);
@@ -260,5 +264,5 @@ fn refinement_peak(p: vec3<f32>, pixel: f32) -> f32 {
             storm = max(storm, low.w * condensate((z - low.y) / (low.z - low.y)));
         }
     }
-    return max(deck, storm * (1.0 - smoothstep(30.0, 87.0, pixel)));
+    return max(max(deck, tower), storm * (1.0 - smoothstep(30.0, 87.0, pixel)));
 }

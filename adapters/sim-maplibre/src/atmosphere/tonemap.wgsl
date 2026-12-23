@@ -135,7 +135,7 @@ fn tonemap(in: FullscreenOut) -> vec4<f32> {
     let combined = max(scene + bloom * 0.11, vec3<f32>(0.0));
 
     let daylight = clamp(u_atmo.observer_and_time.w, 0.0, 1.0);
-    let auto_lift = mix(1.38, 1.0, daylight);
+    let auto_lift = mix(1.12, 1.0, daylight);
     let eye = textureLoad(eye_tex, vec2<i32>(0), 0).r;
     let exposure = exp2(u_atmo.wind_and_post.w + eye) * auto_lift * BASE_EXPOSURE;
     // Use one exposure curve across clear gaps and weather transitions.
@@ -144,7 +144,10 @@ fn tonemap(in: FullscreenOut) -> vec4<f32> {
     var mapped = mix(film_shoulder(exposed), agx_tonemap(exposed), 0.28);
 
     let luma = dot(mapped, vec3<f32>(0.2126, 0.7152, 0.0722));
-    mapped = clamp(mix(vec3<f32>(luma), mapped, 1.04), vec3<f32>(0.0), vec3<f32>(1.0));
+    // In the dark the eye loses colour before it loses shape. Lamps and dials keep theirs.
+    let dark = (1.0 - daylight) * (1.0 - smoothstep(0.02, 0.16, luma));
+    let colour = mix(vec3<f32>(luma) * vec3<f32>(0.90, 0.99, 1.18), mapped, 1.04 - 0.62 * dark);
+    mapped = clamp(colour, vec3<f32>(0.0), vec3<f32>(1.0));
     let centered = in.uv - vec2<f32>(0.5);
     let vig = 1.0 - dot(centered, centered) * 0.04;
     return vec4<f32>(encode_srgb(mapped * vig), 1.0);

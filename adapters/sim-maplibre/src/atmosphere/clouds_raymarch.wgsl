@@ -378,7 +378,7 @@ fn march(rd: vec3<f32>, span: vec2<f32>, jitter: vec2<f32>, light: Illumination,
         // Subdivide where a single step could hide the illuminated
         // face of a dense cloud. Fade the work out behind surface mist.
         let bound = refinement_peak(p, sample_width(0.0, dist));
-        let optical_depth = step_m * bound * (1.0 - smoothstep(0.8, 2.1, haze * dist));
+        let optical_depth = step_m * bound * (1.0 - smoothstep(1.6, 3.4, haze * dist));
         let pad = select(0.0, 0.05 + 0.10 * smoothstep(5.0, 38.0, optical_depth), optical_depth > REFINE_START);
         let probe = sample_column(p, width, 1.0, pad);
         if (probe.material.x <= 0.000002 && probe.support <= 0.0) { continue; }

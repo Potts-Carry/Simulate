@@ -425,21 +425,22 @@ fn tower_shape(p: vec3<f32>, height: f32, cell: Cell) -> vec2<f32> {
     let n = cloud_noise(warp / 8192.0);
     let lobes = cloud_noise((warp + 440.0 * n.gba) / 3072.0);
     let growth = 0.42 * (moisture.g - 0.47) + 0.30 * (moisture.r - 0.34);
-    let bumps = (n.g - 0.47) * 0.32 + (n.r - 0.31) * 0.26 + (lobes.g - 0.47) * 0.21;
+    // Lumps shape the surface of the towers. The updraft behind it stays solid.
+    let bumps = (n.g - 0.47) * 0.34 + (n.r - 0.31) * 0.20 + (lobes.g - 0.47) * 0.23;
     let r = length(q) / radius;
     let rise = 1.0 - smoothstep(0.05, 0.95, r);
-    let overshoot = 0.76 + 0.171 * rise + 0.071 * (n.g - 0.47);
-    let stem = 0.55 * (1.15 - r) + 0.63 * growth - 0.16 * smoothstep(0.22, 0.73, h)
-        - 0.68 * smoothstep(overshoot - 0.09, overshoot + 0.06, h);
-    // Lower flanking towers feed the stem. The windward face grows
-    // higher than the turrets beneath the spreading outflow.
-    let downwind = dot(q, shear) / radius;
-    let shoulder = 0.54 - 0.19 * r + 0.94 * growth - 0.16 * downwind;
-    let turret = 0.41 * (1.52 - r) + growth - 0.55 * smoothstep(shoulder, shoulder + 0.20, h);
-    let lid = smoothstep(0.905, 1.0, h);
-    let crest = 0.42 * (1.16 - length(q + 0.63 * radius * shear) / radius)
-        - 0.56 * smoothstep(0.67 + 0.37 * growth, 0.94 + 0.13 * growth, h);
-    let base = max(stem, max(turret, crest)) + bumps - 0.58 * lid;
+    let overshoot = 0.80 + 0.135 * rise + 0.071 * (n.g - 0.47);
+    let girth = 0.90 - 0.27 * smoothstep(0.02, 0.45, h) + 0.45 * growth;
+    let stem = min(1.05 * (girth - r), 0.46) - 0.90 * smoothstep(overshoot - 0.07, overshoot + 0.05, h);
+    // Younger towers climb in steps on the side the outflow leaves behind.
+    let side = vec2<f32>(-shear.y, shear.x);
+    let first = length(q + (0.86 * shear + 0.38 * side) * radius) / radius;
+    let second = length(q + (1.08 * shear - 0.46 * side) * radius) / radius;
+    let tops = vec2<f32>(0.50, 0.33) + 0.55 * growth;
+    let turret = max(1.15 * (0.62 - first) - 0.90 * smoothstep(tops.x - 0.06, tops.x + 0.07, h),
+        1.15 * (0.55 - second) - 0.90 * smoothstep(tops.y - 0.06, tops.y + 0.07, h));
+    let lid = smoothstep(0.93, 1.0, h);
+    let base = max(stem, min(turret, 0.42)) + bumps - 0.58 * lid;
     if (h < 0.36) { return vec2<f32>(base, h); }
 
     // An ice canopy spreads laterally beneath the stable tropopause. Its
@@ -449,10 +450,10 @@ fn tower_shape(p: vec3<f32>, height: f32, cell: Cell) -> vec2<f32> {
     let fan = length(offset * 1.15 - 0.19 * along * shear) / extent;
     let ice = cloud_noise(vec3<f32>(offset - 0.72 * along * shear, height * 2.0) / 8192.0);
     let level = 0.878 + 0.044 * (ice.r - 0.35) + 0.033 * (n.g - 0.48);
-    let bottom = 0.50 + 0.26 * smoothstep(0.55, 2.36, r) + 0.10 * (ice.g - 0.48) + 0.05 * (n.r - 0.35);
+    let bottom = 0.55 + 0.23 * smoothstep(0.50, 2.10, r) + 0.07 * (ice.g - 0.48) - 0.05 * (lobes.g - 0.47);
     let veil = smoothstep(bottom - 0.02, bottom + 0.10, h) * (1.0 - smoothstep(level - 0.07, level + 0.02, h));
     let spread = 1.0 - smoothstep(0.57, 1.21, fan);
-    let anvil = veil * (0.55 * spread + 0.20 * (ice.b - 0.47) + 0.34 * bumps) - 0.186;
+    let anvil = veil * (0.62 * spread + 0.13 * (ice.b - 0.47) + 0.12 * bumps) - 0.186;
     return vec2<f32>(max(base, anvil), h);
 }
 

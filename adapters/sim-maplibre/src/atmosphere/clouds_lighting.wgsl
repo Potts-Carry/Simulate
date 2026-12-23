@@ -99,7 +99,10 @@ fn lighting(rd: vec3<f32>) -> Illumination {
     // A camera balanced for daylight sees sunlight above the haze as white, not cream.
     let balance = mix(vec3<f32>(1.0), vec3<f32>(0.965, 1.0, 1.075), 1.0 - low);
     let direct = solar * tint * balance * power;
-    let bounce = sky_dome(sun, direct, min(height, 12.0), rg);
+    // Light that reaches the depths of a storm has mixed with skylight on the way. Only
+    // the outer face keeps the colour of a low sun.
+    let mixed = dot(direct, vec3<f32>(0.2126, 0.7152, 0.0722)) * vec3<f32>(0.93, 1.0, 1.10);
+    let bounce = sky_dome(sun, mix(direct, mixed, 0.75), min(height, 12.0), rg);
     // Sea and land return a tenth or so of the daylight that reaches them.
     let ground = vec3<f32>(0.085, 0.10, 0.11) * (direct * max(sun.z, 0.0) * 0.81 + bounce);
     let mist = mist_weight();
@@ -114,9 +117,6 @@ fn lighting(rd: vec3<f32>) -> Illumination {
     // Deep in a cloud, multiply scattered daylight is nearly neutral.
     // The sky-facing hemisphere still receives more light than the ground.
     let skylight = 0.70 + 0.52 * smoothstep(-0.85, 0.87, rd.z) + 0.18 * mu;
-    // Light that reaches the depths of a storm has mixed with skylight on the way. Only
-    // the outer face keeps the colour of a low sun.
-    let mixed = dot(direct, vec3<f32>(0.2126, 0.7152, 0.0722)) * vec3<f32>(0.93, 1.0, 1.10);
     let interior = (bounce * 0.62 + mixed * 0.125) * skylight;
     return Illumination(sun, direct, mixed, bounce, ground, interior, air, far_air, phase, beam, glow, back, day, haze);
 }
@@ -200,7 +200,8 @@ fn cloud_radiance(light: Illumination, tau: f32, m: vec4<f32>, p: vec3<f32>, dis
     let altitude = cloud_height(p);
     let eye = eye_lighting(light.sun, p, altitude, distance, m, tau);
     let inner = eye.inner;
-    let energy = 1.0 - 0.30 * storm * (1.0 - 0.80 * inner);
+    // A storm kilometres deep loses less light through its far side than a small cloud.
+    let energy = 1.0 + 0.20 * m.w * (1.0 - inner) - 0.42 * storm * (1.0 - 0.80 * inner);
     // Suppress the leading edge of very thin samples, while retaining
     // the forward-scattered rim when looking towards the sun.
     let powder = 1.0 - exp(-m.x * 90.0);
