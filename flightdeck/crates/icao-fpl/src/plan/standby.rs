@@ -7,8 +7,8 @@ pub mod atc_amendment;
 
 use serde::{Deserialize, Serialize};
 
-use crate::icao::{AerodromeLocation, DurationHm};
 use crate::lifecycle::{FiledPlanMeta, FilingState};
+use crate::plan::changes::{route_changes, unsent_changes};
 use crate::plan::{FlightPlanRecord, IcaoFlightPlan};
 
 pub use atc_amendment::{ParsedAtcAmendment, parse_atc_amendment_clipboard};
@@ -162,7 +162,7 @@ impl FlightPlanRecord {
                 next.filing = FilingState::Filed(updated_meta);
             }
         }
-        if has_operational_diff(&self.plan, &remote_plan) {
+        if !route_changes(&self.plan, &remote_plan).is_empty() {
             next.standby = Some(StandbyPlanSlot {
                 plan: Box::new(remote_plan),
                 source: StandbySlotSource::AtcAmendment,
@@ -181,121 +181,22 @@ impl FlightPlanRecord {
         let Some(slot) = &self.standby else {
             return Vec::new();
         };
-        diff_plans(&self.plan, &slot.plan)
+        route_changes(&self.plan, &slot.plan)
     }
 
-    /// Returns `true` when this record is filed and `self.plan` has unfiled operational edits
-    /// relative to `meta.last_synced_snapshot`.
+    /// Returns `true` when Flight Service holds this plan with other values than `self.plan`.
     #[must_use]
     pub fn has_unfiled_local_changes(&self) -> bool {
-        match &self.filing {
-            FilingState::Draft => false,
-            FilingState::Filed(meta) => {
-                has_operational_diff(&meta.last_synced_snapshot, &self.plan)
-            }
-        }
+        !self.filed_diff_summary().is_empty()
     }
 
-    /// Returns concise human-readable diffs between `meta.last_synced_snapshot` and `self.plan`
-    /// when the record is filed (empty for drafts or when synced).
+    /// Names every edit an amendment would send, as `"Level: A070 → F180"`. Empty for drafts and
+    /// for plans that agree with Flight Service.
     #[must_use]
     pub fn filed_diff_summary(&self) -> Vec<String> {
         match &self.filing {
             FilingState::Draft => Vec::new(),
-            FilingState::Filed(meta) => diff_plans(&meta.last_synced_snapshot, &self.plan),
+            FilingState::Filed(meta) => unsent_changes(meta, &self.plan),
         }
     }
-}
-
-fn has_operational_diff(active: &IcaoFlightPlan, other: &IcaoFlightPlan) -> bool {
-    active.route_raw != other.route_raw
-        || active.departure != other.departure
-        || active.destination != other.destination
-        || active.cruising_speed != other.cruising_speed
-        || active.cruising_level != other.cruising_level
-        || active.total_eet != other.total_eet
-        || active.alternate_1 != other.alternate_1
-        || active.alternate_2 != other.alternate_2
-        || active.field18 != other.field18
-}
-
-fn diff_plans(active: &IcaoFlightPlan, standby: &IcaoFlightPlan) -> Vec<String> {
-    let mut diffs = Vec::new();
-    if active.route_raw != standby.route_raw {
-        diffs.push(format!(
-            "Route: {} → {}",
-            non_empty_or_dash(&active.route_raw),
-            non_empty_or_dash(&standby.route_raw)
-        ));
-    }
-    if active.departure != standby.departure {
-        diffs.push(format!(
-            "Dep: {} → {}",
-            fmt_loc(&active.departure),
-            fmt_loc(&standby.departure)
-        ));
-    }
-    if active.destination != standby.destination {
-        diffs.push(format!(
-            "Dest: {} → {}",
-            fmt_loc(&active.destination),
-            fmt_loc(&standby.destination)
-        ));
-    }
-    if active.cruising_level != standby.cruising_level {
-        diffs.push(format!(
-            "Level: {} → {}",
-            active.cruising_level.to_icao(),
-            standby.cruising_level.to_icao()
-        ));
-    }
-    if active.cruising_speed != standby.cruising_speed {
-        diffs.push(format!(
-            "Speed: {} → {}",
-            active.cruising_speed.to_icao(),
-            standby.cruising_speed.to_icao()
-        ));
-    }
-    if active.total_eet != standby.total_eet {
-        diffs.push(format!(
-            "EET: {} → {}",
-            fmt_dur(active.total_eet),
-            fmt_dur(standby.total_eet)
-        ));
-    }
-    if active.alternate_1 != standby.alternate_1 {
-        diffs.push(format!(
-            "Alt1: {} → {}",
-            fmt_loc(&active.alternate_1),
-            fmt_loc(&standby.alternate_1)
-        ));
-    }
-    if active.alternate_2 != standby.alternate_2 {
-        diffs.push(format!(
-            "Alt2: {} → {}",
-            fmt_loc(&active.alternate_2),
-            fmt_loc(&standby.alternate_2)
-        ));
-    }
-    if active.field18 != standby.field18 {
-        diffs.push(format!(
-            "Field 18: {} → {}",
-            active.field18.format_canonical(),
-            standby.field18.format_canonical()
-        ));
-    }
-    diffs
-}
-
-fn non_empty_or_dash(raw: &str) -> &str {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() { "—" } else { trimmed }
-}
-
-fn fmt_loc(loc: &Option<AerodromeLocation>) -> &str {
-    loc.as_ref().map_or("—", AerodromeLocation::as_str)
-}
-
-fn fmt_dur(dur: Option<DurationHm>) -> String {
-    dur.map_or_else(|| "—".to_owned(), DurationHm::to_hhmm)
 }

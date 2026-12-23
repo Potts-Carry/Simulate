@@ -71,21 +71,21 @@ impl PilotContact {
             issues.push(ValidationIssue::error(
                 ValidationField::PilotName,
                 "missing_pilot_name",
-                "Pilot name is required before filing, amending, or activating a flight plan.",
+                "Enter the name of the pilot.",
             ));
         }
         if self.phone.trim().is_empty() {
             issues.push(ValidationIssue::error(
                 ValidationField::PilotPhone,
                 "missing_pilot_phone",
-                "Pilot phone number is required before filing, amending, or activating a flight plan.",
+                "Enter the phone number of the pilot.",
             ));
         }
         if self.home_base.trim().is_empty() {
             issues.push(ValidationIssue::error(
                 ValidationField::PilotHomeBase,
                 "missing_home_base",
-                "Aircraft home base is required before filing, amending, or activating a flight plan.",
+                "Enter the home base of the aircraft.",
             ));
         }
         let formatted = self.format_pilot_data();

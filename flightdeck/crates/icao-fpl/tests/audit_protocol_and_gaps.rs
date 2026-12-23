@@ -100,6 +100,40 @@ fn a16_field18_deep_validation() {
 }
 
 #[test]
+fn item_18_findings_name_the_entry_they_are_about() {
+    let fields = |text: &str| -> Vec<ValidationField> {
+        Field18::parse(text)
+            .validate(Some(DurationHm::from_hm(1, 0)))
+            .into_iter()
+            .map(|issue| issue.field)
+            .collect()
+    };
+    for (text, field) in [
+        ("PBN/Z9", ValidationField::Field18Pbn),
+        ("DOF/2612", ValidationField::Field18Dof),
+        ("EET/SBJ0130", ValidationField::Field18Eet),
+        ("CODE/XYZ", ValidationField::Field18Code),
+        ("DLE/ARD", ValidationField::Field18Dle),
+        ("ORGN/SHORT", ValidationField::Field18Orgn),
+        ("PER/Z", ValidationField::Field18Per),
+        ("RALT/K", ValidationField::Field18Ralt),
+        ("TALT/KABE KDOV", ValidationField::Field18Talt),
+        ("RIF/MSN/N0150", ValidationField::Field18Rif),
+        ("NAV/GBAS;SBAS", ValidationField::Field18Nav),
+        ("STS/HOSP RMK/FUEL-STOP", ValidationField::Field18Rmk),
+    ] {
+        assert_eq!(fields(text), [field], "{text}");
+    }
+    assert_eq!(
+        fields("ORGN/KSOKOLY;"),
+        [ValidationField::Field18Orgn],
+        "one finding per entry"
+    );
+    let long = format!("RMK/{}", "A".repeat(330));
+    assert_eq!(fields(&long), [ValidationField::Field18]);
+}
+
+#[test]
 fn a16_field18_form_actions_cover_all_subfields() {
     let (uid, _v, _p, rec) = make_fixture().unwrap();
     let gate = AuthSessionGate::Authenticated {

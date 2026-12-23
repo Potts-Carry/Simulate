@@ -1,8 +1,12 @@
 //! Complete ICAO flight plan model, draft provenance (A-15), and external sync reconciliation (D-01..D-03).
 
+pub mod ats_message;
+mod changes;
 pub mod extensions;
 pub mod merge;
 pub mod standby;
+#[cfg(test)]
+pub(crate) mod test_records;
 pub mod time_util;
 
 use serde::{Deserialize, Serialize};
@@ -20,6 +24,7 @@ use crate::vehicle::{
     WakeTurbulenceCategory,
 };
 
+pub use ats_message::AtsFlightPlanMessage;
 pub use extensions::{
     AlternateRoutePlan, PlanNavExtensions, PlanSlotId, ProcedureIntent, RouteSlotSpec,
     WaypointNavOverride,

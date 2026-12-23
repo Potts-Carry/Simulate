@@ -4,6 +4,7 @@
 
 pub mod alerts;
 pub mod briefing_payload;
+pub mod clearance;
 pub mod error;
 #[cfg(feature = "exchange")]
 pub mod exchange;

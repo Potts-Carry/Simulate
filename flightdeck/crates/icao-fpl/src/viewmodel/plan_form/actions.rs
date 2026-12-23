@@ -12,7 +12,10 @@ use crate::plan::{
     AlternateRoutePlan, DepartureSchedule, FlightPlanRecord, IcaoFlightPlan, PlanSlotId,
     StandbySlotSource,
 };
-use crate::vehicle::{AircraftTypeDesignator, Dinghies, WakeTurbulenceCategory};
+use crate::vehicle::{
+    AircraftTypeDesignator, ComNavEquipment, Dinghies, SurveillanceEquipment,
+    WakeTurbulenceCategory,
+};
 
 /// Actions dispatched by thin UIs to edit or transition [`super::FlightPlanFormState`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,6 +57,13 @@ pub enum FlightPlanFormAction {
     SetWakeTurbulence {
         /// Wake category.
         wake: WakeTurbulenceCategory,
+    },
+    /// Replaces Item 10. Equipment that may not be filed is kept and reported as an issue.
+    SetEquipment {
+        /// Item 10a communication and navigation equipment.
+        com_nav: ComNavEquipment,
+        /// Item 10b surveillance equipment.
+        surveillance: SurveillanceEquipment,
     },
     /// Sets departure location (`KDOV`, `ZZZZ`, `AFIL`, `4035N07425W`, `SBJ090015`).
     SetDeparture {
@@ -295,6 +305,7 @@ pub(super) fn apply_form_action(
         | FlightPlanFormAction::SetAircraftCount { .. }
         | FlightPlanFormAction::SetAircraftType { .. }
         | FlightPlanFormAction::SetWakeTurbulence { .. }
+        | FlightPlanFormAction::SetEquipment { .. }
         | FlightPlanFormAction::SetDeparture { .. }
         | FlightPlanFormAction::SetDestination { .. }
         | FlightPlanFormAction::SetAlternate1 { .. }
@@ -350,6 +361,13 @@ fn apply_header_and_loc(record: &mut FlightPlanRecord, action: FlightPlanFormAct
             }
         }
         FlightPlanFormAction::SetWakeTurbulence { wake } => plan.wake_turbulence = wake,
+        FlightPlanFormAction::SetEquipment {
+            com_nav,
+            surveillance,
+        } => {
+            plan.equipment_10a = com_nav;
+            plan.surveillance_10b = surveillance;
+        }
         FlightPlanFormAction::SetDeparture { value } => plan.departure = parse_optional_loc(&value),
         FlightPlanFormAction::SetDestination { value } => {
             plan.destination = parse_optional_loc(&value)

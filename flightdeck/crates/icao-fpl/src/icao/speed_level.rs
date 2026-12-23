@@ -31,7 +31,7 @@ impl CruisingSpeed {
             return Err(ValidationIssue::error(
                 ValidationField::CruisingSpeed,
                 "missing_cruising_speed",
-                "Cruising speed (Item 15) is required.",
+                "Enter the cruise speed.",
             ));
         }
         if let Some(rest) = s.strip_prefix('M') {
@@ -45,7 +45,7 @@ impl CruisingSpeed {
             return Err(ValidationIssue::error(
                 ValidationField::CruisingSpeed,
                 "invalid_knot_speed",
-                "Knot cruising speed must be 'N' followed by 4 digits (e.g. N0115 or N0350).",
+                "Write a speed in knots as N and 4 digits, such as N0115.",
             ));
         }
         let val = digits.parse::<u16>().unwrap_or(0);
@@ -53,7 +53,7 @@ impl CruisingSpeed {
             return Err(ValidationIssue::error(
                 ValidationField::CruisingSpeed,
                 "knot_speed_out_of_range",
-                "Knot cruising speed must be between N0001 and N3700.",
+                "The speed must be 1 to 3,700 knots.",
             ));
         }
         Ok(Self::Knots(val))
@@ -156,7 +156,7 @@ impl CruisingLevel {
             return Err(ValidationIssue::error(
                 ValidationField::CruisingLevel,
                 "missing_cruising_level",
-                "Cruising level (Item 15) is required.",
+                "Enter the cruise altitude.",
             ));
         }
         if s == "VFR" {
@@ -189,7 +189,7 @@ impl CruisingLevel {
         Err(ValidationIssue::error(
             ValidationField::CruisingLevel,
             "invalid_cruising_level",
-            "Cruising level must be Annn, Fnnn, Mnnnn, Snnnn, VFR, or VFR/nnn.",
+            "Write the altitude like A055 for 5,500 ft or F210 for flight level 210, or write VFR.",
         ))
     }
 
@@ -302,7 +302,7 @@ fn parse_flight_level(rest: &str) -> Result<CruisingLevel, ValidationIssue> {
         return Err(ValidationIssue::error(
             ValidationField::CruisingLevel,
             "flight_level_out_of_range",
-            "Flight level must be between F180 and F999; use Annn below 18,000 ft.",
+            "Flight levels start at F180. Below 18,000 ft, write A and hundreds of feet, such as A055.",
         ));
     }
     Ok(CruisingLevel::FlightLevel(val))

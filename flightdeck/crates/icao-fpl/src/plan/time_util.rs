@@ -114,7 +114,7 @@ pub fn parse_local_mmddyyyy_hhmm(
         return Err(ValidationIssue::error(
             ValidationField::DepartureTime,
             "invalid_departure_date",
-            "Departure date must use MM/DD/YYYY format.",
+            "Write the departure date as month, day and year, such as 12/23/2026.",
         ));
     }
     let month = parts
@@ -131,7 +131,7 @@ pub fn parse_local_mmddyyyy_hhmm(
         return Err(ValidationIssue::error(
             ValidationField::DepartureTime,
             "invalid_departure_time",
-            "Departure time must be 4 digits in 24-hour HHMM format.",
+            "Write the departure time as 4 digits, such as 1430.",
         ));
     }
     let hour = hhmm
@@ -154,7 +154,7 @@ pub fn parse_local_mmddyyyy_hhmm(
         ValidationIssue::error(
             ValidationField::DepartureTime,
             "invalid_departure_calendar",
-            "Departure date or time is out of calendar range.",
+            "The departure date or time does not exist.",
         )
     })
 }

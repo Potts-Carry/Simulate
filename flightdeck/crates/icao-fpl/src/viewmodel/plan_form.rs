@@ -3,6 +3,8 @@
 pub mod actions;
 mod field18_actions;
 mod standby;
+#[cfg(test)]
+mod tests;
 
 use serde::{Deserialize, Serialize};
 
@@ -111,9 +113,8 @@ impl FlightPlanFormState {
             encoded_field18: String::new(),
             zulu_departure_preview: None,
             local_departure_preview: None,
-            field18_rmk_hint: "Sent to ATC in Field 18 RMK/ alongside other Field 18 entries."
-                .to_owned(),
-            supplemental_rmk_hint: "Retained at Flight Service for SAR only — NOT sent to ATC."
+            field18_rmk_hint: "Sent to ATC with the flight plan.".to_owned(),
+            supplemental_rmk_hint: "Kept by Flight Service for a search. Not sent to ATC."
                 .to_owned(),
             capabilities: Vec::new(),
             issues: Vec::new(),

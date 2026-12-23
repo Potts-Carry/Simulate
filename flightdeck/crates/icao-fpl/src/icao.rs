@@ -1,5 +1,6 @@
 //! ICAO Flight Plan data model modules covering Items 7 through 19.
 
+pub mod colors;
 pub mod field18;
 pub mod field19;
 pub mod location;
@@ -11,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{ValidationField, ValidationIssue};
 use crate::vehicle::{AircraftTypeDesignator, WakeTurbulenceCategory};
 
+pub use colors::{normalize_colors, validate_colors};
 pub use field18::Field18;
 pub use field19::{DurationHm, SupplementaryInfo};
 pub use location::{AerodromeLocation, LocationError};
@@ -142,11 +144,21 @@ impl Item7AircraftId {
     pub fn validate(&self, field18_reg: Option<&str>) -> Vec<ValidationIssue> {
         let mut issues = Vec::new();
         let code = self.item7_code();
-        if code.len() < 2 || code.len() > 7 {
+        let name = match self {
+            Self::Registration(_) => "tail number",
+            Self::Callsign { .. } => "callsign",
+        };
+        if code.is_empty() {
+            issues.push(ValidationIssue::error(
+                ValidationField::AircraftId,
+                "missing_aircraft_id",
+                format!("Enter the {name}."),
+            ));
+        } else if code.len() < 2 || code.len() > 7 {
             issues.push(ValidationIssue::error(
                 ValidationField::AircraftId,
                 "invalid_aircraft_id",
-                "Aircraft ID (Item 7) must be 2 to 7 alphanumeric characters.",
+                format!("The {name} must have 2 to 7 letters and digits."),
             ));
         }
         if let Self::Callsign { registration, .. } = self {
@@ -158,7 +170,7 @@ impl Item7AircraftId {
                 issues.push(ValidationIssue::error(
                     ValidationField::Field18Reg,
                     "missing_reg_for_callsign",
-                    "Filing with a callsign in Item 7 requires the aircraft tail number in Field 18 REG/.",
+                    "Enter the tail number. A callsign does not say which aircraft it is.",
                 ));
             }
         }
@@ -188,30 +200,6 @@ pub fn normalize_registration_display(raw: &str, max_len: usize) -> String {
         .collect()
 }
 
-/// Sanitizes ICAO Item 19 `A/` exterior color & markings to uppercase ASCII alnum, `:`, and single spaces.
-#[must_use]
-pub fn normalize_color_and_markings(raw: &str, max_len: usize) -> String {
-    let mut out = String::with_capacity(raw.len().min(max_len));
-    let mut prev_space = false;
-    for ch in raw.chars() {
-        let mapped = if ch == '：' { ':' } else { ch };
-        if mapped.is_ascii_alphanumeric() || mapped == ':' {
-            out.push(mapped.to_ascii_uppercase());
-            prev_space = false;
-        } else if mapped.is_whitespace() && !out.is_empty() && !prev_space {
-            out.push(' ');
-            prev_space = true;
-        }
-        if out.len() >= max_len {
-            break;
-        }
-    }
-    while out.ends_with(' ') {
-        out.pop();
-    }
-    out
-}
-
 /// Helper validating Item 9 aircraft count, type, and wake turbulence category.
 #[must_use]
 pub fn validate_item9(
@@ -225,7 +213,7 @@ pub fn validate_item9(
         issues.push(ValidationIssue::error(
             ValidationField::AircraftCount,
             "invalid_aircraft_count",
-            "Number of aircraft (Item 9) must be between 1 and 99.",
+            "A flight must have 1 to 99 aircraft.",
         ));
     }
     issues.extend(aircraft_type.validate(field18_typ));

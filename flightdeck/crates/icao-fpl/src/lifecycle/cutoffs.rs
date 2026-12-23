@@ -46,18 +46,6 @@ impl ArtccCutoffGroup {
         }
     }
 
-    /// Human-readable center group description for refusal messages.
-    #[must_use]
-    pub const fn display_name(self) -> &'static str {
-        match self {
-            Self::Standard => "Standard ARTCC (46 min amend / 30 min cancel)",
-            Self::Anchorage => "Anchorage ARTCC (60 min cutoff)",
-            Self::Boston => "Boston ARTCC (75 min cutoff)",
-            Self::IndianapolisOrNewYork => "Indianapolis / New York ARTCC (80 min cutoff)",
-            Self::GuamOrHonolulu => "Guam / Honolulu ARTCC (24 hour cutoff)",
-        }
-    }
-
     /// Maps a 3-letter ARTCC identifier (e.g. `"ZAN"`, `"ZBW"`, `"ZID"`, `"ZNY"`, `"ZUA"`, `"ZHN"`)
     /// from airport NASR metadata or relay responses into its cutoff group.
     #[must_use]
@@ -150,4 +138,21 @@ impl ArtccCutoffGroup {
         }
         Self::Standard
     }
+}
+
+/// Says until when an IFR plan could be `done` ("amended", "cancelled"), how long it is to departure,
+/// and whom to ask instead.
+pub(crate) fn cutoff_refusal(done: &str, cutoff_secs: i64, lead_secs: i64) -> String {
+    let limit = match (cutoff_secs + 59) / 60 {
+        minutes if minutes >= 24 * 60 => format!("{} hours", minutes / 60),
+        minutes => format!("{minutes} minutes"),
+    };
+    let departure = match lead_secs / 60 {
+        1 => "is in 1 minute".to_owned(),
+        minutes if minutes > 0 => format!("is in {minutes} minutes"),
+        _ => "is now or past".to_owned(),
+    };
+    format!(
+        "From this airport an IFR flight plan can be {done} until {limit} before departure, and departure {departure}. Ask ATC."
+    )
 }

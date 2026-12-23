@@ -197,8 +197,8 @@ fn plan_form_caps_explain_ifr_amend_and_cancel_cutoffs() -> R {
         .as_deref()
         .ok_or("missing amend reason")?;
     assert!(
-        amend_reason.contains("Standard ARTCC")
-            && amend_reason.contains("40 min remaining, 46 min required")
+        amend_reason.contains("amended until 46 minutes before departure")
+            && amend_reason.contains("departure is in 40 minutes")
     );
     assert!(cap(&form_40m, "cancel")?.enabled);
 
@@ -212,7 +212,10 @@ fn plan_form_caps_explain_ifr_amend_and_cancel_cutoffs() -> R {
         .disabled_reason
         .as_deref()
         .ok_or("missing cancel reason")?;
-    assert!(cancel_reason.contains("Standard ARTCC") && cancel_reason.contains("25 min remaining"));
+    assert!(
+        cancel_reason.contains("cancelled until 30 minutes before departure")
+            && cancel_reason.contains("departure is in 25 minutes")
+    );
 
     let atc_locked = apply_lifecycle_action(
         &form_40m.record,

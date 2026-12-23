@@ -249,7 +249,7 @@ fn headless_viewmodels_drive_all_editors_and_forms() {
 }
 
 #[test]
-fn vehicle_editor_preserves_bundeswehr_tail_and_sanitizes_appearance() {
+fn vehicle_editor_preserves_bundeswehr_tail_and_reports_colors_that_cannot_be_sent() {
     let uid = UserId::new("u-bw").unwrap();
     let v = UserVehicle {
         id: VehicleId::new("v-bw").unwrap(),
@@ -276,6 +276,14 @@ fn vehicle_editor_preserves_bundeswehr_tail_and_sanitizes_appearance() {
         .reduce(VehicleEditorAction::SetColorAndMarkings {
             value: "white：blue 中文!".to_owned(),
         });
+    assert_eq!(vm.vehicle.sar.color_and_markings, "WHITE:BLUE 中文!");
+    assert!(!vm.can_save);
+    assert_eq!(vm.issues.len(), 1);
+    assert_eq!(vm.issues[0].code, "invalid_aircraft_color_charset");
+
+    let vm = vm.reduce(VehicleEditorAction::SetColorAndMarkings {
+        value: "white：blue".to_owned(),
+    });
     assert_eq!(vm.vehicle.identity.registration, "30+45");
     assert_eq!(vm.vehicle.sar.color_and_markings, "WHITE:BLUE");
     assert!(vm.can_save);

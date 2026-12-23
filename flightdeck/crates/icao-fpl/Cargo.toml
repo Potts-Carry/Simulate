@@ -16,6 +16,8 @@ default = ["fs-store", "exchange", "viewmodel"]
 fs-store = []
 exchange = []
 viewmodel = []
+# Transmission preview of filing requests; never enabled for production builds.
+staging-env = []
 
 [dependencies]
 flightbag-aircraft = { workspace = true }

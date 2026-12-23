@@ -92,7 +92,7 @@ pub fn parse_route_text_or_url(raw: &str) -> Option<ParsedExchangeRoute> {
             && let Some((route_name, wps)) = parse_garmin_fpl_xml(trimmed)
         {
             return Some(ParsedExchangeRoute {
-                format_label: "Garmin/ForeFlight .fpl".to_owned(),
+                format_label: "Flight plan file (.fpl)".to_owned(),
                 route_name,
                 tokens: Vec::new(),
                 explicit_waypoints: Some(wps),
@@ -240,7 +240,7 @@ fn extract_efb_url_query(raw: &str) -> Option<(&'static str, String)> {
     let label = if lower.starts_with("foreflightmobile://") {
         "ForeFlight Link"
     } else if lower.starts_with("garminpilot://") {
-        "Garmin Pilot Link"
+        "Flight plan link"
     } else if lower.starts_with("sokolyefb://") {
         "Sokoly FPL Link"
     } else {

@@ -1,5 +1,8 @@
 //! US FAA / FS21 ICAO filing policy (DC FRZ/SFRA rules, ZZZZ linkages, color, pilotData).
 
+#[cfg(test)]
+mod tests;
+
 use crate::error::{ValidationField, ValidationIssue};
 use crate::icao::{FlightRules, RouteField, validate_item9};
 use crate::plan::IcaoFlightPlan;
@@ -76,7 +79,7 @@ fn validate_locations_and_times(
         None => issues.push(ValidationIssue::error(
             ValidationField::Departure,
             "missing_departure",
-            "Departure aerodrome or point (Item 13) is required.",
+            "Enter the departure airport.",
         )),
         Some(dep) => issues.extend(dep.validate_with_detail(
             ValidationField::Departure,
@@ -89,14 +92,14 @@ fn validate_locations_and_times(
         issues.push(ValidationIssue::error(
             ValidationField::DepartureTime,
             "missing_departure_time",
-            "Departure date and time (Item 13) are required.",
+            "Set the departure time.",
         ));
     }
     match &plan.destination {
         None => issues.push(ValidationIssue::error(
             ValidationField::Destination,
             "missing_destination",
-            "Destination aerodrome or point (Item 16) is required.",
+            "Enter the destination.",
         )),
         Some(dest) => issues.extend(dest.validate_with_detail(
             ValidationField::Destination,
@@ -125,13 +128,13 @@ fn validate_locations_and_times(
         None => issues.push(ValidationIssue::error(
             ValidationField::TotalEet,
             "missing_total_eet",
-            "Total Estimated Elapsed Time (Item 16, HHMM) is required.",
+            "Enter the time en route.",
         )),
         Some(eet) if eet.total_minutes == 0 && plan.eta_utc_unix.is_none() => {
             issues.push(ValidationIssue::error(
                 ValidationField::TotalEet,
                 "zero_eet_requires_eta",
-                "Total EET of 0000 requires an explicit ETA.",
+                "The time en route must be longer than 0:00.",
             ));
         }
         Some(_) => {}

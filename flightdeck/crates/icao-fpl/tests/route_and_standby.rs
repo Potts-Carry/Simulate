@@ -266,14 +266,11 @@ fn standby_slot_draft_edit_diff_swap_and_discard() {
     let state = staged_draft_form().unwrap();
     assert!(state.has_standby);
     assert_eq!(state.record.plan.route_raw, "DCT SBJ V3");
-    for prefix in ["Route:", "Dep:", "Dest:", "Level:", "Speed:", "EET:"] {
-        assert!(
-            state
-                .standby_diff_summary
-                .iter()
-                .any(|d| d.starts_with(prefix))
-        );
+    let lines = state.standby_diff_summary.join("\n");
+    for label in ["Route: ", "Departure: ", "Destination: ", "Level: "] {
+        assert!(lines.contains(label), "{label}");
     }
+    assert!(lines.contains("Speed: ") && lines.contains("Time en route: "));
 
     let list = FlightPlanListView::from_records(std::slice::from_ref(&state.record), NOW + 16);
     assert!(list.items[0].has_standby);
@@ -325,7 +322,12 @@ fn standby_external_amendment_c18_lock_and_serde_backcompat() {
         StandbySlotSource::AtcAmendment
     );
     let diffs = staged.standby_diff_summary();
-    for prefix in ["Route:", "Alt1:", "Alt2:", "Field 18:"] {
+    for prefix in [
+        "Route:",
+        "Alternate 1:",
+        "Alternate 2:",
+        "Other information:",
+    ] {
         assert!(diffs.iter().any(|d| d.starts_with(prefix)));
     }
     if let FilingState::Filed(meta) = &staged.filing {

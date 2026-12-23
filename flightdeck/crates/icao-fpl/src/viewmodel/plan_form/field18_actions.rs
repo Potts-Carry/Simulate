@@ -1,6 +1,6 @@
 //! Field 18, Item 19 supplementary, and pilot-contact action reducer for [`super::FlightPlanFormState`].
 
-use crate::icao::{DurationHm, Field18, Item7AircraftId};
+use crate::icao::{DurationHm, Field18, Item7AircraftId, normalize_colors};
 use crate::plan::IcaoFlightPlan;
 use crate::viewmodel::plan_form::actions::FlightPlanFormAction;
 
@@ -22,8 +22,9 @@ pub(super) fn apply_field18_and_supp(plan: &mut IcaoFlightPlan, action: FlightPl
             plan.supplementary.persons_on_board = value
         }
         FlightPlanFormAction::SetAircraftColor { value } => {
-            plan.supplementary.color_and_markings = value.clone();
-            plan.supplementary.sar.color_and_markings = value;
+            let colors = normalize_colors(&value);
+            plan.supplementary.color_and_markings = colors.clone();
+            plan.supplementary.sar.color_and_markings = colors;
         }
         FlightPlanFormAction::SetSupplementalRemarks { value } => {
             let clean = value.trim().to_owned();

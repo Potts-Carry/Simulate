@@ -9,6 +9,8 @@
 
 mod apply;
 pub mod leidos_fields;
+#[cfg(feature = "staging-env")]
+pub mod preview;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -198,121 +200,114 @@ pub fn prepare_wire_request(
     now_unix: i64,
 ) -> Result<WireRequest, FplError> {
     auth_gate.require_authenticated(now_unix)?;
-    match cmd {
-        FilingCommand::File { record } => prepare_file_or_amend(record, None, policy, now_unix),
-        FilingCommand::Amend {
-            record,
-            proposed_plan,
-        } => prepare_file_or_amend(record, Some(proposed_plan), policy, now_unix),
-        FilingCommand::Activate { .. }
-        | FilingCommand::Cancel { .. }
-        | FilingCommand::Close { .. } => prepare_transition_request(cmd, policy, now_unix),
-        FilingCommand::Fetch { record } => {
-            let pid = require_filed_id(record)?;
-            Ok(WireRequest {
-                method: HttpMethod::Get,
-                path: format!("v1/fpl/plans/{pid}"),
-                body: None,
-            })
-        }
-    }
+    let plan = admit_command(cmd, policy, now_unix)?;
+    encode_wire_request(cmd, &plan, now_unix)
 }
 
-fn prepare_file_or_amend(
-    record: &FlightPlanRecord,
-    proposed_plan: Option<&IcaoFlightPlan>,
-    policy: &dyn FilingPolicy,
-    now_unix: i64,
-) -> Result<WireRequest, FplError> {
-    match proposed_plan {
-        None => {
-            let preview = apply_lifecycle_action(
-                record,
-                FilingAction::File {
-                    provider_plan_id: "PENDING".to_owned(),
-                    beacon_code: None,
-                },
-                policy,
-                now_unix,
-            )?;
-            Ok(WireRequest {
-                method: HttpMethod::Post,
-                path: "v1/fpl/file".to_owned(),
-                body: Some(json!({
-                    "icaoFlightPlan": leidos_fields::to_leidos_fields(&preview.plan, now_unix),
-                })),
-            })
-        }
-        Some(plan) => {
-            let pid = require_filed_id(record)?;
-            let preview = apply_lifecycle_action(
-                record,
-                FilingAction::Amend {
-                    proposed_plan: Box::new(plan.clone()),
-                },
-                policy,
-                now_unix,
-            )?;
-            Ok(WireRequest {
-                method: HttpMethod::Post,
-                path: "v1/fpl/amend".to_owned(),
-                body: Some(json!({
-                    "providerPlanId": pid,
-                    "versionStamp": version_stamp_of(record),
-                    "icaoFlightPlan": leidos_fields::to_leidos_fields(&preview.plan, now_unix),
-                })),
-            })
-        }
-    }
-}
-
-fn prepare_transition_request(
+/// Applies the ICAO and lifecycle rules to `cmd`, returning the plan it is allowed to transmit.
+fn admit_command(
     cmd: &FilingCommand,
     policy: &dyn FilingPolicy,
     now_unix: i64,
-) -> Result<WireRequest, FplError> {
-    match cmd {
+) -> Result<IcaoFlightPlan, FplError> {
+    let (record, action) = match cmd {
+        FilingCommand::File { record } => (
+            record,
+            FilingAction::File {
+                provider_plan_id: "PENDING".to_owned(),
+                beacon_code: None,
+            },
+        ),
+        FilingCommand::Amend {
+            record,
+            proposed_plan,
+        } => (
+            record,
+            FilingAction::Amend {
+                proposed_plan: proposed_plan.clone(),
+            },
+        ),
         FilingCommand::Activate {
             record,
             departure_utc_unix,
-        } => {
-            let pid = require_filed_id(record)?;
-            let action = FilingAction::Activate {
+        } => (
+            record,
+            FilingAction::Activate {
                 departure_utc_unix: *departure_utc_unix,
-            };
-            let _ = apply_lifecycle_action(record, action, policy, now_unix)?;
-            Ok(post_json(
-                "v1/fpl/activate",
-                json!({
-                    "providerPlanId": pid,
-                    "versionStamp": version_stamp_of(record),
-                    "departureUtcUnix": departure_utc_unix,
-                }),
-            ))
-        }
-        FilingCommand::Cancel { record } => {
-            let pid = require_filed_id(record)?;
-            let _ = apply_lifecycle_action(record, FilingAction::Cancel, policy, now_unix)?;
-            Ok(post_json("v1/fpl/cancel", json!({ "providerPlanId": pid })))
-        }
+            },
+        ),
+        FilingCommand::Cancel { record } => (record, FilingAction::Cancel),
         FilingCommand::Close {
             record,
             arrival_location,
-        } => {
-            let pid = require_filed_id(record)?;
-            let action = FilingAction::Close {
+        } => (
+            record,
+            FilingAction::Close {
                 arrival_location: arrival_location.clone(),
-            };
-            let _ = apply_lifecycle_action(record, action, policy, now_unix)?;
-            Ok(post_json(
-                "v1/fpl/close",
-                json!({ "providerPlanId": pid, "arrivalLocation": arrival_location }),
-            ))
+            },
+        ),
+        FilingCommand::Fetch { record } => {
+            require_filed_id(record)?;
+            return Ok(record.plan.clone());
         }
-        _ => Err(FplError::TransitionRefused(
-            "Invalid filing transition command.".to_owned(),
-        )),
+    };
+    if !matches!(cmd, FilingCommand::File { .. }) {
+        require_filed_id(record)?;
     }
+    apply_lifecycle_action(record, action, policy, now_unix).map(|admitted| admitted.plan)
+}
+
+/// Encodes `cmd` with `plan` as its ICAO payload. Holds no rules of its own, so a caller that
+/// must not transmit can still see the bytes.
+fn encode_wire_request(
+    cmd: &FilingCommand,
+    plan: &IcaoFlightPlan,
+    now_unix: i64,
+) -> Result<WireRequest, FplError> {
+    Ok(match cmd {
+        FilingCommand::File { .. } => post_json(
+            "v1/fpl/file",
+            json!({ "icaoFlightPlan": leidos_fields::to_leidos_fields(plan, now_unix) }),
+        ),
+        FilingCommand::Amend { record, .. } => post_json(
+            "v1/fpl/amend",
+            json!({
+                "providerPlanId": require_filed_id(record)?,
+                "versionStamp": version_stamp_of(record),
+                "icaoFlightPlan": leidos_fields::to_leidos_fields(plan, now_unix),
+            }),
+        ),
+        FilingCommand::Activate {
+            record,
+            departure_utc_unix,
+        } => post_json(
+            "v1/fpl/activate",
+            json!({
+                "providerPlanId": require_filed_id(record)?,
+                "versionStamp": version_stamp_of(record),
+                "departureUtcUnix": departure_utc_unix,
+            }),
+        ),
+        FilingCommand::Cancel { record } => post_json(
+            "v1/fpl/cancel",
+            json!({ "providerPlanId": require_filed_id(record)? }),
+        ),
+        FilingCommand::Close {
+            record,
+            arrival_location,
+        } => post_json(
+            "v1/fpl/close",
+            json!({
+                "providerPlanId": require_filed_id(record)?,
+                "arrivalLocation": arrival_location,
+            }),
+        ),
+        FilingCommand::Fetch { record } => WireRequest {
+            method: HttpMethod::Get,
+            path: format!("v1/fpl/plans/{}", require_filed_id(record)?),
+            body: None,
+        },
+    })
 }
 
 fn post_json(path: &str, body: Value) -> WireRequest {

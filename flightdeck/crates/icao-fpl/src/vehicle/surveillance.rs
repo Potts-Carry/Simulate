@@ -216,7 +216,7 @@ impl SurveillanceEquipment {
             return Err(vec![ValidationIssue::error(
                 ValidationField::Surveillance10b,
                 "missing_surveillance_10b",
-                "Surveillance Equipment (Field 10b) is required; use 'N' if none.",
+                "Choose the transponder, or N if there is none.",
             )]);
         }
         let tokens = tokenize_10b(&s)?;
@@ -263,7 +263,7 @@ fn tokenize_10b(s: &str) -> Result<Vec<&'static str>, Vec<ValidationIssue>> {
         return Err(vec![ValidationIssue::error(
             ValidationField::Surveillance10b,
             "invalid_surveillance_code",
-            format!("Unrecognized Field 10b surveillance code in '{s}'."),
+            format!("'{s}' has a transponder or ADS-B code that does not exist."),
         )]);
     }
     Ok(out)
@@ -278,7 +278,7 @@ fn assemble_10b_tokens(tokens: &[&str]) -> Result<SurveillanceEquipment, Vec<Val
                 issues.push(ValidationIssue::error(
                     ValidationField::Surveillance10b,
                     "multiple_transponders",
-                    "Only one transponder code (A, C, E, H, I, L, P, S, or X) may be filed in Field 10b.",
+                    "Choose only one transponder code: A, C, E, H, I, L, P, S or X.",
                 ));
             } else {
                 eq.transponder = Some(EquipmentToggle::serviceable(xpdr));
@@ -297,7 +297,7 @@ fn assemble_10b_tokens(tokens: &[&str]) -> Result<SurveillanceEquipment, Vec<Val
         issues.push(ValidationIssue::error(
             ValidationField::Surveillance10b,
             "missing_transponder_for_ads",
-            "Field 10b requires a transponder letter when filing ADS-B or ADS-C additions.",
+            "Choose the transponder as well. ADS-B and ADS-C do not work without one.",
         ));
     }
     if issues.is_empty() {
@@ -362,7 +362,7 @@ fn apply_ads_token(eq: &mut SurveillanceEquipment, tok: &str, issues: &mut Vec<V
                 issues.push(ValidationIssue::error(
                     ValidationField::Surveillance10b,
                     "duplicate_adsc_d1",
-                    "Field 10b code D1 may be listed at most once.",
+                    "List the code D1 only once.",
                 ));
             } else {
                 eq.adsc_fans_d1 = Some(true);
@@ -373,7 +373,7 @@ fn apply_ads_token(eq: &mut SurveillanceEquipment, tok: &str, issues: &mut Vec<V
                 issues.push(ValidationIssue::error(
                     ValidationField::Surveillance10b,
                     "duplicate_adsc_g1",
-                    "Field 10b code G1 may be listed at most once.",
+                    "List the code G1 only once.",
                 ));
             } else {
                 eq.adsc_atn_g1 = Some(true);

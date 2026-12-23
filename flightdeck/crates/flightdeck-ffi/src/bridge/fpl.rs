@@ -1,10 +1,16 @@
 //! C-ABI entry points for [`icao_fpl`] domain validation, lifecycle state machine,
 //! headless ViewModels, per-user [`JsonDirStore`], Phase 2 exchange/payloads, and Connext FPN dedup.
 
+pub mod clearance;
 pub mod phase2;
+#[cfg(feature = "staging-env")]
+pub mod preview;
 pub mod protocol;
 pub mod standby;
 pub mod store;
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod test_records;
 
 use core::ffi::{CStr, c_char};
 
@@ -16,16 +22,23 @@ use icao_fpl::{
         PilotProfileEditorState, VehicleEditorAction, VehicleEditorState,
     },
 };
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::FlightDeckByteBuffer;
 
+pub use clearance::{
+    flightdeck_fpl_clearance_desk_open_json, flightdeck_fpl_clearance_desk_reduce_json,
+    flightdeck_fpl_clearance_load_standby_json,
+};
 pub use phase2::{
     flightdeck_connext_decode_fpn_json, flightdeck_connext_encode_fpn_json,
     flightdeck_fpl_build_briefing_payload_json, flightdeck_fpl_exchange_export_fpl_xml,
     flightdeck_fpl_exchange_import_json, flightdeck_fpl_parse_comment_metadata_json,
 };
+#[cfg(feature = "staging-env")]
+pub use preview::flightdeck_fpl_transmission_preview_json;
 pub use protocol::{
     flightdeck_fpl_apply_wire_response_json, flightdeck_fpl_prepare_wire_request_json,
 };
@@ -46,6 +59,25 @@ pub(crate) unsafe fn read_str<'a>(ptr: *const c_char) -> Option<&'a str> {
     }
     // SAFETY: Caller guarantees `ptr` is null or a valid NUL-terminated UTF-8 string.
     unsafe { CStr::from_ptr(ptr) }.to_str().ok()
+}
+
+/// Decodes one JSON argument, or returns the error envelope to hand back to the caller.
+///
+/// # Safety
+///
+/// `ptr` must be null or a valid NUL-terminated C string.
+unsafe fn read_json<T: DeserializeOwned>(
+    ptr: *const c_char,
+    name: &str,
+) -> Result<T, FlightDeckByteBuffer> {
+    // SAFETY: Same contract as this function.
+    let Some(raw) = (unsafe { read_str(ptr) }) else {
+        return Err(json_err(
+            "InvalidArgument",
+            format_args!("{name} is null or invalid UTF-8"),
+        ));
+    };
+    serde_json::from_str(raw).map_err(|err| json_err("InvalidJson", format_args!("{name}: {err}")))
 }
 
 pub(crate) fn json_ok<T: Serialize>(value: &T) -> FlightDeckByteBuffer {

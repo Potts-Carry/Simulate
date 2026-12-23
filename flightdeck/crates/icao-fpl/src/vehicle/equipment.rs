@@ -283,7 +283,7 @@ impl ComNavEquipment {
             return Err(vec![ValidationIssue::error(
                 ValidationField::Equipment10a,
                 "missing_equipment_10a",
-                "Aircraft Equipment (Field 10a) is required.",
+                "Choose the radio and navigation equipment, or N if there is none.",
             )]);
         }
         let mut codes = Vec::new();
@@ -308,7 +308,7 @@ impl ComNavEquipment {
             return Err(vec![ValidationIssue::error(
                 ValidationField::Equipment10a,
                 "invalid_equipment_10a_code",
-                format!("Unrecognized Field 10a equipment code in '{s}'."),
+                format!("'{s}' has an equipment code that does not exist."),
             )]);
         }
         let eq = Self {
@@ -338,14 +338,14 @@ impl ComNavEquipment {
             return vec![ValidationIssue::error(
                 ValidationField::Equipment10a,
                 "missing_equipment_10a",
-                "Select at least one serviceable Field 10a equipment code (or 'N' for NIL).",
+                "Choose the radio and navigation equipment, or N if there is none.",
             )];
         }
         if active.contains(&ComNavCode::N) && active.len() > 1 {
             return vec![ValidationIssue::error(
                 ValidationField::Equipment10a,
                 "equipment_10a_n_conflict",
-                "Field 10a code 'N' (NIL) cannot be combined with any other equipment code.",
+                "N means no equipment, so it cannot stand beside other codes.",
             )];
         }
         let encoded_len: usize = active.iter().map(|c| c.as_str().len()).sum();
@@ -353,7 +353,7 @@ impl ComNavEquipment {
             return vec![ValidationIssue::error(
                 ValidationField::Equipment10a,
                 "equipment_10a_too_long",
-                "Field 10a Aircraft Equipment cannot exceed 64 characters.",
+                "The equipment codes may not have more than 64 characters.",
             )];
         }
         Vec::new()

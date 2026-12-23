@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::ValidationIssue;
 use crate::icao::{
-    CruisingLevel, CruisingSpeed, Field18, FlightRules, normalize_alnum,
-    normalize_color_and_markings, normalize_registration_display,
+    CruisingLevel, CruisingSpeed, Field18, FlightRules, normalize_alnum, normalize_colors,
+    normalize_registration_display,
 };
 use crate::vehicle::{
     Adsb1090Code, AdsbUatCode, AdsbVdl4Code, AircraftTypeDesignator, ComNavCode, Dinghies,
@@ -309,7 +309,7 @@ fn apply_equipment_or_sar_action(vehicle: &mut UserVehicle, action: VehicleEdito
             vehicle.avionics.surveillance.adsc_atn_g1 = state
         }
         VehicleEditorAction::SetColorAndMarkings { value } => {
-            vehicle.sar.color_and_markings = normalize_color_and_markings(&value, 40);
+            vehicle.sar.color_and_markings = normalize_colors(&value);
         }
         VehicleEditorAction::SetEmergencyRadios { vhf, uhf, elba } => {
             vehicle.sar.emergency_radios.vhf = vhf;

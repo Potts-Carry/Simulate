@@ -15,6 +15,14 @@ pub struct EmergencyRadios {
     pub elba: bool,
 }
 
+impl EmergencyRadios {
+    /// Item 19 `R/` letters in ICAO order (`U`, `V`, `E`), empty when none are carried.
+    #[must_use]
+    pub fn icao_letters(&self) -> String {
+        letters([(self.uhf, 'U'), (self.vhf, 'V'), (self.elba, 'E')])
+    }
+}
+
 /// Survival equipment flags (Item 19).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SurvivalEquipment {
@@ -28,6 +36,19 @@ pub struct SurvivalEquipment {
     pub jungle: bool,
 }
 
+impl SurvivalEquipment {
+    /// Item 19 `S/` letters in ICAO order (`P`, `D`, `M`, `J`), empty when none are carried.
+    #[must_use]
+    pub fn icao_letters(&self) -> String {
+        letters([
+            (self.polar, 'P'),
+            (self.desert, 'D'),
+            (self.maritime, 'M'),
+            (self.jungle, 'J'),
+        ])
+    }
+}
+
 /// Life jacket flags (Item 19).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LifeJackets {
@@ -39,6 +60,19 @@ pub struct LifeJackets {
     pub uhf: bool,
     /// Life jackets equipped with VHF radio.
     pub vhf: bool,
+}
+
+impl LifeJackets {
+    /// Item 19 `J/` letters in ICAO order (`L`, `F`, `U`, `V`), empty when none are carried.
+    #[must_use]
+    pub fn icao_letters(&self) -> String {
+        letters([
+            (self.light, 'L'),
+            (self.fluorescent, 'F'),
+            (self.uhf, 'U'),
+            (self.vhf, 'V'),
+        ])
+    }
 }
 
 /// Dinghies specification (Item 19, audit D-03).
@@ -81,14 +115,14 @@ impl SurvivalAndAppearance {
             issues.push(ValidationIssue::error(
                 ValidationField::SurvivalEquipment,
                 "invalid_dinghy_count",
-                "Number of dinghies must be between 1 and 99.",
+                "The number of dinghies must be 1 to 99.",
             ));
         }
         if d.capacity == 0 || d.capacity > 999 {
             issues.push(ValidationIssue::error(
                 ValidationField::SurvivalEquipment,
                 "invalid_dinghy_capacity",
-                "Total dinghy capacity must be between 1 and 999.",
+                "The dinghies must have places for 1 to 999 people.",
             ));
         }
         let color = d.color.trim();
@@ -99,9 +133,16 @@ impl SurvivalAndAppearance {
             issues.push(ValidationIssue::error(
                 ValidationField::SurvivalEquipment,
                 "invalid_dinghy_color",
-                "Dinghy color must be 1 to 20 alphabetic characters (including spaces).",
+                "Enter the color of the dinghies, with at most 20 letters and spaces.",
             ));
         }
         issues
     }
+}
+
+fn letters<const N: usize>(flags: [(bool, char); N]) -> String {
+    flags
+        .into_iter()
+        .filter_map(|(carried, letter)| carried.then_some(letter))
+        .collect()
 }

@@ -135,7 +135,7 @@ pub unsafe extern "C" fn flightdeck_fpl_exchange_import_json(
                 })
                 .collect();
             return json_ok(&json!({
-                "formatLabel": "Garmin Connext FPN",
+                "formatLabel": "Panel flight plan",
                 "routeName": "",
                 "tokens": [],
                 "explicitWaypoints": explicit,

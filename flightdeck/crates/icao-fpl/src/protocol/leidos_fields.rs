@@ -120,34 +120,10 @@ fn put_item19(plan: &IcaoFlightPlan, put: &mut impl FnMut(&str, String)) {
         short_or_extended(p, 50, |_| true, "pilotInCommand", put);
     }
     let sar = &sup.sar;
-    let letters = |pairs: &[(bool, char)]| {
-        pairs
-            .iter()
-            .filter(|(on, _)| *on)
-            .map(|(_, c)| *c)
-            .collect::<String>()
-    };
-    let radios = letters(&[
-        (sar.emergency_radios.uhf, 'U'),
-        (sar.emergency_radios.vhf, 'V'),
-        (sar.emergency_radios.elba, 'E'),
-    ]);
-    let survival = letters(&[
-        (sar.survival_equipment.polar, 'P'),
-        (sar.survival_equipment.desert, 'D'),
-        (sar.survival_equipment.maritime, 'M'),
-        (sar.survival_equipment.jungle, 'J'),
-    ]);
-    let jackets = letters(&[
-        (sar.jackets.light, 'L'),
-        (sar.jackets.fluorescent, 'F'),
-        (sar.jackets.uhf, 'U'),
-        (sar.jackets.vhf, 'V'),
-    ]);
     for (k, v) in [
-        ("radios", radios),
-        ("survival", survival),
-        ("jackets", jackets),
+        ("radios", sar.emergency_radios.icao_letters()),
+        ("survival", sar.survival_equipment.icao_letters()),
+        ("jackets", sar.jackets.icao_letters()),
     ] {
         if !v.is_empty() {
             put(k, v);

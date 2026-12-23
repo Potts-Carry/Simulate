@@ -2,6 +2,7 @@
 
 use crate::error::ValidationIssue;
 use crate::icao::FlightRules;
+use crate::lifecycle::cutoffs::cutoff_refusal;
 use crate::lifecycle::{ArtccCutoffGroup, FilingState, FilingStatus};
 use crate::plan::FlightPlanRecord;
 use crate::viewmodel::plan_form::ActionCapability;
@@ -116,12 +117,7 @@ fn amend_capability(
                 && status == Some(FilingStatus::Proposed)
                 && lead < artcc.amend_cutoff_secs()
             {
-                Some(format!(
-                    "Inside {} amend cutoff ({} min remaining, {} min required).",
-                    artcc.display_name(),
-                    lead / 60,
-                    artcc.amend_cutoff_secs() / 60
-                ))
+                Some(cutoff_refusal("amended", artcc.amend_cutoff_secs(), lead))
             } else {
                 first_err
             }
@@ -170,10 +166,10 @@ fn vfr_ifr_transition_caps(
                 } else if status != Some(FilingStatus::Proposed) {
                     Some("Only PROPOSED plans can be cancelled.".to_owned())
                 } else if !is_vfr && lead <= artcc.cancel_cutoff_secs() {
-                    Some(format!(
-                        "Inside {} cancel cutoff ({} min remaining).",
-                        artcc.display_name(),
-                        lead / 60
+                    Some(cutoff_refusal(
+                        "cancelled",
+                        artcc.cancel_cutoff_secs(),
+                        lead,
                     ))
                 } else {
                     None

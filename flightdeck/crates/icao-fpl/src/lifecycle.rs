@@ -12,6 +12,7 @@ use crate::plan::{FlightPlanRecord, IcaoFlightPlan};
 use crate::policy::FilingPolicy;
 
 pub use cutoffs::ArtccCutoffGroup;
+use cutoffs::cutoff_refusal;
 pub use timers::apply_clock_tick;
 
 const THREE_HOURS_SECS: i64 = 3 * 3600;
@@ -301,11 +302,8 @@ fn handle_amend(
         let lead = dep_utc.saturating_sub(now_unix);
         let cutoff = meta.artcc_group.amend_cutoff_secs();
         if lead < cutoff {
-            return Err(FplError::TransitionRefused(format!(
-                "IFR flight plans cannot be amended inside the {} cutoff window ({} min remaining, {} min required).",
-                meta.artcc_group.display_name(),
-                lead / 60,
-                cutoff / 60
+            return Err(FplError::TransitionRefused(cutoff_refusal(
+                "amended", cutoff, lead,
             )));
         }
     } else if !matches!(meta.status, FilingStatus::Proposed | FilingStatus::Active) {
@@ -335,7 +333,7 @@ fn handle_activate(
         return refused("File the flight plan before activating it.");
     };
     if meta.filed_rules == FlightRules::Ifr {
-        return refused("Only Air Traffic Control can activate an IFR flight plan (C-09B).");
+        return refused("Only Air Traffic Control can activate an IFR flight plan.");
     }
     if meta.status != FilingStatus::Proposed {
         return refused(format!(
@@ -345,7 +343,7 @@ fn handle_activate(
     }
     if departure_utc_unix < now_unix.saturating_sub(30 * 60) {
         return refused(
-            "VFR activation departure time cannot be more than 30 minutes in the past (C-05A).",
+            "VFR activation departure time cannot be more than 30 minutes in the past.",
         );
     }
     let mut next = record.clone();
@@ -392,10 +390,10 @@ fn handle_cancel(record: &FlightPlanRecord, now_unix: i64) -> Result<FlightPlanR
         let lead = dep_utc.saturating_sub(now_unix);
         let cutoff = meta.artcc_group.cancel_cutoff_secs();
         if lead <= cutoff {
-            return Err(FplError::TransitionRefused(format!(
-                "IFR flight plans cannot be cancelled within the {} deadline ({} min remaining).",
-                meta.artcc_group.display_name(),
-                lead / 60
+            return Err(FplError::TransitionRefused(cutoff_refusal(
+                "cancelled",
+                cutoff,
+                lead,
             )));
         }
     }
@@ -421,7 +419,7 @@ fn handle_close(
     };
     if meta.filed_rules == FlightRules::Ifr {
         return Err(FplError::TransitionRefused(
-            "Only Air Traffic Control can close an IFR flight plan (C-10B).".to_owned(),
+            "Only Air Traffic Control can close an IFR flight plan.".to_owned(),
         ));
     }
     match meta.status {

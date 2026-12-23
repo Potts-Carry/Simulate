@@ -212,7 +212,7 @@ impl RouteToken {
             ValidationField::Route,
             "invalid_route_token",
             format!(
-                "Route element '{s}' is not a valid ICAO waypoint, airway, procedure, coordinate, FRD, crossing radial, rule indicator, STAY, cruise climb, or speed/level change."
+                "'{s}' is not a fix, airway, procedure or coordinate, nor a change of speed, altitude or rules."
             ),
         ))
     }
@@ -312,11 +312,17 @@ impl RouteField {
     pub fn parse(raw: &str) -> Result<Self, Vec<ValidationIssue>> {
         let trimmed = raw.trim();
         let mut issues = Vec::new();
-        if trimmed.len() < 2 || trimmed.len() > 558 {
+        if trimmed.is_empty() {
+            issues.push(ValidationIssue::error(
+                ValidationField::Route,
+                "missing_route",
+                "Enter the route, or DCT to fly direct.",
+            ));
+        } else if trimmed.len() < 2 || trimmed.len() > 558 {
             issues.push(ValidationIssue::error(
                 ValidationField::Route,
                 "invalid_route_length",
-                "Route of Flight (Item 15) must be between 2 and 558 characters.",
+                "The route must have 2 to 558 characters.",
             ));
         }
         let mut tokens = Vec::new();

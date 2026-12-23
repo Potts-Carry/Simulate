@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{ValidationField, ValidationIssue};
 use crate::icao::{
     CruisingLevel, CruisingSpeed, DurationHm, Field18, FlightRules, normalize_alnum,
+    validate_colors,
 };
 use crate::identity::UserId;
 
@@ -185,11 +186,17 @@ impl AircraftTypeDesignator {
                     .as_bytes()
                     .first()
                     .is_some_and(|b| b.is_ascii_alphabetic());
-                if !(2..=4).contains(&norm.len()) || !first_alpha {
+                if norm.is_empty() {
+                    issues.push(ValidationIssue::error(
+                        ValidationField::AircraftType,
+                        "missing_aircraft_type",
+                        "Enter the aircraft type.",
+                    ));
+                } else if !(2..=4).contains(&norm.len()) || !first_alpha {
                     issues.push(ValidationIssue::error(
                         ValidationField::AircraftType,
                         "invalid_aircraft_type",
-                        "Aircraft Type (Item 9) must be 1 letter followed by 1 to 3 alphanumeric characters (or ZZZZ).",
+                        "The aircraft type must be a letter and 1 to 3 more letters or digits, such as C172. Use ZZZZ if it has no code.",
                     ));
                 }
             }
@@ -200,7 +207,7 @@ impl AircraftTypeDesignator {
                     issues.push(ValidationIssue::error(
                         ValidationField::Field18Typ,
                         "missing_typ_for_zzzz",
-                        "Aircraft Type 'ZZZZ' requires a TYP/ aircraft description in Field 18.",
+                        "Enter the name of the aircraft type, because ZZZZ does not say it.",
                     ));
                 }
             }
@@ -358,11 +365,17 @@ impl UserVehicle {
     pub fn validate(&self, require_color: bool) -> Vec<ValidationIssue> {
         let mut issues = Vec::new();
         let reg = normalize_alnum(&self.identity.registration, 7);
-        if reg.len() < 2 {
+        if reg.is_empty() {
+            issues.push(ValidationIssue::error(
+                ValidationField::AircraftId,
+                "missing_registration",
+                "Enter the tail number.",
+            ));
+        } else if reg.len() < 2 {
             issues.push(ValidationIssue::error(
                 ValidationField::AircraftId,
                 "invalid_registration",
-                "Aircraft registration must be 2 to 7 alphanumeric characters.",
+                "The tail number must have 2 to 7 letters and digits.",
             ));
         }
         issues.extend(self.identity.aircraft_type.validate(None));
@@ -377,13 +390,7 @@ impl UserVehicle {
                 .to_field18(&self.identity)
                 .validate(None),
         );
-        if require_color && self.sar.color_and_markings.trim().is_empty() {
-            issues.push(ValidationIssue::error(
-                ValidationField::AircraftColor,
-                "missing_aircraft_color",
-                "Aircraft Color & Marking is required before filing a flight plan.",
-            ));
-        }
+        issues.extend(validate_colors(&self.sar.color_and_markings, require_color));
         issues.extend(self.sar.validate_dinghies());
         issues
     }

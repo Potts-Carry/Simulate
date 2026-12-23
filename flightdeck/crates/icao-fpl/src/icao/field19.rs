@@ -5,6 +5,7 @@ use core::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{ValidationField, ValidationIssue};
+use crate::icao::colors::validate_colors;
 use crate::vehicle::SurvivalAndAppearance;
 
 /// Duration formatted as 4-digit `HHMM` for Total EET (Item 16) and Fuel Endurance (Item 19).
@@ -108,18 +109,23 @@ impl SupplementaryInfo {
             None => issues.push(ValidationIssue::error(
                 ValidationField::FuelEndurance,
                 "missing_fuel_endurance",
-                "Fuel endurance (Item 19, HHMM) is required before filing.",
+                "Enter how long the fuel lasts.",
             )),
             Some(dur) if dur.total_minutes == 0 => issues.push(ValidationIssue::error(
                 ValidationField::FuelEndurance,
                 "zero_fuel_endurance",
-                "Fuel endurance (Item 19) must be greater than 0000.",
+                "The fuel must last longer than 0:00.",
             )),
             Some(_) => {}
         }
         let pob = self.persons_on_board.trim();
-        if pob.is_empty()
-            || pob.len() > 30
+        if pob.is_empty() {
+            issues.push(ValidationIssue::error(
+                ValidationField::PersonsOnBoard,
+                "missing_persons_on_board",
+                "Enter the number of people on board.",
+            ));
+        } else if pob.len() > 30
             || !pob
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == ' ' || c == '\\')
@@ -127,29 +133,10 @@ impl SupplementaryInfo {
             issues.push(ValidationIssue::error(
                 ValidationField::PersonsOnBoard,
                 "invalid_persons_on_board",
-                "Persons on board (Item 19) is required (1 to 30 alphanumeric characters, space, or '\\').",
+                "The people on board may only have 30 letters, digits, spaces and backslashes.",
             ));
         }
-        let color = self.effective_color();
-        if require_color && color.is_empty() {
-            issues.push(ValidationIssue::error(
-                ValidationField::AircraftColor,
-                "missing_aircraft_color",
-                "Aircraft Color & Marking (Item 19) is required before filing.",
-            ));
-        } else if color.len() > 500 {
-            issues.push(ValidationIssue::error(
-                ValidationField::AircraftColor,
-                "aircraft_color_too_long",
-                "Aircraft Color & Marking cannot exceed 500 characters.",
-            ));
-        } else if !color.is_empty() && !is_alnum_space_colon(color) {
-            issues.push(ValidationIssue::error(
-                ValidationField::AircraftColor,
-                "invalid_aircraft_color_charset",
-                "Aircraft Color & Marking may only use letters, digits, spaces, and ':'.",
-            ));
-        }
+        issues.extend(validate_colors(self.effective_color(), require_color));
         self.validate_remarks_and_pic(&mut issues);
         issues.extend(self.sar.validate_dinghies());
         issues
@@ -166,13 +153,13 @@ impl SupplementaryInfo {
                 issues.push(ValidationIssue::error(
                     ValidationField::SupplementalRemarks,
                     "supplemental_remarks_too_long",
-                    "Supplemental Remarks (Item 19) cannot exceed 500 characters.",
+                    "The remarks may not have more than 500 characters.",
                 ));
             } else if !is_alnum_space_colon(sup) {
                 issues.push(ValidationIssue::error(
                     ValidationField::SupplementalRemarks,
                     "invalid_supplemental_remarks_charset",
-                    "Supplemental Remarks may only use letters, digits, spaces, and ':'.",
+                    "The remarks may only have letters, digits, spaces and colons.",
                 ));
             }
         }
@@ -186,7 +173,7 @@ impl SupplementaryInfo {
             issues.push(ValidationIssue::error(
                 ValidationField::PilotData,
                 "invalid_pilot_in_command",
-                "Pilot in Command (Item 19) must be 1 to 201 letters, digits, spaces, or ':'.",
+                "The pilot in command may only have 201 letters, digits, spaces and colons.",
             ));
         }
     }

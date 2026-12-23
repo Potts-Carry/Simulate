@@ -53,19 +53,53 @@ pub enum ValidationField {
     Alternate1,
     /// Item 16 Alternate Aerodrome 2.
     Alternate2,
-    /// Item 18 Other Information.
+    /// Item 18 Other Information as a whole, such as its total length.
     Field18,
-    /// Item 18 `DEP/` subfield.
+    /// Item 18 `STS/` entry.
+    Field18Sts,
+    /// Item 18 `PBN/` entry.
+    Field18Pbn,
+    /// Item 18 `NAV/` entry.
+    Field18Nav,
+    /// Item 18 `COM/` entry.
+    Field18Com,
+    /// Item 18 `DAT/` entry.
+    Field18Dat,
+    /// Item 18 `SUR/` entry.
+    Field18Sur,
+    /// Item 18 `DEP/` entry.
     Field18Dep,
-    /// Item 18 `DEST/` subfield.
+    /// Item 18 `DEST/` entry.
     Field18Dest,
-    /// Item 18 `ALTN/` subfield.
-    Field18Altn,
-    /// Item 18 `TYP/` subfield.
-    Field18Typ,
-    /// Item 18 `REG/` subfield.
+    /// Item 18 `DOF/` entry.
+    Field18Dof,
+    /// Item 18 `REG/` entry.
     Field18Reg,
-    /// Item 18 `RMK/` subfield.
+    /// Item 18 `EET/` entry.
+    Field18Eet,
+    /// Item 18 `SEL/` entry.
+    Field18Sel,
+    /// Item 18 `TYP/` entry.
+    Field18Typ,
+    /// Item 18 `CODE/` entry.
+    Field18Code,
+    /// Item 18 `DLE/` entry.
+    Field18Dle,
+    /// Item 18 `OPR/` entry.
+    Field18Opr,
+    /// Item 18 `ORGN/` entry.
+    Field18Orgn,
+    /// Item 18 `PER/` entry.
+    Field18Per,
+    /// Item 18 `ALTN/` entry.
+    Field18Altn,
+    /// Item 18 `RALT/` entry.
+    Field18Ralt,
+    /// Item 18 `TALT/` entry.
+    Field18Talt,
+    /// Item 18 `RIF/` entry.
+    Field18Rif,
+    /// Item 18 `RMK/` entry.
     Field18Rmk,
     /// Item 19 Fuel Endurance.
     FuelEndurance,

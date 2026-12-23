@@ -1,4 +1,5 @@
-//! Field 18 deep semantic and format validation (`DOF/`, `ORGN/`, `DLE/`, `EET/`, `RALT/`, `TALT/`, `RIF/`).
+//! Item 18 format and content checks. Each finding names the entry it is about, so that an editor
+//! can show it there.
 
 use crate::error::{ValidationField, ValidationIssue};
 use crate::icao::field18::Field18;
@@ -18,35 +19,72 @@ pub(super) fn validate_field18(
     validate_eet_entries(&f18.eet, total_eet, &mut issues);
     validate_dle_entries(&f18.dle, &mut issues);
     validate_alternates_and_rif(f18, &mut issues);
-    let canonical = f18.format_canonical();
-    if let Some(bad) = canonical
-        .chars()
-        .find(|ch| !ch.is_ascii_alphanumeric() && *ch != ' ' && *ch != '/')
-    {
-        issues.push(ValidationIssue::error(
-            ValidationField::Field18,
-            "invalid_field18_charset",
-            format!(
-                "Field 18 Other Information contains unsupported character '{bad}'; only letters, digits, spaces, and '/' are permitted."
-            ),
-        ));
-    }
-    if canonical.len() > 325 {
+    validate_charset(f18, &mut issues);
+    if f18.format_canonical().len() > 325 {
         issues.push(ValidationIssue::error(
             ValidationField::Field18,
             "field18_too_long",
-            "Field 18 Other Information exceeds the 325-character maximum.",
+            "Other information is longer than 325 characters. Shorten an entry.",
         ));
     }
     issues
 }
 
+/// One finding per entry. An entry with a finding of its own gets no second one, because
+/// correcting that one replaces the text.
+fn validate_charset(f18: &Field18, issues: &mut Vec<ValidationIssue>) {
+    for (field, text) in entries(f18) {
+        let unsupported = text
+            .chars()
+            .find(|ch| !ch.is_ascii_alphanumeric() && *ch != ' ' && *ch != '/');
+        if let Some(bad) = unsupported
+            && !issues.iter().any(|issue| issue.field == field)
+        {
+            issues.push(ValidationIssue::error(
+                field,
+                "invalid_field18_charset",
+                format!("'{bad}' cannot be sent. Use letters, digits, spaces, and '/'."),
+            ));
+        }
+    }
+}
+
+fn entries(f18: &Field18) -> [(ValidationField, String); 23] {
+    use ValidationField as F;
+    let text = |value: &Option<String>| value.as_deref().unwrap_or_default().trim().to_owned();
+    [
+        (F::Field18Sts, f18.sts.join(" ")),
+        (F::Field18Pbn, f18.pbn.join(" ")),
+        (F::Field18Nav, text(&f18.nav)),
+        (F::Field18Com, text(&f18.com)),
+        (F::Field18Dat, text(&f18.dat)),
+        (F::Field18Sur, text(&f18.sur)),
+        (F::Field18Dep, text(&f18.dep)),
+        (F::Field18Dest, text(&f18.dest)),
+        (F::Field18Dof, text(&f18.dof)),
+        (F::Field18Reg, text(&f18.reg)),
+        (F::Field18Eet, f18.eet.join(" ")),
+        (F::Field18Sel, text(&f18.sel)),
+        (F::Field18Typ, text(&f18.typ)),
+        (F::Field18Code, text(&f18.code)),
+        (F::Field18Dle, f18.dle.join(" ")),
+        (F::Field18Opr, text(&f18.opr)),
+        (F::Field18Orgn, text(&f18.orgn)),
+        (F::Field18Per, text(&f18.per)),
+        (F::Field18Altn, text(&f18.altn)),
+        (F::Field18Ralt, text(&f18.ralt)),
+        (F::Field18Talt, text(&f18.talt)),
+        (F::Field18Rif, text(&f18.rif)),
+        (F::Field18Rmk, text(&f18.rmk)),
+    ]
+}
+
 fn validate_pbn_codes(pbn: &[String], issues: &mut Vec<ValidationIssue>) {
     if pbn.len() > 8 {
         issues.push(ValidationIssue::error(
-            ValidationField::Field18,
+            ValidationField::Field18Pbn,
             "too_many_pbn_codes",
-            "Field 18 PBN/ accepts at most 8 capability codes.",
+            "PBN/ takes at most 8 codes.",
         ));
     }
     for code in pbn {
@@ -78,11 +116,9 @@ fn validate_pbn_codes(pbn: &[String], issues: &mut Vec<ValidationIssue>) {
                 | "T2"
         ) {
             issues.push(ValidationIssue::error(
-                ValidationField::Field18,
+                ValidationField::Field18Pbn,
                 "invalid_pbn_code",
-                format!(
-                    "Field 18 PBN/ code '{code}' is not a recognized ICAO Doc 4444 / FAA PBN capability code."
-                ),
+                format!("'{code}' is not a PBN capability code."),
             ));
         }
     }
@@ -93,9 +129,9 @@ fn validate_code_and_per(code: Option<&str>, per: Option<&str>, issues: &mut Vec
         && (code.len() != 6 || !code.bytes().all(|b| b.is_ascii_hexdigit()))
     {
         issues.push(ValidationIssue::error(
-            ValidationField::Field18,
+            ValidationField::Field18Code,
             "invalid_icao24_code",
-            "Field 18 CODE/ must be exactly 6 hexadecimal characters.",
+            "The aircraft address must be 6 hexadecimal characters.",
         ));
     }
     if let Some(per) = per.map(str::trim).filter(|s| !s.is_empty())
@@ -105,9 +141,9 @@ fn validate_code_and_per(code: Option<&str>, per: Option<&str>, issues: &mut Vec
         )
     {
         issues.push(ValidationIssue::error(
-            ValidationField::Field18,
+            ValidationField::Field18Per,
             "invalid_per_category",
-            "Field 18 PER/ must be one of A, B, C, D, E, or H.",
+            "The performance category must be A, B, C, D, E, or H.",
         ));
     }
 }
@@ -128,9 +164,9 @@ fn validate_dof(dof: Option<&str>, issues: &mut Vec<ValidationIssue>) {
             .is_some_and(|d| (1..=31).contains(&d));
     if !ok {
         issues.push(ValidationIssue::error(
-            ValidationField::Field18,
+            ValidationField::Field18Dof,
             "invalid_field18_dof",
-            "Field 18 DOF/ must be formatted as YYMMDD (e.g. 261215).",
+            "The date of flight must be year, month, day, such as 261215.",
         ));
     }
 }
@@ -141,9 +177,9 @@ fn validate_orgn(orgn: Option<&str>, issues: &mut Vec<ValidationIssue>) {
     };
     if raw.len() != 8 || !raw.bytes().all(|b| b.is_ascii_alphabetic()) {
         issues.push(ValidationIssue::error(
-            ValidationField::Field18,
+            ValidationField::Field18Orgn,
             "invalid_field18_orgn",
-            "Field 18 ORGN/ must be an 8-letter AFTN originator address.",
+            "The originator must be an 8-letter AFTN address.",
         ));
     }
 }
@@ -153,9 +189,9 @@ fn validate_dle_entries(entries: &[String], issues: &mut Vec<ValidationIssue>) {
         let up = entry.trim().to_ascii_uppercase();
         let Some(split) = up.len().checked_sub(4) else {
             issues.push(ValidationIssue::error(
-                ValidationField::Field18,
+                ValidationField::Field18Dle,
                 "invalid_field18_dle",
-                format!("Field 18 DLE/ entry '{entry}' must be <point>HHMM."),
+                format!("'{entry}' must be a point and a time, such as ARD0015."),
             ));
             continue;
         };
@@ -170,9 +206,9 @@ fn validate_dle_entries(entries: &[String], issues: &mut Vec<ValidationIssue>) {
                     && point.bytes().all(|b| b.is_ascii_alphanumeric())));
         if !point_ok || DurationHm::parse_hhmm(hhmm).is_none() {
             issues.push(ValidationIssue::error(
-                ValidationField::Field18,
+                ValidationField::Field18Dle,
                 "invalid_field18_dle",
-                format!("Field 18 DLE/ entry '{entry}' must pair a valid point with a 4-digit HHMM duration."),
+                format!("'{entry}' must be a valid point and a 4-digit time, such as ARD0015."),
             ));
         }
     }
@@ -183,9 +219,9 @@ fn validate_alternates_and_rif(f18: &Field18, issues: &mut Vec<ValidationIssue>)
         for tok in ralt.split_whitespace() {
             if let Err(err) = AerodromeLocation::parse_detail(tok) {
                 issues.push(ValidationIssue::error(
-                    ValidationField::Field18,
+                    ValidationField::Field18Ralt,
                     "invalid_field18_ralt",
-                    format!("Field 18 RALT/ entry '{tok}' is invalid: {err}"),
+                    format!("En-route alternate '{tok}' is not valid: {err}"),
                 ));
             }
         }
@@ -198,9 +234,9 @@ fn validate_alternates_and_rif(f18: &Field18, issues: &mut Vec<ValidationIssue>)
                 .is_none_or(|tok| AerodromeLocation::parse_detail(tok).is_err())
         {
             issues.push(ValidationIssue::error(
-                ValidationField::Field18,
+                ValidationField::Field18Talt,
                 "invalid_field18_talt",
-                "Field 18 TALT/ must name a single valid take-off alternate aerodrome.",
+                "Enter one valid take-off alternate.",
             ));
         }
     }
@@ -208,9 +244,9 @@ fn validate_alternates_and_rif(f18: &Field18, issues: &mut Vec<ValidationIssue>)
         && RouteField::parse(rif).is_err()
     {
         issues.push(ValidationIssue::error(
-            ValidationField::Field18,
+            ValidationField::Field18Rif,
             "invalid_field18_rif",
-            "Field 18 RIF/ revised route details must follow Item 15 Route of Flight syntax.",
+            "The revised route must be written like the route of flight.",
         ));
     }
 }
@@ -224,17 +260,19 @@ fn validate_eet_entries(
     for entry in entries {
         let Some(tail) = entry.len().checked_sub(4).and_then(|i| entry.get(i..)) else {
             issues.push(ValidationIssue::error(
-                ValidationField::Field18,
+                ValidationField::Field18Eet,
                 "invalid_eet_entry",
-                format!("Field 18 EET/ entry '{entry}' must end with a 4-digit HHMM time."),
+                format!("'{entry}' must end with a 4-digit time, such as SBJ0020."),
             ));
             continue;
         };
         let Some(dur) = DurationHm::parse_hhmm(tail) else {
             issues.push(ValidationIssue::error(
-                ValidationField::Field18,
+                ValidationField::Field18Eet,
                 "invalid_eet_time",
-                format!("Field 18 EET/ entry '{entry}' has an invalid HHMM time."),
+                format!(
+                    "'{entry}' does not end with a valid time. Use hours and minutes, such as 0020."
+                ),
             ));
             continue;
         };
@@ -242,9 +280,9 @@ fn validate_eet_entries(
             && dur <= p
         {
             issues.push(ValidationIssue::error(
-                ValidationField::Field18,
+                ValidationField::Field18Eet,
                 "non_increasing_eet",
-                "Field 18 EET/ times must be strictly increasing from left to right.",
+                "Each time must be later than the one before it.",
             ));
         }
         if let Some(total) = total_eet
@@ -252,9 +290,9 @@ fn validate_eet_entries(
             && dur >= total
         {
             issues.push(ValidationIssue::error(
-                ValidationField::Field18,
+                ValidationField::Field18Eet,
                 "eet_exceeds_total",
-                "Field 18 EET/ times must be strictly less than Total Estimated Elapsed Time.",
+                "Each time must be shorter than the total time en route.",
             ));
         }
         prev = Some(dur);

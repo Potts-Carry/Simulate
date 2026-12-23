@@ -11,11 +11,11 @@ use crate::error::{ValidationField, ValidationIssue};
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 pub enum LocationError {
     /// Location string was empty.
-    #[error("Location cannot be empty.")]
+    #[error("Enter a place.")]
     Empty,
     /// Format did not match airport/point/AFIL/ZZZZ/lat-lon/FRD rules.
     #[error(
-        "Invalid location '{0}': expected 3-4 char airport, 2-5 char point, aabbAcccddB lat/lon, FRD, AFIL, or ZZZZ."
+        "'{0}' is not an airport, a fix, a bearing and distance from a fix, or a latitude and longitude. Use ZZZZ if the place has no code."
     )]
     InvalidFormat(String),
 }
@@ -104,9 +104,13 @@ impl AerodromeLocation {
             if detail_trimmed.is_empty() {
                 issues.push(ValidationIssue::error(
                     detail_field,
-                    format!("missing_{}", indicator_name.trim_end_matches('/').to_ascii_lowercase()),
                     format!(
-                        "Location '{}' requires a {indicator_name} entry in Field 18 Other Information.",
+                        "missing_{}",
+                        indicator_name.trim_end_matches('/').to_ascii_lowercase()
+                    ),
+                    format!(
+                        "Say where the {} is, because {} does not name a place.",
+                        place_name(indicator_name),
                         self.as_str()
                     ),
                 ));
@@ -114,7 +118,7 @@ impl AerodromeLocation {
                 issues.push(ValidationIssue::error(
                     detail_field,
                     "invalid_field18_location",
-                    format!("{indicator_name} value '{detail_trimmed}' is invalid: {err}"),
+                    format!("The place of the {}: {err}", place_name(indicator_name)),
                 ));
             }
         }
@@ -133,6 +137,15 @@ impl AerodromeLocation {
             return Err(LocationError::InvalidFormat(s));
         }
         Self::parse(&s)
+    }
+}
+
+/// Name of the place that a Field 18 indicator describes.
+fn place_name(indicator: &str) -> &'static str {
+    match indicator {
+        "DEP/" => "departure",
+        "DEST/" => "destination",
+        _ => "alternate",
     }
 }
 
