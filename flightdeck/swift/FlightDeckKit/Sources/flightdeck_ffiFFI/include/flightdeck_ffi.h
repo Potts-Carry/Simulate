@@ -777,6 +777,7 @@ FlightDeckByteBuffer flightdeck_format_coordinate_options_json(
     double lon_deg,
     bool is_earth
 );
+FlightDeckByteBuffer flightdeck_parse_coordinate_json(const char *text_utf8);
 FlightDeckByteBuffer flightdeck_format_icao_coordinate(double lat_deg, double lon_deg);
 double flightdeck_magnetic_to_true_deg(double magnetic_deg, double lat_deg, double lon_deg);
 double flightdeck_true_to_magnetic_deg(double true_deg, double lat_deg, double lon_deg);

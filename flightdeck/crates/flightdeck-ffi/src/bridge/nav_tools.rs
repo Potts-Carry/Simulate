@@ -14,6 +14,7 @@ use flightdeck_map::flight_plan::{
     approx_magnetic_variation_deg, decide_sequencing, format_icao_coordinate, magnetic_to_true_deg,
     true_to_magnetic_deg,
 };
+use flightdeck_map::navdata::search::parse_typed_coordinate;
 use flightdeck_map::tot::{TotInput, format_clock, parse_tot_entry, solve_tot};
 use icao_fpl::WaypointNavOverride;
 use serde_json::json;
@@ -32,6 +33,20 @@ pub extern "C" fn flightdeck_format_coordinate_options_json(
     is_earth: bool,
 ) -> FlightDeckByteBuffer {
     json_ok(&format_coordinate_options(lat_deg, lon_deg, is_earth))
+}
+
+/// Reads a position a pilot typed, as `{ latitudeDeg, longitudeDeg, ident, isRouteText }`, or JSON
+/// `null` when the text is not a position.
+///
+/// # Safety
+///
+/// `text_utf8` must be null or a valid NUL-terminated UTF-8 C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_parse_coordinate_json(
+    text_utf8: *const c_char,
+) -> FlightDeckByteBuffer {
+    // SAFETY: Same contract as this function.
+    json_ok(&unsafe { read_str(text_utf8) }.and_then(parse_typed_coordinate))
 }
 
 /// Writes a position as UTF-8 `DDMM[N|S]DDDMM[E|W]`, the way an ICAO route does.

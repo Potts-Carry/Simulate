@@ -213,6 +213,39 @@ fn multi_format_coordinates_and_pbd_parse_cleanly() {
 }
 
 #[test]
+fn typed_coordinates_read_alike_in_every_client() {
+    let read = |raw: &str| {
+        let typed = search::parse_typed_coordinate(raw).unwrap_or_else(|| panic!("reads {raw}"));
+        (typed.latitude_deg, typed.longitude_deg, typed.is_route_text)
+    };
+    for (raw, is_route_text) in [
+        ("3851N07702W", true),
+        ("3851N/07702W", true),
+        ("3851/07702", true),
+        (" 385100n0770200w ", true),
+        ("N3851/W07702", false),
+        ("N38 51 W077 02", false),
+        ("38.85/-77.033333333", false),
+        ("38\u{b0}51'00\"N 77\u{b0}02'00\"W", false),
+    ] {
+        let (lat, lon, route_text) = read(raw);
+        assert!((lat - 38.85).abs() < 1e-8, "{raw}: {lat}");
+        assert!((lon + 77.0 + 2.0 / 60.0).abs() < 1e-8, "{raw}: {lon}");
+        assert_eq!(route_text, is_route_text, "{raw}");
+    }
+    for raw in [
+        "",
+        "KEWR",
+        "N3861/W07702",
+        "9100N07702W",
+        "38.85",
+        "JFK180020",
+    ] {
+        assert_eq!(search::parse_typed_coordinate(raw), None, "{raw}");
+    }
+}
+
+#[test]
 fn coordinate_candidate_outranks_airport_matches() {
     let db = flightbag_airports::builtin();
     let planet = PlanetaryReference::earth_wgs84_egm96();

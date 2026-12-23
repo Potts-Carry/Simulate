@@ -50,6 +50,12 @@ fn coordinate_options_reach_the_host() {
         text(flightdeck_format_icao_coordinate(40.6925, -74.1687)),
         "4042N07410W"
     );
+    let raw = cstr("4030N07415W");
+    let typed = value(unsafe { flightdeck_parse_coordinate_json(raw.as_ptr()) });
+    assert_eq!(typed["latitudeDeg"], 40.5);
+    assert_eq!(typed["isRouteText"], true);
+    let null = value(unsafe { flightdeck_parse_coordinate_json(ptr::null()) });
+    assert_eq!(null, Value::Null);
 }
 
 #[test]

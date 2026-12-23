@@ -2,6 +2,7 @@
 
 use flightbag::AirportDatabase;
 use flightdeck_link::planet::PlanetaryReference;
+use serde::Serialize;
 
 use super::super::simwpt::{NavPointKind, SimWptIndex};
 use super::super::symbology::ClassifiedNavFeature;
@@ -46,6 +47,34 @@ pub fn parse_coordinate_or_pbd(
         }
     }
     None
+}
+
+/// A position a pilot typed.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TypedCoordinate {
+    /// Latitude in degrees.
+    pub latitude_deg: f64,
+    /// East-positive longitude in degrees.
+    pub longitude_deg: f64,
+    /// Identifier for the point.
+    pub ident: String,
+    /// Whether `ident` is the text as typed, because a route can hold it as it is.
+    pub is_route_text: bool,
+}
+
+/// Reads a position in decimal degrees, degrees and minutes, degrees, minutes and seconds, or one
+/// of the compact forms of ICAO and ARINC 424 routes.
+#[must_use]
+pub fn parse_typed_coordinate(raw: &str) -> Option<TypedCoordinate> {
+    let text = raw.trim().to_ascii_uppercase();
+    let (latitude_deg, longitude_deg, ident) = parse_coord_formats(&text)?;
+    Some(TypedCoordinate {
+        latitude_deg,
+        longitude_deg,
+        is_route_text: ident != format_compact_lat_lon(latitude_deg, longitude_deg),
+        ident,
+    })
 }
 
 fn parse_coord_formats(raw: &str) -> Option<(f64, f64, String)> {
@@ -278,6 +307,9 @@ fn parse_angle(raw: &str, is_lat: bool) -> Option<f64> {
         return None;
     }
     let (sign, saw_hem) = strip_hemisphere(&mut s, is_lat);
+    if saw_hem && let Some(value) = parse_joined_dm(s.trim(), is_lat, sign) {
+        return Some(value);
+    }
     let cleaned = s.replace(['°', '\'', '"'], " ");
     let nums: Vec<f64> = cleaned
         .split_whitespace()
@@ -299,6 +331,16 @@ fn parse_angle(raw: &str, is_lat: bool) -> Option<f64> {
     let value = (deg0.abs() + min / 60.0 + sec / 3_600.0) * local_sign;
     let bound = if is_lat { 90.0 } else { 180.0 };
     (-bound..=bound).contains(&value).then_some(value)
+}
+
+/// Reads `3851` as 38°51' and `07702` as 77°02', the way a route writes them next to a hemisphere.
+fn parse_joined_dm(digits: &str, is_lat: bool, sign: f64) -> Option<f64> {
+    let (degree_digits, bound) = if is_lat { (2, 90.0) } else { (3, 180.0) };
+    if digits.len() != degree_digits + 2 {
+        return None;
+    }
+    let (deg, min) = digits.split_at_checked(degree_digits)?;
+    parse_dm(deg, min, sign < 0.0, bound)
 }
 
 fn strip_hemisphere(s: &mut String, is_lat: bool) -> (f64, bool) {
