@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use sim_core::{AirframeVisibility, SensorExposureEvent, VirtualCameraSpec};
+use sim_core::{SensorExposureEvent, VirtualCameraSpec};
 use sim_geo::BodyEllipsoid;
 use sim_maplibre::{
     CockpitDeviceTier, ConformalFrameStamp, TruthSceneFrame, TruthSlotMask, ViewSlotMask,
@@ -28,11 +28,12 @@ struct SlotStamps {
 }
 
 impl MapLibreRig {
-    /// The slots to draw. An `outside` view replaces the window's own.
+    /// The slots to draw. The operator's `own_eye` in the sensor slot replaces
+    /// the window's.
     fn window_mask(
         &mut self,
         input: &MapFrameInput<'_>,
-        outside: bool,
+        own_eye: bool,
     ) -> Result<TruthSlotMask, AppSimError> {
         self.truth_shown = input.supervisor.viewport_mode() != OperatorViewportMode::ChartMap;
         let size = crate::app::surface_scale::fit_scenery(self.otw_px(), input.scenery_pixels);
@@ -40,8 +41,8 @@ impl MapLibreRig {
         // A new baseline (e.g. the normal 30 Hz cap) forces a fresh image.
         // Adaptive rung changes already wait for a scheduled fresh draw.
         let reset = resize || input.reset_scenery_history;
-        let otw = self.truth_shown && !outside && (reset || !self.retain_window(input));
-        if (otw || outside) && reset {
+        let otw = self.truth_shown && !own_eye && (reset || !self.retain_window(input));
+        if (otw || own_eye) && reset {
             if resize {
                 let [w, h] = size;
                 self.truth.resize_otw(w, h)?;
@@ -50,29 +51,29 @@ impl MapLibreRig {
         }
         Ok(TruthSlotMask {
             otw,
-            sensor: outside
+            sensor: own_eye
                 || (!input.sensor_exposures.is_empty()
                     && self.tier.tier != CockpitDeviceTier::Handheld),
         })
     }
 
     /// Stands the window's eye at the shown instant and a sensor aboard at its exposure.
-    /// A view from `outside` is the window's eye drawn in the sensor's slot.
+    /// The operator's `own_eye` is the window's eye drawn in the sensor's slot.
     fn slot_stamps(
         &mut self,
         input: &MapFrameInput<'_>,
         (body, spec): (BodyEllipsoid, &VirtualCameraSpec),
         exposure: Option<&SensorExposureEvent>,
         mask: TruthSlotMask,
-        outside: bool,
+        own_eye: bool,
     ) -> Result<SlotStamps, AppSimError> {
         let undulation_m = self.undulation_at(input.vehicle.position_ecef);
-        let eye_px = if outside {
+        let eye_px = if own_eye {
             self.truth.sensor_size()
         } else {
             self.truth.otw_size()
         };
-        let eye = (mask.otw || outside)
+        let eye = (mask.otw || own_eye)
             .then(|| {
                 let camera = &input.otw_camera;
                 stamps::build_camera_stamp(input.timestamp, camera, eye_px, undulation_m)
@@ -86,7 +87,7 @@ impl MapLibreRig {
             .transpose()?;
         Ok(SlotStamps {
             otw: eye.filter(|_| mask.otw),
-            sensor: exposed.or(eye.filter(|_| outside)),
+            sensor: exposed.or(eye.filter(|_| own_eye)),
         })
     }
 
@@ -102,17 +103,17 @@ impl MapLibreRig {
         let (cam_body, cam_spec) = input
             .supervisor
             .active_virtual_camera_on_body(input.profile);
-        // A camera that watches the aircraft from outside is the operator's own eye, not a
-        // sensor aboard: it is drawn with every frame, at the state the window shows.
-        let outside = self.truth_shown
+        // A camera outside the aircraft or at a seat is the operator's own eye, not a sensor
+        // aboard: it is drawn with every frame, at the state the window shows.
+        let own_eye = self.truth_shown
             && mode == OperatorViewportMode::SensorAperture
-            && cam_spec.airframe == AirframeVisibility::External;
-        let mask = self.window_mask(input, outside)?;
-        let outside_px = outside.then(|| self.truth.otw_size());
-        self.truth.set_outside_view(outside_px)?;
-        let exposure = exposure.filter(|_| mask.sensor && !outside);
+            && cam_spec.airframe.is_operator_eye();
+        let mask = self.window_mask(input, own_eye)?;
+        let view_px = own_eye.then(|| self.truth.otw_size());
+        self.truth.set_operator_view(view_px)?;
+        let exposure = exposure.filter(|_| mask.sensor && !own_eye);
         let window = self.truth_shown.then(|| WindowFrame {
-            fresh: mask.otw || outside,
+            fresh: mask.otw || own_eye,
             size: self.truth.otw_size(),
         });
         if !mask.otw && !mask.sensor && input.extra_camera_slots.is_empty() {
@@ -120,7 +121,7 @@ impl MapLibreRig {
         }
         let undulation_m = self.undulation_at(input.vehicle.position_ecef);
         let camera = (cam_body, &cam_spec);
-        let stamps = self.slot_stamps(input, camera, exposure, mask, outside)?;
+        let stamps = self.slot_stamps(input, camera, exposure, mask, own_eye)?;
         let truth_entities = input.supervisor.truth_entities(ViewSlotMask::ALL);
         let aircraft = aircraft::scene_aircraft(
             input,

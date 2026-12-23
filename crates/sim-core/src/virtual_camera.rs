@@ -114,6 +114,15 @@ pub enum AirframeVisibility {
     Hidden,
 }
 
+impl AirframeVisibility {
+    /// Whether a person looks through the camera, from outside or from a seat, and not a
+    /// machine-vision sensor.
+    #[must_use]
+    pub const fn is_operator_eye(self) -> bool {
+        !matches!(self, Self::Hidden)
+    }
+}
+
 /// Complete specification of one virtual camera channel.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VirtualCameraSpec {
