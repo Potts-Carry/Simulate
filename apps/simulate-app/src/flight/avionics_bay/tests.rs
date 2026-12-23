@@ -226,7 +226,7 @@ fn a_set_is_switched_off_before_the_next_one_which_can_remember_it() {
         latitude_deg: 39.23,
         longitude_deg: -75.52,
     }];
-    set(&mut flight).set_route(&points);
+    set(&mut flight).offer_route(&points);
     let before = shelf.log().len();
     flight.restart().unwrap();
     assert_eq!(shelf.log()[before..], ["N642SP off", "N642SP on"]);

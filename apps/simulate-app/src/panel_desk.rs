@@ -71,11 +71,15 @@ impl PanelDesk {
         self.panels(rig).attend(flight);
     }
 
-    fn panels<'a>(&'a mut self, rig: Option<&'a mut CockpitRig>) -> &'a mut InstalledPanels {
+    /// The panels, in the cockpit `rig` when there is one.
+    pub(crate) fn panels<'a>(
+        &'a mut self,
+        rig: Option<&'a mut CockpitRig>,
+    ) -> &'a mut InstalledPanels {
         rig.map_or(&mut self.waiting, CockpitRig::installed_panels)
     }
 
-    /// Gives the tablet's route to the avionics or theirs to the tablet, whichever was
+    /// Offers the tablet's route to the avionics or shows theirs on the tablet, whichever was
     /// changed. Returns whether the tablet's changed.
     pub(crate) fn share_route(
         &mut self,
@@ -85,8 +89,8 @@ impl PanelDesk {
         self.route.share(flight, tablet, catalog)
     }
 
-    /// Hands the tablet's autopilot over to the avionics', which flies the same route; a
-    /// surface has one autopilot at a time. Returns whether the route on the tablet changed.
+    /// Hands over from the tablet's autopilot to the avionics', which flies the route in use
+    /// there; a surface has one autopilot at a time. Returns whether the route on the tablet changed.
     pub(crate) fn hand_autopilot_over(
         &mut self,
         flight: &mut Flight,
@@ -96,8 +100,13 @@ impl PanelDesk {
             return false;
         }
         tablet.autopilot.disengage();
-        tablet.status_banner = "AUTOPILOT ON THE PANEL FLIES THE ROUTE".to_owned();
         let changed = self.share_route(flight, (tablet, catalog));
+        let told = if route::is_in_use(flight, tablet) {
+            "AUTOPILOT ON THE PANEL FLIES THE ROUTE"
+        } else {
+            "AUTOPILOT IS ON THE PANEL: ACCEPT THE ROUTE THERE"
+        };
+        tablet.status_banner = told.to_owned();
         if let Some(avionics) = flight.avionics_mut() {
             avionics.take_autopilot();
         }
@@ -122,7 +131,9 @@ impl PanelDesk {
                 return true;
             }
             CockpitAction::TogglePfd => {
-                self.panels(rig).next_size(flight);
+                if let Some(panel) = self.panels(rig).of(flight) {
+                    panel.next_size();
+                }
                 return true;
             }
             CockpitAction::HeadingBugLeft => PanelKey::HeadingLeft,

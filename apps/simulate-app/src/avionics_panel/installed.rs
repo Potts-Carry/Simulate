@@ -67,12 +67,10 @@ impl InstalledPanels {
         }
     }
 
-    /// Gives the panel of the aircraft `flight` flies its next size.
-    pub(crate) fn next_size(&mut self, flight: &Flight) {
-        let maker = flight.avionics_id().map(|id| id.maker);
-        if let Some(panel) = maker.and_then(|maker| self.panels.get_mut(maker)) {
-            panel.next_size();
-        }
+    /// The panel of the aircraft `flight` flies, drawn or not.
+    pub(crate) fn of(&mut self, flight: &Flight) -> Option<&mut dyn AvionicsPanel> {
+        let panel = self.panels.get_mut(flight.avionics_id()?.maker)?;
+        Some(panel.as_mut())
     }
 
     /// Draws the panel of the aircraft `flight` flies, if it has one.

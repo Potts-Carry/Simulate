@@ -27,16 +27,20 @@ pub trait InstalledAvionics: Any {
     /// not taken back to is dropped without this.
     fn switch_off(&mut self) {}
 
-    /// The points of the route entered in the set, the first flown first.
+    /// The points of the route in use, the first flown first. The rest of the simulator
+    /// follows every change of it.
     fn route(&self) -> Vec<RoutePoint>;
 
-    /// Enters `points` in place of the route it has.
-    fn set_route(&mut self, points: &[RoutePoint]);
+    /// The route through `points` is offered from outside, in place of one offered before.
+    /// The set may take it into use at once, or ask its crew first; until then
+    /// [`route`](Self::route) stays as it is. Without points nothing is offered any more.
+    fn offer_route(&mut self, points: &[RoutePoint]);
 
-    /// The point of the route the set flies to, counted from zero.
+    /// The point of the route in use the set flies to, counted from zero.
     fn active_point(&self) -> Option<usize>;
 
-    /// Flies the route with the set's own autopilot, which another one was flying until now.
+    /// Flies on with the set's own autopilot, along the route in use if there is one. Until
+    /// now another autopilot was flying.
     fn take_autopilot(&mut self);
 
     /// Does what a key of the keyboard stands for on the set.

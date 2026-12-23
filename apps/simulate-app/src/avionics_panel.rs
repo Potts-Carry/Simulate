@@ -2,6 +2,8 @@
 
 mod installed;
 
+use std::any::Any;
+
 use sim_avionics_bay::InstalledAvionics;
 use sim_maplibre::SharedMapRuntime;
 use sim_render::OverlayQuad;
@@ -16,8 +18,9 @@ pub(crate) use installed::InstalledPanels;
 /// the crew's fingers ask.
 ///
 /// The avionics it is given are always of its own maker. It takes their type back from
-/// [`Any`](std::any::Any), which every [`InstalledAvionics`] is.
-pub trait AvionicsPanel {
+/// [`Any`], which every [`InstalledAvionics`] is, as whoever tries a panel on a bench takes
+/// back the panel's.
+pub trait AvionicsPanel: Any {
     /// Goes on by one frame of the app, whether or not anything is drawn in it.
     ///
     /// `unit` is `None` while the aircraft flown has nothing of this maker: the panel is
@@ -124,14 +127,15 @@ impl PanelFrame<'_> {
     pub fn maps(&self) -> Option<PanelMaps> {
         let maps = self.maps?;
         Some(PanelMaps {
-            runtime: maps.runtime().clone(),
+            runtime: maps.runtime().for_open_tiles(),
             offline_dem_zoom: maps.offline_dem_zoom(),
         })
     }
 }
 
-/// What a panel makes its own maps with. The surfaces it makes show open tiles alone: the
-/// imagery that may only be looked at has its key in the outside view and nowhere else.
+/// What a panel makes its own maps with. The maps it makes show open tiles alone: the engine
+/// takes no imagery that may only be looked at, whoever asks it to, and the outside view,
+/// which has such imagery, is in nothing a panel or its avionics are given.
 #[derive(Clone)]
 pub struct PanelMaps {
     /// The map engine of the app, with its tile workers.

@@ -7,8 +7,9 @@ use crate::efb_plan::EfbWorkspace;
 use crate::esc_menu::HubCatalog;
 use crate::flight::Flight;
 
-/// The route both sides last had. Each may write a point its own way, so it is known apart
-/// for either.
+/// The route in use in the avionics and the one on the tablet, as they last were. Each may
+/// write a point its own way, and the avionics may have been offered a route that is not yet
+/// in use, so they are known apart.
 #[derive(Default)]
 pub(super) struct RouteExchange {
     /// The set of avionics, by its number; a new one knows no route.
@@ -18,8 +19,9 @@ pub(super) struct RouteExchange {
 }
 
 impl RouteExchange {
-    /// Keeps one route in the avionics and on the tablet: the one that was changed goes to
-    /// the other. Returns whether the tablet's changed.
+    /// Keeps one route in the avionics and on the tablet: a change of the one in use is shown
+    /// on the tablet, and a change on the tablet is offered to the avionics. Returns whether
+    /// the tablet's changed.
     pub(super) fn share(
         &mut self,
         flight: &mut Flight,
@@ -33,7 +35,7 @@ impl RouteExchange {
         let (installed, on_tablet) = (avionics.route(), tablet_route(tablet));
         if self.unit != unit {
             self.unit = unit;
-            // The tablet's route goes to them, unless only the avionics remember one.
+            // The tablet's route is offered to them, unless only the avionics remember one.
             self.avionics.clone_from(&installed);
             self.tablet.clear();
             if on_tablet.is_empty() {
@@ -47,12 +49,21 @@ impl RouteExchange {
             return true;
         }
         if on_tablet != self.tablet {
-            avionics.set_route(&on_tablet);
+            avionics.offer_route(&on_tablet);
             self.avionics = avionics.route();
             self.tablet = on_tablet;
         }
         false
     }
+}
+
+/// Whether the avionics of `flight` have the route of the `tablet` in use.
+pub(super) fn is_in_use(flight: &Flight, tablet: &EfbWorkspace) -> bool {
+    let (Some(avionics), on_tablet) = (flight.avionics(), tablet_route(tablet)) else {
+        return false;
+    };
+    let names = |route: Vec<RoutePoint>| route.into_iter().map(|point| point.ident);
+    names(avionics.route()).eq(names(on_tablet))
 }
 
 fn tablet_route(tablet: &EfbWorkspace) -> Vec<RoutePoint> {

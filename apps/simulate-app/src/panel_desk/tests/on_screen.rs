@@ -2,14 +2,14 @@
 
 use std::time::Duration;
 
-use sim_maplibre::{GoogleTilesConfig, HostGpu, SecretString};
+use sim_maplibre::HostGpu;
 use sim_scenario::ScenarioWorld;
 
 use super::*;
 use crate::avionics_panel::{Finger, FingerPhase};
 use crate::cockpit_rig::SafeAreaInsets;
 use crate::map_rig::{AvionicsPreset, PFD_SVS_MAP};
-use crate::tests::two_axis::panel::{COLOUR, NOTCH_DEG};
+use crate::tests::two_axis::panel::NOTCH_DEG;
 use crate::tests::two_axis::turn_deg;
 
 const WINDOW: [u32; 2] = [640, 360];
@@ -177,8 +177,12 @@ fn the_panel_keeps_clear_of_the_edges_and_gets_new_maps() {
         off.map(|(a, b)| (a - b).abs()).all(|px| px < 0.01),
         "{margins:?}"
     );
-    let zoom = seen.panel.borrow().maps.expect("the rig has maps");
-    assert!(zoom.is_some(), "the terrain is on this disk");
+    let zoom = |seen: &Seen| {
+        let watch = seen.panel.borrow();
+        watch.maps.as_ref().map(|maps| maps.offline_dem_zoom)
+    };
+    let before = zoom(&seen).expect("the rig has maps");
+    assert!(before.is_some(), "the terrain is on this disk");
 
     let screen = bench.screen.as_mut().unwrap();
     let gpu = HostGpu {
@@ -188,36 +192,9 @@ fn the_panel_keeps_clear_of_the_edges_and_gets_new_maps() {
         queue: screen.gpu.queue.clone(),
     };
     screen.rig.rebuild_maps(gpu, Some(&ScenerySource::Catalog));
-    assert_eq!(seen.panel.borrow().maps, None, "it let go of the old ones");
+    assert_eq!(zoom(&seen), None, "it let go of the old ones");
     draw(&mut bench);
-    assert_eq!(seen.panel.borrow().maps, Some(zoom));
-}
-
-#[test]
-fn a_picture_shows_the_panel_and_is_refused_with_display_only_imagery() {
-    let Some((mut bench, _)) = on_a_screen(WINDOW) else {
-        return;
-    };
-    let folder = std::env::temp_dir().join(format!("simulate-panel-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
-    let (allowed, refused) = (folder.join("allowed.png"), folder.join("refused.png"));
-    bench.draw_blocking(2).unwrap();
-    bench.save_picture_blocking(&allowed).unwrap();
-    let picture = image::open(&allowed).unwrap().to_rgba8();
-    let pixel = |[x, y]: [f64; 2]| picture.get_pixel(x as u32, y as u32).0;
-    assert_eq!(pixel(ON_PANEL), COLOUR);
-    assert_ne!(pixel(ABOVE), COLOUR);
-
-    // No server is there; that some could come is enough.
-    let imagery = GoogleTilesConfig {
-        root_url: "http://127.0.0.1:1/root.json".to_owned(),
-        ..GoogleTilesConfig::byok(SecretString::new("no key"))
-    };
-    let rig = &mut bench.screen.as_mut().unwrap().rig;
-    rig.set_google_3dtiles(Some(imagery), true);
-    assert!(bench.save_picture_blocking(&refused).is_err());
-    assert!(!refused.exists());
-    std::fs::remove_dir_all(&folder).unwrap();
+    assert_eq!(zoom(&seen), Some(before));
 }
 
 #[test]

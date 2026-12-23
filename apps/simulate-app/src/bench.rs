@@ -12,7 +12,7 @@ use sim_avionics_bay::InstalledAvionics;
 use sim_core::{ControlInputs, VehicleState};
 use sim_scenario::SimTimeScale;
 
-use crate::avionics_panel::Finger;
+use crate::avionics_panel::{AvionicsPanel, Finger};
 use crate::efb_plan::{EfbWorkspace, parse_single_token};
 use crate::equipment::Equipment;
 use crate::error::AppSimError;
@@ -203,6 +203,12 @@ impl Bench {
         self.flight.avionics_mut()
     }
 
+    /// The panel of the avionics installed in the aircraft, drawn or not.
+    pub fn panel(&mut self) -> Option<&mut dyn AvionicsPanel> {
+        let rig = self.screen.as_mut().map(|screen| &mut screen.rig);
+        self.desk.panels(rig).of(&self.flight)
+    }
+
     /// Enters the route through the points called `idents` on the tablet, leaving out what
     /// it does not know.
     pub fn enter_on_tablet(&mut self, idents: &[&str]) {
@@ -255,8 +261,8 @@ impl Bench {
 
     /// Gives the panel its next size.
     pub fn next_panel_size(&mut self) {
-        if let Some(screen) = &mut self.screen {
-            screen.rig.installed_panels().next_size(&self.flight);
+        if let Some(panel) = self.panel() {
+            panel.next_size();
         }
     }
 

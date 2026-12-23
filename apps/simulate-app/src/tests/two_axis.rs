@@ -49,6 +49,9 @@ pub(crate) struct State {
     pub(crate) selected_deg: f64,
     pub(crate) follows_route: bool,
     pub(crate) route: Vec<RoutePoint>,
+    /// The crew is asked before a route that is offered comes into use.
+    pub(crate) asks_first: bool,
+    pub(crate) offered: Vec<RoutePoint>,
     pub(crate) active: usize,
     pub(crate) keys: Vec<PanelKey>,
     pub(crate) gyro_failed: bool,
@@ -111,6 +114,8 @@ impl AvionicsMaker for TwoAxisMaker {
                 selected_deg: 0.0,
                 follows_route: false,
                 route: self.shelf.route.borrow().clone(),
+                asks_first: false,
+                offered: Vec::new(),
                 active: 0,
                 keys: Vec::new(),
                 gyro_failed: false,
@@ -141,6 +146,18 @@ impl TwoAxis {
         self.state.selected_deg = heading_deg.rem_euclid(360.0);
         self.state.follows_route = false;
         self.engage();
+    }
+
+    /// The crew takes the route that is offered into use.
+    pub(crate) fn accept_route(&mut self) {
+        self.use_route(&self.state.offered.clone());
+        self.state.offered.clear();
+    }
+
+    /// The crew enters a route by hand, or clears it.
+    pub(crate) fn use_route(&mut self, points: &[RoutePoint]) {
+        self.state.route = points.to_vec();
+        self.state.active = 0;
     }
 
     fn engage(&mut self) {
@@ -249,9 +266,11 @@ impl InstalledAvionics for TwoAxis {
         self.state.route.clone()
     }
 
-    fn set_route(&mut self, points: &[RoutePoint]) {
-        self.state.route = points.to_vec();
-        self.state.active = 0;
+    fn offer_route(&mut self, points: &[RoutePoint]) {
+        self.state.offered = points.to_vec();
+        if !points.is_empty() && !self.state.asks_first {
+            self.accept_route();
+        }
     }
 
     fn active_point(&self) -> Option<usize> {

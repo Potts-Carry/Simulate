@@ -8,7 +8,7 @@ use sim_avionics_bay::InstalledAvionics;
 use sim_render::{ColorTransfer, OverlayQuad, QuadFilter, ViewportRect};
 
 use super::TwoAxis;
-use crate::avionics_panel::{AvionicsPanel, Finger, FingerPhase, PanelFrame, Unit};
+use crate::avionics_panel::{AvionicsPanel, Finger, FingerPhase, PanelFrame, PanelMaps, Unit};
 
 /// The colour of the display, eight bits a channel.
 pub(crate) const COLOUR: [u8; 4] = [0, 255, 0, 255];
@@ -24,8 +24,8 @@ pub(crate) struct Watch {
     pub(crate) drawn: u32,
     /// The margins it keeps from the edges of the window.
     pub(crate) margins_px: [f32; 4],
-    /// The terrain zoom of the maps it was given, while it has them.
-    pub(crate) maps: Option<Option<u8>>,
+    /// What it was given to make maps with, while it has it.
+    pub(crate) maps: Option<PanelMaps>,
     /// Another device shows it.
     pub(crate) elsewhere: bool,
     whole: bool,
@@ -80,7 +80,7 @@ impl AvionicsPanel for TwoAxisPanel {
         watch.drawn += 1;
         watch.margins_px = frame.margins_px(8.0);
         if watch.maps.is_none() {
-            watch.maps = frame.maps().map(|maps| maps.offline_dem_zoom);
+            watch.maps = frame.maps();
         }
         self.screen.get_or_insert_with(|| {
             let texture = frame.device.create_texture(&wgpu::TextureDescriptor {

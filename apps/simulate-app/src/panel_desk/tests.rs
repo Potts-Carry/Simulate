@@ -1,12 +1,14 @@
 //! Installed avionics beside the tablet and the keyboard, on a flight as the app flies it.
 
+mod display_only;
 mod on_screen;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use sim_avionics_bay::RoutePoint;
+use sim_avionics_bay::{InstalledAvionics, RoutePoint};
 use sim_core::ControlInputs;
+use sim_maplibre::{GoogleTilesConfig, SecretString};
 
 use super::*;
 use crate::bench::Bench;
@@ -53,6 +55,14 @@ fn on_a_screen(size_px: [u32; 2]) -> Option<(Bench, Seen)> {
     Some((bench?, seen))
 }
 
+/// Imagery that may only be looked at. No server is there; that some could come is enough.
+fn display_only_imagery() -> GoogleTilesConfig {
+    GoogleTilesConfig {
+        root_url: "http://127.0.0.1:1/root.json".to_owned(),
+        ..GoogleTilesConfig::byok(SecretString::new("no key"))
+    }
+}
+
 fn state(bench: &Bench) -> State {
     TwoAxis::of(bench.avionics().unwrap()).state.clone()
 }
@@ -74,18 +84,51 @@ fn a_change_of_the_route_on_one_reaches_the_other() {
     bench.attend();
     assert_eq!(on_panel(&bench), ["KDOV", "ENO", "KPHL"]);
 
-    let set = bench.avionics_mut().unwrap();
+    let set = TwoAxis::of_mut(bench.avionics_mut().unwrap());
     let mut route = set.route();
     route.remove(1);
-    set.set_route(&route);
+    set.use_route(&route);
     bench.attend();
     assert_eq!(bench.tablet_route(), ["KDOV", "KPHL"]);
     bench.attend();
     assert_eq!(on_panel(&bench), ["KDOV", "KPHL"], "it does not come back");
 
-    bench.avionics_mut().unwrap().set_route(&[]);
+    // A tablet without a route has none to offer, and the one in use goes on.
+    bench.enter_on_tablet(&[]);
+    bench.attend();
+    assert_eq!(on_panel(&bench), ["KDOV", "KPHL"]);
+    bench.enter_on_tablet(&["KPHL"]);
+    bench.attend();
+
+    let set = TwoAxis::of_mut(bench.avionics_mut().unwrap());
+    set.use_route(&[]);
     bench.attend();
     assert!(bench.tablet_route().is_empty());
+}
+
+#[test]
+fn a_route_offered_to_a_crew_that_is_asked_first_waits_for_their_answer() {
+    let (mut bench, _) = bench();
+    bench.fly(1.0, FRAME_S, CRUISE).unwrap();
+    bench.enter_on_tablet(&["KDOV"]);
+    bench.attend();
+    TwoAxis::of_mut(bench.avionics_mut().unwrap())
+        .state
+        .asks_first = true;
+    bench.enter_on_tablet(&["ENO", "KPHL"]);
+    bench.engage_on_tablet();
+    bench.attend();
+    assert_eq!(on_panel(&bench), ["KDOV"], "the crew has not answered");
+    assert_eq!(bench.tablet_route(), ["ENO", "KPHL"]);
+    assert_eq!(state(&bench).offered.len(), 2);
+    // One autopilot flies all the same, and the tablet does not claim that it is on its route.
+    assert!(!bench.tablet_flies() && state(&bench).flying);
+    assert!(bench.tablet.status_banner.contains("ACCEPT THE ROUTE"));
+
+    TwoAxis::of_mut(bench.avionics_mut().unwrap()).accept_route();
+    bench.attend();
+    assert_eq!(on_panel(&bench), ["ENO", "KPHL"]);
+    assert_eq!(bench.tablet_route(), ["ENO", "KPHL"]);
 }
 
 #[test]
@@ -107,7 +150,8 @@ fn a_new_set_gets_the_route_of_the_tablet() {
 #[test]
 fn a_route_that_only_the_avionics_remember_is_shown_on_the_tablet() {
     let (mut bench, _) = bench();
-    bench.avionics_mut().unwrap().set_route(&[RoutePoint {
+    let set = TwoAxis::of_mut(bench.avionics_mut().unwrap());
+    set.use_route(&[RoutePoint {
         ident: "KPHL".to_owned(),
         latitude_deg: 39.872,
         longitude_deg: -75.241,
