@@ -5,6 +5,7 @@ use tracing::info;
 
 use super::Flight;
 use super::mode::{self, Mode};
+use super::weather_radar;
 use crate::error::AppSimError;
 
 /// The fastest a flight runs while flight dynamics, not orbital propagation, carry it.
@@ -41,6 +42,10 @@ impl Flight {
             Mode::Free { world, panel, .. } => {
                 let steps = world.advance(ticks)?;
                 let exposures = world.take_exposures();
+                if let Some(radar) = self.radar.as_mut() {
+                    let around = weather_radar::Around::new(&self.weather, &self.surface);
+                    around.sweep(radar, &exposures, &self.epoch)?;
+                }
                 // A page's navigation camera renders its frames apart from the maps, and
                 // nothing else in a page reads an optical exposure; handed on, they would
                 // only draw the maps' hidden sensor slot.

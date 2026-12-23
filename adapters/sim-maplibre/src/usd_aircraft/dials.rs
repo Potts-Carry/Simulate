@@ -18,6 +18,7 @@ mod card;
 mod drum;
 mod layered;
 pub(super) use layered::Mount;
+mod live;
 mod needle;
 mod placard;
 pub(super) use placard::Inscription;
@@ -27,6 +28,8 @@ mod tape;
 mod tests;
 
 pub use atlas::DisplayAtlas;
+pub(crate) use live::{BANDS, LiveFace, live_place};
+pub use live::{LIVE_FACE_BAND_PX, LIVE_FACE_PX};
 use placard::Placards;
 
 use glam::{DMat4, Vec2, Vec3};

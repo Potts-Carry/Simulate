@@ -31,7 +31,8 @@ pub use builtin::BuiltinAirframe;
 #[cfg(test)]
 use builtin::embedded_c172_usdc;
 pub use controls::{ControlChannel, ControlJoint};
-pub use dials::DisplayAtlas;
+pub(crate) use dials::{BANDS, LiveFace, live_place};
+pub use dials::{DisplayAtlas, LIVE_FACE_BAND_PX, LIVE_FACE_PX};
 pub use export::{UsdCameraSample, UsdRunwaySample, UsdSceneExportInput, export_scene_usda};
 pub use finish::{SootStreak, SurfaceDetail};
 pub(crate) use resolver::EmbeddedUsdResolver;
@@ -80,6 +81,11 @@ pub enum PartSurface {
         uv_rect: [f32; 4],
         /// Linear colour of the luminous paint's glow.
         glow_rgb: [f32; 3],
+    },
+    /// A lit screen: its picture, on the atlas's `uv_rect`, is the light it gives off.
+    Screen {
+        /// Where the picture sits in the atlas.
+        uv_rect: [f32; 4],
     },
     /// Painted all over in luminous paint glowing `glow_rgb` under the cockpit's lamps.
     Luminous {

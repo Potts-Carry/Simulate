@@ -32,7 +32,11 @@ impl SceneAsset {
         textures: &mut AssetTexturesGpu,
     ) -> Self {
         let textures = match asset.skin() {
-            Some(skin) => textures.upload(device, queue, Some(skin.as_ref()), None),
+            Some(skin) => {
+                textures
+                    .upload(device, queue, Some(skin.as_ref()), None)
+                    .group
+            }
             None => textures.blank.clone(),
         };
         Self {

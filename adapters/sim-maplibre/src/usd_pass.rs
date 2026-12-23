@@ -30,6 +30,7 @@ mod draw_block;
 pub(crate) use draw_block::{DrawBlock, PackedDraw, enu_from_aircraft, sun_in_anchor_enu};
 mod gpu;
 mod library;
+mod live_faces;
 mod node;
 mod shadow;
 mod skiway;
@@ -61,6 +62,8 @@ pub(crate) const DRAW_STRIDE: u64 = 256;
 pub(crate) const DRAW_BYTES: usize = 256;
 /// Draw kind of a part printed from the asset's display atlas.
 const KIND_DISPLAY: f32 = 4.0;
+/// Draw kind of a lit screen, whose picture is the light it gives off.
+const KIND_SCREEN: f32 = 4.25;
 /// Draw kind of a part painted by the asset's baked skin.
 pub(crate) const KIND_SKIN: f32 = 5.0;
 /// Draw kind of an infinity-collimated reflector gunsight combiner glass.
@@ -69,6 +72,12 @@ const KIND_GUNSIGHT: f32 = 7.0;
 /// full night, at the lamp's reference distance: enough to read a dial by,
 /// far below a sunlit face.
 const LUMINOUS_RADIANCE: f32 = 0.6;
+/// Radiance of a screen's white by day: plain to read in a daylit cabin, and
+/// well below the sunlit world outside (assumed).
+const SCREEN_RADIANCE: f32 = 0.35;
+/// Share of it left once the crew have turned their screens down for the
+/// night, which spares their eyes and keeps the colours apart (assumed).
+const SCREEN_NIGHT_SHARE: f32 = 0.25;
 
 /// One aircraft to draw: placement, articulation, and whether it is ownship.
 #[derive(Clone, Copy, Debug)]
@@ -372,6 +381,8 @@ fn material_kind(part: &crate::UsdMeshPart, disc: bool, translucent: bool, radio
         KIND_SKIN
     } else if matches!(part.surface, PartSurface::Display { .. }) {
         KIND_DISPLAY
+    } else if matches!(part.surface, PartSurface::Screen { .. }) {
+        KIND_SCREEN
     } else {
         0.0
     }
@@ -399,6 +410,7 @@ fn pack_part(
     let (glow, display) = match part.surface {
         PartSurface::Material | PartSurface::Skin => ([0.0; 3], [0.0; 4]),
         PartSurface::Display { uv_rect, glow_rgb } => (glow_rgb, uv_rect),
+        PartSurface::Screen { uv_rect } => ([0.0; 3], uv_rect),
         PartSurface::Luminous { glow_rgb } => (glow_rgb, [0.0; 4]),
     };
     let (glow, lamp) = uv_flood(glow, uv_lamp_enu, view.daylight);
@@ -412,12 +424,17 @@ fn pack_part(
         clip_from_part: (clip_from_enu * enu_from_part).as_mat4(),
         enu_from_part: enu_from_part.as_mat4(),
         base_color: [r, g, b, opacity],
-        emissive: emissive(
-            material.emissive_rgb,
-            part_draw.emissive_scale,
-            glow,
-            material.metallic,
-        ),
+        emissive: if kind == KIND_SCREEN {
+            let light = screen_radiance(view.daylight);
+            [light, light, light, material.metallic]
+        } else {
+            emissive(
+                material.emissive_rgb,
+                part_draw.emissive_scale,
+                glow,
+                material.metallic,
+            )
+        },
         params: draw_params(part, part_draw, kind),
         sun: [
             view.sun_enu.x as f32,
@@ -463,6 +480,10 @@ fn uv_flood(glow: [f32; 3], lamp: Option<DVec3>, daylight: f32) -> ([f32; 3], [f
         }
         _ => (radiant.map(|c| c * level), [0.0, 0.0, 0.0, -1.0]),
     }
+}
+
+fn screen_radiance(daylight: f32) -> f32 {
+    SCREEN_RADIANCE * (SCREEN_NIGHT_SHARE + (1.0 - SCREEN_NIGHT_SHARE) * daylight)
 }
 
 fn emissive(rgb: [f32; 3], scale: f32, glow: [f32; 3], metallic: f32) -> [f32; 4] {

@@ -9,8 +9,13 @@ use super::{
 };
 use crate::esc_menu::Step;
 
+mod radar;
+
 const LEFT_W: f32 = 540.0;
 const GAP: f32 = 8.0;
+/// Height of one tuning row and the distance to the next.
+const ROW_H: f32 = 30.0;
+const ROW_PITCH: f32 = 34.0;
 
 const PRESETS: [(WeatherPreset, &str); 10] = [
     (WeatherPreset::ClearIsa, "CLEAR ISA"),
@@ -28,7 +33,13 @@ const PRESETS: [(WeatherPreset, &str); 10] = [
 pub(super) fn build(view: &mut HubView, status: &MenuStatus, [x, y, w, _h]: [f32; 4]) {
     let wx = &status.weather;
     build_presets_and_toggles(view, wx, [x, y]);
-    build_custom_steppers(view, wx, [x, y + 232.0]);
+    let tuning = [x, y + 232.0];
+    if let Some(controls) = &status.cockpit.weather_radar {
+        let end = build_custom_steppers(view, wx, tuning, 2);
+        radar::build(view, controls, [x, end + 16.0]);
+    } else {
+        build_custom_steppers(view, wx, tuning, 1);
+    }
     let rx = x + LEFT_W + 20.0;
     let rw = (w - LEFT_W - 20.0).max(260.0);
     build_briefing(view, wx, [rx, y, rw]);
@@ -91,7 +102,13 @@ fn build_presets_and_toggles(view: &mut HubView, wx: &WeatherStatus, [x, y]: [f3
     );
 }
 
-fn build_custom_steppers(view: &mut HubView, wx: &WeatherStatus, [x, y]: [f32; 2]) {
+/// The tuning rows in `columns` side by side; returns where they end.
+fn build_custom_steppers(
+    view: &mut HubView,
+    wx: &WeatherStatus,
+    [x, y]: [f32; 2],
+    columns: usize,
+) -> f32 {
     view.text(
         [x, y],
         11.0,
@@ -99,34 +116,55 @@ fn build_custom_steppers(view: &mut HubView, wx: &WeatherStatus, [x, y]: [f32; 2
         Palette::LABEL,
         "CUSTOM ATMOSPHERE / TUNING",
     );
+    let width = column_width(columns);
     for (idx, param) in WeatherParamId::ALL.into_iter().enumerate() {
-        let ry = y + 14.0 + idx as f32 * 34.0;
-        view.panel([x, ry, LEFT_W, 30.0], Palette::PANEL, Some(Palette::EDGE));
-        view.text(
-            [x + 12.0, ry + 15.0],
-            10.5,
-            HAlign::Left,
-            Palette::LABEL,
-            param.label(),
-        );
-        let val = format_param_value(wx, param);
-        view.text(
-            [x + LEFT_W - 104.0, ry + 15.0],
-            10.5,
-            HAlign::Right,
-            Palette::VALUE,
-            &val,
-        );
+        let at = [
+            x + (idx % columns) as f32 * (width + GAP),
+            y + 14.0 + (idx / columns) as f32 * ROW_PITCH,
+        ];
+        let step = |step| WidgetId::WeatherParam(param, step);
+        let value = format_param_value(wx, param);
+        stepper(view, (at, width), param.label(), &value, step);
+    }
+    y + 14.0 + WeatherParamId::ALL.len().div_ceil(columns) as f32 * ROW_PITCH
+}
+
+fn column_width(columns: usize) -> f32 {
+    (LEFT_W - GAP * (columns as f32 - 1.0)) / columns as f32
+}
+
+/// One labelled value between a minus and a plus button.
+fn stepper(
+    view: &mut HubView,
+    ([x, y], width): ([f32; 2], f32),
+    label: &str,
+    value: &str,
+    id: impl Fn(Step) -> WidgetId,
+) {
+    view.panel([x, y, width, ROW_H], Palette::PANEL, Some(Palette::EDGE));
+    let middle = y + 15.0;
+    view.text(
+        [x + 12.0, middle],
+        10.5,
+        HAlign::Left,
+        Palette::LABEL,
+        label,
+    );
+    view.text(
+        [x + width - 104.0, middle],
+        10.5,
+        HAlign::Right,
+        Palette::VALUE,
+        value,
+    );
+    for (step, icon, from_right) in [
+        (Step::Prev, WidgetIcon::Minus, 88.0),
+        (Step::Next, WidgetIcon::Plus, 44.0),
+    ] {
         view.icon_widget(
-            WidgetId::WeatherParam(param, Step::Prev),
-            [x + LEFT_W - 88.0, ry + 2.0, 38.0, 26.0],
-            WidgetIcon::Minus,
-            false,
-        );
-        view.icon_widget(
-            WidgetId::WeatherParam(param, Step::Next),
-            [x + LEFT_W - 44.0, ry + 2.0, 38.0, 26.0],
-            WidgetIcon::Plus,
+            id(step),
+            [x + width - from_right, y + 2.0, 38.0, 26.0],
+            icon,
             false,
         );
     }
@@ -329,6 +367,7 @@ fn split_metar(metar: &str, max_len: usize) -> (&str, &str) {
 mod tests {
     use super::*;
     use crate::esc_menu::tests::catalog;
+    use crate::esc_menu::view::RadarKnob;
     use crate::esc_menu::{EscMenu, HubTab, MenuCommand, MenuInput, MenuOutcome};
 
     #[test]
@@ -347,8 +386,20 @@ mod tests {
         status.weather.preset = WeatherPreset::ThunderstormSquall;
         status.weather.wing_ice_mm = 3.2;
 
-        for size in [[1280, 720], [2560, 1440], [800, 1000]] {
+        let carried = Some(sim_radar::RadarControls {
+            tilt_deg: -10.0,
+            range_nm: 160.0,
+            gain_db: -40.0,
+            ..Default::default()
+        });
+        for (size, weather_radar) in [[1280, 720], [2560, 1440], [800, 1000]]
+            .into_iter()
+            .flat_map(|size| [(size, None), (size, carried)])
+        {
+            status.cockpit.weather_radar = weather_radar;
             let view = HubView::build(&menu, &catalog(), &status, size);
+            let knob = WidgetId::Radar(RadarKnob::Tilt, Step::Prev);
+            assert_eq!(view.find(knob).is_some(), weather_radar.is_some());
             let widgets = view.widgets();
             assert!(
                 widgets

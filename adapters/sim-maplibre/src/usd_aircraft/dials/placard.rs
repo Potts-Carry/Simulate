@@ -11,6 +11,14 @@ use super::FACE_PX;
 use super::atlas::AtlasBuilder;
 use crate::usd_aircraft::{PartRole, PartSurface, UsdMeshPart};
 
+/// Pack drawings that are the picture on a lit screen rather than print.
+const SCREENS: [&str; 4] = [
+    "avaps_dropsonde_display",
+    "doppler_tdr_console",
+    "flight_director_profile",
+    "weather_radar_ppi",
+];
+
 /// A plate on a mesh. Stencils use the host finish as their background.
 #[derive(Debug, Clone)]
 pub(crate) struct Inscription {
@@ -31,6 +39,16 @@ pub(crate) struct Placards {
     pub(crate) fixed: std::collections::BTreeMap<String, sim_indicate::FixedFace>,
     /// The slot of the face they are lettered in.
     pub(crate) slot: FaceSlot,
+}
+
+/// Name of the pack drawing printed on the part at `prim_path`, if it is a
+/// case without a hand of its own.
+pub(super) fn drawing_key(prim_path: &str) -> Option<&str> {
+    ["/empty", "/rotor", "/print"]
+        .into_iter()
+        .find_map(|suffix| prim_path.strip_suffix(suffix))?
+        .rsplit('/')
+        .next()
 }
 
 /// Rectangular prints use their projected extents even when wrapped over
@@ -122,12 +140,7 @@ pub(super) fn bake(
         .enumerate()
         .filter(|(_, part)| part.role == PartRole::DisplaySurface)
         .filter_map(|(index, part)| {
-            if let Some(key) = part
-                .prim_path
-                .strip_suffix("/empty")
-                .or_else(|| part.prim_path.strip_suffix("/rotor"))
-                .or_else(|| part.prim_path.strip_suffix("/print"))
-                .and_then(|s| s.rsplit('/').next())
+            if let Some(key) = drawing_key(&part.prim_path)
                 && let Some(drawing) = placards.fixed.get(key)
             {
                 return match drawing.bake(FACE_PX, faces, placards.slot) {
@@ -191,14 +204,20 @@ pub(super) fn apply(
         let sx = du / FACE_PX as f32;
         for (index, [x, y, w, h]) in sheet.tiles {
             if let Some(part) = parts.get_mut(index) {
-                part.surface = PartSurface::Display {
-                    uv_rect: [
-                        u + sx * x as f32,
-                        v + scale * y as f32,
-                        sx * w as f32,
-                        scale * h as f32,
-                    ],
-                    glow_rgb: [0.0; 3],
+                let uv_rect = [
+                    u + sx * x as f32,
+                    v + scale * y as f32,
+                    sx * w as f32,
+                    scale * h as f32,
+                ];
+                let screen = drawing_key(&part.prim_path).is_some_and(|key| SCREENS.contains(&key));
+                part.surface = if screen {
+                    PartSurface::Screen { uv_rect }
+                } else {
+                    PartSurface::Display {
+                        uv_rect,
+                        glow_rgb: [0.0; 3],
+                    }
                 };
             }
         }

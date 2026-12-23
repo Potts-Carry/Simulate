@@ -301,16 +301,12 @@ impl VerifyHarness {
         let sup = self.rig.supervisor();
         MenuStatus {
             pacing: self.flight.pacing_stats(),
-            presentation: Default::default(),
-            performance: None,
             history_s: self.flight.history_span_s(),
             rewind_offset_s: self.flight.rewind_offset_s(),
             epoch: self.rig.guidance_epoch(),
             sensor_preview_idle: self.rig.preview_is_idle(&self.flight),
             sensor_frames: self.rig.maps().map_or(0, |m| m.sensor_frame_count()),
-            sensor_last_s: None,
             scenario: "FREE FLIGHT".to_owned(),
-            scenario_active: false,
             airport: sup.effective_airport_code(None).to_owned(),
             aircraft: self.flight.preferred_vehicle().title().to_owned(),
             active_vehicle: self.flight.free_vehicle(),
@@ -327,17 +323,14 @@ impl VerifyHarness {
                 show_hud: self.rig.shows_conformal_hud(),
                 show_cockpit_interior: self.rig.shows_cockpit_interior(),
                 glance: true,
+                weather_radar: self.flight.radar_controls(),
             },
             scenery: SceneryMode::Online,
             auto_rotate: true,
             hangar_liveries: Vec::new(),
-            active_livery_index: None,
-            active_livery_name: None,
             npc_count: 0,
             google_key_active: false,
             google_3dtiles_status: sim_maplibre::GoogleTilesStatus::Disabled,
-            weather: Default::default(),
-            airport_lighting: Default::default(),
             controls: ControlsStatus {
                 preset: self.controls.preset(),
                 automatic: self.controls.is_automatic(),
@@ -357,6 +350,7 @@ impl VerifyHarness {
                 controller: Some("Xbox Wireless Controller".to_owned()),
                 ..ControlsStatus::default()
             },
+            ..MenuStatus::default()
         }
     }
 }

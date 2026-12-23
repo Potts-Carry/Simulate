@@ -38,6 +38,29 @@ impl TruthSceneMap {
         Ok(())
     }
 
+    /// Redraws the instrument face `name` on ownship from `first_row` down,
+    /// wherever the airframe carries it. `rgba` holds whole
+    /// [`crate::LIVE_FACE_BAND_PX`] bands of a [`crate::LIVE_FACE_PX`] wide
+    /// sRGB picture. The face becomes a lit screen that gives off the picture's
+    /// colours; alpha goes unused.
+    ///
+    /// The picture stays when ownship changes. It shows from the next drawn
+    /// scene, not from [`Self::refresh_dials`].
+    pub fn redraw_ownship_face(
+        &mut self,
+        name: &str,
+        first_row: u32,
+        rgba: &[u8],
+    ) -> Result<(), MapAdapterError> {
+        let mut library =
+            self.aircraft_library
+                .try_borrow_mut()
+                .map_err(|_| MapAdapterError::OpenUsd {
+                    detail: "ownship airframe library is in use by a frame".to_owned(),
+                })?;
+        library.redraw_live_face(name, first_row, rgba)
+    }
+
     /// Registers a non-ownship OpenUSD airframe for traffic or ground NPCs, returning its handle.
     pub fn register_traffic_model(
         &mut self,

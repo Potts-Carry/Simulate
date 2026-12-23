@@ -27,7 +27,7 @@ pub use status::{
     AirportLightingUiStatus, CockpitStatus, ControlsStatus, MenuStatus, WeatherStatus,
 };
 pub use widget_id::{
-    CockpitOption, MenuCommand, TimelineScrub, WeatherParamId, WidgetIcon, WidgetId,
+    CockpitOption, MenuCommand, RadarKnob, TimelineScrub, WeatherParamId, WidgetIcon, WidgetId,
 };
 
 /// Logical height of the design frame on landscape windows.
