@@ -48,6 +48,23 @@ pub struct Receiver {
     pub sense: Sense,
 }
 
+/// What an aircraft senses of itself and the air and ground around it, for the
+/// gauges that no gyro or radio drives. An absent reading shows as a parked
+/// hand or a flag.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Airframe {
+    /// Height over the simulated ground or sea below, metres.
+    pub radar_height_m: Option<f32>,
+    /// Angle between the air met and the aircraft's datum, radians, nose up.
+    pub incidence_rad: Option<f32>,
+    /// Temperature of the still air outside, degrees Celsius.
+    pub air_temperature_c: Option<f32>,
+    /// Trailing-edge flap deflection, degrees.
+    pub flap_deg: Option<f32>,
+    /// Landing gear extension from 0 (up) to 1 (down and locked).
+    pub gear_extension: Option<f32>,
+}
+
 /// Indications as sampled for an instrument panel, independent of the
 /// arrangement of its instruments or the graphics backend.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -66,4 +83,6 @@ pub struct Panel {
     pub bug_rad: Option<f32>,
     /// Independent NAV1 and NAV2 channels in that order.
     pub receivers: [Receiver; 2],
+    /// Readings of the airframe, the air and the ground.
+    pub airframe: Airframe,
 }

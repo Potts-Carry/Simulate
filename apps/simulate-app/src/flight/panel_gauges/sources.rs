@@ -2,6 +2,7 @@
 //! it, and where its indication goes in Indicate's state.
 
 use mbd_airdata::impact_pressure_from_cas_pa;
+use sim_core::analog::Airframe;
 use sim_core::{AirframeArticulation, EngineReadout};
 use sim_indicate::{AirDataSample, AircraftState, GaugeIndications};
 use syspack::{InstrumentMechanism, SourceBinding};
@@ -120,6 +121,8 @@ pub struct GaugeInputs {
     pub flight: Option<AircraftState>,
     /// The time of day the cockpit clock shows, s after midnight.
     pub clock_time_of_day_s: Option<f64>,
+    /// What the gauges of the airframe itself read.
+    pub airframe: Airframe,
 }
 
 impl GaugeInputs {
@@ -164,6 +167,11 @@ impl GaugeInputs {
                 .map(|lbs| lbs.map(|lbs| lbs / density * US_GALLON_M3)),
             flight: None,
             clock_time_of_day_s: None,
+            airframe: Airframe {
+                flap_deg: Some(art.flap_deg as f32),
+                gear_extension: Some(art.gear_pos_norm as f32),
+                ..Airframe::default()
+            },
         }
     }
 

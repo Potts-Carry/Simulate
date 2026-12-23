@@ -51,24 +51,49 @@ impl MeshBuilder {
                 self.push_vertex(point, Vec3::Z, uv);
             }
         }
-        let mut normals = vec![Vec3::ZERO; rows.len() * cols];
         let cols_u32 = u32::try_from(cols).unwrap_or(0);
+        let mut normals = vec![Vec3::ZERO; rows.len() * cols];
+        let reverse = self.runs_inward(rows, base, cols_u32, seam, inside);
         for r in 0..rows.len().saturating_sub(1) {
-            let centroid = loft_row_centroid(rows, r, cols, seam, inside);
-            self.loft_strip(base, cols_u32, r, seam, inside, centroid, &mut normals);
+            self.loft_strip(base, cols_u32, r, seam, reverse, &mut normals);
         }
         self.apply_loft_normals(base, cols_u32, seam, &normals);
     }
 
-    #[allow(clippy::too_many_arguments)]
+    /// Whether the grid's winding faces away from where `inside` puts the outside. One answer
+    /// serves the whole sheet: judged face by face, a fold beyond the axis turns inside out.
+    fn runs_inward(
+        &self,
+        rows: &[Vec<Vec3>],
+        base: u32,
+        cols_u32: u32,
+        seam: bool,
+        inside: Inside,
+    ) -> bool {
+        if matches!(inside, Inside::Winding | Inside::ReverseWinding) {
+            return matches!(inside, Inside::ReverseWinding);
+        }
+        let mut outward = 0.0_f32;
+        for r in 0..rows.len().saturating_sub(1) {
+            let centroid = loft_row_centroid(rows, r, cols_u32 as usize, seam, inside);
+            let row = base + u32::try_from(r).unwrap_or(0) * cols_u32;
+            for a in row..row + cols_u32.saturating_sub(1) {
+                let [a, b, c, d] =
+                    [a, a + 1, a + cols_u32, a + cols_u32 + 1].map(|i| self.position(i));
+                let out = ((a + b + c + d) * 0.25 - centroid).normalize_or_zero();
+                outward += (d - a).cross(c - b).dot(out);
+            }
+        }
+        outward < 0.0
+    }
+
     fn loft_strip(
         &mut self,
         base: u32,
         cols_u32: u32,
         r: usize,
         seam: bool,
-        inside: Inside,
-        centroid: Vec3,
+        reverse: bool,
         normals: &mut [Vec3],
     ) {
         let r_u32 = u32::try_from(r).unwrap_or(0);
@@ -78,20 +103,13 @@ impl MeshBuilder {
             let b = a + 1;
             let c = base + (r_u32 + 1) * cols_u32 + i;
             let d = c + 1;
-            let quad_mid =
-                (self.position(a) + self.position(b) + self.position(c) + self.position(d)) * 0.25;
-            let out = if matches!(inside, Inside::Winding | Inside::ReverseWinding) {
-                Vec3::ZERO
-            } else {
-                quad_mid - centroid
-            };
-            let faces = if matches!(inside, Inside::ReverseWinding) {
+            let faces = if reverse {
                 [[a, d, b], [a, c, d]]
             } else {
                 [[a, b, d], [a, d, c]]
             };
             for tri in faces {
-                if let Some(fnrm) = self.push_oriented(tri, out) {
+                if let Some(fnrm) = self.push_oriented(tri, Vec3::ZERO) {
                     for v in tri {
                         let offset = v - base;
                         let key = offset - offset % cols_u32 + canonical(offset % cols_u32);

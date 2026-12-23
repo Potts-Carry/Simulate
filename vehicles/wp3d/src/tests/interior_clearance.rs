@@ -1,4 +1,4 @@
-//! Three-crew flight-deck eyepoint sightlines, 26 live Indicate dial visibility, mission
+//! Three-crew flight-deck eyepoint sightlines, dial visibility, mission
 //! cabin center-aisle & headroom clearance, observer bubble-dome sightlines, mission
 //! artwork bindings, and outer-fuselage mould-line containment verification.
 
@@ -102,7 +102,7 @@ fn seen_past(p: &Wp3dMeshPrim) -> bool {
 }
 
 #[test]
-fn three_crew_eyepoints_see_out_windscreens_and_read_all_26_live_indicate_dials() {
+fn three_crew_eyepoints_see_out_windscreens_and_read_every_dial() {
     let prims = wp3d_mesh_prims();
     let contract = wp3d_cockpit_contract();
 
@@ -124,7 +124,7 @@ fn three_crew_eyepoints_see_out_windscreens_and_read_all_26_live_indicate_dials(
         );
     }
 
-    // All 26 live Indicate dials exist, sit ahead of Captain/FE eyes, and face the crew.
+    // Every dial and display sits ahead of its reader's eyes and faces them.
     let live_dials: Vec<&Wp3dMeshPrim> = prims
         .iter()
         .filter(|p| {
@@ -135,18 +135,21 @@ fn three_crew_eyepoints_see_out_windscreens_and_read_all_26_live_indicate_dials(
         .collect();
     assert_eq!(
         live_dials.len(),
-        26,
-        "expected 26 live Indicate dials, got {}",
+        41,
+        "expected 41 dials and displays, got {}",
         live_dials.len()
     );
 
     let captain_eye = Vec3::from(contract.crew_stations[0].design_eyepoint_m);
+    let copilot_eye = Vec3::from(contract.crew_stations[1].design_eyepoint_m);
     let fe_eye = Vec3::from(contract.crew_stations[2].design_eyepoint_m);
     for dial in live_dials {
         let pts = world_verts(dial);
         let center = pts.iter().copied().sum::<Vec3>() / pts.len().max(1) as f32;
         let viewer = if dial.prim_path.contains("engine_") || dial.prim_path.contains("fuel_qty") {
             fe_eye
+        } else if center.x > 0.3 {
+            copilot_eye
         } else {
             captain_eye
         };
@@ -177,14 +180,13 @@ fn three_crew_eyepoints_see_out_windscreens_and_read_all_26_live_indicate_dials(
 #[test]
 fn mission_cabin_aisle_headroom_bubble_sightlines_and_artwork_bindings_hold() {
     let prims = wp3d_mesh_prims();
-    // All 4 scientific mission artwork keys + 4 flight-deck artwork keys bound on DisplaySurface.
+    // All 4 scientific mission artwork keys + 3 flight-deck artwork keys bound on DisplaySurface.
     for key in [
         "flight_director_profile",
         "weather_radar_ppi",
         "doppler_tdr_console",
         "avaps_dropsonde_display",
         "master_caution_annunciator",
-        "gear_and_flap_indicator",
         "afcs_autopilot_panel",
     ] {
         assert!(

@@ -117,8 +117,8 @@ fn panel_and_glareshield_placards() -> [Wp3dPlacard; 6] {
         on_main_panel(
             "EngineT56Limits",
             "ALLISON T56-A-14 LIMITS\nMAX T/O 4600 SHP / 1077 C TIT\nMAX CONT 4190 SHP / 1010 C TIT\n100 PCT RPM 13820  PROP 1021 RPM",
-            -37.6,
-            164.5,
+            -30.0,
+            165.2,
             3.6,
             1.3,
         ),

@@ -114,7 +114,6 @@ fn build_hood(cloth: &mut MeshBuilder, vinyl: &mut MeshBuilder) {
             })
             .collect()
     };
-    let inside = Inside::Point(station_to_m(197.0, 0.0, 120.0));
     cloth.loft_open(
         &[
             across(0.0, 0.0),
@@ -123,7 +122,7 @@ fn build_hood(cloth: &mut MeshBuilder, vinyl: &mut MeshBuilder) {
             across(0.65, 0.62),
             across(0.90, 0.42),
         ],
-        inside,
+        Inside::ReverseWinding,
     );
     vinyl.loft_open(
         &[
@@ -135,7 +134,7 @@ fn build_hood(cloth: &mut MeshBuilder, vinyl: &mut MeshBuilder) {
             below(0.0, 0.85),
             below(-3.6, 1.05),
         ],
-        inside,
+        Inside::ReverseWinding,
     );
 }
 

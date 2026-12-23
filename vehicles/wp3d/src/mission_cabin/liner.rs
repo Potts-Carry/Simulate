@@ -283,7 +283,7 @@ fn build_ledge(
             for pair in SECTION.windows(2) {
                 let &[p, q] = pair else { continue };
                 let quad = [edge(a, p), edge(b, p), edge(b, q), edge(a, q)];
-                let out = Vec3::new(side * (p[1] - q[1]), 0.0, q[0] - p[0]);
+                let out = Vec3::new(side * (q[1] - p[1]), 0.0, q[0] - p[0]);
                 ledge.polygon(&quad, out.normalize_or(Vec3::Z));
             }
         }

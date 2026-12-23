@@ -202,18 +202,28 @@ fn c172_flight_drives_the_panel_and_dual_controls() -> Result<(), Box<dyn std::e
 fn fuel_pointers_follow_the_tank_order_when_switching_aircraft()
 -> Result<(), Box<dyn std::error::Error>> {
     let mut flight = Flight::new()?;
-    for (vehicle, panels) in [
+    for (vehicle, lb_per_gal, panels) in [
         (
             FreeFlightVehicle::JsbsimP38g,
-            &["fuel_quantity_rear", "fuel_quantity_front"][..],
+            6.0,
+            &[
+                ("fuel_quantity_rear", [0, 1]),
+                ("fuel_quantity_front", [2, 3]),
+            ][..],
         ),
-        (FreeFlightVehicle::JsbsimC172, &["fuel"][..]),
-        (FreeFlightVehicle::JsbsimC172p, &["fuel"][..]),
+        (FreeFlightVehicle::JsbsimC172, 6.0, &[("fuel", [0, 1])][..]),
+        (FreeFlightVehicle::JsbsimC172p, 6.0, &[("fuel", [0, 1])][..]),
+        // Tanks 1 and 4 are outboard and lead the flight model's list.
+        (
+            FreeFlightVehicle::JsbsimWp3d,
+            6.7,
+            &[("fuel_qty_left", [0, 2]), ("fuel_qty_right", [1, 3])][..],
+        ),
     ] {
         flight.select_vehicle(vehicle)?;
         let art = flight.display_articulation();
         let needles = art.instrument_needles;
-        for (pair, name) in panels.iter().enumerate() {
+        for (name, tanks) in panels {
             let face = flight
                 .gauges
                 .dials()
@@ -222,11 +232,11 @@ fn fuel_pointers_follow_the_tank_order_when_switching_aircraft()
                 .find(|d| d.instrument == *name)
                 .ok_or("missing fuel gauge")?;
             assert!(!needles.flagged(face.slot), "{vehicle:?} {name}");
-            for hand in 0..2 {
+            for (hand, &tank) in tanks.iter().enumerate() {
                 let channel = InstrumentNeedles::channel(face.slot, hand).ok_or("fuel pointer")?;
                 assert!(needles.visible(channel), "{vehicle:?} {name} {hand}");
-                let lbs = art.gauges.fuel_tanks_lbs[2 * pair + hand].ok_or("missing tank")?;
-                let expected = face.dial.pose(&primary((lbs / 6.0) as f32, None));
+                let lbs = art.gauges.fuel_tanks_lbs[tank].ok_or("missing tank")?;
+                let expected = face.dial.pose(&primary((lbs / lb_per_gal) as f32, None));
                 let angle = f64::from(expected.pointers[hand].angle_rad);
                 let delta = angle_diff_deg(needles.angle_rad(channel), angle);
                 assert!(

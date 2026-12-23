@@ -124,12 +124,17 @@ impl MeshBuilder {
     /// Sweeps a continuous round conduit along `points` using parallel-transport frames.
     pub(crate) fn conduit(&mut self, points: &[Vec3], r: f32, sides: u32) {
         let mut rings = Vec::with_capacity(points.len());
-        let mut side = Vec3::ZERO;
+        let mut carried: Option<(Vec3, Vec3)> = None;
         for (i, &p) in points.iter().enumerate() {
             let a = points.get(i.saturating_sub(1)).copied().unwrap_or(p);
             let b = points.get(i.wrapping_add(1)).copied().unwrap_or(p);
             let axis = (b - a).normalize_or(Vec3::Y);
-            side = (side - axis * axis.dot(side)).normalize_or(axis.any_orthonormal_vector());
+            // Turned with the axis: projecting it instead loses it round a square corner.
+            let side = carried.map_or_else(
+                || axis.any_orthonormal_vector(),
+                |(was, side)| glam::Quat::from_rotation_arc(was, axis) * side,
+            );
+            carried = Some((axis, side));
             let v = axis.cross(side);
             rings.push(
                 (0..sides)

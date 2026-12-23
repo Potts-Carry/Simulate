@@ -18,6 +18,9 @@ pub(in crate::dials) enum Blade {
     Quantity,
     Hydraulic,
     Suction,
+    Lance,
+    Strip,
+    Subdial,
     #[serde(skip)]
     Hour,
     #[serde(skip)]
@@ -150,6 +153,9 @@ impl Blade {
             Self::Manifold => MANIFOLD,
             Self::Coolant => COOLANT,
             Self::Pressure => PRESSURE,
+            Self::Lance => LANCE,
+            Self::Strip => STRIP,
+            Self::Subdial => SUBDIAL,
         }
     }
 }
@@ -337,6 +343,35 @@ const PRESSURE: &[[f32; 2]] = &[
     [0.026, -0.475],
     [0.033, -0.434],
     [0.036, -0.083],
+];
+
+// The three hands of the T56 gauges, off a photograph of a P-3C panel: a wedge, a blunt
+// strip, and the short hand of an inner dial.
+const LANCE: &[[f32; 2]] = &[
+    [-0.031, -0.02],
+    [-0.041, -0.42],
+    [-0.031, -0.72],
+    [0., -0.87],
+    [0.031, -0.72],
+    [0.041, -0.42],
+    [0.031, -0.02],
+];
+
+const STRIP: &[[f32; 2]] = &[
+    [-0.037, -0.11],
+    [-0.037, -0.84],
+    [-0.018, -0.875],
+    [0.018, -0.875],
+    [0.037, -0.84],
+    [0.037, -0.11],
+];
+
+const SUBDIAL: &[[f32; 2]] = &[
+    [-0.024, 0.06],
+    [-0.03, -0.14],
+    [0., -0.27],
+    [0.03, -0.14],
+    [0.024, 0.06],
 ];
 
 const SHORT_TAIL: &[[f32; 2]] = &[

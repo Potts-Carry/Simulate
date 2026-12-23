@@ -23,6 +23,7 @@ mod needle;
 mod placard;
 pub(super) use placard::Inscription;
 mod pressure;
+mod print;
 mod tape;
 #[cfg(test)]
 mod tests;
@@ -35,9 +36,7 @@ use placard::Placards;
 use glam::{DMat4, Vec2, Vec3};
 use indicate_instrument_scene::Rgba8;
 use sim_core::InstrumentNeedles;
-use sim_indicate::{
-    FaceTable, PanelDials, PointerBuild, SlotDial, Typeface, bake_face, bake_off_flag,
-};
+use sim_indicate::{FaceTable, PanelDials, PointerBuild, SlotDial, Typeface, bake_off_flag};
 use tracing::warn;
 
 use self::atlas::AtlasBuilder;
@@ -86,15 +85,16 @@ fn face_geometry(face: &UsdMeshPart) -> Option<(Vec3, f32)> {
     Some(((lo + hi) * 0.5, (hi.x - lo.x) * 0.5))
 }
 
-/// The slot dial a face part is named after.
+/// The slot dial a face part is named after. A face of an instrument the layout
+/// has in another slot is a repeater: it shares that slot's print and hands.
 fn dial_for<'a>(path: &str, dials: &'a PanelDials) -> Option<&'a SlotDial> {
     let mut segments = path.rsplit('/');
     let instrument = segments.next()?;
     let slot = segments.next()?;
-    dials
-        .slots()
-        .iter()
-        .find(|d| d.name == slot && d.instrument == instrument)
+    let fitted = || dials.slots().iter().filter(|d| d.instrument == instrument);
+    fitted()
+        .find(|d| d.name == slot)
+        .or_else(|| fitted().next())
 }
 
 /// A face part's frame: its centre, half-side and metres per millimetre
@@ -132,6 +132,10 @@ pub(super) fn attach_pack(
         .printed(&artwork)
         .map_err(|err| warn!(error=%err, "instrument artwork"))
         .ok()?;
+    let cases = layered::cases(parts, &artwork.layered)
+        .map_err(|err| warn!(error = %err, "layered instruments"))
+        .ok()?;
+    let mounts: Vec<&Mount> = mounts.iter().chain(&cases).collect();
     let typefaces = sim_pack::resolve_typefaces(pack).unwrap_or_else(|err| {
         warn!(error = %err, "dials fall back to the reference face");
         Vec::new()
@@ -161,7 +165,7 @@ pub(super) fn attach_pack(
             slot,
             fixed: artwork.fixed,
         },
-        mounts,
+        &mounts,
     )
 }
 
@@ -194,7 +198,7 @@ fn attach(
     dials: &PanelDials,
     lettering: &FaceTable<'_>,
     placards: &Placards,
-    mounts: &[Mount],
+    mounts: &[&Mount],
 ) -> Option<DisplayAtlas> {
     let faces: Vec<(usize, &SlotDial)> = parts
         .iter()
@@ -211,15 +215,10 @@ fn attach(
     }
     card::bind_backings(parts, dials);
     let started = web_time::Instant::now();
-    let strips = drum::bake_strips(&faces, lettering);
+    let prints = print::Prints::bake(faces.iter().map(|(_, dial)| *dial), lettering);
     let lettered = placard::bake(parts, placards, lettering);
     let mut layered = layered::Artwork::collect(mounts);
-    let cells = usize::from(radios)
-        + faces.len()
-        + strips.iter().flatten().count()
-        + lettered.len()
-        + 1
-        + layered.count();
+    let cells = usize::from(radios) + prints.count() + lettered.len() + 1 + layered.count();
     let mut atlas = AtlasBuilder::new(u32::try_from(cells).ok()?, FACE_PX);
     let mut cell = 0_u32..;
     if radios {
@@ -228,32 +227,15 @@ fn attach(
     let flag = bake_off_flag(FLAG_PX[0], FLAG_PX[1])
         .ok()
         .and_then(|bake| Some(atlas.place(cell.next()?, [bake.width, bake.height], &bake.rgba)));
+    let places = prints.place(&mut atlas, &mut cell)?;
     let mut moving = Vec::new();
-    for ((index, slot), strip) in faces.iter().zip(&strips) {
-        let face = match bake_face(&slot.dial, FACE_PX, lettering) {
-            Ok(face) => face,
-            Err(err) => {
-                warn!(slot = %slot.name, error = %err, "dial face did not bake");
-                continue;
-            }
-        };
-        let [u0, v0, du, dv] = atlas.place(cell.next()?, [face.width, face.height], &face.rgba);
-        let strip = strip.as_ref().and_then(|(bake, rows)| {
-            let rect = atlas.place(cell.next()?, [bake.width, bake.height], &bake.rgba);
-            Some((rect, *rows))
-        });
-        // The bake spans the case; the quad spans the visible face.
-        let share = slot.dial.face_radius_mm() / (0.5 * slot.dial.case_diameter_mm());
-        let inset = 0.5 * (1.0 - share);
-        let Some(part) = parts.get_mut(*index) else {
+    for (index, slot) in &faces {
+        let (Some(place), Some(part)) = (places.get(&slot.slot), parts.get_mut(*index)) else {
             continue;
         };
-        part.surface = PartSurface::Display {
-            uv_rect: [u0 + du * inset, v0 + dv * inset, du * share, dv * share],
-            glow_rgb: slot.dial.glow().map_or([0.0; 3], linear_rgb),
-        };
+        part.surface = place.surface(&slot.dial);
         moving.extend(needle_parts(part, slot));
-        moving.extend(window_and_flag(part, slot, strip, flag));
+        moving.extend(window_and_flag(part, slot, place.strip, flag));
     }
     placard::apply(parts, &mut atlas, &mut cell, lettered);
     layered.install(parts, mounts, lettering, &mut atlas, cell)?;

@@ -222,7 +222,17 @@ fn loft_blade_band(r0: f32, r1: f32, steps: usize, cap_tip: bool) -> MeshBuilder
         .collect();
     mesh.loft(&rings, false, Inside::Axis);
     if cap_tip && let Some(end) = rings.last() {
-        mesh.polygon(end, Vec3::X);
+        // A fan would fold over itself across the camber: bridge the two faces instead.
+        let half = end.len() / 2;
+        let face: Vec<Vec3> = end.iter().take(half.wrapping_add(1)).copied().collect();
+        let back: Vec<Vec3> = end
+            .iter()
+            .skip(half)
+            .chain(end.first())
+            .rev()
+            .copied()
+            .collect();
+        mesh.loft_open(&[face, back], Inside::Point(Vec3::X * r0));
     }
     mesh
 }

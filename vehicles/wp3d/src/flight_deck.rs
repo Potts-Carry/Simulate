@@ -1,6 +1,6 @@
 //! Three-crew Lockheed WP-3D Orion flight deck (Captain, Co-Pilot, Flight Engineer):
 //! structural cockpit shell, glareshield with four engine fire E-handles, punched main
-//! instrument panel with 26 live Indicate dials, dual 4+4 ganged center pedestal quadrant,
+//! instrument panel with live dials and displays, dual 4+4 ganged center pedestal quadrant,
 //! overhead systems and 4x4 oil/hydraulic gauge cluster, dual Lockheed W-yokes and rudder
 //! pedals, three crew seats with Captain pilot figure, and engraved placards.
 
@@ -11,6 +11,7 @@ mod levers;
 mod overhead;
 mod panel;
 mod panel_bezels;
+mod panel_displays;
 mod panel_layout;
 mod pedestal;
 mod placards;
@@ -88,11 +89,9 @@ pub(crate) fn flight_deck_prims() -> Vec<Wp3dMeshPrim> {
 // --- Shared flight-deck linear PBR material palette ---
 
 /// Matte dark charcoal instrument board (`FS 36118` / classic NOAA finish).
-pub(super) const BOARD_CHARCOAL: Wp3dMaterial = mat([0.042, 0.046, 0.050], 0.14, 0.62);
+pub(super) const BOARD_CHARCOAL: Wp3dMaterial = mat([0.036, 0.042, 0.039], 0.14, 0.62);
 /// Anodized satin black instrument bezel metal.
 pub(super) const BEZEL_BLACK: Wp3dMaterial = mat([0.022, 0.023, 0.026], 0.36, 0.38);
-/// Distinctive Lockheed P-3 orange-red anodized TIT limit bezel ring.
-pub(super) const BEZEL_TIT_ORANGE: Wp3dMaterial = mat([0.52, 0.095, 0.024], 0.28, 0.36);
 /// Matte black dial blank backing (visible only when a display atlas is absent).
 pub(super) const DIAL_BLANK: Wp3dMaterial = mat([0.018, 0.019, 0.022], 0.0, 0.90);
 /// Recessed anti-reflective instrument crystal cover glass.
@@ -143,9 +142,9 @@ pub(super) const POINTER_WHITE: Wp3dMaterial = mat([0.86, 0.86, 0.82], 0.0, 0.42
 /// Cream sheepskin pilot seat bottom cushion (`cockpit_01`).
 pub(super) const SHEEPSKIN_CREAM: Wp3dMaterial = mat([0.50, 0.48, 0.44], 0.0, 0.94);
 /// Tan-brown padded Hardman seat headrest (`cockpit_01`).
-pub(super) const HEADREST_TAN: Wp3dMaterial = mat([0.350, 0.170, 0.058], 0.0, 0.92);
+pub(super) const HEADREST_TAN: Wp3dMaterial = mat([0.350, 0.190, 0.085], 0.0, 0.92);
 /// Mahogany-brown hinged crew seat armrests (`cockpit_01`).
-pub(super) const ARMREST_BROWN: Wp3dMaterial = mat([0.19, 0.065, 0.035], 0.0, 0.62);
+pub(super) const ARMREST_BROWN: Wp3dMaterial = mat([0.17, 0.055, 0.042], 0.0, 0.62);
 /// Slate-blue woven 5-point seat harness webbing (`cockpit_01`).
 pub(super) const HARNESS_SLATE: Wp3dMaterial = mat([0.115, 0.165, 0.175], 0.0, 0.86);
 /// Olive-drab seatback survival pouch and acoustic curtain folds.

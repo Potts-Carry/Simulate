@@ -11,10 +11,12 @@ use serde::Deserialize;
 
 use crate::{FaceBake, FaceTable, PanelError};
 
+mod flight_deck;
+mod law;
 mod mechanics;
 mod readout;
 use mechanics::Drive;
-pub use mechanics::{Link, Pose, gyros};
+pub use mechanics::{Link, Pose, airframe, gyros};
 
 #[cfg(test)]
 mod tests;
@@ -49,6 +51,12 @@ pub struct Plate {
     drive: Drive,
     start: usize,
     end: usize,
+    /// Number of the drawing, for a plate drawn here rather than exported.
+    #[serde(skip)]
+    drawing: Option<usize>,
+    /// Whether the plate is part of the picture on a lit screen.
+    #[serde(skip)]
+    pub lit: bool,
 }
 
 /// One of the two independent radio channels or an unconnected instrument.
@@ -67,7 +75,9 @@ impl Plate {
     /// The Indicate scene for this plate, in pilot coordinates.
     #[must_use]
     pub fn scene(&self) -> &'static [u8] {
-        SCENES.get(self.start..self.end).unwrap_or_default()
+        self.drawing
+            .map_or_else(|| SCENES.get(self.start..self.end), flight_deck::scene)
+            .unwrap_or_default()
     }
 
     /// Bind this plate to its instrument's receiver and size.
@@ -136,7 +146,11 @@ fn catalogue() -> Option<Catalogue> {
 #[must_use]
 pub fn profile(name: &str, input: Input) -> Option<&'static [Plate]> {
     static BOOK: OnceLock<Option<Catalogue>> = OnceLock::new();
-    let plates = BOOK.get_or_init(catalogue).as_ref()?.profiles.get(name)?;
+    let book = BOOK.get_or_init(catalogue).as_ref()?;
+    let plates = match book.profiles.get(name) {
+        Some(plates) => plates.as_slice(),
+        None => flight_deck::profile(name)?,
+    };
     let radio = plates.iter().any(|p| p.drive == Drive::NavFlag);
-    (radio == (input != Input::None)).then_some(plates.as_slice())
+    (radio == (input != Input::None)).then_some(plates)
 }

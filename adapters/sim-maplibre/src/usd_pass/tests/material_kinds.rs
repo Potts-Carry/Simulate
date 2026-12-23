@@ -59,9 +59,13 @@ fn the_orions_screens_light_up_in_their_own_colours_and_its_prints_do_not() {
             let night = SCREEN_RADIANCE * SCREEN_NIGHT_SHARE;
             let metallic = orion.parts()[draw.part_index].material.metallic;
             assert_eq!(draw.uniform.emissive, [night, night, night, metallic]);
-            assert!(draw.uniform.display[2] > 0.0, "a screen without a picture");
             let path = &orion.parts()[draw.part_index].prim_path;
-            path.rsplit('/').nth(1).unwrap()
+            let [u, v, width, _] = draw.uniform.display;
+            // A plate raised on a screen is one flat colour: a point of the atlas.
+            let flat = path.contains("/Plate") && u > 0.0 && v > 0.0;
+            assert!(width > 0.0 || flat, "{path}: a screen without a picture");
+            let face = path.split("/Plate").next().unwrap();
+            face.rsplit('/').nth(1).unwrap()
         })
         .collect();
     screens.sort_unstable();
@@ -70,8 +74,12 @@ fn the_orions_screens_light_up_in_their_own_colours_and_its_prints_do_not() {
         screens,
         [
             "avaps_dropsonde_display",
+            "copilot_attitude",
+            "copilot_situation",
+            "directional_gyro",
             "doppler_tdr_console",
             "flight_director_profile",
+            "gyro_horizon",
             "laptop_chart",
             "weather_radar_ppi",
         ]
@@ -82,6 +90,7 @@ fn the_orions_screens_light_up_in_their_own_colours_and_its_prints_do_not() {
     };
     for print in [
         "/flight_airspeed/airspeed",
+        "/standby_attitude/gauge",
         "/Placards/VmoMmoLimits",
         "/flight_level_log/print",
     ] {

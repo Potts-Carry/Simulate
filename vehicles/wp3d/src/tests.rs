@@ -2,6 +2,7 @@
 //! and classic NOAA skin/livery verification suite for `sim-wp3d`.
 
 mod enclosure;
+mod facing;
 mod gear_sweep;
 mod interior_clearance;
 mod silhouette;

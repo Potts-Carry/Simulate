@@ -1,10 +1,10 @@
 //! Motion in the plane of the face. A tilted rate gyro also responds to
 //! roll during entry into a turn. The slip ball responds to force alone.
 
-use super::Input;
+use super::{Input, law};
 use crate::{AircraftState, GaugeState, Sig};
 use serde::Deserialize;
-use sim_core::analog::{Panel, Receiver, Sense};
+use sim_core::analog::{Airframe, Panel, Receiver, Sense};
 
 /// Apply the physical gyro and tube response to resolved Indicate samples.
 /// A zero time step settles a new aircraft or a time jump immediately.
@@ -35,6 +35,19 @@ pub fn gyros(state: &GaugeState, flight: Option<&AircraftState>, prev: Panel, dt
         coordinator_rad_s: damp(prev.coordinator_rad_s, turn, dt_s, 0.38),
         lateral_m_s2: damp(prev.lateral_m_s2, shown(data.slip_lat_mps2), dt_s, 0.25),
         ..Panel::default()
+    }
+}
+
+/// The needles of an airframe's own gauges follow their readings with a lag.
+/// Lamps and shutters do not.
+#[must_use]
+pub fn airframe(now: Airframe, prev: Airframe, dt_s: f64) -> Airframe {
+    Airframe {
+        radar_height_m: damp(prev.radar_height_m, now.radar_height_m, dt_s, 0.10),
+        incidence_rad: damp(prev.incidence_rad, now.incidence_rad, dt_s, 0.40),
+        air_temperature_c: damp(prev.air_temperature_c, now.air_temperature_c, dt_s, 5.0),
+        flap_deg: damp(prev.flap_deg, now.flap_deg, dt_s, 0.30),
+        ..now
     }
 }
 
@@ -69,6 +82,16 @@ pub(super) enum Drive {
     NavFlag,
     GlideFlag,
     HeadingFlag,
+    /// Hand of a radar altimeter, out of sight above its scale.
+    RadarHeight,
+    /// Shutter over the OFF label of a radar altimeter that reads.
+    RadarShutter,
+    Incidence,
+    AirTemperature,
+    Flaps,
+    GearDown,
+    GearMoving,
+    GearUp,
 }
 
 /// A mechanical connection established when a plane is composed.
@@ -163,6 +186,33 @@ impl Drive {
             Self::HeadingFlag => panel.magnetic_rad.is_none().then_some(fixed),
             Self::AttitudeFlag => panel.attitude_rad.is_none().then_some(fixed),
             Self::TurnFlag => panel.coordinator_rad_s.is_none().then_some(fixed),
+            _ => self.airframe(&panel.airframe),
         }
     }
+
+    fn airframe(self, of: &Airframe) -> Option<[f32; 3]> {
+        let hand = |deg: f32| [deg.to_radians(), 0., 0.];
+        let gear =
+            |shown: fn(f32) -> bool| of.gear_extension.filter(|g| shown(*g)).map(|_| [0.; 3]);
+        match self {
+            Self::RadarHeight => radar_feet(of).map(|ft| hand(law::RADAR_FT.at(ft))),
+            Self::RadarShutter => radar_feet(of).map(|_| [0.; 3]),
+            Self::Incidence => Some(hand(law::INCIDENCE_DEG.at(of.incidence_rad?.to_degrees()))),
+            Self::AirTemperature => Some(hand(law::AIR_C.at(of.air_temperature_c?))),
+            Self::Flaps => {
+                let percent = law::FLAP_TRAVEL_PERCENT.at(of.flap_deg?);
+                Some(hand(law::FLAP_PERCENT.at(percent)))
+            }
+            Self::GearDown => gear(|g| g > 0.99),
+            Self::GearMoving => gear(|g| (0.01..=0.99).contains(&g)),
+            Self::GearUp => gear(|g| g < 0.01),
+            _ => None,
+        }
+    }
+}
+
+/// What a radar altimeter reads, feet, up to the end of its scale.
+fn radar_feet(of: &Airframe) -> Option<f32> {
+    let ft = of.radar_height_m? / 0.3048;
+    (ft <= law::RADAR_FT.end()).then_some(ft)
 }
