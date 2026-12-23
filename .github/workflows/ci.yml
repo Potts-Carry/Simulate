@@ -59,7 +59,8 @@ jobs:
 
   test-native:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # A cold build alone takes half an hour, and only a finished job saves the cache.
+    timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
