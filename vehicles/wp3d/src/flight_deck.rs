@@ -1,7 +1,7 @@
 //! Three-crew Lockheed WP-3D Orion flight deck (Captain, Co-Pilot, Flight Engineer):
 //! structural cockpit shell, glareshield with four engine fire E-handles, punched main
 //! instrument panel with live dials and displays, dual 4+4 ganged center pedestal quadrant,
-//! overhead systems and 4x4 oil/hydraulic gauge cluster, dual Lockheed W-yokes and rudder
+//! overhead systems and engine oil gauges, dual Lockheed W-yokes and rudder
 //! pedals, three crew seats with Captain pilot figure, and engraved placards.
 
 mod controls;
@@ -9,6 +9,7 @@ mod fittings;
 mod glareshield;
 mod levers;
 mod overhead;
+mod overhead_gauges;
 mod panel;
 mod panel_bezels;
 mod panel_displays;
@@ -116,10 +117,10 @@ pub(super) const MACHINED_ALU: Wp3dMaterial = mat([0.66, 0.68, 0.70], 0.86, 0.24
 pub(super) const CADMIUM: Wp3dMaterial = mat([0.42, 0.41, 0.37], 0.82, 0.34);
 /// Cream enamel of the large elevator trim wheels (`cockpit_05`).
 pub(super) const TRIM_WHEEL_CREAM: Wp3dMaterial = mat([0.48, 0.45, 0.36], 0.0, 0.48);
-/// Worn blue-grey paint of the overhead switch panels (`cockpit_03`).
-pub(super) const OVERHEAD_BLUE_GREY: Wp3dMaterial = mat([0.050, 0.058, 0.066], 0.05, 0.50);
-/// Yellow-green lit gauge markings (`cockpit_02`).
-pub(super) const GAUGE_LIT: Wp3dMaterial = glowing([0.55, 0.60, 0.22], [0.26, 0.30, 0.07]);
+/// Worn pale blue-grey paint of the overhead switch panels (`cockpit_01`, `cockpit_03`).
+pub(super) const OVERHEAD_BLUE_GREY: Wp3dMaterial = mat([0.170, 0.188, 0.190], 0.03, 0.50);
+/// Yellowed clear plastic of the large switch covers (`cockpit_03`).
+pub(super) const SWITCH_COVER: Wp3dMaterial = mat([0.46, 0.38, 0.24], 0.0, 0.30);
 /// Dark coated face of an electronic display.
 pub(super) const PLACARD_BLUE_GLASS: Wp3dMaterial = mat([0.010, 0.013, 0.018], 0.0, 0.16);
 /// Tan/beige phenolic power lever grips (verified on NOAA `N42RF` `cockpit_01`).

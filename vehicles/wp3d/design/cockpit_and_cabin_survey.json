@@ -455,7 +455,7 @@
         },
         {
           "id": "starboard_overhead",
-          "contents": "4x4 Oil Pressure / Oil Temp / Hydraulic / Gearbox mini-gauge cluster (visible cockpit_02), pressurization & cabin ECS, lighting dimmers"
+          "contents": "Round flush gauges, four across in at least four rows, behind a staggered group of larger pale-rimmed gauges (visible cockpit_01; replaced by a five-row screen in cockpit_02). Assumed engine oil temperature, pressures, quantity and cooler flaps; row of switches aft (cockpit_03)"
         }
       ],
       "overhead_ditching_escape_hatch_fs_in": [

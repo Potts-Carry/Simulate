@@ -142,7 +142,14 @@ pub(super) const INTERIOR_SHOTS: &[Shot] = &[
         [0.0, -0.560, 0.150],
         44.0,
     ),
-    // 4. Dual 4+4 ganged power levers, AFCS pedestal & overhead 4x4 oil/hyd subpanel.
+    // 3c. Overhead oil gauges, looked up at from between the seats.
+    shot(
+        "cockpit_overhead_gauges",
+        [0.800, 9.417, 1.123],
+        [-0.300, -0.330, -0.450],
+        46.0,
+    ),
+    // 4. Dual 4+4 ganged power levers and AFCS pedestal.
     shot(
         "cockpit_pedestal_and_overhead",
         [0.000, 9.450, 0.203],
