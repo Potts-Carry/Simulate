@@ -40,7 +40,8 @@ impl GateNoise {
     }
 
     /// One zero-mean, unit-variance Gaussian draw, by Box-Muller.
-    fn gaussian(self, gate: u32) -> f64 {
+    #[must_use]
+    pub fn gaussian(self, gate: u32) -> f64 {
         let first = mix(self.radial_key ^ u64::from(gate));
         let second = mix(first);
         libm::sqrt(-2.0 * libm::log(unit(first))) * libm::cos(TAU * unit(second))

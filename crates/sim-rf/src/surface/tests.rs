@@ -34,6 +34,16 @@ fn a_rougher_sea_echoes_more_until_the_fit_ends() {
     assert_eq!(sea_db(0.01, 3.0), sea_db(0.1, 3.0));
 }
 
+/// From overhead: 0.61 over the mean square slope, 0.0542 in 10 m/s of wind.
+#[test]
+fn a_sea_struck_from_overhead_glints_and_a_calm_one_glints_brighter() {
+    let state = sea_state_from_wind(10.0);
+    assert!((sea_db(90.0, state) - 10.51).abs() < 0.05);
+    assert!(sea_db(90.0, 1.0) > sea_db(90.0, state) + 3.0);
+    // Forty-five degrees off, no facet leans that far.
+    assert!(sea_db(45.0, state) < sea_db(90.0, state) - 25.0);
+}
+
 #[test]
 fn land_echoes_more_the_steeper_it_is_struck() {
     let straight_down = land_backscatter_db(core::f64::consts::FRAC_PI_2);

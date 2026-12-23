@@ -17,6 +17,12 @@ const ICE_ECHO_RATIO: f64 = 0.224;
 /// Below this rate, mm/h, a gate holds no precipitation.
 const TRACE_RATE_MM_H: f64 = 0.01;
 
+/// Air density the fall speed of rain is referred to, kg/m^3.
+const SEA_LEVEL_DENSITY_KG_M3: f64 = 1.225;
+/// Fall speed of snow and ice crystals, m/s. Assumed: a round figure for
+/// aggregates.
+pub const ICE_FALL_M_S: f64 = 1.0;
+
 /// Rows of ITU-R P.838-3 table 5 that span the C and X bands: frequency in
 /// GHz, then `k` and `alpha` for horizontal polarisation.
 const ATTENUATION_ROWS: [(f64, f64, f64); 9] = [
@@ -105,6 +111,46 @@ impl RainLoss {
     }
 }
 
+/// Share of the precipitation in `air` that is liquid, or `None` where nothing
+/// a radar sees is falling.
+fn liquid_share(air: &AtmosphereSample) -> Option<f64> {
+    match air.weather.precip_kind {
+        PrecipitationKind::None | PrecipitationKind::Dust => None,
+        PrecipitationKind::Snow
+        | PrecipitationKind::SnowPellets
+        | PrecipitationKind::IcePellets => Some(0.0),
+        PrecipitationKind::Drizzle
+        | PrecipitationKind::Rain
+        | PrecipitationKind::FreezingDrizzle
+        | PrecipitationKind::FreezingRain
+        | PrecipitationKind::Hail => {
+            Some((1.0 + (air.temperature_k - FREEZING_K) / GLACIATION_SPAN_K).clamp(0.0, 1.0))
+        }
+    }
+}
+
+/// Speed at which rain of `reflectivity`, `mm^6/m^3`, falls through air of
+/// `density_kg_m3`: `2.6 Z^0.107` of Joss and Waldvogel (1970), good to about
+/// 1 m/s, sped up in thin air after Foote and du Toit (1969).
+#[must_use]
+pub fn rain_fall_m_s(reflectivity: f64, density_kg_m3: f64) -> f64 {
+    let thin = libm::pow(SEA_LEVEL_DENSITY_KG_M3 / density_kg_m3.max(0.05), 0.4);
+    2.6 * libm::pow(reflectivity.max(0.0), 0.107) * thin
+}
+
+/// Speed at which the precipitation in `air`, echoing as `reflectivity`,
+/// falls through it.
+#[must_use]
+pub fn fall_speed_m_s(air: &AtmosphereSample, reflectivity: f64) -> f64 {
+    let liquid = liquid_share(air).unwrap_or(0.0);
+    let rain = if liquid > 0.0 {
+        rain_fall_m_s(reflectivity, air.density_kg_m3)
+    } else {
+        0.0
+    };
+    liquid * rain + (1.0 - liquid) * ICE_FALL_M_S
+}
+
 /// What the beam meets at one point.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Scatter {
@@ -121,18 +167,8 @@ impl Scatter {
     #[must_use]
     pub fn of_air(air: &AtmosphereSample, rain: &RainReflectivity, loss: &RainLoss) -> Self {
         let rate = air.weather.precip_rate_mm_h;
-        let liquid = match air.weather.precip_kind {
-            PrecipitationKind::None | PrecipitationKind::Dust => return Self::default(),
-            PrecipitationKind::Snow
-            | PrecipitationKind::SnowPellets
-            | PrecipitationKind::IcePellets => 0.0,
-            PrecipitationKind::Drizzle
-            | PrecipitationKind::Rain
-            | PrecipitationKind::FreezingDrizzle
-            | PrecipitationKind::FreezingRain
-            | PrecipitationKind::Hail => {
-                (1.0 + (air.temperature_k - FREEZING_K) / GLACIATION_SPAN_K).clamp(0.0, 1.0)
-            }
+        let Some(liquid) = liquid_share(air) else {
+            return Self::default();
         };
         if rate.is_nan() || rate <= TRACE_RATE_MM_H {
             return Self::default();

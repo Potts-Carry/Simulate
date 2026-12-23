@@ -225,13 +225,10 @@ impl Trace<'_> {
         if sight.elevation_rad < self.horizon_rad || grazing_rad <= 0.0 {
             return Ok(0.0);
         }
-        let backscatter_db = self.scene.ground_backscatter_db(
-            range_m,
-            &self.track.point(distance_m, 0.0),
-            patch,
-            self.spec.set.frequency_hz,
-            grazing_rad,
-        )?;
+        let at = self.track.point(distance_m, 0.0);
+        let sea_state = self.scene.sea_state_at(range_m, &at, patch)?;
+        let backscatter_db =
+            patch.backscatter_db(self.spec.set.frequency_hz, grazing_rad, sea_state);
         let response = two_way_response(
             sight.elevation_rad.to_degrees() - self.axis_deg,
             self.spec.set.vertical_beamwidth_deg,

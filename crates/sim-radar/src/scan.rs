@@ -2,14 +2,13 @@
 
 use std::sync::Arc;
 
-use glam::DVec3;
 use sim_geo::Geodetic;
-use sim_rf::{GateNoise, GroundTrack, RfScene, detection_ratio, to_db};
+use sim_rf::{GateNoise, RfScene, detection_ratio, to_db};
 use sim_spacetime::{SimInstant, TickSpan};
 use world_propagation::SPEED_OF_LIGHT_M_S;
 
 use crate::trace::{Pointing, trace};
-use crate::{RadarError, RadarSpec};
+use crate::{RadarError, RadarPlatform, RadarSpec};
 
 #[cfg(test)]
 mod tests;
@@ -43,50 +42,6 @@ impl Default for RadarControls {
             range_nm: 80.0,
             gain_db: 0.0,
         }
-    }
-}
-
-/// The aircraft carrying the antenna.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct RadarPlatform {
-    /// When the state below holds.
-    pub at: SimInstant,
-    /// Antenna position; height above the reference ellipsoid.
-    pub position: Geodetic,
-    /// Velocity over the ground, north-east-down, m/s.
-    pub velocity_ned_m_s: DVec3,
-    /// True heading, radians.
-    pub heading_rad: f64,
-    /// Pitch, nose up positive, radians.
-    pub pitch_rad: f64,
-    /// Roll, right wing down positive, radians.
-    pub roll_rad: f64,
-}
-
-impl RadarPlatform {
-    fn is_finite(&self) -> Result<(), RadarError> {
-        for (field, value) in [
-            ("latitude", self.position.lat_rad),
-            ("longitude", self.position.lon_rad),
-            ("height", self.position.height_m),
-            ("velocity", self.velocity_ned_m_s.length_squared()),
-            ("heading", self.heading_rad),
-            ("pitch", self.pitch_rad),
-            ("roll", self.roll_rad),
-        ] {
-            if !value.is_finite() {
-                return Err(RadarError::NonFinitePlatform { field });
-            }
-        }
-        Ok(())
-    }
-
-    /// Where the antenna was `ago_s` before this state, on a straight path.
-    fn position_before(&self, ago_s: f64) -> Geodetic {
-        let v = self.velocity_ned_m_s;
-        let height_m = self.position.height_m + v.z * ago_s;
-        let track = GroundTrack::from_bearing(&self.position, libm::atan2(v.y, v.x));
-        track.point(-libm::hypot(v.x, v.y) * ago_s, height_m)
     }
 }
 
@@ -235,7 +190,7 @@ impl WeatherRadar {
         if !self.controls.transmitting {
             return Ok(0);
         }
-        platform.is_finite()?;
+        platform.require_finite()?;
         let period = self.spec.radial_period().ticks_u128().max(1);
         let due = platform.at.ticks_u128() / period;
         if self.newest.is_some_and(|newest| newest > due) {

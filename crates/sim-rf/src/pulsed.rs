@@ -93,6 +93,19 @@ impl PulsedRadar {
         SPEED_OF_LIGHT_M_S / self.frequency_hz
     }
 
+    /// Fastest radial speed that reads true, m/s. Faster ones wrap round to the
+    /// other sign: from pulse to pulse the echo turns by over half a cycle.
+    #[must_use]
+    pub fn nyquist_m_s(&self) -> f64 {
+        self.wavelength_m() * self.pulse_rate_hz / 4.0
+    }
+
+    /// Longest range whose echo is back before the next pulse leaves, metres.
+    #[must_use]
+    pub fn unambiguous_range_m(&self) -> f64 {
+        SPEED_OF_LIGHT_M_S / (2.0 * self.pulse_rate_hz)
+    }
+
     /// Peak antenna gain as a ratio, derived from the beamwidths: the gain of
     /// a Gaussian beam that loses nothing. A real antenna falls short of it by
     /// a decibel or two.

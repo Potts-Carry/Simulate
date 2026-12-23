@@ -1,5 +1,6 @@
 use core::cell::Cell;
 
+use glam::DVec3;
 use sim_atmosphere::AtmosphereField;
 use sim_rf::{RadarSurface, RfError};
 use sim_spacetime::TICKS_PER_SECOND;

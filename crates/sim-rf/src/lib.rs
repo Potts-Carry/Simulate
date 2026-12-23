@@ -24,7 +24,9 @@ mod surface;
 pub use decibel::{from_db, to_db};
 pub use error::RfError;
 pub use path::{BentEarth, GroundTrack, Sightline};
-pub use precipitation::{RainLoss, RainReflectivity, Scatter};
+pub use precipitation::{
+    ICE_FALL_M_S, RainLoss, RainReflectivity, Scatter, fall_speed_m_s, rain_fall_m_s,
+};
 pub use pulsed::{PulsedRadar, two_way_response};
 pub use receiver::{GateNoise, detection_ratio};
 pub use scene::RfScene;

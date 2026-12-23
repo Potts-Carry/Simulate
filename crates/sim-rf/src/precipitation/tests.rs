@@ -84,3 +84,15 @@ fn between_two_heights_echo_runs_straight_in_decibels() {
     // Clear air has no decibels to run toward.
     assert_eq!(at(1_000.0, 0.4).toward(at(0.0, 0.0), 0.5), at(500.0, 0.2));
 }
+
+#[test]
+fn rain_falls_by_the_published_law_and_faster_in_thin_air() {
+    // 40 dBZ at sea level, worked out by hand.
+    assert!((rain_fall_m_s(1.0e4, 1.225) - 6.965).abs() < 1.0e-3);
+    let aloft = rain_fall_m_s(1.0e4, 1.225 / 2.0) / rain_fall_m_s(1.0e4, 1.225);
+    assert!((aloft - 2.0_f64.powf(0.4)).abs() < 1.0e-12);
+    let falling = |kind, kelvin| fall_speed_m_s(&air(kind, kelvin, RATE), 1.0e4);
+    assert!(falling(PrecipitationKind::Rain, 290.0) > 6.0);
+    assert_eq!(falling(PrecipitationKind::Rain, 250.0), ICE_FALL_M_S);
+    assert_eq!(falling(PrecipitationKind::Snow, 290.0), ICE_FALL_M_S);
+}
