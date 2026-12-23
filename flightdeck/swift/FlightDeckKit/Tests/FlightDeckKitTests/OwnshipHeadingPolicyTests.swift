@@ -127,25 +127,19 @@ struct OwnshipHeadingPolicyTests {
         )
     }
 
-    @Test("ownshipOverlayGeoJson omits heading_deg when withheld while preserving COG ground-track vector")
+    @Test("Without an attitude source and at low speed the mark has no heading, only a track")
     @MainActor
-    func overlayGeoJsonWithholdsHeadingWithoutAircraftAttitude() throws {
+    func markHasNoHeadingWithoutAircraftAttitude() throws {
         let controller = FlightDeckController(body: .earthWgs84Egm96)
         controller.sourceMode = .gdl90LiveUdp
-        // External GNSS without XATT attitude and below 18 kt kinematic synthesis threshold (11.6 kt >= 5 kt vector threshold).
+        // Position without XATT attitude, below the 18 kt from which a heading is taken from the track.
         _ = controller.ingestXPlaneUdpBytes(Data("XGPSMSFS,-74.742,40.583,750.0,245.0,6.0".utf8), nowMs: 1_000)
-        _ = controller.stepFrame(nowMs: 1_100)
-
-        let geoJson = controller.ownshipOverlayGeoJson(is3DPerspective: false)
-        let data = try #require(geoJson.data(using: .utf8))
-        let obj = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        let features = try #require(obj["features"] as? [[String: Any]])
-        let ownFeature = try #require(features.first { ($0["properties"] as? [String: Any])?["kind"] as? String == "ownship_2d" })
-        let vecFeature = features.first { ($0["properties"] as? [String: Any])?["kind"] as? String == "ownship_vector" }
-        let props = try #require(ownFeature["properties"] as? [String: Any])
-
-        #expect(vecFeature != nil)
-        #expect(props["heading_valid"] as? Bool == false)
-        #expect(props["heading_deg"] == nil)
+        let ownship = try #require(controller.stepFrame(nowMs: 1_100)).ownship
+        #expect(ownship.groundTrackTrueDeg != nil)
+        #expect(
+            OwnshipHeadingPolicy.headingForOwnshipMark(
+                ownship: ownship, positionSource: .aircraft, deviceHeadingDeg: nil, deviceHeadingIsTrue: true
+            ) == nil
+        )
     }
 }

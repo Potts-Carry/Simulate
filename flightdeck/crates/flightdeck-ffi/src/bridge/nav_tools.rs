@@ -1,5 +1,5 @@
-//! C-ABI entry points for coordinate formats, bearing references, crossing a point on a bearing,
-//! time on target, leg sequencing, and what a saved plan keeps beside its route text.
+//! C-ABI entry points for coordinate formats, daylight, bearing references, crossing a point on a
+//! bearing, time on target, leg sequencing, and what a saved plan keeps beside its route text.
 
 use core::ffi::c_char;
 
@@ -16,6 +16,7 @@ use flightdeck_map::flight_plan::{
 };
 use flightdeck_map::navdata::search::parse_typed_coordinate;
 use flightdeck_map::tot::{TotInput, format_clock, parse_tot_entry, solve_tot};
+use flightdeck_planning::daylight::Daylight;
 use icao_fpl::WaypointNavOverride;
 use serde_json::json;
 
@@ -47,6 +48,18 @@ pub unsafe extern "C" fn flightdeck_parse_coordinate_json(
 ) -> FlightDeckByteBuffer {
     // SAFETY: Same contract as this function.
     json_ok(&unsafe { read_str(text_utf8) }.and_then(parse_typed_coordinate))
+}
+
+/// Sunrise, sunset and civil twilight on the solar day that contains `at_unix`, as
+/// `{ civilDawnUnix, sunriseUnix, sunsetUnix, civilDuskUnix, isNight }`. An event is `null` where
+/// the sun does not reach its elevation that day.
+#[unsafe(no_mangle)]
+pub extern "C" fn flightdeck_daylight_json(
+    lat_deg: f64,
+    lon_deg: f64,
+    at_unix: i64,
+) -> FlightDeckByteBuffer {
+    json_ok(&Daylight::at(lat_deg, lon_deg, at_unix))
 }
 
 /// Writes a position as UTF-8 `DDMM[N|S]DDDMM[E|W]`, the way an ICAO route does.

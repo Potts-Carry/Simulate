@@ -18,8 +18,9 @@ struct PadPointPositionSection: View {
     }
 
     private var daylight: String {
-        AviationAlmanac.sunriseSunsetUtc(latitudeDeg: point.latitudeDeg, longitudeDeg: point.longitudeDeg)
-            .map { "\($0.sunriseUtc), \($0.sunsetUtc)" } ?? "None"
+        let light = FlightPlanRustBridge.daylight(latDeg: point.latitudeDeg, lonDeg: point.longitudeDeg)
+        let events = [light?.sunriseUnix, light?.sunsetUnix].compactMap { $0 }.map { PadFormat.zulu($0) }
+        return events.isEmpty ? "None" : events.joined(separator: ", ")
     }
 
     private var coordinates: some View {

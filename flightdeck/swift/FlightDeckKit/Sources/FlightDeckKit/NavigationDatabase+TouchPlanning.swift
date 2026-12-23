@@ -311,56 +311,6 @@ extension NavigationDatabaseIndex {
     }
 }
 
-/// Sunrise and sunset for the details of a point.
-public enum AviationAlmanac {
-    /// Computes approximate NOAA astronomical sunrise & sunset (`UTC`, `"HH:MMZ"`) for Earth `(lat, lon)` on `date`.
-    public static func sunriseSunsetUtc(
-        latitudeDeg: Double,
-        longitudeDeg: Double,
-        on date: Date = Date()
-    ) -> (sunriseUtc: String, sunsetUtc: String)? {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
-        guard let dayOfYear = cal.ordinality(of: .day, in: .year, for: date) else { return nil }
-
-        let gamma = (2.0 * .pi / 365.0) * (Double(dayOfYear - 1))
-        let eqTimeMin = 229.18 * (
-            0.000075
-                + 0.001868 * cos(gamma)
-                - 0.032077 * sin(gamma)
-                - 0.014615 * cos(2.0 * gamma)
-                - 0.040849 * sin(2.0 * gamma)
-        )
-        let declRad = 0.006918
-            - 0.399912 * cos(gamma)
-            + 0.070257 * sin(gamma)
-            - 0.006758 * cos(2.0 * gamma)
-            + 0.000907 * sin(2.0 * gamma)
-            - 0.002697 * cos(3.0 * gamma)
-            + 0.00148 * sin(3.0 * gamma)
-
-        let latRad = latitudeDeg * .pi / 180.0
-        let zenithRad = 90.833 * .pi / 180.0
-        let denom = cos(latRad) * cos(declRad)
-        guard abs(denom) > 1e-5 else { return nil }
-        let cosHa = (cos(zenithRad) / denom) - tan(latRad) * tan(declRad)
-        guard (-1.0...1.0).contains(cosHa) else { return nil }
-
-        let haDeg = acos(cosHa) * 180.0 / .pi
-        let sunriseMinUtc = (720.0 - 4.0 * (longitudeDeg + haDeg) - eqTimeMin)
-            .truncatingRemainder(dividingBy: 1_440.0)
-        let sunsetMinUtc = (720.0 - 4.0 * (longitudeDeg - haDeg) - eqTimeMin)
-            .truncatingRemainder(dividingBy: 1_440.0)
-
-        func fmt(_ rawMin: Double) -> String {
-            let norm = rawMin < 0 ? rawMin + 1_440.0 : rawMin
-            let total = Int(norm.rounded()) % 1_440
-            return String(format: "%02d:%02dZ", total / 60, total % 60)
-        }
-        return (fmt(sunriseMinUtc), fmt(sunsetMinUtc))
-    }
-}
-
 /// Live aviation weather (`METAR` / `TAF`) snapshot fetched from FAA `AviationWeather.gov`.
 public struct AirportWeatherSnapshot: Equatable, Sendable {
     public let stationId: String

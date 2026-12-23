@@ -164,3 +164,19 @@ fn overrides_go_out_and_come_back() {
         value(unsafe { flightdeck_waypoint_overrides_apply_json(saved.as_ptr(), plain.as_ptr()) });
     assert_eq!(restored[0]["totUtcS"], 1_798_000_000);
 }
+
+#[test]
+fn daylight_reaches_the_host() {
+    // 2026-12-23 17:00Z, noon in New Jersey.
+    let noon = 1_798_045_200;
+    let newark = value(flightdeck_daylight_json(40.6925, -74.1687, noon));
+    let sunset = newark["sunsetUnix"].as_i64().unwrap_or_default();
+    // 16:34 local time.
+    assert!((sunset - (noon + 16_440)).abs() <= 60, "{newark}");
+    assert_eq!(newark["isNight"], false);
+    let polar_night = value(flightdeck_daylight_json(85.0, 0.0, noon));
+    assert_eq!(polar_night["sunriseUnix"], Value::Null);
+    assert_eq!(polar_night["isNight"], true);
+    let nowhere = value(flightdeck_daylight_json(f64::NAN, 0.0, noon));
+    assert_eq!(nowhere["sunriseUnix"], Value::Null);
+}

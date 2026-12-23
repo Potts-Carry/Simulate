@@ -281,8 +281,6 @@ public enum FlightPlanAction: Equatable, Sendable {
 
 /// Pure, deterministic reducer enforcing every Flight Plan invariant across mutations.
 public enum FlightPlanReducer {
-    private static let duplicateDistanceMeters: Double = 92.6 // ~0.05 NM
-
     public static func reduce(
         _ current: FlightPlanState,
         action: FlightPlanAction
@@ -292,23 +290,5 @@ public enum FlightPlanReducer {
 
     public static func normalizedState(_ raw: FlightPlanState) -> FlightPlanState {
         FlightPlanRustBridge.normalizedState(raw)
-    }
-
-    public static func isDuplicateAdjacent(
-        _ a: FlightPlanWaypoint,
-        _ b: FlightPlanWaypoint,
-        radiusMeters: Double
-    ) -> Bool {
-        guard a.ident.caseInsensitiveCompare(b.ident) == .orderedSame else {
-            return false
-        }
-        let metrics = RouteLegMetrics.between(
-            lat1Deg: a.latitudeDeg,
-            lon1Deg: a.longitudeDeg,
-            lat2Deg: b.latitudeDeg,
-            lon2Deg: b.longitudeDeg,
-            radiusMeters: radiusMeters
-        )
-        return metrics.distanceMeters <= duplicateDistanceMeters
     }
 }

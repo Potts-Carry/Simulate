@@ -158,6 +158,12 @@ extension FlightPlanRustBridge {
         return try? decoder.decode(TypedCoordinate.self, from: data)
     }
 
+    /// Sun events on the solar day that contains `date`, on the Earth.
+    public static func daylight(latDeg: Double, lonDeg: Double, at date: Date = .now) -> Daylight? {
+        let data = takeBuffer(flightdeck_daylight_json(latDeg, lonDeg, Int64(date.timeIntervalSince1970)))
+        return try? decoder.decode(Daylight.self, from: data)
+    }
+
     /// A position as an ICAO route writes it, in whole minutes, such as `4041N07410W`.
     public static func icaoCoordinate(latDeg: Double, lonDeg: Double) -> String {
         text(flightdeck_format_icao_coordinate(latDeg, lonDeg))
