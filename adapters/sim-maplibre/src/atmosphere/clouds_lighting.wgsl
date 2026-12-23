@@ -62,9 +62,10 @@ fn lighting(rd: vec3<f32>) -> Illumination {
     let day = smoothstep(-0.125, 0.14, sun.z) * u_atmo.sun_dir_and_vis.w;
     let low = 1.0 - smoothstep(0.01, 0.38, sun.z);
     let power = smoothstep(-0.06, 0.055, sun.z) * u_atmo.sun_dir_and_vis.w;
-    let tint = mix(vec3<f32>(1.0), vec3<f32>(1.40, 0.87, 0.66), low);
+    // Sunset light on cloud is gold turning to peach. Too little green makes it magenta.
+    let tint = mix(vec3<f32>(1.0), vec3<f32>(1.34, 0.95, 0.66), low);
     let direct = solar * tint * power;
-    let bounce = mix(vec3<f32>(0.118, 0.171, 0.261), vec3<f32>(0.052, 0.069, 0.132), low);
+    let bounce = mix(vec3<f32>(0.118, 0.171, 0.261), vec3<f32>(0.058, 0.081, 0.124), low);
     let horizon = mix(vec3<f32>(0.41, 0.60, 0.92), vec3<f32>(0.77, 0.53, 0.43), low * smoothstep(-0.5, 0.96, mu));
     let mist = mist_weight();
     let far_air = airlight(rd, sun, 1.0);

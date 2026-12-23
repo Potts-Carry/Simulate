@@ -76,7 +76,9 @@ fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) 
     let cover = clamp(layer.x + regional * 0.24, 0.0, 1.0);
     let organized = dot(system.rg - vec2<f32>(0.35, 0.48), vec2<f32>(0.46, 0.22));
     let group = dot(cluster.rg - vec2<f32>(0.35, 0.48), vec2<f32>(0.72, 0.31)) + organized;
-    let growth = dot(billow - vec4<f32>(0.35, 0.48, 0.48, 0.48), vec4<f32>(0.26, 0.44, 0.23, 0.13));
+    // Vigorous groups throw up large turrets beside others that stay small and ragged.
+    let vigour = mix(0.70, 1.30, smoothstep(0.28, 0.68, cluster.g));
+    let growth = vigour * dot(billow - vec4<f32>(0.35, 0.48, 0.48, 0.48), vec4<f32>(0.26, 0.44, 0.23, 0.13));
     let flat = layer.w < 0.5;
     let moisture = 2.2 * (cluster.g - 0.48) + 1.2 * (billow.b - 0.48);
     let local_h = column_height(h, moisture);
@@ -94,20 +96,22 @@ fn deck_shape(q: vec3<f32>, p: vec3<f32>, layer: vec4<f32>, h: f32, width: f32) 
         return vec2<f32>(humidity + bias - foot - cap, head);
     }
     let cap = 0.55 * pow(max(local_h - 0.235, 0.0), 1.95)
-        + 0.22 * max(0.0, local_h - 0.19) * clamp(0.09 - moisture, -0.67, 0.92);
+        + 0.29 * max(0.0, local_h - 0.19) * clamp(0.09 - moisture, -0.67, 0.92);
     // A common condensation level with scud beneath damp parcels.
-    let base = clamp(0.029 * moisture + 0.052 * (billow.a - 0.48), -0.042, 0.042);
-    let foot = 0.60 * (1.0 - smoothstep(0.013, 0.123, local_h + base));
+    let base = clamp(0.017 * moisture + 0.030 * (billow.a - 0.48), -0.026, 0.026);
+    let foot = 0.60 * (1.0 - smoothstep(0.013, 0.086, local_h + base));
     let stem = 0.022 * (1.0 - smoothstep(0.18, 0.60, local_h));
     let profile = cap + foot - stem + 0.24 * smoothstep(0.88, 1.02, local_h);
     return vec2<f32>(group + growth + bias - profile, local_h);
 }
 
 // Growing cumulus condenses across a narrower boundary than a sheet.
-// Integrating over unresolved tufts broadens both profiles.
+// Integrating over unresolved tufts broadens both profiles. Seen from
+// nearby, the face of a parcel still rising is only metres deep.
 fn density_band(width: f32, convective: bool) -> vec2<f32> {
     let spread = 0.048 * smoothstep(8.0, 104.0, width);
-    let band = select(vec2<f32>(0.004, 0.182), vec2<f32>(0.036, 0.086), convective);
+    let face = mix(0.011, 0.025, smoothstep(4.0, 40.0, width));
+    let band = select(vec2<f32>(0.004, 0.182), vec2<f32>(0.061 - face, 0.061 + face), convective);
     return band + vec2<f32>(-spread, spread);
 }
 
@@ -116,8 +120,11 @@ fn refinement_support(shape: f32, boundary: f32, margin: f32) -> f32 {
     return smoothstep(-margin, 0.0, shape - boundary);
 }
 
+// Water condenses in proportion to the climb above the base while the
+// number of droplets stays the same, so extinction grows as its two-thirds
+// power. The quick rise just above the base draws a flat, dark underside.
 fn condensate(h: f32) -> f32 {
-    return mix(0.16, 1.0, smoothstep(0.0, 0.88, h));
+    return mix(0.12, 1.0, pow(clamp(h / 0.90, 0.0, 1.0), 0.667));
 }
 
 // Detached filaments mix with drier air at the edge of a rising

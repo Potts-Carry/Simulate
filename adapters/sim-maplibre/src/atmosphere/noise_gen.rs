@@ -6,7 +6,7 @@ use wgpu::util::DeviceExt;
 use super::RegionalWeatherMap;
 
 pub(super) const BASE_NOISE_SIZE: u32 = 64;
-pub(super) const DETAIL_NOISE_SIZE: u32 = 32;
+pub(super) const DETAIL_NOISE_SIZE: u32 = 64;
 pub(super) const WEATHER_TEX_SIZE: u32 = 256;
 
 /// Static shared cloud noise & weather textures bound by sky, terrain, water, and cloud passes.
@@ -180,26 +180,79 @@ fn hash3(x: i32, y: i32, z: i32, period: i32, seed: u32) -> (f32, f32, f32) {
     (a, b, c)
 }
 
-fn tileable_worley_3d(u: f32, v: f32, w: f32, cells: i32, seed: u32) -> f32 {
-    let (px, py, pz) = (u * cells as f32, v * cells as f32, w * cells as f32);
-    let (bx, by, bz) = (px.floor() as i32, py.floor() as i32, pz.floor() as i32);
-    let mut min_d2 = 9.0_f32;
-    for dz in -1..=1 {
-        for dy in -1..=1 {
-            for dx in -1..=1 {
-                let (cx, cy, cz) = (bx + dx, by + dy, bz + dz);
-                let (jx, jy, jz) = hash3(cx, cy, cz, cells, seed);
-                let fx = cx as f32 + jx - px;
-                let fy = cy as f32 + jy - py;
-                let fz = cz as f32 + jz - pz;
-                let d2 = fx * fx + fy * fy + fz * fz;
-                if d2 < min_d2 {
-                    min_d2 = d2;
+/// One feature point in every cell of a tileable lattice, drawn once per volume.
+struct CellPoints {
+    cells: i32,
+    points: Vec<[f32; 3]>,
+}
+
+impl CellPoints {
+    fn new(cells: i32, seed: u32) -> Self {
+        let mut points = Vec::with_capacity((cells * cells * cells) as usize);
+        for z in 0..cells {
+            for y in 0..cells {
+                for x in 0..cells {
+                    let (jx, jy, jz) = hash3(x, y, z, cells, seed);
+                    points.push([jx, jy, jz]);
                 }
             }
         }
+        Self { cells, points }
     }
-    1.0 - min_d2.sqrt().clamp(0.0, 1.0)
+
+    fn point(&self, x: i32, y: i32, z: i32) -> [f32; 3] {
+        let n = self.cells;
+        let index = (z.rem_euclid(n) * n + y.rem_euclid(n)) * n + x.rem_euclid(n);
+        self.points.get(index as usize).copied().unwrap_or([0.5; 3])
+    }
+
+    /// One at a feature point, falling linearly to zero a whole cell away.
+    fn worley(&self, u: f32, v: f32, w: f32) -> f32 {
+        let n = self.cells as f32;
+        let (px, py, pz) = (u * n, v * n, w * n);
+        let (bx, by, bz) = (px.floor() as i32, py.floor() as i32, pz.floor() as i32);
+        let mut min_d2 = 9.0_f32;
+        for cz in bz - 1..=bz + 1 {
+            for cy in by - 1..=by + 1 {
+                for cx in bx - 1..=bx + 1 {
+                    let [jx, jy, jz] = self.point(cx, cy, cz);
+                    let fx = cx as f32 + jx - px;
+                    let fy = cy as f32 + jy - py;
+                    let fz = cz as f32 + jz - pz;
+                    min_d2 = min_d2.min(fx * fx + fy * fy + fz * fz);
+                }
+            }
+        }
+        1.0 - min_d2.sqrt().clamp(0.0, 1.0)
+    }
+}
+
+/// Worley octaves that a volume of `size` texels can hold. An octave with fewer than two
+/// texels to a cell is only noise between neighbours, so its weight goes to the others.
+struct WorleyFbm {
+    octaves: Vec<(CellPoints, f32)>,
+}
+
+impl WorleyFbm {
+    fn new(base_cells: i32, seed: u32, size: u32) -> Self {
+        let mut octaves: Vec<(CellPoints, f32)> = [(1, 0, 0.625), (2, 19, 0.25), (4, 53, 0.125)]
+            .into_iter()
+            .filter(|(scale, _, _)| (base_cells * scale * 2) as u32 <= size)
+            .map(|(scale, salt, weight)| (CellPoints::new(base_cells * scale, seed + salt), weight))
+            .collect();
+        let total: f32 = octaves.iter().map(|(_, weight)| weight).sum();
+        for (_, weight) in &mut octaves {
+            *weight /= total.max(1.0e-4);
+        }
+        Self { octaves }
+    }
+
+    fn at(&self, u: f32, v: f32, w: f32) -> f32 {
+        self.octaves
+            .iter()
+            .map(|(cells, weight)| weight * cells.worley(u, v, w))
+            .sum()
+    }
 }
 
 fn tileable_value_3d(u: f32, v: f32, w: f32, cells: i32, seed: u32) -> f32 {
@@ -236,13 +289,6 @@ fn perlin_fbm_3d(u: f32, v: f32, w: f32, base_cells: i32) -> f32 {
     sum / 0.9375
 }
 
-fn worley_fbm_3d(u: f32, v: f32, w: f32, base_cells: i32, seed: u32) -> f32 {
-    let w0 = tileable_worley_3d(u, v, w, base_cells, seed);
-    let w1 = tileable_worley_3d(u, v, w, base_cells * 2, seed + 19);
-    let w2 = tileable_worley_3d(u, v, w, base_cells * 4, seed + 53);
-    0.625 * w0 + 0.25 * w1 + 0.125 * w2
-}
-
 fn remap(val: f32, old_min: f32, old_max: f32, new_min: f32, new_max: f32) -> f32 {
     let t = ((val - old_min) / (old_max - old_min)).clamp(0.0, 1.0);
     new_min + t * (new_max - new_min)
@@ -255,6 +301,9 @@ fn to_u8(v: f32) -> u8 {
 fn generate_base_3d_rgba8(size: u32) -> Vec<u8> {
     let inv = 1.0 / size as f32;
     let mut out = vec![0_u8; (size * size * size * 4) as usize];
+    let low = WorleyFbm::new(4, 701, size);
+    let [broad, middle, small] =
+        [(6, 911), (12, 1231), (20, 1559)].map(|(cells, seed)| CellPoints::new(cells, seed));
     for z in 0..size {
         let w = (z as f32 + 0.5) * inv;
         for y in 0..size {
@@ -262,12 +311,12 @@ fn generate_base_3d_rgba8(size: u32) -> Vec<u8> {
             for x in 0..size {
                 let u = (x as f32 + 0.5) * inv;
                 let perlin = perlin_fbm_3d(u, v, w, 4);
-                let w_low = worley_fbm_3d(u, v, w, 4, 701);
+                let w_low = low.at(u, v, w);
                 let pw = remap(perlin, (1.0 - w_low) * 0.42, 1.0, 0.0, 1.0);
                 let pw_contrasted = remap(pw, 0.08, 0.92, 0.0, 1.0);
-                let g = tileable_worley_3d(u, v, w, 6, 911);
-                let b = tileable_worley_3d(u, v, w, 12, 1231);
-                let a = tileable_worley_3d(u, v, w, 20, 1559);
+                let g = broad.worley(u, v, w);
+                let b = middle.worley(u, v, w);
+                let a = small.worley(u, v, w);
                 let idx = ((z * size * size + y * size + x) * 4) as usize;
                 if let Some(dst) = out.get_mut(idx..idx + 4) {
                     dst.copy_from_slice(&[to_u8(pw_contrasted), to_u8(g), to_u8(b), to_u8(a)]);
@@ -281,15 +330,17 @@ fn generate_base_3d_rgba8(size: u32) -> Vec<u8> {
 fn generate_detail_3d_rgba8(size: u32) -> Vec<u8> {
     let inv = 1.0 / size as f32;
     let mut out = vec![0_u8; (size * size * size * 4) as usize];
+    let [lobes, tufts, frays] =
+        [(4, 2111), (8, 2417), (14, 2713)].map(|(cells, seed)| WorleyFbm::new(cells, seed, size));
     for z in 0..size {
         let w = (z as f32 + 0.5) * inv;
         for y in 0..size {
             let v = (y as f32 + 0.5) * inv;
             for x in 0..size {
                 let u = (x as f32 + 0.5) * inv;
-                let r = worley_fbm_3d(u, v, w, 4, 2111);
-                let g = worley_fbm_3d(u, v, w, 8, 2417);
-                let b = worley_fbm_3d(u, v, w, 14, 2713);
+                let r = lobes.at(u, v, w);
+                let g = tufts.at(u, v, w);
+                let b = frays.at(u, v, w);
                 let a = tileable_value_3d(u, v, w, 8, 3001);
                 let idx = ((z * size * size + y * size + x) * 4) as usize;
                 if let Some(dst) = out.get_mut(idx..idx + 4) {
@@ -318,12 +369,13 @@ fn tileable_fbm_2d(u: f32, v: f32, base_cells: i32, octaves: u32, seed: u32) -> 
 fn generate_weather_2d_rgba8(size: u32) -> Vec<u8> {
     let inv = 1.0 / size as f32;
     let mut out = vec![0_u8; (size * size * 4) as usize];
+    let cells = CellPoints::new(8, 4409);
     for y in 0..size {
         let v = (y as f32 + 0.5) * inv;
         for x in 0..size {
             let u = (x as f32 + 0.5) * inv;
             let macro_cov = tileable_fbm_2d(u, v, 8, 5, 4111);
-            let worley = tileable_worley_3d(u, v, 0.35, 8, 4409);
+            let worley = cells.worley(u, v, 0.35);
             let raw_cov = 0.62 * macro_cov + 0.38 * worley;
             let coverage = remap(raw_cov, 0.32, 0.68, 0.0, 1.0);
             let height_var = tileable_fbm_2d(u + 0.31, v + 0.17, 6, 4, 4813);
