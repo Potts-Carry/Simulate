@@ -9,7 +9,7 @@ use sim_atmosphere::{
 use sim_geo::{Geodetic, UtcTime, geodetic_to_ecef};
 use sim_scenery::SceneryError;
 
-use crate::{RadarSurface, SurfaceKind, SurfacePatch};
+use sim_rf::{RadarSurface, SurfaceKind, SurfacePatch};
 
 /// Metres over the ground from [`home`] to `position`: the straight line
 /// between the two points at height zero, a few metres short at 100 km.

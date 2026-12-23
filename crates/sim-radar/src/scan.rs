@@ -4,14 +4,12 @@ use std::sync::Arc;
 
 use glam::DVec3;
 use sim_geo::Geodetic;
+use sim_rf::{GateNoise, GroundTrack, RfScene, detection_ratio, to_db};
 use sim_spacetime::{SimInstant, TickSpan};
 use world_propagation::SPEED_OF_LIGHT_M_S;
 
-use crate::beam::GroundTrack;
-use crate::precipitation::to_db;
-use crate::receiver::{GateNoise, detection_ratio};
 use crate::trace::{Pointing, trace};
-use crate::{RadarError, RadarScene, RadarSpec};
+use crate::{RadarError, RadarSpec};
 
 #[cfg(test)]
 mod tests;
@@ -191,7 +189,7 @@ impl WeatherRadar {
 
     /// Range beyond which an echo returns after the next pulse has left.
     fn unambiguous_range_nm(&self) -> f64 {
-        let range_m = SPEED_OF_LIGHT_M_S / (2.0 * self.spec.pulse_rate_hz);
+        let range_m = SPEED_OF_LIGHT_M_S / (2.0 * self.spec.set.pulse_rate_hz);
         (range_m / METERS_PER_NAUTICAL_MILE).max(RANGE_FLOOR_NM)
     }
 
@@ -232,7 +230,7 @@ impl WeatherRadar {
     pub fn advance(
         &mut self,
         platform: &RadarPlatform,
-        scene: RadarScene<'_>,
+        scene: RfScene<'_>,
     ) -> Result<u32, RadarError> {
         if !self.controls.transmitting {
             return Ok(0);
@@ -268,7 +266,7 @@ impl WeatherRadar {
     pub fn fill_scope(
         &mut self,
         platform: &RadarPlatform,
-        scene: RadarScene<'_>,
+        scene: RfScene<'_>,
     ) -> Result<u32, RadarError> {
         let mut painted = self.advance(platform, scene)?;
         if !self.controls.transmitting {
@@ -301,7 +299,7 @@ impl WeatherRadar {
         number: u128,
         at: SimInstant,
         platform: &RadarPlatform,
-        scene: RadarScene<'_>,
+        scene: RfScene<'_>,
     ) -> Result<Radial, RadarError> {
         let ago: TickSpan = platform.at.duration_since(at);
         let ago_s = ago.as_seconds();
@@ -315,7 +313,7 @@ impl WeatherRadar {
         };
         let range_m = self.controls.range_nm * METERS_PER_NAUTICAL_MILE;
         let gates = (range_m / self.spec.gate_m).ceil() as u32;
-        let scene = RadarScene {
+        let scene = RfScene {
             utc: scene.utc.advanced_by(-ago_s),
             ..scene
         };
@@ -350,14 +348,14 @@ impl WeatherRadar {
     /// Reflectivity the set reads from `echo_w`, or `None` within the noise.
     fn measure(&self, echo_w: f64, gate: u32, noise: GateNoise) -> Option<f32> {
         let looks = self.spec.looks_per_radial();
-        let floor_w = self.spec.noise_power_w();
+        let floor_w = self.spec.set.noise_power_w();
         let received_w = (echo_w + floor_w) * noise.speckle(gate, looks);
         if received_w < floor_w * detection_ratio(looks) {
             return None;
         }
         let range_m = (f64::from(gate) + 0.5) * self.spec.gate_m;
         let reflectivity =
-            (received_w - floor_w) * range_m * range_m / self.spec.weather_constant_w_m2();
+            (received_w - floor_w) * range_m * range_m / self.spec.set.weather_constant_w_m2();
         Some(to_db(reflectivity) as f32)
     }
 }

@@ -1,5 +1,6 @@
 use sim_geo::{Geodetic, UtcTime};
-use sim_radar::{OpenSea, RadarPlatform, RadarScene, RadarSpec};
+use sim_radar::{RadarPlatform, RadarSpec};
+use sim_rf::{OpenSea, RfScene};
 use sim_spacetime::{SimInstant, TICKS_PER_SECOND};
 use sim_weather::WeatherWorld;
 
@@ -22,7 +23,7 @@ fn radar() -> WeatherRadar {
         pitch_rad: 0.0,
         roll_rad: 0.0,
     };
-    let scene = RadarScene {
+    let scene = RfScene {
         air: &WeatherWorld::clear_earth(),
         surface: &OpenSea,
         utc: UtcTime::from_unix_seconds(1_780_000_000.0),

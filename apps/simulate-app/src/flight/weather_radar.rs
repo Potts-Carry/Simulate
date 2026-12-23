@@ -9,9 +9,8 @@ use std::sync::Arc;
 use glam::DVec3;
 use sim_core::{SensorExposureEvent, SimInstant, VehicleState};
 use sim_geo::{LocalFrame, ecef_to_geodetic};
-use sim_radar::{
-    RadarControls, RadarPlatform, RadarScene, RadarSpec, SceneryTerrain, WeatherRadar,
-};
+use sim_radar::{RadarControls, RadarPlatform, RadarSpec, WeatherRadar};
+use sim_rf::{RfScene, SceneryTerrain};
 use sim_spacetime::SimEpoch;
 use sim_weather::WeatherWorld;
 
@@ -67,11 +66,11 @@ impl<'a> Around<'a> {
         &self,
         platform: &RadarPlatform,
         epoch: &SimEpoch,
-        paint: impl FnOnce(RadarScene<'_>) -> Result<u32, sim_radar::RadarError>,
+        paint: impl FnOnce(RfScene<'_>) -> Result<u32, sim_radar::RadarError>,
     ) -> Result<u32, AppSimError> {
         let utc = self.weather.effective_utc(epoch.utc_at(platform.at)?);
         let surface = self.surface.read();
-        Ok(paint(RadarScene {
+        Ok(paint(RfScene {
             air: self.air.as_ref(),
             surface: &SceneryTerrain(&*surface),
             utc,

@@ -1,10 +1,10 @@
 use core::cell::Cell;
 
 use sim_atmosphere::AtmosphereField;
+use sim_rf::{RadarSurface, RfError};
 use sim_spacetime::TICKS_PER_SECOND;
 
 use super::*;
-use crate::RadarSurface;
 use crate::fixtures::{Broken, Rain, Unmapped, dry, from_home_m, home, utc};
 
 fn instant(seconds: f64) -> SimInstant {
@@ -27,8 +27,8 @@ fn scene<'a>(
     air: &'a dyn AtmosphereField,
     surface: &'a dyn RadarSurface,
     seconds: f64,
-) -> RadarScene<'a> {
-    RadarScene {
+) -> RfScene<'a> {
+    RfScene {
         air,
         surface,
         utc: utc().advanced_by(seconds),
@@ -288,7 +288,10 @@ fn a_failure_keeps_the_radials_painted_before_it() {
         .advance(&still(0.0), scene(&air, &ground, 0.0))
         .unwrap();
     let failed = radar.advance(&still(1.0), scene(&air, &ground, 1.0));
-    assert!(matches!(failed, Err(RadarError::Surface { .. })));
+    assert!(matches!(
+        failed,
+        Err(RadarError::Rf(RfError::Surface { .. }))
+    ));
     assert_eq!(radar.radials().count(), 4);
     assert_eq!(sweep(&mut radar, [1.0]), 9);
 }

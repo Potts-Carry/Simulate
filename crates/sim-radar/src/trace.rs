@@ -1,12 +1,13 @@
 //! One radial: the beam marched outward through rain, over sea and land.
 
-use sim_atmosphere::AtmosphereField;
-use sim_geo::{Geodetic, UtcTime};
+use sim_geo::Geodetic;
+use sim_rf::{
+    BentEarth, GroundTrack, RainLoss, RfError, RfScene, Scatter, Sightline, SurfacePatch, from_db,
+    two_way_response,
+};
 
-use crate::beam::{self, BentEarth, GroundTrack, Sightline, Slice};
-use crate::precipitation::{Scatter, attenuation_law, from_db};
-use crate::surface::{land_backscatter_db, sea_backscatter_db, sea_state_from_wind};
-use crate::{RadarError, RadarSpec, RadarSurface, SurfaceKind, SurfacePatch};
+use crate::RadarSpec;
+use crate::beam::{self, Slice};
 
 #[cfg(test)]
 mod tests;
@@ -15,19 +16,6 @@ mod tests;
 const ECHO_CEILING_M: f64 = 20_000.0;
 /// Largest height between air samples in one gate, metres.
 const COLUMN_STEP_M: f64 = 1_000.0;
-/// Height the wind that raises the sea is read at, metres above the water.
-const SEA_WIND_HEIGHT_M: f64 = 10.0;
-
-/// The world around the antenna while one radial is painted.
-#[derive(Clone, Copy)]
-pub struct RadarScene<'a> {
-    /// The air, with the rain it carries.
-    pub air: &'a dyn AtmosphereField,
-    /// The ground below.
-    pub surface: &'a dyn RadarSurface,
-    /// Time the air is read at.
-    pub utc: UtcTime,
-}
 
 /// Echo power at the antenna from one gate, watts.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -79,11 +67,11 @@ impl Column {
 
 struct Trace<'a> {
     spec: &'a RadarSpec,
-    scene: RadarScene<'a>,
+    scene: RfScene<'a>,
     earth: BentEarth,
     track: GroundTrack,
     axis_deg: f64,
-    law: (f64, f64),
+    loss: RainLoss,
     slice_step_rad: f64,
     /// Highest ground met so far, as an elevation above the antenna's
     /// horizontal, radians. Everything under it is in shadow.
@@ -95,22 +83,22 @@ struct Trace<'a> {
 /// Echo from each of `gates` range gates along `pointing`.
 pub(crate) fn trace(
     spec: &RadarSpec,
-    scene: RadarScene<'_>,
+    scene: RfScene<'_>,
     pointing: &Pointing,
     gates: u32,
-) -> Result<Vec<GateEcho>, RadarError> {
+) -> Result<Vec<GateEcho>, RfError> {
     let mut trace = Trace {
         spec,
         scene,
         earth: BentEarth::from_height(pointing.antenna.height_m),
         track: GroundTrack::from_bearing(&pointing.antenna, pointing.bearing_rad),
         axis_deg: pointing.elevation_deg,
-        law: attenuation_law(spec.frequency_hz),
-        slice_step_rad: beam::slice_step_rad(spec.vertical_beamwidth_deg),
+        loss: RainLoss::at(spec.set.frequency_hz),
+        slice_step_rad: beam::slice_step_rad(spec.set.vertical_beamwidth_deg),
         horizon_rad: -core::f64::consts::FRAC_PI_2,
         last_ground: None,
     };
-    let mut rays: Vec<Ray> = beam::slices(pointing.elevation_deg, spec.vertical_beamwidth_deg)
+    let mut rays: Vec<Ray> = beam::slices(pointing.elevation_deg, spec.set.vertical_beamwidth_deg)
         .into_iter()
         .map(|slice| Ray {
             slice,
@@ -132,15 +120,13 @@ impl Trace<'_> {
         range_m: f64,
         rays: &mut [Ray],
         column: &mut Column,
-    ) -> Result<GateEcho, RadarError> {
+    ) -> Result<GateEcho, RfError> {
         let distance_m = self
             .earth
             .ground_distance_m(range_m, self.axis_deg.to_radians());
         let patch = self
             .scene
-            .surface
-            .patch(&self.track.point(distance_m, 0.0))
-            .map_err(|source| RadarError::Surface { range_m, source })?;
+            .ground_at(range_m, &self.track.point(distance_m, 0.0))?;
         let ground_m = patch.map_or(0.0, |patch| patch.height_m);
         let sight = self.earth.sight_ground(range_m, ground_m);
 
@@ -170,7 +156,7 @@ impl Trace<'_> {
         ground_m: f64,
         rays: &[Ray],
         column: &mut Column,
-    ) -> Result<(), RadarError> {
+    ) -> Result<(), RfError> {
         column.levels.clear();
         let height = |ray: Option<&Ray>| {
             ray.map_or(0.0, |ray| {
@@ -189,16 +175,10 @@ impl Trace<'_> {
             let height_m = floor_m + f64::from(level) * column.step_m;
             let air = self
                 .scene
-                .air
-                .sample(&self.track.point(distance_m, height_m), self.scene.utc)
-                .map_err(|source| RadarError::Air {
-                    range_m,
-                    height_m,
-                    source,
-                })?;
+                .air_at(range_m, &self.track.point(distance_m, height_m))?;
             column
                 .levels
-                .push(Scatter::of_air(&air, &self.spec.rain, self.law));
+                .push(Scatter::of_air(&air, &self.spec.rain, &self.loss));
         }
         Ok(())
     }
@@ -220,7 +200,7 @@ impl Trace<'_> {
             }
             ray.loss_db += gate_loss_db;
         }
-        echo * self.spec.weather_constant_w_m2() / (range_m * range_m)
+        echo * self.spec.set.weather_constant_w_m2() / (range_m * range_m)
     }
 
     /// Share of a slice that clears the highest ground met so far.
@@ -236,7 +216,7 @@ impl Trace<'_> {
         patch: &SurfacePatch,
         sight: &Sightline,
         rays: &[Ray],
-    ) -> Result<f64, RadarError> {
+    ) -> Result<f64, RfError> {
         let slope = self.last_ground.map_or(0.0, |(before_m, height_m)| {
             (patch.height_m - height_m) / (distance_m - before_m).max(1.0)
         });
@@ -245,26 +225,22 @@ impl Trace<'_> {
         if sight.elevation_rad < self.horizon_rad || grazing_rad <= 0.0 {
             return Ok(0.0);
         }
-        let backscatter_db = match patch.kind {
-            SurfaceKind::Land => land_backscatter_db(grazing_rad),
-            SurfaceKind::Water => {
-                let wind_m_s = self.sea_wind_m_s(range_m, distance_m, patch.height_m)?;
-                sea_backscatter_db(
-                    self.spec.frequency_hz,
-                    grazing_rad,
-                    sea_state_from_wind(wind_m_s),
-                )
-            }
-        };
-        let response = beam::two_way_response(
+        let backscatter_db = self.scene.ground_backscatter_db(
+            range_m,
+            &self.track.point(distance_m, 0.0),
+            patch,
+            self.spec.set.frequency_hz,
+            grazing_rad,
+        )?;
+        let response = two_way_response(
             sight.elevation_rad.to_degrees() - self.axis_deg,
-            self.spec.vertical_beamwidth_deg,
-            libm::pow(10.0, self.spec.sidelobe_db * 0.1),
+            self.spec.set.vertical_beamwidth_deg,
+            from_db(self.spec.set.sidelobe_db),
         );
         let cross_section_m2 = from_db(backscatter_db) * self.lit_area_m2(range_m, grazing_rad);
         let loss_db = nearest_loss_db(rays, sight.elevation_rad);
         Ok(
-            self.spec.target_constant_w_m2() * response * cross_section_m2 * from_db(-loss_db)
+            self.spec.set.target_constant_w_m2() * response * cross_section_m2 * from_db(-loss_db)
                 / range_m.powi(4),
         )
     }
@@ -273,25 +249,11 @@ impl Trace<'_> {
     /// angles the beam's height bounds it rather than the pulse.
     fn lit_area_m2(&self, range_m: f64, grazing_rad: f64) -> f64 {
         let two_way = core::f64::consts::FRAC_1_SQRT_2;
-        let width_m = range_m * self.spec.horizontal_beamwidth_deg.to_radians() * two_way;
-        let by_pulse_m = 0.5 * self.spec.pulse_span_m() / libm::cos(grazing_rad).max(1.0e-3);
-        let by_beam_m = range_m * self.spec.vertical_beamwidth_deg.to_radians() * two_way
+        let width_m = range_m * self.spec.set.horizontal_beamwidth_deg.to_radians() * two_way;
+        let by_pulse_m = 0.5 * self.spec.set.pulse_span_m() / libm::cos(grazing_rad).max(1.0e-3);
+        let by_beam_m = range_m * self.spec.set.vertical_beamwidth_deg.to_radians() * two_way
             / libm::sin(grazing_rad).max(1.0e-6);
         width_m * by_pulse_m.min(by_beam_m)
-    }
-
-    fn sea_wind_m_s(&self, range_m: f64, distance_m: f64, water_m: f64) -> Result<f64, RadarError> {
-        let height_m = water_m + SEA_WIND_HEIGHT_M;
-        let air = self
-            .scene
-            .air
-            .sample(&self.track.point(distance_m, height_m), self.scene.utc)
-            .map_err(|source| RadarError::Air {
-                range_m,
-                height_m,
-                source,
-            })?;
-        Ok(libm::hypot(air.wind_ned_m_s.x, air.wind_ned_m_s.y))
     }
 }
 

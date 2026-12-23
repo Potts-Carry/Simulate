@@ -31,15 +31,7 @@ const ATTENUATION_ROWS: [(f64, f64, f64); 9] = [
     (10.0, 0.012_17, 1.2571),
 ];
 
-pub(crate) fn to_db(ratio: f64) -> f64 {
-    10.0 * libm::log10(ratio.max(1.0e-300))
-}
-
-pub(crate) fn from_db(db: f64) -> f64 {
-    libm::pow(10.0, db * 0.1)
-}
-
-/// Frequencies [`rain_attenuation_db_km`] covers, hertz.
+/// Frequencies [`RainLoss`] covers, hertz.
 pub(crate) fn attenuation_band_hz() -> RangeInclusive<f64> {
     4.0e9..=10.0e9
 }
@@ -71,51 +63,63 @@ impl RainReflectivity {
     }
 }
 
-/// `(k, alpha)` of the rain attenuation power law at `frequency_hz`, clamped
-/// to the table's band. `k` is interpolated by its logarithm and `alpha`
-/// linearly, both over the logarithm of frequency.
-pub(crate) fn attenuation_law(frequency_hz: f64) -> (f64, f64) {
-    let ghz = (frequency_hz * 1.0e-9).clamp(4.0, 10.0);
-    ATTENUATION_ROWS
-        .iter()
-        .zip(ATTENUATION_ROWS.iter().skip(1))
-        .find(|((low, ..), (high, ..))| ghz >= *low && ghz <= *high)
-        .map_or((0.0, 1.0), |(&(f0, k0, a0), &(f1, k1, a1))| {
-            let t = (libm::log(ghz / f0) / libm::log(f1 / f0)).clamp(0.0, 1.0);
-            (k0 * libm::pow(k1 / k0, t), a0 + (a1 - a0) * t)
-        })
+/// One-way loss through rain as a power law of its rate: ITU-R P.838-3 with
+/// horizontal polarisation, 4 to 10 GHz.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RainLoss {
+    k: f64,
+    alpha: f64,
 }
 
-/// One-way loss through rain at `rate_mm_h`, dB per kilometre (ITU-R
-/// P.838-3, horizontal polarisation, 4 to 10 GHz).
-#[must_use]
-pub fn rain_attenuation_db_km(frequency_hz: f64, rate_mm_h: f64) -> f64 {
-    let (k, alpha) = attenuation_law(frequency_hz);
-    if rate_mm_h <= TRACE_RATE_MM_H {
-        0.0
-    } else {
-        k * libm::pow(rate_mm_h, alpha)
+impl RainLoss {
+    /// The law at `frequency_hz`, clamped to the table's band. `k` is
+    /// interpolated by its logarithm and `alpha` linearly, both over the
+    /// logarithm of frequency.
+    #[must_use]
+    pub fn at(frequency_hz: f64) -> Self {
+        let ghz = (frequency_hz * 1.0e-9).clamp(4.0, 10.0);
+        ATTENUATION_ROWS
+            .iter()
+            .zip(ATTENUATION_ROWS.iter().skip(1))
+            .find(|((low, ..), (high, ..))| ghz >= *low && ghz <= *high)
+            .map_or(
+                Self { k: 0.0, alpha: 1.0 },
+                |(&(f0, k0, a0), &(f1, k1, a1))| {
+                    let t = (libm::log(ghz / f0) / libm::log(f1 / f0)).clamp(0.0, 1.0);
+                    Self {
+                        k: k0 * libm::pow(k1 / k0, t),
+                        alpha: a0 + (a1 - a0) * t,
+                    }
+                },
+            )
+    }
+
+    /// Loss at `rate_mm_h`, dB per kilometre.
+    #[must_use]
+    pub fn db_km(&self, rate_mm_h: f64) -> f64 {
+        if rate_mm_h <= TRACE_RATE_MM_H {
+            0.0
+        } else {
+            self.k * libm::pow(rate_mm_h, self.alpha)
+        }
     }
 }
 
 /// What the beam meets at one point.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub(crate) struct Scatter {
+pub struct Scatter {
     /// Equivalent reflectivity, `mm^6/m^3`.
-    pub(crate) reflectivity: f64,
+    pub reflectivity: f64,
     /// One-way loss, dB per kilometre.
-    pub(crate) loss_db_km: f64,
+    pub loss_db_km: f64,
 }
 
 impl Scatter {
     /// Scatter of the precipitation in `air`. Ice echoes weakly and takes
     /// almost nothing out of the beam at these wavelengths, so only the liquid
     /// part attenuates.
-    pub(crate) fn of_air(
-        air: &AtmosphereSample,
-        rain: &RainReflectivity,
-        (k, alpha): (f64, f64),
-    ) -> Self {
+    #[must_use]
+    pub fn of_air(air: &AtmosphereSample, rain: &RainReflectivity, loss: &RainLoss) -> Self {
         let rate = air.weather.precip_rate_mm_h;
         let liquid = match air.weather.precip_kind {
             PrecipitationKind::None | PrecipitationKind::Dust => return Self::default(),
@@ -135,14 +139,15 @@ impl Scatter {
         }
         Self {
             reflectivity: rain.of_rate(rate) * (liquid + (1.0 - liquid) * ICE_ECHO_RATIO),
-            loss_db_km: liquid * k * libm::pow(rate, alpha),
+            loss_db_km: liquid * loss.db_km(rate),
         }
     }
 
     /// Between `self` and `other`, `t` of the way up from one to the other.
     /// Echo thins out by so many dB a kilometre, so its reflectivity runs
     /// straight in dB wherever both ends hold rain.
-    pub(crate) fn toward(self, other: Self, t: f64) -> Self {
+    #[must_use]
+    pub fn toward(self, other: Self, t: f64) -> Self {
         let straight = |a: f64, b: f64| a + (b - a) * t;
         let (low, high) = (self.reflectivity, other.reflectivity);
         Self {

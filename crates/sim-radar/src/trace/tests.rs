@@ -1,11 +1,10 @@
 use core::cell::Cell;
 
 use sim_atmosphere::AtmosphereField;
+use sim_rf::{OpenSea, RadarSurface, to_db};
 
 use super::*;
-use crate::OpenSea;
 use crate::fixtures::{Broken, Hills, Rain, Unmapped, dry, from_home_m, home, utc};
-use crate::precipitation::to_db;
 
 /// Loss law of the WP-3D's frequency, worked out apart from this crate.
 fn loss_db_km(rate_mm_h: f64) -> f64 {
@@ -21,8 +20,8 @@ fn paint(
     air: &dyn AtmosphereField,
     surface: &dyn RadarSurface,
     gates: u32,
-) -> Result<Vec<GateEcho>, RadarError> {
-    let scene = RadarScene {
+) -> Result<Vec<GateEcho>, RfError> {
+    let scene = RfScene {
         air,
         surface,
         utc: utc(),
@@ -85,7 +84,7 @@ fn far_rain_reads_weak_because_the_beam_outgrows_it() {
         10.0_f64.powf(-0.6 * above_km / 1.35)
     });
     let spec = RadarSpec::wp3d_lower_fuselage();
-    let one_metre_db = to_db(spec.weather_constant_w_m2() * spec.rain.coefficient);
+    let one_metre_db = to_db(spec.set.weather_constant_w_m2() * spec.rain.coefficient);
     for (tilt_deg, losses) in [
         (1.0, [(66, 0.089), (133, 1.257), (266, 5.233), (400, 9.441)]),
         (
@@ -182,7 +181,7 @@ fn a_broken_ground_store_is_reported_with_the_range_it_failed_at() {
     let ground = Broken {
         reads: Cell::new(7),
     };
-    let Err(RadarError::Surface { range_m: at_m, .. }) = paint((3_000.0, 0.0), &dry(), &ground, 20)
+    let Err(RfError::Surface { range_m: at_m, .. }) = paint((3_000.0, 0.0), &dry(), &ground, 20)
     else {
         panic!("the failure was swallowed");
     };

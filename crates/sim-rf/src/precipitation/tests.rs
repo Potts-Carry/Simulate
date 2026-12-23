@@ -1,14 +1,19 @@
-use sim_atmosphere::AtmosphereField;
+use sim_atmosphere::{AtmosphereField, StandardAtmosphere};
+use sim_geo::UtcTime;
 
 use super::*;
-use crate::fixtures;
+use crate::fixtures::home;
+use crate::to_db;
 
 const RATE: f64 = 42.0;
-const LAW: (f64, f64) = (3.0e-4, 1.6);
+const LOSS: RainLoss = RainLoss {
+    k: 3.0e-4,
+    alpha: 1.6,
+};
 
 fn air(kind: PrecipitationKind, temperature_k: f64, rate: f64) -> AtmosphereSample {
-    let mut air = fixtures::dry()
-        .sample(&fixtures::home(0.0), fixtures::utc())
+    let mut air = StandardAtmosphere
+        .sample(&home(0.0), UtcTime::from_unix_seconds(0.0))
         .unwrap();
     air.temperature_k = temperature_k;
     air.weather.precip_kind = kind;
@@ -18,19 +23,19 @@ fn air(kind: PrecipitationKind, temperature_k: f64, rate: f64) -> AtmosphereSamp
 
 fn scatter(kind: PrecipitationKind, temperature_k: f64, rate: f64) -> Scatter {
     let air = air(kind, temperature_k, rate);
-    Scatter::of_air(&air, &RainReflectivity::HURRICANE, LAW)
+    Scatter::of_air(&air, &RainReflectivity::HURRICANE, &LOSS)
 }
 
 #[test]
 fn attenuation_reads_the_itu_table_and_lies_between_its_rows() {
-    let row = rain_attenuation_db_km(5.5e9, RATE);
+    let row = RainLoss::at(5.5e9).db_km(RATE);
     assert!((row - 0.186_322).abs() < 1.0e-6, "{row}");
-    let between = rain_attenuation_db_km(5.37e9, RATE);
+    let between = RainLoss::at(5.37e9).db_km(RATE);
     assert!((between - 0.167_826).abs() < 1.0e-6, "{between}");
-    assert!(rain_attenuation_db_km(5.0e9, RATE) < between && between < row);
-    assert_eq!(rain_attenuation_db_km(5.37e9, 0.0), 0.0);
-    assert_eq!(attenuation_law(1.0e9), attenuation_law(4.0e9));
-    assert_eq!(attenuation_law(35.0e9), attenuation_law(10.0e9));
+    assert!(RainLoss::at(5.0e9).db_km(RATE) < between && between < row);
+    assert_eq!(RainLoss::at(5.37e9).db_km(0.0), 0.0);
+    assert_eq!(RainLoss::at(1.0e9), RainLoss::at(4.0e9));
+    assert_eq!(RainLoss::at(35.0e9), RainLoss::at(10.0e9));
 }
 
 #[test]
