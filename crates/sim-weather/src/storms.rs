@@ -6,6 +6,7 @@ use glam::DVec3;
 use serde::{Deserialize, Serialize};
 use sim_atmosphere::{CLEAR_RADAR_DBZ, PrecipitationKind};
 
+mod cyclone;
 mod eval;
 
 pub use eval::evaluate_phenomena;

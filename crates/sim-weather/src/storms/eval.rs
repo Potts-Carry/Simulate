@@ -3,8 +3,9 @@ use sim_atmosphere::{CloudKind, CloudLayerSample, CloudSample, PrecipitationKind
 use sim_geo::{Geodetic, UtcTime};
 
 use super::{
-    ConvectiveCell, DustStorm, Microburst, SquallLine, StormDelta, StormLifecycle, TropicalCyclone,
+    ConvectiveCell, DustStorm, Microburst, SquallLine, StormDelta, StormLifecycle,
     WeatherPhenomenon,
+    cyclone::{apply_cyclone, cyclone_cloud_layers},
 };
 use crate::thermo::radar_dbz_from_precip;
 
@@ -106,86 +107,6 @@ fn squall_cloud_layer(s: &SquallLine, pos: &Geodetic, utc: UtcTime) -> Option<Cl
     })
 }
 
-fn cyclone_cloud_layers(
-    tc: &TropicalCyclone,
-    pos: &Geodetic,
-    utc: UtcTime,
-) -> [Option<CloudLayerSample>; 2] {
-    let (dn, de) = tc.offset_ne_m(pos, utc);
-    let r = libm::hypot(dn, de);
-    if r > tc.outer_radius_m {
-        return [None; 2];
-    }
-    let wall_fraction = tc.eye_coverage(r);
-    let low = tc.eye_cloud().and_then(|mut sample| {
-        sample.layer.coverage *= (1.0 - wall_fraction) as f32;
-        (sample.layer.coverage > 0.0).then_some(sample)
-    });
-    let outer_fade = (1.0 - r / tc.outer_radius_m).clamp(0.0, 1.0);
-    let cov = (wall_fraction * outer_fade * 0.96) as f32;
-    let wall = (cov > 0.05).then_some(CloudLayerSample {
-        layer: CloudSample {
-            coverage: cov,
-            base_m: TropicalCyclone::BASE_M,
-            top_m: TropicalCyclone::TOP_M,
-            kind: CloudKind::Convective,
-        },
-        density_kg_m3: 0.001_8 * cov,
-        ice_fraction: 0.45,
-        precipitation_shaft: cov * 0.85,
-        darkness: 0.80 * cov,
-    });
-    [low, wall]
-}
-
-impl TropicalCyclone {
-    /// Lower edge of the eyewall cloud in metres MSL. Rain extends below it.
-    pub const BASE_M: f32 = 450.0;
-
-    /// Cloud top shared by the column model and the 3D eyewall, metres MSL.
-    pub const TOP_M: f32 = 14_500.0;
-
-    /// Warm, non-precipitating cumulus below the inversion. The sample
-    /// specifies the full central cover and upper extent. The renderer and
-    /// the column model taper it between 0.48 and 0.78 eyewall radii.
-    #[must_use]
-    pub fn eye_cloud(&self) -> Option<CloudLayerSample> {
-        let coverage = self.eye_cloud_cover.clamp(0.0, 1.0);
-        (coverage > 0.0).then_some(CloudLayerSample {
-            layer: CloudSample {
-                coverage,
-                base_m: Self::BASE_M,
-                top_m: 1_850.0,
-                kind: CloudKind::Cumuliform,
-            },
-            density_kg_m3: 0.000_36,
-            ice_fraction: 0.0,
-            precipitation_shaft: 0.0,
-            darkness: 0.0,
-        })
-    }
-
-    fn eye_coverage(&self, radius_m: f64) -> f64 {
-        let x = radius_m / self.radius_max_wind_m.max(1_000.0);
-        let u = ((x - 0.48) / 0.30).clamp(0.0, 1.0);
-        u * u * (3.0 - 2.0 * u)
-    }
-
-    /// Observer offset from the moving eye, in metres north and east.
-    #[must_use]
-    pub fn offset_ne_m(&self, pos: &Geodetic, utc: UtcTime) -> (f64, f64) {
-        let [lat, lon] = self.eye_lat_lon;
-        advected_offset_m(
-            pos,
-            lat,
-            lon,
-            self.reference_utc_s,
-            self.motion_ned_m_s,
-            utc,
-        )
-    }
-}
-
 impl ConvectiveCell {
     /// Observer offset from the moving updraft centre, in metres north and east.
     #[must_use]
@@ -201,7 +122,7 @@ impl ConvectiveCell {
     }
 }
 
-fn advected_offset_m(
+pub(super) fn advected_offset_m(
     pos: &Geodetic,
     lat0_deg: f64,
     lon0_deg: f64,
@@ -400,60 +321,6 @@ fn apply_microburst(m: &Microburst, pos: &Geodetic, utc: UtcTime, out: &mut Stor
         out.precip_rate_mm_h = m.rain_rate_mm_h * pulse * libm::exp(-r_norm * r_norm);
         out.precip_kind = PrecipitationKind::Rain;
     }
-}
-
-fn apply_cyclone(tc: &TropicalCyclone, pos: &Geodetic, utc: UtcTime, out: &mut StormDelta) {
-    let (dn, de) = tc.offset_ne_m(pos, utc);
-    let r = libm::hypot(dn, de);
-    if r > tc.outer_radius_m || pos.height_m > 18_000.0 {
-        return;
-    }
-    let rmw = tc.radius_max_wind_m.max(1_000.0);
-    let ratio = (rmw / r.max(100.0)).powf(tc.holland_b);
-    let exp_term = libm::exp(-ratio);
-    let dp = -tc.pressure_drop_pa * (1.0 - exp_term);
-    let alt_decay = (1.0 - pos.height_m / 18_000.0).clamp(0.0, 1.0);
-    let v_tan = tc.peak_wind_m_s
-        * libm::sqrt((ratio * exp_term * std::f64::consts::E).clamp(0.0, 1.5))
-        * (0.75 + 0.25 * alt_decay);
-    let dir_sign = if tc.northern_hemisphere { 1.0 } else { -1.0 };
-    let (ur, er) = if r > 1.0 {
-        (dn / r, de / r)
-    } else {
-        (0.0, 0.0)
-    };
-    // Viewed from above, a northern cyclone blows north at its eastern edge.
-    let t_n = er * dir_sign;
-    let t_e = -ur * dir_sign;
-    let inflow = 0.25 * (1.0 - (pos.height_m / 1_500.0).clamp(0.0, 1.0));
-    out.wind_ned_m_s += DVec3::new(
-        (t_n - ur * inflow) * v_tan,
-        (t_e - er * inflow) * v_tan,
-        0.0,
-    );
-    out.pressure_delta_pa += dp * alt_decay;
-    out.temp_delta_k += 6.0 * (1.0 - exp_term) * alt_decay;
-    // The pressure field and circulation extend above the cloud deck.
-    // Taper the eyewall precipitation, radar return and convective turbulence
-    // over the last 10% of the tower, leaving the wind intact aloft.
-    let top = f64::from(TropicalCyclone::TOP_M);
-    if pos.height_m >= top {
-        return;
-    }
-    let cap = ((top - pos.height_m) / (0.1 * top)).clamp(0.0, 1.0);
-    let eyewall_band = libm::exp(-((r - rmw) / (0.6 * rmw)).powi(2)) * tc.eye_coverage(r) * cap;
-    out.turbulence_edr = out.turbulence_edr.max(0.65 * eyewall_band);
-    let rain = 42.0 * eyewall_band;
-    if rain > out.precip_rate_mm_h {
-        out.precip_rate_mm_h = rain;
-        out.precip_kind = PrecipitationKind::Rain;
-    }
-    out.radar_dbz = out.radar_dbz.max(radar_dbz_from_precip(
-        PrecipitationKind::Rain,
-        rain,
-        0.0014 * eyewall_band,
-        0.0,
-    ));
 }
 
 fn apply_dust_storm(d: &DustStorm, pos: &Geodetic, utc: UtcTime, out: &mut StormDelta) {

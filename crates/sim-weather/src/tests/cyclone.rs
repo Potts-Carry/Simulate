@@ -148,3 +148,59 @@ fn shallow_eye_cumulus_moves_with_the_storm_and_fades_under_the_wall() -> Result
     }
     Ok(())
 }
+
+/// Delta at a bearing and distance from the eye of `cyclone`, 3,000 m up.
+fn aloft(cyclone: &TropicalCyclone, bearing_deg: f64, radius_m: f64) -> crate::StormDelta {
+    let [lat, lon] = cyclone.eye_lat_lon;
+    let (s, c) = bearing_deg.to_radians().sin_cos();
+    let pos = Geodetic::from_degrees(
+        lat + c * radius_m / 111_320.0,
+        lon + s * radius_m / (111_320.0 * lat.to_radians().cos()),
+        3_000.0,
+    );
+    evaluate_phenomena(
+        &[WeatherPhenomenon::TropicalCyclone(cyclone.clone())],
+        &pos,
+        UtcTime::from_unix_seconds(0.0),
+        290.0,
+    )
+}
+
+#[test]
+fn spiral_bands_bring_showers_and_bumps_with_dry_gaps_between() {
+    let cyclone = test_cyclone(true);
+    let ring: Vec<_> = (0..120)
+        .map(|i| aloft(&cyclone, f64::from(i) * 3.0, 58_000.0))
+        .collect();
+    let wettest = ring.iter().map(|d| d.precip_rate_mm_h).fold(0.0, f64::max);
+    let dry = ring.iter().filter(|d| d.precip_rate_mm_h < 0.5).count();
+    assert!((8.0..42.0).contains(&wettest), "band rain {wettest} mm/h");
+    assert!((20..100).contains(&dry), "{dry} of 120 bearings are dry");
+    for delta in &ring {
+        let wet = delta.precip_rate_mm_h > 8.0;
+        assert!(
+            !wet || delta.turbulence_edr > 0.12,
+            "a shower without bumps"
+        );
+    }
+}
+
+#[test]
+fn eyewall_air_rises_on_balance_and_the_eye_stays_calm() {
+    let cyclone = test_cyclone(true);
+    let vertical: Vec<f64> = (0..200)
+        .map(|i| {
+            -aloft(&cyclone, 40.0, 16_000.0 + 60.0 * f64::from(i))
+                .wind_ned_m_s
+                .z
+        })
+        .collect();
+    let mean = vertical.iter().sum::<f64>() / 200.0;
+    let strongest = vertical.iter().copied().fold(f64::MIN, f64::max);
+    let sinking = vertical.iter().copied().fold(f64::MAX, f64::min);
+    assert!((0.4..3.5).contains(&mean), "mean ascent {mean} m/s");
+    assert!((3.5..9.0).contains(&strongest), "updraft {strongest} m/s");
+    assert!((-5.0..-0.5).contains(&sinking), "downdraft {sinking} m/s");
+    let eye = aloft(&cyclone, 40.0, 4_000.0);
+    assert_eq!((eye.wind_ned_m_s.z, eye.precip_rate_mm_h), (0.0, 0.0));
+}
