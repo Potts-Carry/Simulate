@@ -77,14 +77,6 @@ enum EarthBaseSurface: String, CaseIterable, Identifiable {
         case .satellite: "globe.americas.fill"
         }
     }
-
-    var subtitle: String {
-        switch self {
-        case .aeronautical: "Dark Vector Basemap"
-        case .terrain: "Shaded Relief & Hillshade"
-        case .satellite: "Global Orthoimagery"
-        }
-    }
 }
 
 /// CIFP enroute airway band selector (`V`/`T` Low vs `J`/`Q` High).
@@ -109,15 +101,6 @@ enum EarthAeroChart: String, CaseIterable, Identifiable {
     case ifrHigh = "IFR High"
 
     var id: String { rawValue }
-
-    var subtitle: String {
-        switch self {
-        case .none: "Pure Terrain / Satellite Surface"
-        case .usVfr: "Sectional 1:500k + Auto TAC 1:250k"
-        case .ifrLow: "Victor / T-Routes < 18,000 ft"
-        case .ifrHigh: "Jet / Q-Routes FL180+"
-        }
-    }
 
     var symbolName: String {
         switch self {
@@ -145,21 +128,17 @@ enum AirspacePortrayalPolicy: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// Drill-down secondary submenu pages inside the top-leading Layers popover.
-enum LayersSubmenuPage: String, CaseIterable, Identifiable {
-    case airspace = "airspace"
-    case weather = "weather"
-    case terrainSafety = "terrain_safety"
-    case trafficRunways = "traffic_runways"
-
-    var id: String { rawValue }
+/// Pages of the layers panel below its first one.
+enum LayersSubmenuPage: CaseIterable {
+    case aeronautical, airspace, weather, traffic, terrain
 
     var title: String {
         switch self {
-        case .airspace: "Airspace & Special Use"
-        case .weather: "Aviation Weather"
-        case .terrainSafety: "Terrain, Lighting & Safety"
-        case .trafficRunways: "Runways, Route & Traffic"
+        case .aeronautical: "Airports and navaids"
+        case .airspace: "Airspace"
+        case .weather: "Weather"
+        case .traffic: "Traffic"
+        case .terrain: "Terrain"
         }
     }
 }
@@ -207,12 +186,11 @@ struct PadLayerConfiguration: Equatable {
     var airspaceAltitudeCapAboveFt: Int = 3_000
 
     // MARK: - Tier 3B: Aviation Weather (`Airmass` pipeline)
-    var weatherMasterStub: Bool = false
-    var nexradRadarStub: Bool = false
-    var flightCategoryMetarStub: Bool = false
-    var irCloudsStub: Bool = false
-    var windsAloftStub: Bool = false
-    var airmetSigmetStub: Bool = false
+    var weather: Bool = false
+    var weatherRadar: Bool = false
+    var flightCategories: Bool = false
+    var windsAloft: Bool = false
+    var weatherAdvisories: Bool = false
 
     // MARK: - Tier 3C: Terrain, Lighting & Safety
     /// 3D DEM terrain displacement (`ON` by default).
@@ -227,8 +205,6 @@ struct PadLayerConfiguration: Equatable {
     var noticesTfrVisible: Bool = true
     /// Independent toggle for Route Briefing overlay (NOTAM badges, UOA corridors, obstacles, tour highlights).
     var briefingOverlayVisible: Bool = true
-    var dofObstaclesStub: Bool = false
-    var glideAdvisorStub: Bool = false
 
     // MARK: - Tier 3D: Airport Surface, Aero Nav, Route & Traffic (Phase-Aware via Rust)
     var airportSurface: Bool = true
@@ -297,16 +273,14 @@ struct PadLayerConfiguration: Equatable {
             "traffic_enabled": adsbTraffic,
             "traffic_filter_mode": Int(trafficFilterMode.rawValue),
             "internet_traffic_enabled": controller?.internetAdsbEnabled ?? true,
-            "weather_radar_enabled": nexradRadarStub,
-            "weather_metar_enabled": flightCategoryMetarStub,
-            "weather_advisories_enabled": airmetSigmetStub,
+            "weather_radar_enabled": weatherRadar,
+            "weather_metar_enabled": flightCategories,
+            "weather_advisories_enabled": weatherAdvisories,
             "airspace_enabled": airspace3D,
             "airspace_altitude_cap_enabled": airspaceAltitudeCapEnabled,
             "airspace_altitude_cap_above_ft": airspaceAltitudeCapAboveFt,
             "notices_tfr_visible": noticesTfrVisible,
             "briefing_overlay_visible": briefingOverlayVisible,
-            "dof_obstacles_enabled": dofObstaclesStub,
-            "glide_advisor_enabled": glideAdvisorStub,
             "plate_overlay_enabled": controller?.pinnedPlateVisible ?? georeferencedPlateVisible,
             "style_preset": stylePresetOverride?.jsonKey ?? "auto",
             "style_overrides": overridesDict,
@@ -369,15 +343,6 @@ struct PadLayerConfiguration: Equatable {
         case .ifrDeemphasized:
             true
         }
-    }
-
-    /// Concise summary shown on the `Airspace ›` row.
-    var airspaceSummaryBadge: String {
-        guard airspace3D else { return "Off" }
-        if aeroChart == .ifrHigh && airspacePolicy == .autoChart {
-            return "IFR High · SUA"
-        }
-        return resolvedAirspaceIsIfr ? "IFR · SUA + Ghost B/C" : "VFR · B/C/D/E + SUA"
     }
 
     /// Compact zoom/layer tag shown in the top-trailing map scale readout.
@@ -465,6 +430,25 @@ struct OrbitCameraState: Equatable {
         let clampedLat = min(abs(latitude), 85.051_128_779_806_59)
         let parallel = max(cos(clampedLat * .pi / 180.0), 1e-4)
         return zoom - log2(parallel)
+    }
+
+    /// All of a route, north up, with room for the controls around it.
+    static func showing(_ extent: RouteExtent) -> OrbitCameraState {
+        let span = max(extent.latitudeSpanDeg, extent.longitudeSpanDeg * 0.78, 0.08)
+        return OrbitCameraState(
+            latitude: extent.centerLatitudeDeg,
+            longitude: extent.centerLongitudeDeg,
+            zoom: min(max(log2(210.0 / span), wholeGlobeDefault.zoom), 11.2),
+            pitchDeg: 0.0,
+            bearingDeg: 0.0
+        )
+    }
+
+    /// The longitude to center a north-up map on, so that `longitude` stands `distance` points right of the middle.
+    static func longitude(_ longitude: Double, movedLeftBy distance: CGFloat, zoom: Double) -> Double {
+        let degreesPerPoint = 360 / (512 * pow(2, zoom))
+        let center = longitude - Double(distance) * degreesPerPoint
+        return center < -180 ? center + 360 : center
     }
 
     static let wholeGlobeDefault = OrbitCameraState(

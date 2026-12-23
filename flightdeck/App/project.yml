@@ -106,12 +106,12 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
           UIApplicationPreferredDefaultSceneSessionRole: UIWindowSceneSessionRoleApplication
-        NSLocalNetworkUsageDescription: "Discovers and receives encrypted cockpit avionics telemetry feeds from your iPhone or iPad (_sokoly-feed._udp), GDL-90 receivers (UDP :4000), Connext TCP bridges, and X-Plane / MSFS bridges (UDP :49002)."
+        NSLocalNetworkUsageDescription: "Receives your flight from your iPad or iPhone, and position and traffic from ADS-B receivers, panels and flight simulators on your network."
         NSBonjourServices:
           - "_sokoly-feed._udp"
         NSWorldSensingUsageDescription: "Tracks pilot head orientation for conformal Synthetic Vision and off-axis HWD symbology."
         NSHandsTrackingUsageDescription: "Tracks hand pinches to zoom, orbit, and plan routes on the floating 3D SSI globe."
-        NSMotionUsageDescription: "Reads device motion only when needed; airframe attitude is sourced from CockpitFeed, Garmin Panel, or simulator telemetry."
+        NSMotionUsageDescription: "Reads device motion only when needed; airframe attitude comes from the panel, a receiver or a simulator."
         AccessoryProtocolIdentifier: "$(ACCESSORY_PROTOCOL_IDENTIFIER)"
         AccessoryKeySlot: "$(ACCESSORY_KEY_SLOT)"
         AccessoryDigestSeedHex: "$(ACCESSORY_DIGEST_SEED_HEX)"
@@ -230,6 +230,8 @@ targets:
         CFBundleDisplayName: "$(FLIGHTDECK_DISPLAY_NAME)"
         FlightDeckBuildEnvironment: "$(FLIGHTDECK_ENV)"
         UILaunchScreen: {}
+        # A white launch screen would dazzle in a dark cockpit.
+        UIUserInterfaceStyle: Dark
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         UISupportedInterfaceOrientations:
@@ -242,14 +244,14 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        NSLocalNetworkUsageDescription: "Connects to cockpit avionics-link Connext TCP bridge, GDL-90 receivers (UDP :4000), X-Plane / MSFS bridges (UDP :49002), and streams encrypted cockpit telemetry to Vision Pro (_sokoly-feed._udp)."
+        NSLocalNetworkUsageDescription: "Receives position, traffic and weather from ADS-B receivers, panels and flight simulators on your network, and sends your flight to your Apple Vision Pro."
         NSBonjourServices:
           - "_sokoly-feed._udp"
         UIBackgroundModes:
           - external-accessory
-        NSBluetoothAlwaysUsageDescription: "Connects to installed Garmin Connext avionics panels (Flight Stream 210, GPS 175, GTN Xi, GTX 345) for GNSS, ADS-B traffic, and flight-plan sync."
-        NSMotionUsageDescription: "Reads onboard gyroscope, accelerometer, and barometer at 60 Hz for Synthetic Vision attitude and Garmin GNSS backup PFD fusion."
-        NSLocationWhenInUseUsageDescription: "Provides backup GPS position, ground track, and heading for Synthetic Vision and moving map when external Garmin or ADS-B GNSS is disconnected."
+        NSBluetoothAlwaysUsageDescription: "Connects to the panel of your aircraft to receive position and traffic and to exchange flight plans."
+        NSMotionUsageDescription: "Shows the attitude and altitude of the aircraft when neither the panel nor a receiver sends them."
+        NSLocationWhenInUseUsageDescription: "Shows your position on the map when neither the panel nor a receiver sends it."
         UISupportedExternalAccessoryProtocols:
           - "$(ACCESSORY_PROTOCOL_IDENTIFIER)"
         AccessoryProtocolIdentifier: "$(ACCESSORY_PROTOCOL_IDENTIFIER)"
@@ -278,7 +280,7 @@ targets:
           - foreflightmobile
           - garminpilot
         CFBundleDocumentTypes:
-          - CFBundleTypeName: "ForeFlight / Garmin Flight Plan (.fpl)"
+          - CFBundleTypeName: "Flight Plan (.fpl)"
             CFBundleTypeRole: Editor
             LSHandlerRank: Alternate
             LSItemContentTypes:
@@ -295,7 +297,7 @@ targets:
               - com.topografix.gpx
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: com.garmin.fpl
-            UTTypeDescription: "Garmin / ForeFlight Flight Plan"
+            UTTypeDescription: "Flight Plan"
             UTTypeConformsTo:
               - public.xml
               - public.data

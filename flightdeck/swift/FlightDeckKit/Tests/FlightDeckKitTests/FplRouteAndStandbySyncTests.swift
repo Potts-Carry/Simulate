@@ -14,6 +14,56 @@ struct FplRouteAndStandbySyncTests {
         return (ctrl, dir)
     }
 
+    @Test("The filed time follows the planned one until the pilot enters a time or files")
+    func timeEnRouteFollowsThePlan() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func filed() -> UInt16? { ctrl.authoritativePlanRecord?.plan.totalEet?.totalMinutes }
+
+        ctrl.setFlightPlanCodes(["KEWR", "KDOV"])
+        let stillAir = try #require(filed())
+        #expect(abs(Double(stillAir) - ctrl.totalFlightPlanDistanceNm / ctrl.plannedCruiseKtas * 60) <= 0.5)
+        ctrl.adoptPlannedTimeEnRoute(seconds: Double(stillAir) * 60 + 600)
+        #expect(filed() == stillAir + 10)
+
+        ctrl.applyFormAction(.setTotalEet("0230"))
+        ctrl.adoptPlannedTimeEnRoute(seconds: 3_600)
+        ctrl.syncCruisePerformanceToActiveRecord()
+        #expect(filed() == 150)
+
+        ctrl.plannedCruiseKtas += 20
+        ctrl.syncCruisePerformanceToActiveRecord()
+        let faster = try #require(filed())
+        #expect(faster < stillAir)
+
+        var record = try #require(ctrl.authoritativePlanRecord)
+        record.filing = .filed(FiledPlanMeta(
+            providerPlanId: "TEST", status: .proposed, filedRules: .vfr, artccGroup: .standard, atcControlled: false,
+            sarActive: false, filedAtUnix: 1_798_034_400, serverVersion: 1, lastSyncedSnapshot: record.plan
+        ))
+        ctrl.commitAuthoritativePlan(record)
+        ctrl.adoptPlannedTimeEnRoute(seconds: 7_200)
+        #expect(filed() == faster)
+    }
+
+    @Test("A briefing is requested for the planned altitude, rules and departure")
+    func briefingFollowsThePlan() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        ctrl.setFlightPlanCodes(["KEWR", "KDOV"])
+        ctrl.plannedCruiseAltitudeFt = 9_000
+        ctrl.syncCruisePerformanceToActiveRecord()
+        ctrl.applyFormAction(.setFlightRules(.ifr))
+        var record = try #require(ctrl.authoritativePlanRecord)
+        record.plan.departureSchedule.departureUtcUnix = 1_798_120_800
+        ctrl.commitAuthoritativePlan(record)
+
+        let draft = try #require(ctrl.buildCurrentRouteBriefingDraft())
+        #expect(draft.altitudeFt == 9_000)
+        #expect(draft.flightRules == .ifr)
+        #expect(draft.departureUnix == 1_798_120_800)
+    }
+
     @Test("FRD, crossing radials, and ICAO/ARINC lat-lon preserve canonical ident & icaoDefinition")
     func canonicalDefinitionsPreserved() throws {
         let (ctrl, dir) = try makeController()

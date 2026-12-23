@@ -47,15 +47,15 @@ enum EarthStyleBuilder {
         "graphic-tfr-label", "graphic-tfr-unverified",
         "inspected-airspace-fill", "inspected-airspace-outline-casing", "inspected-airspace-outline",
     ]
-    /// GeoJSON source carrying fail-closed Airmass `METAR` / `SPECI` / `PIREP` station features.
+    /// GeoJSON source carrying fail-closed `METAR` / `SPECI` / `PIREP` station features.
     static let weatherStationsSourceId = "weather_stations"
-    /// GeoJSON source carrying altitude-filtered Airmass `AIRMET` / `SIGMET` / `G-AIRMET` / `CWA` advisories.
+    /// GeoJSON source carrying altitude-filtered `AIRMET` / `SIGMET` / `G-AIRMET` / `CWA` advisories.
     static let weatherAdvisoriesSourceId = "weather_advisories"
-    /// Map-only Airmass station layer IDs (`weather_stations`).
+    /// Map-only station layer IDs (`weather_stations`).
     static let weatherStationLayerIds = [
         "weather-station-ring", "weather-station-pirep", "weather-station-label",
     ]
-    /// Map-only Airmass advisory layer IDs (`weather_advisories`).
+    /// Map-only advisory layer IDs (`weather_advisories`).
     static let weatherAdvisoryLayerIds = [
         "weather-advisory-fill", "weather-advisory-outline", "weather-advisory-label",
     ]
@@ -94,8 +94,8 @@ enum EarthStyleBuilder {
         let svsActive = (primaryMode == .svs)
         let svsTerrainActive = (svsActive && config.svsTerrainMode != .mapChart)
         let svsBuildingsActive = (svsActive && config.svsBuildings3D)
-        let showStations = !svsTerrainActive && config.weatherMasterStub && config.flightCategoryMetarStub
-        let showAdvisories = !svsTerrainActive && config.weatherMasterStub && config.airmetSigmetStub
+        let showStations = !svsTerrainActive && config.weather && config.flightCategories
+        let showAdvisories = !svsTerrainActive && config.weather && config.weatherAdvisories
 
         var vis: [String: Bool] = [:]
         for id in airspaceMapOnlyLayerIds { vis[id] = !svsActive }
@@ -473,6 +473,7 @@ enum EarthStyleBuilder {
 
         let plateUrl = (pinnedPlate?.pngFileUrl ?? GeoPdfPlateRenderer.placeholderTransparentPngUrl()).absoluteString
         let flat = (pinnedPlate?.cornersLonLat.count == 8) ? (pinnedPlate?.cornersLonLat ?? defaultPlateCornersFlat) : defaultPlateCornersFlat
+        sources.merge(PadMapWeatherStyle.sources()) { _, weather in weather }
         sources["procedure_plate"] = [
             "type": "image",
             "url": plateUrl,
@@ -635,6 +636,8 @@ enum EarthStyleBuilder {
             ],
         ])
 
+        out.append(PadMapWeatherStyle.radarLayer())
+
         // 4. Mode-aware & policy-aware 3D NASR Airspace volumes, rims & altitude labels.
         if config.airspace3D, resolvedPacks.airspace != nil {
             out.append(contentsOf: buildAirspaceLayers(
@@ -731,6 +734,7 @@ enum EarthStyleBuilder {
             sourceName: weatherAdvisoriesSourceId,
             config: config
         ))
+        out.append(contentsOf: PadMapWeatherStyle.windLayers())
         out.append(contentsOf: buildWeatherStationLayers(
             sourceName: weatherStationsSourceId,
             config: config
@@ -1599,7 +1603,7 @@ enum EarthStyleBuilder {
         config: PadLayerConfiguration
     ) -> [[String: Any]] {
         let casing = AvionicsColorSystem.background.hex
-        let vis = (config.weatherMasterStub && config.airmetSigmetStub) ? "visible" : "none"
+        let vis = (config.weather && config.weatherAdvisories) ? "visible" : "none"
         let severityColor: [Any] = [
             "match", ["get", "severity"],
             "warning", AvionicsColorSystem.warning.hex,
@@ -1660,7 +1664,7 @@ enum EarthStyleBuilder {
         config: PadLayerConfiguration
     ) -> [[String: Any]] {
         let casing = AvionicsColorSystem.background.hex
-        let vis = (config.weatherMasterStub && config.flightCategoryMetarStub) ? "visible" : "none"
+        let vis = (config.weather && config.flightCategories) ? "visible" : "none"
         let flightCategoryColor: [Any] = [
             "match", ["get", "flight_cat"],
             "VFR", "#2fbf5b",

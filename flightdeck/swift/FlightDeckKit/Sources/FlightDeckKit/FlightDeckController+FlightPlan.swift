@@ -745,25 +745,7 @@ extension FlightDeckController {
     }
 
     /// Sum of great-circle leg distances across active primary (non-missed-approach) `flightPlanWaypoints` in nautical miles.
-    public var totalFlightPlanDistanceNm: Double {
-        let activeWps = flightPlanWaypoints.prefix(while: { !$0.isMissedApproach })
-        let wps = activeWps.count >= 2 ? Array(activeWps) : flightPlanWaypoints
-        guard wps.count >= 2 else { return 0.0 }
-        let r = bodyParameters.renderRadiusMeters
-        var sumM = 0.0
-        for idx in 1..<wps.count {
-            let a = wps[idx - 1]
-            let b = wps[idx]
-            sumM += RouteLegMetrics.between(
-                lat1Deg: a.latitudeDeg,
-                lon1Deg: a.longitudeDeg,
-                lat2Deg: b.latitudeDeg,
-                lon2Deg: b.longitudeDeg,
-                radiusMeters: r
-            ).distanceMeters
-        }
-        return sumM / 1_852.0
-    }
+    public var totalFlightPlanDistanceNm: Double { computeTotalDistanceNm(waypoints: flightPlanWaypoints) }
 
     /// Bearing and distance from `ownship` (or prior waypoint) to the active waypoint.
     public func activeWaypointMetrics(from ownship: OwnshipSnapshot?) -> (ident: String, metrics: RouteLegMetrics)? {
@@ -1046,21 +1028,8 @@ extension FlightDeckController {
             gcsState.lastCommandNote = "USB ADS-B (1090ES/978 UAT) DriverKit transport stub — no USB SDR enumerated"
         case .sokolyGcsTcp:
             sourceMode = .connextLiveTcp
-            gcsState.lastCommandNote = "Sokoly / Connext TCP link target \(connextHost):\(connextPort)"
+            gcsState.lastCommandNote = "Panel link target \(connextHost):\(connextPort)"
         }
-    }
-
-    /// Fetches the along-track Profile weather/terrain/airspace/wind slice from Rust `airmass`.
-    public func corridorProfileSlice(cruiseAltitudeFt: Int = 6_500) -> CorridorProfileSlice {
-        let nowUtcS = Int64((dataPackStore.referenceUtcOverride ?? Date()).timeIntervalSince1970)
-        let buf = sessionHandle.withSession { session in
-            flightdeck_profile_slice_json(session, Int32(cruiseAltitudeFt), nowUtcS)
-        }
-        guard let buf else { return CorridorProfileSlice() }
-        defer { flightdeck_byte_buffer_free(buf) }
-        guard let ptr = buf.ptr, buf.len > 2 else { return CorridorProfileSlice() }
-        let data = Data(bytes: ptr, count: buf.len)
-        return (try? JSONDecoder().decode(CorridorProfileSlice.self, from: data)) ?? CorridorProfileSlice()
     }
 
     /// Executes a `Sokoly-App` GCS guidance command when `gcsState.canActuate` holds.

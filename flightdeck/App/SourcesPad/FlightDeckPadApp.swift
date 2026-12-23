@@ -8,7 +8,7 @@ import FlightDeckKit
 @main
 struct FlightDeckPadApp: App {
     /// Explicitly declared reference body and vertical datum at launch (never assumed implicitly).
-    @State private var controller = FlightDeckController(body: .earthWgs84Egm96)
+    @State private var controller = FlightDeckController(body: .earthWgs84Egm96, startingPlan: .lastUsed)
     @Environment(\.scenePhase) private var phase
     @State private var primaryMode: PadPrimaryViewMode = .map
     @State private var svsSubMode: SvsSubMode = .fpv
@@ -29,7 +29,7 @@ struct FlightDeckPadApp: App {
     @State private var inspectedWaypoint: NavigationPoint?
     @State private var bannerText: String?
     @State private var fplInitialQuery: String = ""
-    @State private var fplInitialTab: PadFplSheetTab = .route
+    @State private var fplInitialTab: PadPlanTab = .route
     @State private var didApplyLaunchOptions: Bool = false
 
     var body: some Scene {
@@ -56,6 +56,8 @@ struct FlightDeckPadApp: App {
                 fplInitialQuery: fplInitialQuery,
                 fplInitialTab: $fplInitialTab
             )
+            // Switches and sliders take this; without it a switch is green next to blue buttons.
+            .tint(PadTheme.accent)
             .onAppear {
                 applyWindowSizeRestrictions()
                 guard !didApplyLaunchOptions else { return }
@@ -66,7 +68,15 @@ struct FlightDeckPadApp: App {
                     "Production build must never resolve to staging environment"
                 )
                 #endif
+                showWholeRoute()
                 applyCommandLineLaunchOptionsIfPresent()
+            }
+            .onChange(of: controller.activeFlightPlanRecord?.id) {
+                if controller.flightPlanWaypoints.count > 1 { showWholeRoute() }
+            }
+            .onChange(of: controller.flightPlanWaypoints.count > 1) { _, isRoute in
+                // A route built on the map is already in view; one typed in the plan may be anywhere.
+                if isRoute, isFplSheetPresented { showWholeRoute() }
             }
             .task {
                 let args = ProcessInfo.processInfo.arguments
@@ -81,6 +91,14 @@ struct FlightDeckPadApp: App {
                     controller.clearNmsBackoff()
                 }
                 await controller.monitorNotices(online: online)
+            }
+            .task(id: phase == .active ? controller.planRequests : nil) {
+                guard phase == .active else { return }
+                // Times and fuel shown anywhere in the app use current winds, not only in the plan sheet.
+                while !Task.isCancelled {
+                    await controller.refreshPlan()
+                    try? await Task.sleep(for: .seconds(300))
+                }
             }
             .task(id: controller.nextGraphicTfrChangeUtc) {
                 if let boundary = controller.nextGraphicTfrChangeUtc {
@@ -147,7 +165,7 @@ struct FlightDeckPadApp: App {
         if !scheme.isEmpty, scheme != "file" {
             let res = controller.importExternalFlightPlan(from: url)
             let msg = forwardImportedPlanToPanelIfConnected(res)
-            focusMapOnImportedRouteIfValid()
+            showImportedRoute()
             scheduleBanner(msg)
             return
         }
@@ -156,7 +174,7 @@ struct FlightDeckPadApp: App {
         if ext == "fpl" {
             let res = controller.importExternalFlightPlan(from: url)
             let msg = forwardImportedPlanToPanelIfConnected(res)
-            focusMapOnImportedRouteIfValid()
+            showImportedRoute()
             scheduleBanner(msg)
             return
         }
@@ -168,7 +186,7 @@ struct FlightDeckPadApp: App {
             if let rawData, FlightPlanExchange.isGpxFlightPlanRoute(rawData) {
                 let res = controller.importExternalFlightPlan(data: rawData, sourceName: url.lastPathComponent)
                 let msg = forwardImportedPlanToPanelIfConnected(res)
-                focusMapOnImportedRouteIfValid()
+                showImportedRoute()
                 scheduleBanner(msg)
                 return
             }
@@ -177,25 +195,20 @@ struct FlightDeckPadApp: App {
         openTrackPreview(from: url)
     }
 
+    /// Shows an imported route on the map.
     @MainActor
-    private func focusMapOnImportedRouteIfValid() {
-        let wps = controller.flightPlanWaypoints
-        guard !wps.isEmpty else { return }
-        let minLat = wps.map(\.latitudeDeg).min() ?? 40.68
-        let maxLat = wps.map(\.latitudeDeg).max() ?? 40.68
-        let minLon = wps.map(\.longitudeDeg).min() ?? -74.17
-        let maxLon = wps.map(\.longitudeDeg).max() ?? -74.17
-        let span = max(maxLat - minLat, (maxLon - minLon) * 0.78, 0.08)
-        let fitZoom = min(max(log2(210.0 / span), 5.2), 11.2)
-        followMode = .free
-        orbit = OrbitCameraState(
-            latitude: 0.5 * (minLat + maxLat),
-            longitude: 0.5 * (minLon + maxLon),
-            zoom: fitZoom,
-            pitchDeg: 0.0,
-            bearingDeg: 0.0
-        )
+    private func showImportedRoute() {
+        guard !controller.flightPlanWaypoints.isEmpty else { return }
+        showWholeRoute()
         primaryMode = .map
+    }
+
+    /// Moves the map so that all of the route is in view.
+    @MainActor
+    private func showWholeRoute() {
+        guard let extent = RouteExtent(controller.flightPlanWaypoints) else { return }
+        followMode = .free
+        orbit = .showing(extent)
     }
 
     /// Opens an AirDrop / Open-In `.kml` or `.gpx` file directly into 6-DoF Preview mode.
@@ -458,8 +471,9 @@ struct FlightDeckPadApp: App {
                 switch subVal {
                 case "airspace": layersSubmenu = .airspace
                 case "weather", "wx": layersSubmenu = .weather
-                case "terrain", "safety", "terrain_safety": layersSubmenu = .terrainSafety
-                case "traffic", "runways", "traffic_runways": layersSubmenu = .trafficRunways
+                case "aeronautical": layersSubmenu = .aeronautical
+                case "terrain": layersSubmenu = .terrain
+                case "traffic": layersSubmenu = .traffic
                 default: layersSubmenu = nil
                 }
             case "--open-fpl":
@@ -589,7 +603,7 @@ struct FlightDeckPadApp: App {
                 } else {
                     res = controller.importExternalFlightPlan(textOrUrlString: arg)
                 }
-                focusMapOnImportedRouteIfValid()
+                showImportedRoute()
                 scheduleBanner(res.message)
             case "--sim-map-hold" where idx + 1 < args.count:
                 let parts = args[idx + 1].split(separator: ",").compactMap {

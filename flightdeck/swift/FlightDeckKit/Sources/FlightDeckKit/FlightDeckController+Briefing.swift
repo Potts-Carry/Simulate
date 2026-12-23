@@ -365,10 +365,7 @@ extension FlightDeckController {
             rec.plan.departure = .airportIdentifier(comp.departure)
             rec.plan.destination = .airportIdentifier(comp.destination)
             rec.plan.routeRaw = comp.routeString
-            let totalNm = max(totalFlightPlanDistanceNm, 5.0)
-            let speedKt = max(Int(plannedCruiseKtas.rounded()), 45)
-            let mins = UInt16(clamping: max(Int((totalNm / Double(speedKt) * 60.0).rounded()), 15))
-            rec.plan.totalEet = DurationHm(totalMinutes: mins)
+            estimateTimeEnRoute(of: &rec, distanceNm: totalFlightPlanDistanceNm)
         }
         return rec
     }
@@ -388,6 +385,7 @@ extension FlightDeckController {
         flightPlanRecords = try FplBridge.listPlans(baseDir: fplStoreBaseDir, userId: activeUserId)
         refreshFlightPlanListView()
         if removed {
+            if authoritativePlanRecord?.id == planId { closeOpenPlan() }
             markDocSyncDirty("plans")
         }
         return removed
@@ -780,19 +778,22 @@ extension FlightDeckController {
         }
 
         let speedKt = max(Int(plannedCruiseKtas.rounded()), 45)
-        let durationIso = CurrentRouteBriefingDraft.flightDurationIso(distanceNm: totalFlightPlanDistanceNm, speedKt: speedKt)
+        let durationIso = planEvaluation(for: .active).map { CurrentRouteBriefingDraft.flightDurationIso(seconds: $0.log.eteS) }
+            ?? CurrentRouteBriefingDraft.flightDurationIso(distanceNm: totalFlightPlanDistanceNm, speedKt: speedKt)
 
         let ac = selectedAircraft
+        let plan = authoritativePlanRecord?.plan
         return CurrentRouteBriefingDraft(
             departure: components.departure,
             destination: components.destination,
             routeString: components.routeString,
             flightDurationIso: durationIso,
-            altitudeFt: ac.defaultCruiseAltitudeFt,
+            altitudeFt: plannedCruiseAltitudeFt,
             speedKt: speedKt,
             aircraftTailNumber: ac.tailNumber,
             aircraftType: ac.icaoType,
-            flightRules: ac.defaultFlightRules
+            flightRules: plan.map { $0.flightRules == .ifr ? .ifr : .vfr } ?? ac.defaultFlightRules,
+            departureUnix: plan?.departureSchedule.departureUtcUnix
         )
     }
 
@@ -1053,12 +1054,6 @@ extension FlightDeckController {
             let cand = entry.airport.uppercased()
             return cand == up || "K" + cand == up || cand == "K" + up
         }
-    }
-
-    /// Plain-English spoken narration phrase for a guided tour stop (`AVSpeechSynthesizer`).
-    public func briefingSpeechText(for stop: BriefingTourStop) -> String {
-        let sev = stop.maxSeverity.rawValue.uppercased()
-        return "\(stop.phase.shortTag). \(sev). \(stop.title). \(stop.pilotTakeaway)"
     }
 
     /// Asks the interactive Briefing Copilot a question using tool-calling LLMs or Rust deterministic Q&A.

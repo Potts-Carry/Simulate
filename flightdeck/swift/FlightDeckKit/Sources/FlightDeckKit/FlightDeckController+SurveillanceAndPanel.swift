@@ -62,7 +62,7 @@ extension FlightDeckController {
         #else
         let externalAhrsActive = attitudeFusionMode == .autoPanelThenImu
             && (panelStatus.panelAhrsRxCount > 0
-                || panelStatus.attitudeSource == "GARMIN AHRS"
+                || panelStatus.attitudeSource == "PANEL AHRS"
                 || panelStatus.attitudeSource == "GDL-90 AHRS"
                 || panelStatus.attitudeSource == "COCKPIT LINK AHRS"
                 || panelStatus.attitudeSource == "COCKPIT LINK IMU")
@@ -164,7 +164,7 @@ extension FlightDeckController {
     public func alignXrBoresightToHeadTransform(_ originFromHead: simd_float4x4) {
         rawHeadTransform = originFromHead
         let qArkitFromHead = Self.extractNormalizedQuat(from: originFromHead)
-        let isLiveAhrs = panelStatus.attitudeSource == "GARMIN AHRS"
+        let isLiveAhrs = panelStatus.attitudeSource == "PANEL AHRS"
             || panelStatus.attitudeSource == "GDL-90 AHRS"
             || panelStatus.attitudeSource == "COCKPIT LINK AHRS"
         if xrOperatingMode == .liveCockpit,
@@ -475,11 +475,11 @@ extension FlightDeckController {
                 longitudeDeg: center.lon,
                 radiusNm: internetAdsbRadiusNm
             )
-            internetAdsbStatus = "Connecting (\(internetAdsbRadiusNm) NM)..."
+            internetTraffic = .connecting
             internetAdsbPoller?.start()
         } else {
             internetAdsbPoller?.stop()
-            internetAdsbStatus = enabled ? "Paused off-Earth" : "Off"
+            internetTraffic = enabled ? .pausedAwayFromEarth : .off
         }
     }
 
@@ -600,7 +600,7 @@ extension FlightDeckController {
     @discardableResult
     public func getPlanFromPanel() -> Bool {
         guard celestialBody.isEarthWgs84 else {
-            panelSyncNote = "Garmin panel flight plans require WGS-84 Earth."
+            panelSyncNote = "Panel flight plans require WGS-84 Earth."
             return false
         }
         refreshPanelAndSurveillanceStatus()
@@ -621,10 +621,10 @@ extension FlightDeckController {
         pendingPanelImportDeadlineMediaTime = CACurrentMediaTime() + 4.5
         if isGarminAccessoryConnected || isConnextConnected {
             panelSyncNote = panelStatus.panelAuthenticated
-                ? "Requested active flight plan from Garmin panel — awaiting FPN/RP..."
+                ? "Requested active flight plan from the panel — awaiting FPN/RP..."
                 : "Requested flight plan (handshake phase: \(panelStatus.panelPhase), rx=\(panelStatus.panelConnextRecords))..."
         } else {
-            panelSyncNote = "No panel route cached yet (connect Garmin Connext or replay capture)."
+            panelSyncNote = "No panel route cached yet (connect a panel or replay a capture)."
         }
         return false
     }
@@ -676,7 +676,7 @@ extension FlightDeckController {
     @discardableResult
     public func sendPlanToPanel(mode: PanelFlightPlanTransferMode? = nil) -> [[UInt8]] {
         guard celestialBody.isEarthWgs84 else {
-            panelSyncNote = "Garmin panel flight plans require WGS-84 Earth."
+            panelSyncNote = "Panel flight plans require WGS-84 Earth."
             return []
         }
         guard !flightPlanWaypoints.isEmpty else {
@@ -1509,7 +1509,7 @@ extension FlightDeckController {
             if resolved.count == 1 {
                 "Panel Direct-To \(resolved[0].ident)"
             } else {
-                "Synced \(resolved.count) wpts from Garmin Panel (\(flightPlanRouteSummary))"
+                "Synced \(resolved.count) wpts from the panel (\(flightPlanRouteSummary))"
             }
         } else {
             "Imported \(resolved.count) wpts from panel (\(flightPlanRouteSummary))"

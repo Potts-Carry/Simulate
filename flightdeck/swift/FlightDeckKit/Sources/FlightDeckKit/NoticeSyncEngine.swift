@@ -214,12 +214,13 @@ public enum BriefingItemStatusBadgeKind: String, Decodable, Equatable, Sendable 
     case cancelledByNms = "cancelled_by_nms"
     case expired
 
-    public var pillTitle: String? {
+    /// What happened to the item after the briefing, `nil` while it stands as briefed.
+    public var change: String? {
         switch self {
         case .active: nil
-        case .updatedByNms: "UPDATED BY NMS"
-        case .cancelledByNms: "CANCELLED BY NMS"
-        case .expired: "EXPIRED"
+        case .updatedByNms: "Changed since the briefing"
+        case .cancelledByNms: "Cancelled since the briefing"
+        case .expired: "Expired"
         }
     }
 }

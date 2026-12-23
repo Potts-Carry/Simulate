@@ -36,7 +36,7 @@ struct GraphicTfrTests {
             let hits = controller.airspacesAtPoint(latitudeDeg: 28.6, longitudeDeg: -80.58)
             let hit = try #require(hits.first)
             #expect(hit.localType == "SCHEDULED")
-            #expect(hit.altitudeSummary == "SFC - FL180")
+            #expect(hit.altitudeSummary == "Surface to FL180")
             #expect(hit.upperDatum == "fl" && hit.upperFt == 18_000)
         }
 

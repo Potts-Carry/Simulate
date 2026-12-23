@@ -28,7 +28,7 @@ public struct BriefingSummary: Equatable, Sendable {
         public let attention: [BriefingAttentionItem]
         /// Advisory and info items: folded into one line until the pilot opens it.
         public let other: [BriefingAttentionItem]
-        /// `TWY 8 · OBST 20 · …` for the folded line, most frequent first.
+        /// `20 obstacles, 8 taxiways` for the folded line, most frequent first.
         public let otherBreakdown: String
     }
 

@@ -594,7 +594,7 @@ struct FplFilingTests {
         let ifrForm = try FplBridge.planFormInit(record: filedIfr, authGate: authGate, nowUnix: now)
         let amendCap = try #require(ifrForm.capability(for: "amend"))
         #expect(!amendCap.enabled)
-        #expect(amendCap.disabledReason?.contains("40 min remaining, 46 min required") == true)
+        #expect(amendCap.disabledReason?.contains("until 46 minutes before departure, and departure is in 40 minutes") == true)
         let cancelCap = try #require(ifrForm.capability(for: "cancel"))
         #expect(cancelCap.enabled)
 

@@ -471,13 +471,16 @@ public struct InspectedAirspace: Identifiable, Hashable, Codable, Sendable {
         self.outlineGeoJson = outlineGeoJson
     }
 
-    /// Primary VHF frequency summary pill for Location Inspector rows (e.g. `"125.75 +2"`).
-    public var primaryFrequencyLabel: String? {
-        guard let first = frequencies.first else { return nil }
-        if frequencies.count > 1 {
-            return "\(first.freqMhz) +\(frequencies.count - 1)"
+    /// Whom to call before entering: approach for class B and C, the tower for class D, and the
+    /// controlling agency for other airspace. `nil` when the data has only other services, such as ATIS.
+    public var controlFrequency: CommFrequencyItem? {
+        let roles = switch classCode.uppercased() {
+        case "B", "C": ["APCH", "DEP"]
+        case "D": ["TWR", "APCH"]
+        default: ["CTR", "APCH", "DEP", "TWR"]
         }
-        return first.freqMhz
+        let civil = frequencies.filter { !$0.isUhf && !$0.isPhoneOnly }
+        return roles.lazy.compactMap { role in civil.first { $0.role.uppercased() == role } }.first
     }
 }
 
@@ -951,7 +954,7 @@ public enum AvionicsReceiverFamily: String, CaseIterable, Identifiable, Sendable
     /// Direct USB-C dual-band `1090ES` / `978 UAT` SDR or serial receiver (DriverKit / ExternalAccessory stub).
     case usbAdsBStub = "USB ADS-B"
     /// Bidirectional `Sokoly` / `avionics-link` Connext TCP telemetry & GCS command link (`:5760`).
-    case sokolyGcsTcp = "Sokoly GCS / Connext"
+    case sokolyGcsTcp = "Sokoly GCS / panel link"
 
     public var id: String { rawValue }
 
@@ -1305,107 +1308,5 @@ public struct VerticalProfileSnapshot: Equatable, Sendable {
         self.minimumDescentAltitudeFt = minimumDescentAltitudeFt
         self.guidanceMode = guidanceMode
         self.isPreview = isPreview
-    }
-}
-
-/// Along-track meteorological hazard span returned by Rust `flightdeck_profile_slice_json`.
-public struct ProfileHazardSpanItem: Equatable, Identifiable, Codable, Sendable {
-    public let kind: String
-    public let summary: String
-    public let startNm: Double
-    public let endNm: Double
-    public let floorFt: Int?
-    public let ceilingFt: Int?
-    public var id: String { "\(kind)|\(summary)|\(startNm)|\(endNm)" }
-
-    enum CodingKeys: String, CodingKey {
-        case kind, summary
-        case startNm = "start_nm"
-        case endNm = "end_nm"
-        case floorFt = "floor_ft"
-        case ceilingFt = "ceiling_ft"
-    }
-}
-
-/// Reserved along-track DEM sample returned by `flightdeck_profile_slice_json`.
-public struct ProfileTerrainSampleItem: Equatable, Codable, Sendable {
-    public let distanceNm: Double
-    public let elevationFt: Float
-
-    enum CodingKeys: String, CodingKey {
-        case distanceNm = "distance_nm"
-        case elevationFt = "elevation_ft"
-    }
-}
-
-/// Reserved along-track airspace span returned by `flightdeck_profile_slice_json`.
-public struct ProfileAirspaceSpanItem: Equatable, Identifiable, Codable, Sendable {
-    public let name: String
-    public let classCode: String
-    public let startNm: Double
-    public let endNm: Double
-    public let floorFt: Int
-    public let ceilingFt: Int
-    public var id: String { "\(name)|\(startNm)|\(floorFt)" }
-
-    enum CodingKeys: String, CodingKey {
-        case name
-        case classCode = "class_code"
-        case startNm = "start_nm"
-        case endNm = "end_nm"
-        case floorFt = "floor_ft"
-        case ceilingFt = "ceiling_ft"
-    }
-}
-
-/// Reserved multi-altitude wind/fuel-optimization grid sample (`world-aloft`).
-public struct ProfileWindLayerSampleItem: Equatable, Codable, Sendable {
-    public let distanceNm: Double
-    public let altitudeFt: Int
-    public let windDirDeg: Float
-    public let windSpeedKt: Float
-    public let headwindKt: Float
-    public let oatC: Float?
-    public let fuelBurnDeltaPct: Float?
-
-    enum CodingKeys: String, CodingKey {
-        case distanceNm = "distance_nm"
-        case altitudeFt = "altitude_ft"
-        case windDirDeg = "wind_dir_deg"
-        case windSpeedKt = "wind_speed_kt"
-        case headwindKt = "headwind_kt"
-        case oatC = "oat_c"
-        case fuelBurnDeltaPct = "fuel_burn_delta_pct"
-    }
-}
-
-/// Along-track Profile slice decoded from Rust `flightdeck_profile_slice_json`.
-public struct CorridorProfileSlice: Equatable, Codable, Sendable {
-    public let totalDistanceNm: Double
-    public let hazards: [ProfileHazardSpanItem]
-    public let terrainSamples: [ProfileTerrainSampleItem]
-    public let airspaces: [ProfileAirspaceSpanItem]
-    public let windGrid: [ProfileWindLayerSampleItem]
-
-    enum CodingKeys: String, CodingKey {
-        case totalDistanceNm = "total_distance_nm"
-        case hazards
-        case terrainSamples = "terrain_samples"
-        case airspaces
-        case windGrid = "wind_grid"
-    }
-
-    public init(
-        totalDistanceNm: Double = 0,
-        hazards: [ProfileHazardSpanItem] = [],
-        terrainSamples: [ProfileTerrainSampleItem] = [],
-        airspaces: [ProfileAirspaceSpanItem] = [],
-        windGrid: [ProfileWindLayerSampleItem] = []
-    ) {
-        self.totalDistanceNm = totalDistanceNm
-        self.hazards = hazards
-        self.terrainSamples = terrainSamples
-        self.airspaces = airspaces
-        self.windGrid = windGrid
     }
 }

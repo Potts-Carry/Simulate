@@ -424,20 +424,6 @@ public struct AirportWeatherSnapshot: Equatable, Sendable {
         }
     }
 
-    /// Computes headwind (`+` into wind, `-` tailwind) and crosswind (`KT`, `"L"`/`"R"`) for a runway designator (`"22L"` -> `220°`).
-    public func windComponents(forRunway designator: String) -> (headwindKt: Int, crosswindKt: Int, crossFrom: String)? {
-        guard let wDir = windDirDeg, let wSpd = windSpeedKt, wSpd > 0 else { return nil }
-        let digits = designator.prefix { $0.isNumber }
-        guard let rwyTens = Int(digits), (1...36).contains(rwyTens) else { return nil }
-        let rwyDeg = Double(rwyTens * 10)
-        let diffRad = (Double(wDir) - rwyDeg) * .pi / 180.0
-        let hw = Int((Double(wSpd) * cos(diffRad)).rounded())
-        let xwSigned = Double(wSpd) * sin(diffRad)
-        let xw = Int(abs(xwSigned).rounded())
-        let side = xw < 1 ? "" : (xwSigned > 0 ? "R" : "L")
-        return (hw, xw, side)
-    }
-
     public static func fetch(stationCode: String) async -> AirportWeatherSnapshot? {
         let upper = stationCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let queryIds = upper.count == 3 ? "K\(upper),\(upper)" : upper
@@ -643,9 +629,9 @@ extension FlightDeckController {
     /// Sets `point` as the final destination of the active flight plan.
     public func setDestinationPoint(_ point: NavigationPoint) {
         if flightPlanWaypoints.count >= 2,
-           let last = flightPlanWaypoints.last,
-           last.kind == .airport {
-            replaceFlightPlanWaypoint(id: last.id, with: point)
+           let destination = flightPlanWaypoints.last(where: { !$0.isMissedApproach }),
+           destination.kind == .airport {
+            replaceFlightPlanWaypoint(id: destination.id, with: point)
         } else {
             appendFlightPlanPoint(point)
         }

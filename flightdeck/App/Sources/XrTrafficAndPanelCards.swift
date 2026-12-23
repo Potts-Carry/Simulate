@@ -111,7 +111,7 @@ struct XrMultiSourceSurveillanceCard: View {
                 .font(.caption)
 
                 HStack(spacing: 8) {
-                    TextField("Connext TCP Host", text: $controller.connextHost)
+                    TextField("Panel host", text: $controller.connextHost)
                         .textFieldStyle(.roundedBorder)
                         .font(.caption.monospaced())
                     Button(controller.isConnextConnected ? "Disconnect" : "Connect") {

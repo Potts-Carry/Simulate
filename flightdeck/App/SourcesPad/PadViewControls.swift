@@ -14,44 +14,32 @@ struct PadPrimaryModeSwitcher: View {
     @Namespace private var switcherNamespace
 
     var body: some View {
-        let horizontalPad: CGFloat = layoutContext.isCompact ? 9 : 12
-        let verticalPad: CGFloat = layoutContext.isCompact ? 6.5 : 7
-        let innerSpacing: CGFloat = layoutContext.isCompact ? 4 : 5
-
-        HStack(spacing: 3) {
+        HStack(spacing: 2) {
             ForEach(PadPrimaryViewMode.allCases) { mode in
-                let active = (primaryMode == mode)
+                let isActive = primaryMode == mode
                 Button {
-                    withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
-                        switchPrimaryMode(to: mode)
-                    }
+                    withAnimation(.snappy) { switchPrimaryMode(to: mode) }
                 } label: {
-                    HStack(spacing: innerSpacing) {
-                        Image(systemName: mode == .map ? "map" : "viewfinder")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(active ? PadTheme.accent : PadTheme.label)
-                        Text(mode.rawValue)
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(active ? PadTheme.value : PadTheme.label)
-                            .lineLimit(1)
-                    }
-                    .fixedSize()
-                    .padding(.horizontal, horizontalPad)
-                    .padding(.vertical, verticalPad)
-                    .background(
-                        active ? PadTheme.accent.opacity(0.20) : Color.clear,
-                        in: Capsule()
-                    )
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(active ? PadTheme.accent.opacity(0.65) : Color.clear, lineWidth: 1)
-                    )
+                    Label(mode == .map ? "Map" : "3D view", systemImage: mode == .map ? "map" : "viewfinder")
+                        .font(.padDetail.weight(.semibold))
+                        .foregroundStyle(isActive ? PadTheme.value : PadTheme.label)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, PadStyle.Space.medium)
+                        .frame(minHeight: PadMetrics.buttonSize - 6)
+                        .background(
+                            isActive ? Color.padWell : Color.clear,
+                            in: RoundedRectangle(cornerRadius: PadMetrics.buttonSize / 2, style: .continuous)
+                        )
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint(mode == .svs ? "Synthetic vision from the aircraft" : "")
+                .accessibilityAddTraits(isActive ? .isSelected : [])
             }
         }
         .padding(3)
-        .padClearGlassCapsule()
+        .padClearGlassRounded(cornerRadius: PadMetrics.buttonSize / 2)
         .padGlassEffectID("flightdeck.view.switcher", in: switcherNamespace)
         .fixedSize()
     }
@@ -183,8 +171,8 @@ struct PadViewControlsCluster: View {
                     handleFollowOrHomeTap()
                 } label: {
                     Image(systemName: followMode.symbolName)
-                        .font(.system(size: layoutContext.isCompact ? 17.5 : 19, weight: .medium))
-                        .foregroundStyle(followMode == .free ? AnyShapeStyle(.primary) : AnyShapeStyle(Color.blue))
+                        .font(.headline)
+                        .foregroundStyle(followMode == .free ? AnyShapeStyle(.primary) : AnyShapeStyle(PadTheme.accent))
                         .contentTransition(.symbolEffect(.replace.downUp))
                         .frame(width: circleSize, height: circleSize)
                         .contentShape(Circle())
@@ -198,7 +186,7 @@ struct PadViewControlsCluster: View {
                         triggerFlattenTo2D()
                     } label: {
                         Text(levelTransitionState == .flippingTo3D ? "3D" : "2D")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .font(.headline)
                             .foregroundStyle(.primary)
                             .contentTransition(.numericText())
                             .rotation3DEffect(
@@ -290,125 +278,61 @@ struct PadViewControlsCluster: View {
 
     private var svsPerspectivePill: some View {
         VStack(spacing: 2) {
-            ForEach(SvsSubMode.allCases) { sub in
-                let selected = (svsSubMode == sub)
-                Button {
-                    withAnimation(.easeInOut(duration: 0.16)) {
-                        svsSubMode = sub
-                    }
-                } label: {
-                    VStack(spacing: 1) {
-                        Image(systemName: sub == .fpv ? "airplane.circle" : "camera.metering.center.weighted")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(sub.rawValue)
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                            .lineLimit(1)
-                            .fixedSize()
-                    }
-                    .foregroundStyle(selected ? PadTheme.commanded : PadTheme.label)
-                    .frame(width: 54, height: layoutContext.isShortHeight ? 34 : 40)
-                    .background(
-                        selected ? PadTheme.commanded.opacity(0.18) : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    )
+            ForEach(SvsSubMode.allCases) { mode in
+                svsButton(
+                    mode == .fpv ? "Cockpit" : "Chase",
+                    symbol: mode == .fpv ? "airplane.circle" : "camera.metering.center.weighted", isOn: svsSubMode == mode
+                ) {
+                    withAnimation(.snappy) { svsSubMode = mode }
                 }
-                .buttonStyle(.plain)
             }
-
             if svsSubMode == .fpv {
                 pillDivider
-
-                Button {
-                    showHudOverlay.toggle()
-                } label: {
-                    VStack(spacing: 1) {
-                        Image(systemName: showHudOverlay ? "scope" : "eye.slash")
-                            .font(.system(size: 11, weight: .semibold))
-                        Text("HUD")
-                            .font(.system(size: 10, weight: .heavy, design: .monospaced))
-                    }
-                    .foregroundStyle(showHudOverlay ? PadTheme.active : PadTheme.label)
-                    .frame(width: 54, height: 38)
-                    .background(
-                        showHudOverlay ? PadTheme.active.opacity(0.18) : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Toggle Conformal Boresight HUD")
-
-                if controller.panelStatus.imuActive
-                    || controller.attitudeFusionMode != .autoPanelThenImu
-                    || controller.sourceMode == .connextLiveTcp
-                    || controller.sourceMode == .gdl90LiveUdp {
-                    pillDivider
-
-                    Button {
+                svsButton("HUD", symbol: "scope", isOn: showHudOverlay) { showHudOverlay.toggle() }
+                    .accessibilityLabel("Head-up display")
+                if controller.panelStatus.imuActive {
+                    svsButton("Zero", symbol: "level", isOn: controller.panelStatus.mountCaged) {
                         _ = controller.cageAttitudeZero()
-                    } label: {
-                        VStack(spacing: 1) {
-                            Image(systemName: "level")
-                                .font(.system(size: 11, weight: .semibold))
-                            Text(controller.panelStatus.mountCaged ? "CAGED" : "CAGE 0°")
-                                .font(.system(size: 8.5, weight: .heavy, design: .monospaced))
-                                .lineLimit(1)
-                                .fixedSize()
-                        }
-                        .foregroundStyle(controller.panelStatus.mountCaged ? PadTheme.active : PadTheme.commanded)
-                        .frame(width: 54, height: 36)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Zero Pitch and Roll Mount Cage")
+                    .accessibilityLabel("Set pitch and roll to zero as mounted now")
+                }
+                if showHudOverlay {
+                    svsButton("Return", symbol: "arrow.uturn.backward.circle", isOn: svsLookOffset.automaticReturn) {
+                        svsLookOffset.automaticReturn.toggle()
+                        if svsLookOffset.automaticReturn { svsLookOffset.reset() }
+                    }
+                    .accessibilityLabel("Return to the forward view after a glance")
                 }
             }
-
-            if svsSubMode == .fpv && showHudOverlay {
-                pillDivider
-                Button {
-                    svsLookOffset.automaticReturn.toggle()
-                    if svsLookOffset.automaticReturn {
-                        svsLookOffset.reset()
-                    }
-                } label: {
-                    VStack(spacing: 1) {
-                        Image(systemName: "arrow.uturn.backward.circle")
-                        Text("GLANCE")
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
-                            .lineLimit(1)
-                            .fixedSize()
-                    }
-                    .foregroundStyle(svsLookOffset.automaticReturn ? PadTheme.active : PadTheme.label)
-                    .frame(width: 54, height: 40)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Return to forward view after a glance")
-                .accessibilityValue(svsLookOffset.automaticReturn ? "On" : "Off")
-            }
-
             if svsLookOffset.isNonDefault {
                 pillDivider
-
-                Button {
-                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
-                        svsLookOffset.reset()
-                    }
-                } label: {
-                    VStack(spacing: 1) {
-                        Image(systemName: "dot.scope")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text("ALIGN")
-                            .font(.system(size: 8.5, weight: .heavy, design: .monospaced))
-                    }
-                    .foregroundStyle(PadTheme.caution)
-                    .frame(width: 54, height: 36)
+                svsButton("Center", symbol: "dot.scope", isOn: false) {
+                    withAnimation(.snappy) { svsLookOffset.reset() }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Recenter Camera Boresight")
+                .accessibilityLabel("Look straight ahead again")
             }
         }
-        .padding(4)
+        .padding(PadStyle.Space.tight)
         .padClearGlassRounded(cornerRadius: 20)
         .padGlassEffectID("flightdeck.svs.pill", in: controlsNamespace)
+    }
+
+    private func svsButton(_ name: String, symbol: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                Image(systemName: symbol).font(.padDetail)
+                Text(name).font(.caption2.weight(.semibold)).lineLimit(1)
+            }
+            .foregroundStyle(isOn ? PadTheme.value : PadTheme.label)
+            .padding(.horizontal, PadStyle.Space.small)
+            .frame(minWidth: 60, minHeight: PadStyle.target)
+            .background(
+                isOn ? Color.padWell : Color.clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     private var pillDivider: some View {
@@ -419,9 +343,9 @@ struct PadViewControlsCluster: View {
 
     private var followAccessibilityLabel: String {
         switch followMode {
-        case .free: "Center Map on Ownship (North Up)"
-        case .northUp: "Lock Map Orientation to Track Up"
-        case .trackUp: "Switch Map Orientation to North Up"
+        case .free: "Center the map on the aircraft, north up"
+        case .northUp: "Turn the map with the track"
+        case .trackUp: "Turn the map north up"
         }
     }
 
@@ -495,7 +419,7 @@ private struct CompassRose: View {
             ZStack {
                 ForEach(1..<16, id: \.self) { tick in
                     let isCardinal = tick.isMultiple(of: 4)
-                    Capsule()
+                    Rectangle()
                         .fill(Color.primary.opacity(isCardinal ? 0.95 : 0.32))
                         .frame(
                             width: isCardinal ? 2.0 : 1.4,
@@ -505,14 +429,14 @@ private struct CompassRose: View {
                         .rotationEffect(.degrees(Double(tick) * 22.5))
                 }
                 TrianglePointer()
-                    .fill(Color(red: 1.0, green: 0.231, blue: 0.188))
+                    .fill(PadTheme.warning)
                     .frame(width: 5.5, height: 5.0)
                     .offset(y: -diameter * 0.39)
             }
             .rotationEffect(.degrees(-headingDegrees))
 
             Text(label)
-                .font(.system(size: isSingleChar ? 19.0 : 13.5, weight: isSingleChar ? .regular : .medium))
+                .font(isSingleChar ? .title3 : .footnote.weight(.medium))
                 .foregroundStyle(.primary)
         }
         .frame(width: diameter, height: diameter)

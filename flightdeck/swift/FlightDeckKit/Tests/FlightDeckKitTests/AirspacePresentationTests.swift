@@ -61,7 +61,7 @@ struct AirspacePresentationTests {
         ] {
             let sector = try #require(hits.first { $0.ident == ident })
             #expect(sector.lowerFt == floor && sector.lowerDatum == datum)
-            #expect(sector.upperDatum == "unl" && sector.altitudeSummary.hasSuffix("UNL"))
+            #expect(sector.upperDatum == "unl" && sector.altitudeSummary.hasSuffix("to unlimited"))
             #expect(sector.outlineGeoJson.contains("\"source_upper_datum\":\"unl\""))
         }
     }
@@ -83,14 +83,14 @@ struct AirspacePresentationTests {
             #expect(low.upperMinAglFt == high.lowerMinAglFt)
             #expect(low.upperFt == 11000 && high.lowerFt == 11000)
             #expect(low.upperExclusive && !high.lowerExclusive && high.upperExclusive)
-            #expect(low.altitudeSummary == "100' AGL - <MAX(11,000' MSL, 3,000' AGL)")
-            #expect(high.altitudeSummary == "MAX(11,000' MSL, 3,000' AGL) - <FL180")
+            #expect(low.altitudeSummary == "100 ft AGL to below the higher of 11,000 ft MSL and 3,000 ft AGL")
+            #expect(high.altitudeSummary == "The higher of 11,000 ft MSL and 3,000 ft AGL to below FL180")
             #expect(low.outlineGeoJson.contains("\"upper_min_agl_ft\":3000"))
             #expect(high.outlineGeoJson.contains("\"lower_min_agl_ft\":3000"))
         }
         let hudson = controller.airspacesAtPoint(latitudeDeg: 40.775, longitudeDeg: -73.999)
         let center = hudson.filter { $0.classCode == "ARTCC" && $0.ident == "KZNY" }
-        #expect(center.map(\.altitudeSummary) == ["LOW", "HIGH"])
+        #expect(center.map(\.altitudeSummary) == ["Low altitude sectors", "High altitude sectors"])
         #expect(center.allSatisfy { $0.categoryTitle == "ARTCC" })
         #expect(center.allSatisfy { $0.upperDatum == "unspecified" && !$0.outlineGeoJson.contains("upper_m") })
         #expect(Set(center.map(\.id)).count == 2)
@@ -100,7 +100,7 @@ struct AirspacePresentationTests {
         let cape = controller.airspacesAtPoint(latitudeDeg: 28.4475, longitudeDeg: -80.690165)
         let unlimited = try #require(cape.first { $0.ident == "R-2934" })
         #expect(unlimited.categoryTitle == "RESTRICTED" && unlimited.compactCategoryTitle == "R")
-        #expect(unlimited.altitudeSummary == "1,200' MSL - UNL")
+        #expect(unlimited.altitudeSummary == "1,200 ft MSL to unlimited")
         #expect(unlimited.remarks.contains("1200 ft AGL"))
         let west = controller.airspacesAtPoint(latitudeDeg: 32.683889, longitudeDeg: -113.949855)
         let high = try #require(west.first { $0.ident == "R-2301W" })
@@ -110,7 +110,7 @@ struct AirspacePresentationTests {
         #expect(luke.lowerDatum == "msl" && luke.remarks.contains("4000 ft AGL"))
         let inner = controller.airspacesAtPoint(latitudeDeg: 31.2877775, longitudeDeg: -88.9125)
         let deSoto = inner.filter { $0.ident == "DE SOTO 1 MOA" }
-        #expect(deSoto.map(\.altitudeSummary) == ["3,000' AGL - 10,000' MSL"])
+        #expect(deSoto.map(\.altitudeSummary) == ["3,000 ft AGL to 10,000 ft MSL"])
     }
 
     @Test("Point and catalog inspection use the same active NASR cycle as the globe")
@@ -339,5 +339,30 @@ struct AirspacePresentationTests {
             #expect(own.gnssValid)
             #expect(own.airspaceCapFt(aboveFt: 200) == (absolute ? 200 : nil))
         }
+    }
+
+    @Test("The frequency of an airspace is the one that gives the clearance, never ATIS")
+    func controlFrequency() throws {
+        func frequency(classCode: String, _ roles: [(String, String)]) throws -> String? {
+            let entries = roles.map { role, mhz in
+                """
+                {"role":"\(role)","label":"","freq_mhz":"\(mhz)","freq_khz":\(Int((Double(mhz) ?? 0) * 1_000)),
+                 "callsign":"","sector":"","hours":"","remark":""}
+                """
+            }
+            let json = """
+            [{"airspace_key":"K","ident":"JFK","name":"N","class_code":"\(classCode)","local_type":"","lower_ft":0,
+              "upper_ft":7000,"lower_datum":"sfc","upper_datum":"msl","altitude_summary":"","agency":"","hours":"",
+              "is_enroute_blanket":false,"center_lat":40,"center_lon":-74,
+              "frequencies":[\(entries.joined(separator: ","))],"outline_geojson":""}]
+            """
+            return try JSONDecoder().decode([InspectedAirspace].self, from: Data(json.utf8)).first?
+                .controlFrequency?.freqMhz
+        }
+        let kennedy = [("ATIS", "115.40"), ("CLNC", "135.05"), ("GND", "121.65"), ("TWR", "119.10")]
+        #expect(try frequency(classCode: "B", kennedy) == nil)
+        #expect(try frequency(classCode: "B", kennedy + [("APCH", "269.00"), ("APCH", "125.70")]) == "125.70")
+        #expect(try frequency(classCode: "D", kennedy) == "119.10")
+        #expect(try frequency(classCode: "R", [("TWR", "119.10"), ("CTR", "125.75")]) == "125.75")
     }
 }

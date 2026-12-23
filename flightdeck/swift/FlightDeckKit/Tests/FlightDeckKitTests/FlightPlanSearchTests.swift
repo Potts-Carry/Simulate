@@ -182,7 +182,7 @@ struct FlightPlanSearchTests {
         """
         let decoded = try JSONDecoder().decode([InspectedAirspace].self, from: Data(json.utf8))
         #expect(decoded.count == 1)
-        #expect(decoded.first?.primaryFrequencyLabel == "125.75")
+        #expect(decoded.first?.controlFrequency?.freqMhz == "125.75")
         #expect(decoded.first?.frequencies.first?.bucket == .enroute)
         #expect(decoded.first?.remarks == "")
 

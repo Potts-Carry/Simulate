@@ -18,7 +18,7 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>ForeFlight / Garmin Flight Plan (.fpl)</string>
+			<string>Flight Plan (.fpl)</string>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>LSHandlerRank</key>
@@ -109,23 +109,23 @@
 		<true/>
 	</dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Connects to installed Garmin Connext avionics panels (Flight Stream 210, GPS 175, GTN Xi, GTX 345) for GNSS, ADS-B traffic, and flight-plan sync.</string>
+	<string>Connects to the panel of your aircraft to receive position and traffic and to exchange flight plans.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_sokoly-feed._udp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Connects to cockpit avionics-link Connext TCP bridge, GDL-90 receivers (UDP :4000), X-Plane / MSFS bridges (UDP :49002), and streams encrypted cockpit telemetry to Vision Pro (_sokoly-feed._udp).</string>
+	<string>Receives position, traffic and weather from ADS-B receivers, panels and flight simulators on your network, and sends your flight to your Apple Vision Pro.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Shows your position on the map when neither the panel nor a receiver sends it.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Shows the attitude and altitude of the aircraft when neither the panel nor a receiver sends them.</string>
+	<key>SokolyBriefingRelayURL</key>
+	<string>$(SOKOLY_BRIEFING_RELAY_URL)</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>external-accessory</string>
 	</array>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Provides backup GPS position, ground track, and heading for Synthetic Vision and moving map when external Garmin or ADS-B GNSS is disconnected.</string>
-	<key>NSMotionUsageDescription</key>
-	<string>Reads onboard gyroscope, accelerometer, and barometer at 60 Hz for Synthetic Vision attitude and Garmin GNSS backup PFD fusion.</string>
-	<key>SokolyBriefingRelayURL</key>
-	<string>$(SOKOLY_BRIEFING_RELAY_URL)</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>UILaunchScreen</key>
@@ -148,6 +148,8 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>UIUserInterfaceStyle</key>
+	<string>Dark</string>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>
@@ -158,7 +160,7 @@
 				<string>public.content</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>Garmin / ForeFlight Flight Plan</string>
+			<string>Flight Plan</string>
 			<key>UTTypeIdentifier</key>
 			<string>com.garmin.fpl</string>
 			<key>UTTypeTagSpecification</key>

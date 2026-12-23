@@ -54,7 +54,7 @@ struct BriefingSummaryTests {
         #expect(s.warningCount == 1)
         #expect(s.cautionCount == 3)
         #expect(s.closedUnsafeCount == 1)
-        #expect(s.closureLine == "1 closed / unsafe")
+        #expect(s.closureLine == "1 closed or unsafe notice at departure or destination")
         #expect(s.departureCategory == "VFR")
         #expect(s.destinationCategory == "MVFR")
     }
@@ -66,7 +66,7 @@ struct BriefingSummaryTests {
         let dep = try #require(s.groups.first)
         #expect(dep.attention.map(\.id) == ["1", "2"])
         #expect(dep.other.count == 4)
-        #expect(dep.otherBreakdown == "OBST 2 · METAR 1 · TWY 1")
+        #expect(dep.otherBreakdown == "2 obstacles, 1 METAR, 1 taxiway")
         // An en-route airport with something to attend to comes before one with only advisories.
         #expect(s.groups[1].id == "TEB")
         #expect(s.groups[2].id == "MMU")
@@ -78,7 +78,7 @@ struct BriefingSummaryTests {
     func states() {
         let clean = [Self.item("2", "EWR", .caution, sections: ["ntmdep"])]
         let fresh = BriefingSummary(bundle: Self.bundle(clean), now: Self.fetched, currentRoute: ("KEWR", "N51"))
-        #expect(fresh.closureLine == "No closures at departure or destination (Flight Service)")
+        #expect(fresh.closureLine == "Flight Service lists no closures at departure or destination")
         let stale = BriefingSummary(bundle: Self.bundle(clean), now: Self.fetched.addingTimeInterval(61 * 60), currentRoute: ("KEWR", "N51"))
         #expect(stale.state == .stale(minutes: 61))
         #expect(stale.closureLine == nil)
@@ -101,9 +101,9 @@ struct BriefingSummaryTests {
         )
         let s = BriefingSummary(bundle: Self.bundle([partial, elsewhere]), now: Self.fetched, currentRoute: ("KEWR", "N51"))
         #expect(s.runwayClosureCount == 1)
-        #expect(s.closureLine == "1 runway closure at departure / destination")
+        #expect(s.closureLine == "1 runway closure at departure or destination")
         let none = BriefingSummary(bundle: Self.bundle([elsewhere]), now: Self.fetched, currentRoute: ("KEWR", "N51"))
-        #expect(none.closureLine == "No closures at departure or destination (Flight Service)")
+        #expect(none.closureLine == "Flight Service lists no closures at departure or destination")
     }
 
     @Test("Flight duration for the briefing request comes from distance and speed")

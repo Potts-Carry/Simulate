@@ -467,10 +467,29 @@ int32_t flightdeck_flight_bind_briefing(
     const uint8_t *briefing_id_utf8,
     size_t briefing_id_len
 );
-FlightDeckByteBuffer flightdeck_profile_slice_json(
+FlightDeckByteBuffer flightdeck_planning_downloads_json(const char *query_json);
+FlightDeckByteBuffer flightdeck_planning_ingest_json(
+    FlightDeckSession *session,
+    const char *product,
+    const uint8_t *bytes,
+    size_t len
+);
+FlightDeckByteBuffer flightdeck_planning_evaluate_json(
     const FlightDeckSession *session,
-    int32_t cruise_alt_ft,
-    int64_t now_utc_s
+    const char *input_json
+);
+FlightDeckByteBuffer flightdeck_planning_wind_barbs_geojson(
+    const FlightDeckSession *session,
+    const char *query_json
+);
+FlightDeckByteBuffer flightdeck_radar_frames_request_json(const char *origin_json);
+FlightDeckByteBuffer flightdeck_radar_frames_json(const uint8_t *bytes, size_t len);
+FlightDeckByteBuffer flightdeck_radar_tile_request_json(
+    const char *origin_json,
+    int64_t valid_unix_ms,
+    uint8_t z,
+    uint32_t x,
+    uint32_t y
 );
 FlightDeckByteBuffer flightdeck_resolve_style_config_json(
     uint8_t preset_code,
@@ -663,6 +682,19 @@ FlightDeckByteBuffer flightdeck_fpl_plan_form_reduce_json(const char *state_json
                                                            int64_t now_unix);
 FlightDeckByteBuffer flightdeck_fpl_plan_list_view_json(const char *plans_json,
                                                         int64_t now_unix);
+FlightDeckByteBuffer flightdeck_fpl_clearance_desk_open_json(const char *record_json,
+                                                             int64_t now_unix);
+FlightDeckByteBuffer flightdeck_fpl_clearance_desk_reduce_json(const char *state_json,
+                                                               const char *event_json,
+                                                               int64_t now_unix);
+FlightDeckByteBuffer flightdeck_fpl_clearance_load_standby_json(const char *state_json,
+                                                                const char *record_json,
+                                                                int64_t now_unix);
+/* Exists only in libraries built with the staging-env feature. Call it only from files wrapped in
+   #if FLIGHTDECK_STAGING, or production builds do not link. */
+FlightDeckByteBuffer flightdeck_fpl_transmission_preview_json(const char *command_json,
+                                                              const char *auth_gate_json,
+                                                              int64_t now_unix);
 
 FlightDeckByteBuffer flightdeck_fpl_store_load_pilot_json(const char *base_dir,
                                                           const char *user_id);
@@ -806,14 +838,16 @@ FlightDeckByteBuffer flightdeck_fpl_vehicle_code_catalog_json(void);
 bool flightdeck_session_open_cache_store(
     FlightDeckSession *session,
     const char *path_utf8,
-    int64_t now_utc_s
+    int64_t now_utc_s,
+    uint64_t now_ms
 );
 FlightDeckByteBuffer flightdeck_session_export_cache_bytes(FlightDeckSession *session);
 bool flightdeck_session_import_cache_bytes(
     FlightDeckSession *session,
     const uint8_t *data_ptr,
     size_t data_len,
-    int64_t now_utc_s
+    int64_t now_utc_s,
+    uint64_t now_ms
 );
 bool flightdeck_session_notices_update_context_json(
     FlightDeckSession *session,

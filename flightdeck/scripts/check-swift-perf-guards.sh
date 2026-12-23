@@ -44,9 +44,7 @@ fi
 rule3_files=()
 while IFS= read -r f; do
     rule3_files+=("$f")
-done < <(find "$pad_dir" -maxdepth 1 -type f \
-    \( -name 'Pad*View.swift' -o -name 'Pad*Panel*.swift' -o -name 'Pad*Bar*.swift' -o -name 'Pad*Controls*.swift' \) \
-    | sort)
+done < <(grep -rlE --include='*.swift' ':[[:space:]]*(View|ViewModifier)[[:space:]]*\{' "$pad_dir" | sort)
 
 if [[ ${#rule3_files[@]} -gt 0 ]]; then
     rule3_hits="$(
@@ -78,6 +76,13 @@ rule5_count="$(
 if [[ "$rule5_count" -gt 1 ]]; then
     rule5_hits="$({ grep -rnE 'parent\.controller\.isEarthNavdataUsable' "$maplibre_view" || true; } | strip_line_comments)"
     fail "Uncached parent.controller.isEarthNavdataUsable in MaplibreMetalView.swift (expected <= 1 site, inside currentResolvedPacks):"$'\n'"$rule5_hits"
+fi
+
+# Rule 6: the record of applied layer visibility is filled in only where a style is built.
+# Filled in for a running map it claims changes nobody made, and switching a layer on does nothing.
+rule6_hits="$(grep -nE 'lastAppliedLayerVisibility = ' "$pad_dir/MaplibreMetalView.swift" || true)"
+if [[ "$(grep -c . <<<"$rule6_hits")" -ne 1 ]]; then
+    fail "lastAppliedLayerVisibility must be assigned at exactly one site, after the map is created:"$'\n'"$rule6_hits"
 fi
 
 if [[ "$failures" -gt 0 ]]; then

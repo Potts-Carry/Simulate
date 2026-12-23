@@ -39,6 +39,25 @@ struct BriefingFetchPlanTests {
         #expect(NSDictionary(dictionary: ngb).isEqual(to: pdf))
     }
 
+    @Test("A briefing is for the planned departure, and for one soon when that has passed")
+    func plannedDeparture() throws {
+        let now = Date(timeIntervalSince1970: 1_798_034_400)
+        func departure(planned: Int64?) throws -> Date? {
+            var settings = BriefingRelaySettings(baseURLString: "https://api.sokoly.systems")
+            settings.departureLeadMinutes = 30
+            let draft = CurrentRouteBriefingDraft(
+                departure: "KEWR", destination: "N51", routeString: "DCT", flightDurationIso: "PT45M", altitudeFt: 4500,
+                speedKt: 110, aircraftTailNumber: "N172SP", aircraftType: "C172", flightRules: .vfr, departureUnix: planned
+            )
+            let plan = try LeidosBriefingClient().planRouteBriefing(draft: draft, settings: settings, now: now)
+            return ISO8601DateFormatter().date(from: plan.departureUtc)
+        }
+        let tomorrow = Int64(now.timeIntervalSince1970) + 86_400
+        #expect(try departure(planned: tomorrow) == Date(timeIntervalSince1970: TimeInterval(tomorrow)))
+        #expect(try departure(planned: tomorrow - 90_000) == now.addingTimeInterval(1_800))
+        #expect(try departure(planned: nil) == now.addingTimeInterval(1_800))
+    }
+
     @Test("An invalid relay URL fails at planning time, before any request")
     func invalidRelay() {
         #expect(throws: BriefingClientError.self) {

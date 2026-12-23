@@ -439,7 +439,7 @@ public final class FlightDeckController {
     /// Whether a physical Garmin Connext `EASession` stream is currently open.
     public var isGarminAccessoryConnected: Bool = false
     /// Connected physical Garmin accessory name/status summary.
-    public private(set) var connectedAccessorySummary: String = "Waiting for Garmin panel"
+    public private(set) var connectedAccessorySummary: String = "Waiting for a panel"
     /// UserDefaults key persisting the pilot's Internet ADS-B toggle across launches.
     public static let internetAdsbEnabledDefaultsKey = "sokoly.flightdeck.internetAdsbEnabled"
 
@@ -456,8 +456,8 @@ public final class FlightDeckController {
             syncInternetAdsbQueryCenterIfEnabled()
         }
     }
-    /// Live status string of the Internet ADS-B poller.
-    public var internetAdsbStatus: String = "Off"
+    /// Whether traffic arrives from the internet.
+    public internal(set) var internetTraffic = InternetTrafficState.off
     /// Optional custom readsb relay URL persisted across launches.
     public var internetAdsbRelayURL: String = ""
     /// Active `Airmass` weather provenance & product summary from Rust `WeatherStore`.
@@ -675,6 +675,7 @@ public final class FlightDeckController {
     }
     /// Root filesystem directory for per-user Rust `JsonDirStore` persistence.
     @ObservationIgnored public let fplStoreBaseDir: String
+    @ObservationIgnored let startingPlan: StartingPlan
     /// Test hook overriding live OIDC `authSessionGate` in deterministic unit tests.
     @ObservationIgnored public var filingAuthGateOverride: AuthSessionGate?
     /// Relay URL, pilot `webUserName`, and Flight Service briefing defaults.
@@ -733,7 +734,7 @@ public final class FlightDeckController {
     /// Triggers an update of open inspector rows and selected notices when the painted feed changes.
     public internal(set) var graphicTfrRevision: UInt64 = 0
     /// Unified FAA TFR + NMS freshness status for the iPad layer controls.
-    public internal(set) var graphicTfrStatus = "Checking notices…"
+    public internal(set) var graphicTfrStatus = "Checking for flight restrictions"
     /// True when cloud `doc-sync` holds encrypted data under a key not present on this device.
     public internal(set) var docSyncNeedsKeyImport: Bool = false
     /// Public 8-byte hex `key_id` fingerprint advertised by the cloud when import is required.
@@ -854,8 +855,8 @@ public final class FlightDeckController {
             refreshPinnedPlateForColorMode()
         }
     }
-    /// Last human-readable error message when `pinPlateToMap` could not georeference a chart.
-    public internal(set) var lastPlatePinError: String?
+    /// Why the last `pinPlateToMap` placed no chart, `nil` when it did.
+    public internal(set) var platePinProblem: PlatePinProblem?
     @ObservationIgnored internal var suppressPlateInvertRefresh: Bool = false
     /// `Sokoly-App`-aligned receiver family & GCS control-lease state.
     public var gcsState: GcsControlState = GcsControlState()
@@ -924,6 +925,14 @@ public final class FlightDeckController {
     public let terrainVolumeDisplay: VolumeDisplay
 
     @ObservationIgnored let sessionHandle: FfiSessionHandle
+    /// Wind, weather, terrain and fuel for the planned routes.
+    @ObservationIgnored public internal(set) var planning: FlightPlanningModel
+    /// Time en route that was calculated rather than entered, and the plan it is in.
+    @ObservationIgnored var estimatedTimeEnRoute: (planId: String, time: DurationHm)?
+    /// Weather radar on the map.
+    public let radar: WeatherRadarModel
+    /// Airport reports and advisories for the map.
+    public let mapReports = MapReports()
     @ObservationIgnored private let mailbox = SceneMailbox()
     @ObservationIgnored private var frameGeneration: UInt32 = 0
     @ObservationIgnored private var lastHudFovRad: Float = -1.0
@@ -976,11 +985,14 @@ public final class FlightDeckController {
         fleetStore: AircraftFleetStore = AircraftFleetStore(),
         briefingSettingsStore: BriefingSettingsStore = BriefingSettingsStore(),
         routeSnapshotStore: RouteSnapshotStore = RouteSnapshotStore(),
-        fplStoreBaseDir: String? = nil
+        fplStoreBaseDir: String? = nil,
+        startingPlan: StartingPlan = .example
     ) {
         let sessionPtr = flightdeck_session_new_on(body.rawValue)
         let handle = FfiSessionHandle(ptr: sessionPtr)
         self.sessionHandle = handle
+        self.planning = FlightPlanningModel(session: handle)
+        self.radar = WeatherRadarModel()
         self.celestialBody = body
         self.bodyParameters = Self.queryBodyParameters(handle: handle, fallback: body)
         let resolvedPackStore = dataPackStore ?? AeroDataPackStore()
@@ -989,6 +1001,7 @@ public final class FlightDeckController {
         self.briefingSettingsStore = briefingSettingsStore
         self.routeSnapshotStore = routeSnapshotStore
         self.fplStoreBaseDir = fplStoreBaseDir ?? resolvedPackStore.fplSubdirectoryPath
+        self.startingPlan = startingPlan
 
         let loadedFleet = fleetStore.load()
         self.aircraftFleet = loadedFleet
@@ -1131,9 +1144,8 @@ public final class FlightDeckController {
                 }
             }
         )
-        if body.isEarthWgs84 {
-            setFlightPlanCodes(["KEWR", "N51"], destinationRunway: "22")
-        }
+        planning.onActiveEvaluation = { [weak self] in self?.adoptPlannedTimeEnRoute(seconds: $0.log.eteS) }
+        if body.isEarthWgs84 { openStartingPlan() }
         if let savedFeed = UserDefaults.standard.object(forKey: Self.cockpitFeedEnabledDefaultsKey) as? Bool {
             cockpitFeedStreamEnabled = savedFeed
         } else {
@@ -1187,7 +1199,7 @@ public final class FlightDeckController {
             clearPinnedMapPlate()
             clearFlightPlan()
         } else if !wasEarth && flightPlanWaypoints.isEmpty {
-            setFlightPlanCodes(["KEWR", "N51"], destinationRunway: "22")
+            openStartingPlan()
         } else {
             syncFlightPlanToSession()
         }
@@ -1552,7 +1564,7 @@ public final class FlightDeckController {
             connectedSimulatorLabel = nil
             connextClient?.disconnect()
             isConnextConnected = false
-            transportStatus = "Connext TCP disconnected"
+            transportStatus = "Panel link disconnected"
         } else {
             userManuallyDisconnectedSimulator = false
             isConnextConnecting = true
@@ -2077,9 +2089,10 @@ public final class FlightDeckController {
             }
         )
         internetAdsbPoller = InternetAdsbPoller(
-            onStatus: { [weak self] status in
+            onRequestEnd: { [weak self] isAnswered in
                 Task { @MainActor [weak self] in
-                    self?.internetAdsbStatus = status
+                    guard let self else { return }
+                    self.internetTraffic = self.internetTraffic.afterRequest(isAnswered: isAnswered, at: Date())
                 }
             },
             onJsonPayload: { [weak self] data in

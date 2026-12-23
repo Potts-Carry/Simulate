@@ -170,6 +170,7 @@ extension FlightDeckController {
         authoritativePlanRecord = updated
         activeFlightPlanRecordId = updated.id
         try? saveFlightPlanRecord(updated)
+        if !isSameRecord { rememberOpenPlan(id: updated.id) }
 
         let compiledRaw = compileFlightPlan(record: updated)
         let activeRoute: CompiledRoute
@@ -286,6 +287,7 @@ extension FlightDeckController {
     internal func commitPlanFromReducedState(_ state: FlightPlanState, recordUndo: Bool) {
         let nowUnix = Int64(Date().timeIntervalSince1970)
         var record = ensureOrBuildAuthoritativeRecord(nowUnix: nowUnix)
+        let before = record.plan
         let formatted = FlightPlanRustBridge.formatIcaoRoute(
             waypoints: state.waypoints,
             depProc: state.activeDepartureProcedure,
@@ -294,7 +296,7 @@ extension FlightDeckController {
         record.plan.departure = Self.parseAerodromeLocation(formatted.departure)
         record.plan.destination = Self.parseAerodromeLocation(formatted.destination)
         record.plan.routeRaw = state.waypoints.isEmpty ? "" : formatted.routeRaw
-        applyCruisePerf(into: &record.plan)
+        applyCruisePerf(into: &record, before: before, distanceNm: computeTotalDistanceNm(waypoints: state.waypoints))
 
         record.navExtensions.destinationRunway = state.destinationRunway
         record.navExtensions.sid = state.activeDepartureProcedure.map(Self.toProcedureIntent)
@@ -534,7 +536,7 @@ extension FlightDeckController {
     /// Updates cruise speed, level, and EET on `authoritativePlanRecord`.
     public func syncCruisePerformanceToActiveRecord() {
         guard primaryBody == .earth, var record = authoritativePlanRecord else { return }
-        applyCruisePerf(into: &record.plan)
+        applyCruisePerf(into: &record, before: record.plan, distanceNm: totalFlightPlanDistanceNm)
         record.updatedAtUnix = Int64(Date().timeIntervalSince1970)
         commitAuthoritativePlan(record, recordUndo: true, preserveRuntimeActiveId: true)
     }
@@ -994,7 +996,7 @@ extension FlightDeckController {
         )
     }
 
-    private func computeTotalDistanceNm(waypoints: [FlightPlanWaypoint]) -> Double {
+    func computeTotalDistanceNm(waypoints: [FlightPlanWaypoint]) -> Double {
         let primary = waypoints.prefix(while: { !$0.isMissedApproach })
         let wps = primary.count >= 2 ? Array(primary) : waypoints
         guard wps.count >= 2 else { return 0.0 }
@@ -1023,19 +1025,41 @@ extension FlightDeckController {
         return "\(existing) \(addition)"
     }
 
-    private func applyCruisePerf(into plan: inout IcaoFlightPlan) {
-        let speedKt = UInt16(clamping: max(Int(plannedCruiseKtas.rounded()), 1))
-        plan.cruisingSpeed = .knots(speedKt)
+    /// Files speed and level as planned. The time en route is estimated again when the flight has
+    /// changed, and is otherwise left as it is, because the pilot may have entered it.
+    private func applyCruisePerf(into record: inout FlightPlanRecord, before: IcaoFlightPlan, distanceNm: Double) {
+        record.plan.cruisingSpeed = .knots(UInt16(clamping: max(Int(plannedCruiseKtas.rounded()), 1)))
         let altFt = max(plannedCruiseAltitudeFt, 0)
         if altFt >= 18_000 {
-            plan.cruisingLevel = .flightLevel(UInt16(clamping: altFt / 100))
+            record.plan.cruisingLevel = .flightLevel(UInt16(clamping: altFt / 100))
         } else if altFt > 0 {
-            plan.cruisingLevel = .altitudeHundredsFt(UInt16(clamping: max(altFt / 100, 1)))
+            record.plan.cruisingLevel = .altitudeHundredsFt(UInt16(clamping: max(altFt / 100, 1)))
         }
-        if totalFlightPlanDistanceNm > 0.1 {
-            let mins = UInt16(clamping: max(Int((totalFlightPlanDistanceNm / Double(speedKt) * 60.0).rounded()), 1))
-            plan.totalEet = DurationHm(totalMinutes: mins)
-        }
+        let after = record.plan
+        let isSameFlight = after.departure == before.departure && after.destination == before.destination
+            && after.routeRaw == before.routeRaw && after.cruisingSpeed == before.cruisingSpeed
+            && after.cruisingLevel == before.cruisingLevel
+        if !isSameFlight || after.totalEet == nil { estimateTimeEnRoute(of: &record, distanceNm: distanceNm) }
+    }
+
+    /// Enters the still-air time until the planned one, which takes the winds into account, is known.
+    func estimateTimeEnRoute(of record: inout FlightPlanRecord, distanceNm: Double) {
+        guard distanceNm > 0.1 else { return }
+        let minutes = distanceNm / max(plannedCruiseKtas, 1) * 60
+        record.plan.totalEet = DurationHm(totalMinutes: UInt16(clamping: max(Int(minutes.rounded()), 1)))
+        estimatedTimeEnRoute = record.plan.totalEet.map { (record.id, $0) }
+    }
+
+    /// Replaces an estimated time en route with the planned one. A time that the pilot entered and
+    /// a plan that has been filed stay as they are.
+    func adoptPlannedTimeEnRoute(seconds: Double) {
+        guard var record = authoritativePlanRecord, case .draft = record.filing, let estimate = estimatedTimeEnRoute, estimate.planId == record.id,
+              record.plan.totalEet == estimate.time else { return }
+        let planned = DurationHm(totalMinutes: UInt16(clamping: max(Int((seconds / 60).rounded()), 1)))
+        guard planned != estimate.time else { return }
+        record.plan.totalEet = planned
+        estimatedTimeEnRoute = (record.id, planned)
+        commitAuthoritativePlan(record, recordUndo: false)
     }
 
     private func applyCruiseFromIcaoPlan(_ plan: IcaoFlightPlan) {

@@ -833,6 +833,7 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var configuredRouteRevision: UInt64 = 0
         private var configuredRunwayRevision: UInt64 = 0
         private var configuredPlateRevision: UInt64 = 0
+        private let weatherSync = PadMapWeatherSync()
         private var lastSyncedPlateUrl: String?
         private var lastSyncedPlateCorners: [Double]?
         private var lastRunwayCloseZoom: Bool = false
@@ -1348,11 +1349,7 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var configuredBriefingRevision: UInt64 = 0
         /// `FlightDeckController.airmassOverlayRevision` last pushed to weather GeoJSON sources.
         private var configuredAirmassRevision: UInt64 = 0
-        private var lastWeatherPollMediaTime: CFTimeInterval = -1_000.0
         private var lastRunwayPulseMediaTime: CFTimeInterval = -100.0
-        private var lastWeatherPollLat: Double = .nan
-        private var lastWeatherPollLon: Double = .nan
-        private var weatherPollTask: Task<Void, Never>?
         private var lastAirwaysIncludeLow: Bool = false
         private var lastUploadedGeoJsonBySource: [String: String] = [:]
         private var lastAppliedLayerVisibility: [String: Bool] = [:]
@@ -4182,11 +4179,11 @@ struct MaplibreMetalView: UIViewRepresentable {
                 for id in EarthStyleBuilder.briefingSvsOnlyLayerIds {
                     setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: svsTerrainActive)
                 }
-                let showStations = !svsTerrainActive && layers.weatherMasterStub && layers.flightCategoryMetarStub
+                let showStations = !svsTerrainActive && layers.weather && layers.flightCategories
                 for id in EarthStyleBuilder.weatherStationLayerIds {
                     setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: showStations)
                 }
-                let showAdvisories = !svsTerrainActive && layers.weatherMasterStub && layers.airmetSigmetStub
+                let showAdvisories = !svsTerrainActive && layers.weather && layers.weatherAdvisories
                 for id in EarthStyleBuilder.weatherAdvisoryLayerIds {
                     setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: showAdvisories)
                 }
@@ -4916,9 +4913,11 @@ struct MaplibreMetalView: UIViewRepresentable {
             normalized.chartOpacity = new.chartOpacity
             normalized.svsTerrainMode = new.svsTerrainMode
             normalized.svsBuildings3D = new.svsBuildings3D
-            normalized.weatherMasterStub = new.weatherMasterStub
-            normalized.flightCategoryMetarStub = new.flightCategoryMetarStub
-            normalized.airmetSigmetStub = new.airmetSigmetStub
+            normalized.weather = new.weather
+            normalized.flightCategories = new.flightCategories
+            normalized.weatherAdvisories = new.weatherAdvisories
+            normalized.weatherRadar = new.weatherRadar
+            normalized.windsAloft = new.windsAloft
             return normalized == new
         }
 
@@ -5043,10 +5042,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     _ = maplibre_visionos_set_chartpack_opacity(existing, layerCStr, Float(targetOpacity))
                 }
                 configuredLayers = desiredLayers
-                self.lastAppliedLayerVisibility = desiredBody.isEarthWgs84
-                ? EarthStyleBuilder.initialSvsLayerVisibility(config: desiredLayers, primaryMode: parent.primaryMode)
-                : [:]
-            syncSvsPresentationIfNeeded(
+                syncSvsPresentationIfNeeded(
                     mapPtr: existing,
                     desiredBody: desiredBody,
                     layers: desiredLayers,
@@ -5226,11 +5222,11 @@ struct MaplibreMetalView: UIViewRepresentable {
                 ? parent.controller.briefingHazardsGeoJson()
                 : EarthStyleBuilder.emptyFeatureCollection
             let airmassRev = parent.controller.airmassOverlayRevision
-            let weatherStationsGeoJson = (desiredBody.isEarthWgs84 && desiredLayers.weatherMasterStub && desiredLayers.flightCategoryMetarStub)
+            let weatherStationsGeoJson = (desiredBody.isEarthWgs84 && desiredLayers.weather && desiredLayers.flightCategories)
                 ? parent.controller.airmassStationsGeoJson()
                 : EarthStyleBuilder.emptyFeatureCollection
             let initAirborne = (parent.controller.latestFrame?.ownship.groundSpeedKt ?? 0.0) >= 35.0
-            let weatherAdvisoriesGeoJson = (desiredBody.isEarthWgs84 && desiredLayers.weatherMasterStub && desiredLayers.airmetSigmetStub)
+            let weatherAdvisoriesGeoJson = (desiredBody.isEarthWgs84 && desiredLayers.weather && desiredLayers.weatherAdvisories)
                 ? parent.controller.airmassAdvisoriesGeoJson(
                     zoom: initOrbit.zoom,
                     hasPinnedPlate: parent.controller.pinnedMapPlate != nil && parent.controller.pinnedPlateVisible,
@@ -5343,6 +5339,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                 layers: desiredLayers,
                 packs: desiredPacks
             )
+            // Only a style that was just built has these states. Filled in for a running map, the
+            // record would claim changes that nobody made, and a layer switched on would stay off.
             self.lastAppliedLayerVisibility = desiredBody.isEarthWgs84
                 ? EarthStyleBuilder.initialSvsLayerVisibility(config: desiredLayers, primaryMode: parent.primaryMode)
                 : [:]
@@ -5365,6 +5363,7 @@ struct MaplibreMetalView: UIViewRepresentable {
             self.lastSyncedPlateCorners = (initPinned?.cornersLonLat.count == 8)
                 ? initPinned?.cornersLonLat
                 : EarthStyleBuilder.defaultPlateCornersFlat
+            self.weatherSync.reset()
             self.lastRunwayCloseZoom = activeOrbit.zoom >= 11.5
             self.lastUploadedGeoJsonBySource = [
                 "airport_runways": runwaysGeoJson,
@@ -6091,12 +6090,12 @@ struct MaplibreMetalView: UIViewRepresentable {
             let svsActive = isSvsTerrainActive(layers: desiredLayers)
             let wantStations = desiredBody.isEarthWgs84
                 && !svsActive
-                && desiredLayers.weatherMasterStub
-                && desiredLayers.flightCategoryMetarStub
+                && desiredLayers.weather
+                && desiredLayers.flightCategories
             let wantAdvisories = desiredBody.isEarthWgs84
                 && !svsActive
-                && desiredLayers.weatherMasterStub
-                && desiredLayers.airmetSigmetStub
+                && desiredLayers.weather
+                && desiredLayers.weatherAdvisories
             for id in EarthStyleBuilder.weatherStationLayerIds {
                 setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: wantStations)
             }
@@ -6104,6 +6103,12 @@ struct MaplibreMetalView: UIViewRepresentable {
                 setLayerVisibility(mapPtr: mapPtr, layerId: id, visible: wantAdvisories)
             }
             guard desiredBody.isEarthWgs84 else { return }
+            if weatherSync.sync(
+                map: mapPtr, controller: parent.controller, layers: desiredLayers, isAllowed: !svsActive,
+                camera: activeOrbit, viewport: viewport, now: CACurrentMediaTime()
+            ) {
+                noteInteractiveActivity()
+            }
 
             let rev = parent.controller.airmassOverlayRevision
             let revChanged = rev != configuredAirmassRevision
@@ -6143,38 +6148,6 @@ struct MaplibreMetalView: UIViewRepresentable {
             }
             if revChanged {
                 configuredAirmassRevision = rev
-            }
-
-            guard desiredLayers.weatherMasterStub && (desiredLayers.flightCategoryMetarStub || desiredLayers.airmetSigmetStub) else {
-                return
-            }
-            let orb = activeOrbit
-            let nowMedia = CACurrentMediaTime()
-            let movedFar = !lastWeatherPollLat.isFinite
-                || !lastWeatherPollLon.isFinite
-                || abs(orb.latitude - lastWeatherPollLat) > 1.5
-                || abs(orb.longitude - lastWeatherPollLon) > 1.5
-            guard (nowMedia - lastWeatherPollMediaTime) >= 120.0 || movedFar else { return }
-            lastWeatherPollMediaTime = nowMedia
-            lastWeatherPollLat = orb.latitude
-            lastWeatherPollLon = orb.longitude
-
-            let bbox = Self.viewportBbox(
-                centerLatDeg: orb.latitude,
-                centerLonDeg: orb.longitude,
-                zoom: min(orb.zoom, 7.5),
-                pitchDeg: orb.pitchDeg,
-                viewport: viewport
-            )
-            let controller = parent.controller
-            weatherPollTask?.cancel()
-            weatherPollTask = Task {
-                await controller.refreshInternetWeather(
-                    minLat: bbox.minLat,
-                    minLon: bbox.minLon,
-                    maxLat: bbox.maxLat,
-                    maxLon: bbox.maxLon
-                )
             }
         }
 

@@ -1,0 +1,85 @@
+import FlightDeckKit
+import SwiftUI
+
+/// The panel of the aircraft and the route in it.
+struct PadPanelSection: View {
+    @Bindable var controller: FlightDeckController
+
+    @State private var notice: PadRouteNotice?
+
+    var body: some View {
+        let status = controller.panelStatus
+        PadSection("Panel", note: "Altitudes and turns are not sent to the panel.") {
+            connection(status).padRow()
+            PadDivider()
+            PadSwitchRow(
+                label: "Follow the route of the panel", detail: "Direct-to and other changes appear here",
+                isOn: $controller.autoSyncPanelRoute
+            )
+            PadDivider()
+            PadValueRow(
+                label: "Route in the panel",
+                value: status.panelWaypoints.isEmpty ? "Not received" : status.panelRoutePreview
+            )
+            ForEach(procedures(status), id: \.label) { procedure in
+                PadDivider()
+                PadValueRow(label: procedure.label, value: procedure.name)
+            }
+            PadDivider()
+            PadMenuRow(
+                label: "Send", detail: controller.panelTransferMode.explanation,
+                selection: $controller.panelTransferMode
+            ) {
+                ForEach(PanelFlightPlanTransferMode.allCases) { Text($0.words).tag($0) }
+            }
+            PadDivider()
+            PadActionRow(
+                title: "Send the route to the panel",
+                detail: controller.flightPlanWaypoints.isEmpty ? "There is no active route" : nil
+            ) {
+                notice = controller.sendRouteToPanel(controller.panelTransferMode)
+            }
+            .disabled(controller.flightPlanWaypoints.isEmpty)
+            PadDivider()
+            PadActionRow(title: "Get the route from the panel") { notice = controller.askPanelForRoute().notice }
+            if let notice {
+                PadDivider()
+                PadStatusLabel(status: notice.status, text: notice.text).padRow()
+            }
+        }
+        .onChange(of: controller.panelSyncNote) { _, report in
+            if let answer = PadRouteNotice.panelAnswer(report) { notice = answer }
+        }
+    }
+
+    private func connection(_ status: PanelAndSurveillanceStatus) -> PadStatusLabel {
+        let name = status.panelModel.isEmpty ? "The panel" : status.panelModel
+        guard controller.isPanelConnected else { return PadStatusLabel(status: .note, text: "Not connected") }
+        return status.panelAuthenticated
+            ? PadStatusLabel(status: .good, text: "\(name) is connected")
+            : PadStatusLabel(status: .caution, text: "\(name) has not accepted this iPad yet")
+    }
+
+    private func procedures(_ status: PanelAndSurveillanceStatus) -> [(label: String, name: String)] {
+        [
+            ("Departure in the panel", status.panelDepartureTag), ("Arrival in the panel", status.panelArrivalTag),
+            ("Approach in the panel", status.panelApproachTag),
+        ].compactMap { label, name in name.map { (label, $0) } }
+    }
+}
+
+extension PanelFlightPlanTransferMode {
+    var words: String {
+        switch self {
+        case .enrouteFixesOnly: "Points only"
+        case .garminGfpProcedures: "Points and procedures"
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .enrouteFixesOnly: "Accepted by every panel"
+        case .garminGfpProcedures: "A panel refuses a procedure that differs from its own database"
+        }
+    }
+}

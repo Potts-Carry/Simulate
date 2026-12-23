@@ -909,12 +909,16 @@ extension FlightDeckController {
         }
     }
 
-    /// Synchronizes the active offline `airspace.pmtiles` path into Rust for point/catalog queries.
+    /// The airspace file that is valid now, or the one that came with the app.
+    var airspacePmTilesPath: String? {
+        guard primaryBody == .earth else { return nil }
+        return dataPackStore.validity(for: .faaNasrAirspace).activePack?.filePath
+            ?? Bundle.main.path(forResource: "airspace", ofType: "pmtiles")
+    }
+
+    /// Synchronizes the active offline `airspace.pmtiles` path into Rust for point, catalog and route queries.
     public func syncAirspacePmTilesPathIfNeeded() {
-        let resolvedPath: String? = primaryBody == .earth
-            ? (dataPackStore.validity(for: .faaNasrAirspace).activePack?.filePath
-                ?? Bundle.main.path(forResource: "airspace", ofType: "pmtiles"))
-            : nil
+        let resolvedPath = airspacePmTilesPath
         if syncedAirspacePmTilesPath == resolvedPath {
             return
         }

@@ -92,7 +92,14 @@ run_lint() {
         --manifest-path flightdeck/crates/flightdeck-ffi/Cargo.toml \
         --target-dir "$repo_root/target/flightdeck-ffi" \
         --all-targets -- -D warnings
+    # Staging builds hold code that the default features leave out.
+    gate cargo clippy -p icao-fpl --all-features --all-targets --locked -- -D warnings
+    gate with_ffi_lock cargo clippy \
+        --manifest-path flightdeck/crates/flightdeck-ffi/Cargo.toml \
+        --target-dir "$repo_root/target/flightdeck-ffi" \
+        --features staging-env --all-targets -- -D warnings
     gate "$repo_root/flightdeck/scripts/check-swift-perf-guards.sh" "$repo_root"
+    gate "$repo_root/flightdeck/scripts/check-swift-style.sh" "$repo_root"
     gate "$repo_root/flightdeck/scripts/check-release-env-gate.sh" "$repo_root"
 }
 
@@ -101,6 +108,11 @@ run_test() {
     gate with_ffi_lock cargo test \
         --manifest-path flightdeck/crates/flightdeck-ffi/Cargo.toml \
         --target-dir "$repo_root/target/flightdeck-ffi"
+    gate cargo test -p icao-fpl --all-features --locked
+    gate with_ffi_lock cargo test \
+        --manifest-path flightdeck/crates/flightdeck-ffi/Cargo.toml \
+        --target-dir "$repo_root/target/flightdeck-ffi" \
+        --features staging-env
     if [[ "$with_swift" -eq 1 ]]; then
         gate "$repo_root/flightdeck/build-xcframework.sh"
         gate swift test --package-path "$repo_root/flightdeck/swift/FlightDeckKit"

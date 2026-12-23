@@ -112,8 +112,8 @@ public enum ValidationField: String, Codable, Sendable, Equatable {
     case aircraftCount = "aircraft_count"
     case aircraftType = "aircraft_type"
     case wakeTurbulence = "wake_turbulence"
-    case equipment10a = "equipment_10a"
-    case surveillance10b = "surveillance_10b"
+    case equipment10a
+    case surveillance10b
     case departure
     case departureTime = "departure_time"
     case cruisingSpeed = "cruising_speed"
@@ -121,14 +121,32 @@ public enum ValidationField: String, Codable, Sendable, Equatable {
     case route
     case destination
     case totalEet = "total_eet"
-    case alternate1 = "alternate_1"
-    case alternate2 = "alternate_2"
+    case alternate1
+    case alternate2
+    /// Item 18 as a whole, such as its total length.
     case field18
+    case field18Sts = "field18_sts"
+    case field18Pbn = "field18_pbn"
+    case field18Nav = "field18_nav"
+    case field18Com = "field18_com"
+    case field18Dat = "field18_dat"
+    case field18Sur = "field18_sur"
     case field18Dep = "field18_dep"
     case field18Dest = "field18_dest"
-    case field18Altn = "field18_altn"
-    case field18Typ = "field18_typ"
+    case field18Dof = "field18_dof"
     case field18Reg = "field18_reg"
+    case field18Eet = "field18_eet"
+    case field18Sel = "field18_sel"
+    case field18Typ = "field18_typ"
+    case field18Code = "field18_code"
+    case field18Dle = "field18_dle"
+    case field18Opr = "field18_opr"
+    case field18Orgn = "field18_orgn"
+    case field18Per = "field18_per"
+    case field18Altn = "field18_altn"
+    case field18Ralt = "field18_ralt"
+    case field18Talt = "field18_talt"
+    case field18Rif = "field18_rif"
     case field18Rmk = "field18_rmk"
     case fuelEndurance = "fuel_endurance"
     case personsOnBoard = "persons_on_board"
@@ -1863,6 +1881,8 @@ public enum FlightPlanFormAction: Encodable, Sendable {
     case setAircraftCount(UInt8)
     case setAircraftType(code: String, typDescription: String?)
     case setWakeTurbulence(WakeTurbulenceCategory)
+    /// Equipment that may not be filed is kept and reported as an issue.
+    case setEquipment(comNav: ComNavEquipment, surveillance: SurveillanceEquipment)
     case setDeparture(String)
     case setDestination(String)
     case setAlternate1(String)
@@ -1905,7 +1925,8 @@ public enum FlightPlanFormAction: Encodable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case action, rules, count, code, wake, value, hhmm, minutes, tag, dinghies, phone, group
         case vhf, uhf, elba, polar, desert, maritime, jungle, light, fluorescent
-        case plan, source, label, note, slot
+        case plan, source, label, note, slot, surveillance
+        case comNav = "com_nav"
         case authGate = "auth_gate"
         case aircraftId = "aircraft_id"
         case flightType = "flight_type"
@@ -1938,6 +1959,10 @@ public enum FlightPlanFormAction: Encodable, Sendable {
             try c.encode(code, forKey: .code); try c.encode(typ, forKey: .typDescription)
         case let .setWakeTurbulence(wake):
             try c.encode("setWakeTurbulence", forKey: .action); try c.encode(wake, forKey: .wake)
+        case let .setEquipment(comNav, surveillance):
+            try c.encode("setEquipment", forKey: .action)
+            try c.encode(comNav, forKey: .comNav)
+            try c.encode(surveillance, forKey: .surveillance)
         case let .setDeparture(v):
             try c.encode("setDeparture", forKey: .action); try c.encode(v, forKey: .value)
         case let .setDestination(v):

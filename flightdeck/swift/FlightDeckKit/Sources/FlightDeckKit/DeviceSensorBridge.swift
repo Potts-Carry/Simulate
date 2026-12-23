@@ -36,11 +36,11 @@ public enum SvsAttitudeFusionMode: UInt8, CaseIterable, Identifiable, Sendable {
     public var detailSubtitle: String {
         switch self {
         case .autoPanelThenImu:
-            "Uses Garmin / GDL-90 AHRS when present; automatically engages GNSS-aided Own IMU on GNSS-only panels (e.g. GPS 175) or backup PFD."
+            "Uses panel / GDL-90 AHRS when present; automatically engages GNSS-aided Own IMU on GNSS-only panels or backup PFD."
         case .panelPlusImuGyro:
-            "For rigid panel/glare-shield mounts: fuses 60 Hz Own Gyro angular-rate lead with Garmin AHRS."
+            "For rigid panel/glare-shield mounts: fuses 60 Hz Own Gyro angular-rate lead with panel AHRS."
         case .ownImuPrimary:
-            "Drives SVS horizon from Own IMU + Garmin/Internal GNSS centripetal turn compensation (Use Cage 0° to zero mount)."
+            "Drives SVS horizon from Own IMU + panel/internal GNSS centripetal turn compensation (Use Cage 0° to zero mount)."
         }
     }
 }

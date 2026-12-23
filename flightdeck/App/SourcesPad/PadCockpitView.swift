@@ -27,12 +27,11 @@ struct PadCockpitView: View {
     @Binding var inspectedWaypoint: NavigationPoint?
     @Binding var bannerText: String?
     var fplInitialQuery: String = ""
-    @Binding var fplInitialTab: PadFplSheetTab
+    @Binding var fplInitialTab: PadPlanTab
 
     @State private var effectiveZoom: Double = 1.55
     @State private var isSvsGlanceHudActive: Bool = false
     @State private var hudGlanceFadeOpacity: Double = 1.0
-    @State private var isPlateOptionsPopoverPresented: Bool = false
     @State private var preferredFollowOrientation: MapFollowMode = .northUp
     @State private var legInsertSelection: LegInsertSelection?
     @State private var pinnedLegDropPreview: PadRubberBandPreview?
@@ -44,9 +43,11 @@ struct PadCockpitView: View {
     @State private var keepAirspaceHighlightOnDismiss: Bool = false
     /// Non-reactive live canvas size box so resize never invalidates `PadCockpitView.body` per pixel.
     @State private var viewportSizeBox = PadViewportSizeBox()
+    @State private var planSheetHeight: PresentationDetent = .padPlanShort
     /// Quantized responsive layout context injected into HUD chrome and floating panels.
     @State private var layoutContext = PadLayoutContext()
     @State private var inspectedHotspot: (icao: String, label: String, csText: String)?
+    @State private var dismissedGaps: PadChartDataGaps?
     @State private var isBriefingPanelOpen = false
     @State private var briefingFocusGroupId: String?
     @State private var briefingClock = Date()
@@ -56,7 +57,9 @@ struct PadCockpitView: View {
     @State private var isBriefingStopDetailOpen = false
     @State private var isAccountSheetPresented = false
     @State private var pendingVfrClosePrompt: PendingVfrClosePrompt?
-    @State private var passkeyOnboardingPresentation: PasskeyOnboardingPresentation?
+    @State private var signInOffer: PadSignInOffer?
+    /// The offer comes once. After that, the account button is the way to sign in.
+    @AppStorage("sokoly.efb.hasDeclinedSignIn") private var hasDeclinedSignIn = false
     @State private var hasCheckedLaunchSignIn = false
     @State private var launchAuthCoordinator = PadPasskeyAuthCoordinator()
     @State private var liveMapOrientation = PadLiveMapOrientation()
@@ -71,7 +74,7 @@ struct PadCockpitView: View {
     /// so the planner sheet and bottom controls never overlap.
     private var isModalSheetPresented: Bool {
         isFplSheetPresented || isReceiverSheetPresented || isDownloadsSheetPresented
-            || isAccountSheetPresented || passkeyOnboardingPresentation != nil
+            || isAccountSheetPresented || signInOffer != nil
             || presentedPlateRequest != nil || inspectedWaypoint != nil || inspectedAirspace != nil
             || (isLayersPanelExpanded && layoutContext.isCompact)
             || (isBriefingPanelOpen && layoutContext.isCompact)
@@ -120,8 +123,18 @@ struct PadCockpitView: View {
             && legInsertSelection == nil
     }
 
-    /// Computes any active offline-pack invalidation or missing-download alert for enabled layers on Earth.
-    private var activePackInvalidationAlert: (message: String, isExpired: Bool)? {
+    /// Charts and data that enabled layers need but that are out of date or not downloaded.
+    /// Gone after "not now" until something else is missing.
+    private var shownChartDataGaps: PadChartDataGaps? {
+        chartDataGaps == dismissedGaps || isSidePanelOpen ? nil : chartDataGaps
+    }
+
+    /// The briefing beside the map. In a narrow window it is a sheet instead.
+    private var isSidePanelOpen: Bool {
+        isBriefingPanelOpen && !layoutContext.isCompact && briefingSummary.map { $0.state != .fetching } == true
+    }
+
+    private var chartDataGaps: PadChartDataGaps? {
         guard controller.primaryBody == .earth else { return nil }
         let store = controller.dataPackStore
         var expiredItems: [String] = []
@@ -135,56 +148,51 @@ struct PadCockpitView: View {
             case .valid:
                 break
             case .expired:
-                expiredItems.append("US VFR Chart")
+                expiredItems.append("VFR charts")
             case .notYetEffective, .notDownloaded:
-                missingItems.append("US VFR Chart")
+                missingItems.append("VFR charts")
             }
         case .ifrLow:
             let lowVal = store.validity(for: .faaIfrLow)
             if lowVal.isExpiredInvalid {
-                expiredItems.append("IFR Low Chart")
+                expiredItems.append("IFR low charts")
             } else if !lowVal.isValidForUse {
-                missingItems.append("IFR Low Chart")
+                missingItems.append("IFR low charts")
             }
         case .ifrHigh:
             let highVal = store.validity(for: .faaIfrHigh)
             if highVal.isExpiredInvalid {
-                expiredItems.append("IFR High Chart")
+                expiredItems.append("IFR high charts")
             } else if !highVal.isValidForUse {
-                missingItems.append("IFR High Chart")
+                missingItems.append("IFR high charts")
             }
         }
 
         if layers.airspace3D {
             let airVal = store.validity(for: .faaNasrAirspace)
             if airVal.isExpiredInvalid {
-                expiredItems.append("3D Airspace")
+                expiredItems.append("Airspace")
             } else if !airVal.isValidForUse {
-                missingItems.append("3D Airspace")
+                missingItems.append("Airspace")
             }
         }
 
         if layers.aeroNavOverlay {
             let wptVal = store.validity(for: .faaNasrWaypoints)
             if wptVal.isExpiredInvalid {
-                expiredItems.append("Navdata")
+                expiredItems.append("Navigation data")
             }
         }
 
         if layers.airportSurface && layers.airportRunways {
             let surfVal = store.validity(for: .faaAirportSurface)
             if surfVal.isExpiredInvalid {
-                expiredItems.append("Airport Surface")
+                expiredItems.append("Airport diagrams")
             }
         }
 
-        if !expiredItems.isEmpty {
-            return ("\(expiredItems.joined(separator: " + ")) EXPIRED — INVALID & SUPPRESSED", true)
-        }
-        if !missingItems.isEmpty {
-            return ("\(missingItems.joined(separator: " + ")) NOT DOWNLOADED — OFFLINE PACK REQUIRED", false)
-        }
-        return nil
+        return expiredItems.isEmpty && missingItems.isEmpty
+            ? nil : PadChartDataGaps(expired: expiredItems, missing: missingItems)
     }
 
     var body: some View {
@@ -491,7 +499,10 @@ struct PadCockpitView: View {
             // Bottom-center: Collapsed EFB `FPL` & `Sokoly` GCS bar (+ optional briefing tour strip).
             // Vertical Profile now lives inside the Flight Plan sheet (`Route & NavLog | Profile`).
             VStack(spacing: 8) {
-                if controller.isBriefingTourExpanded,
+                if isSidePanelOpen {
+                    // The panel stands where the strip would be, and its list shows the same items.
+                    EmptyView()
+                } else if controller.isBriefingTourExpanded,
                    primaryMode == .map,
                    controller.primaryBody == .earth,
                    controller.activeBriefingTour != nil {
@@ -526,61 +537,33 @@ struct PadCockpitView: View {
                           primaryMode == .map,
                           controller.primaryBody == .earth {
                     Button {
-                        withAnimation(.easeOut(duration: 0.18)) {
-                            controller.isBriefingTourExpanded = true
-                        }
+                        withAnimation(.snappy) { controller.isBriefingTourExpanded = true }
                         if let stop = controller.activeBriefingTourStop {
                             flyToBriefingTourStop(stop)
                         }
                     } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(PadTheme.accent)
-                            Text("Briefing Tour · \(controller.briefingTourStopIndex + 1)/\(tour.stops.count)")
-                                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-                            Image(systemName: "chevron.up")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .padClearGlassCapsule()
+                        Label(
+                            "Briefing item \(controller.briefingTourStopIndex + 1) of \(tour.stops.count)",
+                            systemImage: "point.topleft.down.curvedto.point.bottomright.up"
+                        )
+                        .font(.padDetail.weight(.medium))
+                        .frame(minHeight: PadStyle.target - 12)
                     }
-                    .buttonStyle(.plain)
+                    .padGlassPillButtonStyle()
                 }
 
                 if shouldShowMissedApproachPill {
-                    Button {
+                    Button("Fly the missed approach", systemImage: "arrow.up.right") {
                         controller.activateMissedApproach()
-                        showQuickBanner("Missed Approach Active")
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "arrow.uturn.up")
-                                .font(.system(size: 11, weight: .heavy))
-                            Text("GA / Missed")
-                                .font(.system(size: 11.5, weight: .heavy, design: .monospaced))
-                                .lineLimit(1)
-                        }
-                        .foregroundStyle(PadTheme.background)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 7)
-                        .background(PadTheme.caution, in: Capsule())
-                        .shadow(color: PadTheme.caution.opacity(0.45), radius: 6)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Activate Missed Approach")
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.large)
                 }
 
-                PadBottomFplGcsBar(
-                    controller: controller,
-                    primaryMode: $primaryMode,
-                    orbit: $orbit,
-                    isFplSheetPresented: $isFplSheetPresented,
-                    isReceiverSheetPresented: $isReceiverSheetPresented,
-                    onOpenBriefing: { openBriefingPanel(airport: nil) }
+                PadDockBar(
+                    controller: controller, primaryMode: $primaryMode, orbit: $orbit,
+                    isPlanPresented: $isFplSheetPresented, isReceiverPresented: $isReceiverSheetPresented
                 )
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -592,7 +575,7 @@ struct PadCockpitView: View {
             .animation(.easeOut(duration: 0.16), value: isModalSheetPresented)
 
             // Floating Briefing sidebar (non-compact); `.compact` uses a native `.sheet`.
-            if isBriefingPanelOpen, !layoutContext.isCompact, let summary = briefingSummary, summary.state != .fetching {
+            if isSidePanelOpen, let summary = briefingSummary {
                 let statusBadges = controller.activeBriefing.map {
                     controller.briefingStatusBadges(for: $0.id.uuidString.lowercased())
                 } ?? [:]
@@ -626,7 +609,7 @@ struct PadCockpitView: View {
                     onClearBriefing: {
                         controller.clearActiveBriefing()
                         withAnimation(.easeOut(duration: 0.18)) { isBriefingPanelOpen = false }
-                        showQuickBanner("Briefing cleared")
+                        showQuickBanner("Briefing removed")
                     }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -643,8 +626,6 @@ struct PadCockpitView: View {
                     controller: controller,
                     layers: $layers,
                     activeSubmenu: $layersSubmenu,
-                    effectiveZoom: effectiveZoom,
-                    isPresentedInSheet: false,
                     onSelectPrimaryBody: selectPrimaryBodyFromLayers,
                     onOpenDownloads: {
                         isLayersPanelExpanded = false
@@ -718,31 +699,31 @@ struct PadCockpitView: View {
             Group {
                 Button("") {
                     if controller.undoFlightPlanEdit() {
-                        showQuickBanner("Undid route edit")
+                        showQuickBanner("Route change undone")
                     }
                 }
                 .keyboardShortcut("z", modifiers: .control)
                 Button("") {
                     if controller.undoFlightPlanEdit() {
-                        showQuickBanner("Undid route edit")
+                        showQuickBanner("Route change undone")
                     }
                 }
                 .keyboardShortcut("z", modifiers: .command)
                 Button("") {
                     if controller.redoFlightPlanEdit() {
-                        showQuickBanner("Redid route edit")
+                        showQuickBanner("Route change repeated")
                     }
                 }
                 .keyboardShortcut("z", modifiers: [.control, .shift])
                 Button("") {
                     if controller.redoFlightPlanEdit() {
-                        showQuickBanner("Redid route edit")
+                        showQuickBanner("Route change repeated")
                     }
                 }
                 .keyboardShortcut("z", modifiers: [.command, .shift])
                 Button("") {
                     if controller.redoFlightPlanEdit() {
-                        showQuickBanner("Redid route edit")
+                        showQuickBanner("Route change repeated")
                     }
                 }
                 .keyboardShortcut("y", modifiers: .control)
@@ -842,7 +823,7 @@ struct PadCockpitView: View {
                     },
                     onLoadRouteTokens: { tokens in
                         controller.setFlightPlanCodes(tokens)
-                        showQuickBanner("Loaded route: \(tokens.joined(separator: " → "))")
+                        showQuickBanner("Route \(tokens.joined(separator: " → ")) loaded")
                     },
                     onOpenAccount: {
                         NotificationCenter.default.post(name: .openBriefingCredentialPage, object: nil)
@@ -852,13 +833,9 @@ struct PadCockpitView: View {
 
             if showChipsInPrimaryRow {
                 if primaryMode == .map, let pinned = controller.pinnedMapPlate {
-                    compactMapPlateChip(pinned)
+                    plateChip(pinned)
                 } else if primaryMode == .svs {
-                    PadSvsStatusChips(
-                        controller: controller,
-                        isReceiverSheetPresented: $isReceiverSheetPresented,
-                        onBanner: { showQuickBanner($0) }
-                    )
+                    PadSvsSourceChip(controller: controller) { isReceiverSheetPresented = true }
                 }
             }
 
@@ -926,13 +903,18 @@ struct PadCockpitView: View {
         return activeIdx >= lastPrimaryIdx
     }
 
+    private var showsRadarTimeline: Bool {
+        primaryMode != .svs && controller.primaryBody == .earth && layers.weather && layers.weatherRadar
+    }
+
     private var hasTopSecondaryChrome: Bool {
         let hasNonRegularChip = layoutContext.tier != .regular
             && ((primaryMode == .map && controller.pinnedMapPlate != nil) || primaryMode == .svs)
         return hasNonRegularChip
             || controller.activeCockpitFplPrompt != nil
+            || showsRadarTimeline
             || shouldShowBriefingResultBar
-            || activePackInvalidationAlert != nil
+            || shownChartDataGaps != nil
             || bannerText != nil
             || inspectedHotspot != nil
     }
@@ -942,18 +924,19 @@ struct PadCockpitView: View {
         VStack(spacing: 6) {
             if layoutContext.tier != .regular {
                 if primaryMode == .map, let pinned = controller.pinnedMapPlate {
-                    compactMapPlateChip(pinned)
+                    plateChip(pinned)
                 } else if primaryMode == .svs {
-                    PadSvsStatusChips(
-                        controller: controller,
-                        isReceiverSheetPresented: $isReceiverSheetPresented,
-                        onBanner: { showQuickBanner($0) }
-                    )
+                    PadSvsSourceChip(controller: controller) { isReceiverSheetPresented = true }
                 }
             }
             if let prompt = controller.activeCockpitFplPrompt {
-                cockpitFplPromptPill(prompt)
+                PadPlanPrompt(prompt: prompt) {
+                    handleCockpitPromptAction(prompt)
+                } onDismiss: {
+                    withAnimation(.snappy) { controller.dismissCockpitFplPrompt(prompt) }
+                }
             }
+            if showsRadarTimeline { PadRadarTimeline(radar: controller.radar) }
             if shouldShowBriefingResultBar, let summary = briefingSummary {
                 PadBriefingResultBar(
                     summary: summary,
@@ -973,8 +956,12 @@ struct PadCockpitView: View {
                     }
                 )
             }
-            if let alert = activePackInvalidationAlert {
-                packInvalidationPill(message: alert.message, isExpired: alert.isExpired)
+            if let gaps = shownChartDataGaps {
+                PadChartDataNotice(gaps: gaps) {
+                    isDownloadsSheetPresented = true
+                } onDismiss: {
+                    withAnimation(.snappy) { dismissedGaps = gaps }
+                }
             }
             if let banner = bannerText {
                 statusToast(banner)
@@ -1047,7 +1034,7 @@ struct PadCockpitView: View {
             isAccountSheetPresented = true
         }
         .onReceive(NotificationCenter.default.publisher(for: .briefingSignInRequired)) { _ in
-            if passkeyOnboardingPresentation == nil {
+            if signInOffer == nil {
                 isAccountSheetPresented = true
             }
         }
@@ -1094,7 +1081,7 @@ struct PadCockpitView: View {
         }
         .onChange(of: controller.briefingErrorMessage) { _, message in
             if let message, !message.isEmpty {
-                showQuickBanner("Briefing failed · \(message)")
+                showQuickBanner("No briefing. \(message)")
             }
         }
         .onChange(of: controller.lastAutoSyncedBannerGeneration) { _, _ in
@@ -1156,7 +1143,6 @@ struct PadCockpitView: View {
                 controller: controller,
                 layers: $layers,
                 activeSubmenu: $layersSubmenu,
-                effectiveZoom: effectiveZoom,
                 isPresentedInSheet: true,
                 onSelectPrimaryBody: selectPrimaryBodyFromLayers,
                 onOpenDownloads: {
@@ -1209,7 +1195,7 @@ struct PadCockpitView: View {
                     onClearBriefing: {
                         controller.clearActiveBriefing()
                         isBriefingPanelOpen = false
-                        showQuickBanner("Briefing cleared")
+                        showQuickBanner("Briefing removed")
                     }
                 )
                 .presentationDetents([.medium, .large])
@@ -1317,19 +1303,7 @@ struct PadCockpitView: View {
         }
         .background(
             Color.clear
-                .sheet(item: $passkeyOnboardingPresentation) { pres in
-                    PadPasskeyOnboardingSheet(
-                        settings: pres.settings,
-                        relyingPartyId: pres.relyingPartyId,
-                        oidc: pres.oidc,
-                        initialErrorMessage: pres.initialErrorMessage,
-                        onSignedIn: {
-                            controller.reloadUserFilingStore()
-                        }
-                    )
-                    .presentationDetents([.large])
-                    .presentationDragIndicator(.visible)
-                }
+                .sheet(item: $signInOffer, onDismiss: rememberSignInAnswer, content: signInSheet)
         )
         .fullScreenCover(item: $briefingPdfRequest) { req in
             if let data = controller.activeBriefing?.pdfData {
@@ -1382,10 +1356,12 @@ struct PadCockpitView: View {
 
     @ViewBuilder
     private func fplSheetContent() -> some View {
-        PadFplAndGcsSheet(
+        PadPlanSheet(
             controller: controller,
+            layers: $layers,
             primaryMode: $primaryMode,
             orbit: $orbit,
+            height: $planSheetHeight,
             initialDraftQuery: fplInitialQuery,
             initialTab: fplInitialTab,
             onBriefingLoaded: { bundle in
@@ -1400,14 +1376,16 @@ struct PadCockpitView: View {
             onPinnedPlateToMap: { pinned in
                 applyPinnedPlateSelection(pinned)
             },
-            onInspectWaypointDetails: { pt in
-                inspectedWaypoint = pt
-            },
             onFocusProfileFix: { fix, fixes in
                 focusOrbitOnProfileFix(fix, fixes: fixes)
-            }
+            },
+            onShowRoute: showRouteOnMap
         )
-        .padInteractiveFplSheetPresentation()
+        .padPlanSheetPresentation(height: $planSheetHeight)
+        .onAppear {
+            planSheetHeight = .padPlanShort
+            if orbit.zoom < Self.routeOverviewZoom { showRouteOnMap() }
+        }
         .pageSheetSizingIfAvailable()
     }
 
@@ -1527,31 +1505,19 @@ struct PadCockpitView: View {
     private func routeLegDragHudPill(_ hud: RouteLegDragHudState, viewportSize: CGSize) -> some View {
         let clampedX = min(max(hud.screenPoint.x, 110), max(viewportSize.width - 110, 110))
         let clampedY = max(hud.screenPoint.y - 54, 72)
-        let deltaPrefix = hud.deltaNm >= 0 ? "+" : ""
-        return VStack(spacing: 2) {
-            HStack(spacing: 6) {
-                Text("\(hud.fromIdent) → \(hud.toIdent)")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                Text(String(format: "%@%.1f NM", deltaPrefix, hud.deltaNm))
-                    .font(.system(size: 12, weight: .heavy, design: .monospaced))
-                    .foregroundStyle(PadFplPalette.plannedRoute)
-            }
-            if let airTitle = hud.piercedAirspaceTitle {
-                HStack(spacing: 4) {
-                    Image(systemName: "bolt.shield.fill")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(Color.orange)
-                    Text(hud.piercedAirspaceAltSummary.map { "\(airTitle) (\($0))" } ?? airTitle)
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
+        let longer = String(format: "%.1f NM %@", abs(hud.deltaNm), hud.deltaNm < 0 ? "shorter" : "longer")
+        return PadMapNotice {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("\(hud.fromIdent) to \(hud.toIdent), \(longer)").font(.padDetail.weight(.semibold))
+                if let airspace = hud.piercedAirspaceTitle {
+                    PadStatusLabel(
+                        status: .caution,
+                        text: hud.piercedAirspaceAltSummary.map { "\(airspace), \($0)" } ?? airspace
+                    )
                 }
             }
+            .fixedSize()
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .padClearGlassCapsule(interactive: false)
         .position(x: clampedX, y: clampedY)
     }
 
@@ -1621,200 +1587,16 @@ struct PadCockpitView: View {
             }
     }
 
-    private func packInvalidationPill(message: String, isExpired: Bool) -> some View {
-        let tint: Color = isExpired ? PadTheme.warning : PadTheme.caution
-        return HStack(spacing: 8) {
-            Image(systemName: isExpired ? "xmark.octagon.fill" : "arrow.down.circle.fill")
-                .foregroundStyle(tint)
-            Text(message)
-                .font(.system(size: 11, weight: .heavy, design: .monospaced))
-                .foregroundStyle(tint)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-            Button {
-                isDownloadsSheetPresented = true
-            } label: {
-                Text("Downloads")
-                    .foregroundStyle(isExpired ? PadTheme.value : PadTheme.background)
-                    .lineLimit(1)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(tint)
-            .controlSize(.mini)
-            .font(.system(size: 10, weight: .bold, design: .monospaced))
-            .fixedSize()
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .cockpitFloatingCapsule(borderTint: tint.opacity(0.75))
-        .frame(maxWidth: max(240, layoutContext.availableWidth - 28))
-    }
-
-    private func compactMapPlateChip(_ pinned: PinnedMapPlate) -> some View {
-        let titleMaxW: CGFloat = layoutContext.isCompact
-            ? max(110, layoutContext.availableWidth - 130)
-            : 196
-        return HStack(spacing: 7) {
-            Button {
-                isPlateOptionsPopoverPresented.toggle()
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "doc.richtext.fill")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(PadTheme.commanded)
-                    Text("\(pinned.descriptor.airportIdent) · \(pinned.descriptor.title)")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .foregroundStyle(PadTheme.value)
-                        .lineLimit(1)
-                        .frame(maxWidth: titleMaxW)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(PadTheme.label)
-                }
-                .padding(.vertical, 2)
-            }
-            .buttonStyle(.plain)
-            .popover(isPresented: $isPlateOptionsPopoverPresented, arrowEdge: .top) {
-                mapPlatePopoverContent(pinned)
-                    .presentationCompactAdaptation(.popover)
-            }
-
-            Rectangle()
-                .fill(PadTheme.separator)
-                .frame(width: 1, height: 14)
-
-            Button {
-                isPlateOptionsPopoverPresented = false
-                controller.clearPinnedMapPlate()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10.5, weight: .bold))
-                    .foregroundStyle(PadTheme.label)
-                    .frame(width: 20, height: 22)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Hide Plate")
-        }
-        .frame(height: PadMetrics.buttonSize)
-        .padding(.horizontal, 11)
-        .cockpitFloatingCapsule(borderTint: PadTheme.commanded.opacity(0.55))
-    }
-
-    private func mapPlatePopoverContent(_ pinned: PinnedMapPlate) -> some View {
-        let pct = Int((controller.pinnedPlateOpacity * 100.0).rounded())
-        let siblingPlates = controller.availablePlates(forAirport: pinned.descriptor.airportIdent)
-            .filter(\.supportsMapOverlay)
-
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Plate Transparency")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(PadTheme.label)
-                Spacer()
-                Text("\(pct)%")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    .foregroundStyle(PadTheme.value)
-            }
-
-            Slider(
-                value: Binding(
-                    get: { controller.pinnedPlateOpacity },
-                    set: { controller.pinnedPlateOpacity = $0 }
-                ),
-                in: 0.25...1.0
+    private func plateChip(_ pinned: PinnedMapPlate) -> some View {
+        PadMapPlateChip(controller: controller, plate: pinned) { plate in
+            presentedPlateRequest = PresentedPlateRequest(
+                descriptor: plate.descriptor, procedure: plate.procedure, runwayTransitionIdent: plate.runwayTransitionIdent,
+                enrouteOrFeederTransitionIdent: plate.enrouteOrFeederTransitionIdent
             )
-            .tint(PadTheme.commanded)
-
-            Toggle(
-                "Invert Plate Colors",
-                isOn: Binding(
-                    get: { controller.pinnedPlateInverted },
-                    set: { controller.pinnedPlateInverted = $0 }
-                )
-            )
-            .font(.system(size: 11.5, weight: .medium))
-            .foregroundStyle(PadTheme.value)
-            .tint(PadTheme.commanded)
-            .controlSize(.small)
-
-            HStack(spacing: 8) {
-                Button {
-                    isPlateOptionsPopoverPresented = false
-                    presentedPlateRequest = PresentedPlateRequest(
-                        descriptor: pinned.descriptor,
-                        procedure: pinned.procedure,
-                        runwayTransitionIdent: pinned.runwayTransitionIdent,
-                        enrouteOrFeederTransitionIdent: pinned.enrouteOrFeederTransitionIdent
-                    )
-                } label: {
-                    Label("View Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 11, weight: .bold))
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .tint(PadTheme.commanded)
-                .controlSize(.small)
-
-                Button {
-                    isPlateOptionsPopoverPresented = false
-                    controller.clearPinnedMapPlate()
-                } label: {
-                    Text("Hide Plate")
-                        .font(.system(size: 11, weight: .bold))
-                }
-                .buttonStyle(.bordered)
-                .tint(PadTheme.label)
-                .controlSize(.small)
-            }
-
-            if siblingPlates.count > 1 {
-                Divider().overlay(PadTheme.separator)
-
-                Text("\(pinned.descriptor.airportIdent) Plates on Map")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .foregroundStyle(PadTheme.label)
-
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(siblingPlates) { cand in
-                            let isCurrent = (cand.id == pinned.descriptor.id)
-                            Button {
-                                if let nextPinned = controller.pinPlateToMap(cand) {
-                                    applyPinnedPlateSelection(nextPinned)
-                                } else {
-                                    isPlateOptionsPopoverPresented = false
-                                    showQuickBanner(controller.lastPlatePinError ?? "Unable to georeference \(cand.airportIdent) \(cand.title)")
-                                }
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: isCurrent ? "checkmark.circle.fill" : "circle")
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(isCurrent ? PadTheme.commanded : PadTheme.label)
-                                    Text(cand.title)
-                                        .font(.system(size: 11, weight: isCurrent ? .bold : .medium, design: .monospaced))
-                                        .foregroundStyle(isCurrent ? PadTheme.commanded : PadTheme.value)
-                                        .lineLimit(1)
-                                    Spacer(minLength: 0)
-                                }
-                                .padding(.vertical, 4)
-                                .padding(.horizontal, 6)
-                                .background(isCurrent ? PadTheme.commanded.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-                .frame(maxHeight: 150)
-            }
-        }
-        .padding(12)
-        .frame(width: 280)
-        .background(PadTheme.surface)
-        .preferredColorScheme(.dark)
+        } onReplace: { applyPinnedPlateSelection($0) } onProblem: { showQuickBanner($0) }
     }
 
     private func applyPinnedPlateSelection(_ pinned: PinnedMapPlate) {
-        isPlateOptionsPopoverPresented = false
         inspectedWaypoint = nil
         presentedPlateRequest = nil
         isFplSheetPresented = false
@@ -1827,7 +1609,6 @@ struct PadCockpitView: View {
             pitchDeg: 0.0,
             bearingDeg: 0.0
         )
-        showQuickBanner("Pinned \(pinned.descriptor.airportIdent) · \(pinned.descriptor.title)")
     }
 
     /// Puts a briefing delivered by Siri / Shortcuts on the map and flies to its first located item
@@ -1842,7 +1623,7 @@ struct PadCockpitView: View {
     /// smoothly 3D-flies to the first guided tour stop and opens the bottom tour strip.
     private func showBriefingOnMap(_ bundle: LeidosBriefingBundle) {
         let located = bundle.attentionItems.filter { $0.hasLocation }
-        showQuickBanner("Briefing on map · \(bundle.attentionItems.count) items")
+        showQuickBanner("The map shows the briefing, \(bundle.attentionItems.count) items")
         // design-briefing-map §6.3 / §5.3: never pull the pilot out of the view they are using.
         // In SVS the briefing only updates the overlay; in flight the map keeps following ownship.
         guard controller.primaryBody == .earth,
@@ -1867,6 +1648,29 @@ struct PadCockpitView: View {
             duration: 1.0,
             pitchDeg: 32.0,
             bearingDeg: 0.0
+        )
+    }
+
+    /// Farther out than this a route is a dot on the globe.
+    private static let routeOverviewZoom = 4.0
+
+    /// Shows the whole route that is being edited above the plan sheet. In flight the map stays with
+    /// the aircraft.
+    private func showRouteOnMap() {
+        guard controller.primaryBody == .earth, !isOwnshipAirborne else { return }
+        let places = controller.waypoints(for: controller.activeFplEditingSlot).map {
+            (latitudeDeg: $0.latitudeDeg, longitudeDeg: $0.longitudeDeg)
+        }
+        guard places.count > 1, let framing = MapFraming(
+            places: places, width: viewportSizeBox.size.width, height: viewportSizeBox.size.height,
+            coveredBottom: PresentationDetent.padPlanShortHeight + layoutContext.safeAreaInsets.bottom
+        ) else { return }
+        planSheetHeight = .padPlanShort
+        primaryMode = .map
+        followMode = .free
+        mapFlyRequest = MapFlyRequest(
+            id: (mapFlyRequest?.id ?? 0) &+ 1, latitude: framing.latitudeDeg, longitude: framing.longitudeDeg,
+            zoom: framing.zoom, duration: 1.0, pitchDeg: 0, bearingDeg: 0
         )
     }
 
@@ -1989,139 +1793,6 @@ struct PadCockpitView: View {
         flyToBriefingTourStop(firstStop)
     }
 
-    @ViewBuilder
-    private func cockpitFplPromptPill(_ prompt: CockpitFplPhasePrompt) -> some View {
-        let style = cockpitPromptStyle(for: prompt)
-        HStack(spacing: 8) {
-            Image(systemName: style.icon)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(style.tint)
-                .fixedSize()
-            Text(style.title)
-                .font(.system(size: 11, weight: .heavy, design: .monospaced))
-                .foregroundStyle(style.isHighAlert ? Color.white : style.tint)
-                .lineLimit(1)
-                .fixedSize()
-            if !style.detail.isEmpty {
-                Text(style.detail)
-                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(style.isHighAlert ? Color.white.opacity(0.92) : PadTheme.value)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            Button {
-                handleCockpitPromptAction(prompt)
-            } label: {
-                Text(style.actionTitle)
-                    .font(.system(size: 10.5, weight: .heavy, design: .monospaced))
-                    .foregroundStyle(style.isHighAlert ? Color.red : PadTheme.background)
-                    .lineLimit(1)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(style.isHighAlert ? Color.white : style.tint, in: Capsule())
-                    .fixedSize()
-            }
-            .buttonStyle(.plain)
-            Button {
-                withAnimation(.easeOut(duration: 0.14)) {
-                    controller.dismissCockpitFplPrompt(prompt)
-                }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(style.isHighAlert ? Color.white.opacity(0.85) : PadTheme.label)
-                    .frame(width: 20, height: 20)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss prompt")
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6.5)
-        .background {
-            if style.isHighAlert {
-                Capsule()
-                    .fill(Color.red.opacity(0.94))
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
-                    .shadow(color: Color.red.opacity(0.45), radius: 8)
-            } else {
-                Color.clear
-            }
-        }
-        .modifier(OptionalFloatingCapsuleModifier(enabled: !style.isHighAlert, borderTint: style.tint.opacity(0.85)))
-        .frame(maxWidth: max(240, layoutContext.availableWidth - 28))
-    }
-
-    private func cockpitPromptStyle(for prompt: CockpitFplPhasePrompt) -> (
-        icon: String,
-        title: String,
-        detail: String,
-        actionTitle: String,
-        tint: Color,
-        isHighAlert: Bool
-    ) {
-        switch prompt {
-        case let .sarOverdue(_, routeTitle, suggestedAirport):
-            let apt = suggestedAirport.map { " · \($0)" } ?? ""
-            return (
-                "exclamationmark.triangle.fill",
-                "SAR ACTIVE — VFR OVERDUE",
-                "\(routeTitle)\(apt)",
-                "Close",
-                PadTheme.warning,
-                true
-            )
-        case let .activateVfrOnTakeoff(_, routeTitle):
-            return (
-                "airplane.departure",
-                "VFR PROPOSED",
-                routeTitle,
-                "Activate VFR",
-                PadTheme.active,
-                false
-            )
-        case let .closeVfrOnLanding(_, routeTitle, suggestedAirport):
-            let apt = suggestedAirport.map { " · \($0)" } ?? ""
-            return (
-                "airplane.arrival",
-                "VFR OPEN",
-                "\(routeTitle)\(apt)",
-                "Close VFR",
-                PadTheme.caution,
-                false
-            )
-        case let .atcAmendmentReceived(_, label, diffSummary):
-            let detail = diffSummary.isEmpty ? label : diffSummary.joined(separator: " · ")
-            return (
-                "arrow.triangle.branch",
-                "ATC AMEND",
-                detail,
-                "Review",
-                PadTheme.caution,
-                false
-            )
-        case let .unfiledLocalChanges(_, canAmendRemotely, diffSummary):
-            let detail = diffSummary.isEmpty ? "Local route edits" : diffSummary.joined(separator: " · ")
-            return (
-                "pencil.and.outline",
-                "MODIFIED",
-                detail,
-                canAmendRemotely ? "Amend FSS" : "Review",
-                PadTheme.caution,
-                false
-            )
-        case let .sendRouteToPanel(routeSummary):
-            return (
-                "antenna.radiowaves.left.and.right",
-                "Panel Sync",
-                routeSummary,
-                "Send",
-                PadTheme.commanded,
-                false
-            )
-        }
-    }
-
     private func handleCockpitPromptAction(_ prompt: CockpitFplPhasePrompt) {
         switch prompt {
         case let .sarOverdue(planId, routeTitle, suggestedAirport):
@@ -2150,7 +1821,7 @@ struct PadCockpitView: View {
             openIcaoForm(planId: planId)
         case let .sendRouteToPanel(routeSummary):
             _ = controller.sendPlanToPanel()
-            showQuickBanner("Sent \(routeSummary) to panel")
+            showQuickBanner("Sent \(routeSummary) to the panel")
             controller.dismissCockpitFplPrompt(prompt)
         }
     }
@@ -2164,7 +1835,7 @@ struct PadCockpitView: View {
         if let rec = findFlightPlanRecord(id: planId) {
             controller.activateFlightPlanRecord(rec)
         }
-        fplInitialTab = .icaoForm
+        fplInitialTab = .file
         isFplSheetPresented = true
     }
 
@@ -2229,11 +1900,19 @@ struct PadCockpitView: View {
             turnSvsView(toward: item)
             return
         }
+        // Many airport notices have no position of their own; the map then goes to their stop.
+        let stop = controller.activeBriefingTour?.stops.first { $0.itemIds.contains(item.id) }
         guard primaryMode == .map, !isOwnshipAirborne,
-              let lat = item.latitudeDeg, let lon = item.longitudeDeg else { return }
+              let lat = item.latitudeDeg ?? stop?.focusLatitudeDeg,
+              let lon = item.longitudeDeg ?? stop?.focusLongitudeDeg else { return }
         followMode = .free
         let zoom = item.geometry?.closedPolygonRingLonLat() != nil ? max(min(orbit.zoom, 10.5), 9.0) : max(orbit.zoom, 10.5)
-        mapFlyRequest = MapFlyRequest(id: (mapFlyRequest?.id ?? 0) &+ 1, latitude: lat, longitude: lon, zoom: zoom)
+        // The middle of the map that the panel leaves free.
+        let covered = isSidePanelOpen ? layoutContext.leadingChromePadding + PadBriefingPanel.width(in: layoutContext) : 0
+        mapFlyRequest = MapFlyRequest(
+            id: (mapFlyRequest?.id ?? 0) &+ 1, latitude: lat,
+            longitude: OrbitCameraState.longitude(lon, movedLeftBy: covered / 2, zoom: zoom), zoom: zoom
+        )
     }
 
     /// The item an airport badge stands for (its worst NOTAM).
@@ -2282,52 +1961,38 @@ struct PadCockpitView: View {
 
     @ViewBuilder
     private func hotspotCalloutCard(icao: String, label: String, csText: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("\(icao.isEmpty ? "APT" : icao) · \(label)")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Color.orange)
-                Spacer()
-                Button {
-                    inspectedHotspot = nil
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                }
+        PadMapNotice {
+            VStack(alignment: .leading, spacing: PadStyle.Space.tight) {
+                PadStatusLabel(status: .caution, text: icao.isEmpty ? "Hot spot \(label)" : "\(icao) hot spot \(label)")
+                if !csText.isEmpty { Text(csText).font(.padNote).foregroundStyle(.secondary) }
             }
-            Text(csText.isEmpty ? "FAA Surface Hot Spot" : csText)
-                .font(.system(size: 12))
-                .foregroundStyle(.primary)
-                .fixedSize(horizontal: false, vertical: true)
+        } actions: {
+            Button { inspectedHotspot = nil } label: { Image(systemName: "xmark").frame(width: 32) }
+                .accessibilityLabel("Dismiss")
         }
-        .padding(12)
-        .frame(maxWidth: min(420, max(240, layoutContext.availableWidth - 28)))
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.orange.opacity(0.65), lineWidth: 1.2))
-        .shadow(radius: 8)
+        .frame(maxWidth: 480)
     }
 
     private func statusToast(_ message: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "waveform.path.ecg")
-                .foregroundStyle(PadTheme.active)
-            Text(message)
-                .font(.caption.monospaced().weight(.semibold))
-                .foregroundStyle(PadTheme.value)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-            Button {
-                bannerText = nil
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .foregroundStyle(PadTheme.label)
-            }
-            .buttonStyle(.plain)
+        PadMapNotice {
+            Text(message).font(.padDetail)
+        } actions: {
+            Button { bannerText = nil } label: { Image(systemName: "xmark").frame(width: 32) }
+                .accessibilityLabel("Dismiss")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .cockpitFloatingCapsule()
-        .frame(maxWidth: max(240, layoutContext.availableWidth - 28))
+    }
+
+    private func signInSheet(_ offer: PadSignInOffer) -> some View {
+        PadSignInSheet(
+            settings: offer.settings, relyingPartyId: offer.relyingPartyId, oidc: offer.oidc,
+            failure: offer.failure, onSignedIn: { controller.reloadUserFilingStore() }
+        )
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func rememberSignInAnswer() {
+        hasDeclinedSignIn = BriefingSettingsStore().oidcSession?.isSignedIn != true
     }
 
     private func attemptLaunchPasskeySignInIfNeeded() async {
@@ -2347,13 +2012,13 @@ struct PadCockpitView: View {
         guard !isModalSheetPresented else { return }
         switch outcome {
         case .signedIn:
+            hasDeclinedSignIn = false
             controller.reloadUserFilingStore()
-        case let .showSignInScreen(initialError, _):
-            passkeyOnboardingPresentation = PasskeyOnboardingPresentation(
-                settings: settings,
-                relyingPartyId: relyingPartyId,
-                oidc: oidc,
-                initialErrorMessage: initialError
+        case let .showSignInScreen(failure, _):
+            // A passkey that did not work is news, also for a pilot who said "Not now" before.
+            guard !hasDeclinedSignIn || failure != nil else { return }
+            signInOffer = PadSignInOffer(
+                settings: settings, relyingPartyId: relyingPartyId, oidc: oidc, failure: failure
             )
         }
     }
@@ -2365,19 +2030,6 @@ private final class PadViewportSizeBox {
     var size: CGSize = CGSize(width: 1194, height: 834)
 }
 
-private struct OptionalFloatingCapsuleModifier: ViewModifier {
-    let enabled: Bool
-    let borderTint: Color
-
-    func body(content: Content) -> some View {
-        if enabled {
-            content.cockpitFloatingCapsule(borderTint: borderTint)
-        } else {
-            content
-        }
-    }
-}
-
 private struct PendingVfrClosePrompt: Identifiable {
     let id = UUID()
     let planId: String
@@ -2387,12 +2039,12 @@ private struct PendingVfrClosePrompt: Identifiable {
     let prompt: CockpitFplPhasePrompt
 }
 
-private struct PasskeyOnboardingPresentation: Identifiable {
+private struct PadSignInOffer: Identifiable {
     let id = UUID()
     let settings: OidcSettings
     let relyingPartyId: String?
     let oidc: OidcSession
-    let initialErrorMessage: String?
+    let failure: String?
 }
 
 private extension View {
@@ -2410,89 +2062,4 @@ private extension View {
 struct BriefingPdfRequest: Identifiable {
     let id = UUID()
     let item: BriefingAttentionItem?
-}
-
-/// Isolated SVS sensor & viewpoint chips so `panelStatus` and `svsViewpoint` updates never
-/// invalidate root `PadCockpitView.body`.
-private struct PadSvsStatusChips: View {
-    let controller: FlightDeckController
-    @Binding var isReceiverSheetPresented: Bool
-    let onBanner: (String) -> Void
-
-    var body: some View {
-        // The viewpoint chip goes under the sensor chip: next to it, the centered
-        // data-pack banner covers it.
-        VStack(alignment: .leading, spacing: 6) {
-            compactSvsSensorChip
-            if let label = controller.svsViewpoint?.fallbackLabel {
-                svsViewpointChip(label)
-            }
-        }
-    }
-
-    private var compactSvsSensorChip: some View {
-        let st = controller.panelStatus
-        let isImuOrLive = st.imuActive
-            || controller.sourceMode == .connextLiveTcp
-            || controller.sourceMode == .gdl90LiveUdp
-            || controller.attitudeFusionMode != .autoPanelThenImu
-
-        return HStack(spacing: 7) {
-            Button {
-                isReceiverSheetPresented = true
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: st.imuActive ? "gyroscope" : "dot.radiowaves.left.and.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(isImuOrLive ? PadTheme.active : PadTheme.commanded)
-                    Text(st.svsSensorBadgeText)
-                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                        .foregroundStyle(PadTheme.value)
-                        .lineLimit(1)
-                }
-                .padding(.vertical, 2)
-            }
-            .buttonStyle(.plain)
-
-            if isImuOrLive {
-                Rectangle()
-                    .fill(PadTheme.separator)
-                    .frame(width: 1, height: 14)
-
-                Button {
-                    if controller.cageAttitudeZero() {
-                        onBanner("Caged 0° Pitch & Roll · \(controller.panelStatus.svsSensorBadgeText)")
-                    }
-                } label: {
-                    Text("Cage 0°")
-                        .font(.system(size: 10, weight: .heavy, design: .monospaced))
-                        .foregroundStyle(PadTheme.commanded)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .frame(height: PadMetrics.buttonSize)
-        .padding(.horizontal, 11)
-        .cockpitFloatingCapsule(borderTint: (isImuOrLive ? PadTheme.active : PadTheme.separator).opacity(0.55))
-    }
-
-    /// Without a GNSS fix the SVS still renders (from the last position or the map center);
-    /// this says so, so a pilot never mistakes it for the aircraft's view.
-    private func svsViewpointChip(_ label: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: "location.slash")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(PadTheme.caution)
-            Text(label)
-                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                .foregroundStyle(PadTheme.value)
-                .lineLimit(1)
-        }
-        .frame(height: PadMetrics.buttonSize)
-        .padding(.horizontal, 11)
-        .cockpitFloatingCapsule(borderTint: PadTheme.caution.opacity(0.55))
-        .accessibilityElement(children: .combine)
-    }
 }

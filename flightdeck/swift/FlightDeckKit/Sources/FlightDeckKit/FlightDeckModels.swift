@@ -214,7 +214,7 @@ public enum TelemetrySourceMode: UInt8, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .connextLiveTcp: "Live · Garmin / ADS-B / iPad GPS"
+        case .connextLiveTcp: "Live · Panel / ADS-B / iPad GPS"
         case .gdl90LiveUdp: "Live · GDL-90 UDP :4000"
         case .kmlReplay: "KML Track Preview"
         }
@@ -587,8 +587,8 @@ public enum TrafficFilterMode: UInt8, CaseIterable, Identifiable, Equatable, Sen
 
     public var label: String {
         switch self {
-        case .smart: "Smart"
-        case .verticalBand: "±3500'"
+        case .smart: "What matters now"
+        case .verticalBand: "Near my altitude"
         case .all: "All"
         }
     }
@@ -809,19 +809,7 @@ public struct PanelAndSurveillanceStatus: Equatable, Sendable {
 
     public init() {}
 
-    /// Compact sensor-fusion badge for SVS PFD / XR (`"GARMIN GNSS+IMU · CAGED"`, `"GARMIN AHRS"`, etc.).
-    public var svsSensorBadgeText: String {
-        if attitudeSource == navSource {
-            return mountCaged && imuActive ? "\(attitudeSource) · CAGED" : attitudeSource
-        }
-        if attitudeSource.hasPrefix("GARMIN") || attitudeSource.hasPrefix("GDL-90") {
-            return mountCaged && imuActive ? "\(attitudeSource) · CAGED" : attitudeSource
-        }
-        let combined = "\(navSource) · \(attitudeSource)"
-        return mountCaged && imuActive ? "\(combined) · CAGED" : combined
-    }
-
-    /// Concise identity badge (`"N9758H · AD99B0 (Garmin Panel)"` or `"Auto (Waiting)"`).
+    /// Concise identity badge (`"N9758H · AD99B0 (Panel)"` or `"Auto (Waiting)"`).
     public var ownshipBadgeText: String {
         if !ownshipCallsign.isEmpty && !ownshipIcaoHex.isEmpty {
             return "\(ownshipCallsign) · \(ownshipIcaoHex) (\(ownshipSource))"
@@ -957,28 +945,6 @@ public struct SvsViewpoint: Equatable, Sendable {
             headingDeg: headingDeg.rounded(),
             source: source
         )
-    }
-
-    /// `40.69N 74.17W`.
-    public var coordinateText: String {
-        let lat = String(format: "%.2f%@", abs(latitudeDeg), latitudeDeg >= 0 ? "N" : "S")
-        let lon = String(format: "%.2f%@", abs(longitudeDeg), longitudeDeg >= 0 ? "E" : "W")
-        return "\(lat) \(lon)"
-    }
-
-    /// Short label for the SVS chip, empty for a normal GNSS view.
-    public var fallbackLabel: String? {
-        let hdg = String(format: "%03d°", Int(headingDeg.rounded()) % 360)
-        switch source {
-        case .gnss:
-            return nil
-        case .staleOwnship:
-            return "View: last position \(coordinateText) \(hdg) · no GNSS"
-        case .departure(let ident):
-            return "View: departure \(ident) \(hdg) · no GNSS"
-        case .mapCenter:
-            return "View: map center \(coordinateText) \(hdg) · no GNSS"
-        }
     }
 }
 

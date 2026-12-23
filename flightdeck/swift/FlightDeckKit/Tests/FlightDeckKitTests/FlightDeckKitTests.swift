@@ -602,7 +602,7 @@ struct FlightDeckKitTests {
         )
         #expect(controller.loadPlatePdfData(for: unbackedDesc, procedure: kispProc) == nil)
         #expect(controller.pinPlateToMap(unbackedDesc, procedure: kispProc) == nil)
-        #expect(controller.lastPlatePinError != nil)
+        #expect(controller.platePinProblem == .notDownloaded)
 
         // 5. Advancing past 28-day AIRAC 2612 expiry (`2026-12-25T12:00:00Z`) suppresses `dtpp` & clears pinned map plate!
         _ = controller.pinPlateToMap(r22Plate)
@@ -700,7 +700,7 @@ struct FlightDeckKitTests {
         let kewrAd = try #require(controller.availablePlates(forAirport: "KEWR", kind: .airportDiagram).first)
         #expect(kewrAd.supportsMapOverlay)
         let pinnedKewr = try #require(controller.pinPlateToMap(kewrAd))
-        #expect(controller.lastPlatePinError == nil)
+        #expect(controller.platePinProblem == nil)
         #expect(abs(pinnedKewr.centerLatitudeDeg - 40.6895) < 0.015)
         #expect(abs(pinnedKewr.centerLongitudeDeg - (-74.1745)) < 0.015)
         #expect(FileManager.default.fileExists(atPath: pinnedKewr.pngFileUrl.path))
@@ -717,7 +717,7 @@ struct FlightDeckKitTests {
         // 3. Replace active KEWR pin directly with rotated KJFK Airport Diagram (`00610AD.PDF`).
         let jfkAd = try #require(controller.availablePlates(forAirport: "KJFK", kind: .airportDiagram).first)
         let pinnedJfk = try #require(controller.pinPlateToMap(jfkAd, invertColors: false))
-        #expect(controller.lastPlatePinError == nil)
+        #expect(controller.platePinProblem == nil)
         #expect(controller.pinnedMapPlate?.descriptor.id == jfkAd.id)
         #expect(!controller.pinnedPlateInverted)
         #expect(abs(pinnedJfk.centerLatitudeDeg - 40.6413) < 0.02)
@@ -735,7 +735,7 @@ struct FlightDeckKitTests {
         ] {
             let ad = try #require(controller.availablePlates(forAirport: ident, kind: .airportDiagram).first)
             let pinned = try #require(controller.pinPlateToMap(ad))
-            #expect(controller.lastPlatePinError == nil)
+            #expect(controller.platePinProblem == nil)
             #expect(controller.pinnedMapPlate?.descriptor.id == ad.id)
             #expect(abs(pinned.centerLatitudeDeg - expLat) < 0.02, "\(ident) lat \(pinned.centerLatitudeDeg)")
             #expect(abs(pinned.centerLongitudeDeg - expLon) < 0.025, "\(ident) lon \(pinned.centerLongitudeDeg)")
@@ -774,7 +774,7 @@ struct FlightDeckKitTests {
         // Verify per-source breakdown and learned Garmin Panel ownship identity.
         #expect(controller.panelStatus.ownshipIcaoHex == "AD99B0")
         #expect(controller.panelStatus.ownshipCallsign == "N9758H")
-        #expect(controller.panelStatus.ownshipSource == "Garmin Panel")
+        #expect(controller.panelStatus.ownshipSource == "Panel")
         #expect(controller.panelStatus.omittedOwnshipTracks == 1)
         #expect(controller.panelStatus.panelTracks >= 1)
         #expect(controller.panelStatus.hardwareAdsbTracks >= 1)
@@ -1027,12 +1027,11 @@ struct FlightDeckKitTests {
         )
 
         let st = controller.panelStatus
-        #expect(st.navSource == "GARMIN GNSS")
-        #expect(st.attitudeSource == "GARMIN GNSS+IMU")
+        #expect(st.navSource == "PANEL GNSS")
+        #expect(st.attitudeSource == "PANEL GNSS+IMU")
         #expect(st.mountCaged)
         #expect(st.imuActive)
         #expect(st.panelModel == "GPS 175")
-        #expect(st.svsSensorBadgeText == "GARMIN GNSS+IMU · CAGED")
 
         let frame = try #require(controller.latestFrame)
         let roll = try #require(frame.ownship.rollDeg)
@@ -1791,6 +1790,13 @@ struct FlightDeckKitTests {
         )
     }
 
+    /// Runs off the main actor, which all suites share: waiting for it is not time the server took.
+    private nonisolated static func timedResponse(from url: URL) async throws -> (URLResponse, Duration) {
+        let start = ContinuousClock.now
+        let (_, response) = try await URLSession.shared.data(from: url)
+        return (response, ContinuousClock.now - start)
+    }
+
     @Test("AeroChartTileProxy durable Application Support storage, HTTP/1.1 keep-alive, in-memory LRU, and offline fast-fail")
     @MainActor
     func testChartProxyDurableStorageKeepAliveLruAndOfflineFastFail() async throws {
@@ -1821,9 +1827,7 @@ struct FlightDeckKitTests {
         let port = try #require(proxy.startIfNeeded())
 
         let slcUrl = try #require(URL(string: "http://127.0.0.1:\(port)/tiles/\(AeroDataAuthority.faaVfrSectional.rawValue)/\(secPack.effectiveDate)/12/773/1538"))
-        let t0 = ContinuousClock.now
-        let (_, offlineResp) = try await URLSession.shared.data(from: slcUrl)
-        let elapsed = ContinuousClock.now - t0
+        let (offlineResp, elapsed) = try await Self.timedResponse(from: slcUrl)
         let offlineHttp = try #require(offlineResp as? HTTPURLResponse)
         #expect(offlineHttp.statusCode == 503)
         #expect(offlineHttp.value(forHTTPHeaderField: "X-Sokoly-Tile-Tier") == "offline")

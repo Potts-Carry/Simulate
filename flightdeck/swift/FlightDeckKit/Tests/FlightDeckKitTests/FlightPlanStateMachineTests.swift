@@ -86,6 +86,29 @@ struct FlightPlanStateMachineTests {
         #expect(res.state.legs.map(\.role) == [.active, .planned])
     }
 
+    @Test("A new destination takes the old one's approach and missed approach with it")
+    func replacedDestinationTakesItsApproachAlong() {
+        let kewr = makeWp("KEWR", lat: 40.6895, lon: -74.1745, runways: ["22L"])
+        let via = makeWp("SBJ", kind: .vor, lat: 40.58, lon: -74.74)
+        let ksfo = makeWp("KSFO", lat: 37.6213, lon: -122.3790, runways: ["28R"])
+        let missed = FlightPlanWaypoint(
+            pointKey: "cifp:KSFO:OLYMM", ident: "OLYMM", kind: .fix, name: "OLYMM", latitudeDeg: 37.71,
+            longitudeDeg: -122.78, procedureRoleTag: "MAHP", isMissedApproach: true
+        )
+        let approach = LoadedProcedureSelection(
+            kind: .approach, airportIdent: "KSFO", procedureIdent: "I28R", humanTitle: "ILS 28R", shortBadge: "ILS 28R"
+        )
+        let kjfk = makeWp("KJFK", lat: 40.6413, lon: -73.7781, runways: ["04R"])
+        let base = FlightPlanState(
+            waypoints: [kewr, via, ksfo, missed], activeWaypointIndex: 1, destinationRunway: "28R",
+            activeApproachProcedure: approach
+        )
+        let moved = FlightPlanReducer.reduce(base, action: .replaceWaypoint(id: ksfo.id, with: kjfk)).state
+        assertInvariants(moved)
+        #expect(moved.activeApproachProcedure == nil)
+        #expect(moved.waypoints.map(\.ident) == ["KEWR", "SBJ", "KJFK"])
+    }
+
     @Test("F3: Replacing, removing origin/destination, or reversing route clears orphaned procedures")
     func orphanedProceduresClearedOnEndpointChangeOrReverse() {
         let kewr = makeWp("KEWR", lat: 40.6895, lon: -74.1745, runways: ["22L"])
@@ -122,6 +145,8 @@ struct FlightPlanStateMachineTests {
         assertInvariants(replaced)
         #expect(replaced.activeDepartureProcedure == nil)
         #expect(replaced.activeApproachProcedure == app)
+
+        #expect(replaced.waypoints.map(\.ident) == ["KJFK", "CEDDA", "KSFO"])
 
         // Removing KSFO clears ILS 28R while keeping SID.
         let removedDest = FlightPlanReducer.reduce(base, action: .removeWaypoint(id: ksfo.id)).state

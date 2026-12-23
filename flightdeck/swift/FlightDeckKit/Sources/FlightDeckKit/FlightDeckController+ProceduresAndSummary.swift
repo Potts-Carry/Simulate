@@ -81,11 +81,11 @@ extension FlightDeckController {
         invertColors: Bool? = nil
     ) -> PinnedMapPlate? {
         guard primaryBody == .earth, descriptor.isOfficialPdf, descriptor.supportsMapOverlay else {
-            lastPlatePinError = "Map overlay is only available for downloaded official charts on Earth"
+            platePinProblem = .notForMap
             return nil
         }
 
-        lastPlatePinError = nil
+        platePinProblem = nil
         if let invertColors, invertColors != pinnedPlateInverted {
             suppressPlateInvertRefresh = true
             pinnedPlateInverted = invertColors
@@ -93,7 +93,7 @@ extension FlightDeckController {
         }
 
         guard let pdfBytes = plateLibrary.pdfData(for: descriptor) else {
-            lastPlatePinError = "No downloaded d-TPP plate for \(descriptor.airportIdent) \(descriptor.title) — download its volume in Downloads"
+            platePinProblem = .notDownloaded
             return nil
         }
 
@@ -109,12 +109,8 @@ extension FlightDeckController {
             fallbackRegistration: fallbackReg,
             invertColors: pinnedPlateInverted
         ) else {
-            if let doc = PDFDocument(data: pdfBytes),
-               (doc.page(at: 0)?.string ?? "").uppercased().contains("NOT TO SCALE") {
-                lastPlatePinError = "\(descriptor.airportIdent) \(descriptor.title) is marked NOT TO SCALE"
-            } else {
-                lastPlatePinError = "Unable to georeference \(descriptor.airportIdent) \(descriptor.title) onto map"
-            }
+            let text = PDFDocument(data: pdfBytes)?.page(at: 0)?.string ?? ""
+            platePinProblem = text.uppercased().contains("NOT TO SCALE") ? .notToScale : .withoutPosition
             return nil
         }
 
@@ -130,7 +126,7 @@ extension FlightDeckController {
         )
         pinnedMapPlate = pinned
         pinnedPlateVisible = true
-        lastPlatePinError = nil
+        platePinProblem = nil
         bumpPlateOverlayRevision()
         return pinned
     }

@@ -50,9 +50,9 @@
 	<key>NSHandsTrackingUsageDescription</key>
 	<string>Tracks hand pinches to zoom, orbit, and plan routes on the floating 3D SSI globe.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Discovers and receives encrypted cockpit avionics telemetry feeds from your iPhone or iPad (_sokoly-feed._udp), GDL-90 receivers (UDP :4000), Connext TCP bridges, and X-Plane / MSFS bridges (UDP :49002).</string>
+	<string>Receives your flight from your iPad or iPhone, and position and traffic from ADS-B receivers, panels and flight simulators on your network.</string>
 	<key>NSMotionUsageDescription</key>
-	<string>Reads device motion only when needed; airframe attitude is sourced from CockpitFeed, Garmin Panel, or simulator telemetry.</string>
+	<string>Reads device motion only when needed; airframe attitude comes from the panel, a receiver or a simulator.</string>
 	<key>NSWorldSensingUsageDescription</key>
 	<string>Tracks pilot head orientation for conformal Synthetic Vision and off-axis HWD symbology.</string>
 	<key>SokolyBriefingRelayURL</key>

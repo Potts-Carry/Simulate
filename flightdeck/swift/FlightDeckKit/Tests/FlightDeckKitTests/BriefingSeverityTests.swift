@@ -204,7 +204,7 @@ struct BriefingSeverityTests {
             items: items
         )
         #expect(digest.closedUnsafeNotamCount == 1)
-        #expect(digest.spokenSummary.contains("1 closed or unsafe NOTAMs"))
+        #expect(digest.spokenSummary.contains(", 1 closed or unsafe NOTAM, "))
     }
 
     @Test("NOTAM id is the PDF spelling when available, else location-number")

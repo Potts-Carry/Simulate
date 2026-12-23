@@ -86,6 +86,7 @@ cargo run -p simulate-app --release -- --render-flock-videos videos
 | `sim-hst` | `vehicles/hst` | Post-SM4 Hubble Space Telescope package and Soft Capture Mechanism (`SCM`) |
 | `sim-p38g` | `vehicles/p38g` | Lockheed P-38G Lightning package |
 | `sim-raketa` | `vehicles/raketa` | Raketa test rocket |
+| `sim-x500` | `vehicles/x500` | Holybro X500 V2 quadrotor package |
 | `sim-aviate` | `adapters/sim-aviate` | Aviate flight controller, in-process (Tier 0) and shared-memory (Tier 1) |
 | `sim-chain-trial` | `adapters/sim-chain-trial` | A navigation trial on the vehicle's own control chain, stepped by its host: Navigate's sets navigate on the devices the flight controller reads |
 | `sim-flight-chain` | `adapters/sim-flight-chain` | The vehicle's own control chain: Pilotage's host core commands the Aviate flight controller of a simulated C172 in MAVLink |
@@ -96,6 +97,7 @@ cargo run -p simulate-app --release -- --render-flock-videos videos
 | `flightdeck-map` | `flightdeck/crates/flightdeck-map` | EFB aeronautical navdata symbology, SDF sprites, runway GeoJSON/markings, 3D airspace extrusion, terrain overlays, and route editing |
 | `flightdeck-notam` | `flightdeck/crates/flightdeck-notam` | Pure-Rust NOTAM/TFR/Briefing deduplication, multi-source fusion, tombstones, sync planner, and 2D/3D projections |
 | `flightdeck-pilotage` | `flightdeck/crates/flightdeck-pilotage` | Thin EFB-to-Pilotage GCS adapter for multi-vehicle monitoring and fenced single-vehicle control leases |
+| `flightdeck-planning` | `flightdeck/crates/flightdeck-planning` | Preflight planning: winds aloft from GRIB2, wind-corrected nav log and fuel, terminal forecasts and advisories at ETA, airspace and terrain checks, and weather requests |
 | `flightdeck-store` | `flightdeck/crates/flightdeck-store` | Unified cross-platform ACID persistence (`redb` on native, memory/snapshot on WASM) for EFB caches and Loro-ready user data |
 | `flightdeck-core` | `flightdeck/crates/flightdeck-core` | FlightDeck EFB/SVS runtime session, sensor fusion, KML replay, Indicate HWD/HUD/panels, and FDKF/FDKG wire codecs |
 | `sim-indicate` | `adapters/sim-indicate` | Indicate instruments, PFD/HSI, and HUD |

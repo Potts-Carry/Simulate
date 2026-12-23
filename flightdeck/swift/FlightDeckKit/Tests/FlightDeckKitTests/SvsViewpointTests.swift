@@ -1,21 +1,32 @@
 import Testing
 @testable import FlightDeckKit
 
-/// SVS without GNSS keeps rendering but must say where the view really is (design-briefing-map §6.3).
-@Suite("SVS viewpoint label")
+/// SVS without a position keeps rendering but must say where the view really is (design-briefing-map §6.3).
+@Suite("SVS viewpoint and sources")
 struct SvsViewpointTests {
-    @Test("A GNSS view has no label")
-    func gnssHasNoLabel() {
-        let vp = SvsViewpoint(latitudeDeg: 40.69, longitudeDeg: -74.17, headingDeg: 40, source: .gnss)
-        #expect(vp.fallbackLabel == nil)
+    @Test("Only a view from somewhere else than the aircraft says where it stands")
+    func substitutePositions() {
+        func words(_ source: SvsViewpoint.Source) -> String? {
+            SvsViewpoint(latitudeDeg: 40.69, longitudeDeg: -74.17, headingDeg: 40, source: source).substituteWords
+        }
+        #expect(words(.gnss) == nil)
+        #expect(words(.staleOwnship) == "Seen from the last known position")
+        #expect(words(.departure(ident: "KEWR")) == "Seen from KEWR along the first leg")
+        #expect(words(.mapCenter) == "Seen from the middle of the map")
     }
 
-    @Test("Fallback views name the source, position and heading")
-    func fallbackLabels() {
-        let center = SvsViewpoint(latitudeDeg: 40.6925, longitudeDeg: -74.1687, headingDeg: 1, source: .mapCenter)
-        #expect(center.fallbackLabel == "View: map center 40.69N 74.17W 001° · no GNSS")
-        let stale = SvsViewpoint(latitudeDeg: -33.95, longitudeDeg: 151.18, headingDeg: 359.6, source: .staleOwnship)
-        #expect(stale.fallbackLabel == "View: last position 33.95S 151.18E 000° · no GNSS")
+    @Test("Missing position or attitude is never named as a source", arguments: [
+        ("NO GNSS", "NO AHRS", "No position or attitude", true),
+        ("PANEL (NO FIX)", "PANEL AHRS", "No position, attitude from the panel", true),
+        ("GDL-90 WAAS", "NO IMU", "No attitude, position from the ADS-B receiver", true),
+        ("PANEL GNSS", "PANEL AHRS", "Position and attitude from the panel", false),
+        ("PANEL GNSS", "PANEL GNSS+IMU", "Position from the panel, attitude from this device", false),
+    ])
+    func sources(navigation: String, attitude: String, text: String, isIncomplete: Bool) {
+        var status = PanelAndSurveillanceStatus()
+        status.navSource = navigation
+        status.attitudeSource = attitude
+        #expect(status.svsSources == SvsSourceSummary(text: text, isIncomplete: isIncomplete))
     }
 
     @Test("Rounding to label precision hides per-frame jitter")
@@ -41,9 +52,6 @@ struct SvsDepartureViewpointTests {
         #expect(vp.ident == "KEWR")
         #expect(vp.latitudeDeg == 40.6925)
         #expect(vp.courseDeg > 250 && vp.courseDeg < 260)
-        #expect(SvsViewpoint(latitudeDeg: vp.latitudeDeg, longitudeDeg: vp.longitudeDeg,
-                             headingDeg: vp.courseDeg, source: .departure(ident: vp.ident))
-            .fallbackLabel?.hasPrefix("View: departure KEWR 25") == true)
     }
 
     @Test("A point next to the airport does not set the course")

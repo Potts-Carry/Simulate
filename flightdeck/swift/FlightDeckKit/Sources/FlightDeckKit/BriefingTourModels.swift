@@ -8,17 +8,6 @@ public enum BriefingFlightPhase: String, Codable, Equatable, Sendable {
     case descent
     case approach
     case destination
-
-    public var shortTag: String {
-        switch self {
-        case .departure: "DEP"
-        case .climb: "CLB"
-        case .enroute: "ENR"
-        case .descent: "DES"
-        case .approach: "APP"
-        case .destination: "DEST"
-        }
-    }
 }
 
 /// Semantic 3D camera framing preset solved deterministically by the host viewport.

@@ -1,4 +1,5 @@
 import Foundation
+import QuartzCore
 import flightdeck_ffiFFI
 
 extension FlightDeckController {
@@ -21,9 +22,10 @@ extension FlightDeckController {
     /// Opens `Caches/flightdeck-cache.redb` on Earth and immediately restores cached notices & weather.
     public func openNoticeCacheStore() {
         let nowS = noticeReferenceUnixS
+        let nowMs = UInt64(max(CACurrentMediaTime() * 1000.0, 0))
         let opened = sessionHandle.withSession { session in
             noticeCacheFilePath.withCString { cPath in
-                flightdeck_session_open_cache_store(session, cPath, nowS)
+                flightdeck_session_open_cache_store(session, cPath, nowS, nowMs)
             }
         } ?? false
         if opened {
@@ -635,26 +637,20 @@ extension FlightDeckController {
         overlay: NoticeTfrOverlay?,
         status: NoticeStatusSummary?
     ) -> String {
-        guard let overlay, overlay.checkedAt > 0 else {
-            if let status, status.fusedCount > 0 {
-                let nmsState = status.nmsStale ? "STALE" : "\(status.fusedCount) live"
-                return "TFR wait · NMS \(nmsState)"
-            }
-            return "Checking FAA & NMS notices…"
-        }
+        guard let overlay, overlay.checkedAt > 0 else { return "Checking for flight restrictions" }
         let checked = Date(timeIntervalSince1970: TimeInterval(overlay.checkedAt))
-        let components = Calendar(identifier: .gregorian).dateComponents(in: .gmt, from: checked)
-        let utc = String(format: "%02d:%02d", components.hour ?? 0, components.minute ?? 0)
-        if status?.tfrStale == true {
-            return "FAA stale · \(utc)Z · Check NOTAMs"
-        }
-        let missing = overlay.pending > 0 ? " · \(overlay.pending) pending" : ""
-        let nmsPart: String = if let status, status.nmsAsOfUtcS != nil {
-            status.nmsStale ? " · NMS stale" : " · NMS ok"
-        } else {
-            ""
-        }
-        return "TFR \(overlay.mappedIds.count)/\(overlay.listed) · \(utc)Z\(missing)\(nmsPart)"
+        let time = checked.formatted(
+            Date.VerbatimFormatStyle(
+                format: "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)Z",
+                timeZone: .gmt, calendar: Calendar(identifier: .gregorian)
+            )
+        )
+        if status?.tfrStale == true { return "Out of date, last checked \(time). Check NOTAMs." }
+        let drawn = overlay.mappedIds.count
+        var line = drawn < overlay.listed
+            ? "\(drawn) of \(overlay.listed) TFRs drawn, checked \(time)" : "\(overlay.listed) TFRs, checked \(time)"
+        if status?.nmsAsOfUtcS != nil, status?.nmsStale == true { line += ". NOTAMs are out of date" }
+        return line
     }
 
     func takeSessionData(_ call: (OpaquePointer) -> FlightDeckByteBuffer) -> Data? {

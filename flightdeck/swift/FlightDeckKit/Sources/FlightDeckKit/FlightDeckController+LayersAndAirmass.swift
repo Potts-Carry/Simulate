@@ -255,51 +255,6 @@ extension FlightDeckController {
         return text
     }
 
-    /// Polls AWC public JSON endpoints for current viewport METARs and active advisories into Airmass.
-    public func refreshInternetWeather(
-        minLat: Double,
-        minLon: Double,
-        maxLat: Double,
-        maxLon: Double
-    ) async {
-        guard celestialBody.isEarthWgs84 else { return }
-        let lat0 = min(max(min(minLat, maxLat), -85.0), 85.0)
-        let lat1 = min(max(max(minLat, maxLat), -85.0), 85.0)
-        let lon0 = min(max(min(minLon, maxLon), -180.0), 180.0)
-        let lon1 = min(max(max(minLon, maxLon), -180.0), 180.0)
-        let metarUrl = "https://aviationweather.gov/api/data/metar?bbox=\(lat0),\(lon0),\(lat1),\(lon1)&format=json"
-        let sigmetUrl = "https://aviationweather.gov/api/data/airsigmet?format=json"
-        let gairmetUrl = "https://aviationweather.gov/api/data/gairmet?format=json"
-
-        async let metarData = fetchAwcPayload(urlString: metarUrl)
-        async let sigmetData = fetchAwcPayload(urlString: sigmetUrl)
-        async let airmetData = fetchAwcPayload(urlString: gairmetUrl)
-
-        if let data = await metarData {
-            _ = ingestAwcWeatherJson(kind: "metar", data: data)
-        }
-        if let data = await sigmetData {
-            _ = ingestAwcWeatherJson(kind: "sigmet", data: data)
-        }
-        if let data = await airmetData {
-            _ = ingestAwcWeatherJson(kind: "airmet", data: data)
-        }
-    }
-
-    private func fetchAwcPayload(urlString: String) async -> Data? {
-        guard let url = URL(string: urlString) else { return nil }
-        var req = URLRequest(url: url)
-        req.timeoutInterval = 6.0
-        req.setValue("SokolyEFB/1.0", forHTTPHeaderField: "User-Agent")
-        guard let (data, resp) = try? await URLSession.shared.data(for: req),
-              let http = resp as? HTTPURLResponse,
-              http.statusCode == 200,
-              !data.isEmpty else {
-            return nil
-        }
-        return data
-    }
-
     /// Reads `AirmassSummaryModel` directly from Rust `flightdeck_airmass_summary_json`.
     public func readAirmassSummary() -> AirmassSummaryModel {
         let data: Data? = sessionHandle.withSession { session in

@@ -503,7 +503,7 @@ struct BriefingTourTests {
         let tafReport = try #require(wx.decodedTaf)
         #expect(tafReport.fields.contains { $0.label == "Valid" && $0.value.contains("Day 15 00:00Z") })
         #expect(tafReport.fields.contains { $0.label == "From 15/06:00Z" && $0.value.contains("Mist") })
-        #expect(tafReport.fields.contains { $0.label.hasPrefix("Tempo 15/06Z") && $0.value.contains("Fog") })
+        #expect(tafReport.fields.contains { $0.label.hasPrefix("At times 15/06Z") && $0.value.contains("Fog") })
     }
 
     @Test("Kalaeloa PHJR A0752/26 enforces per-end declared distances through FFI and decodes split TO/LDG fields")

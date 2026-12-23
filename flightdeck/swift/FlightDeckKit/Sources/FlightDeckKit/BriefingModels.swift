@@ -836,8 +836,12 @@ public struct CurrentRouteBriefingDraft: Equatable, Sendable {
     /// ISO 8601 duration (`PT1H25M`) for `distanceNm` at `speedKt`; at least 15 minutes, and a
     /// 5 NM minimum distance. Leidos uses it to place each item along the route in time.
     public static func flightDurationIso(distanceNm: Double, speedKt: Int) -> String {
-        let speed = max(speedKt, 45)
-        let totalMinutes = max(Int((max(distanceNm, 5.0) / Double(speed) * 60.0).rounded()), 15)
+        flightDurationIso(seconds: max(distanceNm, 5.0) / Double(max(speedKt, 45)) * 3_600)
+    }
+
+    /// ISO 8601 duration of a flight of `seconds`; at least 15 minutes.
+    public static func flightDurationIso(seconds: Double) -> String {
+        let totalMinutes = max(Int((seconds / 60).rounded()), 15)
         let hours = min(totalMinutes / 60, 99)
         let mins = totalMinutes % 60
         if hours > 0 && mins > 0 { return "PT\(hours)H\(mins)M" }
@@ -853,6 +857,8 @@ public struct CurrentRouteBriefingDraft: Equatable, Sendable {
     public let aircraftTailNumber: String
     public let aircraftType: String
     public let flightRules: BriefingFlightRules
+    /// Planned departure. Without one, or when it has passed, the briefing is for a departure soon.
+    public let departureUnix: Int64?
 
     public init(
         departure: String,
@@ -863,7 +869,8 @@ public struct CurrentRouteBriefingDraft: Equatable, Sendable {
         speedKt: Int,
         aircraftTailNumber: String,
         aircraftType: String,
-        flightRules: BriefingFlightRules
+        flightRules: BriefingFlightRules,
+        departureUnix: Int64? = nil
     ) {
         self.departure = departure
         self.destination = destination
@@ -874,5 +881,6 @@ public struct CurrentRouteBriefingDraft: Equatable, Sendable {
         self.aircraftTailNumber = aircraftTailNumber
         self.aircraftType = aircraftType
         self.flightRules = flightRules
+        self.departureUnix = departureUnix
     }
 }

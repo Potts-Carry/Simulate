@@ -68,7 +68,7 @@ public final class ConnextTcpClient: @unchecked Sendable {
             guard isCurrent else { return }
             switch state {
             case .ready:
-                self.onStateChange(true, "Connext TCP connected (\(host):\(port))")
+                self.onStateChange(true, "Panel link connected (\(host):\(port))")
                 self.receiveLoop(on: conn)
             case let .failed(err):
                 self.stateLock.withLock {
@@ -79,7 +79,7 @@ public final class ConnextTcpClient: @unchecked Sendable {
                         self.isConnectingOrReady = false
                     }
                 }
-                self.onStateChange(false, "Connext TCP failed: \(err.localizedDescription)")
+                self.onStateChange(false, "Panel link failed: \(err.localizedDescription)")
             case .cancelled:
                 self.stateLock.withLock {
                     if self.connection === conn {
@@ -89,7 +89,7 @@ public final class ConnextTcpClient: @unchecked Sendable {
                         self.isConnectingOrReady = false
                     }
                 }
-                self.onStateChange(false, "Connext TCP disconnected")
+                self.onStateChange(false, "Panel link disconnected")
             default:
                 break
             }
@@ -127,7 +127,7 @@ public final class ConnextTcpClient: @unchecked Sendable {
                 self.onBytes(data)
             }
             if isEOF || error != nil {
-                self.onStateChange(false, "Connext TCP stream closed")
+                self.onStateChange(false, "Panel link closed")
                 return
             }
             self.receiveLoop(on: conn)
@@ -368,13 +368,6 @@ public enum InternetAdsbProvider: String, CaseIterable, Sendable {
     case adsbLol = "adsb.lol"
     case adsbFi = "opendata.adsb.fi"
 
-    public var displayName: String {
-        switch self {
-        case .adsbLol: return "adsb.lol"
-        case .adsbFi: return "adsb.fi"
-        }
-    }
-
     public func url(latitudeDeg: Double, longitudeDeg: Double, radiusNm: Int) -> URL? {
         let clampedLat = min(max(latitudeDeg, -89.9), 89.9)
         let clampedLon = min(max(longitudeDeg, -180.0), 180.0)
@@ -433,11 +426,11 @@ public final class InternetAdsbPoller: @unchecked Sendable {
     private var endpoint: NetworkFeedEndpoint = NetworkFeedEndpoint()
     private var useFallbackProvider: Bool = false
     private var consecutivePrimaryFailures: Int = 0
-    private let onStatus: @Sendable (String) -> Void
+    private let onRequestEnd: @Sendable (_ isAnswered: Bool) -> Void
     private let onJsonPayload: @Sendable (Data) -> Void
 
     public init(
-        onStatus: @escaping @Sendable (String) -> Void,
+        onRequestEnd: @escaping @Sendable (_ isAnswered: Bool) -> Void,
         onJsonPayload: @escaping @Sendable (Data) -> Void
     ) {
         let cfg = URLSessionConfiguration.ephemeral
@@ -445,7 +438,7 @@ public final class InternetAdsbPoller: @unchecked Sendable {
         cfg.timeoutIntervalForResource = 6.0
         cfg.waitsForConnectivity = false
         self.session = URLSession(configuration: cfg)
-        self.onStatus = onStatus
+        self.onRequestEnd = onRequestEnd
         self.onJsonPayload = onJsonPayload
     }
 
@@ -589,49 +582,32 @@ public final class InternetAdsbPoller: @unchecked Sendable {
             return (viewportLatDeg, viewportLonDeg, viewportRadiusNm, endpoint, useFallbackProvider)
         }
         guard let vp else { return }
-        _ = await performFetch(lat: vp.lat, lon: vp.lon, radius: vp.radius, endpoint: vp.endpoint, fallback: vp.fallback, tag: "Viewport")
+        await performFetch(lat: vp.lat, lon: vp.lon, radius: vp.radius, endpoint: vp.endpoint, fallback: vp.fallback)
     }
 
     private func fetchOnce() async {
         let q = snapshotQuery()
-        await performFetch(lat: q.lat, lon: q.lon, radius: q.radius, endpoint: q.endpoint, fallback: q.fallback, tag: nil)
+        await performFetch(lat: q.lat, lon: q.lon, radius: q.radius, endpoint: q.endpoint, fallback: q.fallback)
         if q.viewportDifferent {
             await fetchViewportOnceIfRateAllows()
         }
     }
 
-    @discardableResult
-    private func performFetch(
-        lat: Double,
-        lon: Double,
-        radius: Int,
-        endpoint: NetworkFeedEndpoint,
-        fallback: Bool,
-        tag: String?
-    ) async -> Bool {
+    private func performFetch(lat: Double, lon: Double, radius: Int, endpoint: NetworkFeedEndpoint, fallback: Bool) async {
         if let customUrl = endpoint.url(latitudeDeg: lat, longitudeDeg: lon, radiusNm: radius),
-           await fetchUrl(customUrl, label: "Relay", radius: radius, tag: tag, isPrimaryAttempt: true, isFallbackAttempt: false) {
-            return true
+           await fetchUrl(customUrl, isPrimaryAttempt: true, isFallbackAttempt: false) {
+            return
         }
         let providers: [InternetAdsbProvider] = fallback ? [.adsbFi, .adsbLol] : [.adsbLol, .adsbFi]
         for (attemptIdx, provider) in providers.enumerated() {
             guard let url = provider.url(latitudeDeg: lat, longitudeDeg: lon, radiusNm: radius) else { continue }
-            if await fetchUrl(url, label: provider.displayName, radius: radius, tag: tag, isPrimaryAttempt: attemptIdx == 0, isFallbackAttempt: attemptIdx == 1) {
-                return true
-            }
+            if await fetchUrl(url, isPrimaryAttempt: attemptIdx == 0, isFallbackAttempt: attemptIdx == 1) { return }
         }
-        onStatus("Internet ADS-B offline / unreachable")
-        return false
+        // A request that was called off says nothing about the service.
+        if !Task.isCancelled { onRequestEnd(false) }
     }
 
-    private func fetchUrl(
-        _ url: URL,
-        label: String,
-        radius: Int,
-        tag: String?,
-        isPrimaryAttempt: Bool,
-        isFallbackAttempt: Bool
-    ) async -> Bool {
+    private func fetchUrl(_ url: URL, isPrimaryAttempt: Bool, isFallbackAttempt: Bool) async -> Bool {
         var req = URLRequest(url: url)
         req.setValue("SokolyEFB/0.3", forHTTPHeaderField: "User-Agent")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -643,8 +619,7 @@ public final class InternetAdsbPoller: @unchecked Sendable {
                 if isPrimaryAttempt || isFallbackAttempt {
                     recordPrimaryOutcome(succeeded: isPrimaryAttempt, switchedToFallback: isFallbackAttempt)
                 }
-                let suffix = tag.map { " · \($0)" } ?? ""
-                onStatus("Internet ADS-B (\(label) · \(radius) NM\(suffix))")
+                onRequestEnd(true)
                 onJsonPayload(data)
                 return true
             }
@@ -756,7 +731,7 @@ public final class GarminAccessoryClient: NSObject {
         }
         isConnected = false
         accessoryName = ""
-        onStateChange(false, "Garmin ExternalAccessory stopped")
+        onStateChange(false, "Panel connection stopped")
         #endif
     }
 
@@ -783,7 +758,7 @@ public final class GarminAccessoryClient: NSObject {
         closeSession()
         isConnected = false
         accessoryName = ""
-        onStateChange(false, "Waiting for Garmin accessory (\(protocolIdentifier))")
+        onStateChange(false, "Waiting for a panel")
         connectAvailableAccessory()
     }
 
@@ -792,7 +767,7 @@ public final class GarminAccessoryClient: NSObject {
         guard let found = manager.connectedAccessories.first(where: {
             $0.protocolStrings.contains(protocolIdentifier)
         }) else {
-            onStateChange(false, "Waiting for Garmin panel (\(protocolIdentifier))")
+            onStateChange(false, "Waiting for a panel")
             return
         }
         onResetSession()
@@ -871,7 +846,7 @@ public final class GarminAccessoryClient: NSObject {
     }
 
     private func handleStreamFailure(_ error: (any Error)?) {
-        let msg = error?.localizedDescription ?? "Garmin stream closed"
+        let msg = error?.localizedDescription ?? "The panel closed the connection"
         closeSession()
         isConnected = false
         onStateChange(false, msg)
@@ -921,7 +896,7 @@ extension GarminAccessoryClient: @preconcurrency EAAccessoryDelegate {
         closeSession()
         isConnected = false
         accessoryName = ""
-        onStateChange(false, "Garmin panel disconnected")
+        onStateChange(false, "Panel disconnected")
     }
 }
 #endif

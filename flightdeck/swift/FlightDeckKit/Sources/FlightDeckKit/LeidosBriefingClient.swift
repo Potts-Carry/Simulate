@@ -124,10 +124,13 @@ public struct LeidosBriefingClient: Sendable {
     /// Plans a route briefing for the active flight plan (no network access).
     public func planRouteBriefing(
         draft: CurrentRouteBriefingDraft,
-        settings: BriefingRelaySettings
+        settings: BriefingRelaySettings,
+        now: Date = Date()
     ) throws -> BriefingRequestPlan {
         let base = try requireValidatedBaseURL(settings)
-        let depUnix = Int64(Date().timeIntervalSince1970) + Int64(settings.departureLeadMinutes) * 60
+        let nowUnix = Int64(now.timeIntervalSince1970)
+        let depUnix = draft.departureUnix.flatMap { $0 > nowUnix ? $0 : nil }
+            ?? nowUnix + Int64(settings.departureLeadMinutes) * 60
         let ngbSpec = try Self.routePayload(draft: draft, settings: settings, departureUnix: depUnix, includeNgbType: true)
         let pdfSpec = try Self.routePayload(draft: draft, settings: settings, departureUnix: depUnix, includeNgbType: false)
         guard let depUtc = ngbSpec.body["departureInstant"] as? String else {

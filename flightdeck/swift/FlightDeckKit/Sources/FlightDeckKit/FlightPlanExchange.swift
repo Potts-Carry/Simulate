@@ -268,7 +268,7 @@ extension FlightDeckController {
         if FlightPlanExchange.isGarminFplXml(data), let parsed = FlightPlanExchange.parseGarminFplXml(data) {
             return applyExternalRawWaypoints(
                 parsed.waypoints,
-                formatLabel: "ForeFlight / Garmin .fpl",
+                formatLabel: "Flight plan file (.fpl)",
                 routeName: parsed.routeName.isEmpty ? sourceName : parsed.routeName
             )
         }
@@ -301,7 +301,7 @@ extension FlightDeckController {
                 formatLabel: "Text",
                 routeName: "",
                 waypointCount: 0,
-                message: "No valid ForeFlight / Garmin waypoints found"
+                message: "No valid waypoints found"
             )
         }
         if let explicit = parsed.explicitWaypoints {
