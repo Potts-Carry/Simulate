@@ -42,6 +42,7 @@ members = [
     "crates/sim-oms",
     "crates/sim-orbital",
     "crates/sim-pack",
+    "crates/sim-radar",
     "crates/sim-render",
     "crates/sim-rpo",
     "crates/sim-scenario",
