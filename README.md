@@ -86,7 +86,8 @@ key clips to `SIMULATE_FLOCK_CLIP_DIR`, or to the system's temporary folder if t
 | `sim-scenario` | `crates/sim-scenario` | Deterministic scripted scenarios and the simulation supervisor |
 | `sim-airspace` | `crates/sim-airspace` | [Forkable multi-aircraft research testbed](book/src/airspace.md) with shared pads, policy rollouts and replay |
 | `sim-oms` | `crates/sim-oms` | [OMS Standard v2.5 state machines, UCI contracts, CAL bus, VCRM, and hardware-resource fabric](book/src/oms-and-hardware-fabric.md) |
-| `sim-radar` | `crates/sim-radar` | Scanning weather radar: rain, sea and terrain echoes painted one radial at a time, and the scope that shows them |
+| `sim-rf` | `crates/sim-rf` | Radio physics every set shares: antennas, paths over a bent Earth, rain, sea and land echoes, receiver noise |
+| `sim-radar` | `crates/sim-radar` | Airborne weather radars: rain, sea and terrain echoes painted one ray at a time, wind from a two-beam tail Doppler radar, and the screens that show them |
 | `sim-emso` | `crates/sim-emso` | Sans-IO radar, ESM, jamming, SAIF aperture arbitration, and GNSS impairment hooks |
 | `sim-effects` | `crates/sim-effects` | Deterministic engagement kinematics, subsystem damage mapped to OMS state machines, and BDA reports |
 | `sim-logistics` | `crates/sim-logistics` | Sans-IO fuel, battery, ordnance, electrical power, and thermal-budget resource ledger |

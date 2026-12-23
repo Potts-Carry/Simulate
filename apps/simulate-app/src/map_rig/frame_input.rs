@@ -39,8 +39,8 @@ pub struct MapFrameInput<'a> {
     pub sensor_exposures: &'a [SensorExposureEvent],
     /// Additional views submitted this frame. An unused registered slot is idle.
     pub extra_camera_slots: &'a [(sim_maplibre::ViewSlotId, sim_maplibre::ConformalFrameStamp)],
-    /// The ownship's weather radar, shown on its scopes.
-    pub weather_radar: Option<&'a sim_radar::WeatherRadar>,
+    /// The ownship's storm radars, shown on its screens.
+    pub storm_radars: Option<&'a crate::flight::StormRadars>,
     /// Ownship control surfaces, propeller, gear, and lights.
     pub articulation: AirframeArticulation,
     /// Active window camera in `sim-render` convention.

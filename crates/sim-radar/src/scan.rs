@@ -2,16 +2,13 @@
 
 use std::sync::Arc;
 
-use glam::DVec3;
 use sim_geo::Geodetic;
+use sim_rf::{GateNoise, RfScene, detection_ratio, to_db};
 use sim_spacetime::{SimInstant, TickSpan};
 use world_propagation::SPEED_OF_LIGHT_M_S;
 
-use crate::beam::GroundTrack;
-use crate::precipitation::to_db;
-use crate::receiver::{GateNoise, detection_ratio};
 use crate::trace::{Pointing, trace};
-use crate::{RadarError, RadarScene, RadarSpec};
+use crate::{RadarError, RadarPlatform, RadarSpec};
 
 #[cfg(test)]
 mod tests;
@@ -45,50 +42,6 @@ impl Default for RadarControls {
             range_nm: 80.0,
             gain_db: 0.0,
         }
-    }
-}
-
-/// The aircraft carrying the antenna.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct RadarPlatform {
-    /// When the state below holds.
-    pub at: SimInstant,
-    /// Antenna position; height above the reference ellipsoid.
-    pub position: Geodetic,
-    /// Velocity over the ground, north-east-down, m/s.
-    pub velocity_ned_m_s: DVec3,
-    /// True heading, radians.
-    pub heading_rad: f64,
-    /// Pitch, nose up positive, radians.
-    pub pitch_rad: f64,
-    /// Roll, right wing down positive, radians.
-    pub roll_rad: f64,
-}
-
-impl RadarPlatform {
-    fn is_finite(&self) -> Result<(), RadarError> {
-        for (field, value) in [
-            ("latitude", self.position.lat_rad),
-            ("longitude", self.position.lon_rad),
-            ("height", self.position.height_m),
-            ("velocity", self.velocity_ned_m_s.length_squared()),
-            ("heading", self.heading_rad),
-            ("pitch", self.pitch_rad),
-            ("roll", self.roll_rad),
-        ] {
-            if !value.is_finite() {
-                return Err(RadarError::NonFinitePlatform { field });
-            }
-        }
-        Ok(())
-    }
-
-    /// Where the antenna was `ago_s` before this state, on a straight path.
-    fn position_before(&self, ago_s: f64) -> Geodetic {
-        let v = self.velocity_ned_m_s;
-        let height_m = self.position.height_m + v.z * ago_s;
-        let track = GroundTrack::from_bearing(&self.position, libm::atan2(v.y, v.x));
-        track.point(-libm::hypot(v.x, v.y) * ago_s, height_m)
     }
 }
 
@@ -191,7 +144,7 @@ impl WeatherRadar {
 
     /// Range beyond which an echo returns after the next pulse has left.
     fn unambiguous_range_nm(&self) -> f64 {
-        let range_m = SPEED_OF_LIGHT_M_S / (2.0 * self.spec.pulse_rate_hz);
+        let range_m = SPEED_OF_LIGHT_M_S / (2.0 * self.spec.set.pulse_rate_hz);
         (range_m / METERS_PER_NAUTICAL_MILE).max(RANGE_FLOOR_NM)
     }
 
@@ -232,12 +185,12 @@ impl WeatherRadar {
     pub fn advance(
         &mut self,
         platform: &RadarPlatform,
-        scene: RadarScene<'_>,
+        scene: RfScene<'_>,
     ) -> Result<u32, RadarError> {
         if !self.controls.transmitting {
             return Ok(0);
         }
-        platform.is_finite()?;
+        platform.require_finite()?;
         let period = self.spec.radial_period().ticks_u128().max(1);
         let due = platform.at.ticks_u128() / period;
         if self.newest.is_some_and(|newest| newest > due) {
@@ -268,7 +221,7 @@ impl WeatherRadar {
     pub fn fill_scope(
         &mut self,
         platform: &RadarPlatform,
-        scene: RadarScene<'_>,
+        scene: RfScene<'_>,
     ) -> Result<u32, RadarError> {
         let mut painted = self.advance(platform, scene)?;
         if !self.controls.transmitting {
@@ -301,7 +254,7 @@ impl WeatherRadar {
         number: u128,
         at: SimInstant,
         platform: &RadarPlatform,
-        scene: RadarScene<'_>,
+        scene: RfScene<'_>,
     ) -> Result<Radial, RadarError> {
         let ago: TickSpan = platform.at.duration_since(at);
         let ago_s = ago.as_seconds();
@@ -315,7 +268,7 @@ impl WeatherRadar {
         };
         let range_m = self.controls.range_nm * METERS_PER_NAUTICAL_MILE;
         let gates = (range_m / self.spec.gate_m).ceil() as u32;
-        let scene = RadarScene {
+        let scene = RfScene {
             utc: scene.utc.advanced_by(-ago_s),
             ..scene
         };
@@ -350,14 +303,14 @@ impl WeatherRadar {
     /// Reflectivity the set reads from `echo_w`, or `None` within the noise.
     fn measure(&self, echo_w: f64, gate: u32, noise: GateNoise) -> Option<f32> {
         let looks = self.spec.looks_per_radial();
-        let floor_w = self.spec.noise_power_w();
+        let floor_w = self.spec.set.noise_power_w();
         let received_w = (echo_w + floor_w) * noise.speckle(gate, looks);
         if received_w < floor_w * detection_ratio(looks) {
             return None;
         }
         let range_m = (f64::from(gate) + 0.5) * self.spec.gate_m;
         let reflectivity =
-            (received_w - floor_w) * range_m * range_m / self.spec.weather_constant_w_m2();
+            (received_w - floor_w) * range_m * range_m / self.spec.set.weather_constant_w_m2();
         Some(to_db(reflectivity) as f32)
     }
 }

@@ -45,6 +45,7 @@ members = [
     "crates/sim-pack",
     "crates/sim-radar",
     "crates/sim-render",
+    "crates/sim-rf",
     "crates/sim-rpo",
     "crates/sim-scenario",
     "crates/sim-scenery",
@@ -114,6 +115,7 @@ sim-pack = { path = "crates/sim-pack" }
 sim-pilotage = { path = "adapters/sim-pilotage" }
 sim-radar = { path = "crates/sim-radar" }
 sim-render = { path = "crates/sim-render" }
+sim-rf = { path = "crates/sim-rf" }
 sim-scenario = { path = "crates/sim-scenario", default-features = false }
 sim-scenery = { path = "crates/sim-scenery" }
 sim-spacetime = { path = "crates/sim-spacetime" }

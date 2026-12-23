@@ -1,14 +1,19 @@
-use sim_atmosphere::AtmosphereField;
+use sim_atmosphere::{AtmosphereField, StandardAtmosphere};
+use sim_geo::UtcTime;
 
 use super::*;
-use crate::fixtures;
+use crate::fixtures::home;
+use crate::to_db;
 
 const RATE: f64 = 42.0;
-const LAW: (f64, f64) = (3.0e-4, 1.6);
+const LOSS: RainLoss = RainLoss {
+    k: 3.0e-4,
+    alpha: 1.6,
+};
 
 fn air(kind: PrecipitationKind, temperature_k: f64, rate: f64) -> AtmosphereSample {
-    let mut air = fixtures::dry()
-        .sample(&fixtures::home(0.0), fixtures::utc())
+    let mut air = StandardAtmosphere
+        .sample(&home(0.0), UtcTime::from_unix_seconds(0.0))
         .unwrap();
     air.temperature_k = temperature_k;
     air.weather.precip_kind = kind;
@@ -18,19 +23,19 @@ fn air(kind: PrecipitationKind, temperature_k: f64, rate: f64) -> AtmosphereSamp
 
 fn scatter(kind: PrecipitationKind, temperature_k: f64, rate: f64) -> Scatter {
     let air = air(kind, temperature_k, rate);
-    Scatter::of_air(&air, &RainReflectivity::HURRICANE, LAW)
+    Scatter::of_air(&air, &RainReflectivity::HURRICANE, &LOSS)
 }
 
 #[test]
 fn attenuation_reads_the_itu_table_and_lies_between_its_rows() {
-    let row = rain_attenuation_db_km(5.5e9, RATE);
+    let row = RainLoss::at(5.5e9).db_km(RATE);
     assert!((row - 0.186_322).abs() < 1.0e-6, "{row}");
-    let between = rain_attenuation_db_km(5.37e9, RATE);
+    let between = RainLoss::at(5.37e9).db_km(RATE);
     assert!((between - 0.167_826).abs() < 1.0e-6, "{between}");
-    assert!(rain_attenuation_db_km(5.0e9, RATE) < between && between < row);
-    assert_eq!(rain_attenuation_db_km(5.37e9, 0.0), 0.0);
-    assert_eq!(attenuation_law(1.0e9), attenuation_law(4.0e9));
-    assert_eq!(attenuation_law(35.0e9), attenuation_law(10.0e9));
+    assert!(RainLoss::at(5.0e9).db_km(RATE) < between && between < row);
+    assert_eq!(RainLoss::at(5.37e9).db_km(0.0), 0.0);
+    assert_eq!(RainLoss::at(1.0e9), RainLoss::at(4.0e9));
+    assert_eq!(RainLoss::at(35.0e9), RainLoss::at(10.0e9));
 }
 
 #[test]
@@ -78,4 +83,16 @@ fn between_two_heights_echo_runs_straight_in_decibels() {
     assert!((half.loss_db_km - 0.3).abs() < 1.0e-12);
     // Clear air has no decibels to run toward.
     assert_eq!(at(1_000.0, 0.4).toward(at(0.0, 0.0), 0.5), at(500.0, 0.2));
+}
+
+#[test]
+fn rain_falls_by_the_published_law_and_faster_in_thin_air() {
+    // 40 dBZ at sea level, worked out by hand.
+    assert!((rain_fall_m_s(1.0e4, 1.225) - 6.965).abs() < 1.0e-3);
+    let aloft = rain_fall_m_s(1.0e4, 1.225 / 2.0) / rain_fall_m_s(1.0e4, 1.225);
+    assert!((aloft - 2.0_f64.powf(0.4)).abs() < 1.0e-12);
+    let falling = |kind, kelvin| fall_speed_m_s(&air(kind, kelvin, RATE), 1.0e4);
+    assert!(falling(PrecipitationKind::Rain, 290.0) > 6.0);
+    assert_eq!(falling(PrecipitationKind::Rain, 250.0), ICE_FALL_M_S);
+    assert_eq!(falling(PrecipitationKind::Snow, 290.0), ICE_FALL_M_S);
 }

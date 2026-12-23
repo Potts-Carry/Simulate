@@ -1,59 +1,84 @@
-//! The weather radar's panel on the weather tab.
+//! The storm radars' panels on the weather tab.
 
 use indicate_instrument_scene::HAlign;
-use sim_radar::RadarControls;
 
 use super::{GAP, ROW_H, ROW_PITCH, column_width, stepper};
 use crate::esc_menu::Step;
 use crate::esc_menu::view::{HubView, Palette, RadarKnob, WidgetId, WidgetStyle};
+use crate::flight::StormRadarControls;
 
-pub(super) fn build(view: &mut HubView, controls: &RadarControls, [x, y]: [f32; 2]) {
-    view.text(
-        [x, y],
-        11.0,
-        HAlign::Left,
-        Palette::LABEL,
+/// Height of a panel's title.
+const TITLE_H: f32 = 14.0;
+
+pub(super) fn build(view: &mut HubView, controls: &StormRadarControls, [x, y]: [f32; 2]) {
+    let StormRadarControls {
+        lower_fuselage: scope,
+        tail,
+    } = controls;
+    panel(
+        view,
         "LOWER FUSELAGE RADAR",
+        (RadarKnob::Transmit, scope.transmitting),
+        &[
+            (
+                RadarKnob::Tilt,
+                "TILT",
+                format!("{:+.0} DEG", scope.tilt_deg),
+            ),
+            (
+                RadarKnob::Range,
+                "RANGE",
+                format!("{:.0} NM", scope.range_nm),
+            ),
+            (RadarKnob::Gain, "GAIN", format!("{:+.0} DB", scope.gain_db)),
+        ],
+        [x, y],
     );
+    panel(
+        view,
+        "TAIL DOPPLER RADAR",
+        (RadarKnob::TailTransmit, tail.transmitting),
+        &[
+            (
+                RadarKnob::TailRange,
+                "RANGE",
+                format!("{:.0} KM", tail.range_km),
+            ),
+            (
+                RadarKnob::TailWindHeight,
+                "WIND AT",
+                format!("{:.1} KM", tail.wind_height_km),
+            ),
+        ],
+        [x, y + TITLE_H + 2.0 * ROW_PITCH + 8.0],
+    );
+}
+
+/// One radar's title, transmit switch and `knobs`, two to a row.
+fn panel(
+    view: &mut HubView,
+    title: &str,
+    (switch, transmitting): (RadarKnob, bool),
+    knobs: &[(RadarKnob, &str, String)],
+    [x, y]: [f32; 2],
+) {
+    view.text([x, y], 11.0, HAlign::Left, Palette::LABEL, title);
     let width = column_width(2);
-    let place = |column: f32, row: f32| {
-        let left = x + column * (width + GAP);
-        [left, y + 14.0 + row * ROW_PITCH]
+    let place = |slot: usize| {
+        let left = x + (slot % 2) as f32 * (width + GAP);
+        [left, y + TITLE_H + (slot / 2) as f32 * ROW_PITCH]
     };
-    let [left, top] = place(0.0, 0.0);
+    let [left, top] = place(0);
     view.widget(
-        WidgetId::Radar(RadarKnob::Transmit, Step::Next),
+        WidgetId::Radar(switch, Step::Next),
         [left, top, width, ROW_H],
-        if controls.transmitting {
-            "TRANSMIT"
-        } else {
-            "STANDBY"
-        },
+        if transmitting { "TRANSMIT" } else { "STANDBY" },
         WidgetStyle::Chip,
-        controls.transmitting,
+        transmitting,
     );
-    for (knob, label, value, at) in [
-        (
-            RadarKnob::Tilt,
-            "TILT",
-            format!("{:+.0} DEG", controls.tilt_deg),
-            place(1.0, 0.0),
-        ),
-        (
-            RadarKnob::Range,
-            "RANGE",
-            format!("{:.0} NM", controls.range_nm),
-            place(0.0, 1.0),
-        ),
-        (
-            RadarKnob::Gain,
-            "GAIN",
-            format!("{:+.0} DB", controls.gain_db),
-            place(1.0, 1.0),
-        ),
-    ] {
-        stepper(view, (at, width), label, &value, |step| {
-            WidgetId::Radar(knob, step)
+    for (slot, (knob, label, value)) in (1..).zip(knobs) {
+        stepper(view, (place(slot), width), label, value, |step| {
+            WidgetId::Radar(*knob, step)
         });
     }
 }

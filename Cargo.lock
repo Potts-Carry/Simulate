@@ -6960,6 +6960,7 @@ dependencies = [
  "libm",
  "sim-atmosphere",
  "sim-geo",
+ "sim-rf",
  "sim-scenery",
  "sim-spacetime",
  "sim-weather",
@@ -7006,6 +7007,19 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "wgpu",
+]
+
+[[package]]
+name = "sim-rf"
+version = "0.1.0"
+dependencies = [
+ "glam 0.33.12",
+ "libm",
+ "sim-atmosphere",
+ "sim-geo",
+ "sim-scenery",
+ "thiserror 2.0.21",
+ "world-propagation",
 ]
 
 [[package]]
@@ -7242,6 +7256,7 @@ dependencies = [
  "sim-radar",
  "sim-raketa",
  "sim-render",
+ "sim-rf",
  "sim-scenario",
  "sim-scenery",
  "sim-spacetime",

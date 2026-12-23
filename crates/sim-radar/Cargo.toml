@@ -14,13 +14,14 @@ glam = { workspace = true }
 libm = { workspace = true }
 sim-atmosphere = { workspace = true }
 sim-geo = { workspace = true }
-sim-scenery = { workspace = true }
+sim-rf = { workspace = true }
 sim-spacetime = { workspace = true }
 thiserror = { workspace = true }
 world-propagation = { workspace = true }
 
 [dev-dependencies]
 image = { workspace = true }
+sim-scenery = { workspace = true }
 sim-weather = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }

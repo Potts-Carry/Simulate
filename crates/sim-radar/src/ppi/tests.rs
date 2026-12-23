@@ -1,10 +1,11 @@
 use glam::DVec3;
 use sim_geo::Geodetic;
+use sim_rf::RfScene;
 use sim_spacetime::{SimInstant, TICKS_PER_SECOND};
 
 use super::*;
 use crate::fixtures::{Rain, Unmapped, from_home_m, home, utc};
-use crate::{RadarPlatform, RadarScene, RadarSpec};
+use crate::{RadarPlatform, RadarSpec};
 
 const SIDE: u32 = 256;
 
@@ -40,7 +41,7 @@ fn rain_to_the_east() -> WeatherRadar {
             pitch_rad: 0.0,
             roll_rad: 0.0,
         };
-        let scene = RadarScene {
+        let scene = RfScene {
             air: &air,
             surface: &Unmapped,
             utc: utc(),

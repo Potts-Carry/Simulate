@@ -66,6 +66,7 @@ pub use readouts::ChainReadout;
 use rewind::{RewindHistory, seconds};
 use sensors::ScenarioSensorClock;
 pub use space_ux::{SpaceHudChrome, SpaceLinkStatus, SpaceReferenceFrame};
+pub use weather_radar::{StormRadarControls, StormRadars};
 
 /// Longest wall-clock gap simulated after a stall (`500 ms`), long enough that a transient
 /// tile-compile frame loses no simulated time, short enough that a backgrounded tab does not
@@ -108,8 +109,8 @@ pub struct Flight {
     liveries: LiverySession,
     npc_fleet: crate::npc_fleet::NpcFleet,
     weather: WeatherRig,
-    /// The aircraft's own weather radar, on types that carry one.
-    radar: Option<sim_radar::WeatherRadar>,
+    /// The aircraft's own storm radars, on types that carry them.
+    radars: Option<StormRadars>,
     /// A link's page whose flight the C172 mission draws, when the app runs inside one.
     page: Option<crate::vehicles::PageFeed>,
     /// Live payload gimbal articulation `[pan_rad, tilt_rad, roll_rad, zoom_factor]`.
@@ -182,7 +183,7 @@ impl Flight {
             liveries,
             npc_fleet,
             weather,
-            radar: None,
+            radars: None,
             page: None,
             gimbal_articulation: [0.0, 0.0, 0.0, 1.0],
         };
@@ -262,7 +263,7 @@ impl Flight {
         self.sync_scenario_npcs(self.profile())?;
         self.sensors = OnboardSensorBus::new(self.sensors.realism());
         self.gauges = PanelGauges::for_flight(self)?;
-        self.fit_weather_radar()?;
+        self.fit_storm_radars()?;
         self.history.clear();
         if self.page.is_none()
             && let Some(start) = self.capture_checkpoint()

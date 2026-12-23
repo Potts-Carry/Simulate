@@ -34,7 +34,7 @@ pub(super) fn build(view: &mut HubView, status: &MenuStatus, [x, y, w, _h]: [f32
     let wx = &status.weather;
     build_presets_and_toggles(view, wx, [x, y]);
     let tuning = [x, y + 232.0];
-    if let Some(controls) = &status.cockpit.weather_radar {
+    if let Some(controls) = &status.cockpit.storm_radars {
         let end = build_custom_steppers(view, wx, tuning, 2);
         radar::build(view, controls, [x, end + 16.0]);
     } else {
@@ -386,20 +386,29 @@ mod tests {
         status.weather.preset = WeatherPreset::ThunderstormSquall;
         status.weather.wing_ice_mm = 3.2;
 
-        let carried = Some(sim_radar::RadarControls {
-            tilt_deg: -10.0,
-            range_nm: 160.0,
-            gain_db: -40.0,
-            ..Default::default()
+        let carried = Some(crate::flight::StormRadarControls {
+            lower_fuselage: sim_radar::RadarControls {
+                tilt_deg: -10.0,
+                range_nm: 160.0,
+                gain_db: -40.0,
+                ..Default::default()
+            },
+            tail: sim_radar::TailControls {
+                range_km: 75.0,
+                wind_height_km: 14.5,
+                ..Default::default()
+            },
         });
-        for (size, weather_radar) in [[1280, 720], [2560, 1440], [800, 1000]]
+        for (size, storm_radars) in [[1280, 720], [2560, 1440], [800, 1000]]
             .into_iter()
             .flat_map(|size| [(size, None), (size, carried)])
         {
-            status.cockpit.weather_radar = weather_radar;
+            status.cockpit.storm_radars = storm_radars;
             let view = HubView::build(&menu, &catalog(), &status, size);
-            let knob = WidgetId::Radar(RadarKnob::Tilt, Step::Prev);
-            assert_eq!(view.find(knob).is_some(), weather_radar.is_some());
+            for knob in [RadarKnob::Tilt, RadarKnob::TailWindHeight] {
+                let knob = view.find(WidgetId::Radar(knob, Step::Prev));
+                assert_eq!(knob.is_some(), storm_radars.is_some());
+            }
             let widgets = view.widgets();
             assert!(
                 widgets

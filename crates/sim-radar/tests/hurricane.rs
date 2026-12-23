@@ -3,10 +3,8 @@
 use glam::DVec3;
 use sim_atmosphere::AtmosphereField;
 use sim_geo::{Geodetic, UtcTime};
-use sim_radar::{
-    RadarControls, RadarPlatform, RadarScene, RadarSpec, RadarSurface, Radial, SurfacePatch,
-    WeatherRadar,
-};
+use sim_radar::{RadarControls, RadarPlatform, RadarSpec, Radial, WeatherRadar};
+use sim_rf::{RadarSurface, RfScene, SurfacePatch};
 use sim_scenery::SceneryError;
 use sim_spacetime::SimInstant;
 use sim_weather::{WeatherPreset, WeatherWorld};
@@ -65,7 +63,7 @@ fn turn(air: &WeatherWorld, position: Geodetic) -> WeatherRadar {
             pitch_rad: 0.0,
             roll_rad: 0.0,
         };
-        let scene = RadarScene {
+        let scene = RfScene {
             air,
             surface: &NoGround,
             utc: utc(),

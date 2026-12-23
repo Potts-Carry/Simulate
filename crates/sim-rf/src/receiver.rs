@@ -24,12 +24,14 @@ fn unit(bits: u64) -> f64 {
 /// The noise of one gate of one radial. It depends on nothing else, so a radial
 /// is the same whichever call paints it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct GateNoise {
+pub struct GateNoise {
     radial_key: u64,
 }
 
 impl GateNoise {
-    pub(crate) fn of_radial(seed: u64, radial: u128) -> Self {
+    /// The noise of radial number `radial` of a set seeded with `seed`.
+    #[must_use]
+    pub fn of_radial(seed: u64, radial: u128) -> Self {
         let low = radial as u64;
         let high = (radial >> 64) as u64;
         Self {
@@ -38,7 +40,8 @@ impl GateNoise {
     }
 
     /// One zero-mean, unit-variance Gaussian draw, by Box-Muller.
-    fn gaussian(self, gate: u32) -> f64 {
+    #[must_use]
+    pub fn gaussian(self, gate: u32) -> f64 {
         let first = mix(self.radial_key ^ u64::from(gate));
         let second = mix(first);
         libm::sqrt(-2.0 * libm::log(unit(first))) * libm::cos(TAU * unit(second))
@@ -49,7 +52,8 @@ impl GateNoise {
     /// Echo from countless drops or waves has exponentially distributed power,
     /// so the mean of several looks follows a gamma law. The Wilson-Hilferty
     /// cube turns one Gaussian draw into it.
-    pub(crate) fn speckle(self, gate: u32, looks: f64) -> f64 {
+    #[must_use]
+    pub fn speckle(self, gate: u32, looks: f64) -> f64 {
         let ninth = 1.0 / (9.0 * looks.max(1.0));
         let root = 1.0 - ninth + self.gaussian(gate) * libm::sqrt(ninth);
         root.max(0.0).powi(3)
@@ -58,6 +62,7 @@ impl GateNoise {
 
 /// Mean power over which an average of `looks` counts as an echo, relative to
 /// the noise: three standard deviations clear of it.
-pub(crate) fn detection_ratio(looks: f64) -> f64 {
+#[must_use]
+pub fn detection_ratio(looks: f64) -> f64 {
     1.0 + 3.0 / libm::sqrt(looks.max(1.0))
 }
