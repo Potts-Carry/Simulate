@@ -7,6 +7,7 @@ import SwiftUI
 /// so that nothing changes the guidance without being seen.
 struct PadPlanGuidanceSection: View {
     let controller: FlightDeckController
+    @Environment(PadPointTools.self) private var tools: PadPointTools?
     @State private var isOpenedByPilot = false
     @State private var editsHold = false
 
@@ -59,6 +60,16 @@ struct PadPlanGuidanceSection: View {
             }
         }
         .padRow()
+        if let tools, let guidance = controller.timeOnTarget.guidance, guidance.wantsAttention {
+            PadDivider()
+            Toggle("Show time on target guidance", isOn: Binding {
+                !tools.isClosed(guidance)
+            } set: { isShown in
+                if isShown { tools.reopenGuidance() } else { tools.close(guidance) }
+            })
+            .font(.padBody)
+            .padRow()
+        }
         PadDivider()
         Button { editsHold = true } label: {
             PadValueRow(label: "Hold", value: state.activeHold.map { "At \($0.fixIdent)" } ?? "None", opens: true)

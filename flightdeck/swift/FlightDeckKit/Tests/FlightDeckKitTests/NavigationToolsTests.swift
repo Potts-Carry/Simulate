@@ -142,6 +142,20 @@ struct NavigationToolsTests {
         #expect(ctrl.crossingPreview == nil)
     }
 
+    @Test("A crossing of the departure is refused, and its leg stays on the map to be changed")
+    func crossingOfTheDepartureIsRefused() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        ctrl.applyFlightPlanAction(.setWaypoints([newark, teterboro]))
+        let edit = crossing(of: ctrl.flightPlanWaypoints[0], in: ctrl, legLengthNm: 5)
+        _ = try ctrl.previewCrossing(edit).get()
+        #expect(!ctrl.addCrossing(edit))
+        #expect(ctrl.flightPlanWaypoints.map(\.ident) == ["KEWR", "KTEB"])
+        #expect(ctrl.crossingPreview != nil)
+        ctrl.endCrossingPreview()
+        #expect(ctrl.crossingPreview == nil)
+    }
+
     @Test("A time on target is saved with the plan and can be undone")
     func timeOnTargetIsSaved() throws {
         let (ctrl, dir) = try makeController()

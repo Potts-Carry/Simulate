@@ -2,6 +2,9 @@ import FlightDeckKit
 import SwiftUI
 
 /// Sets up a leg that crosses a point on a bearing, with the leg drawn on the map while it is set up.
+///
+/// Whoever closes the card takes the leg off the map. The card cannot do it when it goes away,
+/// because a card for another point may already have drawn its own.
 struct PadCrossPointCard: View {
     private enum Leg: Hashable {
         case preset(Double), other
@@ -63,7 +66,6 @@ struct PadCrossPointCard: View {
         .onChange(of: legNm) { _, legNm in
             if let legNm, planned != nil || preview == nil { onFrame(legNm) }
         }
-        .onDisappear { controller.endCrossingPreview() }
     }
 
     // MARK: - Fields

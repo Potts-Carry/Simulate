@@ -201,8 +201,12 @@ struct PadCockpitView: View {
             .environment(\.padLayoutContext, layoutContext)
             .environment(pointTools)
             .onChange(of: pointTools.crossing) { _, crossing in
-                if crossing != nil { clearMapForCrossing() }
+                if crossing == nil { controller.endCrossingPreview() } else { clearMapForCrossing() }
             }
+            .onChange(of: primaryMode) { _, mode in
+                if mode != .map { pointTools.endCrossing() }
+            }
+            .onChange(of: controller.primaryBody) { _, _ in pointTools.endCrossing() }
             .onChange(of: controller.graphicTfrRevision) { _, _ in refreshGraphicTfrSelection() }
     }
 

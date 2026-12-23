@@ -73,8 +73,8 @@ extension FlightDeckController {
     /// Puts the crossing into the route as one edit.
     @discardableResult
     public func addCrossing(_ edit: CrossPointEdit) -> Bool {
-        endCrossingPreview()
         guard applyFlightPlanAction(.crossPointAtBearing(edit)) else { return false }
+        endCrossingPreview()
         if edit.isDirectTo {
             activeDirectToWaypointId = flightPlanState.activeWaypoint?.id
             if let ident = flightPlanState.activeWaypoint?.ident {
