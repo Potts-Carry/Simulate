@@ -76,7 +76,6 @@ SIM_EXCLUDES=(
     --exclude flightdeck-link
     --exclude flightdeck-map
     --exclude flightdeck-notam
-    --exclude flightdeck-planning
     --exclude flightdeck-store
     --exclude icao-fpl
 )
