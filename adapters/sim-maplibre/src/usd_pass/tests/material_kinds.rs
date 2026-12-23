@@ -86,3 +86,38 @@ fn the_orions_screens_light_up_in_their_own_colours_and_its_prints_do_not() {
         );
     }
 }
+
+#[test]
+fn the_orions_antenna_wires_blend_over_the_sky_with_their_true_radius() {
+    let orion = UsdAircraftAsset::wp3d_shared().unwrap();
+    let target = Geodetic::from_degrees(38.4, -74.4, 3_000.0);
+    let stamp = stamp_looking_north_at(&target);
+    let view = AircraftSlotView {
+        stamp: &stamp,
+        sun_enu: DVec3::Z,
+        daylight: 1.0,
+        ownship_role: SlotCameraRole::External,
+        slot: slot(0),
+        shutter_s: UsdAircraftAsset::DISPLAY_SHUTTER_S,
+        hide_cockpit_controls: false,
+        wipers_on_glass: false,
+    };
+    let lib = AircraftLibrary::new(orion.clone());
+    let draws = pack_slot_draws(&lib, &[aircraft_at(&target, true)], None, &view);
+    let wires: Vec<_> = draws
+        .iter()
+        .filter(|draw| draw.uniform.params[3] == KIND_STRAND)
+        .collect();
+    assert_eq!(wires.len(), 1);
+    let [wire] = wires[..] else { return };
+    assert_eq!(wire.uniform.display[0], sim_wp3d::HF_WIRE_RADIUS_M);
+    assert!(wire.translucent && wire.post_weather && !wire.casts_shadow);
+    // The mast they hang from stays solid.
+    let mast = |p: &crate::UsdMeshPart| p.prim_path.ends_with("/DorsalHfWiresHardware");
+    let index = orion.parts().iter().position(mast).unwrap();
+    assert!(
+        draws
+            .iter()
+            .any(|d| d.part_index == index && !d.translucent)
+    );
+}

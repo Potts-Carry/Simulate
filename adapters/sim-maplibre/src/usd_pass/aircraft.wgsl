@@ -15,7 +15,7 @@ struct Draw {
     // eye sits inside with it (0 outside, 1 seated), z grain pitch (m) or disc shutter blur (rad),
     // w kind (0 opaque, 1 glass, 2 two-blade disc, 3 three-blade disc, 3.8 four-blade disc,
     // 4 printed from the display atlas, 4.25 lit screen showing its square of the atlas,
-    // 5 baked skin, 6 radio readout, 7 gunsight combiner)
+    // 5 baked skin, 6 radio readout, 7 gunsight combiner, 8 wire)
     params: vec4<f32>,
     // xyz unit direction to the sun in ENU, w seated daylight adaptation for an enclosed cabin
     sun: vec4<f32>,
@@ -24,7 +24,8 @@ struct Draw {
     detail: vec4<f32>,
     // x soot source |x|, y start station, z fade length, w strength
     soot: vec4<f32>,
-    // where a display part's uv 0..1 lands in the atlas: xy origin, zw extent
+    // where a display part's uv 0..1 lands in the atlas: xy origin, zw extent; x the radius
+    // of a wire (m)
     display: vec4<f32>,
     // xyz the ultraviolet flood lamp in ENU, w its level; w < 0 for a part
     // whose emission it does not drive
@@ -72,12 +73,30 @@ struct VertexOut {
     @location(8) toward: vec4<f32>,
 };
 
+// Lines down a picture whose spacing a wire always fills, and its half width there in lines.
+const STRAND_LINES: f32 = 1080.0;
+const STRAND_HALF_LINES: f32 = 0.65;
+
+// The radius a wire is drawn with `depth` metres ahead of the eye.
+fn strand_radius(depth: f32) -> f32 {
+    let m = draw.clip_from_part;
+    let focal = length(vec3<f32>(m[0].y, m[1].y, m[2].y));
+    return max(draw.display.x, STRAND_HALF_LINES * 2.0 * depth / (max(focal, 0.01) * STRAND_LINES));
+}
+
 fn aircraft_vertex(in: VertexIn) -> VertexOut {
     var out: VertexOut;
     out.clip = draw.clip_from_part * vec4<f32>(in.position, 1.0);
-    out.world = (draw.enu_from_part * vec4<f32>(in.position, 1.0)).xyz;
-    out.normal = (draw.enu_from_part * vec4<f32>(in.normal, 0.0)).xyz;
+    var position = in.position;
     out.uv = in.uv;
+    if (draw.params.w > 7.5) {
+        let drawn = strand_radius(max(out.clip.w, 0.0));
+        position += in.normal * (drawn - draw.display.x);
+        out.clip = draw.clip_from_part * vec4<f32>(position, 1.0);
+        out.uv = vec2<f32>(draw.display.x / drawn, 0.0);
+    }
+    out.world = (draw.enu_from_part * vec4<f32>(position, 1.0)).xyz;
+    out.normal = (draw.enu_from_part * vec4<f32>(in.normal, 0.0)).xyz;
     out.occlusion = in.occlusion;
     out.local = in.position;
     out.local_normal = in.normal;
@@ -536,8 +555,23 @@ fn reflector_gunsight(in: VertexOut, front: bool) -> vec4<f32> {
     return vec4<f32>(pane_rgb + reticle, out_alpha);
 }
 
+// A matt wire; its texture coordinate carries the share of the drawn width it fills.
+fn strand(in: VertexOut, front: bool) -> vec4<f32> {
+    if (!front) {
+        discard;
+    }
+    let n = normalize(in.normal);
+    let l = normalize(draw.sun.xyz);
+    let light = sky_irradiance(n) + ground_irradiance(n, 1.0) + sky.sun.rgb * max(dot(n, l), 0.0);
+    let share = clamp(in.uv.x, 0.0, 1.0);
+    return vec4<f32>(display(draw.base_color.rgb * light / PI, EXPOSURE * sky.sun.w) * share, share);
+}
+
 @fragment
 fn fs_translucent(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    if (draw.params.w > 7.5) {
+        return strand(in, front);
+    }
     if (draw.params.w > 6.5) {
         return reflector_gunsight(in, front);
     }

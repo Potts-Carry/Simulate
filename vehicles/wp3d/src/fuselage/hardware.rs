@@ -17,6 +17,7 @@ use crate::stations::{
 /// Builds all external antennas, dorsal HF wires, AVAPS chutes, air-data probes, beacons, and wicks.
 pub(crate) fn hardware_prims() -> Vec<Wp3dMeshPrim> {
     vec![
+        build_dorsal_hf_mast(),
         build_dorsal_hf_wires(),
         build_dorsal_antennas_and_satcom(),
         build_fin_uhf_antenna(),
@@ -29,13 +30,29 @@ pub(crate) fn hardware_prims() -> Vec<Wp3dMeshPrim> {
     ]
 }
 
-/// Iconic twin dorsal HF wire antennas running from the forward fuselage mast (`FS 335`)
-/// to near the vertical fin tip (`FS 1171, WL 397`) with gentle catenary sag.
-fn build_dorsal_hf_wires() -> Wp3dMeshPrim {
+/// Radius of the dorsal HF wires, metres (assumed: an insulated wire about a quarter inch
+/// across).
+pub const HF_WIRE_RADIUS_M: f32 = 0.0032;
+
+/// Head of the dorsal HF mast at `FS 337`.
+fn hf_mast_head() -> Vec3 {
+    station_to_m(337.0, 0.0, 227.5)
+}
+
+/// Both ends of the HF wire on `side`: the mast's spreader and the vertical fin tip.
+fn hf_wire_ends(side: f32) -> [Vec3; 2] {
+    [
+        station_to_m(337.0 + 22.0 * side, side * 2.0, 226.5 - 2.0 * side),
+        station_to_m(1171.0, side * 1.2, 397.0),
+    ]
+}
+
+/// The mast of the twin dorsal HF wires at `FS 335`, with their spreaders and insulators.
+fn build_dorsal_hf_mast() -> Wp3dMeshPrim {
     let mut mesh = MeshBuilder::new();
     // Forward swept dorsal mast at FS 335.
     let base = sculpted_fuselage_point(331.0, 0.0) - Vec3::Z * 0.02;
-    let top = station_to_m(337.0, 0.0, 227.5);
+    let top = hf_mast_head();
     let mast_rings = [
         aerofoil(base + Vec3::Y * 0.08, Vec3::NEG_Y * 0.16, Vec3::X * 0.022),
         aerofoil(top + Vec3::Y * 0.05, Vec3::NEG_Y * 0.10, Vec3::X * 0.015),
@@ -43,13 +60,26 @@ fn build_dorsal_hf_wires() -> Wp3dMeshPrim {
     mesh.loft(&mast_rings, true, Inside::Axis);
 
     for side in [-1.0_f32, 1.0] {
-        let p0 = station_to_m(337.0 + 22.0 * side, side * 2.0, 226.5 - 2.0 * side);
-        let p1 = station_to_m(1171.0, side * 1.2, 397.0);
+        let [p0, p1] = hf_wire_ends(side);
         // Short spreader bar & ceramic stand-off insulators at both ends.
         mesh.tube(top, p0, 0.003, 0.003, 8);
         mesh.ellipsoid(p0.lerp(p1, 0.025), Vec3::new(0.007, 0.030, 0.007), 10, 8);
         mesh.ellipsoid(p0.lerp(p1, 0.975), Vec3::new(0.007, 0.030, 0.007), 10, 8);
+    }
+    fixed(
+        "/Wp3d/Hardware/DorsalHfWiresHardware",
+        Wp3dPartRole::CabinExterior,
+        ANTIGLARE_MATTE_BLACK,
+        mesh,
+    )
+}
 
+/// Iconic twin dorsal HF wire antennas running from the forward fuselage mast (`FS 335`)
+/// to near the vertical fin tip (`FS 1171, WL 397`) with gentle catenary sag.
+fn build_dorsal_hf_wires() -> Wp3dMeshPrim {
+    let mut mesh = MeshBuilder::new();
+    for side in [-1.0_f32, 1.0] {
+        let [p0, p1] = hf_wire_ends(side);
         let steps = 20_usize;
         let pts: Vec<Vec3> = (0..=steps)
             .map(|i| {
@@ -58,11 +88,11 @@ fn build_dorsal_hf_wires() -> Wp3dMeshPrim {
                 p0.lerp(p1, t) - Vec3::Z * sag
             })
             .collect();
-        mesh.conduit(&pts, 0.0032, 6);
+        mesh.conduit(&pts, HF_WIRE_RADIUS_M, 6);
     }
 
     fixed(
-        "/Wp3d/Hardware/DorsalHfWiresHardware",
+        "/Wp3d/Hardware/DorsalHfWires",
         Wp3dPartRole::CabinExterior,
         ANTIGLARE_MATTE_BLACK,
         mesh,

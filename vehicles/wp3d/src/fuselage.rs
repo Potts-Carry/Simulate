@@ -27,6 +27,7 @@ pub(crate) use windshield_spec::{
 pub(crate) use shell::flight_deck_lining;
 
 use crate::mesh::Wp3dMeshPrim;
+pub use hardware::HF_WIRE_RADIUS_M;
 
 /// Builds all exterior fuselage, glazing, mission-pod, wing, and empennage mesh prims.
 pub(crate) fn fuselage_prims() -> Vec<Wp3dMeshPrim> {

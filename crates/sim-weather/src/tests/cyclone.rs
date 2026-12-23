@@ -204,3 +204,55 @@ fn eyewall_air_rises_on_balance_and_the_eye_stays_calm() {
     let eye = aloft(&cyclone, 40.0, 4_000.0);
     assert_eq!((eye.wind_ned_m_s.z, eye.precip_rate_mm_h), (0.0, 0.0));
 }
+
+#[test]
+fn rain_holds_to_the_melting_level_and_its_echo_falls_six_db_a_kilometre_above() {
+    let cyclone = test_cyclone(true);
+    let [lat, lon] = cyclone.eye_lat_lon;
+    let wall = lat + cyclone.radius_max_wind_m / 111_320.0;
+    let storms = [WeatherPhenomenon::TropicalCyclone(cyclone)];
+    let rain = |height_m| {
+        evaluate_phenomena(
+            &storms,
+            &Geodetic::from_degrees(wall, lon, height_m),
+            UtcTime::from_unix_seconds(0.0),
+            290.0,
+        )
+        .precip_rate_mm_h
+    };
+    assert!((rain(4_900.0) / rain(500.0) - 1.0).abs() < 1e-9);
+    let echo_db = |height_m: f64| 13.5 * rain(height_m).log10();
+    for height_m in [5_000.0, 7_000.0, 9_000.0] {
+        let fall = echo_db(height_m) - echo_db(height_m + 1_000.0);
+        assert!((fall - 6.0).abs() < 1e-6, "{height_m}: {fall}");
+    }
+}
+
+#[test]
+fn wind_and_pressure_die_away_past_the_outer_radius_without_a_step() {
+    let cyclone = test_cyclone(true);
+    let [lat, lon] = cyclone.eye_lat_lon;
+    let outer = cyclone.outer_radius_m;
+    let storms = [WeatherPhenomenon::TropicalCyclone(cyclone)];
+    let at = |radius_m: f64| {
+        evaluate_phenomena(
+            &storms,
+            &Geodetic::from_degrees(lat + radius_m / 111_320.0, lon, 1_500.0),
+            UtcTime::from_unix_seconds(0.0),
+            290.0,
+        )
+    };
+    let edge = at(outer);
+    assert!(edge.wind_ned_m_s.length() > 5.0);
+    for step in 0..100 {
+        let radius = outer * (0.95 + 0.005 * f64::from(step));
+        let (here, next) = (at(radius), at(radius + 0.005 * outer));
+        let gust = (next.wind_ned_m_s - here.wind_ned_m_s).length();
+        assert!(gust < 0.6, "{gust} m/s at {radius} m");
+        assert!((next.pressure_delta_pa - here.pressure_delta_pa).abs() < 40.0);
+    }
+    let clear = at(1.36 * outer);
+    assert_eq!(clear.wind_ned_m_s.length(), 0.0);
+    assert_eq!(clear.pressure_delta_pa, 0.0);
+    assert_eq!(at(1.01 * outer).precip_rate_mm_h, 0.0);
+}

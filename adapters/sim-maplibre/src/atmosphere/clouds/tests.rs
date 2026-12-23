@@ -51,6 +51,22 @@ fn all_march_pipelines_compile_for_the_render_backend() -> Result<(), Box<dyn st
 }
 
 #[test]
+fn cloud_history_never_crosses_the_outline_of_the_aircraft()
+-> Result<(), Box<dyn std::error::Error>> {
+    check(
+        CLOUDS_TEMPORAL_SHADER,
+        r"
+        // Open sky the tail has just left, and the nose moving onto open sky.
+        if (!outline_crossed(NEAR_OBJECT_M, 45.0, NEAR_OBJECT_M)) { return 1u; }
+        if (!outline_crossed(45.0, 45.0, NEAR_OBJECT_M)) { return 2u; }
+        // Along the fuselage, and across open sky.
+        if (outline_crossed(45.0, 38.0, 60.0)) { return 3u; }
+        if (outline_crossed(NEAR_OBJECT_M, NEAR_OBJECT_M, NEAR_OBJECT_M)) { return 4u; }
+        ",
+    )
+}
+
+#[test]
 fn forward_flight_releases_nearby_fog_even_at_zero_screen_motion()
 -> Result<(), Box<dyn std::error::Error>> {
     check(

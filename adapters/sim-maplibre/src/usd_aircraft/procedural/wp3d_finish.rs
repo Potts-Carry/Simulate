@@ -68,7 +68,13 @@ pub(super) fn skinned(part: &UsdMeshPart) -> bool {
 pub(super) fn wp3d_part(prim: Wp3dMeshPrim) -> UsdMeshPart {
     UsdMeshPart {
         detail: detail(&prim.prim_path),
-        surface: PartSurface::Material,
+        surface: if prim.prim_path == "/Wp3d/Hardware/DorsalHfWires" {
+            PartSurface::Strand {
+                radius_m: sim_wp3d::HF_WIRE_RADIUS_M,
+            }
+        } else {
+            PartSurface::Material
+        },
         prim_path: prim.prim_path,
         role: PartRole::from_token(prim.role.as_token()),
         material: PbrMaterial {

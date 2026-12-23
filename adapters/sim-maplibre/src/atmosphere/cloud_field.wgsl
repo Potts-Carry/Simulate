@@ -230,9 +230,10 @@ fn cyclone_air(offset: vec2<f32>, x: f32, h: f32, height: f32) -> CycloneAir {
     // through it with the faster core winds. Rotating the pattern by
     // the local angular velocity would wind it ever tighter with time.
     // Bound the lateral displacement of an outer tower. A fixed angular
-    // shear stretches distant cores into long concentric arcs.
+    // shear stretches distant cores into long concentric arcs, and a strong
+    // one lays the towers of a band over until they look smeared.
     let wall_turn = h * (0.20 + 0.22 * h * h);
-    let band_turn = 0.22 + (0.625 / max(1.98, x)) * h * (2.0 - h);
+    let band_turn = 0.30 + (0.16 / max(1.98, x)) * h * h;
     let tilt = mix(wall_turn, band_turn, smoothstep(1.20, 2.50, x));
     let angle = pattern_spin * u_atmo.observer_and_time.z + storm.z * tilt;
     let q = vec3<f32>(undo_rotation(offset, angle), height * 0.63);
@@ -321,8 +322,11 @@ fn cyclone_shape(p: vec3<f32>, height: f32) -> vec3<f32> {
     let boundary = 0.65 * (1.0 - smoothstep(rim - 0.17, rim, x))
         + 0.38 * smoothstep(0.81, 1.0, radius) + 0.36 * smoothstep(0.94, 1.0, local_h)
         + 0.26 * (1.0 - bands) * (1.0 - wall);
-    let shape = cores * profile + texture_term * mix(0.48, 1.0, activity) - 0.27 - boundary
+    let depth = cores * profile + texture_term * mix(0.48, 1.0, activity) - 0.27 - boundary
         - 0.62 * (1.0 - smoothstep(CLEAR_EYE, 0.62, x));
+    // The towers of an outer band are as thick inside as those of the wall. Fill them
+    // within a short way of their edge, or the whole band stays a thin gauze.
+    let shape = max(depth, depth * mix(1.0, 3.2, smoothstep(2.0, 3.2, x)));
     if (h <= 0.5 || (h <= 0.61 && x >= 2.30)) { return vec3<f32>(shape, h, 0.0); }
     return cyclone_outflow(air, x, h, radius, activity, bend, texture_term, shape);
 }
@@ -354,13 +358,21 @@ fn cyclone_outflow(air: CycloneAir, x: f32, h: f32, radius: f32, activity: f32,
         let inflow_moisture = smoothstep(-0.12, 0.32, humid + 0.40 * sin(arm));
         let apron = (1.0 - smoothstep(0.423 + 0.291 * inflow_moisture, 1.01, radius)) * smoothstep(1.05, 1.56, x);
         let inner = 1.0 - smoothstep(1.44, 2.85, x - 0.31 * humid);
-        let wisps = 0.09 + 0.22 * sin(arm) + 0.32 * streak.r + 0.26 * streak.g
-            + 0.625 * inner + 0.410 * humid + 0.075 * sin(4.0 * arm + air.warp) + 0.11 * shear;
         // Compress radial distances in noise space as ice flows outwards.
         // The weak linear term keeps neighbouring filaments distinct.
         let flow = undo_rotation(q.xy, -storm.z * 1.31 * log(x)) * (0.156 + 1.31 / x);
         let outrush = cloud_noise(vec3<f32>(flow / 10600.0, h * 0.69) + 0.118 * humidity.gba);
-        let strands = 0.57 * outrush.g + 0.48 * outrush.b + 0.36 * outrush.a + 0.23 * humidity.r;
+        // Fine fibres along the same flow, so the shield overhead is not one smooth sheet.
+        // They lean and change with height. Upright ones would all point at the zenith.
+        let lean = vec2<f32>(5200.0, 2100.0) * (h - 0.75);
+        let fibre = cloud_noise(vec3<f32>((flow + lean) / 3400.0, h * 8.0) + 0.35 * outrush.gba);
+        let frayed = smoothstep(1.5, 2.6, x) * (0.42 * (fibre.g - 0.47) + 0.30 * (fibre.b - 0.47)
+            + 0.36 * (outrush.b - 0.47));
+        let wisps = 0.09 + 0.22 * sin(arm) + 0.32 * streak.r + 0.26 * streak.g
+            + 0.625 * inner + 0.410 * humid + 0.075 * sin(4.0 * arm + air.warp) + 0.11 * shear
+            + frayed;
+        let strands = 0.57 * outrush.g + 0.48 * outrush.b + 0.36 * outrush.a + 0.23 * humidity.r
+            + 0.26 * (fibre.g - 0.47) + 0.18 * (fibre.b - 0.47);
         let vapour = 0.108 * inner + 0.253 * sin(arm) - 0.142 * sin(theta - 0.54)
             + 0.346 * moisture + strands;
         let high_ice = smoothstep(0.62, 0.74, h) * (1.0 - smoothstep(level - 0.016, min(level + 0.076, 1.0), h));

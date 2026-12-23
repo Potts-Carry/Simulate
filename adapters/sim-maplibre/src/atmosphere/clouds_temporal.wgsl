@@ -4,6 +4,7 @@
 @group(0) @binding(1) var clouds_raw: texture_2d<f32>;
 @group(0) @binding(2) var clouds_prev: texture_2d<f32>;
 @group(0) @binding(3) var cloud_depth_flash: texture_2d<f32>;
+@group(0) @binding(4) var scene_depth_tex: texture_2d<f32>;
 @group(0) @binding(5) var clamp_sampler: sampler;
 
 struct FullscreenOut {
@@ -24,6 +25,43 @@ fn world_from_uv_depth(uv: vec2<f32>, depth: f32) -> vec3<f32> {
     let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     let h = u_atmo.inv_clip_from_anchor_enu * vec4<f32>(ndc, depth, 1.0);
     return h.xyz / max(abs(h.w), 1e-6) * sign(h.w);
+}
+
+// Objects further off than this no longer cut a column of cloud noticeably short.
+const NEAR_OBJECT_M: f32 = 2000.0;
+
+fn near_object(px: vec2<f32>, size: vec2<f32>) -> f32 {
+    let at = clamp(floor(px), vec2<f32>(0.0), size - 1.0);
+    let depth = textureLoad(scene_depth_tex, vec2<i32>(at), 0).r;
+    if (depth <= 0.0) { return NEAR_OBJECT_M; }
+    return min(NEAR_OBJECT_M, length(world_from_uv_depth((at + 0.5) / size, depth)));
+}
+
+// Whether history between `nearest` and `farthest` metres deep came from the other side of
+// an outline than a ray that ends `here`.
+fn outline_crossed(here: f32, nearest: f32, farthest: f32) -> bool {
+    return nearest < 0.5 * here || farthest > 2.0 * here;
+}
+
+// Inside cloud, a ray that ends on the aircraft holds only the few metres of
+// mist in front of it. Used for the open sky beside it, that history leaves pale
+// copies of the tail behind the aircraft, and the sky's history veils its nose.
+// The aircraft hardly moves across the picture from one frame to the next, so its
+// outline now also tells which side the history came from. It still wanders by a
+// texel or two, so look a little wider once the picture is moving.
+fn across_outline(uv: vec2<f32>, prev_uv: vec2<f32>, cloud_res: vec2<f32>) -> bool {
+    let size = vec2<f32>(textureDimensions(scene_depth_tex));
+    let moved = length((prev_uv - uv) * cloud_res);
+    let reach = (0.5 + 2.5 * smoothstep(1.0, 8.0, moved)) * size / cloud_res;
+    let here = near_object(uv * size, size);
+    let there = prev_uv * size;
+    let taps = vec4<f32>(near_object(there - reach, size), near_object(there + reach, size),
+        near_object(there + vec2<f32>(reach.x, -reach.y), size),
+        near_object(there + vec2<f32>(-reach.x, reach.y), size));
+    let middle = near_object(there, size);
+    let nearest = min(middle, min(min(taps.x, taps.y), min(taps.z, taps.w)));
+    let farthest = max(middle, max(max(taps.x, taps.y), max(taps.z, taps.w)));
+    return outline_crossed(here, nearest, farthest);
 }
 
 // Advection is in true east/north, matching the deck sampling transform.
@@ -279,6 +317,10 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
     let prev_ndc = prev_clip.xy / prev_clip.w;
     let prev_uv = vec2<f32>(prev_ndc.x * 0.5 + 0.5, 0.5 - prev_ndc.y * 0.5);
     if (any(prev_uv < vec2<f32>(0.0)) || any(prev_uv > vec2<f32>(1.0))) {
+        return fresh;
+    }
+
+    if (across_outline(in.uv, prev_uv, vec2<f32>(cloud_res))) {
         return fresh;
     }
 

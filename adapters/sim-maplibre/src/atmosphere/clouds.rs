@@ -374,6 +374,10 @@ fn create_temporal_bg(
                 resource: wgpu::BindingResource::TextureView(&target.cloud_depth_flash_view),
             },
             wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::TextureView(&target.scene_depth_view),
+            },
+            wgpu::BindGroupEntry {
                 binding: 5,
                 resource: wgpu::BindingResource::Sampler(&gpu.clamp_sampler),
             },
@@ -456,6 +460,7 @@ fn temporal_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
             tex_2d(1, true),
             tex_2d(2, true),
             tex_2d(3, false),
+            tex_2d(4, false),
             wgpu::BindGroupLayoutEntry {
                 binding: 5,
                 visibility: wgpu::ShaderStages::FRAGMENT,
