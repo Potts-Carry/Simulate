@@ -208,7 +208,7 @@ final class XrPasskeyAuthenticator: NSObject, ASAuthorizationControllerDelegate,
 
     private static func attestationPreference(from raw: String?) -> ASAuthorizationPublicKeyCredentialAttestationKind? {
         switch raw?.lowercased() {
-        case "none": .none
+        case "none": ASAuthorizationPublicKeyCredentialAttestationKind.none
         case "indirect": .indirect
         case "direct": .direct
         case "enterprise": .enterprise

@@ -1821,9 +1821,13 @@ struct FlightDeckKitTests {
         let port = try #require(proxy.startIfNeeded())
 
         let slcUrl = try #require(URL(string: "http://127.0.0.1:\(port)/tiles/\(AeroDataAuthority.faaVfrSectional.rawValue)/\(secPack.effectiveDate)/12/773/1538"))
-        let t0 = ContinuousClock.now
-        let (_, offlineResp) = try await URLSession.shared.data(from: slcUrl)
-        let elapsed = ContinuousClock.now - t0
+        // Timed off the main actor: this test is main-actor-isolated, so timing across the await
+        // here would also count time other main-actor tests hold the actor in a parallel run.
+        let (offlineResp, elapsed) = try await Task.detached {
+            let t0 = ContinuousClock.now
+            let (_, response) = try await URLSession.shared.data(from: slcUrl)
+            return (response, ContinuousClock.now - t0)
+        }.value
         let offlineHttp = try #require(offlineResp as? HTTPURLResponse)
         #expect(offlineHttp.statusCode == 503)
         #expect(offlineHttp.value(forHTTPHeaderField: "X-Sokoly-Tile-Tier") == "offline")

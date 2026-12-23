@@ -19,6 +19,7 @@
    - Cross-platform (`visionOS 2.0`, `iOS 17.0`, `macOS 14.0`) controller, wire decoder (`FDKF`/`FDKG`), TCP/UDP transports, `IndicateAppleDisplay` producers, and `RealityKit` conformal 3D scene builder (`SvsRealityScene`).
    - Keeps iPadOS UI cleanly **deferred** while sharing 100% of the Rust/Swift core when an iPad SwiftUI target is added later.
 4. **Apple Vision Pro & iPad App (`flightdeck/App`)**:
+   - **Presentation states**: one control window routed by `XrDeckState` (setup, flight bar, in-flight settings), phase-of-flight locks, and the cockpit / outside-world cut are described in [`docs/xr-presentation-states.md`](docs/xr-presentation-states.md).
    - **Digital Crown Virtual / Reality Blend**: Binds the hardware Digital Crown (`ProgressiveImmersionStyle(immersion: 0.10...0.85)` + `.onImmersionChange`) and cockpit rotary knob (`RotaryBlendKnob`) to `CrownBlendConfig`, strictly enforcing **`>= 15%` real-world outside passthrough** (`virtualTerrainOpacity <= 0.85`) at all times.
 
 ## Build & Verify
@@ -44,4 +45,4 @@ xcodebuild \
   build
 ```
 
-For the Vision Pro simulator, use `-scheme FlightDeckXR` and `-destination 'generic/platform=visionOS Simulator'`.
+For the Vision Pro simulator, use `-scheme FlightDeckXR-Staging` and `-destination 'generic/platform=visionOS Simulator'`.

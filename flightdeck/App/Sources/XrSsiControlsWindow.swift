@@ -7,9 +7,19 @@ import SwiftUI
 struct XrSsiControlsWindow: View {
     @Bindable var controller: FlightDeckController
     @Bindable var compositorBridge: XrCompositorBridge
+    var deck: XrDeckModel
+
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
 
     private var isNorthUp: Bool {
         compositorBridge.ssiOrientationMode == .northUp
+    }
+
+    /// Whether there is an SSI in an open flight view for this bar to control.
+    private var hasSsi: Bool {
+        deck.state.isInFlight && compositorBridge.isImmersiveSpaceOpen
+            && compositorBridge.currentSsiMode != .hidden
     }
 
     var body: some View {
@@ -87,10 +97,31 @@ struct XrSsiControlsWindow: View {
             .buttonStyle(.bordered)
             .tint(xrSwiftColor(compositorBridge.currentSsiMode == .vrPlanning ? AvionicsColorSystem.active : AvionicsColorSystem.plan))
             .accessibilityLabel("Toggle VR Planning")
+            .disabled(
+                compositorBridge.currentSsiMode != .vrPlanning
+                    && !deck.state.phaseProfile.allowsOpaquePlanning
+            )
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .glassBackgroundEffect(in: Capsule())
         .fixedSize()
+        .task {
+            // This bar is meaningless without the flight view. If the system ever presents it
+            // alone (scene restoration, app relaunch), hand over to the control window and leave.
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            if !hasSsi { leave() }
+        }
+        .onChange(of: hasSsi) { _, stillHasSsi in
+            // The control window dismisses this bar, but it may already have been closed.
+            if !stillHasSsi { leave() }
+        }
+    }
+
+    private func leave() {
+        if !deck.isDeckWindowVisible {
+            openWindow(id: "cockpit-deck")
+        }
+        dismissWindow(id: "ssi-controls")
     }
 }

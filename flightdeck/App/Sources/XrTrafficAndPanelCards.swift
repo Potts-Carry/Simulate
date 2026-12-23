@@ -206,7 +206,7 @@ struct XrMultiSourceSurveillanceCard: View {
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
-                    .tint(controller.xrReferenceFrameMode == .gravityHorizon ? xrSwiftColor(AvionicsColorSystem.active) : .secondary)
+                    .tint(controller.xrReferenceFrameMode == .gravityHorizon ? xrSwiftColor(AvionicsColorSystem.active) : nil)
                     .controlSize(.small)
 
                     Button {
@@ -222,7 +222,7 @@ struct XrMultiSourceSurveillanceCard: View {
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
-                    .tint(controller.xrReferenceFrameMode == .cabinWindshield ? xrSwiftColor(AvionicsColorSystem.active) : .secondary)
+                    .tint(controller.xrReferenceFrameMode == .cabinWindshield ? xrSwiftColor(AvionicsColorSystem.active) : nil)
                     .controlSize(.small)
                 }
             }

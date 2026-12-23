@@ -20,11 +20,12 @@ struct FlightDeckXRApp: App {
         return c
     }()
     @State private var compositorBridge = XrCompositorBridge()
-    @State private var isImmersiveOpen = false
+    /// Presentation router, phase of flight, and outside-world selections.
+    @State private var deck = XrDeckModel()
     /// Default `.mixed` (visionOS 26+) keeps 100% undimmed camera passthrough of the real cockpit
-    /// & sky; opt-in `useFullImmersion` switches to `.full` backdrop without `ProgressiveImmersionStyle`
-    /// (which restricts `CompositorLayer` capabilities and causes `Layer configuration not supported`).
-    @State private var useFullImmersion = false
+    /// & sky; the simulation-only `Full VR` outside world switches to `.full` without
+    /// `ProgressiveImmersionStyle` (which restricts `CompositorLayer` capabilities and causes
+    /// `Layer configuration not supported`). Follows ``XrDeckModel/effectiveBase``.
     @State private var immersionStyle: ImmersionStyle = {
         if #available(visionOS 26.0, *) {
             return .mixed
@@ -32,18 +33,24 @@ struct FlightDeckXRApp: App {
         return .full
     }()
 
+    /// Dependent windows are never restored where the system lets an app say so (visionOS 26+);
+    /// earlier systems rely on each window dismissing itself when no flight view exists.
+    private static var dependentWindowRestoration: SceneRestorationBehavior {
+        if #available(visionOS 26.0, *) {
+            return .disabled
+        }
+        return .automatic
+    }
+
     var body: some Scene {
         WindowGroup("Sokoly XR", id: "cockpit-deck") {
             CockpitControlView(
                 controller: controller,
                 compositorBridge: compositorBridge,
-                isImmersiveOpen: $isImmersiveOpen,
-                useFullImmersion: $useFullImmersion
+                deck: deck
             )
-            .onChange(of: useFullImmersion) { _, full in
-                if full {
-                    immersionStyle = .full
-                } else if #available(visionOS 26.0, *) {
+            .onChange(of: deck.effectiveBase, initial: true) { _, base in
+                if base == .realWorld, #available(visionOS 26.0, *) {
                     immersionStyle = .mixed
                 } else {
                     immersionStyle = .full
@@ -74,8 +81,11 @@ struct FlightDeckXRApp: App {
                 controller.publishXrRenderSnapshot()
             }
         }
+        // Plain style: the view draws its own glass, so the compact flight bar is not wrapped in a
+        // second, larger system pane held open by the minimum window size.
+        .windowStyle(.plain)
         .windowResizability(.contentSize)
-        .defaultSize(width: 460, height: 620)
+        .defaultSize(width: 460, height: 800)
         .defaultWindowPlacement { _, _ in
             // Place compact pre-flight / glare-shield pill in the lower lap utility zone so the
             // forward windshield and sky remain unobstructed.
@@ -101,13 +111,17 @@ struct FlightDeckXRApp: App {
         WindowGroup("SSI Controls", id: "ssi-controls") {
             XrSsiControlsWindow(
                 controller: controller,
-                compositorBridge: compositorBridge
+                compositorBridge: compositorBridge,
+                deck: deck
             )
         }
+        .windowStyle(.plain)
         .windowResizability(.contentSize)
         .defaultWindowPlacement { _, _ in
             WindowPlacement(.utilityPanel)
         }
+        // The immersive space is never restored, so this dependent bar must not be either.
+        .restorationBehavior(Self.dependentWindowRestoration)
 
         // Upgrade-safe shim: dismisses any persisted `terrain-volume` session restored by visionOS
         // from older builds instead of trapping on missing `UIWindowSceneSessionRoleVolumetricApplication`.
@@ -116,6 +130,7 @@ struct FlightDeckXRApp: App {
         }
         .windowStyle(.volumetric)
         .defaultSize(width: 0.01, height: 0.01, depth: 0.01, in: .meters)
+        .restorationBehavior(Self.dependentWindowRestoration)
     }
 }
 
