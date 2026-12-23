@@ -1,6 +1,6 @@
 //! The three WP-3D flight-deck crew seats (Captain, Co-Pilot, and elevated
 //! sliding Flight Engineer center seat) with sheepskin bottom cushions, curved tan
-//! headrests, hinged mahogany armrests, 5-point harnesses, and olive survival pouches,
+//! headrests, hinged mahogany armrests, and 5-point harnesses,
 //! plus the seated Captain [`Wp3dPartRole::PilotFigure`] (hidden from pilot-eye camera,
 //! visible through the five windshield panes from exterior views).
 
@@ -8,7 +8,7 @@ use glam::Vec3;
 
 use super::{
     ARMREST_BROWN, BRUSHED_STEEL, COAMING_VINYL, DECK_GREY, HARNESS_SLATE, HEADREST_TAN,
-    MACHINED_ALU, NOAA_FLIGHT_SUIT, PILOT_CAP, PILOT_SKIN, POUCH_OLIVE, SHEEPSKIN_CREAM, interior,
+    MACHINED_ALU, NOAA_FLIGHT_SUIT, PILOT_CAP, PILOT_SKIN, SHEEPSKIN_CREAM, interior, seat_rear,
 };
 use crate::cabin_contract::{CrewStationSpec, wp3d_cockpit_contract};
 use crate::mesh::{MeshBuilder, Wp3dMeshPrim, Wp3dPartRole, fixed};
@@ -36,11 +36,25 @@ const ENGINEER_BACK_M: f32 = 0.33;
 
 /// A seat's reference point with the directions and height of its backrest.
 #[derive(Clone, Copy)]
-struct SeatFrame {
-    srp: Vec3,
-    up: Vec3,
-    fwd: Vec3,
-    height: f32,
+pub(super) struct SeatFrame {
+    pub(super) srp: Vec3,
+    pub(super) up: Vec3,
+    pub(super) fwd: Vec3,
+    pub(super) height: f32,
+    /// Whether this is the low seat of the flight engineer.
+    pub(super) engineer: bool,
+}
+
+impl SeatFrame {
+    /// Foot of the backrest.
+    fn foot(self) -> Vec3 {
+        self.srp + Vec3::new(0.0, -0.19, 0.03)
+    }
+
+    /// Point `x` to the right, `up` the backrest from its foot and `behind` its middle, metres.
+    pub(super) fn behind(self, x: f32, up: f32, behind: f32) -> Vec3 {
+        self.foot() + Vec3::X * x + self.up * up - self.fwd * behind
+    }
 }
 
 fn build_hardman_seat(station: &CrewStationSpec, floor_z: f32) -> Vec<Wp3dMeshPrim> {
@@ -54,6 +68,7 @@ fn build_hardman_seat(station: &CrewStationSpec, floor_z: f32) -> Vec<Wp3dMeshPr
         up: back_up,
         fwd: back_fwd,
         height: if is_fe { ENGINEER_BACK_M } else { PILOT_BACK_M },
+        engineer: is_fe,
     };
 
     let mut frame = MeshBuilder::new();
@@ -62,12 +77,11 @@ fn build_hardman_seat(station: &CrewStationSpec, floor_z: f32) -> Vec<Wp3dMeshPr
     let mut head = MeshBuilder::new();
     let mut armrests = MeshBuilder::new();
     let mut harness = MeshBuilder::new();
-    let mut pouch = MeshBuilder::new();
     let mut hardware = MeshBuilder::new();
 
     build_seat_carriage(&mut frame, &mut hardware, srp, floor_z, is_fe);
     build_seat_cushions(&mut fabric, &mut sheepskin, &mut head, seat);
-    build_armrests_and_harness(&mut armrests, &mut harness, &mut pouch, &mut hardware, seat);
+    build_armrests_and_harness(&mut armrests, &mut harness, &mut hardware, seat);
 
     if is_fe {
         // Webbing wrapped round the middle of the engineer's headrest (`cockpit_01`).
@@ -75,16 +89,17 @@ fn build_hardman_seat(station: &CrewStationSpec, floor_z: f32) -> Vec<Wp3dMeshPr
     }
 
     let tag = station.role_name;
-    vec![
+    let mut out = vec![
         interior(&format!("Seats/{tag}Frame"), DECK_GREY, frame),
         interior(&format!("Seats/{tag}Upholstery"), CREW_SEAT_GREY, fabric),
         interior(&format!("Seats/{tag}Sheepskin"), SHEEPSKIN_CREAM, sheepskin),
         interior(&format!("Seats/{tag}Headrest"), HEADREST_TAN, head),
         interior(&format!("Seats/{tag}Armrests"), ARMREST_BROWN, armrests),
         interior(&format!("Seats/{tag}Harness"), HARNESS_SLATE, harness),
-        interior(&format!("Seats/{tag}SurvivalPouch"), POUCH_OLIVE, pouch),
         interior(&format!("Seats/{tag}Hardware"), BRUSHED_STEEL, hardware),
-    ]
+    ];
+    out.extend(seat_rear::prims(seat, floor_z, tag));
+    out
 }
 
 fn build_seat_carriage(
@@ -149,6 +164,7 @@ fn build_seat_cushions(
         up: back_up,
         fwd: back_fwd,
         height,
+        ..
     } = seat;
     // Seat pan and the fleece cover over it, slightly dished toward the thighs.
     pad(
@@ -168,7 +184,7 @@ fn build_seat_cushions(
         1,
     );
     // Woven grey backrest with three stitched panels and side bolsters.
-    let foot = srp + Vec3::new(0.0, -0.19, 0.03);
+    let foot = seat.foot();
     tapered_pad(
         fabric,
         [foot, foot + back_up * height],
@@ -190,8 +206,8 @@ fn build_seat_cushions(
 }
 
 /// Contoured tan headrest whose wings wrap forward (`cockpit_01`, `cockpit_03`).
-fn crew_headrest(seat: SeatFrame) -> Headrest {
-    let foot = seat.srp + Vec3::new(0.0, -0.19, 0.03);
+pub(super) fn crew_headrest(seat: SeatFrame) -> Headrest {
+    let foot = seat.foot();
     Headrest {
         centre: foot + seat.up * (seat.height + 0.085) + seat.fwd * 0.012,
         across: Vec3::X * 0.205,
@@ -204,7 +220,6 @@ fn crew_headrest(seat: SeatFrame) -> Headrest {
 fn build_armrests_and_harness(
     armrests: &mut MeshBuilder,
     harness: &mut MeshBuilder,
-    pouch: &mut MeshBuilder,
     hardware: &mut MeshBuilder,
     seat: SeatFrame,
 ) {
@@ -213,18 +228,18 @@ fn build_armrests_and_harness(
         up: back_up,
         fwd: back_fwd,
         height,
+        ..
     } = seat;
     // Hinged mahogany-brown padded armrests (`cockpit_01`).
     for side in [-1.0_f32, 1.0] {
         let pivot = srp + Vec3::new(side * 0.262, -0.14, 0.21);
         hardware.tube(pivot - Vec3::X * side * 0.03, pivot, 0.012, 0.012, 10);
-        pad(
-            armrests,
-            pivot + Vec3::new(0.0, -0.03, 0.015),
-            Vec3::Y * 0.34,
-            Vec3::X * 0.036,
-            Vec3::Z * 0.030,
-            0,
+        armrests.casting(
+            pivot + Vec3::new(0.0, 0.14, 0.012),
+            Vec3::X * 0.029,
+            Vec3::Y * 0.170,
+            Vec3::Z * 0.026,
+            0.016,
         );
         // Shoulder harness straps draping down backrest over sheepskin cushion.
         let strap_top = srp
@@ -239,17 +254,6 @@ fn build_armrests_and_harness(
             Vec3::X * 0.024,
             along * (strap_top.distance(strap_bot) * 0.5),
             back_fwd * 0.004,
-        );
-        // The same webbing runs back over the seat top and down behind (`cockpit_01`).
-        let shoulder = srp + Vec3::new(side * 0.075, -0.19, 0.03) + back_up * (height + 0.02);
-        let behind = srp + Vec3::new(side * 0.095, -0.19, 0.03) + back_up * (height / 3.0)
-            - back_fwd * 0.060;
-        let over = shoulder - back_fwd * 0.058;
-        harness.slab(
-            (over + behind) * 0.5,
-            Vec3::X * 0.022,
-            (over - behind) * 0.5,
-            back_fwd * 0.002,
         );
         // Lap belt straps.
         harness.slab(
@@ -266,15 +270,6 @@ fn build_armrests_and_harness(
         0.028,
         0.026,
         18,
-    );
-    // Olive-drab survival gear pouch strapped to aft side of backrest (`cockpit_01`).
-    let pouch_c = srp + Vec3::new(0.0, -0.19, 0.02) + back_up * 0.14 - back_fwd * 0.078;
-    pouch.casting(
-        pouch_c,
-        Vec3::X * 0.155,
-        back_up * 0.095,
-        back_fwd * 0.034,
-        0.014,
     );
 }
 

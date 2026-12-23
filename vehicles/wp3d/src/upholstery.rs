@@ -21,17 +21,22 @@ pub(crate) struct Section {
     pub(crate) through: Vec3,
 }
 
+impl Section {
+    /// Point of the rounded outline at `angle` from the across direction toward the through one.
+    fn rim(&self, angle: f32) -> Vec3 {
+        let (sin, cos) = angle.sin_cos();
+        let round = |v: f32| v.signum() * v.abs().powf(0.55);
+        self.centre + self.across * round(cos) + self.through * round(sin)
+    }
+}
+
 /// Lofts a closed cushion through `sections` with rounded rectangular outlines.
 pub(crate) fn cushion(mesh: &mut MeshBuilder, sections: &[Section]) {
     let rings: Vec<Vec<Vec3>> = sections
         .iter()
         .map(|s| {
             (0..SECTION_POINTS)
-                .map(|i| {
-                    let (sin, cos) = (TAU * i as f32 / SECTION_POINTS as f32).sin_cos();
-                    let round = |v: f32| v.signum() * v.abs().powf(0.55);
-                    s.centre + s.across * round(cos) + s.through * round(sin)
-                })
+                .map(|i| s.rim(TAU * i as f32 / SECTION_POINTS as f32))
                 .collect()
         })
         .collect();
@@ -111,26 +116,36 @@ impl Headrest {
         cushion(mesh, &self.sections(share, 1.035));
     }
 
+    /// Path of a strap laid over the roll at `s` of the half-span, from its front to its back.
+    pub(crate) fn over(self, s: f32) -> Vec<Vec3> {
+        const STEPS: u32 = 10;
+        let section = self.section(s, 1.05);
+        (0..=STEPS)
+            .map(|i| section.rim(1.75 - 3.2 * i as f32 / STEPS as f32))
+            .collect()
+    }
+
     /// Sections over the middle `share` of the span, `grown` past the roll's own size.
     fn sections(self, share: f32, grown: f32) -> Vec<Section> {
         const STEPS: u32 = 24;
-        let [curl_up, curl_fwd] = self.curl;
         (0..=STEPS)
-            .map(|i| {
-                let s = share * (-1.0 + 2.0 * i as f32 / STEPS as f32);
-                let sweep = s * s;
-                let end = ((1.0 - s.abs()) / 0.16).clamp(0.0, 1.0);
-                let round = 0.30 + 0.70 * (1.0 - (1.0 - end) * (1.0 - end)).max(0.0).sqrt();
-                Section {
-                    centre: self.centre
-                        + self.across * s
-                        + self.up * (curl_up * sweep)
-                        + self.forward * (curl_fwd * sweep),
-                    across: self.up * ((0.88 + 0.22 * sweep) * round * grown),
-                    through: self.forward * (round * grown),
-                }
-            })
+            .map(|i| self.section(share * (-1.0 + 2.0 * i as f32 / STEPS as f32), grown))
             .collect()
+    }
+
+    fn section(self, s: f32, grown: f32) -> Section {
+        let [curl_up, curl_fwd] = self.curl;
+        let sweep = s * s;
+        let end = ((1.0 - s.abs()) / 0.16).clamp(0.0, 1.0);
+        let round = 0.30 + 0.70 * (1.0 - (1.0 - end) * (1.0 - end)).max(0.0).sqrt();
+        Section {
+            centre: self.centre
+                + self.across * s
+                + self.up * (curl_up * sweep)
+                + self.forward * (curl_fwd * sweep),
+            across: self.up * ((0.88 + 0.22 * sweep) * round * grown),
+            through: self.forward * (round * grown),
+        }
     }
 }
 

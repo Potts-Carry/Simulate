@@ -15,6 +15,7 @@ mod panel_displays;
 mod panel_layout;
 mod pedestal;
 mod placards;
+mod seat_rear;
 mod seats;
 mod shell;
 #[cfg(test)]
@@ -144,7 +145,7 @@ pub(super) const SHEEPSKIN_CREAM: Wp3dMaterial = mat([0.50, 0.48, 0.44], 0.0, 0.
 /// Tan-brown padded Hardman seat headrest (`cockpit_01`).
 pub(super) const HEADREST_TAN: Wp3dMaterial = mat([0.350, 0.190, 0.085], 0.0, 0.92);
 /// Mahogany-brown hinged crew seat armrests (`cockpit_01`).
-pub(super) const ARMREST_BROWN: Wp3dMaterial = mat([0.17, 0.055, 0.042], 0.0, 0.62);
+pub(super) const ARMREST_BROWN: Wp3dMaterial = mat([0.085, 0.027, 0.021], 0.0, 0.50);
 /// Slate-blue woven 5-point seat harness webbing (`cockpit_01`).
 pub(super) const HARNESS_SLATE: Wp3dMaterial = mat([0.115, 0.165, 0.175], 0.0, 0.86);
 /// Olive-drab seatback survival pouch and acoustic curtain folds.

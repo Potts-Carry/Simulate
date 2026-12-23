@@ -38,8 +38,14 @@ impl MeshBuilder {
             && let (Some(c0), Some(c1)) = (row_centroid(Some(first)), row_centroid(Some(last)))
         {
             let axis = (c1 - c0).normalize_or(Vec3::Y);
-            self.polygon(first, -axis);
-            self.polygon(last, axis);
+            // Each cap faces along the tube's own end, which a bent tube turns off the chord.
+            let near = |ring: Option<&Vec<Vec3>>, end: Vec3| {
+                row_centroid(ring).map_or(Vec3::ZERO, |c| end - c)
+            };
+            let out0 = near(rings.get(1), c0).normalize_or(-axis);
+            let out1 = near(rings.iter().rev().nth(1), c1).normalize_or(axis);
+            self.polygon(first, out0);
+            self.polygon(last, out1);
         }
     }
 
