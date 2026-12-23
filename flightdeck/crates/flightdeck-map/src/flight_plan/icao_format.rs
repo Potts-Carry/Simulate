@@ -214,7 +214,7 @@ pub fn icao_point_text(wp: &FlightPlanWaypoint) -> String {
         return def.to_owned();
     }
     if wp.kind == WaypointKind::Coordinate {
-        return format_icao_coord_11(wp.latitude_deg, wp.longitude_deg);
+        return format_icao_coordinate(wp.latitude_deg, wp.longitude_deg);
     }
     wp.ident.trim().to_owned()
 }
@@ -238,7 +238,7 @@ pub(super) fn distinct_icao_coordinate(
             let miss = (lat - lat_deg).hypot((lon - lon_deg) * cos_lat);
             cells.push((
                 miss,
-                format_icao_coord_11(lat, normalize_longitude_deg(lon)),
+                format_icao_coordinate(lat, normalize_longitude_deg(lon)),
             ));
         }
     }
@@ -247,10 +247,12 @@ pub(super) fn distinct_icao_coordinate(
         .into_iter()
         .map(|(_, text)| text)
         .find(|text| !taken.contains(text))
-        .unwrap_or_else(|| format_icao_coord_11(lat_deg, lon_deg))
+        .unwrap_or_else(|| format_icao_coordinate(lat_deg, lon_deg))
 }
 
-fn format_icao_coord_11(lat_deg: f64, lon_deg: f64) -> String {
+/// Writes a position as Field 15 does, in whole minutes: `DDMM[N|S]DDDMM[E|W]`.
+#[must_use]
+pub fn format_icao_coordinate(lat_deg: f64, lon_deg: f64) -> String {
     let lat_clamped = lat_deg.clamp(-90.0, 90.0);
     let lon_clamped = lon_deg.clamp(-180.0, 180.0);
     let lat_h = if lat_clamped < 0.0 { 'S' } else { 'N' };

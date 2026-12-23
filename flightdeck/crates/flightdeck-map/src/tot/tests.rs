@@ -206,6 +206,9 @@ fn last_target_ends_the_guidance_though_it_stays_active() {
     // The route may be rebuilt with new ids meanwhile.
     input.route[1].id = "rebuilt".to_owned();
     assert_eq!(solve_tot(&input).guidance, None);
+    // The pilot goes round and sets a new time on the same point.
+    input.route[1].tot_utc_s = Some(tot + 600);
+    assert_eq!(guidance(&input).tot_utc_s, tot + 600);
 }
 
 #[test]

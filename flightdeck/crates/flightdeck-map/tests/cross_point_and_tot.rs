@@ -1,10 +1,11 @@
 //! Route edits that cross a point on a bearing or at a time (`flightdeck_map::flight_plan`).
 
-use flightdeck_map::cross_bearing::BearingReference;
+use flightdeck_map::cross_bearing::{BearingReference, CrossBearingRequest, cross_bearing_leg};
 use flightdeck_map::flight_plan::{
-    CrossPointEdit, FlightPlanAction, FlightPlanReduceResult, FlightPlanState,
-    FlightPlanUndoSnapshot, FlightPlanWaypoint, WaypointAltitudeConstraint, WaypointKind,
-    WaypointTurnDirection, WaypointTurnType, compute_leg_metrics, format_icao_route, reduce,
+    CrossPointEdit, FlightPlanAction, FlightPlanGeoJsonInput, FlightPlanReduceResult,
+    FlightPlanState, FlightPlanUndoSnapshot, FlightPlanWaypoint, WaypointAltitudeConstraint,
+    WaypointKind, WaypointTurnDirection, WaypointTurnType, build_flight_plan_geojson,
+    compute_leg_metrics, format_icao_route, reduce,
 };
 
 const EARTH_M: f64 = 6_371_000.0;
@@ -275,6 +276,60 @@ fn time_on_target_is_set_cleared_and_dropped_when_the_route_turns_round() {
             .iter()
             .all(|w| w.tot_utc_s.is_none())
     );
+}
+
+#[test]
+fn a_timed_point_is_labelled_on_the_map() {
+    let mut timed = sbj();
+    timed.tot_utc_s = Some(1_798_000_000);
+    let input: FlightPlanGeoJsonInput = serde_json::from_value(serde_json::json!({
+        "waypoints": [kewr(), timed, kabe()], "activeWaypointIndex": 1, "bodyRadiusMeters": EARTH_M,
+    }))
+    .expect("parses");
+    let map: serde_json::Value =
+        serde_json::from_str(&build_flight_plan_geojson(&input)).expect("is JSON");
+    let labels: Vec<_> = map["features"]
+        .as_array()
+        .expect("has features")
+        .iter()
+        .filter(|f| f["properties"]["kind"] == "waypoint_time")
+        .map(|f| f["properties"]["label"].clone())
+        .collect();
+    assert_eq!(labels, ["TOT 04:26:40Z"]);
+}
+
+#[test]
+fn a_crossing_being_set_up_is_drawn_to_the_point() {
+    let leg = cross_bearing_leg(&CrossBearingRequest {
+        ident: "SBJ".to_owned(),
+        latitude_deg: sbj().latitude_deg,
+        longitude_deg: sbj().longitude_deg,
+        bearing_deg: 270.0,
+        reference: BearingReference::True,
+        leg_length_nm: 10.0,
+        is_earth: true,
+        body_radius_meters: EARTH_M,
+    })
+    .expect("can be flown");
+    let input: FlightPlanGeoJsonInput = serde_json::from_value(serde_json::json!({
+        "waypoints": [kewr(), kabe()], "activeWaypointIndex": 1, "bodyRadiusMeters": EARTH_M,
+        "crossingPreview": leg,
+    }))
+    .expect("parses");
+    let map: serde_json::Value =
+        serde_json::from_str(&build_flight_plan_geojson(&input)).expect("is JSON");
+    let line = map["features"]
+        .as_array()
+        .expect("has features")
+        .iter()
+        .find(|f| f["properties"]["kind"] == "preview_leg")
+        .expect("draws the leg")["geometry"]["coordinates"]
+        .clone();
+    let line: Vec<[f64; 2]> = serde_json::from_value(line).expect("is a line");
+    let (first, last) = (line.first().expect("starts"), line.last().expect("ends"));
+    assert!(first[0] > -74.6, "starts east of the point: {first:?}");
+    assert!((last[0] - sbj().longitude_deg).abs() < 1e-9, "{last:?}");
+    assert!((last[1] - sbj().latitude_deg).abs() < 1e-9, "{last:?}");
 }
 
 #[test]

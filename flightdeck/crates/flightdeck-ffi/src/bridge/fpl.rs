@@ -66,7 +66,7 @@ pub(crate) unsafe fn read_str<'a>(ptr: *const c_char) -> Option<&'a str> {
 /// # Safety
 ///
 /// `ptr` must be null or a valid NUL-terminated C string.
-unsafe fn read_json<T: DeserializeOwned>(
+pub(crate) unsafe fn read_json<T: DeserializeOwned>(
     ptr: *const c_char,
     name: &str,
 ) -> Result<T, FlightDeckByteBuffer> {

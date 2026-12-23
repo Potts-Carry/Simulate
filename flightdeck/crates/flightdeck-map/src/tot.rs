@@ -198,7 +198,7 @@ pub fn solve_tot(input: &TotInput) -> TotSolution {
 }
 
 /// Skips the point just crossed even while it is still the active one, as the last point of a
-/// route stays.
+/// route stays. A new time on that point makes it a target again.
 fn first_index_ahead(input: &TotInput) -> usize {
     let Some(crossing) = &input.crossing else {
         return input.active_index;
@@ -208,8 +208,8 @@ fn first_index_ahead(input: &TotInput) -> usize {
         .iter()
         .skip(input.active_index)
         .position(|point| {
-            point.id == crossing.waypoint_id
-                || (point.ident == crossing.ident && point.tot_utc_s == Some(crossing.tot_utc_s))
+            let is_same_point = point.id == crossing.waypoint_id || point.ident == crossing.ident;
+            is_same_point && point.tot_utc_s == Some(crossing.tot_utc_s)
         });
     crossed.map_or(input.active_index, |offset| {
         input.active_index.saturating_add(offset).saturating_add(1)

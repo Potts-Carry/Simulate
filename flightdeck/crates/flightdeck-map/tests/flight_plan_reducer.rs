@@ -362,6 +362,7 @@ fn base_geo_input(waypoints: Vec<FlightPlanWaypoint>, active_idx: usize) -> Flig
         preview_primary: Vec::new(),
         preview_missed: Vec::new(),
         preview_points: Vec::new(),
+        crossing_preview: None,
         standby_waypoints: Vec::new(),
         alternate1_waypoints: Vec::new(),
         alternate2_waypoints: Vec::new(),

@@ -17,6 +17,8 @@ pub mod fpl;
 pub mod georef;
 /// Canonical layer config, Airmass weather, FlightStore, and map viewport C-ABI entry points.
 pub mod layers_airmass;
+/// Coordinate formats, bearing references, crossing a point on a bearing, time on target, and leg sequencing.
+pub mod nav_tools;
 /// Cycle-gated aeronautical navdata, picking, search, and vector sprite C-ABI entry points.
 pub mod navdata;
 /// Unified stateful NOTAM, Graphic TFR, briefing archive, and `CacheStore` persistence entry points.

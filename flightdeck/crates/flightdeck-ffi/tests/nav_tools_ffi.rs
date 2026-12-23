@@ -1,0 +1,160 @@
+//! Integration tests for the coordinate, crossing, time-on-target and sequencing entry points.
+
+use core::{ptr, slice};
+use std::ffi::CString;
+
+use flightdeck_ffi::*;
+use serde_json::{Value, json};
+
+fn text(buf: FlightDeckByteBuffer) -> String {
+    let bytes = unsafe { slice::from_raw_parts(buf.ptr, buf.len) }.to_vec();
+    unsafe { flightdeck_byte_buffer_free(buf) };
+    String::from_utf8(bytes).unwrap_or_default()
+}
+
+fn value(buf: FlightDeckByteBuffer) -> Value {
+    serde_json::from_str(&text(buf)).unwrap_or_default()
+}
+
+fn cstr(s: &str) -> CString {
+    CString::new(s).unwrap_or_default()
+}
+
+fn point(latitude_deg: f64, longitude_deg: f64) -> FlightDeckOptionalPoint {
+    FlightDeckOptionalPoint {
+        is_set: true,
+        latitude_deg,
+        longitude_deg,
+    }
+}
+
+#[test]
+fn coordinate_options_reach_the_host() {
+    let options = value(flightdeck_format_coordinate_options_json(
+        40.422_957,
+        -105.519_251,
+        true,
+    ));
+    assert_eq!(options.as_array().map(Vec::len), Some(6));
+    assert_eq!(options[5]["value"], "13TDE5595174832");
+    assert_eq!(options[1]["isDefault"], true);
+    let moon = value(flightdeck_format_coordinate_options_json(1.0, 2.0, false));
+    assert_eq!(moon.as_array().map(Vec::len), Some(3));
+    let nowhere = value(flightdeck_format_coordinate_options_json(
+        f64::NAN,
+        0.0,
+        true,
+    ));
+    assert_eq!(nowhere, json!([]));
+    assert_eq!(
+        text(flightdeck_format_icao_coordinate(40.6925, -74.1687)),
+        "4042N07410W"
+    );
+}
+
+#[test]
+fn bearings_convert_there_and_back() {
+    let true_deg = flightdeck_magnetic_to_true_deg(5.0, 40.0, -74.0);
+    assert!(true_deg > 340.0 && true_deg < 360.0, "{true_deg}");
+    let back = flightdeck_true_to_magnetic_deg(true_deg, 40.0, -74.0);
+    assert!((back - 5.0).abs() < 1e-9, "{back}");
+}
+
+#[test]
+fn a_crossing_is_previewed_or_explained() {
+    let lengths = value(flightdeck_cross_bearing_leg_lengths_json());
+    assert_eq!(lengths["presetsNm"], json!([1.0, 2.0, 5.0, 10.0]));
+    let mut request = json!({
+        "ident": "SBJ", "latitudeDeg": 40.583, "longitudeDeg": -74.742, "bearingDeg": 270.0,
+        "reference": "true", "legLengthNm": 5.0, "isEarth": true, "bodyRadiusMeters": 6_371_000.0,
+    });
+    let raw = cstr(&request.to_string());
+    let leg = value(unsafe { flightdeck_cross_bearing_leg_json(raw.as_ptr()) });
+    assert_eq!(leg["ident"], "SBJ-IN270T-5");
+    assert!(leg["longitudeDeg"].as_f64() > Some(-74.742));
+
+    request["bearingDeg"] = json!(400.0);
+    let raw = cstr(&request.to_string());
+    let refused = value(unsafe { flightdeck_cross_bearing_leg_json(raw.as_ptr()) });
+    assert_eq!(refused["error"]["code"], "InvalidCrossing");
+    let null = value(unsafe { flightdeck_cross_bearing_leg_json(ptr::null()) });
+    assert_eq!(null["error"]["code"], "InvalidArgument");
+}
+
+#[test]
+fn a_time_is_read_written_and_solved() {
+    let raw = cstr("00:10:00");
+    let not_before = 86_400 * 20_000 + 23 * 3_600;
+    let read = value(unsafe { flightdeck_parse_tot_entry_json(raw.as_ptr(), 0, not_before) });
+    assert_eq!(read["totUtcS"], 86_400 * 20_001 + 600);
+    assert_eq!(
+        text(flightdeck_format_clock(86_400 * 20_001 + 600, 0)),
+        "00:10:00Z"
+    );
+    let raw = cstr("half past nine");
+    let refused = value(unsafe { flightdeck_parse_tot_entry_json(raw.as_ptr(), 0, not_before) });
+    assert_eq!(refused["error"]["code"], "InvalidTime");
+
+    let input = json!({
+        "route": [
+            { "id": "a", "ident": "A", "latitudeDeg": 40.0, "longitudeDeg": -74.0 },
+            { "id": "b", "ident": "B", "latitudeDeg": 41.0, "longitudeDeg": -74.0, "totUtcS": 1_800 },
+        ],
+        "activeIndex": 1,
+        "ownship": { "latitudeDeg": 40.0, "longitudeDeg": -74.0, "groundSpeedKt": 90.0 },
+        "nowUtcS": 0.0, "crossing": null, "bodyRadiusMeters": 6_371_000.0, "displayUtcOffsetS": 0,
+    });
+    let raw = cstr(&input.to_string());
+    let solved = value(unsafe { flightdeck_solve_tot_json(raw.as_ptr()) });
+    assert_eq!(solved["guidance"]["phase"], "speedUp");
+    assert_eq!(solved["points"][0]["clock"], "00:30:00Z");
+}
+
+#[test]
+fn sequencing_reports_a_timed_crossing() {
+    let input = FlightDeckSequencingInput {
+        ownship: point(40.001, -74.0),
+        leg_start: point(39.0, -74.0),
+        active: point(40.0, -74.0),
+        next: point(41.0, -74.0),
+        ground_speed_kt: 120.0,
+        body_radius_meters: 6_371_000.0,
+        role_tag_utf8: ptr::null(),
+        is_fly_over: false,
+        has_time_on_target: true,
+        active_is_missed_approach: false,
+        next_is_missed_approach: false,
+        is_suspended: false,
+    };
+    let crossed = unsafe { flightdeck_decide_sequencing(input) };
+    assert_eq!((crossed.action, crossed.is_crossed), (1, true));
+    assert!((crossed.crossed_ago_s - 1.8).abs() < 0.1, "{crossed:?}");
+    let without_fix = unsafe {
+        flightdeck_decide_sequencing(FlightDeckSequencingInput {
+            ownship: FlightDeckOptionalPoint::default(),
+            ..input
+        })
+    };
+    assert_eq!((without_fix.action, without_fix.is_crossed), (0, false));
+}
+
+#[test]
+fn overrides_go_out_and_come_back() {
+    let waypoint = json!({
+        "id": "1", "pointKey": "nav:SBJ", "ident": "SBJ", "kind": "vor", "name": "Solberg",
+        "region": "K6", "latitudeDeg": 40.583, "longitudeDeg": -74.742, "altitudeDatumM": 0.0,
+        "runways": [], "airwayOrProcedureTag": "", "altitudeConstraintTag": "",
+        "altitudeConstraint": { "kind": "none" }, "turnType": "Fly-By", "turnDirection": "Auto",
+        "procedureRoleTag": "", "isMissedApproach": false,
+    });
+    let mut timed = waypoint.clone();
+    timed["totUtcS"] = json!(1_798_000_000);
+    let raw = cstr(&json!([timed]).to_string());
+    let saved = text(unsafe { flightdeck_waypoint_overrides_extract_json(raw.as_ptr()) });
+    assert!(saved.contains("\"tot_utc_s\":1798000000"), "{saved}");
+    let saved = cstr(&saved);
+    let plain = cstr(&json!([waypoint]).to_string());
+    let restored =
+        value(unsafe { flightdeck_waypoint_overrides_apply_json(saved.as_ptr(), plain.as_ptr()) });
+    assert_eq!(restored[0]["totUtcS"], 1_798_000_000);
+}
