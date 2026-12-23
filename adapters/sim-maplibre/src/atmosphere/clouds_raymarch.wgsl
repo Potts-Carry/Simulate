@@ -176,10 +176,10 @@ fn sample_column(p: vec3<f32>, width: f32, detail: f32, pad: f32) -> CloudProbe 
             // Small turrets give way to a smoother glaciated cap.
             // A distant tower shows its turrets, not the tufts on them. Tufts near the
             // size of a ray only speckle the shaded side.
-            let far = smoothstep(18.0, 80.0, width);
-            let strength = (1.0 - 0.18 * far) * (1.0 - smoothstep(0.59, 0.86, tower.y) * 0.76)
+            let far = smoothstep(14.0, 62.0, width);
+            let strength = (1.0 - 0.52 * far) * (1.0 - smoothstep(0.59, 0.86, tower.y) * 0.76)
                 * smoothstep(-0.18, 0.0, shape);
-            shape += strength * detail * erode(cloud_world(p), tower.y, width * (1.0 + 0.7 * far));
+            shape += strength * detail * erode(cloud_world(p), tower.y, width * (1.0 + 1.1 * far));
         }
         support = max(support, refinement_support(shape, -0.05, pad));
         let shaft = max(tower.y, 0.0);

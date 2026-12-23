@@ -37,6 +37,7 @@ struct AtmosphereUniform {
     field: CloudField,
     surface_grid: vec4<f32>, // land-cover UV at eye and EN metres to UV
     maplibre_twilight: vec4<f32>, // night_end_sin, day_start_sin, night_brightness, sun_active
+    eye: vec4<f32>, // share of the way to the metered exposure this frame
 };
 
 // At visibility below about 5.3 km distant cloud, ground and sky must

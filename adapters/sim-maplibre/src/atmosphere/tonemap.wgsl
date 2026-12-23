@@ -4,6 +4,7 @@
 @group(0) @binding(1) var hdr_scene: texture_2d<f32>;
 @group(0) @binding(2) var bloom_tex: texture_2d<f32>;
 @group(0) @binding(3) var clamp_sampler: sampler;
+@group(0) @binding(4) var eye_tex: texture_2d<f32>;
 
 struct FullscreenOut {
     @builtin(position) clip: vec4<f32>,
@@ -47,6 +48,16 @@ fn agx_tonemap(hdr: vec3<f32>) -> vec3<f32> {
     val = AGX_OUTSET * val;
     val = pow(max(val, vec3<f32>(0.0)), vec3<f32>(2.2));
     return clamp(val, vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
+// Sunlit cloud reaches a clean white instead of a grey.
+const BASE_EXPOSURE: f32 = 1.35;
+
+// Linear up to a knee, then an exponential approach to white with a continuous slope.
+fn film_shoulder(x: vec3<f32>) -> vec3<f32> {
+    let knee = 0.30;
+    let over = max(x - vec3<f32>(knee), vec3<f32>(0.0)) / (1.0 - knee);
+    return min(x, vec3<f32>(knee)) + (1.0 - knee) * (vec3<f32>(1.0) - exp(-over));
 }
 
 fn encode_srgb(linear_rgb: vec3<f32>) -> vec3<f32> {
@@ -125,13 +136,12 @@ fn tonemap(in: FullscreenOut) -> vec4<f32> {
 
     let daylight = clamp(u_atmo.observer_and_time.w, 0.0, 1.0);
     let auto_lift = mix(1.38, 1.0, daylight);
-    let exposure = exp2(u_atmo.wind_and_post.w) * auto_lift;
+    let eye = textureLoad(eye_tex, vec2<i32>(0), 0).r;
+    let exposure = exp2(u_atmo.wind_and_post.w + eye) * auto_lift * BASE_EXPOSURE;
     // Use one exposure curve across clear gaps and weather transitions.
     // Retain the local colour contrast of the orthophotography in the toe.
     let exposed = combined * exposure;
-    let shoulder = exposed / (vec3<f32>(1.0) + max(exposed - vec3<f32>(0.72), vec3<f32>(0.0)) * 0.78);
-    let highlights = smoothstep(0.31, 0.96, max(exposed.r, max(exposed.g, exposed.b)));
-    var mapped = mix(shoulder, agx_tonemap(exposed), 0.32 + 0.52 * highlights);
+    var mapped = mix(film_shoulder(exposed), agx_tonemap(exposed), 0.28);
 
     let luma = dot(mapped, vec3<f32>(0.2126, 0.7152, 0.0722));
     mapped = clamp(mix(vec3<f32>(luma), mapped, 1.04), vec3<f32>(0.0), vec3<f32>(1.0));

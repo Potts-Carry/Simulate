@@ -192,6 +192,20 @@ fn reflected_cover(p: vec3<f32>, dir: vec3<f32>, roughness: f32) -> f32 {
     return 1.0 - trans;
 }
 
+// Share of the sky hidden from the sea in a cyclone's eye by the wall around it.
+fn eyewall_cover(p: vec3<f32>, dir: vec3<f32>) -> f32 {
+    let storm = u_atmo.field.vortex;
+    let eye = u_atmo.field.cyclone;
+    let d = p.xy - eye.xy;
+    let inside = 0.92 * eye.z;
+    let c = dot(d, d) - inside * inside;
+    if (storm.x <= 0.0 || c >= 0.0) { return 0.0; }
+    let level = max(length(dir.xy), 0.001);
+    let b = dot(d, dir.xy / level);
+    let height = (sqrt(b * b - c) - b) * dir.z / level;
+    return (1.0 - smoothstep(0.55 * storm.x, 0.95 * storm.x, height)) * smoothstep(0.0, 0.18, storm.y);
+}
+
 fn reflected_light(p: vec3<f32>, v: vec3<f32>, sea: Sea, sun: vec3<f32>, sky: bool) -> vec3<f32> {
     // The reflected cone spans a broad patch of sky. Resolve its central
     // direction on the mean surface and retain more ripple up close.
@@ -201,7 +215,8 @@ fn reflected_light(p: vec3<f32>, v: vec3<f32>, sea: Sea, sun: vec3<f32>, sky: bo
     let r = normalize(vec3<f32>(ray.xy, max(ray.z, 0.015)));
     var env = mix(draw.sky_horizon.rgb, draw.sky_zenith.rgb, sqrt(max(r.z, 0.0)));
     if (sky) {
-        let radiance = weather_sky(r, sample_skyview_dir(r, sun));
+        let wall = draw.sky_horizon.rgb * 0.30 + draw.sun_color.rgb * (0.05 + 0.10 * max(sun.z, 0.0));
+        let radiance = mix(weather_sky(r, sample_skyview_dir(r, sun)), wall, eyewall_cover(p, r));
         // Only long waves resolve cloud structure. Shorter slopes are
         // already represented by the width of the reflection cone.
         let dir = normalize(mix(reflect(-v, mean), r, 0.72));

@@ -20,7 +20,7 @@ use super::{
 };
 use crate::clip_from_anchor_enu;
 
-pub(crate) const UNIFORM_BYTES: usize = 688;
+pub(crate) const UNIFORM_BYTES: usize = 704;
 const BLOOM_LEVELS: usize = 5;
 /// Cloud depth in kilometres and short-lived emission, one half float each.
 pub(super) const CLOUD_DEPTH_FLASH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
@@ -42,6 +42,7 @@ pub(crate) struct AtmosphereUniformGpu {
     pub(super) field: CloudFieldGpu,
     pub(super) surface_grid: [f32; 4],
     pub(super) maplibre_twilight: [f32; 4],
+    pub(super) eye: [f32; 4],
 }
 
 const _: () = assert!(std::mem::size_of::<AtmosphereUniformGpu>() == UNIFORM_BYTES);
@@ -70,6 +71,7 @@ pub(crate) struct SlotAtmosphereTargets {
     pub(crate) hdr_scene_view: wgpu::TextureView,
     pub(crate) bloom_mips: [wgpu::Texture; BLOOM_LEVELS],
     pub(crate) bloom_views: [wgpu::TextureView; BLOOM_LEVELS],
+    pub(crate) meter: super::post::ExposureMeter,
     pub(crate) bindings: bindings::SlotBindings,
     pub(crate) active: bool,
     pub(crate) local_shadows: Option<super::sunlight::SunMap>,
@@ -157,6 +159,7 @@ impl SlotAtmosphereTargets {
             hdr_scene_view,
             bloom_mips,
             bloom_views,
+            meter: super::post::ExposureMeter::new(device),
             bindings: Default::default(),
             active: false,
             local_shadows: None,
@@ -379,7 +382,9 @@ pub(crate) fn prepare(
         target.has_casters = false;
         target.atmosphere_enabled = frame.atmosphere_enabled;
         target.weather = frame.weather.sanitized();
-        let uniform = pack_uniform(&frame, size, regional_opt, field, maplibre_twilight);
+        let mut uniform = pack_uniform(&frame, size, regional_opt, field, maplibre_twilight);
+        let adapted = target.meter.rate(frame.elapsed_s, frame.reset_history);
+        uniform.eye = [adapted, 0.0, 0.0, 0.0];
         target.sky_inputs = (&uniform).into();
         queue.write_buffer(&target.uniform_buffer, 0, bytemuck::bytes_of(&uniform));
     }
@@ -460,6 +465,7 @@ fn pack_uniform(
         field,
         surface_grid: crate::landcover::atlas::projection(&frame.stamp),
         maplibre_twilight,
+        eye: [1.0, 0.0, 0.0, 0.0],
     }
 }
 

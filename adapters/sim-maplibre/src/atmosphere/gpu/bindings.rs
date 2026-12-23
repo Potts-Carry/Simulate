@@ -13,6 +13,7 @@ pub(crate) struct SlotBindings {
     pub(in crate::atmosphere) blit: Group,
     pub(in crate::atmosphere) bloom: OnceCell<[wgpu::BindGroup; 6]>,
     pub(in crate::atmosphere) tonemap: Group,
+    pub(in crate::atmosphere) meter: Group,
     pub(in crate::atmosphere) march: Group,
     temporal: [Group; 2],
     lights: [Group; 2],

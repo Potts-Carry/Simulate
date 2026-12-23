@@ -29,6 +29,7 @@ pub(crate) struct PostPassPipelines {
     pub(crate) bloom_up_pipe: wgpu::RenderPipeline,
     pub(crate) tonemap_layout: wgpu::BindGroupLayout,
     pub(crate) tonemap_pipe: wgpu::RenderPipeline,
+    pub(super) meter: super::meter::MeterPipeline,
 }
 
 impl PostPassPipelines {
@@ -48,6 +49,7 @@ impl PostPassPipelines {
             bloom_up_pipe,
             tonemap_layout,
             tonemap_pipe,
+            meter: super::meter::MeterPipeline::new(device),
         }
     }
 }
@@ -318,6 +320,7 @@ fn tonemap_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                 count: None,
             },
+            tex_2d(4),
         ],
     })
 }

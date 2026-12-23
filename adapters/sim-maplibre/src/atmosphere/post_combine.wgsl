@@ -341,5 +341,6 @@ fn combine(in: FullscreenOut) -> vec4<f32> {
         color += precipitation_overlay(in.uv, ds, sun_tr);
     }
 
-    return vec4<f32>(max(color, vec3<f32>(0.0)), 1.0);
+    // The eye adapts to the world outside, not to the cockpit around it.
+    return vec4<f32>(max(color, vec3<f32>(0.0)), select(1.0, 0.0, near_foreground));
 }

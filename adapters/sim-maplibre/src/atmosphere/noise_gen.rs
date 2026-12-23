@@ -253,6 +253,20 @@ impl WorleyFbm {
             .map(|(cells, weight)| weight * cells.worley(u, v, w))
             .sum()
     }
+
+    /// The same octaves built from rounded lobes that meet in sharp creases, like the turrets
+    /// of a cumulus. Scaled to the mean and spread of [`Self::at`].
+    fn lobes_at(&self, u: f32, v: f32, w: f32) -> f32 {
+        let lobes: f32 = self
+            .octaves
+            .iter()
+            .map(|(cells, weight)| {
+                let distance = 1.0 - cells.worley(u, v, w);
+                weight * (1.0 - distance * distance)
+            })
+            .sum();
+        0.95 * lobes - 0.185
+    }
 }
 
 fn tileable_value_3d(u: f32, v: f32, w: f32, cells: i32, seed: u32) -> f32 {
@@ -338,9 +352,9 @@ fn generate_detail_3d_rgba8(size: u32) -> Vec<u8> {
             let v = (y as f32 + 0.5) * inv;
             for x in 0..size {
                 let u = (x as f32 + 0.5) * inv;
-                let r = lobes.at(u, v, w);
-                let g = tufts.at(u, v, w);
-                let b = frays.at(u, v, w);
+                let r = lobes.lobes_at(u, v, w);
+                let g = tufts.lobes_at(u, v, w);
+                let b = frays.lobes_at(u, v, w);
                 let a = tileable_value_3d(u, v, w, 8, 3001);
                 let idx = ((z * size * size + y * size + x) * 4) as usize;
                 if let Some(dst) = out.get_mut(idx..idx + 4) {
