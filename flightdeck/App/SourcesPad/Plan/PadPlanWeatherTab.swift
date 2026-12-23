@@ -21,7 +21,7 @@ struct PadPlanWeatherTab: View {
                         PadPlanAirportWeather(role: "Alternate", outlook: alternate)
                     }
                     PadPlanAdvisoriesSection(
-                        hazards: evaluation.profile.hazards,
+                        hazards: evaluation.profile.hazards, coverage: evaluation.advisoryCoverage,
                         sources: [.sigmets, .gairmets].map(controller.planning.status(of:))
                     )
                     PadPlanAirAloftSection(

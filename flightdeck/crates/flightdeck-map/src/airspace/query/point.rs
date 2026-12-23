@@ -35,21 +35,11 @@ impl AirspacePoint {
         tile: (u8, u32, u32),
         mut features: Vec<DecodedAirspaceFeature>,
     ) -> AirspaceOutlineTiles {
-        features.retain(|f| self.contains(f));
+        features.retain(|f| self.is_inside(f));
         AirspaceOutlineTiles::new(tile, features)
     }
 
-    /// Places in `features` of those that contain this point.
-    pub(super) fn containing(self, features: &[DecodedAirspaceFeature]) -> Vec<usize> {
-        features
-            .iter()
-            .enumerate()
-            .filter(|(_, feature)| self.contains(feature))
-            .map(|(place, _)| place)
-            .collect()
-    }
-
-    fn contains(self, feature: &DecodedAirspaceFeature) -> bool {
+    pub(super) fn is_inside(self, feature: &DecodedAirspaceFeature) -> bool {
         point_in_polygons(&feature.volume.polygons, self.lat_deg, self.lon_deg)
     }
 
@@ -63,7 +53,7 @@ impl AirspacePoint {
     #[must_use]
     pub fn nasr_hits(self, features: &[DecodedAirspaceFeature]) -> Vec<InspectedAirspaceHit> {
         self.merged_hits(
-            features.iter().filter(|f| self.contains(f)),
+            features.iter().filter(|f| self.is_inside(f)),
             None,
             Vec::new(),
         )

@@ -4,21 +4,19 @@ mod airspace;
 mod conditions;
 #[cfg(test)]
 mod tests;
-mod wording;
+pub(crate) mod wording;
 
 use serde::{Deserialize, Serialize};
 
 use crate::advisories::{AdvisoryCoverage, HazardSpan};
+use crate::airspace::AirspaceAlong;
 use crate::cruising::FlightRules;
 use crate::daylight::Daylight;
 use crate::navlog::{FlightPhase, NavLog, TrackPoint, WindCoverage};
 use crate::outlook::AirportOutlook;
-use crate::profile::{
-    FreezingPoint, ProfileAirSample, TerrainSample, altitude_at, least_clearance,
-};
-pub use airspace::AirspaceAlong;
+use crate::profile::{GroundUnder, ProfileAirSample, ProfilePoint, TerrainSample, least_clearance};
 pub(crate) use conditions::alternate_required;
-use wording::{duration, feet, gallons};
+use wording::{altitude_msl, duration, feet, gallons};
 
 /// How much a finding matters. Ordered so that the most serious sorts first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -101,6 +99,8 @@ pub struct Evidence<'a> {
     pub elevations_ft: (f64, f64),
     /// Terrain along the route, as far as it is loaded.
     pub terrain: &'a [TerrainSample],
+    /// Whole width of the corridor in nautical miles.
+    pub corridor_width_nm: f64,
     /// Airspace over and under the route.
     pub airspace: &'a AirspaceAlong,
     /// Weather advisories on the path.
@@ -108,7 +108,7 @@ pub struct Evidence<'a> {
     /// Advisories received.
     pub advisory_coverage: AdvisoryCoverage,
     /// Freezing level along the route.
-    pub freezing_level: &'a [FreezingPoint],
+    pub freezing_level: &'a [ProfilePoint],
     /// Air samples along the route.
     pub air: &'a [ProfileAirSample],
 }
@@ -135,11 +135,9 @@ pub fn assess(evidence: &Evidence<'_>) -> Vec<Finding> {
     let mut findings = vec![fuel(evidence)];
     findings.extend(conditions::weather(evidence));
     findings.extend(conditions::advisories(evidence.hazards, evidence.rules));
-    findings.extend(conditions::advisory_gap(
-        evidence.advisory_coverage,
-        evidence.log.arrival_unix,
-    ));
+    findings.extend(conditions::advisory_gap(evidence.advisory_coverage));
     findings.push(terrain(evidence));
+    findings.extend(terrain_beside(evidence));
     findings.extend(airspace::findings(evidence));
     findings.extend(daylight(evidence));
     findings.extend(conditions::icing(evidence));
@@ -187,7 +185,7 @@ fn fuel(evidence: &Evidence<'_>) -> Finding {
 fn terrain(evidence: &Evidence<'_>) -> Finding {
     let total = evidence.log.distance_nm;
     let covered = terrain_covers(evidence.terrain, total);
-    let Some(lowest) = least_clearance(evidence.track, evidence.terrain) else {
+    let Some(lowest) = least_clearance(evidence.track, evidence.terrain, GroundUnder::Path) else {
         return Finding::new(
             Subject::Terrain,
             Severity::Caution,
@@ -196,8 +194,8 @@ fn terrain(evidence: &Evidence<'_>) -> Finding {
         );
     };
     let detail = format!(
-        "Lowest over {} terrain, {:.0} NM out{}",
-        feet(lowest.elevation_ft),
+        "Lowest over terrain at {}, {:.0} NM out{}",
+        altitude_msl(lowest.elevation_ft),
         lowest.distance_nm,
         if covered {
             ""
@@ -205,11 +203,7 @@ fn terrain(evidence: &Evidence<'_>) -> Finding {
             ". Part of the route has no elevation data"
         }
     );
-    let required = if lowest.elevation_ft >= 5_000.0 {
-        2_000.0
-    } else {
-        1_000.0
-    };
+    let required = clearance_required_ft(lowest.elevation_ft);
     if lowest.clearance_ft <= 0.0 {
         return Finding::new(
             Subject::Terrain,
@@ -229,6 +223,52 @@ fn terrain(evidence: &Evidence<'_>) -> Finding {
         format!("Clears terrain by {}", feet(lowest.clearance_ft)),
         detail,
     )
+}
+
+/// Height kept over ground: 1,000 ft, and 2,000 ft in the mountains.
+fn clearance_required_ft(elevation_ft: f64) -> f64 {
+    if elevation_ft >= 5_000.0 {
+        2_000.0
+    } else {
+        1_000.0
+    }
+}
+
+/// Ground that is not under the path but would be met by leaving it.
+fn terrain_beside(evidence: &Evidence<'_>) -> Option<Finding> {
+    let lowest = least_clearance(evidence.track, evidence.terrain, GroundUnder::Corridor)?;
+    let under = least_clearance(evidence.track, evidence.terrain, GroundUnder::Path)?;
+    let required = clearance_required_ft(lowest.elevation_ft);
+    // Ground under the path itself is reported by its own finding.
+    if lowest.clearance_ft >= required || under.clearance_ft < required {
+        return None;
+    }
+    let (severity, rule) = match evidence.rules {
+        FlightRules::Ifr => (
+            Severity::Caution,
+            format!(
+                ". Off airways, stay {} above the highest obstacle within 4 NM (14 CFR 91.177)",
+                feet(required)
+            ),
+        ),
+        FlightRules::Vfr => (Severity::Note, String::new()),
+    };
+    let relation = if lowest.clearance_ft < 0.0 {
+        format!("{} above the path", feet(-lowest.clearance_ft))
+    } else {
+        format!("{} below the path", feet(lowest.clearance_ft))
+    };
+    Some(Finding::new(
+        Subject::Terrain,
+        severity,
+        "High ground beside the path",
+        format!(
+            "Terrain at {}, {relation}, within {:.0} NM of it at {:.0} NM out{rule}",
+            altitude_msl(lowest.elevation_ft),
+            (evidence.corridor_width_nm / 2.0).max(1.0),
+            lowest.distance_nm,
+        ),
+    ))
 }
 
 fn terrain_covers(terrain: &[TerrainSample], total_nm: f64) -> bool {

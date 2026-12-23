@@ -14,59 +14,89 @@ struct RouteTerrain: Sendable {
         let y: Int
     }
 
-    /// Ground this far to either side counts, because aircraft do not fly the drawn line exactly.
-    static let halfWidthNm = 1.0
+    /// Ground this far to either side is under the path, because aircraft do not fly the drawn
+    /// line exactly.
+    static let pathHalfWidthNm = 1.0
     private static let maxTiles = 48
     private static let metresToFeet = 3.280_84
+    private static let earthRadiusM = 6_371_008.8
 
     /// Terrarium tile bytes, from a pack or the network.
     let tileData: @Sendable (Tile) async -> Data?
 
-    /// Highest ground within ``halfWidthNm`` of each point. Points without elevation data are left
-    /// out, so a gap reads as unknown and not as sea level.
-    func highest(along points: [Point]) async -> [PlanTerrainSample] {
-        guard points.count >= 2, let zoom = Self.zoom(for: points) else { return [] }
-        let probes = points.indices.map { Self.probes(at: $0, of: points) }
-        let tiles = Set(probes.joined().map { Self.locate($0.0, $0.1, zoom: zoom).tile })
+    /// Highest ground around each point, under the path and in the whole corridor.
+    ///
+    /// A sample covers the ground up to the points before and after it, so that a peak between two
+    /// points raises both. Points for which a tile is missing are left out, so that a gap reads as
+    /// unknown and not as low ground.
+    func highest(along points: [Point], corridorHalfWidthNm: Double) async -> [PlanTerrainSample] {
+        let rungs = Rung.across(points, halfWidthNm: max(corridorHalfWidthNm, Self.pathHalfWidthNm))
+        let sections = zip(rungs, rungs.dropFirst()).map { Section(start: $0, end: $1) }
+        guard let zoom = Self.zoom(for: sections) else { return [] }
         let grids = await withTaskGroup(of: (Tile, TerrainElevationGrid?).self) { group in
-            for tile in tiles {
+            for tile in Self.tiles(under: sections, zoom: zoom) {
                 group.addTask { (tile, await tileData(tile).flatMap(TerrainElevationGrid.init(terrariumImage:))) }
             }
             return await group.reduce(into: [Tile: TerrainElevationGrid]()) { $0[$1.0] = $1.1 }
         }
-        return zip(points, probes).compactMap { point, places in
-            let heights = places.compactMap { place -> Double? in
-                let (tile, column, row) = Self.locate(place.0, place.1, zoom: zoom)
-                return grids[tile]?.metre(column: column, row: row)
-            }
-            return heights.max().map {
-                PlanTerrainSample(distanceNm: point.distanceNm, elevationFt: $0 * Self.metresToFeet)
-            }
+        guard !grids.isEmpty else { return [] }
+        let heights = sections.map { $0.highest(in: grids, zoom: zoom) }
+        return points.indices.compactMap { index in
+            let around = [index - 1, index].filter(heights.indices.contains).map { heights[$0] }
+            let known = around.compactMap { $0 }
+            guard known.count == around.count, let path = known.map(\.pathM).max(),
+                  let corridor = known.map(\.corridorM).max() else { return nil }
+            return PlanTerrainSample(
+                distanceNm: points[index].distanceNm, elevationFt: path * Self.metresToFeet,
+                corridorFt: corridor * Self.metresToFeet
+            )
         }
+    }
+
+    /// Points on the great circles that are flown, further apart on long routes.
+    static func points(along fixes: [PlanFix]) -> [Point] {
+        let legs = zip(fixes, fixes.dropFirst()).map { from, to in
+            (from: from, to: to, lengthNm: RouteLegMetrics.between(
+                lat1Deg: from.latitudeDeg, lon1Deg: from.longitudeDeg,
+                lat2Deg: to.latitudeDeg, lon2Deg: to.longitudeDeg, radiusMeters: earthRadiusM
+            ).distanceNauticalMiles)
+        }.filter { $0.lengthNm > 0 }
+        let total = legs.map(\.lengthNm).reduce(0, +)
+        guard total > 0.1 else { return [] }
+        let spacing = max(total / 400, 0.25)
+        var points: [Point] = []
+        var start = 0.0
+        for leg in legs {
+            let steps = max(Int((leg.lengthNm / spacing).rounded(.up)), 1)
+            let places = RouteLegMetrics.greatCircleSamples(
+                fromLatDeg: leg.from.latitudeDeg, fromLonDeg: leg.from.longitudeDeg,
+                toLatDeg: leg.to.latitudeDeg, toLonDeg: leg.to.longitudeDeg,
+                radiusMeters: earthRadiusM, stepNauticalMiles: spacing, minSteps: steps, maxSteps: steps
+            )
+            let lastPlace = Double(max(places.count - 1, 1))
+            for (index, place) in places.enumerated().dropFirst(points.isEmpty ? 0 : 1) {
+                points.append(Point(
+                    distanceNm: start + leg.lengthNm * Double(index) / lastPlace,
+                    latitudeDeg: place.latDeg, longitudeDeg: place.lonDeg
+                ))
+            }
+            start += leg.lengthNm
+        }
+        return points
     }
 
     /// Most detailed zoom that needs no more than ``maxTiles`` tiles.
-    static func zoom(for points: [Point]) -> Int? {
-        (6...10).reversed().first { zoom in
-            Set(points.map { locate($0.latitudeDeg, $0.longitudeDeg, zoom: zoom).tile }).count <= maxTiles
-        }
+    private static func zoom(for sections: [Section]) -> Int? {
+        guard !sections.isEmpty else { return nil }
+        return (6...10).reversed().first { tiles(under: sections, zoom: $0).count <= maxTiles }
     }
 
-    /// Places to look at around a point: across the course, and halfway to the next point.
-    private static func probes(at index: Int, of points: [Point]) -> [(Double, Double)] {
-        let here = points[index]
-        let next = points[min(index + 1, points.count - 1)]
-        let previous = points[max(index - 1, 0)]
-        let cosLat = max(cos(here.latitudeDeg * .pi / 180), 0.05)
-        let north = next.latitudeDeg - previous.latitudeDeg
-        let east = (next.longitudeDeg - previous.longitudeDeg) * cosLat
-        let length = max((north * north + east * east).squareRoot(), 1e-9)
-        let middle = ((here.latitudeDeg + next.latitudeDeg) / 2, (here.longitudeDeg + next.longitudeDeg) / 2)
-        return [(here.latitudeDeg, here.longitudeDeg), middle].flatMap { centre in
-            stride(from: -halfWidthNm, through: halfWidthNm, by: halfWidthNm / 3).map { offsetNm in
-                let offsetDeg = offsetNm / 60
-                return (centre.0 - east / length * offsetDeg, centre.1 + north / length * offsetDeg / cosLat)
-            }
+    private static func tiles(under sections: [Section], zoom: Int) -> Set<Tile> {
+        sections.reduce(into: []) { tiles, section in
+            let corners = section.corners.map { locate($0.latitudeDeg, $0.longitudeDeg, zoom: zoom).tile }
+            guard let west = corners.map(\.x).min(), let east = corners.map(\.x).max(),
+                  let north = corners.map(\.y).min(), let south = corners.map(\.y).max() else { return }
+            for x in west...east { for y in north...south { tiles.insert(Tile(z: zoom, x: x, y: y)) } }
         }
     }
 
@@ -77,6 +107,89 @@ struct RouteTerrain: Sendable {
         let x = min(max((longitudeDeg + 180) / 360 * count, 0), count - 1e-9)
         let y = min(max((1 - log(tan(latitude) + 1 / cos(latitude)) / .pi) / 2 * count, 0), count - 1e-9)
         return (Tile(z: zoom, x: Int(x), y: Int(y)), x - x.rounded(.down), y - y.rounded(.down))
+    }
+}
+
+/// A position on the ground.
+private struct Place {
+    let latitudeDeg: Double
+    let longitudeDeg: Double
+
+    func toward(_ other: Place, _ part: Double) -> Place {
+        Place(
+            latitudeDeg: latitudeDeg + (other.latitudeDeg - latitudeDeg) * part,
+            longitudeDeg: longitudeDeg + (other.longitudeDeg - longitudeDeg) * part
+        )
+    }
+
+    func distanceNm(to other: Place) -> Double {
+        let north = other.latitudeDeg - latitudeDeg
+        let east = (other.longitudeDeg - longitudeDeg) * cos(latitudeDeg * .pi / 180)
+        return (north * north + east * east).squareRoot() * 60
+    }
+}
+
+/// The line across the corridor at one point.
+///
+/// At a turn it lies between the two courses, so that the ground outside the turn is covered too.
+private struct Rung {
+    let left: Place
+    let right: Place
+    let halfWidthNm: Double
+
+    static func across(_ points: [RouteTerrain.Point], halfWidthNm: Double) -> [Rung] {
+        points.indices.map { index in
+            let here = points[index]
+            let next = points[min(index + 1, points.count - 1)]
+            let previous = points[max(index - 1, 0)]
+            let cosLat = max(cos(here.latitudeDeg * .pi / 180), 0.05)
+            let north = next.latitudeDeg - previous.latitudeDeg
+            let east = (next.longitudeDeg - previous.longitudeDeg) * cosLat
+            let length = max((north * north + east * east).squareRoot(), 1e-9)
+            func place(_ rightNm: Double) -> Place {
+                Place(
+                    latitudeDeg: here.latitudeDeg - east / length * rightNm / 60,
+                    longitudeDeg: here.longitudeDeg + north / length * rightNm / 60 / cosLat
+                )
+            }
+            return Rung(left: place(-halfWidthNm), right: place(halfWidthNm), halfWidthNm: halfWidthNm)
+        }
+    }
+}
+
+/// The part of the corridor between two points.
+private struct Section {
+    let start: Rung
+    let end: Rung
+
+    var corners: [Place] { [start.left, start.right, end.left, end.right] }
+
+    /// Reads one place for every pixel of the tiles. `nil` when a tile is missing.
+    func highest(
+        in grids: [RouteTerrain.Tile: TerrainElevationGrid], zoom: Int
+    ) -> (pathM: Double, corridorM: Double)? {
+        let pixels = Double(grids.values.map(\.width).max() ?? 256)
+        let pixelNm = 360 / Double(1 << zoom) * 60 * max(cos(start.left.latitudeDeg * .pi / 180), 0.05) / pixels
+        let columns = max(Int((start.halfWidthNm * 2 / pixelNm).rounded(.up)), 2)
+        let longest = max(start.left.distanceNm(to: end.left), start.right.distanceNm(to: end.right))
+        let rows = max(Int((longest / pixelNm).rounded(.up)), 1)
+        var path = -Double.infinity
+        var corridor = -Double.infinity
+        var held: (tile: RouteTerrain.Tile, grid: TerrainElevationGrid)?
+        for column in 0...columns {
+            let across = Double(column) / Double(columns)
+            let isPath = abs(across * 2 - 1) * start.halfWidthNm <= RouteTerrain.pathHalfWidthNm + 1e-9
+            let (from, to) = (start.left.toward(start.right, across), end.left.toward(end.right, across))
+            for row in 0...rows {
+                let place = from.toward(to, Double(row) / Double(rows))
+                let (tile, x, y) = RouteTerrain.locate(place.latitudeDeg, place.longitudeDeg, zoom: zoom)
+                if held?.tile != tile { held = grids[tile].map { (tile, $0) } }
+                guard let metres = held?.grid.metre(column: x, row: y) else { return nil }
+                corridor = max(corridor, metres)
+                if isPath { path = max(path, metres) }
+            }
+        }
+        return (path, corridor)
     }
 }
 

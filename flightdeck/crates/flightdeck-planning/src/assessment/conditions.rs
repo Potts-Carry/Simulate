@@ -2,11 +2,12 @@
 
 use airmass_core::FlightCategory;
 
-use super::wording::feet;
-use super::{Evidence, Finding, Severity, Subject, altitude_at};
+use super::wording::{altitude_msl, feet};
+use super::{Evidence, Finding, Severity, Subject};
 use crate::advisories::{AdvisoryCoverage, Hazard, HazardSpan};
 use crate::cruising::FlightRules;
 use crate::outlook::AirportOutlook;
+use crate::profile::altitude_at;
 use crate::terminal::Conditions;
 
 pub(super) fn weather(evidence: &Evidence<'_>) -> Vec<Finding> {
@@ -109,7 +110,7 @@ fn summary(conditions: &Conditions) -> String {
                 "sky unknown".to_owned()
             }
         },
-        |ceiling| format!("ceiling {}", feet(f64::from(ceiling))),
+        |ceiling| format!("ceiling {} AGL", feet(f64::from(ceiling))),
     );
     conditions.weather.as_ref().map_or_else(
         || format!("{sky}, {visibility}"),
@@ -156,14 +157,6 @@ pub(super) fn advisories(
         .iter()
         .filter(|hazard| hazard.on_path)
         .map(move |hazard| {
-            let floor = if hazard.floor_ft > 0.0 {
-                feet(hazard.floor_ft)
-            } else {
-                "surface".to_owned()
-            };
-            let band = hazard
-                .ceiling_ft
-                .map_or_else(String::new, |top| format!(", {floor} to {}", feet(top)));
             let severity = match hazard.hazard {
                 Hazard::Convection | Hazard::VolcanicAsh => Severity::Stop,
                 Hazard::InstrumentConditions | Hazard::MountainObscuration
@@ -178,32 +171,32 @@ pub(super) fn advisories(
                 severity,
                 hazard.hazard.label(),
                 format!(
-                    "{}, {:.0} to {:.0} NM{band}",
-                    hazard.name, hazard.start_nm, hazard.end_nm
+                    "{}, {:.0} to {:.0} NM, {}",
+                    hazard.name, hazard.start_nm, hazard.end_nm, hazard.limits
                 ),
             )
         })
 }
 
 /// Says so when advisories are missing, because their absence must not read as good weather.
-pub(super) fn advisory_gap(coverage: AdvisoryCoverage, arrival_unix: i64) -> Option<Finding> {
-    let (severity, title, detail) = match coverage.gairmets_until_unix {
-        _ if !coverage.sigmets => (
+pub(super) fn advisory_gap(coverage: AdvisoryCoverage) -> Option<Finding> {
+    let (severity, title, detail) = match coverage {
+        AdvisoryCoverage::NoSigmets => (
             Severity::Caution,
             "No SIGMETs received",
             "Hazardous weather on the route is unknown",
         ),
-        None => (
+        AdvisoryCoverage::MissingGairmets => (
             Severity::Caution,
-            "No AIRMETs received",
-            "Icing, turbulence and IFR areas on the route are unknown",
+            "AIRMETs missing for this time",
+            "Icing, turbulence and IFR areas are unknown for some or all of the flight",
         ),
-        Some(until) if arrival_unix > until => (
+        AdvisoryCoverage::NotIssuedYet => (
             Severity::Note,
             "AIRMETs not issued for this time yet",
             "Check again within 12 hours of departure",
         ),
-        Some(_) => return None,
+        AdvisoryCoverage::Complete => return None,
     };
     Some(Finding::new(Subject::Advisory, severity, title, detail))
 }
@@ -223,7 +216,7 @@ pub(super) fn icing(evidence: &Evidence<'_>) -> Option<Finding> {
             Subject::Icing,
             Severity::Clear,
             "Below the freezing level",
-            format!("Freezing level {}", feet(lowest_freezing)),
+            format!("Freezing level {}", altitude_msl(lowest_freezing)),
         ));
     }
     let moist = evidence.air.iter().any(|sample| {
@@ -246,9 +239,9 @@ pub(super) fn icing(evidence: &Evidence<'_>) -> Option<Finding> {
         severity,
         title,
         format!(
-            "Cruise is {} above the {} freezing level {moisture}",
+            "Cruise is {} above the freezing level at {} {moisture}",
             feet(top - lowest_freezing),
-            feet(lowest_freezing)
+            altitude_msl(lowest_freezing)
         ),
     ))
 }

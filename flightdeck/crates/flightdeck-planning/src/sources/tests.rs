@@ -130,9 +130,9 @@ fn gairmet_requests_cover_the_flight_and_stop_at_the_last_snapshot() {
             .map(|request| request.url.rsplit('=').next().unwrap().to_owned())
             .collect()
     };
-    // The 03Z package is still the newest certain one at 09:15Z minus the usual delay.
-    let near = hours(0.5, 1.5);
-    assert!(near.len() >= 2 && near.len() <= 3, "{near:?}");
+    // Departure at 09:45Z: the first two snapshots, or the last two of the 03Z package if the
+    // service is late.
+    assert_eq!(hours(0.5, 1.5), ["0", "3", "6", "9"]);
     assert_eq!(hours(30.0, 31.0), Vec::<String>::new());
     assert_eq!(hours(0.0, 12.0).last().unwrap(), "12");
 }

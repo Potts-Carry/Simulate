@@ -73,6 +73,7 @@ extension FlightDeckController {
             cruiseBurnGph: plannedFuelFlowGph,
             fuelOnBoardGal: isDiversion ? nil : plannedFuelOnBoardGal,
             alternate: isDiversion ? nil : plannedAlternate,
+            corridorWidthNm: planCorridorWidthNm,
             airspaceFile: airspacePmTilesPath
         )
     }

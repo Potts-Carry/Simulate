@@ -34,24 +34,46 @@ pub struct ProfileAirSample {
     pub relative_humidity_pct: Option<f64>,
 }
 
-/// Height of the 0 °C isotherm at one point of the route.
+/// A point of a line on the profile.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct FreezingPoint {
+pub struct ProfilePoint {
     /// Distance from departure in nautical miles.
     pub distance_nm: f64,
-    /// Height in feet MSL.
+    /// Altitude in feet MSL.
     pub altitude_ft: f64,
 }
 
-/// Terrain under the route, as sampled by the map.
+/// Terrain along the route.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TerrainSample {
     /// Distance from departure in nautical miles.
     pub distance_nm: f64,
-    /// Elevation in feet MSL.
+    /// Highest elevation under the path in feet MSL.
     pub elevation_ft: f64,
+    /// Highest elevation anywhere in the corridor in feet MSL.
+    pub corridor_ft: f64,
+}
+
+impl TerrainSample {
+    /// The elevation meant by `under`.
+    #[must_use]
+    pub const fn under(&self, under: GroundUnder) -> f64 {
+        match under {
+            GroundUnder::Path => self.elevation_ft,
+            GroundUnder::Corridor => self.corridor_ft,
+        }
+    }
+}
+
+/// Which ground is meant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroundUnder {
+    /// Under the path.
+    Path,
+    /// The highest anywhere in the corridor.
+    Corridor,
 }
 
 /// Where the path comes closest to the ground.
@@ -66,12 +88,13 @@ pub struct TerrainClearance {
     pub distance_nm: f64,
 }
 
-/// The least height over terrain between the climb-out and the approach, absent when no terrain
+/// The least height over the ground between the climb-out and the approach, absent when no terrain
 /// is loaded there.
 #[must_use]
 pub fn least_clearance(
     track: &[TrackPoint],
     terrain: &[TerrainSample],
+    under: GroundUnder,
 ) -> Option<TerrainClearance> {
     let total = track.last()?.distance_nm;
     // The climb-out and the approach are flown by procedure or by eye, not by cruise clearance.
@@ -80,9 +103,10 @@ pub fn least_clearance(
         .iter()
         .filter(|sample| sample.distance_nm >= ends && sample.distance_nm <= total - ends)
         .filter_map(|sample| {
+            let elevation_ft = sample.under(under);
             Some(TerrainClearance {
-                clearance_ft: altitude_at(track, sample.distance_nm)? - sample.elevation_ft,
-                elevation_ft: sample.elevation_ft,
+                clearance_ft: altitude_at(track, sample.distance_nm)? - elevation_ft,
+                elevation_ft,
                 distance_nm: sample.distance_nm,
             })
         })
@@ -118,10 +142,10 @@ pub fn wind_grid(track: &[TrackPoint], winds: &AloftSeries, top_ft: f64) -> Vec<
 
 /// Freezing level along the route.
 #[must_use]
-pub fn freezing_level(track: &[TrackPoint], winds: &AloftSeries) -> Vec<FreezingPoint> {
+pub fn freezing_level(track: &[TrackPoint], winds: &AloftSeries) -> Vec<ProfilePoint> {
     evenly(track, FREEZING_SAMPLES)
         .filter_map(|point| {
-            Some(FreezingPoint {
+            Some(ProfilePoint {
                 distance_nm: point.distance_nm,
                 altitude_ft: winds.freezing_level_ft(
                     point.latitude_deg,

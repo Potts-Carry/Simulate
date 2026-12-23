@@ -456,6 +456,10 @@ public final class FlightDeckController {
             syncInternetAdsbQueryCenterIfEnabled()
         }
     }
+    /// Whole width of the corridor around the planned path, one of ``PlanCorridor/widthsNm``.
+    public var planCorridorWidthNm = PlanCorridor.savedWidthNm() {
+        didSet { PlanCorridor.save(widthNm: planCorridorWidthNm) }
+    }
     /// Whether traffic arrives from the internet.
     public internal(set) var internetTraffic = InternetTrafficState.off
     /// Optional custom readsb relay URL persisted across launches.

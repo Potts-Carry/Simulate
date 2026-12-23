@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::advisories::snapshot_hours;
 use crate::civil_time::unix_to_date;
 use crate::desk::PlanningProduct;
 use crate::outlook::{FORECAST_RANGE_NM, OBSERVATION_RANGE_NM};
@@ -19,7 +20,6 @@ const NOMADS: &str = "https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl";
 const RADAR: &str = "https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar/radar_base_reflectivity_time/ImageServer";
 const HOUR_S: i64 = 3_600;
 const CYCLE_S: i64 = 6 * HOUR_S;
-const SNAPSHOT_S: i64 = 3 * HOUR_S;
 const AWC_SOURCE: &str = "NOAA AWC";
 /// The first day of a GFS cycle is published within about four hours of its nominal time.
 const CYCLE_DELAY_S: i64 = 4 * HOUR_S;
@@ -285,16 +285,8 @@ pub fn gairmet_requests(
     arrival_unix: i64,
     now_unix: i64,
 ) -> Vec<WxRequest> {
-    // Packages come out at 03, 09, 15 and 21Z, each with snapshots every three hours to 12 hours.
-    let package = (now_unix - SNAPSHOT_S).div_euclid(CYCLE_S) * CYCLE_S + SNAPSHOT_S;
-    let half = SNAPSHOT_S / 2;
-    (0..=4)
-        .map(|index| index * 3)
-        .filter(|hour| {
-            let valid = package + hour * HOUR_S;
-            // One snapshot more than needed, because a package is sometimes published late.
-            valid + half + SNAPSHOT_S > departure_unix && valid - half <= arrival_unix
-        })
+    snapshot_hours(departure_unix, arrival_unix, now_unix)
+        .into_iter()
         .map(|hour| {
             let url = match origin {
                 WxOrigin::Relay { base_url } => format!("{base_url}/v1/wx/awc/gairmet?fore={hour}"),

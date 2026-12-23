@@ -9,7 +9,7 @@ use crate::airspace::barrier::{
 };
 use crate::airspace::catalog::circle_polygon;
 use crate::airspace::{AirspaceClassStyle, AirspaceRenderVolume};
-use flightbag_core::{AirspacePolygon, AirspaceVolume, AltitudeDatum, VerticalLimit};
+use flightbag_core::{AirspacePolygon, AirspaceVolume, AltitudeDatum};
 use flightdeck_link::telemetry::FEET_TO_METRES;
 use seam::{ExtrudePart, TileSeamBounds, is_on_tile_seam, parse_mvt_sector_tag};
 use world_core::{DecimalYear, GeodeticPosition, LocalTangentPlane};
@@ -379,16 +379,6 @@ pub(super) fn min_rim_horiz_m(vol: &AirspaceRenderVolume) -> f64 {
             let n = f64::from(*p.get(1).unwrap_or(&0.0));
             acc.min(libm::hypot(e, n))
         })
-}
-
-pub(super) fn resolve_limit_msl_m(limit: VerticalLimit, ground_elev_msl_m: f64) -> f64 {
-    match limit.datum {
-        AltitudeDatum::Surface => ground_elev_msl_m,
-        AltitudeDatum::Agl => ground_elev_msl_m + limit.metres(),
-        AltitudeDatum::Msl | AltitudeDatum::FlightLevel | AltitudeDatum::Unlimited => {
-            limit.metres()
-        }
-    }
 }
 
 pub(super) fn format_static_label(vol: &AirspaceVolume) -> String {

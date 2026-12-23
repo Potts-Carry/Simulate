@@ -7,7 +7,7 @@ use crate::textgeo;
 use crate::wire::{NmsAltitudeDatum, NmsGeometry, NmsKeyword};
 use flightbag_core::{AltitudeDatum, VerticalLimit};
 use flightdeck_map::airspace::nms_mirror::{NmsWorldNotice, parse_world_notice_value};
-use flightdeck_map::airspace::query::{InspectedAirspaceHit, limits_in_words};
+use flightdeck_map::airspace::query::{GeoBounds, InspectedAirspaceHit, limits_in_words};
 use flightdeck_map::airspace::tfr::{TfrAreaSnapshot, TfrCatalog};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,6 +17,8 @@ use world_notices::{
 };
 
 const FEET_TO_METRES: f64 = 0.3048;
+/// Corners a circular restriction is drawn with.
+const RING_CORNERS: usize = 72;
 
 pub(crate) fn project_world_notices(
     catalog: &TfrCatalog,
@@ -81,6 +83,33 @@ pub(crate) fn project_world_notices(
         }
     }
     store
+}
+
+/// False for a notice that says nothing about positions in `bounds`: neither its own area nor the
+/// graphic it is published with, which is one of those in `catalog`, reaches into them.
+pub(crate) fn may_describe_hits_in(
+    entry: &FusedNotam,
+    catalog: &TfrCatalog,
+    bounds: &GeoBounds,
+) -> bool {
+    entry
+        .canonical_key
+        .fdc_short_id()
+        .is_some_and(|fdc| catalog.lists(fdc))
+        || outline_rings(entry).iter().any(|ring| {
+            bounds.meets(&GeoBounds::around(
+                ring.iter().map(|&[lon, lat]| (lat, lon)),
+            ))
+        })
+}
+
+/// Outer rings of the area a notice gives itself, in longitude and latitude.
+pub(crate) fn outline_rings(entry: &FusedNotam) -> Vec<Vec<[f64; 2]>> {
+    entry
+        .geometry
+        .as_ref()
+        .map(|geometry| geometry.polygon_rings_lon_lat(RING_CORNERS))
+        .unwrap_or_default()
 }
 
 pub(crate) fn project_hits_at(
@@ -261,7 +290,7 @@ fn fused_tfr_hit_at(
     lon: f64,
 ) -> Option<InspectedAirspaceHit> {
     let geom = entry.geometry.as_ref()?;
-    let rings = geom.polygon_rings_lon_lat(72);
+    let rings = geom.polygon_rings_lon_lat(RING_CORNERS);
     if !rings.iter().any(|r| point_in_ring(r, lat, lon)) {
         return None;
     }
@@ -314,7 +343,7 @@ fn fused_tfr_hit_at(
     })
 }
 
-fn point_in_ring(ring: &[[f64; 2]], lat: f64, lon: f64) -> bool {
+pub(crate) fn point_in_ring(ring: &[[f64; 2]], lat: f64, lon: f64) -> bool {
     let mut inside = false;
     for pair in ring.windows(2) {
         let (Some(&[x1, y1]), Some(&[x2, y2])) = (pair.first(), pair.get(1)) else {
@@ -356,7 +385,7 @@ fn synthesize_tfr_world_notices(entry: &FusedNotam) -> Vec<TfrNotice> {
             radius_m: *circle_m,
         }],
         NmsGeometry::Polygon { .. } | NmsGeometry::MultiPolygon { .. } => geom
-            .polygon_rings_lon_lat(72)
+            .polygon_rings_lon_lat(RING_CORNERS)
             .into_iter()
             .filter_map(|ring| {
                 let mut vertices: Vec<GeodeticPosition> = ring

@@ -1357,6 +1357,7 @@ struct PadCockpitView: View {
             onFocusProfileFix: { fix, fixes in
                 focusOrbitOnProfileFix(fix, fixes: fixes)
             },
+            onShowAirspace: showAirspaceOnMap,
             onShowRoute: showRouteOnMap
         )
         .padPlanSheetPresentation(height: $planSheetHeight)
@@ -1397,21 +1398,25 @@ struct PadCockpitView: View {
             airspace: air,
             onFocusOnMap: { focusedAir in
                 keepAirspaceHighlightOnDismiss = true
-                highlightedAirspace = focusedAir
-                followMode = .free
-                mapFlyRequest = MapFlyRequest(
-                    id: (mapFlyRequest?.id ?? 0) &+ 1,
-                    latitude: focusedAir.centerLat,
-                    longitude: focusedAir.centerLon,
-                    zoom: 9.8,
-                    duration: 0.75,
-                    pitchDeg: 0.0,
-                    bearingDeg: orbit.bearingDeg
-                )
+                showAirspaceOnMap(focusedAir)
             }
         )
         .padInteractiveFplSheetPresentation()
         .pageSheetSizingIfAvailable()
+    }
+
+    private func showAirspaceOnMap(_ airspace: InspectedAirspace) {
+        highlightedAirspace = airspace
+        followMode = .free
+        mapFlyRequest = MapFlyRequest(
+            id: (mapFlyRequest?.id ?? 0) &+ 1,
+            latitude: airspace.centerLat,
+            longitude: airspace.centerLon,
+            zoom: 9.8,
+            duration: 0.75,
+            pitchDeg: 0.0,
+            bearingDeg: orbit.bearingDeg
+        )
     }
 
     private func focusSearchNavigationPoint(_ pt: NavigationPoint) {

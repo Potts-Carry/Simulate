@@ -45,10 +45,18 @@ enum PadAirspaceWords {
 
     /// Published times of use; `nil` when the data has none.
     static func hours(_ published: String) -> String? {
-        isContinuous(published) ? "At all hours" : published.isEmpty ? nil : published
+        if isContinuous(published) { return "At all hours" }
+        if published.isEmpty { return nil }
+        guard published.uppercased().hasPrefix("NOTAM") else { return published }
+        // Part-time class D and E: the rule leaves the hours to the Chart Supplement.
+        return published.localizedCaseInsensitiveContains("legal description")
+            ? "Part time, see the Chart Supplement" : "When announced by NOTAM"
     }
 
-    static func isContinuous(_ hours: String) -> Bool { ["H24", "CONTINUOUS"].contains(hours.uppercased()) }
+    static func isContinuous(_ hours: String) -> Bool {
+        let hours = hours.uppercased()
+        return hours.hasPrefix("H24") || hours == "CONTINUOUS"
+    }
 }
 
 extension InspectedAirspace {

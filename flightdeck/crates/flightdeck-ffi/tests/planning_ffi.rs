@@ -60,7 +60,7 @@ fn a_flight_is_downloaded_handed_over_and_evaluated() {
         ],
         "departureElevationFt": 17, "destinationElevationFt": 195, "cruiseAltitudeFt": 2500,
         "ceilingFt": 12000, "departureUnix": now, "nowUnix": now, "rules": "vfr",
-        "cruiseTasKt": 120, "cruiseBurnGph": 9,
+        "cruiseTasKt": 120, "cruiseBurnGph": 9, "corridorWidthNm": 8,
     }));
     let evaluation = take(unsafe { flightdeck_planning_evaluate_json(session, plan.as_ptr()) });
     assert_eq!(evaluation["departure"]["observed"]["station"], "KEWR");

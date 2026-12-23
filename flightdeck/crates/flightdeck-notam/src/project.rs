@@ -2,7 +2,9 @@
 
 mod spatial;
 
-pub(crate) use spatial::{project_hits_at, project_world_notices};
+pub(crate) use spatial::{
+    may_describe_hits_in, outline_rings, point_in_ring, project_hits_at, project_world_notices,
+};
 
 use crate::key::{
     CanonicalKey, facilities_match, normalize_condition_text, normalize_facility_code,

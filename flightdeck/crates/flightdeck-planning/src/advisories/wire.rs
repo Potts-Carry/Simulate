@@ -1,8 +1,12 @@
 //! The AWC data API's advisory and pilot report records.
 
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 
-use super::{Advisory, AdvisoryBase, GairmetSnapshots, Hazard, PilotReport, SNAPSHOT_HALF_S};
+use super::{
+    Advisory, AdvisoryBase, AdvisoryTop, GairmetSnapshots, Hazard, PilotReport, SNAPSHOT_HALF_S,
+};
 use crate::awc::{iso_to_unix, parse_list};
 use crate::error::TerminalError;
 use crate::plain_words::reported_intensity;
@@ -16,8 +20,12 @@ struct Sigmet {
     hazard: Option<String>,
     #[serde(rename = "altitudeHi1")]
     top_ft: Option<i32>,
+    #[serde(rename = "altitudeHi2")]
+    second_top_ft: Option<i32>,
     #[serde(rename = "altitudeLow1")]
     base_ft: Option<i32>,
+    #[serde(rename = "altitudeLow2")]
+    second_base_ft: Option<i32>,
     raw_air_sigmet: Option<String>,
     coords: Option<Vec<Vertex>>,
 }
@@ -26,11 +34,16 @@ struct Sigmet {
 #[serde(rename_all = "camelCase")]
 struct Gairmet {
     tag: Option<String>,
+    issue_time: Option<i64>,
     valid_time: Option<String>,
     hazard: Option<String>,
     geom: Option<String>,
     top: Option<String>,
     base: Option<String>,
+    #[serde(rename = "fzlbase")]
+    lowest_freezing: Option<String>,
+    #[serde(rename = "fzltop")]
+    highest_freezing: Option<String>,
     #[serde(rename = "due_to")]
     due_to: Option<String>,
     product: Option<String>,
@@ -85,14 +98,15 @@ pub(super) fn sigmets(bytes: &[u8]) -> Result<Vec<Advisory>, TerminalError> {
 
 pub(super) fn gairmets(bytes: &[u8]) -> Result<GairmetSnapshots, TerminalError> {
     let records: Vec<Gairmet> = parse_list(bytes, "G-AIRMET")?;
-    let mut valid_unix: Vec<i64> = records
-        .iter()
-        .filter_map(|record| iso_to_unix(record.valid_time.as_deref()?))
-        .collect();
-    valid_unix.sort_unstable();
-    valid_unix.dedup();
+    let mut issued_unix: BTreeMap<i64, i64> = BTreeMap::new();
+    for record in &records {
+        if let Some(valid) = record.valid_time.as_deref().and_then(iso_to_unix) {
+            let issued = issued_unix.entry(valid).or_default();
+            *issued = record.issue_time.unwrap_or_default().max(*issued);
+        }
+    }
     Ok(GairmetSnapshots {
-        valid_unix,
+        issued_unix,
         advisories: records.into_iter().filter_map(gairmet).collect(),
     })
 }
@@ -117,11 +131,18 @@ fn sigmet(record: Sigmet) -> Option<Advisory> {
         is_sigmet: true,
         from_unix: record.valid_time_from?,
         to_unix: record.valid_time_to?,
-        base: match record.base_ft {
+        base: match lowest(record.base_ft, record.second_base_ft) {
             Some(feet) if feet > 0 => AdvisoryBase::Feet(feet),
             _ => AdvisoryBase::Surface,
         },
-        top_ft: record.top_ft,
+        top: match record.top_ft.max(record.second_top_ft) {
+            // Only the text tells a top from a height that the tops are above.
+            Some(feet) if says_tops_above(record.raw_air_sigmet.as_deref()) => {
+                AdvisoryTop::Above(feet)
+            }
+            Some(feet) => AdvisoryTop::Feet(feet),
+            None => AdvisoryTop::Unpublished,
+        },
         text: record.raw_air_sigmet,
         outline: outline(record.coords.as_deref()?)?,
     })
@@ -150,11 +171,22 @@ fn gairmet(record: Gairmet) -> Option<Advisory> {
         from_unix: at - SNAPSHOT_HALF_S,
         to_unix: at + SNAPSHOT_HALF_S,
         base: match record.base.as_deref() {
-            Some("FZL") => AdvisoryBase::FreezingLevel,
+            Some("FZL") => AdvisoryBase::FreezingLevel {
+                lowest_ft: record
+                    .lowest_freezing
+                    .as_deref()
+                    .and_then(hundreds)
+                    .unwrap_or(0),
+                highest_ft: record.highest_freezing.as_deref().and_then(hundreds),
+            },
             Some(text) => hundreds(text).map_or(AdvisoryBase::Surface, AdvisoryBase::Feet),
             None => AdvisoryBase::Surface,
         },
-        top_ft: record.top.as_deref().and_then(hundreds),
+        top: record
+            .top
+            .as_deref()
+            .and_then(hundreds)
+            .map_or(AdvisoryTop::Unpublished, AdvisoryTop::Feet),
         text: record.due_to,
         outline: outline(record.coords.as_deref()?)?,
     })
@@ -193,6 +225,17 @@ fn hazard(code: Option<&str>) -> Hazard {
         Some("ASH" | "VA") => Hazard::VolcanicAsh,
         _ => Hazard::Other,
     }
+}
+
+fn lowest(a: Option<i32>, b: Option<i32>) -> Option<i32> {
+    a.into_iter().chain(b).min()
+}
+
+fn says_tops_above(text: Option<&str>) -> bool {
+    text.is_some_and(|text| {
+        let words: Vec<&str> = text.split_whitespace().collect();
+        words.windows(2).any(|pair| pair == ["TOPS", "ABV"])
+    })
 }
 
 fn hundreds(text: &str) -> Option<i32> {

@@ -232,7 +232,7 @@ struct FlightPlanningModelTests {
     private let request = PlanRequest(
         fixes: [newark, solberg], departureElevationFt: 17, destinationElevationFt: 195,
         cruiseAltitudeFt: 2_500, departureUnix: nil, rules: .vfr, cruiseTasKt: 110, cruiseBurnGph: 9,
-        fuelOnBoardGal: 30, alternate: nil
+        fuelOnBoardGal: 30, alternate: nil, corridorWidthNm: PlanCorridor.standardWidthNm
     )
 
     private nonisolated static func metar() -> Data {
@@ -317,6 +317,18 @@ struct FlightPlanningModelTests {
         await settle { controller.planEvaluation() != nil }
         let evaluation = try #require(controller.planEvaluation())
         #expect(evaluation.profile.airspaceCharted)
-        #expect(evaluation.profile.airspaces.contains { $0.classCode == "B" })
+        #expect(evaluation.profile.airspaces.filter { $0.classCode == "B" }.count == 1)
+        for airspace in evaluation.profile.airspaces {
+            #expect(!airspace.shelves.isEmpty)
+            for shelf in airspace.shelves {
+                let there = controller.airspacesAtPoint(latitudeDeg: shelf.latitudeDeg, longitudeDeg: shelf.longitudeDeg)
+                #expect(
+                    there.contains {
+                        $0.airspaceKey == airspace.airspaceKey && $0.altitudeSummary == shelf.altitudeSummary
+                    },
+                    "The profile and the map disagree about \(airspace.name), \(shelf.altitudeSummary)"
+                )
+            }
+        }
     }
 }

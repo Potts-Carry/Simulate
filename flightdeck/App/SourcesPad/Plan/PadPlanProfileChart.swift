@@ -1,123 +1,16 @@
 import FlightDeckKit
 import SwiftUI
 
-/// Places distances and altitudes on a chart.
-struct PadProfileScale {
-    let plot: CGRect
-    let lengthNm: Double
-    let floorFt: Double
-    let topFt: Double
-
-    init(size: CGSize, lengthNm: Double, floorFt: Double, topFt: Double) {
-        plot = CGRect(x: 52, y: 12, width: max(size.width - 64, 1), height: max(size.height - 40, 1))
-        self.lengthNm = max(lengthNm, 0.1)
-        self.floorFt = floorFt
-        self.topFt = max(topFt, floorFt + 500)
-    }
-
-    func x(_ distanceNm: Double) -> CGFloat {
-        plot.minX + plot.width * min(max(distanceNm / lengthNm, 0), 1)
-    }
-
-    func y(_ altitudeFt: Double) -> CGFloat {
-        plot.maxY - plot.height * min(max((altitudeFt - floorFt) / (topFt - floorFt), 0), 1)
-    }
-
-    func distance(at x: CGFloat) -> Double {
-        min(max((x - plot.minX) / plot.width, 0), 1) * lengthNm
-    }
-
-    func path(_ points: [(Double, Double)]) -> Path {
-        Path { path in
-            path.addLines(points.map { CGPoint(x: x($0.0), y: y($0.1)) })
-        }
-    }
-
-    func band(from startNm: Double, to endNm: Double, floorFt: Double, ceilingFt: Double) -> CGRect {
-        CGRect(
-            x: x(startNm), y: y(ceilingFt), width: max(x(endNm) - x(startNm), 2),
-            height: max(y(floorFt) - y(ceilingFt), 2)
-        )
-    }
-
-    func drawGrid(in context: GraphicsContext) {
-        let step = PadProfileMath.step(for: topFt - floorFt)
-        for altitude in stride(from: (floorFt / step).rounded(.up) * step, through: topFt, by: step) {
-            let y = y(altitude)
-            context.stroke(
-                Path { $0.addLines([CGPoint(x: plot.minX, y: y), CGPoint(x: plot.maxX, y: y)]) },
-                with: .color(.padLine.opacity(0.6)), lineWidth: 0.5
-            )
-            context.draw(
-                Text(Int(altitude).formatted(.number.locale(Locale(identifier: "en_US"))))
-                    .font(.caption2.monospacedDigit()).foregroundStyle(.secondary),
-                at: CGPoint(x: plot.minX - 6, y: y), anchor: .trailing
-            )
-        }
-    }
-
-    func drawGround(_ terrain: [(Double, Double)], in context: GraphicsContext) {
-        guard let first = terrain.first, let last = terrain.last, terrain.count >= 2 else { return }
-        var ground = path(terrain)
-        ground.addLine(to: CGPoint(x: x(last.0), y: plot.maxY))
-        ground.addLine(to: CGPoint(x: x(first.0), y: plot.maxY))
-        ground.closeSubpath()
-        context.fill(ground, with: .linearGradient(
-            Gradient(colors: [.padGround, .padGround.opacity(0.55)]),
-            startPoint: CGPoint(x: 0, y: plot.minY), endPoint: CGPoint(x: 0, y: plot.maxY)
-        ))
-    }
-
-    /// Names under the chart, leaving out those that would touch the one before.
-    func drawPoints(_ points: [(name: String, distanceNm: Double)], in context: GraphicsContext) {
-        var free = -CGFloat.infinity
-        for (index, point) in points.enumerated() {
-            let x = x(point.distanceNm)
-            context.stroke(
-                Path { $0.addLines([CGPoint(x: x, y: plot.minY), CGPoint(x: x, y: plot.maxY)]) },
-                with: .color(.padLine.opacity(0.8)), style: StrokeStyle(lineWidth: 0.5, dash: [2, 4])
-            )
-            let name = context.resolve(Text(point.name).font(.caption2.monospacedDigit()).foregroundStyle(.secondary))
-            let width = name.measure(in: plot.size).width
-            let centre = min(max(x, plot.minX + width / 2), plot.maxX - width / 2)
-            let isLast = index == points.count - 1
-            // The destination is always named, so the points just before it give way.
-            let limit = isLast ? .infinity : plot.maxX - 48
-            guard isLast || (centre - width / 2 > free && centre + width / 2 < limit) else { continue }
-            context.draw(name, at: CGPoint(x: centre, y: plot.maxY + 14))
-            free = centre + width / 2 + 8
-        }
-    }
-}
-
-/// Names of the airspace and weather bands, drawn last on a plate so that nothing crosses them.
-private struct PadBandNames {
-    private var placed: [(text: GraphicsContext.ResolvedText, plate: CGRect)] = []
-
-    /// Names a band when the name fits in it and does not cover another one.
-    mutating func add(_ name: String, to band: CGRect, tint: Color, in context: GraphicsContext) {
-        let text = context.resolve(Text(name).font(.caption2.weight(.semibold)).foregroundStyle(tint))
-        let size = text.measure(in: CGSize(width: 400, height: 40))
-        let plate = CGRect(x: band.minX + 4, y: band.minY + 4, width: size.width + 10, height: size.height + 4)
-        guard plate.maxX <= band.maxX, plate.maxY <= band.maxY,
-              !placed.contains(where: { $0.plate.intersects(plate) }) else { return }
-        placed.append((text, plate))
-    }
-
-    func draw(in context: GraphicsContext) {
-        for (text, plate) in placed {
-            context.fill(Path(roundedRect: plate, cornerRadius: 4), with: .color(.padSky))
-            context.draw(text, at: CGPoint(x: plate.midX, y: plate.midY))
-        }
-    }
-}
-
-/// Terrain, airspace, hazards, wind and the planned path.
+/// Terrain, airspace, advisories, wind and the planned path.
+///
+/// What the path crosses has an edge. What only lies in the corridor beside it is fainter, like the
+/// ground there.
 struct PadPlanProfileChart: View {
     let evaluation: PlanEvaluation
     let terrain: [PlanTerrainSample]
     let showsWind: Bool
     @Binding var touchedNm: Double?
+    @Binding var picked: PadProfilePick?
 
     var body: some View {
         GeometryReader { geometry in
@@ -130,17 +23,28 @@ struct PadPlanProfileChart: View {
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 8)
-                        .onChanged { touchedNm = scale.distance(at: $0.location.x) }
+                        .onChanged {
+                            picked = nil
+                            touchedNm = scale.distance(at: $0.location.x)
+                        }
                         .onEnded { _ in touchedNm = nil }
                 )
-                .simultaneousGesture(SpatialTapGesture().onEnded { tap in
-                    touchedNm = touchedNm == nil ? scale.distance(at: tap.location.x) : nil
-                })
+                .simultaneousGesture(SpatialTapGesture().onEnded { tap(at: $0.location, scale) })
         }
         .background(Color.padSky, in: RoundedRectangle(cornerRadius: PadStyle.controlRadius, style: .continuous))
         .accessibilityElement()
         .accessibilityLabel("Side view of the route")
         .accessibilityValue(spoken)
+    }
+
+    /// A second touch without anything there ends the reading.
+    private func tap(at point: CGPoint, _ scale: PadProfileScale) {
+        let pick = PadProfilePick(at: point, in: evaluation.profile, scale: scale)
+        let wasReading = touchedNm != nil
+        withAnimation(.snappy) {
+            picked = pick
+            touchedNm = pick == nil && wasReading ? nil : scale.distance(at: point.x)
+        }
     }
 
     @ViewBuilder
@@ -158,13 +62,26 @@ struct PadPlanProfileChart: View {
 
     private func draw(in context: GraphicsContext, scale: PadProfileScale) {
         let profile = evaluation.profile
+        let ground = PadProfileMath.stretches(of: terrain, lengthNm: evaluation.log.distanceNm)
+        var names = PadProfileNames(scale: scale, track: profile.track)
         scale.drawGrid(in: context)
-        var names = PadBandNames()
+        for stretch in ground {
+            context.fill(
+                scale.ground(stretch.map { ($0.distanceNm, $0.corridorFt) }), with: .color(.padGround.opacity(0.4))
+            )
+        }
         drawAirspace(profile.airspaces, in: context, scale: scale, names: &names)
-        drawHazards(profile.hazards, in: context, scale: scale, names: &names)
+        // Those with a top first, because they have less room for their names.
+        drawHazards(
+            profile.hazards.filter { $0.ceilingFt != nil } + profile.hazards.filter { $0.ceilingFt == nil },
+            in: context, scale: scale, names: &names
+        )
         if showsWind { drawWind(profile.air, in: context, scale: scale) }
         drawFreezingLevel(profile.freezingLevel, in: context, scale: scale)
-        scale.drawGround(terrain.map { ($0.distanceNm, $0.elevationFt) }, in: context)
+        for stretch in ground {
+            scale.drawGround(stretch.map { ($0.distanceNm, $0.elevationFt) }, in: context)
+        }
+        drawSurfaceWind(profile.hazards.filter(\.isAtSurface), in: context, scale: scale, names: &names)
         scale.drawPoints(points, in: context)
         context.stroke(
             scale.path(profile.track.map { ($0.distanceNm, $0.altitudeFt) }), with: .color(PadTheme.plan),
@@ -185,49 +102,93 @@ struct PadPlanProfileChart: View {
 
     private func drawAirspace(
         _ airspaces: [PlanProfile.Airspace], in context: GraphicsContext, scale: PadProfileScale,
-        names: inout PadBandNames
+        names: inout PadProfileNames
     ) {
-        for airspace in airspaces where airspace.floorFt < scale.topFt {
-            let isControlled = airspace.classCode.count == 1
-            let tint = isControlled ? PadTheme.accent : PadTheme.caution
-            let band = scale.band(
-                from: airspace.startNm, to: airspace.endNm, floorFt: airspace.floorFt, ceilingFt: airspace.ceilingFt
+        for airspace in airspaces where !airspace.shape.onPath.isEmpty {
+            context.fill(scale.shape(airspace.shape.inCorridor), with: .color(airspace.tint.opacity(0.07)))
+        }
+        // Small ones last, so that a large one does not cover them.
+        for airspace in airspaces.sorted(by: { $0.endNm - $0.startNm > $1.endNm - $1.startNm }) {
+            let shape = scale.shape(airspace.outlines)
+            let isBeside = airspace.shape.onPath.isEmpty
+            context.fill(shape, with: .color(airspace.tint.opacity(isBeside ? 0.12 : 0.18)))
+            context.stroke(
+                shape, with: .color(airspace.tint.opacity(isBeside ? 0.45 : 0.85)),
+                style: StrokeStyle(lineWidth: 1, dash: airspace.classCode.uppercased() == "D" ? [5, 3] : [])
             )
-            let shape = Path(roundedRect: band, cornerRadius: 3)
-            context.fill(shape, with: .color(tint.opacity(0.10)))
-            context.stroke(shape, with: .color(tint.opacity(0.55)), lineWidth: 1)
-            names.add(isControlled ? airspace.classCode : airspace.name, to: band, tint: tint, in: context)
+        }
+        for pick in picked?.airspaces(in: evaluation.profile) ?? [] {
+            let shape = scale.shape(pick.shelf?.shape ?? pick.airspace.shape.inCorridor)
+            context.fill(shape, with: .color(pick.airspace.tint.opacity(0.3)))
+            context.stroke(shape, with: .color(pick.airspace.tint), lineWidth: 2)
+        }
+        for airspace in airspaces where airspace.isRestriction {
+            let place = airspace.abeam.map { ", \($0.distance) \($0.side.rawValue)" } ?? ""
+            names.point(airspace.shortName + place, to: airspace.outlines, tint: airspace.tint, context: context)
+        }
+        for airspace in airspaces where !airspace.isRestriction {
+            names.add([airspace.shortName, airspace.placeName], in: airspace.outlines, tint: airspace.tint, context: context)
         }
     }
 
     private func drawHazards(
         _ hazards: [PlanProfile.Hazard], in context: GraphicsContext, scale: PadProfileScale,
-        names: inout PadBandNames
+        names: inout PadProfileNames
     ) {
-        for hazard in hazards where hazard.floorFt < scale.topFt {
-            let band = scale.band(
-                from: hazard.startNm, to: hazard.endNm, floorFt: hazard.floorFt,
-                ceilingFt: hazard.ceilingFt ?? scale.topFt
-            )
+        for hazard in hazards where !hazard.isAtSurface {
             let tint = hazard.isSigmet ? PadTheme.warning : PadTheme.caution
+            let isBeside = hazard.shape.onPath.isEmpty
+            let outlines = isBeside ? hazard.shape.inCorridor : hazard.shape.onPath
+            let shape = scale.shape(outlines)
+            let area = shape.boundingRect
+            guard !area.isNull else { continue }
+            // Without a published top it fades out, because how far up it reaches is not known.
+            func shade(_ strength: Double) -> GraphicsContext.Shading {
+                .linearGradient(
+                    Gradient(colors: [tint.opacity(hazard.ceilingFt == nil ? 0 : strength), tint.opacity(strength)]),
+                    startPoint: CGPoint(x: 0, y: area.minY), endPoint: CGPoint(x: 0, y: area.maxY)
+                )
+            }
+            if !isBeside { context.fill(scale.shape(hazard.shape.inCorridor), with: shade(0.07)) }
             var stripes = context
-            stripes.clip(to: Path(band))
+            stripes.clip(to: shape)
             stripes.stroke(
                 Path { path in
-                    for offset in stride(from: -band.height, to: band.width, by: 12) {
-                        path.move(to: CGPoint(x: band.minX + offset, y: band.maxY))
-                        path.addLine(to: CGPoint(x: band.minX + offset + band.height, y: band.minY))
+                    for offset in stride(from: -area.height, to: area.width, by: 12) {
+                        path.move(to: CGPoint(x: area.minX + offset, y: area.maxY))
+                        path.addLine(to: CGPoint(x: area.minX + offset + area.height, y: area.minY))
                     }
                 },
-                with: .color(tint.opacity(hazard.onPath ? 0.45 : 0.22)), lineWidth: 2
+                with: shade(hazard.onPath ? 0.35 : 0.2), lineWidth: 1.5
             )
-            context.stroke(Path(band), with: .color(tint.opacity(0.7)), lineWidth: 1)
-            names.add(hazard.hazard.words, to: band, tint: tint, in: context)
+            context.stroke(shape, with: shade(isBeside ? 0.4 : 0.6), lineWidth: 1)
+            if hazard.ceilingFt == nil {
+                names.label(hazard.hazard.words, in: area, tint: tint, context: context)
+            } else {
+                names.add([hazard.hazard.words], in: outlines, tint: tint, context: context)
+            }
+        }
+    }
+
+    private func drawSurfaceWind(
+        _ hazards: [PlanProfile.Hazard], in context: GraphicsContext, scale: PadProfileScale,
+        names: inout PadProfileNames
+    ) {
+        for hazard in hazards {
+            let ends = scale.x(hazard.startNm)...max(scale.x(hazard.endNm), scale.x(hazard.startNm) + 1)
+            let line = Path { path in
+                path.addLines(stride(from: ends.lowerBound, through: ends.upperBound, by: 2).map { x in
+                    CGPoint(x: x, y: scale.y(PadProfileMath.elevation(terrain, at: scale.distance(at: x)) ?? 0))
+                })
+            }
+            context.stroke(line, with: .color(PadTheme.caution.opacity(hazard.onPath ? 1 : 0.6)), lineWidth: 3)
+            let above = line.boundingRect.insetBy(dx: 0, dy: -PadStyle.target).offsetBy(dx: 0, dy: -PadStyle.target)
+            names.label(hazard.hazard.words, in: above, tint: PadTheme.caution, context: context)
         }
     }
 
     private func drawFreezingLevel(
-        _ points: [PlanProfile.FreezingPoint], in context: GraphicsContext, scale: PadProfileScale
+        _ points: [PlanProfile.Point], in context: GraphicsContext, scale: PadProfileScale
     ) {
         guard let last = points.last, points.contains(where: { $0.altitudeFt < scale.topFt }) else { return }
         context.stroke(
@@ -254,8 +215,10 @@ struct PadPlanProfileChart: View {
 
     private var spoken: String {
         let hazards = evaluation.profile.hazards.filter(\.onPath).map(\.hazard.words)
+        let entered = evaluation.profile.airspaces.filter { $0.entered != nil }.map(\.name)
         return "Up to \(PadFormat.altitude(evaluation.log.topAltitudeFt)) over "
             + "\(String(format: "%.0f", evaluation.log.distanceNm)) nautical miles. "
+            + (entered.isEmpty ? "" : "Through \(entered.joined(separator: ", ")). ")
             + (hazards.isEmpty ? "No advisories on the path." : "On the path: \(hazards.joined(separator: ", ")).")
     }
 }
@@ -284,74 +247,5 @@ enum PadWindBarb {
                 fives -= 2
             }
         }
-    }
-}
-
-/// The approach seen from the side, with the altitude at each fix.
-struct PadPlanApproachChart: View {
-    let snapshot: VerticalProfileSnapshot
-
-    var body: some View {
-        Canvas { context, size in
-            let scale = PadProfileScale(
-                size: size, lengthNm: snapshot.totalDistanceNm, floorFt: snapshot.minChartFt, topFt: snapshot.maxChartFt
-            )
-            scale.drawGrid(in: context)
-            scale.drawGround(snapshot.terrainSamples.map { ($0.distanceNm, $0.elevationFt) }, in: context)
-            scale.drawPoints(snapshot.fixes.map { (name: $0.ident, distanceNm: $0.distanceNm) }, in: context)
-            context.stroke(
-                scale.path(descent), with: .color(PadTheme.plan),
-                style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)
-            )
-            drawDescentPoint(in: context, scale: scale)
-            drawOwnship(in: context, scale: scale)
-        }
-        .frame(height: 220)
-        .background(Color.padSky, in: RoundedRectangle(cornerRadius: PadStyle.controlRadius, style: .continuous))
-        .accessibilityElement()
-        .accessibilityLabel("Side view of the approach")
-        .accessibilityValue(snapshot.fixes.map { "\($0.ident) \($0.constraintLabel)" }.joined(separator: ", "))
-    }
-
-    private var isStepDown: Bool { snapshot.guidanceMode == .nonPrecisionStepdown }
-
-    private var descent: [(Double, Double)] {
-        guard isStepDown else {
-            return snapshot.fixes.compactMap { fix in fix.glidepathAltitudeFt.map { (fix.distanceNm, $0) } }
-        }
-        var path: [(Double, Double)] = []
-        for fix in snapshot.fixes {
-            guard let altitude = fix.stepdownAltitudeFt else { continue }
-            if let before = path.last { path.append((fix.distanceNm, before.1)) }
-            path.append((fix.distanceNm, altitude))
-        }
-        return path
-    }
-
-    /// Visual descent point: from here a normal descent reaches the runway.
-    private func drawDescentPoint(in context: GraphicsContext, scale: PadProfileScale) {
-        guard isStepDown, let distance = snapshot.vdpDistanceNm,
-              let minimum = snapshot.minimumDescentAltitudeFt else { return }
-        let point = CGPoint(x: scale.x(distance), y: scale.y(minimum))
-        context.stroke(
-            Path {
-                $0.addLines([
-                    CGPoint(x: point.x - 5, y: point.y - 9), point, CGPoint(x: point.x + 5, y: point.y - 9),
-                ])
-            },
-            with: .color(PadTheme.caution), lineWidth: 2
-        )
-        context.draw(
-            Text("VDP").font(.caption2.weight(.semibold)).foregroundStyle(PadTheme.caution),
-            at: CGPoint(x: point.x, y: point.y - 11), anchor: .bottom
-        )
-    }
-
-    private func drawOwnship(in context: GraphicsContext, scale: PadProfileScale) {
-        guard let distance = snapshot.ownshipDistanceNm, let altitude = snapshot.ownshipAltitudeFt else { return }
-        let point = CGPoint(x: scale.x(distance), y: scale.y(altitude))
-        context.fill(
-            Path(ellipseIn: CGRect(x: point.x - 6, y: point.y - 6, width: 12, height: 12)), with: .color(PadTheme.active)
-        )
     }
 }
