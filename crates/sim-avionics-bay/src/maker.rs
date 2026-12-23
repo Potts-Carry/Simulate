@@ -1,0 +1,69 @@
+//! Who equips an aircraft, and what a set of avionics is given with its power.
+
+use std::fmt;
+use std::sync::Arc;
+
+use sim_geo::Geodetic;
+
+use crate::InstalledAvionics;
+
+/// The aircraft flown, as far as it decides what is installed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tail<'a> {
+    /// Id of the aircraft's package, such as `c172s`.
+    pub aircraft: &'a str,
+    /// Id of the livery it wears; two aeroplanes of one type can be equipped apart.
+    pub livery: &'a str,
+    /// The registration painted on it.
+    pub registration: &'a str,
+}
+
+/// Installs avionics of one make.
+///
+/// What outlives the power, such as stored routes, is the maker's to keep: it has each set
+/// it switched off, and gives the next one what that is to remember.
+pub trait AvionicsMaker {
+    /// Whether the avionics belong in the aircraft `tail`.
+    fn fits(&self, tail: &Tail<'_>) -> bool;
+
+    /// Switches a set on in the aircraft `tail`, which it [`fits`](Self::fits).
+    fn switch_on(&self, tail: &Tail<'_>, power: PowerOn) -> Box<dyn InstalledAvionics>;
+}
+
+/// What a set is given when it is switched on.
+#[derive(Debug, Clone)]
+pub struct PowerOn {
+    /// Seconds the power has been on already: none on the ground, and long enough to have
+    /// started in a flight that begins in the air.
+    pub on_for_s: f64,
+    /// The ground of the simulated world.
+    pub ground: Ground,
+}
+
+/// Height of the ground above mean sea level, metres, where it is known.
+type HeightAt = dyn Fn(&Geodetic) -> Option<f64> + Send + Sync;
+
+/// The ground the wheels stand on, to look heights up in. It is the terrain model's and
+/// never a display's imagery.
+#[derive(Clone)]
+pub struct Ground(Arc<HeightAt>);
+
+impl Ground {
+    /// Ground whose height above mean sea level in metres `height_msl_m` tells. Unknown
+    /// ground is `None` and never sea level: a terrain alert would go quiet over it.
+    pub fn new(height_msl_m: impl Fn(&Geodetic) -> Option<f64> + Send + Sync + 'static) -> Self {
+        Self(Arc::new(height_msl_m))
+    }
+
+    /// Height of the ground at `place` above mean sea level, metres, where it is known.
+    #[must_use]
+    pub fn height_msl_m(&self, place: &Geodetic) -> Option<f64> {
+        (self.0)(place)
+    }
+}
+
+impl fmt::Debug for Ground {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Ground")
+    }
+}

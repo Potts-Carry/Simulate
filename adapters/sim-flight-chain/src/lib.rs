@@ -5,9 +5,11 @@
 //! is an Aviate kernel on an [`Airframe`], fed by the vehicle's sensor
 //! suite. [`HostChain`] puts it under Pilotage's embeddable host core,
 //! which flies a route on it through the MAVLink bytes the board and the
-//! core exchange. The C172 flies this way.
+//! core exchange. The C172 flies this way. [`AttitudeServos`] lets avionics
+//! installed in it use the flight controller as their autopilot's servos.
 
 mod airframe;
+mod attitude_servos;
 mod avionics;
 mod c172_airframe;
 mod c172_vehicle;
@@ -16,6 +18,7 @@ mod host_chain;
 mod hosted_board;
 
 pub use airframe::{Airframe, SharedAir};
+pub use attitude_servos::AttitudeServos;
 pub use avionics::{FcAirData, FcAvionics, FcTargets};
 pub use c172_airframe::{C172Airframe, C172AirframeSnapshot, C172Start, C172Variant, ServoShares};
 pub use c172_vehicle::{
