@@ -29,6 +29,7 @@ rules=(
     'outline|\.strokeBorder\('
     'capsule|Capsule\(\)'
     'dialog that points at a section|\.confirmationDialog\('
+    'row dimmed because it opens nothing|\.disabled\((on[A-Z][A-Za-z]*|[A-Za-z]+\.text) == nil\)'
     'internal issue number in text|"[^"]*\([A-Z]-[0-9]{2}[^"]*"'
 )
 

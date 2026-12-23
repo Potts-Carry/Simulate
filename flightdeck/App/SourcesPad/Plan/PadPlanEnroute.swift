@@ -92,7 +92,7 @@ private struct PadPlanHazardRow: View {
     @State private var showsText = false
 
     var body: some View {
-        Button { withAnimation(.snappy) { showsText.toggle() } } label: {
+        PadRowButton(action: hazard.text == nil ? nil : { withAnimation(.snappy) { showsText.toggle() } }) {
             HStack(alignment: .firstTextBaseline, spacing: PadStyle.Space.medium) {
                 Image(systemName: hazard.hazard.symbol)
                     .foregroundStyle(hazard.onPath ? PadTheme.caution : .secondary)
@@ -119,8 +119,6 @@ private struct PadPlanHazardRow: View {
             }
             .padRow()
         }
-        .buttonStyle(.plain)
-        .disabled(hazard.text == nil)
     }
 }
 
@@ -160,11 +158,10 @@ struct PadPlanAirAloftSection: View {
     }
 
     private var freezing: String {
-        let heights = evaluation.profile.freezingLevel.map { ($0.altitudeFt / 100).rounded() * 100 }
-        guard let low = heights.min(), let high = heights.max() else { return "Above the forecast levels" }
-        if high < 100 { return "At the surface" }
-        if high - low < 300 { return PadFormat.msl(high) }
-        return "\(low < 100 ? "Surface" : PadFormat.altitude(low)) to \(PadFormat.msl(high))"
+        guard let range = evaluation.profile.freezingRange else { return "Above the forecast levels" }
+        if range.highFt < 100 { return "At the surface" }
+        if range.isNarrow { return PadFormat.msl(range.lowFt) }
+        return "\(range.lowFt < 100 ? "Surface" : PadFormat.altitude(range.lowFt)) to \(PadFormat.msl(range.highFt))"
     }
 
     private var note: String? {
