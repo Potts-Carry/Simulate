@@ -217,6 +217,67 @@ fn a_chart_draws_the_style_it_was_last_given() {
     assert_eq!(chart_middle(&mut chart, 32), [0, 0, 255]);
 }
 
+/// A chart letters its features only when it is asked to: a host that draws the names
+/// itself must not get them twice.
+#[test]
+fn a_chart_letters_its_features_only_when_asked() {
+    let Some(gpu) = try_host_gpu() else {
+        return;
+    };
+    let (_, _, runtime) = sample_scenery_and_runtime(gpu);
+    let lettered = |labels: bool| {
+        let mut style = flat_style("mercator", "#000000");
+        style.sources.insert(
+            "place".to_owned(),
+            serde_json::from_value(serde_json::json!({
+                "type": "geojson",
+                "data": { "type": "Feature", "properties": {},
+                    "geometry": { "type": "Point", "coordinates": [-75.5, 39.0] } }
+            }))
+            .expect("source"),
+        );
+        style
+            .add_layer(
+                serde_json::json!({
+                    "id": "name", "type": "symbol", "source": "place",
+                    "layout": { "text-field": "DOVER", "text-size": 24 },
+                    "paint": { "text-color": "#ffffff" }
+                }),
+                None,
+            )
+            .expect("symbol layer");
+        let mut chart = InstrumentMapSurface::new(
+            &runtime,
+            InstrumentMapSpec {
+                style,
+                mode: InstrumentMapMode::Chart2d {
+                    min_interval: Duration::ZERO,
+                    labels,
+                },
+                ..chart_spec("lettered", [128, 128])
+            },
+        )
+        .expect("chart");
+        for frame in 1..=400_u64 {
+            chart
+                .render_chart_if_dirty(Duration::from_millis(frame * 50), camera(), None)
+                .expect("chart frame");
+            if !chart.needs_redraw() {
+                break;
+            }
+            std::thread::yield_now();
+        }
+        let rgba = chart.read_rgba().expect("rgba");
+        rgba.as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| p[0] > 128)
+            .count()
+    };
+    assert_eq!(lettered(false), 0);
+    assert!(lettered(true) > 50, "five letters of 24 px");
+}
+
 /// Relief in a conformal style is draped over the terrain; without it the terrain is
 /// shaded by the procedural relief.
 #[test]

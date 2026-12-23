@@ -74,3 +74,6 @@ fn place<'a>(
     *out = mesh.into_vertices();
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
