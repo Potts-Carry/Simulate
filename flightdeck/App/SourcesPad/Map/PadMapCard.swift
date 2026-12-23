@@ -1,3 +1,4 @@
+import FlightDeckKit
 import SwiftUI
 
 /// A card about one spot of the map, placed so that the spot stays visible where there is room.
@@ -7,62 +8,43 @@ struct PadMapCard<Content: View>: View {
     @ViewBuilder let content: Content
 
     @Environment(\.padLayoutContext) private var layout
+    @Environment(\.padDockHeight) private var dockHeight
+
+    private static var sideMargin: CGFloat { 14 }
 
     var body: some View {
-        let place = PadMapCardPlace(spot: spot, viewport: viewport, layout: layout)
+        let place = MapCardPlace(spot: spot, free: free)
         content
             .frame(width: place.frame.width)
             .padFloatingPanel()
             // Larger text would leave no room for the map, and the same facts are in the details.
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            .frame(width: place.frame.width, height: place.frame.height, alignment: place.alignment)
+            .frame(width: place.frame.width, height: place.frame.height, alignment: place.side.alignment)
             .position(x: place.frame.midX, y: place.frame.midY)
     }
-}
 
-/// The room a card may take, and the side of it that touches the spot.
-struct PadMapCardPlace {
-    let frame: CGRect
-    let alignment: Alignment
-
-    private static let largest = CGSize(width: 380, height: 520)
-    private static let sideMargin: CGFloat = 14
-    private static let gap: CGFloat = 30
-
-    init(spot: CGPoint, viewport: CGSize, layout: PadLayoutContext) {
+    /// The map between the controls at its top and everything that stands at its bottom.
+    private var free: CGRect {
         let safe = layout.safeAreaInsets
         let isShort = layout.isShortHeight
         let left = max(Self.sideMargin, safe.leading)
-        let right = viewport.width - max(Self.sideMargin, safe.trailing)
-        // The controls at the top and bottom of the map stay free.
         let top = max(safe.top + (isShort ? 52 : 62), isShort ? 56 : 74)
-        let bottom = viewport.height
-            - max(safe.bottom + (isShort ? 62 : layout.isCompact ? 96 : 76), isShort ? 66 : 88)
-        var size = CGSize(
-            width: min(Self.largest.width, max(right - left, 260)),
-            height: min(Self.largest.height, max(bottom - top, 160))
+        let bottom = viewport.height - safe.bottom - layout.bottomChromePadding - dockHeight - PadStyle.Space.small
+        return CGRect(
+            x: left, y: top,
+            width: max(viewport.width - max(Self.sideMargin, safe.trailing) - left, 0), height: max(bottom - top, 0)
         )
-        func clamped(_ value: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat { min(max(value, low), max(high, low)) }
+    }
+}
 
-        let origin: CGPoint
-        if right - left >= size.width + 100 {
-            // Slightly past the middle, so that a spot in the middle keeps the card on the usual side.
-            let x = spot.x > viewport.width * 0.52 ? spot.x - Self.gap - size.width : spot.x + Self.gap
-            origin = CGPoint(x: x, y: spot.y - size.height / 2)
-            alignment = .center
-        } else {
-            let above = spot.y - Self.gap - top
-            let below = bottom - spot.y - Self.gap
-            let isAbove = above > below
-            // Lower rather than over the spot. The card scrolls, but not in less than this.
-            size.height = min(size.height, max(above, below, 280))
-            origin = CGPoint(x: left, y: isAbove ? spot.y - Self.gap - size.height : spot.y + Self.gap)
-            alignment = isAbove ? .bottom : .top
+private extension MapCardPlace.Side {
+    /// Where a card that needs less than its room stands in it: at the spot.
+    var alignment: Alignment {
+        switch self {
+        case .beside: .center
+        case .above: .bottom
+        case .below: .top
         }
-        frame = CGRect(
-            x: clamped(origin.x, left, right - size.width), y: clamped(origin.y, top, bottom - size.height),
-            width: size.width, height: size.height
-        )
     }
 }
 
