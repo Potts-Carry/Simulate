@@ -156,6 +156,43 @@ extension FlightDeckController {
         activeCockpitFplPrompt = prompt
     }
 
+    /// Takes a notice away once what it says is no longer so, such as after an undone change.
+    private func withdrawSettledCockpitPrompt(nowUnix: Int64) {
+        guard let prompt = activeCockpitFplPrompt, !isStillTrue(prompt, nowUnix: nowUnix) else { return }
+        activeCockpitFplPrompt = nil
+    }
+
+    private func isStillTrue(_ prompt: CockpitFplPhasePrompt, nowUnix: Int64) -> Bool {
+        func status(of planId: String) -> FilingStatus? {
+            let record = activeFlightPlanRecord.flatMap { $0.id == planId ? $0 : nil }
+                ?? flightPlanRecords.first { $0.id == planId }
+            guard case let .filed(meta) = record?.filing else { return nil }
+            return meta.status
+        }
+        switch prompt {
+        case let .sarOverdue(planId, _, _):
+            return flightPlanListView.items.contains { $0.planId == planId && $0.statusBadge == .overdue }
+        case let .activateVfrOnTakeoff(planId, _):
+            return status(of: planId) == .proposed
+        case let .closeVfrOnLanding(planId, _, _):
+            return [.active, .overdue].contains(status(of: planId))
+        case let .atcAmendmentReceived(planId, _, _):
+            return activeFlightPlanRecord?.id == planId && activeFlightPlanRecord?.standby?.source == .atcAmendment
+        case let .unfiledLocalChanges(planId, _, _):
+            return unfiledChanges(nowUnix: nowUnix)?.planId == planId
+        case .sendRouteToPanel:
+            return true
+        }
+    }
+
+    /// Set while the active plan differs from what Flight Service has.
+    private func unfiledChanges(nowUnix: Int64) -> (planId: String, form: FlightPlanFormState)? {
+        guard let record = activeFlightPlanRecord, case .filed = record.filing,
+              let form = try? FplBridge.planFormInit(record: record, authGate: authSessionGate, nowUnix: nowUnix),
+              form.hasUnfiledLocalChanges else { return nil }
+        return (record.id, form)
+    }
+
     internal func evaluatePanelRouteChangePrompt() {
         guard isGarminAccessoryConnected else { return }
         let summary = flightPlanRouteSummary
@@ -171,6 +208,7 @@ extension FlightDeckController {
         wasAirborne: Bool? = nil,
         nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
     ) {
+        withdrawSettledCockpitPrompt(nowUnix: nowUnix)
         let own = ownship ?? latestFrame?.ownship
         let suggestedAirport: String? = if let lat = own?.latitudeDeg, let lon = own?.longitudeDeg {
             nearestAirportIdent(nearLatitudeDeg: lat, longitudeDeg: lon)
@@ -255,13 +293,10 @@ extension FlightDeckController {
         }
 
         // 4. Unfiled local changes on active filed record
-        if let rec = activeFlightPlanRecord,
-           case .filed = rec.filing,
-           let form = try? FplBridge.planFormInit(record: rec, authGate: authSessionGate, nowUnix: nowUnix),
-           form.hasUnfiledLocalChanges {
+        if let (planId, form) = unfiledChanges(nowUnix: nowUnix) {
             let canAmend = form.capability(for: "amend")?.enabled ?? false
             proposeCockpitFplPrompt(
-                .unfiledLocalChanges(planId: rec.id, canAmendRemotely: canAmend, diffSummary: form.filedDiffSummary)
+                .unfiledLocalChanges(planId: planId, canAmendRemotely: canAmend, diffSummary: form.filedDiffSummary)
             )
         }
     }

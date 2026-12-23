@@ -563,3 +563,8 @@ enum PadFormat {
         return "\(minutes / 60) h \(minutes % 60) min ago"
     }
 }
+
+extension String {
+    /// For a phrase that continues a sentence.
+    var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
+}

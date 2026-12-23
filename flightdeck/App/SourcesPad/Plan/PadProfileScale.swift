@@ -7,9 +7,17 @@ struct PadProfileScale {
     let lengthNm: Double
     let floorFt: Double
     let topFt: Double
+    private let textScale: CGFloat
 
-    init(size: CGSize, lengthNm: Double, floorFt: Double, topFt: Double) {
-        plot = CGRect(x: 52, y: 12, width: max(size.width - 64, 1), height: max(size.height - 40, 1))
+    /// `textScale` is the size of the chart's text relative to the default. The margins that hold the
+    /// altitudes and the names of the points grow with it.
+    init(size: CGSize, textScale: CGFloat, lengthNm: Double, floorFt: Double, topFt: Double) {
+        let margin = CGSize(width: 10 + 42 * textScale, height: 28 * textScale)
+        plot = CGRect(
+            x: margin.width, y: 12,
+            width: max(size.width - margin.width - 12, 1), height: max(size.height - margin.height - 12, 1)
+        )
+        self.textScale = textScale
         self.lengthNm = max(lengthNm, 0.1)
         self.floorFt = floorFt
         self.topFt = max(topFt, floorFt + 500)
@@ -113,9 +121,9 @@ struct PadProfileScale {
             let centre = min(max(x, plot.minX + width / 2), plot.maxX - width / 2)
             let isLast = index == points.count - 1
             // The destination is always named, so the points just before it give way.
-            let limit = isLast ? .infinity : plot.maxX - 48
+            let limit = isLast ? .infinity : plot.maxX - 48 * textScale
             guard isLast || (centre - width / 2 > free && centre + width / 2 < limit) else { continue }
-            context.draw(name, at: CGPoint(x: centre, y: plot.maxY + 14))
+            context.draw(name, at: CGPoint(x: centre, y: plot.maxY + 14 * textScale))
             free = centre + width / 2 + 8
         }
     }

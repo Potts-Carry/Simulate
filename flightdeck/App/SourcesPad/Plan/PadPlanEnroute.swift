@@ -102,7 +102,7 @@ private struct PadPlanHazardRow: View {
                     Text(hazard.hazard.words).font(.padBody)
                     Text(
                         "\(hazard.place), \(hazard.limits), "
-                            + "\(String(format: "%.0f to %.0f NM", hazard.startNm, hazard.endNm)) from departure"
+                            + "\(PadPlanWords.stretch(from: hazard.startNm, to: hazard.endNm).lowercasedFirst) from departure"
                     )
                     .font(.padDetail)
                     .foregroundStyle(.secondary)

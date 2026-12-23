@@ -278,7 +278,7 @@ extension FlightDeckController {
         if flightPlanRouteSummary != previousRouteSummary {
             evaluatePanelRouteChangePrompt()
         }
-        if activePlanHasUnfiledLocalChanges {
+        if activePlanHasUnfiledLocalChanges || activeCockpitFplPrompt != nil {
             evaluateCockpitFplPhasePrompts()
         }
     }
@@ -1035,28 +1035,37 @@ extension FlightDeckController {
         } else if altFt > 0 {
             record.plan.cruisingLevel = .altitudeHundredsFt(UInt16(clamping: max(altFt / 100, 1)))
         }
-        let after = record.plan
-        let isSameFlight = after.departure == before.departure && after.destination == before.destination
-            && after.routeRaw == before.routeRaw && after.cruisingSpeed == before.cruisingSpeed
-            && after.cruisingLevel == before.cruisingLevel
-        if !isSameFlight || after.totalEet == nil { estimateTimeEnRoute(of: &record, distanceNm: distanceNm) }
+        if case let .filed(meta) = record.filing, record.plan.isSameFlight(as: meta.lastSyncedSnapshot) {
+            // Going back to the flight that was filed also goes back to its time.
+            if !record.plan.isSameFlight(as: before) { record.plan.totalEet = meta.lastSyncedSnapshot.totalEet }
+        } else if !record.plan.isSameFlight(as: before) || record.plan.totalEet == nil {
+            estimateTimeEnRoute(of: &record, distanceNm: distanceNm)
+        }
     }
 
     /// Enters the still-air time until the planned one, which takes the winds into account, is known.
     func estimateTimeEnRoute(of record: inout FlightPlanRecord, distanceNm: Double) {
-        guard distanceNm > 0.1 else { return }
-        let minutes = distanceNm / max(plannedCruiseKtas, 1) * 60
-        record.plan.totalEet = DurationHm(totalMinutes: UInt16(clamping: max(Int(minutes.rounded()), 1)))
-        estimatedTimeEnRoute = record.plan.totalEet.map { (record.id, $0) }
+        guard let time = stillAirTime(distanceNm: distanceNm) else { return }
+        record.plan.totalEet = time
+        estimatedTimeEnRoute = (record.id, time)
     }
 
-    /// Replaces an estimated time en route with the planned one. A time that the pilot entered and
-    /// a plan that has been filed stay as they are.
+    private func stillAirTime(distanceNm: Double) -> DurationHm? {
+        guard distanceNm > 0.1 else { return nil }
+        let minutes = distanceNm / max(plannedCruiseKtas, 1) * 60
+        return DurationHm(totalMinutes: UInt16(clamping: max(Int(minutes.rounded()), 1)))
+    }
+
+    /// Replaces an estimated time en route with the planned one. A time that the pilot entered stays,
+    /// and so does the time of a flight as it was filed.
     func adoptPlannedTimeEnRoute(seconds: Double) {
-        guard var record = authoritativePlanRecord, case .draft = record.filing, let estimate = estimatedTimeEnRoute, estimate.planId == record.id,
-              record.plan.totalEet == estimate.time else { return }
+        guard var record = authoritativePlanRecord, let entered = record.plan.totalEet else { return }
+        if case let .filed(meta) = record.filing, record.plan.isSameFlight(as: meta.lastSyncedSnapshot) { return }
+        // After a launch nothing says any more that a time was an estimate, except the time itself.
+        let estimate = estimatedTimeEnRoute.flatMap { $0.planId == record.id ? $0.time : nil }
+            ?? stillAirTime(distanceNm: computeTotalDistanceNm(waypoints: flightPlanWaypoints))
         let planned = DurationHm(totalMinutes: UInt16(clamping: max(Int((seconds / 60).rounded()), 1)))
-        guard planned != estimate.time else { return }
+        guard entered == estimate, planned != entered else { return }
         record.plan.totalEet = planned
         estimatedTimeEnRoute = (record.id, planned)
         commitAuthoritativePlan(record, recordUndo: false)

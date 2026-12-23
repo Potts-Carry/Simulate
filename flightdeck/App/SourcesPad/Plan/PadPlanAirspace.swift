@@ -32,7 +32,8 @@ extension PlanProfile.Airspace {
 
 enum PadPlanWords {
     static func stretch(from startNm: Double, to endNm: Double) -> String {
-        String(format: "%.0f to %.0f NM", startNm, endNm)
+        let (start, end) = (startNm.rounded(), endNm.rounded())
+        return start == end ? String(format: "At %.0f NM", start) : String(format: "%.0f to %.0f NM", start, end)
     }
 }
 

@@ -11,11 +11,12 @@ struct PadPlanProfileChart: View {
     let showsWind: Bool
     @Binding var touchedNm: Double?
     @Binding var picked: PadProfilePick?
+    @ScaledMetric(relativeTo: .caption2) private var textScale: CGFloat = 1
 
     var body: some View {
         GeometryReader { geometry in
             let scale = PadProfileScale(
-                size: geometry.size, lengthNm: evaluation.log.distanceNm,
+                size: geometry.size, textScale: textScale, lengthNm: evaluation.log.distanceNm,
                 floorFt: min(terrain.map(\.elevationFt).min() ?? 0, 0), topFt: evaluation.profile.topFt
             )
             Canvas { context, _ in draw(in: context, scale: scale) }

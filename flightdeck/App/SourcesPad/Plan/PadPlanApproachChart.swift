@@ -4,11 +4,13 @@ import SwiftUI
 /// The approach seen from the side, with the altitude at each fix.
 struct PadPlanApproachChart: View {
     let snapshot: VerticalProfileSnapshot
+    @ScaledMetric(relativeTo: .caption2) private var textScale: CGFloat = 1
 
     var body: some View {
         Canvas { context, size in
             let scale = PadProfileScale(
-                size: size, lengthNm: snapshot.totalDistanceNm, floorFt: snapshot.minChartFt, topFt: snapshot.maxChartFt
+                size: size, textScale: textScale, lengthNm: snapshot.totalDistanceNm,
+                floorFt: snapshot.minChartFt, topFt: snapshot.maxChartFt
             )
             scale.drawGrid(in: context)
             scale.drawGround(snapshot.terrainSamples.map { ($0.distanceNm, $0.elevationFt) }, in: context)

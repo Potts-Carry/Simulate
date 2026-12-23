@@ -44,6 +44,26 @@ struct FplRouteAndStandbySyncTests {
         ctrl.commitAuthoritativePlan(record)
         ctrl.adoptPlannedTimeEnRoute(seconds: 7_200)
         #expect(filed() == faster)
+
+        // An amendment is a new flight, so it gets the planned time.
+        ctrl.setFlightPlanCodes(["KEWR", "SBJ", "KDOV"])
+        ctrl.adoptPlannedTimeEnRoute(seconds: 7_200)
+        #expect(filed() == 120)
+        #expect(ctrl.activeCockpitFplPrompt?.id == "unfiledLocalChanges:\(record.id)")
+        ctrl.setFlightPlanCodes(["KEWR", "KDOV"])
+        #expect(filed() == faster)
+        #expect(ctrl.activeCockpitFplPrompt == nil)
+    }
+
+    @Test("A time that was only estimated follows the planned one after a relaunch")
+    func estimateSurvivesARelaunch() throws {
+        let (first, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        first.setFlightPlanCodes(["KEWR", "KDOV"])
+        let stillAir = try #require(first.authoritativePlanRecord?.plan.totalEet)
+        first.estimatedTimeEnRoute = nil
+        first.adoptPlannedTimeEnRoute(seconds: Double(stillAir.totalMinutes) * 60 + 600)
+        #expect(first.authoritativePlanRecord?.plan.totalEet?.totalMinutes == stillAir.totalMinutes + 10)
     }
 
     @Test("A briefing is requested for the planned altitude, rules and departure")
