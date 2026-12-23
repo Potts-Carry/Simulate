@@ -5,36 +5,46 @@ use crate::grid::SpatialGrid;
 use crate::preset::FlockParams;
 use crate::soa::AgentBuffers;
 
+#[cfg(not(target_arch = "wasm32"))]
 const PARALLEL_THRESHOLD: usize = 1_024;
 
 pub(super) fn step_buffers(
     cur: &AgentBuffers,
     grid: &SpatialGrid,
     params: &FlockParams,
-    ctx: &StepContext,
+    ctx: &StepContext<'_>,
     dst: &mut AgentBuffers,
     worker_cap: usize,
 ) {
-    let n = cur.len();
-    if n < PARALLEL_THRESHOLD || worker_cap <= 1 {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = worker_cap;
         write_range(0, cur, grid, params, ctx, dst);
-        return;
     }
-    let chunk_len = n.div_ceil(worker_cap);
-    std::thread::scope(|scope| {
-        let mut rem = ChunkOut::from_buffers(dst);
-        let mut start = 0usize;
-        while start < n {
-            let take = chunk_len.min(n.saturating_sub(start));
-            let (mut out, next_rem) = rem.split_at_mut(take);
-            rem = next_rem;
-            let base = start;
-            scope.spawn(move || {
-                fill_chunk(base, cur, grid, params, ctx, &mut out);
-            });
-            start = start.saturating_add(take);
+
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let n = cur.len();
+        if n < PARALLEL_THRESHOLD || worker_cap <= 1 {
+            write_range(0, cur, grid, params, ctx, dst);
+            return;
         }
-    });
+        let chunk_len = n.div_ceil(worker_cap);
+        std::thread::scope(|scope| {
+            let mut rem = ChunkOut::from_buffers(dst);
+            let mut start = 0usize;
+            while start < n {
+                let take = chunk_len.min(n.saturating_sub(start));
+                let (mut out, next_rem) = rem.split_at_mut(take);
+                rem = next_rem;
+                let base = start;
+                scope.spawn(move || {
+                    fill_chunk(base, cur, grid, params, ctx, &mut out);
+                });
+                start = start.saturating_add(take);
+            }
+        });
+    }
 }
 
 struct ChunkOut<'a> {
@@ -54,6 +64,8 @@ struct ChunkOut<'a> {
     ph: &'a mut [f32],
     ag: &'a mut [f32],
     bt: &'a mut [f32],
+    cid: &'a mut [u8],
+    bat: &'a mut [f32],
 }
 
 impl<'a> ChunkOut<'a> {
@@ -75,9 +87,12 @@ impl<'a> ChunkOut<'a> {
             ph: dst.phase.as_mut_slice(),
             ag: dst.agitation.as_mut_slice(),
             bt: dst.burst_timer.as_mut_slice(),
+            cid: dst.cohort_id.as_mut_slice(),
+            bat: dst.battery_pct.as_mut_slice(),
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn split_at_mut(self, mid: usize) -> (Self, Self) {
         let (px0, px1) = self.px.split_at_mut(mid);
         let (py0, py1) = self.py.split_at_mut(mid);
@@ -95,6 +110,8 @@ impl<'a> ChunkOut<'a> {
         let (ph0, ph1) = self.ph.split_at_mut(mid);
         let (ag0, ag1) = self.ag.split_at_mut(mid);
         let (bt0, bt1) = self.bt.split_at_mut(mid);
+        let (cid0, cid1) = self.cid.split_at_mut(mid);
+        let (bat0, bat1) = self.bat.split_at_mut(mid);
         (
             Self {
                 px: px0,
@@ -113,6 +130,8 @@ impl<'a> ChunkOut<'a> {
                 ph: ph0,
                 ag: ag0,
                 bt: bt0,
+                cid: cid0,
+                bat: bat0,
             },
             Self {
                 px: px1,
@@ -131,6 +150,8 @@ impl<'a> ChunkOut<'a> {
                 ph: ph1,
                 ag: ag1,
                 bt: bt1,
+                cid: cid1,
+                bat: bat1,
             },
         )
     }
@@ -141,7 +162,7 @@ fn fill_chunk(
     cur: &AgentBuffers,
     grid: &SpatialGrid,
     params: &FlockParams,
-    ctx: &StepContext,
+    ctx: &StepContext<'_>,
     out: &mut ChunkOut<'_>,
 ) {
     let pos_it = out
@@ -169,17 +190,18 @@ fn fill_chunk(
         .iter_mut()
         .zip(out.ag.iter_mut())
         .zip(out.bt.iter_mut());
+    let c2_it = out.cid.iter_mut().zip(out.bat.iter_mut());
 
     for (
         offset,
         (
             ((((px, py), pz), ((vx, vy), vz)), (((ux, uy), uz), bk)),
-            (((sx, sy), sz), ((ph, ag), bt)),
+            ((((sx, sy), sz), ((ph, ag), bt)), (cid, bat)),
         ),
     ) in pos_it
         .zip(vel_it)
         .zip(up_it.zip(out.bk.iter_mut()))
-        .zip(sp_it.zip(aux_it))
+        .zip(sp_it.zip(aux_it).zip(c2_it))
         .enumerate()
     {
         let next = evaluate_agent(base.saturating_add(offset), cur, grid, params, ctx);
@@ -199,6 +221,8 @@ fn fill_chunk(
         *ph = next.phase;
         *ag = next.agitation;
         *bt = next.burst_timer;
+        *cid = next.cohort_id;
+        *bat = next.battery_pct;
     }
 }
 
@@ -207,7 +231,7 @@ fn write_range(
     cur: &AgentBuffers,
     grid: &SpatialGrid,
     params: &FlockParams,
-    ctx: &StepContext,
+    ctx: &StepContext<'_>,
     dst: &mut AgentBuffers,
 ) {
     let mut out = ChunkOut::from_buffers(dst);

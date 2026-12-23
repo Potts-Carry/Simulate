@@ -6594,6 +6594,7 @@ dependencies = [
  "glam 0.33.12",
  "rand_chacha 0.10.0",
  "serde",
+ "serde_json",
  "sim-core",
  "sim-geo",
  "thiserror 2.0.21",
