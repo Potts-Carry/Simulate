@@ -151,15 +151,22 @@ public enum ChartSheets {
     }
 
     private struct DiskState: Sendable {
-        var mutationRevisions: [ChartSet: UInt64] = [:]
+        /// By folder, so that a change in one folder leaves what is known about the others valid.
+        var mutationRevisions: [String: UInt64] = [:]
         var scanCount: UInt64 = 0
     }
 
     private static let diskState = OSAllocatedUnfairLock(initialState: DiskState())
 
-    /// Monotonic counter incremented whenever `ChartSheets` adds or removes files for `set` on disk.
-    internal static func diskMutationRevision(for set: ChartSet) -> UInt64 {
-        diskState.withLock { $0.mutationRevisions[set] ?? 0 }
+    /// Monotonic counter incremented whenever `ChartSheets` adds or removes files of `set` under `root`.
+    internal static func diskMutationRevision(for set: ChartSet, root: URL?) -> UInt64 {
+        let folder = folderKey(of: set, root: root)
+        return diskState.withLock { $0.mutationRevisions[folder] ?? 0 }
+    }
+
+    /// Path of the folder that holds `set`.
+    internal static func folderKey(of set: ChartSet, root: URL?) -> String {
+        (root ?? set.defaultRootDirectory).standardizedFileURL.path
     }
 
     /// Process-wide count of synchronous `ChartSheets` disk scans and direct `isInstalled` disk checks.
@@ -167,9 +174,10 @@ public enum ChartSheets {
         diskState.withLock { $0.scanCount }
     }
 
-    private static func recordDiskMutation(for set: ChartSet) {
+    private static func recordDiskMutation(for set: ChartSet, root: URL?) {
+        let folder = folderKey(of: set, root: root)
         diskState.withLock { state in
-            state.mutationRevisions[set, default: 0] &+= 1
+            state.mutationRevisions[folder, default: 0] &+= 1
         }
     }
 
@@ -221,7 +229,7 @@ public enum ChartSheets {
 
     /// Removes every installed edition of member `id` of `set`.
     public static func removeAllEditions(of id: String, set: ChartSet = .sectional, root: URL? = nil) throws {
-        defer { recordDiskMutation(for: set) }
+        defer { recordDiskMutation(for: set, root: root) }
         let fm = FileManager.default
         let base = root ?? set.defaultRootDirectory
         guard let cycles = try? fm.contentsOfDirectory(at: base, includingPropertiesForKeys: nil) else { return }
@@ -386,7 +394,7 @@ public enum ChartSheets {
                 do {
                     try await download(url, sheet: sheet, to: destination, onProgress: onProgress)
                     try writeRecord(for: sheet, at: destination, sourceHost: url.host)
-                    recordDiskMutation(for: sheet.chartSet)
+                    recordDiskMutation(for: sheet.chartSet, root: root)
                     return destination.path
                 } catch {
                     lastError = error
@@ -419,7 +427,7 @@ public enum ChartSheets {
     /// taken effect stay, so the one in use is never removed early.
     public static func removeSupersededEditions(by sheet: Sheet, at date: Date, root: URL? = nil) throws {
         guard sheet.isEffective(at: date), isInstalled(sheet, root: root) else { return }
-        defer { recordDiskMutation(for: sheet.chartSet) }
+        defer { recordDiskMutation(for: sheet.chartSet, root: root) }
         let fm = FileManager.default
         for (file, record) in installed(set: sheet.chartSet, root: root)
         where record.id == sheet.id && record.effectiveFromUtc < sheet.effectiveFromUtc {
@@ -431,7 +439,7 @@ public enum ChartSheets {
 
     /// Removes one installed edition of a member.
     public static func remove(_ sheet: Sheet, root: URL? = nil) throws {
-        defer { recordDiskMutation(for: sheet.chartSet) }
+        defer { recordDiskMutation(for: sheet.chartSet, root: root) }
         let file = fileUrl(for: sheet, root: root)
         let fm = FileManager.default
         for url in [markerUrl(forPack: file), file] where fm.fileExists(atPath: url.path) {
