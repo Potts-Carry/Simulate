@@ -59,6 +59,7 @@ sim-scenario = { workspace = true, default-features = true }
 sim-scenery = { workspace = true }
 sim-weather = { workspace = true }
 sim-wp3d = { workspace = true }
+serde = { workspace = true }
 serde_json = { workspace = true }
 syspack = { workspace = true }
 thiserror = { workspace = true }

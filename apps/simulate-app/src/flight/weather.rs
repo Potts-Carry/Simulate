@@ -23,6 +23,8 @@ use crate::weather_rig::{
 
 mod glass;
 mod live;
+#[cfg(not(target_arch = "wasm32"))]
+mod steady_air;
 mod visual;
 
 impl Flight {

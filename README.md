@@ -46,9 +46,16 @@ or one of the [weather showcases](book/src/weather-system.md).
 cargo run -p simulate-app --release -- --live-wx
 cargo run -p simulate-app --release -- --weather-showcase hurricane-eye
 cargo run -p simulate-app --release -- --weather-preset hurricane
+cargo run -p simulate-app --release -- --render-hurricane-mission film --vehicle wp3d   # needs ffmpeg
 cargo run -p simulate-app --release -- --flock-demo
 cargo run -p simulate-app --release -- --render-flock-videos videos
+cargo run -p simulate-app --release -- --flock-mission-clips clips
+cargo run -p simulate-app --release -- --flock-bridge                 # HTTP/JSON on 127.0.0.1:17420
+cargo run -p simulate-app --release -- --flock-bridge-stdio           # one JSON command per line
 ```
+
+The flock bridge has no login. It answers programs and pages on this machine only, and writes
+key clips to `SIMULATE_FLOCK_CLIP_DIR`, or to the system's temporary folder if that is not set.
 
 ## Workspace
 

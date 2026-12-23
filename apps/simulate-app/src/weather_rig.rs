@@ -38,6 +38,8 @@ pub use startup::IcingFailureCase;
 #[cfg(not(target_arch = "wasm32"))]
 pub use startup::showcases::WeatherShowcaseCase;
 #[cfg(not(target_arch = "wasm32"))]
+pub(crate) use startup::showcases::{PENETRATION_ALTITUDE_M, PENETRATION_COURSE_RAD};
+#[cfg(not(target_arch = "wasm32"))]
 pub use startup::{StartupCliAction, parse_startup_args};
 #[cfg_attr(
     target_arch = "wasm32",

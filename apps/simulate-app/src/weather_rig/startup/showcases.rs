@@ -6,6 +6,7 @@ use sim_atmosphere::{
 };
 use sim_geo::{Geodetic, UtcTime};
 use sim_navigate::SkyTimeMode;
+use sim_render::WindshieldWiperMode;
 use sim_weather::{
     ConvectiveCell, StormLifecycle, SynopticConfig, TropicalCyclone, WeatherPhenomenon,
     WeatherPreset, WeatherWorld,
@@ -29,6 +30,8 @@ pub enum WeatherShowcaseCase {
     DistantThunderstorm,
     /// Midday flight above low cumulus in the eye of a simulated hurricane.
     HurricaneEye,
+    /// Hurricane reconnaissance: from outside the rain bands to the eye and out again.
+    HurricanePenetration,
     /// Daytime KDOV Rwy 01 3° final approach inside snow IMC (C172, defroster, no wiper).
     IfrDaySnowApproach,
     /// Daytime KDOV Rwy 01 breakout below snow ceiling onto approach lights & PAPI.
@@ -41,10 +44,11 @@ pub enum WeatherShowcaseCase {
 
 impl WeatherShowcaseCase {
     /// All curated weather showcases in listing order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::FairCumulus,
         Self::DistantThunderstorm,
         Self::HurricaneEye,
+        Self::HurricanePenetration,
         Self::IfrDaySnowApproach,
         Self::IfrDaySnowBreakout,
         Self::IfrNightSnowApproach,
@@ -58,6 +62,7 @@ impl WeatherShowcaseCase {
             Self::FairCumulus => "fair-cumulus",
             Self::DistantThunderstorm => "distant-thunderstorm",
             Self::HurricaneEye => "hurricane-eye",
+            Self::HurricanePenetration => "hurricane-penetration",
             Self::IfrDaySnowApproach => "ifr-day-snow-approach",
             Self::IfrDaySnowBreakout => "ifr-day-snow-breakout",
             Self::IfrNightSnowApproach => "ifr-night-snow-approach",
@@ -77,6 +82,9 @@ impl WeatherShowcaseCase {
             }
             Self::HurricaneEye => {
                 "Inside the eye at 2,600 m with broken cumulus below and a clear opening above"
+            }
+            Self::HurricanePenetration => {
+                "Reconnaissance run at 3,000 m, 96 km south-west of the eye and heading for it"
             }
             Self::IfrDaySnowApproach => {
                 "Daytime KDOV Rwy 01 3-deg glideslope in snow IMC, defroster + slipstream clear"
@@ -101,6 +109,9 @@ impl WeatherShowcaseCase {
             "fair-cumulus" | "cumulus" => Some(Self::FairCumulus),
             "distant-thunderstorm" | "thunderstorm" | "cb" => Some(Self::DistantThunderstorm),
             "hurricane-eye" | "hurricane" | "eye" => Some(Self::HurricaneEye),
+            "hurricane-penetration" | "hurricane-recon" | "penetration" => {
+                Some(Self::HurricanePenetration)
+            }
             "ifr-day-snow-approach" | "day-snow-approach" => Some(Self::IfrDaySnowApproach),
             "ifr-day-snow-breakout" | "day-snow-breakout" => Some(Self::IfrDaySnowBreakout),
             "ifr-night-snow-approach" | "night-snow-approach" => Some(Self::IfrNightSnowApproach),
@@ -158,12 +169,72 @@ impl WeatherShowcaseCase {
                 dynamic_evolution: false,
                 ..StartupWeatherConfig::default()
             },
+            Self::HurricanePenetration => penetration_cfg(self),
             Self::IfrDaySnowApproach => snow_approach_cfg(self, 1.15, SkyTimeMode::Noon, true),
             Self::IfrDaySnowBreakout => snow_approach_cfg(self, 0.62, SkyTimeMode::Noon, false),
             Self::IfrNightSnowApproach => snow_approach_cfg(self, 1.05, SkyTimeMode::Night, true),
             Self::IfrNightBreakout => snow_approach_cfg(self, 0.58, SkyTimeMode::Night, false),
         }
     }
+}
+
+/// Eye of the reconnaissance storm at mission start, degrees, over open Atlantic water.
+const PENETRATION_EYE_DEG: [f64; 2] = [38.10, -73.60];
+/// Course of the penetration leg, radians from true north.
+pub(crate) const PENETRATION_COURSE_RAD: f64 = std::f64::consts::FRAC_PI_4;
+/// Height of the penetration leg above the ellipsoid, the 700 hPa reconnaissance level.
+pub(crate) const PENETRATION_ALTITUDE_M: f64 = 3_000.0;
+/// Distance from the start of the leg to the eye, metres.
+pub(crate) const PENETRATION_START_M: f64 = 96_000.0;
+
+fn penetration_cfg(showcase: WeatherShowcaseCase) -> StartupWeatherConfig {
+    let [eye_lat, eye_lon] = PENETRATION_EYE_DEG;
+    let (sin_c, cos_c) = PENETRATION_COURSE_RAD.sin_cos();
+    let cos_lat = eye_lat.to_radians().cos().max(0.1);
+    StartupWeatherConfig {
+        preset: WeatherPreset::ClearIsa,
+        spawn: Some(StartupSpawnOverride::Airborne {
+            spawn: Geodetic::from_degrees(
+                eye_lat - cos_c * PENETRATION_START_M / METRES_PER_DEG_LAT,
+                eye_lon - sin_c * PENETRATION_START_M / (METRES_PER_DEG_LAT * cos_lat),
+                PENETRATION_ALTITUDE_M,
+            ),
+            heading_rad: PENETRATION_COURSE_RAD,
+            field_elev_m: 0.0,
+        }),
+        sky_mode: Some(SkyTimeMode::Noon),
+        wiper_mode: WindshieldWiperMode::Fast,
+        showcase: Some(showcase),
+        dynamic_evolution: true,
+        ..StartupWeatherConfig::default()
+    }
+}
+
+/// The mature major hurricane shared by both hurricane showcases.
+fn hurricane_world(mut world: WeatherWorld, eye_lat_lon: [f64; 2], utc_s: f64) -> WeatherWorld {
+    world.is_clear_isa = false;
+    world.synoptic = SynopticConfig {
+        qnh_bias_pa: -1_200.0,
+        temp_bias_k: 12.0,
+        base_humidity: 0.55,
+        base_aerosol_od: 0.04,
+        ..SynopticConfig::CALM_STANDARD
+    };
+    world.overrides.visibility_m = Some(55_000.0);
+    world.overrides.cloud_layers = Vec::new();
+    world.phenomena = vec![WeatherPhenomenon::TropicalCyclone(TropicalCyclone {
+        eye_lat_lon,
+        reference_utc_s: utc_s,
+        motion_ned_m_s: [3.0, -1.5, 0.0],
+        radius_max_wind_m: 22_000.0,
+        outer_radius_m: 110_000.0,
+        pressure_drop_pa: 6_200.0,
+        peak_wind_m_s: 56.0,
+        holland_b: 1.75,
+        eye_cloud_cover: 0.75,
+        northern_hemisphere: eye_lat_lon.first().is_some_and(|lat| *lat >= 0.0),
+    })];
+    world
 }
 
 fn kdov_active_runway() -> (f64, f64, f64, f64) {
@@ -313,30 +384,9 @@ pub(super) fn apply_showcase_world(
             })];
             world
         }
-        WeatherShowcaseCase::HurricaneEye => {
-            world.is_clear_isa = false;
-            world.synoptic = SynopticConfig {
-                qnh_bias_pa: -1_200.0,
-                temp_bias_k: 12.0,
-                base_humidity: 0.55,
-                base_aerosol_od: 0.04,
-                ..SynopticConfig::CALM_STANDARD
-            };
-            world.overrides.visibility_m = Some(55_000.0);
-            world.overrides.cloud_layers = Vec::new();
-            world.phenomena = vec![WeatherPhenomenon::TropicalCyclone(TropicalCyclone {
-                eye_lat_lon: [lat_deg, lon_deg],
-                reference_utc_s: t0,
-                motion_ned_m_s: [3.0, -1.5, 0.0],
-                radius_max_wind_m: 22_000.0,
-                outer_radius_m: 110_000.0,
-                pressure_drop_pa: 6_200.0,
-                peak_wind_m_s: 56.0,
-                holland_b: 1.75,
-                eye_cloud_cover: 0.75,
-                northern_hemisphere: lat_deg >= 0.0,
-            })];
-            world
+        WeatherShowcaseCase::HurricaneEye => hurricane_world(world, [lat_deg, lon_deg], t0),
+        WeatherShowcaseCase::HurricanePenetration => {
+            hurricane_world(world, PENETRATION_EYE_DEG, t0)
         }
         WeatherShowcaseCase::FairCumulus
         | WeatherShowcaseCase::IfrDaySnowApproach

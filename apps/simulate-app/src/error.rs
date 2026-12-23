@@ -54,6 +54,13 @@ pub enum AppSimError {
     /// Vehicle syspack, variant registry, or livery bundle validation failed.
     #[error("vehicle package or livery error")]
     Pack(#[from] sim_pack::PackError),
+    /// The local flock control bridge could not start or lost its connection.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[error("the flock bridge failed: {detail}")]
+    FlockBridge {
+        /// What it was doing and why that failed.
+        detail: String,
+    },
     /// Window or offscreen GPU renderer failed.
     #[error("GPU renderer failed")]
     Render(#[from] RenderError),

@@ -30,9 +30,10 @@ pub fn icing_cases_help() -> String {
     }
     out.push_str(
         "\nWindshield, aircraft & time-of-day flags (combinable with any preset/case/showcase):\n  \
-         --vehicle <c172s|c172p|p38g|tu-160|tu-95ms|x500>\n  \
+         --vehicle <c172s|c172p|p38g|wp3d|tu-160|tu-95ms|x500>\n  \
          --sky-mode <auto|noon|dawn|dusk|night> --wiper <off|int|slow|fast>\n  \
-         --clear-view --rain-repellent --render-weather-showcase <dir>\n\n\
+         --clear-view --rain-repellent --render-weather-showcase <dir>\n  \
+         --render-hurricane-mission <dir> (MP4 of a run through the eye, honours --vehicle)\n\n\
          Numeric overrides:\n  \
          --live-wx (fetch nearby AWC METARs) --weather-preset <slug> --oat-c <C> --visibility-m <m>\n  \
          --wing-ice-mm <mm> --prop-ice <0..1> --carb-ice <0..1>\n  \
@@ -129,6 +130,7 @@ fn skip_external_app_flag(arg: &str, it: &mut impl Iterator<Item = String>) -> b
     match arg {
         "--render-gallery"
         | "--render-weather-showcase"
+        | "--render-hurricane-mission"
         | "--render-flock-showcase"
         | "--render-flock-videos"
         | "--demo"
