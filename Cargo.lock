@@ -6952,6 +6952,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim-radar"
+version = "0.1.0"
+dependencies = [
+ "glam 0.33.12",
+ "image",
+ "libm",
+ "sim-atmosphere",
+ "sim-geo",
+ "sim-scenery",
+ "sim-spacetime",
+ "sim-weather",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
+ "world-propagation",
+]
+
+[[package]]
 name = "sim-raketa"
 version = "0.1.0"
 dependencies = [

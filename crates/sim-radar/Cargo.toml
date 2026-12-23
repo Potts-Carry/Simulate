@@ -1,0 +1,26 @@
+[package]
+name = "sim-radar"
+description = "Scanning weather radar: rain, sea and terrain echoes from the simulated world, painted one radial at a time"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+glam = { workspace = true }
+libm = { workspace = true }
+sim-atmosphere = { workspace = true }
+sim-geo = { workspace = true }
+sim-scenery = { workspace = true }
+sim-spacetime = { workspace = true }
+thiserror = { workspace = true }
+world-propagation = { workspace = true }
+
+[dev-dependencies]
+image = { workspace = true }
+sim-weather = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
