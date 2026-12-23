@@ -10,10 +10,14 @@ struct PadCrossPointCard: View {
         case preset(Double), other
     }
 
+    private enum Field {
+        case bearing, leg
+    }
+
     let controller: FlightDeckController
     let target: FlightPlanWaypoint
-    /// Brings the point and a leg of this length into view.
-    let onFrame: (_ legNm: Double) -> Void
+    /// Brings the point and a leg of this length into view beside the card, whose frame is in the window.
+    let onFrame: (_ legNm: Double, _ card: CGRect) -> Void
     /// Closes the card, and says what was done.
     let onDone: (String?) -> Void
 
@@ -24,6 +28,8 @@ struct PadCrossPointCard: View {
     @State private var otherLeg = ""
     @State private var preview: Result<CrossBearingLeg, NavigationToolError>?
     @State private var refusal: String?
+    @State private var cardFrame = CGRect.zero
+    @FocusState private var focus: Field?
 
     private static let lengths = FlightPlanRustBridge.crossBearingLegLengths
 
@@ -50,6 +56,7 @@ struct PadCrossPointCard: View {
         }
         .frame(maxWidth: 380)
         .padFloatingPanel()
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { cardFrame = $0 }
         .tint(PadTheme.accent)
         // Larger text would leave no room for the map with the leg on it.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -63,8 +70,19 @@ struct PadCrossPointCard: View {
             }
             preview = controller.previewCrossing(edit)
         }
-        .onChange(of: legNm) { _, legNm in
-            if let legNm, planned != nil || preview == nil { onFrame(legNm) }
+        .onChange(of: framedLegNm, initial: true) { _, legNm in
+            if let legNm { onFrame(legNm, cardFrame) }
+        }
+        // The number pad has no key to put it away, and covers the map.
+        .onChange(of: leg) { _, leg in focus = leg == .other ? .leg : nil }
+        .onChange(of: isMagnetic) { _, _ in focus = nil }
+        .toolbar {
+            if focus != nil {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { focus = nil }
+                }
+            }
         }
     }
 
@@ -74,7 +92,8 @@ struct PadCrossPointCard: View {
     private var fields: some View {
         PadControlRow(label: "Bearing over the point") {
             HStack(spacing: PadStyle.Space.small) {
-                number("001 to 360", text: $bearing, label: "Bearing in degrees").keyboardType(.numberPad)
+                number("001 to 360", text: $bearing, field: .bearing, label: "Bearing in degrees")
+                    .keyboardType(.numberPad)
                 if place == nil {
                     Text("true").font(.padBody)
                 } else {
@@ -99,7 +118,7 @@ struct PadCrossPointCard: View {
                 HStack(spacing: PadStyle.Space.small) {
                     number(
                         "\(Self.number(Self.lengths.minNm)) to \(Self.number(Self.lengths.maxNm))",
-                        text: $otherLeg, label: "Leg length in nautical miles"
+                        text: $otherLeg, field: .leg, label: "Leg length in nautical miles"
                     )
                     .keyboardType(.decimalPad)
                     Text("NM").font(.padBody).foregroundStyle(.secondary)
@@ -109,12 +128,15 @@ struct PadCrossPointCard: View {
         .padRow()
     }
 
-    private func number(_ prompt: String, text: Binding<String>, label: String) -> some View {
+    private func number(
+        _ prompt: String, text: Binding<String>, field: Field, label: String
+    ) -> some View {
         TextField(prompt, text: text)
             .font(.padValue)
             .padding(.horizontal, PadStyle.Space.medium)
             .frame(minWidth: 112, minHeight: PadStyle.target)
             .padField()
+            .focused($focus, equals: field)
             .accessibilityLabel(label)
     }
 
@@ -185,7 +207,12 @@ struct PadCrossPointCard: View {
     private func begin() {
         if let first = Self.lengths.presetsNm.last(where: { $0 <= 5 }) { leg = .preset(first) }
         bearing = proposedBearing
-        if let legNm { onFrame(legNm) }
+    }
+
+    /// Nil until the card is laid out, and for a leg that cannot be flown.
+    private var framedLegNm: Double? {
+        guard !cardFrame.isEmpty, planned != nil || preview == nil else { return nil }
+        return legNm
     }
 
     /// The course on which the route or the aircraft gets there now, as a start for typing another.

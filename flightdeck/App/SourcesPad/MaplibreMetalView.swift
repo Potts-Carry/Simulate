@@ -838,6 +838,7 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var lastSyncedPlateCorners: [Double]?
         private var lastRunwayCloseZoom: Bool = false
         private var cachedOverlayRouteRevision: UInt64 = .max
+        private var cachedOverlayTimes: [TimeOnTargetSolution.Point] = []
         private var cachedOverlayActiveWaypointIdx: Int = -1
         private var cachedOverlayTerrain3D: Bool = true
         private var cachedOverlayWaypoints: [PadWaypointOverlayItem] = []
@@ -1093,6 +1094,7 @@ struct MaplibreMetalView: UIViewRepresentable {
         private var lastOverlayKmlPreviewing: Bool = false
         private var lastOverlayKmlPointCount: Int = -1
         private var lastOverlayVtfKey: String = ""
+        private var lastOverlayTimes: [TimeOnTargetSolution.Point] = []
         private var lastOverlayViewportSize: CGSize = .zero
         private var lastOverlayScaleProfile: MapSymbologyScaleProfile?
         private var lastProfileSampleRevision: UInt64 = .max
@@ -3242,6 +3244,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 let isPreviewing = parent.layers.flightPlanRoute && parent.controller.isPreviewingTrack
                 let kmlCount = isPreviewing ? parent.controller.kmlPlayback.coordinates.count : 0
                 let telemetryKey = QuantizedOverlayTelemetryKey(frame: activeFrame)
+                let timesOnTarget = parent.controller.timeOnTarget.points
                 let overlayViewportSize = overlayView.bounds.size
 
                 let overlayChanged = parent.primaryMode == .svs
@@ -3258,6 +3261,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     || lastOverlayKmlPreviewing != isPreviewing
                     || lastOverlayKmlPointCount != kmlCount
                     || lastOverlayVtfKey != vtfKey
+                    || lastOverlayTimes != timesOnTarget
                     || abs(lastOverlayViewportSize.width - overlayViewportSize.width) > 0.25
                     || abs(lastOverlayViewportSize.height - overlayViewportSize.height) > 0.25
                     || lastOverlayScaleProfile != currentSymbologyProfile
@@ -3274,7 +3278,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                         let terrain3DOn = (configuredLayers?.terrain3D == true)
                         if cachedOverlayRouteRevision != routeRev
                             || cachedOverlayActiveWaypointIdx != activeIdx
-                            || cachedOverlayTerrain3D != terrain3DOn {
+                            || cachedOverlayTerrain3D != terrain3DOn
+                            || cachedOverlayTimes != timesOnTarget {
                             let wps = parent.controller.flightPlanWaypoints
                             let clampedActive = wps.count >= 2 ? min(max(activeIdx, 1), wps.count - 1) : max(activeIdx, 0)
                             cachedOverlayWaypoints = wps.enumerated().map { idx, wp in
@@ -3294,12 +3299,14 @@ struct MaplibreMetalView: UIViewRepresentable {
                                     isFlyOver: wp.turnType == .flyOver,
                                     hasNavdataSymbol: wp.kind != .coordinate && wp.kind != .planetarySite,
                                     turnBadge: wp.turnBadgeText,
-                                    altitudeTag: wp.effectiveAltitudeDisplayTag
+                                    altitudeTag: wp.effectiveAltitudeDisplayTag,
+                                    timeTag: parent.controller.timeOnTargetWords(for: wp) ?? ""
                                 )
                             }
                             cachedOverlayRouteRevision = routeRev
                             cachedOverlayActiveWaypointIdx = activeIdx
                             cachedOverlayTerrain3D = terrain3DOn
+                            cachedOverlayTimes = timesOnTarget
                         } else if terrain3DOn,
                                   cachedOverlayWaypoints.contains(where: { $0.elevationM == nil }) {
                             cachedOverlayWaypoints = cachedOverlayWaypoints.map { item in
@@ -3316,7 +3323,8 @@ struct MaplibreMetalView: UIViewRepresentable {
                                     isFlyOver: item.isFlyOver,
                                     hasNavdataSymbol: item.hasNavdataSymbol,
                                     turnBadge: item.turnBadge,
-                                    altitudeTag: item.altitudeTag
+                                    altitudeTag: item.altitudeTag,
+                                    timeTag: item.timeTag
                                 )
                             }
                         }
@@ -3384,6 +3392,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                                 planetaryLabels: isEarth ? [] : Self.planetaryLabels(for: parent.controller.celestialBody),
                                 vtfApproachRay: showWaypoints ? vtfRay : nil,
                                 rubberBandPreview: showWaypoints ? currentLegPreview : nil,
+                                crossingPreview: parent.controller.crossingPreview,
                                 scaleProfile: currentSymbologyProfile,
                                 terrain3DEnabled: terrain3DOn,
                                 briefingBadges: svsBriefingBadges,
@@ -3420,6 +3429,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                     lastOverlayKmlPreviewing = isPreviewing
                     lastOverlayKmlPointCount = kmlCount
                     lastOverlayVtfKey = vtfKey
+                    lastOverlayTimes = timesOnTarget
                     lastOverlayViewportSize = overlayViewportSize
                     lastOverlayScaleProfile = currentSymbologyProfile
                 }
@@ -3619,6 +3629,7 @@ struct MaplibreMetalView: UIViewRepresentable {
                 showRoute: showRoute,
                 vtfApproachRay: vtfRay,
                 rubberBandPreview: currentRubberBand,
+                crossingPreview: parent.controller.crossingPreview,
                 isPreviewingTrack: isPreviewing,
                 kmlCoordinates: isPreviewing ? parent.controller.kmlPlayback.coordinates : [],
                 kmlHasAltitudeProfile: parent.controller.kmlPlayback.hasAltitudeProfile,

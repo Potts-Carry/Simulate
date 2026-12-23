@@ -134,6 +134,7 @@ enum PadTrackSceneBuilder {
         showRoute: Bool,
         vtfApproachRay: PadVtfApproachRay?,
         rubberBandPreview: PadRubberBandPreview?,
+        crossingPreview: CrossBearingLeg?,
         isPreviewingTrack: Bool,
         kmlCoordinates: [SIMD3<Double>],
         kmlHasAltitudeProfile: Bool,
@@ -143,10 +144,6 @@ enum PadTrackSceneBuilder {
         alternate1Waypoints: [FlightPlanWaypoint] = [],
         alternate2Waypoints: [FlightPlanWaypoint] = []
     ) -> PadTrackScene {
-        guard showRoute else {
-            return PadTrackScene(polylines: [], markers: [])
-        }
-
         let adapt = Float(min(max(scaleProfile.adaptiveScale, 0.75), 1.6))
         let casingTuple = AvionicsColorSystem.background.rgbaTuple(alpha: 0.94)
         let casingRgba: [Float] = [casingTuple.0, casingTuple.1, casingTuple.2, casingTuple.3]
@@ -162,6 +159,49 @@ enum PadTrackSceneBuilder {
 
         var polylines: [PadTrackScene.PolylineSpec] = []
         var markers: [PadTrackScene.MarkerSpec] = []
+
+        // The pilot is setting this leg up, so it shows whether or not the route does.
+        if let leg = crossingPreview, leg.samples.count >= 2 {
+            polylines.append(
+                PadTrackScene.PolylineSpec(
+                    id: stableId("crossing:leg"),
+                    packedPoints: leg.samples.flatMap { [$0[0], $0[1], 0.0] },
+                    pointCount: UInt32(leg.samples.count),
+                    altitudeMode: altClampToGround,
+                    interpolation: interpGeodesic,
+                    color: commandedRgba,
+                    casingColor: casingRgba,
+                    widthPx: 3.6 * adapt,
+                    casingWidthPx: 6.4 * adapt,
+                    dashPx: 8.0 * adapt,
+                    gapPx: 5.0 * adapt,
+                    dashPhasePx: 0.0,
+                    zOrder: 40
+                )
+            )
+            // The crossed point is not on the map otherwise when it is not in the route.
+            for (key, end) in [("crossing:start", leg.samples.first), ("crossing:point", leg.samples.last)] {
+                guard let end else { continue }
+                markers.append(
+                    PadTrackScene.MarkerSpec(
+                        id: stableId(key),
+                        latitude: end[0],
+                        longitude: end[1],
+                        altitudeMeters: 0.0,
+                        altitudeMode: (abs(end[0]) > 85.0) ? altClampToDatum : altClampToGround,
+                        radiusPx: 5.8 * adapt,
+                        fillColor: commandedRgba,
+                        strokeColor: casingRgba,
+                        strokeWidthPx: 2.4 * adapt,
+                        outerRingRadiusPx: 0.0,
+                        zOrder: 60
+                    )
+                )
+            }
+        }
+        guard showRoute else {
+            return PadTrackScene(polylines: polylines, markers: markers)
+        }
 
         // 1. Optional KML / GPX replay track (Piecewise pre-sampled 3D or ground-clamped trajectory).
         if isPreviewingTrack, kmlCoordinates.count >= 2 {

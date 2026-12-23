@@ -782,6 +782,10 @@ FlightDeckByteBuffer flightdeck_parse_coordinate_json(const char *text_utf8);
 /// Sunrise, sunset and civil twilight on the solar day that contains `at_unix`, as
 /// `{ civilDawnUnix, sunriseUnix, sunsetUnix, civilDuskUnix, isNight }`.
 FlightDeckByteBuffer flightdeck_daylight_json(double lat_deg, double lon_deg, int64_t at_unix);
+
+/// The map view `{ latitudeDeg, longitudeDeg, zoom }` that shows the leg of a `LegFraming` where an
+/// overlay leaves the map free, or JSON `null` when it cannot be shown.
+FlightDeckByteBuffer flightdeck_frame_leg_json(const char *framing_json);
 FlightDeckByteBuffer flightdeck_format_icao_coordinate(double lat_deg, double lon_deg);
 double flightdeck_magnetic_to_true_deg(double magnetic_deg, double lat_deg, double lon_deg);
 double flightdeck_true_to_magnetic_deg(double true_deg, double lat_deg, double lon_deg);

@@ -65,6 +65,30 @@ extension FlightDeckController {
         return result
     }
 
+    /// The view that puts `target` right of and below the middle of the map, with a leg to it drawn
+    /// `legPoints` long. Nil when the map cannot show that.
+    public func mapView(
+        of target: FlightPlanWaypoint,
+        legNm: Double,
+        legPoints: Double,
+        rightPoints: Double,
+        downPoints: Double,
+        mapBearingDeg: Double
+    ) -> LegMapView? {
+        FlightPlanRustBridge.mapView(
+            for: LegFraming(
+                latitudeDeg: target.latitudeDeg,
+                longitudeDeg: target.longitudeDeg,
+                legLengthNm: legNm,
+                legLengthPoints: legPoints,
+                rightPoints: rightPoints,
+                downPoints: downPoints,
+                mapBearingDeg: mapBearingDeg,
+                bodyRadiusM: bodyParameters.renderRadiusMeters
+            )
+        )
+    }
+
     /// Takes the leg being set up off the map.
     public func endCrossingPreview() {
         if crossingPreview != nil { crossingPreview = nil }

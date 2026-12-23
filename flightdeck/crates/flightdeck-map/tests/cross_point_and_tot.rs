@@ -136,8 +136,15 @@ fn a_point_off_the_route_is_added_with_its_inbound_point() {
         idents(&result.state),
         ["KEWR", "SBJ-IN270T-2", "SBJ", "KABE"]
     );
-    // The active leg went to KABE; the pair now lies on the way.
-    assert_eq!(active_ident(&result.state), "KABE");
+    // The pair lies on the leg being flown, so it comes before KABE.
+    assert_eq!(active_ident(&result.state), "SBJ-IN270T-2");
+
+    let later = waypoint("KIPT", 41.2418, -76.9211, WaypointKind::Airport);
+    let short = waypoint("LANNA", 40.6, -75.03, WaypointKind::Fix);
+    let ahead = state(vec![kewr(), sbj(), kabe(), later], 1);
+    let on_a_later_leg = reduce_crossing(ahead, cross(short, 270.0, 2.0));
+    assert_eq!(on_a_later_leg.state.waypoints[3].ident, "LANNA");
+    assert_eq!(active_ident(&on_a_later_leg.state), "SBJ");
 
     let empty = reduce_crossing(state(Vec::new(), 0), cross(sbj(), 270.0, 2.0));
     assert_eq!(idents(&empty.state), ["SBJ-IN270T-2", "SBJ"]);

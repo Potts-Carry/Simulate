@@ -198,16 +198,14 @@ fn finish(
         .waypoints
         .get(current.active_waypoint_index)
         .map(|w| w.id.clone());
-    // The inbound point takes over from the crossed point, or from an earlier inbound point,
-    // when one of them is the point flown to now.
-    let was_flying_to_it = active_id.as_ref().is_some_and(|active| {
-        let after = inbound_idx.saturating_add(1);
-        updated.get(after).is_some_and(|w| w.id == *active)
-            || !updated.iter().any(|w| w.id == *active)
-    });
+    // The inbound point is next when it lies on the active leg, or leads to the point flown to now.
+    let is_next = inbound_idx == current.active_waypoint_index
+        || updated
+            .get(inbound_idx.saturating_add(1))
+            .is_some_and(|crossed| active_id.as_ref() == Some(&crossed.id));
     let (preferred_id, preferred_idx) = if current.waypoints.len() <= 1 && !edit.direct_to {
         (None, Some(1))
-    } else if edit.direct_to || was_flying_to_it {
+    } else if edit.direct_to || is_next {
         (Some(inbound_id), None)
     } else {
         (active_id, None)

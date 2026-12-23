@@ -142,6 +142,23 @@ struct NavigationToolsTests {
         #expect(ctrl.crossingPreview == nil)
     }
 
+    @Test("A point is put below the middle of the map by looking north of it")
+    func pointIsFramedBelowTheMiddle() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func view(legNm: Double) -> LegMapView? {
+            ctrl.mapView(
+                of: newark, legNm: legNm, legPoints: 100, rightPoints: 0, downPoints: 150, mapBearingDeg: 0
+            )
+        }
+        let near = try #require(view(legNm: 1))
+        let far = try #require(view(legNm: 10))
+        #expect(near.latitudeDeg > newark.latitudeDeg)
+        #expect(abs(near.longitudeDeg - newark.longitudeDeg) < 1e-6)
+        #expect(near.zoom > far.zoom)
+        #expect(view(legNm: 0) == nil)
+    }
+
     @Test("A crossing of the departure is refused, and its leg stays on the map to be changed")
     func crossingOfTheDepartureIsRefused() throws {
         let (ctrl, dir) = try makeController()

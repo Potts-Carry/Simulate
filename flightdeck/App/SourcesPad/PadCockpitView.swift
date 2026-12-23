@@ -691,8 +691,8 @@ struct PadCockpitView: View {
             .animation(.spring(response: 0.30, dampingFraction: 0.84), value: isLayersPanelExpanded)
 
             if primaryMode == .map, let crossing = pointTools.crossing {
-                PadCrossPointCard(controller: controller, target: crossing.target) { legNm in
-                    showCrossing(of: crossing.target, legNm: legNm)
+                PadCrossPointCard(controller: controller, target: crossing.target) { legNm, card in
+                    showCrossing(of: crossing.target, legNm: legNm, beside: card)
                 } onDone: { note in
                     pointTools.endCrossing()
                     if let note { showQuickBanner(note) }
@@ -1965,20 +1965,25 @@ struct PadCockpitView: View {
         primaryMode = .map
     }
 
-    /// The point goes to the middle and the leg takes a quarter of the shorter side, which keeps it
-    /// clear of the card from whatever direction it comes.
-    private func showCrossing(of target: FlightPlanWaypoint, legNm: Double) {
-        guard legNm > 0 else { return }
+    /// The point goes to the middle of what the card leaves free, and the leg fits there from whatever
+    /// direction it comes.
+    private func showCrossing(of target: FlightPlanWaypoint, legNm: Double, beside card: CGRect) {
         let size = viewportSizeBox.size
-        let points = max(min(size.width, size.height) / 4, 100)
-        let parallelM = 2 * .pi * controller.bodyParameters.renderRadiusMeters * cos(target.latitudeDeg * .pi / 180)
-        let tileCount = max(parallelM / 512 / (legNm * 1_852 / points), 1)
+        let dockTop = size.height - layoutContext.bottomChromePadding - 2 * (PadMetrics.buttonSize + 8)
+        let below = CGRect(x: 0, y: card.maxY, width: size.width, height: max(dockTop - card.maxY, 0))
+        let right = CGRect(x: card.maxX, y: 0, width: max(size.width - card.maxX, 0), height: dockTop)
+        let free = min(below.width, below.height) > min(right.width, right.height) ? below : right
+        guard let view = controller.mapView(
+            of: target, legNm: legNm, legPoints: max(min(free.width, free.height) * 0.4, 60),
+            rightPoints: free.midX - size.width / 2, downPoints: free.midY - size.height / 2,
+            mapBearingDeg: orbit.bearingDeg
+        ) else { return }
         followMode = .free
         mapFlyRequest = MapFlyRequest(
             id: (mapFlyRequest?.id ?? 0) &+ 1,
-            latitude: target.latitudeDeg,
-            longitude: target.longitudeDeg,
-            zoom: min(max(log2(tileCount), 3), 13),
+            latitude: view.latitudeDeg,
+            longitude: view.longitudeDeg,
+            zoom: view.zoom,
             duration: 0.75,
             pitchDeg: 0,
             bearingDeg: orbit.bearingDeg

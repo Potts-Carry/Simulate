@@ -14,6 +14,7 @@ use flightdeck_map::flight_plan::{
     approx_magnetic_variation_deg, decide_sequencing, format_icao_coordinate, magnetic_to_true_deg,
     true_to_magnetic_deg,
 };
+use flightdeck_map::map_framing::{LegFraming, frame_leg};
 use flightdeck_map::navdata::search::parse_typed_coordinate;
 use flightdeck_map::tot::{TotInput, format_clock, parse_tot_entry, solve_tot};
 use flightdeck_planning::daylight::Daylight;
@@ -60,6 +61,23 @@ pub extern "C" fn flightdeck_daylight_json(
     at_unix: i64,
 ) -> FlightDeckByteBuffer {
     json_ok(&Daylight::at(lat_deg, lon_deg, at_unix))
+}
+
+/// The map view `{ latitudeDeg, longitudeDeg, zoom }` that shows the leg of a `LegFraming` where an
+/// overlay leaves the map free, or JSON `null` when it cannot be shown.
+///
+/// # Safety
+///
+/// `framing_json` must be null or a valid NUL-terminated UTF-8 C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_frame_leg_json(
+    framing_json: *const c_char,
+) -> FlightDeckByteBuffer {
+    // SAFETY: Same contract as this function.
+    match unsafe { read_json::<LegFraming>(framing_json, "framing_json") } {
+        Ok(framing) => json_ok(&frame_leg(&framing)),
+        Err(reply) => reply,
+    }
 }
 
 /// Writes a position as UTF-8 `DDMM[N|S]DDDMM[E|W]`, the way an ICAO route does.

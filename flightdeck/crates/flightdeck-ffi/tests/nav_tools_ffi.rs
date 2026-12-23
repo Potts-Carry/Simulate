@@ -180,3 +180,24 @@ fn daylight_reaches_the_host() {
     let nowhere = value(flightdeck_daylight_json(f64::NAN, 0.0, noon));
     assert_eq!(nowhere["sunriseUnix"], Value::Null);
 }
+
+#[test]
+fn a_leg_is_framed_or_refused() {
+    let mut framing = json!({
+        "latitudeDeg": 40.799, "longitudeDeg": -74.415, "legLengthNm": 5.0,
+        "legLengthPoints": 100.0, "rightPoints": 0.0, "downPoints": 150.0,
+        "mapBearingDeg": 0.0, "bodyRadiusM": 6_371_008.8,
+    });
+    let raw = cstr(&framing.to_string());
+    let view = value(unsafe { flightdeck_frame_leg_json(raw.as_ptr()) });
+    assert!(
+        view["latitudeDeg"].as_f64().unwrap_or_default() > 40.9,
+        "{view}"
+    );
+    framing["latitudeDeg"] = json!(89.0);
+    let raw = cstr(&framing.to_string());
+    assert_eq!(
+        value(unsafe { flightdeck_frame_leg_json(raw.as_ptr()) }),
+        Value::Null
+    );
+}

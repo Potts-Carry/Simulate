@@ -135,6 +135,25 @@ public struct TimeOnTargetSolution: Decodable, Equatable, Sendable {
     }
 }
 
+/// A point, a leg to it, and where on the screen they go.
+struct LegFraming: Encodable {
+    let latitudeDeg: Double
+    let longitudeDeg: Double
+    let legLengthNm: Double
+    let legLengthPoints: Double
+    let rightPoints: Double
+    let downPoints: Double
+    let mapBearingDeg: Double
+    let bodyRadiusM: Double
+}
+
+/// Where a flat map looks.
+public struct LegMapView: Decodable, Equatable, Sendable {
+    public let latitudeDeg: Double
+    public let longitudeDeg: Double
+    public let zoom: Double
+}
+
 extension FlightPlanRustBridge {
     // MARK: - Coordinates and bearings
 
@@ -162,6 +181,12 @@ extension FlightPlanRustBridge {
     public static func daylight(latDeg: Double, lonDeg: Double, at date: Date = .now) -> Daylight? {
         let data = takeBuffer(flightdeck_daylight_json(latDeg, lonDeg, Int64(date.timeIntervalSince1970)))
         return try? decoder.decode(Daylight.self, from: data)
+    }
+
+    /// The map view that shows a leg where asked, or nil when it cannot be shown.
+    static func mapView(for framing: LegFraming) -> LegMapView? {
+        let view: Result<LegMapView, NavigationToolError> = call(framing, flightdeck_frame_leg_json)
+        return try? view.get()
     }
 
     /// A position as an ICAO route writes it, in whole minutes, such as `4041N07410W`.
