@@ -6,6 +6,7 @@ mod cockpit_feed;
 mod doc_sync;
 mod external_sim;
 mod layers_airmass;
+mod map_advisories;
 mod navdata;
 mod notices;
 mod panel;

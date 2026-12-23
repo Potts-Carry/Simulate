@@ -10,9 +10,10 @@ use world_core::GeodeticPosition;
 mod zones;
 
 use super::query::geom::{
-    METRES_PER_NM, OutlineGeoJsonProps, format_alt_summary, great_circle_m, point_in_polygons,
+    METRES_PER_NM, OutlineGeoJsonProps, great_circle_m, point_in_polygons,
     polygons_to_outline_geojson, regional_outline,
 };
+use super::query::limit_words::limits_in_words;
 use super::query::types::{
     CruiseTableBandJson, CruiseTableJson, InspectedAirspaceHit, resolve_freqs,
 };
@@ -73,6 +74,14 @@ impl Extent {
 }
 
 impl Structure {
+    fn in_words(self) -> &'static str {
+        match self {
+            Self::Low => "Low altitude sectors",
+            Self::High => "High altitude sectors",
+            Self::Unlimited => "Unlimited",
+        }
+    }
+
     fn label(self) -> &'static str {
         match self {
             Self::Low => "LOW",
@@ -179,7 +188,7 @@ fn hit_from_volume(
                 upper.value_ft,
                 lower.datum.tag(),
                 upper.datum.tag(),
-                format_alt_summary(lower.value_ft, lower.datum, upper.value_ft, upper.datum),
+                limits_in_words(lower, upper),
                 polygons_to_outline_geojson(
                     &refs,
                     OutlineGeoJsonProps {
@@ -199,7 +208,7 @@ fn hit_from_volume(
                     0,
                     "unspecified",
                     "unspecified",
-                    label.to_owned(),
+                    s.in_words().to_owned(),
                     regional_outline(&refs, &vol.class_code, label),
                 )
             }

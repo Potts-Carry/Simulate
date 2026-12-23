@@ -45,7 +45,7 @@ fn the_forecast_is_read_at_the_arrival_time() {
     let night = taf.at(on_the_24th(6, 0)).unwrap();
     // 3SM RA BKN009.
     assert_eq!(night.category, Some(FlightCategory::Ifr));
-    assert_eq!(night.prevailing.weather.as_deref(), Some("RA"));
+    assert_eq!(night.prevailing.weather.as_deref(), Some("rain"));
 }
 
 #[test]

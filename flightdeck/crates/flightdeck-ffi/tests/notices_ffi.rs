@@ -28,7 +28,9 @@ unsafe fn take_utf8_and_free(buf: FlightDeckByteBuffer) -> String {
 
 unsafe fn populate_session_notices(sess: *mut c_void, c_path: &CString) {
     let sess = sess.cast();
-    assert!(unsafe { flightdeck_session_open_cache_store(sess, c_path.as_ptr(), CAPE_START) });
+    assert!(unsafe {
+        flightdeck_session_open_cache_store(sess, c_path.as_ptr(), CAPE_START, 1_000)
+    });
     let ctx = CString::new(
         json!({
             "authenticated": true,
@@ -126,7 +128,7 @@ fn ewr_envelope_json() -> String {
 unsafe fn verify_reopened_session(sess2: *mut c_void, c_path: &CString) {
     let sess2 = sess2.cast();
     assert!(unsafe {
-        flightdeck_session_open_cache_store(sess2, c_path.as_ptr(), CAPE_START + 90)
+        flightdeck_session_open_cache_store(sess2, c_path.as_ptr(), CAPE_START + 90, 91_000)
     });
     let st_str = unsafe {
         take_utf8_and_free(flightdeck_session_notices_status_json(

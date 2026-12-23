@@ -7,7 +7,7 @@ use crate::textgeo;
 use crate::wire::{NmsAltitudeDatum, NmsGeometry, NmsKeyword};
 use flightbag_core::{AltitudeDatum, VerticalLimit};
 use flightdeck_map::airspace::nms_mirror::{NmsWorldNotice, parse_world_notice_value};
-use flightdeck_map::airspace::query::InspectedAirspaceHit;
+use flightdeck_map::airspace::query::{InspectedAirspaceHit, limits_in_words};
 use flightdeck_map::airspace::tfr::{TfrAreaSnapshot, TfrCatalog};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -211,6 +211,26 @@ fn limit_to_notice_altitude(limit: VerticalLimit, is_upper: bool) -> NoticeAltit
     }
 }
 
+fn vertical_limit(
+    value_ft: i32,
+    datum: Option<NmsAltitudeDatum>,
+    unstated: AltitudeDatum,
+) -> VerticalLimit {
+    let datum = match datum {
+        Some(NmsAltitudeDatum::Sfc) => AltitudeDatum::Surface,
+        Some(NmsAltitudeDatum::Agl) => AltitudeDatum::Agl,
+        Some(NmsAltitudeDatum::Msl) => AltitudeDatum::Msl,
+        Some(NmsAltitudeDatum::Fl) => AltitudeDatum::FlightLevel,
+        Some(NmsAltitudeDatum::Unl) => AltitudeDatum::Unlimited,
+        _ => unstated,
+    };
+    VerticalLimit {
+        value_ft,
+        datum,
+        exclusive: false,
+    }
+}
+
 fn enrich_hit_remarks(hit: &mut InspectedAirspaceHit, entry: &FusedNotam) {
     let text = if !entry.plain_text.is_empty() {
         entry.plain_text.as_str()
@@ -278,7 +298,10 @@ fn fused_tfr_hit_at(
         upper_exclusive: false,
         lower_min_agl_ft: None,
         upper_min_agl_ft: None,
-        altitude_summary: format!("{lower_ft}' - {upper_ft}'"),
+        altitude_summary: limits_in_words(
+            vertical_limit(lower_ft, entry.lower_altitude_datum, AltitudeDatum::Surface),
+            vertical_limit(upper_ft, entry.altitude_datum, AltitudeDatum::Msl),
+        ),
         agency: entry.accountability.clone(),
         hours: entry.schedule_text.clone(),
         is_enroute_blanket: false,

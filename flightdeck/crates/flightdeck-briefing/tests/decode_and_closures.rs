@@ -67,11 +67,9 @@ fn deterministic_metar_and_notam_decoder_populates_fields() {
     assert!(m.decoded_text.contains("Mist"));
 
     let n = projected.get(1).expect("notam projected");
-    assert!(
-        n.decoded_text
-            .contains("Runway 15R/33L Closed Work in Progress Daily"),
-        "unexpected decoded_text: {}",
-        n.decoded_text
+    assert_eq!(
+        n.decoded_text,
+        "Runway 15R/33L closed work in progress daily"
     );
 
     let standalone_metar = decode_metar_text(
@@ -108,7 +106,7 @@ fn multi_period_taf_decoder_extracts_valid_window_fm_and_tempo() {
     assert!(
         taf.fields
             .iter()
-            .any(|f| f.label.starts_with("Tempo 15/06Z") && f.value.contains("Fog"))
+            .any(|f| f.label.starts_with("At times 15/06Z") && f.value.contains("Fog"))
     );
 }
 

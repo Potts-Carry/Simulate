@@ -116,8 +116,8 @@ fn vertical_panel_mount_caging_and_intra_fix_dead_reckoning() {
     assert!(roll.abs() < 1.5, "expected ~0 deg roll, got {roll}");
 
     let status = session.surveillance_and_panel_status_json();
-    assert!(status.contains("\"nav_source\":\"GARMIN GNSS\""));
-    assert!(status.contains("\"attitude_source\":\"GARMIN GNSS+IMU\""));
+    assert!(status.contains("\"nav_source\":\"PANEL GNSS\""));
+    assert!(status.contains("\"attitude_source\":\"PANEL GNSS+IMU\""));
 }
 
 #[test]

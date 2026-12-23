@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 
-use flightdeck_map::airspace::query::AirspaceCrossing;
 use serde::{Deserialize, Serialize};
 
 use crate::advisories::{
@@ -10,7 +9,7 @@ use crate::advisories::{
     hazards_along, parse_gairmets, parse_pilot_reports, parse_sigmets, reports_near,
 };
 use crate::aloft::{AloftForecast, AloftSeries};
-use crate::assessment::{Evidence, Finding, alternate_required, assess};
+use crate::assessment::{AirspaceAlong, Evidence, Finding, alternate_required, assess};
 use crate::cruising::FlightRules;
 use crate::daylight::Daylight;
 use crate::error::{IngestError, NavLogError};
@@ -19,7 +18,10 @@ use crate::navlog::{
     TrackPoint, compare_altitudes, plan_flight,
 };
 use crate::outlook::AirportOutlook;
-use crate::profile::{FreezingPoint, ProfileAirSample, TerrainSample, freezing_level, wind_grid};
+use crate::profile::{
+    FreezingPoint, ProfileAirSample, TerrainClearance, TerrainSample, freezing_level,
+    least_clearance, wind_grid,
+};
 use crate::terminal::{StationForecast, StationObservation, parse_forecasts, parse_observations};
 
 #[cfg(test)]
@@ -77,8 +79,11 @@ pub struct ProfileSlice {
     pub air: Vec<ProfileAirSample>,
     /// Freezing level along the route.
     pub freezing_level: Vec<FreezingPoint>,
+    /// Where the path comes closest to the ground, absent without terrain.
+    pub least_clearance: Option<TerrainClearance>,
     /// Airspace over and under the route.
-    pub airspaces: Vec<AirspaceCrossing>,
+    #[serde(flatten)]
+    pub airspace: AirspaceAlong,
     /// Advisories on the path.
     pub hazards: Vec<HazardSpan>,
 }
@@ -257,14 +262,14 @@ impl PlanningDesk {
     pub fn evaluate(
         &self,
         input: &PlanInput,
-        airspace_along: impl FnOnce(&[TrackPoint]) -> Vec<AirspaceCrossing>,
+        airspace_along: impl FnOnce(&[TrackPoint]) -> AirspaceAlong,
     ) -> Result<Evaluation, NavLogError> {
         let (Some(from), Some(to)) = (input.fixes.first(), input.fixes.last()) else {
             return Err(NavLogError::RouteTooShort);
         };
         let nav_input = input.nav_log_input(from, to);
         let PlannedFlight { log, track } = plan_flight(&nav_input, &self.winds)?;
-        let airspaces = airspace_along(&track);
+        let airspace = airspace_along(&track);
         let hazards = hazards_along(&track, &self.current_advisories(input.now_unix), |point| {
             self.winds
                 .freezing_level_ft(point.latitude_deg, point.longitude_deg, point.at_unix)
@@ -288,7 +293,8 @@ impl PlanningDesk {
             top_ft,
             air: wind_grid(&track, &self.winds, top_ft),
             freezing_level: freezing_level(&track, &self.winds),
-            airspaces,
+            least_clearance: least_clearance(&track, &input.terrain),
+            airspace,
             hazards,
             track,
         };
@@ -303,7 +309,7 @@ impl PlanningDesk {
             arrival_daylight: &arrival_daylight,
             elevations_ft: (input.departure_elevation_ft, input.destination_elevation_ft),
             terrain: &input.terrain,
-            airspaces: &profile.airspaces,
+            airspace: &profile.airspace,
             hazards: &profile.hazards,
             advisory_coverage: self.advisory_coverage(),
             freezing_level: &profile.freezing_level,

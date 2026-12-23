@@ -5,10 +5,8 @@ use std::collections::BTreeMap;
 use flightbag_core::{AirspacePolygon, AltitudeDatum, CommIndex, VerticalLimit};
 
 use super::super::pmtiles::{CeilingSource, DecodedAirspaceFeature, TerrainLimits};
-use super::geom::{
-    OutlineGeoJsonProps, format_alt_summary_exclusive, polygons_centroid,
-    polygons_to_outline_geojson,
-};
+use super::geom::{OutlineGeoJsonProps, polygons_centroid, polygons_to_outline_geojson};
+use super::limit_words::charted_limits_in_words;
 use super::notes::{collect_mvt_notes, enrich_operational_notes, first_non_empty};
 use super::types::{InspectedAirspaceHit, is_background_class_e, resolve_freqs};
 
@@ -293,7 +291,7 @@ fn finalize_band(
         upper_exclusive: draft.upper.exclusive,
         lower_min_agl_ft: draft.rep.terrain_limits.lower_min_agl_ft,
         upper_min_agl_ft: draft.rep.terrain_limits.upper_min_agl_ft,
-        altitude_summary: format_alt_summary_exclusive(
+        altitude_summary: charted_limits_in_words(
             draft.lower,
             draft.upper,
             draft.rep.terrain_limits,

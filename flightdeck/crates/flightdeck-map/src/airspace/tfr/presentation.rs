@@ -1,12 +1,10 @@
 //! A geographic band is painted once even when multiple facilities publish it.
 
 use super::{Listing, TfrCatalog, schedule::Window, xml::Area};
-use crate::airspace::{
-    pmtiles::{CeilingSource, TerrainLimits},
-    query::{
-        InspectedAirspaceHit,
-        geom::{format_alt_summary_exclusive, point_in_polygons},
-    },
+use crate::airspace::query::{
+    InspectedAirspaceHit,
+    geom::point_in_polygons,
+    limit_words::{limits_in_words, limits_on_the_map},
 };
 use flightbag_core::{AirspacePolygon, VerticalLimit};
 use serde::Serialize;
@@ -270,12 +268,7 @@ impl Band<'_> {
     }
 
     fn summary(&self) -> String {
-        format_alt_summary_exclusive(
-            self.area.lower,
-            self.area.upper,
-            TerrainLimits::default(),
-            CeilingSource::Defined,
-        )
+        limits_on_the_map(self.area.lower, self.area.upper)
     }
 
     fn status(&self, now: i64, stale: bool) -> &'static str {
@@ -381,7 +374,7 @@ impl Band<'_> {
             upper_exclusive: a.upper.exclusive,
             lower_min_agl_ft: None,
             upper_min_agl_ft: None,
-            altitude_summary: self.summary(),
+            altitude_summary: limits_in_words(a.lower, a.upper),
             agency: agencies.join(" / "),
             hours: window_text(first.window),
             is_enroute_blanket: false,

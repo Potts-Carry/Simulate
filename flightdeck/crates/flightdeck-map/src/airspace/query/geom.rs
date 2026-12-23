@@ -302,67 +302,6 @@ fn append_ring_json(out: &mut String, ring: &[GeodeticPosition]) {
     out.push(']');
 }
 
-pub(in crate::airspace) fn format_alt_summary(
-    lo: i32,
-    lo_d: AltitudeDatum,
-    hi: i32,
-    hi_d: AltitudeDatum,
-) -> String {
-    format_alt_summary_exclusive(
-        VerticalLimit {
-            value_ft: lo,
-            datum: lo_d,
-            exclusive: false,
-        },
-        VerticalLimit {
-            value_ft: hi,
-            datum: hi_d,
-            exclusive: false,
-        },
-        TerrainLimits::default(),
-        CeilingSource::Defined,
-    )
-}
-
-pub(in crate::airspace) fn format_alt_summary_exclusive(
-    lower: VerticalLimit,
-    upper: VerticalLimit,
-    terrain: TerrainLimits,
-    ceiling_source: CeilingSource,
-) -> String {
-    let lo = limit_text(lower, terrain.lower_min_agl_ft, ">");
-    match ceiling_source {
-        CeilingSource::AndAbove => format!("{lo} and above"),
-        CeilingSource::Unspecified => format!("{lo} - ceiling unspecified"),
-        CeilingSource::Defined => {
-            let hi = limit_text(upper, terrain.upper_min_agl_ft, "<");
-            format!("{lo} - {hi}")
-        }
-    }
-}
-
-fn limit_text(limit: VerticalLimit, minimum: Option<i32>, sign: &str) -> String {
-    let ft = limit.value_ft;
-    let mut value = match limit.datum {
-        AltitudeDatum::Surface => "SFC".to_owned(),
-        AltitudeDatum::Agl if ft == 0 => "SFC".to_owned(),
-        AltitudeDatum::Unlimited => return "UNL".to_owned(),
-        AltitudeDatum::FlightLevel => format!("FL{}", ft / 100),
-        datum => format!(
-            "{}' {}",
-            format_commas(ft),
-            datum.tag().to_ascii_uppercase()
-        ),
-    };
-    if let Some(agl) = minimum {
-        value = format!("MAX({value}, {}' AGL)", format_commas(agl));
-    }
-    if limit.exclusive {
-        value.insert_str(0, sign);
-    }
-    value
-}
-
 pub(super) fn format_commas(n: i32) -> String {
     let abs = n.unsigned_abs();
     let prefix = if n < 0 { "-" } else { "" };

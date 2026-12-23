@@ -219,6 +219,23 @@ fn ddntm_and_ntm_deduplicate_and_grade_severity() {
 }
 
 #[test]
+fn a_notam_without_plain_wording_is_summarized_in_words() {
+    let ngb = json!({ "ntmrwy": { "notamSection": [{ "notamRecord": [{
+        "notamLocation": "EWR",
+        "notamNumber": "12/069",
+        "notamKeyword": "RWY_NOTAM_KEYWORD",
+        "encodedText": "!EWR 12/069 EWR RWY 11/29 CLSD 2612230400-2612232200"
+    }] }] } });
+    let context = NgbParseContext {
+        key_airports: vec!["KEWR".to_owned()],
+        flight_rules: Some(BriefingFlightRules::Ifr),
+    };
+    let items = parse_attention_items(&ngb, &context);
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].summary, "Runway 11/29 closed");
+}
+
+#[test]
 fn anchor_keeps_weather_north_up_while_aligning_runway() {
     let ngb = json!({
         "ddntm": {

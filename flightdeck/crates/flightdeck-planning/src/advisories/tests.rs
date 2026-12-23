@@ -153,6 +153,6 @@ fn a_level_that_is_not_a_number_is_not_the_ground() {
         "acType":"B763","tbInt1":"LGT","icgInt1":"","rawOb":"SDF UA /FLDURC"}]"#;
     let report = parse_pilot_reports(json).unwrap().remove(0);
     assert_eq!(report.altitude_ft, None);
-    assert_eq!(report.turbulence.as_deref(), Some("LGT"));
+    assert_eq!(report.turbulence.as_deref(), Some("light"));
     assert_eq!(report.icing, None);
 }

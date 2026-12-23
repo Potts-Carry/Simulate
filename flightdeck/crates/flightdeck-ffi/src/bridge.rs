@@ -25,6 +25,8 @@ pub mod notices;
 pub mod panel;
 /// Planetary reference, sky ephemeris, starfield, and conformal HUD FOV C-ABI entry points.
 pub mod planet;
+/// Flight planning weather, evaluation and radar C-ABI entry points.
+pub mod planning;
 /// Aircraft tail registration classification and civil registry parser C-ABI entry points.
 pub mod registry;
 /// Host device IMU & internal GPS/baro fusion C-ABI entry points.
@@ -67,8 +69,8 @@ pub use layers_airmass::{
     flightdeck_airmass_summary_json, flightdeck_decode_aviation_text_json,
     flightdeck_flight_bind_briefing, flightdeck_flight_upsert_json, flightdeck_flights_json,
     flightdeck_flights_restore_json, flightdeck_get_layers_json, flightdeck_metar_flight_category,
-    flightdeck_profile_slice_json, flightdeck_resolve_style_config_json,
-    flightdeck_session_ingest_gdl90_at, flightdeck_set_layers_json, flightdeck_set_map_viewport,
+    flightdeck_resolve_style_config_json, flightdeck_session_ingest_gdl90_at,
+    flightdeck_set_layers_json, flightdeck_set_map_viewport,
 };
 pub use navdata::{
     FlightDeckMapSymbologyScale, FlightDeckSpriteImage, flightdeck_aero_style_layers_json,
@@ -98,6 +100,7 @@ pub use planet::{
     flightdeck_session_set_camera_view, flightdeck_session_set_flight_plan_route,
     flightdeck_session_set_hud_fov, flightdeck_session_stars_f32,
 };
+pub use planning::*;
 pub use registry::{flightdeck_aircraft_classify_json, flightdeck_aircraft_parse_lookup_json};
 pub use sensors::{
     flightdeck_session_cage_attitude_zero, flightdeck_session_ingest_device_gnss,

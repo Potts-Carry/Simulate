@@ -6,7 +6,6 @@ mod conditions;
 mod tests;
 mod wording;
 
-use flightdeck_map::airspace::query::AirspaceCrossing;
 use serde::{Deserialize, Serialize};
 
 use crate::advisories::{AdvisoryCoverage, HazardSpan};
@@ -14,7 +13,10 @@ use crate::cruising::FlightRules;
 use crate::daylight::Daylight;
 use crate::navlog::{FlightPhase, NavLog, TrackPoint, WindCoverage};
 use crate::outlook::AirportOutlook;
-use crate::profile::{FreezingPoint, ProfileAirSample, TerrainSample};
+use crate::profile::{
+    FreezingPoint, ProfileAirSample, TerrainSample, altitude_at, least_clearance,
+};
+pub use airspace::AirspaceAlong;
 pub(crate) use conditions::alternate_required;
 use wording::{duration, feet, gallons};
 
@@ -100,7 +102,7 @@ pub struct Evidence<'a> {
     /// Terrain along the route, as far as it is loaded.
     pub terrain: &'a [TerrainSample],
     /// Airspace over and under the route.
-    pub airspaces: &'a [AirspaceCrossing],
+    pub airspace: &'a AirspaceAlong,
     /// Weather advisories on the path.
     pub hazards: &'a [HazardSpan],
     /// Advisories received.
@@ -185,18 +187,7 @@ fn fuel(evidence: &Evidence<'_>) -> Finding {
 fn terrain(evidence: &Evidence<'_>) -> Finding {
     let total = evidence.log.distance_nm;
     let covered = terrain_covers(evidence.terrain, total);
-    // The climb-out and the approach are flown by procedure or by eye, not by cruise clearance.
-    let ends = (total * 0.2).min(5.0);
-    let closest = evidence
-        .terrain
-        .iter()
-        .filter(|sample| sample.distance_nm >= ends && sample.distance_nm <= total - ends)
-        .filter_map(|sample| {
-            let altitude = altitude_at(evidence.track, sample.distance_nm)?;
-            Some((altitude - sample.elevation_ft, sample))
-        })
-        .min_by(|a, b| a.0.total_cmp(&b.0));
-    let Some((clearance, at)) = closest else {
+    let Some(lowest) = least_clearance(evidence.track, evidence.terrain) else {
         return Finding::new(
             Subject::Terrain,
             Severity::Caution,
@@ -206,20 +197,20 @@ fn terrain(evidence: &Evidence<'_>) -> Finding {
     };
     let detail = format!(
         "Lowest over {} terrain, {:.0} NM out{}",
-        feet(at.elevation_ft),
-        at.distance_nm,
+        feet(lowest.elevation_ft),
+        lowest.distance_nm,
         if covered {
             ""
         } else {
             ". Part of the route has no elevation data"
         }
     );
-    let required = if at.elevation_ft >= 5_000.0 {
+    let required = if lowest.elevation_ft >= 5_000.0 {
         2_000.0
     } else {
         1_000.0
     };
-    if clearance <= 0.0 {
+    if lowest.clearance_ft <= 0.0 {
         return Finding::new(
             Subject::Terrain,
             Severity::Stop,
@@ -227,7 +218,7 @@ fn terrain(evidence: &Evidence<'_>) -> Finding {
             detail,
         );
     }
-    let severity = if clearance < required || !covered {
+    let severity = if lowest.clearance_ft < required || !covered {
         Severity::Caution
     } else {
         Severity::Clear
@@ -235,7 +226,7 @@ fn terrain(evidence: &Evidence<'_>) -> Finding {
     Finding::new(
         Subject::Terrain,
         severity,
-        format!("Clears terrain by {}", feet(clearance)),
+        format!("Clears terrain by {}", feet(lowest.clearance_ft)),
         detail,
     )
 }
@@ -250,21 +241,6 @@ fn terrain_covers(terrain: &[TerrainSample], total_nm: f64) -> bool {
         last = sample.distance_nm;
     }
     !terrain.is_empty() && total_nm - last <= allowed_gap
-}
-
-fn altitude_at(track: &[TrackPoint], distance_nm: f64) -> Option<f64> {
-    let after = track.partition_point(|point| point.distance_nm < distance_nm);
-    let upper = track.get(after).or(track.last())?;
-    let Some(lower) = after.checked_sub(1).and_then(|index| track.get(index)) else {
-        return Some(upper.altitude_ft);
-    };
-    let span = upper.distance_nm - lower.distance_nm;
-    let t = if span > 0.0 {
-        ((distance_nm - lower.distance_nm) / span).clamp(0.0, 1.0)
-    } else {
-        1.0
-    };
-    Some(lower.altitude_ft + (upper.altitude_ft - lower.altitude_ft) * t)
 }
 
 fn daylight(evidence: &Evidence<'_>) -> Option<Finding> {

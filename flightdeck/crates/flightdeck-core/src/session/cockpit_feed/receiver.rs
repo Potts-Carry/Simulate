@@ -42,13 +42,13 @@ impl SenderSlot {
     pub(super) const fn source_label(&self) -> &'static str {
         let m = self.payload.source_mask;
         if (m & SRC_CONNEXT_AHRS) != 0 {
-            "Garmin Connext AHRS"
+            "Panel AHRS"
         } else if (m & SRC_GDL90_AHRS) != 0 {
             "GDL-90 AHRS"
         } else if (m & SRC_CONNEXT_GNSS) != 0 && (m & SRC_CAGED_DEVICE_IMU) != 0 {
-            "Connext GNSS + Caged IMU"
+            "Panel GNSS + Caged IMU"
         } else if (m & SRC_CONNEXT_GNSS) != 0 {
-            "Garmin Connext GNSS"
+            "Panel GNSS"
         } else if (m & SRC_GDL90_GNSS) != 0 {
             "GDL-90 GNSS"
         } else if (m & SRC_CAGED_DEVICE_IMU) != 0 {

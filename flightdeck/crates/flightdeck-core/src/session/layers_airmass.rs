@@ -67,12 +67,8 @@ impl FlightDeckSession {
             "taf" => self
                 .airmass
                 .ingest_awc_tafs_json(bytes, now_utc_s, now_ms)?,
-            "sigmet" => self
-                .airmass
-                .ingest_awc_sigmets_json(bytes, now_utc_s, now_ms)?,
-            "airmet" => self
-                .airmass
-                .ingest_awc_airmets_json(bytes, now_utc_s, now_ms)?,
+            "sigmet" => self.ingest_sigmets_json(bytes, now_utc_s, now_ms)?,
+            "airmet" => self.ingest_gairmets_json(bytes, now_utc_s, now_ms)?,
             other => {
                 return Err(FlightDeckError::Airmass {
                     reason: format!("unsupported AWC kind '{other}'"),

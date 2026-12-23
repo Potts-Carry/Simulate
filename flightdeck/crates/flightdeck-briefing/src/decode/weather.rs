@@ -76,7 +76,7 @@ pub(super) fn decode_taf_report(raw_taf: &str) -> DecodedAviationReport {
 
 fn split_taf_periods<'a>(tokens: &[&'a str]) -> Vec<(String, Vec<&'a str>)> {
     let mut groups: Vec<(String, Vec<&'a str>)> = Vec::new();
-    let mut current_label = "Initial".to_owned();
+    let mut current_label = "At first".to_owned();
     let mut current_tokens: Vec<&'a str> = Vec::new();
     let mut idx = 0usize;
 
@@ -95,10 +95,10 @@ fn split_taf_periods<'a>(tokens: &[&'a str]) -> Vec<(String, Vec<&'a str>)> {
                 groups.push((current_label, current_tokens));
             }
             let prefix = match tok {
-                "TEMPO" => "Tempo",
+                "TEMPO" => "At times",
                 "BECMG" => "Becoming",
-                "PROB30" => "Prob 30%",
-                _ => "Prob 40%",
+                "PROB30" => "30% chance",
+                _ => "40% chance",
             };
             if let Some(&next_tok) = tokens.get(idx.wrapping_add(1))
                 && let Some(short_win) = format_short_period(next_tok)
@@ -143,16 +143,19 @@ fn decode_weather_clauses(
         clauses.push(format!("Weather: {joined}"));
     }
     if let Some((sky, ceiling)) = parse_sky_and_ceiling(tokens) {
-        push_field(fields, "Sky / Clouds", sky.clone());
-        if let Some(ceil) = ceiling {
-            push_field(fields, "Ceiling", ceil);
-        }
-        clauses.push(format!("Sky: {sky}"));
+        push_field(fields, "Clouds", sky.clone());
+        clauses.push(match ceiling {
+            Some(ceiling) => {
+                push_field(fields, "Ceiling", ceiling.clone());
+                format!("Clouds: {sky}, ceiling {ceiling}")
+            }
+            None => format!("Clouds: {sky}"),
+        });
     }
     if include_metar_extras {
         if let Some(temps) = tokens.iter().find_map(|t| parse_temp_dew(t)) {
-            push_field(fields, "Temp / Dewpoint", temps.clone());
-            clauses.push(format!("Temp/Dew: {temps}"));
+            push_field(fields, "Temperature and dew point", temps.clone());
+            clauses.push(format!("Temperature and dew point: {temps}"));
         }
         if let Some(altim) = tokens.iter().find_map(|t| parse_altimeter(t)) {
             push_field(fields, "Altimeter", altim.clone());
@@ -324,7 +327,7 @@ fn parse_sky_and_ceiling(tokens: &[&str]) -> Option<(String, Option<String>)> {
             ("SCT", "Scattered", false),
             ("BKN", "Broken", true),
             ("OVC", "Overcast", true),
-            ("VV", "Indefinite Ceiling", true),
+            ("VV", "Sky hidden, vertical visibility", true),
         ];
         for (code, name, is_ceil) in prefixes {
             if let Some(rest) = tok.strip_prefix(code)
@@ -333,7 +336,7 @@ fn parse_sky_and_ceiling(tokens: &[&str]) -> Option<(String, Option<String>)> {
                 && let Ok(hundreds) = digits.parse::<u32>()
             {
                 let alt_ft = hundreds.saturating_mul(100);
-                layers.push(format!("{name} {alt_ft} ft"));
+                layers.push(format!("{name} {}", in_feet(alt_ft)));
                 if is_ceil && ceiling_ft.is_none_or(|c| alt_ft < c) {
                     ceiling_ft = Some(alt_ft);
                 }
@@ -343,13 +346,8 @@ fn parse_sky_and_ceiling(tokens: &[&str]) -> Option<(String, Option<String>)> {
     if layers.is_empty() {
         return None;
     }
-    let ceil_str = ceiling_ft.map(|c| format!("{c} ft AGL"));
-    let summary = if let Some(c) = ceiling_ft {
-        format!("{} (Ceiling {c} ft AGL)", layers.join(", "))
-    } else {
-        layers.join(", ")
-    };
-    Some((summary, ceil_str))
+    let ceil_str = ceiling_ft.map(|c| format!("{} AGL", in_feet(c)));
+    Some((layers.join(", "), ceil_str))
 }
 
 fn parse_temp_dew(tok: &str) -> Option<String> {
@@ -360,10 +358,15 @@ fn parse_temp_dew(tok: &str) -> Option<String> {
     let t = parse_signed_celsius(t_raw)?;
     let d = parse_signed_celsius(d_raw)?;
     let spread = t.saturating_sub(d);
-    if spread <= 2 {
-        Some(format!("{t}°C / {d}°C ({spread}°C spread)"))
-    } else {
-        Some(format!("{t}°C / {d}°C"))
+    // Close together means mist or fog is near.
+    let close = (spread <= 2).then(|| format!(", {spread} °C apart"));
+    Some(format!("{t} °C and {d} °C{}", close.unwrap_or_default()).replace('-', "\u{2212}"))
+}
+
+fn in_feet(feet: u32) -> String {
+    match (feet / 1_000, feet % 1_000) {
+        (0, rest) => format!("{rest} ft"),
+        (thousands, rest) => format!("{thousands},{rest:03} ft"),
     }
 }
 

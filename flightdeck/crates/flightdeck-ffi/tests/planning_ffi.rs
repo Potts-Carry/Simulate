@@ -31,6 +31,7 @@ fn a_flight_is_downloaded_handed_over_and_evaluated() {
     let query = text(&json!({
         "origin": { "kind": "relay", "baseUrl": "https://relay.test" },
         "points": [[40.6925, -74.1687], [40.5829, -74.7366]],
+        "airports": [[40.6925, -74.1687], [40.5829, -74.7366]],
         "departureUnix": now, "arrivalUnix": now + 900, "nowUnix": now,
     }));
     let downloads = take(unsafe { flightdeck_planning_downloads_json(query.as_ptr()) });

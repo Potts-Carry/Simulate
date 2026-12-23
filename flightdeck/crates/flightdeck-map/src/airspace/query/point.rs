@@ -39,6 +39,16 @@ impl AirspacePoint {
         AirspaceOutlineTiles::new(tile, features)
     }
 
+    /// Places in `features` of those that contain this point.
+    pub(super) fn containing(self, features: &[DecodedAirspaceFeature]) -> Vec<usize> {
+        features
+            .iter()
+            .enumerate()
+            .filter(|(_, feature)| self.contains(feature))
+            .map(|(place, _)| place)
+            .collect()
+    }
+
     fn contains(self, feature: &DecodedAirspaceFeature) -> bool {
         point_in_polygons(&feature.volume.polygons, self.lat_deg, self.lon_deg)
     }

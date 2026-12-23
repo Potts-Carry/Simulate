@@ -207,7 +207,7 @@ impl<'a> BriefingToolExecutor<'a> {
             .collect();
         if top.is_empty() {
             return BriefingAssistantFallbackReply {
-                text: "No hazards or caution items match your query in the active briefing."
+                text: "Nothing in this briefing matches the question, and it holds no warnings or cautions. The list shows its other notices."
                     .to_owned(),
                 focused_item_id: None,
                 referenced_item_ids: Vec::new(),
@@ -225,7 +225,10 @@ impl<'a> BriefingToolExecutor<'a> {
             })
             .collect();
         BriefingAssistantFallbackReply {
-            text: format!("Top active briefing items:\n{}", bullets.join("\n")),
+            text: format!(
+                "Nothing in this briefing matches the question. Its most serious items:\n{}",
+                bullets.join("\n")
+            ),
             focused_item_id: top.first().map(|p| p.item.id.clone()),
             referenced_item_ids: top.iter().map(|p| p.item.id.clone()).collect(),
         }

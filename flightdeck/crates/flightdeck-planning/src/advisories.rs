@@ -143,9 +143,9 @@ pub struct PilotReport {
     pub altitude_ft: Option<f64>,
     /// Aircraft type.
     pub aircraft: String,
-    /// Reported turbulence as issued, such as `LGT-MOD`.
+    /// Reported turbulence in words, such as "light to moderate".
     pub turbulence: Option<String>,
-    /// Reported icing as issued.
+    /// Reported icing in words.
     pub icing: Option<String>,
     /// Report text.
     pub raw: String,

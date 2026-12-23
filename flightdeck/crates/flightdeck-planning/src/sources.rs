@@ -3,10 +3,13 @@
 //! The relay passes government responses through unchanged, so a request differs between the two
 //! origins only in its address and in whether it carries the session token.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::civil_time::unix_to_date;
 use crate::desk::PlanningProduct;
+use crate::outlook::{FORECAST_RANGE_NM, OBSERVATION_RANGE_NM};
 
 #[cfg(test)]
 mod tests;
@@ -26,7 +29,7 @@ const CYCLE_ATTEMPTS: i64 = 3;
 const MAX_FORECAST_HOUR: i64 = 120;
 /// Forecast hours requested for one flight.
 const MAX_FRAMES: i64 = 6;
-/// Reaches the stations and pilot reports about 50 NM from the route.
+/// Reaches the winds and pilot reports about 50 NM from the route.
 const AREA_MARGIN_DEG: f64 = 0.85;
 const LEVELS_HPA: [u16; 9] = [1000, 925, 850, 700, 600, 500, 400, 300, 250];
 const VARIABLES: [&str; 5] = ["UGRD", "VGRD", "TMP", "HGT", "RH"];
@@ -115,6 +118,51 @@ impl WxArea {
         };
         (area.east - area.west <= 40.0 && area.north - area.south <= 30.0).then_some(area)
     }
+
+    /// Whole-degree areas one degree high that together hold everything within `range_nm` of the
+    /// airports.
+    ///
+    /// The Aviation Weather Center leaves smaller stations out of taller areas and does not say so:
+    /// an area ten degrees high around New York has JFK but not Newark.
+    #[must_use]
+    pub fn station_rows(airports: &[(f64, f64)], range_nm: f64) -> Vec<Self> {
+        let reach_deg = range_nm / 60.0;
+        let mut rows: BTreeMap<i32, Vec<(f64, f64)>> = BTreeMap::new();
+        for (lat, lon) in airports {
+            // Meridians converge, so the same distance spans more longitude away from the equator.
+            let reach_lon_deg = reach_deg / (lat.abs() + reach_deg).min(80.0).to_radians().cos();
+            let west = (lon - reach_lon_deg).floor().max(-180.0);
+            let east = (lon + reach_lon_deg).ceil().min(180.0);
+            let mut south = (lat - reach_deg).floor();
+            while south < lat + reach_deg {
+                rows.entry(south as i32).or_default().push((west, east));
+                south += 1.0;
+            }
+        }
+        rows.into_iter()
+            .flat_map(|(south, spans)| {
+                joined(spans).into_iter().map(move |(west, east)| Self {
+                    west,
+                    south: f64::from(south),
+                    east,
+                    north: f64::from(south) + 1.0,
+                })
+            })
+            .collect()
+    }
+}
+
+/// Joins spans that touch or overlap.
+fn joined(mut spans: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
+    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut out: Vec<(f64, f64)> = Vec::new();
+    for (west, east) in spans {
+        match out.last_mut() {
+            Some(last) if west <= last.1 => last.1 = last.1.max(east),
+            _ => out.push((west, east)),
+        }
+    }
+    out
 }
 
 /// The requests for one forecast hour, newest model cycle first.
@@ -135,6 +183,8 @@ pub struct FlightWeatherQuery {
     pub origin: WxOrigin,
     /// Latitude and longitude of every route point and alternate, in degrees.
     pub points: Vec<(f64, f64)>,
+    /// Latitude and longitude of the airports whose weather decides the flight, in degrees.
+    pub airports: Vec<(f64, f64)>,
     /// Planned take-off in Unix seconds.
     pub departure_unix: i64,
     /// Expected arrival in Unix seconds.
@@ -165,15 +215,29 @@ pub fn flight_weather(query: &FlightWeatherQuery) -> Vec<WxDownload> {
         product,
         attempts: vec![request],
     };
-    let mut downloads: Vec<WxDownload> = [
-        (PlanningProduct::Observations, AwcProduct::Metar),
-        (PlanningProduct::Forecasts, AwcProduct::Taf),
-        (PlanningProduct::PilotReports, AwcProduct::Pirep),
-        (PlanningProduct::Sigmets, AwcProduct::Airsigmet),
-    ]
-    .into_iter()
-    .map(|(product, wire)| single(product, awc_request(origin, wire, area)))
-    .collect();
+    let around_airports = |product, wire, range_nm| {
+        WxArea::station_rows(&query.airports, range_nm)
+            .into_iter()
+            .map(move |row| single(product, awc_request(origin, wire, row)))
+    };
+    let mut downloads: Vec<WxDownload> = Vec::new();
+    downloads.extend(around_airports(
+        PlanningProduct::Observations,
+        AwcProduct::Metar,
+        OBSERVATION_RANGE_NM,
+    ));
+    downloads.extend(around_airports(
+        PlanningProduct::Forecasts,
+        AwcProduct::Taf,
+        FORECAST_RANGE_NM,
+    ));
+    downloads.extend(
+        [
+            (PlanningProduct::PilotReports, AwcProduct::Pirep),
+            (PlanningProduct::Sigmets, AwcProduct::Airsigmet),
+        ]
+        .map(|(product, wire)| single(product, awc_request(origin, wire, area))),
+    );
     downloads.extend(
         gairmet_requests(origin, departure, arrival, now)
             .into_iter()
@@ -199,8 +263,9 @@ pub fn awc_request(origin: &WxOrigin, product: AwcProduct, area: WxArea) -> WxRe
         WxOrigin::Relay { base_url } => format!("{base_url}/v1/wx/awc/{path}?bbox={bbox}"),
         WxOrigin::Government => {
             let query = match product {
-                AwcProduct::Metar => format!("&bbox={bbox}&hours=2"),
-                AwcProduct::Taf => format!("&bbox={bbox}"),
+                // Without `hours`, which returns every report of that time and so reaches the
+                // 400-row limit of the service, dropping stations without a sign.
+                AwcProduct::Metar | AwcProduct::Taf => format!("&bbox={bbox}"),
                 AwcProduct::Pirep => format!("&bbox={bbox}&age=3"),
                 AwcProduct::Airsigmet => String::new(),
             };

@@ -13,6 +13,8 @@ use std::collections::BTreeMap;
 impl FlightDeckSession {
     /// Opens `Caches/flightdeck-cache.redb` at `path`, restores persisted notices, and updates 3D SVS.
     ///
+    /// `now_ms` is the monotonic clock that weather is ingested with.
+    ///
     /// # Errors
     ///
     /// Returns [`NotamError::Store`] if the native `redb` cache cannot be initialized.
@@ -21,10 +23,11 @@ impl FlightDeckSession {
         &mut self,
         path: impl AsRef<std::path::Path>,
         now_utc_s: i64,
+        now_ms: u64,
     ) -> Result<(), NotamError> {
         let store = CacheStore::open(path)?;
         let restored = NotamCoordinator::load_from_cache(&store, now_utc_s)?;
-        self.restore_cached_weather(&store, now_utc_s);
+        self.restore_cached_weather(&store, now_utc_s, now_ms);
         self.notam = restored;
         self.cache_store = Some(store);
         self.sync_airspace_notices(now_utc_s);
@@ -61,17 +64,24 @@ impl FlightDeckSession {
 
     /// Imports a portable snapshot buffer, restores [`NotamCoordinator`], and updates 3D SVS.
     ///
+    /// `now_ms` is the monotonic clock that weather is ingested with.
+    ///
     /// # Errors
     ///
     /// Returns [`NotamError`] if the snapshot is malformed or store initialization fails.
-    pub fn import_cache_bytes(&mut self, bytes: &[u8], now_utc_s: i64) -> Result<(), NotamError> {
+    pub fn import_cache_bytes(
+        &mut self,
+        bytes: &[u8],
+        now_utc_s: i64,
+        now_ms: u64,
+    ) -> Result<(), NotamError> {
         let store = match &self.cache_store {
             Some(existing) => {
                 existing.import_bytes(bytes)?;
                 let loaded = NotamCoordinator::load_from_cache(existing, now_utc_s)?;
                 let cloned = CacheStore::in_memory()?;
                 if cloned.import_bytes(bytes).is_ok() {
-                    self.restore_cached_weather(&cloned, now_utc_s);
+                    self.restore_cached_weather(&cloned, now_utc_s, now_ms);
                 }
                 self.notam = loaded;
                 self.sync_airspace_notices(now_utc_s);
@@ -81,7 +91,7 @@ impl FlightDeckSession {
         };
         store.import_bytes(bytes)?;
         let loaded = NotamCoordinator::load_from_cache(&store, now_utc_s)?;
-        self.restore_cached_weather(&store, now_utc_s);
+        self.restore_cached_weather(&store, now_utc_s, now_ms);
         self.notam = loaded;
         self.cache_store = Some(store);
         self.sync_airspace_notices(now_utc_s);

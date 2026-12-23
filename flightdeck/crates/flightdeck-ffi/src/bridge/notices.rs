@@ -16,6 +16,8 @@ fn encode_json(value: &impl Serialize) -> FlightDeckByteBuffer {
 
 /// Opens `Caches/flightdeck-cache.redb` at `path_utf8`, restoring cached notices and 3D SVS state.
 ///
+/// `now_ms` is the monotonic clock that weather is ingested with.
+///
 /// # Safety
 ///
 /// `session` must be `NULL` or a valid mutable [`FlightDeckSession`] pointer; `path_utf8` must be a
@@ -25,6 +27,7 @@ pub unsafe extern "C" fn flightdeck_session_open_cache_store(
     session: *mut FlightDeckSession,
     path_utf8: *const c_char,
     now_utc_s: i64,
+    now_ms: u64,
 ) -> bool {
     let (Some(sess), Some(path)) = (unsafe { session.as_mut() }, unsafe { read_str(path_utf8) })
     else {
@@ -33,7 +36,8 @@ pub unsafe extern "C" fn flightdeck_session_open_cache_store(
     if path.trim().is_empty() {
         return false;
     }
-    sess.open_cache_store(path.trim(), now_utc_s).is_ok()
+    sess.open_cache_store(path.trim(), now_utc_s, now_ms)
+        .is_ok()
 }
 
 /// Exports the session's `CacheStore` tables as a portable binary snapshot buffer.
@@ -56,6 +60,8 @@ pub unsafe extern "C" fn flightdeck_session_export_cache_bytes(
 
 /// Imports a portable `CacheStore` binary snapshot buffer and updates 3D SVS notices.
 ///
+/// `now_ms` is the monotonic clock that weather is ingested with.
+///
 /// # Safety
 ///
 /// `session` must be `NULL` or a valid mutable [`FlightDeckSession`] pointer; `data_ptr` must
@@ -66,6 +72,7 @@ pub unsafe extern "C" fn flightdeck_session_import_cache_bytes(
     data_ptr: *const u8,
     data_len: usize,
     now_utc_s: i64,
+    now_ms: u64,
 ) -> bool {
     let Some(sess) = (unsafe { session.as_mut() }) else {
         return false;
@@ -74,7 +81,7 @@ pub unsafe extern "C" fn flightdeck_session_import_cache_bytes(
         return false;
     }
     let bytes = unsafe { slice::from_raw_parts(data_ptr, data_len) };
-    sess.import_cache_bytes(bytes, now_utc_s).is_ok()
+    sess.import_cache_bytes(bytes, now_utc_s, now_ms).is_ok()
 }
 
 /// Updates the host map, route, airport, and authentication context JSON on `session`.

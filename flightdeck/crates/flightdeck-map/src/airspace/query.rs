@@ -2,6 +2,7 @@
 
 mod along;
 pub(in crate::airspace) mod geom;
+pub(in crate::airspace) mod limit_words;
 mod merge;
 mod notes;
 mod outlines;
@@ -20,10 +21,11 @@ use flightdeck_link::error::FlightDeckError;
 
 pub use along::{AirspaceCrossing, RouteAirspaceReader, RouteSample, trace_crossings};
 use geom::{
-    DirEntry, METRES_PER_NM, OutlineGeoJsonProps, binary_search_dir, format_alt_summary_exclusive,
-    great_circle_m, maybe_gunzip, parse_directory, polygons_centroid, polygons_to_outline_geojson,
-    read_slice_at, zxy_to_tile_id,
+    DirEntry, METRES_PER_NM, OutlineGeoJsonProps, binary_search_dir, great_circle_m, maybe_gunzip,
+    parse_directory, polygons_centroid, polygons_to_outline_geojson, read_slice_at, zxy_to_tile_id,
 };
+use limit_words::charted_limits_in_words;
+pub use limit_words::limits_in_words;
 use notes::enrich_operational_notes;
 pub use outlines::AirspaceOutlineTiles;
 pub use point::AirspacePoint;
@@ -228,7 +230,7 @@ impl AirspacePmTilesIndex {
             upper_exclusive: entry.upper.exclusive,
             lower_min_agl_ft: entry.terrain_limits.lower_min_agl_ft,
             upper_min_agl_ft: entry.terrain_limits.upper_min_agl_ft,
-            altitude_summary: format_alt_summary_exclusive(
+            altitude_summary: charted_limits_in_words(
                 entry.lower,
                 entry.upper,
                 entry.terrain_limits,

@@ -134,6 +134,8 @@ fn a_short_hop_never_reaches_cruise() {
         options.iter().map(|o| o.reached).collect::<Vec<_>>(),
         [true, false]
     );
+    // The higher one never levels off, and its air is still known.
+    assert!(options.iter().all(|o| o.temperature_c.is_some()));
 }
 
 #[test]

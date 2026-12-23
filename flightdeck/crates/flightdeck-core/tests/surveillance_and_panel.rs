@@ -252,7 +252,7 @@ fn multi_source_internet_gdl90_and_panel_traffic_fuse_and_omit_panel_ownship()
     let status = session.surveillance_and_panel_status_json();
     assert!(status.contains("\"ownship_icao_hex\":\"AD99B0\""));
     assert!(status.contains("\"ownship_callsign\":\"N9758H\""));
-    assert!(status.contains("\"ownship_source\":\"Garmin Panel\""));
+    assert!(status.contains("\"ownship_source\":\"Panel\""));
     assert!(status.contains("\"omitted_ownship_tracks\":1"));
 
     session.set_ownship_adsb_filter(false, None);

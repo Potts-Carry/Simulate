@@ -106,7 +106,7 @@ pub struct Conditions {
     pub ceiling_ft: Option<u32>,
     /// True when the report establishes the sky condition.
     pub sky_reported: bool,
-    /// Weather groups as reported, such as `-RA BR`.
+    /// Weather in words, such as "light rain, mist".
     pub weather: Option<String>,
 }
 

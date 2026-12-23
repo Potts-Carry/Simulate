@@ -1,14 +1,30 @@
 //! Airspace the planned path enters, as opposed to airspace above or below it.
 
 use flightdeck_map::airspace::query::AirspaceCrossing;
+use serde::{Deserialize, Serialize};
 
 use super::wording::feet;
 use super::{Evidence, Finding, Severity, Subject, altitude_at};
 use crate::cruising::FlightRules;
 
+/// Airspace over and under a path, and whether there was anything to look it up in.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AirspaceAlong {
+    /// False when no airspace data is installed. Then an empty list says nothing.
+    pub airspace_charted: bool,
+    /// Airspace and flight restrictions in the order they are met.
+    pub airspaces: Vec<AirspaceCrossing>,
+}
+
 pub(super) fn findings(evidence: &Evidence<'_>) -> Vec<Finding> {
     let mut found: Vec<(Finding, &AirspaceCrossing, f64)> = Vec::new();
-    for crossing in evidence.airspaces.iter().filter(|c| enters(evidence, c)) {
+    for crossing in evidence
+        .airspace
+        .airspaces
+        .iter()
+        .filter(|c| enters(evidence, c))
+    {
         let Some((severity, requirement)) = requirement(crossing, evidence.rules) else {
             continue;
         };
@@ -30,6 +46,7 @@ pub(super) fn findings(evidence: &Evidence<'_>) -> Vec<Finding> {
             crossing.end_nm,
         ));
     }
+    let summary = summary(evidence, found.is_empty());
     found
         .into_iter()
         .map(|(mut finding, first, end_nm)| {
@@ -42,7 +59,28 @@ pub(super) fn findings(evidence: &Evidence<'_>) -> Vec<Finding> {
             );
             finding
         })
+        .chain(summary)
         .collect()
+}
+
+/// Says that airspace was not checked, or that the check found nothing to act on.
+fn summary(evidence: &Evidence<'_>, nothing_found: bool) -> Option<Finding> {
+    if !evidence.airspace.airspace_charted {
+        return Some(Finding::new(
+            Subject::Airspace,
+            Severity::Caution,
+            "Airspace not checked",
+            "No airspace data is installed. Class B, C and D and special use airspace are not shown.",
+        ));
+    }
+    nothing_found.then(|| {
+        Finding::new(
+            Subject::Airspace,
+            Severity::Clear,
+            "No airspace to act on",
+            "Checked against the installed airspace data",
+        )
+    })
 }
 
 /// True when the path is inside the vertical limits anywhere between entry and exit.

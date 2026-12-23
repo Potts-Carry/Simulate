@@ -63,10 +63,10 @@ fn barbs_cover_the_forecast_and_nothing_outside_it() {
         at_unix: NOON_Z,
     };
     let drawn = wind_barbs(&query, &winds);
-    let labels = parts(drawn["features"].as_array().unwrap(), "label");
-    assert!(!labels.is_empty());
-    for label in labels {
-        let at = &label["geometry"]["coordinates"];
+    let barbs = parts(drawn["features"].as_array().unwrap(), "line");
+    assert!(!barbs.is_empty());
+    for barb in barbs {
+        let at = &barb["geometry"]["coordinates"][0][0];
         assert!(
             winds
                 .sample(
@@ -104,6 +104,45 @@ fn the_grid_stays_put_while_the_map_moves() {
         east: -72.9,
         ..query
     };
-    assert_eq!(grid_step(&query), 0.5);
-    assert_eq!(grid_step(&moved), 0.5);
+    assert_eq!(grid_step(&query), 0.2);
+    assert_eq!(grid_step(&moved), 0.2);
+}
+
+#[test]
+fn barbs_fit_between_their_neighbours_at_every_zoom() {
+    let mut span = 0.05;
+    while span < 90.0 {
+        let query = BarbQuery {
+            west: -75.0,
+            south: 40.0,
+            east: -75.0 + span,
+            north: 40.0,
+            altitude_ft: 6_000.0,
+            at_unix: NOON_Z,
+        };
+        let shafts_apart = grid_step(&query) / (span * SHAFT);
+        assert!(
+            (1.7..=4.5).contains(&shafts_apart),
+            "{span}: {shafts_apart}"
+        );
+        span *= 1.07;
+    }
+}
+
+#[test]
+fn labels_stand_clear_of_their_barb() {
+    for from_deg in (0..360).step_by(15) {
+        let barb = Barb {
+            lat: 0.0,
+            lon: 0.0,
+            from_rad: f64::from(from_deg).to_radians(),
+            size_deg: 1.0,
+        };
+        let [east, north] = barb.label_position();
+        let [shaft_east, shaft_north] = barb.at(1.0, 0.0);
+        assert!(
+            east * shaft_east + north * shaft_north < -0.5,
+            "{from_deg}: {east} {north}"
+        );
+    }
 }

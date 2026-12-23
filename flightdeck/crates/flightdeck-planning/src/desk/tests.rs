@@ -18,6 +18,10 @@ fn fix(ident: &str, latitude_deg: f64, longitude_deg: f64) -> RouteFix {
     }
 }
 
+fn uncharted() -> AirspaceAlong {
+    AirspaceAlong::default()
+}
+
 fn newark_to_solberg() -> PlanInput {
     PlanInput {
         fixes: vec![
@@ -65,7 +69,7 @@ fn finding(evaluation: &Evaluation, subject: Subject) -> &Finding {
 #[test]
 fn a_whole_plan_is_evaluated_from_live_products() {
     let evaluation = loaded()
-        .evaluate(&newark_to_solberg(), |_| Vec::new())
+        .evaluate(&newark_to_solberg(), |_| uncharted())
         .unwrap();
     assert_eq!(
         evaluation.departure.observed.as_ref().unwrap().station,
@@ -102,7 +106,7 @@ fn an_empty_desk_says_what_is_missing_instead_of_all_clear() {
     input.fuel_on_board_gal = None;
     input.terrain.clear();
     let evaluation = PlanningDesk::default()
-        .evaluate(&input, |_| Vec::new())
+        .evaluate(&input, |_| uncharted())
         .unwrap();
     for subject in [
         Subject::Fuel,
@@ -124,7 +128,7 @@ fn an_empty_desk_says_what_is_missing_instead_of_all_clear() {
 fn findings_are_ordered_by_seriousness() {
     let mut input = newark_to_solberg();
     input.fuel_on_board_gal = Some(5.0);
-    let evaluation = loaded().evaluate(&input, |_| Vec::new()).unwrap();
+    let evaluation = loaded().evaluate(&input, |_| uncharted()).unwrap();
     assert_eq!(evaluation.findings[0].subject, Subject::Fuel);
     assert_eq!(evaluation.findings[0].severity, Severity::Stop);
     assert!(evaluation.findings.is_sorted_by_key(|f| f.severity));
@@ -133,14 +137,14 @@ fn findings_are_ordered_by_seriousness() {
 #[test]
 fn the_reserve_is_forty_five_minutes_when_the_flight_touches_the_night() {
     let mut input = newark_to_solberg();
-    let day = loaded().evaluate(&input, |_| Vec::new()).unwrap();
+    let day = loaded().evaluate(&input, |_| uncharted()).unwrap();
     assert_eq!(day.log.fuel.reserve_min, 30.0);
     // 11:20Z is 06:20 local, before civil twilight begins at 06:47.
     input.departure_unix -= 3_600;
-    let night = loaded().evaluate(&input, |_| Vec::new()).unwrap();
+    let night = loaded().evaluate(&input, |_| uncharted()).unwrap();
     assert_eq!(night.log.fuel.reserve_min, 45.0);
     input.rules = FlightRules::Ifr;
-    let ifr = loaded().evaluate(&input, |_| Vec::new()).unwrap();
+    let ifr = loaded().evaluate(&input, |_| uncharted()).unwrap();
     assert_eq!(ifr.log.fuel.reserve_citation, "14 CFR 91.167");
 }
 
@@ -149,7 +153,7 @@ fn an_ifr_plan_needs_an_alternate_when_the_forecast_is_low_near_the_arrival() {
     let mut input = newark_to_solberg();
     input.rules = FlightRules::Ifr;
     // The forecast is BKN040 and then BKN030 around 13Z.
-    let good = loaded().evaluate(&input, |_| Vec::new()).unwrap();
+    let good = loaded().evaluate(&input, |_| uncharted()).unwrap();
     assert!(
         good.findings
             .iter()
@@ -157,10 +161,10 @@ fn an_ifr_plan_needs_an_alternate_when_the_forecast_is_low_near_the_arrival() {
     );
     // BKN015 from 24 December 00Z, and the hour before the arrival counts too.
     input.departure_unix = NOW + 14 * 3_600;
-    let low = loaded().evaluate(&input, |_| Vec::new()).unwrap();
+    let low = loaded().evaluate(&input, |_| uncharted()).unwrap();
     assert_eq!(finding(&low, Subject::Alternate).severity, Severity::Stop);
     input.alternate = Some(fix("KABE", 40.6521, -75.4408));
-    let planned = loaded().evaluate(&input, |_| Vec::new()).unwrap();
+    let planned = loaded().evaluate(&input, |_| uncharted()).unwrap();
     assert!(
         planned
             .findings
@@ -174,7 +178,7 @@ fn an_ifr_plan_needs_an_alternate_when_the_forecast_is_low_near_the_arrival() {
 fn altitude_options_follow_the_rules_and_stop_at_the_highest_one_reached() {
     let mut input = newark_to_solberg();
     input.fixes.push(fix("KABE", 40.6521, -75.4408));
-    let evaluation = loaded().evaluate(&input, |_| Vec::new()).unwrap();
+    let evaluation = loaded().evaluate(&input, |_| uncharted()).unwrap();
     let altitudes: Vec<f64> = evaluation.altitudes.iter().map(|o| o.altitude_ft).collect();
     // Westbound VFR.
     assert!(altitudes.contains(&4_500.0), "{altitudes:?}");
@@ -188,7 +192,9 @@ fn an_older_report_does_not_replace_a_newer_one() {
     let stale = br#"[{"icaoId":"KEWR","obsTime":1798000000,"lat":40.68,"lon":-74.17,
         "rawOb":"METAR KEWR OLD","visib":0.25,"clouds":[{"cover":"OVC","base":100}]}]"#;
     desk.ingest_observations(stale).unwrap();
-    let evaluation = desk.evaluate(&newark_to_solberg(), |_| Vec::new()).unwrap();
+    let evaluation = desk
+        .evaluate(&newark_to_solberg(), |_| uncharted())
+        .unwrap();
     let observed = evaluation.departure.observed.unwrap();
     assert!(observed.raw.contains("230851Z"), "{}", observed.raw);
 }
@@ -220,7 +226,7 @@ fn bad_bytes_leave_what_was_held() {
 fn a_flight_after_the_last_snapshot_is_not_called_free_of_advisories() {
     let mut input = newark_to_solberg();
     input.departure_unix += 6 * 3_600;
-    let evaluation = loaded().evaluate(&input, |_| Vec::new()).unwrap();
+    let evaluation = loaded().evaluate(&input, |_| uncharted()).unwrap();
     let advisory = finding(&evaluation, Subject::Advisory);
     assert_eq!(advisory.severity, Severity::Note);
     assert!(advisory.title.contains("not issued"), "{advisory:?}");

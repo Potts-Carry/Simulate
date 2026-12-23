@@ -106,7 +106,7 @@ fn real_fs210_nul_nmea_ahrs_and_opaque_0x30_slot_decode_cleanly() -> Result<(), 
     assert!(
         session
             .surveillance_and_panel_status_json()
-            .contains("GARMIN (NO FIX)")
+            .contains("PANEL (NO FIX)")
     );
 
     session.reset_connext();

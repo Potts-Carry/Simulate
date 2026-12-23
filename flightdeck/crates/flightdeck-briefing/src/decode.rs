@@ -38,10 +38,15 @@ pub fn decode_taf_text(raw_taf: &str) -> DecodedAviationReport {
     weather::decode_taf_report(raw_taf)
 }
 
-/// Decodes raw NOTAM / TFR / advisory text by expanding FAA/ICAO contractions cleanly.
+/// Decodes the raw text of a NOTAM: its contractions become words, its times get a field.
 #[must_use]
 pub fn decode_notam_text(raw_notam: &str) -> DecodedAviationReport {
     notam::decode_notam_report(raw_notam)
+}
+
+/// What a raw NOTAM says, without its number and its times.
+pub(crate) fn notice_words(raw_notam: &str) -> String {
+    notam::notice_words(raw_notam)
 }
 
 /// Dispatches deterministic decoding by report kind (`"metar"`, `"taf"`, `"notam"`).
@@ -85,31 +90,41 @@ pub fn decode_briefing_item(
             }
             r
         }
-        _ => {
-            let plain = item.plain_text.trim();
-            let encoded = item.encoded_text.trim();
-            let src = if !plain.is_empty() && plain != encoded {
-                plain
-            } else if !encoded.is_empty() {
-                encoded
-            } else {
-                item.summary.trim()
-            };
-            decode_notam_text(src)
-        }
+        _ => decode_notice(item),
     };
 
-    for f in report.fields {
-        if f.label == "Flight Category"
-            && fields
-                .iter()
-                .any(|existing| existing.label == "Flight Category")
-        {
-            continue;
-        }
-        fields.push(f);
-    }
+    // What the briefing says about the item goes before what its text says.
+    let from_briefing: Vec<String> = fields.iter().map(|f| f.label.clone()).collect();
+    fields.extend(
+        report
+            .fields
+            .into_iter()
+            .filter(|f| !from_briefing.contains(&f.label)),
+    );
     (report.decoded_text, fields)
+}
+
+fn decode_notice(item: &BriefingAttentionItem) -> DecodedAviationReport {
+    let plain = item.plain_text.trim();
+    let encoded = item.encoded_text.trim();
+    let src = if !plain.is_empty() && plain != encoded {
+        plain
+    } else if !encoded.is_empty() {
+        encoded
+    } else {
+        item.summary.trim()
+    };
+    let words = match item.category {
+        // Its groups are positional, so replacing single ones would mislead.
+        BriefingHazardCategory::Pirep => src.to_owned(),
+        BriefingHazardCategory::WeatherAdvisory => notam::weather_words(src),
+        _ if item.effective.is_some() => notam::notice_words(src),
+        _ => return decode_notam_text(src),
+    };
+    DecodedAviationReport {
+        decoded_text: words,
+        fields: Vec::new(),
+    }
 }
 
 pub(super) fn push_field(fields: &mut Vec<BriefingDecodedField>, label: &str, value: String) {
@@ -170,7 +185,7 @@ fn collect_metadata_fields(
                 format_utc_short(passing.earliest),
                 format_utc_short(passing.latest),
             ) {
-                (Some(a), Some(b)) => format!("{a} – {b}"),
+                (Some(a), Some(b)) => format!("{a} to {b}"),
                 _ => "Crosses planned route".to_owned(),
             }
         });
@@ -216,9 +231,9 @@ fn format_effective_window(start: Option<f64>, end: Option<f64>) -> Option<Strin
         start.and_then(format_utc_short),
         end.and_then(format_utc_short),
     ) {
-        (Some(a), Some(b)) => Some(format!("{a} – {b}")),
-        (Some(a), None) => Some(format!("{a} – PERM")),
-        (None, Some(b)) => Some(format!("Until {b}")),
+        (Some(a), Some(b)) => Some(format!("from {a} until {b}")),
+        (Some(a), None) => Some(format!("from {a} until further notice")),
+        (None, Some(b)) => Some(format!("until {b}")),
         (None, None) => None,
     }
 }
@@ -233,24 +248,17 @@ fn format_utc_short(epoch_secs: f64) -> Option<String> {
     let hour = rem / 3_600;
     let minute = (rem % 3_600) / 60;
     let (_y, month, day) = civil_from_days(days);
-    let m_name = match month {
-        1 => "Jan",
-        2 => "Feb",
-        3 => "Mar",
-        4 => "Apr",
-        5 => "May",
-        6 => "Jun",
-        7 => "Jul",
-        8 => "Aug",
-        9 => "Sep",
-        10 => "Oct",
-        11 => "Nov",
-        _ => "Dec",
-    };
-    Some(format!(
-        "{m_name} {day:02} {hour:02}{min:02}Z",
-        min = minute
-    ))
+    let name = month_name(month)?;
+    Some(format!("{day} {name} {hour:02}:{minute:02}Z"))
+}
+
+fn month_name(month: u32) -> Option<&'static str> {
+    const NAMES: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    NAMES
+        .get(usize::try_from(month).ok()?.checked_sub(1)?)
+        .copied()
 }
 
 /// Howard Hinnant's civil-from-days algorithm in UTC.

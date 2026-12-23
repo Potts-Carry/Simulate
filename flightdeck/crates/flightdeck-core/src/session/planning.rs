@@ -2,9 +2,8 @@
 //! against it, the airspace and the restrictions in effect along the way.
 
 use super::FlightDeckSession;
-use flightdeck_map::airspace::query::{
-    AirspaceCrossing, RouteAirspaceReader, RouteSample, trace_crossings,
-};
+use flightdeck_map::airspace::query::{RouteAirspaceReader, RouteSample, trace_crossings};
+use flightdeck_planning::assessment::AirspaceAlong;
 use flightdeck_planning::barbs::{BarbQuery, wind_barbs};
 use flightdeck_planning::desk::{Evaluation, PlanInput, PlanningProduct};
 use flightdeck_planning::error::{IngestError, NavLogError};
@@ -41,7 +40,7 @@ impl FlightDeckSession {
         wind_barbs(query, self.planning.winds()).to_string()
     }
 
-    fn airspace_along(&self, track: &[TrackPoint], now_unix: i64) -> Vec<AirspaceCrossing> {
+    fn airspace_along(&self, track: &[TrackPoint], now_unix: i64) -> AirspaceAlong {
         let samples: Vec<RouteSample> = track
             .iter()
             .map(|point| RouteSample {
@@ -56,7 +55,8 @@ impl FlightDeckSession {
             .and_then(|guard| guard.as_mut())
             .map(RouteAirspaceReader::new);
         let restrictions = self.notam.route_hits(now_unix);
-        trace_crossings(&samples, |sample| {
+        let airspace_charted = charted.is_some();
+        let airspaces = trace_crossings(&samples, |sample| {
             let at_unix = track
                 .iter()
                 .find(|point| point.distance_nm >= sample.distance_nm)
@@ -67,7 +67,11 @@ impl FlightDeckSession {
                 .unwrap_or_default();
             hits.extend(restrictions(at_unix, sample.lat_deg, sample.lon_deg));
             hits
-        })
+        });
+        AirspaceAlong {
+            airspace_charted,
+            airspaces,
+        }
     }
 }
 

@@ -58,7 +58,8 @@ fn restriction() -> String {
 fn a_plan_is_evaluated_without_any_download() {
     let evaluation = session().evaluate_plan(&plan()).unwrap();
     assert!((evaluation.log.distance_nm - 26.7).abs() < 0.5);
-    assert!(evaluation.profile.airspaces.is_empty());
+    assert!(evaluation.profile.airspace.airspaces.is_empty());
+    assert!(!evaluation.profile.airspace.airspace_charted);
 }
 
 #[test]

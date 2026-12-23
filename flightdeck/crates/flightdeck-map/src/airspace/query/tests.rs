@@ -10,7 +10,7 @@ use flightbag_core::{
 use world_core::GeodeticPosition;
 
 use super::super::pmtiles::DecodedAirspaceFeature;
-use super::geom::{format_alt_summary, point_in_polygons, zxy_to_tile_id};
+use super::geom::{point_in_polygons, zxy_to_tile_id};
 use super::merge::merge_point_hits;
 use super::types::{is_background_class_e, parse_inline_freqs};
 use super::{AirspacePmTilesIndex, AirspacePolygon, AltitudeDatum};
@@ -39,15 +39,11 @@ fn point_in_polygon_honors_holes() {
 }
 
 #[test]
-fn inline_freq_and_alt_formatting_match_spec() {
+fn inline_frequencies_and_tile_ids_match_spec() {
     let parsed = parse_inline_freqs("126.85|CTR|OAKLAND CENTER|LOW;132.95|CTR|OAKLAND CENTER|HIGH");
     assert_eq!(parsed.len(), 2);
     assert_eq!(parsed[0].freq_khz, 126_850);
     assert_eq!(parsed[0].role, "CTR");
-    assert_eq!(
-        format_alt_summary(0, AltitudeDatum::Surface, 13_499, AltitudeDatum::Msl),
-        "SFC - 13,499' MSL"
-    );
     assert_eq!(zxy_to_tile_id(0, 0, 0), 0);
     assert_eq!(zxy_to_tile_id(1, 0, 0), 1);
 }
@@ -206,7 +202,7 @@ fn merges_ny_class_b_shelves_and_picks_floor_polygon() {
     let f3 = b_feat("roof", 3000, false, 7000, walls_poly);
     let hits = merge_point_hits([&f1, &f2, &f3], (40.72, -74.22), None);
     assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].altitude_summary, ">500' MSL - 7,000' MSL");
+    assert_eq!(hits[0].altitude_summary, "Above 500 ft MSL to 7,000 ft MSL");
     assert!(hits[0].outline_geojson.contains("\"class_code\":\"B\""));
     assert!(hits[0].outline_geojson.contains("\"lower_m\":152.40"));
     assert!(hits[0].outline_geojson.contains("\"upper_m\":2133.60"));
@@ -235,7 +231,7 @@ fn merges_kmmu_class_d_and_annotates_overlying_class_b_exclusion() {
     );
     let west_hits = merge_point_hits([&west_a, &west_b], (40.786, -74.378), None);
     assert_eq!(west_hits.len(), 1);
-    assert_eq!(west_hits[0].altitude_summary, "SFC - 2,700' MSL");
+    assert_eq!(west_hits[0].altitude_summary, "Surface to 2,700 ft MSL");
     assert!(west_hits[0].remarks.is_empty());
 
     let east_roof = d_feat(
@@ -258,7 +254,7 @@ fn merges_kmmu_class_d_and_annotates_overlying_class_b_exclusion() {
     let mmu = east_hits.iter().find(|h| h.class_code == "D");
     assert!(mmu.is_some());
     if let Some(mmu) = mmu {
-        assert_eq!(mmu.altitude_summary, "SFC - <1,800' MSL");
+        assert_eq!(mmu.altitude_summary, "Surface to below 1,800 ft MSL");
         assert!(
             mmu.remarks
                 .contains("Excludes overlying NEW YORK CLASS B (14 CFR § 71.9).")
@@ -313,7 +309,7 @@ fn truncates_class_d_at_overlying_class_b_boundary_even_when_boundary_slabs_over
     assert!(mmu.is_some());
     if let Some(mmu) = mmu {
         assert_eq!(mmu.upper_ft, 1800);
-        assert_eq!(mmu.altitude_summary, "SFC - <1,800' MSL");
+        assert_eq!(mmu.altitude_summary, "Surface to below 1,800 ft MSL");
         assert!(mmu.outline_geojson.contains("\"upper_m\":548.64"));
         assert!(!mmu.outline_geojson.contains("822.96"));
         assert!(!mmu.remarks.contains("2,700"));
@@ -427,7 +423,7 @@ fn queries_ipad_bundle_airspace_merges_kmmu_ny_b_and_kecg_when_present() {
     );
     let east_mmu = east.iter().find(|h| h.name == "MORRISTOWN CLASS D");
     assert!(east_mmu.is_some_and(|h| {
-        h.altitude_summary == "SFC - <1,800' MSL"
+        h.altitude_summary == "Surface to below 1,800 ft MSL"
             && h.remarks.contains("14 CFR § 71.9")
             && !h.remarks.contains("2,700")
             && (comms.is_none()
@@ -435,10 +431,8 @@ fn queries_ipad_bundle_airspace_merges_kmmu_ny_b_and_kecg_when_present() {
     }));
 
     let ewr = air.airspaces_at_point(40.76, -74.24, comms);
-    assert!(
-        ewr.iter()
-            .any(|h| h.name == "NEW YORK CLASS B" && h.altitude_summary == ">500' MSL - 7,000' MSL")
-    );
+    assert!(ewr.iter().any(|h| h.name == "NEW YORK CLASS B"
+        && h.altitude_summary == "Above 500 ft MSL to 7,000 ft MSL"));
     for h in &ewr {
         assert!(serde_json::from_str::<serde_json::Value>(&h.outline_geojson).is_ok());
     }

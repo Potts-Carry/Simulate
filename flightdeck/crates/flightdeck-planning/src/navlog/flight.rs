@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use super::leg_sums::{FlownLeg, Sums};
 use super::path::{Step, route_steps, steps_end_leg};
 use super::{NavLogInput, PhaseChange, solve_wind_triangle};
-use crate::aloft::AloftSeries;
+use crate::aloft::{AloftSeries, SampleAltitude};
 use crate::error::NavLogError;
 
 /// Pattern altitude above the destination where the descent ends.
@@ -194,6 +194,21 @@ impl Flight {
 
     pub(super) const fn cruise_temperature_c(&self) -> Option<f64> {
         self.cruise_temperature_c
+    }
+
+    pub(super) fn top_temperature_c(&self, winds: &AloftSeries) -> Option<f64> {
+        let top = self
+            .track
+            .iter()
+            .max_by(|a, b| a.altitude_ft.total_cmp(&b.altitude_ft))?;
+        winds
+            .sample(
+                top.latitude_deg,
+                top.longitude_deg,
+                SampleAltitude::as_flown(top.altitude_ft),
+                top.at_unix,
+            )
+            .map(|air| air.temperature_c)
     }
 
     pub(super) fn top_altitude_ft(&self) -> f64 {

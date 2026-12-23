@@ -55,7 +55,7 @@ pub struct BriefingPanelGroup {
     pub attention: Vec<BriefingAttentionItem>,
     /// Advisory and informational items folded into one summary line until expanded.
     pub other: Vec<BriefingAttentionItem>,
-    /// Folded summary (`"OBST 2 · METAR 1 · TWY 1"`, most frequent first).
+    /// Folded summary (`"2 obstacles, 1 METAR, 1 taxiway"`, most frequent first).
     pub other_breakdown: String,
 }
 
@@ -244,16 +244,19 @@ fn closure_banner(
         return None;
     }
     if closed_unsafe_count > 0 {
-        return Some(format!("{closed_unsafe_count} closed / unsafe"));
+        let notices = counted(closed_unsafe_count, "closed or unsafe notice");
+        return Some(format!("{notices} at departure or destination"));
     }
     if runway_closure_count > 0 {
-        return Some(if runway_closure_count == 1 {
-            "1 runway closure at departure / destination".to_owned()
-        } else {
-            format!("{runway_closure_count} runway closures at departure / destination")
-        });
+        let closures = counted(runway_closure_count, "runway closure");
+        return Some(format!("{closures} at departure or destination"));
     }
-    Some("No closures at departure or destination (Flight Service)".to_owned())
+    Some("Flight Service lists no closures at departure or destination".to_owned())
+}
+
+/// `1 runway closure`, `2 runway closures`.
+pub(crate) fn counted(count: usize, noun: &str) -> String {
+    format!("{count} {noun}{}", if count == 1 { "" } else { "s" })
 }
 
 fn group_items(
@@ -304,11 +307,11 @@ fn build_group(
         _ => PanelGroupKind::Enroute,
     };
     let title = match kind {
-        PanelGroupKind::Departure => format!("Departure \u{00b7} {}", departure.unwrap_or("")),
+        PanelGroupKind::Departure => format!("Departure, {}", departure.unwrap_or("")),
         PanelGroupKind::Destination => {
-            format!("Destination \u{00b7} {}", destination.unwrap_or(""))
+            format!("Destination, {}", destination.unwrap_or(""))
         }
-        PanelGroupKind::Other => "Other (no position)".to_owned(),
+        PanelGroupKind::Other => "Without a place".to_owned(),
         PanelGroupKind::Enroute => key.clone(),
     };
     let mut attention = Vec::new();
@@ -383,33 +386,44 @@ fn group_key(
 }
 
 fn format_other_breakdown(other: &[BriefingAttentionItem]) -> String {
-    let mut counts: HashMap<String, usize> = HashMap::new();
+    let mut counts: HashMap<(String, String), usize> = HashMap::new();
     for item in other {
-        let label = item_breakdown_label(item);
-        let entry = counts.entry(label).or_insert(0);
+        let entry = counts.entry(item_words(item)).or_insert(0);
         *entry = entry.wrapping_add(1);
     }
-    let mut sorted: Vec<(String, usize)> = counts.into_iter().collect();
+    let mut sorted: Vec<((String, String), usize)> = counts.into_iter().collect();
     sorted.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     sorted
         .into_iter()
-        .map(|(k, v)| format!("{k} {v}"))
+        .map(|((one, many), count)| format!("{count} {}", if count == 1 { one } else { many }))
         .collect::<Vec<_>>()
-        .join(" \u{00b7} ")
+        .join(", ")
 }
 
-fn item_breakdown_label(item: &BriefingAttentionItem) -> String {
-    if let Some(kw) = &item.notam_keyword {
-        return kw.clone();
-    }
-    match item.category {
-        BriefingHazardCategory::Metar => "METAR".to_owned(),
-        BriefingHazardCategory::Taf => "TAF".to_owned(),
-        BriefingHazardCategory::Pirep => "PIREP".to_owned(),
-        BriefingHazardCategory::WeatherAdvisory => "WX".to_owned(),
-        BriefingHazardCategory::Tfr => "TFR".to_owned(),
+/// What an item is about, for one and for several of them.
+fn item_words(item: &BriefingAttentionItem) -> (String, String) {
+    let (one, many) = match item.category {
+        BriefingHazardCategory::Metar => ("METAR", "METARs"),
+        BriefingHazardCategory::Taf => ("TAF", "TAFs"),
+        BriefingHazardCategory::Pirep => ("pilot report", "pilot reports"),
+        BriefingHazardCategory::WeatherAdvisory => ("weather advisory", "weather advisories"),
+        BriefingHazardCategory::Tfr => ("flight restriction", "flight restrictions"),
         BriefingHazardCategory::ClosedUnsafeNotam
         | BriefingHazardCategory::Notam
-        | BriefingHazardCategory::Unclassified => "NOTAM".to_owned(),
-    }
+        | BriefingHazardCategory::Unclassified => match item.notam_keyword.as_deref() {
+            Some("RWY") => ("runway", "runways"),
+            Some("TWY") => ("taxiway", "taxiways"),
+            Some("APRON" | "RAMP") => ("apron", "aprons"),
+            Some("OBST") => ("obstacle", "obstacles"),
+            Some("NAV") => ("navaid", "navaids"),
+            Some("COM") => ("radio", "radios"),
+            Some("SVC") => ("service", "services"),
+            Some("IAP") => ("approach", "approaches"),
+            Some("SID" | "ODP") => ("departure", "departures"),
+            Some("STAR") => ("arrival", "arrivals"),
+            Some("AIRSPACE") => ("airspace", "airspaces"),
+            _ => ("other notice", "other notices"),
+        },
+    };
+    (one.to_owned(), many.to_owned())
 }

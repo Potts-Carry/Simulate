@@ -3,10 +3,13 @@ use super::query_fir_uir_adiz;
 #[test]
 fn artcc_structures_and_dc_sfra_resolve_with_valid_geojson() {
     let ny = query_fir_uir_adiz(40.525, -74.273, None);
-    for tier in ["LOW", "HIGH"] {
+    for (tier, words) in [
+        ("LOW", "Low altitude sectors"),
+        ("HIGH", "High altitude sectors"),
+    ] {
         let hit = ny
             .iter()
-            .find(|h| h.name == "NEW YORK ARTCC" && h.altitude_summary == tier)
+            .find(|h| h.name == "NEW YORK ARTCC" && h.altitude_summary == words)
             .unwrap();
         assert_eq!(hit.class_code, "ARTCC");
         assert_eq!(hit.local_type, format!("ARTCC_{tier}"));
@@ -38,12 +41,12 @@ fn artcc_structures_and_dc_sfra_resolve_with_valid_geojson() {
     assert!(
         dc_inner
             .iter()
-            .any(|h| h.name == "WASHINGTON ARTCC" && h.altitude_summary == "LOW")
+            .any(|h| h.name == "WASHINGTON ARTCC" && h.altitude_summary == "Low altitude sectors")
     );
     assert!(
         dc_inner
             .iter()
-            .any(|h| h.name == "WASHINGTON ARTCC" && h.altitude_summary == "HIGH")
+            .any(|h| h.name == "WASHINGTON ARTCC" && h.altitude_summary == "High altitude sectors")
     );
 
     let dc_outer = query_fir_uir_adiz(39.15, -77.25, None);
@@ -82,7 +85,7 @@ fn adiz_polygons_match_part99_coastal_and_island_annulus_bounds() {
     assert!(offshore_atl.iter().any(|h| {
         h.name == "CONTIGUOUS U.S. ADIZ"
             && h.class_code == "ADIZ"
-            && h.altitude_summary == "SFC - UNL"
+            && h.altitude_summary == "Surface to unlimited"
     }));
     let offshore_pac = query_fir_uir_adiz(35.0, -123.0, None);
     assert!(
@@ -129,7 +132,7 @@ fn adiz_polygons_match_part99_coastal_and_island_annulus_bounds() {
 fn oceanic_boundary_categories_do_not_extrude_a_surface_or_an_open_wall() {
     let hits = super::search_fir_uir_adiz("KZWY", None, None, 8);
     let hit = hits.first().unwrap();
-    assert_eq!(hit.altitude_summary, "UNLIMITED");
+    assert_eq!(hit.altitude_summary, "Unlimited");
     assert_eq!(hit.class_code, "FIR");
     let outline: serde_json::Value = serde_json::from_str(&hit.outline_geojson).unwrap();
     let props = &outline["features"][0]["properties"];

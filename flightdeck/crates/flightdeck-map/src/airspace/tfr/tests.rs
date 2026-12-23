@@ -43,7 +43,7 @@ fn cape_matches_the_published_band_and_utc_window_at_the_ksc_coast() {
     assert_eq!(properties["tfr_status"], "SCHEDULED");
     let active = catalog.hits_at(START, false, 28.6, -80.58);
     assert_eq!(active.len(), 1);
-    assert_eq!(active[0].altitude_summary, "SFC - FL180");
+    assert_eq!(active[0].altitude_summary, "Surface to FL180");
     assert_eq!(active[0].local_type, "ACTIVE");
     assert_eq!(active[0].hours, "19 DEC 08:49–12:16Z");
     assert_eq!(catalog.overlay(START, false).next_change, Some(END));
@@ -157,11 +157,11 @@ fn reject_mismatched_incomplete_or_unsupported_graphics() {
 #[test]
 fn altitude_reference_and_exclusion_are_preserved_in_the_inspector() {
     for (code, amount, unit, expected) in [
-        ("ALT", "18000", "FT", "<18,000' MSL"),
-        ("HEI", "400", "FT", "<400' AGL"),
-        ("ALT", "600", "FL", "<FL600"),
-        ("ALT", "999", "FL", "<FL999"),
-        ("UNL", "0", "FT", "UNL"),
+        ("ALT", "18000", "FT", "below 18,000 ft MSL"),
+        ("HEI", "400", "FT", "below 400 ft AGL"),
+        ("ALT", "600", "FL", "below FL600"),
+        ("ALT", "999", "FL", "below FL999"),
+        ("UNL", "0", "FT", "unlimited"),
     ] {
         let xml = CAPE
             .replace(">ALT<", &format!(">{code}<"))
@@ -169,7 +169,7 @@ fn altitude_reference_and_exclusion_are_preserved_in_the_inspector() {
             .replace(">FL<", &format!(">{unit}<"))
             .replacen("INCLUDE", "EXCLUDE", 1);
         let hit = &loaded(&xml).hits_at(START, false, 28.6, -80.58)[0];
-        assert_eq!(hit.altitude_summary, format!("SFC - {expected}"));
+        assert_eq!(hit.altitude_summary, format!("Surface to {expected}"));
     }
 }
 

@@ -8,10 +8,13 @@ use crate::navlog::{EARTH_RADIUS_M, RouteFix};
 use crate::terminal::{Conditions, ExpectedConditions, StationForecast, StationObservation};
 
 /// Farthest station whose observation is offered for an airport without its own.
-const OBSERVATION_RANGE_NM: f64 = 30.0;
+pub const OBSERVATION_RANGE_NM: f64 = 30.0;
 /// Farthest terminal forecast offered. A TAF covers 5 SM around its airport, so anything beyond
 /// is guidance and is shown with its distance.
-const FORECAST_RANGE_NM: f64 = 40.0;
+pub const FORECAST_RANGE_NM: f64 = 40.0;
+/// How long before its validity a forecast is already offered. Services withdraw a forecast when
+/// they issue the next one, which starts up to an hour later.
+const FORECAST_LEAD_S: i64 = 3_600;
 /// Oldest observation still offered as current.
 const OBSERVATION_MAX_AGE_S: i64 = 2 * 3_600;
 
@@ -25,7 +28,7 @@ pub struct AirportOutlook {
     pub at_unix: i64,
     /// Nearest current observation.
     pub observed: Option<ObservedOutlook>,
-    /// Nearest forecast that covers the time.
+    /// Nearest forecast that covers the time or starts within the hour after it.
     pub forecast: Option<ForecastOutlook>,
     /// Density altitude in feet from the observation.
     pub density_altitude_ft: Option<f64>,
@@ -67,7 +70,10 @@ pub struct ForecastOutlook {
     pub issued_unix: Option<i64>,
     /// Forecast text.
     pub raw: String,
-    /// Conditions at the time the flight is there.
+    /// Time the conditions are for in Unix seconds: when the flight is there, or the start of the
+    /// forecast if that is later.
+    pub expected_at_unix: i64,
+    /// Conditions expected at that time.
     pub expected: ExpectedConditions,
 }
 
@@ -90,7 +96,11 @@ impl AirportOutlook {
         let forecast = forecasts
             .filter_map(|f| {
                 let distance = distance_nm(airport, f.latitude_deg, f.longitude_deg);
-                (distance <= FORECAST_RANGE_NM).then_some((distance, f, f.at(at_unix)?))
+                if distance > FORECAST_RANGE_NM || f.valid_from_unix - at_unix > FORECAST_LEAD_S {
+                    return None;
+                }
+                let expected_at = at_unix.max(f.valid_from_unix);
+                Some((distance, f, expected_at, f.at(expected_at)?))
             })
             .min_by(|a, b| a.0.total_cmp(&b.0));
         Self {
@@ -114,12 +124,15 @@ impl AirportOutlook {
                 dewpoint_c: o.dewpoint_c,
                 altimeter_in_hg: o.altimeter_in_hg,
             }),
-            forecast: forecast.map(|(distance_nm, f, expected)| ForecastOutlook {
-                station: f.station.clone(),
-                distance_nm,
-                issued_unix: f.issued_unix,
-                raw: f.raw.clone(),
-                expected,
+            forecast: forecast.map(|(distance_nm, f, expected_at_unix, expected)| {
+                ForecastOutlook {
+                    station: f.station.clone(),
+                    distance_nm,
+                    issued_unix: f.issued_unix,
+                    raw: f.raw.clone(),
+                    expected_at_unix,
+                    expected,
+                }
             }),
         }
     }
@@ -197,6 +210,20 @@ mod tests {
             Some(FlightCategory::Vfr)
         );
         assert_eq!(outlook.planning_category(), Some(FlightCategory::Ifr));
+    }
+
+    #[test]
+    fn a_forecast_about_to_start_is_offered_for_its_first_hour() {
+        let forecasts = parse_forecasts(include_bytes!("../fixtures/taf.json")).unwrap();
+        let start = forecasts.iter().map(|f| f.valid_from_unix).min().unwrap();
+        let before = solberg(start - 60).forecast.unwrap();
+        assert_eq!(before.expected_at_unix, start);
+        assert_eq!(before.expected, solberg(start).forecast.unwrap().expected);
+        assert_eq!(solberg(start - FORECAST_LEAD_S - 1).forecast, None);
+        assert_eq!(
+            solberg(start + 60).forecast.unwrap().expected_at_unix,
+            start + 60
+        );
     }
 
     #[test]

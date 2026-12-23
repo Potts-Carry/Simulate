@@ -183,7 +183,10 @@ fn counts_grouping_and_states_match_briefing_summary_contract() {
     assert_eq!(summary.warning_count, 1);
     assert_eq!(summary.caution_count, 3);
     assert_eq!(summary.closed_unsafe_count, 1);
-    assert_eq!(summary.closure_line.as_deref(), Some("1 closed / unsafe"));
+    assert_eq!(
+        summary.closure_line.as_deref(),
+        Some("1 closed or unsafe notice at departure or destination")
+    );
     assert_eq!(summary.departure_category.as_deref(), Some("VFR"));
     assert_eq!(summary.destination_category.as_deref(), Some("MVFR"));
 
@@ -202,10 +205,7 @@ fn counts_grouping_and_states_match_briefing_summary_contract() {
         let att_ids: Vec<&str> = dep.attention.iter().map(|i| i.id.as_str()).collect();
         assert_eq!(att_ids, vec!["1", "2"]);
         assert_eq!(dep.other.len(), 4);
-        assert_eq!(
-            dep.other_breakdown,
-            "OBST 2 \u{00b7} METAR 1 \u{00b7} TWY 1"
-        );
+        assert_eq!(dep.other_breakdown, "2 obstacles, 1 METAR, 1 taxiway");
     }
     assert_eq!(summary.groups.get(1).map(|g| g.id.as_str()), Some("TEB"));
     assert_eq!(summary.groups.get(2).map(|g| g.id.as_str()), Some("MMU"));
@@ -265,7 +265,7 @@ fn stale_route_changed_and_outside_ddntm_runway_closure_states() {
     assert_eq!(with_rwy.runway_closure_count, 1);
     assert_eq!(
         with_rwy.closure_line.as_deref(),
-        Some("1 runway closure at departure / destination")
+        Some("1 runway closure at departure or destination")
     );
 
     let clean = build_panel_summary(
@@ -278,7 +278,7 @@ fn stale_route_changed_and_outside_ddntm_runway_closure_states() {
     );
     assert_eq!(
         clean.closure_line.as_deref(),
-        Some("No closures at departure or destination (Flight Service)")
+        Some("Flight Service lists no closures at departure or destination")
     );
 
     let stale = build_panel_summary(

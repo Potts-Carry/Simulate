@@ -1,4 +1,6 @@
 use super::*;
+use flightdeck_map::airspace::query::AirspaceCrossing;
+
 use crate::aloft::AloftSeries;
 use crate::navlog::{
     NavLogInput, PlannedFlight, PlanningPerformance, ReserveRule, RouteFix, plan_flight,
@@ -11,6 +13,7 @@ struct Case {
     departure: AirportOutlook,
     destination: AirportOutlook,
     daylight: Daylight,
+    airspace: AirspaceAlong,
 }
 
 impl Case {
@@ -42,6 +45,7 @@ impl Case {
             departure: outlook(&input.fixes[0]),
             destination: outlook(&input.fixes[1]),
             daylight: Daylight::at(40.65, -75.44, DEPARTURE + 1_800),
+            airspace: charted(Vec::new()),
         }
     }
 
@@ -57,7 +61,7 @@ impl Case {
             arrival_daylight: &self.daylight,
             elevations_ft: (17.0, 393.0),
             terrain: &[],
-            airspaces: &[],
+            airspace: &self.airspace,
             hazards: &[],
             advisory_coverage: crate::advisories::AdvisoryCoverage {
                 sigmets: true,
@@ -92,6 +96,13 @@ fn crossing(name: &str, class_code: &str, limits: (i32, i32), nm: (f64, f64)) ->
         agency: String::new(),
         start_nm: nm.0,
         end_nm: nm.1,
+    }
+}
+
+fn charted(airspaces: Vec<AirspaceCrossing>) -> AirspaceAlong {
+    AirspaceAlong {
+        airspace_charted: true,
+        airspaces,
     }
 }
 
@@ -134,14 +145,14 @@ fn a_gap_in_the_terrain_is_never_all_clear() {
 #[test]
 fn only_airspace_at_the_flown_altitude_is_reported() {
     let case = Case::new(4_500.0);
-    let airspaces = [
+    let airspace = charted(vec![
         crossing("NEW YORK CLASS B AREA A", "B", (0, 7_000), (0.0, 8.0)),
         crossing("NEW YORK CLASS B AREA E", "B", (3_000, 7_000), (8.0, 20.0)),
         crossing("OVERHEAD MOA", "MOA", (8_000, 17_999), (20.0, 40.0)),
         crossing("R-5001", "R", (0, 8_000), (25.0, 30.0)),
-    ];
+    ]);
     let evidence = Evidence {
-        airspaces: &airspaces,
+        airspace: &airspace,
         ..case.evidence()
     };
     let findings = assess(&evidence);
@@ -159,6 +170,21 @@ fn only_airspace_at_the_flown_altitude_is_reported() {
 }
 
 #[test]
+fn airspace_is_called_clear_only_when_there_was_data_to_check() {
+    let mut case = Case::new(4_500.0);
+    let checked = assess(&case.evidence());
+    assert_eq!(
+        by_subject(&checked, Subject::Airspace)[0].severity,
+        Severity::Clear
+    );
+    case.airspace = AirspaceAlong::default();
+    let unchecked = assess(&case.evidence());
+    let found = by_subject(&unchecked, Subject::Airspace);
+    assert_eq!(found[0].severity, Severity::Caution);
+    assert_eq!(found[0].title, "Airspace not checked");
+}
+
+#[test]
 fn a_restriction_in_effect_stops_the_flight() {
     let case = Case::new(4_500.0);
     let mut tfr = crossing("BEDMINSTER", "TFR", (0, 18_000), (10.0, 20.0));
@@ -169,7 +195,7 @@ fn a_restriction_in_effect_stops_the_flight() {
     ] {
         tfr.local_type = status.to_owned();
         let findings = assess(&Evidence {
-            airspaces: std::slice::from_ref(&tfr),
+            airspace: &charted(vec![tfr.clone()]),
             ..case.evidence()
         });
         assert_eq!(

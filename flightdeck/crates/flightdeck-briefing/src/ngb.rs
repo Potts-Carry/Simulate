@@ -1,5 +1,6 @@
 //! Top-level Leidos `ngbweatherBriefing` parser, unclassified fallback, and English digest.
 
+pub mod advisories;
 pub mod geometry;
 pub mod notam;
 pub mod weather;
@@ -8,6 +9,7 @@ use crate::models::{
     BriefingAttentionItem, BriefingDigest, BriefingHazardCategory, BriefingSeverity,
     NgbParseContext,
 };
+use crate::panel_summary::counted;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
 
@@ -36,7 +38,7 @@ pub fn parse_attention_items(ngb: &Value, context: &NgbParseContext) -> Vec<Brie
     for item in merged_notams {
         append_unique(item);
     }
-    weather::parse_weather_advisories(map, &mut append_unique);
+    advisories::parse_weather_advisories(map, &mut append_unique);
     weather::parse_pireps(map.get("uua"), true, &mut append_unique);
     weather::parse_pireps(map.get("pirep"), false, &mut append_unique);
     weather::parse_metars(map.get("metar"), &mut append_unique);
@@ -335,8 +337,16 @@ fn build_flight_spoken_summary(title: &str, tail_number: &str, m: &DigestMetrics
         format!("{}. ", metar_pairs.join(", "))
     };
     format!(
-        "Briefing for {title}, aircraft {tail_number}. {metar_phrase}{} TFRs, {} closed or unsafe NOTAMs, {} weather advisories, and {} general NOTAMs.",
-        m.tfr_count, m.closed_unsafe_count, m.wx_count, m.notam_count
+        "Briefing for {title}, aircraft {tail_number}. {metar_phrase}{}, {}, {} weather {}, and {}.",
+        counted(m.tfr_count, "TFR"),
+        counted(m.closed_unsafe_count, "closed or unsafe NOTAM"),
+        m.wx_count,
+        if m.wx_count == 1 {
+            "advisory"
+        } else {
+            "advisories"
+        },
+        counted(m.notam_count, "general NOTAM"),
     )
 }
 
@@ -391,8 +401,8 @@ fn build_spoken_summary(
     }
     if closed_unsafe_count > 0 {
         sentences.push(format!(
-            "{closed_unsafe_count} closed or unsafe NOTAM{} reported in DDNTM.",
-            if closed_unsafe_count == 1 { "" } else { "s" }
+            "{} at departure or destination.",
+            counted(closed_unsafe_count, "closed or unsafe NOTAM")
         ));
     }
     if wx_count > 0 {

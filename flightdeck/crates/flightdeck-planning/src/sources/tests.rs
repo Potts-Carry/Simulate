@@ -142,6 +142,7 @@ fn a_flight_asks_for_every_product_the_desk_reads() {
     let query = FlightWeatherQuery {
         origin: WxOrigin::Government,
         points: vec![(40.6925, -74.1687), (40.5829, -74.7366)],
+        airports: vec![(40.6925, -74.1687), (40.5829, -74.7366)],
         departure_unix: 1_798_028_400,
         arrival_unix: 1_798_029_400,
         now_unix: 1_798_017_300,
@@ -167,4 +168,35 @@ fn a_flight_asks_for_every_product_the_desk_reads() {
         ..query
     };
     assert_eq!(flight_weather(&too_large), []);
+}
+
+#[test]
+fn station_rows_are_one_degree_high_and_reach_every_station_in_range() {
+    let (newark, boston) = ((40.6925, -74.1687), (42.3630, -71.0064));
+    let rows = WxArea::station_rows(&[newark, (40.5829, -74.7366), boston], 30.0);
+    assert!(
+        rows.iter().all(|row| row.north - row.south == 1.0),
+        "{rows:?}"
+    );
+    let holds = |lat: f64, lon: f64| {
+        rows.iter()
+            .any(|r| (r.south..=r.north).contains(&lat) && (r.west..=r.east).contains(&lon))
+    };
+    for (lat, lon) in [newark, boston] {
+        let east_deg = 0.5 / lat.to_radians().cos();
+        for (north, east) in [
+            (0.499, 0.0),
+            (-0.499, 0.0),
+            (0.0, east_deg),
+            (0.0, -east_deg),
+        ] {
+            assert!(holds(lat + north, lon + east), "{lat} {lon} {north} {east}");
+        }
+    }
+    // Neighbours share a request; Boston does not stretch one across the space between.
+    assert_eq!(rows.iter().filter(|row| row.south == 40.0).count(), 1);
+    assert!(
+        rows.iter().all(|row| row.east - row.west <= 4.0),
+        "{rows:?}"
+    );
 }

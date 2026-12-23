@@ -97,7 +97,7 @@ impl OwnshipSensorFusion {
             planet,
             now_ms,
         );
-        if self.last_att_source == "GARMIN AHRS" || self.last_att_source == "GDL-90 AHRS" {
+        if self.last_att_source == "PANEL AHRS" || self.last_att_source == "GDL-90 AHRS" {
             self.smoother.smooth_attitude(&mut out, now_ms);
         }
         self.smoother.smooth_velocity(&mut out, now_ms);
@@ -125,7 +125,7 @@ impl OwnshipSensorFusion {
 
         if primary_pos_fresh {
             self.last_nav_source = if source_mode == TelemetrySourceMode::ConnextLive {
-                "GARMIN GNSS"
+                "PANEL GNSS"
             } else {
                 "GDL-90 WAAS"
             };
@@ -172,7 +172,7 @@ impl OwnshipSensorFusion {
             let has_void_coords = primary.latitude_deg.is_some() && primary.longitude_deg.is_some();
             self.last_nav_source =
                 if has_void_coords && source_mode == TelemetrySourceMode::ConnextLive {
-                    "GARMIN (NO FIX)"
+                    "PANEL (NO FIX)"
                 } else {
                     "NO GNSS"
                 };
@@ -225,12 +225,12 @@ impl OwnshipSensorFusion {
                 .age_ms(TelemetryGroup::Attitude, now_ms)
                 .is_some_and(|a| a <= 2_500.0);
         let panel_label = if source_mode == TelemetrySourceMode::ConnextLive {
-            "GARMIN AHRS"
+            "PANEL AHRS"
         } else {
             "GDL-90 AHRS"
         };
         let imu_label = if using_external_gnss {
-            "GARMIN GNSS+IMU"
+            "PANEL GNSS+IMU"
         } else {
             "OWN IMU"
         };
@@ -251,7 +251,7 @@ impl OwnshipSensorFusion {
             AttitudeFusionMode::PanelPlusImuGyro => {
                 if panel_att_fresh && imu_fresh {
                     self.apply_imu_attitude(out, epoch, planet, now_ms);
-                    self.last_att_source = "GARMIN AHRS+IMU";
+                    self.last_att_source = "PANEL AHRS+IMU";
                 } else if panel_att_fresh {
                     self.last_att_source = panel_label;
                 } else if imu_fresh {

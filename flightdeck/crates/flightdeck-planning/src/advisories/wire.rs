@@ -5,6 +5,7 @@ use serde::Deserialize;
 use super::{Advisory, AdvisoryBase, GairmetSnapshots, Hazard, PilotReport, SNAPSHOT_HALF_S};
 use crate::awc::{iso_to_unix, parse_list};
 use crate::error::TerminalError;
+use crate::plain_words::reported_intensity;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -160,7 +161,10 @@ fn gairmet(record: Gairmet) -> Option<Advisory> {
 }
 
 fn pirep(record: Pirep) -> Option<PilotReport> {
-    let reported = |text: Option<String>| text.filter(|text| !text.is_empty());
+    let reported = |code: Option<String>| {
+        code.filter(|code| !code.is_empty())
+            .map(|code| reported_intensity(&code))
+    };
     Some(PilotReport {
         observed_unix: record.obs_time?,
         latitude_deg: record.lat?,

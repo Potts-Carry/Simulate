@@ -2,6 +2,7 @@
 //! fusing FIS-B 978 UAT uplinks, AWC live feeds, and Leidos Briefing weather under one
 //! deterministic single-writer store shared with 2D map overlays and vertical route profiles.
 
+mod advisories;
 mod fisb;
 mod ingress;
 mod map_geojson;
@@ -12,8 +13,8 @@ mod tests;
 use std::collections::BTreeMap;
 
 use airmass_awc::{
-    AwcAirmet, AwcMetar, AwcSigmet, airmet_to_ingress, metar_to_ingress, parse_airmets_json,
-    parse_metars_json, parse_sigmets_json, parse_tafs_json, sigmet_to_ingress, taf_to_ingress,
+    AwcAirmet, AwcMetar, AwcSigmet, airmet_to_ingress, metar_to_ingress, parse_metars_json,
+    parse_tafs_json, sigmet_to_ingress, taf_to_ingress,
 };
 use airmass_core::{
     EvaluationTime, MonotonicTime, ProducerInstanceId, SourceEpoch, SourceId, SourcePriority,
@@ -21,6 +22,7 @@ use airmass_core::{
 };
 use airmass_geojson::{FeatureDelta, Wgs84Position, encode_feature_delta, map_snapshot_transition};
 
+pub use advisories::{AreaAdvisory, AreaAdvisoryKind};
 pub use map_geojson::MapAdvisoryRenderParams;
 
 use crate::error::FlightDeckError;
@@ -148,40 +150,6 @@ impl AirmassCoordinator {
             }
         }
         Ok(accepted)
-    }
-
-    /// Ingests AWC SIGMET JSON records.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`FlightDeckError::Airmass`] when JSON decoding fails.
-    pub fn ingest_awc_sigmets_json(
-        &mut self,
-        data: &[u8],
-        now_utc_s: i64,
-        now_ms: u64,
-    ) -> Result<u32, FlightDeckError> {
-        let rows = parse_sigmets_json(data).map_err(|e| FlightDeckError::Airmass {
-            reason: format!("AWC SIGMET JSON: {e}"),
-        })?;
-        self.ingest_sigmets(&rows, SOURCE_AWC_ID, now_utc_s, now_ms)
-    }
-
-    /// Ingests AWC G-AIRMET JSON records.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`FlightDeckError::Airmass`] when JSON decoding fails.
-    pub fn ingest_awc_airmets_json(
-        &mut self,
-        data: &[u8],
-        now_utc_s: i64,
-        now_ms: u64,
-    ) -> Result<u32, FlightDeckError> {
-        let rows = parse_airmets_json(data).map_err(|e| FlightDeckError::Airmass {
-            reason: format!("AWC G-AIRMET JSON: {e}"),
-        })?;
-        self.ingest_airmets(&rows, SOURCE_AWC_ID, now_utc_s, now_ms)
     }
 
     /// Ingests decoded briefing METAR records at `leidos-briefing` fallback priority.

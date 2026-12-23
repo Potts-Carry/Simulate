@@ -2,8 +2,7 @@ use std::slice;
 
 use flightdeck_ffi::{
     FlightDeckAirspaceStyle, FlightDeckByteBuffer, flightdeck_airspace_style_layers_json,
-    flightdeck_byte_buffer_free, flightdeck_map_airspace_layers_json,
-    flightdeck_map_xr_style_json,
+    flightdeck_byte_buffer_free, flightdeck_map_airspace_layers_json, flightdeck_map_xr_style_json,
 };
 
 fn take_string(buf: FlightDeckByteBuffer) -> String {
@@ -32,9 +31,8 @@ fn map_airspace_layers_ffi_matches_ipad_legacy_abi_exactly() {
         },
     ));
     let cfg = br#"{"include_labels":true}"#;
-    let unified = take_string(unsafe {
-        flightdeck_map_airspace_layers_json(cfg.as_ptr(), cfg.len())
-    });
+    let unified =
+        take_string(unsafe { flightdeck_map_airspace_layers_json(cfg.as_ptr(), cfg.len()) });
     assert_eq!(unified, ipad_legacy);
     assert!(unified.contains("#004c99"));
     assert!(unified.contains("#881d69"));

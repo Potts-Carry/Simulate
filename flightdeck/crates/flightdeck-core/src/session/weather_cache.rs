@@ -48,12 +48,19 @@ impl FlightDeckSession {
         drop(store.apply_batch(&batch));
     }
 
-    pub(super) fn restore_cached_weather(&mut self, store: &CacheStore, now_utc_s: i64) {
+    /// `now_ms` is the monotonic clock that later reports are stamped with. The weather store
+    /// measures age on it, so each payload gets the reading of the moment it was received.
+    pub(super) fn restore_cached_weather(
+        &mut self,
+        store: &CacheStore,
+        now_utc_s: i64,
+        now_ms: u64,
+    ) {
         let Ok(rows) = store.list_weather_products() else {
             return;
         };
         let mut cleanup = CacheWriteBatch::default();
-        let mut replayed_any = false;
+        let mut current = Vec::new();
         for (key, bytes) in rows {
             let Ok(entry) = serde_json::from_slice::<CachedWeatherPayload>(&bytes) else {
                 cleanup.weather_products.delete(key.into_bytes());
@@ -65,15 +72,29 @@ impl FlightDeckSession {
                 cleanup.weather_products.delete(key.into_bytes());
                 continue;
             }
-            if self.replay_cached_weather(&entry.kind, &entry.payload, entry.ingested_utc_s, 1) {
-                replayed_any = true;
-            }
+            current.push(entry);
+        }
+        // The weather store refuses a report received before the one it took in last.
+        current.sort_by_key(|entry| entry.ingested_utc_s);
+        let mut replayed_any = false;
+        for entry in current {
+            let received_utc_s = entry.ingested_utc_s.min(now_utc_s);
+            let age_ms = now_utc_s
+                .saturating_sub(received_utc_s)
+                .unsigned_abs()
+                .saturating_mul(1_000);
+            replayed_any |= self.replay_cached_weather(
+                &entry.kind,
+                &entry.payload,
+                received_utc_s,
+                now_ms.saturating_sub(age_ms),
+            );
         }
         if !cleanup.weather_products.deletes.is_empty() {
             drop(store.apply_batch(&cleanup));
         }
         if replayed_any {
-            self.airmass.advance_time(now_utc_s, 1);
+            self.airmass.advance_time(now_utc_s, now_ms);
         }
     }
 
@@ -94,12 +115,10 @@ impl FlightDeckSession {
                 .ingest_awc_tafs_json(payload, ingested_utc_s, ingested_ms)
                 .is_ok_and(|n| n > 0),
             "sigmet" => self
-                .airmass
-                .ingest_awc_sigmets_json(payload, ingested_utc_s, ingested_ms)
+                .ingest_sigmets_json(payload, ingested_utc_s, ingested_ms)
                 .is_ok_and(|n| n > 0),
             "airmet" => self
-                .airmass
-                .ingest_awc_airmets_json(payload, ingested_utc_s, ingested_ms)
+                .ingest_gairmets_json(payload, ingested_utc_s, ingested_ms)
                 .is_ok_and(|n| n > 0),
             "leidos" => std::str::from_utf8(payload).ok().is_some_and(|s| {
                 self.airmass

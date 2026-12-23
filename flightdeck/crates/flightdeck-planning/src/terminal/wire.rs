@@ -5,6 +5,7 @@ use serde::Deserialize;
 use super::{Conditions, ForecastPeriod, PeriodKind, StationForecast, StationObservation};
 use crate::awc::{iso_to_unix, parse_list};
 use crate::error::TerminalError;
+use crate::plain_words::present_weather;
 
 const HPA_PER_IN_HG: f64 = 33.863_89;
 
@@ -195,7 +196,10 @@ fn conditions(reported: Reported) -> Conditions {
                     Some("CLR" | "SKC" | "NSC" | "NCD" | "CAVOK" | "FEW" | "SCT")
                 )
             }),
-        weather: reported.wx_string.filter(|text| !text.is_empty()),
+        weather: reported
+            .wx_string
+            .filter(|text| !text.is_empty())
+            .map(|groups| present_weather(&groups)),
     }
 }
 

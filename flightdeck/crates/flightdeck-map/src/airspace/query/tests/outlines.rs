@@ -196,7 +196,7 @@ fn cape_surface_and_open_sectors_share_the_published_boundary() {
             let p = &geo["features"][0]["properties"];
             assert_eq!(p["source_upper_datum"], "unl");
             assert_eq!(p["has_floor_rim"], raised);
-            assert!(hit.altitude_summary.ends_with("UNL"));
+            assert!(hit.altitude_summary.ends_with("to unlimited"));
         }
     }
 }

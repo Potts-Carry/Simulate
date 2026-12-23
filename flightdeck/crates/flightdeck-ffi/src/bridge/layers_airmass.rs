@@ -226,26 +226,6 @@ pub unsafe extern "C" fn flightdeck_flight_bind_briefing(
     }
 }
 
-/// Evaluates along-track vertical weather hazards (`ProfileSlice`) for the active route.
-///
-/// # Safety
-///
-/// `session` must be `NULL` or a valid [`FlightDeckSession`] pointer.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flightdeck_profile_slice_json(
-    session: *const FlightDeckSession,
-    cruise_alt_ft: i32,
-    now_utc_s: i64,
-) -> FlightDeckByteBuffer {
-    let Some(sess) = (unsafe { session.as_ref() }) else {
-        return FlightDeckByteBuffer::empty();
-    };
-    FlightDeckByteBuffer::from_vec(
-        sess.profile_slice_json(cruise_alt_ft, now_utc_s)
-            .into_bytes(),
-    )
-}
-
 /// Resolves canonical `ResolvedMapStyleConfig` JSON for `preset_code` (`0=vfr,1=ifr_low,2=ifr_high,3=briefing`)
 /// merged with optional JSON `overrides_utf8`.
 ///

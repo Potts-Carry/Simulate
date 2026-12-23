@@ -103,9 +103,9 @@ pub struct DeviceGnssSample {
 /// Live summary of which navigation and attitude sources are actively driving SVS / PFD.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct FusionTelemetrySummary {
-    /// Active horizontal/vertical navigation source label (`"GARMIN GNSS"`, `"GDL-90 WAAS"`, `"OWN GPS"`, `"SIM"`).
+    /// Active horizontal/vertical navigation source label (`"PANEL GNSS"`, `"GDL-90 WAAS"`, `"OWN GPS"`, `"SIM"`).
     pub nav_source: &'static str,
-    /// Active attitude source label (`"GARMIN AHRS"`, `"GARMIN AHRS+IMU"`, `"GARMIN GNSS+IMU"`, `"OWN IMU"`, `"SIM"`).
+    /// Active attitude source label (`"PANEL AHRS"`, `"PANEL AHRS+IMU"`, `"PANEL GNSS+IMU"`, `"OWN IMU"`, `"SIM"`).
     pub attitude_source: &'static str,
     /// Active [`AttitudeFusionMode`].
     pub mode: AttitudeFusionMode,

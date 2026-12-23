@@ -4,6 +4,7 @@ use super::geometry::{
     centroid, decode_html_entities, parse_altitude, parse_effective, parse_geometry, parse_passing,
     parse_uoa_geometry, truncated,
 };
+use crate::decode::notice_words;
 use crate::models::{
     BriefingAttentionItem, BriefingFlightRules, BriefingHazardCategory, BriefingSeverity,
     NgbParseContext,
@@ -305,6 +306,7 @@ fn build_notam_item(
             .or_else(|| rec.get("encodedText").and_then(Value::as_str))
             .unwrap_or(&plain),
     );
+    let summary = summary_of(&plain, &encoded);
     let geom = parse_geometry(rec.get("geometry"));
     let center = centroid(geom.as_ref());
     let title = if let Some(rest) = id.strip_prefix('!') {
@@ -322,7 +324,7 @@ fn build_notam_item(
         severity,
         code: loc.to_owned(),
         title,
-        summary: truncated(&plain, 170),
+        summary,
         encoded_text: encoded,
         plain_text: plain,
         flight_category: None,
@@ -335,6 +337,15 @@ fn build_notam_item(
         altitude: None,
         passing: None,
         effective: parse_effective(Some(rec)),
+    }
+}
+
+/// Flight Service's plain wording, or the decoded text where it sent none.
+fn summary_of(plain: &str, encoded: &str) -> String {
+    if plain.trim() == encoded.trim() {
+        truncated(&notice_words(encoded), 170)
+    } else {
+        truncated(plain, 170)
     }
 }
 
@@ -387,7 +398,7 @@ pub fn parse_uoas(section: Option<&Value>) -> Vec<BriefingAttentionItem> {
                 severity: BriefingSeverity::Caution,
                 code: loc,
                 title,
-                summary: truncated(&plain, 170),
+                summary: summary_of(&plain, &encoded),
                 encoded_text: encoded,
                 plain_text: plain,
                 flight_category: None,

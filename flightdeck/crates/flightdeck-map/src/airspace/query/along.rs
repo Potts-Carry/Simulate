@@ -4,8 +4,14 @@ use serde::{Deserialize, Serialize};
 
 use super::{AirspacePmTilesIndex, AirspacePoint, DecodedAirspaceFeature, InspectedAirspaceHit};
 
-/// Samples taken along a route, whatever its length.
-const MAX_SAMPLES: usize = 400;
+/// Longest distance between two looks at the chart, so that a small area is not stepped over.
+const STEP_NM: f64 = 0.25;
+
+/// Looks taken along a route at most. Beyond 500 NM the steps grow instead.
+const MAX_STEPS: f64 = 2_000.0;
+
+/// Halvings of a step to find where an airspace begins or ends, to within about 50 ft.
+const BOUNDARY_HALVINGS: usize = 5;
 
 /// A stretch of the route inside one airspace, at any altitude.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -50,23 +56,29 @@ pub struct RouteSample {
 
 /// Traces controlled and special-use airspace over or under the route, in order of entry.
 ///
-/// `hits_at` answers with every airspace containing a sample. Class E and the en-route blankets
-/// are left out: they cover nearly every route and change nothing a pilot does. Entry and exit are
-/// as precise as the spacing of `route`.
+/// `hits_at` answers with every airspace containing a position. Class E and the en-route blankets
+/// are left out: they cover nearly every route and change nothing a pilot does. Neighbouring
+/// sectors meet without a gap, because each boundary is searched for between two looks.
 pub fn trace_crossings(
     route: &[RouteSample],
     mut hits_at: impl FnMut(&RouteSample) -> Vec<InspectedAirspaceHit>,
 ) -> Vec<AirspaceCrossing> {
-    let stride = route.len().div_ceil(MAX_SAMPLES).max(1);
-    let last = route
-        .last()
-        .filter(|_| !(route.len() - 1).is_multiple_of(stride));
+    let (Some(first), Some(last)) = (route.first(), route.last()) else {
+        return Vec::new();
+    };
+    let length_nm = last.distance_nm - first.distance_nm;
+    let steps = (length_nm / STEP_NM).ceil().clamp(1.0, MAX_STEPS) as usize;
     let mut crossings: Vec<AirspaceCrossing> = Vec::new();
     let mut open: Vec<usize> = Vec::new();
-    for sample in route.iter().step_by(stride).chain(last) {
-        let hits = hits_at(sample);
+    let mut previous: Option<RouteSample> = None;
+    for step in 0..=steps {
+        let distance_nm = first.distance_nm + length_nm * step as f64 / steps as f64;
+        let Some(sample) = position_at(route, distance_nm) else {
+            continue;
+        };
+        let hits: Vec<_> = hits_at(&sample).into_iter().filter(matters).collect();
         let mut still_open = Vec::with_capacity(hits.len());
-        for hit in hits.iter().filter(|hit| matters(hit)) {
+        for hit in &hits {
             let known = open
                 .iter()
                 .copied()
@@ -74,13 +86,67 @@ pub fn trace_crossings(
             let index = known.unwrap_or(crossings.len());
             match crossings.get_mut(index) {
                 Some(crossing) => crossing.end_nm = sample.distance_nm,
-                None => crossings.push(AirspaceCrossing::entered(hit, sample.distance_nm)),
+                None => {
+                    let mut crossing = AirspaceCrossing::entered(hit, sample.distance_nm);
+                    if let Some(outside) = previous {
+                        crossing.start_nm =
+                            boundary_nm(route, &sample, &outside, |s| crossing.holds(&hits_at(s)));
+                    }
+                    crossings.push(crossing);
+                }
             }
             still_open.push(index);
         }
+        for index in open.iter().filter(|index| !still_open.contains(index)) {
+            if let (Some(crossing), Some(inside)) = (crossings.get_mut(*index), previous) {
+                crossing.end_nm =
+                    boundary_nm(route, &inside, &sample, |s| crossing.holds(&hits_at(s)));
+            }
+        }
         open = still_open;
+        previous = Some(sample);
     }
     crossings
+}
+
+/// Position on the route, straight in latitude and longitude between its points.
+fn position_at(route: &[RouteSample], distance_nm: f64) -> Option<RouteSample> {
+    let after = route.partition_point(|point| point.distance_nm < distance_nm);
+    let Some(next) = route.get(after) else {
+        return route.last().copied();
+    };
+    let Some(before) = after.checked_sub(1).and_then(|index| route.get(index)) else {
+        return Some(*next);
+    };
+    let part = (distance_nm - before.distance_nm) / (next.distance_nm - before.distance_nm);
+    // The short way round, also across the antimeridian.
+    let turn = (next.lon_deg - before.lon_deg + 540.0).rem_euclid(360.0) - 180.0;
+    Some(RouteSample {
+        distance_nm,
+        lat_deg: before.lat_deg + (next.lat_deg - before.lat_deg) * part,
+        lon_deg: (before.lon_deg + turn * part + 540.0).rem_euclid(360.0) - 180.0,
+    })
+}
+
+/// Distance of the boundary between a position inside an airspace and one outside of it.
+///
+/// Answers with the outside of the last interval, so that a crossing is never drawn too short.
+fn boundary_nm(
+    route: &[RouteSample],
+    inside: &RouteSample,
+    outside: &RouteSample,
+    mut is_inside: impl FnMut(&RouteSample) -> bool,
+) -> f64 {
+    let (mut inside_nm, mut outside_nm) = (inside.distance_nm, outside.distance_nm);
+    for _ in 0..BOUNDARY_HALVINGS {
+        let middle_nm = f64::midpoint(inside_nm, outside_nm);
+        if position_at(route, middle_nm).is_some_and(|sample| is_inside(&sample)) {
+            inside_nm = middle_nm;
+        } else {
+            outside_nm = middle_nm;
+        }
+    }
+    outside_nm
 }
 
 /// Reads charted airspace for consecutive route samples, decoding each covering tile once.
@@ -88,13 +154,20 @@ pub fn trace_crossings(
 pub struct RouteAirspaceReader<'a> {
     index: &'a mut AirspacePmTilesIndex,
     tile: Option<((u8, u32, u32), Vec<DecodedAirspaceFeature>)>,
+    /// The last answer with the features it was made from. Most looks are inside the same
+    /// airspace as the one before, and describing a hit costs far more than finding it.
+    answered: Option<(Vec<usize>, Vec<InspectedAirspaceHit>)>,
 }
 
 impl<'a> RouteAirspaceReader<'a> {
     /// Reads from `index`.
     #[must_use]
     pub const fn new(index: &'a mut AirspacePmTilesIndex) -> Self {
-        Self { index, tile: None }
+        Self {
+            index,
+            tile: None,
+            answered: None,
+        }
     }
 
     /// Charted airspace containing the sample.
@@ -103,10 +176,18 @@ impl<'a> RouteAirspaceReader<'a> {
             return Vec::new();
         };
         self.load_covering_tile(point);
-        self.tile
-            .as_ref()
-            .map(|(_, features)| point.nasr_hits(features))
-            .unwrap_or_default()
+        let Some((_, features)) = &self.tile else {
+            return Vec::new();
+        };
+        let containing = point.containing(features);
+        if let Some((known, hits)) = &self.answered
+            && *known == containing
+        {
+            return hits.clone();
+        }
+        let hits = point.nasr_hits(features);
+        self.answered = Some((containing, hits.clone()));
+        hits
     }
 
     fn load_covering_tile(&mut self, point: AirspacePoint) {
@@ -118,6 +199,7 @@ impl<'a> RouteAirspaceReader<'a> {
             if let Ok(features) = self.index.read_tile(z, x, y)
                 && !features.is_empty()
             {
+                self.answered = None;
                 self.tile = Some((key, features));
                 return;
             }
@@ -142,6 +224,10 @@ impl AirspaceCrossing {
             start_nm: distance_nm,
             end_nm: distance_nm,
         }
+    }
+
+    fn holds(&self, hits: &[InspectedAirspaceHit]) -> bool {
+        hits.iter().any(|hit| self.is_same(hit))
     }
 
     fn is_same(&self, hit: &InspectedAirspaceHit) -> bool {
@@ -202,10 +288,14 @@ mod tests {
             .collect()
     }
 
+    fn tenths(distance_nm: f64) -> f64 {
+        (distance_nm * 10.0).round() / 10.0
+    }
+
     fn spans(crossings: &[AirspaceCrossing]) -> Vec<(&str, f64, f64)> {
         crossings
             .iter()
-            .map(|c| (c.name.as_str(), c.start_nm, c.end_nm))
+            .map(|c| (c.name.as_str(), tenths(c.start_nm), tenths(c.end_nm)))
             .collect()
     }
 
@@ -232,8 +322,48 @@ mod tests {
         });
         assert_eq!(
             spans(&crossings),
-            [("DELTA", 0.0, 2.0), ("DELTA", 7.0, 9.0)]
+            [("DELTA", 0.0, 3.0), ("DELTA", 6.0, 9.0)]
         );
+    }
+
+    #[test]
+    fn neighbouring_sectors_meet() {
+        let crossings = trace_crossings(&route(6), |s| {
+            let name = if s.distance_nm < 2.6 {
+                "INNER"
+            } else {
+                "OUTER"
+            };
+            vec![hit(name, "B", 0)]
+        });
+        assert_eq!(
+            spans(&crossings),
+            [("INNER", 0.0, 2.6), ("OUTER", 2.6, 5.0)]
+        );
+        assert!(crossings[0].end_nm >= crossings[1].start_nm);
+        assert!(crossings[0].end_nm - crossings[1].start_nm < 0.02);
+    }
+
+    #[test]
+    fn an_area_between_two_route_points_is_found() {
+        let crossings = trace_crossings(&route(3), |s| {
+            let inside = (1.3..1.6).contains(&s.distance_nm);
+            inside.then(|| hit("SMALL", "P", 0)).into_iter().collect()
+        });
+        assert_eq!(spans(&crossings), [("SMALL", 1.3, 1.6)]);
+    }
+
+    #[test]
+    fn positions_cross_the_antimeridian_the_short_way() {
+        let ends = [(0.0, 179.5), (60.0, -179.5)].map(|(distance_nm, lon_deg)| RouteSample {
+            distance_nm,
+            lat_deg: 0.0,
+            lon_deg,
+        });
+        let quarter = position_at(&ends, 15.0).map(|sample| sample.lon_deg);
+        assert_eq!(quarter, Some(179.75));
+        let beyond = position_at(&ends, 45.0).map(|sample| sample.lon_deg);
+        assert_eq!(beyond, Some(-179.75));
     }
 
     #[test]
@@ -245,13 +375,13 @@ mod tests {
     }
 
     #[test]
-    fn a_long_route_still_reports_its_last_sample() {
+    fn a_long_route_is_looked_at_a_limited_number_of_times() {
         let mut seen = 0_usize;
         let crossings = trace_crossings(&route(1_002), |_| {
             seen = seen.wrapping_add(1);
             vec![hit("WIDE", "R", 0)]
         });
-        assert!(seen <= MAX_SAMPLES + 1, "{seen}");
+        assert!(seen as f64 <= MAX_STEPS + 1.0, "{seen}");
         assert_eq!(spans(&crossings), [("WIDE", 0.0, 1_001.0)]);
         assert_eq!(trace_crossings(&[], |_| Vec::new()), []);
     }

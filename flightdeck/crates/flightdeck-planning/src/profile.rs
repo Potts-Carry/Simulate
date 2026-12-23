@@ -54,6 +54,57 @@ pub struct TerrainSample {
     pub elevation_ft: f64,
 }
 
+/// Where the path comes closest to the ground.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerrainClearance {
+    /// Height of the path over the ground in feet, negative inside it.
+    pub clearance_ft: f64,
+    /// Elevation of the ground there in feet MSL.
+    pub elevation_ft: f64,
+    /// Distance from departure in nautical miles.
+    pub distance_nm: f64,
+}
+
+/// The least height over terrain between the climb-out and the approach, absent when no terrain
+/// is loaded there.
+#[must_use]
+pub fn least_clearance(
+    track: &[TrackPoint],
+    terrain: &[TerrainSample],
+) -> Option<TerrainClearance> {
+    let total = track.last()?.distance_nm;
+    // The climb-out and the approach are flown by procedure or by eye, not by cruise clearance.
+    let ends = (total * 0.2).min(5.0);
+    terrain
+        .iter()
+        .filter(|sample| sample.distance_nm >= ends && sample.distance_nm <= total - ends)
+        .filter_map(|sample| {
+            Some(TerrainClearance {
+                clearance_ft: altitude_at(track, sample.distance_nm)? - sample.elevation_ft,
+                elevation_ft: sample.elevation_ft,
+                distance_nm: sample.distance_nm,
+            })
+        })
+        .min_by(|a, b| a.clearance_ft.total_cmp(&b.clearance_ft))
+}
+
+/// Altitude of the path at a distance from departure.
+pub(crate) fn altitude_at(track: &[TrackPoint], distance_nm: f64) -> Option<f64> {
+    let after = track.partition_point(|point| point.distance_nm < distance_nm);
+    let upper = track.get(after).or(track.last())?;
+    let Some(lower) = after.checked_sub(1).and_then(|index| track.get(index)) else {
+        return Some(upper.altitude_ft);
+    };
+    let span = upper.distance_nm - lower.distance_nm;
+    let t = if span > 0.0 {
+        ((distance_nm - lower.distance_nm) / span).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    Some(lower.altitude_ft + (upper.altitude_ft - lower.altitude_ft) * t)
+}
+
 /// Winds in a grid under `top_ft`, each at the time the flight passes it.
 #[must_use]
 pub fn wind_grid(track: &[TrackPoint], winds: &AloftSeries, top_ft: f64) -> Vec<ProfileAirSample> {

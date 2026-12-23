@@ -175,7 +175,8 @@ pub struct AltitudeOption {
     pub fuel_gal: f64,
     /// Mean headwind over the route in knots, negative for a tailwind.
     pub mean_headwind_kt: Option<f64>,
-    /// Mean outside air temperature at cruise in degrees Celsius.
+    /// Mean outside air temperature at cruise in degrees Celsius, or at the highest point of a
+    /// flight that never levels off.
     pub temperature_c: Option<f64>,
     /// False when the route is too short to reach the altitude.
     pub reached: bool,
@@ -276,7 +277,9 @@ pub fn compare_altitudes(
                 ete_s: flight.ete_s(),
                 fuel_gal: flight.fuel_gal(),
                 mean_headwind_kt: flight.mean_headwind_kt(),
-                temperature_c: flight.cruise_temperature_c(),
+                temperature_c: flight
+                    .cruise_temperature_c()
+                    .or_else(|| flight.top_temperature_c(winds)),
                 reached: flight.top_altitude_ft() >= altitude_ft - 1.0,
             })
         })

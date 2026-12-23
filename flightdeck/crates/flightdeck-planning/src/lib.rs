@@ -29,6 +29,7 @@ pub mod error;
 pub mod grib2;
 pub mod navlog;
 pub mod outlook;
+mod plain_words;
 pub mod profile;
 pub mod sources;
 pub mod terminal;

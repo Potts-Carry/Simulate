@@ -156,13 +156,23 @@ pub(super) fn handle_replace_waypoint(
     let mut next = before.clone();
     let mut updated = before.waypoints.clone();
     let replacing_origin = idx == 0;
-    let replacing_dest = idx.wrapping_add(1) == updated.len();
+    let replacing_dest = before.waypoints.iter().rposition(|w| !w.is_missed_approach) == Some(idx);
     let rep_id = replacement.id.clone();
     let rep_ident_up = replacement.ident.to_ascii_uppercase();
     if let Some(slot) = updated.get_mut(idx) {
         *slot = replacement;
     }
     clear_mismatched_endpoint_procs(&mut next, replacing_origin, replacing_dest, &rep_ident_up);
+    // A procedure of the airport that went takes its points along.
+    if before.active_departure_procedure.is_some() && next.active_departure_procedure.is_none() {
+        updated.retain(|w| !is_departure_point(w));
+    }
+    if before.active_arrival_procedure.is_some() && next.active_arrival_procedure.is_none() {
+        updated.retain(|w| !is_arrival_point(w));
+    }
+    if before.active_approach_procedure.is_some() && next.active_approach_procedure.is_none() {
+        updated.retain(|w| !is_approach_point(w));
+    }
     next.direct_to_origin = None;
     next.direct_to_intercept_deg = None;
     let pref_id = if before.active_waypoint_index == idx {
@@ -218,6 +228,21 @@ pub(super) fn handle_update_metadata(
     Some(next)
 }
 
+fn is_departure_point(point: &FlightPlanWaypoint) -> bool {
+    point.airway_or_procedure_tag.starts_with("SID ")
+}
+
+fn is_arrival_point(point: &FlightPlanWaypoint) -> bool {
+    point.airway_or_procedure_tag.starts_with("STAR ")
+}
+
+fn is_approach_point(point: &FlightPlanWaypoint) -> bool {
+    point.is_missed_approach
+        || (point.point_key.starts_with("cifp:")
+            && !is_departure_point(point)
+            && !is_arrival_point(point))
+}
+
 pub(super) fn handle_clear_procedure(
     mut next: FlightPlanState,
     before: &FlightPlanState,
@@ -227,20 +252,15 @@ pub(super) fn handle_clear_procedure(
     match proc_kind {
         0 => {
             next.active_departure_procedure = None;
-            updated.retain(|w| !w.airway_or_procedure_tag.starts_with("SID "));
+            updated.retain(|w| !is_departure_point(w));
         }
         1 => {
             next.active_arrival_procedure = None;
-            updated.retain(|w| !w.airway_or_procedure_tag.starts_with("STAR "));
+            updated.retain(|w| !is_arrival_point(w));
         }
         _ => {
             next.active_approach_procedure = None;
-            updated.retain(|w| {
-                !w.is_missed_approach
-                    && !(w.point_key.starts_with("cifp:")
-                        && !w.airway_or_procedure_tag.starts_with("SID ")
-                        && !w.airway_or_procedure_tag.starts_with("STAR "))
-            });
+            updated.retain(|w| !is_approach_point(w));
         }
     }
     next.direct_to_origin = None;

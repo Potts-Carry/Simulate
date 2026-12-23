@@ -52,17 +52,17 @@ fn tile_inspection_resolves_only_the_bands_containing_the_pick() {
 #[test]
 fn identical_numeric_tops_retain_distinct_aviation_references() {
     for (id, upper, expected) in [
-        ("R-6604B", VerticalLimit::unlimited(60_000), "UNL"),
+        ("R-6604B", VerticalLimit::unlimited(60_000), "unlimited"),
         ("W-155A", VerticalLimit::flight_level(600), "FL600"),
-        ("R-TEST", VerticalLimit::msl_ft(60_000), "60,000' MSL"),
-        ("R-2535B", VerticalLimit::msl_ft(100_000), "100,000' MSL"),
+        ("R-TEST", VerticalLimit::msl_ft(60_000), "60,000 ft MSL"),
+        ("R-2535B", VerticalLimit::msl_ft(100_000), "100,000 ft MSL"),
     ] {
         let mut f = special_use(id, id, 0, upper);
         f.display_upper_ft = Some(18_000);
         let hits = merge_point_hits([&f], (37.86, -75.49), None);
         assert_eq!(hits.len(), 1);
         let hit = &hits[0];
-        assert_eq!(hit.altitude_summary, format!("SFC - {expected}"));
+        assert_eq!(hit.altitude_summary, format!("Surface to {expected}"));
         let geo: Value = serde_json::from_str(&hit.outline_geojson).unwrap();
         let p = &geo["features"][0]["properties"];
         assert_eq!(p["lower_m"], 0.);
@@ -87,11 +87,11 @@ fn adjacent_named_sectors_keep_their_published_ranges() {
     assert_eq!(hits.len(), 2);
     assert!(
         hits.iter()
-            .any(|h| h.altitude_summary == "SFC - 2,000' MSL")
+            .any(|h| h.altitude_summary == "Surface to 2,000 ft MSL")
     );
     assert!(
         hits.iter()
-            .any(|h| h.altitude_summary == "2,000' MSL - 10,000' MSL")
+            .any(|h| h.altitude_summary == "2,000 ft MSL to 10,000 ft MSL")
     );
 }
 
@@ -115,7 +115,7 @@ fn transition_step_is_agl_while_inspector_reports_the_sector() {
     f.display_upper_datum = AltitudeDatum::Agl;
     f.display_upper_ft = Some(1_200);
     let hits = merge_point_hits([&f], (37.86, -75.49), None);
-    assert_eq!(hits[0].altitude_summary, "700' AGL - 18,000' MSL");
+    assert_eq!(hits[0].altitude_summary, "700 ft AGL to 18,000 ft MSL");
     let geo: Value = serde_json::from_str(&hits[0].outline_geojson).unwrap();
     let p = &geo["features"][0]["properties"];
     assert_eq!(p["upper_m"], 5486.4);
@@ -135,11 +135,11 @@ fn precedence_requires_comparable_datum_and_respects_exclusive_shelf() {
             .unwrap()
             .altitude_summary
     };
-    assert_eq!(summary(&b), "SFC - 1,800' MSL");
+    assert_eq!(summary(&b), "Surface to 1,800 ft MSL");
     b.volume.lower = VerticalLimit::agl_ft(1800);
-    assert_eq!(summary(&b), "SFC - 2,700' MSL");
+    assert_eq!(summary(&b), "Surface to 2,700 ft MSL");
     b.volume.lower = VerticalLimit::flight_level(18);
-    assert_eq!(summary(&b), "SFC - 2,700' MSL");
+    assert_eq!(summary(&b), "Surface to 2,700 ft MSL");
 }
 
 #[test]
@@ -163,11 +163,11 @@ fn non_numeric_top_never_labels_the_chart_step_as_a_ceiling() {
     e.display_upper_datum = AltitudeDatum::Agl;
     e.display_upper_ft = Some(1200);
     for (source, datum, description) in [
-        (CeilingSource::AndAbove, "aa", "700' AGL and above"),
+        (CeilingSource::AndAbove, "aa", "700 ft AGL and above"),
         (
             CeilingSource::Unspecified,
             "unspecified",
-            "700' AGL - ceiling unspecified",
+            "700 ft AGL, ceiling not published",
         ),
     ] {
         e.ceiling_source = source;
@@ -197,11 +197,11 @@ fn point_inspection_preserves_clearance_and_exact_exclusive_height() {
     assert_eq!(hits.len(), 2);
     let hit = hits
         .iter()
-        .find(|h| h.altitude_summary.contains("3,000' AGL"))
+        .find(|h| h.altitude_summary.contains("3,000 ft AGL"))
         .unwrap();
     assert_eq!(
         hit.altitude_summary,
-        "MAX(11,000' MSL, 3,000' AGL) - <FL180"
+        "The higher of 11,000 ft MSL and 3,000 ft AGL to below FL180"
     );
     let geo: Value = serde_json::from_str(&hit.outline_geojson).unwrap();
     let props = &geo["features"][0]["properties"];

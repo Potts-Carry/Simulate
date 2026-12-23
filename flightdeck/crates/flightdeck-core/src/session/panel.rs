@@ -119,14 +119,14 @@ impl FlightDeckSession {
         out
     }
 
-    /// Resolved primary ownship identity and its source label (`"Manual"`, `"Garmin Panel"`, `"GDL-90"`, `"Telemetry"`, `"None"`).
+    /// Resolved primary ownship identity and its source label (`"Manual"`, `"Panel"`, `"GDL-90"`, `"Telemetry"`, `"None"`).
     #[must_use]
     pub fn resolved_ownship_identity(&self) -> (Option<OwnshipIdentity>, &'static str) {
         if let Some(m) = &self.manual_ownship {
             return (Some(m.clone()), "Manual");
         }
         if let Some(p) = &self.panel_ownship {
-            return (Some(p.clone()), "Garmin Panel");
+            return (Some(p.clone()), "Panel");
         }
         if let Some(g) = &self.gdl90_ownship {
             return (Some(g.clone()), "GDL-90");
