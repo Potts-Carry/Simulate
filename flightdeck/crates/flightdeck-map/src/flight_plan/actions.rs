@@ -7,6 +7,7 @@ use super::models::{
     LoadedProcedureSelection, WaypointAltitudeConstraint, WaypointKind, WaypointTurnDirection,
     WaypointTurnType,
 };
+use crate::cross_bearing::BearingReference;
 
 /// Atomic state-machine mutations supported by [`super::reducer::reduce`].
 #[allow(clippy::large_enum_variant)]
@@ -75,6 +76,38 @@ pub enum FlightPlanAction {
         /// Optional replacement waypoint kind.
         #[serde(default)]
         custom_kind: Option<WaypointKind>,
+    },
+    /// Crosses `target` on a bearing: puts an inbound point on the reciprocal bearing directly
+    /// before it, adding `target` when the route does not have it.
+    #[serde(rename_all = "camelCase")]
+    CrossPointAtBearing {
+        /// Point to cross. Its `id` selects the occurrence when the route has it more than once.
+        target: FlightPlanWaypoint,
+        /// UUID for the inbound point.
+        inbound_id: String,
+        /// Course over the point in degrees from `reference`.
+        bearing_deg: f64,
+        /// The north `bearing_deg` is measured from.
+        reference: BearingReference,
+        /// Length of the inbound leg in nautical miles.
+        leg_length_nm: f64,
+        /// Whether the route is on the Earth.
+        is_earth: bool,
+        /// True to fly to the inbound point from the present position now.
+        #[serde(default)]
+        direct_to: bool,
+        /// Present position, where a direct leg starts.
+        #[serde(default)]
+        ownship_position: Option<FlightPlanWaypoint>,
+    },
+    /// Sets or clears the time to cross the waypoint matching `id`.
+    #[serde(rename_all = "camelCase")]
+    SetTimeOnTarget {
+        /// Target waypoint UUID.
+        id: String,
+        /// Seconds since the Unix epoch, or `None` to clear.
+        #[serde(default)]
+        tot_utc_s: Option<i64>,
     },
     /// Removes the waypoint matching UUID `id`.
     RemoveWaypoint {

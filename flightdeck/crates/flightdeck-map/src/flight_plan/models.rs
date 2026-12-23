@@ -259,6 +259,9 @@ pub struct FlightPlanWaypoint {
     /// Optional ICAO route modifier token (e.g. `"DCT"`, `"VFR"`, `"IFR"`, `"STAY1/0030"`).
     #[serde(default)]
     pub route_modifier: Option<String>,
+    /// Time the pilot wants to cross this point, in seconds since the Unix epoch.
+    #[serde(default)]
+    pub tot_utc_s: Option<i64>,
 }
 
 impl FlightPlanWaypoint {

@@ -39,7 +39,7 @@ pub use lifecycle::{
 pub use mock::MockFilingService;
 pub use plan::standby::{ParsedAtcAmendment, parse_atc_amendment_clipboard};
 pub use plan::{
-    AlternateRoutePlan, DepartureSchedule, FlightPlanRecord, IcaoFlightPlan, PlanId,
+    AlternateRoutePlan, DepartureSchedule, ExactPosition, FlightPlanRecord, IcaoFlightPlan, PlanId,
     PlanNavExtensions, PlanSlotId, ProcedureIntent, RouteSlotSpec, StandbyPlanSlot,
     StandbySlotSource, WaypointNavOverride,
 };

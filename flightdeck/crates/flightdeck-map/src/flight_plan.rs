@@ -1,6 +1,7 @@
 //! Pure deterministic flight-plan state machine, GeoJSON output, leg metrics, and constraint parsing.
 
 mod corridor;
+mod cross_point;
 mod mutations;
 mod reconcile;
 
@@ -12,6 +13,7 @@ pub mod metrics;
 pub mod models;
 pub mod profile;
 pub mod reducer;
+pub mod sequencing;
 
 pub use actions::{FlightPlanAction, FlightPlanReduceResult};
 pub use constraints::{
@@ -19,10 +21,10 @@ pub use constraints::{
 };
 pub use corridor::{CorridorFix, resolve_corridor_fixes};
 pub use geojson::{CorridorGeoInput, FlightPlanGeoJsonInput, build_flight_plan_geojson};
-pub use icao_format::{FormattedIcaoRoute, format_icao_route};
+pub use icao_format::{FormattedIcaoRoute, format_icao_route, icao_point_text};
 pub use metrics::{
     RouteLegMetrics, approx_magnetic_variation_deg, compute_cross_track_nm, compute_leg_metrics,
-    destination_point_deg, great_circle_samples,
+    destination_point_deg, great_circle_samples, magnetic_to_true_deg, true_to_magnetic_deg,
 };
 pub use models::{
     ActiveHoldPattern, FlightPlanState, FlightPlanUndoSnapshot, FlightPlanWaypoint,
@@ -35,3 +37,6 @@ pub use profile::{
     build_vertical_profile_snapshot,
 };
 pub use reducer::{normalized_state, reduce};
+pub use sequencing::{
+    SequencingAction, SequencingDecision, SequencingInput, SequencingPoint, decide_sequencing,
+};

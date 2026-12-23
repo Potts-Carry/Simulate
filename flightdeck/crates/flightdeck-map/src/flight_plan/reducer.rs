@@ -1,10 +1,12 @@
 //! Pure deterministic flight-plan state machine (`FlightPlanReducer`) enforcing F1–F8 invariants.
 
+use super::cross_point::{CrossPoint, handle_cross_point};
 use super::models::{FlightPlanAction, FlightPlanReduceResult, FlightPlanState};
 use super::mutations::{
     handle_activate_missed_approach, handle_append_waypoint, handle_apply_procedure,
-    handle_clear_procedure, handle_replace_waypoint, handle_reverse_route, handle_set_waypoints,
-    handle_update_metadata, insert_at, reduce_direct_to, remove_at,
+    handle_clear_procedure, handle_replace_waypoint, handle_reverse_route,
+    handle_set_time_on_target, handle_set_waypoints, handle_update_metadata, insert_at,
+    reduce_direct_to, remove_at,
 };
 
 /// Applies one atomic [`FlightPlanAction`] to `current` and normalizes invariants.
@@ -31,9 +33,9 @@ fn apply_action(
         | FlightPlanAction::InsertWaypoint { .. }
         | FlightPlanAction::InsertWaypointAtIndex { .. }
         | FlightPlanAction::ReplaceWaypoint { .. }
-        | FlightPlanAction::UpdateWaypointMetadata { .. } => {
-            apply_edit_action(next, before, action)
-        }
+        | FlightPlanAction::UpdateWaypointMetadata { .. }
+        | FlightPlanAction::CrossPointAtBearing { .. }
+        | FlightPlanAction::SetTimeOnTarget { .. } => apply_edit_action(next, before, action),
         FlightPlanAction::RemoveWaypoint { .. }
         | FlightPlanAction::RemoveWaypointAtIndex { .. }
         | FlightPlanAction::ReverseRoute
@@ -102,6 +104,31 @@ fn apply_edit_action(
             turn_direction,
             custom_ident.as_deref(),
             custom_kind,
+        ),
+        FlightPlanAction::SetTimeOnTarget { id, tot_utc_s } => {
+            handle_set_time_on_target(next, &id, tot_utc_s)
+        }
+        FlightPlanAction::CrossPointAtBearing {
+            target,
+            inbound_id,
+            bearing_deg,
+            reference,
+            leg_length_nm,
+            is_earth,
+            direct_to,
+            ownship_position,
+        } => handle_cross_point(
+            before,
+            CrossPoint {
+                target,
+                inbound_id,
+                bearing_deg,
+                reference,
+                leg_length_nm,
+                is_earth,
+                direct_to,
+                ownship_position,
+            },
         ),
         _ => None,
     }

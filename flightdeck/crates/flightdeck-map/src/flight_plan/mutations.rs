@@ -14,7 +14,7 @@ use super::reconcile::{
 const DUPLICATE_DISTANCE_METERS: f64 = 92.6;
 
 /// True when `a` and `b` share an identifier (case-insensitive) within `0.05 NM`.
-pub(super) fn is_duplicate_adjacent(
+pub(super) fn is_same_point(
     a: &FlightPlanWaypoint,
     b: &FlightPlanWaypoint,
     radius_meters: f64,
@@ -60,13 +60,23 @@ pub(super) fn handle_set_waypoints(
     )
 }
 
+pub(super) fn handle_set_time_on_target(
+    mut next: FlightPlanState,
+    id: &str,
+    tot_utc_s: Option<i64>,
+) -> Option<FlightPlanState> {
+    let point = next.waypoints.iter_mut().find(|w| w.id == id)?;
+    point.tot_utc_s = tot_utc_s;
+    Some(next)
+}
+
 pub(super) fn handle_append_waypoint(
     mut next: FlightPlanState,
     before: &FlightPlanState,
     waypoint: FlightPlanWaypoint,
 ) -> Option<FlightPlanState> {
     if let Some(last) = before.waypoints.last()
-        && is_duplicate_adjacent(last, &waypoint, before.body_radius_meters)
+        && is_same_point(last, &waypoint, before.body_radius_meters)
     {
         return None;
     }
@@ -106,6 +116,10 @@ pub(super) fn handle_reverse_route(
     next.direct_to_intercept_deg = None;
     let mut reversed = before.waypoints.clone();
     reversed.reverse();
+    // A time over a point belongs to the direction it was planned in.
+    for point in &mut reversed {
+        point.tot_utc_s = None;
+    }
     let pref = usize::from(reversed.len() >= 2);
     apply_replaced_waypoints(
         next,
@@ -287,12 +301,12 @@ pub(super) fn insert_at(
 ) -> FlightPlanState {
     if let Some(prev_idx) = clamped.checked_sub(1)
         && let Some(prev) = current.waypoints.get(prev_idx)
-        && is_duplicate_adjacent(prev, &wp, current.body_radius_meters)
+        && is_same_point(prev, &wp, current.body_radius_meters)
     {
         return current.clone();
     }
     if let Some(next_wp) = current.waypoints.get(clamped)
-        && is_duplicate_adjacent(&wp, next_wp, current.body_radius_meters)
+        && is_same_point(&wp, next_wp, current.body_radius_meters)
     {
         return current.clone();
     }
