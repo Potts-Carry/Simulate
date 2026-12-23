@@ -42,7 +42,7 @@ struct PadPointWeatherSection: View {
     @ViewBuilder
     private var refresh: some View {
         if conditions.isLoadingWeather {
-            ProgressView().controlSize(.small)
+            PadSpinner()
         } else {
             Button {
                 Task { await conditions.refreshWeather() }

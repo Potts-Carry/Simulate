@@ -13,7 +13,9 @@ use icao_fpl::vehicle::{
     AircraftTypeDesignator, AvionicsEquipment, Dinghies, Field18Defaults, SurvivalAndAppearance,
     UserVehicle, VehicleId, VehicleIdentity, VehiclePerformance, WakeTurbulenceCategory,
 };
-use icao_fpl::viewmodel::{ActionCapability, FlightPlanFormAction, FlightPlanFormState};
+use icao_fpl::viewmodel::{
+    ActionCapability, FlightPlanFormAction, FlightPlanFormState, FlightPlanListView,
+};
 
 type R<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -443,5 +445,22 @@ fn plan_form_flight_type_field18_and_sar_actions() -> R {
     assert!(sar.survival_equipment.polar && sar.survival_equipment.maritime);
     assert!(sar.jackets.light && sar.jackets.fluorescent && sar.jackets.vhf);
     assert_eq!(sar.dinghies.as_ref().map(|d| d.capacity), Some(6));
+    Ok(())
+}
+
+#[test]
+fn a_plan_is_titled_by_the_ends_it_has() -> R {
+    let title = |record: &FlightPlanRecord| {
+        FlightPlanListView::from_records(std::slice::from_ref(record), T0).items[0]
+            .route_title
+            .clone()
+    };
+    let mut record = fixture(FlightRules::Vfr, "KEWR", 60)?;
+    record.plan.destination = Some(AerodromeLocation::parse("KABE")?);
+    assert_eq!(title(&record), "KEWR → KABE");
+    record.plan.destination = None;
+    assert_eq!(title(&record), "From KEWR");
+    record.plan.departure = None;
+    assert_eq!(title(&record), "No route yet");
     Ok(())
 }

@@ -109,7 +109,7 @@ private struct PadPlanWeatherSources: View {
             }
         } accessory: {
             if controller.planning.isLoadingWeather {
-                ProgressView().controlSize(.small)
+                PadSpinner()
             } else {
                 Button("Update") { Task { await controller.refreshPlan(forceWeather: true) } }.font(.padDetail)
             }

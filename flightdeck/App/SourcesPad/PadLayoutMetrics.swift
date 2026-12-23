@@ -10,10 +10,6 @@ enum PadMetrics {
     static let cornerRadius: CGFloat = 14
     static let pillCornerRadius: CGFloat = 22
     static let controlSpacing: CGFloat = 8
-    /// Horizontal clearance for iPadOS 26 top-leading window traffic-light controls.
-    static let windowControlsClearance: CGFloat = 88
-    /// Vertical clearance below iPadOS 26 window traffic-light controls when narrow/compact windowed.
-    static let windowControlsTopClearance: CGFloat = 38
     /// Bottom clearance so bottom dock pills stay well clear of the iPadOS window resize grabber.
     static let windowBottomClearance: CGFloat = 22
     /// Bottom-trailing clearance so bottom-right pills stay clear of the curved window resize corner.
@@ -35,6 +31,8 @@ struct PadLayoutContext: Equatable, Sendable {
     var size: CGSize = CGSize(width: 1194, height: 834)
     var safeAreaInsets: EdgeInsets = EdgeInsets()
     var isWindowed: Bool = false
+    /// Room the close, minimize and resize buttons of a window take in the top leading corner of the safe area.
+    var windowControls: CGSize = .zero
 
     var tier: PadLayoutTier {
         if size.width < 580 {
@@ -53,21 +51,17 @@ struct PadLayoutContext: Equatable, Sendable {
 
     /// Top inset to apply inside a safe-area-respecting container (never double-adds `safeAreaInsets.top`).
     var topChromePadding: CGFloat {
-        if isWindowed, isCompact, safeAreaInsets.top < PadMetrics.windowControlsTopClearance {
-            return max(PadMetrics.windowControlsTopClearance - safeAreaInsets.top, 6)
+        let margin: CGFloat = if safeAreaInsets.top > 0 {
+            isCompact ? 4 : 6
+        } else {
+            isCompact ? PadMetrics.compactEdgeInset : PadMetrics.edgeInset
         }
-        if safeAreaInsets.top > 0 {
-            return isCompact ? 4 : 6
-        }
-        return isCompact ? PadMetrics.compactEdgeInset : PadMetrics.edgeInset
+        return isCompact ? max(margin, windowControls.height) : margin
     }
 
-    /// Extra leading padding on Row 1 to clear iPadOS 26 window traffic lights on medium/regular windows.
+    /// Extra leading padding on Row 1: beside the window controls where the row is wide enough, below them where not.
     var topRowLeadingExtraPadding: CGFloat {
-        guard isWindowed, !isCompact, safeAreaInsets.top < PadMetrics.windowControlsTopClearance else {
-            return 0
-        }
-        return max(0, PadMetrics.windowControlsClearance - (safeAreaInsets.leading + leadingChromePadding))
+        isCompact ? 0 : max(0, windowControls.width - leadingChromePadding)
     }
 
     /// Leading inset to apply inside a safe-area-respecting container.
@@ -130,7 +124,8 @@ struct PadLayoutContext: Equatable, Sendable {
                 bottom: safeAreaInsets.bottom.rounded(),
                 trailing: safeAreaInsets.trailing.rounded()
             ),
-            isWindowed: isWindowed
+            isWindowed: isWindowed,
+            windowControls: windowControls
         )
     }
 
@@ -155,6 +150,23 @@ struct PadLayoutContext: Equatable, Sendable {
     }
 }
 
+extension PadLayoutContext {
+    /// Reads the window from a geometry that respects the safe area.
+    @MainActor
+    init(_ proxy: GeometryProxy) {
+        let safe = proxy.safeAreaInsets
+        size = CGSize(
+            width: proxy.size.width + safe.leading + safe.trailing,
+            height: proxy.size.height + safe.top + safe.bottom
+        )
+        safeAreaInsets = safe
+        isWindowed = Self.detectWindowed(fullSize: size)
+        if #available(iOS 26.0, *), isWindowed {
+            windowControls = proxy.containerCornerInsets.topLeading
+        }
+    }
+}
+
 private struct PadLayoutContextKey: EnvironmentKey {
     static let defaultValue = PadLayoutContext()
 }
@@ -176,13 +188,7 @@ private struct FloatingControlPlacementModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         GeometryReader { proxy in
-            let safe = proxy.safeAreaInsets
-            let fullSize = CGSize(
-                width: proxy.size.width + safe.leading + safe.trailing,
-                height: proxy.size.height + safe.top + safe.bottom
-            )
-            let isWindowed = PadLayoutContext.detectWindowed(fullSize: fullSize)
-            let ctx = PadLayoutContext(size: fullSize, safeAreaInsets: safe, isWindowed: isWindowed)
+            let ctx = PadLayoutContext(proxy)
 
             let topPad = ctx.topChromePadding
             let bottomPad = ctx.bottomChromePadding

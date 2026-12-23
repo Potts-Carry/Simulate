@@ -70,16 +70,10 @@ struct PadPlanFlightSection: View {
     private var departure: some View {
         let unix = plan?.departureSchedule.departureUtcUnix
         let isPast = unix.map { Date(timeIntervalSince1970: TimeInterval($0)) < Date() } ?? false
-        return HStack(spacing: PadStyle.Space.medium) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Departure").font(.padBody)
-                if let unix {
-                    Text(isPast ? "\(PadFormat.zulu(unix)) has passed. Times below count from now." : PadFormat.zuluDay(unix))
-                        .font(.padNote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Spacer(minLength: PadStyle.Space.medium)
+        let detail = unix.map {
+            isPast ? "\(PadFormat.zulu($0)) has passed. Times below count from now." : PadFormat.zuluDay($0)
+        }
+        return PadControlRow(label: "Departure", detail: detail) {
             if unix == nil {
                 Button("Set time") { setDeparture(Self.nextHalfHour()) }.frame(minHeight: PadStyle.target)
             } else {
@@ -88,7 +82,6 @@ struct PadPlanFlightSection: View {
                     .datePickerStyle(.compact)
             }
         }
-        .padRow()
     }
 
     private var rules: some View {

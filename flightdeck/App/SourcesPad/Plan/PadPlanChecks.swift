@@ -28,7 +28,7 @@ struct PadPlanChecksSection: View {
                     }
                 }
             } accessory: {
-                if controller.planning.isLoadingWeather { ProgressView().controlSize(.small) }
+                if controller.planning.isLoadingWeather { PadSpinner() }
             }
         } else if controller.planning.problems[slot] == nil {
             PadSection("Checks") { PadPlaceholder(kind: .loading, title: "Checking the flight") }

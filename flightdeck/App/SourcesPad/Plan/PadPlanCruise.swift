@@ -168,9 +168,12 @@ struct PadPlanAltitudeTable: View {
             ForEach(Array(cells.dropFirst().enumerated()), id: \.offset) { index, cell in
                 HStack(spacing: PadStyle.Space.tight) {
                     if isQuickest, index == 2 {
-                        Image(systemName: "hare").foregroundStyle(.secondary).accessibilityLabel("Quickest")
+                        Image(systemName: "hare")
+                            .imageScale(.small)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Quickest")
                     }
-                    Text(cell)
+                    Text(cell).layoutPriority(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }

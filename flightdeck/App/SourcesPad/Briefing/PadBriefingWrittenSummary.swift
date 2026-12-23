@@ -32,7 +32,7 @@ struct PadBriefingWrittenSummary: View {
             )
         } else if isWriting {
             HStack(spacing: PadStyle.Space.medium) {
-                ProgressView().controlSize(.small)
+                PadSpinner()
                 Text("Writing a summary of the items")
             }
             .font(.padNote)

@@ -58,7 +58,7 @@ struct PadDownloadsStatusSection: View {
         return Group {
             if check.isRunning {
                 HStack(spacing: PadStyle.Space.medium) {
-                    ProgressView().controlSize(.small)
+                    PadSpinner()
                     Text("Looking for new editions").font(.padDetail).foregroundStyle(.secondary)
                 }
             } else if check.hasFailed {

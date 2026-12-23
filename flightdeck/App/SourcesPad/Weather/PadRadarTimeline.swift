@@ -23,7 +23,7 @@ struct PadRadarTimeline: View {
                     frames
                 }
                 status(now: timeline.date)
-                if radar.isLoading { ProgressView().controlSize(.small) }
+                if radar.isLoading { PadSpinner() }
             }
         }
         .buttonStyle(.plain)

@@ -18,7 +18,7 @@ struct PadBriefingMessages: View {
         }
         if controller.isBriefingAssistantThinking {
             HStack(spacing: PadStyle.Space.medium) {
-                ProgressView().controlSize(.small)
+                PadSpinner()
                 Text("Looking through the briefing")
             }
             .font(.padDetail)

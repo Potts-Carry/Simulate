@@ -683,14 +683,9 @@ struct PadCockpitView: View {
             // Non-ignoring GeometryReader strictly for reading real reactive SwiftUI safeAreaInsets & window size.
             GeometryReader { safeProxy in
                 Color.clear
-                    .onAppear {
-                        updateLayoutContext(safeSize: safeProxy.size, safeInsets: safeProxy.safeAreaInsets)
-                    }
-                    .onChange(of: safeProxy.size) { _, newSize in
-                        updateLayoutContext(safeSize: newSize, safeInsets: safeProxy.safeAreaInsets)
-                    }
-                    .onChange(of: safeProxy.safeAreaInsets) { _, newInsets in
-                        updateLayoutContext(safeSize: safeProxy.size, safeInsets: newInsets)
+                    .onChange(of: PadLayoutContext(safeProxy).quantized(step: 8), initial: true) { _, context in
+                        guard context.size.width > 0, context.size.height > 0 else { return }
+                        layoutContext = context
                     }
             }
         }
@@ -971,23 +966,6 @@ struct PadCockpitView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .center)
-    }
-
-    private func updateLayoutContext(safeSize: CGSize, safeInsets: EdgeInsets) {
-        let fullSize = CGSize(
-            width: safeSize.width + safeInsets.leading + safeInsets.trailing,
-            height: safeSize.height + safeInsets.top + safeInsets.bottom
-        )
-        guard fullSize.width > 0, fullSize.height > 0 else { return }
-        let isWindowed = PadLayoutContext.detectWindowed(fullSize: fullSize)
-        let next = PadLayoutContext(
-            size: fullSize,
-            safeAreaInsets: safeInsets,
-            isWindowed: isWindowed
-        ).quantized(step: 8)
-        if next != layoutContext {
-            layoutContext = next
-        }
     }
 
     private func selectPrimaryBodyFromLayers(_ selectedBody: PrimaryCelestialBody) {

@@ -406,6 +406,8 @@ struct PadAdjustRow: View {
                 Button { onEdit?() } label: {
                     Text(value)
                         .font(.padValue)
+                        .lineLimit(1)
+                        .fixedSize()
                         .foregroundStyle(onEdit == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(PadTheme.accent))
                         .frame(minHeight: PadStyle.target)
                         .contentShape(Rectangle())
@@ -423,6 +425,15 @@ struct PadAdjustRow: View {
     }
 }
 
+/// Small activity indicator that stands on a line of text without making the line taller.
+struct PadSpinner: View {
+    var body: some View {
+        ProgressView()
+            .controlSize(.small)
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + $0.height / 4 }
+    }
+}
+
 /// Text explaining an empty, loading or failed part of a screen. The three never look alike.
 struct PadPlaceholder: View {
     enum Kind { case empty, loading, failed }
@@ -434,7 +445,7 @@ struct PadPlaceholder: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: PadStyle.Space.medium) {
             switch kind {
-            case .loading: ProgressView().controlSize(.small)
+            case .loading: PadSpinner()
             case .failed: Image(systemName: PadStatus.caution.symbol).foregroundStyle(PadStatus.caution.tint)
             case .empty: EmptyView()
             }

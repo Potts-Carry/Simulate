@@ -35,7 +35,7 @@ struct PadBriefingResultBar: View {
     private var state: some View {
         switch summary.state {
         case .fetching:
-            ProgressView().controlSize(.small)
+            PadSpinner()
             Text("Getting the briefing").font(.padDetail)
         case let .failed(message):
             PadStatusLabel(status: .caution, text: message)
@@ -57,7 +57,7 @@ struct PadBriefingResultBar: View {
         case .stale, .routeChanged: Button("Update", action: onRebrief)
         case .normal:
             if isPdfLoading {
-                ProgressView().controlSize(.small).accessibilityLabel("Loading the PDF")
+                PadSpinner().accessibilityLabel("Loading the PDF")
             } else if let pdfError, let onRetryPdf {
                 Button("Load the PDF", action: onRetryPdf).accessibilityHint("It did not arrive. \(pdfError)")
             }

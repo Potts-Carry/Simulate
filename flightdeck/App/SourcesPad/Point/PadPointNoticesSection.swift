@@ -29,7 +29,7 @@ struct PadPointNoticesSection: View {
                 )
             }
         } accessory: {
-            if isLoading, summary?.asOfUtcS != nil { ProgressView().controlSize(.small) }
+            if isLoading, summary?.asOfUtcS != nil { PadSpinner() }
         }
     }
 
