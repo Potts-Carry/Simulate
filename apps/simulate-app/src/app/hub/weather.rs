@@ -5,6 +5,7 @@ use winit::event_loop::EventLoopProxy;
 
 use super::super::AppEvent;
 use super::FlightApp;
+use crate::equipment::Equipment;
 use crate::error::AppSimError;
 use crate::esc_menu::MenuCommand;
 use crate::flight::Flight;
@@ -21,13 +22,14 @@ impl FlightApp {
         proxy: EventLoopProxy<AppEvent>,
         host: platform::Host,
         startup: Option<StartupWeatherConfig>,
+        equipment: Equipment,
     ) -> Result<Self, AppSimError> {
         let mut flight = Flight::new()?;
         let sky_mode = startup.as_ref().and_then(|c| c.sky_mode);
         if let Some(cfg) = startup.as_ref() {
             flight.apply_startup_weather(cfg)?;
         }
-        let mut app = Self::with_flight(proxy, host, flight)?;
+        let mut app = Self::with_flight(proxy, host, flight, equipment)?;
         if let Some(mode) = sky_mode {
             app.sky.set_mode(mode);
         }

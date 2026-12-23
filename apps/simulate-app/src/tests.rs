@@ -25,6 +25,7 @@ mod hangar_plugins;
 mod liveries;
 mod polar_nzsp;
 mod sensor_aperture;
+pub(crate) mod two_axis;
 
 #[test]
 fn free_flight_vehicles_cycle_step_and_accept_system_controls() -> Result<(), AppSimError> {

@@ -32,6 +32,16 @@ impl FreeFlightVehicle {
         matches!(self, Self::JsbsimP38g)
     }
 
+    /// Whether the pilot flies the aircraft, so that avionics can be installed in it. A
+    /// controller that flies one by itself shares its servos with nobody.
+    #[must_use]
+    pub const fn hand_flown(self) -> bool {
+        !matches!(
+            self,
+            Self::AviateX500Direct | Self::AviateFixedWingDirect | Self::C172Mission
+        )
+    }
+
     /// Slot index when flying a runtime-imported external plugin vehicle.
     #[must_use]
     pub const fn external_slot(self) -> Option<u16> {

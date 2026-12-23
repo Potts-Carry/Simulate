@@ -34,6 +34,7 @@ mbd-core = { workspace = true }
 sim-apollo = { workspace = true }
 sim-analysis = { workspace = true }
 sim-atmosphere = { workspace = true }
+sim-avionics-bay = { workspace = true }
 sim-aviate = { workspace = true }
 sim-bodies = { workspace = true }
 flightdeck-link = { workspace = true }

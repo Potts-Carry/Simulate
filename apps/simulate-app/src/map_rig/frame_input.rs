@@ -53,6 +53,8 @@ pub struct MapFrameInput<'a> {
     pub show_cockpit_interior: bool,
     /// Optional explicit per-tail OpenUSD ownship livery override (`(aircraft_id, livery_id, gen)`).
     pub ownship_livery_override: Option<crate::livery_session::OwnshipLiveryRef<'a>>,
+    /// Something else is drawn where the instrument dock's maps would be seen.
+    pub dock_covered: bool,
     /// Evaluated non-player ground and flying aircraft for `TruthSceneMap`.
     pub npcs: Vec<crate::npc_fleet::EvaluatedNpc>,
     /// Pre-evaluated per-group runway lighting levels (`None` falls back to automatic gating).

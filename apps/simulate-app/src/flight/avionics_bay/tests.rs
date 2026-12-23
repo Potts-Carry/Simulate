@@ -1,0 +1,261 @@
+//! Installed avionics on a whole flight.
+
+use sim_avionics_bay::RoutePoint;
+use sim_core::ControlInputs;
+use sim_flight_chain::ServoShares;
+use sim_scenario::SimTimeScale;
+
+use sim_avionics_bay::AvionicsMaker;
+
+use super::*;
+use crate::flight::SpawnMode;
+use crate::tests::two_axis::{GYRO, STEP_HZ, Shelf, State, TwoAxis, TwoAxisMaker, turn_deg};
+use crate::vehicles::FreeFlightVehicle;
+
+/// The Cessna 172 under `livery`, in the air, where one maker equips N642SP.
+fn cessna(livery: &str) -> (Flight, Rc<Shelf>) {
+    let maker = TwoAxisMaker::for_livery("n642sp");
+    let shelf = Rc::clone(&maker.shelf);
+    let mut flight = Flight::new().unwrap();
+    flight.equip(vec![Rc::new(maker)]).unwrap();
+    flight.select_livery("c172s", livery).unwrap();
+    flight.restart().unwrap();
+    (flight, shelf)
+}
+
+fn cruise() -> ControlInputs {
+    ControlInputs {
+        throttle: 0.72,
+        ..ControlInputs::default()
+    }
+}
+
+/// Flies `seconds` in frames of `frame_s`.
+fn fly(flight: &mut Flight, seconds: f64, frame_s: f64) {
+    for _ in 0..(seconds / frame_s).round() as u32 {
+        flight
+            .advance_by(frame_s, cruise(), SimTimeScale::RealTime)
+            .unwrap();
+    }
+}
+
+fn set(flight: &mut Flight) -> &mut TwoAxis {
+    TwoAxis::of_mut(flight.avionics_mut().unwrap())
+}
+
+fn state(flight: &Flight) -> State {
+    TwoAxis::of(flight.avionics().unwrap()).state.clone()
+}
+
+fn heading_deg(flight: &Flight) -> f64 {
+    state(flight).seen.unwrap().heading_deg
+}
+
+/// Has the autopilot turn `turn_deg` to the right of the present heading, and returns the
+/// heading it is to come out on.
+fn turn_right(flight: &mut Flight, turn_deg: f64) -> f64 {
+    let selected = (heading_deg(flight) + turn_deg).rem_euclid(360.0);
+    set(flight).hold(selected);
+    selected
+}
+
+fn servos(flight: &Flight) -> ServoShares {
+    let Mode::Free { world, .. } = &flight.mode else {
+        return ServoShares::RELEASED;
+    };
+    let plant = world.session().unwrap().block().plant();
+    let c172 = plant.autopilot_c172().unwrap();
+    c172.chain().board().airframe().servos()
+}
+
+#[test]
+fn a_maker_equips_its_own_tail_alone() {
+    let (mut flight, shelf) = cessna("n642sp");
+    assert_eq!(state(&flight).registration, "N642SP");
+    flight.select_livery("c172s", "n172sp").unwrap();
+    fly(&mut flight, 0.1, 0.1);
+    assert!(
+        flight.avionics().is_none(),
+        "the other tail flies with dials"
+    );
+    assert_eq!(shelf.log().last().unwrap(), "N642SP off");
+    flight.select_livery("c172s", "n642sp").unwrap();
+    fly(&mut flight, 0.1, 0.1);
+    assert_eq!(state(&flight).registration, "N642SP");
+}
+
+#[test]
+fn the_livery_chooses_among_the_makers() {
+    let mut flight = Flight::new().unwrap();
+    let one: Rc<dyn AvionicsMaker> = Rc::new(TwoAxisMaker::for_livery("n642sp"));
+    let other: Rc<dyn AvionicsMaker> = Rc::new(TwoAxisMaker::for_livery("n172sp"));
+    flight.equip(vec![one, other]).unwrap();
+    let first = flight.avionics_id().unwrap();
+    assert_eq!(first.maker, 0);
+    flight.select_livery("c172s", "n172sp").unwrap();
+    fly(&mut flight, 0.1, 0.1);
+    let second = flight.avionics_id().unwrap();
+    assert_eq!(second.maker, 1);
+    assert_ne!(second.number, first.number);
+    assert_eq!(state(&flight).registration, "N172SP");
+}
+
+#[test]
+fn an_aircraft_that_a_controller_flies_has_nothing_installed() {
+    let (mut flight, _) = cessna("n642sp");
+    let by_itself = FreeFlightVehicle::AviateFixedWingDirect;
+    assert_eq!(flight.vehicle_aircraft_id(by_itself), Some("c172s"));
+    flight.select_vehicle(by_itself).unwrap();
+    fly(&mut flight, 0.1, 0.1);
+    assert!(flight.avionics().is_none());
+}
+
+#[test]
+fn the_avionics_step_at_their_own_rate_whatever_the_frames() {
+    let (mut flight, _) = cessna("n642sp");
+    for (seconds, frame_s) in [(2.0, 0.25), (3.0, 1.0 / 60.0)] {
+        let before = state(&flight).steps;
+        fly(&mut flight, seconds, frame_s);
+        let ran = state(&flight).steps - before;
+        assert_eq!(ran, seconds as u64 * STEP_HZ);
+    }
+}
+
+#[test]
+fn the_avionics_read_the_flight_that_is_flown() {
+    let (mut flight, _) = cessna("n642sp");
+    fly(&mut flight, 5.0, 0.1);
+    let known = state(&flight);
+    let seen = known.seen.unwrap();
+    assert!(known.on_for_s > 600.0, "it started long before the flight");
+    let place = sim_geo::ecef_to_geodetic(flight.vehicle_state().position_ecef);
+    let geoid_m = sim_geo::egm96_undulation_m(place.lat_rad, place.lon_rad);
+    assert!((seen.altitude_m - (place.height_m - geoid_m)).abs() < 20.0);
+    assert!(seen.airspeed_m_s.unwrap() > 30.0);
+    assert!((230.0..320.0).contains(&seen.temperature_k.unwrap()));
+    assert!(seen.servos_ready);
+}
+
+#[test]
+fn a_flight_from_the_ground_begins_with_the_power_just_on() {
+    let (mut flight, _) = cessna("n642sp");
+    let (_, dover) = sim_scenery::builtin_airport_database()
+        .by_code("KDOV")
+        .unwrap();
+    flight
+        .spawn_at_airport_record(dover, 0, SpawnMode::Threshold)
+        .unwrap();
+    fly(&mut flight, 1.0, 0.05);
+    let known = state(&flight);
+    assert!(known.on_for_s < f64::EPSILON);
+    let above_m = known.seen.unwrap().above_ground_m.unwrap();
+    assert!(
+        (0.0..8.0).contains(&above_m),
+        "standing {above_m} m above the ground the wheels stand on"
+    );
+}
+
+#[test]
+fn the_aircraft_flies_what_the_avionics_ask_for() {
+    let (mut flight, _) = cessna("n642sp");
+    fly(&mut flight, 2.0, 0.05);
+    let selected = turn_right(&mut flight, 60.0);
+    let height_m = state(&flight).seen.unwrap().altitude_m;
+    fly(&mut flight, 60.0, 0.05);
+    let off_deg = turn_deg(heading_deg(&flight), selected);
+    assert!(off_deg.abs() < 5.0, "{off_deg} degrees off");
+    let off_m = state(&flight).seen.unwrap().altitude_m - height_m;
+    assert!(off_m.abs() < 60.0, "{off_m} metres off");
+}
+
+#[test]
+fn the_avionics_do_not_depend_on_the_length_of_a_frame() {
+    let (mut flight, _) = cessna("n642sp");
+    fly(&mut flight, 1.0, 0.25);
+    turn_right(&mut flight, 30.0);
+    fly(&mut flight, 8.5, 0.25);
+    let long_frames = (state(&flight), flight.vehicle_state());
+    // The same flight over again, as each one starts at the hour it is flown.
+    let back_s = flight.rewind_by_seconds(8.0).unwrap();
+    fly(&mut flight, back_s, 0.125);
+    let short_frames = (state(&flight), flight.vehicle_state());
+    assert_eq!(short_frames, long_frames);
+}
+
+#[test]
+fn rewinding_takes_the_avionics_and_the_servos_back() {
+    let (mut flight, _) = cessna("n642sp");
+    fly(&mut flight, 2.0, 0.25);
+    turn_right(&mut flight, 45.0);
+    fly(&mut flight, 6.0, 0.25);
+    let live = (state(&flight), flight.vehicle_state());
+    let back_s = flight.rewind_by_seconds(4.0).unwrap();
+    let earlier = state(&flight);
+    assert_ne!(earlier, live.0);
+    assert!(earlier.flying);
+    fly(&mut flight, back_s, 0.25);
+    let again = (state(&flight), flight.vehicle_state());
+    assert_eq!(again, live, "the same flight, bit for bit");
+}
+
+#[test]
+fn the_servos_let_go_when_the_avionics_do_or_are_taken_out() {
+    let (mut flight, _) = cessna("n642sp");
+    fly(&mut flight, 1.0, 0.1);
+    assert_eq!(servos(&flight), ServoShares::RELEASED);
+    turn_right(&mut flight, 45.0);
+    fly(&mut flight, 1.0, 0.1);
+    assert!(servos(&flight).connected());
+    assert!(!set(&mut flight).switch_fault("another", true));
+    assert!(set(&mut flight).switch_fault(GYRO, true));
+    fly(&mut flight, 1.0, 0.1);
+    assert_eq!(servos(&flight), ServoShares::RELEASED, "without its gyro");
+    set(&mut flight).switch_fault(GYRO, false);
+    fly(&mut flight, 1.0, 0.1);
+    assert!(servos(&flight).connected());
+    flight.select_livery("c172s", "n172sp").unwrap();
+    fly(&mut flight, 0.1, 0.1);
+    assert_eq!(servos(&flight), ServoShares::RELEASED, "without avionics");
+}
+
+#[test]
+fn a_set_is_switched_off_before_the_next_one_which_can_remember_it() {
+    let (mut flight, shelf) = cessna("n642sp");
+    let points = [RoutePoint {
+        ident: "ENO".to_owned(),
+        latitude_deg: 39.23,
+        longitude_deg: -75.52,
+    }];
+    set(&mut flight).set_route(&points);
+    let before = shelf.log().len();
+    flight.restart().unwrap();
+    assert_eq!(shelf.log()[before..], ["N642SP off", "N642SP on"]);
+    assert_eq!(state(&flight).route, points);
+    flight.switch_avionics_off();
+    assert_eq!(shelf.log().last().unwrap(), "N642SP off");
+    assert!(flight.avionics().is_none());
+}
+
+#[test]
+fn traffic_grows_older_until_it_is_heard_again() {
+    let (mut flight, _) = cessna("n642sp");
+    flight.hear_traffic(vec![HeardTraffic {
+        ident: "AAL1".to_owned(),
+        latitude_deg: 39.0,
+        longitude_deg: -75.0,
+        pressure_altitude_ft: Some(3_000.0),
+        geometric_altitude_ft: None,
+        vertical_speed_fpm: None,
+        track_deg: None,
+        ground_speed_kt: None,
+        on_ground: false,
+        age_s: 0.5,
+    }]);
+    fly(&mut flight, 2.0, 0.25);
+    let traffic = state(&flight).seen.unwrap().traffic;
+    let [(ident, age_s)] = traffic.as_slice() else {
+        panic!("{traffic:?}");
+    };
+    assert_eq!(ident, "AAL1");
+    assert!((age_s - 2.5).abs() < 0.05, "{age_s} s");
+}

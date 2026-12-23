@@ -7261,6 +7261,7 @@ dependencies = [
  "sim-apollo",
  "sim-atmosphere",
  "sim-aviate",
+ "sim-avionics-bay",
  "sim-bodies",
  "sim-chain-trial",
  "sim-core",

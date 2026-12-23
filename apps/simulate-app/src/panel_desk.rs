@@ -1,0 +1,148 @@
+//! What installed avionics have in common with the rest of the simulator: one route and one
+//! autopilot with the tablet, the traffic on the air, and the keys that stand for their
+//! knobs.
+
+mod route;
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
+mod tests;
+mod traffic;
+
+use sim_avionics_bay::PanelKey;
+use sim_core::SimInstant;
+
+use crate::avionics_panel::InstalledPanels;
+use crate::cockpit_rig::CockpitRig;
+use crate::efb_plan::EfbWorkspace;
+use crate::equipment::Equipment;
+use crate::error::AppSimError;
+use crate::esc_menu::HubCatalog;
+use crate::flight::Flight;
+use crate::keyboard::CockpitAction;
+use route::RouteExchange;
+
+/// What passes between the avionics and the rest from frame to frame.
+#[derive(Default)]
+pub(crate) struct PanelDesk {
+    /// The panels, until there is a cockpit to put them in.
+    waiting: InstalledPanels,
+    route: RouteExchange,
+    /// When the traffic receiver last reported.
+    heard: Option<SimInstant>,
+}
+
+impl PanelDesk {
+    /// Has the makers of `equipment` equip the aircraft of `flight`, and keeps their panels.
+    pub(crate) fn new(equipment: Equipment, flight: &mut Flight) -> Result<Self, AppSimError> {
+        let (makers, panels) = equipment.into_parts();
+        flight.equip(makers)?;
+        Ok(Self {
+            waiting: InstalledPanels::new(panels),
+            ..Self::default()
+        })
+    }
+
+    /// The panels, for the cockpit they are drawn in.
+    pub(crate) fn take_panels(&mut self) -> InstalledPanels {
+        std::mem::take(&mut self.waiting)
+    }
+
+    /// Everything that passes between the avionics of `flight` and the rest in one frame.
+    /// Returns whether the route on the `tablet` changed.
+    pub(crate) fn step(
+        &mut self,
+        flight: &mut Flight,
+        rig: Option<&mut CockpitRig>,
+        (tablet, catalog): (&mut EfbWorkspace, &HubCatalog),
+    ) -> bool {
+        let changed = self.share_route(flight, (tablet, catalog));
+        if let Some(rig) = &rig
+            && flight.avionics().is_some()
+        {
+            traffic::hear(&mut self.heard, flight, rig.supervisor());
+        }
+        self.panels(rig).attend(flight);
+        changed
+    }
+
+    /// Takes the power from the avionics of `flight` for good, and tells their panel.
+    pub(crate) fn switch_off(&mut self, flight: &mut Flight, rig: Option<&mut CockpitRig>) {
+        flight.switch_avionics_off();
+        self.panels(rig).attend(flight);
+    }
+
+    fn panels<'a>(&'a mut self, rig: Option<&'a mut CockpitRig>) -> &'a mut InstalledPanels {
+        rig.map_or(&mut self.waiting, CockpitRig::installed_panels)
+    }
+
+    /// Gives the tablet's route to the avionics or theirs to the tablet, whichever was
+    /// changed. Returns whether the tablet's changed.
+    pub(crate) fn share_route(
+        &mut self,
+        flight: &mut Flight,
+        (tablet, catalog): (&mut EfbWorkspace, &HubCatalog),
+    ) -> bool {
+        self.route.share(flight, tablet, catalog)
+    }
+
+    /// Hands the tablet's autopilot over to the avionics', which flies the same route; a
+    /// surface has one autopilot at a time. Returns whether the route on the tablet changed.
+    pub(crate) fn hand_autopilot_over(
+        &mut self,
+        flight: &mut Flight,
+        (tablet, catalog): (&mut EfbWorkspace, &HubCatalog),
+    ) -> bool {
+        if !tablet.autopilot.is_engaged() || !flight.avionics_can_fly() {
+            return false;
+        }
+        tablet.autopilot.disengage();
+        tablet.status_banner = "AUTOPILOT ON THE PANEL FLIES THE ROUTE".to_owned();
+        let changed = self.share_route(flight, (tablet, catalog));
+        if let Some(avionics) = flight.avionics_mut() {
+            avionics.take_autopilot();
+        }
+        changed
+    }
+
+    /// Does what a key of the keyboard stands for on the avionics of `flight`. Returns
+    /// whether nothing else is to be done for it.
+    pub(crate) fn press_key(
+        &mut self,
+        action: CockpitAction,
+        flight: &mut Flight,
+        rig: Option<&mut CockpitRig>,
+    ) -> bool {
+        let flies = flight.avionics_can_fly();
+        let Some(avionics) = flight.avionics_mut() else {
+            return false;
+        };
+        let key = match action {
+            CockpitAction::ToggleAutopilot if flies => {
+                avionics.press(PanelKey::Autopilot);
+                return true;
+            }
+            CockpitAction::TogglePfd => {
+                self.panels(rig).next_size(flight);
+                return true;
+            }
+            CockpitAction::HeadingBugLeft => PanelKey::HeadingLeft,
+            CockpitAction::HeadingBugRight => PanelKey::HeadingRight,
+            CockpitAction::SyncHeadingBug => PanelKey::HeadingSync,
+            CockpitAction::BaroDown => PanelKey::BaroDown,
+            CockpitAction::BaroUp => PanelKey::BaroUp,
+            CockpitAction::SyncBaroQnh => PanelKey::BaroLocal,
+            _ => return false,
+        };
+        avionics.press(key);
+        false
+    }
+}
+
+/// Shows the route on the `tablet` flown to the point the avionics of `flight` fly to.
+pub(crate) fn follow_active_point(flight: &Flight, tablet: &mut EfbWorkspace) {
+    if let Some(avionics) = flight.avionics()
+        && avionics.route().len() == tablet.tokens.len()
+    {
+        tablet.progress.to_fix = avionics.active_point();
+    }
+}

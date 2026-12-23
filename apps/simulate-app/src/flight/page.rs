@@ -87,6 +87,7 @@ impl Flight {
             weather,
             radio: super::radio_sets::RadioSets::default(),
             page: Some(feed),
+            bay: super::avionics_bay::AvionicsBay::default(),
             gimbal_articulation: [0.0, 0.0, 0.0, 1.0],
         };
         flight.begin_flight()?;
