@@ -86,7 +86,7 @@ cargo run -p simulate-app --release -- --render-flock-videos videos
 | `sim-hst` | `vehicles/hst` | Post-SM4 Hubble Space Telescope package and Soft Capture Mechanism (`SCM`) |
 | `sim-p38g` | `vehicles/p38g` | Lockheed P-38G Lightning package |
 | `sim-raketa` | `vehicles/raketa` | Raketa test rocket |
-| `sim-x500` | `vehicles/x500` | Holybro X500 V2 quadrotor package |
+| `sim-x500` | `vehicles/x500` | Holybro X500 V2 quadrotor package with a three-axis gimbal |
 | `sim-aviate` | `adapters/sim-aviate` | Aviate flight controller, in-process (Tier 0) and shared-memory (Tier 1) |
 | `sim-chain-trial` | `adapters/sim-chain-trial` | A navigation trial on the vehicle's own control chain, stepped by its host: Navigate's sets navigate on the devices the flight controller reads |
 | `sim-flight-chain` | `adapters/sim-flight-chain` | The vehicle's own control chain: Pilotage's host core commands the Aviate flight controller of a simulated C172 in MAVLink |
