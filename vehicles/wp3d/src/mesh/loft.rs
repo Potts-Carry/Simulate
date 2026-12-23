@@ -32,24 +32,24 @@ impl MeshBuilder {
             .map(|ring| ring.iter().chain(ring.first()).copied().collect())
             .collect();
         let uvs = sheet_uvs(&closed);
-        self.loft_grid(&closed, &uvs, true, inside);
-        if cap_ends
-            && let (Some(first), Some(last)) = (rings.first(), rings.last())
-            && let (Some(c0), Some(c1)) = (row_centroid(Some(first)), row_centroid(Some(last)))
-        {
-            let axis = (c1 - c0).normalize_or(Vec3::Y);
-            // Each cap faces along the tube's own end, which a bent tube turns off the chord.
-            let near = |ring: Option<&Vec<Vec3>>, end: Vec3| {
-                row_centroid(ring).map_or(Vec3::ZERO, |c| end - c)
-            };
-            let out0 = near(rings.get(1), c0).normalize_or(-axis);
-            let out1 = near(rings.iter().rev().nth(1), c1).normalize_or(axis);
-            self.polygon(first, out0);
-            self.polygon(last, out1);
+        let reverse = self.loft_grid(&closed, &uvs, true, inside);
+        if cap_ends && let (Some(first), Some(last)) = (rings.first(), rings.last()) {
+            // A ring's own winding tells which way its cap faces, however the tube bends or
+            // its rim folds back into it.
+            let turn = if reverse { -1.0 } else { 1.0 };
+            self.polygon(first, ring_area(first) * -turn);
+            self.polygon(last, ring_area(last) * turn);
         }
     }
 
-    fn loft_grid(&mut self, rows: &[Vec<Vec3>], uvs: &[Vec<Vec2>], seam: bool, inside: Inside) {
+    /// Skins the grid of points and returns whether its winding had to be reversed.
+    fn loft_grid(
+        &mut self,
+        rows: &[Vec<Vec3>],
+        uvs: &[Vec<Vec2>],
+        seam: bool,
+        inside: Inside,
+    ) -> bool {
         let cols = rows.first().map_or(0, Vec::len);
         let base = u32::try_from(self.vertices.len()).unwrap_or(0);
         for (row, row_uv) in rows.iter().zip(uvs) {
@@ -64,6 +64,7 @@ impl MeshBuilder {
             self.loft_strip(base, cols_u32, r, seam, reverse, &mut normals);
         }
         self.apply_loft_normals(base, cols_u32, seam, &normals);
+        reverse
     }
 
     /// Whether the grid's winding faces away from where `inside` puts the outside. One answer
@@ -140,6 +141,17 @@ impl MeshBuilder {
             }
         }
     }
+}
+
+/// Twice the area `ring` encloses, along the axis it runs counter-clockwise about.
+fn ring_area(ring: &[Vec3]) -> Vec3 {
+    let origin = ring.first().copied().unwrap_or(Vec3::ZERO);
+    ring.windows(2)
+        .filter_map(|pair| {
+            let &[a, b] = pair else { return None };
+            Some((a - origin).cross(b - origin))
+        })
+        .sum()
 }
 
 fn loft_row_centroid(

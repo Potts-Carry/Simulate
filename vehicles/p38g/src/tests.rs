@@ -1,6 +1,7 @@
 mod bays;
 mod calibration;
 mod cockpit_stations;
+mod facing;
 mod silhouette;
 mod surfaces;
 
