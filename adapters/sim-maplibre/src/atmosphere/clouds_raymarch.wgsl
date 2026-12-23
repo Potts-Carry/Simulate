@@ -82,22 +82,34 @@ fn erode(q: vec3<f32>, h: f32, width: f32) -> f32 {
     let a = textureSampleLevel(detail_3d, repeat_sampler, (q + eddy) / 1024.0, 0.0);
     let bands = vec3<f32>(1.0) - smoothstep(
         vec3<f32>(48.0, 27.0, 12.0), vec3<f32>(235.0, 122.0, 64.0), vec3<f32>(width));
-    var shape = dot((a.rgb - vec3<f32>(0.48)) * bands, vec3<f32>(0.301, 0.209, 0.131));
+    // Rising parcels bulge. Under the base, sinking damp air hangs in shreds, which are
+    // cells turned inside out. Take those from other octaves. The same ones would cancel
+    // where the two meet and leave a bare, smooth ribbon just above the base.
+    let rise = smoothstep(0.0, 0.17, h);
+    let sink = -0.45 * (1.0 - rise);
+    let weights = bands * vec3<f32>(0.301, 0.209, 0.131);
+    var shape = dot(rise * (a.rgb - vec3<f32>(0.48)) + sink * (a.gbr - vec3<f32>(0.48)), weights);
+    // Turrets between the largest of those cells and the smallest of the deck. Without them
+    // a cloud seen from a few hundred metres keeps the straight sides of the coarse field.
+    if (width < 160.0) {
+        let turret = cloud_noise((q.yzx + 60.0 * a.gbr) / 2048.0);
+        shape += (1.0 - smoothstep(30.0, 160.0, width))
+            * dot(turret.gba - vec3<f32>(0.48), vec3<f32>(0.15, 0.13, 0.10));
+    }
     if (width < 62.0) {
         let curl = (a.gba - vec3<f32>(0.47)) * 87.0;
         let b = textureSampleLevel(detail_3d, repeat_sampler, (q.zxy + curl - eddy.yzx) / 256.0, 0.0);
         let coarse = 1.0 - smoothstep(10.0, 62.0, width);
         let fine = 1.0 - smoothstep(5.0, 28.0, width);
-        shape += coarse * 0.220 * (b.r - 0.48)
-            + fine * (0.112 * (b.g - 0.48) + 0.062 * (b.a - 0.5));
+        let tufts = rise * (b.rga - vec3<f32>(0.48, 0.48, 0.5)) + sink * (b.gba - vec3<f32>(0.48, 0.48, 0.5));
+        shape += dot(tufts, vec3<f32>(0.240 * coarse, 0.125 * fine, 0.066 * fine));
         if (width < 20.0 && u_atmo.cam_vel_and_quality.w > 0.5) {
             let c = textureSampleLevel(detail_3d, repeat_sampler, (q.yzx + b.gba * 21.0 + eddy) / 128.0, 0.0);
-            shape += (1.0 - smoothstep(3.7, 20.0, width)) * (0.116 * (c.r - 0.48) + 0.072 * (c.a - 0.5));
+            let frays = rise * (c.ra - vec2<f32>(0.48, 0.5)) + sink * (c.ga - vec2<f32>(0.48, 0.5));
+            shape += (1.0 - smoothstep(3.7, 20.0, width)) * dot(frays, vec2<f32>(0.116, 0.072));
         }
     }
-    // Rising parcels bulge. Under the base, sinking damp air hangs in shreds, which are
-    // the same cells turned inside out.
-    return shape * mix(-0.45, 1.0, smoothstep(0.0, 0.17, h));
+    return shape;
 }
 
 // Extinction per metre, relative height, internal light and storm fraction.
@@ -309,10 +321,12 @@ fn optical_step(rd: vec3<f32>, width: f32, dist: f32, start_m: f32, span: f32,
     let close = select(0.0, 1.0 - smoothstep(1350.0, 2850.0, dist), thin);
     let interval = clamp(span / (3.0 + close), mix(10.0, 7.0, close), stride_max);
     let stride = max(interval, span / f32(limit));
-    // Only recover finer structure after refinement has taken full
-    // effect. Use the same footprint for density and self-shadowing.
+    // Only recover finer structure after refinement has taken full effect, or
+    // where the cloud is close enough to show it although each step is short.
+    // Use the same footprint for density and self-shadowing.
     let resolved = min(width, sample_width(stride, dist));
-    let footprint = mix(width, resolved, smoothstep(2.7, 4.7, optical_depth));
+    let shown = max(smoothstep(2.7, 4.7, optical_depth), 1.0 - smoothstep(900.0, 2600.0, dist));
+    let footprint = mix(width, resolved, shown);
     var alpha = 0.0;
     var moment = 0.0;
     var material = vec4<f32>(0.0);
