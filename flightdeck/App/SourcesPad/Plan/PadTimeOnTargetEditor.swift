@@ -55,7 +55,7 @@ struct PadTimeOnTargetEditor: View {
         }
         .padding(PadStyle.Space.large)
         .frame(minWidth: 300, maxWidth: 380)
-        .presentationCompactAdaptation(.popover)
+        .modifier(PadFittedSheet())
         .onAppear(perform: showSetTime)
         .onChange(of: isLocal) { _, _ in showSetTime() }
     }
@@ -99,6 +99,18 @@ struct PadTimeOnTargetEditor: View {
 
     private func set() {
         if let utcS = typed(at: .now) { onSet(utcS) }
+    }
+}
+
+/// A popover that is a sheet of its own height on a phone, where the keyboard leaves a popover too little room.
+private struct PadFittedSheet: ViewModifier {
+    @State private var height: CGFloat = 240
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            .presentationCompactAdaptation(.sheet)
+            .presentationDetents([.height(height)])
     }
 }
 

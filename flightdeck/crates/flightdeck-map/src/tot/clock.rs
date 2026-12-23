@@ -18,6 +18,9 @@ pub enum TotEntryError {
 /// Reads `HH:MM:SS`, `HH:MM`, `HHMMSS` or `HHMM` as the next such time at or after
 /// `not_before_utc_s`, so an entry just past midnight means tomorrow.
 ///
+/// Only the hour may be a single digit. `11:3` is `11:35` with a digit still to come, and it must
+/// not be taken for 11:03.
+///
 /// `utc_offset_s` is the offset of the clock the entry was read from; zero reads Zulu.
 ///
 /// # Errors
@@ -43,8 +46,9 @@ pub fn parse_tot_entry(
     if !(2..=3).contains(&fields.len()) {
         return Err(TotEntryError::Format);
     }
-    for (slot, field) in values.iter_mut().zip(&fields) {
-        let is_digits = (1..=2).contains(&field.len()) && field.bytes().all(|b| b.is_ascii_digit());
+    for (index, (slot, field)) in values.iter_mut().zip(&fields).enumerate() {
+        let is_whole = field.len() == 2 || (index == 0 && field.len() == 1);
+        let is_digits = is_whole && field.bytes().all(|b| b.is_ascii_digit());
         *slot = field
             .parse()
             .ok()

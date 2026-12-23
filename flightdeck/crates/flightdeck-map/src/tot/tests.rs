@@ -358,7 +358,8 @@ fn entries_mean_the_next_such_time() {
 #[test]
 fn entries_that_are_not_a_time_say_why() {
     for entry in [
-        "", "12", "12:", "12:3x", "1:2:3:4", "12345", "٠١٠٢", "+1:20", "123:00",
+        "", "12", "12:", "12:3x", "1:2:3:4", "12345", "٠١٠٢", "+1:20", "123:00", "11:3", "11:35:2",
+        "11:3:25",
     ] {
         assert_eq!(
             parse_tot_entry(entry, 0, 0),
