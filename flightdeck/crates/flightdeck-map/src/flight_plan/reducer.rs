@@ -1,6 +1,6 @@
 //! Pure deterministic flight-plan state machine (`FlightPlanReducer`) enforcing F1–F8 invariants.
 
-use super::cross_point::{CrossPoint, handle_cross_point};
+use super::cross_point::handle_cross_point;
 use super::models::{FlightPlanAction, FlightPlanReduceResult, FlightPlanState};
 use super::mutations::{
     handle_activate_missed_approach, handle_append_waypoint, handle_apply_procedure,
@@ -34,7 +34,7 @@ fn apply_action(
         | FlightPlanAction::InsertWaypointAtIndex { .. }
         | FlightPlanAction::ReplaceWaypoint { .. }
         | FlightPlanAction::UpdateWaypointMetadata { .. }
-        | FlightPlanAction::CrossPointAtBearing { .. }
+        | FlightPlanAction::CrossPointAtBearing(_)
         | FlightPlanAction::SetTimeOnTarget { .. } => apply_edit_action(next, before, action),
         FlightPlanAction::RemoveWaypoint { .. }
         | FlightPlanAction::RemoveWaypointAtIndex { .. }
@@ -108,28 +108,7 @@ fn apply_edit_action(
         FlightPlanAction::SetTimeOnTarget { id, tot_utc_s } => {
             handle_set_time_on_target(next, &id, tot_utc_s)
         }
-        FlightPlanAction::CrossPointAtBearing {
-            target,
-            inbound_id,
-            bearing_deg,
-            reference,
-            leg_length_nm,
-            is_earth,
-            direct_to,
-            ownship_position,
-        } => handle_cross_point(
-            before,
-            CrossPoint {
-                target,
-                inbound_id,
-                bearing_deg,
-                reference,
-                leg_length_nm,
-                is_earth,
-                direct_to,
-                ownship_position,
-            },
-        ),
+        FlightPlanAction::CrossPointAtBearing(edit) => handle_cross_point(before, edit),
         _ => None,
     }
 }

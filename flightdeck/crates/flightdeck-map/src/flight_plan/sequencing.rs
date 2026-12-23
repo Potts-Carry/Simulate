@@ -84,8 +84,7 @@ pub fn decide_sequencing(input: &SequencingInput<'_>) -> SequencingDecision {
         action: SequencingAction::Hold,
         crossed_ago_s: None,
     };
-    // Written so that a speed that is not a number holds too.
-    if !(input.ground_speed_kt >= MIN_GS_KT) {
+    if input.ground_speed_kt.is_nan() || input.ground_speed_kt < MIN_GS_KT {
         return hold;
     }
     let crossed_ago_s = input

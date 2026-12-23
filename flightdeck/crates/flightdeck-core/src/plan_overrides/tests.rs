@@ -1,7 +1,8 @@
 use super::*;
 use flightdeck_map::cross_bearing::BearingReference;
 use flightdeck_map::flight_plan::{
-    FlightPlanAction, FlightPlanState, compute_leg_metrics, format_icao_route, reduce,
+    CrossPointEdit, FlightPlanAction, FlightPlanState, compute_leg_metrics, format_icao_route,
+    reduce,
 };
 
 const EARTH_M: f64 = 6_371_000.0;
@@ -97,7 +98,7 @@ fn a_short_inbound_leg_survives_the_route_text() {
             route_revision: 0,
             body_radius_meters: EARTH_M,
         },
-        FlightPlanAction::CrossPointAtBearing {
+        FlightPlanAction::CrossPointAtBearing(CrossPointEdit {
             target: picked,
             inbound_id: "inbound".to_owned(),
             bearing_deg: 233.0,
@@ -106,7 +107,7 @@ fn a_short_inbound_leg_survives_the_route_text() {
             is_earth: true,
             direct_to: false,
             ownship_position: None,
-        },
+        }),
     )
     .state
     .waypoints;

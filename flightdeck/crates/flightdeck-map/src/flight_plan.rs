@@ -20,6 +20,7 @@ pub use constraints::{
     normalize_ascii_route_ident, parse_altitude_constraint, parse_altitude_constraint_feet,
 };
 pub use corridor::{CorridorFix, resolve_corridor_fixes};
+pub use cross_point::CrossPointEdit;
 pub use geojson::{CorridorGeoInput, FlightPlanGeoJsonInput, build_flight_plan_geojson};
 pub use icao_format::{FormattedIcaoRoute, format_icao_route, icao_point_text};
 pub use metrics::{

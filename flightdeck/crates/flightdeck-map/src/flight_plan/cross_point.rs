@@ -1,5 +1,7 @@
 //! Puts the inbound point of a bearing crossing into the route, as one edit.
 
+use serde::{Deserialize, Serialize};
+
 use super::icao_format::distinct_icao_coordinate;
 use super::models::{
     FlightPlanState, FlightPlanWaypoint, WaypointAltitudeConstraint, WaypointKind,
@@ -12,15 +14,27 @@ use crate::cross_bearing::{
 };
 use crate::route_editor::{RoutePointCoord, optimal_insertion_index};
 
-/// Everything the edit needs besides the route.
-pub(super) struct CrossPoint {
+/// How to cross a point on a bearing, and where the edit goes in the route.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CrossPointEdit {
+    /// Point to cross. Its `id` selects the visit when the route returns to the point.
     pub target: FlightPlanWaypoint,
+    /// UUID for the inbound point.
     pub inbound_id: String,
+    /// Course over the point in degrees from `reference`.
     pub bearing_deg: f64,
+    /// The north `bearing_deg` is measured from.
     pub reference: BearingReference,
+    /// Length of the inbound leg in nautical miles.
     pub leg_length_nm: f64,
+    /// Whether the route is on the Earth.
     pub is_earth: bool,
+    /// True to fly to the inbound point from the present position now.
+    #[serde(default)]
     pub direct_to: bool,
+    /// Present position, where a direct leg starts.
+    #[serde(default)]
     pub ownship_position: Option<FlightPlanWaypoint>,
 }
 
@@ -28,7 +42,7 @@ pub(super) struct CrossPoint {
 /// the route does not have it. Returns `None` when the crossing cannot be flown.
 pub(super) fn handle_cross_point(
     current: &FlightPlanState,
-    edit: CrossPoint,
+    edit: CrossPointEdit,
 ) -> Option<FlightPlanState> {
     let leg = cross_bearing_leg(&CrossBearingRequest {
         ident: edit.target.ident.clone(),
@@ -102,7 +116,7 @@ fn drop_earlier_inbound(
 fn add_target(
     updated: &mut Vec<FlightPlanWaypoint>,
     current: &FlightPlanState,
-    edit: &CrossPoint,
+    edit: &CrossPointEdit,
 ) -> usize {
     if updated.is_empty()
         && edit.direct_to
@@ -138,7 +152,7 @@ fn inbound_waypoint(
     route: &[FlightPlanWaypoint],
     target_idx: usize,
     leg: &CrossBearingLeg,
-    edit: &CrossPoint,
+    edit: &CrossPointEdit,
 ) -> FlightPlanWaypoint {
     let neighbours: Vec<&FlightPlanWaypoint> = target_idx
         .checked_sub(1)
@@ -178,7 +192,7 @@ fn finish(
     updated: Vec<FlightPlanWaypoint>,
     inbound_idx: usize,
     inbound_id: String,
-    edit: &CrossPoint,
+    edit: &CrossPointEdit,
 ) -> FlightPlanState {
     let active_id = current
         .waypoints

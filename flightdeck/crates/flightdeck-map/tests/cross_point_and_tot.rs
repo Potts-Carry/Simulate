@@ -2,9 +2,9 @@
 
 use flightdeck_map::cross_bearing::BearingReference;
 use flightdeck_map::flight_plan::{
-    FlightPlanAction, FlightPlanState, FlightPlanUndoSnapshot, FlightPlanWaypoint,
-    WaypointAltitudeConstraint, WaypointKind, WaypointTurnDirection, WaypointTurnType,
-    compute_leg_metrics, format_icao_route, reduce,
+    CrossPointEdit, FlightPlanAction, FlightPlanReduceResult, FlightPlanState,
+    FlightPlanUndoSnapshot, FlightPlanWaypoint, WaypointAltitudeConstraint, WaypointKind,
+    WaypointTurnDirection, WaypointTurnType, compute_leg_metrics, format_icao_route, reduce,
 };
 
 const EARTH_M: f64 = 6_371_000.0;
@@ -65,8 +65,8 @@ fn state(waypoints: Vec<FlightPlanWaypoint>, active_waypoint_index: usize) -> Fl
     }
 }
 
-fn cross(target: FlightPlanWaypoint, bearing_deg: f64, leg_length_nm: f64) -> FlightPlanAction {
-    FlightPlanAction::CrossPointAtBearing {
+fn cross(target: FlightPlanWaypoint, bearing_deg: f64, leg_length_nm: f64) -> CrossPointEdit {
+    CrossPointEdit {
         target,
         inbound_id: format!("inbound-{bearing_deg}-{leg_length_nm}"),
         bearing_deg,
@@ -78,29 +78,16 @@ fn cross(target: FlightPlanWaypoint, bearing_deg: f64, leg_length_nm: f64) -> Fl
     }
 }
 
-fn direct(action: FlightPlanAction, own: Option<FlightPlanWaypoint>) -> FlightPlanAction {
-    let FlightPlanAction::CrossPointAtBearing {
-        target,
-        inbound_id,
-        bearing_deg,
-        reference,
-        leg_length_nm,
-        is_earth,
-        ..
-    } = action
-    else {
-        panic!("a crossing");
-    };
-    FlightPlanAction::CrossPointAtBearing {
-        target,
-        inbound_id,
-        bearing_deg,
-        reference,
-        leg_length_nm,
-        is_earth,
+fn direct(edit: CrossPointEdit, own: FlightPlanWaypoint) -> CrossPointEdit {
+    CrossPointEdit {
         direct_to: true,
-        ownship_position: own,
+        ownship_position: Some(own),
+        ..edit
     }
+}
+
+fn reduce_crossing(state: FlightPlanState, edit: CrossPointEdit) -> FlightPlanReduceResult {
+    reduce(state, FlightPlanAction::CrossPointAtBearing(edit))
 }
 
 fn idents(state: &FlightPlanState) -> Vec<&str> {
@@ -108,7 +95,8 @@ fn idents(state: &FlightPlanState) -> Vec<&str> {
 }
 
 fn active_ident(state: &FlightPlanState) -> &str {
-    &state.waypoints[state.active_waypoint_index].ident
+    let active = state.waypoints.get(state.active_waypoint_index);
+    active.map_or("no active point", |w| &w.ident)
 }
 
 #[test]
@@ -119,7 +107,7 @@ fn a_point_on_the_route_gets_its_inbound_point_directly_before_it() {
         id: "picked-on-map".to_owned(),
         ..sbj()
     };
-    let result = reduce(before, cross(picked, 270.0, 5.0));
+    let result = reduce_crossing(before, cross(picked, 270.0, 5.0));
     assert!(result.mutated);
     assert_eq!(
         idents(&result.state),
@@ -142,7 +130,7 @@ fn a_point_on_the_route_gets_its_inbound_point_directly_before_it() {
 
 #[test]
 fn a_point_off_the_route_is_added_with_its_inbound_point() {
-    let result = reduce(state(vec![kewr(), kabe()], 1), cross(sbj(), 270.0, 2.0));
+    let result = reduce_crossing(state(vec![kewr(), kabe()], 1), cross(sbj(), 270.0, 2.0));
     assert_eq!(
         idents(&result.state),
         ["KEWR", "SBJ-IN270T-2", "SBJ", "KABE"]
@@ -150,7 +138,7 @@ fn a_point_off_the_route_is_added_with_its_inbound_point() {
     // The active leg went to KABE; the pair now lies on the way.
     assert_eq!(active_ident(&result.state), "KABE");
 
-    let empty = reduce(state(Vec::new(), 0), cross(sbj(), 270.0, 2.0));
+    let empty = reduce_crossing(state(Vec::new(), 0), cross(sbj(), 270.0, 2.0));
     assert_eq!(idents(&empty.state), ["SBJ-IN270T-2", "SBJ"]);
     assert_eq!(active_ident(&empty.state), "SBJ");
 }
@@ -158,16 +146,16 @@ fn a_point_off_the_route_is_added_with_its_inbound_point() {
 #[test]
 fn a_direct_leg_goes_to_the_inbound_point() {
     let own = waypoint("PPOS", 40.8, -74.2, WaypointKind::Coordinate);
-    let on_route = reduce(
+    let on_route = reduce_crossing(
         state(vec![kewr(), sbj(), kabe()], 2),
-        direct(cross(sbj(), 270.0, 5.0), Some(own.clone())),
+        direct(cross(sbj(), 270.0, 5.0), own.clone()),
     );
     assert_eq!(active_ident(&on_route.state), "SBJ-IN270T-5");
     assert_eq!(on_route.state.direct_to_origin, Some(own.clone()));
 
-    let off_route = reduce(
+    let off_route = reduce_crossing(
         state(vec![kewr(), kabe()], 1),
-        direct(cross(sbj(), 270.0, 5.0), Some(own.clone())),
+        direct(cross(sbj(), 270.0, 5.0), own.clone()),
     );
     assert_eq!(
         idents(&off_route.state),
@@ -175,21 +163,18 @@ fn a_direct_leg_goes_to_the_inbound_point() {
     );
     assert_eq!(active_ident(&off_route.state), "SBJ-IN270T-5");
 
-    let empty = reduce(
-        state(Vec::new(), 0),
-        direct(cross(sbj(), 270.0, 5.0), Some(own)),
-    );
+    let empty = reduce_crossing(state(Vec::new(), 0), direct(cross(sbj(), 270.0, 5.0), own));
     assert_eq!(idents(&empty.state), ["PPOS", "SBJ-IN270T-5", "SBJ"]);
     assert_eq!(active_ident(&empty.state), "SBJ-IN270T-5");
 }
 
 #[test]
 fn crossing_the_same_point_again_changes_the_crossing() {
-    let first = reduce(
+    let first = reduce_crossing(
         state(vec![kewr(), sbj(), kabe()], 1),
         cross(sbj(), 270.0, 5.0),
     );
-    let second = reduce(first.state, cross(sbj(), 180.0, 1.0));
+    let second = reduce_crossing(first.state, cross(sbj(), 180.0, 1.0));
     assert_eq!(
         idents(&second.state),
         ["KEWR", "SBJ-IN180T-1", "SBJ", "KABE"]
@@ -204,26 +189,26 @@ fn a_route_that_returns_uses_the_visit_that_was_picked_or_the_one_ahead() {
         ..sbj()
     };
     let route = vec![kewr(), sbj(), kabe(), later.clone(), kewr()];
-    let by_id = reduce(state(route.clone(), 1), cross(later, 90.0, 1.0));
+    let by_id = reduce_crossing(state(route.clone(), 1), cross(later, 90.0, 1.0));
     assert_eq!(by_id.state.waypoints[3].ident, "SBJ-IN090T-1");
     let picked = FlightPlanWaypoint {
         id: "picked-on-map".to_owned(),
         ..sbj()
     };
-    let ahead = reduce(state(route, 2), cross(picked, 90.0, 1.0));
+    let ahead = reduce_crossing(state(route, 2), cross(picked, 90.0, 1.0));
     assert_eq!(ahead.state.waypoints[3].ident, "SBJ-IN090T-1");
 }
 
 #[test]
 fn crossings_that_cannot_be_flown_change_nothing() {
     let route = state(vec![kewr(), sbj(), kabe()], 1);
-    for action in [
+    for edit in [
         cross(sbj(), 400.0, 5.0),
         cross(sbj(), 270.0, 0.0),
         // The route starts here, so no leg arrives.
         cross(kewr(), 270.0, 5.0),
     ] {
-        let result = reduce(route.clone(), action);
+        let result = reduce_crossing(route.clone(), edit);
         assert!(!result.mutated);
         assert_eq!(result.state, route);
     }
@@ -240,7 +225,7 @@ fn one_snapshot_takes_the_whole_edit_back() {
         active_arrival_procedure: None,
         active_approach_procedure: None,
     };
-    let after = reduce(before.clone(), cross(sbj(), 270.0, 5.0));
+    let after = reduce_crossing(before.clone(), cross(sbj(), 270.0, 5.0));
     let undone = reduce(
         after.state,
         FlightPlanAction::RestoreSnapshot {
@@ -255,7 +240,7 @@ fn one_snapshot_takes_the_whole_edit_back() {
 fn filed_text_keeps_the_inbound_point_apart_from_its_neighbours() {
     let near = waypoint("40.50N/74.50W", 40.5001, -74.5001, WaypointKind::Coordinate);
     for bearing in (0..360).step_by(15) {
-        let result = reduce(
+        let result = reduce_crossing(
             state(vec![kewr(), near.clone(), kabe()], 1),
             cross(near.clone(), f64::from(bearing), 0.5),
         );
@@ -304,7 +289,12 @@ fn actions_read_the_wire_names_clients_send() {
             tot_utc_s: Some(1_798_000_000)
         }
     );
-    let json = serde_json::to_value(cross(sbj(), 270.0, 5.0)).expect("serializes");
+    let json = serde_json::to_value(FlightPlanAction::CrossPointAtBearing(cross(
+        sbj(),
+        270.0,
+        5.0,
+    )))
+    .expect("serializes");
     assert_eq!(json["kind"], "crossPointAtBearing");
     assert_eq!(json["reference"], "true");
     assert_eq!(json["legLengthNm"], 5.0);
