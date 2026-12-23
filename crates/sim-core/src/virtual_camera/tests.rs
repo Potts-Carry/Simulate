@@ -6,6 +6,7 @@ use sim_geo::{BodyEllipsoid, Geodetic, LocalFrame};
 use super::{VirtualCameraPlacement, VirtualCameraRigBlock, VirtualCameraSpec};
 use crate::{Block, CAMERA_DEFAULT_PERIOD, CameraMount, EnuAnchor, VehicleState};
 
+mod spectator;
 mod tracking;
 
 #[test]

@@ -2,7 +2,7 @@
 //! undulation they are stamped with.
 
 use glam::DVec3;
-use sim_core::{SensorExposureEvent, SimInstant, VehicleState, VirtualCameraSpec};
+use sim_core::{SensorExposureEvent, SimInstant, SpectatorRig, VehicleState, VirtualCameraSpec};
 use sim_geo::BodyEllipsoid;
 use sim_maplibre::{
     ConformalFrameStamp, DEFAULT_FAR_CLIP_M, DEFAULT_NEAR_CLIP_M, conformal_stamp_from_pose,
@@ -60,15 +60,22 @@ pub fn svs_stamp(
     )?)
 }
 
-/// The sensor camera's stamp at `exposure`'s exact instant, posed on its truth state.
+/// The sensor camera's stamp at `exposure`'s exact instant, posed on its truth state:
+/// exactly for a sensor aboard, steadied by `spectator` for a view from outside.
 pub fn sensor_exposure_stamp(
+    spectator: &mut SpectatorRig,
     body: BodyEllipsoid,
     cam_spec: &VirtualCameraSpec,
     exposure: &SensorExposureEvent,
     undulation_m: f64,
 ) -> Result<ConformalFrameStamp, AppSimError> {
-    let (pose, intrinsics) = cam_spec
-        .pose_and_intrinsics_on(&body, &exposure.state, DVec3::ZERO)
+    let time_s = exposure
+        .exposure_at
+        .duration_since(SimInstant::START)
+        .as_seconds();
+    spectator.track(time_s, &exposure.state);
+    let (pose, intrinsics) = spectator
+        .pose_and_intrinsics_on(cam_spec, &body, &exposure.state, DVec3::ZERO)
         .map_err(sim_scenario::ScenarioError::from)?;
     let frustum = frustum_from_intrinsics(&intrinsics, DEFAULT_NEAR_CLIP_M, DEFAULT_FAR_CLIP_M)?;
     Ok(conformal_stamp_from_pose_on(

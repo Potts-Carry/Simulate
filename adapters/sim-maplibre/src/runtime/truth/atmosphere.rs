@@ -21,6 +21,7 @@ impl TruthSceneMap {
         self.last_otw_stamp = None;
         self.panel_eye = None;
         self.prev_slot_stamps.remove(&self.otw_slot);
+        self.prev_slot_stamps.remove(&self.sensor_slot);
         if let Some(right) = self.otw_right_slot {
             self.prev_slot_stamps.remove(&right);
         }

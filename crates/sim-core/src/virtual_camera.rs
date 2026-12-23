@@ -13,6 +13,7 @@ use crate::{
 
 mod placement;
 mod replay;
+mod spectator;
 #[cfg(test)]
 mod tests;
 
@@ -25,6 +26,7 @@ pub use replay::{
     MockCameraPoseMeta, MockCameraReplayManifest, MockCameraReplayRecord,
     REPLAY_MODE_METADATA_ONLY, SemanticObjectObservation, SolarLightingHint,
 };
+pub use spectator::SpectatorRig;
 
 const BLOCK: &str = "virtual_camera_rig";
 
@@ -234,6 +236,23 @@ impl VirtualCameraSpec {
                 }
             }
         })
+    }
+
+    /// The flyby observer that watches `vehicle` now, if this camera uses one.
+    fn flyby_tracker(&self, body: &BodyEllipsoid, vehicle: &VehicleState) -> Option<FlybyTracker> {
+        match self.placement {
+            VirtualCameraPlacement::FlybyAutoTrack(tracker) => Some(tracker),
+            VirtualCameraPlacement::RangeLimitedAutoTrack {
+                position,
+                max_range_m,
+                fallback,
+                ..
+            } => {
+                let at_site = range_from(body, &position, vehicle) <= max_range_m;
+                (!at_site).then_some(fallback)
+            }
+            _ => None,
+        }
     }
 
     fn validate_inputs(&self, vehicle: &VehicleState, cg_body_m: DVec3) -> Result<(), BlockError> {

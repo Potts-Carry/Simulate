@@ -88,7 +88,7 @@ pub use turbulence::{
 pub use virtual_camera::{
     AirframeVisibility, CameraCaptureEvent, FlybyTracker, MOCK_CAMERA_REPLAY_SCHEMA_VERSION,
     MockCameraIntrinsicsMeta, MockCameraPoseMeta, MockCameraReplayManifest, MockCameraReplayRecord,
-    REPLAY_MODE_METADATA_ONLY, SemanticObjectObservation, SolarLightingHint,
+    REPLAY_MODE_METADATA_ONLY, SemanticObjectObservation, SolarLightingHint, SpectatorRig,
     VirtualCameraPlacement, VirtualCameraRigBlock, VirtualCameraRigSnapshot, VirtualCameraSpec,
 };
 pub use visual_harness::{

@@ -7,7 +7,7 @@ use sim_maplibre::OwnshipVisualKind;
 use sim_scenario::ScenarioProfile;
 use sim_scenery::{CatalogScenery, CatalogVerticalDatum};
 
-use super::aircraft::{ownship_aircraft, ownship_visual};
+use super::aircraft::{ownship_aircraft, ownship_per_slot, ownship_visual};
 use super::stamps::geoid_undulation_m;
 use crate::vehicles::FreeFlightVehicle;
 
@@ -211,4 +211,43 @@ fn tile_cache_dir_rejects_unwritable_paths_and_accepts_temp_dirs() -> Result<(),
     );
     std::fs::remove_file(&file_blocker)?;
     Ok(())
+}
+
+#[test]
+fn the_sensor_slot_draws_the_ownship_where_its_exposure_caught_it() {
+    use sim_maplibre::{ViewSlotId, ViewSlotMask};
+
+    let at = |lat_deg: f64| {
+        let origin = Geodetic::from_degrees(lat_deg, KEWR.1, 300.0);
+        ownship_aircraft(
+            &VehicleState::level_flight(&origin, 0.0, 55.0),
+            glam::DVec3::ZERO,
+            AirframeArticulation::default(),
+            0.0,
+            None,
+        )
+    };
+    let (window, sensor) = (ViewSlotId::from(1), ViewSlotId::from(3));
+    let (shown, exposed) = (at(40.0), at(40.00001));
+    let drawn = ownship_per_slot(shown, Some(exposed), sensor);
+    let latitude_in = |slot| {
+        let mut seen = drawn
+            .iter()
+            .filter(|a| a.placement.view_mask.includes(slot));
+        let only = seen.next().map(|a| a.placement.position.latitude);
+        assert!(seen.next().is_none(), "one ownship in each slot");
+        only
+    };
+    assert_eq!(latitude_in(window), Some(shown.placement.position.latitude));
+    assert_eq!(
+        latitude_in(sensor),
+        Some(exposed.placement.position.latitude)
+    );
+    let alone = ownship_per_slot(shown, None, sensor);
+    assert_eq!(alone.len(), 1);
+    assert!(
+        alone
+            .iter()
+            .all(|a| a.placement.view_mask == ViewSlotMask::ALL)
+    );
 }

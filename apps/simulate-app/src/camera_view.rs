@@ -1,6 +1,6 @@
 use glam::{DMat3, DQuat, DVec3};
 use sim_core::{CameraMount, CameraPoseEcef, VehicleState, VirtualCameraSpec};
-use sim_geo::{BodyEllipsoid, LocalFrame};
+use sim_geo::{BodyEllipsoid, LocalFrame, SensorIntrinsics};
 use sim_render::{Camera, CameraPose};
 use sim_scenario::{C172_PILOT_EYE_BODY_M, OperatorViewportMode, ScenarioProfile};
 
@@ -186,26 +186,31 @@ pub fn scenario_camera(pose: CameraPoseEcef) -> Camera {
     }
 }
 
-/// Converts a [`VirtualCameraSpec`] evaluated against `state` over `body` into a
-/// `sim_render` [`Camera`], its body-mounted offsets measured from the drawn airframe's
-/// origin `model_origin_from_cg_frd_m` ahead of the centre of gravity.
-pub fn camera_from_virtual_spec_on(
-    body: BodyEllipsoid,
-    spec: &VirtualCameraSpec,
-    state: &VehicleState,
-    model_origin_from_cg_frd_m: DVec3,
-) -> Option<Camera> {
-    let (pose, intrinsics) = spec
-        .pose_and_intrinsics_on(&body, state, -model_origin_from_cg_frd_m)
-        .ok()?;
-    Some(Camera {
+/// The window camera of an evaluated [`VirtualCameraSpec`].
+pub fn camera_from_posed_spec((pose, intrinsics): (CameraPoseEcef, SensorIntrinsics)) -> Camera {
+    Camera {
         pose: CameraPose {
             position_ecef: pose.position_ecef,
             orientation: pose.orientation,
         },
         fov_y_rad: VirtualCameraSpec::vertical_fov_rad(&intrinsics),
         near_m: COCKPIT_NEAR_M,
-    })
+    }
+}
+
+/// Converts a [`VirtualCameraSpec`] evaluated against `state` alone over `body` into a
+/// `sim_render` [`Camera`], its body-mounted offsets measured from the drawn airframe's
+/// origin `model_origin_from_cg_frd_m` ahead of the centre of gravity.
+#[cfg(test)]
+pub fn camera_from_virtual_spec_on(
+    body: BodyEllipsoid,
+    spec: &VirtualCameraSpec,
+    state: &VehicleState,
+    model_origin_from_cg_frd_m: DVec3,
+) -> Option<Camera> {
+    spec.pose_and_intrinsics_on(&body, state, -model_origin_from_cg_frd_m)
+        .ok()
+        .map(camera_from_posed_spec)
 }
 
 /// Camera placed according to `mode` around `state` (with `aboard` used for `Cockpit`) over

@@ -9,7 +9,7 @@ use super::Flight;
 use super::display;
 use super::mode::Mode;
 use crate::camera_view::{
-    DEFAULT_CHASE_BACK_UP_M, camera_from_virtual_spec_on, pilot_eye_mount_with_override,
+    DEFAULT_CHASE_BACK_UP_M, camera_from_posed_spec, pilot_eye_mount_with_override,
     vehicle_camera_suite, viewport_camera_for,
 };
 use crate::error::AppSimError;
@@ -50,15 +50,20 @@ impl Flight {
     }
 
     /// `spec` placed on the displayed vehicle over `body`, its body-mounted offsets
-    /// measured from the drawn airframe's origin.
+    /// measured from the drawn airframe's origin. Views from outside are steadied.
     #[must_use]
-    pub fn virtual_camera(&self, body: BodyEllipsoid, spec: &VirtualCameraSpec) -> Option<Camera> {
-        camera_from_virtual_spec_on(
-            body,
-            spec,
-            &self.display_vehicle_state(),
-            self.model_origin_from_cg_frd_m(),
-        )
+    pub fn virtual_camera(
+        &mut self,
+        body: BodyEllipsoid,
+        spec: &VirtualCameraSpec,
+    ) -> Option<Camera> {
+        let shown = self.display_vehicle_state();
+        let cg_body_m = -self.model_origin_from_cg_frd_m();
+        let posed = self
+            .spectator
+            .pose_and_intrinsics_on(spec, &body, &shown, cg_body_m)
+            .ok()?;
+        Some(camera_from_posed_spec(posed))
     }
 
     /// Aboard pilot eye pose in body-fixed ECEF coordinates, the eye mounted on the drawn
@@ -78,7 +83,8 @@ impl Flight {
         }
     }
 
-    /// Camera positioned for `viewport_mode` on [`Self::display_vehicle_state`].
+    /// Camera positioned for `viewport_mode` on [`Self::display_vehicle_state`], the views
+    /// from outside holding steady through gusts.
     pub fn display_camera(
         &self,
         viewport_mode: OperatorViewportMode,
@@ -90,7 +96,7 @@ impl Flight {
             viewport_mode,
             self.profile(),
             self.chase_back_up_m(),
-            &shown,
+            &self.spectator.steadied(&shown),
             aboard,
         ))
     }

@@ -17,8 +17,10 @@ use crate::gallery::save_png;
 use crate::sky_rig::SkyFrame;
 use crate::vehicles::FreeFlightVehicle;
 
+mod outside_motion;
+
 /// Cameras before the vehicle's own in the operator's cycle.
-const SUITE_CAMERAS: usize = 5;
+pub(super) const SUITE_CAMERAS: usize = 5;
 /// Frames drawn before a shot is taken, so streamed tiles settle.
 const SETTLE_FRAMES: usize = 35;
 
@@ -109,14 +111,10 @@ fn render_declared_views(
             i.saturating_add(1),
             spec.id
         ));
-        draw_camera(
-            h,
-            |h| {
-                let (body, spec) = h.rig.supervisor().active_virtual_camera_on_body(None);
-                h.flight.virtual_camera(body, &spec)
-            },
-            &out,
-        )?;
+        // The flight stands still while the tiles settle, and so does its camera.
+        let (body, spec) = h.rig.supervisor().active_virtual_camera_on_body(None);
+        let camera = h.flight.virtual_camera(body, &spec);
+        draw_camera(h, |_| camera, &out)?;
     }
     Ok(())
 }

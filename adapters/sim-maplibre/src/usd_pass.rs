@@ -43,7 +43,7 @@ pub(crate) use gpu::{DialLayer, UsdPassState, create_draw_bind_group_layout};
 pub(crate) use library::{AircraftLibrary, AssetKey, SharedAircraftLibrary};
 pub use library::{OwnshipVisualKind, StructuralDatum, TrafficModelId};
 pub(crate) use node::{USD_SHADOW_PASS, cabin_silhouette, draw_reflected_ownship};
-pub(crate) use shadow::{ShadowFrame, ownship_shadow};
+pub(crate) use shadow::{ShadowFrame, ownship_in, ownship_shadow};
 pub(crate) use skiway::PolarSkiwayKey;
 pub(crate) use sky::SkyLight;
 pub(crate) use textures::AssetTexturesGpu;
