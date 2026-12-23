@@ -50,8 +50,9 @@ pub(super) fn cyclone_cloud_layers(
         sample.layer.coverage *= (1.0 - wall_fraction) as f32;
         (sample.layer.coverage > 0.0).then_some(sample)
     });
-    let outer_fade = (1.0 - r / tc.outer_radius_m).clamp(0.0, 1.0);
-    let cov = (wall_fraction * outer_fade * 0.96) as f32;
+    let elapsed_s = utc.unix_seconds() - tc.reference_utc_s;
+    let deep = tc.deep_cover(dn, de, pos.height_m, elapsed_s);
+    let cov = (wall_fraction * deep * 0.96) as f32;
     let wall = (cov > 0.05).then_some(CloudLayerSample {
         layer: CloudSample {
             coverage: cov,
@@ -143,6 +144,17 @@ impl TropicalCyclone {
         let primary = smoothstep(-0.23, 0.96, libm::sin(phase));
         let secondary = smoothstep(0.08, 0.93, -libm::sin(phase + 0.72 * libm::sin(spiral)));
         outer * primary.max(0.77 * secondary)
+    }
+
+    /// Share of the sky (0 to 1) the deep cloud closes outside the eye: all of it under the
+    /// eyewall and in a band, and in the gaps the high shield, thinning to the storm's edge.
+    fn deep_cover(&self, north_m: f64, east_m: f64, height_m: f64, elapsed_s: f64) -> f64 {
+        let r = libm::hypot(north_m, east_m);
+        let x = r / self.radius_max_wind_m.max(1_000.0);
+        let shield = (1.0 - r / self.outer_radius_m).clamp(0.0, 1.0);
+        let wall = 1.0 - smoothstep(1.8, 2.6, x);
+        let band = self.band_strength(north_m, east_m, height_m, elapsed_s);
+        shield.max(wall).max(smoothstep(0.10, 0.60, band))
     }
 
     /// Vertical air speed (positive upwards) from the eyewall's convective cells and the

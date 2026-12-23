@@ -156,6 +156,12 @@ const TRACED_CABIN_GAIN: f32 = 23.0;
 // Eyes and cameras compress a cabin's range: dim corners read lighter, and sills by a window
 // darker, than their share of daylight (assumed). The middle share keeps its level.
 const CABIN_RANGE: f32 = 0.66;
+// The same for what is brighter than the middle: a sill or a pale cloth under the glass may
+// come near the sky that lights it, never outshine it (assumed).
+const BRIGHT_RANGE: f32 = 0.35;
+// Under cloud the exposure opens for the lost beam, which never lit the cabin, and the sky
+// that does light it brightens; this share of the gain is left (assumed).
+const OVERCAST_CABIN: f32 = 0.12;
 // Exposed luminance of the light that keeps its level, and the dimmest that is still lifted.
 const MIDDLE_LIGHT: f32 = 0.035;
 const DIMMEST_LIFT: f32 = 0.03;
@@ -244,7 +250,7 @@ fn shade(in: VertexOut, front: bool, printed: Surface, eye: vec3<f32>) -> vec3<f
     let f = fresnel(f0, dot(h, v));
     let spec = f * ggx(max(dot(n, h), 0.0), roughness) * 0.25 / max(n_dot_v * max(n_dot_l, 0.001), 0.05);
     let diffuse = (vec3<f32>(1.0) - f) * (1.0 - metallic) * albedo / PI;
-    let sun = sky.sun.rgb * sun_visibility(world, geometric, in.clip.xy);
+    let sun = beam_on(in.window.w) * sun_visibility(world, geometric, in.clip.xy);
     // The sky dome and the sunlit ground fill the shade; their balance against the beam
     // sets how dark a shaded side reads. Ground light comes mostly from sunlit ground;
     // under the airframe that ground lies in its own shadow, so wells and bellies see
@@ -259,6 +265,7 @@ fn shade(in: VertexOut, front: bool, printed: Surface, eye: vec3<f32>) -> vec3<f
     if (in.window.w > 0.5) {
         let seated = draw.params.y;
         gain = mix(NIGHT_CABIN_GAIN, TRACED_CABIN_GAIN, smoothstep(ADAPTATION.x, ADAPTATION.y, l.z));
+        gain *= cabin_under_cloud();
         gain = mix(1.0, gain, seated);
         let cabin = window_light(in, n, mirrored, reflected, l, ground_lit, gain);
         fill = cabin.fill;
@@ -293,6 +300,18 @@ struct CabinLight {
     reflected: vec3<f32>,
 };
 
+// Share of a seated eye's gain that is left under the cloud overhead.
+fn cabin_under_cloud() -> f32 {
+    return mix(1.0, OVERCAST_CABIN, clamp(sky.horizon.w, 0.0, 1.0));
+}
+
+// The Sun's beam on a surface, `traced` 1 in a traced cabin. Under full cloud the sky's
+// `sun` is only what still gives an airframe outdoors its shape; none comes in by a window.
+fn beam_on(traced: f32) -> vec3<f32> {
+    let cloud = clamp(sky.horizon.w, 0.0, 1.0);
+    return sky.sun.rgb * mix(1.0, 1.0 - cloud * cloud, step(0.5, traced));
+}
+
 // Light on a traced cabin surface: the sky and ground its windows leave open, in the
 // direction they lie, and what the lining returns of all that comes in.
 fn window_light(in: VertexOut, n: vec3<f32>, mirrored: vec3<f32>, outdoors: vec3<f32>, l: vec3<f32>, ground_lit: f32, gain: f32) -> CabinLight {
@@ -300,7 +319,7 @@ fn window_light(in: VertexOut, n: vec3<f32>, mirrored: vec3<f32>, outdoors: vec3
     let seen = (sky_irradiance(toward) + ground_irradiance(toward, ground_lit)) / PI;
     let grey = vec3<f32>(dot(seen, vec3<f32>(0.2126, 0.7152, 0.0722)));
     let through = mix(seen, grey, INDOOR_BALANCE);
-    let beam = sky.sun.rgb * BEAM_SCATTER * length(l.xy) / PI;
+    let beam = beam_on(in.window.w) * BEAM_SCATTER * length(l.xy) / PI;
     let lining = lining_irradiance(ground_lit) / PI + beam * LINING_TINT;
     // The trace took the vertex normal; a dented or grained one turns to or from the window.
     let turned = clamp(1.0 + dot(n - normalize(in.normal), toward), 0.4, 1.6);
@@ -311,7 +330,8 @@ fn window_light(in: VertexOut, n: vec3<f32>, mirrored: vec3<f32>, outdoors: vec3
     let light = through * in.window.x * turned + lining * (in.window.y + LEAST_SHARE) + lamps;
     // Compressed only for an eye that sits in the cabin and has adapted to it.
     let level = dot(light, vec3<f32>(0.2126, 0.7152, 0.0722)) * gain * sky.sun.w / (TRACED_CABIN_GAIN * MIDDLE_LIGHT);
-    let read = pow(max(level, DIMMEST_LIFT), (CABIN_RANGE - 1.0) * seated);
+    let range = select(CABIN_RANGE, BRIGHT_RANGE, level > 1.0);
+    let read = pow(max(level, DIMMEST_LIFT), (range - 1.0) * seated);
     out.fill = PI * light * read;
     // Von Mises-Fisher lobe of the opening, scaled to the open share it was traced from.
     let spread = clamp(in.toward.w, 0.05, 0.98);
@@ -323,7 +343,8 @@ fn window_light(in: VertexOut, n: vec3<f32>, mirrored: vec3<f32>, outdoors: vec3
     // What faces a surface by a lamp is mostly lining, not the lamp that lights the surface.
     let shade = (lining * (in.window.y + 2.0 * LEAST_SHARE) + LAMP_MIRRORED * lamps) * min(read, 1.0);
     let pane = mix(outdoors, vec3<f32>(dot(outdoors, vec3<f32>(0.2126, 0.7152, 0.0722))), INDOOR_BALANCE);
-    out.reflected = mix(shade, pane / mix(1.0, 0.17 * gain, seated), window);
+    let clouded = cabin_under_cloud();
+    out.reflected = mix(shade, pane * mix(1.0, clouded * clouded / (0.17 * gain), seated), window);
     return out;
 }
 

@@ -256,3 +256,31 @@ fn wind_and_pressure_die_away_past_the_outer_radius_without_a_step() {
     assert_eq!(clear.pressure_delta_pa, 0.0);
     assert_eq!(at(1.01 * outer).precip_rate_mm_h, 0.0);
 }
+
+#[test]
+fn cloud_closes_the_sky_wherever_it_rains_and_opens_between_the_bands() {
+    let cyclone = test_cyclone(true);
+    let [lat, lon] = cyclone.eye_lat_lon;
+    let feature = WeatherPhenomenon::TropicalCyclone(cyclone.clone());
+    let mut thinnest = 1.0_f32;
+    for radius_m in [22_000.0, 40_000.0, 58_000.0, 70_000.0] {
+        for bearing in (0..360).step_by(5).map(f64::from) {
+            let (s, c) = bearing.to_radians().sin_cos();
+            let pos = Geodetic::from_degrees(
+                lat + c * radius_m / 111_320.0,
+                lon + s * radius_m / (111_320.0 * lat.to_radians().cos()),
+                3_000.0,
+            );
+            let cover = feature
+                .cloud_layer(&pos, UtcTime::from_unix_seconds(0.0))
+                .map_or(0.0, |sample| sample.layer.coverage);
+            let rain = aloft(&cyclone, bearing, radius_m).precip_rate_mm_h;
+            assert!(
+                rain < 2.0 || cover > 0.75,
+                "{rain} mm/h under {cover} of cloud at {radius_m} m, {bearing} degrees"
+            );
+            thinnest = thinnest.min(cover);
+        }
+    }
+    assert!(thinnest < 0.5, "no gap opens between the bands: {thinnest}");
+}
