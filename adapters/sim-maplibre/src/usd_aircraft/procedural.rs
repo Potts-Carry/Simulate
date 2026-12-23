@@ -25,6 +25,8 @@ mod p38_finish;
 pub(super) mod shapes;
 #[cfg(test)]
 mod tests;
+pub(super) mod wp3d;
+mod wp3d_finish;
 mod x500_finish;
 
 use shapes::{Inside, MeshBuilder};
@@ -61,6 +63,7 @@ fn x500_occlusion() -> Result<Vec<u8>, MapAdapterError> {
 static SHARED_X500: Mutex<Option<Arc<UsdAircraftAsset>>> = Mutex::new(None);
 static SHARED_UAV: Mutex<Option<Arc<UsdAircraftAsset>>> = Mutex::new(None);
 static SHARED_P38G: Mutex<Option<Arc<UsdAircraftAsset>>> = Mutex::new(None);
+static SHARED_WP3D: Mutex<Option<Arc<UsdAircraftAsset>>> = Mutex::new(None);
 static SHARED_LANDER: Mutex<Option<Arc<UsdAircraftAsset>>> = Mutex::new(None);
 
 fn shared_procedural(
@@ -89,6 +92,11 @@ impl UsdAircraftAsset {
     /// Returns the process's shared Lockheed P-38G airframe, composing and baking dials/skin once.
     pub fn p38g_shared() -> Result<Arc<Self>, MapAdapterError> {
         shared_procedural(&SHARED_P38G, Self::p38g)
+    }
+
+    /// Returns the process's shared Lockheed WP-3D Orion airframe, composing and baking dials/skin once.
+    pub fn wp3d_shared() -> Result<Arc<Self>, MapAdapterError> {
+        shared_procedural(&SHARED_WP3D, Self::wp3d)
     }
 
     /// Returns the process's shared Apollo Lunar Module airframe, composing it once.

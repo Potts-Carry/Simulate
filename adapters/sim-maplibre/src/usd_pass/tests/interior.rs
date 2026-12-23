@@ -23,6 +23,7 @@ fn c172_ownship_cabin_shell_is_double_sided_in_cockpit_and_single_sided_outside(
         slot: slot(0),
         shutter_s: UsdAircraftAsset::DISPLAY_SHUTTER_S,
         hide_cockpit_controls: false,
+        wipers_on_glass: false,
     };
     let cockpit_draws = pack_slot_draws(&lib, &own, None, &cockpit_view);
     let own_asset = lib.get(cockpit_draws.first().unwrap().asset).unwrap();
@@ -78,6 +79,7 @@ fn hiding_cockpit_controls_omits_ownship_yoke_in_interior_views() {
         slot: slot(0),
         shutter_s: UsdAircraftAsset::DISPLAY_SHUTTER_S,
         hide_cockpit_controls: false,
+        wipers_on_glass: false,
     };
     let shown = pack_slot_draws(&lib, &own, None, &view);
     let p38 = lib.get(shown.first().unwrap().asset).unwrap();
@@ -112,6 +114,7 @@ fn exterior_windshield_filter_includes_canopy_glazing_and_excludes_panel_cover_g
         slot: slot(0),
         shutter_s: UsdAircraftAsset::DISPLAY_SHUTTER_S,
         hide_cockpit_controls: false,
+        wipers_on_glass: false,
     };
     let p38_draws = pack_slot_draws(&p38_lib, &own, None, &p38_view);
     let p38 = p38_lib.get(p38_draws.first().unwrap().asset).unwrap();
@@ -181,6 +184,7 @@ fn c172_mirror_drops_dial_details_but_keeps_their_self_shadows()
         slot: slot(0),
         shutter_s: UsdAircraftAsset::DISPLAY_SHUTTER_S,
         hide_cockpit_controls: false,
+        wipers_on_glass: false,
     };
     let draws = pack_slot_draws(&lib, &[aircraft_at(&target, true)], None, &view);
     let mut omitted = Vec::new();
@@ -228,6 +232,7 @@ fn c172_mirror_keeps_the_complete_opaque_exterior_from_cockpit_and_close_chase()
                 slot: slot(0),
                 shutter_s: UsdAircraftAsset::DISPLAY_SHUTTER_S,
                 hide_cockpit_controls: true,
+                wipers_on_glass: false,
             };
             let target = Geodetic::from_degrees(
                 stamp.anchor.lat_deg + (forward_m / stamp.render_body.radius_meters).to_degrees(),

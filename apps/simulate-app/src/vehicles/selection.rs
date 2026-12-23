@@ -8,6 +8,8 @@ pub enum FreeFlightVehicle {
     JsbsimC172p,
     /// SHA-256-verified JSBSim Lockheed P-38G Lightning (`vehicles/p38g`) twin-boom fighter.
     JsbsimP38g,
+    /// SHA-256-verified JSBSim Lockheed WP-3D Orion (`vehicles/wp3d`) NOAA Hurricane Hunter.
+    JsbsimWp3d,
     /// Tier-0 `AviateDirectRunner` (`Ekf` + `MultirotorController` + `QuadXMixerX500`) on 6-DoF X500.
     AviateX500Direct,
     /// Tier-0 `AviateDirectRunner` (`Ekf` + `FixedWingController`) driving the JSBSim C172S.
@@ -47,6 +49,7 @@ impl FreeFlightVehicle {
             Self::JsbsimC172 | Self::AviateFixedWingDirect | Self::C172Mission => Some("c172s"),
             Self::JsbsimC172p => Some("c172p"),
             Self::JsbsimP38g => Some("p38g"),
+            Self::JsbsimWp3d => Some("wp3d"),
             Self::AviateX500Direct | Self::Kinematic | Self::External(_) => None,
         }
     }
@@ -58,7 +61,8 @@ impl FreeFlightVehicle {
             Self::JsbsimC172 => Self::Kinematic,
             Self::JsbsimC172p => Self::JsbsimC172,
             Self::JsbsimP38g => Self::JsbsimC172p,
-            Self::AviateX500Direct => Self::JsbsimP38g,
+            Self::JsbsimWp3d => Self::JsbsimP38g,
+            Self::AviateX500Direct => Self::JsbsimWp3d,
             Self::AviateFixedWingDirect => Self::AviateX500Direct,
             Self::C172Mission => Self::AviateFixedWingDirect,
             Self::Kinematic | Self::External(_) => Self::C172Mission,
@@ -71,7 +75,8 @@ impl FreeFlightVehicle {
         match self {
             Self::JsbsimC172 => Self::JsbsimC172p,
             Self::JsbsimC172p => Self::JsbsimP38g,
-            Self::JsbsimP38g => Self::AviateX500Direct,
+            Self::JsbsimP38g => Self::JsbsimWp3d,
+            Self::JsbsimWp3d => Self::AviateX500Direct,
             Self::AviateX500Direct => Self::AviateFixedWingDirect,
             Self::AviateFixedWingDirect => Self::C172Mission,
             Self::C172Mission => Self::Kinematic,
@@ -110,6 +115,7 @@ impl FreeFlightVehicle {
             Self::JsbsimC172 => "C172S Skyhawk SP (JSBSim)",
             Self::JsbsimC172p => "C172P Skyhawk II (JSBSim)",
             Self::JsbsimP38g => "Lockheed P-38G Lightning (JSBSim)",
+            Self::JsbsimWp3d => "Lockheed WP-3D Orion (JSBSim)",
             Self::AviateX500Direct => "X500 Quadrotor (Aviate Direct)",
             Self::AviateFixedWingDirect => "Fixed-Wing FBW (Aviate + JSBSim)",
             Self::C172Mission => "C172 Mission (Pilotage -> Aviate)",

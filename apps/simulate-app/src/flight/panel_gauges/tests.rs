@@ -46,7 +46,7 @@ fn engine(inhg: f64, rpm: f64, oil_c: f64, oil_psi: f64) -> EngineInputs {
         rpm,
         oil_temperature_k: oil_c + 273.15,
         oil_pressure_pa: oil_psi * PSI_PA,
-        shaft_angle_deg: None,
+        ..EngineInputs::default()
     }
 }
 

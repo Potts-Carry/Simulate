@@ -278,9 +278,10 @@ fn hangar_selects_previews_and_flies_registry_vehicles() {
 fn hangar_lists_distinct_airframes_and_keeps_every_plant_reachable() {
     let catalog = catalog();
     let models: Vec<HangarModel> = catalog.vehicles.iter().map(|v| v.model).collect();
-    assert_eq!(catalog.vehicles.len(), 7);
+    assert_eq!(catalog.vehicles.len(), 8);
     assert!(models.contains(&HangarModel::C172p));
     assert!(models.contains(&HangarModel::P38g));
+    assert!(models.contains(&HangarModel::Wp3d));
     assert!(models.contains(&HangarModel::Raketa));
     for (i, model) in models.iter().enumerate() {
         assert!(!models.iter().skip(i + 1).any(|m| m == model), "{models:?}");
@@ -289,6 +290,7 @@ fn hangar_lists_distinct_airframes_and_keeps_every_plant_reachable() {
         FreeFlightVehicle::JsbsimC172,
         FreeFlightVehicle::JsbsimC172p,
         FreeFlightVehicle::JsbsimP38g,
+        FreeFlightVehicle::JsbsimWp3d,
         FreeFlightVehicle::AviateFixedWingDirect,
         FreeFlightVehicle::Kinematic,
         FreeFlightVehicle::AviateX500Direct,

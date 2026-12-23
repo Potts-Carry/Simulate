@@ -12,8 +12,8 @@ struct Draw {
     // rgb emissive radiance (already scaled), w metallic
     emissive: vec4<f32>,
     // x roughness or disc pitch (rad), y propeller phase (rad), z grain pitch (m) or disc shutter blur (rad),
-    // w kind (0 opaque, 1 glass,
-    // 2 disc, 4 printed from the display atlas, 5 baked skin, 6 radio readout, 7 gunsight combiner)
+    // w kind (0 opaque, 1 glass, 2 two-blade disc, 3 three-blade disc, 3.8 four-blade disc,
+    // 4 printed from the display atlas, 5 baked skin, 6 radio readout, 7 gunsight combiner)
     params: vec4<f32>,
     // xyz unit direction to the sun in ENU, w seated daylight adaptation for an enclosed cabin
     sun: vec4<f32>,
@@ -112,6 +112,13 @@ const EXPOSURE: f32 = 1.5;
 // emissive layer retain their exposure, including instruments after dusk.
 const CABIN_FILL_GAIN: f32 = 4.0;
 const BOUNCE_FILL: f32 = 0.35;
+// Share of an enclosed cabin's shade light that has already bounced off its lining, and so
+// arrives evenly and without the blue of the sky (assumed).
+const LINING_BOUNCE: f32 = 0.6;
+// Colour a pale lining gives the light it returns (assumed).
+const LINING_TINT: vec3<f32> = vec3<f32>(1.04, 1.0, 0.93);
+// Sine of the elevation up to which a seated eye's reflections still find a window.
+const WINDOW_BAND: f32 = 0.4;
 
 // A display part's printed colour and glow; other parts keep their material.
 struct Surface {
@@ -180,8 +187,16 @@ fn shade(in: VertexOut, front: bool, printed: Surface, eye: vec3<f32>) -> vec3<f
     // under the airframe that ground lies in its own shadow, so wells and bellies see
     // less of it.
     let ground_lit = ground_bounce(world, in.clip.xy);
-    let fill = sky_irradiance(n) + ground_irradiance(n, ground_lit);
-    let reflected = sky_reflection(reflect(-v, n), l, roughness, ground_lit);
+    let mirrored = reflect(-v, n);
+    var fill = sky_irradiance(n) + ground_irradiance(n, ground_lit);
+    var reflected = sky_reflection(mirrored, l, roughness, ground_lit);
+    if (draw.sun.w > 0.0) {
+        let lining = lining_irradiance(ground_lit);
+        fill = mix(fill, cabin_irradiance(n, lining, ground_lit), draw.sun.w);
+        let window = (1.0 - smoothstep(0.5 * WINDOW_BAND, WINDOW_BAND, abs(mirrored.z)))
+            * (1.0 - roughness);
+        reflected = mix(reflected, mix(0.5 * lining / PI, reflected, 0.6 * window), draw.sun.w);
+    }
     // Fresnel of a rough surface's reflection of its surroundings (Fdez-Aguera's fit).
     let env_f = f0 + (max(vec3<f32>(1.0 - roughness), f0) - f0) * pow(1.0 - n_dot_v, 5.0);
     // Baked occlusion shuts out sky and ground light, less in a pale recess than a dark
@@ -192,6 +207,23 @@ fn shade(in: VertexOut, front: bool, printed: Surface, eye: vec3<f32>) -> vec3<f
     let ambient = fill * (vec3<f32>(1.0) - env_f) * (1.0 - metallic) * albedo / PI * diffuse_ao + reflected * env_f * specular_ao;
     return (diffuse + spec * min(n_dot_l * 4.0, 1.0)) * sun * n_dot_l
         + ambient * mix(1.0, CABIN_FILL_GAIN, draw.sun.w) + printed.emissive;
+}
+
+// Daylight through the windows all round, evened out and tinted by the lining it strikes.
+fn lining_irradiance(ground_lit: f32) -> vec3<f32> {
+    let around = 0.25 * (sky_irradiance(vec3<f32>(1.0, 0.0, 0.0)) + sky_irradiance(vec3<f32>(-1.0, 0.0, 0.0))
+        + sky_irradiance(vec3<f32>(0.0, 1.0, 0.0)) + sky_irradiance(vec3<f32>(0.0, -1.0, 0.0)))
+        + ground_irradiance(vec3<f32>(1.0, 0.0, 0.0), ground_lit);
+    let grey = vec3<f32>(dot(around, vec3<f32>(0.2126, 0.7152, 0.0722)));
+    return mix(around, grey, 0.75) * LINING_TINT;
+}
+
+// Shade light on a surface inside an enclosed cabin: windows stand round the horizon, so an
+// upward face sees the headliner rather than the zenith.
+fn cabin_irradiance(n: vec3<f32>, lining: vec3<f32>, ground_lit: f32) -> vec3<f32> {
+    let level = normalize(vec3<f32>(n.xy, 0.35 * n.z) + vec3<f32>(1e-4, 0.0, 0.0));
+    let direct = sky_irradiance(level) + ground_irradiance(level, ground_lit);
+    return mix(direct, lining, LINING_BOUNCE) * (1.0 + 0.18 * n.z);
 }
 
 // A diffuse receiver sees a wider patch of ground as it rises. Weight the
@@ -293,7 +325,7 @@ fn propeller_disc(in: VertexOut, front: bool) -> vec4<f32> {
     if (r > 1.0 || r < BLADE_ROOT) {
         discard;
     }
-    let blades = select(2.0, 3.0, draw.params.w > 2.5);
+    let blades = select(select(2.0, 3.0, draw.params.w > 2.5), 4.0, draw.params.w > 3.5);
     // Angle a blade's chord spans at this radius, and the angle it sweeps while the
     // shutter is open.
     var width = blade_chord(r) / r;
@@ -305,6 +337,16 @@ fn propeller_disc(in: VertexOut, front: bool) -> vec4<f32> {
         let thickness = mix(0.30, 0.06, saturate((r - 0.2) / 0.8));
         let projected = chord * length(vec2<f32>(cos(beta), thickness * sin(beta)));
         width = mix(0.063, projected, smoothstep(0.174, 0.241, r)) / r;
+    } else if blades == 4.0 {
+        // Wide-chord square-tip 4-blade turboprop planform and helical twist (HS 54H60-77).
+        let pitch = 2.6 / PI;
+        let beta = draw.params.x + atan(pitch / r) - atan(pitch / 0.75);
+        let shank = smoothstep(BLADE_ROOT, 0.28, r);
+        let tip_round = 1.0 - 0.14 * smoothstep(0.92, 1.0, r);
+        let chord = mix(0.085, 0.220 * tip_round, shank);
+        let thickness = mix(0.28, 0.055, saturate((r - 0.20) / 0.80));
+        let projected = chord * length(vec2<f32>(cos(beta), thickness * sin(beta)));
+        width = projected / r;
     }
     let sweep = max(draw.params.z, 0.02);
     let theta = atan2(uv.y, uv.x) - draw.params.y;
@@ -316,7 +358,7 @@ fn propeller_disc(in: VertexOut, front: bool) -> vec4<f32> {
         covered += clamp(0.5 * (width + sweep) - d, 0.0, min(width, sweep));
     }
     let presence = clamp(draw.base_color.a / DISC_PEAK_OPACITY, 0.0, 1.0);
-    let alpha = clamp(covered / sweep, 0.0, 1.0) * presence;
+    var alpha = clamp(covered / sweep, 0.0, 1.0) * presence;
     // The blur is lit as the blades' flat faces are: by the Sun, sky and ground on the
     // side of the disc that faces the viewer.
     var n = normalize(in.normal);
@@ -324,7 +366,17 @@ fn propeller_disc(in: VertexOut, front: bool) -> vec4<f32> {
         n = -n;
     }
     let tip_paint = select(draw.base_color.rgb, draw.emissive.rgb, length(draw.emissive.rgb) > 0.05);
-    let paint = mix(draw.base_color.rgb, tip_paint, smoothstep(BLADE_TIP_PAINT - 0.005, BLADE_TIP_PAINT + 0.005, r));
+    var paint = mix(draw.base_color.rgb, tip_paint, smoothstep(BLADE_TIP_PAINT - 0.005, BLADE_TIP_PAINT + 0.005, r));
+    if blades == 4.0 {
+        // Wide-chord turboprop blur: smoky grey sweeps from the blades alone, black near the
+        // rubber-booted root, with the narrow tip bands averaged into one faint warm edge.
+        let edge_fade = smoothstep(BLADE_ROOT, BLADE_ROOT + 0.06, r) * smoothstep(1.0, 0.93, r);
+        alpha = clamp(alpha * 1.25, 0.0, 0.36) * edge_fade;
+        let boot = 1.0 - smoothstep(0.36, 0.46, r);
+        let tip = smoothstep(0.86, 0.90, r);
+        paint = mix(draw.base_color.rgb, vec3<f32>(0.03), boot * 0.85);
+        paint = mix(paint, tip_paint, tip * 0.45);
+    }
     let light = sky.sun.rgb * max(dot(n, normalize(draw.sun.xyz)), 0.0) + sky_irradiance(n) + ground_irradiance(n, 1.0);
     let rgb = display(paint * light / PI, EXPOSURE * sky.sun.w);
     return vec4<f32>(rgb * alpha, alpha);

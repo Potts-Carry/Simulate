@@ -70,13 +70,29 @@ pub(crate) fn resect_from(
     free_principal: bool,
     starts: &[PinholePose],
 ) -> Option<Resection> {
-    let unknowns = if free_principal { 9 } else { 7 };
+    solve_from(correspondences, if free_principal { 9 } else { 7 }, starts)
+}
+
+/// Pose only, holding each start's focal length: for a photograph whose landmarks lie too
+/// nearly in one plane to separate focal length from distance.
+pub(crate) fn resect_at_focal(
+    correspondences: &[(DVec3, [f64; 2])],
+    starts: &[PinholePose],
+) -> Option<Resection> {
+    solve_from(correspondences, 6, starts)
+}
+
+fn solve_from(
+    correspondences: &[(DVec3, [f64; 2])],
+    unknowns: usize,
+    starts: &[PinholePose],
+) -> Option<Resection> {
     if correspondences.len() < unknowns / 2 + 2 {
         return None;
     }
     let mut best: Option<Resection> = None;
     for start in starts {
-        let solved = refine(*start, correspondences, free_principal);
+        let solved = refine(*start, correspondences, unknowns);
         if best.as_ref().is_none_or(|b| solved.rms_px < b.rms_px) {
             best = Some(solved);
         }
@@ -177,8 +193,7 @@ fn nudged(pose: &PinholePose, delta: &[f64]) -> PinholePose {
     }
 }
 
-fn refine(start: PinholePose, data: &[(DVec3, [f64; 2])], free_principal: bool) -> Resection {
-    let n = if free_principal { 9 } else { 7 };
+fn refine(start: PinholePose, data: &[(DVec3, [f64; 2])], n: usize) -> Resection {
     let steps = [1e-6, 1e-6, 1e-6, 1e-4, 1e-4, 1e-4, 1e-6, 1e-3, 1e-3];
     let mut pose = start;
     let mut r = residuals(&pose, data);

@@ -206,6 +206,17 @@ pub fn p38g_gear_height_m() -> f64 {
     above_ground_line * P38G_STATIC_PITCH_RAD.cos() * 0.0254
 }
 
+/// Static height of the Lockheed WP-3D Orion's JSBSim reference point (its loaded CG)
+/// above level ground on its dual-wheel tricycle gear, metres.
+pub fn wp3d_gear_height_m() -> f64 {
+    use super::{WP3D_LOADED_CG_FS_IN, WP3D_LOADED_CG_WL_IN, WP3D_STATIC_PITCH_RAD};
+    use sim_wp3d::drawing as d;
+    let main_ground_wl = f64::from(d::MAIN_AXLE_WL_IN - d::MAIN_ROLLING_RADIUS_IN);
+    let ahead_of_main = f64::from(d::MAIN_AXLE_FS_IN) - WP3D_LOADED_CG_FS_IN;
+    let ground_wl_at_cg = main_ground_wl - ahead_of_main * WP3D_STATIC_PITCH_RAD.tan();
+    (WP3D_LOADED_CG_WL_IN - ground_wl_at_cg) * WP3D_STATIC_PITCH_RAD.cos() * 0.0254
+}
+
 impl FreeFlightPlant {
     /// Instantiates a runtime-imported external `syspack` fixed-wing plant in flight.
     pub fn new_external_at(

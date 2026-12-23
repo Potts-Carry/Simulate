@@ -7,7 +7,7 @@ use crate::airframe::{CockpitControls, FlapSelector};
 use crate::jsbsim_fdm::fdm_error;
 use crate::jsbsim_fdm::system::SystemControls;
 
-/// The command properties of the flight controls, both engines' levers, the
+/// The command properties of the flight controls, up to four engines' levers, the
 /// trims, the flaps and the gear. JSBSim's elevator and rudder commands run
 /// opposite to the pilot's column and pedals.
 #[derive(Debug, Clone, Copy)]
@@ -15,9 +15,9 @@ pub(super) struct CockpitCommandNodes {
     aileron: Option<NodeId>,
     elevator: Option<NodeId>,
     rudder: Option<NodeId>,
-    throttle: [Option<NodeId>; 2],
-    advance: [Option<NodeId>; 2],
-    mixture: [Option<NodeId>; 2],
+    throttle: [Option<NodeId>; 4],
+    advance: [Option<NodeId>; 4],
+    mixture: [Option<NodeId>; 4],
     trim: [Option<NodeId>; 3],
     flaps: Option<NodeId>,
     gear: Option<NodeId>,
@@ -26,16 +26,21 @@ pub(super) struct CockpitCommandNodes {
 impl CockpitCommandNodes {
     pub(super) fn resolve(fdm: &Fdm) -> Result<Self, BlockError> {
         let opt = |path: &str| fdm.node(path).map_err(fdm_error);
-        let pair = |path: &str| -> Result<[Option<NodeId>; 2], BlockError> {
-            Ok([opt(path)?, opt(&format!("{path}[1]"))?])
+        let quad = |path: &str| -> Result<[Option<NodeId>; 4], BlockError> {
+            Ok([
+                opt(path)?,
+                opt(&format!("{path}[1]"))?,
+                opt(&format!("{path}[2]"))?,
+                opt(&format!("{path}[3]"))?,
+            ])
         };
         Ok(Self {
             aileron: opt("fcs/aileron-cmd-norm")?,
             elevator: opt("fcs/elevator-cmd-norm")?,
             rudder: opt("fcs/rudder-cmd-norm")?,
-            throttle: pair("fcs/throttle-cmd-norm")?,
-            advance: pair("fcs/advance-cmd-norm")?,
-            mixture: pair("fcs/mixture-cmd-norm")?,
+            throttle: quad("fcs/throttle-cmd-norm")?,
+            advance: quad("fcs/advance-cmd-norm")?,
+            mixture: quad("fcs/mixture-cmd-norm")?,
             trim: [
                 opt("fcs/roll-trim-cmd-norm")?,
                 opt("fcs/pitch-trim-cmd-norm")?,
@@ -46,7 +51,7 @@ impl CockpitCommandNodes {
         })
     }
 
-    /// The controls as commanded; a single engine's second levers mirror the
+    /// The controls as commanded; absent higher-index engine levers mirror the
     /// first, and a missing property reads as the lever's rest position.
     pub(super) fn read(
         &self,
@@ -57,13 +62,18 @@ impl CockpitCommandNodes {
             let v = n.map_or(Ok(fallback), |id| fdm.read_node(id).map_err(fdm_error))?;
             Ok(if v.is_finite() { v } else { fallback })
         };
-        let mut both = |[a, b]: [Option<NodeId>; 2], rest: f64| -> Result<[f64; 2], BlockError> {
+        let mut four = |[a, b, c, d]: [Option<NodeId>; 4],
+                        rest: f64|
+         -> Result<([f64; 2], [f64; 2]), BlockError> {
             let first = rd(a, rest)?.clamp(0.0, 1.0);
-            Ok([first, rd(b, first)?.clamp(0.0, 1.0)])
+            let second = rd(b, first)?.clamp(0.0, 1.0);
+            let third = rd(c, first)?.clamp(0.0, 1.0);
+            let fourth = rd(d, first)?.clamp(0.0, 1.0);
+            Ok(([first, second], [third, fourth]))
         };
-        let throttle_norm = both(self.throttle, 0.0)?;
-        let prop_norm = both(self.advance, 1.0)?;
-        let mixture_norm = both(self.mixture, 1.0)?;
+        let (throttle_norm, throttle_extra) = four(self.throttle, 0.0)?;
+        let (prop_norm, prop_extra) = four(self.advance, 1.0)?;
+        let (mixture_norm, mixture_extra) = four(self.mixture, 1.0)?;
         let axis = |v: f64| v.clamp(-1.0, 1.0);
         let [tr, tp, ty] = self.trim;
         Ok(CockpitControls {
@@ -71,8 +81,11 @@ impl CockpitCommandNodes {
             roll_norm: axis(rd(self.aileron, 0.0)?),
             yaw_norm: axis(-rd(self.rudder, 0.0)?),
             throttle_norm,
+            throttle_extra,
             prop_norm,
+            prop_extra,
             mixture_norm,
+            mixture_extra,
             trim_norm: [axis(rd(tr, 0.0)?), axis(rd(tp, 0.0)?), axis(rd(ty, 0.0)?)],
             flap_selector: FlapSelector::from_command(
                 rd(self.flaps, 0.0)?,

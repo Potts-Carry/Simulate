@@ -14,7 +14,7 @@ use super::{
 };
 use crate::error::AppSimError;
 
-const BUILTIN_IDS: [&str; 4] = ["c172s", "c172p", "p38g", "x500"];
+const BUILTIN_IDS: [&str; 5] = ["c172s", "c172p", "p38g", "x500", "wp3d"];
 
 /// Deferred source awaiting on-demand loading in [`LiverySession::ensure_external_loaded`].
 #[derive(Debug, Clone)]

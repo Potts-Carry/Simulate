@@ -25,7 +25,7 @@ pub(super) const SUITE_CAMERAS: usize = 5;
 const SETTLE_FRAMES: usize = 35;
 
 #[test]
-#[ignore = "writes one 1280x720 PNG per P-38G, 172S and 172P package view into $SIMULATE_VERIFY_OUT"]
+#[ignore = "writes one 1280x720 PNG per P-38G, 172S, 172P and WP-3D package view into $SIMULATE_VERIFY_OUT"]
 fn render_vehicle_view_sets() -> Result<(), AppSimError> {
     let Some(dir) = std::env::var_os("SIMULATE_VERIFY_OUT").map(PathBuf::from) else {
         return Ok(());
@@ -45,6 +45,7 @@ fn render_vehicle_view_sets() -> Result<(), AppSimError> {
         (FreeFlightVehicle::JsbsimP38g, "p38g"),
         (FreeFlightVehicle::JsbsimC172, "c172"),
         (FreeFlightVehicle::JsbsimC172p, "c172p"),
+        (FreeFlightVehicle::JsbsimWp3d, "wp3d"),
     ] {
         h.flight.select_vehicle(vehicle)?;
         for (spawn, phase) in [
@@ -89,6 +90,12 @@ fn spawn_and_settle(h: &mut VerifyHarness, spawn: SpawnMode) -> Result<(), AppSi
     Ok(())
 }
 
+/// Whether `$SIMULATE_VIEW_ONLY`, comma-separated parts of view names, asks for `name`.
+fn wanted(name: &str) -> bool {
+    std::env::var("SIMULATE_VIEW_ONLY")
+        .map_or(true, |only| only.split(',').any(|part| name.contains(part)))
+}
+
 /// Each of the flying vehicle's own views in cycling order, as the aperture view shows them.
 fn render_declared_views(
     h: &mut VerifyHarness,
@@ -101,16 +108,16 @@ fn render_declared_views(
         .supervisor_mut()
         .set_viewport_mode(OperatorViewportMode::SensorAperture);
     for (i, spec) in cameras.iter().enumerate() {
+        let name = format!("{prefix}_{:02}_{}", i.saturating_add(1), spec.id);
+        if !wanted(&name) {
+            continue;
+        }
         h.rig
             .supervisor_mut()
             .set_virtual_camera_index(SUITE_CAMERAS.saturating_add(i));
         let shown = h.rig.supervisor().active_virtual_camera(None);
         assert_eq!(shown.id, spec.id, "the cycle selects the declared view");
-        let out = dir.join(format!(
-            "{prefix}_{:02}_{}.png",
-            i.saturating_add(1),
-            spec.id
-        ));
+        let out = dir.join(format!("{name}.png"));
         // The flight stands still while the tiles settle, and so does its camera.
         let (body, spec) = h.rig.supervisor().active_virtual_camera_on_body(None);
         let camera = h.flight.virtual_camera(body, &spec);

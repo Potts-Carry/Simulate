@@ -112,6 +112,9 @@ pub fn pilot_eye_mount_with_override(
         FreeFlightVehicle::JsbsimP38g => {
             CameraMount::oblique(p38g_eye_frd_m(), 0.0, -2.5_f64.to_radians(), 0.0)
         }
+        FreeFlightVehicle::JsbsimWp3d => {
+            CameraMount::oblique(wp3d_eye_frd_m(), 0.0, -2.5_f64.to_radians(), 0.0)
+        }
         FreeFlightVehicle::AviateX500Direct => {
             CameraMount::forward_nose(DVec3::new(0.16, 0.0, -0.02))
         }
@@ -128,6 +131,12 @@ pub fn pilot_eye_mount_with_override(
 /// y forward, z up)` origin is the body origin.
 fn p38g_eye_frd_m() -> DVec3 {
     let [x_right, y_fwd, z_up] = sim_p38g::p38g_cockpit_contract().design_eyepoint_m;
+    DVec3::new(f64::from(y_fwd), f64::from(x_right), -f64::from(z_up))
+}
+
+/// The WP-3D Captain design eyepoint in FRD body axes.
+fn wp3d_eye_frd_m() -> DVec3 {
+    let [x_right, y_fwd, z_up] = sim_wp3d::wp3d_cockpit_contract().design_eyepoint_m;
     DVec3::new(f64::from(y_fwd), f64::from(x_right), -f64::from(z_up))
 }
 
@@ -165,6 +174,7 @@ pub fn svs_mount_for(vehicle: Option<FreeFlightVehicle>) -> CameraMount {
         )
         | None => svs_nose_mount(),
         Some(FreeFlightVehicle::JsbsimP38g) => CameraMount::forward_nose(p38g_eye_frd_m()),
+        Some(FreeFlightVehicle::JsbsimWp3d) => CameraMount::forward_nose(wp3d_eye_frd_m()),
         Some(FreeFlightVehicle::AviateX500Direct) => {
             CameraMount::forward_nose(DVec3::new(0.18, 0.0, -0.05))
         }

@@ -5,6 +5,7 @@ use crate::{PartRole, SlotCameraRole, UsdAircraftAsset, UsdMeshPart};
 
 mod canopy;
 mod p38;
+mod wp3d;
 mod x500;
 
 fn builtins() -> [(&'static str, UsdAircraftAsset); 4] {

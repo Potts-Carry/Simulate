@@ -50,6 +50,7 @@ impl Flight {
             StartupVehicle::C172s => Ok(FreeFlightVehicle::JsbsimC172),
             StartupVehicle::C172p => Ok(FreeFlightVehicle::JsbsimC172p),
             StartupVehicle::P38g => Ok(FreeFlightVehicle::JsbsimP38g),
+            StartupVehicle::Wp3d => Ok(FreeFlightVehicle::JsbsimWp3d),
             StartupVehicle::X500 => Ok(FreeFlightVehicle::AviateX500Direct),
             StartupVehicle::Tu160 => self
                 .liveries
@@ -67,6 +68,7 @@ impl Flight {
                 }),
         }
     }
+
     /// Snapshot of current weather, METAR, wind triangle, icing, and anti-ice telemetry.
     #[must_use]
     pub fn weather_status(&self) -> WeatherStatus {

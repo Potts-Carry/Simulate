@@ -223,6 +223,50 @@ fn x500_assets() -> &'static [(&'static str, &'static [u8])] {
     })
 }
 
+const WP3D_MANIFEST: &[u8] = include_bytes!("../../../vehicles/wp3d/syspack.json");
+const WP3D_ASSETS: &[(&str, &[u8])] = &[
+    (
+        "fdm/wp3d.xml",
+        include_bytes!("../../../vehicles/wp3d/fdm/wp3d.xml"),
+    ),
+    (
+        AIRSPEED_ENVELOPE_ASSET,
+        include_bytes!("../../../vehicles/wp3d/performance/airspeed_envelope.json"),
+    ),
+    (
+        CALIBRATION_SUITE_ASSET,
+        include_bytes!("../../../vehicles/wp3d/performance/poh_benchmarks.json"),
+    ),
+    (
+        PITOT_STATIC_CALIBRATION_ASSET,
+        include_bytes!("../../../vehicles/wp3d/performance/pitot_static_calibration.json"),
+    ),
+    (
+        STRUCTURAL_LANDMARKS_ASSET,
+        include_bytes!("../../../vehicles/wp3d/geometry/landmarks.json"),
+    ),
+    (
+        CAMERA_VIEWS_ASSET,
+        include_bytes!("../../../vehicles/wp3d/views/cameras.json"),
+    ),
+    (
+        "wp3d-set.xml",
+        include_bytes!("../../../vehicles/wp3d/wp3d-set.xml"),
+    ),
+    (
+        LIVERY_CATALOG_ASSET,
+        include_bytes!("../../../vehicles/wp3d/Liveries/catalog.json"),
+    ),
+    (
+        "Models/Liveries/n43rf.xml",
+        include_bytes!("../../../vehicles/wp3d/Models/Liveries/n43rf.xml"),
+    ),
+    (
+        "Models/Liveries/n42rf.xml",
+        include_bytes!("../../../vehicles/wp3d/Models/Liveries/n42rf.xml"),
+    ),
+];
+
 /// The Cessna 172S Skyhawk SP (`c172s`, `N642SP` default) package files, embedded in the binary.
 #[must_use]
 pub fn builtin_c172s_source() -> MemoryPackageSource {
@@ -307,4 +351,15 @@ pub fn builtin_x500_package() -> Result<LoadedSyspack, PackError> {
     {
         crate::runtime_loaded_package("x500")
     }
+}
+
+/// The NOAA Lockheed WP-3D Orion (`wp3d`) package files, embedded in the binary.
+#[must_use]
+pub fn builtin_wp3d_source() -> MemoryPackageSource {
+    MemoryPackageSource::from_embedded(WP3D_MANIFEST, WP3D_ASSETS)
+}
+
+/// The built-in NOAA Lockheed WP-3D Orion Hurricane Hunter, loaded and SHA-256-verified.
+pub fn builtin_wp3d_package() -> Result<LoadedSyspack, PackError> {
+    LoadedSyspack::load(&builtin_wp3d_source())
 }

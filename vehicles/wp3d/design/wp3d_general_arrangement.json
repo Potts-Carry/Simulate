@@ -1,0 +1,1608 @@
+{
+  "title": "Lockheed WP-3D Orion (NOAA N43RF 'Miss Piggy' / N42RF 'Kermit') General Arrangement & Engineering Stations",
+  "aircraft_lock": {
+    "manufacturer": "Lockheed-California Company (Burbank, CA)",
+    "model": "WP-3D Orion (Lockheed Model 285 meteorological research derivative of P-3C)",
+    "primary_airframe": {
+      "registration": "N43RF",
+      "noaa_callsign": "NOAA43",
+      "nickname": "Miss Piggy",
+      "manufacturer_serial": "5621",
+      "delivery_year": 1976,
+      "era_locked": "Classic NOAA 'UNITED STATES DEPT. OF COMMERCE' era (1980s-2015, pre-2016 blue-swoosh livery)"
+    },
+    "secondary_airframe": {
+      "registration": "N42RF",
+      "noaa_callsign": "NOAA42",
+      "nickname": "Kermit",
+      "manufacturer_serial": "5620",
+      "delivery_year": 1975,
+      "era_locked": "Classic NOAA 'UNITED STATES DEPT. OF COMMERCE' era"
+    }
+  },
+  "primary_sources": [
+    {
+      "id": "NASA_548_HDBK_0001",
+      "title": "NASA P-3B Orion (N426NA) Airborne Laboratory Experimenter Handbook, Document 548-HDBK-0001 (Baseline, Aug 2010)",
+      "url": "https://airbornescience.nasa.gov/sites/default/files/P-3B%20Experimenter%20Handbook%20548-HDBK-0001.pdf",
+      "license": "Public domain (US Government / NASA GSFC Wallops Flight Facility)",
+      "scope": "Baseline Lockheed Model 185/285 Orion airframe geometry, FS/BL/WL station tables, Fig 2-2 official Lockheed 3-view, Fig 4-1 layout, Fig 4-2 fuselage cross section, wing/tail/gear/T56-A-14/54H60 specs, stall buffet & altitude tables"
+    },
+    {
+      "id": "NOAA_AOC_AOML_SPECS",
+      "title": "NOAA Office of Marine and Aviation Operations (OMAO) / AOC WP-3D Orion Fact Sheet & AOML/HRD Radar Specifications",
+      "url": "https://www.omao.noaa.gov/aircraft-operations/aircraft/lockheed-wp-3d-orion",
+      "license": "Public domain (US Government / NOAA)",
+      "scope": "WP-3D mission weights, fuel load, endurance, C-band LF radar (5370 MHz, 1.1x4.1 deg beam), X-band TDR (9315 MHz, 1.35x1.90 deg beam), AVAPS dropsonde, SFMR"
+    },
+    {
+      "id": "PHOTO_CALIBRATION_WP3D",
+      "title": "Photogrammetric calibration of verified classic-era NOAA WP-3D multi-angle photographs (user_01, user_02, ext_01..ext_14)",
+      "scope": "WP-3D-unique external radomes (LF belly dome, TDR tail cone), starboard-offset nose gust probe, port wingtip probe, underwing cloud-physics pylons, SFMR pod, asymmetric port/starboard window layout"
+    }
+  ],
+  "coordinate_conventions": {
+    "factory_units": "inches",
+    "fs_in": "Fuselage Station, inches aft of Lockheed datum plane ahead of nose (nose radome apex = FS 105.0 in)",
+    "bl_in": "Butt Line, inches from aircraft centerline (+ starboard, - port)",
+    "wl_in": "Water Line, inches vertically upward from Lockheed waterline datum (constant fuselage cylinder center = WL 150.0 in; cabin floor top = WL 126.0 in; static ground line = WL 31.35 in at nose axle FS 265, WL 26.30 in at main axle FS 621)",
+    "openusd_modeling_m": {
+      "axes": "+X right (BL), +Y forward (-FS), +Z up (WL)",
+      "datum_origin_factory_in": {
+        "fs_in": 588.06,
+        "bl_in": 0.0,
+        "wl_in": 150.0,
+        "note": "Wing 0.25 MAC longitudinally, aircraft CL laterally, fuselage barrel center vertically"
+      },
+      "conversion": "x_m = bl_in * 0.0254; y_m = (588.06 - fs_in) * 0.0254; z_m = (wl_in - 150.0) * 0.0254"
+    },
+    "syspack_frd_m": {
+      "axes": "+X forward, +Y right, +Z down",
+      "conversion_from_usd": "x_frd = y_usd; y_frd = x_usd; z_frd = -z_usd"
+    }
+  },
+  "overall_dimensions": {
+    "wingspan_tip_to_tip_in": {
+      "value": 1196.0,
+      "ft_in": "99 ft 8 in",
+      "m": 30.3784,
+      "provenance": "sourced: NASA 548-HDBK-0001 Fig 2-2 (99 FT, 8 IN.)"
+    },
+    "wingspan_aerodynamic_in": {
+      "value": 1188.0,
+      "ft_in": "99 ft 0 in",
+      "m": 30.1752,
+      "provenance": "sourced: NASA 548-HDBK-0001 Sec 2.2.2 (99 Feet)"
+    },
+    "length_p3c_with_mad_in": {
+      "value": 1402.0,
+      "ft_in": "116 ft 10 in",
+      "m": 35.6108,
+      "provenance": "sourced: NASA 548-HDBK-0001 Fig 2-2 (116 FT, 10 IN., FS 105 to FS 1507)"
+    },
+    "length_basic_hull_no_boom_in": {
+      "value": 1245.6,
+      "ft_in": "103 ft 9.6 in",
+      "m": 31.6382,
+      "provenance": "sourced: NASA 548-HDBK-0001 Sec 2.2.9 (103.8 ft excluding MAD boom)"
+    },
+    "length_wp3d_radome_to_tdr_tip_in": {
+      "value": 1336.0,
+      "ft_in": "111 ft 4 in",
+      "m": 33.9344,
+      "provenance": "measured: ext_14 + ext_01 beam-on views (FS 105 nose radome to FS 1441 TDR tail cone tip), uncertainty +-8 in"
+    },
+    "length_wp3d_gust_probe_to_tdr_tip_in": {
+      "value": 1427.0,
+      "ft_in": "118 ft 11 in",
+      "m": 36.2458,
+      "provenance": "measured: ext_09, ext_14 + ext_01 (FS 14 gust probe tip to FS 1441 TDR tip), uncertainty +-10 in; the often quoted 116 ft 10 in is the P-3C length with its MAD boom"
+    },
+    "height_top_of_fin_static_in": {
+      "value": 404.5,
+      "ft_in": "33 ft 8.5 in",
+      "m": 10.2743,
+      "provenance": "sourced: NASA 548-HDBK-0001 Fig 2-2 (33 FT, 8.5 IN. to fin cap)"
+    },
+    "height_top_of_uhf_antenna_static_in": {
+      "value": 411.0,
+      "ft_in": "34 ft 3 in",
+      "m": 10.4394,
+      "provenance": "sourced: NASA 548-HDBK-0001 Fig 2-2 (34 FT, 3 IN. including 6.62 in fin-top UHF antenna)"
+    },
+    "height_top_of_fuselage_static_in": {
+      "value": 201.6,
+      "ft_in": "16 ft 9.6 in",
+      "m": 5.1206,
+      "provenance": "sourced: NASA 548-HDBK-0001 Sec 2.2.1 (16.8 ft)"
+    },
+    "fuselage_max_diameter_outer_in": {
+      "value": 136.0,
+      "ft_in": "11 ft 4 in",
+      "m": 3.4544,
+      "provenance": "sourced: NASA 548-HDBK-0001 Fig 2-2 & Fig 4-2 (R68.00 outer; Sec 2.2.9 lists 11.33 ft)"
+    },
+    "fuselage_inner_diameter_in": {
+      "value": 130.0,
+      "ft_in": "10 ft 10 in",
+      "m": 3.302,
+      "provenance": "sourced: NASA 548-HDBK-0001 Fig 4-2 (R65.00 inner lining)"
+    },
+    "horizontal_tail_span_in": {
+      "value": 514.0,
+      "ft_in": "42 ft 10 in",
+      "m": 13.0556,
+      "provenance": "sourced: NASA 548-HDBK-0001 Fig 2-2 (42 FT, 10 IN.)"
+    }
+  },
+  "fuselage_stations": [
+    {
+      "fs_in": 105.0,
+      "half_width_in": 0.0,
+      "upper_wl_in": 134.0,
+      "lower_wl_in": 134.0,
+      "center_wl_in": 134.0,
+      "section_type": "nose_radome_apex",
+      "provenance": "sourced: NASA 548-HDBK-0001 Sec 2.2.9 (nose FS 105)",
+      "usd_center_m": [
+        0.0,
+        12.2697,
+        -0.4064
+      ],
+      "half_width_m": 0.0,
+      "height_m": 0.0
+    },
+    {
+      "fs_in": 112.0,
+      "half_width_in": 14.5,
+      "upper_wl_in": 147.0,
+      "lower_wl_in": 119.5,
+      "center_wl_in": 133.2,
+      "section_type": "nose_radome_ogive",
+      "provenance": "digitized: Fig 2-2 + ext_05/ext_07",
+      "usd_center_m": [
+        0.0,
+        12.0919,
+        -0.4267
+      ],
+      "half_width_m": 0.3683,
+      "height_m": 0.6985
+    },
+    {
+      "fs_in": 125.0,
+      "half_width_in": 24.5,
+      "upper_wl_in": 156.0,
+      "lower_wl_in": 108.5,
+      "center_wl_in": 132.2,
+      "section_type": "nose_radome_ogive",
+      "provenance": "digitized: Fig 2-2 + ext_05",
+      "usd_center_m": [
+        0.0,
+        11.7617,
+        -0.4521
+      ],
+      "half_width_m": 0.6223,
+      "height_m": 1.2065
+    },
+    {
+      "fs_in": 145.0,
+      "half_width_in": 35.5,
+      "upper_wl_in": 164.0,
+      "lower_wl_in": 98.5,
+      "center_wl_in": 131.2,
+      "section_type": "nose_radome_ring_fwd",
+      "provenance": "digitized: Fig 2-2 + ext_05",
+      "usd_center_m": [
+        0.0,
+        11.2537,
+        -0.4775
+      ],
+      "half_width_m": 0.9017,
+      "height_m": 1.6637
+    },
+    {
+      "fs_in": 162.0,
+      "half_width_in": 43.0,
+      "upper_wl_in": 168.5,
+      "lower_wl_in": 93.0,
+      "center_wl_in": 130.8,
+      "section_type": "black_nose_radome_aft_bulkhead",
+      "provenance": "digitized: ext_05/ext_14 (radome demarcation)",
+      "usd_center_m": [
+        0.0,
+        10.8219,
+        -0.4877
+      ],
+      "half_width_m": 1.0922,
+      "height_m": 1.9177
+    },
+    {
+      "fs_in": 172.0,
+      "half_width_in": 47.0,
+      "upper_wl_in": 170.5,
+      "lower_wl_in": 90.5,
+      "center_wl_in": 130.5,
+      "section_type": "windshield_base_sill_center",
+      "provenance": "sourced: FS 166/180 canted fwd pressure bulkhead (548-HDBK-0001 2.2.9)",
+      "usd_center_m": [
+        0.0,
+        10.5679,
+        -0.4953
+      ],
+      "half_width_m": 1.1938,
+      "height_m": 2.032
+    },
+    {
+      "fs_in": 195.0,
+      "half_width_in": 54.5,
+      "upper_wl_in": 192.5,
+      "lower_wl_in": 87.5,
+      "center_wl_in": 140.0,
+      "section_type": "windshield_mid_sloped_brow",
+      "provenance": "digitized: Fig 2-2 + ext_05/ext_06",
+      "usd_center_m": [
+        0.0,
+        9.9837,
+        -0.254
+      ],
+      "half_width_m": 1.3843,
+      "height_m": 2.667
+    },
+    {
+      "fs_in": 215.0,
+      "half_width_in": 59.5,
+      "upper_wl_in": 207.5,
+      "lower_wl_in": 85.5,
+      "center_wl_in": 146.5,
+      "section_type": "windshield_top_header_eyebrow",
+      "provenance": "digitized: Fig 2-2 + ext_05",
+      "usd_center_m": [
+        0.0,
+        9.4757,
+        -0.0889
+      ],
+      "half_width_m": 1.5113,
+      "height_m": 3.0988
+    },
+    {
+      "fs_in": 245.0,
+      "half_width_in": 64.2,
+      "upper_wl_in": 214.5,
+      "lower_wl_in": 83.5,
+      "center_wl_in": 149.0,
+      "section_type": "cockpit_roof_crown_transition",
+      "provenance": "digitized: Fig 2-2",
+      "usd_center_m": [
+        0.0,
+        8.7137,
+        -0.0254
+      ],
+      "half_width_m": 1.6307,
+      "height_m": 3.3274
+    },
+    {
+      "fs_in": 265.0,
+      "half_width_in": 66.0,
+      "upper_wl_in": 216.5,
+      "lower_wl_in": 82.8,
+      "center_wl_in": 149.6,
+      "section_type": "nose_gear_axle_station",
+      "provenance": "sourced: NASA 548-HDBK-0001 Sec 2.2.10 (FS 265)",
+      "usd_center_m": [
+        0.0,
+        8.2057,
+        -0.0102
+      ],
+      "half_width_m": 1.6764,
+      "height_m": 3.396
+    },
+    {
+      "fs_in": 310.0,
+      "half_width_in": 67.6,
+      "upper_wl_in": 217.8,
+      "lower_wl_in": 82.2,
+      "center_wl_in": 150.0,
+      "section_type": "fwd_cabin_barrel_start",
+      "provenance": "digitized: Fig 2-2 + Fig 4-2",
+      "usd_center_m": [
+        0.0,
+        7.0627,
+        0.0
+      ],
+      "half_width_m": 1.717,
+      "height_m": 3.4442
+    },
+    {
+      "fs_in": 340.0,
+      "half_width_in": 68.0,
+      "upper_wl_in": 218.0,
+      "lower_wl_in": 82.0,
+      "center_wl_in": 150.0,
+      "section_type": "constant_cylinder_r68_start",
+      "provenance": "sourced: NASA 548-HDBK-0001 Fig 4-2 (R68.00 outer, WL 150 CL)",
+      "usd_center_m": [
+        0.0,
+        6.3007,
+        0.0
+      ],
+      "half_width_m": 1.7272,
+      "height_m": 3.4544
+    },
+    {
+      "fs_in": 571.2,
+      "half_width_in": 68.0,
+      "upper_wl_in": 218.0,
+      "lower_wl_in": 82.0,
+      "center_wl_in": 150.0,
+      "section_type": "forward_main_wing_ring",
+      "provenance": "sourced: NASA 548-HDBK-0001 Sec 2.2.9 (FS 571.2)",
+      "usd_center_m": [
+        0.0,
+        0.4282,
+        0.0
+      ],
+      "half_width_m": 1.7272,
+      "height_m": 3.4544
+    },
+    {
+      "fs_in": 695.1,
+      "half_width_in": 68.0,
+      "upper_wl_in": 218.0,
+      "lower_wl_in": 82.0,
+      "center_wl_in": 150.0,
+      "section_type": "aft_main_wing_ring",
+      "provenance": "sourced: NASA 548-HDBK-0001 Sec 2.2.9 (FS 695.1)",
+      "usd_center_m": [
+        0.0,
+        -2.7188,
+        0.0
+      ],
+      "half_width_m": 1.7272,
+      "height_m": 3.4544
+    },
+    {
+      "fs_in": 880.0,
+      "half_width_in": 68.0,
+      "upper_wl_in": 218.0,
+      "lower_wl_in": 82.0,
+      "center_wl_in": 150.0,
+      "section_type": "constant_cylinder_r68_end",
+      "provenance": "digitized: Fig 2-2 + Fig 4-1",
+      "usd_center_m": [
+        0.0,
+        -7.4153,
+        0.0
+      ],
+      "half_width_m": 1.7272,
+      "height_m": 3.4544
+    },
+    {
+      "fs_in": 930.0,
+      "half_width_in": 67.0,
+      "upper_wl_in": 218.0,
+      "lower_wl_in": 86.6,
+      "center_wl_in": 152.0,
+      "section_type": "aft_fuselage_taper",
+      "provenance": "measured: ext_14 + ext_01 beam-on outlines, which agree within 3 in; half width from ext_10/ext_11 and the round section",
+      "usd_center_m": [
+        0.0,
+        -8.6853,
+        0.0508
+      ],
+      "half_width_m": 1.7018,
+      "height_m": 3.3376
+    },
+    {
+      "fs_in": 980.0,
+      "half_width_in": 63.8,
+      "upper_wl_in": 217.8,
+      "lower_wl_in": 91.6,
+      "center_wl_in": 154.7,
+      "section_type": "aft_fuselage_taper",
+      "provenance": "measured: ext_14 + ext_01 beam-on outlines, which agree within 3 in; half width from ext_10/ext_11 and the round section",
+      "usd_center_m": [
+        0.0,
+        -9.9553,
+        0.1194
+      ],
+      "half_width_m": 1.6205,
+      "height_m": 3.2055
+    },
+    {
+      "fs_in": 1030.0,
+      "half_width_in": 58.6,
+      "upper_wl_in": 217.3,
+      "lower_wl_in": 99.6,
+      "center_wl_in": 158.4,
+      "section_type": "aft_fuselage_taper",
+      "provenance": "measured: ext_14 + ext_01 beam-on outlines, which agree within 3 in; half width from ext_10/ext_11 and the round section",
+      "usd_center_m": [
+        0.0,
+        -11.2253,
+        0.2134
+      ],
+      "half_width_m": 1.4884,
+      "height_m": 2.9896
+    },
+    {
+      "fs_in": 1075.0,
+      "half_width_in": 52.6,
+      "upper_wl_in": 216.5,
+      "lower_wl_in": 107.2,
+      "center_wl_in": 161.8,
+      "section_type": "aft_fuselage_taper",
+      "provenance": "measured: ext_14 + ext_01 beam-on outlines, which agree within 3 in; half width from ext_10/ext_11 and the round section",
+      "usd_center_m": [
+        0.0,
+        -12.3683,
+        0.2997
+      ],
+      "half_width_m": 1.336,
+      "height_m": 2.7762
+    },
+    {
+      "fs_in": 1117.0,
+      "half_width_in": 46.8,
+      "upper_wl_in": 215.3,
+      "lower_wl_in": 114.8,
+      "center_wl_in": 165.0,
+      "section_type": "aft_pressure_bulkhead",
+      "provenance": "measured: ext_14 + ext_01 beam-on outlines, which agree within 3 in; half width from ext_10/ext_11 and the round section",
+      "usd_center_m": [
+        0.0,
+        -13.4351,
+        0.381
+      ],
+      "half_width_m": 1.1887,
+      "height_m": 2.5527
+    },
+    {
+      "fs_in": 1160.0,
+      "half_width_in": 40.6,
+      "upper_wl_in": 213.2,
+      "lower_wl_in": 123.4,
+      "center_wl_in": 168.3,
+      "section_type": "aft_fuselage_taper",
+      "provenance": "measured: ext_14 + ext_01 beam-on outlines, which agree within 3 in; half width from ext_10/ext_11 and the round section",
+      "usd_center_m": [
+        0.0,
+        -14.5273,
+        0.4648
+      ],
+      "half_width_m": 1.0312,
+      "height_m": 2.2809
+    },
+    {
+      "fs_in": 1185.8,
+      "half_width_in": 36.6,
+      "upper_wl_in": 211.4,
+      "lower_wl_in": 129.4,
+      "center_wl_in": 170.4,
+      "section_type": "empennage_quarter_mac",
+      "provenance": "measured: ext_14 + ext_01 beam-on outlines, which agree within 3 in; half width from ext_10/ext_11 and the round section",
+      "usd_center_m": [
+        0.0,
+        -15.1826,
+        0.5182
+      ],
+      "half_width_m": 0.9296,
+      "height_m": 2.0828
+    },
+    {
+      "fs_in": 1216.0,
+      "half_width_in": 31.8,
+      "upper_wl_in": 209.4,
+      "lower_wl_in": 136.6,
+      "center_wl_in": 173.0,
+      "section_type": "aft_fuselage_taper",
+      "provenance": "measured: ext_14 + ext_01 beam-on outlines, which agree within 3 in; half width from ext_10/ext_11 and the round section",
+      "usd_center_m": [
+        0.0,
+        -15.9497,
+        0.5842
+      ],
+      "half_width_m": 0.8077,
+      "height_m": 1.8491
+    },
+    {
+      "fs_in": 1240.0,
+      "half_width_in": 28.6,
+      "upper_wl_in": 207.8,
+      "lower_wl_in": 143.4,
+      "center_wl_in": 175.6,
+      "section_type": "wp3d_tdr_radome_root_collar",
+      "provenance": "measured: ext_14 + ext_01 beam-on outlines, which agree within 3 in; half width from ext_10/ext_11 and the round section",
+      "usd_center_m": [
+        0.0,
+        -16.5593,
+        0.6502
+      ],
+      "half_width_m": 0.7264,
+      "height_m": 1.6358
+    },
+    {
+      "fs_in": 1271.0,
+      "half_width_in": 27.4,
+      "upper_wl_in": 206.6,
+      "lower_wl_in": 147.2,
+      "center_wl_in": 176.9,
+      "section_type": "wp3d_tdr_radome",
+      "provenance": "measured: ext_14 + ext_01 beam-on outlines, which agree within 3 in; half width from ext_10/ext_11 and the round section",
+      "usd_center_m": [
+        0.0,
+        -17.3467,
+        0.6833
+      ],
+      "half_width_m": 0.696,
+      "height_m": 1.5088
+    },
+    {
+      "fs_in": 1310.0,
+      "half_width_in": 26.9,
+      "upper_wl_in": 205.4,
+      "lower_wl_in": 148.6,
+      "center_wl_in": 177.0,
+      "section_type": "wp3d_tdr_radome",
+      "provenance": "measured: ext_14 + ext_01 beam-on outlines, which agree within 3 in; half width from ext_10/ext_11 and the round section",
+      "usd_center_m": [
+        0.0,
+        -18.3373,
+        0.6858
+      ],
+      "half_width_m": 0.6833,
+      "height_m": 1.4427
+    },
+    {
+      "fs_in": 1365.0,
+      "half_width_in": 26.2,
+      "upper_wl_in": 203.2,
+      "lower_wl_in": 150.8,
+      "center_wl_in": 177.0,
+      "section_type": "wp3d_tdr_radome",
+      "provenance": "measured: ext_14 + ext_01 beam-on outlines, which agree within 3 in; half width from ext_10/ext_11 and the round section",
+      "usd_center_m": [
+        0.0,
+        -19.7343,
+        0.6858
+      ],
+      "half_width_m": 0.6655,
+      "height_m": 1.331
+    },
+    {
+      "fs_in": 1388.0,
+      "half_width_in": 22.9,
+      "upper_wl_in": 199.0,
+      "lower_wl_in": 153.4,
+      "center_wl_in": 176.2,
+      "section_type": "wp3d_tdr_radome",
+      "provenance": "measured: ext_14 + ext_01 beam-on outlines, which agree within 3 in; half width from ext_10/ext_11 and the round section",
+      "usd_center_m": [
+        0.0,
+        -20.3185,
+        0.6655
+      ],
+      "half_width_m": 0.5817,
+      "height_m": 1.1582
+    },
+    {
+      "fs_in": 1403.0,
+      "half_width_in": 17.2,
+      "upper_wl_in": 192.2,
+      "lower_wl_in": 159.2,
+      "center_wl_in": 175.7,
+      "section_type": "wp3d_tdr_radome",
+      "provenance": "measured: ext_14 + ext_01 beam-on outlines, which agree within 3 in; half width from ext_10/ext_11 and the round section",
+      "usd_center_m": [
+        0.0,
+        -20.6995,
+        0.6528
+      ],
+      "half_width_m": 0.4369,
+      "height_m": 0.8382
+    },
+    {
+      "fs_in": 1417.0,
+      "half_width_in": 11.0,
+      "upper_wl_in": 186.0,
+      "lower_wl_in": 164.6,
+      "center_wl_in": 175.3,
+      "section_type": "wp3d_tdr_radome",
+      "provenance": "measured: ext_14 + ext_01 beam-on outlines, which agree within 3 in; half width from ext_10/ext_11 and the round section",
+      "usd_center_m": [
+        0.0,
+        -21.0551,
+        0.6426
+      ],
+      "half_width_m": 0.2794,
+      "height_m": 0.5436
+    },
+    {
+      "fs_in": 1432.0,
+      "half_width_in": 4.2,
+      "upper_wl_in": 179.0,
+      "lower_wl_in": 171.0,
+      "center_wl_in": 175.0,
+      "section_type": "wp3d_tdr_radome",
+      "provenance": "measured: ext_14 + ext_01 beam-on outlines, which agree within 3 in; half width from ext_10/ext_11 and the round section",
+      "usd_center_m": [
+        0.0,
+        -21.4361,
+        0.635
+      ],
+      "half_width_m": 0.1067,
+      "height_m": 0.2032
+    },
+    {
+      "fs_in": 1441.0,
+      "half_width_in": 0.0,
+      "upper_wl_in": 175.0,
+      "lower_wl_in": 175.0,
+      "center_wl_in": 175.0,
+      "section_type": "wp3d_tdr_radome_tip",
+      "provenance": "measured: ext_14 + ext_01 beam-on outlines, which agree within 3 in; half width from ext_10/ext_11 and the round section",
+      "usd_center_m": [
+        0.0,
+        -21.6647,
+        0.635
+      ],
+      "half_width_m": 0.0,
+      "height_m": 0.0
+    }
+  ],
+  "wing": {
+    "area_sq_ft": 1300.0,
+    "area_sq_m": 120.774,
+    "span_aero_ft": 99.0,
+    "span_tip_to_tip_ft": 99.667,
+    "aspect_ratio": 7.5,
+    "taper_ratio": 0.4,
+    "root_chord_ft": 18.92,
+    "tip_chord_theoretical_ft": 7.58,
+    "mac_ft": 14.06,
+    "mac_le_fs_in": 545.9,
+    "mac_le_wl_in": 118.97,
+    "mac_25pct_fs_in": 588.06,
+    "mac_spanwise_ws_in": 254.3,
+    "sweepback_15pct_chord_deg": 0.0,
+    "forward_main_spar_fs_in": 571.2,
+    "aft_main_spar_fs_in": 695.1,
+    "dihedral_inboard_ws65_deg": 0.0,
+    "dihedral_outboard_ws65_deg": 5.0,
+    "front_view_lower_wing_callout_deg": 6.0,
+    "incidence_root_deg": 3.0,
+    "incidence_tip_deg": 0.5,
+    "geometric_twist_deg": -2.5,
+    "wing_ref_plane_wl_cl_in": 85.5,
+    "airfoil_root": "NACA 0014-1.10 40/1.051",
+    "airfoil_tip": "NACA 0012-1.10 40/1.051",
+    "stations": [
+      {
+        "bl_in": 0.0,
+        "bl_m": 0.0,
+        "chord_in": 227.04,
+        "chord_m": 5.7668,
+        "le_fs_in": 537.14,
+        "te_fs_in": 764.18,
+        "wl_25c_in": 101.0,
+        "wl_le_in": 103.97,
+        "wl_te_in": 92.09,
+        "incidence_deg": 3.0,
+        "thickness_ratio": 0.14,
+        "airfoil": "NACA 0014-1.10 40/1.051",
+        "note": "aircraft_centerline"
+      },
+      {
+        "bl_in": 41.2,
+        "bl_m": 1.0465,
+        "chord_in": 217.6,
+        "chord_m": 5.5271,
+        "le_fs_in": 538.56,
+        "te_fs_in": 756.16,
+        "wl_25c_in": 101.0,
+        "wl_le_in": 103.68,
+        "wl_te_in": 92.95,
+        "incidence_deg": 2.83,
+        "thickness_ratio": 0.1386,
+        "airfoil": "NACA 0014-1.10 40/1.051",
+        "note": "flap_inboard_end"
+      },
+      {
+        "bl_in": 65.0,
+        "bl_m": 1.651,
+        "chord_in": 212.15,
+        "chord_m": 5.3886,
+        "le_fs_in": 539.38,
+        "te_fs_in": 751.53,
+        "wl_25c_in": 101.0,
+        "wl_le_in": 103.52,
+        "wl_te_in": 93.43,
+        "incidence_deg": 2.73,
+        "thickness_ratio": 0.1378,
+        "airfoil": "NACA 0014-1.10 40/1.051",
+        "note": "dihedral_break_0_to_5deg"
+      },
+      {
+        "bl_in": 68.0,
+        "bl_m": 1.7272,
+        "chord_in": 211.46,
+        "chord_m": 5.3711,
+        "le_fs_in": 539.48,
+        "te_fs_in": 750.94,
+        "wl_25c_in": 101.26,
+        "wl_le_in": 103.77,
+        "wl_te_in": 93.75,
+        "incidence_deg": 2.71,
+        "thickness_ratio": 0.1377,
+        "airfoil": "linear_blend_0014_to_0012_1.10",
+        "note": "fuselage_side_skin"
+      },
+      {
+        "bl_in": 187.0,
+        "bl_m": 4.7498,
+        "chord_in": 184.2,
+        "chord_m": 4.6787,
+        "le_fs_in": 543.57,
+        "te_fs_in": 727.77,
+        "wl_25c_in": 111.67,
+        "wl_le_in": 113.45,
+        "wl_te_in": 106.34,
+        "incidence_deg": 2.21,
+        "thickness_ratio": 0.1337,
+        "airfoil": "linear_blend_0014_to_0012_1.10",
+        "note": "inboard_engine_2_3_and_main_gear_cl"
+      },
+      {
+        "bl_in": 254.3,
+        "bl_m": 6.4592,
+        "chord_in": 168.78,
+        "chord_m": 4.2871,
+        "le_fs_in": 545.88,
+        "te_fs_in": 714.66,
+        "wl_25c_in": 117.56,
+        "wl_le_in": 118.98,
+        "wl_te_in": 113.3,
+        "incidence_deg": 1.93,
+        "thickness_ratio": 0.1314,
+        "airfoil": "linear_blend_0014_to_0012_1.10",
+        "note": "mean_aerodynamic_chord"
+      },
+      {
+        "bl_in": 357.2,
+        "bl_m": 9.0729,
+        "chord_in": 145.21,
+        "chord_m": 3.6883,
+        "le_fs_in": 549.42,
+        "te_fs_in": 694.63,
+        "wl_25c_in": 126.56,
+        "wl_le_in": 127.51,
+        "wl_te_in": 123.72,
+        "incidence_deg": 1.5,
+        "thickness_ratio": 0.128,
+        "airfoil": "linear_blend_0014_to_0012_1.10",
+        "note": "outboard_engine_1_4_cl"
+      },
+      {
+        "bl_in": 383.0,
+        "bl_m": 9.7282,
+        "chord_in": 139.3,
+        "chord_m": 3.5382,
+        "le_fs_in": 550.31,
+        "te_fs_in": 689.6,
+        "wl_25c_in": 128.82,
+        "wl_le_in": 129.66,
+        "wl_te_in": 126.29,
+        "incidence_deg": 1.39,
+        "thickness_ratio": 0.1271,
+        "airfoil": "linear_blend_0014_to_0012_1.10",
+        "note": "aileron_inboard_hinge_and_flap_outboard_end"
+      },
+      {
+        "bl_in": 465.0,
+        "bl_m": 11.811,
+        "chord_in": 120.51,
+        "chord_m": 3.061,
+        "le_fs_in": 553.12,
+        "te_fs_in": 673.64,
+        "wl_25c_in": 136.0,
+        "wl_le_in": 136.54,
+        "wl_te_in": 134.35,
+        "incidence_deg": 1.04,
+        "thickness_ratio": 0.1243,
+        "airfoil": "linear_blend_0014_to_0012_1.10",
+        "note": "outboard_port_cloud_physics_pylon_station"
+      },
+      {
+        "bl_in": 594.0,
+        "bl_m": 15.0876,
+        "chord_in": 90.96,
+        "chord_m": 2.3104,
+        "le_fs_in": 557.56,
+        "te_fs_in": 648.52,
+        "wl_25c_in": 147.28,
+        "wl_le_in": 147.48,
+        "wl_te_in": 146.69,
+        "incidence_deg": 0.5,
+        "thickness_ratio": 0.12,
+        "airfoil": "NACA 0012-1.10 40/1.051",
+        "note": "theoretical_wingtip_99ft_span"
+      },
+      {
+        "bl_in": 598.0,
+        "bl_m": 15.1892,
+        "chord_in": 76.0,
+        "chord_m": 1.9304,
+        "le_fs_in": 559.8,
+        "te_fs_in": 635.8,
+        "wl_25c_in": 147.63,
+        "wl_le_in": 147.8,
+        "wl_te_in": 147.13,
+        "incidence_deg": 0.5,
+        "thickness_ratio": 0.12,
+        "airfoil": "NACA 0012-1.10 40/1.051",
+        "note": "actual_wingtip_cap_99ft_8in_span"
+      }
+    ],
+    "ailerons_per_side": {
+      "area_sq_ft": 45.5,
+      "span_ft": 17.58,
+      "mean_chord_ft": 2.62,
+      "inboard_hinge_ws_in": 383.0,
+      "outboard_ws_in": 594.0,
+      "deflection_down_deg": 16.2,
+      "deflection_up_deg": -23.3,
+      "trim_tab_area_sq_ft": 3.67,
+      "trim_tab_chord_in": 7.85,
+      "trim_tab_deflection_deg": [
+        -20.0,
+        20.0
+      ]
+    },
+    "flaps_per_side": {
+      "type": "Lockheed-Fowler",
+      "area_sq_ft": 104.05,
+      "span_ft": 29.0,
+      "chord_ft": 3.58,
+      "inboard_le_ws_in": 41.2,
+      "outboard_ws_in": 389.2,
+      "wing_area_in_flap_region_sq_ft": 430.0,
+      "detents_deg": {
+        "up": 0.0,
+        "maneuver_39pct": 10.0,
+        "takeoff_approach_78pct": 18.0,
+        "landing_100pct": 40.0
+      }
+    },
+    "provenance": "sourced: NASA 548-HDBK-0001 Sec 2.2.2, 2.2.3, 2.2.4, 2.2.9"
+  },
+  "empennage": {
+    "horizontal_tail": {
+      "area_sq_ft": 321.8,
+      "span_ft": 42.8,
+      "span_in": 514.0,
+      "root_chord_ft": 11.46,
+      "tip_chord_theoretical_ft": 3.73,
+      "mac_ft": 8.21,
+      "mac_le_fs_in": 1161.1,
+      "mac_25pct_fs_in": 1185.8,
+      "sweepback_70pct_chord_deg": 0.0,
+      "elevator_hinge_fs_in": 1230.0,
+      "aspect_ratio": 5.7,
+      "taper_ratio": 0.325,
+      "dihedral_70pct_chord_deg": 8.5,
+      "incidence_deg": 1.7,
+      "airfoil": "NACA 23011 (inverted)",
+      "root_wl_in": 186.0,
+      "tail_arm_25mac_ft": 49.8,
+      "tail_volume": 0.877,
+      "planform_stations": [
+        {
+          "bl_in": 0.0,
+          "chord_in": 137.52,
+          "le_fs_in": 1133.74,
+          "te_fs_in": 1271.26,
+          "wl_in": 186.0
+        },
+        {
+          "bl_in": 32.0,
+          "chord_in": 125.95,
+          "le_fs_in": 1141.84,
+          "te_fs_in": 1267.79,
+          "wl_in": 190.8,
+          "note": "elevator_inboard_end"
+        },
+        {
+          "bl_in": 256.8,
+          "chord_in": 44.76,
+          "le_fs_in": 1198.67,
+          "te_fs_in": 1243.43,
+          "wl_in": 224.4,
+          "note": "theoretical_tip"
+        }
+      ],
+      "elevators_total": {
+        "area_sq_ft": 81.1,
+        "span_per_side_ft": 18.75,
+        "mean_chord_ft": 2.17,
+        "hinge_fs_in": 1230.0,
+        "inboard_bl_in": 32.0,
+        "deflection_up_deg": -30.0,
+        "deflection_down_deg": 15.0,
+        "trim_tab_each_sq_ft": 5.25,
+        "trim_tab_span_in": 75.5,
+        "trim_tab_chord_in": 10.0,
+        "trim_tab_deflection_deg": [
+          -5.0,
+          25.0
+        ]
+      },
+      "provenance": "sourced: NASA 548-HDBK-0001 Sec 2.2.5 & 2.2.6"
+    },
+    "vertical_tail": {
+      "area_sq_ft": 176.2,
+      "dorsal_fin_area_sq_ft": 36.0,
+      "span_theoretical_ft": 17.33,
+      "root_wl_in": 207.0,
+      "root_chord_ft": 16.08,
+      "tip_theoretical_wl_in": 409.0,
+      "tip_actual_cap_wl_in": 422.5,
+      "tip_chord_theoretical_ft": 4.77,
+      "mac_ft": 11.57,
+      "mac_le_fs_in": 1126.4,
+      "mac_25pct_fs_in": 1161.1,
+      "sweepback_67pct_chord_deg": 0.0,
+      "aspect_ratio": 1.705,
+      "taper_ratio": 0.301,
+      "airfoil": "NACA 0012-1.10 40/1.051",
+      "tail_arm_25mac_in": 573.04,
+      "tail_volume": 0.065,
+      "profile_stations": [
+        {
+          "wl_in": 207.0,
+          "chord_in": 192.96,
+          "le_fs_in": 1090.1,
+          "te_fs_in": 1283.1,
+          "note": "fin_root_and_rudder_bottom"
+        },
+        {
+          "wl_in": 308.0,
+          "chord_in": 125.1,
+          "le_fs_in": 1135.6,
+          "te_fs_in": 1260.7,
+          "note": "mid_fin"
+        },
+        {
+          "wl_in": 409.0,
+          "chord_in": 57.24,
+          "le_fs_in": 1181.0,
+          "te_fs_in": 1238.3,
+          "note": "theoretical_tip"
+        },
+        {
+          "wl_in": 422.5,
+          "chord_in": 24.0,
+          "le_fs_in": 1196.0,
+          "te_fs_in": 1220.0,
+          "note": "rounded fin cap; waterline derived from the 33 ft 8.5 in static height and the ground line (WL 18 at the fin)"
+        }
+      ],
+      "dorsal_fin_leading_edge_curve_fs_wl_in": [
+        [
+          896.0,
+          217.8
+        ],
+        [
+          933.0,
+          224.0
+        ],
+        [
+          973.0,
+          233.0
+        ],
+        [
+          1003.0,
+          239.0
+        ],
+        [
+          1032.0,
+          246.0
+        ],
+        [
+          1052.0,
+          251.4
+        ],
+        [
+          1070.0,
+          257.8
+        ],
+        [
+          1086.0,
+          266.2
+        ],
+        [
+          1100.0,
+          276.0
+        ],
+        [
+          1111.0,
+          285.0
+        ],
+        [
+          1120.5,
+          295.0
+        ],
+        [
+          1129.0,
+          306.5
+        ],
+        [
+          1136.7,
+          318.5
+        ],
+        [
+          1143.9,
+          331.0
+        ],
+        [
+          1151.6,
+          345.0
+        ],
+        [
+          1158.9,
+          360.0
+        ]
+      ],
+      "rudder": {
+        "area_sq_ft": 59.9,
+        "span_actual_ft": 16.83,
+        "mean_chord_ft": 3.76,
+        "lower_end_wl_in": 207.0,
+        "hinge_fs_in": 1216.3,
+        "deflection_right_deg": 30.0,
+        "deflection_left_deg": -25.0,
+        "trim_tab_area_sq_ft": 4.4,
+        "trim_tab_chord_in": 9.0,
+        "trim_tab_span_in": 70.44,
+        "trim_tab_deflection_deg": [
+          -25.0,
+          25.0
+        ]
+      },
+      "provenance": "sourced: NASA 548-HDBK-0001 Sec 2.2.7 & 2.2.8",
+      "dorsal_fin_provenance": "measured: traced from user_01 and ext_14, uncertainty +-3 in"
+    }
+  },
+  "nacelles_and_propulsion": {
+    "engine_model": "4x Allison (Rolls-Royce) T56-A-14 turboprop (upgraded to T56 Series 3.5 post-2016; classic era T56-A-14)",
+    "rated_takeoff_shp_per_engine": 4600.0,
+    "rated_takeoff_eshp_per_engine": 4910.0,
+    "total_rated_shp": 18400.0,
+    "total_rated_eshp": 19640.0,
+    "turbine_rpm_100pct": 13820.0,
+    "reduction_gear_ratio": 13.54,
+    "propeller_rpm_governed": 1020.6,
+    "propeller_model": "Hamilton Standard 54H60-77 four-blade constant-speed, full-feathering, reversible",
+    "propeller_diameter_in": 162.0,
+    "propeller_diameter_ft": 13.5,
+    "propeller_diameter_m": 4.1148,
+    "propeller_rotation_viewed_from_cockpit": "clockwise (all four engines identical rotation)",
+    "inboard_prop_to_fuselage_clearance_in": 38.86,
+    "inboard_to_outboard_prop_tip_clearance_in": 8.81,
+    "inboard_prop_static_ground_clearance_in": 21.86,
+    "outboard_prop_static_ground_clearance_in": 36.5,
+    "nacelle_positions": [
+      {
+        "engine_number": 1,
+        "side": "port_outboard",
+        "bl_in": -357.2,
+        "spinner_tip_fs_in": 400.0,
+        "prop_disk_fs_in": 433.0,
+        "thrust_line_wl_in": 141.4,
+        "cowling_max_width_in": 44.0,
+        "cowling_max_height_in": 54.0,
+        "exhaust_tailpipe_exit_fs_in": 707.0,
+        "exhaust_exit_wl_in": 142.8,
+        "oil_cooler_chin_scoop_fs_in": [
+          448.0,
+          515.0
+        ],
+        "overwing_configuration": true,
+        "usd_prop_hub_m": [
+          -9.0729,
+          3.9385,
+          -0.2184
+        ],
+        "outline_fs_half_width_top_bottom_wl_in": [
+          [
+            455.0,
+            16.0,
+            157.4,
+            125.4
+          ],
+          [
+            459.0,
+            18.4,
+            164.6,
+            121.4
+          ],
+          [
+            468.0,
+            20.6,
+            173.0,
+            119.4
+          ],
+          [
+            486.0,
+            21.4,
+            177.6,
+            119.2
+          ],
+          [
+            506.0,
+            22.0,
+            178.8,
+            117.4
+          ],
+          [
+            550.0,
+            22.0,
+            172.6,
+            115.6
+          ],
+          [
+            600.0,
+            21.0,
+            165.2,
+            116.4
+          ],
+          [
+            640.0,
+            18.6,
+            159.2,
+            119.8
+          ],
+          [
+            675.0,
+            15.0,
+            154.6,
+            128.0
+          ],
+          [
+            696.0,
+            11.4,
+            152.2,
+            133.4
+          ]
+        ],
+        "outline_provenance": "measured: crown and keel lines from ext_09 and ext_14 with NASA Fig 2-2, uncertainty +-2 in"
+      },
+      {
+        "engine_number": 2,
+        "side": "port_inboard",
+        "bl_in": -187.0,
+        "spinner_tip_fs_in": 394.0,
+        "prop_disk_fs_in": 427.0,
+        "thrust_line_wl_in": 126.8,
+        "cowling_max_width_in": 47.0,
+        "cowling_max_height_in": 58.0,
+        "exhaust_tailpipe_exit_fs_in": 757.0,
+        "exhaust_exit_wl_in": 128.6,
+        "oil_cooler_chin_scoop_fs_in": [
+          442.0,
+          512.0
+        ],
+        "houses_main_landing_gear_bay": true,
+        "overwing_configuration": true,
+        "usd_prop_hub_m": [
+          -4.7498,
+          4.0909,
+          -0.5893
+        ],
+        "outline_fs_half_width_top_bottom_wl_in": [
+          [
+            449.0,
+            16.0,
+            142.8,
+            110.8
+          ],
+          [
+            453.0,
+            18.6,
+            150.0,
+            106.6
+          ],
+          [
+            462.0,
+            21.2,
+            158.6,
+            103.0
+          ],
+          [
+            480.0,
+            22.2,
+            163.0,
+            98.0
+          ],
+          [
+            500.0,
+            23.2,
+            164.0,
+            90.5
+          ],
+          [
+            515.0,
+            23.5,
+            163.0,
+            84.6
+          ],
+          [
+            545.0,
+            23.5,
+            159.8,
+            82.0
+          ],
+          [
+            585.0,
+            23.5,
+            154.8,
+            81.6
+          ],
+          [
+            635.0,
+            23.0,
+            148.4,
+            84.6
+          ],
+          [
+            675.0,
+            20.5,
+            143.4,
+            97.0
+          ],
+          [
+            715.0,
+            16.5,
+            140.0,
+            107.0
+          ],
+          [
+            744.0,
+            12.2,
+            138.6,
+            118.6
+          ]
+        ],
+        "outline_provenance": "measured: crown and keel lines from ext_09 and ext_14 with NASA Fig 2-2, uncertainty +-2 in"
+      },
+      {
+        "engine_number": 3,
+        "side": "starboard_inboard",
+        "bl_in": 187.0,
+        "spinner_tip_fs_in": 394.0,
+        "prop_disk_fs_in": 427.0,
+        "thrust_line_wl_in": 126.8,
+        "cowling_max_width_in": 47.0,
+        "cowling_max_height_in": 58.0,
+        "exhaust_tailpipe_exit_fs_in": 757.0,
+        "exhaust_exit_wl_in": 128.6,
+        "oil_cooler_chin_scoop_fs_in": [
+          442.0,
+          512.0
+        ],
+        "houses_main_landing_gear_bay": true,
+        "overwing_configuration": true,
+        "usd_prop_hub_m": [
+          4.7498,
+          4.0909,
+          -0.5893
+        ],
+        "outline_fs_half_width_top_bottom_wl_in": [
+          [
+            449.0,
+            16.0,
+            142.8,
+            110.8
+          ],
+          [
+            453.0,
+            18.6,
+            150.0,
+            106.6
+          ],
+          [
+            462.0,
+            21.2,
+            158.6,
+            103.0
+          ],
+          [
+            480.0,
+            22.2,
+            163.0,
+            98.0
+          ],
+          [
+            500.0,
+            23.2,
+            164.0,
+            90.5
+          ],
+          [
+            515.0,
+            23.5,
+            163.0,
+            84.6
+          ],
+          [
+            545.0,
+            23.5,
+            159.8,
+            82.0
+          ],
+          [
+            585.0,
+            23.5,
+            154.8,
+            81.6
+          ],
+          [
+            635.0,
+            23.0,
+            148.4,
+            84.6
+          ],
+          [
+            675.0,
+            20.5,
+            143.4,
+            97.0
+          ],
+          [
+            715.0,
+            16.5,
+            140.0,
+            107.0
+          ],
+          [
+            744.0,
+            12.2,
+            138.6,
+            118.6
+          ]
+        ],
+        "outline_provenance": "measured: crown and keel lines from ext_09 and ext_14 with NASA Fig 2-2, uncertainty +-2 in"
+      },
+      {
+        "engine_number": 4,
+        "side": "starboard_outboard",
+        "bl_in": 357.2,
+        "spinner_tip_fs_in": 400.0,
+        "prop_disk_fs_in": 433.0,
+        "thrust_line_wl_in": 141.4,
+        "cowling_max_width_in": 44.0,
+        "cowling_max_height_in": 54.0,
+        "exhaust_tailpipe_exit_fs_in": 707.0,
+        "exhaust_exit_wl_in": 142.8,
+        "oil_cooler_chin_scoop_fs_in": [
+          448.0,
+          515.0
+        ],
+        "overwing_configuration": true,
+        "usd_prop_hub_m": [
+          9.0729,
+          3.9385,
+          -0.2184
+        ],
+        "outline_fs_half_width_top_bottom_wl_in": [
+          [
+            455.0,
+            16.0,
+            157.4,
+            125.4
+          ],
+          [
+            459.0,
+            18.4,
+            164.6,
+            121.4
+          ],
+          [
+            468.0,
+            20.6,
+            173.0,
+            119.4
+          ],
+          [
+            486.0,
+            21.4,
+            177.6,
+            119.2
+          ],
+          [
+            506.0,
+            22.0,
+            178.8,
+            117.4
+          ],
+          [
+            550.0,
+            22.0,
+            172.6,
+            115.6
+          ],
+          [
+            600.0,
+            21.0,
+            165.2,
+            116.4
+          ],
+          [
+            640.0,
+            18.6,
+            159.2,
+            119.8
+          ],
+          [
+            675.0,
+            15.0,
+            154.6,
+            128.0
+          ],
+          [
+            696.0,
+            11.4,
+            152.2,
+            133.4
+          ]
+        ],
+        "outline_provenance": "measured: crown and keel lines from ext_09 and ext_14 with NASA Fig 2-2, uncertainty +-2 in"
+      }
+    ],
+    "provenance": "sourced + geometrically closed: NASA 548-HDBK-0001 Sec 2.2.11 & Fig 2-2 (BL 187.0 from 31'2\" tread & 3'2.86\" fuselage clearance; BL 357.2 from 8.81\" prop-tip gap & 5 deg dihedral; prop ground clearances 1'9.86\" & 3'0.5\" close within 0.02 in)"
+  },
+  "landing_gear": {
+    "configuration": "tricycle_retractable_dual_wheel_all_three_legs",
+    "wheelbase_ft": 29.67,
+    "wheelbase_in": 356.0,
+    "main_track_tread_ft": 31.167,
+    "main_track_tread_in": 374.0,
+    "static_ground_line_angle_deg": 0.8137,
+    "static_ground_line_callout": "0 deg 48' 49.2\"",
+    "tail_strike_clearance_angle_deg": 10.8142,
+    "tail_strike_callout": "10 deg 48' 51\"",
+    "nose_gear": {
+      "wheels": "dual_wheel_steerable",
+      "tire_spec": "28 x 7.7, 14-ply rating",
+      "tire_outer_diameter_in": 28.0,
+      "tire_width_in": 7.7,
+      "static_rolling_radius_in": 11.85,
+      "static_axle_fs_in": 265.0,
+      "static_axle_bl_in": 0.0,
+      "static_axle_wl_in": 43.2,
+      "ground_contact_wl_in": 31.35,
+      "dual_wheel_spacing_in": 13.5,
+      "retraction": "forward_into_nose_bay_FS_195_to_270",
+      "doors": "twin_side_hinged_clamshell_aft_doors_open_on_ground_with_crew_name_stencils",
+      "usd_static_axle_m": [
+        0.0,
+        8.2057,
+        -2.7127
+      ],
+      "usd_ground_contact_m": [
+        0.0,
+        8.2057,
+        -3.0137
+      ]
+    },
+    "main_gear_port_and_starboard": {
+      "wheels": "dual_wheel_per_strut",
+      "tire_spec": "40 x 14, 26-ply rating",
+      "tire_outer_diameter_in": 40.0,
+      "tire_width_in": 14.0,
+      "static_rolling_radius_in": 15.8,
+      "static_axle_fs_in": 621.0,
+      "static_axle_bl_in": [
+        -187.0,
+        187.0
+      ],
+      "static_axle_wl_in": 42.1,
+      "ground_contact_wl_in": 26.3,
+      "dual_wheel_spacing_in": 26.0,
+      "retraction": "forward_into_inboard_nacelles_2_and_3_FS_515_to_635",
+      "doors": "clamshell_bay_doors_close_after_extension_except_aft_strut_door",
+      "usd_port_axle_m": [
+        -4.7498,
+        -0.8367,
+        -2.7407
+      ],
+      "usd_starboard_axle_m": [
+        4.7498,
+        -0.8367,
+        -2.7407
+      ],
+      "usd_port_contact_m": [
+        -4.7498,
+        -0.8367,
+        -3.142
+      ],
+      "usd_starboard_contact_m": [
+        4.7498,
+        -0.8367,
+        -3.142
+      ]
+    },
+    "provenance": "sourced: NASA 548-HDBK-0001 Sec 2.2.10 & Fig 2-2; wheel hub color (gloss white) and door geometry verified in ext_02, ext_03, ext_04, ext_05, ext_06"
+  },
+  "weights_fuel_and_performance": {
+    "mtow_lb": 135000.0,
+    "max_landing_weight_lb": 114000.0,
+    "mzfw_lb": 77200.0,
+    "oew_wp3d_typical_lb": 72000.0,
+    "science_payload_cabin_lb": 5000.0,
+    "fuel_capacity_max_p3_us_gal": 9200.0,
+    "fuel_capacity_wp3d_mission_lb": 58000.0,
+    "fuel_usable_mission_lb": 48000.0,
+    "fuel_tanks": "5_tanks_4_integral_wing_plus_1_center_fuselage_bladder",
+    "fuel_burn_rate_lb_per_hr": [
+      4500.0,
+      6000.0
+    ],
+    "service_ceiling_ft": {
+      "normal_noaa_rvsm": 25000,
+      "max_light_weight": 28000,
+      "theoretical_85klb": 32000
+    },
+    "speeds_kt": {
+      "vmo_sea_level_to_15k_kias": 300,
+      "vmo_135klb_kias": 235,
+      "max_level_speed_15k_ktas": 411,
+      "high_altitude_cruise_25k_ktas": 328,
+      "hurricane_penetration_research_kias": [
+        200,
+        250
+      ],
+      "stall_buffet_133500lb_0aob_kias": {
+        "clean": 141,
+        "maneuver_flaps": 135,
+        "takeoff_flaps_gear": 126,
+        "land_flaps_gear": 120
+      },
+      "stall_buffet_100000lb_0aob_kias": {
+        "clean": 122,
+        "maneuver_flaps": 116,
+        "takeoff_flaps_gear": 109,
+        "land_flaps_gear": 104
+      },
+      "stall_buffet_70000lb_0aob_kias": {
+        "clean": 102,
+        "maneuver_flaps": 97,
+        "takeoff_flaps_gear": 91,
+        "land_flaps_gear": 87
+      }
+    },
+    "sea_level_climb_rate_fpm": [
+      2500,
+      3140
+    ],
+    "endurance_hours": {
+      "low_alt_hurricane": 8.0,
+      "med_alt": 10.0,
+      "high_alt_ferry": 11.5
+    },
+    "range_nm": {
+      "low_alt": 2400,
+      "med_alt": 3000,
+      "high_alt_ferry": 3800
+    },
+    "load_factors_g": {
+      "under_125klb": [
+        0.0,
+        2.5
+      ],
+      "125k_to_135klb": [
+        0.0,
+        2.0
+      ]
+    },
+    "provenance": "sourced: NASA 548-HDBK-0001 Sec 2.3, 2.4, 2.5, Tables 2-1/2-3/2-4/3-1 + NOAA OMAO WP-3D Fact Sheet"
+  }
+}

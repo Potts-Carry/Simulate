@@ -31,8 +31,16 @@ fn every_authored_token_names_a_channel() {
         ("magnetos", ControlChannel::Magnetos),
         ("ignition_master", ControlChannel::IgnitionMaster),
         ("throttle_right", ControlChannel::Throttle(1)),
+        ("throttle_0", ControlChannel::Throttle(0)),
+        ("throttle_1", ControlChannel::Throttle(1)),
+        ("throttle_2", ControlChannel::Throttle(2)),
+        ("throttle_3", ControlChannel::Throttle(3)),
         ("propeller_left", ControlChannel::Propeller(0)),
+        ("propeller_2", ControlChannel::Propeller(2)),
+        ("propeller_3", ControlChannel::Propeller(3)),
         ("mixture_right", ControlChannel::Mixture(1)),
+        ("mixture_2", ControlChannel::Mixture(2)),
+        ("mixture_3", ControlChannel::Mixture(3)),
         ("trim_elevator", ControlChannel::Trim(1)),
         ("trim_rudder", ControlChannel::Trim(2)),
         ("flap_selector", ControlChannel::FlapSelector),
@@ -51,10 +59,12 @@ fn every_authored_token_names_a_channel() {
     for unknown in [
         "",
         "throttle_centre",
+        "throttle_4",
         "trim_flap",
         "gear",
         "pitch_left",
         "window_top",
+        "window_2",
     ] {
         assert_eq!(ControlChannel::from_token(unknown), None, "{unknown}");
     }
@@ -281,5 +291,47 @@ fn the_two_b5_selectors_turn_towards_the_same_both_index() {
                 "{key} {switch:?} {index}"
             );
         }
+    }
+}
+
+#[test]
+fn four_engine_control_channels_and_prop_paths_resolve_independently() {
+    let controls = CockpitControls {
+        throttle_norm: [0.1, 0.2],
+        throttle_extra: [0.3, 0.4],
+        prop_norm: [0.5, 0.6],
+        prop_extra: [0.7, 0.8],
+        mixture_norm: [0.25, 0.5],
+        mixture_extra: [0.75, 1.0],
+        ..CockpitControls::default()
+    };
+    for i in 0..4 {
+        assert!(
+            (ControlChannel::Throttle(i).value(&controls) - (i as f64 + 1.0) * 0.1).abs() < 1e-9
+        );
+        assert!(
+            (ControlChannel::Propeller(i).value(&controls) - (0.5 + i as f64 * 0.1)).abs() < 1e-9
+        );
+        assert!(
+            (ControlChannel::Mixture(i).value(&controls) - (i as f64 + 1.0) * 0.25).abs() < 1e-9
+        );
+    }
+    for (path, idx) in [
+        ("/Wp3d/Prop1/Blade0", 0),
+        ("/Wp3d/Prop2/Blade0", 1),
+        ("/Wp3d/Prop3/Blade0", 2),
+        ("/Wp3d/Prop4/Blade0", 3),
+        ("/Wp3d/PropDisc1", 0),
+        ("/Wp3d/PropDisc4", 3),
+        ("/Generic/PropEngine2/Hub", 2),
+        ("/P38g/PropRight/Blade0", 1),
+        ("/P38g/PropDiscRight", 1),
+        ("/C172/Powerplant/PropellerHub", 0),
+    ] {
+        assert_eq!(
+            crate::usd_aircraft::joints::engine_index_for_path(path),
+            idx,
+            "{path}"
+        );
     }
 }

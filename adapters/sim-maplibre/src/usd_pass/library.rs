@@ -29,6 +29,8 @@ pub enum OwnshipVisualKind {
     C172p,
     /// Procedural Lockheed P-38G Lightning twin-boom fighter (`UsdAircraftAsset::p38g`).
     P38g,
+    /// Procedural Lockheed WP-3D Orion NOAA Hurricane Hunter (`UsdAircraftAsset::wp3d`).
+    Wp3d,
     /// Procedural fixed-wing trainer / corridor UAV (`UsdAircraftAsset::fixed_wing_uav`).
     FixedWingUav,
     /// Procedural Holybro X500 quadrotor (`UsdAircraftAsset::x500_quadrotor`).
@@ -56,6 +58,8 @@ pub(crate) enum AssetKey {
     TrafficModel(TrafficModelId),
     /// [`UsdAircraftAsset::p38g`].
     P38g,
+    /// [`UsdAircraftAsset::wp3d`].
+    Wp3d,
     /// [`UsdAircraftAsset::fixed_wing_uav`].
     FixedWingUav,
     /// [`UsdAircraftAsset::x500_quadrotor`].
@@ -76,6 +80,7 @@ impl OwnshipVisualKind {
             Self::C172 => Some(AssetKey::C172Tail),
             Self::C172p => Some(AssetKey::C172pTail),
             Self::P38g => Some(AssetKey::P38g),
+            Self::Wp3d => Some(AssetKey::Wp3d),
             Self::FixedWingUav => Some(AssetKey::FixedWingUav),
             Self::QuadrotorX500 => Some(AssetKey::QuadrotorX500),
             Self::LunarLander => Some(AssetKey::LunarLander),
@@ -91,6 +96,7 @@ fn ownship_airframe(
 ) -> Result<Option<Arc<UsdAircraftAsset>>, MapAdapterError> {
     match kind {
         OwnshipVisualKind::P38g => UsdAircraftAsset::p38g_shared().map(Some),
+        OwnshipVisualKind::Wp3d => UsdAircraftAsset::wp3d_shared().map(Some),
         OwnshipVisualKind::FixedWingUav => UsdAircraftAsset::fixed_wing_uav_shared().map(Some),
         OwnshipVisualKind::QuadrotorX500 => UsdAircraftAsset::x500_quadrotor_shared().map(Some),
         OwnshipVisualKind::LunarLander => UsdAircraftAsset::lunar_lander_shared().map(Some),

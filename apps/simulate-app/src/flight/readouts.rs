@@ -7,7 +7,7 @@ use glam::DVec3;
 use sim_core::{AirframeArticulation, EngineStatus, SystemControls, VehicleState};
 use sim_pack::{
     AirspeedEnvelope, LoadedSyspack, PitotStaticCalibration, ResolvedAirspeedEnvelope,
-    builtin_c172p_package, builtin_c172s_package, builtin_p38g_package,
+    builtin_c172p_package, builtin_c172s_package, builtin_p38g_package, builtin_wp3d_package,
 };
 use sim_scenario::ScenarioProfile;
 use syspack::InstrumentPackDocument;
@@ -30,6 +30,7 @@ struct CachedAeroSpecs {
 static C172_SPECS: OnceLock<CachedAeroSpecs> = OnceLock::new();
 static C172P_SPECS: OnceLock<CachedAeroSpecs> = OnceLock::new();
 static P38_SPECS: OnceLock<CachedAeroSpecs> = OnceLock::new();
+static WP3D_SPECS: OnceLock<CachedAeroSpecs> = OnceLock::new();
 
 fn package_aero_specs(pkg: Result<LoadedSyspack, sim_pack::PackError>) -> CachedAeroSpecs {
     let Ok(pkg) = pkg else {
@@ -79,6 +80,10 @@ fn cached_p38_specs() -> &'static CachedAeroSpecs {
     P38_SPECS.get_or_init(|| package_aero_specs(builtin_p38g_package()))
 }
 
+fn cached_wp3d_specs() -> &'static CachedAeroSpecs {
+    WP3D_SPECS.get_or_init(|| package_aero_specs(builtin_wp3d_package()))
+}
+
 impl Flight {
     fn active_aero_specs(&self) -> Option<&'static CachedAeroSpecs> {
         match &self.mode {
@@ -89,6 +94,7 @@ impl Flight {
                 | FreeFlightVehicle::Kinematic => Some(cached_c172_specs()),
                 FreeFlightVehicle::JsbsimC172p => Some(cached_c172p_specs()),
                 FreeFlightVehicle::JsbsimP38g => Some(cached_p38_specs()),
+                FreeFlightVehicle::JsbsimWp3d => Some(cached_wp3d_specs()),
                 FreeFlightVehicle::AviateX500Direct | FreeFlightVehicle::External(_) => None,
             },
             Mode::Space(_) => None,

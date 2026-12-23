@@ -6751,6 +6751,7 @@ dependencies = [
  "sim-raketa",
  "sim-render",
  "sim-scenery",
+ "sim-wp3d",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -7077,6 +7078,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim-wp3d"
+version = "0.1.0"
+dependencies = [
+ "earcut",
+ "glam 0.33.12",
+ "image",
+ "openusd",
+ "serde_json",
+ "syspack",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "sim-x500"
 version = "0.1.0"
 dependencies = [
@@ -7188,6 +7202,7 @@ dependencies = [
  "sim-spacetime",
  "sim-universe",
  "sim-weather",
+ "sim-wp3d",
  "syspack",
  "thiserror 2.0.21",
  "tokio",

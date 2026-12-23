@@ -85,6 +85,7 @@ cargo run -p simulate-app --release -- --render-flock-videos videos
 | `sim-apollo` | `vehicles/apollo-11` | Apollo 11 LM and CSM packages and their sensors |
 | `sim-hst` | `vehicles/hst` | Post-SM4 Hubble Space Telescope package and Soft Capture Mechanism (`SCM`) |
 | `sim-p38g` | `vehicles/p38g` | Lockheed P-38G Lightning package |
+| `sim-wp3d` | `vehicles/wp3d` | Lockheed WP-3D Orion hurricane hunter package (NOAA N42RF and N43RF) |
 | `sim-raketa` | `vehicles/raketa` | Raketa test rocket |
 | `sim-x500` | `vehicles/x500` | Holybro X500 V2 quadrotor package with a three-axis gimbal |
 | `sim-aviate` | `adapters/sim-aviate` | Aviate flight controller, in-process (Tier 0) and shared-memory (Tier 1) |

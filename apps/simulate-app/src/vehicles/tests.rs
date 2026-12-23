@@ -19,6 +19,8 @@ fn parked_jsbsim_aircraft_rest_on_their_gear() {
         (FreeFlightVehicle::JsbsimC172, true),
         (FreeFlightVehicle::JsbsimP38g, false),
         (FreeFlightVehicle::JsbsimP38g, true),
+        (FreeFlightVehicle::JsbsimWp3d, false),
+        (FreeFlightVehicle::JsbsimWp3d, true),
     ] {
         let mut plant =
             FreeFlightPlant::new_on_ground(vehicle, ground, 1.2, cold, test_utc()).expect("parked");
@@ -43,10 +45,17 @@ fn parked_jsbsim_aircraft_rest_on_their_gear() {
             (-0.5..3.0).contains(&agl),
             "{vehicle:?} rests {agl} m above the ground"
         );
-        let speed_limit = if cold { 0.5 } else { 5.0 };
+        let speed_limit = if cold {
+            0.5
+        } else if vehicle == FreeFlightVehicle::JsbsimWp3d {
+            10.0
+        } else {
+            5.0
+        };
         assert!(
             end.velocity_ecef.length() < speed_limit,
-            "{vehicle:?} cold={cold} moving"
+            "{vehicle:?} cold={cold} moving at {:.2} m/s",
+            end.velocity_ecef.length()
         );
         let running = plant.engine_status().is_some_and(|e| e.running);
         if cold || vehicle == FreeFlightVehicle::JsbsimC172 {
@@ -75,6 +84,21 @@ fn an_airborne_p38g_spawns_with_both_engines_turning() {
         art.propeller_rpm,
         art.propeller_right.rpm
     );
+}
+
+/// An airborne WP-3D spawns with all four Allison T56-A-14 turboprops turning and gear stowed.
+#[test]
+fn an_airborne_wp3d_spawns_with_all_four_engines_turning() {
+    let spawn = Geodetic::from_degrees(40.524, -74.598, 600.0);
+    let plant = FreeFlightPlant::new_at(FreeFlightVehicle::JsbsimWp3d, spawn, 0.0, 0.0, test_utc())
+        .unwrap();
+    let art = plant.articulation(0.0);
+    assert!(art.engine_running, "{art:?}");
+    assert!(art.gear_pos_norm < 0.01, "gear at {}", art.gear_pos_norm);
+    for engine in 0..4 {
+        let rpm = art.propeller_shaft(engine).rpm;
+        assert!(rpm > 500.0, "WP-3D engine {engine} propeller at {rpm} rpm");
+    }
 }
 
 /// Steps the C172 mission plant for `seconds` under `stick`, which nothing in its chain

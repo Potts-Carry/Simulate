@@ -28,9 +28,16 @@ const USAAF_1943_FIGHTER_ARTWORK: &[u8] =
     include_bytes!("../../../instruments/usaaf-1943-fighter/artwork.json");
 const USAAF_1943_FIGHTER_PROVENANCE: &[u8] =
     include_bytes!("../../../instruments/usaaf-1943-fighter/PROVENANCE.md");
+const WP3D_ORION_MANIFEST: &[u8] = include_bytes!("../../../instruments/wp3d-orion/syspack.json");
+const WP3D_ORION_INSTRUMENTS: &[u8] =
+    include_bytes!("../../../instruments/wp3d-orion/instruments.json");
+const WP3D_ORION_ARTWORK: &[u8] = include_bytes!("../../../instruments/wp3d-orion/artwork.json");
+const WP3D_ORION_PROVENANCE: &[u8] =
+    include_bytes!("../../../instruments/wp3d-orion/PROVENANCE.md");
 
 /// Ids of the instrument packs shipped in the binary.
-pub const BUILTIN_INSTRUMENT_PACKS: [&str; 2] = ["ga-analog-six-pack", "usaaf-1943-fighter"];
+pub const BUILTIN_INSTRUMENT_PACKS: [&str; 3] =
+    ["ga-analog-six-pack", "usaaf-1943-fighter", "wp3d-orion"];
 
 /// The shipped instrument pack with `id`, as package files.
 #[must_use]
@@ -46,6 +53,14 @@ pub fn builtin_instrument_pack_source(id: &str) -> Option<MemoryPackageSource> {
                 (syspack::INSTRUMENTS_ASSET, USAAF_1943_FIGHTER_INSTRUMENTS),
                 ("artwork.json", USAAF_1943_FIGHTER_ARTWORK),
                 ("PROVENANCE.md", USAAF_1943_FIGHTER_PROVENANCE),
+            ],
+        )),
+        "wp3d-orion" => Some(MemoryPackageSource::from_embedded(
+            WP3D_ORION_MANIFEST,
+            &[
+                (syspack::INSTRUMENTS_ASSET, WP3D_ORION_INSTRUMENTS),
+                ("artwork.json", WP3D_ORION_ARTWORK),
+                ("PROVENANCE.md", WP3D_ORION_PROVENANCE),
             ],
         )),
         _ => None,

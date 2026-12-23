@@ -7,7 +7,7 @@ use syspack::PackageSource;
 
 use crate::{
     ExternalLiveryBundle, LiveryCatalog, LoadedSyspack, PackError, VehicleLivery,
-    builtin_c172s_package, builtin_p38g_package,
+    builtin_c172s_package, builtin_p38g_package, builtin_wp3d_package,
 };
 #[cfg(not(feature = "web-lazy-hangar"))]
 use crate::{builtin_c172p_package, builtin_x500_package};
@@ -110,6 +110,8 @@ fn default_family_for(id: &str, name: &str) -> (String, String) {
         ("p38".to_owned(), "Lockheed P-38 Lightning".to_owned())
     } else if id.starts_with("x500") {
         ("x500".to_owned(), "Holybro X500 V2".to_owned())
+    } else if id.starts_with("wp3d") || matches!(id, "p3" | "p3a" | "p3b" | "p3c") {
+        ("p3".to_owned(), "Lockheed P-3 / WP-3D Orion".to_owned())
     } else {
         (id.to_owned(), name.to_owned())
     }
@@ -123,7 +125,8 @@ pub struct VariantRegistry {
 }
 
 impl VariantRegistry {
-    /// Builds the registry seeded with all built-in vehicle variants (`c172s`, `c172p`, `p38g`, `x500`).
+    /// Builds the registry seeded with all built-in vehicle variants (`c172s`, `c172p`, `p38g`, `x500`,
+    /// `wp3d`).
     /// Under `web-lazy-hangar`, `c172p` and `x500` are registered once their `.simpack` archive is
     /// installed into the runtime store via [`Self::install_runtime_pack`].
     pub fn builtin() -> Result<Self, PackError> {
@@ -137,9 +140,14 @@ impl VariantRegistry {
             builtin_c172p_package()?,
             builtin_p38g_package()?,
             builtin_x500_package()?,
+            builtin_wp3d_package()?,
         ];
         #[cfg(feature = "web-lazy-hangar")]
-        let packages = [builtin_c172s_package()?, builtin_p38g_package()?];
+        let packages = [
+            builtin_c172s_package()?,
+            builtin_p38g_package()?,
+            builtin_wp3d_package()?,
+        ];
         for package in packages {
             registry.insert_descriptor(VariantDescriptor::from_package(package, false));
         }
@@ -155,7 +163,7 @@ impl VariantRegistry {
     /// Loads an installed runtime `.simpack` package and inserts or updates its descriptor.
     pub fn install_runtime_pack(&mut self, pack_id: &str) -> Result<String, PackError> {
         let package = crate::runtime_loaded_package(pack_id)?;
-        let is_external = !matches!(pack_id, "c172s" | "c172p" | "p38g" | "x500");
+        let is_external = !matches!(pack_id, "c172s" | "c172p" | "p38g" | "x500" | "wp3d");
         let descriptor = VariantDescriptor::from_package(package, is_external);
         let id = descriptor.id.clone();
         self.insert_descriptor(descriptor);

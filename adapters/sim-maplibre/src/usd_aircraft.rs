@@ -362,10 +362,6 @@ impl UsdAircraftAsset {
         shutter_s: f64,
     ) -> Vec<UsdPartDraw> {
         let mount_vib = joints::mount_vibration_matrix(articulation.engine_vibration_rad);
-        let props = (
-            articulation.propeller_visual_for_engine(0, shutter_s),
-            articulation.propeller_visual_for_engine(1, shutter_s),
-        );
         let mut draws = Vec::with_capacity(self.parts.len());
         // Keep the unpowered lens visible by reflection alone. The electrical
         // controls scale emission from zero to the existing full-power levels.
@@ -385,20 +381,14 @@ impl UsdAircraftAsset {
             if gear_stowed && is_retracting_gear(part.role) {
                 continue;
             }
-            let (opacity, emissive_scale, is_prop_disc, prop_vis) = match part.role {
-                PartRole::PropellerBlades | PartRole::PropellerDisc => {
-                    let right = part.prim_path.contains("PropRight")
-                        || part.prim_path == "/P38g/PropDiscRight";
-                    let vis = if right { props.1 } else { props.0 };
-                    if part.role == PartRole::PropellerDisc {
-                        (vis.disc_opacity, 1.0, true, Some(vis))
-                    } else {
-                        (vis.blade_opacity, 1.0, false, Some(vis))
-                    }
-                }
-                PartRole::BeaconLight => (part.material.opacity, beacon_emissive, false, None),
-                PartRole::LandingLight => (part.material.opacity, land_emissive, false, None),
-                _ => (part.material.opacity, 1.0, false, None),
+            let engine_idx = joints::engine_index_for_path(&part.prim_path);
+            let prop_vis = articulation.propeller_visual_for_engine(engine_idx, shutter_s);
+            let (opacity, emissive_scale, is_prop_disc) = match part.role {
+                PartRole::PropellerBlades => (prop_vis.blade_opacity, 1.0, false),
+                PartRole::PropellerDisc => (prop_vis.disc_opacity, 1.0, true),
+                PartRole::BeaconLight => (part.material.opacity, beacon_emissive, false),
+                PartRole::LandingLight => (part.material.opacity, land_emissive, false),
+                _ => (part.material.opacity, 1.0, false),
             };
             if opacity <= 0.005 {
                 continue;
@@ -408,16 +398,22 @@ impl UsdAircraftAsset {
             } else {
                 mount_vib * part.rest_to_aircraft
             };
-            let (prop_phase_rad, blade_pitch_rad, shutter_blur_rad) =
-                pack_prop_blur(part, is_prop_disc, prop_vis);
             draws.push(UsdPartDraw {
                 part_index,
                 part_to_aircraft,
                 opacity,
                 emissive_scale,
-                prop_phase_rad,
-                blade_pitch_rad,
-                shutter_blur_rad,
+                // Positive Y rotation moves the +X blade towards -Z in disc UV.
+                prop_phase_rad: if is_prop_disc
+                    && (part.prim_path.starts_with("/P38g/")
+                        || part.prim_path.starts_with("/Wp3d/"))
+                {
+                    (-prop_vis.phase_rad).rem_euclid(std::f32::consts::TAU)
+                } else {
+                    prop_vis.phase_rad
+                },
+                blade_pitch_rad: prop_vis.blade_angle_deg.to_radians(),
+                shutter_blur_rad: prop_vis.shutter_blur_angle_rad,
                 is_prop_disc,
             });
         }
@@ -439,26 +435,6 @@ const fn is_retracting_gear(role: PartRole) -> bool {
             | PartRole::WheelRight
             | PartRole::LandingLight
     )
-}
-
-fn pack_prop_blur(
-    part: &UsdMeshPart,
-    is_prop_disc: bool,
-    prop_vis: Option<sim_core::PropellerVisualState>,
-) -> (f32, f32, f32) {
-    prop_vis.map_or((0.0, 0.0, 0.0), |pv| {
-        // Positive Y rotation moves the +X blade towards -Z in disc UV.
-        let phase = if is_prop_disc && part.prim_path.starts_with("/P38g/") {
-            (-pv.phase_rad).rem_euclid(std::f32::consts::TAU)
-        } else {
-            pv.phase_rad
-        };
-        (
-            phase,
-            pv.blade_angle_deg.to_radians(),
-            pv.shutter_blur_angle_rad,
-        )
-    })
 }
 
 fn lamp_emission(power: f64, peak: f32) -> f32 {

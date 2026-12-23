@@ -1,0 +1,3735 @@
+{
+  "instruments": [
+    {
+      "id": "airspeed",
+      "name": "Airspeed indicator, Kollsman/Lockheed WP-3D class, 40-450 kt",
+      "bezel": "ThreeAndOneEighthInch",
+      "source": "pitot_static.pitot_static",
+      "needle": {
+        "natural_frequency_rad_s": 12.0,
+        "damping_ratio": 0.75
+      },
+      "markings": [
+        {
+          "Arc": {
+            "from": 112.0,
+            "to": 180.0,
+            "colour": "White"
+          }
+        },
+        {
+          "Arc": {
+            "from": 131.0,
+            "to": 300.0,
+            "colour": "Green"
+          }
+        },
+        {
+          "Arc": {
+            "from": 300.0,
+            "to": 405.0,
+            "colour": "Yellow"
+          }
+        },
+        {
+          "Radial": {
+            "at": 405.0,
+            "colour": "Red"
+          }
+        }
+      ],
+      "kind": {
+        "Airspeed": {
+          "units": "Knots",
+          "scale": [
+            {
+              "value": 0.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 40.0,
+              "angle_deg": 18.0
+            },
+            {
+              "value": 60.0,
+              "angle_deg": 36.0
+            },
+            {
+              "value": 80.0,
+              "angle_deg": 60.0
+            },
+            {
+              "value": 100.0,
+              "angle_deg": 88.0
+            },
+            {
+              "value": 120.0,
+              "angle_deg": 116.0
+            },
+            {
+              "value": 150.0,
+              "angle_deg": 154.0
+            },
+            {
+              "value": 180.0,
+              "angle_deg": 186.0
+            },
+            {
+              "value": 200.0,
+              "angle_deg": 206.0
+            },
+            {
+              "value": 250.0,
+              "angle_deg": 244.0
+            },
+            {
+              "value": 300.0,
+              "angle_deg": 276.0
+            },
+            {
+              "value": 350.0,
+              "angle_deg": 304.0
+            },
+            {
+              "value": 400.0,
+              "angle_deg": 328.0
+            },
+            {
+              "value": 450.0,
+              "angle_deg": 346.0
+            }
+          ],
+          "instrument_error": []
+        }
+      },
+      "dial": {
+        "reference_deg": 0.0,
+        "face_diameter_m": 0.068,
+        "graduations": [
+          {
+            "from": 40.0,
+            "to": 200.0,
+            "every": 5.0
+          },
+          {
+            "from": 210.0,
+            "to": 450.0,
+            "every": 10.0
+          },
+          {
+            "from": 50.0,
+            "to": 450.0,
+            "every": 50.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 60.0,
+            "text": "60"
+          },
+          {
+            "value": 100.0,
+            "text": "100"
+          },
+          {
+            "value": 150.0,
+            "text": "150"
+          },
+          {
+            "value": 200.0,
+            "text": "200"
+          },
+          {
+            "value": 250.0,
+            "text": "250"
+          },
+          {
+            "value": 300.0,
+            "text": "300"
+          },
+          {
+            "value": 350.0,
+            "text": "350"
+          },
+          {
+            "value": 400.0,
+            "text": "400"
+          },
+          {
+            "value": 450.0,
+            "text": "450"
+          }
+        ],
+        "legends": [
+          {
+            "text": "AIRSPEED",
+            "at": [
+              0.0,
+              -0.24
+            ],
+            "size": 0.088
+          },
+          {
+            "text": "KNOTS",
+            "at": [
+              0.0,
+              0.24
+            ],
+            "size": 0.074
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.864,
+            "width": 0.065,
+            "tail": 0.005
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": 0.0
+          }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558",
+          "condense": 0.78,
+          "pen": 0.1667,
+          "alternates": [
+            "one.flag"
+          ]
+        }
+      }
+    },
+    {
+      "id": "altimeter",
+      "name": "Sensitive barometric altimeter, Kollsman AAU-19 class, 0-50,000 ft",
+      "bezel": "ThreeAndOneEighthInch",
+      "source": "pitot_static.pitot_static",
+      "needle": {
+        "natural_frequency_rad_s": 15.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "Altimeter": {
+          "units": "Feet",
+          "kollsman": {
+            "units": "InchesOfMercury",
+            "min": 28.1,
+            "max": 31.0
+          },
+          "aneroid_tau_s": 0.25,
+          "range": [
+            -1000.0,
+            50000.0
+          ]
+        }
+      },
+      "dial": {
+        "reference_deg": 0.0,
+        "face_diameter_m": 0.068,
+        "graduations": [
+          {
+            "from": 0.0,
+            "to": 980.0,
+            "every": 20.0
+          },
+          {
+            "from": 0.0,
+            "to": 900.0,
+            "every": 100.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0.0,
+            "text": "0"
+          },
+          {
+            "value": 100.0,
+            "text": "1"
+          },
+          {
+            "value": 400.0,
+            "text": "4"
+          },
+          {
+            "value": 500.0,
+            "text": "5"
+          },
+          {
+            "value": 600.0,
+            "text": "6"
+          },
+          {
+            "value": 700.0,
+            "text": "7"
+          },
+          {
+            "value": 800.0,
+            "text": "8"
+          },
+          {
+            "value": 900.0,
+            "text": "9"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0.0,
+              -0.18
+            ],
+            "text": "ALT",
+            "size": 0.098
+          },
+          {
+            "at": [
+              0.0,
+              0.34
+            ],
+            "text": "100 FT",
+            "size": 0.064
+          },
+          {
+            "at": [
+              0.651,
+              -0.275
+            ],
+            "text": "2",
+            "size": 0.184
+          },
+          {
+            "at": [
+              0.651,
+              0.275
+            ],
+            "text": "3",
+            "size": 0.184
+          }
+        ],
+        "luminous": true,
+        "on_failure": {
+          "Park": {
+            "angle_deg": 0.0
+          }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558",
+          "condense": 0.78,
+          "pen": 0.1667,
+          "alternates": [
+            "one.flag"
+          ]
+        }
+      }
+    },
+    {
+      "id": "vertical_speed",
+      "name": "Vertical speed indicator, MIL-I-5079 / WP-3D class, +/-6,000 fpm",
+      "bezel": "ThreeAndOneEighthInch",
+      "source": "pitot_static.pitot_static",
+      "needle": {
+        "natural_frequency_rad_s": 10.0,
+        "damping_ratio": 0.75
+      },
+      "kind": {
+        "VerticalSpeed": {
+          "units": "FeetPerMinute",
+          "scale": [
+            {
+              "value": -6000.0,
+              "angle_deg": -169.6
+            },
+            {
+              "value": -5000.0,
+              "angle_deg": -149.2
+            },
+            {
+              "value": -4000.0,
+              "angle_deg": -129.0
+            },
+            {
+              "value": -3000.0,
+              "angle_deg": -106.5
+            },
+            {
+              "value": -2000.0,
+              "angle_deg": -79.8
+            },
+            {
+              "value": -1000.0,
+              "angle_deg": -45.4
+            },
+            {
+              "value": -500.0,
+              "angle_deg": -23.5
+            },
+            {
+              "value": 0.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 500.0,
+              "angle_deg": 23.5
+            },
+            {
+              "value": 1000.0,
+              "angle_deg": 45.4
+            },
+            {
+              "value": 2000.0,
+              "angle_deg": 79.8
+            },
+            {
+              "value": 3000.0,
+              "angle_deg": 106.5
+            },
+            {
+              "value": 4000.0,
+              "angle_deg": 129.0
+            },
+            {
+              "value": 5000.0,
+              "angle_deg": 149.2
+            },
+            {
+              "value": 6000.0,
+              "angle_deg": 169.6
+            }
+          ],
+          "leak_tau_s": 5.5
+        }
+      },
+      "dial": {
+        "reference_deg": -90.0,
+        "face_diameter_m": 0.068,
+        "graduations": [
+          {
+            "from": -1000.0,
+            "to": 1000.0,
+            "every": 100.0
+          },
+          {
+            "from": -2000.0,
+            "to": -1200.0,
+            "every": 200.0
+          },
+          {
+            "from": 1200.0,
+            "to": 2000.0,
+            "every": 200.0
+          },
+          {
+            "from": -5500.0,
+            "to": -2500.0,
+            "every": 500.0
+          },
+          {
+            "from": 2500.0,
+            "to": 5500.0,
+            "every": 500.0
+          },
+          {
+            "from": -6000.0,
+            "to": -1000.0,
+            "every": 1000.0,
+            "major": true
+          },
+          {
+            "from": 1000.0,
+            "to": 6000.0,
+            "every": 1000.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": -4000.0,
+            "text": "4"
+          },
+          {
+            "value": -2000.0,
+            "text": "2"
+          },
+          {
+            "value": -1000.0,
+            "text": "1"
+          },
+          {
+            "value": 0.0,
+            "text": "0"
+          },
+          {
+            "value": 1000.0,
+            "text": "1"
+          },
+          {
+            "value": 2000.0,
+            "text": "2"
+          },
+          {
+            "value": 4000.0,
+            "text": "4"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              -0.54,
+              -0.22
+            ],
+            "text": "UP",
+            "size": 0.075
+          },
+          {
+            "at": [
+              -0.5,
+              0.22
+            ],
+            "text": "DN",
+            "size": 0.075
+          },
+          {
+            "at": [
+              0.02,
+              -0.2
+            ],
+            "text": "VERTICAL",
+            "size": 0.084
+          },
+          {
+            "at": [
+              0.02,
+              -0.09
+            ],
+            "text": "SPEED",
+            "size": 0.074
+          },
+          {
+            "at": [
+              0.02,
+              0.14
+            ],
+            "text": "1000 FPM",
+            "size": 0.062
+          },
+          {
+            "at": [
+              0.717,
+              0.0
+            ],
+            "text": "6",
+            "size": 0.166
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.909,
+            "width": 0.067,
+            "tail": 0.005
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -90.0
+          }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558",
+          "condense": 0.78,
+          "pen": 0.1667,
+          "alternates": [
+            "one.flag"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gyro_horizon",
+      "name": "Attitude Director Indicator (ADI), WP-3D Captain station",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.10795
+        }
+      },
+      "source": "system.attitude",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "GyroHorizon"
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "directional_gyro",
+      "name": "Horizontal Situation Indicator (HSI), WP-3D Captain station",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.10795
+        }
+      },
+      "source": "system.heading",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "DirectionalGyro"
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "turn_and_bank",
+      "name": "Turn and slip indicator, MIL-I-5092 class, WP-3D Captain station",
+      "bezel": "ThreeAndOneEighthInch",
+      "source": "system.turn",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "TurnAndBank"
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "magnetic_compass",
+      "name": "Standby magnetic compass, glareshield center mount",
+      "bezel": {
+        "Custom": {
+          "diameter_m": 0.0762
+        }
+      },
+      "source": "system.magnetic_heading",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "MagneticCompass"
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "clock",
+      "name": "Eight-day elapsed-time aircraft clock, WP-3D flight deck",
+      "bezel": "TwoAndOneQuarterInch",
+      "source": "system.clock",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "kind": {
+        "Direct": {
+          "instrument": "Clock"
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "torque_0",
+      "name": "Shaft horsepower / torquemeter indicator, Engine #1 (Allison T56-A-14), 0-5,000 SHP",
+      "bezel": "ThreeAndOneEighthInch",
+      "source": "engine[0].torque",
+      "needle": {
+        "natural_frequency_rad_s": 10.0,
+        "damping_ratio": 0.8
+      },
+      "markings": [
+        {
+          "Arc": {
+            "from": 500.0,
+            "to": 4200.0,
+            "colour": "Green"
+          }
+        },
+        {
+          "Arc": {
+            "from": 4200.0,
+            "to": 4600.0,
+            "colour": "Yellow"
+          }
+        },
+        {
+          "Radial": {
+            "at": 4600.0,
+            "colour": "Red"
+          }
+        }
+      ],
+      "kind": {
+        "PressureGauge": {
+          "units": "PoundsPerSquareInch",
+          "scale": [
+            {
+              "value": 0.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 1000.0,
+              "angle_deg": 60.0
+            },
+            {
+              "value": 2000.0,
+              "angle_deg": 120.0
+            },
+            {
+              "value": 3000.0,
+              "angle_deg": 180.0
+            },
+            {
+              "value": 4000.0,
+              "angle_deg": 240.0
+            },
+            {
+              "value": 5000.0,
+              "angle_deg": 300.0
+            }
+          ],
+          "line_tau_s": 0.25
+        }
+      },
+      "dial": {
+        "reference_deg": -150.0,
+        "face_diameter_m": 0.068,
+        "graduations": [
+          {
+            "from": 0.0,
+            "to": 5000.0,
+            "every": 100.0
+          },
+          {
+            "from": 0.0,
+            "to": 5000.0,
+            "every": 500.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0.0,
+            "text": "0"
+          },
+          {
+            "value": 1000.0,
+            "text": "1"
+          },
+          {
+            "value": 2000.0,
+            "text": "2"
+          },
+          {
+            "value": 3000.0,
+            "text": "3"
+          },
+          {
+            "value": 4000.0,
+            "text": "4"
+          },
+          {
+            "value": 5000.0,
+            "text": "5"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0.0,
+              -0.26
+            ],
+            "text": "TORQUE",
+            "size": 0.095
+          },
+          {
+            "at": [
+              0.0,
+              -0.13
+            ],
+            "text": "SHP X 1000",
+            "size": 0.066
+          },
+          {
+            "at": [
+              0.0,
+              0.36
+            ],
+            "text": "ENG 1",
+            "size": 0.095
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.85,
+            "width": 0.068,
+            "tail": 0.015
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -150.0
+          }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "tit_0",
+      "name": "Turbine inlet temperature (TIT) indicator, Engine #1 (Allison T56-A-14), 200-1,100 deg C",
+      "bezel": "ThreeAndOneEighthInch",
+      "source": "engine[0].itt",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "markings": [
+        {
+          "Arc": {
+            "from": 600.0,
+            "to": 977.0,
+            "colour": "Green"
+          }
+        },
+        {
+          "Arc": {
+            "from": 977.0,
+            "to": 1077.0,
+            "colour": "Yellow"
+          }
+        },
+        {
+          "Radial": {
+            "at": 1077.0,
+            "colour": "Red"
+          }
+        }
+      ],
+      "kind": {
+        "Thermometer": {
+          "units": "DegreesCelsius",
+          "scale": [
+            {
+              "value": 200.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 400.0,
+              "angle_deg": 60.0
+            },
+            {
+              "value": 600.0,
+              "angle_deg": 120.0
+            },
+            {
+              "value": 800.0,
+              "angle_deg": 185.0
+            },
+            {
+              "value": 1000.0,
+              "angle_deg": 255.0
+            },
+            {
+              "value": 1100.0,
+              "angle_deg": 290.0
+            }
+          ],
+          "bulb_tau_s": 0.35
+        }
+      },
+      "dial": {
+        "reference_deg": -145.0,
+        "face_diameter_m": 0.068,
+        "graduations": [
+          {
+            "from": 200.0,
+            "to": 1100.0,
+            "every": 20.0
+          },
+          {
+            "from": 200.0,
+            "to": 1100.0,
+            "every": 100.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 200.0,
+            "text": "2"
+          },
+          {
+            "value": 400.0,
+            "text": "4"
+          },
+          {
+            "value": 600.0,
+            "text": "6"
+          },
+          {
+            "value": 800.0,
+            "text": "8"
+          },
+          {
+            "value": 1000.0,
+            "text": "10"
+          },
+          {
+            "value": 1100.0,
+            "text": "11"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0.0,
+              -0.26
+            ],
+            "text": "TIT",
+            "size": 0.11
+          },
+          {
+            "at": [
+              0.0,
+              -0.12
+            ],
+            "text": "DEG C X 100",
+            "size": 0.064
+          },
+          {
+            "at": [
+              0.0,
+              0.36
+            ],
+            "text": "ENG 1",
+            "size": 0.095
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.85,
+            "width": 0.068,
+            "tail": 0.015
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -145.0
+          }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "rpm_0",
+      "name": "Turbine tachometer indicator, Engine #1 (Allison T56-A-14), 0-110% (100% = 13,820 RPM)",
+      "bezel": "TwoAndOneQuarterInch",
+      "source": "engine[0].rpm",
+      "needle": {
+        "natural_frequency_rad_s": 10.0,
+        "damping_ratio": 0.8
+      },
+      "markings": [
+        {
+          "Arc": {
+            "from": 13543.6,
+            "to": 14096.4,
+            "colour": "Green"
+          }
+        },
+        {
+          "Arc": {
+            "from": 14096.4,
+            "to": 14649.2,
+            "colour": "Yellow"
+          }
+        },
+        {
+          "Radial": {
+            "at": 14649.2,
+            "colour": "Red"
+          }
+        }
+      ],
+      "kind": {
+        "Tachometer": {
+          "units": "RevolutionsPerMinute",
+          "scale": [
+            {
+              "value": 0.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 2764.0,
+              "angle_deg": 56.0
+            },
+            {
+              "value": 5528.0,
+              "angle_deg": 112.0
+            },
+            {
+              "value": 8292.0,
+              "angle_deg": 168.0
+            },
+            {
+              "value": 11056.0,
+              "angle_deg": 224.0
+            },
+            {
+              "value": 13820.0,
+              "angle_deg": 280.0
+            },
+            {
+              "value": 15202.0,
+              "angle_deg": 308.0
+            }
+          ],
+          "drag_cup_tau_s": 0.25
+        }
+      },
+      "dial": {
+        "reference_deg": -154.0,
+        "face_diameter_m": 0.049,
+        "graduations": [
+          {
+            "from": 0.0,
+            "to": 15202.0,
+            "every": 276.4
+          },
+          {
+            "from": 0.0,
+            "to": 15202.0,
+            "every": 1382.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0.0,
+            "text": "0"
+          },
+          {
+            "value": 2764.0,
+            "text": "20"
+          },
+          {
+            "value": 5528.0,
+            "text": "40"
+          },
+          {
+            "value": 8292.0,
+            "text": "60"
+          },
+          {
+            "value": 11056.0,
+            "text": "80"
+          },
+          {
+            "value": 13820.0,
+            "text": "100"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0.0,
+              -0.24
+            ],
+            "text": "PCT RPM",
+            "size": 0.095
+          },
+          {
+            "at": [
+              0.0,
+              0.34
+            ],
+            "text": "ENG 1",
+            "size": 0.095
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.84,
+            "width": 0.072,
+            "tail": 0.02
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -154.0
+          }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "fuel_flow_0",
+      "name": "Fuel flow indicator, Engine #1 (Allison T56-A-14), 0-3,000 PPH",
+      "bezel": "TwoAndOneQuarterInch",
+      "source": "engine[0].fuel_flow",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "markings": [
+        {
+          "Arc": {
+            "from": 600.0,
+            "to": 2400.0,
+            "colour": "Green"
+          }
+        },
+        {
+          "Radial": {
+            "at": 2800.0,
+            "colour": "Red"
+          }
+        }
+      ],
+      "kind": {
+        "PressureGauge": {
+          "units": "PoundsPerSquareInch",
+          "scale": [
+            {
+              "value": 0.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 500.0,
+              "angle_deg": 50.0
+            },
+            {
+              "value": 1000.0,
+              "angle_deg": 100.0
+            },
+            {
+              "value": 1500.0,
+              "angle_deg": 150.0
+            },
+            {
+              "value": 2000.0,
+              "angle_deg": 200.0
+            },
+            {
+              "value": 2500.0,
+              "angle_deg": 250.0
+            },
+            {
+              "value": 3000.0,
+              "angle_deg": 300.0
+            }
+          ],
+          "line_tau_s": 0.4
+        }
+      },
+      "dial": {
+        "reference_deg": -150.0,
+        "face_diameter_m": 0.049,
+        "graduations": [
+          {
+            "from": 0.0,
+            "to": 3000.0,
+            "every": 100.0
+          },
+          {
+            "from": 0.0,
+            "to": 3000.0,
+            "every": 500.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0.0,
+            "text": "0"
+          },
+          {
+            "value": 500.0,
+            "text": "5"
+          },
+          {
+            "value": 1000.0,
+            "text": "10"
+          },
+          {
+            "value": 1500.0,
+            "text": "15"
+          },
+          {
+            "value": 2000.0,
+            "text": "20"
+          },
+          {
+            "value": 2500.0,
+            "text": "25"
+          },
+          {
+            "value": 3000.0,
+            "text": "30"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0.0,
+              -0.26
+            ],
+            "text": "FUEL FLOW",
+            "size": 0.088
+          },
+          {
+            "at": [
+              0.0,
+              -0.13
+            ],
+            "text": "PPH X 100",
+            "size": 0.068
+          },
+          {
+            "at": [
+              0.0,
+              0.34
+            ],
+            "text": "ENG 1",
+            "size": 0.095
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.82,
+            "width": 0.072,
+            "tail": 0.02
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -150.0
+          }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "torque_1",
+      "name": "Shaft horsepower / torquemeter indicator, Engine #2 (Allison T56-A-14), 0-5,000 SHP",
+      "bezel": "ThreeAndOneEighthInch",
+      "source": "engine[1].torque",
+      "needle": {
+        "natural_frequency_rad_s": 10.0,
+        "damping_ratio": 0.8
+      },
+      "markings": [
+        {
+          "Arc": {
+            "from": 500.0,
+            "to": 4200.0,
+            "colour": "Green"
+          }
+        },
+        {
+          "Arc": {
+            "from": 4200.0,
+            "to": 4600.0,
+            "colour": "Yellow"
+          }
+        },
+        {
+          "Radial": {
+            "at": 4600.0,
+            "colour": "Red"
+          }
+        }
+      ],
+      "kind": {
+        "PressureGauge": {
+          "units": "PoundsPerSquareInch",
+          "scale": [
+            {
+              "value": 0.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 1000.0,
+              "angle_deg": 60.0
+            },
+            {
+              "value": 2000.0,
+              "angle_deg": 120.0
+            },
+            {
+              "value": 3000.0,
+              "angle_deg": 180.0
+            },
+            {
+              "value": 4000.0,
+              "angle_deg": 240.0
+            },
+            {
+              "value": 5000.0,
+              "angle_deg": 300.0
+            }
+          ],
+          "line_tau_s": 0.25
+        }
+      },
+      "dial": {
+        "reference_deg": -150.0,
+        "face_diameter_m": 0.068,
+        "graduations": [
+          {
+            "from": 0.0,
+            "to": 5000.0,
+            "every": 100.0
+          },
+          {
+            "from": 0.0,
+            "to": 5000.0,
+            "every": 500.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0.0,
+            "text": "0"
+          },
+          {
+            "value": 1000.0,
+            "text": "1"
+          },
+          {
+            "value": 2000.0,
+            "text": "2"
+          },
+          {
+            "value": 3000.0,
+            "text": "3"
+          },
+          {
+            "value": 4000.0,
+            "text": "4"
+          },
+          {
+            "value": 5000.0,
+            "text": "5"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0.0,
+              -0.26
+            ],
+            "text": "TORQUE",
+            "size": 0.095
+          },
+          {
+            "at": [
+              0.0,
+              -0.13
+            ],
+            "text": "SHP X 1000",
+            "size": 0.066
+          },
+          {
+            "at": [
+              0.0,
+              0.36
+            ],
+            "text": "ENG 2",
+            "size": 0.095
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.85,
+            "width": 0.068,
+            "tail": 0.015
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -150.0
+          }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "tit_1",
+      "name": "Turbine inlet temperature (TIT) indicator, Engine #2 (Allison T56-A-14), 200-1,100 deg C",
+      "bezel": "ThreeAndOneEighthInch",
+      "source": "engine[1].itt",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "markings": [
+        {
+          "Arc": {
+            "from": 600.0,
+            "to": 977.0,
+            "colour": "Green"
+          }
+        },
+        {
+          "Arc": {
+            "from": 977.0,
+            "to": 1077.0,
+            "colour": "Yellow"
+          }
+        },
+        {
+          "Radial": {
+            "at": 1077.0,
+            "colour": "Red"
+          }
+        }
+      ],
+      "kind": {
+        "Thermometer": {
+          "units": "DegreesCelsius",
+          "scale": [
+            {
+              "value": 200.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 400.0,
+              "angle_deg": 60.0
+            },
+            {
+              "value": 600.0,
+              "angle_deg": 120.0
+            },
+            {
+              "value": 800.0,
+              "angle_deg": 185.0
+            },
+            {
+              "value": 1000.0,
+              "angle_deg": 255.0
+            },
+            {
+              "value": 1100.0,
+              "angle_deg": 290.0
+            }
+          ],
+          "bulb_tau_s": 0.35
+        }
+      },
+      "dial": {
+        "reference_deg": -145.0,
+        "face_diameter_m": 0.068,
+        "graduations": [
+          {
+            "from": 200.0,
+            "to": 1100.0,
+            "every": 20.0
+          },
+          {
+            "from": 200.0,
+            "to": 1100.0,
+            "every": 100.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 200.0,
+            "text": "2"
+          },
+          {
+            "value": 400.0,
+            "text": "4"
+          },
+          {
+            "value": 600.0,
+            "text": "6"
+          },
+          {
+            "value": 800.0,
+            "text": "8"
+          },
+          {
+            "value": 1000.0,
+            "text": "10"
+          },
+          {
+            "value": 1100.0,
+            "text": "11"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0.0,
+              -0.26
+            ],
+            "text": "TIT",
+            "size": 0.11
+          },
+          {
+            "at": [
+              0.0,
+              -0.12
+            ],
+            "text": "DEG C X 100",
+            "size": 0.064
+          },
+          {
+            "at": [
+              0.0,
+              0.36
+            ],
+            "text": "ENG 2",
+            "size": 0.095
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.85,
+            "width": 0.068,
+            "tail": 0.015
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -145.0
+          }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "rpm_1",
+      "name": "Turbine tachometer indicator, Engine #2 (Allison T56-A-14), 0-110% (100% = 13,820 RPM)",
+      "bezel": "TwoAndOneQuarterInch",
+      "source": "engine[1].rpm",
+      "needle": {
+        "natural_frequency_rad_s": 10.0,
+        "damping_ratio": 0.8
+      },
+      "markings": [
+        {
+          "Arc": {
+            "from": 13543.6,
+            "to": 14096.4,
+            "colour": "Green"
+          }
+        },
+        {
+          "Arc": {
+            "from": 14096.4,
+            "to": 14649.2,
+            "colour": "Yellow"
+          }
+        },
+        {
+          "Radial": {
+            "at": 14649.2,
+            "colour": "Red"
+          }
+        }
+      ],
+      "kind": {
+        "Tachometer": {
+          "units": "RevolutionsPerMinute",
+          "scale": [
+            {
+              "value": 0.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 2764.0,
+              "angle_deg": 56.0
+            },
+            {
+              "value": 5528.0,
+              "angle_deg": 112.0
+            },
+            {
+              "value": 8292.0,
+              "angle_deg": 168.0
+            },
+            {
+              "value": 11056.0,
+              "angle_deg": 224.0
+            },
+            {
+              "value": 13820.0,
+              "angle_deg": 280.0
+            },
+            {
+              "value": 15202.0,
+              "angle_deg": 308.0
+            }
+          ],
+          "drag_cup_tau_s": 0.25
+        }
+      },
+      "dial": {
+        "reference_deg": -154.0,
+        "face_diameter_m": 0.049,
+        "graduations": [
+          {
+            "from": 0.0,
+            "to": 15202.0,
+            "every": 276.4
+          },
+          {
+            "from": 0.0,
+            "to": 15202.0,
+            "every": 1382.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0.0,
+            "text": "0"
+          },
+          {
+            "value": 2764.0,
+            "text": "20"
+          },
+          {
+            "value": 5528.0,
+            "text": "40"
+          },
+          {
+            "value": 8292.0,
+            "text": "60"
+          },
+          {
+            "value": 11056.0,
+            "text": "80"
+          },
+          {
+            "value": 13820.0,
+            "text": "100"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0.0,
+              -0.24
+            ],
+            "text": "PCT RPM",
+            "size": 0.095
+          },
+          {
+            "at": [
+              0.0,
+              0.34
+            ],
+            "text": "ENG 2",
+            "size": 0.095
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.84,
+            "width": 0.072,
+            "tail": 0.02
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -154.0
+          }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "fuel_flow_1",
+      "name": "Fuel flow indicator, Engine #2 (Allison T56-A-14), 0-3,000 PPH",
+      "bezel": "TwoAndOneQuarterInch",
+      "source": "engine[1].fuel_flow",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "markings": [
+        {
+          "Arc": {
+            "from": 600.0,
+            "to": 2400.0,
+            "colour": "Green"
+          }
+        },
+        {
+          "Radial": {
+            "at": 2800.0,
+            "colour": "Red"
+          }
+        }
+      ],
+      "kind": {
+        "PressureGauge": {
+          "units": "PoundsPerSquareInch",
+          "scale": [
+            {
+              "value": 0.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 500.0,
+              "angle_deg": 50.0
+            },
+            {
+              "value": 1000.0,
+              "angle_deg": 100.0
+            },
+            {
+              "value": 1500.0,
+              "angle_deg": 150.0
+            },
+            {
+              "value": 2000.0,
+              "angle_deg": 200.0
+            },
+            {
+              "value": 2500.0,
+              "angle_deg": 250.0
+            },
+            {
+              "value": 3000.0,
+              "angle_deg": 300.0
+            }
+          ],
+          "line_tau_s": 0.4
+        }
+      },
+      "dial": {
+        "reference_deg": -150.0,
+        "face_diameter_m": 0.049,
+        "graduations": [
+          {
+            "from": 0.0,
+            "to": 3000.0,
+            "every": 100.0
+          },
+          {
+            "from": 0.0,
+            "to": 3000.0,
+            "every": 500.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0.0,
+            "text": "0"
+          },
+          {
+            "value": 500.0,
+            "text": "5"
+          },
+          {
+            "value": 1000.0,
+            "text": "10"
+          },
+          {
+            "value": 1500.0,
+            "text": "15"
+          },
+          {
+            "value": 2000.0,
+            "text": "20"
+          },
+          {
+            "value": 2500.0,
+            "text": "25"
+          },
+          {
+            "value": 3000.0,
+            "text": "30"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0.0,
+              -0.26
+            ],
+            "text": "FUEL FLOW",
+            "size": 0.088
+          },
+          {
+            "at": [
+              0.0,
+              -0.13
+            ],
+            "text": "PPH X 100",
+            "size": 0.068
+          },
+          {
+            "at": [
+              0.0,
+              0.34
+            ],
+            "text": "ENG 2",
+            "size": 0.095
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.82,
+            "width": 0.072,
+            "tail": 0.02
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -150.0
+          }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "torque_2",
+      "name": "Shaft horsepower / torquemeter indicator, Engine #3 (Allison T56-A-14), 0-5,000 SHP",
+      "bezel": "ThreeAndOneEighthInch",
+      "source": "engine[2].torque",
+      "needle": {
+        "natural_frequency_rad_s": 10.0,
+        "damping_ratio": 0.8
+      },
+      "markings": [
+        {
+          "Arc": {
+            "from": 500.0,
+            "to": 4200.0,
+            "colour": "Green"
+          }
+        },
+        {
+          "Arc": {
+            "from": 4200.0,
+            "to": 4600.0,
+            "colour": "Yellow"
+          }
+        },
+        {
+          "Radial": {
+            "at": 4600.0,
+            "colour": "Red"
+          }
+        }
+      ],
+      "kind": {
+        "PressureGauge": {
+          "units": "PoundsPerSquareInch",
+          "scale": [
+            {
+              "value": 0.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 1000.0,
+              "angle_deg": 60.0
+            },
+            {
+              "value": 2000.0,
+              "angle_deg": 120.0
+            },
+            {
+              "value": 3000.0,
+              "angle_deg": 180.0
+            },
+            {
+              "value": 4000.0,
+              "angle_deg": 240.0
+            },
+            {
+              "value": 5000.0,
+              "angle_deg": 300.0
+            }
+          ],
+          "line_tau_s": 0.25
+        }
+      },
+      "dial": {
+        "reference_deg": -150.0,
+        "face_diameter_m": 0.068,
+        "graduations": [
+          {
+            "from": 0.0,
+            "to": 5000.0,
+            "every": 100.0
+          },
+          {
+            "from": 0.0,
+            "to": 5000.0,
+            "every": 500.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0.0,
+            "text": "0"
+          },
+          {
+            "value": 1000.0,
+            "text": "1"
+          },
+          {
+            "value": 2000.0,
+            "text": "2"
+          },
+          {
+            "value": 3000.0,
+            "text": "3"
+          },
+          {
+            "value": 4000.0,
+            "text": "4"
+          },
+          {
+            "value": 5000.0,
+            "text": "5"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0.0,
+              -0.26
+            ],
+            "text": "TORQUE",
+            "size": 0.095
+          },
+          {
+            "at": [
+              0.0,
+              -0.13
+            ],
+            "text": "SHP X 1000",
+            "size": 0.066
+          },
+          {
+            "at": [
+              0.0,
+              0.36
+            ],
+            "text": "ENG 3",
+            "size": 0.095
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.85,
+            "width": 0.068,
+            "tail": 0.015
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -150.0
+          }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "tit_2",
+      "name": "Turbine inlet temperature (TIT) indicator, Engine #3 (Allison T56-A-14), 200-1,100 deg C",
+      "bezel": "ThreeAndOneEighthInch",
+      "source": "engine[2].itt",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "markings": [
+        {
+          "Arc": {
+            "from": 600.0,
+            "to": 977.0,
+            "colour": "Green"
+          }
+        },
+        {
+          "Arc": {
+            "from": 977.0,
+            "to": 1077.0,
+            "colour": "Yellow"
+          }
+        },
+        {
+          "Radial": {
+            "at": 1077.0,
+            "colour": "Red"
+          }
+        }
+      ],
+      "kind": {
+        "Thermometer": {
+          "units": "DegreesCelsius",
+          "scale": [
+            {
+              "value": 200.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 400.0,
+              "angle_deg": 60.0
+            },
+            {
+              "value": 600.0,
+              "angle_deg": 120.0
+            },
+            {
+              "value": 800.0,
+              "angle_deg": 185.0
+            },
+            {
+              "value": 1000.0,
+              "angle_deg": 255.0
+            },
+            {
+              "value": 1100.0,
+              "angle_deg": 290.0
+            }
+          ],
+          "bulb_tau_s": 0.35
+        }
+      },
+      "dial": {
+        "reference_deg": -145.0,
+        "face_diameter_m": 0.068,
+        "graduations": [
+          {
+            "from": 200.0,
+            "to": 1100.0,
+            "every": 20.0
+          },
+          {
+            "from": 200.0,
+            "to": 1100.0,
+            "every": 100.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 200.0,
+            "text": "2"
+          },
+          {
+            "value": 400.0,
+            "text": "4"
+          },
+          {
+            "value": 600.0,
+            "text": "6"
+          },
+          {
+            "value": 800.0,
+            "text": "8"
+          },
+          {
+            "value": 1000.0,
+            "text": "10"
+          },
+          {
+            "value": 1100.0,
+            "text": "11"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0.0,
+              -0.26
+            ],
+            "text": "TIT",
+            "size": 0.11
+          },
+          {
+            "at": [
+              0.0,
+              -0.12
+            ],
+            "text": "DEG C X 100",
+            "size": 0.064
+          },
+          {
+            "at": [
+              0.0,
+              0.36
+            ],
+            "text": "ENG 3",
+            "size": 0.095
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.85,
+            "width": 0.068,
+            "tail": 0.015
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -145.0
+          }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "rpm_2",
+      "name": "Turbine tachometer indicator, Engine #3 (Allison T56-A-14), 0-110% (100% = 13,820 RPM)",
+      "bezel": "TwoAndOneQuarterInch",
+      "source": "engine[2].rpm",
+      "needle": {
+        "natural_frequency_rad_s": 10.0,
+        "damping_ratio": 0.8
+      },
+      "markings": [
+        {
+          "Arc": {
+            "from": 13543.6,
+            "to": 14096.4,
+            "colour": "Green"
+          }
+        },
+        {
+          "Arc": {
+            "from": 14096.4,
+            "to": 14649.2,
+            "colour": "Yellow"
+          }
+        },
+        {
+          "Radial": {
+            "at": 14649.2,
+            "colour": "Red"
+          }
+        }
+      ],
+      "kind": {
+        "Tachometer": {
+          "units": "RevolutionsPerMinute",
+          "scale": [
+            {
+              "value": 0.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 2764.0,
+              "angle_deg": 56.0
+            },
+            {
+              "value": 5528.0,
+              "angle_deg": 112.0
+            },
+            {
+              "value": 8292.0,
+              "angle_deg": 168.0
+            },
+            {
+              "value": 11056.0,
+              "angle_deg": 224.0
+            },
+            {
+              "value": 13820.0,
+              "angle_deg": 280.0
+            },
+            {
+              "value": 15202.0,
+              "angle_deg": 308.0
+            }
+          ],
+          "drag_cup_tau_s": 0.25
+        }
+      },
+      "dial": {
+        "reference_deg": -154.0,
+        "face_diameter_m": 0.049,
+        "graduations": [
+          {
+            "from": 0.0,
+            "to": 15202.0,
+            "every": 276.4
+          },
+          {
+            "from": 0.0,
+            "to": 15202.0,
+            "every": 1382.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0.0,
+            "text": "0"
+          },
+          {
+            "value": 2764.0,
+            "text": "20"
+          },
+          {
+            "value": 5528.0,
+            "text": "40"
+          },
+          {
+            "value": 8292.0,
+            "text": "60"
+          },
+          {
+            "value": 11056.0,
+            "text": "80"
+          },
+          {
+            "value": 13820.0,
+            "text": "100"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0.0,
+              -0.24
+            ],
+            "text": "PCT RPM",
+            "size": 0.095
+          },
+          {
+            "at": [
+              0.0,
+              0.34
+            ],
+            "text": "ENG 3",
+            "size": 0.095
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.84,
+            "width": 0.072,
+            "tail": 0.02
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -154.0
+          }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "fuel_flow_2",
+      "name": "Fuel flow indicator, Engine #3 (Allison T56-A-14), 0-3,000 PPH",
+      "bezel": "TwoAndOneQuarterInch",
+      "source": "engine[2].fuel_flow",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "markings": [
+        {
+          "Arc": {
+            "from": 600.0,
+            "to": 2400.0,
+            "colour": "Green"
+          }
+        },
+        {
+          "Radial": {
+            "at": 2800.0,
+            "colour": "Red"
+          }
+        }
+      ],
+      "kind": {
+        "PressureGauge": {
+          "units": "PoundsPerSquareInch",
+          "scale": [
+            {
+              "value": 0.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 500.0,
+              "angle_deg": 50.0
+            },
+            {
+              "value": 1000.0,
+              "angle_deg": 100.0
+            },
+            {
+              "value": 1500.0,
+              "angle_deg": 150.0
+            },
+            {
+              "value": 2000.0,
+              "angle_deg": 200.0
+            },
+            {
+              "value": 2500.0,
+              "angle_deg": 250.0
+            },
+            {
+              "value": 3000.0,
+              "angle_deg": 300.0
+            }
+          ],
+          "line_tau_s": 0.4
+        }
+      },
+      "dial": {
+        "reference_deg": -150.0,
+        "face_diameter_m": 0.049,
+        "graduations": [
+          {
+            "from": 0.0,
+            "to": 3000.0,
+            "every": 100.0
+          },
+          {
+            "from": 0.0,
+            "to": 3000.0,
+            "every": 500.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0.0,
+            "text": "0"
+          },
+          {
+            "value": 500.0,
+            "text": "5"
+          },
+          {
+            "value": 1000.0,
+            "text": "10"
+          },
+          {
+            "value": 1500.0,
+            "text": "15"
+          },
+          {
+            "value": 2000.0,
+            "text": "20"
+          },
+          {
+            "value": 2500.0,
+            "text": "25"
+          },
+          {
+            "value": 3000.0,
+            "text": "30"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0.0,
+              -0.26
+            ],
+            "text": "FUEL FLOW",
+            "size": 0.088
+          },
+          {
+            "at": [
+              0.0,
+              -0.13
+            ],
+            "text": "PPH X 100",
+            "size": 0.068
+          },
+          {
+            "at": [
+              0.0,
+              0.34
+            ],
+            "text": "ENG 3",
+            "size": 0.095
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.82,
+            "width": 0.072,
+            "tail": 0.02
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -150.0
+          }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "torque_3",
+      "name": "Shaft horsepower / torquemeter indicator, Engine #4 (Allison T56-A-14), 0-5,000 SHP",
+      "bezel": "ThreeAndOneEighthInch",
+      "source": "engine[3].torque",
+      "needle": {
+        "natural_frequency_rad_s": 10.0,
+        "damping_ratio": 0.8
+      },
+      "markings": [
+        {
+          "Arc": {
+            "from": 500.0,
+            "to": 4200.0,
+            "colour": "Green"
+          }
+        },
+        {
+          "Arc": {
+            "from": 4200.0,
+            "to": 4600.0,
+            "colour": "Yellow"
+          }
+        },
+        {
+          "Radial": {
+            "at": 4600.0,
+            "colour": "Red"
+          }
+        }
+      ],
+      "kind": {
+        "PressureGauge": {
+          "units": "PoundsPerSquareInch",
+          "scale": [
+            {
+              "value": 0.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 1000.0,
+              "angle_deg": 60.0
+            },
+            {
+              "value": 2000.0,
+              "angle_deg": 120.0
+            },
+            {
+              "value": 3000.0,
+              "angle_deg": 180.0
+            },
+            {
+              "value": 4000.0,
+              "angle_deg": 240.0
+            },
+            {
+              "value": 5000.0,
+              "angle_deg": 300.0
+            }
+          ],
+          "line_tau_s": 0.25
+        }
+      },
+      "dial": {
+        "reference_deg": -150.0,
+        "face_diameter_m": 0.068,
+        "graduations": [
+          {
+            "from": 0.0,
+            "to": 5000.0,
+            "every": 100.0
+          },
+          {
+            "from": 0.0,
+            "to": 5000.0,
+            "every": 500.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0.0,
+            "text": "0"
+          },
+          {
+            "value": 1000.0,
+            "text": "1"
+          },
+          {
+            "value": 2000.0,
+            "text": "2"
+          },
+          {
+            "value": 3000.0,
+            "text": "3"
+          },
+          {
+            "value": 4000.0,
+            "text": "4"
+          },
+          {
+            "value": 5000.0,
+            "text": "5"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0.0,
+              -0.26
+            ],
+            "text": "TORQUE",
+            "size": 0.095
+          },
+          {
+            "at": [
+              0.0,
+              -0.13
+            ],
+            "text": "SHP X 1000",
+            "size": 0.066
+          },
+          {
+            "at": [
+              0.0,
+              0.36
+            ],
+            "text": "ENG 4",
+            "size": 0.095
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.85,
+            "width": 0.068,
+            "tail": 0.015
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -150.0
+          }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "tit_3",
+      "name": "Turbine inlet temperature (TIT) indicator, Engine #4 (Allison T56-A-14), 200-1,100 deg C",
+      "bezel": "ThreeAndOneEighthInch",
+      "source": "engine[3].itt",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "markings": [
+        {
+          "Arc": {
+            "from": 600.0,
+            "to": 977.0,
+            "colour": "Green"
+          }
+        },
+        {
+          "Arc": {
+            "from": 977.0,
+            "to": 1077.0,
+            "colour": "Yellow"
+          }
+        },
+        {
+          "Radial": {
+            "at": 1077.0,
+            "colour": "Red"
+          }
+        }
+      ],
+      "kind": {
+        "Thermometer": {
+          "units": "DegreesCelsius",
+          "scale": [
+            {
+              "value": 200.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 400.0,
+              "angle_deg": 60.0
+            },
+            {
+              "value": 600.0,
+              "angle_deg": 120.0
+            },
+            {
+              "value": 800.0,
+              "angle_deg": 185.0
+            },
+            {
+              "value": 1000.0,
+              "angle_deg": 255.0
+            },
+            {
+              "value": 1100.0,
+              "angle_deg": 290.0
+            }
+          ],
+          "bulb_tau_s": 0.35
+        }
+      },
+      "dial": {
+        "reference_deg": -145.0,
+        "face_diameter_m": 0.068,
+        "graduations": [
+          {
+            "from": 200.0,
+            "to": 1100.0,
+            "every": 20.0
+          },
+          {
+            "from": 200.0,
+            "to": 1100.0,
+            "every": 100.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 200.0,
+            "text": "2"
+          },
+          {
+            "value": 400.0,
+            "text": "4"
+          },
+          {
+            "value": 600.0,
+            "text": "6"
+          },
+          {
+            "value": 800.0,
+            "text": "8"
+          },
+          {
+            "value": 1000.0,
+            "text": "10"
+          },
+          {
+            "value": 1100.0,
+            "text": "11"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0.0,
+              -0.26
+            ],
+            "text": "TIT",
+            "size": 0.11
+          },
+          {
+            "at": [
+              0.0,
+              -0.12
+            ],
+            "text": "DEG C X 100",
+            "size": 0.064
+          },
+          {
+            "at": [
+              0.0,
+              0.36
+            ],
+            "text": "ENG 4",
+            "size": 0.095
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.85,
+            "width": 0.068,
+            "tail": 0.015
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -145.0
+          }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "rpm_3",
+      "name": "Turbine tachometer indicator, Engine #4 (Allison T56-A-14), 0-110% (100% = 13,820 RPM)",
+      "bezel": "TwoAndOneQuarterInch",
+      "source": "engine[3].rpm",
+      "needle": {
+        "natural_frequency_rad_s": 10.0,
+        "damping_ratio": 0.8
+      },
+      "markings": [
+        {
+          "Arc": {
+            "from": 13543.6,
+            "to": 14096.4,
+            "colour": "Green"
+          }
+        },
+        {
+          "Arc": {
+            "from": 14096.4,
+            "to": 14649.2,
+            "colour": "Yellow"
+          }
+        },
+        {
+          "Radial": {
+            "at": 14649.2,
+            "colour": "Red"
+          }
+        }
+      ],
+      "kind": {
+        "Tachometer": {
+          "units": "RevolutionsPerMinute",
+          "scale": [
+            {
+              "value": 0.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 2764.0,
+              "angle_deg": 56.0
+            },
+            {
+              "value": 5528.0,
+              "angle_deg": 112.0
+            },
+            {
+              "value": 8292.0,
+              "angle_deg": 168.0
+            },
+            {
+              "value": 11056.0,
+              "angle_deg": 224.0
+            },
+            {
+              "value": 13820.0,
+              "angle_deg": 280.0
+            },
+            {
+              "value": 15202.0,
+              "angle_deg": 308.0
+            }
+          ],
+          "drag_cup_tau_s": 0.25
+        }
+      },
+      "dial": {
+        "reference_deg": -154.0,
+        "face_diameter_m": 0.049,
+        "graduations": [
+          {
+            "from": 0.0,
+            "to": 15202.0,
+            "every": 276.4
+          },
+          {
+            "from": 0.0,
+            "to": 15202.0,
+            "every": 1382.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0.0,
+            "text": "0"
+          },
+          {
+            "value": 2764.0,
+            "text": "20"
+          },
+          {
+            "value": 5528.0,
+            "text": "40"
+          },
+          {
+            "value": 8292.0,
+            "text": "60"
+          },
+          {
+            "value": 11056.0,
+            "text": "80"
+          },
+          {
+            "value": 13820.0,
+            "text": "100"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0.0,
+              -0.24
+            ],
+            "text": "PCT RPM",
+            "size": 0.095
+          },
+          {
+            "at": [
+              0.0,
+              0.34
+            ],
+            "text": "ENG 4",
+            "size": 0.095
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.84,
+            "width": 0.072,
+            "tail": 0.02
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -154.0
+          }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "fuel_flow_3",
+      "name": "Fuel flow indicator, Engine #4 (Allison T56-A-14), 0-3,000 PPH",
+      "bezel": "TwoAndOneQuarterInch",
+      "source": "engine[3].fuel_flow",
+      "needle": {
+        "natural_frequency_rad_s": 8.0,
+        "damping_ratio": 0.8
+      },
+      "markings": [
+        {
+          "Arc": {
+            "from": 600.0,
+            "to": 2400.0,
+            "colour": "Green"
+          }
+        },
+        {
+          "Radial": {
+            "at": 2800.0,
+            "colour": "Red"
+          }
+        }
+      ],
+      "kind": {
+        "PressureGauge": {
+          "units": "PoundsPerSquareInch",
+          "scale": [
+            {
+              "value": 0.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 500.0,
+              "angle_deg": 50.0
+            },
+            {
+              "value": 1000.0,
+              "angle_deg": 100.0
+            },
+            {
+              "value": 1500.0,
+              "angle_deg": 150.0
+            },
+            {
+              "value": 2000.0,
+              "angle_deg": 200.0
+            },
+            {
+              "value": 2500.0,
+              "angle_deg": 250.0
+            },
+            {
+              "value": 3000.0,
+              "angle_deg": 300.0
+            }
+          ],
+          "line_tau_s": 0.4
+        }
+      },
+      "dial": {
+        "reference_deg": -150.0,
+        "face_diameter_m": 0.049,
+        "graduations": [
+          {
+            "from": 0.0,
+            "to": 3000.0,
+            "every": 100.0
+          },
+          {
+            "from": 0.0,
+            "to": 3000.0,
+            "every": 500.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0.0,
+            "text": "0"
+          },
+          {
+            "value": 500.0,
+            "text": "5"
+          },
+          {
+            "value": 1000.0,
+            "text": "10"
+          },
+          {
+            "value": 1500.0,
+            "text": "15"
+          },
+          {
+            "value": 2000.0,
+            "text": "20"
+          },
+          {
+            "value": 2500.0,
+            "text": "25"
+          },
+          {
+            "value": 3000.0,
+            "text": "30"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0.0,
+              -0.26
+            ],
+            "text": "FUEL FLOW",
+            "size": 0.088
+          },
+          {
+            "at": [
+              0.0,
+              -0.13
+            ],
+            "text": "PPH X 100",
+            "size": 0.068
+          },
+          {
+            "at": [
+              0.0,
+              0.34
+            ],
+            "text": "ENG 4",
+            "size": 0.095
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.82,
+            "width": 0.072,
+            "tail": 0.02
+          }
+        ],
+        "on_failure": {
+          "Park": {
+            "angle_deg": -150.0
+          }
+        }
+      },
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "fuel_qty_left",
+      "name": "Fuel quantity indicator, Port wing Tanks 1 & 2, 0-2,000 US gal each",
+      "bezel": "TwoAndOneQuarterInch",
+      "source": "system.fuel.front_left",
+      "needle": {
+        "natural_frequency_rad_s": 6.0,
+        "damping_ratio": 0.9
+      },
+      "kind": {
+        "FuelQuantity": {
+          "units": "UsGallons",
+          "scale": [
+            {
+              "value": 0.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 500.0,
+              "angle_deg": 36.0
+            },
+            {
+              "value": 1000.0,
+              "angle_deg": 72.0
+            },
+            {
+              "value": 1500.0,
+              "angle_deg": 108.0
+            },
+            {
+              "value": 2000.0,
+              "angle_deg": 144.0
+            }
+          ],
+          "transmitter_tau_s": 4.0
+        }
+      },
+      "dial": {
+        "reference_deg": -162.0,
+        "face_diameter_m": 0.049,
+        "graduations": [
+          {
+            "from": 0.0,
+            "to": 2000.0,
+            "every": 100.0
+          },
+          {
+            "from": 0.0,
+            "to": 2000.0,
+            "every": 500.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0.0,
+            "text": "E"
+          },
+          {
+            "value": 500.0,
+            "text": "5"
+          },
+          {
+            "value": 1000.0,
+            "text": "10"
+          },
+          {
+            "value": 1500.0,
+            "text": "15"
+          },
+          {
+            "value": 2000.0,
+            "text": "20"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0.0,
+              -0.38
+            ],
+            "text": "FUEL QTY",
+            "size": 0.088
+          },
+          {
+            "at": [
+              0.0,
+              -0.25
+            ],
+            "text": "GAL X 100",
+            "size": 0.068
+          },
+          {
+            "at": [
+              -0.42,
+              0.02
+            ],
+            "text": "1",
+            "size": 0.14
+          },
+          {
+            "at": [
+              0.42,
+              0.02
+            ],
+            "text": "2",
+            "size": 0.14
+          },
+          {
+            "at": [
+              0.0,
+              0.34
+            ],
+            "text": "PORT WING",
+            "size": 0.084
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.84,
+            "width": 0.09,
+            "tail": 0.35
+          }
+        ]
+      },
+      "pointers": [
+        {
+          "id": "inboard",
+          "source": "system.fuel.rear_left",
+          "kind": {
+            "FuelQuantity": {
+              "units": "UsGallons",
+              "scale": [
+                {
+                  "value": 0.0,
+                  "angle_deg": 0.0
+                },
+                {
+                  "value": 500.0,
+                  "angle_deg": 36.0
+                },
+                {
+                  "value": 1000.0,
+                  "angle_deg": 72.0
+                },
+                {
+                  "value": 1500.0,
+                  "angle_deg": 108.0
+                },
+                {
+                  "value": 2000.0,
+                  "angle_deg": 144.0
+                }
+              ],
+              "transmitter_tau_s": 4.0
+            }
+          },
+          "dial": {
+            "reference_deg": 162.0,
+            "pointers": [
+              {
+                "shape": "Lance",
+                "length": 0.84,
+                "width": 0.09,
+                "tail": 0.35
+              }
+            ],
+            "graduations": [
+              {
+                "from": 0.0,
+                "to": 2000.0,
+                "every": 100.0
+              },
+              {
+                "from": 0.0,
+                "to": 2000.0,
+                "every": 500.0,
+                "major": true
+              }
+            ],
+            "numerals": [
+              {
+                "value": 0.0,
+                "text": "E"
+              },
+              {
+                "value": 500.0,
+                "text": "5"
+              },
+              {
+                "value": 1000.0,
+                "text": "10"
+              },
+              {
+                "value": 1500.0,
+                "text": "15"
+              },
+              {
+                "value": 2000.0,
+                "text": "20"
+              }
+            ]
+          }
+        }
+      ],
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    },
+    {
+      "id": "fuel_qty_right",
+      "name": "Fuel quantity indicator, Starboard wing Tanks 4 & 3, 0-2,000 US gal each",
+      "bezel": "TwoAndOneQuarterInch",
+      "source": "system.fuel.front_right",
+      "needle": {
+        "natural_frequency_rad_s": 6.0,
+        "damping_ratio": 0.9
+      },
+      "kind": {
+        "FuelQuantity": {
+          "units": "UsGallons",
+          "scale": [
+            {
+              "value": 0.0,
+              "angle_deg": 0.0
+            },
+            {
+              "value": 500.0,
+              "angle_deg": 36.0
+            },
+            {
+              "value": 1000.0,
+              "angle_deg": 72.0
+            },
+            {
+              "value": 1500.0,
+              "angle_deg": 108.0
+            },
+            {
+              "value": 2000.0,
+              "angle_deg": 144.0
+            }
+          ],
+          "transmitter_tau_s": 4.0
+        }
+      },
+      "dial": {
+        "reference_deg": -162.0,
+        "face_diameter_m": 0.049,
+        "graduations": [
+          {
+            "from": 0.0,
+            "to": 2000.0,
+            "every": 100.0
+          },
+          {
+            "from": 0.0,
+            "to": 2000.0,
+            "every": 500.0,
+            "major": true
+          }
+        ],
+        "numerals": [
+          {
+            "value": 0.0,
+            "text": "E"
+          },
+          {
+            "value": 500.0,
+            "text": "5"
+          },
+          {
+            "value": 1000.0,
+            "text": "10"
+          },
+          {
+            "value": 1500.0,
+            "text": "15"
+          },
+          {
+            "value": 2000.0,
+            "text": "20"
+          }
+        ],
+        "legends": [
+          {
+            "at": [
+              0.0,
+              -0.38
+            ],
+            "text": "FUEL QTY",
+            "size": 0.088
+          },
+          {
+            "at": [
+              0.0,
+              -0.25
+            ],
+            "text": "GAL X 100",
+            "size": 0.068
+          },
+          {
+            "at": [
+              -0.42,
+              0.02
+            ],
+            "text": "4",
+            "size": 0.14
+          },
+          {
+            "at": [
+              0.42,
+              0.02
+            ],
+            "text": "3",
+            "size": 0.14
+          },
+          {
+            "at": [
+              0.0,
+              0.34
+            ],
+            "text": "STBD WING",
+            "size": 0.084
+          }
+        ],
+        "luminous": true,
+        "pointers": [
+          {
+            "shape": "Lance",
+            "length": 0.84,
+            "width": 0.09,
+            "tail": 0.35
+          }
+        ]
+      },
+      "pointers": [
+        {
+          "id": "inboard",
+          "source": "system.fuel.rear_right",
+          "kind": {
+            "FuelQuantity": {
+              "units": "UsGallons",
+              "scale": [
+                {
+                  "value": 0.0,
+                  "angle_deg": 0.0
+                },
+                {
+                  "value": 500.0,
+                  "angle_deg": 36.0
+                },
+                {
+                  "value": 1000.0,
+                  "angle_deg": 72.0
+                },
+                {
+                  "value": 1500.0,
+                  "angle_deg": 108.0
+                },
+                {
+                  "value": 2000.0,
+                  "angle_deg": 144.0
+                }
+              ],
+              "transmitter_tau_s": 4.0
+            }
+          },
+          "dial": {
+            "reference_deg": 162.0,
+            "pointers": [
+              {
+                "shape": "Lance",
+                "length": 0.84,
+                "width": 0.09,
+                "tail": 0.35
+              }
+            ],
+            "graduations": [
+              {
+                "from": 0.0,
+                "to": 2000.0,
+                "every": 100.0
+              },
+              {
+                "from": 0.0,
+                "to": 2000.0,
+                "every": 500.0,
+                "major": true
+              }
+            ],
+            "numerals": [
+              {
+                "value": 0.0,
+                "text": "E"
+              },
+              {
+                "value": 500.0,
+                "text": "5"
+              },
+              {
+                "value": 1000.0,
+                "text": "10"
+              },
+              {
+                "value": 1500.0,
+                "text": "15"
+              },
+              {
+                "value": 2000.0,
+                "text": "20"
+              }
+            ]
+          }
+        }
+      ],
+      "lettering": {
+        "numerals": {
+          "face": "us-ms33558"
+        }
+      }
+    }
+  ],
+  "layout": [
+    {
+      "slot": "flight_airspeed",
+      "instrument": "airspeed",
+      "offset_m": [
+        -0.9398,
+        0.0635
+      ]
+    },
+    {
+      "slot": "flight_altimeter",
+      "instrument": "altimeter",
+      "offset_m": [
+        -0.6553,
+        0.0635
+      ]
+    },
+    {
+      "slot": "flight_vertical_speed",
+      "instrument": "vertical_speed",
+      "offset_m": [
+        -0.6553,
+        -0.0508
+      ]
+    },
+    {
+      "slot": "gyro_horizon",
+      "instrument": "gyro_horizon",
+      "offset_m": [
+        -0.8001,
+        0.0635
+      ]
+    },
+    {
+      "slot": "directional_gyro",
+      "instrument": "directional_gyro",
+      "offset_m": [
+        -0.8001,
+        -0.0889
+      ]
+    },
+    {
+      "slot": "turn_and_bank",
+      "instrument": "turn_and_bank",
+      "offset_m": [
+        -0.6553,
+        -0.1651
+      ]
+    },
+    {
+      "slot": "magnetic_compass",
+      "instrument": "magnetic_compass",
+      "offset_m": [
+        0.0,
+        0.4699
+      ]
+    },
+    {
+      "slot": "clock",
+      "instrument": "clock",
+      "offset_m": [
+        -1.0414,
+        0.1016
+      ]
+    },
+    {
+      "slot": "engine_torque_0",
+      "instrument": "torque_0",
+      "offset_m": [
+        -0.0965,
+        0.1321
+      ]
+    },
+    {
+      "slot": "engine_tit_0",
+      "instrument": "tit_0",
+      "offset_m": [
+        -0.0965,
+        0.0305
+      ]
+    },
+    {
+      "slot": "engine_rpm_0",
+      "instrument": "rpm_0",
+      "offset_m": [
+        -0.0965,
+        -0.066
+      ]
+    },
+    {
+      "slot": "engine_ff_0",
+      "instrument": "fuel_flow_0",
+      "offset_m": [
+        -0.0965,
+        -0.1473
+      ]
+    },
+    {
+      "slot": "engine_torque_1",
+      "instrument": "torque_1",
+      "offset_m": [
+        0.0102,
+        0.1321
+      ]
+    },
+    {
+      "slot": "engine_tit_1",
+      "instrument": "tit_1",
+      "offset_m": [
+        0.0102,
+        0.0305
+      ]
+    },
+    {
+      "slot": "engine_rpm_1",
+      "instrument": "rpm_1",
+      "offset_m": [
+        0.0102,
+        -0.066
+      ]
+    },
+    {
+      "slot": "engine_ff_1",
+      "instrument": "fuel_flow_1",
+      "offset_m": [
+        0.0102,
+        -0.1473
+      ]
+    },
+    {
+      "slot": "engine_torque_2",
+      "instrument": "torque_2",
+      "offset_m": [
+        0.1168,
+        0.1321
+      ]
+    },
+    {
+      "slot": "engine_tit_2",
+      "instrument": "tit_2",
+      "offset_m": [
+        0.1168,
+        0.0305
+      ]
+    },
+    {
+      "slot": "engine_rpm_2",
+      "instrument": "rpm_2",
+      "offset_m": [
+        0.1168,
+        -0.066
+      ]
+    },
+    {
+      "slot": "engine_ff_2",
+      "instrument": "fuel_flow_2",
+      "offset_m": [
+        0.1168,
+        -0.1473
+      ]
+    },
+    {
+      "slot": "engine_torque_3",
+      "instrument": "torque_3",
+      "offset_m": [
+        0.2235,
+        0.1321
+      ]
+    },
+    {
+      "slot": "engine_tit_3",
+      "instrument": "tit_3",
+      "offset_m": [
+        0.2235,
+        0.0305
+      ]
+    },
+    {
+      "slot": "engine_rpm_3",
+      "instrument": "rpm_3",
+      "offset_m": [
+        0.2235,
+        -0.066
+      ]
+    },
+    {
+      "slot": "engine_ff_3",
+      "instrument": "fuel_flow_3",
+      "offset_m": [
+        0.2235,
+        -0.1473
+      ]
+    },
+    {
+      "slot": "fuel_qty_left",
+      "instrument": "fuel_qty_left",
+      "offset_m": [
+        0.381,
+        -0.1473
+      ]
+    },
+    {
+      "slot": "fuel_qty_right",
+      "instrument": "fuel_qty_right",
+      "offset_m": [
+        0.4953,
+        -0.1473
+      ]
+    }
+  ],
+  "typefaces": [
+    {
+      "id": "us-ms33558",
+      "version": "1.0.0",
+      "manifest_sha256": "a9e09a16e6e8b46834b8bc68a2b592a42235a80cee2e39d99d4247df2015e15f"
+    }
+  ]
+}

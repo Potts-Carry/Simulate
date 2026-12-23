@@ -57,6 +57,7 @@ members = [
     "vehicles/p38g",
     "vehicles/raketa",
     "vehicles/x500",
+    "vehicles/wp3d",
 ]
 exclude = [
     "flightdeck/crates/flightdeck-ffi",
@@ -79,6 +80,7 @@ sim-apollo = { path = "vehicles/apollo-11" }
 sim-hst = { path = "vehicles/hst" }
 sim-p38g = { path = "vehicles/p38g" }
 sim-raketa = { path = "vehicles/raketa" }
+sim-wp3d = { path = "vehicles/wp3d" }
 sim-airspace = { path = "crates/sim-airspace" }
 sim-analysis = { path = "crates/sim-analysis" }
 sim-analysis-contract = { path = "crates/sim-analysis-contract" }

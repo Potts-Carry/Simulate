@@ -1,4 +1,5 @@
 mod cockpit;
+mod wp3d;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
