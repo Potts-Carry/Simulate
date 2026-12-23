@@ -311,21 +311,8 @@ extension NavigationDatabaseIndex {
     }
 }
 
-/// Aviation coordinate & astronomical sunrise/sunset formatter for Waypoint & Airport Details.
+/// Sunrise and sunset for the details of a point.
 public enum AviationAlmanac {
-    /// Formats `(lat, lon)` in ICAO degrees & decimal minutes (`40°41.55'N  074°10.12'W`).
-    public static func formatDmsMinutes(latitudeDeg: Double, longitudeDeg: Double) -> String {
-        let ns = latitudeDeg >= 0 ? "N" : "S"
-        let ew = longitudeDeg >= 0 ? "E" : "W"
-        let absLat = abs(latitudeDeg)
-        let absLon = abs(longitudeDeg)
-        let latDegInt = Int(floor(absLat))
-        let latMin = (absLat - Double(latDegInt)) * 60.0
-        let lonDegInt = Int(floor(absLon))
-        let lonMin = (absLon - Double(lonDegInt)) * 60.0
-        return String(format: "%02d°%05.2f'%@  %03d°%05.2f'%@", latDegInt, latMin, ns, lonDegInt, lonMin, ew)
-    }
-
     /// Computes approximate NOAA astronomical sunrise & sunset (`UTC`, `"HH:MMZ"`) for Earth `(lat, lon)` on `date`.
     public static func sunriseSunsetUtc(
         latitudeDeg: Double,
@@ -544,8 +531,12 @@ extension FlightDeckController {
     /// - When `>= 2` waypoints exist, evaluates every unsequenced leg `(i, i + 1)` plus tail append and inserts `point`
     ///   into the minimum-detour great-circle segment (`d(A, P) + d(P, B) - d(A, B)`), preserving existing destination!
     @discardableResult
-    public func insertFlightPlanPointOptimally(_ point: NavigationPoint) -> (insertedIndex: Int, note: String) {
-        let wp = FlightPlanWaypoint(point: point)
+    public func insertFlightPlanPointOptimally(
+        _ point: NavigationPoint,
+        totUtcS: Int64? = nil
+    ) -> (insertedIndex: Int, note: String) {
+        var wp = FlightPlanWaypoint(point: point)
+        wp.totUtcS = totUtcS
         let current = flightPlanWaypoints
         if current.count < 2 {
             _ = applyFlightPlanAction(.appendWaypoint(wp))
@@ -590,26 +581,8 @@ extension FlightDeckController {
         interceptCourseTrueDeg: Double? = nil
     ) -> String {
         let wp = FlightPlanWaypoint(point: point)
-        let ownshipWp: FlightPlanWaypoint? = if let own = latestFrame?.ownship,
-                                                 let ownLat = own.latitudeDeg,
-                                                 let ownLon = own.longitudeDeg {
-            FlightPlanWaypoint(
-                point: NavigationPoint(
-                    key: String(format: "ppos:%.5f,%.5f", ownLat, ownLon),
-                    identifier: "PPOS",
-                    kind: .coordinate,
-                    name: "Present Position",
-                    region: "GPS",
-                    latitudeDeg: ownLat,
-                    longitudeDeg: ownLon,
-                    elevationDatumM: own.altitudeMslM ?? 0.0
-                )
-            )
-        } else {
-            nil
-        }
         if applyFlightPlanAction(
-            .directTo(wp, ownshipPosition: ownshipWp, interceptCourseTrueDeg: interceptCourseTrueDeg)
+            .directTo(wp, ownshipPosition: presentPositionWaypoint(), interceptCourseTrueDeg: interceptCourseTrueDeg)
         ) {
             activeDirectToWaypointId = flightPlanState.activeWaypoint?.id
             gcsState.activeGuidanceMode = "DTO \(point.identifier)"

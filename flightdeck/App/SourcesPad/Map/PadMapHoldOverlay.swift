@@ -68,10 +68,13 @@ struct PadMapHoldOverlay: View {
 
     @ViewBuilder
     private var place: some View {
-        Text(PadPointWords.degreesAndMinutes(selection.latitudeDeg, selection.longitudeDeg))
-            .font(.padCode.weight(.semibold))
+        Text("This spot").font(.padSection).accessibilityAddTraits(.isHeader)
+        PadCopyableCoordinate(
+            controller: controller, name: "This spot",
+            latitudeDeg: selection.latitudeDeg, longitudeDeg: selection.longitudeDeg
+        )
+        .padding(.vertical, -PadStyle.Space.small)
         Group {
-            Text(String(format: "%.4f, %.4f", selection.latitudeDeg, selection.longitudeDeg)).font(.padCode)
             PadSpotFromAircraft(
                 controller: controller, latitudeDeg: selection.latitudeDeg, longitudeDeg: selection.longitudeDeg
             )

@@ -3,7 +3,8 @@ import SwiftUI
 
 /// What can be done with a point.
 enum PadPointAction {
-    case directTo, addToRoute, setDeparture, setDestination, showOnMap, showIn3D
+    case directTo, addToRoute, setDeparture, setDestination, showOnMap, showIn3D, crossAtBearing
+    case setTime(Int64?)
 }
 
 /// The actions, with the one that fits the phase of flight in front: on the ground a point is planned
@@ -25,6 +26,14 @@ struct PadPointActions: View {
             }
             .controlSize(.large)
             .padding(PadStyle.Space.large)
+            PadDivider()
+            PadActionRow(title: "Cross point at bearing…", detail: "Shown on the map before it joins the route") {
+                onAct(.crossAtBearing)
+            }
+            PadDivider()
+            PadTimeOnTargetRow(
+                ident: point.identifier, utcS: controller.routeVisit(to: point)?.totUtcS, isNewToRoute: !isOnRoute
+            ) { onAct(.setTime($0)) }
             PadDivider()
             PadActionRow(title: "Show on the map") { onAct(.showOnMap) }
             PadDivider()

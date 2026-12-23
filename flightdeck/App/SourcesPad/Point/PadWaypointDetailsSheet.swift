@@ -19,6 +19,7 @@ struct PadWaypointDetailsSheet: View {
     let embeddedInParentStack: Bool
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(PadPointTools.self) private var tools: PadPointTools?
     @State private var point: NavigationPoint
     /// Points left for the airport nearest to them.
     @State private var earlier: [NavigationPoint] = []
@@ -121,7 +122,7 @@ struct PadWaypointDetailsSheet: View {
             PadPointNoticesSection(
                 ident: point.identifier, summary: conditions.notices, isLoading: conditions.isLoadingNotices
             )
-            PadPointPositionSection(point: point, celestialBody: controller.primaryBody)
+            PadPointPositionSection(controller: controller, point: point)
         case .runways:
             PadPointRunwaysSection(
                 controller: controller, point: point, airport: airport, report: conditions.weather,
@@ -174,7 +175,7 @@ struct PadWaypointDetailsSheet: View {
     @ViewBuilder
     private var placeParts: some View {
         if let nearest { PadPointNearestAirportSection(nearest: nearest) { open(nearest.point) } }
-        PadPointPositionSection(point: point, celestialBody: controller.primaryBody)
+        PadPointPositionSection(controller: controller, point: point)
         if point.isPilotsOwn {
             PadUserWaypointSection(
                 controller: controller, point: point,
@@ -233,6 +234,11 @@ struct PadWaypointDetailsSheet: View {
         case .setDestination:
             controller.setDestinationPoint(point)
             finish("\(point.identifier) is the destination")
+        case .crossAtBearing:
+            tools?.startCrossing(controller.routeVisit(to: point) ?? FlightPlanWaypoint(point: point))
+            dismiss()
+        case let .setTime(utcS):
+            report("\(controller.setTimeOnTarget(at: point, utcS: utcS)).")
         case .showOnMap:
             show(zoom: point.kind == .airport ? 12.2 : 10.8, pitch: 0, bearing: 0)
         case .showIn3D:

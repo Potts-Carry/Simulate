@@ -252,6 +252,8 @@ public enum FlightPlanAction: Equatable, Sendable {
     )
     case removeWaypoint(id: UUID)
     case removeWaypointAtIndex(Int)
+    case crossPointAtBearing(CrossPointEdit)
+    case setTimeOnTarget(id: UUID, totUtcS: Int64?)
     case reverseRoute
     case activateLeg(toWaypointId: UUID)
     case activateLegAtIndex(Int)

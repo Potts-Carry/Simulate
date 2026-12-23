@@ -797,6 +797,16 @@ public final class FlightDeckController {
             }
         }
     }
+    /// Inbound leg the pilot is setting up to cross a point on a bearing.
+    public internal(set) var crossingPreview: CrossBearingLeg? {
+        didSet { routeOverlayRevision &+= 1 }
+    }
+    /// Guidance to the next time on target, and the state of every timed point of the route.
+    public internal(set) var timeOnTarget: TimeOnTargetSolution = .none
+    /// The last crossing of a timed point since the pilot chose the active leg.
+    @ObservationIgnored internal var totCrossing: TimeOnTargetCrossing?
+    @ObservationIgnored internal var lastTimeOnTargetMediaTime: CFTimeInterval = 0
+    @ObservationIgnored internal var coordinateOptionsCache: [CoordinateKey: [CoordinateOption]] = [:]
     /// Selected vertical guidance mode (`ILS / LPV (GS)` vs `LOC / LNAV (Step-down)`).
     public var approachGuidanceMode: ApproachVerticalGuidanceMode = .precisionGlideslope {
         didSet {
@@ -1812,6 +1822,7 @@ public final class FlightDeckController {
             syncInternetAdsbQueryCenterIfEnabled(ownshipOverride: decoded.ownship)
         }
         advanceWaypointSequencingIfNeeded(ownship: decoded.ownship)
+        refreshTimeOnTarget(ownship: decoded.ownship)
         enforcePinnedPlateValidity()
         if decoded.sourceMode == .kmlReplay {
             refreshKmlStatus()
@@ -1872,6 +1883,7 @@ public final class FlightDeckController {
                 syncInternetAdsbQueryCenterIfEnabled(ownshipOverride: decoded.ownship)
             }
             advanceWaypointSequencingIfNeeded(ownship: decoded.ownship)
+            refreshTimeOnTarget(ownship: decoded.ownship)
             enforcePinnedPlateValidity()
             if decoded.sourceMode == .kmlReplay {
                 refreshKmlStatus()

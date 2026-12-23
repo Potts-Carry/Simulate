@@ -14,12 +14,14 @@ struct PadRoutePointDraft: Equatable {
     var turnDirection: WaypointTurnDirection
     var ident: String
     var kind: WaypointKind
+    var totUtcS: Int64?
 
     init(_ waypoint: FlightPlanWaypoint, cruiseFeet: Int) {
         turnType = waypoint.turnType
         turnDirection = waypoint.turnDirection
         ident = waypoint.ident
         kind = waypoint.kind
+        totUtcS = waypoint.totUtcS
         lowFeet = waypoint.altitudeConstraint.primaryFeet ?? max(cruiseFeet, 1_500)
         highFeet = lowFeet + 2_000
         switch waypoint.altitudeConstraint {

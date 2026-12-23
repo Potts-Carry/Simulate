@@ -725,13 +725,13 @@ extension FlightDeckController {
             return []
         }
         let hasLocalAltOrTurn = exportWps.contains {
-            $0.altitudeConstraint.isAssigned || $0.turnType != .flyBy || $0.turnDirection != .auto
+            $0.altitudeConstraint.isAssigned || $0.turnType != .flyBy || $0.turnDirection != .auto || $0.totUtcS != nil
         }
         for wp in exportWps {
             recordPanelWaypointMetadata(wp)
         }
         let hasCachedSpec = hasLocalAltOrTurn
-        let specCaveat = hasCachedSpec ? " · FPN/RI omits custom alt/turn (cached for sync)" : ""
+        let specCaveat = hasCachedSpec ? " · FPN/RI omits custom alt/turn/time (kept on this iPad)" : ""
 
         lastAutoSyncedPanelSignature = ""
         pendingPanelSendEchoUntilMediaTime = CACurrentMediaTime() + 14.0
@@ -1389,6 +1389,7 @@ extension FlightDeckController {
                 wp.altitudeConstraintTag = parsedWireAlt.conciseLabel
             }
 
+            restoreLocalIdentity(of: &wp, from: previousWaypoints)
             // 2. Restore local EFB altitude constraints & Fly-Over / turn direction from either the
             // active route prior to sync or the persisted panel-sync metadata sidecar cache (<= 5 NM).
             let cachedMeta: (
@@ -1826,6 +1827,29 @@ extension FlightDeckController {
         let latBucket = Int((latDeg * 20.0).rounded())
         let lonBucket = Int((lonDeg * 20.0).rounded())
         return "\(ident.trimmingCharacters(in: .whitespacesAndNewlines).uppercased())@\(latBucket),\(lonBucket)"
+    }
+
+    /// The panel knows no time on target, and returns a coordinate point without its name. Takes both
+    /// from the same point of the route before the sync.
+    func restoreLocalIdentity(of waypoint: inout FlightPlanWaypoint, from previous: [FlightPlanWaypoint]) {
+        let radiusM = bodyParameters.renderRadiusMeters
+        let known = previous.first { candidate in
+            // The panel rounds to a thousandth of a minute, which is less than two metres.
+            let isSamePlace = RouteLegMetrics.between(
+                lat1Deg: candidate.latitudeDeg,
+                lon1Deg: candidate.longitudeDeg,
+                lat2Deg: waypoint.latitudeDeg,
+                lon2Deg: waypoint.longitudeDeg,
+                radiusMeters: radiusM
+            ).distanceMeters <= 10
+            return isSamePlace && (candidate.kind == .coordinate || candidate.ident == waypoint.ident)
+        }
+        guard let known else { return }
+        waypoint.totUtcS = known.totUtcS
+        guard known.kind == .coordinate, waypoint.kind == .coordinate else { return }
+        waypoint.ident = known.ident
+        waypoint.name = known.name
+        waypoint.icaoDefinition = known.icaoDefinition
     }
 
     func recordPanelWaypointMetadata(_ wp: FlightPlanWaypoint) {

@@ -63,6 +63,7 @@ struct PadCockpitView: View {
     @State private var hasCheckedLaunchSignIn = false
     @State private var launchAuthCoordinator = PadPasskeyAuthCoordinator()
     @State private var liveMapOrientation = PadLiveMapOrientation()
+    @State private var pointTools = PadPointTools()
 
     /// Conformal HUD is strictly a 1st-person cockpit (`SVS -> FPV`) boresight instrument;
     /// exiting `SVS` or switching to `Chase` never leaves HUD symbology over the map.
@@ -198,6 +199,10 @@ struct PadCockpitView: View {
     var body: some View {
         withModalSheets(cockpitWithEvents)
             .environment(\.padLayoutContext, layoutContext)
+            .environment(pointTools)
+            .onChange(of: pointTools.crossing) { _, crossing in
+                if crossing != nil { clearMapForCrossing() }
+            }
             .onChange(of: controller.graphicTfrRevision) { _, _ in refreshGraphicTfrSelection() }
     }
 
@@ -561,6 +566,8 @@ struct PadCockpitView: View {
                     .controlSize(.large)
                 }
 
+                PadTimeOnTargetBar(controller: controller, tools: pointTools)
+
                 PadDockBar(
                     controller: controller, primaryMode: $primaryMode, orbit: $orbit,
                     isPlanPresented: $isFplSheetPresented, isReceiverPresented: $isReceiverSheetPresented
@@ -678,6 +685,21 @@ struct PadCockpitView: View {
             .padding(.top, layoutContext.topChromePadding)
             .animation(.spring(response: 0.28, dampingFraction: 0.86), value: isMapSearchExpanded)
             .animation(.spring(response: 0.30, dampingFraction: 0.84), value: isLayersPanelExpanded)
+
+            if primaryMode == .map, let crossing = pointTools.crossing {
+                PadCrossPointCard(controller: controller, target: crossing.target) { legNm in
+                    showCrossing(of: crossing.target, legNm: legNm)
+                } onDone: { note in
+                    pointTools.endCrossing()
+                    if let note { showQuickBanner(note) }
+                }
+                .id(crossing.id)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .padding(.top, layoutContext.topChromePadding + PadMetrics.buttonSize + 8)
+                .padding(.leading, layoutContext.leadingChromePadding + layoutContext.topRowLeadingExtraPadding)
+                .padding(.trailing, layoutContext.trailingChromePadding)
+                .padding(.bottom, layoutContext.bottomChromePadding + PadMetrics.buttonSize + 8)
+            }
         }
         .background {
             // Non-ignoring GeometryReader strictly for reading real reactive SwiftUI safeAreaInsets & window size.
@@ -1925,6 +1947,38 @@ struct PadCockpitView: View {
     /// take the map away from ownship (design-briefing-map §5.3).
     private var isOwnshipAirborne: Bool {
         controller.isOwnshipAirborne
+    }
+
+    /// The leg is set up on the map, so nothing else may cover it.
+    private func clearMapForCrossing() {
+        isFplSheetPresented = false
+        inspectedWaypoint = nil
+        mapHoldSelection = nil
+        legInsertSelection = nil
+        pinnedLegDropPreview = nil
+        isLayersPanelExpanded = false
+        layersSubmenu = nil
+        primaryMode = .map
+    }
+
+    /// The point goes to the middle and the leg takes a quarter of the shorter side, which keeps it
+    /// clear of the card from whatever direction it comes.
+    private func showCrossing(of target: FlightPlanWaypoint, legNm: Double) {
+        guard legNm > 0 else { return }
+        let size = viewportSizeBox.size
+        let points = max(min(size.width, size.height) / 4, 100)
+        let parallelM = 2 * .pi * controller.bodyParameters.renderRadiusMeters * cos(target.latitudeDeg * .pi / 180)
+        let tileCount = max(parallelM / 512 / (legNm * 1_852 / points), 1)
+        followMode = .free
+        mapFlyRequest = MapFlyRequest(
+            id: (mapFlyRequest?.id ?? 0) &+ 1,
+            latitude: target.latitudeDeg,
+            longitude: target.longitudeDeg,
+            zoom: min(max(log2(tileCount), 3), 13),
+            duration: 0.75,
+            pitchDeg: 0,
+            bearingDeg: orbit.bearingDeg
+        )
     }
 
     private func showQuickBanner(_ message: String) {

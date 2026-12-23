@@ -69,7 +69,7 @@ struct PadPlanNavLogSection: View {
                     phaseRow(name, change)
                 case let .point(waypoint, leg, isActiveLeg, isPassed):
                     PadNavLogRow(
-                        waypoint: waypoint, leg: leg, isActive: isActiveLeg, isPassed: isPassed, layout: layout,
+                        controller: controller, waypoint: waypoint, leg: leg, isActive: isActiveLeg, isPassed: isPassed, layout: layout,
                         onEdit: isActive ? { presented = .waypoint(waypoint.id) } : nil,
                         onDirect: isActive ? { controller.activateDirectTo(waypointId: waypoint.id) } : nil
                     )
@@ -132,6 +132,7 @@ private struct PadNavLogRow: View {
         var needsWidth = false
     }
 
+    let controller: FlightDeckController
     let waypoint: FlightPlanWaypoint
     let leg: NavLog.Leg?
     let isActive: Bool
@@ -226,6 +227,9 @@ private struct PadNavLogRow: View {
             if !notes.isEmpty {
                 Text(notes).font(.padNote).foregroundStyle(.secondary)
             }
+            if waypoint.totUtcS != nil {
+                PadTimeOnTargetLabel(controller: controller, waypoint: waypoint).font(.padNote).lineLimit(2)
+            }
         }
     }
 
@@ -242,7 +246,8 @@ private struct PadNavLogRow: View {
         let values = leg == nil ? [] : Self.cells(leg).flatMap {
             ["\($0.name) \($0.top)", "\($0.bottomName) \($0.bottom)"]
         }
-        return ([waypoint.ident, isActive ? "active" : "", notes] + values)
+        let target = waypoint.totUtcS.map { "time on target \(FlightDeckController.clock(utcS: $0, isLocal: false))" }
+        return ([waypoint.ident, isActive ? "active" : "", notes, target ?? ""] + values)
             .filter { !$0.isEmpty }.joined(separator: ", ")
     }
 

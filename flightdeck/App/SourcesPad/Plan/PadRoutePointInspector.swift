@@ -20,6 +20,7 @@ struct PadRoutePointInspector: View {
     let onInspectDetails: ((NavigationPoint) -> Void)?
     let onFocusProcedures: ((String) -> Void)?
 
+    @Environment(PadPointTools.self) private var tools: PadPointTools?
     @State private var isAltitudeOpen = false
     @State private var isInterceptShown = false
     @State private var interceptCourse = ""
@@ -35,6 +36,12 @@ struct PadRoutePointInspector: View {
             .padding(.bottom, PadStyle.Space.medium)
         if isOnActiveRoute {
             altitudeAndTurn
+            PadDivider()
+            PadLiveTimeOnTargetRow(controller: controller, waypoint: waypoint)
+            if let tools {
+                PadDivider()
+                opener("Cross point at bearing") { tools.startCrossing(waypoint) }
+            }
         }
         publishedRows
         airportRows
@@ -48,27 +55,32 @@ struct PadRoutePointInspector: View {
 
     private var heading: some View {
         VStack(alignment: .leading, spacing: 2) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: PadStyle.Space.small) {
-                    identifier
-                    Spacer(minLength: PadStyle.Space.small)
-                    progress
+            VStack(alignment: .leading, spacing: 2) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: PadStyle.Space.small) {
+                        identifier
+                        Spacer(minLength: PadStyle.Space.small)
+                        progress
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        identifier
+                        progress
+                    }
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    identifier
-                    progress
-                }
+                Text(kindAndName)
+                    .font(.padDetail)
+                    .foregroundStyle(.secondary)
             }
-            Text(kindAndName)
-                .font(.padDetail)
-                .foregroundStyle(.secondary)
-            Text(PadRouteWords.coordinates(waypoint.latitudeDeg, waypoint.longitudeDeg))
-                .font(.padCode)
-                .foregroundStyle(.secondary)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            PadCopyableCoordinate(
+                controller: controller, name: waypoint.ident,
+                latitudeDeg: waypoint.latitudeDeg, longitudeDeg: waypoint.longitudeDeg
+            )
         }
-        .padRow()
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+        .padding(.top, PadStyle.Space.medium)
+        .padding(.horizontal, PadStyle.Space.large)
+        .padding(.bottom, PadStyle.Space.tight)
         .onChange(of: waypoint.id) { _, _ in
             isAltitudeOpen = false
         }
@@ -167,9 +179,7 @@ struct PadRoutePointInspector: View {
     private var intercept: some View {
         PadRouteInterceptView(
             ident: waypoint.ident,
-            eastVariationDeg: controller.eastVariationDeg(
-                latitudeDeg: waypoint.latitudeDeg, longitudeDeg: waypoint.longitudeDeg
-            ),
+            magneticPlace: magneticPlace,
             course: $interceptCourse,
             isMagnetic: $interceptIsMagnetic,
             onCancel: { isInterceptShown = false },
@@ -193,14 +203,13 @@ struct PadRoutePointInspector: View {
             lon2Deg: waypoint.longitudeDeg,
             radiusMeters: controller.bodyParameters.renderRadiusMeters
         )
-        let variation = interceptIsMagnetic
-            ? FlightPlanRustBridge.approxMagneticVariationDeg(
-                latDeg: waypoint.latitudeDeg, lonDeg: waypoint.longitudeDeg
-            )
-            : 0
-        var course = (leg.initialBearingTrueDeg - variation).truncatingRemainder(dividingBy: 360)
-        if course < 0 { course += 360 }
-        return String(format: "%03.0f", course.rounded())
+        let trueDeg = leg.initialBearingTrueDeg
+        let course = interceptIsMagnetic ? magneticPlace?.magneticDeg(fromTrue: trueDeg) ?? trueDeg : trueDeg
+        return String(format: "%03d", Int(course.rounded()) % 360)
+    }
+
+    private var magneticPlace: MagneticPlace? {
+        controller.magneticPlace(latitudeDeg: waypoint.latitudeDeg, longitudeDeg: waypoint.longitudeDeg)
     }
 
     // MARK: - Altitude and turn

@@ -2168,6 +2168,26 @@ enum EarthStyleBuilder {
                     "circle-stroke-color": activePlan,
                 ],
             ],
+            [
+                "id": "flight-plan-waypoint-time",
+                "type": "symbol",
+                "source": sourceName,
+                "minzoom": 5.5,
+                "filter": ["==", ["get", "kind"], "waypoint_time"],
+                "layout": [
+                    "text-field": ["get", "label"],
+                    "text-font": ["Noto Sans Bold"],
+                    "text-size": 11.0 * adaptive,
+                    "text-offset": [0, 1.25],
+                    "text-anchor": "top",
+                    "text-allow-overlap": true,
+                ],
+                "paint": [
+                    "text-color": futureColor,
+                    "text-halo-color": darkCasing,
+                    "text-halo-width": 1.6,
+                ],
+            ],
         ]
     }
 

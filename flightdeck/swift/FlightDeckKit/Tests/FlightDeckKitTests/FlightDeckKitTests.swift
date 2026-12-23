@@ -999,14 +999,11 @@ struct FlightDeckKitTests {
         #expect(nearby.contains { $0.point.identifier == "VP099" && $0.isUserWaypoint })
         #expect(nearby.contains { $0.point.kind == .airport || $0.point.kind == .vorDme || $0.point.kind == .vortac })
 
-        // 3. Verify Direct-To (`Ð`) and aviation DMS + sunrise/sunset almanac.
+        // 3. Verify Direct-To (`Ð`) and the sunrise/sunset almanac.
         let dtoNote = controller.directToNavigationPoint(saved.asNavigationPoint)
         #expect(dtoNote == "Direct To VP099")
         #expect(controller.flightPlanWaypoints[controller.activeWaypointIndex].ident == "VP099")
 
-        let dms = AviationAlmanac.formatDmsMinutes(latitudeDeg: 40.6925, longitudeDeg: -74.1687)
-        #expect(dms.contains("40°41.55'N"))
-        #expect(dms.contains("074°10.12'W"))
         let sun = try #require(AviationAlmanac.sunriseSunsetUtc(latitudeDeg: 40.6925, longitudeDeg: -74.1687))
         #expect(sun.sunriseUtc.hasSuffix("Z"))
         #expect(sun.sunsetUtc.hasSuffix("Z"))

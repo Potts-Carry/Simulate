@@ -42,14 +42,26 @@ struct PadLegInsertOverlay: View {
             PadMapCard(spot: selection.screenPoint, viewport: viewportSize) {
                 VStack(alignment: .leading, spacing: 0) {
                     PadMapCardHeader(onClose: onDismiss) {
-                        Text("Insert into route").font(.padSection)
-                        Text("Between \(selection.fromIdent) and \(selection.toIdent)")
-                            .font(.padDetail)
-                            .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Insert into route").font(.padSection)
+                            Text("Between \(selection.fromIdent) and \(selection.toIdent)")
+                                .font(.padDetail)
+                                .foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isHeader)
                     }
                     PadFittedScroll {
                         VStack(alignment: .leading, spacing: PadStyle.Space.medium) {
-                            PadSection { spot }
+                            PadSection {
+                                spot
+                                PadDivider()
+                                PadCopyableCoordinate(
+                                    controller: controller, name: "This spot",
+                                    latitudeDeg: selection.latitudeDeg, longitudeDeg: selection.longitudeDeg
+                                )
+                                .padding(.horizontal, PadStyle.Space.large)
+                            }
                             nearby
                         }
                         .padding(.horizontal, PadStyle.Space.medium)
@@ -66,7 +78,6 @@ struct PadLegInsertOverlay: View {
             Button { insert(selection.heldPoint) } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("This spot").font(.padBody.weight(.semibold))
-                    Text(PadPointWords.degreesAndMinutes(selection.latitudeDeg, selection.longitudeDeg)).font(.padCode)
                     Group {
                         PadSpotFromAircraft(
                             controller: controller, latitudeDeg: selection.latitudeDeg,
