@@ -43,6 +43,27 @@ extension FlightDeckController {
         _ = userLocalStatePut(namespace: Self.openPlanNamespace, key: openPlanKey, data: Data(id.utf8))
     }
 
+    /// Makes room for a new route. The plan that was open stays among the saved ones.
+    public func startNewFlightPlan() {
+        closeOpenPlan()
+    }
+
+    /// Opens a draft with the route, aircraft and altitude of the open plan, for another day.
+    @discardableResult
+    public func copyOpenFlightPlan(nowUnix: Int64 = Int64(Date().timeIntervalSince1970)) -> FlightPlanRecord? {
+        guard var copy = activeFlightPlanRecord else { return nil }
+        copy.id = UUID().uuidString
+        copy.filing = .draft
+        copy.standby = nil
+        copy.plan.departureSchedule.departureUtcUnix = nil
+        copy.plan.etaUtcUnix = nil
+        copy.plan.field18.dof = nil
+        copy.createdAtUnix = nowUnix
+        copy.updatedAtUnix = nowUnix
+        activateFlightPlanRecord(copy)
+        return copy
+    }
+
     /// Leaves no plan open. Undo cannot bring the closed one back into the store.
     func closeOpenPlan() {
         authoritativePlanRecord = nil

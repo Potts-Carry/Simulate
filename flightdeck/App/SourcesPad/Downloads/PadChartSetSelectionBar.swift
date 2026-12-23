@@ -32,11 +32,11 @@ struct PadChartSetSelectionBar: View {
             .padding(.vertical, PadStyle.Space.medium)
         }
         .background { Rectangle().fill(Color.padCard).ignoresSafeArea() }
-        .confirmationDialog(
-            "Remove \(PadChartSetText.of(set).count(kept.count)) from this iPad?", isPresented: $isConfirmingRemove,
-            titleVisibility: .visible
+        .alert(
+            "Remove \(PadChartSetText.of(set).count(kept.count)) from this iPad?", isPresented: $isConfirmingRemove
         ) {
             Button("Remove", role: .destructive, action: remove)
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("They are no longer updated. You can download them again at any time.")
         }

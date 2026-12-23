@@ -73,13 +73,13 @@ struct PadPlanSavedRoutesSection: View {
                 }
             }
         }
-        .confirmationDialog(
+        .alert(
             chosen.map { "Open \($0.title)?" } ?? "",
-            isPresented: Binding { chosen != nil } set: { if !$0 { chosen = nil } },
-            titleVisibility: .visible, presenting: chosen
+            isPresented: Binding { chosen != nil } set: { if !$0 { chosen = nil } }, presenting: chosen
         ) { route in
             Button("Put in standby") { stage(route) }
             Button("Replace the active route", role: .destructive) { activate(route) }
+            Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("There is an active route already.")
         }

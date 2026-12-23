@@ -41,12 +41,12 @@ struct PadPointRunwaysSection: View {
                 }
             }
         }
-        .confirmationDialog(
+        .alert(
             "Make \(point.identifier) the destination?",
-            isPresented: Binding { asksAbout != nil } set: { if !$0 { asksAbout = nil } },
-            titleVisibility: .visible, presenting: asksAbout
+            isPresented: Binding { asksAbout != nil } set: { if !$0 { asksAbout = nil } }, presenting: asksAbout
         ) { runway in
             Button("Arrive at \(point.identifier) on runway \(runway.ident)") { onChoose(runway) }
+            Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("The route now ends at \(destination?.ident ?? "another airport").")
         }

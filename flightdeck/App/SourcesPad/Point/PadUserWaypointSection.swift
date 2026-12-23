@@ -25,11 +25,12 @@ struct PadUserWaypointSection: View {
             }
         }
         .onChange(of: point.key, initial: true) { _, _ in fill() }
-        .confirmationDialog("Delete \(point.identifier)?", isPresented: $asksToDelete, titleVisibility: .visible) {
+        .alert("Delete \(point.identifier)?", isPresented: $asksToDelete) {
             Button("Delete", role: .destructive) {
                 _ = controller.deleteUserWaypoint(identifier: point.identifier)
                 onDeleted()
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("A route that already uses it keeps the place.")
         }

@@ -290,6 +290,23 @@ fn standby_slot_draft_edit_diff_swap_and_discard() {
 }
 
 #[test]
+fn a_plan_is_titled_by_the_ends_it_has() {
+    let title = |record: &FlightPlanRecord| {
+        FlightPlanListView::from_records(std::slice::from_ref(record), NOW).items[0]
+            .route_title
+            .clone()
+    };
+    let mut record = sample_record().unwrap();
+    record.plan.departure = Some(AerodromeLocation::parse("KEWR").unwrap());
+    record.plan.destination = Some(AerodromeLocation::parse("KABE").unwrap());
+    assert_eq!(title(&record), "KEWR → KABE");
+    record.plan.destination = None;
+    assert_eq!(title(&record), "From KEWR");
+    record.plan.departure = None;
+    assert_eq!(title(&record), "No route yet");
+}
+
+#[test]
 fn standby_external_amendment_c18_lock_and_serde_backcompat() {
     let mut filed = sample_record().unwrap();
     mark_filed(&mut filed);

@@ -42,6 +42,7 @@ Show a problem beside the thing that causes it. A screen may also count its prob
 - Empty, loading and failed look different and say what happened. Missing data is never drawn as a good value: "no advisories" needs an answer from the source.
 - Keep showing the last good copy with its age when a refresh fails.
 - A value that was assumed says so next to the value.
+- ● Ask before removing or replacing something in an alert with Cancel. A confirmation dialog on iPad points at the section it is attached to, not at the button.
 
 ## Motion and access
 

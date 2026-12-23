@@ -501,7 +501,7 @@ extension FlightDeckController {
         let nowUnix = Int64(Date().timeIntervalSince1970)
         do {
             let record: FlightPlanRecord
-            if var existing = activeMatchingFlightPlanRecord(),
+            if var existing = activeFlightPlanRecord,
                case .draft = existing.filing {
                 if let dep = flightPlanWaypoints.first?.ident,
                    let dest = flightPlanWaypoints.last?.ident,

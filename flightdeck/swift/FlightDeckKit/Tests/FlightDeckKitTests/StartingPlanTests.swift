@@ -98,6 +98,41 @@ struct StartingPlanTests {
         #expect(Set(controller.flightPlanRecords.map(\.id)) == [open.id, filed.id])
     }
 
+    @Test("A new plan starts empty and leaves the filed one as it was")
+    func newPlan() throws {
+        let controller = try Device().launch()
+        controller.setFlightPlanCodes(["KDCA", "KORF"])
+        let plan = try filed(#require(controller.activeFlightPlanRecord), status: .proposed)
+        controller.activateFlightPlanRecord(plan)
+        controller.startNewFlightPlan()
+        #expect(controller.activeFlightPlanRecord == nil)
+        #expect(controller.flightPlanWaypoints.isEmpty)
+        controller.setFlightPlanCodes(["KDCA", "KORF"])
+        let new = try #require(controller.activeFlightPlanRecord)
+        #expect(new.id != plan.id)
+        #expect(new.filing == .draft)
+        #expect(controller.flightPlanRecords.first { $0.id == plan.id } == plan)
+    }
+
+    @Test("A copy of a filed plan is a draft without a departure time")
+    func copyPlan() throws {
+        let controller = try Device().launch()
+        controller.setFlightPlanCodes(["KDCA", "KORF"])
+        var plan = try filed(#require(controller.activeFlightPlanRecord), status: .proposed)
+        plan.plan.departureSchedule.departureUtcUnix = 1_798_000_000
+        plan.plan.field18.dof = "261223"
+        controller.activateFlightPlanRecord(plan)
+        controller.copyOpenFlightPlan()
+        let copy = try #require(controller.activeFlightPlanRecord)
+        #expect(copy.id != plan.id)
+        #expect(copy.filing == .draft)
+        #expect(copy.plan.departureSchedule.departureUtcUnix == nil)
+        #expect(copy.plan.field18.dof == nil)
+        #expect(copy.plan.cruisingLevel == plan.plan.cruisingLevel)
+        #expect(controller.flightPlanWaypoints.map(\.ident) == ["KDCA", "KORF"])
+        #expect(controller.flightPlanRecords.count == 2)
+    }
+
     @Test("Removing the open plan closes it, and later edits do not bring it back")
     func removeOpenPlan() throws {
         let device = Device()

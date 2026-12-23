@@ -164,8 +164,9 @@ struct PadPlanStandbySection: View {
             .controlSize(.large)
             .padRow()
         }
-        .confirmationDialog("Discard the standby route?", isPresented: $confirmsDiscard, titleVisibility: .visible) {
+        .alert("Discard the standby route?", isPresented: $confirmsDiscard) {
             Button("Discard", role: .destructive) { controller.discardStandby() }
+            Button("Cancel", role: .cancel) {}
         }
     }
 

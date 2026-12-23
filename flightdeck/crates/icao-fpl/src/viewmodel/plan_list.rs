@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::alerts::FlightPlanAlert;
 use crate::icao::FlightRules;
 use crate::lifecycle::{FilingState, FilingStatus, apply_clock_tick};
-use crate::plan::{FlightPlanRecord, StandbySlotSource};
+use crate::plan::{FlightPlanRecord, IcaoFlightPlan, StandbySlotSource};
 
 /// Visual badge classification rendered by thin UIs (`F-01`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,8 +81,6 @@ impl FlightPlanListView {
             .iter()
             .map(|raw| {
                 let rec = apply_clock_tick(raw, now_unix);
-                let dep = rec.plan.departure.as_ref().map_or("----", |d| d.as_str());
-                let dest = rec.plan.destination.as_ref().map_or("----", |d| d.as_str());
                 let (badge, provider_id, beacon_code, alerts, requires_loc) = match &rec.filing {
                     FilingState::Draft => {
                         (PlanListStatusBadge::Draft, None, None, Vec::new(), false)
@@ -116,7 +114,7 @@ impl FlightPlanListView {
                     provider_plan_id: provider_id,
                     aircraft_id: rec.plan.aircraft_id.item7_code(),
                     flight_rules: rec.plan.flight_rules,
-                    route_title: format!("{dep} → {dest}"),
+                    route_title: route_title(&rec.plan),
                     status_badge: badge,
                     beacon_code,
                     can_remove: rec.can_remove_from_list(),
@@ -136,6 +134,16 @@ impl FlightPlanListView {
                 .then_with(|| b.updated_at_unix.cmp(&a.updated_at_unix))
         });
         Self { items }
+    }
+}
+
+/// Ends of the route, as far as the pilot has given them.
+fn route_title(plan: &IcaoFlightPlan) -> String {
+    match (&plan.departure, &plan.destination) {
+        (Some(from), Some(to)) => format!("{} → {}", from.as_str(), to.as_str()),
+        (Some(from), None) => format!("From {}", from.as_str()),
+        (None, Some(to)) => format!("To {}", to.as_str()),
+        (None, None) => "No route yet".to_owned(),
     }
 }
 

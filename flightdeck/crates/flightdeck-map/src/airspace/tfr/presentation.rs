@@ -346,18 +346,13 @@ impl Band<'_> {
             .collect::<Vec<_>>();
         let agencies = primary
             .map(|t| t.listing.facility.as_str())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
             .collect::<Vec<_>>();
         let notices = self
             .times
             .iter()
-            .map(|t| {
-                format!(
-                    "FDC {} · {} · {}",
-                    t.listing.notam_id,
-                    t.listing.facility,
-                    window_text(t.window)
-                )
-            })
+            .map(|t| format!("FDC {}, {}", t.listing.notam_id, window_text(t.window)))
             .collect::<Vec<_>>();
         let feature = self.feature(now, stale)?;
         Some(InspectedAirspaceHit {
@@ -375,7 +370,7 @@ impl Band<'_> {
             lower_min_agl_ft: None,
             upper_min_agl_ft: None,
             altitude_summary: limits_in_words(a.lower, a.upper),
-            agency: agencies.join(" / "),
+            agency: agencies.join(", "),
             hours: window_text(first.window),
             is_enroute_blanket: false,
             center_lat: center.0,
@@ -393,10 +388,10 @@ impl Band<'_> {
 
 fn window_text(window: Option<Window>) -> String {
     let Some(window) = window else {
-        return "Check NOTAM".to_owned();
+        return "Check the NOTAM".to_owned();
     };
     let Ok(start) = OffsetDateTime::from_unix_timestamp(window.start) else {
-        return "Check NOTAM".to_owned();
+        return "Check the NOTAM".to_owned();
     };
     let begin = date_time(start);
     match window
@@ -404,10 +399,10 @@ fn window_text(window: Option<Window>) -> String {
         .and_then(|t| OffsetDateTime::from_unix_timestamp(t).ok())
     {
         Some(end) if end.date() == start.date() => {
-            format!("{begin}–{:02}:{:02}Z", end.hour(), end.minute())
+            format!("{begin}Z to {:02}:{:02}Z", end.hour(), end.minute())
         }
-        Some(end) => format!("{begin}Z – {}Z", date_time(end)),
-        None => format!("{begin}Z – UFN"),
+        Some(end) => format!("{begin}Z to {}Z", date_time(end)),
+        None => format!("{begin}Z until further notice"),
     }
 }
 
@@ -416,7 +411,7 @@ fn date_time(value: OffsetDateTime) -> String {
     format!(
         "{} {} {:02}:{:02}",
         value.day(),
-        month.get(..3).unwrap_or(&month).to_ascii_uppercase(),
+        month.get(..3).unwrap_or(&month),
         value.hour(),
         value.minute()
     )

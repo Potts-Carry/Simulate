@@ -79,10 +79,11 @@ struct PadClearanceSection: View {
             }
             .controlSize(.large)
             .padRow()
-            .confirmationDialog(
-                "Replace the standby route?", isPresented: $confirmsReplace, titleVisibility: .visible
+            .alert(
+                "Replace the standby route?", isPresented: $confirmsReplace
             ) {
                 Button("Replace with the clearance", role: .destructive, action: load)
+                Button("Cancel", role: .cancel) {}
             } message: {
                 Text("The standby route has another plan in it.")
             }

@@ -63,10 +63,11 @@ struct PadChartSetView: View {
             }
         }
         .onChange(of: ids) { _, listed in selectedIds.formIntersection(listed) }
-        .confirmationDialog(
-            "Remove all \(text.plural) from this iPad?", isPresented: $isConfirmingRemoveAll, titleVisibility: .visible
+        .alert(
+            "Remove all \(text.plural) from this iPad?", isPresented: $isConfirmingRemoveAll
         ) {
             Button("Remove all", role: .destructive) { store.removeAllSheets(in: set) }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("They are no longer updated. You can download them again at any time.")
         }

@@ -28,6 +28,7 @@ rules=(
     'colour literal|Color\((\.sRGB|red:|hue:|white:)|UIColor\((red:|white:|hue:)|Color\.(orange|yellow|cyan|mint|teal|indigo|purple|pink|brown)\b'
     'outline|\.strokeBorder\('
     'capsule|Capsule\(\)'
+    'dialog that points at a section|\.confirmationDialog\('
     'internal issue number in text|"[^"]*\([A-Z]-[0-9]{2}[^"]*"'
 )
 

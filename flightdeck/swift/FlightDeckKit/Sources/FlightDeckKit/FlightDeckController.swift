@@ -662,7 +662,7 @@ public final class FlightDeckController {
     /// Re-entrancy guard preventing `commitAuthoritativePlan` from recursing through `applyFlightPlanAction`.
     @ObservationIgnored internal var isApplyingAuthoritativeCommit: Bool = false
 
-    /// Active `FlightPlanRecord` bound to the map route, falling back to `activeMatchingFlightPlanRecord()`.
+    /// The open plan. Without one, the saved plan between the ends of the route on the map.
     public var activeFlightPlanRecord: FlightPlanRecord? {
         if let auth = authoritativePlanRecord {
             return auth
@@ -671,7 +671,7 @@ public final class FlightDeckController {
            let match = flightPlanRecords.first(where: { $0.id == id }) {
             return match
         }
-        return activeMatchingFlightPlanRecord()
+        return savedPlanBetweenRouteEnds()
     }
     /// Root filesystem directory for per-user Rust `JsonDirStore` persistence.
     @ObservationIgnored public let fplStoreBaseDir: String

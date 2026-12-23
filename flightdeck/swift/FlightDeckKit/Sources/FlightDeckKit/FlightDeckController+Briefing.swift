@@ -190,7 +190,7 @@ extension FlightDeckController {
             return
         }
 
-        let activeMatchId = activeMatchingFlightPlanRecord()?.id ?? activeFlightPlanRecord?.id
+        let activeMatchId = activeFlightPlanRecord?.id
         var candidates = flightPlanRecords
         if let active = activeFlightPlanRecord, !candidates.contains(where: { $0.id == active.id }) {
             candidates.insert(active, at: 0)
@@ -391,8 +391,9 @@ extension FlightDeckController {
         return removed
     }
 
-    /// Returns the most relevant active/filed/overdue `FlightPlanRecord` matching the current Earth route, if any.
-    public func activeMatchingFlightPlanRecord() -> FlightPlanRecord? {
+    /// A saved plan with the ends of the route on the map, filed ones first. Several flights can share them, so
+    /// this says nothing about the open plan: use `activeFlightPlanRecord`.
+    func savedPlanBetweenRouteEnds() -> FlightPlanRecord? {
         guard let comp = activeBriefingRouteComponents() else { return nil }
         let dep = comp.departure.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let dest = comp.destination.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -522,9 +523,7 @@ extension FlightDeckController {
             nowUnix: nowUnix
         )
         try saveFlightPlanRecord(staged)
-        if authoritativePlanRecord?.id == staged.id
-            || activeFlightPlanRecordId == staged.id
-            || activeMatchingFlightPlanRecord()?.id == staged.id {
+        if activeFlightPlanRecord?.id == staged.id {
             commitAuthoritativePlan(staged, recordUndo: false, preserveRuntimeActiveId: true)
             if staged.standby != nil {
                 showStandbyOnMap = true

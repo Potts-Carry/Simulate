@@ -5,7 +5,7 @@ import UIKit
 /// Saved flight plans with their state at Flight Service.
 struct PadFlightPlanListSheet: View {
     let controller: FlightDeckController
-    var onOpenFiling: ((FlightPlanRecord) -> Void)?
+    let onOpen: () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var failure: String?
@@ -26,7 +26,7 @@ struct PadFlightPlanListSheet: View {
                     if items.isEmpty {
                         PadPlaceholder(
                             kind: .empty, title: "No saved plans",
-                            message: "A new plan starts with your route, aircraft and pilot."
+                            message: "A plan is saved here as soon as it has a route."
                         )
                         .padListRow(padded: false)
                     }
@@ -43,10 +43,11 @@ struct PadFlightPlanListSheet: View {
                 if controller.otherDrafts.count > 1 {
                     Section {
                         PadActionRow(title: "Remove drafts") { isRemovingDrafts = true }
-                            .confirmationDialog(
-                                "Remove \(controller.otherDrafts.count) drafts?", isPresented: $isRemovingDrafts, titleVisibility: .visible
+                            .alert(
+                                "Remove \(controller.otherDrafts.count) drafts?", isPresented: $isRemovingDrafts
                             ) {
                                 Button("Remove drafts", role: .destructive, action: removeDrafts)
+                                Button("Cancel", role: .cancel) {}
                             } message: {
                                 Text("The open plan and plans that were filed stay. With an account, the drafts go from your other devices too.")
                             }
@@ -102,7 +103,18 @@ struct PadFlightPlanListSheet: View {
                 }
             }
             .disabled(isSyncing)
-            Button("New plan", systemImage: "plus", action: startNew)
+            Menu("New plan", systemImage: "plus") {
+                Button("New plan", systemImage: "square.and.pencil") {
+                    controller.startNewFlightPlan()
+                    onOpen()
+                }
+                if controller.activeFlightPlanRecord != nil {
+                    Button("Copy the open plan", systemImage: "plus.square.on.square") {
+                        controller.copyOpenFlightPlan()
+                        onOpen()
+                    }
+                }
+            }
         }
     }
 
@@ -120,7 +132,7 @@ extension PadFlightPlanListSheet {
     private func open(_ item: FlightPlanListItemView) {
         guard let record = controller.flightPlanRecords.first(where: { $0.id == item.planId }) else { return }
         controller.activateFlightPlanRecord(record)
-        dismiss()
+        onOpen()
     }
 
     private func remove(_ item: FlightPlanListItemView) {
@@ -138,21 +150,6 @@ extension PadFlightPlanListSheet {
             failure = nil
         } catch {
             failure = "Not every draft was removed: \(error.localizedDescription)"
-        }
-    }
-
-    private func startNew() {
-        do {
-            let draft = try controller.createFlightPlanDraftFromActiveRoute()
-            failure = nil
-            if let onOpenFiling {
-                onOpenFiling(draft)
-            } else {
-                controller.activateFlightPlanRecord(draft)
-                dismiss()
-            }
-        } catch {
-            failure = "No plan was made: \(error.localizedDescription)"
         }
     }
 

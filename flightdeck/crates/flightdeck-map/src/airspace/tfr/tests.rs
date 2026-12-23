@@ -45,7 +45,7 @@ fn cape_matches_the_published_band_and_utc_window_at_the_ksc_coast() {
     assert_eq!(active.len(), 1);
     assert_eq!(active[0].altitude_summary, "Surface to FL180");
     assert_eq!(active[0].local_type, "ACTIVE");
-    assert_eq!(active[0].hours, "19 DEC 08:49–12:16Z");
+    assert_eq!(active[0].hours, "19 Dec 08:49Z to 12:16Z");
     assert_eq!(catalog.overlay(START, false).next_change, Some(END));
     assert!(catalog.hits_at(START, false, 28.6, -81.1).is_empty());
     assert!(features(catalog.overlay(END, false)).is_empty());
@@ -62,7 +62,11 @@ fn repeated_issuers_and_later_dates_share_one_physical_footprint() {
     assert!(catalog.supply("6/3493", &later));
     let hit = &catalog.hits_at(START, false, 28.6, -80.58)[0];
     assert_eq!(hit.ident, "FDC 6/3489, 6/3491");
-    assert!(hit.remarks.contains("6/3493"));
+    assert_eq!(hit.agency, "ZMA");
+    assert!(
+        hit.remarks
+            .contains("FDC 6/3493, 20 Dec 08:49Z to 12:16Z\n")
+    );
     let plotted = features(catalog.overlay(START, false));
     assert_eq!(plotted.len(), 2);
     assert_eq!(plotted[0]["geometry"]["type"], "Polygon");
@@ -214,4 +218,8 @@ fn missing_dates_require_a_notam_validity_pair_or_explicit_confirmation() {
         "ACTIVE"
     );
     assert_eq!(catalog.overlay(START, false).next_change, None);
+    assert_eq!(
+        catalog.hits_at(END, false, 28.6, -80.58)[0].hours,
+        "19 Dec 08:49Z until further notice"
+    );
 }

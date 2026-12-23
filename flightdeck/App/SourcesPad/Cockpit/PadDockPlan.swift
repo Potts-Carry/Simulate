@@ -96,7 +96,7 @@ struct PadDockPlan: View {
     /// The one state of the plan that matters most.
     private func state(_ summary: CompactFlightPlanSummary) -> (PadStatus, String)? {
         guard controller.primaryBody == .earth else { return nil }
-        let filed: FilingStatus? = controller.activeMatchingFlightPlanRecord().flatMap {
+        let filed: FilingStatus? = controller.activeFlightPlanRecord.flatMap {
             if case let .filed(details) = $0.filing { details.status } else { nil }
         }
         if filed == .overdue { return (.stop, "Overdue") }

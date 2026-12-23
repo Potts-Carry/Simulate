@@ -149,13 +149,13 @@ struct PadPlanFlightSection: View {
 
     private var pilotIsIncomplete: Bool {
         let contact = controller.pilotProfile.contact
-        return [contact.fullName, contact.phone].contains {
+        return [contact.fullName, contact.phone, contact.homeBase].contains {
             $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
     }
 
     private var filingState: String {
-        guard let record = controller.activeMatchingFlightPlanRecord(), case let .filed(meta) = record.filing else {
+        guard let record = controller.activeFlightPlanRecord, case let .filed(meta) = record.filing else {
             return "Not filed"
         }
         switch meta.status {

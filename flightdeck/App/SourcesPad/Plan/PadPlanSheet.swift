@@ -69,8 +69,7 @@ struct PadPlanSheet: View {
             .toolbar { toolbar }
             .navigationDestination(item: $inspectedPoint, destination: pointDetails)
         }
-        .onAppear { open(initialTab) }
-        .onChange(of: tab) { _, tab in open(tab) }
+        .onAppear { tab = initialTab }
         .onReceive(NotificationCenter.default.publisher(for: .oidcSessionDidChange)) { _ in
             controller.reloadUserFilingStore()
         }
@@ -153,8 +152,7 @@ struct PadPlanSheet: View {
         Group {
             switch item {
             case .savedPlans:
-                PadFlightPlanListSheet(controller: controller) { record in
-                    controller.activateFlightPlanRecord(record)
+                PadFlightPlanListSheet(controller: controller) {
                     presented = nil
                     tab = .route
                 }
@@ -181,17 +179,6 @@ struct PadPlanSheet: View {
         Binding { orbit } set: { camera in
             orbit = camera
             height = .padPlanShort
-        }
-    }
-
-    /// Filing needs a plan record; the other tabs work from the route alone.
-    private func open(_ tab: PadPlanTab) {
-        if self.tab != tab { self.tab = tab }
-        guard tab == .file, isEarth else { return }
-        do {
-            try controller.ensureActiveFlightPlanRecord()
-        } catch {
-            notice = "This route cannot be filed yet: \(error.localizedDescription)"
         }
     }
 
