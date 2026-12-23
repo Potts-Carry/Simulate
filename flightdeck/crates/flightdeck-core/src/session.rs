@@ -9,6 +9,7 @@ mod layers_airmass;
 mod navdata;
 mod notices;
 mod panel;
+mod planning;
 mod sensors;
 mod user_state;
 mod view;
@@ -33,6 +34,7 @@ use flightdeck_map::airspace::{AirspaceAlert, AirspaceCoordinator, AirspaceRende
 use flightdeck_map::navdata::NavdataStore;
 use flightdeck_map::terrain::{TerrainMesh, build_mesh_with_eye_and_approach};
 use flightdeck_notam::NotamCoordinator;
+use flightdeck_planning::desk::PlanningDesk;
 #[cfg(not(target_arch = "wasm32"))]
 use flightdeck_store::E2eeKeyMaterial;
 use flightdeck_store::{CacheStore, DocSyncPlanner, UserStore};
@@ -166,6 +168,7 @@ pub struct FlightDeckSession {
     layers: LayerConfiguration,
     flights: FlightStore,
     airmass: AirmassCoordinator,
+    planning: PlanningDesk,
     map_viewport_zoom: f32,
 }
 
@@ -226,6 +229,7 @@ impl FlightDeckSession {
             layers: LayerConfiguration::default(),
             flights: FlightStore::default(),
             airmass: AirmassCoordinator::new(),
+            planning: PlanningDesk::default(),
             map_viewport_zoom: 10.0,
         })
     }
@@ -339,11 +343,6 @@ impl FlightDeckSession {
     /// Updates pilot headset orientation (`radians`) for HWD off-axis hysteresis.
     pub fn set_head_pose(&mut self, head_pose: HeadPose) {
         self.head_pose = head_pose;
-    }
-
-    /// Designates (or clears) a specific ADS-B traffic `track_id` for HUD target lock cues.
-    pub fn set_designated_track(&mut self, track_id: Option<u64>) {
-        self.designated_track_id = track_id;
     }
 
     /// Shared access to [`AirspaceCoordinator`].

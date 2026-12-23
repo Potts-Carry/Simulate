@@ -14,6 +14,11 @@ use flightdeck_map::terrain::runways::{
 use flightdeck_map::terrain::{TerrainMesh, resolve_pad_surface_and_approach};
 
 impl FlightDeckSession {
+    /// Designates (or clears) a specific ADS-B traffic `track_id` for HUD target lock cues.
+    pub fn set_designated_track(&mut self, track_id: Option<u64>) {
+        self.designated_track_id = track_id;
+    }
+
     /// Sets or clears the pilot's active EFB/GCS flight-plan route string (`"KEWR → SBJ → N51"`).
     pub fn set_flight_plan_route(&mut self, route_label: Option<&str>) {
         self.flight_plan_label = route_label

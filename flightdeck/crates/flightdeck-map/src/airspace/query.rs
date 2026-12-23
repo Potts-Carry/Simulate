@@ -1,5 +1,6 @@
 //! Offline `PMTiles` v3 point-in-polygon inspector and catalog search for FAA NASR airspaces.
 
+mod along;
 pub(in crate::airspace) mod geom;
 mod merge;
 mod notes;
@@ -17,6 +18,7 @@ use flightbag_core::AltitudeDatum;
 use flightbag_core::{AirspacePolygon, CommIndex, VerticalLimit};
 use flightdeck_link::error::FlightDeckError;
 
+pub use along::{AirspaceCrossing, RouteAirspaceReader, RouteSample, trace_crossings};
 use geom::{
     DirEntry, METRES_PER_NM, OutlineGeoJsonProps, binary_search_dir, format_alt_summary_exclusive,
     great_circle_m, maybe_gunzip, parse_directory, polygons_centroid, polygons_to_outline_geojson,

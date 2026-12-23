@@ -291,17 +291,30 @@ impl NotamCoordinator {
     /// Unified tap/long-press TFR & airspace notice hits at `(lat, lon)`.
     #[must_use]
     pub fn hits_at(&self, now_utc_s: i64, lat: f64, lon: f64) -> Vec<InspectedAirspaceHit> {
+        self.route_hits(now_utc_s)(now_utc_s, lat, lon)
+    }
+
+    /// Looks up hits at many `(at_utc_s, lat, lon)` points of a flight, each against the
+    /// restrictions in effect when it is reached. Freshness is judged once, at `now_utc_s`.
+    pub fn route_hits(
+        &self,
+        now_utc_s: i64,
+    ) -> impl Fn(i64, f64, f64) -> Vec<InspectedAirspaceHit> + '_ {
         let fused = self.fused_map(now_utc_s);
-        let tfr_stale = self.is_source_stale(FAA_GRAPHIC_TFR, now_utc_s, GRAPHIC_TFR_STALE_S);
-        let nms_stale = self.is_source_stale(FAA_NMS, now_utc_s, NMS_STALE_S);
-        project_hits_at(
-            &self.tfr_catalog,
-            &fused,
-            &self.tombstones,
-            now_utc_s,
-            (tfr_stale, nms_stale),
-            (lat, lon),
-        )
+        let stale = (
+            self.is_source_stale(FAA_GRAPHIC_TFR, now_utc_s, GRAPHIC_TFR_STALE_S),
+            self.is_source_stale(FAA_NMS, now_utc_s, NMS_STALE_S),
+        );
+        move |at_utc_s, lat, lon| {
+            project_hits_at(
+                &self.tfr_catalog,
+                &fused,
+                &self.tombstones,
+                at_utc_s,
+                stale,
+                (lat, lon),
+            )
+        }
     }
 
     /// Live airport-scoped NOTAM list with DOM <-> ICAO twin suppression and honest freshness.

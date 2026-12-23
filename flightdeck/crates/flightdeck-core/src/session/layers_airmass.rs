@@ -1,10 +1,9 @@
 //! Layer configuration, Airmass weather ingestion/snapshot, FlightStore persistence,
-//! viewport sync, and vertical weather profile queries on [`super::FlightDeckSession`].
+//! and viewport sync on [`super::FlightDeckSession`].
 
 use super::FlightDeckSession;
 use crate::flight::{FlightRecord, FlightStore};
 use crate::layers::LayerConfiguration;
-use crate::profile::evaluate_profile_slice;
 use flightdeck_link::airmass::MapAdvisoryRenderParams;
 use flightdeck_link::error::FlightDeckError;
 use flightdeck_link::traffic::{RunwayEnvelope, TrafficContext};
@@ -219,22 +218,6 @@ impl FlightDeckSession {
             self.persist_flight_store();
         }
         changed
-    }
-
-    /// Evaluates along-track vertical weather hazards along the active route via `world-weather`.
-    #[must_use]
-    pub fn profile_slice_json(&self, cruise_alt_ft: i32, now_utc_s: i64) -> String {
-        let coords: Vec<(f64, f64)> = self
-            .ownship
-            .route
-            .waypoints
-            .iter()
-            .filter(|w| w.has_coords)
-            .map(|w| (w.latitude_deg, w.longitude_deg))
-            .collect();
-        let snap = self.airmass.snapshot();
-        let slice = evaluate_profile_slice(&coords, cruise_alt_ft, now_utc_s, snap.as_ref());
-        serde_json::to_string(&slice).unwrap_or_else(|_| "{}".to_owned())
     }
 
     pub(super) fn build_traffic_context(

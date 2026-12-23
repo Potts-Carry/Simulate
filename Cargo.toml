@@ -12,6 +12,7 @@ members = [
     "flightdeck/crates/flightdeck-map",
     "flightdeck/crates/flightdeck-notam",
     "flightdeck/crates/flightdeck-pilotage",
+    "flightdeck/crates/flightdeck-planning",
     "flightdeck/crates/flightdeck-store",
     "flightdeck/crates/icao-fpl",
     "adapters/sim-link-host",
@@ -91,6 +92,7 @@ flightdeck-briefing = { path = "flightdeck/crates/flightdeck-briefing" }
 flightdeck-link = { path = "flightdeck/crates/flightdeck-link" }
 flightdeck-map = { path = "flightdeck/crates/flightdeck-map" }
 flightdeck-notam = { path = "flightdeck/crates/flightdeck-notam" }
+flightdeck-planning = { path = "flightdeck/crates/flightdeck-planning" }
 flightdeck-store = { path = "flightdeck/crates/flightdeck-store" }
 icao-fpl = { path = "flightdeck/crates/icao-fpl" }
 sim-devices = { path = "crates/sim-devices" }

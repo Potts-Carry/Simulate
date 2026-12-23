@@ -1,3 +1,8 @@
+# This crate builds on its own (the root manifest excludes it). Declaring a workspace root
+# here stops cargo from walking up into an enclosing checkout when this tree is a nested
+# git worktree.
+[workspace]
+
 [package]
 name = "flightdeck-ffi"
 version = "0.1.0"
@@ -11,7 +16,7 @@ crate-type = ["staticlib", "lib"]
 
 [features]
 default = []
-staging-env = ["flightdeck-notam/staging-env"]
+staging-env = ["flightdeck-notam/staging-env", "icao-fpl/staging-env"]
 
 [dependencies]
 aircraft-registry = { path = "../aircraft-registry" }
@@ -20,6 +25,7 @@ flightdeck-core = { path = "../flightdeck-core" }
 flightdeck-link = { path = "../flightdeck-link" }
 flightdeck-map = { path = "../flightdeck-map" }
 flightdeck-notam = { path = "../flightdeck-notam" }
+flightdeck-planning = { path = "../flightdeck-planning" }
 flightdeck-store = { path = "../flightdeck-store" }
 icao-fpl = { path = "../icao-fpl" }
 serde = { version = "1", features = ["derive"] }

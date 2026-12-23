@@ -44,6 +44,7 @@ EFB_CRATES=(
     flightdeck-link
     flightdeck-map
     flightdeck-notam
+    flightdeck-planning
     flightdeck-store
     icao-fpl
 )
