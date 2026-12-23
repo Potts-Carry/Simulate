@@ -409,7 +409,7 @@ struct PadAdjustRow: View {
     var body: some View {
         PadControlRow(label: label, detail: detail) {
             HStack(spacing: PadStyle.Space.medium) {
-                Button { onEdit?() } label: {
+                PadRowButton(action: onEdit) {
                     Text(value)
                         .font(.padValue)
                         .lineLimit(1)
@@ -418,8 +418,6 @@ struct PadAdjustRow: View {
                         .frame(minHeight: PadStyle.target)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .disabled(onEdit == nil)
                 .accessibilityLabel("\(label), \(value)")
                 .accessibilityHint(onEdit == nil ? "" : "Types another value")
                 if textSize.isAccessibilitySize { Spacer(minLength: 0) }

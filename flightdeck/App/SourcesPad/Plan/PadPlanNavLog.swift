@@ -168,7 +168,7 @@ private struct PadNavLogRow: View {
 
     private var columns: some View {
         HStack(spacing: PadStyle.Space.small) {
-            Button { onEdit?() } label: {
+            PadRowButton(action: onEdit) {
                 HStack(spacing: PadStyle.Space.small) {
                     name.frame(width: Self.nameWidth, alignment: .leading)
                     ForEach(Self.shown(Self.cells(leg), in: layout), id: \.name) { cell in
@@ -181,8 +181,6 @@ private struct PadNavLogRow: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .disabled(onEdit == nil)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spoken)
             .accessibilityHint(onEdit == nil ? "" : "Changes altitude and turn")

@@ -171,8 +171,8 @@ private struct PadPlanProfileReadout: View {
     }
 
     private var freezing: String {
-        evaluation.profile.freezingLevel.map(\.altitudeFt).min()
-            .map { $0 < 100 ? "Surface" : PadFormat.nearest(100, $0) } ?? "–"
+        evaluation.profile.freezingRange
+            .map { $0.lowFt < 100 ? "Surface" : PadFormat.nearest(100, $0.lowFt) } ?? "–"
     }
 
     private static func gap(_ air: PlanProfile.Air, _ distanceNm: Double, _ altitudeFt: Double) -> Double {
