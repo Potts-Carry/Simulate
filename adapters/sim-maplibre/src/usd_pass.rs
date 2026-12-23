@@ -185,6 +185,8 @@ struct PartTransforms {
     uv_lamp_enu: Option<DVec3>,
     interior_shell: bool,
     cabin_daylight: f32,
+    /// How far the eye sits inside the cabin this part furnishes, whatever the daylight.
+    seated: f32,
     radio: Option<[f32; 4]>,
 }
 
@@ -252,6 +254,7 @@ fn pack_polar_skiway(
                     uv_lamp_enu: None,
                     interior_shell: false,
                     cabin_daylight: 0.0,
+                    seated: 0.0,
                     radio: None,
                 },
                 view,
@@ -325,6 +328,7 @@ fn pack_instance(
                 uv_lamp_enu,
                 interior_shell,
                 cabin_daylight: asset.cabin_daylight(part.role, role, view.daylight),
+                seated: asset.cabin_daylight(part.role, role, 1.0),
                 radio: if let PartRole::NavReadout(input) = part.role {
                     Some(draw_block::radio_codes(
                         input.readout(&instance.articulation.instrument_needles.analog),
@@ -340,24 +344,6 @@ fn pack_instance(
         draw.post_weather = instance.ownship && draw.translucent;
         packed.push((distance, draw));
     }
-}
-
-fn draw_params(part: &crate::UsdMeshPart, part_draw: &crate::UsdPartDraw, kind: f32) -> [f32; 4] {
-    let material = part.material;
-    [
-        if part_draw.is_prop_disc {
-            part_draw.blade_pitch_rad
-        } else {
-            material.roughness
-        },
-        part_draw.prop_phase_rad,
-        if part_draw.is_prop_disc {
-            part_draw.shutter_blur_rad
-        } else {
-            part.detail.grain_pitch_m
-        },
-        kind,
-    ]
 }
 
 fn material_kind(part: &crate::UsdMeshPart, disc: bool, translucent: bool, radio: bool) -> f32 {
@@ -435,7 +421,7 @@ fn pack_part(
                 material.metallic,
             )
         },
-        params: draw_params(part, part_draw, kind),
+        params: draw_block::draw_params(part, part_draw, kind, xforms.seated),
         sun: [
             view.sun_enu.x as f32,
             view.sun_enu.y as f32,

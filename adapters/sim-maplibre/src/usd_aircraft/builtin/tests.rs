@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use super::BuiltinAirframe;
-use crate::usd_aircraft::occlusion;
+use crate::usd_aircraft::{cabin_light, occlusion};
 use crate::usd_pass::AircraftLibrary;
 use crate::{OwnshipVisualKind, UsdAircraftAsset};
 
@@ -119,7 +119,7 @@ fn a_shipped_wp3d_occlusion_table_matches_a_fresh_bake() {
     let mut parts = crate::usd_aircraft::procedural::wp3d::faced_parts()
         .unwrap()
         .0;
-    let advice = "run regenerate_wp3d_occlusion_table if the mesh or the bake changed";
+    let advice = "run regenerate_wp3d_light_tables if the mesh or the bake changed";
     let table = include_bytes!("data/wp3d.ao");
     assert!(occlusion::apply_baked(&mut parts, table), "{advice}");
     // A whole bake of this airframe takes minutes on a build server.
@@ -137,15 +137,41 @@ fn a_shipped_wp3d_occlusion_table_matches_a_fresh_bake() {
 }
 
 #[test]
-#[ignore = "rewrites builtin/data/wp3d.ao after a change to the WP-3D's mesh"]
-fn regenerate_wp3d_occlusion_table() {
+fn the_shipped_wp3d_cabin_light_matches_a_fresh_trace() {
+    let mut parts = crate::usd_aircraft::procedural::wp3d::faced_parts()
+        .unwrap()
+        .0;
+    let advice = "run regenerate_wp3d_light_tables if the mesh or the bake changed";
+    let table = include_bytes!("data/wp3d.light");
+    assert!(cabin_light::apply(&mut parts, table), "{advice}");
+    let checked = cabin_light::bake::spot_check(&parts, 997);
+    assert!(checked.len() > 500, "{}", checked.len());
+    // The table is smoothed along each surface, so single vertices differ a little: judge
+    // that by how far apart the light at unrelated places of the cabin is.
+    let mean = |pairs: &mut dyn Iterator<Item = (f32, f32)>| {
+        pairs.map(|(a, b)| (a - b).abs()).sum::<f32>() / checked.len() as f32
+    };
+    let apart = mean(&mut checked.iter().copied());
+    let elsewhere = checked.iter().cycle().skip(checked.len() / 2);
+    let unrelated = mean(&mut checked.iter().zip(elsewhere).map(|(a, b)| (a.0, b.1)));
+    assert!(
+        apart < 0.2 * unrelated,
+        "mean difference {apart} against {unrelated} between unrelated places; {advice}"
+    );
+}
+
+#[test]
+#[ignore = "rewrites builtin/data/wp3d.{ao,light} after a change to the WP-3D's mesh"]
+fn regenerate_wp3d_light_tables() {
     let mut parts = crate::usd_aircraft::procedural::wp3d::faced_parts()
         .unwrap()
         .0;
     occlusion::bake(&mut parts);
-    let table = occlusion::baked_table_compact(&parts);
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/usd_aircraft/builtin/data");
+    let table = occlusion::baked_table_compact(&parts);
     std::fs::write(dir.join("wp3d.ao"), table).unwrap();
+    let table = cabin_light::bake::table(&parts);
+    std::fs::write(dir.join("wp3d.light"), table).unwrap();
 }
 
 #[test]

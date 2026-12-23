@@ -14,6 +14,7 @@ pub(crate) const SHADER: &str = concat!(
     // The studio's target is `COLOR_FORMAT`, which encodes sRGB on write.
     "const TARGET_ENCODES: bool = true;\n",
     include_str!("../usd_pass/shading.wgsl"),
+    include_str!("../usd_pass/relief.wgsl"),
     include_str!("studio.wgsl")
 );
 /// Multisample count of the colour and depth attachments.

@@ -13,6 +13,7 @@ fn part_from(triangles: &[[Vec3; 3]], normal: Vec3) -> UsdMeshPart {
             uv: [0.0, 0.0],
             occlusion: 1.0,
             tangent: crate::UsdMeshVertex::NO_TANGENT,
+            window: crate::WindowLight::NONE,
         })
         .collect::<Vec<_>>();
     UsdMeshPart {

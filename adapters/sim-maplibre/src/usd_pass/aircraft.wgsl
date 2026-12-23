@@ -11,14 +11,16 @@ struct Draw {
     base_color: vec4<f32>,
     // rgb emissive radiance (already scaled), w metallic
     emissive: vec4<f32>,
-    // x roughness or disc pitch (rad), y propeller phase (rad), z grain pitch (m) or disc shutter blur (rad),
+    // x roughness or disc pitch (rad), y propeller phase (rad) or for a cabin part how far the
+    // eye sits inside with it (0 outside, 1 seated), z grain pitch (m) or disc shutter blur (rad),
     // w kind (0 opaque, 1 glass, 2 two-blade disc, 3 three-blade disc, 3.8 four-blade disc,
     // 4 printed from the display atlas, 4.25 lit screen showing its square of the atlas,
     // 5 baked skin, 6 radio readout, 7 gunsight combiner)
     params: vec4<f32>,
     // xyz unit direction to the sun in ENU, w seated daylight adaptation for an enclosed cabin
     sun: vec4<f32>,
-    // xyz panel seam pitch along part-local x, y, z (0 = none), w weathering
+    // xyz panel seam pitch along part-local x, y, z (0 = none), or x minus the number of the
+    // fine relief (relief.wgsl); w weathering
     detail: vec4<f32>,
     // x soot source |x|, y start station, z fade length, w strength
     soot: vec4<f32>,
@@ -48,6 +50,11 @@ struct VertexIn {
     @location(2) uv: vec2<f32>,
     @location(3) occlusion: f32,
     @location(4) tangent: vec4<f32>,
+    // Daylight through the windows of an enclosed cabin (`cabin_light.rs`): x and y square
+    // roots of the open and the bounced share, z of the lamps' share, w 1 once traced
+    @location(5) window: vec4<f32>,
+    // xyz prim-local direction of the opening, w its concentration
+    @location(6) toward: vec4<f32>,
 };
 
 struct VertexOut {
@@ -59,6 +66,10 @@ struct VertexOut {
     @location(4) local: vec3<f32>,
     @location(5) local_normal: vec3<f32>,
     @location(6) tangent: vec4<f32>,
+    // x open share, y bounced share, z the lamps' share, w 1 once traced
+    @location(7) window: vec4<f32>,
+    // xyz direction of the opening, w its concentration
+    @location(8) toward: vec4<f32>,
 };
 
 fn aircraft_vertex(in: VertexIn) -> VertexOut {
@@ -71,6 +82,8 @@ fn aircraft_vertex(in: VertexIn) -> VertexOut {
     out.local = in.position;
     out.local_normal = in.normal;
     out.tangent = vec4<f32>((draw.enu_from_part * vec4<f32>(in.tangent.xyz, 0.0)).xyz, in.tangent.w);
+    out.window = vec4<f32>(in.window.xyz * in.window.xyz, in.window.w);
+    out.toward = vec4<f32>((draw.enu_from_part * vec4<f32>(in.toward.xyz, 0.0)).xyz, in.toward.w);
     return out;
 }
 
@@ -118,6 +131,32 @@ const BOUNCE_FILL: f32 = 0.35;
 const LINING_BOUNCE: f32 = 0.6;
 // Colour a pale lining gives the light it returns (assumed).
 const LINING_TINT: vec3<f32> = vec3<f32>(1.04, 1.0, 0.93);
+// An eye adapted to a traced cabin: the windows leave a panel under a tenth of the light
+// outdoors, and a pilot reads both at once (assumed, from flight-deck photographs).
+const TRACED_CABIN_GAIN: f32 = 23.0;
+// Eyes and cameras compress a cabin's range: dim corners read lighter, and sills by a window
+// darker, than their share of daylight (assumed). The middle share keeps its level.
+const CABIN_RANGE: f32 = 0.66;
+// Exposed luminance of the light that keeps its level, and the dimmest that is still lifted.
+const MIDDLE_LIGHT: f32 = 0.035;
+const DIMMEST_LIFT: f32 = 0.03;
+// Gain once the eye has adapted to a dark cabin, and the sine of the Sun's elevation over
+// which it goes from there to `TRACED_CABIN_GAIN` (nautical dusk to a low Sun; assumed).
+const NIGHT_CABIN_GAIN: f32 = 2.0;
+const ADAPTATION: vec2<f32> = vec2<f32>(-0.17, 0.10);
+// Daylight share that reaches even a face turned from every window, from the cabin behind
+// and its lamps (assumed).
+const LEAST_SHARE: f32 = 0.008;
+// Radiance of the cabin's lamps: fluorescent tubes behind a diffuser, far past the white the
+// lamp itself is drawn in (assumed).
+const LAMP_RADIANCE: vec3<f32> = vec3<f32>(3.3, 3.0, 2.4);
+// Share of the lamps' light on a surface that it also mirrors back to the eye (assumed).
+const LAMP_MIRRORED: f32 = 0.25;
+// How far white balance takes the blue out of the sky's light indoors (assumed).
+const INDOOR_BALANCE: f32 = 0.8;
+// Share of the beam falling on the windows that sunlit seats and floor scatter back into
+// the cabin (assumed).
+const BEAM_SCATTER: f32 = 0.25;
 // Sine of the elevation up to which a seated eye's reflections still find a window.
 const WINDOW_BAND: f32 = 0.4;
 
@@ -195,7 +234,23 @@ fn shade(in: VertexOut, front: bool, printed: Surface, eye: vec3<f32>) -> vec3<f
     let mirrored = reflect(-v, n);
     var fill = sky_irradiance(n) + ground_irradiance(n, ground_lit);
     var reflected = sky_reflection(mirrored, l, roughness, ground_lit);
-    if (draw.sun.w > 0.0) {
+    var shelter = finish.occlusion;
+    var gain = mix(1.0, CABIN_FILL_GAIN, draw.sun.w);
+    var glow = printed.emissive;
+    if (in.window.w > 0.5) {
+        let seated = draw.params.y;
+        gain = mix(NIGHT_CABIN_GAIN, TRACED_CABIN_GAIN, smoothstep(ADAPTATION.x, ADAPTATION.y, l.z));
+        gain = mix(1.0, gain, seated);
+        let cabin = window_light(in, n, mirrored, reflected, l, ground_lit, gain);
+        fill = cabin.fill;
+        reflected = cabin.reflected;
+        // The trace already carries what the cabin hides.
+        shelter = 1.0;
+        if (draw.params.w < 0.5) {
+            // An indicator keeps its colour for an eye adapted to the dark.
+            glow /= mix(1.0, max(sky.sun.w, 1.0), seated);
+        }
+    } else if (draw.sun.w > 0.0) {
         let lining = lining_irradiance(ground_lit);
         fill = mix(fill, cabin_irradiance(n, lining, ground_lit), draw.sun.w);
         let window = (1.0 - smoothstep(0.5 * WINDOW_BAND, WINDOW_BAND, abs(mirrored.z)))
@@ -206,12 +261,51 @@ fn shade(in: VertexOut, front: bool, printed: Surface, eye: vec3<f32>) -> vec3<f
     let env_f = f0 + (max(vec3<f32>(1.0 - roughness), f0) - f0) * pow(1.0 - n_dot_v, 5.0);
     // Baked occlusion shuts out sky and ground light, less in a pale recess than a dark
     // one; reflections go with it except at a glancing view of a smooth finish.
-    let ao = mix(finish.occlusion, 1.0, draw.sun.w * BOUNCE_FILL);
+    let ao = mix(shelter, 1.0, draw.sun.w * BOUNCE_FILL);
     let diffuse_ao = multi_bounce(ao, albedo * (1.0 - metallic));
     let specular_ao = specular_occlusion(n_dot_v, ao, roughness);
     let ambient = fill * (vec3<f32>(1.0) - env_f) * (1.0 - metallic) * albedo / PI * diffuse_ao + reflected * env_f * specular_ao;
     return (diffuse + spec * min(n_dot_l * 4.0, 1.0)) * sun * n_dot_l
-        + ambient * mix(1.0, CABIN_FILL_GAIN, draw.sun.w) + printed.emissive;
+        + ambient * gain + glow;
+}
+
+struct CabinLight {
+    fill: vec3<f32>,
+    reflected: vec3<f32>,
+};
+
+// Light on a traced cabin surface: the sky and ground its windows leave open, in the
+// direction they lie, and what the lining returns of all that comes in.
+fn window_light(in: VertexOut, n: vec3<f32>, mirrored: vec3<f32>, outdoors: vec3<f32>, l: vec3<f32>, ground_lit: f32, gain: f32) -> CabinLight {
+    let toward = normalize(in.toward.xyz + vec3<f32>(0.0, 0.0, 1e-4));
+    let seen = (sky_irradiance(toward) + ground_irradiance(toward, ground_lit)) / PI;
+    let grey = vec3<f32>(dot(seen, vec3<f32>(0.2126, 0.7152, 0.0722)));
+    let through = mix(seen, grey, INDOOR_BALANCE);
+    let beam = sky.sun.rgb * BEAM_SCATTER * length(l.xy) / PI;
+    let lining = lining_irradiance(ground_lit) / PI + beam * LINING_TINT;
+    // The trace took the vertex normal; a dented or grained one turns to or from the window.
+    let turned = clamp(1.0 + dot(n - normalize(in.normal), toward), 0.4, 1.6);
+    var out: CabinLight;
+    // To the eye inside, the lamps are as bright whatever the daylight and its exposure.
+    let seated = draw.params.y;
+    let lamps = LAMP_RADIANCE * in.window.z * mix(1.0, TRACED_CABIN_GAIN / (gain * sky.sun.w), seated);
+    let light = through * in.window.x * turned + lining * (in.window.y + LEAST_SHARE) + lamps;
+    // Compressed only for an eye that sits in the cabin and has adapted to it.
+    let level = dot(light, vec3<f32>(0.2126, 0.7152, 0.0722)) * gain * sky.sun.w / (TRACED_CABIN_GAIN * MIDDLE_LIGHT);
+    let read = pow(max(level, DIMMEST_LIFT), (CABIN_RANGE - 1.0) * seated);
+    out.fill = PI * light * read;
+    // Von Mises-Fisher lobe of the opening, scaled to the open share it was traced from.
+    let spread = clamp(in.toward.w, 0.05, 0.98);
+    let k = spread * (3.0 - spread * spread) / (1.0 - spread * spread);
+    let facing = max(dot(normalize(in.normal), toward), 0.1);
+    let peak = clamp(0.5 * in.window.x * k / facing, 0.0, 1.0);
+    let window = peak * exp(k * (dot(mirrored, toward) - 1.0));
+    // A gloss face mirrors the window at the level the eye reads outdoors, not in shade.
+    // What faces a surface by a lamp is mostly lining, not the lamp that lights the surface.
+    let shade = (lining * (in.window.y + 2.0 * LEAST_SHARE) + LAMP_MIRRORED * lamps) * min(read, 1.0);
+    let pane = mix(outdoors, vec3<f32>(dot(outdoors, vec3<f32>(0.2126, 0.7152, 0.0722))), INDOOR_BALANCE);
+    out.reflected = mix(shade, pane / mix(1.0, 0.17 * gain, seated), window);
+    return out;
 }
 
 // Daylight through the windows all round, evened out and tinted by the lining it strikes.

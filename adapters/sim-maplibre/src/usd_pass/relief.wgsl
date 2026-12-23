@@ -1,0 +1,108 @@
+// Fine relief of cloth, fleece, tread and handled paint (see `Relief`), drawn from the
+// part-local position in units of the pattern's pitch. It bends the shading normal and
+// shades the gaps, and fades out before a pixel spans the pattern, so it cannot shimmer.
+
+const RELIEF_RIBBED: i32 = 1;
+const RELIEF_WAFFLE: i32 = 2;
+const RELIEF_FLEECE: i32 = 3;
+const RELIEF_WEBBING: i32 = 4;
+const RELIEF_TREAD: i32 = 5;
+const RELIEF_HANDLED: i32 = 6;
+const RELIEF_WRINKLED: i32 = 7;
+
+// The two coordinates along a surface that faces mostly along one local axis.
+fn relief_plane(p: vec3<f32>, facing: vec3<f32>) -> vec2<f32> {
+    let a = abs(facing);
+    if (a.x > a.y && a.x > a.z) {
+        return p.yz;
+    }
+    if (a.y > a.z) {
+        return p.xz;
+    }
+    return p.xy;
+}
+
+// Height of the pattern in 0..1 at `p`.
+fn relief_height(kind: i32, p: vec3<f32>, facing: vec3<f32>) -> f32 {
+    let uv = relief_plane(p, facing);
+    if (kind == RELIEF_RIBBED) {
+        // Ribs run round the roll, so they are counted along the span.
+        let along = select(p.x, uv.x, abs(facing.x) > 0.8);
+        return sqrt(abs(sin(PI * (along + 0.3 * value_noise(p * 0.21)))));
+    }
+    if (kind == RELIEF_WAFFLE) {
+        // Holes at the corners and centres of a square net.
+        let net = cos(2.0 * PI * uv.x) * cos(2.0 * PI * uv.y);
+        return 1.0 - smoothstep(0.1, 0.8, net);
+    }
+    if (kind == RELIEF_FLEECE) {
+        let curl = p + 1.6 * vec3<f32>(value_noise(p * 0.5), value_noise(p.yzx * 0.5), 0.0);
+        return 0.65 * value_noise(curl) + 0.35 * value_noise(curl * 2.3);
+    }
+    if (kind == RELIEF_WEBBING) {
+        let zigzag = 8.0 * abs(fract(uv.x / 16.0) - 0.5);
+        return 0.5 + 0.5 * sin(2.0 * PI * (uv.y + 2.0 * zigzag));
+    }
+    if (kind == RELIEF_TREAD) {
+        // Three raised bars to a cell, turned a quarter in every other cell.
+        let q = vec2<f32>(uv.x + uv.y, uv.x - uv.y) * 0.7071 / 3.0;
+        let cell = floor(q);
+        let turned = fract(0.5 * (cell.x + cell.y)) > 0.25;
+        let f = select(fract(q), fract(q).yx, turned);
+        let bar = smoothstep(0.18, 0.32, 0.5 - abs(fract(f.x * 3.0) - 0.5));
+        return bar * smoothstep(0.03, 0.12, 0.5 - abs(f.y - 0.5));
+    }
+    if (kind == RELIEF_WRINKLED) {
+        let ridge = abs(value_noise(p + 1.5 * value_noise(p * 0.6)) - 0.5);
+        return smoothstep(0.0, 0.22, ridge);
+    }
+    return 0.5;
+}
+
+// x slope of the relief, y how much darker its gaps are than its crowns
+fn relief_strength(kind: i32) -> vec2<f32> {
+    switch kind {
+        case RELIEF_RIBBED: { return vec2<f32>(0.20, 0.55); }
+        case RELIEF_WAFFLE: { return vec2<f32>(0.14, 0.75); }
+        case RELIEF_FLEECE: { return vec2<f32>(0.75, 0.70); }
+        case RELIEF_WEBBING: { return vec2<f32>(0.07, 0.30); }
+        case RELIEF_TREAD: { return vec2<f32>(0.10, 0.40); }
+        case RELIEF_WRINKLED: { return vec2<f32>(0.10, 0.12); }
+        default: { return vec2<f32>(0.0, 0.0); }
+    }
+}
+
+// Wears `finish` with relief `kind` at `pitch` metres.
+fn relieved(finish: Finish, kind: i32, pitch: f32, local: vec3<f32>, local_normal: vec3<f32>) -> Finish {
+    var out = finish;
+    let p = local / max(pitch, 1e-4);
+    let pixel = max(length(dpdx(p)), length(dpdy(p)));
+    if (kind == RELIEF_HANDLED) {
+        // Hands and boots polish some places and dull others.
+        let near = 1.0 - smoothstep(0.3, 1.0, pixel);
+        let smudge = value_noise(p) * 0.6 + value_noise(p * vec3<f32>(3.1, 3.7, 2.9)) * 0.4 * near - 0.5 + 0.2 * (1.0 - near);
+        let scuff = smoothstep(0.80, 0.95, value_noise(p * vec3<f32>(9.0, 1.7, 7.0))) * near;
+        out.albedo = out.albedo * (1.0 + 0.13 * smudge) + vec3<f32>(0.012) * scuff;
+        out.roughness = clamp(out.roughness - 0.38 * smudge - 0.10 * scuff, 0.08, 1.0);
+        return out;
+    }
+    let near = 1.0 - smoothstep(0.22, 0.75, pixel);
+    if (near <= 0.0) {
+        return out;
+    }
+    let facing = normalize(local_normal);
+    let strength = relief_strength(kind);
+    let step = 0.06;
+    let h = relief_height(kind, p, facing);
+    let slope = vec3<f32>(
+        relief_height(kind, p + vec3<f32>(step, 0.0, 0.0), facing) - h,
+        relief_height(kind, p + vec3<f32>(0.0, step, 0.0), facing) - h,
+        relief_height(kind, p + vec3<f32>(0.0, 0.0, step), facing) - h,
+    ) / step;
+    let bend = (draw.enu_from_part * vec4<f32>(slope, 0.0)).xyz * strength.x * near;
+    out.normal = normalize(out.normal - (bend - out.normal * dot(out.normal, bend)));
+    let shade = 1.0 + strength.y * (h - 0.6) * near;
+    out.albedo *= shade;
+    out.occlusion *= min(shade, 1.0);
+    return out;
+}

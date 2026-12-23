@@ -211,6 +211,7 @@ fn corner(part: &UsdMeshPart, vertices: &[UsdMeshVertex], i: u32, side: f32) -> 
         uv: [0.0; 2],
         occlusion: 1.0,
         tangent: UsdMeshVertex::NO_TANGENT,
+        window: crate::WindowLight::NONE,
     });
     let [tx, ty, tz, tw] = v.tangent;
     Corner {

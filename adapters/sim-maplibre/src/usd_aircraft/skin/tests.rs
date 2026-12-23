@@ -62,6 +62,7 @@ fn vertex(p: Vec3, n: Vec3, uv: Vec2) -> UsdMeshVertex {
         uv: uv.to_array(),
         occlusion: 1.0,
         tangent: UsdMeshVertex::NO_TANGENT,
+        window: crate::WindowLight::NONE,
     }
 }
 

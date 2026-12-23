@@ -69,6 +69,35 @@ impl DrawBlock {
     }
 }
 
+/// The `params` row: roughness or disc pitch, propeller phase or how far the eye sits inside
+/// with the part, grain pitch or shutter blur, and the shader's draw kind.
+pub(super) fn draw_params(
+    part: &crate::UsdMeshPart,
+    part_draw: &crate::UsdPartDraw,
+    kind: f32,
+    seated: f32,
+) -> [f32; 4] {
+    let material = part.material;
+    [
+        if part_draw.is_prop_disc {
+            part_draw.blade_pitch_rad
+        } else {
+            material.roughness
+        },
+        if part_draw.is_prop_disc {
+            part_draw.prop_phase_rad
+        } else {
+            seated
+        },
+        if part_draw.is_prop_disc {
+            part_draw.shutter_blur_rad
+        } else {
+            part.detail.grain_pitch_m
+        },
+        kind,
+    ]
+}
+
 /// Four printable ASCII codes fit exactly in a 24-bit float mantissa.
 /// The shader looks them up in the same alphabet for both radios.
 pub(super) fn radio_codes(line: [u8; 16]) -> [f32; 4] {

@@ -189,6 +189,9 @@ fn surface_finish(albedo_in: vec3<f32>, n: vec3<f32>, local: vec3<f32>, local_no
         out.metallic = draw.emissive.w;
         out.normal = n;
     }
+    if (draw.detail.x < 0.0) {
+        return relieved(out, i32(round(-draw.detail.x)), draw.params.z, local, local_normal);
+    }
     // Stipple in the part's own metres. Filter it out before it can
     // sparkle during head motion. No texture or extra draw for the grain.
     if (draw.params.w == 0.0 && draw.params.z > 0.0) {

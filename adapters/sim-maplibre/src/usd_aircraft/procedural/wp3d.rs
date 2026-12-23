@@ -1,27 +1,43 @@
 //! The Lockheed WP-3D Orion composed from the standalone `sim-wp3d` vehicle crate.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use super::{assemble, assemble_with_occlusion, wp3d_finish};
 use crate::MapAdapterError;
 use crate::usd_aircraft::{
-    PartRole, PbrMaterial, SurfaceDetail, UsdAircraftAsset, UsdMeshPart, dials::DisplayAtlas,
-    occlusion,
+    PartRole, PbrMaterial, SurfaceDetail, UsdAircraftAsset, UsdMeshPart, cabin_light,
+    dials::DisplayAtlas, occlusion,
 };
 
 /// Compact ambient occlusion table baked ahead of time for everything either tail carries.
 #[cfg(not(feature = "web-lazy-hangar"))]
 const WP3D_OCCLUSION: &[u8] = include_bytes!("../builtin/data/wp3d.ao");
+/// Daylight through the windows, baked ahead of time for the same parts.
+#[cfg(not(feature = "web-lazy-hangar"))]
+const WP3D_CABIN_LIGHT: &[u8] = include_bytes!("../builtin/data/wp3d.light");
 
-fn shipped_occlusion() -> Result<Vec<u8>, MapAdapterError> {
+/// The shipped occlusion and cabin-light tables.
+fn shipped_tables() -> Result<[Cow<'static, [u8]>; 2], MapAdapterError> {
     #[cfg(not(feature = "web-lazy-hangar"))]
     {
-        Ok(WP3D_OCCLUSION.to_vec())
+        Ok([WP3D_OCCLUSION.into(), WP3D_CABIN_LIGHT.into()])
     }
     #[cfg(feature = "web-lazy-hangar")]
     {
-        crate::usd_aircraft::runtime_packs::runtime_ao_bytes("wp3d", "ao/wp3d.ao")
+        let entry = |path| crate::usd_aircraft::runtime_packs::runtime_ao_bytes("wp3d", path);
+        Ok([entry("ao/wp3d.ao")?.into(), entry("ao/wp3d.light")?.into()])
     }
+}
+
+/// Lights `parts`, everything either tail carries, from the shipped tables.
+fn light(parts: Vec<UsdMeshPart>) -> Result<UsdAircraftAsset, MapAdapterError> {
+    let [occlusion, windows] = shipped_tables()?;
+    let mut asset = assemble_with_occlusion("wp3d", parts, Some(&occlusion))?;
+    if !cabin_light::apply(&mut asset.parts, &windows) {
+        tracing::error!("the WP-3D cabin-light table does not fit; the cabin is lit evenly");
+    }
+    Ok(asset)
 }
 
 /// Every part of both tails, unskinned, with its dials faced: what the table covers.
@@ -53,8 +69,7 @@ impl UsdAircraftAsset {
             }
         })?;
         let (parts, atlas) = faced_parts()?;
-        let both_tails = assemble_with_occlusion("wp3d", parts, Some(&shipped_occlusion()?))?;
-        let mut parts = both_tails.parts;
+        let mut parts = light(parts)?.parts;
         parts.retain(|part| livery.carries(&part.prim_path));
         let mut asset = Self::from_parts(parts);
         asset.enclosed_cabin = true;
@@ -84,7 +99,7 @@ impl UsdAircraftAsset {
             part.detail = SurfaceDetail::default();
         }
         let (faced, _) = faced_parts()?;
-        let donor = assemble_with_occlusion("wp3d", faced, Some(&shipped_occlusion()?))?;
+        let donor = light(faced)?;
         let mut asset = if occlusion::reuse_baked_by_path(&mut parts, &donor) {
             Self::from_parts(parts)
         } else {

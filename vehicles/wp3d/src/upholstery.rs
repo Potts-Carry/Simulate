@@ -91,30 +91,47 @@ pub(crate) fn tapered_pad(
 
 /// Crescent headrest: a roll along `across` whose ends curl `[up, forward]` round the head, in
 /// units of the `up` and `forward` half-extents.
-pub(crate) fn headrest(
-    mesh: &mut MeshBuilder,
-    centre: Vec3,
-    across: Vec3,
-    up: Vec3,
-    forward: Vec3,
-    curl: [f32; 2],
-) {
-    const STEPS: u32 = 24;
-    let [curl_up, curl_fwd] = curl;
-    let sections: Vec<Section> = (0..=STEPS)
-        .map(|i| {
-            let s = -1.0 + 2.0 * i as f32 / STEPS as f32;
-            let sweep = s * s;
-            let end = ((1.0 - s.abs()) / 0.16).clamp(0.0, 1.0);
-            let round = 0.30 + 0.70 * (1.0 - (1.0 - end) * (1.0 - end)).max(0.0).sqrt();
-            Section {
-                centre: centre + across * s + up * (curl_up * sweep) + forward * (curl_fwd * sweep),
-                across: up * ((0.88 + 0.22 * sweep) * round),
-                through: forward * round,
-            }
-        })
-        .collect();
-    cushion(mesh, &sections);
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Headrest {
+    pub(crate) centre: Vec3,
+    pub(crate) across: Vec3,
+    pub(crate) up: Vec3,
+    pub(crate) forward: Vec3,
+    pub(crate) curl: [f32; 2],
+}
+
+impl Headrest {
+    /// The whole stuffed roll.
+    pub(crate) fn build(self, mesh: &mut MeshBuilder) {
+        cushion(mesh, &self.sections(1.0, 1.0));
+    }
+
+    /// A band wrapped round the middle `share` of the span.
+    pub(crate) fn band(self, mesh: &mut MeshBuilder, share: f32) {
+        cushion(mesh, &self.sections(share, 1.035));
+    }
+
+    /// Sections over the middle `share` of the span, `grown` past the roll's own size.
+    fn sections(self, share: f32, grown: f32) -> Vec<Section> {
+        const STEPS: u32 = 24;
+        let [curl_up, curl_fwd] = self.curl;
+        (0..=STEPS)
+            .map(|i| {
+                let s = share * (-1.0 + 2.0 * i as f32 / STEPS as f32);
+                let sweep = s * s;
+                let end = ((1.0 - s.abs()) / 0.16).clamp(0.0, 1.0);
+                let round = 0.30 + 0.70 * (1.0 - (1.0 - end) * (1.0 - end)).max(0.0).sqrt();
+                Section {
+                    centre: self.centre
+                        + self.across * s
+                        + self.up * (curl_up * sweep)
+                        + self.forward * (curl_fwd * sweep),
+                    across: self.up * ((0.88 + 0.22 * sweep) * round * grown),
+                    through: self.forward * (round * grown),
+                }
+            })
+            .collect()
+    }
 }
 
 /// Small inward sag of hung quilting at `(u, v)` metres along the panel: vertical folds that die

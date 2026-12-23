@@ -56,7 +56,7 @@ These keys live in `artwork.json` under `fixed`. They provide static baked displ
 
 | Artwork ID | Name | Evidence for the pattern | Limits on reuse |
 |---|---|---|---|
-| `weather_radar_ppi` | NOAA LF C-Band Weather Radar PPI Hurricane Eyewall Display | [Sourced: NOAA AOML/HRD LF C-band 5370 MHz radar display][noaa_hrd] | Static representative Category 4 eyewall PPI graphic; not driven by live weather radar returns. |
+| `weather_radar_ppi` | NOAA LF C-Band Weather Radar PPI Hurricane Eyewall Display | [Sourced: NOAA AOML/HRD LF C-band 5370 MHz radar display][noaa_hrd] | In flight the face shows the picture `sim-radar` scans from the simulated storm. The artwork, a static representative Category 4 eyewall, stands in only where no radar runs. |
 | `flight_director_profile` | Flight Director Radial Wind & Pressure Profile Display | [Sourced: NOAA AOML/HRD Flight Director workstation][noaa_hrd] | Static representative eyewall penetration tangential-wind and pressure-trough trace. |
 | `doppler_tdr_console` | Tail Doppler Radar (TDR) X-Band Vertical Cross-Section | [Sourced: NOAA OMAO & HRD TDR 9315 MHz F/AST dual-beam radar][noaa_omao] | Static vertical reflectivity cross-section representative of hurricane eyewall towers. |
 | `avaps_dropsonde_display` | AVAPS II GPS Dropsonde 4-Channel Telemetry Screen | [Sourced: NOAA Photo Library WP-3D dropsonde console][noaa_photo] | Static 4-channel SNR and atmospheric sounding screen; SFMR readout representative only. |

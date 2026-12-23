@@ -4,7 +4,9 @@
 
 use glam::Vec3;
 
-use super::{COAMING_VINYL, GUARD_RED, HAZARD_YELLOW, LAMP_RED, POINTER_WHITE, interior};
+use super::{
+    COAMING_VINYL, GUARD_RED, HAZARD_YELLOW, LAMP_RED, POINTER_WHITE, SHIELD_CLOTH, interior,
+};
 use crate::drawing::{INCH_M, station_to_m};
 use crate::faceplate::{Bank, FACEPLATE_BLACK, Face, PanelKit};
 use crate::mesh::{Inside, MeshBuilder, Wp3dMeshPrim};
@@ -38,9 +40,12 @@ fn sill(bl: f32) -> (f32, f32) {
 /// Builds the glareshield, fire panel, and warning lamp prims.
 pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
     let mut vinyl = MeshBuilder::new();
-    build_hood(&mut vinyl);
+    let mut cloth = MeshBuilder::new();
+    build_hood(&mut cloth, &mut vinyl);
     let mut hood = interior("Glareshield/Coaming", COAMING_VINYL, vinyl);
     hood.double_sided = true;
+    let mut cover = interior("Glareshield/GlareshieldCover", SHIELD_CLOTH, cloth);
+    cover.double_sided = true;
 
     let mut kit = PanelKit::default();
     let mut yellow = MeshBuilder::new();
@@ -73,6 +78,7 @@ pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
 
     let mut out = vec![
         hood,
+        cover,
         interior("Glareshield/FireHandlesYellow", HAZARD_YELLOW, yellow),
         interior("Glareshield/FireHandlesStripe", COAMING_VINYL, black),
         interior("Glareshield/FireGuards", GUARD_RED, red),
@@ -83,7 +89,8 @@ pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
     out
 }
 
-fn build_hood(vinyl: &mut MeshBuilder) {
+/// The cloth that covers the top and the black roll along its aft edge.
+fn build_hood(cloth: &mut MeshBuilder, vinyl: &mut MeshBuilder) {
     let bls: Vec<f32> = (-44..=44_i32).map(|i| i as f32).collect();
     let across = |blend: f32, rise: f32| -> Vec<Vec3> {
         bls.iter()
@@ -107,20 +114,28 @@ fn build_hood(vinyl: &mut MeshBuilder) {
             })
             .collect()
     };
-    vinyl.loft_open(
+    let inside = Inside::Point(station_to_m(197.0, 0.0, 120.0));
+    cloth.loft_open(
         &[
             across(0.0, 0.0),
             across(0.12, 0.35),
             across(0.35, 0.60),
             across(0.65, 0.62),
             across(0.90, 0.42),
+        ],
+        inside,
+    );
+    vinyl.loft_open(
+        &[
+            across(0.90, 0.42),
+            across(0.95, 0.40),
             below(0.05, 0.02),
             below(0.34, 0.30),
             below(0.30, 0.62),
             below(0.0, 0.85),
             below(-3.6, 1.05),
         ],
-        Inside::Point(station_to_m(197.0, 0.0, 120.0)),
+        inside,
     );
 }
 

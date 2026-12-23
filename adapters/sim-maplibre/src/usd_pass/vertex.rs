@@ -4,16 +4,18 @@
 use crate::UsdMeshVertex;
 
 /// Bytes per vertex: position, normal, texture coordinate, baked occlusion,
-/// tangent with handedness.
-pub(crate) const VERTEX_STRIDE: u64 = 52;
+/// tangent with handedness, packed window light.
+pub(crate) const VERTEX_STRIDE: u64 = 60;
 
-/// Attribute locations `0..=4` the shaders' `VertexIn` declares.
-pub(crate) const VERTEX_ATTRIBUTES: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![
+/// Attribute locations `0..=6`; a shader's `VertexIn` declares those it reads.
+pub(crate) const VERTEX_ATTRIBUTES: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
     0 => Float32x3,
     1 => Float32x3,
     2 => Float32x2,
     3 => Float32,
     4 => Float32x4,
+    5 => Unorm8x4,
+    6 => Snorm8x4,
 ];
 
 /// The interleaved vertex buffer layout of one part.
@@ -36,8 +38,9 @@ pub(crate) fn vertex_bytes(vertices: &[UsdMeshVertex]) -> Vec<u8> {
                 .chain(v.uv)
                 .chain([v.occlusion])
                 .chain(v.tangent)
+                .flat_map(f32::to_le_bytes)
+                .chain(v.window.to_bytes())
         })
-        .flat_map(f32::to_le_bytes)
         .collect()
 }
 

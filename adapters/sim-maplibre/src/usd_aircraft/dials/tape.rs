@@ -46,6 +46,7 @@ fn drum_mesh(height: f32, radius: f32, rows: u32) -> (Vec<UsdMeshVertex>, Vec<u3
                     uv: [u, (row as f32 + t) / rows as f32],
                     occlusion: 1.0,
                     tangent: UsdMeshVertex::NO_TANGENT,
+                    window: crate::WindowLight::NONE,
                 });
             }
         }

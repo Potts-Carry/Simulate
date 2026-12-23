@@ -101,6 +101,9 @@ pub(super) const COVER_GLASS: Wp3dMaterial = glass([0.82, 0.88, 0.92], 0.05, 0.1
 pub(super) const SUN_VISOR_GLASS: Wp3dMaterial = glass([0.08, 0.18, 0.12], 0.08, 0.42);
 /// Padded vinyl matte-black glareshield coaming and yoke grips.
 pub(super) const COAMING_VINYL: Wp3dMaterial = mat([0.024, 0.024, 0.024], 0.0, 0.93);
+/// Pale cloth laid over the glareshield. Both `cockpit_01` and `cockpit_02` show it far
+/// lighter than the panel; its reflectance is judged from the sky beside it in `cockpit_02`.
+pub(super) const SHIELD_CLOTH: Wp3dMaterial = mat([0.25, 0.25, 0.245], 0.0, 0.92);
 /// Medium light gull-grey structural flight-deck castings and window mullions.
 pub(super) const DECK_GREY: Wp3dMaterial = mat([0.24, 0.26, 0.27], 0.16, 0.54);
 /// Darker slate structural bulkheads, side consoles, and headliner trim.
@@ -140,7 +143,7 @@ pub(super) const POINTER_WHITE: Wp3dMaterial = mat([0.86, 0.86, 0.82], 0.0, 0.42
 /// Cream sheepskin pilot seat bottom cushion (`cockpit_01`).
 pub(super) const SHEEPSKIN_CREAM: Wp3dMaterial = mat([0.50, 0.48, 0.44], 0.0, 0.94);
 /// Tan-brown padded Hardman seat headrest (`cockpit_01`).
-pub(super) const HEADREST_TAN: Wp3dMaterial = mat([0.250, 0.145, 0.072], 0.0, 0.82);
+pub(super) const HEADREST_TAN: Wp3dMaterial = mat([0.350, 0.170, 0.058], 0.0, 0.92);
 /// Mahogany-brown hinged crew seat armrests (`cockpit_01`).
 pub(super) const ARMREST_BROWN: Wp3dMaterial = mat([0.19, 0.065, 0.035], 0.0, 0.62);
 /// Slate-blue woven 5-point seat harness webbing (`cockpit_01`).
@@ -148,7 +151,7 @@ pub(super) const HARNESS_SLATE: Wp3dMaterial = mat([0.115, 0.165, 0.175], 0.0, 0
 /// Olive-drab seatback survival pouch and acoustic curtain folds.
 pub(super) const POUCH_OLIVE: Wp3dMaterial = mat([0.11, 0.14, 0.075], 0.0, 0.88);
 /// Worn brown-grey non-skid flight-deck floor (`cockpit_05`).
-pub(super) const DECK_WORN: Wp3dMaterial = mat([0.105, 0.098, 0.085], 0.04, 0.80);
+pub(super) const DECK_WORN: Wp3dMaterial = mat([0.120, 0.094, 0.066], 0.04, 0.70);
 /// Dark quilted sidewall pads below the side windows.
 pub(super) const SIDEWALL_PAD: Wp3dMaterial = mat([0.085, 0.090, 0.092], 0.0, 0.74);
 /// Grey quilted headliner vinyl (`cockpit_03`).

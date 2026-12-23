@@ -15,7 +15,8 @@ use super::{PartRole, UsdAircraftAsset, UsdMeshPart, UsdMeshVertex};
 
 mod bvh;
 
-use bvh::{Bvh, Triangle};
+pub(super) use bvh::Bvh;
+use bvh::Triangle;
 
 /// Magic prefix of compact zlib-compressed 16-bit occlusion tables.
 const COMPACT_MAGIC: &[u8; 4] = b"AOZ2";
@@ -55,14 +56,25 @@ fn reach_m(parts: &[UsdMeshPart]) -> f32 {
 
 /// Rest-pose position and normal of every vertex that receives occlusion.
 fn probes(parts: &[UsdMeshPart]) -> impl Iterator<Item = (Vec3, Vec3)> {
-    parts.iter().filter(|part| receives(part)).flat_map(|part| {
-        let rest = part.rest_to_aircraft.as_mat4();
-        let normals = Mat3::from_mat4(rest);
-        part.vertices.iter().map(move |v| {
-            let normal = (normals * Vec3::from_array(v.normal)).normalize_or(Vec3::Z);
-            (rest.transform_point3(Vec3::from_array(v.position)), normal)
+    probes_of(parts, receives)
+}
+
+/// Rest-pose position and normal of every vertex of the parts `wanted` picks.
+pub(super) fn probes_of(
+    parts: &[UsdMeshPart],
+    wanted: fn(&UsdMeshPart) -> bool,
+) -> impl Iterator<Item = (Vec3, Vec3)> {
+    parts
+        .iter()
+        .filter(move |part| wanted(part))
+        .flat_map(|part| {
+            let rest = part.rest_to_aircraft.as_mat4();
+            let normals = Mat3::from_mat4(rest);
+            part.vertices.iter().map(move |v| {
+                let normal = (normals * Vec3::from_array(v.normal)).normalize_or(Vec3::Z);
+                (rest.transform_point3(Vec3::from_array(v.position)), normal)
+            })
         })
-    })
 }
 
 /// Occlusion `parts` carry and what a bake gives, at one vertex in `every`.
@@ -158,6 +170,7 @@ pub(super) fn reuse_baked_by_path(dst: &mut [UsdMeshPart], donor: &UsdAircraftAs
         }
         for (dst_v, src_v) in part.vertices.iter_mut().zip(src) {
             dst_v.occlusion = src_v.occlusion;
+            dst_v.window = src_v.window;
         }
         matched = matched.saturating_add(part.vertices.len());
     }
@@ -226,7 +239,7 @@ pub(super) fn lowest_point_z(parts: &[UsdMeshPart]) -> f32 {
 
 /// Opaque, static-looking skins occlude; glass, spinning blades, the blur disc and the
 /// cockpit's moving controls (whose shadow would stay behind at their rest pose) do not.
-fn occludes(part: &UsdMeshPart) -> bool {
+pub(super) fn occludes(part: &UsdMeshPart) -> bool {
     part.material.opacity >= 0.999
         && !matches!(
             part.role,
@@ -241,7 +254,7 @@ fn receives(part: &UsdMeshPart) -> bool {
     part.role != PartRole::PropellerDisc
 }
 
-fn occluders(parts: &[UsdMeshPart]) -> Vec<Triangle> {
+pub(super) fn occluders(parts: &[UsdMeshPart]) -> Vec<Triangle> {
     let mut triangles = Vec::new();
     for part in parts.iter().filter(|part| occludes(part)) {
         let rest = part.rest_to_aircraft.as_mat4();
@@ -252,7 +265,8 @@ fn occluders(parts: &[UsdMeshPart]) -> Vec<Triangle> {
         };
         for [a, b, c] in part.indices.as_chunks::<3>().0 {
             if let (Some(a), Some(b), Some(c)) = (corner(a), corner(b), corner(c)) {
-                triangles.push(Triangle { a, b, c });
+                let id = u32::try_from(triangles.len()).unwrap_or(u32::MAX);
+                triangles.push(Triangle { a, b, c, id });
             }
         }
     }
@@ -320,23 +334,33 @@ fn sample_all(bvh: &Bvh, probes: &[(Vec3, Vec3)], open: &mut [f32], reach: f32, 
 
 /// Cosine-weighted fraction of the hemisphere about `normal` left open within `reach`.
 fn sky_visibility(bvh: &Bvh, position: Vec3, normal: Vec3, reach: f32, seed: usize) -> f32 {
+    let blocked: f32 = hemisphere(position, normal, seed, RAYS)
+        .filter_map(|(origin, dir)| bvh.nearest_hit(origin, dir, reach))
+        .map(|t| 1.0 - t / reach)
+        .sum();
+    (1.0 - blocked / RAYS as f32).clamp(0.0, 1.0)
+}
+
+/// `rays` cosine-weighted rays over the hemisphere about `normal`, as origin and direction.
+pub(super) fn hemisphere(
+    position: Vec3,
+    normal: Vec3,
+    seed: usize,
+    rays: u32,
+) -> impl Iterator<Item = (Vec3, Vec3)> {
     let (tangent, bitangent) = normal.any_orthonormal_pair();
     let origin = position + normal * ORIGIN_LIFT_M;
     // A per-vertex rotation of the shared pattern turns banding into fine noise that the
     // vertex interpolation averages out.
     let spin = hash_unit(seed) * std::f32::consts::TAU;
-    let mut blocked = 0.0_f32;
-    for i in 0..RAYS {
-        let u = (i as f32 + 0.5) / RAYS as f32;
+    (0..rays).map(move |i| {
+        let u = (i as f32 + 0.5) / rays as f32;
         let phi = radical_inverse(i) * std::f32::consts::TAU + spin;
         let r = u.sqrt();
         let local = Vec3::new(r * phi.cos(), r * phi.sin(), (1.0 - u).max(0.0).sqrt());
-        let dir = (tangent * local.x + bitangent * local.y + normal * local.z).normalize_or(normal);
-        if let Some(t) = bvh.nearest_hit(origin, dir, reach) {
-            blocked += 1.0 - t / reach;
-        }
-    }
-    (1.0 - blocked / RAYS as f32).clamp(0.0, 1.0)
+        let dir = tangent * local.x + bitangent * local.y + normal * local.z;
+        (origin, dir.normalize_or(normal))
+    })
 }
 
 /// Van der Corput radical inverse in base 2, the second Hammersley coordinate.

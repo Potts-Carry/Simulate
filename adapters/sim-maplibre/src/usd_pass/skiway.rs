@@ -230,6 +230,7 @@ impl QuadAcc {
                 uv,
                 occlusion: 1.0,
                 tangent: crate::UsdMeshVertex::NO_TANGENT,
+                window: crate::WindowLight::NONE,
             });
         }
         self.indices.extend_from_slice(&[

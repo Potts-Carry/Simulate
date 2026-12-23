@@ -6,7 +6,7 @@
 use sim_wp3d::{SkinQuery, Wp3dMeshPrim, Wp3dSkin};
 
 use crate::MapAdapterError;
-use crate::usd_aircraft::finish::SurfaceDetail;
+use crate::usd_aircraft::finish::{Relief, SurfaceDetail};
 use crate::usd_aircraft::skin::{SkinLayout, SkinSample, SkinSource, SkinTexel};
 use crate::usd_aircraft::{
     PartRole, PartSurface, PbrMaterial, UsdAircraftAsset, UsdMeshPart, UsdMeshVertex, controls,
@@ -92,6 +92,7 @@ pub(super) fn wp3d_part(prim: Wp3dMeshPrim) -> UsdMeshPart {
                 uv: v.uv,
                 occlusion: 1.0,
                 tangent: UsdMeshVertex::NO_TANGENT,
+                window: crate::WindowLight::NONE,
             })
             .collect(),
         indices: prim.indices,
@@ -166,28 +167,43 @@ pub(super) fn detail(prim_path: &str) -> SurfaceDetail {
             weathering: if p.ends_with("Piston") { 0.0 } else { 0.18 },
             ..SurfaceDetail::default()
         },
-        p if p.starts_with("MissionCabin/") && !p.starts_with("MissionCabin/Seats") => {
+        p if p.starts_with("MissionCabin/") || p.starts_with("FlightDeck/") => {
+            let (relief, grain_pitch_m, weathering) = cabin_relief(p);
             SurfaceDetail {
-                panel_pitch_m: [0.0; 3],
-                weathering: 0.12,
-                grain_pitch_m: 0.0009,
+                relief,
+                grain_pitch_m,
+                weathering,
                 ..SurfaceDetail::default()
             }
         }
-        p if p.starts_with("FlightDeck/") && !p.starts_with("FlightDeck/InstrumentPanel/") => {
-            SurfaceDetail {
-                panel_pitch_m: [0.0; 3],
-                weathering: 0.18,
-                grain_pitch_m: 0.0018,
-                ..SurfaceDetail::default()
-            }
-        }
-        p if p.starts_with("MissionCabin/") => SurfaceDetail {
-            panel_pitch_m: [0.0; 3],
-            weathering: 0.15,
-            grain_pitch_m: 0.0020,
-            ..SurfaceDetail::default()
-        },
         _ => SurfaceDetail::default(),
+    }
+}
+
+/// Relief, pitch in metres and weathering of a cabin part. The weaves are those of the crew
+/// seats and deck in `cockpit_01`; pitches are scaled from the seat widths there, except the
+/// smudges of handled paint and the creases, which are assumed.
+fn cabin_relief(path: &str) -> (Relief, f32, f32) {
+    let ends = |names: &[&str]| names.iter().any(|name| path.ends_with(name));
+    if ends(&["Headrest"]) {
+        (Relief::Ribbed, 0.0042, 0.05)
+    } else if ends(&["Upholstery"]) {
+        (Relief::Waffle, 0.0075, 0.08)
+    } else if ends(&["Sheepskin"]) {
+        (Relief::Fleece, 0.0090, 0.0)
+    } else if ends(&["Harness", "Webbing"]) {
+        (Relief::Webbing, 0.0022, 0.08)
+    } else if ends(&["OrangeCushions", "LifeVests", "Pouches", "Pouch"]) {
+        (Relief::Waffle, 0.0030, 0.08)
+    } else if ends(&["Shell/Floor"]) {
+        (Relief::Tread, 0.0095, 0.30)
+    } else if ends(&["GlareshieldCover", "DoorwayCurtain"]) {
+        (Relief::Wrinkled, 0.055, 0.10)
+    } else if path.starts_with("FlightDeck/InstrumentPanel/") {
+        (Relief::Handled, 0.030, 0.0)
+    } else if path.starts_with("FlightDeck/") {
+        (Relief::Handled, 0.045, 0.12)
+    } else {
+        (Relief::Handled, 0.060, 0.12)
     }
 }

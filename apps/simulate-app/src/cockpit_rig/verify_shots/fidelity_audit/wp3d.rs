@@ -57,6 +57,42 @@ const LIGHT_REGIMES: &[LightRegime] = &[
     },
 ];
 
+/// Light the crew sits in outside a clear midday.
+const CABIN_REGIMES: &[LightRegime] = &[
+    LightRegime {
+        name: "golden_hour",
+        elevation_deg: 12.0,
+        azimuth_deg: 215.0,
+        weather: WeatherPreset::Clear,
+    },
+    LightRegime {
+        name: "overcast",
+        elevation_deg: 40.0,
+        azimuth_deg: 132.0,
+        weather: WeatherPreset::Overcast,
+    },
+    LightRegime {
+        name: "dusk",
+        elevation_deg: -3.0,
+        azimuth_deg: 215.0,
+        weather: WeatherPreset::Clear,
+    },
+    LightRegime {
+        name: "night",
+        elevation_deg: -35.0,
+        azimuth_deg: 132.0,
+        weather: WeatherPreset::Clear,
+    },
+];
+
+/// Interior shots repeated in every one of [`CABIN_REGIMES`].
+const CABIN_LIGHT_SHOTS: [&str; 4] = [
+    "cockpit_captain_eye",
+    "cockpit_wide_3crew",
+    "cabin_doppler_radar_console",
+    "cabin_aisle_looking_forward",
+];
+
 fn sky_for_regime(h: &VerifyHarness, regime: LightRegime) -> SkyFrame<'static> {
     let el = regime.elevation_deg.to_radians();
     let az = regime.azimuth_deg.to_radians();
@@ -242,6 +278,15 @@ fn render_wp3d_fidelity_audit_shots() -> Result<(), AppSimError> {
         .supervisor_mut()
         .set_viewport_mode(OperatorViewportMode::Cockpit);
     render_set(&mut h, "interior", MIDDAY_SUN, INTERIOR_SHOTS, 0.02, &dir)?;
+    let lit: Vec<Shot> = INTERIOR_SHOTS
+        .iter()
+        .filter(|s| CABIN_LIGHT_SHOTS.contains(&s.name))
+        .copied()
+        .collect();
+    for &regime in CABIN_REGIMES {
+        let sub = format!("interior_light/{}", regime.name);
+        render_set(&mut h, &sub, regime, &lit, 0.02, &dir)?;
+    }
 
     h.gpu.check_device()?;
     Ok(())

@@ -36,6 +36,7 @@ impl Solid {
                     uv: [0.; 2],
                     occlusion: 1.,
                     tangent: UsdMeshVertex::NO_TANGENT,
+                    window: crate::WindowLight::NONE,
                 });
                 let a = j * LON + k;
                 let b = j * LON + (k + 1) % LON;
@@ -67,6 +68,7 @@ impl Solid {
                 uv: [0.0, 0.0],
                 occlusion: 1.0,
                 tangent: UsdMeshVertex::NO_TANGENT,
+                window: crate::WindowLight::NONE,
             });
         }
         self.indices.extend([base, base + 1, base + 2]);

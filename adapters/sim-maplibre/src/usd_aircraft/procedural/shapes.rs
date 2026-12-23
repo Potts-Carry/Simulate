@@ -41,6 +41,7 @@ impl MeshBuilder {
             uv: uv.to_array(),
             occlusion: 1.0,
             tangent: crate::UsdMeshVertex::NO_TANGENT,
+            window: crate::WindowLight::NONE,
         });
         index
     }
@@ -131,6 +132,7 @@ impl MeshBuilder {
                 uv: [0.0; 2],
                 occlusion: 1.0,
                 tangent: crate::UsdMeshVertex::NO_TANGENT,
+                window: crate::WindowLight::NONE,
             }));
         }
         let index = |ring: usize, j: usize| {
@@ -306,6 +308,7 @@ impl MeshBuilder {
                 uv: v.uv,
                 occlusion: v.occlusion,
                 tangent: v.tangent,
+                window: v.window,
             }
         }));
         self.indices

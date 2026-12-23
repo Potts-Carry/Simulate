@@ -34,6 +34,7 @@ mod wp3d;
 use shots::{C172_GROUND, P38G_GROUND};
 
 /// One camera placement: look at `target` (model frame, metres) from `target + eye`.
+#[derive(Clone, Copy)]
 struct Shot {
     name: &'static str,
     target: [f64; 3],

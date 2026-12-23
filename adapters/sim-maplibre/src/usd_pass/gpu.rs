@@ -27,6 +27,7 @@ use crate::UsdAircraftAsset;
 
 const SHADER: &str = concat!(
     include_str!("shading.wgsl"),
+    include_str!("relief.wgsl"),
     include_str!("mirror_view.wgsl"),
     include_str!("aircraft.wgsl"),
     include_str!("shadow.wgsl"),

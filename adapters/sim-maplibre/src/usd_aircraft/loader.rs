@@ -386,6 +386,7 @@ fn triangulate_usd_mesh(
             uv: [uv.x, uv.y],
             occlusion: 1.0,
             tangent: crate::UsdMeshVertex::NO_TANGENT,
+            window: crate::WindowLight::NONE,
         });
     }
 

@@ -543,6 +543,9 @@
       "provenance": "sourced: NASA 548-HDBK-0001 Fig 4-2 & Sec 4.1.3"
     },
     "interior_finishes": {
+      "flight_deck_cloth": "Ribbed amber headrest covers with a slate webbing band on the engineer's, grey-green waffle-knit seat backs, curled sheepskin pans, twill harness webbing, brown anti-slip deck with raised bars turned in alternate cells, and a pale cloth over the glareshield with a black rolled edge",
+      "flight_deck_cloth_provenance": "measured: cockpit_01 for every weave and colour, cockpit_02 for the pale glareshield; weave pitches scaled from the seat widths in cockpit_01. inferred: the reflectance of the glareshield cloth (0.25), judged from the sky beside it. assumed: smudges and scuffs on painted metal, creases in the cover",
+      "cabin_light_provenance": "traced: the share of window and lamp light at each vertex and three bounces of it, from this model's own geometry. assumed: how far the eye compresses a cabin's range and adapts to dusk and night, the lamps' radiance, and flight-deck floods turned down to 0.35 of the cabin's; set by eye against cockpit_01, cockpit_02 and the cabin photographs",
       "wall_and_ceiling_blankets": "Quilted cream vinyl blankets over the shoulders and ceiling, hemmed near WL 185 port and WL 189 starboard; plain cream wall panels with screwed joints below, tan dado under a ledge near WL 145 (cabin_03, cabin_07, cabin_08)",
       "ceiling_center_spine": "Air-distribution channel with tan louvred diffusers, square fluorescent lights, a grey grab pipe, and lit 'FASTEN SEAT BELT' signs (cabin_07, cabin_08)",
       "cabin_floor": "Dark brown-grey deck panels with visible joints and fasteners and bright aluminium seat tracks (cabin_03, cabin_07)",

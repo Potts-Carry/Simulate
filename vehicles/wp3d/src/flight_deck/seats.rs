@@ -13,7 +13,7 @@ use super::{
 use crate::cabin_contract::{CrewStationSpec, wp3d_cockpit_contract};
 use crate::mesh::{MeshBuilder, Wp3dMeshPrim, Wp3dPartRole, fixed};
 use crate::stations::CREW_SEAT_GREY;
-use crate::upholstery::{headrest, pad, tapered_pad};
+use crate::upholstery::{Headrest, pad, tapered_pad};
 
 /// Builds all 3 Hardman crew seats and the Captain [`Wp3dPartRole::PilotFigure`].
 pub(super) fn prims() -> Vec<Wp3dMeshPrim> {
@@ -68,6 +68,11 @@ fn build_hardman_seat(station: &CrewStationSpec, floor_z: f32) -> Vec<Wp3dMeshPr
     build_seat_carriage(&mut frame, &mut hardware, srp, floor_z, is_fe);
     build_seat_cushions(&mut fabric, &mut sheepskin, &mut head, seat);
     build_armrests_and_harness(&mut armrests, &mut harness, &mut pouch, &mut hardware, seat);
+
+    if is_fe {
+        // Webbing wrapped round the middle of the engineer's headrest (`cockpit_01`).
+        crew_headrest(seat).band(&mut harness, 0.19);
+    }
 
     let tag = station.role_name;
     vec![
@@ -181,15 +186,19 @@ fn build_seat_cushions(
             0,
         );
     }
-    // Contoured tan headrest whose wings wrap forward (`cockpit_01`, `cockpit_03`).
-    headrest(
-        headrest_mesh,
-        foot + back_up * (height + 0.085) + back_fwd * 0.012,
-        Vec3::X * 0.205,
-        back_up * 0.080,
-        back_fwd * 0.050,
-        [0.55, 1.1],
-    );
+    crew_headrest(seat).build(headrest_mesh);
+}
+
+/// Contoured tan headrest whose wings wrap forward (`cockpit_01`, `cockpit_03`).
+fn crew_headrest(seat: SeatFrame) -> Headrest {
+    let foot = seat.srp + Vec3::new(0.0, -0.19, 0.03);
+    Headrest {
+        centre: foot + seat.up * (seat.height + 0.085) + seat.fwd * 0.012,
+        across: Vec3::X * 0.205,
+        up: seat.up * 0.080,
+        forward: seat.fwd * 0.050,
+        curl: [0.55, 1.1],
+    }
 }
 
 fn build_armrests_and_harness(

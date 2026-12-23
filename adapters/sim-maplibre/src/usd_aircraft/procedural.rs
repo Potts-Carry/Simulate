@@ -233,6 +233,7 @@ pub(super) fn p38_part(prim: sim_p38g::P38MeshPrim) -> UsdMeshPart {
                 uv: v.uv,
                 occlusion: 1.0,
                 tangent: crate::UsdMeshVertex::NO_TANGENT,
+                window: crate::WindowLight::NONE,
             })
             .collect(),
         indices: prim.indices,

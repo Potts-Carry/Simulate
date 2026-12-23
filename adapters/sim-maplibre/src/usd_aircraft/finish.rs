@@ -15,6 +15,45 @@ pub struct SootStreak {
     pub strength: f32,
 }
 
+/// Fine relief of a part's surface, drawn in the shader (`relief.wgsl`) at
+/// [`SurfaceDetail::grain_pitch_m`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Relief {
+    /// None; the pitch is that of a fine stipple.
+    #[default]
+    Plain,
+    /// Ribbed wool or corduroy, ribs across the part's `x`.
+    Ribbed,
+    /// Open waffle-knit upholstery.
+    Waffle,
+    /// Curled sheepskin.
+    Fleece,
+    /// Woven harness webbing.
+    Webbing,
+    /// Raised anti-slip bars, turned in alternate cells.
+    Tread,
+    /// Paint polished and dulled by hands and boots; the pitch is that of the smudges.
+    Handled,
+    /// Loose cloth or vinyl creased by hand.
+    Wrinkled,
+}
+
+impl Relief {
+    /// The number `relief.wgsl` knows the relief by.
+    const fn code(self) -> f32 {
+        match self {
+            Self::Plain => 0.0,
+            Self::Ribbed => 1.0,
+            Self::Waffle => 2.0,
+            Self::Fleece => 3.0,
+            Self::Webbing => 4.0,
+            Self::Tread => 5.0,
+            Self::Handled => 6.0,
+            Self::Wrinkled => 7.0,
+        }
+    }
+}
+
 /// Paint finish parameters for one part, in the part's local metres.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SurfaceDetail {
@@ -23,8 +62,10 @@ pub struct SurfaceDetail {
     pub panel_pitch_m: [f32; 3],
     /// Fading, chalking and grime in `[0, 1]`; upper surfaces fade most.
     pub weathering: f32,
-    /// Pitch in metres of a fine stippled finish. Zero disables the grain.
+    /// Pitch in metres of the relief, or of a fine stippled finish. Zero disables both.
     pub grain_pitch_m: f32,
+    /// Fine relief; a part that has one draws no panel seams.
+    pub relief: Relief,
     /// Exhaust soot over the part, if any.
     pub soot: Option<SootStreak>,
 }
@@ -34,6 +75,11 @@ impl SurfaceDetail {
     pub(crate) fn uniform_rows(&self) -> [[f32; 4]; 2] {
         let [px, py, pz] = self.panel_pitch_m;
         let soot = self.soot.unwrap_or_default();
+        let [px, py, pz] = if self.relief == Relief::Plain {
+            [px, py, pz]
+        } else {
+            [-self.relief.code(), 0.0, 0.0]
+        };
         [
             [px, py, pz, self.weathering],
             [soot.lateral_m, soot.station_m, soot.length_m, soot.strength],

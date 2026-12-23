@@ -7,7 +7,7 @@ use glam::Vec3;
 use crate::drawing::station_to_m;
 use crate::faceplate::Face;
 use crate::mesh::{MeshBuilder, Wp3dMaterial, Wp3dMeshPrim, Wp3dPartRole, fixed, mat};
-use crate::upholstery::{headrest, pad, tapered_pad};
+use crate::upholstery::{Headrest, pad, tapered_pad};
 
 use super::lettering::letter;
 use super::liner::floor_wl;
@@ -224,14 +224,14 @@ fn build_cushions(m: &mut SeatMeshes, s: SeatFrame) {
             0,
         );
     }
-    headrest(
-        &mut m.orange,
-        s.on_back([0.0, 29.6, 0.9]),
-        s.right * inches(7.4),
-        s.back * inches(2.6),
-        s.chest * inches(2.0),
-        [0.42, 0.40],
-    );
+    Headrest {
+        centre: s.on_back([0.0, 29.6, 0.9]),
+        across: s.right * inches(7.4),
+        up: s.back * inches(2.6),
+        forward: s.chest * inches(2.0),
+        curl: [0.42, 0.40],
+    }
+    .build(&mut m.orange);
 }
 
 fn build_armrests(m: &mut SeatMeshes, s: SeatFrame, up: bool) {

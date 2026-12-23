@@ -10,6 +10,7 @@ use sim_core::AirframeArticulation;
 use crate::MapAdapterError;
 
 mod builtin;
+mod cabin_light;
 mod controls;
 mod dials;
 mod export;
@@ -30,11 +31,12 @@ mod tests;
 pub use builtin::BuiltinAirframe;
 #[cfg(test)]
 use builtin::embedded_c172_usdc;
+pub use cabin_light::WindowLight;
 pub use controls::{ControlChannel, ControlJoint};
 pub(crate) use dials::{BANDS, LiveFace, live_place};
 pub use dials::{DisplayAtlas, LIVE_FACE_BAND_PX, LIVE_FACE_PX};
 pub use export::{UsdCameraSample, UsdRunwaySample, UsdSceneExportInput, export_scene_usda};
-pub use finish::{SootStreak, SurfaceDetail};
+pub use finish::{Relief, SootStreak, SurfaceDetail};
 pub(crate) use resolver::EmbeddedUsdResolver;
 use roles::role_visible_to_camera;
 pub use roles::{PartRole, SlotCameraRole};
@@ -107,6 +109,8 @@ pub struct UsdMeshVertex {
     pub occlusion: f32,
     /// Prim-local unit tangent along increasing `u`, `w` bitangent handedness (`±1`).
     pub tangent: [f32; 4],
+    /// Baked daylight through the windows of an enclosed cabin.
+    pub window: WindowLight,
 }
 
 impl UsdMeshVertex {
