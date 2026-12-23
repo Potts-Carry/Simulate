@@ -395,7 +395,9 @@ fn route_spec_for_slot_and_divert_to_alternate() {
     assert_eq!(diverted.plan.route_raw, "DCT SBJ V3");
     let slot = diverted.standby.as_ref().unwrap();
     assert_eq!(slot.source, StandbySlotSource::PilotDraft);
-    assert_eq!(slot.label, "Divert → KPVD");
+    assert_eq!(slot.label, "Divert Dest → KPVD");
+    assert_eq!(slot.note, None);
+    assert_eq!(slot.plan.departure, rec.plan.destination);
     assert_eq!(slot.plan.destination.as_ref().unwrap().as_str(), "KPVD");
     assert_eq!(slot.plan.route_raw, "DCT PUT V16");
     assert_eq!(
@@ -451,6 +453,7 @@ fn alternate_form_actions_nav_extensions_and_legacy_serde() {
         },
         A::DivertToAlternate {
             slot: PlanSlotId::Alternate1,
+            from_ppos: None,
         },
     ]
     .into_iter()
@@ -468,7 +471,7 @@ fn alternate_form_actions_nav_extensions_and_legacy_serde() {
     );
     assert_eq!(
         state.record.standby.as_ref().unwrap().label,
-        "Divert → KMHT"
+        "Divert Dest → KMHT"
     );
     let cleared = state.reduce(
         A::SetAlternate1 {

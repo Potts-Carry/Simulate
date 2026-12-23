@@ -111,7 +111,202 @@ extension FlightDeckController {
     public func refreshFlightPlanListView(nowUnix: Int64 = Int64(Date().timeIntervalSince1970)) {
         if let view = try? FplBridge.planListView(plans: flightPlanRecords, nowUnix: nowUnix) {
             flightPlanListView = view
+            evaluateCockpitFplPhasePrompts(nowUnix: nowUnix)
         }
+    }
+
+    // MARK: - Background Flight Service Sync & Cockpit Phase Prompts
+
+    /// Starts a periodic 45-second background sync loop for non-terminal `.filed` plans when authenticated.
+    public func startFlightPlanBackgroundSyncIfNeeded(intervalSeconds: TimeInterval = 45.0) {
+        guard flightPlanBackgroundSyncTask == nil else { return }
+        let clamped = max(intervalSeconds, 5.0)
+        flightPlanBackgroundSyncTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(clamped))
+                guard !Task.isCancelled, let self else { break }
+                if case .authenticated = self.authSessionGate {
+                    _ = await self.syncNonTerminalFlightPlansFromRelay()
+                }
+            }
+        }
+    }
+
+    /// Cancels the periodic background Flight Service sync loop.
+    public func stopFlightPlanBackgroundSync() {
+        flightPlanBackgroundSyncTask?.cancel()
+        flightPlanBackgroundSyncTask = nil
+    }
+
+    /// Dismisses `prompt` and suppresses re-surfacing until its state fingerprint changes.
+    public func dismissCockpitFplPrompt(_ prompt: CockpitFplPhasePrompt) {
+        dismissedCockpitPromptFingerprints.insert(prompt.fingerprint)
+        if activeCockpitFplPrompt?.id == prompt.id || activeCockpitFplPrompt == prompt {
+            activeCockpitFplPrompt = nil
+        }
+    }
+
+    internal func proposeCockpitFplPrompt(_ prompt: CockpitFplPhasePrompt) {
+        let fp = prompt.fingerprint
+        guard !dismissedCockpitPromptFingerprints.contains(fp) else { return }
+        if let current = activeCockpitFplPrompt {
+            if current == prompt { return }
+            if current.id != prompt.id && current.priority > prompt.priority { return }
+        }
+        activeCockpitFplPrompt = prompt
+    }
+
+    internal func evaluatePanelRouteChangePrompt() {
+        guard isGarminAccessoryConnected else { return }
+        let summary = flightPlanRouteSummary
+        guard summary != "No Route", !flightPlanWaypoints.isEmpty else { return }
+        guard lastPanelPromptedRouteSummary != summary else { return }
+        lastPanelPromptedRouteSummary = summary
+        proposeCockpitFplPrompt(.sendRouteToPanel(routeSummary: summary))
+    }
+
+    /// Evaluates SAR overdue, VFR takeoff/landing, ATC amendment, and unfiled local edit prompts.
+    public func evaluateCockpitFplPhasePrompts(
+        ownship: OwnshipSnapshot? = nil,
+        wasAirborne: Bool? = nil,
+        nowUnix: Int64 = Int64(Date().timeIntervalSince1970)
+    ) {
+        let own = ownship ?? latestFrame?.ownship
+        let suggestedAirport: String? = if let lat = own?.latitudeDeg, let lon = own?.longitudeDeg {
+            nearestAirportIdent(nearLatitudeDeg: lat, longitudeDeg: lon)
+        } else {
+            nil
+        }
+
+        // 1. SAR Overdue
+        if let overdue = flightPlanListView.items.first(where: { $0.statusBadge == .overdue }) {
+            proposeCockpitFplPrompt(
+                .sarOverdue(
+                    planId: overdue.planId,
+                    routeTitle: overdue.routeTitle,
+                    suggestedAirport: suggestedAirport
+                )
+            )
+            return
+        }
+
+        let activeMatchId = activeMatchingFlightPlanRecord()?.id ?? activeFlightPlanRecord?.id
+        var candidates = flightPlanRecords
+        if let active = activeFlightPlanRecord, !candidates.contains(where: { $0.id == active.id }) {
+            candidates.insert(active, at: 0)
+        }
+
+        // 2. VFR takeoff / landing transitions
+        if let wasAirborne {
+            if !wasAirborne && isOwnshipAirborne {
+                if let vfrProposed = candidates.first(where: { rec in
+                    guard rec.plan.flightRules == .vfr,
+                          case let .filed(meta) = rec.filing,
+                          meta.status == .proposed else { return false }
+                    return activeMatchId == nil || rec.id == activeMatchId
+                }) ?? candidates.first(where: { rec in
+                    rec.plan.flightRules == .vfr && {
+                        if case let .filed(meta) = rec.filing { return meta.status == .proposed }
+                        return false
+                    }()
+                }) {
+                    let dep = vfrProposed.plan.departure?.icaoString ?? "DEP"
+                    let dest = vfrProposed.plan.destination?.icaoString ?? "DEST"
+                    proposeCockpitFplPrompt(
+                        .activateVfrOnTakeoff(planId: vfrProposed.id, routeTitle: "\(dep) → \(dest)")
+                    )
+                    return
+                }
+            } else if wasAirborne && !isOwnshipAirborne && (own?.groundSpeedKt ?? 0.0) < 20.0 {
+                if let vfrActive = candidates.first(where: { rec in
+                    guard rec.plan.flightRules == .vfr,
+                          case let .filed(meta) = rec.filing,
+                          (meta.status == .active || meta.status == .overdue) else { return false }
+                    return activeMatchId == nil || rec.id == activeMatchId
+                }) ?? candidates.first(where: { rec in
+                    rec.plan.flightRules == .vfr && {
+                        if case let .filed(meta) = rec.filing { return meta.status == .active || meta.status == .overdue }
+                        return false
+                    }()
+                }) {
+                    let dep = vfrActive.plan.departure?.icaoString ?? "DEP"
+                    let dest = vfrActive.plan.destination?.icaoString ?? "DEST"
+                    proposeCockpitFplPrompt(
+                        .closeVfrOnLanding(
+                            planId: vfrActive.id,
+                            routeTitle: "\(dep) → \(dest)",
+                            suggestedAirport: suggestedAirport
+                        )
+                    )
+                    return
+                }
+            }
+        }
+
+        // 3. Staged ATC amendment
+        if let rec = activeFlightPlanRecord,
+           let standby = rec.standby,
+           standby.source == .atcAmendment {
+            let diff = (try? FplBridge.planFormInit(record: rec, authGate: authSessionGate, nowUnix: nowUnix))?.standbyDiffSummary ?? []
+            proposeCockpitFplPrompt(
+                .atcAmendmentReceived(planId: rec.id, label: standby.label, diffSummary: diff)
+            )
+            return
+        }
+
+        // 4. Unfiled local changes on active filed record
+        if let rec = activeFlightPlanRecord,
+           case .filed = rec.filing,
+           let form = try? FplBridge.planFormInit(record: rec, authGate: authSessionGate, nowUnix: nowUnix),
+           form.hasUnfiledLocalChanges {
+            let canAmend = form.capability(for: "amend")?.enabled ?? false
+            proposeCockpitFplPrompt(
+                .unfiledLocalChanges(planId: rec.id, canAmendRemotely: canAmend, diffSummary: form.filedDiffSummary)
+            )
+        }
+    }
+
+    /// Returns the nearest airport identifier within 35 NM of `(latDeg, lonDeg)`, if available.
+    public func nearestAirportIdent(nearLatitudeDeg latDeg: Double, longitudeDeg lonDeg: Double) -> String? {
+        guard primaryBody == .earth, latDeg.isFinite, lonDeg.isFinite else { return nil }
+        let r = bodyParameters.renderRadiusMeters
+        var best: (ident: String, distNm: Double)?
+        let consider = { (ident: String, aptLat: Double, aptLon: Double) in
+            let distNm = RouteLegMetrics.between(
+                lat1Deg: latDeg,
+                lon1Deg: lonDeg,
+                lat2Deg: aptLat,
+                lon2Deg: aptLon,
+                radiusMeters: r
+            ).distanceNauticalMiles
+            if distNm <= 35.0, (best == nil || distNm < (best?.distNm ?? .infinity)) {
+                best = (ident, distNm)
+            }
+        }
+
+        if let nearby = rustSearchNavigationPoints(
+            query: "",
+            nearLatDeg: latDeg,
+            nearLonDeg: lonDeg,
+            viewportBbox: (latDeg - 0.5, lonDeg - 0.5, latDeg + 0.5, lonDeg + 0.5),
+            limit: 24
+        ) {
+            for pt in nearby where pt.kind == .airport {
+                consider(pt.identifier, pt.latitudeDeg, pt.longitudeDeg)
+            }
+        }
+        for wp in flightPlanWaypoints where wp.kind == .airport {
+            consider(wp.ident, wp.latitudeDeg, wp.longitudeDeg)
+        }
+        if let rec = activeFlightPlanRecord {
+            for code in [rec.plan.departure?.icaoString, rec.plan.destination?.icaoString,
+                         rec.plan.alternate1?.icaoString, rec.plan.alternate2?.icaoString].compactMap({ $0 }) {
+                if let apt = lookupAirport(code) {
+                    consider(apt.code, apt.latitudeDeg, apt.longitudeDeg)
+                }
+            }
+        }
+        return best?.ident
     }
 
     /// Persists `PilotProfile` to Rust `JsonDirStore` for `activeUserId`.
@@ -337,6 +532,12 @@ extension FlightDeckController {
                 showStandbyOnMap = true
             }
             bumpRouteOverlayRevision()
+        }
+        if let standby = staged.standby, standby.source == .atcAmendment {
+            let diff = (try? FplBridge.planFormInit(record: staged, authGate: authSessionGate, nowUnix: nowUnix))?.standbyDiffSummary ?? []
+            proposeCockpitFplPrompt(
+                .atcAmendmentReceived(planId: staged.id, label: standby.label, diffSummary: diff)
+            )
         }
         return staged
     }

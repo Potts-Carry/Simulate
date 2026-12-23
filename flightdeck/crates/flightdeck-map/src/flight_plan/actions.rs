@@ -3,8 +3,9 @@
 use serde::{Deserialize, Serialize};
 
 use super::models::{
-    FlightPlanState, FlightPlanUndoSnapshot, FlightPlanWaypoint, LoadedProcedureSelection,
-    WaypointAltitudeConstraint, WaypointKind, WaypointTurnDirection, WaypointTurnType,
+    ActiveHoldPattern, FlightPlanState, FlightPlanUndoSnapshot, FlightPlanWaypoint,
+    LoadedProcedureSelection, WaypointAltitudeConstraint, WaypointKind, WaypointTurnDirection,
+    WaypointTurnType,
 };
 
 /// Atomic state-machine mutations supported by [`super::reducer::reduce`].
@@ -108,7 +109,28 @@ pub enum FlightPlanAction {
         /// Optional ownship synthetic origin.
         #[serde(default)]
         ownship_position: Option<FlightPlanWaypoint>,
+        /// Optional inbound true intercept course in degrees (`[0, 360)`).
+        #[serde(default)]
+        intercept_course_true_deg: Option<f64>,
     },
+    /// Suspends or resumes automatic waypoint sequencing.
+    SetSequencingSuspended {
+        /// True to suspend sequencing.
+        suspended: bool,
+    },
+    /// Sets or clears the active holding pattern overlay.
+    SetHoldPattern {
+        /// Active hold pattern, or `None` to clear.
+        hold: Option<ActiveHoldPattern>,
+    },
+    /// Sets the lateral parallel offset in nautical miles (clamped to `-20.0..=20.0`).
+    #[serde(rename_all = "camelCase")]
+    SetParallelOffset {
+        /// Signed offset in NM (positive = right, negative = left, `0.0` = off).
+        offset_nm: f64,
+    },
+    /// Jumps active leg to the first missed-approach waypoint and clears suspension/Direct-To.
+    ActivateMissedApproach,
     /// Applies a loaded SID/STAR/Approach procedure and replaces route waypoints.
     #[serde(rename_all = "camelCase")]
     ApplyProcedure {

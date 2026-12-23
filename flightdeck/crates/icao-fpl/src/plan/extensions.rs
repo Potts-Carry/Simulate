@@ -177,8 +177,26 @@ impl FlightPlanRecord {
     }
 
     /// Stages a diversion to `Alternate1` or `Alternate2` in `self.standby` WITHOUT overwriting `self.plan`.
+    ///
+    /// Defaults to a ground preflight diversion (`Destination → Alternate`).
     #[must_use]
     pub fn divert_to_alternate(&self, slot: PlanSlotId, now_unix: i64) -> Self {
+        self.divert_to_alternate_from(slot, None, now_unix)
+    }
+
+    /// Stages a diversion to `Alternate1` or `Alternate2` in `self.standby` WITHOUT overwriting `self.plan`.
+    ///
+    /// When `from_ppos` is `Some(coord)` (airborne), parses the ICAO coordinate (`DDMMNDDDMMW`)
+    /// into `standby_plan.departure`, sets label `"Divert PPOS → {dest}"`, and attaches an
+    /// airborne diversion note. When `None` (ground preflight), sets `standby_plan.departure` to
+    /// `self.plan.destination` (never the original departure) with label `"Divert Dest → {dest}"`.
+    #[must_use]
+    pub fn divert_to_alternate_from(
+        &self,
+        slot: PlanSlotId,
+        from_ppos: Option<&str>,
+        now_unix: i64,
+    ) -> Self {
         if !matches!(slot, PlanSlotId::Alternate1 | PlanSlotId::Alternate2) {
             return self.clone();
         }
@@ -199,12 +217,22 @@ impl FlightPlanRecord {
         };
         standby_plan.cruising_speed = spec.cruising_speed;
         standby_plan.cruising_level = spec.cruising_level;
-        let label = format!("Divert → {dest_label}");
+        let trimmed_ppos = from_ppos.map(str::trim).filter(|s| !s.is_empty());
+        let (label, note) = if let Some(coord) = trimmed_ppos {
+            standby_plan.departure = AerodromeLocation::parse(coord).ok();
+            (
+                format!("Divert PPOS → {dest_label}"),
+                Some("Airborne diversion from present position".to_owned()),
+            )
+        } else {
+            standby_plan.departure = self.plan.destination.clone();
+            (format!("Divert Dest → {dest_label}"), None)
+        };
         self.stage_standby_plan(
             standby_plan,
             StandbySlotSource::PilotDraft,
             label,
-            None,
+            note,
             now_unix,
         )
     }

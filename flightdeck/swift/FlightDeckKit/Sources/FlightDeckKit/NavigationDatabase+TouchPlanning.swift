@@ -599,7 +599,10 @@ extension FlightDeckController {
 
     /// Activates immediate `Direct To` (`Ð`) guidance to `point` (reusing existing route entry or inserting at `activeWaypointIndex`).
     @discardableResult
-    public func directToNavigationPoint(_ point: NavigationPoint) -> String {
+    public func directToNavigationPoint(
+        _ point: NavigationPoint,
+        interceptCourseTrueDeg: Double? = nil
+    ) -> String {
         let wp = FlightPlanWaypoint(point: point)
         let ownshipWp: FlightPlanWaypoint? = if let own = latestFrame?.ownship,
                                                  let ownLat = own.latitudeDeg,
@@ -619,7 +622,10 @@ extension FlightDeckController {
         } else {
             nil
         }
-        if applyFlightPlanAction(.directTo(wp, ownshipPosition: ownshipWp)) {
+        if applyFlightPlanAction(
+            .directTo(wp, ownshipPosition: ownshipWp, interceptCourseTrueDeg: interceptCourseTrueDeg)
+        ) {
+            activeDirectToWaypointId = flightPlanState.activeWaypoint?.id
             gcsState.activeGuidanceMode = "DTO \(point.identifier)"
         }
         return "Direct To \(point.identifier)"

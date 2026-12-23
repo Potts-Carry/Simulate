@@ -302,6 +302,26 @@ pub struct FlightPlanUndoSnapshot {
     pub active_approach_procedure: Option<LoadedProcedureSelection>,
 }
 
+/// Active published or pilot-entered holding pattern overlaid on the map.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActiveHoldPattern {
+    /// Holding fix waypoint UUID, if linked to a route waypoint.
+    pub fix_id: String,
+    /// Holding fix identifier displayed on labels.
+    pub fix_ident: String,
+    /// Holding fix WGS-84 latitude in degrees.
+    pub latitude_deg: f64,
+    /// Holding fix WGS-84 longitude in degrees.
+    pub longitude_deg: f64,
+    /// Inbound true course to the holding fix in degrees (`[0, 360)`).
+    pub inbound_course_true_deg: f64,
+    /// Straight inbound/outbound leg length in nautical miles.
+    pub leg_length_nm: f64,
+    /// True for standard right-hand turns, false for left-hand turns.
+    pub right_turns: bool,
+}
+
 /// Canonical flight-plan state enforcing active-leg invariants and monotonic `route_revision`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -325,6 +345,18 @@ pub struct FlightPlanState {
     /// Synthetic origin waypoint during single-target Direct-To.
     #[serde(default)]
     pub direct_to_origin: Option<FlightPlanWaypoint>,
+    /// Optional inbound true course (`[0, 360)`) for Direct-To intercept ray guidance.
+    #[serde(default)]
+    pub direct_to_intercept_deg: Option<f64>,
+    /// True when automatic waypoint sequencing is suspended.
+    #[serde(default)]
+    pub sequencing_suspended: bool,
+    /// Active racetrack holding pattern guidance overlay, if any.
+    #[serde(default)]
+    pub active_hold: Option<ActiveHoldPattern>,
+    /// Lateral parallel offset in nautical miles (`-20.0..=20.0`; `0.0` = off).
+    #[serde(default)]
+    pub parallel_offset_nm: f64,
     /// Monotonic edit revision incremented on structural or visible changes.
     pub route_revision: u64,
     /// Planetary body mean render radius in metres.

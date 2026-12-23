@@ -307,6 +307,55 @@ public enum XrOperatingMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Contextual, dismissible cockpit prompt surfaced when flight-plan or flight-phase events occur.
+public enum CockpitFplPhasePrompt: Equatable, Identifiable, Sendable {
+    case sarOverdue(planId: String, routeTitle: String, suggestedAirport: String?)
+    case activateVfrOnTakeoff(planId: String, routeTitle: String)
+    case closeVfrOnLanding(planId: String, routeTitle: String, suggestedAirport: String?)
+    case atcAmendmentReceived(planId: String, label: String, diffSummary: [String])
+    case unfiledLocalChanges(planId: String, canAmendRemotely: Bool, diffSummary: [String])
+    case sendRouteToPanel(routeSummary: String)
+
+    public var id: String {
+        switch self {
+        case let .sarOverdue(planId, _, _): "sarOverdue:\(planId)"
+        case let .activateVfrOnTakeoff(planId, _): "activateVfrOnTakeoff:\(planId)"
+        case let .closeVfrOnLanding(planId, _, _): "closeVfrOnLanding:\(planId)"
+        case let .atcAmendmentReceived(planId, _, _): "atcAmendmentReceived:\(planId)"
+        case let .unfiledLocalChanges(planId, _, _): "unfiledLocalChanges:\(planId)"
+        case let .sendRouteToPanel(routeSummary): "sendRouteToPanel:\(routeSummary)"
+        }
+    }
+
+    internal var fingerprint: String {
+        switch self {
+        case let .sarOverdue(planId, routeTitle, apt):
+            "sarOverdue|\(planId)|\(routeTitle)|\(apt ?? "")"
+        case let .activateVfrOnTakeoff(planId, routeTitle):
+            "activateVfrOnTakeoff|\(planId)|\(routeTitle)"
+        case let .closeVfrOnLanding(planId, routeTitle, apt):
+            "closeVfrOnLanding|\(planId)|\(routeTitle)|\(apt ?? "")"
+        case let .atcAmendmentReceived(planId, label, diff):
+            "atcAmendmentReceived|\(planId)|\(label)|\(diff.joined(separator: ";"))"
+        case let .unfiledLocalChanges(planId, canAmend, diff):
+            "unfiledLocalChanges|\(planId)|\(canAmend)|\(diff.joined(separator: ";"))"
+        case let .sendRouteToPanel(routeSummary):
+            "sendRouteToPanel|\(routeSummary)"
+        }
+    }
+
+    internal var priority: Int {
+        switch self {
+        case .sarOverdue: 100
+        case .closeVfrOnLanding: 90
+        case .activateVfrOnTakeoff: 80
+        case .atcAmendmentReceived: 70
+        case .unfiledLocalChanges: 50
+        case .sendRouteToPanel: 40
+        }
+    }
+}
+
 /// Main-actor observable state & FFI session coordinator for the iPadOS EFB/GCS & Vision Pro flight-deck apps.
 @MainActor
 @Observable
@@ -631,7 +680,27 @@ public final class FlightDeckController {
     /// Relay URL, pilot `webUserName`, and Flight Service briefing defaults.
     public var briefingSettings: BriefingRelaySettings = BriefingRelaySettings()
     /// Most recently fetched route or area Leidos briefing bundle (`PDF` + structured hazards).
-    public var activeBriefing: LeidosBriefingBundle?
+    public var activeBriefing: LeidosBriefingBundle? {
+        didSet {
+            if activeBriefing?.id != oldValue?.id {
+                isBriefingBarDismissed = false
+            }
+        }
+    }
+    /// True when the pilot dismissed the floating briefing result bar for the current `activeBriefing`.
+    public var isBriefingBarDismissed: Bool = false
+    /// Active contextual cockpit prompt (SAR overdue, VFR takeoff/landing, ATC amendment, unfiled edits, panel push).
+    public var activeCockpitFplPrompt: CockpitFplPhasePrompt?
+    /// Fingerprints of prompts explicitly dismissed by the pilot (cleared when state fingerprint changes).
+    @ObservationIgnored internal var dismissedCockpitPromptFingerprints: Set<String> = []
+    /// Tracks a recent airborne->ground transition while decelerating below 20 kt for VFR close prompting.
+    @ObservationIgnored internal var pendingLandingVfrClose: Bool = false
+    /// Periodic background Flight Service sync loop handle.
+    @ObservationIgnored internal var flightPlanBackgroundSyncTask: Task<Void, Never>?
+    /// Last active route summary already surfaced to a connected Garmin Connext panel.
+    @ObservationIgnored internal var lastPanelPromptedRouteSummary: String?
+    /// Tracks an active Direct-To target UUID so off-route targets survive authoritative commits even without GPS origin.
+    @ObservationIgnored internal var activeDirectToWaypointId: UUID?
     /// True while a briefing fetch against `leidos-relay` is in flight.
     public var isFetchingBriefing: Bool = false
     /// Where the SVS camera currently sits (set by the renderer, rounded to the label's precision).
@@ -1820,10 +1889,21 @@ public final class FlightDeckController {
         plateOverlayRevision &+= 1
     }
 
-    private func updateOwnshipAirborneState(ownship: OwnshipSnapshot) {
+    internal func updateOwnshipAirborneState(ownship: OwnshipSnapshot) {
+        let wasAirborne = isOwnshipAirborne
         let airborne = ownship.groundVectorValid && (ownship.groundSpeedKt ?? 0.0) > 40.0
         if airborne != isOwnshipAirborne {
             isOwnshipAirborne = airborne
+            if airborne {
+                pendingLandingVfrClose = false
+                evaluateCockpitFplPhasePrompts(ownship: ownship, wasAirborne: wasAirborne)
+            } else if wasAirborne {
+                pendingLandingVfrClose = true
+            }
+        }
+        if pendingLandingVfrClose, !isOwnshipAirborne, (ownship.groundSpeedKt ?? 0.0) < 20.0 {
+            pendingLandingVfrClose = false
+            evaluateCockpitFplPhasePrompts(ownship: ownship, wasAirborne: true)
         }
     }
 

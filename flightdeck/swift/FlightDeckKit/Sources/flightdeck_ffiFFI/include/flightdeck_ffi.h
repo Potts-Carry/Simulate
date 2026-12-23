@@ -637,6 +637,14 @@ FlightDeckByteBuffer flightdeck_fpl_stage_external_amendment_standby_json(
     int64_t now_unix
 );
 FlightDeckByteBuffer flightdeck_fpl_parse_route_json(const char *raw_route_utf8);
+FlightDeckByteBuffer flightdeck_fpl_parse_atc_amendment_json(
+    const uint8_t *raw_ptr,
+    size_t raw_len,
+    const uint8_t *dep_ptr,
+    size_t dep_len,
+    const uint8_t *dest_ptr,
+    size_t dest_len
+);
 FlightDeckByteBuffer flightdeck_fpl_parse_alert_json(const char *alert_json,
                                                      int64_t now_unix);
 FlightDeckByteBuffer flightdeck_fpl_prepare_wire_request_json(const char *command_json,
@@ -700,6 +708,16 @@ FlightDeckRouteLegMetrics flightdeck_route_leg_metrics(
     double lon2_deg,
     double radius_meters
 );
+double flightdeck_compute_cross_track_nm(
+    double from_lat_deg,
+    double from_lon_deg,
+    double to_lat_deg,
+    double to_lon_deg,
+    double own_lat_deg,
+    double own_lon_deg,
+    double radius_meters
+);
+double flightdeck_approx_magnetic_variation_deg(double lat_deg, double lon_deg);
 FlightDeckByteBuffer flightdeck_route_gc_samples_json(
     double from_lat_deg,
     double from_lon_deg,

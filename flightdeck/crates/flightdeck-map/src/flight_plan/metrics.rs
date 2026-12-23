@@ -124,3 +124,58 @@ pub fn great_circle_samples(
     result.push([to_lat_deg, to_lon_deg]);
     result
 }
+
+/// Computes signed spherical cross-track error in nautical miles relative to the great-circle leg
+/// `(from_lat_deg, from_lon_deg) -> (to_lat_deg, to_lon_deg)` (positive = right, negative = left).
+#[must_use]
+pub fn compute_cross_track_nm(
+    from_lat_deg: f64,
+    from_lon_deg: f64,
+    to_lat_deg: f64,
+    to_lon_deg: f64,
+    own_lat_deg: f64,
+    own_lon_deg: f64,
+    radius_meters: f64,
+) -> f64 {
+    let r = radius_meters.max(1.0);
+    let leg = compute_leg_metrics(from_lat_deg, from_lon_deg, to_lat_deg, to_lon_deg, r);
+    if leg.distance_meters < 1.0 {
+        return 0.0;
+    }
+    let to_own = compute_leg_metrics(from_lat_deg, from_lon_deg, own_lat_deg, own_lon_deg, r);
+    let angular_dist = to_own.distance_meters / r;
+    let d_bearing = (to_own.initial_bearing_true_deg - leg.initial_bearing_true_deg).to_radians();
+    let xtk_rad = (angular_dist.sin() * d_bearing.sin())
+        .clamp(-1.0, 1.0)
+        .asin();
+    (xtk_rad * r) / METRES_PER_NM
+}
+
+/// Returns WMM2025 magnetic declination in degrees (East positive, so `mag = true - variation`).
+#[must_use]
+pub fn approx_magnetic_variation_deg(lat_deg: f64, lon_deg: f64) -> f64 {
+    flightdeck_link::panel_bridge::earth_mag_var_east_deg(lat_deg, lon_deg, 0.0)
+}
+
+/// Projects `[lat_deg, lon_deg]` along a great-circle initial true bearing and distance in NM.
+#[must_use]
+pub fn destination_point_deg(
+    lat_deg: f64,
+    lon_deg: f64,
+    bearing_true_deg: f64,
+    distance_nm: f64,
+    radius_meters: f64,
+) -> [f64; 2] {
+    let phi1 = lat_deg.to_radians();
+    let lam1 = lon_deg.to_radians();
+    let theta = bearing_true_deg.to_radians();
+    let delta = (distance_nm * METRES_PER_NM) / radius_meters.max(1.0);
+    let sin_phi2 =
+        (phi1.sin() * delta.cos() + phi1.cos() * delta.sin() * theta.cos()).clamp(-1.0, 1.0);
+    let phi2 = sin_phi2.asin();
+    let y = theta.sin() * delta.sin() * phi1.cos();
+    let x = delta.cos() - phi1.sin() * sin_phi2;
+    let lam2 = lam1 + y.atan2(x);
+    let lon_norm = (lam2.to_degrees() + 540.0).rem_euclid(360.0) - 180.0;
+    [phi2.to_degrees(), lon_norm]
+}

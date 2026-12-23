@@ -6,9 +6,10 @@ use core::ffi::c_char;
 use flightdeck_map::flight_plan::{
     AlongTrackSamplesInput, FlightPlanAction, FlightPlanGeoJsonInput, FlightPlanState,
     FlightPlanWaypoint, LoadedProcedureSelection, VerticalProfileInput,
-    along_track_sample_coordinates, build_flight_plan_geojson, build_vertical_profile_snapshot,
-    compute_leg_metrics, format_icao_route, great_circle_samples, normalized_state,
-    parse_altitude_constraint, parse_altitude_constraint_feet, reduce,
+    along_track_sample_coordinates, approx_magnetic_variation_deg, build_flight_plan_geojson,
+    build_vertical_profile_snapshot, compute_cross_track_nm, compute_leg_metrics,
+    format_icao_route, great_circle_samples, normalized_state, parse_altitude_constraint,
+    parse_altitude_constraint_feet, reduce,
 };
 use serde::{Deserialize, Serialize};
 
@@ -53,6 +54,36 @@ pub extern "C" fn flightdeck_route_leg_metrics(
         distance_meters: m.distance_meters,
         initial_bearing_true_deg: m.initial_bearing_true_deg,
     }
+}
+
+/// Computes signed spherical cross-track error in NM (positive = right, negative = left).
+// SAFETY: Pure value function with no pointers.
+#[unsafe(no_mangle)]
+pub extern "C" fn flightdeck_compute_cross_track_nm(
+    from_lat_deg: f64,
+    from_lon_deg: f64,
+    to_lat_deg: f64,
+    to_lon_deg: f64,
+    own_lat_deg: f64,
+    own_lon_deg: f64,
+    radius_meters: f64,
+) -> f64 {
+    compute_cross_track_nm(
+        from_lat_deg,
+        from_lon_deg,
+        to_lat_deg,
+        to_lon_deg,
+        own_lat_deg,
+        own_lon_deg,
+        radius_meters,
+    )
+}
+
+/// Returns WMM2025 magnetic declination in degrees (East positive, so `mag = true - variation`).
+// SAFETY: Pure value function with no pointers.
+#[unsafe(no_mangle)]
+pub extern "C" fn flightdeck_approx_magnetic_variation_deg(lat_deg: f64, lon_deg: f64) -> f64 {
+    approx_magnetic_variation_deg(lat_deg, lon_deg)
 }
 
 /// Samples intermediate `[lat_deg, lon_deg]` coordinates along the shortest great-circle arc.

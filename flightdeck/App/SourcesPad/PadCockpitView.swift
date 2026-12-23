@@ -55,6 +55,7 @@ struct PadCockpitView: View {
     @State private var isBriefingAssistantOpen = false
     @State private var isBriefingStopDetailOpen = false
     @State private var isAccountSheetPresented = false
+    @State private var pendingVfrClosePrompt: PendingVfrClosePrompt?
     @State private var passkeyOnboardingPresentation: PasskeyOnboardingPresentation?
     @State private var hasCheckedLaunchSignIn = false
     @State private var launchAuthCoordinator = PadPasskeyAuthCoordinator()
@@ -551,12 +552,35 @@ struct PadCockpitView: View {
                     .buttonStyle(.plain)
                 }
 
+                if shouldShowMissedApproachPill {
+                    Button {
+                        controller.activateMissedApproach()
+                        showQuickBanner("Missed Approach Active")
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.uturn.up")
+                                .font(.system(size: 11, weight: .heavy))
+                            Text("GA / Missed")
+                                .font(.system(size: 11.5, weight: .heavy, design: .monospaced))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(PadTheme.background)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(PadTheme.caution, in: Capsule())
+                        .shadow(color: PadTheme.caution.opacity(0.45), radius: 6)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Activate Missed Approach")
+                }
+
                 PadBottomFplGcsBar(
                     controller: controller,
                     primaryMode: $primaryMode,
                     orbit: $orbit,
                     isFplSheetPresented: $isFplSheetPresented,
-                    isReceiverSheetPresented: $isReceiverSheetPresented
+                    isReceiverSheetPresented: $isReceiverSheetPresented,
+                    onOpenBriefing: { openBriefingPanel(airport: nil) }
                 )
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -590,7 +614,20 @@ struct PadCockpitView: View {
                         controller.selectBriefingItem(nil)
                         withAnimation(.easeOut(duration: 0.18)) { isBriefingPanelOpen = false }
                     },
-                    isPresentedInSheet: false
+                    isPresentedInSheet: false,
+                    onRebrief: { rebriefCurrentRoute() },
+                    onToggleMapOverlay: {
+                        controller.setBriefingOverlayVisible(!controller.briefingOverlayVisible)
+                    },
+                    isMapOverlayVisible: controller.briefingOverlayVisible,
+                    onStartTour: (controller.activeBriefingTour?.stops.isEmpty == false) ? {
+                        startBriefingTourFromPanel()
+                    } : nil,
+                    onClearBriefing: {
+                        controller.clearActiveBriefing()
+                        withAnimation(.easeOut(duration: 0.18)) { isBriefingPanelOpen = false }
+                        showQuickBanner("Briefing cleared")
+                    }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .padding(.top, layoutContext.topChromePadding + PadMetrics.buttonSize + 12)
@@ -860,12 +897,41 @@ struct PadCockpitView: View {
         )
     }
 
+    private var shouldShowBriefingResultBar: Bool {
+        guard let summary = briefingSummary,
+              controller.primaryBody == .earth,
+              !controller.isBriefingBarDismissed,
+              primaryMode != .svs,
+              !isBriefingPanelOpen,
+              !isMapSearchExpanded,
+              !(isOwnshipAirborne && summary.state == .normal) else {
+            return false
+        }
+        return true
+    }
+
+    private var shouldShowMissedApproachPill: Bool {
+        guard isOwnshipAirborne else { return false }
+        let wps = controller.flightPlanWaypoints
+        let activeIdx = controller.flightPlanState.activeWaypointIndex
+        let inMissed = wps.indices.contains(activeIdx) && wps[activeIdx].isMissedApproach
+        guard !inMissed, wps.contains(where: { $0.isMissedApproach }) else { return false }
+        if controller.flightPlanState.sequencingSuspended {
+            return true
+        }
+        let primaryIndices = wps.indices.filter { !wps[$0].isMissedApproach }
+        guard primaryIndices.count >= 2, let lastPrimaryIdx = primaryIndices.last else {
+            return false
+        }
+        return activeIdx >= lastPrimaryIdx
+    }
+
     private var hasTopSecondaryChrome: Bool {
         let hasNonRegularChip = layoutContext.tier != .regular
             && ((primaryMode == .map && controller.pinnedMapPlate != nil) || primaryMode == .svs)
-        let hasBriefingBar = briefingSummary != nil && controller.primaryBody == .earth
         return hasNonRegularChip
-            || hasBriefingBar
+            || controller.activeCockpitFplPrompt != nil
+            || shouldShowBriefingResultBar
             || activePackInvalidationAlert != nil
             || bannerText != nil
             || inspectedHotspot != nil
@@ -885,18 +951,24 @@ struct PadCockpitView: View {
                     )
                 }
             }
-            if let summary = briefingSummary, controller.primaryBody == .earth {
+            if let prompt = controller.activeCockpitFplPrompt {
+                cockpitFplPromptPill(prompt)
+            }
+            if shouldShowBriefingResultBar, let summary = briefingSummary {
                 PadBriefingResultBar(
                     summary: summary,
                     isPdfLoading: controller.isFetchingBriefingPdf,
                     pdfError: controller.briefingPdfErrorMessage,
                     onRetryPdf: { controller.retryBriefingPdf() },
                     onOpen: { openBriefingPanel(airport: nil) },
-                    onRebrief: {
-                        Task { @MainActor in
-                            if let bundle = await controller.requestCurrentRouteBriefing() {
-                                showBriefingOnMap(bundle)
-                            }
+                    onRebrief: { rebriefCurrentRoute() },
+                    onToggleMapOverlay: {
+                        controller.setBriefingOverlayVisible(!controller.briefingOverlayVisible)
+                    },
+                    isMapOverlayVisible: controller.briefingOverlayVisible,
+                    onDismiss: {
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            controller.isBriefingBarDismissed = true
                         }
                     }
                 )
@@ -984,6 +1056,7 @@ struct PadCockpitView: View {
             installPendingSiriBriefing()
         }
         .task {
+            controller.startFlightPlanBackgroundSyncIfNeeded()
             await attemptLaunchPasskeySignInIfNeeded()
         }
     }
@@ -1124,7 +1197,20 @@ struct PadCockpitView: View {
                         controller.selectBriefingItem(nil)
                         isBriefingPanelOpen = false
                     },
-                    isPresentedInSheet: true
+                    isPresentedInSheet: true,
+                    onRebrief: { rebriefCurrentRoute() },
+                    onToggleMapOverlay: {
+                        controller.setBriefingOverlayVisible(!controller.briefingOverlayVisible)
+                    },
+                    isMapOverlayVisible: controller.briefingOverlayVisible,
+                    onStartTour: (controller.activeBriefingTour?.stops.isEmpty == false) ? {
+                        startBriefingTourFromPanel()
+                    } : nil,
+                    onClearBriefing: {
+                        controller.clearActiveBriefing()
+                        isBriefingPanelOpen = false
+                        showQuickBanner("Briefing cleared")
+                    }
                 )
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
@@ -1258,6 +1344,37 @@ struct PadCockpitView: View {
                     applyPinnedPlateSelection(pinned)
                 }
             )
+        }
+        .alert(
+            pendingVfrClosePrompt?.isSarOverdue == true ? "Close Overdue VFR Flight Plan?" : "Close VFR Flight Plan?",
+            isPresented: Binding(
+                get: { pendingVfrClosePrompt != nil },
+                set: { presented in
+                    if !presented { pendingVfrClosePrompt = nil }
+                }
+            ),
+            presenting: pendingVfrClosePrompt
+        ) { req in
+            Button(req.suggestedAirport.map { "Close at \($0)" } ?? "Close VFR Plan", role: .destructive) {
+                let prompt = req.prompt
+                pendingVfrClosePrompt = nil
+                Task { @MainActor in
+                    await closeVfrPlan(planId: req.planId, suggestedAirport: req.suggestedAirport, prompt: prompt)
+                }
+            }
+            Button("Open ICAO Form") {
+                pendingVfrClosePrompt = nil
+                openIcaoForm(planId: req.planId)
+            }
+            Button("Cancel", role: .cancel) {
+                pendingVfrClosePrompt = nil
+            }
+        } message: { req in
+            if let apt = req.suggestedAirport {
+                Text("Report arrival for \(req.routeTitle) at \(apt) with Flight Service?")
+            } else {
+                Text("Close active VFR flight plan \(req.routeTitle) with Flight Service?")
+            }
         }
     }
 
@@ -1854,6 +1971,256 @@ struct PadCockpitView: View {
         }
     }
 
+    private func rebriefCurrentRoute() {
+        Task { @MainActor in
+            if let bundle = await controller.requestCurrentRouteBriefing() {
+                showBriefingOnMap(bundle)
+            }
+        }
+    }
+
+    private func startBriefingTourFromPanel() {
+        guard let firstStop = controller.activeBriefingTour?.stops.first else { return }
+        withAnimation(.easeOut(duration: 0.18)) {
+            isBriefingPanelOpen = false
+            controller.isBriefingTourExpanded = true
+        }
+        controller.selectBriefingTourStop(index: 0)
+        flyToBriefingTourStop(firstStop)
+    }
+
+    @ViewBuilder
+    private func cockpitFplPromptPill(_ prompt: CockpitFplPhasePrompt) -> some View {
+        let style = cockpitPromptStyle(for: prompt)
+        HStack(spacing: 8) {
+            Image(systemName: style.icon)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(style.tint)
+                .fixedSize()
+            Text(style.title)
+                .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                .foregroundStyle(style.isHighAlert ? Color.white : style.tint)
+                .lineLimit(1)
+                .fixedSize()
+            if !style.detail.isEmpty {
+                Text(style.detail)
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(style.isHighAlert ? Color.white.opacity(0.92) : PadTheme.value)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            Button {
+                handleCockpitPromptAction(prompt)
+            } label: {
+                Text(style.actionTitle)
+                    .font(.system(size: 10.5, weight: .heavy, design: .monospaced))
+                    .foregroundStyle(style.isHighAlert ? Color.red : PadTheme.background)
+                    .lineLimit(1)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(style.isHighAlert ? Color.white : style.tint, in: Capsule())
+                    .fixedSize()
+            }
+            .buttonStyle(.plain)
+            Button {
+                withAnimation(.easeOut(duration: 0.14)) {
+                    controller.dismissCockpitFplPrompt(prompt)
+                }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(style.isHighAlert ? Color.white.opacity(0.85) : PadTheme.label)
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss prompt")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6.5)
+        .background {
+            if style.isHighAlert {
+                Capsule()
+                    .fill(Color.red.opacity(0.94))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+                    .shadow(color: Color.red.opacity(0.45), radius: 8)
+            } else {
+                Color.clear
+            }
+        }
+        .modifier(OptionalFloatingCapsuleModifier(enabled: !style.isHighAlert, borderTint: style.tint.opacity(0.85)))
+        .frame(maxWidth: max(240, layoutContext.availableWidth - 28))
+    }
+
+    private func cockpitPromptStyle(for prompt: CockpitFplPhasePrompt) -> (
+        icon: String,
+        title: String,
+        detail: String,
+        actionTitle: String,
+        tint: Color,
+        isHighAlert: Bool
+    ) {
+        switch prompt {
+        case let .sarOverdue(_, routeTitle, suggestedAirport):
+            let apt = suggestedAirport.map { " · \($0)" } ?? ""
+            return (
+                "exclamationmark.triangle.fill",
+                "SAR ACTIVE — VFR OVERDUE",
+                "\(routeTitle)\(apt)",
+                "Close",
+                PadTheme.warning,
+                true
+            )
+        case let .activateVfrOnTakeoff(_, routeTitle):
+            return (
+                "airplane.departure",
+                "VFR PROPOSED",
+                routeTitle,
+                "Activate VFR",
+                PadTheme.active,
+                false
+            )
+        case let .closeVfrOnLanding(_, routeTitle, suggestedAirport):
+            let apt = suggestedAirport.map { " · \($0)" } ?? ""
+            return (
+                "airplane.arrival",
+                "VFR OPEN",
+                "\(routeTitle)\(apt)",
+                "Close VFR",
+                PadTheme.caution,
+                false
+            )
+        case let .atcAmendmentReceived(_, label, diffSummary):
+            let detail = diffSummary.isEmpty ? label : diffSummary.joined(separator: " · ")
+            return (
+                "arrow.triangle.branch",
+                "ATC AMEND",
+                detail,
+                "Review",
+                PadTheme.caution,
+                false
+            )
+        case let .unfiledLocalChanges(_, canAmendRemotely, diffSummary):
+            let detail = diffSummary.isEmpty ? "Local route edits" : diffSummary.joined(separator: " · ")
+            return (
+                "pencil.and.outline",
+                "MODIFIED",
+                detail,
+                canAmendRemotely ? "Amend FSS" : "Review",
+                PadTheme.caution,
+                false
+            )
+        case let .sendRouteToPanel(routeSummary):
+            return (
+                "antenna.radiowaves.left.and.right",
+                "Panel Sync",
+                routeSummary,
+                "Send",
+                PadTheme.commanded,
+                false
+            )
+        }
+    }
+
+    private func handleCockpitPromptAction(_ prompt: CockpitFplPhasePrompt) {
+        switch prompt {
+        case let .sarOverdue(planId, routeTitle, suggestedAirport):
+            pendingVfrClosePrompt = PendingVfrClosePrompt(
+                planId: planId,
+                routeTitle: routeTitle,
+                suggestedAirport: suggestedAirport,
+                isSarOverdue: true,
+                prompt: prompt
+            )
+        case let .activateVfrOnTakeoff(planId, _):
+            Task { @MainActor in
+                await activateVfrPlan(planId: planId, prompt: prompt)
+            }
+        case let .closeVfrOnLanding(planId, routeTitle, suggestedAirport):
+            pendingVfrClosePrompt = PendingVfrClosePrompt(
+                planId: planId,
+                routeTitle: routeTitle,
+                suggestedAirport: suggestedAirport,
+                isSarOverdue: false,
+                prompt: prompt
+            )
+        case let .atcAmendmentReceived(planId, _, _):
+            openStandbyReview(planId: planId)
+        case let .unfiledLocalChanges(planId, _, _):
+            openIcaoForm(planId: planId)
+        case let .sendRouteToPanel(routeSummary):
+            _ = controller.sendPlanToPanel()
+            showQuickBanner("Sent \(routeSummary) to panel")
+            controller.dismissCockpitFplPrompt(prompt)
+        }
+    }
+
+    private func findFlightPlanRecord(id planId: String) -> FlightPlanRecord? {
+        controller.flightPlanRecords.first(where: { $0.id == planId })
+            ?? (controller.activeFlightPlanRecord?.id == planId ? controller.activeFlightPlanRecord : nil)
+    }
+
+    private func openIcaoForm(planId: String) {
+        if let rec = findFlightPlanRecord(id: planId) {
+            controller.activateFlightPlanRecord(rec)
+        }
+        fplInitialTab = .icaoForm
+        isFplSheetPresented = true
+    }
+
+    private func openStandbyReview(planId: String) {
+        if let rec = findFlightPlanRecord(id: planId) {
+            controller.activateFlightPlanRecord(rec)
+        }
+        controller.activeFplEditingSlot = .standby
+        controller.showStandbyOnMap = true
+        fplInitialTab = .route
+        isFplSheetPresented = true
+    }
+
+    private func activateVfrPlan(planId: String, prompt: CockpitFplPhasePrompt) async {
+        guard let rec = findFlightPlanRecord(id: planId) else {
+            openIcaoForm(planId: planId)
+            return
+        }
+        do {
+            let nowUnix = Int64(Date().timeIntervalSince1970)
+            _ = try await controller.applyFlightPlanLifecycle(
+                record: rec,
+                action: .activate(departureUtcUnix: nowUnix),
+                nowUnix: nowUnix
+            )
+            controller.dismissCockpitFplPrompt(prompt)
+            showQuickBanner("VFR flight plan activated")
+        } catch {
+            openIcaoForm(planId: planId)
+        }
+    }
+
+    private func closeVfrPlan(
+        planId: String,
+        suggestedAirport: String?,
+        prompt: CockpitFplPhasePrompt
+    ) async {
+        guard let rec = findFlightPlanRecord(id: planId) else {
+            openIcaoForm(planId: planId)
+            return
+        }
+        do {
+            let nowUnix = Int64(Date().timeIntervalSince1970)
+            _ = try await controller.applyFlightPlanLifecycle(
+                record: rec,
+                action: .close(arrivalLocation: suggestedAirport),
+                nowUnix: nowUnix
+            )
+            controller.dismissCockpitFplPrompt(prompt)
+            let suffix = suggestedAirport.map { " at \($0)" } ?? ""
+            showQuickBanner("VFR flight plan closed\(suffix)")
+        } catch {
+            openIcaoForm(planId: planId)
+        }
+    }
+
     /// §5.3: highlight the item on the map; on the ground also fly there (a smooth camera flight),
     /// in flight never move the map away from ownship.
     private func selectBriefingItem(_ item: BriefingAttentionItem) {
@@ -1996,6 +2363,28 @@ struct PadCockpitView: View {
 /// without invalidating `PadCockpitView.body` on every pixel during interactive window resize.
 private final class PadViewportSizeBox {
     var size: CGSize = CGSize(width: 1194, height: 834)
+}
+
+private struct OptionalFloatingCapsuleModifier: ViewModifier {
+    let enabled: Bool
+    let borderTint: Color
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.cockpitFloatingCapsule(borderTint: borderTint)
+        } else {
+            content
+        }
+    }
+}
+
+private struct PendingVfrClosePrompt: Identifiable {
+    let id = UUID()
+    let planId: String
+    let routeTitle: String
+    let suggestedAirport: String?
+    let isSarOverdue: Bool
+    let prompt: CockpitFplPhasePrompt
 }
 
 private struct PasskeyOnboardingPresentation: Identifiable {

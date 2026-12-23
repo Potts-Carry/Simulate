@@ -399,7 +399,7 @@ fn tokenize_and_airway_junction_work_as_specified() -> Result<(), String> {
 }
 
 #[test]
-fn custom_ident_24_chars_and_standby_geojson_emit() -> Result<(), String> {
+fn custom_ident_24_chars_preserved() {
     let state = FlightPlanState {
         waypoints: vec![wp("TMP", 40.5, -74.5, WaypointKind::Fix)],
         active_waypoint_index: 0,
@@ -408,6 +408,10 @@ fn custom_ident_24_chars_and_standby_geojson_emit() -> Result<(), String> {
         active_arrival_procedure: None,
         active_approach_procedure: None,
         direct_to_origin: None,
+        direct_to_intercept_deg: None,
+        sequencing_suspended: false,
+        active_hold: None,
+        parallel_offset_nm: 0.0,
         route_revision: 0,
         body_radius_meters: 6_371_000.0,
     };
@@ -426,7 +430,10 @@ fn custom_ident_24_chars_and_standby_geojson_emit() -> Result<(), String> {
         updated.state.waypoints.first().map(|w| w.ident.as_str()),
         Some("CUTOP180/SPARTA270")
     );
+}
 
+#[test]
+fn standby_and_alternate_geojson_emit() -> Result<(), String> {
     let s1 = wp("KEWR", 40.6925, -74.1687, WaypointKind::Airport);
     let s2 = wp("KJFK", 40.6398, -73.7789, WaypointKind::Airport);
     let geo_str = build_flight_plan_geojson(&FlightPlanGeoJsonInput {
@@ -444,6 +451,10 @@ fn custom_ident_24_chars_and_standby_geojson_emit() -> Result<(), String> {
         ],
         alternate2_waypoints: vec![s2, wp("KPHL", 39.8719, -75.2411, WaypointKind::Airport)],
         corridor: None,
+        direct_to_origin: None,
+        direct_to_intercept_deg: None,
+        active_hold: None,
+        parallel_offset_nm: 0.0,
     });
     let geo: Value = serde_json::from_str(&geo_str).unwrap_or(Value::Null);
     let features = geo

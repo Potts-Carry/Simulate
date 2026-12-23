@@ -1,9 +1,11 @@
 //! C-ABI entry points for ICAO Item 15 route tokenization/validation and standby-slot staging.
 
 use core::ffi::c_char;
+use core::{slice, str};
 
 use icao_fpl::{
     FiledPlanMeta, FlightPlanRecord, IcaoFlightPlan, RouteField, RouteToken, ValidationIssue,
+    parse_atc_amendment_clipboard,
 };
 use serde::Serialize;
 
@@ -117,6 +119,44 @@ pub unsafe extern "C" fn flightdeck_fpl_stage_external_amendment_standby_json(
     ))
 }
 
+unsafe fn read_utf8_slice<'a>(ptr: *const u8, len: usize) -> Option<&'a str> {
+    if ptr.is_null() {
+        return None;
+    }
+    if len == 0 {
+        return Some("");
+    }
+    // SAFETY: Caller guarantees `ptr` is valid for `len` bytes.
+    str::from_utf8(unsafe { slice::from_raw_parts(ptr, len) }).ok()
+}
+
+/// Parses a pasted PDC / ATC amendment clipboard string into structured route/altitude/airport fields.
+///
+/// # Safety
+///
+/// Non-null pointers must be valid for their corresponding byte lengths. `dep_ptr` and `dest_ptr`
+/// may be null or zero-length.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flightdeck_fpl_parse_atc_amendment_json(
+    raw_ptr: *const u8,
+    raw_len: usize,
+    dep_ptr: *const u8,
+    dep_len: usize,
+    dest_ptr: *const u8,
+    dest_len: usize,
+) -> FlightDeckByteBuffer {
+    let Some(raw) = (unsafe { read_utf8_slice(raw_ptr, raw_len) }) else {
+        return json_err("InvalidArgument", "raw_ptr is null or invalid UTF-8");
+    };
+    let dep = unsafe { read_utf8_slice(dep_ptr, dep_len) }
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let dest = unsafe { read_utf8_slice(dest_ptr, dest_len) }
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    json_ok(&parse_atc_amendment_clipboard(raw, dep, dest))
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -150,5 +190,39 @@ mod tests {
         let valid_out = take_json(unsafe { flightdeck_fpl_parse_route_json(valid_raw.as_ptr()) });
         assert_eq!(valid_out["valid"], true);
         assert_eq!(valid_out["tokens"].as_array().unwrap().len(), 5);
+    }
+
+    #[test]
+    fn parse_atc_amendment_strips_prefixes_and_extracts_altitude() {
+        let raw = "CLEARED TO KBOS VIA KEWR SBJ V3 MXE KBOS MAINTAIN FL240";
+        let dep = "KEWR";
+        let dest = "KJFK";
+        // SAFETY: Valid UTF-8 slices.
+        let out = take_json(unsafe {
+            flightdeck_fpl_parse_atc_amendment_json(
+                raw.as_ptr(),
+                raw.len(),
+                dep.as_ptr(),
+                dep.len(),
+                dest.as_ptr(),
+                dest.len(),
+            )
+        });
+        assert_eq!(out["destination"], "KBOS");
+        assert_eq!(out["routeRaw"], "SBJ V3 MXE");
+        assert_eq!(out["cruisingLevel"]["kind"], "flight_level");
+        assert_eq!(out["cruisingLevel"]["value"], 240);
+
+        let err_out = take_json(unsafe {
+            flightdeck_fpl_parse_atc_amendment_json(
+                core::ptr::null(),
+                0,
+                core::ptr::null(),
+                0,
+                core::ptr::null(),
+                0,
+            )
+        });
+        assert_eq!(err_out["error"]["code"], "InvalidArgument");
     }
 }

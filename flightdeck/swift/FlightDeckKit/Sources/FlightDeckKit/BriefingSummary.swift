@@ -50,6 +50,8 @@ public struct BriefingSummary: Equatable, Sendable {
     public let groups: [Group]
     /// `No closures at departure or destination (Flight Service)` — only in `.normal` (§5.1).
     public let closureLine: String?
+    /// Concise headline (~40 chars) for the highest-severity attention item — only in `.normal`.
+    public let topHazardHeadline: String?
 
     /// Briefings older than this are stale (§5.1, tentative).
     public static let staleAfter: TimeInterval = 60 * 60
@@ -77,6 +79,7 @@ public struct BriefingSummary: Equatable, Sendable {
         destinationAirport = nil
         groups = []
         closureLine = nil
+        topHazardHeadline = nil
     }
 
     /// - Parameters:
@@ -116,7 +119,7 @@ public struct BriefingSummary: Equatable, Sendable {
         departureAirport = wire.departureAirport
         destinationAirport = wire.destinationAirport
         closureLine = wire.closureLine
-        groups = wire.groups.map { g in
+        let mappedGroups: [Group] = wire.groups.map { g in
             let kind: Group.Kind = switch g.kind {
             case "departure": .departure
             case "destination": .destination
@@ -132,6 +135,23 @@ public struct BriefingSummary: Equatable, Sendable {
                 otherBreakdown: g.otherBreakdown
             )
         }
+        groups = mappedGroups
+        if state == .normal {
+            let topItem = mappedGroups
+                .flatMap(\.attention)
+                .min { a, b in a.severity < b.severity }
+            topHazardHeadline = topItem.map(Self.conciseHeadline(for:))
+        } else {
+            topHazardHeadline = nil
+        }
+    }
+
+    private static func conciseHeadline(for item: BriefingAttentionItem) -> String {
+        let trimmed = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let raw = trimmed.isEmpty ? "\(item.code) \(item.category.rawValue.uppercased())" : trimmed
+        let maxLen = 40
+        guard raw.count > maxLen else { return raw }
+        return String(raw.prefix(maxLen - 1)).trimmingCharacters(in: .whitespaces) + "…"
     }
 
     /// The group an airport badge opens (§5.3: tapping a badge jumps to that airport's group).

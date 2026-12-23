@@ -164,6 +164,9 @@ extension FlightDeckController {
             authoritativeRedoStack.removeAll()
         }
 
+        let isSameRecord = authoritativePlanRecord?.id == updated.id
+        let previousRouteSummary = flightPlanRouteSummary
+
         authoritativePlanRecord = updated
         activeFlightPlanRecordId = updated.id
         try? saveFlightPlanRecord(updated)
@@ -194,16 +197,36 @@ extension FlightDeckController {
             nextState = pre
         } else {
             activeRoute = compiledRaw.active
-            let previousActiveKey: String? = (preserveRuntimeActiveId
+            let keepRuntime = preserveRuntimeActiveId && isSameRecord
+            let previousActiveKey: String? = (keepRuntime
                 && activeWaypointIndex >= 0
                 && activeWaypointIndex < flightPlanWaypoints.count)
                 ? (flightPlanWaypoints[activeWaypointIndex].icaoDefinition ?? flightPlanWaypoints[activeWaypointIndex].ident)
                 : nil
 
-            let activeWps = activeRoute.waypoints
+            var activeWps = activeRoute.waypoints
             let preferredIdx: Int
-            if let previousActiveKey,
-               let matchedIdx = activeWps.firstIndex(where: { ($0.icaoDefinition ?? $0.ident) == previousActiveKey }) {
+            let hasActiveDto = flightPlanState.directToOrigin != nil
+                || flightPlanState.directToInterceptDeg != nil
+                || (activeDirectToWaypointId != nil && flightPlanState.activeWaypoint?.id == activeDirectToWaypointId)
+            if !keepRuntime {
+                activeDirectToWaypointId = nil
+            }
+            if keepRuntime,
+               hasActiveDto,
+               let dtoTarget = flightPlanState.activeWaypoint {
+                let targetKey = dtoTarget.icaoDefinition ?? dtoTarget.ident
+                if let matchedIdx = activeWps.firstIndex(where: {
+                    $0.id == dtoTarget.id || ($0.icaoDefinition ?? $0.ident) == targetKey
+                }) {
+                    preferredIdx = matchedIdx
+                } else {
+                    let insertAt = min(max(flightPlanState.activeWaypointIndex, 0), activeWps.count)
+                    activeWps.insert(dtoTarget, at: insertAt)
+                    preferredIdx = insertAt
+                }
+            } else if let previousActiveKey,
+                      let matchedIdx = activeWps.firstIndex(where: { ($0.icaoDefinition ?? $0.ident) == previousActiveKey }) {
                 preferredIdx = matchedIdx
             } else {
                 preferredIdx = activeWps.count >= 2 ? 1 : 0
@@ -215,7 +238,11 @@ extension FlightDeckController {
                 activeDepartureProcedure: activeRoute.departureProcedure,
                 activeArrivalProcedure: activeRoute.arrivalProcedure,
                 activeApproachProcedure: activeRoute.approachProcedure,
-                directToOrigin: preserveRuntimeActiveId ? flightPlanState.directToOrigin : nil,
+                directToOrigin: keepRuntime ? flightPlanState.directToOrigin : nil,
+                directToInterceptDeg: keepRuntime ? flightPlanState.directToInterceptDeg : nil,
+                sequencingSuspended: keepRuntime ? flightPlanState.sequencingSuspended : false,
+                activeHold: keepRuntime ? flightPlanState.activeHold : nil,
+                parallelOffsetNm: keepRuntime ? flightPlanState.parallelOffsetNm : 0.0,
                 routeRevision: flightPlanState.routeRevision &+ 1,
                 bodyRadiusMeters: max(bodyParameters.renderRadiusMeters, 1_000.0)
             )
@@ -247,6 +274,12 @@ extension FlightDeckController {
         standbyUnresolvedTokens = compiledRaw.standby?.unresolvedTokens ?? []
         applyCruiseFromIcaoPlan(updated.plan)
         syncFlightPlanToSession()
+        if flightPlanRouteSummary != previousRouteSummary {
+            evaluatePanelRouteChangePrompt()
+        }
+        if activePlanHasUnfiledLocalChanges {
+            evaluateCockpitFplPhasePrompts()
+        }
     }
 
     /// Converts a reduced `FlightPlanState` from map/FPL actions into an authoritative `FlightPlanRecord` commit.
@@ -385,11 +418,88 @@ extension FlightDeckController {
     }
 
     /// Stages a diversion to `alternate1` or `alternate2` into `standby` without overwriting the active plan.
+    /// Uses airborne present position (`PPOS`) when ownship is valid and airborne (or `GS >= 25 kt`),
+    /// otherwise originates the diversion from the primary destination.
     public func divertToAlternate(_ slot: PlanSlotId) {
         guard slot == .alternate1 || slot == .alternate2 else { return }
-        _ = applyFormAction(.divertToAlternate(slot))
+        let fromPpos: String?
+        if let own = latestFrame?.ownship,
+           let lat = own.latitudeDeg,
+           let lon = own.longitudeDeg,
+           (isOwnshipAirborne || (own.groundSpeedKt ?? 0.0) >= 25.0) {
+            fromPpos = Self.formatIcaoPpos(latDeg: lat, lonDeg: lon)
+        } else {
+            fromPpos = nil
+        }
+        _ = applyFormAction(.divertToAlternate(slot, fromPpos: fromPpos))
         showStandbyOnMap = true
         bumpRouteOverlayRevision()
+    }
+
+    /// Formats WGS-84 coordinates as compact ICAO `DDMM[N|S]DDDMM[E|W]` (e.g. `"4041N07410W"`).
+    public static func formatIcaoPpos(latDeg: Double, lonDeg: Double) -> String {
+        let clampedLat = min(max(latDeg, -90.0), 90.0)
+        let clampedLon = min(max(lonDeg, -180.0), 180.0)
+        let latHemi = clampedLat >= 0.0 ? "N" : "S"
+        let lonHemi = clampedLon >= 0.0 ? "E" : "W"
+        let latTotalMin = Int((abs(clampedLat) * 60.0).rounded())
+        let lonTotalMin = Int((abs(clampedLon) * 60.0).rounded())
+        return String(
+            format: "%02d%02d%@%03d%02d%@",
+            latTotalMin / 60,
+            latTotalMin % 60,
+            latHemi,
+            lonTotalMin / 60,
+            lonTotalMin % 60,
+            lonHemi
+        )
+    }
+
+    /// True when `record` is filed and carries unfiled local operational changes vs. its synced snapshot.
+    public func hasUnfiledLocalChanges(for record: FlightPlanRecord) -> Bool {
+        (try? FplBridge.planFormInit(record: record, authGate: authSessionGate))?.hasUnfiledLocalChanges ?? false
+    }
+
+    /// True when the active flight plan record is filed and has unfiled local operational changes.
+    public var activePlanHasUnfiledLocalChanges: Bool {
+        guard let record = activeFlightPlanRecord else { return false }
+        return hasUnfiledLocalChanges(for: record)
+    }
+
+    /// Concise diff summary between the active plan's last synced filed snapshot and current local edits.
+    public var activePlanFiledDiffSummary: [String] {
+        guard let record = activeFlightPlanRecord else { return [] }
+        return (try? FplBridge.planFormInit(record: record, authGate: authSessionGate))?.filedDiffSummary ?? []
+    }
+
+    /// Estimates an IANA fixed-offset timezone identifier for `code` from its longitude when available.
+    public func estimatedDepartureTimezoneIdentifier(forAirport code: String) -> String? {
+        guard let apt = lookupAirport(code), apt.longitudeDeg.isFinite else { return nil }
+        let offsetHours = min(max(Int((apt.longitudeDeg / 15.0).rounded()), -12), 14)
+        return TimeZone(secondsFromGMT: offsetHours * 3600)?.identifier
+    }
+
+    /// Suspends or resumes automatic waypoint sequencing on the active flight plan.
+    public func setSequencingSuspended(_ suspended: Bool) {
+        _ = applyFlightPlanAction(.setSequencingSuspended(suspended), recordUndo: false)
+    }
+
+    /// Sets or clears the active holding pattern guidance overlay.
+    public func setHoldPattern(_ hold: ActiveHoldPattern?) {
+        _ = applyFlightPlanAction(.setHoldPattern(hold), recordUndo: false)
+    }
+
+    /// Sets the lateral parallel offset in nautical miles (`-20.0...20.0`; `0.0` disables offset).
+    public func setParallelOffset(nm: Double) {
+        _ = applyFlightPlanAction(.setParallelOffset(nm: nm), recordUndo: false)
+    }
+
+    /// Activates the first missed-approach leg, clearing sequencing suspend and any active Direct-To.
+    public func activateMissedApproach() {
+        if applyFlightPlanAction(.activateMissedApproach, recordUndo: false),
+           let wp = flightPlanState.activeWaypoint {
+            gcsState.activeGuidanceMode = "MAP \(wp.ident)"
+        }
     }
 
     // MARK: - Record Activation & Standby Convenience API

@@ -6,8 +6,8 @@ mod standby;
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::ValidationIssue;
-use crate::icao::{AerodromeLocation, FlightRules, Item7AircraftId};
+use crate::error::{ValidationField, ValidationIssue};
+use crate::icao::{AerodromeLocation, DurationHm, FlightRules, Item7AircraftId};
 use crate::identity::AuthSessionGate;
 use crate::lifecycle::FilingState;
 use crate::plan::FlightPlanRecord;
@@ -82,6 +82,12 @@ pub struct FlightPlanFormState {
     /// Concise diff summary between the active and standby plans.
     #[serde(default)]
     pub standby_diff_summary: Vec<String>,
+    /// True when the record is filed and has unfiled operational edits relative to the filed snapshot.
+    #[serde(default)]
+    pub has_unfiled_local_changes: bool,
+    /// Concise diff summary between the last synced filed snapshot and the active plan.
+    #[serde(default)]
+    pub filed_diff_summary: Vec<String>,
 }
 
 impl FlightPlanFormState {
@@ -114,6 +120,8 @@ impl FlightPlanFormState {
             has_standby: false,
             standby_issues: Vec::new(),
             standby_diff_summary: Vec::new(),
+            has_unfiled_local_changes: false,
+            filed_diff_summary: Vec::new(),
         };
         state.recompute(now_unix);
         state
@@ -168,6 +176,9 @@ impl FlightPlanFormState {
             .local_mmddyyyy_hhmm()
             .map(|(d, t)| format!("{d} {t} {}", plan.departure_schedule.tz_label));
         self.issues = FaaFssPolicy::default().validate(plan, now_unix);
+        if let Some(warning) = fuel_reserve_warning(plan) {
+            self.issues.push(warning);
+        }
         self.has_standby = self.record.standby.is_some();
         self.standby_issues = self
             .record
@@ -176,6 +187,8 @@ impl FlightPlanFormState {
             .map(|slot| FaaFssPolicy::default().validate(&slot.plan, now_unix))
             .unwrap_or_default();
         self.standby_diff_summary = self.record.standby_diff_summary();
+        self.has_unfiled_local_changes = self.record.has_unfiled_local_changes();
+        self.filed_diff_summary = self.record.filed_diff_summary();
         self.capabilities = compute_capabilities(
             &self.record,
             &self.auth_blocked_reason,
@@ -183,4 +196,30 @@ impl FlightPlanFormState {
             now_unix,
         );
     }
+}
+
+fn fuel_reserve_warning(plan: &crate::plan::IcaoFlightPlan) -> Option<ValidationIssue> {
+    let (fuel, eet) = (plan.supplementary.fuel_endurance?, plan.total_eet?);
+    let (reserve_mins, rule_label) = match plan.flight_rules {
+        FlightRules::Ifr => (45_u16, "IFR"),
+        FlightRules::Vfr => (30_u16, "VFR"),
+    };
+    let required_mins = eet.total_minutes.saturating_add(reserve_mins);
+    if fuel.total_minutes >= required_mins {
+        return None;
+    }
+    let shortfall = required_mins.saturating_sub(fuel.total_minutes);
+    Some(ValidationIssue::warning(
+        ValidationField::FuelEndurance,
+        "insufficient_fuel_reserve",
+        format!(
+            "Fuel endurance ({}) is less than EET ({}) + {reserve_mins}-min {rule_label} reserve ({} short).",
+            fuel.to_hhmm(),
+            eet.to_hhmm(),
+            DurationHm {
+                total_minutes: shortfall,
+            }
+            .to_hhmm(),
+        ),
+    ))
 }

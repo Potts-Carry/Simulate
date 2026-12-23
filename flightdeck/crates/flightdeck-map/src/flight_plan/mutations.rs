@@ -48,6 +48,7 @@ pub(super) fn handle_set_waypoints(
         next.active_approach_procedure = None;
     }
     next.direct_to_origin = None;
+    next.direct_to_intercept_deg = None;
     apply_replaced_waypoints(
         next,
         &before.waypoints,
@@ -82,6 +83,7 @@ pub(super) fn handle_append_waypoint(
         })
         .flatten();
     next.direct_to_origin = None;
+    next.direct_to_intercept_deg = None;
     Some(apply_replaced_waypoints(
         next,
         &before.waypoints,
@@ -101,6 +103,7 @@ pub(super) fn handle_reverse_route(
     next.active_arrival_procedure = None;
     next.active_approach_procedure = None;
     next.direct_to_origin = None;
+    next.direct_to_intercept_deg = None;
     let mut reversed = before.waypoints.clone();
     reversed.reverse();
     let pref = usize::from(reversed.len() >= 2);
@@ -128,6 +131,7 @@ pub(super) fn handle_apply_procedure(
         _ => next.active_approach_procedure = Some(selection),
     }
     next.direct_to_origin = None;
+    next.direct_to_intercept_deg = None;
     let pref_id = before
         .waypoints
         .get(before.active_waypoint_index)
@@ -160,6 +164,7 @@ pub(super) fn handle_replace_waypoint(
     }
     clear_mismatched_endpoint_procs(&mut next, replacing_origin, replacing_dest, &rep_ident_up);
     next.direct_to_origin = None;
+    next.direct_to_intercept_deg = None;
     let pref_id = if before.active_waypoint_index == idx {
         Some(rep_id)
     } else {
@@ -239,6 +244,7 @@ pub(super) fn handle_clear_procedure(
         }
     }
     next.direct_to_origin = None;
+    next.direct_to_intercept_deg = None;
     let pref_id = before
         .waypoints
         .get(before.active_waypoint_index)
@@ -287,6 +293,7 @@ pub(super) fn insert_at(
     };
     let mut next = current.clone();
     next.direct_to_origin = None;
+    next.direct_to_intercept_deg = None;
     apply_replaced_waypoints(
         next,
         &current.waypoints,
@@ -325,6 +332,7 @@ pub(super) fn remove_at(current: &FlightPlanState, idx: usize) -> FlightPlanStat
             .min(updated.len().saturating_sub(1))
     };
     next.direct_to_origin = None;
+    next.direct_to_intercept_deg = None;
     apply_replaced_waypoints(
         next,
         &current.waypoints,
@@ -336,21 +344,34 @@ pub(super) fn remove_at(current: &FlightPlanState, idx: usize) -> FlightPlanStat
     )
 }
 
+pub(super) fn handle_activate_missed_approach(
+    mut next: FlightPlanState,
+    before: &FlightPlanState,
+) -> Option<FlightPlanState> {
+    let missed_idx = before.waypoints.iter().position(|w| w.is_missed_approach)?;
+    next.active_waypoint_index = missed_idx;
+    next.sequencing_suspended = false;
+    next.direct_to_origin = None;
+    next.direct_to_intercept_deg = None;
+    Some(next)
+}
+
 pub(super) fn reduce_direct_to(
     current: &FlightPlanState,
     target: FlightPlanWaypoint,
     ownship_position: Option<FlightPlanWaypoint>,
+    intercept_course_true_deg: Option<f64>,
 ) -> FlightPlanState {
+    let normalized_intercept = intercept_course_true_deg
+        .filter(|v| v.is_finite())
+        .map(|v| v.rem_euclid(360.0));
     if let Some(existing_idx) = current.waypoints.iter().position(|w| {
         w.ident == target.ident && (w.latitude_deg - target.latitude_deg).abs() < 0.02
     }) {
         let mut next = current.clone();
         next.active_waypoint_index = existing_idx;
-        next.direct_to_origin = if existing_idx == 0 {
-            ownship_position
-        } else {
-            None
-        };
+        next.direct_to_origin = ownship_position;
+        next.direct_to_intercept_deg = normalized_intercept;
         return next;
     }
 
@@ -370,8 +391,9 @@ pub(super) fn reduce_direct_to(
         let insert_idx = current.active_waypoint_index.max(1).min(updated.len());
         updated.insert(insert_idx, target);
         next.active_waypoint_index = insert_idx;
-        next.direct_to_origin = None;
+        next.direct_to_origin = ownship_position;
     }
+    next.direct_to_intercept_deg = normalized_intercept;
     let idx = next.active_waypoint_index;
     apply_replaced_waypoints(
         next,

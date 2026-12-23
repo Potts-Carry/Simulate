@@ -24,9 +24,19 @@ struct PadBriefingPanel: View {
     let isPdfLoading: Bool
     let onClose: () -> Void
     var isPresentedInSheet: Bool = false
+    var onRebrief: (() -> Void)? = nil
+    var onToggleMapOverlay: (() -> Void)? = nil
+    var isMapOverlayVisible: Bool = true
+    var onStartTour: (() -> Void)? = nil
+    var onClearBriefing: (() -> Void)? = nil
 
     @State private var openFolds: Set<String> = []
     @State private var expandedItem: String?
+    @State private var showClearConfirmation = false
+
+    private var hasOverflowMenuActions: Bool {
+        onRebrief != nil || onToggleMapOverlay != nil || onStartTour != nil || onClearBriefing != nil
+    }
 
     var body: some View {
         let panelContent = VStack(alignment: .leading, spacing: 0) {
@@ -47,13 +57,23 @@ struct PadBriefingPanel: View {
             }
         }
 
+        let panelWithAlert = panelContent
+            .alert("Clear Briefing?", isPresented: $showClearConfirmation) {
+                Button("Clear Briefing", role: .destructive) {
+                    onClearBriefing?()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This removes the active briefing and its route overlay from the map.")
+            }
+
         if isPresentedInSheet {
-            panelContent
+            panelWithAlert
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(PadTheme.background.opacity(0.95).ignoresSafeArea())
         } else {
             let panelWidth = min(380, max(260, layoutContext.availableWidth - 28))
-            panelContent
+            panelWithAlert
                 .frame(width: panelWidth)
                 .frame(maxHeight: .infinity)
                 .cockpitFloatingChrome(cornerRadius: 16)
@@ -92,6 +112,43 @@ struct PadBriefingPanel: View {
             }
             Spacer()
             pdfButton(nil)
+            if hasOverflowMenuActions {
+                Menu {
+                    if let onRebrief {
+                        Button(action: onRebrief) {
+                            Label("Re-brief Route", systemImage: "arrow.clockwise")
+                        }
+                    }
+                    if let onToggleMapOverlay {
+                        Button(action: onToggleMapOverlay) {
+                            Label(
+                                isMapOverlayVisible ? "Hide Briefing on Map" : "Show Briefing on Map",
+                                systemImage: isMapOverlayVisible ? "eye.slash" : "eye"
+                            )
+                        }
+                    }
+                    if let onStartTour {
+                        Button(action: onStartTour) {
+                            Label("Start Guided Tour", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
+                        }
+                    }
+                    if onClearBriefing != nil {
+                        Divider()
+                        Button(role: .destructive) {
+                            showClearConfirmation = true
+                        } label: {
+                            Label("Clear Briefing…", systemImage: "trash")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 18))
+                        .foregroundStyle(PadTheme.label)
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 6)
+                .accessibilityLabel("Briefing actions")
+            }
             Button(action: onClose) {
                 Image(systemName: "xmark.circle.fill")
                     .font(.system(size: 20))

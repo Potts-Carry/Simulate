@@ -34,6 +34,10 @@ struct PadRouteFlowEditor: View {
     @State private var isFplFileImporterPresented: Bool = false
     @State private var editedWaypointItem: EditedRouteWaypointItem?
     @State private var isInlineEditExpanded: Bool = false
+    @State private var isClearConfirmPresented: Bool = false
+    @State private var isInterceptPopoverPresented: Bool = false
+    @State private var interceptCourseDraft: String = ""
+    @State private var interceptIsMagnetic: Bool = true
 
     private static let standbyAmber = Color(red: 0.96, green: 0.69, blue: 0.25)
     private static let alternateBlue = Color(red: 0.49, green: 0.77, blue: 0.98)
@@ -250,6 +254,29 @@ struct PadRouteFlowEditor: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+        .alert("Clear \(editingSlot.displayName) Route?", isPresented: $isClearConfirmPresented) {
+            Button("Clear Route", role: .destructive) {
+                performClearRoute()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            let isAirborne = (controller.latestFrame?.ownship.groundSpeedKt ?? 0.0) >= 25.0
+            let suffix = isAirborne ? " Aircraft appears airborne." : ""
+            Text("This will remove all \(slotWaypoints.count) waypoints from the \(editingSlot.displayName) route.\(suffix)")
+        }
+    }
+
+    private func performClearRoute() {
+        selectedBubbleIndex = nil
+        insertionIndex = Int.max
+        draftToken = ""
+        statusIsWarning = false
+        statusMessage = nil
+        if editingSlot == .active {
+            controller.clearFlightPlan()
+        } else {
+            controller.mutateSlot(editingSlot, waypoints: [])
+        }
     }
 
     private var expiredNavdataBanner: some View {
@@ -402,15 +429,11 @@ struct PadRouteFlowEditor: View {
             .controlSize(.mini)
 
             Button("Clear") {
-                selectedBubbleIndex = nil
-                insertionIndex = Int.max
-                draftToken = ""
-                statusIsWarning = false
-                statusMessage = nil
-                if editingSlot == .active {
-                    controller.clearFlightPlan()
+                let isAirborne = (controller.latestFrame?.ownship.groundSpeedKt ?? 0.0) >= 25.0
+                if currentWps.count >= 2 || isAirborne {
+                    isClearConfirmPresented = true
                 } else {
-                    controller.mutateSlot(editingSlot, waypoints: [])
+                    performClearRoute()
                 }
             }
             .disabled(isEmpty)
@@ -462,10 +485,18 @@ struct PadRouteFlowEditor: View {
                         return
                     }
                     let activeRec = controller.authoritativePlanRecord
+                    let activeDep = activeRec?.plan.departure?.icaoString
+                    let activeDest = activeRec?.plan.destination?.icaoString
+                    let parsed = FplBridge.parseAtcAmendment(
+                        raw: clip,
+                        activeDeparture: activeDep,
+                        activeDestination: activeDest
+                    )
                     controller.stageStandbyRoute(
-                        departure: activeRec?.plan.departure?.icaoString,
-                        routeRaw: clip,
-                        destination: activeRec?.plan.destination?.icaoString,
+                        departure: parsed?.departure ?? activeDep,
+                        routeRaw: parsed?.routeRaw ?? clip,
+                        destination: parsed?.destination ?? activeDest,
+                        cruisingLevel: parsed?.cruisingLevel,
                         source: .atcAmendment,
                         label: "ATC Amended Route",
                         note: "Pasted from clipboard"
@@ -473,7 +504,11 @@ struct PadRouteFlowEditor: View {
                     controller.activeFplEditingSlot = .standby
                     insertionIndex = Int.max
                     statusIsWarning = false
-                    statusMessage = "Staged ATC amendment in Standby slot."
+                    if let lvl = parsed?.cruisingLevel?.icaoString {
+                        statusMessage = "Staged ATC amendment in Standby (\(lvl))."
+                    } else {
+                        statusMessage = "Staged ATC amendment in Standby slot."
+                    }
                 } label: {
                     Label("Paste ATC Amendment → Standby Slot", systemImage: "arrow.triangle.branch")
                 }
@@ -803,6 +838,19 @@ struct PadRouteFlowEditor: View {
                     .tint(PadFplPalette.activeLeg)
                     .controlSize(.mini)
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
+
+                    Button("CRS") {
+                        seedInterceptCourse(index: index, waypoint: waypoint)
+                        isInterceptPopoverPresented = true
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(PadFplPalette.activeLeg)
+                    .controlSize(.mini)
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .accessibilityLabel("Direct-To Intercept Course")
+                    .popover(isPresented: $isInterceptPopoverPresented, arrowEdge: .top) {
+                        interceptCoursePopover(waypoint: waypoint)
+                    }
                 }
 
                 Button("Map") {
@@ -987,6 +1035,120 @@ struct PadRouteFlowEditor: View {
         .onChange(of: selectedBubbleIndex) { _, _ in
             isInlineEditExpanded = false
         }
+    }
+
+    private func seedInterceptCourse(index: Int, waypoint: FlightPlanWaypoint) {
+        let wps = slotWaypoints
+        if index > 0 && index < wps.count {
+            let prev = wps[index - 1]
+            let leg = RouteLegMetrics.between(
+                lat1Deg: prev.latitudeDeg,
+                lon1Deg: prev.longitudeDeg,
+                lat2Deg: waypoint.latitudeDeg,
+                lon2Deg: waypoint.longitudeDeg,
+                radiusMeters: controller.bodyParameters.renderRadiusMeters
+            )
+            let magVar = FlightPlanRustBridge.approxMagneticVariationDeg(
+                latDeg: waypoint.latitudeDeg,
+                lonDeg: waypoint.longitudeDeg
+            )
+            var displayCourse = interceptIsMagnetic ? (leg.initialBearingTrueDeg - magVar) : leg.initialBearingTrueDeg
+            displayCourse = displayCourse.truncatingRemainder(dividingBy: 360.0)
+            if displayCourse < 0 { displayCourse += 360.0 }
+            interceptCourseDraft = String(format: "%03.0f", displayCourse.rounded())
+        } else {
+            interceptCourseDraft = ""
+        }
+    }
+
+    private func interceptCoursePopover(waypoint: FlightPlanWaypoint) -> some View {
+        let magVarEast = FlightPlanRustBridge.approxMagneticVariationDeg(
+            latDeg: waypoint.latitudeDeg,
+            lonDeg: waypoint.longitudeDeg
+        )
+        let parsedVal = Double(interceptCourseDraft.trimmingCharacters(in: .whitespacesAndNewlines))
+        let validCourse: Double? = {
+            guard let v = parsedVal, v.isFinite else { return nil }
+            let norm = v.truncatingRemainder(dividingBy: 360.0)
+            return norm < 0 ? norm + 360.0 : norm
+        }()
+        let trueCourseDeg: Double? = validCourse.map { v in
+            let raw = interceptIsMagnetic ? (v + magVarEast) : v
+            let norm = raw.truncatingRemainder(dividingBy: 360.0)
+            return norm < 0 ? norm + 360.0 : norm
+        }
+        let magCourseDeg: Double? = validCourse.map { v in
+            let raw = interceptIsMagnetic ? v : (v - magVarEast)
+            let norm = raw.truncatingRemainder(dividingBy: 360.0)
+            return norm < 0 ? norm + 360.0 : norm
+        }
+
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Intercept Course → \(waypoint.ident)")
+                .font(.caption.monospaced().bold())
+                .foregroundStyle(.primary)
+
+            HStack(spacing: 8) {
+                TextField("000–359", text: $interceptCourseDraft)
+                    .keyboardType(.numberPad)
+                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 92)
+
+                Picker("Ref", selection: $interceptIsMagnetic) {
+                    Text("°M").tag(true)
+                    Text("°T").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 96)
+            }
+
+            if let trueCourseDeg, let magCourseDeg {
+                Text(String(format: "Inbound %03.0f°M (%03.0f°T)", magCourseDeg, trueCourseDeg))
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(PadFplPalette.activeLeg)
+            }
+
+            HStack {
+                Button("Cancel") {
+                    isInterceptPopoverPresented = false
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+                Spacer()
+
+                Button("DTO Intercept") {
+                    guard let trueCourseDeg else { return }
+                    let navPt = NavigationPoint(
+                        key: waypoint.pointKey,
+                        identifier: waypoint.ident,
+                        kind: waypoint.kind,
+                        name: waypoint.name,
+                        region: waypoint.region,
+                        latitudeDeg: waypoint.latitudeDeg,
+                        longitudeDeg: waypoint.longitudeDeg,
+                        elevationDatumM: waypoint.altitudeDatumM,
+                        runways: waypoint.runways
+                    )
+                    controller.directToNavigationPoint(navPt, interceptCourseTrueDeg: trueCourseDeg)
+                    isInterceptPopoverPresented = false
+                    statusIsWarning = false
+                    if let magCourseDeg {
+                        statusMessage = String(format: "DTO %@ intercept %03.0f°M", waypoint.ident, magCourseDeg)
+                    } else {
+                        statusMessage = String(format: "DTO %@ intercept %03.0f°T", waypoint.ident, trueCourseDeg)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(PadFplPalette.activeLeg)
+                .controlSize(.small)
+                .disabled(trueCourseDeg == nil)
+            }
+        }
+        .padding(14)
+        .frame(minWidth: 240)
+        .presentationCompactAdaptation(.popover)
     }
 
     private func shiftConstraint(_ current: WaypointAltitudeConstraint, delta: Int) -> WaypointAltitudeConstraint {

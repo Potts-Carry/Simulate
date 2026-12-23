@@ -2,9 +2,9 @@
 
 use super::models::{FlightPlanAction, FlightPlanReduceResult, FlightPlanState};
 use super::mutations::{
-    handle_append_waypoint, handle_apply_procedure, handle_clear_procedure,
-    handle_replace_waypoint, handle_reverse_route, handle_set_waypoints, handle_update_metadata,
-    insert_at, reduce_direct_to, remove_at,
+    handle_activate_missed_approach, handle_append_waypoint, handle_apply_procedure,
+    handle_clear_procedure, handle_replace_waypoint, handle_reverse_route, handle_set_waypoints,
+    handle_update_metadata, insert_at, reduce_direct_to, remove_at,
 };
 
 /// Applies one atomic [`FlightPlanAction`] to `current` and normalizes invariants.
@@ -146,7 +146,13 @@ fn apply_seq_action(
         FlightPlanAction::DirectTo {
             target,
             ownship_position,
-        } => Some(reduce_direct_to(before, target, ownship_position)),
+            intercept_course_true_deg,
+        } => Some(reduce_direct_to(
+            before,
+            target,
+            ownship_position,
+            intercept_course_true_deg,
+        )),
         _ => None,
     }
 }
@@ -183,24 +189,60 @@ fn apply_proc_or_state_action(
             next.active_arrival_procedure = snapshot.active_arrival_procedure;
             next.active_approach_procedure = snapshot.active_approach_procedure;
             next.direct_to_origin = None;
+            next.direct_to_intercept_deg = None;
             Some(next)
         }
+        FlightPlanAction::SetSequencingSuspended { suspended } => {
+            next.sequencing_suspended = suspended;
+            Some(next)
+        }
+        FlightPlanAction::SetHoldPattern { hold } => {
+            next.active_hold = hold.map(sanitize_hold);
+            Some(next)
+        }
+        FlightPlanAction::SetParallelOffset { offset_nm } => {
+            next.parallel_offset_nm = if offset_nm.is_finite() {
+                offset_nm.clamp(-20.0, 20.0)
+            } else {
+                0.0
+            };
+            Some(next)
+        }
+        FlightPlanAction::ActivateMissedApproach => handle_activate_missed_approach(next, before),
         FlightPlanAction::SetBodyRadiusMeters { radius_meters } => {
             next.body_radius_meters = radius_meters.max(1_000.0);
             Some(next)
         }
-        FlightPlanAction::ClearAll => {
-            next.waypoints.clear();
-            next.active_waypoint_index = 0;
-            next.destination_runway = None;
-            next.active_departure_procedure = None;
-            next.active_arrival_procedure = None;
-            next.active_approach_procedure = None;
-            next.direct_to_origin = None;
-            Some(next)
-        }
+        FlightPlanAction::ClearAll => Some(clear_all_state(next)),
         _ => None,
     }
+}
+
+fn sanitize_hold(mut h: super::models::ActiveHoldPattern) -> super::models::ActiveHoldPattern {
+    if h.inbound_course_true_deg.is_finite() {
+        h.inbound_course_true_deg = h.inbound_course_true_deg.rem_euclid(360.0);
+    }
+    h.leg_length_nm = if h.leg_length_nm.is_finite() {
+        h.leg_length_nm.clamp(1.0, 20.0)
+    } else {
+        4.0
+    };
+    h
+}
+
+fn clear_all_state(mut next: FlightPlanState) -> FlightPlanState {
+    next.waypoints.clear();
+    next.active_waypoint_index = 0;
+    next.destination_runway = None;
+    next.active_departure_procedure = None;
+    next.active_arrival_procedure = None;
+    next.active_approach_procedure = None;
+    next.direct_to_origin = None;
+    next.direct_to_intercept_deg = None;
+    next.sequencing_suspended = false;
+    next.active_hold = None;
+    next.parallel_offset_nm = 0.0;
+    next
 }
 
 fn finalize_reduce_result(
@@ -214,7 +256,11 @@ fn finalize_reduce_result(
         || next.active_departure_procedure != before.active_departure_procedure
         || next.active_arrival_procedure != before.active_arrival_procedure
         || next.active_approach_procedure != before.active_approach_procedure
-        || next.direct_to_origin != before.direct_to_origin;
+        || next.direct_to_origin != before.direct_to_origin
+        || next.direct_to_intercept_deg != before.direct_to_intercept_deg
+        || next.sequencing_suspended != before.sequencing_suspended
+        || next.active_hold != before.active_hold
+        || (next.parallel_offset_nm - before.parallel_offset_nm).abs() > 1e-9;
     if structural_or_visible_changed {
         next.route_revision = before.route_revision.wrapping_add(1);
         FlightPlanReduceResult {
@@ -239,6 +285,10 @@ pub fn normalized_state(mut s: FlightPlanState) -> FlightPlanState {
         s.active_arrival_procedure = None;
         s.active_approach_procedure = None;
         s.direct_to_origin = None;
+        s.direct_to_intercept_deg = None;
+        s.sequencing_suspended = false;
+        s.active_hold = None;
+        s.parallel_offset_nm = 0.0;
     } else if s.waypoints.len() == 1
         || (s.direct_to_origin.is_some() && s.active_waypoint_index == 0)
     {
@@ -249,5 +299,10 @@ pub fn normalized_state(mut s: FlightPlanState) -> FlightPlanState {
             .max(1)
             .min(s.waypoints.len().saturating_sub(1));
     }
+    s.parallel_offset_nm = if s.parallel_offset_nm.is_finite() {
+        s.parallel_offset_nm.clamp(-20.0, 20.0)
+    } else {
+        0.0
+    };
     s
 }

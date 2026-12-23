@@ -47,8 +47,8 @@ pub(super) fn apply_standby_action(
                 &value,
             );
         }
-        FlightPlanFormAction::DivertToAlternate { slot } => {
-            *record = record.divert_to_alternate(slot, now_unix);
+        FlightPlanFormAction::DivertToAlternate { slot, from_ppos } => {
+            *record = record.divert_to_alternate_from(slot, from_ppos.as_deref(), now_unix);
         }
         edit => {
             if let Some(slot) = record.standby.as_mut() {

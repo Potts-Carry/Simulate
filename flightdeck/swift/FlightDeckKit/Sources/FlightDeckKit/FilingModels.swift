@@ -1819,6 +1819,8 @@ public struct FlightPlanFormState: Codable, Sendable, Equatable {
     public var hasStandby: Bool
     public var standbyIssues: [ValidationIssue]
     public var standbyDiffSummary: [String]
+    public var hasUnfiledLocalChanges: Bool
+    public var filedDiffSummary: [String]
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -1844,6 +1846,8 @@ public struct FlightPlanFormState: Codable, Sendable, Equatable {
         self.hasStandby = try c.decodeIfPresent(Bool.self, forKey: .hasStandby) ?? false
         self.standbyIssues = try c.decodeIfPresent([ValidationIssue].self, forKey: .standbyIssues) ?? []
         self.standbyDiffSummary = try c.decodeIfPresent([String].self, forKey: .standbyDiffSummary) ?? []
+        self.hasUnfiledLocalChanges = try c.decodeIfPresent(Bool.self, forKey: .hasUnfiledLocalChanges) ?? false
+        self.filedDiffSummary = try c.decodeIfPresent([String].self, forKey: .filedDiffSummary) ?? []
     }
 
     public func capability(for action: String) -> ActionCapability? {
@@ -1896,7 +1900,7 @@ public enum FlightPlanFormAction: Encodable, Sendable {
     case discardStandby
     case setAlternate1Route(String)
     case setAlternate2Route(String)
-    case divertToAlternate(PlanSlotId)
+    case divertToAlternate(PlanSlotId, fromPpos: String? = nil)
 
     private enum CodingKeys: String, CodingKey {
         case action, rules, count, code, wake, value, hhmm, minutes, tag, dinghies, phone, group
@@ -1913,6 +1917,7 @@ public enum FlightPlanFormAction: Encodable, Sendable {
         case fullName = "full_name"
         case homeBase = "home_base"
         case homeBasePhone = "home_base_phone"
+        case fromPpos = "from_ppos"
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -2026,8 +2031,10 @@ public enum FlightPlanFormAction: Encodable, Sendable {
             try c.encode("setAlternate1Route", forKey: .action); try c.encode(v, forKey: .value)
         case let .setAlternate2Route(v):
             try c.encode("setAlternate2Route", forKey: .action); try c.encode(v, forKey: .value)
-        case let .divertToAlternate(slot):
-            try c.encode("divertToAlternate", forKey: .action); try c.encode(slot, forKey: .slot)
+        case let .divertToAlternate(slot, fromPpos):
+            try c.encode("divertToAlternate", forKey: .action)
+            try c.encode(slot, forKey: .slot)
+            try c.encodeIfPresent(fromPpos, forKey: .fromPpos)
         }
     }
 }
@@ -2055,6 +2062,7 @@ public struct FlightPlanListItemView: Codable, Sendable, Equatable, Identifiable
     public var hasStandby: Bool
     public var standbyLabel: String?
     public var standbyIsAtcAmendment: Bool
+    public var hasUnfiledLocalChanges: Bool
     public var updatedAtUnix: Int64
 
     public var id: String { planId }
@@ -2074,12 +2082,33 @@ public struct FlightPlanListItemView: Codable, Sendable, Equatable, Identifiable
         self.hasStandby = try c.decodeIfPresent(Bool.self, forKey: .hasStandby) ?? false
         self.standbyLabel = try c.decodeIfPresent(String.self, forKey: .standbyLabel)
         self.standbyIsAtcAmendment = try c.decodeIfPresent(Bool.self, forKey: .standbyIsAtcAmendment) ?? false
+        self.hasUnfiledLocalChanges = try c.decodeIfPresent(Bool.self, forKey: .hasUnfiledLocalChanges) ?? false
         self.updatedAtUnix = try c.decode(Int64.self, forKey: .updatedAtUnix)
     }
 }
 
 public struct FlightPlanListView: Codable, Sendable, Equatable {
     public var items: [FlightPlanListItemView]
+}
+
+/// Structured output parsed from a pasted PDC or ATC amendment clipboard string.
+public struct ParsedAtcAmendment: Codable, Equatable, Sendable {
+    public var routeRaw: String
+    public var cruisingLevel: CruisingLevel?
+    public var departure: String?
+    public var destination: String?
+
+    public init(
+        routeRaw: String,
+        cruisingLevel: CruisingLevel? = nil,
+        departure: String? = nil,
+        destination: String? = nil
+    ) {
+        self.routeRaw = routeRaw
+        self.cruisingLevel = cruisingLevel
+        self.departure = departure
+        self.destination = destination
+    }
 }
 
 // MARK: - Phase 2 Exchange & Connext DTOs

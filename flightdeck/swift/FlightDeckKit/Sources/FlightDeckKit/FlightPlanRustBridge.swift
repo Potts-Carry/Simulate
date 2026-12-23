@@ -30,6 +30,32 @@ public enum FlightPlanRustBridge {
         )
     }
 
+    /// Computes signed spherical cross-track error in NM (positive = right of course, negative = left).
+    public static func computeCrossTrackNm(
+        fromLatDeg: Double,
+        fromLonDeg: Double,
+        toLatDeg: Double,
+        toLonDeg: Double,
+        ownLatDeg: Double,
+        ownLonDeg: Double,
+        radiusMeters: Double
+    ) -> Double {
+        flightdeck_compute_cross_track_nm(
+            fromLatDeg,
+            fromLonDeg,
+            toLatDeg,
+            toLonDeg,
+            ownLatDeg,
+            ownLonDeg,
+            radiusMeters
+        )
+    }
+
+    /// Returns WMM2025 magnetic declination in degrees (East positive, so `mag = true - variation`).
+    public static func approxMagneticVariationDeg(latDeg: Double, lonDeg: Double) -> Double {
+        flightdeck_approx_magnetic_variation_deg(latDeg, lonDeg)
+    }
+
     public static func greatCircleSamples(
         fromLatDeg: Double,
         fromLonDeg: Double,
@@ -160,6 +186,38 @@ public enum FlightPlanRustBridge {
         let precisionGlideslope: Bool
     }
 
+    private struct WireActiveHoldPattern: Codable {
+        let fixId: String
+        let fixIdent: String
+        let latitudeDeg: Double
+        let longitudeDeg: Double
+        let inboundCourseTrueDeg: Double
+        let legLengthNm: Double
+        let rightTurns: Bool
+
+        init(_ h: ActiveHoldPattern) {
+            fixId = h.fixId
+            fixIdent = h.fixIdent
+            latitudeDeg = h.latitudeDeg
+            longitudeDeg = h.longitudeDeg
+            inboundCourseTrueDeg = h.inboundCourseTrueDeg
+            legLengthNm = h.legLengthNm
+            rightTurns = h.rightTurns
+        }
+
+        func toSwift() -> ActiveHoldPattern {
+            ActiveHoldPattern(
+                fixId: fixId,
+                fixIdent: fixIdent,
+                latitudeDeg: latitudeDeg,
+                longitudeDeg: longitudeDeg,
+                inboundCourseTrueDeg: inboundCourseTrueDeg,
+                legLengthNm: legLengthNm,
+                rightTurns: rightTurns
+            )
+        }
+    }
+
     private struct WireGeoJsonInput: Encodable {
         let kmlCoords: [[Double]]
         let waypoints: [WireWaypoint]
@@ -172,6 +230,10 @@ public enum FlightPlanRustBridge {
         let alternate1Waypoints: [WireWaypoint]
         let alternate2Waypoints: [WireWaypoint]
         let corridor: WireCorridorGeoInput?
+        let directToOrigin: WireWaypoint?
+        let directToInterceptDeg: Double?
+        let activeHold: WireActiveHoldPattern?
+        let parallelOffsetNm: Double
     }
 
     public static func buildFlightPlanGeoJson(
@@ -185,7 +247,11 @@ public enum FlightPlanRustBridge {
         standbyWaypoints: [FlightPlanWaypoint] = [],
         alternate1Waypoints: [FlightPlanWaypoint] = [],
         alternate2Waypoints: [FlightPlanWaypoint] = [],
-        corridor: CorridorGeoInput?
+        corridor: CorridorGeoInput?,
+        directToOrigin: FlightPlanWaypoint? = nil,
+        directToInterceptDeg: Double? = nil,
+        activeHold: ActiveHoldPattern? = nil,
+        parallelOffsetNm: Double = 0.0
     ) -> String {
         let payload = WireGeoJsonInput(
             kmlCoords: kmlCoords,
@@ -204,7 +270,11 @@ public enum FlightPlanRustBridge {
                     waypoints: $0.waypoints.map(WireWaypoint.init),
                     precisionGlideslope: $0.precisionGlideslope
                 )
-            }
+            },
+            directToOrigin: directToOrigin.map(WireWaypoint.init),
+            directToInterceptDeg: directToInterceptDeg,
+            activeHold: activeHold.map(WireActiveHoldPattern.init),
+            parallelOffsetNm: parallelOffsetNm
         )
         guard let jsonStr = encodeUtf8(payload) else {
             return "{\"type\":\"FeatureCollection\",\"features\":[]}"
@@ -669,6 +739,10 @@ public enum FlightPlanRustBridge {
         let activeArrivalProcedure: WireProcedureSelection?
         let activeApproachProcedure: WireProcedureSelection?
         let directToOrigin: WireWaypoint?
+        let directToInterceptDeg: Double?
+        let sequencingSuspended: Bool
+        let activeHold: WireActiveHoldPattern?
+        let parallelOffsetNm: Double
         let routeRevision: UInt64
         let bodyRadiusMeters: Double
 
@@ -680,8 +754,29 @@ public enum FlightPlanRustBridge {
             activeArrivalProcedure = s.activeArrivalProcedure.map(WireProcedureSelection.init)
             activeApproachProcedure = s.activeApproachProcedure.map(WireProcedureSelection.init)
             directToOrigin = s.directToOrigin.map(WireWaypoint.init)
+            directToInterceptDeg = s.directToInterceptDeg
+            sequencingSuspended = s.sequencingSuspended
+            activeHold = s.activeHold.map(WireActiveHoldPattern.init)
+            parallelOffsetNm = s.parallelOffsetNm
             routeRevision = s.routeRevision
             bodyRadiusMeters = s.bodyRadiusMeters
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            waypoints = try c.decode([WireWaypoint].self, forKey: .waypoints)
+            activeWaypointIndex = try c.decode(Int.self, forKey: .activeWaypointIndex)
+            destinationRunway = try c.decodeIfPresent(String.self, forKey: .destinationRunway)
+            activeDepartureProcedure = try c.decodeIfPresent(WireProcedureSelection.self, forKey: .activeDepartureProcedure)
+            activeArrivalProcedure = try c.decodeIfPresent(WireProcedureSelection.self, forKey: .activeArrivalProcedure)
+            activeApproachProcedure = try c.decodeIfPresent(WireProcedureSelection.self, forKey: .activeApproachProcedure)
+            directToOrigin = try c.decodeIfPresent(WireWaypoint.self, forKey: .directToOrigin)
+            directToInterceptDeg = try c.decodeIfPresent(Double.self, forKey: .directToInterceptDeg)
+            sequencingSuspended = try c.decodeIfPresent(Bool.self, forKey: .sequencingSuspended) ?? false
+            activeHold = try c.decodeIfPresent(WireActiveHoldPattern.self, forKey: .activeHold)
+            parallelOffsetNm = try c.decodeIfPresent(Double.self, forKey: .parallelOffsetNm) ?? 0.0
+            routeRevision = try c.decode(UInt64.self, forKey: .routeRevision)
+            bodyRadiusMeters = try c.decode(Double.self, forKey: .bodyRadiusMeters)
         }
 
         func toSwift() -> FlightPlanState {
@@ -693,6 +788,10 @@ public enum FlightPlanRustBridge {
                 activeArrivalProcedure: activeArrivalProcedure?.toSwift(),
                 activeApproachProcedure: activeApproachProcedure?.toSwift(),
                 directToOrigin: directToOrigin?.toSwift(),
+                directToInterceptDeg: directToInterceptDeg,
+                sequencingSuspended: sequencingSuspended,
+                activeHold: activeHold?.toSwift(),
+                parallelOffsetNm: parallelOffsetNm,
                 routeRevision: routeRevision,
                 bodyRadiusMeters: bodyRadiusMeters
             )
@@ -713,7 +812,8 @@ public enum FlightPlanRustBridge {
             case id, replacement
             case altitudeConstraint, turnType, turnDirection, customIdent, customKind
             case toWaypointId
-            case target, ownshipPosition
+            case target, ownshipPosition, interceptCourseTrueDeg
+            case suspended, hold, offsetNm
             case selection, explicitDestinationRunway
             case procKind
             case runway
@@ -770,10 +870,22 @@ public enum FlightPlanRustBridge {
                 try c.encode(index, forKey: .index)
             case .advanceActiveWaypoint:
                 try c.encode("advanceActiveWaypoint", forKey: .kind)
-            case let .directTo(target, ownship):
+            case let .directTo(target, ownship, interceptDeg):
                 try c.encode("directTo", forKey: .kind)
                 try c.encode(WireWaypoint(target), forKey: .target)
                 try c.encodeIfPresent(ownship.map(WireWaypoint.init), forKey: .ownshipPosition)
+                try c.encodeIfPresent(interceptDeg, forKey: .interceptCourseTrueDeg)
+            case let .setSequencingSuspended(suspended):
+                try c.encode("setSequencingSuspended", forKey: .kind)
+                try c.encode(suspended, forKey: .suspended)
+            case let .setHoldPattern(hold):
+                try c.encode("setHoldPattern", forKey: .kind)
+                try c.encode(hold.map(WireActiveHoldPattern.init), forKey: .hold)
+            case let .setParallelOffset(nm):
+                try c.encode("setParallelOffset", forKey: .kind)
+                try c.encode(nm, forKey: .offsetNm)
+            case .activateMissedApproach:
+                try c.encode("activateMissedApproach", forKey: .kind)
             case let .applyProcedure(wps, sel, rwy):
                 try c.encode("applyProcedure", forKey: .kind)
                 try c.encode(wps.map(WireWaypoint.init), forKey: .waypoints)

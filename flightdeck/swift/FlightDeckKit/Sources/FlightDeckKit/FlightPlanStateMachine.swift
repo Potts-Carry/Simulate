@@ -35,6 +35,35 @@ public struct FlightPlanLeg: Identifiable, Equatable, Sendable {
     public let bearingTrueDeg: Double
 }
 
+/// Active published or pilot-entered holding pattern overlaid on the map.
+public struct ActiveHoldPattern: Codable, Equatable, Sendable {
+    public var fixId: String
+    public var fixIdent: String
+    public var latitudeDeg: Double
+    public var longitudeDeg: Double
+    public var inboundCourseTrueDeg: Double
+    public var legLengthNm: Double
+    public var rightTurns: Bool
+
+    public init(
+        fixId: String,
+        fixIdent: String,
+        latitudeDeg: Double,
+        longitudeDeg: Double,
+        inboundCourseTrueDeg: Double,
+        legLengthNm: Double = 4.0,
+        rightTurns: Bool = true
+    ) {
+        self.fixId = fixId
+        self.fixIdent = fixIdent
+        self.latitudeDeg = latitudeDeg
+        self.longitudeDeg = longitudeDeg
+        self.inboundCourseTrueDeg = inboundCourseTrueDeg
+        self.legLengthNm = legLengthNm
+        self.rightTurns = rightTurns
+    }
+}
+
 /// Single source of truth for flight-plan state, enforcing active-leg invariants and monotonic `routeRevision`.
 public struct FlightPlanState: Equatable, Sendable {
     public var waypoints: [FlightPlanWaypoint]
@@ -44,6 +73,10 @@ public struct FlightPlanState: Equatable, Sendable {
     public var activeArrivalProcedure: LoadedProcedureSelection?
     public var activeApproachProcedure: LoadedProcedureSelection?
     public var directToOrigin: FlightPlanWaypoint?
+    public var directToInterceptDeg: Double?
+    public var sequencingSuspended: Bool
+    public var activeHold: ActiveHoldPattern?
+    public var parallelOffsetNm: Double
     public var routeRevision: UInt64
     public var bodyRadiusMeters: Double
 
@@ -55,6 +88,10 @@ public struct FlightPlanState: Equatable, Sendable {
         activeArrivalProcedure: LoadedProcedureSelection? = nil,
         activeApproachProcedure: LoadedProcedureSelection? = nil,
         directToOrigin: FlightPlanWaypoint? = nil,
+        directToInterceptDeg: Double? = nil,
+        sequencingSuspended: Bool = false,
+        activeHold: ActiveHoldPattern? = nil,
+        parallelOffsetNm: Double = 0.0,
         routeRevision: UInt64 = 1,
         bodyRadiusMeters: Double = 6_371_008.8
     ) {
@@ -65,6 +102,10 @@ public struct FlightPlanState: Equatable, Sendable {
         self.activeArrivalProcedure = activeArrivalProcedure
         self.activeApproachProcedure = activeApproachProcedure
         self.directToOrigin = directToOrigin
+        self.directToInterceptDeg = directToInterceptDeg
+        self.sequencingSuspended = sequencingSuspended
+        self.activeHold = activeHold
+        self.parallelOffsetNm = parallelOffsetNm
         self.routeRevision = routeRevision
         self.bodyRadiusMeters = bodyRadiusMeters
         self = FlightPlanReducer.normalizedState(self)
@@ -78,6 +119,10 @@ public struct FlightPlanState: Equatable, Sendable {
         activeArrivalProcedure: LoadedProcedureSelection?,
         activeApproachProcedure: LoadedProcedureSelection?,
         directToOrigin: FlightPlanWaypoint?,
+        directToInterceptDeg: Double? = nil,
+        sequencingSuspended: Bool = false,
+        activeHold: ActiveHoldPattern? = nil,
+        parallelOffsetNm: Double = 0.0,
         routeRevision: UInt64,
         bodyRadiusMeters: Double
     ) {
@@ -88,6 +133,10 @@ public struct FlightPlanState: Equatable, Sendable {
         self.activeArrivalProcedure = activeArrivalProcedure
         self.activeApproachProcedure = activeApproachProcedure
         self.directToOrigin = directToOrigin
+        self.directToInterceptDeg = directToInterceptDeg
+        self.sequencingSuspended = sequencingSuspended
+        self.activeHold = activeHold
+        self.parallelOffsetNm = parallelOffsetNm
         self.routeRevision = routeRevision
         self.bodyRadiusMeters = bodyRadiusMeters
     }
@@ -207,7 +256,15 @@ public enum FlightPlanAction: Equatable, Sendable {
     case activateLeg(toWaypointId: UUID)
     case activateLegAtIndex(Int)
     case advanceActiveWaypoint
-    case directTo(FlightPlanWaypoint, ownshipPosition: FlightPlanWaypoint?)
+    case directTo(
+        FlightPlanWaypoint,
+        ownshipPosition: FlightPlanWaypoint?,
+        interceptCourseTrueDeg: Double? = nil
+    )
+    case setSequencingSuspended(Bool)
+    case setHoldPattern(ActiveHoldPattern?)
+    case setParallelOffset(nm: Double)
+    case activateMissedApproach
     case applyProcedure(
         waypoints: [FlightPlanWaypoint],
         selection: LoadedProcedureSelection,

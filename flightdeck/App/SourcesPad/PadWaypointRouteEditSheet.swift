@@ -32,6 +32,8 @@ struct PadWaypointRouteEditSheet: View {
     @State private var turnDirection: WaypointTurnDirection = .auto
     @State private var customIdentDraft: String = ""
     @State private var selectedKind: WaypointKind = .coordinate
+    @State private var interceptCourseDraft: String = ""
+    @State private var interceptIsMagnetic: Bool = true
 
     private var currentWaypoint: FlightPlanWaypoint? {
         controller.flightPlanWaypoints.first(where: { $0.id == waypointId })
@@ -50,6 +52,7 @@ struct PadWaypointRouteEditSheet: View {
                         headerSummaryCard(wp)
                         altitudeConstraintCard
                         turnGeometryCard
+                        interceptCourseCard(wp)
                         if isCustomEditable {
                             customWaypointIdentityCard
                         }
@@ -247,6 +250,88 @@ struct PadWaypointRouteEditSheet: View {
         .padSheetSectionSurface(cornerRadius: 16)
     }
 
+    private func interceptCourseCard(_ wp: FlightPlanWaypoint) -> some View {
+        let magVarEast = FlightPlanRustBridge.approxMagneticVariationDeg(
+            latDeg: wp.latitudeDeg,
+            lonDeg: wp.longitudeDeg
+        )
+        let parsedVal = Double(interceptCourseDraft.trimmingCharacters(in: .whitespacesAndNewlines))
+        let validCourse: Double? = {
+            guard let v = parsedVal, v.isFinite else { return nil }
+            let norm = v.truncatingRemainder(dividingBy: 360.0)
+            return norm < 0 ? norm + 360.0 : norm
+        }()
+        let trueCourseDeg: Double? = validCourse.map { v in
+            let raw = interceptIsMagnetic ? (v + magVarEast) : v
+            let norm = raw.truncatingRemainder(dividingBy: 360.0)
+            return norm < 0 ? norm + 360.0 : norm
+        }
+        let magCourseDeg: Double? = validCourse.map { v in
+            let raw = interceptIsMagnetic ? v : (v - magVarEast)
+            let norm = raw.truncatingRemainder(dividingBy: 360.0)
+            return norm < 0 ? norm + 360.0 : norm
+        }
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("Direct-To Intercept Course", systemImage: "location.north.line.fill")
+                    .font(.subheadline.weight(.bold))
+                Spacer()
+                if let trueCourseDeg, let magCourseDeg {
+                    Text(String(format: "%03.0f°M / %03.0f°T", magCourseDeg, trueCourseDeg))
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(PadFplPalette.activeLeg)
+                }
+            }
+
+            HStack(spacing: 10) {
+                TextField("000–359", text: $interceptCourseDraft)
+                    .keyboardType(.numberPad)
+                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(PadFplPalette.surfaceWell, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .frame(width: 110)
+
+                Picker("Reference", selection: $interceptIsMagnetic) {
+                    Text("MAG").tag(true)
+                    Text("TRUE").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 130)
+
+                Spacer(minLength: 4)
+
+                Button("DTO Intercept") {
+                    guard let trueCourseDeg else { return }
+                    let navPt = NavigationPoint(
+                        key: wp.pointKey,
+                        identifier: wp.ident,
+                        kind: wp.kind,
+                        name: wp.name,
+                        region: wp.region,
+                        latitudeDeg: wp.latitudeDeg,
+                        longitudeDeg: wp.longitudeDeg,
+                        elevationDatumM: wp.altitudeDatumM,
+                        runways: wp.runways
+                    )
+                    controller.directToNavigationPoint(navPt, interceptCourseTrueDeg: trueCourseDeg)
+                    dismiss()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(PadFplPalette.activeLeg)
+                .controlSize(.small)
+                .disabled(trueCourseDeg == nil)
+            }
+
+            Text("Optional inbound course to intercept directly into \(wp.ident) (blank leaves standard Present Position Direct-To).")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .padding(12)
+        .padSheetSectionSurface(cornerRadius: 16)
+    }
+
     private var customWaypointIdentityCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Custom Waypoint Label & Category", systemImage: "tag.fill")
@@ -338,6 +423,23 @@ struct PadWaypointRouteEditSheet: View {
             altMode = .between
             primaryFeet = lo
             upperFeet = max(hi, lo)
+        }
+
+        if let idx = controller.flightPlanWaypoints.firstIndex(where: { $0.id == wp.id }), idx > 0 {
+            let prev = controller.flightPlanWaypoints[idx - 1]
+            let leg = RouteLegMetrics.between(
+                lat1Deg: prev.latitudeDeg,
+                lon1Deg: prev.longitudeDeg,
+                lat2Deg: wp.latitudeDeg,
+                lon2Deg: wp.longitudeDeg,
+                radiusMeters: controller.bodyParameters.renderRadiusMeters
+            )
+            let magVar = FlightPlanRustBridge.approxMagneticVariationDeg(latDeg: wp.latitudeDeg, lonDeg: wp.longitudeDeg)
+            var mag = (leg.initialBearingTrueDeg - magVar).truncatingRemainder(dividingBy: 360.0)
+            if mag < 0 { mag += 360.0 }
+            interceptCourseDraft = String(format: "%03.0f", mag.rounded())
+        } else {
+            interceptCourseDraft = ""
         }
     }
 

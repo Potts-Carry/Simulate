@@ -1051,6 +1051,28 @@ public struct CompactFlightPlanSummary: Equatable, Sendable {
     public let fuelRequiredGal: Double?
     /// Whether `eteFormatted` & `fuelRequiredGal` use live `GS` (`true`) or planned cruise `KTAS` (`false`).
     public let usesLiveGroundSpeed: Bool
+    /// Magnetic course / bearing (`0..360°`) from ownship (or prior fix) to `currentIdent`.
+    public let bearingMagDeg: Double?
+    /// Signed cross-track error (`NM`, positive = right of course, negative = left).
+    public let xtkNm: Double?
+    /// Estimated time enroute for the active leg only (`"0:09"`, `"1:24"`).
+    public let legEteFormatted: String?
+    /// Estimated UTC arrival timestamp at the final destination.
+    public let etaUtcDate: Date?
+    /// Distance remaining until Top-of-Descent (`NM`, 3:1 rule to destination + 1,000 ft), Earth only.
+    public let todDistanceRemainingNm: Double?
+    /// Assigned ATC beacon / squawk code from the active filed plan, if present.
+    public let squawkCode: String?
+    /// True when the active filed plan has unfiled local operational edits.
+    public let hasUnfiledLocalChanges: Bool
+    /// True when the staged standby slot originated from an ATC amendment.
+    public let standbyIsAtcAmendment: Bool
+    /// True when the active route contains missed-approach legs not yet activated.
+    public let isMissedApproachAvailable: Bool
+    /// True when automatic waypoint sequencing is suspended.
+    public let sequencingSuspended: Bool
+    /// Local WMM2025 magnetic variation in degrees (East positive; `mag = true - variation`).
+    public let magneticVariationEastDeg: Double
 
     public init(
         hasRoute: Bool,
@@ -1066,7 +1088,18 @@ public struct CompactFlightPlanSummary: Equatable, Sendable {
         hasRemainingLegsBeyondCurrent: Bool = false,
         eteFormatted: String? = nil,
         fuelRequiredGal: Double? = nil,
-        usesLiveGroundSpeed: Bool = false
+        usesLiveGroundSpeed: Bool = false,
+        bearingMagDeg: Double? = nil,
+        xtkNm: Double? = nil,
+        legEteFormatted: String? = nil,
+        etaUtcDate: Date? = nil,
+        todDistanceRemainingNm: Double? = nil,
+        squawkCode: String? = nil,
+        hasUnfiledLocalChanges: Bool = false,
+        standbyIsAtcAmendment: Bool = false,
+        isMissedApproachAvailable: Bool = false,
+        sequencingSuspended: Bool = false,
+        magneticVariationEastDeg: Double = 0.0
     ) {
         self.hasRoute = hasRoute
         self.originIdent = originIdent
@@ -1082,6 +1115,17 @@ public struct CompactFlightPlanSummary: Equatable, Sendable {
         self.eteFormatted = eteFormatted
         self.fuelRequiredGal = fuelRequiredGal
         self.usesLiveGroundSpeed = usesLiveGroundSpeed
+        self.bearingMagDeg = bearingMagDeg
+        self.xtkNm = xtkNm
+        self.legEteFormatted = legEteFormatted
+        self.etaUtcDate = etaUtcDate
+        self.todDistanceRemainingNm = todDistanceRemainingNm
+        self.squawkCode = squawkCode
+        self.hasUnfiledLocalChanges = hasUnfiledLocalChanges
+        self.standbyIsAtcAmendment = standbyIsAtcAmendment
+        self.isMissedApproachAvailable = isMissedApproachAvailable
+        self.sequencingSuspended = sequencingSuspended
+        self.magneticVariationEastDeg = magneticVariationEastDeg
     }
 }
 

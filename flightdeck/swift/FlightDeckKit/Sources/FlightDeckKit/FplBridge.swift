@@ -738,6 +738,36 @@ public enum FplBridge {
         return try decodeJSON(ExchangeCommentMetadataDto.self, from: data)
     }
 
+    /// Parses a pasted PDC or ATC route amendment string via Rust `icao_fpl::parse_atc_amendment_clipboard`.
+    public static func parseAtcAmendment(
+        raw: String,
+        activeDeparture: String? = nil,
+        activeDestination: String? = nil
+    ) -> ParsedAtcAmendment? {
+        let rawBytes = Array(raw.utf8)
+        let depBytes = Array((activeDeparture ?? "").utf8)
+        let destBytes = Array((activeDestination ?? "").utf8)
+        guard let data = try? readBuffer({
+            rawBytes.withUnsafeBufferPointer { rBuf in
+                depBytes.withUnsafeBufferPointer { dBuf in
+                    destBytes.withUnsafeBufferPointer { aBuf in
+                        flightdeck_fpl_parse_atc_amendment_json(
+                            rBuf.baseAddress,
+                            rBuf.count,
+                            dBuf.baseAddress,
+                            dBuf.count,
+                            aBuf.baseAddress,
+                            aBuf.count
+                        )
+                    }
+                }
+            }
+        }) else {
+            return nil
+        }
+        return try? decodeJSON(ParsedAtcAmendment.self, from: data)
+    }
+
     // MARK: - Private C-ABI Buffer Helpers
 
     private static func encodeString<T: Encodable>(_ value: T) throws -> String {

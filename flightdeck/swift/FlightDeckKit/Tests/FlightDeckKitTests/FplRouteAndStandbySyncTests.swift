@@ -148,7 +148,7 @@ struct FplRouteAndStandbySyncTests {
         #expect(ctrl.authoritativePlanRecord?.plan.routeRaw == prevActiveRoute)
         #expect(ctrl.authoritativePlanRecord?.plan.destination?.icaoString == prevActiveDest)
         #expect(ctrl.authoritativePlanRecord?.standby?.plan.destination?.icaoString == "KILG")
-        #expect(ctrl.authoritativePlanRecord?.standby?.label == "Divert → KILG")
+        #expect(ctrl.authoritativePlanRecord?.standby?.label == "Divert Dest → KILG")
 
         // Unified Undo / Redo rolls back and reapplies authoritativePlanRecord atomically.
         #expect(ctrl.canUndoFlightPlan)
@@ -156,7 +156,7 @@ struct FplRouteAndStandbySyncTests {
         #expect(ctrl.authoritativePlanRecord?.standby?.label == "ATC Re-route")
         #expect(ctrl.canRedoFlightPlan)
         #expect(ctrl.redoFlightPlanEdit())
-        #expect(ctrl.authoritativePlanRecord?.standby?.label == "Divert → KILG")
+        #expect(ctrl.authoritativePlanRecord?.standby?.label == "Divert Dest → KILG")
     }
 
     @Test("Standby lifecycle, CruisingSpeed KPH, list view badges, and C-18 flight-rules lock")
@@ -268,5 +268,312 @@ struct FplRouteAndStandbySyncTests {
         #expect(decoded.alternate1Route == nil)
         #expect(decoded.alternate2Route == nil)
         #expect(decoded.navExtensions == PlanNavExtensions())
+    }
+
+    @Test("Direct-To off-route target, origin, and intercept ray survive commitAuthoritativePlan")
+    func directToPreservedAcrossAuthoritativeCommit() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        ctrl.setFlightPlanCodes(["KEWR", "KDOV"])
+        let sbj = NavigationPoint(
+            key: "vor:SBJ",
+            identifier: "SBJ",
+            kind: .vortac,
+            name: "SOLBERG",
+            region: "K6",
+            latitudeDeg: 40.5829,
+            longitudeDeg: -74.7420
+        )
+        _ = ctrl.directToNavigationPoint(sbj, interceptCourseTrueDeg: 270.0)
+        #expect(ctrl.flightPlanState.waypoints.contains { $0.ident == "SBJ" })
+        #expect(ctrl.flightPlanState.directToInterceptDeg == 270.0)
+
+        let geoWithRay = ctrl.flightPlanGeoJson()
+        #expect(geoWithRay.contains("direct_to_intercept"))
+
+        // Tweaking cruise altitude triggers commitAuthoritativePlan(..., preserveRuntimeActiveId: true).
+        ctrl.applyFormAction(.setCruisingLevel("A065"))
+        #expect(ctrl.flightPlanState.waypoints.contains { $0.ident == "SBJ" })
+        #expect(ctrl.flightPlanState.activeWaypoint?.ident == "SBJ")
+        #expect(ctrl.flightPlanState.directToInterceptDeg == 270.0)
+    }
+
+    @Test("ATC amendment clipboard parser and airborne PPOS formatting")
+    func parseAtcAmendmentAndPposFormat() throws {
+        let parsed = try #require(
+            FplBridge.parseAtcAmendment(
+                raw: "CLEARED TO KBOS VIA KEWR SBJ V3 MXE KBOS MAINTAIN FL240",
+                activeDeparture: "KEWR",
+                activeDestination: "KJFK"
+            )
+        )
+        #expect(parsed.destination == "KBOS")
+        #expect(parsed.routeRaw == "SBJ V3 MXE")
+        #expect(parsed.cruisingLevel == .flightLevel(240))
+
+        #expect(FlightDeckController.formatIcaoPpos(latDeg: 40.6895, lonDeg: -74.1745) == "4041N07410W")
+        #expect(FlightDeckController.formatIcaoPpos(latDeg: -33.8688, lonDeg: 151.2093) == "3352S15113E")
+    }
+
+    @Test("MAP suspend, sequencing suspend, fly-over vs fly-by, hold, parallel offset, and ActivateMissedApproach")
+    func sequencingHoldOffsetAndMissedApproach() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let a = FlightPlanWaypoint(pointKey: "apt:KEWR", ident: "KEWR", kind: .airport, name: "Newark", latitudeDeg: 40.6895, longitudeDeg: -74.1745)
+        let mapt = FlightPlanWaypoint(
+            pointKey: "fix:MAPT1", ident: "MAPT1", kind: .fix, name: "MAPT",
+            latitudeDeg: 40.583, longitudeDeg: -74.736,
+            turnType: .flyOver, procedureRoleTag: "MAPT"
+        )
+        let missed = FlightPlanWaypoint(
+            pointKey: "fix:MISSD", ident: "MISSD", kind: .fix, name: "MISSD",
+            latitudeDeg: 40.65, longitudeDeg: -74.85,
+            procedureRoleTag: "MA1", isMissedApproach: true
+        )
+        ctrl.applyFlightPlanAction(.setWaypoints([a, mapt, missed], preferredActiveIndex: 1))
+
+        // Fly-over waypoint at 0.30 NM must NOT sequence yet.
+        let farOwn = OwnshipSnapshot(
+            gnssValid: true,
+            groundVectorValid: true,
+            latitudeDeg: 40.583 + (0.30 / 60.0),
+            longitudeDeg: -74.736,
+            groundSpeedKt: 120.0
+        )
+        ctrl.advanceWaypointSequencingIfNeeded(ownship: farOwn)
+        #expect(ctrl.activeWaypointIndex == 1)
+        #expect(!ctrl.flightPlanState.sequencingSuspended)
+
+        // Within 0.25 NM of MAPT suspends sequencing rather than auto-entering missed approach.
+        let atMapt = OwnshipSnapshot(
+            gnssValid: true,
+            groundVectorValid: true,
+            latitudeDeg: 40.583 + (0.10 / 60.0),
+            longitudeDeg: -74.736,
+            groundSpeedKt: 120.0
+        )
+        ctrl.advanceWaypointSequencingIfNeeded(ownship: atMapt)
+        #expect(ctrl.activeWaypointIndex == 1)
+        #expect(ctrl.flightPlanState.sequencingSuspended)
+
+        // Explicit ActivateMissedApproach jumps into the missed-approach leg and clears suspend.
+        ctrl.activateMissedApproach()
+        #expect(ctrl.activeWaypointIndex == 2)
+        #expect(!ctrl.flightPlanState.sequencingSuspended)
+
+        // Hold pattern and parallel offset emit GeoJSON features.
+        ctrl.setHoldPattern(
+            ActiveHoldPattern(
+                fixId: mapt.id.uuidString,
+                fixIdent: "MAPT1",
+                latitudeDeg: mapt.latitudeDeg,
+                longitudeDeg: mapt.longitudeDeg,
+                inboundCourseTrueDeg: 220.0,
+                legLengthNm: 4.0,
+                rightTurns: true
+            )
+        )
+        ctrl.setParallelOffset(nm: 2.0)
+        let geo = ctrl.flightPlanGeoJson()
+        #expect(geo.contains("hold_pattern"))
+        #expect(geo.contains("parallel_offset"))
+
+        // Summary reflects missed/suspend/magvar/XTK/TOD.
+        ctrl.plannedCruiseAltitudeFt = 7_500
+        ctrl.plannedCruiseKtas = 120.0
+        let summary = ctrl.compactFlightPlanSummary(from: atMapt)
+        #expect(summary.bearingMagDeg != nil)
+        #expect(summary.xtkNm != nil)
+        #expect(summary.legEteFormatted != nil)
+        #expect(summary.etaUtcDate != nil)
+        #expect(summary.magneticVariationEastDeg != 0.0)
+    }
+
+    @Test("Slot-aware vertical profile, unfiled local edits, and TOD calculation")
+    func slotVerticalProfileUnfiledAndTod() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        ctrl.setFlightPlanCodes(["KJFK", "SBJ", "KDOV"])
+        ctrl.plannedCruiseAltitudeFt = 7_500
+        let summary = ctrl.compactFlightPlanSummary(from: nil)
+        #expect(summary.todDistanceRemainingNm != nil)
+
+        // Stage standby & verify vertical profile for .standby.
+        ctrl.stageStandbyRoute(
+            departure: "KJFK",
+            routeRaw: "MXE",
+            destination: "KDOV",
+            source: .atcAmendment,
+            label: "Standby MXE"
+        )
+        let standbyProfile = try #require(ctrl.buildVerticalProfileSnapshot(ownship: nil, slot: .standby))
+        #expect(standbyProfile.title == "Standby MXE")
+        #expect(standbyProfile.isPreview)
+
+        // Mark plan as filed, then edit locally to verify hasUnfiledLocalChanges.
+        var filed = try #require(ctrl.authoritativePlanRecord)
+        filed.filing = .filed(
+            FiledPlanMeta(
+                providerPlanId: "P-DIFF-1",
+                status: .active,
+                filedRules: .vfr,
+                artccGroup: .standard,
+                atcControlled: false,
+                beaconCode: "4521",
+                sarActive: false,
+                filedAtUnix: 1_700_000_000,
+                serverVersion: 1,
+                lastSyncedSnapshot: filed.plan
+            )
+        )
+        ctrl.activateFlightPlanRecord(filed)
+        #expect(!ctrl.activePlanHasUnfiledLocalChanges)
+        #expect(ctrl.compactFlightPlanSummary(from: nil).squawkCode == "4521")
+
+        ctrl.applyFormAction(.setCruisingLevel("A095"))
+        #expect(ctrl.activePlanHasUnfiledLocalChanges)
+        #expect(!ctrl.activePlanFiledDiffSummary.isEmpty)
+        #expect(ctrl.compactFlightPlanSummary(from: nil).hasUnfiledLocalChanges)
+    }
+
+    @Test("BriefingSummary topHazardHeadline respects state invariants and isBriefingBarDismissed resets")
+    func briefingHeadlineAndDismissReset() throws {
+        let fetched = Date(timeIntervalSince1970: 1_797_238_000)
+        let items = [
+            BriefingAttentionItem(
+                id: "w1",
+                category: .closedUnsafeNotam,
+                severity: .warning,
+                code: "KEWR",
+                title: "KEWR RWY 04L/22R CLOSED FOR CONSTRUCTION WORK",
+                summary: "",
+                latitudeDeg: 40.6895,
+                longitudeDeg: -74.1745,
+                notamKeyword: "RWY",
+                sections: ["ddntm", "ntmdep"]
+            )
+        ]
+        let bundle1 = LeidosBriefingBundle(
+            fetchedAt: fetched,
+            kind: .route(departure: "KEWR", destination: "N51", routeString: "DCT", corridorWidthNm: 25),
+            aircraftTailNumber: "N172SP",
+            aircraftType: "C172",
+            flightRules: .vfr,
+            departureInstantUtc: "",
+            briefingIdentifier: nil,
+            pdfData: nil,
+            attentionItems: items,
+            digest: RustBriefingSummarizer().summarize(kind: .area(fixName: "N51", radiusNm: 25), tailNumber: "N172SP", items: []),
+            upstreamLatencyMs: 0
+        )
+        let normal = BriefingSummary(bundle: bundle1, now: fetched, currentRoute: ("KEWR", "N51"))
+        let headline = try #require(normal.topHazardHeadline)
+        #expect(headline.count <= 40)
+        #expect(headline.hasSuffix("…"))
+
+        let stale = BriefingSummary(bundle: bundle1, now: fetched.addingTimeInterval(61 * 60), currentRoute: ("KEWR", "N51"))
+        #expect(stale.topHazardHeadline == nil)
+
+        let moved = BriefingSummary(bundle: bundle1, now: fetched, currentRoute: ("KEWR", "KTEB"))
+        #expect(moved.topHazardHeadline == nil)
+        #expect(BriefingSummary.failed("offline").topHazardHeadline == nil)
+
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        ctrl.activeBriefing = bundle1
+        ctrl.isBriefingBarDismissed = true
+        // Same briefing id (e.g. PDF attached) keeps dismissal state.
+        ctrl.activeBriefing = bundle1.withPdfData(Data([0x25, 0x50, 0x44, 0x46]))
+        #expect(ctrl.isBriefingBarDismissed)
+        // New briefing id resets dismissal state.
+        let bundle2 = LeidosBriefingBundle(
+            fetchedAt: fetched.addingTimeInterval(60),
+            kind: .route(departure: "KEWR", destination: "N51", routeString: "DCT", corridorWidthNm: 25),
+            aircraftTailNumber: "N172SP",
+            aircraftType: "C172",
+            flightRules: .vfr,
+            departureInstantUtc: "",
+            briefingIdentifier: nil,
+            pdfData: nil,
+            attentionItems: items,
+            digest: bundle1.digest,
+            upstreamLatencyMs: 0
+        )
+        ctrl.activeBriefing = bundle2
+        #expect(!ctrl.isBriefingBarDismissed)
+    }
+
+    @Test("CockpitFplPhasePrompt fires on takeoff/landing and suppresses repeats after dismiss")
+    func cockpitPhasePromptsAndDismissDedup() throws {
+        let (ctrl, dir) = try makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        ctrl.setFlightPlanCodes(["KEWR", "KDOV"])
+        var proposed = try #require(ctrl.authoritativePlanRecord)
+        proposed.plan.flightRules = .vfr
+        proposed.filing = .filed(
+            FiledPlanMeta(
+                providerPlanId: "P-VFR-1",
+                status: .proposed,
+                filedRules: .vfr,
+                artccGroup: .standard,
+                atcControlled: false,
+                sarActive: false,
+                filedAtUnix: 1_700_000_000,
+                serverVersion: 1,
+                lastSyncedSnapshot: proposed.plan
+            )
+        )
+        ctrl.activateFlightPlanRecord(proposed)
+
+        // Transition ground -> airborne triggers activateVfrOnTakeoff.
+        ctrl.updateOwnshipAirborneState(
+            ownship: OwnshipSnapshot(
+                gnssValid: true,
+                groundVectorValid: true,
+                latitudeDeg: 40.6895,
+                longitudeDeg: -74.1745,
+                groundSpeedKt: 55.0
+            )
+        )
+        let takeoffPrompt = try #require(ctrl.activeCockpitFplPrompt)
+        if case let .activateVfrOnTakeoff(planId, _) = takeoffPrompt {
+            #expect(planId == proposed.id)
+        } else {
+            Issue.record("Expected activateVfrOnTakeoff, got \(takeoffPrompt)")
+        }
+
+        // Dismiss suppresses identical fingerprint.
+        ctrl.dismissCockpitFplPrompt(takeoffPrompt)
+        #expect(ctrl.activeCockpitFplPrompt == nil)
+        ctrl.evaluateCockpitFplPhasePrompts(wasAirborne: false)
+        #expect(ctrl.activeCockpitFplPrompt == nil)
+
+        // Mark active, then transition airborne -> ground < 20 kt triggers closeVfrOnLanding with suggested airport.
+        var active = proposed
+        if case var .filed(meta) = active.filing {
+            meta.status = .active
+            active.filing = .filed(meta)
+        }
+        ctrl.activateFlightPlanRecord(active)
+        ctrl.updateOwnshipAirborneState(
+            ownship: OwnshipSnapshot(
+                gnssValid: true,
+                groundVectorValid: true,
+                latitudeDeg: 39.1295,
+                longitudeDeg: -75.4660,
+                groundSpeedKt: 12.0
+            )
+        )
+        let landingPrompt = try #require(ctrl.activeCockpitFplPrompt)
+        if case let .closeVfrOnLanding(planId, _, suggested) = landingPrompt {
+            #expect(planId == active.id)
+            #expect(suggested == "KDOV")
+        } else {
+            Issue.record("Expected closeVfrOnLanding, got \(landingPrompt)")
+        }
     }
 }

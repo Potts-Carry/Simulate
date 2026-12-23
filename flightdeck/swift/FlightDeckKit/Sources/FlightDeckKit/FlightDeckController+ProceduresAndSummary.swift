@@ -300,21 +300,27 @@ extension FlightDeckController {
 
     // MARK: - Automatic Leg Sequencing & Minimized `FPL` Navigation / Time / Fuel Summary
 
-    /// Advances `activeWaypointIndex` automatically when ownship passes within `0.85 NM` of the active fix
-    /// and enters the outbound sector toward the subsequent fix.
+    /// Advances `activeWaypointIndex` automatically with speed-scaled `Fly-By` turn anticipation
+    /// (`0.35...2.5 NM`), strict `Fly-Over` passage (`<= 0.25 NM`), and automatic MAP suspend
+    /// so missed-approach legs are never entered without explicit pilot action.
     func advanceWaypointSequencingIfNeeded(ownship: OwnshipSnapshot) {
-        guard flightPlanWaypoints.count >= 2,
+        guard !flightPlanState.sequencingSuspended,
+              flightPlanWaypoints.count >= 2,
               activeWaypointIndex >= 0,
               activeWaypointIndex + 1 < flightPlanWaypoints.count,
               let ownLat = ownship.latitudeDeg,
               let ownLon = ownship.longitudeDeg,
-              (ownship.groundSpeedKt ?? 0.0) >= 20.0 else {
+              let gsKt = ownship.groundSpeedKt,
+              gsKt >= 20.0 else {
             return
         }
 
         let r = bodyParameters.renderRadiusMeters
         let activeWp = flightPlanWaypoints[activeWaypointIndex]
         let nextWp = flightPlanWaypoints[activeWaypointIndex + 1]
+        let isMapBoundary = activeWp.procedureRoleTag.uppercased().contains("MAPT")
+            || (!activeWp.isMissedApproach && nextWp.isMissedApproach)
+
         let toActive = RouteLegMetrics.between(
             lat1Deg: ownLat,
             lon1Deg: ownLon,
@@ -323,31 +329,41 @@ extension FlightDeckController {
             radiusMeters: r
         )
         let distNm = toActive.distanceNauticalMiles
-        guard distNm <= 0.85 else { return }
+        let shouldSequence: Bool
+        if activeWp.turnType == .flyOver {
+            shouldSequence = distNm <= 0.25
+        } else {
+            let anticipationNm = max(0.35, min(2.5, gsKt / 180.0))
+            if distNm <= 0.35 {
+                shouldSequence = true
+            } else if distNm <= anticipationNm {
+                let outbound = RouteLegMetrics.between(
+                    lat1Deg: activeWp.latitudeDeg,
+                    lon1Deg: activeWp.longitudeDeg,
+                    lat2Deg: nextWp.latitudeDeg,
+                    lon2Deg: nextWp.longitudeDeg,
+                    radiusMeters: r
+                )
+                let fromActiveToOwn = RouteLegMetrics.between(
+                    lat1Deg: activeWp.latitudeDeg,
+                    lon1Deg: activeWp.longitudeDeg,
+                    lat2Deg: ownLat,
+                    lon2Deg: ownLon,
+                    radiusMeters: r
+                )
+                let deltaRad = (fromActiveToOwn.initialBearingTrueDeg - outbound.initialBearingTrueDeg) * .pi / 180.0
+                shouldSequence = cos(deltaRad) >= -0.10
+            } else {
+                shouldSequence = false
+            }
+        }
+        guard shouldSequence else { return }
 
-        if distNm <= 0.35 {
-            _ = applyFlightPlanAction(.advanceActiveWaypoint, recordUndo: false)
+        if isMapBoundary {
+            setSequencingSuspended(true)
             return
         }
-
-        let outbound = RouteLegMetrics.between(
-            lat1Deg: activeWp.latitudeDeg,
-            lon1Deg: activeWp.longitudeDeg,
-            lat2Deg: nextWp.latitudeDeg,
-            lon2Deg: nextWp.longitudeDeg,
-            radiusMeters: r
-        )
-        let fromActiveToOwn = RouteLegMetrics.between(
-            lat1Deg: activeWp.latitudeDeg,
-            lon1Deg: activeWp.longitudeDeg,
-            lat2Deg: ownLat,
-            lon2Deg: ownLon,
-            radiusMeters: r
-        )
-        let deltaRad = (fromActiveToOwn.initialBearingTrueDeg - outbound.initialBearingTrueDeg) * .pi / 180.0
-        if cos(deltaRad) >= -0.10 {
-            _ = applyFlightPlanAction(.advanceActiveWaypoint, recordUndo: false)
-        }
+        _ = applyFlightPlanAction(.advanceActiveWaypoint, recordUndo: false)
     }
 
     /// Computes the high-priority pilot scan summary (`Origin`, `Current`, `Next`, `Dest`, `BRG`, `DIST`, `ETE`, `FUEL`)
@@ -420,11 +436,13 @@ extension FlightDeckController {
         let effectiveSpeedKt = useLiveGs ? liveGs : max(plannedCruiseKtas, 25.0)
 
         let eteFormatted: String?
+        let etaUtcDate: Date?
         let fuelGal: Double?
         if let rem = remNm, rem >= 0.05, effectiveSpeedKt >= 10.0 {
             let hours = rem / effectiveSpeedKt
             let totalMinutes = min(max(Int((hours * 60.0).rounded()), 0), 5999)
             eteFormatted = String(format: "%d:%02d", totalMinutes / 60, totalMinutes % 60)
+            etaUtcDate = Date().addingTimeInterval(hours * 3600.0)
             if primaryBody == .earth && plannedFuelFlowGph > 0.1 {
                 fuelGal = hours * plannedFuelFlowGph
             } else {
@@ -432,8 +450,75 @@ extension FlightDeckController {
             }
         } else {
             eteFormatted = nil
+            etaUtcDate = nil
             fuelGal = nil
         }
+
+        let legEteFormatted: String?
+        if let leg = legNm, leg >= 0.05, effectiveSpeedKt >= 10.0 {
+            let legMins = min(max(Int(((leg / effectiveSpeedKt) * 60.0).rounded()), 0), 5999)
+            legEteFormatted = String(format: "%d:%02d", legMins / 60, legMins % 60)
+        } else {
+            legEteFormatted = nil
+        }
+
+        let magLat = ownship?.latitudeDeg ?? currentWp.latitudeDeg
+        let magLon = ownship?.longitudeDeg ?? currentWp.longitudeDeg
+        let magVarEastDeg = (primaryBody == .earth)
+            ? FlightPlanRustBridge.approxMagneticVariationDeg(latDeg: magLat, lonDeg: magLon)
+            : 0.0
+        let bearingMagDeg: Double? = legMetrics.map { m in
+            let diff = (m.initialBearingTrueDeg - magVarEastDeg).truncatingRemainder(dividingBy: 360.0)
+            return diff < 0.0 ? diff + 360.0 : diff
+        }
+
+        let xtkNm: Double?
+        if let ownLat = ownship?.latitudeDeg, let ownLon = ownship?.longitudeDeg {
+            let legFrom: FlightPlanWaypoint? = flightPlanState.directToOrigin
+                ?? (clampedActive > 0 ? activeWps[clampedActive - 1] : nil)
+            if let fromWp = legFrom {
+                xtkNm = FlightPlanRustBridge.computeCrossTrackNm(
+                    fromLatDeg: fromWp.latitudeDeg,
+                    fromLonDeg: fromWp.longitudeDeg,
+                    toLatDeg: currentWp.latitudeDeg,
+                    toLonDeg: currentWp.longitudeDeg,
+                    ownLatDeg: ownLat,
+                    ownLonDeg: ownLon,
+                    radiusMeters: r
+                )
+            } else {
+                xtkNm = nil
+            }
+        } else {
+            xtkNm = nil
+        }
+
+        let todDistanceRemainingNm: Double?
+        if primaryBody == .earth,
+           let rem = remNm,
+           let destApt = activeWps.last(where: { $0.kind == .airport }) {
+            let destElevFt = destApt.altitudeDatumM * 3.28084
+            let cruiseFt = Double(plannedCruiseAltitudeFt)
+            let patternAltFt = destElevFt + 1_000.0
+            if cruiseFt > patternAltFt {
+                let todFromDestNm = ((cruiseFt - patternAltFt) / 1_000.0) * 3.0
+                todDistanceRemainingNm = max(0.0, rem - todFromDestNm)
+            } else {
+                todDistanceRemainingNm = nil
+            }
+        } else {
+            todDistanceRemainingNm = nil
+        }
+
+        let activeRec = activeFlightPlanRecord
+        let squawkCode: String? = if let rec = activeRec, case let .filed(meta) = rec.filing {
+            meta.beaconCode
+        } else {
+            nil
+        }
+        let hasUnfiled = activeRec.map { hasUnfiledLocalChanges(for: $0) } ?? false
+        let standbyIsAtc = activeRec?.standby?.source == .atcAmendment
+        let missedAvailable = !inMissed && flightPlanWaypoints.contains(where: { $0.isMissedApproach })
 
         return CompactFlightPlanSummary(
             hasRoute: true,
@@ -449,7 +534,18 @@ extension FlightDeckController {
             hasRemainingLegsBeyondCurrent: hasBeyond,
             eteFormatted: eteFormatted,
             fuelRequiredGal: fuelGal,
-            usesLiveGroundSpeed: useLiveGs
+            usesLiveGroundSpeed: useLiveGs,
+            bearingMagDeg: bearingMagDeg,
+            xtkNm: xtkNm,
+            legEteFormatted: legEteFormatted,
+            etaUtcDate: etaUtcDate,
+            todDistanceRemainingNm: todDistanceRemainingNm,
+            squawkCode: squawkCode,
+            hasUnfiledLocalChanges: hasUnfiled,
+            standbyIsAtcAmendment: standbyIsAtc,
+            isMissedApproachAvailable: missedAvailable,
+            sequencingSuspended: flightPlanState.sequencingSuspended,
+            magneticVariationEastDeg: magVarEastDeg
         )
     }
 }

@@ -2,8 +2,8 @@
 //! procedure previews, and 3D approach corridors.
 
 use super::corridor::append_corridor_features;
-use super::metrics::great_circle_samples;
-use super::models::{FlightPlanWaypoint, WaypointTurnType};
+use super::metrics::{compute_leg_metrics, destination_point_deg, great_circle_samples};
+use super::models::{ActiveHoldPattern, FlightPlanWaypoint, WaypointTurnType};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -54,6 +54,18 @@ pub struct FlightPlanGeoJsonInput {
     /// Optional 3D approach corridor extrusion payload.
     #[serde(default)]
     pub corridor: Option<CorridorGeoInput>,
+    /// Synthetic origin waypoint during Direct-To (draws active magenta leg from PPOS).
+    #[serde(default)]
+    pub direct_to_origin: Option<FlightPlanWaypoint>,
+    /// Optional inbound true intercept course (`[0, 360)`) for Direct-To ray overlay.
+    #[serde(default)]
+    pub direct_to_intercept_deg: Option<f64>,
+    /// Optional active holding pattern rendered as a racetrack polyline.
+    #[serde(default)]
+    pub active_hold: Option<ActiveHoldPattern>,
+    /// Lateral parallel offset in nautical miles (`-20.0..=20.0`; `0.0` disables offset).
+    #[serde(default)]
+    pub parallel_offset_nm: f64,
 }
 
 /// FNV-1a 53-bit stable MapLibre numeric feature ID matching Swift `stableGeoJsonFeatureId`.
@@ -73,6 +85,7 @@ pub fn build_flight_plan_geojson(input: &FlightPlanGeoJsonInput) -> String {
     let mut features: Vec<Value> = Vec::new();
     append_kml_track(&mut features, &input.kml_coords);
     append_route_legs(&mut features, input);
+    append_tactical_features(&mut features, input);
     append_route_waypoints(&mut features, input);
     append_standby_features(
         &mut features,
@@ -132,6 +145,7 @@ fn append_route_legs(features: &mut Vec<Value>, input: &FlightPlanGeoJsonInput) 
     } else {
         input.active_waypoint_index.max(1).min(max_idx)
     };
+    let has_dto_origin = input.direct_to_origin.is_some();
     for idx in 1..wps.len() {
         let Some(a) = wps.get(idx - 1) else { continue };
         let Some(b) = wps.get(idx) else { continue };
@@ -139,30 +153,146 @@ fn append_route_legs(features: &mut Vec<Value>, input: &FlightPlanGeoJsonInput) 
             "missed_leg"
         } else if idx < leg_active_idx {
             "past_leg"
-        } else if idx == leg_active_idx {
+        } else if idx == leg_active_idx && !has_dto_origin {
             "active_leg"
         } else {
             "planned_leg"
         };
-        let coords: Vec<[f64; 2]> = great_circle_samples(
-            a.latitude_deg,
-            a.longitude_deg,
-            b.latitude_deg,
-            b.longitude_deg,
-            input.body_radius_meters,
-            15.0,
-            1,
-            128,
-        )
-        .into_iter()
-        .map(|[lat, lon]| [lon, lat])
-        .collect();
+        let coords = leg_coords(a, b, input.body_radius_meters);
         let id_key = format!("leg:{idx}:{}:{}", a.ident, b.ident);
         features.push(json!({
             "type": "Feature",
             "id": stable_feature_id(&id_key),
             "properties": { "kind": kind },
             "geometry": { "type": "LineString", "coordinates": coords },
+        }));
+    }
+    if let (Some(origin), Some(target)) = (
+        &input.direct_to_origin,
+        wps.get(input.active_waypoint_index),
+    ) {
+        let coords = leg_coords(origin, target, input.body_radius_meters);
+        features.push(json!({
+            "type": "Feature",
+            "id": stable_feature_id(&format!("dto_leg:{}", target.ident)),
+            "properties": { "kind": "active_leg" },
+            "geometry": { "type": "LineString", "coordinates": coords },
+        }));
+    }
+}
+
+fn leg_coords(a: &FlightPlanWaypoint, b: &FlightPlanWaypoint, radius_m: f64) -> Vec<[f64; 2]> {
+    great_circle_samples(
+        a.latitude_deg,
+        a.longitude_deg,
+        b.latitude_deg,
+        b.longitude_deg,
+        radius_m,
+        15.0,
+        1,
+        128,
+    )
+    .into_iter()
+    .map(|[lat, lon]| [lon, lat])
+    .collect()
+}
+
+fn append_tactical_features(features: &mut Vec<Value>, input: &FlightPlanGeoJsonInput) {
+    let r = input.body_radius_meters;
+    if let (Some(course), Some(target)) = (
+        input.direct_to_intercept_deg.filter(|c| c.is_finite()),
+        input.waypoints.get(input.active_waypoint_index),
+    ) {
+        let norm_c = course.rem_euclid(360.0);
+        let start = destination_point_deg(
+            target.latitude_deg,
+            target.longitude_deg,
+            (norm_c + 180.0).rem_euclid(360.0),
+            25.0,
+            r,
+        );
+        features.push(json!({
+            "type": "Feature",
+            "id": stable_feature_id(&format!("dto_intercept:{}", target.ident)),
+            "properties": { "kind": "direct_to_intercept", "course_true_deg": norm_c },
+            "geometry": { "type": "LineString", "coordinates": [[start[1], start[0]], [target.longitude_deg, target.latitude_deg]] },
+        }));
+    }
+    if let Some(hold) = &input.active_hold {
+        append_hold_pattern(features, hold, r);
+    }
+    if input.parallel_offset_nm.is_finite() && input.parallel_offset_nm.abs() >= 0.05 {
+        append_parallel_offset(features, input);
+    }
+}
+
+fn append_hold_pattern(features: &mut Vec<Value>, hold: &ActiveHoldPattern, r: f64) {
+    if !(hold.latitude_deg.is_finite()
+        && hold.longitude_deg.is_finite()
+        && hold.inbound_course_true_deg.is_finite()
+        && hold.leg_length_nm.is_finite())
+    {
+        return;
+    }
+    let inb = hold.inbound_course_true_deg.rem_euclid(360.0);
+    let outb = (inb + 180.0).rem_euclid(360.0);
+    let sign = if hold.right_turns { 1.0 } else { -1.0 };
+    let leg_nm = hold.leg_length_nm.clamp(1.0, 20.0);
+    let r_nm = (leg_nm * 0.28).clamp(0.6, 2.5);
+    let c1 = destination_point_deg(
+        hold.latitude_deg,
+        hold.longitude_deg,
+        inb + sign * 90.0,
+        r_nm,
+        r,
+    );
+    let c2 = destination_point_deg(c1[0], c1[1], outb, leg_nm, r);
+    let mut coords: Vec<[f64; 2]> = Vec::with_capacity(23);
+    for (center, start_brg) in [(c1, inb - sign * 90.0), (c2, inb + sign * 90.0)] {
+        for step in 0..=10 {
+            let brg = (start_brg + sign * (step as f64) * 18.0).rem_euclid(360.0);
+            let pt = destination_point_deg(center[0], center[1], brg, r_nm, r);
+            coords.push([pt[1], pt[0]]);
+        }
+    }
+    coords.push([hold.longitude_deg, hold.latitude_deg]);
+    features.push(json!({
+        "type": "Feature",
+        "id": stable_feature_id(&format!("hold:{}", hold.fix_ident)),
+        "properties": { "kind": "hold_pattern", "fix_ident": hold.fix_ident, "inbound_course_true_deg": inb, "right_turns": hold.right_turns },
+        "geometry": { "type": "LineString", "coordinates": coords },
+    }));
+}
+
+fn append_parallel_offset(features: &mut Vec<Value>, input: &FlightPlanGeoJsonInput) {
+    let offset_nm = input.parallel_offset_nm.clamp(-20.0, 20.0);
+    let side = if offset_nm >= 0.0 { 90.0 } else { -90.0 };
+    let (dist, r) = (offset_nm.abs(), input.body_radius_meters);
+    let primary = input
+        .waypoints
+        .iter()
+        .take_while(|w| !w.is_missed_approach)
+        .count();
+    for idx in 1..primary {
+        let (Some(a), Some(b)) = (input.waypoints.get(idx - 1), input.waypoints.get(idx)) else {
+            continue;
+        };
+        let brg = compute_leg_metrics(
+            a.latitude_deg,
+            a.longitude_deg,
+            b.latitude_deg,
+            b.longitude_deg,
+            r,
+        )
+        .initial_bearing_true_deg;
+        let perp = (brg + side).rem_euclid(360.0);
+        let p1 = destination_point_deg(a.latitude_deg, a.longitude_deg, perp, dist, r);
+        let p2 = destination_point_deg(b.latitude_deg, b.longitude_deg, perp, dist, r);
+        features.push(json!({
+            "type": "Feature",
+            "id": stable_feature_id(&format!("offset:{idx}:{}:{}", a.ident, b.ident)),
+            "properties": { "kind": "parallel_offset", "offset_nm": offset_nm },
+            "geometry": { "type": "LineString", "coordinates": [[p1[1], p1[0]], [p2[1], p2[0]]] },
         }));
     }
 }
@@ -287,19 +417,7 @@ fn append_alternate_features(
         let Some(b) = waypoints.get(idx) else {
             continue;
         };
-        let coords: Vec<[f64; 2]> = great_circle_samples(
-            a.latitude_deg,
-            a.longitude_deg,
-            b.latitude_deg,
-            b.longitude_deg,
-            body_radius_meters,
-            15.0,
-            1,
-            128,
-        )
-        .into_iter()
-        .map(|[lat, lon]| [lon, lat])
-        .collect();
+        let coords = leg_coords(a, b, body_radius_meters);
         let id_key = format!("{prefix}_leg:{idx}:{}:{}", a.ident, b.ident);
         features.push(json!({
             "type": "Feature",
@@ -344,19 +462,7 @@ fn append_standby_features(
         let Some(b) = waypoints.get(idx) else {
             continue;
         };
-        let coords: Vec<[f64; 2]> = great_circle_samples(
-            a.latitude_deg,
-            a.longitude_deg,
-            b.latitude_deg,
-            b.longitude_deg,
-            body_radius_meters,
-            15.0,
-            1,
-            128,
-        )
-        .into_iter()
-        .map(|[lat, lon]| [lon, lat])
-        .collect();
+        let coords = leg_coords(a, b, body_radius_meters);
         let id_key = format!("standby_leg:{idx}:{}:{}", a.ident, b.ident);
         features.push(json!({
             "type": "Feature",

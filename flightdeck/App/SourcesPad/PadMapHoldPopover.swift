@@ -36,6 +36,9 @@ struct PadMapHoldOverlay: View {
 
     @State private var selectedCategory: NearbyNavigationCategory = .all
     @State private var isSavingUserWaypoint: Bool = false
+    @State private var isEditingInterceptCourse: Bool = false
+    @State private var interceptCourseMagDraft: String = ""
+    @State private var interceptErrorText: String?
     @State private var showBlanketAirspaces: Bool = false
     @State private var customIdentDraft: String = ""
     @State private var customNameDraft: String = ""
@@ -106,6 +109,9 @@ struct PadMapHoldOverlay: View {
                 heldCoordinateHeader
                 if isSavingUserWaypoint {
                     saveUserWaypointInlineBox
+                }
+                if isEditingInterceptCourse {
+                    directInterceptCourseBox
                 }
                 categoryFilterBar
                 Divider().opacity(0.35)
@@ -262,23 +268,62 @@ struct PadMapHoldOverlay: View {
         .buttonStyle(.plain)
 
         Button {
-            let note = controller.directToNavigationPoint(selection.heldPoint)
-            onBanner(note)
-            onDismiss()
+            stageHeldPointIntoStandby()
         } label: {
-            Text("Ð Direct")
-                .font(.system(size: 11, weight: .heavy, design: .monospaced))
+            Label("+ Standby", systemImage: "square.stack.3d.up")
+                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
-                .padding(.horizontal, 9)
+                .padding(.horizontal, 8)
                 .padding(.vertical, 6)
-                .background(PadFplPalette.activeLeg.opacity(0.18), in: Capsule())
-                .foregroundStyle(PadFplPalette.activeLeg)
+                .background(Color.orange.opacity(0.18), in: Capsule())
+                .foregroundStyle(Color.orange)
         }
         .buttonStyle(.plain)
 
+        HStack(spacing: 1) {
+            Button {
+                let note = controller.directToNavigationPoint(selection.heldPoint)
+                onBanner(note)
+                onDismiss()
+            } label: {
+                Text("Ð Direct")
+                    .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.leading, 9)
+                    .padding(.trailing, 6)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(.plain)
+
+            Rectangle()
+                .fill(PadFplPalette.activeLeg.opacity(0.35))
+                .frame(width: 1, height: 14)
+
+            Button {
+                withAnimation(.easeOut(duration: 0.14)) {
+                    isSavingUserWaypoint = false
+                    isEditingInterceptCourse.toggle()
+                    interceptErrorText = nil
+                }
+            } label: {
+                Image(systemName: isEditingInterceptCourse ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 9.5, weight: .heavy))
+                    .padding(.leading, 5)
+                    .padding(.trailing, 8)
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Direct To with Inbound Intercept Course")
+        }
+        .background(PadFplPalette.activeLeg.opacity(0.18), in: Capsule())
+        .foregroundStyle(PadFplPalette.activeLeg)
+
         Button {
             withAnimation(.easeOut(duration: 0.14)) {
+                isEditingInterceptCourse = false
                 if !isSavingUserWaypoint && customIdentDraft.isEmpty {
                     let existingCount = UserWaypointStore.shared.waypoints(for: controller.primaryBody).count + 1
                     customIdentDraft = String(format: "VP%03d", existingCount)
@@ -415,6 +460,119 @@ struct PadMapHoldOverlay: View {
             onBanner("Saved User Waypoint \(saved.identifier)")
         }
         onDismiss()
+    }
+
+    private func stageHeldPointIntoStandby() {
+        let token = selection.heldPoint.kind == .coordinate
+            ? FlightDeckController.formatIcaoPpos(
+                latDeg: selection.latitudeDeg,
+                lonDeg: selection.longitudeDeg
+            )
+            : selection.heldPoint.identifier
+        if controller.waypoints(for: .standby).isEmpty && !controller.flightPlanWaypoints.isEmpty {
+            controller.duplicateActiveToStandby()
+        }
+        controller.appendTokens([token], to: .standby)
+        controller.showStandbyOnMap = true
+        onBanner("Staged \(token) into standby route")
+        onDismiss()
+    }
+
+    // MARK: - Inline Direct-To Intercept Course Editor
+
+    private var directInterceptCourseBox: some View {
+        let magVarEast = controller.primaryBody == .earth
+            ? FlightPlanRustBridge.approxMagneticVariationDeg(
+                latDeg: selection.latitudeDeg,
+                lonDeg: selection.longitudeDeg
+            )
+            : 0.0
+        let parsedMag = Double(interceptCourseMagDraft.trimmingCharacters(in: .whitespacesAndNewlines))
+            .flatMap { val -> Double? in
+                guard val.isFinite, val >= 0.0, val <= 360.0 else { return nil }
+                return val
+            }
+        let previewTrue: Double? = parsedMag.map { mag in
+            let raw = (mag + magVarEast).truncatingRemainder(dividingBy: 360.0)
+            return raw < 0.0 ? raw + 360.0 : raw
+        }
+
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("DIRECT-TO INBOUND INTERCEPT COURSE (°M)")
+                .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 8) {
+                TextField("e.g. 270", text: $interceptCourseMagDraft)
+                    .keyboardType(.decimalPad)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 12.5, weight: .bold, design: .monospaced))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .frame(width: 96)
+                    .background(PadFplPalette.surfaceWell, in: RoundedRectangle(cornerRadius: 8))
+
+                if let previewTrue {
+                    Text(String(format: "≈ %03.0f°T (var %+.1f°)", previewTrue, magVarEast))
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(PadFplPalette.activeLeg)
+                        .lineLimit(1)
+                } else {
+                    Text(String(format: "Var %+.1f°E", magVarEast))
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 0)
+            }
+
+            if let err = interceptErrorText {
+                Text(err)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(PadFplPalette.caution)
+            }
+
+            HStack(spacing: 8) {
+                Button {
+                    guard let parsedMag, let previewTrue else {
+                        interceptErrorText = "Enter a magnetic course between 0 and 360°."
+                        return
+                    }
+                    let note = controller.directToNavigationPoint(
+                        selection.heldPoint,
+                        interceptCourseTrueDeg: previewTrue
+                    )
+                    onBanner(String(format: "%@ · inbound %03.0f°M", note, parsedMag))
+                    onDismiss()
+                } label: {
+                    Text("Activate Intercept")
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(PadFplPalette.activeLeg.opacity(0.22), in: Capsule())
+                        .foregroundStyle(PadFplPalette.activeLeg)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    isEditingInterceptCourse = false
+                    interceptErrorText = nil
+                } label: {
+                    Text("Cancel")
+                        .font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(PadFplPalette.surfaceWell, in: Capsule())
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+            }
+        }
+        .padding(9)
+        .padSheetSectionSurface(cornerRadius: 12)
     }
 
     // MARK: - Category Filter & Nearby List

@@ -20,10 +20,14 @@ pub use constraints::{
 pub use corridor::{CorridorFix, resolve_corridor_fixes};
 pub use geojson::{CorridorGeoInput, FlightPlanGeoJsonInput, build_flight_plan_geojson};
 pub use icao_format::{FormattedIcaoRoute, format_icao_route};
-pub use metrics::{RouteLegMetrics, compute_leg_metrics, great_circle_samples};
+pub use metrics::{
+    RouteLegMetrics, approx_magnetic_variation_deg, compute_cross_track_nm, compute_leg_metrics,
+    destination_point_deg, great_circle_samples,
+};
 pub use models::{
-    FlightPlanState, FlightPlanUndoSnapshot, FlightPlanWaypoint, LoadedProcedureSelection,
-    WaypointAltitudeConstraint, WaypointKind, WaypointTurnDirection, WaypointTurnType,
+    ActiveHoldPattern, FlightPlanState, FlightPlanUndoSnapshot, FlightPlanWaypoint,
+    LoadedProcedureSelection, WaypointAltitudeConstraint, WaypointKind, WaypointTurnDirection,
+    WaypointTurnType,
 };
 pub use profile::{
     AlongTrackSamplePoint, AlongTrackSamplesInput, VerticalProfileFixPoint, VerticalProfileInput,

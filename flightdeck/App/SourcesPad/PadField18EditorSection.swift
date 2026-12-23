@@ -11,6 +11,8 @@ struct PadField18EditorSection: View {
 
     @State private var showAllIndicators: Bool = false
     @State private var drafts: [String: String] = [:]
+    @State private var debounceTask: Task<Void, Never>?
+    @FocusState private var focusedTag: String?
 
     private struct Spec: Identifiable {
         let tag: String
@@ -52,46 +54,64 @@ struct PadField18EditorSection: View {
     var body: some View {
         Group {
             TextField("Field 18 RMK/ (Sent to ATC)", text: subfieldBinding("RMK/", uppercase: false))
-            .keyboardType(.asciiCapable)
-            .autocorrectionDisabled(true)
-        Text(rmkHint).font(.caption2).foregroundStyle(.secondary)
+                .focused($focusedTag, equals: "RMK/")
+                .onSubmit { commitTag("RMK/") }
+                .keyboardType(.asciiCapable)
+                .autocorrectionDisabled(true)
+            Text(rmkHint).font(.caption2).foregroundStyle(.secondary)
 
-        LabeledContent("Canonical Field 18") {
-            Text(encodedField18)
-                .font(.caption.monospaced())
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.trailing)
-        }
+            LabeledContent("Canonical Field 18") {
+                Text(encodedField18)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing)
+            }
 
-        DisclosureGroup("All Field 18 Indicators (\(populatedCount)/23)", isExpanded: $showAllIndicators) {
-            ForEach(Self.specs) { spec in
-                if spec.tag == "PER/" {
-                    Picker("PER/ Aircraft Performance", selection: Binding(
-                        get: { (field18.per ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased() },
-                        set: { onSetSubfield("PER/", $0) }
-                    )) {
-                        Text("None").tag("")
-                        ForEach(["A", "B", "C", "D", "E", "H"], id: \.self) { code in
-                            Text(code).tag(code)
+            DisclosureGroup("All Field 18 Indicators (\(populatedCount)/23)", isExpanded: $showAllIndicators) {
+                ForEach(Self.specs) { spec in
+                    if spec.tag == "PER/" {
+                        Picker("PER/ Aircraft Performance", selection: Binding(
+                            get: { (field18.per ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased() },
+                            set: { onSetSubfield("PER/", $0) }
+                        )) {
+                            Text("None").tag("")
+                            ForEach(["A", "B", "C", "D", "E", "H"], id: \.self) { code in
+                                Text(code).tag(code)
+                            }
                         }
+                    } else {
+                        TextField(spec.prompt, text: subfieldBinding(spec.tag, uppercase: spec.uppercase))
+                            .focused($focusedTag, equals: spec.tag)
+                            .onSubmit { commitTag(spec.tag) }
+                            .textInputAutocapitalization(spec.uppercase ? .characters : .never)
+                            .keyboardType(.asciiCapable)
+                            .autocorrectionDisabled(true)
                     }
-                } else {
-                    TextField(spec.prompt, text: subfieldBinding(spec.tag, uppercase: spec.uppercase))
-                        .textInputAutocapitalization(spec.uppercase ? .characters : .never)
-                        .keyboardType(.asciiCapable)
-                        .autocorrectionDisabled(true)
                 }
             }
-        }
-        .onAppear {
-            syncAllDrafts(from: field18)
-            if Self.specs.contains(where: { $0.tag != "RMK/" && !wireValue(for: $0.tag, in: field18).isEmpty }) {
-                showAllIndicators = true
+            .onAppear {
+                syncAllDrafts(from: field18)
+                if Self.specs.contains(where: { $0.tag != "RMK/" && !wireValue(for: $0.tag, in: field18).isEmpty }) {
+                    showAllIndicators = true
+                }
             }
-        }
-        .onChange(of: field18) { _, updated in
-            syncAllDrafts(from: updated)
-        }
+            .onChange(of: field18) { _, updated in
+                syncAllDrafts(from: updated)
+            }
+            .onChange(of: focusedTag) { oldTag, _ in
+                debounceTask?.cancel()
+                debounceTask = nil
+                if let oldTag {
+                    commitTag(oldTag)
+                }
+            }
+            .onDisappear {
+                debounceTask?.cancel()
+                debounceTask = nil
+                if let focusedTag {
+                    commitTag(focusedTag)
+                }
+            }
         }
     }
 
@@ -101,13 +121,33 @@ struct PadField18EditorSection: View {
             set: { next in
                 let formatted = uppercase ? next.uppercased() : next
                 drafts[tag] = formatted
-                onSetSubfield(tag, formatted)
+                scheduleDebouncedCommit(for: tag)
             }
         )
     }
 
+    private func scheduleDebouncedCommit(for tag: String) {
+        debounceTask?.cancel()
+        debounceTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(550))
+            guard !Task.isCancelled else { return }
+            commitTag(tag)
+        }
+    }
+
+    private func commitTag(_ tag: String) {
+        guard let spec = Self.specs.first(where: { $0.tag == tag }),
+              let raw = drafts[tag] else { return }
+        let wire = wireValue(for: tag, in: field18)
+        let normalized = Self.normalizedDraft(raw, tag: tag, uppercase: spec.uppercase)
+        if normalized != wire {
+            onSetSubfield(tag, raw)
+        }
+    }
+
     private func syncAllDrafts(from f18: Field18) {
         for spec in Self.specs {
+            if spec.tag == focusedTag { continue }
             let wire = wireValue(for: spec.tag, in: f18)
             let localNormalized = Self.normalizedDraft(drafts[spec.tag] ?? "", tag: spec.tag, uppercase: spec.uppercase)
             if drafts[spec.tag] == nil || localNormalized != wire {

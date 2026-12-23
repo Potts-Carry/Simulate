@@ -275,6 +275,9 @@ pub enum FlightPlanFormAction {
     DivertToAlternate {
         /// Target alternate slot (`alternate1` or `alternate2`).
         slot: PlanSlotId,
+        /// Optional airborne present-position ICAO coordinate (`DDMM[N|S]DDDMM[E|W]`).
+        #[serde(default)]
+        from_ppos: Option<String>,
     },
 }
 

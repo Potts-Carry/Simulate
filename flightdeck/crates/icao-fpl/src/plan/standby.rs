@@ -1,10 +1,17 @@
 //! Per-plan standby / preview slot for staging ATC amendments or pilot drafts without mutating the active plan.
 
+#[cfg(test)]
+mod tests;
+
+pub mod atc_amendment;
+
 use serde::{Deserialize, Serialize};
 
 use crate::icao::{AerodromeLocation, DurationHm};
 use crate::lifecycle::{FiledPlanMeta, FilingState};
 use crate::plan::{FlightPlanRecord, IcaoFlightPlan};
+
+pub use atc_amendment::{ParsedAtcAmendment, parse_atc_amendment_clipboard};
 
 /// Provenance of a [`StandbyPlanSlot`] attached to a [`FlightPlanRecord`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -175,6 +182,28 @@ impl FlightPlanRecord {
             return Vec::new();
         };
         diff_plans(&self.plan, &slot.plan)
+    }
+
+    /// Returns `true` when this record is filed and `self.plan` has unfiled operational edits
+    /// relative to `meta.last_synced_snapshot`.
+    #[must_use]
+    pub fn has_unfiled_local_changes(&self) -> bool {
+        match &self.filing {
+            FilingState::Draft => false,
+            FilingState::Filed(meta) => {
+                has_operational_diff(&meta.last_synced_snapshot, &self.plan)
+            }
+        }
+    }
+
+    /// Returns concise human-readable diffs between `meta.last_synced_snapshot` and `self.plan`
+    /// when the record is filed (empty for drafts or when synced).
+    #[must_use]
+    pub fn filed_diff_summary(&self) -> Vec<String> {
+        match &self.filing {
+            FilingState::Draft => Vec::new(),
+            FilingState::Filed(meta) => diff_plans(&meta.last_synced_snapshot, &self.plan),
+        }
     }
 }
 

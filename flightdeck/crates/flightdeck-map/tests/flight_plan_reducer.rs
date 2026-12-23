@@ -1,13 +1,13 @@
 //! Unit tests for `flightdeck_map::flight_plan` (F1–F8 invariants, constraints, metrics, GeoJSON).
 
 use flightdeck_map::flight_plan::{
-    CorridorGeoInput, FlightPlanAction, FlightPlanGeoJsonInput, FlightPlanState,
+    ActiveHoldPattern, CorridorGeoInput, FlightPlanAction, FlightPlanGeoJsonInput, FlightPlanState,
     FlightPlanWaypoint, LoadedProcedureSelection, VerticalProfileInput,
     VerticalProfileTerrainSample, WaypointAltitudeConstraint, WaypointKind, WaypointTurnDirection,
-    WaypointTurnType, along_track_sample_coordinates, build_flight_plan_geojson,
-    build_vertical_profile_snapshot, compute_leg_metrics, great_circle_samples,
-    normalize_ascii_route_ident, normalized_state, parse_altitude_constraint,
-    parse_altitude_constraint_feet, reduce, resolve_corridor_fixes,
+    WaypointTurnType, along_track_sample_coordinates, approx_magnetic_variation_deg,
+    build_flight_plan_geojson, build_vertical_profile_snapshot, compute_cross_track_nm,
+    compute_leg_metrics, great_circle_samples, normalize_ascii_route_ident, normalized_state,
+    parse_altitude_constraint, parse_altitude_constraint_feet, reduce, resolve_corridor_fixes,
 };
 use serde_json::Value;
 
@@ -20,6 +20,10 @@ fn empty_state() -> FlightPlanState {
         active_arrival_procedure: None,
         active_approach_procedure: None,
         direct_to_origin: None,
+        direct_to_intercept_deg: None,
+        sequencing_suspended: false,
+        active_hold: None,
+        parallel_offset_nm: 0.0,
         route_revision: 0,
         body_radius_meters: 6_371_000.0,
     }
@@ -154,6 +158,7 @@ fn f4_f6_remove_reverse_and_direct_to_ppos() {
         FlightPlanAction::DirectTo {
             target: jfk,
             ownship_position: Some(ppos),
+            intercept_course_true_deg: None,
         },
     )
     .state;
@@ -280,23 +285,17 @@ fn metrics_geojson_and_corridor_build() {
             .is_some_and(|f| (f.glidepath_ft - 155.0).abs() < 1e-6)
     );
 
-    let json_str = build_flight_plan_geojson(&FlightPlanGeoJsonInput {
-        kml_coords: vec![[-74.2, 40.6], [-74.7, 40.62]],
-        waypoints: vec![iaf.clone(), faf.clone(), apt.clone()],
-        active_waypoint_index: 1,
-        body_radius_meters: 6_371_000.0,
-        preview_primary: vec![iaf.clone(), apt.clone()],
-        preview_missed: vec![faf.clone()],
-        preview_points: vec![iaf.clone(), apt.clone(), faf.clone()],
-        standby_waypoints: Vec::new(),
-        alternate1_waypoints: Vec::new(),
-        alternate2_waypoints: Vec::new(),
-        corridor: Some(CorridorGeoInput {
-            airport_elev_ft: 105.0,
-            waypoints: vec![iaf, faf, apt],
-            precision_glideslope: true,
-        }),
+    let mut geo_in = base_geo_input(vec![iaf.clone(), faf.clone(), apt.clone()], 1);
+    geo_in.kml_coords = vec![[-74.2, 40.6], [-74.7, 40.62]];
+    geo_in.preview_primary = vec![iaf.clone(), apt.clone()];
+    geo_in.preview_missed = vec![faf.clone()];
+    geo_in.preview_points = vec![iaf.clone(), apt.clone(), faf.clone()];
+    geo_in.corridor = Some(CorridorGeoInput {
+        airport_elev_ft: 105.0,
+        waypoints: vec![iaf, faf, apt],
+        precision_glideslope: true,
     });
+    let json_str = build_flight_plan_geojson(&geo_in);
     let Ok(parsed) = serde_json::from_str::<Value>(&json_str) else {
         return;
     };
@@ -351,4 +350,140 @@ fn along_track_samples_and_vertical_profile_build() {
         assert!(snap.decision_altitude_ft.is_some());
         assert!(snap.ownship_distance_nm.is_some());
     }
+}
+
+fn base_geo_input(waypoints: Vec<FlightPlanWaypoint>, active_idx: usize) -> FlightPlanGeoJsonInput {
+    FlightPlanGeoJsonInput {
+        kml_coords: Vec::new(),
+        waypoints,
+        active_waypoint_index: active_idx,
+        body_radius_meters: 6_371_000.0,
+        preview_primary: Vec::new(),
+        preview_missed: Vec::new(),
+        preview_points: Vec::new(),
+        standby_waypoints: Vec::new(),
+        alternate1_waypoints: Vec::new(),
+        alternate2_waypoints: Vec::new(),
+        corridor: None,
+        direct_to_origin: None,
+        direct_to_intercept_deg: None,
+        active_hold: None,
+        parallel_offset_nm: 0.0,
+    }
+}
+
+fn set_route(waypoints: Vec<FlightPlanWaypoint>) -> FlightPlanState {
+    reduce(
+        empty_state(),
+        FlightPlanAction::SetWaypoints {
+            waypoints,
+            destination_runway: None,
+            preferred_active_id: None,
+            preferred_active_index: None,
+            reset_procedures: false,
+        },
+    )
+    .state
+}
+
+fn dto(
+    state: FlightPlanState,
+    target: FlightPlanWaypoint,
+    ppos: FlightPlanWaypoint,
+    intercept: Option<f64>,
+) -> FlightPlanState {
+    reduce(
+        state,
+        FlightPlanAction::DirectTo {
+            target,
+            ownship_position: Some(ppos),
+            intercept_course_true_deg: intercept,
+        },
+    )
+    .state
+}
+
+#[test]
+fn direct_to_ppos_on_route_off_route_and_intercept() {
+    let ewr = wp("1", "KEWR", 40.6925, -74.1687, WaypointKind::Airport, &[]);
+    let sbj = wp("2", "SBJ", 40.5830, -74.7418, WaypointKind::Vor, &[]);
+    let jfk = wp("3", "KJFK", 40.6398, -73.7789, WaypointKind::Airport, &[]);
+    let ppos = wp("p", "PPOS", 40.50, -74.30, WaypointKind::Coordinate, &[]);
+    let base = set_route(vec![ewr, sbj, jfk.clone()]);
+    let on_route = dto(base.clone(), jfk, ppos.clone(), Some(375.0));
+    assert_eq!(on_route.active_waypoint_index, 2);
+    assert_eq!(
+        on_route.direct_to_origin.as_ref().map(|w| w.ident.as_str()),
+        Some("PPOS")
+    );
+    assert_eq!(on_route.direct_to_intercept_deg, Some(15.0));
+
+    let teb = wp("4", "KTEB", 40.8501, -74.0608, WaypointKind::Airport, &[]);
+    let off = dto(base, teb, ppos, Some(240.0));
+    assert_eq!((off.waypoints.len(), off.active_waypoint_index), (4, 1));
+    assert_eq!(
+        off.direct_to_origin.as_ref().map(|w| w.ident.as_str()),
+        Some("PPOS")
+    );
+    assert_eq!(off.direct_to_intercept_deg, Some(240.0));
+}
+
+#[test]
+fn tactical_hold_intercept_and_missed_approach() {
+    let ewr = wp("1", "KEWR", 40.6925, -74.1687, WaypointKind::Airport, &[]);
+    let mut map_pt = wp("2", "MAP01", 40.72, -74.05, WaypointKind::Fix, &[]);
+    map_pt.is_missed_approach = true;
+    let ppos = wp("p", "PPOS", 40.60, -74.20, WaypointKind::Coordinate, &[]);
+    let mut s = set_route(vec![ewr.clone(), map_pt]);
+    s = reduce(
+        s,
+        FlightPlanAction::SetSequencingSuspended { suspended: true },
+    )
+    .state;
+    s = reduce(s, FlightPlanAction::SetParallelOffset { offset_nm: 35.0 }).state;
+    assert!((s.parallel_offset_nm - 20.0).abs() < 1e-9);
+    let hold = ActiveHoldPattern {
+        fix_id: "1".to_owned(),
+        fix_ident: "KEWR".to_owned(),
+        latitude_deg: ewr.latitude_deg,
+        longitude_deg: ewr.longitude_deg,
+        inbound_course_true_deg: 90.0,
+        leg_length_nm: 4.0,
+        right_turns: true,
+    };
+    s = reduce(s, FlightPlanAction::SetHoldPattern { hold: Some(hold) }).state;
+    s = dto(s, ewr, ppos, Some(45.0));
+    let mut geo_in = base_geo_input(s.waypoints.clone(), s.active_waypoint_index);
+    geo_in.direct_to_origin = s.direct_to_origin.clone();
+    geo_in.direct_to_intercept_deg = s.direct_to_intercept_deg;
+    geo_in.active_hold = s.active_hold.clone();
+    let geo_str = build_flight_plan_geojson(&geo_in);
+    assert!(geo_str.contains("\"direct_to_intercept\"") && geo_str.contains("\"hold_pattern\""));
+
+    let m = reduce(s, FlightPlanAction::ActivateMissedApproach).state;
+    assert!(
+        m.active_waypoint_index == 1
+            && !m.sequencing_suspended
+            && m.direct_to_origin.is_none()
+            && m.direct_to_intercept_deg.is_none()
+    );
+}
+
+#[test]
+fn parallel_offset_xtk_and_magvar_conventions() {
+    let ewr = wp("1", "KEWR", 40.6925, -74.1687, WaypointKind::Airport, &[]);
+    let jfk = wp("2", "KJFK", 40.6398, -73.7789, WaypointKind::Airport, &[]);
+    let mut geo_in = base_geo_input(vec![ewr, jfk], 1);
+    geo_in.parallel_offset_nm = -3.5;
+    assert!(build_flight_plan_geojson(&geo_in).contains("\"parallel_offset\""));
+
+    let xtk_right = compute_cross_track_nm(0.0, 0.0, 1.0, 0.0, 0.5, 0.1, 6_371_000.0);
+    let xtk_left = compute_cross_track_nm(0.0, 0.0, 1.0, 0.0, 0.5, -0.1, 6_371_000.0);
+    assert!(xtk_right > 5.0 && xtk_right < 7.0 && (xtk_right + xtk_left).abs() < 1e-6);
+    assert!(compute_cross_track_nm(0.0, 0.0, 1.0, 0.0, 0.5, 0.0, 6_371_000.0).abs() < 1e-6);
+
+    let kjfk_var = approx_magnetic_variation_deg(40.64, -73.78);
+    let ksea_var = approx_magnetic_variation_deg(47.45, -122.31);
+    assert!(kjfk_var < -8.0 && kjfk_var > -18.0);
+    assert!(ksea_var > 10.0 && ksea_var < 20.0);
 }

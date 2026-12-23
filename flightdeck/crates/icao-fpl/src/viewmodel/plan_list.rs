@@ -58,6 +58,9 @@ pub struct FlightPlanListItemView {
     /// True when the staged standby plan originated from an ATC amendment.
     #[serde(default)]
     pub standby_is_atc_amendment: bool,
+    /// True when the record is filed and has unfiled operational edits relative to the filed snapshot.
+    #[serde(default)]
+    pub has_unfiled_local_changes: bool,
     /// Last updated UNIX timestamp.
     pub updated_at_unix: i64,
 }
@@ -107,6 +110,7 @@ impl FlightPlanListView {
                     .standby
                     .as_ref()
                     .is_some_and(|s| s.source == StandbySlotSource::AtcAmendment);
+                let has_unfiled_local_changes = rec.has_unfiled_local_changes();
                 FlightPlanListItemView {
                     plan_id: rec.id.as_str().to_owned(),
                     provider_plan_id: provider_id,
@@ -121,6 +125,7 @@ impl FlightPlanListView {
                     has_standby,
                     standby_label,
                     standby_is_atc_amendment,
+                    has_unfiled_local_changes,
                     updated_at_unix: rec.updated_at_unix,
                 }
             })

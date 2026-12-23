@@ -266,8 +266,17 @@ extension FlightDeckController {
            !isApplyingAuthoritativeCommit,
            !isApplyingFlightPlanUndoRedo,
            Self.isPlanDefiningAction(action) {
+            activeDirectToWaypointId = nil
             commitPlanFromReducedState(result.state, recordUndo: recordUndo)
             return true
+        }
+        switch action {
+        case .activateLeg, .activateLegAtIndex, .advanceActiveWaypoint, .activateMissedApproach, .restoreSnapshot:
+            activeDirectToWaypointId = nil
+        case .directTo:
+            activeDirectToWaypointId = result.state.activeWaypoint?.id
+        default:
+            break
         }
 
         if recordUndo {
@@ -287,6 +296,7 @@ extension FlightDeckController {
     private static func isPlanDefiningAction(_ action: FlightPlanAction) -> Bool {
         switch action {
         case .activateLeg, .activateLegAtIndex, .advanceActiveWaypoint, .directTo,
+             .setSequencingSuspended, .setHoldPattern, .setParallelOffset, .activateMissedApproach,
              .setBodyRadiusMeters, .restoreSnapshot:
             return false
         case .setWaypoints, .appendWaypoint, .insertWaypoint, .insertWaypointAtIndex,
@@ -852,7 +862,11 @@ extension FlightDeckController {
             standbyWaypoints: standbyWps,
             alternate1Waypoints: alt1Wps,
             alternate2Waypoints: alt2Wps,
-            corridor: corridorInput
+            corridor: corridorInput,
+            directToOrigin: flightPlanState.directToOrigin,
+            directToInterceptDeg: flightPlanState.directToInterceptDeg,
+            activeHold: flightPlanState.activeHold,
+            parallelOffsetNm: flightPlanState.parallelOffsetNm
         )
     }
 
@@ -915,7 +929,37 @@ extension FlightDeckController {
 
     /// Builds a complete 2D vertical profile snapshot (`fixes`, `DEM terrain`, `GS/Step-down`, `VDP`, `ownship`)
     /// synchronized with the 3D corridor and `MaplibreMetalView` terrain samples.
-    public func buildVerticalProfileSnapshot(ownship: OwnshipSnapshot?) -> VerticalProfileSnapshot? {
+    /// Pass `slot` to inspect `.standby`, `.alternate1`, or `.alternate2` profiles instead of `.active`.
+    public func buildVerticalProfileSnapshot(
+        ownship: OwnshipSnapshot?,
+        slot: PlanSlotId = .active
+    ) -> VerticalProfileSnapshot? {
+        if slot != .active {
+            let slotWps = waypoints(for: slot).filter { !$0.isMissedApproach }
+            guard slotWps.count >= 2 else { return nil }
+            let destElevFt = (slotWps.last(where: { $0.kind == .airport })?.altitudeDatumM ?? 0.0) * 3.28084
+            let title: String = switch slot {
+            case .standby:
+                activeFlightPlanRecord?.standby?.label ?? "Standby"
+            case .alternate1:
+                "Alternate 1"
+            case .alternate2:
+                "Alternate 2"
+            case .active:
+                flightPlanRouteSummary
+            }
+            return FlightPlanRustBridge.buildVerticalProfileSnapshot(
+                title: title,
+                airportElevFt: destElevFt,
+                waypoints: slotWps,
+                activeIdent: nil,
+                bodyRadiusMeters: bodyParameters.renderRadiusMeters,
+                ownship: ownship,
+                terrainSamples: [],
+                guidanceMode: approachGuidanceMode,
+                isPreview: true
+            )
+        }
         guard let resolved = resolveCorridorWaypoints(), resolved.waypoints.count >= 2 else {
             return nil
         }

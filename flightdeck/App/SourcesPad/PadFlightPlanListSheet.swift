@@ -7,7 +7,7 @@ import UIKit
 /// Thin SwiftUI Flight Plan List strictly driven by Rust `FlightPlanListView` (F-01..F-04, E-01, I-01).
 struct PadFlightPlanListSheet: View {
     @Bindable var controller: FlightDeckController
-    var onOpenFiling: (FlightPlanRecord) -> Void
+    var onOpenFiling: ((FlightPlanRecord) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     @State private var errorMessage: String?
@@ -47,7 +47,7 @@ struct PadFlightPlanListSheet: View {
                         Button {
                             if let rec = controller.flightPlanRecords.first(where: { $0.id == item.planId }) {
                                 controller.activateFlightPlanRecord(rec)
-                                onOpenFiling(rec)
+                                dismiss()
                             }
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
@@ -55,6 +55,15 @@ struct PadFlightPlanListSheet: View {
                                     Text(item.routeTitle)
                                         .font(.headline.monospaced())
                                     Spacer()
+                                    if item.hasUnfiledLocalChanges {
+                                        Text("MODIFIED")
+                                            .font(.caption2.weight(.bold))
+                                            .padding(.horizontal, 7)
+                                            .padding(.vertical, 3)
+                                            .background(Color.orange.opacity(0.20))
+                                            .foregroundStyle(.orange)
+                                            .clipShape(Capsule())
+                                    }
                                     if item.hasStandby {
                                         let stbyColor: Color = item.standbyIsAtcAmendment
                                             ? Color(red: 0.96, green: 0.69, blue: 0.25)
@@ -170,7 +179,12 @@ struct PadFlightPlanListSheet: View {
 
                     Button {
                         if let draft = try? controller.createFlightPlanDraftFromActiveRoute() {
-                            onOpenFiling(draft)
+                            if let onOpenFiling {
+                                onOpenFiling(draft)
+                            } else {
+                                controller.activateFlightPlanRecord(draft)
+                                dismiss()
+                            }
                         }
                     } label: {
                         Label("New Plan", systemImage: "plus")
