@@ -1,5 +1,7 @@
 //! The turning antenna and the radials it leaves on the scope.
 
+use std::sync::Arc;
+
 use glam::DVec3;
 use sim_geo::Geodetic;
 use sim_spacetime::{SimInstant, TickSpan};
@@ -122,13 +124,14 @@ impl Radial {
     }
 }
 
-/// A scanning weather radar. A clone is a snapshot of it.
+/// A scanning weather radar. A clone is a snapshot of it, and shares the
+/// radials painted so far, so a host can keep many.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WeatherRadar {
     spec: RadarSpec,
     seed: u64,
     controls: RadarControls,
-    radials: Vec<Option<Radial>>,
+    radials: Vec<Option<Arc<Radial>>>,
     /// Number of the newest radial, counted from the start of the clock.
     newest: Option<u128>,
 }
@@ -199,7 +202,7 @@ impl WeatherRadar {
 
     /// Radials on the scope, in no particular order of age.
     pub fn radials(&self) -> impl Iterator<Item = &Radial> {
-        self.radials.iter().flatten()
+        self.radials.iter().flatten().map(Arc::as_ref)
     }
 
     /// The radial covering true bearing `azimuth_deg`, if it has been painted.
@@ -207,13 +210,13 @@ impl WeatherRadar {
     pub fn radial_toward(&self, azimuth_deg: f64) -> Option<&Radial> {
         let turn = azimuth_deg.rem_euclid(360.0) / 360.0;
         let index = (turn * f64::from(self.spec.radials_per_turn)) as usize;
-        self.radials.get(index)?.as_ref()
+        self.radials.get(index)?.as_deref()
     }
 
     /// The radial painted last: where the antenna points.
     #[must_use]
     pub fn newest_radial(&self) -> Option<&Radial> {
-        self.radials.get(self.slot(self.newest?))?.as_ref()
+        self.radials.get(self.slot(self.newest?))?.as_deref()
     }
 
     fn slot(&self, radial: u128) -> usize {
@@ -247,13 +250,39 @@ impl WeatherRadar {
         });
         let mut painted = 0u32;
         for number in first..=due {
-            let radial = self.paint(number, platform, scene)?;
+            let ticks = number.saturating_mul(period);
+            let radial = self.paint(number, SimInstant::from_ticks_u128(ticks), platform, scene)?;
             let slot = self.slot(number);
             if let Some(place) = self.radials.get_mut(slot) {
-                *place = Some(radial);
+                *place = Some(Arc::new(radial));
             }
             self.newest = Some(number);
             painted = painted.wrapping_add(1);
+        }
+        Ok(painted)
+    }
+
+    /// Paints the bearings the scope still lacks as seen from `platform`, and
+    /// returns how many, so a picture taken early in a run shows a set that
+    /// has been on for a while.
+    pub fn fill_scope(
+        &mut self,
+        platform: &RadarPlatform,
+        scene: RadarScene<'_>,
+    ) -> Result<u32, RadarError> {
+        let mut painted = self.advance(platform, scene)?;
+        if !self.controls.transmitting {
+            return Ok(painted);
+        }
+        for number in 0..u128::from(self.spec.radials_per_turn) {
+            let slot = self.slot(number);
+            if self.radials.get(slot).is_some_and(Option::is_none) {
+                let radial = self.paint(number, platform.at, platform, scene)?;
+                if let Some(place) = self.radials.get_mut(slot) {
+                    *place = Some(Arc::new(radial));
+                }
+                painted = painted.wrapping_add(1);
+            }
         }
         Ok(painted)
     }
@@ -270,11 +299,10 @@ impl WeatherRadar {
     fn paint(
         &self,
         number: u128,
+        at: SimInstant,
         platform: &RadarPlatform,
         scene: RadarScene<'_>,
     ) -> Result<Radial, RadarError> {
-        let ticks = number.saturating_mul(self.spec.radial_period().ticks_u128());
-        let at = SimInstant::from_ticks_u128(ticks);
         let ago: TickSpan = platform.at.duration_since(at);
         let ago_s = ago.as_seconds();
         let step_deg = 360.0 / f64::from(self.spec.radials_per_turn.max(1));

@@ -54,6 +54,14 @@ fn sweep(radar: &mut WeatherRadar, times: impl IntoIterator<Item = f64>) -> u32 
         .sum()
 }
 
+/// Fills the scope of `radar` over the same rain.
+fn fill(radar: &mut WeatherRadar, at: f64) -> u32 {
+    let air = Rain(|_: &Geodetic| 10.0);
+    radar
+        .fill_scope(&still(at), scene(&air, &Unmapped, at))
+        .unwrap()
+}
+
 #[test]
 fn the_scope_fills_as_the_antenna_turns() {
     let mut radar = radar(1);
@@ -116,6 +124,18 @@ fn a_clock_set_back_forgets_the_radials_it_undid() {
     assert_eq!(sweep(&mut radar, [2.0]), 0);
     assert_eq!(radar.radials().count(), 25);
     assert_eq!(sweep(&mut radar, [2.5]), 6);
+}
+
+#[test]
+fn a_filled_scope_lacks_no_bearing_and_sweeps_on() {
+    let mut radar = radar(1);
+    sweep(&mut radar, [3.0]);
+    let painted = radar.newest_radial().cloned();
+    assert_eq!(fill(&mut radar, 3.0), 359);
+    assert_eq!(radar.radials().count(), 360);
+    assert_eq!(radar.newest_radial().cloned(), painted);
+    assert_eq!(fill(&mut radar, 3.0), 0);
+    assert_eq!(sweep(&mut radar, [3.5]), 6);
 }
 
 #[test]

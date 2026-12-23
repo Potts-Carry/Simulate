@@ -7214,6 +7214,7 @@ dependencies = [
  "sim-p38g",
  "sim-pack",
  "sim-pilotage",
+ "sim-radar",
  "sim-raketa",
  "sim-render",
  "sim-scenario",

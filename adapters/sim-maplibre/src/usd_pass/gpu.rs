@@ -15,6 +15,7 @@ use maplibre::{
     render::{Renderer, eye_covering::CurrentViewSlot, settings::Msaa, upload_queue::UploadQueue},
 };
 
+use super::live_faces::LiveFacesGpu;
 use super::shadow::{
     ShadowFrame,
     gpu::{Attachments, ShadowGpu, SlotShadow},
@@ -112,6 +113,7 @@ pub(crate) struct UsdPassGpu {
     pub(crate) meshes: BTreeMap<AssetKey, Vec<Option<PartMesh>>>,
     /// The textures of each asset with a skin or a display atlas; dropped before `textures`.
     pub(super) texture_groups: BTreeMap<AssetKey, wgpu::BindGroup>,
+    live_faces: LiveFacesGpu,
     textures: AssetTexturesGpu,
     pub(crate) slots: BTreeMap<ViewSlotId, SlotGpu>,
 }
@@ -164,6 +166,7 @@ pub(super) fn prepare(
     });
     if let Ok(library) = library.try_borrow() {
         gpu.upload_new_assets(device, queue, &library);
+        gpu.live_faces.refresh(queue, &library);
     }
     let Ok(frames) = draws.try_borrow() else {
         return;
@@ -264,6 +267,7 @@ impl UsdPassGpu {
             shadow_map_size,
             meshes: BTreeMap::new(),
             texture_groups: BTreeMap::new(),
+            live_faces: LiveFacesGpu::default(),
             layout,
             textures,
             slots: BTreeMap::new(),
@@ -290,13 +294,16 @@ impl UsdPassGpu {
             }
             self.meshes.insert(key, upload_asset(device, queue, asset));
             if asset.skin().is_some() || asset.display_atlas().is_some() {
-                let group = self.textures.upload(
+                let uploaded = self.textures.upload(
                     device,
                     queue,
                     asset.skin().map(AsRef::as_ref),
                     asset.display_atlas().map(AsRef::as_ref),
                 );
-                self.texture_groups.insert(key, group);
+                self.texture_groups.insert(key, uploaded.group);
+                if let Some(atlas) = uploaded.atlas {
+                    self.live_faces.track(key, atlas);
+                }
             }
         }
     }

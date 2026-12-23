@@ -15,7 +15,7 @@ pub struct DisplayAtlas {
 }
 
 /// Linear light of each sRGB byte.
-fn linear_table() -> [f32; 256] {
+pub(super) fn linear_table() -> [f32; 256] {
     let mut table = [0.0; 256];
     for (byte, slot) in table.iter_mut().enumerate() {
         let c = byte as f32 / 255.0;
@@ -32,11 +32,15 @@ pub(super) fn to_srgb_byte(linear: f32) -> u8 {
     crate::usd_aircraft::skin::linear_to_srgb_byte(linear)
 }
 
-/// The next coarser level of `level` (`width` x `height`): each texel the
-/// mean of four, colour averaged in linear light so faces do not darken as
-/// they shrink.
-fn downsample(level: &[u8], width: u32, height: u32, linear: &[f32; 256]) -> Vec<u8> {
-    let (w, h) = ((width / 2).max(1), (height / 2).max(1));
+/// One texel of the level coarser than `level` (`width` x `height`): the mean
+/// of four, colour averaged in linear light so faces do not darken as they
+/// shrink.
+pub(super) fn coarser_texel(
+    level: &[u8],
+    [width, height]: [u32; 2],
+    [x, y]: [u32; 2],
+    linear: &[f32; 256],
+) -> [u8; 4] {
     let texel = |x: u32, y: u32| -> [u8; 4] {
         let at = ((y.min(height - 1) * width + x.min(width - 1)) * 4) as usize;
         level
@@ -44,34 +48,41 @@ fn downsample(level: &[u8], width: u32, height: u32, linear: &[f32; 256]) -> Vec
             .and_then(|px| <[u8; 4]>::try_from(px).ok())
             .unwrap_or([0; 4])
     };
+    let (x, y) = (x * 2, y * 2);
+    let quad = [
+        texel(x, y),
+        texel(x + 1, y),
+        texel(x, y + 1),
+        texel(x + 1, y + 1),
+    ];
+    let mean_linear = |channel: usize| {
+        quad.iter()
+            .map(|t| {
+                let byte = usize::from(t.get(channel).copied().unwrap_or(0));
+                linear.get(byte).copied().unwrap_or(0.0)
+            })
+            .sum::<f32>()
+            * 0.25
+    };
+    let alpha: u32 = quad
+        .iter()
+        .map(|t| u32::from(t.get(3).copied().unwrap_or(0)))
+        .sum();
+    [
+        to_srgb_byte(mean_linear(0)),
+        to_srgb_byte(mean_linear(1)),
+        to_srgb_byte(mean_linear(2)),
+        ((alpha + 2) / 4) as u8,
+    ]
+}
+
+/// The next coarser level of `level` (`width` x `height`).
+fn downsample(level: &[u8], width: u32, height: u32, linear: &[f32; 256]) -> Vec<u8> {
+    let (w, h) = ((width / 2).max(1), (height / 2).max(1));
     let mut out = vec![0_u8; (w * h * 4) as usize];
     for (index, px) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-        let (x, y) = ((index as u32 % w) * 2, (index as u32 / w) * 2);
-        let quad = [
-            texel(x, y),
-            texel(x + 1, y),
-            texel(x, y + 1),
-            texel(x + 1, y + 1),
-        ];
-        let mean_linear = |channel: usize| {
-            quad.iter()
-                .map(|t| {
-                    let byte = usize::from(t.get(channel).copied().unwrap_or(0));
-                    linear.get(byte).copied().unwrap_or(0.0)
-                })
-                .sum::<f32>()
-                * 0.25
-        };
-        let alpha: u32 = quad
-            .iter()
-            .map(|t| u32::from(t.get(3).copied().unwrap_or(0)))
-            .sum();
-        *px = [
-            to_srgb_byte(mean_linear(0)),
-            to_srgb_byte(mean_linear(1)),
-            to_srgb_byte(mean_linear(2)),
-            ((alpha + 2) / 4) as u8,
-        ];
+        let at = [index as u32 % w, index as u32 / w];
+        *px = coarser_texel(level, [width, height], at, linear);
     }
     out
 }

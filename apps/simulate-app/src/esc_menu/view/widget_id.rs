@@ -58,6 +58,19 @@ impl WeatherParamId {
     }
 }
 
+/// A control on the weather radar's panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RadarKnob {
+    /// Transmitter switch.
+    Transmit,
+    /// Antenna tilt.
+    Tilt,
+    /// Range at the rim of the scope.
+    Range,
+    /// Gain.
+    Gain,
+}
+
 /// What the app must do in response to the hub.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuCommand {
@@ -171,6 +184,8 @@ pub enum MenuCommand {
     ToggleRainRepellent,
     /// Step a live custom weather parameter up or down.
     StepWeatherParam(WeatherParamId, Step),
+    /// Turn a control on the weather radar's panel one click.
+    TurnRadarKnob(RadarKnob, Step),
     /// Step the ATC tower / instructor runway lighting override (`Auto`/`Off`/`Step 1..=5`).
     TowerLighting(Step),
     /// Press cockpit COM1 PTT once for FAA AIM 2-1-8 Pilot-Controlled Lighting.
@@ -321,6 +336,8 @@ pub enum WidgetId {
     WeatherRepellent,
     /// Step a custom weather parameter row.
     WeatherParam(WeatherParamId, Step),
+    /// A weather radar control's buttons.
+    Radar(RadarKnob, Step),
     /// Tower / instructor runway lighting intensity override arrows.
     TowerLighting(Step),
     /// Key COM1 PTT click for Pilot-Controlled Lighting.
@@ -377,6 +394,7 @@ impl WidgetId {
             Self::WeatherClearView => MenuCommand::ToggleClearViewScreen,
             Self::WeatherRepellent => MenuCommand::ToggleRainRepellent,
             Self::WeatherParam(param, step) => MenuCommand::StepWeatherParam(param, step),
+            Self::Radar(knob, step) => MenuCommand::TurnRadarKnob(knob, step),
             Self::TowerLighting(step) => MenuCommand::TowerLighting(step),
             Self::KeyPclPtt => MenuCommand::KeyPclPtt,
             Self::TuneCom1Pcl => MenuCommand::TuneCom1Pcl,

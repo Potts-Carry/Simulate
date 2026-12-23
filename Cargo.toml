@@ -110,6 +110,7 @@ sim-oms = { path = "crates/sim-oms" }
 sim-orbital = { path = "crates/sim-orbital" }
 sim-pack = { path = "crates/sim-pack" }
 sim-pilotage = { path = "adapters/sim-pilotage" }
+sim-radar = { path = "crates/sim-radar" }
 sim-render = { path = "crates/sim-render" }
 sim-scenario = { path = "crates/sim-scenario", default-features = false }
 sim-scenery = { path = "crates/sim-scenery" }

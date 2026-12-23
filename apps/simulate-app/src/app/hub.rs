@@ -213,6 +213,7 @@ impl FlightApp {
                 show_cockpit_interior: rig
                     .is_none_or(crate::cockpit_rig::CockpitRig::shows_cockpit_interior),
                 glance: self.touch.automatic_return(),
+                weather_radar: self.flight.radar_controls(),
             },
             scenery: self.hub.scenery,
             auto_rotate: self.hangar.as_ref().is_none_or(|h| h.auto_rotate()),

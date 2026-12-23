@@ -293,6 +293,7 @@ impl Default for MenuStatus {
                 show_hud: true,
                 show_cockpit_interior: true,
                 glance: true,
+                weather_radar: None,
             },
             scenery: SceneryMode::Online,
             auto_rotate: true,
@@ -310,7 +311,7 @@ impl Default for MenuStatus {
 }
 
 /// Current values for the cockpit controls.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CockpitStatus {
     /// Whether the docked PFD panel is visible.
     pub show_pfd: bool,
@@ -322,4 +323,6 @@ pub struct CockpitStatus {
     pub show_cockpit_interior: bool,
     /// Whether a touch glance returns to the nose automatically.
     pub glance: bool,
+    /// The weather radar's panel, on a type that carries one.
+    pub weather_radar: Option<sim_radar::RadarControls>,
 }

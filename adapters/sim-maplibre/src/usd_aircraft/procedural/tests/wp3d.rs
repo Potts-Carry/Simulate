@@ -71,7 +71,10 @@ fn assert_wp3d_displays_printed(asset: &UsdAircraftAsset) {
         if part.role != PartRole::DisplaySurface {
             continue;
         }
-        if matches!(part.surface, PartSurface::Display { .. }) {
+        if matches!(
+            part.surface,
+            PartSurface::Display { .. } | PartSurface::Screen { .. }
+        ) {
             printed_paths.insert(part.prim_path.as_str());
         } else {
             unprinted.push(part.prim_path.as_str());

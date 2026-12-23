@@ -1,5 +1,7 @@
 //! The plan position indicator: the scope the crew looks at.
 
+use std::ops::Range;
+
 use crate::{RadarControls, RadarError, Radial, WeatherRadar};
 
 mod lettering;
@@ -126,36 +128,69 @@ impl PpiScreen {
 
     /// Draws `radar` and returns its rows from the top, RGBA8, opaque.
     pub fn draw(&mut self, radar: &WeatherRadar, up: ScopeUp) -> &[u8] {
+        self.draw_rows(radar, up, 0..self.style.size_px)
+    }
+
+    /// Draws and returns only `rows` of the picture, counted from the top, so
+    /// a host can spread one picture over several frames. Rows below the
+    /// picture are left out.
+    pub fn draw_rows(&mut self, radar: &WeatherRadar, up: ScopeUp, rows: Range<u32>) -> &[u8] {
         let controls = radar.controls();
         if self.inked_for != Some(controls) {
             self.ink = ink(&self.style, &controls);
             self.inked_for = Some(controls);
         }
-        let top_deg = match up {
-            ScopeUp::North => 0.0,
-            ScopeUp::Heading(heading_deg) if heading_deg.is_finite() => heading_deg,
-            ScopeUp::Heading(_) => 0.0,
-        };
-        let range_m = controls.range_nm * crate::METERS_PER_NAUTICAL_MILE;
-        let antenna_deg = radar.newest_radial().map(|radial| radial.azimuth_deg);
-        let step_deg = 360.0 / f64::from(radar.spec().radials_per_turn.max(1));
-        let (pixels, _) = self.rgba8.as_chunks_mut::<4>();
-        for ((pixel, place), ink) in pixels.iter_mut().zip(&self.places).zip(&self.ink) {
-            let colour = match *place {
-                Place::Outside => SCREEN_EDGE,
-                Place::Scope { turn, out } => {
-                    let bearing_deg = f64::from(turn) * 360.0 + top_deg;
-                    let radial = radar.radial_toward(bearing_deg);
-                    let swept = antenna_deg
-                        .is_some_and(|antenna| under_sweep(antenna, bearing_deg, step_deg));
-                    let base = echo_colour(radial, f64::from(out) * range_m, controls.gain_db);
-                    if swept { blend(base, SWEEP, 90) } else { base }
-                }
-            };
-            let [r, g, b] = blend(colour, INK, *ink);
+        let side = self.style.size_px;
+        let end = rows.end.min(side);
+        let start = rows.start.min(end);
+        let span = (start * side) as usize..(end * side) as usize;
+        let paint = Paint::of(radar, up, &controls);
+        let places = self.places.get(span.clone()).unwrap_or_default();
+        let ink = self.ink.get(span.clone()).unwrap_or_default();
+        let bytes = span.start * 4..span.end * 4;
+        let rgba = self.rgba8.get_mut(bytes).unwrap_or_default();
+        for ((pixel, place), ink) in rgba.as_chunks_mut::<4>().0.iter_mut().zip(places).zip(ink) {
+            let [r, g, b] = blend(paint.colour(radar, *place), INK, *ink);
             *pixel = [r, g, b, 255];
         }
-        &self.rgba8
+        rgba
+    }
+}
+
+/// What every pixel of one picture shares.
+struct Paint {
+    top_deg: f64,
+    range_m: f64,
+    gain_db: f64,
+    antenna_deg: Option<f64>,
+    step_deg: f64,
+}
+
+impl Paint {
+    fn of(radar: &WeatherRadar, up: ScopeUp, controls: &RadarControls) -> Self {
+        Self {
+            top_deg: match up {
+                ScopeUp::Heading(heading_deg) if heading_deg.is_finite() => heading_deg,
+                ScopeUp::North | ScopeUp::Heading(_) => 0.0,
+            },
+            range_m: controls.range_nm * crate::METERS_PER_NAUTICAL_MILE,
+            gain_db: controls.gain_db,
+            antenna_deg: radar.newest_radial().map(|radial| radial.azimuth_deg),
+            step_deg: 360.0 / f64::from(radar.spec().radials_per_turn.max(1)),
+        }
+    }
+
+    fn colour(&self, radar: &WeatherRadar, place: Place) -> [u8; 3] {
+        let Place::Scope { turn, out } = place else {
+            return SCREEN_EDGE;
+        };
+        let bearing_deg = f64::from(turn) * 360.0 + self.top_deg;
+        let radial = radar.radial_toward(bearing_deg);
+        let base = echo_colour(radial, f64::from(out) * self.range_m, self.gain_db);
+        let swept = self
+            .antenna_deg
+            .is_some_and(|antenna| under_sweep(antenna, bearing_deg, self.step_deg));
+        if swept { blend(base, SWEEP, 90) } else { base }
     }
 }
 

@@ -169,3 +169,17 @@ fn every_letter_the_scope_writes_has_a_shape() {
         assert!(shapes.insert(cover), "{letter} looks like another");
     }
 }
+
+#[test]
+fn rows_drawn_apart_make_the_same_picture() {
+    let radar = rain_to_the_east();
+    let up = ScopeUp::Heading(33.0);
+    let expected = screen().draw(&radar, up).to_vec();
+    let mut apart = screen();
+    let mut picture = Vec::new();
+    for first in (0..SIDE).step_by(32) {
+        picture.extend_from_slice(apart.draw_rows(&radar, up, first..first + 32));
+    }
+    assert!(picture == expected);
+    assert!(apart.draw_rows(&radar, up, SIDE..SIDE + 32).is_empty());
+}

@@ -129,6 +129,7 @@ impl Studio {
         let mut cfg = WeatherShowcaseCase::HurricanePenetration.config();
         cfg.vehicle = Some(vehicle);
         flight.apply_startup_weather_at(&cfg, CLOCK_PROFILE.start_utc_unix_s())?;
+        flight.fill_radar_scope()?;
         flight.update_system_controls(|sys| sys.gear_down = false);
         flight.configure_windshield_devices(WindshieldWiperMode::Fast, false, false, 0.3, false);
         Ok(Self {

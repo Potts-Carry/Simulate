@@ -15,6 +15,13 @@ const SKIN_ANISOTROPY: u16 = 16;
 /// Anisotropic taps for a dial seen at a glancing angle.
 const DISPLAY_ANISOTROPY: u16 = 8;
 
+/// An asset's textures once uploaded.
+pub(crate) struct UploadedTextures {
+    pub(crate) group: wgpu::BindGroup,
+    /// The display atlas, when the asset has one.
+    pub(crate) atlas: Option<wgpu::Texture>,
+}
+
 /// The bind-group layout, its samplers, and the blank textures bound for an
 /// asset with neither skin nor atlas.
 pub(crate) struct AssetTexturesGpu {
@@ -87,7 +94,7 @@ impl AssetTexturesGpu {
         queue: &impl TextureUpload,
         skin: Option<&SkinTextures>,
         atlas: Option<&DisplayAtlas>,
-    ) -> wgpu::BindGroup {
+    ) -> UploadedTextures {
         let limit = device.limits().max_texture_dimension_2d;
         let skin = skin.map(|skin| {
             [&skin.albedo, &skin.normal, &skin.orm].map(|map| upload(device, queue, map, limit))
@@ -120,10 +127,8 @@ impl AssetTexturesGpu {
         if let Some(maps) = skin {
             self.uploaded.extend(maps);
         }
-        if let Some(map) = atlas {
-            self.uploaded.push(map);
-        }
-        group
+        self.uploaded.extend(atlas.clone());
+        UploadedTextures { group, atlas }
     }
 }
 
@@ -268,7 +273,8 @@ fn descriptor(
             SkinFormat::Normal8 => wgpu::TextureFormat::Rg8Unorm,
             SkinFormat::Rgba8 => wgpu::TextureFormat::Rgba8Unorm,
         },
-        usage: wgpu::TextureUsages::TEXTURE_BINDING,
+        // A live face is copied over its baked one.
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     }
 }
@@ -283,6 +289,45 @@ pub(crate) trait TextureUpload {
         desc: &wgpu::TextureDescriptor<'_>,
         bytes: &[u8],
     ) -> wgpu::Texture;
+
+    /// Replaces `size` texels of an RGBA8 texture's `mip` level from `at`.
+    fn write_rows(
+        &self,
+        texture: &wgpu::Texture,
+        mip: u32,
+        at: [u32; 2],
+        size: [u32; 2],
+        rgba: &[u8],
+    );
+}
+
+/// The copy target, layout and extent of a [`TextureUpload::write_rows`].
+fn rows_copy(
+    texture: &wgpu::Texture,
+    mip_level: u32,
+    [x, y]: [u32; 2],
+    [width, height]: [u32; 2],
+) -> (
+    wgpu::TexelCopyTextureInfo<'_>,
+    wgpu::TexelCopyBufferLayout,
+    wgpu::Extent3d,
+) {
+    let target = wgpu::TexelCopyTextureInfo {
+        mip_level,
+        origin: wgpu::Origin3d { x, y, z: 0 },
+        ..texture.as_image_copy()
+    };
+    let layout = wgpu::TexelCopyBufferLayout {
+        offset: 0,
+        bytes_per_row: Some(width * 4),
+        rows_per_image: None,
+    };
+    let size = wgpu::Extent3d {
+        width,
+        height,
+        depth_or_array_layers: 1,
+    };
+    (target, layout, size)
 }
 
 impl TextureUpload for UploadQueue {
@@ -299,6 +344,18 @@ impl TextureUpload for UploadQueue {
             bytes,
         )
     }
+
+    fn write_rows(
+        &self,
+        texture: &wgpu::Texture,
+        mip: u32,
+        at: [u32; 2],
+        size: [u32; 2],
+        rgba: &[u8],
+    ) {
+        let (target, layout, size) = rows_copy(texture, mip, at, size);
+        self.write_texture(target, rgba, layout, size);
+    }
 }
 
 impl TextureUpload for wgpu::Queue {
@@ -309,5 +366,17 @@ impl TextureUpload for wgpu::Queue {
         bytes: &[u8],
     ) -> wgpu::Texture {
         device.create_texture_with_data(self, desc, wgpu::util::TextureDataOrder::LayerMajor, bytes)
+    }
+
+    fn write_rows(
+        &self,
+        texture: &wgpu::Texture,
+        mip: u32,
+        at: [u32; 2],
+        size: [u32; 2],
+        rgba: &[u8],
+    ) {
+        let (target, layout, size) = rows_copy(texture, mip, at, size);
+        self.write_texture(target, rgba, layout, size);
     }
 }

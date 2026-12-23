@@ -33,6 +33,9 @@ pub enum AppSimError {
     /// Tier-0 Aviate runner step or initialization failed.
     #[error("Aviate direct bridge failed")]
     Aviate(#[from] AviateBridgeError),
+    /// The aircraft's weather radar could not sweep.
+    #[error("the weather radar failed")]
+    WeatherRadar(#[from] sim_radar::RadarError),
     /// The flight's start time is outside the time-scale record.
     #[error("the flight clock could not name a time")]
     Time(#[from] TimeError),

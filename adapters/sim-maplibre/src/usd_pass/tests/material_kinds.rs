@@ -34,3 +34,55 @@ fn propeller_disc_kind_distinguishes_two_three_and_four_blade_discs() {
     part.prim_path = "/Test/4BladeDisc".to_owned();
     assert_eq!(material_kind(&part, true, true, false), 3.8);
 }
+
+#[test]
+fn the_orions_screens_light_up_in_their_own_colours_and_its_prints_do_not() {
+    let orion = UsdAircraftAsset::wp3d_shared().unwrap();
+    let target = Geodetic::from_degrees(38.4, -74.4, 3_000.0);
+    let stamp = stamp_looking_north_at(&target);
+    let view = AircraftSlotView {
+        stamp: &stamp,
+        sun_enu: DVec3::Z,
+        daylight: 0.0,
+        ownship_role: SlotCameraRole::CockpitInterior,
+        slot: slot(0),
+        shutter_s: UsdAircraftAsset::DISPLAY_SHUTTER_S,
+        hide_cockpit_controls: false,
+        wipers_on_glass: false,
+    };
+    let lib = AircraftLibrary::new(orion.clone());
+    let draws = pack_slot_draws(&lib, &[aircraft_at(&target, true)], None, &view);
+    let mut screens: Vec<_> = draws
+        .iter()
+        .filter(|draw| draw.uniform.params[3] == KIND_SCREEN)
+        .map(|draw| {
+            let night = SCREEN_RADIANCE * SCREEN_NIGHT_SHARE;
+            let metallic = orion.parts()[draw.part_index].material.metallic;
+            assert_eq!(draw.uniform.emissive, [night, night, night, metallic]);
+            assert!(draw.uniform.display[2] > 0.0, "a screen without a picture");
+            let path = &orion.parts()[draw.part_index].prim_path;
+            path.rsplit('/').nth(1).unwrap()
+        })
+        .collect();
+    screens.sort_unstable();
+    screens.dedup();
+    assert_eq!(
+        screens,
+        [
+            "avaps_dropsonde_display",
+            "doppler_tdr_console",
+            "flight_director_profile",
+            "weather_radar_ppi",
+        ]
+    );
+    let find = |suffix: &str| {
+        let mut parts = orion.parts().iter();
+        parts.find(|part| part.prim_path.ends_with(suffix)).unwrap()
+    };
+    for print in ["/flight_airspeed/airspeed", "/Placards/VmoMmoLimits"] {
+        assert_eq!(
+            material_kind(find(print), false, false, false),
+            KIND_DISPLAY
+        );
+    }
+}

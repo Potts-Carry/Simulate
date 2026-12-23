@@ -7,6 +7,7 @@
 
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
 
+use crate::usd_aircraft::LiveFace;
 use crate::{BuiltinAirframe, MapAdapterError, UsdAircraftAsset};
 
 mod structural;
@@ -115,6 +116,7 @@ pub(crate) struct AircraftLibrary {
     custom_ownship_key: Option<AssetKey>,
     next_custom_gen: u32,
     next_traffic_id: u32,
+    live_faces: BTreeMap<String, LiveFace>,
 }
 
 /// The library shared between a scene and its render-graph prepare system.
@@ -130,7 +132,29 @@ impl AircraftLibrary {
             custom_ownship_key: None,
             next_custom_gen: 0,
             next_traffic_id: 0,
+            live_faces: BTreeMap::new(),
         }
+    }
+
+    /// Replaces bands of the live picture `name` from `first_row` down.
+    pub(crate) fn redraw_live_face(
+        &mut self,
+        name: &str,
+        first_row: u32,
+        rgba: &[u8],
+    ) -> Result<(), MapAdapterError> {
+        if let Some(face) = self.live_faces.get_mut(name) {
+            return face.redraw(first_row, rgba);
+        }
+        let mut face = LiveFace::dark();
+        face.redraw(first_row, rgba)?;
+        self.live_faces.insert(name.to_owned(), face);
+        Ok(())
+    }
+
+    /// The pictures drawn by the host, by the name of the face they replace.
+    pub(crate) const fn live_faces(&self) -> &BTreeMap<String, LiveFace> {
+        &self.live_faces
     }
 
     /// Current ownship selection.

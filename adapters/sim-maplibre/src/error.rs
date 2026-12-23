@@ -110,6 +110,14 @@ pub enum MapAdapterError {
         /// Diagnostic description.
         detail: String,
     },
+    /// A live instrument face was not given whole bands of rows.
+    #[error("{bytes} bytes from row {first_row} are not whole bands of a live face")]
+    LiveFaceRows {
+        /// First row the picture was meant for.
+        first_row: u32,
+        /// Length of the picture.
+        bytes: usize,
+    },
     /// A lazily-loaded vehicle `.simpack` has not been installed yet.
     #[error("vehicle pack {pack_id:?} is not loaded yet")]
     AssetNotLoaded {

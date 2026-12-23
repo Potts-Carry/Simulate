@@ -13,7 +13,8 @@ struct Draw {
     emissive: vec4<f32>,
     // x roughness or disc pitch (rad), y propeller phase (rad), z grain pitch (m) or disc shutter blur (rad),
     // w kind (0 opaque, 1 glass, 2 two-blade disc, 3 three-blade disc, 3.8 four-blade disc,
-    // 4 printed from the display atlas, 5 baked skin, 6 radio readout, 7 gunsight combiner)
+    // 4 printed from the display atlas, 4.25 lit screen showing its square of the atlas,
+    // 5 baked skin, 6 radio readout, 7 gunsight combiner)
     params: vec4<f32>,
     // xyz unit direction to the sun in ENU, w seated daylight adaptation for an enclosed cabin
     sun: vec4<f32>,
@@ -145,6 +146,10 @@ fn surface(in: VertexOut) -> Surface {
     if (abs(draw.params.w - 4.0) < 0.5) {
         let uv = draw.display.xy + clamp(in.uv, vec2<f32>(0.0), vec2<f32>(1.0)) * draw.display.zw;
         printed = textureSample(display_atlas, display_sampler, uv);
+        if (draw.params.w > 4.1) {
+            // Dark glass giving off its picture's own colours.
+            return Surface(vec3<f32>(0.007), printed.rgb * draw.emissive.rgb);
+        }
     }
     var out: Surface;
     out.albedo = printed.rgb;

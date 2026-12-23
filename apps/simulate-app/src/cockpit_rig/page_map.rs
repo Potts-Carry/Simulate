@@ -47,6 +47,7 @@ pub(super) fn frame_input<'a>(
         steered: flight.chain_steered(),
         sensor_exposures,
         extra_camera_slots: &[],
+        weather_radar: flight.weather_radar(),
         articulation: flight.display_articulation(),
         otw_camera: *camera,
         sky,

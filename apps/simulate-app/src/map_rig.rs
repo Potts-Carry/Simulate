@@ -28,6 +28,7 @@ mod globe;
 mod google_3dtiles;
 mod live_ground;
 mod preset;
+mod radar_scope;
 mod scenery;
 mod stamps;
 mod window;
@@ -74,6 +75,8 @@ pub struct MapLibreRig {
     efb_state: efb::EfbCockpitState,
     efb_airport: Option<EfbAirport>,
     globe: Option<globe::GlobeRig>,
+    /// The weather radar's picture, while the ownship carries one.
+    radar_scope: Option<radar_scope::RadarScope>,
     tier: TierChoice,
 }
 
@@ -165,6 +168,7 @@ impl MapLibreRig {
             },
             efb_airport: None,
             globe: None,
+            radar_scope: None,
             tier,
         };
         rig.set_preset(preset)?;

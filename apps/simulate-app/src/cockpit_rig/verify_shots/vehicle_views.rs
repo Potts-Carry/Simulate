@@ -18,6 +18,7 @@ use crate::sky_rig::SkyFrame;
 use crate::vehicles::FreeFlightVehicle;
 
 mod outside_motion;
+mod radar_scopes;
 
 /// Cameras before the vehicle's own in the operator's cycle.
 pub(super) const SUITE_CAMERAS: usize = 5;
